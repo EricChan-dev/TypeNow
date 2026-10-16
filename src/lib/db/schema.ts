@@ -1,0 +1,1405 @@
+import {
+  mysqlTable,
+  varchar,
+  text,
+  mediumtext,
+  int,
+  tinyint,
+  datetime,
+  bigint,
+  json,
+  mysqlEnum,
+  decimal,
+  index,
+  uniqueIndex,
+} from "drizzle-orm/mysql-core"
+import { sql, type SQL } from "drizzle-orm"
+// 只为了给 pronunciation_scores.words 标 $type。用 import type 是刻意的：
+// 编译后不留运行时 import，不会让 schema 与 pronunciation 之间产生循环依赖
+// （pronunciation.ts 也不 import schema，两边都是纯类型关系）。
+import type { EvaluateWordScore } from "@/lib/pronunciation"
+// 同样只为 $type（lesson_ai_insights.grammar/complexity）。course-ai 是纯函数模块
+// （不 import schema），import type 编译后不留运行时 import，不会成环。
+import type { GrammarPoint, LessonComplexity } from "@/lib/course-ai"
+
+// ─── Users (replaces Supabase auth.users + profiles) ─────────────────────────
+export const users = mysqlTable(
+  "users",
+  {
+    id: varchar("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
+    phone: varchar("phone", { length: 20 }).unique(),
+    email: varchar("email", { length: 255 }).unique(),
+    name: varchar("name", { length: 100 }),
+    avatar: text("avatar"),
+    wechatOpenid: varchar("wechat_openid", { length: 100 }).unique(),
+    wechatUnionid: varchar("wechat_unionid", { length: 100 }),
+    wechatAccessToken: text("wechat_access_token"),
+    wechatRefreshToken: text("wechat_refresh_token"),
+    wechatTokenExpiresAt: datetime("wechat_token_expires_at"),
+    level: int("level").notNull().default(1),
+    totalScore: int("total_score").notNull().default(0),
+    isPro: tinyint("is_pro").notNull().default(0),
+    proExpires: datetime("pro_expires"),
+    /**
+     * 体验会员（注册试用）的领取时间。NULL = 尚未领取。
+     *
+     * 领取走条件更新 `WHERE trial_claimed_at IS NULL` + affectedRows 判定，
+     * 保证并发/重复请求只成功一次。
+     *
+     * 「按手机号一次性」的依据见 db/migrations/00012_trial_claim.sql：
+     * phone 与 wechat_openid 都是 UNIQUE，且注册是 find-or-create，
+     * 所以「每账号一次」天然等于「每手机号一次」。
+     */
+    trialClaimedAt: datetime("trial_claimed_at"),
+    role: mysqlEnum("role", ["user", "admin"]).notNull().default("user"),
+    inviteCode: varchar("invite_code", { length: 12 }).unique(),
+    referredBy: varchar("referred_by", { length: 36 }),
+    referralLockedUntil: datetime("referral_locked_until"),
+    isPartner: tinyint("is_partner").notNull().default(0),
+    partnerAgreedAt: datetime("partner_agreed_at"),
+    /**
+     * 退订主动触达的时间；**非 NULL = 已退订**。
+     *
+     * 用时间戳而不是 tinyint 标志位：合规场景下「何时退订的」比「是否退订」更有用
+     * （客服问询、投诉举证都要这个时间点）。
+     *
+     * ⚠️ 所有发送路径的入口都必须检查它，不允许被任何逻辑绕过 —— 见 lib/notify.ts。
+     * 用时间戳而不是布尔还能顺带回答「退订之后有没有再发过」，那是投诉时的第一个问题。
+     */
+    notifyOptOutAt: datetime("notify_opt_out_at"),
+    /**
+     * 上一次会员到期时刻。
+     *
+     * ⚠️ **这一列存在的原因是另一个函数会丢信息**：`lib/subscription.ts` 的
+     * `checkAndExpirePro()` 在会员过期时把 `proExpires` 置为 NULL。于是
+     * 「用户过期后回过站」和「从未有过会员」在 users 表里长得一模一样，
+     * 而「已到期挽回」消息恰恰要找前者 —— 那批人正是最该被挽回的。
+     *
+     * 因此 `checkAndExpirePro` 在清空 proExpires 的同一处记下它。
+     * 判断「会员何时到期」用 `COALESCE(proExpires, lastExpiryAt)`：
+     * 有效会员取前者（未来时间），已过期取后者。
+     */
+    lastExpiryAt: datetime("last_expiry_at"),
+    /**
+     * 钻石余额。**付费货币**。
+     *
+     * 只能由会员每日赠送（`diamond_logs.type = 'member_grant'`）或未来充值获得，
+     * 只用于**消耗型能力**（AI 助手、语音评测超出每日免费额度之后）—— 那是
+     * 真金白银的外部调用，所以必须严格限量。数值见 lib/membership-benefits.ts。
+     */
+    diamonds: int("diamonds").notNull().default(0),
+    /**
+     * 金币余额。**免费货币**。
+     *
+     * 只能靠学习行为获得（练习 / 课时 / 课程 / 打卡 / 分享），用于兑换会员天数与道具，
+     * **永远不能换 AI 调用**。产出与兑换数值见 lib/coins.ts（唯一事实源）。
+     *
+ * 两种货币用途严格不交叉是刻意设计：金币之所以可以敞开
+     * 发放，正因为它不触碰任何按量计费的服务。一旦让金币能买 AI 调用，
+     * 免费用户就重新获得了无上限的成本敞口。
+     */
+    coins: int("coins").notNull().default(0),
+    /**
+ * 每日打卡目标 —— **当日练习句数**（默认 10）。
+     *
+     * ⚠️ 语义在 2026-09-29 变更过：此前它被当成「当日获得的钻石数」，
+     * 于是练习奖励改发金币后当日钻石恒为 0、**打卡永久失败且不报错**。
+     *
+     * 用**学习量**而不是货币量做门槛有两个好处：既避免「打卡奖励依赖打卡是否成立」
+     * 的循环，也无法用登录之类的零成本动作绕过。
+     * 取值区间与夹取逻辑见 lib/coins.ts 的 `clampCheckInGoal`。
+     */
+    checkInGoal: int("check_in_goal").notNull().default(10),
+    /**
+     * 注册渠道（可筛可 GROUP BY 的那根主轴）。取值见 lib/signup-source.ts 的
+     * SIGNUP_CHANNELS。存量行为 NULL —— 那时的来源无法从数据库还原。
+     */
+    signupChannel: varchar("signup_channel", { length: 30 }),
+    /**
+     * 注册来源明细（JSON）。键集合固定，写入必须走 buildSignupSource 白名单清洗：
+     * 微信侧的 scene / qrScene / subscribedAt，首触的 referrer / landing / utm，
+     * 以及注册那次请求的 requestReferrer / userAgent / ip。
+     *
+     * 为什么是 JSON 而不是再加七列：这批字段是「微信给了什么 + 这次请求带了什么」，
+     * 天生开放（以后加 UTM、设备、小程序场景号都不必再迁表）。理由与
+     * db/migrations/00023 的说明一致。
+     */
+    signupSource: json("signup_source"),
+    createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [
+    uniqueIndex("idx_users_wechat_openid").on(t.wechatOpenid),
+    uniqueIndex("idx_users_wechat_unionid").on(t.wechatUnionid),
+    index("idx_users_created_at").on(t.createdAt),
+    // 后台按"领取体验会员"的时间范围筛（仪表盘指标 + 用户列表的 trial=1 钻取）
+    index("idx_users_trial_claimed_at").on(t.trialClaimedAt),
+    // 「按来源统计/筛选」用的轴
+    index("idx_users_signup_channel").on(t.signupChannel),
+  ]
+)
+
+// ─── Sessions (replaces Supabase JWT) ────────────────────────────────────────
+export const sessions = mysqlTable(
+  "sessions",
+  {
+    id: varchar("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
+    userId: varchar("user_id", { length: 36 }).notNull(),
+    expiresAt: datetime("expires_at").notNull(),
+    createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [
+    index("idx_sessions_user_id").on(t.userId),
+    index("idx_sessions_expires").on(t.expiresAt),
+  ]
+)
+
+// ─── Verification Codes ───────────────────────────────────────────────────────
+export const verificationCodes = mysqlTable(
+  "verification_codes",
+  {
+    id: varchar("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
+    phone: varchar("phone", { length: 20 }).notNull(),
+    code: varchar("code", { length: 10 }).notNull(),
+    ip: varchar("ip", { length: 50 }).notNull().default(""),
+    expiresAt: datetime("expires_at").notNull(),
+    used: tinyint("used").notNull().default(0),
+    createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [
+    index("idx_verification_codes_phone").on(t.phone),
+    index("idx_verification_codes_expires").on(t.expiresAt),
+  ]
+)
+
+// ─── 图形滑块验证码（发短信防刷） ────────────────────────────────────────────
+// 服务端出题：背景/拼图由 /api/auth/captcha 生成并返回，答案（拼图 x 坐标）只存
+// 在这里，不落客户端 —— 客户端自出题自校验等于没有验证码。语义对齐
+// verification_codes：一次性（used）、有过期；而且无论成败，验一次就作废，
+// 防止拿同一题反复试 x 坐标。
+export const captchaChallenges = mysqlTable(
+  "captcha_challenges",
+  {
+    id: varchar("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
+    // 拼图缺口的正确 x（像素，背景坐标系）。容差判断在 lib/slider-captcha。
+    answerX: int("answer_x").notNull(),
+    // 申请方 IP，便于排查盗刷来源
+    ip: varchar("ip", { length: 50 }).notNull().default(""),
+    expiresAt: datetime("expires_at").notNull(),
+    used: tinyint("used").notNull().default(0),
+    createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [index("idx_captcha_challenges_expires").on(t.expiresAt)]
+)
+
+// ─── Courses ─────────────────────────────────────────────────────────────────
+export const courses = mysqlTable("courses", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
+  title: varchar("title", { length: 255 }).notNull(),
+  description: text("description"),
+  coverUrl: mediumtext("cover_url"),
+  source: mysqlEnum("source", ["official", "user"]).notNull().default("official"),
+  sourceName: varchar("source_name", { length: 100 }).notNull().default("官方"),
+  sourceAvatar: text("source_avatar"),
+  categoryKey: varchar("category_key", { length: 100 }),
+  subCategoryKey: varchar("sub_category_key", { length: 100 }),
+  /**
+   * 教材版本（人教版 / 译林版 / 外研版 …）。
+   *
+   * 与 `subCategoryKey` 是**两个正交维度**：后者在「中小学同步」下表达**年级**
+   * （grade_1 … grade_9 / high_school），这里表达**教材版本**。
+   * 用户要的「学段 → 年级 → 版本」三级筛选，就是这两个字段的组合，
+   * 所以刻意**不**新增冗余的 `textbook_stage` 列 —— 学段可由 subCategoryKey 派生，
+   * 而冗余列迟早会与它漂移（本仓库已经因为「同一事实存两处」栽过，
+   * 见 practice_sessions 的恢复下标注释）。
+   *
+   * 取值与「学段/年级」的映射见 lib/textbook-taxonomy.ts。
+   * 认不出版本的课程写 `other`，**不做猜测** —— 猜错会让用户在错误的版本下练习，
+   * 那比筛不出来更糟。
+   */
+  textbookVersion: varchar("textbook_version", { length: 50 }),
+  learnerCount: int("learner_count").notNull().default(0),
+  usageCount: int("usage_count").notNull().default(0),
+  isPublished: tinyint("is_published").notNull().default(0),
+  createdBy: varchar("created_by", { length: 36 }),
+  createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  /**
+   * 软删除标记，见 db/migrations/00016_soft_delete.sql。
+   *
+   * 为什么是两列：
+   *   deletedAt    —— 什么时候删的（展示用）
+   *   deletedBatch —— 哪一次删除操作（**恢复时的唯一依据**）
+   *
+   * 批次**不能**用 deletedAt 的时间戳代替：本仓库 drizzle 的 datetime 映射
+   * （src/lib/db/index.ts 的 toDbDateTime）只取到「秒」，同一秒内两次删除会
+   * 得到相同的值、恢复时互相串台（这是上线前被测试证伪的方案）。
+   * 显式 UUID 批次不依赖时间精度。NULL = 正常。
+   */
+  deletedAt: datetime("deleted_at", { fsp: 3 }),
+  deletedBatch: varchar("deleted_batch", { length: 36 }),
+})
+
+// ─── Lessons ─────────────────────────────────────────────────────────────────
+export const lessons = mysqlTable(
+  "lessons",
+  {
+    id: varchar("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
+    courseId: varchar("course_id", { length: 36 }).notNull(),
+    title: varchar("title", { length: 255 }).notNull(),
+    summary: text("summary"),
+    sortOrder: int("sort_order").notNull().default(0),
+    createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    /** 软删除标记，语义见 courses.deletedAt / deletedBatch。NULL = 正常。 */
+    deletedAt: datetime("deleted_at", { fsp: 3 }),
+    deletedBatch: varchar("deleted_batch", { length: 36 }),
+  },
+  (t) => [index("idx_lessons_course_id").on(t.courseId)]
+)
+
+// ─── Material Imports ─────────────────────────────────────────────────────────
+export const materialImports = mysqlTable("material_imports", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
+  lessonId: varchar("lesson_id", { length: 36 }),
+  filename: varchar("filename", { length: 255 }).notNull(),
+  fileType: mysqlEnum("file_type", ["pdf", "txt"]).notNull(),
+  rawText: text("raw_text"),
+  status: mysqlEnum("status", ["pending", "processing", "done", "error"])
+    .notNull()
+    .default("pending"),
+  errorMsg: text("error_msg"),
+  sentenceCount: int("sentence_count"),
+  createdBy: varchar("created_by", { length: 36 }),
+  createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+})
+
+// ─── Sentences ────────────────────────────────────────────────────────────────
+export const sentences = mysqlTable(
+  "sentences",
+  {
+    id: varchar("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
+    chinese: text("chinese").notNull(),
+    english: text("english").notNull(),
+    wordsCount: int("words_count"),
+    category: varchar("category", { length: 100 }),
+    difficulty: int("difficulty").default(1),
+    tags: json("tags").$type<string[]>(),
+    lessonId: varchar("lesson_id", { length: 36 }),
+    words: json("words").$type<Array<{
+      english: string
+      chinese: string | null
+      /**
+ * 历史遗留两种形态：早期批量导入的是 { uk, us } 对象，AI 解析产出的是字符串。
+       * 不要收窄成 string —— 曾因 String(对象) 把 17 万行写成 "[object Object]"。
+       */
+      phonetic: string | { uk: string; us: string } | null
+      pos: string
+    }>>(),
+    chunks: json("chunks").$type<Array<{
+      order: number
+      text: string
+      chinese: string
+    }>>(),
+    sortOrder: int("sort_order").notNull().default(0),
+    dependencyAnalysis: json("dependency_analysis").$type<{
+      root: number
+      sentence: string
+      edges: Array<{ label: string; source: number; target: number }>
+      nodes: Array<{
+        id: number
+        dep: string
+        pos: string
+        tag: string
+        head: string
+        word: string
+        lemma: string
+        phrase: string
+        children: number[]
+        left_edge: number
+        right_edge: number
+        start_idx: number
+        end_idx: number
+        head_id: number
+      }>
+    }>(),
+    sentenceStructure: json("sentence_structure").$type<Array<{
+      start: number
+      end: number
+      role: string
+      text: string
+      type: string
+      explanation: string
+    }>>(),
+    createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    /** 软删除标记，语义见 courses.deletedAt / deletedBatch。NULL = 正常。 */
+    deletedAt: datetime("deleted_at", { fsp: 3 }),
+    deletedBatch: varchar("deleted_batch", { length: 36 }),
+
+    /**
+     * 全库模糊搜索用的拼接列（STORED）：`chinese + ' ' + english`。
+     *
+     * ── 为什么要有这一列 ────────────────────────────────────────────────────
+     *
+     * 后台「句子管理」要支持不带课时范围的全库搜索。`chinese LIKE '%词%'` 是
+     * 前导通配符，B-tree 索引用不上 —— 2026-09-29 在生产库实测 5.67~12.41 秒
+     * （461,933 行 / 数据 2.9GB）。所以必须走全文索引。
+     *
+     * ── 为什么是「一列」而不是「两列各一个索引」────────────────────────────
+     *
+     * 给 chinese / english 各建一个 FULLTEXT 再 `MATCH(a) OR MATCH(b)` 会让索引
+     * **完全失效**（实测 possible_keys=NULL、rows=148451 全表扫）；把 UNION 塞进
+     * `IN (...)` 也会退化成 DEPENDENT SUBQUERY + 全索引扫。合成一列后查询里永远
+     * 只有一个 MATCH，优化器能正常用索引。
+     *
+     * 它还保证覆盖面：生产库有 **435 条句子的 `english` 里含中文**，
+     * 索引只建在 `chinese` 上就搜不到它们。
+     *
+     * ⚠️ **ngram 全文索引只对纯中文可靠**。实测对英文既多匹配也少匹配
+     * （James 4414 vs 94、与Allen 1331 vs 0、jam 0 vs 4），所以
+     * src/lib/sentence-search.ts 只允许纯中文关键词走这条路，
+     * 纯英文与中英混合都要求先选课时。证据见该模块的注释与 00031 的实测表。
+     *
+     * ⚠️ 不能用 VIRTUAL：MySQL 不允许在虚拟生成列上建 FULLTEXT
+     * （`ERROR 3106: 'Fulltext index on virtual generated column' is not supported`）。
+     * ⚠️ 类型必须是 TEXT 而不是 VARCHAR(N)：拼接后最长实测 3641 字符，
+     * 有 3 条超过 1000 —— 用 VARCHAR(1001) 会在这几行上报错。
+     *
+     * 查询构造见 src/lib/sentence-search.ts；索引见
+     * db/migrations/00031_sentence_search.sql（**drizzle 的索引 API 表达不了
+     * FULLTEXT + ngram 解析器**，所以索引只存在于迁移里，schema.ts 只有列）。
+     */
+    searchText: text("search_text").generatedAlwaysAs(
+      (): SQL => sql`CONCAT(${sentences.chinese}, ' ', ${sentences.english})`,
+      { mode: "stored" },
+    ),
+  },
+  (t) => [
+    index("idx_sentences_lesson_id").on(t.lessonId),
+    // 句子列表的两条索引，见 db/migrations/00015_sentences_indexes.sql。
+    // sort_order 是**课内顺序**（全表只有 0..960，不是全局序号），所以正确的
+    // 访问路径是"先定位课时，再按课内顺序读"，索引也必须按这个顺序建 ——
+    // 全局按 sort_order 排序会把 16,891 个课时的"第 0 句"混在一起。
+    index("idx_sentences_lesson_sort").on(t.lessonId, t.sortOrder),
+    // 不选课时时按"最近添加"浏览用的顺序（唯一在全局意义上有效的顺序）
+    index("idx_sentences_created_at").on(t.createdAt),
+  ]
+)
+
+// ─── Practice Records ─────────────────────────────────────────────────────────
+export const practiceRecords = mysqlTable(
+  "practice_records",
+  {
+    id: varchar("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
+    userId: varchar("user_id", { length: 36 }).notNull(),
+    sentenceId: varchar("sentence_id", { length: 36 }).notNull(),
+    userInput: text("user_input"),
+    score: int("score"),
+    mistakes: int("mistakes").notNull().default(0),
+    isReview: tinyint("is_review").notNull().default(0),
+    createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [index("idx_practice_records_user_id").on(t.userId),
+    // 时间范围统计（后台「近一周/一月/一季」）要按 created_at 过滤
+    index("idx_practice_records_created_at").on(t.createdAt)]
+)
+
+// ─── Review Queue ─────────────────────────────────────────────────────────────
+export const reviewQueue = mysqlTable(
+  "review_queue",
+  {
+    id: varchar("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
+    userId: varchar("user_id", { length: 36 }).notNull(),
+    sentenceId: varchar("sentence_id", { length: 36 }).notNull(),
+    userWrong: text("user_wrong"),
+    reviewCount: int("review_count").notNull().default(0),
+    consecutiveOk: int("consecutive_ok").notNull().default(0),
+    intervalDays: int("interval_days").notNull().default(1),
+    easeFactor: decimal("ease_factor", { precision: 4, scale: 2 }).notNull().default("2.50"),
+    nextReviewAt: datetime("next_review_at"),
+    status: varchar("status", { length: 20 }).notNull().default("pending"),
+    createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [
+    index("idx_review_queue_user_id").on(t.userId),
+    uniqueIndex("uk_review_user_sentence").on(t.userId, t.sentenceId),
+  ]
+)
+
+// ─── 跟读评分（有道语音评测）───────────────────────────────────────────────────
+//
+// **一个练习项一行**：UNIQUE(user_id, sentence_id)，重录覆盖（产品决定只留最新一次）。
+// 「练习项」而不是「原句」：带 chunks 的句子会被练习页展开成多个分块练习项，
+// 每个分块独立朗读、独立评分，所以各有各的一行 —— 见下面 sentenceId 列上的说明。
+// 与练习进度**完全无关** —— 不写 practice_records / review_queue / 课程进度。
+export const pronunciationScores = mysqlTable(
+  "pronunciation_scores",
+  {
+    id: varchar("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
+    userId: varchar("user_id", { length: 36 }).notNull(),
+    // 存的是**练习项 id**，不是 sentences.id：带 chunks 的句子会被练习页展开成
+    // `<原句 id>_c<order>` 的多个分块练习项，每个分块独立朗读、独立评分，各自落一行。
+    // 按原句 id 存的话，一句 3 个分块只会有一个分数格 —— 后录的分块覆盖先录的，
+    // 而且大纲里三个分块都会显示同一个分（包括没录过的那个）。
+    // 宽度 64 而不是 36：UUID 36 字符 + `_c0` = 39，写小了分块根本存不进来。
+    // 因此这张表**不能**对 sentences 建外键（`_c0` 在 sentences 里不存在这一行）。
+    sentenceId: varchar("sentence_id", { length: 64 }).notNull(),
+    // 总分有 overall → pronunciation → integrity → 0 的兜底链，必定有值，
+    // 所以它**是**非空的。下面三个维度没有这条链，必须可空 —— 见维度列上的注释。
+    score: int("score").notNull(),
+    // 三个维度**可空**：有道没给这个字段时存 NULL，绝不写 0。
+    // 这是**与 words[].score 完全相同的一套空值策略**，理由也一样：用 0 兜底会把
+    // 「没给分」变成一个看起来真实的分数，而维度还多一层危害 —— 评语规则是
+    // 「该维度 < 75 就出短板建议」，0 会命中它，于是给一个字段缺失的用户生成
+    // 「流利度偏低，试着连贯一些、少停顿。」并一起落库，历史回看时仍是这句
+    // 误导性评语。总分不可空，是因为它有 overall → pronunciation → integrity → 0
+    // 的兜底链且必定非空；维度没有这条链，所以只能可空。
+    accuracy: int("accuracy"),
+    fluency: int("fluency"),
+    integrity: int("integrity"),
+    // 有道可能不给语速
+    speed: decimal("speed", { precision: 6, scale: 2 }),
+    // 形状固定为 Array<{ word: string; score: number | null }>。
+    // score 必须允许 null —— 有道的字段可能缺失，用 0 兜底会把「没给分」显示成「0 分」。
+    // 上一行注释原本只写了形状，没有把类型钉进 schema，读出来是 unknown；用 $type
+    // 与仓库其它形状已知的 JSON 列（sentences.words 等）保持一致。
+    words: json("words").$type<EvaluateWordScore[]>(),
+    comment: varchar("comment", { length: 500 }),
+    createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    // 本文件里**唯一**一处带 ON UPDATE 的列，别为了跟邻居对齐而"简化"掉它 ——
+    // 它们**不是等价写法**：
+    //   · `DEFAULT CURRENT_TIMESTAMP` 只在 INSERT 时填一次，之后 UPDATE 不动它；
+    //   · 加上 `ON UPDATE CURRENT_TIMESTAMP` 后，每次 UPDATE 都会把它刷新成当前时间。
+    // 这里必须要后者：一句话只有一行，重录走的是 upsert(UPDATE)，界面上的
+    // 「3 天前」要显示**最近一次评分**的时间，而不是第一次录这句的时间。
+    // 历史教训：notifications 表就是因为这个差别与生产库漂移了（见 db/README.md）。
+    updatedAt: datetime("updated_at")
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP`),
+  },
+  (t) => [
+    uniqueIndex("uk_pronunciation_user_sentence").on(t.userId, t.sentenceId),
+    // 这里**故意没有** (user_id, updated_at) 索引：本次全部访问路径（upsert、
+    // 取上一句评语、LEFT JOIN）都是两列等值，上面唯一键的最左前缀已覆盖；
+    // 唯一用得上它的「按 updated_at 排序的历史列表」在设计里是非目标。
+    // 详见 db/migrations/00033_pronunciation_scores.sql 文件头。
+  ]
+)
+
+// ─── Strengthen Sessions ──────────────────────────────────────────────────────
+export const strengthenSessions = mysqlTable("strengthen_sessions", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
+  userId: varchar("user_id", { length: 36 }).notNull(),
+  type: varchar("type", { length: 20 }),
+  analysis: json("analysis"),
+  content: json("content"),
+  result: json("result"),
+  createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+})
+
+// ─── Writing Entries ──────────────────────────────────────────────────────────
+export const writingEntries = mysqlTable("writing_entries", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
+  userId: varchar("user_id", { length: 36 }).notNull(),
+  topic: text("topic"),
+  originalText: text("original_text"),
+  aiReport: json("ai_report"),
+  createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+})
+
+// ─── Payment Orders ───────────────────────────────────────────────────────────
+export const paymentOrders = mysqlTable(
+  "payment_orders",
+  {
+    id: varchar("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
+    userId: varchar("user_id", { length: 36 }).notNull(),
+    plan: mysqlEnum("plan", ["monthly", "yearly", "partner", "quarterly"]).notNull(),
+    amount: int("amount").notNull(),
+    outTradeNo: varchar("out_trade_no", { length: 64 }).notNull().unique(),
+    transactionId: varchar("transaction_id", { length: 64 }),
+    codeUrl: text("code_url"),
+    status: mysqlEnum("status", ["pending", "paid", "expired", "cancelled"])
+      .notNull()
+      .default("pending"),
+    paidAt: datetime("paid_at"),
+    expiresAt: datetime("expires_at"),
+    createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [
+    index("idx_payment_orders_user_id").on(t.userId),
+    uniqueIndex("idx_payment_orders_out_trade_no").on(t.outTradeNo),
+    index("idx_payment_orders_status").on(t.status),
+    index("idx_payment_orders_status_paid_at").on(t.status, t.paidAt),
+  ]
+)
+
+// ─── Subscriptions ────────────────────────────────────────────────────────────
+export const subscriptions = mysqlTable(
+  "subscriptions",
+  {
+    id: varchar("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
+    userId: varchar("user_id", { length: 36 }).notNull(),
+    plan: mysqlEnum("plan", ["monthly", "yearly", "partner", "quarterly"]).notNull(),
+    status: mysqlEnum("status", ["active", "cancelled", "expired"])
+      .notNull()
+      .default("active"),
+    paymentOrderId: varchar("payment_order_id", { length: 36 }),
+    startsAt: datetime("starts_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    expiresAt: datetime("expires_at").notNull(),
+    cancelledAt: datetime("cancelled_at"),
+    createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [
+    index("idx_subscriptions_user_id").on(t.userId),
+    index("idx_subscriptions_expires").on(t.expiresAt),
+    index("idx_subscriptions_created_at").on(t.createdAt),
+    // 仪表盘「活跃订阅」= COUNT(*) WHERE status='active'，钻取也按它筛
+    index("idx_subscriptions_status").on(t.status),
+  ]
+)
+
+// ─── Site Config ──────────────────────────────────────────────────────────────
+export const siteConfig = mysqlTable("site_config", {
+  key: varchar("key", { length: 100 }).primaryKey(),
+  value: json("value").notNull(),
+  updatedAt: datetime("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+})
+
+// ─── Analytics Events ─────────────────────────────────────────────────────────
+export const analyticsEvents = mysqlTable(
+  "analytics_events",
+  {
+    id: bigint("id", { mode: "number" }).primaryKey().autoincrement(),
+    eventType: varchar("event_type", { length: 100 }).notNull(),
+    userId: varchar("user_id", { length: 36 }),
+    properties: json("properties").default({}),
+    pageUrl: text("page_url"),
+    sessionId: varchar("session_id", { length: 64 }),
+    createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    // 匿名访客的长期身份（见 lib/visitor.ts）。session_id 存在 sessionStorage，
+    // 关标签页即失效，数不出"人"；visitor_id 才能算匿名 UV 并把匿名流量与
+    // 之后的注册串起来。历史数据与拦截器场景下为 NULL，报表用
+    // COALESCE(visitor_id, session_id) 兜底降级。
+    //
+    // **位置必须在 created_at 之后**：00024 是用 ALTER TABLE ADD COLUMN 加的这一列，
+    // MySQL 只能把它追加到末尾。schema.ts 若写成中间位置，`drizzle-kit push`
+    // （e2e 测试库由它生成）会认为列序不一致而生成多余的调整 ——
+    // 列序在这里没有语义，跟线上一致比"读起来顺眼"重要。
+    visitorId: varchar("visitor_id", { length: 64 }),
+  },
+  (t) => [
+    index("idx_ae_type_time").on(t.eventType, t.createdAt),
+    index("idx_ae_user").on(t.userId),
+    // 全局时间范围（不带 event_type）用不上上面的复合索引，单独补一个
+    index("idx_ae_created_at").on(t.createdAt),
+    // 独立访客数与"首访时间"都是按 visitor_id 分组，没它只能全表扫
+    index("idx_ae_visitor").on(t.visitorId),
+  ]
+)
+
+// ─── Sentence Knowledge Cache ─────────────────────────────────────────────────
+export const sentenceKnowledge = mysqlTable(
+  "sentence_knowledge",
+  {
+    id: varchar("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
+    sentenceHash: varchar("sentence_hash", { length: 64 }).notNull().unique(),
+    sentenceText: text("sentence_text").notNull(),
+    data: json("data").notNull(),
+    createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [uniqueIndex("idx_sentence_knowledge_hash").on(t.sentenceHash)]
+)
+
+// ─── TTS Cache ────────────────────────────────────────────────────────────────
+export const ttsCache = mysqlTable(
+  "tts_cache",
+  {
+    id: varchar("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
+    cacheKey: varchar("cache_key", { length: 64 }).notNull().unique(),
+    text: text("text").notNull(),
+    voiceName: varchar("voice_name", { length: 50 }).notNull(),
+    audioData: text("audio_data").notNull(),
+    createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [uniqueIndex("idx_tts_cache_key").on(t.cacheKey)]
+)
+
+// ─── Partner Commissions ──────────────────────────────────────────────────────
+export const partnerCommissions = mysqlTable(
+  "partner_commissions",
+  {
+    id: varchar("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
+    partnerId: varchar("partner_id", { length: 36 }).notNull(),
+    orderId: varchar("order_id", { length: 36 }).notNull(),
+    referredUserId: varchar("referred_user_id", { length: 36 }).notNull(),
+    grossAmount: int("gross_amount").notNull(),
+    commissionAmount: int("commission_amount").notNull(),
+    rate: decimal("rate", { precision: 4, scale: 2 }).notNull(),
+    commissionType: mysqlEnum("commission_type", ["first", "renewal"]).notNull(),
+    status: mysqlEnum("status", ["cooling", "available", "withdrawn", "clawed_back"])
+      .notNull()
+      .default("cooling"),
+    availableAt: datetime("available_at").notNull(),
+    createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [
+    index("idx_pc_partner_id").on(t.partnerId),
+    index("idx_pc_referred_user").on(t.referredUserId),
+    index("idx_pc_status").on(t.status),
+    uniqueIndex("idx_pc_order_id").on(t.orderId),
+  ]
+)
+
+// ─── Invite Rewards (legacy: 仅生产库残留，当前代码无读写) ──────────────────────
+// 这张表由早期 Supabase 迁移带过来，src/ 内已无任何引用。这里补上定义不是要启用它，
+// 而是让 schema.ts 与生产库完全一致：否则 `drizzle-kit push` 会把它当成本地多出的表
+// 并在 --force 下 DROP 掉。真要清理请单独评估，不要依赖 push 的默认行为。
+export const inviteRewards = mysqlTable(
+  "invite_rewards",
+  {
+    id: varchar("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
+    inviterId: varchar("inviter_id", { length: 36 }).notNull(),
+    inviteeId: varchar("invitee_id", { length: 36 }).notNull(),
+    rewardType: mysqlEnum("reward_type", ["register", "activate", "first_purchase"]).notNull(),
+    rewardDays: int("reward_days").notNull(),
+    purchasePlan: mysqlEnum("purchase_plan", ["monthly", "yearly"]),
+    createdAt: datetime("created_at").default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [
+    uniqueIndex("uk_ir_invitee_type").on(t.inviteeId, t.rewardType),
+    index("idx_ir_inviter").on(t.inviterId),
+  ]
+)
+
+// ─── Withdrawal Requests ──────────────────────────────────────────────────────
+export const withdrawalRequests = mysqlTable(
+  "withdrawal_requests",
+  {
+    id: varchar("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
+    partnerId: varchar("partner_id", { length: 36 }).notNull(),
+    amount: int("amount").notNull(),
+    wechatOpenid: varchar("wechat_openid", { length: 100 }),
+    partnerTradeNo: varchar("partner_trade_no", { length: 64 }).unique(),
+    wxTransferId: varchar("wx_transfer_id", { length: 64 }),
+    status: mysqlEnum("status", ["pending", "processing", "completed", "failed"])
+      .notNull()
+      .default("pending"),
+    failReason: text("fail_reason"),
+    createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    completedAt: datetime("completed_at"),
+  },
+  (t) => [
+    index("idx_wr_partner_id").on(t.partnerId),
+    index("idx_wr_status").on(t.status),
+  ]
+)
+
+// ─── Partner Risk Flags ───────────────────────────────────────────────────────
+export const partnerRiskFlags = mysqlTable(
+  "partner_risk_flags",
+  {
+    id: varchar("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
+    userId: varchar("user_id", { length: 36 }).notNull(),
+    flagType: mysqlEnum("flag_type", ["duplicate_ip", "abnormal_frequency", "manual"]).notNull(),
+    detail: text("detail"),
+    createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [index("idx_prf_user_id").on(t.userId)]
+)
+
+// ─── Diamond Logs ─────────────────────────────────────────────────────────────
+export const diamondLogs = mysqlTable(
+  "diamond_logs",
+  {
+    id: varchar("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
+    userId: varchar("user_id", { length: 36 }).notNull(),
+    amount: int("amount").notNull(),
+    durationSeconds: int("duration_seconds"),
+    /**
+     * 来源类型。
+     *
+     * `member_grant` 是 2026-09-29 新增的：**会员每日赠送的钻石**。
+     *
+     * 其余值（sentence / lesson_complete / course_complete / share_invite）是历史遗留 ——
+     * 练习奖励已改为发**金币**（见 coin_logs），这些值不再写入，但**保留在 enum 里**：
+     * 存量行还在，删值会让老流水无法解释（枚举少一个值，历史记录就变成非法数据）。
+     */
+    type: mysqlEnum("type", [
+      "sentence",
+      "lesson_complete",
+      "course_complete",
+      "share_invite",
+      "chat",
+      "member_grant",
+    ]).notNull(),
+    refId: varchar("ref_id", { length: 36 }),
+    streak: int("streak").notNull().default(0),
+    /**
+     * 每日赠送的幂等键，**仅 member_grant 有值**（上海日历日 "YYYY-MM-DD"）。
+     *
+     * 「一天只发一次」由 `uk_diamond_grant_day` 这个**唯一索引**兜住，而不是靠
+     * 代码先查后写 —— 并发下先查后写会发两份。MySQL 唯一索引允许多个 NULL，
+     * 所以其余类型的行（grant_day 为 NULL）不受影响。
+     *
+     * 这与 task_logs.share_day 是同一套手法（见 db/migrations/00025）。
+     */
+    grantDay: varchar("grant_day", { length: 10 }),
+    createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [
+    index("idx_diamond_logs_user_id").on(t.userId),
+    index("idx_diamond_logs_user_created").on(t.userId, t.createdAt),
+    // 会员每日赠钻的幂等键：只对 member_grant 生效（其余行 grant_day 为 NULL）
+    uniqueIndex("uk_diamond_grant_day").on(t.userId, t.grantDay),
+  ]
+)
+
+// ─── Coin Logs（免费货币：金币） ───────────────────────────────────────────────
+/**
+ * 金币流水。
+ *
+ * 与 `diamond_logs` 的分工是刻意的，也是整个双货币设计的关键：
+ *
+ *   钻石 —— 对应真金白银的外部调用（AI 助手 / 语音评测），必须严格限量；
+ *   金币 —— 只对应站内的会员天数与道具，**不产生任何现金成本**，所以可以敞开发。
+ *
+ * `amount` 用正负表示收支：正 = 获得，负 = 消耗；`type` 区分具体来源/用途。
+ *
+ * 兑换会员天数有**每月上限**（lib/coins.ts 的 `MAX_MEMBER_DAYS_PER_MONTH`），
+ * 判定在服务端按「该用户当月 `type='redeem_membership'` 的条数」完成 ——
+ * 所以这里对 (user_id, date) 建了索引。**这个上限必须服务端强制**：
+ * 前端拦等于没拦，而金币是准现金（1000 金币 ≈ 1 天会员 ≈ ¥0.97）。
+ *
+ * 幂等：赠币动作各自有天然幂等键（打卡靠 check_ins 的 uk_user_date、
+ * 练习/课时/课程靠 ref_id、赠钻靠 uk_diamond_grant_day），
+ * 所以这张表不需要再加唯一索引 —— 加错了反而会误伤「同一课重复练」这类正常行为。
+ */
+export const coinLogs = mysqlTable(
+  "coin_logs",
+  {
+    id: varchar("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
+    userId: varchar("user_id", { length: 36 }).notNull(),
+    amount: int("amount").notNull(),
+    type: mysqlEnum("type", [
+      "check_in",
+      "sentence",
+      "lesson_complete",
+      "course_complete",
+      "share_invite",
+      "redeem_membership",
+      "redeem_item",
+    ]).notNull(),
+    /** 关联对象（句子/课时/课程 id），用于排查「这笔金币是哪来的」。 */
+    refId: varchar("ref_id", { length: 36 }),
+    /**
+     * 本次练习耗时（秒），仅 sentence 有意义；服务端裁剪到 24 小时以内。
+     *
+     * 为什么放在这里而不是 practice_records：练习时长**只在领奖请求里上报**
+     * （客户端在句子完成时把 durationSeconds 一起发过来，见
+     * `DictationPractice.tsx:1412` 与 `:1753` 的
+     * `Math.max(1, Math.round((Date.now() - sentenceStartRef.current) / 1000))`），
+     * practice_records 根本没有这一列。此前它记在 diamond_logs 上，双货币拆分后
+     * 练习奖励改发金币，所以跟着搬到这里 —— 否则首页热力图的学习时长会变成 0。
+     * （e2e 的 factories.ts 里专门有一条注释提醒过这件事。）
+     */
+    durationSeconds: int("duration_seconds"),
+    /** 打卡时的连续天数快照；仅 check_in 有意义。用来解释「这笔为什么是 12 而不是 10」。 */
+    streak: int("streak").notNull().default(0),
+    /** 上海日历日 "YYYY-MM-DD"。每日统计与「每月兑换上限」的计数都基于它。 */
+    date: varchar("date", { length: 10 }).notNull(),
+    createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [
+    index("idx_coin_logs_user_id").on(t.userId),
+    index("idx_coin_logs_user_created").on(t.userId, t.createdAt),
+    // 每月兑换上限的计数：(user_id, date) + type 过滤
+    index("idx_coin_logs_user_date").on(t.userId, t.date),
+  ]
+)
+
+// ─── Notifications (主动触达 / 生命周期消息) ─────────────────────────────────
+/**
+ * 主动触达的发送记录。设计见 docs/business-model.md §11，结构见
+ * db/migrations/00032_lifecycle_notifications.sql。
+ *
+ * 这张表同时承担三件事，**不是**单纯的日志：
+ *
+ *  1. **幂等**：`uk_notification (user_id, scenario, channel)` 保证
+ *     「同一用户 + 同一场景 + 同一渠道只发一次」，由数据库约束而不是代码判空。
+ *     发送前先 INSERT 占位，靠 affectedRows 判定是否抢到了这次机会 ——
+ *     与 `lib/trial.ts` 的 trial_claimed_at 同一个模式。
+ *  2. **频次上限**：「每人每周最多 2 条」要按 (user_id, created_at) 统计，
+ *     所以有 idx_notifications_user_created。
+ *  3. **失败重试**：status='failed' + attempts 上限，扫描路由据此补发。
+ *
+ * `scenario` 用 varchar 而不是 enum：§11.3 的场景矩阵有十几条且会不断增加，
+ * 每加一条都 ALTER enum 不划算。取值清单的唯一事实源在
+ * src/lib/lifecycle-scenarios.ts（由单测保证代码与数据一致）。
+ */
+export const notifications = mysqlTable(
+  "notifications",
+  {
+    id: varchar("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
+    userId: varchar("user_id", { length: 36 }).notNull(),
+    /** 场景键，见 lib/lifecycle-scenarios.ts 的 LIFECYCLE_SCENARIOS */
+    scenario: varchar("scenario", { length: 50 }).notNull(),
+    /** 渠道。三者的能力与限制（成本、时效窗口、内容限制）见 §11.2 */
+    channel: mysqlEnum("channel", ["template", "customer_service", "sms"]).notNull(),
+    /**
+     * pending：已占位、尚未发送（先占位再发送，防并发重复）
+     * sent：发送成功
+     * failed：发送失败，可被重试扫描拾起（attempts 有上限）
+     * skipped：因**预期内**原因跳过（模板未配置、未关注公众号、退订），不算失败、不重试
+     */
+    status: mysqlEnum("status", ["pending", "sent", "failed", "skipped"])
+      .notNull()
+      .default("pending"),
+    title: varchar("title", { length: 200 }),
+    body: text("body"),
+    /** 失败原因，截断到 500，避免冗余堆栈把表撑大 */
+    error: varchar("error", { length: 500 }),
+    attempts: int("attempts").notNull().default(0),
+    /**
+     * 周期标识 —— 唯一键的第三列，**不能省**。
+     *
+     * 取值随场景语义而定：到期类 = 到期日（"2026-09-30"）；每日类（连胜提醒）=
+     * 当日日期；一次性类（领体验后未练习）= 空串。
+     *
+     * ⚠️ §11.5 ③ 原设计的键是 `(user_id, scenario, channel)`，有两处需要修正：
+     *
+     * ① **channel 不该在键里**：它是"送达方式"而不是"这条消息的身份"。
+     *    放进键会允许同一场景在同一周期内发三条（模板/客服/短信各一条），
+     *    恰好制造出我们要避免的骚扰。渠道降级应当是**更新同一行**。
+     * ② **必须多加一个周期维度**：否则年卡用户收到一次「到期前 7 天」并续费后，
+     *    明年的同一组合会被唯一键**永久挡住**，他再也收不到续费提醒 —— 且静默无日志。
+     *
+     * 最终的键：`(user_id, scenario, period_key)`。
+     */
+    periodKey: varchar("period_key", { length: 50 }).notNull().default(""),
+    sentAt: datetime("sent_at"),
+    createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: datetime("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [
+    // ★ 幂等的全部安全性所在（三列：不含 channel），见上面 periodKey 的说明
+    uniqueIndex("uk_notification").on(t.userId, t.scenario, t.periodKey),
+    // 频次统计：「该用户最近 N 天发了几条」
+    index("idx_notifications_user_created").on(t.userId, t.createdAt),
+    // 失败重试扫描：status='failed' 且 attempts 未超上限
+    index("idx_notifications_status").on(t.status, t.createdAt),
+  ]
+)
+
+// ─── Check-ins (daily sign-in streaks) ───────────────────────────────────────
+export const checkIns = mysqlTable(
+  "check_ins",
+  {
+    id: varchar("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
+    userId: varchar("user_id", { length: 36 }).notNull(),
+    date: varchar("date", { length: 10 }).notNull(), // "YYYY-MM-DD"
+    createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [
+    index("idx_check_ins_user_id").on(t.userId),
+    uniqueIndex("idx_check_ins_user_date").on(t.userId, t.date),
+  ]
+)
+
+// ─── User Course Progress ─────────────────────────────────────────────────────
+export const userCourseProgress = mysqlTable(
+  "user_course_progress",
+  {
+    id: varchar("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
+    userId: varchar("user_id", { length: 36 }).notNull(),
+    courseId: varchar("course_id", { length: 36 }).notNull(),
+    lastStudiedAt: datetime("last_studied_at").notNull(),
+    sentenceCount: int("sentence_count").notNull().default(0),
+  },
+  (t) => [
+    uniqueIndex("uk_user_course").on(t.userId, t.courseId),
+    index("idx_ucp_user").on(t.userId),
+  ]
+)
+
+// ─── Practice Sessions (每课的「继续上次」恢复槽位) ───────────────────────────
+export const practiceSessions = mysqlTable(
+  "practice_sessions",
+  {
+    id: varchar("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
+    userId: varchar("user_id", { length: 36 }).notNull(),
+    courseId: varchar("course_id", { length: 36 }).notNull(),
+    lessonId: varchar("lesson_id", { length: 36 }).notNull(),
+    // currentIndex 是「下一句要练的下标（0 基）」，刻意不是「已练句数」：
+    // user_course_progress.sentence_count 存的是 GREATEST(...) 单调递增的历史累计句数，
+    // 两个数含义不同；拿已练句数当恢复下标，一旦题目数变动就会指到越界位置，
+    // 前端读不到句子，表现为「点继续练习白屏」。
+    currentIndex: int("current_index").notNull().default(0),
+    // 练习模式：dictation（听写/键盘打字）| puzzle（拼图）| learning（学习）| speaking（口语）。
+    //
+ // 四种练习模式各有各的进度，恢复槽位必须是「每课时每模式一行」。
+    // 若沿用旧的 (user_id, lesson_id) 唯一键，切模式会覆盖彼此的恢复位置。
+    //
+    // 默认 'dictation'：本列引入之前只有键盘打字一种练习方式，
+    // 存量行归入听写模式即与旧行为一致，不丢进度。
+    mode: varchar("mode", { length: 16 }).notNull().default("dictation"),
+    state: varchar("state", { length: 16 }).notNull().default("active"),
+    // 只统计本次会话，用于结算页展示；跨会话的累计值走 user_course_progress。
+    sentenceCount: int("sentence_count").notNull().default(0),
+    mistakeCount: int("mistake_count").notNull().default(0),
+    elapsedSeconds: int("elapsed_seconds").notNull().default(0),
+    startedAt: datetime("started_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: datetime("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    completedAt: datetime("completed_at"),
+  },
+  (t) => [
+    // 每个 (user, lesson, mode) 只保留一个恢复槽位：重练同一课的同一模式要复用同一行
+    // 而不是不断累积。若允许多行，GET 时无法判定「上次」是哪一行，恢复位置会随查询计划漂移。
+    //
+    // 加 mode 的理由：四种模式（听写/拼图/学习/口语）各有各的进度。只按 (user, lesson)
+    // 建唯一键时，切模式会覆盖彼此的恢复位置 —— 「练到第 30 句听写，切口语再回来变成第 0 句」。
+    uniqueIndex("uk_practice_session").on(t.userId, t.lessonId, t.mode),
+    index("idx_practice_session_user").on(t.userId, t.updatedAt),
+  ]
+)
+
+// ─── Word Dictionary Cache (shared across all users) ─────────────────────────
+export const wordDictionaryCache = mysqlTable(
+  "word_dictionary_cache",
+  {
+    id: varchar("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
+    word: varchar("word", { length: 128 }).notNull(),
+    phonetic: varchar("phonetic", { length: 64 }),
+    phoneticUk: varchar("phonetic_uk", { length: 64 }),
+    translations: json("translations").$type<string[]>().notNull(),
+    pos: json("pos").$type<{ pos: string; meaning: string }[]>(),
+    synonyms: json("synonyms").$type<string[]>(),
+    examples: json("examples").$type<{ en: string; zh: string }[]>(),
+    webTranslations: json("web_translations").$type<{ key: string; value: string[] }[]>(),
+    raw: json("raw"),
+    createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [uniqueIndex("uniq_word").on(t.word)]
+)
+
+// ─── Wordbook Items (per-user collection) ────────────────────────────────────
+export const wordbookItems = mysqlTable(
+  "wordbook_items",
+  {
+    id: varchar("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
+    userId: varchar("user_id", { length: 36 }).notNull(),
+    word: varchar("word", { length: 128 }).notNull(),
+    sourceSentenceId: varchar("source_sentence_id", { length: 36 }),
+    createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [
+    uniqueIndex("uniq_user_word").on(t.userId, t.word),
+    index("idx_wordbook_user").on(t.userId),
+  ]
+)
+
+// ─── Study Plans (学习计划第一期：单词学习计划) ──────────────────────────────
+//
+// 设计与调度口径见 db/migrations/00034_study_plans.sql 文件头。要点：
+//   · 第一期一个用户只有一份计划（UNIQUE(user_id)），删除是硬删（连词进度一起删）；
+//   · 词进度只在**首次作答**时入库，没学过的词不占行 —— 单元「词总数」随时从
+//     sentences.words 现算，不另存会漂移的词表快照；
+//   · SRS 列与 review_queue 同形（SM-2 lite），但生命周期不同：句子由判错自动
+//     入队，词由计划显式管理，所以不合表。
+
+export const studyPlans = mysqlTable(
+  "study_plans",
+  {
+    id: varchar("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
+    userId: varchar("user_id", { length: 36 }).notNull(),
+    courseId: varchar("course_id", { length: 36 }).notNull(),
+    status: mysqlEnum("status", ["active", "archived"]).notNull().default("active"),
+    createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    // ON UPDATE 必须留着：计划概览的「最近学习」用的是最近一次作答时间，
+    // 与 pronunciation_scores.updated_at 同一套理由（见 schema.ts:446 的注释）。
+    updatedAt: datetime("updated_at")
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP`),
+  },
+  (t) => [
+    uniqueIndex("uk_study_plan_user").on(t.userId),
+    index("idx_study_plan_course").on(t.courseId),
+  ]
+)
+
+export const studyPlanWords = mysqlTable(
+  "study_plan_words",
+  {
+    id: varchar("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
+    planId: varchar("plan_id", { length: 36 }).notNull(),
+    word: varchar("word", { length: 128 }).notNull(),
+    // 归属单元 = 首次作答时所在的课时；复习模式跨单元作答不改归属。
+    lessonId: varchar("lesson_id", { length: 36 }).notNull(),
+    reviewCount: int("review_count").notNull().default(0),
+    consecutiveOk: int("consecutive_ok").notNull().default(0),
+    // 0 = 未形成间隔（新答对一轮是 1 天）；与 review_queue 的「默认 1」语义不同。
+    intervalDays: int("interval_days").notNull().default(0),
+    easeFactor: decimal("ease_factor", { precision: 4, scale: 2 }).notNull().default("2.50"),
+    nextReviewAt: datetime("next_review_at"),
+    correctCount: int("correct_count").notNull().default(0),
+    wrongCount: int("wrong_count").notNull().default(0),
+    lastAnsweredAt: datetime("last_answered_at"),
+    status: mysqlEnum("status", ["learning", "mastered"]).notNull().default("learning"),
+    createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: datetime("updated_at")
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP`),
+  },
+  (t) => [
+    uniqueIndex("uk_study_plan_word").on(t.planId, t.word),
+    index("idx_study_plan_words_due").on(t.planId, t.nextReviewAt),
+    index("idx_study_plan_words_lesson").on(t.planId, t.lessonId),
+  ]
+)
+
+export type StudyPlan = typeof studyPlans.$inferSelect
+export type StudyPlanWord = typeof studyPlanWords.$inferSelect
+
+// ─── Course AI Meta (课程详情 AI 元数据) ─────────────────────────────────────
+//
+// 任务④：课程简介 + 课节语法点/句子复杂度，DeepSeek 生成、DB 缓存（迁移 00035）。
+// 课程简介无用户维度：一课一行（PK=course_id），全站共享；课节分析一课节一行
+// （PK=lesson_id），首次展开时生成，之后命中缓存。与派生数据（lib/lesson-insight.ts
+// 每次从 sentences JSON 现算的词汇/短语）分工：派生快而浅不入库；AI 分析慢而
+// 花 token，必须落库，否则每次展开课节都重算一次。
+export const courseAiMeta = mysqlTable("course_ai_meta", {
+  courseId: varchar("course_id", { length: 36 }).primaryKey(),
+  // AI 导学简介（中文 200-350 字），前端按换行拆段渲染
+  intro: mediumtext("intro").notNull(),
+  // 记录生成模型（如 deepseek-flash），便于审计与将来换模型后定向重生成
+  model: varchar("model", { length: 64 }).notNull(),
+  createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  updatedAt: datetime("updated_at")
+    .notNull()
+    .default(sql`CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP`),
+})
+
+// grammar/complexity 可空：LLM 输出逐块校验（lib/course-ai），合法块照存、
+// 非法块置 NULL，前端渲染「暂未生成」占位（m20696 决议：不造假数据）。
+export const lessonAiInsights = mysqlTable("lesson_ai_insights", {
+  lessonId: varchar("lesson_id", { length: 36 }).primaryKey(),
+  grammar: json("grammar").$type<GrammarPoint[]>(),
+  complexity: json("complexity").$type<LessonComplexity>(),
+  model: varchar("model", { length: 64 }).notNull(),
+  createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  updatedAt: datetime("updated_at")
+    .notNull()
+    .default(sql`CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP`),
+})
+
+export type CourseAiMeta = typeof courseAiMeta.$inferSelect
+export type LessonAiInsight = typeof lessonAiInsights.$inferSelect
+
+// ─── Sentence Favorites (收藏句子) ───────────────────────────────────────────
+//
+// 收藏的是**句子**而不是单词 —— 单词收藏走 `wordbook_items`，两者互相独立。
+//
+// **一个练习项一行**：UNIQUE(user_id, sentence_id)。带 chunks 的句子在练习页会
+// 展开成多个分块练习项（`<sentenceId>_c<order>`），各自可独立收藏，与
+// `pronunciation_scores` 的口径一致（见上面那张表的说明）。
+//
+// 业务上不算学习进度：收藏不写 practice_records / review_queue / 课程进度。
+export const sentenceFavorites = mysqlTable(
+  "sentence_favorites",
+  {
+    id: varchar("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
+    userId: varchar("user_id", { length: 36 }).notNull(),
+    // 练习项 id（可能带 `_c<order>` 后缀），不是原句 id；故无法建外键
+    sentenceId: varchar("sentence_id", { length: 64 }).notNull(),
+    courseId: varchar("course_id", { length: 36 }),
+    lessonId: varchar("lesson_id", { length: 36 }),
+    // 句子原文快照：原句被改/删后收藏夹里仍能看到当时收藏的内容
+    sentenceText: text("sentence_text"),
+    createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [
+    uniqueIndex("uk_favorite_user_sentence").on(t.userId, t.sentenceId),
+    index("idx_favorite_user_time").on(t.userId, t.createdAt),
+  ]
+)
+
+// ─── User Notes (independent of sentences) ───────────────────────────────────
+export const userNotes = mysqlTable(
+  "user_notes",
+  {
+    id: varchar("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
+    userId: varchar("user_id", { length: 36 }).notNull(),
+    title: varchar("title", { length: 200 }).notNull().default(""),
+    content: text("content").notNull(),
+    createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: datetime("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [index("idx_user_notes_user").on(t.userId, t.updatedAt)]
+)
+
+// ─── Task Logs (daily share dedup + 邀请有礼 次数/天数记录) ───────────────────
+export const taskLogs = mysqlTable(
+  "task_logs",
+  {
+    id: varchar("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
+    userId: varchar("user_id", { length: 36 }).notNull(),
+    taskType: mysqlEnum("task_type", ["share_invite", "invite_register", "invite_purchase"]).notNull(),
+    rewardType: mysqlEnum("reward_type", ["diamond", "trial_days", "coin"]).notNull(),
+    /**
+     * 这条记录里 **userId（邀请人）本人** 获得的天数。
+     *
+     * 与历史含义保持一致（以前 invite_register 记的就是邀请人拿到的 3 天）。
+ * 因此 invite_register 恒为 0 —— 按天数制，注册档只给**被邀请人**
+     * 7 天，邀请人的天数来自首购档。被邀请人拿到多少天体现在他自己的
+     * users.pro_expires 上，不记在邀请人的任务流水里。
+     */
+    rewardAmount: int("reward_amount").notNull(),
+    date: varchar("date", { length: 10 }).notNull(),
+    refId: varchar("ref_id", { length: 36 }),
+    createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    /**
+     * 「当天」的影子列，**仅 share_invite 有值**（虚拟生成列，见
+     * db/migrations/00025_task_logs_daily_index.sql）。
+     *
+     * 存在的理由是修一个会静默吞掉奖励的约束：原本的
+     * `uk_task_user_type_date (user_id, task_type, date)` 对**所有** task_type
+     * 生效，于是同一邀请人同一天拉到第二个付费用户时，invite_purchase 那行会撞
+     * 唯一键，而 lib/auth/invite.ts 把它当成「已发过」直接 return ——
+     * 邀请人少 30 天、被邀请人少 20 天，且没有任何日志。
+     *
+     * 不能简单把 ref_id 加进那个键：share_invite 的 ref_id 是 NULL，而 MySQL
+     * 认为多个 NULL 互不相等，分享的每日去重会**整个失效**。所以改成只把日期
+     * 在分享任务上暴露出来，再对它建唯一索引：
+     *   share_invite → share_day = date → 每天一次照旧
+     *   invite_*     → share_day = NULL → 不再互相冲突
+     */
+    shareDay: varchar("share_day", { length: 10 }).generatedAlwaysAs(
+      sql`IF(\`task_type\` = 'share_invite', \`date\`, NULL)`,
+      { mode: "virtual" },
+    ),
+  },
+  (t) => [
+    /**
+     * 「每天只能领一次」只作用于**分享任务**。
+     *
+     * 等价于原 `uk_task_user_type_date (user_id, task_type, date)` 在
+     * task_type = 'share_invite' 上的那一部分，而不再误伤邀请奖励。
+     * tasks/share 靠 `INSERT IGNORE` 的 affectedRows 判断今日是否已领，
+     * 依赖的就是这个索引。
+     */
+    uniqueIndex("uk_task_share_day").on(t.userId, t.shareDay),
+    /**
+     * 幂等键 = (类型, 被邀请人)。
+     *
+     * 原来是 `uk_invite_ref` 单独作用于 ref_id，那会让同一个被邀请人**只能有一条**
+     * 记录 —— 「注册」写过之后，「首购」就再也插不进去（撞唯一键），而首购奖励
+     * 正是「仅首购有效」要靠它兜住的那一条。
+     * 改成复合键后：① 同一被邀请人每种类型各一条，注册不会被重复计；
+     * ② 首购天然只会成功一次，续费再触发也插不进去 —— 这就是「仅首购」的实现。
+     * ③ share_invite 的 ref_id 为 NULL，MySQL 唯一索引允许多个 NULL，不受影响
+     *    （分享的每日去重由 uk_task_share_day 负责）。
+     */
+    uniqueIndex("uk_task_ref_type").on(t.taskType, t.refId),
+  ]
+)
+
+// ─── Posts (dynamic feed) ──────────────────────────────────────────────────────
+export const posts = mysqlTable(
+  "posts",
+  {
+    id: varchar("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
+    userId: varchar("user_id", { length: 36 }).notNull(),
+    content: text("content").notNull(),
+    likeCount: int("like_count").notNull().default(0),
+    commentCount: int("comment_count").notNull().default(0),
+    status: mysqlEnum("status", ["published", "deleted"]).notNull().default("published"),
+    createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [
+    index("idx_posts_user").on(t.userId),
+    index("idx_posts_created").on(t.createdAt),
+  ]
+)
+
+// ─── Post Likes ────────────────────────────────────────────────────────────────
+export const postLikes = mysqlTable(
+  "post_likes",
+  {
+    id: varchar("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
+    postId: varchar("post_id", { length: 36 }).notNull(),
+    userId: varchar("user_id", { length: 36 }).notNull(),
+    createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [uniqueIndex("uk_post_like").on(t.postId, t.userId)]
+)
+
+// ─── Acquired Courses ─────────────────────────────────────────────────────────
+/**
+ * 用户「获取」过的课程。
+ *
+ * 这份状态**必须**在服务端：它原先只存在浏览器 localStorage，
+ * 于是清一次浏览器数据就丢，而"我的课程"列表还按"已练习过"把课留在列表里 ——
+ * 结果是列表里有、点进去却显示「获取课程」（用户实际报过这个问题）。
+ */
+export const userAcquiredCourses = mysqlTable(
+  "user_acquired_courses",
+  {
+    id: varchar("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
+    userId: varchar("user_id", { length: 36 }).notNull(),
+    courseId: varchar("course_id", { length: 36 }).notNull(),
+    createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [
+    // 同一用户对同一门课只能有一条：接口走 upsert，唯一键兜底防重复
+    uniqueIndex("uk_user_course_acquired").on(t.userId, t.courseId),
+    index("idx_user_acquired_user").on(t.userId),
+  ]
+)
+
+// ─── User Feedback ────────────────────────────────────────────────────────────
+export const userFeedback = mysqlTable(
+  "user_feedback",
+  {
+    id: varchar("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
+    userId: varchar("user_id", { length: 36 }).notNull(),
+    category: mysqlEnum("category", ["bug", "feature", "suggestion", "other"]).notNull().default("other"),
+    content: text("content").notNull(),
+    /**
+     * 来源：门户端 / 学习中心 / 未知。两者共用同一个 FeedbackModal，
+     * 由前端按当前路由上报，服务端用白名单校验（只用于展示与分组）。
+     * 存量数据是 'unknown' —— 当时没有记录，不去猜。
+     */
+    source: varchar("source", { length: 20 }).notNull().default("unknown"),
+    /**
+     * 处理状态。**没有这一列的话后台列表就只能按时间铺开**，
+     * 处理过与没处理过的混在一起，没人看得下去（见 00018 迁移说明）。
+     */
+    status: mysqlEnum("status", ["open", "in_progress", "resolved", "ignored"])
+      .notNull()
+      .default("open"),
+    /** 处理人（后台用户 id）与处理时间 */
+    handledBy: varchar("handled_by", { length: 36 }),
+    handledAt: datetime("handled_at"),
+    /** 处理备注，例如"已修复，下版生效" */
+    adminNote: text("admin_note"),
+    createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [
+    index("idx_feedback_created").on(t.createdAt),
+    // 按状态筛（含仪表盘「待处理反馈」计数）
+    index("idx_feedback_status").on(t.status),
+    // 按状态筛之后按时间倒序翻页
+    index("idx_feedback_status_created").on(t.status, t.createdAt),
+  ]
+)
+
+// ─── Admin Audit Log ──────────────────────────────────────────────────────────
+/**
+ * 后台操作审计日志（完整理由见 db/migrations/00022_admin_audit_logs.sql）。
+ *
+ * 三条约束，改这张表之前先读一遍：
+ * 1. `adminLabel` / `targetLabel` 是**快照**，不是冗余 —— 审计要在几个月后仍可读，
+ *    而那时的用户可能已改名或删除，只留 id 等于留了一行无法解读的 UUID。
+ * 2. **不建外键**：日志必须比它记录的对象活得久，被删掉的对象正是最需要审计的。
+ * 3. `detail` 只写白名单字段，写入前统一脱敏（见 lib/admin-audit.ts）。
+ */
+/**
+ * AI 私教对话日志（审计用）。
+ *
+ * 此前 AI 对话**完全不落库**：只有 diamond_logs 记了"扣了多少钻石"，
+ * 记不下"问了什么、答了什么"。于是出问题时无法回答任何实质问题：
+ * 用户投诉答非所问、怀疑有人在刷额度、想评估回答质量 —— 全都无从查起。
+ *
+ * 两个刻意的取舍：
+ *
+ *   1. **只记一次问答，不记整段会话**：客户端每次请求都会把最多 20 条历史
+ *      一起带上来（见 /api/chat），若按整段存取会把同一内容重复写 20 遍。
+ *      这里记下本轮的问题、回答，以及 history_count（用于判断是否是有上下文的
+ *      追问），需要还原整段会话时按 user_id + 时间顺序拼即可。
+ *   2. **问题与回答都截断存储**：question 最多 2000 字（与接口的入参上限一致），
+ *      answer 最多 8000 字。审计要的是"能看清说了什么"，不是无限存档；
+ *      不设上限等于把 TEXT 当对象存储用。
+ *
+ * ⚠️ 这里存的是用户与 AI 的对话原文，属于个人信息 —— 隐私政策里必须写明
+ * （见 app/(public)/privacy 的收集范围），不能只写"我们会记录")。
+ */
+export const aiChatLogs = mysqlTable(
+  "ai_chat_logs",
+  {
+    id: varchar("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
+    userId: varchar("user_id", { length: 36 }).notNull(),
+    /** 本轮用户提问（截断至 2000 字） */
+    question: text("question").notNull(),
+    /** AI 回答（截断至 8000 字）；失败时为 NULL */
+    answer: text("answer"),
+    /** 实际使用的模型名（lib/llm 的 DEEPSEEK_MODEL） */
+    model: varchar("model", { length: 64 }),
+    /** 本轮带上来的历史条数：用于区分"首问"与"带上下文的追问" */
+    historyCount: int("history_count").notNull().default(0),
+    /** 本轮消耗的钻石；命中会员免费额度时为 0 */
+    diamondsCost: int("diamonds_cost").notNull().default(0),
+    /** 是否走了会员每日免费额度（0 钻石） */
+    usedFreeQuota: tinyint("used_free_quota").notNull().default(0),
+    status: mysqlEnum("status", ["ok", "error"]).notNull().default("ok"),
+    /** 失败原因（截断）；成功时为 NULL */
+    errorMessage: varchar("error_message", { length: 255 }),
+    /** 端到端耗时（毫秒），用于判断"慢"是不是集中在某段时间/某个人 */
+    latencyMs: int("latency_ms"),
+    createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [
+    index("idx_ai_chat_user_created").on(t.userId, t.createdAt),
+    index("idx_ai_chat_created").on(t.createdAt),
+    index("idx_ai_chat_status_created").on(t.status, t.createdAt),
+  ]
+)
+
+export const adminAuditLogs = mysqlTable(
+  "admin_audit_logs",
+  {
+    id: varchar("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
+    /** 操作者 id；dev 旁路下没有真实用户，为 NULL */
+    adminId: varchar("admin_id", { length: 36 }),
+    /** 操作者快照，例如 "张三(166****2010)" */
+    adminLabel: varchar("admin_label", { length: 191 }),
+    action: varchar("action", { length: 50 }).notNull(),
+    targetType: varchar("target_type", { length: 50 }).notNull(),
+    targetId: varchar("target_id", { length: 64 }),
+    /** 对象快照，例如句子中文前 80 字 / 课程名 */
+    targetLabel: varchar("target_label", { length: 191 }),
+    /** 变更摘要（白名单 + 脱敏），例如 {"level":{"from":1,"to":5}} */
+    detail: json("detail"),
+    ip: varchar("ip", { length: 64 }),
+    userAgent: varchar("user_agent", { length: 255 }),
+    createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [
+    index("idx_audit_created").on(t.createdAt),
+    index("idx_audit_admin_created").on(t.adminId, t.createdAt),
+    index("idx_audit_target").on(t.targetType, t.targetId, t.createdAt),
+    index("idx_audit_action_created").on(t.action, t.createdAt),
+  ]
+)
+
+// ─── Type Exports ─────────────────────────────────────────────────────────────
+export type CheckIn = typeof checkIns.$inferSelect
+export type User = typeof users.$inferSelect
+export type Session = typeof sessions.$inferSelect
+export type Course = typeof courses.$inferSelect
+export type Lesson = typeof lessons.$inferSelect
+export type Sentence = typeof sentences.$inferSelect
+export type PracticeRecord = typeof practiceRecords.$inferSelect
+export type PaymentOrder = typeof paymentOrders.$inferSelect
+export type Subscription = typeof subscriptions.$inferSelect
+export type PartnerCommission = typeof partnerCommissions.$inferSelect
+export type InviteReward = typeof inviteRewards.$inferSelect
+export type WithdrawalRequest = typeof withdrawalRequests.$inferSelect
+export type PartnerRiskFlag = typeof partnerRiskFlags.$inferSelect
+export type UserCourseProgress = typeof userCourseProgress.$inferSelect
+export type PracticeSession = typeof practiceSessions.$inferSelect
+export type DiamondLog = typeof diamondLogs.$inferSelect
+export type CoinLog = typeof coinLogs.$inferSelect
+export type WordDictionaryCache = typeof wordDictionaryCache.$inferSelect
+export type WordbookItem = typeof wordbookItems.$inferSelect
+export type UserNote = typeof userNotes.$inferSelect
+export type TaskLog = typeof taskLogs.$inferSelect
+export type Post = typeof posts.$inferSelect
+export type PostLike = typeof postLikes.$inferSelect
+export type UserFeedbackRow = typeof userFeedback.$inferSelect
+export type AdminAuditLog = typeof adminAuditLogs.$inferSelect

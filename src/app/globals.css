@@ -1,0 +1,255 @@
+@import "tailwindcss";
+
+/* 品牌锁定标专用字体（站酷快乐体 ZCOOL KuaiLe 的子集，12 个字符 / 1.5KB）。
+ *
+ * 用户要求（m02636）：「logo 旁的句学社，字体换为一种俏皮一些的字体」。经字形
+ * 比对选定站酷快乐体（ZCOOL KuaiLe）：字形本身圆头圆角，与品牌 logo 的观感
+ * 一致 —— 逐字轮廓比对 IoU 达 0.907（ 0.911/0.875/0.911/0.930）。授权 SIL OFL 1.1，可商用可嵌入；OFL 未声明保留字体名，子集化与改名
+ * 均不受限。
+ *
+ * 字体文件由 `python3 brand/tools/build-webfont.py` 生成，**跟着仓库走**，
+ * 不像 landing-fonts.css 那样依赖 Google Fonts 外链 —— 品牌名出现在每个页面的
+ * 导航栏与页脚，是首屏关键路径，不该再欠一次网络依赖。
+ *
+ * font-display:swap 是刻意的：极端网络下宁可先显示后备字体，也不要让品牌名
+ * 整块空白。 */
+@font-face {
+  font-family: "TypeNow Brand";
+  src: url("/fonts/typenow-brand.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-accent: var(--accent);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), monospace;
+}
+
+/* 品牌锁定标（「喵学社」）专用排印。
+ *
+ * ── 为什么 font-weight 硬编码 400 ──────────────────────────────────────────
+ * 站酷快乐体**只有 Regular 一个字重**。调用点原来写的是 `font-bold`（700），
+ * 若照搬会让浏览器做**合成伪粗体**：笔画被横向撑粗、圆角被撑方，恰好毁掉这款
+ * 字体最要紧的圆头观感。所以这里直接锁死 400，并在调用点去掉 font-bold。
+ * 加 !important 是因为 Tailwind 的 `.font-bold` 与本类同为单类特异性，胜负
+ * 取决于源码顺序，靠顺序太脆。
+ *
+ * ── 为什么回退栈里同时留 Inter 和系统字体 ────────────────────────────────
+ * 子集只含「喵学社TypeNow ·」12 个字符。万一将来有人把本类用到别的文案上，
+ * 缺字会逐字回退到 Inter／系统字体而不是显示豆腐块 —— 字体会「不统一」，
+ * 但不会不可读。真要用到新字，重跑 build-webfont.py 把字符加进 BRAND_CHARS。
+ *
+ * ── letter-spacing 说明 ─────────────────────────────────────────────────
+ * 站酷快乐体的字面比 Inter 宽（「喵学社」advance ≈ 2.76em，量测自更名前的
+ * 「句学社」，同为三字全字面，量级一致），同样 font-size 下
+ * 比原来占更宽。调用点原有 `tracking-tight`(−0.025em) 保留即可，这里不再叠加，
+ * 避免同一属性两处设置互相打架。 */
+.font-brand {
+  /* 字体栈直接写在这里，不经过 CSS 变量。
+   *
+   * 踩过的坑：最初把栈放在 `@theme` 的 `--font-brand` 里、这里写
+   * `font-family: var(--font-brand)`，随后又把 `@theme` 那行删掉（担心 Tailwind
+   * 据此自动生成一个同名 `.font-brand` utility 与手写类打架）—— 结果变量没人定义，
+   * `font-family: var(--font-brand)` 成为**无效声明被整条丢弃**，品牌名静默回退到
+   * 继承字体（落地页是 Plus Jakarta Sans、登录页是系统栈），页面上看不出报错，
+   * 只有 `document.fonts` 里 "TypeNow Brand" 一直是 unloaded 才露馅。
+   * 直接内联后，本类不再依赖任何外部变量，改不动也删不掉。 */
+  font-family: "TypeNow Brand", var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  font-weight: 400 !important;
+}
+
+/* Light theme (default)
+ *
+ * 品牌主色已固定为浅蓝 #2563eb（用户决定：不再有主题切换，主题色就是这个浅蓝）。
+ * 这个值同时是登录页与落地页的强调色，改动前先确认那两处的观感。
+ *
+ * 深色主题已在 2026-10 移除：`next-themes`、`.dark` 令牌块、导航栏的深浅色
+ * 切换按钮全部删除。原来用 `dark:` 前缀写的类已清理，`[.dark_&]:` 的 logo
+ * 换色变体也一并去掉 —— 站内只剩浅色一套。 */
+:root {
+  --background: #ffffff;
+  --foreground: #0f172a;
+  --primary: #2563eb;
+  --primary-foreground: #ffffff;
+  --muted: #f8fafc;
+  --muted-foreground: #64748b;
+  --border: #e2e8f0;
+  --card: #ffffff;
+  --card-foreground: #0f172a;
+  --accent: #1e40af;
+  --success: #22c55e;
+  --warning: #f59e0b;
+  /* Surface tokens for theme-aware cards */
+  --surface: rgba(0,0,0,0.03);
+  --surface-alt: rgba(0,0,0,0.025);
+  --surface-border: #d1d5db;
+  --surface-violet: #f5f3ff;
+  --surface-violet-border: #c4b5fd;
+  --surface-divider: #e5e7eb;
+  /* Heatmap tokens */
+  --heat-empty: rgba(0,0,0,0.07);
+  --heat-low: #ddd6fe;
+  --heat-mid: #c4b5fd;
+  --heat-high: #a78bfa;
+  --heat-max: #7c3aed;
+  --heat-cell-text: rgba(0,0,0,0.80);
+  --heat-cell-text-empty: rgba(0,0,0,0.35);
+  --bar-empty: rgba(0,0,0,0.08);
+  /* Stat card accent tokens */
+  --stat-1-bg: #fff0f7; --stat-1-border: #fce7f3; --stat-1-icon-bg: #fdf2f8;
+  --stat-2-bg: #fffbeb; --stat-2-border: #fef3c7; --stat-2-icon-bg: #fef9ec;
+  --stat-3-bg: #ecfeff; --stat-3-border: #cffafe; --stat-3-icon-bg: #f0feff;
+  /* Calendar tokens */
+  --cal-today-bg: #0e7490; --cal-today-text: #ffffff;
+  --cal-checkin-bg: #ede9fe; --cal-checkin-text: #7c3aed;
+  /* Greeting banner tokens */
+  --banner-bg: linear-gradient(135deg, #f0eeff 0%, #e9e3ff 50%, #eef2ff 100%);
+  --banner-border: #c4b5fd;
+  --banner-title: #1e1b4b;
+  --banner-subtitle: rgba(109,40,217,0.55);
+  --banner-pill-today-bg: rgba(124,58,237,0.08);
+  --banner-pill-today-border: #ddd6fe;
+  --banner-pill-today-text: #5b21b6;
+  --banner-pill-streak-bg: rgba(245,158,11,0.08);
+  --banner-pill-streak-border: #fde68a;
+  --banner-pill-streak-text: #92400e;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  min-height: 100vh;
+}
+
+/* 落地页专用字体层（字体本身由 src/app/(landing)/landing-fonts.css 的 @import 提供）。
+ *
+ * 原版式全局样式里写的是：
+ *   body { font-family:'Plus Jakarta Sans','Noto Sans SC',-apple-system,…;
+ *          letter-spacing:-0.01em; }
+ * 这两条决定了每个字形的宽高与字距，是版式的一部分 —— 缺了就会「看起来错乱」，
+ * 即使盒模型尺寸完全对齐。
+ *
+ * letter-spacing 用 em 写在 16px 的容器上，算出来是 -0.16px，再按**计算值**继承给
+ * 子孙（CSS 的 letter-spacing 继承的是计算后的长度，不会在子元素上按各自的
+ * font-size 重算），实测结果与此一致：正文 -0.16px、h1 则由
+ * tracking-tight 覆盖为 -0.025em。
+ *
+ * 只作用于 (landing) 子树，站内其它页面保持原字体。 */
+.landing-ref {
+  font-family: "Plus Jakarta Sans", "Noto Sans SC", -apple-system,
+    BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial,
+    "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  letter-spacing: -0.01em;
+}
+
+/* Custom scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+}
+::-webkit-scrollbar-track {
+  background: var(--muted);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 3px;
+}
+
+/* Focus ring */
+*:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Shake animation for input errors */
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-4px); }
+  40% { transform: translateX(4px); }
+  60% { transform: translateX(-3px); }
+  80% { transform: translateX(3px); }
+}
+
+.animate-shake {
+  animation: shake 0.4s ease-in-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-shake {
+    animation: none;
+  }
+}
+
+/* Sentence transition fade-in */
+@keyframes fadein {
+  from { opacity: 0.4; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.animate-fadein {
+  animation: fadein 0.2s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-fadein { animation: none; }
+}
+
+/* 声纹（发音可视化）
+   高度由柱子的 scaleY 驱动，节奏错开看起来才像声纹而不是整体一起跳。
+   与播放同步靠的是 useTTSSettings 的 speaking 状态：音频 ended/error 时才置 false，
+   所以动画的起止就是真实播放的起止。 */
+@keyframes voiceprint {
+  0%, 100% { transform: scaleY(0.28); }
+  50% { transform: scaleY(1); }
+}
+.animate-voiceprint {
+  animation: voiceprint 0.9s ease-in-out infinite;
+  transform-origin: center;
+}
+
+/* 用户开启"减少动态效果"时不要抖动，但要保留"正在发声"这个信息 ——
+   换成缓慢的透明度呼吸。 */
+@keyframes voiceprint-fade {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-voiceprint {
+    animation: voiceprint-fade 1.2s ease-in-out infinite;
+    transform: scaleY(0.8);
+  }
+}
+
+/* Mobile bottom safe area (for notch devices) */
+.safe-area-bottom {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* Partner detail panel slide-in */
+@keyframes slidein {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
+}
+.animate-slidein {
+  animation: slidein 0.25s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-slidein { animation: none; }
+}
+
+/* Toast floating animation */
+@keyframes toast-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}

@@ -1,0 +1,148 @@
+import { randomUUID } from "crypto"
+import { NextRequest, NextResponse } from "next/server"
+import { db } from "@/lib/db"
+import { verificationCodes, users } from "@/lib/db/schema"
+import { eq, and, gt } from "drizzle-orm"
+import { createSession } from "@/lib/auth/session"
+import { checkRateLimit, getClientIP } from "@/lib/rate-limit"
+import { generateInviteCode } from "@/lib/subscription"
+import { requestSignupContext, signupFields } from "@/lib/signup-source"
+import { FIRST_TOUCH_COOKIE, parseFirstTouch } from "@/lib/first-touch"
+import { recordServerEvent, visitorIdFromRequest } from "@/lib/analytics-server"
+import { trialGrantFields } from "@/lib/trial"
+import { INVITE_REGISTER_DAYS } from "@/lib/invite-rules"
+
+const PHONE_REGEX = /^1[3-9]\d{9}$/
+
+function isDevMode() {
+  return process.env.NODE_ENV === "development" && !process.env.DATABASE_URL
+}
+
+async function resolveReferredBy(refCode: string | null | undefined): Promise<string | null> {
+  if (!refCode || !db) return null
+  const code = refCode.toUpperCase()
+  const [partner] = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(eq(users.inviteCode, code))
+    .limit(1)
+  return partner?.id ?? null
+}
+
+export async function POST(request: NextRequest) {
+  let body: { phone?: string; code?: string }
+  try {
+    body = await request.json()
+  } catch {
+    return NextResponse.json({ error: "请求格式错误" }, { status: 400 })
+  }
+
+  const phone = body.phone?.trim()
+  const code = body.code?.trim()
+
+  if (!phone || !PHONE_REGEX.test(phone)) {
+    return NextResponse.json({ error: "请输入有效的手机号" }, { status: 400 })
+  }
+  if (!code || code.length !== 6) {
+    return NextResponse.json({ error: "请输入6位验证码" }, { status: 400 })
+  }
+
+  // Rate limit: IP (10/min) + phone (5/5min)
+  const ip = getClientIP(request)
+  const ipLimit = checkRateLimit("verify-code-ip", ip, 10, 60_000)
+  if (!ipLimit.allowed) {
+    return NextResponse.json({ error: `尝试次数过多，请${ipLimit.retryAfter}秒后重试` }, { status: 429 })
+  }
+  const phoneLimit = checkRateLimit("verify-code-phone", phone, 5, 300_000)
+  if (!phoneLimit.allowed) {
+    return NextResponse.json({ error: `该号码尝试次数过多，请${phoneLimit.retryAfter}秒后重试` }, { status: 429 })
+  }
+
+  // Dev mode: accept 123456 without DB
+  if (isDevMode() || !db) {
+    if (code !== "123456") {
+      return NextResponse.json({ error: "验证码错误（开发模式请输入 123456）" }, { status: 400 })
+    }
+    return NextResponse.json({ success: true })
+  }
+
+  // Verify code
+  const [record] = await db
+    .select()
+    .from(verificationCodes)
+    .where(
+      and(
+        eq(verificationCodes.phone, phone),
+        eq(verificationCodes.code, code),
+        eq(verificationCodes.used, 0),
+        gt(verificationCodes.expiresAt, new Date())
+      )
+    )
+    .orderBy(verificationCodes.createdAt)
+    .limit(1)
+
+  if (!record) {
+    return NextResponse.json({ error: "验证码错误或已过期" }, { status: 400 })
+  }
+
+  // Mark code as used
+  await db
+    .update(verificationCodes)
+    .set({ used: 1 })
+    .where(eq(verificationCodes.id, record.id))
+
+  // Find or create user
+  let [user] = await db
+    .select()
+    .from(users)
+    .where(eq(users.phone, phone))
+    .limit(1)
+
+  if (!user) {
+    const refCode = request.cookies.get("ref_code")?.value
+    const referredBy = await resolveReferredBy(refCode)
+    const id = randomUUID()
+    const defaultName = `用户${Math.floor(1000 + Math.random() * 9000)}`
+    // 注册不再无条件送会员：未受邀用户保持非会员，练完每课免费 3 句后由
+ // /api/trial/claim 主动领取；受邀用户注册即自动领取。
+    // 为什么/安全性见 db/migrations/00012_trial_claim.sql。
+    // 手机号渠道没有微信侧字段，能记的是首触来源 + 这次请求的 Referer/UA/IP
+    const signup = signupFields({
+      channel: "phone",
+      firstTouch: parseFirstTouch(request.cookies.get(FIRST_TOUCH_COOKIE)?.value),
+      request: requestSignupContext(request),
+    })
+
+    await db.insert(users).values({
+      id,
+      phone,
+      name: defaultName,
+      referredBy,
+      inviteCode: generateInviteCode(),
+      signupChannel: signup.signupChannel,
+      signupSource: signup.signupSource as never,
+      ...(referredBy ? trialGrantFields(new Date(), INVITE_REGISTER_DAYS) : {}),
+    })
+
+    await recordServerEvent({
+      event: "register_success",
+      userId: id,
+      properties: { channel: signup.signupChannel, referred: Boolean(referredBy) },
+      pageUrl: "/login",
+      // 把这次手机号注册绑到浏览器的匿名访客上（见 lib/visitor.ts）。
+      // 没有它，匿名流量与注册用户之间就没有任何字段可join。
+      visitorId: visitorIdFromRequest(request),
+    })
+    const [newUser] = await db.select().from(users).where(eq(users.id, id)).limit(1)
+    user = newUser
+
+    if (referredBy) {
+      const { awardInviteRegister } = await import("@/lib/auth/invite")
+      await awardInviteRegister(referredBy, id).catch(() => null)
+    }
+  }
+
+  await createSession(user.id)
+
+  return NextResponse.json({ success: true, user: { id: user.id, phone: user.phone } })
+}

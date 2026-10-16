@@ -1,0 +1,239 @@
+/**
+ * 埋点事件清单与漏斗定义的**单一来源**。
+ *
+ * 为什么要有这个模块：事件名此前散在三处 —— 前端 helper（lib/analytics.ts）、
+ * 后端白名单（api/analytics/track 里的 ALLOWED_EVENTS）、后台报表里的筛选条件。
+ * 三处各写一遍，加一个事件就要改三处，漏掉任何一处都会静默丢数据
+ * （前端发了、后端白名单拒绝，或者报表永远查不到）。收敛到这里之后，
+ * 两端都 import 本模块，新增事件只改一个地方。
+ *
+ * 纯模块、无任何服务端依赖：客户端组件与 API 路由都要用它。
+ */
+
+/** 允许上报的事件名（后端白名单，防灌库）。 */
+export const ALLOWED_EVENTS = [
+  // 流量
+  "page_view",
+  "click",
+  // 账号
+  "login_success",
+  "register_success",
+  // 学习
+  "course_open",
+  "lesson_start",
+  "practice_complete",
+  // 触屏设备上的练习页提示（练习页 PC 优先，见 lib/desktop-only）
+  "touch_notice_shown",
+  "touch_notice_dismissed",
+  // 付费
+  "paywall_shown",
+  "trial_claimed",
+  "pricing_view",
+  "click_subscribe",
+  "subscribe_pay_success",
+] as const
+
+export type AnalyticsEvent = (typeof ALLOWED_EVENTS)[number]
+
+const ALLOWED = new Set<string>(ALLOWED_EVENTS)
+
+/** 事件名是否被允许（后端上报接口用）。 */
+export function isAllowedEvent(event: unknown): event is AnalyticsEvent {
+  return typeof event === "string" && ALLOWED.has(event)
+}
+
+// ─── 事件字典 ────────────────────────────────────────────────────────────────
+
+/**
+ * 事件分类。决定埋点分析页里的分组展示顺序，也提示「这个数该去哪张报表看」。
+ *   traffic  流量  —— 有多少人来、看了什么
+ *   account  账号  —— 注册与登录
+ *   learning 学习  —— 内容消费，漏斗中段
+ *   payment  付费  —— 变现路径
+ */
+export const EVENT_CATEGORIES = ["traffic", "account", "learning", "payment"] as const
+export type EventCategory = (typeof EVENT_CATEGORIES)[number]
+
+export const EVENT_CATEGORY_LABELS: Record<EventCategory, string> = {
+  traffic: "流量",
+  account: "账号",
+  learning: "学习",
+  payment: "付费",
+}
+
+export interface EventMeta {
+  /** 中文名，报表和图例里显示这个，不显示 event_type 原文。 */
+  label: string
+  category: EventCategory
+  /** 这个事件回答什么问题。运营看字典时最需要的其实是这句话。 */
+  description: string
+  /** properties 里会出现哪些 key（自由 JSON，这里只做提示，不校验）。 */
+  props: string[]
+}
+
+/**
+ * 每个事件的中文说明。类型写成 `Record<AnalyticsEvent, EventMeta>` 而不是
+ * `Partial<Record<...>>` 是刻意的：往 ALLOWED_EVENTS 里加一个事件却忘了补
+ * 文档，tsc 会直接报错。字典与白名单脱节是这类系统最常见的腐化方式
+ * （上线半年后没人知道 `trial_claimed` 和 `paywall_shown` 差在哪）。
+ *
+ * register_success 曾经在白名单里却没有任何调用点（注册以 users 表为准）。
+ * 2026-09-27 补上了**服务端**上报：users 表答不了"在哪一天、从哪个渠道来的"
+ * 这种时序问题，而这两件事一起看才有意义（见 lib/analytics-server.ts）。
+ * 数量仍以 users 表为权威，两边不一致时报表会把差异显式暴露出来。
+ */
+export const EVENT_META: Record<AnalyticsEvent, EventMeta> = {
+  page_view: {
+    label: "页面浏览",
+    category: "traffic",
+    description: "每次进入一个路由页面上报一次。是「有多少人来过」的底数。",
+    props: ["referrer"],
+  },
+  click: {
+    label: "点击",
+    category: "traffic",
+    description: "关键按钮点击。properties.element 是被点元素的标识。",
+    props: ["element"],
+  },
+  login_success: {
+    label: "登录成功",
+    category: "account",
+    description: "手机号或微信登录成功。method 区分渠道。",
+    props: ["method"],
+  },
+  register_success: {
+    label: "注册成功",
+    category: "account",
+    description:
+      "建号成功时由**服务端**上报（注册只有服务端知道渠道与来源）。" +
+      "数量仍以 users 表为权威（见 FUNNEL_STEPS 的 registered 那步），" +
+      "这条事件只用来把渠道与时间对起来看。",
+    props: ["channel", "scene", "qrScene", "referred", "fallback"],
+  },
+  course_open: {
+    label: "打开课程",
+    category: "learning",
+    description: "进入课程详情页。漏斗里「注册了但没开始学」的第一个分界点。",
+    props: ["courseId"],
+  },
+  lesson_start: {
+    label: "进入练习",
+    category: "learning",
+    description: "打开某个课时的练习页。与 course_open 的差值是「看了课但没点进去练」。",
+    props: ["courseId", "lessonId"],
+  },
+  practice_complete: {
+    label: "练完一句",
+    category: "learning",
+    // 这两句原先写的是「score 是正确率，sentences_count 是本次句数」，**都是错的**，
+    // 而错法很危险：真实 score 是游戏化得分（每句 500 分基准，按错字与用时扣分，
+    // 下限 100），所以报表里会看到 936、5801 这种值 —— 按"正确率"去读就成了 936%。
+    // 真实 sentences_count 是「刚练完的那句在本课内的 1 基序号」，不是本次句数。
+    // 生产数据实测（2026-09-29）确认了这一解释：同一课内序号 1,2,3… 递增，
+    // 而 score 随错字与用时下降。
+    description:
+      "每练完一句上报一次（不是「练完一课」）。score 是游戏化得分（每句基准 500，按错字与用时扣分，下限 100），**不是正确率百分比**；sentences_count 是刚练完那句在本课内的序号（1 起）。",
+    props: ["score", "sentences_count", "scene"],
+  },
+  touch_notice_shown: {
+    label: "触屏提示出现",
+    category: "learning",
+    description:
+      "在触屏设备上进入练习页，看到「建议在电脑上打开」。与同一 visitor 的 lesson_start / practice_complete 一起看，才能判断触屏用户是被这条提示劝退，还是本来就不会回来。",
+    props: ["device"],
+  },
+  touch_notice_dismissed: {
+    label: "关闭触屏提示",
+    category: "learning",
+    description:
+      "用户主动关掉了触屏提示。关掉不等于开始练习 —— 它只说明这条提示打扰到了人，之后有没有 practice_complete 才是结果。",
+    props: ["device"],
+  },
+  paywall_shown: {
+    label: "出现试学墙",
+    category: "payment",
+    description: "非会员练完免费句数后弹付费引导。reason 区分是额度用尽还是可领试用。",
+    props: ["reason"],
+  },
+  trial_claimed: {
+    label: "领取体验会员",
+    category: "payment",
+    description: "按手机号一次性领取的注册试用。数据库有 trial_claims 记录，这里看的是行为时机。",
+    props: ["days"],
+  },
+  pricing_view: {
+    label: "看过定价页",
+    category: "payment",
+    description: "进入定价页。比 click_subscribe 更早一步，用来量「看了价但没点买」。",
+    props: [],
+  },
+  click_subscribe: {
+    label: "点击购买",
+    category: "payment",
+    description: "点了某个套餐的购买按钮。plan 是套餐标识，from_page 是来源页。",
+    props: ["plan", "from_page"],
+  },
+  subscribe_pay_success: {
+    label: "支付成功",
+    category: "payment",
+    description:
+      "支付回调成功后前端上报。**金额与订单以 payment_orders 为权威**，这里只用于看支付完成的时间点。",
+    props: ["plan", "amount"],
+  },
+}
+
+/** 按分类分组的事件清单，埋点分析页与字典页共用同一份顺序。 */
+export function eventsByCategory(): { category: EventCategory; label: string; events: AnalyticsEvent[] }[] {
+  return EVENT_CATEGORIES.map((category) => ({
+    category,
+    label: EVENT_CATEGORY_LABELS[category],
+    events: ALLOWED_EVENTS.filter((e) => EVENT_META[e].category === category),
+  }))
+}
+
+/** 事件的中文名，找不到就退回原文（历史脏数据里可能有已下线的事件名）。 */
+export function eventLabel(event: string): string {
+  return ALLOWED.has(event) ? EVENT_META[event as AnalyticsEvent].label : event
+}
+
+/**
+ * 首启漏斗。顺序即用户真实路径，报表按这个顺序展示每一步。
+ *
+ * 每步标注 `source`，决定数字从哪来：
+ *   "db"      —— 权威域数据。埋点会被广告拦截器挡掉或漏发，注册/练习/付费
+ *                这三个最关键的数必须来自数据库，不能靠客户端上报。
+ *   "events"  —— **某个具体事件**的次数/人数，key 必须同时是 ALLOWED_EVENTS 里的
+ *                事件名（否则前端根本不上报，这一步会永远是 0）。只有行为埋点
+ *                能回答的问题（比如「打开了课程但一句没练」）才用它。
+ *   "traffic" —— 由埋点**推导**出来的量，不对应任何单个事件：目前只有首步
+ *                「访问站点」，按 lib/visitor.ts 的匿名访客身份去重计数。
+ *
+ * 为什么要区分 "events" 与 "traffic"，而不是把 visited 硬塞成某个事件名：
+ * 它们的失败模式完全不同 —— 前者数字为 0 意味着"事件没上报"，
+ * 后者为 0 意味着"这段时间真没人来"。混在内一起会让人对着空漏斗查错方向。
+ *
+ * 这也意味着：即使埋点全丢，"traffic"/"events" 两类步骤之外的 db 数字依然准确；
+ * 反过来若埋点数与 db 数差异巨大，说明埋点本身有问题，报表会把这个差异显式暴露出来。
+ *
+ * 「访问站点」放在最前面是为了补上此前**完全缺失的漏斗顶端**：
+ * 2026-09-28 之前第一步就是「注册」，于是"来了多少人、注册转化率是多少"
+ * 这两个获客环节的核心问题在后台没有任何地方能回答 —— 而匿名数据其实一直在库里。
+ */
+export interface FunnelStep {
+  key: string
+  label: string
+  source: "db" | "events" | "traffic"
+}
+
+export const FUNNEL_STEPS: FunnelStep[] = [
+  // 全站新访客（按 visitor_id 去重，见 lib/visitor.ts）。注意这一步是
+  // 全站流量口径，不与后面各步共享同一个同期群 —— 见 funnel 路由的 cohortNote
+  { key: "visited", label: "访问站点", source: "traffic" },
+  { key: "registered", label: "注册", source: "db" },
+  { key: "course_open", label: "打开课程", source: "events" },
+  { key: "lesson_start", label: "进入练习", source: "events" },
+  { key: "practiced", label: "练完至少一句", source: "db" },
+  { key: "trial_claimed", label: "领取体验会员", source: "events" },
+  { key: "pricing_view", label: "看过定价页", source: "events" },
+  { key: "paid", label: "付费", source: "db" },
+]
