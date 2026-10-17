@@ -11,7 +11,7 @@ import {
   COMMISSION_RATE,
   COMMISSION_TYPE_LABELS,
   COMMISSION_COOLING_DAYS,
-  MIN_WITHDRAW_FEN,
+  WITHDRAW_MIN_FEN,
   fmtFen as fmt,
   withdrawProgress,
 } from "@/lib/partner-rules"
@@ -225,8 +225,9 @@ export default function PartnerDashboard() {
 
   async function handleWithdraw() {
     const amount = Math.round(parseFloat(withdrawAmount) * 100)
-    if (!amount || amount < MIN_WITHDRAW_FEN) {
-      toast.error(`最低提现 ${fmt(MIN_WITHDRAW_FEN)}`)
+    // 没有业务门槛，这里只拦支付通道下限（微信单笔最低 0.1 元）
+    if (!amount || amount < WITHDRAW_MIN_FEN) {
+      toast.error(`提现金额不能低于 ${fmt(WITHDRAW_MIN_FEN)}（微信单笔转账下限）`)
       return
     }
     setWithdrawing(true)
@@ -445,12 +446,25 @@ export default function PartnerDashboard() {
             </button>
           </div>
 
-          {/* 差多少才能提现 —— 必须写出来。
-              只把一个禁用的按钮摆在那里，赚了 ¥14.5 的推广员只会得出"这是骗人的"。
-              推广体系信任崩塌最常见的就是这一秒。 */}
+          {/*
+            提现说明。**已经没有 ¥50 门槛了**（用户要求"无门槛提现"），
+            但要区分两种不可提的状态，它们给用户的下一步完全不同：
+              · 一分钱都还没有 → 说明佣金怎么来（好友付费后进 15 天冷静期）
+              · 有余额但低于通道下限（¥0.10）→ 说明是微信单笔最低，不是我们设的门槛
+            只把一个灰按钮摆在那里，赚了 ¥14.9 的推广员只会得出"这是骗人的"。
+          */}
           {!progress.canWithdraw && (
             <div className="bg-sky-500/10 border border-sky-500/20 rounded-xl p-3 text-xs text-sky-400 leading-relaxed">
-              距离可提现还差 <b>{fmt(progress.shortfallFen)}</b>（满 {fmt(MIN_WITHDRAW_FEN)} 可申请）。
+              {progress.hasBalance ? (
+                <>
+                  可提现 <b>{fmt(data.available)}</b>，再累计 <b>{fmt(progress.shortfallFen)}</b> 就能提
+                  （微信单笔转账最低 {fmt(WITHDRAW_MIN_FEN)}）。提现不设门槛，不要求攒到固定金额。
+                </>
+              ) : (
+                <>
+                  暂无佣金可提。好友通过你的链接付费后佣金入账，{COMMISSION_COOLING_DAYS} 天冷静期结束即可提现，不设最低金额。
+                </>
+              )}
               {data.cooling > 0 && (
                 <> 另有 {fmt(data.cooling)} 在 {COMMISSION_COOLING_DAYS} 天冷静期内，到期后自动转为可提现。</>
               )}
@@ -481,7 +495,9 @@ export default function PartnerDashboard() {
               {withdrawing ? "处理中" : "提现"}
             </button>
           </div>
-          <p className="text-xs text-muted-foreground/70">提现后将实时转入微信零钱，可在微信中提现至银行卡</p>
+          <p className="text-xs text-muted-foreground/70">
+            提现后将实时转入微信零钱（微信单笔转账最低 {fmt(WITHDRAW_MIN_FEN)}，平台不设门槛），可在微信中提现至银行卡
+          </p>
         </div>
 
       </div>

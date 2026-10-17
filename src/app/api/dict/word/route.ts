@@ -3,24 +3,34 @@ import { getSession } from "@/lib/auth/session"
 import { db } from "@/lib/db"
 import { wordDictionaryCache, wordbookItems } from "@/lib/db/schema"
 import { and, eq } from "drizzle-orm"
+import { extractJson, llmCall } from "@/lib/llm"
+
+type RawSense = {
+  definition?: string
+  tags?: string[]
+  examples?: string[]
+  synonyms?: string[]
+  antonyms?: string[]
+  translations?: { language?: { code?: string; name?: string }; word?: string }[]
+  /** 义项下面还有一层更细的分义（`cat` 有 17 条），不展开就丢了一大半释义 */
+  subsenses?: RawSense[]
+}
 
 type RawEntry = {
   language?: { code?: string; name?: string }
   partOfSpeech?: string
   pronunciations?: { type?: string; text?: string; tags?: string[] }[]
   forms?: { word?: string; tags?: string[] }[]
-  senses?: {
-    definition?: string
-    examples?: string[]
-    synonyms?: string[]
-    antonyms?: string[]
-    translations?: { language?: { code?: string; name?: string }; word?: string }[]
-  }[]
+  /** 词目级同义词/反义词：比 sense 级的那份全（cat 有 18 条） */
+  synonyms?: string[]
+  antonyms?: string[]
+  senses?: RawSense[]
 }
 
 type RawResponse = {
   word?: string
   entries?: RawEntry[]
+  source?: { url?: string; license?: { name?: string; url?: string } }
 }
 
 /**
@@ -89,7 +99,121 @@ function pickPhonetic(entries: RawEntry[], wanted: "us" | "uk"): string | null {
   return null
 }
 
-function parseDictionary(raw: RawResponse) {
+/**
+ * 中文释义不足时，用 LLM 补一份（并按词缓存），写进 `web_translations` 列。
+ *
+ * 为什么需要：上游（freedictionaryapi / Wiktionary）的中文翻译**非常薄** ——
+ * `the` / `I` / `needs` / `were` 这些常用词查出来一条中文都没有，用户看到的就是
+ * "只有英文释义和英文例句"（反馈原话：「点击查出来的单词怎么没有中文翻译」）。
+ * 句内词表能覆盖练习中点击的词（见 `WordDetailCard` 的"本句中的意思"），
+ * 但查词页、以及 21% 没有 `words[]` 的句子没有这一份，所以这里是兜底。
+ *
+ * 三条约束：
+ *   · 只在**上游一条中文都没有**时才调，不覆盖已有数据；
+ *   · 结果落库（`web_translations` 这列本来就有，不需要 DDL），同词只花一次钱；
+ *   · 未配 key / 超时 / 解析失败一律**静默返回空数组** —— 中文是增强项，
+ *     不能因为它把整个查词打成 500。
+ */
+const AI_ZH_KEY = "zh-ai"
+/** 等 LLM 的上限：查词是交互路径，宁缺勿卡 */
+const AI_ZH_TIMEOUT_MS = 4500
+
+function llmConfigured(): boolean {
+  if (process.env.DEEPSEEK_API_KEY) return true
+  return !!(
+    process.env.CUSTOM_LLM_BASE_URL &&
+    process.env.CUSTOM_LLM_API_KEY &&
+    process.env.CUSTOM_LLM_MODEL
+  )
+}
+
+/** 从 `web_translations` 列里读回之前生成的中文。 */
+export function readAiChinese(webTranslations: unknown): string[] {
+  if (!Array.isArray(webTranslations)) return []
+  const hit = (webTranslations as { key?: string; value?: unknown }[]).find(
+    (t) => t?.key === AI_ZH_KEY,
+  )
+  const value = hit?.value
+  if (!Array.isArray(value)) return []
+  return value.filter((v): v is string => typeof v === "string" && v.trim() !== "")
+}
+
+/**
+ * 生成中文释义。
+ *
+ * 提示词要求「词性缩写 + 中文」，最多 4 条：给学习爱好者看的词典卡，
+ * 要的是"这个词大概是什么意思"，不是抄一本词典。
+ */
+async function generateAiChinese(
+  word: string,
+  defs: { pos: string; meaning: string }[],
+): Promise<string[]> {
+  if (!llmConfigured()) return []
+  const refs = defs
+    .slice(0, 4)
+    .map((d) => `(${d.pos || "?"}) ${d.meaning}`)
+    .join("\n")
+  const run = (async () => {
+    try {
+      const raw = await llmCall({
+        systemPrompt:
+          "你是英汉词典编写助手。根据英文单词与英文释义给出简体中文释义，" +
+          "每条以词性缩写开头（n. / v. / adj. / adv. / pron. / prep. / conj. / det.）。" +
+          '只返回纯 JSON，不要 markdown：{"zh":["n. 猫","v. 呕吐"]}。最多 4 条，不要重复。',
+        userMessage: `单词：${word}\n英文释义（参考）：\n${refs || "（无）"}`,
+        temperature: 0.2,
+      })
+      const parsed = JSON.parse(extractJson(raw)) as { zh?: unknown }
+      const list = Array.isArray(parsed?.zh) ? parsed.zh : []
+      return list
+        .filter((v): v is string => typeof v === "string")
+        .map((v) => v.trim())
+        .filter((v) => v !== "")
+        .slice(0, 4)
+    } catch (e) {
+      console.error("dict ai zh failed:", word, e instanceof Error ? e.message : e)
+      return []
+    }
+  })()
+  // 超时保护：`llmCall` 自己没有 AbortSignal，这里用竞速兜底
+  const timeout = new Promise<string[]>((resolve) => setTimeout(() => resolve([]), AI_ZH_TIMEOUT_MS))
+  return Promise.race([run, timeout])
+}
+
+/**
+ * 收一条同/反义词。
+ *
+ * 丢掉带冒号的那种 —— 上游把「分类名: 具体词」编成一条同义词，
+ * 例如 dog 的 `"taxonomic names: Canis familiaris"`，直接铺成标签
+ * 会变成一串看不懂的拉丁学名。单词本身仍然保留。
+ */
+function addTerm(set: Set<string>, term: string | undefined) {
+  const t = (term ?? "").trim()
+  if (!t || t.includes(":")) return
+  set.add(t)
+}
+
+/** 一个词能带多少「其他读音」：`tomorrow` 上游有 17 条，全给就成了音标墙 */
+const VARIANT_CAP = 8
+/** 词形变化条数上限（`be` 那种不规则动词会有十来个） */
+const FORM_CAP = 16
+
+/**
+ * 解析上游词条。
+ *
+ * 上游（Wiktionary 派生）给的字段比我们原来用的多得多，原来的实现只取了
+ * `pos / translations / synonyms / examples`，把下面这些直接丢了：
+ *
+ *   · `forms`        词形变化（复数、过去式、过去分词…）——「查单词」最容易想到的一项
+ *   · `antonyms`     反义词（词目级 + 义项级）
+ *   · `senses[].subsenses`  更细的分义（`cat` 有 17 条，不展开等于丢了小半本词典）
+ *   · `pronunciations` 里带地区标签的其他读音（苏格兰、加拿大、波士顿…）
+ *   · `source.url`   词条出处（Wiktionary，CC BY-SA，本来就该给出来）
+ *
+ * 上限不是"截断数据"，而是"别把弹窗做成一张没法读的纸"：
+ * 释义 20 条、同/反义词 20 条、例句 6 条、其他读音 8 条。
+ */
+export function parseDictionary(raw: RawResponse) {
   const entries = raw.entries ?? []
   const phonetic = pickPhonetic(entries, "us")
   const phoneticUk = pickPhonetic(entries, "uk")
@@ -99,29 +223,74 @@ function parseDictionary(raw: RawResponse) {
   /** 普通话释义单独攒：大杂烩的 "Chinese" 桶（含闽南语等）不能排在它前面 */
   const mandarin: string[] = []
   const synonyms = new Set<string>()
+  const antonyms = new Set<string>()
   const examples: { en: string; zh: string }[] = []
+  const forms: { word: string; tags: string[] }[] = []
+  const variants: { text: string; tags: string[] }[] = []
 
   for (const e of entries) {
     const partOfSpeech = e.partOfSpeech ?? ""
-    for (const s of e.senses ?? []) {
-      if (s.definition) {
-        pos.push({ pos: partOfSpeech, meaning: s.definition })
-      }
-      for (const syn of s.synonyms ?? []) {
-        if (syn) synonyms.add(syn)
-      }
-      for (const ex of s.examples ?? []) {
-        if (ex) examples.push({ en: ex, zh: "" })
-      }
-      for (const t of s.translations ?? []) {
-        const code = (t.language?.code ?? "").toLowerCase()
-        if ((code === "cmn" || code === "zh") && t.word) {
-          const cleaned = cleanChineseWord(t.word)
-          if (!cleaned) continue
-          // 普通话优先：先分开攒、最后合并 ——
-          // 否则那个大杂烩的 "Chinese" 桶（含闽南语）会插在普通话前面
-          if (isMandarin(t)) mandarin.push(cleaned)
-          else if (!translations.includes(cleaned)) translations.push(cleaned)
+
+    // 词目级的同/反义词先收：这份比义项级更全（cat 有 18 条）
+    for (const syn of e.synonyms ?? []) addTerm(synonyms, syn)
+    for (const ant of e.antonyms ?? []) addTerm(antonyms, ant)
+
+    for (const f of e.forms ?? []) {
+      const w = (f.word ?? "").trim()
+      if (!w) continue
+      // 同形的词形（"cat" 自己）没有信息量
+      if (w.toLowerCase() === (raw.word ?? "").toLowerCase()) continue
+      const tags = (f.tags ?? []).filter(Boolean)
+      /**
+       * 过滤 wiktionary 的表格占位产物。
+       *
+       * `be` 的词目里 forms 混着：
+       *   {word:"no-table-tags", tags:["table-tags"]}
+       *   {word:"glossary",     tags:["inflection-template"]}
+       * 它们是维基模板的锚点，不是词形 —— 原样当"词形变化"展示就是脏数据。
+       */
+      if (tags.some((t) => t === "table-tags" || t === "inflection-template")) continue
+      // 表格占位（value 是 "-" 那种）和带括号/空格的都不是词形
+      if (/[[\]{}|\s]/.test(w)) continue
+      if (!/[a-z]/i.test(w)) continue
+      if (forms.some((x) => x.word === w)) continue
+      forms.push({ word: w, tags })
+    }
+
+    // 其他读音：只要带标签的（苏格兰/加拿大/波士顿…），没标签的多是残片
+    for (const p of e.pronunciations ?? []) {
+      if (p.type !== "ipa" || !p.text) continue
+      const text = p.text.trim()
+      const tags = (p.tags ?? []).filter(Boolean)
+      if (!tags.length) continue
+      if (text === phonetic || text === phoneticUk) continue
+      if (variants.some((v) => v.text === text)) continue
+      variants.push({ text, tags })
+    }
+
+    /** 义项 + 它下面的分义，都算释义 */
+    const flatten = (s: RawSense): RawSense[] => [s, ...(s.subsenses ?? [])]
+
+    for (const top of e.senses ?? []) {
+      for (const s of flatten(top)) {
+        if (s.definition) {
+          pos.push({ pos: partOfSpeech, meaning: s.definition })
+        }
+        for (const syn of s.synonyms ?? []) addTerm(synonyms, syn)
+        for (const ant of s.antonyms ?? []) addTerm(antonyms, ant)
+        for (const ex of s.examples ?? []) {
+          if (ex) examples.push({ en: ex, zh: "" })
+        }
+        for (const t of s.translations ?? []) {
+          const code = (t.language?.code ?? "").toLowerCase()
+          if ((code === "cmn" || code === "zh") && t.word) {
+            const cleaned = cleanChineseWord(t.word)
+            if (!cleaned) continue
+            // 普通话优先：先分开攒、最后合并 ——
+            // 否则那个大杂烩的 "Chinese" 桶（含闽南语）会插在普通话前面
+            if (isMandarin(t)) mandarin.push(cleaned)
+            else if (!translations.includes(cleaned)) translations.push(cleaned)
+          }
         }
       }
     }
@@ -136,7 +305,12 @@ function parseDictionary(raw: RawResponse) {
     // 一个在学普通话的人。只有整条词目都不含普通话时才回退到通用桶。
     translations: Array.from(new Set(mandarin.length > 0 ? mandarin : translations)).slice(0, 30),
     synonyms: Array.from(synonyms).slice(0, 20),
+    antonyms: Array.from(antonyms).slice(0, 20),
+    forms: forms.slice(0, FORM_CAP),
+    variants: variants.slice(0, VARIANT_CAP),
     examples: examples.slice(0, 6),
+    /** 词条出处：Wiktionary 是 CC BY-SA，给出链接既是溯源也是署名 */
+    sourceUrl: raw.source?.url ?? null,
   }
 }
 
@@ -182,15 +356,67 @@ export async function GET(request: NextRequest) {
     .where(and(eq(wordbookItems.userId, session.userId), eq(wordbookItems.word, word)))
     .limit(1)
 
+  /**
+   * 命中缓存：**有 `raw` 就按 raw 重新解析**。
+   *
+   * 为什么要重解析：缓存表的列只存了老字段（`pos/translations/synonyms/examples`），
+   * 而「词形变化 / 反义词 / 其他读音 / 出处」这些新字段并没有对应列。
+   * 加列要手工在生产库执行 DDL（本仓没有迁移执行器），而 `raw` 列本来就是
+   * 完整的上游快照 —— 重新解析一遍（纯 CPU，几毫秒）就能拿到全部字段，
+   * 一行 DDL 都不用改。老字段仍作兜底，`raw` 为空的历史行照旧能返回。
+   */
   if (cached) {
+    const reparsed = cached.raw ? parseDictionary(cached.raw as RawResponse) : null
+    const merged = reparsed
+      ? {
+          ...reparsed,
+          // 重新解析比列更新：列是**写入当时代码**的产物，老行里没有分义、
+          // 没有 forms；同一个 `raw` 用当前解析器再算一遍只会更全。
+          // 只有解析结果为空（原始数据被截断之类）时才退回列值兜底。
+          phonetic: reparsed.phonetic ?? cached.phonetic,
+          phoneticUk: reparsed.phoneticUk ?? cached.phoneticUk,
+          translations:
+            reparsed.translations.length > 0 ? reparsed.translations : (cached.translations ?? []),
+          pos: reparsed.pos.length > 0 ? reparsed.pos : (cached.pos ?? []),
+        }
+      : {
+          phonetic: cached.phonetic,
+          phoneticUk: cached.phoneticUk,
+          translations: cached.translations ?? [],
+          pos: cached.pos ?? [],
+          synonyms: cached.synonyms ?? [],
+          antonyms: [],
+          forms: [],
+          variants: [],
+          examples: cached.examples ?? [],
+          sourceUrl: null,
+        }
+    /**
+     * 中文：缓存列里可能已有 AI 生成的那份；没有的话在这里补一次并回写
+     * （历史行本来就是"只有英文"的那批，顺手补齐，不用等用户重查第二次）。
+     */
+    let aiTranslations = readAiChinese(cached.webTranslations)
+    let backfill: string[] | null = null
+    const upstreamZh = merged.translations ?? []
+    if (aiTranslations.length === 0 && upstreamZh.length === 0) {
+      const generated = await generateAiChinese(word, merged.pos ?? [])
+      if (generated.length > 0) {
+        aiTranslations = generated
+        backfill = generated
+      }
+    }
+    if (backfill) {
+      void db
+        .update(wordDictionaryCache)
+        .set({ webTranslations: [{ key: AI_ZH_KEY, value: backfill }] })
+        .where(eq(wordDictionaryCache.word, word))
+        .catch(() => {})
+    }
+
     return NextResponse.json({
       word,
-      phonetic: cached.phonetic,
-      phoneticUk: cached.phoneticUk,
-      translations: cached.translations,
-      pos: cached.pos,
-      synonyms: cached.synonyms,
-      examples: cached.examples,
+      ...merged,
+      aiTranslations,
       inWordbook: !!inBook,
       cached: true,
     })
@@ -208,6 +434,9 @@ export async function GET(request: NextRequest) {
   if (parsed.pos.length === 0 && parsed.translations.length === 0) {
     return NextResponse.json({ error: "empty_result", word, inWordbook: !!inBook }, { status: 404 })
   }
+  // 上游一条中文都没有 → 让 LLM 补（未配 key / 失败就当没有，不影响查词）
+  const aiTranslations =
+    parsed.translations.length === 0 ? await generateAiChinese(word, parsed.pos) : []
 
   await db.insert(wordDictionaryCache).values({
     word,
@@ -217,7 +446,7 @@ export async function GET(request: NextRequest) {
     pos: parsed.pos,
     synonyms: parsed.synonyms,
     examples: parsed.examples,
-    webTranslations: null,
+    webTranslations: aiTranslations.length > 0 ? [{ key: AI_ZH_KEY, value: aiTranslations }] : null,
     raw: result.data as unknown as object,
   }).onDuplicateKeyUpdate({
     set: {
@@ -225,6 +454,7 @@ export async function GET(request: NextRequest) {
       phoneticUk: parsed.phoneticUk,
       translations: parsed.translations,
       pos: parsed.pos,
+      webTranslations: aiTranslations.length > 0 ? [{ key: AI_ZH_KEY, value: aiTranslations }] : null,
       synonyms: parsed.synonyms,
       examples: parsed.examples,
     },
@@ -237,7 +467,12 @@ export async function GET(request: NextRequest) {
     translations: parsed.translations,
     pos: parsed.pos,
     synonyms: parsed.synonyms,
+    antonyms: parsed.antonyms,
+    forms: parsed.forms,
+    variants: parsed.variants,
     examples: parsed.examples,
+    sourceUrl: parsed.sourceUrl,
+    aiTranslations,
     inWordbook: !!inBook,
     cached: false,
   })

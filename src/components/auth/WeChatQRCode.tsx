@@ -329,7 +329,8 @@ export function WeChatQRCode({ active = true, onNeedsBind }: Props) {
   // QR code ready — show with optional expired mask overlay
   return (
     <div className="flex flex-col items-center gap-4">
- {/* 二维码容器用 .content .code 的虚线框（见 app/login/login.css） */}
+ {/* 二维码容器：外层的 .code-box 只提供 #f8fafc 圆角底板（那圈虚线框已按
+      用户要求去掉，见 app/login/login.css）；卡片自身的实线描边在下面这层。 */}
       <div className="code-box">
         <div className="relative overflow-hidden rounded-lg border border-[#E2E8F0] bg-white">
           {qrImageUrl ? (
@@ -362,7 +363,14 @@ export function WeChatQRCode({ active = true, onNeedsBind }: Props) {
         </div>
       </div>
 
-      {/* Footer text */}
+      {/* Footer text.
+          这两句话是**用户明确要求保留**的原文：
+            「请使用微信扫码关注公众号登录」
+            「关注公众号后自动登录，无需手动确认」
+          它们解释的正是我们这套扫码的机制（扫码 → 关注公众号 → 自动登录），
+          和"扫码即可登录"是两回事 —— 后者会让用户以为要在手机上确认一次。
+          改版时不要顺手精简成「扫码登录即可」（m0xxxx 已提过一次）。
+          第二行原来是 #94A3B8 / 12px，太淡；这里提到与第一行同色，一字不改。 */}
       <div className="flex items-center gap-2">
         <p className="text-[13px] text-[#64748B]">
           {expired ? "二维码已过期，请点击刷新" : "请使用微信扫码关注公众号登录"}
@@ -380,7 +388,7 @@ export function WeChatQRCode({ active = true, onNeedsBind }: Props) {
       </div>
 
       {!expired && (
-        <p className="text-[12px] text-[#94A3B8]">关注公众号后自动登录，无需手动确认</p>
+        <p className="text-[13px] text-[#64748B]">关注公众号后自动登录，无需手动确认</p>
       )}
       {showMobileHint && (
         <p className="text-[12px] text-[#94A3B8]">

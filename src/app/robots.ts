@@ -31,6 +31,9 @@ export default function robots(): MetadataRoute.Robots {
           "/ref/",
           // 已废弃的内部面板
           "/admin-app",
+          // 旧版落地页：换新版后整体保留在 /classic 供对比/回退，内容与 / 高度重复，
+          // 收录进去只会造成重复内容，禁掉（路由本身照常可访问）
+          "/classic",
         ],
       },
     ],

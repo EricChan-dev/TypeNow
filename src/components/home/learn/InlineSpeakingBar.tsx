@@ -41,7 +41,8 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import { toast } from "sonner"
-import { stopSpeaking } from "@/lib/hooks/useTTSSettings"
+import { globalSpeak, stopSpeaking } from "@/lib/hooks/useTTSSettings"
+import { playChime } from "@/lib/sfx"
 import {
   blobToEvaluateWavBase64,
   detectRecordingSupport,
@@ -152,6 +153,32 @@ function formatClock(seconds: number): string {
   return `${m}:${s}`
 }
 
+/**
+ * 提示里的按键小胶囊。
+ *
+ * `practice.css` 里 `.isp-hint` 没有 `kbd` 规则（只有 `.isp-shortcuts-hint kbd` 有），
+ * 而那份 CSS 是 `scripts/extract-practice-css.py` 的抽取产物 —— 手改会在下次
+ * 生成时被覆盖。所以这里把胶囊样式内联，和 `.isp-shortcuts-hint kbd` 保持一致。
+ */
+function Kbd({ children }: { children: React.ReactNode }) {
+  return (
+    <kbd
+      style={{
+        display: "inline-block",
+        padding: "1px 5px",
+        fontFamily: "inherit",
+        fontSize: "0.68rem",
+        lineHeight: 1.4,
+        background: "rgba(255, 255, 255, 0.07)",
+        border: "1px solid rgba(255, 255, 255, 0.12)",
+        borderRadius: 3,
+      }}
+    >
+      {children}
+    </kbd>
+  )
+}
+
 export function InlineSpeakingBar({
   text,
   sentenceId,
@@ -192,6 +219,14 @@ export function InlineSpeakingBar({
   const capTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const tickTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const autoStartRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  /**
+   * 评测成功后延迟播原音的定时器。
+   *
+   * 为什么要延迟：完成音效 playChime 是四个音、约 0.5s，和原音同时起会把第一个
+   * 音节盖住；留 380ms 让琶音先响完。
+   * 为什么要记 ref：用户可能在这 380ms 内关掉弹窗 —— 不清掉就会"关了还出声"。
+   */
+  const replayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   /** 弹窗打开时置位，空格键按下会清掉它，避免「按了空格又开始自动录」。 */
   const autoStartPendingRef = useRef(false)
  /** 空格键物理去抖（阈值见 `TOGGLE_DEBOUNCE_MS`）与「按住不放」标记。 */
@@ -235,6 +270,10 @@ export function InlineSpeakingBar({
     if (autoStartRef.current) {
       clearTimeout(autoStartRef.current)
       autoStartRef.current = null
+    }
+    if (replayTimerRef.current) {
+      clearTimeout(replayTimerRef.current)
+      replayTimerRef.current = null
     }
   }, [])
 
@@ -368,6 +407,14 @@ export function InlineSpeakingBar({
         setResult(data)
         setFailure(null)
         setPhase("idle")
+        // 口语评估也是一次"完成"：听觉反馈与答对整句保持一致 —— 同样的琶音，
+        // 然后自动把原音放一遍，方便直接对比自己读的和标准音。
+        // 评分高低都放（音效本身受设置里的总开关控制，见 getCtx 的 isSfxEnabled）。
+        playChime()
+        replayTimerRef.current = setTimeout(() => {
+          replayTimerRef.current = null
+          void globalSpeak(text, { count: 1 })
+        }, 380)
         if (data.score >= 80) toast.success(`发音评分 ${data.score} 分`, { duration: 2000 })
       } catch (err) {
         console.error(`${TAG} 评测失败:`, err)
@@ -502,7 +549,66 @@ export function InlineSpeakingBar({
     }, AUTO_START_DELAY_MS)
   }, [startRecording])
 
-  // 弹窗打开时的键盘：Space 开关录音、Q 退出
+  /**
+   * 复习屏的「按空格开始跟读」——**整页范围**，不是只管那条 bar。
+   *
+   * 用户报的问题：「练完一句后，口语评估提示点击或按空格键，但是按空格键并没有
+   * 开始口语评估」。原因很直白：空格原来只在那条
+   * `div[role="button"][tabIndex=0]` **自己拿到焦点**时才被它的 `onKeyDown` 接住；
+   * 而练完一句时输入格已经卸载、焦点落在 `body` 上，于是按键没有任何监听接手。
+   *
+   * 这里补一条 document 级监听。判据都是「别抢别人的键」：
+   *   1. 弹窗已开 → 交给弹窗自己那条 Space（开关录音），这里直接不挂载；
+   *   2. 焦点在输入框 / 文本域 / 可编辑区 → 用户在打字，跳过；
+   *   3. 焦点在按钮、链接等可交互元素上，或事件就是从那条 bar 上来的 →
+   *      让原生行为处理（按钮的空格激活、bar 自己的 onKeyDown），不重复触发；
+   *   4. 任何浮层开着（单词卡、词详情、答案提示、设置、快捷键、模式确认）→ 跳过，
+   *      否则空格会穿透浮层去开录音。
+   *
+   * 本组件只在复习屏渲染（`DictationPractice` 里 `!autoNext && sentence`），
+   * 所以这条全局监听的生命周期天然就被限制在「练完一句」这段时间。
+   */
+  useEffect(() => {
+    if (open) return
+    /** 这些浮层开着时，空格不该穿透过去开录音 */
+    const OVERLAYS = [
+      ".word-detail-card.show",
+      ".word-detail-modal-overlay.show",
+      ".personalization-modal.show",
+      ".shortcut-modal.show",
+      ".answer-reveal-panel.show",
+      ".custom-modal-overlay",
+    ].join(",")
+    const INTERACTIVE = "button, a, [role='button'], [tabindex], input, select, textarea, summary"
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.code !== "Space" || e.repeat) return
+      if (e.ctrlKey || e.metaKey || e.altKey) return
+
+      const el = document.activeElement as HTMLElement | null
+      const tag = el?.tagName
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || el?.isContentEditable) return
+      // 焦点在可交互元素上（含那条 bar 本身）→ 走原生行为
+      if (el && el !== document.body && el.closest?.(INTERACTIVE)) return
+      const target = e.target as HTMLElement | null
+      if (target?.closest?.("#inlineSpeakingBar")) return
+      if (document.querySelector(OVERLAYS)) return
+
+      // 阻止页面滚动（空格的默认行为）
+      e.preventDefault()
+      openModal()
+    }
+    document.addEventListener("keydown", onKeyDown)
+    return () => document.removeEventListener("keydown", onKeyDown)
+  }, [open, openModal])
+
+  // 弹窗打开时的键盘：Space 开关录音、录音中 Enter 也能停、Q 退出
+  //
+  // 监听挂在**捕获阶段**，而不是冒泡：父层（复习屏）有一条「裸 Enter 推进下一句」
+  // 的 document 冒泡监听。同一个节点上的两个监听无法互相 stop，
+  // 只有捕获阶段先跑并 stopPropagation，才能把「录音中按 Enter 停止」和
+  // 「停止后又顺手跳了下一句」这两件事分开。不消费的键（比如结果屏上的 Enter）
+  // 仍然照常冒泡，父层的推进逻辑不受影响。
   useEffect(() => {
     if (!open) return
     const onKeyDown = (e: KeyboardEvent) => {
@@ -510,10 +616,29 @@ export function InlineSpeakingBar({
       const tag = el?.tagName
       if (tag === "INPUT" || tag === "TEXTAREA" || el?.isContentEditable) return
 
+      // Esc 退出：弹窗是这一层最上面的东西，先关它，别让底下的提示浮层一起关
+      // （父层的 ESC 是冒泡监听，这里捕获阶段先收掉并阻止继续传播）。
+      if (e.key === "Escape") {
+        e.preventDefault()
+        e.stopPropagation()
+        close()
+        return
+      }
+
       if (e.key === "q" || e.key === "Q") {
         close()
         return
       }
+
+      // 录音中：Space 与 Enter 都是「停止」（弹窗里的提示也这么写）
+      if (phase === "recording" && e.key === "Enter") {
+        if (e.repeat) return
+        e.preventDefault()
+        e.stopPropagation()
+        toggle()
+        return
+      }
+
       if (e.code !== "Space") return
       e.preventDefault()
       if (e.repeat || spaceDownRef.current) return
@@ -525,13 +650,13 @@ export function InlineSpeakingBar({
     const onKeyUp = (e: KeyboardEvent) => {
       if (e.code === "Space") spaceDownRef.current = false
     }
-    document.addEventListener("keydown", onKeyDown)
+    document.addEventListener("keydown", onKeyDown, true)
     document.addEventListener("keyup", onKeyUp)
     return () => {
-      document.removeEventListener("keydown", onKeyDown)
+      document.removeEventListener("keydown", onKeyDown, true)
       document.removeEventListener("keyup", onKeyUp)
     }
-  }, [open, close, toggle])
+  }, [open, close, toggle, phase])
 
   // 卸载即释放麦克风。少了这段，录着音按 Enter 进下一句，麦克风会一直被占用。
   useEffect(() => {
@@ -607,7 +732,51 @@ export function InlineSpeakingBar({
           <button className="isp-close-btn" onClick={close} aria-label="关闭">
             ✕
           </button>
-          <div className="isp-sentence">{text}</div>
+          {/*
+            句子 + 常驻的「原音」按钮。
+            放在句子这一行、而不是评分区：评分区要出了结果才渲染，
+            但用户常常想"先听一遍再录"，或者分数很低时反复听标准音。
+            按钮复用 .isp-retry-btn 的胶囊样式 —— practice.css 是
+            scripts/extract-practice-css.py 的抽取产物，不想为一个新按钮去改它。
+          */}
+          <div
+            className="isp-sentence"
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 10,
+              flexWrap: "wrap",
+            }}
+          >
+            <span>{text}</span>
+            <button
+              type="button"
+              className="isp-retry-btn"
+              style={{ flex: "none" }}
+              onClick={() => {
+                void globalSpeak(text, { count: 1 })
+              }}
+              aria-label="听原音"
+              title="听原音"
+            >
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M11 5 6 9H2v6h4l5 4z" />
+                <path d="M15.5 8.5a5 5 0 0 1 0 7" />
+                <path d="M18.5 5.5a9 9 0 0 1 0 13" />
+              </svg>
+              原音
+            </button>
+          </div>
 
           <div
             className="isp-recording-area"
@@ -638,13 +807,20 @@ export function InlineSpeakingBar({
               </div>
             </button>
             <div className="isp-hint" id="ispHint">
-              {phase === "connecting"
-                ? "连接中..."
-                : phase === "recording"
-                  ? "正在聆听..."
-                  : phase === "processing"
-                    ? "评测中..."
-                    : "点击或按空格键开始跟读"}
+              {phase === "connecting" ? (
+                "连接中..."
+              ) : phase === "recording" ? (
+                <>
+                  正在聆听…
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: 4, marginLeft: 8 }}>
+                    按 <Kbd>Space</Kbd> 或 <Kbd>Enter</Kbd> 停止
+                  </span>
+                </>
+              ) : phase === "processing" ? (
+                "评测中..."
+              ) : (
+                "点击或按空格键开始跟读"
+              )}
             </div>
             <div
               className="isp-visualizer"

@@ -294,9 +294,9 @@ describe("buildStructuredAnswer — 音标", () => {
       "us",
     )
     // 默认美音
-    expect(r.parts[0].phonetics).toEqual(["us1", "kæt"])
+    expect(r.parts[0].phonetics).toEqual(["/us1/", "/kæt/"])
     // 第二个 the 消费队列里第二条，不是复用第一条
-    expect(r.parts[1].phonetics).toEqual(["ænd", "us2", "dɒɡ"])
+    expect(r.parts[1].phonetics).toEqual(["/ænd/", "/us2/", "/dɒɡ/"])
   })
 
   it("口音切到英音", () => {
@@ -307,7 +307,7 @@ describe("buildStructuredAnswer — 音标", () => {
       ]),
       "uk",
     )
-    expect(r.parts[0].phonetics).toEqual(["uk1", "kæt-uk"])
+    expect(r.parts[0].phonetics).toEqual(["/uk1/", "/kæt-uk/"])
   })
 
   it("没有音标数据时不产生任何音标", () => {
@@ -324,7 +324,7 @@ describe("buildStructuredAnswer — 音标", () => {
         { english: "fine", chinese: null, phonetic: "faɪn", pos: "ADJ" },
       ]),
     )
-    expect(r.parts[0].phonetics).toEqual(["ɪt"])
+    expect(r.parts[0].phonetics).toEqual(["/ɪt/"])
     expect(r.parts[1].phonetics).toEqual([])
   })
 })

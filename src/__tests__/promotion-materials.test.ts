@@ -33,6 +33,8 @@ import {
   ATTRIBUTION_WINDOW_MS,
   COMMISSION_COOLING_DAYS,
   MIN_WITHDRAW_FEN,
+  WITHDRAW_CHANNEL_MIN_FEN,
+  WITHDRAW_MIN_FEN,
   attributionDeadline,
   daysLeftInWindow,
   fmtFen,
@@ -175,11 +177,15 @@ describe("骨架不能退化回成品话术", () => {
 })
 
 describe("推广规则数值（lib/partner-rules）", () => {
-  it("归因窗口 90 天、冷静期 15 天、最低提现 ¥50", () => {
+  it("归因窗口 90 天、冷静期 15 天、提现无业务门槛（下限来自支付通道）", () => {
     expect(ATTRIBUTION_WINDOW_DAYS).toBe(90)
     expect(ATTRIBUTION_WINDOW_MS).toBe(90 * 24 * 60 * 60 * 1000)
     expect(COMMISSION_COOLING_DAYS).toBe(15)
-    expect(MIN_WITHDRAW_FEN).toBe(5000)
+    // 用户要求「无门槛提现，不要满 50 提现了」
+    expect(MIN_WITHDRAW_FEN).toBe(0)
+    // 微信「商家转账到零钱」单笔最低 0.1 元（商户后台可下调到该值）
+    expect(WITHDRAW_CHANNEL_MIN_FEN).toBe(10)
+    expect(WITHDRAW_MIN_FEN).toBe(10)
   })
 
   it("daysLeftInWindow：还剩半天要说「今天截止」，不能说 0 天", () => {
@@ -201,16 +207,26 @@ describe("推广规则数值（lib/partner-rules）", () => {
     expect(isWithinAttributionWindow(registered, deadline.getTime() + 1)).toBe(false)
   })
 
-  it("withdrawProgress：差的钱要算出来给界面显示，而不是只把按钮置灰", () => {
-    // 月卡一单佣金 ¥14.5，离 ¥50 还差 ¥35.5 —— 这正是最需要解释清楚的那个状态
-    const p = withdrawProgress(1450)
-    expect(p.canWithdraw).toBe(false)
-    expect(p.shortfallFen).toBe(3550)
-    expect(fmtFen(p.shortfallFen)).toBe("¥35.50")
+  it("withdrawProgress：无门槛之后，够通道下限就能提", () => {
+    // 月卡一单佣金 ¥14.5 —— 以前要攒到 ¥50，现在当场可提
+    const ok = withdrawProgress(1450)
+    expect(ok.canWithdraw).toBe(true)
+    expect(ok.shortfallFen).toBe(0)
+    expect(ok.hasBalance).toBe(true)
 
-    expect(withdrawProgress(5000).canWithdraw).toBe(true)
-    expect(withdrawProgress(5000).shortfallFen).toBe(0)
-    // 超过门槛时 shortfall 不得为负（界面会显示"还差 -¥x"）
+    // 低于通道下限（¥0.10）：不能提，但要算出还差多少
+    const small = withdrawProgress(5)
+    expect(small.canWithdraw).toBe(false)
+    expect(small.hasBalance).toBe(true)
+    expect(small.shortfallFen).toBe(5)
+    expect(fmtFen(small.shortfallFen)).toBe("¥0.05")
+
+    // 一分钱都没有：和"差通道下限"是两种状态
+    const empty = withdrawProgress(0)
+    expect(empty.canWithdraw).toBe(false)
+    expect(empty.hasBalance).toBe(false)
+
+    // shortfall 不得为负（界面会显示"还差 -¥x"）
     expect(withdrawProgress(20000).shortfallFen).toBe(0)
   })
 
@@ -228,11 +244,53 @@ describe("推广规则数值（lib/partner-rules）", () => {
 
     const withdraw = read("src/app/api/partner/withdraw/route.ts")
     expect(withdraw).not.toMatch(/const MIN_WITHDRAW = 5000/)
-    expect(withdraw).toContain("MIN_WITHDRAW_FEN")
+    // 不再有 50 元门槛；卡的是通道下限，且同样从 partner-rules 取
+    expect(withdraw).not.toContain("5000")
+    expect(withdraw).toContain("WITHDRAW_MIN_FEN")
   })
 
   it("**源码断言**：提现门槛在界面上有解释，不能只有灰按钮", () => {
     const src = read("src/app/home/partner/PartnerDashboard.tsx")
     expect(src).toContain("withdrawProgress")
+  })
+})
+
+describe("无门槛提现（2026-10 用户要求）", () => {
+  it("界面 / 协议 / 接口里没有 ¥50 门槛残留（注释里说明历史原因不算）", () => {
+    // 只看真实会给用户看的文案与判定：注释里写"以前是满 50 元"是必要的背景说明
+    const strip = (t: string) =>
+      t.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1")
+    const dash = strip(read("src/app/home/partner/PartnerDashboard.tsx"))
+    const join = strip(read("src/app/home/partner/PartnerJoin.tsx"))
+    const agreement = strip(read("src/app/(public)/partner-agreement/page.tsx"))
+    const route = strip(read("src/app/api/partner/withdraw/route.ts"))
+    for (const src of [dash, join, agreement]) {
+      expect(src).not.toContain("¥50")
+      expect(src).not.toContain("满 ¥")
+    }
+    // 接口不该再写死 5000（¥50）
+    expect(route).not.toContain("5000")
+  })
+
+  it("界面区分「一分钱都没有」和「低于通道下限」两种不可提状态", () => {
+    const dash = read("src/app/home/partner/PartnerDashboard.tsx")
+    // 两种文案都要在，且都读 partner-rules 的下限常量
+    expect(dash).toContain("暂无佣金可提")
+    expect(dash).toContain("再累计")
+    expect(dash).toContain("WITHDRAW_MIN_FEN")
+    expect(dash).toContain("不设最低金额")
+  })
+
+  it("通道下限的来源写在代码里（含商户平台配置路径），避免有人再按 ¥50 改回去", () => {
+    const rules = read("src/lib/partner-rules.ts")
+    expect(rules).toContain("单笔转账最低金额默认为 0.3 元")
+    expect(rules).toContain("商家转账到零钱")
+    expect(rules).toContain("转账配置")
+  })
+
+  it("协议正文与代码口径一致：无门槛 + 通道下限 ¥0.10", () => {
+    const agreement = read("src/app/(public)/partner-agreement/page.tsx")
+    expect(agreement).toContain("不设最低提现门槛")
+    expect(agreement).toContain("单笔最低 ¥0.10")
   })
 })

@@ -13,7 +13,13 @@ interface DictResult {
   translations?: string[] | null
   pos?: { pos: string; meaning: string }[] | null
   synonyms?: string[] | null
+  /** 反义词：接口早就有了，这里以前没接 */
+  antonyms?: string[] | null
+  /** 词形变化（复数/过去式/过去分词…） */
+  forms?: { word: string; tags: string[] }[] | null
+  variants?: { text: string; tags: string[] }[] | null
   examples?: { en: string; zh: string }[] | null
+  sourceUrl?: string | null
   inWordbook?: boolean
   cached?: boolean
 }
@@ -21,6 +27,13 @@ interface DictResult {
 interface Props {
   word: string
   sentenceId?: string
+  /**
+   * 本句中的中文（来自 `sentence.words[]`）。
+   *
+   * 词典接口的中文常缺（常用词尤其），而句子词表里本来就有 —— 用户反馈
+   * 「点击查出来的单词怎么没有中文翻译」，所以这份要排在词典释义前面。
+   */
+  contextZh?: string | null
   children: React.ReactNode
 }
 
@@ -39,7 +52,7 @@ function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(v, Math.max(min, max)))
 }
 
-export function WordDetailPopover({ word, sentenceId, children }: Props) {
+export function WordDetailPopover({ word, sentenceId, contextZh, children }: Props) {
   const triggerRef = useRef<HTMLSpanElement>(null)
   const popoverRef = useRef<HTMLDivElement>(null)
   const enterTimer = useRef<NodeJS.Timeout | null>(null)
@@ -61,7 +74,9 @@ export function WordDetailPopover({ word, sentenceId, children }: Props) {
    * 在 JSX 里现算会每次渲染都重建 Map/数组。
    */
   const posGroups = useMemo(
-    () => groupSensesByPos((data?.pos ?? []) as DictSense[]),
+    // 悬浮卡宽度只有 ~360px，每个词性 4 条已到可读上限；
+    // 想「尽可能详细」的走详情弹窗（WordDetailCard，20 条）
+    () => groupSensesByPos((data?.pos ?? []) as DictSense[], 4),
     [data?.pos],
   )
 
@@ -287,8 +302,8 @@ export function WordDetailPopover({ word, sentenceId, children }: Props) {
                 <span className="text-2xl font-bold">{data?.word ?? normalized}</span>
                 {(data?.phonetic || data?.phoneticUk) && (
                   <div className="flex flex-wrap items-center gap-2 text-[12px] text-muted-foreground font-mono">
-                    {data.phonetic && <span>美 {wrapPhonetic(data.phonetic)}</span>}
-                    {data.phoneticUk && <span>英 {wrapPhonetic(data.phoneticUk)}</span>}
+                    {data.phonetic && <span>美 {wrapPhonetic(data.phonetic, "slash")}</span>}
+                    {data.phoneticUk && <span>英 {wrapPhonetic(data.phoneticUk, "slash")}</span>}
                   </div>
                 )}
               </div>
@@ -314,6 +329,15 @@ export function WordDetailPopover({ word, sentenceId, children }: Props) {
 
             {!loading && !error && data && (
               <>
+                {contextZh && (
+                  <div className="flex flex-col gap-1">
+                    <span className="text-[11px] uppercase tracking-wider text-muted-foreground/70 font-semibold">
+                      本句中的意思
+                    </span>
+                    <div className="text-[13px] text-foreground/85 leading-relaxed">{contextZh}</div>
+                  </div>
+                )}
+
                 {data.translations && data.translations.length > 0 && (
                   <div className="flex flex-col gap-1">
                     <span className="text-[11px] uppercase tracking-wider text-muted-foreground/70 font-semibold">中文释义</span>
@@ -367,6 +391,46 @@ export function WordDetailPopover({ word, sentenceId, children }: Props) {
                     <div className="flex flex-wrap gap-1.5">
                       {data.synonyms.slice(0, 8).map((s) => (
                         <span key={s} className="text-[11px] px-2 py-0.5 rounded-full bg-foreground/8 text-foreground/70">{s}</span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {data.antonyms && data.antonyms.length > 0 && (
+                  <div className="flex flex-col gap-1">
+                    <span className="text-[11px] uppercase tracking-wider text-muted-foreground/70 font-semibold">反义词</span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {data.antonyms.slice(0, 8).map((s) => (
+                        <span key={s} className="text-[11px] px-2 py-0.5 rounded-full bg-rose-500/12 text-rose-300/90">{s}</span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {data.forms && data.forms.length > 0 && (
+                  <div className="flex flex-col gap-1">
+                    <span className="text-[11px] uppercase tracking-wider text-muted-foreground/70 font-semibold">词形变化</span>
+                    <div className="flex flex-wrap gap-x-3 gap-y-1 text-[12px]">
+                      {data.forms.slice(0, 8).map((f) => (
+                        <span key={f.word}>
+                          {f.tags.length > 0 && (
+                            <span className="text-muted-foreground/70 mr-1">{f.tags.join("/")}</span>
+                          )}
+                          <span className="text-foreground/80 font-medium">{f.word}</span>
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {data.examples && data.examples.length > 0 && (
+                  <div className="flex flex-col gap-1">
+                    <span className="text-[11px] uppercase tracking-wider text-muted-foreground/70 font-semibold">例句</span>
+                    <div className="flex flex-col gap-1.5">
+                      {data.examples.slice(0, 3).map((ex, i) => (
+                        <div key={i} className="text-[12px] text-foreground/70 leading-snug pl-2 border-l-2 border-emerald-500/30">
+                          {ex.en}
+                        </div>
                       ))}
                     </div>
                   </div>

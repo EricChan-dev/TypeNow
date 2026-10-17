@@ -28,7 +28,7 @@ import {
   ATTRIBUTION_WINDOW_DAYS,
   COMMISSION_COOLING_DAYS,
   COMMISSION_RATE,
-  MIN_WITHDRAW_FEN,
+  WITHDRAW_MIN_FEN,
   fmtFen,
 } from "@/lib/partner-rules"
 import { findPlan, formatYuan } from "@/lib/pricing"
@@ -216,7 +216,7 @@ const faqs = [
   },
   {
     q: "什么时候能提现？有门槛吗？",
-    a: `被推荐人在注册后 ${ATTRIBUTION_WINDOW_DAYS} 天归因窗口内付款才产生佣金。佣金入账后有 ${COMMISSION_COOLING_DAYS} 天冷静期，之后转为可提现；最低提现额为 ${fmtFen(MIN_WITHDRAW_FEN)}，全额可提现至微信零钱。`,
+    a: `被推荐人在注册后 ${ATTRIBUTION_WINDOW_DAYS} 天归因窗口内付款才产生佣金。佣金入账后有 ${COMMISSION_COOLING_DAYS} 天冷静期，之后转为可提现；**提现不设门槛**，冷静期一过就能全额提到微信零钱（受微信单笔转账最低 ${fmtFen(WITHDRAW_MIN_FEN)} 的限制）。`,
   },
   {
     q: "成为合伙人后能直接用产品吗？",

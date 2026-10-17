@@ -4,14 +4,13 @@ import { useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import Image from "next/image"
 import { usePathname, useRouter } from "next/navigation"
+// 导航项的图标现在都在 nav-groups.ts 里，这个文件只保留自己用到的几个
 import {
-  LayoutDashboard, BookOpen, ShoppingBag, GraduationCap,
-  BookText, BookMarked, Search, FileText, Newspaper, Trophy,
-  Crown, TrendingUp, Settings, LogOut, MessageSquarePlus,
-  PanelLeftClose, PanelLeft, Menu, ListChecks, AudioLines, Keyboard,
-  CalendarClock,
+  Crown, Settings, LogOut, MessageSquarePlus,
+  PanelLeftClose, PanelLeft, Menu,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { NAV_GROUPS } from "@/components/home/nav-groups"
 import { BRAND } from "@/lib/brand"
 import { memberTierLabel, type MemberTier } from "@/lib/pricing"
 import { signOutAction } from "@/app/actions/auth"
@@ -19,44 +18,6 @@ import { GlobalSettingsModal } from "@/components/home/GlobalSettingsModal"
 import { FeedbackModal } from "@/components/home/FeedbackModal"
 import { CoinRulesModal } from "@/components/home/CoinRulesModal"
 import type { ServerUser } from "@/components/layout/UserActions"
-
-interface NavItem {
-  key: string
-  label: string
-  icon: React.ComponentType<{ className?: string }>
-}
-
-/**
- * 侧边栏导航：**四条分组**，没有分组标题 —— 分隔靠 `ul::after` 的渐变细线。
- * 分组形状：6/2/1/3 共四组，条目本身是我们的路由：
- * 「课程向导 / 音标语法」——音标已补上，课程向导与语法仍无对应页面，不硬凑。
- */
-const NAV_GROUPS: NavItem[][] = [
-  [
-    { key: "/home", label: "首页", icon: LayoutDashboard },
-    { key: "/home/courses", label: "我的课程", icon: BookOpen },
-    { key: "/home/store", label: "课程广场", icon: ShoppingBag },
-    { key: "/home/textbook", label: "教材同步", icon: GraduationCap },
-  ],
-  [
-    { key: "/home/wordbook", label: "单词本", icon: BookText },
-    { key: "/home/dictionary", label: "查单词", icon: Search },
-    { key: "/home/study-plan", label: "学习计划", icon: ListChecks },
-    { key: "/home/phonetics", label: "音标", icon: AudioLines },
-    { key: "/home/tenses", label: "16 时态", icon: CalendarClock },
-    { key: "/home/typing", label: "指法跟打", icon: Keyboard },
-    { key: "/home/review", label: "错题本", icon: BookMarked },
-    { key: "/home/notes", label: "笔记本", icon: FileText },
-  ],
-  [
-    { key: "/home/feed", label: "动态广场", icon: Newspaper },
-    { key: "/home/leaderboard", label: "排行榜", icon: Trophy },
-  ],
-  [
-    { key: "/home/membership", label: "会员中心", icon: Crown },
-    { key: "/home/partner", label: "推广中心", icon: TrendingUp },
-  ],
-]
 
 interface RefSidebarProps {
   serverUser: ServerUser | null

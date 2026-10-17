@@ -336,20 +336,14 @@ export function LoginForm() {
           hidden={activeTab !== "phone"}
           className={activeTab === "phone" ? "content on" : "content"}
         >
- {/* ── .form 的高度账（已随验证码接入对齐）─────────────────────────────
- .form 里有 5 个产生盒子的子元素：
-                P(74) · support-tip(18，带 -4/-8 外边距→净 6) · P(74) ·
-                div#captcha-element(0 高，但 display:block，照样吃一个 18px 的 flex gap) ·
-                button.login(48)
-              → 74+6+74+0+48 + 4×18(gap) = 274，实测正是 274。
+ {/* ── .form 的高度账（弹窗化之后）───────────────────────────────
+ .form 里有 4 个产生盒子的子元素：P(74) · support-tip(18，带 -4/-8 外边距→净 6)
+ · P(74) · button.login(48)  → 74+6+74+48 + 3×22(gap) = 268。
 
-              接入阿里云验证码之前，我们没有那个占位 div，只有 4 个子元素 → 256，
- 矮 18px（当时是有意为之：不为一个并不使用的控件补假空 div）。
- 现在这个 div 是**真的**验证码挂载点，高度自然回到 274。
-
-              它**无条件渲染**（不随校验是否启用增减）：既是 SDK 的挂载点，
-              也避免脚本就绪前后多出一段布局跳动。未启用校验时它只是个 0 高度的
-              空节点，不影响任何交互。
+ 「获取验证码」按钮不再是独立的 flex 子元素：它是验证码那一行 `<p>` 里的
+ 绝对定位按钮（见下方 SmsSlider），因此**不占**额外高度 —— 这也是这一次
+ 改版想要的效果：人机校验从主流程里挪进弹窗，表单回到「手机号 / 验证码 /
+ 立即登录」三件套。
               ────────────────────────────────────────────────────────────── */}
           <div className="form">
             <p>
@@ -384,6 +378,11 @@ export function LoginForm() {
               </button>
             </div>
 
+            {/* 验证码行。右侧按钮就是「获取验证码」：点击 → 图形验证码**弹窗**
+                → 拖对图形（服务端判分）→ 才真的发短信。
+                按钮的样式来自 login.css 里既有的 `.content .form p button`
+                （绝对定位在输入框右侧），所以这里不传 triggerClassName；
+                输入框右侧留出内边距，避免验证码文字钻到按钮下面。 */}
             <p>
               <label>验证码</label>
               <input
@@ -394,13 +393,10 @@ export function LoginForm() {
                 }
                 placeholder="请输入验证码"
                 maxLength={6}
+                style={{ paddingRight: 118 }}
               />
+              <SmsSlider phone={phone} id="login-sms-slider" />
             </p>
-
-            {/* 滑块人机校验 + 发送触发（自建服务，见 SmsSlider）。
-                滑块就是「获取验证码」按钮：拖对拼图 → 服务端判分 → 发短信。
-                位置与原阿里云挂载点一致：验证码行之后、立即登录之前。 */}
-            <SmsSlider phone={phone} id="login-sms-slider" />
 
             <button
               type="button"

@@ -1,0 +1,15 @@
+/* 落地页 v2 的中文字体层。
+ *
+ * 只额外拉一个 Noto Sans SC：
+ * · 拉丁字母与数字沿用根布局已自托管的 Inter（`--font-inter`，next/font 提供），
+ *   不再重复下一个 Inter；
+ * · 等宽（界面里的数据、URL、WPM）沿用根布局的 Geist Mono（`--font-geist-mono`）。
+ *
+ * 为什么不走 next/font/google：Turbopack 在本机解析不到
+ * `@vercel/turbopack-next/internal/font/google/font`（同样的坑记在
+ * `(landing)/landing-fonts.css` 顶部）。所以中文继续用外链 @import。
+ *
+ * 这个文件只被 `src/app/(landing-v2)/layout.tsx` 引入，所以只有首页会请求 Noto Sans SC，
+ * 站内其它页面（/home、/login、/classic）不受影响。
+ */
+@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700;900&display=swap');

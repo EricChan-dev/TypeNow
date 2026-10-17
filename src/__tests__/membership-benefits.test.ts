@@ -356,7 +356,12 @@ describe("事实源本身", () => {
       "src/components/pricing/PricingClient.tsx",
  // 2026-10-08：落地页搬进 (landing) 路由组（该路由组自带顶栏/页脚，
       // 与 (public)/layout.tsx 的 Navbar+Footer 冲突）。被盯住的仍是首页本身。
-      "src/app/(landing)/page.tsx",
+      //
+      // 2026-10-17：首页换成方案 08，新界面在 (landing-v2)；旧版整体保留在
+      // (landing)/classic（/classic 仍可访问）。两个都要盯 —— 只盯新的会漏掉
+      // 保留下来的旧页面里可能被重新引入的旧名字。
+      "src/app/(landing-v2)/page.tsx",
+      "src/app/(landing)/classic/page.tsx",
       "src/app/(public)/pricing/page.tsx",
     ]) {
       expect(read(p)).not.toContain("PARTNER_BENEFITS")

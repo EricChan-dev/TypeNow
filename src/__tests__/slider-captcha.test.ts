@@ -1,8 +1,12 @@
-import { describe, it, expect } from "vitest"
+import { describe, it, expect, vi } from "vitest"
+import fs from "node:fs"
+import path from "node:path"
 import { PNG } from "pngjs"
 import {
   generateSliderPuzzle,
+  listSliderBackgrounds,
   verifySliderAnswer,
+  SLIDER_SHAPES,
   SLIDER_MIN_X,
   SLIDER_MAX_X,
   SLIDER_BG_WIDTH,
@@ -105,5 +109,107 @@ describe("generateSliderPuzzle", () => {
     }
     expect(minX).toBeLessThanOrEqual(maxX)
     expect((minX + maxX) / 2).toBeCloseTo(SLIDER_PUZZLE_WIDTH / 2, 0)
+  })
+})
+
+/**
+ * 用户反馈「图形验证码的图形全是圆圈，背景也只有一个」。这一组测试把
+ * 「图形要多种多样、背景要多张实拍风景」这条产品要求固化成断言：
+ * 少图形/少背景是会被察觉的，而不是等用户再提一次。
+ */
+describe("图形与背景的多样性", () => {
+  it("图形至少 10 种（不再只有圆形）", () => {
+    expect(SLIDER_SHAPES.length).toBeGreaterThanOrEqual(10)
+    expect(SLIDER_SHAPES).toContain("circle")
+    for (const odd of ["star", "heart", "gear", "jigsaw"]) {
+      expect(SLIDER_SHAPES).toContain(odd)
+    }
+  })
+
+  it("背景素材至少 10 张，且都是 320x160 的 PNG", () => {
+    const names = listSliderBackgrounds()
+    expect(names.length).toBeGreaterThanOrEqual(10)
+    for (const name of names) {
+      const img = PNG.sync.read(
+        fs.readFileSync(path.join(process.cwd(), "public", "captcha", "backgrounds", name)),
+      )
+      expect(img.width, name).toBe(SLIDER_BG_WIDTH)
+      expect(img.height, name).toBe(SLIDER_BG_HEIGHT)
+    }
+  })
+
+  it("每一种图形都能出题：块有实体像素、包围盒水平居中、背景无透明像素", () => {
+    for (const shape of SLIDER_SHAPES) {
+      const q = generateSliderPuzzle({ shape })
+      expect(q.shape, shape).toBe(shape)
+
+      const bg = parseDataUrl(q.background)
+      let opaqueBg = 0
+      for (let i = 3; i < bg.data.length; i += 4) if (bg.data[i] === 255) opaqueBg++
+      expect(opaqueBg, shape).toBe(bg.width * bg.height)
+
+      const piece = parseDataUrl(q.puzzle)
+      let minX = piece.width
+      let maxX = -1
+      let opaquePiece = 0
+      for (let y = 0; y < piece.height; y++) {
+        for (let x = 0; x < piece.width; x++) {
+          if (piece.data[(piece.width * y + x) * 4 + 3] > 200) {
+            opaquePiece++
+            if (x < minX) minX = x
+            if (x > maxX) maxX = x
+          }
+        }
+      }
+      expect(opaquePiece, shape).toBeGreaterThan(0)
+      expect((minX + maxX) / 2, shape).toBeCloseTo(SLIDER_PUZZLE_WIDTH / 2, 0)
+    }
+  })
+
+  it("出题会真的用上不同图形与不同背景（不是每次都同一张）", () => {
+    const shapes = new Set<string>()
+    const backgrounds = new Set<string>()
+    for (let i = 0; i < 40; i++) {
+      const q = generateSliderPuzzle()
+      shapes.add(q.shape)
+      backgrounds.add(q.backgroundName)
+    }
+    // 40 次抽取覆盖 16 种图形 / 18 张背景。阈值取 6 是保守下界：
+    // 命中不足 6 种的概率在随机下可以忽略，但仍能挡住"退化成固定一种"的回归。
+    expect(shapes.size).toBeGreaterThanOrEqual(6)
+    expect(backgrounds.size).toBeGreaterThanOrEqual(6)
+  })
+})
+
+/**
+ * 素材读不到时的兜底。背景素材是随仓库走的文件，部署漏传/目录被清都可能发生；
+ * 那种情况下验证码必须还能用（退回程序化渐变），而不是整个短信链路 500。
+ */
+describe("背景素材缺失时的兜底", () => {
+  it("读不到素材目录也能出题，背景仍是 320x160 不透明图", async () => {
+    vi.resetModules()
+    vi.doMock("node:fs", () => ({
+      default: {
+        readdirSync: () => {
+          throw new Error("ENOENT: 素材目录不存在")
+        },
+        readFileSync: () => {
+          throw new Error("ENOENT")
+        },
+      },
+    }))
+    const mod = await import("@/lib/slider-captcha")
+    expect(mod.listSliderBackgrounds()).toEqual([])
+
+    const q = mod.generateSliderPuzzle()
+    expect(q.backgroundName).toBe("gradient-fallback")
+    const bg = parseDataUrl(q.background)
+    expect(bg.width).toBe(SLIDER_BG_WIDTH)
+    let opaqueBg = 0
+    for (let i = 3; i < bg.data.length; i += 4) if (bg.data[i] === 255) opaqueBg++
+    expect(opaqueBg).toBe(bg.width * bg.height)
+
+    vi.doUnmock("node:fs")
+    vi.resetModules()
   })
 })

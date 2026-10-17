@@ -205,15 +205,36 @@ export function DictationPractice({
   // 首帧用默认值、挂载后再读 localStorage，避免水合不一致。
   const [showPhonetics, setShowPhonetics] = useState(true)
   const [nextPreview, setNextPreview] = useState(true)
-  // 答案视图的两种形态，两个默认都是 true：
-  //   · hintStructured —— 按 ⌘+A 的「看答案」浮层用结构化还是纯文本
-  //   · learningStructure —— 复习屏显示语法结构还是注音单词视图
+  // 答案视图的两种形态：
+  //   · hintStructured —— 按 ⌘+A 的「看答案」浮层用结构化还是纯文本，默认 true
+  //   · 复习屏的答案视图（单词注音 / 语法结构）见下面的 `structureForSentence`
   // 它们**只存在内存里**，不持久化（刷新即回默认）。
   const [hintStructured, setHintStructured] = useState(true)
-  const [learningStructure, setLearningStructure] = useState(true)
+  /**
+   * 答案视图**只记「哪一句被用户切到了语法结构」**，其余一律是单词视图。
+   *
+   * 用户要求（原话）：「不管哪个模式，练习完都要默认先展示单词视图」。
+   * 所以不能再用一个全局 `useState(true)` 的布尔：那样用户在某一句点了
+   * 「查看语法结构」之后，后面每一句都会停在结构视图 —— 与"每次练完先看单词"
+   * 相悖。
+   *
+   * 做法与本文件 `fragmentPos` 一致：**按句绑定**，`sid` 对不上就自动回单词视图。
+   * 用派生值代替"在每条推进路径上重置"，自动下一句 / K 键 / 底栏 / 裸 Enter
+   * 全都覆盖得到，也不会漏。
+   */
+  const [structureForSentence, setStructureForSentence] = useState<string | null>(null)
   const [confetti, setConfetti] = useState(true)
   const [audioVisualizer, setAudioVisualizer] = useState(true)
   const [shortcutOverlayEnabled, setShortcutOverlayEnabled] = useState(true)
+  /**
+   * 是否正按着 ⌘/Ctrl。
+   *
+   * 提示条是**按住才滑出**的（`.shortcut-overlay-bar` 的 CSS 就是按滑出写的：
+   * `top:-120px` → `.active{top:0}`）。中间有一版改成"常驻显示"，
+   * 用户反馈「上方正中央显示的快捷键，不要默认显示，改成原来的逻辑」，
+   * 所以恢复成按住才出现。
+   */
+  const [shortcutModifierHeld, setShortcutModifierHeld] = useState(false)
   const [sentenceImage, setSentenceImage] = useState(false)
   // 分段练习配图开关。纯偏好，没有功能依赖，所以可以完整实现。键值是 'true'/'false' 字符串。
   const [fragmentImage, setFragmentImage] = useState(true)
@@ -511,6 +532,37 @@ export function DictationPractice({
 
   const sentence = sentences[currentIndex] ?? null
 
+  /**
+   * 进入练习页（以及每切到下一句）时，把光标放进第一个可输入的词格。
+   *
+   * 之前完全没有自动聚焦：进来必须先点一下第一个输入格才能开始敲，鼠标/手指
+   * 都得先找位置。这里按「句子 id + 状态」聚焦**一次**：
+   *   · 依赖的是 sentenceId 而不是 slots —— slots 每次输入都会生成新数组，
+   *     放进依赖会在每个按键后重新聚焦，把光标从用户手里抢走；
+   *   · 只在 status === "input" 时聚焦：复习屏/完成页本来就没有输入框；
+   *   · 跳过只读槽（数字、专有名词会自动填），与 focusSlot 的口径一致。
+   */
+  const sentenceId = sentence?.id ?? null
+  /**
+   * 当前这句答案用**语法结构**还是**单词注音视图**。
+   *
+   * 默认单词视图；只有用户在本句亲自点过「查看语法结构」才切到结构。
+   * 换句后 `structureForSentence` 里存的还是上一句的 id，派生值自动变回 false
+   * （= 单词视图），所以每条推进路径都不需要单独重置。
+   */
+  const learningStructure = sentenceId !== null && structureForSentence === sentenceId
+  /** 切换按钮：本句已切到结构 → 收回（回单词视图）；否则把本句标记为结构视图。 */
+  const toggleLearningStructure = useCallback(() => {
+    setStructureForSentence((cur) => (cur === sentenceId ? null : sentenceId))
+  }, [sentenceId])
+  useEffect(() => {
+    if (status !== "input" || !sentenceId) return
+    const first = slotsRef.current.findIndex((slot) => !slot.readonly)
+    if (first < 0) return
+    const el = inputsRef.current[first]
+    if (el) el.focus()
+  }, [sentenceId, status])
+
  /** 本句的输入槽定义 —— 由英文分词推导，与 words 数组同源。 */
   const tokens = useMemo(
     () => (sentence ? dictationTokens(sentence.english) : []),
@@ -634,6 +686,39 @@ export function DictationPractice({
     if (!el) return
     applyImmersive(el, immersive)
   }, [immersive])
+
+  /**
+   * 按住 ⌘/Ctrl 时滑出快捷键提示条（本轮恢复的「原来的逻辑」）。
+   *
+   * 三条约束：
+   *   1. 设置里的「快捷键提示」是总闸 —— 关掉后连按住也不出现；
+   *   2. `blur` 必须兜底复位：⌘+Tab / 切窗口 / 松手事件丢在别的窗口时收不到 keyup，
+   *      不复位的话提示条会一直挂在顶部；
+   *   3. 监听不挂在捕获阶段，也不 preventDefault —— 这个修饰键本身还要被
+   *      下面的快捷键匹配逻辑读到（⌘+P 之类）。
+   */
+  useEffect(() => {
+    // 关掉开关时直接不挂监听。**不要在这里 setState 复位** ——
+    // `react-hooks/set-state-in-effect` 会拦（同步 setState 触发级联渲染）；
+    // 复位改在设置项的 onChange 里做，那是事件处理器，合法且时机更准。
+    if (!shortcutOverlayEnabled) return
+    const isModifier = (key: string) => key === "Meta" || key === "Control"
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (isModifier(e.key)) setShortcutModifierHeld(true)
+    }
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (isModifier(e.key)) setShortcutModifierHeld(false)
+    }
+    const onBlur = () => setShortcutModifierHeld(false)
+    document.addEventListener("keydown", onKeyDown)
+    document.addEventListener("keyup", onKeyUp)
+    window.addEventListener("blur", onBlur)
+    return () => {
+      document.removeEventListener("keydown", onKeyDown)
+      document.removeEventListener("keyup", onKeyUp)
+      window.removeEventListener("blur", onBlur)
+    }
+  }, [shortcutOverlayEnabled])
 
  // 全屏状态跟随浏览器（监听
   // fullscreenchange / webkitfullscreenchange 来换图标与显隐退出按钮）
@@ -2742,7 +2827,7 @@ export function DictationPractice({
               trialAvailable={trialAvailable}
               onClaimTrial={claimTrial}
               learningStructure={learningStructure}
-              onToggleLearningStructure={() => setLearningStructure((v) => !v)}
+              onToggleLearningStructure={toggleLearningStructure}
             />
           ) : mode === "speaking" ? (
             /*
@@ -2833,7 +2918,7 @@ export function DictationPractice({
               trialAvailable={trialAvailable}
               onClaimTrial={claimTrial}
               learningStructure={learningStructure}
-              onToggleLearningStructure={() => setLearningStructure((v) => !v)}
+              onToggleLearningStructure={toggleLearningStructure}
               variant="learning"
             />
           ) : (
@@ -3074,6 +3159,12 @@ export function DictationPractice({
                   type="button"
                   id="prevBtn"
                   className="dock-btn"
+                  /*
+                    悬停显示快捷键（用户要求：「下方的几个按钮悬停展示快捷键」）。
+                    文案从 `shortcuts` 实时推导 —— 用户改键后 tooltip 必须跟着变，
+                    写死常量会出现「tooltip 写着 ⌘+←、实际按了没反应」。
+                  */
+                  title={`上一句（${shortcutText("prevSent")}）`}
                   disabled={currentIndex === 0}
                   onClick={goPrev}
                 >
@@ -3086,6 +3177,7 @@ export function DictationPractice({
                   type="button"
                   id="ttsBtn"
                   className="dock-btn btn-main"
+                  title={`播放语音（${shortcutText("play")}）`}
                   onClick={() => { if (sentence?.english) void globalSpeak(sentence.english, { count: manualPlayCount() }) }}
                 >
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -3102,6 +3194,7 @@ export function DictationPractice({
                   type="button"
                   id="showEnglishBtn"
                   className="dock-btn"
+                  title={`显示答案（${answerShortcutKbd}）`}
                   /*
  口语与学习模式隐藏「显示答案」（`updateBottomToolbar`
                     里 `showEnglishBtn.style.display = 'none'`）。
@@ -3123,6 +3216,7 @@ export function DictationPractice({
                   type="button"
                   id="favoriteBtn"
                   className={`dock-btn${favorited ? " favorited" : ""}`}
+                  title={`收藏句子（${shortcutText("favorite")}）`}
                   aria-busy={favoriteBusy}
                   disabled={favoriteBusy}
                   onClick={() => { void toggleFavorite() }}
@@ -3225,6 +3319,7 @@ export function DictationPractice({
                     停在末句上时反而该亮。
                   */
                   className={`dock-btn${completedCount >= sentences.length && sentences.length > 0 ? " finish-btn" : ""}`}
+                  title={`下一句（${shortcutText("nextSent")}）`}
                   onClick={() => {
                     reviewEpochRef.current += 1
  // 学习模式多一道「全部完成即进完成页」的早退：
@@ -3359,12 +3454,18 @@ export function DictationPractice({
         </div>
 
         {/*
-          常驻的快捷键提示条（此前是长按 ⌘/Ctrl 才滑出，用户反馈不明显）。
+          快捷键提示条：**按住 ⌘/Ctrl 才从顶部滑出**（本轮恢复的"原来的逻辑"），
+          松手收回；设置里关掉则完全不出现。曾经改成常驻显示，用户反馈
+          「上方正中央显示的快捷键，不要默认显示」，故改回。
  旧做法在 `document.body` 上重建整个节点；这里用条件 class 切换
           `.active`，CSS 里 `.shortcut-overlay-bar` 是 `position:fixed`，放在壳内
-          同样相对视口定位。开关关闭或快捷键弹窗录制时回到隐藏态，不删节点。
+          同样相对视口定位。开关关闭、快捷键弹窗录制、或没按住修饰键时都回到隐藏态，不删节点。
         */}
-        <div className={`shortcut-overlay-bar${shortcutOverlayEnabled && !shortcutModalOpen ? " active" : ""}`}>
+        <div
+          className={`shortcut-overlay-bar${
+            shortcutOverlayEnabled && !shortcutModalOpen && shortcutModifierHeld ? " active" : ""
+          }`}
+        >
           {/*
  每一段各自包一层 <kbd>，段间用 + 连接。早先这里是 `replace("+","")`，
             把 ⌘ 和 P 并在同一个 <kbd> 里，胶囊样式刻意不同。
@@ -3849,13 +3950,15 @@ export function DictationPractice({
 
             <MoreSettingsRow
               label="快捷键提示"
-              hint="在页面顶部常驻显示快捷键提示浮层"
+              hint="按住 ⌘（Windows / Linux 为 Ctrl）时在页面顶部滑出快捷键提示"
               control={
                 <MoreSettingsToggle
                   id="shortcutOverlayInModalToggle"
                   on={shortcutOverlayEnabled}
                   onChange={(next) => {
                     setShortcutOverlayEnabled(next)
+                    // 关掉时顺手清掉"按住"态，避免下次打开时残留一个挂着的提示条
+                    if (!next) setShortcutModifierHeld(false)
                     saveShortcutOverlay(next)
  // 文案判据是**切换后**的 `next`（等价于用切换前的值取反判断）。
                     toast.info(next ? "已开启快捷键提示" : "已关闭快捷键提示", { duration: 2000 })
@@ -4166,10 +4269,25 @@ function ReviewScreen({
       {/*
  语法结构 / 单词视图切换按钮。只有**有结构数据**时才渲染它
         （`if (hasStructureData)`），且文案与图标随当前模式翻转：
-        结构模式 →「切换到单词视图」+ 列表图标；单词模式 →「查看语法结构」+ 宫格图标。
+        单词模式（默认）→「查看语法结构」+ 宫格图标；结构模式 →「切换到单词视图」+ 列表图标。
         居中靠 inline style，因为参考 CSS 里**没有** `.view-switch-container` 规则
         （grep 计数 0，只有 JS 里出现）。
       */}
+      {!hasStructureData && (
+        /*
+          没有结构数据时，原来这里什么都不渲染 —— 用户看到的是"没有切换按钮"的界面，
+          会以为功能坏了。其实是这句在库里没有 sentence_structure
+          （分级阅读这类课时覆盖率接近 0，全库 34%）。
+          给一句说明，把"没数据"和"按钮没了"区分开。
+        */
+        <div
+          className="view-switch-container"
+          style={{ display: "flex", justifyContent: "center", marginBottom: 6 }}
+        >
+          <span style={{ fontSize: 12, opacity: 0.55 }}>本句暂无语法解析</span>
+        </div>
+      )}
+
       {hasStructureData && (
         <div className="view-switch-container" style={{ display: "flex", justifyContent: "center", marginBottom: 6 }}>
           <button
@@ -4318,7 +4436,7 @@ function ReviewScreen({
         （不能挂 body：抽取后的样式都收敛在 `.practice-shell` 下）。
         挂载点必须在本组件内，以便拿到当前句的 id 去收藏。
       */}
-      <WordDetailCard sentenceId={sentence?.id} />
+      <WordDetailCard sentenceId={sentence?.id} words={sentence?.words} />
 
       {(trial?.truncated || trialAvailable) && (
         <div className="view-switch-container">
@@ -4366,9 +4484,14 @@ function ReviewScreen({
             </div>
             <span
               className="nsp-enter-hint"
-              title={nextSentence ? "下一句已准备就绪" : "下一句数据准备中"}
-              aria-label={nextSentence ? "下一句已准备就绪" : "下一句数据准备中"}
-            >↵</span>
+              title={nextSentence ? "按 Enter 进入下一句（已准备就绪）" : "下一句数据准备中，暂不可跳转"}
+              aria-label={nextSentence ? "按 Enter 进入下一句" : "下一句数据准备中"}
+            >
+              {/* 用户反馈：「下一句只显示 enter 标识，要显示【Enter+Enter 标识】」——
+                  光一个 ↵ 认不出是哪个键，补上键名。`.nsp-enter-hint` 本身就是
+                  一枚小徽标（border + padding），键名直接放进它里面。 */}
+              Enter <span aria-hidden="true">↵</span>
+            </span>
           </div>
         </div>
       )}

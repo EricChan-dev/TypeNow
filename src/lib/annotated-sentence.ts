@@ -11,6 +11,7 @@
  */
 import type { Sentence, Word } from "@/types"
 import { PUNCT_SENTINEL, WORD_SENTINEL } from "@/lib/word-align"
+import { wrapPhonetic } from "@/lib/dict-display"
 
 /** 音标口音。默认优先美音。 */
 export type Accent = "us" | "uk"
@@ -452,7 +453,9 @@ function plainPieces(
         const p = extractPhonetic(words[idx].phonetic, accent)
         if (p) {
           usedPhoneticKeys.add(idx)
-          phonetic = p
+          // 存进视图模型的那一刻就带好斜杠：`extractPhonetic` 只负责取原始值，
+          // 各个渲染处别再各包一遍（漏一处就是光秃秃的音标）
+          phonetic = wrapPhonetic(p, "slash")
         }
       }
     }
@@ -511,7 +514,7 @@ export function buildAnnotation(
     const color =
       (normalized ? posColor(normalized) : "") ||
       MODERN_COLOR_PALETTE[fallbackIndex++ % MODERN_COLOR_PALETTE.length]
-    const phonetic = extractPhonetic(w.phonetic, accent)
+    const phonetic = wrapPhonetic(extractPhonetic(w.phonetic, accent), "slash")
     const styleVars: Record<string, string> = {
       "--word-color": color,
       "--word-chip-bg": hexToRgba(color, 0.35),

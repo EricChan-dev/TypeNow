@@ -20,14 +20,26 @@ import { posLabel } from "@/lib/pos-labels"
  * 把音标包进 `/ /`（IPA 惯例）。
  *
  * 幂等：已经带斜杠的（词典接口返回的那份是 `/təˈmɒrəʊ/`）原样返回，
- * 不会变成 `//x//`。方括号是另一套惯例（严式音标），同样不重复包裹。
- * 空值返回空串，由调用方决定要不要占位。
+ * 不会变成 `//x//`。空值返回空串，由调用方决定要不要占位。
+ *
+ * `square` 决定方括号（严式音标 `[wɒt]`）怎么处理：
+ *   · `"keep"`（默认）—— 词典卡用。方括号本身也是合法写法，原样保留，别改编排。
+ *   · `"slash"`       —— 练习页答案用。那边是「给这一句话注音」，所有词必须
+ *     长一个样；生产库 3,201,427 条词音标里混着 71 句方括号写法，
+ *     跟斜杠混排看起来像两套标准。
  */
-export function wrapPhonetic(raw: string | null | undefined): string {
+export function wrapPhonetic(
+  raw: string | null | undefined,
+  square: "keep" | "slash" = "keep",
+): string {
   const t = (raw ?? "").trim()
   if (!t) return ""
   if (t.startsWith("/") && t.endsWith("/")) return t
-  if (t.startsWith("[") && t.endsWith("]")) return t
+  if (t.startsWith("[") && t.endsWith("]")) {
+    if (square === "keep") return t
+    const inner = t.slice(1, -1).trim()
+    return inner ? `/${inner}/` : ""
+  }
   // 有起无收（或反之）的脏数据：当作缺斜杠处理，包起来比原样露出更整齐
   return `/${t}/`
 }

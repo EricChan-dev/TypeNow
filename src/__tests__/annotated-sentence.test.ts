@@ -318,7 +318,8 @@ describe("buildAnnotation", () => {
     ])
     const a = buildAnnotation(s)
     expect(a.words.map((w) => w.text)).toEqual(["Bob"])
-    expect(a.words[0].phonetic).toBe("bɒb")
+    // 视图模型里音标一律带斜杠（库里的 {uk,us} 不带），渲染层不再自行包裹
+    expect(a.words[0].phonetic).toBe("/bɒb/")
     // 原文一个字都没丢。
     const joined = a.segments
       .map((seg) =>

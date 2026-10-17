@@ -14,6 +14,8 @@ interface DictResult {
   phonetic?: string | null
   phoneticUk?: string | null
   translations?: string[] | null
+  /** 上游无中文时由 LLM 生成并缓存的中文释义（形如 "n. 猫"） */
+  aiTranslations?: string[] | null
   pos?: DictSense[] | null
   synonyms?: string[] | null
   examples?: { en: string; zh: string }[] | null
@@ -348,13 +350,27 @@ export function DictionaryClient() {
               </button>
             </div>
 
-            {data.translations && data.translations.length > 0 && (
+            {/*
+              中文释义：上游（Wiktionary）对常用词经常一条中文都没有，
+              这种时候用 LLM 生成并缓存的那份兜底，并注明来源是 AI，
+              免得看起来像词典原文。
+            */}
+            {(data.translations?.length ?? 0) > 0 ? (
               <Section title="中文释义">
                 <div className="text-[14px] text-foreground/85 leading-relaxed">
-                  {data.translations.join("；")}
+                  {data.translations!.join("；")}
                 </div>
               </Section>
-            )}
+            ) : (data.aiTranslations?.length ?? 0) > 0 ? (
+              <Section title="中文释义">
+                <div className="text-[14px] text-foreground/85 leading-relaxed">
+                  {data.aiTranslations!.join("；")}
+                </div>
+                <div className="text-[11px] text-foreground/40 mt-1">
+                  该词词典源无中文，这里由 AI 生成
+                </div>
+              </Section>
+            ) : null}
 
             {posGroups.length > 0 && (
               <Section title="词性 · 释义">
@@ -405,7 +421,7 @@ export function DictionaryClient() {
               </Section>
             )}
 
-            {!data.translations?.length && !posGroups.length && !data.examples?.length && !data.synonyms?.length && (
+            {!data.translations?.length && !data.aiTranslations?.length && !posGroups.length && !data.examples?.length && !data.synonyms?.length && (
               <div className="text-[13px] text-foreground/45">词典里暂时没有这个词的详细释义</div>
             )}
           </div>

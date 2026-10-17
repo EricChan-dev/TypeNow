@@ -489,15 +489,19 @@
 
 /* 微信扫码区：承载我们自己的站内轮询二维码。
  *
- * 虚线框观感沿用站内已有的那一套（2px dashed #e2e8f0、
- * #f8fafc 底、16px 圆角），用来装真正的二维码。
+ * 用户要求（本次改版）：**去掉二维码外面那圈虚线框**。原先是 2px dashed
+ * #e2e8f0 的"占位框"观感，看着像还没加载出来的空位；现在只保留 #f8fafc 圆角底板 ——
+ * 二维码卡片自身有一圈实线描边（见 WeChatQRCode 里 .code-box 的内层），
+ * 不再重复画框。
+ *
+ * 同时去掉 cursor:pointer：这个底板本身不可点（刷新入口在底下那行文字旁边），
+ * 手型光标会误导用户去点二维码。
  *
  * 选择器用 `.content.code`（同一个元素上两个类），不是 `.content .code`（后代）——
  * 我们的 markup 是 `class="content code"`，写成后代选择器会一条规则都不生效
- * （实测 padding 被算成 0、虚线框与底色全丢）。 */
+ * （实测 padding 被算成 0、底色与圆角全丢）。 */
 .login-ref .content.code .code-box {
   display: flex;
-  border: 2px dashed #e2e8f0;
   align-items: center;
   background: #f8fafc;
   flex-direction: column;
@@ -506,11 +510,6 @@
   border-radius: 16px;
   justify-content: center;
   padding: 16px;
-  cursor: pointer;
-}
-
-.login-ref .content.code .code-box:hover {
-  border-color: rgb(96 165 250);
 }
 
 .login-ref .content.code .code-box img {

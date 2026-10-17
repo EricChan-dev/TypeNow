@@ -536,12 +536,17 @@ export function SettingsClient({ initialUser }: { initialUser: InitialUser }) {
                   placeholder="验证码"
                   className="flex-1 bg-muted border border-border rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/40 focus:outline-none focus:border-violet-500/50 transition-all"
                 />
+                {/* 「获取验证码」就在验证码输入框右侧：点击 → 图形验证码**弹窗** →
+                    服务端判分通过才发短信；60s 冷却由组件内部管理。替换原阿里云
+                    按钮与挂载点（settings-send-code / settings-captcha-element）。
+                    深色面板下按钮自带样式（登录页那个靠 login.css 的既有规则）。 */}
+                <SmsSlider
+                  phone={phoneValue}
+                  tone="dark"
+                  id="settings-sms-slider"
+                  triggerClassName="shrink-0 rounded-lg border border-border bg-muted px-3 py-2 text-sm font-medium text-violet-300 transition-all hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50"
+                />
               </div>
-
-              {/* 滑块人机校验 + 发送触发（自建服务，见 SmsSlider）：
-                  拖动对齐拼图 → 服务端判分 → 发短信；60s 冷却由组件内部管理。
-                  替换原阿里云按钮与挂载点（settings-send-code / settings-captcha-element）。 */}
-              <SmsSlider phone={phoneValue} tone="dark" id="settings-sms-slider" />
               <button
                 onClick={handleBindPhone}
                 disabled={binding}

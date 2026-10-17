@@ -24,8 +24,30 @@ export const ATTRIBUTION_WINDOW_MS = ATTRIBUTION_WINDOW_DAYS * 24 * 60 * 60 * 10
 /** 佣金冷静期：成交后多少天佣金才从 `cooling` 转为可提现。 */
 export const COMMISSION_COOLING_DAYS = 15
 
-/** 最低提现金额（分）。低于它按钮不可点，界面上必须显示**还差多少**。 */
-export const MIN_WITHDRAW_FEN = 5000
+/**
+ * 提现的**业务**门槛：0 —— 没有门槛。
+ *
+ * 2026-10 用户要求「无门槛提现，不要满 50 提现了」：佣金过了冷静期就能提，
+ * 不再攒到 ¥50。常量保留（值为 0）而不是删掉，是因为所有读取方仍要只有一个来源；
+ * 真正的下限来自支付通道，见 `WITHDRAW_CHANNEL_MIN_FEN`。
+ */
+export const MIN_WITHDRAW_FEN = 0
+
+/**
+ * 支付通道的单笔下限：微信「商家转账到零钱」单笔最低 **0.1 元**。
+ *
+ * 官方文档（设置转账额度）写明：单笔转账最低金额默认为 0.3 元，
+ * 可在商户平台下调到 0.1 元 —— 所以 0.1 元就是能做到的最低值。
+ * 低于通道下限的请求微信会直接拒绝，界面必须提前说清楚，
+ * 否则用户看到的是"点了提现却失败"。
+ *
+ * ⚠️ 配套运维动作：商户平台 > 产品中心 > 商家转账到零钱 > 转账配置
+ * 把「单笔转账最低金额」调到 0.1 元，否则 0.10~0.29 元的提现会被微信拒。
+ */
+export const WITHDRAW_CHANNEL_MIN_FEN = 10
+
+/** 实际生效的提现下限 = max(业务门槛, 通道下限)。 */
+export const WITHDRAW_MIN_FEN = Math.max(MIN_WITHDRAW_FEN, WITHDRAW_CHANNEL_MIN_FEN)
 
 /**
  * 佣金比例。首次 50% / 续费 30%。
@@ -78,13 +100,23 @@ export function isWithinAttributionWindow(
  *
  * `shortfallFen` 是界面上必须显示的那个数 —— 只把一个禁用的按钮摆在那里，
  * 推广员只会得出"这是骗人的"。信任崩塌最常见的就是这一秒。
+ *
+ * 门槛改成 0 之后，除「余额不足下限」之外还要区分「一分钱都还没有」：
+ * 前者是"再累计一点就能提"（通道下限导致），后者是"还没有佣金"（还没成单），
+ * 两种状态给用户的行动建议完全不同。
  */
 export function withdrawProgress(availableFen: number): {
   canWithdraw: boolean
   shortfallFen: number
+  /** 是否已经有钱可提（> 0），用来区分"余额不足下限"与"还没有佣金" */
+  hasBalance: boolean
 } {
-  const shortfallFen = MIN_WITHDRAW_FEN - availableFen
-  return { canWithdraw: shortfallFen <= 0, shortfallFen: Math.max(0, shortfallFen) }
+  const shortfallFen = WITHDRAW_MIN_FEN - availableFen
+  return {
+    canWithdraw: shortfallFen <= 0 && availableFen > 0,
+    shortfallFen: Math.max(0, shortfallFen),
+    hasBalance: availableFen > 0,
+  }
 }
 
 /** 分 → 「¥12.34」 */

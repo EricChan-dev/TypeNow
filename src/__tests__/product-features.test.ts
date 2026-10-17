@@ -166,7 +166,12 @@ describe("页面接线", () => {
  // 2026-10-08：落地页搬到了 (landing) 路由组。该路由组自带整套顶栏/页脚，
     // 与 (public)/layout.tsx 注入的 Navbar+Footer 冲突，所以首页单独成组，
     // 只继承根布局；断言盯的还是同一个「首页」，只是路径跟着路由组走了。
-    expect(read("src/app/(landing)/page.tsx")).toContain("export const metadata")
+    //
+    // 2026-10-17：落地页换成方案 08「应用即首页」，新界面在 (landing-v2) 组；
+    // 旧版没删，整体保留在 (landing)/classic（路由 /classic）。两个页面都在
+    // 线上可访问，所以**都对** metadata 有要求，别只盯一个。
+    expect(read("src/app/(landing-v2)/page.tsx")).toContain("export const metadata")
+    expect(read("src/app/(landing)/classic/page.tsx")).toContain("export const metadata")
     expect(read("src/app/(public)/pricing/page.tsx")).toContain("export const metadata")
   })
 })

@@ -122,7 +122,8 @@ export default function PartnerAgreementPage() {
           <li>
             <strong>提现规则：</strong>
             <ul className="list-disc pl-5 mt-2 space-y-1">
-              <li>最低提现金额为 <strong>¥50</strong>，可随时发起提现申请；</li>
+              <li><strong>不设最低提现门槛</strong>：佣金过了冷静期即可申请提现，无需攒到固定金额；</li>
+              <li>受微信「商家转账到零钱」通道限制，<strong>单笔最低 ¥0.10</strong>；可提现余额低于该金额时，累计达到后即可提取；</li>
               <li>提现通道为<strong>微信商家转账</strong>，转账至您绑定的微信账号零钱；</li>
               <li>您可在微信中自行将零钱提现至银行卡，平台不介入银行卡信息；</li>
               <li>提现前须在「个人设置」中完成微信账号绑定以获取 OpenID；</li>

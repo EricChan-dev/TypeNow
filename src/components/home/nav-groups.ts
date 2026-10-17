@@ -1,0 +1,82 @@
+import {
+  LayoutDashboard, BookOpen, ShoppingBag, GraduationCap,
+  BookText, BookMarked, Search, FileText,
+  Crown, TrendingUp, ListChecks, AudioLines, CalendarClock,
+} from "lucide-react"
+
+/**
+ * 侧边栏导航的数据 —— 与渲染分开。
+ *
+ * 放在独立模块里而不是塞在 RefSidebar 组件里，有两个实际好处：
+ *   · 组件只负责画（图标、选中态、折叠、徽标），改顺序/分组不需要碰 JSX；
+ *   · 单测可以直接 import 这份数据，逐项校验"每个 key 都有对应页面"
+ *     （RefSidebar 是客户端组件、还引了 server action，node 环境里不好直接 import）。
+ *
+ * ── 排布逻辑（2026-10-17 重排）────────────────────────────────────────────
+ *
+ * 隐藏「动态广场 / 排行榜」之后，原先是 4/8/2 三组：中间那组塞了 8 个互不相干的
+ * 东西（单词本、查单词、学习计划、音标、时态、指法、错题本、笔记本），扫起来没有
+ * 任何抓手。现在按"用户来干什么"切成 5 组，组序也就是一天的动线：
+ *
+ *   ① 首页            — 第一落点，单独一组
+ *   ② 课程            — 我该练哪一课 / 去哪找课 / 对上教材
+ *   ③ 练习            — 今天做什么、错的怎么补
+ *   ④ 查与记          — 先查（词 / 音标 / 时态），再存（单词本 / 笔记本）
+ *   ⑤ 账户与增长      — 低频，沉到最后
+ *
+ * 分组**不加标题**：这一版的视觉语言就是"细线分隔、无标题"；144px 宽
+ * （折叠 76px）的侧边栏再塞组标题会更碎。要加的话建议只在展开态显示。
+ *
+ * ── 2026-10-17：隐藏「动态广场」「排行榜」「指法跟打」──────────────────────
+ *
+ * 按需求把这三个入口从导航里摘掉了（前两个一批，指法跟打后补），
+ * 但**只摘入口**：`/home/feed`、`/home/leaderboard`、`/home/typing` 的路由、
+ * 页面、接口、数据一律原样保留，直接访问 URL 仍然可用（老用户的书签不会 404）。
+ *
+ * 要恢复的话，把下面这些加回对应的组，并把图标补回本文件顶部的 lucide import：
+ *   ③ 练习组里（图标 Keyboard）：
+ *     { key: "/home/typing", label: "指法跟打", icon: Keyboard }
+ *   独立一组，建议放在"账户与增长"之前（图标 Newspaper / Trophy）：
+ *     [{ key: "/home/feed", label: "动态广场", icon: Newspaper },
+ *      { key: "/home/leaderboard", label: "排行榜", icon: Trophy }]
+ * 有测试盯着"导航里没有、但路由还在"（见 hidden-features.test.ts）。
+ */
+
+export interface NavItem {
+  key: string
+  label: string
+  icon: React.ComponentType<{ className?: string }>
+}
+
+export const NAV_GROUPS: NavItem[][] = [
+  // ① 首页单独一组：每天的第一落点，也避免"单条混进别的组"显得奇怪
+  [{ key: "/home", label: "首页", icon: LayoutDashboard }],
+
+  // ② 课程：学什么、去哪找、怎么对上教材 —— 解决"我该练哪一课"
+  [
+    { key: "/home/courses", label: "我的课程", icon: BookOpen },
+    { key: "/home/store", label: "课程广场", icon: ShoppingBag },
+    { key: "/home/textbook", label: "教材同步", icon: GraduationCap },
+  ],
+
+  // ③ 练习：今天做什么、错的怎么补（「指法跟打」已隐藏，见文件顶部的说明）
+  [
+    { key: "/home/study-plan", label: "学习计划", icon: ListChecks },
+    { key: "/home/review", label: "错题本", icon: BookMarked },
+  ],
+
+  // ④ 查与记：遇到不会的先查（词 / 音标 / 时态），查完存下来（单词本 / 笔记本）
+  [
+    { key: "/home/dictionary", label: "查单词", icon: Search },
+    { key: "/home/wordbook", label: "单词本", icon: BookText },
+    { key: "/home/notes", label: "笔记本", icon: FileText },
+    { key: "/home/phonetics", label: "音标", icon: AudioLines },
+    { key: "/home/tenses", label: "16 时态", icon: CalendarClock },
+  ],
+
+  // ⑤ 账户与增长：低频，放最后
+  [
+    { key: "/home/membership", label: "会员中心", icon: Crown },
+    { key: "/home/partner", label: "推广中心", icon: TrendingUp },
+  ],
+]

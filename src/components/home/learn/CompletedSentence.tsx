@@ -7,7 +7,6 @@ import { WordDetailPopover } from "./WordDetailPopover"
 import { wrapPhonetic } from "@/lib/dict-display"
 import { getPosColor } from "@/lib/pos-color"
 
-/** 提取 phonetic 展示字符串：兼容 string 和 {uk,us} 两种格式 */
 /**
  * 展示用的音标。
  *
@@ -15,21 +14,24 @@ import { getPosColor } from "@/lib/pos-color"
  * 直接渲染出来是一串光秃秃的音标符号，看着不像音标也不像单词。
  * wrapPhonetic 是幂等的，所以词典接口那份本就带斜杠的不会被包成 `//x//`。
  *
+ * 传 `"slash"`：这里是「给这一句话注音」，所有词要长一个样；
+ * 库里少数方括号写法（`[wɒt]`）也统一成斜杠，别和斜杠词混排（见 dict-display）。
+ *
  * 没音标时返回一个空格（不是空串）：这一列是 grid 的一行，返回空串会让
  * 词块高度塌陷、整行文字上下跳动。
  */
 function phoneticDisplay(phonetic: Word["phonetic"]): string {
   if (!phonetic) return " "
-  if (typeof phonetic === "string") return wrapPhonetic(phonetic) || " "
+  if (typeof phonetic === "string") return wrapPhonetic(phonetic, "slash") || " "
   // {uk, us} object — 默认显示英式，hover 显示美式
-  return wrapPhonetic(phonetic.uk || phonetic.us) || " "
+  return wrapPhonetic(phonetic.uk || phonetic.us, "slash") || " "
 }
 
 function phoneticAlt(phonetic: Word["phonetic"]): string | null {
   if (!phonetic || typeof phonetic === "string") return null
   if (!phonetic.us || phonetic.us === phonetic.uk) return null
   // hover 提示里的美式音标同样包斜杠，保持与主显示一致
-  return wrapPhonetic(phonetic.us)
+  return wrapPhonetic(phonetic.us, "slash")
 }
 
 interface CompletedSentenceProps {
@@ -102,7 +104,13 @@ export function CompletedSentence({ words, small, sentenceId }: CompletedSentenc
         if (small) return <div key={i}>{wordBlock}</div>
 
         return (
-          <WordDetailPopover key={i} word={word.english} sentenceId={sentenceId}>
+          <WordDetailPopover
+            key={i}
+            word={word.english}
+            sentenceId={sentenceId}
+            // 句子词表里已经有中文，直接带给浮层 —— 词典那边对常用词经常没有中文
+            contextZh={(word.definition || word.chinese || "").trim() || null}
+          >
             {wordBlock}
           </WordDetailPopover>
         )

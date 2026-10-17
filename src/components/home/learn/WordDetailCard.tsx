@@ -15,12 +15,21 @@
  *    `.practice-shell` 自身 `transform: none`，fixed 仍以视口为基准。
  *
  * 2. **数据源是 `/api/dict/word`，单接口一次就返回**
- *    `word/phonetic/phoneticUk/translations/pos/synonyms/examples/inWordbook`，
- *    已经覆盖小卡片**和**详情弹窗要的字段。所以：
+ *    `word/phonetic/phoneticUk/translations/pos/synonyms/antonyms/forms/variants/
+ *    examples/sourceUrl/inWordbook`。所以：
  *      · 不做「先简版再详情」的二次拉取；
  *      · 详情弹窗不出现「加载详细信息中…」那一帧（单接口恒有详情字段）。
  *
- * 3. **图标用 lucide 而不是 remixicon。** 本仓没装 remixicon（全仓零引用），
+ *    上游是 **freedictionaryapi.com（Wiktionary 派生）**，不是有道 ——
+ *    有道只负责 TTS 发音。所以词典信息以它为准：英文原释义、词形变化、
+ *    同反义词、地区读音、例句全都有，只是以前没往界面上放。
+ *
+ * 3. **不放配图。** 本库 39 张表没有任何句子/单词配图数据源，
+ *    原来的 16:9 灰底 `ImageOff` 占位块永远是空的 —— 用户的原话是
+ *    「不需要显示图片，只显示查单词的那些详情」。去掉占位，
+ *    把弹窗做成一条完整的词典条目。
+ *
+ * 4. **图标用 lucide 而不是 remixicon。** 本仓没装 remixicon（全仓零引用），
  *    既有约定是换成 lucide 组件。字体图标靠 `font-size` 撑尺寸的几条规则
  *    （`.word-card-not-found i { font-size: 2rem }`、
  *    `.word-modal-section-title i { font-size: 1.1rem; margin-right: 8px; opacity: .8 }`
@@ -31,9 +40,19 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import { toast } from "sonner"
-import { ChevronRight, FileText, ImageOff, SearchX, Star, Volume2 } from "lucide-react"
+import { ChevronRight, FileText, Layers, Link2, ListTree, Quote, Repeat2, SearchX, Star, Volume2 } from "lucide-react"
 import { globalSpeak } from "@/lib/hooks/useTTSSettings"
-import { distinctPosLabels, wrapPhonetic, type DictSense } from "@/lib/dict-display"
+import { distinctPosLabels, groupSensesByPos, wrapPhonetic, type DictSense } from "@/lib/dict-display"
+
+interface DictForm {
+  word: string
+  tags: string[]
+}
+
+interface DictVariant {
+  text: string
+  tags: string[]
+}
 
 interface DictResult {
   word: string
@@ -42,10 +61,135 @@ interface DictResult {
   translations?: string[] | null
   pos?: { pos: string; meaning: string }[] | null
   synonyms?: string[] | null
+  antonyms?: string[] | null
+  forms?: DictForm[] | null
+  variants?: DictVariant[] | null
   examples?: { en: string; zh: string }[] | null
+  sourceUrl?: string | null
+  /** 上游没有中文时由 LLM 生成的中文释义（形如 "n. 猫"），已入缓存 */
+  aiTranslations?: string[] | null
   inWordbook?: boolean
   cached?: boolean
 }
+
+/**
+ * 本句词表里的中文（`sentence.words[]` 的 `chinese` / `definition`）。
+ *
+ * 为什么需要它：词典接口的中文释义来自 Wiktionary 的 translation 段，
+ * 对常用词经常是**空的**（`the`/`needs`/`were` 这些查出来一条中文都没有，
+ * 只剩下英文释义和英文例句）—— 用户的原话是「点击查出来的单词怎么没有中文翻译」。
+ * 但**本句的词表里本来就有**这个词的中文（复习屏每个词下面那行就是它），
+ * 词形变化、词性、当时的语境义都在。所以点词时优先用这一份，词典详情继续兜底。
+ */
+export interface ContextWord {
+  english: string
+  chinese?: string | null
+  definition?: string | null
+}
+
+/** 归一化：撇号/引号统一、去首尾标点、小写。 */
+function normWord(raw: string): string {
+  return raw
+    .replace(/[\u2018\u2019\u2032]/g, "'")
+    .replace(/[\u201C\u201D]/g, '"')
+    .trim()
+    .toLowerCase()
+}
+
+/**
+ * 在句子的词表里找这个词的中文。
+ *
+ * `surfaces` 依次尝试：点击元素上显示的原样文本（可能是 `stopped`）、
+ * `data-word` 的查词键（可能是 `stop`）。取消约定越简单越好 ——
+ * 只做归一化后的精确匹配，匹配不到就返回 null，由词典那一路兜底。
+ */
+export function findContextZh(
+  words: ContextWord[] | null | undefined,
+  surfaces: string[],
+): { zh: string; word: string } | null {
+  if (!Array.isArray(words) || words.length === 0) return null
+  for (const surface of surfaces) {
+    const key = normWord(surface ?? "")
+    if (!key) continue
+    const hit = words.find((w) => normWord(w.english ?? "") === key)
+    if (!hit) continue
+    const zh = (hit.definition || hit.chinese || "").trim()
+    if (!zh) continue
+    return { zh, word: (hit.english ?? surface).trim() }
+  }
+  return null
+}
+
+/**
+ * 词形标签的中文化。上游给的是 wiktionary 的英文标签（plural / past / …），
+ * 直接露出来对"在练中译英的人"没有帮助。没登记的原样返回，
+ * 是如实标注而不是假装翻出来了。
+ */
+const FORM_TAG_LABELS: Record<string, string> = {
+  plural: "复数",
+  singular: "单数",
+  "third-person singular": "第三人称单数",
+  "first-person": "第一人称",
+  "second-person": "第二人称",
+  "third-person": "第三人称",
+  present: "现在",
+  past: "过去",
+  participle: "分词",
+  "present participle": "现在分词",
+  "past participle": "过去分词",
+  comparative: "比较级",
+  superlative: "最高级",
+  alternative: "异体",
+  "alternative form": "异体",
+  "alternative spelling": "异拼",
+  "pronunciation-spelling": "按音拼写",
+  contraction: "缩写形",
+  abbreviation: "略写",
+  misspelling: "常见错拼",
+  obsolete: "废弃",
+  archaic: "古旧",
+  dated: "旧式",
+  nonstandard: "非标准",
+  rare: "罕用",
+  dialectal: "方言",
+  informal: "口语",
+  slang: "俚语",
+  childish: "儿语",
+  poetic: "诗歌体",
+  imperative: "祈使",
+  gerund: "动名词",
+  attributive: "定语",
+  predicative: "表语",
+  transitive: "及物",
+  intransitive: "不及物",
+}
+
+/**
+ * 词形标签 → 中文。分词的标签在上游是拆开的
+ * （`["participle","present"]` / `["participle","past"]`），
+ * 逐个翻会得到「分词 / 现在」这种别扭组合，所以先合并再翻。
+ */
+function formTags(tags: string[]): string {
+  const lower = tags.map((t) => t.toLowerCase())
+  const has = (t: string) => lower.includes(t)
+  if (has("participle")) {
+    const tense = has("present") ? "现在" : has("past") ? "过去" : ""
+    const rest = lower.filter((t) => t !== "participle" && t !== "present" && t !== "past")
+    return [`${tense}分词`, ...rest.map((t) => FORM_TAG_LABELS[t] ?? t)].join(" / ")
+  }
+  if (has("first-person") || has("second-person") || has("third-person")) {
+    // 人称放最前：「第二人称·单数·现在·古旧」比「古旧·现在·第二人称·单数」好读
+    const person = lower.find((t) => t.includes("person")) ?? ""
+    const rest = lower.filter((t) => t !== person)
+    return [FORM_TAG_LABELS[person] ?? person, ...rest.map((t) => FORM_TAG_LABELS[t] ?? t)]
+      .filter(Boolean)
+      .join("·")
+  }
+  return lower.map((t) => FORM_TAG_LABELS[t] ?? t).join(" / ")
+}
+
+/** 弹窗里「释义」每个词性最多列几条：这是详情页，不是词条全文导出的地方 */
+const DEFINITIONS_PER_POS = 20
 
 /** 锚点（被点的 `.clickable-word`）在**点击当帧**的视口坐标。 */
 interface AnchorRect {
@@ -71,11 +215,23 @@ const CARD_MARGIN = 10
 /** 与锚点的垂直间距：`rect.bottom + 10`。 */
 const ANCHOR_GAP = 10
 
-export function WordDetailCard({ sentenceId }: { sentenceId?: string }) {
+export function WordDetailCard({
+  sentenceId,
+  words,
+}: {
+  sentenceId?: string
+  /** 当前句子的词表（`sentence.words`）—— 提供"本句中的意思"这份中文 */
+  words?: ContextWord[] | null
+}) {
   /** portal 宿主。点击时解析一次（`.practice-shell` 是静态外壳，不会中途换人）。 */
   const [host, setHost] = useState<HTMLElement | null>(null)
 
-  const [card, setCard] = useState<{ word: string; data: DictResult | null } | null>(null)
+  const [card, setCard] = useState<{
+    word: string
+    data: DictResult | null
+    /** 本句中的中文（有的词词典里没中文，但句子里有） */
+    contextZh: { zh: string; word: string } | null
+  } | null>(null)
   const [shown, setShown] = useState(false)
   const [anchor, setAnchor] = useState<AnchorRect | null>(null)
   const [pos, setPos] = useState<{ top: number; left: number }>({ top: 0, left: 0 })
@@ -89,6 +245,8 @@ export function WordDetailCard({ sentenceId }: { sentenceId?: string }) {
    * 自己的数据，否则刚打开就渲染不出来。
    */
   const [modalData, setModalData] = useState<DictResult | null>(null)
+  /** 弹窗自己的"本句中的意思"。和 `modalData` 同理：开弹窗时小卡片会被清空。 */
+  const [modalContextZh, setModalContextZh] = useState<{ zh: string; word: string } | null>(null)
   const [busyFavorite, setBusyFavorite] = useState(false)
 
   const cardRef = useRef<HTMLDivElement>(null)
@@ -110,16 +268,17 @@ export function WordDetailCard({ sentenceId }: { sentenceId?: string }) {
       const res = await fetch(`/api/dict/word?word=${encodeURIComponent(w)}`)
       const j = (await res.json().catch(() => ({}))) as DictResult & { error?: string; inWordbook?: boolean }
       if (fetchingRef.current !== seq) return
+      // 用函数式更新保留点词时算好的 `contextZh`（那是同步算的，不能被覆盖成 null）
       if (!res.ok) {
  // 没查到词也渲染「未找到该单词」的兜底分支，
         // 而不是留空 —— 空卡片看起来像坏了。
-        setCard({ word: w, data: { word: w, inWordbook: !!j.inWordbook } })
+        setCard((c) => (c ? { ...c, data: { word: w, inWordbook: !!j.inWordbook } } : c))
         return
       }
-      setCard({ word: w, data: j })
+      setCard((c) => (c ? { ...c, data: j } : c))
     } catch {
       if (fetchingRef.current !== seq) return
-      setCard({ word: w, data: { word: w } })
+      setCard((c) => (c ? { ...c, data: { word: w } } : c))
     }
   }, [])
 
@@ -136,7 +295,9 @@ export function WordDetailCard({ sentenceId }: { sentenceId?: string }) {
       const r = el.getBoundingClientRect()
       setHost(document.querySelector<HTMLElement>(".practice-shell"))
       setAnchor({ top: r.top, left: r.left, right: r.right, bottom: r.bottom, width: r.width, height: r.height })
-      setCard({ word: w, data: null })
+      // 先取本句中文（同步、免费），再去请求词典（异步、可能没有中文）
+      const contextZh = findContextZh(words, [el.textContent ?? "", w])
+      setCard({ word: w, data: null, contextZh })
       setShown(false)
       setModalOpen(false)
  // 先按估算值摆一次，避免首帧闪现在 (0,0)
@@ -144,7 +305,7 @@ export function WordDetailCard({ sentenceId }: { sentenceId?: string }) {
       requestAnimationFrame(() => requestAnimationFrame(() => setShown(true)))
       void fetchWord(w)
     },
-    [fetchWord],
+    [fetchWord, words],
   )
 
  /** 关闭：只摘 `.show`，元素不销毁。 */
@@ -289,24 +450,42 @@ export function WordDetailCard({ sentenceId }: { sentenceId?: string }) {
     // 先把数据搬到弹窗自己的槽里，再关小卡片 —— 顺序反了数据就没了
     // （`setCard(null)` 会让 `data` 变 null）。
     setModalData(data)
+    setModalContextZh(card?.contextZh ?? null)
     setShown(false)
     setCard(null)
     setAnchor(null)
     setModalOpen(true)
-  }, [data])
+  }, [data, card?.contextZh])
 
   // portal 宿主还没解析出来时不渲染（首帧），点击后才会有。
   if (!host) return null
 
   const posLabels = distinctPosLabels((data?.pos ?? []) as DictSense[])
   const translations = data?.translations ?? []
-  const found = !!data && !!(data.word && (translations.length > 0 || (data.pos?.length ?? 0) > 0))
+  // 「查到了」的判据要带上"本句中文"：有些词词典里既没中文也没有 pos 数据，
+  // 但本句词表里有中文，这时不该显示「未找到该单词」。
+  const found =
+    !!data &&
+    !!(
+      data.word &&
+      (!!card?.contextZh ||
+        translations.length > 0 ||
+        (data.aiTranslations?.length ?? 0) > 0 ||
+        (data.pos?.length ?? 0) > 0)
+    )
 
   // 弹窗的数据与派生值都要从 `modalData` 取 —— 它和 `card` 是两条独立的命
   // （见 `modalData` 声明处的说明）。
   const modalPosLabels = distinctPosLabels((modalData?.pos ?? []) as DictSense[])
   const modalTranslations = modalData?.translations ?? []
   const modalExamples = modalData?.examples ?? []
+  // 「尽可能详细」的那几块：英文原释义（按词性分组）、词形变化、同/反义词、地区读音
+  const modalPosGroups = groupSensesByPos((modalData?.pos ?? []) as DictSense[], DEFINITIONS_PER_POS)
+  const modalForms = modalData?.forms ?? []
+  const modalVariants = modalData?.variants ?? []
+  const modalSynonyms = modalData?.synonyms ?? []
+  const modalAiZh = modalData?.aiTranslations ?? []
+  const modalAntonyms = modalData?.antonyms ?? []
 
   return createPortal(
     <>
@@ -332,14 +511,6 @@ export function WordDetailCard({ sentenceId }: { sentenceId?: string }) {
             </div>
           ) : (
             <>
- {/* 有图给图，没图给 `.no-image`。
-                  本库没有任何句子/单词配图数据源（39 张表无图片列），
- 所以永远走 no-image 分支。 */}
-              <div className="word-card-image">
-                <div className="no-image">
-                  <ImageOff size={32} strokeWidth={1.5} style={{ color: "rgba(255,255,255,0.3)" }} />
-                </div>
-              </div>
               <div className="word-card-info">
                 <div className="word-card-header">
                   <div className="word-card-title-group">
@@ -348,7 +519,7 @@ export function WordDetailCard({ sentenceId }: { sentenceId?: string }) {
                       {(() => {
  // 音标优先取美式，缺失时回落到英式。
                         // 本仓没有口音偏好项，固定取这套默认。
-                        const p = wrapPhonetic(data.phonetic || data.phoneticUk)
+                        const p = wrapPhonetic(data.phonetic || data.phoneticUk, "slash")
                         return p ? p : ""
                       })()}
                     </span>
@@ -365,9 +536,27 @@ export function WordDetailCard({ sentenceId }: { sentenceId?: string }) {
                   )}
                 </div>
                 <div className="word-card-translation">
- {/* 只展示第一条翻译，词性前缀放在同一行。 */}
-                  {posLabels[0] ? <span className="word-card-pos">{posLabels[0]}</span> : null}
-                  {translations[0] ?? ""}
+                  {/*
+                    本句中文优先。词典的中文来自 Wiktionary 的 translation 段，
+                    常用词经常是空的（the / needs / were 都查不到一条中文），
+                    而句子词表里本来就有 —— 用户反馈的正是"点开没有中文翻译"。
+                  */}
+                  {card?.contextZh ? (
+                    <>
+                      <span className="word-card-pos">本句</span>
+                      {card.contextZh.zh}
+                    </>
+                  ) : translations.length > 0 ? (
+                    <>
+                      {posLabels[0] ? <span className="word-card-pos">{posLabels[0]}</span> : null}
+                      {translations[0]}
+                    </>
+                  ) : (data.aiTranslations?.length ?? 0) > 0 ? (
+                    // 上游没中文 → 用 AI 生成的那份（自带 "n." 词性前缀，不再加标签）
+                    data.aiTranslations![0]
+                  ) : (
+                    ""
+                  )}
                 </div>
                 <div className="word-card-actions">
                   <button
@@ -418,33 +607,17 @@ export function WordDetailCard({ sentenceId }: { sentenceId?: string }) {
               ×
             </button>
             <div className="word-modal-header">
-              <div className="word-modal-image">
-                <div
-                  className="no-image"
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    height: "100%",
-                    background: "#1a1f25",
-                    color: "rgba(255,255,255,0.3)",
-                    fontSize: "2rem",
-                  }}
-                >
-                  <ImageOff size={32} strokeWidth={1.5} />
-                </div>
-              </div>
               <div className="word-modal-info">
                 <div className="word-modal-word">{modalData.word}</div>
                 <div className="word-modal-phonetic">
- {/* 美式在上；英式与美式不同才另起一个，可点朗读。 */}
+                  {/* 美式在前；英式与美式不同才另起一个，都可点朗读。 */}
                   {modalData.phonetic ? (
                     <span
                       className="clickable-phonetic"
                       title="点击播放美式发音"
                       onClick={() => speak(modalData.word)}
                     >
-                      🇺🇸 {wrapPhonetic(modalData.phonetic)}
+                      🇺🇸 {wrapPhonetic(modalData.phonetic, "slash")}
                     </span>
                   ) : null}
                   {modalData.phoneticUk && modalData.phoneticUk !== modalData.phonetic ? (
@@ -453,37 +626,133 @@ export function WordDetailCard({ sentenceId }: { sentenceId?: string }) {
                       title="点击播放英式发音"
                       onClick={() => speak(modalData.word)}
                     >
-                      🇬🇧 {wrapPhonetic(modalData.phoneticUk)}
+                      🇬🇧 {wrapPhonetic(modalData.phoneticUk, "slash")}
                     </span>
                   ) : null}
                 </div>
                 <div className="word-modal-translations">
- {/* `word-modal-trans-item` 每条自带词性 + 中文释义。
-                      上游把「词性」与「中文释义」拆成两个平行列表，没有 1:1 配对，
-                      所以按下标 zip，缺位回落到第一个词性标签。 */}
-                  {modalTranslations.map((t, i) => (
-                    <div className="word-modal-trans-item" key={i}>
-                      {modalPosLabels[i] ?? modalPosLabels[0] ? (
-                        <span className="pos">{modalPosLabels[i] ?? modalPosLabels[0]}</span>
-                      ) : null}
-                      {t}
+                  {/* 中文释义。上游把「词性」与「中文释义」拆成两个平行列表、没有 1:1 配对，
+                      所以按下标 zip，缺位回落到第一个词性标签。
+                      上游一条中文都没有时（the / I / needs 这类常用词很常见），
+                      用 LLM 生成并缓存的那份兜底 —— 否则这里只剩英文释义。 */}
+                  {modalTranslations.length > 0
+                    ? modalTranslations.map((t, i) => (
+                        <div className="word-modal-trans-item" key={i}>
+                          {modalPosLabels[i] ?? modalPosLabels[0] ? (
+                            // practice.css 是生成物、不手改，而 `.pos` 在深色主题下
+                            // 没有间距规则 —— 不加这两个内联值，「名词」会和释义黏成
+                            // 「名词工作」
+                            <span
+                              className="pos"
+                              style={{ marginRight: 6, fontWeight: 600, opacity: 0.85 }}
+                            >
+                              {modalPosLabels[i] ?? modalPosLabels[0]}
+                            </span>
+                          ) : null}
+                          {t}
+                        </div>
+                      ))
+                    : modalAiZh.map((t, i) => (
+                        <div className="word-modal-trans-item" key={`ai${i}`}>
+                          {t}
+                        </div>
+                      ))}
+                  {modalTranslations.length === 0 && modalAiZh.length > 0 ? (
+                    <div style={{ fontSize: 11, opacity: 0.45, marginTop: 2 }}>
+                      中文释义由 AI 生成（词典源该词无中文）
                     </div>
-                  ))}
+                  ) : null}
                 </div>
- {/* 词形变化（`word-modal-forms`）：
- 我们的接口不返回词形，
-                    字段缺失时整块不渲染。 */}
+                {/* 词形变化：上游 forms 有（复数/过去式/过去分词…），以前整块被丢掉 */}
+                {modalForms.length > 0 && (
+                  <div className="word-modal-forms">
+                    {modalForms.map((f) => (
+                      <span className="form-item" key={f.word}>
+                        {formTags(f.tags) ? <span className="form-label">{formTags(f.tags)}</span> : null}
+                        <span className="form-value">{f.word}</span>
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
             <div className="word-modal-body">
-              {/* 记忆技巧（`remember`）同理缺失，不渲染。 */}
+              {/* 本句中的意思：句子词表里的中文，最贴近用户刚才读的这句 */}
+              {modalContextZh && (
+                <div className="word-modal-section">
+                  <div className="word-modal-section-title">
+                    <Quote size={18} strokeWidth={2} style={{ marginRight: 8, opacity: 0.8 }} />
+                    本句中的意思
+                  </div>
+                  <div className="word-modal-translations">
+                    <div className="word-modal-trans-item">{modalContextZh.zh}</div>
+                  </div>
+                  {modalData.word && modalContextZh.word.toLowerCase() !== modalData.word.toLowerCase() ? (
+                    <div style={{ fontSize: 12, opacity: 0.5, marginTop: 4 }}>
+                      词形：{modalData.word} → {modalContextZh.word}
+                    </div>
+                  ) : null}
+                </div>
+              )}
+
+              {/* 英文释义：按词性分组，每个词性只出现一次。
+                  这是「查单词」真正想看的那一块 —— 之前接口把它取回来了却没渲染。 */}
+              {modalPosGroups.length > 0 && (
+                <div className="word-modal-section">
+                  <div className="word-modal-section-title">
+                    <ListTree size={18} strokeWidth={2} style={{ marginRight: 8, opacity: 0.8 }} />
+                    释义 · 词性与英文原释义
+                  </div>
+                  {modalPosGroups.map((g) => (
+                    <div key={g.pos || "none"} style={{ marginBottom: 14 }}>
+                      <span className="word-modal-phrase">{g.label}</span>
+                      <div className="word-modal-translations" style={{ marginTop: 6 }}>
+                        {g.meanings.map((m, i) => (
+                          <div className="word-modal-trans-item" key={i}>
+                            {i + 1}. {m}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* 其他读音：上游 pronunciations 里带地区标签的那几条
+                  （苏格兰 / 加拿大 / 波士顿 / 香港…）。放在 header 里会把
+                  音标挤成三行，所以单独一块。 */}
+              {modalVariants.length > 0 && (
+                <div className="word-modal-section">
+                  <div className="word-modal-section-title">
+                    <Repeat2 size={18} strokeWidth={2} style={{ marginRight: 8, opacity: 0.8 }} />
+                    其他读音
+                  </div>
+                  <div>
+                    {modalVariants.map((v) => (
+                      <span
+                        className="word-modal-phrase"
+                        key={v.text}
+                        title={`点击朗读 · ${v.tags.join(" / ")}`}
+                        onClick={() => speak(modalData.word)}
+                        style={{ cursor: "pointer" }}
+                      >
+                        {wrapPhonetic(v.text, "slash")}
+                        <span style={{ marginLeft: 6, fontSize: "0.85em", opacity: 0.75 }}>
+                          {v.tags.join(" / ")}
+                        </span>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {modalExamples.length > 0 && (
                 <div className="word-modal-section">
                   <div className="word-modal-section-title">
                     <FileText size={18} strokeWidth={2} style={{ marginRight: 8, opacity: 0.8 }} />
                     例句
                   </div>
-                  {modalExamples.slice(0, 3).map((s, i) => (
+                  {modalExamples.map((s, i) => (
                     <div className="word-modal-sentence" key={i}>
                       <div className="en">{s.en}</div>
                       {s.zh ? <div className="cn">{s.zh}</div> : null}
@@ -491,7 +760,54 @@ export function WordDetailCard({ sentenceId }: { sentenceId?: string }) {
                   ))}
                 </div>
               )}
-              {/* 短语（`phrases`）与「收录词汇本」（`containingBooks`）我们都没有，跳过。 */}
+
+              {modalSynonyms.length > 0 && (
+                <div className="word-modal-section">
+                  <div className="word-modal-section-title">
+                    <Layers size={18} strokeWidth={2} style={{ marginRight: 8, opacity: 0.8 }} />
+                    同义词
+                  </div>
+                  <div>
+                    {modalSynonyms.map((w) => (
+                      <span className="word-modal-phrase" key={w}>
+                        {w}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {modalAntonyms.length > 0 && (
+                <div className="word-modal-section">
+                  <div className="word-modal-section-title">
+                    <Repeat2 size={18} strokeWidth={2} style={{ marginRight: 8, opacity: 0.8 }} />
+                    反义词
+                  </div>
+                  <div>
+                    {modalAntonyms.map((w) => (
+                      <span className="word-modal-phrase" key={w}>
+                        {w}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* 出处：Wiktionary 是 CC BY-SA，给出链接既是溯源也是署名 */}
+              {modalData.sourceUrl && (
+                <div className="word-modal-section">
+                  <a
+                    className="word-modal-section-title"
+                    href={modalData.sourceUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{ textDecoration: "none" }}
+                  >
+                    <Link2 size={18} strokeWidth={2} style={{ marginRight: 8, opacity: 0.8 }} />
+                    查看 Wiktionary 原词条
+                  </a>
+                </div>
+              )}
             </div>
           </div>
         </div>

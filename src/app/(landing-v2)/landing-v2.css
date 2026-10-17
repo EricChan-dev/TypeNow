@@ -1,0 +1,408 @@
+/* ═══════════════════════════════════════════════════════════════════════
+   落地页 v2 —— 「应用即首页」（方案 08）
+   ───────────────────────────────────────────────────────────────────────
+   设计意图：页面保持浅色，但首屏直接放一块**用 HTML 复刻的 App 界面**，
+   让产品自己说话。文案退到左边当配角。
+
+   三条实施约定：
+
+   1. **全部规则挂在 `.landing-v2` 下**，不铺全局 —— 站内其它页面（/home、
+      /login、/classic）各有自己的设计语言，不能被这次改版波及。
+   2. **不用 Tailwind 工具类写版面**，全部写成这里的手写 CSS。落地页的间距是
+      按 1180/1440 两档量出来的，工具类在 Tailwind v4 里还会被字体层的
+      line-height 覆盖（(landing)/landing.css 顶部记过这个坑），手写更可控。
+   3. 旧落地页仍完整保留在 `/classic`（`src/app/(landing)/classic/page.tsx`
+      与 `(landing)/landing.css` 一字未改）。要回退只需把两个路由对调即可。
+   ═══════════════════════════════════════════════════════════════════════ */
+
+.landing-v2 {
+  /* ── 令牌 ─────────────────────────────────────────────────────────── */
+  --lv2-page: #fbfbfd;
+  --lv2-page-2: #f4f4f8;
+  --lv2-ink: #0b0b0f;
+  --lv2-ink-2: #5a5a68;
+  --lv2-ink-3: #93939f;
+  --lv2-line: #e7e7ee;
+
+  /* App 窗口（深色）——整个页面的视觉重心，所以单独一组令牌 */
+  --lv2-win: #0d0d13;
+  --lv2-win-2: #15151d;
+  --lv2-win-line: #23232e;
+  --lv2-win-ink: #ececf2;
+  --lv2-wviolet: #7c5cff;
+  --lv2-emerald: #34d399;
+  --lv2-amber: #f5b942;
+
+  --lv2-sans: var(--font-inter), "Noto Sans SC", -apple-system, BlinkMacSystemFont,
+    "PingFang SC", "Microsoft YaHei", sans-serif;
+  --lv2-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --lv2-r: 12px;
+  --lv2-r-lg: 18px;
+  --lv2-sh: 0 1px 2px rgb(11 11 15 / 0.05);
+  --lv2-sh-win: 0 40px 90px -40px rgb(11 11 15 / 0.55), 0 10px 30px -18px rgb(11 11 15 / 0.35);
+
+  /* 内容不足一屏时（超宽屏 + 短视口）别让根布局的深色 body 从底部漏出来 */
+  min-height: 100vh;
+  background: var(--lv2-page);
+  color: var(--lv2-ink);
+  font-family: var(--lv2-sans);
+  font-size: 16px;
+  line-height: 1.6;
+}
+
+.landing-v2 a { color: inherit; text-decoration: none; }
+.landing-v2 img { display: block; max-width: 100%; }
+.landing-v2 .wrap { width: min(1160px, calc(100% - 48px)); margin: 0 auto; }
+.landing-v2 .sec { padding: 88px 0; }
+/* 锚点跳到某一段时给吸顶导航让位（导航高 70） */
+.landing-v2 section[id] { scroll-margin-top: 86px; }
+
+/* ── 品牌锁定标 ───────────────────────────────────────────────────── */
+.landing-v2 .logo { display: inline-flex; align-items: center; gap: 10px; }
+.landing-v2 .logo img { height: 42px; width: auto; }
+.landing-v2 .logo .name {
+  font-family: "TypeNow Brand", var(--font-inter), sans-serif;
+  font-size: 25px;
+  line-height: 1;
+}
+
+/* ── 顶栏 ─────────────────────────────────────────────────────────── */
+.landing-v2 .nav {
+  position: sticky; top: 0; z-index: 20;
+  background: rgb(251 251 253 / 0.86);
+  backdrop-filter: saturate(180%) blur(14px);
+  border-bottom: 1px solid var(--lv2-line);
+}
+.landing-v2 .nav-in { height: 70px; display: flex; align-items: center; justify-content: space-between; }
+.landing-v2 .nav-links { display: flex; gap: 30px; font-size: 14px; font-weight: 500; color: var(--lv2-ink-2); }
+.landing-v2 .nav-links a { transition: color .16s; }
+.landing-v2 .nav-links a:hover { color: var(--lv2-wviolet); }
+.landing-v2 .nav-act { display: flex; align-items: center; gap: 14px; }
+
+/* ── 按钮 ─────────────────────────────────────────────────────────── */
+.landing-v2 .btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  height: 44px; padding: 0 20px;
+  border: 1px solid var(--lv2-line); border-radius: 10px;
+  background: #fff; color: var(--lv2-ink);
+  font-family: inherit; font-size: 14.5px; font-weight: 600;
+  cursor: pointer; transition: transform .16s, box-shadow .16s, background .16s;
+}
+.landing-v2 .btn:hover { transform: translateY(-1px); box-shadow: var(--lv2-sh); }
+.landing-v2 .btn-dark { background: var(--lv2-win); border-color: var(--lv2-win); color: #fff; }
+.landing-v2 .btn-dark:hover { background: #1b1b26; }
+.landing-v2 .btn-lg { height: 54px; padding: 0 26px; font-size: 15.5px; border-radius: 12px; }
+.landing-v2 .btn-sm { height: 38px; padding: 0 15px; font-size: 13.5px; }
+.landing-v2 .link-quiet { font-size: 14px; font-weight: 600; color: var(--lv2-ink-2); }
+.landing-v2 .link-quiet:hover { color: var(--lv2-wviolet); }
+
+/* ── 文字层级 ─────────────────────────────────────────────────────── */
+.landing-v2 .eyebrow {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 5px 11px; border-radius: 999px;
+  background: #fff; border: 1px solid var(--lv2-line); box-shadow: var(--lv2-sh);
+  font-size: 12px; font-weight: 600; color: var(--lv2-ink-2);
+}
+.landing-v2 .h1 {
+  font-size: clamp(32px, 4vw, 50px); line-height: 1.1; font-weight: 800;
+  letter-spacing: -0.035em; margin: 0;
+}
+.landing-v2 .h2 {
+  font-size: clamp(25px, 2.8vw, 34px); line-height: 1.22; font-weight: 800;
+  letter-spacing: -0.03em; margin: 0;
+}
+.landing-v2 .h3 { font-size: 17px; font-weight: 700; margin: 0; }
+.landing-v2 .lede { font-size: 16.5px; line-height: 1.75; color: var(--lv2-ink-2); margin: 0; }
+.landing-v2 .violet { color: var(--lv2-wviolet); }
+.landing-v2 .sec-head { max-width: 660px; margin: 0 auto 46px; text-align: center; }
+.landing-v2 .sec-head .h2 { margin: 16px 0 12px; }
+
+/* ═══ 首屏 ═══════════════════════════════════════════════════════════ */
+.landing-v2 .hero { padding: 62px 0 46px; }
+.landing-v2 .hero-grid {
+  display: grid; grid-template-columns: 0.82fr 1.18fr; gap: 48px; align-items: center;
+}
+.landing-v2 .hero .h1 { margin: 20px 0 18px; }
+.landing-v2 .hero .lede { max-width: 30em; }
+.landing-v2 .hero-act { display: flex; flex-wrap: wrap; gap: 10px; margin: 26px 0 22px; }
+.landing-v2 .ticks { display: flex; flex-direction: column; gap: 8px; font-size: 13.5px; color: var(--lv2-ink-2); }
+.landing-v2 .tick { display: flex; align-items: center; gap: 8px; }
+.landing-v2 .tick i { font-style: normal; color: var(--lv2-emerald); font-weight: 900; }
+
+/* ── 界面下方的三条注解 ───────────────────────────────────────────── */
+.landing-v2 .annot {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px;
+  margin-top: 44px; padding-top: 30px; border-top: 1px solid var(--lv2-line);
+}
+.landing-v2 .annot b { display: block; font-size: 14px; margin-bottom: 5px; }
+.landing-v2 .annot p { margin: 0; font-size: 13px; color: var(--lv2-ink-2); line-height: 1.7; }
+.landing-v2 .annot .n {
+  font-family: var(--lv2-mono); font-size: 10.5px; color: var(--lv2-wviolet);
+  letter-spacing: .1em;
+}
+
+/* ═══ App 窗口复刻 ═══════════════════════════════════════════════════ */
+.landing-v2 .window {
+  border-radius: 16px; overflow: hidden;
+  background: var(--lv2-win); border: 1px solid var(--lv2-win-line);
+  box-shadow: var(--lv2-sh-win); color: var(--lv2-win-ink);
+}
+.landing-v2 .win-bar {
+  height: 40px; display: flex; align-items: center; gap: 7px;
+  padding: 0 14px; border-bottom: 1px solid var(--lv2-win-line); background: #101017;
+}
+.landing-v2 .win-bar i { width: 10px; height: 10px; border-radius: 50%; display: block; }
+.landing-v2 .win-bar .r { background: #ff5f57; }
+.landing-v2 .win-bar .y { background: #febc2e; }
+.landing-v2 .win-bar .g { background: #28c840; }
+.landing-v2 .win-bar .url {
+  margin-left: 12px; font-family: var(--lv2-mono); font-size: 10.5px; color: #5f5f70;
+}
+.landing-v2 .win-body { display: grid; grid-template-columns: 168px 1fr; min-height: 392px; }
+
+/* 侧边栏 */
+.landing-v2 .sb { border-right: 1px solid var(--lv2-win-line); background: #0b0b11; padding: 14px 10px; }
+.landing-v2 .sb .brand {
+  display: flex; align-items: center; gap: 8px; padding: 4px 8px 14px;
+  font-family: "TypeNow Brand", var(--font-inter), sans-serif; font-size: 17px;
+}
+.landing-v2 .sb .brand img { height: 24px; }
+.landing-v2 .sb a {
+  display: flex; align-items: center; gap: 9px; padding: 8px 10px;
+  border-radius: 8px; font-size: 12.5px; color: #8f8fa0;
+}
+.landing-v2 .sb a.on { background: #1c1a2c; color: #eae8ff; }
+.landing-v2 .sb .grp {
+  font-family: var(--lv2-mono); font-size: 9.5px; letter-spacing: .14em;
+  color: #4e4e5d; padding: 14px 10px 6px;
+}
+
+/* 练习区 */
+.landing-v2 .main-area { padding: 18px 20px 22px; }
+.landing-v2 .main-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+.landing-v2 .main-top .lvl {
+  font-size: 11.5px; font-weight: 600; color: #c9c4ff;
+  background: rgb(124 92 255 / 0.18); border: 1px solid rgb(124 92 255 / 0.35);
+  padding: 4px 10px; border-radius: 999px;
+}
+.landing-v2 .main-top .stat { font-family: var(--lv2-mono); font-size: 10.5px; color: #6f6f82; }
+.landing-v2 .cn-line { font-size: 17px; font-weight: 600; margin: 0 0 3px; }
+.landing-v2 .en-line { font-family: var(--lv2-mono); font-size: 11.5px; color: #6f6f82; margin: 0 0 14px; }
+.landing-v2 .word-row { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 12px; }
+.landing-v2 .word {
+  height: 30px; padding: 0 11px; display: inline-flex; align-items: center;
+  border-radius: 8px; background: #1a1a24; border: 1px solid #2a2a38;
+  font-size: 12.5px; color: #d6d6e0;
+}
+.landing-v2 .word.on { background: var(--lv2-wviolet); border-color: var(--lv2-wviolet); color: #fff; }
+.landing-v2 .slot {
+  height: 30px; border-radius: 8px; background: #16161f; border: 1px dashed #2f2f3d;
+}
+
+/* ── 可交互的单词拼图（PuzzleDemo） ───────────────────────────────────
+   词块现在是真的 <button>：点一下拼进句子，点已落位的取回。
+   只给 `button.word` 加交互态 —— "三种玩法"里的静态小样仍是 <span>，
+   不会看起来像能点。 */
+.landing-v2 .word-row { min-height: 30px; }
+/* [hidden] 的 UA display:none 会被上面的 display:flex 覆盖，这里显式补回来 */
+.landing-v2 .word-row[hidden] { display: none; }
+.landing-v2 button.word {
+  font-family: inherit; cursor: pointer; white-space: nowrap;
+  transition: transform .12s, background .12s, border-color .12s, color .12s;
+}
+.landing-v2 button.word:hover { background: #242433; border-color: #3d3d4f; transform: translateY(-1px); }
+.landing-v2 button.word:active { transform: translateY(0); }
+.landing-v2 button.word.on:hover { background: #8b6dff; border-color: #8b6dff; }
+.landing-v2 button.word:focus-visible { outline: 2px solid var(--lv2-wviolet); outline-offset: 2px; }
+/* 已锁定的前缀词块不可点，别给手型光标 */
+.landing-v2 .word.on.locked { cursor: default; }
+/* 判错时逐块标出位置对不对：绿=这一位是对的，红=这一位错了。
+   比整行变色有用 —— 用户能直接看出"哪个词要挪"。 */
+.landing-v2 .word.on.pos-ok { background: #10402f; border-color: #34d399; color: #a7f3d0; }
+.landing-v2 .word.on.pos-bad { background: #3b1220; border-color: #fb7185; color: #fecdd3; }
+/* 判错时整行抖一下（只抖一次；错的状态清空后再放错会重新触发） */
+.landing-v2 .word-row.shake { animation: lv2shake .32s ease-in-out; }
+
+/* 反馈行 + 重置。高度恒定（idle 显示提示），避免点一下整块界面上下跳 */
+.landing-v2 .demo-foot {
+  display: flex; align-items: center; gap: 10px;
+  min-height: 20px; margin: -4px 0 12px; font-size: 11.5px;
+}
+.landing-v2 .demo-foot .fb { display: inline-flex; align-items: center; gap: 6px; }
+.landing-v2 .demo-foot .fb.hint { color: #6f6f82; }
+.landing-v2 .demo-foot .fb.ok { color: var(--lv2-emerald); font-weight: 600; }
+.landing-v2 .demo-foot .fb.bad { color: #fb7185; font-weight: 600; }
+.landing-v2 .demo-foot .reset {
+  margin-left: auto; padding: 1px 0; border: 0; border-bottom: 1px dashed #3d3d4f;
+  background: none; color: #8f8fa0; font-family: inherit; font-size: 11.5px; cursor: pointer;
+  transition: color .12s, border-color .12s;
+}
+.landing-v2 .demo-foot .reset:hover { color: #eaeaef; border-bottom-color: #8f8fa0; }
+
+/* keyframes 在 CSS 里是全局的，名字加 lv2 前缀避免和站内其它动画撞 */
+@keyframes lv2shake {
+  0% { transform: translateX(0); }
+  20% { transform: translateX(-5px); }
+  60% { transform: translateX(5px); }
+  85% { transform: translateX(-3px); }
+  100% { transform: translateX(0); }
+}
+.landing-v2 .type-line {
+  border: 1px solid #2a2a38; border-radius: 10px; background: #101018;
+  padding: 11px 12px; font-family: var(--lv2-mono); font-size: 12.5px; color: #d6d6e0;
+  display: flex; align-items: center; gap: 2px;
+}
+.landing-v2 .type-line .ok { color: var(--lv2-emerald); }
+.landing-v2 .type-line .hintk { margin-left: auto; font-size: 10px; color: #4e4e5d; }
+.landing-v2 .caret {
+  width: 2px; height: 15px; background: var(--lv2-wviolet);
+  display: inline-block; animation: lv2blink 1.1s steps(1) infinite;
+}
+@keyframes lv2blink { 50% { opacity: 0; } }
+
+.landing-v2 .bottom-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 12px; }
+.landing-v2 .mini { background: #12121a; border: 1px solid #23232e; border-radius: 10px; padding: 10px 11px; }
+.landing-v2 .mini b { display: block; font-size: 15px; font-weight: 700; }
+.landing-v2 .mini span { font-size: 10.5px; color: #6f6f82; }
+.landing-v2 .mini .bar { height: 4px; border-radius: 999px; background: #23232e; margin-top: 7px; overflow: hidden; }
+.landing-v2 .mini .bar i { display: block; height: 100%; border-radius: 999px; background: var(--lv2-wviolet); }
+
+/* ═══ 三种玩法 ═══════════════════════════════════════════════════════ */
+.landing-v2 .features { display: grid; gap: 18px; }
+.landing-v2 .feature {
+  display: grid; grid-template-columns: 1fr 1.1fr; gap: 0;
+  border: 1px solid var(--lv2-line); border-radius: var(--lv2-r-lg);
+  overflow: hidden; background: #fff;
+}
+.landing-v2 .feature-txt { padding: 30px 32px; display: flex; flex-direction: column; justify-content: center; }
+.landing-v2 .feature-shot {
+  background: var(--lv2-page-2); border-left: 1px solid var(--lv2-line);
+  padding: 18px; display: grid; place-items: center;
+}
+.landing-v2 .feature.rev .feature-txt { order: 2; }
+.landing-v2 .feature.rev .feature-shot { order: 1; border-left: 0; border-right: 1px solid var(--lv2-line); }
+.landing-v2 .feature .pill {
+  display: inline-flex; align-self: flex-start; font-size: 11.5px; font-weight: 700;
+  padding: 4px 10px; border-radius: 999px; margin-bottom: 12px;
+}
+.landing-v2 .feature p { color: var(--lv2-ink-2); font-size: 14px; margin: 8px 0 0; }
+
+/* 三块小界面 */
+.landing-v2 .shotbox {
+  width: 100%; background: var(--lv2-win); border-radius: 12px;
+  border: 1px solid var(--lv2-win-line); padding: 14px; color: var(--lv2-win-ink);
+}
+.landing-v2 .shotbox .t {
+  font-family: var(--lv2-mono); font-size: 10px; color: #5f5f70;
+  margin-bottom: 8px; letter-spacing: .08em;
+}
+.landing-v2 .shotbox .s { font-size: 12.5px; margin-bottom: 8px; }
+.landing-v2 .keys { display: flex; gap: 4px; margin-top: 10px; flex-wrap: wrap; }
+.landing-v2 .key {
+  width: 24px; height: 24px; border-radius: 5px; background: #1a1a24; border: 1px solid #2a2a38;
+  display: grid; place-items: center; font-family: var(--lv2-mono); font-size: 10px; color: #b9b9c6;
+}
+.landing-v2 .key.act { background: var(--lv2-wviolet); border-color: var(--lv2-wviolet); color: #fff; }
+.landing-v2 .wave { display: flex; align-items: flex-end; gap: 3px; height: 34px; margin-top: 10px; }
+.landing-v2 .wave i { width: 4px; border-radius: 2px; background: #2f2f3d; display: block; }
+.landing-v2 .wave i.on { background: var(--lv2-emerald); }
+
+/* ═══ 课程库 ═════════════════════════════════════════════════════════
+   这一块的任务是"拿出证据"：上面首屏的注解只说"课程库够全"，这里用实测数字
+   和四个大类把"全"具体化 —— 光靠形容词撑不起内容型的卖点。 */
+.landing-v2 .course-stats {
+  display: grid; grid-template-columns: repeat(4, 1fr);
+  border: 1px solid var(--lv2-line); border-radius: var(--lv2-r-lg);
+  background: #fff; overflow: hidden;
+}
+.landing-v2 .course-stats > div { padding: 22px 24px; border-right: 1px solid var(--lv2-line); }
+.landing-v2 .course-stats > div:last-child { border-right: 0; }
+.landing-v2 .course-stats b {
+  display: block; font-size: 28px; font-weight: 800; letter-spacing: -0.03em;
+  line-height: 1.15; margin-bottom: 2px;
+}
+.landing-v2 .course-stats span { font-size: 12.5px; color: var(--lv2-ink-2); }
+
+.landing-v2 .courses {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px; margin-top: 16px;
+}
+.landing-v2 .course-card {
+  border: 1px solid var(--lv2-line); border-radius: var(--lv2-r-lg);
+  background: #fff; padding: 24px; transition: box-shadow .2s, transform .2s;
+}
+.landing-v2 .course-card:hover { transform: translateY(-2px); box-shadow: var(--lv2-sh); }
+.landing-v2 .course-card .hd { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.landing-v2 .course-card .cnt {
+  font-family: var(--lv2-mono); font-size: 11.5px; color: var(--lv2-ink-3); white-space: nowrap;
+}
+.landing-v2 .course-tags { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 14px; }
+.landing-v2 .course-tags span {
+  font-size: 12.5px; color: var(--lv2-ink-2);
+  background: var(--lv2-page-2); border: 1px solid var(--lv2-line);
+  border-radius: 999px; padding: 4px 10px;
+}
+.landing-v2 .course-tags .more { font-family: var(--lv2-mono); color: var(--lv2-ink-3); }
+.landing-v2 .course-card .note {
+  margin: 13px 0 0; font-size: 12.5px; line-height: 1.65; color: var(--lv2-ink-3);
+}
+
+/* ═══ 对比条 ═════════════════════════════════════════════════════════ */
+.landing-v2 .compare {
+  display: grid; grid-template-columns: repeat(3, 1fr);
+  border: 1px solid var(--lv2-line); border-radius: var(--lv2-r-lg);
+  overflow: hidden; background: #fff;
+}
+.landing-v2 .compare > div { padding: 26px; border-right: 1px solid var(--lv2-line); }
+.landing-v2 .compare > div:last-child { border-right: 0; }
+.landing-v2 .compare .hd {
+  font-size: 12px; font-weight: 700; color: var(--lv2-ink-3);
+  letter-spacing: .04em; margin: 0 0 10px;
+}
+.landing-v2 .compare .us { background: #f7f5ff; }
+.landing-v2 .compare .us .hd { color: var(--lv2-wviolet); }
+.landing-v2 .compare ul { margin: 0; padding-left: 18px; font-size: 13.5px; color: var(--lv2-ink-2); line-height: 1.9; }
+.landing-v2 .compare .us ul { color: var(--lv2-ink); }
+
+/* ═══ 结尾 CTA ═══════════════════════════════════════════════════════ */
+.landing-v2 .end {
+  border: 1px solid var(--lv2-line); border-radius: 20px; background: #fff;
+  padding: 46px; display: grid; grid-template-columns: 1fr auto; gap: 32px; align-items: center;
+}
+.landing-v2 .end .h2 { margin-bottom: 12px; }
+.landing-v2 .end-tags { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 18px; }
+
+/* ═══ 页脚 ═══════════════════════════════════════════════════════════ */
+.landing-v2 .foot { border-top: 1px solid var(--lv2-line); padding: 38px 0 30px; font-size: 12.5px; color: var(--lv2-ink-3); }
+.landing-v2 .foot-in { display: flex; flex-wrap: wrap; gap: 20px; align-items: center; justify-content: space-between; }
+.landing-v2 .foot-links { display: flex; flex-wrap: wrap; gap: 20px; }
+.landing-v2 .foot-links a:hover { color: var(--lv2-wviolet); }
+.landing-v2 .copyright { text-align: center; margin: 22px 0 0; font-size: 11.5px; }
+.landing-v2 .logo.sm img { height: 32px; }
+.landing-v2 .logo.sm .name { font-size: 19px; }
+
+/* ═══ 响应式 ═════════════════════════════════════════════════════════ */
+@media (max-width: 980px) {
+  .landing-v2 .hero-grid,
+  .landing-v2 .feature,
+  .landing-v2 .compare,
+  .landing-v2 .annot,
+  .landing-v2 .end { grid-template-columns: 1fr; }
+  .landing-v2 .feature.rev .feature-txt { order: 0; }
+  .landing-v2 .feature .feature-shot { border: 0; border-top: 1px solid var(--lv2-line); }
+  .landing-v2 .course-stats { grid-template-columns: repeat(2, 1fr); }
+  .landing-v2 .course-stats > div:nth-child(2n) { border-right: 0; }
+  .landing-v2 .course-stats > div:nth-child(-n + 2) { border-bottom: 1px solid var(--lv2-line); }
+  .landing-v2 .courses { grid-template-columns: 1fr; }
+  /* 三张数据卡在手机上每格只剩 ~90px，"WPM 打字速度"会被折成两行 —— 缩一号字 */
+  .landing-v2 .mini span { font-size: 10px; }
+  .landing-v2 .compare > div { border-right: 0; border-bottom: 1px solid var(--lv2-line); }
+  .landing-v2 .compare > div:last-child { border-bottom: 0; }
+  /* 手机竖屏放不下侧边栏：直接隐藏，只留练习区（复刻稿也是这么处理的） */
+  .landing-v2 .win-body { grid-template-columns: 1fr; }
+  .landing-v2 .sb { display: none; }
+  .landing-v2 .nav-links { display: none; }
+  .landing-v2 .sec { padding: 62px 0; }
+  .landing-v2 .end { padding: 30px 24px; }
+}

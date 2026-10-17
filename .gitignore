@@ -133,3 +133,9 @@ course-quality-by-course.json
 
 # 内部待办与运维清单（含账号构成等内部信息），本地留存，不入库
 docs/TODO.md
+
+# 生产服务器运维参考（含服务器 IP、阿里云账号 ID、拓扑等侦察价值信息），本地留存，不入库
+/docs/ops-server-notes.md
+
+# pnpm 的本地内容寻址仓库（本机 975MB，纯粹是依赖缓存，绝不能入库）
+.pnpm-store/

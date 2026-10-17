@@ -27,6 +27,7 @@
 import type { Sentence, SentenceComponent, Word } from "@/types"
 import type { Accent } from "@/lib/annotated-sentence"
 import { extractPhonetic } from "@/lib/annotated-sentence"
+import { wrapPhonetic } from "@/lib/dict-display"
 import { normalizeQuotes } from "@/lib/dictation-tokens"
 
 /** `.component-text` 里的一小段：可能可点（`query` 非空），也可能是标点/空白。 */
@@ -191,9 +192,11 @@ function buildPhoneticQueues(
   for (const w of words) {
     const word = normalizeQuotes(w.english ?? "").toLowerCase().trim()
     if (!word) continue
+    // 入队时就带斜杠：结构视图直接 `join(" ")` 输出，渲染处不再处理
+    const phonetic = wrapPhonetic(extractPhonetic(w.phonetic, accent), "slash")
     const list = map.get(word)
-    if (list) list.push(extractPhonetic(w.phonetic, accent))
-    else map.set(word, [extractPhonetic(w.phonetic, accent)])
+    if (list) list.push(phonetic)
+    else map.set(word, [phonetic])
   }
   return map.size > 0 ? map : null
 }

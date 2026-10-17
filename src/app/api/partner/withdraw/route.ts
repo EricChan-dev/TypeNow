@@ -10,10 +10,13 @@ import {
   UNCERTAIN_WITHDRAW_REASON,
   classifyTransferFailure,
 } from "@/lib/withdraw-safety"
-// 最低提现金额的单一来源在 lib/partner-rules：推广中心的进度提示
+// 提现下限的单一来源在 lib/partner-rules：推广中心的进度提示
 // （「还差 ¥XX 可提现」）必须和这里的判定用同一个数，否则界面会承诺一个
 // 点下去就被拒的金额。
-import { MIN_WITHDRAW_FEN as MIN_WITHDRAW } from "@/lib/partner-rules"
+//
+// 现在的口径是「无业务门槛」：MIN_WITHDRAW_FEN = 0，真正的地板来自支付通道
+// （微信商家转账单笔最低 0.1 元），即 WITHDRAW_MIN_FEN。
+import { WITHDRAW_MIN_FEN, fmtFen } from "@/lib/partner-rules"
 import { BRAND } from "@/lib/brand"
 
 export async function POST(request: Request) {
@@ -57,8 +60,14 @@ export async function POST(request: Request) {
   }
 
   const amount = Math.floor(Number(body.amount))
-  if (!amount || amount < MIN_WITHDRAW) {
-    return NextResponse.json({ error: `最低提现金额为 ¥${MIN_WITHDRAW / 100}` }, { status: 400 })
+  // 没有业务门槛（MIN_WITHDRAW_FEN = 0），这里卡的是支付通道下限：
+  // 低于微信"商家转账到零钱"的单笔最低金额，请求发出去也会被微信拒，
+  // 与其让用户等一次失败，不如提前说清楚。
+  if (!amount || amount < WITHDRAW_MIN_FEN) {
+    return NextResponse.json(
+      { error: `提现金额不能低于 ${fmtFen(WITHDRAW_MIN_FEN)}（微信单笔转账下限）` },
+      { status: 400 },
+    )
   }
 
   const outBatchNo = `WD-${Date.now().toString(36).toUpperCase()}-${randomUUID().replace(/-/g, "").substring(0, 6).toUpperCase()}`
