@@ -18,6 +18,7 @@ import {
 // （微信商家转账单笔最低 0.1 元），即 WITHDRAW_MIN_FEN。
 import { WITHDRAW_MIN_FEN, fmtFen } from "@/lib/partner-rules"
 import { BRAND } from "@/lib/brand"
+import { checkRateLimit } from "@/lib/rate-limit"
 
 export async function POST(request: Request) {
   if (!db) return NextResponse.json({ error: "服务未配置" }, { status: 500 })
@@ -50,6 +51,24 @@ export async function POST(request: Request) {
 
   if (!promoter.wechatOpenid) {
     return NextResponse.json({ error: "请先绑定微信账号以接收转账" }, { status: 400 })
+  }
+
+  /**
+   * 提现频率限制：每用户每小时 5 次。
+   *
+   * 之前没有限流。原子占用能防重复打款，但防不住「脚本反复调接口」——
+   * 每次调用都会（在余额足够时）真的发起一笔微信商家转账，而通道调用本身
+   * 是要成本的、失败还会落一条待人工核对的流水。正常用户一小时不会提两次以上，
+   * 所以 5 次/小时既能兜住异常，也不会挡住真实使用。
+   *
+   * 放在身份校验**之后**：匿名/非合伙人请求连桶都占不到。
+   */
+  const withdrawLimit = checkRateLimit("partner-withdraw-user", session.userId, 5, 3600_000)
+  if (!withdrawLimit.allowed) {
+    return NextResponse.json(
+      { error: `提现操作过于频繁，请 ${withdrawLimit.retryAfter} 秒后再试` },
+      { status: 429 },
+    )
   }
 
   let body: { amount?: number }

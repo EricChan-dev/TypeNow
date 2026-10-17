@@ -3,18 +3,26 @@
 import { useEffect } from "react"
 import { useRouter } from "next/navigation"
 import { BRAND } from "@/lib/brand"
+import { INVITE_REGISTER_DAYS } from "@/lib/invite-rules"
 
 interface Props {
   inviteCode: string
   partnerName: string | null
   partnerAvatar: string | null
+  /** 已登录用户点邀请链接时，码对他无效（归因只发生在注册时） */
+  isLoggedIn: boolean
 }
 
 const COOKIE_KEY = "ref_code"
 const STORAGE_KEY = "typenow_ref_code"
 const COOKIE_DAYS = 30
 
-export default function RefLandingClient({ inviteCode, partnerName, partnerAvatar }: Props) {
+export default function RefLandingClient({
+  inviteCode,
+  partnerName,
+  partnerAvatar,
+  isLoggedIn,
+}: Props) {
   const router = useRouter()
 
   useEffect(() => {
@@ -58,6 +66,10 @@ export default function RefLandingClient({ inviteCode, partnerName, partnerAvata
           <p className="text-foreground/70 text-sm">
             <span className="text-foreground font-medium">{displayName}</span> 邀请你加入
           </p>
+          {/* 被邀请人确实会得 N 天体验（注册流程里真发），但落地页从没说过 —— 白送的转化理由 */}
+          <p className="text-[13px] text-emerald-400/90 bg-emerald-500/10 border border-emerald-500/20 rounded-full px-3 py-1">
+            通过邀请注册，立得 {INVITE_REGISTER_DAYS} 天体验会员
+          </p>
         </div>
 
         {/* Features */}
@@ -76,12 +88,19 @@ export default function RefLandingClient({ inviteCode, partnerName, partnerAvata
         </div>
 
         {/* CTA */}
-        <button
-          onClick={handleRegister}
-          className="w-full py-4 rounded-2xl bg-accent text-white font-semibold text-base hover:bg-accent/90 transition-colors"
-        >
-          立即注册，免费体验
-        </button>
+        <div className="w-full flex flex-col gap-2">
+          <button
+            onClick={() => router.push(isLoggedIn ? "/home" : "/login")}
+            className="w-full py-4 rounded-2xl bg-accent text-white font-semibold text-base hover:bg-accent/90 transition-colors"
+          >
+            {isLoggedIn ? "进入我的学习" : "立即注册，免费体验"}
+          </button>
+          {isLoggedIn ? (
+            <p className="text-foreground/40 text-xs text-center leading-relaxed">
+              你已登录。邀请奖励只对新注册账号生效，这个邀请码会保留在你当前账号上但不产生收益。
+            </p>
+          ) : null}
+        </div>
 
         <p className="text-foreground/30 text-xs text-center">
           使用邀请码 <span className="text-foreground/60 font-mono font-medium">{inviteCode}</span> 注册

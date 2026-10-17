@@ -80,7 +80,9 @@ const ATTRIBUTION_WINDOW_LABEL = `${ATTRIBUTION_WINDOW_DAYS} 天`
 export default function PartnerDashboard() {
   const [data, setData] = useState<DashboardData | null>(null)
   const [commissions, setCommissions] = useState<Commission[]>([])
-  const [withdrawals, setWithdrawals] = useState<{ amount: number; status: string; createdAt: string }[]>([])
+  const [withdrawals, setWithdrawals] = useState<
+    { amount: number; status: string; createdAt: string; failReason?: string | null }[]
+  >([])
   const [invites, setInvites] = useState<Invite[]>([])
   const [inviteSummary, setInviteSummary] = useState<InviteSummary | null>(null)
   const [tab, setTab] = useState<"link" | "poster" | "scripts">("link")
@@ -524,17 +526,34 @@ export default function PartnerDashboard() {
                   <p className="text-sm text-muted-foreground text-center py-12">暂无提现记录</p>
                 ) : (
                   <div className="flex flex-col gap-2">
-                    {withdrawals.map((w, i) => (
-                      <div key={i} className="bg-muted/40 border border-border rounded-xl p-3 flex items-center justify-between">
-                        <div>
-                          <span className="text-sm text-foreground/80">{fmt(w.amount)}</span>
-                          <div className="text-xs text-muted-foreground/70 mt-0.5">{new Date(w.createdAt).toLocaleDateString()}</div>
+                    {withdrawals.map((w, i) => {
+                      const view = withdrawStatusView(w.status)
+                      return (
+                        <div key={i} className="bg-muted/40 border border-border rounded-xl p-3">
+                          <div className="flex items-center justify-between">
+                            <div>
+                              <span className="text-sm text-foreground/80">{fmt(w.amount)}</span>
+                              <div className="text-xs text-muted-foreground/70 mt-0.5">
+                                {new Date(w.createdAt).toLocaleDateString()}
+                              </div>
+                            </div>
+                            <span className={`text-xs px-2 py-0.5 rounded-full ${view.className}`}>
+                              {view.label}
+                            </span>
+                          </div>
+                          {view.hint ? (
+                            <p className="text-[11px] text-muted-foreground/70 mt-1.5 leading-relaxed">
+                              {view.hint}
+                            </p>
+                          ) : null}
+                          {w.failReason ? (
+                            <p className="text-[11px] text-rose-400/70 mt-1 leading-relaxed">
+                              原因：{w.failReason}
+                            </p>
+                          ) : null}
                         </div>
-                        <span className={`text-xs px-2 py-0.5 rounded-full ${w.status === "completed" ? "bg-emerald-500/10 text-emerald-400" : "bg-red-500/10 text-red-400"}`}>
-                          {w.status === "completed" ? "已到账" : w.status}
-                        </span>
-                      </div>
-                    ))}
+                      )
+                    })}
                   </div>
                 )
               )}
@@ -652,6 +671,39 @@ function MiniStat({ label, value, accent, hint }: { label: string; value: number
       {hint && <div className="text-[10px] text-muted-foreground/50">{hint}</div>}
     </div>
   )
+}
+
+/**
+ * 提现流水的状态展示。
+ *
+ * ⚠️ 这里**必须**把 `processing` 说清楚。它的语义是「转账请求发出去了、结果未知」
+ * （超时/5xx/验签失败都算，见 lib/withdraw-safety.ts）—— 钱可能已经到了，也可能没有。
+ * 以前直接把英文状态渲染成红字，用户看到 `processing` 只会以为钱丢了，然后反复申请。
+ * 所以：给中文、给颜色、给一句"我们正在人工核对"的预期。
+ */
+function withdrawStatusView(status: string): {
+  label: string
+  className: string
+  hint?: string
+} {
+  switch (status) {
+    case "completed":
+      return { label: "已到账", className: "bg-emerald-500/10 text-emerald-400" }
+    case "processing":
+      return {
+        label: "核对中",
+        className: "bg-amber-500/10 text-amber-400",
+        hint: "转账结果尚未确认，我们会在人工核对完成后更新为「已到账」或「已失败」，请勿重复申请。",
+      }
+    case "failed":
+      return {
+        label: "已失败",
+        className: "bg-rose-500/10 text-rose-400",
+        hint: "本次未打款，可提现余额已退回，可重新申请。",
+      }
+    default:
+      return { label: status, className: "bg-muted text-muted-foreground" }
+  }
 }
 
 function StatusBadge({ status, availableAt }: { status: string; availableAt: string }) {

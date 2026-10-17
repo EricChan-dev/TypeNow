@@ -4,6 +4,7 @@ import { db } from "@/lib/db"
 import { wordDictionaryCache, wordbookItems } from "@/lib/db/schema"
 import { and, eq } from "drizzle-orm"
 import { extractJson, llmCall } from "@/lib/llm"
+import { checkRateLimit } from "@/lib/rate-limit"
 
 type RawSense = {
   definition?: string
@@ -337,6 +338,21 @@ export async function GET(request: NextRequest) {
   const session = await getSession()
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   if (!db) return NextResponse.json({ error: "DB not configured" }, { status: 500 })
+
+  /**
+   * 限流：每用户每分钟 60 次查词。
+   *
+   * 为什么要加：这个接口在「词典源没有中文」时会调一次 LLM（见 generateAiChinese）。
+   * 结果按词缓存，所以正常使用是收敛的；但**没有限流时可以被枚举生僻词**，
+   * 每词一次模型调用就是真金白银。60 次/分钟远高于人手点词的频率，也不影响正常使用。
+   */
+  const dictLimit = checkRateLimit("dict-word-user", session.userId, 60, 60_000)
+  if (!dictLimit.allowed) {
+    return NextResponse.json(
+      { error: "查词过于频繁，请稍后再试", code: "rate_limited" },
+      { status: 429 },
+    )
+  }
 
   const rawWord = request.nextUrl.searchParams.get("word") ?? ""
   const word = rawWord.trim().toLowerCase()
