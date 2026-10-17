@@ -148,6 +148,26 @@ Two type files:
    `git show HEAD:<file> | npx eslint --stdin --stdin-filename <file>` 对比同文件前后数量，
    不要看全局总数。
 
+## 部署
+
+**代码来源是 Gitee**（`gitee` remote → `git@gitee.com:chen_yshuai/type-now.git` 的 `master` 分支），
+不再是 GitHub 的 `main`。服务端 `/home/admin/TypeNow` 上已经配好只读部署公钥。
+
+```bash
+# 本机：提交后推送到 Gitee
+git push origin master
+
+# 服务器：手动部署（必须以 admin 身份，root 的 pm2 空间是空的）
+ssh typenow-prod "su - admin -c '/home/admin/TypeNow/deploy.sh'"
+```
+
+- `deploy.sh` 默认 `DEPLOY_REMOTE=gitee` / `DEPLOY_BRANCH=master`，需要临时换回 GitHub 时
+  `DEPLOY_REMOTE=origin DEPLOY_BRANCH=main .../deploy.sh`；远端缺失会自动 `git remote add`
+- 已配 Gitee WebHook（`webhook-server.js` 校验 `X-Gitee-Token`，密钥在服务器 `.env.webhook`），
+  但**阿里云轻量防火墙需放行 TCP 9000** 才能让 Gitee 打到 `/webhook`；未放行时只能手动部署
+- 部署是「构建到 `.next-staging` → 校验产物 → 两次 rename 换 `.next`」，失败不动线上；
+  上一版留在 `.next-prev`，回退：`mv .next .next-broken && mv .next-prev .next && pm2 restart typenow`
+
 ## 文档索引
 
 | 想了解 | 看这里 |
