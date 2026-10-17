@@ -17,7 +17,18 @@ if (fs.existsSync(ENV_FILE)) {
 }
 
 const PORT = process.env.WEBHOOK_PORT || 9000
+/** GitHub 的 HMAC 密钥（X-Hub-Signature-256） */
 const SECRET = process.env.WEBHOOK_SECRET || ""
+/**
+ * Gitee 的 WebHook 密码（`X-Gitee-Token`）。
+ *
+ * Gitee 不发 HMAC 签名，只把你在仓库设置里填的「WebHook 密码」原样放进
+ * 这个请求头 —— 所以校验方式是**常量时间比较**，而不是算签名。
+ * 两个平台可以同时配着用（迁到 Gitee 期间尤其需要）。
+ */
+const GITEE_TOKEN = process.env.GITEE_WEBHOOK_TOKEN || ""
+/** 触发部署的分支（Gitee 侧是 master） */
+const DEPLOY_BRANCH = process.env.DEPLOY_BRANCH || "master"
 const DEPLOY_CMD = "bash /home/admin/TypeNow/deploy.sh"
 /**
  * exec 的输出缓冲上限。**必须显式给**，因为默认只有 1MB，而一次 Next 生产构建
@@ -32,14 +43,45 @@ const MAX_DEPLOY_OUTPUT_BYTES = 64 * 1024 * 1024
 /** GitHub push payload 通常几十 KB，这里给足余量同时挡住无上限的 body。 */
 const MAX_BODY_BYTES = 1_000_000
 
-if (!SECRET) {
-  console.error("[webhook] 未配置 WEBHOOK_SECRET —— 已拒绝所有请求（fail-closed）。")
+if (!SECRET && !GITEE_TOKEN) {
+  console.error(
+    "[webhook] 未配置 WEBHOOK_SECRET 或 GITEE_WEBHOOK_TOKEN —— 已拒绝所有请求（fail-closed）。",
+  )
   console.error(`[webhook] 请把密钥写入 ${ENV_FILE} 后重启本进程。`)
 }
 
+/**
+ * 常量时间比较两个字符串（长度不同直接 false）。
+ *
+ * 不能直接 `===`：字符串比较会在第一个不同字节处返回，理论上可用计时差异
+ * 逐字节猜出密钥。
+ */
+function timingSafeEqualStr(a, b) {
+  if (typeof a !== "string" || typeof b !== "string" || a.length === 0) return false
+  const bufA = Buffer.from(a)
+  const bufB = Buffer.from(b)
+  // timingSafeEqual 长度不等会抛 RangeError，必须先比长度
+  if (bufA.length !== bufB.length) return false
+  return crypto.timingSafeEqual(bufA, bufB)
+}
+
+/**
+ * 校验来源。
+ *
+ * 两个平台各有一套：
+ *   · Gitee —— 请求头 `X-Gitee-Token` 里是你在仓库设置里填的 WebHook 密码，
+ *     没有签名算法，直接比对即可；
+ *   · GitHub —— `X-Hub-Signature-256` 是 body 的 HMAC-SHA256。
+ *
+ * 两个密钥都没配时**拒绝一切**（fail-closed）：这个入口一旦敞开，
+ * 任何人都能反复触发生产构建把机器打满。
+ */
 function verifySignature(req, body) {
-  // 未配置密钥时拒绝一切请求。此前这里是 `return true`，等于把部署入口完全敞开；
-  // 而部署入口一旦敞开，任何人都能反复触发构建把机器打满。
+  const gitee = req.headers["x-gitee-token"]
+  if (typeof gitee === "string" && gitee) {
+    return GITEE_TOKEN ? timingSafeEqualStr(gitee, GITEE_TOKEN) : false
+  }
+
   if (!SECRET) return false
 
   const sig = req.headers["x-hub-signature-256"]
@@ -109,27 +151,36 @@ const server = http.createServer((req, res) => {
         return res.end("invalid signature")
       }
 
-      // 只有 main 分支的 push 才需要部署。此前任何签名正确的请求都会触发一次
-      // 完整构建 —— 包括 GitHub 在创建钩子时发的 ping、以及任意分支的 push。
-      const event = req.headers["x-github-event"]
+      // 只有发布分支的 push 才需要部署。此前任何签名正确的请求都会触发一次
+      // 完整构建 —— 包括平台在创建钩子时发的 ping、以及任意分支的 push。
+      //
+      // 两个平台的事件头不一样：
+      //   GitHub —— `X-GitHub-Event: push`（创建钩子时是 `ping`）
+      //   Gitee  —— `X-Gitee-Event: Push Hook`（测试时是 `Test Hook`）
+      const isGitee = typeof req.headers["x-gitee-token"] === "string"
+      const event = isGitee
+        ? (req.headers["x-gitee-event"] || "").toLowerCase()
+        : req.headers["x-github-event"]
       const ref = extractRef(body)
+      const deployRef = `refs/heads/${DEPLOY_BRANCH}`
 
-      if (event === "ping") {
+      if (event === "ping" || event === "test hook") {
         res.writeHead(202)
         return res.end("pong")
       }
-      if (event && event !== "push") {
+      const isPush = isGitee ? event === "push hook" : event === "push"
+      if (event && !isPush) {
         res.writeHead(202)
         return res.end(`ignored event: ${event}`)
       }
-      // ref 解析不出来时不拦：验签已经通过，说明请求确实来自 GitHub，
+      // ref 解析不出来时不拦：验签已经通过，说明请求确实来自受信任的一方，
       // 这里只是省掉无谓的构建，不该因为 payload 形状变化就停掉部署。
-      if (ref !== null && ref !== "refs/heads/main") {
+      if (ref !== null && ref !== deployRef) {
         res.writeHead(202)
         return res.end(`ignored ref: ${ref}`)
       }
 
-      console.log("[webhook] 收到 main 分支 push，开始部署...")
+      console.log(`[webhook] 收到 ${DEPLOY_BRANCH} 分支 push（${isGitee ? "Gitee" : "GitHub"}），开始部署...`)
       res.writeHead(200)
       res.end("deploy started")
 

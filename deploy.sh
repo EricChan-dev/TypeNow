@@ -16,7 +16,7 @@ if [ "$(whoami)" != "$EXPECTED_USER" ]; then
 fi
 
 # ─────────────────────────────────────────────────────────────
-# 串行化：GitHub webhook 会自动触发本脚本，人工部署也可能同时进行。
+# 串行化：Gitee webhook 会自动触发本脚本，人工部署也可能同时进行。
 # 两个构建并发会互相踩踏 node_modules / .next（2026-09-21 实际发生过：
 # 依赖目录被删掉一半，靠内存中的进程苟活）。flock 保证同一时刻只有一个
 # 部署在运行；后到的等待而非直接失败，避免漏掉真实推送。
@@ -42,17 +42,40 @@ log "=== 开始部署 ==="
 log "拉取最新代码..."
 # --ff-only：服务器出现本地提交/分叉时必须显式失败，而不是静默生成合并提交
 #
-# 重试：本机到 github.com 的链路不稳定。2026-09-23 统计 deploy.log 的 101 次部署，
+# 重试：本机到代码托管平台的链路不稳定。2026-09-23 统计 deploy.log 的 101 次部署，
 # 35 次未完成，其中 12 次是拉取阶段的网络故障（Empty reply from server /
 # Failed to connect to github.com / Connection timed out / remote end hung up），
 # 且全部集中在近期（2026-06 起）。这类故障是瞬时的，隔一分钟重试即可成功；
 # 但 webhook 只在收到 push 时触发一次、没有补偿机制，所以不重试等于一次网络抖动
 # 就静默漏掉一次发布（2026-09-23 14:45 的 f105dde 就是这样漏掉的，靠人工补跑）。
 # 其余历史失败为 .git/objects 权限（7 次，已随属主修复解决）与 pnpm 无 TTY（2 次，已加 CI=true）。
+#
+# ─────────────────────────────────────────────────────────────
+# 代码来源：**Gitee**（2026-10 起是生产的发布源）。
+#
+# 原先是 `git pull --ff-only origin main`（GitHub）。切换要点：
+#   · 远端单独叫 `gitee`，不复用 `origin` —— 服务器上既有的 origin 是 GitHub，
+#     直接改它的 URL 会丢掉回溯旧版本的能力（旧提交仍在 GitHub 上）；
+#   · 分支是 `master`，不是 `main`（Gitee 侧仓库只有一个 master）；
+#   · 远端缺失时自动补上，首次切换不必人工登服务器加 remote。
+# 需要临时换回 GitHub 时不用改脚本：
+#   DEPLOY_REMOTE=origin DEPLOY_BRANCH=main ./deploy.sh
+# ─────────────────────────────────────────────────────────────
+DEPLOY_REMOTE="${DEPLOY_REMOTE:-gitee}"
+DEPLOY_BRANCH="${DEPLOY_BRANCH:-master}"
+GITEE_URL="${GITEE_URL:-https://gitee.com/chen_yshuai/type-now.git}"
+
+if ! git remote get-url "$DEPLOY_REMOTE" > /dev/null 2>&1; then
+  log "未找到远端 $DEPLOY_REMOTE，自动添加：$GITEE_URL"
+  git remote add "$DEPLOY_REMOTE" "$GITEE_URL"
+else
+  log "代码来源：$DEPLOY_REMOTE ($(git remote get-url "$DEPLOY_REMOTE")) 分支 $DEPLOY_BRANCH"
+fi
+
 PULL_DONE=0
 for attempt in 1 2 3 4 5; do
   # 放进 if 条件里，set -e / pipefail 不会因为本次失败直接终止脚本
-  if git pull --ff-only origin main 2>&1 | tee -a "$LOG_FILE"; then
+  if git pull --ff-only "$DEPLOY_REMOTE" "$DEPLOY_BRANCH" 2>&1 | tee -a "$LOG_FILE"; then
     PULL_DONE=1
     break
   fi
