@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server"
 import { verifyNotifySignature, decryptNotifyResource, matchesWechatPayMerchant } from "@/lib/wechat-pay"
 import { activateSubscription } from "@/lib/subscription"
+import { finalizeRefund } from "@/lib/refund"
 import { db } from "@/lib/db"
-import { paymentOrders, partnerCommissions, subscriptions, users } from "@/lib/db/schema"
-import { eq, and, desc } from "drizzle-orm"
+import { paymentOrders, paymentRefunds } from "@/lib/db/schema"
+import { eq, and } from "drizzle-orm"
 import { affectedRows } from "@/lib/db/affected-rows"
 import { awardInvitePurchase } from "@/lib/auth/invite"
 
@@ -163,8 +164,12 @@ export async function POST(request: Request) {
 
 /**
  * Handle REFUND.SUCCESS notification.
- * Claws back all commissions tied to the refunded order, and revokes the
- * membership that order had granted.
+ *
+ * 退款处置统一收敛到 lib/refund 的 finalizeRefund，与管理员的同步退款路径
+ * 共用同一段逻辑。此前这里自己实现了一遍，而且**有 bug**：佣金一律改成
+ * `clawed_back` —— 已经提现的佣金并没有被追回，却也被标成已回扣，
+ * 于是平台少了一笔应收。现在已提现的会转成 `partner_debts` 欠款，
+ * 在下次提现时抵扣（见 lib/refund.ts ②）。
  */
 async function handleRefund(notify: Record<string, unknown>): Promise<NextResponse> {
   if (!db) {
@@ -200,9 +205,8 @@ async function handleRefund(notify: Record<string, unknown>): Promise<NextRespon
     return NextResponse.json({ code: "SUCCESS", message: "OK" })
   }
 
-  // Locate the original payment order
   const [order] = await db
-    .select({ id: paymentOrders.id, status: paymentOrders.status, userId: paymentOrders.userId })
+    .select({ id: paymentOrders.id, userId: paymentOrders.userId })
     .from(paymentOrders)
     .where(eq(paymentOrders.outTradeNo, outTradeNo))
     .limit(1)
@@ -212,53 +216,17 @@ async function handleRefund(notify: Record<string, unknown>): Promise<NextRespon
     return NextResponse.json({ code: "SUCCESS", message: "OK" })
   }
 
-  // Mark order as refunded
-  await db
-    .update(paymentOrders)
-    .set({ status: "cancelled" })
-    .where(eq(paymentOrders.id, order.id))
-
-  // Claw back all commissions tied to this order
-  await db
-    .update(partnerCommissions)
-    .set({ status: "clawed_back" })
-    .where(eq(partnerCommissions.orderId, order.id))
-
-  // 撤销该笔订单开通的订阅与会员权益。此前只把订单标记为 cancelled，会员依然
-  // 有效，等于退款后权益不回收。
-  const [sub] = await db
-    .select({ id: subscriptions.id })
-    .from(subscriptions)
-    .where(eq(subscriptions.paymentOrderId, order.id))
-    .limit(1)
-
-  if (sub) {
+  // 退款流水落 success（管理员发起时写的是 processing）。找不到流水也不影响处置：
+  // 可能是历史订单在后台之外（微信商户平台）手动退的，钱确实退了就要收权益。
+  if (refundData.out_refund_no) {
     await db
-      .update(subscriptions)
-      .set({ status: "cancelled", cancelledAt: new Date() })
-      .where(eq(subscriptions.id, sub.id))
-
-    // 按剩余的有效订阅重算会员，避免误伤还有其它有效订阅的用户
-    const [remaining] = await db
-      .select({ expiresAt: subscriptions.expiresAt })
-      .from(subscriptions)
-      .where(and(eq(subscriptions.userId, order.userId), eq(subscriptions.status, "active")))
-      .orderBy(desc(subscriptions.expiresAt))
-      .limit(1)
-
-    const stillPro = Boolean(remaining?.expiresAt && new Date(remaining.expiresAt) > new Date())
-    await db
-      .update(users)
-      .set({
-        isPro: stillPro ? 1 : 0,
-        proExpires: stillPro && remaining ? remaining.expiresAt : null,
-      })
-      .where(eq(users.id, order.userId))
+      .update(paymentRefunds)
+      .set({ status: "success" })
+      .where(eq(paymentRefunds.outRefundNo, refundData.out_refund_no))
   }
 
-  console.log(
-    `[Notify] REFUND.SUCCESS: order ${outTradeNo} refunded, commissions clawed back, membership revoked`,
-  )
+  await finalizeRefund({ orderId: order.id, userId: order.userId, outTradeNo })
 
+  console.log(`[Notify] REFUND.SUCCESS: order ${outTradeNo} 已退订并收回权益`)
   return NextResponse.json({ code: "SUCCESS", message: "OK" })
 }

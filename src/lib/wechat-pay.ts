@@ -291,6 +291,57 @@ export async function createNativeOrder(
   }
 }
 
+/**
+ * 微信退款（v3 `POST /v3/refund/domestic/refunds`）。
+ *
+ * ── 为什么只做「全额退款」──────────────────────────────────────────────────
+ * 我们的商品是固定档位（月/季/年/合伙人），没有"部分使用后退一部分"的定价规则；
+ * 而 `amount.refund` 与 `amount.total` 一旦填错，微信会以「金额非法」拒绝，
+ * 或者退多了（不可逆）。所以这里**只允许退订单全额**，金额从本地订单里取，
+ * 不接受调用方随意传数字。
+ *
+ * ── 结果可能是异步的 ───────────────────────────────────────────────────────
+ * 微信对零钱/银行卡退款大多同步返回 SUCCESS，但也会返回 PROCESSING。
+ * 因此调用方必须把"退款已受理"和"退款已到账"分开处理：
+ * 本函数只负责**发起**，最终状态以 `REFUND.SUCCESS` 回调为准
+ * （见 api/payment/notify 的 handleRefund）。
+ */
+export async function createRefund(params: {
+  outTradeNo: string
+  outRefundNo: string
+  /** 订单原始金额（分） */
+  totalFen: number
+  /** 本次退款金额（分）。当前只支持全额 = totalFen */
+  refundFen: number
+  reason?: string
+  notifyUrl?: string
+}): Promise<{ refundId: string; status: string }> {
+  if (!isWeChatPayConfigured()) {
+    throw new Error("微信支付未配置")
+  }
+  if (params.refundFen <= 0 || params.refundFen > params.totalFen) {
+    throw new Error("退款金额非法：必须大于 0 且不超过订单金额")
+  }
+
+  const body: Record<string, unknown> = {
+    out_trade_no: params.outTradeNo,
+    out_refund_no: params.outRefundNo,
+    amount: {
+      refund: params.refundFen,
+      total: params.totalFen,
+      currency: "CNY",
+    },
+  }
+  if (params.reason) body.reason = params.reason
+  if (params.notifyUrl) body.notify_url = params.notifyUrl
+
+  const result = await wechatPayRequest("POST", "/v3/refund/domestic/refunds", body)
+  return {
+    refundId: String(result.refund_id ?? params.outRefundNo),
+    status: String(result.status ?? "PROCESSING"),
+  }
+}
+
 export async function queryOrder(
   outTradeNo: string
 ): Promise<QueryOrderResult> {

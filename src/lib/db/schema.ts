@@ -701,6 +701,45 @@ export const withdrawalRequests = mysqlTable(
 )
 
 /**
+ * 退款流水（见 db/migrations/00040）。
+ *
+ * 为什么不给 payment_orders.status 加 'refunded'：订单状态是生命周期
+ * （pending/paid/expired/cancelled），而退款是**可审计的资金动作**，要记
+ * 退款单号、微信退款单号、操作人、原因、退款时的状态。单独一张表才回答得了
+ * "谁在什么时候因为什么退了多少"。
+ */
+export const paymentRefunds = mysqlTable(
+  "payment_refunds",
+  {
+    id: varchar("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
+    orderId: varchar("order_id", { length: 36 }).notNull(),
+    subscriptionId: varchar("subscription_id", { length: 36 }),
+    userId: varchar("user_id", { length: 36 }).notNull(),
+    outRefundNo: varchar("out_refund_no", { length: 64 }).notNull(),
+    wxRefundId: varchar("wx_refund_id", { length: 64 }),
+    /** 退款金额（分）。当前只做全额 = 订单金额 */
+    amount: int("amount").notNull(),
+    status: mysqlEnum("status", ["processing", "success", "failed"])
+      .notNull()
+      .default("processing"),
+    reason: varchar("reason", { length: 255 }),
+    /** 后台操作人（管理员会话 id） */
+    operatorId: varchar("operator_id", { length: 36 }),
+    error: varchar("error", { length: 500 }),
+    createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    // MySQL 侧用 ON UPDATE CURRENT_TIMESTAMP（见迁移文件），这里只声明列
+    updatedAt: datetime("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [
+    // 幂等：同一笔订单只允许发起一次退款
+    uniqueIndex("uniq_pr_order").on(t.orderId),
+    uniqueIndex("uniq_pr_out_refund_no").on(t.outRefundNo),
+    index("idx_pr_status").on(t.status),
+    index("idx_pr_user").on(t.userId),
+  ]
+)
+
+/**
  * 退款回扣产生的欠款（见 db/migrations/00038）。
  *
  * 佣金已经被提现、之后又发生退款时，钱已经打出去了，不能像 cooling/available

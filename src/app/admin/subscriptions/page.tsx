@@ -1,8 +1,9 @@
 "use client"
 
+import { useState } from "react"
 import { List, useTable } from "@refinedev/antd"
 import { memberTierLabel } from "@/lib/pricing"
-import { Input, Space, Table, Tag } from "antd"
+import { Alert, Button, Input, Modal, Space, Table, Tag, Tooltip, message } from "antd"
 import Link from "next/link"
 import DrilldownBanner from "@/components/admin/DrilldownBanner"
 import { drilldownBadges, withFilter, withoutDrilldown } from "@/lib/admin-drilldown"
@@ -17,11 +18,59 @@ import type { RangeSelection } from "@/lib/admin-range"
  * 与支付订单一致：带出订阅人（可点击进用户详情）+ 姓名/手机号搜索。
  * 这个页面此前整体打不开 —— 对应的 /api/admin/subscriptions 接口根本不存在。
  */
+interface SubscriptionRow {
+  id: string
+  userId: string
+  plan: string
+  status: "active" | "cancelled" | "expired"
+  effectiveStatus: string
+  paymentOrderId: string | null
+  expiresAt: string | null
+  userName?: string | null
+  userPhone?: string | null
+}
+
 export default function SubscriptionsList() {
   const { tableProps, filters, setFilters } = useTable({
     pagination: { pageSize: 20 },
     syncWithLocation: true,
   })
+  const [messageApi, contextHolder] = message.useMessage()
+  const [refundTarget, setRefundTarget] = useState<SubscriptionRow | null>(null)
+  const [refundReason, setRefundReason] = useState("")
+  const [refunding, setRefunding] = useState(false)
+
+  /**
+   * 发起全额退款（走微信退款 API）。
+   *
+   * 产品约束（用户原话："只能我们后台在订阅管理里核实后再退，退款要把相应订阅退订"）：
+   *   · 金额固定为订单全额，页面上不给输入框 —— 少退/多退都不该由前端决定；
+   *   · 先核实再点：弹窗把"会发生什么"逐条列出来，避免误点；
+   *   · 后端成功后会自动退订 + 收回权益 + 佣金回扣，这里只负责提示结果。
+   */
+  const submitRefund = async () => {
+    if (!refundTarget) return
+    setRefunding(true)
+    try {
+      const res = await fetch(`/api/admin/subscriptions/${refundTarget.id}/refund`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reason: refundReason.trim() }),
+      })
+      const json = (await res.json()) as { success?: boolean; message?: string; error?: string }
+      if (!res.ok || !json.success) {
+        messageApi.error(json.error || "退款失败")
+        return
+      }
+      messageApi.success(json.message || "退款已提交")
+      setRefundTarget(null)
+      setRefundReason("")
+    } catch (e) {
+      messageApi.error(e instanceof Error ? e.message : "网络错误")
+    } finally {
+      setRefunding(false)
+    }
+  }
 
   /**
    * 时间范围走 refine 的 filters（会进 URL）。此前列表页**没有任何时间控件**，
@@ -38,7 +87,9 @@ export default function SubscriptionsList() {
   }
 
   return (
-    <List>
+    <>
+      {contextHolder}
+      <List>
       <DrilldownBanner
         badges={drilldownBadges(filters as never)}
         onClear={() => setFilters(withoutDrilldown(filters as never), "replace")}
@@ -123,7 +174,85 @@ export default function SubscriptionsList() {
           width={180}
           render={(d: string) => (d ? formatAdminTime(d) : "-")}
         />
+        {/* 退款入口只放在后台，且必须先核实（另一个账户/订单是否已处理等）。
+            已取消/已过期的订阅不能再退；没有关联订单（赠送）的也不能退 —— 
+            这些情况按钮直接禁用并说明原因，而不是让人点了才报错。 */}
+        <Table.Column
+          title="操作"
+          key="actions"
+          fixed="right"
+          width={110}
+          render={(_: unknown, r: SubscriptionRow) => {
+            const disabledReason =
+              r.status === "cancelled"
+                ? "该订阅已取消"
+                : !r.paymentOrderId
+                  ? "该订阅没有关联支付订单（赠送/体验），无法退款"
+                  : null
+            const button = (
+              <Button
+                size="small"
+                danger
+                disabled={Boolean(disabledReason)}
+                onClick={() => {
+                  setRefundReason("")
+                  setRefundTarget(r)
+                }}
+              >
+                退款
+              </Button>
+            )
+            return disabledReason ? <Tooltip title={disabledReason}>{button}</Tooltip> : button
+          }}
+        />
       </Table>
-    </List>
+      </List>
+
+      <Modal
+        open={Boolean(refundTarget)}
+        title="确认全额退款"
+        okText="确认退款"
+        cancelText="取消"
+        okButtonProps={{ danger: true, loading: refunding }}
+        onOk={submitRefund}
+        onCancel={() => {
+          if (!refunding) setRefundTarget(null)
+        }}
+      >
+        <Alert
+          type="warning"
+          showIcon
+          message="退款不可撤销，且会立刻收回会员权益"
+          description={
+            <ul style={{ margin: 0, paddingLeft: 18 }}>
+              <li>按订单全额原路退回微信（金额由订单决定，不能改）</li>
+              <li>该订阅会被取消，用户会员权益按剩余有效订阅重算</li>
+              <li>该订单产生的分销佣金会回扣（已提现的转为待抵扣欠款）</li>
+              <li>用户会收到一条「订单已退款」站内通知</li>
+            </ul>
+          }
+          style={{ marginBottom: 12 }}
+        />
+        <div style={{ marginBottom: 16, fontSize: 13, color: "rgba(0,0,0,0.65)" }}>
+          {refundTarget
+            ? `用户：${refundTarget.userName || "（无名）"}${
+                refundTarget.userPhone
+                  ? ` · ${refundTarget.userPhone.slice(0, 3)}****${refundTarget.userPhone.slice(-4)}`
+                  : ""
+              }　方案：${memberTierLabel(refundTarget.plan)}　到期：${
+                refundTarget.expiresAt ? formatAdminTime(refundTarget.expiresAt) : "-"
+              }`
+            : ""}
+        </div>
+        <Input.TextArea
+          rows={3}
+          maxLength={80}
+          showCount
+          value={refundReason}
+          onChange={(e) => setRefundReason(e.target.value)}
+          placeholder="退款原因（可选，会记入退款流水；正式原因请以微信商户平台为准）"
+        />
+      </Modal>
+    </>
   )
 }

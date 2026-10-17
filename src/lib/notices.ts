@@ -32,6 +32,7 @@ export type NoticeKind =
   | "withdraw_review"
   | "debt_created"
   | "debt_offset"
+  | "refund_completed"
 
 export interface PushNoticeInput {
   userId: string

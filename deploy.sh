@@ -202,19 +202,26 @@ fi
 # 每条响应只有几百字节（计数汇总），一年约几百 KB。
 CRON_URL="https://typenow.cn/api/internal/lifecycle-scan"
 CRON_LOG="/home/admin/TypeNow/lifecycle-scan.log"
+SWEEP_MARK="# typenow-order-sweep"
+SWEEP_URL="https://typenow.cn/api/internal/order-sweep"
+SWEEP_LOG="/home/admin/TypeNow/order-sweep.log"
 
 log "安装主动触达 crontab..."
 {
   # 保留与本次无关的其他 crontab 条目，只替换带标记的那条（幂等，不会堆积）
-  crontab -l 2>/dev/null | grep -v "api/internal/lifecycle-scan"
+  crontab -l 2>/dev/null | grep -v -e "api/internal/lifecycle-scan" -e "api/internal/order-sweep"
   # marker 必须作为**行尾注释**出现在 crontab 文本里：
   #   · 对 cron 来说是 shell 注释，运行时被忽略，不会污染日志
   #   · 对我们的 grep 来说是幂等标记
   # 放在 `>> $CRON_LOG` 之后会被 shell 当成 echo 的参数（写进日志），那是个坑。
   # 另外 crontab 里 `%` 有特殊含义，date 的格式串必须写成 \%F \%T。
   echo "0 10,19 * * * date '+\%F \%T' >> $CRON_LOG; curl -fsS -X POST -H 'x-cron-secret: $CRON_SECRET_VALUE' $CRON_URL >> $CRON_LOG 2>&1 $CRON_MARK"
+  # 每小时把「超时未支付」的订单翻成 expired（pending → expired）。
+  # 此前没有任何代码会写 expired，于是待支付订单只增不减、后台按过期筛选永远是 0。
+  # 与主动触达共用 CRON_SECRET；同样 fail-closed。
+  echo "17 * * * * date '+\%F \%T' >> $SWEEP_LOG; curl -fsS -X POST -H 'x-cron-secret: $CRON_SECRET_VALUE' $SWEEP_URL >> $SWEEP_LOG 2>&1 $SWEEP_MARK"
 } | crontab - 2>&1 | tee -a "$LOG_FILE" \
-  && log "crontab 已更新（每天 10:00 与 19:00 各扫描一次，日志 $CRON_LOG）" \
-  || log "警告：crontab 安装失败（不影响应用本身，但主动触达不会自动运行）"
+  && log "crontab 已更新（主动触达 10:00/19:00，订单清理每小时:17，日志 $CRON_LOG / $SWEEP_LOG）" \
+  || log "警告：crontab 安装失败（不影响应用本身，但主动触达与订单清理不会自动运行）"
 
 log "=== 部署完成 ==="

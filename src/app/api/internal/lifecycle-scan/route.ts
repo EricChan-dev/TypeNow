@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { createHash, timingSafeEqual } from "crypto"
+import { secretMatches } from "@/lib/cron-secret"
 import { db } from "@/lib/db"
 import { practiceRecords, reviewQueue, subscriptions, users } from "@/lib/db/schema"
 import { and, desc, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm"
@@ -82,22 +82,6 @@ function tally(counters: ScanCounters, outcome: NotifyOutcome) {
       counters.failed++
       break
   }
-}
-
-/**
- * 常量时间比较密钥。
- *
- * ⚠️ 必须先比长度：`timingSafeEqual` 在两个 buffer 长度不同时抛 RangeError。
- * webhook-server.js 里为这个坑写过一段注释 —— 那里它位于 req 的 end 回调里，
- * 抛出去就是未捕获异常、直接打挂进程，于是"任何人发一个长度不对的头就能让
- * webhook 崩溃重启"。这里虽然是请求处理器（抛错只 500），也不该留下这个形状。
- */
-function secretMatches(provided: string | null, expected: string): boolean {
-  if (!provided || !expected) return false
-  // 先各自哈希到定长再比：既避免长度不等抛错，也让比较不泄露长度信息
-  const a = createHash("sha256").update(provided).digest()
-  const b = createHash("sha256").update(expected).digest()
-  return timingSafeEqual(a, b)
 }
 
 /** 每个用户的发送上下文（学习数字用于个性化文案，§11.4）。 */

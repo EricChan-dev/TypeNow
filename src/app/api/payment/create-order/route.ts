@@ -10,6 +10,7 @@ import {
   getPlanDescription,
 } from "@/lib/wechat-pay"
 import { isPlanKey } from "@/lib/pricing"
+import { expireStaleOrders } from "@/lib/expiry-sweep"
 
 export async function POST(request: Request) {
   try {
@@ -17,6 +18,18 @@ export async function POST(request: Request) {
 
     const session = await getSession()
     if (!session) return NextResponse.json({ error: "请先登录" }, { status: 401 })
+
+    /**
+     * 下单前顺手把这名用户**超时未支付**的旧订单标成 expired。
+     *
+     * 为什么放在这里：这是每名用户都会高频经过的位置，且"我上一笔没付"与
+     * "再下一单"天然相邻 —— 用户往往正是看到那笔挂着 pending 的订单才来重下。
+     * 只清他自己的，全局兜底有 /api/internal/order-sweep 每小时扫一次。
+     * 失败不影响下单（清理是保洁，不是主流程）。
+     */
+    await expireStaleOrders(session.userId).catch((e: unknown) => {
+      console.error("[payment/create-order] 清理超时订单失败（不影响下单）:", e)
+    })
 
     const { plan } = await request.json()
     // 档位白名单来自 lib/pricing 的 PLANS，不再手写枚举 ——

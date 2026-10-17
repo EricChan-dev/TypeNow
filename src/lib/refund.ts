@@ -1,0 +1,245 @@
+import { db } from "@/lib/db"
+import {
+  partnerCommissions,
+  partnerDebts,
+  paymentOrders,
+  paymentRefunds,
+  subscriptions,
+  users,
+} from "@/lib/db/schema"
+import { and, desc, eq, inArray } from "drizzle-orm"
+import { createRefund } from "@/lib/wechat-pay"
+import { pushNotice } from "@/lib/notices"
+import { randomUUID } from "crypto"
+
+/**
+ * 退款编排。
+ *
+ * 设计边界（用户明确要求："只能我们后台在订阅管理里核实后再退，退款要把相应
+ * 订阅退订"）：
+ *
+ *   ① **入口只有后台**：没有面向用户的退款接口，管理员在订阅管理里点，
+ *      服务端校验管理员会话（见 api/admin/subscriptions/[id]/refund）。
+ *   ② **只支持全额退款**：金额从本地订单里取（`order.amount`），不接受调用方传数字。
+ *   ③ **退款 = 退订 + 佣金回扣 + 收回会员**：三者必须一起发生，否则会出现
+ *      "钱退了、会员还在"（此前 REFUND.SUCCESS 只标订单 cancelled，权益不回收的
+ *      正是这个坑）。
+ *   ④ **幂等**：`payment_refunds.order_id` 唯一，同一笔订单只能退一次；
+ *      `out_refund_no` 由订单号派生（`RF-<outTradeNo>`），重复请求微信也会拒。
+ *   ⑤ **异步退款要分开处理**：微信可能返回 PROCESSING；此时我们只记
+ *      「已受理」，等 `REFUND.SUCCESS` 回调再执行 ③。同步返回 SUCCESS 则当场执行。
+ */
+
+/** 从订单号派生退款单号：稳定、可读、天然幂等（微信要求商户退款单号唯一）。 */
+export function refundNoFor(outTradeNo: string): string {
+  return `RF-${outTradeNo}`.slice(0, 64)
+}
+
+type FinalizeInput = { orderId: string; userId: string; outTradeNo: string }
+
+/**
+ * 退款生效后的本地处置：退订 + 佣金回扣 + 按剩余有效订阅重算会员 + 通知用户。
+ *
+ * 可重复调用（所有写操作都是幂等的条件更新），所以"管理员同步退款"与
+ * "微信回调"两条路径都调它不会出错。
+ */
+export async function finalizeRefund(input: FinalizeInput): Promise<void> {
+  if (!db) return
+  const database = db
+  const { orderId, userId, outTradeNo } = input
+
+  // ① 订单标记为已取消（退款）。状态枚举没有 refunded，cancelled + payment_refunds 记录
+  await database
+    .update(paymentOrders)
+    .set({ status: "cancelled" })
+    .where(eq(paymentOrders.id, orderId))
+
+  // ② 佣金回扣：未提现的直接抹掉；**已提现的转成欠款**（下次提现抵扣）
+  const rows = await database
+    .select({
+      id: partnerCommissions.id,
+      partnerId: partnerCommissions.partnerId,
+      commissionAmount: partnerCommissions.commissionAmount,
+      status: partnerCommissions.status,
+    })
+    .from(partnerCommissions)
+    .where(eq(partnerCommissions.orderId, orderId))
+
+  const clawbackIds = rows
+    .filter((r) => r.status === "cooling" || r.status === "available")
+    .map((r) => r.id)
+  if (clawbackIds.length > 0) {
+    await database
+      .update(partnerCommissions)
+      .set({ status: "clawed_back" })
+      .where(inArray(partnerCommissions.id, clawbackIds))
+  }
+  for (const r of rows.filter((x) => x.status === "withdrawn")) {
+    await database
+      .insert(partnerDebts)
+      .values({
+        partnerId: r.partnerId,
+        orderId,
+        amount: r.commissionAmount,
+        reason: "退款回扣（佣金已提现，转为欠款待抵扣）",
+      })
+      .onDuplicateKeyUpdate({ set: { amount: r.commissionAmount } })
+    await pushNotice({
+      userId: r.partnerId,
+      kind: "debt_created",
+      title: "因退款产生待抵扣的回扣",
+      body: `被邀请人退款，对应佣金 ${(r.commissionAmount / 100).toFixed(2)} 元已提现，记为待抵扣回扣，将在下次提现时先从余额中扣除。`,
+      link: "/home/partner",
+    })
+  }
+
+  // ③ 退订：把这笔订单开通的订阅取消
+  const [sub] = await database
+    .select({ id: subscriptions.id })
+    .from(subscriptions)
+    .where(eq(subscriptions.paymentOrderId, orderId))
+    .limit(1)
+  if (sub) {
+    await database
+      .update(subscriptions)
+      .set({ status: "cancelled", cancelledAt: new Date() })
+      .where(eq(subscriptions.id, sub.id))
+  }
+
+  // ④ 按**剩余仍然有效**的订阅重算会员，避免误伤还有其它有效订阅的用户
+  const [remaining] = await database
+    .select({ expiresAt: subscriptions.expiresAt })
+    .from(subscriptions)
+    .where(and(eq(subscriptions.userId, userId), eq(subscriptions.status, "active")))
+    .orderBy(desc(subscriptions.expiresAt))
+    .limit(1)
+  const stillPro = Boolean(remaining?.expiresAt && new Date(remaining.expiresAt) > new Date())
+  await database
+    .update(users)
+    .set({
+      isPro: stillPro ? 1 : 0,
+      proExpires: stillPro && remaining ? remaining.expiresAt : null,
+    })
+    .where(eq(users.id, userId))
+
+  // ⑤ 通知用户（钱相关，但不补短信：短信额度留给"入账"和"提现到账"）
+  await pushNotice({
+    userId,
+    kind: "refund_completed",
+    title: "订单已退款，会员权益已收回",
+    body: `订单 ${outTradeNo} 已全额退款，对应的会员权益已取消。如有剩余有效订单，会员会按剩余时长保留。`,
+    link: "/home/membership",
+  })
+
+  console.log(`[refund] 退款处置完成: order=${outTradeNo} subscription=${sub?.id ?? "-"}`)
+}
+
+export interface RefundRequestResult {
+  ok: boolean
+  /** 微信侧的状态：SUCCESS = 已到账；PROCESSING = 已受理，等回调 */
+  status?: "success" | "processing"
+  error?: string
+}
+
+/**
+ * 发起全额退款（后台专用）。
+ *
+ * 调用方必须先做管理员鉴权 —— 本函数只负责资金动作本身。
+ */
+export async function requestFullRefund(params: {
+  orderId: string
+  operatorId: string
+  reason?: string
+}): Promise<RefundRequestResult> {
+  if (!db) return { ok: false, error: "服务未配置" }
+  const database = db
+
+  const [order] = await database
+    .select({
+      id: paymentOrders.id,
+      userId: paymentOrders.userId,
+      outTradeNo: paymentOrders.outTradeNo,
+      amount: paymentOrders.amount,
+      status: paymentOrders.status,
+    })
+    .from(paymentOrders)
+    .where(eq(paymentOrders.id, params.orderId))
+    .limit(1)
+
+  if (!order) return { ok: false, error: "订单不存在" }
+  if (order.status !== "paid") {
+    return { ok: false, error: `只有已支付的订单可退款（当前状态：${order.status}）` }
+  }
+
+  // 幂等：已退过就直接拒绝（唯一键是最后一道防线，这里给出人话错误）
+  const [existing] = await database
+    .select({ id: paymentRefunds.id, status: paymentRefunds.status })
+    .from(paymentRefunds)
+    .where(eq(paymentRefunds.orderId, order.id))
+    .limit(1)
+  if (existing) {
+    return { ok: false, error: `该订单已发起过退款（状态：${existing.status}）` }
+  }
+
+  const [sub] = await database
+    .select({ id: subscriptions.id })
+    .from(subscriptions)
+    .where(eq(subscriptions.paymentOrderId, order.id))
+    .limit(1)
+
+  const refundId = randomUUID()
+  const outRefundNo = refundNoFor(order.outTradeNo)
+  const reason = (params.reason ?? "").trim().slice(0, 80) || "管理员核实后退款"
+
+  await database.insert(paymentRefunds).values({
+    id: refundId,
+    orderId: order.id,
+    subscriptionId: sub?.id ?? null,
+    userId: order.userId,
+    outRefundNo,
+    amount: order.amount,
+    status: "processing",
+    reason,
+    operatorId: params.operatorId,
+  })
+
+  try {
+    const res = await createRefund({
+      outTradeNo: order.outTradeNo,
+      outRefundNo,
+      totalFen: order.amount,
+      refundFen: order.amount,
+      reason,
+      notifyUrl: process.env.WECHAT_PAY_NOTIFY_URL || undefined,
+    })
+
+    const success = res.status.toUpperCase() === "SUCCESS"
+    await database
+      .update(paymentRefunds)
+      .set({
+        wxRefundId: res.refundId,
+        status: success ? "success" : "processing",
+      })
+      .where(eq(paymentRefunds.id, refundId))
+
+    /**
+     * 同步成功就**当场**退订/回扣/收权益，让管理员点完立刻生效。
+     * PROCESSING 时不动 —— 钱还没到账，先收权益会引发"我退了钱但会员先没了"的纠纷；
+     * 由 REFUND.SUCCESS 回调（见 api/payment/notify）来收尾。
+     */
+    if (success) {
+      await finalizeRefund({ orderId: order.id, userId: order.userId, outTradeNo: order.outTradeNo })
+    }
+
+    return { ok: true, status: success ? "success" : "processing" }
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err)
+    console.error("[refund] 微信退款请求失败:", order.outTradeNo, message)
+    await database
+      .update(paymentRefunds)
+      .set({ status: "failed", error: message.slice(0, 500) })
+      .where(eq(paymentRefunds.id, refundId))
+    // 失败时订单仍是 paid、订阅仍是 active —— 什么都没动，符合预期
+    return { ok: false, error: `微信退款失败：${message.slice(0, 200)}` }
+  }
+}

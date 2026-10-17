@@ -6,6 +6,7 @@ import { eq, and } from "drizzle-orm"
 import { queryOrder } from "@/lib/wechat-pay"
 import { activateSubscription } from "@/lib/subscription"
 import { affectedRows } from "@/lib/db/affected-rows"
+import { expireStaleOrders } from "@/lib/expiry-sweep"
 
 export async function GET(request: Request) {
   try {
@@ -17,6 +18,13 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url)
     const outTradeNo = searchParams.get("out_trade_no")
     if (!outTradeNo) return NextResponse.json({ error: "Missing out_trade_no" }, { status: 400 })
+
+    // 先把该用户超时未支付的订单标成 expired，再读 —— 否则下面会拿一个
+    // 逻辑上早已作废的 pending 单去微信查单（白跑一次网络请求，还可能把
+    // "已过期"报成"待支付"）。
+    await expireStaleOrders(session.userId).catch((e: unknown) => {
+      console.error("[payment/order-status] 清理超时订单失败（继续查单）:", e)
+    })
 
     const [order] = await db
       .select({ id: paymentOrders.id, status: paymentOrders.status, plan: paymentOrders.plan, amount: paymentOrders.amount })
