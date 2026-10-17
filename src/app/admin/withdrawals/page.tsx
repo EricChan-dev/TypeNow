@@ -1,8 +1,9 @@
 "use client"
 
+import { useEffect, useState } from "react"
 import { List, useTable } from "@refinedev/antd"
 import { useUpdate } from "@refinedev/core"
-import { Button, Input, Select, Space, Table, Tag, Tooltip, Typography, message } from "antd"
+import { Alert, Button, Input, Select, Space, Table, Tag, Tooltip, Typography, message } from "antd"
 import { formatAdminTime } from "@/lib/admin-time"
 
 /**
@@ -52,11 +53,38 @@ const STATUS_META: Record<
 
 const yuan = (fen: number) => `¥${(fen / 100).toFixed(2)}`
 
+interface Summary {
+  pendingReview: number
+  failedUnhandled: number
+  completed: number
+  totalAmount: number
+}
+
 export default function WithdrawalsList() {
   const { tableProps, filters, setFilters } = useTable({
     pagination: { pageSize: 20 },
     syncWithLocation: true,
   })
+  /**
+   * 待核对汇总。
+   *
+   * 为什么单独取一次：refine 的 `getList` 只透传 `{ data, total }`，接口里算好的
+   * `summary` 会被丢掉。而"还有几笔转账结果未知"恰恰是管理员最该第一眼看到的 ——
+   * 只给一张可筛选的表格，等于要求他每次自己设筛选条件去数。
+   */
+  const [summary, setSummary] = useState<Summary | null>(null)
+  useEffect(() => {
+    let alive = true
+    fetch("/api/admin/withdrawals?pageSize=1")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (alive && j?.summary) setSummary(j.summary as Summary)
+      })
+      .catch(() => null)
+    return () => {
+      alive = false
+    }
+  }, [])
   const { mutateAsync: updateRow } = useUpdate()
   const [messageApi, contextHolder] = message.useMessage()
 
@@ -124,6 +152,32 @@ export default function WithdrawalsList() {
           </Space>
         )}
       >
+        {summary && summary.pendingReview + summary.failedUnhandled > 0 ? (
+          <Alert
+            type="warning"
+            showIcon
+            style={{ marginBottom: 12 }}
+            message={`有 ${summary.pendingReview + summary.failedUnhandled} 笔提现需要人工核对`}
+            description={
+              <span>
+                其中 {summary.pendingReview} 笔「待核对」（转账结果未知，请到微信商户平台按批次号查单）、
+                {summary.failedUnhandled} 笔「已失败」未处理。核对完在右侧点「标记已核对」，
+                表格里会留下是谁、何时、结论是什么。
+                <Button
+                  type="link"
+                  size="small"
+                  onClick={() => {
+                    applyFilter("status", "processing")
+                    applyFilter("handled", "0")
+                  }}
+                >
+                  只看待核对
+                </Button>
+              </span>
+            }
+          />
+        ) : null}
+
         {/* 约定（见 src/__tests__/admin-table-scroll.test.ts）：列多必须能横向滚动，
             否则表头折行、按钮被裁 */}
         <Table {...tableProps} rowKey="id" size="small" scroll={{ x: "max-content" }}>

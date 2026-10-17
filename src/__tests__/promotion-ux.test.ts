@@ -149,6 +149,14 @@ describe("后台提现流水页", () => {
     expect(put).toContain("handled 必须是布尔值")
   })
 
+  it("顶部直接告警「还有几笔待核对」，而不是让管理员自己设筛选去数", () => {
+    expect(page).toContain("需要人工核对")
+    expect(page).toContain("summary.pendingReview")
+    expect(page).toContain("只看待核对")
+    // refine 的 getList 会丢掉 summary，所以必须单独取一次
+    expect(page).toContain('fetch("/api/admin/withdrawals?pageSize=1")')
+  })
+
   it("资源已在后台侧边栏注册", () => {
     const res = stripComments(read("src/lib/refine/resources.tsx"))
     expect(res).toContain('name: "withdrawals"')
