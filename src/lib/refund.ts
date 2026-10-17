@@ -177,8 +177,21 @@ export async function requestFullRefund(params: {
     .from(paymentRefunds)
     .where(eq(paymentRefunds.orderId, order.id))
     .limit(1)
+
+  /**
+   * 只有 `failed` 可以重试。
+   *
+   * 为什么必须允许：失败的成因多半是网络/验签一次性错误，钱根本没动，订单还是
+   * paid。若这里一律拒绝，一次抖动就把这笔订单永久锁死 —— 后台再也没有入口，
+   * 只能登库改。重试复用同一个 `out_refund_no`（金额与订单相同，微信按单号幂等），
+   * 所以不会退两次；真正退成功过的话微信会直接返回原结果，我们再据此收尾。
+   */
+  let retryRefundId: string | null = null
   if (existing) {
-    return { ok: false, error: `该订单已发起过退款（状态：${existing.status}）` }
+    if (existing.status !== "failed") {
+      return { ok: false, error: `该订单已发起过退款（状态：${existing.status}）` }
+    }
+    retryRefundId = existing.id
   }
 
   const [sub] = await database
@@ -191,17 +204,26 @@ export async function requestFullRefund(params: {
   const outRefundNo = refundNoFor(order.outTradeNo)
   const reason = (params.reason ?? "").trim().slice(0, 80) || "管理员核实后退款"
 
-  await database.insert(paymentRefunds).values({
-    id: refundId,
-    orderId: order.id,
-    subscriptionId: sub?.id ?? null,
-    userId: order.userId,
-    outRefundNo,
-    amount: order.amount,
-    status: "processing",
-    reason,
-    operatorId: params.operatorId,
-  })
+  if (retryRefundId) {
+    // 复用原单号重试：把上次的失败记录清干净，避免后台看到"failed + 又成功"两条
+    await database
+      .update(paymentRefunds)
+      .set({ status: "processing", error: null, reason, operatorId: params.operatorId })
+      .where(eq(paymentRefunds.id, retryRefundId))
+  } else {
+    await database.insert(paymentRefunds).values({
+      id: refundId,
+      orderId: order.id,
+      subscriptionId: sub?.id ?? null,
+      userId: order.userId,
+      outRefundNo,
+      amount: order.amount,
+      status: "processing",
+      reason,
+      operatorId: params.operatorId,
+    })
+  }
+  const rowId = retryRefundId ?? refundId
 
   try {
     const res = await createRefund({
@@ -220,7 +242,7 @@ export async function requestFullRefund(params: {
         wxRefundId: res.refundId,
         status: success ? "success" : "processing",
       })
-      .where(eq(paymentRefunds.id, refundId))
+      .where(eq(paymentRefunds.id, rowId))
 
     /**
      * 同步成功就**当场**退订/回扣/收权益，让管理员点完立刻生效。
@@ -238,7 +260,7 @@ export async function requestFullRefund(params: {
     await database
       .update(paymentRefunds)
       .set({ status: "failed", error: message.slice(0, 500) })
-      .where(eq(paymentRefunds.id, refundId))
+      .where(eq(paymentRefunds.id, rowId))
     // 失败时订单仍是 paid、订阅仍是 active —— 什么都没动，符合预期
     return { ok: false, error: `微信退款失败：${message.slice(0, 200)}` }
   }

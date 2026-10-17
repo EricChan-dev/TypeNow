@@ -72,6 +72,14 @@ describe("只能后台发起、且只退全额", () => {
     expect(lib).toContain('order.status !== "paid"')
   })
 
+  it("failed 的退款允许重试（复用同一退款单号），其余状态一律拒绝", () => {
+    const req = lib.slice(lib.indexOf("export async function requestFullRefund"))
+    expect(req).toContain('if (existing.status !== "failed")')
+    expect(req).toContain("retryRefundId")
+    // 重试用 update 清掉上次的失败痕迹，不能 insert 第二条（order_id 唯一）
+    expect(req).toMatch(/if \(retryRefundId\) \{\s*\/\//)
+  })
+
   it("同一笔订单只能退一次（唯一键 + 人话错误）", () => {
     expect(lib).toContain("paymentRefunds.orderId")
     expect(lib).toContain("该订单已发起过退款")
