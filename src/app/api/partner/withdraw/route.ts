@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
-import { partnerCommissions, withdrawalRequests, users } from "@/lib/db/schema"
+import { partnerCommissions, partnerDebts, withdrawalRequests, users } from "@/lib/db/schema"
 import { getSession } from "@/lib/auth/session"
-import { eq, and, inArray, lte } from "drizzle-orm"
+import { eq, and, inArray, isNull, lte } from "drizzle-orm"
 import { randomUUID } from "crypto"
 import { wechatTransferBatch, isWeChatPayConfigured, WechatPayError } from "@/lib/wechat-pay"
 import {
@@ -16,7 +16,7 @@ import {
 //
 // 现在的口径是「无业务门槛」：MIN_WITHDRAW_FEN = 0，真正的地板来自支付通道
 // （微信商家转账单笔最低 0.1 元），即 WITHDRAW_MIN_FEN。
-import { WITHDRAW_MIN_FEN, fmtFen } from "@/lib/partner-rules"
+import { WITHDRAW_MIN_FEN, fmtFen, withdrawProgress } from "@/lib/partner-rules"
 import { BRAND } from "@/lib/brand"
 import { checkRateLimit } from "@/lib/rate-limit"
 
@@ -108,6 +108,51 @@ export async function POST(request: Request) {
       )
     )
 
+  /**
+   * ── Step 0.5: 退款回扣的欠款 ─────────────────────────────────────────────
+   *
+   * 协议承诺「退款时从可提现余额中扣除」。退款命中已提现的佣金时，
+   * cancelSubscription 会往 partner_debts 记一条欠款；这里在打款前先抵扣。
+   *
+   * 口径：**欠款没抵完就不能提**（不做部分抵扣）。否则用户可以先把钱提走、
+   * 欠款一直挂着，等于平台垫钱。
+   */
+  const debtRows = await db
+    .select({ id: partnerDebts.id, amount: partnerDebts.amount })
+    .from(partnerDebts)
+    .where(
+      and(
+        eq(partnerDebts.partnerId, session.userId),
+        isNull(partnerDebts.settledAt),
+      ),
+    )
+
+  const debtTotal = debtRows.reduce((s: number, r: { amount: number }) => s + r.amount, 0)
+  const availableTotal = await db
+    .select({ amount: partnerCommissions.commissionAmount })
+    .from(partnerCommissions)
+    .where(
+      and(
+        eq(partnerCommissions.partnerId, session.userId),
+        eq(partnerCommissions.status, "available"),
+      ),
+    )
+  const availableFen = availableTotal.reduce((s: number, r: { amount: number }) => s + r.amount, 0)
+  const progress = withdrawProgress(availableFen, debtTotal)
+  if (debtTotal > 0 && !progress.canWithdraw) {
+    return NextResponse.json(
+      {
+        error: progress.debtRemainingFen > 0
+          ? `你的可提现余额 ¥${(availableFen / 100).toFixed(2)} 需先抵扣退款回扣 ¥${(debtTotal / 100).toFixed(2)}（还差 ¥${(progress.debtRemainingFen / 100).toFixed(2)} 抵扣完才能提现）`
+          : `本次提现将先抵扣退款回扣 ¥${(debtTotal / 100).toFixed(2)}，剩余可提金额不足 ${fmtFen(WITHDRAW_MIN_FEN)}`,
+        code: "debt_offset",
+      },
+      { status: 400 },
+    )
+  }
+  const offsetFen = progress.offsetFen
+  const payableFen = progress.payableFen
+
   // ── Step 1: Atomically claim commissions ──────────────────────────────────
   // FOR UPDATE locks the rows so concurrent withdrawals on the same partner
   // serialize at the DB level — no double-withdrawal possible.
@@ -139,9 +184,9 @@ export async function POST(request: Request) {
         throw new Error("INSUFFICIENT_BALANCE")
       }
 
-      // Full-withdrawal-only policy: the requested amount must equal
-      // the actually-locked amount (which is race-free).
-      if (amount !== lockedAmount) {
+      // Full-withdrawal-only policy: 请求金额必须等于「实际占用总额 - 待抵扣欠款」。
+      // 扣掉欠款之后仍要全额提，避免"提一部分、欠款留着"的垫资漏洞。
+      if (amount !== lockedAmount - offsetFen) {
         throw new Error("PARTIAL_NOT_ALLOWED")
       }
 
@@ -154,6 +199,23 @@ export async function POST(request: Request) {
             eq(partnerCommissions.status, "available"),
           ),
         )
+
+      // 抵扣欠款：标记 settled + 记下抵扣它的是哪一笔提现（对账用）
+      if (offsetFen > 0 && debtRows.length > 0) {
+        await tx
+          .update(partnerDebts)
+          .set({ settledAt: new Date(), settledWithdrawalId: requestId })
+          .where(
+            and(
+              eq(partnerDebts.partnerId, session.userId),
+              isNull(partnerDebts.settledAt),
+              inArray(
+                partnerDebts.id,
+                debtRows.map((r) => r.id),
+              ),
+            ),
+          )
+      }
     })
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e)
@@ -162,7 +224,10 @@ export async function POST(request: Request) {
     }
     if (msg === "PARTIAL_NOT_ALLOWED") {
       return NextResponse.json({
-        error: `当前只能全额提现 ¥${(lockedAmount / 100).toFixed(2)}，不支持部分提现。请提现全部可提余额`,
+        error:
+          offsetFen > 0
+            ? `本次提现将先抵扣退款回扣 ¥${(offsetFen / 100).toFixed(2)}，可提现 ¥${(payableFen / 100).toFixed(2)}（需全额提现）`
+            : `当前只能全额提现 ¥${(lockedAmount / 100).toFixed(2)}，不支持部分提现。请提现全部可提余额`,
       }, { status: 400 })
     }
     // Unexpected error — re-throw to 500
@@ -184,7 +249,8 @@ export async function POST(request: Request) {
       appId,
       outBatchNo,
       openid: promoter.wechatOpenid,
-      amount: lockedAmount,
+      // 打出去的是扣除退款回扣之后的金额
+      amount: payableFen,
       remark: `${BRAND.nameZh} 推广佣金提现`,
     })
     transferDone = true
@@ -192,15 +258,16 @@ export async function POST(request: Request) {
     await db.insert(withdrawalRequests).values({
       id: requestId,
       partnerId: session.userId,
-      amount: lockedAmount,
       wechatOpenid: promoter.wechatOpenid,
       partnerTradeNo: outBatchNo,
       wxTransferId: batchId,
+      // 记录实际打款额（已扣欠款），对账时与微信流水一致
+      amount: payableFen,
       status: "completed",
       completedAt: new Date(),
     })
 
-    return NextResponse.json({ success: true, amount: lockedAmount, outBatchNo })
+    return NextResponse.json({ success: true, amount: payableFen, offsetFen, outBatchNo })
   } catch (e) {
     const failReason = e instanceof Error ? e.message : String(e)
     console.error("[Withdraw] Transfer failed:", failReason)
@@ -234,9 +301,9 @@ export async function POST(request: Request) {
         await db.insert(withdrawalRequests).values({
           id: requestId,
           partnerId: session.userId,
-          amount: lockedAmount,
           wechatOpenid: promoter.wechatOpenid,
           partnerTradeNo: outBatchNo,
+          amount: payableFen,
           status: "processing",
           failReason: UNCERTAIN_WITHDRAW_REASON,
         })
@@ -265,10 +332,23 @@ export async function POST(request: Request) {
             )
         }
 
+        // 欠款抵扣一并撤销：佣金已经退回可提现，欠款必须跟着回到"未抵扣"
+        if (offsetFen > 0) {
+          await tx
+            .update(partnerDebts)
+            .set({ settledAt: null, settledWithdrawalId: null })
+            .where(
+              and(
+                eq(partnerDebts.partnerId, session.userId),
+                eq(partnerDebts.settledWithdrawalId, requestId),
+              ),
+            )
+        }
+
         await tx.insert(withdrawalRequests).values({
           id: requestId,
           partnerId: session.userId,
-          amount: lockedAmount,
+          amount: payableFen,
           wechatOpenid: promoter.wechatOpenid,
           partnerTradeNo: outBatchNo,
           status: "failed",

@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
-import { partnerCommissions, users } from "@/lib/db/schema"
+import { partnerCommissions, partnerDebts, users } from "@/lib/db/schema"
 import { getSession } from "@/lib/auth/session"
-import { eq, and, lte, sum, count, isNotNull, ne } from "drizzle-orm"
+import { eq, and, lte, sum, count, isNull, isNotNull, ne } from "drizzle-orm"
 
 export async function GET() {
   if (!db) return NextResponse.json({ error: "服务未配置" }, { status: 500 })
@@ -92,12 +92,25 @@ export async function GET() {
       )
     )
 
+  /**
+   * 退款回扣欠款（未抵扣）。
+   *
+   * 展示它是必须的：用户看到"可提现 ¥29"却提不出来，而页面不解释说"要先扣 ¥14.5 回扣"，
+   * 只会得出"平台吞钱"。协议承诺了从余额里扣，界面上就要写明扣了多少、还剩多少。
+   */
+  const [debtRow] = await db
+    .select({ total: sum(partnerDebts.amount) })
+    .from(partnerDebts)
+    .where(and(eq(partnerDebts.partnerId, session.userId), isNull(partnerDebts.settledAt)))
+  const debt = Number(debtRow?.total ?? 0)
+
   return NextResponse.json({
     inviteCode: promoter.inviteCode,
     hasWechat: !!promoter.wechatOpenid,
     totalEarned,
     available,
     cooling,
+    debt,
     referredCount: referredCount.cnt,
     paidCount: distinctPaid.length,
   })

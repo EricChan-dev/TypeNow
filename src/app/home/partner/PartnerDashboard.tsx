@@ -30,6 +30,8 @@ interface DashboardData {
   totalEarned: number
   available: number
   cooling: number
+  /** 未抵扣的退款回扣欠款（分） */
+  debt: number
   referredCount: number
   paidCount: number
 }
@@ -237,7 +239,7 @@ export default function PartnerDashboard() {
      * 真要支持部分提现，得先改佣金账本（按需拆分 available 行 + 记零头），
      * 属于资金模型改动，不适合顺手做。
      */
-    const amount = Math.round(data?.available ?? 0)
+    const amount = Math.round(progress.payableFen)
     // 没有业务门槛，这里只拦支付通道下限（微信单笔最低 0.1 元）
     if (!amount || amount < WITHDRAW_MIN_FEN) {
       toast.error(`提现金额不能低于 ${fmt(WITHDRAW_MIN_FEN)}（微信单笔转账下限）`)
@@ -275,7 +277,7 @@ export default function PartnerDashboard() {
     ? ((data.paidCount / data.referredCount) * 100).toFixed(1)
     : "0.0"
 
-  const progress = withdrawProgress(data.available)
+  const progress = withdrawProgress(data.available, data.debt)
   const platformMaterials = materialsForPlatform(materialPlatform)
   const platformRule = ruleForPlatform(materialPlatform)
 
@@ -292,7 +294,13 @@ export default function PartnerDashboard() {
         {/* Stats */}
         <div className="grid grid-cols-2 gap-3">
           <StatCard label="累计佣金" value={fmt(data.totalEarned)} onClick={() => setDetailPanel("commissions")} clickable />
-          <StatCard label="可提现余额" value={fmt(data.available)} accent />
+          {/* 有退款回扣时，"可提现"要给真正能拿到手的数，否则用户按毛利去提会被扣 */}
+          <StatCard
+            label="可提现余额"
+            value={fmt(data.debt > 0 ? Math.max(0, data.available - progress.offsetFen) : data.available)}
+            sub={data.debt > 0 ? `另有 ${fmt(data.debt)} 退款回扣待抵扣` : undefined}
+            accent
+          />
           <StatCard label="待生效" value={fmt(data.cooling)} sub={`${COMMISSION_COOLING_DAYS}天冷静期`} />
           <StatCard
             label="邀请注册"
@@ -465,7 +473,23 @@ export default function PartnerDashboard() {
               · 有余额但低于通道下限（¥0.10）→ 说明是微信单笔最低，不是我们设的门槛
             只把一个灰按钮摆在那里，赚了 ¥14.9 的推广员只会得出"这是骗人的"。
           */}
-          {!progress.canWithdraw && (
+          {data.debt > 0 && (
+            <div className="bg-rose-500/10 border border-rose-500/20 rounded-xl p-3 text-xs text-rose-300 leading-relaxed">
+              {progress.debtRemainingFen > 0 ? (
+                <>
+                  有 <b>{fmt(data.debt)}</b> 退款回扣待抵扣：可提现 {fmt(data.available)} 还不够抵，
+                  还差 <b>{fmt(progress.debtRemainingFen)}</b> 佣金才能抵扣完。抵扣完之前无法提现。
+                </>
+              ) : (
+                <>
+                  本次提现将先抵扣 <b>{fmt(progress.offsetFen)}</b> 退款回扣（剩余欠款 {fmt(data.debt)} 里的一部分），
+                  实际到账 <b>{fmt(progress.payableFen)}</b>。
+                </>
+              )}
+            </div>
+          )}
+
+          {!progress.canWithdraw && progress.debtRemainingFen === 0 && (
             <div className="bg-sky-500/10 border border-sky-500/20 rounded-xl p-3 text-xs text-sky-400 leading-relaxed">
               {progress.hasBalance ? (
                 <>
@@ -492,8 +516,10 @@ export default function PartnerDashboard() {
             {/* 金额只读：服务端只支持全额提现（见 handleWithdraw 的说明） */}
             <div className="flex-1 flex items-center gap-2 bg-muted/60 border border-border rounded-xl py-3 px-3">
               <span className="text-muted-foreground text-sm">¥</span>
-              <span className="text-sm font-medium text-foreground">{(data.available / 100).toFixed(2)}</span>
-              <span className="ml-auto text-[11px] text-muted-foreground/70">全额提现</span>
+              <span className="text-sm font-medium text-foreground">{(progress.payableFen / 100).toFixed(2)}</span>
+              <span className="ml-auto text-[11px] text-muted-foreground/70">
+                {data.debt > 0 ? "抵扣回扣后全额提现" : "全额提现"}
+              </span>
             </div>
             <button
               onClick={handleWithdraw}

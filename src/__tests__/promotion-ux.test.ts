@@ -89,8 +89,9 @@ describe("提现金额只读（服务端只支持全额）", () => {
     expect(dash).toContain("全额提现")
   })
 
-  it("提交的金额就是全部可提余额", () => {
-    expect(dash).toMatch(/const amount = Math\.round\(data\?\.available \?\? 0\)/)
+  it("提交的金额是「可提现 - 已抵扣回扣」后的应付额", () => {
+    // 有退款回扣时不能按毛额提：口径统一走 withdrawProgress 的 payableFen
+    expect(dash).toMatch(/const amount = Math\.round\(progress\.payableFen\)/)
   })
 })
 
@@ -174,5 +175,64 @@ describe("协议正文与 ¥699 门禁一致", () => {
 
   it("终止合作不再承诺『不涉及费用退还』的免费口径", () => {
     expect(agreement).toContain("不影响您已购买的会员权益")
+  })
+})
+
+describe("退款回扣：从欠款到提现抵扣", () => {
+  it("withdrawProgress 会先抵扣欠款，而且没抵完不许提", async () => {
+    const { withdrawProgress } = await import("@/lib/partner-rules")
+
+    // 有钱没欠款：全额可提
+    const clean = withdrawProgress(2000, 0)
+    expect(clean.canWithdraw).toBe(true)
+    expect(clean.payableFen).toBe(2000)
+    expect(clean.offsetFen).toBe(0)
+
+    // 欠款小于余额：抵扣后剩下的可提
+    const partial = withdrawProgress(2000, 1450)
+    expect(partial.canWithdraw).toBe(true)
+    expect(partial.offsetFen).toBe(1450)
+    expect(partial.payableFen).toBe(550)
+    expect(partial.debtRemainingFen).toBe(0)
+
+    // 欠款大于余额：一分不能提，并算出还差多少
+    const blocked = withdrawProgress(500, 1450)
+    expect(blocked.canWithdraw).toBe(false)
+    expect(blocked.payableFen).toBe(0)
+    expect(blocked.debtRemainingFen).toBe(950)
+    expect(blocked.shortfallFen).toBe(950)
+
+    // 抵扣完不足通道下限：也不许提
+    const tooSmall = withdrawProgress(100, 95)
+    expect(tooSmall.payableFen).toBe(5)
+    expect(tooSmall.canWithdraw).toBe(false)
+  })
+
+  it("退款命中已提现的佣金 → 记欠款（幂等）；未提现的直接回扣", () => {
+    const sub = stripComments(read("src/lib/subscription.ts"))
+    expect(sub).toContain("partnerDebts")
+    expect(sub).toContain('reason: "退款回扣（佣金已提现，转为欠款待抵扣）"')
+    // 只把 cooling/available 改成 clawed_back
+    expect(sub).toMatch(/r\.status === "cooling" \|\| r\.status === "available"/)
+    // 唯一键冲突 = 已记过，静默跳过
+    expect(sub).toContain("onDuplicateKeyUpdate")
+  })
+
+  it("提现时先抵扣、只打 payable，失败回滚要把抵扣也撤掉", () => {
+    const route = stripComments(read("src/app/api/partner/withdraw/route.ts"))
+    expect(route).toContain("withdrawProgress(availableFen, debtTotal)")
+    expect(route).toContain("amount: payableFen")
+    // 失败回滚：佣金退回 available 的同时，欠款必须回到未抵扣
+    expect(route).toMatch(/settledAt: null, settledWithdrawalId: null/)
+    expect(route).toContain("code: \"debt_offset\"")
+  })
+
+  it("看板把欠款说出来，并且按扣除后的金额展示可提现", () => {
+    const api = stripComments(read("src/app/api/partner/dashboard/route.ts"))
+    expect(api).toContain("partnerDebts")
+    expect(api).toContain("debt,")
+    const dash = stripComments(read("src/app/home/partner/PartnerDashboard.tsx"))
+    expect(dash).toContain("退款回扣")
+    expect(dash).toContain("withdrawProgress(data.available, data.debt)")
   })
 })

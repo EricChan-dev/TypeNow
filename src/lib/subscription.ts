@@ -6,9 +6,10 @@ import {
   paymentOrders as paymentOrdersTable,
   partnerRiskFlags,
   analyticsEvents,
+  partnerDebts,
 } from "@/lib/db/schema"
 import { describeSelfReferral, detectSelfReferral, sameVisitor } from "@/lib/referral-guard"
-import { eq, and, lte, desc, ne, isNotNull, sql, count as sqlCount, type SQL } from "drizzle-orm"
+import { eq, and, lte, desc, ne, isNotNull, inArray, sql, count as sqlCount, type SQL } from "drizzle-orm"
 import { randomInt, randomUUID } from "crypto"
 import { CommissionWriteError, classifyCommissionWriteError } from "@/lib/commission-safety"
 // 时长与价格的唯一事实源都在 lib/pricing —— 加一档只改那里一处。
@@ -464,13 +465,59 @@ export async function cancelSubscription(userId: string) {
     .set({ status: "cancelled", cancelledAt: new Date() })
     .where(eq(subscriptions.id, sub.id))
 
-  // Clawback: mark any commissions from this order as clawed_back
+  /**
+   * 退款回扣（协议第六条：佣金随退款撤销）。
+   *
+   * 分两种情况，不能混为一谈：
+   *
+   *   ① 佣金还在 cooling / available —— 钱没付出去，直接改 clawed_back 即可；
+   *   ② 佣金**已经提现** —— 钱早打到推广员微信了，只改状态等于假装没收过，
+   *      平台自己吞损失。这种情况记一条欠款（partner_debts），
+   *      下次提现时先从可提现余额里抵扣（见 api/partner/withdraw）。
+   *
+   * 幂等：欠款表在 (order_id, partner_id) 上有唯一键，重复退款不会重复记账；
+   * 佣金状态更新用 inArray 限定本次要改的行，不会波及历史批次。
+   */
   if (sub.paymentOrderId) {
-    await db
-      .update(partnerCommissions)
-      .set({ status: "clawed_back" })
-      .where(eq(partnerCommissions.orderId, sub.paymentOrderId))
-      .catch(() => { /* non-critical */ })
+    try {
+      const rows = await db
+        .select({
+          id: partnerCommissions.id,
+          partnerId: partnerCommissions.partnerId,
+          commissionAmount: partnerCommissions.commissionAmount,
+          status: partnerCommissions.status,
+        })
+        .from(partnerCommissions)
+        .where(eq(partnerCommissions.orderId, sub.paymentOrderId))
+
+      const clawbackIds = rows
+        .filter((r) => r.status === "cooling" || r.status === "available")
+        .map((r) => r.id)
+      if (clawbackIds.length > 0) {
+        await db
+          .update(partnerCommissions)
+          .set({ status: "clawed_back" })
+          .where(inArray(partnerCommissions.id, clawbackIds))
+      }
+
+      const withdrawn = rows.filter((r) => r.status === "withdrawn")
+      for (const r of withdrawn) {
+        await db
+          .insert(partnerDebts)
+          .values({
+            partnerId: r.partnerId,
+            orderId: sub.paymentOrderId,
+            amount: r.commissionAmount,
+            reason: "退款回扣（佣金已提现，转为欠款待抵扣）",
+          })
+          // 唯一键冲突 = 这一单的欠款已经记过了（重复退款），静默跳过
+          .onDuplicateKeyUpdate({ set: { amount: r.commissionAmount } })
+      }
+    } catch (e) {
+      // 回扣失败不能把退款本身回滚成失败（钱已经退给用户了）。
+      // 但要留下明确日志：这条漏了就是平台白送一笔佣金。
+      console.error("[subscription] 退款回扣处理失败，需要人工核对:", sub.paymentOrderId, e)
+    }
   }
 
   return { success: true }

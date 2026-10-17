@@ -96,26 +96,52 @@ export function isWithinAttributionWindow(
 }
 
 /**
- * 提现进度。
+ * 提现进度（含退款回扣的抵扣）。
  *
  * `shortfallFen` 是界面上必须显示的那个数 —— 只把一个禁用的按钮摆在那里，
  * 推广员只会得出"这是骗人的"。信任崩塌最常见的就是这一秒。
  *
- * 门槛改成 0 之后，除「余额不足下限」之外还要区分「一分钱都还没有」：
- * 前者是"再累计一点就能提"（通道下限导致），后者是"还没有佣金"（还没成单），
- * 两种状态给用户的行动建议完全不同。
+ * 门槛改成 0 之后，除「余额不足下限」之外还要区分三种不可提状态：
+ *   · 一分钱都还没有 → "还没有佣金"（还没成单）
+ *   · 有余额但不足通道下限 → "再累计一点就能提"
+ *   · 有欠款未抵扣 → "这笔退款回扣要先从余额里扣掉"
+ * 三者给用户的行动建议完全不同，所以都从这一个函数出结果。
+ *
+ * `debtFen` 是尚未抵扣的退款回扣（partner_debts）。口径：**先抵扣、再打款**，
+ * 且只有剩余可提金额仍达到通道下限时才允许发起（不做部分抵扣 --
+ * 部分抵扣需要在欠款表里做"已抵金额"的拆分账，等真有必要再做）。
  */
-export function withdrawProgress(availableFen: number): {
+export function withdrawProgress(
+  availableFen: number,
+  debtFen = 0,
+): {
   canWithdraw: boolean
   shortfallFen: number
   /** 是否已经有钱可提（> 0），用来区分"余额不足下限"与"还没有佣金" */
   hasBalance: boolean
+  /** 抵扣欠款之后实际能打出去的钱 */
+  payableFen: number
+  /** 本次会被抵扣掉的欠款（= min(available, debt)） */
+  offsetFen: number
+  /** 还有多少欠款没抵完（payable 为 0 时它 > 0） */
+  debtRemainingFen: number
 } {
-  const shortfallFen = WITHDRAW_MIN_FEN - availableFen
+  const debt = Math.max(0, Math.floor(debtFen))
+  const available = Math.max(0, Math.floor(availableFen))
+  // 欠款没抵完之前不允许提现：否则"先提走再欠着"等于平台先垫钱
+  const debtBlocked = debt > 0 && available < debt
+  const offsetFen = Math.min(available, debt)
+  const payableFen = debtBlocked ? 0 : available - offsetFen
+  const shortfallFen = debtBlocked
+    ? debt - available
+    : Math.max(0, WITHDRAW_MIN_FEN - payableFen)
   return {
-    canWithdraw: shortfallFen <= 0 && availableFen > 0,
-    shortfallFen: Math.max(0, shortfallFen),
-    hasBalance: availableFen > 0,
+    canWithdraw: !debtBlocked && payableFen > 0 && payableFen >= WITHDRAW_MIN_FEN,
+    shortfallFen,
+    hasBalance: available > 0,
+    payableFen,
+    offsetFen,
+    debtRemainingFen: debtBlocked ? debt - available : 0,
   }
 }
 

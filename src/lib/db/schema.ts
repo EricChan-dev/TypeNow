@@ -700,6 +700,36 @@ export const withdrawalRequests = mysqlTable(
   ]
 )
 
+/**
+ * 退款回扣产生的欠款（见 db/migrations/00038）。
+ *
+ * 佣金已经被提现、之后又发生退款时，钱已经打出去了，不能像 cooling/available
+ * 那样直接抹掉。这里记一条欠款，下次提现时先从可提现余额里抵扣。
+ * 协议里承诺的「从可提现余额中扣除」就是这张表。
+ */
+export const partnerDebts = mysqlTable(
+  "partner_debts",
+  {
+    id: varchar("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
+    partnerId: varchar("partner_id", { length: 36 }).notNull(),
+    orderId: varchar("order_id", { length: 36 }).notNull(),
+    /** 欠款金额（分，正数） */
+    amount: int("amount").notNull(),
+    reason: varchar("reason", { length: 255 }),
+    /** 抵扣完成的时刻；NULL = 尚未抵扣 */
+    settledAt: datetime("settled_at"),
+    /** 抵扣它的那次提现（withdrawal_requests.id），用于对账 */
+    settledWithdrawalId: varchar("settled_withdrawal_id", { length: 36 }),
+    createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [
+    // 幂等：同一订单重复退款不会记两次欠款
+    uniqueIndex("uniq_pd_order").on(t.orderId, t.partnerId),
+    index("idx_pd_partner").on(t.partnerId),
+    index("idx_pd_settled").on(t.settledAt),
+  ]
+)
+
 // ─── Partner Risk Flags ───────────────────────────────────────────────────────
 export const partnerRiskFlags = mysqlTable(
   "partner_risk_flags",
