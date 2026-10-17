@@ -79,3 +79,100 @@ describe("邀请落地页：把权益说出来，并照顾已登录的人", () =
     expect(client).toContain("进入我的学习")
   })
 })
+
+describe("提现金额只读（服务端只支持全额）", () => {
+  const dash = stripComments(read("src/app/home/partner/PartnerDashboard.tsx"))
+
+  it("不再有可编辑的金额输入框（输小了会被服务端拒，用户以为坏了）", () => {
+    expect(dash).not.toContain('type="number"')
+    expect(dash).not.toContain("withdrawAmount")
+    expect(dash).toContain("全额提现")
+  })
+
+  it("提交的金额就是全部可提余额", () => {
+    expect(dash).toMatch(/const amount = Math\.round\(data\?\.available \?\? 0\)/)
+  })
+})
+
+describe("自我邀请防护接在两个产生支出的地方", () => {
+  it("佣金写入前判定：硬身份 + 同一浏览器，命中就跳过并留风险标记", () => {
+    const sub = stripComments(read("src/lib/subscription.ts"))
+    expect(sub).toContain("detectSelfReferral")
+    expect(sub).toContain("sameVisitor")
+    expect(sub).toContain("partnerRiskFlags")
+    expect(sub).toContain('flagType: "self_referral"')
+    // 跳过 = 直接 return，不能继续走到 insert(partnerCommissions)
+    expect(sub.indexOf("疑似自我邀请")).toBeLessThan(sub.indexOf("partnerCommissions").toString().length + 0 === 0 ? 0 : sub.indexOf('values({', sub.indexOf("await db.insert(partnerCommissions)")))
+  })
+
+  it("注册归因也做硬身份兜底（手机号 / 微信 openid）", () => {
+    const phone = stripComments(read("src/app/api/auth/verify-code/route.ts"))
+    const wechat = stripComments(read("src/app/api/auth/wechat/callback/route.ts"))
+    expect(phone).toContain("detectSelfReferral")
+    expect(wechat).toContain("detectSelfReferral")
+  })
+
+  it("「同支付工具」明确记录为拿不到（Native 扫码没有 payer openid）", () => {
+    const guard = read("src/lib/referral-guard.ts")
+    expect(guard).toContain("同支付工具")
+    expect(guard).toContain("Native")
+  })
+})
+
+describe("后台提现流水页", () => {
+  const api = stripComments(read("src/app/api/admin/withdrawals/route.ts"))
+  const put = stripComments(read("src/app/api/admin/withdrawals/[id]/route.ts"))
+  const page = stripComments(read("src/app/admin/withdrawals/page.tsx"))
+
+  it("列表只读，待核对优先排序", () => {
+    expect(api).toContain("requireAdmin")
+    expect(api).toContain("pendingFirst")
+    expect(api).toContain("needsReview")
+    expect(api).toContain("maskPhone")
+  })
+
+  it("筛选支持 status / handled / q", () => {
+    for (const field of ["status", "handled", "q"]) {
+      expect(api).toContain(`searchParams.get("${field}")`)
+    }
+    expect(page).toContain("批次号 / 手机号")
+    expect(page).toContain("未核对")
+    expect(page).toContain("已核对")
+  })
+
+  it("唯一写操作是人工核对标记，**不允许**改资金状态", () => {
+    // PUT 只 set handledAt / handledNote，出现 status 赋值就是越界
+    expect(put).toContain("handledAt")
+    expect(put).toContain("handledNote")
+    expect(put).not.toMatch(/set\(\{[^}]*\bstatus:/)
+    expect(put).toContain("handled 必须是布尔值")
+  })
+
+  it("资源已在后台侧边栏注册", () => {
+    const res = stripComments(read("src/lib/refine/resources.tsx"))
+    expect(res).toContain('name: "withdrawals"')
+    expect(res).toContain('list: "/admin/withdrawals"')
+  })
+})
+
+describe("协议正文与 ¥699 门禁一致", () => {
+  // 头部注释里保留历史价格（¥399/¥699）是必要的上下文，只看正文
+  const agreement = stripComments(read("src/app/(public)/partner-agreement/page.tsx"))
+
+  it("不再声称『免费加入 / 无需支付任何费用』", () => {
+    expect(agreement).not.toContain("无需支付任何费用")
+    expect(agreement).not.toContain("加入条件：免费")
+    expect(agreement).not.toContain("加入本合作**不收取任何费用**")
+  })
+
+  it("写明推广资格随合伙人版开通，且价格从 lib/pricing 取（不手写金额）", () => {
+    expect(agreement).toContain("合伙人版")
+    expect(agreement).toContain("formatYuan(partnerPlan?.firstAmount")
+    // 手写 ¥699 会与价格改动漂移
+    expect(agreement).not.toContain("¥699")
+  })
+
+  it("终止合作不再承诺『不涉及费用退还』的免费口径", () => {
+    expect(agreement).toContain("不影响您已购买的会员权益")
+  })
+})

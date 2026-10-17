@@ -88,7 +88,6 @@ export default function PartnerDashboard() {
   const [tab, setTab] = useState<"link" | "poster" | "scripts">("link")
   const [materialPlatform, setMaterialPlatform] = useState<PromotionPlatform>("微信")
   const [detailPanel, setDetailPanel] = useState<"withdrawals" | "commissions" | "invites" | null>(null)
-  const [withdrawAmount, setWithdrawAmount] = useState("")
   const [withdrawing, setWithdrawing] = useState(false)
   const [posterUrl, setPosterUrl] = useState<string | null>(null)
   const [generatingPoster, setGeneratingPoster] = useState(false)
@@ -97,7 +96,7 @@ export default function PartnerDashboard() {
   useEffect(() => {
     fetch("/api/partner/dashboard")
       .then((r) => r.json())
-      .then((d) => { setData(d); setWithdrawAmount(String(d.available / 100)) })
+      .then((d) => setData(d))
       .catch(() => toast.error("加载数据失败"))
 
     fetch("/api/partner/commissions")
@@ -226,7 +225,19 @@ export default function PartnerDashboard() {
   }, [data?.inviteCode, inviteLink])
 
   async function handleWithdraw() {
-    const amount = Math.round(parseFloat(withdrawAmount) * 100)
+    /**
+     * 全额提现。
+     *
+     * 服务端**只能全额**：它用 `FOR UPDATE` 把名下所有 available 佣金一起占用，
+     * 再要求 `amount === 实际占用总额`（见 api/partner/withdraw）。所以这里不再
+     * 给金额输入框 —— 那个可编辑的「¥」框有个致命体验问题：输入比余额小的数会
+     * 被服务端直接拒掉（"当前只能全额提现"），用户会以为提现坏了。改成只读的
+     * 「全额」展示 + 一个按钮。
+     *
+     * 真要支持部分提现，得先改佣金账本（按需拆分 available 行 + 记零头），
+     * 属于资金模型改动，不适合顺手做。
+     */
+    const amount = Math.round(data?.available ?? 0)
     // 没有业务门槛，这里只拦支付通道下限（微信单笔最低 0.1 元）
     if (!amount || amount < WITHDRAW_MIN_FEN) {
       toast.error(`提现金额不能低于 ${fmt(WITHDRAW_MIN_FEN)}（微信单笔转账下限）`)
@@ -242,7 +253,6 @@ export default function PartnerDashboard() {
       const d = await res.json()
       if (!res.ok) throw new Error(d.error || "提现失败")
       toast.success(`提现成功！${fmt(amount)} 已转入微信零钱`)
-      setWithdrawAmount("")
       // Refresh dashboard
       const refreshed = await fetch("/api/partner/dashboard").then((r) => r.json())
       setData(refreshed)
@@ -479,15 +489,11 @@ export default function PartnerDashboard() {
             </div>
           )}
           <div className="flex gap-2">
-            <div className="relative flex-1">
-              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground text-sm">¥</span>
-              <input
-                type="number"
-                value={withdrawAmount || String(data.available / 100)}
-                onChange={(e) => setWithdrawAmount(e.target.value)}
-                placeholder={`全额提现 ${fmt(data.available)}`}
-                className="w-full bg-muted/60 border border-border rounded-xl py-3 pl-8 pr-3 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-foreground/30"
-              />
+            {/* 金额只读：服务端只支持全额提现（见 handleWithdraw 的说明） */}
+            <div className="flex-1 flex items-center gap-2 bg-muted/60 border border-border rounded-xl py-3 px-3">
+              <span className="text-muted-foreground text-sm">¥</span>
+              <span className="text-sm font-medium text-foreground">{(data.available / 100).toFixed(2)}</span>
+              <span className="ml-auto text-[11px] text-muted-foreground/70">全额提现</span>
             </div>
             <button
               onClick={handleWithdraw}

@@ -11,6 +11,7 @@ import { FIRST_TOUCH_COOKIE, parseFirstTouch } from "@/lib/first-touch"
 import { recordServerEvent, visitorIdFromRequest } from "@/lib/analytics-server"
 import { trialGrantFields } from "@/lib/trial"
 import { INVITE_REGISTER_DAYS } from "@/lib/invite-rules"
+import { detectSelfReferral } from "@/lib/referral-guard"
 
 const PHONE_REGEX = /^1[3-9]\d{9}$/
 
@@ -18,15 +19,18 @@ function isDevMode() {
   return process.env.NODE_ENV === "development" && !process.env.DATABASE_URL
 }
 
-async function resolveReferredBy(refCode: string | null | undefined): Promise<string | null> {
+/** 邀请码 → 邀请人身份（id + 手机号/openid，用于自我邀请比对）。 */
+async function resolveReferrer(
+  refCode: string | null | undefined,
+): Promise<{ id: string; phone: string | null; wechatOpenid: string | null } | null> {
   if (!refCode || !db) return null
   const code = refCode.toUpperCase()
   const [partner] = await db
-    .select({ id: users.id })
+    .select({ id: users.id, phone: users.phone, wechatOpenid: users.wechatOpenid })
     .from(users)
     .where(eq(users.inviteCode, code))
     .limit(1)
-  return partner?.id ?? null
+  return partner ?? null
 }
 
 export async function POST(request: NextRequest) {
@@ -100,7 +104,19 @@ export async function POST(request: NextRequest) {
 
   if (!user) {
     const refCode = request.cookies.get("ref_code")?.value
-    const referredBy = await resolveReferredBy(refCode)
+    const referrer = await resolveReferrer(refCode)
+    // 自我邀请防护（硬身份）：邀请人就是这个手机号本人 → 不建立归因。
+    // 正常流程走不到这里（同手机号会进上面的登录分支），属于数据异常兜底。
+    const selfHit = referrer
+      ? detectSelfReferral(
+          { userId: referrer.id, phone: referrer.phone, wechatOpenid: referrer.wechatOpenid },
+          { phone },
+        )
+      : null
+    const referredBy = selfHit ? null : (referrer?.id ?? null)
+    if (selfHit) {
+      console.warn("[invite] 疑似自我邀请，已跳过归因:", selfHit, "phone:", phone.slice(0, 3) + "****")
+    }
     const id = randomUUID()
     const defaultName = `用户${Math.floor(1000 + Math.random() * 9000)}`
     // 注册不再无条件送会员：未受邀用户保持非会员，练完每课免费 3 句后由

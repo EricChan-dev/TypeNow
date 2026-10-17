@@ -1,5 +1,10 @@
 import type { Metadata } from "next"
 import { BRAND, brandLockupWithEn } from "@/lib/brand"
+import { PLANS, formatYuan } from "@/lib/pricing"
+
+/** 合伙人版现价（唯一来源 lib/pricing）。协议正文必须跟着它变，不能手写金额。 */
+const partnerPlan = PLANS.find((p) => p.key === "partner")
+const partnerPrice = formatYuan(partnerPlan?.firstAmount ?? 0)
 
 export const metadata: Metadata = {
   title: `推广合作协议 - ${BRAND.nameZh}`,
@@ -20,7 +25,14 @@ export const metadata: Metadata = {
  *   4. 第四条2："在**不退还合伙人费用**的情况下，撤销您的推广资格"
  *      → 再次确认付费买的是"资格"
  *
- * 现在推广合作**免费**，与任何付费商品无关。
+ * ⚠️ **现状（2026-10-17 对齐后）**：推广资格重新绑回**合伙人版（现价见 lib/pricing）**，
+ * 也就是说"付费取得推广资格"这一结构回来了，七(二)的风险随之恢复。
+ * 本文正文已按代码事实改写（不再声称"免费加入"），但这**只是消除了文本与代码不一致
+ * 这一层风险**（对用户作不实陈述），并没有解决结构本身的法律问题。
+ * 结构性选择只有两条，都需要决策方拍板（不是改文案能解决的）：
+ *   A. 让推广免费（代码改回 partner_agreed_at 门禁）—— 消除七(二)，但放弃 ¥699 的卖点；
+ *   B. 维持付费门禁 —— 必须走律师复核，并准备"推广资格并非付费对价"的证据链。
+ * 无论走哪条，改这份文本之前先读 docs/distribution-compliance.md。
  *
  * 另外修掉两处**自伤**表述：
  *   · 原第六条1："本合作遵循单级分销模式，**严格符合《禁止传销条例》的相关规定**"
@@ -37,13 +49,14 @@ export default function PartnerAgreementPage() {
         <span className="font-brand">{BRAND.nameZh}</span>推广合作协议
       </h1>
       <p className="text-sm text-muted-foreground mb-10">
-        更新日期：2026 年 9 月 29 日 &middot; 生效日期：2026 年 9 月 29 日
+        更新日期：2026 年 10 月 17 日 &middot; 生效日期：2026 年 10 月 17 日
       </p>
 
       <div className="prose prose-slate max-w-none space-y-6 text-sm leading-relaxed">
         <p>
           本协议由推广方（以下简称「您」）与 {BRAND.nameZh}（{BRAND.nameEn}）运营方（以下简称「平台方」或「我们」）共同缔结。
-          任何完成注册的用户均可<strong>免费</strong>加入本推广合作，<strong>无需支付任何费用</strong>。
+          推广合作资格随<strong>「合伙人版」会员（现价 {partnerPrice}，终身有效）</strong>一并开通：
+          购买该版本即获得推广资格，<strong>无需在会员费用之外另行支付任何费用</strong>。
           您在推广中心主动确认加入即视为已阅读、理解并同意本协议的全部内容。
           本协议自您在推广中心确认加入之日起生效。
         </p>
@@ -70,8 +83,9 @@ export default function PartnerAgreementPage() {
             佣金以被推荐用户的<strong>实际付费金额</strong>为计算依据，<strong>不以发展人员的数量</strong>为计酬或返利依据。
           </li>
           <li>
-            加入本合作<strong>不收取任何费用</strong>：不收取加盟费、代理费、门槛费、保证金、培训费，
-            也不需要购买任何指定商品或礼包作为加入或提升佣金比例的条件。
+            推广资格<strong>不单独收费</strong>：平台不收取加盟费、代理费、门槛费、保证金、培训费，
+            也不以购买指定商品或礼包作为提升佣金比例的条件。推广资格随「合伙人版」会员一并开通，
+            该版本同时提供终身会员权益（详见价格页与《会员服务协议》）。
           </li>
           <li>
             您与平台方之间不存在劳动或雇佣关系，本合作不赋予您代表平台方签署任何协议、收取款项或承担任何法律义务的权利。
@@ -138,11 +152,14 @@ export default function PartnerAgreementPage() {
         <h2 className="text-lg font-semibold mt-10 mb-3">第四条　合作资格管理</h2>
         <ol className="list-decimal pl-5 space-y-2">
           <li>
-            <strong>加入条件：免费。</strong>任何完成注册的用户均可加入本推广合作，无需支付任何费用。
+            <strong>加入条件：</strong>开通<strong>合伙人版</strong>会员（现价 {partnerPrice}）后，在推广中心确认加入即可。
+            合伙人版为终身会员版本，推广资格随该版本附赠，<strong>不另行收取推广服务费</strong>。
+            未购买该版本的用户仍可通过邀请好友获得对方的注册体验权益，但不产生现金佣金。
           </li>
           <li>
             <strong>资格终止：</strong>如您违反本协议条款，平台有权终止您的推广合作资格，并拒绝结算冷静期内尚未生效的佣金。
-            已依法结算完成的佣金不受影响。终止合作<strong>不涉及任何费用的退还问题</strong>，因为加入本合作本身不收取费用。
+            已依法结算完成的佣金不受影响。推广资格的终止<strong>不影响您已购买的会员权益</strong>；
+            会员费用是否退还应按《会员服务协议》的退款规则处理。
           </li>
           <li>
             <strong>账号封禁：</strong>经核查确认存在刷单、虚假注册等恶意行为的，平台有权直接封禁账号，所有未结佣金视为无效。

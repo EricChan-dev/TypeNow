@@ -1,6 +1,14 @@
 import { db } from "@/lib/db"
-import { subscriptions, users, partnerCommissions, paymentOrders as paymentOrdersTable } from "@/lib/db/schema"
-import { eq, and, lte, desc, ne, sql, count as sqlCount, type SQL } from "drizzle-orm"
+import {
+  subscriptions,
+  users,
+  partnerCommissions,
+  paymentOrders as paymentOrdersTable,
+  partnerRiskFlags,
+  analyticsEvents,
+} from "@/lib/db/schema"
+import { describeSelfReferral, detectSelfReferral, sameVisitor } from "@/lib/referral-guard"
+import { eq, and, lte, desc, ne, isNotNull, sql, count as sqlCount, type SQL } from "drizzle-orm"
 import { randomInt, randomUUID } from "crypto"
 import { CommissionWriteError, classifyCommissionWriteError } from "@/lib/commission-safety"
 // 时长与价格的唯一事实源都在 lib/pricing —— 加一档只改那里一处。
@@ -95,6 +103,24 @@ async function grantPartnerAccess(userId: string): Promise<void> {
   }
 }
 
+/**
+ * 取某个用户**最近一次**带 visitor_id 的埋点里的 visitor_id。
+ *
+ * 为什么不用 users 表存：匿名访客在注册前就有 visitor_id（见 lib/visitor.ts），
+ * 归因写入的时机永远晚于第一次访问，所以"账号 → 浏览器"的映射只能从埋点里取。
+ * 取最近一条即可：用户换设备后我们只关心当前设备。
+ */
+async function latestVisitorId(userId: string): Promise<string | null> {
+  if (!db) return null
+  const [row] = await db
+    .select({ visitorId: analyticsEvents.visitorId })
+    .from(analyticsEvents)
+    .where(and(eq(analyticsEvents.userId, userId), isNotNull(analyticsEvents.visitorId)))
+    .orderBy(desc(analyticsEvents.createdAt))
+    .limit(1)
+  return row?.visitorId ?? null
+}
+
 async function triggerCommission(
   userId: string,
   orderId: string,
@@ -103,7 +129,12 @@ async function triggerCommission(
   if (!db) return
 
   const [buyer] = await db
-    .select({ referredBy: users.referredBy, createdAt: users.createdAt })
+    .select({
+      referredBy: users.referredBy,
+      createdAt: users.createdAt,
+      phone: users.phone,
+      wechatOpenid: users.wechatOpenid,
+    })
     .from(users)
     .where(eq(users.id, userId))
     .limit(1)
@@ -141,12 +172,46 @@ async function triggerCommission(
   // 该复核**尚未进行**；决策方已书面确认承担风险。
   // 风险评估见 docs/membership-alignment-risk-2026-10.md。
   const [partner] = await db
-    .select({ id: users.id, isPartner: users.isPartner })
+    .select({
+      id: users.id,
+      isPartner: users.isPartner,
+      phone: users.phone,
+      wechatOpenid: users.wechatOpenid,
+    })
     .from(users)
     .where(eq(users.id, buyer.referredBy))
     .limit(1)
 
   if (!partner || !partner.isPartner) return
+
+  // ── 自我邀请防护（两个账号互邀套返佣）───────────────────────────────────
+  //
+  // 硬身份（同账号/同手机号/同 openid）命中即不生成佣金；
+  // 弱身份（长期共用同一浏览器 visitor_id）也拦，但写一条风险标记供人工复核 ——
+  // 家庭共用设备会命中这一条，所以留痕比静默吞掉更重要。
+  //
+  // ⚠️ 拿不到「同支付工具」信号：收款走 Native 扫码，回调里没有 payer openid。
+  // 详见 lib/referral-guard.ts 文件头。
+  const [partnerVisitor, buyerVisitor] = await Promise.all([
+    latestVisitorId(partner.id),
+    latestVisitorId(userId),
+  ])
+  const hardReason = detectSelfReferral(
+    { userId: partner.id, phone: partner.phone, wechatOpenid: partner.wechatOpenid },
+    { userId, phone: buyer.phone, wechatOpenid: buyer.wechatOpenid },
+  )
+  const weakHit = !hardReason && sameVisitor({ visitorId: partnerVisitor }, { visitorId: buyerVisitor })
+  if (hardReason || weakHit) {
+    const reason = hardReason ?? "same_visitor"
+    const detail = describeSelfReferral(reason, { partnerId: partner.id, buyerId: userId, orderId })
+    console.warn("[commission] 疑似自我邀请，已跳过佣金:", detail)
+    // 标记失败不能影响支付回调：这里只是留痕，钱的事已经决定了（不发佣金）
+    await db
+      .insert(partnerRiskFlags)
+      .values({ userId: partner.id, flagType: "self_referral", detail })
+      .catch((e) => console.error("[commission] 风险标记写入失败:", e))
+    return
+  }
 
   // 「首购」只看真正结算过的佣金。被退款扣回的记录（clawed_back）等于从没
   // 结算过：如果把它也算进去，被邀请人退款后重新购买会被判成续费，佣金从 50%

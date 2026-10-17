@@ -56,6 +56,12 @@ export const resources: IResourceItem[] = [
     meta: { label: "支付订单", icon: <DollarOutlined /> },
   },
   {
+    name: "withdrawals",
+    list: "/admin/withdrawals",
+    // 只读 + 人工核对标记：资金状态不能在这里改（见 api/admin/withdrawals 的注释）
+    meta: { label: "提现流水", icon: <DollarOutlined /> },
+  },
+  {
     name: "subscriptions",
     list: "/admin/subscriptions",
     meta: { label: "订阅管理", icon: <CrownOutlined /> },

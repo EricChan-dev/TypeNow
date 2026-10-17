@@ -1,0 +1,230 @@
+"use client"
+
+import { List, useTable } from "@refinedev/antd"
+import { useUpdate } from "@refinedev/core"
+import { Button, Input, Select, Space, Table, Tag, Tooltip, Typography, message } from "antd"
+import { formatAdminTime } from "@/lib/admin-time"
+
+/**
+ * 提现流水（只读 + 人工核对标记）。
+ *
+ * 场景：`processing` 表示"转账请求发出去了、结果未知"，必须有人去微信商户平台
+ * 查这笔批次到底有没有到账。以前这张表在后台没有任何入口，只能登库看。
+ *
+ * 两条产品约束（与 src/app/api/admin/withdrawals 的注释一一对应）：
+ *   1. 列表只读：状态不能在这里改，只能标记"核对过了"；
+ *   2. 待处理优先排序，并且顶部直接给出"还有几笔待核对"。
+ */
+
+interface WithdrawalRow {
+  id: string
+  amount: number
+  status: "pending" | "processing" | "completed" | "failed"
+  failReason: string | null
+  partnerTradeNo: string | null
+  wxTransferId: string | null
+  createdAt: string
+  completedAt: string | null
+  handledAt: string | null
+  handledNote: string | null
+  partnerName: string | null
+  partnerPhone: string | null
+  needsReview: boolean
+}
+
+const STATUS_META: Record<
+  WithdrawalRow["status"],
+  { label: string; color: string; hint?: string }
+> = {
+  pending: { label: "待发起", color: "default" },
+  processing: {
+    label: "待核对",
+    color: "gold",
+    hint: "转账结果未知（超时/5xx/验签失败）。请到微信商户平台按批次号查单，核对后标记。",
+  },
+  completed: { label: "已到账", color: "green" },
+  failed: {
+    label: "已失败",
+    color: "red",
+    hint: "确定未打款，佣金已退回可提现。核对后标记即可。",
+  },
+}
+
+const yuan = (fen: number) => `¥${(fen / 100).toFixed(2)}`
+
+export default function WithdrawalsList() {
+  const { tableProps, filters, setFilters } = useTable({
+    pagination: { pageSize: 20 },
+    syncWithLocation: true,
+  })
+  const { mutateAsync: updateRow } = useUpdate()
+  const [messageApi, contextHolder] = message.useMessage()
+
+  const readFilter = (field: string) => {
+    const hit = (filters ?? []).find((f) => "field" in f && f.field === field)
+    return hit && "value" in hit && hit.value != null ? String(hit.value) : ""
+  }
+
+  const applyFilter = (field: string, value: string) => {
+    const next = (filters ?? []).filter((f) => !("field" in f && f.field === field))
+    if (value) next.push({ field, operator: "eq", value } as never)
+    setFilters(next, "replace")
+  }
+
+  const mark = async (row: WithdrawalRow, handled: boolean, note?: string) => {
+    try {
+      await updateRow({
+        resource: "withdrawals",
+        id: row.id,
+        values: { handled, note: note ?? "" },
+      })
+      messageApi.success(handled ? "已标记为人工核对完成" : "已撤销核对标记")
+    } catch (e) {
+      messageApi.error(e instanceof Error ? e.message : "操作失败")
+    }
+  }
+
+  return (
+    <>
+      {contextHolder}
+      <List
+        title="提现流水"
+        headerButtons={() => (
+          <Space wrap>
+            <Select
+              allowClear
+              placeholder="状态"
+              style={{ width: 120 }}
+              value={readFilter("status") || undefined}
+              onChange={(v) => applyFilter("status", v ?? "")}
+              options={[
+                { value: "processing", label: "待核对" },
+                { value: "failed", label: "已失败" },
+                { value: "completed", label: "已到账" },
+                { value: "pending", label: "待发起" },
+              ]}
+            />
+            <Select
+              allowClear
+              placeholder="核对状态"
+              style={{ width: 130 }}
+              value={readFilter("handled") || undefined}
+              onChange={(v) => applyFilter("handled", v ?? "")}
+              options={[
+                { value: "0", label: "未核对" },
+                { value: "1", label: "已核对" },
+              ]}
+            />
+            <Input.Search
+              placeholder="批次号 / 手机号"
+              allowClear
+              style={{ width: 200 }}
+              onSearch={(v) => applyFilter("q", v.trim())}
+            />
+          </Space>
+        )}
+      >
+        {/* 约定（见 src/__tests__/admin-table-scroll.test.ts）：列多必须能横向滚动，
+            否则表头折行、按钮被裁 */}
+        <Table {...tableProps} rowKey="id" size="small" scroll={{ x: "max-content" }}>
+          <Table.Column
+            title="用户"
+            render={(_, row: WithdrawalRow) => (
+              <Space direction="vertical" size={0}>
+                <span>{row.partnerName ?? "—"}</span>
+                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                  {row.partnerPhone ?? "—"}
+                </Typography.Text>
+              </Space>
+            )}
+          />
+          <Table.Column
+            title="金额"
+            dataIndex="amount"
+            render={(v: number) => <b>{yuan(v)}</b>}
+          />
+          <Table.Column
+            title="状态"
+            dataIndex="status"
+            render={(v: WithdrawalRow["status"]) => {
+              const meta = STATUS_META[v]
+              const tag = <Tag color={meta.color}>{meta.label}</Tag>
+              return meta.hint ? <Tooltip title={meta.hint}>{tag}</Tooltip> : tag
+            }}
+          />
+          <Table.Column
+            title="批次号 / 微信流水"
+            render={(_, row: WithdrawalRow) => (
+              <Typography.Text copyable style={{ fontSize: 12 }}>
+                {row.partnerTradeNo ?? "—"}
+                {row.wxTransferId ? ` / ${row.wxTransferId}` : ""}
+              </Typography.Text>
+            )}
+          />
+          <Table.Column
+            title="失败原因"
+            dataIndex="failReason"
+            render={(v: string | null) => (
+              <Typography.Text type="danger" style={{ fontSize: 12 }}>
+                {v ?? ""}
+              </Typography.Text>
+            )}
+          />
+          <Table.Column
+            title="申请时间"
+            dataIndex="createdAt"
+            render={(v: string) => formatAdminTime(v)}
+          />
+          <Table.Column
+            title="核对"
+            render={(_, row: WithdrawalRow) =>
+              row.handledAt ? (
+                <Tooltip title={row.handledNote ?? "已核对（未填结论）"}>
+                  <Space direction="vertical" size={0}>
+                    <Tag color="blue">已核对</Tag>
+                    <Typography.Text type="secondary" style={{ fontSize: 11 }}>
+                      {formatAdminTime(row.handledAt)}
+                    </Typography.Text>
+                  </Space>
+                </Tooltip>
+              ) : row.needsReview ? (
+                <Tag color="orange">待核对</Tag>
+              ) : (
+                <Typography.Text type="secondary">—</Typography.Text>
+              )
+            }
+          />
+          <Table.Column
+            title="操作"
+            fixed="right"
+            width={130}
+            render={(_, row: WithdrawalRow) => (
+              <Space>
+                {row.handledAt ? (
+                  <Button size="small" onClick={() => mark(row, false)}>
+                    撤销标记
+                  </Button>
+                ) : (
+                  <Button
+                    size="small"
+                    type="primary"
+                    onClick={() => {
+                      const note = window.prompt(
+                        "核对结论（会记在备注里，方便日后对账；可留空）",
+                        row.status === "processing" ? "已到账" : "未打款",
+                      )
+                      if (note === null) return
+                      void mark(row, true, note)
+                    }}
+                  >
+                    标记已核对
+                  </Button>
+                )}
+              </Space>
+            )}
+          />
+        </Table>
+      </List>
+    </>
+  )
+}

@@ -9,6 +9,7 @@ import { encrypt } from "@/lib/crypto"
 import { generateInviteCode } from "@/lib/subscription"
 import { trialGrantFields } from "@/lib/trial"
 import { INVITE_REGISTER_DAYS } from "@/lib/invite-rules"
+import { detectSelfReferral } from "@/lib/referral-guard"
 import { requestSignupContext, signupFields } from "@/lib/signup-source"
 import { FIRST_TOUCH_COOKIE, parseFirstTouch } from "@/lib/first-touch"
 import { recordServerEvent, visitorIdFromRequest } from "@/lib/analytics-server"
@@ -185,11 +186,23 @@ async function upsertWeChatUser(
     let referredBy: string | null = null
     if (refCode) {
       const [partner] = await db
-        .select({ id: users.id })
+        .select({ id: users.id, phone: users.phone, wechatOpenid: users.wechatOpenid })
         .from(users)
         .where(eq(users.inviteCode, refCode.toUpperCase()))
         .limit(1)
-      referredBy = partner?.id ?? null
+      // 自我邀请防护（硬身份）：邀请人的微信就是这个新账号本人 → 不建立归因。
+      // 正常流程里 openid 不会同时属于两个账号，这里是异常兜底。
+      const selfHit = partner
+        ? detectSelfReferral(
+            { userId: partner.id, phone: partner.phone, wechatOpenid: partner.wechatOpenid },
+            { wechatOpenid: wechatUser.openid },
+          )
+        : null
+      if (selfHit) {
+        console.warn("[invite] 疑似自我邀请，已跳过归因:", selfHit)
+      } else {
+        referredBy = partner?.id ?? null
+      }
     }
     const id = randomUUID()
     // 来源：OA 内授权（微信内置浏览器自动跳转 snsapi_userinfo）与开放平台扫码

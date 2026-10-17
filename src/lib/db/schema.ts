@@ -684,6 +684,15 @@ export const withdrawalRequests = mysqlTable(
     failReason: text("fail_reason"),
     createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
     completedAt: datetime("completed_at"),
+    /**
+     * 人工核对标记（见 db/migrations/00037）。
+     *
+     * `processing` 是"转账结果未知"的状态，必须有人去微信商户平台核对。
+     * 这两列只记录"核对过、结论是什么"，**不改变 status** ——
+     * 资金状态只能由真实打款结果决定，后台不能一点按钮就把 failed 改成 completed。
+     */
+    handledAt: datetime("handled_at"),
+    handledNote: varchar("handled_note", { length: 255 }),
   },
   (t) => [
     index("idx_wr_partner_id").on(t.partnerId),
@@ -697,7 +706,13 @@ export const partnerRiskFlags = mysqlTable(
   {
     id: varchar("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
     userId: varchar("user_id", { length: 36 }).notNull(),
-    flagType: mysqlEnum("flag_type", ["duplicate_ip", "abnormal_frequency", "manual"]).notNull(),
+    // `self_referral`：邀请人与被邀请人是同一个人的两个账号（见 lib/referral-guard）
+    flagType: mysqlEnum("flag_type", [
+      "duplicate_ip",
+      "abnormal_frequency",
+      "manual",
+      "self_referral",
+    ]).notNull(),
     detail: text("detail"),
     createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   },
