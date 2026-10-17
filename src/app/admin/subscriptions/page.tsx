@@ -183,12 +183,11 @@ export default function SubscriptionsList() {
           fixed="right"
           width={110}
           render={(_: unknown, r: SubscriptionRow) => {
-            const disabledReason =
-              r.status === "cancelled"
-                ? "该订阅已取消"
-                : !r.paymentOrderId
-                  ? "该订阅没有关联支付订单（赠送/体验），无法退款"
-                  : null
+            // 只有"没有关联订单"才禁用：已取消的订阅照样能退（钱在账上就该退，
+            // 由服务端判定订单是否 paid / 是否已退过）。见 refund/route.ts 的注释。
+            const disabledReason = !r.paymentOrderId
+              ? "该订阅没有关联支付订单（赠送/体验），无法退款"
+              : null
             const button = (
               <Button
                 size="small"

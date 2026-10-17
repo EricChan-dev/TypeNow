@@ -49,9 +49,19 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       { status: 400 },
     )
   }
-  if (sub.status === "cancelled") {
-    return NextResponse.json({ error: "该订阅已取消，无需再退" }, { status: 400 })
-  }
+  /**
+   * ⚠️ **已取消的订阅仍然允许退款**，这里刻意不拦。
+   *
+   * 两种真实场景：
+   *   · 先手动作废了订阅（例如清理测试单），之后才想把这笔钱退回去；
+   *   · 用户取消后又来要退款。
+   * 判断依据应该是**订单**：只要 `payment_orders.status = 'paid'` 且没有成功
+   * 退过款，钱就还在我们账上，就该能退 —— 由 lib/refund 的 requestFullRefund
+   * 兜住，它已经拒绝了非 paid 订单与重复退款。
+   *
+   * 2026-10-17 清理那两笔 ¥0.01 测试单时就撞上了这个：订阅已作废，于是
+   * 后台按钮被禁用、接口也拒绝 —— 钱反而退不出去了。
+   */
 
   let reason = ""
   try {

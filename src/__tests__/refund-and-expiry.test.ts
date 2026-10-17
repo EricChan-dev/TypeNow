@@ -68,6 +68,13 @@ describe("只能后台发起、且只退全额", () => {
     expect(lib).toContain("refundFen: order.amount")
   })
 
+  it("已取消的订阅仍可退款（判断依据是订单状态，不是订阅状态）", () => {
+    // 先作废订阅、之后才想退钱是真实场景；拦在订阅状态上会让钱再也退不出去
+    expect(route).not.toContain('sub.status === "cancelled"')
+    // 页面同理：只有"没有关联订单"才禁用
+    expect(read("src/app/admin/subscriptions/page.tsx")).not.toContain('r.status === "cancelled"')
+  })
+
   it("只允许对已支付的订单退款", () => {
     expect(lib).toContain('order.status !== "paid"')
   })
