@@ -749,6 +749,38 @@ export const partnerRiskFlags = mysqlTable(
   (t) => [index("idx_prf_user_id").on(t.userId)]
 )
 
+/**
+ * 站内通知（收件箱），见 db/migrations/00039。
+ *
+ * 与 `notifications`（外发投递日志）刻意分开：那张表服务于"发没发出去/要不要重试"，
+ * 这张服务于"用户打开 App 能看到什么 / 哪条已读"。合并会让两套状态互相污染。
+ */
+export const userNotices = mysqlTable(
+  "user_notices",
+  {
+    id: varchar("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
+    userId: varchar("user_id", { length: 36 }).notNull(),
+    /** invite_registered / commission_earned / withdraw_paid / ... 见 lib/notices.ts */
+    kind: varchar("kind", { length: 40 }).notNull(),
+    title: varchar("title", { length: 200 }).notNull(),
+    body: varchar("body", { length: 500 }).notNull(),
+    /** 站内跳转（如 /home/partner）；null 表示纯文本通知 */
+    link: varchar("link", { length: 200 }),
+    readAt: datetime("read_at"),
+    /** 是否额外发了短信（只给钱相关的通知发，见 lib/notices.ts 的策略） */
+    smsStatus: mysqlEnum("sms_status", ["none", "sent", "skipped", "failed"])
+      .notNull()
+      .default("none"),
+    smsError: varchar("sms_error", { length: 300 }),
+    createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [
+    index("idx_un_user_read").on(t.userId, t.readAt),
+    index("idx_un_created").on(t.createdAt),
+    index("idx_un_sms").on(t.userId, t.smsStatus, t.createdAt),
+  ]
+)
+
 // ─── Diamond Logs ─────────────────────────────────────────────────────────────
 export const diamondLogs = mysqlTable(
   "diamond_logs",

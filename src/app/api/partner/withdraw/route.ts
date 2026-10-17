@@ -19,6 +19,7 @@ import {
 import { WITHDRAW_MIN_FEN, fmtFen, withdrawProgress } from "@/lib/partner-rules"
 import { BRAND } from "@/lib/brand"
 import { checkRateLimit } from "@/lib/rate-limit"
+import { pushNotice } from "@/lib/notices"
 
 export async function POST(request: Request) {
   if (!db) return NextResponse.json({ error: "服务未配置" }, { status: 500 })
@@ -267,6 +268,28 @@ export async function POST(request: Request) {
       completedAt: new Date(),
     })
 
+    // 提现到账通知：钱相关，允许补一条短信（冷却/周上限见 lib/notices）
+    await pushNotice({
+      userId: session.userId,
+      kind: "withdraw_paid",
+      title: "提现已到账",
+      body:
+        offsetFen > 0
+          ? `${fmtFen(payableFen)} 已转入微信零钱；本次先抵扣了退款回扣 ${fmtFen(offsetFen)}。`
+          : `${fmtFen(payableFen)} 已转入微信零钱，可在微信中提现至银行卡。`,
+      link: "/home/partner",
+      smsMoney: { type: "提现已到账", amountFen: payableFen },
+    })
+    if (offsetFen > 0) {
+      await pushNotice({
+        userId: session.userId,
+        kind: "debt_offset",
+        title: "退款回扣已抵扣",
+        body: `本次提现抵扣了 ${fmtFen(offsetFen)} 的退款回扣（因被邀请人退款产生）。`,
+        link: "/home/partner",
+      })
+    }
+
     return NextResponse.json({ success: true, amount: payableFen, offsetFen, outBatchNo })
   } catch (e) {
     const failReason = e instanceof Error ? e.message : String(e)
@@ -311,6 +334,13 @@ export async function POST(request: Request) {
         // 连待核对的流水都写不进去，只能靠上面的 CRITICAL 日志
         console.error("[Withdraw] CRITICAL: 待核对流水写入失败!", recordErr)
       }
+      await pushNotice({
+        userId: session.userId,
+        kind: "withdraw_review",
+        title: "提现结果待确认",
+        body: `本次提现 ${fmtFen(payableFen)} 的转账结果尚未确认，我们会在人工核对后更新状态，请勿重复申请。`,
+        link: "/home/partner",
+      })
       return NextResponse.json({ error: UNCERTAIN_WITHDRAW_MESSAGE }, { status: 500 })
     }
 
@@ -361,6 +391,13 @@ export async function POST(request: Request) {
       console.error("[Withdraw] CRITICAL: Rollback transaction failed!", rollbackErr)
     }
 
+    await pushNotice({
+      userId: session.userId,
+      kind: "withdraw_failed",
+      title: "提现失败，余额已退回",
+      body: `${fmtFen(payableFen)} 未打款，可提现余额已退回，可稍后重新申请。原因：${failReason.slice(0, 120)}`,
+      link: "/home/partner",
+    })
     return NextResponse.json({ error: "提现失败，请联系客服处理" }, { status: 500 })
   }
 }

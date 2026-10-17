@@ -2,8 +2,13 @@ import { db } from "@/lib/db"
 import { taskLogs, users } from "@/lib/db/schema"
 import { eq, sql } from "drizzle-orm"
 import { toShanghaiDateStr } from "@/lib/practice-stats"
-import { purchaseReward, isWithinAttributionWindow } from "@/lib/invite-rules"
+import {
+  purchaseReward,
+  isWithinAttributionWindow,
+  INVITE_REGISTER_DAYS,
+} from "@/lib/invite-rules"
 import { isDuplicateKeyError } from "@/lib/db/duplicate-key"
+import { pushNotice } from "@/lib/notices"
 
 /**
  * 「邀请有礼」天数制的发放逻辑（与佣金制 partner_commissions 并行，互不冲突）。
@@ -85,7 +90,25 @@ export async function awardInviteRegister(inviterId: string, inviteeId: string):
     if (!isDuplicateKeyError(err)) {
       console.error("[invite] 受邀注册记账失败（注册本身不受影响，仅统计少算）:", err)
     }
+    // 记账失败就不发通知了：这条通知的内容是"你邀请的好友注册了"，
+    // 而记账行就是它的事实依据，没记上说明这一单我们根本没承认。
+    return
   }
+
+  /**
+   * 站内通知邀请人。
+   *
+   * 为什么必须有：这是邀请人**唯一的实时反馈** —— 以前有人通过他的链接注册，
+   * 他要自己回推广中心刷新才能看到。通知里带上"对方获得 5 天体验"，
+   * 让他知道这次邀请产生了什么，而不是只看到"已邀请 N 人 +1"。
+   */
+  await pushNotice({
+    userId: inviterId,
+    kind: "invite_registered",
+    title: "有好友通过你的邀请链接注册了",
+    body: `对方已获得 ${INVITE_REGISTER_DAYS} 天体验会员。若 TA 在 90 天内付费，你可获得佣金（需开通合伙人版）。`,
+    link: "/home/partner",
+  })
 }
 
 /**

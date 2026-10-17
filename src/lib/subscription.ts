@@ -12,6 +12,7 @@ import { describeSelfReferral, detectSelfReferral, sameVisitor } from "@/lib/ref
 import { eq, and, lte, desc, ne, isNotNull, inArray, sql, count as sqlCount, type SQL } from "drizzle-orm"
 import { randomInt, randomUUID } from "crypto"
 import { CommissionWriteError, classifyCommissionWriteError } from "@/lib/commission-safety"
+import { pushNotice } from "@/lib/notices"
 // 时长与价格的唯一事实源都在 lib/pricing —— 加一档只改那里一处。
 // 此前时长映射写在本文件、价格写在 lib/wechat-pay，加档要改两处、很容易漏。
 import { planDurationDays, type PlanKey } from "@/lib/pricing"
@@ -22,6 +23,7 @@ import {
   ATTRIBUTION_WINDOW_MS,
   COMMISSION_COOLING_DAYS,
   COMMISSION_RATE,
+  COMMISSION_TYPE_LABELS,
 } from "@/lib/partner-rules"
 
 /**
@@ -244,6 +246,20 @@ async function triggerCommission(
       commissionType: isFirst ? "first" : "renewal",
       status: "cooling",
       availableAt,
+    })
+
+    /**
+     * 佣金入账通知（钱相关 → 允许补一条短信，仍受 24h 冷却 / 每周 2 条约束）。
+     * 放在 insert 成功后：这是唯一能证明"钱真的记上了"的时机。
+     * pushNotice 内部吞异常，不会影响支付回调。
+     */
+    await pushNotice({
+      userId: partner.id,
+      kind: "commission_earned",
+      title: "你有一笔推广佣金已入账",
+      body: `${COMMISSION_TYPE_LABELS[isFirst ? "first" : "renewal"]} · 订单 ${(orderAmount / 100).toFixed(2)} 元 → 佣金 ${(commissionAmount / 100).toFixed(2)} 元，${COMMISSION_COOLING_DAYS} 天冷静期后可提现。`,
+      link: "/home/partner",
+      smsMoney: { type: "推广佣金已入账", amountFen: commissionAmount },
     })
   } catch (err) {
     // 撞唯一键 idx_pc_order_id = 这一单已经结算过（微信重试回调必然走到），
@@ -512,6 +528,16 @@ export async function cancelSubscription(userId: string) {
           })
           // 唯一键冲突 = 这一单的欠款已经记过了（重复退款），静默跳过
           .onDuplicateKeyUpdate({ set: { amount: r.commissionAmount } })
+
+        // 钱相关但**不补短信**：这是在告诉用户"你要被扣钱"，短信容易引投诉，
+        // 站内通知 + 推广中心的欠款提示已经足够，且提现时会再提示一次。
+        await pushNotice({
+          userId: r.partnerId,
+          kind: "debt_created",
+          title: "因退款产生待抵扣的回扣",
+          body: `被邀请人退款，对应佣金 ${(r.commissionAmount / 100).toFixed(2)} 元已提现，记为待抵扣回扣，将在下次提现时先从余额中扣除。`,
+          link: "/home/partner",
+        })
       }
     } catch (e) {
       // 回扣失败不能把退款本身回滚成失败（钱已经退给用户了）。

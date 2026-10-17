@@ -17,6 +17,7 @@ import { signOutAction } from "@/app/actions/auth"
 import { GlobalSettingsModal } from "@/components/home/GlobalSettingsModal"
 import { FeedbackModal } from "@/components/home/FeedbackModal"
 import { CoinRulesModal } from "@/components/home/CoinRulesModal"
+import { NoticeBell } from "@/components/home/NoticeBell"
 import type { ServerUser } from "@/components/layout/UserActions"
 
 interface RefSidebarProps {
@@ -163,6 +164,17 @@ export function RefSidebar({
           </ul>
         ))}
       </nav>
+
+ {/*
+        站内通知铃铛。放在底部用户区上方而不是顶栏：
+        顶栏是 64px 的紧凑条（移动端还会收起），塞进去会和折叠按钮抢位置；
+        这里固定在侧栏底部，任何页面都能看到，且和账号区在视觉上同属"我的"。
+      */}
+      {serverUser && (
+        <div className="px-2 pb-1 flex items-center justify-center">
+          <NoticeBell />
+        </div>
+      )}
 
  {/* 底部用户区 —— 用户信息放在这里（原来放在 64px 顶栏） */}
       {serverUser && (
