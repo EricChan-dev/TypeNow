@@ -88,3 +88,19 @@ describe("webhook-server.js：接受 Gitee 的推送", () => {
     expect(env).toContain("X-Gitee-Token")
   })
 })
+
+describe("deploy.sh 自身被本次推送修改时必须重入", () => {
+  const sh = read("deploy.sh")
+
+  it("同步后比较自身校验和，变了就 exec 新版本", () => {
+    // bash 边读边执行：脚本被 git reset 换成新内容后，进程仍按旧字节偏移继续，
+    // 新增的步骤于是静默不生效（2026-10-17 order-sweep crontab 就是这么漏装的）
+    expect(sh).toContain("SELF_SUM_START")
+    expect(sh).toContain("sha256sum")
+    expect(sh).toContain('DEPLOY_REEXEC=1 exec "$0"')
+  })
+
+  it("用 DEPLOY_REEXEC 防环（重入后不再比较）", () => {
+    expect(sh).toContain('if [ -z "${DEPLOY_REEXEC:-}" ]')
+  })
+})
