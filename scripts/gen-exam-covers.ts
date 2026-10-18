@@ -39,6 +39,14 @@ const SLOT =
   process.argv.find((a) => a.startsWith("--slot="))?.slice("--slot=".length) ?? "exam_prep"
 /** 不烤标题：只画场景。省掉 OCR 校验与返工，成本 = 课程数（每次 0.1 元）。 */
 const NO_TITLE = process.argv.includes("--no-title")
+/**
+ * 每张之间的节流（毫秒）。默认 8s；遇到 1302「账户速率限制」时调大。
+ * 2026-10-18 实测：两个进程并发跑会把账户打到 1302，之后单进程也会连续 429 ——
+ * 所以节流必须可调，且**宁可慢也别把账户打进惩罚窗口**。
+ */
+const SLEEP_MS = Number(
+  process.argv.find((a) => a.startsWith("--sleep-ms="))?.slice("--sleep-ms=".length) ?? 8000,
+)
 const SLOT_DIR = SLOT.replace(/_/g, "-")
 const STATE_FILE = path.join(ROOT, ".covers-build", `${SLOT_DIR}-covers-state.json`)
 const PNG_DIR = path.join(ROOT, ".covers-build", SLOT_DIR)
@@ -315,10 +323,16 @@ function buildPrompt(x: Item): string {
 /** glm-image 出图，返回 PNG Buffer（0.1 元/次） */
 async function genImage(x: Item): Promise<Buffer> {
   const prompt = buildPrompt(x)
+  /**
+   * 必须带超时：`fetch` 默认没有超时，连接卡住时会**永久挂住** —— 2026-10-18 实测
+   * 单张卡了 35 分钟（进程活着、日志不动、也不报错），看起来像"接口限流/变慢"，
+   * 实际是一条 TCP 连接僵死。加超时后这类请求会在 3 分钟内失败并进入下一轮重试。
+   */
   const res = await fetch(IMAGE_URL, {
     method: "POST",
     headers: { Authorization: `Bearer ${zhipuKey()}`, "Content-Type": "application/json" },
     body: JSON.stringify({ model: IMAGE_MODEL, prompt, size: SIZE, watermark_enabled: false }),
+    signal: AbortSignal.timeout(180_000),
   })
   const json: any = await res.json().catch(() => null)
   if (!res.ok) {
@@ -331,7 +345,7 @@ async function genImage(x: Item): Promise<Buffer> {
   }
   const url = json?.data?.[0]?.url
   if (!url) throw new Error(`响应无图片：${JSON.stringify(json).slice(0, 200)}`)
-  const imgRes = await fetch(url)
+  const imgRes = await fetch(url, { signal: AbortSignal.timeout(120_000) })
   if (!imgRes.ok) throw new Error(`下载图片失败 HTTP ${imgRes.status}`)
   return Buffer.from(await imgRes.arrayBuffer())
 }
@@ -605,7 +619,7 @@ async function stepImages() {
         fs.writeFileSync(png, buf)
         it.gens = (it.gens ?? 0) + 1
         used++
-        await sleep(8000) // 串行节流
+        await sleep(SLEEP_MS) // 串行节流（--sleep-ms 可调）
         const v = await check(it, png)
         it.verdict = v.verdict
         it.reason = v.reason
