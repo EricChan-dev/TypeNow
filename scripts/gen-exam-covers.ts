@@ -1,20 +1,27 @@
 /**
- * 应试考试（exam_prep）封面重做 —— glm-image 成熟风 + 烤中文标题。
+ * 逐课封面重做（glm-image + 烤中文标题 + OCR 校验）—— exam_prep / practical 共用。
  *
- * 背景（用户 2026-10-13 需求）：现有 exam_prep 封面里油画风的、模糊的要筛出来重做；
- * 应试人群比中小学更成熟，人物场景要改成中学生/大学生/成年学习者。
- * 范围只做「明显有问题的」（contact sheet + 视觉初筛勾出的子集），不整批重做。
+ * 背景：
+ *   · 2026-10-13 用户要求重做应试考试里「油画风、模糊」的一批（成熟风、成年学习者）；
+ *   · 2026-10-18 用户要求重做应试考试与实用英语里「不符合主题或内容」的封面。
+ *     客观盘点：这两类 488 门课里，302 门的封面来自**免费模型 cogview-3-flash**
+ *     （1248x832，脚本 gen-remaining-covers.ts 自己的注释都写「21 项里崩了 4 张」），
+ *     另有 46 门干脆没有封面（显示渐变色卡）。所以这次按「来源」而不是靠肉眼挑：
+ *     免费版 + 无封面 = 本次重做范围。
  *
- * 用法：
- *   npx tsx scripts/gen-exam-covers.ts --step=state --ids=flagged-ids.json  # 按名单建状态（不给 ids 则全量）
- *   npx tsx scripts/gen-exam-covers.ts --step=distill                      # DeepSeek 蒸馏 sub/scene
- *   npx tsx scripts/gen-exam-covers.ts --step=images --limit=2             # 先小样验证再放量
- *   npx tsx scripts/gen-exam-covers.ts --step=report
- *   npx tsx scripts/gen-exam-covers.ts --step=compress --apply
- *   npx tsx scripts/gen-exam-covers.ts --step=apply --apply                # mysqldump 备份 + 写库
+ * 用法（--slot 决定分类，缺省 exam_prep，行为与旧版完全一致）：
+ *   npx tsx scripts/gen-exam-covers.ts --slot=practical --step=state --ids=redo-ids.json
+ *   npx tsx scripts/gen-exam-covers.ts --slot=practical --step=distill
+ *   npx tsx scripts/gen-exam-covers.ts --slot=practical --step=images --limit=6   # 先小样验证再放量
+ *   npx tsx scripts/gen-exam-covers.ts --slot=practical --step=report
+ *   npx tsx scripts/gen-exam-covers.ts --slot=practical --step=compress --apply
+ *   npx tsx scripts/gen-exam-covers.ts --slot=practical --step=apply --apply     # mysqldump 备份 + 写库
  *
- * 管线与 scripts/gen-graded-covers.ts 同构（同款 OCR 校验/复检/限流处理），
- * 差异只在：槽位、成熟风 STYLE、考试名主标题映射、按 --ids 名单收窄范围。
+ * 状态与 PNG 按槽位分开落盘（.covers-build/exam-covers-state.json / practical-covers-state.json），
+ * 两个分类可以并行/先后跑而互不覆盖。
+ *
+ * OCR：/tmp/ocrtool/ocr（macOS Vision 版，源码见 docs/ops-cover-ocr.md）。
+ * 输出格式必须是 `y=a..b h=h x=c..d w=w conf=k 文字`，与下方 parseOcr 一一对应。
  */
 
 import fs from "node:fs"
@@ -27,9 +34,14 @@ import { createConnection } from "mysql2/promise"
 const ROOT = path.join(__dirname, "..")
 loadEnv({ path: path.join(ROOT, ".env.local") })
 
-const SLOT = "exam_prep"
-const STATE_FILE = path.join(ROOT, ".covers-build", "exam-covers-state.json")
-const PNG_DIR = path.join(ROOT, ".covers-build", "exam-prep")
+/** 由 --slot 决定本次处理哪个分类（缺省 exam_prep）。 */
+const SLOT =
+  process.argv.find((a) => a.startsWith("--slot="))?.slice("--slot=".length) ?? "exam_prep"
+/** 不烤标题：只画场景。省掉 OCR 校验与返工，成本 = 课程数（每次 0.1 元）。 */
+const NO_TITLE = process.argv.includes("--no-title")
+const SLOT_DIR = SLOT.replace(/_/g, "-")
+const STATE_FILE = path.join(ROOT, ".covers-build", `${SLOT_DIR}-covers-state.json`)
+const PNG_DIR = path.join(ROOT, ".covers-build", SLOT_DIR)
 const WEB_DIR = path.join(ROOT, "public", "images", "courses")
 const BACKUP_DIR = path.join(ROOT, "db-backup")
 
@@ -45,47 +57,162 @@ const SIZE = "1440x960"
 const OCR_TOOL = "/tmp/ocrtool/ocr"
 
 /**
- * 成熟风 STYLE：保持产品统一的扁平矢量语言，但人物改成中学生/大学生/成年学习者，
- * 场景换成图书馆/自习室/书桌等备考场景，配色明快但比儿童版沉稳。
+ * 槽位配置。
+ *
+ * 两类的**画面语言必须同源**（扁平矢量、平涂、铺满、无文字残留），差异只在
+ * 人物与场景的真实语境：应试是图书馆/自习室，实用是咖啡馆/机场/会议室/街头。
+ * 之前实用英语那批用的是免费模型 + 短提示词，风格与内容都飘了，所以这里
+ * 显式写死「成年人在真实场景里用英语」。
  */
-const STYLE =
+interface SlotConfig {
+  label: string
+  style: string
+  leave: string
+  tail: string
+  distillSystem: string
+  mains: Record<string, string>
+  fallbackMain: string
+  refine: [RegExp, string][]
+  rescueScenes: string[]
+  backupTag: string
+  /** 按 sub_category_key 覆盖画面风格（实用英语「多风格但要切题」的落点）。 */
+  stylesBySub?: Record<string, string>
+}
+
+/** 应试考试：2026-10-13 定稿的「成熟风」，不要改动——已产出 104 张在用。 */
+const EXAM_STYLE =
   "现代教育课程封面。扁平矢量插画风格，几何化造型，平涂上色，边缘干净利落。" +
   "配色明快而沉稳，以蓝、青、橙等中高饱和度色块搭配，画面饱满铺满整幅。" +
   "背景被具体的校园与学习场景元素填满：书架、课桌、台灯、云朵、树木、教学楼、几何装饰花纹铺满画面每个角落，" +
   "几乎没有大片纯色或白色空白。" +
   "主体人物是中学生、大学生或成年学习者，在图书馆、教室或书桌前专注学习，人物比例自然、造型大方，画面中不出现幼儿。"
-const LEAVE = "画面中为标题文字留出一片相对简洁开阔的区域，该区域内的背景元素较少。"
-const TAIL = "除上述标题外，画面中不出现任何其他文字、字母或数字。"
 
-/** 考试名主标题映射：sub_category_key → 封面主标题（标题里出现更具体的考试名时优先用后者） */
-const EXAM_MAIN: Record<string, string> = {
-  ielts_toefl: "雅思",
-  cet_4_6: "四六级",
-  pte: "PTE",
-  gaokao: "高考英语",
-  zhuan_sheng_ben: "专升本",
-  zhongkao: "中考英语",
-  postgraduate: "考研英语",
-  degree_english: "学位英语",
-  pet: "PET",
-  tem_4_8: "专四专八",
-  gre: "GRE",
-  ket: "KET",
-  toeic: "托业",
-  fce: "FCE",
+/** 实用英语：成年人在真实生活/工作场景中使用英语。 */
+const PRACTICAL_STYLE =
+  "现代教育课程封面。扁平矢量插画风格，几何化造型，平涂上色，边缘干净利落。" +
+  "配色明快温暖，以橙、青、蓝、绿等中高饱和度色块搭配，画面饱满铺满整幅。" +
+  "背景被具体的生活与工作场景元素填满：咖啡馆吧台、行李箱、登机牌、会议桌、货架、地铁车厢、街角店铺、餐具、绿植、几何装饰花纹铺满画面每个角落，" +
+  "几乎没有大片纯色或白色空白。" +
+  "主体人物是成年学习者或职场人士，在真实场景里用英语交流（点单、登机、开会、购物、聊天），人物比例自然、造型大方，画面中不出现幼儿。"
+
+/** 语法/词汇/经典教材这类「安静的学习场景」，不用生活场景的热闹构图。 */
+const PRACTICAL_EDU_STYLE =
+  "扁平矢量教育插画风格。几何化造型，平涂上色，边缘干净，配色沉稳明快（蓝、青、米白）。" +
+  "场景是成年人的书桌、书架、自习室或咖啡馆一角，桌面有摊开的书本、笔记本、咖啡杯、绿植，画面铺满每个角落。" +
+  "主体是成年学习者，姿态自然。画面中不出现任何文字。"
+
+const SLOT_CONFIGS: Record<string, SlotConfig> = {
+  exam_prep: {
+    label: "应试考试",
+    style: EXAM_STYLE,
+    leave: "画面中为标题文字留出一片相对简洁开阔的区域，该区域内的背景元素较少。",
+    tail: "除上述标题外，画面中不出现任何其他文字、字母或数字。",
+    distillSystem: `你是英语应试课程封面的文案编辑。给定课程标题与考试类别，产出封面副标题（sub）和一句插画场景描述（scene）。主标题（main）已定，不要改。
+
+要求：
+- sub：0~10 个字，课程内容词，如「词汇精讲」「真题解析」「听力专项」「写作冲刺」「核心 1000 词」「冲分班」。课程就是整科综合课时返回空字符串。不要重复 main 的内容。
+- scene：一句中文场景描述（30~60 字），用于应试英语课程封面插画。画面主体必须是中学生、大学生或成年学习者（绝不出现幼儿/小学生），在图书馆、自习室、教室或书桌前学习或思考，要包含人物动作，与课程内容呼应，各课程之间不同。绝对不能出现「书上的字」「黑板上的字」「写着字」；若出现书本/黑板/屏幕/试卷，必须明确说明是空白的。不要描述任何文字、字母、数字。
+
+只输出 JSON 数组，每项 {"i": 序号, "sub": "...", "scene": "..."}，不要任何解释。`,
+    /** 考试名主标题映射：sub_category_key → 封面主标题 */
+    mains: {
+      ielts_toefl: "雅思",
+      cet_4_6: "四六级",
+      pte: "PTE",
+      gaokao: "高考英语",
+      zhuan_sheng_ben: "专升本",
+      zhongkao: "中考英语",
+      postgraduate: "考研英语",
+      degree_english: "学位英语",
+      pet: "PET",
+      tem_4_8: "专四专八",
+      gre: "GRE",
+      ket: "KET",
+      toeic: "托业",
+      fce: "FCE",
+    },
+    fallbackMain: "英语考试",
+    /** 标题关键词优先级：比子类默认名更具体就用它 */
+    refine: [
+      [/托福/i, "托福"],
+      [/雅思/i, "雅思"],
+      [/六级/i, "六级"],
+      [/四级|CET-?4/i, "四级"],
+      [/考研/i, "考研英语"],
+      [/专四专八|TEM/i, "专四专八"],
+      [/学位英语/i, "学位英语"],
+      [/专升本/i, "专升本"],
+    ],
+    rescueScenes: [
+      "一名大学生在安静的图书馆长桌前翻阅摊开的书本，旁边放着背包和一杯饮品，周围是整齐的书架，光线柔和。",
+      "一名中学生坐在明亮的窗边书桌前，双手捧着合上的书本思考，桌上放着笔袋和台灯，窗外是校园。",
+      "两名成年学习者在自习室并肩复习，桌上摊着空白的笔记本，一人托腮思考，墙上挂着圆形挂钟。",
+      "一名年轻人站在校园林荫道上，背着书包抬头看向远处的教学楼，手里抱着合上的书本，阳光透过树叶洒下。",
+      "一名成年学习者坐在木质书桌前，双手交叠放在合上的书本上静静思考，桌上摆着一盏台灯和几只笔，室内光线温暖。",
+    ],
+    backupTag: "exam-glm",
+  },
+  practical: {
+    label: "实用英语",
+    style: PRACTICAL_STYLE,
+    leave: "画面中为标题文字留出一片相对简洁开阔的区域，该区域内的背景元素较少。",
+    tail: "除上述标题外，画面中不出现任何其他文字、字母或数字。",
+    distillSystem: `你是英语实用口语/职场课程封面的文案编辑。给定课程标题与子类别，产出封面副标题（sub）和一句插画场景描述（scene）。主标题（main）已定，不要改。
+
+要求：
+- sub：0~10 个字，课程内容词，如「旅行应急」「点单会话」「职场邮件」「听力精练」「影视经典」「语法基础」。课程本身就是综合类时返回空字符串。不要重复 main 的内容。
+- scene：一句中文场景描述（30~60 字），用于实用英语课程封面插画。画面主体必须是成年学习者或职场人士（绝不出现幼儿/小学生），在真实生活或工作场景中：咖啡馆点单、机场值机、会议室汇报、街头问路、超市购物、家中厨房、影院观影、旅行途中。要有具体动作与道具，与课程内容呼应，各课程之间不同。绝对不能出现「字幕」「屏幕上的字」「招牌上的字」「写着字」；若出现手机/菜单/招牌/屏幕，必须明确说明是空白的。不要描述任何文字、字母、数字。
+
+只输出 JSON 数组，每项 {"i": 序号, "sub": "...", "scene": "..."}，不要任何解释。`,
+    /** 子类 → 封面主标题。实用英语没有「考试名」，主标题就是内容方向。 */
+    mains: {
+      movies_stories: "影视英语",
+      classic_textbooks: "经典教材",
+      grammar_vocab: "语法词汇",
+      listening_speaking: "听说训练",
+      daily_oral: "日常口语",
+      business_career: "商务职场",
+      travel_english: "旅行英语",
+    },
+    fallbackMain: "实用英语",
+    /** 实用英语不做「考试名替换」：主标题跟随子类，具体内容交给 sub。 */
+    refine: [],
+    stylesBySub: {
+      // 影视类：电影感写实插画（青橙光影、剧照式构图），但必须原创绘制，不画已存在的影视角色/剧照
+      movies_stories:
+        "电影感写实插画风格。有明确方向的光影与冷暖对比（青橙调），构图像电影剧照，景深层次清楚，质感细腻。" +
+        "主体是成年演员或角色化的成年人，处于剧情化的场景中（影院、夜晚街道、客厅、旅途），画面有故事感。" +
+        "必须是原创插画，不出现任何已存在影视作品的角色、标志或剧照构图。",
+      // 旅行类：旅行摄影质感
+      travel_english:
+        "旅行摄影质感插画。宽阔真实的风景与街景（机场、海边、古城街道、山脉、集市），自然明亮的光线，构图开阔，色彩通透。" +
+        "人物是背包客或旅行中的成年人，比例自然。画面不出现任何招牌、路牌或屏幕上的文字。",
+      // 商务职场：克制的扁平商务
+      business_career:
+        "现代扁平商务插画风格。几何化造型，平涂上色，配色以蓝、青、浅灰为主，克制干净。" +
+        "办公元素：笔记本、图表、会议室、白板、咖啡杯，画面铺满但不杂乱。主体是职场人士。",
+      // 语法/词汇/经典教材：安静的教育插画
+      grammar_vocab: PRACTICAL_EDU_STYLE,
+      classic_textbooks: PRACTICAL_EDU_STYLE,
+    },
+    rescueScenes: [
+      "两名成年人在咖啡馆吧台前交谈，一人手持空白菜单，旁边放着咖啡杯与点心，背景是木质吧台和吊灯。",
+      "一名职场人士拖着行李箱站在机场值机柜台前，手里拿着空白登机牌，身后是落地窗与起飞的飞机。",
+      "三名成年人在明亮的会议室围坐讨论，桌面摊开空白文件与笔记本电脑，墙上是空白白板，窗外是城市天际线。",
+      "一名成年人在街角花店前与店主交谈，手里提着购物袋，背景是店铺招牌与绿植，阳光明亮。",
+      "一名成年人在家中厨房边做饭边朗读，台面上摆着空白食谱卡与餐具，窗外是傍晚的街景。",
+    ],
+    backupTag: "practical-glm",
+  },
 }
 
-/** 标题关键词优先级：比子类默认名更具体就用它 */
-const TITLE_REFINE: [RegExp, string][] = [
-  [/托福/i, "托福"],
-  [/雅思/i, "雅思"],
-  [/六级/i, "六级"],
-  [/四级|CET-?4/i, "四级"],
-  [/考研/i, "考研英语"],
-  [/专四专八|TEM/i, "专四专八"],
-  [/学位英语/i, "学位英语"],
-  [/专升本/i, "专升本"],
-]
+function cfg(): SlotConfig {
+  const c = SLOT_CONFIGS[SLOT]
+  if (!c) {
+    throw new Error(`未知 --slot=${SLOT}（可用: ${Object.keys(SLOT_CONFIGS).join(" | ")}）`)
+  }
+  return c
+}
 
 interface Item {
   courseId: string
@@ -117,7 +244,10 @@ function deepseekKey(): string {
 async function dbUrl(): Promise<string> {
   const m = fs.readFileSync(path.join(ROOT, ".env.local"), "utf8").match(/^DATABASE_URL=(.+)$/m)
   if (!m) throw new Error("在 .env.local 里找不到 DATABASE_URL")
-  return m[1].trim()
+  // .env.local 里这一行是**带引号**的（DATABASE_URL="mysql://…"）。这里手工读文件而不是
+  // 走 dotenv，所以必须自己去掉引号 —— 否则 new URL('"mysql://…"') 直接抛 Invalid URL，
+  // 而报错位置在 mysql2 内部，看起来像连接配置问题（2026-10-18 踩过）。
+  return m[1].trim().replace(/^["']|["']$/g, "")
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
@@ -131,11 +261,23 @@ function h(cid: string, salt: string, n: number): number {
 }
 
 function seedMain(title: string, sub: string | null): string {
-  for (const [re, name] of TITLE_REFINE) if (re.test(title)) return name
-  return (sub && EXAM_MAIN[sub]) || "英语考试"
+  for (const [re, name] of cfg().refine) if (re.test(title)) return name
+  return (sub && cfg().mains[sub]) || cfg().fallbackMain
+}
+
+/** 按子类挑风格，缺省用槽位默认风格。 */
+function styleFor(x: Item): string {
+  const bySub = cfg().stylesBySub
+  if (x.subCategoryKey && bySub?.[x.subCategoryKey]) return bySub[x.subCategoryKey]
+  return cfg().style
 }
 
 function buildPrompt(x: Item): string {
+  if (NO_TITLE) {
+    // 不烤标题：只有「风格 + 场景 + 铺满 + 不要文字」四段。
+    // 提示词越短越稳（gen-remaining-covers.ts 的实测结论），也省掉 OCR 返工。
+    return `${styleFor(x)}主体：${x.scene}画面铺满全幅，主体占画面大部分。画面中不出现任何文字、字母、数字或标识。`
+  }
   const main = x.main ?? ""
   const sub = x.sub ?? ""
   const label = sub ? `${main} ${sub}` : main
@@ -167,7 +309,7 @@ function buildPrompt(x: Item): string {
     "圆润粗体，深蓝色字配白色粗描边",
   ][c]
   const tl = tilt ? "，整行文字带约 6 度的轻微倾斜" : ""
-  return `${STYLE}主体：${x.scene}${LEAVE}${pos}，${cols}${tl}。${TAIL}`
+  return `${styleFor(x)}主体：${x.scene}${cfg().leave}${pos}，${cols}${tl}。${cfg().tail}`
 }
 
 /** glm-image 出图，返回 PNG Buffer（0.1 元/次） */
@@ -252,6 +394,12 @@ async function ocrLinesZoom(p: string, scale = 2, top = 0.62): Promise<OcrLine[]
 
 async function check(x: Item, png: string): Promise<{ verdict: string; reason: string; detail?: string }> {
   if (!fs.existsSync(png)) return { verdict: "fail", reason: "no_file" }
+  /**
+   * 不烤标题时不再做标题校验，也**不做 OCR 返工**：这样每门课恰好消耗 1 张额度
+   * （2026-10-18 用户只剩 282 张，成本必须可预测）。画面上是否有多余文字，
+   * 留给人工抽查 —— 反正标题不再要求出现在图里。
+   */
+  if (NO_TITLE) return { verdict: "pass", reason: "no_title" }
   const exp = norm(x.main! + (x.sub ?? ""))
   const alt = norm((x.sub ?? "") + x.main!)
   const judge = (lines: OcrLine[], tag = ""): { verdict: string; reason: string; detail?: string } => {
@@ -307,7 +455,7 @@ async function stepState() {
   let list = rows as { id: string; title: string; sub_category_key: string | null }[]
   if (onlyIds) {
     const missing = [...onlyIds].filter((id) => !list.some((r) => r.id === id))
-    if (missing.length) throw new Error(`名单里有 ${missing.length} 门不在架/不属于 exam_prep: ${missing.slice(0, 3).join(",")}`)
+    if (missing.length) throw new Error(`名单里有 ${missing.length} 门不在架/不属于 ${SLOT}: ${missing.slice(0, 3).join(",")}`)
     list = list.filter((r) => onlyIds!.has(r.id))
   }
 
@@ -315,7 +463,7 @@ async function stepState() {
     courseId: c.id,
     title: c.title.trim(),
     subCategoryKey: c.sub_category_key,
-    slot: `exam_prep__${c.sub_category_key ?? "general"}`,
+    slot: `${SLOT}__${c.sub_category_key ?? "general"}`,
     main: seedMain(c.title.trim(), c.sub_category_key),
   }))
 
@@ -331,21 +479,13 @@ async function stepState() {
 
   fs.mkdirSync(path.dirname(STATE_FILE), { recursive: true })
   fs.writeFileSync(STATE_FILE, JSON.stringify(items, null, 2))
-  console.log(`[state] 应试考试本次处理 ${items.length} 门`)
+  console.log(`[state] ${cfg().label}本次处理 ${items.length} 门`)
   const dist = new Map<string, number>()
   for (const it of items) dist.set(it.main!, (dist.get(it.main!) ?? 0) + 1)
   console.log(`  主标题分布: ${[...dist.entries()].map(([k, v]) => `${k}=${v}`).join("  ")}`)
 }
 
 // ─── 步骤 2：DeepSeek 蒸馏副标题与场景 ──────────────────────────────────────
-const DISTILL_SYSTEM = `你是英语应试课程封面的文案编辑。给定课程标题与考试类别，产出封面副标题（sub）和一句插画场景描述（scene）。主标题（main）已定，不要改。
-
-要求：
-- sub：0~10 个字，课程内容词，如「词汇精讲」「真题解析」「听力专项」「写作冲刺」「核心 1000 词」「冲分班」。课程就是整科综合课时返回空字符串。不要重复 main 的内容。
-- scene：一句中文场景描述（30~60 字），用于应试英语课程封面插画。画面主体必须是中学生、大学生或成年学习者（绝不出现幼儿/小学生），在图书馆、自习室、教室或书桌前学习或思考，要包含人物动作，与课程内容呼应，各课程之间不同。绝对不能出现「书上的字」「黑板上的字」「写着字」；若出现书本/黑板/屏幕/试卷，必须明确说明是空白的。不要描述任何文字、字母、数字。
-
-只输出 JSON 数组，每项 {"i": 序号, "sub": "...", "scene": "..."}，不要任何解释。`
-
 async function distillBatch(batch: { i: number; item: Item }[]): Promise<Map<string, { sub: string; scene: string }>> {
   const items = batch.map((b) => ({
     i: b.i,
@@ -361,7 +501,7 @@ async function distillBatch(batch: { i: number; item: Item }[]): Promise<Map<str
       temperature: 0.8,
       response_format: { type: "json_object" },
       messages: [
-        { role: "system", content: DISTILL_SYSTEM },
+        { role: "system", content: cfg().distillSystem },
         { role: "user", content: JSON.stringify(items) },
       ],
     }),
@@ -419,6 +559,14 @@ async function stepImages() {
   const missing = items.filter((i) => !i.main || !i.scene)
   if (missing.length) throw new Error(`还有 ${missing.length} 门没有 main/scene，先跑 --step=distill`)
   const limit = Number(argValue("limit") ?? 0)
+  /**
+   * 只处理名单内的课程（用于「先出几张样图给用户确认」和「用户点名重跑某几张」）。
+   * 与 --limit 的区别：limit 是按状态文件顺序截断，only-ids 是精确点名。
+   */
+  const onlyIdsArg = argValue("only-ids")
+  const onlyIds = onlyIdsArg
+    ? new Set<string>(JSON.parse(fs.readFileSync(path.resolve(onlyIdsArg), "utf8")))
+    : null
 
   for (const it of items) {
     const png = path.join(PNG_DIR, `${it.courseId}.png`)
@@ -444,6 +592,7 @@ async function stepImages() {
   let used = items.reduce((s, i) => s + (i.gens ?? 0), 0)
   for (let rnd = 1; rnd <= 3; rnd++) {
     let pending = items.filter((i) => i.verdict !== "pass" && i.verdict !== "reuse")
+    if (onlyIds) pending = pending.filter((i) => onlyIds.has(i.courseId))
     if (limit && pending.length > limit) pending = pending.slice(0, limit)
     if (!pending.length) { console.log(`=== 第 ${rnd} 轮：全部通过 ===`); break }
     console.log(`\n=== 第 ${rnd} 轮：${pending.length} 张待处理（已用 ${used} 张）===`)
@@ -487,13 +636,7 @@ async function stepImages() {
 /** 内容审核被拒时改写 scene（school_sync 的教训：1301 重试无效，必须改写文案）
  *  按 courseId 起始位置轮转，并跳过与当前 scene 相同的那句，保证每次重试都换新文案。 */
 function rewriteScene(it: Item): string {
-  const candidates = [
-    "一名大学生在安静的图书馆长桌前翻阅摊开的书本，旁边放着背包和一杯饮品，周围是整齐的书架，光线柔和。",
-    "一名中学生坐在明亮的窗边书桌前，双手捧着合上的书本思考，桌上放着笔袋和台灯，窗外是校园。",
-    "两名成年学习者在自习室并肩复习，桌上摊着空白的笔记本，一人托腮思考，墙上挂着圆形挂钟。",
-    "一名年轻人站在校园林荫道上，背着书包抬头看向远处的教学楼，手里抱着合上的书本，阳光透过树叶洒下。",
-    "一名成年学习者坐在木质书桌前，双手交叠放在合上的书本上静静思考，桌上摆着一盏台灯和几只笔，室内光线温暖。",
-  ]
+  const candidates = cfg().rescueScenes
   const start = Math.abs(h(it.courseId, "S", candidates.length))
   for (let k = 1; k <= candidates.length; k++) {
     const c = candidates[(start + k) % candidates.length]
@@ -547,21 +690,32 @@ async function stepApply() {
   })
 
   fs.mkdirSync(BACKUP_DIR, { recursive: true })
+  /**
+   * 本机没有 mysqldump（macOS 上只装了 mysql2 驱动），因此允许跳过 dump ——
+   * 但此时**备份必须在别处做过**（例如 ssh 到服务器 mysqldump courses）。
+   * 名字刻意叫 --skip-dump 而不是 --no-backup：跳过的只是「本机这一条命令」。
+   */
+  const skipDump = process.argv.includes("--skip-dump")
+  if (skipDump) console.log("[backup] --skip-dump：跳过本机 mysqldump（调用方须已另行备份）")
   const stamp = new Date().toISOString().replace(/[-:T]/g, "").slice(0, 15)
-  const backup = path.join(BACKUP_DIR, `courses-before-exam-glm-${stamp}.sql`)
+  const backup = path.join(BACKUP_DIR, `courses-before-${cfg().backupTag}-${stamp}.sql`)
   console.log(`[backup] mysqldump -> ${path.relative(ROOT, backup)}`)
-  const dump = execFileSync("mysqldump", [
+  const dump = skipDump ? null : execFileSync("mysqldump", [
     "-h", url.hostname, "-P", url.port || "3306",
     "-u", decodeURIComponent(url.username), `-p${decodeURIComponent(url.password)}`,
     "--single-transaction", "--no-tablespaces", "--skip-add-locks",
     url.pathname.replace(/^\//, ""), "courses",
   ], { stdio: ["ignore", "pipe", "ignore"], maxBuffer: 512 * 1024 * 1024 })
-  fs.writeFileSync(backup, dump)
   const [[cnt]] = await conn.query("SELECT COUNT(*) n FROM courses") as any
-  const backedUp = (dump.toString("utf8").match(/\),\(/g) ?? []).length + 1
-  console.log(`[backup] ${(dump.length / 1024).toFixed(0)}KB，表内 ${cnt.n} 行，备份中约 ${backedUp} 行`)
-  if (dump.length < 10_000) throw new Error("备份过小，中止")
-  if (backedUp < cnt.n) throw new Error(`备份行数 ${backedUp} < 表行数 ${cnt.n}，疑似残缺，中止`)
+  if (dump) {
+    fs.writeFileSync(backup, dump)
+    const backedUp = (dump.toString("utf8").match(/\),\(/g) ?? []).length + 1
+    console.log(`[backup] ${(dump.length / 1024).toFixed(0)}KB，表内 ${cnt.n} 行，备份中约 ${backedUp} 行`)
+    if (dump.length < 10_000) throw new Error("备份过小，中止")
+    if (backedUp < cnt.n) throw new Error(`备份行数 ${backedUp} < 表行数 ${cnt.n}，疑似残缺，中止`)
+  } else {
+    console.log(`[backup] 跳过本机 dump；表内 ${cnt.n} 行。请确认已在服务器备份过 courses 表。`)
+  }
 
   console.log(`[apply] 事务写入 ${rows.length} 行 cover_url…`)
   await conn.beginTransaction()

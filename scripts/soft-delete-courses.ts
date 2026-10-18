@@ -134,6 +134,10 @@ async function main() {
   }
 
   const stamp = new Date().toISOString().replace(/[-:T]/g, "").slice(0, 14)
+  // 目录可能不存在（db-backup/ 被 .gitignore 忽略，克隆下来是空的）。
+  // 少了 mkdir，写文件会在**删除已经生效之后**抛 ENOENT —— 2026-10-18 批量删
+  // 47 门课就遇到了：课程删掉了，但批次清单没落盘，差点丢掉还原依据。
+  fs.mkdirSync("db-backup", { recursive: true })
   const logFile = `db-backup/soft-delete-batches-${stamp}.json`
   fs.writeFileSync(logFile, JSON.stringify(results, null, 2))
   console.log("")
