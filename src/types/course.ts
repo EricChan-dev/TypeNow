@@ -13,10 +13,15 @@ export interface Course {
   categoryKey: string | null
   subCategoryKey: string | null
   createdAt: string
-  usageCount: number
+  /** 死字段（usage_count 从未被任何代码累加，全 0）。列表接口已裁列不再返回，保留为可选仅为兼容。 */
+  usageCount?: number
   /** 课时数：列表接口附带的相关子查询统计（课本同步卡片「N课时」用），其余消费方可不读。 */
   lessonCount?: number
-  description: string | null
+  /**
+   * 课程简介。2026-10 列表裁列后**只有详情接口返回**（列表卡片不展示它）——
+   * 列表消费方不要读这个字段。
+   */
+  description?: string | null
   isPublished: number
 }
 

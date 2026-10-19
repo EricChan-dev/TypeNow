@@ -2,7 +2,7 @@ import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
 import { courses, lessons } from "@/lib/db/schema"
 import { aliveCourse } from "@/lib/soft-delete"
-import { eq, and, sql, desc, asc, inArray, isNull, getTableColumns, type SQL } from "drizzle-orm"
+import { eq, and, sql, desc, asc, inArray, isNull, type SQL } from "drizzle-orm"
 import type { SortMode } from "@/types/course"
 import { gradesOfStage, isUngradedStage } from "@/lib/textbook-taxonomy"
 // 搜索条件与 /api/courses/counts 共用唯一实现 —— 两边必须逐字一致，
@@ -78,7 +78,26 @@ export async function GET(request: Request) {
     const [rows, [{ total }]] = await Promise.all([
       db
         .select({
-          ...getTableColumns(courses),
+          // ── 列表裁列（2026-10 一档性能优化）────────────────────────────────
+          // 不再 `...getTableColumns(courses)` 整行拖走：列表卡片只需要下面这些。
+          //   description —— text 列（课程简介只在详情页展示，卡片不读）；
+          //   usage_count —— 从未被累加的死字段（排序注释见下）；
+          //   created_by / deleted_at / deleted_batch —— 内部列，不该进公开载荷。
+          // cover_url 曾是 mediumtext（后台曾把整张封面转 base64 塞进来）——
+          // 上传链路已改为文件存储（/api/admin/upload/image），cover_url 回到
+          // 几十字节的路径，可以保留在列表里。
+          id: courses.id,
+          title: courses.title,
+          coverUrl: courses.coverUrl,
+          source: courses.source,
+          sourceName: courses.sourceName,
+          sourceAvatar: courses.sourceAvatar,
+          categoryKey: courses.categoryKey,
+          subCategoryKey: courses.subCategoryKey,
+          textbookVersion: courses.textbookVersion,
+          learnerCount: courses.learnerCount,
+          isPublished: courses.isPublished,
+          createdAt: courses.createdAt,
           // 课本同步卡片要显示「N课时」：相关子查询数该课未删除的课节。
           // 放共享列表接口而不是单独开端点 —— 广场页多拿一个字段没有副作用。
           lessonCount: sql<number>`(select count(*) from ${lessons} where ${lessons.courseId} = ${courses.id} and ${lessons.deletedAt} is null)`,

@@ -29,7 +29,8 @@ import { and, eq, inArray, sql } from "drizzle-orm"
  *
  * `courses.cover_url` 是 mediumtext，而后台的「上传封面」把图片转成 base64 dataURL
  * 直接写进这一列。一旦有人用后台传几张封面，全量拉取立刻变成 MB 级载荷。
- * 把过滤搬到服务端既是修 bug，也是去掉这个隐患。
+ * 把过滤搬到服务端既是修 bug，也是去掉这个隐患。（2026-10 隐患已从源头拆除：
+ * 上传改为内容寻址文件存储，cover_url 只存几十字节路径；本接口也做了列裁剪。）
  */
 export async function GET(request: Request) {
   const session = await getSession()
@@ -71,7 +72,23 @@ export async function GET(request: Request) {
 
   const [rows, lessonCounts, sentenceCounts, completedCounts] = await Promise.all([
     db
-      .select()
+      .select({
+        // 与 /api/courses/list 同一套裁列（逐条理由见那边注释）：description /
+        // usage_count / created_by / deleted_* 不进「我的课程」载荷；
+        // 卡片要的课时/句子/完成数在下面单独聚合，不依赖被裁掉的列。
+        id: courses.id,
+        title: courses.title,
+        coverUrl: courses.coverUrl,
+        source: courses.source,
+        sourceName: courses.sourceName,
+        sourceAvatar: courses.sourceAvatar,
+        categoryKey: courses.categoryKey,
+        subCategoryKey: courses.subCategoryKey,
+        textbookVersion: courses.textbookVersion,
+        learnerCount: courses.learnerCount,
+        isPublished: courses.isPublished,
+        createdAt: courses.createdAt,
+      })
       .from(courses)
       .where(
         and(

@@ -5,6 +5,7 @@ import { AuthLink } from "@/components/layout/AuthLink"
 import { ScrollToSection } from "@/components/layout/ScrollToSection"
 import { PuzzleDemoCard } from "@/components/home/PuzzleDemoCard"
 import { BRAND, brandLockupWithEn } from "@/lib/brand"
+import { FREE_TRIAL_SENTENCES } from "@/lib/free-trial"
 import type { Metadata } from "next"
 
 /**
@@ -203,7 +204,7 @@ export default function LandingPage() {
                 <div className="flex flex-wrap items-center justify-center lg:justify-start gap-y-2 gap-x-6 text-xs sm:text-sm text-slate-500 font-medium">
                   <span className="flex items-center gap-1.5">
                     <Tick className="w-4 h-4 text-emerald-500" />
-                    基础课程永久免费
+                    每门课程免费试学 {FREE_TRIAL_SENTENCES} 句
                   </span>
                   <span className="flex items-center gap-1.5">
                     <Tick className="w-4 h-4 text-emerald-500" />
@@ -366,7 +367,7 @@ export default function LandingPage() {
             <div className="inline-flex flex-wrap items-center justify-center gap-2 sm:gap-3 text-slate-500 text-xs font-medium">
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-slate-200/60 shadow-sm">
                 <Tick className="w-3.5 h-3.5 text-emerald-500" />
-                基础课程永久免费
+                每门课程免费试学 {FREE_TRIAL_SENTENCES} 句
               </span>
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-slate-200/60 shadow-sm">
                 <Tick className="w-3.5 h-3.5 text-emerald-500" />

@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useEffect, useCallback } from "react"
+import { fetchTtsAudio } from "@/lib/tts-client"
 
 export type TTSSource = "browser" | "youdao"
 
@@ -367,18 +368,14 @@ export async function globalSpeak(
   }
 
   try {
-    const res = await fetch("/api/youdao/tts", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        text,
-        voiceName: youdaoVoice,
-        speed: s.rate,
-        volume: s.volume,
-      }),
+    // 统一走 lib/tts-client：短文本 GET（响应带 Cache-Control，同一句
+    // 当天内浏览器零请求），长文本自动回退 POST，调用方无感。
+    const blob = await fetchTtsAudio({
+      text,
+      voiceName: youdaoVoice,
+      speed: s.rate,
+      volume: s.volume,
     })
-    if (!res.ok) throw new Error(`HTTP ${res.status}`)
-    const blob = await res.blob()
     // 期间又有人要念别的内容：这次丢弃。不加这道判断，先发后到的请求会把
     // 后发的那一句盖掉（进练习页会先后触发两次朗读）
     if (mySeq !== speakSeq) return false

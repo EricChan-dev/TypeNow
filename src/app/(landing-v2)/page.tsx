@@ -7,6 +7,7 @@ import { AppWindow } from "@/components/landing-v2/AppWindow"
 import { ModeShot } from "@/components/landing-v2/ModeShot"
 import { BRAND, brandLockupWithEn } from "@/lib/brand"
 import { COURSE_CATEGORIES } from "@/types/course"
+import { FREE_TRIAL_SENTENCES } from "@/lib/free-trial"
 
 /**
  * 落地页 v2 —— 方案 08「应用即首页」。
@@ -225,7 +226,7 @@ export default function LandingV2Page() {
                 </div>
                 <div className="ticks">
                   <span className="tick">
-                    <i>✓</i>基础课程永久免费
+                    <i>✓</i>每门课程免费试学 {FREE_TRIAL_SENTENCES} 句
                   </span>
                   <span className="tick">
                     <i>✓</i>无需配置即刻上手
@@ -382,7 +383,7 @@ export default function LandingV2Page() {
                   无需下载安装，打开网页即刻开启练习。每天 15 分钟，体验轻松掌握地道英语的乐趣。
                 </p>
                 <div className="end-tags">
-                  <span className="eyebrow">✓ 基础课程永久免费</span>
+                  <span className="eyebrow">✓ 每门课程免费试学 {FREE_TRIAL_SENTENCES} 句</span>
                   <span className="eyebrow">✓ 30 秒免注册上手</span>
                   <span className="eyebrow">✓ 多端全平台适配</span>
                 </div>

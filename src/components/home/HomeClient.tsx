@@ -478,9 +478,15 @@ function TrialBanner({ onClaim, claiming }: { onClaim: () => void; claiming: boo
           <Crown />
         </div>
         <div>
-          <h3>免费体验畅学版特权</h3>
-          {/* 天数取自 lib/trial-days（唯一事实源），不要写死 */}
-          <p>您拥有 1 次获取 {TRIAL_DAYS} 天畅学版的机会，立即解锁「{TRIAL_DAYS} 天无限练习时长」</p>
+          <h3>免费领取体验会员</h3>
+          {/* 天数取自 lib/trial-days（唯一事实源），不要写死。措辞用「体验会员」——
+              全站统一叫法（WelcomeTrialModal / DictationPractice 同口径）。
+              这里曾把试用写成付费档的名字、并虚标一项代码里不存在的权益；
+              会员的真实价值是解锁全部课程 + 各项每日额度。 */}
+          <p>
+            您拥有 1 次领取 {TRIAL_DAYS} 天体验会员的机会，解锁全部课程与跟读评分、AI 私教、
+            AI 讲解的会员每日额度
+          </p>
         </div>
       </div>
       <div className="trial-action">
@@ -882,7 +888,7 @@ export function HomeClient() {
       const res = await fetch("/api/trial/claim", { method: "POST" })
       const data = await res.json()
       if (res.ok && data.success) {
-        toast.success(`已解锁 ${data.days ?? TRIAL_DAYS} 天畅学版特权`)
+        toast.success(`已领取 ${data.days ?? TRIAL_DAYS} 天体验会员`)
         fetchMe()
         return
       }

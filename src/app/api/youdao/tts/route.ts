@@ -21,32 +21,42 @@ import { checkRateLimit, getClientIP } from "@/lib/rate-limit"
 const MAX_TTS_PER_USER_HOUR = 120
 const MAX_TTS_PER_IP_HOUR = 300
 
+/**
+ * GET 的文本长度上限。
+ *
+ * GET 的动机是让浏览器能缓存合成结果（POST 响应浏览器一律不缓存），
+ * 而 URL 长度没有协议上限、只有各种中间件的软上限 —— 把文本压在
+ * 512 字符内，整条 URL 最坏（CJK 逐字转义 3 倍）约 1.6K，远低于
+ * 所有已知实现的风险线。课程句子最长也就两三百字符；超限的长文本
+ * （整段文章朗读）由客户端回退 POST。客户端的同一上限见 lib/tts-client.ts
+ * —— 两处必须同步改。
+ */
+const GET_MAX_TEXT_CHARS = 512
+
 function truncateInput(q: string): string {
   if (q.length <= 20) return q
   return q.substring(0, 10) + q.length + q.substring(q.length - 10)
 }
 
-export async function POST(request: Request) {
-  const session = await getSession()
-  if (!session) {
-    return NextResponse.json({ error: "未登录" }, { status: 401 })
-  }
-  let body: { text?: string; voiceName?: string; speed?: number; volume?: number }
-  try {
-    body = await request.json()
-  } catch {
-    return NextResponse.json({ error: "请求格式错误" }, { status: 400 })
-  }
+interface TtsParams {
+  text: string
+  voice: string
+  spd: string
+  vol: string
+}
 
-  const { text, voiceName, speed, volume } = body
-
-  if (!text || text.length > 2048) {
-    return NextResponse.json({ error: "文本不能为空且不超过2048字符" }, { status: 400 })
-  }
-
-  const voice = voiceName || "youxiaomei"
-  const spd = speed?.toString() || "1"
-  const vol = volume?.toString() || "1.00"
+/**
+ * GET 与 POST 的共用主体。
+ *
+ * 2026-10 前只有 POST：调用方每次朗读都发一个请求，浏览器对 POST 响应
+ * 一律不缓存，哪怕服务端 tts_cache 命中了也一样要跑一趟网络。拆出 GET 后：
+ *   · 命中缓存 / 合成成功的响应都带 `Cache-Control: public, max-age=86400`，
+ *     浏览器当天内对同一句话 + 同参数的重复朗读**零请求**（翻译软件同款手法）；
+ *   · POST 保留（超长文本 / 程序化调用），逻辑与 GET 完全一致。
+ * 两者共用 synthesize，差异只在参数从哪来 —— 防止将来只改一边。
+ */
+async function synthesize(request: Request, params: TtsParams, userId: string): Promise<Response> {
+  const { text, voice, spd, vol } = params
 
   const cacheKey = createHash("sha256")
     .update(text + voice + spd + vol)
@@ -83,7 +93,7 @@ export async function POST(request: Request) {
   // 也刻意放在 key 检查之后：没配 key 时根本没产生调用，不该扣用户额度。
   const userLimit = checkRateLimit(
     "youdao-tts-user",
-    session.userId,
+    userId,
     MAX_TTS_PER_USER_HOUR,
     3600_000,
   )
@@ -164,4 +174,68 @@ export async function POST(request: Request) {
       "Cache-Control": "public, max-age=86400",
     },
   })
+}
+
+/**
+ * GET /api/youdao/tts?text=...&voice=...&spd=...&vol=...
+ *
+ * 可被浏览器缓存的合成入口（动词 = 幂等读取语义）。query 参数沿用有道侧
+ * 的简写（voice/spd/vol），URL 里短一点是一点；缺省值与 POST 完全一致。
+ */
+export async function GET(request: Request) {
+  const session = await getSession()
+  if (!session) {
+    return NextResponse.json({ error: "未登录" }, { status: 401 })
+  }
+
+  const url = new URL(request.url)
+  const text = url.searchParams.get("text") || ""
+
+  if (!text || text.length > GET_MAX_TEXT_CHARS) {
+    return NextResponse.json(
+      { error: `文本不能为空且不超过${GET_MAX_TEXT_CHARS}字符（更长文本请走 POST）` },
+      { status: 400 },
+    )
+  }
+
+  return synthesize(
+    request,
+    {
+      text,
+      voice: url.searchParams.get("voice") || "youxiaomei",
+      spd: url.searchParams.get("spd") || "1",
+      vol: url.searchParams.get("vol") || "1.00",
+    },
+    session.userId,
+  )
+}
+
+export async function POST(request: Request) {
+  const session = await getSession()
+  if (!session) {
+    return NextResponse.json({ error: "未登录" }, { status: 401 })
+  }
+  let body: { text?: string; voiceName?: string; speed?: number; volume?: number }
+  try {
+    body = await request.json()
+  } catch {
+    return NextResponse.json({ error: "请求格式错误" }, { status: 400 })
+  }
+
+  const { text, voiceName, speed, volume } = body
+
+  if (!text || text.length > 2048) {
+    return NextResponse.json({ error: "文本不能为空且不超过2048字符" }, { status: 400 })
+  }
+
+  return synthesize(
+    request,
+    {
+      text,
+      voice: voiceName || "youxiaomei",
+      spd: speed?.toString() || "1",
+      vol: volume?.toString() || "1.00",
+    },
+    session.userId,
+  )
 }

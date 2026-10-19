@@ -113,8 +113,9 @@ export default function CourseDetailPage() {
       const res = await fetch("/api/admin/upload/image", { method: "POST", body: fd })
       const json = await res.json()
       if (!res.ok) throw new Error(json.error)
-      setCoverDataUrl(json.dataUrl)
-      editForm.setFieldValue("cover_url", json.dataUrl)
+      // 2026-10 起接口返回 { url }（内容寻址文件路径），不再是 base64 dataURL。
+      setCoverDataUrl(json.url)
+      editForm.setFieldValue("cover_url", json.url)
     } catch (err) {
       message.error(err instanceof Error ? err.message : "上传失败")
     } finally {
@@ -146,10 +147,15 @@ export default function CourseDetailPage() {
         body: JSON.stringify({
           title: values.title,
           description: values.description || null,
-          cover_url: coverDataUrl ?? course?.coverUrl ?? null,
-          category_key: values.category_key || null,
-          sub_category_key: values.sub_category_key || null,
-          source_name: values.source_name || "官方",
+          // 修复（2026-10，随封面接口改造一并）：这里原来发的是 snake_case
+          // （cover_url/category_key/…），而 PUT /api/admin/courses/[id] 解构的
+          // 是 camelCase —— 结果这个弹窗除了标题和简介，其它字段（含封面）
+          // 从来就没保存成功过。列表页的编辑弹窗（admin/courses/page.tsx）
+          // 一直是对的，这边对齐它。
+          coverUrl: coverDataUrl ?? course?.coverUrl ?? null,
+          categoryKey: values.category_key || null,
+          subCategoryKey: values.sub_category_key || null,
+          sourceName: values.source_name || "官方",
         }),
       })
       if (!res.ok) throw new Error("保存失败")

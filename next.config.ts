@@ -105,6 +105,32 @@ const nextConfig: NextConfig = {
           { key: "Cache-Control", value: "public, max-age=0, must-revalidate" },
         ],
       },
+      /**
+       * ── 静态图片的浏览器缓存（2026-10 一档性能优化）────────────────────────────
+       *
+       * 这两条必须放在上面通用规则**之后**：Next 对同一个头是后面的规则覆盖
+       * 前面的（见上），通用规则会把所有非 _next 路径压成 must-revalidate。
+       *
+       * `/images/*`（课程封面 /images/courses/<课程id>.webp、品牌图）：
+       * 课程封面是**稳定路径**——gen 脚本会原地重新生成同一文件名，
+       * 所以不能 immutable（immutable 会让重生成的封面在用户浏览器里卡住一年）；
+       * 一天新鲜 + 7 天 SWR 已把重复访问挡在浏览器本地，改图最多滞后一天可见。
+       *
+       * `/uploads/*`（后台上传的封面落盘目录，见 /api/admin/upload/image）：
+       * 文件名 = 内容 sha256，内容变 ⇒ 名字变，可以放心 immutable。
+       */
+      {
+        source: "/images/:path*",
+        headers: [
+          { key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" },
+        ],
+      },
+      {
+        source: "/uploads/:path*",
+        headers: [
+          { key: "Cache-Control", value: "public, max-age=31536000, immutable" },
+        ],
+      },
     ]
   },
 }

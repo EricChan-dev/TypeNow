@@ -99,8 +99,9 @@ export default function CoursesList() {
       const res = await fetch("/api/admin/upload/image", { method: "POST", body: fd })
       const json = await res.json()
       if (!res.ok) throw new Error(json.error)
-      setCoverDataUrl(json.dataUrl)
-      editForm.setFieldValue("cover_url", json.dataUrl)
+      // 2026-10 起接口返回 { url }（内容寻址文件路径），不再是 base64 dataURL。
+      setCoverDataUrl(json.url)
+      editForm.setFieldValue("cover_url", json.url)
     } catch (err) {
       msg.error(err instanceof Error ? err.message : "上传失败")
     } finally {

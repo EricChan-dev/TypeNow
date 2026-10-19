@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { BookText, Loader2, Trash2, Volume2, ChevronDown, ChevronRight } from "lucide-react"
 import { toast } from "sonner"
+import { fetchTtsAudio } from "@/lib/tts-client"
 
 interface WordbookRow {
   id: string
@@ -80,14 +81,8 @@ export function WordbookClient() {
     if (speaking) return
     setSpeaking(word)
     try {
-      const res = await fetch("/api/youdao/tts", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: word }),
-      })
-      if (!res.ok) throw new Error()
-      const buf = await res.arrayBuffer()
-      const blob = new Blob([buf], { type: "audio/mpeg" })
+      // 单词必然是短文本 → GET（响应带 Cache-Control，同一个词的重听零请求）
+      const blob = await fetchTtsAudio({ text: word })
       const url = URL.createObjectURL(blob)
       if (audioRef.current) audioRef.current.pause()
       const audio = new Audio(url)

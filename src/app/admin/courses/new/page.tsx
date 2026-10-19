@@ -33,8 +33,10 @@ export default function CourseNew() {
       const res = await fetch("/api/admin/upload/image", { method: "POST", body: fd })
       const json = await res.json()
       if (!res.ok) throw new Error(json.error)
-      setCoverDataUrl(json.dataUrl)
-      form.setFieldValue("cover_url", json.dataUrl)
+      // 2026-10 起接口返回 { url }（内容寻址文件路径），不再是 base64 dataURL ——
+      // cover_url 只存几十字节的路径，详情/列表不再被 MB 级字符串拖累。
+      setCoverDataUrl(json.url)
+      form.setFieldValue("cover_url", json.url)
       message.success("封面上传成功")
     } catch (err) {
       message.error(err instanceof Error ? err.message : "上传失败")

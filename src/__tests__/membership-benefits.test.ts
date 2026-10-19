@@ -467,4 +467,28 @@ describe("接口与文案同源（防漂移的核心）", () => {
     expect(src).toContain("bucket.windowMs")
     expect(src).not.toMatch(/filter\(\(t\) => now - t < 3600_000\)/)
   })
+
+  it("落地页不再宣称「基础课程永久免费」，免费口径引用 FREE_TRIAL_SENTENCES", () => {
+    // 2026-10 文案对齐（任务 2 发现的漂移）：免费档的真实口径是「每门课程试学
+    // FREE_TRIAL_SENTENCES 句」（lib/free-trial.ts），不是「基础课程永久免费」。
+    // 数字必须从常量插值 —— 下次调免费额度时落地页自动跟上。
+    for (const p of [
+      "src/app/(landing-v2)/page.tsx",
+      "src/app/(landing)/classic/page.tsx",
+    ]) {
+      const src = read(p)
+      expect(src).not.toContain("基础课程永久免费")
+      expect(src).toContain("FREE_TRIAL_SENTENCES")
+    }
+  })
+
+  it("试用 banner 用「体验会员」口径，不再借用付费档名字或虚标权益", () => {
+    // HomeClient 的试用横幅曾写成「畅学版」（撞了付费档的名字）和
+    // 「无限练习时长」（代码里不存在的权益）。统一为 WelcomeTrialModal 的
+    // 「体验会员」口径；价值表述 = 解锁全部课程 + 各项每日额度。
+    const src = read("src/components/home/HomeClient.tsx")
+    expect(src).not.toContain("无限练习时长")
+    expect(src).not.toContain("畅学版特权")
+    expect(src).toContain("体验会员")
+  })
 })
