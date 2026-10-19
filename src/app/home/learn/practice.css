@@ -7340,6 +7340,13 @@
     border-color: rgba(255, 255, 255, 0.4);
     background: rgba(255, 255, 255, 0.05);
 }
+.practice-shell .explain-toggle-btn[disabled],
+.practice-shell .explain-toggle-btn[disabled]:hover {
+    color: rgba(255, 255, 255, 0.25);
+    border-color: rgba(255, 255, 255, 0.06);
+    background: transparent;
+    cursor: not-allowed;
+}
 .practice-shell .explain-body {
     margin-top: 12px;
     padding: 16px 18px;
@@ -7401,6 +7408,13 @@
     color: var(--neon-cyan);
     background: rgba(0, 0, 0, 0.05);
     border-color: var(--neon-cyan);
+}
+.practice-shell[data-theme="light"] .explain-toggle-btn[disabled],
+.practice-shell[data-theme="light"] .explain-toggle-btn[disabled]:hover {
+    color: #cbd5e1;
+    border-color: rgba(0, 0, 0, 0.08);
+    background: transparent;
+    cursor: not-allowed;
 }
 .practice-shell[data-theme="light"] .explain-body {
     border-color: rgba(0, 0, 0, 0.08);

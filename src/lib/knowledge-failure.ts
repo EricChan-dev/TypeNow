@@ -44,7 +44,8 @@ function hasUnconfiguredCode(payload: unknown): boolean {
   return (payload as { code?: unknown }).code === KNOWLEDGE_UNCONFIGURED_CODE
 }
 
-function hasQuotaCode(payload: unknown): boolean {
+/** 供调用方识别「额度用尽」响应（组件据此置灰按钮），与分支判定共用同一实现 */
+export function hasQuotaCode(payload: unknown): boolean {
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) return false
   return (payload as { code?: unknown }).code === KNOWLEDGE_QUOTA_CODE
 }

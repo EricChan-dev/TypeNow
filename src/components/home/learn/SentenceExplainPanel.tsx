@@ -4,8 +4,14 @@ import { useCallback, useState } from "react"
 import { Sparkles } from "lucide-react"
 import { toast } from "sonner"
 import type { SentenceKnowledge } from "@/types/course"
-import { describeKnowledgeFailure } from "@/lib/knowledge-failure"
-import { EXPLAIN_FIELDS, LOADING_COPY } from "@/lib/sentence-explain"
+import { describeKnowledgeFailure, hasQuotaCode } from "@/lib/knowledge-failure"
+import {
+  EXPLAIN_FIELDS,
+  LOADING_COPY,
+  QUOTA_TOOLTIP,
+  isQuotaExhausted,
+  markQuotaExhausted,
+} from "@/lib/sentence-explain"
 
 /**
  * 复习屏「AI 讲解」内嵌面板。
@@ -15,6 +21,8 @@ import { EXPLAIN_FIELDS, LOADING_COPY } from "@/lib/sentence-explain"
  * 失败展示复用 describeKnowledgeFailure（与管理端同一套决策）：
  * toast 提示标题，面板内给标题+详情，canRetry 才显示重试按钮。
  * 收起再展开不重新请求；句子切换由父级 key 重新挂载来重置状态。
+ * 每日额度用尽（429 + quota_exhausted）：按钮置灰 + 原生 title 提示，
+ * 标记记在 lib 的模块级状态里，后续句子不再触发无效请求。
  */
 type PanelState =
   | { phase: "idle" }
@@ -38,6 +46,8 @@ export function SentenceExplainPanel({ english }: { english: string }) {
         signal: AbortSignal.timeout(30_000),
       })
       const body: unknown = await res.json().catch(() => null)
+      // 每日额度用尽：记录到模块级标记，置灰本句与后续所有句子的按钮
+      if (res.status === 429 && hasQuotaCode(body)) markQuotaExhausted()
       if (
         res.ok &&
         body !== null &&
@@ -68,12 +78,16 @@ export function SentenceExplainPanel({ english }: { english: string }) {
     if (next && state.phase === "idle") void fetchExplain()
   }, [open, state.phase, fetchExplain])
 
+  // 渲染期读取模块级标记：429 处理器先标记再 setState，重渲染即生效
+  const quotaGone = isQuotaExhausted()
   return (
     <div className="explain-panel">
       <button
         type="button"
         className="explain-toggle-btn"
         aria-expanded={open}
+        disabled={quotaGone}
+        title={quotaGone ? QUOTA_TOOLTIP : undefined}
         onClick={toggle}
       >
         <Sparkles size={14} aria-hidden="true" />

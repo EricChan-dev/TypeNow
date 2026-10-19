@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest"
 import { readFileSync } from "node:fs"
 import path from "node:path"
-import { EXPLAIN_FIELDS, LOADING_COPY } from "@/lib/sentence-explain"
+import {
+  EXPLAIN_FIELDS,
+  LOADING_COPY,
+  QUOTA_TOOLTIP,
+  isQuotaExhausted,
+  markQuotaExhausted,
+} from "@/lib/sentence-explain"
 import type { SentenceKnowledge } from "@/types/course"
 
 describe("sentence-explain 字段清单", () => {
@@ -99,5 +105,45 @@ describe("复习屏挂载（源码断言）", () => {
 
   it("以 sentence.id 为 key 重置每句状态", () => {
     expect(src).toContain('key={sentence.id}')
+  })
+})
+
+describe("额度置灰标记（lib 行为）", () => {
+  it("初始未置灰；标记后当日生效、跨日失效", () => {
+    expect(isQuotaExhausted()).toBe(false)
+    markQuotaExhausted()
+    expect(isQuotaExhausted()).toBe(true)
+    expect(isQuotaExhausted("1999-1-1")).toBe(false)
+  })
+})
+
+describe("额度用尽置灰（源码断言）", () => {
+  const panelSrc = readFileSync(
+    path.resolve(__dirname, "../components/home/learn/SentenceExplainPanel.tsx"),
+    "utf8",
+  )
+  const cssSrc = readFileSync(
+    path.resolve(__dirname, "../app/home/learn/practice.css"),
+    "utf8",
+  )
+
+  it("tooltip 文案与产品口径逐字一致", () => {
+    expect(QUOTA_TOOLTIP).toBe("今日讲解额度已用完")
+  })
+
+  it("429 + quota_exhausted 时记录置灰标记", () => {
+    expect(panelSrc).toContain("if (res.status === 429 && hasQuotaCode(body)) markQuotaExhausted()")
+    expect(panelSrc).toContain('hasQuotaCode } from "@/lib/knowledge-failure"')
+  })
+
+  it("按钮 disabled + 原生 title tooltip", () => {
+    expect(panelSrc).toContain("disabled={quotaGone}")
+    expect(panelSrc).toContain("title={quotaGone ? QUOTA_TOOLTIP : undefined}")
+  })
+
+  it("CSS 提供深浅两套置灰样式且禁用点击指针", () => {
+    expect(cssSrc).toContain(".practice-shell .explain-toggle-btn[disabled]")
+    expect(cssSrc).toContain('.practice-shell[data-theme="light"] .explain-toggle-btn[disabled]')
+    expect(cssSrc).toContain("cursor: not-allowed")
   })
 })

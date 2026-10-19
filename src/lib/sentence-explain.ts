@@ -19,3 +19,30 @@ export const EXPLAIN_FIELDS: Array<{ key: keyof SentenceKnowledge; label: string
 
 /** 首次实时生成的等待文案（缓存命中时一闪而过） */
 export const LOADING_COPY = "首次生成讲解中，约 5–15 秒…"
+
+
+/** 每日额度用尽后按钮的置灰 tooltip（原生 title，逐字产品口径） */
+export const QUOTA_TOOLTIP = "今日讲解额度已用完"
+
+/**
+ * 「今日额度已用尽」是用户级、全日生效的状态，而面板按句用 key 重新挂载，
+ * 所以标记放模块级单例：同一页面内所有句子共享，刷新页面后由下一次
+ * 429 重新发现。跨天自动失效（按本地日期比对，不依赖服务端时间）。
+ */
+let quotaFlag = false
+let quotaDayKey = ""
+
+function dayKey(d = new Date()): string {
+  return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`
+}
+
+/** 收到 429 + quota_exhausted 时调用，记录今日额度已用尽 */
+export function markQuotaExhausted(): void {
+  quotaFlag = true
+  quotaDayKey = dayKey()
+}
+
+/** 按钮是否应置灰（默认按今天比对；测试可注入任意日期键） */
+export function isQuotaExhausted(today = dayKey()): boolean {
+  return quotaFlag && quotaDayKey === today
+}
