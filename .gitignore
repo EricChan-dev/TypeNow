@@ -142,3 +142,6 @@ docs/cover-audit-ranking-*.tsv
 
 # pnpm 的本地内容寻址仓库（本机 975MB，纯粹是依赖缓存，绝不能入库）
 .pnpm-store/
+
+# 哇学社课程抓取样本（竞品内容，含第三方句子语料），本地留存，不入库
+docs/waxueshe-xingrong-course.json

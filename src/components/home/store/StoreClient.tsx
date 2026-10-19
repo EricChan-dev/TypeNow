@@ -98,7 +98,7 @@ export function StoreClient() {
   const [searchQuery, setSearchQuery] = useState("")
   const [activeMainTab, setActiveMainTab] = useState("all")
   const [activeSubTab, setActiveSubTab] = useState<string | null>(null)
-  const [sortMode, setSortMode] = useState<SortMode>("latest")
+  const [sortMode, setSortMode] = useState<SortMode>("most_used")
 
   const [courses, setCourses] = useState<Course[]>([])
   const [totalCount, setTotalCount] = useState(0)

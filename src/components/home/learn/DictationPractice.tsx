@@ -4445,7 +4445,7 @@ function ReviewScreen({
               领取 {TRIAL_DAYS} 天体验会员
             </button>
           ) : (
-            <a className="skip-fragment-btn" href="/pricing?reason=learn">
+            <a className="skip-fragment-btn" href="/home/membership">
               继续学习完整课程
             </a>
           )}

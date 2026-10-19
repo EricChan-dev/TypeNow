@@ -144,7 +144,7 @@ export function ExpiryWarningModal({ memberTier, proExpires }: Props) {
             稍后再说
           </button>
           <Link
-            href="/pricing"
+            href="/home/membership"
             onClick={dismiss}
             className="py-4 text-sm font-bold text-black bg-amber-500 hover:bg-amber-400 transition-colors text-center"
           >

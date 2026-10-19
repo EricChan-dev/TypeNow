@@ -10,6 +10,7 @@ import {
 } from "@/lib/db/schema"
 import { getSession } from "@/lib/auth/session"
 import { aliveCourse, aliveLesson, aliveSentence } from "@/lib/soft-delete"
+import { courseSearchCondition } from "@/lib/course-query"
 import { and, eq, inArray, sql } from "drizzle-orm"
 
 /**
@@ -30,10 +31,18 @@ import { and, eq, inArray, sql } from "drizzle-orm"
  * 直接写进这一列。一旦有人用后台传几张封面，全量拉取立刻变成 MB 级载荷。
  * 把过滤搬到服务端既是修 bug，也是去掉这个隐患。
  */
-export async function GET() {
+export async function GET(request: Request) {
   const session = await getSession()
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   if (!db) return NextResponse.json({ error: "DB not configured" }, { status: 500 })
+
+  // ── 分页 / 搜索参数(与 /api/courses/list 同名同语义)────────────────────────
+  // current:页码,从 1 起;pageSize:每页条数(默认 12,夹在 1-50);
+  // search:按课程标题模糊匹配(复用广场的 courseSearchCondition,带 LIKE 转义)。
+  const { searchParams } = new URL(request.url)
+  const current = Math.max(1, Number.parseInt(searchParams.get("current") ?? "1", 10) || 1)
+  const pageSize = Math.min(50, Math.max(1, Number.parseInt(searchParams.get("pageSize") ?? "12", 10) || 12))
+  const search = searchParams.get("search")?.trim() ?? ""
 
   const [acquired, progress] = await Promise.all([
     db
@@ -64,7 +73,15 @@ export async function GET() {
     db
       .select()
       .from(courses)
-      .where(and(inArray(courses.id, ids), eq(courses.isPublished, 1), aliveCourse)),
+      .where(
+        and(
+          inArray(courses.id, ids),
+          eq(courses.isPublished, 1),
+          aliveCourse,
+          // 搜索:标题模糊匹配,复用广场的 courseSearchCondition(已做 LIKE 通配符转义)
+          ...(search ? [courseSearchCondition(search)] : []),
+        ),
+      ),
 
     // aliveLesson 不能省：软删除模块顶部写明「所有读这三张表的地方都必须带上
     // 对应的 aliveXxx 谓词」，否则已下架的课时会被算进「N 课」里
@@ -117,23 +134,37 @@ export async function GET() {
   const sentenceMap = new Map(sentenceCounts.map((r) => [r.courseId, Number(r.n)]))
   const completedMap = new Map(completedCounts.map((r) => [r.courseId, Number(r.n)]))
 
-  const data = rows
-    .map((course) => ({
-      ...course,
-      stats: {
-        lessonCount: lessonMap.get(course.id) ?? 0,
-        sentenceCount: sentenceMap.get(course.id) ?? 0,
-        completedLessons: completedMap.get(course.id) ?? 0,
-      },
-      /**
-       * 上次练习时间，供卡片上的「X 前学过」徽标用。
-       * 此前这个徽标由「localStorage + /api/user/progress」两个来源合并而成，
-       * 换设备就丢 —— 服务端本来就知道，直接给出来即可。
-       * 已获取但从未练习过的课为 null。
-       */
-      lastStudiedAt: lastStudiedIso.get(course.id) ?? null,
-    }))
-    .sort((a, b) => (lastStudied.get(b.id) ?? 0) - (lastStudied.get(a.id) ?? 0))
+  const data = rows.map((course) => ({
+    ...course,
+    stats: {
+      lessonCount: lessonMap.get(course.id) ?? 0,
+      sentenceCount: sentenceMap.get(course.id) ?? 0,
+      completedLessons: completedMap.get(course.id) ?? 0,
+    },
+    /**
+     * 上次练习时间，供卡片上的「X 前学过」徽标用。
+     * 此前这个徽标由「localStorage + /api/user/progress」两个来源合并而成，
+     * 换设备就丢 —— 服务端本来就知道，直接给出来即可。
+     * 已获取但从未练习过的课为 null。
+     */
+    lastStudiedAt: lastStudiedIso.get(course.id) ?? null,
+  }))
 
-  return NextResponse.json({ data })
+  // ── 排序:未学习完的排最前 ──────────────────────────────────────────────────
+  // 「学完」= 有课时且完成课时数 ≥ 总课时(0 课时的课永远算未学完,不沉底);
+  // 组内按上次学习时间倒序(从未练过的当 0 排最后),再按上架时间兜底保证稳定。
+  const finished = (c: { stats: { lessonCount: number; completedLessons: number } }) =>
+    c.stats.lessonCount > 0 && c.stats.completedLessons >= c.stats.lessonCount
+  data.sort((a, b) => {
+    const fa = finished(a) ? 1 : 0
+    const fb = finished(b) ? 1 : 0
+    if (fa !== fb) return fa - fb
+    const byStudy = (lastStudied.get(b.id) ?? 0) - (lastStudied.get(a.id) ?? 0)
+    if (byStudy !== 0) return byStudy
+    return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+  })
+
+  const total = data.length
+  const start = (current - 1) * pageSize
+  return NextResponse.json({ data: data.slice(start, start + pageSize), total, current, pageSize })
 }

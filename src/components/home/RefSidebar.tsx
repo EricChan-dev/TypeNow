@@ -103,16 +103,18 @@ export function RefSidebar({
           字标在折叠态隐藏（文字会被 is-collapsed 规则连同导航标签一起收起）。 */}
       <div className="ref-logo">
         {/* 与落地页同款结构（m00699）：icon.png 原比例 + font-brand 字标。
-            gap 10px；侧栏 200px（m00826）内容宽 168px，90+10+64≈164 放得下。 */}
+            gap 10px；侧栏 200px（m00826）内容宽 168px，60+10+64≈134 放得下。 */}
         <Link href="/home" style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
           {/* 侧边栏 logo 在首屏内，且是 Next 判定出的 LCP 元素。默认 lazy
               会让它晚一步才请求，既拖慢 LCP 也会触发
               「Image ... detected as the Largest Contentful Paint (LCP)」警告，
               故显式 eager。m00858：源图换成紧裁版（同
               brand/web-logo/png/icon-tight.png，512×343）——旧方形图上下 39%
-              是空白，72px 盒里猫只有 ~44px 高；现在 60px 盒高即 60px 猫高，
-              宽 90 = 60×1.494 跟随源图宽高比（属性比≈实际比，防拉伸）。 */}
-          <Image src="/brand/icon.png" alt={BRAND.nameZh} width={90} height={60} loading="eager" />
+              是空白，72px 盒里猫只有 ~44px 高；当时 60px 盒高即 60px 猫高，
+              宽 90 = 60×1.494 跟随源图宽高比（属性比≈实际比，防拉伸）。
+              m01319：用户要求整个 logo 缩小 1/3 → 盒高 40、宽 60 = 40×1.5，
+              比例不变。 */}
+          <Image src="/brand/icon.png" alt={BRAND.nameZh} width={60} height={40} loading="eager" />
           {/* 字标与落地页同款排版：leading-none + tracking-tight（站酷快乐体）。
               字号固定在 22px 落地页档 —— m00784 用户纠正：连着两轮「大点」
               只该放大图标，字标不跟着涨。颜色沿用侧栏主题变量，不硬编码。 */}

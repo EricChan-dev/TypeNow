@@ -332,15 +332,15 @@ describe("事实源本身", () => {
     // 同日搬进 (landing) 路由组）：
     // 首页改版后不再展示会员价格与额度（价格统一去 /pricing），
     // 所以它不再 import 这个模块是**预期行为**，不是漂移。
-    // 但"额度文案必须有人真的渲染"这条约束不能因此失效 —— 于是把首页换成
-    // 真正把额度数字写进用户可见文案的两个位置：价格页的权益清单（PricingClient）
-    // 与 AI 助手浮窗的额度用尽提示（AiChatWidget，渲染 FREE_AI_CHAT_PER_DAY）。
+    // 后来 /pricing 价格页下线（购买统一收进 App 内的 /home/membership），
+    // PricingClient 一并删除 —— 清单换成接棒的会员页（MembershipPlans，
+    // 渲染 FREE_AI_* 额度常量）与 AI 助手浮窗的额度用尽提示
+    // （AiChatWidget，渲染 FREE_AI_CHAT_PER_DAY）。
     // 后端路由（chat/analyze/evaluate）也消费这些常量，但它们是报错文案，
     // 这里只钉住浏览器里能看到的界面。
     for (const p of [
-      "src/components/pricing/PricingClient.tsx",
+      "src/app/home/membership/MembershipPlans.tsx",
       "src/components/layout/AiChatWidget.tsx",
-      "src/app/(public)/pricing/page.tsx",
     ]) {
       expect(read(p)).toContain("membership-benefits")
     }
@@ -353,7 +353,8 @@ describe("事实源本身", () => {
       /export\s+(const|type|interface)\s+PARTNER_BENEFITS/,
     )
     for (const p of [
-      "src/components/pricing/PricingClient.tsx",
+      // （/pricing 价格页下线时，PricingClient 与 (public)/pricing/page.tsx
+      // 随之删除，从这份盯梢清单移除。）
  // 2026-10-08：落地页搬进 (landing) 路由组（该路由组自带顶栏/页脚，
       // 与 (public)/layout.tsx 的 Navbar+Footer 冲突）。被盯住的仍是首页本身。
       //
@@ -362,7 +363,6 @@ describe("事实源本身", () => {
       // 保留下来的旧页面里可能被重新引入的旧名字。
       "src/app/(landing-v2)/page.tsx",
       "src/app/(landing)/classic/page.tsx",
-      "src/app/(public)/pricing/page.tsx",
     ]) {
       expect(read(p)).not.toContain("PARTNER_BENEFITS")
     }

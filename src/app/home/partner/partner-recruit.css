@@ -170,7 +170,7 @@
     /* 底部CTA */
     .home-ref-shell .bottom-cta {
         text-align: center;
-        padding: 80px 0 60px;
+        padding: 80px 40px 60px;
     }
     .home-ref-shell .btn-massive {
         display: inline-flex;
@@ -564,6 +564,85 @@
         background: #eff6ff; display: flex; align-items: center; justify-content: center;
     }
     .home-ref-shell .brand-visual svg { width: 120px; height: 120px; color: #2563eb; }
+
+    /* =========================================
+    ⚠️ 区段骨架的桌面基础规则（移植时漏掉的另一批行内样式）。
+
+    .story-section / .story-title / .audience-block / .aud-left / .aud-right /
+    .channel-grid / .flow-card / .channel-body h4 这批类只在下方 @media 块里
+    出现过，桌面端一条规则都没有 —— 原站这些区块的外观写在行内 style 上，
+    移植时只搬了移动端覆盖，基础值丢了。后果是桌面端整页塌掉：
+    区块零内边距贴着白岛边缘、标题被 Tailwind preflight 重置成 16px 正文、
+    flow-card 没有卡片盒、audience/channel 的两栏布局塌成单列竖排。
+
+    下面的数值是按两条线索反推的：① @media 覆盖里保留的值
+    （如 .story-section 移动端 35px 20px、.aud-right padding:20px、
+    .product-trust-section 顶部 45px!important —— 说明桌面顶部内边距 ≥45px）；
+    ② 本文件既有卡片的设计语言（#e2e8f0 边、16-24px 圆角、40-60px 内边距、
+    #f8fafc 面板底）。若与原站有像素级出入，以设计意图为准。
+       ========================================= */
+
+    /* 区段骨架：统一内边距 + 区块标题 */
+    .home-ref-shell .story-section {
+        padding: 50px 60px;
+    }
+    .home-ref-shell .story-title {
+        font-size: 32px;
+        font-weight: 800;
+        color: #0f172a;
+        text-align: center;
+        margin-bottom: 30px;
+    }
+
+    /* 「为什么值得分享」卡片盒（此前只有 :hover 与移动端规则） */
+    .home-ref-shell .flow-card {
+        display: flex;
+        align-items: center;
+        gap: 20px;
+        padding: 25px 30px;
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 16px;
+    }
+
+    /* 「谁适合参与」左文右卡两栏 */
+    .home-ref-shell .audience-block {
+        display: flex;
+        align-items: stretch;
+        gap: 40px;
+    }
+    .home-ref-shell .aud-left {
+        width: 320px;
+        flex: none;
+        padding: 30px 25px;
+    }
+    .home-ref-shell .aud-right {
+        flex: 1;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 15px;
+        padding: 20px;
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 24px;
+    }
+
+    /* 「分享渠道」两栏矩阵（channel-box 的徽标绝对定位 top:-14px，
+       需要足够的行/列间距才不会被裁到） */
+    .home-ref-shell .channel-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 25px;
+    }
+    .home-ref-shell .channel-body h4 {
+        font-size: 20px;
+        font-weight: 700;
+        color: #0f172a;
+        margin-bottom: 12px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+    }
 
     /* =========================================
        📱 移动端响应式适配 (Mobile Responsiveness)

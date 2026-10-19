@@ -122,12 +122,10 @@ export default function LandingPage() {
 
             {/* 右侧行动按钮 */}
             <div className="flex items-center gap-3">
-              <Link
-                href="/login"
-                className="text-sm font-semibold text-slate-600 hover:text-blue-600 px-3.5 py-2 transition-colors"
-              >
+              {/* 登录入口按登录态分流：已登录 → /home，未登录 → /login（AuthLink 默认值）。 */}
+              <AuthLink className="text-sm font-semibold text-slate-600 hover:text-blue-600 px-3.5 py-2 transition-colors">
                 登录
-              </Link>
+              </AuthLink>
               <AuthLink className="inline-flex items-center justify-center text-sm font-bold text-white bg-blue-600 hover:bg-blue-700 active:scale-95 px-5 py-2.5 rounded-full shadow-md shadow-blue-500/25 transition-all">
                 免费开始
                 <svg className="w-4 h-4 ml-1.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">

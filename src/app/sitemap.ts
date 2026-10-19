@@ -35,7 +35,8 @@ export default function sitemap(): MetadataRoute.Sitemap {
    */
   return [
     { url: `${SITE_URL}/`, changeFrequency: "weekly", priority: 1 },
-    { url: `${SITE_URL}/pricing`, changeFrequency: "weekly", priority: 0.8 },
+    // /pricing 已下线（308 到 /home/membership，而 /home 在 robots 里 Disallow）。
+    // 不再列进 sitemap：给爬虫一个重定向 URL 只会白爬一趟，目标页又是登录墙。
     // 功能介绍是转化路径上的关键页（用户在决定要不要付费前会找"到底能做什么"），
     // 更新日志则是新站向爬虫证明"站点还活着"的信号，故都给到中等偏上优先级。
     { url: `${SITE_URL}/features`, changeFrequency: "monthly", priority: 0.7 },

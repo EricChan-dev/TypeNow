@@ -172,6 +172,10 @@ describe("页面接线", () => {
     // 线上可访问，所以**都对** metadata 有要求，别只盯一个。
     expect(read("src/app/(landing-v2)/page.tsx")).toContain("export const metadata")
     expect(read("src/app/(landing)/classic/page.tsx")).toContain("export const metadata")
-    expect(read("src/app/(public)/pricing/page.tsx")).toContain("export const metadata")
+    // 2026-10-19：/pricing 价格页下线（购买统一收进 /home/membership）。
+    // 页面文件必须不存在，旧链接由 next.config 的 308 重定向兜底 ——
+    // 两头都要守：文件复活了说明有人把旧价格页带回来了；重定向丢了说明旧链路会 404。
+    expect(fs.existsSync("src/app/(public)/pricing/page.tsx")).toBe(false)
+    expect(read("next.config.ts")).toContain('source: "/pricing"')
   })
 })

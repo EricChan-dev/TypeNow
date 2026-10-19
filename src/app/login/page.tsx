@@ -1,9 +1,13 @@
 import { Suspense } from "react"
 import Image from "next/image"
+import { redirect } from "next/navigation"
 import { LoginForm } from "@/components/auth/LoginForm"
 import { LoginBanner } from "@/components/auth/LoginBanner"
 import { LoginSupportLinks } from "@/components/auth/LoginSupportLinks"
 import { BRAND, brandLockupWithEn } from "@/lib/brand"
+import { getUser } from "@/app/actions/auth"
+import { isDevBypassSession } from "@/lib/auth/session"
+import { needsPhoneBinding } from "@/lib/phone-gate"
 
 /**
  * 登录页。
@@ -18,7 +22,34 @@ import { BRAND, brandLockupWithEn } from "@/lib/brand"
  *
  * 左栏轮播在 LoginBanner 里（客户端组件，3s 自动切换）。
  */
-export default function LoginPage() {
+/**
+ * 会话探测：返回「是否为可正常使用的已登录会话」（已登录且不需要绑手机号）。
+ *
+ * 注意这里**不能直接调 redirect()**：redirect 靠抛 NEXT_REDIRECT 实现跳转，
+ * 一旦被本函数的 try/catch 吞掉，跳转就会静默失效（首轮探针实测踩过：
+ * 已登录访问 /login 仍然 200 渲染表单）。所以这里只做判断，抛错交给页面顶层。
+ */
+async function hasUsableSession(): Promise<boolean> {
+  try {
+    const user = await getUser()
+    if (!user) return false
+    const mustBind = needsPhoneBinding({ phone: user.phone, devBypass: await isDevBypassSession() })
+    return !mustBind
+  } catch {
+    // 会话探测失败（如 DB 不可用）：按未登录处理，正常渲染登录页。
+    return false
+  }
+}
+
+export default async function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ bind?: string }>
+}) {
+  const { bind } = await searchParams
+  // ?bind=1 是「已登录但未绑手机号」的绑定流（home/layout.tsx 会把这类用户送到
+  // /login?bind=1，见 lib/phone-gate）——放行渲染，否则两边互相弹成死循环。
+  if (bind !== "1" && (await hasUsableSession())) redirect("/home")
   return (
     <div className="login-ref">
       <div className="login">

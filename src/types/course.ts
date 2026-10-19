@@ -113,6 +113,6 @@ export interface SentenceKnowledge {
 
 export const SORT_OPTIONS: { key: SortMode; label: string }[] = [
   { key: "latest", label: "最新发布" },
-  { key: "most_used", label: "最多使用" },
+  { key: "most_used", label: "最热门" },
   { key: "name", label: "课程名称" },
 ]

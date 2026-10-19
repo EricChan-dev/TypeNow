@@ -194,9 +194,8 @@ export default function LandingV2Page() {
             <a href="#why">为什么不一样</a>
           </nav>
           <div className="nav-act">
-            <Link href="/login" className="link-quiet">
-              登录
-            </Link>
+            {/* 登录入口也按登录态分流：已登录 → /home，未登录 → /login（AuthLink 默认值）。 */}
+            <AuthLink className="link-quiet">登录</AuthLink>
             <AuthLink className="btn btn-dark btn-sm">免费开始</AuthLink>
           </div>
         </div>

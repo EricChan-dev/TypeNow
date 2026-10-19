@@ -2,7 +2,7 @@ import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
 import { courses, lessons } from "@/lib/db/schema"
 import { aliveCourse } from "@/lib/soft-delete"
-import { eq, and, sql, desc, inArray, isNull, getTableColumns } from "drizzle-orm"
+import { eq, and, sql, desc, asc, inArray, isNull, getTableColumns, type SQL } from "drizzle-orm"
 import type { SortMode } from "@/types/course"
 import { gradesOfStage, isUngradedStage } from "@/lib/textbook-taxonomy"
 // 搜索条件与 /api/courses/counts 共用唯一实现 —— 两边必须逐字一致，
@@ -62,12 +62,17 @@ export async function GET(request: Request) {
     if (searchCondition) conditions.push(searchCondition)
     const where = and(...conditions)
 
-    let orderBy
+    // 统一用数组 + 展开传给 orderBy，次级排序键才能类型安全地表达。
+    let orderBy: SQL[]
     switch (sortMode) {
-      case "most_used": orderBy = desc(courses.usageCount); break
-      case "name": orderBy = courses.title; break
+      // 「最热门」按真实学习人数（learner_count，user/progress 每人每课 +1）排。
+      // 不用 usage_count：那是从未被任何代码累加的死字段，全 0，排序等于随机。
+      // 次级按 createdAt 破平局 —— 热门数相同的课（多数为 0）若没有稳定次序，
+      // 翻页时会出现前后页重复/漏课。
+      case "most_used": orderBy = [desc(courses.learnerCount), desc(courses.createdAt)]; break
+      case "name": orderBy = [asc(courses.title)]; break
       case "latest":
-      default: orderBy = desc(courses.createdAt); break
+      default: orderBy = [desc(courses.createdAt)]; break
     }
 
     const [rows, [{ total }]] = await Promise.all([
@@ -82,7 +87,7 @@ export async function GET(request: Request) {
         .where(where)
         .limit(pageSize)
         .offset(offset)
-        .orderBy(orderBy),
+        .orderBy(...orderBy),
       db.select({ total: sql<number>`count(*)` }).from(courses).where(where),
     ])
 

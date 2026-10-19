@@ -8,10 +8,10 @@ import {
   Flame, ChevronRight, Zap,
   Check, Loader2,
   ChevronsLeft, ChevronsRight, HelpCircle,
-  MessageCircle,
+  MessageCircle, MessageSquarePlus,
   CalendarDays, Plus, Settings, Crown, LogOut,
   Headphones, Mic, BookOpen, BookText, BookMarked,
-  ArrowRight, TrendingUp,
+  ArrowRight, TrendingUp, Share2,
 } from "lucide-react"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
@@ -19,13 +19,13 @@ import { ArchivePanel } from "@/components/home/ArchiveClient"
 import { CheckInRulesModal } from "@/components/home/CheckInRulesModal"
 import { GlobalSettingsModal } from "@/components/home/GlobalSettingsModal"
 import { WelcomeTrialModal } from "@/components/home/WelcomeTrialModal"
-import { DailyTasks } from "@/components/home/DailyTasks"
 import { PaymentSuccessModal } from "@/components/payment/PaymentSuccessModal"
 import { ContactModal } from "@/components/auth/ContactModal"
+import { FeedbackModal } from "@/components/home/FeedbackModal"
 import { PracticeTrendChart } from "@/components/home/PracticeTrendChart"
 import { signOutAction } from "@/app/actions/auth"
 import { toShanghaiDateStr } from "@/lib/practice-stats"
-import { CHECK_IN_GOAL_DEFAULT } from "@/lib/coins"
+import { CHECK_IN_GOAL_DEFAULT, COIN_SHARE } from "@/lib/coins"
 import { BRAND } from "@/lib/brand"
 import { TRIAL_DAYS } from "@/lib/trial-days"
 import type { MemberTier } from "@/lib/pricing"
@@ -233,7 +233,7 @@ function StudyCalendar({
 
 // ─── 区块：客户服务与支持（.cs-banner-compact）───────
 
-function CsBanner({ onContact }: { onContact: () => void }) {
+function CsBanner({ onContact, onFeedback }: { onContact: () => void; onFeedback: () => void }) {
   return (
     <div className="cs-banner-compact">
       <div className="cs-left">
@@ -260,6 +260,100 @@ function CsBanner({ onContact }: { onContact: () => void }) {
         <button type="button" className="cs-btn support-btn" onClick={onContact}>
           <MessageCircle />
           在线客服
+        </button>
+        {/* m01380：建议反馈 —— 复用 FeedbackModal（与侧栏/用户菜单同一组件、同一
+            /api/feedback 接口），入口按用户要求落进「客户服务与支持」区块。 */}
+        <button type="button" className="cs-btn feedback-btn" onClick={onFeedback}>
+          <MessageSquarePlus />
+          建议反馈
+        </button>
+      </div>
+    </div>
+  )
+}
+
+// ─── 区块：分享给好友卡片（原「每日任务」三卡按需求精简为这一个动作）───
+
+function ShareCard() {
+  const [inviteCode, setInviteCode] = useState<string | null>(null)
+  const [copying, setCopying] = useState(false)
+  const [copied, setCopied] = useState(false)
+
+  useEffect(() => {
+    let alive = true
+    fetch("/api/tasks/status")
+      .then((r) => r.json())
+      .then((d) => { if (alive) setInviteCode(d?.inviteCode ?? null) })
+      .catch(() => null)
+    return () => { alive = false }
+  }, [])
+
+  async function handleCopy() {
+    if (copying) return
+    setCopying(true)
+    try {
+      // 领奖励走同一个接口：每日首次分享 +COIN_SHARE 金币，已领过返回 alreadyClaimed。
+      // 奖励失败不阻断复制——复制链接才是主行为。
+      let coinNote = ""
+      try {
+        const res = await fetch("/api/tasks/share", { method: "POST" })
+        const data = await res.json()
+        if (data?.success && data?.coinsEarned > 0) coinNote = `，+${data.coinsEarned} 金币已到账`
+      } catch { null }
+      const link = inviteCode ? `${window.location.origin}/ref/${inviteCode}` : window.location.origin
+      try {
+        await navigator.clipboard.writeText(link)
+      } catch {
+        // 剪贴板 API 不可用（如非安全上下文）时退回 execCommand
+        const ta = document.createElement("textarea")
+        ta.value = link
+        ta.style.position = "fixed"
+        ta.style.opacity = "0"
+        document.body.appendChild(ta)
+        ta.select()
+        document.execCommand("copy")
+        ta.remove()
+      }
+      toast.success(`链接已复制${coinNote}，去粘贴给好友吧`)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    } finally {
+      setCopying(false)
+    }
+  }
+
+  return (
+    <div className="ref-bgwhite anim-card">
+      <div className="ref-title">
+        <h2>分享给好友</h2>
+      </div>
+      <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
+        <div
+          className="flex items-center justify-center w-12 h-12 rounded-xl shrink-0"
+          style={{ background: "var(--stat-2-icon-bg)", border: "1px solid var(--stat-2-border)" }}
+        >
+          <Share2 className="h-6 w-6 text-blue-500" />
+        </div>
+        <div style={{ flex: 1, minWidth: 200 }}>
+          <p style={{ fontSize: 14, fontWeight: 600, color: "#475569", margin: 0 }}>邀请好友一起学英语</p>
+          <p style={{ fontSize: 12, color: "#94a3b8", margin: "4px 0 0", lineHeight: 1.5 }}>
+            复制你的专属链接发给好友；每日首次分享可领 {COIN_SHARE} 金币
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={handleCopy}
+          disabled={copying}
+          className={cn(
+            "flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold transition-all duration-300 shrink-0",
+            copied
+              ? "bg-cyan-100 text-cyan-800 border border-cyan-300 cursor-default"
+              : "text-white hover:opacity-90 active:scale-95"
+          )}
+          style={copied ? undefined : { background: "linear-gradient(135deg, #3b82f6, #6366f1)", border: "1px solid #4f46e5" }}
+        >
+          {copying ? <Loader2 className="h-4 w-4 animate-spin" /> : copied ? <Check className="h-4 w-4" /> : <Share2 className="h-4 w-4" />}
+          {copied ? "已复制" : "复制分享链接"}
         </button>
       </div>
     </div>
@@ -306,7 +400,7 @@ function MembershipCard({
                 {memberTierLabel(tier)}
               </span>
               {!isVip && (
-                <Link href="/pricing" className="upgrade-link">
+                <Link href="/home/membership" className="upgrade-link">
                   获取练习配额
                 </Link>
               )}
@@ -350,7 +444,7 @@ function MembershipCard({
           <Link href="/home/settings" className="action-icon" data-tooltip="个人设置">
             <Settings />
           </Link>
-          <Link href="/pricing" className="action-icon" data-tooltip="会员权益">
+          <Link href="/home/membership" className="action-icon" data-tooltip="会员权益">
             <Crown />
           </Link>
  {/* 第三个入口不放「切换主题」；我方 2026-10 已删掉暗色体系，换成学习相关入口 */}
@@ -394,7 +488,7 @@ function TrialBanner({ onClaim, claiming }: { onClaim: () => void; claiming: boo
           {claiming ? "领取中…" : "申请免费体验"}
           <ArrowRight />
         </button>
-        <Link href="/pricing">
+        <Link href="/home/membership">
           了解会员权益
           <ChevronRight />
         </Link>
@@ -422,8 +516,9 @@ function VocabCard({ wordCount, pendingReviews }: { wordCount: number; pendingRe
             </div>
           </div>
           <p>开启词汇学习之旅</p>
-          <Link href="/home/study-plan" className="vocab-start-btn">
-            创建学习计划
+          {/* 学习计划暂时隐藏（恢复说明见 nav-groups.ts 顶部），空态先引去单词本 */}
+          <Link href="/home/wordbook" className="vocab-start-btn">
+            去背单词
           </Link>
         </div>
       ) : (
@@ -656,7 +751,7 @@ export function HomeClient() {
   const [checkInRulesOpen, setCheckInRulesOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [contactOpen, setContactOpen] = useState(false)
-  const [checkInVersion, setCheckInVersion] = useState(0)
+  const [feedbackOpen, setFeedbackOpen] = useState(false)
   const [claimingTrial, setClaimingTrial] = useState(false)
   /** 今日 AI 口语评测次数（真实计数，来自 pronunciation_scores） */
   const [pronunciationToday, setPronunciationToday] = useState(0)
@@ -754,7 +849,6 @@ export function HomeClient() {
       if (data.success) {
         setCheckedIn(true)
         setStreak(data.streakDays)
-        setCheckInVersion((v) => v + 1)
 
         const todayStr = toShanghaiDateStr()
         setCheckInDatesThisMonth((prev) => prev.includes(todayStr) ? prev : [...prev, todayStr])
@@ -864,7 +958,7 @@ export function HomeClient() {
 
           {/* 1. 客户服务与支持 */}
           <div className="anim-card">
-            <CsBanner onContact={() => setContactOpen(true)} />
+            <CsBanner onContact={() => setContactOpen(true)} onFeedback={() => setFeedbackOpen(true)} />
           </div>
 
  {/* 2. 会员状态卡片（含日签按钮：签到是我方业务，折进最贴近的位置） */}
@@ -975,13 +1069,9 @@ export function HomeClient() {
             </div>
           </div>
 
- {/* 每日任务（我方业务）—— 与今日打卡并排 */}
-          <div className="ref-bgwhite anim-card">
-            <div className="ref-title">
-              <h2>每日任务</h2>
-            </div>
-            <DailyTasks refreshKey={checkInVersion} bare />
-          </div>
+ {/* 分享给好友（原「每日任务」按需求精简：只保留复制专属链接这一个动作，
+ 领金币仍走 /api/tasks/share，每日首次分享照常到账） */}
+          <ShareCard />
           </div>
 
  {/* 4. 试用 banner（仅未领过体验会员时出现） */}
@@ -1131,6 +1221,7 @@ export function HomeClient() {
         onSaved={(g) => setCheckInGoal(g)}
       />
       <ContactModal open={contactOpen} onClose={() => setContactOpen(false)} />
+      <FeedbackModal open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
     </div>
   )
 }

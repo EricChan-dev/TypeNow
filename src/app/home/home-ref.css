@@ -233,6 +233,17 @@
   background: rgba(59, 130, 246, 0.18);
 }
 
+/* m01380：建议反馈（客户服务与支持第三键）——紫罗兰基调与 FeedbackModal 的
+   品牌色一致（弹窗图标/提交按钮同为 violet 系），三键各占一个色相区分动作。 */
+.home-ref .feedback-btn {
+  background: rgba(139, 92, 246, 0.1);
+  color: #7c3aed;
+}
+
+.home-ref .feedback-btn:hover {
+  background: rgba(139, 92, 246, 0.18);
+}
+
 /* hover 二维码气泡 */
 .home-ref .follow-us-wrapper {
   position: relative;
@@ -243,6 +254,10 @@
   top: calc(100% + 10px);
   left: 50%;
   transform: translateX(-50%);
+  /* 显式宽度，不能靠 shrink-to-fit：
+     preflight 给 img 的 max-width:100% 会按父容器（follow-us-wrapper，仅按钮宽）解析，
+     内容越算越窄，二维码被压成细条（用户报「下拉变形」的根因）。 */
+  width: 144px;
   padding: 12px;
   border-radius: 12px;
   background: #fff;
@@ -254,6 +269,9 @@
 .home-ref .qrcode-popup img {
   width: 120px;
   height: 120px;
+  /* 抵消 Tailwind preflight 的 img { max-width: 100% }（按 56px 宽的父容器解析，
+     把 120px 二维码钳成 32px 宽、120px 高的变形细条） */
+  max-width: none;
   display: block;
   border-radius: 8px;
 }

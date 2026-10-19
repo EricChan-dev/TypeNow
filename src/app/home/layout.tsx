@@ -16,6 +16,7 @@ import { needsPhoneBinding } from "@/lib/phone-gate"
 import { getActiveSubscription } from "@/lib/subscription"
 import { HomeShell } from "@/components/home/HomeShell"
 import { ExpiryWarningModal } from "@/components/home/ExpiryWarningModal"
+import { AvatarGate } from "@/components/home/AvatarGate"
 import { CHECK_IN_GOAL_DEFAULT } from "@/lib/coins"
 
 export default async function HomeLayout({
@@ -94,6 +95,9 @@ export default async function HomeLayout({
           proExpires={serverUser.pro_expires}
         />
       )}
+      {/* 首次登录（还没有头像）先强制选一个默认猫咪头像；选过/微信已带头像的不挂载。
+          组件内部成功后 router.refresh()，服务端重取用户后此遮罩自然消失。 */}
+      {serverUser && !serverUser.avatar && <AvatarGate />}
     </>
   )
 }

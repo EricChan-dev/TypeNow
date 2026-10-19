@@ -15,6 +15,7 @@ import { toast } from "sonner"
 import { BindWeChatQRCode } from "@/components/auth/BindWeChatQRCode"
 import SmsSlider from "@/components/auth/SmsSlider"
 import { DELETION_CONFIRM_PHRASE, isConfirmPhraseValid } from "@/lib/account-deletion"
+import { DEFAULT_AVATARS } from "@/lib/avatars"
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -442,6 +443,41 @@ export function SettingsClient({ initialUser }: { initialUser: InitialUser }) {
                 撤销头像更改
               </button>
             )}
+
+            {/* 或选择默认头像：与首次登录的 AvatarGate 同一份清单（lib/avatars.ts）。
+                点选只是写入 avatarPreview（待保存态），仍走下方同一条保存流程；
+                高亮以 currentAvatar 为准 —— 未改动时高亮当前已保存的头像。 */}
+            <div className="w-full mt-1">
+              <p className="text-[11px] text-muted-foreground/70 text-center">或选择默认头像</p>
+              <div className="grid grid-cols-5 gap-2 mt-2">
+                {DEFAULT_AVATARS.map((a) => {
+                  const active = currentAvatar === a.src
+                  return (
+                    <button
+                      key={a.src}
+                      type="button"
+                      title={a.label}
+                      onClick={() => setAvatarPreview(a.src)}
+                      className={cn(
+                        "rounded-full overflow-hidden transition-all active:scale-95",
+                        active
+                          ? "ring-2 ring-violet-500 ring-offset-2 ring-offset-background"
+                          : "ring-1 ring-border hover:ring-violet-400/60"
+                      )}
+                    >
+                      {/* 站内自产 SVG 静态资源，直接 <img> 渲染 */}
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={a.src}
+                        alt={a.label}
+                        draggable={false}
+                        className="w-full h-full aspect-square"
+                      />
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
           </div>
 
           {/* Name input */}
@@ -649,7 +685,7 @@ export function SettingsClient({ initialUser }: { initialUser: InitialUser }) {
             <>
               <div className="h-px bg-border" />
               <Link
-                href="/pricing"
+                href="/home/membership"
                 className="flex items-center justify-between w-full rounded-xl bg-violet-500/10 border border-violet-500/20 px-4 py-3 hover:bg-violet-500/15 transition-colors"
               >
                 <div className="flex items-center gap-2.5">

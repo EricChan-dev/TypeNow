@@ -45,6 +45,20 @@ const nextConfig: NextConfig = {
       { protocol: "https", hostname: "thirdwx.qlogo.cn" },
       { protocol: "https", hostname: "wx.qlogo.cn" },
     ],
+    // 默认头像是本站自产的静态 SVG（public/avatars/cat-*.svg），而 next/image
+    // 的优化器默认一律拒绝 SVG。这里只对"优化器可处理的图片类型"放行 SVG：
+    // contentDispositionType/CSP 是 Next 文档给出的配套加固（SVG 响应一律
+    // attachment 下载语义 + 禁脚本沙箱），防止把不可信 SVG 当文档渲染。
+    dangerouslyAllowSVG: true,
+    contentDispositionType: "attachment",
+    contentSecurityPolicy: "default-src 'self'; script-src 'none'; sandbox;",
+  },
+  async redirects() {
+    return [
+      // /pricing 价格页已下线：会员购买统一收进 /home/membership（App 内会员页）。
+      // 保留 308 永久重定向，接住外链、收藏夹和已被搜索引擎收录的旧地址。
+      { source: "/pricing", destination: "/home/membership", permanent: true },
+    ]
   },
   async headers() {
     return [

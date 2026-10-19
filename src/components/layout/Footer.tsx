@@ -6,11 +6,11 @@ import { BRAND, brandLockupWithEn } from "@/lib/brand"
 //
 // 改版注意：原先这里还有 /#testimonials 与 /#faq 两个锚点。新版落地页
 // 收缩成了「玩法 / 演示 / 特色」三段，已经**没有**这两个 section —— 留着就是
-// 点了没反应的死链。它们对应的独立页是 /pricing（含 FAQ 与会员方案），
-// 所以这里直接指过去，而不是保留两个空锚点。
+// 点了没反应的死链。会员方案现指 App 内的 /home/membership（价格页 /pricing
+// 已下线，308 重定向到这里），而不是保留两个空锚点。
 const productLinks = [
   { href: "/features", label: "功能介绍" },
-  { href: "/pricing", label: "会员方案" },
+  { href: "/home/membership", label: "会员方案" },
   { href: "/releases", label: "版本更新" },
 ]
 

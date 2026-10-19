@@ -1,0 +1,35 @@
+/**
+ * 默认头像（猫咪九宫格）——单一事实源。
+ *
+ * 消费方：
+ * - src/components/home/AvatarGate.tsx   首次登录的强制选头像遮罩
+ * - src/components/home/SettingsClient.tsx  设置页「或选择默认头像」九宫格
+ * - src/app/api/user/profile/route.ts    PUT 校验：avatar 除 data:image/ 外，
+ *   只放行这里的路径（服务端不能用 UI 常量之外的白名单，否则两边会漂移）。
+ *
+ * 图片文件在 public/avatars/cat-1.png … cat-9.png（用户 2026-10-19 用 AI 生成后
+ * 提供的位图，sips 压到 256×256；按下载文件名顺序映射到 1-9，品种标签未逐一核对）。
+ */
+export interface DefaultAvatar {
+  /** 站内路径，存入 users.avatar 的就是它 */
+  src: string
+  /** 品种名（无障碍描述 + tooltip） */
+  label: string
+}
+
+export const DEFAULT_AVATARS: DefaultAvatar[] = [
+  { src: "/avatars/cat-1.png", label: "橘猫" },
+  { src: "/avatars/cat-2.png", label: "英短蓝猫" },
+  { src: "/avatars/cat-3.png", label: "奶牛猫" },
+  { src: "/avatars/cat-4.png", label: "三花猫" },
+  { src: "/avatars/cat-5.png", label: "暹罗猫" },
+  { src: "/avatars/cat-6.png", label: "白猫" },
+  { src: "/avatars/cat-7.png", label: "黑猫" },
+  { src: "/avatars/cat-8.png", label: "狸花猫" },
+  { src: "/avatars/cat-9.png", label: "布偶猫" },
+]
+
+/** 服务端校验用：是否为合法的默认头像路径（必须与 DEFAULT_AVATARS 同源） */
+export function isDefaultAvatar(src: string): boolean {
+  return DEFAULT_AVATARS.some((a) => a.src === src)
+}

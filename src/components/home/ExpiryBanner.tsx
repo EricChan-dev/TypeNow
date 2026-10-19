@@ -77,7 +77,7 @@ export function ExpiryBanner({ memberTier, proExpires }: ExpiryBannerProps) {
       </span>
       <span className="font-mono font-bold text-amber-600">{countdown}</span>
       <Link
-        href="/pricing"
+        href="/home/membership"
         className="rounded-lg bg-accent text-primary-foreground hover:bg-accent/90 text-xs px-3 py-1 font-semibold transition-colors shrink-0"
       >
         {isTrial ? "立即升级" : "立即续费"}

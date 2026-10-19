@@ -122,7 +122,7 @@ export function Navbar() {
             <>
               <Link href="/home" onClick={() => setMobileMenuOpen(false)} className="flex items-center gap-2 text-sm text-foreground py-1.5"><User className="h-4 w-4" /> 个人主页</Link>
               <Link href="/home/settings" onClick={() => setMobileMenuOpen(false)} className="flex items-center gap-2 text-sm text-foreground py-1.5"><Settings className="h-4 w-4" /> 设置</Link>
-              {!user.is_pro && <Link href="/pricing" onClick={() => setMobileMenuOpen(false)} className="flex items-center gap-2 text-sm text-foreground py-1.5"><Crown className="h-4 w-4 text-amber-500" /> 升级会员</Link>}
+              {!user.is_pro && <Link href="/home/membership" onClick={() => setMobileMenuOpen(false)} className="flex items-center gap-2 text-sm text-foreground py-1.5"><Crown className="h-4 w-4 text-amber-500" /> 升级会员</Link>}
               <div className="pt-2 border-t border-border">
                 <div className="flex items-center gap-3 py-2">
                   <div className={cn("flex items-center justify-center h-8 w-8 rounded-full text-xs font-bold", user.avatar ? "" : "bg-accent text-white")}>{(user.name || "U")[0].toUpperCase()}</div>

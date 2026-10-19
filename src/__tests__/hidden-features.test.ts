@@ -28,30 +28,35 @@ const NAV = "src/components/home/nav-groups.ts"
 describe("侧边栏不再有「动态广场」「排行榜」入口", () => {
   const sidebar = stripComments(read(NAV))
 
-  it("导航项里没有这三个 key", () => {
+  it("导航项里没有这些 key", () => {
     expect(sidebar).not.toContain('key: "/home/feed"')
     expect(sidebar).not.toContain('key: "/home/leaderboard"')
     expect(sidebar).not.toContain('key: "/home/typing"')
+    expect(sidebar).not.toContain('key: "/home/study-plan"')
     expect(sidebar).not.toContain("动态广场")
     expect(sidebar).not.toContain("排行榜")
     expect(sidebar).not.toContain("指法跟打")
+    expect(sidebar).not.toContain("学习计划")
   })
 
   it("恢复说明留在注释里（以后要加回来能找到怎么加）", () => {
     const raw = read(NAV)
     expect(raw).toContain("/home/feed")
     expect(raw).toContain("/home/typing")
+    expect(raw).toContain("/home/study-plan")
     expect(raw).toContain("Newspaper")
     expect(raw).toContain("Trophy")
     expect(raw).toContain("Keyboard")
+    expect(raw).toContain("ListChecks")
   })
 })
 
 describe("隐藏 ≠ 删除：路由与页面都还在", () => {
-  it("三个页面文件仍在", () => {
+  it("四个页面文件仍在", () => {
     expect(has("src/app/home/feed/page.tsx")).toBe(true)
     expect(has("src/app/home/leaderboard/page.tsx")).toBe(true)
     expect(has("src/app/home/typing/page.tsx")).toBe(true)
+    expect(has("src/app/home/study-plan/page.tsx")).toBe(true)
   })
 
   it("动态广场背后的接口还在（页面依赖它）", () => {
@@ -94,8 +99,8 @@ describe("侧边栏排布（重排后：5 组，按一天的使用动线）", ()
     expect(NAV_GROUPS[0].map((i) => i.key)).toEqual(["/home"])
   })
 
-  it("「练习」组只剩学习计划与错题本（指法跟打已隐藏）", () => {
+  it("「练习」组只剩错题本（指法跟打、学习计划已隐藏）", () => {
     const practice = NAV_GROUPS.find((g) => g.some((i) => i.key === "/home/review"))
-    expect(practice?.map((i) => i.key)).toEqual(["/home/study-plan", "/home/review"])
+    expect(practice?.map((i) => i.key)).toEqual(["/home/review"])
   })
 })

@@ -96,7 +96,7 @@ export default function FeaturesPage() {
             立即开始练习
           </AuthLink>
           <Link
-            href="/pricing"
+            href="/home/membership"
             className="inline-flex items-center justify-center gap-2 rounded-[10px] border border-border px-7 py-3.5 text-[15px] font-semibold text-foreground hover:bg-card transition-colors"
           >
             查看会员方案

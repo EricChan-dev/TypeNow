@@ -237,11 +237,6 @@ export function CourseCard({
             sourceName={course.sourceName}
           />
         )}
-        {course.source === "official" && (
-          <span className="absolute top-2 left-2 z-20 rounded-full bg-foreground/15 px-2 py-0.5 text-[10px] font-medium text-foreground/90 backdrop-blur-sm">
-            官方
-          </span>
-        )}
         {cornerBadge && (
           <div className="absolute top-2 right-2 z-20 pointer-events-none">{cornerBadge}</div>
         )}
@@ -259,7 +254,9 @@ export function CourseCard({
               <span className="count">{progressPct}%</span>
             </div>
             {stats.lessonCount > 0 && (
-              <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-muted">
+              /* 轨道用 bg-foreground/10（明显灰），未学的课 0% 填充时呈现「灰色空进度」；
+               * 原先的 bg-muted 是 slate-50，在白卡上几乎不可见，未学课程看起来像没有进度条 */
+              <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-foreground/10">
                 <div
                   className="h-full rounded-full bg-accent"
                   style={{ width: `${progressPct}%` }}

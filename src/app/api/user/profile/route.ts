@@ -4,6 +4,7 @@ import { db } from "@/lib/db"
 import { users } from "@/lib/db/schema"
 import { eq } from "drizzle-orm"
 import { CHECK_IN_GOAL_MAX, CHECK_IN_GOAL_MIN, clampCheckInGoal } from "@/lib/coins"
+import { isDefaultAvatar } from "@/lib/avatars"
 
 export async function PUT(request: NextRequest) {
   try {
@@ -27,11 +28,14 @@ export async function PUT(request: NextRequest) {
   }
 
   if (typeof avatar === "string") {
-    if (!avatar.startsWith("data:image/")) {
+    // 两种合法形态：自定义上传的 data:image/*（base64），或站内默认头像路径
+    // （lib/avatars.ts 的猫咪九宫格 —— 首次登录 AvatarGate 与设置页同源）。
+    const isDefault = isDefaultAvatar(avatar)
+    if (!avatar.startsWith("data:image/") && !isDefault) {
       return NextResponse.json({ error: "非法图片格式" }, { status: 400 })
     }
-    // base64 of 1.5MB file ≈ 2MB string
-    if (avatar.length > 2 * 1024 * 1024) {
+    // base64 of 1.5MB file ≈ 2MB string（默认头像是站内路径，很短，无需体积校验）
+    if (!isDefault && avatar.length > 2 * 1024 * 1024) {
       return NextResponse.json({ error: "图片过大，请压缩后上传" }, { status: 400 })
     }
     updates.avatar = avatar

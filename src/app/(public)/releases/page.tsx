@@ -80,7 +80,7 @@ export default function ReleasesPage() {
             <ArrowRight className="h-4 w-4" />
           </Link>
           <Link
-            href="/pricing"
+            href="/home/membership"
             className="inline-flex items-center justify-center rounded-[10px] border border-border px-6 py-3 text-sm font-semibold text-foreground hover:bg-card transition-colors"
           >
             查看会员方案

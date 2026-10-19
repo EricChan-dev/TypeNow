@@ -113,10 +113,10 @@
 .home-ref-shell .ref-logo img,
 .home-ref-shell .ref-logo svg {
   /* m00858：源图已紧裁（512×343，猫标占满画面，旧方形图上下 39% 是空白）。
-     盒高 60px = 猫实际高 60px（旧 72px 盒里猫只有 ~44px），观感更大且无空白；
-     宽随源图比 1.494 自适应（JSX 属性 90×60）。折叠态 47px 内容宽由
-     max-width:100% + object-fit:contain 兜底缩放；字标保持 22px（m00784）。 */
-  height: 60px;
+     m01319：用户要求 logo 缩小 1/3 → 盒高 60→40px，宽随源图比 1.494 自适应
+     （JSX 属性 60×40）。折叠态 47px 内容宽由 max-width:100% +
+     object-fit:contain 兜底缩放；字标保持 22px（m00784）。 */
+  height: 40px;
   max-width: 100%;
   object-fit: contain;
   display: inline-block;
@@ -573,7 +573,7 @@
 
   .home-ref-shell .ref-logo img,
   .home-ref-shell .ref-logo svg {
-    height: 56px;
+    height: 37px; /* m01319：随桌面规则同步缩小 1/3（56→37）。 */
     /* m00858：源图为横版（1.494），固定 width 会触发 letterbox 空白，改 auto。 */
     width: auto;
     top: 0;

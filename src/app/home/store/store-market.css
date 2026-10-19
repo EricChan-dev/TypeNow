@@ -164,6 +164,12 @@
     align-items: center;
     justify-content: space-between;
     margin-bottom: 12px;
+    /* 排序下拉从这张卡底部垂下来，会落进下方 .fixedTab 的地盘。
+       .fixedTab 是 position:relative + z-index:111 + 不透明背景，
+       这里不抬高层级的话，下拉菜单下半截会被标签栏盖掉
+       —— 表现为「下拉里少了选项」（最热门那行整行看不见）。 */
+    position: relative;
+    z-index: 120;
 }
 .store-market-page .modern-tip-card .tip-left {
     display: flex;

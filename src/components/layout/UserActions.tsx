@@ -277,7 +277,7 @@ export function UserActions({ serverUser, variant = "public" }: UserActionsProps
                     <ChevronRight className="h-3.5 w-3.5 text-muted-foreground" />
                   </button>
                   {!user.is_pro && (
-                    <Link href="/pricing" onClick={() => setDropdownOpen(false)} className="flex items-center justify-between px-4 py-2.5 text-sm text-foreground hover:bg-muted transition-colors">
+                    <Link href="/home/membership" onClick={() => setDropdownOpen(false)} className="flex items-center justify-between px-4 py-2.5 text-sm text-foreground hover:bg-muted transition-colors">
                       <span className="flex items-center gap-3"><Crown className="h-4 w-4 text-amber-500" />升级会员</span>
                       <ChevronRight className="h-3.5 w-3.5 text-muted-foreground" />
                     </Link>

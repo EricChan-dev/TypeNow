@@ -8,7 +8,8 @@ import type { MetadataRoute } from "next"
  * 接口返回 401 而不是内容，但让爬虫反复请求这些路径纯属浪费（而且会把
  * 登录页收进索引）。这里明确 Disallow。
  *
- * 只放行真正想被收录的公开页：落地页、定价、条款、隐私。
+ * 只放行真正想被收录的公开页：落地页、条款、隐私。
+ * （定价页 /pricing 已下线，308 进 /home/membership —— /home 是登录后的私有区，Disallow。）
  * 用户私有区域（/home、/practice、/profile 等）与后台、接口一律禁掉。
  */
 export default function robots(): MetadataRoute.Robots {
@@ -16,7 +17,7 @@ export default function robots(): MetadataRoute.Robots {
     rules: [
       {
         userAgent: "*",
-        allow: ["/", "/pricing", "/terms", "/privacy", "/children-privacy", "/partner-agreement"],
+        allow: ["/", "/terms", "/privacy", "/children-privacy", "/partner-agreement"],
         disallow: [
           // 后台与接口：没有任何理由被索引
           "/admin",
