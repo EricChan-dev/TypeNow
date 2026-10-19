@@ -34,7 +34,7 @@ config({ path: join(__dirname, "..", ".env.local") })
 const APPLY = process.argv.includes("--apply")
 const limitArg = process.argv.find((a) => a.startsWith("--limit="))
 const LIMIT = limitArg ? Number(limitArg.split("=")[1]) : Infinity
-const CONCURRENCY = Number(process.env.PREBURN_CONCURRENCY ?? 4)
+const CONCURRENCY = Math.max(1, Math.trunc(Number(process.env.PREBURN_CONCURRENCY ?? 4) || 4)) // 非法值（乱码/0/负数）回落默认、最小 1：防静默零工作退出
 const COST_PER_SENTENCE = 0.02 // 元/句量级：~2K token in + ~1K out（DeepSeek flash 价，2026-10 估）
 
 const hash = (english: string) => createHash("sha256").update(english.trim()).digest("hex")
@@ -50,6 +50,7 @@ async function main() {
 
   // id 游标分批扫全表，Node 侧算哈希后批量查 sentence_knowledge 过滤已有
   const pending: Pending[] = []
+  const seenHashes = new Set<string>() // 全表跨批次去重：同一句在课间重复很常见，只入队一次
   let scanned = 0
   let cached = 0
   let lastId = ""
@@ -64,11 +65,16 @@ async function main() {
     if (!rows.length) break
     lastId = String(rows[rows.length - 1].id)
 
-    const batch = new Map<string, string>() // hash -> english(trim 后原文)
+    const batch = new Map<string, string>() // hash -> english（trim 后原文，LLM user message 与 app 路径同口径）
     for (const r of rows) {
       scanned++
-      const english = String(r.english)
-      batch.set(hash(english), english)
+      const english = String(r.english).trim()
+      // 纯空白句烧了也白烧：analyze 路由对空句直接拒绝，这行缓存永远命中不了
+      if (!english) continue
+      const h = hash(english)
+      if (seenHashes.has(h)) continue
+      seenHashes.add(h)
+      batch.set(h, english)
     }
     const [known] = await pool.query<mysql.RowDataPacket[]>(
       `SELECT sentence_hash FROM sentence_knowledge WHERE sentence_hash IN (${[...batch.keys()].map(() => "?").join(",")})`,
