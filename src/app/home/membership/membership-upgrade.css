@@ -1,14 +1,14 @@
 /* 会员权益页样式。
  *
  * 沿用登录页（src/app/login/login.css）与首页内容区（src/app/home/home-ref.css）
- * 的先例：只搬运**表现层**，全部规则挂在本页根节点
+ * 的先例：只处理**表现层**，全部规则挂在本页根节点
  * `.membership-upgrade-page` 下，不污染站内其它页面。
  *
  * ── 作用域为什么是 .home-ref-shell 而不是 .home-ref ──────────────────────────
  * 会员页在 `HomeShell` 的 `<div class="home-ref-shell">` 之内，**不在**
  * `.home-ref` 之内（见 components/home/HomeShell.tsx）。所以这里用外壳作前缀。
  *
- * ── 搬运约定（同 home-ref.css）─────────────────────────────────────────────
+ * ── 约定（同 home-ref.css）─────────────────────────────────────────────
  * 1. 字号/行高/内边距/圆角/阴影/色值全部保留**原值**，不做「优化」。
  * 2. remixicon 字体图标（`<i class="ri-*">`）在本项目统一换成 lucide
  *    组件，所以字体图标的 font-size/color 规则改写成 `svg` 的宽高/颜色。
@@ -16,7 +16,7 @@
  *    `.dark` 令牌（见 globals.css）。只保留浅色值。
  * 4. `.maxWidth` 的 `min-width:1140px`（强制横向滚动）不搬。我们内容区
  *    更窄，保留 `max-width` 但**不保留 min-width**，否则必然溢出。
- * 5. 新版区块的配色/间距原本散在内联 style 属性上，搬运时把这些内联值
+ * 5. 新版区块的配色/间距原本散在内联 style 属性上，实现时把这些内联值
  *    收敛到本文件，DOM 只留 class。
  * 6. 色值里的 `var(--bodyT)` / `var(--color394659)` 等令牌，
  *    对应本项目 home-ref.css 的 `--ref-bodyT` / `--ref-color*`。

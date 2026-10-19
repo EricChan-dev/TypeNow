@@ -137,5 +137,8 @@ docs/TODO.md
 # 生产服务器运维参考（含服务器 IP、阿里云账号 ID、拓扑等侦察价值信息），本地留存，不入库
 /docs/ops-server-notes.md
 
+# 封面生成管线的第三方教材名审计排序表（含第三方教材品牌名），本地留存，不入库
+docs/cover-audit-ranking-*.tsv
+
 # pnpm 的本地内容寻址仓库（本机 975MB，纯粹是依赖缓存，绝不能入库）
 .pnpm-store/

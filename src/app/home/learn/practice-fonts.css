@@ -1,6 +1,6 @@
-/* 练习页专用字体层 —— 与原版式练习页样式的 @import 清单一致。
+/* 练习页专用字体层 —— @import 清单与页面用字一致。
  *
- * 原版式就是这么加载字体的（外链 Google Fonts，不自托管）：
+ * 字体走外链 Google Fonts，不自托管：
  *   Noto Sans SC（汉字）、Orbitron（标题/数码管风格）、Rajdhani（科技感正文与输入框）、
  *   Inter（正文）。
  *

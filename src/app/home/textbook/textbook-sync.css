@@ -4,15 +4,15 @@
  * 生成器：scripts/extract-textbook-sync-css.py（选择器已收敛到 .textbook-sync-page 下）。
  * 重新生成：python3 scripts/extract-textbook-sync-css.py
  *
- * 层叠顺序 = 原版式真实加载顺序：版式基础件 → 共享基样式 → 本页规则，
+ * 层叠顺序 = 页面真实加载顺序：版式基础件 → 共享基样式 → 本页规则，
  * 页内覆盖（.searchInp .search-clear:hover 等）因此排在共享基样式之后。
- * 原版式根元素 mainBox course-market sync-market-page 三合一：mainBox 底板
- * 由 home-shell.css 复刻，course-market/sync-market-page 两个类保留在本页根节点。
+ * 页面根元素 mainBox course-market sync-market-page 三合一：mainBox 底板
+ * 由 home-shell.css 提供，course-market/sync-market-page 两个类保留在本页根节点。
  *
- * 其它搬运约定（与 home-ref.css / course-detail.css 同口径）：
+ * 其它约定（与 home-ref.css / course-detail.css 同口径）：
  * 1. 字号/行高/内边距/圆角/阴影/色值全部保留原值，不做「优化」。
- * 2. 原版式用 remixicon 字体图标（<i class="ri-*">），本仓统一用 lucide
- *      组件；字体图标的 font-size 规则改写成 svg 的宽高（在组件里给 size）。
+ * 2. 图标统一用 lucide 组件；字体图标的 font-size 规则改写成 svg 的宽高
+ *      （在组件里给 size）。
  */
 
 .textbook-sync-page {

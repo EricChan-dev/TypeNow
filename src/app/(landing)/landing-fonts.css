@@ -1,8 +1,8 @@
-/* 落地页专用字体层 —— 与原版式全局样式的 @import 一致。
+/* 落地页专用字体层 —— 与全局样式的 @import 一致。
  *
- * 原版式就是这么加载字体的（外链 Google Fonts，不走本地自托管）。这里保持同样
- * 的 @import，是为了让「拉丁字母走 Plus Jakarta Sans、汉字走 Noto Sans SC」这套
- * 字形与原版式完全对齐 —— 字形宽度和字距变了，整页看起来就会像「排版错乱」，
+ * 字体走外链 Google Fonts，不走本地自托管；@import 清单保持一致，是为了让
+ * 「拉丁字母走 Plus Jakarta Sans、汉字走 Noto Sans SC」这套字形组合保持稳定 ——
+ * 字形宽度和字距变了，整页看起来就会像「排版错乱」，
  * 哪怕盒模型尺寸分毫不差。
  *
  * 曾经试过用 next/font/google 自托管，但 Turbopack 在本机拉不到字体文件

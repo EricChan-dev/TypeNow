@@ -3,14 +3,13 @@
  * 生成器：scripts/extract-store-market-css.py（选择器已收敛到 .store-market-page 下）。
  * 重新生成：python3 scripts/extract-store-market-css.py
  *
- * 版式来源：归档里**没有保存课程市场页本身**（只有导航链接），
- * 但课程市场与课本同步共用一份样式表，课本同步页已完整存档 —— 于是按
- * 其中「课程市场独有」的类族复刻版式（hero/搜索、两级标签、卡片网格、提示条）。
+ * 版式 = 课本同步页共享基样式的同类构成：hero/搜索、两级标签、卡片网格、
+ * 提示条由本页「课程市场独有」类族实现。
  *
- * 其它搬运约定（与 home-ref.css / textbook-sync.css 同口径）：
+ * 其它约定（与 home-ref.css / textbook-sync.css 同口径）：
  * 1. 字号/行高/内边距/圆角/阴影/色值全部保留原值，不做「优化」。
- * 2. 原版式用 remixicon 字体图标（<i class="ri-*">），本仓统一用 lucide
- *      组件；字体图标的 font-size 规则改写成 svg 的宽高（在组件里给 size）。
+ * 2. 图标统一用 lucide 组件；字体图标的 font-size 规则改写成 svg 的宽高
+ *      （在组件里给 size）。
  *   3. 卡片难度徽章（.level-badge cj/zj/gj）与 TypeName 渐变封面刻意不搬：
  *      本库 courses 表无难度字段（no-fake-data），封面另有 course-cover.ts 三层降级。
  */
@@ -38,7 +37,7 @@
   margin: 0 auto;
 }
 
-/* 上游版式的 bug 修正：归档样式表里**没有 `.hero-right` 规则**（全目录 grep 无命中），
+/* `.hero-right` 的兼容规则：共享样式表里**没有 `.hero-right` 规则**（全目录 grep 无命中），
    而 ≤900px 时 .market-hero-section 变成 column + align-items: flex-start，
    于是 .hero-right 收缩成 fit-content，里面 `.modern-search p { width: 100% }` 只能取到
    那点内容宽（实测 768px 视口下搜索框仅 257px，本该铺满）。桌面上因为是 row 布局看不出来。
@@ -488,13 +487,13 @@
   .store-market-page .courseTab span::-webkit-scrollbar {
     display: none;
   }
- /* 触摸目标：原版式主标签 39px、子标签 30px、排序胶囊 41px 都是按鼠标点的尺寸，
+ /* 触摸目标：主标签 39px、子标签 30px、排序胶囊 41px 都是按鼠标点的尺寸，
      低于 44px 的触摸指引（手指点偏一点就落到隔壁标签上）。窄屏统一抬到 44px。 */
   .store-market-page .courseTab p label {
     height: 44px;
     line-height: 42px;
   }
- /* 原版式子标签行高 30px 是按鼠标点击数评估的；触摸屏抬到 44px。
+ /* 子标签行高 30px 是按鼠标点击数评估的；触摸屏抬到 44px。
      这条与版式基础样式的选择器完全相同，靠写在后面取胜。 */
   .store-market-page .courseTab span em {
     line-height: 44px;
@@ -502,7 +501,7 @@
   .store-market-page .modern-tip-card .tip-right .kefu-btn {
     min-height: 44px;
   }
- /* 清空搜索按钮：原版式是个 18px 图标（鼠标够用，手指点不中）。
+ /* 清空搜索按钮：原本是个 18px 图标（鼠标够用，手指点不中）。
      用伪元素撑出 44x44 的命中区，视觉尺寸与位置都不动 —— 改 padding/width
      会同时挪动图标本身。旁边的搜索图标不用改：它是 aria-hidden 的装饰件，
      点击只是把焦点交给 input，而 input 本来就铺满整个 48px 高的容器。 */

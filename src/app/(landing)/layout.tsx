@@ -6,14 +6,14 @@ import "./landing.css"
  *
  * ── 为什么单独给 (landing) 加一层 layout ─────────────────────────────────────
  *
- * 原版式的字体来自其外链的全局样式表：
+ * 落地页的字体来自外链的全局样式表：
  *   body { font-family:'Plus Jakarta Sans','Noto Sans SC',-apple-system,…;
  *          letter-spacing:-0.01em; }
- * 这套字体是原版式的组成部分 —— 拉丁字母走 Plus Jakarta Sans，汉字走
+ * 这套字体是落地页设计的组成部分 —— 拉丁字母走 Plus Jakarta Sans，汉字走
  * Noto Sans SC。换成别字体（原本的 Inter + 系统苹方）会让每个字形的宽高和字距
  * 都不一样，整页看起来就像「排版错乱」，哪怕盒模型尺寸是对齐的。
  *
- * 但站内其它页面（/home、/practice…）有自己的设计语言，不该被这次还原波及，
+ * 但站内其它页面（/home、/practice…）有自己的设计语言，不该被这次改动波及，
  * 所以字体只挂在 (landing) 这一层，通过 .landing-ref 作用到首页子树。
  *
  * ── 为什么用 @import 而不是 next/font ───────────────────────────────────────

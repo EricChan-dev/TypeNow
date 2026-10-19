@@ -1533,7 +1533,7 @@ export function DictationPractice({
  * 与听写模式的 `advance()` 有三处**刻意**的不同，全部沿用原
    * `nextSentenceAfterPaint` 的行为：
    *
- * 1. **先记完成再切。** 原版 `shouldMarkComplete = !completedIndexesSet.has(idx)`
+ * 1. **先记完成再切。** `shouldMarkComplete = !completedIndexesSet.has(idx)`
    *      之后无条件 `commitSentenceSwitch` 前调用 `markCurrentSentenceComplete()`。
    *      即「点下一句」本身就算完成 —— 用户读完但不满意、直接跳过，也记进度。
    *   2. **全部完成 → 完成页。** 判据是 `completedSentences.size >= total`。
@@ -1591,11 +1591,11 @@ export function DictationPractice({
   // 最松的一套。
   //
   // 三处与 `markSpeakingComplete` 的**刻意**差异：
- // 1. 原版这里**只**调 `recordProgressV2`。本仓 `recordProgressV2` 对应
+ // 1. 这里**只**调 `recordProgressV2`，它对应
   //      `POST /api/practice/sessions`，所以这里也只发这一个请求 ——
   //      不发 `/api/practice/record`（学习模式没有错题）也不发
   //      `/api/coins/earn`（没有「答对」这个事件可奖励）。
- // 2. **不放成功音效**。原版这段没有 `playSuccessSound()` ——
+ // 2. **不放成功音效**。这段没有 `playSuccessSound()` ——
   //      每翻一句就叮一声会很吵。
  // 3. **不自动跳转**。原注释口径很明确：「不再自动跳转，等待用户点击
   //      下一句按钮」，全部完成时也只是 `updateBottomToolbar(..., 'learning')`
@@ -1656,7 +1656,7 @@ export function DictationPractice({
 
   // ── 拼图（拼拼乐）模式：判题回调 ──────────────────────────────────────────────
   //
- // 原版的拼图**没有自己的判题函数**：`checkAnswer()`
+ // 拼图**没有独立的判题函数**：`checkAnswer()`
   // 开头按 `practiceMode` 分了两条读答案的路径（拼图读
   // `selectedWords`，听写读输入框），但**从 `allCorrect` 往后完全共用**
   // —— 成功的上报/进复习屏、失败的错误音/错误计数/结果条都是同一段代码。
@@ -1664,7 +1664,7 @@ export function DictationPractice({
   // 所以这里也不另起一条判题链：拼图组件把「拼对了没 + 拼出的句子」交回，
   // 由本回调走与听写相同的两条路径。两处**刻意**的差异：
   //
- // 1. **不写错题本，但照常统计准确率。** 原版写错题本的那次
+ // 1. **不写错题本，但照常统计准确率。** 写错题本的那次
   //      `recordProgressV2(false, …)` 外层条件是 `practiceMode === 'dictation'`
   //      时拼图落进下面的 `else if`，只把下标塞进
   //      `sentencesWithMistakes` 供准确率用。本仓对应 `setMistaken` ——
@@ -1672,10 +1672,10 @@ export function DictationPractice({
   //      读取，**没有任何 JSX 消费**，所以加上它只影响准确率、不会长出
   //      错题本 UI；写错题本的动作是 `/api/practice/record`，
   //      那个请求这里一个都不发。
- // 2. **`sentenceMistakesRef.current += 1` 照加。** 原版的
+ // 2. **`sentenceMistakesRef.current += 1` 照加。** 对应的
   //      `currentSentenceMistakeCount++` 在拼图分支同样执行
   //      —— 那是「本句错了几次」的计数器，与写不写错题本是两回事。
- // 3. **答错不聚焦输入框。** 原版 `firstIncorrectInput` 只在听写分支
+ // 3. **答错不聚焦输入框。** `firstIncorrectInput` 只在听写分支
   //      被赋值（拼图没有输入框），拼图自然是 no-op。
   const handlePuzzleResult = useCallback(
     (correct: boolean, userInput: string) => {
@@ -1683,7 +1683,7 @@ export function DictationPractice({
       // `resultMessage.classList.remove('show','success','error')`
       // 。听写分支已做了同一件事，拼图也必须做 ——
       // 否则「先答错、再改对」时 error 类会残留，并一直带到下一句，
- // 因为原版换句时会重建 `#resultMessage`（新元素只有基类），
+ // 因为换句时会重建 `#resultMessage`（新元素只有基类），
       // 而 React 复用的是同一个节点、类名来自 state。
       setResultMessage("")
       if (correct) {
@@ -1711,7 +1711,7 @@ export function DictationPractice({
             }),
           }).catch((e) => { console.error(e) })
         }
- // 与听写同路径：立即进复习屏（原版 
+ // 与听写同路径：立即进复习屏（即 
         // `if (practiceMode === 'dictation' || practiceMode === 'puzzle')
         //  { hideSentenceHint(); await showAnswerReview() }`）。
         setStatus("review")
@@ -1723,21 +1723,21 @@ export function DictationPractice({
         // `.shake-animation` 由拼图组件自己加在 `#puzzleAnswerArea` 上
         // （那是它自己的 DOM），这里不重复。
         //
- // 准确率统计：原版把出错句塞进 `sentencesWithMistakes`
+ // 准确率统计：出错句会塞进 `sentencesWithMistakes`
         // ，那是**独立于错题本**的一个集合，只喂准确率。
         // 本仓对应 `setMistaken` —— 已核过：它只被 `accuracy`、
         // `trackPracticeComplete` 读取，**没有任何 JSX 消费它**，
- // 所以它同样只影响准确率，语义与原版 `sentencesWithMistakes`
+ // 所以它同样只影响准确率，语义与听写侧的出错集合
         // 恰好对齐。
         //
- // 关键区别在**不**做的事：原版那次 `recordProgressV2(false, …)`
+ // 关键区别在**不**做的事：写错题本那次 `recordProgressV2(false, …)`
         // 由 `practiceMode === 'dictation'` 把拼图挡在外面，
         // 拼图只落到 `else if` 分支统计准确率、**不写错题本**。本仓写错题本
         // 的动作是 `/api/practice/record`，所以这里一个写请求
         // 都不发 —— 只统计，不记录。
         setMistaken((prev) => new Set(prev).add(currentIndexRef.current))
         setResultMessage("error")
- // `userInput` 是用户拼出的句子。原版 `recordProgressV2` 会带上
+ // `userInput` 是用户拼出的句子。`recordProgressV2` 会带上
         // `userInputs.join(' ')`，但既然拼图根本不走那条路径，这个值没有
         // 去处；留参数是为了让回调签名与听写一致，将来若要给拼图记错题
         // 不必再改组件协议。
@@ -1904,7 +1904,7 @@ export function DictationPractice({
   // `if (!mod || e.altKey || e.shiftKey) return`，等于把用户的改键完全忽略，
   // 所以改成逐项比对配置。
   //
- // 「answer」原版只在非学习模式下切换提示浮层（
+ // 「answer」只在非学习模式下切换提示浮层（
   // `if (practiceMode !== 'learning') toggleSentenceHint()`）—— 学习模式恒为
   // no-op；其余模式恒可切换。
   //
@@ -1992,7 +1992,7 @@ export function DictationPractice({
   /**
    * 快捷键弹窗里的「录制新按键」。
    *
- * 原版把捕获处理器挂在 `document` 的**捕获阶段**并
+ * 另一种做法是把捕获处理器挂在 `document` 的**捕获阶段**并
    * `stopImmediatePropagation`，
    * 让这一下击键既不改键也被全局快捷键吞掉。这里用 `recordingId` 驱动 +
    * 全局 effect 里提前 return 达到同样效果，但仍然用 capture:true ——
@@ -2064,7 +2064,7 @@ export function DictationPractice({
     }
   }, [shortcuts, recordingId])
 
- // ESC：优先关闭已打开的模态框（原版给两个
+ // ESC：优先关闭已打开的模态框（两个
   // 模态框各绑了一个 Escape 监听），其次关闭答案提示浮层
  // （仅在浮层已显示时拦截）。
   //
@@ -2085,7 +2085,7 @@ export function DictationPractice({
       }
       if (moreSettingsOpen) { setMoreSettingsOpen(false); setRevealMenuOpen(false); e.preventDefault(); return }
       if (revealMenuOpen) { setRevealMenuOpen(false); e.preventDefault(); return }
- // 快捷键弹窗最后关（它是最上层的浮层）。原版 closeShortcutModal 还会
+ // 快捷键弹窗最后关（它是最上层的浮层）。关闭时还要
       // 顺手 cancelShortcutRecording，所以这里一并清掉录制态。
       if (shortcutModalOpen) {
         setShortcutModalOpen(false)
@@ -2145,7 +2145,7 @@ export function DictationPractice({
    *   挂载 → `setTimeout(add 'show', 10)` 滑入
    *        → `setTimeout(remove 'show', 2000)` 滑出
    *        → `setTimeout(remove node, 300)` 卸载
- * 用 `mistakeNoticeEpoch` 作依赖：原版每次都 `createElement` 一个新节点，
+ * 用 `mistakeNoticeEpoch` 作依赖：若每次都 `createElement` 一个新节点，
    * 连续两次错误会叠两条；我们单实例，靠自增 epoch 重启时间线（旧通知先收、
    * 再重新滑入），视觉节奏一致，且每次触发前会先清掉上一条的定时器。
    */
@@ -2179,7 +2179,7 @@ export function DictationPractice({
   const timerStr = `${String(Math.floor(timer / 60)).padStart(2, "0")}:${String(timer % 60).padStart(2, "0")}`
 
   const toggleChinese = useCallback(() => {
- // 先算出目标值再落库/提示：原版是 `showChineseGlobal = !showChineseGlobal`
+ // 先算出目标值再落库/提示：先 `showChineseGlobal = !showChineseGlobal`
     // 之后再 toast。不能把 toast 塞进 setState 的
     // updater —— updater 必须是纯函数，StrictMode 下会被调用两次，提示弹两遍。
     const next = !showChineseRef.current
@@ -2201,8 +2201,8 @@ export function DictationPractice({
   }, [])
 
   /**
- * 打开个性化模态框：先把草稿恢复成已保存的设置（原版
-   * `openPersonalizationModal` 里的 `dictationInputSettings = loadDictationInputSettings()`），
+ * 打开个性化模态框：先把草稿恢复成已保存的设置（打开即执行
+   * `dictationInputSettings = loadDictationInputSettings()`），
    * 这样上次取消掉的改动不会残留。
    */
   const openPersonalization = useCallback(() => {
@@ -2217,7 +2217,7 @@ export function DictationPractice({
   }, [])
 
   /**
- * 答对后播放次数在 **1–3** 之间循环（原版 
+ * 答对后播放次数在 **1–3** 之间循环（即 
    * `successPlayCount = successPlayCount >= 3 ? 1 : successPlayCount + 1`），
    * 并给一条 info toast（`答对后将播放 N 次语音`）。
    * 上界用 `MAX_SUCCESS_PLAY`，避免与 `loadSuccessPlayCount()` 的夹取漂移。

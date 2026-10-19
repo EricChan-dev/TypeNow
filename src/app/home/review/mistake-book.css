@@ -3,15 +3,15 @@
  * 生成器：scripts/extract-mistake-book-css.py（选择器已收敛到 .mistake-book-content 下）。
  * 重新生成：python3 scripts/extract-mistake-book-css.py
  *
- * 主题极性与课程详情/市场详情两页相反：这页内联 CSS 是「暗色为基」（存档时
- * html[themes="dark"]），亮色以 [themes="white"]/[themes="light"] 前缀覆盖。
+ * 主题极性与课程详情/市场详情两页相反：这页内联 CSS 是「暗色为基」
+ * （html[themes="dark"]），亮色以 [themes="white"]/[themes="light"] 前缀覆盖。
  * 本仓只有亮色，所以：themes="dark" 规则丢弃；white/light 前缀剥掉当普通规则；
  * 裸规则原样保留 —— 真站亮色用户看到的就是 基+亮色覆盖 的级联结果。
  *
- * 其它三条搬运约定（与 home-ref.css / course-detail.css 同口径）：
+ * 其它三条约定（与 home-ref.css / course-detail.css 同口径）：
  * 1. 字号/行高/内边距/圆角/阴影/色值全部保留原值，不做「优化」。
- * 2. 原版式用 remixicon 字体图标（<i class="ri-*">），本仓统一用 lucide
- *      组件；字体图标的 font-size 规则改写成 svg 的宽高（在组件里给 size）。
+ * 2. 图标统一用 lucide 组件；字体图标的 font-size 规则改写成 svg 的宽高
+ *      （在组件里给 size）。
  * 3. 这套版式有过两代设计，死掉的旧族（mistakeT 表格版 / second_tab /
  *      review-card breakdown-* 等）不搬，依据见生成器头注释。
  */

@@ -83,7 +83,7 @@ export default async function HomeLayout({
     : null
 
   // 不再包一层 flex 容器：外框根节点 `.home-ref-shell` 自己就是 100dvh 的固定外壳
- // （原版式 body 也是 overflow:hidden 的固定外壳）。多包一层只会让根布局的
+ // （body 同样是 overflow:hidden 的固定外壳）。多包一层只会让根布局的
   // `body.flex.flex-col` 参与进来，把 100dvh 撑成 100% + 兄弟节点高度。
   return (
     <>
