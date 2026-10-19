@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest"
+import { readFileSync } from "node:fs"
+import path from "node:path"
 import { EXPLAIN_FIELDS, LOADING_COPY } from "@/lib/sentence-explain"
 import type { SentenceKnowledge } from "@/types/course"
 
@@ -36,5 +38,33 @@ describe("sentence-explain 字段清单", () => {
 describe("sentence-explain 文案", () => {
   it("首次生成 loading 文案预告 5–15 秒", () => {
     expect(LOADING_COPY).toBe("首次生成讲解中，约 5–15 秒…")
+  })
+})
+
+describe("SentenceExplainPanel 组件（源码断言）", () => {
+  const src = readFileSync(
+    path.resolve(__dirname, "../components/home/learn/SentenceExplainPanel.tsx"),
+    "utf8",
+  )
+
+  it("是客户端组件，复用既有错误映射与字段清单，不重造轮子", () => {
+    expect(src).toContain('"use client"')
+    expect(src).toContain('from "@/lib/knowledge-failure"')
+    expect(src).toContain("describeKnowledgeFailure")
+    expect(src).toContain('from "@/lib/sentence-explain"')
+    expect(src).toContain("EXPLAIN_FIELDS")
+    expect(src).toContain("LOADING_COPY")
+  })
+
+  it("请求契约：POST /api/knowledge/analyze，body 为 { sentence }", () => {
+    expect(src).toContain('"/api/knowledge/analyze"')
+    expect(src).toContain("method: \"POST\"")
+    expect(src).toContain("JSON.stringify({ sentence: english })")
+  })
+
+  it("失败路径走 toast + 面板内错误块，canRetry 才给重试按钮", () => {
+    expect(src).toContain("toast.error(")
+    expect(src).toContain("explain-retry-btn")
+    expect(src).toContain("state.canRetry")
   })
 })
