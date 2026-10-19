@@ -30,9 +30,15 @@ describe("dedupeForPreburn", () => {
     ])
   })
 
-  it("null/undefined 项直接丢弃（入参来自请求体，不受信）", () => {
+  it("null/undefined 及非字符串真值直接丢弃，不抛错（入参来自请求体，不受信）", () => {
     expect(dedupeForPreburn([undefined, "ok", null])).toEqual(["ok"])
     expect(dedupeForPreburn([])).toEqual([])
+    // non-string 真值（未校验的请求体可能给数字/对象）也直接丢弃，
+    // 而不是在 .trim() 上抛 TypeError 炸掉整个批次。
+    // cast 只绕过编译期检查：request.json() 返回 any 时这类值运行时真的会流进来
+    const untrusted = [123, {}] as unknown as Array<string | null | undefined>
+    expect(() => dedupeForPreburn(untrusted)).not.toThrow()
+    expect(dedupeForPreburn(untrusted)).toEqual([])
   })
 })
 

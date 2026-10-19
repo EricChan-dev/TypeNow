@@ -10,6 +10,8 @@ import { parsePagination } from "@/lib/pagination"
 import { getCachedCount, invalidateCachedCount, STATS_KEYS } from "@/lib/stats-cache"
 import { eq, like, or, and, sql, asc, desc, type SQL } from "drizzle-orm"
 import { analyzeSearchTerm, rejectMessage, toBooleanPhrase } from "@/lib/sentence-search"
+import { checkAdminAiQuota } from "@/lib/admin-ai-quota"
+import { queueKnowledgePreburn } from "@/lib/knowledge-preburn"
 
 /**
  * 后台「句子管理」列表。
@@ -202,5 +204,14 @@ export async function POST(request: Request) {
     targetLabel: sentenceAuditLabel(chinese),
     detail: { chinese, english, lessonId, sortOrder },
   }, request)
+
+  // 讲解预烧（同 materials/save）：fire-and-forget；配额超限只跳过预烧
+  const preburnQuota = checkAdminAiQuota("knowledge-preburn", auth.userId)
+  if (preburnQuota.allowed) {
+    queueKnowledgePreburn([english])
+  } else {
+    console.warn("[knowledge-preburn] 配额超限，跳过预烧:", preburnQuota.message)
+  }
+
   return NextResponse.json({ data: row }, { status: 201 })
 }

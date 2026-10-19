@@ -4,6 +4,8 @@ import { sentences } from "@/lib/db/schema"
 import { requireAdmin } from "@/lib/admin-auth"
 import { logAdminAction } from "@/lib/admin-audit"
 import { invalidateCachedCount, STATS_KEYS } from "@/lib/stats-cache"
+import { checkAdminAiQuota } from "@/lib/admin-ai-quota"
+import { queueKnowledgePreburn } from "@/lib/knowledge-preburn"
 
 interface SentenceInput {
   english: string
@@ -57,6 +59,15 @@ export async function POST(request: Request) {
     targetLabel: lessonId ? `课时 ${lessonId}` : "未指定课时",
     detail: { savedCount: rows.length, lessonId: lessonId ?? null },
   }, request)
+
+  // 讲解预烧：保存成功后把整批句子排进后台队列（fire-and-forget，见模块头注释）。
+  // 配额超限只跳过预烧 —— 句子已保存成功，预烧是附赠加速，不能反过来把保存顶掉。
+  const preburnQuota = checkAdminAiQuota("knowledge-preburn", auth.userId)
+  if (preburnQuota.allowed) {
+    queueKnowledgePreburn(rows.map((r) => r.english))
+  } else {
+    console.warn(`[knowledge-preburn] 配额超限，跳过本批预烧（${rows.length} 句）：`, preburnQuota.message)
+  }
 
   return NextResponse.json({ data: { savedCount: rows.length } }, { status: 201 })
 }

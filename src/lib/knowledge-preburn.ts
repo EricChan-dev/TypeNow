@@ -24,12 +24,14 @@ export function sentenceKnowledgeHash(english: string): string {
   return createHash("sha256").update(english.trim()).digest("hex")
 }
 
-/** trim 去空、丢弃空串与 null/undefined、按 trim 后文本去重，保持首次出现顺序。 */
+/** trim 去空、丢弃空串与非字符串值（null/undefined/数字/对象等）、按 trim 后文本去重，保持首次出现顺序。 */
 export function dedupeForPreburn(texts: Array<string | null | undefined>): string[] {
   const seen = new Set<string>()
   const out: string[] = []
   for (const t of texts) {
-    const trimmed = (t ?? "").trim()
+    // 非字符串真值（未校验的请求体可能给数字/对象）也直接丢弃：
+    // (t ?? "").trim() 会在它们身上抛 TypeError，炸掉整批预烧
+    const trimmed = typeof t === "string" ? t.trim() : ""
     if (!trimmed || seen.has(trimmed)) continue
     seen.add(trimmed)
     out.push(trimmed)
