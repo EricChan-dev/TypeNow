@@ -24,6 +24,9 @@ export interface KnowledgeFailureView {
 /** 服务端在 AI key 缺失时回传的标记，必须与 route.ts 保持一致 */
 export const KNOWLEDGE_UNCONFIGURED_CODE = "unconfigured"
 
+/** 服务端在每日额度用尽时随 429 回传的标记，必须与 route.ts 保持一致 */
+export const KNOWLEDGE_QUOTA_CODE = "quota_exhausted"
+
 function pickErrorMessage(payload: unknown): string | null {
   if (typeof payload === "string") {
     const t = payload.trim()
@@ -39,6 +42,11 @@ function pickErrorMessage(payload: unknown): string | null {
 function hasUnconfiguredCode(payload: unknown): boolean {
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) return false
   return (payload as { code?: unknown }).code === KNOWLEDGE_UNCONFIGURED_CODE
+}
+
+function hasQuotaCode(payload: unknown): boolean {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) return false
+  return (payload as { code?: unknown }).code === KNOWLEDGE_QUOTA_CODE
 }
 
 export function describeKnowledgeFailure(
@@ -84,10 +92,13 @@ export function describeKnowledgeFailure(
   }
 
   if (status === 429) {
+    // 429 有两种：每分钟限流（稍等即可重试）与每日额度用尽（要等明天刷新，
+    // 重试按钮永远点不成功，不能给）。code 才是权威信号。
+    const quotaExhausted = hasQuotaCode(payload)
     return {
-      title: "请求过于频繁",
-      detail: serverMessage ?? "稍等片刻再试即可。",
-      canRetry: true,
+      title: quotaExhausted ? "今日讲解额度已用完" : "请求过于频繁",
+      detail: serverMessage ?? (quotaExhausted ? "明天再来继续使用 AI 讲解吧。" : "稍等片刻再试即可。"),
+      canRetry: !quotaExhausted,
     }
   }
 

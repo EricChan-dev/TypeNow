@@ -80,3 +80,21 @@ describe("describeKnowledgeFailure", () => {
     expect(v.canRetry).toBe(true)
   })
 })
+
+describe("每日额度用尽（429 + quota_exhausted）不可重试", () => {
+  it("免费用户额度用尽：标题换成额度语义，且不给重试按钮", () => {
+    const v = describeKnowledgeFailure(429, {
+      error: "今日讲解额度已用完（每天 20 次），开通会员可提升至每天 100 次",
+      code: "quota_exhausted",
+    })
+    expect(v.title).toBe("今日讲解额度已用完")
+    expect(v.canRetry).toBe(false)
+    expect(v.detail).toContain("今日讲解额度已用完")
+  })
+
+  it("每分钟限流（无 quota code）仍然可以重试", () => {
+    const v = describeKnowledgeFailure(429, { error: "请求过于频繁，请37秒后重试" })
+    expect(v.canRetry).toBe(true)
+    expect(v.title).toBe("请求过于频繁")
+  })
+})

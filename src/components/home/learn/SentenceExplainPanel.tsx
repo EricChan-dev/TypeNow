@@ -29,10 +29,13 @@ export function SentenceExplainPanel({ english }: { english: string }) {
   const fetchExplain = useCallback(async () => {
     setState({ phase: "loading" })
     try {
+      // 30s 兜底：LLM 首次生成 hang 死时不能让面板永远停在 loading，
+      // 超时走 describeKnowledgeFailure 的 timedOut 分支（可重试）。
       const res = await fetch("/api/knowledge/analyze", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ sentence: english }),
+        signal: AbortSignal.timeout(30_000),
       })
       const body: unknown = await res.json().catch(() => null)
       if (
@@ -40,6 +43,7 @@ export function SentenceExplainPanel({ english }: { english: string }) {
         body !== null &&
         typeof body === "object" &&
         "data" in body &&
+        (body as { data: unknown }).data !== null &&
         typeof (body as { data: unknown }).data === "object"
       ) {
         setState({ phase: "done", data: (body as { data: SentenceKnowledge }).data })
@@ -48,8 +52,11 @@ export function SentenceExplainPanel({ english }: { english: string }) {
       const view = describeKnowledgeFailure(res.status, body)
       setState({ phase: "error", title: view.title, detail: view.detail, canRetry: view.canRetry })
       toast.error(view.title)
-    } catch {
-      const view = describeKnowledgeFailure(null, null)
+    } catch (err) {
+      // AbortSignal.timeout 抛的是 name === "TimeoutError" 的 DOMException，
+      // 与真正的网络故障要区分开 —— 两者的用户指引完全不同。
+      const timedOut = (err as { name?: unknown } | null)?.name === "TimeoutError"
+      const view = describeKnowledgeFailure(null, null, { timedOut })
       setState({ phase: "error", title: view.title, detail: view.detail, canRetry: view.canRetry })
       toast.error(view.title)
     }

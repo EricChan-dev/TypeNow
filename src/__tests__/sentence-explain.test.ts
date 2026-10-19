@@ -67,4 +67,9 @@ describe("SentenceExplainPanel 组件（源码断言）", () => {
     expect(src).toContain("explain-retry-btn")
     expect(src).toContain("state.canRetry")
   })
+
+  it("请求带 30 秒超时兜底，超时走 timedOut 分支而不是网络故障文案", () => {
+    expect(src).toContain("AbortSignal.timeout(30_000)")
+    expect(src).toContain("{ timedOut }")
+  })
 })
