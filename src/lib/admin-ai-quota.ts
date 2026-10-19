@@ -1,7 +1,7 @@
 /**
  * 后台 AI 接口的调用配额。
  *
- * 为什么需要：这 5 个接口每一个都会真实调用 DeepSeek 并计费，而它们此前
+ * 为什么需要：这 6 个接口每一个都会真实调用 LLM 并计费，而它们此前
  * **完全没有限流**（公开接口如 verify-code 都有）。触发超额成本并不需要攻击者 ——
  * 一次误点、前端重试逻辑、或者"AI 生成"按钮被连点几下就够了；其中
  * materials/analyze 与 ai/extract-sentences 是**批量**接口，一次调用会分块
@@ -25,6 +25,7 @@ export type AdminAiAction =
   | "sentence-analyze"
   | "sentence-split"
   | "course-ai-generate"
+  | "knowledge-preburn"
 
 interface Quota {
   max: number
@@ -47,6 +48,10 @@ export const ADMIN_AI_QUOTAS: Record<AdminAiAction, Quota> = {
   "sentence-analyze": { max: 60, windowMs: WINDOW_MS },
   "sentence-split": { max: 60, windowMs: WINDOW_MS },
   "course-ai-generate": { max: 30, windowMs: WINDOW_MS },
+  // 讲解预烧挂在建课保存上（materials/save、admin/sentences POST）。配额计的是
+  // 「保存动作」次数而不是句数：30 次/10 分钟远超人工操作，只拦失控循环。
+  // 超限时挂载点只跳过预烧、不返回 429 —— 句子已保存成功，预烧是附赠加速。
+  "knowledge-preburn": { max: 30, windowMs: WINDOW_MS },
 }
 
 export interface AiQuotaResult {

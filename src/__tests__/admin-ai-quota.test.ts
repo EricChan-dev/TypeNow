@@ -23,14 +23,20 @@ function freshUser(): string {
 }
 
 describe("ADMIN_AI_QUOTAS 配置", () => {
-  it("5 个会花钱的动作都有配额（漏配一个就等于那个接口没限流）", () => {
+  it("6 个会花钱的动作都有配额（漏配一个就等于那个接口没限流）", () => {
     expect(ACTIONS.sort()).toEqual([
       "ai-extract-sentences",
       "course-ai-generate",
+      "knowledge-preburn",
       "materials-analyze",
       "sentence-analyze",
       "sentence-split",
     ])
+  })
+
+  it("预烧配额按「保存动作」计：30 次/10 分钟（不拦人工保存，只拦失控循环）", () => {
+    expect(ADMIN_AI_QUOTAS["knowledge-preburn"].max).toBe(30)
+    expect(ADMIN_AI_QUOTAS["knowledge-preburn"].windowMs).toBe(10 * 60_000)
   })
 
   it("配额都是正整数，窗口都是正数", () => {
