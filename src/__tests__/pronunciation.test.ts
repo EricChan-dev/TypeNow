@@ -289,6 +289,23 @@ describe("源码约束：不许写回旧的那一套（防回退）", () => {
     expect(writeAt).toBeGreaterThan(-1)
     expect(readAt).toBeLessThan(writeAt)
   })
+
+  it("超额走钻石兜底：先原子扣费、失败退款，与 chat 同一套记账（lib/diamond-ledger）", () => {
+    expect(routeCode).toContain("spendDiamonds")
+    expect(routeCode).toContain("refundDiamonds")
+    expect(routeCode).toContain("ensureDailyMemberGrant")
+    // 退款必须覆盖所有失败路径：定义 1 处 + 非 JSON / 调用失败 / 业务错误码 / 映射失败 4 处
+    const refundIfSpentCount = routeCode.split("refundIfSpent").length - 1
+    expect(refundIfSpentCount).toBeGreaterThanOrEqual(5)
+    // IP 闸先于扣钻：被 IP 拦下的请求根本到不了有道，不该扣钱
+    // （匹配调用点而不是 import —— import 在文件头部，永远在前面）
+    const ipAt = routeCode.indexOf("youdao-evaluate-ip")
+    const spendAt = routeCode.indexOf("spendDiamonds(session.userId")
+    expect(ipAt).toBeGreaterThan(-1)
+    expect(ipAt).toBeLessThan(spendAt)
+    // 成功响应带 diamondsSpent（客户端据此提示「本次消耗了钻石」，0 = 走的每日额度）
+    expect(routeCode).toContain("diamondsSpent")
+  })
 })
 
 describe("源码约束：录音侧必须真的产出 WAV", () => {

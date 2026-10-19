@@ -8,10 +8,14 @@ import { eq } from "drizzle-orm"
 import { isProActive } from "@/lib/subscription"
 import { toShanghaiDateStr } from "@/lib/practice-stats"
 import {
+  AI_OVERAGE_DIAMOND_COST,
   DAY_MS,
   FREE_PRONUNCIATION_PER_DAY,
   PRO_PRONUNCIATION_PER_DAY,
+  pronunciationQuotaExhaustedMessage,
 } from "@/lib/membership-benefits"
+import { ensureDailyMemberGrant } from "@/lib/member-grant"
+import { getDiamondBalance, refundDiamonds, spendDiamonds } from "@/lib/diamond-ledger"
 import {
   EVALUATE_UNCONFIGURED_CODE,
   describeYoudaoError,
@@ -69,6 +73,11 @@ function isPracticeItemId(id: unknown): id is string {
  * 有道按调用计费，所以：每日额度按会员身份区分（数值与价格页文案同源，
  * 见 lib/membership-benefits），同一 IP 再兜一层 60 次/小时防止批量注册绕过。
  * key 检查放在额度之前 —— 没配置时根本没产生调用，不该扣掉用户当天的额度。
+ *
+ * 2026-10：会员超额后不再硬停 —— 每次扣 AI_OVERAGE_DIAMOND_COST 颗钻石继续
+ * （记账与 chat 同源，见 lib/diamond-ledger.ts），调用失败退款；
+ * 免费用户维持硬停（他们没有钻石）。扣钻放在调有道**之前**：
+ * 原子扣费挡并发超额，失败退款 —— 与 chat 路由「先扣费再调 LLM」同一取舍。
  */
 
 const MAX_EVALUATE_PER_IP_HOUR = 60
@@ -139,18 +148,9 @@ export async function POST(request: Request) {
     dailyQuota,
     DAY_MS,
   )
-  if (!userLimit.allowed) {
-    return NextResponse.json(
-      {
-        error: isPro
-          ? `今日评测次数已用完（会员每天 ${PRO_PRONUNCIATION_PER_DAY} 次），请明天再来`
-          : `今日免费评测次数已用完（每天 ${FREE_PRONUNCIATION_PER_DAY} 次），开通会员可提升至每天 ${PRO_PRONUNCIATION_PER_DAY} 次`,
-        code: "quota_exhausted",
-      },
-      { status: 429 },
-    )
-  }
 
+  // IP 闸放在扣钻**之前**：被 IP 限流的请求根本到不了有道，不该扣钻石
+  // （否则会出现「扣了 5 颗、结果被 IP 拦下」的荒唐账）。
   const ipLimit = checkRateLimit(
     "youdao-evaluate-ip",
     getClientIP(request),
@@ -162,6 +162,49 @@ export async function POST(request: Request) {
       { error: `评测次数已达上限，请${ipLimit.retryAfter}秒后重试` },
       { status: 429 },
     )
+  }
+
+  // ── 额度用尽 → 会员钻石兜底（2026-10）────────────────────────────────────
+  //
+  // 免费用户硬停（钻石恒为 0，没有可扣的东西）。会员超额时每次扣
+  // AI_OVERAGE_DIAMOND_COST 颗继续评；余额不足才真正 429。
+  // 扣费必须在调有道之前：原子扣费（余额判断与扣减同一条 UPDATE）挡并发，
+  // 调用失败再退款（下面的 refundIfSpent）—— 与 chat「先扣费后调 LLM」同一取舍。
+  let diamondsSpent = 0
+  if (!userLimit.allowed) {
+    if (!isPro) {
+      return NextResponse.json(
+        { error: pronunciationQuotaExhaustedMessage(false), code: "quota_exhausted" },
+        { status: 429 },
+      )
+    }
+    // 会员每日赠钻的兜底触发（照抄 chat 路由）：用户可能挂一整天不刷新页面，
+    // 跨过零点后会出现「明明有赠钻却扣不了」的假性不足。
+    await ensureDailyMemberGrant(session.userId).catch((e) => {
+      console.error("[youdao/evaluate] 会员每日赠钻失败（不影响本次扣费判定）:", e)
+    })
+    const spent = await spendDiamonds(session.userId, AI_OVERAGE_DIAMOND_COST, "evaluate")
+    if (!spent) {
+      const balance = await getDiamondBalance(session.userId)
+      return NextResponse.json(
+        {
+          error: pronunciationQuotaExhaustedMessage(true, balance),
+          code: "quota_exhausted",
+        },
+        { status: 429 },
+      )
+    }
+    diamondsSpent = AI_OVERAGE_DIAMOND_COST
+  }
+
+  // 以下所有失败路径都要先把超额扣的钻石退掉（免费额度退不回来，也不退 ——
+  // 与 chat 的 usedFreeQuota 路径同一取舍）。refundDiamonds 内部吞错只留日志。
+  // 先清零 diamondsSpent：即便退费本身出错也绝不会被二次退款。
+  const refundIfSpent = async () => {
+    if (diamondsSpent === 0) return
+    diamondsSpent = 0
+    console.error("[youdao/evaluate] 评测调用失败，退还超额钻石")
+    await refundDiamonds(session.userId, AI_OVERAGE_DIAMOND_COST, "evaluate")
   }
 
   const salt = randomUUID()
@@ -202,11 +245,13 @@ export async function POST(request: Request) {
       youdaoData = JSON.parse(raw)
     } catch {
       console.error("[youdao/evaluate] 响应不是 JSON:", res.status, raw.slice(0, 300))
+      await refundIfSpent()
       return NextResponse.json({ error: "语音评测服务返回异常" }, { status: 502 })
     }
   } catch (err) {
     const timedOut = err instanceof Error && err.name === "TimeoutError"
     console.error("[youdao/evaluate] 调用失败:", timedOut ? "超时" : err)
+    await refundIfSpent()
     return NextResponse.json(
       { error: timedOut ? "语音评测超时，请重试" : "语音评测服务不可达" },
       { status: 504 },
@@ -217,6 +262,7 @@ export async function POST(request: Request) {
   if (errorCode !== "0") {
     const view = describeYoudaoError(errorCode)
     console.error("[youdao/evaluate] 有道返回错误:", errorCode, view.reason)
+    await refundIfSpent()
     return NextResponse.json(
       view.code ? { error: view.reason, code: view.code } : { error: view.reason },
       { status: view.status },
@@ -228,6 +274,7 @@ export async function POST(request: Request) {
     // errorCode 为 "0" 却映射不出结果 —— 响应结构变了。必须留痕，
     // 否则又会退化成"用户看到 0 分、我们不知道发生了什么"。
     console.error("[youdao/evaluate] 成功响应无法映射:", JSON.stringify(youdaoData).slice(0, 500))
+    await refundIfSpent()
     return NextResponse.json({ error: "评分结果解析失败" }, { status: 502 })
   }
 
@@ -269,8 +316,9 @@ export async function POST(request: Request) {
       now: new Date(),
     })
     // 落库失败时仍然把评语回给用户（这一次的体验不该变差），只是下次进来会没有历史分
-    return NextResponse.json({ ...result, comment, saved })
+    // diamondsSpent：0 = 走的是每日额度；>0 = 超额钻石兜底（客户端据此 toast 提醒）
+    return NextResponse.json({ ...result, comment, saved, diamondsSpent })
   }
 
-  return NextResponse.json(result)
+  return NextResponse.json({ ...result, diamondsSpent })
 }

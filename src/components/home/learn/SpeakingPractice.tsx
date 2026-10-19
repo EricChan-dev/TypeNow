@@ -93,6 +93,10 @@ interface LimitState {
   remaining: number
   message: string
   needUpgrade: boolean
+  /** 钻石兜底口径（2026-10）：超额后会员能否继续（钻石余额 ≥ diamondCost）；免费用户恒 false */
+  canPayWithDiamonds: boolean
+  diamondBalance: number
+  diamondCost: number
 }
 
 /**
@@ -117,6 +121,9 @@ async function fetchEvaluateLimit(): Promise<LimitState | null> {
       remaining: Number(data.remaining ?? 0),
       message: typeof data.message === "string" ? data.message : "",
       needUpgrade: data.needUpgrade === true,
+      canPayWithDiamonds: data.canPayWithDiamonds === true,
+      diamondBalance: Number(data.diamondBalance ?? 0),
+      diamondCost: Number(data.diamondCost ?? 0),
     }
   } catch (err) {
     console.error(`${TAG} 查询评测额度失败:`, err)
@@ -292,7 +299,10 @@ export function SpeakingPractice({
     setStatus("connecting")
     const state = await refreshLimit(false)
     if (statusRef.current !== "connecting") return // 期间被取消/卸载
-    if (state && !state.allowed) {
+    // 额度用完仍放行两种情况之外的拦截：会员钻石够时可继续录 ——
+    // 服务端会在超额时自动扣钻（响应带 diamondsSpent），这里拦下来
+    // 只是让用户白点一次按钮。
+    if (state && !state.allowed && !state.canPayWithDiamonds) {
       setStatus("idle")
       return
     }
@@ -385,6 +395,11 @@ export function SpeakingPractice({
         // 万一路由以后改成透传有道原始响应，这里能识别而不是渲染出一堆 undefined。
         const mapped = isYoudaoSuccess(outcome.data) ? mapYoudaoEvaluate(outcome.data) : null
         const data = mapped ?? (outcome.data as EvaluateResult)
+
+        // 超额兜底扣了钻石必须立刻告诉用户（不提示等于悄悄扣钱）；
+        // 0 = 走的是每日额度，不提示。
+        const diamondsSpent = (outcome.data as { diamondsSpent?: number } | null)?.diamondsSpent ?? 0
+        if (diamondsSpent > 0) toast.info(`今日额度已用完，本次消耗 ${diamondsSpent} 颗钻石`)
 
         setResult(data)
         setWords(mapEvaluateToSpeakingWords(data))
@@ -586,7 +601,9 @@ export function SpeakingPractice({
 
   // ── 派生展示状态 ──────────────────────────────────────────────────────────
   const busy = status === "connecting" || status === "processing"
-  const showFullLimit = limit !== null && !limit.allowed && !busy
+  // 阻断式「次数用完」卡片只对真正无法继续的情况展示：会员钻石够时还能
+  // 继续录（服务端自动扣钻），只换提示文案，不拦人 —— 否则卡片撒谎。
+  const showFullLimit = limit !== null && !limit.allowed && !limit.canPayWithDiamonds && !busy
   const total = result ? Math.round(result.score) : null
   const level = result ? getSpeakingScoreLevel(result.score) : null
   const showWords = words !== null && words.length > 0
@@ -599,9 +616,11 @@ export function SpeakingPractice({
         ? "评测中..."
         : status === "connecting"
           ? "正在连接服务..."
-          : result
-            ? "点击重新录音"
-            : "点击或按空格键开始"
+          : limit !== null && !limit.allowed && limit.canPayWithDiamonds
+            ? `今日次数已用完，继续将消耗 ${limit.diamondCost} 颗钻石/次`
+            : result
+              ? "点击重新录音"
+              : "点击或按空格键开始"
  // 提示行类名：常态是 `speaking-hint <status>`，
   // 额度耗尽时改写为 `speaking-hint limit-exhausted`。
   const hintClass = showFullLimit ? "speaking-hint limit-exhausted" : `speaking-hint ${status}`

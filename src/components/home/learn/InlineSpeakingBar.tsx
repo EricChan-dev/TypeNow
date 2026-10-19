@@ -407,6 +407,10 @@ export function InlineSpeakingBar({
         setResult(data)
         setFailure(null)
         setPhase("idle")
+        // 超额兜底扣了钻石必须立刻告诉用户（不提示等于悄悄扣钱）；
+        // 0 = 走的是每日额度，不提示。
+        const diamondsSpent = (outcome.data as { diamondsSpent?: number } | null)?.diamondsSpent ?? 0
+        if (diamondsSpent > 0) toast.info(`今日额度已用完，本次消耗 ${diamondsSpent} 颗钻石`)
         // 口语评估也是一次"完成"：听觉反馈与答对整句保持一致 —— 同样的琶音，
         // 然后自动把原音放一遍，方便直接对比自己读的和标准音。
         // 评分高低都放（音效本身受设置里的总开关控制，见 getCtx 的 isSfxEnabled）。

@@ -1,18 +1,20 @@
 import { NextResponse } from "next/server"
 import { getSession } from "@/lib/auth/session"
 import { db } from "@/lib/db"
-import { aiChatLogs, diamondLogs, users } from "@/lib/db/schema"
-import { eq, and, gte, sql } from "drizzle-orm"
-import { affectedRows } from "@/lib/db/affected-rows"
+import { aiChatLogs, users } from "@/lib/db/schema"
+import { eq } from "drizzle-orm"
 import { DEEPSEEK_MODEL, DEEPSEEK_THINKING, resolveLlmEndpoint, type LlmEndpoint } from "@/lib/llm"
 import { checkRateLimit } from "@/lib/rate-limit"
 import { isProActive } from "@/lib/subscription"
 import { ensureDailyMemberGrant } from "@/lib/member-grant"
 import { toShanghaiDateStr } from "@/lib/practice-stats"
-import { DAY_MS, FREE_AI_CHAT_PER_DAY, PRO_AI_CHAT_PER_DAY } from "@/lib/membership-benefits"
+import { DAY_MS, FREE_AI_CHAT_PER_DAY, PRO_AI_CHAT_PER_DAY, AI_OVERAGE_DIAMOND_COST } from "@/lib/membership-benefits"
+import { getDiamondBalance, refundDiamonds, spendDiamonds } from "@/lib/diamond-ledger"
 import { BRAND } from "@/lib/brand"
 
-const COST = 5
+// AI 私教超额扣钻单价 —— 2026-10 起与跟读评分 / AI 讲解共用同一常量
+// （lib/membership-benefits.ts 的 AI_OVERAGE_DIAMOND_COST，三路径统一记账）。
+const COST = AI_OVERAGE_DIAMOND_COST
 /** 单条消息（含历史）字符上限，防止超大提示词造成成本失控。 */
 const MAX_MESSAGE_LEN = 2000
 /** 历史消息条数上限。 */
@@ -162,28 +164,14 @@ export async function POST(request: Request) {
   // 先原子扣费：余额判断与扣减在同一条 UPDATE 里完成，杜绝并发请求超额消费
   // （原实现先读余额、LLM 返回后才扣减，中间隔着网络调用，可被并发绕过）。
   // 命中会员免费额度时跳过扣费：此时视为「已通过」，且后续失败**不**退款。
-  const deducted = usedFreeQuota
-    ? true
-    : await database.transaction(async (tx) => {
-        const result = await tx
-          .update(users)
-          .set({ diamonds: sql`${users.diamonds} - ${COST}` })
-          .where(and(eq(users.id, userId), gte(users.diamonds, COST)))
-
-        if (affectedRows(result) === 0) return false
-
-        await tx.insert(diamondLogs).values({ userId, amount: -COST, type: "chat" })
-        return true
-      })
+  // 事务细节收敛进 lib/diamond-ledger.ts —— 2026-10 起跟读评分 / AI 讲解的
+  // 超额兜底与这里共用同一份扣费 / 退款代码，防止三处各自漂移。
+  const deducted = usedFreeQuota ? true : await spendDiamonds(userId, COST, "chat")
 
   if (!deducted) {
-    const [row] = await database
-      .select({ diamonds: users.diamonds })
-      .from(users)
-      .where(eq(users.id, userId))
-      .limit(1)
+    const diamonds = await getDiamondBalance(userId)
     return NextResponse.json(
-      { error: "diamond_insufficient", diamonds: row?.diamonds ?? 0 },
+      { error: "diamond_insufficient", diamonds },
       { status: 402 },
     )
   }
@@ -247,17 +235,9 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "AI 服务暂时不可用" }, { status: 503 })
     }
     console.error("[chat] LLM 调用失败，退还钻石:", err)
-    try {
-      await database.transaction(async (tx) => {
-        await tx
-          .update(users)
-          .set({ diamonds: sql`${users.diamonds} + ${COST}` })
-          .where(eq(users.id, userId))
-        await tx.insert(diamondLogs).values({ userId, amount: COST, type: "chat" })
-      })
-    } catch (refundErr) {
-      console.error("[chat] 退还钻石失败，需人工核对:", refundErr)
-    }
+    // refundDiamonds 内部吞错只留日志（退款失败时用户已在收失败响应，
+    // 抛异常只会盖掉真正原因）；「需人工核对」的日志打点在 diamond-ledger 里。
+    await refundDiamonds(userId, COST, "chat")
     return NextResponse.json({ error: "AI 服务暂时不可用" }, { status: 503 })
   }
 

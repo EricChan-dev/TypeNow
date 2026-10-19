@@ -51,12 +51,21 @@ export const DAY_MS = 24 * 60 * 60 * 1000
 /**
  * 跟读评分（有道语音评测）的每日额度。
  *
- * 有道按调用计费，免费额度定在 3 次/天：足以判断这个功能有没有用，但不至于
- * 变成免费 API。会员 30 次/天；超出后不再放行（而不是
- * 自动转为计费调用），避免账单失控。
+ * **2026-10 重定标（原 3/30）：** 3 次连一句都练不到位 —— 一次跟读会话的自然用量
+ * 约是「一节课 10 句 × 每句 2–3 遍 ≈ 20–30 次」，免费 3 次/天违背了
+ * `free-trial.ts` 试学 5 句的「完整体验单元」哲学（当初 3→5 的理由同理）。
+ * 竞品口径：句乐部口语评测免费 30/天、永久会员 60/天；句游英语畅学版 100/日。
+ *
+ * 现在：免费 10 次/天（够把一课的开头练出感觉），会员 100 次/天（对齐竞品上限线）。
+ * 会员超出后**不再硬停**，而是照 AI 私教的模式消耗钻石（见 AI_OVERAGE_DIAMOND_COST）；
+ * 免费用户维持硬停 —— 他们没有钻石，想扣也没得扣。
+ *
+ * 成本口径：有道按量约 ¥0.005/次（资源包 5 万次 ¥212 ≈ ¥0.0042/次），
+ * 会员打满 100 次/天 ≈ ¥0.5/天，可控；真正要盯的是免费档的触顶率 ——
+ * 上线后用 /api/youdao/evaluate/limit 的数据校准档位。
  */
-export const FREE_PRONUNCIATION_PER_DAY = 3
-export const PRO_PRONUNCIATION_PER_DAY = 30
+export const FREE_PRONUNCIATION_PER_DAY = 10
+export const PRO_PRONUNCIATION_PER_DAY = 100
 
 /**
  * AI 私教助手（DeepSeek）的每日免费提问次数。
@@ -81,10 +90,22 @@ export const PRO_AI_CHAT_PER_DAY = 20
  * 改为**按需懒发放** —— 用户每次进站时补发当日份，靠 `diamond_logs` 上的
  * 唯一索引（`uk_diamond_grant_day`）保证一天只发一次，不需要任何调度器。
  *
- * 钻石只用于 AI 助手 / 口语评测**超出每日免费额度之后**的消耗，即真金白银的调用，
- * 所以这个数字直接决定成本上限：30 钻 ÷ 5 钻/次 = 6 次/天。
+ * 钻石只用于 AI 私教 / 跟读评分 / AI 讲解**超出每日免费额度之后**的消耗，
+ * 即真金白银的调用，所以这个数字直接决定成本上限：30 钻 ÷ 5 钻/次 = 6 次/天。
  */
 export const MEMBER_DAILY_DIAMONDS = 30
+
+/**
+ * AI 类功能**超出每日免费额度之后**的钻石单价（私教 / 跟读评分 / 讲解统一）。
+ *
+ * 曾经只有 chat 路由硬编码这个数（`const COST = 5`），跟读评分与讲解的超额
+ * 则是「当天硬停」—— 三个路径统一接钻石兜底后，这里成为唯一事实源：
+ * 30 钻（MEMBER_DAILY_DIAMONDS）÷ 5 钻/次 = 每天 6 次额外调用，成本上限不变。
+ *
+ * 只对会员生效：免费用户的钻石恒为 0（钻石只能由 member_grant 或未来充值获得，
+ * 见 db/schema.ts 的 users.diamonds 注释），所以免费用户超额仍然是硬停。
+ */
+export const AI_OVERAGE_DIAMOND_COST = 5
 
 /**
  * AI 句子讲解（内部实现是 /api/knowledge/analyze）的每日额度。
@@ -101,6 +122,35 @@ export const MEMBER_DAILY_DIAMONDS = 30
  */
 export const FREE_AI_ANALYZE_PER_DAY = 30
 export const PRO_AI_ANALYZE_PER_DAY = 200
+
+// ── 超额提示文案（429 与只读额度接口共用，防「卡片说的」与「被拒时说的」漂移）──
+//
+// evaluate 路由的 429 与 /api/youdao/evaluate/limit 的额度卡片曾各自拼一份模板串：
+// 数值虽然同源，措辞却可能各自演化 —— limit 路由的注释里明确记着这个担忧。
+// 收敛成函数后，「同一身份 + 同一钻石余额」必然得到同一句话。
+// 接钻石兜底后，会员的提示多一层口径：钻石够 → 引导消耗钻石继续，不足 → 明天再来。
+
+/** 跟读评分每日额度用尽的提示（evaluate 路由 429 与 limit 接口共用）。 */
+export function pronunciationQuotaExhaustedMessage(isPro: boolean, diamondBalance = 0): string {
+  if (!isPro) {
+    return `今日免费评测次数已用完（每天 ${FREE_PRONUNCIATION_PER_DAY} 次），开通会员可提升至每天 ${PRO_PRONUNCIATION_PER_DAY} 次`
+  }
+  if (diamondBalance >= AI_OVERAGE_DIAMOND_COST) {
+    return `今日评测次数已用完（会员每天 ${PRO_PRONUNCIATION_PER_DAY} 次），可消耗 ${AI_OVERAGE_DIAMOND_COST} 颗钻石继续评测（剩余 ${diamondBalance} 颗）`
+  }
+  return `今日评测次数已用完（会员每天 ${PRO_PRONUNCIATION_PER_DAY} 次），钻石也不足（每次需 ${AI_OVERAGE_DIAMOND_COST} 颗），请明天再来`
+}
+
+/** AI 句子讲解每日额度用尽的提示（analyze 路由 429 用）。 */
+export function analyzeQuotaExhaustedMessage(isPro: boolean, diamondBalance = 0): string {
+  if (!isPro) {
+    return `今日讲解额度已用完（每天 ${FREE_AI_ANALYZE_PER_DAY} 次），开通会员可提升至每天 ${PRO_AI_ANALYZE_PER_DAY} 次`
+  }
+  if (diamondBalance >= AI_OVERAGE_DIAMOND_COST) {
+    return `今日讲解额度已用完（会员每天 ${PRO_AI_ANALYZE_PER_DAY} 次），可消耗 ${AI_OVERAGE_DIAMOND_COST} 颗钻石继续（剩余 ${diamondBalance} 颗）`
+  }
+  return `今日讲解额度已用完（会员每天 ${PRO_AI_ANALYZE_PER_DAY} 次），钻石也不足（每次需 ${AI_OVERAGE_DIAMOND_COST} 颗），请明天再来`
+}
 
 /**
  * 权益的兑付方式。`kind` 决定了它能不能算作会员卖点：

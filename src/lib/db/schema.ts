@@ -832,6 +832,9 @@ export const diamondLogs = mysqlTable(
      * 来源类型。
      *
      * `member_grant` 是 2026-09-29 新增的：**会员每日赠送的钻石**。
+     * `evaluate` / `analyze` 是 2026-10 新增的：**AI 超额扣钻** —— 跟读评分 / AI 讲解
+     * 超出每日免费额度后按 AI_OVERAGE_DIAMOND_COST 扣钻（迁移 00042；记账法与
+     * `chat` 一致：负数扣费、正数退款，见 src/lib/diamond-ledger.ts）。
      *
      * 其余值（sentence / lesson_complete / course_complete / share_invite）是历史遗留 ——
      * 练习奖励已改为发**金币**（见 coin_logs），这些值不再写入，但**保留在 enum 里**：
@@ -844,6 +847,8 @@ export const diamondLogs = mysqlTable(
       "share_invite",
       "chat",
       "member_grant",
+      "evaluate",
+      "analyze",
     ]).notNull(),
     refId: varchar("ref_id", { length: 36 }),
     streak: int("streak").notNull().default(0),

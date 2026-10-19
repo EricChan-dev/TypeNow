@@ -8,17 +8,23 @@ import { checkRateLimit } from "@/lib/rate-limit"
 import { isProActive } from "@/lib/subscription"
 import { toShanghaiDateStr } from "@/lib/practice-stats"
 import {
+  AI_OVERAGE_DIAMOND_COST,
   DAY_MS,
   FREE_AI_ANALYZE_PER_DAY,
   PRO_AI_ANALYZE_PER_DAY,
+  analyzeQuotaExhaustedMessage,
 } from "@/lib/membership-benefits"
+import { ensureDailyMemberGrant } from "@/lib/member-grant"
+import { getDiamondBalance, refundDiamonds, spendDiamonds } from "@/lib/diamond-ledger"
 import { KNOWLEDGE_UNCONFIGURED_CODE } from "@/lib/knowledge-failure"
-import { DEEPSEEK_THINKING, resolveLlmEndpoint } from "@/lib/llm"
 
 // 每次 LLM 调用都是真金白银，必须给单用户额度上限：
 //   5 次/分钟  —— 防突发（连点、脚本）
 //   每日额度    —— 真正的成本封顶，按会员区分，数值与价格页文案同源
 //                 （见 lib/membership-benefits）
+//   2026-10：会员超额后不再硬停 —— 每次扣 AI_OVERAGE_DIAMOND_COST 颗钻石继续
+//   （记账与 chat / evaluate 同源，见 lib/diamond-ledger.ts），DeepSeek 调用
+//   失败退款；免费用户维持硬停（他们没有钻石）。缓存命中依旧不计次数也不扣钻。
 //
 // 此前这里只有「20 次/小时」，折算下来一天最多 480 次、**没有任何每日封顶**；
 // 而且限流提示写的是「今日分析额度已用完」—— 文案说"今日"，窗口却只有 1 小时，
@@ -160,16 +166,33 @@ export async function POST(request: Request) {
     dailyQuota,
     DAY_MS,
   )
+
+  // ── 额度用尽 → 会员钻石兜底（2026-10）────────────────────────────────────
+  //
+  // 免费用户硬停（钻石恒为 0）。会员超额时每次扣 AI_OVERAGE_DIAMOND_COST 颗
+  // 继续解析；余额不足才真正 429。分钟限流在上一步已经挡掉了连点，
+  // 所以走到这里的扣钻都对应一次真实的解析意图。
+  let diamondsSpent = 0
   if (!dailyLimit.allowed) {
-    return NextResponse.json(
-      {
-        error: isPro
-          ? `今日讲解额度已用完（会员每天 ${PRO_AI_ANALYZE_PER_DAY} 次），请明天再来`
-          : `今日讲解额度已用完（每天 ${FREE_AI_ANALYZE_PER_DAY} 次），开通会员可提升至每天 ${PRO_AI_ANALYZE_PER_DAY} 次`,
-        code: "quota_exhausted",
-      },
-      { status: 429 },
-    )
+    if (!isPro) {
+      return NextResponse.json(
+        { error: analyzeQuotaExhaustedMessage(false), code: "quota_exhausted" },
+        { status: 429 },
+      )
+    }
+    // 会员每日赠钻的兜底触发（照抄 chat 路由）：跨过零点后可能出现假性不足。
+    await ensureDailyMemberGrant(session.userId).catch((e) => {
+      console.error("[knowledge/analyze] 会员每日赠钻失败（不影响本次扣费判定）:", e)
+    })
+    const spent = await spendDiamonds(session.userId, AI_OVERAGE_DIAMOND_COST, "analyze")
+    if (!spent) {
+      const balance = await getDiamondBalance(session.userId)
+      return NextResponse.json(
+        { error: analyzeQuotaExhaustedMessage(true, balance), code: "quota_exhausted" },
+        { status: 429 },
+      )
+    }
+    diamondsSpent = AI_OVERAGE_DIAMOND_COST
   }
 
   // 4. Call DeepSeek
@@ -185,8 +208,15 @@ export async function POST(request: Request) {
         .catch((err) => console.error("Cache upsert failed:", err))
     }
 
-    return NextResponse.json({ data: knowledge, cached: false })
+    // diamondsSpent：0 = 走的是每日额度；>0 = 超额钻石兜底（客户端据此 toast 提醒）
+    return NextResponse.json({ data: knowledge, cached: false, diamondsSpent })
   } catch (e) {
+    // 调用失败：超额路径扣掉的钻石必须退回（免费额度退不回来，也不退）。
+    // refundDiamonds 内部吞错只留日志，不会盖掉下面真正的错误响应。
+    if (diamondsSpent > 0) {
+      console.error("[knowledge/analyze] 解析失败，退还超额钻石")
+      await refundDiamonds(session.userId, AI_OVERAGE_DIAMOND_COST, "analyze")
+    }
     console.error("analyze error:", e)
     return NextResponse.json({ error: "句子分析失败，请稍后重试" }, { status: 500 })
   }

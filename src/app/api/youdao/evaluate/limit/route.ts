@@ -7,10 +7,13 @@ import { eq } from "drizzle-orm"
 import { isProActive } from "@/lib/subscription"
 import { toShanghaiDateStr } from "@/lib/practice-stats"
 import {
+  AI_OVERAGE_DIAMOND_COST,
   DAY_MS,
   FREE_PRONUNCIATION_PER_DAY,
   PRO_PRONUNCIATION_PER_DAY,
+  pronunciationQuotaExhaustedMessage,
 } from "@/lib/membership-benefits"
+import { getDiamondBalance } from "@/lib/diamond-ledger"
 
 /**
  * 跟读评分的剩余额度（**只读**）。
@@ -39,6 +42,16 @@ import {
  * evaluate 路由只认 `isProActive`，合伙人并不豁免 —— 在这里显示
  * 「无限次」而路由照旧 429，界面就撒了谎。要开这个口子必须先改路由，
  * 那是单独的决定。
+ *
+ * ── 钻石兜底口径（2026-10）────────────────────────────────────────────────
+ *
+ * `allowed` 仍然只回答「免费每日额度还有没有」；能不能继续由
+ * `canPayWithDiamonds` 表达（会员 且 钻石余额 ≥ AI_OVERAGE_DIAMOND_COST）。
+ * 客户端（SpeakingPractice）对 `!allowed && canPayWithDiamonds` 的会员放行录音
+ * 并提示「将消耗钻石」；免费用户恒为 false，行为与从前一致。
+ * 余额只在「isPro 且额度已用完」时才查 —— 这是每次刷新页面都会打到的接口，
+ * 少一次查询是一次查询。文案走 pronunciationQuotaExhaustedMessage，
+ * 与 evaluate 路由的 429 天然同源。
  */
 export async function GET() {
   const session = await getSession()
@@ -63,20 +76,24 @@ export async function GET() {
     DAY_MS,
   )
 
+  // 钻石余额只在「会员 且 免费额度已用完」时才查（见文件头注释的口径说明）。
+  const diamondBalance = isPro && !peek.allowed ? await getDiamondBalance(session.userId) : 0
+  const canPayWithDiamonds = isPro && !peek.allowed && diamondBalance >= AI_OVERAGE_DIAMOND_COST
+
   return NextResponse.json({
     allowed: peek.allowed,
     used: peek.used,
     maxCount,
     remaining: peek.remaining,
-    // 与 evaluate 路由的 429 文案同源（`membership-benefits` 里的数值），
-    // 保证「卡片上的说法」与「被拒时的说法」一致。
-    message: peek.allowed
-      ? ""
-      : isPro
-        ? `今日评测次数已用完（会员每天 ${PRO_PRONUNCIATION_PER_DAY} 次），请明天再来`
-        : `今日免费评测次数已用完（每天 ${FREE_PRONUNCIATION_PER_DAY} 次），开通会员可提升至每天 ${PRO_PRONUNCIATION_PER_DAY} 次`,
-    // 免费用户被拒时才引导升级；会员被拒（已用完 30 次）升级也没用。
+    // 与 evaluate 路由的 429 文案同源（membership-benefits 的 builder），
+    // 保证「卡片上的说法」与「被拒时的说法」一致；会员分支自动带钻石口径。
+    message: peek.allowed ? "" : pronunciationQuotaExhaustedMessage(isPro, diamondBalance),
+    // 免费用户被拒时才引导升级；会员被拒升级也没用 —— 想继续走钻石兜底。
     needUpgrade: !peek.allowed && !isPro,
     isPro,
+    // 钻石兜底口径：客户端据此放行录音 + 拼提示文案。
+    diamondBalance,
+    canPayWithDiamonds,
+    diamondCost: AI_OVERAGE_DIAMOND_COST,
   })
 }

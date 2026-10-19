@@ -235,7 +235,7 @@ export async function GET() {
     // 今日 AI 口语评测次数 —— 首页会员卡的第二个指标。
     //
  // 为什么按「次数」而不是「分钟」计量：我们的额度单位本来就是 AI 调用
-    // 次数（FREE_PRONUNCIATION_PER_DAY=3 / PRO=30，见 lib/membership-benefits.ts），
+    // 次数（FREE_PRONUNCIATION_PER_DAY=10 / PRO=100，见 lib/membership-benefits.ts），
  // 从来没有「分钟」这个概念。换算成分钟会得到一个无法与后端对账的数字。
     //
     // 按 sentence_id 计数而不是 COUNT(*)：这张表对 (user_id, sentence_id) 有唯一键，

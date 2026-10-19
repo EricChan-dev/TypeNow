@@ -28,6 +28,7 @@ import { describe, it, expect } from "vitest"
 import fs from "node:fs"
 import path from "node:path"
 import {
+  AI_OVERAGE_DIAMOND_COST,
   COMPARISON_NOTE,
   COMPARISON_ROWS,
   FREE_AI_ANALYZE_PER_DAY,
@@ -42,6 +43,8 @@ import {
   PRO_BENEFITS,
   PRO_PRONUNCIATION_PER_DAY,
   PROMOTER_BENEFITS,
+  analyzeQuotaExhaustedMessage,
+  pronunciationQuotaExhaustedMessage,
 } from "@/lib/membership-benefits"
 
 const ROOT = process.cwd()
@@ -76,6 +79,38 @@ describe("额度常量", () => {
       expect(Number.isInteger(n)).toBe(true)
       expect(n).toBeGreaterThanOrEqual(0)
     }
+  })
+
+  it("AI 超额钻石单价与每日赠钻自洽（30 ÷ 5 = 6 次额外调用，成本口径见常量注释）", () => {
+    expect(AI_OVERAGE_DIAMOND_COST).toBeGreaterThan(0)
+    expect(MEMBER_DAILY_DIAMONDS % AI_OVERAGE_DIAMOND_COST).toBe(0)
+  })
+})
+
+describe("超额提示文案（evaluate 429 / limit 接口 / analyze 429 共用）", () => {
+  it("免费用户 → 引导升级，数字取自常量而不是写死", () => {
+    const msg = pronunciationQuotaExhaustedMessage(false)
+    expect(msg).toContain(String(FREE_PRONUNCIATION_PER_DAY))
+    expect(msg).toContain(String(PRO_PRONUNCIATION_PER_DAY))
+    expect(msg).toContain("开通会员")
+  })
+
+  it("会员钻石充足 → 提示可消耗钻石继续（含余额，不引导升级）", () => {
+    const msg = pronunciationQuotaExhaustedMessage(true, 100)
+    expect(msg).toContain(`${AI_OVERAGE_DIAMOND_COST} 颗钻石`)
+    expect(msg).toContain("剩余 100 颗")
+  })
+
+  it("会员钻石不足 → 明天再来，不再引导升级（升级解决不了钻石问题）", () => {
+    const msg = pronunciationQuotaExhaustedMessage(true, AI_OVERAGE_DIAMOND_COST - 1)
+    expect(msg).toContain("钻石也不足")
+    expect(msg).not.toContain("开通会员")
+  })
+
+  it("讲解文案同构 —— 两个接口必须同一套口径", () => {
+    expect(analyzeQuotaExhaustedMessage(false)).toContain("开通会员")
+    expect(analyzeQuotaExhaustedMessage(true, 100)).toContain("颗钻石继续")
+    expect(analyzeQuotaExhaustedMessage(true, 0)).toContain("钻石也不足")
   })
 })
 
@@ -398,6 +433,32 @@ describe("接口与文案同源（防漂移的核心）", () => {
     expect(src).toContain("PRO_AI_CHAT_PER_DAY")
     // 免费额度也要走同一份常量，否则免费用户的门槛会各写一份
     expect(src).toContain("FREE_AI_CHAT_PER_DAY")
+  })
+
+  it("超额走钻石兜底：三个 AI 路由共用 lib/diamond-ledger 的唯一记账实现", () => {
+    // 2026-10 前「超额扣钻」只活在 chat 里且手写事务，evaluate / analyze 是当天硬停。
+    // 三处各抄一份事务代码必然漂移（并发超额消费的坑见 diamond-ledger 注释），
+    // 所以钉住：扣费 / 退款只许走 spendDiamonds / refundDiamonds，单价只许引常量。
+    for (const p of [
+      "src/app/api/youdao/evaluate/route.ts",
+      "src/app/api/knowledge/analyze/route.ts",
+      "src/app/api/chat/route.ts",
+    ]) {
+      const src = read(p)
+      expect(src).toContain("spendDiamonds")
+      expect(src).toContain("refundDiamonds")
+      expect(src).toContain("AI_OVERAGE_DIAMOND_COST")
+    }
+    // 免费文案 / 会员钻石文案共用同一 builder（limit 卡片与 429 不会各说各话）
+    expect(read("src/app/api/youdao/evaluate/route.ts")).toContain(
+      "pronunciationQuotaExhaustedMessage",
+    )
+    expect(read("src/app/api/youdao/evaluate/limit/route.ts")).toContain(
+      "pronunciationQuotaExhaustedMessage",
+    )
+    expect(read("src/app/api/knowledge/analyze/route.ts")).toContain(
+      "analyzeQuotaExhaustedMessage",
+    )
   })
 
   it("rate-limit 的清理按桶窗口，而不是硬编码的 1 小时", () => {

@@ -6,6 +6,7 @@ import { toast } from "sonner"
 import type { SentenceKnowledge } from "@/types/course"
 import { describeKnowledgeFailure, hasQuotaCode } from "@/lib/knowledge-failure"
 import {
+  CACHE_HINT_COPY,
   EXPLAIN_FIELDS,
   LOADING_COPY,
   QUOTA_TOOLTIP,
@@ -56,6 +57,10 @@ export function SentenceExplainPanel({ english }: { english: string }) {
         (body as { data: unknown }).data !== null &&
         typeof (body as { data: unknown }).data === "object"
       ) {
+        // 超额兜底扣了钻石必须立刻告诉用户（不提示等于悄悄扣钱）；
+        // 0 = 走的是每日额度，不提示。
+        const diamondsSpent = (body as { diamondsSpent?: number }).diamondsSpent ?? 0
+        if (diamondsSpent > 0) toast.info(`今日讲解额度已用完，本次消耗 ${diamondsSpent} 颗钻石`)
         setState({ phase: "done", data: (body as { data: SentenceKnowledge }).data })
         return
       }
@@ -95,6 +100,13 @@ export function SentenceExplainPanel({ english }: { english: string }) {
       </button>
       {open && (
         <div className="explain-body">
+          {/* practice.css 由脚本生成、不能手改，新增元素用内联样式（InlineSpeakingBar 的 Kbd 先例） */}
+          <div
+            className="explain-cache-hint"
+            style={{ fontSize: "0.72rem", opacity: 0.55, lineHeight: 1.5, marginBottom: 8 }}
+          >
+            {CACHE_HINT_COPY}
+          </div>
           {state.phase === "loading" && <div className="explain-loading">{LOADING_COPY}</div>}
           {state.phase === "done" && (
             <div className="explain-fields">
