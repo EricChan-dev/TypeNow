@@ -40,6 +40,11 @@ const TARGET = Number(args.find((a) => a.startsWith("--target="))?.split("=")[1]
 const MAXNEW = Number(args.find((a) => a.startsWith("--maxnew="))?.split("=")[1] ?? 30)
 /** 布局模式（用户 m23939）：每门课 30% 节随机补到 100-230 句、再 20% 节随机补到 50-99 句，其余不动。 */
 const DIST = args.includes("--dist")
+/** 只看「同步课 + 内容偏薄」的课程：`--sync --max-total=120`，用来补那些整门课只有几十句的课本包。 */
+const SYNC = args.includes("--sync")
+const MAX_TOTAL = Number(args.find((a) => a.startsWith("--max-total="))?.split("=")[1] ?? 0)
+/** 只补「现有句数 < N」的课时，用于清理归一化后残留的个位数小节。 */
+const MAX_HAVE = Number(args.find((a) => a.startsWith("--max-have="))?.split("=")[1] ?? 0)
 const LIMIT = Number(args.find((a) => a.startsWith("--limit="))?.split("=")[1] ?? 0)
 const CONC = Number(args.find((a) => a.startsWith("--conc="))?.split("=")[1] ?? 6)
 /** 单轮 LLM 生成上限：一次要太多句模型会长 JSON 出错，分轮补齐更稳。 */
@@ -196,17 +201,18 @@ function parseSentences(raw: string, lessonTitle: string, need: number): GenSent
 }
 
 async function main(): Promise<void> {
-  const courseRows = await db
-    .select({ id: courses.id, title: courses.title })
-    .from(courses)
-    .where(
-      and(
+  const courseCond = SYNC
+    ? and(isNull(courses.deletedAt), eq(courses.isPublished, 1), eq(courses.categoryKey, "school_sync"))
+    : and(
         isNull(courses.deletedAt),
         scope
           ? like(courses.title, `%${scope}%`)
           : or(like(courses.title, "%课本同步%"), like(courses.title, "%课程同步%")),
-      ),
-    )
+      )
+  const courseRows = await db
+    .select({ id: courses.id, title: courses.title })
+    .from(courses)
+    .where(courseCond)
 
   // 每课时句子数：一次聚合
   const countRows = await db
@@ -218,9 +224,7 @@ async function main(): Promise<void> {
       and(
         isNull(sentences.deletedAt),
         isNull(lessons.deletedAt),
-        scope
-          ? like(courses.title, `%${scope}%`)
-          : or(like(courses.title, "%课本同步%"), like(courses.title, "%课程同步%")),
+        courseCond,
       ),
     )
     .groupBy(sentences.lessonId)
@@ -235,12 +239,15 @@ async function main(): Promise<void> {
       .orderBy(asc(lessons.sortOrder))
     // 布局模式：按现有句数降序排名——前 30% 节随机补到 100-230 句，接下来 20% 补到 50-99 句，
     // 其余不动（用户要求比例达标且数字自然随机，如 150/109/88/231）。高目标给句多的节，增量成本最低。
+    const courseTotal = ls.reduce((a, l) => a + (countMap.get(l.id) ?? 0), 0)
+    if (MAX_TOTAL > 0 && courseTotal >= MAX_TOTAL) continue
     const ranked = [...ls].sort((a, b) => (countMap.get(b.id) ?? 0) - (countMap.get(a.id) ?? 0))
     const rankOf = new Map(ranked.map((l, i) => [l.id, i]))
     const n100 = Math.ceil(ls.length * 0.3)
     const n50 = n100 + Math.ceil(ls.length * 0.2)
     for (const l of ls) {
       const have = countMap.get(l.id) ?? 0
+      if (MAX_HAVE > 0 && have >= MAX_HAVE) continue
       let target = TARGET
       if (DIST) {
         const rank = rankOf.get(l.id)!
