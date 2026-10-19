@@ -113,6 +113,7 @@ import { InlineSpeakingBar } from "@/components/home/learn/InlineSpeakingBar"
 import { SpeakingPractice } from "@/components/home/learn/SpeakingPractice"
 import { PuzzlePractice } from "@/components/home/learn/PuzzlePractice"
 import { WordDetailCard } from "@/components/home/learn/WordDetailCard"
+import { SentenceExplainPanel } from "@/components/home/learn/SentenceExplainPanel"
 import { StructuredAnswerView } from "@/components/home/learn/StructuredAnswerView"
 import { buildStructuredAnswer } from "@/lib/structured-answer"
 import { fragmentsForSentence, mergedFragmentGroups } from "@/lib/fragment-practice"
@@ -4427,6 +4428,16 @@ function ReviewScreen({
       */}
       {!autoNext && sentence && (
         <InlineSpeakingBar text={sentence.english} sentenceId={sentence.id} />
+      )}
+
+      {/*
+        AI 句子讲解：仅复习屏（variant="review"）且未开自动下一句时出现。
+        门控多一道 variant 判断是因为 ReviewScreen 同时服务学习模式
+        （variant="learning"，:2908 调用点）—— spec 限定只在复习屏给入口。
+        key=sentence.id：句子切换即重置面板状态，每句独立请求/缓存。
+      */}
+      {variant === "review" && !autoNext && sentence && (
+        <SentenceExplainPanel key={sentence.id} english={sentence.english} />
       )}
 
       {/*

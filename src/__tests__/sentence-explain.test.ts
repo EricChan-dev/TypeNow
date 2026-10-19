@@ -73,3 +73,31 @@ describe("SentenceExplainPanel 组件（源码断言）", () => {
     expect(src).toContain("{ timedOut }")
   })
 })
+
+describe("复习屏挂载（源码断言）", () => {
+  const src = readFileSync(
+    path.resolve(__dirname, "../components/home/learn/DictationPractice.tsx"),
+    "utf8",
+  )
+
+  it("导入 SentenceExplainPanel", () => {
+    expect(src).toContain('import { SentenceExplainPanel } from "@/components/home/learn/SentenceExplainPanel"')
+  })
+
+  it("挂在复习屏：门控含 variant === \"review\"，且位于 InlineSpeakingBar 与 WordDetailCard 之间", () => {
+    const mount = src.indexOf('<SentenceExplainPanel')
+    const speakingBar = src.indexOf("<InlineSpeakingBar")
+    const wordCard = src.indexOf("<WordDetailCard")
+    expect(mount).toBeGreaterThan(-1)
+    expect(speakingBar).toBeGreaterThan(-1)
+    expect(wordCard).toBeGreaterThan(-1)
+    expect(mount).toBeGreaterThan(speakingBar)
+    expect(mount).toBeLessThan(wordCard)
+    // ReviewScreen 同时服务 learning 变体（:2908），讲解入口必须限定 review 变体
+    expect(src).toContain('variant === "review" && !autoNext && sentence')
+  })
+
+  it("以 sentence.id 为 key 重置每句状态", () => {
+    expect(src).toContain('key={sentence.id}')
+  })
+})
