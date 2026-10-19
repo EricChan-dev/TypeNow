@@ -7312,3 +7312,113 @@
     0% { opacity: 0; transform: translateY(15px); }
     100% { opacity: 1; transform: translateY(0); }
 }
+
+/* ── AI 句子讲解（复习屏内嵌面板）──────────────────────────────
+   按钮视觉与 .skip-fragment-btn 同级；面板为通栏文本块，
+   无固定宽度无浮层，移动端直接纵向堆叠。 */
+.practice-shell .explain-panel {
+    margin-top: 14px;
+}
+.practice-shell .explain-toggle-btn {
+    padding: 6px 16px;
+    background: transparent;
+    color: rgba(255, 255, 255, 0.6);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 20px;
+    font-size: 0.85rem;
+    font-family: var(--font-tech);
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: color 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
+}
+.practice-shell .explain-toggle-btn:hover,
+.practice-shell .explain-toggle-btn[aria-expanded="true"] {
+    color: #fff;
+    border-color: rgba(255, 255, 255, 0.4);
+    background: rgba(255, 255, 255, 0.05);
+}
+.practice-shell .explain-body {
+    margin-top: 12px;
+    padding: 16px 18px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.03);
+}
+.practice-shell .explain-loading {
+    color: rgba(255, 255, 255, 0.6);
+    font-size: 0.85rem;
+}
+.practice-shell .explain-field + .explain-field {
+    margin-top: 14px;
+}
+.practice-shell .explain-field-label {
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    color: var(--neon-cyan);
+    margin-bottom: 4px;
+}
+.practice-shell .explain-field-text {
+    white-space: pre-wrap;
+    font-size: 0.9rem;
+    line-height: 1.7;
+    color: rgba(255, 255, 255, 0.85);
+}
+.practice-shell .explain-error-title {
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.85);
+}
+.practice-shell .explain-error-detail {
+    margin-top: 4px;
+    font-size: 0.8rem;
+    color: rgba(255, 255, 255, 0.55);
+}
+.practice-shell .explain-retry-btn {
+    margin-top: 10px;
+    padding: 4px 14px;
+    background: transparent;
+    color: rgba(255, 255, 255, 0.7);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 16px;
+    font-size: 0.8rem;
+    cursor: pointer;
+    transition: color 0.2s ease, border-color 0.2s ease;
+}
+.practice-shell .explain-retry-btn:hover {
+    color: #fff;
+    border-color: rgba(255, 255, 255, 0.5);
+}
+.practice-shell[data-theme="light"] .explain-toggle-btn {
+    color: #64748b;
+    border-color: rgba(0, 0, 0, 0.1);
+}
+.practice-shell[data-theme="light"] .explain-toggle-btn:hover,
+.practice-shell[data-theme="light"] .explain-toggle-btn[aria-expanded="true"] {
+    color: var(--neon-cyan);
+    background: rgba(0, 0, 0, 0.05);
+    border-color: var(--neon-cyan);
+}
+.practice-shell[data-theme="light"] .explain-body {
+    border-color: rgba(0, 0, 0, 0.08);
+    background: rgba(0, 0, 0, 0.02);
+}
+.practice-shell[data-theme="light"] .explain-loading,
+.practice-shell[data-theme="light"] .explain-error-detail {
+    color: #64748b;
+}
+.practice-shell[data-theme="light"] .explain-error-title,
+.practice-shell[data-theme="light"] .explain-field-text {
+    color: #1e293b;
+}
+.practice-shell[data-theme="light"] .explain-retry-btn {
+    color: #64748b;
+    border-color: rgba(0, 0, 0, 0.15);
+}
+.practice-shell[data-theme="light"] .explain-retry-btn:hover {
+    color: var(--neon-cyan);
+    border-color: var(--neon-cyan);
+}
