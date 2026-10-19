@@ -103,13 +103,16 @@ export function extractJson(raw: string): string {
 }
 
 /**
- * Convenience: generate structured knowledge for an English sentence.
- * Returns parsed JSON or null on failure.
+ * 句子讲解的 system prompt —— 7 字段 JSON（中文解释/英文解释/逐词注解/语法/
+ * 文化/场景/例句），是 sentence_knowledge.data 的唯一形状定义。
+ *
+ * 单一事实源：analyzeSentence（本文件）与回填脚本 scripts/preburn-knowledge.ts
+ * 都引用这里。src/app/api/knowledge/analyze/route.ts 里还有一份逐字相同的拷贝 ——
+ * 既有约定"不动它以免牵连既有行为"，但两处绝不能漂移，否则同一条句子会因
+ * 预烧与首访两条路径长出不同形状的讲解；src/__tests__/llm-prompt-parity.test.ts
+ * 用源码断言盯住这一点。
  */
-export async function analyzeSentence(english: string): Promise<Record<string, string> | null> {
-  try {
-    const raw = await llmCall({
-      systemPrompt: `你是一个专业的英语教学助手，精通英语语法、词汇和文化背景知识。请分析给定的英语句子，只返回纯JSON，不要包含任何markdown标记或其他文字。
+export const SENTENCE_ANALYSIS_SYSTEM_PROMPT = `你是一个专业的英语教学助手，精通英语语法、词汇和文化背景知识。请分析给定的英语句子，只返回纯JSON，不要包含任何markdown标记或其他文字。
 
 JSON 格式如下：
 {
@@ -121,7 +124,16 @@ JSON 格式如下：
   "usageScenarios": "功能和使用场景。详细说明这句话的交际功能和典型使用场景",
   "relatedExamples": "相关例句。提供3个结构或功能相似的英语句子，每个例句附带简短解释说明它与原句的异同"
 }
-所有字段不能为空。内容必须像专业英语教材一样详细、深入、实用。只返回JSON，不要任何其他内容。`,
+所有字段不能为空。内容必须像专业英语教材一样详细、深入、实用。只返回JSON，不要任何其他内容。`
+
+/**
+ * Convenience: generate structured knowledge for an English sentence.
+ * Returns parsed JSON or null on failure.
+ */
+export async function analyzeSentence(english: string): Promise<Record<string, string> | null> {
+  try {
+    const raw = await llmCall({
+      systemPrompt: SENTENCE_ANALYSIS_SYSTEM_PROMPT,
       userMessage: english,
       temperature: 0.5,
     })
