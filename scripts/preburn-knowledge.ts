@@ -32,8 +32,24 @@ const __dirname = dirname(fileURLToPath(import.meta.url))
 config({ path: join(__dirname, "..", ".env.local") })
 
 const APPLY = process.argv.includes("--apply")
-const limitArg = process.argv.find((a) => a.startsWith("--limit="))
-const LIMIT = limitArg ? Number(limitArg.split("=")[1]) : Infinity
+
+// --limit 只控成本不控正确性，解析失败必须报错退出，绝不能 fail-open 成全量烧钱
+function parseLimit(argv: string[]): number {
+  const eq = argv.find((a) => a.startsWith("--limit="))
+  if (eq) {
+    const n = Number(eq.split("=")[1])
+    if (!Number.isFinite(n) || n < 1) throw new Error(`--limit 非法：${eq}（示例 --limit=5 或 --limit 5）`)
+    return n
+  }
+  const i = argv.indexOf("--limit")
+  if (i !== -1) {
+    const n = Number(argv[i + 1])
+    if (!Number.isFinite(n) || n < 1) throw new Error(`--limit 需要一个正整数参数（示例 --limit 5 或 --limit=5）`)
+    return n
+  }
+  return Infinity // 未指定 = 不限量（干跑默认；真跑前先按设计文档的冒烟命令 --limit 5 试）
+}
+const LIMIT = parseLimit(process.argv)
 const CONCURRENCY = Math.max(1, Math.trunc(Number(process.env.PREBURN_CONCURRENCY ?? 4) || 4)) // 非法值（乱码/0/负数）回落默认、最小 1：防静默零工作退出
 const COST_PER_SENTENCE = 0.02 // 元/句量级：~2K token in + ~1K out（DeepSeek flash 价，2026-10 估）
 
@@ -76,6 +92,8 @@ async function main() {
       seenHashes.add(h)
       batch.set(h, english)
     }
+    // 整批全是空白句或跨批重复时 batch 可能为空：IN () 是 SQL 语法错误，且重跑会永远卡在同一扫描位置
+    if (batch.size === 0) continue
     const [known] = await pool.query<mysql.RowDataPacket[]>(
       `SELECT sentence_hash FROM sentence_knowledge WHERE sentence_hash IN (${[...batch.keys()].map(() => "?").join(",")})`,
       [...batch.keys()]
