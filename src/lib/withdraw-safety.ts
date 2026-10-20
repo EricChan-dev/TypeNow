@@ -85,6 +85,71 @@ export function classifyTransferBatchStatus(
 /** 受理成功但批次状态未到终态时，写给用户的通知文案。 */
 export const AWAITING_CONFIRM_WITHDRAW_MESSAGE = "提现已受理，到账确认完成后会自动更新状态"
 
+/** admin 资金处置动作（批次 B）：对 processing 单子给出的两种人工结论。 */
+export type DisposeAction = "confirm_paid" | "confirm_unpaid"
+
+export interface DisposeCheck {
+  ok: boolean
+  /** 0 表示放行；否则是对应的 HTTP 状态码（409 / 422）。 */
+  code: 0 | 409 | 422
+  message: string
+}
+
+/**
+ * 解析提现单上落库的佣金占用 id JSON（00045 claimed_commission_ids）。
+ *
+ * 只认「非空字符串组成的 JSON 数组」；任何畸形输入（null、坏 JSON、
+ * 非数组、元素非字符串）一律返回 []，绝不抛错 —— 调用方靠 [] 触发
+ * 「历史数据缺占用记录」的人工分支，而不是让处置接口 500。
+ */
+export function parseClaimedCommissionIds(raw: string | null): string[] {
+  if (!raw) return []
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return []
+    return parsed.filter((v): v is string => typeof v === "string" && v.trim() !== "")
+  } catch {
+    return []
+  }
+}
+
+/**
+ * 处置前置校验（纯函数，供 dispose 接口在查行之后、开事务之前调用）。
+ *
+ * · 非 processing：单子已被处置或状态流转，让管理员刷新 —— 409；
+ * · confirm_unpaid：备注是处置依据，必填 —— 422；
+ * · confirm_unpaid：没有佣金占用记录的是 00045 之前的历史单，自动回滚会把
+ *   历史已打款批次也退回，必须人工在佣金表处理 —— 422；
+ * · confirm_paid：两条都不要求（到账不需要动佣金）。
+ */
+export function canDispose(
+  // status 用 string 与 deriveWithdrawBatchState 同口径：DB 枚举直接传入，
+  // 脏数据（大小写/未知值）一律走 409 兜底，不在类型层假装能穷举
+  status: string,
+  action: DisposeAction,
+  note: string,
+  claimedIds: string[],
+): DisposeCheck {
+  if (status !== "processing") {
+    return { ok: false, code: 409, message: "该单已被处置或状态已流转，请刷新后重试" }
+  }
+  if (action === "confirm_unpaid") {
+    if (!note.trim()) {
+      return { ok: false, code: 422, message: "请填写未打款的处理依据（备注必填）" }
+    }
+    // 与 parseClaimedCommissionIds 同口径：空串 id 不算占用记录，
+    // 全空串/空数组都走「缺占用记录」的人工分支，绝不放行自动回滚
+    if (claimedIds.filter((id) => id.trim() !== "").length === 0) {
+      return {
+        ok: false,
+        code: 422,
+        message: "历史数据缺少佣金占用记录，无法自动回滚，请人工在佣金表处理后更新本单",
+      }
+    }
+  }
+  return { ok: true, code: 0, message: "" }
+}
+
 export type WithdrawBatchState = "awaiting_confirm" | "uncertain" | null
 
 /**

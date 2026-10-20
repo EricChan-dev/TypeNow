@@ -1,5 +1,9 @@
 import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
+import {
+  canDispose,
+  parseClaimedCommissionIds,
+} from "@/lib/withdraw-safety"
 
 const read = (p: string) => readFileSync(p, "utf8")
 // 去掉注释，避免断言被注释里的同形文本误命中（测试写的是"绊线非保证"）
@@ -36,5 +40,64 @@ describe("schema withdrawalRequests 资金处置列", () => {
     expect(read("src/lib/db/schema.ts")).toContain(
       "dispose 接口在事务 + FOR UPDATE + 条件更新保护下流转",
     )
+  })
+})
+
+describe("parseClaimedCommissionIds", () => {
+  it("JSON 字符串数组 → 过滤空串后原样返回", () => {
+    expect(parseClaimedCommissionIds('["a","b"]')).toEqual(["a", "b"])
+    expect(parseClaimedCommissionIds('["a","","b"]')).toEqual(["a", "b"])
+  })
+  it("null/空串/坏 JSON/非数组/元素非字符串 → 一律 []，绝不抛错", () => {
+    expect(parseClaimedCommissionIds(null)).toEqual([])
+    expect(parseClaimedCommissionIds("")).toEqual([])
+    expect(parseClaimedCommissionIds("not-json")).toEqual([])
+    expect(parseClaimedCommissionIds('{"a":1}')).toEqual([])
+    expect(parseClaimedCommissionIds("[1,2]")).toEqual([])
+  })
+})
+
+describe("canDispose", () => {
+  const ok = { claimedIds: ["c1"] }
+
+  it("非 processing → 409 状态已流转", () => {
+    for (const s of ["pending", "completed", "failed"]) {
+      expect(canDispose(s, "confirm_paid", "", ok.claimedIds)).toEqual({
+        ok: false,
+        code: 409,
+        message: "该单已被处置或状态已流转，请刷新后重试",
+      })
+    }
+  })
+
+  it("confirm_paid 不要求备注也不要求 claimedIds", () => {
+    expect(canDispose("processing", "confirm_paid", "", [])).toEqual({ ok: true, code: 0, message: "" })
+  })
+
+  it("confirm_unpaid 备注必填", () => {
+    expect(canDispose("processing", "confirm_unpaid", "   ", ok.claimedIds)).toEqual({
+      ok: false,
+      code: 422,
+      message: "请填写未打款的处理依据（备注必填）",
+    })
+  })
+
+  it("confirm_unpaid 缺佣金占用记录 → 422 人工处理指引", () => {
+    // [""] 与 ["   "] 钉住 trim 口径：全空/纯空白占用都不算占用记录
+    for (const ids of [[], [""], ["   "]]) {
+      expect(canDispose("processing", "confirm_unpaid", "核实未打款", ids)).toEqual({
+        ok: false,
+        code: 422,
+        message: "历史数据缺少佣金占用记录，无法自动回滚，请人工在佣金表处理后更新本单",
+      })
+    }
+  })
+
+  it("confirm_unpaid 合法 → ok", () => {
+    expect(canDispose("processing", "confirm_unpaid", "核实未打款", ok.claimedIds)).toEqual({
+      ok: true,
+      code: 0,
+      message: "",
+    })
   })
 })
