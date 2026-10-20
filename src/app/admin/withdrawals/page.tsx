@@ -211,7 +211,7 @@ export default function WithdrawalsList() {
               // 其余（含 uncertain）一律落回 STATUS_META 原渲染，不复制第二份金标。
               if (row.status === "processing" && row.batchState === "awaiting_confirm") {
                 return (
-                  <Tooltip title="微信已受理该批次，等待打款结果；结果回填后自动更新。">
+                  <Tooltip title="微信已受理该批次，等待打款结果；结果以微信商户平台查单为准。">
                     <Tag color="blue">待微信确认</Tag>
                   </Tooltip>
                 )

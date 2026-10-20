@@ -102,13 +102,15 @@ export async function GET(request: Request) {
     .select({
       pendingReview: sql<number>`sum(case when ${withdrawalRequests.status} = 'processing' and ${withdrawalRequests.handledAt} is null then 1 else 0 end)`,
       failedUnhandled: sql<number>`sum(case when ${withdrawalRequests.status} = 'failed' and ${withdrawalRequests.handledAt} is null then 1 else 0 end)`,
-      // awaitingConfirm / uncertain 是 processing 的两个子桶，SQL 判据与
-      // deriveWithdrawBatchState 的 TS 判据语义等价（有单号 trim 非空 且 无原因
-      // trim 非空 → awaiting_confirm，其余 processing → uncertain）。
+      // awaitingConfirm / uncertain 是 pendingReview（processing 且未核对）的
+      // 两个子桶，SQL 判据与 deriveWithdrawBatchState 的 TS 判据语义等价
+      // （有单号 trim 非空 且 无原因 trim 非空 → awaiting_confirm，其余 → uncertain），
+      // 且同样只数未核对行：页头 Alert 的「其中 N 笔待微信确认、M 笔结果未知」
+      // 才能和标题数、CTA「只看待核对」对上账（已核对行不再计入）。
       // 微差：TS 对 status 也做 trim，SQL 直接比 enum——status 是 NOT NULL
       // 枚举列，不可能带空白，等价成立。两列谓词互补，改一处必须同步另一处。
-      awaitingConfirm: sql<number>`sum(case when ${withdrawalRequests.status} = 'processing' and ${withdrawalRequests.wxTransferId} is not null and trim(${withdrawalRequests.wxTransferId}) <> '' and (${withdrawalRequests.failReason} is null or trim(${withdrawalRequests.failReason}) = '') then 1 else 0 end)`,
-      uncertain: sql<number>`sum(case when ${withdrawalRequests.status} = 'processing' and not (${withdrawalRequests.wxTransferId} is not null and trim(${withdrawalRequests.wxTransferId}) <> '' and (${withdrawalRequests.failReason} is null or trim(${withdrawalRequests.failReason}) = '')) then 1 else 0 end)`,
+      awaitingConfirm: sql<number>`sum(case when ${withdrawalRequests.status} = 'processing' and ${withdrawalRequests.handledAt} is null and ${withdrawalRequests.wxTransferId} is not null and trim(${withdrawalRequests.wxTransferId}) <> '' and (${withdrawalRequests.failReason} is null or trim(${withdrawalRequests.failReason}) = '') then 1 else 0 end)`,
+      uncertain: sql<number>`sum(case when ${withdrawalRequests.status} = 'processing' and ${withdrawalRequests.handledAt} is null and not (${withdrawalRequests.wxTransferId} is not null and trim(${withdrawalRequests.wxTransferId}) <> '' and (${withdrawalRequests.failReason} is null or trim(${withdrawalRequests.failReason}) = '')) then 1 else 0 end)`,
       completed: sql<number>`sum(case when ${withdrawalRequests.status} = 'completed' then 1 else 0 end)`,
       totalAmount: sql<number>`coalesce(sum(${withdrawalRequests.amount}), 0)`,
     })

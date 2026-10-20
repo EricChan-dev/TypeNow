@@ -35,6 +35,15 @@ describe("admin 提现列表 API：processing 子状态派生", () => {
     expect(api).toContain("uncertain: Number(counts?.uncertain ?? 0)")
   })
 
+  it("summary 子桶只数未核对的行（与 pendingReview 同口径，Alert 拆分才成立）", () => {
+    const awaitingLine = api.split("\n").find((l) => l.includes("awaitingConfirm: sql"))
+    const uncertainLine = api.split("\n").find((l) => l.includes("uncertain: sql"))
+    // 页头 Alert 的「其中 N 笔…」是标题数的拆分，标题只数未核对行——
+    // 两子桶漏掉 handledAt 谓词就会对不上账
+    expect(awaitingLine).toContain("handledAt")
+    expect(uncertainLine).toContain("handledAt")
+  })
+
   it("pendingReview / needsReview 语义不变（两类最终都需人工核对）", () => {
     expect(api).toContain("pendingReview:")
     expect(api).toContain("needsReview:")
@@ -48,10 +57,18 @@ describe("admin 提现页面：子状态渲染", () => {
     expect(page).toContain("batchState")
     expect(page).toContain("待微信确认")
     expect(page).toContain("待核对")
+    // 子状态分支必须带 processing 门 + 落回 STATUS_META，不得给 uncertain
+    // 另立分支复制金标（DRY 护栏，仿 API 块的负向断言）
+    expect(page).toContain(
+      'row.status === "processing" && row.batchState === "awaiting_confirm"',
+    )
+    expect(page).not.toContain('=== "uncertain"')
   })
 
-  it("「待微信确认」带预期管理文案（结果回填后自动更新）", () => {
-    expect(page).toContain("微信已受理该批次，等待打款结果；结果回填后自动更新")
+  it("「待微信确认」带预期管理文案（不承诺不存在的自动回填）", () => {
+    // 仓库没有查单 API/回调（withdraw-safety.ts 明示），awaiting_confirm 行
+    // 不会「自动更新」——文案只能指向商户平台人工查单
+    expect(page).toContain("微信已受理该批次，等待打款结果；结果以微信商户平台查单为准")
   })
 
   it("顶部 Alert 拆两数", () => {
