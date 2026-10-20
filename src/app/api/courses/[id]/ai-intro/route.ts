@@ -89,6 +89,8 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
       userMessage: prompt.userMessage,
       // 简介是长文案生成，0.4 与 knowledge/analyze 同档：要稳定但允许行文有起伏
       temperature: 0.4,
+      feature: "course-intro",
+      userId: session.userId,
     })
     const parsed = JSON.parse(extractJson(raw)) as Record<string, unknown>
     const intro = validateIntro(parsed.intro)

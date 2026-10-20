@@ -13,11 +13,20 @@
 export const DEEPSEEK_MODEL = "deepseek-flash"
 export const DEEPSEEK_THINKING = { type: "disabled" } as const
 
+import { extractLlmUsage, recordAiUsage } from "@/lib/ai-usage"
+
 interface LLMCallOptions {
   systemPrompt: string
   userMessage: string
   temperature?: number
   responseFormat?: "text" | "json"
+  /**
+   * 成本看板埋点（lib/ai-usage）：标记这次调用属于哪个功能。
+   * 不传 = 不记日志 —— 所有真实调用点都应标注，看板靠它分组。
+   */
+  feature?: string
+  /** 触发用户（脚本/管理端操作可空）；仅用于成本归因，不做权限判断 */
+  userId?: string | null
 }
 
 export interface LlmEndpoint {
@@ -56,31 +65,56 @@ export function resolveLlmEndpoint(): LlmEndpoint {
 
 export async function llmCall(options: LLMCallOptions): Promise<string> {
   const endpoint = resolveLlmEndpoint()
-
-  const res = await fetch(endpoint.url, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${endpoint.apiKey}`,
-    },
-    body: JSON.stringify({
+  const startedAt = Date.now()
+  // 埋点收敛在这里（而非各调用点）：计时、usage 提取、成败两条路径一次写全，
+  // 调用方只管标 feature/userId。记录失败不影响业务（见 recordAiUsage）。
+  const track = (ok: boolean, errorMessage?: string, usage?: ReturnType<typeof extractLlmUsage>) => {
+    if (!options.feature) return
+    recordAiUsage({
+      feature: options.feature,
+      userId: options.userId ?? null,
       model: endpoint.model,
-      messages: [
-        { role: "system", content: options.systemPrompt },
-        { role: "user", content: options.userMessage },
-      ],
-      temperature: options.temperature ?? 0.7,
-      thinking: DEEPSEEK_THINKING,
-    }),
-  })
+      promptTokens: usage?.prompt_tokens ?? 0,
+      completionTokens: usage?.completion_tokens ?? 0,
+      cacheHitTokens: usage?.prompt_cache_hit_tokens ?? 0,
+      ok,
+      errorMessage,
+      latencyMs: Date.now() - startedAt,
+    })
+  }
+
+  let res: Response
+  try {
+    res = await fetch(endpoint.url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${endpoint.apiKey}`,
+      },
+      body: JSON.stringify({
+        model: endpoint.model,
+        messages: [
+          { role: "system", content: options.systemPrompt },
+          { role: "user", content: options.userMessage },
+        ],
+        temperature: options.temperature ?? 0.7,
+        thinking: DEEPSEEK_THINKING,
+      }),
+    })
+  } catch (err) {
+    track(false, err instanceof Error ? err.message : String(err))
+    throw err
+  }
 
   if (!res.ok) {
     const errText = await res.text().catch(() => "")
     console.error("LLM API error:", res.status, errText)
+    track(false, `LLM API error: ${res.status}`)
     throw new Error(`LLM API error: ${res.status}`)
   }
 
   const data = await res.json()
+  track(true, undefined, extractLlmUsage(data))
   return data.choices[0].message.content
 }
 
@@ -130,12 +164,17 @@ JSON 格式如下：
  * Convenience: generate structured knowledge for an English sentence.
  * Returns parsed JSON or null on failure.
  */
-export async function analyzeSentence(english: string): Promise<Record<string, string> | null> {
+export async function analyzeSentence(
+  english: string,
+  opts?: { feature?: string; userId?: string | null },
+): Promise<Record<string, string> | null> {
   try {
     const raw = await llmCall({
       systemPrompt: SENTENCE_ANALYSIS_SYSTEM_PROMPT,
       userMessage: english,
       temperature: 0.5,
+      feature: opts?.feature,
+      userId: opts?.userId,
     })
     return JSON.parse(extractJson(raw))
   } catch (e) {

@@ -73,7 +73,7 @@ async function preburnBatch(list: string[]): Promise<void> {
 
   for (const text of list) {
     if (have.has(sentenceKnowledgeHash(text))) continue
-    const analysis = await analyzeSentence(text)
+    const analysis = await analyzeSentence(text, { feature: "preburn-knowledge" })
     if (!analysis) continue // analyzeSentence 失败已 console.error，这里静默跳过
     await db
       .insert(sentenceKnowledge)

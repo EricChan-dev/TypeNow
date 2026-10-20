@@ -1052,9 +1052,9 @@ export const practiceSessions = mysqlTable(
     // 两个数含义不同；拿已练句数当恢复下标，一旦题目数变动就会指到越界位置，
     // 前端读不到句子，表现为「点继续练习白屏」。
     currentIndex: int("current_index").notNull().default(0),
-    // 练习模式：dictation（听写/键盘打字）| puzzle（拼图）| learning（学习）| speaking（口语）。
+    // 练习模式：dictation（听写/键盘打字）| puzzle（拼图）| learning（学习）| speaking（口语）| fingering（指法）。
     //
- // 四种练习模式各有各的进度，恢复槽位必须是「每课时每模式一行」。
+ // 五种练习模式各有各的进度，恢复槽位必须是「每课时每模式一行」。
     // 若沿用旧的 (user_id, lesson_id) 唯一键，切模式会覆盖彼此的恢复位置。
     //
     // 默认 'dictation'：本列引入之前只有键盘打字一种练习方式，
@@ -1468,6 +1468,34 @@ export const aiChatLogs = mysqlTable(
     index("idx_ai_chat_user_created").on(t.userId, t.createdAt),
     index("idx_ai_chat_created").on(t.createdAt),
     index("idx_ai_chat_status_created").on(t.status, t.createdAt),
+  ]
+)
+
+export const aiUsageLog = mysqlTable(
+  "ai_usage_log",
+  {
+    id: varchar("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
+    /** 稳定 key（ai-chat / sentence-analyze / ...），中文名见 lib/ai-cost 的 FEATURE_LABELS */
+    feature: varchar("feature", { length: 64 }).notNull(),
+    /** 触发用户；脚本类调用（预烧）与管理端操作记 NULL/操作者 */
+    userId: varchar("user_id", { length: 36 }),
+    /** 实际使用的模型名（官方 deepseek-flash 或自定义路由模型） */
+    model: varchar("model", { length: 64 }).notNull(),
+    /** 输入 tokens（含缓存命中部分） */
+    promptTokens: int("prompt_tokens").notNull().default(0),
+    completionTokens: int("completion_tokens").notNull().default(0),
+    /** DeepSeek 缓存命中的输入 tokens；未命中 = prompt - cache_hit */
+    cacheHitTokens: int("cache_hit_tokens").notNull().default(0),
+    /** 0 = 失败调用（拿不到 usage，token 记 0）；失败率是成本看板的一部分 */
+    ok: tinyint("ok").notNull().default(1),
+    errorMessage: varchar("error_message", { length: 255 }),
+    latencyMs: int("latency_ms"),
+    createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [
+    index("idx_ai_usage_feature_created").on(t.feature, t.createdAt),
+    index("idx_ai_usage_created").on(t.createdAt),
+    index("idx_ai_usage_user_created").on(t.userId, t.createdAt),
   ]
 )
 

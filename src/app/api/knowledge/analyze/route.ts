@@ -17,6 +17,8 @@ import {
 import { ensureDailyMemberGrant } from "@/lib/member-grant"
 import { getDiamondBalance, refundDiamonds, spendDiamonds } from "@/lib/diamond-ledger"
 import { KNOWLEDGE_UNCONFIGURED_CODE } from "@/lib/knowledge-failure"
+import { DEEPSEEK_THINKING, resolveLlmEndpoint } from "@/lib/llm"
+import { extractLlmUsage, recordAiUsage } from "@/lib/ai-usage"
 
 // 每次 LLM 调用都是真金白银，必须给单用户额度上限：
 //   5 次/分钟  —— 防突发（连点、脚本）
@@ -59,33 +61,55 @@ function extractJson(raw: string): string {
   return raw
 }
 
-async function callDeepSeek(english: string) {
+async function callDeepSeek(english: string, userId: string) {
   const endpoint = resolveLlmEndpoint()
-
-  const res = await fetch(endpoint.url, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${endpoint.apiKey}`,
-    },
-    body: JSON.stringify({
+  const startedAt = Date.now()
+  // 成本看板埋点（lib/ai-usage）：这份 fetch 没走 llmCall，成败两条路径自己记。
+  const track = (ok: boolean, errorMessage?: string, usage?: ReturnType<typeof extractLlmUsage>) =>
+    recordAiUsage({
+      feature: "sentence-analyze",
+      userId,
       model: endpoint.model,
-      messages: [
-        { role: "system", content: SYSTEM_PROMPT },
-        { role: "user", content: english },
-      ],
-      temperature: 0.5,
-      thinking: DEEPSEEK_THINKING,
-    }),
-  })
+      promptTokens: usage?.prompt_tokens ?? 0,
+      completionTokens: usage?.completion_tokens ?? 0,
+      cacheHitTokens: usage?.prompt_cache_hit_tokens ?? 0,
+      ok,
+      errorMessage,
+      latencyMs: Date.now() - startedAt,
+    })
+
+  let res: Response
+  try {
+    res = await fetch(endpoint.url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${endpoint.apiKey}`,
+      },
+      body: JSON.stringify({
+        model: endpoint.model,
+        messages: [
+          { role: "system", content: SYSTEM_PROMPT },
+          { role: "user", content: english },
+        ],
+        temperature: 0.5,
+        thinking: DEEPSEEK_THINKING,
+      }),
+    })
+  } catch (err) {
+    track(false, err instanceof Error ? err.message : String(err))
+    throw err
+  }
 
   if (!res.ok) {
     const errText = await res.text().catch(() => "")
     console.error("DeepSeek API error:", res.status, errText)
+    track(false, `DeepSeek API error: ${res.status}`)
     throw new Error(`DeepSeek API error: ${res.status}`)
   }
 
   const data = await res.json()
+  track(true, undefined, extractLlmUsage(data))
   return JSON.parse(extractJson(data.choices[0].message.content))
 }
 
@@ -197,7 +221,7 @@ export async function POST(request: Request) {
 
   // 4. Call DeepSeek
   try {
-    const knowledge = await callDeepSeek(trimmed)
+    const knowledge = await callDeepSeek(trimmed, session.userId)
 
     // 5. Store in cache (fire-and-forget)
     if (db) {

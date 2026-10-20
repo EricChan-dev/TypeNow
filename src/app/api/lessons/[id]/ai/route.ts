@@ -91,6 +91,8 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
       userMessage: prompt.userMessage,
       // 分析类任务要稳定：0.3，比 knowledge/analyze 的 0.5 再收一档
       temperature: 0.3,
+      feature: "lesson-insight",
+      userId: session.userId,
     })
     const parsed = JSON.parse(extractJson(raw)) as Record<string, unknown>
     const grammar = validateGrammar(parsed.grammar)

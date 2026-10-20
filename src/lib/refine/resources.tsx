@@ -1,5 +1,5 @@
 import type { IResourceItem } from "@refinedev/core"
-import { DashboardOutlined, UserOutlined, FileTextOutlined, DollarOutlined, CrownOutlined, BarChartOutlined, BookOutlined, UnorderedListOutlined, UploadOutlined, LineChartOutlined, ThunderboltOutlined, MessageOutlined, SafetyCertificateOutlined, CommentOutlined } from "@ant-design/icons"
+import { DashboardOutlined, UserOutlined, FileTextOutlined, DollarOutlined, CrownOutlined, BarChartOutlined, BookOutlined, UnorderedListOutlined, UploadOutlined, LineChartOutlined, ThunderboltOutlined, MessageOutlined, SafetyCertificateOutlined, CommentOutlined, PieChartOutlined } from "@ant-design/icons"
 
 export const resources: IResourceItem[] = [
   {
@@ -49,6 +49,11 @@ export const resources: IResourceItem[] = [
     name: "ai-chats",
     list: "/admin/ai-chats",
     meta: { label: "AI 对话日志", icon: <CommentOutlined /> },
+  },
+  {
+    name: "ai-cost",
+    list: "/admin/ai-cost",
+    meta: { label: "AI 成本", icon: <PieChartOutlined /> },
   },
   {
     name: "payment-orders",

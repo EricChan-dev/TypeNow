@@ -11,6 +11,7 @@ import { toShanghaiDateStr } from "@/lib/practice-stats"
 import { DAY_MS, FREE_AI_CHAT_PER_DAY, PRO_AI_CHAT_PER_DAY, AI_OVERAGE_DIAMOND_COST } from "@/lib/membership-benefits"
 import { getDiamondBalance, refundDiamonds, spendDiamonds } from "@/lib/diamond-ledger"
 import { BRAND } from "@/lib/brand"
+import { extractLlmUsage, recordAiUsage } from "@/lib/ai-usage"
 
 // AI 私教超额扣钻单价 —— 2026-10 起与跟读评分 / AI 讲解共用同一常量
 // （lib/membership-benefits.ts 的 AI_OVERAGE_DIAMOND_COST，三路径统一记账）。
@@ -200,6 +201,18 @@ export async function POST(request: Request) {
 
     const aiData = await aiRes.json()
     reply = aiData.choices?.[0]?.message?.content ?? ""
+    // 成本看板埋点（lib/ai-usage）：与 logChat 平行的一行，token 归因用
+    const usage = extractLlmUsage(aiData)
+    recordAiUsage({
+      feature: "ai-chat",
+      userId,
+      model: endpoint.model,
+      promptTokens: usage?.prompt_tokens ?? 0,
+      completionTokens: usage?.completion_tokens ?? 0,
+      cacheHitTokens: usage?.prompt_cache_hit_tokens ?? 0,
+      ok: true,
+      latencyMs: Date.now() - llmStartedAt,
+    })
     await logChat({
       userId,
       question: message,
@@ -215,6 +228,14 @@ export async function POST(request: Request) {
     // 失败也要留痕：这是"用户投诉答不出来"时唯一能查的东西。
     // diamondsCost 记 0 —— 失败会退费，净消耗是 0；是否吃了会员免费额度看 usedFreeQuota
     // （那条路径不退额度，所以它才是真实的代价）。
+    recordAiUsage({
+      feature: "ai-chat",
+      userId,
+      model: endpoint.model,
+      ok: false,
+      errorMessage: err instanceof Error ? err.message : String(err),
+      latencyMs: Date.now() - llmStartedAt,
+    })
     await logChat({
       userId,
       question: message,

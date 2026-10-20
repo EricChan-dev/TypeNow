@@ -40,7 +40,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   }
 
   // Call AI
-  const analysis = await analyzeSentence(english)
+  const analysis = await analyzeSentence(english, {
+    feature: "sentence-analyze-admin",
+    userId: auth.userId,
+  })
   if (!analysis) return NextResponse.json({ error: "AI 分析失败" }, { status: 500 })
 
   // Persist to sentence_knowledge

@@ -277,3 +277,118 @@ export function funnelRateOption(
     ],
   }
 }
+
+export interface AiCostFeatureRow {
+  feature: string
+  /** 后台展示名（featureLabel），图例/轴标签用中文名而不是库里的 key */
+  label: string
+  promptTokens: number
+  completionTokens: number
+}
+
+/**
+ * AI 成本看板 · 按功能的 token 用量（横向堆叠条形图：输入 + 输出）。
+ *
+ * 横向：功能名是长中文串（「句子讲解（用户首访）」），纵向柱状图的 x 轴标签会斜排。
+ * 堆叠：输入/输出同是 tokens 量纲，总长度直接回答「哪个功能烧 token 最多」；
+ * 输出单独一色 —— 输出单价是输入的 4 倍（高峰价 8 vs 2 元/百万），
+ * 「总量一样但输出占比高」的功能实际更贵，必须能一眼看出来。
+ */
+export function aiCostFeatureOption(rows: AiCostFeatureRow[]): EChartsCoreOption {
+  const ordered = [...rows].reverse()
+  return {
+    color: [PALETTE[0], PALETTE[2]],
+    tooltip: { trigger: "axis", axisPointer: { type: "shadow" } },
+    legend: { top: 0 },
+    grid: { left: 8, right: 48, bottom: 8, top: 36, outerBoundsMode: "same", outerBoundsContain: "axisLabel" },
+    xAxis: { type: "value" },
+    yAxis: { type: "category", data: ordered.map((r) => r.label), axisLabel: { fontSize: 12 } },
+    series: [
+      {
+        name: "输入 tokens",
+        type: "bar",
+        stack: "tokens",
+        data: ordered.map((r) => r.promptTokens),
+      },
+      {
+        name: "输出 tokens",
+        type: "bar",
+        stack: "tokens",
+        data: ordered.map((r) => r.completionTokens),
+        label: { show: true, position: "right", formatter: (p: unknown) => {
+          const arr = p as { dataIndex: number }[]
+          const r = ordered[arr[0]?.dataIndex ?? 0]
+          if (!r) return ""
+          return Number(r.promptTokens + r.completionTokens).toLocaleString()
+        } },
+      },
+    ],
+  }
+}
+
+export interface AiCostDayRow {
+  /** YYYY-MM-DD（上海日历日，DATE(created_at) 直接就是，见 lib/db 时区口径） */
+  day: string
+  promptTokens: number
+  completionTokens: number
+}
+
+/**
+ * AI 成本看板 · 每日 token 消耗（堆叠面积图）。
+ *
+ * 只画 tokens 不画调用数：两者量纲差几个数量级（一天几百次调用 vs 几十万
+ * tokens），画在同一 y 轴上调用数会贴地不可读；调用数的日趋势看表格即可。
+ * 缺数据的日期补 0：与 hourlyOption 同理，否则「只有两天有调用」会被画成
+ * 相邻两根柱子，误读成连续两天。
+ */
+export function aiCostDailyOption(rows: AiCostDayRow[]): EChartsCoreOption {
+  // 先按日期排序：补齐逻辑假设 rows[0]/rows[last] 是首尾日，乱序输入会
+  // 让游标区间为空 → 整张图空白。API 虽已按天排序，构造器自身兜底。
+  const sorted = [...rows].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0))
+  const byDay = new Map(sorted.map((r) => [r.day, r]))
+  // 以上海日历日为步长补齐首尾之间的每一天（YYYY-MM-DD 字符串序即时间序）。
+  // 游标用毫秒时间戳 + sv-SE 本地化（恒等 YYYY-MM-DD）格式化，避免
+  // toISOString 的 UTC 日期在 +08:00 的 0 点上整体偏一天。
+  const days: string[] = []
+  if (sorted.length > 0) {
+    const DAY_MS = 86_400_000
+    for (
+      let t = Date.parse(`${sorted[0].day}T00:00:00+08:00`);
+      t <= Date.parse(`${sorted[sorted.length - 1].day}T00:00:00+08:00`);
+      t += DAY_MS
+    ) {
+      days.push(new Date(t).toLocaleDateString("sv-SE", { timeZone: "Asia/Shanghai" }))
+    }
+  }
+
+  return {
+    color: [PALETTE[0], PALETTE[2]],
+    tooltip: { trigger: "axis" },
+    legend: { top: 0 },
+    grid: { left: 8, right: 16, bottom: 8, top: 36, outerBoundsMode: "same", outerBoundsContain: "axisLabel" },
+    xAxis: { type: "category", boundaryGap: false, data: days, axisLabel: { hideOverlap: true } },
+    yAxis: { type: "value" },
+    series: [
+      {
+        name: "输入 tokens",
+        type: "line",
+        stack: "tokens",
+        smooth: true,
+        showSymbol: false,
+        areaStyle: { opacity: 0.25 },
+        emphasis: { focus: "series" },
+        data: days.map((d) => byDay.get(d)?.promptTokens ?? 0),
+      },
+      {
+        name: "输出 tokens",
+        type: "line",
+        stack: "tokens",
+        smooth: true,
+        showSymbol: false,
+        areaStyle: { opacity: 0.25 },
+        emphasis: { focus: "series" },
+        data: days.map((d) => byDay.get(d)?.completionTokens ?? 0),
+      },
+    ],
+  }
+}
