@@ -74,7 +74,7 @@ const ANNOTATIONS = [
   {
     no: "01",
     title: "从牛津树到考研",
-    desc: "分级阅读、中小学同步、应试到实用，4 大类 39 个方向、700+ 门课程，不用另外找教材。",
+    desc: "零基础、背单词、分级阅读、中小学同步、应试到实用，6 大类 46 个方向、700+ 门课程，不用另外找教材。",
   },
   {
     no: "02",
@@ -91,12 +91,16 @@ const ANNOTATIONS = [
 /**
  * 课程库的真实规模 —— **产品事实，不是文案修辞**。
  *
- * 口径：2026-10-17 在生产库上量的（只读 COUNT，只数未软删数据）：
- *   courses 未删               = 740      → 对外写「700+」
- *   lessons 未删               = 16,824   → 对外写「1.6 万+」
- *   sentences                  = 546,667  → 对外写「54 万」
+ * 口径：只读 COUNT，只数未软删数据。**2026-10-20 重测**：
+ *   courses 未删               = 918      → 对外写「700+」
+ *   lessons 未删               = 11,239   → 对外写「1.1 万+」
+ *   sentences                  = 667,506  → 对外写「66 万+」
  *   courses.textbook_version 去重 = 18    → 「18 套教材版本」
- *   4 大类下 sub_category_key 去重 = 39，且 39 个方向都有课
+ *   6 大类下 sub_category_key 去重 = 46，且 46 个方向都有课
+ *
+ * 上一版四项数是 2026-10-17 量的（740 / 16,824 / 546,667 / 18）。10-18 的
+ * normalize / unsplit 批量软删把 lessons 从 16,824 压到 11,239，教材同步入库又
+ * 把 sentences 抬到 667,506 —— 旧值继续挂着就是对外夸大，所以按实测换掉。
  *
  * 课程数量变了就改这里，别为了好看把 700+ 写成 1000+。重测 SQL：
  *   SELECT COUNT(*) FROM courses WHERE deleted_at IS NULL;
@@ -109,15 +113,21 @@ const ANNOTATIONS = [
  */
 const COURSE_SNAPSHOT = {
   courses: "700+",
-  lessons: "1.6 万+",
-  sentences: "54 万+",
+  lessons: "1.1 万+",
+  sentences: "66 万+",
   textbookVersions: 18,
-  /** 各大类当前课程数（同一时点实测） */
+  /** 各大类当前课程数（2026-10-20 重测，is_published=1 口径，与课程广场
+   *  前台一致；六类合计 904 门 + 未归类 9 门 = 913 门已发布）。
+   *  旧值 practical 298 / school_sync 193 / exam_prep 191 来自 10-17 快照，
+   *  10-18 教材同步批量入库后已严重失真，故按实测整体替换。 */
   byCategory: {
-    practical: 298,
-    school_sync: 193,
-    exam_prep: 191,
+    practical: 228,
+    school_sync: 395,
+    exam_prep: 121,
     graded_reading: 47,
+    // 零基础 / 背单词 2026-10-20 才建分类，同日完成 113 门课程迁移。
+    beginner: 7,
+    vocabulary: 106,
   } as Record<string, number>,
   /** 每个大类补一句"标签里看不出来的"信息 */
   notes: {
@@ -125,6 +135,8 @@ const COURSE_SNAPSHOT = {
     school_sync: "18 套教材版本：人教版 / 译林版 / 外研版 / 北师大版 / 沪教版…",
     exam_prep: "按考试题型与词汇范围组织，不是把词表倒给你",
     practical: "按真实场景组织，学完当周就能用上",
+    beginner: "从音标怎么读开始，零基础不用先猜发音",
+    vocabulary: "按词表本身组织：基础、中小学、考试、专业各有归属",
   } as Record<string, string>,
 }
 
@@ -288,7 +300,7 @@ export default function LandingV2Page() {
           <div className="wrap">
             <div className="sec-head">
               <span className="eyebrow">课程库</span>
-              <h2 className="h2">4 大类 39 个方向，一套课程库全接住</h2>
+              <h2 className="h2">6 大类 46 个方向，一套课程库全接住</h2>
               <p className="lede">
                 从牛津树、RAZ 到中小学同步，从中高考、四六级到考研雅思，再到日常口语与商务职场 ——
                 按你的学段和目标直接开练，不用再另外找教材。

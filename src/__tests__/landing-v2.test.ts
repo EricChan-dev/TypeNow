@@ -222,7 +222,7 @@ describe("课程库区块（把「课程够全」这件事实体化）", () => {
 
   it("规模数字走同一份快照常量，不散落成字面量", () => {
     expect(page).toContain("COURSE_SNAPSHOT")
-    for (const n of ["700+", "1.6 万+", "54 万+", "textbookVersions"]) {
+    for (const n of ["700+", "1.1 万+", "66 万+", "textbookVersions"]) {
       expect(page, n).toContain(n)
     }
   })
@@ -249,7 +249,7 @@ describe("界面下方三条注解已换成用户视角的话", () => {
   it("新文案在位（01 卖课程库，02 卖练法，03 卖复习闭环）", () => {
     for (const copy of [
       "从牛津树到考研",
-      "4 大类 39 个方向",
+      "6 大类 46 个方向",
       "一句话，三种练法",
       "练错的，会自动回来",
     ]) {
