@@ -29,6 +29,17 @@ import {
 
 const COVER_DIR = path.join(process.cwd(), "public", "images", "courses")
 
+/**
+ * 2026-10-20 起封面已迁到 OSS（对象名 = `courses/<课程id>.<内容哈希>.webp`），
+ * `public/images/courses` 从版本库里移除并加了 .gitignore —— 干净的克隆里
+ * **根本没有这个目录**，它只是"本地生成封面时的工作区"。
+ *
+ * 所以下面依赖磁盘的断言改成 `skipIf(目录不存在)`：
+ * 本地跑过生成流水线时它们仍然有效（仍是"表 ↔ 文件"一致性的唯一端到端检查）；
+ * 目录不存在时跳过，而不是判失败 —— 此时封面由 OSS/CDN 提供，与磁盘无关。
+ */
+const hasCoverDir = fs.existsSync(COVER_DIR)
+
 /** 每个槽位声明的文件列表 */
 function declaredFiles(): { slug: string; files: string[] }[] {
   return COVER_THEME_SLOTS.map((slot) => {
@@ -39,10 +50,6 @@ function declaredFiles(): { slug: string; files: string[] }[] {
 }
 
 describe("public/images/courses · 声明的变体张数必须与文件一致", () => {
-  it("封面目录存在", () => {
-    expect(fs.existsSync(COVER_DIR)).toBe(true)
-  })
-
   it("每个槽位都至少声明 1 张（否则该槽位的课程全部没有封面）", () => {
     const zero = declaredFiles()
       .filter((d) => d.files.length === 0)
@@ -50,7 +57,7 @@ describe("public/images/courses · 声明的变体张数必须与文件一致", 
     expect(zero, `这些槽位一张变体都没声明：${zero.join(", ")}`).toEqual([])
   })
 
-  it("声明了文件就真的存在，且体积正常（≥1KB）", () => {
+  it.skipIf(!hasCoverDir)("声明了文件就真的存在，且体积正常（≥1KB）", () => {
     const missing: string[] = []
     const tooSmall: string[] = []
     for (const { files } of declaredFiles()) {
@@ -79,7 +86,7 @@ describe("public/images/courses · 声明的变体张数必须与文件一致", 
    */
   const UUID_NAME = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.webp$/
 
-  it("磁盘上没有未声明的孤立槽位图（生成多了却没更新表）", () => {
+  it.skipIf(!hasCoverDir)("磁盘上没有未声明的孤立槽位图（生成多了却没更新表）", () => {
     const declared = new Set(declaredFiles().flatMap((d) => d.files))
     const actual = fs
       .readdirSync(COVER_DIR)
@@ -92,13 +99,13 @@ describe("public/images/courses · 声明的变体张数必须与文件一致", 
     ).toEqual([])
   })
 
-  it("逐课专属图存在（教材同步那一批）", () => {
+  it.skipIf(!hasCoverDir)("逐课专属图存在（教材同步那一批）", () => {
     const perCourse = fs.readdirSync(COVER_DIR).filter((f) => UUID_NAME.test(f))
     // 2026-09-30 首批逐课图 = 158 张（教材同步）。放宽为「至少 100」，避免以后补生成时误报。
     expect(perCourse.length).toBeGreaterThan(100)
   })
 
-  it("抽查多变体槽位：同槽位的各变体文件不应大小全同（防文件名串位）", () => {
+  it.skipIf(!hasCoverDir)("抽查多变体槽位：同槽位的各变体文件不应大小全同（防文件名串位）", () => {
     const suspicious: string[] = []
     for (const { slug, files } of declaredFiles().filter((d) => d.files.length > 1).slice(0, 8)) {
       const sizes = files.map((f) => fs.statSync(path.join(COVER_DIR, f)).size)
@@ -107,7 +114,7 @@ describe("public/images/courses · 声明的变体张数必须与文件一致", 
     expect(suspicious, `这些槽位的变体文件大小完全相同，疑似串位：${suspicious.join(", ")}`).toEqual([])
   })
 
-  it("统计总张数，便于对照流水线报告", () => {
+  it.skipIf(!hasCoverDir)("统计总张数，便于对照流水线报告", () => {
     const total = declaredFiles().reduce((n, d) => n + d.files.length, 0)
     const perSlot = declaredFiles().map((d) => d.files.length)
     const hist = new Map<number, number>()
