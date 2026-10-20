@@ -94,12 +94,56 @@ describe("复习屏：下一句提示要写出按键名", () => {
   })
 
   it("title / aria-label 都说明是「按 Enter 进入下一句」", () => {
+    // 文案是三元分支（试学锁定时换成「按 Enter 查看会员方案」），
+    // 所以断言落在字符串上，不锁 JSX 结构。
     expect(code).toContain("按 Enter 进入下一句（已准备就绪）")
-    expect(code).toContain('aria-label={nextSentence ? "按 Enter 进入下一句"')
+    expect(code).toContain('"按 Enter 进入下一句"')
   })
 
   it("下一句还没准备好时提示改为「暂不可跳转」，别让人以为按了没用是坏了", () => {
     expect(code).toContain("下一句数据准备中，暂不可跳转")
+  })
+})
+
+describe("练习页：输入框宽度跟着输入内容走（错误长词不被裁）", () => {
+  const code = stripComments(read())
+
+  it("每个槽有独立的实际宽度状态，并在换句/改字号时复位", () => {
+    expect(code).toContain("const [slotWidths, setSlotWidths] = useState<number[]>([])")
+    // 两处初始化（换句 effect / 个性化 effect）都必须同时设置基准宽与实际宽
+    const resets = code.match(/setBaseWidths\(widths\)\s*\n\s*setSlotWidths\(widths\)/g) ?? []
+    expect(resets.length).toBe(2)
+  })
+
+  it("输入变长时重算宽度（只涨不缩由 dynamicInputWidth 保证）", () => {
+    expect(code).toMatch(/setSlotWidths\(\(prev\) => \{/)
+    expect(code).toMatch(/dynamicInputWidth\(\s*value,/)
+  })
+
+  it("渲染时用的是实际宽度，没有退回固定基准宽", () => {
+    expect(code).toMatch(/slotWidths\[i\] \?\? baseWidths\[i\]/)
+    expect(code).not.toMatch(/style=\{\{ width: `\$\{baseWidths\[i\]/)
+  })
+})
+
+describe("试学：抬头分母是真实句数，推进到第 6 句才弹付费墙", () => {
+  const code = stripComments(read())
+
+  it("抬头分母用服务端下发的 trial.total，不是已下发的句数", () => {
+    // 曾经显示「1/5」：用户以为这门课只有 5 句，而课时列表明明写着 517。
+    expect(code).toMatch(/const displayTotal = trial\?\.total \?\? sentences\.length/)
+    expect(code).toContain('id="totalCount">{displayTotal}')
+  })
+
+  it("听写 / 自动下一句 / 学习 / 口语四条完成路径都收敛到 finishOrPaywall", () => {
+    // 漏掉任何一条，换个模式就能绕过付费墙拿到完成页（那里还有下一课入口）。
+    const calls = code.match(/finishOrPaywall\(\)/g) ?? []
+    expect(calls.length).toBeGreaterThanOrEqual(4)
+  })
+
+  it("停在试学最后一句时，下一句预览改成会员提示而不是「数据准备中」", () => {
+    expect(code).toContain("句起为会员内容")
+    expect(code).toContain("按 Enter 查看会员方案")
   })
 })
 

@@ -74,6 +74,8 @@ export default async function HomeLayout({
         level: user.level,
         member_tier: memberTier,
         pro_expires: user.proExpires?.toISOString() ?? null,
+        // 与 /api/auth/me 同口径：非会员且从未领过才能领（trial_claimed_at IS NULL）
+        trial_available: memberTier === "free" && user.trialClaimedAt == null,
         diamonds: user.diamonds ?? 0,
         coins: user.coins ?? 0,
         // 打卡目标＝当日练习句数（语义见 lib/coins.ts）。

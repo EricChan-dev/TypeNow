@@ -7,6 +7,7 @@ import { BRAND } from "@/lib/brand"
 import { COMPARISON_NOTE, COMPARISON_ROWS, NOT_APPLICABLE } from "@/lib/membership-benefits"
 import { MembershipHistory } from "./MembershipHistory"
 import { MembershipPlans } from "./MembershipPlans"
+import { TrialClaimButton } from "@/components/home/TrialClaimButton"
 import "./membership-upgrade.css"
 
 /**
@@ -77,6 +78,9 @@ export default async function MembershipPage() {
   }
 
   const isPartner = memberTier === "partner"
+  // 还能领体验会员吗？与 /api/auth/me 同口径（非会员 + 从未领过）。
+  // 这里是**额外的**入口：全站顶部还有一条常驻横幅（TrialPromoBanner）。
+  const trialAvailable = memberTier === "free" && user.trialClaimedAt == null
   // `users.is_pro` / `users.is_partner` 是 tinyint，Drizzle 推出来是 number；
   // 客户端组件的 props 声明成 boolean，这里显式收敛，别把 0/1 漏下去。
   const isPro = memberTier !== "free"
@@ -106,11 +110,23 @@ export default async function MembershipPage() {
             <span>合伙人版终身畅享</span>
           </div>
           <p className="hero-status">{statusLine(memberTier, user.proExpires ?? null)}</p>
+          {/* 会员中心是「想付费的人」最集中的一页：把免费体验的入口放在这里，
+              让还没下定决心的人先零成本试 3 天，而不是只能直接买。 */}
+          {trialAvailable && (
+            <div className="hero-trial-cta">
+              <TrialClaimButton className="trial-claim-btn" />
+            </div>
+          )}
         </section>
 
         <div className="introduce simple-upgrade-page">
           {/* ── 三张套餐卡（客户端：畅学版可切月/季/年）────────────────────── */}
-          <MembershipPlans memberTier={memberTier} isPro={isPro} isPartner={isPartner} />
+          <MembershipPlans
+            memberTier={memberTier}
+            isPro={isPro}
+            isPartner={isPartner}
+            trialAvailable={trialAvailable}
+          />
 
           {/* ── 感谢语 ──────────────────────────────────────────────────────── */}
           <div className="gratitude-msg-box">

@@ -247,7 +247,7 @@
   padding: 5px;
   background: rgba(15, 23, 41, 0.05);
   border-radius: 14px;
-  margin: 15px 0 5px;
+  margin: 12px 0 4px;
   flex-wrap: wrap;
 }
 
@@ -287,9 +287,11 @@
 
 /* ── 价格区块 ──────────────────────────────────────────────────────────── */
 
+/* 价格区上下各留一档间距即可。`min-height: 160px` 是早期为了「三张卡 CTA 对齐」
+   加的固定高度，但三张卡的价格区结构完全一致（划线价 / 大号金额 / 小胶囊），
+   自然高度本来就能对齐 —— 固定 160px 只会在金额下方留出约 44px 的死空白。 */
 .home-ref-shell .marketing-price-block {
-  margin: 20px 0;
-  min-height: 160px;
+  margin: 8px 0 6px;
   box-sizing: border-box;
 }
 
@@ -359,7 +361,7 @@
 .home-ref-shell .pro-daily-price,
 .home-ref-shell .partner-lifetime-badge {
   font-size: 13px;
-  margin-top: 14px;
+  margin-top: 10px;
   font-weight: 500;
   display: inline-flex;
   align-items: center;
@@ -411,7 +413,7 @@
   font-size: 17px;
   font-weight: 600;
   color: #66748b;
-  margin: 34px 0 24px;
+  margin: 18px 0 20px;
   background: rgba(255, 255, 255, 0.7);
   cursor: pointer;
 }
@@ -427,7 +429,7 @@
   font-size: 18px;
   font-weight: 700;
   color: #fff;
-  margin: 34px 0 24px;
+  margin: 18px 0 20px;
   background: linear-gradient(to right, #2a64e7, #5048e2);
   cursor: pointer;
   transition: all 0.2s linear;
@@ -969,4 +971,60 @@
   .home-ref-shell .version.membership-plan-grid {
     grid-template-columns: 1fr;
   }
+}
+
+/* ── 体验会员领取入口（hero + 免费版卡内）──────────────────────────────── */
+
+/* hero 状态行下方的一枚按钮。会员页是「想付费的人」最集中的地方，
+   免费体验入口放这里，让还在犹豫的人先零成本用 3 天。 */
+.home-ref-shell .hero-trial-cta {
+  display: flex;
+  justify-content: center;
+  margin-top: 10px;
+}
+
+.home-ref-shell .trial-claim-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 20px;
+  border-radius: 999px;
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  background: rgba(245, 158, 11, 0.12);
+  color: #b45309;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.2s ease, transform 0.2s ease;
+}
+
+.home-ref-shell .trial-claim-btn:hover {
+  background: rgba(245, 158, 11, 0.22);
+  transform: translateY(-1px);
+}
+
+.home-ref-shell .trial-claim-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+  transform: none;
+}
+
+/* 免费版卡内的软入口：紧跟 CTA，字号小一档，不抢「立即开始」的视觉权重。 */
+.home-ref-shell .trial-claim-link {
+  display: block;
+  width: 100%;
+  margin: 12px 0 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: #b45309;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.home-ref-shell .trial-claim-link:hover {
+  color: #92400e;
 }

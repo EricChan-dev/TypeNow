@@ -116,6 +116,7 @@ import { PuzzlePractice } from "@/components/home/learn/PuzzlePractice"
 import { WordDetailCard } from "@/components/home/learn/WordDetailCard"
 import { SentenceExplainPanel } from "@/components/home/learn/SentenceExplainPanel"
 import { StructuredAnswerView } from "@/components/home/learn/StructuredAnswerView"
+import { TrialPaywallModal } from "@/components/home/learn/TrialPaywallModal"
 import { buildStructuredAnswer } from "@/lib/structured-answer"
 import { fragmentsForSentence, mergedFragmentGroups } from "@/lib/fragment-practice"
 import { BRAND } from "@/lib/brand"
@@ -185,6 +186,14 @@ export function DictationPractice({
   const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading")
   const [trial, setTrial] = useState<TrialInfo | null>(null)
   const [trialAvailable, setTrialAvailable] = useState(false)
+  /**
+   * 试学句数用完、用户按 Enter 想进下一句时弹出的付费墙。
+   *
+   * 为什么不在第 5 句答完就弹：那时用户还在回顾本句（听原音、看结构），
+   * 立刻盖一层收费弹窗等于把刚建立的成就感打断。推进动作（Enter / 底栏
+   * 「下一句」/ 自动下一句）才是「我要继续」的真实意图，那一下再拦。
+   */
+  const [paywallOpen, setPaywallOpen] = useState(false)
   const [currentIndex, setCurrentIndex] = useState(0)
   const [status, setStatus] = useState<Status>("input")
   const [completed, setCompleted] = useState<Set<number>>(new Set())
@@ -397,6 +406,15 @@ export function DictationPractice({
   const [slots, setSlots] = useState<SlotInput[]>([])
   const [baseWidths, setBaseWidths] = useState<number[]>([])
   /**
+   * 每个输入槽当前的**实际宽度**。
+   *
+   * 基准宽 `baseWidths` 是按「正确的那个词」量出来的；用户敲错时往往会打出一串
+   * 比原词更长的字符（`becuase` / `tommorrow`），固定宽度会把后半截裁掉 ——
+   * 用户既看不到自己打错在哪，也看不出到底打了什么。所以宽度要跟着当前内容走：
+   * 只涨不缩（删字回落到基准），见 lib/dictation-measure 的 dynamicInputWidth。
+   */
+  const [slotWidths, setSlotWidths] = useState<number[]>([])
+  /**
    * 正在发音的单词槽下标（用于 `.word-speak-btn.playing` 的脉冲动画）。
    * 播放时给按钮加 `.playing` 类、播完再摘掉。
    */
@@ -480,6 +498,26 @@ export function DictationPractice({
   /** 收藏请求进行中的同步镜像：快捷键处理器在闭包里读它，避免依赖 state 重建监听 */
   const favoriteBusyRef = useRef(false)
   /**
+   * 试学信息的同步镜像。
+   *
+   * `advance()` / `playReviewAudio()` / 口语与学习模式的推进回调都绑在
+   * 首渲染闭包或空依赖 useCallback 上，读 state 会拿到加载完成前的 `null`。
+   * 用 ref 转一手，推进路径就能在同一处判断「是不是被试学截断了」。
+   */
+  const trialRef = useRef<TrialInfo | null>(null)
+  /**
+   * 宽度计算用的同步镜像。
+   *
+   * `setSlotValue` 是空依赖 useCallback（keydown 首渲染绑定一次就靠它），
+   * 读 state 会永远停在「句子还没加载」的空数组上。镜像与渲染期赋值是本文件
+   * 既有的做法（见下方 trialRef / paywallRef）。
+   */
+  const baseWidthsRef = useRef<number[]>([])
+  const activeTokensRef = useRef<string[]>([])
+  const inFragmentRef = useRef(false)
+  /** 付费墙是否打开。全局快捷键监听器绑在空依赖 effect 上，只能经 ref 读。 */
+  const paywallRef = useRef(false)
+  /**
    * 本片段连错次数。**独立于整句**的计数 —— 分段练习不记录错题，只用来触发自动揭示答案。
    * 是**独立于整句**的计数 —— 分段练习不记录错题，只用来触发自动揭示答案。
    */
@@ -543,6 +581,9 @@ export function DictationPractice({
   showChineseRef.current = showChinese
   timerRef.current = timer
   favoriteBusyRef.current = favoriteBusy
+  trialRef.current = trial
+  paywallRef.current = paywallOpen
+  baseWidthsRef.current = baseWidths
 
   const sentence = sentences[currentIndex] ?? null
 
@@ -698,6 +739,10 @@ export function DictationPractice({
    * 我们合并成一份，避免两份实现各自漂移。
    */
   const activeTokens = inFragmentPractice ? fragmentTokens : tokens
+  // 必须在 activeTokens / inFragmentPractice 声明之后赋值 —— 它们定义在本组件
+  // 中段，放上面会踩 TDZ（渲染期直接 ReferenceError）。
+  activeTokensRef.current = activeTokens
+  inFragmentRef.current = inFragmentPractice
 
   /** 退回到整句练习：锁住本句，并清掉分段态。 */
   const startFullSentencePractice = useCallback(() => {
@@ -790,10 +835,11 @@ export function DictationPractice({
     invalidateMeasureCache()
     disposeMeasureElements()
     configureMeasureHost(host)
-    // 字体族/字号变化会改变每个词的像素宽，必须重新量一遍
-    setBaseWidths(
-      tokens.map((t) => measureWordInputWidth(t, window.innerWidth <= 1024)),
-    )
+    // 字体族/字号变化会改变每个词的像素宽，必须重新量一遍。
+    // 实际宽度（slotWidths）也要跟着复位：旧字号算出的放大宽度在新字号下是错的。
+    const widths = tokens.map((t) => measureWordInputWidth(t, window.innerWidth <= 1024))
+    setBaseWidths(widths)
+    setSlotWidths(widths)
   }, [personalization, tokens])
 
  // 移动端判定：没有服务端注入的 `isMobile` 可读，我们只能在
@@ -993,11 +1039,11 @@ export function DictationPractice({
     setSlots(list)
  // 片段用紧凑口径（`measureWordInputWidth(word, 80)`）；
     // 整句用默认 100。
-    setBaseWidths(
-      activeTokens.map((t) =>
-        measureWordInputWidth(t, window.innerWidth <= 1024 || inFragmentPractice),
-      ),
+    const widths = activeTokens.map((t) =>
+      measureWordInputWidth(t, window.innerWidth <= 1024 || inFragmentPractice),
     )
+    setBaseWidths(widths)
+    setSlotWidths(widths)
     kdValueRef.current.clear()
     sentenceMistakesRef.current = 0
     mistakeRecordedRef.current = false
@@ -1047,6 +1093,23 @@ export function DictationPractice({
       if (!prev[index]) return prev
       const next = [...prev]
       next[index] = { ...next[index], value }
+      return next
+    })
+    // 宽度跟着内容走：打错词（比原词长）时框要变宽，否则后半截看不见。
+    // 这里而不是渲染期算，是为了不在 render 里摸 DOM 探针（测量是命令式副作用），
+    // 也避免每个按键都触发一次布局读取之外的重复计算。
+    const base = baseWidthsRef.current[index] ?? 100
+    const token = activeTokensRef.current[index] ?? ""
+    const grown = dynamicInputWidth(
+      value,
+      base,
+      token,
+      window.innerWidth <= 1024 || inFragmentRef.current,
+    )
+    setSlotWidths((prev) => {
+      if (prev[index] === grown) return prev
+      const next = [...prev]
+      next[index] = grown
       return next
     })
   }, [])
@@ -1379,6 +1442,23 @@ export function DictationPractice({
   // 分叉）。合并到一个 ref 里，回车路径就不需要第二个 ref 了。
   checkAnswerRef.current = inFragmentPractice ? checkFragmentAnswer : checkAnswer
 
+  /**
+   * 「这一节到此为止」的统一出口：会员进完成页，被试学截断的非会员改弹付费墙。
+   *
+   * 为什么收敛成一个函数：完成态有 4 条互不相干的路径 —— 听写答完最后一句
+   * （`advance`）、答对后自动下一句（`playReviewAudio`）、学习模式翻完最后
+   * 一句（`handleLearningAdvance`）、口语模式练完最后一句（`handleSpeakingAdvance`）。
+   * 试学判断必须四条路径一致生效，漏掉任何一条都意味着换个练习模式就能绕过
+   * 付费墙拿到完成页（完成页上还有「下一课」入口）。
+   */
+  const finishOrPaywall = useCallback(() => {
+    if (trialRef.current?.truncated) {
+      setPaywallOpen(true)
+      return
+    }
+    setStatus("complete")
+  }, [])
+
   /** 答对后进回顾屏：朗读原音 N 次，之后视「自动下一句」决定是否推进。 */
   const playReviewAudio = useCallback(async () => {
     const text = sentence?.english
@@ -1404,7 +1484,7 @@ export function DictationPractice({
     if (epoch !== reviewEpochRef.current) return
     if (!autoNextRef.current) return
     if (completedRef.current.size >= sentencesRef.current.length) {
-      setStatus("complete")
+      finishOrPaywall()
       return
     }
     advance()
@@ -1445,14 +1525,14 @@ export function DictationPractice({
   const advance = useCallback(() => {
     const idx = currentIndexRef.current
     if (idx >= sentencesRef.current.length - 1) {
-      setStatus("complete")
+      finishOrPaywall()
       return
     }
     reviewEpochRef.current += 1
     stopSpeaking()
     setCurrentIndex(idx + 1)
     setStatus("input")
-  }, [])
+  }, [finishOrPaywall])
 
   /**
    * 学习模式的「下一句 / 完成」。
@@ -1473,11 +1553,11 @@ export function DictationPractice({
   const handleLearningAdvance = useCallback(() => {
     const total = sentencesRef.current.length
     if (completedRef.current.size >= total && total > 0) {
-      setStatus("complete")
+      finishOrPaywall()
       return
     }
     advance()
-  }, [advance])
+  }, [advance, finishOrPaywall])
 
   const goPrev = useCallback(() => {
     const idx = currentIndexRef.current
@@ -1602,7 +1682,7 @@ export function DictationPractice({
     // 模式下会让人以为按钮坏了（每句都要盯着读一遍再等 5 秒）。
     const done = new Set(completedRef.current).add(idx)
     if (done.size >= total && total > 0) {
-      setStatus("complete")
+      finishOrPaywall()
       return
     }
     if (idx < total - 1) {
@@ -1623,8 +1703,8 @@ export function DictationPractice({
         return
       }
     }
-    setStatus("complete")
-  }, [markSpeakingComplete])
+    finishOrPaywall()
+  }, [markSpeakingComplete, finishOrPaywall])
 
   // ── 学习模式：进入即记完成 ──────────────────────────────────────────────────
   //
@@ -1980,6 +2060,12 @@ export function DictationPractice({
     if (trial?.truncated) trackPaywallShown("trial_end")
   }, [status, courseId, sentences.length, mistaken.size, trial?.truncated])
 
+  // 付费墙展示埋点：试学结束的转化点在弹窗打开这一刻，而不是完成页
+  // （非会员现在根本到不了完成页）。
+  useEffect(() => {
+    if (paywallOpen) trackPaywallShown("trial_end")
+  }, [paywallOpen])
+
   // 完成屏快捷键：Enter 下一课 / Space 返回课程
   useEffect(() => {
     if (status !== "complete") return
@@ -2021,6 +2107,10 @@ export function DictationPractice({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (statusRef.current === "complete") return
+      // 付费墙打开时全局快捷键一律让路：它是模态的，Enter/空格/方向键都该由
+      // 弹窗自己消费。否则用户按 Enter 想确认，底下还在推一句 —— 弹窗后面
+      // 会连着再开一次，看起来像「点了没反应」。
+      if (paywallRef.current) return
       // 快捷键弹窗正在录制按键时，全局绑定必须让路 —— 否则用户按 ⌘+A 想
       // 重绑「答案」，却同时把答案提示切了一次。录制 effect 用的是捕获阶段
  // 监听 + stopPropagation，本监听挂在冒泡阶段，理论上
@@ -2272,17 +2362,53 @@ export function DictationPractice({
     window.location.href = courseId ? `/home/courses/${courseId}` : "/home"
   }, [courseId])
 
-  const claimTrial = useCallback(async () => {
+  const claimTrial = useCallback(async (): Promise<boolean> => {
     try {
       const r = await fetch("/api/trial/claim", { method: "POST" })
       const data = await r.json().catch(() => null)
-      if (r.ok) { trackTrialClaimed(TRIAL_DAYS); toast.success(`已领取 ${TRIAL_DAYS} 天体验会员`) }
-      else toast.error(data?.error ?? "领取失败，请稍后再试")
-    } catch { toast.error("网络异常，请稍后再试") }
+      if (r.ok) {
+        trackTrialClaimed(TRIAL_DAYS)
+        toast.success(`已领取 ${TRIAL_DAYS} 天体验会员`)
+        return true
+      }
+      toast.error(data?.error ?? "领取失败，请稍后再试")
+      return false
+    } catch {
+      toast.error("网络异常，请稍后再试")
+      return false
+    }
   }, [])
 
+  /**
+   * 付费墙上的「领取体验会员」：领到就整页重载。
+   *
+   * 必须重载 —— 本页的句子是服务端按「请求那一刻的会员身份」切好的，
+   * 领取成功后 `isPro` 变了，但已下发的 5 句不会自己变成 517 句；
+   * 只弹一句 toast 会让用户以为「领了也没用」。
+   */
+  const claimTrialAndReload = useCallback(async () => {
+    if (await claimTrial()) window.location.reload()
+  }, [claimTrial])
+
   // ── 派生显示值 ──────────────────────────────────────────────────────────────
-  const completedCount = status === "complete" ? sentences.length : completed.size
+  /**
+   * 抬头分母用**真实句数**，不是已下发的句数。
+   *
+   * 非会员只拿到 5 句（见 lib/free-trial）；若分母用 `sentences.length`，
+   * 页面会显示「1/5」，与课时列表里的「517 句」直接打架，用户会判定内容缺失。
+   * 会员的 trial 为 null，退回 `sentences.length`（此时两者本来就相等）。
+   */
+  const displayTotal = trial?.total ?? sentences.length
+  /**
+   * 当前停在「试学的最后一句」上。
+   *
+   * 复习屏的「下一句预览」据此换成付费提示：此时 `nextSentence` 必然是
+   * null（服务端只下发了 5 句），沿用旧文案会显示「下一句数据准备中…」——
+   * 用户等一个永远不会来的句子。
+   */
+  const trialLocked = !!trial?.truncated && currentIndex >= sentences.length - 1
+  const completedCount =
+    status === "complete" ? displayTotal : Math.min(completed.size, displayTotal)
   const timerStr = `${String(Math.floor(timer / 60)).padStart(2, "0")}:${String(timer % 60).padStart(2, "0")}`
 
   const toggleChinese = useCallback(() => {
@@ -2409,12 +2535,32 @@ export function DictationPractice({
       <div className="cyber-interface" ref={interfaceRef}>
         <header className="cyber-header">
           <div className="progress-bar-segmented">
-            {sentences.map((s, i) => (
+            {/*
+              分段条：句数少时一句一格；句数多（试学用户看到的是整课总数，
+              这里可能 517 格）时改为一条连续填充。
+
+              为什么不是无条件按 displayTotal 渲染格子：这条进度条是
+              `position: fixed; width: 100vw` 的 3px 细线，每格还带 1px 右边框。
+              500+ 格会把边框宽度吃到超过视口，移动端直接横向溢出；而且 500 个
+              带 transition 的节点每次渲染都要参与布局。真实教学课节动辄几百句，
+              这条路径是常态而不是边角。
+            */}
+            {displayTotal > 100 ? (
               <div
-                key={s.id}
-                className={`progress-segment${i < completedCount ? " active" : ""}`}
+                className="progress-segment"
+                style={{
+                  flex: "none",
+                  width: `${displayTotal > 0 ? Math.min(100, (completedCount / displayTotal) * 100) : 0}%`,
+                }}
               />
-            ))}
+            ) : (
+              Array.from({ length: displayTotal }, (_, i) => (
+                <div
+                  key={i}
+                  className={`progress-segment${i < completedCount ? " active" : ""}`}
+                />
+              ))
+            )}
           </div>
 
           <div className="header-left">
@@ -2455,7 +2601,8 @@ export function DictationPractice({
               <span className="counter mono-text">
                 <span id="completedCount">{completedCount}</span>
                 <span className="counter-separator">/</span>
-                <span id="totalCount">{sentences.length}</span>
+                {/* 分母是**整课真实句数**（试学用户也显示 517，而不是 5） */}
+                <span id="totalCount">{displayTotal}</span>
               </span>
             </div>
 
@@ -2927,7 +3074,8 @@ export function DictationPractice({
               sentence={sentence}
               nextSentence={sentences[currentIndex + 1] ?? null}
               currentIndex={currentIndex}
-              total={sentences.length}
+              total={displayTotal}
+              trialLocked={trialLocked}
               showNextPreview={nextPreview}
               autoNext={autoNext}
               trial={trial}
@@ -3052,7 +3200,8 @@ export function DictationPractice({
               sentence={sentence}
               nextSentence={null}
               currentIndex={currentIndex}
-              total={sentences.length}
+              total={displayTotal}
+              trialLocked={trialLocked}
  /* 学习模式**没有**下一句预览：守卫是
                  `practiceMode === 'dictation' || 'puzzle'`。 */
               showNextPreview={false}
@@ -3123,7 +3272,7 @@ export function DictationPractice({
                             inputMode={"latin" as unknown as "text"}
                             readOnly={slot.readonly}
                             value={slot.value}
-                            style={{ width: `${baseWidths[i] ?? 80}px` }}
+                            style={{ width: `${slotWidths[i] ?? baseWidths[i] ?? 80}px` }}
                             onChange={(e) => handleInput(i, e)}
                             onKeyDown={(e) => handleKeyDown(i, e)}
                             onFocus={(e) => {
@@ -3210,7 +3359,7 @@ export function DictationPractice({
                         inputMode={"latin" as unknown as "text"}
                         readOnly={slot.readonly}
                         value={slot.value}
-                        style={{ width: `${baseWidths[i] ?? 100}px` }}
+                        style={{ width: `${slotWidths[i] ?? baseWidths[i] ?? 100}px` }}
                         onChange={(e) => handleInput(i, e)}
                         onKeyDown={(e) => handleKeyDown(i, e)}
                         onFocus={(e) => {
@@ -3264,6 +3413,21 @@ export function DictationPractice({
             </>
           )}
         </main>
+
+        {/*
+          付费墙必须渲染在 `.practice-shell` **内部**：`.custom-modal-*` 的样式
+          全部挂在 `.practice-shell` 后代选择器下，portal 到 body 会一条都命中
+          不了（`mode-switcher-scope` 那套同理）。它也不该被 `status !== "complete"`
+          挡住 —— 会员进完成页时它本来就不会打开。
+        */}
+        <TrialPaywallModal
+          open={paywallOpen}
+          total={displayTotal}
+          limit={trial?.limit ?? 0}
+          trialAvailable={trialAvailable}
+          onClose={() => setPaywallOpen(false)}
+          onClaimTrial={claimTrialAndReload}
+        />
 
         {status !== "complete" && (
           <footer className="cyber-footer">
@@ -4367,7 +4531,7 @@ function IconChevronDown() {
  */
 function ReviewScreen({
   sentence, nextSentence, currentIndex, total, showNextPreview, autoNext, trial, trialAvailable, onClaimTrial,
-  learningStructure, onToggleLearningStructure,
+  trialLocked, learningStructure, onToggleLearningStructure,
   variant = "review",
 }: {
   sentence: Sentence | null
@@ -4383,6 +4547,14 @@ function ReviewScreen({
   trial: TrialInfo | null
   trialAvailable: boolean
   onClaimTrial: () => void
+  /**
+   * 停在试学的最后一句上：下一句已属于会员内容。
+   *
+   * 不能靠 `nextSentence === null` 判断 —— 服务端只下发前 5 句时它必然为
+   * null，但换课/加载中同样是 null，两者混在一起会把「还没加载」也画成
+   * 付费墙。所以由父组件用「trial.truncated && 已是最后一句」显式告知。
+   */
+  trialLocked: boolean
   /** 复习屏显示语法结构（true）还是注音单词视图（false）。默认 true。 */
   learningStructure: boolean
   onToggleLearningStructure: () => void
@@ -4593,7 +4765,19 @@ function ReviewScreen({
       <WordDetailCard sentenceId={sentence?.id} words={sentence?.words} />
 
       {(trial?.truncated || trialAvailable) && (
-        <div className="view-switch-container">
+        <div
+          className="view-switch-container"
+          style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6 }}
+        >
+          {/*
+            把「5 句之外还有多少」直接写出来。此前只写「继续学习完整课程」，
+            用户不知道自己差的是 500 句还是一门课，说服力差很多。
+          */}
+          {trial?.truncated && (
+            <span style={{ fontSize: 12, opacity: 0.6 }}>
+              免费试学 {trial.limit} 句 · 本课共 {trial.total} 句
+            </span>
+          )}
           {trialAvailable ? (
             <button type="button" className="skip-fragment-btn" onClick={onClaimTrial}>
               领取 {TRIAL_DAYS} 天体验会员
@@ -4634,12 +4818,28 @@ function ReviewScreen({
               <span className="nsp-label">即将练习 {currentIndex + 2}/{total}</span>
             </div>
             <div className="nsp-content">
-              {nextSentence ? (nextSentence.chinese || "（无中文翻译）") : "下一句数据准备中..."}
+              {trialLocked
+                ? `第 ${currentIndex + 2} 句起为会员内容 · 按 Enter 解锁本课全部 ${total} 句`
+                : nextSentence
+                  ? (nextSentence.chinese || "（无中文翻译）")
+                  : "下一句数据准备中..."}
             </div>
             <span
               className="nsp-enter-hint"
-              title={nextSentence ? "按 Enter 进入下一句（已准备就绪）" : "下一句数据准备中，暂不可跳转"}
-              aria-label={nextSentence ? "按 Enter 进入下一句" : "下一句数据准备中"}
+              title={
+                trialLocked
+                  ? "按 Enter 查看会员方案"
+                  : nextSentence
+                    ? "按 Enter 进入下一句（已准备就绪）"
+                    : "下一句数据准备中，暂不可跳转"
+              }
+              aria-label={
+                trialLocked
+                  ? "按 Enter 查看会员方案"
+                  : nextSentence
+                    ? "按 Enter 进入下一句"
+                    : "下一句数据准备中"
+              }
             >
               {/* 用户反馈：「下一句只显示 enter 标识，要显示【Enter+Enter 标识】」——
                   光一个 ↵ 认不出是哪个键，补上键名。`.nsp-enter-hint` 本身就是

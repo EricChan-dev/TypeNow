@@ -25,6 +25,15 @@ export interface TrialInfo {
   limit: number
   /** 是否还有被挡住的句子（前端据此在练完后展示付费引导） */
   truncated: boolean
+  /**
+   * 本课可用句子的**真实总数**（截断之前）。
+   *
+   * 为什么必须下发：非会员只拿到 5 句，前端若拿 `sentences.length` 当分母，
+   * 练习页抬头就会显示「1/5」—— 用户会以为自己点开的是一节 5 句的课，而
+   * 课时列表明明写着 517 句。「试学」看起来就成了「内容缺失」。
+   * 会员的 trial 为 null，前端直接退回 `sentences.length`。
+   */
+  total: number
 }
 
 export interface TrialSlice<T> {
@@ -51,6 +60,6 @@ export function sliceForTrial<T>(
   const safeLimit = Math.max(0, Math.trunc(limit))
   return {
     visible: all.slice(0, safeLimit),
-    trial: { limit: safeLimit, truncated: all.length > safeLimit },
+    trial: { limit: safeLimit, truncated: all.length > safeLimit, total: all.length },
   }
 }
