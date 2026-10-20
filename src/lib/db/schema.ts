@@ -394,11 +394,15 @@ export const practiceRecords = mysqlTable(
     score: int("score"),
     mistakes: int("mistakes").notNull().default(0),
     isReview: tinyint("is_review").notNull().default(0),
+    // 幂等凭证：客户端每次尝试生成；(user_id, attempt_id) 唯一挡「响应丢失后的
+    // 重放」把练习量记成双份。NULL（老客户端/练习流）不受唯一键约束。
+    attemptId: varchar("attempt_id", { length: 36 }),
     createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   },
   (t) => [index("idx_practice_records_user_id").on(t.userId),
     // 时间范围统计（后台「近一周/一月/一季」）要按 created_at 过滤
-    index("idx_practice_records_created_at").on(t.createdAt)]
+    index("idx_practice_records_created_at").on(t.createdAt),
+    uniqueIndex("uq_practice_records_user_attempt").on(t.userId, t.attemptId)]
 )
 
 // ─── Review Queue ─────────────────────────────────────────────────────────────
@@ -415,6 +419,9 @@ export const reviewQueue = mysqlTable(
     easeFactor: decimal("ease_factor", { precision: 4, scale: 2 }).notNull().default("2.50"),
     nextReviewAt: datetime("next_review_at"),
     status: varchar("status", { length: 20 }).notNull().default("pending"),
+    // 幂等凭证：记录「最近一次已应用的尝试」。/api/review/complete 用
+    // (last_attempt_id IS NULL OR <> attemptId) 条件更新挡 SM2 重放推进。
+    lastAttemptId: varchar("last_attempt_id", { length: 36 }),
     createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   },
   (t) => [
@@ -552,6 +559,9 @@ export const subscriptions = mysqlTable(
     index("idx_subscriptions_created_at").on(t.createdAt),
     // 仪表盘「活跃订阅」= COUNT(*) WHERE status='active'，钻取也按它筛
     index("idx_subscriptions_status").on(t.status),
+    // 一笔支付订单最多开通一条订阅（activateSubscription 的事务 + for update
+    // 只是把并发窗口收窄，这里才是兜底）。NULL（管理员手动赠送）不受约束。
+    uniqueIndex("uq_subscriptions_payment_order").on(t.paymentOrderId),
   ]
 )
 

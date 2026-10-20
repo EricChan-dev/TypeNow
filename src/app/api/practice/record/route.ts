@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from "next/server"
 import { getSession } from "@/lib/auth/session"
 import { db } from "@/lib/db"
-import { courses, lessons, practiceRecords, sentences } from "@/lib/db/schema"
+import { courses, lessons, sentences } from "@/lib/db/schema"
 import { and, eq } from "drizzle-orm"
 import { aliveCourse, aliveLesson, aliveSentence } from "@/lib/soft-delete"
 import { scoreForMistakes } from "@/lib/practice-score"
+import { normalizeAttemptId } from "@/lib/attempt-id"
+import { recordPracticeOnce } from "@/lib/practice-record"
 
 /**
  * 记录一次句子练习。
@@ -28,6 +30,7 @@ export async function POST(request: NextRequest) {
       userInput?: string | null
       mistakes?: number
       isReview?: boolean
+      attemptId?: unknown
     }
     try {
       body = await request.json()
@@ -39,6 +42,10 @@ export async function POST(request: NextRequest) {
     if (!sentenceId) {
       return NextResponse.json({ error: "sentenceId required" }, { status: 400 })
     }
+
+    // 幂等凭证：客户端每次尝试生成一个 attemptId（复习检查点重试会重放同一值）。
+    // 非法/缺失 → null，接口退回老客户端行为（不挡重放），绝不因垃圾凭证报 400。
+    const attemptId = normalizeAttemptId(body.attemptId)
 
     // sentenceId 必须是真实存在、且用户真的可能练到的句子（已发布课程下、未软删除）。
     // 此前只判非空，于是任意字符串都能落成一条练习记录：既产出孤儿行
@@ -68,16 +75,20 @@ export async function POST(request: NextRequest) {
       : 0
     const { score, grade } = scoreForMistakes(normalizedMistakes)
 
-    await db.insert(practiceRecords).values({
+    // 唯一键 (user_id, attempt_id) 当幂等锁：重放（响应丢失后重试）到这里会
+    // 撞 ER_DUP_ENTRY，按「已记过」静默成功，练习量不会翻倍；其它数据库错误
+    // 照常 500。attemptId 为 null 时直接落 NULL，不受唯一键影响（MySQL 多 NULL 共存）。
+    const outcome = await recordPracticeOnce(db, {
       userId: session.userId,
       sentenceId,
       userInput: userInput ?? null,
       score,
       mistakes: normalizedMistakes,
       isReview: isReview ? 1 : 0,
+      attemptId,
     })
 
-    return NextResponse.json({ success: true, score, grade })
+    return NextResponse.json({ success: true, score, grade, replay: outcome === "duplicate" })
   } catch (e) {
     console.error("[practice/record]", e)
     return NextResponse.json({ error: "记录失败" }, { status: 500 })
