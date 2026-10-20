@@ -966,6 +966,7 @@
     color: #d97706;
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
     gap: 4px;
 }
 .course-detail .course-actions {
@@ -983,6 +984,18 @@
     align-items: center;
     justify-content: center;
     white-space: nowrap;
+    /* `.detailname` 为了消掉 inline-block 之间的空白把 font-size 压到 0，
+       子元素各自恢复字号（h2 / em / meta-line 都恢复了），唯独按钮没有 ——
+       结果是两个主按钮只剩图标、「开始学习」「开通会员…」一个字都看不到。
+       按钮自己的文字必须在这里显式给字号。 */
+    font-size: 15px;
+    font-weight: 600;
+}
+.course-detail .detailname .course-actions button i,
+.course-detail .detailname .course-actions .btn-unenroll i {
+    /* 图标是 inline-block 的圆形底，文字恢复字号后要与它垂直居中对齐 */
+    vertical-align: middle;
+    flex-shrink: 0;
 }
 .course-detail .detailname .course-actions button {
     min-width: 168px;

@@ -467,7 +467,14 @@ export function TextbookSyncClient() {
                 <li
                   key={course.id}
                   className="market-course-card sync-textbook-card"
-                  onClick={() => router.push(`/home/store/${course.id}?source=textbook-sync`)}
+                  onClick={() =>
+                    router.push(
+                      // 已加入我的课程 → 学习详情（有「继续学习」）；否则去商城详情走获取流程
+                      course.owned
+                        ? `/home/courses/${course.id}`
+                        : `/home/store/${course.id}?source=textbook-sync`,
+                    )
+                  }
                 >
                   <div className="img img-wrap">
                     <div className="img-placeholder">

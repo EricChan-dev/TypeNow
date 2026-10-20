@@ -40,6 +40,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
+import { UpgradeCta } from "@/components/home/UpgradeCta"
 import { stopSpeaking } from "@/lib/hooks/useTTSSettings"
 import {
   blobToEvaluateWavBase64,
@@ -806,16 +807,17 @@ export function SpeakingPractice({
             </div>
           </div>
           {/*
- 会员中心链接是 `/home/membership`，路由必须落到我们自己的页面，别写成其它路径。
+ 额度用尽时的引导：未领过体验的人先给「免费领 3 天」，领过/已是会员只给开通。
+            路由必须是 `/home/membership`（我们自己的会员页），别写成其它路径。
           */}
-          <a
-            className="speaking-limit-action"
-            id="speakingLimitAction"
-            href="/home/membership"
-            style={{ display: limit?.needUpgrade ? "inline-flex" : "none" }}
-          >
-            升级获取更多次数
-          </a>
+          {limit?.needUpgrade ? (
+            <UpgradeCta
+              className="speaking-limit-actions"
+              claimClassName="speaking-limit-action"
+              upgradeClassName="speaking-limit-action"
+              upgradeLabel="升级获取更多次数"
+            />
+          ) : null}
         </div>
       </div>
 

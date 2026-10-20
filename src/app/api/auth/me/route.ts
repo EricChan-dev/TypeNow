@@ -6,6 +6,9 @@ import { ensureDailyMemberGrant } from "@/lib/member-grant"
 import { db } from "@/lib/db"
 import { users } from "@/lib/db/schema"
 import { eq } from "drizzle-orm"
+import { peekRateLimit } from "@/lib/rate-limit"
+import { DAY_MS, FREE_AI_CHAT_PER_DAY, PRO_AI_CHAT_PER_DAY } from "@/lib/membership-benefits"
+import { toShanghaiDateStr } from "@/lib/practice-stats"
 
 export async function GET() {
   const user = await getCurrentUser()
@@ -47,8 +50,19 @@ export async function GET() {
         .limit(1))[0]
     : undefined
 
+  // 今日还剩几次免费提问（只读，不消费）。顶部/聊天面板据此显示「剩余 N 次」，
+  // 避免用户只能靠「试一次」来发现额度用完了。
+  const chatLimit = isPro ? PRO_AI_CHAT_PER_DAY : FREE_AI_CHAT_PER_DAY
+  const chatQuota = peekRateLimit(
+    isPro ? "chat-member-free-daily" : "chat-free-daily",
+    `${user.id}:${toShanghaiDateStr()}`,
+    chatLimit,
+    DAY_MS,
+  )
+
   return NextResponse.json({
     user: {
+      chat_quota: { limit: chatLimit, remaining: chatQuota.remaining },
       id: user.id,
       name: user.name,
       avatar: user.avatar,

@@ -3,7 +3,6 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import type { ReactNode } from "react"
 import type { Sentence } from "@/types"
-import { buildAnnotation } from "@/lib/annotated-sentence"
 import {
   dictationTokens,
   isAutoFilledToken,
@@ -116,6 +115,8 @@ import { PuzzlePractice } from "@/components/home/learn/PuzzlePractice"
 import { WordDetailCard } from "@/components/home/learn/WordDetailCard"
 import { SentenceExplainPanel } from "@/components/home/learn/SentenceExplainPanel"
 import { StructuredAnswerView } from "@/components/home/learn/StructuredAnswerView"
+import { AnnotatedSentence } from "@/components/home/learn/AnnotatedSentence"
+import { requestOpenAiChat } from "@/lib/ai-chat"
 import { TrialPaywallModal } from "@/components/home/learn/TrialPaywallModal"
 import { buildStructuredAnswer } from "@/lib/structured-answer"
 import { fragmentsForSentence, mergedFragmentGroups } from "@/lib/fragment-practice"
@@ -216,11 +217,6 @@ export function DictationPractice({
   // 首帧用默认值、挂载后再读 localStorage，避免水合不一致。
   const [showPhonetics, setShowPhonetics] = useState(true)
   const [nextPreview, setNextPreview] = useState(true)
-  // 答案视图的两种形态：
-  //   · hintStructured —— 按 ⌘+A 的「看答案」浮层用结构化还是纯文本，默认 true
-  //   · 复习屏的答案视图（单词注音 / 语法结构）见下面的 `structureForSentence`
-  // 它们**只存在内存里**，不持久化（刷新即回默认）。
-  const [hintStructured, setHintStructured] = useState(true)
   /**
    * 答案视图**只记「哪一句被用户切到了语法结构」**，其余一律是单词视图。
    *
@@ -656,19 +652,6 @@ export function DictationPractice({
  /** 本句的输入槽定义 —— 由英文分词推导，与 words 数组同源。 */
   const tokens = useMemo(
     () => (sentence ? dictationTokens(sentence.english) : []),
-    [sentence],
-  )
-
-  /**
-   * 「看答案」浮层用的结构化答案。
-   *
- * 用 `enableFallback=true` —— 练习中查看答案走的是这个口径
-   * （第四个参数传 true），宁可降级成纯文本也不给
-   * 错的成分标注。复习屏那边相反，传 false，所以它自己在 ReviewScreen
-   * 内部另算一份（那边还要用 useDeferredValue 让首帧先出注音视图）。
-   */
-  const hintAnswer = useMemo(
-    () => buildStructuredAnswer(sentence, "us", true),
     [sentence],
   )
 
@@ -2534,33 +2517,28 @@ export function DictationPractice({
     >
       <div className="cyber-interface" ref={interfaceRef}>
         <header className="cyber-header">
-          <div className="progress-bar-segmented">
-            {/*
-              分段条：句数少时一句一格；句数多（试学用户看到的是整课总数，
-              这里可能 517 格）时改为一条连续填充。
-
-              为什么不是无条件按 displayTotal 渲染格子：这条进度条是
-              `position: fixed; width: 100vw` 的 3px 细线，每格还带 1px 右边框。
-              500+ 格会把边框宽度吃到超过视口，移动端直接横向溢出；而且 500 个
-              带 transition 的节点每次渲染都要参与布局。真实教学课节动辄几百句，
-              这条路径是常态而不是边角。
-            */}
-            {displayTotal > 100 ? (
-              <div
-                className="progress-segment"
-                style={{
-                  flex: "none",
-                  width: `${displayTotal > 0 ? Math.min(100, (completedCount / displayTotal) * 100) : 0}%`,
-                }}
-              />
-            ) : (
-              Array.from({ length: displayTotal }, (_, i) => (
-                <div
-                  key={i}
-                  className={`progress-segment${i < completedCount ? " active" : ""}`}
-                />
-              ))
-            )}
+          {/*
+            练习进度条：放在顶栏「岛」内部的下沿，随完成句数增长。
+            以前是贴视口顶部的 3px 分段细线 —— 在 500+ 句时只能退化成一条线，
+            几乎看不见。现在改成有轨道、有渐变、有圆角的连续进度条。
+            试学用户的分母仍是整课真实句数（displayTotal），所以 5/517 也如实显示。
+          */}
+          <div
+            className="header-progress"
+            role="progressbar"
+            aria-label="练习进度"
+            aria-valuemin={0}
+            aria-valuemax={displayTotal}
+            aria-valuenow={completedCount}
+          >
+            <div
+              className="header-progress-fill"
+              style={{
+                width: `${displayTotal > 0 ? Math.min(100, (completedCount / displayTotal) * 100) : 0}%`,
+                // 完成 1 句时 0.2% 宽会看不见，给个最小可见宽度
+                minWidth: completedCount > 0 ? 6 : 0,
+              }}
+            />
           </div>
 
           <div className="header-left">
@@ -2594,15 +2572,18 @@ export function DictationPractice({
             <div className="header-divider" />
 
             <div className={`header-stats${paused ? " paused" : ""}`}>
-              <div className="timer-display">
-                <svg className="timer-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" /></svg>
+              <div className="timer-display" title="本次练习用时">
+                <span className="stats-label">用时</span>
+                <svg className="timer-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" /></svg>
                 <span id="timerValue" className="mono-text">{timerStr}</span>
               </div>
-              <span className="counter mono-text">
+              <span className="stats-sep" aria-hidden="true" />
+              <span className="counter mono-text" title="已完成句数 / 整课句数">
                 <span id="completedCount">{completedCount}</span>
                 <span className="counter-separator">/</span>
                 {/* 分母是**整课真实句数**（试学用户也显示 517，而不是 5） */}
                 <span id="totalCount">{displayTotal}</span>
+                <span className="counter-unit">句</span>
               </span>
             </div>
 
@@ -3638,7 +3619,10 @@ export function DictationPractice({
                   }}
                 >
                   {completedCount >= sentences.length && sentences.length > 0 ? "✓" : (
-                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 18l6-6-6-6" /></svg>
+                    <>
+                      <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 18l6-6-6-6" /></svg>
+                      <span className="dock-label">下一句</span>
+                    </>
                   )}
                 </button>
 
@@ -3692,69 +3676,35 @@ export function DictationPractice({
               <div style={{ padding: "20px 10px", textAlign: "center" }}>
                 <span className="answer-text-plain">{currentFragment.text}</span>
               </div>
-            ) : hintAnswer.structured && hintStructured ? (
-              <StructuredAnswerView answer={hintAnswer} highlightedIndex={focusedSlot} />
             ) : (
-              <div style={{ padding: "20px 10px", textAlign: "center" }}>
-                <span className="answer-text-plain">{sentence?.english ?? ""}</span>
+              <div style={{ padding: "12px 10px" }}>
+                {/* 看答案看的是「这句话由哪些词组成、怎么读」，所以直接复用复习屏的
+                    单词视图；语法结构不再出现在这里（用户反馈：不要句法树）。 */}
+                <AnnotatedSentence sentence={sentence} />
               </div>
             )}
             {inFragmentPractice && currentFragment ? null : (
-            <div
-              className="answer-panel-footer"
-              style={hintAnswer.structured ? undefined : { justifyContent: "flex-end" }}
-            >
-              {hintAnswer.structured ? (
-                /*
- 原结构是 `div.footer-action[onclick=toggleHintMode]`
-                  —— 是 div 不是 button（CSS 也没给它按钮态），照抄。
-                  图标与文字之间靠一个空格分隔，不是 margin。
-                */
-                <div
-                  className="footer-action"
-                  role="button"
-                  tabIndex={0}
-                  title="Toggle View Mode"
-                  onClick={(e) => {
+            <div className="answer-panel-footer">
+              {/* 练习页浮窗是隐藏的（沉浸式），这里给一个打开小咪的入口 */}
+              <div
+                className="footer-action"
+                role="button"
+                tabIndex={0}
+                title="把这句话或网站问题发给 AI 小咪"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  requestOpenAiChat()
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault()
                     e.stopPropagation()
-                    setHintStructured((v) => !v)
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault()
-                      e.stopPropagation()
-                      setHintStructured((v) => !v)
-                    }
-                  }}
-                >
-                  {/*
-                    文案方向：当前是结构视图 → 按钮提示可以切到纯文本。
- 判据是 isHintStructuredMode 本身。
-                    图标同理：结构模式给「列表」图标，纯文本模式给「宫格」图标。
-                  */}
-                  <svg
-                    viewBox="0 0 24 24"
-                    width="14"
-                    height="14"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    style={{ marginBottom: 1 }}
-                  >
-                    {hintStructured ? (
-                      <path d="M4 6h16M4 12h16M4 18h7" />
-                    ) : (
-                      <>
-                        <rect x="3" y="3" width="7" height="7" />
-                        <rect x="14" y="3" width="7" height="7" />
-                        <rect x="14" y="14" width="7" height="7" />
-                        <rect x="3" y="14" width="7" height="7" />
-                      </>
-                    )}
-                  </svg>{" "}
-                  {hintStructured ? "Switch to Text" : "View Structure"}
-                </div>
-              ) : null}
+                    requestOpenAiChat()
+                  }
+                }}
+              >
+                问小咪
+              </div>
               <div className="footer-hint">{answerShortcutKbd} 或 ESC</div>
             </div>
             )}
@@ -4573,8 +4523,6 @@ function ReviewScreen({
   // 就会产出 segments，`<div class="annotated-sentence">` 也照常渲染；
   // 词表为空时整句并成一个纯文本段。
   // 只有 `english` 本身为空才会走到纯文本分支。
-  const annotation = useDeferredValue(buildAnnotation(sentence))
-  const hasSentence = annotation.segments.length > 0
   // `enableFallback=false`：复习界面结构与原句对不上也照渲。
   const structure = useDeferredValue(buildStructuredAnswer(sentence, "us", false))
   const hasStructureData = structure.structured
@@ -4661,75 +4609,8 @@ function ReviewScreen({
           */}
           <StructuredAnswerView answer={structure} />
         </div>
-      ) : hasSentence ? (
-        <div className="annotated-sentence">
-          <div className={`sentence-line${annotation.hasPhonetics ? " has-phonetics" : ""}`}>
-            {annotation.segments.map((seg, i) =>
-              seg.kind === "plain" ? (
-                <span className="sentence-plain" key={`p${i}`}>
-                  {seg.pieces.map((piece, j) => {
-                    if (piece.kind === "space") return piece.text
-                    if (piece.kind === "phonetic" && piece.phonetic) {
-                      return (
-                        <span className="sentence-word plain-with-phonetic" key={`pw${j}`}>
-                          <span className="word-unit-plain">
-                            <span className="word-phonetic">{piece.phonetic}</span>
-                            <span className="word-text">
-                              {piece.query ? (
-                                <span className="clickable-word" data-word={piece.query}>
-                                  {piece.text}
-                                </span>
-                              ) : (
-                                piece.text
-                              )}
-                            </span>
-                          </span>
-                        </span>
-                      )
-                    }
-                    if (piece.query) {
-                      return (
-                        <span className="clickable-word" data-word={piece.query} key={`pc${j}`}>
-                          {piece.text}
-                        </span>
-                      )
-                    }
-                    return piece.text
-                  })}
-                </span>
-              ) : (
-                <span
-                  className={`sentence-word annotated${seg.word.contractionSuffix ? " contraction-suffix" : ""}`}
-                  key={seg.word.key}
-                >
-                  <span className="word-unit" style={seg.word.styleVars as React.CSSProperties}>
-                    <span className="word-annotation">
-                      <div className="word-chip">
-                        <div className="word-translation">{seg.word.chinese}</div>
-                      </div>
-                    </span>
-                    {seg.word.phonetic ? (
-                      <div className="word-phonetic">{seg.word.phonetic}</div>
-                    ) : annotation.hasPhonetics ? (
-                      // 整句有音标但这个词没有 → 输出不可见占位，让中文翻译行对齐。
-                      <div className="word-phonetic phonetic-placeholder" aria-hidden="true">
-                        &nbsp;
-                      </div>
-                    ) : null}
-                    <span className="word-text">
-                      <span className="clickable-word" data-word={seg.word.text}>
-                        {seg.word.text}
-                      </span>
-                    </span>
-                    <div className="word-pos-label">{seg.word.posLabel}</div>
-                  </span>
-                </span>
-              ),
-            )}
-          </div>
-        </div>
       ) : (
-        <div className="answer-text-plain">{sentence?.english ?? ""}</div>
+        <AnnotatedSentence sentence={sentence} />
       )}
 
       {/*

@@ -107,6 +107,26 @@ export function peekRateLimit(
 }
 
 /**
+ * 退还一次额度（撤回最近一次 `checkRateLimit` 的记账）。
+ *
+ * 场景：AI 私教/跟读在「命中每日免费额度」后调用上游失败 —— 用户什么都没拿到，
+ * 却白扣一次当日次数。原先这类失败一律不退（只有扣钻石的路径退款），
+ * 结果是「AI 挂一次，用户就少一次提问机会」。
+ *
+ * 只回退**最近一次**：限流语义是「窗口内的消费记录」，失败发生在最后一次消费之后，
+ * 退掉它等价于这次请求没发生。多退会把别人的消费抹掉（同一 key 串行请求时）。
+ */
+export function releaseRateLimit(storeName: string, key: string, count = 1): void {
+  const store = stores.get(storeName)
+  const bucket = store?.get(key)
+  if (!store || !bucket) return
+  const n = Math.max(0, Math.min(count, bucket.timestamps.length))
+  if (n === 0) return
+  bucket.timestamps.splice(bucket.timestamps.length - n, n)
+  if (bucket.timestamps.length === 0) store.delete(key)
+}
+
+/**
  * Get the client IP from a Next.js request.
  */
 export function getClientIP(request: Request): string {

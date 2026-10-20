@@ -130,7 +130,9 @@ describe("wrapPhonetic 的 square 选项", () => {
 
 describe("渲染层不重复包斜杠", () => {
   it("单词视图直接用视图模型里的字符串", () => {
-    const code = stripComments(read("src/components/home/learn/DictationPractice.tsx"))
+    // 2026-10 起单词视图抽到 AnnotatedSentence（复习屏与「看答案」浮层共用），
+    // 断言随之改指新文件 —— 语义不变：音标由视图模型处理好，渲染层不能再包一层。
+    const code = stripComments(read("src/components/home/learn/AnnotatedSentence.tsx"))
     // 包在渲染层，就会和视图模型那一层叠加成 //x//
     expect(code).toContain('<span className="word-phonetic">{piece.phonetic}</span>')
     expect(code).toContain('<div className="word-phonetic">{seg.word.phonetic}</div>')

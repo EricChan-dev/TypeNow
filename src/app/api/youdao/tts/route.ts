@@ -5,6 +5,7 @@ import { ttsCache } from "@/lib/db/schema"
 import { eq } from "drizzle-orm"
 import { getSession } from "@/lib/auth/session"
 import { checkRateLimit, getClientIP } from "@/lib/rate-limit"
+import { DEFAULT_YOUDAO_VOICE } from "@/lib/tts-defaults"
 
 /**
  * 有道 TTS 按调用计费，必须给「真正会产生费用的调用」封顶。
@@ -202,7 +203,7 @@ export async function GET(request: Request) {
     request,
     {
       text,
-      voice: url.searchParams.get("voice") || "youxiaomei",
+      voice: url.searchParams.get("voice") || DEFAULT_YOUDAO_VOICE,
       spd: url.searchParams.get("spd") || "1",
       vol: url.searchParams.get("vol") || "1.00",
     },
@@ -232,7 +233,7 @@ export async function POST(request: Request) {
     request,
     {
       text,
-      voice: voiceName || "youxiaomei",
+      voice: voiceName || DEFAULT_YOUDAO_VOICE,
       spd: speed?.toString() || "1",
       vol: volume?.toString() || "1.00",
     },

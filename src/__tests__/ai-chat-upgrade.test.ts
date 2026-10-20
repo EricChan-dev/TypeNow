@@ -1,0 +1,142 @@
+/**
+ * AI 小咪「能答站内问题」这一轮改造的契约：
+ *   · 站内手册按关键词检索（价格/额度全部来自事实源，不手写数字）；
+ *   · 接口把手册与「用户此刻」注入系统提示，并在失败时退还免费次数；
+ *   · 前端补齐建议问题、聊天内反馈、新对话、错误重试、额度显示；
+ *   · 练习页（沉浸界面）通过「问小咪」按钮打开全局面板。
+ */
+import { describe, it, expect } from "vitest"
+import fs from "node:fs"
+import path from "node:path"
+import { formatYuan, PLANS } from "@/lib/pricing"
+import { TRIAL_DAYS } from "@/lib/trial-days"
+import { FREE_TRIAL_SENTENCES } from "@/lib/free-trial"
+import { selectSiteKnowledge, SITE_KNOWLEDGE } from "@/lib/site-knowledge"
+import { checkRateLimit, peekRateLimit, releaseRateLimit } from "@/lib/rate-limit"
+
+const ROOT = process.cwd()
+const read = (f: string) => fs.readFileSync(path.join(ROOT, f), "utf8")
+function stripComments(src: string): string {
+  return src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1")
+}
+
+describe("站内手册：按问题挑条目", () => {
+  it("问体验会员 → 命中 trial 条目", () => {
+    const ids = selectSiteKnowledge("怎么领取 3 天体验会员？").map((e) => e.id)
+    expect(ids).toContain("trial")
+  })
+
+  it("问价格 → 命中 pricing 条目，且数字与 lib/pricing 同源", () => {
+    const hit = selectSiteKnowledge("月卡多少钱").find((e) => e.id === "pricing")
+    expect(hit).toBeTruthy()
+    const monthly = PLANS.find((p) => p.key === "monthly")!
+    expect(hit!.body).toContain(formatYuan(monthly.firstAmount))
+    expect(hit!.body).toContain(formatYuan(monthly.standardAmount))
+    expect(hit!.body).not.toMatch(/\d+ 元/)
+  })
+
+  it("问试学句数 → trial 规则里的数字来自 lib/free-trial", () => {
+    const hit = selectSiteKnowledge("免费用户每节课能练多少句").find((e) => e.id === "free-trial-sentences")
+    expect(hit).toBeTruthy()
+    expect(hit!.body).toContain(String(FREE_TRIAL_SENTENCES))
+  })
+
+  it("体验天数来自 lib/trial-days", () => {
+    const hit = SITE_KNOWLEDGE.find((e) => e.id === "trial")!
+    expect(hit.body).toContain(String(TRIAL_DAYS))
+  })
+
+  it("没命中关键词时回退到最常问的三条（不会把空手册丢给模型）", () => {
+    const picked = selectSiteKnowledge("hello there")
+    expect(picked.map((e) => e.id)).toEqual(["trial", "free-trial-sentences", "feedback"])
+  })
+
+  it("最多返回 3 条（控制 token）", () => {
+    expect(selectSiteKnowledge("会员 价格 额度 钻石 邀请 反馈", 3)).toHaveLength(3)
+  })
+})
+
+describe("chat 接口：注入手册与上下文，失败退额度", () => {
+  const api = stripComments(read("src/app/api/chat/route.ts"))
+
+  it("系统提示包含站内手册与用户此刻", () => {
+    expect(api).toContain("selectSiteKnowledge(message)")
+    expect(api).toContain("renderSiteKnowledge")
+    expect(api).toContain("buildUserContext")
+    expect(api).toContain("{{KNOWLEDGE}}")
+    expect(api).toContain("{{CONTEXT}}")
+  })
+
+  it("接受页面上下文（只取站内路径）", () => {
+    expect(api).toContain("body.page")
+    expect(api).toContain('pageRaw.startsWith("/")')
+  })
+
+  it("失败时退还免费提问次数", () => {
+    expect(api).toContain("releaseRateLimit(quotaBucket, quotaKey)")
+  })
+
+  it("响应里带剩余额度（成功与 402 都带）", () => {
+    expect(api).toMatch(/quota: \{ limit: dailyFreeQuota, remaining: quotaAfter\.remaining \}/)
+    expect(api).toMatch(/quota: \{ limit: dailyFreeQuota, remaining: quotaBefore\.remaining \}/)
+  })
+
+  it("/api/auth/me 暴露 chat_quota（只读不消费）", () => {
+    const me = stripComments(read("src/app/api/auth/me/route.ts"))
+    expect(me).toContain("chat_quota")
+    expect(me).toContain("peekRateLimit")
+    expect(me).not.toContain("checkRateLimit")
+  })
+})
+
+describe("rate-limit：退还额度", () => {
+  it("release 后剩余次数恢复，且不会退成负数", () => {
+    const key = `test-${Math.random()}`
+    expect(checkRateLimit("test-bucket", key, 2, 60_000).allowed).toBe(true)
+    expect(checkRateLimit("test-bucket", key, 2, 60_000).allowed).toBe(true)
+    expect(peekRateLimit("test-bucket", key, 2, 60_000).remaining).toBe(0)
+    releaseRateLimit("test-bucket", key)
+    expect(peekRateLimit("test-bucket", key, 2, 60_000).remaining).toBe(1)
+    releaseRateLimit("test-bucket", key, 5)
+    expect(peekRateLimit("test-bucket", key, 2, 60_000).remaining).toBe(2)
+  })
+})
+
+describe("聊天面板：建议问题 / 反馈 / 新对话 / 重试 / 额度", () => {
+  const widget = stripComments(read("src/components/layout/AiChatWidget.tsx"))
+
+  it("空状态给按页面区分的建议问题", () => {
+    expect(widget).toContain("suggestedQuestions")
+    expect(widget).toContain("/home/membership")
+    expect(widget).toContain("/home/learn/")
+  })
+
+  it("聊天内可直接提交反馈（带最近问答）", () => {
+    expect(widget).toContain('fetch("/api/feedback"')
+    expect(widget).toContain("【问题】")
+    expect(widget).toContain("sourceFromPathname")
+  })
+
+  it("有「新对话」与失败重试", () => {
+    expect(widget).toContain("startNewChat")
+    expect(widget).toContain("重试")
+  })
+
+  it("请求带上当前页面，并在响应后更新剩余次数", () => {
+    expect(widget).toMatch(/page: pathname \?\? ""/)
+    expect(widget).toContain("setQuota(data.quota as ChatQuota)")
+  })
+
+  it("额度显示在标题栏", () => {
+    expect(widget).toMatch(/剩余 \{quota\.remaining\}\/\{quota\.limit\} 次/)
+  })
+})
+
+describe("练习页入口：问小咪", () => {
+  it("讲解面板与看答案浮层都能打开全局面板", () => {
+    const panel = stripComments(read("src/components/home/learn/SentenceExplainPanel.tsx"))
+    expect(panel).toContain("requestOpenAiChat")
+    const practice = stripComments(read("src/components/home/learn/DictationPractice.tsx"))
+    expect(practice).toContain("requestOpenAiChat")
+  })
+})

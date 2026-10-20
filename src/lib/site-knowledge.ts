@@ -1,0 +1,192 @@
+/**
+ * AI 小咪的「站内手册」—— 它能回答网站使用问题的唯一事实来源。
+ *
+ * 为什么需要这个模块：小咪原先的系统提示词是纯英语老师（"与英语学习无关的话题
+ * 礼貌拒绝"），于是用户问"怎么领体验会员""为什么只让我练 5 句""钻石怎么来的"
+ * 一律被推走。把事实喂给模型之前，还得先保证事实**本身**不会漂移 ——
+ * 所以这里的价格、额度、天数全部从 lib/pricing / lib/membership-benefits /
+ * lib/free-trial / lib/coins / lib/invite-rules 取，绝不手写数字。
+ *
+ * 选择策略：按关键词命中挑 top-N（默认 3 条），而不是整本塞进提示词 ——
+ * 手册全量约 2k+ token，每条消息都带上会明显抬高成本与首字延迟；而用户一次
+ * 通常只问一件事。没命中任何关键词时回退到最常问的三条（领取体验 / 试学规则 /
+ * 反馈渠道），保证模型至少有几条硬事实可用。
+ *
+ * 维护约定：新增一条 = 在 SITE_KNOWLEDGE 里加一项（id 唯一、keywords 覆盖用户
+ * 可能用的词）。这里**只写站内确定的事实**；退款、发票这类我们没有明确政策的东西
+ * 不要凭感觉写，统一引导到人工反馈。
+ */
+import { formatYuan, planPeriodSuffix, PLANS } from "@/lib/pricing"
+import {
+  AI_OVERAGE_DIAMOND_COST,
+  FREE_AI_ANALYZE_PER_DAY,
+  FREE_AI_CHAT_PER_DAY,
+  FREE_PRONUNCIATION_PER_DAY,
+  MEMBER_DAILY_DIAMONDS,
+  PRO_AI_ANALYZE_PER_DAY,
+  PRO_AI_CHAT_PER_DAY,
+  PRO_PRONUNCIATION_PER_DAY,
+} from "@/lib/membership-benefits"
+import { FREE_TRIAL_SENTENCES } from "@/lib/free-trial"
+import { TRIAL_DAYS } from "@/lib/trial-days"
+import { COINS_PER_MEMBER_DAY, MAX_MEMBER_DAYS_PER_MONTH } from "@/lib/coins"
+import { INVITE_REGISTER_DAYS } from "@/lib/invite-rules"
+
+export interface KnowledgeEntry {
+  id: string
+  title: string
+  /** 用户可能用到的词；命中即计分（不区分大小写） */
+  keywords: readonly string[]
+  /** 给模型看的事实正文，纯文本、短句 */
+  body: string
+}
+
+/** 价格四档（数字全部来自 lib/pricing，改价自动跟随）。 */
+function priceLine(key: "monthly" | "quarterly" | "yearly" | "partner"): string {
+  const plan = PLANS.find((p) => p.key === key)
+  if (!plan) return ""
+  const suffix = planPeriodSuffix(key)
+  return `${plan.label}：首期 ${formatYuan(plan.firstAmount)}${suffix}，续费 ${formatYuan(plan.standardAmount)}${suffix}`
+}
+
+export const SITE_KNOWLEDGE: readonly KnowledgeEntry[] = [
+  {
+    id: "trial",
+    title: "免费体验会员（3 天）",
+    keywords: ["体验会员", "试用", "免费领", "领取", "3天", "三天", "体验", "trial"],
+    body:
+      `每位未领过的用户可领取 ${TRIAL_DAYS} 天体验会员，一次性，领取后立即生效。\n` +
+      "入口有三处：① 登录后页面顶部的黄色横幅「立即领取」；② 会员中心（/home/membership）顶部的领取按钮；" +
+      "③ 首页的「免费领取体验会员」卡片。\n" +
+      "领取后横幅会变成「体验会员 · 剩余 N 天」，可以随时去会员中心升级。",
+  },
+  {
+    id: "free-trial-sentences",
+    title: "免费用户每课能练多少句",
+    keywords: ["试学", "多少句", "5句", "五句", "免费能练", "只能练", "限制", "解锁"],
+    body:
+      `免费账户每节课可试学前 ${FREE_TRIAL_SENTENCES} 句，会员解锁该课全部句子。\n` +
+      "课时列表里显示的「N 句」是整节课的总句数；练习页抬头显示的是真实总数（例如 0/517），" +
+      "但免费用户只下发前 5 句，练完第 5 句按 Enter 会弹出升级提示。\n" +
+      "注意：试学是按「课节」计算的，同一门课的不同课节各有 5 句。",
+  },
+  {
+    id: "pricing",
+    title: "会员价格",
+    keywords: ["价格", "多少钱", "月卡", "季卡", "年卡", "合伙人", "收费", "费用", "299", "199"],
+    body:
+      [priceLine("monthly"), priceLine("quarterly"), priceLine("yearly"), priceLine("partner")].join("\n") +
+      "\n首期优惠仅限新用户首次购买；续费按「续费价」收取，不是划线价。价格为人民币。",
+  },
+  {
+    id: "member-benefits",
+    title: "会员权益",
+    keywords: ["会员权益", "会员有什么", "权益", "好处", "特权", "畅学版"],
+    body:
+      "畅学版（月/季/年）包含：解锁全部课程完整内容、跟读评分每天 " + PRO_PRONUNCIATION_PER_DAY + " 次、" +
+      `AI 私教助手每天 ${PRO_AI_CHAT_PER_DAY} 次、AI 句子讲解每天 ${PRO_AI_ANALYZE_PER_DAY} 次、` +
+      `每天赠送 ${MEMBER_DAILY_DIAMONDS} 颗钻石。\n` +
+      "合伙人版（终身）包含上述全部学习权益，另加推广分佣资格（首单/续费佣金、专属邀请链接与海报）。",
+  },
+  {
+    id: "free-quota",
+    title: "免费用户的每日额度",
+    keywords: ["额度", "次数", "每天几次", "跟读次数", "讲解次数", "提问次数", "用完"],
+    body:
+      `免费用户：跟读评分每天 ${FREE_PRONUNCIATION_PER_DAY} 次、AI 私教助手每天 ${FREE_AI_CHAT_PER_DAY} 次、` +
+      `AI 句子讲解每天 ${FREE_AI_ANALYZE_PER_DAY} 次。\n` +
+      `免费用户额度用完当天就停；会员超出后每次消耗 ${AI_OVERAGE_DIAMOND_COST} 颗钻石继续。\n` +
+      "同一天内的次数在 0 点（北京时间）重置。",
+  },
+  {
+    id: "diamonds",
+    title: "钻石与金币",
+    keywords: ["钻石", "金币", "怎么获得", "充值", "兑换", "会员天数"],
+    body:
+      `钻石（付费货币）：会员每天自动赠送 ${MEMBER_DAILY_DIAMONDS} 颗，用于 AI 私教 / 跟读评分 / AI 讲解` +
+      `超过每日额度后的消耗，每次 ${AI_OVERAGE_DIAMOND_COST} 颗。免费用户没有钻石。\n` +
+      `金币（免费货币）：靠练习与打卡获得，${COINS_PER_MEMBER_DAY} 金币可兑换 1 天会员，` +
+      `每月最多兑换 ${MAX_MEMBER_DAYS_PER_MONTH} 天。两种货币用途不交叉：金币不能换 AI 调用。`,
+  },
+  {
+    id: "practice-modes",
+    title: "练习模式",
+    keywords: ["练习模式", "听写", "拼图", "学习模式", "口语", "指法", "怎么练"],
+    body:
+      "进入课节前会先选模式，之后也能在练习页右上角切换：\n" +
+      "1. 听写：看中文打英文，空格跳到下一个词，Enter 提交；\n" +
+      "2. 拼图：点词块拼成句子，适合熟悉语序；\n" +
+      "3. 学习：逐句展示单词、音标、释义与语法结构，先学后练；\n" +
+      "4. 口语：跟读整句，AI 给出准确度/流畅度评分；\n" +
+      "5. 指法：键位跟打，练速度与准确率。",
+  },
+  {
+    id: "course-structure",
+    title: "课程 / 课节 / 句子，以及进度保存",
+    keywords: ["课程结构", "课时", "课节", "进度", "换设备", "保存", "继续学习", "学到哪"],
+    body:
+      "结构是「课程 → 课节 → 句子」；课节列表里的数字是句子数。\n" +
+      "练习进度自动保存在服务端：同一账号换设备登录后，在课程详情点「继续学习」会回到上次的位置。\n" +
+      "「我的课程」= 你获取过的课 ∪ 练习过的课，入口在左侧菜单。",
+  },
+  {
+    id: "bind-phone",
+    title: "绑定或更换手机号",
+    keywords: ["手机号", "绑定", "换号", "解绑", "微信登录", "账号"],
+    body:
+      "微信登录后建议在「设置 → 账号」里绑定手机号，绑定后用微信或手机号都能进同一个账号。\n" +
+      "需要更换手机号或解绑时，请在首页底部「客户服务与支持 → 建议反馈」提交，注明原手机号与诉求，由人工处理。",
+  },
+  {
+    id: "invite",
+    title: "邀请好友",
+    keywords: ["邀请", "好友", "分享", "奖励", "推广", "佣金"],
+    body:
+      `好友通过你的邀请链接注册，可立即获得 ${INVITE_REGISTER_DAYS} 天体验会员（比自己领取的 ${TRIAL_DAYS} 天更多）。\n` +
+      "好友在建立邀请关系后 30 天内首次购买会员，邀请者和被邀请者双方都会获得会员天数奖励（年卡更多）。\n" +
+      "「推广中心」里的合伙人分佣是另一套：现金佣金，需要合伙人版。",
+  },
+  {
+    id: "feedback",
+    title: "反馈问题 / 联系客服",
+    keywords: ["反馈", "客服", "投诉", "建议", "bug", "报错", "联系", "人工", "退款", "发票"],
+    body:
+      "两个渠道：① 首页底部「客户服务与支持」里的「在线客服」与「建议反馈」；② 用户菜单里的「问题反馈」。\n" +
+      "反馈会进入后台工单并推送给管理员微信，通常 24 小时内处理。\n" +
+      "退款、发票、账号合并等需要人工核对的事项，请通过反馈提交，并附上订单号或手机号。\n" +
+      "你也可以直接点本对话下方的「提交反馈」，它会自动带上最近的问答记录。",
+  },
+  {
+    id: "review",
+    title: "错题复习与单词本",
+    keywords: ["错题", "复习", "间隔", "单词本", "生词", "收藏"],
+    body:
+      "错题会进入间隔重复队列，入口在左侧「复习」；答错的句子会按 SM-2 的节奏安排下次出现。\n" +
+      "练习中点任意单词可查看释义、音标并加入单词本；单词本入口在左侧「单词本」。",
+  },
+]
+
+/** 没有任何关键词命中时，至少把最常问的三件事交给模型。 */
+const DEFAULT_IDS = ["trial", "free-trial-sentences", "feedback"] as const
+
+/**
+ * 按用户这句话挑出手册条目（命中关键词越多越靠前，最多 limit 条）。
+ * 纯函数，便于单测；不做分词，中文按子串匹配即可覆盖日常问法。
+ */
+export function selectSiteKnowledge(message: string, limit = 3): KnowledgeEntry[] {
+  const q = message.toLowerCase()
+  const scored = SITE_KNOWLEDGE.map((entry) => ({
+    entry,
+    score: entry.keywords.reduce((n, k) => (q.includes(k.toLowerCase()) ? n + 1 : n), 0),
+  }))
+    .filter((x) => x.score > 0)
+    .sort((a, b) => b.score - a.score)
+
+  if (scored.length > 0) return scored.slice(0, limit).map((x) => x.entry)
+  return SITE_KNOWLEDGE.filter((e) => (DEFAULT_IDS as readonly string[]).includes(e.id))
+}
+
+/** 拼成给模型看的「站内手册」段落。 */
+export function renderSiteKnowledge(entries: readonly KnowledgeEntry[]): string {
+  return entries.map((e) => `### ${e.title}\n${e.body}`).join("\n\n")
+}

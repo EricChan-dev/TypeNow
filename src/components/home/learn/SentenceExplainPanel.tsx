@@ -13,6 +13,8 @@ import {
   isQuotaExhausted,
   markQuotaExhausted,
 } from "@/lib/sentence-explain"
+import { UpgradeCta } from "@/components/home/UpgradeCta"
+import { requestOpenAiChat } from "@/lib/ai-chat"
 
 /**
  * 复习屏「AI 讲解」内嵌面板。
@@ -29,7 +31,7 @@ type PanelState =
   | { phase: "idle" }
   | { phase: "loading" }
   | { phase: "done"; data: SentenceKnowledge }
-  | { phase: "error"; title: string; detail: string; canRetry: boolean }
+  | { phase: "error"; title: string; detail: string; canRetry: boolean; needUpgrade: boolean }
 
 export function SentenceExplainPanel({ english }: { english: string }) {
   const [open, setOpen] = useState(false)
@@ -65,14 +67,26 @@ export function SentenceExplainPanel({ english }: { english: string }) {
         return
       }
       const view = describeKnowledgeFailure(res.status, body)
-      setState({ phase: "error", title: view.title, detail: view.detail, canRetry: view.canRetry })
+      setState({
+        phase: "error",
+        title: view.title,
+        detail: view.detail,
+        canRetry: view.canRetry,
+        needUpgrade: !!view.needUpgrade,
+      })
       toast.error(view.title)
     } catch (err) {
       // AbortSignal.timeout 抛的是 name === "TimeoutError" 的 DOMException，
       // 与真正的网络故障要区分开 —— 两者的用户指引完全不同。
       const timedOut = (err as { name?: unknown } | null)?.name === "TimeoutError"
       const view = describeKnowledgeFailure(null, null, { timedOut })
-      setState({ phase: "error", title: view.title, detail: view.detail, canRetry: view.canRetry })
+      setState({
+        phase: "error",
+        title: view.title,
+        detail: view.detail,
+        canRetry: view.canRetry,
+        needUpgrade: !!view.needUpgrade,
+      })
       toast.error(view.title)
     }
   }, [english])
@@ -87,17 +101,32 @@ export function SentenceExplainPanel({ english }: { english: string }) {
   const quotaGone = isQuotaExhausted()
   return (
     <div className="explain-panel">
-      <button
-        type="button"
-        className="explain-toggle-btn"
-        aria-expanded={open}
-        disabled={quotaGone}
-        title={quotaGone ? QUOTA_TOOLTIP : undefined}
-        onClick={toggle}
-      >
-        <Sparkles size={14} aria-hidden="true" />
-        AI 讲解
-      </button>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
+        <button
+          type="button"
+          className="explain-toggle-btn"
+          aria-expanded={open}
+          disabled={quotaGone}
+          title={quotaGone ? QUOTA_TOOLTIP : undefined}
+          onClick={toggle}
+        >
+          <Sparkles size={14} aria-hidden="true" />
+          AI 讲解
+        </button>
+        {/*
+          练习页也是全站唯一「小咪不可用」的地方（浮窗在沉浸页隐藏）。
+          讲解面板是用户最想问「这句为什么这么翻」的位置，所以在这里放一个入口，
+          通过 lib/ai-chat 的具名事件请全局面板打开自己。
+        */}
+        <button
+          type="button"
+          className="explain-toggle-btn"
+          onClick={() => requestOpenAiChat()}
+          title="把这句话或网站问题发给 AI 小咪"
+        >
+          问小咪
+        </button>
+      </div>
       {open && (
         <div className="explain-body">
           {/* practice.css 由脚本生成、不能手改，新增元素用内联样式（InlineSpeakingBar 的 Kbd 先例） */}
@@ -130,6 +159,14 @@ export function SentenceExplainPanel({ english }: { english: string }) {
                 >
                   重试
                 </button>
+              )}
+              {/* 额度用尽：只给「明天再来」等于断了路，这里补领取/开通入口 */}
+              {state.needUpgrade && (
+                <UpgradeCta
+                  className="mt-2 text-[13px]"
+                  claimLabel="免费领 3 天体验会员"
+                  upgradeLabel="开通会员继续讲解"
+                />
               )}
             </div>
           )}

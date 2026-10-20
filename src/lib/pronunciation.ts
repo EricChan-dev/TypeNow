@@ -265,6 +265,8 @@ export interface EvaluateFailureView {
   title: string
   detail: string
   canRetry: boolean
+  /** 额度用尽（429）：只有升级/领体验能解决，组件据此渲染引导 */
+  needUpgrade?: boolean
 }
 
 /**
@@ -310,6 +312,7 @@ export function describeEvaluateFailure(
       title: "今日评分次数已用完",
       detail: serverMessage ?? "稍后再试，或开通会员获得更多次数。",
       canRetry: false,
+      needUpgrade: true,
     }
   }
 

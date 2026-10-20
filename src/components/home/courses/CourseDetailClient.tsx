@@ -29,6 +29,7 @@ import { trackCourseOpen } from "@/lib/analytics"
 import { FREE_TRIAL_SENTENCES } from "@/lib/free-trial"
 import { modeStorageKey, resolvePracticeMode, type PracticeMode } from "@/lib/practice-mode"
 import { ModeSelectModal } from "@/components/home/learn/ModeSelectModal"
+import { UpgradeCta } from "@/components/home/UpgradeCta"
 import type { GrammarPoint, LessonComplexity } from "@/lib/course-ai"
 
 /**
@@ -368,7 +369,8 @@ export function CourseDetailClient({ courseId }: { courseId: string }) {
                 <div
                   style={{
                     background: cover.gradient,
-                    aspectRatio: "16 / 9",
+                    // 与封面素材同比例（3:2），无图兜底也保持与真图一致的高度
+                    aspectRatio: "3 / 2",
                     borderRadius: 10,
                     display: "flex",
                     flexDirection: "column",
@@ -465,7 +467,13 @@ export function CourseDetailClient({ courseId }: { courseId: string }) {
                   <Icon>
                     <Info size={14} />
                   </Icon>
-                  免费账户每节课可试学前 {FREE_TRIAL_SENTENCES} 句，开通会员解锁全部内容
+                  <span>免费账户每节课可试学前 {FREE_TRIAL_SENTENCES} 句，</span>
+                  {/* 只陈述限制等于把用户晾在原地：这里直接把两个动作给出来 */}
+                  <UpgradeCta
+                    upgradeLabel="开通会员解锁全部内容"
+                    claimLabel="免费领 3 天体验会员"
+                    join=""
+                  />
                 </p>
               )}
             </div>

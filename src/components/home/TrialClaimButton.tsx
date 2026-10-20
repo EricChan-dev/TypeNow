@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 import { TRIAL_DAYS } from "@/lib/trial-days"
 import { trackTrialClaimed } from "@/lib/analytics"
+import { markTrialClaimed } from "@/lib/trial-status-client"
 
 /**
  * 「免费领取 N 天体验会员」按钮 —— 顶部横幅与会员中心共用。
@@ -34,6 +35,8 @@ export function TrialClaimButton({
           const res = await fetch("/api/trial/claim", { method: "POST" })
           if (res.ok) {
             trackTrialClaimed(TRIAL_DAYS)
+            // 让页面上所有「免费领 / 开通会员」引导立刻切成已开通态
+            markTrialClaimed()
             toast.success(`已领取 ${TRIAL_DAYS} 天体验会员`)
             router.refresh()
           } else {
