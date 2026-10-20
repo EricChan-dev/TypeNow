@@ -50,7 +50,7 @@ interface TtsParams {
  *
  * 2026-10 前只有 POST：调用方每次朗读都发一个请求，浏览器对 POST 响应
  * 一律不缓存，哪怕服务端 tts_cache 命中了也一样要跑一趟网络。拆出 GET 后：
- *   · 命中缓存 / 合成成功的响应都带 `Cache-Control: public, max-age=86400`，
+ *   · 命中缓存 / 合成成功的响应都带 `Cache-Control: public, max-age=604800, immutable`，
  *     浏览器当天内对同一句话 + 同参数的重复朗读**零请求**（翻译软件同款手法）；
  *   · POST 保留（超长文本 / 程序化调用），逻辑与 GET 完全一致。
  * 两者共用 synthesize，差异只在参数从哪来 —— 防止将来只改一边。
@@ -75,7 +75,7 @@ async function synthesize(request: Request, params: TtsParams, userId: string): 
       return new NextResponse(audioBuffer, {
         headers: {
           "Content-Type": "audio/mpeg",
-          "Cache-Control": "public, max-age=86400",
+          "Cache-Control": "public, max-age=604800, immutable",
         },
       })
     }
@@ -171,7 +171,7 @@ async function synthesize(request: Request, params: TtsParams, userId: string): 
   return new NextResponse(audioBuffer, {
     headers: {
       "Content-Type": "audio/mpeg",
-      "Cache-Control": "public, max-age=86400",
+      "Cache-Control": "public, max-age=604800, immutable",
     },
   })
 }
