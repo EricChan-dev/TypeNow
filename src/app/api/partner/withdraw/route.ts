@@ -310,6 +310,9 @@ export async function POST(request: Request) {
       partnerTradeNo: outBatchNo,
       amount: payableFen,
       status: "processing",
+      // 本次占用的佣金行随单落库（00045）：后台「确认未打款」处置只回滚这些行，
+      // 否则历史已打款批次的佣金会被一并退回（重复提现）。
+      claimedCommissionIds: JSON.stringify(claimedIds),
     })
   } catch (preInsertErr) {
     // 落单失败就绝不发起转账，并立刻把佣金退回，避免"锁了钱、无单"的悬挂态

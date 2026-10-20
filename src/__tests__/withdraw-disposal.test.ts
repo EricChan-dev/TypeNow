@@ -101,3 +101,15 @@ describe("canDispose", () => {
     })
   })
 })
+
+describe("withdraw 路由预落单持久化佣金占用", () => {
+  const src = stripComments(read("src/app/api/partner/withdraw/route.ts"))
+
+  it("pre-insert values 带 claimedCommissionIds: JSON.stringify(claimedIds)", () => {
+    // 计划原锚点是 slice(0, indexOf("const rollbackClaim"))，但实际文件里
+    // rollbackClaim 定义在预落单（Step 1.5）之前，按它切会把预落单整段切掉、
+    // 断言恒假。改用预落单自己的 catch 作上界：head 恰好覆盖到预落单 try 块为止。
+    const head = src.slice(0, src.indexOf("catch (preInsertErr)"))
+    expect(head).toContain("claimedCommissionIds: JSON.stringify(claimedIds)")
+  })
+})
