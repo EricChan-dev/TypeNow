@@ -1196,8 +1196,41 @@ export const studyPlanWords = mysqlTable(
   ]
 )
 
+// ─── Study Plan Answers (学习记录逐次作答流水，迁移 00046) ────────────────────
+//
+// 为什么单独建流水表：计划详情的「学习记录」Tab 要逐次历史（哪个词、对错、
+// 哪种模式、什么时间），study_plan_words 只存累计数（correctCount/wrongCount），
+// 且 (plan_id, word) 唯一语义决定一词一行——每次作答只能 UPDATE 同一行，
+// 历史无处可放。本表 append-only：一次作答 INSERT 一行、从不 UPDATE，
+// 与 practice_records（句子维度流水）同族。
+//
+// 为什么带 user_id 冗余：plan_id 经 study_plans（UNIQUE user_id）也能定位用户，
+// 但按用户清理/统计（注销、封禁删全部作答）每次都要 join；冗余一列换来
+// idx_study_plan_answers_user_time 直接按「用户 × 时间」查询，与 practice_records
+// 的 (user_id, created_at) 是同一笔取舍。
+export const studyPlanAnswers = mysqlTable(
+  "study_plan_answers",
+  {
+    id: varchar("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
+    planId: varchar("plan_id", { length: 36 }).notNull(),
+    userId: varchar("user_id", { length: 36 }).notNull(),
+    word: varchar("word", { length: 128 }).notNull(),
+    // 作答所属练习语境：unit/review 是一期既有两模式，wrong/free 是批次 C 新增
+    // 的错词强化/自由练习（自由练习也推进 SRS，见规格批次 C 口径）。
+    mode: mysqlEnum("mode", ["unit", "review", "wrong", "free"]).notNull().default("unit"),
+    // 0 = 答错、1 = 答对（TINYINT，与迁移文件 00046 同列型）。
+    isCorrect: tinyint("is_correct").notNull().default(0),
+    createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [
+    index("idx_study_plan_answers_time").on(t.planId, t.createdAt),
+    index("idx_study_plan_answers_user_time").on(t.userId, t.createdAt),
+  ]
+)
+
 export type StudyPlan = typeof studyPlans.$inferSelect
 export type StudyPlanWord = typeof studyPlanWords.$inferSelect
+export type StudyPlanAnswer = typeof studyPlanAnswers.$inferSelect
 
 // ─── Course AI Meta (课程详情 AI 元数据) ─────────────────────────────────────
 //

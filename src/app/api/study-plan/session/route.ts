@@ -13,22 +13,17 @@ import {
   wordDictionaryCache,
 } from "@/lib/db/schema"
 import { and, asc, eq, inArray, isNotNull, isNull, lte, sql } from "drizzle-orm"
-import { normalizeWordToken, phoneticPair, type LegacyPhonetic } from "@/lib/study-plan"
+import {
+  metaFromCourseSentences,
+  normalizeWordToken,
+  phoneticPair,
+  type SentenceWordsRow,
+  type WordMeta,
+} from "@/lib/study-plan"
 import { wrapPhonetic } from "@/lib/dict-display"
 
 const UNIT_BATCH = 15
 const REVIEW_BATCH = 20
-
-interface SentenceWordsRow {
-  lessonId: string | null
-  words: Array<{ english: string; chinese?: string | null; phonetic?: LegacyPhonetic }> | null
-}
-
-interface WordMeta {
-  us: string
-  uk: string
-  translation: string | null
-}
 
 /** sentences.words JSON 现算：有序去重 token + 每词第一条元数据（音标/中文）。 */
 function collectUnitWords(
@@ -62,33 +57,6 @@ function collectUnitWords(
     }
   }
   return { tokens, meta }
-}
-
-/** 全课程扫一遍找词元数据（review 兜底：cache 没有的词回课程句子里找）。 */
-async function metaFromCourseSentences(
-  courseId: string,
-  tokens: string[]
-): Promise<Map<string, WordMeta>> {
-  const out = new Map<string, WordMeta>()
-  if (tokens.length === 0) return out
-  const pending = new Set(tokens)
-  const rows = (await db!
-    .select({ words: sentences.words })
-    .from(sentences)
-    .innerJoin(lessons, eq(lessons.id, sentences.lessonId))
-    .where(and(eq(lessons.courseId, courseId), isNotNull(sentences.words)))
-    .orderBy(asc(sentences.sortOrder))) as unknown as SentenceWordsRow[]
-  for (const row of rows) {
-    for (const w of row.words ?? []) {
-      const token = normalizeWordToken(w.english ?? "")
-      if (!token || !pending.has(token)) continue
-      const pair = phoneticPair(w.phonetic ?? null)
-      out.set(token, { us: pair.us, uk: pair.uk, translation: (w.chinese ?? "").trim() || null })
-      pending.delete(token)
-      if (pending.size === 0) return out
-    }
-  }
-  return out
 }
 
 export async function GET(request: NextRequest) {

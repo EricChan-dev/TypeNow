@@ -1,6 +1,10 @@
-// 学习计划第一期共享逻辑：词 token 规整、音标双形态归一、SM-2 lite 调度。
+// 学习计划共享逻辑：词 token 规整、音标双形态归一、SM-2 lite 调度、
+// 自由练习排序与单元状态（批次 C）、句子词元数据兜底（由 session 路由迁入）。
 // 调度口径与 db/migrations/00034_study_plans.sql 文件头一致；时间用 JS Date 计算，
 // 与 src/app/api/review/complete/route.ts:62 的既有约定相同。
+import { and, asc, eq, isNotNull } from "drizzle-orm"
+import { db } from "@/lib/db"
+import { lessons, sentences } from "@/lib/db/schema"
 import { wrapPhonetic } from "@/lib/dict-display"
 
 /** sentences.words[].phonetic 的历史两形态（schema.ts words 列注释：{uk,us} 对象 | 字符串 | null） */
@@ -118,4 +122,144 @@ export function applySrsAnswer(
 
 export function nextReviewDate(intervalDays: number): Date {
   return new Date(Date.now() + intervalDays * 24 * 60 * 60 * 1000)
+}
+
+// ─── 句子词元数据兜底（由 session 路由迁入，供批次 C 后续 session/words 路由共用） ─
+//
+// 缓存（word_dictionary_cache）没有的词回课程句子里现找：全课程扫一遍
+// sentences.words JSON，找到即从 pending 摘除、全找到提前返回。慢在「兜底」
+// 而不是主链路，不做分页/索引优化。
+
+export interface WordMeta {
+  us: string
+  uk: string
+  translation: string | null
+}
+
+/** sentences.words JSON 的 drizzle 投影形态。metaFromCourseSentences 自己的查询只
+ * select words（lessonId 运行时是 undefined）；session 路由的 unit 分支查询才会
+ * 用 innerJoin 带出 lessonId——共用此类型，故 lessonId 可空。 */
+export interface SentenceWordsRow {
+  lessonId: string | null
+  words: Array<{ english: string; chinese?: string | null; phonetic?: LegacyPhonetic }> | null
+}
+
+export async function metaFromCourseSentences(
+  courseId: string,
+  tokens: string[]
+): Promise<Map<string, WordMeta>> {
+  const out = new Map<string, WordMeta>()
+  if (tokens.length === 0) return out
+  const pending = new Set(tokens)
+  const rows = (await db!
+    .select({ words: sentences.words })
+    .from(sentences)
+    .innerJoin(lessons, eq(lessons.id, sentences.lessonId))
+    .where(and(eq(lessons.courseId, courseId), isNotNull(sentences.words)))
+    .orderBy(asc(sentences.sortOrder))) as unknown as SentenceWordsRow[]
+  for (const row of rows) {
+    for (const w of row.words ?? []) {
+      const token = normalizeWordToken(w.english ?? "")
+      if (!token || !pending.has(token)) continue
+      const pair = phoneticPair(w.phonetic ?? null)
+      out.set(token, { us: pair.us, uk: pair.uk, translation: (w.chinese ?? "").trim() || null })
+      pending.delete(token)
+      if (pending.size === 0) return out
+    }
+  }
+  return out
+}
+
+// ─── 自由练习排序（批次 C：weak / textbook / random 三序） ────────────────────
+
+export type FreeOrder = "weak" | "textbook" | "random"
+
+export interface FreeOrderRow {
+  word: string
+  /** 词的归属单元（study_plan_words.lesson_id：首次作答时的课时）。 */
+  lessonId: string
+  wrongCount: number
+  correctCount: number
+  consecutiveOk: number
+  lastAnsweredAt: Date | null
+}
+
+/** weak 序的时间键：null（从没答过）视为最早，排在一切有时间的词前面。 */
+const weakTimeKey = (d: Date | null): number => (d ? d.getTime() : Number.NEGATIVE_INFINITY)
+
+/** 词字典序用码点比较而非 localeCompare：ICU 归则会忽略撇号/连字符（don't ≈ dont），
+ * 跨环境结果会漂；normalizeWordToken 产出的都是 ASCII token，码点序即字典序。 */
+const byWord = (a: { word: string }, b: { word: string }): number =>
+  a.word < b.word ? -1 : a.word > b.word ? 1 : 0
+
+/**
+ * 自由练习词池排序（纯函数：不改入参数组，返回新数组）。
+ *
+ *   weak     薄弱优先：错得多 → 对得少 → 连对少 → 最久没练（null 最先）；
+ *            word 作末位 tiebreak —— study_plan_words 的 (plan_id, word) 唯一，
+ *            加它让结果与 DB 返回行序无关（真·同输入同输出）。
+ *   textbook 课本顺序：lessonId 按 lessonOrder 升序，同单元内 word 字典序；
+ *            缺 lessonOrder 或某 lessonId 不在表里 → 该词沉到全部已知单元之后
+ *            （map 整个缺席时人人都是缺项，退化为纯 word 字典序）。
+ *   random   Fisher-Yates 洗牌，rng 注入（默认 Math.random，契约 [0,1)——
+ *            越界值会被钳制）；同一段 rng 序列给出同一个结果，测试用固定
+ *            序列断言确定性。
+ */
+export function resolveFreeOrder(
+  rows: FreeOrderRow[],
+  order: FreeOrder,
+  lessonOrder?: Map<string, number>,
+  rng: () => number = Math.random
+): string[] {
+  if (order === "random") {
+    const words = rows.map((row) => row.word)
+    for (let i = words.length - 1; i > 0; i--) {
+      // Math.min 钳制：注入的 rng 返回 1 时 floor(rng*(i+1)) 会越界到 i+1，
+      // 洗牌会把 undefined 换进结果——Math.random 不会，但契约靠钳制兜底。
+      const j = Math.min(i, Math.floor(rng() * (i + 1)))
+      ;[words[i], words[j]] = [words[j], words[i]]
+    }
+    return words
+  }
+
+  // [...rows] 拷贝后排序：Array.prototype.sort 有就地副作用，直接排会改入参。
+  const sorted = [...rows].sort((a, b) => {
+    if (order === "weak") {
+      // 末位 weakTimeKey 相减：两边都是 null 时得 NaN，NaN 为 falsy，
+      // 链式 || 恰好落到 byWord——这是承重行为，勿把 || 链改成显式 if/else。
+      return (
+        b.wrongCount - a.wrongCount ||
+        a.correctCount - b.correctCount ||
+        a.consecutiveOk - b.consecutiveOk ||
+        weakTimeKey(a.lastAnsweredAt) - weakTimeKey(b.lastAnsweredAt) ||
+        byWord(a, b)
+      )
+    }
+    const ai = lessonOrder?.get(a.lessonId)
+    const bi = lessonOrder?.get(b.lessonId)
+    // 缺项用 +Infinity（而不是 NaN 风险的 Infinity-Infinity 直减）：
+    // 先比相等再作差，两个都缺时落到 word tiebreak。
+    const aIdx = ai ?? Number.POSITIVE_INFINITY
+    const bIdx = bi ?? Number.POSITIVE_INFINITY
+    if (aIdx !== bIdx) return aIdx - bIdx
+    return byWord(a, b)
+  })
+  return sorted.map((row) => row.word)
+}
+
+// ─── 单元状态（批次 C：概览单元卡的状态章） ───────────────────────────────────
+
+export type UnitStatus = "finished" | "learning" | "pending"
+
+/**
+ * 单元状态只描述「新词学到哪了」，与到期复习无关：
+ *   finished 全学完（total>0 且 touched>=total）；learning 学过一部分；pending 还没碰。
+ * 「待复习」是筛选维度、不并入状态——学完的单元照样会有到期词（学完才进 SRS
+ * 正常复习节奏），概览筛选用 `unitStatus(...) === X && due > 0` 组合判断。
+ * due 因此只进入参（调用方一次算齐），不参与本判定。
+ */
+export function unitStatus(t: { touched: number; total: number; due: number }): UnitStatus {
+  if (t.total > 0 && t.touched >= t.total) return "finished"
+  if (t.touched > 0) return "learning"
+  return "pending"
 }
