@@ -5,7 +5,7 @@ import { COURSE_CATEGORIES, type CourseCategory } from "@/types/course"
 /**
  * 造一个更小的分类表。
  *
- * 刻意不用真实的 COURSE_CATEGORIES：那个表有 4 个分类 39 个子分类，
+ * 刻意不用真实的 COURSE_CATEGORIES：那个表有 6 个分类 46 个子分类，
  * 用它写断言会让「某个数字从哪来」变得难查。结构（含 "all" 空壳）保持一致。
  */
 const CATS: CourseCategory[] = [
@@ -140,7 +140,14 @@ describe("buildStoreFacets 与真实分类表对齐", () => {
     const f = buildStoreFacets([], COURSE_CATEGORIES)
 
     expect(f.categories.every((c) => c.key !== "all")).toBe(true)
-    expect(f.categories.map((c) => c.key)).toEqual(["graded_reading", "school_sync", "exam_prep", "practical"])
+    expect(f.categories.map((c) => c.key)).toEqual([
+      "beginner",
+      "vocabulary",
+      "graded_reading",
+      "school_sync",
+      "exam_prep",
+      "practical",
+    ])
     // 标签必须原样来自 COURSE_CATEGORIES —— 前台显示的文案不能在这里被改写
     for (const cat of f.categories) {
       const src = COURSE_CATEGORIES.find((c) => c.key === cat.key)!
@@ -148,5 +155,18 @@ describe("buildStoreFacets 与真实分类表对齐", () => {
       expect(cat.subCategories.map((s) => s.key)).toEqual(src.subCategories.map((s) => s.key))
       expect(cat.subCategories.map((s) => s.label)).toEqual(src.subCategories.map((s) => s.label))
     }
+  })
+
+  it("新分类计入总数且不再计入原分类", () => {
+    const f = buildStoreFacets(
+      [row("beginner", "pronunciation", 2), row("vocabulary", "exam_vocab", 3), row("exam_prep", "cet_4_6", 4)],
+      COURSE_CATEGORIES,
+    )
+
+    expect(f.total).toBe(9)
+    expect(f.uncategorized).toBe(0)
+    expect(f.categories.find((c) => c.key === "beginner")?.count).toBe(2)
+    expect(f.categories.find((c) => c.key === "vocabulary")?.count).toBe(3)
+    expect(f.categories.find((c) => c.key === "exam_prep")?.count).toBe(4)
   })
 })

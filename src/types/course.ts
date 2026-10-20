@@ -41,6 +41,28 @@ export interface CourseCategory {
 
 export const COURSE_CATEGORIES: CourseCategory[] = [
   { key: "all", label: "全部课程", subCategories: [] },
+  // 零基础/背单词紧随 all：学习起点类入口要排在最显眼处，新用户打开课程广场
+  // 第一眼看到的是「从哪开始」，而不是排在四个内容大类之后。
+  // 两者定位边界：教「怎么读」的音标拼读课归零基础；纯词表背诵课归背单词。
+  {
+    key: "beginner",
+    label: "零基础",
+    subCategories: [
+      { key: "pronunciation", label: "音标拼读" },
+      { key: "starter_courses", label: "入门课程" },
+      { key: "basic_sentences", label: "基础短句" },
+    ],
+  },
+  {
+    key: "vocabulary",
+    label: "背单词",
+    subCategories: [
+      { key: "basic_vocab", label: "基础词汇" },
+      { key: "school_vocab", label: "中小学词汇" },
+      { key: "exam_vocab", label: "考试词汇" },
+      { key: "practical_vocab", label: "专业与实用词汇" },
+    ],
+  },
   {
     key: "graded_reading",
     label: "分级阅读",
