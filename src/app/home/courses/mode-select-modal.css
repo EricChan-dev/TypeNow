@@ -1,0 +1,293 @@
+/* 「选择练习模式」弹窗（ModeSelectModal.tsx）的手写样式。
+ *
+ * 为什么单独一份：course-detail.css 是 scripts/extract-course-detail-css.py
+ * 的生成物，不能手改；本族选择器收敛在 .msm- 前缀下，由课程详情路由
+ * （app/home/courses/[courseId]/page.tsx）引入。
+ *
+ * 视觉走 course-detail 一族的浅色规范：白卡、#1a2b42 标题、#1e5ff8 主蓝、
+ * #e2e8f0 描边（弹窗配色全部写死，不读主题变量——详情页没有暗色主题）。
+ * 结构参考哇学社「选择练习模式」弹窗：头部标题/关闭 + 模式卡 + 底部
+ * 取消｜开始练习 分半布局。
+ *
+ * 卡片背景：.msm-card-bg--<mode> 已接智谱生成的五张模式图
+ * （public/mode-cards/<mode>.jpg，猫主角 B 套），渐变保留作加载兜底。
+ */
+
+.msm-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: rgb(15 23 42 / 0.48);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  animation: msm-fade 0.18s ease;
+}
+
+@keyframes msm-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.msm-dialog {
+  width: 880px;
+  max-width: 100%;
+  background: #fff;
+  border-radius: 16px;
+  box-shadow: 0 24px 60px rgb(15 23 42 / 0.25);
+  overflow: hidden;
+  animation: msm-pop 0.2s ease;
+}
+
+@keyframes msm-pop {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ── 头部 ── */
+
+.msm-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20px 24px 4px;
+}
+
+.msm-title {
+  font-size: 18px;
+  font-weight: 600;
+  color: #1a2b42;
+}
+
+.msm-close {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #64748b;
+  cursor: pointer;
+  background: none;
+  border: none;
+}
+
+.msm-close:hover {
+  background: #f1f4f7;
+  color: #333;
+}
+
+/* ── 模式卡 ── */
+
+.msm-cards {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 12px;
+  padding: 18px 24px 22px;
+}
+
+.msm-card {
+  position: relative;
+  height: 168px;
+  border-radius: 12px;
+  overflow: hidden;
+  cursor: pointer;
+  border: 2px solid transparent;
+  padding: 0;
+  background: none;
+  font: inherit;
+  transition:
+    transform 0.15s ease,
+    box-shadow 0.15s ease,
+    border-color 0.15s ease;
+  text-align: center;
+}
+
+.msm-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 20px rgb(15 23 42 / 0.12);
+}
+
+.msm-card.selected {
+  border-color: #1e5ff8;
+  box-shadow:
+    0 0 0 2px rgb(30 95 248 / 0.25),
+    0 8px 20px rgb(15 23 42 / 0.12);
+  transform: translateY(-2px);
+}
+
+/* 背景层：渐变占位，图片到位后补 background-image（见文件头注释）。 */
+.msm-card-bg {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center;
+}
+
+.msm-card-bg--dictation {
+  background-image: url("/mode-cards/dictation.jpg"),
+    linear-gradient(135deg, #38bdf8, #2563eb);
+}
+
+.msm-card-bg--puzzle {
+  background-image: url("/mode-cards/puzzle.jpg"),
+    linear-gradient(135deg, #a78bfa, #6366f1);
+}
+
+.msm-card-bg--learning {
+  background-image: url("/mode-cards/learning.jpg"),
+    linear-gradient(135deg, #34d399, #0d9488);
+}
+
+.msm-card-bg--speaking {
+  background-image: url("/mode-cards/speaking.jpg"),
+    linear-gradient(135deg, #fbbf24, #f97316);
+}
+
+.msm-card-bg--fingering {
+  background-image: url("/mode-cards/fingering.jpg"),
+    linear-gradient(135deg, #818cf8, #4f46e5);
+}
+
+/* 占位图形：白描图标居上部，图片到位后随背景层一起被盖住。 */
+.msm-card-icon {
+  position: absolute;
+  top: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  color: rgb(255 255 255 / 0.6);
+  display: flex;
+}
+
+/* 底部暗渐变：保证标题/描述在任意背景图上可读。 */
+.msm-card-mask {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgb(15 23 42 / 0) 35%, rgb(15 23 42 / 0.72) 100%);
+}
+
+.msm-card-tag {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 18px;
+  color: #fff;
+  background: rgb(255 255 255 / 0.22);
+  backdrop-filter: blur(4px);
+}
+
+.msm-card-body {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 0 8px;
+}
+
+.msm-card-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: #fff;
+  line-height: 20px;
+}
+
+.msm-card-desc {
+  font-size: 11px;
+  line-height: 1.4;
+  color: rgb(255 255 255 / 0.82);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* 选中态右上角的对勾徽章。 */
+.msm-card-check {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #1e5ff8;
+  color: #fff;
+  display: none;
+  align-items: center;
+  justify-content: center;
+}
+
+.msm-card.selected .msm-card-check {
+  display: flex;
+}
+
+/* ── 底部 取消｜开始练习（哇学社同款分半 + 竖分隔线）── */
+
+.msm-footer {
+  display: flex;
+  border-top: 1px solid #e2e8f0;
+}
+
+.msm-footer-half {
+  flex: 1;
+}
+
+.msm-footer-divider {
+  width: 1px;
+  background: #e2e8f0;
+}
+
+.msm-btn-cancel,
+.msm-btn-confirm {
+  width: 100%;
+  height: 52px;
+  border: none;
+  background: none;
+  font-size: 15px;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.msm-btn-cancel {
+  color: #475569;
+  border-radius: 0 0 0 16px;
+}
+
+.msm-btn-cancel:hover {
+  background: #f1f4f7;
+}
+
+.msm-btn-confirm {
+  color: #fff;
+  background: #1e5ff8;
+  font-weight: 600;
+  border-radius: 0 0 16px 0;
+}
+
+.msm-btn-confirm:hover {
+  background: #0b4ce4;
+}
+
+/* 窄屏降级：一行五张放不下时折三列（详情页桌面优先，仅兜底）。 */
+@media (max-width: 900px) {
+  .msm-cards {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}

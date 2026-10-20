@@ -27,6 +27,8 @@ import {
 import { resolveCourseCover } from "@/lib/course-cover"
 import { trackCourseOpen } from "@/lib/analytics"
 import { FREE_TRIAL_SENTENCES } from "@/lib/free-trial"
+import { modeStorageKey, resolvePracticeMode, type PracticeMode } from "@/lib/practice-mode"
+import { ModeSelectModal } from "@/components/home/learn/ModeSelectModal"
 import type { GrammarPoint, LessonComplexity } from "@/lib/course-ai"
 
 /**
@@ -266,8 +268,16 @@ export function CourseDetailClient({ courseId }: { courseId: string }) {
     }
   }
 
+  // 进入学习前的「选择练习模式」弹窗：点课节先弹窗选模式，「开始练习」才跳
+  // 练习页。打开时读本课时的上次模式（localStorage）作为预选，没有则听写。
+  // 在点击时读 localStorage 并整体 setState，避免 effect 里读存储再 setState。
+  const [modePick, setModePick] = useState<{ lessonId: string; initialMode: PracticeMode } | null>(
+    null,
+  )
+
   const startLesson = (lessonId: string) => {
-    router.push(`/home/learn/${courseId}?lesson=${lessonId}`)
+    const stored = window.localStorage.getItem(modeStorageKey(lessonId))
+    setModePick({ lessonId, initialMode: resolvePracticeMode({ storedMode: stored }) })
   }
 
   const unenroll = async () => {
@@ -728,6 +738,14 @@ export function CourseDetailClient({ courseId }: { courseId: string }) {
           </div>
         </div>
       </div>
+      {modePick && (
+        <ModeSelectModal
+          courseId={courseId}
+          lessonId={modePick.lessonId}
+          initialMode={modePick.initialMode}
+          onClose={() => setModePick(null)}
+        />
+      )}
     </div>
   )
 }

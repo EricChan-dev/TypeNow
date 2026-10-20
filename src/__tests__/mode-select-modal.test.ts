@@ -1,0 +1,67 @@
+import { describe, it, expect } from "vitest"
+import fs from "node:fs"
+import path from "node:path"
+
+/**
+ * 「选择练习模式」弹窗（进入学习前选模式）的源码契约。
+ *
+ * 组件依赖真实点击与路由跳转，node 环境跑不起来，沿用仓库既有的做法：
+ * 用源码文本断言锁住产品语义——五张模式卡、取消/开始练习双按钮、
+ * 跳转必须带 mode 参数、课程详情页点课节先弹窗而不是直接跳练习页。
+ */
+
+const ROOT = process.cwd()
+const MODAL = "src/components/home/learn/ModeSelectModal.tsx"
+const DETAIL = "src/components/home/courses/CourseDetailClient.tsx"
+const read = (f: string) => fs.readFileSync(path.join(ROOT, f), "utf8")
+function stripComments(src: string): string {
+  return src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1")
+}
+
+describe("进入学习前的模式选择弹窗", () => {
+  const code = stripComments(read(MODAL))
+
+  it("五张模式卡与 practice-mode 词汇表一一对应", () => {
+    // 模式取值必须走统一收口的 PRACTICE_MODES，不能本地再抄一份数组
+    expect(code).toContain('from "@/lib/practice-mode"')
+    expect(code).toMatch(/PRACTICE_MODES\.map\(/)
+    // 每个模式都有角标与描述文案
+    for (const m of ["dictation", "puzzle", "learning", "speaking", "fingering"]) {
+      expect(code).toContain(`${m}:`)
+    }
+  })
+
+  it("取消 / 开始练习 两个按钮都在", () => {
+    expect(code).toContain("取消")
+    expect(code).toContain("开始练习")
+  })
+
+  it("开始练习带 mode 参数跳转练习页", () => {
+    expect(code).toMatch(/\/home\/learn\/\$\{courseId\}\?lesson=\$\{lessonId\}&mode=\$\{m\}/)
+  })
+
+  it("ESC 与点遮罩都能关闭，关闭接口统一走 onClose", () => {
+    expect(code).toMatch(/"Escape"/)
+    expect(code).toMatch(/if \(e\.target === e\.currentTarget\) onClose\(\)/)
+  })
+
+  it("portal 到 body：详情页外层有定位容器，遮罩必须盖满视口", () => {
+    expect(code).toMatch(/createPortal\(/)
+    expect(code).toMatch(/,\s*document\.body/)
+  })
+
+  it("课程详情页点课节先弹弹窗，不再直接跳练习页", () => {
+    const d = stripComments(read(DETAIL))
+    expect(d).toContain("ModeSelectModal")
+    // 预选模式读本课时的上次模式（没有则听写）
+    expect(d).toMatch(/modeStorageKey\(lessonId\)/)
+    expect(d).toMatch(/resolvePracticeMode\(\{ storedMode: stored \}\)/)
+    // startLesson 不再直接 push 练习页
+    expect(d).not.toMatch(/router\.push\(`\/home\/learn\/\$\{courseId\}\?lesson=\$\{lessonId\}`\)/)
+  })
+
+  it("样式文件挂到课程详情路由", () => {
+    const page = read("src/app/home/courses/[courseId]/page.tsx")
+    expect(page).toContain("mode-select-modal.css")
+  })
+})

@@ -1,4 +1,7 @@
 import "../course-detail.css"
+// 「选择练习模式」弹窗（进入学习前选模式）：样式手写族，选择器收敛在
+// .msm-* 下，只被 CourseDetailClient 里的 ModeSelectModal 用到。
+import "../mode-select-modal.css"
 import { CourseDetailClient } from "@/components/home/courses/CourseDetailClient"
 
 /**
