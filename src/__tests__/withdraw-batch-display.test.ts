@@ -76,3 +76,32 @@ describe("admin 提现页面：子状态渲染", () => {
     expect(page).toContain("summary.uncertain")
   })
 })
+
+describe("伙伴端提现 toast：awaitingConfirm 分支", () => {
+  const src = stripComments(read("src/app/home/partner/PartnerDashboard.tsx"))
+
+  it("批次待确认时说服务端的话（d.message），不谎报到账", () => {
+    expect(src).toContain("d.awaitingConfirm")
+    expect(src).toContain("toast.info(")
+    expect(src).toContain("d.message")
+    // fallback 文案必须与 AWAITING_CONFIRM_WITHDRAW_MESSAGE 同口径，防止
+    // 有人把 fallback 改成「提现成功」一类谎报（服务端漏发 message 时兜底）
+    expect(src).toContain("提现已受理，到账确认完成后会自动更新状态")
+  })
+
+  it("toast.success 只剩「已确认到账」分支可用（源码顺序：info 分支在前）", () => {
+    // 顺序断言圈定在 handleWithdraw 片段内：文件前部 copyLink（:138）等处还有
+    // 别的 toast.success，全文 indexOf 永远先命中它们（早于 handleWithdraw :242），
+    // 在不动提现外逻辑的前提下，原样的全文顺序断言无法变绿。
+    const fnSrc = src.slice(src.indexOf("async function handleWithdraw"))
+    const infoIdx = fnSrc.indexOf("toast.info(")
+    const successIdx = fnSrc.indexOf("toast.success(")
+    expect(infoIdx).toBeGreaterThan(-1)
+    expect(successIdx).toBeGreaterThan(infoIdx)
+  })
+
+  it("静态文案不再承诺「实时」到账", () => {
+    expect(src).not.toContain("提现后将实时转入微信零钱")
+    expect(src).toContain("到账状态以提现记录为准")
+  })
+})

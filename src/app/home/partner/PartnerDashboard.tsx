@@ -267,7 +267,13 @@ export default function PartnerDashboard() {
       })
       const d = await res.json()
       if (!res.ok) throw new Error(d.error || "提现失败")
-      toast.success(`提现成功！${fmt(amount)} 已转入微信零钱`)
+      // 批次已被微信受理但结果未定（awaitingConfirm）说服务端给的文案，
+      // 绝不谎报「已到账」——受理 ≠ 到账，判据见 src/lib/withdraw-safety.ts。
+      if (d.awaitingConfirm) {
+        toast.info(d.message || "提现已受理，到账确认完成后会自动更新状态")
+      } else {
+        toast.success(`提现成功！${fmt(amount)} 已转入微信零钱`)
+      }
       // Refresh dashboard
       const refreshed = await fetch("/api/partner/dashboard").then((r) => r.json())
       setData(refreshed)
@@ -543,7 +549,7 @@ export default function PartnerDashboard() {
             </button>
           </div>
           <p className="text-xs text-muted-foreground/70">
-            提现后将实时转入微信零钱（微信单笔转账最低 {fmt(WITHDRAW_MIN_FEN)}，平台不设门槛），可在微信中提现至银行卡
+            提现申请提交后转账至微信零钱，到账状态以提现记录为准（微信单笔转账最低 {fmt(WITHDRAW_MIN_FEN)}，平台不设门槛），可在微信中提现至银行卡
           </p>
         </div>
 
