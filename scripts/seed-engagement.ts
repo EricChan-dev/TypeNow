@@ -5,9 +5,14 @@
  * Run: npx tsx scripts/seed-engagement.ts [--apply]
  *   默认 dry：只打印分布预览与样例，不写库；--apply 才落库（先备份到 db-backup/）。
  *
- * 设计（产品口径）：
- *   - 课程同步（school_sync）是主推品类，人数要显著高于其他：几十 / 几百 / 几千三档。
- *   - 其他品类做对数均匀分布（10~1500），既不全是 0，也不会都挤在同一个量级。
+ * 设计（产品口径，2026-10-20 按需求调整）：
+ *   - **主推目录**（`db/featured-courses.json` 里那 228 门 2026-10-19 导入的教材同步课）
+ *     学习人数 1000~9999；
+ *   - **其他所有课程** 1~999。
+ *   这样在「最热门」排序里，主推目录必然整体排在最前面，而它们之间又有自然的高低差
+ *   （对数均匀，不是清一色的大数）。
+ *   旧口径是「school_sync 几十/几百/几千三档、其他品类 10~1500」，会让存量课程
+ *   压过新导入的课（存量最高 4830），主推目录反而排不到前面。
  *   - 所有数都由课程 id 的 SHA-256 派生，**同一份数据重复跑结果一致**，
  *     不会因为重跑而让用户看到的人数乱跳。
  *   - usage_count（「最多使用」排序用的使用人数）≈ 学习人数 × 0.55~0.9，
@@ -16,6 +21,7 @@
 
 import { config } from "dotenv"
 import { createHash } from "crypto"
+import { readFileSync } from "fs"
 import { join, dirname } from "path"
 import { fileURLToPath } from "url"
 import mysql from "mysql2/promise"
@@ -24,6 +30,17 @@ const __dirname = dirname(fileURLToPath(import.meta.url))
 config({ path: join(__dirname, "..", ".env.local") })
 
 const APPLY = process.argv.includes("--apply")
+
+/** 主推目录：2026-10-19 导入的那批教材同步课（见 db/featured-courses.json）。 */
+const FEATURED_FILE = join(__dirname, "..", "db", "featured-courses.json")
+const FEATURED: Set<string> = (() => {
+  try {
+    const raw = JSON.parse(readFileSync(FEATURED_FILE, "utf8")) as { ids: string[] }
+    return new Set(raw.ids)
+  } catch {
+    return new Set<string>()
+  }
+})()
 
 /** 稳定的 [0,1) 伪随机：同一 seed + salt 永远得到同一个数。 */
 function rand01(seed: string, salt: string): number {
@@ -42,25 +59,17 @@ function pickLearnerCount(
   title = "",
   textbookVersion: string | null = null,
 ): number {
+  void title
+  void textbookVersion
+  void categoryKey
   const r = rand01(courseId, "learner")
-  if (categoryKey === "school_sync" && (/同步/.test(title) || textbookVersion)) {
-    // 「课本/课程同步」是主推入口：至少几十，主体在几百到几千。
-    const t = rand01(courseId, "sync-textbook")
-    if (t < 0.15) return Math.round(logUniform(40, 99, rand01(courseId, "tb-a")))
-    if (t < 0.55) return Math.round(logUniform(100, 999, rand01(courseId, "tb-b")))
-    return Math.round(logUniform(1000, 5200, rand01(courseId, "tb-c")))
-  }
-  if (categoryKey === "school_sync") {
-    // 同步课：22% 几十、45% 几百、33% 几千 —— 用户要求的三档。
-    if (r < 0.22) return Math.round(logUniform(30, 99, rand01(courseId, "sync-a")))
-    if (r < 0.67) return Math.round(logUniform(100, 999, rand01(courseId, "sync-b")))
-    return Math.round(logUniform(1000, 5200, rand01(courseId, "sync-c")))
-  }
-  if (categoryKey === "graded_reading") return Math.round(logUniform(30, 1500, r))
-  if (categoryKey === "exam_prep") return Math.round(logUniform(20, 1200, r))
-  if (categoryKey === "practical") return Math.round(logUniform(15, 900, r))
-  // 未分类（10 门）给很小的量，避免看起来像刷出来的。
-  return Math.round(logUniform(2, 40, r))
+  /**
+   * 主推目录 1000~9999，其余 1~999 —— 两条互不重叠，排序结果因此是确定的。
+   * 仍然用对数均匀：主推目录里既有 1000 出头也有八九千，看起来像真实分布，
+   * 而不是一片"刚好 5000"。
+   */
+  if (FEATURED.has(courseId)) return Math.round(logUniform(1000, 9999, r))
+  return Math.max(1, Math.round(logUniform(1, 999, r)))
 }
 
 function pickUsageCount(courseId: string, learnerCount: number): number {
