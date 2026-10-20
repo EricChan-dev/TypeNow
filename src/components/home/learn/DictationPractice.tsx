@@ -73,6 +73,7 @@ import {
 } from "@/lib/sfx"
 import { type PracticeMode } from "@/lib/practice-mode"
 import { ModeSwitcher } from "./ModeSwitcher"
+import { FingeringPractice } from "./FingeringPractice"
 import {
   DEFAULT_SHORTCUTS,
   VISIBLE_SHORTCUT_IDS,
@@ -600,7 +601,7 @@ export function DictationPractice({
  * 4. **本模式是听写** —— 原判定门写的是
    *      `canUseFragmentPractice() && isFragmentModeEnabled &&
    *       practiceMode === 'dictation' && !isInFragmentPractice && …`。
-   *      本组件现在同时承载听写/口语/拼图三种模式（`mode` prop），
+   *      本组件现在同时承载听写/口语/拼图/学习/指法五种模式（`mode` prop），
    *      所以第 4 条必须显式写出来，不能再靠「本组件就是听写模式」这个
    *      已经失效的假设。
    *
@@ -1748,6 +1749,55 @@ export function DictationPractice({
     [courseId, lessonId, mode, sentence?.id, triggerSuccessEffects],
   )
 
+  // ── 指法练习（打字教练）的句完成回调 ────────────────────────────────────────
+  //
+  // FingeringPractice 自己逐字符判定正误，只在**整句打完**时回调一次：
+  // `correct` 恒为 true，`mistakeCount` 是本句累计打错的击键数。
+  // 成功路径与拼图对齐（chime + 成功特效 + completed + sessions 上报），
+  // 但**不进复习屏** —— 打字练的是连续击键的节奏，逐句弹复习页会打断节奏；
+  // 这里直接 advance() 进下一句（末句则由 advance 落到完成页）。
+  //
+  // 与拼图的两处刻意差异：
+  //   1. sessions 上报带**真实** mistakeCount（打错的击键数），拼图恒报 0；
+  //      打错过的句子同时进 `mistaken` 集合喂准确率统计。
+  //   2. 完成即 advance()，不 setStatus("review")、不 playReviewAudio。
+  // 依旧不做的事与拼图一致：不写错题本（`/api/practice/record`）、不发金币
+  // —— 打错一个键是「手没放对位置」，不是「没学会这个句子」，进错题本
+  // 只会污染听写侧的错题语义。
+  const handleFingeringResult = useCallback(
+    (correct: boolean, mistakeCount: number) => {
+      setResultMessage("")
+      if (!correct) return
+      sfxChime()
+      triggerSuccessEffects()
+      const idx = currentIndexRef.current
+      const total = sentencesRef.current.length
+      setCompleted((prev) => new Set(prev).add(idx))
+      if (mistakeCount > 0) setMistaken((prev) => new Set(prev).add(idx))
+      const parentId = baseSentenceId(sentence?.id ?? "")
+      if (parentId) {
+        void fetch("/api/practice/sessions", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            lessonId,
+            courseId,
+            mode,
+            currentIndex: idx + 1,
+            sentenceCount: total,
+            mistakeCount,
+            elapsedSeconds: timerRef.current,
+            state: idx >= total - 1 ? "completed" : "active",
+          }),
+        }).catch((e) => { console.error(e) })
+      }
+      // 打完即走：注意 FingeringPractice 有 600ms 的绿色定格，这里回调
+      // 到达时用户已经看完了，直接切下一句不会显得突兀。
+      advance()
+    },
+    [advance, courseId, lessonId, mode, sentence?.id, triggerSuccessEffects],
+  )
+
   // ── 收藏当前句（底栏星标，⌘/Ctrl+U） ────────────────────────────────────────
   //
   // 每次切句都要重查：收藏状态是**按句**的，不能沿用上一句的星标。
@@ -1956,7 +2006,9 @@ export function DictationPractice({
 
       if (matchShortcut(e, "answer", shortcuts)) {
         e.preventDefault()
-        if (mode === "learning") return
+        // 学习与指法模式下是 no-op：学习模式整句摊开着，指法模式的输入
+        // 目标本来就是看得见的整句英文 —— 提示浮层没有可揭示的东西。
+        if (mode === "learning" || mode === "fingering") return
         setShowHint((v) => !v)
         return
       }
@@ -2890,6 +2942,42 @@ export function DictationPractice({
                 <div className={`result-message${resultMessage ? ` ${resultMessage} show` : ""}`} id="resultMessage" />
               </div>
             </>
+          ) : mode === "fingering" ? (
+            /*
+              指法练习（打字教练）模式。容器骨架照抄拼图：
+              中文提示条 + `#inputContainer` + 结果条原样保留，只是把内容
+              换成 `FingeringPractice` —— 视觉复刻「哇学社」：整句英文
+              逐字符打字，DOM 虚拟键盘紫色高亮下一键，键盘上方双手姿势
+              SVG（public/fingering/hand.svg，vkeyboardhand MIT）跟随。
+              完成一句**不进复习屏**，由 `handleFingeringResult` 记进度后
+              自动 advance 进下一句。
+            */
+            <>
+              <div className="mission-prompt-wrapper">
+                <div className="prompt-border-left" />
+                <div className="chinese-prompt">
+                  {sentence?.chinese || "（无中文翻译）"}
+                </div>
+              </div>
+
+              <div className="input-slots-container" id="inputContainer">
+                {/*
+                  `key` 与拼图同理：换句必须整体重挂，让打字位置、错误
+                  计数、定时器全部归零 —— 组件内部没有任何「重置」入口，
+                  重挂就是它的重置。
+                */}
+                <FingeringPractice
+                  key={sentence?.id ?? ""}
+                  text={sentence?.english ?? ""}
+                  paused={paused}
+                  onResult={handleFingeringResult}
+                />
+              </div>
+
+              <div style={{ textAlign: "center" }}>
+                <div className={`result-message${resultMessage ? ` ${resultMessage} show` : ""}`} id="resultMessage" />
+              </div>
+            </>
           ) : mode === "learning" ? (
             /*
  学习模式。`loadCurrentSentence()`在这一
@@ -3197,12 +3285,13 @@ export function DictationPractice({
                   className="dock-btn"
                   title={`显示答案（${answerShortcutKbd}）`}
                   /*
- 口语与学习模式隐藏「显示答案」（`updateBottomToolbar`
+ 口语、学习与指法模式隐藏「显示答案」（`updateBottomToolbar`
                     里 `showEnglishBtn.style.display = 'none'`）。
-                    这两个模式整句本来就摊开着，看了答案也没东西可变。
+                    口语/学习整句本来就摊开着；指法模式更要摊开 ——
+                    打字教练的输入目标就是看得见的整句英文。
                     听写/拼图恢复 `flex`。
                   */
-                  style={{ display: mode === "speaking" || mode === "learning" ? "none" : "flex" }}
+                  style={{ display: mode === "speaking" || mode === "learning" || mode === "fingering" ? "none" : "flex" }}
                   onClick={() => setShowHint((v) => !v)}
                 >
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">

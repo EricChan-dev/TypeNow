@@ -1,0 +1,225 @@
+/*
+ * fingering-practice.css —— 指法练习（打字教练）专用样式。
+ *
+ * 为什么单独一份、且放在 app/home/learn/ 下（与 practice.css 同级）：
+ * practice.css 是 `scripts/extract-practice-css.py` 的生成物（文件头明写
+ * 「请勿手改」），手写类塞进去会在下次重新生成时被抹掉；所以照
+ * mode-switcher.css 的先例，新族新文件，由 `app/home/learn/[courseId]/page.tsx`
+ * 统一 import。选择器全部收敛在 `.practice-shell` 之下，不会外溢。
+ *
+ * 2025-02 起按「哇学社」练习页 1:1 复刻（用户明确要求完全一致）：
+ * 实测 index-CQ_9k09F.css（data-v-1d7d942b 键盘 / data-v-7334eaf8 打字行），
+ * 其 html 根字号固定 16px，px = rem×16 —— 键帽 40 高 / k1 40 / k2 72 /
+ * k3 80 / k4 104 / k5 空格 425.14，键帽与键盘底 rgba(0,0,0,.102)、暗色主题
+ * 换 rgba(255,255,255,.102)，下一键 #7e79f7、打错的键 #ef4444，打字行
+ * 40px/700、光标 #4162ff 3.43px 高 1s step-end 闪烁、打对 #00f0ff、
+ * 打错 #ff0055 原地保持、未打 opc6（opacity .6）。手部 SVG 的几何
+ * （宽 = 键盘宽×1.3、scaleX(1.24)）由 FingeringPractice 按哇学社公式
+ * 运行时定位，这里只负责裁剪容器与配色。
+ *
+ * 姿势 SVG 是 vkeyboardhand 的 hand.svg（MIT，public/fingering/hand.svg），
+ * 注入时已剥掉它内置的 <style>，.st0~.st5 的配色规则在下方 `.fg-hands`
+ * 作用域内重写 —— 深浅主题各一份。依赖 color-mix()（Chrome 111+）。
+ */
+
+/* ── 容器：落在外壳的 #inputContainer（flex 行）里，必须占满整行 ────────────── */
+.practice-shell .fingering-practice {
+    width: 100%;
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+/* ── 目标句区：哇学社 .flex1 竖排居中容器 + .line 打字行 ───────────────────── */
+.practice-shell .fg-type-area {
+    width: 100%;
+    min-height: 176px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 12px 24px 0;
+    box-sizing: border-box;
+}
+/* .line：flex wrap 居中 + bold + fontSizeClassName70（2.5rem = 40px）。 */
+.practice-shell .fg-line {
+    max-width: 980px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    font-size: 40px;
+    line-height: 1.2;
+    color: rgba(255, 255, 255, 0.92);
+}
+/* .wordGroup：词组不折行；空格独立成段允许换行。 */
+.practice-shell .fg-word-group,
+.practice-shell .fg-space-group {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+}
+/* 每个字符一个格：字符本体 + 底部 3.43px 槽（当前字符换成闪烁光标线）。 */
+.practice-shell .fg-char-cell {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+}
+.practice-shell .fg-char-item {
+    display: inline-block;
+    padding: 0 1px; /* .wordItem：字间各 1px 缝 */
+    transition: filter 0.2s ease;
+}
+.practice-shell .fg-space-item { padding: 0 2.857143px; } /* .pl5/.pr5 = .17857rem */
+.practice-shell .fg-cursor,
+.practice-shell .fg-linegap {
+    width: 100%;
+    height: 3.428571px; /* .21429rem */
+    border-radius: 1.714286px;
+}
+.practice-shell .fg-linegap { background: transparent; }
+.practice-shell .fg-cursor {
+    background: #4162ff;
+    animation: fg-cursor-blink 1s step-end infinite;
+}
+@keyframes fg-cursor-blink {
+    0%, 50% { opacity: 1; }
+    50.01%, 100% { opacity: 0; }
+}
+/* 字符状态（哇学社 gameHighLight / red / opc6）：打对青色、打错原地红、
+   未打（含当前待打与全部空格标点）压暗 60%。 */
+.practice-shell .fg-char-hit { color: #00f0ff; }
+.practice-shell .fg-char-miss { color: #ff0055; }
+.practice-shell .fg-char-future { opacity: 0.6; }
+
+/* ── 键盘区：双手姿势覆盖层 + DOM 键盘 ───────────────────────────────────── */
+.practice-shell .fg-kb-outer {
+    width: 100%;
+    display: flex;
+    justify-content: center;
+    margin-bottom: 17.142857px; /* .gap30（1.07143rem） */
+}
+.practice-shell .fg-keyboard-area {
+    position: relative;
+    flex: 0 0 auto;
+    user-select: none;
+}
+/* .keyboard：哇学社暗色 #ffffff1a + 圆角 17.14 + 内边距 8.57。入场只做
+   快速淡入 —— 组件按句重挂，哇学社那种 1s 旋转入场每句重放会显得闪。 */
+.practice-shell .fg-keyboard {
+    background: #ffffff1a;
+    border-radius: 17.142857px;
+    padding: 8.571429px;
+    display: flex;
+    flex-direction: column;
+    animation: fg-kb-in 0.3s ease both;
+}
+@keyframes fg-kb-in {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: none; }
+}
+.practice-shell .fg-kb-row { display: flex; justify-content: space-between; }
+.practice-shell .fg-keyitem { padding: 5.714286px; } /* .keyItem .35714rem */
+/* .key：高 40、圆角 5.71、底 #ffffff1a、整体 opacity .8。键帽宽度
+   （k1 40 / k2 72 / k3 80 / k4 104 / k5 425.14）由内联样式给出。 */
+.practice-shell .fg-key {
+    height: 40px;
+    border-radius: 5.71px;
+    background: #ffffff1a;
+    opacity: 0.8;
+    transition: background-color 0.1s ease;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 600;
+    box-sizing: border-box;
+}
+.practice-shell .fg-key-char {
+    font-size: 16px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.9);
+    line-height: 1;
+}
+/* 状态色与哇学社同值同优先级：下一键紫 #7e79f7 / 打错的键红 #ef4444，
+   都用 !important 压过 .key 底色（.keyActive / .keyError 语义）。 */
+.practice-shell .fg-key.fg-key-active { background: #7e79f7 !important; }
+.practice-shell .fg-key.fg-key-error { background: #ef4444 !important; }
+.practice-shell .fg-key.fg-key-active .fg-key-char,
+.practice-shell .fg-key.fg-key-error .fg-key-char { color: #fff; }
+
+/* 浅色键帽底色必须排在 fg-key-active/error 之前：
+   两边特异性同为 (0,3,0)，浅色块若放在状态规则之后会把紫/红高亮盖掉。
+   浅色值就是哇学社默认主题（非 .dark）的 rgba(0,0,0,.102)。 */
+.practice-shell[data-theme="light"] .fg-keyboard,
+.practice-shell[data-theme="light"] .fg-key { background: #0000001a; }
+.practice-shell[data-theme="light"] .fg-key-char { color: rgba(15, 23, 42, 0.82); }
+.practice-shell[data-theme="light"] .fg-key.fg-key-active,
+.practice-shell[data-theme="light"] .fg-key.fg-key-error { color: #fff; }
+
+/* ── 双手姿势覆盖层：几何（宽/左/上/scaleX）由组件按哇学社公式运行时写入 ──── */
+.practice-shell .fg-hands {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 10;
+    pointer-events: none;
+    overflow: hidden;
+    animation: fg-hands-in 0.3s ease both;
+}
+@keyframes fg-hands-in {
+    from { opacity: 0; transform: scale(0.85); }
+    to { opacity: 1; transform: none; }
+}
+/* hand.svg 内置 <style> 已在注入时剥掉，这里按我们的主题重写 .st0~.st5：
+ * st1 手掌填充 / st2 手轮廓线 / st4 指甲等小件 / st5 手指击键高亮线
+ *（st5 用 --neon-cyan，主题切换自动跟随）。 */
+.practice-shell .fg-hands .st0 { display: none; }
+.practice-shell .fg-hands .st1 { fill: #e0e1e2; opacity: 0.33; }
+.practice-shell .fg-hands .st2 { fill: none; stroke: #808285; stroke-width: 2; stroke-miterlimit: 10; }
+.practice-shell .fg-hands .st3 { opacity: 0.5; }
+.practice-shell .fg-hands .st4 { fill: #aeb0b2; }
+.practice-shell .fg-hands .st5 {
+    fill: none;
+    stroke: var(--neon-cyan, #00f0ff);
+    stroke-width: 3;
+    stroke-linecap: round;
+    stroke-miterlimit: 10;
+}
+.practice-shell[data-theme="light"] .fg-hands .st1 { fill: #64748b; opacity: 0.3; }
+.practice-shell[data-theme="light"] .fg-hands .st2 { stroke: #94a3b8; }
+.practice-shell[data-theme="light"] .fg-hands .st4 { fill: #94a3b8; }
+
+/* ── 打字行浅色主题（键帽浅色规则之后、状态规则已带 !important，安全）────── */
+.practice-shell[data-theme="light"] .fg-line { color: rgba(15, 23, 42, 0.9); }
+.practice-shell[data-theme="light"] .fg-char-hit { color: #0891b2; }
+.practice-shell[data-theme="light"] .fg-char-miss { color: #e11d48; }
+.practice-shell[data-theme="light"] .fg-cursor { background: #2563eb; }
+
+/* ── 小屏：整块键盘等比缩放（键帽定宽 777px，缩放比容器塞不下时兜底）──────── */
+@media (max-width: 820px) {
+    .practice-shell .fg-keyboard-area {
+        transform: scale(0.85);
+        transform-origin: top center;
+        margin-bottom: -41px;
+    }
+    .practice-shell .fg-line { font-size: 34px; }
+}
+@media (max-width: 640px) {
+    .practice-shell .fg-keyboard-area {
+        transform: scale(0.65);
+        margin-bottom: -96px;
+    }
+    .practice-shell .fg-line { font-size: 30px; }
+}
+@media (max-width: 460px) {
+    .practice-shell .fg-keyboard-area {
+        transform: scale(0.5);
+        margin-bottom: -137px;
+    }
+}

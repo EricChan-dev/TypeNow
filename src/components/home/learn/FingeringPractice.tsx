@@ -1,0 +1,428 @@
+"use client"
+
+import { useEffect, useMemo, useRef, useState } from "react"
+import { KEYBOARD_ROWS, type KeyCap } from "@/lib/fingering"
+import { playError, playTyping } from "@/lib/sfx"
+
+/**
+ * 指法练习（打字教练）—— 「哇学社」练习页 1:1 复刻（用户要求完全一致）：
+ *
+ * 视觉与交互全部按哇学社实测行为（index-DpewE1vb.js 反编译 + live 探针）：
+ *   1. 打字行 40px/700，词组不折行；打对字符转青 #00f0ff、打错原地标红
+ *      #ff0055（不闪掉，打对才恢复）、未打（含空格标点）opacity .6；
+ *      当前字符下 3.43px 高 #4162ff 光标线 1s step-end 闪烁，空格永不挂光标；
+ *   2. 空格/标点不入期望序列（自动跳过，光标只在字母间移动）；大小写不敏感
+ *      比对（哇学社语义：双方 toUpperCase 后比对，Caps Lock 开着也判对）；
+ *   3. DOM 键盘（哇学社 Keyboard 组件行布局）：只有 26 个字母带 data-key，
+ *      下一键键帽紫色 #7e79f7 常亮（keyActive），打错的那个键帽红 #ef4444
+ *      闪 400ms（keyError，闪的是按下去的键，不是期望键）；
+ *   4. 键盘上方双手姿势 SVG 覆盖层（vkeyboardhand hand.svg，MIT）：定位按
+ *      哇学社公式（宽 = 键盘宽×1.3、scaleX(1.24)、A 键中心上移 200×比例），
+ *      姿势切换 = 击键手摆 hand-<字母>，另一只手保持自然中立姿势。
+ *
+ * 交互模型：整句英文逐字母输入，按对前进、按错原地红 + 错键帽闪红，
+ * Backspace 回退一格（清当前 + 上一格状态），打完整句定格 600ms 再回调 ——
+ * 外壳（DictationPractice.handleFingeringResult）记进度并自动进下一句。
+ *
+ * 键盘监听挂 `window` 而不是输入框：本模式没有 `<input>`。⌘/Ctrl/Alt 组合
+ * 放行（外壳全局快捷键）；isComposing / e.repeat 守卫照旧。
+ *
+ * 音效沿用听写同一套（playTyping/playError），typeof 守卫防 chunk 重启瞬间的
+ * undefined import。
+ */
+const sfxTyping = () => { const f = playTyping; if (typeof f === "function") f() }
+const sfxError = () => { const f = playError; if (typeof f === "function") f() }
+
+/** 打错的键帽红闪亮多久（哇学社 keyError 400ms）。 */
+const ERROR_FLASH_MS = 400
+/** 打完整句的定格时长（ms），之后才回调 onResult。 */
+const DONE_HOLD_MS = 600
+
+/** hand.svg 静态资源路径（public/fingering/hand.svg）。 */
+const HAND_SVG_URL = "/fingering/hand.svg"
+/** 姿势组 g@id 的统一前缀（vkeyboardhand hand.svg 的命名约定）。 */
+const HAND_PREFIX = "hand-"
+const HAND_NEUTRAL_LEFT = "neutral-left"
+const HAND_NEUTRAL_RIGHT = "neutral-right"
+
+/* 哇学社手部定位公式的常量（index-DpewE1vb.js g() 反编译原值）。 */
+/** hand.svg 设计宽（viewBox 0 0 716.3 380）。 */
+const HAND_DESIGN_W = 716.3
+/** SVG 渲染宽 = 键盘宽 × 1.3。 */
+const HAND_SCALE_BASE = 1.3
+/** left = 键盘left − 覆盖层left + 50 − (T−键盘宽)/2。 */
+const HAND_LEFT_NUDGE = 50
+/** top = A 键中心 Y − 200 × 缩放比。 */
+const HAND_TOP_ANCHOR = 200
+/** 额外横向拉伸 scaleX(1.24)，transformOrigin center top。 */
+const HAND_EXTRA_SCALE_X = 1.24
+
+/**
+ * 模块级缓存：hand.svg 整页只需 fetch+解析一次，句间/重挂共享同一模板。
+ * 注入时克隆（cloneNode），模板本身不被组件改到 —— 重挂直接再来一份。
+ */
+let handSvgTemplate: SVGSVGElement | null = null
+let handSvgPromise: Promise<SVGSVGElement | null> | null = null
+
+function loadHandSvg(): Promise<SVGSVGElement | null> {
+  if (handSvgTemplate) return Promise.resolve(handSvgTemplate)
+  if (!handSvgPromise) {
+    handSvgPromise = fetch(HAND_SVG_URL)
+      .then((res) => (res.ok ? res.text() : Promise.reject(new Error(`hand.svg ${res.status}`))))
+      .then((raw) => {
+        const doc = new DOMParser().parseFromString(raw, "image/svg+xml")
+        // lib.dom 把 documentElement 定型成 HTMLElement，svg 文档得断言回来。
+        const svg = doc.documentElement as unknown as SVGSVGElement
+        if (svg.nodeName.toLowerCase() !== "svg") throw new Error("hand.svg 解析失败")
+        // 剥掉它自带的 <style>（.st0~.st5 是全文档规则，会外泄污染页面），
+        // 配色规则由 fingering-practice.css 收敛在 .fg-hands 之下重写，
+        // 主题换色也在那里做。可见性从此完全由 inline style 驱动。
+        svg.querySelector("style")?.remove()
+        svg.removeAttribute("id")
+        // 只隐藏「有 id 的姿势组」：hand.svg 里还有一大批无 id 的结构 <g>
+        //（Illustrator 导出的分组壳），动它们会把整个姿势一起藏掉。
+        svg.querySelectorAll("g[id]").forEach((g) => {
+          ;(g as SVGGraphicsElement).style.display = "none"
+        })
+        handSvgTemplate = svg
+        return svg
+      })
+      .catch(() => {
+        // 资产加载失败不阻塞打字：覆盖层留空，键盘高亮仍然完整可用。
+        handSvgPromise = null
+        return null
+      })
+  }
+  return handSvgPromise
+}
+
+/** 把一串姿势组 id 应用到覆盖层 svg：不在名单里的姿势组一律隐藏（只动有 id 的组）。 */
+function applyPose(svg: Element, ids: string[]): void {
+  const wanted = new Set(ids.map((id) => HAND_PREFIX + id))
+  svg.querySelectorAll("g[id]").forEach((g) => {
+    ;(g as SVGGraphicsElement).style.display = wanted.has(g.id) ? "inline" : "none"
+  })
+}
+
+/** 哇学社左手字母集（vkeyboardhand/哇学社同源划分）。 */
+const LEFT_LETTERS: ReadonlySet<string> = new Set("qwertasdfgzxcvb".split(""))
+
+/**
+ * 下一字符 → 应显示的姿势组（哇学社 Hands.pose 语义）：
+ *   - 字母：击键手摆 hand-<小写字母>，另一只手保持自然中立姿势；
+ *   - 空格/标点/无句：双手自然中立（哇学社空格自动跳过，不给拇指姿势）。
+ */
+function poseGroupsFor(ch: string | null | undefined): string[] {
+  const lower = ch?.toLowerCase() ?? ""
+  if (!/^[a-z]$/.test(lower)) return [HAND_NEUTRAL_LEFT, HAND_NEUTRAL_RIGHT]
+  return LEFT_LETTERS.has(lower)
+    ? [lower, HAND_NEUTRAL_RIGHT]
+    : [lower, HAND_NEUTRAL_LEFT]
+}
+
+/** 打字行 token：词（不折行）或空格段；chars 带原文下标供状态表查询。 */
+interface LineToken {
+  word: boolean
+  chars: { char: string; index: number }[]
+}
+
+/** 把句子切成词/空格 token（按空格分段，词内不折行）。 */
+function tokenize(text: string): LineToken[] {
+  const tokens: LineToken[] = []
+  let cur: LineToken | null = null
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]
+    const isSpace = ch === " "
+    if (!cur || cur.word === isSpace) {
+      cur = { word: !isSpace, chars: [] }
+      tokens.push(cur)
+    }
+    cur.chars.push({ char: ch, index: i })
+  }
+  return tokens
+}
+
+/** 字符状态：0 未打（opc6）/ 1 打对（青）/ 2 打错（原地红）。 */
+type CharStatus = 1 | 2
+
+export function FingeringPractice({
+  text,
+  paused = false,
+  onResult,
+}: {
+  /** 本句英文原文。逐字母就是打它（空格/标点自动跳过不录入）。 */
+  text: string
+  /** 外壳的暂停态。暂停期间的击键一律忽略（那条击键本身用于恢复练习）。 */
+  paused?: boolean
+  /** 整句打完回调。correct 恒为 true（打错不结束句子），第二参是本句累计打错次数。 */
+  onResult: (correct: boolean, mistakeCount: number) => void
+}) {
+  /** 字符下标 → 打字状态（只录字母；2=原地红，哇学社语义）。 */
+  const [statuses, setStatuses] = useState<ReadonlyMap<number, CharStatus>>(new Map())
+  /** 期望序列游标：已打对的字母数（letterIdxs 的下标）。 */
+  const [cursor, setCursor] = useState(0)
+  const [mistakes, setMistakes] = useState(0)
+  const [done, setDone] = useState(false)
+  // 打错的键帽红闪（keyError）。带自增 id：同一键连错两次也要重放动画。
+  const [errorFlash, setErrorFlash] = useState<{ key: string; id: number } | null>(null)
+
+  const cursorRef = useRef(0)
+  const mistakesRef = useRef(0)
+  const doneRef = useRef(false)
+  const pausedRef = useRef(paused)
+  const textRef = useRef(text)
+  const onResultRef = useRef(onResult)
+  const errorTimerRef = useRef<number | null>(null)
+  const doneTimerRef = useRef<number | null>(null)
+  const flashIdRef = useRef(0)
+  const handsRef = useRef<HTMLDivElement>(null)
+  const kbRef = useRef<HTMLDivElement>(null)
+  const resizeRafRef = useRef(0)
+
+  pausedRef.current = paused
+  textRef.current = text
+  onResultRef.current = onResult
+
+  /** 期望序列：句子里全部字母的下标（空格/标点自动跳过）。 */
+  const letterIdxs = useMemo(() => {
+    const idxs: number[] = []
+    for (let i = 0; i < text.length; i++) {
+      if (/[a-z]/i.test(text[i])) idxs.push(i)
+    }
+    return idxs
+  }, [text])
+  const letterIdxsRef = useRef(letterIdxs)
+  letterIdxsRef.current = letterIdxs
+
+  /** 打字行 token（词/空格段）。 */
+  const tokens = useMemo(() => tokenize(text), [text])
+
+  /** 当前期望字符（null = 已打完/无句）。 */
+  const nextChar = done || cursor >= letterIdxs.length ? null : text[letterIdxs[cursor]]
+  const nextCharRef = useRef(nextChar)
+  nextCharRef.current = nextChar
+
+  /** 当前光标落在哪个字符上（-1 = 打完了）。 */
+  const cursorCharIndex = done || cursor >= letterIdxs.length ? -1 : letterIdxs[cursor]
+
+  // 卸载时清掉所有在途定时器：组件是按句重挂的（外壳用 key 换句），
+  // 不清的话 600ms 后的 onResult 会打到已经卸载的句子上下文上。
+  useEffect(() => {
+    return () => {
+      if (errorTimerRef.current !== null) window.clearTimeout(errorTimerRef.current)
+      if (doneTimerRef.current !== null) window.clearTimeout(doneTimerRef.current)
+      if (resizeRafRef.current) window.cancelAnimationFrame(resizeRafRef.current)
+    }
+  }, [])
+
+  // 全局键监听：只挂一次（refs 兜住变化的状态）。
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (doneRef.current || pausedRef.current) return
+      // ⌘/Ctrl/Alt 组合放行 —— 它们属于外壳的全局快捷键。
+      if (e.ctrlKey || e.metaKey || e.altKey) return
+      if (e.isComposing) return
+      if (e.key === "Backspace") {
+        e.preventDefault()
+        if (cursorRef.current > 0) {
+          // 哇学社语义：清当前 + 上一格状态，游标回退一格。
+          // cursor 必须在 updater 外捕获：updater 由 React 在重渲染时才执行，
+          // 那时 cursorRef 已被下面 -1，读到的会是回退后的值（删错两格的元凶）。
+          const cur = cursorRef.current
+          const idxs = letterIdxsRef.current
+          setStatuses((prev) => {
+            const m = new Map(prev)
+            m.delete(idxs[cur])
+            m.delete(idxs[cur - 1])
+            return m
+          })
+          cursorRef.current -= 1
+          setCursor(cursorRef.current)
+        }
+        return
+      }
+      if (e.repeat) return
+      // 哇学社语义：只收字母键 —— 空格/标点/其它键一律忽略
+      //（空格自动跳过，不需要也不允许敲）。
+      if (!/^[a-zA-Z]$/.test(e.key)) return
+      const idx = letterIdxsRef.current[cursorRef.current]
+      if (idx === undefined) return
+      const expected = textRef.current[idx]
+      // 哇学社语义：大小写不敏感比对（双方 toUpperCase 后比较），
+      // Caps Lock 开着 / Shift 没松都不会误报。
+      if (e.key.toLowerCase() === expected.toLowerCase()) {
+        // 对：原地转青，游标前进。
+        setStatuses((prev) => {
+          const m = new Map(prev)
+          m.set(idx, 1)
+          return m
+        })
+        cursorRef.current += 1
+        setCursor(cursorRef.current)
+        sfxTyping()
+        if (cursorRef.current >= letterIdxsRef.current.length) {
+          doneRef.current = true
+          setDone(true)
+          doneTimerRef.current = window.setTimeout(
+            () => onResultRef.current(true, mistakesRef.current),
+            DONE_HOLD_MS,
+          )
+        }
+        return
+      }
+      // 错：字符原地标红（游标不动，打对才前进），打错的那个键帽红闪 400ms。
+      mistakesRef.current += 1
+      setMistakes(mistakesRef.current)
+      setStatuses((prev) => {
+        const m = new Map(prev)
+        m.set(idx, 2)
+        return m
+      })
+      sfxError()
+      setErrorFlash({ key: e.key.toLowerCase(), id: ++flashIdRef.current })
+      if (errorTimerRef.current !== null) window.clearTimeout(errorTimerRef.current)
+      errorTimerRef.current = window.setTimeout(() => setErrorFlash(null), ERROR_FLASH_MS)
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  /** 哇学社手部定位公式（g() 反编译）：宽/left/top/scaleX 全部运行时算。 */
+  const positionHands = (svgArg?: SVGElement) => {
+    const overlay = handsRef.current
+    const svg = svgArg ?? overlay?.querySelector("svg")
+    const kb = kbRef.current
+    if (!overlay || !svg || !kb) return
+    const a = kb.querySelector<HTMLElement>('[data-key="A"]')
+    if (!a) return
+    const kbRect = kb.getBoundingClientRect()
+    const ovRect = overlay.getBoundingClientRect()
+    const aRect = a.getBoundingClientRect()
+    svg.setAttribute("preserveAspectRatio", "xMidYMin meet")
+    const x = kbRect.width / HAND_DESIGN_W
+    const w = kbRect.width * HAND_SCALE_BASE
+    const st = (svg as SVGGraphicsElement).style
+    st.position = "absolute"
+    st.width = `${w}px`
+    st.left = `${kbRect.left - ovRect.left + HAND_LEFT_NUDGE - (w - kbRect.width) / 2}px`
+    st.top = `${aRect.top + aRect.height / 2 - ovRect.top - HAND_TOP_ANCHOR * x}px`
+    st.transformOrigin = "center top"
+    st.transformBox = "fill-box"
+    st.transform = `scaleX(${HAND_EXTRA_SCALE_X})`
+  }
+
+  // 覆盖层：挂载时加载 hand.svg 模板并克隆注入，随后定位 + 摆当前姿势。
+  useEffect(() => {
+    let alive = true
+    void loadHandSvg().then((tpl) => {
+      if (!alive || !tpl || !handsRef.current) return
+      const svg = tpl.cloneNode(true) as SVGSVGElement
+      handsRef.current.replaceChildren(svg)
+      positionHands(svg)
+      applyPose(svg, poseGroupsFor(nextCharRef.current))
+    })
+    return () => { alive = false }
+    // 仅挂载时注入；姿势更新走下面那个 effect。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // 下一键变化 → 重摆姿势（哇学社 watch TypeingNextChar）。
+  useEffect(() => {
+    const svg = handsRef.current?.querySelector("svg")
+    if (svg) applyPose(svg, poseGroupsFor(nextChar))
+  }, [nextChar])
+
+  // 视口变化 → 下一帧重新定位（哇学社 resize 同款 rAF 节流）。
+  useEffect(() => {
+    const onResize = () => {
+      if (resizeRafRef.current) window.cancelAnimationFrame(resizeRafRef.current)
+      resizeRafRef.current = window.requestAnimationFrame(() => positionHands())
+    }
+    window.addEventListener("resize", onResize)
+    return () => {
+      window.removeEventListener("resize", onResize)
+      if (resizeRafRef.current) {
+        window.cancelAnimationFrame(resizeRafRef.current)
+        resizeRafRef.current = 0
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  /** 键帽状态类：下一键常亮紫（keyActive）+ 打错的键红闪（keyError）。 */
+  const keyStateClass = (cap: KeyCap): string => {
+    const cls: string[] = []
+    if (cap.key) {
+      const upper = cap.key.toUpperCase()
+      if (nextChar && upper === nextChar.toUpperCase()) cls.push("fg-key-active")
+      if (errorFlash && upper === errorFlash.key.toUpperCase()) cls.push("fg-key-error")
+    }
+    return cls.join(" ")
+  }
+
+  /** 打字行字符渲染：状态类 + 当前字符换光标线（空格/标点永不挂光标）。 */
+  const renderChar = ({ char, index }: { char: string; index: number }) => {
+    const st = statuses.get(index)
+    const isCursor = index === cursorCharIndex
+    const stateCls = st === 1 ? "fg-char-hit" : st === 2 ? "fg-char-miss" : "fg-char-future"
+    const isSpace = char === " "
+    return (
+      <span key={index} className="fg-char-cell">
+        <span className={`fg-char-item ${isSpace ? "fg-space-item" : stateCls}`}>
+          {isSpace ? "\u00A0" : char}
+        </span>
+        {isCursor ? <span className="fg-cursor" /> : <span className="fg-linegap" />}
+      </span>
+    )
+  }
+
+  return (
+    <div
+      className="fingering-practice"
+      data-pos={cursor}
+      data-mistakes={mistakes}
+      data-done={done || undefined}
+    >
+      {/* 目标句区：哇学社 .flex1 容器 + .line 打字行 */}
+      <div className="fg-type-area">
+        <div className="fg-line" aria-label={`要打字的英文句子：${text}`}>
+          {tokens.map((tok, ti) =>
+            tok.word ? (
+              <span key={ti} className="fg-word-group">{tok.chars.map(renderChar)}</span>
+            ) : (
+              <span key={ti} className="fg-space-group">{tok.chars.map(renderChar)}</span>
+            ),
+          )}
+        </div>
+      </div>
+
+      <div className="fg-kb-outer">
+        <div className="fg-keyboard-area" aria-hidden="true">
+          {/* 双手姿势覆盖层：hand.svg 在挂载时注入（见 loadHandSvg）。 */}
+          <div className="fg-hands" ref={handsRef} />
+          <div className="fg-keyboard" ref={kbRef}>
+            {KEYBOARD_ROWS.map((row, r) => (
+              <div key={r} className="fg-kb-row">
+                {row.map((cap, c) => {
+                  const cls = ["fg-key", keyStateClass(cap)].filter(Boolean).join(" ")
+                  return (
+                    <div key={c} className="fg-keyitem">
+                      <div
+                        className={cls}
+                        style={{ width: cap.w }}
+                        data-key={cap.key ? cap.key.toUpperCase() : undefined}
+                      >
+                        {cap.label ? <span className="fg-key-char">{cap.label.toUpperCase()}</span> : null}
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
