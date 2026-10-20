@@ -84,3 +84,30 @@ export function classifyTransferBatchStatus(
 
 /** 受理成功但批次状态未到终态时，写给用户的通知文案。 */
 export const AWAITING_CONFIRM_WITHDRAW_MESSAGE = "提现已受理，到账确认完成后会自动更新状态"
+
+export type WithdrawBatchState = "awaiting_confirm" | "uncertain" | null
+
+/**
+ * 提现单据在 processing 下的子状态（纯展示派生，不参与任何资金判断）。
+ *
+ * 数据库里「批次已受理待确认」与「转账结果未知」都表现为 status='processing'，
+ * 只能靠 wx_transfer_id / fail_reason 区分：
+ *   · awaiting_confirm —— 转账接口 2xx 且已写回微信流水号、没有失败原因：
+ *     微信已受理批次，等打款结果。大概率到账，但我们不说话（没有查单 API/回调）。
+ *   · uncertain        —— 其余一切 processing：落了失败原因的（含 UNCERTAIN），
+ *     以及连流水号都没有的遗留单。结果真的未知，需要登商户平台核对。
+ *
+ * 判据刻意是**结构性**的（有无单号、有无原因），不比对任何文案字面量——
+ * fail_reason 的文案可编辑，结构判据不漂移；uncertain 永远是兜底桶。
+ * 非 processing 返回 null：completed/failed/pending 不需要子状态。
+ */
+export function deriveWithdrawBatchState(
+  status: string | null | undefined,
+  wxTransferId: string | null | undefined,
+  failReason: string | null | undefined,
+): WithdrawBatchState {
+  if ((status ?? "").trim() !== "processing") return null
+  const hasTransferId = Boolean(wxTransferId && String(wxTransferId).trim())
+  const hasFailReason = Boolean(failReason && String(failReason).trim())
+  return hasTransferId && !hasFailReason ? "awaiting_confirm" : "uncertain"
+}

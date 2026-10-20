@@ -11,7 +11,12 @@ import { describe, it, expect } from "vitest"
 import fs from "node:fs"
 import path from "node:path"
 import { WechatPayError } from "@/lib/wechat-pay"
-import { classifyTransferFailure, classifyTransferBatchStatus } from "@/lib/withdraw-safety"
+import {
+  classifyTransferFailure,
+  classifyTransferBatchStatus,
+  deriveWithdrawBatchState,
+  UNCERTAIN_WITHDRAW_REASON,
+} from "@/lib/withdraw-safety"
 
 const ROOT = process.cwd()
 const read = (p: string) => fs.readFileSync(path.join(ROOT, p), "utf8")
@@ -126,5 +131,46 @@ describe("提现路由的接线（只写判定不接线等于没做）", () => {
 
   it("前置守卫用 not_sent 标记（而不是裸 Error，否则会被当成结果未知）", () => {
     expect(src).toContain('new WechatPayError("微信支付未配置，请联系管理员", "not_sent")')
+  })
+})
+
+describe("deriveWithdrawBatchState：processing 的两种子状态", () => {
+  it("processing + 有微信流水号 + 无 failReason → 待微信确认", () => {
+    expect(deriveWithdrawBatchState("processing", "1000540001202610200", null)).toBe(
+      "awaiting_confirm",
+    )
+    // 空串原因同样视为「没有」——不阻断待确认判定
+    expect(deriveWithdrawBatchState("processing", "1000540001202610200", "")).toBe(
+      "awaiting_confirm",
+    )
+  })
+
+  it("processing + UNCERTAIN 原因 → 结果未知（带不带流水号都是）", () => {
+    expect(deriveWithdrawBatchState("processing", null, UNCERTAIN_WITHDRAW_REASON)).toBe(
+      "uncertain",
+    )
+    expect(deriveWithdrawBatchState("processing", "1000540001202610200", UNCERTAIN_WITHDRAW_REASON)).toBe(
+      "uncertain",
+    )
+  })
+
+  it("processing + 无单号无原因（遗留单）→ 结果未知（保守归侧）", () => {
+    expect(deriveWithdrawBatchState("processing", null, null)).toBe("uncertain")
+    expect(deriveWithdrawBatchState("processing", undefined, undefined)).toBe("uncertain")
+    // 空串/空白串视为「没有」
+    expect(deriveWithdrawBatchState("processing", "", "   ")).toBe("uncertain")
+  })
+
+  it("processing + 其他任意失败原因 → 结果未知（不匹配原因字面量，判据是结构性的）", () => {
+    expect(deriveWithdrawBatchState("processing", null, "余额不足")).toBe("uncertain")
+  })
+
+  it("终态/待发起 → null（无需子状态）", () => {
+    expect(deriveWithdrawBatchState("completed", "1000540001202610200", null)).toBe(null)
+    expect(deriveWithdrawBatchState("failed", null, "余额不足")).toBe(null)
+    expect(deriveWithdrawBatchState("pending", null, null)).toBe(null)
+    // status 是 DB enum（schema 里取值域固定小写），严格匹配小写 "processing"
+    // 是刻意的——大写输入只能来自脏数据，视为非 processing。别把这条当 bug「修」掉。
+    expect(deriveWithdrawBatchState("PROCESSING", "1000540001202610200", null)).toBe(null)
   })
 })
