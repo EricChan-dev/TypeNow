@@ -86,7 +86,7 @@ describe("伙伴端提现 toast：awaitingConfirm 分支", () => {
     expect(src).toContain("d.message")
     // fallback 文案必须与 AWAITING_CONFIRM_WITHDRAW_MESSAGE 同口径，防止
     // 有人把 fallback 改成「提现成功」一类谎报（服务端漏发 message 时兜底）
-    expect(src).toContain("提现已受理，到账确认完成后会自动更新状态")
+    expect(src).toContain("提现已受理，平台确认到账后提现记录会更新，请勿重复申请")
   })
 
   it("toast.success 只剩「已确认到账」分支可用（源码顺序：info 分支在前）", () => {

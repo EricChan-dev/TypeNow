@@ -158,3 +158,23 @@ describe("dispose 接口：结构与资金安全", () => {
     expect(src).toContain("处置失败，请人工核对后重试")
   })
 })
+
+describe("文案对齐：不再谎报「自动更新」", () => {
+  it("常量已改为平台确认口径", () => {
+    const src = stripComments(read("src/lib/withdraw-safety.ts"))
+    expect(src).toContain(
+      'export const AWAITING_CONFIRM_WITHDRAW_MESSAGE = "提现已受理，平台确认到账后提现记录会更新，请勿重复申请"',
+    )
+  })
+
+  it("伙伴端 fallback 字面量与常量同口径", () => {
+    const src = stripComments(read("src/app/home/partner/PartnerDashboard.tsx"))
+    expect(src).toContain("提现已受理，平台确认到账后提现记录会更新，请勿重复申请")
+    expect(src).not.toContain("会自动更新状态")
+  })
+
+  it("withdraw-batch-display 测试断言同步", () => {
+    const src = stripComments(read("src/__tests__/withdraw-batch-display.test.ts"))
+    expect(src).toContain("提现已受理，平台确认到账后提现记录会更新，请勿重复申请")
+  })
+})

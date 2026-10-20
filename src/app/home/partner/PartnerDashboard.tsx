@@ -270,7 +270,7 @@ export default function PartnerDashboard() {
       // 批次已被微信受理但结果未定（awaitingConfirm）说服务端给的文案，
       // 绝不谎报「已到账」——受理 ≠ 到账，判据见 src/lib/withdraw-safety.ts。
       if (d.awaitingConfirm) {
-        toast.info(d.message || "提现已受理，到账确认完成后会自动更新状态")
+        toast.info(d.message || "提现已受理，平台确认到账后提现记录会更新，请勿重复申请")
       } else {
         toast.success(`提现成功！${fmt(amount)} 已转入微信零钱`)
       }

@@ -83,7 +83,7 @@ export function classifyTransferBatchStatus(
 }
 
 /** 受理成功但批次状态未到终态时，写给用户的通知文案。 */
-export const AWAITING_CONFIRM_WITHDRAW_MESSAGE = "提现已受理，到账确认完成后会自动更新状态"
+export const AWAITING_CONFIRM_WITHDRAW_MESSAGE = "提现已受理，平台确认到账后提现记录会更新，请勿重复申请"
 
 /** admin 资金处置动作（批次 B）：对 processing 单子给出的两种人工结论。 */
 export type DisposeAction = "confirm_paid" | "confirm_unpaid"

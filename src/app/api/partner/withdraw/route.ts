@@ -409,7 +409,7 @@ export async function POST(request: Request) {
       userId: session.userId,
       kind: "withdraw_review",
       title: "提现已受理，待确认到账",
-      body: `本次提现 ${fmtFen(payableFen)} 已由微信受理（批次状态：${batchStatus || "未知"}），确认到账后状态会自动更新，请勿重复申请。`,
+      body: `本次提现 ${fmtFen(payableFen)} 已由微信受理（批次状态：${batchStatus || "未知"}），平台确认到账后提现记录会更新，请勿重复申请。`,
       link: "/home/partner",
     })
     return NextResponse.json({
