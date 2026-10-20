@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from "react"
 import { List, useTable } from "@refinedev/antd"
-import { useUpdate } from "@refinedev/core"
-import { Alert, Button, Input, Select, Space, Table, Tag, Tooltip, Typography, message } from "antd"
+import { useInvalidate, useUpdate } from "@refinedev/core"
+import { Alert, Button, Input, Modal, Radio, Select, Space, Table, Tag, Tooltip, Typography, message } from "antd"
 import { formatAdminTime } from "@/lib/admin-time"
 import type { WithdrawBatchState } from "@/lib/withdraw-safety"
 
@@ -20,6 +20,7 @@ import type { WithdrawBatchState } from "@/lib/withdraw-safety"
 
 interface WithdrawalRow {
   id: string
+  partnerId: string
   amount: number
   status: "pending" | "processing" | "completed" | "failed"
   failReason: string | null
@@ -101,6 +102,49 @@ export default function WithdrawalsList() {
     const next = (filters ?? []).filter((f) => !("field" in f && f.field === field))
     if (value) next.push({ field, operator: "eq", value } as never)
     setFilters(next, "replace")
+  }
+
+  const invalidate = useInvalidate()
+
+  // 资金处置（批次 B）：processing 单子的人工收口入口
+  const [disposeRow, setDisposeRow] = useState<WithdrawalRow | null>(null)
+  const [disposeAction, setDisposeAction] = useState<"confirm_paid" | "confirm_unpaid">("confirm_paid")
+  const [disposeNote, setDisposeNote] = useState("")
+  const [disposing, setDisposing] = useState(false)
+
+  const openDispose = (row: WithdrawalRow, action: "confirm_paid" | "confirm_unpaid") => {
+    setDisposeRow(row)
+    setDisposeAction(action)
+    setDisposeNote(action === "confirm_paid" ? "已到账" : "")
+  }
+
+  const submitDispose = async () => {
+    if (!disposeRow) return
+    // 前端必填拦截（后端 canDispose 422 是第二重）
+    if (disposeAction === "confirm_unpaid" && !disposeNote.trim()) {
+      messageApi.warning("请填写未打款的处理依据（必填）")
+      return
+    }
+    setDisposing(true)
+    try {
+      const res = await fetch(`/api/admin/withdrawals/${disposeRow.id}/dispose`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: disposeAction, note: disposeNote }),
+      })
+      const d = (await res.json().catch(() => ({}))) as { error?: string }
+      if (!res.ok) {
+        messageApi.error(d.error || "处置失败，请刷新后重试")
+        return
+      }
+      messageApi.success(disposeAction === "confirm_paid" ? "已确认到账，单子已更新为已到账" : "已确认未打款，佣金已退回可提现")
+      setDisposeRow(null)
+      invalidate({ resource: "withdrawals", invalidates: ["list"] })
+    } catch (e) {
+      messageApi.error(e instanceof Error ? e.message : "处置失败，请刷新后重试")
+    } finally {
+      setDisposing(false)
+    }
   }
 
   const mark = async (row: WithdrawalRow, handled: boolean, note?: string) => {
@@ -266,9 +310,19 @@ export default function WithdrawalsList() {
           <Table.Column
             title="操作"
             fixed="right"
-            width={130}
+            width={280}
             render={(_, row: WithdrawalRow) => (
               <Space>
+                {row.status === "processing" && (
+                  <>
+                    <Button size="small" type="primary" onClick={() => openDispose(row, "confirm_paid")}>
+                      确认到账
+                    </Button>
+                    <Button size="small" danger onClick={() => openDispose(row, "confirm_unpaid")}>
+                      确认未打款
+                    </Button>
+                  </>
+                )}
                 {row.handledAt ? (
                   <Button size="small" onClick={() => mark(row, false)}>
                     撤销标记
@@ -294,6 +348,54 @@ export default function WithdrawalsList() {
           />
         </Table>
       </List>
+      <Modal
+        title="提现资金处置"
+        open={disposeRow !== null}
+        onCancel={() => {
+          if (disposing) return
+          setDisposeRow(null)
+        }}
+        onOk={() => void submitDispose()}
+        confirmLoading={disposing}
+        okText={disposeAction === "confirm_paid" ? "确认到账" : "确认未打款"}
+        okButtonProps={disposeAction === "confirm_unpaid" ? { danger: true } : undefined}
+        destroyOnHidden
+      >
+        {disposeRow && (
+          <Space direction="vertical" style={{ width: "100%" }} size="middle">
+            <div>
+              <div>单号：{disposeRow.partnerTradeNo ?? "—"}</div>
+              <div>金额：{yuan(disposeRow.amount)}</div>
+              <div>伙伴：{disposeRow.partnerName ?? disposeRow.partnerId}</div>
+            </div>
+            {disposeRow.batchState === "uncertain" && (
+              <Alert
+                type="warning"
+                showIcon
+                message="该单转账结果未知。请先到微信商户平台按批次号查单，再选择处置结论。"
+              />
+            )}
+            <Radio.Group
+              value={disposeAction}
+              onChange={(e) => {
+                setDisposeAction(e.target.value as typeof disposeAction)
+                setDisposeNote(e.target.value === "confirm_paid" ? "已到账" : "")
+              }}
+            >
+              <Radio value="confirm_paid">确认到账（微信已打款成功）</Radio>
+              <Radio value="confirm_unpaid">确认未打款（回滚佣金）</Radio>
+            </Radio.Group>
+            {disposeAction === "confirm_unpaid" && (
+              <Input.TextArea
+                rows={3}
+                value={disposeNote}
+                onChange={(e) => setDisposeNote(e.target.value)}
+                placeholder="未打款的处理依据（必填）"
+              />
+            )}
+          </Space>
+        )}
+      </Modal>
     </>
   )
 }

@@ -178,3 +178,28 @@ describe("文案对齐：不再谎报「自动更新」", () => {
     expect(src).toContain("提现已受理，平台确认到账后提现记录会更新，请勿重复申请")
   })
 })
+
+describe("admin 页资金处置入口", () => {
+  const src = stripComments(read("src/app/admin/withdrawals/page.tsx"))
+
+  it("processing 行有确认到账/确认未打款两个入口，走 dispose 接口", () => {
+    expect(src).toContain("openDispose(row, \"confirm_paid\")")
+    expect(src).toContain("openDispose(row, \"confirm_unpaid\")")
+    expect(src).toContain("/dispose`")
+    // 入口红线：只对 processing 行出现（completed/failed/pending 不出处置按钮）
+    expect(src).toContain('{row.status === "processing" && (')
+    expect(src).toContain("width={280}")
+  })
+
+  it("处置 Modal：uncertain 行带查单警示，未打款备注必填占位", () => {
+    expect(src).toContain("请先到微信商户平台按批次号查单，再选择处置结论")
+    expect(src).toContain("未打款的处理依据（必填）")
+    expect(src).toContain("destroyOnHidden")
+    // 前端空备注拦截（后端 canDispose 422 为第二重）
+    expect(src).toContain('!disposeNote.trim()')
+  })
+
+  it("提交后 invalidate 列表", () => {
+    expect(src).toContain('invalidate({ resource: "withdrawals", invalidates: ["list"] })')
+  })
+})
