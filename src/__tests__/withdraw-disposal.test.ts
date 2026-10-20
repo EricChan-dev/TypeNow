@@ -113,3 +113,48 @@ describe("withdraw 路由预落单持久化佣金占用", () => {
     expect(head).toContain("claimedCommissionIds: JSON.stringify(claimedIds)")
   })
 })
+
+describe("dispose 接口：结构与资金安全", () => {
+  const src = stripComments(
+    read("src/app/api/admin/withdrawals/[id]/dispose/route.ts"),
+  )
+
+  it("POST + requireAdmin + 只接受两种 action", () => {
+    expect(src).toContain("export async function POST")
+    expect(src).toContain("requireAdmin()")
+    expect(src).toContain('"confirm_paid"')
+    expect(src).toContain('"confirm_unpaid"')
+  })
+
+  it("事务内 FOR UPDATE 行锁 + 条件更新受 affectedRows 保护", () => {
+    // drizzle 的行锁 API 是小写 .for("update")（与 withdraw 路由 claim 事务同款）；
+    // 大写 "FOR UPDATE" 只存在于注释里、会被 stripComments 剥掉，故断言 API 本形
+    expect(src).toContain('.for("update")')
+    expect(src).toContain("affectedRows")
+    // 条件更新守卫在 TS 源码里是 drizzle eq() 双引号形；计划里的 SQL 单引号形不会出现
+    expect(src).toContain('status, "processing")')
+  })
+
+  it("未打款回滚精确到 claimedIds，且撤销欠款抵扣", () => {
+    expect(src).toContain("inArray(partnerCommissions.id, claimedIds)")
+    expect(src).toContain("settledWithdrawalId: null")
+    // 回滚完整性守卫：恢复行数 ≠ 期望占用数必须整体回滚（最关键的资金
+    // 守卫，漏钉则误删后 CI 不红——审查变异实验证实）
+    expect(src).toContain("affectedRows(restored) !== claimedIds.length")
+  })
+
+  it("通知在事务提交之后才发", () => {
+    // 仓内惯例：db 判空后收拢为非空局部量 database 再开事务（withdraw 路由同款）；
+    // 计划写的 "await tx.transaction" 把外层连接与回调内的 tx 混写了
+    expect(src.indexOf("await database.transaction")).toBeGreaterThanOrEqual(0)
+    // 「提交之后」用事务后 catch 里的 500 文案做分界：500 文案只存在于
+    // try/catch（事务调用）之后、首个 pushNotice 之前；若有人把通知挪进
+    // 事务回调，此断言即红（只比 transaction 下标大钉不住回调体）
+    expect(src.indexOf("pushNotice(")).toBeGreaterThan(src.indexOf("处置失败，请人工核对后重试"))
+  })
+
+  it("事务失败打 CRITICAL 日志并回 500", () => {
+    expect(src).toContain("CRITICAL")
+    expect(src).toContain("处置失败，请人工核对后重试")
+  })
+})
