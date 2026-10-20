@@ -2,9 +2,9 @@
 // 自由练习排序与单元状态（批次 C）、句子词元数据兜底（由 session 路由迁入）。
 // 调度口径与 db/migrations/00034_study_plans.sql 文件头一致；时间用 JS Date 计算，
 // 与 src/app/api/review/complete/route.ts:62 的既有约定相同。
-import { and, asc, eq, isNotNull } from "drizzle-orm"
+import { and, asc, eq, inArray, isNotNull } from "drizzle-orm"
 import { db } from "@/lib/db"
-import { lessons, sentences } from "@/lib/db/schema"
+import { lessons, sentences, wordDictionaryCache } from "@/lib/db/schema"
 import { wrapPhonetic } from "@/lib/dict-display"
 
 /** sentences.words[].phonetic 的历史两形态（schema.ts words 列注释：{uk,us} 对象 | 字符串 | null） */
@@ -168,6 +168,55 @@ export async function metaFromCourseSentences(
     }
   }
   return out
+}
+
+/** 三层兜底取释义：缓存 →（unit 模式现算的）句内 JSON → 课程句子扫描。
+ * 由 session 路由迁入（批次 C）：生词本路由共用同一条兜底链，不在两处各留副本。
+ * preMeta 允许传空 Map——调用方没有现算元数据时，缓存/句子扫描自己补全。 */
+export async function enrich(
+  courseId: string,
+  tokens: string[],
+  preMeta: Map<string, WordMeta>
+): Promise<Array<{ word: string; phonetic: { us: string; uk: string }; translation: string | null }>> {
+  const merged = new Map<string, WordMeta>()
+  for (const t of tokens) {
+    const base = preMeta.get(t)
+    merged.set(t, base ?? { us: "", uk: "", translation: null })
+  }
+  const missing = tokens.filter((t) => !merged.get(t)!.translation)
+
+  if (missing.length > 0) {
+    const cacheRows = await db!
+      .select({
+        word: wordDictionaryCache.word,
+        phonetic: wordDictionaryCache.phonetic,
+        phoneticUk: wordDictionaryCache.phoneticUk,
+        translations: wordDictionaryCache.translations,
+      })
+      .from(wordDictionaryCache)
+      .where(inArray(wordDictionaryCache.word, missing))
+    for (const row of cacheRows) {
+      const cur = merged.get(row.word)!
+      if (row.phonetic && !cur.us) cur.us = wrapPhonetic(row.phonetic)
+      if (row.phoneticUk && !cur.uk) cur.uk = wrapPhonetic(row.phoneticUk)
+      if (!cur.translation) cur.translation = row.translations[0] ?? null
+    }
+    const stillMissing = tokens.filter((t) => !merged.get(t)!.translation)
+    if (stillMissing.length > 0) {
+      const fromSentences = await metaFromCourseSentences(courseId, stillMissing)
+      for (const [token, m] of fromSentences) {
+        const cur = merged.get(token)!
+        if (!cur.us && m.us) cur.us = m.us
+        if (!cur.uk && m.uk) cur.uk = m.uk
+        if (!cur.translation && m.translation) cur.translation = m.translation
+      }
+    }
+  }
+
+  return tokens.map((word) => {
+    const m = merged.get(word)!
+    return { word, phonetic: { us: m.us, uk: m.uk }, translation: m.translation }
+  })
 }
 
 // ─── 自由练习排序（批次 C：weak / textbook / random 三序） ────────────────────

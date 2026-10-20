@@ -10,11 +10,10 @@ import {
   sentences,
   studyPlanWords,
   studyPlans,
-  wordDictionaryCache,
 } from "@/lib/db/schema"
-import { and, asc, eq, gt, inArray, isNotNull, isNull, lte, sql } from "drizzle-orm"
+import { and, asc, eq, gt, isNotNull, isNull, lte, sql } from "drizzle-orm"
 import {
-  metaFromCourseSentences,
+  enrich,
   normalizeWordToken,
   phoneticPair,
   resolveFreeOrder,
@@ -22,7 +21,6 @@ import {
   type SentenceWordsRow,
   type WordMeta,
 } from "@/lib/study-plan"
-import { wrapPhonetic } from "@/lib/dict-display"
 
 const UNIT_BATCH = 15
 const REVIEW_BATCH = 20
@@ -268,49 +266,3 @@ export async function GET(request: NextRequest) {
   })
 }
 
-/** 三层兜底取释义：缓存 →（unit 模式现算的）句内 JSON → 课程句子扫描。 */
-async function enrich(
-  courseId: string,
-  tokens: string[],
-  preMeta: Map<string, WordMeta>
-): Promise<Array<{ word: string; phonetic: { us: string; uk: string }; translation: string | null }>> {
-  const merged = new Map<string, WordMeta>()
-  for (const t of tokens) {
-    const base = preMeta.get(t)
-    merged.set(t, base ?? { us: "", uk: "", translation: null })
-  }
-  const missing = tokens.filter((t) => !merged.get(t)!.translation)
-
-  if (missing.length > 0) {
-    const cacheRows = await db!
-      .select({
-        word: wordDictionaryCache.word,
-        phonetic: wordDictionaryCache.phonetic,
-        phoneticUk: wordDictionaryCache.phoneticUk,
-        translations: wordDictionaryCache.translations,
-      })
-      .from(wordDictionaryCache)
-      .where(inArray(wordDictionaryCache.word, missing))
-    for (const row of cacheRows) {
-      const cur = merged.get(row.word)!
-      if (row.phonetic && !cur.us) cur.us = wrapPhonetic(row.phonetic)
-      if (row.phoneticUk && !cur.uk) cur.uk = wrapPhonetic(row.phoneticUk)
-      if (!cur.translation) cur.translation = row.translations[0] ?? null
-    }
-    const stillMissing = tokens.filter((t) => !merged.get(t)!.translation)
-    if (stillMissing.length > 0) {
-      const fromSentences = await metaFromCourseSentences(courseId, stillMissing)
-      for (const [token, m] of fromSentences) {
-        const cur = merged.get(token)!
-        if (!cur.us && m.us) cur.us = m.us
-        if (!cur.uk && m.uk) cur.uk = m.uk
-        if (!cur.translation && m.translation) cur.translation = m.translation
-      }
-    }
-  }
-
-  return tokens.map((word) => {
-    const m = merged.get(word)!
-    return { word, phonetic: { us: m.us, uk: m.uk }, translation: m.translation }
-  })
-}
