@@ -222,9 +222,11 @@ describe("moveStatement 生成参数化 UPDATE", () => {
     expect(params[3]).toBe(nasty)
   })
 
-  it("参数只能是字符串或 null", () => {
-    const { params } = moveStatement(move())
-    expect(params.every((p) => p === null || typeof p === "string")).toBe(true)
+  it("提取出的占位符数量与参数数量一致（漏配参数会在此暴露）", () => {
+    const { sql, params } = moveStatement(move())
+
+    expect(sql.match(/\?/g) ?? []).toHaveLength(params.length)
+    expect(sql.match(/\?/g) ?? []).toHaveLength(6)
   })
 })
 
