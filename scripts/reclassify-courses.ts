@@ -89,6 +89,17 @@ const fmt = (v: string | null) => (v === null ? "NULL" : JSON.stringify(v))
 /** MySQL 的 `<=>` 语义：两边的 null 视为相等。JS 侧复核必须用同一口径。 */
 const same = (a: string | null, b: string | null) => (a ?? null) === (b ?? null)
 
+/** 非空字符串才返回其值，否则返回 null（用于校验不可信输入）。 */
+function str(v: unknown): string | null {
+  return typeof v === "string" && v.trim() !== "" ? v : null
+}
+
+/** 返回 string / null 表示合法；undefined 表示非法（既非字符串也非 null）。 */
+function nullableStr(v: unknown): string | null | undefined {
+  if (v === null || v === undefined) return null
+  return typeof v === "string" ? v : undefined
+}
+
 const SELECT_ROW_BY_ID =
   "SELECT id, title, category_key, sub_category_key, is_published, deleted_at FROM courses WHERE id = ?"
 
@@ -268,8 +279,12 @@ function timestamp(): string {
  * （同一秒内重复执行会因此失败，这正是我们要的效果）。
  */
 function writeBackup(dir: string, input: string, moves: CourseMove[], verdicts: Verdict[]): { file: string; rows: BackupRow[] } {
+  // 备份范围必须是**超集**：只要预览判定为「已在目标分类」以外的行都进备份。
+  // 原因是预览分类与事务内复核之间隔着一段时间，期间并发写可能把某行从 conflict/already
+  // 翻成 update；那一行会被真正 UPDATE，却不在按预览结果裁剪过的备份里，事后无法回滚。
+  // 多备的行若最终没被写入，--rollback 时会因 `<=>` 保护条件匹配不上而自然跳过，无副作用。
   const backupRows: BackupRow[] = moves
-    .filter((_, i) => verdicts[i].status === "update")
+    .filter((_, i) => verdicts[i].status !== "already")
     .map((m) => ({
       id: m.id,
       title: m.title,
@@ -297,6 +312,31 @@ function writeBackup(dir: string, input: string, moves: CourseMove[], verdicts: 
   return { file, rows: backupRows }
 }
 
+/**
+ * 回滚前把「即将被回滚的那批行」当前值落盘。
+ *
+ * 为什么需要：--rollback 本身也会改数据，但它默认不留痕。如果操作者选错了备份文件，
+ * 或者回滚后才发现需要再回滚回去，没有这份快照就只能依赖更早的备份兜底。
+ * 同样用 `wx` 独占创建，同名（同秒）不覆盖。
+ */
+function writeRollbackSnapshot(dir: string, rowsToRollback: BackupRow[]): string {
+  fs.mkdirSync(dir, { recursive: true })
+  const file = path.join(dir, `course-reclassification-rollback-${timestamp()}.json`)
+  const body = {
+    kind: "course-reclassification-rollback",
+    createdAt: new Date().toISOString(),
+    note: "回滚前的状态快照：记录每行在回滚前的目标分类值，便于对账或反向恢复",
+    rows: rowsToRollback.map((r) => ({
+      id: r.id,
+      title: r.title,
+      beforeRollback: { category: r.toCategory, subCategory: r.toSubCategory },
+      afterRollback: { category: r.fromCategory, subCategory: r.fromSubCategory },
+    })),
+  }
+  fs.writeFileSync(file, `${JSON.stringify(body, null, 2)}\n`, { flag: "wx" })
+  return file
+}
+
 async function runApply(c: Connection, moves: CourseMove[], args: Args) {
   const before = await countLiveCourses(c)
   console.log(`\n事务前：全部课程（deleted_at IS NULL）${N(before)} 门`)
@@ -307,7 +347,8 @@ async function runApply(c: Connection, moves: CourseMove[], args: Args) {
 
   P("写时间戳备份（独占创建）")
   const { file, rows: backupRows } = writeBackup(args.backupDir, args.input, moves, verdicts)
-  console.log(`   备份 ${N(backupRows.length)} 行（将被修改行的原始分类与目标分类）→ ${file}`)
+  console.log(`   备份 ${N(backupRows.length)} 行（待迁移行的原始分类与目标分类）→ ${file}`)
+  const backedUp = new Set(backupRows.map((r) => r.id))
 
   const conflictsAtPreview = verdicts.filter((v) => v.status === "conflict").length
   if (conflictsAtPreview > 0) {
@@ -331,6 +372,12 @@ async function runApply(c: Connection, moves: CourseMove[], args: Args) {
       }
       if (verdict.status === "conflict") {
         throw new Error(`第 ${i + 1} 条校验不通过（id=${move.id}）：${verdict.reason}`)
+      }
+      // 兜底断言：即将写入的行必须在备份里。备份是按预览结果生成的超集，正常情况下必然成立；
+      // 若这里失败，说明预览与事务内复核之间发生了我们没有预料的状态漂移，
+      // 与其写下一行无法回滚的数据，不如整笔回滚。
+      if (!backedUp.has(move.id)) {
+        throw new Error(`第 ${i + 1} 条（id=${move.id}）不在备份范围内，拒绝写入以免无法回滚，整笔回滚`)
       }
       const { sql, params } = moveStatement(move)
       const [res] = await c.execute(sql, params)
@@ -376,7 +423,7 @@ async function runApply(c: Connection, moves: CourseMove[], args: Args) {
   console.log(`   回滚命令：npx tsx scripts/reclassify-courses.ts --rollback ${file}`)
 }
 
-async function runRollback(c: Connection, file: string) {
+async function runRollback(c: Connection, file: string, backupDir: string) {
   if (!fs.existsSync(file)) throw new Error(`备份文件不存在：${file}`)
   let parsed: unknown
   try {
@@ -388,15 +435,42 @@ async function runRollback(c: Connection, file: string) {
   if (backup.kind !== "course-reclassification" || !Array.isArray(backup.rows)) {
     throw new Error("不是本迁移的备份文件（缺少 kind=course-reclassification 或 rows 数组），拒绝回滚")
   }
+  // 逐行校验：备份文件是磁盘上的不可信输入（可能被手改、或来自旧版本格式）。
+  // 尤其 toCategory 若缺失会变成 `<=> NULL`，恰好匹配「原分类为 NULL」的行并把它改写 —— 
+  // 回滚路径改错数据比不回滚更糟，所以这里必须校验而非直接断言类型。
+  const rollbackRows = backup.rows.map((raw, i) => {
+    const at = `第 ${i + 1} 行`
+    if (typeof raw !== "object" || raw === null) throw new Error(`备份文件 ${at} 不是对象，拒绝回滚`)
+    const r = raw as Record<string, unknown>
+    const id = str(r.id)
+    const title = str(r.title)
+    // toCategory/toSubCategory 是回滚的「保护当前值」guard 值，缺失会让 guard 失效，必须是字符串。
+    const toCategory = str(r.toCategory)
+    const toSubCategory = str(r.toSubCategory)
+    if (!id) throw new Error(`备份文件 ${at} 缺少 id，拒绝回滚`)
+    if (!title) throw new Error(`备份文件 ${at}（id=${id}）缺少 title，拒绝回滚`)
+    if (!toCategory) throw new Error(`备份文件 ${at}（id=${id}）缺少 toCategory，拒绝回滚`)
+    if (!toSubCategory) throw new Error(`备份文件 ${at}（id=${id}）缺少 toSubCategory，拒绝回滚`)
+    const fromCategory = nullableStr(r.fromCategory)
+    const fromSubCategory = nullableStr(r.fromSubCategory)
+    if (fromCategory === undefined || fromSubCategory === undefined) {
+      throw new Error(`备份文件 ${at}（id=${id}）的 fromCategory/fromSubCategory 既不是字符串也不是 null，拒绝回滚`)
+    }
+    return { id, title, fromCategory, fromSubCategory, toCategory, toSubCategory }
+  })
 
   const before = await countLiveCourses(c)
-  console.log(`\n回滚来源 ${file}（备份于 ${backup.createdAt ?? "?"}，共 ${N(backup.rows.length)} 行）`)
+  console.log(`\n回滚来源 ${file}（备份于 ${backup.createdAt ?? "?"}，共 ${N(rollbackRows.length)} 行）`)
+  P("写回滚前快照（独占创建，供二次回滚/对账）")
+  const snapshot = writeRollbackSnapshot(backupDir, rollbackRows)
+  console.log(`   回滚前快照 → ${snapshot}`)
   P("开始回滚（单事务）")
   await c.beginTransaction()
   let restored = 0
   let kept = 0
+  let missing = 0
   try {
-    for (const r of backup.rows) {
+    for (const r of rollbackRows) {
       // WHERE 上的两个 guard 是「保护当前值」的关键：只有当该行当前分类**仍等于
       // 迁移时写入的目标**才回退；迁移之后有人工调整过（当前值 ≠ 目标）就原样保留。
       const [res] = await c.execute(
@@ -409,15 +483,29 @@ async function runRollback(c: Connection, file: string) {
         console.log(
           `   ↩ ${r.id} ${fmt(r.toCategory)}/${fmt(r.toSubCategory)} → ${fmt(r.fromCategory)}/${fmt(r.fromSubCategory)}  ${JSON.stringify(r.title)}`,
         )
+        continue
+      }
+      // affectedRows=0 有两种完全不同的成因，必须查一次才能区分，否则日志会误导操作者。
+      const row = (await rows<CourseRow>(c, SELECT_ROW_BY_ID, [r.id]))[0]
+      if (!row) {
+        missing++
+        console.log(`   · 跳过 ${r.id} ${JSON.stringify(r.title)}：库中已无此课程（可能已被删除），无处可回退`)
       } else {
         kept++
-        console.log(`   · 跳过 ${r.id} ${JSON.stringify(r.title)}：当前分类已不等于迁移目标，疑似人工调整，不覆盖`)
+        console.log(
+          `   · 跳过 ${r.id} ${JSON.stringify(r.title)}：当前分类 ${fmt(row.category_key)}/${fmt(row.sub_category_key)}` +
+            ` 已不等于迁移目标 ${fmt(r.toCategory)}/${fmt(r.toSubCategory)}，疑似人工调整，不覆盖`,
+        )
       }
     }
     const inside = await countLiveCourses(c)
     if (inside !== before) throw new Error(`课程总数变化：回滚前 ${before} → 回滚中 ${inside}，整笔回滚`)
     await c.commit()
-    console.log(`   提交完成 · 恢复 ${N(restored)} 条 · 保留人工调整 ${N(kept)} 条`)
+    console.log(`   提交完成 · 恢复 ${N(restored)} 条 · 保留人工调整 ${N(kept)} 条 · 已不存在 ${N(missing)} 条`)
+    if (restored === 0) {
+      console.warn(`   ! 本次没有回退任何行，数据库未被修改；请确认备份文件是否选错（预览：先不加 --rollback 跑一次）`)
+      process.exitCode = 1
+    }
   } catch (e) {
     await c.rollback()
     console.error(`   已回滚：${e instanceof Error ? e.message : String(e)}`)
@@ -436,7 +524,7 @@ async function main() {
     const c = await createConnection(dbUrl())
     try {
       console.log(`目标库 ${maskUrl(dbUrl())}`)
-      await runRollback(c, args.rollback)
+      await runRollback(c, args.rollback, args.backupDir)
     } finally {
       await c.end()
     }

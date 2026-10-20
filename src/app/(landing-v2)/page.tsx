@@ -315,8 +315,9 @@ export default function LandingV2Page() {
               </div>
             </div>
 
-            {/* 四个大类：标签直接来自 COURSE_CATEGORIES（分类改了这里跟着变），
-                课程数来自同一时点的实测快照 */}
+            {/* 大类卡片：标签直接来自 COURSE_CATEGORIES（分类改了这里跟着变），
+                课程数来自同一时点的实测快照；快照里没有的大类显示「—」，
+                需在该大类真正有课后再补 byCategory 数值与 notes */}
             <div className="courses">
               {COURSE_CATEGORIES.filter((cat) => cat.key !== "all").map((cat) => {
                 const shown = cat.subCategories.slice(0, 6)
