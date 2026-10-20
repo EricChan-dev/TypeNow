@@ -19,10 +19,10 @@ import {
  */
 
 describe("practice-mode", () => {
- it("四种模式的取值", () => {
- // data-mode 依次是 dictation / puzzle / learning / speaking。
+ it("五种模式的取值", () => {
+ // data-mode 依次是 dictation / puzzle / learning / speaking / fingering。
     // 这些字符串会写进 practice_sessions.mode，漂移会让存量进度失效。
-    expect(PRACTICE_MODES).toEqual(["dictation", "puzzle", "learning", "speaking"])
+    expect(PRACTICE_MODES).toEqual(["dictation", "puzzle", "learning", "speaking", "fingering"])
     expect(DEFAULT_PRACTICE_MODE).toBe("dictation")
   })
 
@@ -32,15 +32,18 @@ describe("practice-mode", () => {
       puzzle: "拼图",
       learning: "学习",
       speaking: "口语",
+      fingering: "指法",
     })
     // 确认弹窗里用的是全称
     expect(PRACTICE_MODE_FULL_LABELS.dictation).toBe("听写模式")
     expect(PRACTICE_MODE_FULL_LABELS.speaking).toBe("口语模式")
+    expect(PRACTICE_MODE_FULL_LABELS.fingering).toBe("指法模式")
   })
 
-  it("isPracticeMode 只认四个合法值", () => {
+  it("isPracticeMode 只认五个合法值", () => {
     expect(isPracticeMode("dictation")).toBe(true)
     expect(isPracticeMode("speaking")).toBe(true)
+    expect(isPracticeMode("fingering")).toBe(true)
     expect(isPracticeMode("typing")).toBe(false)
     expect(isPracticeMode("")).toBe(false)
     expect(isPracticeMode(null)).toBe(false)

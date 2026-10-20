@@ -1,15 +1,15 @@
 /**
  * 练习模式的词汇表 —— 客户端与服务端共用同一份定义。
  *
- * 产品有四种模式，`data-mode` 分别是 dictation / puzzle / learning / speaking，
- * 下拉菜单里的名字依次是「听写 / 拼图 / 学习 / 口语」。这里统一收口取值，
- * 因为 `practice_sessions.mode` 这一列要把它们存下来，取值一旦漂移，
+ * 产品有五种模式，`data-mode` 分别是 dictation / puzzle / learning / speaking /
+ * fingering，下拉菜单里的名字依次是「听写 / 拼图 / 学习 / 口语 / 指法」。这里统一
+ * 收口取值，因为 `practice_sessions.mode` 这一列要把它们存下来，取值一旦漂移，
  * 存量进度就会读不回来。
  *
  * 纯净模块：不 import 数据库、不 import React，服务端与浏览器端都能用。
  */
 
-export const PRACTICE_MODES = ["dictation", "puzzle", "learning", "speaking"] as const
+export const PRACTICE_MODES = ["dictation", "puzzle", "learning", "speaking", "fingering"] as const
 
 export type PracticeMode = (typeof PRACTICE_MODES)[number]
 
@@ -25,6 +25,7 @@ export const PRACTICE_MODE_LABELS: Record<PracticeMode, string> = {
   puzzle: "拼图",
   learning: "学习",
   speaking: "口语",
+  fingering: "指法",
 }
 
 /** 切换模式确认弹窗里用的全称（「听写模式」）。 */
@@ -33,6 +34,7 @@ export const PRACTICE_MODE_FULL_LABELS: Record<PracticeMode, string> = {
   puzzle: "拼图模式",
   learning: "学习模式",
   speaking: "口语模式",
+  fingering: "指法模式",
 }
 
 export function isPracticeMode(value: unknown): value is PracticeMode {

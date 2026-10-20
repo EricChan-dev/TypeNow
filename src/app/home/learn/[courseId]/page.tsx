@@ -12,6 +12,9 @@ import "../practice-fonts.css"
 // 守卫，在壳内依然命中 mode-dropdown / mdt- / custom-modal 三族（见
 // ModeSwitcher.tsx 顶部注释），删掉下拉会退化成无样式裸按钮。
 import "../mode-switcher.css"
+// 指法练习（打字教练）的样式同理单独一份：手写族，不是抽取产物
+// （practice.css 是生成物不能手改），选择器收敛在 `.practice-shell` 下。
+import "../fingering-practice.css"
 
 export default async function LearnPage({
   params,
