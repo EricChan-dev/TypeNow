@@ -24,7 +24,7 @@ import {
   Users,
   XCircle,
 } from "lucide-react"
-import { resolveCourseCover } from "@/lib/course-cover"
+import { getCategoryLabel, resolveCourseCover } from "@/lib/course-cover"
 import { trackCourseOpen } from "@/lib/analytics"
 import { FREE_TRIAL_SENTENCES } from "@/lib/free-trial"
 import { modeStorageKey, resolvePracticeMode, type PracticeMode } from "@/lib/practice-mode"
@@ -333,6 +333,7 @@ export function CourseDetailClient({ courseId }: { courseId: string }) {
 
   const { course, stats, progress, viewer, lessons } = data
   const cover = resolveCourseCover(course)
+  const categoryLabel = getCategoryLabel(course.categoryKey, course.subCategoryKey)
   const currentLesson = lessons.find((l) => l.state === "current")
   const primaryLesson = currentLesson ?? lessons[0]
 
@@ -365,13 +366,35 @@ export function CourseDetailClient({ courseId }: { courseId: string }) {
                 /* eslint-disable-next-line @next/next/no-img-element */
                 <img src={cover.src} alt="" onError={() => setCoverFailed(true)} />
               ) : (
+                // 无图兜底与市场详情（store/CourseDetailClient）同口径：渐变 + 分类标签 + 标题，
+                // 不能只渲染一块空色块——标题右侧虽有 h2，但封面本身空着观感很差。
                 <div
                   style={{
                     background: cover.gradient,
                     aspectRatio: "16 / 9",
                     borderRadius: 10,
+                    display: "flex",
+                    flexDirection: "column",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    gap: 8,
+                    padding: 24,
+                    textAlign: "center",
                   }}
-                />
+                >
+                  <span
+                    style={{
+                      fontSize: 12,
+                      color: "rgba(255,255,255,0.85)",
+                      background: "rgba(0,0,0,0.18)",
+                      borderRadius: 999,
+                      padding: "2px 10px",
+                    }}
+                  >
+                    {categoryLabel}
+                  </span>
+                  <span style={{ fontSize: 16, fontWeight: 600, color: "#fff" }}>{course.title}</span>
+                </div>
               )}
             </div>
             <div className="text">
