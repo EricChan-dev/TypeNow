@@ -58,11 +58,18 @@ describe("admin 提现页面：子状态渲染", () => {
     expect(page).toContain("待微信确认")
     expect(page).toContain("待核对")
     // 子状态分支必须带 processing 门 + 落回 STATUS_META，不得给 uncertain
-    // 另立分支复制金标（DRY 护栏，仿 API 块的负向断言）
-    expect(page).toContain(
+    // 另立分支复制金标（DRY 护栏，仿 API 块的负向断言）。
+    // 护栏只圈状态列自身：处置 Modal（批次 B，规格 §7）合法使用
+    // disposeRow.batchState === "uncertain" 弹查单警示，不属于状态列。
+    const colStart = page.indexOf('title="状态"')
+    const colEnd = page.indexOf("<Table.Column", colStart)
+    expect(colStart).toBeGreaterThan(0)
+    expect(colEnd).toBeGreaterThan(colStart)
+    const statusCol = page.slice(colStart, colEnd)
+    expect(statusCol).toContain(
       'row.status === "processing" && row.batchState === "awaiting_confirm"',
     )
-    expect(page).not.toContain('=== "uncertain"')
+    expect(statusCol).not.toContain('=== "uncertain"')
   })
 
   it("「待微信确认」带预期管理文案（不承诺不存在的自动回填）", () => {
