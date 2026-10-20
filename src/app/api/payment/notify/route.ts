@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server"
 import { verifyNotifySignature, decryptNotifyResource, matchesWechatPayMerchant } from "@/lib/wechat-pay"
 import { activateSubscription } from "@/lib/subscription"
+import { activatePaidOrderSafely, awardInvitePurchaseSafely } from "@/lib/payment-activation"
 import { finalizeRefund } from "@/lib/refund"
 import { db } from "@/lib/db"
 import { paymentOrders, paymentRefunds } from "@/lib/db/schema"
 import { eq, and } from "drizzle-orm"
 import { affectedRows } from "@/lib/db/affected-rows"
-import { awardInvitePurchase } from "@/lib/auth/invite"
 
 /**
  * WeChat Pay v3 callback notification handler.
@@ -126,34 +126,42 @@ export async function POST(request: Request) {
       .where(and(eq(paymentOrders.id, existing.id), eq(paymentOrders.status, "pending")))
 
     if (affectedRows(updateResult) === 0) {
-      // 已支付，或已被其它并发回调抢先处理
+      // 订单已不是 pending：要么是并发/重复回调已处理过，要么是历史遗留的
+      // "已支付未开通"死单（此前轮询路径激活失败会把订单留在 paid，而这里
+      // 直接回 SUCCESS，死单永远无人补救）。
+      //
+      // activateSubscription 幂等（同订单只开通一次，重复调用会补齐用户权益
+      // 与佣金），这里重放一次即可自愈；失败则回 FAIL 让微信稍后重试。
+      // 注意：订单不回退 —— 钱确实收到了，留在 paid 是事实状态。
+      try {
+        await activateSubscription(existing.userId, existing.plan, existing.id, existing.amount)
+      } catch (err) {
+        console.error("[Notify] 已支付订单补偿激活失败，保持 paid 等待下次回调重试:", err)
+        return NextResponse.json({ code: "FAIL", message: "Activation failed" }, { status: 500 })
+      }
+      await awardInvitePurchaseSafely(existing.userId, existing.plan, "Notify")
       return NextResponse.json({ code: "SUCCESS", message: "OK" })
     }
 
-    try {
-      await activateSubscription(existing.userId, existing.plan, existing.id, existing.amount)
-    } catch (err) {
-      // 激活失败则回退为 pending，让微信的重试能重新激活。否则订单已经是
+    const outcome = await activatePaidOrderSafely({
+      userId: existing.userId,
+      orderId: existing.id,
+      plan: existing.plan,
+      amount: existing.amount,
+      logPrefix: "Notify",
+    })
+    if (outcome === "rolled_back") {
+      // 激活失败已回退 pending，让微信的重试能重新激活。否则订单已经是
       // paid，重试会在幂等分支被直接放行，永久留下"钱已收到但会员没开通"。
-      console.error("[Notify] 订阅激活失败，回退订单状态以便重试:", err)
-      await db
-        .update(paymentOrders)
-        .set({ status: "pending" })
-        .where(eq(paymentOrders.id, existing.id))
-        .catch(() => {
-          /* 回退失败需要人工介入 */
-        })
       return NextResponse.json({ code: "FAIL", message: "Activation failed" }, { status: 500 })
     }
 
     // 「邀请有礼」首购奖励：被邀请人首次购买时双方得会员天数。
     //
-    // 放在激活成功之后、且不 await 失败会中断主流程的写法：奖励是附加权益，
-    // 发不出去也不该让微信重试整笔回调（会员已经开通了，重试只会走幂等分支）。
-    // 幂等由 task_logs 的唯一键 (invite_purchase, ref_id) 保证，续费不会重复发。
-    await awardInvitePurchase(existing.userId, existing.plan).catch((err) => {
-      console.error("[Notify] 邀请首购奖励发放失败:", err)
-    })
+    // 放在激活成功之后：奖励是附加权益，发不出去也不该让微信重试整笔回调
+    // （会员已经开通了，重试只会走幂等分支）。幂等由 task_logs 的唯一键
+    // (invite_purchase, ref_id) 保证，续费不会重复发。
+    await awardInvitePurchaseSafely(existing.userId, existing.plan, "Notify")
 
     return NextResponse.json({ code: "SUCCESS", message: "OK" })
   } catch (err) {

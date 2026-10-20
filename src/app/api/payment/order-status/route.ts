@@ -4,7 +4,7 @@ import { paymentOrders } from "@/lib/db/schema"
 import { getSession } from "@/lib/auth/session"
 import { eq, and } from "drizzle-orm"
 import { queryOrder } from "@/lib/wechat-pay"
-import { activateSubscription } from "@/lib/subscription"
+import { activatePaidOrderSafely, awardInvitePurchaseSafely } from "@/lib/payment-activation"
 import { affectedRows } from "@/lib/db/affected-rows"
 import { expireStaleOrders } from "@/lib/expiry-sweep"
 
@@ -47,12 +47,21 @@ export async function GET(request: Request) {
             .where(and(eq(paymentOrders.id, order.id), eq(paymentOrders.status, "pending")))
 
           if (affectedRows(updateResult) > 0) {
-            await activateSubscription(
-              session.userId,
-              order.plan as "monthly" | "quarterly" | "yearly" | "partner",
-              order.id,
-              order.amount
-            )
+            // 激活失败会回退为 pending（与 notify 同一约定），让回调或下一次
+            // 轮询补开 —— 不能把订单留在 paid，否则没有任何路径能再补救。
+            const outcome = await activatePaidOrderSafely({
+              userId: session.userId,
+              orderId: order.id,
+              plan: order.plan as "monthly" | "quarterly" | "yearly" | "partner",
+              amount: order.amount,
+              logPrefix: "payment/order-status",
+            })
+            if (outcome === "rolled_back") {
+              // 回到待处理态：客户端继续轮询，后续轮询/回调会再次尝试激活
+              return NextResponse.json({ status: "pending", plan: order.plan })
+            }
+            // 首购奖励与 notify 对齐：轮询先到也不能漏发（幂等由 task_logs 唯一键保证）
+            await awardInvitePurchaseSafely(session.userId, order.plan, "payment/order-status")
             return NextResponse.json({ status: "paid", plan: order.plan })
           }
 
@@ -65,12 +74,10 @@ export async function GET(request: Request) {
           return NextResponse.json({ status: fresh?.status ?? "paid", plan: fresh?.plan ?? order.plan })
         }
       } catch (err) {
-        // 这个 catch 的初衷是「微信查单失败就沿用本地状态」，但它同时也罩住了
-        // activateSubscription（含**佣金写入**）—— 一旦佣金写失败，错误会在这里
-        // 被静默吞掉，而且被误记成"查单失败"。佣金是合作方的钱，必须留痕。
-        // 好消息是这条路径不是唯一保障：微信的支付回调必然会到，
-        // 而 activateSubscription 的幂等分支会补一次佣金写入。
-        console.error("[payment/order-status] 查单或开通失败（若为佣金错误，将由回调重试补上）:", err)
+        // 这个 catch 只兜「微信查单失败就沿用本地状态」的场景。激活失败不会
+        // 到这里 —— activatePaidOrderSafely 内部已回退 pending 并自带日志；
+        // 查单失败时订单仍是 pending，微信回调必然会到并补开。
+        console.error("[payment/order-status] 查单失败（沿用本地状态，等待回调）:", err)
       }
     }
 

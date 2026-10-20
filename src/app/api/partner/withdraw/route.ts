@@ -8,7 +8,9 @@ import { wechatTransferBatch, isWeChatPayConfigured, WechatPayError } from "@/li
 import {
   UNCERTAIN_WITHDRAW_MESSAGE,
   UNCERTAIN_WITHDRAW_REASON,
+  AWAITING_CONFIRM_WITHDRAW_MESSAGE,
   classifyTransferFailure,
+  classifyTransferBatchStatus,
 } from "@/lib/withdraw-safety"
 // 提现下限的单一来源在 lib/partner-rules：推广中心的进度提示
 // （「还差 ¥XX 可提现」）必须和这里的判定用同一个数，否则界面会承诺一个
@@ -236,9 +238,98 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "提现失败，请稍后重试" }, { status: 500 })
   }
 
+  /**
+   * Step 3 共用回滚：只恢复本次占用的佣金行（claimedIds），欠款抵扣一并撤销，
+   * 并把提现单落为 failed。预落单失败时补插 failed 单；预落单成功时按主键
+   * 覆盖为 failed —— 两条路径同一段代码，不会出现"有单没单"两种写法。
+   */
+  // db 已在 POST 顶部判空；这里收拢为非空局部量供下方闭包使用
+  // （TS 的类型窄化不会延续进箭头函数体）。
+  const database = db
+  const rollbackClaim = async (failReason: string): Promise<void> => {
+    try {
+      await database.transaction(async (tx) => {
+        // 必须限定 claimedIds：按 (partnerId, status='withdrawn') 恢复会把
+        // 历史上已成功打款的批次也退回 available，造成重复提现。
+        if (claimedIds.length > 0) {
+          await tx
+            .update(partnerCommissions)
+            .set({ status: "available" })
+            .where(
+              and(
+                eq(partnerCommissions.partnerId, session.userId),
+                eq(partnerCommissions.status, "withdrawn"),
+                inArray(partnerCommissions.id, claimedIds),
+              ),
+            )
+        }
+
+        // 欠款抵扣一并撤销：佣金已经退回可提现，欠款必须跟着回到"未抵扣"
+        if (offsetFen > 0) {
+          await tx
+            .update(partnerDebts)
+            .set({ settledAt: null, settledWithdrawalId: null })
+            .where(
+              and(
+                eq(partnerDebts.partnerId, session.userId),
+                eq(partnerDebts.settledWithdrawalId, requestId),
+              ),
+            )
+        }
+
+        await tx
+          .insert(withdrawalRequests)
+          .values({
+            id: requestId,
+            partnerId: session.userId,
+            wechatOpenid: promoter.wechatOpenid,
+            partnerTradeNo: outBatchNo,
+            amount: payableFen,
+            status: "failed",
+            failReason: failReason.slice(0, 500),
+          })
+          .onDuplicateKeyUpdate({
+            set: { status: "failed", failReason: failReason.slice(0, 500) },
+          })
+      })
+    } catch (rollbackErr) {
+      // 回滚也失败：佣金停留在 withdrawn，属于需要人工介入的紧急情况
+      console.error("[Withdraw] CRITICAL: Rollback transaction failed!", rollbackErr)
+    }
+  }
+
+  // ── Step 1.5: 先落一条 processing 流水，再发起转账 ─────────────────────────
+  // 此前提现单只在「转账成功 / 结果未知 / 失败」三个分支里补写：若进程在
+  // 「佣金已锁定 → 转账未发出」之间崩溃，资金被锁死却查无此单。先落单，
+  // 任何后续结果（含崩溃）都留下一条可人工核对的记录。
+  try {
+    await db.insert(withdrawalRequests).values({
+      id: requestId,
+      partnerId: session.userId,
+      wechatOpenid: promoter.wechatOpenid,
+      partnerTradeNo: outBatchNo,
+      amount: payableFen,
+      status: "processing",
+    })
+  } catch (preInsertErr) {
+    // 落单失败就绝不发起转账，并立刻把佣金退回，避免"锁了钱、无单"的悬挂态
+    console.error("[Withdraw] 提现单预写入失败，回滚佣金:", preInsertErr)
+    await rollbackClaim(
+      `提现单预写入失败：${preInsertErr instanceof Error ? preInsertErr.message : String(preInsertErr)}`
+    )
+    await pushNotice({
+      userId: session.userId,
+      kind: "withdraw_failed",
+      title: "提现失败，余额已退回",
+      body: `${fmtFen(payableFen)} 未打款，可提现余额已退回，可稍后重新申请。`,
+      link: "/home/partner",
+    })
+    return NextResponse.json({ error: "提现失败，请稍后重试" }, { status: 500 })
+  }
+
   // ── Step 2: WeChat transfer (outside transaction) ─────────────────────────
-  // transferDone 一旦为 true 表示钱**已经转出**，此后任何失败都不允许回滚佣金，
-  // 否则会出现"钱已打给对方、佣金又变回可提现"的重复打款。
+  // transferDone 一旦为 true 表示请求**已被微信受理**，此后任何失败都不允许
+  // 回滚佣金 —— 受理≠到账，但请求既然进去了，回滚就可能重复打款。
   let transferDone = false
   try {
     // 标成 not_sent：请求根本没发出去，钱一定没动，调用方可以安全回滚
@@ -246,7 +337,7 @@ export async function POST(request: Request) {
       throw new WechatPayError("微信支付未配置，请联系管理员", "not_sent")
     }
 
-    const { batchId } = await wechatTransferBatch({
+    const { batchId, batchStatus } = await wechatTransferBatch({
       appId,
       outBatchNo,
       openid: promoter.wechatOpenid,
@@ -256,41 +347,76 @@ export async function POST(request: Request) {
     })
     transferDone = true
 
-    await db.insert(withdrawalRequests).values({
-      id: requestId,
-      partnerId: session.userId,
-      wechatOpenid: promoter.wechatOpenid,
-      partnerTradeNo: outBatchNo,
-      wxTransferId: batchId,
-      // 记录实际打款额（已扣欠款），对账时与微信流水一致
-      amount: payableFen,
-      status: "completed",
-      completedAt: new Date(),
-    })
+    // 受理 ≠ 到账：只有终态成功（FINISHED，兼容旧 SUCCESS）才能记 completed
+    // 并通知"已到账"；ACCEPTED / PROCESSING / 未知枚举一律保持 processing。
+    // 此前只要请求 2xx 就写 completed 并发"已到账"通知，把受理当成了到账。
+    if (classifyTransferBatchStatus(batchStatus) === "completed") {
+      await db
+        .update(withdrawalRequests)
+        .set({ status: "completed", wxTransferId: batchId ?? null, completedAt: new Date() })
+        .where(eq(withdrawalRequests.id, requestId))
+        .catch((recordErr) => {
+          // 转账已成功、仅本地记账失败：绝不回滚佣金，改为人工核对。
+          console.error(
+            "[Withdraw] CRITICAL: 转账已成功但更新提现单失败，佣金保持 withdrawn，需人工核对 outBatchNo=",
+            outBatchNo,
+            recordErr
+          )
+        })
 
-    // 提现到账通知：钱相关，允许补一条短信（冷却/周上限见 lib/notices）
-    await pushNotice({
-      userId: session.userId,
-      kind: "withdraw_paid",
-      title: "提现已到账",
-      body:
-        offsetFen > 0
-          ? `${fmtFen(payableFen)} 已转入微信零钱；本次先抵扣了退款回扣 ${fmtFen(offsetFen)}。`
-          : `${fmtFen(payableFen)} 已转入微信零钱，可在微信中提现至银行卡。`,
-      link: "/home/partner",
-      smsMoney: { type: "提现已到账", amountFen: payableFen },
-    })
-    if (offsetFen > 0) {
+      // 提现到账通知：钱相关，允许补一条短信（冷却/周上限见 lib/notices）
       await pushNotice({
         userId: session.userId,
-        kind: "debt_offset",
-        title: "退款回扣已抵扣",
-        body: `本次提现抵扣了 ${fmtFen(offsetFen)} 的退款回扣（因被邀请人退款产生）。`,
+        kind: "withdraw_paid",
+        title: "提现已到账",
+        body:
+          offsetFen > 0
+            ? `${fmtFen(payableFen)} 已转入微信零钱；本次先抵扣了退款回扣 ${fmtFen(offsetFen)}。`
+            : `${fmtFen(payableFen)} 已转入微信零钱，可在微信中提现至银行卡。`,
         link: "/home/partner",
+        smsMoney: { type: "提现已到账", amountFen: payableFen },
       })
+      if (offsetFen > 0) {
+        await pushNotice({
+          userId: session.userId,
+          kind: "debt_offset",
+          title: "退款回扣已抵扣",
+          body: `本次提现抵扣了 ${fmtFen(offsetFen)} 的退款回扣（因被邀请人退款产生）。`,
+          link: "/home/partner",
+        })
+      }
+
+      return NextResponse.json({ success: true, amount: payableFen, offsetFen, outBatchNo })
     }
 
-    return NextResponse.json({ success: true, amount: payableFen, offsetFen, outBatchNo })
+    // 已受理但批次未到终态：佣金保持 withdrawn（不回滚），提现单保持 processing
+    // 并记录 batchId 备查，等人工/后续对账确认到账。
+    await db
+      .update(withdrawalRequests)
+      .set({ wxTransferId: batchId ?? null })
+      .where(eq(withdrawalRequests.id, requestId))
+      .catch((recordErr) => {
+        console.error(
+          "[Withdraw] CRITICAL: 批次已受理但写回 batchId 失败，需人工核对 outBatchNo=",
+          outBatchNo,
+          recordErr
+        )
+      })
+    await pushNotice({
+      userId: session.userId,
+      kind: "withdraw_review",
+      title: "提现已受理，待确认到账",
+      body: `本次提现 ${fmtFen(payableFen)} 已由微信受理（批次状态：${batchStatus || "未知"}），确认到账后状态会自动更新，请勿重复申请。`,
+      link: "/home/partner",
+    })
+    return NextResponse.json({
+      success: true,
+      amount: payableFen,
+      offsetFen,
+      outBatchNo,
+      awaitingConfirm: true,
+      message: AWAITING_CONFIRM_WITHDRAW_MESSAGE,
+    })
   } catch (e) {
     const failReason = e instanceof Error ? e.message : String(e)
     console.error("[Withdraw] Transfer failed:", failReason)
@@ -319,20 +445,15 @@ export async function POST(request: Request) {
         outBatchNo,
       )
       try {
-        // 落一条 processing 的流水（而不是 failed）：我们确实还不知道结果，
-        // 记成 failed 是假的。failReason 写清原因供人工核对。
-        await db.insert(withdrawalRequests).values({
-          id: requestId,
-          partnerId: session.userId,
-          wechatOpenid: promoter.wechatOpenid,
-          partnerTradeNo: outBatchNo,
-          amount: payableFen,
-          status: "processing",
-          failReason: UNCERTAIN_WITHDRAW_REASON,
-        })
+        // 预落单已在 Step 1.5 完成，这里把流水更新成 processing 并写明原因
+        // 供人工核对（结果未知时记 failed 是假的）。
+        await db
+          .update(withdrawalRequests)
+          .set({ status: "processing", failReason: UNCERTAIN_WITHDRAW_REASON })
+          .where(eq(withdrawalRequests.id, requestId))
       } catch (recordErr) {
-        // 连待核对的流水都写不进去，只能靠上面的 CRITICAL 日志
-        console.error("[Withdraw] CRITICAL: 待核对流水写入失败!", recordErr)
+        // 连待核对的流水都更新不了，只能靠上面的 CRITICAL 日志
+        console.error("[Withdraw] CRITICAL: 待核对流水更新失败!", recordErr)
       }
       await pushNotice({
         userId: session.userId,
@@ -344,52 +465,8 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: UNCERTAIN_WITHDRAW_MESSAGE }, { status: 500 })
     }
 
-    // ── Step 3: Rollback — 只恢复本次占用的佣金行 ──────────────────────────
-    // 必须限定 claimedIds：按 (partnerId, status='withdrawn') 恢复会把历史
-    // 上已成功打款的批次也退回 available，造成重复提现。
-    try {
-      await db.transaction(async (tx) => {
-        if (claimedIds.length > 0) {
-          await tx
-            .update(partnerCommissions)
-            .set({ status: "available" })
-            .where(
-              and(
-                eq(partnerCommissions.partnerId, session.userId),
-                eq(partnerCommissions.status, "withdrawn"),
-                inArray(partnerCommissions.id, claimedIds),
-              ),
-            )
-        }
-
-        // 欠款抵扣一并撤销：佣金已经退回可提现，欠款必须跟着回到"未抵扣"
-        if (offsetFen > 0) {
-          await tx
-            .update(partnerDebts)
-            .set({ settledAt: null, settledWithdrawalId: null })
-            .where(
-              and(
-                eq(partnerDebts.partnerId, session.userId),
-                eq(partnerDebts.settledWithdrawalId, requestId),
-              ),
-            )
-        }
-
-        await tx.insert(withdrawalRequests).values({
-          id: requestId,
-          partnerId: session.userId,
-          amount: payableFen,
-          wechatOpenid: promoter.wechatOpenid,
-          partnerTradeNo: outBatchNo,
-          status: "failed",
-          failReason,
-        })
-      })
-    } catch (rollbackErr) {
-      // If rollback also fails, the commission rows stay in "withdrawn" state.
-      // This is an emergency situation requiring manual intervention.
-      console.error("[Withdraw] CRITICAL: Rollback transaction failed!", rollbackErr)
-    }
+    // ── Step 3: Rollback — 只恢复本次占用的佣金行（含落 failed 单）──
+    await rollbackClaim(failReason)
 
     await pushNotice({
       userId: session.userId,

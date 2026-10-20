@@ -54,48 +54,66 @@ export async function finalizeRefund(input: FinalizeInput): Promise<void> {
     .set({ status: "cancelled" })
     .where(eq(paymentOrders.id, orderId))
 
-  // ② 佣金回扣：未提现的直接抹掉；**已提现的转成欠款**（下次提现抵扣）
-  const rows = await database
-    .select({
-      id: partnerCommissions.id,
-      partnerId: partnerCommissions.partnerId,
-      commissionAmount: partnerCommissions.commissionAmount,
-      status: partnerCommissions.status,
-    })
-    .from(partnerCommissions)
-    .where(eq(partnerCommissions.orderId, orderId))
-
-  const clawbackIds = rows
-    .filter((r) => r.status === "cooling" || r.status === "available")
-    .map((r) => r.id)
-  if (clawbackIds.length > 0) {
-    await database
-      .update(partnerCommissions)
-      .set({ status: "clawed_back" })
-      .where(inArray(partnerCommissions.id, clawbackIds))
-  }
-  for (const r of rows.filter((x) => x.status === "withdrawn")) {
-    await database
-      .insert(partnerDebts)
-      .values({
-        partnerId: r.partnerId,
-        orderId,
-        amount: r.commissionAmount,
-        reason: "退款回扣（佣金已提现，转为欠款待抵扣）",
+  // ② 佣金回扣：事务 + FOR UPDATE 锁定本单佣金行后再读状态。
+  // 此前"先快照读、后按 id 无条件更新"存在竞态：快照与更新之间提现可能把
+  // 同一行锁成 withdrawn，回扣会把已提现的钱标成 clawed_back（或反之漏掉
+  // 欠款）。锁住后再决定处置，读到的状态就是最终状态。
+  // 已提现的转成欠款（下次提现抵扣）；未提现的直接抹掉。
+  const debtNotices: { partnerId: string; amount: number }[] = []
+  await database.transaction(async (tx) => {
+    const rows = await tx
+      .select({
+        id: partnerCommissions.id,
+        partnerId: partnerCommissions.partnerId,
+        commissionAmount: partnerCommissions.commissionAmount,
+        status: partnerCommissions.status,
       })
-      .onDuplicateKeyUpdate({ set: { amount: r.commissionAmount } })
+      .from(partnerCommissions)
+      .where(eq(partnerCommissions.orderId, orderId))
+      .for("update")
+
+    const clawbackIds = rows
+      .filter((r) => r.status === "cooling" || r.status === "available")
+      .map((r) => r.id)
+    if (clawbackIds.length > 0) {
+      // 条件更新：即使与并发写交错，也只有"确未提现"的行会被抹掉
+      await tx
+        .update(partnerCommissions)
+        .set({ status: "clawed_back" })
+        .where(
+          and(
+            inArray(partnerCommissions.id, clawbackIds),
+            inArray(partnerCommissions.status, ["cooling", "available"]),
+          ),
+        )
+    }
+    for (const r of rows.filter((x) => x.status === "withdrawn")) {
+      await tx
+        .insert(partnerDebts)
+        .values({
+          partnerId: r.partnerId,
+          orderId,
+          amount: r.commissionAmount,
+          reason: "退款回扣（佣金已提现，转为欠款待抵扣）",
+        })
+        .onDuplicateKeyUpdate({ set: { amount: r.commissionAmount } })
+      debtNotices.push({ partnerId: r.partnerId, amount: r.commissionAmount })
+    }
+  })
+  // 通知在事务提交后发：写库失败要回滚，通知发出去就收不回来
+  for (const d of debtNotices) {
     await pushNotice({
-      userId: r.partnerId,
+      userId: d.partnerId,
       kind: "debt_created",
       title: "因退款产生待抵扣的回扣",
-      body: `被邀请人退款，对应佣金 ${(r.commissionAmount / 100).toFixed(2)} 元已提现，记为待抵扣回扣，将在下次提现时先从余额中扣除。`,
+      body: `被邀请人退款，对应佣金 ${(d.amount / 100).toFixed(2)} 元已提现，记为待抵扣回扣，将在下次提现时先从余额中扣除。`,
       link: "/home/partner",
     })
   }
 
-  // ③ 退订：把这笔订单开通的订阅取消
+  // ③ 退订：把这笔订单开通的订阅取消（plan 留给 ④ 判定合伙人资格）
   const [sub] = await database
-    .select({ id: subscriptions.id })
+    .select({ id: subscriptions.id, plan: subscriptions.plan })
     .from(subscriptions)
     .where(eq(subscriptions.paymentOrderId, orderId))
     .limit(1)
@@ -121,6 +139,26 @@ export async function finalizeRefund(input: FinalizeInput): Promise<void> {
       proExpires: stillPro && remaining ? remaining.expiresAt : null,
     })
     .where(eq(users.id, userId))
+
+  // ④b 合伙人推广资格随 partner 版订阅走：退掉的是 partner 订阅、且没有其它
+  // 有效 partner 订阅时，收回资格（否则出现"订单退了款，还能提佣金"的洞）。
+  // 不动其它来源的资格判定（如后台手工开通），保守只按订阅事实处理。
+  if (sub && sub.plan === "partner") {
+    const [partnerRemaining] = await database
+      .select({ id: subscriptions.id })
+      .from(subscriptions)
+      .where(
+        and(
+          eq(subscriptions.userId, userId),
+          eq(subscriptions.status, "active"),
+          eq(subscriptions.plan, "partner"),
+        ),
+      )
+      .limit(1)
+    if (!partnerRemaining) {
+      await database.update(users).set({ isPartner: 0 }).where(eq(users.id, userId))
+    }
+  }
 
   // ⑤ 通知用户（钱相关，但不补短信：短信额度留给"入账"和"提现到账"）
   await pushNotice({

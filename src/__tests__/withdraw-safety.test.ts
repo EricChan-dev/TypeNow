@@ -11,7 +11,7 @@ import { describe, it, expect } from "vitest"
 import fs from "node:fs"
 import path from "node:path"
 import { WechatPayError } from "@/lib/wechat-pay"
-import { classifyTransferFailure } from "@/lib/withdraw-safety"
+import { classifyTransferFailure, classifyTransferBatchStatus } from "@/lib/withdraw-safety"
 
 const ROOT = process.cwd()
 const read = (p: string) => fs.readFileSync(path.join(ROOT, p), "utf8")
@@ -60,6 +60,26 @@ describe("classifyTransferFailure", () => {
   })
 })
 
+describe("classifyTransferBatchStatus：受理 ≠ 到账", () => {
+  it("只有终态成功（FINISHED / 兼容旧 SUCCESS）才算 completed", () => {
+    expect(classifyTransferBatchStatus("FINISHED")).toBe("completed")
+    expect(classifyTransferBatchStatus("SUCCESS")).toBe("completed")
+    expect(classifyTransferBatchStatus("finished")).toBe("completed")
+    expect(classifyTransferBatchStatus(" success ")).toBe("completed")
+  })
+
+  it("已受理但未到终态（ACCEPTED / PROCESSING）→ 待确认，绝不说到账", () => {
+    expect(classifyTransferBatchStatus("ACCEPTED")).toBe("awaiting_confirmation")
+    expect(classifyTransferBatchStatus("PROCESSING")).toBe("awaiting_confirmation")
+  })
+
+  it("未知/缺失枚举一律待确认（默认值偏向安全的一侧）", () => {
+    for (const status of [null, undefined, "", "WAIT_PAY", "REJECTED?"]) {
+      expect(classifyTransferBatchStatus(status)).toBe("awaiting_confirmation")
+    }
+  })
+})
+
 describe("提现路由的接线（只写判定不接线等于没做）", () => {
   const src = stripComments(read("src/app/api/partner/withdraw/route.ts"))
 
@@ -67,12 +87,29 @@ describe("提现路由的接线（只写判定不接线等于没做）", () => {
     expect(src).toContain("classifyTransferFailure(e)")
   })
 
+  it("转账前先落 processing 提现单（防止『锁了佣金、查无此单』的崩溃窗口）", () => {
+    const preInsertIdx = src.indexOf('status: "processing"')
+    const transferIdx = src.indexOf("wechatTransferBatch(")
+    expect(preInsertIdx).toBeGreaterThan(-1)
+    expect(transferIdx).toBeGreaterThan(-1)
+    // 先落单、后转账：转账前崩溃也留下一条可人工核对的流水
+    expect(preInsertIdx).toBeLessThan(transferIdx)
+    // 预落单失败必须回滚佣金并终止（绝不带着未落单的状态去转账）
+    expect(src).toContain("rollbackClaim(")
+  })
+
+  it("受理后的批次状态要经过 classifyTransferBatchStatus，而不是直接记到账", () => {
+    expect(src).toContain("classifyTransferBatchStatus(batchStatus)")
+    // 待确认分支：状态保持 processing、响应带 awaitingConfirm 与固定文案
+    expect(src).toContain("awaitingConfirm: true")
+    expect(src).toContain("AWAITING_CONFIRM_WITHDRAW_MESSAGE")
+  })
+
   it("「结果未知」分支排在回滚之前，且直接 return（不会走到回滚）", () => {
     const uncertainIdx = src.indexOf('=== "uncertain"')
-    // 注意：不能拿 `set({ status: "available" })` 定位回滚 —— Step 0（把到期冷却
-    // 的佣金解冻）里也有一处同样的写法，indexOf 会命中更早的那一个。
-    // 用回滚独有的 inArray(..., claimedIds) 才是唯一标识。
-    const rollbackIdx = src.indexOf("inArray(partnerCommissions.id, claimedIds)")
+    // 回滚已抽成 rollbackClaim 共用函数（预落单失败与转账失败两条路径共用），
+    // Step 3 的调用点 `rollbackClaim(failReason)` 是它在 catch 尾部的唯一形态。
+    const rollbackIdx = src.indexOf("rollbackClaim(failReason)")
     expect(uncertainIdx).toBeGreaterThan(-1)
     expect(rollbackIdx).toBeGreaterThan(-1)
     // 判定分支必须在前

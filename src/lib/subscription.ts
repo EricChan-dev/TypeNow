@@ -16,6 +16,7 @@ import { pushNotice } from "@/lib/notices"
 // 时长与价格的唯一事实源都在 lib/pricing —— 加一档只改那里一处。
 // 此前时长映射写在本文件、价格写在 lib/wechat-pay，加档要改两处、很容易漏。
 import { planDurationDays, type PlanKey } from "@/lib/pricing"
+import { renewalBaseDate } from "@/lib/subscription-dates"
 // 归因窗口 / 冷静期 / 佣金比例是对**推广员的对外承诺**（推广中心会显示倒计时与
 // 「还差多少可提现」），所以数值只在 lib/partner-rules 定义一次。
 // 这里若与 UI 各写一份，一漂移就会出现"看板说还有 30 天、佣金却不触发"。
@@ -299,6 +300,11 @@ export async function activateSubscription(
           .set({ isPro: 1, proExpires: dup.expiresAt })
           .where(eq(users.id, userId))
       }
+      // 合伙人资格同样要补：上一次若在"写订阅"之后、"grantPartnerAccess 之前"
+      // 失败，重试只补会员不补资格，会留下"partner 订单已付款却无法提佣"。
+      if (plan === "partner") {
+        await grantPartnerAccess(userId)
+      }
       // 补一次佣金写入：上一次可能在"写入订阅"之后、"写入佣金"之前失败
       // （佣金原先是 fire-and-forget，那条路径失败不会有任何重试）。
       // 幂等由 partner_commissions.order_id 的唯一索引保证，重复调用安全；
@@ -311,29 +317,77 @@ export async function activateSubscription(
     }
   }
 
-  const [existing] = await db
-    .select({ expiresAt: subscriptions.expiresAt })
-    .from(subscriptions)
-    .where(and(eq(subscriptions.userId, userId), eq(subscriptions.status, "active")))
-    .limit(1)
+  // ── 开通/续费：读-算-写放进同一事务，并锁住现有 active 订阅行 ──────────────
+  // 此前是三条独立语句，且 limit(1) 不排序：
+  //   · 可能挑到一条任意（甚至更早到期）的 active 订阅当续费起点；
+  //   · 续费起点直接用 now —— 会员还剩 20 天时再买 30 天，到期日从今天起算，
+  //     吃掉剩余 20 天（现在用 renewalBaseDate 取 max(now, 旧到期日)）；
+  //   · 两个支付回调并发时都读到同一个旧到期日、各自顺延一份，后者覆盖前者，
+  //     白丢一个月 —— FOR UPDATE 让后到的事务等前者提交后再读。
+  const activation = await db.transaction(async (tx) => {
+    // 事务内按 paymentOrderId 再查一次（当前读）：并发同单回调可能双双通过
+    // 上面那次快照检查，后拿到锁的一方在这里仍能看到前者已提交的行，
+    // 避免同一订单重复开通/重复顺延（subscriptions.paymentOrderId 没有唯一索引）。
+    if (paymentOrderId) {
+      const [dupInTx] = await tx
+        .select({ id: subscriptions.id, expiresAt: subscriptions.expiresAt })
+        .from(subscriptions)
+        .where(eq(subscriptions.paymentOrderId, paymentOrderId))
+        .limit(1)
+        .for("update")
+      if (dupInTx) {
+        if (dupInTx.expiresAt && new Date(dupInTx.expiresAt) > new Date()) {
+          await tx
+            .update(users)
+            .set({
+              isPro: 1,
+              proExpires: dupInTx.expiresAt,
+              ...(plan === "partner" ? { isPartner: 1 } : {}),
+            })
+            .where(eq(users.id, userId))
+        }
+        if (orderAmount) {
+          await triggerCommission(userId, paymentOrderId, orderAmount)
+        }
+        return { duplicate: true as const }
+      }
+    }
 
-  const startsAt = new Date()
-  const baseDate = existing?.expiresAt ? new Date(existing.expiresAt) : startsAt
-  const expiresAt = new Date(baseDate.getTime() + days * 24 * 60 * 60 * 1000)
+    const [latest] = await tx
+      .select({ expiresAt: subscriptions.expiresAt })
+      .from(subscriptions)
+      .where(and(eq(subscriptions.userId, userId), eq(subscriptions.status, "active")))
+      .orderBy(desc(subscriptions.expiresAt))
+      .limit(1)
+      .for("update")
 
-  await db.insert(subscriptions).values({
-    userId,
-    plan,
-    status: "active",
-    paymentOrderId: paymentOrderId || null,
-    startsAt,
-    expiresAt,
+    const startsAt = new Date()
+    const baseDate = renewalBaseDate(startsAt, latest?.expiresAt)
+    const expiresAt = new Date(baseDate.getTime() + days * 24 * 60 * 60 * 1000)
+
+    await tx.insert(subscriptions).values({
+      userId,
+      plan,
+      status: "active",
+      paymentOrderId: paymentOrderId || null,
+      startsAt,
+      expiresAt,
+    })
+
+    await tx
+      .update(users)
+      .set({ isPro: 1, proExpires: expiresAt })
+      .where(eq(users.id, userId))
+
+    return { duplicate: false as const, startsAt, expiresAt }
   })
 
-  await db
-    .update(users)
-    .set({ isPro: 1, proExpires: expiresAt })
-    .where(eq(users.id, userId))
+  if (activation.duplicate) {
+    console.warn(`[Subscription] Duplicate activation skipped for paymentOrder: ${paymentOrderId}`)
+    return
+  }
+
+  const { startsAt, expiresAt } = activation
 
   if (plan === "partner") {
     await grantPartnerAccess(userId)

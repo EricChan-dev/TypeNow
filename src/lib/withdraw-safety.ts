@@ -62,3 +62,25 @@ export const UNCERTAIN_WITHDRAW_MESSAGE = "提现状态待确认，请联系客�
 /** 结果未知时落进 withdrawal_requests.fail_reason 的说明（供人工核对）。 */
 export const UNCERTAIN_WITHDRAW_REASON =
   "转账结果未知（网络/超时/5xx/验签失败），佣金保持已提取，待人工核对"
+
+export type TransferBatchVerdict = "completed" | "awaiting_confirmation"
+
+/**
+ * 转账请求被微信受理（2xx）后，按返回的批次状态决定本地处置。
+ *
+ * 受理 ≠ 到账：`batch_status` 常见值里只有 FINISHED（含兼容旧枚举 SUCCESS）
+ * 是"整批打款完成"的终态；ACCEPTED / PROCESSING 以及任何未来新增的未知枚举，
+ * 都只说明"微信收单了，结果还没定"。此前只要请求 2xx 就把提现单写成
+ * completed 并通知"已到账"，等于把受理当成了到账。
+ *
+ * 未知新枚举一律按"待确认"处理（宁可不说到账，也不能假说到账）。
+ */
+export function classifyTransferBatchStatus(
+  batchStatus: string | null | undefined
+): TransferBatchVerdict {
+  const s = (batchStatus ?? "").trim().toUpperCase()
+  return s === "FINISHED" || s === "SUCCESS" ? "completed" : "awaiting_confirmation"
+}
+
+/** 受理成功但批次状态未到终态时，写给用户的通知文案。 */
+export const AWAITING_CONFIRM_WITHDRAW_MESSAGE = "提现已受理，到账确认完成后会自动更新状态"
