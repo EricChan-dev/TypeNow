@@ -21,8 +21,9 @@
  *
  * ── 域名可换 ────────────────────────────────────────────────────────────────
  *
- * 源站域名取自 `OSS_COVER_BASE`（缺省 OSS 默认域名）。以后接 CDN 只改这个环境变量 +
- * 一条 UPDATE 换前缀即可 —— 因为文件名已版本化，换域名不影响缓存正确性。
+ * 对外域名取自 `OSS_COVER_BASE`，缺省 `https://cdn.typenow.cn`（CDN 回源到 OSS 桶）。
+ * 回滚到 OSS 默认域名只需 `OSS_COVER_BASE=https://<bucket>.oss-cn-hangzhou.aliyuncs.com`
+ * 再跑一次（或一条 UPDATE 换前缀）—— 文件名已版本化，换域名不影响缓存正确性。
  */
 
 import { config } from "dotenv"
@@ -38,7 +39,7 @@ config({ path: join(__dirname, "..", ".env.local") })
 const APPLY = process.argv.includes("--apply")
 const ROOT = join(__dirname, "..")
 const BUCKET = process.env.OSS_BUCKET || "typenow-covers"
-const HOST = process.env.OSS_COVER_BASE || `https://${BUCKET}.oss-cn-hangzhou.aliyuncs.com`
+const HOST = process.env.OSS_COVER_BASE || "https://cdn.typenow.cn"
 const OSS_ENDPOINT = `${BUCKET}.oss-cn-hangzhou.aliyuncs.com`
 const CONCURRENCY = 8
 const CONTENT_TYPES: Record<string, string> = {
