@@ -367,7 +367,7 @@ export function DictionaryClient() {
                   {data.aiTranslations!.join("；")}
                 </div>
                 <div className="text-[11px] text-foreground/40 mt-1">
-                  该词词典源无中文，这里由 AI 生成
+                  该词词典源无中文，此处为补充释义
                 </div>
               </Section>
             ) : null}

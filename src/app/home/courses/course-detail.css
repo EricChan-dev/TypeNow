@@ -736,15 +736,6 @@
     color: var(--color64748b);
     margin: 0;
 }
-/* ── 课节 AI 分析 · 会员锁（免费用户非第一课节）── */
-.course-detail .ai-locked {
-    font-size: 12px;
-    color: var(--color64748b);
-}
-.course-detail .ai-locked a {
-        color: #2C5AF4;
-        margin: 0 2px;
-    }
 @media screen and (max-width: 992px) {
 .course-detail .lesson-item {
         flex-wrap: wrap;

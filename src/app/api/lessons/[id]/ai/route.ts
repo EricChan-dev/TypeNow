@@ -1,11 +1,10 @@
 import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
-import { courses, lessonAiInsights, lessons, sentences, users } from "@/lib/db/schema"
+import { courses, lessonAiInsights, lessons, sentences } from "@/lib/db/schema"
 import { and, asc, eq } from "drizzle-orm"
 import { getSession } from "@/lib/auth/session"
 import { aliveCourse, aliveLesson, aliveSentence } from "@/lib/soft-delete"
 import { isDuplicateKeyError } from "@/lib/db/duplicate-key"
-import { checkAndExpirePro } from "@/lib/subscription"
 import { extractJson, llmCall, resolveLlmEndpoint } from "@/lib/llm"
 import {
   MAX_ANALYZE_SENTENCES,
@@ -24,11 +23,16 @@ import {
  * （PK=lesson_id）缓存，一课节只生成一次，之后全部命中缓存秒回。前端展开
  * 课节时**并行**发两个请求，本接口慢不拖累词汇/短语先亮出来。
  *
- * ── 会员门（免费用户仅限第一课时）─────────────────────────────────────────
+ * ── 不设会员门（2026-10 产品决定）────────────────────────────────────────
  *
- * 服务端强校验（与前端 UI 锁双保险，防直接打接口）：免费用户只能读**本课程
- * 第一节课节**（sortOrder 最小的活课节）的 AI 分析，其余回 403 pro_required。
- * 缓存里有也不放开——门在读取侧，不在生成侧。派生数据不受此限。
+ * 课节级的语法点/复杂度对**所有登录用户**开放，不再限制「免费用户仅第一课节」。
+ * 理由：这两块是理解课文本身的辅助信息，锁起来只会让免费用户觉得课程残缺；
+ * 真正的付费边界在句子正文（每课试学 FREE_TRIAL_SENTENCES 句，见 lib/free-trial），
+ * 那里才是内容本身。
+ *
+ * 成本侧靠**落库缓存**兜住：一个课节只生成一次（lesson_ai_insights，PK=lesson_id），
+ * 之后所有人命中缓存；免费用户能触发的最坏情况是「把没人生成过的课节逐个展开一次」，
+ * 每个课节一次 LLM 调用，且结果对后续所有用户复用。
  */
 export async function GET(_: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -45,24 +49,6 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
       .where(and(eq(lessons.id, id), eq(courses.isPublished, 1), aliveCourse, aliveLesson))
       .limit(1)
     if (!lesson) return NextResponse.json({ error: "课时不存在或未发布" }, { status: 404 })
-
-    // ── 会员态：与 detail 路由同一套（先过期结算再读）──────────────────────
-    const [revoked, viewerRow] = await Promise.all([
-      checkAndExpirePro(session.userId),
-      db.select({ isPro: users.isPro }).from(users).where(eq(users.id, session.userId)).limit(1),
-    ])
-    const isPro = revoked ? false : !!viewerRow[0]?.isPro
-    if (!isPro) {
-      const [first] = await db
-        .select({ id: lessons.id })
-        .from(lessons)
-        .where(and(eq(lessons.courseId, lesson.courseId), aliveLesson))
-        .orderBy(asc(lessons.sortOrder))
-        .limit(1)
-      if (!first || first.id !== lesson.id) {
-        return NextResponse.json({ error: "pro_required" }, { status: 403 })
-      }
-    }
 
     // ── 缓存（一课节只生成一次；两个块都有值才算命中）────────────────────
     const [cached] = await db
