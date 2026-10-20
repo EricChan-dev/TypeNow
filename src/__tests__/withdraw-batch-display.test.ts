@@ -40,3 +40,22 @@ describe("admin 提现列表 API：processing 子状态派生", () => {
     expect(api).toContain("needsReview:")
   })
 })
+
+describe("admin 提现页面：子状态渲染", () => {
+  const page = stripComments(read("src/app/admin/withdrawals/page.tsx"))
+
+  it("状态列区分「待微信确认」与「待核对」", () => {
+    expect(page).toContain("batchState")
+    expect(page).toContain("待微信确认")
+    expect(page).toContain("待核对")
+  })
+
+  it("「待微信确认」带预期管理文案（结果回填后自动更新）", () => {
+    expect(page).toContain("微信已受理该批次，等待打款结果；结果回填后自动更新")
+  })
+
+  it("顶部 Alert 拆两数", () => {
+    expect(page).toContain("summary.awaitingConfirm")
+    expect(page).toContain("summary.uncertain")
+  })
+})

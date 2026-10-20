@@ -5,6 +5,7 @@ import { List, useTable } from "@refinedev/antd"
 import { useUpdate } from "@refinedev/core"
 import { Alert, Button, Input, Select, Space, Table, Tag, Tooltip, Typography, message } from "antd"
 import { formatAdminTime } from "@/lib/admin-time"
+import type { WithdrawBatchState } from "@/lib/withdraw-safety"
 
 /**
  * 提现流水（只读 + 人工核对标记）。
@@ -31,6 +32,7 @@ interface WithdrawalRow {
   partnerName: string | null
   partnerPhone: string | null
   needsReview: boolean
+  batchState: WithdrawBatchState
 }
 
 const STATUS_META: Record<
@@ -58,6 +60,8 @@ interface Summary {
   failedUnhandled: number
   completed: number
   totalAmount: number
+  awaitingConfirm: number
+  uncertain: number
 }
 
 export default function WithdrawalsList() {
@@ -160,7 +164,8 @@ export default function WithdrawalsList() {
             message={`有 ${summary.pendingReview + summary.failedUnhandled} 笔提现需要人工核对`}
             description={
               <span>
-                其中 {summary.pendingReview} 笔「待核对」（转账结果未知，请到微信商户平台按批次号查单）、
+                其中 {summary.awaitingConfirm} 笔「待微信确认」（批次已受理，等打款结果）、
+                {summary.uncertain} 笔「结果未知」（请到微信商户平台按批次号查单）、
                 {summary.failedUnhandled} 笔「已失败」未处理。核对完在右侧点「标记已核对」，
                 表格里会留下是谁、何时、结论是什么。
                 <Button
@@ -200,8 +205,18 @@ export default function WithdrawalsList() {
           <Table.Column
             title="状态"
             dataIndex="status"
-            render={(v: WithdrawalRow["status"]) => {
-              const meta = STATUS_META[v]
+            render={(_, row: WithdrawalRow) => {
+              // 子状态只影响展示：awaiting_confirm 是「微信已受理、大概率到账」，
+              // 与 uncertain「结果未知、需登商户平台查单」的管理动作不同，得区分开；
+              // 其余（含 uncertain）一律落回 STATUS_META 原渲染，不复制第二份金标。
+              if (row.status === "processing" && row.batchState === "awaiting_confirm") {
+                return (
+                  <Tooltip title="微信已受理该批次，等待打款结果；结果回填后自动更新。">
+                    <Tag color="blue">待微信确认</Tag>
+                  </Tooltip>
+                )
+              }
+              const meta = STATUS_META[row.status]
               const tag = <Tag color={meta.color}>{meta.label}</Tag>
               return meta.hint ? <Tooltip title={meta.hint}>{tag}</Tooltip> : tag
             }}
