@@ -1,3 +1,5 @@
+import type { SentenceComponent } from "@/types"
+
 /**
  * 课节句子「words + chunks」懒生成的纯函数层：提示词构建 + LLM 输出校验。
  *
@@ -112,13 +114,18 @@ chunks 规则：
 /** 从模型原文剥 JSON（与 lib/llm 的 extractJson 同逻辑；此处保持零依赖）。 */
 function sliceJson(raw: string): string {
   const fence = raw.match(/```(?:json)?\s*([\s\S]*?)```/)
-  const text = fence ? fence[1] : raw
-  const start = text.indexOf("{")
-  const end = text.lastIndexOf("}")
-  if (start !== -1 && end > start) return text.slice(start, end + 1)
+  const text = (fence ? fence[1] : raw).trim()
   const arrStart = text.indexOf("[")
   const arrEnd = text.lastIndexOf("]")
-  if (arrStart !== -1 && arrEnd > arrStart) return text.slice(arrStart, arrEnd + 1)
+  const objStart = text.indexOf("{")
+  const objEnd = text.lastIndexOf("}")
+  // 数组括号优先：words/chunks 契约是 {..} 对象，structure 契约是 [..] 裸数组。
+  // 裸数组若走「找 {..}」分支会把外层中括号剥掉，剩下的 "{..}, {..}" 解析必炸
+  // （实测 structure 冒烟整批全灭就是这个原因），所以数组括号在前且包住对象时先取数组。
+  if (arrStart !== -1 && arrEnd > arrStart && (objStart === -1 || arrStart < objStart)) {
+    return text.slice(arrStart, arrEnd + 1)
+  }
+  if (objStart !== -1 && objEnd > objStart) return text.slice(objStart, objEnd + 1)
   return text
 }
 
@@ -240,4 +247,120 @@ export function validateFillResult(
     })
   }
   return out
+}
+
+// ─── 句子语法解析（sentence_structure）懒生成 ─────────────────────────────────
+
+/**
+ * 语法解析的生成层，与 lib/structured-answer 的读取、analyze-structure.ts 的
+ * 老数据保持同一契约：成分数组 {start,end,role,type,text,explanation}，
+ * start/end 是 dictationTokens(english) 的下标（含两端，允许缺口——助动词、
+ * 虚词可以不归入任何成分）。
+ *
+ * 与上面的 words/chunks 懒生成不同：语法解析只在**练习页**消费
+ * （buildStructuredAnswer：看答案浮层 + 复习屏），所以挂在练习路径逐句按需
+ * （实测老数据均值 733 字节 ≈ 250-350 tokens/句，单句 ~2.5-3.5s，无批量
+ * 截断风险），不阻塞出题，写回后后续用户命中缓存。
+ *
+ * 本文件保持零运行时依赖：tokens 由调用方用 dictationTokens(english) 算好
+ * 传入（口径必须同源——老数据的下标就是这套分词），SentenceComponent 仅作
+ * 类型引用。
+ */
+
+/** role(中文) ↔ type(英文) 对照（role 进 UI 标签，type 进 CSS 类名）。 */
+export const STRUCTURE_ROLES: ReadonlyArray<{ role: string; type: string }> = [
+  { role: "主语", type: "subject" },
+  { role: "谓语", type: "predicate" },
+  { role: "宾语", type: "object" },
+  { role: "表语", type: "predicative" },
+  { role: "定语", type: "attribute" },
+  { role: "状语", type: "adverbial" },
+  { role: "补语", type: "complement" },
+  { role: "宾语补足语", type: "object_complement" },
+  { role: "同位语", type: "appositive" },
+  { role: "插入语", type: "parenthesis" },
+  { role: "形式主语", type: "formal_subject" },
+]
+
+const ROLE_SET = new Set(STRUCTURE_ROLES.map((r) => r.role))
+const TYPE_SET = new Map(STRUCTURE_ROLES.map((r) => [r.type, r.role]))
+
+export function buildStructurePrompt(
+  english: string,
+  chinese: string | null,
+  tokens: readonly string[],
+): { systemPrompt: string; userMessage: string } {
+  const systemPrompt = `你是英语语法专家。请把英文句子按成分切分，返回 JSON 数组，每项格式：
+{"start":起词下标,"end":止词下标,"role":"中文成分名","type":"英文类型","text":"成分原文","explanation":"中文解释"}
+
+start/end 是给定分词表中的下标（含两端）。
+role 只能用：主语 / 谓语 / 宾语 / 表语 / 定语 / 状语 / 补语 / 宾语补足语 / 同位语 / 插入语 / 形式主语
+type 是 role 对应的英文小写（subject/predicate/object/predicative/attribute/adverbial/complement/object_complement/appositive/parenthesis/formal_subject）。
+text 写成分原文（以原句大小写为准，可带上紧邻标点）。
+explanation 用一两句中文解释该成分的结构和作用（如「这是一个名词短语，'Daddy's' 是名词所有格作定语，修饰 'number'，整个短语作宾语」）。
+
+规则：
+- 短句通常 2-4 个成分，长句可更多；助动词、虚词可以不归入任何成分（允许缺口）。
+- 同一成分跨多个连续词时合并为一个对象，不要逐词拆。
+- 谓语必须是限定动词（含助动词+实义动词整体），不定式短语按其句法功能归成分。
+- 只输出 JSON 数组，不要任何解释或 markdown。`
+  const userMessage = `句子：${english}\n中文：${chinese ?? ""}\n分词表：${tokens
+    .map((t, i) => `${i}:${t}`)
+    .join(" ")}`
+  return { systemPrompt, userMessage }
+}
+
+/** 归一比较：小写、只留字母数字与撇号（与 analyze-structure.ts 同口径）。 */
+function normStructureText(s: string): string {
+  return s.toLowerCase().replace(/[^a-z0-9']/g, "")
+}
+
+/**
+ * 校验一批成分输出：越界下标、封闭词表外的 role/type、text 与分词表对不上的
+ * 条目逐条剔除；通过者按 start 排序、剔除互相重叠的（保留先出现的）。
+ * 一个都不剩时返回 null（调用方对句子保持 NULL，下次进入重试）。
+ */
+export function validateStructure(
+  raw: string,
+  tokens: readonly string[],
+): SentenceComponent[] | null {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(sliceJson(raw))
+  } catch {
+    return null
+  }
+  if (!Array.isArray(parsed)) return null
+  const out: SentenceComponent[] = []
+  for (const item of parsed) {
+    if (!item || typeof item !== "object") continue
+    const o = item as Record<string, unknown>
+    const start = Number(o.start)
+    const end = Number(o.end)
+    if (!Number.isInteger(start) || !Number.isInteger(end)) continue
+    if (start < 0 || end < start || end >= tokens.length) continue
+    // role/type 必须落在封闭词表里（只认 role；type 仅用于 CSS 类名，由 role 反查保证一致）
+    const roleRaw = typeof o.role === "string" ? o.role.trim() : ""
+    const typeRaw = typeof o.type === "string" ? o.type.trim().toLowerCase() : ""
+    let role = roleRaw
+    if (!ROLE_SET.has(role)) {
+      const byType = TYPE_SET.get(typeRaw)
+      if (!byType) continue
+      role = byType
+    }
+    const type = STRUCTURE_ROLES.find((r) => r.role === role)!.type
+    // 文本校验：text 归一后必须等于 tokens[start..end] 归一后拼接
+    const text = typeof o.text === "string" ? o.text.trim() : ""
+    const expected = tokens.slice(start, end + 1).join(" ")
+    if (!text || normStructureText(text) !== normStructureText(expected)) continue
+    const explanation = typeof o.explanation === "string" ? o.explanation.trim() : ""
+    out.push({ start, end, role, type, text, explanation })
+  }
+  out.sort((a, b) => a.start - b.start || a.end - b.end)
+  const dedup: SentenceComponent[] = []
+  for (const c of out) {
+    if (dedup.some((d) => c.start <= d.end && d.start <= c.end)) continue
+    dedup.push(c)
+  }
+  return dedup.length > 0 ? dedup : null
 }

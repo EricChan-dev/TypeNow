@@ -18,6 +18,7 @@ export const FEATURE_LABELS: Record<string, string> = {
   "course-intro": "课程 AI 导学",
   "lesson-insight": "课节 AI 洞察",
   "lesson-words-fill": "课节词汇/短语懒生成",
+  "lesson-structure-fill": "课节句子语法解析懒生成",
 }
 
 export function featureLabel(key: string): string {

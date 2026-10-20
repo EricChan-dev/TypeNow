@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest"
 import {
   assembleChunkDoc,
   buildFillPrompt,
+  buildStructurePrompt,
   validateFillResult,
+  validateStructure,
   type FillSentenceInput,
 } from "@/lib/lesson-fill"
 
@@ -148,5 +150,56 @@ describe("assembleChunkDoc", () => {
     // 整句 combo 被挡；最后的 "I like it." 是系统自动补的整句档
     expect(doc.map((c) => c.text)).toEqual(["I like", "it.", "I like", "I like it."])
     expect(doc.map((c) => c.order)).toEqual([1, 2, 3, 4])
+  })
+})
+
+// ─── 语法解析（sentence_structure）懒生成 ─────────────────────────────────────
+
+const TOK = ["How", "fast", "ants", "can", "run", "!"]
+
+describe("buildStructurePrompt", () => {
+  it("带原句、中文与带下标的分词表，声明 role 封闭词表", () => {
+    const { systemPrompt, userMessage } = buildStructurePrompt("How fast ants can run!", "蚂蚁能跑多快！", TOK)
+    expect(userMessage).toContain("句子：How fast ants can run!")
+    expect(userMessage).toContain("0:How 1:fast 2:ants 3:can 4:run 5:!")
+    expect(systemPrompt).toContain("宾语补足语")
+  })
+})
+
+describe("validateStructure", () => {
+  it("合法成分通过：role/type 归一、按 start 排序", () => {
+    const raw = JSON.stringify([
+      { start: 2, end: 2, role: "主语", type: "subject", text: "ants", explanation: "名词作主语" },
+      { start: 0, end: 1, role: "状语", type: "adverbial", text: "How fast", explanation: "程度状语" },
+      { start: 3, end: 4, role: "谓语", type: "predicate", text: "can run", explanation: "情态动词+原形" },
+    ])
+    const out = validateStructure(raw, TOK)!
+    expect(out.map((c) => c.start)).toEqual([0, 2, 3])
+    expect(out[0]).toMatchObject({ role: "状语", type: "adverbial", text: "How fast" })
+  })
+
+  it("role 缺失但 type 合法 → 反查 role；越界/未知成分/text 对不上被剔除", () => {
+    const raw = JSON.stringify([
+      { start: 0, end: 0, type: "subject", text: "How", explanation: "" }, // type 反查 → 主语（text 宽容大小写）
+      { start: 5, end: 9, role: "宾语", type: "object", text: "run !", explanation: "越界" },
+      { start: 2, end: 2, role: "定状补", type: "nonsense", text: "ants", explanation: "词表外" },
+      { start: 3, end: 4, role: "谓语", type: "predicate", text: "run can", explanation: "text 与分词表不符" },
+    ])
+    const out = validateStructure(raw, TOK)!
+    expect(out).toHaveLength(1)
+    expect(out[0]).toMatchObject({ role: "主语", type: "subject" })
+  })
+
+  it("互相重叠的成分只保留先出现的；全被剔除时返回 null", () => {
+    const ok = (s: number, e: number, t: string) =>
+      JSON.stringify([{ start: s, end: e, role: "主语", type: "subject", text: t, explanation: "x" }])
+    const overlap = JSON.stringify([
+      { start: 0, end: 2, role: "主语", type: "subject", text: "How fast ants", explanation: "先出现保留" },
+      { start: 2, end: 2, role: "主语", type: "subject", text: "ants", explanation: "重叠剔除" },
+    ])
+    expect(validateStructure(overlap, TOK)).toHaveLength(1)
+    expect(validateStructure(ok(2, 2, "不匹配的文本"), TOK)).toBeNull()
+    expect(validateStructure("不是 JSON", TOK)).toBeNull()
+    expect(validateStructure('{"a":1}', TOK)).toBeNull()
   })
 })

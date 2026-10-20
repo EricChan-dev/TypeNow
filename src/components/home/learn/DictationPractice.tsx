@@ -419,6 +419,8 @@ export function DictationPractice({
   const inputsRef = useRef<Array<HTMLInputElement | null>>([])
   const slotsRef = useRef<SlotInput[]>([])
   const sentencesRef = useRef<Sentence[]>([])
+  /** 已发起过语法解析补生成的句子 id —— 每句只发一次，失败等下次进入再试。 */
+  const structureFillTriedRef = useRef<Set<string>>(new Set())
   const currentIndexRef = useRef(0)
   const statusRef = useRef<Status>("input")
   const completedRef = useRef<Set<number>>(new Set())
@@ -533,6 +535,41 @@ export function DictationPractice({
   favoriteBusyRef.current = favoriteBusy
 
   const sentence = sentences[currentIndex] ?? null
+
+  /**
+   * 句子级语法解析懒生成（决议：练习路径逐句按需，~3s 后台补，不阻塞出题）。
+   *
+   * 新课的句子 sentence_structure 全空（老数据 75% 有）；结构视图只在练习里
+   * 消费（看答案浮层 + 复习屏，buildStructuredAnswer），所以挂在这里而不是
+   * 详情页。每句只发一次请求，失败静默 —— 本会话沿用「本句暂无语法解析」
+   * 空态，下次进入直接命中写回 sentences 的缓存。
+   */
+  useEffect(() => {
+    const s = sentence
+    if (!s || s.sentenceStructure?.length) return
+    if (structureFillTriedRef.current.has(s.id)) return
+    structureFillTriedRef.current.add(s.id)
+    let alive = true
+    void (async () => {
+      try {
+        const res = await fetch(`/api/sentences/${s.id}/structure`, { method: "POST" })
+        if (!res.ok) return
+        const json = (await res.json()) as { structure?: Sentence["sentenceStructure"] }
+        const structure = json.structure
+        if (!alive || !Array.isArray(structure) || structure.length === 0) return
+        setSentences((prev) =>
+          prev.map((x) =>
+            x.id === s.id && !x.sentenceStructure?.length ? { ...x, sentenceStructure: structure } : x,
+          ),
+        )
+      } catch {
+        /* 静默：下次进入该句自然重试 */
+      }
+    })()
+    return () => {
+      alive = false
+    }
+  }, [sentence])
 
   /**
    * 进入练习页（以及每切到下一句）时，把光标放进第一个可输入的词格。
