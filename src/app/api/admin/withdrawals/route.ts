@@ -4,6 +4,7 @@ import { withdrawalRequests, users } from "@/lib/db/schema"
 import { requireAdmin } from "@/lib/admin-auth"
 import { parsePagination } from "@/lib/pagination"
 import { maskPhone } from "@/lib/mask"
+import { deriveWithdrawBatchState } from "@/lib/withdraw-safety"
 import { and, desc, eq, isNotNull, isNull, like, or, sql, type SQL } from "drizzle-orm"
 
 /**
@@ -101,6 +102,13 @@ export async function GET(request: Request) {
     .select({
       pendingReview: sql<number>`sum(case when ${withdrawalRequests.status} = 'processing' and ${withdrawalRequests.handledAt} is null then 1 else 0 end)`,
       failedUnhandled: sql<number>`sum(case when ${withdrawalRequests.status} = 'failed' and ${withdrawalRequests.handledAt} is null then 1 else 0 end)`,
+      // awaitingConfirm / uncertain 是 processing 的两个子桶，SQL 判据与
+      // deriveWithdrawBatchState 的 TS 判据语义等价（有单号 trim 非空 且 无原因
+      // trim 非空 → awaiting_confirm，其余 processing → uncertain）。
+      // 微差：TS 对 status 也做 trim，SQL 直接比 enum——status 是 NOT NULL
+      // 枚举列，不可能带空白，等价成立。两列谓词互补，改一处必须同步另一处。
+      awaitingConfirm: sql<number>`sum(case when ${withdrawalRequests.status} = 'processing' and ${withdrawalRequests.wxTransferId} is not null and trim(${withdrawalRequests.wxTransferId}) <> '' and (${withdrawalRequests.failReason} is null or trim(${withdrawalRequests.failReason}) = '') then 1 else 0 end)`,
+      uncertain: sql<number>`sum(case when ${withdrawalRequests.status} = 'processing' and not (${withdrawalRequests.wxTransferId} is not null and trim(${withdrawalRequests.wxTransferId}) <> '' and (${withdrawalRequests.failReason} is null or trim(${withdrawalRequests.failReason}) = '')) then 1 else 0 end)`,
       completed: sql<number>`sum(case when ${withdrawalRequests.status} = 'completed' then 1 else 0 end)`,
       totalAmount: sql<number>`coalesce(sum(${withdrawalRequests.amount}), 0)`,
     })
@@ -113,11 +121,19 @@ export async function GET(request: Request) {
       // 前端要判断"待核对"就直接用它，避免两边各写一遍条件
       needsReview:
         (r.status === "processing" || r.status === "failed") && r.handledAt == null,
+      // processing 子状态（纯展示）：awaiting_confirm=微信已受理待确认；
+      // uncertain=结果未知。判据单点在 src/lib/withdraw-safety.ts 的
+      // deriveWithdrawBatchState —— 注意与同文件里 classifyTransferBatchStatus
+      // 返回的 awaiting_confirmation（微信批次受理态）不是一回事：前者是
+      // 单据展示子状态，后者决定资金侧文案与处置。
+      batchState: deriveWithdrawBatchState(r.status, r.wxTransferId, r.failReason),
     })),
     total: Number(total ?? 0),
     summary: {
       pendingReview: Number(counts?.pendingReview ?? 0),
       failedUnhandled: Number(counts?.failedUnhandled ?? 0),
+      awaitingConfirm: Number(counts?.awaitingConfirm ?? 0),
+      uncertain: Number(counts?.uncertain ?? 0),
       completed: Number(counts?.completed ?? 0),
       totalAmount: Number(counts?.totalAmount ?? 0),
     },
