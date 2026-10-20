@@ -1,0 +1,1209 @@
+{
+  "meta": {
+    "source": "docs/waxueshe-compare/typenow-course-catalog.json",
+    "sourceFetchedAt": "2026-10-19T10:08:50.007Z",
+    "generatedAt": "2026-10-20T17:45:25",
+    "status": "historical-candidates-pending-live-verification",
+    "counts": {
+      "moves": 115,
+      "needsReview": 17,
+      "keepOriginal": 5
+    },
+    "applyPolicy": "禁止按标题关键词对数据库批量盲改；执行前须线上只读核验，迁移脚本须逐条校验标题与原分类一致后方可更新，仅更新 category_key/sub_category_key 两个分类字段。"
+  },
+  "moves": [
+    {
+      "id": "b97c472a-f2b9-40bc-b654-4de6efc75bb5",
+      "title": "【BBC】零基础音标入门-【英语发音教程】",
+      "fromCategory": "practical",
+      "fromSubCategory": "listening_speaking",
+      "toCategory": "beginner",
+      "toSubCategory": "pronunciation",
+      "reason": "音标发音训练课，归零基础-音标拼读（规格优先候选）"
+    },
+    {
+      "id": "89722410-0365-48e9-81e2-5250e4f2f37c",
+      "title": "人人学音标",
+      "fromCategory": "practical",
+      "fromSubCategory": "listening_speaking",
+      "toCategory": "beginner",
+      "toSubCategory": "pronunciation",
+      "reason": "音标发音训练课，归零基础-音标拼读（规格优先候选）"
+    },
+    {
+      "id": "4c62cd0e-405f-4071-a83a-6959338bb914",
+      "title": "小菜自学英语(零基础自学)",
+      "fromCategory": "practical",
+      "fromSubCategory": "daily_oral",
+      "toCategory": "beginner",
+      "toSubCategory": "starter_courses",
+      "reason": "零基础入门综合课，归零基础-入门课程（规格优先候选）"
+    },
+    {
+      "id": "3a7f443d-680f-44f7-b9ca-9e410dfebd7e",
+      "title": "星荣零基础学英语（new）",
+      "fromCategory": "practical",
+      "fromSubCategory": "classic_textbooks",
+      "toCategory": "beginner",
+      "toSubCategory": "starter_courses",
+      "reason": "零基础入门综合课，归零基础-入门课程（规格优先候选）"
+    },
+    {
+      "id": "35dc17de-00a1-4ff2-a998-65269ff5844c",
+      "title": "星荣英语笔记（零基础学英语）",
+      "fromCategory": "practical",
+      "fromSubCategory": "classic_textbooks",
+      "toCategory": "beginner",
+      "toSubCategory": "starter_courses",
+      "reason": "同系列零基础入门课，归零基础-入门课程"
+    },
+    {
+      "id": "f64cdd27-9daf-4dd6-a35d-1f3aff53f605",
+      "title": "赖世雄美语从头学 · 入门篇",
+      "fromCategory": "practical",
+      "fromSubCategory": "classic_textbooks",
+      "toCategory": "beginner",
+      "toSubCategory": "starter_courses",
+      "reason": "经典教材入门篇，归零基础-入门课程（规格优先候选；同系列中级/初级篇保留原分类）"
+    },
+    {
+      "id": "a336c0ba-44ac-45a7-9847-d0cd4308fb94",
+      "title": "零基础自学英语核心短句 200 句",
+      "fromCategory": "practical",
+      "fromSubCategory": "daily_oral",
+      "toCategory": "beginner",
+      "toSubCategory": "basic_sentences",
+      "reason": "零基础核心短句积累课，归零基础-基础短句（规格优先候选）"
+    },
+    {
+      "id": "c929c5b1-db1d-4836-8924-1083250df17e",
+      "title": "2025外研版七下单词",
+      "fromCategory": "school_sync",
+      "fromSubCategory": "grade_7",
+      "toCategory": "vocabulary",
+      "toSubCategory": "school_vocab",
+      "reason": "教材配套纯单词表/校内词汇课，归背单词-中小学词汇（规格优先候选「教材单词表」；课本同步课文类课程不在清单内）"
+    },
+    {
+      "id": "fc6b8ceb-f488-4b3e-9057-c078c8cf56b0",
+      "title": "2026年外研社8下单词和例句",
+      "fromCategory": "school_sync",
+      "fromSubCategory": null,
+      "toCategory": "vocabulary",
+      "toSubCategory": "school_vocab",
+      "reason": "教材配套纯单词表/校内词汇课，归背单词-中小学词汇（规格优先候选「教材单词表」；课本同步课文类课程不在清单内）"
+    },
+    {
+      "id": "1212bc9b-14b9-449d-a9bf-975da615e3b3",
+      "title": "2026鲁教版五四制7年级下册单词表",
+      "fromCategory": "school_sync",
+      "fromSubCategory": null,
+      "toCategory": "vocabulary",
+      "toSubCategory": "school_vocab",
+      "reason": "教材配套纯单词表/校内词汇课，归背单词-中小学词汇（规格优先候选「教材单词表」；课本同步课文类课程不在清单内）"
+    },
+    {
+      "id": "8bb74b8e-3c8f-4f29-9a5c-fc6bd32e59ba",
+      "title": "7下人教版单词(含Primary部分)",
+      "fromCategory": "school_sync",
+      "fromSubCategory": null,
+      "toCategory": "vocabulary",
+      "toSubCategory": "school_vocab",
+      "reason": "教材配套纯单词表/校内词汇课，归背单词-中小学词汇（规格优先候选「教材单词表」；课本同步课文类课程不在清单内）"
+    },
+    {
+      "id": "c65ac36f-6b9e-4259-b6d2-3c3e28b964dd",
+      "title": "中职必备2000以上词汇",
+      "fromCategory": "school_sync",
+      "fromSubCategory": "vocational",
+      "toCategory": "vocabulary",
+      "toSubCategory": "school_vocab",
+      "reason": "教材配套纯单词表/校内词汇课，归背单词-中小学词汇（规格优先候选「教材单词表」；课本同步课文类课程不在清单内）"
+    },
+    {
+      "id": "9dc77d33-0d7b-4a3f-aeb4-398cb0261bec",
+      "title": "五下单词（牛津版）",
+      "fromCategory": "school_sync",
+      "fromSubCategory": "grade_5",
+      "toCategory": "vocabulary",
+      "toSubCategory": "school_vocab",
+      "reason": "教材配套纯单词表/校内词汇课，归背单词-中小学词汇（规格优先候选「教材单词表」；课本同步课文类课程不在清单内）"
+    },
+    {
+      "id": "d0bcb7e7-b740-4e4b-ad46-4784090ed6f1",
+      "title": "五年级英语单词PEP",
+      "fromCategory": "school_sync",
+      "fromSubCategory": "grade_5",
+      "toCategory": "vocabulary",
+      "toSubCategory": "school_vocab",
+      "reason": "教材配套纯单词表/校内词汇课，归背单词-中小学词汇（规格优先候选「教材单词表」；课本同步课文类课程不在清单内）"
+    },
+    {
+      "id": "b6c96e97-62f4-4e97-8c35-4261ce300527",
+      "title": "人教版 八年级上册 课本 单词纯享版",
+      "fromCategory": "school_sync",
+      "fromSubCategory": "grade_8",
+      "toCategory": "vocabulary",
+      "toSubCategory": "school_vocab",
+      "reason": "教材配套纯单词表/校内词汇课，归背单词-中小学词汇（规格优先候选「教材单词表」；课本同步课文类课程不在清单内）"
+    },
+    {
+      "id": "4345c5bb-6ec9-4b1b-866b-fcabef0935f6",
+      "title": "人教版( 新课标) 八下 单词",
+      "fromCategory": "school_sync",
+      "fromSubCategory": "grade_8",
+      "toCategory": "vocabulary",
+      "toSubCategory": "school_vocab",
+      "reason": "教材配套纯单词表/校内词汇课，归背单词-中小学词汇（规格优先候选「教材单词表」；课本同步课文类课程不在清单内）"
+    },
+    {
+      "id": "572f5314-dc5d-48a3-9bdd-62015c064421",
+      "title": "人教版PEP一年级单词（新课标）",
+      "fromCategory": "school_sync",
+      "fromSubCategory": "grade_1",
+      "toCategory": "vocabulary",
+      "toSubCategory": "school_vocab",
+      "reason": "教材配套纯单词表/校内词汇课，归背单词-中小学词汇（规格优先候选「教材单词表」；课本同步课文类课程不在清单内）"
+    },
+    {
+      "id": "25240914-fbfe-469c-891a-b48c83476406",
+      "title": "人教版PEP三年级上册单词",
+      "fromCategory": "school_sync",
+      "fromSubCategory": "grade_3",
+      "toCategory": "vocabulary",
+      "toSubCategory": "school_vocab",
+      "reason": "教材配套纯单词表/校内词汇课，归背单词-中小学词汇（规格优先候选「教材单词表」；课本同步课文类课程不在清单内）"
+    },
+    {
+      "id": "a2f8c634-28f6-4c54-af84-205a709dde32",
+      "title": "人教版PEP二年级单词（新课标）",
+      "fromCategory": "school_sync",
+      "fromSubCategory": "grade_2",
+      "toCategory": "vocabulary",
+      "toSubCategory": "school_vocab",
+      "reason": "教材配套纯单词表/校内词汇课，归背单词-中小学词汇（规格优先候选「教材单词表」；课本同步课文类课程不在清单内）"
+    },
+    {
+      "id": "3e152c24-292f-4489-8155-3e582957f7d3",
+      "title": "人教版高中必修一(单词)",
+      "fromCategory": "school_sync",
+      "fromSubCategory": "high_school",
+      "toCategory": "vocabulary",
+      "toSubCategory": "school_vocab",
+      "reason": "教材配套纯单词表/校内词汇课，归背单词-中小学词汇（规格优先候选「教材单词表」；课本同步课文类课程不在清单内）"
+    },
+    {
+      "id": "1329365d-2ed6-4860-9f45-bb5572e58cb9",
+      "title": "人教版高中必修一(单词)(带例句)",
+      "fromCategory": "school_sync",
+      "fromSubCategory": "high_school",
+      "toCategory": "vocabulary",
+      "toSubCategory": "school_vocab",
+      "reason": "教材配套纯单词表/校内词汇课，归背单词-中小学词汇（规格优先候选「教材单词表」；课本同步课文类课程不在清单内）"
+    },
+    {
+      "id": "550d721a-98c9-4351-b067-f1375a9ab026",
+      "title": "人教版高中必修二(单词)(带例句)",
+      "fromCategory": "school_sync",
+      "fromSubCategory": "high_school",
+      "toCategory": "vocabulary",
+      "toSubCategory": "school_vocab",
+      "reason": "教材配套纯单词表/校内词汇课，归背单词-中小学词汇（规格优先候选「教材单词表」；课本同步课文类课程不在清单内）"
+    },
+    {
+      "id": "2db3dc14-0a1f-440a-9d82-f9ca8c7201f3",
+      "title": "仁爱七年级短语、单词表（下册）",
+      "fromCategory": "school_sync",
+      "fromSubCategory": "grade_7",
+      "toCategory": "vocabulary",
+      "toSubCategory": "school_vocab",
+      "reason": "教材配套纯单词表/校内词汇课，归背单词-中小学词汇（规格优先候选「教材单词表」；课本同步课文类课程不在清单内）"
+    },
+    {
+      "id": "0c98882b-3853-4f9d-a36e-84bc70d179fb",
+      "title": "初中单词学习 七年级 译林",
+      "fromCategory": "school_sync",
+      "fromSubCategory": "grade_7",
+      "toCategory": "vocabulary",
+      "toSubCategory": "school_vocab",
+      "reason": "教材配套纯单词表/校内词汇课，归背单词-中小学词汇（规格优先候选「教材单词表」；课本同步课文类课程不在清单内）"
+    },
+    {
+      "id": "041ee745-e3f9-4f93-9a4c-c5af4442a7ce",
+      "title": "初中英语1674单词",
+      "fromCategory": "school_sync",
+      "fromSubCategory": null,
+      "toCategory": "vocabulary",
+      "toSubCategory": "school_vocab",
+      "reason": "教材配套纯单词表/校内词汇课，归背单词-中小学词汇（规格优先候选「教材单词表」；课本同步课文类课程不在清单内）"
+    },
+    {
+      "id": "bef101f6-0bb1-4cae-a8b6-2a70402c0ae0",
+      "title": "单词练习八下",
+      "fromCategory": "school_sync",
+      "fromSubCategory": "grade_8",
+      "toCategory": "vocabulary",
+      "toSubCategory": "school_vocab",
+      "reason": "教材配套纯单词表/校内词汇课，归背单词-中小学词汇（规格优先候选「教材单词表」；课本同步课文类课程不在清单内）"
+    },
+    {
+      "id": "494647e7-7c92-49dc-9cce-0c6fe3917fd5",
+      "title": "外研版( 新课标) 八下 单词",
+      "fromCategory": "school_sync",
+      "fromSubCategory": "grade_8",
+      "toCategory": "vocabulary",
+      "toSubCategory": "school_vocab",
+      "reason": "教材配套纯单词表/校内词汇课，归背单词-中小学词汇（规格优先候选「教材单词表」；课本同步课文类课程不在清单内）"
+    },
+    {
+      "id": "71cb991d-9972-41f0-a962-778a1e2b2aab",
+      "title": "外研版九上单词",
+      "fromCategory": "school_sync",
+      "fromSubCategory": "grade_9",
+      "toCategory": "vocabulary",
+      "toSubCategory": "school_vocab",
+      "reason": "教材配套纯单词表/校内词汇课，归背单词-中小学词汇（规格优先候选「教材单词表」；课本同步课文类课程不在清单内）"
+    },
+    {
+      "id": "2f6a0185-9c7e-47b4-9527-cea53e60dc60",
+      "title": "外研版九下单词",
+      "fromCategory": "school_sync",
+      "fromSubCategory": "grade_9",
+      "toCategory": "vocabulary",
+      "toSubCategory": "school_vocab",
+      "reason": "教材配套纯单词表/校内词汇课，归背单词-中小学词汇（规格优先候选「教材单词表」；课本同步课文类课程不在清单内）"
+    },
+    {
+      "id": "6afb73fd-5975-40ba-a007-1f29ff580bf3",
+      "title": "外研社版高中必修一(单词)(带例句)",
+      "fromCategory": "school_sync",
+      "fromSubCategory": "high_school",
+      "toCategory": "vocabulary",
+      "toSubCategory": "school_vocab",
+      "reason": "教材配套纯单词表/校内词汇课，归背单词-中小学词汇（规格优先候选「教材单词表」；课本同步课文类课程不在清单内）"
+    },
+    {
+      "id": "fa7dc9a4-0734-42e2-ae9e-ed2c3b0f1462",
+      "title": "小学英语（外研版）五上单词",
+      "fromCategory": "school_sync",
+      "fromSubCategory": "grade_5",
+      "toCategory": "vocabulary",
+      "toSubCategory": "school_vocab",
+      "reason": "教材配套纯单词表/校内词汇课，归背单词-中小学词汇（规格优先候选「教材单词表」；课本同步课文类课程不在清单内）"
+    },
+    {
+      "id": "3a04c51e-1a56-42a0-a0bf-5b31cd3c97bc",
+      "title": "沪教版六年级上册单词（新版）",
+      "fromCategory": "school_sync",
+      "fromSubCategory": "grade_6",
+      "toCategory": "vocabulary",
+      "toSubCategory": "school_vocab",
+      "reason": "教材配套纯单词表/校内词汇课，归背单词-中小学词汇（规格优先候选「教材单词表」；课本同步课文类课程不在清单内）"
+    },
+    {
+      "id": "8d80946f-1846-4134-8c3e-0fab73530b42",
+      "title": "译林单词九上430",
+      "fromCategory": "school_sync",
+      "fromSubCategory": "grade_9",
+      "toCategory": "vocabulary",
+      "toSubCategory": "school_vocab",
+      "reason": "教材配套纯单词表/校内词汇课，归背单词-中小学词汇（规格优先候选「教材单词表」；课本同步课文类课程不在清单内）"
+    },
+    {
+      "id": "f9330b3c-da78-4c2f-9b83-c98fd8c420e8",
+      "title": "【万唯】中考英语词汇与新考法",
+      "fromCategory": "exam_prep",
+      "fromSubCategory": "zhongkao",
+      "toCategory": "vocabulary",
+      "toSubCategory": "exam_vocab",
+      "reason": "考试词汇备考课程，归背单词-考试词汇（规格优先候选：四六级/考研/雅思/高考/中考等词汇课）"
+    },
+    {
+      "id": "8ab4e5eb-b41f-4101-a59e-90707ef52e69",
+      "title": "【专升本】2025词汇3500个 【 正序记忆版】",
+      "fromCategory": "exam_prep",
+      "fromSubCategory": "zhuan_sheng_ben",
+      "toCategory": "vocabulary",
+      "toSubCategory": "exam_vocab",
+      "reason": "考试词汇备考课程，归背单词-考试词汇（规格优先候选：四六级/考研/雅思/高考/中考等词汇课）"
+    },
+    {
+      "id": "68285fc7-4d9f-431d-a7a1-f4858be2d463",
+      "title": "【中考】星火英语初中英语词汇",
+      "fromCategory": "exam_prep",
+      "fromSubCategory": "zhongkao",
+      "toCategory": "vocabulary",
+      "toSubCategory": "exam_vocab",
+      "reason": "考试词汇备考课程，归背单词-考试词汇（规格优先候选：四六级/考研/雅思/高考/中考等词汇课）"
+    },
+    {
+      "id": "e9d772b2-7cfd-405a-9fa6-466b7955edb8",
+      "title": "【华研】专八词汇13000",
+      "fromCategory": "exam_prep",
+      "fromSubCategory": "tem_4_8",
+      "toCategory": "vocabulary",
+      "toSubCategory": "exam_vocab",
+      "reason": "考试词汇备考课程，归背单词-考试词汇（规格优先候选：四六级/考研/雅思/高考/中考等词汇课）"
+    },
+    {
+      "id": "e64849b5-08f7-4c91-9165-b2f727187fa0",
+      "title": "【华研】专四词汇 突破8000",
+      "fromCategory": "exam_prep",
+      "fromSubCategory": "tem_4_8",
+      "toCategory": "vocabulary",
+      "toSubCategory": "exam_vocab",
+      "reason": "考试词汇备考课程，归背单词-考试词汇（规格优先候选：四六级/考研/雅思/高考/中考等词汇课）"
+    },
+    {
+      "id": "78d46084-54eb-43d0-9534-700afd8f79e3",
+      "title": "【新东方】100个句子记完2000个中考单词",
+      "fromCategory": "exam_prep",
+      "fromSubCategory": "zhongkao",
+      "toCategory": "vocabulary",
+      "toSubCategory": "exam_vocab",
+      "reason": "考试词汇备考课程，归背单词-考试词汇（规格优先候选：四六级/考研/雅思/高考/中考等词汇课）"
+    },
+    {
+      "id": "948291cd-e981-4a69-aacb-577859094e4a",
+      "title": "【新东方】100个句子记完4500个四级单词",
+      "fromCategory": "exam_prep",
+      "fromSubCategory": "cet_4_6",
+      "toCategory": "vocabulary",
+      "toSubCategory": "exam_vocab",
+      "reason": "考试词汇备考课程，归背单词-考试词汇（规格优先候选：四六级/考研/雅思/高考/中考等词汇课）"
+    },
+    {
+      "id": "096094e9-8550-4d8b-8d90-96d4c394dc26",
+      "title": "【新东方】100个句子记完5500个六级单词",
+      "fromCategory": "exam_prep",
+      "fromSubCategory": "cet_4_6",
+      "toCategory": "vocabulary",
+      "toSubCategory": "exam_vocab",
+      "reason": "考试词汇备考课程，归背单词-考试词汇（规格优先候选：四六级/考研/雅思/高考/中考等词汇课）"
+    },
+    {
+      "id": "85d03d0a-0db9-4e59-b8d5-39503a816493",
+      "title": "【新东方】100个句子记完5500个考研单词",
+      "fromCategory": "exam_prep",
+      "fromSubCategory": "postgraduate",
+      "toCategory": "vocabulary",
+      "toSubCategory": "exam_vocab",
+      "reason": "考试词汇备考课程，归背单词-考试词汇（规格优先候选：四六级/考研/雅思/高考/中考等词汇课）"
+    },
+    {
+      "id": "e19d4536-dc32-4ac1-bc8f-577d71e6ca57",
+      "title": "【新东方】100个句子记完7000个雅思单词",
+      "fromCategory": "exam_prep",
+      "fromSubCategory": "ielts_toefl",
+      "toCategory": "vocabulary",
+      "toSubCategory": "exam_vocab",
+      "reason": "考试词汇备考课程，归背单词-考试词汇（规格优先候选：四六级/考研/雅思/高考/中考等词汇课）"
+    },
+    {
+      "id": "0f6ce6c4-1fd5-4928-bb03-f0f1d3e061a0",
+      "title": "【英语六级】核心词汇完整版 【正序版】",
+      "fromCategory": "exam_prep",
+      "fromSubCategory": "cet_4_6",
+      "toCategory": "vocabulary",
+      "toSubCategory": "exam_vocab",
+      "reason": "考试词汇备考课程，归背单词-考试词汇（规格优先候选：四六级/考研/雅思/高考/中考等词汇课）"
+    },
+    {
+      "id": "cee2f4c5-83cd-4668-b4a5-dc88f87a415d",
+      "title": "【英语六级】核心词汇完整版【乱序版】",
+      "fromCategory": "exam_prep",
+      "fromSubCategory": "cet_4_6",
+      "toCategory": "vocabulary",
+      "toSubCategory": "exam_vocab",
+      "reason": "考试词汇备考课程，归背单词-考试词汇（规格优先候选：四六级/考研/雅思/高考/中考等词汇课）"
+    },
+    {
+      "id": "abc4edd1-cbf0-4286-9c10-87806f45a765",
+      "title": "【英语四级】核心词汇完整版 【乱序】",
+      "fromCategory": "exam_prep",
+      "fromSubCategory": "cet_4_6",
+      "toCategory": "vocabulary",
+      "toSubCategory": "exam_vocab",
+      "reason": "考试词汇备考课程，归背单词-考试词汇（规格优先候选：四六级/考研/雅思/高考/中考等词汇课）"
+    },
+    {
+      "id": "7c19a741-de6e-4eef-9aaf-52c4e16ac2e8",
+      "title": "【英语四级】核心词汇完整版 【正序版】",
+      "fromCategory": "exam_prep",
+      "fromSubCategory": "cet_4_6",
+      "toCategory": "vocabulary",
+      "toSubCategory": "exam_vocab",
+      "reason": "考试词汇备考课程，归背单词-考试词汇（规格优先候选：四六级/考研/雅思/高考/中考等词汇课）"
+    },
+    {
+      "id": "3d6997a1-0b19-4623-b7bc-d59b8fef33ee",
+      "title": "【雅思】核心词汇21天速听速记+听力篇",
+      "fromCategory": "exam_prep",
+      "fromSubCategory": "ielts_toefl",
+      "toCategory": "vocabulary",
+      "toSubCategory": "exam_vocab",
+      "reason": "考试词汇备考课程，归背单词-考试词汇（规格优先候选：四六级/考研/雅思/高考/中考等词汇课）"
+    },
+    {
+      "id": "0fb947a3-fe7e-4bfa-bb8d-a0129e92814f",
+      "title": "【雅思】词汇8000个【乱序版】",
+      "fromCategory": "exam_prep",
+      "fromSubCategory": "ielts_toefl",
+      "toCategory": "vocabulary",
+      "toSubCategory": "exam_vocab",
+      "reason": "考试词汇备考课程，归背单词-考试词汇（规格优先候选：四六级/考研/雅思/高考/中考等词汇课）"
+    },
+    {
+      "id": "6ff9e80d-7442-4c92-a986-b1681191d795",
+      "title": "【雅思】词汇8000个【正序版】",
+      "fromCategory": "exam_prep",
+      "fromSubCategory": "ielts_toefl",
+      "toCategory": "vocabulary",
+      "toSubCategory": "exam_vocab",
+      "reason": "考试词汇备考课程，归背单词-考试词汇（规格优先候选：四六级/考研/雅思/高考/中考等词汇课）"
+    },
+    {
+      "id": "d8724aab-2187-4983-b45d-95853b93e883",
+      "title": "【高考】2025 高考英语 716 个阅读理解高频词汇 - 精编版",
+      "fromCategory": "exam_prep",
+      "fromSubCategory": "gaokao",
+      "toCategory": "vocabulary",
+      "toSubCategory": "exam_vocab",
+      "reason": "考试词汇备考课程，归背单词-考试词汇（规格优先候选：四六级/考研/雅思/高考/中考等词汇课）"
+    },
+    {
+      "id": "5291d783-8850-44a9-873f-34598ab070e5",
+      "title": "【高考】新课标高考英语考纲3500词汇 【核心版】",
+      "fromCategory": "exam_prep",
+      "fromSubCategory": "gaokao",
+      "toCategory": "vocabulary",
+      "toSubCategory": "exam_vocab",
+      "reason": "考试词汇备考课程，归背单词-考试词汇（规格优先候选：四六级/考研/雅思/高考/中考等词汇课）"
+    },
+    {
+      "id": "58560958-c208-4d55-b063-f711e138082b",
+      "title": "【高考3500词汇】你还在背“单”词吗？",
+      "fromCategory": "exam_prep",
+      "fromSubCategory": "gaokao",
+      "toCategory": "vocabulary",
+      "toSubCategory": "exam_vocab",
+      "reason": "考试词汇备考课程，归背单词-考试词汇（规格优先候选：四六级/考研/雅思/高考/中考等词汇课）"
+    },
+    {
+      "id": "77429ea0-da00-40a5-917e-fd2090d40795",
+      "title": "100个句子背完4500个四级单词",
+      "fromCategory": "exam_prep",
+      "fromSubCategory": "cet_4_6",
+      "toCategory": "vocabulary",
+      "toSubCategory": "exam_vocab",
+      "reason": "考试词汇备考课程，归背单词-考试词汇（规格优先候选：四六级/考研/雅思/高考/中考等词汇课）"
+    },
+    {
+      "id": "2e99d547-913d-497e-a43a-f23024445cfc",
+      "title": "14天攻克KET核心词汇",
+      "fromCategory": "exam_prep",
+      "fromSubCategory": "ket",
+      "toCategory": "vocabulary",
+      "toSubCategory": "exam_vocab",
+      "reason": "考试词汇备考课程，归背单词-考试词汇（规格优先候选：四六级/考研/雅思/高考/中考等词汇课）"
+    },
+    {
+      "id": "a5e1f6d5-3119-499c-9332-3994ad7178c1",
+      "title": "200天突破雅思词汇",
+      "fromCategory": "exam_prep",
+      "fromSubCategory": "ielts_toefl",
+      "toCategory": "vocabulary",
+      "toSubCategory": "exam_vocab",
+      "reason": "考试词汇备考课程，归背单词-考试词汇（规格优先候选：四六级/考研/雅思/高考/中考等词汇课）"
+    },
+    {
+      "id": "11a8cdc9-de5c-4ac5-9b8e-da8d70390bb5",
+      "title": "2026年四级你还在背单词吗（单词成句，语境记忆法）(就这么失望的看着你）",
+      "fromCategory": "exam_prep",
+      "fromSubCategory": "cet_4_6",
+      "toCategory": "vocabulary",
+      "toSubCategory": "exam_vocab",
+      "reason": "考试词汇备考课程，归背单词-考试词汇（规格优先候选：四六级/考研/雅思/高考/中考等词汇课）"
+    },
+    {
+      "id": "8cbda544-adb9-40cb-a482-ae2bf2f63e2b",
+      "title": "21天攻克PET核心词汇",
+      "fromCategory": "exam_prep",
+      "fromSubCategory": "pet",
+      "toCategory": "vocabulary",
+      "toSubCategory": "exam_vocab",
+      "reason": "考试词汇备考课程，归背单词-考试词汇（规格优先候选：四六级/考研/雅思/高考/中考等词汇课）"
+    },
+    {
+      "id": "e2a58be5-cff7-4917-8825-94738fa96f44",
+      "title": "40篇短文搞定高考3500单词",
+      "fromCategory": "exam_prep",
+      "fromSubCategory": "gaokao",
+      "toCategory": "vocabulary",
+      "toSubCategory": "exam_vocab",
+      "reason": "考试词汇备考课程，归背单词-考试词汇（规格优先候选：四六级/考研/雅思/高考/中考等词汇课）"
+    },
+    {
+      "id": "ba14d3e7-456e-4e94-a9dd-5477d8de2506",
+      "title": "63篇短文搞定雅思词汇真经3600词",
+      "fromCategory": "exam_prep",
+      "fromSubCategory": "ielts_toefl",
+      "toCategory": "vocabulary",
+      "toSubCategory": "exam_vocab",
+      "reason": "考试词汇备考课程，归背单词-考试词汇（规格优先候选：四六级/考研/雅思/高考/中考等词汇课）"
+    },
+    {
+      "id": "ecbe8c7e-c6fe-4dc7-84ca-71e5d3a533ce",
+      "title": "80天根据句型牢记中考单词",
+      "fromCategory": "exam_prep",
+      "fromSubCategory": "zhongkao",
+      "toCategory": "vocabulary",
+      "toSubCategory": "exam_vocab",
+      "reason": "考试词汇备考课程，归背单词-考试词汇（规格优先候选：四六级/考研/雅思/高考/中考等词汇课）"
+    },
+    {
+      "id": "34798ef8-aed1-43eb-a4fe-b6fbabf2deb0",
+      "title": "GRE词汇：高频3000词精讲",
+      "fromCategory": "exam_prep",
+      "fromSubCategory": "gre",
+      "toCategory": "vocabulary",
+      "toSubCategory": "exam_vocab",
+      "reason": "考试词汇备考课程，归背单词-考试词汇（规格优先候选：四六级/考研/雅思/高考/中考等词汇课）"
+    },
+    {
+      "id": "0157fc50-61c0-4374-99ae-28672aeb8817",
+      "title": "IELTS-雅思词汇真经",
+      "fromCategory": "exam_prep",
+      "fromSubCategory": "ielts_toefl",
+      "toCategory": "vocabulary",
+      "toSubCategory": "exam_vocab",
+      "reason": "考试词汇备考课程，归背单词-考试词汇（规格优先候选：四六级/考研/雅思/高考/中考等词汇课）"
+    },
+    {
+      "id": "e10dff92-b0e0-4d28-a5cc-380748d40263",
+      "title": "KET词汇基础：1500核心词",
+      "fromCategory": "exam_prep",
+      "fromSubCategory": "ket",
+      "toCategory": "vocabulary",
+      "toSubCategory": "exam_vocab",
+      "reason": "考试词汇备考课程，归背单词-考试词汇（规格优先候选：四六级/考研/雅思/高考/中考等词汇课）"
+    },
+    {
+      "id": "f0281bd3-2d4e-4837-b19a-8037a2d067a4",
+      "title": "PET词汇进阶：2500核心词",
+      "fromCategory": "exam_prep",
+      "fromSubCategory": "pet",
+      "toCategory": "vocabulary",
+      "toSubCategory": "exam_vocab",
+      "reason": "考试词汇备考课程，归背单词-考试词汇（规格优先候选：四六级/考研/雅思/高考/中考等词汇课）"
+    },
+    {
+      "id": "489702e4-5df1-48ea-91fc-681bc1bad2fe",
+      "title": "专升本写句子背单词",
+      "fromCategory": "exam_prep",
+      "fromSubCategory": "zhuan_sheng_ben",
+      "toCategory": "vocabulary",
+      "toSubCategory": "exam_vocab",
+      "reason": "考试词汇备考课程，归背单词-考试词汇（规格优先候选：四六级/考研/雅思/高考/中考等词汇课）"
+    },
+    {
+      "id": "1e184a63-d2b6-4f6d-ae5b-99eeec006906",
+      "title": "专升本通用大纲词汇",
+      "fromCategory": "exam_prep",
+      "fromSubCategory": "zhuan_sheng_ben",
+      "toCategory": "vocabulary",
+      "toSubCategory": "exam_vocab",
+      "reason": "考试词汇备考课程，归背单词-考试词汇（规格优先候选：四六级/考研/雅思/高考/中考等词汇课）"
+    },
+    {
+      "id": "1d5337be-87fc-439b-ab9f-c90550d51dc2",
+      "title": "中考英语：词汇1600精讲",
+      "fromCategory": "exam_prep",
+      "fromSubCategory": "zhongkao",
+      "toCategory": "vocabulary",
+      "toSubCategory": "exam_vocab",
+      "reason": "考试词汇备考课程，归背单词-考试词汇（规格优先候选：四六级/考研/雅思/高考/中考等词汇课）"
+    },
+    {
+      "id": "00d401b5-24bb-4cb8-b84b-b6ba6680646a",
+      "title": "中考英语你还在背单词吗",
+      "fromCategory": "exam_prep",
+      "fromSubCategory": "zhongkao",
+      "toCategory": "vocabulary",
+      "toSubCategory": "exam_vocab",
+      "reason": "考试词汇备考课程，归背单词-考试词汇（规格优先候选：四六级/考研/雅思/高考/中考等词汇课）"
+    },
+    {
+      "id": "0b2f5ef7-c550-4909-ac70-e06c8943b01a",
+      "title": "六级真题核心词汇书",
+      "fromCategory": "exam_prep",
+      "fromSubCategory": "cet_4_6",
+      "toCategory": "vocabulary",
+      "toSubCategory": "exam_vocab",
+      "reason": "考试词汇备考课程，归背单词-考试词汇（规格优先候选：四六级/考研/雅思/高考/中考等词汇课）"
+    },
+    {
+      "id": "f64a1928-d683-495b-a294-c340fdb49ed4",
+      "title": "六级词汇带句子",
+      "fromCategory": "exam_prep",
+      "fromSubCategory": "cet_4_6",
+      "toCategory": "vocabulary",
+      "toSubCategory": "exam_vocab",
+      "reason": "考试词汇备考课程，归背单词-考试词汇（规格优先候选：四六级/考研/雅思/高考/中考等词汇课）"
+    },
+    {
+      "id": "36def101-3272-45c1-95db-775f17396c4e",
+      "title": "刘晓燕英语单词",
+      "fromCategory": "exam_prep",
+      "fromSubCategory": null,
+      "toCategory": "vocabulary",
+      "toSubCategory": "exam_vocab",
+      "reason": "考试词汇备考课程，归背单词-考试词汇（规格优先候选：四六级/考研/雅思/高考/中考等词汇课）"
+    },
+    {
+      "id": "def526eb-c4b7-45f4-b008-d0ba949ebef9",
+      "title": "四六级英语：核心词汇4500",
+      "fromCategory": "exam_prep",
+      "fromSubCategory": "cet_4_6",
+      "toCategory": "vocabulary",
+      "toSubCategory": "exam_vocab",
+      "reason": "考试词汇备考课程，归背单词-考试词汇（规格优先候选：四六级/考研/雅思/高考/中考等词汇课）"
+    },
+    {
+      "id": "b4de2ccf-d19f-43b3-a741-2f618ac61201",
+      "title": "四级词汇巧记速记法",
+      "fromCategory": "exam_prep",
+      "fromSubCategory": "cet_4_6",
+      "toCategory": "vocabulary",
+      "toSubCategory": "exam_vocab",
+      "reason": "考试词汇备考课程，归背单词-考试词汇（规格优先候选：四六级/考研/雅思/高考/中考等词汇课）"
+    },
+    {
+      "id": "886fd75f-0000-4df0-9796-2457984aaf33",
+      "title": "托业TOEIC：商务词汇600",
+      "fromCategory": "exam_prep",
+      "fromSubCategory": "toeic",
+      "toCategory": "vocabulary",
+      "toSubCategory": "exam_vocab",
+      "reason": "考试词汇备考课程，归背单词-考试词汇（规格优先候选：四六级/考研/雅思/高考/中考等词汇课）"
+    },
+    {
+      "id": "1b981eec-280f-431c-9f17-6aed74e3247d",
+      "title": "晓艳老师英语四级词汇",
+      "fromCategory": "exam_prep",
+      "fromSubCategory": "cet_4_6",
+      "toCategory": "vocabulary",
+      "toSubCategory": "exam_vocab",
+      "reason": "考试词汇备考课程，归背单词-考试词汇（规格优先候选：四六级/考研/雅思/高考/中考等词汇课）"
+    },
+    {
+      "id": "6fa38a40-9404-497c-a0a9-c5935f6b7870",
+      "title": "浙江专升本核心词汇",
+      "fromCategory": "exam_prep",
+      "fromSubCategory": "zhuan_sheng_ben",
+      "toCategory": "vocabulary",
+      "toSubCategory": "exam_vocab",
+      "reason": "考试词汇备考课程，归背单词-考试词汇（规格优先候选：四六级/考研/雅思/高考/中考等词汇课）"
+    },
+    {
+      "id": "8d0f3b33-e1f2-4b66-9954-193401e70efb",
+      "title": "考研你还在背单词吗",
+      "fromCategory": "exam_prep",
+      "fromSubCategory": "postgraduate",
+      "toCategory": "vocabulary",
+      "toSubCategory": "exam_vocab",
+      "reason": "考试词汇备考课程，归背单词-考试词汇（规格优先候选：四六级/考研/雅思/高考/中考等词汇课）"
+    },
+    {
+      "id": "ca76071e-587d-4b01-bb06-9d8b3a72ea6e",
+      "title": "考研英语词汇闪过",
+      "fromCategory": "exam_prep",
+      "fromSubCategory": "postgraduate",
+      "toCategory": "vocabulary",
+      "toSubCategory": "exam_vocab",
+      "reason": "考试词汇备考课程，归背单词-考试词汇（规格优先候选：四六级/考研/雅思/高考/中考等词汇课）"
+    },
+    {
+      "id": "03a32c46-6c3b-4ec1-a1bf-2199937543e5",
+      "title": "英语六级单词",
+      "fromCategory": "exam_prep",
+      "fromSubCategory": "cet_4_6",
+      "toCategory": "vocabulary",
+      "toSubCategory": "exam_vocab",
+      "reason": "考试词汇备考课程，归背单词-考试词汇（规格优先候选：四六级/考研/雅思/高考/中考等词汇课）"
+    },
+    {
+      "id": "e002b5bf-02d3-4c21-a770-8d4618e82da6",
+      "title": "雅思听力考点词汇",
+      "fromCategory": "exam_prep",
+      "fromSubCategory": "ielts_toefl",
+      "toCategory": "vocabulary",
+      "toSubCategory": "exam_vocab",
+      "reason": "考试词汇备考课程，归背单词-考试词汇（规格优先候选：四六级/考研/雅思/高考/中考等词汇课）"
+    },
+    {
+      "id": "3492fff1-2a1e-461f-b7dc-bf83c3d1a551",
+      "title": "雅思听力高频词汇(1)",
+      "fromCategory": "exam_prep",
+      "fromSubCategory": "ielts_toefl",
+      "toCategory": "vocabulary",
+      "toSubCategory": "exam_vocab",
+      "reason": "考试词汇备考课程，归背单词-考试词汇（规格优先候选：四六级/考研/雅思/高考/中考等词汇课）"
+    },
+    {
+      "id": "1134046c-ca65-47c3-9608-d7c506be08bf",
+      "title": "雅思词汇分类记",
+      "fromCategory": "exam_prep",
+      "fromSubCategory": "ielts_toefl",
+      "toCategory": "vocabulary",
+      "toSubCategory": "exam_vocab",
+      "reason": "考试词汇备考课程，归背单词-考试词汇（规格优先候选：四六级/考研/雅思/高考/中考等词汇课）"
+    },
+    {
+      "id": "eb5608f4-6102-4684-8cc3-7308ea6b6ff2",
+      "title": "雅思通用类：热门话题词汇",
+      "fromCategory": "exam_prep",
+      "fromSubCategory": "ielts_toefl",
+      "toCategory": "vocabulary",
+      "toSubCategory": "exam_vocab",
+      "reason": "考试词汇备考课程，归背单词-考试词汇（规格优先候选：四六级/考研/雅思/高考/中考等词汇课）"
+    },
+    {
+      "id": "50601c7c-5ba0-46f7-b5e9-c7ae3f2706f0",
+      "title": "高考核心高频688词汇",
+      "fromCategory": "exam_prep",
+      "fromSubCategory": "gaokao",
+      "toCategory": "vocabulary",
+      "toSubCategory": "exam_vocab",
+      "reason": "考试词汇备考课程，归背单词-考试词汇（规格优先候选：四六级/考研/雅思/高考/中考等词汇课）"
+    },
+    {
+      "id": "de9ac1dd-06f2-49ec-a030-9a95ca0dd384",
+      "title": "高考核心高频688词汇(带例句)",
+      "fromCategory": "exam_prep",
+      "fromSubCategory": "gaokao",
+      "toCategory": "vocabulary",
+      "toSubCategory": "exam_vocab",
+      "reason": "考试词汇备考课程，归背单词-考试词汇（规格优先候选：四六级/考研/雅思/高考/中考等词汇课）"
+    },
+    {
+      "id": "5e5fa476-1cc4-4beb-874c-01f045815902",
+      "title": "高考英语：核心词汇3500",
+      "fromCategory": "exam_prep",
+      "fromSubCategory": "gaokao",
+      "toCategory": "vocabulary",
+      "toSubCategory": "exam_vocab",
+      "reason": "考试词汇备考课程，归背单词-考试词汇（规格优先候选：四六级/考研/雅思/高考/中考等词汇课）"
+    },
+    {
+      "id": "632ca1f5-d606-43e5-9841-1cbf135454d3",
+      "title": "高考英语688高频词汇",
+      "fromCategory": "exam_prep",
+      "fromSubCategory": "gaokao",
+      "toCategory": "vocabulary",
+      "toSubCategory": "exam_vocab",
+      "reason": "考试词汇备考课程，归背单词-考试词汇（规格优先候选：四六级/考研/雅思/高考/中考等词汇课）"
+    },
+    {
+      "id": "7fa9b778-7fd0-439a-a5ef-473ddff1b5c2",
+      "title": "【星火】初中英语词汇 突破4000",
+      "fromCategory": "practical",
+      "fromSubCategory": "grammar_vocab",
+      "toCategory": "vocabulary",
+      "toSubCategory": "school_vocab",
+      "reason": "初中词汇专项课，归背单词-中小学词汇"
+    },
+    {
+      "id": "9acb693d-91fe-45dd-9118-2ebf27c09f0b",
+      "title": "0基础-4级词汇",
+      "fromCategory": "practical",
+      "fromSubCategory": "grammar_vocab",
+      "toCategory": "vocabulary",
+      "toSubCategory": "exam_vocab",
+      "reason": "四级词汇课程（含零基础衔接），归背单词-考试词汇"
+    },
+    {
+      "id": "d7198ad1-6db3-491e-b01b-2cea9e9ff5ce",
+      "title": "1000词全4册单词",
+      "fromCategory": "practical",
+      "fromSubCategory": "classic_textbooks",
+      "toCategory": "vocabulary",
+      "toSubCategory": "basic_vocab",
+      "reason": "1000 词系列词表，归背单词-基础词汇"
+    },
+    {
+      "id": "87011e6c-8e69-4e1c-8a0e-7c5b2af0d471",
+      "title": "15000英语单词轻松背（口袋版）",
+      "fromCategory": "practical",
+      "fromSubCategory": "classic_textbooks",
+      "toCategory": "vocabulary",
+      "toSubCategory": "basic_vocab",
+      "reason": "通用单词量扩充词表，归背单词-基础词汇"
+    },
+    {
+      "id": "022e04a4-6e51-43fd-8235-94bcd17b4dbc",
+      "title": "2022全新英语听力单词（造句版）",
+      "fromCategory": "practical",
+      "fromSubCategory": "listening_speaking",
+      "toCategory": "vocabulary",
+      "toSubCategory": "basic_vocab",
+      "reason": "听力词汇专项（造句版），归背单词-基础词汇"
+    },
+    {
+      "id": "007d696c-960e-4b17-b7a0-d798c772f9ae",
+      "title": "58篇阅读记完2000个单词",
+      "fromCategory": "practical",
+      "fromSubCategory": "grammar_vocab",
+      "toCategory": "vocabulary",
+      "toSubCategory": "basic_vocab",
+      "reason": "以记完 2000 单词为目标的语境课，归背单词-基础词汇"
+    },
+    {
+      "id": "bcca1501-008e-4103-afa6-d21ca9118660",
+      "title": "700个ACCA核心词汇",
+      "fromCategory": "practical",
+      "fromSubCategory": "grammar_vocab",
+      "toCategory": "vocabulary",
+      "toSubCategory": "practical_vocab",
+      "reason": "ACCA 财会专业词汇，归背单词-专业与实用词汇"
+    },
+    {
+      "id": "cad7b8bd-cc32-461f-8652-81154476bec8",
+      "title": "70篇短文 轻松掌握初中1600核心词汇",
+      "fromCategory": "practical",
+      "fromSubCategory": "grammar_vocab",
+      "toCategory": "vocabulary",
+      "toSubCategory": "school_vocab",
+      "reason": "初中核心词汇语境记忆课，归背单词-中小学词汇"
+    },
+    {
+      "id": "00ea460d-f482-4178-9d93-a375f4a90d87",
+      "title": "75篇时事小短文记住2000单词",
+      "fromCategory": "practical",
+      "fromSubCategory": "grammar_vocab",
+      "toCategory": "vocabulary",
+      "toSubCategory": "basic_vocab",
+      "reason": "以记住 2000 单词为目标的短文课，归背单词-基础词汇"
+    },
+    {
+      "id": "4f728334-fd87-428b-85f2-ffbfa4d452f5",
+      "title": "CATTI三笔综合能力词汇句子复习",
+      "fromCategory": "practical",
+      "fromSubCategory": "grammar_vocab",
+      "toCategory": "vocabulary",
+      "toSubCategory": "practical_vocab",
+      "reason": "CATTI 翻译职业词汇，归背单词-专业与实用词汇"
+    },
+    {
+      "id": "b329e284-3d6f-40f1-b40a-c0b0d271a65e",
+      "title": "IGCSE经济核心词汇（完整版）",
+      "fromCategory": "practical",
+      "fromSubCategory": "grammar_vocab",
+      "toCategory": "vocabulary",
+      "toSubCategory": "practical_vocab",
+      "reason": "IGCSE 经济学科词汇，归背单词-专业与实用词汇"
+    },
+    {
+      "id": "7a7cef6a-476e-42b3-9ab9-d6463c47633b",
+      "title": "IG经济核心词汇",
+      "fromCategory": "practical",
+      "fromSubCategory": "grammar_vocab",
+      "toCategory": "vocabulary",
+      "toSubCategory": "practical_vocab",
+      "reason": "IG 经济学科词汇，归背单词-专业与实用词汇"
+    },
+    {
+      "id": "f4084e9c-f631-431f-9e04-abb07f2d1ab8",
+      "title": "NGSL 2800+核心词汇",
+      "fromCategory": "practical",
+      "fromSubCategory": "grammar_vocab",
+      "toCategory": "vocabulary",
+      "toSubCategory": "basic_vocab",
+      "reason": "NGSL 通用核心词表，归背单词-基础词汇（规格优先候选）"
+    },
+    {
+      "id": "4f72f612-04dc-402c-b370-0d3879265d92",
+      "title": "单词联想记忆法",
+      "fromCategory": "practical",
+      "fromSubCategory": "grammar_vocab",
+      "toCategory": "vocabulary",
+      "toSubCategory": "basic_vocab",
+      "reason": "单词记忆方法课，归背单词-基础词汇"
+    },
+    {
+      "id": "044365b6-6fbc-45d9-b71d-edb1a4f5c51d",
+      "title": "商务词汇",
+      "fromCategory": "practical",
+      "fromSubCategory": "grammar_vocab",
+      "toCategory": "vocabulary",
+      "toSubCategory": "practical_vocab",
+      "reason": "商务词汇，归背单词-专业与实用词汇"
+    },
+    {
+      "id": "33a1b3fa-befb-4b3e-8bc2-12ba9de89b39",
+      "title": "实用入门单词1千",
+      "fromCategory": "practical",
+      "fromSubCategory": "daily_oral",
+      "toCategory": "vocabulary",
+      "toSubCategory": "basic_vocab",
+      "reason": "实用入门单词 1 千，归背单词-基础词汇（规格优先候选）"
+    },
+    {
+      "id": "163b1cfc-3e6d-4ba0-8906-d49a41dff395",
+      "title": "小学英语词汇大满贯",
+      "fromCategory": "practical",
+      "fromSubCategory": "grammar_vocab",
+      "toCategory": "vocabulary",
+      "toSubCategory": "school_vocab",
+      "reason": "小学词汇专项课，归背单词-中小学词汇"
+    },
+    {
+      "id": "0183d99b-4a1d-4f08-9d4d-9e77be987942",
+      "title": "常用医学词汇（不包含癌症专有名词）",
+      "fromCategory": "practical",
+      "fromSubCategory": "grammar_vocab",
+      "toCategory": "vocabulary",
+      "toSubCategory": "practical_vocab",
+      "reason": "医学专业词汇，归背单词-专业与实用词汇"
+    },
+    {
+      "id": "e595d419-1733-4601-9e3c-025f9456f4c1",
+      "title": "常用金融词汇文章学习",
+      "fromCategory": "practical",
+      "fromSubCategory": "grammar_vocab",
+      "toCategory": "vocabulary",
+      "toSubCategory": "practical_vocab",
+      "reason": "金融专业词汇，归背单词-专业与实用词汇"
+    },
+    {
+      "id": "6391f5ff-7f18-436c-b3af-945a67121fbc",
+      "title": "延伸造句《800个有趣句子让你记住7000个单词》",
+      "fromCategory": "practical",
+      "fromSubCategory": "grammar_vocab",
+      "toCategory": "vocabulary",
+      "toSubCategory": "basic_vocab",
+      "reason": "语境造句记单词，以记词为目标，归背单词-基础词汇"
+    },
+    {
+      "id": "223304ff-a4dc-4abc-9edb-3932db3e1aa9",
+      "title": "惊讶! 学会这些 625 单词就可以走遍天下! ",
+      "fromCategory": "practical",
+      "fromSubCategory": "grammar_vocab",
+      "toCategory": "vocabulary",
+      "toSubCategory": "basic_vocab",
+      "reason": "基础单词量积累课，归背单词-基础词汇"
+    },
+    {
+      "id": "942cf382-a7ef-4b74-86b6-4432bdbf3886",
+      "title": "新概念第三册单词",
+      "fromCategory": "practical",
+      "fromSubCategory": "classic_textbooks",
+      "toCategory": "vocabulary",
+      "toSubCategory": "basic_vocab",
+      "reason": "经典教材配套纯单词表，归背单词-基础词汇（规格优先候选「教材单词表」）"
+    },
+    {
+      "id": "172dba7c-96fc-45f7-9f8b-f22afb780443",
+      "title": "新概念第四册单词",
+      "fromCategory": "practical",
+      "fromSubCategory": "classic_textbooks",
+      "toCategory": "vocabulary",
+      "toSubCategory": "basic_vocab",
+      "reason": "经典教材配套纯单词表，归背单词-基础词汇（规格优先候选「教材单词表」）"
+    },
+    {
+      "id": "00ec0335-6fc6-4191-b885-3d0cf1c97660",
+      "title": "牛津词汇技能：基础与进阶",
+      "fromCategory": "practical",
+      "fromSubCategory": "classic_textbooks",
+      "toCategory": "vocabulary",
+      "toSubCategory": "basic_vocab",
+      "reason": "牛津词汇技能方法课，归背单词-基础词汇"
+    },
+    {
+      "id": "972e61b1-aae8-45e0-9c12-73404bb58f4b",
+      "title": "美国中小学英语词汇《Reading for Vocabulary》",
+      "fromCategory": "practical",
+      "fromSubCategory": "classic_textbooks",
+      "toCategory": "vocabulary",
+      "toSubCategory": "school_vocab",
+      "reason": "美国中小学词汇教材课，归背单词-中小学词汇"
+    },
+    {
+      "id": "c5d6df6b-9e51-469e-86ae-39e9bf59cb90",
+      "title": "职场英语高频词汇（带例句，超级实用）",
+      "fromCategory": "practical",
+      "fromSubCategory": "grammar_vocab",
+      "toCategory": "vocabulary",
+      "toSubCategory": "practical_vocab",
+      "reason": "职场高频词汇，归背单词-专业与实用词汇"
+    },
+    {
+      "id": "726dc455-36d7-415c-9856-da55a0b62e46",
+      "title": "词汇搭配与语境应用",
+      "fromCategory": "practical",
+      "fromSubCategory": "grammar_vocab",
+      "toCategory": "vocabulary",
+      "toSubCategory": "basic_vocab",
+      "reason": "通用词汇搭配与语境应用课，归背单词-基础词汇"
+    }
+  ],
+  "needsReview": [
+    {
+      "id": "9e5b2eac-133d-44ae-8e88-b742ebbb37ae",
+      "title": "40篇短文学高中词汇语法",
+      "currentCategory": "exam_prep",
+      "currentSubCategory": "gaokao",
+      "suggestion": "40篇短文同时学词汇与语法，建议保留原分类或归考试词汇，待内容核验"
+    },
+    {
+      "id": "fe07ea53-ae06-4173-a22c-d77e524d7a90",
+      "title": "FCE英语运用：词汇与语法",
+      "currentCategory": "exam_prep",
+      "currentSubCategory": "fce",
+      "suggestion": "FCE 词汇与语法混合课，建议保留原分类，待内容核验"
+    },
+    {
+      "id": "75ed37e3-ca04-45ff-a922-c261bbfbfe21",
+      "title": "专四英语：词汇与语法精讲",
+      "currentCategory": "exam_prep",
+      "currentSubCategory": "tem_4_8",
+      "suggestion": "专四词汇与语法混合课，建议保留原分类，待内容核验"
+    },
+    {
+      "id": "7583d930-8dc5-4a73-81ae-1fa5ca52e5b4",
+      "title": "托业TOEIC：语法与词汇",
+      "currentCategory": "exam_prep",
+      "currentSubCategory": "toeic",
+      "suggestion": "托业语法与词汇混合课，建议保留原分类，待内容核验"
+    },
+    {
+      "id": "05e03f1d-f5a0-4f47-9bd7-e16a6d128868",
+      "title": "power up 5 单词本",
+      "currentCategory": "practical",
+      "currentSubCategory": "classic_textbooks",
+      "suggestion": "教材单词本（剑桥少儿 Power Up），建议归背单词，子分类待内容核验"
+    },
+    {
+      "id": "0c77684a-b7d2-46cb-b12c-6682f4814833",
+      "title": "TED演讲词汇与表达",
+      "currentCategory": "practical",
+      "currentSubCategory": "listening_speaking",
+      "suggestion": "演讲词汇与表达混合课，建议保留原分类或归专业与实用词汇，待核验"
+    },
+    {
+      "id": "0aa78557-441d-467a-8061-82a7dd1db6a4",
+      "title": "单词拼读",
+      "currentCategory": "practical",
+      "currentSubCategory": "grammar_vocab",
+      "suggestion": "单词拼读课，拼读训练按规格倾向零基础-音标拼读，待核验"
+    },
+    {
+      "id": "2725e229-c485-46b4-b06f-23a9724c320d",
+      "title": "外贸单词口语大全",
+      "currentCategory": "practical",
+      "currentSubCategory": "listening_speaking",
+      "suggestion": "外贸单词+口语混合课，建议归专业与实用词汇，待核验"
+    },
+    {
+      "id": "e2adfb1f-a495-44f5-bde5-17c52de8fd2a",
+      "title": "多邻国听力单词",
+      "currentCategory": "practical",
+      "currentSubCategory": "listening_speaking",
+      "suggestion": "多邻国平台听力词汇，建议归基础词汇，待核验"
+    },
+    {
+      "id": "fb23e318-c790-4282-938c-432c58988a88",
+      "title": "英语教程期末考试单词",
+      "currentCategory": "practical",
+      "currentSubCategory": null,
+      "suggestion": "期末考试单词表，建议归考试词汇或中小学词汇，待核验"
+    },
+    {
+      "id": "7a4bd9e9-68b3-4669-a548-dd96b68abdf9",
+      "title": "音标(单词练习)",
+      "currentCategory": "practical",
+      "currentSubCategory": "listening_speaking",
+      "suggestion": "音标课（含单词练习），建议归零基础-音标拼读，待核验"
+    },
+    {
+      "id": "8dcd8d92-e7f3-40a6-bb93-2bba8544dc1b",
+      "title": "高级词汇与搭配",
+      "currentCategory": "practical",
+      "currentSubCategory": "grammar_vocab",
+      "suggestion": "通用高级词汇课，建议归基础词汇，待核验"
+    },
+    {
+      "id": "9b761332-e97c-43bf-849c-2e4d2bc68fd9",
+      "title": "速记中学小1500词自然拼读",
+      "currentCategory": "practical",
+      "currentSubCategory": "grammar_vocab",
+      "suggestion": "拼读方法×中小学词汇双重属性，建议归中小学词汇或零基础-音标拼读，待核验"
+    },
+    {
+      "id": "7c3ea1ac-cf78-407d-b99a-3c2eb7100bcd",
+      "title": "大猫分级：Band 1-2 自然拼读入门",
+      "currentCategory": "graded_reading",
+      "currentSubCategory": "big_cat",
+      "suggestion": "属分级阅读体系，建议保留原分类，待核验"
+    },
+    {
+      "id": "759b3f41-7a96-4be4-ac8c-b25094ba04a1",
+      "title": "儿童英语启蒙·生活主题系列",
+      "currentCategory": "school_sync",
+      "currentSubCategory": "grade_1",
+      "suggestion": "启蒙课程挂在校内同步下，规格要求内容核验后决定，暂保留"
+    },
+    {
+      "id": "638bf484-909c-4204-932a-b5bfbc0f11ac",
+      "title": "幼儿启蒙英语",
+      "currentCategory": "school_sync",
+      "currentSubCategory": "grade_1",
+      "suggestion": "启蒙课程挂在校内同步下，规格要求内容核验后决定，暂保留"
+    },
+    {
+      "id": "bf1e1dcb-b8c2-4c26-8d44-81426acd2259",
+      "title": "英语启蒙",
+      "currentCategory": "school_sync",
+      "currentSubCategory": "grade_1",
+      "suggestion": "启蒙课程挂在校内同步下，规格要求内容核验后决定，暂保留"
+    }
+  ],
+  "keepOriginal": [
+    {
+      "id": "54f9319a-b3b2-45f7-84ea-cad2df8a802e",
+      "title": "TED科普-高中版（360单词）",
+      "category": "exam_prep",
+      "subCategory": "gaokao",
+      "reason": "TED 科普内容课，词汇仅附带成分，按规格保留原分类"
+    },
+    {
+      "id": "d5785a66-a16b-4186-92f9-49a46374355d",
+      "title": "500基础单词常用短剧",
+      "category": "practical",
+      "subCategory": "daily_oral",
+      "reason": "短剧内容课，词汇仅附带成分，按规格保留原分类"
+    },
+    {
+      "id": "1d89bd33-1f02-4268-9253-1da6ce5d06eb",
+      "title": "TED科普-初中版（280单词）",
+      "category": "practical",
+      "subCategory": "listening_speaking",
+      "reason": "TED 科普内容课，词汇仅附带成分，按规格保留原分类"
+    },
+    {
+      "id": "165af856-27f3-4198-a56b-9d894213205d",
+      "title": "TED科普-小学版（200单词）",
+      "category": "practical",
+      "subCategory": "listening_speaking",
+      "reason": "TED 科普内容课，词汇仅附带成分，按规格保留原分类"
+    },
+    {
+      "id": "037db965-5643-4a7d-b4d1-60c0d5213a9f",
+      "title": "美国家庭万用亲子英文8000句（已完结）含单词",
+      "category": "practical",
+      "subCategory": "daily_oral",
+      "reason": "亲子口语课，词汇仅附带成分，按规格保留原分类"
+    }
+  ]
+}
