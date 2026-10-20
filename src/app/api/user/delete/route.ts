@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { and, count, eq, inArray } from "drizzle-orm"
 import { getSession, deleteSession } from "@/lib/auth/session"
+import { writeoffDiamondLedger } from "@/lib/diamond-ledger"
 import { db } from "@/lib/db"
 import {
   partnerCommissions,
@@ -107,7 +108,11 @@ export async function POST(request: NextRequest) {
         await tx.delete(verificationCodes).where(eq(verificationCodes.phone, me.phone))
       }
 
-      // 4) 最后清空账户信息（放最后：上面几步还要用到 phone）
+      // 4) 钻石账本冲销：下一步把余额直接清零但不产生消费流水，先补一条
+      //    writeoff 冲销行，「流水合计 = 余额」才不会永久断裂（00043）
+      await writeoffDiamondLedger(tx, session.userId)
+
+      // 5) 最后清空账户信息（放最后：上面几步还要用到 phone）
       await tx.update(users).set(anonymizedProfile()).where(eq(users.id, session.userId))
     })
 

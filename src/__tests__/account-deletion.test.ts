@@ -177,6 +177,22 @@ describe("源码约束：实现与隐私政策必须一致", () => {
     expect(clearIdx).toBeGreaterThan(codeIdx)
   })
 
+  it("清零钻石余额前必须先补 writeoff 冲销行（两个匿名化调用点都要，迁移 00043）", () => {
+    // anonymizedProfile() 把 users.diamonds 直接归零且不产生消费流水，
+    // 不补冲销行的话「流水合计 = 余额」永久断裂（生产库已出现 +712 漂移一例）
+    const routes = [
+      read("src/app/api/user/delete/route.ts"),
+      read("src/app/api/auth/bind/phone/route.ts"),
+    ]
+    for (const src of routes) {
+      const code = stripComments(src)
+      const writeoffIdx = code.indexOf("writeoffDiamondLedger(")
+      const clearIdx = code.indexOf("anonymizedProfile()")
+      expect(writeoffIdx).toBeGreaterThan(-1)
+      expect(clearIdx).toBeGreaterThan(writeoffIdx)
+    }
+  })
+
   it("隐私政策写明可自助注销，且如实说明「保留去标识化的历史数据」", () => {
     const privacy = read("src/app/(public)/privacy/page.tsx")
     expect(privacy).toContain("自助注销")

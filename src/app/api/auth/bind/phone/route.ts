@@ -7,6 +7,7 @@ import { getUserByPhone } from "@/lib/auth/user"
 import { checkRateLimit, getClientIP } from "@/lib/rate-limit"
 import { decideBindCollision, inheritReferral } from "@/lib/phone-gate"
 import { anonymizedProfile } from "@/lib/account-deletion"
+import { writeoffDiamondLedger } from "@/lib/diamond-ledger"
 
 const PHONE_REGEX = /^1[3-9]\d{9}$/
 
@@ -150,6 +151,9 @@ export async function POST(request: NextRequest) {
       })
       .where(eq(users.id, targetId))
     // 壳账号按注销口径清空（清 PII、权益归零、角色回落为 user）
+    // 清空前先冲销钻石账本（00043）：清零不产生消费流水，先补 writeoff 冲销行
+    // 保住「流水合计 = 余额」的对账恒等式
+    await writeoffDiamondLedger(tx, session.userId)
     await tx.update(users).set(anonymizedProfile()).where(eq(users.id, session.userId))
     // 壳账号的全部会话作废，避免旧 cookie 还能用它
     await tx.delete(sessions).where(eq(sessions.userId, session.userId))

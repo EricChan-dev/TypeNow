@@ -87,3 +87,28 @@ export async function getDiamondBalance(userId: string): Promise<number> {
     .limit(1)
   return row?.diamonds ?? 0
 }
+
+/** db.transaction 回调里拿到的 drizzle 事务类型（从 db 定义反推，避免手写泛型）。 */
+type DbTx = Parameters<Parameters<NonNullable<typeof db>["transaction"]>[0]>[0]
+
+/**
+ * 注销冲销（迁移 00043）：type = 'writeoff' 的负数冲销行。
+ *
+ * 注销/壳账号清空走 anonymizedProfile()，把 users.diamonds **直接归零**且不产生
+ * 任何消费流水 —— 「流水合计 = 余额」的对账恒等式从此永久断裂（生产库出现过
+ * 一例：已注销账号余额 0、流水合计 +712，永远无法对平）。本函数在清零**之前**
+ * 调用：把当时的流水合计 SUM(amount) 用一条负数冲销行补平，恒等式重新成立。
+ *
+ * 必须在调用方的事务里执行（tx 参数）：冲销行与账户清零要么同生要么同死，
+ * 半途失败而冲销行落库等于制造新的漂移。SUM 为 0 时是 no-op，可重复调用。
+ */
+export async function writeoffDiamondLedger(tx: DbTx, userId: string): Promise<void> {
+  const [agg] = await tx
+    .select({ s: sql<number>`COALESCE(SUM(${diamondLogs.amount}), 0)` })
+    .from(diamondLogs)
+    .where(eq(diamondLogs.userId, userId))
+  const sum = Number(agg?.s ?? 0)
+  if (sum !== 0) {
+    await tx.insert(diamondLogs).values({ userId, amount: -sum, type: "writeoff" })
+  }
+}

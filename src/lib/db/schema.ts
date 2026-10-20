@@ -836,6 +836,10 @@ export const diamondLogs = mysqlTable(
      * 超出每日免费额度后按 AI_OVERAGE_DIAMOND_COST 扣钻（迁移 00042；记账法与
      * `chat` 一致：负数扣费、正数退款，见 src/lib/diamond-ledger.ts）。
      *
+     * `writeoff` 是 2026-10 新增的：**注销冲销**（迁移 00043）—— 自助注销清零
+     * users.diamonds 时补一条 amount = -余额 的冲销流水，让「流水合计 = 余额」
+     * 恒可对账（此前注销只清零不写流水，已注销账号的账本合计永远对不上）。
+     *
      * 其余值（sentence / lesson_complete / course_complete / share_invite）是历史遗留 ——
      * 练习奖励已改为发**金币**（见 coin_logs），这些值不再写入，但**保留在 enum 里**：
      * 存量行还在，删值会让老流水无法解释（枚举少一个值，历史记录就变成非法数据）。
@@ -849,6 +853,7 @@ export const diamondLogs = mysqlTable(
       "member_grant",
       "evaluate",
       "analyze",
+      "writeoff",
     ]).notNull(),
     refId: varchar("ref_id", { length: 36 }),
     streak: int("streak").notNull().default(0),
