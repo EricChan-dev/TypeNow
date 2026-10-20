@@ -5,7 +5,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { getSession } from "@/lib/auth/session"
 import { db } from "@/lib/db"
-import { studyPlanWords, studyPlans } from "@/lib/db/schema"
+import { studyPlanAnswers, studyPlanWords, studyPlans } from "@/lib/db/schema"
 import { and, eq } from "drizzle-orm"
 import { applySrsAnswer, normalizeWordToken, type SrsState } from "@/lib/study-plan"
 import { isDuplicateKeyError } from "@/lib/db/duplicate-key"
@@ -17,6 +17,38 @@ const ZERO_STATE: SrsState = {
   status: "learning",
 }
 
+// 批次 C：作答语境四选一。unit/review 是一期既有两模式，wrong/free 是错词强化/自由练习。
+type AnswerMode = "unit" | "review" | "wrong" | "free"
+
+const ANSWER_MODES: readonly AnswerMode[] = ["unit", "review", "wrong", "free"]
+
+/**
+ * 作答流水软失败：study_plan_answers 是「记录」不是「状态」（进度在一行最新态的
+ * study_plan_words 里），所以写失败只记日志、绝不回滚已成功的 SRS 更新——
+ * 那会让用户白答一次。id 应用侧生成（crypto.randomUUID）让排查时能把日志
+ * 对上具体一条流水；createdAt 走表默认 CURRENT_TIMESTAMP。
+ */
+async function logStudyPlanAnswer(
+  planId: string,
+  userId: string,
+  word: string,
+  mode: AnswerMode,
+  correct: boolean
+) {
+  try {
+    await db!.insert(studyPlanAnswers).values({
+      id: crypto.randomUUID(),
+      planId,
+      userId,
+      word,
+      mode,
+      isCorrect: correct ? 1 : 0,
+    })
+  } catch (err) {
+    console.error("[study-plan/answer] 作答流水写入失败（作答已成功，跳过流水）", err)
+  }
+}
+
 export async function POST(request: NextRequest) {
   const session = await getSession()
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
@@ -26,9 +58,14 @@ export async function POST(request: NextRequest) {
     word?: string
     correct?: boolean
     lessonId?: string
+    mode?: string
   }
   const word = normalizeWordToken(body.word ?? "")
   if (!word) return NextResponse.json({ error: "invalid_word" }, { status: 400 })
+  // 缺省 unit 兼容一期客户端（不带 mode、或 mode 为空串的旧请求都视为缺省）；
+  // 未知值直接 400——流水按模式统计口径，宁可拒绝也不猜。放在词校验旁边，入口校验集中一处。
+  const answerMode = ANSWER_MODES.find((m) => m === ((body.mode ?? "").trim() || "unit"))
+  if (!answerMode) return NextResponse.json({ error: "invalid_mode" }, { status: 400 })
   const correct = body.correct === true
   const lessonId = (body.lessonId ?? "").trim() || null
 
@@ -69,8 +106,9 @@ export async function POST(request: NextRequest) {
         status: result.status,
       })
     } catch (err) {
-      // 并发首答撞 uk_study_plan_word：按复答路径重算一次（丢一次作答流水可接受，
-      // 进度表是「一行最新态」，不是流水账）。drizzle 包装层用 isDuplicateKeyError 看 cause。
+      // 并发首答撞 uk_study_plan_word：按复答路径重算一次（进度表是「一行最新态」，
+      // 不是流水账；批次 C 起流水在 dup 路径同样补写，见下方 logStudyPlanAnswer）。
+      // drizzle 包装层用 isDuplicateKeyError 看 cause。
       if (isDuplicateKeyError(err)) {
         const [dup] = await db
           .select()
@@ -101,6 +139,8 @@ export async function POST(request: NextRequest) {
             status: again.status,
           })
           .where(eq(studyPlanWords.id, dup.id))
+        // dup 重算同样是一次成功作答：SRS 已落库，补写流水（软失败）。
+        await logStudyPlanAnswer(plan.id, session.userId, word, answerMode, correct)
         return NextResponse.json({
           ok: true,
           intervalDays: again.intervalDays,
@@ -110,6 +150,8 @@ export async function POST(request: NextRequest) {
       }
       throw err
     }
+    // 首答 INSERT 成功：SRS 已落库，补写流水（软失败不阻断作答响应）。
+    await logStudyPlanAnswer(plan.id, session.userId, word, answerMode, correct)
     return NextResponse.json({
       ok: true,
       intervalDays: result.intervalDays,
@@ -142,6 +184,8 @@ export async function POST(request: NextRequest) {
     })
     .where(eq(studyPlanWords.id, existing.id))
 
+  // 复答 UPDATE 成功：SRS 已落库，补写流水（软失败不阻断作答响应）。
+  await logStudyPlanAnswer(plan.id, session.userId, word, answerMode, correct)
   return NextResponse.json({
     ok: true,
     intervalDays: result.intervalDays,
