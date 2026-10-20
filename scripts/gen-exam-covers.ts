@@ -30,6 +30,7 @@ import { execFileSync } from "node:child_process"
 import { createRequire } from "node:module"
 import { config as loadEnv } from "dotenv"
 import { createConnection } from "mysql2/promise"
+import { OTHER_VERSION_LABEL, versionLabel } from "@/lib/textbook-taxonomy"
 
 const ROOT = path.join(__dirname, "..")
 loadEnv({ path: path.join(ROOT, ".env.local") })
@@ -85,6 +86,19 @@ interface SlotConfig {
   backupTag: string
   /** 按 sub_category_key 覆盖画面风格（实用英语「多风格但要切题」的落点）。 */
   stylesBySub?: Record<string, string>
+  /**
+   * 按 courseId 哈希在多个风格间轮换。
+   *
+   * 教材同步就是这么做的：现有 194 门课的封面本来就在 7 种风格间交替，
+   * 同一屏列表看起来才有层次（`gen-textbook-covers.ts` 的原始设计）。
+   * 新补的 228 张沿用同一套风格，才能「和教材封面保持一致」。
+   */
+  styleRotation?: string[]
+  /**
+   * 副标题取自教材版本（人教版/外研版…），不交给 DeepSeek 写内容词。
+   * 教材封面的第二行本来就该是版本名，这是「和现有封面一致」的关键。
+   */
+  subFromVersion?: boolean
 }
 
 /** 应试考试：2026-10-13 定稿的「成熟风」，不要改动——已产出 104 张在用。 */
@@ -108,6 +122,26 @@ const PRACTICAL_EDU_STYLE =
   "扁平矢量教育插画风格。几何化造型，平涂上色，边缘干净，配色沉稳明快（蓝、青、米白）。" +
   "场景是成年人的书桌、书架、自习室或咖啡馆一角，桌面有摊开的书本、笔记本、咖啡杯、绿植，画面铺满每个角落。" +
   "主体是成年学习者，姿态自然。画面中不出现任何文字。"
+
+/**
+ * 教材同步沿用的 7 种风格 —— 文案照抄 scripts/gen-textbook-covers.ts，
+ * 因为现有 194 门课的封面就是这 7 种在轮换（用户要求「和教材封面保持一致」）。
+ * 唯一调整：那边用 wanx 的负向词禁掉一切文字，这里要让模型**画上标题**，
+ * 所以只保留「纸张/屏幕上的字必须是空白」这一条，标题另由 buildPrompt 指定。
+ */
+const TEXTBOOK_SCENE_HINT =
+  "画面主体是中国的中小学生与老师在校园、教室或家里的日常学习场景，人物比例自然、造型大方。" +
+  "画面中的纸张、书本、笔记本、试卷、白板、黑板、卡片、屏幕一律为空白，除标题外不出现其他文字。"
+
+const TEXTBOOK_STYLES: string[] = [
+  `扁平矢量插画风格，克制的几何形状，大面积纯色块，边缘干净利落，无描边、无渐变、无噪点。配色：深蓝灰作为主体底色，砖红与暖橙作为强调色，点缀少量米白。${TEXTBOOK_SCENE_HINT}`,
+  `水彩手绘风格，湿画法水彩晕染，明显的粗纹水彩纸质感，笔触松弛，温暖治愈的绘本插画质感。配色：莫兰迪暖调，主色草木绿与米黄，暖砖红与淡粉点缀。${TEXTBOOK_SCENE_HINT}`,
+  `美式漫画插画风格，清晰有力的黑色粗描边，平涂上色，干净的轮廓线，轻微的网点质感。配色：暖黄与青蓝的对比，米白背景。${TEXTBOOK_SCENE_HINT}`,
+  `剪纸拼贴风格，多层纸片叠出立体层次，边缘有纸张裁切的手工感，表面有细微纸纹，投影清晰。配色：暖米黄纸底，砖红、芥末黄与深青的纸片。${TEXTBOOK_SCENE_HINT}`,
+  `水粉厚涂插画风格，饱和而柔和的笔触，颜料叠加的厚重质感，边缘柔和不锐利，纸质底纹。配色：明亮的珊瑚橙、暖黄与湖蓝，深墨绿做暗部。${TEXTBOOK_SCENE_HINT}`,
+  `双色调丝网印刷风格，只用两种专色叠印，粗颗粒质感，大面积负空间，图形化处理，极简而醒目。配色：深邃藏蓝与明亮橘黄双色。${TEXTBOOK_SCENE_HINT}`,
+  `写实摄影风格，35mm 定焦镜头，柔和的自然光与浅景深，真实的材质与皮肤质感，低饱和度胶片色彩。画面干净、构图克制。人物为亚洲面孔的中国中小学生与老师。${TEXTBOOK_SCENE_HINT}`,
+]
 
 const SLOT_CONFIGS: Record<string, SlotConfig> = {
   exam_prep: {
@@ -212,6 +246,52 @@ const SLOT_CONFIGS: Record<string, SlotConfig> = {
     ],
     backupTag: "practical-glm",
   },
+  /**
+   * 教材同步（小学 1~6 / 初中 7~9 / 高中 / 中职）。
+   *
+   * 只做「没有封面的那批课」（228 门）。要求：与已有教材封面一致（7 种风格轮换）、
+   * 且**图上要有标题**（一年级英语 / 人教版 这种两行式，与存量封面同一写法）。
+   */
+  school_sync: {
+    label: "教材同步",
+    style: TEXTBOOK_STYLES[0],
+    styleRotation: TEXTBOOK_STYLES,
+    leave: "画面中为标题文字留出一片相对简洁开阔的区域，该区域内的背景元素较少。",
+    tail: "除上述标题外，画面中不出现任何其他文字、字母或数字。",
+    subFromVersion: true,
+    distillSystem: `你是中小学英语教材封面的插画编辑。给定课程标题与年级，产出一句插画场景描述（scene）。主标题与版本名已定，不要产出 sub，也不要改主标题。
+
+要求：
+- scene：一句中文场景描述（30~60 字），画面主体是中国的中小学生与老师，场景限定在校园、教室、家里书桌、操场等日常学习生活，构图要有具体动作与道具（如举手发言、朗读、翻书、指地图），与课程内容呼应，各课程之间不同。
+- 绝对不能出现「书上的字」「黑板上的字」「屏幕上的字」「写着字」；若出现书本/黑板/屏幕/试卷，必须说明是空白的。
+- 不要描述任何文字、字母、数字、教材封面元素。
+
+只输出 JSON 数组，每项 {"i": 序号, "scene": "..."}，不要任何解释。`,
+    /** 主标题：年级 + 英语 */
+    mains: {
+      grade_1: "一年级英语",
+      grade_2: "二年级英语",
+      grade_3: "三年级英语",
+      grade_4: "四年级英语",
+      grade_5: "五年级英语",
+      grade_6: "六年级英语",
+      grade_7: "七年级英语",
+      grade_8: "八年级英语",
+      grade_9: "九年级英语",
+      high_school: "高中英语",
+      vocational: "中职英语",
+    },
+    fallbackMain: "英语同步",
+    refine: [],
+    rescueScenes: [
+      "两名小学生在明亮的教室里并肩朗读课本，桌上摊开空白的书本与铅笔盒，窗外是操场和树。",
+      "一名老师在黑板前用手势讲解，黑板是空白的，几个学生举手回答，教室光线明亮温暖。",
+      "一名中学生在家里书桌前写作业，台灯照亮桌面，桌上放着空白的本子和一杯牛奶，窗外是傍晚的楼群。",
+      "三名小学生在校园长椅上一起看书讨论，其中一人指着摊开的空白书页，背景是教学楼与绿树。",
+      "一名小学生背着书包走在校园小路上，抬头看向前方的教学楼，手里抱着一本合上的书，阳光透过树叶。",
+    ],
+    backupTag: "school-glm",
+  },
 }
 
 function cfg(): SlotConfig {
@@ -226,6 +306,8 @@ interface Item {
   courseId: string
   title: string
   subCategoryKey: string | null
+  /** 教材版本（仅 school_sync 用）：pep / fltrp / yilin … */
+  textbookVersion?: string | null
   slot: string
   main?: string
   sub?: string
@@ -273,11 +355,22 @@ function seedMain(title: string, sub: string | null): string {
   return (sub && cfg().mains[sub]) || cfg().fallbackMain
 }
 
+/** 版本名过滤：认不出（other）时返回空，宁可只写一行标题。 */
+function cleanVersionLabel(key: string | null): string {
+  const label = versionLabel(key)
+  return label === OTHER_VERSION_LABEL ? "" : label
+}
+
 /** 按子类挑风格，缺省用槽位默认风格。 */
 function styleFor(x: Item): string {
-  const bySub = cfg().stylesBySub
-  if (x.subCategoryKey && bySub?.[x.subCategoryKey]) return bySub[x.subCategoryKey]
-  return cfg().style
+  const c = cfg()
+  if (c.stylesBySub && x.subCategoryKey && c.stylesBySub[x.subCategoryKey]) {
+    return c.stylesBySub[x.subCategoryKey]
+  }
+  if (c.styleRotation?.length) {
+    return c.styleRotation[h(x.courseId, "STY", c.styleRotation.length)]
+  }
+  return c.style
 }
 
 function buildPrompt(x: Item): string {
@@ -460,13 +553,18 @@ async function stepState() {
   }
   const conn = await createConnection(await dbUrl())
   const [rows] = await conn.execute(
-    `SELECT id, title, sub_category_key FROM courses
+    `SELECT id, title, sub_category_key, textbook_version FROM courses
       WHERE is_published = 1 AND category_key = ?
       ORDER BY sub_category_key IS NULL, sub_category_key, learner_count DESC`,
     [SLOT],
   )
   await conn.end()
-  let list = rows as { id: string; title: string; sub_category_key: string | null }[]
+  let list = rows as {
+    id: string
+    title: string
+    sub_category_key: string | null
+    textbook_version: string | null
+  }[]
   if (onlyIds) {
     const missing = [...onlyIds].filter((id) => !list.some((r) => r.id === id))
     if (missing.length) throw new Error(`名单里有 ${missing.length} 门不在架/不属于 ${SLOT}: ${missing.slice(0, 3).join(",")}`)
@@ -479,6 +577,10 @@ async function stepState() {
     subCategoryKey: c.sub_category_key,
     slot: `${SLOT}__${c.sub_category_key ?? "general"}`,
     main: seedMain(c.title.trim(), c.sub_category_key),
+    textbookVersion: c.textbook_version ?? null,
+    // 教材封面第二行写版本名（人教版/外研版…），由配置决定；其它槽位交给蒸馏写内容词
+    // 认不出版本的课不写第二行（否则封面会出现「其他版本」这种废话）
+    sub: cfg().subFromVersion ? cleanVersionLabel(c.textbook_version ?? null) : undefined,
   }))
 
   // 保留已有 sub/scene/校验结果（脚本可反复跑，不重复烧钱）
@@ -487,7 +589,11 @@ async function stepState() {
     const byId = new Map(old.map((o) => [o.courseId, o]))
     items = items.map((it) => {
       const o = byId.get(it.courseId)
-      return o ? { ...o, ...it, main: it.main || o.main, sub: o.sub ?? it.sub, scene: o.scene ?? it.scene } : it
+      // sub 以本次 state 计算为准（教材槽位的版本名是推导出来的，不能被旧值粘住）；
+      // 其它槽位 it.sub 为 undefined，仍沿用旧蒸馏结果，避免重复花钱
+      return o
+        ? { ...o, ...it, main: it.main || o.main, sub: it.sub !== undefined ? it.sub : o.sub, scene: o.scene ?? it.scene }
+        : it
     })
   }
 
@@ -548,7 +654,8 @@ async function stepDistill() {
         const map = await distillBatch(batch)
         for (const b of batch) {
           const g = map.get(b.item.courseId)
-          if (g) Object.assign(b.item, g)
+          // 教材槽位的 sub 是版本名，不能被模型写的内容词覆盖
+          if (g) Object.assign(b.item, cfg().subFromVersion ? { scene: g.scene } : g)
         }
         break
       } catch (err) {
