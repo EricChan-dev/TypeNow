@@ -145,3 +145,6 @@ docs/cover-audit-ranking-*.tsv
 
 # 哇学社课程抓取样本（竞品内容，含第三方句子语料），本地留存，不入库
 docs/waxueshe-xingrong-course.json
+
+# 哇学社 × TypeNow 课程比对工作区（竞品语料导出 + 比对结论），本地留存，不入库
+docs/waxueshe-compare/
