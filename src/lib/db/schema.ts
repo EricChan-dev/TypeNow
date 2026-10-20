@@ -695,14 +695,21 @@ export const withdrawalRequests = mysqlTable(
     createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
     completedAt: datetime("completed_at"),
     /**
-     * 人工核对标记（见 db/migrations/00037）。
+     * 人工核对 / 资金处置审计列（见 db/migrations/00037、00045）。
      *
      * `processing` 是"转账结果未知"的状态，必须有人去微信商户平台核对。
-     * 这两列只记录"核对过、结论是什么"，**不改变 status** ——
-     * 资金状态只能由真实打款结果决定，后台不能一点按钮就把 failed 改成 completed。
+     * 00037 的核对标记只记录"核对过、结论是什么"，不动 status；
+     * 00045 起增加**资金处置动作**（POST /api/admin/withdrawals/[id]/dispose）：
+     *   · confirm_paid   → status='completed'，completed_at/handled_* 全部落值；
+     *   · confirm_unpaid → 精确回滚 claimed_commission_ids 占用的佣金行、
+     *     撤销欠款抵扣，status='failed'，fail_reason 记处置依据。
+     * status 只能经 dispose 接口在事务 + FOR UPDATE + 条件更新保护下流转，
+     * 其它任何后台写路径仍然禁止改 status。
      */
     handledAt: datetime("handled_at"),
     handledNote: varchar("handled_note", { length: 255 }),
+    handledBy: varchar("handled_by", { length: 36 }),
+    claimedCommissionIds: text("claimed_commission_ids"),
   },
   (t) => [
     index("idx_wr_partner_id").on(t.partnerId),
