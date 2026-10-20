@@ -142,7 +142,13 @@ export function StudyPlanClient() {
   return (
     <Overview
       overview={overview}
-      onRefresh={() => void loadOverview().catch(() => toast.error("刷新失败"))}
+      onRefresh={async () => {
+        try {
+          await loadOverview()
+        } catch {
+          toast.error("刷新失败")
+        }
+      }}
       onDeleted={deletePlan}
     />
   )
@@ -265,7 +271,7 @@ function Overview({
   onDeleted,
 }: {
   overview: UnitsResponse
-  onRefresh: () => void
+  onRefresh: () => Promise<void>
   onDeleted: () => void
 }) {
   const { plan, stats, units } = overview
@@ -305,7 +311,15 @@ function Overview({
   }
 
   if (session) {
-    return <DictationSession state={session} onExit={() => setSession(null)} />
+    return (
+      <DictationSession
+        state={session}
+        onExit={async () => {
+          await session.refresh()
+          setSession(null)
+        }}
+      />
+    )
   }
 
   return (
@@ -325,7 +339,7 @@ function Overview({
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
             <button
-              onClick={onRefresh}
+              onClick={() => void onRefresh()}
               title="刷新"
               className="rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
             >
@@ -415,7 +429,8 @@ function Overview({
 
 interface SessionState {
   data: SessionResponse
-  refresh: () => void
+  /** 离开会话前先重取概览，避免回到页面仍显示进入前的快照。 */
+  refresh: () => Promise<void>
 }
 
 interface QueueEntry {
@@ -423,7 +438,7 @@ interface QueueEntry {
   isRetry: boolean
 }
 
-function DictationSession({ state, onExit }: { state: SessionState; onExit: () => void }) {
+function DictationSession({ state, onExit }: { state: SessionState; onExit: () => void | Promise<void> }) {
   const { data } = state
   const [queue, setQueue] = useState<QueueEntry[]>(() => data.items.map((w) => ({ word: w, isRetry: false })))
   const [idx, setIdx] = useState(0)
@@ -532,6 +547,7 @@ function DictationSession({ state, onExit }: { state: SessionState; onExit: () =
           <div className="flex justify-center gap-2.5 pt-2">
             <button
               onClick={onExit}
+              disabled={busy}
               className="rounded-lg bg-sky-500 px-5 py-2.5 text-sm font-medium text-white hover:bg-sky-400"
             >
               返回概览
@@ -564,6 +580,7 @@ function DictationSession({ state, onExit }: { state: SessionState; onExit: () =
           </div>
           <button
             onClick={onExit}
+            disabled={busy}
             className="shrink-0 rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
             title="结束本轮"
           >

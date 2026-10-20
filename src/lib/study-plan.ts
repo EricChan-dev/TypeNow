@@ -27,6 +27,50 @@ export function phoneticPair(raw: LegacyPhonetic): { us: string; uk: string } {
   return { us: wrapPhonetic(raw ?? ""), uk: "" }
 }
 
+export interface StudyPlanProgressRow {
+  word: string
+  lessonId: string | null
+  status: "learning" | "mastered"
+  correctCount: number
+  wrongCount: number
+}
+
+export interface UnitProgress {
+  touched: number
+  mastered: number
+  correct: number
+  wrong: number
+}
+
+/**
+ * 计划词按 word 全局唯一，但同一词可能出现在多个单元；概览按每个单元的
+ * 词表投影统计，不能用 progress 行的 lessonId 归属，否则重复词会让后出现的
+ * 单元永远显示未学，而前一单元也少算一个。
+ */
+export function countUnitProgress(
+  unitWords: Map<string, string[]>,
+  rows: StudyPlanProgressRow[]
+): Map<string, UnitProgress> {
+  const byWord = new Map(rows.map((row) => [row.word, row]))
+  const result = new Map<string, UnitProgress>()
+  for (const [lessonId, words] of unitWords) {
+    const progress: UnitProgress = { touched: 0, mastered: 0, correct: 0, wrong: 0 }
+    const seen = new Set<string>()
+    for (const word of words) {
+      if (seen.has(word)) continue
+      seen.add(word)
+      const row = byWord.get(word)
+      if (!row) continue
+      progress.touched += 1
+      if (row.status === "mastered") progress.mastered += 1
+      progress.correct += Number(row.correctCount) || 0
+      progress.wrong += Number(row.wrongCount) || 0
+    }
+    result.set(lessonId, progress)
+  }
+  return result
+}
+
 export interface SrsState {
   intervalDays: number
   easeFactor: number

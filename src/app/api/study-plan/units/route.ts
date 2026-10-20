@@ -9,7 +9,7 @@ import { getSession } from "@/lib/auth/session"
 import { db } from "@/lib/db"
 import { courses, lessons, sentences, studyPlanWords, studyPlans } from "@/lib/db/schema"
 import { and, asc, eq, isNotNull, isNull, lte, sql } from "drizzle-orm"
-import { normalizeWordToken } from "@/lib/study-plan"
+import { countUnitProgress, normalizeWordToken } from "@/lib/study-plan"
 
 interface SentenceWordsRow {
   lessonId: string | null
@@ -97,13 +97,12 @@ export async function GET() {
 
   const masteredCount = progressRows.filter((r) => r.status === "mastered").length
 
+  const progressByUnit = countUnitProgress(unitWords, progressRows)
   const units = unitRows.map((u) => {
     const total = unitWords.get(u.id)?.length ?? 0
-    const rows = progressRows.filter((r) => r.lessonId === u.id)
-    const touched = rows.length
-    const mastered = rows.filter((r) => r.status === "mastered").length
-    const correct = rows.reduce((s, r) => s + r.correctCount, 0)
-    const wrong = rows.reduce((s, r) => s + r.wrongCount, 0)
+    const { touched, mastered, correct, wrong } = progressByUnit.get(u.id) ?? {
+      touched: 0, mastered: 0, correct: 0, wrong: 0,
+    }
     const answered = correct + wrong
     return {
       lessonId: u.id,

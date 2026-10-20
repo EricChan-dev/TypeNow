@@ -12,6 +12,7 @@ import { isTypingMatch } from "@/lib/typing-compare"
 import { alignWordsWithEnglish } from "@/lib/word-align"
 import { classifyTypingKey, isEditableTarget } from "@/lib/typing-keys"
 import { playBuzz, playTick } from "@/lib/sfx"
+import { createReviewSubmission } from "@/lib/review-submission"
 
 interface ReviewItem {
   reviewId: string
@@ -40,7 +41,7 @@ const GRADE_OPTIONS: { label: string; desc: string; grade: number; color: string
   { label: "很熟练", desc: "轻松正确", grade: 5, color: "border-emerald-500/40 text-emerald-400 hover:bg-emerald-500/10" },
 ]
 
-export function ReviewClient() {
+export function ReviewClient({ courseId, lessonId }: { courseId?: string; lessonId?: string }) {
   const router = useRouter()
   const [items, setItems] = useState<ReviewItem[]>([])
   const [currentIdx, setCurrentIdx] = useState(0)
@@ -48,7 +49,9 @@ export function ReviewClient() {
   const [loadError, setLoadError] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
   const softKeyboardRef = useRef<HTMLInputElement>(null)
-  const [status, setStatus] = useState<"input" | "complete" | "grading">("input")
+  const [status, setStatus] = useState<"input" | "complete" | "grading" | "submitting" | "submit-error">("input")
+  const [submitError, setSubmitError] = useState("")
+  const submissionRef = useRef<ReturnType<typeof createReviewSubmission> | null>(null)
   const [wordStates, setWordStates] = useState<WordState[]>([])
   const [activeWordIndex, setActiveWordIndex] = useState(0)
   const [shakeWords, setShakeWords] = useState<Set<number>>(new Set())
@@ -71,7 +74,10 @@ export function ReviewClient() {
   itemsRef.current = items
 
   useEffect(() => {
-    fetch("/api/review/queue")
+    const params = new URLSearchParams()
+    if (courseId) params.set("courseId", courseId)
+    if (lessonId) params.set("lessonId", lessonId)
+    fetch(`/api/review/queue${params.toString() ? `?${params}` : ""}`)
       .then((r) => {
         if (!r.ok) throw new Error(`HTTP ${r.status}`)
         return r.json()
@@ -90,9 +96,12 @@ export function ReviewClient() {
         setLoadError(true)
         setLoading(false)
       })
-  }, [reloadKey])
+  }, [reloadKey, courseId, lessonId])
 
   const sentence = items[currentIdx]
+  const retrySubmission = () => {
+    if (submissionRef.current) void submitGrade(0, false, true)
+  }
   // words 以 english 的分词为骨架重建（标点必然与翻译一致），库里的 words 只补音标/词性
   const words: Word[] = alignWordsWithEnglish(sentence?.english, sentence?.words ?? null)
   const inputWords = getInputWords(words)
@@ -100,6 +109,8 @@ export function ReviewClient() {
   // Reset word states when sentence changes
   useEffect(() => {
     if (!sentence) return
+    submissionRef.current = null
+    statusRef.current = "input"
     setStatus("input")
     setErrorCount(0)
     mistakeWordsRef.current = new Set()
@@ -114,34 +125,33 @@ export function ReviewClient() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentIdx, sentence?.sentenceId])
 
-  const submitGrade = useCallback(async (grade: number, mastered?: boolean) => {
+  const submitGrade = useCallback(async (grade: number, mastered?: boolean, retry = false) => {
     const item = itemsRef.current[currentIdxRef.current]
-    if (!item) return
-    await fetch("/api/review/complete", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(mastered
-        ? { sentenceId: item.sentenceId, mastered: true }
-        : { sentenceId: item.sentenceId, grade }),
-    }).catch(() => {})
-
-    // Persist the review attempt so home/archive stats include review practice
-    await fetch("/api/practice/record", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        sentenceId: item.sentenceId,
-        mistakes: errorCountRef.current,
-        isReview: true,
-      }),
-    }).catch(() => {})
-
-    const next = currentIdxRef.current + 1
-    if (next >= itemsRef.current.length) {
-      setDone(true)
-    } else {
-      setCurrentIdx(next)
-      setStatus("input")
+    if (!item || statusRef.current === "submitting" || statusRef.current === "complete") return
+    if (submissionRef.current && !retry) return
+    const submission = submissionRef.current ?? createReviewSubmission({
+      index: currentIdxRef.current,
+      sentenceId: item.sentenceId,
+      mistakes: mistakeWordsRef.current.size,
+      grade,
+      mastered: mastered === true,
+    })
+    submissionRef.current = submission
+    setSubmitError("")
+    statusRef.current = "submitting"
+    setStatus("submitting")
+    try {
+      const advanced = await submission.submit()
+      if (!advanced) return
+      const next = submission.index + 1
+      // 保持锁直到下一句初始化，最后一题也不能在完成页继续响应按键。
+      statusRef.current = "complete"
+      setStatus("complete")
+      if (next >= itemsRef.current.length) setDone(true)
+      else setCurrentIdx(next)
+    } catch (error) {
+      setSubmitError(error instanceof Error ? error.message : "保存失败，请重试")
+      setStatus("submit-error")
     }
   }, [])
 
@@ -167,9 +177,6 @@ export function ReviewClient() {
     // 用 ref 判而不是 errorCountRef：后者要等这一轮渲染提交才会更新。
     if (mistakeWordsRef.current.size === 0) {
       submitGrade(5, true)
-      const next = currentIdxRef.current + 1
-      if (next >= itemsRef.current.length) setDone(true)
-      else { setCurrentIdx(next); setStatus("input") }
       return
     }
     setStatus("grading")
@@ -409,11 +416,18 @@ export function ReviewClient() {
           {sentence.chinese}
         </p>
 
-        {status === "grading" ? (
+        {status === "grading" || status === "submitting" || status === "submit-error" ? (
           /* Grading view */
           <div className="mb-auto flex flex-col items-center gap-8 w-full max-w-2xl">
             <CompletedSentence words={words} />
-            <p className="text-base text-foreground/40">这道题掌握得怎么样？</p>
+            {status === "submitting" && <p role="status">正在保存…</p>}
+            {status === "submit-error" && (
+              <div className="flex flex-col items-center gap-3">
+                <p role="alert">保存失败：{submitError}。当前句尚未完成保存。</p>
+                <button onClick={retrySubmission} className="px-5 py-3 rounded-xl border border-border">重试保存</button>
+              </div>
+            )}
+            {status === "grading" && <p className="text-base text-foreground/40">这道题掌握得怎么样？</p>}
             <div className="flex gap-3 flex-wrap justify-center">
               {GRADE_OPTIONS.map((opt) => (
                 <button

@@ -6,7 +6,6 @@ import {
   practiceSessions,
   sentences,
   userAcquiredCourses,
-  userCourseProgress,
   users,
 } from "@/lib/db/schema"
 import { and, asc, eq, inArray, sql } from "drizzle-orm"
@@ -37,9 +36,12 @@ import { aliveCourse, aliveLesson, aliveSentence } from "@/lib/soft-delete"
  *   (lesson × mode) 槽位（uk_practice_session 唯一键，重练同一槽位是就地
  *   upsert 不新增行），所以这是「练过多少个课节×模式」，不是「点过多少次
  *   开始练习」。我们没有记录重复练习次数，不发明数据。
- * · completedSentences = user_course_progress.sentence_count，课程级单调
- *   累计的历史句数（GREATEST 更新，见该表注释）。
- * · mistakeCount    = Σ sessions.mistake_count（每个槽位最近一次练习的错数）。
+ * · completedSentences = 已完成课节（有 completed 会话）的句子数之和，按
+ *   distinct lesson 去重。旧口径读 user_course_progress.sentence_count（客户端
+ *   整课完成时上报 + GREATEST），实际只存「单次完成课节里最大的句子数」，
+ *   多课节课程会低估且重复完成不累计，已废弃为统计来源。
+ * · mistakeCount    = Σ sessions.mistake_count（每个课节×模式槽位最近一次
+ *   上报的错误数；听写/拼图/逐词客户端按本轮累计上报，口语/学习恒为 0）。
  * · elapsedSeconds  = Σ sessions.elapsed_seconds，同上口径。
  */
 export async function GET(_: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -56,7 +58,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
       .limit(1)
     if (!course) return NextResponse.json({ error: "Not found" }, { status: 404 })
 
-    const [lessonRows, revoked, viewerRow, acquiredRow, progressRow] = await Promise.all([
+    const [lessonRows, revoked, viewerRow, acquiredRow] = await Promise.all([
       db
         .select({
           id: lessons.id,
@@ -83,13 +85,6 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
             eq(userAcquiredCourses.userId, session.userId),
             eq(userAcquiredCourses.courseId, id),
           ),
-        )
-        .limit(1),
-      db
-        .select({ sentenceCount: userCourseProgress.sentenceCount })
-        .from(userCourseProgress)
-        .where(
-          and(eq(userCourseProgress.userId, session.userId), eq(userCourseProgress.courseId, id)),
         )
         .limit(1),
     ])
@@ -186,6 +181,15 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
     const completedLessons = lessonsOut.filter((l) => l.state === "completed").length
     const totalLessons = lessonsOut.length
 
+    // 完成句数 = 已完成课节的句子数之和（按 distinct lesson 去重，同一课多
+    // 模式只算一次）。旧口径读 userCourseProgress.sentenceCount，而该字段由
+    // 客户端「整课完成时上报本课句数」+ GREATEST 维护，实际存的是「单次完成
+    // 课节里最大的句子数」，多课节课程会严重低估、重复完成不会累计。从
+    // completed 会话推导与 completedLessons 同源，历史数据也能自动对齐。
+    const completedSentences = lessonsOut
+      .filter((l) => l.state === "completed")
+      .reduce((sum, l) => sum + l.sentenceCount, 0)
+
     return NextResponse.json({
       course: {
         id: course.id,
@@ -199,7 +203,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
       },
       stats: {
         practiceCount,
-        completedSentences: Number(progressRow[0]?.sentenceCount ?? 0),
+        completedSentences,
         mistakeCount,
         elapsedSeconds,
       },

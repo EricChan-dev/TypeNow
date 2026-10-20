@@ -518,6 +518,16 @@ export function DictationPractice({
    */
   const reportedCompleteRef = useRef<Set<string>>(new Set())
 
+  /**
+   * 本次练习（一次挂载 = 一轮）的累计错误数。 sessions 接口按
+   * (userId, lessonId, mode) upsert 覆盖，只有最后一次上报会留下来；
+   * 旧代码各模式都报 `mistakeCount: 0`（逐词模式只报本句），课程详情里
+   * 的错误统计永远失真。改为每句完成时把本句错误累加进来，每次上报都带
+   * 当前累计值 —— 最终留下来的就是本轮总错数。重置入口就是重挂载
+   * （组件内部没有任何「重置」入口，重挂就是它的重置）。
+   */
+  const sessionMistakesRef = useRef(0)
+
   slotsRef.current = slots
   sentencesRef.current = sentences
   currentIndexRef.current = currentIndex
@@ -1216,6 +1226,7 @@ export function DictationPractice({
         setCompleted((prev) => new Set(prev).add(currentIndexRef.current))
         // 上报进度（fire-and-forget），与旧版走同一个接口
         if (parentId) {
+          sessionMistakesRef.current += sentenceMistakesRef.current
           void fetch("/api/practice/sessions", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -1223,7 +1234,7 @@ export function DictationPractice({
               lessonId, courseId, mode,
               currentIndex: currentIndexRef.current + 1,
               sentenceCount: sentencesRef.current.length,
-              mistakeCount: 0,
+              mistakeCount: sessionMistakesRef.current,
               elapsedSeconds: timerRef.current,
               state: currentIndexRef.current >= sentencesRef.current.length - 1 ? "completed" : "active",
             }),
@@ -1735,6 +1746,7 @@ export function DictationPractice({
  // 成功分支上报进度（`recordProgressV2(true,'', [])`）并
         // `completedIndexesSet.add(currentSentenceIndex)`。
         if (parentId) {
+          sessionMistakesRef.current += sentenceMistakesRef.current
           void fetch("/api/practice/sessions", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -1744,7 +1756,7 @@ export function DictationPractice({
               mode,
               currentIndex: idx + 1,
               sentenceCount: total,
-              mistakeCount: 0,
+              mistakeCount: sessionMistakesRef.current,
               elapsedSeconds: timerRef.current,
               state: idx >= total - 1 ? "completed" : "active",
             }),
@@ -1795,7 +1807,8 @@ export function DictationPractice({
   // 这里直接 advance() 进下一句（末句则由 advance 落到完成页）。
   //
   // 与拼图的两处刻意差异：
-  //   1. sessions 上报带**真实** mistakeCount（打错的击键数），拼图恒报 0；
+  //   1. sessions 上报带真实 mistakeCount（本轮累计打错的击键数，逐句累加），
+  //      拼图/听写也各自累加本句错误 —— 见 sessionMistakesRef 注释；
   //      打错过的句子同时进 `mistaken` 集合喂准确率统计。
   //   2. 完成即 advance()，不 setStatus("review")、不 playReviewAudio。
   // 依旧不做的事与拼图一致：不写错题本（`/api/practice/record`）、不发金币
@@ -1813,6 +1826,10 @@ export function DictationPractice({
       if (mistakeCount > 0) setMistaken((prev) => new Set(prev).add(idx))
       const parentId = baseSentenceId(sentence?.id ?? "")
       if (parentId) {
+        // 逐词模式的 mistakeCount 原本是「本句」击键错误数，但 sessions 按
+        // (user, lesson, mode) upsert 覆盖，只有最后一次上报保留 —— 每句覆盖
+        // 前一句，等于只记了最后一句。与听写/拼图一致改为本轮累计值。
+        sessionMistakesRef.current += mistakeCount
         void fetch("/api/practice/sessions", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -1822,7 +1839,7 @@ export function DictationPractice({
             mode,
             currentIndex: idx + 1,
             sentenceCount: total,
-            mistakeCount,
+            mistakeCount: sessionMistakesRef.current,
             elapsedSeconds: timerRef.current,
             state: idx >= total - 1 ? "completed" : "active",
           }),
