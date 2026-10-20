@@ -47,6 +47,25 @@ function extractJsonArray(raw: string): string {
   return raw
 }
 
+/** 上游 429 时退避重试：批量补数据时并发打满会触发限流，直接记失败等于白跑。 */
+function isRateLimited(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err)
+  return /\b429\b|rate limit|too many requests/i.test(msg)
+}
+
+async function analyzeWordsWithRetry(english: string, chinese: string, attempts = 3): Promise<Word[]> {
+  for (let i = 0; i < attempts; i++) {
+    try {
+      return await analyzeWords(english, chinese)
+    } catch (err) {
+      if (!isRateLimited(err) || i === attempts - 1) throw err
+      // 1.5s → 3s → 6s，给窗口一个自然恢复的机会
+      await new Promise((r) => setTimeout(r, 1500 * 2 ** i))
+    }
+  }
+  throw new Error("unreachable")
+}
+
 async function analyzeWords(english: string, chinese: string): Promise<Word[]> {
   const raw = await llmCall({
     systemPrompt: SYSTEM_PROMPT,
@@ -72,7 +91,8 @@ async function runWithConcurrency<T>(
 }
 
 async function main(): Promise<void> {
-  const CONCURRENCY = 10
+  // 并发可调：大批量补数据时上游会 429，脚本层面给一个旋钮（环境变量或第二个参数）。
+  const CONCURRENCY = Math.max(1, Number(process.env.ANALYZE_WORDS_CONCURRENCY ?? process.argv[3] ?? 10))
 
   // 可选范围参数：argv[2] 是课程标题的 LIKE 子串（如「课本同步」）。
   // 不传 = 全库。全库待补约 12.6 万句（words IS NULL 9,075 + 空数组 117,567），
@@ -116,7 +136,7 @@ async function main(): Promise<void> {
 
   await runWithConcurrency(pending, CONCURRENCY, async (s, i) => {
     try {
-      const words = await analyzeWords(s.english ?? "", s.chinese ?? "")
+      const words = await analyzeWordsWithRetry(s.english ?? "", s.chinese ?? "")
       const wordsCount = words.filter((w) => w.pos !== "标点").length
       await db.update(sentences).set({ words, wordsCount }).where(eq(sentences.id, s.id))
       done++
