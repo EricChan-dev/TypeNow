@@ -83,7 +83,18 @@ export default function PartnerDashboard() {
   const [data, setData] = useState<DashboardData | null>(null)
   const [commissions, setCommissions] = useState<Commission[]>([])
   const [withdrawals, setWithdrawals] = useState<
-    { amount: number; status: string; createdAt: string; failReason?: string | null }[]
+    {
+      id: string
+      amount: number
+      status: string
+      createdAt: string
+      completedAt?: string | null
+      partnerTradeNo?: string | null
+      wxTransferId?: string | null
+      handledAt?: string | null
+      handledNote?: string | null
+      failReason?: string | null
+    }[]
   >([])
   const [invites, setInvites] = useState<Invite[]>([])
   const [inviteSummary, setInviteSummary] = useState<InviteSummary | null>(null)
@@ -91,6 +102,8 @@ export default function PartnerDashboard() {
   const [materialPlatform, setMaterialPlatform] = useState<PromotionPlatform>("微信")
   const [detailPanel, setDetailPanel] = useState<"withdrawals" | "commissions" | "invites" | null>(null)
   const [withdrawing, setWithdrawing] = useState(false)
+  // 提现记录里展开看打款详情的那一条（微信转账单号 / 到账时间 / 人工核对）
+  const [openWithdrawal, setOpenWithdrawal] = useState<string | null>(null)
   const [posterUrl, setPosterUrl] = useState<string | null>(null)
   const [generatingPoster, setGeneratingPoster] = useState(false)
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -558,21 +571,32 @@ export default function PartnerDashboard() {
                   <p className="text-sm text-muted-foreground text-center py-12">暂无提现记录</p>
                 ) : (
                   <div className="flex flex-col gap-2">
-                    {withdrawals.map((w, i) => {
+                    {withdrawals.map((w) => {
                       const view = withdrawStatusView(w.status)
+                      const open = openWithdrawal === w.id
                       return (
-                        <div key={i} className="bg-muted/40 border border-border rounded-xl p-3">
-                          <div className="flex items-center justify-between">
+                        <div key={w.id} className="bg-muted/40 border border-border rounded-xl p-3">
+                          <button
+                            type="button"
+                            onClick={() => setOpenWithdrawal(open ? null : w.id)}
+                            className="w-full flex items-center justify-between text-left"
+                            aria-expanded={open}
+                          >
                             <div>
                               <span className="text-sm text-foreground/80">{fmt(w.amount)}</span>
                               <div className="text-xs text-muted-foreground/70 mt-0.5">
                                 {new Date(w.createdAt).toLocaleDateString()}
                               </div>
                             </div>
-                            <span className={`text-xs px-2 py-0.5 rounded-full ${view.className}`}>
-                              {view.label}
+                            <span className="flex items-center gap-1.5">
+                              <span className={`text-xs px-2 py-0.5 rounded-full ${view.className}`}>
+                                {view.label}
+                              </span>
+                              <ChevronRight
+                                className={`h-3 w-3 text-muted-foreground/60 transition-transform ${open ? "rotate-90" : ""}`}
+                              />
                             </span>
-                          </div>
+                          </button>
                           {view.hint ? (
                             <p className="text-[11px] text-muted-foreground/70 mt-1.5 leading-relaxed">
                               {view.hint}
@@ -582,6 +606,22 @@ export default function PartnerDashboard() {
                             <p className="text-[11px] text-rose-400/70 mt-1 leading-relaxed">
                               原因：{w.failReason}
                             </p>
+                          ) : null}
+                          {open ? (
+                            <div className="mt-2 pt-2 border-t border-border/60 space-y-1.5">
+                              <DetailRow label="申请时间" value={new Date(w.createdAt).toLocaleString()} />
+                              {w.completedAt ? (
+                                <DetailRow label="到账时间" value={new Date(w.completedAt).toLocaleString()} />
+                              ) : null}
+                              {w.partnerTradeNo ? <DetailRow label="商户单号" value={w.partnerTradeNo} /> : null}
+                              {w.wxTransferId ? <DetailRow label="微信转账单号" value={w.wxTransferId} /> : null}
+                              {w.handledAt ? (
+                                <DetailRow
+                                  label="人工核对"
+                                  value={`${new Date(w.handledAt).toLocaleString()}${w.handledNote ? ` · ${w.handledNote}` : ""}`}
+                                />
+                              ) : null}
+                            </div>
                           ) : null}
                         </div>
                       )
@@ -736,6 +776,16 @@ function withdrawStatusView(status: string): {
     default:
       return { label: status, className: "bg-muted text-muted-foreground" }
   }
+}
+
+/** 提现详情里的一行「标签：值」（单号用 break-all 防溢出）。 */
+function DetailRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-start justify-between gap-3 text-[11px]">
+      <span className="text-muted-foreground/70 shrink-0">{label}</span>
+      <span className="text-right text-foreground/70 break-all">{value}</span>
+    </div>
+  )
 }
 
 function StatusBadge({ status, availableAt }: { status: string; availableAt: string }) {
