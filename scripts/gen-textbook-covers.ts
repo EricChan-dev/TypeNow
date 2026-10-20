@@ -177,13 +177,16 @@ async function connect() {
   return createConnection(url[1].trim())
 }
 
-/** 列出教材同步课程，并按槽位分组；每个槽位内按使用量倒序 */
+/** 列出教材同步课程，并按槽位分组；每个槽位内按使用量倒序。
+ *  只取没有封面的课：重跑时已覆盖的课若再进计划，槽位图「前 N 门复用」的
+ *  归属会随 usage_count 变化漂移，assign 时会用槽位图覆盖已有的专属封面。 */
 async function loadCourses() {
   const conn = await connect()
   const [rows] = await conn.execute(
     `SELECT id, title, sub_category_key, usage_count
        FROM courses
       WHERE is_published = 1 AND category_key = 'school_sync'
+        AND (cover_url IS NULL OR cover_url = '')
       ORDER BY sub_category_key, usage_count DESC`,
   )
   await conn.end()
