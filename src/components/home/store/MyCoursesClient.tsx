@@ -2,13 +2,150 @@
 
 import { useState, useEffect, useRef } from "react"
 import Link from "next/link"
-import { CircleX, Search, SearchX, ShoppingBag } from "lucide-react"
+import { Check, ChevronDown, CircleX, Search, SearchX, ShoppingBag } from "lucide-react"
 import type { Course } from "@/types/course"
 import { cn } from "@/lib/utils"
+import type { StoreFacets } from "@/lib/store-facets"
+import { CourseTabs } from "./CourseTabs"
 import { CourseCard, type CourseCardStats } from "./CourseCard"
 
 /** 每页条数。个人课单一屏看得完，12 张（4×3 网格）正合适。 */
 const PAGE_SIZE = 12
+
+/**
+ * 「我的课程」自己的排序档 —— 不复用广场的 SortMode（latest/most_used/name
+ * 对个人课没有意义）。默认 smart 与既有行为一致（未学完最前 → 最近练习），
+ * 其余三档对应「加入时间 / 最近练习 / 练习进度」。
+ */
+type MineSort = "smart" | "joined" | "last_practiced" | "progress"
+
+const MINE_SORT_OPTIONS: { key: MineSort; label: string }[] = [
+  { key: "smart", label: "智能排序" },
+  { key: "joined", label: "加入时间" },
+  { key: "last_practiced", label: "最近练习" },
+  { key: "progress", label: "练习进度" },
+]
+
+/** 顶部「学习情况」统计条的数据（不随搜索/筛选变化，见 mine 路由注释）。 */
+interface MineSummary {
+  totalCourses: number
+  totalLessons: number
+  completedLessons: number
+  activeCourses: number
+  todayCourses: number
+  todaySeconds: number
+}
+
+/** 秒数 → 人话：45秒 / 3分20秒 / 1小时25分（热力图同口径的 durationSeconds）。 */
+function humanizeSeconds(total: number): string {
+  if (total < 60) return `${total}秒`
+  if (total < 3600) {
+    const m = Math.floor(total / 60)
+    const s = total % 60
+    return s > 0 ? `${m}分${s}秒` : `${m}分`
+  }
+  const h = Math.floor(total / 3600)
+  const m = Math.floor((total % 3600) / 60)
+  return m > 0 ? `${h}小时${m}分` : `${h}小时`
+}
+
+/**
+ * 顶部统计卡。样式刻意全用 Tailwind 工具类、不起新类名：
+ * store-market.css 是生成文件（未分层，优先级高于 @layer utilities），
+ * 任何同名类都会被静默覆盖，索性不起名。
+ */
+function StatCard({
+  label,
+  value,
+  tone,
+}: {
+  label: string
+  value: string | number
+  /** 数字的颜色倾向；缺省用前景色 */
+  tone?: "emerald" | "sky" | "violet" | "amber"
+}) {
+  const toneClass =
+    tone === "emerald"
+      ? "text-emerald-600 dark:text-emerald-400"
+      : tone === "sky"
+        ? "text-sky-600 dark:text-sky-400"
+        : tone === "violet"
+          ? "text-violet-600 dark:text-violet-400"
+          : tone === "amber"
+            ? "text-amber-600 dark:text-amber-400"
+            : "text-foreground"
+  return (
+    <div className="rounded-xl border border-border bg-card p-3">
+      <p className="text-[11px] leading-tight text-muted-foreground">{label}</p>
+      <p className={cn("mt-1 text-xl font-semibold leading-tight", toneClass)}>{value}</p>
+    </div>
+  )
+}
+
+/** 「我的课程」排序下拉 —— 外观复用广场 SortMenu 的 .kefu-btn 白胶囊。 */
+function MineSortMenu({
+  sortMode,
+  onSortChange,
+}: {
+  sortMode: MineSort
+  onSortChange: (v: MineSort) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    function handleClickOutside(e: MouseEvent) {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false)
+    }
+    document.addEventListener("mousedown", handleClickOutside)
+    return () => document.removeEventListener("mousedown", handleClickOutside)
+  }, [])
+
+  const currentLabel = MINE_SORT_OPTIONS.find((o) => o.key === sortMode)?.label ?? "智能排序"
+
+  return (
+    <div className="relative" ref={ref}>
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        aria-haspopup="listbox"
+        className="kefu-btn"
+      >
+        {currentLabel}
+        <ChevronDown size={16} className={cn("transition-transform", open && "rotate-180")} />
+      </button>
+
+      {open && (
+        <div
+          role="listbox"
+          className="absolute right-0 top-full z-50 mt-1 min-w-[140px] rounded-xl border border-border bg-card py-1 shadow-xl"
+        >
+          {MINE_SORT_OPTIONS.map((option) => (
+            <button
+              type="button"
+              role="option"
+              aria-selected={option.key === sortMode}
+              key={option.key}
+              onClick={() => {
+                onSortChange(option.key)
+                setOpen(false)
+              }}
+              className={cn(
+                // min-h-11（44px）：触摸端点不准的问题与广场排序下拉同源
+                "flex min-h-11 w-full items-center justify-between px-4 text-sm transition-colors",
+                option.key === sortMode ? "bg-accent/5 text-accent" : "text-foreground hover:bg-muted"
+              )}
+            >
+              {option.label}
+              {option.key === sortMode && <Check size={14} />}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
 
 /**
  * `/api/courses/mine` 返回的形状：课程行 + 卡片所需的规模/进度 + 上次练习时间。
@@ -43,16 +180,24 @@ function relativeTime(iso: string): string {
  * 网格与卡片样式复用同一份生成的 store-market.css（scoped 到 `.store-market-page`，
  * 所以这里根节点也必须带上这个类名）。
  *
- * 排序在服务端做死（未学习完的排最前 → 上次学习时间倒序），前端不提供排序切换；
- * 搜索框与分页条为「我的课程」新增，搜索语义与广场一致（标题模糊匹配，服务端防抖 300ms）。
+ * 2026-10-21 起与课程广场对齐（用户要求）：
+ * - 两级分类筛选（CourseTabs，facets 用「我自己课程」的分布，随搜索词变）；
+ * - 排序下拉（MineSortMenu，默认智能排序 = 既有服务端排序）；
+ * - 顶部「学习情况」统计条（六张卡，不随搜索/筛选变化）。
+ * 搜索框与分页条为既有功能，搜索语义与广场一致（标题模糊匹配，防抖 300ms）。
  */
 export function MyCoursesClient() {
   const [searchQuery, setSearchQuery] = useState("")
   // 防抖后的搜索词：只有它变化才触发请求，输入框每敲一个字符不至于打一次接口
   const [search, setSearch] = useState("")
+  const [activeMainTab, setActiveMainTab] = useState("all")
+  const [activeSubTab, setActiveSubTab] = useState<string | null>(null)
+  const [sortMode, setSortMode] = useState<MineSort>("smart")
   const [current, setCurrent] = useState(1)
   const [myCourses, setMyCourses] = useState<MyCourse[]>([])
   const [total, setTotal] = useState(0)
+  const [facets, setFacets] = useState<StoreFacets | null>(null)
+  const [summary, setSummary] = useState<MineSummary | null>(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
   // 重试信号：点击「点击重试」自增，取数 effect 依赖它整体重跑
@@ -71,7 +216,8 @@ export function MyCoursesClient() {
     return () => clearTimeout(timer)
   }, [searchQuery])
 
-  // 取数：search / 翻页变化时重取；上一请求没回来就 abort 掉，避免旧结果覆盖新结果
+  // 取数：search / 分类 / 排序 / 翻页变化时重取；上一请求没回来就 abort 掉，
+  // 避免旧结果覆盖新结果
   useEffect(() => {
     abortRef.current?.abort()
     const controller = new AbortController()
@@ -81,17 +227,29 @@ export function MyCoursesClient() {
     setLoadError(false)
     const params = new URLSearchParams({ current: String(current), pageSize: String(PAGE_SIZE) })
     if (search) params.set("search", search)
+    if (activeMainTab !== "all") params.set("categoryKey", activeMainTab)
+    if (activeSubTab) params.set("subCategoryKey", activeSubTab)
+    params.set("sortMode", sortMode)
     fetch(`/api/courses/mine?${params.toString()}`, { signal: controller.signal })
       .then((r) => r.json())
-      .then((json: { data?: MyCourse[]; total?: number }) => {
-        if (controller.signal.aborted) return
-        if (json.data) {
-          setMyCourses(json.data)
-          setTotal(json.total ?? 0)
-        } else {
-          setLoadError(true)
-        }
-      })
+      .then(
+        (json: {
+          data?: MyCourse[]
+          total?: number
+          facets?: StoreFacets | null
+          summary?: MineSummary
+        }) => {
+          if (controller.signal.aborted) return
+          if (json.data) {
+            setMyCourses(json.data)
+            setTotal(json.total ?? 0)
+            setFacets(json.facets ?? null)
+            setSummary(json.summary ?? null)
+          } else {
+            setLoadError(true)
+          }
+        },
+      )
       .catch((err: unknown) => {
         if (err instanceof DOMException && err.name === "AbortError") return
         setLoadError(true)
@@ -101,7 +259,21 @@ export function MyCoursesClient() {
       })
 
     return () => controller.abort()
-  }, [search, current, retryTick])
+  }, [search, current, retryTick, activeMainTab, activeSubTab, sortMode])
+
+  // 切分类 / 切排序都回到第 1 页
+  const onMainTabChange = (key: string) => {
+    setActiveMainTab(key)
+    setCurrent(1)
+  }
+  const onSubTabChange = (key: string | null) => {
+    setActiveSubTab(key)
+    setCurrent(1)
+  }
+  const onSortChange = (v: MineSort) => {
+    setSortMode(v)
+    setCurrent(1)
+  }
 
   const goToPage = (p: number) => {
     setCurrent(p)
@@ -160,6 +332,40 @@ export function MyCoursesClient() {
             </div>
           </div>
         </div>
+
+        {/* ── 学习情况统计条：不随搜索/筛选变化（口径见 mine 路由注释）── */}
+        {summary && (
+          <div className="mb-4 grid grid-cols-3 gap-2 sm:grid-cols-6">
+            <StatCard label="我的课程" value={summary.totalCourses} />
+            <StatCard label="总课节数" value={summary.totalLessons} />
+            <StatCard label="已完成课节" value={summary.completedLessons} tone="emerald" />
+            <StatCard label="学习中课程" value={summary.activeCourses} tone="sky" />
+            <StatCard label="今日练习课程" value={summary.todayCourses} tone="violet" />
+            <StatCard label="今日时长" value={humanizeSeconds(summary.todaySeconds)} tone="amber" />
+          </div>
+        )}
+
+        {/* ── 提示条：课程总数 + 排序（.modern-tip-card，与广场同构）── */}
+        <div className="modern-tip-card">
+          <div className="tip-left">
+            <span>
+              共 <strong>{total}</strong> 门课程
+              {searching ? ` · 正在搜索「${searchQuery.trim()}」` : ""}
+            </span>
+          </div>
+          <div className="tip-right">
+            <MineSortMenu sortMode={sortMode} onSortChange={onSortChange} />
+          </div>
+        </div>
+
+        {/* ── 两级分类筛选（与广场同构；facets 是「我的课程」的分布）── */}
+        <CourseTabs
+          activeMainTab={activeMainTab}
+          activeSubTab={activeSubTab}
+          onMainTabChange={onMainTabChange}
+          onSubTabChange={onSubTabChange}
+          facets={facets}
+        />
       </div>
 
       <div className="maxWidth">
