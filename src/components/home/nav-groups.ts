@@ -2,6 +2,7 @@ import {
   LayoutDashboard, BookOpen, ShoppingBag, GraduationCap,
   BookText, BookMarked, Search, FileText,
   Crown, TrendingUp, AudioLines, CalendarClock,
+  ListChecks,
 } from "lucide-react"
 
 /**
@@ -41,15 +42,15 @@ import {
  *      { key: "/home/leaderboard", label: "排行榜", icon: Trophy }]
  * 有测试盯着"导航里没有、但路由还在"（见 hidden-features.test.ts）。
  *
- * ── 学习计划暂时隐藏 ──────────────────────────────────────────────────────
+ * ── 2026-10-21：恢复「学习计划」入口 ─────────────────────────────────────
  *
- * 学习计划也按同一套"隐藏 ≠ 删除"处理（需求：功能先收起来，代码不动）：
- *   · 导航里摘掉 ③ 练习组的 { key: "/home/study-plan", label: "学习计划", icon: ListChecks }；
- *   · 首页 VocabCard 空态的「创建学习计划」按钮改指 /home/wordbook（见 HomeClient.tsx）；
- *   · /home/study-plan 的页面、接口、数据表全部保留，URL 直接访问仍可用。
+ * 学习计划曾按"隐藏 ≠ 删除"临时收起（导航摘入口、首页空态改指单词本），
+ * 页面、接口、数据表一直保留。现在学习计划的三块内容补齐，重新放开：
+ *   · ③ 练习组恢复 { key: "/home/study-plan", label: "学习计划", icon: ListChecks }；
+ *   · 首页 VocabCard 空态按钮改回「创建学习计划」→ /home/study-plan（见 HomeClient.tsx）。
  *
- * 要恢复的话：把上面那行加回 ③ 练习组，图标 ListChecks 补回顶部 import，
- * 并把 HomeClient.tsx 里 vocab-start-btn 的 href 改回 /home/study-plan。
+ * 若以后要再藏起来，回退这两处即可（路由与测试的"隐藏≠删除"约束见 hidden-features.test.ts）；
+ * 动态广场 / 排行榜 / 指法跟打仍保持隐藏，恢复方式见上面的说明。
  */
 
 export interface NavItem {
@@ -69,9 +70,10 @@ export const NAV_GROUPS: NavItem[][] = [
     { key: "/home/textbook", label: "教材同步", icon: GraduationCap },
   ],
 
-  // ③ 练习：今天做什么、错的怎么补（「指法跟打」「学习计划」已隐藏，见文件顶部的说明）
+  // ③ 练习：今天做什么、错的怎么补（「指法跟打」仍隐藏，见文件顶部的说明）
   [
     { key: "/home/review", label: "错题本", icon: BookMarked },
+    { key: "/home/study-plan", label: "学习计划", icon: ListChecks },
   ],
 
   // ④ 查与记：遇到不会的先查（词 / 音标 / 时态），查完存下来（单词本 / 笔记本）

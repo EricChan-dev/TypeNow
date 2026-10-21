@@ -522,9 +522,8 @@ function VocabCard({ wordCount, pendingReviews }: { wordCount: number; pendingRe
             </div>
           </div>
           <p>开启词汇学习之旅</p>
-          {/* 学习计划暂时隐藏（恢复说明见 nav-groups.ts 顶部），空态先引去单词本 */}
-          <Link href="/home/wordbook" className="vocab-start-btn">
-            去背单词
+          <Link href="/home/study-plan" className="vocab-start-btn">
+            创建学习计划
           </Link>
         </div>
       ) : (

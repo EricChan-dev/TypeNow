@@ -32,11 +32,15 @@ describe("侧边栏不再有「动态广场」「排行榜」入口", () => {
     expect(sidebar).not.toContain('key: "/home/feed"')
     expect(sidebar).not.toContain('key: "/home/leaderboard"')
     expect(sidebar).not.toContain('key: "/home/typing"')
-    expect(sidebar).not.toContain('key: "/home/study-plan"')
     expect(sidebar).not.toContain("动态广场")
     expect(sidebar).not.toContain("排行榜")
     expect(sidebar).not.toContain("指法跟打")
-    expect(sidebar).not.toContain("学习计划")
+  })
+
+  it("学习计划已恢复，练习组里能看到它", () => {
+    // 2026-10-21：学习计划三块内容补齐后重新放开入口（见 nav-groups.ts 顶部说明）
+    expect(sidebar).toContain('key: "/home/study-plan"')
+    expect(sidebar).toContain("学习计划")
   })
 
   it("恢复说明留在注释里（以后要加回来能找到怎么加）", () => {
@@ -99,8 +103,8 @@ describe("侧边栏排布（重排后：5 组，按一天的使用动线）", ()
     expect(NAV_GROUPS[0].map((i) => i.key)).toEqual(["/home"])
   })
 
-  it("「练习」组只剩错题本（指法跟打、学习计划已隐藏）", () => {
+  it("「练习」组是错题本 + 学习计划（指法跟打仍隐藏）", () => {
     const practice = NAV_GROUPS.find((g) => g.some((i) => i.key === "/home/review"))
-    expect(practice?.map((i) => i.key)).toEqual(["/home/review"])
+    expect(practice?.map((i) => i.key)).toEqual(["/home/review", "/home/study-plan"])
   })
 })
