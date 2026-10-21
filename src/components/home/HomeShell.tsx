@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { usePathname } from "next/navigation"
 import { PanelLeftClose, PanelLeft } from "lucide-react"
 import { cn } from "@/lib/utils"
@@ -37,10 +37,14 @@ export function HomeShell({
   // 这些页面是 fixed inset-0 的全屏界面，留着侧边栏会盖在题目上。
   const isImmersive = isImmersivePracticeRoute(pathname)
 
-  // 路由一变就收起抽屉，否则点完菜单抽屉还压在新页面上
-  useEffect(() => {
+  // 路由一变就收起抽屉，否则点完菜单抽屉还压在新页面上。
+  // 「props 变了要调 state」走 render 期调整（react.dev 推荐写法），
+  // 不用 effect 里同步 setState —— 那会触发级联渲染，被 react-hooks 规则拦下。
+  const [prevPathname, setPrevPathname] = useState(pathname)
+  if (prevPathname !== pathname) {
+    setPrevPathname(pathname)
     setDrawerOpen(false)
-  }, [pathname])
+  }
 
   if (isImmersive) {
     return <div className="home-ref-shell is-immersive">{children}</div>

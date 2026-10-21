@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect, useRef } from "react"
+import { useState, useEffect } from "react"
 import type { MemberTier } from "@/lib/pricing"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
@@ -28,40 +28,37 @@ function formatCountdown(ms: number): string {
 
 export function ExpiryBanner({ memberTier, proExpires }: ExpiryBannerProps) {
   const pathname = usePathname()
-  const [dismissed, setDismissed] = useState(false)
-  const [countdown, setCountdown] = useState("")
-  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
-
+  const [dismissed, setDismissed] = useState(() => {
+    // 当天已手动关过 → 不再出现。用惰性初始化读 sessionStorage，而不是
+    // effect 里同步 setState（react-hooks/set-state-in-effect 会拦）。
+    // SSR 首帧 typeof window 守住；横幅本体反正要等倒计时就绪才渲染，无 hydration 差异。
+    if (typeof window === "undefined") return false
+    return sessionStorage.getItem(STORAGE_KEY) === new Date().toDateString()
+  })
+  // 「now」既是到期判定的时针也是倒计时的秒针（同 TrialPromoBanner 的写法）：
+  // Date.now() 不纯，render 期只消费 state，推进交给下面的 interval。
+  const [now, setNow] = useState(() => Date.now())
   const expiresAt = proExpires ? new Date(proExpires).getTime() : null
 
   // trial 档整段交给 TrialPromoBanner（它带全程倒计时）；这里只管付费档，合伙人例外。
-  const shouldShow =
+  // 时间无关的判定先算出来，interval 只为可能展示横幅的用户跑。
+  const candidate =
     !dismissed &&
     memberTier !== "trial" &&
     memberTier !== "partner" &&
     memberTier !== "free" &&
-    expiresAt !== null &&
-    expiresAt - Date.now() < THREE_DAYS_MS &&
-    expiresAt > Date.now()
+    expiresAt !== null
 
   useEffect(() => {
-    const today = new Date().toDateString()
-    const stored = sessionStorage.getItem(STORAGE_KEY)
-    if (stored === today) setDismissed(true)
-  }, [])
+    if (!candidate) return
+    const t = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(t)
+  }, [candidate])
 
-  useEffect(() => {
-    if (!shouldShow || expiresAt === null) return
-
-    function tick() {
-      setCountdown(formatCountdown(expiresAt! - Date.now()))
-    }
-    tick()
-    intervalRef.current = setInterval(tick, 1000)
-    return () => {
-      if (intervalRef.current) clearInterval(intervalRef.current)
-    }
-  }, [shouldShow, expiresAt])
+  // 付费档到期前 3 天开始提醒（THREE_DAYS_MS）。
+  const shouldShow =
+    candidate && expiresAt !== null && expiresAt - now < THREE_DAYS_MS && expiresAt > now
+  const countdown = shouldShow && expiresAt !== null ? formatCountdown(expiresAt - now) : ""
 
   // 练习页是全屏沉浸界面，横幅会占掉一行、把正在打的句子往下顶，进来就退出渲染
   if (!shouldShow || isImmersivePracticeRoute(pathname)) return null

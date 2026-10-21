@@ -78,11 +78,19 @@ export function AddToDesktopModal({
   const [hasNativePrompt, setHasNativePrompt] = useState(false)
   const [installing, setInstalling] = useState(false)
 
-  useEffect(() => {
-    if (!open) return
+  // 打开时同步外部环境状态（平台/是否已安装/原生提示是否已就绪）。
+  // 「props 变了要调 state」走 render 期调整（react.dev 推荐写法），
+  // 不在 effect 里同步 setState —— 那会触发级联渲染，被 react-hooks 规则拦下。
+  const [prevOpen, setPrevOpen] = useState(open)
+  if (open !== prevOpen) {
+    setPrevOpen(open)
     setPlatform(detectPlatform())
     setInstalled(isStandalone())
     setHasNativePrompt(deferredPrompt !== null)
+  }
+
+  useEffect(() => {
+    if (!open) return
     // 打开期间原生事件可能才到达（部分 Chromium 版本点击后才补发），轮询同步
     const timer = window.setInterval(
       () => setHasNativePrompt(deferredPrompt !== null),
