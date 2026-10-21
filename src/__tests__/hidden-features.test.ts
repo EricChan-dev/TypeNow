@@ -91,12 +91,28 @@ describe("侧边栏排布（重排后：5 组，按一天的使用动线）", ()
     expect(new Set(keys).size).toBe(keys.length)
   })
 
-  it("分组规模受控：一组最多 5 项（别再塞成 8 项一坨）", () => {
+  it("分组规模受控：一组最多 6 项（别再塞成 8 项一坨）", () => {
+    // 上限从 5 提到 6 是批次 D「知识库」带的：规格 D7 要求 ④ 查与记组新增
+    // 知识库入口，同时明确保留音标与 16 时态，三者并存正好是 6 项。
+    // 这条约束的本意是「别把互不相干的东西堆成 8 项一坨」，6 仍在可控范围；
+    // 若哪天再往上加，先想清楚它该不该单独成组，而不是继续抬这个数字。
     expect(NAV_GROUPS.length).toBe(5)
     for (const group of NAV_GROUPS) {
       expect(group.length).toBeGreaterThanOrEqual(1)
-      expect(group.length).toBeLessThanOrEqual(5)
+      expect(group.length).toBeLessThanOrEqual(6)
     }
+  })
+
+  it("④ 查与记组：先查（词 / 知识库）再存（单词本 / 笔记本），音标与 16 时态垫底", () => {
+    const lookup = NAV_GROUPS.find((g) => g.some((i) => i.key === "/home/dictionary"))
+    expect(lookup?.map((i) => i.key)).toEqual([
+      "/home/dictionary",
+      "/home/knowledge",
+      "/home/wordbook",
+      "/home/notes",
+      "/home/phonetics",
+      "/home/tenses",
+    ])
   })
 
   it("首页单独成组且排第一（每天的第一落点）", () => {

@@ -30,6 +30,8 @@
     "cleanup:residual:apply": "tsx scripts/cleanup-residual.ts --apply",
     "preburn:knowledge": "tsx scripts/preburn-knowledge.ts",
     "preburn:knowledge:apply": "tsx scripts/preburn-knowledge.ts --apply",
+    "kb:generate": "tsx scripts/generate-knowledge-lessons.ts",
+    "kb:generate:apply": "tsx scripts/generate-knowledge-lessons.ts --apply",
     "e2e:db:up": "bash scripts/e2e/db-up.sh",
     "e2e:db:down": "docker rm -f typenow-test-mysql",
     "test:e2e": "vitest run --config vitest.e2e.config.ts",

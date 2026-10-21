@@ -2,7 +2,7 @@ import {
   LayoutDashboard, BookOpen, ShoppingBag, GraduationCap,
   BookText, BookMarked, Search, FileText,
   Crown, TrendingUp, AudioLines, CalendarClock,
-  ListChecks,
+  ListChecks, Library,
 } from "lucide-react"
 
 /**
@@ -76,9 +76,10 @@ export const NAV_GROUPS: NavItem[][] = [
     { key: "/home/study-plan", label: "学习计划", icon: ListChecks },
   ],
 
-  // ④ 查与记：遇到不会的先查（词 / 音标 / 时态），查完存下来（单词本 / 笔记本）
+  // ④ 查与记：遇到不会的先查（知识库 / 词 / 音标 / 时态），查完存下来（单词本 / 笔记本）
   [
     { key: "/home/dictionary", label: "查单词", icon: Search },
+    { key: "/home/knowledge", label: "知识库", icon: Library },
     { key: "/home/wordbook", label: "单词本", icon: BookText },
     { key: "/home/notes", label: "笔记本", icon: FileText },
     { key: "/home/phonetics", label: "音标", icon: AudioLines },

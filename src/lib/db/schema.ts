@@ -18,6 +18,8 @@ import { sql, type SQL } from "drizzle-orm"
 // 编译后不留运行时 import，不会让 schema 与 pronunciation 之间产生循环依赖
 // （pronunciation.ts 也不 import schema，两边都是纯类型关系）。
 import type { EvaluateWordScore } from "@/lib/pronunciation"
+// 同上：知识库正文的结构类型，编译后不留运行时 import
+import type { KnowledgeSection } from "@/lib/knowledge-content"
 // 同样只为 $type（lesson_ai_insights.grammar/complexity）。course-ai 是纯函数模块
 // （不 import schema），import type 编译后不留运行时 import，不会成环。
 import type { GrammarPoint, LessonComplexity } from "@/lib/course-ai"
@@ -1581,6 +1583,39 @@ export const adminAuditLogs = mysqlTable(
   ]
 )
 
+// ─── Knowledge Lessons (知识库文章，迁移 00047) ─────────────────────────────
+//
+// 知识库 6 个频道里，「音标」「16 时态」沿用既有独立页面（不进本表）；
+// 核心语法 / 词汇宝典 / 常用句型 / 日常英文 四频道的内容存在这里。
+// channel_key 的合法性由 src/lib/knowledge-channels.ts 注册表把关（唯一事实源），
+// 表上不加 CHECK：频道增删改只改注册表，不必同步 DDL。
+export const knowledgeLessons = mysqlTable(
+  "knowledge_lessons",
+  {
+    id: varchar("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
+    channelKey: varchar("channel_key", { length: 32 }).notNull(),
+    slug: varchar("slug", { length: 128 }).notNull(),
+    title: varchar("title", { length: 255 }).notNull(),
+    summary: varchar("summary", { length: 500 }),
+    tags: json("tags").$type<string[]>(),
+    /** 预计阅读分钟 */
+    minutes: int("minutes").notNull().default(5),
+    /** KnowledgeSection[]：写入前用 validateKnowledgeContent 校验 */
+    content: json("content").$type<KnowledgeSection[]>().notNull(),
+    sortOrder: int("sort_order").notNull().default(0),
+    /** draft 只能后台可见；published 才对外，且仍需通过内容校验 */
+    status: mysqlEnum("status", ["draft", "published"]).notNull().default("draft"),
+    /** 生成模型名；人工编辑保存后写 "human" */
+    model: varchar("model", { length: 64 }),
+    createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: datetime("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [
+    uniqueIndex("uk_kl_channel_slug").on(t.channelKey, t.slug),
+    index("idx_kl_channel").on(t.channelKey, t.status, t.sortOrder),
+  ]
+)
+
 // ─── Type Exports ─────────────────────────────────────────────────────────────
 export type CheckIn = typeof checkIns.$inferSelect
 export type User = typeof users.$inferSelect
@@ -1607,3 +1642,4 @@ export type Post = typeof posts.$inferSelect
 export type PostLike = typeof postLikes.$inferSelect
 export type UserFeedbackRow = typeof userFeedback.$inferSelect
 export type AdminAuditLog = typeof adminAuditLogs.$inferSelect
+export type KnowledgeLesson = typeof knowledgeLessons.$inferSelect

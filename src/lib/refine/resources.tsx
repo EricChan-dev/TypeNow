@@ -1,5 +1,5 @@
 import type { IResourceItem } from "@refinedev/core"
-import { DashboardOutlined, UserOutlined, FileTextOutlined, DollarOutlined, CrownOutlined, BarChartOutlined, BookOutlined, UnorderedListOutlined, UploadOutlined, LineChartOutlined, ThunderboltOutlined, MessageOutlined, SafetyCertificateOutlined, CommentOutlined, PieChartOutlined } from "@ant-design/icons"
+import { DashboardOutlined, UserOutlined, FileTextOutlined, DollarOutlined, CrownOutlined, BarChartOutlined, BookOutlined, UnorderedListOutlined, UploadOutlined, LineChartOutlined, ThunderboltOutlined, MessageOutlined, SafetyCertificateOutlined, CommentOutlined, PieChartOutlined, ReadOutlined } from "@ant-design/icons"
 
 export const resources: IResourceItem[] = [
   {
@@ -32,6 +32,15 @@ export const resources: IResourceItem[] = [
     name: "materials",
     list: "/admin/materials",
     meta: { label: "教材导入", icon: <UploadOutlined /> },
+  },
+  {
+    name: "knowledge",
+    list: "/admin/knowledge",
+    create: "/admin/knowledge/new",
+    // 编辑页不是 refine 的 Edit（正文要先 parse 成 JSON 文本），
+    // 所以不声明 edit：声明了 refine 会生成一个用不到的入口，
+    // 且列表里的「编辑」是普通 Link，走 /admin/knowledge/:id
+    meta: { label: "知识库文章", icon: <ReadOutlined /> },
   },
   {
     name: "users",
