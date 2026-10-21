@@ -81,6 +81,40 @@ def erode_a(al, k):
     return _f(al, "min", k)
 
 
+def fill_interior_holes(al, thr=0.5, grow=13):
+    """把「不与画面边界连通的透明区」判为内部孔洞并填实。
+
+    m04495 用户反馈：橘猫的嘴巴、身上的白色变透明了。根因：warmth 判据只认
+    「比底色暖」，白色（嘴内、白胸、白爪尖）R≈B 一点不暖 → alpha=0，而闭运算核
+    （close=15）只补得动 ≤15px 的小洞，大白斑无能为力。
+
+    修法：对二值化背景做**边界洪泛**——从画面四周出发能到达的透明区才是真背景，
+    到不了的（被猫的暖色轮廓包住的白色/深色区域）都是洞 → alpha 置 1。
+    无 scipy：用 C 实现的 MaxFilter(grow) 做快速扩张（每次长 (grow-1)/2 px），
+    ∧背景约束，直到不再新增即收敛。白色像素本身原样保留（fg 反解时 al=1 → fg=a）。
+    """
+    bg = al < thr
+    if not bg.any():
+        return al
+    reach = np.zeros_like(bg)
+    reach[0, :] = bg[0, :]
+    reach[-1, :] = bg[-1, :]
+    reach[:, 0] |= bg[:, 0]
+    reach[:, -1] |= bg[:, -1]
+    it = 0
+    while True:
+        grown = _f(reach.astype(np.float32), "max", grow) > 0.5
+        grown &= bg
+        if grown.sum() == reach.sum():
+            break
+        reach = grown
+        it += 1
+    holes = int((bg & ~reach).sum())
+    if holes:
+        print(f"      洪泛填充：{it} 轮，填内部孔洞 {holes}px（嘴/身上的白色）")
+    return np.where(bg & ~reach, 1.0, al)
+
+
 def blur_a(al, r):
     return np.asarray(Image.fromarray((al * 255).astype(np.uint8), "L")
                       .filter(ImageFilter.GaussianBlur(r))).astype(np.float32) / 255.0
@@ -91,6 +125,7 @@ def key_frame(a, B, prm):
     lo, hi = prm["warm"]
     al = np.clip((warm - lo) / (hi - lo), 0, 1)
     al = close_a(al, prm["close"])          # 补内部孔洞（眼睛/鼻/嘴）
+    al = fill_interior_holes(al)            # 补闭运算盖不住的大白斑（嘴内/白胸，m04495）
     al = erode_a(al, prm["erode"])          # 收掉最外圈与底色混色的硬边
     al = blur_a(al, 1.2)                    # 重新羽化，边缘不留锯齿
     # 去溢色：按 alpha 反解前景，但设置下限，绝不把边缘压黑
