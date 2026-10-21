@@ -14,7 +14,13 @@ interface ExpiryBannerProps {
 }
 
 const STORAGE_KEY = "expiry_banner_dismissed"
-/** 付费档到期前 3 天开始提醒。体验档不在这里 —— trial 全程由 TrialPromoBanner 倒计时。 */
+/**
+ * 付费档到期前 3 天开始提醒。
+ *
+ * 体验档（trial）不在这里：2026-11 起顶部那条体验横幅只对**还没领过**的人显示，
+ * 领取后整条消失，所以体验期内没有「快到期」的黄条 —— 到期时间可以在会员信息
+ * 弹窗/会员中心查到。这里专职服务付费档，两者不会叠加。
+ */
 const THREE_DAYS_MS = 3 * 24 * 60 * 60 * 1000
 
 function formatCountdown(ms: number): string {
@@ -35,12 +41,12 @@ export function ExpiryBanner({ memberTier, proExpires }: ExpiryBannerProps) {
     if (typeof window === "undefined") return false
     return sessionStorage.getItem(STORAGE_KEY) === new Date().toDateString()
   })
-  // 「now」既是到期判定的时针也是倒计时的秒针（同 TrialPromoBanner 的写法）：
+  // 「now」既是到期判定的时针也是倒计时的秒针：
   // Date.now() 不纯，render 期只消费 state，推进交给下面的 interval。
   const [now, setNow] = useState(() => Date.now())
   const expiresAt = proExpires ? new Date(proExpires).getTime() : null
 
-  // trial 档整段交给 TrialPromoBanner（它带全程倒计时）；这里只管付费档，合伙人例外。
+  // 只管付费档，合伙人例外（trial 与 free 一律跳过）。
   // 时间无关的判定先算出来，interval 只为可能展示横幅的用户跑。
   const candidate =
     !dismissed &&

@@ -24,6 +24,12 @@ import { TrialClaimButton } from "@/components/home/TrialClaimButton"
  *   1. 未领取（trial_available）  → 「免费领取 3 天体验会员」+ 按钮
  *   2. 体验会员有效期内          → 「体验会员 · 剩余 N天 hh:mm:ss」+ 升级
  *   3. 其余（付费会员 / 合伙人 / 已过期）→ 不渲染
+ *
+ * 2026-11（用户纠正）：曾按「领完就别占着顶部」把倒计时态整条删掉，连 lib/trial-banner
+ * 一起删了。用户随后澄清：**体验期内的倒计时必须保留**（会员要知道还剩几天），
+ * 该去掉的是**学习内容里的会员钩子**（课程详情 / 句子讲解里那些「开通会员」引导）。
+ * 已原样恢复。注意：顶部横幅是体验期唯一的到期提示（ExpiryBanner 只管付费档），
+ * 删掉它等于会员在整个体验期内看不到还剩多久 —— 别再删第二次。
  */
 export function TrialPromoBanner({
   trialAvailable,

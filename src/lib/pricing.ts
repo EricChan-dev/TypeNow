@@ -191,6 +191,23 @@ export function findPlan(key: string): PlanSpec | null {
   return PLANS.find((p) => p.key === key) ?? null
 }
 
+/** 畅学版（订阅制）的三个档位 key，按 PLANS 顺序：月 / 季 / 年。 */
+export const SUBSCRIPTION_TIER_KEYS: readonly PlanKey[] = PLANS.filter((p) => !p.lifetime).map(
+  (p) => p.key,
+)
+
+/**
+ * 用户当前是否处在**付费订阅档**（月 / 季 / 年）。
+ *
+ * 存在的理由：判断「这是不是当前方案」时**不能**用 `users.is_pro`。
+ * 体验会员（trial）的 is_pro 同样是 1 —— 拿会员布尔值判断会把畅学版
+ * 误标成「当前方案」，卡头挂上不可点的死标签，体验期用户根本升不了级
+ * （2026-11 用户反馈的正是这个 bug）。免费、体验、合伙人一律返回 false。
+ */
+export function isOnPaidSubscription(memberTier: string): boolean {
+  return (SUBSCRIPTION_TIER_KEYS as readonly string[]).includes(memberTier)
+}
+
 /**
  * 下单金额（分）。
  *

@@ -16,7 +16,15 @@ import {
 } from "lucide-react"
 import { CheckoutModal } from "@/components/payment/CheckoutModal"
 import { PartnerCheckoutButton } from "./PartnerCheckoutButton"
-import { findPlan, planPeriodSuffix, PLANS, formatYuan, type PlanKey, type PlanSpec } from "@/lib/pricing"
+import {
+  findPlan,
+  planPeriodSuffix,
+  PLANS,
+  formatYuan,
+  isOnPaidSubscription,
+  type PlanKey,
+  type PlanSpec,
+} from "@/lib/pricing"
 import { trackSubscribeClick } from "@/lib/analytics"
 import { ATTRIBUTION_WINDOW_DAYS, COMMISSION_RATE, commissionPercent } from "@/lib/partner-rules"
 import {
@@ -122,12 +130,10 @@ function FeatureList({ features }: { features: readonly Feature[] }) {
 
 export function MembershipPlans({
   memberTier,
-  isPro,
   isPartner,
   trialAvailable,
 }: {
   memberTier: string
-  isPro: boolean
   isPartner: boolean
   /** 还能领体验会员（非会员 + 从未领过）→ 免费版卡里多一条「先免费试 3 天」 */
   trialAvailable: boolean
@@ -144,7 +150,10 @@ export function MembershipPlans({
   const savings = Math.max(0, ((tier.listAmount ?? tier.standardAmount) - tier.firstAmount) / 100)
 
   const isFreeCurrent = memberTier === "free"
-  const isProCurrent = isPro && !isPartner
+  // 畅学版是否当前档位：按 memberTier 判定，**不能**用 isPro ——
+  // 体验会员的 is_pro 也是 1，会把畅学版误标成「当前方案」而无法升级。
+  // 判定逻辑在 lib/pricing 的 isOnPaidSubscription（有单测）。
+  const isProCurrent = isOnPaidSubscription(memberTier)
 
   function handleProCheckout() {
     trackSubscribeClick(tierKey, "membership")

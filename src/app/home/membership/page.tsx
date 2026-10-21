@@ -81,9 +81,6 @@ export default async function MembershipPage() {
   // 还能领体验会员吗？与 /api/auth/me 同口径（非会员 + 从未领过）。
   // 这里是**额外的**入口：全站顶部还有一条常驻横幅（TrialPromoBanner）。
   const trialAvailable = memberTier === "free" && user.trialClaimedAt == null
-  // `users.is_pro` / `users.is_partner` 是 tinyint，Drizzle 推出来是 number；
-  // 客户端组件的 props 声明成 boolean，这里显式收敛，别把 0/1 漏下去。
-  const isPro = memberTier !== "free"
 
  // 「价格」行在 `COMPARISON_ROWS` 里按价格页的历史顺序排在最后；这里把它调到
   // 对比表的**第一行**渲染。只调整顺序，不另写一份数字 —— 曾经额外补过一行价格，
@@ -121,9 +118,11 @@ export default async function MembershipPage() {
 
         <div className="introduce simple-upgrade-page">
           {/* ── 三张套餐卡（客户端：畅学版可切月/季/年）────────────────────── */}
+          {/* 只传 memberTier，不传 isPro：体验会员的 is_pro 也是 1，
+              拿 isPro 判「当前方案」会把畅学版误标成当前档，体验期用户升不了级
+              （2026-11 用户反馈）。判断依据统一收敛到 memberTier。 */}
           <MembershipPlans
             memberTier={memberTier}
-            isPro={isPro}
             isPartner={isPartner}
             trialAvailable={trialAvailable}
           />
