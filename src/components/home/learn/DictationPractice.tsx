@@ -24,7 +24,6 @@ import {
   DICTATION_FONT_OPTIONS,
   loadAudioVisualizer,
   loadAutoNext,
-  loadAutoRevealThreshold,
   loadConfetti,
   loadDictationInputSettings,
   loadFragmentImage,
@@ -42,7 +41,6 @@ import {
   loadThemeStyle,
   loadToolbarDensity,
   saveAutoNext,
-  saveAutoRevealThreshold,
   saveAudioVisualizer,
   saveConfetti,
   saveDictationInputSettings,
@@ -215,7 +213,6 @@ export function DictationPractice({
   const [showChinese, setShowChinese] = useState(true)
   const [autoNext, setAutoNext] = useState(false)
   const [successPlayCount, setSuccessPlayCount] = useState(DEFAULT_SUCCESS_PLAY)
-  const [revealThreshold, setRevealThreshold] = useState(3)
   const [personalization, setPersonalization] = useState<DictationInputSettings>(
     DEFAULT_DICTATION_INPUT_SETTINGS,
   )
@@ -372,8 +369,6 @@ export function DictationPractice({
   )
   /** 更多设置模态框 */
   const [moreSettingsOpen, setMoreSettingsOpen] = useState(false)
-  /** 「自动弹答案错误次数」下拉是否展开 */
-  const [revealMenuOpen, setRevealMenuOpen] = useState(false)
 
   /**
    * 快捷键设置弹窗（设置面板「自定义快捷键」卡片点开）。
@@ -494,7 +489,6 @@ export function DictationPractice({
     if (!confettiRef.current) return
     fireSuccessBurst()
   }, [])
-  const revealRef = useRef(3)
   const showChineseRef = useRef(true)
   const trackedCompleteRef = useRef(false)
   /** 收藏请求进行中的同步镜像：快捷键处理器在闭包里读它，避免依赖 state 重建监听 */
@@ -519,11 +513,6 @@ export function DictationPractice({
   const inFragmentRef = useRef(false)
   /** 付费墙是否打开。全局快捷键监听器绑在空依赖 effect 上，只能经 ref 读。 */
   const paywallRef = useRef(false)
-  /**
-   * 本片段连错次数。**独立于整句**的计数 —— 分段练习不记录错题，只用来触发自动揭示答案。
-   * 是**独立于整句**的计数 —— 分段练习不记录错题，只用来触发自动揭示答案。
-   */
-  const fragmentMistakesRef = useRef(0)
   /**
    * `checkAnswer` 的最新引用。
    *
@@ -579,7 +568,6 @@ export function DictationPractice({
   successPlayRef.current = successPlayCount
   loopCountRef.current = loopCount
   confettiRef.current = confetti
-  revealRef.current = revealThreshold
   showChineseRef.current = showChinese
   timerRef.current = timer
   favoriteBusyRef.current = favoriteBusy
@@ -746,7 +734,6 @@ export function DictationPractice({
     setShowChinese(loadShowChinese(lessonId))
     setAutoNext(loadAutoNext())
     setSuccessPlayCount(loadSuccessPlayCount())
-    setRevealThreshold(loadAutoRevealThreshold())
     setPersonalization(loadDictationInputSettings())
     setShowPhonetics(loadShowPhonetics())
     setNextPreview(loadNextPreview())
@@ -1329,8 +1316,11 @@ export function DictationPractice({
         // 落到 input 的 class 上（打字时会清掉，所以连错两次动画会重新触发）。
  // `.shake-animation` 只用在拼拼乐模式的
         // `#puzzleAnswerArea` 上，听写模式没有这层包装动画。
-        // 连错达到阈值 → 揭示答案（覆盖层，不替换界面）
-        const threshold = revealRef.current
+        // 连错达到阈值 → 记入错题本（不自动弹答案：看答案走底栏
+        // 「显示答案」按钮或快捷键，由用户自己点）。
+        // 阈值固定为 3：原先可配置的「自动弹答案错误次数」设置已随
+        // 自动弹答案功能一起移除，只保留这个默认阈值触发的错题本记录。
+        const threshold = 3
         if (
           !mistakeRecordedRef.current &&
           threshold > 0 &&
@@ -1353,7 +1343,6 @@ export function DictationPractice({
               }),
             }).catch((e) => { console.error(e) })
           }
-          setShowHint(true)
         }
  // 答错时把结果条清空文本并
         // 置为 `result-message error show`（听写模式文案为空，靠 CSS 着色）。
@@ -1411,7 +1400,6 @@ export function DictationPractice({
       if (allCorrect) {
         sfxChime()
         triggerSuccessEffects()
-        fragmentMistakesRef.current = 0
  // 延迟 800ms 再进下一段：给用户看「全绿」的那一下
         window.setTimeout(() => {
           setShowHint(false)
@@ -1433,16 +1421,10 @@ export function DictationPractice({
         }, 800)
       } else {
         sfxError()
-        fragmentMistakesRef.current += 1
         setFragmentResult("error")
         if (firstWrongIndex >= 0) {
           const el = inputsRef.current[firstWrongIndex]
           if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length) }
-        }
-        // 连错到用户设定的阈值 → 弹出答案覆盖层（与整句同一阈值，但计数独立）
-        const threshold = revealRef.current
-        if (threshold > 0 && fragmentMistakesRef.current >= threshold) {
-          setShowHint(true)
         }
       }
     } finally {
@@ -2309,8 +2291,7 @@ export function DictationPractice({
         e.preventDefault()
         return
       }
-      if (moreSettingsOpen) { setMoreSettingsOpen(false); setRevealMenuOpen(false); e.preventDefault(); return }
-      if (revealMenuOpen) { setRevealMenuOpen(false); e.preventDefault(); return }
+      if (moreSettingsOpen) { setMoreSettingsOpen(false); e.preventDefault(); return }
  // 快捷键弹窗最后关（它是最上层的浮层）。关闭时还要
       // 顺手 cancelShortcutRecording，所以这里一并清掉录制态。
       if (shortcutModalOpen) {
@@ -2324,7 +2305,7 @@ export function DictationPractice({
     }
     document.addEventListener("keydown", onKey)
     return () => document.removeEventListener("keydown", onKey)
-  }, [personalizationOpen, moreSettingsOpen, revealMenuOpen, showHint, shortcutModalOpen])
+  }, [personalizationOpen, moreSettingsOpen, showHint, shortcutModalOpen])
 
   /**
  * 点击面板外收起卡片下拉（全局 click 收口）：
@@ -2887,7 +2868,7 @@ export function DictationPractice({
                       />
                       <InfoCard
                         id="moreSettingsCard"
-                        title="更多个性化设置（自动弹答案次数、快捷键提示等）"
+                        title="更多个性化设置（快捷键提示等）"
                         label="更多设置"
                         value="打开"
                         valueId="moreSettingsDisplay"
@@ -4088,50 +4069,11 @@ export function DictationPractice({
           <div className="personalization-modal-header">
             <h3>更多设置</h3>
             <button type="button" className="personalization-close-btn" id="closeMoreSettingsModal"
-              aria-label="关闭" onClick={() => { setMoreSettingsOpen(false); setRevealMenuOpen(false) }}>
+              aria-label="关闭" onClick={() => setMoreSettingsOpen(false)}>
               <IconClose />
             </button>
           </div>
           <div className="personalization-modal-body">
-            <MoreSettingsRow
-              label="自动弹答案错误次数"
-              hint="输入错误达到此次数后自动弹出答案并加入错题本"
-            >
-              <div className="more-settings-select" id="autoRevealSelect">
-                <button
-                  type="button"
-                  className="more-settings-select-trigger"
-                  id="autoRevealTrigger"
-                  aria-haspopup="listbox"
-                  aria-expanded={revealMenuOpen}
-                  onClick={() => setRevealMenuOpen((v) => !v)}
-                >
-                  <span className="more-settings-select-value" id="autoRevealValueDisplay">
-                    {revealThreshold === 0 ? "永不" : `${revealThreshold} 次`}
-                  </span>
-                  <IconChevronDown />
-                </button>
-                <ul className={`more-settings-select-menu${revealMenuOpen ? " open" : ""}`} id="autoRevealMenu" role="listbox">
-                  {[0, 3, 4, 5].map((n) => (
-                    <li
-                      key={n}
-                      role="option"
-                      aria-selected={revealThreshold === n}
-                      className={`more-settings-select-item${revealThreshold === n ? " active" : ""}`}
-                      data-value={n}
-                      onClick={() => {
-                        setRevealThreshold(n)
-                        saveAutoRevealThreshold(n)
-                        setRevealMenuOpen(false)
-                      }}
-                    >
-                      {n === 0 ? "永不" : `${n} 次`}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </MoreSettingsRow>
-
             <MoreSettingsRow
               label="显示音标"
               hint="关闭后听写答案和复习界面不显示音标"
@@ -4523,9 +4465,6 @@ function IconClose() {
       <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
     </SvgIcon>
   )
-}
-function IconChevronDown() {
-  return <SvgIcon size={12}><polyline points="6 9 12 15 18 9" /></SvgIcon>
 }
 
 /**

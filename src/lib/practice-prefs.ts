@@ -58,34 +58,6 @@ export function saveAutoNext(value: boolean): void {
 }
 
 /**
- * 连错几次后自动揭示答案。默认 **3**，`0` 表示永不揭示。
- *
- * 不写死合法集合，
- * 只钳制到 [0, 10]：值来自我们自己的 UI，写不进脏值。
- */
-export const AUTO_REVEAL_KEY = "auto_reveal_mistake_threshold"
-export const DEFAULT_AUTO_REVEAL = 3
-
-export function loadAutoRevealThreshold(): number {
-  try {
-    const raw = window.localStorage.getItem(AUTO_REVEAL_KEY)
-    const n = Number.parseInt(raw ?? "", 10)
-    if (!Number.isFinite(n) || n < 0) return DEFAULT_AUTO_REVEAL
-    return Math.min(10, n)
-  } catch {
-    return DEFAULT_AUTO_REVEAL
-  }
-}
-
-export function saveAutoRevealThreshold(value: number): void {
-  try {
-    window.localStorage.setItem(AUTO_REVEAL_KEY, String(value))
-  } catch {
-    /* ignore */
-  }
-}
-
-/**
  * 答对后原音重播次数。
  *
  * 默认 **1**，合法取值范围 **[1,3]**：设置写几就念几次，越界或脏值回落到默认。
