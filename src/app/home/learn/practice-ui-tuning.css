@@ -11,8 +11,10 @@
           第二层 .header-progress 整课进度条（从贴岛底的 3px 细线改成独立一层，提亮加高）
           第三层 .header-meta    进度数字 / 用时 + 免费时长倒计时（原先是页面下方
                                  一行 12px 小字，太不显眼 —— 现在挂到进度条正下方）
-     2. 底栏按钮从「悬停 tooltip 才显示快捷键」改成「图标 + 快捷键」常显长条 pill
-        （.dock-kbd；触屏与窄屏自动收起 —— 触屏没有键盘，键位提示是噪音）
+     2. 底栏按钮从「悬停 tooltip 才显示快捷键」改成「文字 + 快捷键」常显长条
+        （.dock-kbd；触屏与窄屏自动收起 —— 触屏没有键盘，键位提示是噪音）；
+        后续反馈（同日）：按钮不要图标、底栏区不要底板包裹 —— 顶部/底栏
+        均无背景，按钮裸排在页面上。
      3. 整页微调：课节标题加大 + 换成青→绿渐变色（与进度条渐变同源）、
         课程名加大提亮、倒计时用暖琥珀色与整体青绿形成层次。
 
@@ -31,6 +33,14 @@
     justify-content: flex-start;
     gap: 7px;
     padding: 8px 14px 9px;
+    /* 用户反馈（2026-10-21）：顶部模块不要背景 —— 去掉岛的深色底板、
+       毛玻璃和底边线，直接浮在页面背景上。!important 用于压过 practice.css
+       里三处带属性选择器的浅色主题变体（[data-theme="light"]…）。 */
+    background: transparent !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    border-bottom: none !important;
+    box-shadow: none !important;
 }
 
 /* 第一层：标题行（左：返回 + 课程/课节；右：模式切换 + 全屏/设置） */
@@ -123,7 +133,33 @@
     color: rgba(139, 147, 167, 0.9);
 }
 
-/* ── 2. 底栏：图标 + 常显快捷键的长条 pill ───────────────────────────────── */
+/* ── 2. 底栏：文字 + 常显快捷键的长条按钮（无图标、无底板） ────────────────── */
+/* 用户反馈（2026-10-21）：底部按钮不要图标，只要快捷键和文字；
+   底部按钮区不要包裹 —— 去掉深色底板/描边/圆角/投影，按钮裸排在页面上。 */
+.practice-shell .control-dock {
+    background: transparent !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+}
+
+/* 分组分隔线依附于底板存在，一并隐藏（DOM 保留，兼容旧 JS 引用） */
+.practice-shell .dock-divider {
+    display: none !important;
+}
+
+/* 收藏态：图标已移除，用金色文字 + 键帽描边表达 */
+.practice-shell .dock-btn.favorited {
+    color: var(--neon-yellow, #f59e0b);
+}
+
+.practice-shell .dock-btn.favorited .dock-kbd {
+    border-color: rgba(245, 158, 11, 0.45);
+    background: rgba(245, 158, 11, 0.12);
+    color: #fbbf24;
+}
+
 .practice-shell .dock-btn {
     width: auto;
     min-width: 46px;

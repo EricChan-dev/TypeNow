@@ -3526,8 +3526,9 @@ export function DictationPractice({
                   id="prevBtn"
                   className="dock-btn"
                   /*
-                    快捷键常显在按钮上（2026-10 用户要求：底栏按钮「快捷键+图标」
-                    长条常驻，不再悬停才展示）。文案从 `shortcuts` 实时推导 ——
+                    快捷键常显在按钮上（2026-10 用户要求：底栏按钮「文字+快捷键」
+                    长条常驻，不再悬停才展示；后续反馈又去掉了图标 —— 只剩
+                    文字与键位）。文案从 `shortcuts` 实时推导 ——
                     用户改键后按钮上的键位必须跟着变，写死常量会出现
                     「按钮写着 ⌘+←、实际按了没反应」。
                   */
@@ -3535,7 +3536,7 @@ export function DictationPractice({
                   disabled={currentIndex === 0}
                   onClick={goPrev}
                 >
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 18 9 12 15 6" /></svg>
+                  <span className="dock-label">上一句</span>
                   <span className="dock-kbd">{shortcutText("prevSent")}</span>
                 </button>
 
@@ -3548,11 +3549,7 @@ export function DictationPractice({
                   title={`播放语音（${shortcutText("play")}）`}
                   onClick={() => { if (sentence?.english) void globalSpeak(sentence.english, { count: manualPlayCount() }) }}
                 >
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M11 5L6 9H2v6h4l5 4z" />
-                    <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
-                    <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
-                  </svg>
+                  <span className="dock-label">播放</span>
                   <span className="dock-kbd">{playShortcutKbd}</span>
                 </button>
 
@@ -3574,10 +3571,7 @@ export function DictationPractice({
                   style={{ display: mode === "speaking" || mode === "learning" || mode === "fingering" ? "none" : "flex" }}
                   onClick={() => setShowHint((v) => !v)}
                 >
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-                    <circle cx="12" cy="12" r="3" />
-                  </svg>
+                  <span className="dock-label">显示答案</span>
  {/* 用这个 span 存文案给 JS 读，自身恒为 display:none */}
                   {/* 常显键位提示（practice-ui-tuning.css）。下面的隐藏 .kbd 是旧 JS
                       读文案用的，保持 display:none 原样，别合并。 */}
@@ -3594,17 +3588,9 @@ export function DictationPractice({
                   disabled={favoriteBusy}
                   onClick={() => { void toggleFavorite() }}
                 >
-                  <svg
-                    id="favoriteIcon"
-                    viewBox="0 0 24 24"
-                    fill={favorited ? "var(--neon-yellow, #f59e0b)" : "none"}
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
-                  </svg>
+                  {/* 收藏态改由文字（已收藏）+ 金色键帽表达（practice-ui-tuning.css
+                      .dock-btn.favorited），不再用星形图标。 */}
+                  <span className="dock-label">{favorited ? "已收藏" : "收藏"}</span>
                   <span className="dock-kbd">{shortcutText("favorite")}</span>
                 </button>
 
@@ -3672,9 +3658,6 @@ export function DictationPractice({
                     else void checkAnswer()
                   }}
                 >
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <polyline points="20 6 9 17 4 12" />
-                  </svg>
                   <span>提交</span>
                 </button>
 
@@ -3705,7 +3688,6 @@ export function DictationPractice({
                 >
                   {completedCount >= sentences.length && sentences.length > 0 ? "✓" : (
                     <>
-                      <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 18l6-6-6-6" /></svg>
                       <span className="dock-label">下一句</span>
                       <span className="dock-kbd">{shortcutText("nextSent")}</span>
                     </>
