@@ -149,6 +149,12 @@ docs/waxueshe-xingrong-course.json
 # 哇学社 × TypeNow 课程比对工作区（竞品语料导出 + 比对结论），本地留存，不入库
 docs/waxueshe-compare/
 
+# 品牌海报原图（投放/推广素材，本地留存，不入库）
+/brand/posters/
+
+# 竞品对比分析（含第三方产品信息），本地留存，不入库
+/docs/competitor-comparison/
+
 # 课程封面已迁到 OSS（2026-10-20），本地目录只作为生成过程的工作区，不入库。
 # 迁移脚本：scripts/upload-covers-oss.ts（上传 + 重写 cover_url）。
 /public/images/courses/
