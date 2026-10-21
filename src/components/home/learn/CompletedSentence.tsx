@@ -20,7 +20,7 @@ import { getPosColor } from "@/lib/pos-color"
  * 没音标时返回一个空格（不是空串）：这一列是 grid 的一行，返回空串会让
  * 词块高度塌陷、整行文字上下跳动。
  */
-function phoneticDisplay(phonetic: Word["phonetic"]): string {
+export function phoneticDisplay(phonetic: Word["phonetic"]): string {
   if (!phonetic) return " "
   if (typeof phonetic === "string") return wrapPhonetic(phonetic, "slash") || " "
   // {uk, us} object — 默认显示英式，hover 显示美式
@@ -38,9 +38,12 @@ interface CompletedSentenceProps {
   words: Word[]
   small?: boolean
   sentenceId?: string
+  /** 「显示音标」开关（默认 true）。练习页回顾屏在 practice-shell 里，由 hide-phonetics
+   *  类经 practice.css 控制；复习屏不在 practice-shell 里，由调用方显式传入同一偏好。 */
+  showPhonetics?: boolean
 }
 
-export function CompletedSentence({ words, small, sentenceId }: CompletedSentenceProps) {
+export function CompletedSentence({ words, small, sentenceId, showPhonetics = true }: CompletedSentenceProps) {
   const [hovered, setHovered] = useState<number | null>(null)
 
   const phoneticClass = small ? "text-sm" : "text-lg"
@@ -71,9 +74,10 @@ export function CompletedSentence({ words, small, sentenceId }: CompletedSentenc
             onMouseEnter={() => !small && setHovered(i)}
             onMouseLeave={() => !small && setHovered(null)}
           >
-            {/* Phonetic — 兼容 string 和 {uk,us} */}
+            {/* Phonetic — 兼容 string 和 {uk,us}。关闭时用 invisible 保位：返回空串
+                会让词块高度塌陷、整行文字上下跳动（同 phoneticDisplay 的注释口径） */}
             <span
-              className={`${phoneticClass} text-foreground/45 font-mono leading-none`}
+              className={`${phoneticClass} text-foreground/45 font-mono leading-none${showPhonetics ? "" : " invisible"}`}
               title={phoneticAlt(word.phonetic) ? `美式: ${phoneticAlt(word.phonetic)}` : undefined}
             >
               {phoneticDisplay(word.phonetic)}

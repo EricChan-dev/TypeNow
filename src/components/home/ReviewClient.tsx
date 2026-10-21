@@ -4,7 +4,7 @@ import { useState, useEffect, useRef, useCallback, type RefObject } from "react"
 import { animate } from "animejs"
 import { useRouter } from "next/navigation"
 import { X, CheckCircle2, RotateCcw, BookOpen } from "lucide-react"
-import { CompletedSentence } from "@/components/home/learn/CompletedSentence"
+import { CompletedSentence, phoneticDisplay } from "@/components/home/learn/CompletedSentence"
 import { TypedChars } from "@/components/home/TypedChars"
 import type { Word } from "@/types"
 import { cn } from "@/lib/utils"
@@ -13,6 +13,7 @@ import { alignWordsWithEnglish } from "@/lib/word-align"
 import { classifyTypingKey, isEditableTarget } from "@/lib/typing-keys"
 import { playBuzz, playTick } from "@/lib/sfx"
 import { createReviewSubmission } from "@/lib/review-submission"
+import { loadNextPreview, loadShowPhonetics } from "@/lib/practice-prefs"
 
 interface ReviewItem {
   reviewId: string
@@ -61,6 +62,15 @@ export function ReviewClient({ courseId, lessonId }: { courseId?: string; lesson
   /** 本句已经记过错的词下标 —— 同一个词反复打错只算一次，错误数不随退格重打飙升。 */
   const mistakeWordsRef = useRef<Set<number>>(new Set())
   const [done, setDone] = useState(false)
+
+  // 「显示音标」「下一句预览」与练习页读同一份偏好（practice-prefs）。
+  // localStorage 仅客户端可读，挂载后再取值，避免 SSR 水合不一致。
+  const [showPhonetics, setShowPhonetics] = useState(true)
+  const [nextPreview, setNextPreview] = useState(true)
+  useEffect(() => {
+    setShowPhonetics(loadShowPhonetics())
+    setNextPreview(loadNextPreview())
+  }, [])
 
   const statusRef = useRef(status)
   statusRef.current = status
@@ -419,7 +429,7 @@ export function ReviewClient({ courseId, lessonId }: { courseId?: string; lesson
         {status === "grading" || status === "submitting" || status === "submit-error" ? (
           /* Grading view */
           <div className="mb-auto flex flex-col items-center gap-8 w-full max-w-2xl">
-            <CompletedSentence words={words} />
+            <CompletedSentence words={words} showPhonetics={showPhonetics} />
             {status === "submitting" && <p role="status">正在保存…</p>}
             {status === "submit-error" && (
               <div className="flex flex-col items-center gap-3">
@@ -489,10 +499,22 @@ export function ReviewClient({ courseId, lessonId }: { courseId?: string; lesson
                     if (ul) animate(ul, { scaleX: 1, scaleY: 1, duration: 180, ease: "out(2)" })
                   }}
                 >
+                  {/* 音标跟随「显示音标」偏好（practice-prefs，与练习页同一开关）。
+                      放在输入格上方（评分页 CompletedSentence 同款：音标在词上方），
+                      关闭时用 invisible 保位，整行不塌陷。 */}
+                  <span
+                    data-phonetic={word.english}
+                    className={cn(
+                      "col-start-1 row-start-1 whitespace-pre text-[11px] font-mono leading-none text-foreground/35",
+                      !showPhonetics && "invisible"
+                    )}
+                  >
+                    {phoneticDisplay(word.phonetic)}
+                  </span>
                   {/* 宽度由不可见的期望单词撑开，不再按字数估（i/l 与 W/M 宽度差很大） */}
                   <div
                     className={cn(
-                      "col-start-1 row-start-1 grid place-items-center h-16 text-6xl font-medium transition-colors",
+                      "col-start-1 row-start-2 grid place-items-center h-16 text-6xl font-medium transition-colors",
                       ws?.status === "done" ? "text-foreground"
                         // 错词不再整格染红：由 TypedChars 标出「错在第几个字母」
                         : ws?.status === "error" ? "text-foreground"
@@ -515,7 +537,7 @@ export function ReviewClient({ courseId, lessonId }: { courseId?: string; lesson
                   <div
                     data-underline={wsIdx}
                     className={cn(
-                      "col-start-1 row-start-2 w-full h-[3px] transition-colors duration-150",
+                      "col-start-1 row-start-3 w-full h-[3px] transition-colors duration-150",
                       ws?.status === "error" ? "bg-red-500"
                         : ws?.status === "done" ? "bg-foreground/40"
                         : isActive ? "bg-accent shadow-[0_0_8px_var(--accent)]"
@@ -531,6 +553,19 @@ export function ReviewClient({ courseId, lessonId }: { courseId?: string; lesson
           </div>
         )}
       </div>
+
+      {/* 「下一句预览」：底部显示即将练习的下一句中文，与练习页「下一句预览」同一开关
+          （practice-prefs 的 next_sentence_preview；关掉后下一句进入时生效） */}
+      {nextPreview && items[currentIdx + 1] && (
+        <div
+          data-next-preview
+          className="shrink-0 px-8 pb-3 text-center text-sm text-foreground/35 truncate"
+        >
+          <span className="text-foreground/25">即将练习 {currentIdx + 2}/{items.length}</span>
+          <span className="mx-2 text-foreground/20">·</span>
+          {items[currentIdx + 1].chinese || "（无中文翻译）"}
+        </div>
+      )}
 
       <SoftKeyboardInput inputRef={softKeyboardRef} />
     </div>
