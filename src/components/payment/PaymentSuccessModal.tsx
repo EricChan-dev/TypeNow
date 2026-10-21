@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import { createPortal } from "react-dom"
 import { useSearchParams } from "next/navigation"
 import { CheckCircle2, PartyPopper } from "lucide-react"
 
@@ -33,7 +34,10 @@ export function PaymentSuccessModal() {
     window.history.replaceState(null, "", window.location.pathname + (newSearch ? `?${newSearch}` : ""))
   }
 
-  return (
+  // 与 CheckoutModal 同理 portal 到 body：就地渲染会被页面里低层级的
+  // 层叠上下文（卡片 .z-index/transform）压住，侧边栏反而盖在遮罩上。
+  // visible 初始恒为 false（useEffect 里才置 true），SSR 不会执行到这里。
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm">
       <div className="rounded-2xl bg-card border border-border p-8 text-center max-w-sm mx-4 shadow-2xl">
         <div className="flex justify-center mb-4">
@@ -62,6 +66,7 @@ export function PaymentSuccessModal() {
           开始学习
         </button>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

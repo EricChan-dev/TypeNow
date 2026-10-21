@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useState, useRef, useCallback } from "react"
+import { createPortal } from "react-dom"
 import { X, Clock, Sparkles } from "lucide-react"
 import QRCode from "qrcode"
 import { cn } from "@/lib/utils"
@@ -105,7 +106,12 @@ export function CheckoutModal({ plan, onClose, onSuccess }: CheckoutModalProps) 
   const mins = Math.floor((countdown % 3600) / 60)
   const secs = countdown % 60
 
-  return (
+  // 弹窗必须 portal 到 body：就地渲染时（如合伙人页 CTA 卡片的
+  // .cta-inner{position:relative;z-index:1}）整棵子树被那个低层级的层叠上下文
+  // 压住 —— z-50 只在卡片内部比较，侧边栏(z-30)/折叠圆钮(z-31)反而盖在
+  // 弹窗遮罩之上。挂到 body 后 z-50 才回到根层叠上下文参赛（z-index 约定见
+  // home-shell.css 顶部注释）。本组件只由点击态条件挂载，SSR 不会执行到这里。
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4" onClick={onClose}>
       <div className="relative w-full max-w-[400px] rounded-2xl bg-card border border-border p-8 shadow-2xl flex flex-col items-center gap-6" onClick={(e) => e.stopPropagation()}>
         {/* Close button */}
@@ -202,6 +208,7 @@ export function CheckoutModal({ plan, onClose, onSuccess }: CheckoutModalProps) 
         )}
         </div>
 
-      </div>
+      </div>,
+      document.body,
     )
 }
