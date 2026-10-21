@@ -29,6 +29,7 @@ import {
   PRO_PRONUNCIATION_PER_DAY,
 } from "@/lib/membership-benefits"
 import { FREE_TRIAL_SENTENCES } from "@/lib/free-trial"
+import { TrialClaimButton } from "@/components/home/TrialClaimButton"
 
 /**
  * 三张套餐卡。
@@ -122,13 +123,17 @@ export function MembershipPlans({
   memberTier,
   isPro,
   isPartner,
+  trialAvailable,
 }: {
   memberTier: string
   isPro: boolean
   isPartner: boolean
+  /** 还能领体验会员（非会员 + 从未领过）→ 免费版卡里多一条「先免费试 3 天」 */
+  trialAvailable: boolean
 }) {
-  // 默认落在年卡：它既是我们的历史默认档，也是每天均价最低的一档。
-  const [tierKey, setTierKey] = useState<PlanKey>("yearly")
+  // 默认落在**月卡**（2026-10 产品决定）：¥29 是用户决策成本最低的入口，
+  // 年卡（日均最低）作为可选档位留在 Tab 里，不再抢占默认位。
+  const [tierKey, setTierKey] = useState<PlanKey>("monthly")
   const [checkoutPlan, setCheckoutPlan] = useState<PlanKey | null>(null)
 
   const tier = findPlan(tierKey) ?? PRO_TIERS[PRO_TIERS.length - 1]
@@ -189,6 +194,11 @@ export function MembershipPlans({
           )}
 
           <FeatureList features={FREE_FEATURES} />
+
+          {/* 免费用户的「软入口」：不想直接买，就先白拿 3 天。
+              放在权益清单**之后**：插在 CTA 与清单之间会把免费卡的清单整体推低
+              一行，三张卡的权益行就对不齐了（CSS 里「逐行严格等高」的前提）。 */}
+          {trialAvailable && <TrialClaimButton className="trial-claim-link" />}
         </div>
 
         {/* ── 畅学版（可切档）─────────────────────────────────────────────── */}

@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useEffect, useCallback } from "react"
+import { DEFAULT_YOUDAO_VOICE } from "@/lib/tts-defaults"
 import { fetchTtsAudio } from "@/lib/tts-client"
 
 export type TTSSource = "browser" | "youdao"
@@ -26,7 +27,9 @@ const STORAGE_KEY = "typenow_tts_settings"
  * 配置结构版本。
  *   v1 — source 默认 "browser"（系统语音），有道只是可选
  *   v2 — source 默认 "youdao"，全站朗读统一走有道
- *   v3 — 默认音色改为「有雅婷 (美式·女)」（原先是有小美）
+ *   v3 — 默认音色改为 youyating（原先 youxiaomei）
+ *   v4 — 发音偏好只保留 4 个音色，且标签改为「口音·性别」（不再用「有××」的厂商名）；
+ *        已删除音色的用户按口音/性别就近映射到保留的音色
  *
  * 为什么必须有版本号：`load()` 是 `{...defaults, ...localStorage}`，老用户的
  * localStorage 里**已经存了** `source:"browser"`，只改 defaults 对他们完全无效，
@@ -39,10 +42,7 @@ const STORAGE_KEY = "typenow_tts_settings"
  * youxiaomei 的人"也会被改一次：他只会在设置页再点一次，而反过来（不强制）
  * 则等于"改了默认值却对所有老用户无效"。
  */
-const SETTINGS_VERSION = 3
-
-/** 默认音色：有雅婷（美式·女）。设置页可从 YOUDAO_EN_VOICES 里换。 */
-const DEFAULT_YOUDAO_VOICE = "youyating"
+const SETTINGS_VERSION = 4
 
 const defaults: TTSSettings = {
   source: "youdao",
@@ -53,15 +53,30 @@ const defaults: TTSSettings = {
   version: SETTINGS_VERSION,
 }
 
+/**
+ * 发音偏好里可选的有道音色（只保留 4 个）。
+ *
+ * 标签刻意不用厂商的「有××」名字：那对用户没有信息量，用户关心的是
+ * 「美式还是英式、男声还是女声」。两个美式女声按「默认」区分 ——
+ * youyating 是新用户默认值（v3 起），youxiaomei 是更早的默认，留着给习惯它的人。
+ */
 export const YOUDAO_EN_VOICES: YoudaoVoice[] = [
-  { name: "youxiaomei", label: "有小美 (美式·女)" },
-  { name: "youxiaoying", label: "有小英 (英式·女)" },
-  { name: "youxiaoguan", label: "有小官 (英式·男)" },
-  { name: "youyating", label: "有雅婷 (美式·女)" },
-  { name: "Saila", label: "Saila (英式·女)" },
-  { name: "Auriana", label: "Auriana (英式·女)" },
-  { name: "youxiaodao", label: "有小道 (美式·女)" },
+  { name: "youxiaomei", label: "美式女" },
+  { name: "youxiaoying", label: "英式女" },
+  { name: "youxiaoguan", label: "英式男" },
+  { name: "youyating", label: "美式女（默认）" },
 ]
+
+/**
+ * 已下架音色 → 保留音色的就近映射（按口音 + 性别）。
+ * 不下架就删配置会让这些用户的朗读**静默换声**（甚至回落到系统语音），
+ * 显式映射至少保证「还是英式女声/美式女声」。
+ */
+const RETIRED_VOICE_MAP: Record<string, string> = {
+  Saila: "youxiaoying", // 英式女
+  Auriana: "youxiaoying", // 英式女
+  youxiaodao: "youyating", // 美式女
+}
 
 /**
  * 把「localStorage 里存的配置」补全并做一次性迁移。纯函数，便于单测。
@@ -80,6 +95,12 @@ export function migrateTTSSettings(stored: Partial<TTSSettings> | null | undefin
   if (from < 3) {
     // 音色：老配置存着旧默认 youxiaomei，不刷的话"改了默认值"对所有人无效
     merged.youdaoVoice = DEFAULT_YOUDAO_VOICE
+  }
+  if (from < 4) {
+    // v4 起可选音色只保留 4 个：被删掉的三个按口音/性别就近映射，
+    // 其他值原样保留（设置页只列 4 个，但朗读仍按存的音色走）。
+    const mapped = RETIRED_VOICE_MAP[merged.youdaoVoice]
+    if (mapped) merged.youdaoVoice = mapped
   }
   if (from < SETTINGS_VERSION) {
     merged.version = SETTINGS_VERSION

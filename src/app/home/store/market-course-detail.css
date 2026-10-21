@@ -126,7 +126,8 @@
     position: relative;
     flex-shrink: 0;
     width: 400px;
-    height: 225px;
+    /* 3:2 = 封面素材比例（原来 400x225 是 16:9，会裁掉上下两端） */
+    height: 267px;
     
     border-radius: 12px;
     overflow: hidden;
@@ -596,7 +597,7 @@
         width: 100%;
         max-width: 480px;
         height: auto;
-        aspect-ratio: 16 / 9;
+        aspect-ratio: 3 / 2;
     }
 .course-market-detail .course-stats {
         justify-content: space-around;

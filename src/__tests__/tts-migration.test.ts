@@ -7,7 +7,7 @@
  * 所以 v1 → v2 必须主动改写 source，这段逻辑不允许被"顺手简化"掉。
  */
 import { describe, it, expect } from "vitest"
-import { migrateTTSSettings } from "@/lib/hooks/useTTSSettings"
+import { migrateTTSSettings, YOUDAO_EN_VOICES } from "@/lib/hooks/useTTSSettings"
 
 describe("migrateTTSSettings", () => {
   it("v1 老配置（source=browser、无 version）被强制刷成有道", () => {
@@ -57,7 +57,7 @@ describe("migrateTTSSettings v3 音色迁移", () => {
     // 因为任何一次 updateSettings 都会把整个对象写回去
     const out = migrateTTSSettings({ youdaoVoice: "youxiaomei", version: 2 })
     expect(out.youdaoVoice).toBe("youyating")
-    expect(out.version).toBe(3)
+    expect(out.version).toBe(4)
   })
 
   it("从未存过配置（version 缺失）也拿到新音色", () => {
@@ -71,11 +71,31 @@ describe("migrateTTSSettings v3 音色迁移", () => {
     expect(out.youdaoVoice).toBe("youxiaoguan")
   })
 
+  it("v4：可选音色只保留 4 个，标签是口音+性别、不再带「有××」厂商名", () => {
+    expect(YOUDAO_EN_VOICES).toHaveLength(4)
+    for (const v of YOUDAO_EN_VOICES) expect(v.label).not.toContain("有")
+    expect(YOUDAO_EN_VOICES.map((v) => v.label)).toEqual([
+      "美式女",
+      "英式女",
+      "英式男",
+      "美式女（默认）",
+    ])
+  })
+
+  it("v4：被下架的音色按口音/性别就近映射，不会静默换成别的口音", () => {
+    expect(migrateTTSSettings({ youdaoVoice: "Saila", version: 3 }).youdaoVoice).toBe("youxiaoying")
+    expect(migrateTTSSettings({ youdaoVoice: "Auriana", version: 3 }).youdaoVoice).toBe("youxiaoying")
+    expect(migrateTTSSettings({ youdaoVoice: "youxiaodao", version: 3 }).youdaoVoice).toBe("youyating")
+    // 保留的音色不受影响
+    expect(migrateTTSSettings({ youdaoVoice: "youxiaomei", version: 3 }).youdaoVoice).toBe("youxiaomei")
+    expect(migrateTTSSettings({ youdaoVoice: "youxiaoguan", version: 4 }).youdaoVoice).toBe("youxiaoguan")
+  })
+
   it("v1 配置同时完成两件事：source 归一到 youdao、音色刷成新默认", () => {
     const out = migrateTTSSettings({ source: "browser", voice: "Daniel", version: 1 })
     expect(out.source).toBe("youdao")
     expect(out.youdaoVoice).toBe("youyating")
-    expect(out.version).toBe(3)
+    expect(out.version).toBe(4)
     // 与音色无关的设置不能被顺手清掉
     expect(out.voice).toBe("Daniel")
   })

@@ -36,6 +36,16 @@ let raf = 0
 let freqData: Uint8Array | null = null
 let canvas: HTMLCanvasElement | null = null
 let ctx2d: CanvasRenderingContext2D | null = null
+/**
+ * 当前上下文是按哪个 devicePixelRatio 缩放的。
+ *
+ * 为什么必须记住：`<canvas width={600} height={120}>` 的 JSX 属性恰好等于
+ * `300 * dpr(2)`，旧代码用「canvas.width !== 300*dpr 才初始化」做判据 ——
+ * 在 2 倍屏（Mac/Retina）上两者相等，于是既没设 backing store、也没 scale，
+ * 300×60 的图被画进 600×120 位图的左上角，显示出来就是**贴在左半边、
+ * 整体偏左**。判据必须与「是否已经应用过缩放」解耦。
+ */
+let dprUsed = 0
 /** 音频「已暂停」的起始时刻，用于兜底收尾。 */
 let pausedSince = 0
 
@@ -71,21 +81,70 @@ function ensureGraph(el: HTMLAudioElement): AnalyserNode | null {
   }
 }
 
-function paint() {
-  if (!canvas) canvas = document.getElementById("audioCanvas") as HTMLCanvasElement | null
-  if (!canvas) return
-  if (!ctx2d) {
-    ctx2d = canvas.getContext("2d")
-    if (!ctx2d) return
-    const dpr = window.devicePixelRatio || 1
-    if (canvas.width !== CANVAS_W * dpr) {
-      canvas.width = CANVAS_W * dpr
-      canvas.height = CANVAS_H * dpr
-      canvas.style.width = `${CANVAS_W}px`
-      canvas.style.height = `${CANVAS_H}px`
-      ctx2d.scale(dpr, dpr)
-    }
+/**
+ * 取得（必要时重建）画布上下文，并按 devicePixelRatio 设好 backing store 与坐标系。
+ *
+ * 两个必须处理的边界：
+ *  · 2 倍屏：JSX 的 width/height 属性（600×120）与 CSS 尺寸（300×60）不是同一坐标系，
+ *    必须 setTransform(dpr) 后按 CSS 像素绘制，否则内容只占左上角；
+ *  · 练习页重挂载 / 显示器 DPR 变化：旧 canvas 元素已脱离文档、或缩放系数过期，
+ *    都要重新取元素并重设变换（backing store 赋值会重置上下文状态）。
+ */
+/** 只依赖 canvas 的最小接口，便于在 node 单测里用假对象验证缩放逻辑。 */
+interface Canvas2DLike {
+  width: number
+  height: number
+  style: { width: string; height: string }
+  getContext: (id: "2d") => { setTransform: (a: number, b: number, c: number, d: number, e: number, f: number) => void } | null
+}
+
+/**
+ * 把画布的 backing store 与坐标系对齐到 CSS 尺寸 × dpr。
+ *
+ * 关键：**即使 width 已经等于 300×dpr，也必须应用 setTransform(dpr)**。
+ * JSX 把 canvas 写成 width={600} height={120}，在 2 倍屏上它恰好等于
+ * `300*2`，旧代码用「尺寸不等才初始化」当判据，于是缩放从未应用 ——
+ * 300×60 的图被画进左上角，频谱条整体偏左（用户反馈「没有水平居中」）。
+ * 独立成导出函数是为了让这条判据有单测覆盖，不必真的跑浏览器。
+ */
+export function prepareCanvas(canvas: Canvas2DLike, dpr: number): void {
+  const w = Math.round(CANVAS_W * dpr)
+  const h = Math.round(CANVAS_H * dpr)
+  if (canvas.width !== w) canvas.width = w
+  if (canvas.height !== h) canvas.height = h
+  canvas.style.width = `${CANVAS_W}px`
+  canvas.style.height = `${CANVAS_H}px`
+  // setTransform 而不是 scale：重设 width/height 会重置矩阵，DPR 变化时
+  // 重复 scale 会把图形越缩越小。
+  canvas.getContext("2d")?.setTransform(dpr, 0, 0, dpr, 0, 0)
+}
+
+function ensureCanvasContext(): CanvasRenderingContext2D | null {
+  // 每帧都 getElementById 太浪费：缓存元素只要还挂在文档上就复用，
+  // 练习页重挂载（切课/切模式）后 isConnected 变 false，再重新取。
+  const cached = canvas && canvas.isConnected ? canvas : null
+  const el = cached ?? (document.getElementById("audioCanvas") as HTMLCanvasElement | null)
+  if (!el) return null
+  if (el !== canvas) {
+    canvas = el
+    ctx2d = null
+    dprUsed = 0
   }
+  if (!ctx2d) {
+    ctx2d = el.getContext("2d")
+    if (!ctx2d) return null
+  }
+  const dpr = window.devicePixelRatio || 1
+  if (dprUsed !== dpr) {
+    prepareCanvas(el, dpr)
+    dprUsed = dpr
+  }
+  return ctx2d
+}
+
+function paint() {
+  const context = ensureCanvasContext()
+  if (!context || !canvas) return
   if (!analyser) return
 
   const bufferLength = analyser.frequencyBinCount
@@ -96,10 +155,10 @@ function paint() {
   analyser.getByteFrequencyData(freqData as Uint8Array<ArrayBuffer>)
 
   const barWidth = (CANVAS_W - (BAR_COUNT - 1) * BAR_GAP) / BAR_COUNT
-  ctx2d.clearRect(0, 0, CANVAS_W, CANVAS_H)
-  ctx2d.globalAlpha = 0.6
-  ctx2d.fillStyle = BAR_COLOR
-  ctx2d.beginPath()
+  context.clearRect(0, 0, CANVAS_W, CANVAS_H)
+  context.globalAlpha = 0.6
+  context.fillStyle = BAR_COLOR
+  context.beginPath()
   for (let i = 0; i < BAR_COUNT; i++) {
     const dataIndex = Math.floor((i * (bufferLength / 2.5)) / BAR_COUNT)
     const value = freqData[dataIndex]
@@ -109,10 +168,10 @@ function paint() {
     const y = (CANVAS_H - barHeight) / 2
     const h = Math.max(barHeight, 4)
     const radius = Math.min(barWidth / 2, 1.5)
-    if (typeof ctx2d.roundRect === "function") ctx2d.roundRect(x, y, barWidth, h, radius)
-    else ctx2d.rect(x, y, barWidth, h)
+    if (typeof context.roundRect === "function") context.roundRect(x, y, barWidth, h, radius)
+    else context.rect(x, y, barWidth, h)
   }
-  ctx2d.fill()
+  context.fill()
 }
 
 function loop() {
@@ -147,7 +206,8 @@ export function stopVisualizer(): void {
     cancelAnimationFrame(raf)
     raf = 0
   }
-  if (ctx2d && canvas) ctx2d.clearRect(0, 0, canvas.width, canvas.height)
+  const context = ensureCanvasContext()
+  if (context && canvas) context.clearRect(0, 0, CANVAS_W, CANVAS_H)
   pausedSince = 0
   // 保留 analyser/canvas 引用以复用；只断开当前元素。
   if (source) {
@@ -168,6 +228,7 @@ export function disposeVisualizer(): void {
   analyser = null
   canvas = null
   ctx2d = null
+  dprUsed = 0
   freqData = null
   if (audioCtx) {
     void audioCtx.close().catch(() => {})

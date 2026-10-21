@@ -2,6 +2,8 @@ import type { Metadata } from "next"
 import { StoreClient } from "@/components/home/store/StoreClient"
 import { BRAND } from "@/lib/brand"
 import "./store-market.css"
+// 必须在上面的生成样式之后引入：只加层叠上下文，不改任何生成出来的规则
+import "./store-stacking.css"
 
 /**
  * 课程广场。

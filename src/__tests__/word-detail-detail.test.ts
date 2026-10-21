@@ -261,10 +261,10 @@ describe("词典源没中文时用 AI 补一份（按词缓存）", () => {
   it("详情卡 / 词典页都接上了 aiTranslations", () => {
     const card = stripComments(read("src/components/home/learn/WordDetailCard.tsx"))
     expect(card).toContain("aiTranslations")
-    expect(card).toContain("中文释义由 AI 生成")
+    expect(card).toContain("词典源无该词中文")
     const page = stripComments(read("src/components/home/DictionaryClient.tsx"))
     expect(page).toContain("data.aiTranslations")
-    expect(page).toContain("该词词典源无中文，这里由 AI 生成")
+    expect(page).toContain("该词词典源无中文，此处为补充释义")
   })
 
   it("详情卡把「本句中的意思」排在最前（正文第一个 section）", () => {

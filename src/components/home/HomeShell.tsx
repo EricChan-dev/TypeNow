@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils"
 import { isImmersivePracticeRoute } from "@/lib/immersive-route"
 import { RefSidebar } from "@/components/home/RefSidebar"
 import { ExpiryBanner } from "@/components/home/ExpiryBanner"
+import { TrialPromoBanner } from "@/components/home/TrialPromoBanner"
 import type { ServerUser } from "@/components/layout/UserActions"
 
 /**
@@ -71,6 +72,17 @@ export function HomeShell({
       </button>
 
       <div className="ref-main">
+        {/*
+          体验会员入口条排在到期提醒之前：未领取的新用户先看到「免费领」，
+          已领取且临近到期的人由下面的 ExpiryBanner 接棒（两者互斥，见组件注释）。
+        */}
+        {serverUser && (
+          <TrialPromoBanner
+            trialAvailable={!!serverUser.trial_available}
+            memberTier={serverUser.member_tier ?? "free"}
+            proExpires={serverUser.pro_expires ?? null}
+          />
+        )}
         {serverUser && (
           <ExpiryBanner
             memberTier={serverUser.member_tier ?? "free"}

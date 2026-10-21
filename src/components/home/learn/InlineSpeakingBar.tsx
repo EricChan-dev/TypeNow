@@ -43,6 +43,7 @@ import { createPortal } from "react-dom"
 import { toast } from "sonner"
 import { globalSpeak, stopSpeaking } from "@/lib/hooks/useTTSSettings"
 import { playChime } from "@/lib/sfx"
+import { UpgradeCta } from "@/components/home/UpgradeCta"
 import {
   blobToEvaluateWavBase64,
   detectRecordingSupport,
@@ -196,7 +197,12 @@ export function InlineSpeakingBar({
   const [phase, setPhase] = useState<"idle" | "connecting" | "recording" | "processing">("idle")
   const [elapsed, setElapsed] = useState(0)
   const [result, setResult] = useState<EvaluateResult | null>(null)
-  const [failure, setFailure] = useState<{ title: string; detail: string; canRetry: boolean } | null>(
+  const [failure, setFailure] = useState<{
+    title: string
+    detail: string
+    canRetry: boolean
+    needUpgrade?: boolean
+  } | null>(
     null,
   )
   /**
@@ -872,6 +878,14 @@ export function InlineSpeakingBar({
                   <button className="isp-limit-upgrade-btn" onClick={() => void startRecording()}>
                     再试一次
                   </button>
+                ) : null}
+                {/* 额度用尽：只写「稍后再试」会让免费用户以为功能坏了 */}
+                {failure.needUpgrade ? (
+                  <UpgradeCta
+                    className="mt-2 text-[12px]"
+                    claimLabel="免费领 3 天体验会员"
+                    upgradeLabel="开通会员获更多次数"
+                  />
                 ) : null}
               </div>
             ) : result ? (

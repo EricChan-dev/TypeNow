@@ -29,6 +29,7 @@ import { trackCourseOpen } from "@/lib/analytics"
 import { FREE_TRIAL_SENTENCES } from "@/lib/free-trial"
 import { modeStorageKey, resolvePracticeMode, type PracticeMode } from "@/lib/practice-mode"
 import { ModeSelectModal } from "@/components/home/learn/ModeSelectModal"
+import { UpgradeCta } from "@/components/home/UpgradeCta"
 import type { GrammarPoint, LessonComplexity } from "@/lib/course-ai"
 
 /**
@@ -44,8 +45,9 @@ import type { GrammarPoint, LessonComplexity } from "@/lib/course-ai"
  * 2. **难度标签不渲染**。courses 表没有
  *    difficulty 列、sentences.difficulty 全库恒为 1，派生不出真实难度。
  *    `.course-meta-line` 只保留在学人数。
- * 3. **语法点 / 句子复杂度两块是占位**（用户决议 m20696）：课节级 AI 分析
- *    没有数据源，渲染「暂未生成」而不是编一个。
+ * 3. **语法点 / 句子复杂度是真实生成 + 落库缓存**（不是占位）：课节展开时
+ *    按需请求 /api/lessons/[id]/ai（一个课节只生成一次，之后命中缓存）。
+ *    逐块校验放行 —— 没产出的块显示「暂未产出」，绝不编造。
  *    核心词汇 / 核心短语从 sentences.words / chunks / dependency_analysis
  *    现场派生（/api/lessons/[id]/insight，规则在 lib/lesson-insight.ts）。
  *
@@ -98,7 +100,7 @@ interface InsightData {
 
 type InsightSlot = InsightData | "loading" | "error"
 
-/** 课节 AI 分析（任务④）：语法点 + 句子复杂度，来自 /api/lessons/[id]/ai（落库缓存）。 */
+/** 课节分析：语法点 + 句子复杂度，来自 /api/lessons/[id]/ai（落库缓存）。 */
 interface AiInsightData {
   grammar: GrammarPoint[] | null
   complexity: LessonComplexity | null
@@ -156,8 +158,7 @@ export function CourseDetailClient({ courseId }: { courseId: string }) {
   const [expandedIds, setExpandedIds] = useState<ReadonlySet<string>>(new Set())
   // 课节学习要点缓存：展开时才拉，拉过就不再拉
   const [insights, setInsights] = useState<Record<string, InsightSlot>>({})
-  // 课节 AI 分析缓存（语法点/句子复杂度）：与 insights 同一套懒加载策略，
-  // 但免费用户只在第一课节上真正发请求，其余课节渲染锁（服务端同口径强校验）
+  // 课节分析缓存（语法点/句子复杂度）：与 insights 同一套懒加载策略，所有课节一致
   const [aiSlots, setAiSlots] = useState<Record<string, AiSlot>>({})
   // 课程简介：独立请求（路由侧落库缓存、缓存优先，详情页每次加载都调）
   const [aiIntro, setAiIntro] = useState<AiIntroState>({ status: "loading" })
@@ -196,7 +197,7 @@ export function CourseDetailClient({ courseId }: { courseId: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [courseId])
 
-  // 课程简介：课程级导学内容，所有人可见（「仅限第一课时」约束的是课节级分析）。
+  // 课程简介：课程级导学内容，所有人可见（与课节级分析同口径，均无会员门）。
   // 路由缓存优先所以通常很快；失败/未生成 → 整块收起，不占版面也不弹错。
   // loading 的初值就是 loading，不在这里同步 setState（react-hooks/set-state-in-effect）。
   useEffect(() => {
@@ -246,13 +247,10 @@ export function CourseDetailClient({ courseId }: { courseId: string }) {
         })
     }
 
-    // AI 分析（语法点/句子复杂度）：免费用户仅第一课节（lessons 按 sortOrder 升序，
-    // [0] 即第一课节；服务端 /api/lessons/[id]/ai 同口径强校验，绕过 UI 直接打也 403）。
-    // 会员锁的课节前端不发请求，渲染端用 locked 分支接住。
-    const isPro = !!data?.viewer.isPro
-    const isFirstLesson = lessonId === data?.lessons[0]?.id
+    // 课节分析（语法点/句子复杂度）：所有人可见（2026-10 产品决定，取消「免费仅第一课节」）。
+    // 服务端已无会员门；这里按课节懒加载，展开一次拉一次，失败可收起重试。
     const aiSlot = aiSlots[lessonId]
-    if (isExpanding && (isPro || isFirstLesson) && (!aiSlot || aiSlot === "error")) {
+    if (isExpanding && (!aiSlot || aiSlot === "error")) {
       setAiSlots((cur) => ({ ...cur, [lessonId]: "loading" }))
       fetch(`/api/lessons/${lessonId}/ai`)
         .then(async (r) => {
@@ -371,7 +369,8 @@ export function CourseDetailClient({ courseId }: { courseId: string }) {
                 <div
                   style={{
                     background: cover.gradient,
-                    aspectRatio: "16 / 9",
+                    // 与封面素材同比例（3:2），无图兜底也保持与真图一致的高度
+                    aspectRatio: "3 / 2",
                     borderRadius: 10,
                     display: "flex",
                     flexDirection: "column",
@@ -468,13 +467,19 @@ export function CourseDetailClient({ courseId }: { courseId: string }) {
                   <Icon>
                     <Info size={14} />
                   </Icon>
-                  免费账户每节课可试学前 {FREE_TRIAL_SENTENCES} 句，开通会员解锁全部内容
+                  <span>免费账户每节课可试学前 {FREE_TRIAL_SENTENCES} 句，</span>
+                  {/* 只陈述限制等于把用户晾在原地：这里直接把两个动作给出来 */}
+                  <UpgradeCta
+                    upgradeLabel="开通会员解锁全部内容"
+                    claimLabel="免费领 3 天体验会员"
+                    join=""
+                  />
                 </p>
               )}
             </div>
           </div>
 
-          {/* ── 课程简介（任务④，课程级 AI 导学，所有人可见）── */}
+          {/* ── 课程简介（课程级导学，所有人可见）── */}
           {aiIntro.status !== "hidden" && (
             <div className="ai-intro-section">
               <h5>
@@ -484,7 +489,7 @@ export function CourseDetailClient({ courseId }: { courseId: string }) {
                 课程简介
               </h5>
               {aiIntro.status === "loading" ? (
-                <p className="ai-intro-loading">AI 正在生成课程简介…</p>
+                <p className="ai-intro-loading">正在生成课程简介…</p>
               ) : (
                 <>
                   {(aiIntro.text ?? "")
@@ -493,7 +498,9 @@ export function CourseDetailClient({ courseId }: { courseId: string }) {
                     .map((para, pIdx) => (
                       <p key={pIdx}>{para}</p>
                     ))}
-                  <p className="ai-intro-note">内容由 AI 根据课程内容生成，仅供参考</p>
+                  {/* 保留「仅供参考」的事实提醒（这是归纳文本，不是教材原文），
+                      但不写「AI 生成」——用户在详情页关心的是内容，不是我们的实现。 */}
+                  <p className="ai-intro-note">以上简介根据课程内容归纳整理，仅供参考</p>
                 </>
               )}
             </div>
@@ -690,14 +697,12 @@ export function CourseDetailClient({ courseId }: { courseId: string }) {
                             ) : null
                           }
                         />
-                        {/* 语法点 / 句子复杂度（任务④）：课节级 AI 分析，LLM 产物落库缓存。
-                            免费用户仅第一课节（服务端 /api/lessons/[id]/ai 同口径强校验），
-                            其余课节渲染会员锁。逐块校验放行，AI 没产出的块渲染
-                            「暂未产出」而不是编造内容（m20696 决议的延续）。 */}
+                        {/* 语法点 / 句子复杂度（任务④）：课节级分析，LLM 产物落库缓存。
+                            所有人可见（2026-10 起取消「免费仅第一课节」的会员锁）。
+                            逐块校验放行，没产出的块渲染「暂未产出」而不是编造内容。 */}
                         <AiSection
                           icon={<FileText size={14} />}
                           label="语法点"
-                          locked={!viewer.isPro && lesson.id !== lessons[0]?.id}
                           slot={aiSlots[lesson.id]}
                           render={(d) =>
                             d.grammar && d.grammar.length > 0 ? (
@@ -721,7 +726,6 @@ export function CourseDetailClient({ courseId }: { courseId: string }) {
                         <AiSection
                           icon={<BarChart3 size={14} />}
                           label="句子复杂度"
-                          locked={!viewer.isPro && lesson.id !== lessons[0]?.id}
                           slot={aiSlots[lesson.id]}
                           render={(d) => {
                             const c = d.complexity
@@ -811,37 +815,28 @@ function DetailSection({
 }
 
 /**
- * 课节 AI 分析区块（语法点/句子复杂度共用）：锁 / 加载中 / 失败 / 数据 / 单块空 五态。
- * locked 优先于一切——免费用户的非第一课节前端根本不发请求；「AI 没产出该块」
- * 与「加载失败」必须区分开：逐块校验放行意味着 null 是真实结果而不是错误。
+ * 课节分析区块（语法点/句子复杂度共用）：加载中 / 失败 / 数据 / 单块空 四态。
+ * 「没产出该块」与「加载失败」必须区分开：逐块校验放行意味着 null 是真实结果、
+ * 不是错误，不该提示用户重试。
  */
 function AiSection({
   icon,
   label,
   slot,
-  locked,
   render,
 }: {
   icon: ReactNode
   label: string
   slot: AiSlot | undefined
-  locked: boolean
   render: (d: AiInsightData) => ReactNode | null
 }) {
   let body: ReactNode
-  if (locked) {
-    body = (
-      <span className="ai-locked">
-        免费用户仅可查看第一课节的 AI 分析，
-        <Link href="/home/membership">开通会员</Link>解锁全部课节
-      </span>
-    )
-  } else if (!slot || slot === "loading") {
-    body = <span className="complexity-reason">AI 正在分析课节内容…</span>
+  if (!slot || slot === "loading") {
+    body = <span className="complexity-reason">正在分析课节内容…</span>
   } else if (slot === "error") {
-    body = <span className="complexity-reason">AI 分析加载失败，收起后重新展开可重试</span>
+    body = <span className="complexity-reason">分析加载失败，收起后重新展开可重试</span>
   } else {
-    body = render(slot) ?? <span className="complexity-reason">AI 暂未产出该块内容</span>
+    body = render(slot) ?? <span className="complexity-reason">暂未产出该块内容</span>
   }
   return (
     <div className="detail-section">

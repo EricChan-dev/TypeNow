@@ -19,6 +19,13 @@ export interface KnowledgeFailureView {
   detail: string
   /** 是否值得让用户点重试。服务未配置/未登录/句子非法时为 false */
   canRetry: boolean
+  /**
+   * 是否是「额度用尽」这类**只有升级/领体验才能解决**的失败。
+   *
+   * 组件据此渲染引导（领取 3 天体验 / 开通会员）；网络故障、限流重试均不置位 ——
+   * 那种情况下推会员等于把技术问题卖成付费墙。
+   */
+  needUpgrade?: boolean
 }
 
 /** 服务端在 AI key 缺失时回传的标记，必须与 route.ts 保持一致 */
@@ -100,6 +107,7 @@ export function describeKnowledgeFailure(
       title: quotaExhausted ? "今日讲解额度已用完" : "请求过于频繁",
       detail: serverMessage ?? (quotaExhausted ? "明天再来继续使用 AI 讲解吧。" : "稍等片刻再试即可。"),
       canRetry: !quotaExhausted,
+      needUpgrade: quotaExhausted,
     }
   }
 

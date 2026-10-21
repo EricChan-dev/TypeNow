@@ -15,6 +15,8 @@ interface ExpiryBannerProps {
 
 const STORAGE_KEY = "expiry_banner_dismissed"
 const THREE_DAYS_MS = 3 * 24 * 60 * 60 * 1000
+/** 体验会员只有 3 天：用 3 天窗口会在**领取成功那一刻**就开始喊「即将结束」。 */
+const TRIAL_TICK_MS = 24 * 60 * 60 * 1000
 
 function formatCountdown(ms: number): string {
   if (ms <= 0) return "00:00:00"
@@ -33,12 +35,13 @@ export function ExpiryBanner({ memberTier, proExpires }: ExpiryBannerProps) {
 
   const expiresAt = proExpires ? new Date(proExpires).getTime() : null
 
+  const windowMs = memberTier === "trial" ? TRIAL_TICK_MS : THREE_DAYS_MS
   const shouldShow =
     !dismissed &&
     memberTier !== "partner" &&
     memberTier !== "free" &&
     expiresAt !== null &&
-    expiresAt - Date.now() < THREE_DAYS_MS &&
+    expiresAt - Date.now() < windowMs &&
     expiresAt > Date.now()
 
   useEffect(() => {

@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
-import { courses, lessons } from "@/lib/db/schema"
+import { courses, lessons, userAcquiredCourses, userCourseProgress } from "@/lib/db/schema"
 import { aliveCourse } from "@/lib/soft-delete"
+import { getSession } from "@/lib/auth/session"
 import { eq, and, sql, desc, asc, inArray, isNull, type SQL } from "drizzle-orm"
 import type { SortMode } from "@/types/course"
 import { gradesOfStage, isUngradedStage } from "@/lib/textbook-taxonomy"
@@ -110,7 +111,33 @@ export async function GET(request: Request) {
       db.select({ total: sql<number>`count(*)` }).from(courses).where(where),
     ])
 
-    return NextResponse.json({ data: rows, total })
+    /**
+     * 「这门课是否已经在我课程里」= 已获取 ∪ 练习过（与 /api/courses/mine 同口径）。
+     *
+     * 为什么让列表接口带上它：课程广场 / 教材同步的卡片如果对已加入的课程仍然跳
+     * 商城详情（获取页），用户就找不到「开始学习」的入口 —— 已获取的课在商城
+     * 详情里没有练习按钮。带上 owned 后，卡片直接链到 /home/courses/[id]。
+     *
+     * 未登录（理论上 /home 内部页面都已登录）时 owned 全为 false，行为退回旧版。
+     */
+    let ownedIds = new Set<string>()
+    const session = await getSession()
+    if (session) {
+      const [acquired, progress] = await Promise.all([
+        db
+          .select({ courseId: userAcquiredCourses.courseId })
+          .from(userAcquiredCourses)
+          .where(eq(userAcquiredCourses.userId, session.userId)),
+        db
+          .select({ courseId: userCourseProgress.courseId })
+          .from(userCourseProgress)
+          .where(eq(userCourseProgress.userId, session.userId)),
+      ])
+      ownedIds = new Set([...acquired, ...progress].map((r) => r.courseId))
+    }
+    const data = rows.map((row) => ({ ...row, owned: ownedIds.has(row.id) }))
+
+    return NextResponse.json({ data, total })
   } catch (e) {
     console.error("[courses/list]", e)
     return NextResponse.json({ error: "加载课程失败" }, { status: 500 })

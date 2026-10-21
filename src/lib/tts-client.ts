@@ -18,6 +18,8 @@
  * 两处必须同步改 —— 客户端只对 ≤ 上限的文本发 GET，服务端只对 ≤ 上限的
  * 文本放行，谁先漂移都会把可缓存的请求变成 400。
  */
+
+import { DEFAULT_YOUDAO_VOICE } from "@/lib/tts-defaults"
 export const TTS_GET_MAX_TEXT_CHARS = 512
 
 export interface TtsRequest {
@@ -33,7 +35,7 @@ async function postTts(params: TtsRequest): Promise<Blob> {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       text: params.text,
-      voiceName: params.voiceName,
+      voiceName: params.voiceName || DEFAULT_YOUDAO_VOICE,
       speed: params.speed,
       volume: params.volume,
     }),
@@ -62,7 +64,9 @@ export async function fetchTtsAudio(params: TtsRequest): Promise<Blob> {
   }
 
   const query = new URLSearchParams({ text: params.text })
-  if (params.voiceName) query.set("voice", params.voiceName)
+  // 不传音色时用全站默认（有雅婷）。以前这里省略 voice，服务端回退成 youxiaomei，
+  // 于是单词本等入口播放出来的声音与练习页不一致。
+  query.set("voice", params.voiceName || DEFAULT_YOUDAO_VOICE)
   if (params.speed !== undefined) query.set("spd", String(params.speed))
   if (params.volume !== undefined) query.set("vol", String(params.volume))
 

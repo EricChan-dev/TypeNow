@@ -7436,3 +7436,720 @@
     color: var(--neon-cyan);
     border-color: var(--neon-cyan);
 }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   2026-10 顶栏 / 底栏改版：浮岛式按钮组 + 顶栏内进度条
+   ──────────────────────────────────────────────────────────────────────────
+   为什么追加在文件末尾：practice.css 是从旧站迁移来的，同一组选择器在文件
+   里出现多次（含 light / light-bg / 多档媒体查询）。改前面任何一处都会被后面
+   的规则盖掉；收敛成一段「只在末尾生效」的覆盖，比散点修改更好核对。
+
+   具体改了什么：
+     · 顶栏从「贴顶黑条」变成悬浮圆角岛（左右留 12px），按钮统一成 34px 圆角
+       chip，功能分组之间用间距而非竖线；
+     · 练习进度从「贴视口顶的 3px 分段细线」改成岛内下沿的连续进度条
+       （渐变 + 圆角 + 最小可见宽度），500 句以上的课也看得见推进；
+     · 底栏 dock 从「一排相同方块」变成主次分明的胶囊组：播放键放大发光，
+       其余 chip 悬停上浮，下一句带文字标签（窄屏自动收成图标）。
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/* ── 顶栏：悬浮岛 ───────────────────────────────────────────────────────── */
+.practice-shell .cyber-header {
+    top: 8px;
+    left: 12px;
+    right: 12px;
+    height: 46px;
+    padding: 0 10px;
+    border-radius: 16px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    background: linear-gradient(180deg, rgba(16, 19, 26, 0.92), rgba(8, 10, 14, 0.94));
+    box-shadow:
+        0 10px 28px rgba(0, 0, 0, 0.45),
+        inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    backdrop-filter: blur(16px) saturate(1.15);
+    -webkit-backdrop-filter: blur(16px) saturate(1.15);
+}
+
+/* 旧的贴顶分段细线由岛内进度条取代 */
+.practice-shell .progress-bar-segmented {
+    display: none !important;
+}
+
+.practice-shell .header-progress {
+    position: absolute;
+    left: 14px;
+    right: 14px;
+    bottom: 3px;
+    height: 3px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.07);
+    overflow: hidden;
+    pointer-events: none;
+}
+
+.practice-shell .header-progress-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, var(--neon-cyan, #00f0ff), #22c55e);
+    box-shadow: 0 0 10px rgba(0, 240, 255, 0.45);
+    transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* ── 顶栏按钮：统一成 chip ─────────────────────────────────────────────── */
+.practice-shell .header-left {
+    gap: 10px;
+}
+
+.practice-shell .btn-abort {
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    background: rgba(255, 255, 255, 0.035);
+    color: #8b93a7;
+    opacity: 1;
+    transition: color 0.18s ease, background-color 0.18s ease, border-color 0.18s ease, transform 0.18s ease;
+}
+
+.practice-shell .btn-abort:hover {
+    color: #fff;
+    border-color: rgba(0, 240, 255, 0.4);
+    background: rgba(0, 240, 255, 0.1);
+    transform: translateY(-1px);
+}
+
+.practice-shell .header-right {
+    gap: 8px;
+}
+
+.practice-shell .header-divider {
+    display: none;
+}
+
+.practice-shell .header-stats {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 3px 10px;
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.03);
+}
+
+.practice-shell .header-icon-btn,
+.practice-shell .settings-trigger-btn {
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: #8b93a7;
+    transition: color 0.18s ease, background-color 0.18s ease, border-color 0.18s ease, transform 0.18s ease;
+}
+
+.practice-shell .header-icon-btn:hover,
+.practice-shell .settings-trigger-btn:hover {
+    color: var(--neon-cyan, #00f0ff) !important;
+    border-color: rgba(0, 240, 255, 0.3);
+    background: rgba(0, 240, 255, 0.09) !important;
+    transform: translateY(-1px);
+}
+
+.practice-shell .mode-dropdown-trigger {
+    height: 32px;
+    padding: 0 11px;
+    border-radius: 10px;
+    border: 1px solid rgba(0, 240, 255, 0.22);
+    background: rgba(0, 240, 255, 0.07);
+}
+
+/* ── 底栏：胶囊 dock + 主次按钮 ─────────────────────────────────────────── */
+.practice-shell .cyber-footer {
+    padding-bottom: 16px;
+}
+
+.practice-shell .control-dock {
+    padding: 8px 12px;
+    gap: 8px;
+    border-radius: 20px;
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    background: linear-gradient(180deg, rgba(16, 19, 26, 0.95), rgba(8, 10, 14, 0.96));
+    box-shadow:
+        0 18px 44px rgba(0, 0, 0, 0.5),
+        inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    backdrop-filter: blur(16px) saturate(1.1);
+    -webkit-backdrop-filter: blur(16px) saturate(1.1);
+}
+
+.practice-shell .dock-divider {
+    display: none;
+}
+
+.practice-shell .dock-btn {
+    width: 42px;
+    height: 42px;
+    border-radius: 13px;
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    background: rgba(255, 255, 255, 0.035);
+    color: #8b93a7;
+    transition: color 0.18s ease, background-color 0.18s ease, border-color 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.practice-shell .dock-btn:hover {
+    color: #eafcff;
+    border-color: rgba(0, 240, 255, 0.45);
+    background: rgba(0, 240, 255, 0.1);
+    transform: translateY(-2px);
+    box-shadow: 0 8px 18px rgba(0, 240, 255, 0.16);
+}
+
+.practice-shell .dock-btn:disabled {
+    opacity: 0.3;
+    transform: none;
+    box-shadow: none;
+}
+
+/* 播放：整条 dock 的视觉中心 */
+.practice-shell .dock-btn.btn-main {
+    width: 50px;
+    height: 50px;
+    border-radius: 16px;
+    border-color: rgba(0, 240, 255, 0.45);
+    background: linear-gradient(135deg, rgba(0, 240, 255, 0.22), rgba(34, 197, 94, 0.16));
+    box-shadow: 0 0 22px rgba(0, 240, 255, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.practice-shell .dock-btn.btn-main svg {
+    width: 20px;
+    height: 20px;
+}
+
+.practice-shell .dock-btn.btn-main:hover {
+    border-color: var(--neon-cyan, #00f0ff);
+    background: linear-gradient(135deg, rgba(0, 240, 255, 0.32), rgba(34, 197, 94, 0.22));
+    box-shadow: 0 0 28px rgba(0, 240, 255, 0.35);
+    transform: translateY(-2px) scale(1.02);
+}
+
+/* 下一句：带文字的主按钮（窄屏由下方媒体查询收成纯图标） */
+.practice-shell #nextBtn:has(.dock-label) {
+    width: auto;
+    padding: 0 14px;
+    gap: 4px;
+    border-color: rgba(34, 197, 94, 0.4);
+    background: rgba(34, 197, 94, 0.1);
+    color: #7ef0a5;
+}
+.practice-shell #nextBtn:has(.dock-label):hover {
+    border-color: rgba(34, 197, 94, 0.75);
+    background: rgba(34, 197, 94, 0.18);
+    color: #b6ffcd;
+    box-shadow: 0 8px 18px rgba(34, 197, 94, 0.2);
+}
+
+.practice-shell .dock-label {
+    font-family: var(--font-body);
+    font-size: 0.82rem;
+    font-weight: 600;
+    white-space: nowrap;
+    letter-spacing: 0.02em;
+}
+
+/* 收藏态保留暖色，但套用新的 chip 形状 */
+.practice-shell .dock-btn#favoriteBtn.favorited {
+    border-color: rgba(245, 158, 11, 0.5);
+    background: rgba(245, 158, 11, 0.14);
+}
+
+/* 移动端提交：主按钮观感，和下一句同一排但更醒目 */
+.practice-shell .dock-btn.mobile-submit-btn {
+    width: auto;
+    padding: 0 16px;
+    gap: 6px;
+    border-radius: 13px;
+}
+
+.practice-shell .dock-btn.mobile-submit-btn.is-visible {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-color: rgba(0, 240, 255, 0.45);
+    background: rgba(0, 240, 255, 0.14);
+    color: #d9feff;
+}
+
+/* ── 窄屏收敛 ──────────────────────────────────────────────────────────── */
+@media (max-width: 720px) {
+    .practice-shell .dock-label {
+        display: none;
+    }
+    .practice-shell #nextBtn:has(.dock-label) {
+        width: 42px;
+        padding: 0;
+    }
+    .practice-shell .control-dock {
+        gap: 6px;
+        padding: 7px 10px;
+    }
+    .practice-shell .dock-btn {
+        width: 40px;
+        height: 40px;
+    }
+    .practice-shell .dock-btn.btn-main {
+        width: 46px;
+        height: 46px;
+    }
+    .practice-shell .cyber-header {
+        left: 8px;
+        right: 8px;
+        top: 6px;
+        padding: 0 8px;
+    }
+    .practice-shell .header-course-info .course-name {
+        display: none;
+    }
+    .practice-shell .header-course-info .course-sep {
+        display: none;
+    }
+    .practice-shell .header-stats {
+        gap: 6px;
+        padding: 3px 7px;
+    }
+}
+
+/* ── 浅色主题 ──────────────────────────────────────────────────────────── */
+.practice-shell[data-theme="light"] .cyber-header,
+.practice-shell[data-theme="light"][data-light-bg="white"] .cyber-header,
+.practice-shell[data-theme="light"][data-light-bg="grey"] .cyber-header {
+    border: 1px solid rgba(15, 23, 42, 0.08);
+    border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.96), rgba(248, 250, 252, 0.96));
+    box-shadow:
+        0 10px 26px rgba(15, 23, 42, 0.1),
+        inset 0 1px 0 rgba(255, 255, 255, 0.8);
+}
+
+.practice-shell[data-theme="light"] .header-progress {
+    background: rgba(15, 23, 42, 0.08);
+}
+
+.practice-shell[data-theme="light"] .header-stats {
+    border-color: rgba(15, 23, 42, 0.08);
+    background: rgba(15, 23, 42, 0.03);
+}
+
+.practice-shell[data-theme="light"] .btn-abort,
+.practice-shell[data-theme="light"] .header-icon-btn,
+.practice-shell[data-theme="light"] .settings-trigger-btn {
+    color: #64748b !important;
+    border-color: rgba(15, 23, 42, 0.08);
+    background: rgba(15, 23, 42, 0.02);
+}
+
+.practice-shell[data-theme="light"] .btn-abort:hover,
+.practice-shell[data-theme="light"] .header-icon-btn:hover,
+.practice-shell[data-theme="light"] .settings-trigger-btn:hover {
+    color: #0284c7 !important;
+    border-color: rgba(2, 132, 199, 0.3);
+    background: rgba(2, 132, 199, 0.08) !important;
+}
+
+.practice-shell[data-theme="light"] .control-dock,
+.practice-shell[data-theme="light"][data-light-bg="white"] .control-dock,
+.practice-shell[data-theme="light"][data-light-bg="grey"] .control-dock {
+    border: 1px solid rgba(15, 23, 42, 0.08);
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.97), rgba(248, 250, 252, 0.97));
+    box-shadow:
+        0 14px 34px rgba(15, 23, 42, 0.12),
+        inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+.practice-shell[data-theme="light"] .dock-btn {
+    border-color: rgba(15, 23, 42, 0.08);
+    background: rgba(15, 23, 42, 0.025);
+    color: #64748b;
+}
+
+.practice-shell[data-theme="light"] .dock-btn:hover {
+    color: #0284c7;
+    border-color: rgba(2, 132, 199, 0.35);
+    background: rgba(2, 132, 199, 0.08);
+    box-shadow: 0 8px 18px rgba(2, 132, 199, 0.12);
+}
+
+.practice-shell[data-theme="light"] .dock-btn.btn-main {
+    border-color: rgba(2, 132, 199, 0.35);
+    background: linear-gradient(135deg, rgba(2, 132, 199, 0.16), rgba(16, 185, 129, 0.12));
+    box-shadow: 0 0 18px rgba(2, 132, 199, 0.18);
+}
+
+.practice-shell[data-theme="light"] #nextBtn:has(.dock-label) {
+    border-color: rgba(16, 185, 129, 0.4);
+    background: rgba(16, 185, 129, 0.1);
+    color: #047857;
+}
+
+.practice-shell[data-theme="light"] .dock-btn.mobile-submit-btn.is-visible {
+    border-color: rgba(2, 132, 199, 0.4);
+    background: rgba(2, 132, 199, 0.1);
+    color: #0369a1;
+}
+
+/* 顶栏变成悬浮岛后比原来的贴顶黑条高 8px，主内容顶部留白跟着加一点，
+   避免内容超高滚动时第一行钻到岛下面。 */
+.practice-shell .cyber-main {
+    padding-top: 62px;
+}
+@media (max-width: 768px) {
+    .practice-shell .cyber-main {
+        padding-top: 64px;
+    }
+}
+@media (max-width: 1366px) and (orientation: landscape) {
+    .practice-shell .cyber-main {
+        padding-top: 58px;
+    }
+}
+
+/* 超窄屏（≤400）：顶栏全是 chip，露一眼「剩余次数」即可，
+   计时器让位给进度与模式，否则 320px 会横向溢出。 */
+@media (max-width: 400px) {
+    .practice-shell .cyber-header {
+        padding: 0 6px;
+    }
+    .practice-shell .header-right {
+        gap: 4px;
+    }
+    .practice-shell .header-stats {
+        padding: 2px 6px;
+        gap: 4px;
+    }
+    .practice-shell .header-stats .timer-display {
+        display: none;
+    }
+    .practice-shell .mode-dropdown-trigger {
+        padding: 0 8px;
+    }
+    .practice-shell .header-icon-btn,
+    .practice-shell .settings-trigger-btn {
+        width: 30px;
+        height: 30px;
+    }
+    .practice-shell .btn-abort {
+        width: 28px;
+        height: 28px;
+    }
+}
+
+/* 顶栏岛比原来的黑条低（底边 54px），「看答案」浮层原来写死 top:50px 会压到岛上。
+   跟着下移，并给窄屏（岛底 52px）留一点缝。 */
+.practice-shell .answer-reveal-panel {
+    top: 64px !important;
+}
+@media (max-width: 768px) {
+    .practice-shell .answer-reveal-panel {
+        top: 60px !important;
+    }
+}
+
+/* 快捷键提示条是从视口顶「滑下」的；顶栏改成悬浮岛后，它要挂在岛下面，
+   否则会被岛挡住上半截。 */
+.practice-shell .shortcut-overlay-bar {
+    top: -140px;
+}
+.practice-shell .shortcut-overlay-bar.active {
+    top: 58px;
+}
+@media (max-width: 768px) {
+    .practice-shell .shortcut-overlay-bar.active {
+        top: 56px;
+    }
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   2026-10 顶栏定稿：回到单行，只重做「练习模式」按钮
+   ──────────────────────────────────────────────────────────────────────────
+   两行布局试过之后反馈不好，改回一行。单行里空间更紧，所以把统计栏压回紧凑
+   形态（用时/句 这类标签在窄屏收起），把视觉重量集中到模式按钮上：
+
+     [← 课程 › 课节]        [⚙ 听写模式 ▾]  [⏱ 00:03 │ 3/517]  [⛶ 沉浸 设置]
+
+   模式按钮的改动（用户点名：字体 / 图标 / 颜色）：
+     · 字体：正文体（--font-body）+ 600 字重 + 0.8rem，不再用工具体的等宽感；
+     · 图标：模式图标 15px，单独染青色；箭头跟着文字色；
+     · 颜色：青→绿的双色浅渐变底 + 亮青描边 + 内高光，悬停发光上浮。
+   ══════════════════════════════════════════════════════════════════════════ */
+
+.practice-shell .mode-dropdown-trigger {
+    height: 30px;
+    padding: 0 12px;
+    gap: 6px;
+    border-radius: 10px;
+    border: 1px solid rgba(0, 240, 255, 0.38);
+    background: linear-gradient(135deg, rgba(0, 240, 255, 0.18), rgba(34, 197, 94, 0.12));
+    box-shadow:
+        0 4px 14px rgba(0, 240, 255, 0.12),
+        inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    color: #eafcff;
+    font-family: var(--font-body);
+    font-size: 0.8rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    transition: color 0.18s ease, background-color 0.18s ease, border-color 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.practice-shell .mode-dropdown-trigger .mdt-icon {
+    color: var(--neon-cyan, #00f0ff);
+}
+
+.practice-shell .mode-dropdown-trigger .mdt-icon svg {
+    width: 15px;
+    height: 15px;
+}
+
+.practice-shell .mode-dropdown-trigger .mdt-arrow {
+    opacity: 0.65;
+}
+
+.practice-shell .mode-dropdown-trigger:hover {
+    color: #fff;
+    border-color: rgba(0, 240, 255, 0.75);
+    background: linear-gradient(135deg, rgba(0, 240, 255, 0.26), rgba(34, 197, 94, 0.18));
+    box-shadow: 0 6px 20px rgba(0, 240, 255, 0.28);
+    transform: translateY(-1px);
+}
+
+/* 单行里的统计胶囊：紧凑，数字等宽 */
+.practice-shell .header-stats {
+    height: 28px;
+    padding: 0 11px;
+    border-radius: 999px;
+    gap: 8px;
+}
+
+.practice-shell .header-stats .stats-label {
+    font-size: 0.66rem;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    color: #8b93a7;
+}
+
+.practice-shell .header-stats .timer-display {
+    gap: 5px;
+    color: var(--neon-cyan, #00f0ff);
+}
+
+.practice-shell .header-stats #timerValue {
+    font-family: var(--font-tech);
+    font-size: 0.94rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    font-variant-numeric: tabular-nums;
+}
+
+.practice-shell .header-stats .stats-sep {
+    width: 1px;
+    height: 13px;
+    border-radius: 1px;
+    background: rgba(255, 255, 255, 0.14);
+    flex-shrink: 0;
+}
+
+.practice-shell .header-stats .counter {
+    gap: 1px;
+    font-size: 1.02rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.practice-shell .header-stats #completedCount {
+    color: var(--neon-cyan, #00f0ff);
+}
+
+.practice-shell .header-stats .counter-separator {
+    color: #5a6274;
+    font-weight: 500;
+    margin: 0 1px;
+}
+
+.practice-shell .header-stats #totalCount {
+    color: #7c8598;
+}
+
+.practice-shell .header-stats .counter-unit {
+    margin-left: 2px;
+    font-size: 0.64rem;
+    font-weight: 500;
+    letter-spacing: 0.05em;
+    color: #7c8598;
+}
+
+/* ── 单行空间分配：标签逐级让位，保证 320–1440 都不溢出 ──────────────── */
+@media (max-width: 1180px) {
+    .practice-shell .header-stats .stats-label {
+        display: none;
+    }
+}
+
+@media (max-width: 720px) {
+    .practice-shell .header-stats {
+        height: 26px;
+        padding: 0 9px;
+        gap: 6px;
+    }
+    .practice-shell .header-stats .counter-unit {
+        display: none;
+    }
+    .practice-shell .mode-dropdown-trigger {
+        height: 28px;
+        padding: 0 10px;
+        font-size: 0.76rem;
+    }
+    .practice-shell .mode-dropdown-trigger .mdt-icon svg {
+        width: 14px;
+        height: 14px;
+    }
+}
+
+/* 浅色主题下的模式按钮与统计文字 */
+.practice-shell[data-theme="light"] .mode-dropdown-trigger {
+    border-color: rgba(2, 132, 199, 0.35);
+    background: linear-gradient(135deg, rgba(2, 132, 199, 0.14), rgba(16, 185, 129, 0.1));
+    color: #075985;
+    box-shadow:
+        0 4px 14px rgba(2, 132, 199, 0.1),
+        inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+.practice-shell[data-theme="light"] .mode-dropdown-trigger .mdt-icon {
+    color: #0284c7;
+}
+
+.practice-shell[data-theme="light"] .mode-dropdown-trigger:hover {
+    color: #0c4a6e;
+    border-color: rgba(2, 132, 199, 0.6);
+    background: linear-gradient(135deg, rgba(2, 132, 199, 0.22), rgba(16, 185, 129, 0.16));
+    box-shadow: 0 6px 20px rgba(2, 132, 199, 0.2);
+}
+
+.practice-shell[data-theme="light"] .header-stats {
+    border-color: rgba(15, 23, 42, 0.08);
+    background: rgba(15, 23, 42, 0.03);
+}
+
+.practice-shell[data-theme="light"] .header-stats .stats-label,
+.practice-shell[data-theme="light"] .header-stats .counter-unit {
+    color: #94a3b8;
+}
+
+.practice-shell[data-theme="light"] .header-stats .stats-sep {
+    background: rgba(15, 23, 42, 0.14);
+}
+
+.practice-shell[data-theme="light"] .header-stats #completedCount,
+.practice-shell[data-theme="light"] .header-stats .timer-display {
+    color: #0284c7;
+}
+
+.practice-shell[data-theme="light"] .header-stats #totalCount {
+    color: #64748b;
+}
+
+.practice-shell[data-theme="light"] .header-stats .counter-separator {
+    color: #94a3b8;
+}
+
+/* mode-switcher.css 单独打包、在文档里可能排在 practice.css 之后，
+   同特异性下会赢。用 `.mode-switcher-scope` 这一层把优先级提到 (0,3,0)，
+   确保模式按钮的字体/图标/颜色与统计栏的排版按这里的定稿生效。 */
+.practice-shell .mode-switcher-scope .mode-dropdown-trigger {
+    height: 30px;
+    padding: 0 12px;
+    gap: 6px;
+    border-radius: 10px;
+    border: 1px solid rgba(0, 240, 255, 0.38);
+    background: linear-gradient(135deg, rgba(0, 240, 255, 0.18), rgba(34, 197, 94, 0.12));
+    box-shadow:
+        0 4px 14px rgba(0, 240, 255, 0.12),
+        inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    color: #eafcff;
+    font-family: var(--font-body);
+    font-size: 0.8rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+}
+
+.practice-shell .mode-switcher-scope .mode-dropdown-trigger .mdt-text {
+    font-family: var(--font-body);
+    font-size: 0.8rem;
+    font-weight: 600;
+}
+
+.practice-shell .mode-switcher-scope .mode-dropdown-trigger .mdt-icon {
+    display: inline-flex;
+    color: var(--neon-cyan, #00f0ff);
+}
+
+.practice-shell .mode-switcher-scope .mode-dropdown-trigger .mdt-icon svg {
+    width: 15px;
+    height: 15px;
+}
+
+.practice-shell .mode-switcher-scope .mode-dropdown-trigger .mdt-arrow {
+    opacity: 0.65;
+}
+
+.practice-shell .mode-switcher-scope .mode-dropdown-trigger:hover {
+    color: #fff;
+    border-color: rgba(0, 240, 255, 0.75);
+    background: linear-gradient(135deg, rgba(0, 240, 255, 0.26), rgba(34, 197, 94, 0.18));
+    box-shadow: 0 6px 20px rgba(0, 240, 255, 0.28);
+    transform: translateY(-1px);
+}
+
+/* 菜单给顶栏岛底留 4px，避免压住岛的圆角边缘 */
+.practice-shell .mode-dropdown-menu {
+    top: calc(100% + 10px);
+}
+
+@media (max-width: 720px) {
+    .practice-shell .mode-switcher-scope .mode-dropdown-trigger {
+        height: 28px;
+        padding: 0 10px;
+    }
+    .practice-shell .mode-switcher-scope .mode-dropdown-trigger .mdt-text {
+        font-size: 0.76rem;
+    }
+    .practice-shell .mode-switcher-scope .mode-dropdown-trigger .mdt-icon svg {
+        width: 14px;
+        height: 14px;
+    }
+}
+
+.practice-shell[data-theme="light"] .mode-switcher-scope .mode-dropdown-trigger {
+    border-color: rgba(2, 132, 199, 0.35);
+    background: linear-gradient(135deg, rgba(2, 132, 199, 0.14), rgba(16, 185, 129, 0.1));
+    color: #075985;
+    box-shadow:
+        0 4px 14px rgba(2, 132, 199, 0.1),
+        inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+.practice-shell[data-theme="light"] .mode-switcher-scope .mode-dropdown-trigger .mdt-icon {
+    color: #0284c7;
+}
+
+.practice-shell[data-theme="light"] .mode-switcher-scope .mode-dropdown-trigger:hover {
+    color: #0c4a6e;
+    border-color: rgba(2, 132, 199, 0.6);
+    background: linear-gradient(135deg, rgba(2, 132, 199, 0.22), rgba(16, 185, 129, 0.16));
+    box-shadow: 0 6px 20px rgba(2, 132, 199, 0.2);
+}
+
+/* 同上：mode-switcher.css 的 `.mode-switcher-scope .mode-dropdown-menu` 与我们
+   同特异性且后加载，菜单会停在 +6px、压住岛底。提到 (0,3,0) 才能生效。 */
+.practice-shell .mode-switcher-scope .mode-dropdown-menu {
+    top: calc(100% + 10px);
+}

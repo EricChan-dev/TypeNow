@@ -237,7 +237,8 @@
             }
 .textbook-sync-page .TypeList li .img {
     position: relative;
-    aspect-ratio: 16/9;
+    /* 与封面素材同比例（3:2），避免 object-fit: cover 裁掉上下两端 */
+    aspect-ratio: 3 / 2;
 }
 .textbook-sync-page .TypeList li .img .skeleton {
         width: 100%;
@@ -1103,7 +1104,8 @@
 .textbook-sync-page .TypeList li.sync-textbook-card .img.img-wrap {
     position: relative;
     width: 100%;
-    aspect-ratio: 16 / 9;
+    /* 封面素材是 3:2；16:9 会裁掉上下各约 8%，标题区域的构图容易被切 */
+    aspect-ratio: 3 / 2;
     background: #f8fafc;
     overflow: hidden;
     border-bottom: 1px solid #f1f5f9;

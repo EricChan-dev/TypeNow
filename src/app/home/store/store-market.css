@@ -357,9 +357,13 @@
             transform: translateY(0px);
             box-shadow: 0px 0px 5px 0px rgba(0, 0, 0, .0)
         }
+/* 封面素材是 3:2（scripts/gen-course-covers.ts 的 1440*960，生成时就按这个比例
+   构图）。早期这里写成 16:9，object-fit: cover 会把上下各裁掉约 8%——
+   生成时特意留出的构图边缘被切掉，看起来就是「封面没显示全」。
+   卡片与素材同比例，cover 不再裁切任何内容。 */
 .store-market-page .TypeList li .img {
     position: relative;
-    aspect-ratio: 16/9;
+    aspect-ratio: 3 / 2;
 }
 .store-market-page .TypeList li .img .skeleton {
         width: 100%;

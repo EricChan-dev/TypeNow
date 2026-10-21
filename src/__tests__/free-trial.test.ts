@@ -28,26 +28,34 @@ describe("sliceForTrial · 非会员", () => {
   it("默认只放行前 5 句，并标记还有更多", () => {
     const r = sliceForTrial(many, false)
     expect(r.visible).toEqual(["s1", "s2", "s3", "s4", "s5"])
-    expect(r.trial).toEqual({ limit: FREE_TRIAL_SENTENCES, truncated: true })
+    expect(r.trial).toEqual({ limit: FREE_TRIAL_SENTENCES, truncated: true, total: many.length })
   })
 
   it("句子数正好等于上限 → truncated 为 false（没有更多可藏）", () => {
     const all = ["s1", "s2", "s3", "s4", "s5"]
     const r = sliceForTrial(all, false)
     expect(r.visible).toEqual(all)
-    expect(r.trial).toEqual({ limit: FREE_TRIAL_SENTENCES, truncated: false })
+    expect(r.trial).toEqual({ limit: FREE_TRIAL_SENTENCES, truncated: false, total: all.length })
   })
 
   it("句子数少于上限 → 全部放行且不标记截断", () => {
     const r = sliceForTrial(["s1", "s2"], false)
     expect(r.visible).toEqual(["s1", "s2"])
-    expect(r.trial).toEqual({ limit: FREE_TRIAL_SENTENCES, truncated: false })
+    expect(r.trial).toEqual({ limit: FREE_TRIAL_SENTENCES, truncated: false, total: 2 })
   })
 
   it("空课时 → 空数组，不抛异常", () => {
     const r = sliceForTrial([], false)
     expect(r.visible).toEqual([])
-    expect(r.trial).toEqual({ limit: FREE_TRIAL_SENTENCES, truncated: false })
+    expect(r.trial).toEqual({ limit: FREE_TRIAL_SENTENCES, truncated: false, total: 0 })
+  })
+
+  it("total 是截断**之前**的真实句数（抬头分母，不能被截断带偏）", () => {
+    const all = Array.from({ length: 517 }, (_, i) => `s${i}`)
+    const r = sliceForTrial(all, false)
+    expect(r.visible).toHaveLength(FREE_TRIAL_SENTENCES)
+    expect(r.trial?.total).toBe(517)
+    expect(r.trial?.truncated).toBe(true)
   })
 
   it("核心不变量：非会员拿到的句数永远不超过 limit", () => {
@@ -64,13 +72,13 @@ describe("sliceForTrial · 非会员", () => {
   it("自定义 limit 生效", () => {
     const r = sliceForTrial(many, false, 1)
     expect(r.visible).toEqual(["s1"])
-    expect(r.trial).toEqual({ limit: 1, truncated: true })
+    expect(r.trial).toEqual({ limit: 1, truncated: true, total: many.length })
   })
 
   it("异常 limit 被夹到合法区间（0 / 负数 / 小数）", () => {
     expect(sliceForTrial(many, false, 0).visible).toEqual([])
     expect(sliceForTrial(many, false, -5).visible).toEqual([])
-    expect(sliceForTrial(many, false, -5).trial).toEqual({ limit: 0, truncated: true })
+    expect(sliceForTrial(many, false, -5).trial).toEqual({ limit: 0, truncated: true, total: many.length })
     expect(sliceForTrial(many, false, 2.9).visible).toEqual(["s1", "s2"])
   })
 })

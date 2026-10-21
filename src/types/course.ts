@@ -23,6 +23,11 @@ export interface Course {
    */
   description?: string | null
   isPublished: number
+  /**
+   * 是否已在「我的课程」里（已获取 ∪ 练习过）。
+   * 只有 `/api/courses/list` 会带；卡片据此决定点击去商城详情还是学习详情。
+   */
+  owned?: boolean
 }
 
 export interface Lesson {

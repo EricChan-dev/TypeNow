@@ -186,6 +186,12 @@ export function CourseCard({
     "(max-width: 639px) 100vw, (max-width: 1023px) 50vw, (max-width: 1439px) 33vw, 300px"
 
   const isMine = variant === "mine"
+  /**
+   * 已加入「我的课程」的课，无论从课程广场还是教材同步进来，都直接进学习详情
+   * （/home/courses/[id]）—— 那条路径才有「继续学习」按钮。商城详情是「获取」
+   * 视角，对已获取的课没有练习入口，用户会卡在那里找不到开始的地方。
+   */
+  const href = isMine || course.owned ? `/home/courses/${course.id}` : `/home/store/${course.id}`
   const progressPct =
     stats && stats.lessonCount > 0
       ? Math.min(100, Math.round((stats.completedLessons / stats.lessonCount) * 100))
@@ -199,12 +205,12 @@ export function CourseCard({
         discover（商城）保持商城详情：挑课/获取视角。两条产品线分开。
       */}
       <Link
-        href={isMine ? `/home/courses/${course.id}` : `/home/store/${course.id}`}
+        href={href}
         aria-label={course.title}
         className="absolute inset-0 z-10 rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
       />
 
- {/* 封面：16:9（.TypeList li .img { aspect-ratio: 16/9 }） */}
+ {/* 封面：3:2，与素材（1440*960）同比例，cover 不裁内容 */}
       <div className="img">
         {/*
           占位图只在「有真图、还没加载完」时渲染。

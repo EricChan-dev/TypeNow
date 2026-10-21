@@ -106,6 +106,8 @@ export interface ServerUser {
   level: number
   member_tier?: MemberTier
   pro_expires?: string | null
+  /** 还能领体验会员吗（非会员且从未领过）；顶部试用横幅据此决定显示领取还是剩余天数 */
+  trial_available?: boolean
   diamonds?: number
   coins?: number
   check_in_goal?: number
