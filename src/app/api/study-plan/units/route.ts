@@ -81,6 +81,9 @@ export async function GET() {
       status: studyPlanWords.status,
       correctCount: studyPlanWords.correctCount,
       wrongCount: studyPlanWords.wrongCount,
+      // 单元粒度的到期数要靠它算：「待复习」筛选与角标需要知道每单元有几个词到期，
+      // 全局 dueNow 聚合回答不了「哪个单元该复习」。
+      nextReviewAt: studyPlanWords.nextReviewAt,
     })
     .from(studyPlanWords)
     .where(eq(studyPlanWords.planId, plan.id))
@@ -96,6 +99,16 @@ export async function GET() {
     )
 
   const masteredCount = progressRows.filter((r) => r.status === "mastered").length
+
+  // 每单元到期词数（与全局 dueRow 同口径：next_review_at <= now）；无单元归属的词不计入任何单元。
+  const now = new Date()
+  const dueByUnit = new Map<string, number>()
+  for (const r of progressRows) {
+    if (!r.lessonId || !r.nextReviewAt || r.nextReviewAt > now) continue
+    dueByUnit.set(r.lessonId, (dueByUnit.get(r.lessonId) ?? 0) + 1)
+  }
+  // 错词强化的禁用态判断：仍在学习中且错过至少一次的词数（与 session mode=wrong 口径一致）。
+  const wrongNow = progressRows.filter((r) => r.status === "learning" && r.wrongCount > 0).length
 
   const progressByUnit = countUnitProgress(unitWords, progressRows)
   const units = unitRows.map((u) => {
@@ -113,6 +126,7 @@ export async function GET() {
       mastered,
       // 正确率没有作答就没有：绝不写 0（0 是一个看起来完全真实的假值）
       accuracy: answered > 0 ? Math.round((correct / answered) * 100) : null,
+      due: dueByUnit.get(u.id) ?? 0,
       status: total === 0 ? ("empty" as const) : touched === 0 ? ("new" as const) : touched >= total ? ("done" as const) : ("learning" as const),
     }
   })
@@ -126,6 +140,7 @@ export async function GET() {
       touchedWords: progressRows.length,
       masteredWords: masteredCount,
       dueNow: due,
+      wrongNow,
       unitCount: unitRows.length,
     },
     units,
