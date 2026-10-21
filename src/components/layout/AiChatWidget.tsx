@@ -285,7 +285,14 @@ export function AiChatWidget() {
     <>
       {/* Floating button */}
       {!open && (
-        <div className="fixed bottom-8 right-0 z-40 flex flex-col items-end gap-2">
+        <div
+          className={`fixed bottom-8 right-0 z-40 flex flex-col items-end gap-2${
+            // 手机端 home 外框有底部 5-tab 栏（≤768px，z-40 同层），
+            // 悬浮猫不抬起来会压在 tab 上。非 home 路由（落地页/登录页）
+            // 没有 tab 栏，维持贴底。
+            pathname.startsWith("/home") ? " max-[768px]:bottom-24" : ""
+          }`}
+        >
           {showToast && (
             <div
               className="pointer-events-none relative rounded-2xl px-4 py-2.5 shadow-lg"

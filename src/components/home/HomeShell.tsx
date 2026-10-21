@@ -6,6 +6,7 @@ import { PanelLeftClose, PanelLeft } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { isImmersivePracticeRoute } from "@/lib/immersive-route"
 import { RefSidebar } from "@/components/home/RefSidebar"
+import { MobileTabBar } from "@/components/home/MobileTabBar"
 import { ExpiryBanner } from "@/components/home/ExpiryBanner"
 import { TrialPromoBanner } from "@/components/home/TrialPromoBanner"
 import type { ServerUser } from "@/components/layout/UserActions"
@@ -16,8 +17,9 @@ import type { ServerUser } from "@/components/layout/UserActions"
  * 与旧版 HomeShell 的差别（不是微调，是换了一套外框）：
  * · 删掉 64px 顶栏和 48px 内容标题栏 —— 右侧直接是
  *     main-wrapper/mainBox 通到底。顶栏上的用户区移进侧边栏底部。
- * · 删掉移动端底部 tab 栏（MobileBottomNav）—— 移动端用
- *     64px 图标栏 + 抽屉，不是底部 tab。
+ * · 移动端导航 2026-10-21 起改为底部 5-tab（MobileTabBar，见下方渲染）：
+ *     桌面仍是侧边栏；移动端 64px 图标栏让位（≤768px 由 CSS 隐藏），
+ *     低频入口收进 tab 的「我的」抽屉。
  *   · 页面标题原来靠 48px 标题栏显示，现在不再有标题栏。原本自带 `<h1>` 的
  *     页面（leaderboard、membership）不受影响；其余页面的标题改由内容区首屏
  * 区块自己承担。
@@ -96,6 +98,11 @@ export function HomeShell({
         )}
         <div className="ref-mainbox">{children}</div>
       </div>
+
+      {/* 手机端底部 5-tab 导航（≤768px 显示；桌面与练习页由 CSS/分支无痕）。
+          2026-10-21 恢复底部 tab（旧 MobileBottomNav 当年被移除）：移动端
+          原来的 64px 图标栏让位给 tab，低频入口收进「我的」抽屉。 */}
+      <MobileTabBar serverUser={serverUser} />
     </div>
   )
 }

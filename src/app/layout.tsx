@@ -1,4 +1,4 @@
-import type { Metadata } from "next"
+import type { Metadata, Viewport } from "next"
 import { Inter, Geist_Mono } from "next/font/google"
 import { Toaster } from "sonner"
 import { AiChatWidget } from "@/components/layout/AiChatWidget"
@@ -27,6 +27,16 @@ export const metadata: Metadata = {
   // 「添加到桌面」/ PWA 安装（2026-10-21）：Chromium 只在有 manifest 时才发
   // beforeinstallprompt，见 public/manifest.webmanifest 与 AddToDesktopModal。
   manifest: "/manifest.webmanifest",
+}
+
+// 移动端视口（2026-10-21）：Next 默认已有 width=device-width/initial-scale=1，
+// 这里显式声明并加 viewportFit:"cover" —— 底部 5-tab 栏与横屏提示层要用
+// env(safe-area-inset-bottom) 避开 iPhone 的 home indicator，没有这个标志位
+// 该环境变量恒为 0。maximumScale 不锁（弱视用户可双指缩放）。
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
 }
 
 export default function RootLayout({

@@ -1,0 +1,73 @@
+/*
+ * 练习页横屏提示层（手机/平板竖屏 + 触屏）。
+ * 手写份 —— practice.css 是抽取生成物不能手改，故单独成文件，
+ * 由 OrientationHint.tsx 自行 import，挂到哪个页面样式就带到哪里。
+ */
+.orientation-hint {
+  position: fixed;
+  inset: 0;
+  z-index: 999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(15, 23, 42, 0.92);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+.orientation-hint-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 32px 28px;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  max-width: 320px;
+  text-align: center;
+}
+
+.orientation-hint-icon {
+  font-size: 44px;
+  line-height: 1;
+  animation: orientation-hint-rotate 2s ease-in-out infinite;
+}
+
+@keyframes orientation-hint-rotate {
+  0%,
+  20% {
+    transform: rotate(0deg);
+  }
+  55%,
+  100% {
+    transform: rotate(90deg);
+  }
+}
+
+.orientation-hint-title {
+  font-size: 18px;
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.orientation-hint-desc {
+  font-size: 13px;
+  line-height: 1.7;
+  color: rgba(248, 250, 252, 0.75);
+}
+
+.orientation-hint-btn {
+  margin-top: 4px;
+  padding: 10px 22px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  background: transparent;
+  color: #f8fafc;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.orientation-hint-btn:active {
+  background: rgba(255, 255, 255, 0.12);
+}

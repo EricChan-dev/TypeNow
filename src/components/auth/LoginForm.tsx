@@ -118,6 +118,10 @@ export function LoginForm() {
 
   const [activeTab, setActiveTab] = useState<LoginTab>("phone")
   const [tabPickedByUser, setTabPickedByUser] = useState(false)
+  // 触屏主设备（2026-10-21 用户需求）：手机端只保留验证码登录。
+  // touchOnly 为 true 时微信 tab 与微信二维码面板整体不渲染（连 oa-check
+  // 轮询一起卸载），页面只剩验证码表单 —— 不是隐藏，是没挂载。
+  const [touchOnly, setTouchOnly] = useState(false)
   useEffect(() => {
     // 绑定模式必须停在「验证码登录」tab：这是用户唯一的出路，
     // 桌面端的「默认切微信」在这里会把刚扫完码的人推回二维码界面。
@@ -130,7 +134,12 @@ export function LoginForm() {
     const isTouchPrimary =
       typeof window !== "undefined" &&
       window.matchMedia?.("(hover: none) and (pointer: coarse)").matches
-    if (!isTouchPrimary) setActiveTab("wechat")
+    if (isTouchPrimary) {
+      setTouchOnly(true)
+      setActiveTab("phone")
+    } else {
+      setActiveTab("wechat")
+    }
   }, [tabPickedByUser, bindMode])
 
   const [phone, setPhone] = useState("")
@@ -184,8 +193,15 @@ export function LoginForm() {
   useEffect(() => {
     const errorParam = searchParams.get("error")
     if (errorParam) {
-      // Switch to WeChat tab so user sees the QR code to retry
+      // Switch to WeChat tab so user sees the QR code to retry.
+      // 手机端（2026-10-21 起只有验证码登录）没有微信 tab 可切 —— 这里直接用
+      // matchMedia 现场判定而不是 touchOnly state：两条 effect 同一批跑，
+      // state 还没落定，读它会把触屏机切到不存在的微信 tab 上。
+      const isTouchPrimary =
+        typeof window !== "undefined" &&
+        window.matchMedia?.("(hover: none) and (pointer: coarse)").matches
       if (
+        !isTouchPrimary &&
         [
           "code_expired",
           "code_used",
@@ -267,8 +283,11 @@ export function LoginForm() {
       {/* ── Tab Bar ──
  标签文案与顺序：验证码登录 / 微信登录。
  注意：「验证码登录」就是我们的 phone tab，默认选中项由上面的
- 设备判定逻辑决定（不是恒为验证码）—— 那是业务逻辑，保留我们的。 */}
-      <div className="logintab" role="tablist" aria-label="登录方式">
+ 设备判定逻辑决定（不是恒为验证码）—— 那是业务逻辑，保留我们的。
+ 触屏主设备（touchOnly）整条 tab 都不渲染：只有一种登录方式时
+ 不需要 selector。 */}
+      {!touchOnly && (
+        <div className="logintab" role="tablist" aria-label="登录方式">
         <button
           type="button"
           role="tab"
@@ -296,7 +315,8 @@ export function LoginForm() {
         >
           微信登录
         </button>
-      </div>
+        </div>
+      )}
 
       {/* 绑定模式的说明。放在 tab 下方、表单上方 —— 用户是被服务端跳过来的
           （或刚扫完码就地切过来），不解释一句会不知道自己为什么在填手机号。 */}
@@ -419,7 +439,10 @@ export function LoginForm() {
           <FormControl agreed={agreed} onToggle={() => setAgreed((v) => !v)} />
         </div>
 
-        {/* ── WeChat (微信登录) ── */}
+        {/* ── WeChat (微信登录) ──
+            触屏主设备不挂载（连 WeChatQRCode 的 oa-check 轮询一起卸载）：
+            手机端只有验证码登录一条路，二维码没有存在的场景。 */}
+        {!touchOnly && (
         <div
           role="tabpanel"
           id="login-panel-wechat"
@@ -441,6 +464,7 @@ export function LoginForm() {
           />
           <FormControl agreed={agreed} onToggle={() => setAgreed((v) => !v)} />
         </div>
+        )}
       </div>
 
       <ContactModal open={contactOpen} onClose={() => setContactOpen(false)} />

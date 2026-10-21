@@ -1,4 +1,5 @@
 import { PracticeModeGate } from "@/components/home/learn/PracticeModeGate"
+import { OrientationHint } from "@/components/home/learn/OrientationHint"
 // 相对本文件上一级：CSS 落在 `src/app/home/learn/`（与 route 目录同级，
 // 不是路由段内部），所以用 `../`。写成 `./` 会让 Turbopack 去找
 // `[courseId]/practice.css` 并报 Module not found。
@@ -49,5 +50,12 @@ export default async function LearnPage({
   // 全局引入不会污染其它页面。
   // 只传数据，不传组件/函数：RSC 的序列化边界只能过可序列化的值。
   // 两个实现由 PracticeModeGate 自己 import（它是客户端组件）。
-  return <PracticeModeGate urlMode={mode} lessonId={lessonId} courseId={courseId} />
+  // OrientationHint（2026-10-21）：手机/pad 竖屏进练习时提示转横屏 ——
+  // 五种模式共用一套外壳，提示层在页面级挂一次即可全覆盖。
+  return (
+    <>
+      <PracticeModeGate urlMode={mode} lessonId={lessonId} courseId={courseId} />
+      <OrientationHint />
+    </>
+  )
 }

@@ -32,7 +32,7 @@ interface Notice {
 
 const POLL_MS = 60_000
 
-export function NoticeBell() {
+export function NoticeBell({ placement = "up" }: { placement?: "up" | "down" }) {
   const [open, setOpen] = useState(false)
   const [data, setData] = useState<Notice[]>([])
   const [unread, setUnread] = useState(0)
@@ -116,7 +116,14 @@ export function NoticeBell() {
       </button>
 
       {open && (
-        <div className="absolute left-0 bottom-12 z-50 w-[300px] max-h-[420px] overflow-y-auto rounded-2xl border border-border bg-card shadow-2xl p-2">
+        <div
+          className={cn(
+            "absolute left-0 z-50 w-[300px] max-h-[420px] overflow-y-auto rounded-2xl border border-border bg-card shadow-2xl p-2",
+            // up（默认）：侧边栏/抽屉里铃铛在屏幕下部，弹层向上开；
+            // down：手机端「我的」抽屉头部在屏幕顶部，必须向下开否则被视口裁掉。
+            placement === "up" ? "bottom-12" : "top-12",
+          )}
+        >
           <div className="px-2 py-1.5 text-[11px] uppercase tracking-wider text-muted-foreground/70 font-semibold">
             通知
           </div>

@@ -549,20 +549,22 @@
   }
 }
 
-/* ══ 移动端：侧边栏收成 64px 图标栏，抽屉展开 ══════════════════════════════ */
+/* ══ 移动端：底部 5-tab 导航接管，左侧栏整体让位 ═══════════════════════════
+   2026-10-21 起：≤768px 时 64px 图标栏退场（连同抽屉），主导航交给
+   MobileTabBar（首页/课程/复习/单词本/我的），低频入口收进「我的」抽屉。
+   375px 宽的屏不再被吃掉 64px。桌面端（≥769px）一切照旧。
+   下面保留的旧图标栏/抽屉规则在侧栏 display:none 后不会再命中，
+   留作回滚参考（git 历史里也有完整旧版）。 */
 
 @media (max-width: 768px) {
   .home-ref-shell,
   .home-ref-shell.is-collapsed {
-    padding-left: 64px;
+    padding-left: 0;
   }
 
   .home-ref-shell .ref-sidebar,
   .home-ref-shell .ref-sidebar.is-collapsed {
-    width: 64px;
-    height: 100dvh;
-    padding: 0 8px 12px;
-    z-index: 30;
+    display: none;
   }
 
   /* 移动端不折叠文字：图标栏状态下标签本来就该藏起来，
@@ -683,8 +685,10 @@
     padding-right: 4px;
   }
 
+  /* 底部 tab 栏是 fixed 的：给内容留出纵向余量，
+     最后一屏的卡片不再压在 tab 栏下面（含 iPhone 底部安全区）。 */
   .home-ref-shell .ref-mainbox {
-    padding: 14px;
+    padding: 14px 14px calc(78px + env(safe-area-inset-bottom));
   }
 }
 
@@ -711,5 +715,278 @@
 
   .home-ref-shell .ref-userinfo-trigger {
     padding: 3px 0;
+  }
+}
+
+/* ══ 手机端底部 5-tab 导航（MobileTabBar.tsx 的样式） ═══════════════════════
+   ≤768px 显示；桌面端 display:none 无痕。底部安全区用 env(safe-area-inset-bottom)
+   （依赖 layout.tsx viewport 的 viewportFit:"cover"）。层叠口径：
+   tab 栏 z-40 压过内容；「我的」抽屉 backdrop z-49 / 面板 z-50；
+   CoinRules/Feedback/MembershipInfo 等 Modal 也是 z-50 但渲染在抽屉外层
+   （DOM 顺序更靠后），两层同开时 Modal 盖得住。 */
+
+.mobile-tabbar {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .mobile-tabbar {
+    display: flex;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 40;
+    height: calc(56px + env(safe-area-inset-bottom));
+    padding: 4px 8px calc(4px + env(safe-area-inset-bottom));
+    background: var(--ref-bodyBg);
+    border-top: 1px solid var(--ref-bordere8e9eb);
+    box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.05);
+  }
+
+  .mobile-tabbar-item {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    color: var(--ref-bodyGrayT);
+    font-size: 11px;
+    line-height: 1;
+    position: relative;
+    border-radius: 10px;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .mobile-tabbar-item svg {
+    width: 22px;
+    height: 22px;
+  }
+
+  .mobile-tabbar-item.is-active {
+    color: #2c5af4;
+    font-weight: 600;
+  }
+
+  .mobile-tabbar-badge {
+    position: absolute;
+    top: 2px;
+    left: calc(50% + 6px);
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: #f43f5e;
+    color: #fff;
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 16px;
+    text-align: center;
+  }
+
+  /* 「我的」抽屉：底部滑出面板 */
+  .mobile-sheet-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 49;
+    background: rgba(0, 0, 0, 0.4);
+  }
+
+  .mobile-sheet {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 50;
+    display: flex;
+    flex-direction: column;
+    max-height: min(78dvh, 560px);
+    background: var(--ref-bodyBg);
+    border-radius: 20px 20px 0 0;
+    box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.18);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  .mobile-sheet-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 16px 16px 12px;
+    border-bottom: 1px solid var(--ref-bordere8e9eb);
+    flex-shrink: 0;
+  }
+
+  .mobile-sheet-avatar {
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    object-fit: cover;
+    flex-shrink: 0;
+  }
+
+  .mobile-sheet-avatar-fallback {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--ref-userbg);
+    color: var(--ref-asideText);
+    font-weight: 700;
+    font-size: 16px;
+  }
+
+  .mobile-sheet-who {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .mobile-sheet-who b {
+    font-size: 15px;
+    color: var(--ref-bodyT);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .mobile-sheet-who i {
+    font-style: normal;
+    font-size: 12px;
+    color: var(--ref-bodyGrayT);
+  }
+
+  .mobile-sheet-close {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border: none;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--ref-bodyGrayT);
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  .mobile-sheet-close svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  .mobile-sheet-body {
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 12px 12px 16px;
+  }
+
+  /* 高频操作四宫格 */
+  .mobile-sheet-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+
+  .mobile-sheet-grid button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 12px 4px;
+    border: none;
+    border-radius: 14px;
+    background: var(--ref-userbg);
+    color: var(--ref-bodyT);
+    font-size: 12px;
+    line-height: 1;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .mobile-sheet-grid button:active {
+    filter: brightness(0.96);
+  }
+
+  .mobile-sheet-grid button svg {
+    width: 20px;
+    height: 20px;
+    color: #2c5af4;
+  }
+
+  .mobile-sheet-grid-emoji {
+    font-size: 20px;
+    line-height: 20px;
+  }
+
+  /* 其余导航行 */
+  .mobile-sheet-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .mobile-sheet-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 11px 12px;
+    border: none;
+    background: transparent;
+    border-radius: 12px;
+    font-size: 14px;
+    color: var(--ref-bodyT);
+    cursor: pointer;
+    text-align: left;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .mobile-sheet-row:active {
+    background: var(--ref-userbg);
+  }
+
+  .mobile-sheet-row svg {
+    width: 18px;
+    height: 18px;
+    color: var(--ref-bodyGrayT);
+    flex-shrink: 0;
+  }
+
+  .mobile-sheet-row.is-active {
+    color: #2c5af4;
+    font-weight: 600;
+  }
+
+  .mobile-sheet-row.is-active svg {
+    color: #2c5af4;
+  }
+
+  .mobile-sheet-logout {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+    margin-top: 12px;
+    padding: 12px;
+    border: 1px solid var(--ref-bordere8e9eb);
+    border-radius: 14px;
+    background: transparent;
+    color: #f43f5e;
+    font-size: 14px;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .mobile-sheet-logout svg {
+    width: 16px;
+    height: 16px;
   }
 }
