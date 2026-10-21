@@ -1477,6 +1477,13 @@ export const userFeedback = mysqlTable(
      */
     source: varchar("source", { length: 20 }).notNull().default("unknown"),
     /**
+     * 整理方式：'user' 用户手动提交（FeedbackModal / 建议反馈页），
+     * 'ai' AI 小咪从对话里识别出反馈后自动整理落库（chat 路由）。
+     * AI 条目没有经过用户亲手填写，措辞与完整度都来自模型转述，
+     * 后台列表用「AI整理」标记区分，处理时要多一分核对。
+     */
+    via: varchar("via", { length: 10 }).notNull().default("user"),
+    /**
      * 处理状态。**没有这一列的话后台列表就只能按时间铺开**，
      * 处理过与没处理过的混在一起，没人看得下去（见 00018 迁移说明）。
      */

@@ -92,6 +92,26 @@ export function isFeedbackCategory(v: unknown): v is FeedbackCategory {
 export function isFeedbackSource(v: unknown): v is FeedbackSource {
   return typeof v === "string" && (FEEDBACK_SOURCES as readonly string[]).includes(v)
 }
+
+// ─── 整理方式 ──────────────────────────────────────────────────────────────────
+
+/**
+ * 条目是怎么来的：'user' 用户手动提交（反馈弹窗 / 建议反馈页），
+ * 'ai' AI 小咪在对话里识别出反馈/建议后自动整理落库（chat 路由）。
+ * 后台用「AI整理」标记区分 —— AI 转述的措辞未必是用户原话，处理时多一分核对。
+ */
+export const FEEDBACK_VIA = ["user", "ai"] as const
+export type FeedbackVia = (typeof FEEDBACK_VIA)[number]
+
+export const FEEDBACK_VIA_LABELS: Record<FeedbackVia, string> = {
+  user: "用户提交",
+  ai: "AI整理",
+}
+
+/** 合法值判断（chat 路由落库与后台展示共用） */
+export function isFeedbackVia(v: unknown): v is FeedbackVia {
+  return typeof v === "string" && (FEEDBACK_VIA as readonly string[]).includes(v)
+}
 export function isFeedbackStatus(v: unknown): v is FeedbackStatus {
   return typeof v === "string" && (FEEDBACK_STATUSES as readonly string[]).includes(v)
 }

@@ -2,8 +2,7 @@
 
 import { useEffect, useRef, useState } from "react"
 import { usePathname } from "next/navigation"
-import { X, Send, Loader2, Gem, RotateCcw, MessageSquarePlus } from "lucide-react"
-import { toast } from "sonner"
+import { X, Send, Loader2, Gem, RotateCcw } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { MimiCat } from "./MimiCat"
 import { isImmersivePracticeRoute } from "@/lib/immersive-route"
@@ -15,7 +14,6 @@ import {
 } from "@/lib/membership-benefits"
 import { BRAND } from "@/lib/brand"
 import { UpgradeCta } from "@/components/home/UpgradeCta"
-import { sourceFromPathname } from "@/lib/feedback"
 
 interface Message {
   role: "user" | "assistant"
@@ -76,12 +74,6 @@ export function AiChatWidget() {
   const [diamonds, setDiamonds] = useState<number | null>(null)
   const [quota, setQuota] = useState<ChatQuota | null>(null)
   const [showToast, setShowToast] = useState(false)
-
-  // 反馈表单（聊天内闭环）：不跳页面、预填最近一问一答
-  const [feedbackOpen, setFeedbackOpen] = useState(false)
-  const [feedbackText, setFeedbackText] = useState("")
-  const [feedbackCategory, setFeedbackCategory] = useState("suggestion")
-  const [submittingFeedback, setSubmittingFeedback] = useState(false)
 
   const bottomRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
@@ -150,7 +142,6 @@ export function AiChatWidget() {
     }
 
     setInput("")
-    setFeedbackOpen(false)
     const newMessages: Message[] = [...messages, { role: "user", content: userMsg }]
     setMessages(newMessages)
     setSending(true)
@@ -198,7 +189,7 @@ export function AiChatWidget() {
         // 区分「服务端没配 key / 上游挂了」与「网络问题」：两者用户能做的事不同
         const content =
           res.status === 503
-            ? "AI 服务暂时不可用，稍后再试即可；如果一直这样，可以在下方「提交反馈」里告诉我们。"
+            ? "AI 服务暂时不可用，稍后再试即可。"
             : res.status === 429
               ? "提问太频繁了，稍等片刻再试。"
               : (data?.error === "AI 服务未配置"
@@ -230,53 +221,8 @@ export function AiChatWidget() {
 
   function startNewChat() {
     setMessages([])
-    setFeedbackOpen(false)
     try { localStorage.removeItem(STORAGE_KEY) } catch { /* ignore */ }
     inputRef.current?.focus()
-  }
-
-  /** 打开反馈表单：预填最近一问一答（后端限制 500 字，这里先截好）。 */
-  function openFeedback() {
-    const lastUser = [...messages].reverse().find((m) => m.role === "user")?.content ?? ""
-    const lastBot = [...messages].reverse().find((m) => m.role === "assistant")?.content ?? ""
-    const draft = [
-      lastUser ? `【问题】${lastUser}` : "",
-      lastBot ? `【AI 回答】${lastBot}` : "",
-      "【补充】",
-    ].filter(Boolean).join("\n")
-    setFeedbackText(draft.slice(0, 480))
-    setFeedbackCategory("suggestion")
-    setFeedbackOpen(true)
-  }
-
-  async function submitFeedback() {
-    if (submittingFeedback) return
-    const content = feedbackText.trim()
-    if (!content) { toast.error("请填写反馈内容"); return }
-    setSubmittingFeedback(true)
-    try {
-      const res = await fetch("/api/feedback", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          category: feedbackCategory,
-          content: content.slice(0, 500),
-          source: sourceFromPathname(pathname),
-        }),
-      })
-      if (res.ok) {
-        toast.success("已提交，感谢反馈！我们会尽快处理 🙏")
-        setFeedbackOpen(false)
-        setFeedbackText("")
-      } else {
-        const data = await res.json().catch(() => null)
-        toast.error(data?.error ?? "提交失败，请稍后重试")
-      }
-    } catch {
-      toast.error("网络异常，请稍后再试")
-    } finally {
-      setSubmittingFeedback(false)
-    }
   }
 
   const chips = suggestedQuestions(pathname)
@@ -425,61 +371,7 @@ export function AiChatWidget() {
             <div ref={bottomRef} />
           </div>
 
-          {/* 反馈表单（聊天内闭环） */}
-          {feedbackOpen ? (
-            <div className="shrink-0 border-t border-border p-3 space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-medium text-foreground/80">提交反馈</span>
-                <button
-                  type="button"
-                  onClick={() => setFeedbackOpen(false)}
-                  className="text-[11px] text-muted-foreground hover:text-foreground"
-                >
-                  取消
-                </button>
-              </div>
-              <select
-                value={feedbackCategory}
-                onChange={(e) => setFeedbackCategory(e.target.value)}
-                className="w-full text-xs rounded-lg border border-border bg-background px-2 py-1.5"
-              >
-                <option value="bug">🐛 Bug 反馈</option>
-                <option value="feature">✨ 功能建议</option>
-                <option value="suggestion">💡 使用建议</option>
-                <option value="other">📝 其他</option>
-              </select>
-              <textarea
-                value={feedbackText}
-                onChange={(e) => setFeedbackText(e.target.value.slice(0, 500))}
-                rows={4}
-                className="w-full resize-none text-xs rounded-lg border border-border bg-background px-2 py-1.5 focus:outline-none"
-                placeholder="补充一下你遇到的问题…"
-              />
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] text-muted-foreground">{feedbackText.length}/500</span>
-                <button
-                  type="button"
-                  disabled={submittingFeedback || !feedbackText.trim()}
-                  onClick={() => void submitFeedback()}
-                  className="text-xs px-3 py-1.5 rounded-lg text-white disabled:opacity-40"
-                  style={{ background: "linear-gradient(135deg, #7c3aed, #a855f7)" }}
-                >
-                  {submittingFeedback ? "提交中…" : "提交"}
-                </button>
-              </div>
-            </div>
-          ) : (
-            <div className="shrink-0 px-3 pt-1">
-              <button
-                type="button"
-                onClick={openFeedback}
-                className="flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground transition-colors"
-              >
-                <MessageSquarePlus className="h-3 w-3" />
-                没解决？提交反馈（会带上这段对话）
-              </button>
-            </div>
-          )}
+          {/* 反馈不再放表单：小咪识别到反馈/建议时在服务端自动整理落库（via='ai'） */}
 
           {/* Input */}
           <div className="shrink-0 border-t border-border px-3 py-2 flex items-end gap-2">

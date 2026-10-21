@@ -92,6 +92,7 @@ export async function GET(request: Request) {
         userId: userFeedback.userId,
         category: userFeedback.category,
         source: userFeedback.source,
+        via: userFeedback.via,
         status: userFeedback.status,
         content: userFeedback.content,
         adminNote: userFeedback.adminNote,

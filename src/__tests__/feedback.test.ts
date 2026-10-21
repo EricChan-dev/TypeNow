@@ -14,9 +14,12 @@ import {
   FEEDBACK_SOURCES,
   FEEDBACK_STATUSES,
   FEEDBACK_STATUS_LABELS,
+  FEEDBACK_VIA,
+  FEEDBACK_VIA_LABELS,
   isFeedbackCategory,
   isFeedbackSource,
   isFeedbackStatus,
+  isFeedbackVia,
   sourceFromPathname,
 } from "@/lib/feedback"
 
@@ -36,6 +39,17 @@ describe("词汇表的完整性", () => {
 
   it("状态是四个且互不相同", () => {
     expect(new Set(FEEDBACK_STATUSES).size).toBe(4)
+  })
+
+  it("整理方式：user / ai 都有中文名（m04522 AI 小咪识别整理落库）", () => {
+    expect(FEEDBACK_VIA).toEqual(["user", "ai"])
+    for (const v of FEEDBACK_VIA) {
+      expect(FEEDBACK_VIA_LABELS[v]).toBeTruthy()
+      expect(isFeedbackVia(v)).toBe(true)
+    }
+    expect(isFeedbackVia("ai ")).toBe(false)
+    expect(isFeedbackVia("Ai")).toBe(false)
+    expect(isFeedbackVia(null)).toBe(false)
   })
 })
 

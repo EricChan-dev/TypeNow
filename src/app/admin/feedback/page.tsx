@@ -29,6 +29,8 @@ interface Row {
   userId: string
   category: FeedbackCategory
   source: string
+  /** 整理方式：'user' 用户手动提交；'ai' AI 小咪从对话识别整理落库 */
+  via: string
   status: FeedbackStatus
   content: string
   adminNote: string | null
@@ -159,13 +161,15 @@ export default function FeedbackPage() {
     {
       title: "来源",
       dataIndex: "source",
-      width: 110,
-      render: (v: string) =>
-        isFeedbackSource(v) ? (
-          <Text type="secondary">{FEEDBACK_SOURCE_LABELS[v]}</Text>
-        ) : (
-          <Text type="secondary">{v}</Text>
-        ),
+      width: 130,
+      render: (v: string, r: Row) => (
+        <Space size={4}>
+          <Text type="secondary">
+            {isFeedbackSource(v) ? FEEDBACK_SOURCE_LABELS[v] : v}
+          </Text>
+          {r.via === "ai" ? <Tag color="purple">AI整理</Tag> : null}
+        </Space>
+      ),
     },
     {
       title: "用户",
@@ -387,6 +391,7 @@ export default function FeedbackPage() {
               {isFeedbackSource(detail.source) ? (
                 <Tag>{FEEDBACK_SOURCE_LABELS[detail.source]}</Tag>
               ) : null}
+              {detail.via === "ai" ? <Tag color="purple">AI整理</Tag> : null}
               <Tag color={FEEDBACK_STATUS_COLORS[detail.status]}>
                 {FEEDBACK_STATUS_LABELS[detail.status]}
               </Tag>

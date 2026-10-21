@@ -2,7 +2,8 @@
  * AI 小咪「能答站内问题」这一轮改造的契约：
  *   · 站内手册按关键词检索（价格/额度全部来自事实源，不手写数字）；
  *   · 接口把手册与「用户此刻」注入系统提示，并在失败时退还免费次数；
- *   · 前端补齐建议问题、聊天内反馈、新对话、错误重试、额度显示；
+ *   · 前端补齐建议问题、新对话、错误重试、额度显示；反馈不再放表单 ——
+ *     小咪识别为反馈/建议时由服务端自动整理落库（via='ai'）；
  *   · 练习页（沉浸界面）通过「问小咪」按钮打开全局面板。
  */
 import { describe, it, expect } from "vitest"
@@ -102,7 +103,7 @@ describe("rate-limit：退还额度", () => {
   })
 })
 
-describe("聊天面板：建议问题 / 反馈 / 新对话 / 重试 / 额度", () => {
+describe("聊天面板：建议问题 / 新对话 / 重试 / 额度", () => {
   const widget = stripComments(read("src/components/layout/AiChatWidget.tsx"))
 
   it("空状态给按页面区分的建议问题", () => {
@@ -111,10 +112,19 @@ describe("聊天面板：建议问题 / 反馈 / 新对话 / 重试 / 额度", (
     expect(widget).toContain("/home/learn/")
   })
 
-  it("聊天内可直接提交反馈（带最近问答）", () => {
-    expect(widget).toContain('fetch("/api/feedback"')
-    expect(widget).toContain("【问题】")
-    expect(widget).toContain("sourceFromPathname")
+  it("不放反馈表单：识别为反馈/建议由服务端自动整理落库（m04522）", () => {
+    expect(widget).not.toContain("feedbackOpen")
+    expect(widget).not.toContain("提交反馈")
+    expect(widget).not.toContain("MessageSquarePlus")
+    expect(widget).not.toContain('fetch("/api/feedback"')
+  })
+
+  it("chat 路由带 AI 整理反馈落库：标记块截取 + via='ai'", () => {
+    const route = stripComments(read("src/app/api/chat/route.ts"))
+    expect(route).toContain("extractAiFeedback")
+    expect(route).toContain("【AI整理反馈】")
+    expect(route).toContain('via: "ai"')
+    expect(route).toContain("isFeedbackCategory")
   })
 
   it("有「新对话」与失败重试", () => {
