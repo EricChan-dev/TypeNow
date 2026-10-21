@@ -468,11 +468,12 @@ export function CourseDetailClient({ courseId }: { courseId: string }) {
                     <Info size={14} />
                   </Icon>
                   <span>免费账户每天可练 {FREE_PRACTICE_MINUTES_PER_DAY} 分钟（全站课程完整可用），</span>
-                  {/* 只陈述限制等于把用户晾在原地：这里直接把两个动作给出来 */}
+                  {/* 只陈述限制等于把用户晾在原地：动作直接给出。体验领取
+                      （2026-10-21 用户要求）不在这里放 —— 只留开通会员。 */}
                   <UpgradeCta
                     upgradeLabel="开通会员解锁全部内容"
-                    claimLabel="免费领 3 天体验会员"
                     join=""
+                    hideClaim
                   />
                 </p>
               )}

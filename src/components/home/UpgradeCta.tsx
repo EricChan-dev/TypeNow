@@ -14,6 +14,8 @@ import { TrialClaimButton } from "@/components/home/TrialClaimButton"
  *   · 还没领过体验会员 → 「免费领 3 天体验会员」（点了直接领，不用先跳会员页）
  *   · 已领过 / 已是会员  → 只给「开通会员」，不重复推体验
  *   · 已是付费/合伙人     → 整个不渲染（不给已付费用户看广告）
+ *   · 例外：课程详情传 `hideClaim` —— 用户要求（2026-10-21）那里不放体验领取，
+ *     只留「开通会员」（免费时长文案已足以说明限制，体验领取保留在练习页等场景）
  *
  * 状态来自 /api/auth/me 的共享单例（lib/trial-status-client）：全站只请求一次，
  * 领取成功后所有引导同时让位。
@@ -28,6 +30,7 @@ export function UpgradeCta({
   claimLabel = "免费领 3 天体验会员",
   upgradeLabel = "开通会员",
   join = "·",
+  hideClaim = false,
 }: {
   className?: string
   claimClassName?: string
@@ -36,6 +39,8 @@ export function UpgradeCta({
   upgradeLabel?: string
   /** 两个动作之间的分隔符（不想要可以传空字符串） */
   join?: string
+  /** 不渲染「免费领 3 天体验会员」——只给「开通会员」（课程详情，2026-10-21 用户要求） */
+  hideClaim?: boolean
 }) {
   const status = useTrialStatus()
   // 状态未知时不渲染：先渲染「开通会员」再变成「免费领」会闪一下，
@@ -46,7 +51,7 @@ export function UpgradeCta({
 
   return (
     <span className={cn("inline-flex flex-wrap items-center gap-x-1.5 gap-y-1", className)}>
-      {status.trialAvailable && (
+      {status.trialAvailable && !hideClaim && (
         <>
           <TrialClaimButton
             className={cn("font-semibold", actionClass, claimClassName)}

@@ -33,6 +33,30 @@ describe("UpgradeCta：免责限制旁的统一引导", () => {
   })
 })
 
+describe("课程详情不放体验领取（2026-10-21 用户要求）", () => {
+  const cta = stripComments(read("src/components/home/UpgradeCta.tsx"))
+
+  it("UpgradeCta 支持 hideClaim：trialAvailable 时也不渲染领取", () => {
+    expect(cta).toMatch(/status\.trialAvailable && !hideClaim/)
+  })
+
+  it("课程详情调用传了 hideClaim（只留开通会员）", () => {
+    const src = stripComments(read("src/components/home/courses/CourseDetailClient.tsx"))
+    expect(src).toMatch(/<UpgradeCta[\s\S]*?hideClaim/)
+  })
+
+  it("其余四处不受影响（不传 hideClaim，体验领取保留）", () => {
+    for (const file of [
+      "src/components/home/learn/SentenceExplainPanel.tsx",
+      "src/components/home/learn/InlineSpeakingBar.tsx",
+      "src/components/home/learn/SpeakingPractice.tsx",
+      "src/components/layout/AiChatWidget.tsx",
+    ]) {
+      expect(stripComments(read(file))).not.toContain("hideClaim")
+    }
+  })
+})
+
 describe("五处免费额度提示都挂上了引导", () => {
   const cases: Array<[string, string]> = [
     ["课程详情 · 试学提示", "src/components/home/courses/CourseDetailClient.tsx"],
