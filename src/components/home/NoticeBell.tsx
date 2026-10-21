@@ -1,9 +1,11 @@
 "use client"
 
 import { useCallback, useEffect, useRef, useState } from "react"
+import { createPortal } from "react-dom"
 import Link from "next/link"
 import { Bell } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { panelPosition } from "@/lib/popover-position"
 
 /**
  * 站内通知铃铛。
@@ -18,6 +20,12 @@ import { cn } from "@/lib/utils"
  *      否则每个标签页每 60 秒一次请求；
  *   ③ 点开面板即全部已读（通知都是"看过就够了"的水钱/关系事件，
  *      逐条已读只会增加操作成本）。
+ *
+ * ⚠️ 面板必须 **portal 到 body**，不能用 `absolute` 挂在铃铛下：
+ *   铃铛在侧边栏底部，而 `.ref-sidebar` 是 `width:200px; overflow:hidden`，
+ *   300px 宽的面板会被侧栏裁掉右半边；同时侧栏自己 z-index:30 形成层叠上下文，
+ *   面板里的 z-50 只在内部生效，弹窗（同为 z-50、挂在 body）会盖在它上面。
+ *   这两条合起来就是用户反馈的「点开通知被遮挡」。portal + fixed 定位可以同时绕开。
  */
 
 interface Notice {
@@ -31,12 +39,35 @@ interface Notice {
 }
 
 const POLL_MS = 60_000
+/** 面板与锚点的间距，以及视口安全边距 */
+const PANEL_GAP = 8
+const VIEWPORT_PAD = 8
+/** 面板宽度：侧栏只有 200px，所以它一定是「溢出」到内容区上的，必须 portal */
+const PANEL_WIDTH = 300
+
+type PanelPosition = { left: number; top?: number; bottom?: number }
 
 export function NoticeBell({ placement = "up" }: { placement?: "up" | "down" }) {
   const [open, setOpen] = useState(false)
   const [data, setData] = useState<Notice[]>([])
   const [unread, setUnread] = useState(0)
+  /** 面板相对视口的位置（portal 后不能用 CSS 相对锚点定位） */
+  const [pos, setPos] = useState<PanelPosition | null>(null)
   const rootRef = useRef<HTMLDivElement>(null)
+  const panelRef = useRef<HTMLDivElement>(null)
+
+  /** 按铃铛的实时矩形算面板位置；夹取逻辑在 lib/popover-position（有单测） */
+  const place = useCallback(() => {
+    const anchor = rootRef.current
+    if (!anchor || typeof window === "undefined") return
+    setPos(
+      panelPosition(
+        anchor.getBoundingClientRect(),
+        { width: window.innerWidth, height: window.innerHeight },
+        { width: PANEL_WIDTH, placement, gap: PANEL_GAP, pad: VIEWPORT_PAD },
+      ),
+    )
+  }, [placement])
 
   /**
    * 拉取通知。用 promise 链而不是 `async` + 直接调用：
@@ -74,18 +105,34 @@ export function NoticeBell({ placement = "up" }: { placement?: "up" | "down" }) 
     }
   }, [load])
 
-  // 点外面收起
+  // 点外面收起。面板已经 portal 出去，不在 rootRef 里，必须单独判一次
   useEffect(() => {
     if (!open) return
     const onClick = (e: MouseEvent) => {
-      if (!rootRef.current?.contains(e.target as Node)) setOpen(false)
+      const node = e.target as Node
+      if (rootRef.current?.contains(node)) return
+      if (panelRef.current?.contains(node)) return
+      setOpen(false)
     }
     document.addEventListener("mousedown", onClick)
     return () => document.removeEventListener("mousedown", onClick)
   }, [open])
 
+  // 打开期间跟随滚动/缩放重新定位（capture 才能吃到内部滚动容器的事件）
+  useEffect(() => {
+    if (!open) return
+    const onMove = () => place()
+    window.addEventListener("resize", onMove)
+    window.addEventListener("scroll", onMove, true)
+    return () => {
+      window.removeEventListener("resize", onMove)
+      window.removeEventListener("scroll", onMove, true)
+    }
+  }, [open, place])
+
   const toggle = async () => {
     const next = !open
+    if (next) place()
     setOpen(next)
     if (next && unread > 0) {
       // ③ 打开即已读
@@ -115,15 +162,28 @@ export function NoticeBell({ placement = "up" }: { placement?: "up" | "down" }) 
         )}
       </button>
 
-      {open && (
-        <div
-          className={cn(
-            "absolute left-0 z-50 w-[300px] max-h-[420px] overflow-y-auto rounded-2xl border border-border bg-card shadow-2xl p-2",
-            // up（默认）：侧边栏/抽屉里铃铛在屏幕下部，弹层向上开；
-            // down：手机端「我的」抽屉头部在屏幕顶部，必须向下开否则被视口裁掉。
-            placement === "up" ? "bottom-12" : "top-12",
-          )}
-        >
+      {/*
+        面板 portal 到 body：
+        · 侧边栏 `overflow:hidden`（200px 宽）会把 300px 的面板裁掉右半边；
+        · 侧栏 z-index:30 自成层叠上下文，面板里的 z-50 压不过挂在 body 上的弹窗。
+        fixed + 视口坐标（pos 由 place() 按铃铛矩形算出，clamp 在视口内）同时解决两条。
+      */}
+      {open &&
+        pos &&
+        createPortal(
+          <div
+            ref={panelRef}
+            role="dialog"
+            aria-label="通知"
+            style={{
+              position: "fixed",
+              left: pos.left,
+              top: pos.top,
+              bottom: pos.bottom,
+              width: PANEL_WIDTH,
+            }}
+            className="z-50 max-h-[420px] overflow-y-auto rounded-2xl border border-border bg-card p-2 shadow-2xl"
+          >
           <div className="px-2 py-1.5 text-[11px] uppercase tracking-wider text-muted-foreground/70 font-semibold">
             通知
           </div>
@@ -171,8 +231,9 @@ export function NoticeBell({ placement = "up" }: { placement?: "up" | "down" }) 
               })}
             </div>
           )}
-        </div>
-      )}
+          </div>,
+          document.body,
+        )}
     </div>
   )
 }

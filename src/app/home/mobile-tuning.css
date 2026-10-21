@@ -1,0 +1,286 @@
+/* ══════════════════════════════════════════════════════════════════════════
+   移动端密度调整（≤768px）—— 「不是老年机大号字，是一屏放得下」
+   ──────────────────────────────────────────────────────────────────────────
+   用户反馈（2026-11）：手机上首页像「老年机大号字体」，课程卡一行只放得下一张、
+   我的课程顶部统计被挤成 3×2、推广中心靠换行硬塞。
+
+   处理原则（改这个文件之前先读）：
+     1. **只缩不改结构**：桌面版式一个像素都别动，所有规则都在 @media 里；
+     2. **优先缩字号/内距/图标**，不要靠折行、换列去"适配"—— 折行正是用户反感的那件事；
+     3. 单位用 px 而不是 rem：首页的尺寸本来就混用 px 与行内样式，rem 换算会漂。
+
+   覆盖范围：`.home-ref`（首页内容）、`.store-market-page`（课程广场 / 我的课程 /
+   教材同步共用同一份生成样式）、`.home-ref-shell` 下的外壳级元素。
+   推广中心是 Tailwind 写的，那里的缩小直接写在组件里（PartnerDashboard）。
+   ══════════════════════════════════════════════════════════════════════════ */
+
+@media (max-width: 768px) {
+  /* ── 卡片与区块：内距收紧一档 ─────────────────────────────────────────── */
+  .home-ref .ref-bgwhite {
+    padding: 14px;
+    margin-bottom: 10px;
+    border-radius: 10px;
+  }
+
+  .home-ref .ref-title {
+    margin-bottom: 12px;
+  }
+
+  .home-ref .ref-title h2 {
+    font-size: 16px;
+  }
+
+  .home-ref .ref-title .textRight button {
+    font-size: 12px;
+  }
+
+  /* ── 学习数据四格（.parame）：37px 的数字是「老年机感」的主要来源 ─────── */
+  .home-ref .parame ul {
+    gap: 8px;
+  }
+
+  .home-ref .parame li {
+    padding: 12px 10px;
+    border-radius: 8px;
+  }
+
+  .home-ref .parame li span {
+    font-size: 11.5px;
+  }
+
+  .home-ref .parame li p b {
+    font-size: 22px;
+    padding: 2px 0;
+  }
+
+  .home-ref .parame li p b em {
+    font-size: 11px;
+    margin-left: 4px;
+  }
+
+  /* ── 千小时进度：标题 34px / 百分比 48px，手机上要砍一半 ───────────────── */
+  .home-ref .hours-title {
+    font-size: 18px;
+    letter-spacing: 0;
+  }
+
+  .home-ref .hours-subtitle {
+    font-size: 12px;
+    margin-top: 0;
+  }
+
+  .home-ref .hours-right {
+    width: auto;
+    text-align: left;
+  }
+
+  .home-ref .hours-percent {
+    margin-bottom: 6px;
+  }
+
+  .home-ref .percent-num {
+    font-size: 30px;
+  }
+
+  .home-ref .percent-sign {
+    font-size: 14px;
+    margin-right: 3px;
+  }
+
+  /* ── 错题统计：44px / 42px 的大字块 ───────────────────────────────────── */
+  .home-ref .progress b {
+    font-size: 26px;
+    margin: 10px auto 12px;
+    padding: 12px 0;
+  }
+
+  .home-ref .progress b svg {
+    width: 28px;
+    height: 28px;
+  }
+
+  .home-ref .progress b small {
+    font-size: 12px;
+    margin-left: 10px;
+  }
+
+  .home-ref .progress b small strong {
+    font-size: 24px;
+  }
+
+  .home-ref .progress button {
+    line-height: 42px;
+    font-size: 14px;
+  }
+
+  .home-ref .progress3 .empty-tip svg {
+    width: 32px;
+    height: 32px;
+    font-size: 32px;
+  }
+
+  .home-ref .progress3 .empty-tip span {
+    font-size: 12px;
+  }
+
+  /* ── 词汇学习：环 80px → 64px，数字与标签各降一档 ─────────────────────── */
+  .home-ref .vocab-stats .mastery-ring {
+    width: 64px;
+  }
+
+  .home-ref .vocab-stats .mastery-ring .ring-value {
+    font-size: 15px;
+  }
+
+  .home-ref .vocab-stats .mastery-ring .ring-label {
+    font-size: 9px;
+  }
+
+  .home-ref .vocab-stats .stat-item {
+    padding: 6px 4px;
+  }
+
+  .home-ref .vocab-stats .stat-num {
+    font-size: 15px;
+  }
+
+  .home-ref .vocab-stats .stat-txt {
+    font-size: 10px;
+  }
+
+  /* ── 会员卡：头像/昵称/图标同步收一档 ─────────────────────────────────── */
+  .home-ref .membership-status-card.compact {
+    padding: 12px;
+  }
+
+  .home-ref .user-name {
+    font-size: 15px;
+  }
+
+  .home-ref .action-icon svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  .home-ref .benefit-value {
+    font-size: 15px;
+  }
+
+  .home-ref .benefit-label {
+    font-size: 11px;
+  }
+
+  /* ── 课程卡：一行两张（auto-fill 的 270px 下限在 375px 屏只剩一列）────── */
+  .home-ref-shell .store-market-page .TypeList ul {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .home-ref-shell .store-market-page .market-course-card .market-card-info {
+    padding: 6px 8px 8px;
+  }
+
+  .home-ref-shell .store-market-page .TypeList li.market-course-card .market-card-info h6 {
+    font-size: 13px;
+    line-height: 17px;
+    margin: 2px 0 0;
+  }
+
+  .home-ref-shell .store-market-page .TypeList li.market-course-card .market-card-footer {
+    gap: 4px;
+  }
+
+  .home-ref-shell .store-market-page .TypeList li.market-course-card .market-card-footer .count {
+    font-size: 10px;
+  }
+
+  .home-ref-shell .store-market-page .TypeList li.market-course-card .market-card-footer .count i {
+    font-size: 11px;
+  }
+
+  /* 列表页头部的胶囊按钮 / 提示条：手机上别折行，整体缩小 */
+  .home-ref-shell .store-market-page .kefu-btn,
+  .home-ref .kefu-btn {
+    font-size: 12.5px;
+    padding: 6px 12px;
+    white-space: nowrap;
+  }
+
+  .home-ref-shell .store-market-page .modern-tip-card,
+  .home-ref .modern-tip-card {
+    font-size: 12.5px;
+    padding: 10px 12px;
+  }
+
+  .home-ref-shell .store-market-page .modern-tip-card strong,
+  .home-ref .modern-tip-card strong {
+    font-size: 13px;
+  }
+
+  /* 搜索框与筛选条：整体缩一档，避免独占两行 */
+  .home-ref-shell .store-market-page .modern-search-input,
+  .home-ref .modern-search-input {
+    height: 36px;
+    font-size: 13px;
+  }
+
+  /* ── 页面级标题（广场/我的课程/复习等共用 .ref-title 之外的 h1/h2）──────── */
+  .home-ref .page-title,
+  .home-ref-shell .store-market-page .page-title {
+    font-size: 18px;
+  }
+
+  /* ── 其余 16~20px 的小节标题/日期数字：各降一档 ───────────────────────── */
+  .home-ref h5 {
+    font-size: 14px;
+  }
+
+  .home-ref .cs-text h3 {
+    font-size: 14px;
+  }
+
+  .home-ref .calendar .Date em {
+    font-size: 16px;
+  }
+
+  .home-ref .user-info-compact .user-name {
+    font-size: 15px;
+  }
+
+  /* ── 图标：卡片里那些 24px（h-6 w-6）的 lucide 图标统一压到 20px ─────────
+     只给 max-* 兜底：本来就 14~16px 的小图标不受影响，不会越缩越小。
+     趋势图/进度环用的是手写 svg（无 .lucide 类），不会被误伤。 */
+  .home-ref .ref-bgwhite svg.lucide,
+  .home-ref-shell .store-market-page svg.lucide {
+    max-width: 20px;
+    max-height: 20px;
+  }
+}
+
+/* ── 超窄屏（≤400）：再收一档 ───────────────────────────────────────────── */
+@media (max-width: 400px) {
+  .home-ref .ref-bgwhite {
+    padding: 12px;
+  }
+
+  .home-ref .parame li p b {
+    font-size: 19px;
+  }
+
+  .home-ref .hours-title {
+    font-size: 16px;
+  }
+
+  .home-ref .percent-num {
+    font-size: 26px;
+  }
+
+  .home-ref-shell .store-market-page .TypeList ul {
+    gap: 8px;
+  }
+
+  .home-ref-shell .store-market-page .TypeList li.market-course-card .market-card-info h6 {
+    font-size: 12px;
+    line-height: 16px;
+  }
+}

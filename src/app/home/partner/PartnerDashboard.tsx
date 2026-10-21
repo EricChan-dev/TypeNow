@@ -308,11 +308,11 @@ export default function PartnerDashboard() {
     <div className="min-h-full text-foreground pb-20">
       <canvas ref={canvasRef} className="hidden" />
 
-      <div className="max-w-lg mx-auto px-4 pt-8 flex flex-col gap-6">
-        <div className="text-2xl font-bold">推广中心</div>
+      <div className="max-w-lg mx-auto px-3 pt-5 flex flex-col gap-4 sm:px-4 sm:pt-8 sm:gap-6">
+        <div className="text-xl font-bold sm:text-2xl">推广中心</div>
 
         {/* Stats */}
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-2 gap-2 sm:gap-3">
           <StatCard label="累计佣金" value={fmt(data.totalEarned)} onClick={() => setDetailPanel("commissions")} clickable />
           {/* 有退款回扣时，"可提现"要给真正能拿到手的数，否则用户按毛利去提会被扣 */}
           <StatCard
@@ -338,18 +338,18 @@ export default function PartnerDashboard() {
               <button
                 key={key}
                 onClick={() => setTab(key)}
-                className={`flex-1 py-3 text-sm font-medium transition-colors ${tab === key ? "text-foreground border-b-2 border-foreground" : "text-muted-foreground"}`}
+                className={`flex-1 py-2.5 text-[13px] font-medium transition-colors sm:py-3 sm:text-sm ${tab === key ? "text-foreground border-b-2 border-foreground" : "text-muted-foreground"}`}
               >
                 {label}
               </button>
             ))}
           </div>
 
-          <div className="p-4">
+          <div className="p-3 sm:p-4">
             {tab === "link" && (
               <div className="flex flex-col gap-3">
-                <div className="bg-muted/60 rounded-xl p-3 text-sm text-foreground/70 font-mono break-all">{inviteLink}</div>
-                <button onClick={copyLink} className="w-full py-3 rounded-xl bg-foreground text-background font-medium text-sm hover:bg-foreground/90 transition-colors">
+                <div className="bg-muted/60 rounded-xl p-2.5 text-[12.5px] text-foreground/70 font-mono break-all sm:p-3 sm:text-sm">{inviteLink}</div>
+                <button onClick={copyLink} className="w-full py-2.5 rounded-xl bg-foreground text-background font-medium text-[13px] hover:bg-foreground/90 transition-colors sm:py-3 sm:text-sm">
                   复制邀请链接
                 </button>
                 <div className="text-xs text-muted-foreground/70 text-center">邀请码：{data.inviteCode}</div>
@@ -734,12 +734,12 @@ export default function PartnerDashboard() {
 function StatCard({ label, value, sub, accent, onClick, clickable }: { label: string; value: string; sub?: string; accent?: boolean; onClick?: () => void; clickable?: boolean }) {
   const Comp = clickable ? "button" : "div"
   return (
-    <Comp onClick={onClick} className={`bg-muted/40 border border-border rounded-2xl p-4 text-left ${clickable ? "hover:bg-muted/60 transition-colors active:scale-[0.98]" : ""}`}>
+    <Comp onClick={onClick} className={`bg-muted/40 border border-border rounded-2xl p-3 text-left sm:p-4 ${clickable ? "hover:bg-muted/60 transition-colors active:scale-[0.98]" : ""}`}>
       <div className="flex items-center justify-between">
         <div className="text-xs text-muted-foreground mb-1">{label}</div>
         {clickable && <ChevronRight className="h-3.5 w-3.5 text-muted-foreground/50" />}
       </div>
-      <div className={`text-xl font-bold ${accent ? "text-emerald-400" : "text-foreground"}`}>{value}</div>
+      <div className={`text-lg font-bold sm:text-xl ${accent ? "text-emerald-400" : "text-foreground"}`}>{value}</div>
       {sub && <div className="text-xs text-muted-foreground/70 mt-0.5">{sub}</div>}
     </Comp>
   )
@@ -747,8 +747,8 @@ function StatCard({ label, value, sub, accent, onClick, clickable }: { label: st
 
 function MiniStat({ label, value, accent, hint }: { label: string; value: number; accent?: boolean; hint?: string }) {
   return (
-    <div className="bg-muted/40 border border-border rounded-xl p-3 text-center">
-      <div className={`text-xl font-bold ${accent ? "text-emerald-400" : "text-foreground"}`}>{value}</div>
+    <div className="bg-muted/40 border border-border rounded-xl p-2.5 text-center sm:p-3">
+      <div className={`text-lg font-bold sm:text-xl ${accent ? "text-emerald-400" : "text-foreground"}`}>{value}</div>
       <div className="text-[11px] text-muted-foreground mt-0.5">{label}</div>
       {hint && <div className="text-[10px] text-muted-foreground/50">{hint}</div>}
     </div>

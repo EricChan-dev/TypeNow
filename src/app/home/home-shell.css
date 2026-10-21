@@ -100,7 +100,11 @@
   /* m00699：flex 列布局里 cross-axis 理论上会 stretch 撑满，但显式 width:100%
      才能保证 justify-content:center 一定有可居中的空间（用户反馈仍未居中）。 */
   width: 100%;
-  margin: 4px 0 0;
+  /* 2026-11 用户反馈：logo 离第一个菜单项（首页）太近。
+     原值 `4px 0 0` → 实测间距只有 6px（全靠 .ref-nav ul 的 margin-top）。
+     现在 logo 底部留 20px：注意它与 ul 的 6px margin-top 会**折叠**，
+     实际渲染 20px（不是 26px），比原来宽了 3 倍多；顶部仍 4px 不动。 */
+  margin: 4px 0 20px;
   line-height: 44px;
   /* m00630：桌面侧栏 logo 水平居中 —— 此前只有移动端抽屉（下方媒体查询）居中，
      桌面一直顶左，用户反馈"logo 没有居中"。写法与移动端规则同款；
@@ -575,6 +579,8 @@
   }
 
   .home-ref-shell .ref-logo {
+    /* 移动端抽屉保持原值：这里 logo 下面还压着一个 .ref-mobile-toggle，
+       调大只会把这颗按钮推离 logo，与「logo 离首页太近」不是同一件事。 */
     margin: 12px 0 8px;
     height: 48px;
     display: flex;

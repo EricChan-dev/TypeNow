@@ -56,10 +56,13 @@ function humanizeSeconds(total: number): string {
  */
 function StatCard({
   label,
+  title,
   value,
   tone,
 }: {
   label: string
+  /** 完整标签（手机上一行 6 格时显示缩写，悬停可看全称） */
+  title?: string
   value: string | number
   /** 数字的颜色倾向；缺省用前景色 */
   tone?: "emerald" | "sky" | "violet" | "amber"
@@ -75,9 +78,11 @@ function StatCard({
             ? "text-amber-600 dark:text-amber-400"
             : "text-foreground"
   return (
-    <div className="rounded-xl border border-border bg-card p-3">
-      <p className="text-[11px] leading-tight text-muted-foreground">{label}</p>
-      <p className={cn("mt-1 text-xl font-semibold leading-tight", toneClass)}>{value}</p>
+    <div className="rounded-lg border border-border bg-card p-2 sm:rounded-xl sm:p-3" title={title}>
+      <p className="truncate text-[9.5px] leading-tight text-muted-foreground sm:text-[11px]">{label}</p>
+      <p className={cn("mt-0.5 truncate text-[14px] font-semibold leading-tight sm:mt-1 sm:text-xl", toneClass)}>
+        {value}
+      </p>
     </div>
   )
 }
@@ -335,12 +340,13 @@ export function MyCoursesClient() {
 
         {/* ── 学习情况统计条：不随搜索/筛选变化（口径见 mine 路由注释）── */}
         {summary && (
-          <div className="mb-4 grid grid-cols-3 gap-2 sm:grid-cols-6">
+          // 手机上一行 6 格：3×2 会占掉两行高度，用户要的是「一行看完」
+          <div className="mb-4 grid grid-cols-6 gap-1 sm:gap-2">
             <StatCard label="我的课程" value={summary.totalCourses} />
             <StatCard label="总课节数" value={summary.totalLessons} />
-            <StatCard label="已完成课节" value={summary.completedLessons} tone="emerald" />
-            <StatCard label="学习中课程" value={summary.activeCourses} tone="sky" />
-            <StatCard label="今日练习课程" value={summary.todayCourses} tone="violet" />
+            <StatCard label="已完成" title="已完成课节" value={summary.completedLessons} tone="emerald" />
+            <StatCard label="学习中" title="学习中课程" value={summary.activeCourses} tone="sky" />
+            <StatCard label="今日课程" title="今日练习课程" value={summary.todayCourses} tone="violet" />
             <StatCard label="今日时长" value={humanizeSeconds(summary.todaySeconds)} tone="amber" />
           </div>
         )}
