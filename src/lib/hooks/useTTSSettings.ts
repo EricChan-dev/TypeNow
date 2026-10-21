@@ -273,16 +273,46 @@ export function stopSpeaking(): void {
 
 let cachedVoices: SpeechSynthesisVoice[] = []
 
+/**
+ * 取 `window.speechSynthesis`，拿不到就返回 null。
+ *
+ * **Web Speech API 不是所有浏览器都有。**小米15（HyperOS / 部分国产 WebView）
+ * 上 `window.speechSynthesis` 直接是 `undefined`，而 `speechSynthesis` 本身是
+ * `window` 上的**读访问器**：对 undefined 取属性会抛
+ * `TypeError: Cannot read properties of undefined (reading 'getVoices')`，
+ * 这个异常落在 effect 里就把整张练习页交给 error boundary 接管 ——
+ * 用户看到的就是「页面报错」，而且只在真机上出现（桌面 Chrome 永远有）。
+ *
+ * 所以本模块对它的每一次访问都必须先过这里，不能再写裸的
+ * `window.speechSynthesis.xxx`。
+ */
+function getSynth(): SpeechSynthesis | null {
+  if (typeof window === "undefined") return null
+  return window.speechSynthesis ?? null
+}
+
+/** 当前环境是否支持系统语音（不含有道）。 */
+export function isBrowserTtsSupported(): boolean {
+  return getSynth() !== null
+}
+
 function speakWithBrowser(
   text: string,
   opts: { voice: string; rate: number; volume: number },
   seq: number,
-) {
+): boolean {
   // 「播完」的 deferred 必须**同步**建好：调用方 `await globalSpeak()` 拿到 true
   // 之后立刻 `await waitForSpeechEnd()`，而下面的 rAF 还没执行 —— 建晚了就会
   // 拿到「当前没有朗读」的空 promise，`speakingWordIndex` 会立刻被清掉。
   beginPlayback()
-  const synth = window.speechSynthesis
+  const synth = getSynth()
+  if (!synth) {
+    // 没有系统语音：不要留下一个永远不 resolve 的播放态（那会让「等播完」
+    // 的调用方挂死），同步收尾并如实回报失败。
+    setSpeaking(false)
+    resolveEnd()
+    return false
+  }
   const u = new SpeechSynthesisUtterance(text)
   u.lang = "en-GB"
   u.rate = opts.rate
@@ -312,6 +342,9 @@ function speakWithBrowser(
     u.onerror = done
     synth.speak(u)
   })
+  // 同步返回：speak 被排进 rAF 了，此处只能回报「已发起」。系统语音没有可靠的
+  // 成功信号（见上面 done 的注释），所以与改动前保持一致，按成功处理。
+  return true
 }
 
 /**
@@ -377,6 +410,9 @@ export async function globalSpeak(
   }
 
   if (source === "browser") {
+    // 用户可能显式选了「系统语音」，但这台设备根本没有 speechSynthesis
+    // （小米15 等）。这时如实回报 false，让调用方去提示，而不是谎称成功。
+    if (!isBrowserTtsSupported()) return false
     let playedAny = false
     for (let i = 0; i < count; i++) {
       if (!(await gapBefore(i))) return false
@@ -465,6 +501,9 @@ export async function globalSpeak(
     // 打字应用宁可退回系统语音，也要让用户听到发音。降级必须留下痕迹。
     if (mySeq !== speakSeq) return false
     console.warn("[TTS] 有道语音不可用，已降级到系统语音:", err)
+    // 降级目标本身可能不存在（小米15 无 speechSynthesis）：那就不能谎报成功，
+    // 否则调用方不会提示「点一下开启发音」，用户面对的是彻底无声且无解释。
+    if (!isBrowserTtsSupported()) return false
     browserFallback()
     return true
   }
@@ -480,15 +519,20 @@ export function useTTSSettings() {
   }, [])
 
   useEffect(() => {
-    if (typeof window === "undefined") return
+    // 这里就是小米15 上报错的那一行：`window.speechSynthesis` 在没有 Web Speech
+    // API 的设备上是 undefined，直接 `.getVoices()` 会抛 TypeError，异常从 effect
+    // 冒出去 → 整个练习页被 error boundary 接管（用户看到「页面报错」）。
+    // 拿不到就当作「没有系统音色」，静默跳过，不注册 voiceschanged 监听。
+    const synth = getSynth()
+    if (!synth) return
     const update = () => {
-      const v = window.speechSynthesis.getVoices()
+      const v = synth.getVoices()
       cachedVoices = v
       setBrowserVoices(v)
     }
     update()
-    window.speechSynthesis.addEventListener("voiceschanged", update)
-    return () => window.speechSynthesis.removeEventListener("voiceschanged", update)
+    synth.addEventListener("voiceschanged", update)
+    return () => synth.removeEventListener("voiceschanged", update)
   }, [])
 
   const ALLOWED_VOICES = [
