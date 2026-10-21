@@ -11,7 +11,7 @@ import {
   MessageCircle, MessageSquarePlus,
   CalendarDays, Plus, Settings, Crown, LogOut,
   Headphones, Mic, BookOpen, BookText, BookMarked,
-  ArrowRight, TrendingUp, Share2, MonitorSmartphone,
+  ArrowRight, TrendingUp, Share2, MonitorSmartphone, Users,
 } from "lucide-react"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
@@ -23,11 +23,12 @@ import { ContactModal } from "@/components/auth/ContactModal"
 import { FeedbackModal } from "@/components/home/FeedbackModal"
 import { AddToDesktopModal } from "@/components/home/AddToDesktopModal"
 import { MembershipInfoModal } from "@/components/home/MembershipInfoModal"
+import { InviteRecordsModal } from "@/components/home/InviteRecordsModal"
 import { PracticeTrendChart } from "@/components/home/PracticeTrendChart"
 import { signOutAction } from "@/app/actions/auth"
 import { toShanghaiDateStr } from "@/lib/practice-stats"
 import { CHECK_IN_GOAL_DEFAULT } from "@/lib/coins"
-import { INVITE_REGISTER_DAYS } from "@/lib/invite-rules"
+import { INVITE_REGISTER_DAYS, INVITE_REGISTER_INVITER_DAYS } from "@/lib/invite-rules"
 import { BRAND } from "@/lib/brand"
 import { TRIAL_DAYS } from "@/lib/trial-days"
 import type { MemberTier } from "@/lib/pricing"
@@ -284,6 +285,9 @@ function ShareCard() {
   const [inviteCode, setInviteCode] = useState<string | null>(null)
   const [copying, setCopying] = useState(false)
   const [copied, setCopied] = useState(false)
+  // 「邀请记录」弹窗（2026-10-21 用户提问后补的入口）：普通用户此前只有复制链接卡，
+  // 邀请了谁、攒了多少天全无处可看 —— 站内通知还把人往合伙人页引。
+  const [recordsOpen, setRecordsOpen] = useState(false)
 
   useEffect(() => {
     let alive = true
@@ -337,8 +341,17 @@ function ShareCard() {
         <div style={{ flex: 1, minWidth: 200 }}>
           <p style={{ fontSize: 14, fontWeight: 600, color: "#475569", margin: 0 }}>邀请好友一起学英语</p>
           <p style={{ fontSize: 12, color: "#94a3b8", margin: "4px 0 0", lineHeight: 1.5 }}>
-            复制你的专属链接发给好友，TA 注册立得 {INVITE_REGISTER_DAYS} 天体验会员
+            复制你的专属链接发给好友，TA 注册立得 {INVITE_REGISTER_DAYS} 天体验会员，你得 {INVITE_REGISTER_INVITER_DAYS} 天
           </p>
+          <button
+            type="button"
+            onClick={() => setRecordsOpen(true)}
+            className="mt-1.5 inline-flex items-center gap-0.5 text-xs font-medium text-blue-600 hover:text-blue-700 transition-colors"
+          >
+            <Users className="h-3.5 w-3.5" />
+            邀请记录
+            <ChevronRight className="h-3.5 w-3.5" />
+          </button>
         </div>
         <button
           type="button"
@@ -356,6 +369,9 @@ function ShareCard() {
           {copied ? "已复制" : "复制分享链接"}
         </button>
       </div>
+      {/* portal 到 body：分享卡在 .anim-card（transform 动画）内，就地渲染会被
+          低层级层叠上下文压住（CheckoutModal 层级 bug 同款陷阱）。 */}
+      <InviteRecordsModal open={recordsOpen} onClose={() => setRecordsOpen(false)} />
     </div>
   )
 }
