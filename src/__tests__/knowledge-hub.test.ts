@@ -225,10 +225,11 @@ describe("生成脚本只产草稿", () => {
 })
 
 describe("导航与迁移", () => {
-  it("④ 查与记组含知识库，且排在音标之前", () => {
+  it("知识库在④ 查与记组；音标 / 16 时态不设导航入口（只从知识库频道进）", () => {
     const items = NAV_GROUPS.flat().map((i) => i.key)
     expect(items).toContain("/home/knowledge")
-    expect(items.indexOf("/home/knowledge")).toBeLessThan(items.indexOf("/home/phonetics"))
+    expect(items).not.toContain("/home/phonetics")
+    expect(items).not.toContain("/home/tenses")
   })
 
   it("知识库入口指向真实存在的页面", () => {

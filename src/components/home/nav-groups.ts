@@ -1,7 +1,7 @@
 import {
   LayoutDashboard, BookOpen, ShoppingBag, GraduationCap,
   BookText, BookMarked, Search, FileText,
-  Crown, TrendingUp, AudioLines, CalendarClock,
+  Crown, TrendingUp,
   ListChecks, Library, Trophy,
 } from "lucide-react"
 
@@ -57,6 +57,18 @@ import {
  *
  * 若以后要再藏起来，回退对应那一段即可（路由与测试的"隐藏≠删除"约束见
  * hidden-features.test.ts）；动态广场 / 指法跟打仍保持隐藏。
+ *
+ * ── 2026-10-21：摘除「音标」「16 时态」侧边栏入口 ─────────────────────────
+ *
+ * 用户要求：这两个工具只从知识库进，不占侧边栏。按"隐藏 ≠ 删除"惯例：
+ *   · 只摘导航项 —— /home/phonetics、/home/tenses 的路由、页面、接口原样保留，
+ *     直接访问 URL 仍然可用；
+ *   · 知识库（/home/knowledge）的 phonetics / tenses 频道本来就是跳转到这两个
+ *     页面的（见 knowledge/[channel]/page.tsx），所以"从知识库进"天然成立；
+ *   · 图标 AudioLines / CalendarClock 已从顶部 import 移除，恢复时记得补回。
+ * 要恢复入口的话，在④ 查与记组加回：
+ *   { key: "/home/phonetics", label: "音标", icon: AudioLines },
+ *   { key: "/home/tenses", label: "16 时态", icon: CalendarClock },
  */
 
 export interface NavItem {
@@ -82,14 +94,13 @@ export const NAV_GROUPS: NavItem[][] = [
     { key: "/home/study-plan", label: "学习计划", icon: ListChecks },
   ],
 
-  // ④ 查与记：遇到不会的先查（知识库 / 词 / 音标 / 时态），查完存下来（单词本 / 笔记本）
+  // ④ 查与记：遇到不会的先查（知识库 / 词），查完存下来（单词本 / 笔记本）。
+  //   音标 / 16 时态已从导航摘除（2026-10-21），只从知识库频道进，见文件顶部说明。
   [
     { key: "/home/dictionary", label: "查单词", icon: Search },
     { key: "/home/knowledge", label: "知识库", icon: Library },
     { key: "/home/wordbook", label: "单词本", icon: BookText },
     { key: "/home/notes", label: "笔记本", icon: FileText },
-    { key: "/home/phonetics", label: "音标", icon: AudioLines },
-    { key: "/home/tenses", label: "16 时态", icon: CalendarClock },
   ],
 
   // ④★ 排行榜：独立一组，放在账户与增长之前

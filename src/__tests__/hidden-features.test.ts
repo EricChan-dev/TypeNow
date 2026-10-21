@@ -110,16 +110,18 @@ describe("侧边栏排布（重排后：6 组，按一天的使用动线）", ()
     }
   })
 
-  it("④ 查与记组：先查（词 / 知识库）再存（单词本 / 笔记本），音标与 16 时态垫底", () => {
+  it("④ 查与记组：先查（词 / 知识库）再存（单词本 / 笔记本）；音标与 16 时态不设导航入口", () => {
+    // 2026-10-21 用户要求：这两个工具只从知识库进（知识库 phonetics/tenses
+    // 频道本来就是跳转），侧边栏摘入口但路由保留，直接访问 URL 仍可用。
     const lookup = NAV_GROUPS.find((g) => g.some((i) => i.key === "/home/dictionary"))
     expect(lookup?.map((i) => i.key)).toEqual([
       "/home/dictionary",
       "/home/knowledge",
       "/home/wordbook",
       "/home/notes",
-      "/home/phonetics",
-      "/home/tenses",
     ])
+    expect(items.map((i) => i.key)).not.toContain("/home/phonetics")
+    expect(items.map((i) => i.key)).not.toContain("/home/tenses")
   })
 
   it("首页单独成组且排第一（每天的第一落点）", () => {
