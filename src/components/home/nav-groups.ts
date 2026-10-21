@@ -2,7 +2,7 @@ import {
   LayoutDashboard, BookOpen, ShoppingBag, GraduationCap,
   BookText, BookMarked, Search, FileText,
   Crown, TrendingUp, AudioLines, CalendarClock,
-  ListChecks, Library,
+  ListChecks, Library, Trophy,
 } from "lucide-react"
 
 /**
@@ -13,16 +13,17 @@ import {
  *   · 单测可以直接 import 这份数据，逐项校验"每个 key 都有对应页面"
  *     （RefSidebar 是客户端组件、还引了 server action，node 环境里不好直接 import）。
  *
- * ── 排布逻辑（2026-10-17 重排）────────────────────────────────────────────
+ * ── 排布逻辑（2026-10-17 重排，2026-10-21 两次恢复后为 6 组）─────────────
  *
  * 隐藏「动态广场 / 排行榜」之后，原先是 4/8/2 三组：中间那组塞了 8 个互不相干的
  * 东西（单词本、查单词、学习计划、音标、时态、指法、错题本、笔记本），扫起来没有
- * 任何抓手。现在按"用户来干什么"切成 5 组，组序也就是一天的动线：
+ * 任何抓手。现在按"用户来干什么"切成 6 组，组序也就是一天的动线：
  *
  *   ① 首页            — 第一落点，单独一组
  *   ② 课程            — 我该练哪一课 / 去哪找课 / 对上教材
  *   ③ 练习            — 今天做什么、错的怎么补
- *   ④ 查与记          — 先查（词 / 音标 / 时态），再存（单词本 / 笔记本）
+ *   ④ 查与记          — 先查（知识库 / 词 / 音标 / 时态），再存（单词本 / 笔记本）
+ *   ④★ 排行榜         — 跟别人比，动机独立，单独一组
  *   ⑤ 账户与增长      — 低频，沉到最后
  *
  * 分组**不加标题**：这一版的视觉语言就是"细线分隔、无标题"；144px 宽
@@ -34,12 +35,11 @@ import {
  * 但**只摘入口**：`/home/feed`、`/home/leaderboard`、`/home/typing` 的路由、
  * 页面、接口、数据一律原样保留，直接访问 URL 仍然可用（老用户的书签不会 404）。
  *
- * 要恢复的话，把下面这些加回对应的组，并把图标补回本文件顶部的 lucide import：
- *   ③ 练习组里（图标 Keyboard）：
- *     { key: "/home/typing", label: "指法跟打", icon: Keyboard }
- *   独立一组，建议放在"账户与增长"之前（图标 Newspaper / Trophy）：
- *     [{ key: "/home/feed", label: "动态广场", icon: Newspaper },
- *      { key: "/home/leaderboard", label: "排行榜", icon: Trophy }]
+ * 「动态广场」「指法跟打」至今仍是隐藏状态。要恢复的话，把下面这段加回
+ * ③ 练习组，并把图标补回本文件顶部的 lucide import：
+ *   { key: "/home/typing", label: "指法跟打", icon: Keyboard }
+ * 动态广场则是独立一组、放在"账户与增长"之前（图标 Newspaper）：
+ *   [{ key: "/home/feed", label: "动态广场", icon: Newspaper }]
  * 有测试盯着"导航里没有、但路由还在"（见 hidden-features.test.ts）。
  *
  * ── 2026-10-21：恢复「学习计划」入口 ─────────────────────────────────────
@@ -49,8 +49,14 @@ import {
  *   · ③ 练习组恢复 { key: "/home/study-plan", label: "学习计划", icon: ListChecks }；
  *   · 首页 VocabCard 空态按钮改回「创建学习计划」→ /home/study-plan（见 HomeClient.tsx）。
  *
- * 若以后要再藏起来，回退这两处即可（路由与测试的"隐藏≠删除"约束见 hidden-features.test.ts）；
- * 动态广场 / 排行榜 / 指法跟打仍保持隐藏，恢复方式见上面的说明。
+ * ── 2026-10-21：恢复「排行榜」入口（批次 E）───────────────────────────────
+ *
+ * 排行榜同样按"隐藏 ≠ 删除"收起过。这次恢复之前先把它做完整了：
+ * 周榜 / 月榜 × 练习句数 / 练习时长 两个维度都能用（见 /home/leaderboard 与
+ * /api/leaderboard），所以单独成一组加回来，位置在④查与记与⑤账户与增长之间。
+ *
+ * 若以后要再藏起来，回退对应那一段即可（路由与测试的"隐藏≠删除"约束见
+ * hidden-features.test.ts）；动态广场 / 指法跟打仍保持隐藏。
  */
 
 export interface NavItem {
@@ -85,6 +91,12 @@ export const NAV_GROUPS: NavItem[][] = [
     { key: "/home/phonetics", label: "音标", icon: AudioLines },
     { key: "/home/tenses", label: "16 时态", icon: CalendarClock },
   ],
+
+  // ④★ 排行榜：独立一组，放在账户与增长之前
+  //   2026-10-21 恢复（批次 E 把周/月 × 句数/时长 两个维度做完）。
+  //   仍单独成组而不并入其它组：它是"跟别人比"，与查/记/练是不同动机，
+  //   混进哪一组都会让那一组的目的变模糊。
+  [{ key: "/home/leaderboard", label: "排行榜", icon: Trophy }],
 
   // ⑤ 账户与增长：低频，放最后
   [

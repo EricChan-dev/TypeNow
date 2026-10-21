@@ -1,8 +1,10 @@
-export default function LeaderboardPage() {
-  return (
-    <div className="p-8">
-      <h1 className="text-2xl font-bold text-foreground">排行榜</h1>
-      <p className="mt-2 text-sm text-muted-foreground">功能开发中…</p>
-    </div>
-  )
+import { redirect } from "next/navigation"
+import { getCurrentUser } from "@/lib/auth/user"
+import { LeaderboardClient } from "@/components/home/LeaderboardClient"
+
+export default async function LeaderboardPage() {
+  const user = await getCurrentUser()
+  if (!user) redirect("/login")
+
+  return <LeaderboardClient />
 }

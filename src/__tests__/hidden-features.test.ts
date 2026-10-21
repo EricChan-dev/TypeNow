@@ -25,16 +25,21 @@ function stripComments(src: string): string {
 // 导航数据在 nav-groups.ts（2026-10-17 从 RefSidebar 里抽出来的），断言盯这里
 const NAV = "src/components/home/nav-groups.ts"
 
-describe("侧边栏不再有「动态广场」「排行榜」入口", () => {
+describe("侧边栏仍有「动态广场」「指法跟打」隐藏，排行榜已恢复", () => {
   const sidebar = stripComments(read(NAV))
 
-  it("导航项里没有这些 key", () => {
+  it("动态广场与指法跟打仍然没有入口", () => {
     expect(sidebar).not.toContain('key: "/home/feed"')
-    expect(sidebar).not.toContain('key: "/home/leaderboard"')
     expect(sidebar).not.toContain('key: "/home/typing"')
     expect(sidebar).not.toContain("动态广场")
-    expect(sidebar).not.toContain("排行榜")
     expect(sidebar).not.toContain("指法跟打")
+  })
+
+  it("排行榜已恢复入口（2026-10-21 批次 E）", () => {
+    // 排行榜的周/月双维度做完后重新放开；feed 与指法跟打维持隐藏。
+    // 恢复方式与理由见 nav-groups.ts 顶部「2026-10-21：恢复排行榜入口」段。
+    expect(sidebar).toContain('key: "/home/leaderboard"')
+    expect(sidebar).toContain("排行榜")
   })
 
   it("学习计划已恢复，练习组里能看到它", () => {
@@ -48,6 +53,7 @@ describe("侧边栏不再有「动态广场」「排行榜」入口", () => {
     expect(raw).toContain("/home/feed")
     expect(raw).toContain("/home/typing")
     expect(raw).toContain("/home/study-plan")
+    expect(raw).toContain("/home/leaderboard")
     expect(raw).toContain("Newspaper")
     expect(raw).toContain("Trophy")
     expect(raw).toContain("Keyboard")
@@ -76,7 +82,7 @@ describe("落地页的界面复刻与产品一致", () => {
   })
 })
 
-describe("侧边栏排布（重排后：5 组，按一天的使用动线）", () => {
+describe("侧边栏排布（重排后：6 组，按一天的使用动线）", () => {
   const items = NAV_GROUPS.flat()
 
   it("每个导航项都指向真实存在的页面", () => {
@@ -96,7 +102,8 @@ describe("侧边栏排布（重排后：5 组，按一天的使用动线）", ()
     // 知识库入口，同时明确保留音标与 16 时态，三者并存正好是 6 项。
     // 这条约束的本意是「别把互不相干的东西堆成 8 项一坨」，6 仍在可控范围；
     // 若哪天再往上加，先想清楚它该不该单独成组，而不是继续抬这个数字。
-    expect(NAV_GROUPS.length).toBe(5)
+    // 组数 5 → 6 是批次 E 恢复排行榜独立成组带来的。
+    expect(NAV_GROUPS.length).toBe(6)
     for (const group of NAV_GROUPS) {
       expect(group.length).toBeGreaterThanOrEqual(1)
       expect(group.length).toBeLessThanOrEqual(6)
@@ -122,5 +129,17 @@ describe("侧边栏排布（重排后：5 组，按一天的使用动线）", ()
   it("「练习」组是错题本 + 学习计划（指法跟打仍隐藏）", () => {
     const practice = NAV_GROUPS.find((g) => g.some((i) => i.key === "/home/review"))
     expect(practice?.map((i) => i.key)).toEqual(["/home/review", "/home/study-plan"])
+  })
+
+  it("排行榜单独成组，夹在「查与记」与「账户与增长」之间", () => {
+    // 批次 E 恢复：它既不属于"今天练什么"，也不属于"账户"，单独一组才不搅浑别的组
+    const boardGroup = NAV_GROUPS.find((g) => g.some((i) => i.key === "/home/leaderboard"))
+    expect(boardGroup?.map((i) => i.key)).toEqual(["/home/leaderboard"])
+
+    const flatKeys = NAV_GROUPS.map((g) => g[0].key)
+    expect(flatKeys.indexOf("/home/leaderboard")).toBe(
+      flatKeys.indexOf("/home/dictionary") + 1
+    )
+    expect(flatKeys[flatKeys.length - 1]).toBe("/home/membership")
   })
 })
