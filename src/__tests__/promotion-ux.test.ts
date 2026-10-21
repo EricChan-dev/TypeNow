@@ -6,7 +6,7 @@ import path from "node:path"
  * 推广链路的「说人话」契约。
  *
  * 这一批都来自一次链路体检的结论：**机制不缺，缺的是闭环反馈** ——
- * 提现状态漏英文、落地页不说被邀请人能拿 5 天、以及两个会被刷的接口没限流。
+ * 提现状态漏英文、落地页不说被邀请人能拿体验天数、以及两个会被刷的接口没限流。
  * 组件在 node 环境跑不起来（无 jsdom），沿用仓库惯例做源码文本断言。
  */
 
@@ -60,23 +60,13 @@ describe("资金与花钱的接口都要限流", () => {
   })
 })
 
-describe("邀请落地页：把权益说出来，并照顾已登录的人", () => {
-  const page = stripComments(read("src/app/ref/[code]/page.tsx"))
-  const client = stripComments(read("src/app/ref/[code]/RefLandingClient.tsx"))
-
-  it("被邀请人看到的奖励来自 invite-rules，不写死天数", () => {
-    expect(client).toContain("INVITE_REGISTER_DAYS")
-    expect(client).toMatch(/立得 \{INVITE_REGISTER_DAYS\} 天体验会员/)
-    // 天数改口径时落地页必须跟着变，不能出现裸字面量
-    expect(client).not.toMatch(/立得 5 天/)
-  })
-
-  it("已登录用户看到「邀请码对新注册才有效」，而不是被骗去点注册", () => {
-    expect(page).toContain("getSession")
-    expect(page).toContain("isLoggedIn={!!session}")
-    expect(client).toContain("isLoggedIn")
-    expect(client).toContain("邀请奖励只对新注册账号生效")
-    expect(client).toContain("进入我的学习")
+describe("邀请落地页：已改为「首页 + 触达弹窗」", () => {
+  // 2026-11 用户重做：不再有独立落地页。链路细节由 invite-landing-flow.test.ts 覆盖，
+  // 这里只留一条「别把独立落地页加回来」的守卫。
+  it("旧的独立落地页文件已删除，入口改成路由跳转", () => {
+    expect(() => read("src/app/ref/[code]/RefLandingClient.tsx")).toThrow()
+    expect(() => read("src/app/ref/[code]/page.tsx")).toThrow()
+    expect(read("src/app/ref/[code]/route.ts")).toContain("NextResponse.redirect")
   })
 })
 

@@ -14,6 +14,7 @@ import { BRAND } from "@/lib/brand"
 import { isFeedbackCategory, sourceFromPathname } from "@/lib/feedback"
 import { renderSiteKnowledge, selectSiteKnowledge } from "@/lib/site-knowledge"
 import { extractLlmUsage, recordAiUsage } from "@/lib/ai-usage"
+import { TRIAL_DAYS } from "@/lib/trial-days"
 
 // AI 私教超额扣钻单价 —— 2026-10 起与跟读评分 / AI 讲解共用同一常量
 // （lib/membership-benefits.ts 的 AI_OVERAGE_DIAMOND_COST，三路径统一记账）。
@@ -89,7 +90,7 @@ function buildUserContext(input: {
     `- 今日免费提问：还剩 ${input.chatRemaining} 次（上限 ${input.chatLimit} 次，含本次）`,
     `- 钻石余额：${input.diamonds} 颗`,
   ]
-  if (input.trialAvailable) lines.push("- 体验会员：未领取，可免费领 3 天")
+  if (input.trialAvailable) lines.push(`- 体验会员：未领取，可免费领 ${TRIAL_DAYS} 天`)
   return lines.join("\n")
 }
 

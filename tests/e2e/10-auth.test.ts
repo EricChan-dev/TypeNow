@@ -288,7 +288,7 @@ describe("验证码登录/注册 /api/auth/verify-code", () => {
     expect(user?.name).toMatch(/^用户\d{4}$/)
 
     // 注册不再无条件送会员：未受邀用户既没有会员，也还没领过体验会员，
-    // 因此保留领取资格（由 /api/trial/claim 领取 5 天）。
+    // 因此保留领取资格（由 /api/trial/claim 领取 TRIAL_DAYS = 3 天）。
     expect(user?.is_pro).toBe(0)
     expect(user?.pro_expires).toBeNull()
     expect(user?.trial_claimed_at).toBeNull()
@@ -340,7 +340,7 @@ describe("验证码登录/注册 /api/auth/verify-code", () => {
     expect(Number(days?.d)).toBeGreaterThan(95)
   })
 
-  it("带有效 ref_code 注册：绑定邀请人，被邀请人得 5 天，邀请人不得天数（仅记账）", async () => {
+  it("带有效 ref_code 注册：绑定邀请人，被邀请人得 3 天（= 普通注册同额），邀请人（合伙人）不叠加天数", async () => {
     const partnerId = await insertUser({
       name: "邀请人",
       isPartner: 1,
@@ -398,16 +398,16 @@ describe("验证码登录/注册 /api/auth/verify-code", () => {
     expect(Number(log?.reward_amount)).toBe(0)
     expect(log?.ref_id).toBe(newUser?.id)
 
-    // 被邀请人拿受邀专属的体验会员。2026-09-29 起：受邀 5 天、主动领取 3 天
-    // （原为 7 天 / 5 天，数值整体收紧；但"受邀比自领更多"这条关系必须保留，
-    //  否则没有人有动力走邀请链接）
+    // 被邀请人拿体验会员。2026-11 起：受邀 3 天 = 普通注册的 TRIAL_DAYS，
+    // 走邀请链接**不再多拿天数**（差别只剩「注册时自动到账」）。
+    // 历史：2026-09-29 之前受邀 7 天，之后 5 天，均比主动领取多；这条关系已被用户推翻。
     const inviteeHours = await one<{ d: number }>(
       "SELECT TIMESTAMPDIFF(HOUR, NOW(), pro_expires) AS d FROM users WHERE id = ?",
       [newUser?.id]
     )
-    // INVITE_REGISTER_DAYS = 5 → 120 小时，留一点执行耗时余量
-    expect(Number(inviteeHours?.d)).toBeGreaterThan(118)
-    expect(Number(inviteeHours?.d)).toBeLessThanOrEqual(120)
+    // INVITE_REGISTER_DAYS = TRIAL_DAYS = 3 → 72 小时，留一点执行耗时余量
+    expect(Number(inviteeHours?.d)).toBeGreaterThan(70)
+    expect(Number(inviteeHours?.d)).toBeLessThanOrEqual(72)
   })
 
   it("ref_code 不存在或格式不对：不绑定邀请人，也不报错", async () => {

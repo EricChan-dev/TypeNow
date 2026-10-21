@@ -8,8 +8,8 @@ import { INVITE_REGISTER_DAYS, INVITE_REGISTER_INVITER_DAYS } from "@/lib/invite
 /**
  * 「邀请记录」弹窗：普通用户查看邀请了谁、攒了多少天。
  *
- * 背景（2026-10-21 用户提问）：邀请奖励双轨（好友注册 TA 得 5 天、你得 1 天；
- * 首购双方再得）早就上线，但普通用户只有一张「复制链接」卡，没有任何入口
+ * 背景（2026-10-21 用户提问）：邀请奖励双轨（好友注册 TA 得体验会员、你得 1 天；
+ * 首购你再得天数）早就上线，但普通用户只有一张「复制链接」卡，没有任何入口
  * 看到邀请结果 —— 站内通知又把人往 /home/partner（合伙人门控页）引。
  * 本弹窗挂在首页分享卡上，补上这个闭环。
  *
@@ -91,10 +91,10 @@ export function InviteRecordsModal({ open, onClose }: { open: boolean; onClose: 
             </div>
           </div>
 
-          {/* 规则提示 */}
+          {/* 规则提示（2026-11 起首购只奖励邀请者，被邀请人不再叠送天数） */}
           <p className="text-xs text-muted-foreground leading-relaxed mb-4">
             好友通过你的链接注册，TA 立得 {INVITE_REGISTER_DAYS} 天体验会员，你得 {INVITE_REGISTER_INVITER_DAYS} 天；
-            TA 首次购买会员，双方再得更多天数。
+            TA 首次购买会员，你再得更多天数。
           </p>
 
           {/* 记录列表 */}

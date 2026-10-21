@@ -14,6 +14,7 @@ import {
 } from "@/lib/membership-benefits"
 import { BRAND } from "@/lib/brand"
 import { UpgradeCta } from "@/components/home/UpgradeCta"
+import { TRIAL_DAYS } from "@/lib/trial-days"
 
 interface Message {
   role: "user" | "assistant"
@@ -56,12 +57,12 @@ function suggestedQuestions(pathname: string | null): string[] {
     return ["这句为什么用这个时态？", "跟读评分怎么用？", "怎么提高打字速度？"]
   }
   if (pathname === "/home/membership") {
-    return ["月卡和年卡哪个更划算？", "体验会员和正式会员有什么区别？", "怎么领取 3 天体验会员？"]
+    return ["月卡和年卡哪个更划算？", "体验会员和正式会员有什么区别？", `怎么领取 ${TRIAL_DAYS} 天体验会员？`]
   }
   if (pathname?.startsWith("/home/courses/")) {
     return ["免费用户能练多少句？", "怎么切换练习模式？", "学到一半换设备会丢进度吗？"]
   }
-  return ["怎么领取 3 天体验会员？", "免费用户每节课能练多少句？", "会员有哪些权益？"]
+  return [`怎么领取 ${TRIAL_DAYS} 天体验会员？`, "免费用户每节课能练多少句？", "会员有哪些权益？"]
 }
 
 export function AiChatWidget() {
@@ -112,8 +113,11 @@ export function AiChatWidget() {
   /**
    * 沉浸式练习页（练习 / 复习作答）不放浮窗按钮：
    * 那是 fixed inset-0 的全屏界面，右下角的按钮正好压在题目区和快捷键提示上。
-   * 但仍然允许**通过请求把它打开**（讲解面板 / 看答案浮层的「问小咪」按钮），
-   * 因为练习页恰恰是最需要这个老师的地方。
+   *
+   * 这里还留着一条「被请求时仍可打开」的逃生门（`immersive && !open` 时整体不渲染）。
+   * 2026-11 用户要求去掉练习页的「问小咪」按钮后，这条路径**当前没有调用方** ——
+   * 但 subscribeOpenAiChat 的订阅与这条判定保留，将来任何页面内组件只要调
+   * `requestOpenAiChat()`，沉浸页里同样能把面板打开。
    */
   const immersive = isImmersivePracticeRoute(pathname)
   /** 后台不显示：AI 小咪是学员助手（提问还会消耗钻石） */

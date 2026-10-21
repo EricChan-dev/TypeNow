@@ -379,10 +379,11 @@ describe("支付回调 /api/payment/notify", () => {
     expect(commission?.status).toBe("cooling")
   })
 
-  // 「邀请有礼」首购档：好友首次购买会员时，邀请人与被邀请人**双方**都获得天数。
- // 与上面的佣金是并行两套（佣金 + 邀请奖励双轨），所以同一次支付
+  // 「邀请有礼」首购档：好友首次购买会员时，**只有邀请人**获得天数。
+  // 与上面的佣金是并行两套（佣金 + 邀请奖励双轨），所以同一次支付
   // 会同时产生佣金记录与天数奖励，互不冲突。
-  it("被邀请人首购成功后：双方各得天数，且续费不重复发", async () => {
+  // 2026-11 用户决策：被邀请人不再叠送 —— 他付钱换来的会员就是那份权益。
+  it("被邀请人首购成功后：只有邀请人得天数，续费不重复发", async () => {
     const before = await one<{ d: Date }>(
       "SELECT pro_expires AS d FROM users WHERE id = ?",
       [FIXTURE.userPartner]
@@ -398,8 +399,8 @@ describe("支付回调 /api/payment/notify", () => {
     expect(log?.task_type).toBe("invite_purchase")
     expect(log?.reward_type).toBe("trial_days")
     // rewardAmount 记的是记录归属人（邀请人）拿到的天数。
-    // 2026-09-29 起年卡首购双方各 +7 天（原为邀请人 30 / 被邀请人 20）——
-    // 原值一次年卡首购就送出 50 天会员，会让"拉人"比"卖课"更划算。
+    // 年卡首购邀请人 +7 天（2026-09-29 由 30 收紧；2026-11 起被邀请人一侧取消）——
+    // 原值一次年卡首购送出 50 天会员，会让"拉人"比"卖课"更划算。
     expect(Number(log?.reward_amount)).toBe(7)
     expect(log?.ref_id).toBe(FIXTURE.userBuyer)
 
@@ -412,13 +413,13 @@ describe("支付回调 /api/payment/notify", () => {
       (new Date(afterInviter!.d).getTime() - new Date(before!.d).getTime()) / 86400_000
     expect(Math.round(inviterDeltaDays)).toBe(7)
 
-    // 被邀请人 +7 天（年卡）。首购本身开通 365 天，叠加后约 372 天。
+    // 被邀请人**不再**叠送天数：买年卡就正好是 365 天，不带邀请奖励的 7 天。
     const invitee = await one<{ days: number }>(
       "SELECT TIMESTAMPDIFF(DAY, NOW(), pro_expires) AS days FROM users WHERE id = ?",
       [FIXTURE.userBuyer]
     )
-    expect(Number(invitee?.days)).toBeGreaterThanOrEqual(370)
-    expect(Number(invitee?.days)).toBeLessThanOrEqual(372)
+    expect(Number(invitee?.days)).toBeGreaterThanOrEqual(363)
+    expect(Number(invitee?.days)).toBeLessThanOrEqual(365)
 
     // 「仅首次购买有效，续费不触发」：再买一单，邀请人的到期时间一分不动。
     const { outTradeNo: renewTradeNo } = await insertPendingOrder(FIXTURE.userBuyer, "yearly", 19900)

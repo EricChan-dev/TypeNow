@@ -4,6 +4,7 @@ import Link from "next/link"
 import { cn } from "@/lib/utils"
 import { useTrialStatus } from "@/lib/trial-status-client"
 import { TrialClaimButton } from "@/components/home/TrialClaimButton"
+import { TRIAL_DAYS } from "@/lib/trial-days"
 
 /**
  * 「免费额度用完了 → 怎么办」的统一引导。
@@ -27,7 +28,7 @@ export function UpgradeCta({
   className,
   claimClassName,
   upgradeClassName,
-  claimLabel = "免费领 3 天体验会员",
+  claimLabel = `免费领 ${TRIAL_DAYS} 天体验会员`,
   upgradeLabel = "开通会员",
   join = "·",
   hideClaim = false,

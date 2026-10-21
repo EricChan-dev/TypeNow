@@ -15,13 +15,16 @@ import { pushNotice } from "@/lib/notices"
  * 「邀请有礼」天数制的发放逻辑（与佣金制 partner_commissions 并行，互不冲突）。
  *
  * 两档规则：
- *   注册档：被邀请人得 5 天体验会员（`INVITE_REGISTER_DAYS`，2026-09-29 由 7 收紧到 5），
+ *   注册档：被邀请人得体验会员，天数 = `TRIAL_DAYS`（`INVITE_REGISTER_DAYS` 直接引用它，
+ *           2026-11 由 5 收到 3 —— 走邀请链接不再比主动领取多拿天数，
+ *           差别只剩「注册时自动到账」）；
  *           邀请人得 1 天会员（`INVITE_REGISTER_INVITER_DAYS`，2026-10-21 用户决策，
  *           推翻了下面「邀请人不发天数」的反刷立场；合伙人版除外）。
  *           被邀请人的天数由注册流程直接写入（见 lib/trial 的 trialGrantFields），
  *           邀请人的天数在本函数里用 extendProDays 发放；本函数同时负责记账
  *           （供「已邀请 N 人」统计）与幂等。
- *   首购档：双方都得天数，仅首次购买有效，建立关系后 30 天内有效。
+ *   首购档：**只有邀请人**得天数（2026-11 起被邀请人不再叠送），仅首次购买有效，
+ *           建立关系后 30 天内有效。
  *
  * 「邀请人不发天数」曾是 2026-09-29 的反刷立场（否则「拉一批小号」就能刷天数）；
  * 2026-10-21 用户在知悉后仍决定每人送 1 天 —— 力度压到很低（1 天/人），决策归属用户。
@@ -120,8 +123,9 @@ export async function awardInviteRegister(inviterId: string, inviteeId: string):
    * 站内通知邀请人。
    *
    * 为什么必须有：这是邀请人**唯一的实时反馈** —— 以前有人通过他的链接注册，
-   * 他要自己回推广中心刷新才能看到。通知里带上"对方获得 5 天体验"与
-   * "你也获得 1 天"，让他知道这次邀请产生了什么，而不是只看到"已邀请 N 人 +1"。
+   * 他要自己回推广中心刷新才能看到。通知里带上"对方获得 N 天体验"（= INVITE_REGISTER_DAYS，
+   * 2026-11 起与普通注册同为 3 天）与"你也获得 1 天"，让他知道这次邀请产生了什么，
+   * 而不是只看到"已邀请 N 人 +1"。
    */
   await pushNotice({
     userId: inviterId,
@@ -136,13 +140,17 @@ export async function awardInviteRegister(inviterId: string, inviteeId: string):
 }
 
 /**
- * 首购奖励：被邀请人首次购买会员时，邀请人与被邀请人双方都获得会员天数。
+ * 首购奖励：被邀请人首次购买会员时，**邀请人**获得会员天数。
+ *
+ * 2026-11 用户决策：被邀请人不再获得赠送天数（「对方首次购买不用再送会员」）。
+ * 他付钱换来的会员就是他该得的那份；再从邀请奖励里叠送 3 / 7 天，等于
+ * 让走邀请链接的订单比自然订单更便宜 —— 这不是我们想要的价格歧视方向。
  *
  * 幂等与「仅首购有效」由数据库唯一键 (invite_purchase, ref_id) 兜住 ——
  * 这一行同时充当**幂等锁**：写得进去说明是首购，撞唯一键说明已经发过。
  * 不要改成「先查有没有再决定发不发」：那中间隔着网络往返，并发回调会同时通过判断。
  *
- * plan 为 partner 时 purchaseReward 返回 null，直接不发：¥399 合伙人另有现金佣金，
+ * plan 为 partner 时 purchaseReward 返回 null，直接不发：¥699 合伙人另有现金佣金，
  * 叠加天数就是双重让利。
  */
 export async function awardInvitePurchase(inviteeId: string, plan: string): Promise<void> {
@@ -188,6 +196,7 @@ export async function awardInvitePurchase(inviteeId: string, plan: string): Prom
 
   if (alreadyGranted) return
 
+  // 只给邀请人。被邀请人这一侧的天数在 2026-11 取消 —— 见函数头注释；
+  // 别在这里「顺手补回来」，那会让走邀请链接的订单比自然订单更便宜。
   await extendProDays(inviterId, reward.inviterDays)
-  await extendProDays(inviteeId, reward.inviteeDays)
 }

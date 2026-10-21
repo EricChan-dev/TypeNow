@@ -31,7 +31,7 @@ import { FREE_PRACTICE_MINUTES_PER_DAY } from "@/lib/free-time"
 import { COMMISSION_RATE, commissionPercent } from "@/lib/partner-rules"
 import { TRIAL_DAYS } from "@/lib/trial-days"
 import { COINS_PER_MEMBER_DAY, MAX_MEMBER_DAYS_PER_MONTH } from "@/lib/coins"
-import { INVITE_REGISTER_DAYS } from "@/lib/invite-rules"
+import { INVITE_REGISTER_DAYS, INVITE_REGISTER_INVITER_DAYS, purchaseReward } from "@/lib/invite-rules"
 
 export interface KnowledgeEntry {
   id: string
@@ -57,13 +57,12 @@ function priceLine(key: "monthly" | "quarterly" | "yearly" | "partner"): string 
 export const SITE_KNOWLEDGE: readonly KnowledgeEntry[] = [
   {
     id: "trial",
-    title: "免费体验会员（3 天）",
+    title: `免费体验会员（${TRIAL_DAYS} 天）`,
     keywords: ["体验会员", "试用", "免费领", "领取", "3天", "三天", "体验", "trial"],
     body:
       `每位未领过的用户可领取 ${TRIAL_DAYS} 天体验会员，一次性，领取后立即生效。\n` +
-      "入口有三处：① 登录后页面顶部的黄色横幅「立即领取」；② 会员中心（/home/membership）顶部的领取按钮；" +
-      "③ 首页的「免费领取体验会员」卡片。\n" +
-      "领取后横幅会变成「体验会员 · 剩余 N 天」，可以随时去会员中心升级。",
+      "入口有两处：① 登录后页面顶部的黄色横幅「立即领取」；② 会员中心（/home/membership）顶部的领取按钮。\n" +
+      "领取之后两个「领取」入口自动消失，顶部横幅改为显示「体验会员 · 剩余 N 天」的倒计时，可以随时去会员中心升级。",
   },
   {
     id: "free-daily-time",
@@ -148,8 +147,8 @@ export const SITE_KNOWLEDGE: readonly KnowledgeEntry[] = [
     title: "邀请好友",
     keywords: ["邀请", "好友", "分享", "奖励", "推广", "佣金"],
     body:
-      `好友通过你的邀请链接注册，可立即获得 ${INVITE_REGISTER_DAYS} 天体验会员（比自己领取的 ${TRIAL_DAYS} 天更多）。\n` +
-      "好友在建立邀请关系后 30 天内首次购买会员，邀请者和被邀请者双方都会获得会员天数奖励（年卡更多）。\n" +
+      `好友通过你的邀请链接注册，会直接获得 ${INVITE_REGISTER_DAYS} 天体验会员（与主动领取的 ${TRIAL_DAYS} 天相同，只是注册时自动到账，不用再点领取）；你获得 ${INVITE_REGISTER_INVITER_DAYS} 天会员。\n` +
+      `好友在建立邀请关系后 30 天内首次购买会员，**只有你**获得会员天数奖励（月/季卡 ${purchaseReward("monthly")?.inviterDays} 天、年卡 ${purchaseReward("yearly")?.inviterDays} 天）；被邀请人不再额外赠送天数。\n` +
       "「推广中心」里的合伙人分佣是另一套：现金佣金，需要合伙人版。",
   },
   {

@@ -4,7 +4,8 @@
  *   · 接口把手册与「用户此刻」注入系统提示，并在失败时退还免费次数；
  *   · 前端补齐建议问题、新对话、错误重试、额度显示；反馈不再放表单 ——
  *     小咪识别为反馈/建议时由服务端自动整理落库（via='ai'）；
- *   · 练习页（沉浸界面）通过「问小咪」按钮打开全局面板。
+ *   · 练习页（沉浸界面）的「问小咪」入口 **2026-11 已按用户要求移除**，
+ *     面板只在非沉浸页打开（见下面的回归断言）。
  */
 import { describe, it, expect } from "vitest"
 import fs from "node:fs"
@@ -142,11 +143,29 @@ describe("聊天面板：建议问题 / 新对话 / 重试 / 额度", () => {
   })
 })
 
-describe("练习页入口：问小咪", () => {
-  it("讲解面板与看答案浮层都能打开全局面板", () => {
+describe("练习页不再有「问小咪」入口（2026-11 用户要求）", () => {
+  it("讲解面板与看答案浮层都不再渲染问小咪，也不再请求打开小咪", () => {
     const panel = stripComments(read("src/components/home/learn/SentenceExplainPanel.tsx"))
-    expect(panel).toContain("requestOpenAiChat")
+    expect(panel).not.toContain("问小咪")
+    expect(panel).not.toContain("requestOpenAiChat")
+
     const practice = stripComments(read("src/components/home/learn/DictationPractice.tsx"))
-    expect(practice).toContain("requestOpenAiChat")
+    expect(practice).not.toContain("问小咪")
+    expect(practice).not.toContain("requestOpenAiChat")
+  })
+
+  it("看答案浮层页脚只剩快捷键提示，并被覆盖层改成靠右（space-between 会顶到左边）", () => {
+    const practice = stripComments(read("src/components/home/learn/DictationPractice.tsx"))
+    expect(practice).toContain("answer-panel-footer")
+    expect(practice).toContain("footer-hint")
+    expect(practice).not.toContain("footer-action")
+
+    const tuning = read("src/app/home/learn/practice-ui-tuning.css")
+    expect(tuning).toMatch(/\.practice-shell \.answer-panel-footer \{[^}]*justify-content: flex-end;/)
+  })
+
+  it("逃生门仍在：AiChatWidget 依旧订阅 requestOpenAiChat（别的页面组件还能叫出面板）", () => {
+    const widget = stripComments(read("src/components/layout/AiChatWidget.tsx"))
+    expect(widget).toContain("subscribeOpenAiChat")
   })
 })

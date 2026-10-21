@@ -86,7 +86,19 @@ const ERROR_MESSAGES: Record<string, string> = {
   signin_failed: "登录失败，请重试",
 }
 
-export function LoginForm() {
+export function LoginForm({
+  initialTab = "phone",
+  touchOnly = false,
+}: {
+  /**
+   * 首屏登录方式。由**服务端**按 UA 判定后传入（见 app/login/page.tsx）：
+   * 以前是客户端挂载后再 matchMedia 切换，于是桌面用户会先看到验证码表单、
+   * 再跳成微信二维码 —— 用户反馈的「先只有验证码、然后才出现微信 tab」就是它。
+   */
+  initialTab?: LoginTab
+  /** 触屏主设备：只保留验证码登录（不渲染微信 tab 与二维码面板） */
+  touchOnly?: boolean
+} = {}) {
   const router = useRouter()
   const searchParams = useSearchParams()
 
@@ -116,31 +128,17 @@ export function LoginForm() {
     () => searchParams.get("bind") === "1",
   )
 
-  const [activeTab, setActiveTab] = useState<LoginTab>("phone")
-  const [tabPickedByUser, setTabPickedByUser] = useState(false)
-  // 触屏主设备（2026-10-21 用户需求）：手机端只保留验证码登录。
-  // touchOnly 为 true 时微信 tab 与微信二维码面板整体不渲染（连 oa-check
-  // 轮询一起卸载），页面只剩验证码表单 —— 不是隐藏，是没挂载。
-  const [touchOnly, setTouchOnly] = useState(false)
-  useEffect(() => {
-    // 绑定模式必须停在「验证码登录」tab：这是用户唯一的出路，
-    // 桌面端的「默认切微信」在这里会把刚扫完码的人推回二维码界面。
-    if (bindMode) {
-      setActiveTab("phone")
-      return
-    }
-    if (tabPickedByUser) return
-    // (hover: none) + (pointer: coarse) 是触屏主设备的通行判定
-    const isTouchPrimary =
-      typeof window !== "undefined" &&
-      window.matchMedia?.("(hover: none) and (pointer: coarse)").matches
-    if (isTouchPrimary) {
-      setTouchOnly(true)
-      setActiveTab("phone")
-    } else {
-      setActiveTab("wechat")
-    }
-  }, [tabPickedByUser, bindMode])
+  /**
+   * 当前登录方式。初值来自服务端（按 UA 判定），**首帧就是终态** ——
+   * 不再有「挂载后 matchMedia 再切一次」的闪烁。
+   */
+  const [activeTab, setActiveTab] = useState<LoginTab>(initialTab)
+  /**
+   * 绑定模式下强制停在「验证码登录」：那是用户唯一的出路。
+   * 用派生值而不是 effect 里 setState —— effect 改状态会多一帧、
+   * 且会触发 react-hooks/set-state-in-effect。
+   */
+  const shownTab: LoginTab = bindMode ? "phone" : activeTab
 
   const [phone, setPhone] = useState("")
   const [code, setCode] = useState("")
@@ -194,14 +192,10 @@ export function LoginForm() {
     const errorParam = searchParams.get("error")
     if (errorParam) {
       // Switch to WeChat tab so user sees the QR code to retry.
-      // 手机端（2026-10-21 起只有验证码登录）没有微信 tab 可切 —— 这里直接用
-      // matchMedia 现场判定而不是 touchOnly state：两条 effect 同一批跑，
-      // state 还没落定，读它会把触屏机切到不存在的微信 tab 上。
-      const isTouchPrimary =
-        typeof window !== "undefined" &&
-        window.matchMedia?.("(hover: none) and (pointer: coarse)").matches
+      // 手机端只有验证码登录，没有微信 tab 可切 —— 触屏判定来自服务端下发的
+      // touchOnly（这里不再是"state 还没落定"的问题，首帧就是终态）。
       if (
-        !isTouchPrimary &&
+        !touchOnly &&
         [
           "code_expired",
           "code_used",
@@ -209,13 +203,12 @@ export function LoginForm() {
           "csrf_mismatch",
         ].includes(errorParam)
       ) {
-        setTabPickedByUser(true)
         setActiveTab("wechat")
       }
       const message = ERROR_MESSAGES[errorParam] || "登录失败，请重试"
       toast.error(message)
     }
-  }, [searchParams])
+  }, [searchParams, touchOnly])
 
   /**
    * 发短信改由 SmsSlider 触发：拖动滑块对齐拼图 → 服务端判分（答案只存库）
@@ -274,7 +267,6 @@ export function LoginForm() {
   }, [phone, code, router, afterBind, bindMode])
 
   const pickTab = (tab: LoginTab) => {
-    setTabPickedByUser(true)
     setActiveTab(tab)
   }
 
@@ -286,15 +278,15 @@ export function LoginForm() {
  设备判定逻辑决定（不是恒为验证码）—— 那是业务逻辑，保留我们的。
  触屏主设备（touchOnly）整条 tab 都不渲染：只有一种登录方式时
  不需要 selector。 */}
-      {!touchOnly && (
+      {!touchOnly && !bindMode && (
         <div className="logintab" role="tablist" aria-label="登录方式">
         <button
           type="button"
           role="tab"
           id="login-tab-phone"
           aria-controls="login-panel-phone"
-          className={activeTab === "phone" ? "on" : undefined}
-          aria-selected={activeTab === "phone"}
+          className={shownTab === "phone" ? "on" : undefined}
+          aria-selected={shownTab === "phone"}
           onClick={() => pickTab("phone")}
         >
           验证码登录
@@ -304,8 +296,8 @@ export function LoginForm() {
           role="tab"
           id="login-tab-wechat"
           aria-controls="login-panel-wechat"
-          className={activeTab === "wechat" ? "on" : undefined}
-          aria-selected={activeTab === "wechat"}
+          className={shownTab === "wechat" ? "on" : undefined}
+          aria-selected={shownTab === "wechat"}
           // 绑定模式下禁止切回微信 tab：切过去只会看到二维码，再扫一次也还是
           // 这个没手机号的账号，绕不出绑定。用 disabled 而不是隐藏，
           // 版式一致。样式在 login.css 的 [disabled] 规则里。
@@ -353,8 +345,8 @@ export function LoginForm() {
           role="tabpanel"
           id="login-panel-phone"
           aria-labelledby="login-tab-phone"
-          hidden={activeTab !== "phone"}
-          className={activeTab === "phone" ? "content on" : "content"}
+          hidden={shownTab !== "phone"}
+          className={shownTab === "phone" ? "content on" : "content"}
         >
  {/* ── .form 的高度账（弹窗化之后）───────────────────────────────
  .form 里有 4 个产生盒子的子元素：P(74) · support-tip(18，带 -4/-8 外边距→净 6)
@@ -442,22 +434,21 @@ export function LoginForm() {
         {/* ── WeChat (微信登录) ──
             触屏主设备不挂载（连 WeChatQRCode 的 oa-check 轮询一起卸载）：
             手机端只有验证码登录一条路，二维码没有存在的场景。 */}
-        {!touchOnly && (
+        {!touchOnly && !bindMode && (
         <div
           role="tabpanel"
           id="login-panel-wechat"
           aria-labelledby="login-tab-wechat"
-          hidden={activeTab !== "wechat"}
-          className={activeTab === "wechat" ? "content code on" : "content code"}
+          hidden={shownTab !== "wechat"}
+          className={shownTab === "wechat" ? "content code on" : "content code"}
         >
           <WeChatQRCode
-            active={activeTab === "wechat"}
+            active={shownTab === "wechat"}
             onNeedsBind={(next) => {
               // 扫码成功但账号没绑手机号：就地切到验证码 tab 完成绑定，
               // 不跳 /home —— 那边会把我们弹回 /login?bind=1，白绕一圈。
               setBindNext(next)
               setBindMode(true)
-              setTabPickedByUser(true)
               setActiveTab("phone")
               toast.success("微信登录成功，请绑定手机号")
             }}

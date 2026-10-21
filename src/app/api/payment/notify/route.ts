@@ -156,7 +156,8 @@ export async function POST(request: Request) {
       return NextResponse.json({ code: "FAIL", message: "Activation failed" }, { status: 500 })
     }
 
-    // 「邀请有礼」首购奖励：被邀请人首次购买时双方得会员天数。
+    // 「邀请有礼」首购奖励：被邀请人首次购买时给**邀请人**发会员天数
+    //（2026-11 起被邀请人不再叠送，见 lib/invite-rules 的 purchaseReward）。
     //
     // 放在激活成功之后：奖励是附加权益，发不出去也不该让微信重试整笔回调
     // （会员已经开通了，重试只会走幂等分支）。幂等由 task_logs 的唯一键

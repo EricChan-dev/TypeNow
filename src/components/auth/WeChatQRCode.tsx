@@ -160,8 +160,17 @@ export function WeChatQRCode({ active = true, onNeedsBind }: Props) {
     return () => clearTimeout(refreshTimer)
   }, [expiresIn, devMode, qrImageUrl, stopPolling])
 
-  // Auto-redirect for WeChat browser on mobile (uses OA OAuth flow)
+  /**
+   * 微信内置浏览器 + 手机：直接走公众号 OAuth（不用扫码）。
+   *
+   * ⚠️ 只在面板**激活**时才跳。此前这个 effect 依赖数组是空的、也不看 active，
+   * 于是面板一挂载就跳 —— 登录页在绑定流程（/login?bind=1）里再挂一次面板，
+   * 又跳一次授权，回调回来又落回登录页……表现就是用户反馈的「登录页一直在刷新」。
+   * 现在：touchOnly 设备根本不挂载本组件（服务端按 UA 判定），绑定模式也不渲染，
+   * 这里再补一道 active 守卫，三条路都不会在用户没选微信时把人踢去授权。
+   */
   useEffect(() => {
+    if (!active) return
     if (!isWechatBrowser() || !isMobile()) {
       if (isMobile()) setShowMobileHint(true)
       return
@@ -181,7 +190,7 @@ export function WeChatQRCode({ active = true, onNeedsBind }: Props) {
         setError("微信授权跳转失败，请重试")
         setRedirecting(false)
       })
-  }, [])
+  }, [active])
 
   // Fetch QR code when this panel becomes active.
   //

@@ -11,7 +11,7 @@ import {
   MessageCircle, MessageSquarePlus,
   CalendarDays, Plus, Settings, Crown, LogOut,
   Headphones, Mic, BookOpen, BookText, BookMarked,
-  ArrowRight, TrendingUp, Share2, MonitorSmartphone, Users,
+  TrendingUp, Share2, MonitorSmartphone, Users, QrCode,
 } from "lucide-react"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
@@ -24,13 +24,13 @@ import { FeedbackModal } from "@/components/home/FeedbackModal"
 import { AddToDesktopModal } from "@/components/home/AddToDesktopModal"
 import { MembershipInfoModal } from "@/components/home/MembershipInfoModal"
 import { InviteRecordsModal } from "@/components/home/InviteRecordsModal"
+import { SharePosterModal } from "@/components/home/SharePosterModal"
 import { PracticeTrendChart } from "@/components/home/PracticeTrendChart"
 import { signOutAction } from "@/app/actions/auth"
 import { toShanghaiDateStr } from "@/lib/practice-stats"
 import { CHECK_IN_GOAL_DEFAULT } from "@/lib/coins"
 import { INVITE_REGISTER_DAYS, INVITE_REGISTER_INVITER_DAYS } from "@/lib/invite-rules"
 import { BRAND } from "@/lib/brand"
-import { TRIAL_DAYS } from "@/lib/trial-days"
 import type { MemberTier } from "@/lib/pricing"
 import { memberTierLabel } from "@/lib/pricing"
 
@@ -281,13 +281,19 @@ function CsBanner({
 
 // ─── 区块：分享给好友卡片（原「每日任务」三卡按需求精简为这一个动作）───
 
-function ShareCard() {
+/**
+ * 分享卡：点按钮打开「邀请海报」弹窗（2026-11 改版）。
+ *
+ * 此前是「点一下直接复制链接」。用户要求改成先看海报 —— 海报中间是
+ * 专属二维码（正中压本人头像），下面才是复制邀请链接与保存图片。
+ * 复制动作整体搬进 SharePosterModal，这里只负责取邀请码和开弹窗。
+ */
+function ShareCard({ avatar, name }: { avatar: string | null; name: string | null }) {
   const [inviteCode, setInviteCode] = useState<string | null>(null)
-  const [copying, setCopying] = useState(false)
-  const [copied, setCopied] = useState(false)
   // 「邀请记录」弹窗（2026-10-21 用户提问后补的入口）：普通用户此前只有复制链接卡，
   // 邀请了谁、攒了多少天全无处可看 —— 站内通知还把人往合伙人页引。
   const [recordsOpen, setRecordsOpen] = useState(false)
+  const [posterOpen, setPosterOpen] = useState(false)
 
   useEffect(() => {
     let alive = true
@@ -297,34 +303,6 @@ function ShareCard() {
       .catch(() => null)
     return () => { alive = false }
   }, [])
-
-  async function handleCopy() {
-    if (copying) return
-    setCopying(true)
-    try {
-      // 2026-10-21 起分享不再发金币（/api/tasks/share 路由已删）：复制链接就是
-      // 复制链接，不夹带奖励动作。引导点放在文案里 —— 好友注册双方都有天数。
-      const link = inviteCode ? `${window.location.origin}/ref/${inviteCode}` : window.location.origin
-      try {
-        await navigator.clipboard.writeText(link)
-      } catch {
-        // 剪贴板 API 不可用（如非安全上下文）时退回 execCommand
-        const ta = document.createElement("textarea")
-        ta.value = link
-        ta.style.position = "fixed"
-        ta.style.opacity = "0"
-        document.body.appendChild(ta)
-        ta.select()
-        document.execCommand("copy")
-        ta.remove()
-      }
-      toast.success("链接已复制，去粘贴给好友吧")
-      setCopied(true)
-      setTimeout(() => setCopied(false), 2000)
-    } finally {
-      setCopying(false)
-    }
-  }
 
   return (
     <div className="ref-bgwhite anim-card">
@@ -341,7 +319,7 @@ function ShareCard() {
         <div style={{ flex: 1, minWidth: 200 }}>
           <p style={{ fontSize: 14, fontWeight: 600, color: "#475569", margin: 0 }}>邀请好友一起学英语</p>
           <p style={{ fontSize: 12, color: "#94a3b8", margin: "4px 0 0", lineHeight: 1.5 }}>
-            复制你的专属链接发给好友，TA 注册立得 {INVITE_REGISTER_DAYS} 天体验会员，你得 {INVITE_REGISTER_INVITER_DAYS} 天
+            生成你的专属邀请海报，好友扫码注册立得 {INVITE_REGISTER_DAYS} 天体验会员，你得 {INVITE_REGISTER_INVITER_DAYS} 天
           </p>
           <button
             type="button"
@@ -355,22 +333,23 @@ function ShareCard() {
         </div>
         <button
           type="button"
-          onClick={handleCopy}
-          disabled={copying}
-          className={cn(
-            "flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold transition-all duration-300 shrink-0",
-            copied
-              ? "bg-cyan-100 text-cyan-800 border border-cyan-300 cursor-default"
-              : "text-white hover:opacity-90 active:scale-95"
-          )}
-          style={copied ? undefined : { background: "linear-gradient(135deg, #3b82f6, #6366f1)", border: "1px solid #4f46e5" }}
+          onClick={() => setPosterOpen(true)}
+          className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold text-white transition-all duration-300 shrink-0 hover:opacity-90 active:scale-95"
+          style={{ background: "linear-gradient(135deg, #3b82f6, #6366f1)", border: "1px solid #4f46e5" }}
         >
-          {copying ? <Loader2 className="h-4 w-4 animate-spin" /> : copied ? <Check className="h-4 w-4" /> : <Share2 className="h-4 w-4" />}
-          {copied ? "已复制" : "复制分享链接"}
+          <QrCode className="h-4 w-4" />
+          邀请海报
         </button>
       </div>
-      {/* portal 到 body：分享卡在 .anim-card（transform 动画）内，就地渲染会被
-          低层级层叠上下文压住（CheckoutModal 层级 bug 同款陷阱）。 */}
+      {/* 两个弹窗都 portal 到 body：分享卡在 .anim-card（transform 动画）内，
+          就地渲染会被低层级层叠上下文压住（CheckoutModal 层级 bug 同款陷阱）。 */}
+      <SharePosterModal
+        open={posterOpen}
+        onClose={() => setPosterOpen(false)}
+        inviteCode={inviteCode}
+        avatar={avatar}
+        name={name}
+      />
       <InviteRecordsModal open={recordsOpen} onClose={() => setRecordsOpen(false)} />
     </div>
   )
@@ -498,41 +477,6 @@ function MembershipCard({
             <LogOut />
           </button>
         </div>
-      </div>
-    </div>
-  )
-}
-
-// ─── 区块：试用 banner（.pro-trial-banner）──────────
-
-function TrialBanner({ onClaim, claiming }: { onClaim: () => void; claiming: boolean }) {
-  return (
-    <div className="pro-trial-banner">
-      <div className="trial-text">
-        <div className="trial-icon">
-          <Crown />
-        </div>
-        <div>
-          <h3>免费领取体验会员</h3>
-          {/* 天数取自 lib/trial-days（唯一事实源），不要写死。措辞用「体验会员」——
-              全站统一叫法（顶部 TrialPromoBanner / DictationPractice 同口径）。
-              这里曾把试用写成付费档的名字、并虚标一项代码里不存在的权益；
-              会员的真实价值是解锁全部课程 + 各项每日额度。 */}
-          <p>
-            您拥有 1 次领取 {TRIAL_DAYS} 天体验会员的机会，解锁全部课程与跟读评分、AI 私教、
-            AI 讲解的会员每日额度
-          </p>
-        </div>
-      </div>
-      <div className="trial-action">
-        <button type="button" onClick={onClaim} disabled={claiming}>
-          {claiming ? "领取中…" : "申请免费体验"}
-          <ArrowRight />
-        </button>
-        <Link href="/home/membership">
-          了解会员权益
-          <ChevronRight />
-        </Link>
       </div>
     </div>
   )
@@ -787,7 +731,6 @@ export function HomeClient() {
   const [feedbackOpen, setFeedbackOpen] = useState(false)
   const [installOpen, setInstallOpen] = useState(false)
   const [memberInfoOpen, setMemberInfoOpen] = useState(false)
-  const [claimingTrial, setClaimingTrial] = useState(false)
   /** 今日 AI 口语评测次数（真实计数，来自 pronunciation_scores） */
   const [pronunciationToday, setPronunciationToday] = useState(0)
 
@@ -909,30 +852,6 @@ export function HomeClient() {
       setCheckingIn(false)
     }
   }, [checkedIn, checkingIn, todaySentences, checkInGoal])
-
-  const handleClaimTrial = useCallback(async () => {
-    if (claimingTrial) return
-    setClaimingTrial(true)
-    try {
-      const res = await fetch("/api/trial/claim", { method: "POST" })
-      const data = await res.json()
-      if (res.ok && data.success) {
-        toast.success(`已领取 ${data.days ?? TRIAL_DAYS} 天体验会员`)
-        fetchMe()
-        return
-      }
-      if (res.status === 409 || data.code === "ALREADY_CLAIMED") {
-        toast.info("体验会员每人仅可领取一次")
-        fetchMe()
-        return
-      }
-      toast.error(data.error || "领取失败，请稍后重试")
-    } catch {
-      toast.error("网络错误，请稍后重试")
-    } finally {
-      setClaimingTrial(false)
-    }
-  }, [claimingTrial, fetchMe])
 
   if (loading) {
     return (
@@ -1107,15 +1026,8 @@ export function HomeClient() {
 
  {/* 分享给好友（原「每日任务」按需求精简：只保留复制专属链接这一个动作；
  分享不发金币 —— 2026-10-21 用户决策，复制链接就是复制链接） */}
-          <ShareCard />
+          <ShareCard avatar={me?.avatar ?? null} name={me?.name ?? null} />
           </div>
-
- {/* 4. 试用 banner（仅未领过体验会员时出现） */}
-          {me?.trial_available && (
-            <div className="anim-card">
-              <TrialBanner onClaim={handleClaimTrial} claiming={claimingTrial} />
-            </div>
-          )}
 
           {/* 5. 学习数据四格 + 千小时进度 */}
           <div className="ref-bgwhite anim-card">

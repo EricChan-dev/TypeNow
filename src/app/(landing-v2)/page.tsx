@@ -3,6 +3,7 @@ import Link from "next/link"
 import type { Metadata } from "next"
 import { AuthLink } from "@/components/layout/AuthLink"
 import { ScrollToSection } from "@/components/layout/ScrollToSection"
+import { InviteWelcomeModal } from "@/components/landing-v2/InviteWelcomeModal"
 import { AppWindow } from "@/components/landing-v2/AppWindow"
 import { ModeShot } from "@/components/landing-v2/ModeShot"
 import { BRAND, brandLockupWithEn } from "@/lib/brand"
@@ -434,6 +435,13 @@ export default function LandingV2Page() {
       <Suspense fallback={null}>
         <ScrollToSection />
       </Suspense>
+
+      {/*
+        邀请弹窗（2026-11）：/ref/<code> 只写 ref_code cookie 再 302 回首页，
+        由这里在正常首页上说明「谁邀请你、送几天」。没有 cookie 时它什么都不渲染，
+        所以普通访客看到的仍然是一张干净的落地页（不影响首屏与 LCP）。
+      */}
+      <InviteWelcomeModal />
     </>
   )
 }

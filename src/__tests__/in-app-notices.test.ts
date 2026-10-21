@@ -80,7 +80,7 @@ describe("通知绝不会把资金路径带崩", () => {
 })
 
 describe("触发点接线", () => {
-  it("好友注册 → 通知邀请人（含对方得 5 天）", () => {
+  it("好友注册 → 通知邀请人（含对方得 N 天，天数来自 INVITE_REGISTER_DAYS）", () => {
     const invite = stripComments(read("src/lib/auth/invite.ts"))
     expect(invite).toContain('kind: "invite_registered"')
     expect(invite).toContain("INVITE_REGISTER_DAYS")

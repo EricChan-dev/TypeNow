@@ -2,17 +2,22 @@
  * 邀请有礼规则层（src/lib/invite-rules.ts）。
  *
  * 这里看住三件容易在改动中被无声破坏的事：
- *   1. 受邀注册的天数 与 首购双方的天数 是两档不同的规则，不能互相串；
+ *   1. 受邀注册的天数 与 首购奖励 是两档不同的规则，不能互相串；
  *   2. 30 天归因窗口的**边界**（第 30 天当天仍算有效）；
  *   3. partner（终身会员）不参与天数制。
  *
- * 数值在 2026-09-29 收紧（注册 7→5；年卡 30/20→7/7；月卡 5/3→3/3），
- * 原因是原值一次年卡首购就送出 50 天会员，会让「拉人」比「卖课」更划算。
+ * 数值沿革：
+ *   - 2026-09-29 收紧（注册 7→5；年卡 30/20→7/7；月卡 5/3→3/3）——
+ *     原值一次年卡首购就送出 50 天会员，会让「拉人」比「卖课」更划算。
+ *   - 2026-11 用户决策：注册 5→3（= 普通注册的 TRIAL_DAYS，不再因走邀请链接多拿），
+ *     首购**只有邀请人**得天数（3 / 7），被邀请人不再叠送。
+ *
  * 断言尽量引用常量，避免下次调数值时漏改。
  */
 import { describe, it, expect } from "vitest"
 import {
   INVITE_REGISTER_DAYS,
+  INVITE_REGISTER_INVITER_DAYS,
   INVITE_ATTRIBUTION_DAYS,
   purchaseReward,
   isWithinAttributionWindow,
@@ -23,38 +28,44 @@ import { TRIAL_DAYS } from "@/lib/trial-days"
 const DAY_MS = 24 * 60 * 60 * 1000
 
 describe("常量", () => {
-  it("受邀注册 5 天、归因窗口 30 天", () => {
-    expect(INVITE_REGISTER_DAYS).toBe(5)
+  it("受邀注册 3 天、归因窗口 30 天", () => {
+    expect(INVITE_REGISTER_DAYS).toBe(3)
     expect(INVITE_ATTRIBUTION_DAYS).toBe(30)
   })
 
-  it("受邀注册必须比主动领取更长，否则没人愿意走邀请链接", () => {
-    expect(INVITE_REGISTER_DAYS).toBeGreaterThan(TRIAL_DAYS)
+  it("受邀注册与主动领取**同额** —— 走邀请链接不再多拿天数", () => {
+    // 2026-11 用户决策：好友注册「还是得到三天体验会员，就和普通注册一样」。
+    // 反向约束（必须更长）曾在 2026-09-29 ~ 2026-10 生效，现已作废。
+    expect(INVITE_REGISTER_DAYS).toBe(TRIAL_DAYS)
+  })
+
+  it("邀请人注册档仍是 1 天", () => {
+    expect(INVITE_REGISTER_INVITER_DAYS).toBe(1)
   })
 })
 
 describe("purchaseReward", () => {
-  it("年卡双方都比月卡多（引导推广年卡）", () => {
+  it("年卡比月卡多（引导推广年卡）", () => {
     const yearly = purchaseReward("yearly")!
     const monthly = purchaseReward("monthly")!
     expect(yearly.inviterDays).toBeGreaterThan(monthly.inviterDays)
-    expect(yearly.inviteeDays).toBeGreaterThan(monthly.inviteeDays)
   })
 
-  it("年卡双方各 7 天", () => {
-    expect(purchaseReward("yearly")).toEqual({ inviterDays: 7, inviteeDays: 7 })
+  it("年卡 7 天", () => {
+    expect(purchaseReward("yearly")).toEqual({ inviterDays: 7 })
   })
 
-  it("月卡与季卡都是双方各 3 天", () => {
-    expect(purchaseReward("monthly")).toEqual({ inviterDays: 3, inviteeDays: 3 })
-    expect(purchaseReward("quarterly")).toEqual({ inviterDays: 3, inviteeDays: 3 })
+  it("月卡与季卡都是 3 天", () => {
+    expect(purchaseReward("monthly")).toEqual({ inviterDays: 3 })
+    expect(purchaseReward("quarterly")).toEqual({ inviterDays: 3 })
   })
 
-  it("首购奖励是「双方对称」的 —— 不能只给邀请人", () => {
+  it("只奖励邀请人一侧 —— 被邀请人首购不再得天数（2026-11 用户决策）", () => {
+    // 曾经是「双方对称」，本用例专门反向锁定：奖励对象里不能再出现第二个受益方。
     for (const plan of ["monthly", "quarterly", "yearly"]) {
       const r = purchaseReward(plan)!
-      expect(r.inviterDays).toBe(r.inviteeDays)
-      expect(r.inviteeDays).toBeGreaterThan(0)
+      expect(Object.keys(r)).toEqual(["inviterDays"])
+      expect(r.inviterDays).toBeGreaterThan(0)
     }
   })
 
@@ -105,8 +116,8 @@ describe("inviteTrialExpiryFrom", () => {
     expect(inviteTrialExpiryFrom(base).getTime()).toBe(base + INVITE_REGISTER_DAYS * DAY_MS)
   })
 
-  it("比主动领取更长（受邀更划算，才有动力用邀请链接）", () => {
+  it("与主动领取同额 —— 受邀不再多拿天数", () => {
     const base = Date.UTC(2026, 8, 26)
-    expect(inviteTrialExpiryFrom(base).getTime()).toBeGreaterThan(base + TRIAL_DAYS * DAY_MS)
+    expect(inviteTrialExpiryFrom(base).getTime()).toBe(base + TRIAL_DAYS * DAY_MS)
   })
 })

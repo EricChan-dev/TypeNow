@@ -1,5 +1,6 @@
 import { Suspense } from "react"
 import Image from "next/image"
+import { headers } from "next/headers"
 import { redirect } from "next/navigation"
 import { LoginForm } from "@/components/auth/LoginForm"
 import { LoginBanner } from "@/components/auth/LoginBanner"
@@ -41,12 +42,32 @@ async function hasUsableSession(): Promise<boolean> {
   }
 }
 
+/**
+ * 触屏主设备判定（服务端）。
+ *
+ * 放在这里而不是客户端 effect 里，是为了**首帧就定死登录方式**：
+ * 以前 LoginForm 先按 phone 渲染、挂载后再 matchMedia 切成微信，桌面用户会看到
+ * 「先只有验证码表单，然后才冒出微信 tab」的闪烁；微信内置浏览器里更糟 ——
+ * 中间那一帧会把二维码面板挂上去，它的自动 OAuth 立刻把人再踢出去，
+ * 表现就是「登录页一直在刷新」。
+ */
+function isTouchPrimaryUserAgent(ua: string): boolean {
+  // iPad 的新 UA 伪装成 Macintosh，用 maxTouchPoints 在客户端也判不到（SSR），
+  // 这里按常见移动端标识兜底；桌面微信（Windows/Mac）不含这些标识，仍走微信 tab。
+  return /Android|iPhone|iPad|iPod|Mobile|HarmonyOS|OpenHarmony/i.test(ua)
+}
+
 export default async function LoginPage({
   searchParams,
 }: {
   searchParams: Promise<{ bind?: string }>
 }) {
   const { bind } = await searchParams
+  const ua = (await headers()).get("user-agent") ?? ""
+  const touchOnly = isTouchPrimaryUserAgent(ua)
+  // 触屏只有验证码一条路；桌面默认微信扫码（一扫即登录）。绑定流由 LoginForm
+  // 内部强制 phone，不在这里分叉。
+  const initialTab = touchOnly ? "phone" : "wechat"
   // ?bind=1 是「已登录但未绑手机号」的绑定流（home/layout.tsx 会把这类用户送到
   // /login?bind=1，见 lib/phone-gate）——放行渲染，否则两边互相弹成死循环。
   if (bind !== "1" && (await hasUsableSession())) redirect("/home")
@@ -79,7 +100,7 @@ export default async function LoginPage({
                 </div>
               }
             >
-              <LoginForm />
+              <LoginForm initialTab={initialTab} touchOnly={touchOnly} />
             </Suspense>
 
             <div className="logincopyright">

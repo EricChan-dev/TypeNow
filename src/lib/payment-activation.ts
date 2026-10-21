@@ -72,7 +72,7 @@ export async function activatePaidOrderSafely(
 }
 
 /**
- * 邀请首购奖励（被邀请人首次购买 → 双方得会员天数）。
+ * 邀请首购奖励（被邀请人首次购买 → **邀请人**得会员天数；2026-11 起不再给被邀请人叠送）。
  *
  * 附加权益：发不出去也不该让整笔支付回调失败重试（会员已开通，重试只走幂等
  * 分支）。幂等由 task_logs 唯一键 (invite_purchase, ref_id) 保证，重复调用
