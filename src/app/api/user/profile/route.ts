@@ -3,7 +3,7 @@ import { getSession } from "@/lib/auth/session"
 import { db } from "@/lib/db"
 import { users } from "@/lib/db/schema"
 import { eq } from "drizzle-orm"
-import { CHECK_IN_GOAL_MAX, CHECK_IN_GOAL_MIN, clampCheckInGoal } from "@/lib/coins"
+import { CHECK_IN_GOAL_MIN, clampCheckInGoal } from "@/lib/coins"
 import { isDefaultAvatar } from "@/lib/avatars"
 
 export async function PUT(request: NextRequest) {
@@ -43,15 +43,12 @@ export async function PUT(request: NextRequest) {
 
   if (typeof checkInGoal === "number") {
     // 打卡目标＝**当日练习句数**（语义见 lib/coins.ts）。
-    // 区间必须取自那里，不能在本文件再写一份 —— 旧实现的 10~300 是"钻石数"
-    // 时代的区间，在新语义下 300 句意味着"今天要练 300 句"，等于把打卡关掉。
-    if (
-      !Number.isFinite(checkInGoal) ||
-      checkInGoal < CHECK_IN_GOAL_MIN ||
-      checkInGoal > CHECK_IN_GOAL_MAX
-    ) {
+    // 下限必须取自那里，不能在本文件再写一份 —— 旧实现的 10~300 是"钻石数"
+    // 时代的区间。**没有上限**：产品口径是「最高不设限」，写死一个上限会在
+    // 用户设得更高时静默拒绝。
+    if (!Number.isInteger(checkInGoal) || checkInGoal < CHECK_IN_GOAL_MIN) {
       return NextResponse.json(
-        { error: `打卡目标须在 ${CHECK_IN_GOAL_MIN}~${CHECK_IN_GOAL_MAX} 句之间` },
+        { error: `打卡目标不能低于 ${CHECK_IN_GOAL_MIN} 句` },
         { status: 400 },
       )
     }

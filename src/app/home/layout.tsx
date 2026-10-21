@@ -17,7 +17,7 @@ import { getActiveSubscription } from "@/lib/subscription"
 import { HomeShell } from "@/components/home/HomeShell"
 import { ExpiryWarningModal } from "@/components/home/ExpiryWarningModal"
 import { AvatarGate } from "@/components/home/AvatarGate"
-import { CHECK_IN_GOAL_DEFAULT } from "@/lib/coins"
+import { CHECK_IN_GOAL_DEFAULT, clampCheckInGoal } from "@/lib/coins"
 
 export default async function HomeLayout({
   children,
@@ -80,8 +80,9 @@ export default async function HomeLayout({
         coins: user.coins ?? 0,
         // 打卡目标＝当日练习句数（语义见 lib/coins.ts）。
         // 默认值必须与后端同源，否则「还没设置过目标的用户」在前端会看到一个
-        // 与接口判定不一致的门槛。
-        check_in_goal: user.checkInGoal ?? CHECK_IN_GOAL_DEFAULT,
+        // 与接口判定不一致的门槛。clamp 的作用是让库里的历史值（< 新下限 20）
+        // 一进来就收敛到合法区间，SSR 首屏与 /api/home/stats 完全同口径。
+        check_in_goal: clampCheckInGoal(user.checkInGoal ?? CHECK_IN_GOAL_DEFAULT),
       }
     : null
 

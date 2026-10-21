@@ -58,14 +58,24 @@ export const MEMBER_DAYS_PER_REDEEM = 1
  * 打卡目标＝**当日练习句数**（不是货币量）。
  *
  * 口径：「完成当天的打卡目标就算完成」（打卡目标可以自己设，
- * 默认 10 个练习点）。用学习量而不是货币量做门槛，有两个好处：
+ * 默认 50 句、最低 20 句）。用学习量而不是货币量做门槛，有两个好处：
  *   1. 不会出现「打卡奖励依赖打卡是否成立」的循环（若门槛判当日获得金币）；
  *   2. 无法用登录、签到之类的零成本动作绕过。
+ *
+ * 2026-11 口径调整（用户要求）：上限取消 —— 「最高不设限」。
+ * 所以这里**没有** `CHECK_IN_GOAL_MAX`，只有下限。
  */
-export const CHECK_IN_GOAL_MIN = 1
-export const CHECK_IN_GOAL_MAX = 50
-/** 打卡目标默认值：10 个练习点。 */
-export const CHECK_IN_GOAL_DEFAULT = 10
+export const CHECK_IN_GOAL_MIN = 20
+/** 打卡目标默认值：50 句。 */
+export const CHECK_IN_GOAL_DEFAULT = 50
+
+/**
+ * 唯一的「上限」是 MySQL `INT` 的容量，不是产品限制。
+ *
+ * 保留这个夹取只为让异常输入（Infinity、1e30）不至于把写库打崩成 500；
+ * 正常用户在 20~几百句之间，永远碰不到它。
+ */
+const CHECK_IN_GOAL_STORAGE_MAX = 2_147_483_647
 
 // ─── 纯函数 ──────────────────────────────────────────────────────────────────
 
@@ -85,11 +95,20 @@ export function sentenceCoinReward(perfect: boolean): number {
   return perfect ? COIN_PER_PERFECT : COIN_PER_SENTENCE
 }
 
-/** 把打卡目标夹到合法区间；入参非法时回落到默认值。 */
+/**
+ * 把打卡目标收进合法区间；入参非法时回落到默认值。
+ *
+ * 只有下限（>= CHECK_IN_GOAL_MIN），上限只是存储容量 —— 见 CHECK_IN_GOAL_STORAGE_MAX。
+ *
+ * `null` / `undefined` / `""` 一律按「没设置过」当作默认值。不能靠 Number() 兜底：
+ * `Number(null)` 是 0，会被抬到下限 20 —— 于是「没设置」变成「设成最低」，
+ * 新用户一进来就看到 20 而不是 50。
+ */
 export function clampCheckInGoal(goal: unknown): number {
+  if (goal === null || goal === undefined || goal === "") return CHECK_IN_GOAL_DEFAULT
   const n = typeof goal === "number" ? goal : Number(goal)
   if (!Number.isFinite(n)) return CHECK_IN_GOAL_DEFAULT
-  return Math.min(Math.max(Math.trunc(n), CHECK_IN_GOAL_MIN), CHECK_IN_GOAL_MAX)
+  return Math.min(Math.max(Math.trunc(n), CHECK_IN_GOAL_MIN), CHECK_IN_GOAL_STORAGE_MAX)
 }
 
 /** 还差多少句才能打卡（已达标返回 0）。用于前端文案与接口响应。 */

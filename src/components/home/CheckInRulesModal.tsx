@@ -1,6 +1,7 @@
 "use client"
 
 import { X } from "lucide-react"
+import { CHECK_IN_GOAL_DEFAULT, CHECK_IN_GOAL_MIN } from "@/lib/coins"
 
 interface Props {
   open: boolean
@@ -89,7 +90,8 @@ export function CheckInRulesModal({ open, onClose, todaySentences, checkInGoal, 
         >
           <p className="text-[13px] text-foreground/75 leading-relaxed">
             💡 打卡要求的是**当天练习的句子数**（练一遍算一句，同一句重复练不重复计数）。
-            目标可以自己设置，默认 10 句。打卡成功后会获得金币奖励，连续打卡每天更多。
+            目标可以自己设置：最低 {CHECK_IN_GOAL_MIN} 句、默认 {CHECK_IN_GOAL_DEFAULT} 句、上不封顶。
+            打卡成功后会获得金币奖励，连续打卡每天更多。
           </p>
         </div>
 

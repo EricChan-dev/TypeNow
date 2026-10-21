@@ -20,7 +20,7 @@ import {
   shiftShanghaiDate,
   toShanghaiDateStr,
 } from "@/lib/practice-stats"
-import { CHECK_IN_GOAL_DEFAULT } from "@/lib/coins"
+import { CHECK_IN_GOAL_DEFAULT, clampCheckInGoal } from "@/lib/coins"
 
 export async function GET() {
   const session = await getSession()
@@ -281,7 +281,9 @@ export async function GET() {
   const checkInDatesThisMonth = checkInsThisMonthResult.map((r) => r.date)
   // 打卡进度＝今日练习句数 / 打卡目标（目标语义见 lib/coins.ts：练习句数，非货币）
   const todaySentences = Number(todayResult[0]?.cnt ?? 0)
-  const checkInGoal = userGoalResult[0]?.checkInGoal ?? CHECK_IN_GOAL_DEFAULT
+  // 也走 clampCheckInGoal：库里的历史值可能低于新下限（20 句），
+  // 不夹的话首页会显示 10 句、而打卡接口按 20 句判定，两边文案互相打脸。
+  const checkInGoal = clampCheckInGoal(userGoalResult[0]?.checkInGoal ?? CHECK_IN_GOAL_DEFAULT)
 
   // 千小时进度的两个口径：累计秒数（原始）与累计小时（前端直接显示）。
   // 一千小时是目标常量，前端按 totalDurationHours / 1000 画进度条。

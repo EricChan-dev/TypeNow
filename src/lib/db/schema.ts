@@ -102,16 +102,17 @@ export const users = mysqlTable(
      */
     coins: int("coins").notNull().default(0),
     /**
- * 每日打卡目标 —— **当日练习句数**（默认 10）。
+     * 每日打卡目标 —— **当日练习句数**（默认 50，最低 20，**无上限**）。
      *
      * ⚠️ 语义在 2026-09-29 变更过：此前它被当成「当日获得的钻石数」，
      * 于是练习奖励改发金币后当日钻石恒为 0、**打卡永久失败且不报错**。
      *
      * 用**学习量**而不是货币量做门槛有两个好处：既避免「打卡奖励依赖打卡是否成立」
      * 的循环，也无法用登录之类的零成本动作绕过。
-     * 取值区间与夹取逻辑见 lib/coins.ts 的 `clampCheckInGoal`。
+     * 下限、默认值与夹取逻辑见 lib/coins.ts 的 `CHECK_IN_GOAL_MIN` / `clampCheckInGoal`。
+     * 2026-11 取消上限（用户口径「最高不设限」），所以这里只有 DEFAULT，没有 MAX。
      */
-    checkInGoal: int("check_in_goal").notNull().default(10),
+    checkInGoal: int("check_in_goal").notNull().default(50),
     /**
      * 注册渠道（可筛可 GROUP BY 的那根主轴）。取值见 lib/signup-source.ts 的
      * SIGNUP_CHANNELS。存量行为 NULL —— 那时的来源无法从数据库还原。
