@@ -3,6 +3,7 @@ import { Inter, Geist_Mono } from "next/font/google"
 import { Toaster } from "sonner"
 import { AiChatWidget } from "@/components/layout/AiChatWidget"
 import { DeploySkewGuard } from "@/components/layout/DeploySkewGuard"
+import { ClientErrorReporter } from "@/components/layout/ClientErrorReporter"
 import { PageViewTracker } from "@/components/analytics/PageViewTracker"
 import { BRAND } from "@/lib/brand"
 import "./globals.css"
@@ -65,6 +66,7 @@ export default function RootLayout({
         {children}
         <PageViewTracker />
         <DeploySkewGuard />
+        <ClientErrorReporter />
         <AiChatWidget />
         <Toaster
           position="top-center"

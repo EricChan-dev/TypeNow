@@ -14,7 +14,6 @@ import { NAV_GROUPS } from "@/components/home/nav-groups"
 import { BRAND } from "@/lib/brand"
 import { memberTierLabel, type MemberTier } from "@/lib/pricing"
 import { signOutAction } from "@/app/actions/auth"
-import { GlobalSettingsModal } from "@/components/home/GlobalSettingsModal"
 import { FeedbackModal } from "@/components/home/FeedbackModal"
 import { CoinRulesModal } from "@/components/home/CoinRulesModal"
 import { NoticeBell } from "@/components/home/NoticeBell"
@@ -42,7 +41,6 @@ export function RefSidebar({
 
   const [dueCount, setDueCount] = useState(0)
   const [userboxOpen, setUserboxOpen] = useState(false)
-  const [settingsOpen, setSettingsOpen] = useState(false)
   const [feedbackOpen, setFeedbackOpen] = useState(false)
   const [coinRulesOpen, setCoinRulesOpen] = useState(false)
   const [avatarFailed, setAvatarFailed] = useState(false)
@@ -101,6 +99,12 @@ export function RefSidebar({
  {/* Logo —— 折叠态不换 small 图形：让 /brand/icon.png 随侧边栏宽度缩放即可，
           不必准备两张图。
           字标在折叠态隐藏（文字会被 is-collapsed 规则连同导航标签一起收起）。 */}
+      {/* m00545-1：滚动区把 logo + 抽屉开关 + 导航包在一起 ——
+          此前只有 .ref-nav 自己 overflow-y:auto，logo 是 flex:0 0 auto
+          钉在顶部、永远不跟着滚，用户要求 logo 随侧边栏一起滑动。
+          新增 .ref-scroll 作为唯一纵向滚动容器；底部用户区与通知铃铛
+          仍留在容器外，保持钉底（与改动前行为一致）。 */}
+      <div className="ref-scroll">
       <div className="ref-logo">
         {/* 与落地页同款结构（m00699）：icon.png 原比例 + font-brand 字标。
             gap 10px；侧栏 200px（m00826）内容宽 168px，60+10+64≈134 放得下。 */}
@@ -166,6 +170,8 @@ export function RefSidebar({
           </ul>
         ))}
       </nav>
+      </div>
+      {/* ↑ .ref-scroll 结束：logo + 抽屉开关 + 导航一起滚，下方通知与账号区钉底 */}
 
  {/*
         站内通知铃铛。放在底部用户区上方而不是顶栏：
@@ -226,13 +232,11 @@ export function RefSidebar({
           {userboxOpen && (
             <div className="ref-userbox">
               <div className="ref-userbox-actions">
-                <button
-                  type="button"
-                  onClick={() => { setUserboxOpen(false); setSettingsOpen(true) }}
-                >
+                {/* 个人设置跳独立设置页，不再开弹窗（与顶栏 UserActions 同口径） */}
+                <Link href="/home/settings" onClick={() => setUserboxOpen(false)}>
                   <Settings className="ref-userbox-icon" />
                   <span className="ref-userbox-label">个人设置</span>
-                </button>
+                </Link>
                 <Link href="/home/membership" onClick={() => setUserboxOpen(false)}>
                   <Crown className="ref-userbox-icon" />
                   <span className="ref-userbox-label">VIP会员权益</span>
@@ -262,12 +266,6 @@ export function RefSidebar({
       )}
       </aside>
 
-      <GlobalSettingsModal
-        open={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
-        initialGoal={serverUser?.check_in_goal ?? 50}
-        onSaved={() => router.refresh()}
-      />
       <CoinRulesModal open={coinRulesOpen} onClose={() => setCoinRulesOpen(false)} />
       <FeedbackModal open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
     </>

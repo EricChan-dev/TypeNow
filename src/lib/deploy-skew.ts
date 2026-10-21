@@ -18,7 +18,9 @@ export function isChunkLoadFailure(text: string): boolean {
     text.includes("ChunkLoadError") ||
     text.includes("Failed to load chunk") ||
     text.includes("Loading chunk") ||
-    text.includes("Importing a module script failed")
+    text.includes("Importing a module script failed") ||
+    text.includes("Failed to fetch dynamically imported module") ||
+    text.includes("error loading dynamically imported module")
   )
 }
 

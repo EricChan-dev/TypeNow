@@ -741,6 +741,10 @@
   top: 0;
   display: none;
   left: 0;
+  /* lucide 图标默认 24×24，绝对定位塞进 15×15 的按钮会被 overflow:hidden
+     裁掉右下半 —— 对钩看起来就是「错位」的。按按钮尺寸等比缩放才能完整居中。 */
+  width: 100%;
+  height: 100%;
   transition: all 0.2s linear;
 }
 

@@ -401,7 +401,11 @@ function MembershipCard({
               </span>
               {!isVip && (
                 <Link href="/home/membership" className="upgrade-link">
-                  获取练习配额
+                  {/* m00545-2：原来是一行 12px 金色文字链接「获取练习配额」，
+                      太弱、也不准确（练习本身不限次，卖的是会员权益）——
+                      改成带皇冠图标的实心渐变胶囊按钮，文案「获取会员权益」。 */}
+                  <Crown aria-hidden />
+                  <span>获取会员权益</span>
                 </Link>
               )}
             </div>
@@ -1131,8 +1135,8 @@ export function HomeClient() {
               <div className="time">
                 <div className="hours-content">
                   <div className="hours-left">
-                    <div className="hours-title">用你的注意力填满一千小时，</div>
-                    <div className="hours-subtitle">就能练成任何你所需要的技能。</div>
+                    <div className="hours-title">不积跬步，无以至千里；<br />达成你的<span style={{ color: "#3b6efd" }}>一千小时定律</span></div>
+                    <div className="hours-subtitle">英语不存在速成，一千小时高质量的输入输出，就是普通人的破局之道</div>
                   </div>
                   <div className="hours-right">
                     <div className="hours-percent">

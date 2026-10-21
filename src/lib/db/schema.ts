@@ -1616,6 +1616,30 @@ export const knowledgeLessons = mysqlTable(
   ]
 )
 
+// ─── Client Error Reports ────────────────────────────────────────────────────
+// 前端运行时错误上报：错误边界（global-error / home/error）与全局
+// error + unhandledrejection 监听把线上真实设备上的报错写进来。
+// 线上有些报错（真实移动端浏览器的内核特性）开发环境复现不了，只能靠这个定位。
+export const clientErrorReports = mysqlTable(
+  "client_error_reports",
+  {
+    id: bigint("id", { mode: "number" }).primaryKey().autoincrement(),
+    userId: varchar("user_id", { length: 36 }),
+    url: varchar("url", { length: 500 }),
+    userAgent: varchar("user_agent", { length: 300 }),
+    name: varchar("name", { length: 120 }),
+    message: varchar("message", { length: 1000 }).notNull(),
+    stack: text("stack"),
+    digest: varchar("digest", { length: 120 }),
+    source: varchar("source", { length: 40 }),
+    createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [
+    index("idx_client_errors_created").on(t.createdAt),
+    index("idx_client_errors_user").on(t.userId),
+  ]
+)
+
 // ─── Type Exports ─────────────────────────────────────────────────────────────
 export type CheckIn = typeof checkIns.$inferSelect
 export type User = typeof users.$inferSelect

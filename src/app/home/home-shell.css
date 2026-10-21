@@ -127,8 +127,12 @@
   top: 0;
 }
 
-/* ── 导航主体 ── */
-.home-ref-shell .ref-nav {
+/* ── 滚动区（m00545：logo 随侧栏一起滚）──
+   logo + 抽屉开关 + nav 现在包在同一个滚动容器里。此前滚动条只挂在
+   .ref-nav 上、logo 是 flex:0 0 auto 钉在顶部永不滚动，用户要求 logo
+   跟着侧栏一起滑走。桌面那套「负外边距 + 对等内边距」的出血布局从
+   .ref-nav 上移到本层，nav 回归普通块；底部通知/账号区仍留在容器外钉底。 */
+.home-ref-shell .ref-scroll {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
@@ -143,8 +147,14 @@
   scrollbar-width: none;
 }
 
-.home-ref-shell .ref-nav::-webkit-scrollbar {
+.home-ref-shell .ref-scroll::-webkit-scrollbar {
   display: none;
+}
+
+/* ── 导航主体 ──
+   滚动交给外层 .ref-scroll，这里只做普通块级容器。 */
+.home-ref-shell .ref-nav {
+  width: 100%;
 }
 
 /* 分组：四条分隔线用渐变细线，最后一条不画 */
@@ -583,9 +593,22 @@
      桌面侧边栏 176px 里 nav 用 -16/-8 外边距 + 16/8 内边距向外出血，
      到移动端 64px 栏里这套算法不再对称（残留的 padding-right 会把
      48px 的图标项推到 x=11 而不是居中的 x=8）。归零后由 item 自己居中。 */
+  /* 移动端把桌面那套「负外边距 + 对等内边距」的出血布局清零：
+     桌面侧边栏 176px 里滚动区用 -16/-8 外边距 + 16/8 内边距向外出血，
+     到移动端 64px 栏里这套算法不再对称（残留的 padding-right 会把
+     48px 的图标项推到 x=11 而不是居中的 x=8）。归零后由 item 自己居中。
+     m00545：出血层从 .ref-nav 移到 .ref-scroll，重置也跟到新层。
+     注意 -8/+8 这组不能一起去掉：滚动区现在套着 logo，而移动端 logo
+     链接（图 + 未隐藏的字标）比 48px 内容宽，裁切边界必须留在侧栏
+     0..64 的 padding box 上，否则 overflow 会把猫标左侧多裁掉 8px。 */
+  .home-ref-shell .ref-scroll {
+    margin: 0 -8px;
+    padding: 0 8px 8px;
+  }
+
   .home-ref-shell .ref-nav {
     margin: 8px 0 0;
-    padding: 0 0 8px;
+    padding: 0;
   }
 
   .home-ref-shell .ref-nav-item {

@@ -3,13 +3,11 @@
 import { useState, useEffect, useRef } from "react"
 import Link from "next/link"
 import Image from "next/image"
-import { useRouter } from "next/navigation"
 import { User, Settings, Crown, LogOut, ChevronRight, Handshake, MessageSquarePlus } from "lucide-react"
 import { signOutAction } from "@/app/actions/auth"
 import { cn } from "@/lib/utils"
 import { CoinRulesModal } from "@/components/home/CoinRulesModal"
 import type { MemberTier } from "@/lib/pricing"
-import { GlobalSettingsModal } from "@/components/home/GlobalSettingsModal"
 import { FeedbackModal } from "@/components/home/FeedbackModal"
 
 interface TierConfig {
@@ -119,8 +117,6 @@ interface UserActionsProps {
 }
 
 export function UserActions({ serverUser, variant = "public" }: UserActionsProps) {
-  const router = useRouter()
-
   const [user, setUser] = useState<UserProfile | null>(serverUser ? {
     name: serverUser.name,
     avatar: serverUser.avatar,
@@ -132,7 +128,6 @@ export function UserActions({ serverUser, variant = "public" }: UserActionsProps
     coins: serverUser.coins ?? 0,
   } : null)
   const [coinRulesOpen, setCoinRulesOpen] = useState(false)
-  const [settingsOpen, setSettingsOpen] = useState(false)
   const [feedbackOpen, setFeedbackOpen] = useState(false)
   const [loading, setLoading] = useState(!serverUser)
   const [dropdownOpen, setDropdownOpen] = useState(false)
@@ -264,13 +259,10 @@ export function UserActions({ serverUser, variant = "public" }: UserActionsProps
                     <span className="flex items-center gap-3"><User className="h-4 w-4 text-muted-foreground" />个人主页</span>
                     <ChevronRight className="h-3.5 w-3.5 text-muted-foreground" />
                   </Link>
-                  <button
-                    onClick={() => { setDropdownOpen(false); setSettingsOpen(true) }}
-                    className="flex items-center justify-between px-4 py-2.5 text-sm text-foreground hover:bg-muted transition-colors w-full"
-                  >
+                  <Link href="/home/settings" onClick={() => setDropdownOpen(false)} className="flex items-center justify-between px-4 py-2.5 text-sm text-foreground hover:bg-muted transition-colors">
                     <span className="flex items-center gap-3"><Settings className="h-4 w-4 text-muted-foreground" />设置</span>
                     <ChevronRight className="h-3.5 w-3.5 text-muted-foreground" />
-                  </button>
+                  </Link>
                   <button
                     onClick={() => { setDropdownOpen(false); setFeedbackOpen(true) }}
                     className="flex items-center justify-between px-4 py-2.5 text-sm text-foreground hover:bg-muted transition-colors w-full"
@@ -315,12 +307,6 @@ export function UserActions({ serverUser, variant = "public" }: UserActionsProps
 
       <CoinRulesModal open={coinRulesOpen} onClose={() => setCoinRulesOpen(false)} />
       <FeedbackModal open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
-      <GlobalSettingsModal
-        open={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
-        initialGoal={serverUser?.check_in_goal ?? 50}
-        onSaved={() => router.refresh()}
-      />
     </div>
   )
 }

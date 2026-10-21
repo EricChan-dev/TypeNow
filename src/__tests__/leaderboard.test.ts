@@ -242,15 +242,17 @@ describe("页面与界面（源码标记）", () => {
     expect(page).toContain("LeaderboardClient")
   })
 
-  it("界面含四种切换与「我的排名」常驻卡", () => {
+  it("界面当前是「暂未开放」占位（2026-10 起）", () => {
+    // 2026-10：练习数据量太少，榜单撑不起来，界面收成占位页。
+    // 原「周/月 × 句数/时长」四切换 + 领奖台 + 我的排名卡的断言随之失效，
+    // 改为钉住占位态；后端 /api/leaderboard 未动，见下面的接口口径用例。
     const client = stripComments(read("src/components/home/LeaderboardClient.tsx"))
-    for (const marker of ["周榜", "月榜", "练习句数", "练习时长", "我的排名"]) {
-      expect(client, `缺少「${marker}」`).toContain(marker)
+    expect(client).toContain("暂未开放")
+    expect(client).toContain("排行榜")
+    // 旧的四切换 / 领奖台必须真的下线，而不是只把文案换个地方
+    for (const gone of ["周榜", "月榜", "我的排名", "podiumOrder"]) {
+      expect(client, `占位态不该再出现「${gone}」`).not.toContain(gone)
     }
-    // 未上榜也要把话说清楚，不能只给一张空卡片
-    expect(client).toContain("本期还没有记录")
-    // 领奖台视觉 2-1-3，但 DOM 顺序保持 1-2-3，读屏与 Tab 顺序才对
-    expect(client).toContain("podiumOrder")
   })
 
   it("只展示 name / avatar / 聚合值，不暴露手机号", () => {

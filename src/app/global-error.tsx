@@ -1,6 +1,8 @@
 "use client"
 
+import { useEffect } from "react"
 import { isChunkLoadFailure, isStaleServerAction } from "@/lib/deploy-skew"
+import { reportClientError } from "@/lib/client-error-reporter"
 
 /**
  * 根级错误边界。Next.js 只会在「根布局本身出错」时渲染它，因此它必须自带
@@ -16,6 +18,11 @@ export default function GlobalError({
   error: Error & { digest?: string }
   reset: () => void
 }) {
+  // 根级边界渲染时根布局（含全局上报监听）没在运行，这里直接上报。
+  useEffect(() => {
+    reportClientError(error, { source: "global-error-boundary", digest: error?.digest })
+  }, [error])
+
   const text = `${error?.name || ""} ${error?.message || ""}`
   const skew = isChunkLoadFailure(text) || isStaleServerAction(text)
 
