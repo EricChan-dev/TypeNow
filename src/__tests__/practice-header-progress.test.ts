@@ -4,6 +4,13 @@
  *     不再是贴视口顶的 3px 分段细线；
  *   · 顶栏 / 底栏按钮统一成圆角 chip，下一句在主尺寸下带文字标签、窄屏收起；
  *   · 浅色主题也有对应覆盖（否则会掉回旧的黑条样式）。
+ *
+ * 2026-10 二次微调（practice-ui-tuning.css 覆盖层）：
+ *   · 顶栏从单行岛改成三层：标题层(.header-top) / 进度条层(.header-progress) /
+ *     进度数字+免费时长倒计时层(.header-meta)；
+ *   · 底栏按钮从「悬停 tooltip 才显示快捷键」改成图标 + .dock-kbd 键位芯片常显
+ *     （触屏 / 窄屏自动收起）；
+ *   · practice.css 是生成物不能手改，以上全部走覆盖层，导入顺序有契约。
  */
 import { describe, it, expect } from "vitest"
 import fs from "node:fs"
@@ -78,8 +85,8 @@ describe("顶栏 / 底栏按钮风格", () => {
   })
 })
 
-describe("顶栏单行：模式按钮重做（字体/图标/颜色）", () => {
-  it("顶栏保持单行（不再有 display:contents 的两行拆盒）", () => {
+describe("顶栏基线：模式按钮重做（字体/图标/颜色；practice.css 生成物，单行布局已被 tuning 层改为三层）", () => {
+  it("基线仍是单行岛（display:contents 两行拆盒不再回归；三层化由 tuning 覆盖层负责）", () => {
     expect(css).not.toContain("display: contents;")
     expect(css).toMatch(/\.practice-shell \.cyber-header \{[^}]*height: 46px;/)
   })
@@ -107,5 +114,59 @@ describe("顶栏单行：模式按钮重做（字体/图标/颜色）", () => {
 
   it("浅色主题有对应覆盖", () => {
     expect(css).toContain('.practice-shell[data-theme="light"] .mode-switcher-scope .mode-dropdown-trigger')
+  })
+})
+
+describe("三层顶栏 + 常显快捷键（practice-ui-tuning 覆盖层）", () => {
+  const tuning = read("src/app/home/learn/practice-ui-tuning.css")
+  const page = stripComments(read("src/app/home/learn/[courseId]/page.tsx"))
+
+  it("JSX 有三层的三个层：标题层 / 进度层 / 数字+倒计时层", () => {
+    expect(practice).toContain('className="header-top"')
+    expect(practice).toContain('className="header-progress"')
+    expect(practice).toContain('className="header-meta"')
+    // 免费时长倒计时上移到第三层（exhausted 变体也要有）
+    expect(practice).toContain("header-free-note")
+    expect(practice).toContain("今日免费时长已用完")
+  })
+
+  it("顶栏改三层：tuning 覆盖层把单行岛改成列方向、高度自适应", () => {
+    expect(tuning).toMatch(/\.practice-shell \.cyber-header \{[^}]*height: auto;/)
+    expect(tuning).toMatch(/\.practice-shell \.cyber-header \{[^}]*flex-direction: column;/)
+    // 进度条不再 position:absolute 贴岛底，独立成层
+    expect(tuning).toMatch(/\.practice-shell \.header-progress \{[^}]*position: static;/)
+  })
+
+  it("底栏按钮带常显键位芯片 .dock-kbd（五个动作键全覆盖）", () => {
+    expect(practice).toContain('className="dock-kbd"')
+    // 快捷键文案从 shortcuts 实时推导（用户改键后芯片必须跟着变）
+    expect(practice).toMatch(/dock-kbd">\{shortcutText\("prevSent"\)\}/)
+    expect(practice).toMatch(/dock-kbd">\{playShortcutKbd\}/)
+    expect(practice).toMatch(/dock-kbd">\{answerShortcutKbd\}/)
+    expect(practice).toMatch(/dock-kbd">\{shortcutText\("favorite"\)\}/)
+    expect(practice).toMatch(/dock-kbd">\{shortcutText\("nextSent"\)\}/)
+  })
+
+  it("触屏 / 窄屏自动收起键位芯片（触屏没有键盘，键位提示是噪音）", () => {
+    expect(tuning).toMatch(/@media \(hover: none\) and \(pointer: coarse\)[\s\S]*?\.practice-shell \.dock-kbd\s*\{\s*display:\s*none/)
+    expect(tuning).toMatch(/@media \(max-width: 720px\)[\s\S]*?\.practice-shell \.dock-kbd\s*\{\s*display:\s*none/)
+  })
+
+  it("顶栏变高后主内容 / 答案浮层 / 快捷键提示条同步下移（布局联动）", () => {
+    expect(tuning).toMatch(/\.practice-shell \.cyber-main \{[^}]*padding-top: 108px;/)
+    expect(tuning).toMatch(/\.practice-shell \.answer-reveal-panel \{[^}]*top: 106px !important;/)
+    expect(tuning).toMatch(/\.practice-shell \.shortcut-overlay-bar\.active \{[^}]*top: 106px;/)
+  })
+
+  it("tuning 覆盖层有浅色主题覆盖（进度条轨底会被深色 base 盖掉，必须重申）", () => {
+    expect(tuning).toContain('.practice-shell[data-theme="light"] .header-progress')
+    expect(tuning).toContain('.practice-shell[data-theme="light"] .dock-kbd')
+  })
+
+  it("page.tsx 的导入顺序：tuning 覆盖层必须在 practice.css 之后", () => {
+    const baseIdx = page.indexOf('import "../practice.css"')
+    const tuningIdx = page.indexOf('import "../practice-ui-tuning.css"')
+    expect(baseIdx).toBeGreaterThan(-1)
+    expect(tuningIdx).toBeGreaterThan(baseIdx)
   })
 })

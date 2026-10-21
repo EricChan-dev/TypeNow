@@ -16,6 +16,9 @@ import "../mode-switcher.css"
 // 指法练习（打字教练）的样式同理单独一份：手写族，不是抽取产物
 // （practice.css 是生成物不能手改），选择器收敛在 `.practice-shell` 下。
 import "../fingering-practice.css"
+// 练习页 UI 微调覆盖层（三层顶栏 / 常显快捷键底栏 / 标题渐变色），手写族：
+// 选择器同特异性，**必须排在 practice.css 之后**，后加载者才生效。
+import "../practice-ui-tuning.css"
 
 export default async function LearnPage({
   params,

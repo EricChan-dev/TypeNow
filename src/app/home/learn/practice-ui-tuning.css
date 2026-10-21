@@ -1,0 +1,378 @@
+/* ══════════════════════════════════════════════════════════════════════════
+   练习页 UI 微调（2026-10）：三层顶栏 + 常显快捷键长条底栏 + 标题/层次梳理
+   ──────────────────────────────────────────────────────────────────────────
+   practice.css 是生成物（scripts/extract-practice-css.py 抽取），不能手改；
+   本文件按 fingering-practice.css 的先例作手写覆盖层，必须在 practice.css
+   之后导入（同名选择器同特异性 → 后加载者生效），选择器收敛在 .practice-shell 下。
+
+   用户点名三件事：
+     1. 顶部分三层：
+          第一层 .header-top     标题层（返回键 + 课程/课节标题 + 模式切换与功能键）
+          第二层 .header-progress 整课进度条（从贴岛底的 3px 细线改成独立一层，提亮加高）
+          第三层 .header-meta    进度数字 / 用时 + 免费时长倒计时（原先是页面下方
+                                 一行 12px 小字，太不显眼 —— 现在挂到进度条正下方）
+     2. 底栏按钮从「悬停 tooltip 才显示快捷键」改成「图标 + 快捷键」常显长条 pill
+        （.dock-kbd；触屏与窄屏自动收起 —— 触屏没有键盘，键位提示是噪音）
+     3. 整页微调：课节标题加大 + 换成青→绿渐变色（与进度条渐变同源）、
+        课程名加大提亮、倒计时用暖琥珀色与整体青绿形成层次。
+
+   布局联动（顶栏从 46px 单行岛变成 ~93px 三层岛，以下三处按岛底高度同步下移，
+   否则内容/浮层会钻到岛下面）：
+     · .cyber-main padding-top
+     · .answer-reveal-panel top（带 !important 的旧规则，这里也要 !important）
+     · .shortcut-overlay-bar.active top
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/* ── 1a. 顶栏：从单行改成三层（列方向，progress/meta 各占一整行） ─────────── */
+.practice-shell .cyber-header {
+    height: auto;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: 7px;
+    padding: 8px 14px 9px;
+}
+
+/* 第一层：标题行（左：返回 + 课程/课节；右：模式切换 + 全屏/设置） */
+.practice-shell .header-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-height: 32px;
+}
+
+.practice-shell .header-left {
+    gap: 12px;
+}
+
+.practice-shell .header-course-info {
+    gap: 7px;
+}
+
+.practice-shell .header-course-info .course-name {
+    font-size: 0.84rem;
+    font-weight: 500;
+    color: rgba(203, 216, 231, 0.92);
+    max-width: 240px;
+}
+
+.practice-shell .header-course-info .course-sep {
+    color: rgba(0, 240, 255, 0.45);
+    font-size: 0.72rem;
+    margin: 0 2px;
+}
+
+/* 课节标题：加大 + 换色（青→绿渐变文字，与进度条渐变同源） */
+.practice-shell .header-course-info .unit-name {
+    font-size: 1.02rem;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    max-width: 380px;
+    color: #d9feff; /* 兜底：不支持 background-clip:text 时用亮青白 */
+}
+
+@supports ((-webkit-background-clip: text) or (background-clip: text)) {
+    .practice-shell .header-course-info .unit-name {
+        background: linear-gradient(90deg, #eafcff 0%, var(--neon-cyan, #00f0ff) 55%, #7ef0a5 100%);
+        -webkit-background-clip: text;
+        background-clip: text;
+        -webkit-text-fill-color: transparent;
+    }
+}
+
+/* ── 1b. 第二层：进度条独立成层（不再 position:absolute 贴岛底） ──────────── */
+.practice-shell .header-progress {
+    position: static;
+    height: 4px;
+    background: rgba(255, 255, 255, 0.08);
+}
+
+.practice-shell .header-progress-fill {
+    box-shadow: 0 0 12px rgba(0, 240, 255, 0.55);
+}
+
+/* ── 1c. 第三层：进度数字 / 用时 + 免费时长倒计时 ─────────────────────────── */
+.practice-shell .header-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-width: 0;
+}
+
+.practice-shell .header-meta .header-stats {
+    height: 26px;
+}
+
+.practice-shell .header-free-note {
+    font-family: var(--font-body);
+    font-size: 0.72rem;
+    letter-spacing: 0.02em;
+    color: #e8b25c; /* 暖琥珀：剩余时长是「资源余额」信号，与青绿主色拉开层次 */
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.practice-shell .header-free-note.exhausted {
+    color: #f87171;
+}
+
+.practice-shell .header-free-note .free-note-tail {
+    color: rgba(139, 147, 167, 0.9);
+}
+
+/* ── 2. 底栏：图标 + 常显快捷键的长条 pill ───────────────────────────────── */
+.practice-shell .dock-btn {
+    width: auto;
+    min-width: 46px;
+    height: 42px;
+    padding: 0 12px;
+    gap: 8px;
+}
+
+.practice-shell .dock-btn.btn-main {
+    width: auto;
+    min-width: 54px;
+    height: 46px;
+    padding: 0 14px;
+}
+
+/* 移动端提交按钮自带文字标签，保持胶囊形态，不吃上面的 icon-pill 尺寸 */
+.practice-shell .dock-btn.mobile-submit-btn {
+    min-width: 0;
+    padding: 0 16px;
+    gap: 6px;
+}
+
+.practice-shell #nextBtn:has(.dock-label) {
+    padding: 0 12px;
+    gap: 8px;
+}
+
+/* 键位小芯片：等宽科技体 + 细描边，视觉上「键帽」 */
+.practice-shell .dock-kbd {
+    font-family: var(--font-tech, ui-monospace, SFMono-Regular, monospace);
+    font-size: 0.7rem;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    line-height: 1;
+    padding: 4px 6px;
+    border-radius: 6px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(255, 255, 255, 0.06);
+    color: #aab6c9;
+    white-space: nowrap;
+    pointer-events: none;
+}
+
+.practice-shell .dock-btn.btn-main .dock-kbd {
+    color: #d9feff;
+    border-color: rgba(0, 240, 255, 0.35);
+    background: rgba(0, 240, 255, 0.1);
+}
+
+.practice-shell #nextBtn:has(.dock-label) .dock-kbd {
+    color: #a7f3c9;
+    border-color: rgba(34, 197, 94, 0.35);
+    background: rgba(34, 197, 94, 0.1);
+}
+
+/* ── 3. 布局联动：顶栏变高后，主内容/答案浮层/快捷键提示条同步下移 ─────────── */
+.practice-shell .cyber-main {
+    padding-top: 108px;
+}
+
+.practice-shell .answer-reveal-panel {
+    top: 106px !important;
+}
+
+.practice-shell .shortcut-overlay-bar.active {
+    top: 106px;
+}
+
+/* ── 窄屏收敛（≤720：键位芯片收起，底栏回图标方块，顶栏压紧） ─────────────── */
+@media (max-width: 720px) {
+    .practice-shell .cyber-header {
+        gap: 6px;
+        padding: 6px 10px 8px;
+    }
+
+    .practice-shell .header-meta .header-stats {
+        height: 24px;
+    }
+
+    .practice-shell .dock-kbd {
+        display: none;
+    }
+
+    .practice-shell .dock-btn {
+        width: 40px;
+        min-width: 40px;
+        height: 40px;
+        padding: 0;
+        gap: 0;
+    }
+
+    .practice-shell .dock-btn.btn-main {
+        width: 46px;
+        min-width: 46px;
+        height: 46px;
+        padding: 0;
+    }
+
+    .practice-shell #nextBtn:has(.dock-label) {
+        width: 42px;
+        padding: 0;
+        gap: 0;
+    }
+
+    .practice-shell .dock-btn.mobile-submit-btn {
+        width: auto;
+        min-width: 0;
+        padding: 0 16px;
+        gap: 6px;
+    }
+
+    .practice-shell .cyber-main {
+        padding-top: 102px;
+    }
+
+    .practice-shell .answer-reveal-panel {
+        top: 100px !important;
+    }
+
+    .practice-shell .shortcut-overlay-bar.active {
+        top: 100px;
+    }
+}
+
+/* 触屏设备：没有物理键盘，键位提示是噪音 —— 回到紧凑图标按钮 */
+@media (hover: none) and (pointer: coarse) {
+    .practice-shell .dock-kbd {
+        display: none;
+    }
+
+    .practice-shell .dock-btn {
+        width: 42px;
+        min-width: 42px;
+        height: 42px;
+        padding: 0;
+        gap: 0;
+    }
+
+    .practice-shell .dock-btn.btn-main {
+        width: 48px;
+        min-width: 48px;
+        height: 48px;
+        padding: 0;
+    }
+
+    .practice-shell #nextBtn:has(.dock-label) {
+        width: auto;
+        min-width: 0;
+        padding: 0 14px;
+        gap: 6px;
+    }
+
+    .practice-shell .dock-btn.mobile-submit-btn {
+        width: auto;
+        min-width: 0;
+        padding: 0 16px;
+        gap: 6px;
+    }
+}
+
+/* 超窄屏（≤400）：再收一档 */
+@media (max-width: 400px) {
+    .practice-shell .cyber-header {
+        padding: 5px 8px 7px;
+    }
+
+    .practice-shell .header-free-note {
+        font-size: 0.66rem;
+    }
+
+    .practice-shell .dock-btn {
+        width: 38px;
+        min-width: 38px;
+        height: 38px;
+    }
+
+    .practice-shell .dock-btn.btn-main {
+        width: 42px;
+        min-width: 42px;
+        height: 42px;
+    }
+
+    .practice-shell .cyber-main {
+        padding-top: 98px;
+    }
+
+    .practice-shell .answer-reveal-panel {
+        top: 96px !important;
+    }
+
+    .practice-shell .shortcut-overlay-bar.active {
+        top: 96px;
+    }
+}
+
+/* ── 浅色主题 ─────────────────────────────────────────────────────────── */
+.practice-shell[data-theme="light"] .header-course-info .course-name {
+    color: #334155;
+}
+
+.practice-shell[data-theme="light"] .header-course-info .course-sep {
+    color: rgba(2, 132, 199, 0.5);
+}
+
+.practice-shell[data-theme="light"] .header-course-info .unit-name {
+    color: #0f172a;
+}
+
+@supports ((-webkit-background-clip: text) or (background-clip: text)) {
+    .practice-shell[data-theme="light"] .header-course-info .unit-name {
+        background: linear-gradient(90deg, #0f172a 0%, #0369a1 55%, #047857 100%);
+        -webkit-background-clip: text;
+        background-clip: text;
+        -webkit-text-fill-color: transparent;
+    }
+}
+
+/* 深色轨底用了白透明，浅色主题要压回来（practice.css 的浅色轨底规则
+   在本文件之前加载，会被上面的 position:static 块同字段盖掉，故重申） */
+.practice-shell[data-theme="light"] .header-progress {
+    background: rgba(15, 23, 42, 0.08);
+}
+
+.practice-shell[data-theme="light"] .header-free-note {
+    color: #b45309;
+}
+
+.practice-shell[data-theme="light"] .header-free-note.exhausted {
+    color: #dc2626;
+}
+
+.practice-shell[data-theme="light"] .header-free-note .free-note-tail {
+    color: #64748b;
+}
+
+.practice-shell[data-theme="light"] .dock-kbd {
+    border-color: rgba(15, 23, 42, 0.14);
+    background: rgba(15, 23, 42, 0.045);
+    color: #64748b;
+}
+
+.practice-shell[data-theme="light"] .dock-btn.btn-main .dock-kbd {
+    color: #0369a1;
+    border-color: rgba(2, 132, 199, 0.3);
+    background: rgba(2, 132, 199, 0.08);
+}
+
+.practice-shell[data-theme="light"] #nextBtn:has(.dock-label) .dock-kbd {
+    color: #047857;
+    border-color: rgba(16, 185, 129, 0.3);
+    background: rgba(16, 185, 129, 0.08);
+}

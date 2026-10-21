@@ -2583,30 +2583,16 @@ export function DictationPractice({
       <div className="cyber-interface" ref={interfaceRef}>
         <header className="cyber-header">
           {/*
-            练习进度条：放在顶栏「岛」内部的下沿，随完成句数增长。
-            以前是贴视口顶部的 3px 分段细线 —— 在 500+ 句时只能退化成一条线，
-            几乎看不见。现在改成有轨道、有渐变、有圆角的连续进度条。
-            免费档用户的分母也是整课真实句数（displayTotal）——服务端全量下发，
-            免费档的限制在时长（lib/free-time）。
+            顶栏三层（2026-10 UI 微调；样式由 practice-ui-tuning.css 在
+            practice.css 之后覆盖实现）：
+              第一层 .header-top     —— 标题层：返回键 + 课程/课节标题 + 模式切换与功能键；
+              第二层 .header-progress —— 整课进度条（从贴岛底的 3px 细线改成独立一层）；
+              第三层 .header-meta    —— 进度数字 / 用时 + 免费时长倒计时。
+            类名与 id（lessonName / timerValue / completedCount / totalCount /
+            progressbar 语义）全部保留 —— DOM 探针与旧 JS 钩子都按 id/class 找。
           */}
-          <div
-            className="header-progress"
-            role="progressbar"
-            aria-label="练习进度"
-            aria-valuemin={0}
-            aria-valuemax={displayTotal}
-            aria-valuenow={completedCount}
-          >
-            <div
-              className="header-progress-fill"
-              style={{
-                width: `${displayTotal > 0 ? Math.min(100, (completedCount / displayTotal) * 100) : 0}%`,
-                // 完成 1 句时 0.2% 宽会看不见，给个最小可见宽度
-                minWidth: completedCount > 0 ? 6 : 0,
-              }}
-            />
-          </div>
 
+          <div className="header-top">
           <div className="header-left">
             <button
               type="button"
@@ -2634,24 +2620,6 @@ export function DictationPractice({
               mode={mode}
               completedCount={completedCount}
             />
-
-            <div className="header-divider" />
-
-            <div className={`header-stats${paused ? " paused" : ""}`}>
-              <div className="timer-display" title="本次练习用时">
-                <span className="stats-label">用时</span>
-                <svg className="timer-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" /></svg>
-                <span id="timerValue" className="mono-text">{timerStr}</span>
-              </div>
-              <span className="stats-sep" aria-hidden="true" />
-              <span className="counter mono-text" title="已完成句数 / 整课句数">
-                <span id="completedCount">{completedCount}</span>
-                <span className="counter-separator">/</span>
-                {/* 分母是**整课真实句数**（试学用户也显示 517，而不是 5） */}
-                <span id="totalCount">{displayTotal}</span>
-                <span className="counter-unit">句</span>
-              </span>
-            </div>
 
             <div className="header-divider" />
 
@@ -3038,6 +3006,54 @@ export function DictationPractice({
                 </div>
               </div>
             </div>
+          </div>
+          </div>
+
+          <div
+            className="header-progress"
+            role="progressbar"
+            aria-label="练习进度"
+            aria-valuemin={0}
+            aria-valuemax={displayTotal}
+            aria-valuenow={completedCount}
+          >
+            <div
+              className="header-progress-fill"
+              style={{
+                width: `${displayTotal > 0 ? Math.min(100, (completedCount / displayTotal) * 100) : 0}%`,
+                // 完成 1 句时 0.2% 宽会看不见，给个最小可见宽度
+                minWidth: completedCount > 0 ? 6 : 0,
+              }}
+            />
+          </div>
+
+          {/*
+            第三层：进度数字 / 用时 + 免费时长倒计时。会员（freeTime 为 null）
+            只看到左边一组；非会员右侧常驻今日剩余时长（原先是页面下方一行
+            12px 小字，太不显眼 —— 现在按用户要求挂到进度条正下方）。
+          */}
+          <div className="header-meta">
+            <div className={`header-stats${paused ? " paused" : ""}`}>
+              <div className="timer-display" title="本次练习用时">
+                <span className="stats-label">用时</span>
+                <svg className="timer-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" /></svg>
+                <span id="timerValue" className="mono-text">{timerStr}</span>
+              </div>
+              <span className="stats-sep" aria-hidden="true" />
+              <span className="counter mono-text" title="已完成句数 / 整课句数">
+                <span id="completedCount">{completedCount}</span>
+                <span className="counter-separator">/</span>
+                {/* 分母是**整课真实句数**（试学用户也显示 517，而不是 5） */}
+                <span id="totalCount">{displayTotal}</span>
+                <span className="counter-unit">句</span>
+              </span>
+            </div>
+            {freeTime && (
+              <span className={`header-free-note${freeTime.exhausted ? " exhausted" : ""}`}>
+                {freeTime.exhausted ? "今日免费时长已用完" : `今日免费时长剩 ${formatRemainingSeconds(freeTime.remainingSeconds)}`}
+                <span className="free-note-tail"> · 每天可练 {FREE_PRACTICE_MINUTES_PER_DAY} 分钟</span>
+              </span>
+            )}
           </div>
         </header>
 
@@ -3510,15 +3526,17 @@ export function DictationPractice({
                   id="prevBtn"
                   className="dock-btn"
                   /*
-                    悬停显示快捷键（用户要求：「下方的几个按钮悬停展示快捷键」）。
-                    文案从 `shortcuts` 实时推导 —— 用户改键后 tooltip 必须跟着变，
-                    写死常量会出现「tooltip 写着 ⌘+←、实际按了没反应」。
+                    快捷键常显在按钮上（2026-10 用户要求：底栏按钮「快捷键+图标」
+                    长条常驻，不再悬停才展示）。文案从 `shortcuts` 实时推导 ——
+                    用户改键后按钮上的键位必须跟着变，写死常量会出现
+                    「按钮写着 ⌘+←、实际按了没反应」。
                   */
                   title={`上一句（${shortcutText("prevSent")}）`}
                   disabled={currentIndex === 0}
                   onClick={goPrev}
                 >
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 18 9 12 15 6" /></svg>
+                  <span className="dock-kbd">{shortcutText("prevSent")}</span>
                 </button>
 
                 <div className="dock-divider" />
@@ -3535,6 +3553,7 @@ export function DictationPractice({
                     <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
                     <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
                   </svg>
+                  <span className="dock-kbd">{playShortcutKbd}</span>
                 </button>
 
  {/* 慢声发音按钮已被后端停用，DOM 留在注释里。 */}
@@ -3560,6 +3579,9 @@ export function DictationPractice({
                     <circle cx="12" cy="12" r="3" />
                   </svg>
  {/* 用这个 span 存文案给 JS 读，自身恒为 display:none */}
+                  {/* 常显键位提示（practice-ui-tuning.css）。下面的隐藏 .kbd 是旧 JS
+                      读文案用的，保持 display:none 原样，别合并。 */}
+                  <span className="dock-kbd">{answerShortcutKbd}</span>
                   <span className="kbd" style={{ display: "none" }}>{answerShortcutKbd}</span>
                 </button>
 
@@ -3583,6 +3605,7 @@ export function DictationPractice({
                   >
                     <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
                   </svg>
+                  <span className="dock-kbd">{shortcutText("favorite")}</span>
                 </button>
 
                 <div className="dock-divider" />
@@ -3684,6 +3707,7 @@ export function DictationPractice({
                     <>
                       <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 18l6-6-6-6" /></svg>
                       <span className="dock-label">下一句</span>
+                      <span className="dock-kbd">{shortcutText("nextSent")}</span>
                     </>
                   )}
                 </button>
@@ -4706,16 +4730,10 @@ function ReviewScreen({
           style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6 }}
         >
           {/*
-            非会员常驻一行剩余时长：免费档每天 30 分钟、次日重置，把这个事实
-            直接写出来，而不是等撞墙才告知。会员（freeTime 为 null）不渲染。
+            非会员的免费时长倒计时已上移到顶栏第三层（.header-meta）常驻展示
+            —— 原先是这里一行 12px 小字，太不显眼。这里只保留转化入口
+            （领取体验 / 开通会员）。
           */}
-          {freeTime && (
-            <span style={{ fontSize: 12, opacity: 0.6 }}>
-              {freeTime.exhausted
-                ? `今日免费时长已用完 · 每天可练 ${FREE_PRACTICE_MINUTES_PER_DAY} 分钟`
-                : `今日免费时长剩 ${formatRemainingSeconds(freeTime.remainingSeconds)} · 每天可练 ${FREE_PRACTICE_MINUTES_PER_DAY} 分钟`}
-            </span>
-          )}
           {trialAvailable ? (
             <button type="button" className="skip-fragment-btn" onClick={onClaimTrial}>
               领取 {TRIAL_DAYS} 天体验会员
