@@ -8,9 +8,14 @@
  * 2026-10 二次微调（practice-ui-tuning.css 覆盖层）：
  *   · 顶栏从单行岛改成三层：标题层(.header-top) / 进度条层(.header-progress) /
  *     进度数字+免费时长倒计时层(.header-meta)；
- *   · 底栏按钮从「悬停 tooltip 才显示快捷键」改成图标 + .dock-kbd 键位芯片常显
- *     （触屏 / 窄屏自动收起）；
+ *   · 底栏按钮从「悬停 tooltip 才显示快捷键」改成「文字 + 快捷键」常显；
  *   · practice.css 是生成物不能手改，以上全部走覆盖层，导入顺序有契约。
+ *
+ * 2026-11（用户反馈）：
+ *   · 快捷键不再套键帽描边 —— .dock-kbd 降级为纯文字；
+ *   · 五个动作按钮统一成同一套扁平样式（此前播放键带青色底且高 4px、
+ *     下一句带绿色底、收藏键金色描边，看着不在一组）；
+ *   · 窄屏不能再把 .dock-label 一起藏掉（按钮里早已没有图标）。
  */
 import { describe, it, expect } from "vitest"
 import fs from "node:fs"
@@ -69,9 +74,13 @@ describe("顶栏 / 底栏按钮风格", () => {
     expect(css).toContain("border-radius: 16px")
   })
 
-  it("下一句标签在主尺寸显示、窄屏隐藏", () => {
+  it("窄屏：键位芯片收起、文字标签必须保留（基线里的 display:none 要被覆盖层压回）", () => {
     expect(practice).toContain('className="dock-label"')
+    // 基线（图标时代）仍然藏着标签；覆盖层必须显式改回 inline，
+    // 否则按钮里既没图标也没文字 —— 一排空方块。
     expect(css).toMatch(/@media \(max-width: 720px\)[\s\S]*?\.practice-shell \.dock-label\s*\{\s*display:\s*none/)
+    const tuning = read("src/app/home/learn/practice-ui-tuning.css")
+    expect(tuning).toMatch(/@media \(max-width: 720px\)[\s\S]*?\.practice-shell \.dock-label\s*\{\s*display:\s*inline/)
   })
 
   it("浅色主题有独立覆盖（顶栏 / dock / 按钮）", () => {
@@ -161,6 +170,26 @@ describe("三层顶栏 + 常显快捷键（practice-ui-tuning 覆盖层）", () 
   it("tuning 覆盖层有浅色主题覆盖（进度条轨底会被深色 base 盖掉，必须重申）", () => {
     expect(tuning).toContain('.practice-shell[data-theme="light"] .header-progress')
     expect(tuning).toContain('.practice-shell[data-theme="light"] .dock-kbd')
+  })
+
+  it("底栏扁平：键位提示是纯文字，五个动作按钮共用一套尺寸与配色", () => {
+    const rule = (sel: string) => {
+      const i = tuning.indexOf(sel)
+      return i < 0 ? "" : tuning.slice(i, tuning.indexOf("}", i))
+    }
+
+    // .dock-kbd 不再有键帽描边/底色（用户点名的「不要再套一层 border」）
+    const kbd = rule(".practice-shell .dock-kbd,")
+    expect(kbd).toContain("border: none;")
+    expect(kbd).toContain("background: none;")
+    expect(kbd).not.toContain("border: 1px")
+
+    // 按钮本体：无边框、无底色、统一高度；播放键不再单独放大（曾 min-width:54 / height:46）
+    const btn = rule(".practice-shell .dock-btn,")
+    expect(btn).toContain("border: none;")
+    expect(btn).toContain("background: transparent;")
+    expect(btn).toContain("height: 42px;")
+    expect(tuning).not.toContain("min-width: 54px")
   })
 
   it("page.tsx 的导入顺序：tuning 覆盖层必须在 practice.css 之后", () => {

@@ -43,6 +43,7 @@ import { createPortal } from "react-dom"
 import { toast } from "sonner"
 import { globalSpeak, stopSpeaking } from "@/lib/hooks/useTTSSettings"
 import { playChime } from "@/lib/sfx"
+import { TRIAL_DAYS } from "@/lib/trial-days"
 import { UpgradeCta } from "@/components/home/UpgradeCta"
 import {
   blobToEvaluateWavBase64,
@@ -883,7 +884,7 @@ export function InlineSpeakingBar({
                 {failure.needUpgrade ? (
                   <UpgradeCta
                     className="mt-2 text-[12px]"
-                    claimLabel="免费领 3 天体验会员"
+                    claimLabel={`免费领 ${TRIAL_DAYS} 天体验会员`}
                     upgradeLabel="开通会员获更多次数"
                   />
                 ) : null}

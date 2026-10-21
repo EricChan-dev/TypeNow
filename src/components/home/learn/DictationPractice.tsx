@@ -114,7 +114,6 @@ import { WordDetailCard } from "@/components/home/learn/WordDetailCard"
 import { SentenceExplainPanel } from "@/components/home/learn/SentenceExplainPanel"
 import { StructuredAnswerView } from "@/components/home/learn/StructuredAnswerView"
 import { AnnotatedSentence } from "@/components/home/learn/AnnotatedSentence"
-import { requestOpenAiChat } from "@/lib/ai-chat"
 import { FreeTimePaywallModal } from "@/components/home/learn/FreeTimePaywallModal"
 import { buildStructuredAnswer } from "@/lib/structured-answer"
 import { fragmentsForSentence, mergedFragmentGroups } from "@/lib/fragment-practice"
@@ -3698,8 +3697,8 @@ export function DictationPractice({
               （enableFallback=true：与原句对不上宁可给纯文本）
               外层**不加** padding 包裹，`.structured-answer` 自带 `padding: 5px 0`
             · 否则 → 居中包裹的 `<span class="answer-text-plain">`
-          页脚也跟着分叉：有结构数据时多一个 `div.footer-action` 切换按钮
-          （`toggleHintMode`），没有结构数据时只有 `.footer-hint` 且靠右。
+          页脚只剩 `.footer-hint`（快捷键提示）。这里原是 `space-between`：
+          左「问小咪」右提示；2026-11 移除问小咪后由覆盖层把提示改成靠右。
 
           **常驻 DOM + `.show` 切换**，理由同设置面板：移植过来的 CSS 是
           `.answer-reveal-panel:not(.show) { display:none }`（practice.css:1961），
@@ -3734,26 +3733,11 @@ export function DictationPractice({
             )}
             {inFragmentPractice && currentFragment ? null : (
             <div className="answer-panel-footer">
-              {/* 练习页浮窗是隐藏的（沉浸式），这里给一个打开小咪的入口 */}
-              <div
-                className="footer-action"
-                role="button"
-                tabIndex={0}
-                title="把这句话或网站问题发给 AI 小咪"
-                onClick={(e) => {
-                  e.stopPropagation()
-                  requestOpenAiChat()
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault()
-                    e.stopPropagation()
-                    requestOpenAiChat()
-                  }
-                }}
-              >
-                问小咪
-              </div>
+              {/*
+                这里曾经有一个「问小咪」入口（2026-11 用户要求移除，练习页不再有小咪）。
+                移除后页脚只剩快捷键提示 —— 它的对齐由 practice-ui-tuning.css 改成靠右
+                （`.answer-panel-footer` 是 space-between，单子元素会被顶到左边）。
+              */}
               <div className="footer-hint">{answerShortcutKbd} 或 ESC</div>
             </div>
             )}

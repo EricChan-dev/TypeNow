@@ -8,6 +8,10 @@ import path from "node:path"
  * 组件依赖真实点击与路由跳转，node 环境跑不起来，沿用仓库既有的做法：
  * 用源码文本断言锁住产品语义——五张模式卡、取消/开始练习双按钮、
  * 跳转必须带 mode 参数、课程详情页点课节先弹窗而不是直接跳练习页。
+ *
+ * 2026-11 用户决策：弹窗只保留**极简（mini）**一套皮肤。
+ * 此前「五皮肤 + 悬浮切换舱 + localStorage 记忆」的提案版已删除，
+ * 下面的断言反向锁住「别再加回来」。
  */
 
 const ROOT = process.cwd()
@@ -66,48 +70,45 @@ describe("进入学习前的模式选择弹窗", () => {
   })
 })
 
-describe("五皮肤与悬浮切换舱（2026-10 提案落地）", () => {
+describe("只保留极简清单（2026-11 用户决策）", () => {
   const code = stripComments(read(MODAL))
   const css = read("src/app/home/courses/mode-select-modal.css")
 
-  it("五套皮肤全部注册：gallery / sheet / neon / mini / bento", () => {
-    expect(code).toMatch(/SKINS = \["gallery", "sheet", "neon", "mini", "bento"\] as const/)
-    for (const s of ["GallerySkin", "SheetSkin", "NeonSkin", "MiniSkin", "BentoSkin"]) {
-      expect(code).toContain(`function ${s}(`)
+  it("弹窗只用 msm--mini 一套皮肤，其余四套与切换舱都不再存在", () => {
+    expect(code).toContain("msm--mini")
+    for (const gone of ["GallerySkin", "SheetSkin", "NeonSkin", "BentoSkin", "SKINS", "SKIN_VIEWS"]) {
+      expect(code).not.toContain(gone)
     }
-    expect(code).toMatch(/const SKIN_VIEWS: Record<Skin, typeof GallerySkin>/)
-  })
+    expect(code).not.toContain("msm-skin-dock")
+    expect(code).not.toContain("msm-skin-dot")
 
-  it("悬浮切换舱：role=toolbar + data-skin + aria-pressed", () => {
-    expect(code).toContain('className="msm-skin-dock"')
-    expect(code).toMatch(/role="toolbar"/)
-    expect(code).toMatch(/data-skin=\{s\}/)
-    expect(code).toMatch(/aria-pressed=\{s === skin\}/)
-  })
-
-  it("皮肤选择写入 localStorage（typenow:msm-skin），下次打开保持", () => {
-    expect(code).toContain('SKIN_STORAGE_KEY = "typenow:msm-skin"')
-    expect(code).toMatch(/localStorage\.setItem\(SKIN_STORAGE_KEY, skin\)/)
-    expect(code).toMatch(/localStorage\.getItem\(SKIN_STORAGE_KEY\)/)
-  })
-
-  it("neon 皮肤支持数字键 1-5 直选 + Enter 开始（仅焦点在 body 时）", () => {
-    expect(code).toMatch(/const i = Number\(e\.key\)/)
-    expect(code).toMatch(/i >= 1 && i <= PRACTICE_MODES\.length/)
-    expect(code).toMatch(/document\.activeElement === document\.body/)
-  })
-
-  it("样式文件覆盖全部五套皮肤与切换舱", () => {
-    for (const cls of [
-      ".msm--gallery",
-      ".msm--sheet",
-      ".msm--neon",
-      ".msm--mini",
-      ".msm--bento",
-      ".msm-skin-dock",
-      ".msm-overlay--sheet",
-    ]) {
-      expect(css).toContain(cls)
+    for (const cls of [".msm--gallery", ".msm--sheet", ".msm--neon", ".msm--bento", ".msm-skin-dock"]) {
+      expect(css).not.toContain(cls)
     }
+    expect(css).toContain(".msm--mini")
+  })
+
+  it("不再记忆皮肤选择（typenow:msm-skin 已删除）", () => {
+    expect(code).not.toContain("typenow:msm-skin")
+    expect(code).not.toContain("SKIN_STORAGE_KEY")
+    expect(code).not.toContain("localStorage")
+  })
+
+  it("极简清单不依赖任何模式图片（零图片，开合最快）", () => {
+    expect(code).not.toContain("/mode-cards/")
+    expect(css).not.toContain("/mode-cards/")
+    // 模式图标走 lucide 的色块，不接 jpg 底图
+    expect(code).toContain("msm-m-ico")
+    expect(css).toContain(".msm-m-ico--dictation")
+  })
+
+  it("ESC 关闭仍在，neon 的数字键快选随皮肤一起删除", () => {
+    expect(code).toMatch(/"Escape"/)
+    expect(code).not.toContain("Number(e.key)")
+  })
+
+  it("路由仍挂同一份样式文件", () => {
+    const page = read("src/app/home/courses/[courseId]/page.tsx")
+    expect(page).toContain("mode-select-modal.css")
   })
 })

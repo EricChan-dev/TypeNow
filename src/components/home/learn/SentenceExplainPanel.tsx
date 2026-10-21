@@ -5,6 +5,7 @@ import { Sparkles } from "lucide-react"
 import { toast } from "sonner"
 import type { SentenceKnowledge } from "@/types/course"
 import { describeKnowledgeFailure, hasQuotaCode } from "@/lib/knowledge-failure"
+import { TRIAL_DAYS } from "@/lib/trial-days"
 import {
   CACHE_HINT_COPY,
   EXPLAIN_FIELDS,
@@ -14,7 +15,6 @@ import {
   markQuotaExhausted,
 } from "@/lib/sentence-explain"
 import { UpgradeCta } from "@/components/home/UpgradeCta"
-import { requestOpenAiChat } from "@/lib/ai-chat"
 
 /**
  * 复习屏「AI 讲解」内嵌面板。
@@ -114,18 +114,10 @@ export function SentenceExplainPanel({ english }: { english: string }) {
           AI 讲解
         </button>
         {/*
-          练习页也是全站唯一「小咪不可用」的地方（浮窗在沉浸页隐藏）。
-          讲解面板是用户最想问「这句为什么这么翻」的位置，所以在这里放一个入口，
-          通过 lib/ai-chat 的具名事件请全局面板打开自己。
+          这里曾经还有一个「问小咪」按钮（2026-11 用户要求移除）。
+          练习页是沉浸界面，AI 小咪浮窗本来就隐藏，那个按钮是练习页唯一能叫出
+          小咪的入口 —— 既然去掉了，练习页就不再有对话入口；全站其它页面照旧。
         */}
-        <button
-          type="button"
-          className="explain-toggle-btn"
-          onClick={() => requestOpenAiChat()}
-          title="把这句话或网站问题发给 AI 小咪"
-        >
-          问小咪
-        </button>
       </div>
       {open && (
         <div className="explain-body">
@@ -164,7 +156,7 @@ export function SentenceExplainPanel({ english }: { english: string }) {
               {state.needUpgrade && (
                 <UpgradeCta
                   className="mt-2 text-[13px]"
-                  claimLabel="免费领 3 天体验会员"
+                  claimLabel={`免费领 ${TRIAL_DAYS} 天体验会员`}
                   upgradeLabel="开通会员继续讲解"
                 />
               )}
