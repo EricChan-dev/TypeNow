@@ -65,3 +65,49 @@ describe("进入学习前的模式选择弹窗", () => {
     expect(page).toContain("mode-select-modal.css")
   })
 })
+
+describe("五皮肤与悬浮切换舱（2026-10 提案落地）", () => {
+  const code = stripComments(read(MODAL))
+  const css = read("src/app/home/courses/mode-select-modal.css")
+
+  it("五套皮肤全部注册：gallery / sheet / neon / mini / bento", () => {
+    expect(code).toMatch(/SKINS = \["gallery", "sheet", "neon", "mini", "bento"\] as const/)
+    for (const s of ["GallerySkin", "SheetSkin", "NeonSkin", "MiniSkin", "BentoSkin"]) {
+      expect(code).toContain(`function ${s}(`)
+    }
+    expect(code).toMatch(/const SKIN_VIEWS: Record<Skin, typeof GallerySkin>/)
+  })
+
+  it("悬浮切换舱：role=toolbar + data-skin + aria-pressed", () => {
+    expect(code).toContain('className="msm-skin-dock"')
+    expect(code).toMatch(/role="toolbar"/)
+    expect(code).toMatch(/data-skin=\{s\}/)
+    expect(code).toMatch(/aria-pressed=\{s === skin\}/)
+  })
+
+  it("皮肤选择写入 localStorage（typenow:msm-skin），下次打开保持", () => {
+    expect(code).toContain('SKIN_STORAGE_KEY = "typenow:msm-skin"')
+    expect(code).toMatch(/localStorage\.setItem\(SKIN_STORAGE_KEY, skin\)/)
+    expect(code).toMatch(/localStorage\.getItem\(SKIN_STORAGE_KEY\)/)
+  })
+
+  it("neon 皮肤支持数字键 1-5 直选 + Enter 开始（仅焦点在 body 时）", () => {
+    expect(code).toMatch(/const i = Number\(e\.key\)/)
+    expect(code).toMatch(/i >= 1 && i <= PRACTICE_MODES\.length/)
+    expect(code).toMatch(/document\.activeElement === document\.body/)
+  })
+
+  it("样式文件覆盖全部五套皮肤与切换舱", () => {
+    for (const cls of [
+      ".msm--gallery",
+      ".msm--sheet",
+      ".msm--neon",
+      ".msm--mini",
+      ".msm--bento",
+      ".msm-skin-dock",
+      ".msm-overlay--sheet",
+    ]) {
+      expect(css).toContain(cls)
+    }
+  })
+})
