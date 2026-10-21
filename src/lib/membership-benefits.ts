@@ -324,12 +324,14 @@ export const NOT_APPLICABLE = "-"
  *
  * 单价一律取自 `lib/pricing`，不在这里另写一份数字。
  *
- * 标签**分档措辞**，因为两类的「第二个价格」性质不同：
- *   - 月/季/年卡：老用户按期**续费**时付的就是它 → 标「续费」
- *   - 终身卡：没有续费这回事，老用户（已有付费记录的人）再买才付它 → 标「老用户」
+ * 标签**分档措辞**，因为两类的「第二个价格」性质不同（2026-10-21 起）：
+ *   - 月/季/年卡：首购与续费同价 → 标「续费同价」，并把划线「原价」锚点一并展示
+ *     （原价只是展示锚点、不对应真实收费，见 lib/pricing 文件头）；
+ *   - 终身卡：没有续费这回事，老用户（已有付费记录的人）再买才付 standardAmount
+ *     → 标「老用户」。
  *
- * 无论哪种，这个价格都是**真实会被收取**的 —— 这正是「非虚构原价」的免责依据
- * （见 lib/pricing 的文件头）。把终身档也写「续费」会是一句假话。
+ * 终身档的 standardAmount 仍是**真实会被收取**的价格 —— 那是「非虚构原价」的
+ * 免责依据。把终身档也写「续费」会是一句假话。
  */
 function priceCell(key: PlanKey, unit: string): string {
   const plan = findPlan(key)
@@ -337,7 +339,7 @@ function priceCell(key: PlanKey, unit: string): string {
   if (plan.lifetime) {
     return `${formatYuan(plan.firstAmount)} 终身（老用户 ${formatYuan(plan.standardAmount)}）`
   }
-  return `${formatYuan(plan.firstAmount)}${unit}（续费 ${formatYuan(plan.standardAmount)}）`
+  return `${formatYuan(plan.firstAmount)}${unit}（续费同价 · 原价 ${formatYuan(plan.listAmount ?? plan.standardAmount)}）`
 }
 
 /**

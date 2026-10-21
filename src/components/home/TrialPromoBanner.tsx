@@ -1,9 +1,10 @@
 "use client"
 
+import { useEffect, useState } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { isImmersivePracticeRoute } from "@/lib/immersive-route"
-import { trialBannerState } from "@/lib/trial-banner"
+import { formatTrialCountdown, trialBannerState } from "@/lib/trial-banner"
 import { TRIAL_DAYS } from "@/lib/trial-days"
 import { TrialClaimButton } from "@/components/home/TrialClaimButton"
 
@@ -13,16 +14,16 @@ import { TrialClaimButton } from "@/components/home/TrialClaimButton"
  * 为什么要有它：`/api/trial/claim` 这个「免费领 3 天」的动作此前只有两个入口 ——
  * 首页的 WelcomeTrialModal（每个会话弹一次）和练习页的时长付费墙（时长用完才出现）。
  * 前者容易被关掉、后者要用户先投入几分钟。真正想领的人找不到入口，所以这里补一条
- * 常驻提示：**未领过就一直显示**，领过之后改为显示剩余天数 + 升级入口。
+ * 常驻提示：**未领过就一直显示**，领过之后在整个体验期内继续显示倒计时引导付费。
  *
- * 三种状态互斥：
- *   1. 未领取（trial_available）      → 「免费领取 3 天体验会员」+ 按钮
- *   2. 体验会员且剩余 > 1 天           → 「体验会员 · 剩余 N 天」+ 升级
- *   3. 其余（付费会员 / 合伙人 / 已过期 / 即将到期）→ 不渲染
+ * 2026-10-21：体验会员不再弹窗（WelcomeTrialModal 已删），本横幅成为唯一的全站入口，
+ * 且**全程**显示 —— 原「剩 1 天以内让位 ExpiryBanner」的门槛已删（用户要求体验期内
+ * 顶部始终有带倒计时的引导）；ExpiryBanner 已不再处理 trial 档，两条不会叠加。
  *
- * 第 2 条的门槛是「剩余 > 1 天」：体验会员总共只有 3 天，门槛写成 3 天等于
- * 永远不显示；最后 24 小时交给 `ExpiryBanner`（按小时倒计时），两条都渲染
- * 会在顶部叠两行黄条。
+ * 两种状态互斥：
+ *   1. 未领取（trial_available）  → 「免费领取 3 天体验会员」+ 按钮
+ *   2. 体验会员有效期内          → 「体验会员 · 剩余 N天 hh:mm:ss」+ 升级
+ *   3. 其余（付费会员 / 合伙人 / 已过期）→ 不渲染
  */
 export function TrialPromoBanner({
   trialAvailable,
@@ -34,11 +35,21 @@ export function TrialPromoBanner({
   proExpires: string | null
 }) {
   const pathname = usePathname()
+  // 「now」既是 trialBannerState 的入参也是倒计时的秒针：每秒推进一次重算。
+  const [now, setNow] = useState(() => Date.now())
+
+  const state = trialBannerState(trialAvailable, memberTier, proExpires, new Date(now))
+  const counting = state?.kind === "remaining"
+
+  // 倒计时秒针。横幅不在倒计时态（未领取 / 非体验会员）时不花这个 interval。
+  useEffect(() => {
+    if (!counting) return
+    const t = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(t)
+  }, [counting])
 
   // 练习页是全屏沉浸界面，顶部多一行会把正在打的句子往下顶（同 ExpiryBanner）。
   if (isImmersivePracticeRoute(pathname)) return null
-
-  const state = trialBannerState(trialAvailable, memberTier, proExpires)
   if (!state) return null
 
   return (
@@ -55,7 +66,12 @@ export function TrialPromoBanner({
         </>
       ) : (
         <>
-          <span className="text-foreground/80">🎁 体验会员 · 剩余 {state.daysLeft} 天</span>
+          <span className="text-foreground/80">
+            🎁 体验会员 · 剩余{" "}
+            <span className="font-mono font-bold text-amber-600">
+              {formatTrialCountdown(state.expiresAt, now)}
+            </span>
+          </span>
           <Link
             href="/home/membership"
             className="rounded-lg bg-accent text-primary-foreground hover:bg-accent/90 text-xs px-3 py-1 font-semibold transition-colors shrink-0"

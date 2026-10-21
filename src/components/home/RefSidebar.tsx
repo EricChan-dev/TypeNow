@@ -16,6 +16,7 @@ import { memberTierLabel, type MemberTier } from "@/lib/pricing"
 import { signOutAction } from "@/app/actions/auth"
 import { FeedbackModal } from "@/components/home/FeedbackModal"
 import { CoinRulesModal } from "@/components/home/CoinRulesModal"
+import { MembershipInfoModal } from "@/components/home/MembershipInfoModal"
 import { NoticeBell } from "@/components/home/NoticeBell"
 import type { ServerUser } from "@/components/layout/UserActions"
 
@@ -43,6 +44,7 @@ export function RefSidebar({
   const [userboxOpen, setUserboxOpen] = useState(false)
   const [feedbackOpen, setFeedbackOpen] = useState(false)
   const [coinRulesOpen, setCoinRulesOpen] = useState(false)
+  const [memberInfoOpen, setMemberInfoOpen] = useState(false)
   const [avatarFailed, setAvatarFailed] = useState(false)
 
   const userboxRef = useRef<HTMLDivElement>(null)
@@ -237,10 +239,21 @@ export function RefSidebar({
                   <Settings className="ref-userbox-icon" />
                   <span className="ref-userbox-label">个人设置</span>
                 </Link>
-                <Link href="/home/membership" onClick={() => setUserboxOpen(false)}>
-                  <Crown className="ref-userbox-icon" />
-                  <span className="ref-userbox-label">VIP会员权益</span>
-                </Link>
+                {/* ⑥ 会员→就地弹窗（到期时间/开通记录/升级入口）；非会员→照旧跳会员页 */}
+                {tier !== "free" ? (
+                  <button
+                    type="button"
+                    onClick={() => { setUserboxOpen(false); setMemberInfoOpen(true) }}
+                  >
+                    <Crown className="ref-userbox-icon" />
+                    <span className="ref-userbox-label">VIP会员权益</span>
+                  </button>
+                ) : (
+                  <Link href="/home/membership" onClick={() => setUserboxOpen(false)}>
+                    <Crown className="ref-userbox-icon" />
+                    <span className="ref-userbox-label">VIP会员权益</span>
+                  </Link>
+                )}
                 <button
                   type="button"
                   onClick={() => { setUserboxOpen(false); setCoinRulesOpen(true) }}
@@ -268,6 +281,7 @@ export function RefSidebar({
 
       <CoinRulesModal open={coinRulesOpen} onClose={() => setCoinRulesOpen(false)} />
       <FeedbackModal open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
+      <MembershipInfoModal open={memberInfoOpen} onClose={() => setMemberInfoOpen(false)} />
     </>
   )
 }

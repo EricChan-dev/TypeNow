@@ -11,21 +11,23 @@ import {
   MessageCircle, MessageSquarePlus,
   CalendarDays, Plus, Settings, Crown, LogOut,
   Headphones, Mic, BookOpen, BookText, BookMarked,
-  ArrowRight, TrendingUp, Share2,
+  ArrowRight, TrendingUp, Share2, MonitorSmartphone,
 } from "lucide-react"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 import { ArchivePanel } from "@/components/home/ArchiveClient"
 import { CheckInRulesModal } from "@/components/home/CheckInRulesModal"
 import { GlobalSettingsModal } from "@/components/home/GlobalSettingsModal"
-import { WelcomeTrialModal } from "@/components/home/WelcomeTrialModal"
 import { PaymentSuccessModal } from "@/components/payment/PaymentSuccessModal"
 import { ContactModal } from "@/components/auth/ContactModal"
 import { FeedbackModal } from "@/components/home/FeedbackModal"
+import { AddToDesktopModal } from "@/components/home/AddToDesktopModal"
+import { MembershipInfoModal } from "@/components/home/MembershipInfoModal"
 import { PracticeTrendChart } from "@/components/home/PracticeTrendChart"
 import { signOutAction } from "@/app/actions/auth"
 import { toShanghaiDateStr } from "@/lib/practice-stats"
-import { CHECK_IN_GOAL_DEFAULT, COIN_SHARE } from "@/lib/coins"
+import { CHECK_IN_GOAL_DEFAULT } from "@/lib/coins"
+import { INVITE_REGISTER_DAYS } from "@/lib/invite-rules"
 import { BRAND } from "@/lib/brand"
 import { TRIAL_DAYS } from "@/lib/trial-days"
 import type { MemberTier } from "@/lib/pricing"
@@ -233,7 +235,15 @@ function StudyCalendar({
 
 // ─── 区块：客户服务与支持（.cs-banner-compact）───────
 
-function CsBanner({ onContact, onFeedback }: { onContact: () => void; onFeedback: () => void }) {
+function CsBanner({
+  onContact,
+  onFeedback,
+  onInstall,
+}: {
+  onContact: () => void
+  onFeedback: () => void
+  onInstall: () => void
+}) {
   return (
     <div className="cs-banner-compact">
       <div className="cs-left">
@@ -246,17 +256,13 @@ function CsBanner({ onContact, onFeedback }: { onContact: () => void; onFeedback
         </div>
       </div>
       <div className="cs-right">
-        <div className="follow-us-wrapper">
-          <button type="button" className="cs-btn follow-btn">
-            <MessageCircle style={{ color: "#10b981" }} />
-            关注我们
-          </button>
-          <div className="qrcode-popup">
-            {/* 二维码是公众号码，不是客服码 —— 标签必须诚实（同上文 ContactModal 注释） */}
-            <img src="/wechat-oa.jpeg" alt="公众号二维码" />
-            <p>扫码关注公众号</p>
-          </div>
-        </div>
+        {/* 「关注我们」（公众号二维码悬浮入口）2026-10-21 按用户要求先隐藏；
+            需要恢复时从 git 历史取回 follow-us-wrapper 区块。
+            顶替它的是「添加到桌面」—— 全平台可用的快捷方式引导（AddToDesktopModal）。 */}
+        <button type="button" className="cs-btn support-btn" onClick={onInstall}>
+          <MonitorSmartphone />
+          添加到桌面
+        </button>
         <button type="button" className="cs-btn support-btn" onClick={onContact}>
           <MessageCircle />
           在线客服
@@ -292,14 +298,8 @@ function ShareCard() {
     if (copying) return
     setCopying(true)
     try {
-      // 领奖励走同一个接口：每日首次分享 +COIN_SHARE 金币，已领过返回 alreadyClaimed。
-      // 奖励失败不阻断复制——复制链接才是主行为。
-      let coinNote = ""
-      try {
-        const res = await fetch("/api/tasks/share", { method: "POST" })
-        const data = await res.json()
-        if (data?.success && data?.coinsEarned > 0) coinNote = `，+${data.coinsEarned} 金币已到账`
-      } catch { null }
+      // 2026-10-21 起分享不再发金币（/api/tasks/share 路由已删）：复制链接就是
+      // 复制链接，不夹带奖励动作。引导点放在文案里 —— 好友注册双方都有天数。
       const link = inviteCode ? `${window.location.origin}/ref/${inviteCode}` : window.location.origin
       try {
         await navigator.clipboard.writeText(link)
@@ -314,7 +314,7 @@ function ShareCard() {
         document.execCommand("copy")
         ta.remove()
       }
-      toast.success(`链接已复制${coinNote}，去粘贴给好友吧`)
+      toast.success("链接已复制，去粘贴给好友吧")
       setCopied(true)
       setTimeout(() => setCopied(false), 2000)
     } finally {
@@ -337,7 +337,7 @@ function ShareCard() {
         <div style={{ flex: 1, minWidth: 200 }}>
           <p style={{ fontSize: 14, fontWeight: 600, color: "#475569", margin: 0 }}>邀请好友一起学英语</p>
           <p style={{ fontSize: 12, color: "#94a3b8", margin: "4px 0 0", lineHeight: 1.5 }}>
-            复制你的专属链接发给好友；每日首次分享可领 {COIN_SHARE} 金币
+            复制你的专属链接发给好友，TA 注册立得 {INVITE_REGISTER_DAYS} 天体验会员
           </p>
         </div>
         <button
@@ -368,11 +368,14 @@ function MembershipCard({
   checkInGoal,
  /** 今日 AI 口语评测次数 —— 额度单位是「调用次数」而非「分钟配额」 */
   pronunciationToday,
+  onOpenMemberInfo,
 }: {
   me: MeData | null
   todaySentences: number
   checkInGoal: number
   pronunciationToday: number
+  /** ⑥ 会员点皇冠时回调 HomeClient 打开会员信息弹窗（状态在父组件） */
+  onOpenMemberInfo: () => void
 }) {
   const tier: MemberTier = me?.member_tier ?? "free"
   const isVip = tier !== "free"
@@ -448,9 +451,21 @@ function MembershipCard({
           <Link href="/home/settings" className="action-icon" data-tooltip="个人设置">
             <Settings />
           </Link>
-          <Link href="/home/membership" className="action-icon" data-tooltip="会员权益">
-            <Crown />
-          </Link>
+          {/* ⑥ 会员→就地弹窗（到期时间/开通记录/升级入口）；非会员→照旧跳会员页 */}
+          {isVip ? (
+            <button
+              type="button"
+              className="action-icon"
+              data-tooltip="会员信息"
+              onClick={onOpenMemberInfo}
+            >
+              <Crown />
+            </button>
+          ) : (
+            <Link href="/home/membership" className="action-icon" data-tooltip="会员权益">
+              <Crown />
+            </Link>
+          )}
  {/* 第三个入口不放「切换主题」；我方 2026-10 已删掉暗色体系，换成学习相关入口 */}
           <Link href="/home/review" className="action-icon" data-tooltip="错题复习">
             <BookMarked />
@@ -484,7 +499,7 @@ function TrialBanner({ onClaim, claiming }: { onClaim: () => void; claiming: boo
         <div>
           <h3>免费领取体验会员</h3>
           {/* 天数取自 lib/trial-days（唯一事实源），不要写死。措辞用「体验会员」——
-              全站统一叫法（WelcomeTrialModal / DictationPractice 同口径）。
+              全站统一叫法（顶部 TrialPromoBanner / DictationPractice 同口径）。
               这里曾把试用写成付费档的名字、并虚标一项代码里不存在的权益；
               会员的真实价值是解锁全部课程 + 各项每日额度。 */}
           <p>
@@ -686,24 +701,17 @@ function WeChatLoginBanner() {
   }, [searchParams])
 
   const followOA = searchParams.get("follow_oa")
-  const newUser = searchParams.get("new_user")
   const loginSuccess = searchParams.get("login_success")
 
-  // follow_oa=0 takes priority: show follow guidance regardless of new_user
+  // follow_oa=0 takes priority: show follow guidance instead of the welcome flow
   if (followOA === "0" && loginSuccess === "wechat") {
     return <FollowOABanner />
   }
 
-  // new_user=1 (already following or not OA flow): show welcome trial modal
-  //
-  // 这里原本还挂了一个 PhoneBindBanner（"建议绑定手机号"）。删掉是因为它现在
-  // 必然说错话：微信账号没绑手机号的用户**到不了这个页面** —— 微信回调与
-  // oa-check 都会先把人送去 /login?bind=1（见 lib/phone-gate），绑完才放进来。
-  // 也就是说能站在这里的人，手机号一定已经绑好了，再劝他绑一次纯属噪音。
-  if (newUser === "1" && loginSuccess === "wechat") {
-    return <WelcomeTrialModal />
-  }
-
+  // 这里原本还挂了两个入口：PhoneBindBanner（"建议绑定手机号"，已删——能走到
+  // 这里的微信用户一定已绑好手机，再劝纯属噪音）和 WelcomeTrialModal（新用户
+  // 弹窗领体验会员，2026-10-21 按用户要求删掉：领取引导改由顶部 TrialPromoBanner
+  // 全站常驻承接，不再用弹窗打断）。
   return null
 }
 
@@ -761,6 +769,8 @@ export function HomeClient() {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [contactOpen, setContactOpen] = useState(false)
   const [feedbackOpen, setFeedbackOpen] = useState(false)
+  const [installOpen, setInstallOpen] = useState(false)
+  const [memberInfoOpen, setMemberInfoOpen] = useState(false)
   const [claimingTrial, setClaimingTrial] = useState(false)
   /** 今日 AI 口语评测次数（真实计数，来自 pronunciation_scores） */
   const [pronunciationToday, setPronunciationToday] = useState(0)
@@ -967,7 +977,7 @@ export function HomeClient() {
 
           {/* 1. 客户服务与支持 */}
           <div className="anim-card">
-            <CsBanner onContact={() => setContactOpen(true)} onFeedback={() => setFeedbackOpen(true)} />
+            <CsBanner onContact={() => setContactOpen(true)} onFeedback={() => setFeedbackOpen(true)} onInstall={() => setInstallOpen(true)} />
           </div>
 
  {/* 2. 会员状态卡片（含日签按钮：签到是我方业务，折进最贴近的位置） */}
@@ -977,6 +987,7 @@ export function HomeClient() {
               todaySentences={todaySentences}
               checkInGoal={checkInGoal}
               pronunciationToday={pronunciationToday}
+              onOpenMemberInfo={() => setMemberInfoOpen(true)}
             />
           </div>
 
@@ -1078,8 +1089,8 @@ export function HomeClient() {
             </div>
           </div>
 
- {/* 分享给好友（原「每日任务」按需求精简：只保留复制专属链接这一个动作，
- 领金币仍走 /api/tasks/share，每日首次分享照常到账） */}
+ {/* 分享给好友（原「每日任务」按需求精简：只保留复制专属链接这一个动作；
+ 分享不发金币 —— 2026-10-21 用户决策，复制链接就是复制链接） */}
           <ShareCard />
           </div>
 
@@ -1231,6 +1242,8 @@ export function HomeClient() {
       />
       <ContactModal open={contactOpen} onClose={() => setContactOpen(false)} />
       <FeedbackModal open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
+      <AddToDesktopModal open={installOpen} onClose={() => setInstallOpen(false)} />
+      <MembershipInfoModal open={memberInfoOpen} onClose={() => setMemberInfoOpen(false)} />
     </div>
   )
 }

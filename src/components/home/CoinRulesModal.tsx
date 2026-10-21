@@ -9,7 +9,6 @@ import {
   COIN_LESSON_COMPLETE,
   COIN_PER_PERFECT,
   COIN_PER_SENTENCE,
-  COIN_SHARE,
   COINS_PER_MEMBER_DAY,
   MAX_MEMBER_DAYS_PER_MONTH,
 } from "@/lib/coins"
@@ -40,7 +39,6 @@ const RULES = [
     action: `每日打卡（连续每天 +${COIN_CHECK_IN_STEP}，封顶 +${COIN_CHECK_IN_CAP}）`,
     coins: `+${COIN_CHECK_IN_BASE} 起`,
   },
-  { action: "每日分享", coins: `+${COIN_SHARE}` },
 ]
 
 export function CoinRulesModal({ open, onClose }: Props) {

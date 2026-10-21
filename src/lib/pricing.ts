@@ -1,14 +1,19 @@
 /**
  * 定价的唯一事实源（纯函数，无数据库依赖）。
  *
- * ── 「原价」为什么必须等于真实续费价 ──────────────────────────────────────────
+ * ── 定价模型（2026-10-21 起）─────────────────────────────────────────────────
  *
- * 四档都有首期优惠（仅限新用户首次购买）。**原价不是装饰性的划线价**，
- * 而是老用户续费时**实际支付**的价格。
+ * 订阅三档（月/季/年）**首购与续费同价**：29 / 79 / 199 元，两者都落在
+ * firstAmount = standardAmount 上 —— planAmount() 不需要任何特判，
+ * 实扣金额自动与展示一致（「全站显示与实际扣款一致」的不变量保住了）。
  *
- * 这一点必须成立，否则构成《明码标价和禁止价格欺诈规定》第十九条的「虚构原价」。
- * 所以：页面上要写明「续费按原价」，代码里也要真的按原价收续费 ——
- * 那行文案既是事实陈述，也是免责证据。
+ * 卡面上的「原价」改由 `listAmount` 承担，它只是**展示锚点**（划线价），
+ * 不再对应任何真实收费 —— 这构成《明码标价和禁止价格欺诈规定》第十九条的
+ * 「虚构原价」风险，是 2026-10-21 用户在知悉该风险后的明确决策，决策归属用户。
+ * 若后续要合规收紧，删掉 listAmount 即回到「原价＝真实续费价」的旧模型。
+ *
+ * 终身档（合伙人版）不参与本次调整：standardAmount（¥1999）仍是老用户
+ * 真实会支付的价格，维持「原价＝真实成交价」的合规口径。
  *
  * ── 档位 key 与历史包袱 ──────────────────────────────────────────────────────
  *
@@ -33,10 +38,23 @@ export interface PlanSpec {
   key: PlanKey
   /** 用户可见的档位名 */
   label: string
-  /** 原价（分）。**＝真实续费价**，不是装饰性划线价。 */
+  /**
+   * 原价（分）。
+   *
+   * 2026-10-21 起订阅档与 firstAmount 相同（首购续费同价，见文件头）；
+   * 终身档维持「老用户真实续付价」的旧语义。
+   */
   standardAmount: number
-  /** 新用户首次购买价（分）。 */
+  /** 现价（分）。订阅档＝standardAmount；终身档＝新用户首期价。 */
   firstAmount: number
+  /**
+   * 划线展示用的「原价」锚点（分），可选，仅订阅档设置。
+   *
+   * 它**不对应任何真实收费**（首购与续费都收 firstAmount），只是卡面上的
+   * 划线价 —— 合规风险与决策记录见文件头。终身档不设此字段，
+   * 划线价继续用 standardAmount（那是真实会收取的价格）。
+   */
+  listAmount?: number
   /** 有效期（自然月数），仅用于展示与单位后缀。终身档为 null。 */
   months: number | null
   /**
@@ -63,7 +81,8 @@ export interface PlanSpec {
 export const LIFETIME_DURATION_DAYS = 365 * 99
 
 /**
- * 四档定价。现价（首期优惠）＝ 29 / 79 / 199 / **699** 元。
+ * 四档定价。订阅三档**首购与续费同价** ＝ 29 / 79 / 199 元，合伙人版现价 **699** 元。
+ * 订阅三档的 listAmount（39 / 109 / 299）是划线展示锚点，不对应真实收费（见文件头）。
  *
  * ⚠️ **2026-10-10 变更（未经律师复核，决策方已书面承担风险）**
  *
@@ -83,8 +102,9 @@ export const PLANS: readonly PlanSpec[] = [
   {
     key: "monthly",
     label: "月度会员",
-    standardAmount: 3900,
+    standardAmount: 2900,
     firstAmount: 2900,
+    listAmount: 3900,
     months: 1,
     durationDays: 30,
     lifetime: false,
@@ -93,8 +113,9 @@ export const PLANS: readonly PlanSpec[] = [
   {
     key: "quarterly",
     label: "季度会员",
-    standardAmount: 10900,
+    standardAmount: 7900,
     firstAmount: 7900,
+    listAmount: 10900,
     months: 3,
     durationDays: 90,
     lifetime: false,
@@ -103,8 +124,9 @@ export const PLANS: readonly PlanSpec[] = [
   {
     key: "yearly",
     label: "年度会员",
-    standardAmount: 29900,
+    standardAmount: 19900,
     firstAmount: 19900,
+    listAmount: 29900,
     months: 12,
     durationDays: 365,
     lifetime: false,
@@ -183,11 +205,11 @@ export function planAmount(key: string, isFirstPurchase: boolean): number | null
   return isFirstPurchase ? plan.firstAmount : plan.standardAmount
 }
 
-/** 原价与首期价的差额（分），用于「立减 ¥X」文案。 */
+/** 划线价与现价的差额（分），用于「立省 ¥X」文案。订阅档用 listAmount，终身档用 standardAmount。 */
 export function planDiscount(key: string): number {
   const plan = findPlan(key)
   if (!plan) return 0
-  return plan.standardAmount - plan.firstAmount
+  return (plan.listAmount ?? plan.standardAmount) - plan.firstAmount
 }
 
 /** 分 → 「¥29」。本项目定价全部是整元，非整元时保留两位小数。 */
@@ -212,13 +234,11 @@ export function planPeriodSuffix(key: string): string {
 }
 
 /**
- * 「首期优惠 + 标准价」的一句话说明，用于卡片描述。
+ * 卡片价格区的一句话说明。
  *
- * **这句话是合规必需，不是文案装饰。** 首期优惠只在首次购买时生效，
- * 之后按标准价收费 —— 用户必须在买之前就知道这件事；同时它也把
- * 「标准价是真实成交价」这件事写在了明面上（非虚构原价的免责依据）。
- *
- * 措辞分档：订阅档写「续费」，终身档没有续费这回事，写「老用户」。
+ * 订阅档（2026-10-21 起）：首购与续费同价，说明里把「原价锚点」与「续费同价」
+ * 一起说清，避免用户把 29 当成只收一次的首期价。
+ * 终身档没有续费这回事，措辞仍分档 —— 老用户价是真实成交价（见文件头）。
  */
 export function planPriceNote(key: string): string {
   const plan = findPlan(key)
@@ -226,7 +246,7 @@ export function planPriceNote(key: string): string {
   if (plan.lifetime) {
     return `新用户首期优惠 · 老用户 ${formatYuan(plan.standardAmount)}`
   }
-  return `新用户首期优惠 · 续费 ${formatYuan(plan.standardAmount)}${planPeriodSuffix(key)}`
+  return `原价 ${formatYuan(plan.listAmount ?? plan.standardAmount)} · 续费同价 ${formatYuan(plan.firstAmount)}${planPeriodSuffix(key)}`
 }
 
 /** 首期优惠省下的金额文案，例如「省 ¥100」。 */

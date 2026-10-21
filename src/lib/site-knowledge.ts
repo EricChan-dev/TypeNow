@@ -46,8 +46,12 @@ export interface KnowledgeEntry {
 function priceLine(key: "monthly" | "quarterly" | "yearly" | "partner"): string {
   const plan = PLANS.find((p) => p.key === key)
   if (!plan) return ""
+  if (plan.lifetime) {
+    return `${plan.label}：${formatYuan(plan.firstAmount)} 终身（老用户 ${formatYuan(plan.standardAmount)}）`
+  }
   const suffix = planPeriodSuffix(key)
-  return `${plan.label}：首期 ${formatYuan(plan.firstAmount)}${suffix}，续费 ${formatYuan(plan.standardAmount)}${suffix}`
+  // 2026-10-21 起订阅档首购与续费同价；「原价」是划线展示锚点，不对应真实收费。
+  return `${plan.label}：${formatYuan(plan.firstAmount)}${suffix}，续费同价（原价 ${formatYuan(plan.listAmount ?? plan.standardAmount)}）`
 }
 
 export const SITE_KNOWLEDGE: readonly KnowledgeEntry[] = [

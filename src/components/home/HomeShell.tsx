@@ -74,7 +74,8 @@ export function HomeShell({
       <div className="ref-main">
         {/*
           体验会员入口条排在到期提醒之前：未领取的新用户先看到「免费领」，
-          已领取且临近到期的人由下面的 ExpiryBanner 接棒（两者互斥，见组件注释）。
+          领取后整个体验期内由它继续显示倒计时引导付费（2026-10-21 起体验档
+          不再进 ExpiryBanner —— 那里只管付费档到期前 3 天，避免两行黄条叠加）。
         */}
         {serverUser && (
           <TrialPromoBanner

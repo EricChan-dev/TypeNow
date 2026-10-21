@@ -24,6 +24,9 @@ export const metadata: Metadata = {
   title: BRAND.tabTitle,
   description:
     "AI 驱动的中译英打字练习平台。打一句、记一句、学会一句。",
+  // 「添加到桌面」/ PWA 安装（2026-10-21）：Chromium 只在有 manifest 时才发
+  // beforeinstallprompt，见 public/manifest.webmanifest 与 AddToDesktopModal。
+  manifest: "/manifest.webmanifest",
 }
 
 export default function RootLayout({

@@ -12,16 +12,11 @@ export async function GET() {
 
   const today = toShanghaiDateStr()
 
-  const [checkInRow, shareRow, inviteRows, invitePaidRows, userRow] = await Promise.all([
+  // 2026-10-21 起分享任务不再发放金币（/api/tasks/share 路由已删），
+  // 响应里也不再有 share 字段 —— 复制邀请链接是纯分享动作，不发奖。
+  const [checkInRow, inviteRows, invitePaidRows, userRow] = await Promise.all([
     db.select({ id: checkIns.id }).from(checkIns)
       .where(and(eq(checkIns.userId, session.userId), eq(checkIns.date, today)))
-      .limit(1),
-    db.select({ id: taskLogs.id }).from(taskLogs)
-      .where(and(
-        eq(taskLogs.userId, session.userId),
-        eq(taskLogs.taskType, "share_invite"),
-        eq(taskLogs.date, today),
-      ))
       .limit(1),
     db.select({ total: count() }).from(taskLogs)
       .where(and(
@@ -41,7 +36,6 @@ export async function GET() {
 
   return NextResponse.json({
     checkIn: checkInRow.length > 0,
-    share: shareRow.length > 0,
     inviteTotal: inviteRows[0]?.total ?? 0,
     invitePaidTotal: invitePaidRows[0]?.total ?? 0,
     inviteCode: userRow[0]?.inviteCode ?? null,

@@ -1,12 +1,15 @@
 /**
  * 顶部体验会员入口条的状态判定（lib/trial-banner）。
  *
- * 三种状态必须互斥且有明确的交接点，否则会出现两类只在真跑时才暴露的问题：
- *  · 领完 3 天体验后横幅立刻消失（门槛写成「剩余 > 3 天」永远不会成立）；
- *  · 与到期倒计时黄条同时渲染，顶部叠两行。
+ * 2026-10-21 起体验档**全程**由本横幅负责：不再把最后 24 小时让给 ExpiryBanner
+ * （ExpiryBanner 因此不再处理 trial 档），避免两行黄条叠加、也保证体验期内
+ * 顶部始终有一条带倒计时的引导付费横幅。
+ *
+ * 互斥关系（领取态 / 倒计时态 / 不显示）仍靠单测钉住 —— 一旦被破坏，表现是
+ * 「领完 3 天体验后横幅立刻消失」这类只有真跑才能发现的问题。
  */
 import { describe, it, expect } from "vitest"
-import { trialBannerState } from "@/lib/trial-banner"
+import { trialBannerState, formatTrialCountdown } from "@/lib/trial-banner"
 
 const NOW = new Date("2026-10-20T12:00:00Z")
 const plus = (ms: number) => new Date(NOW.getTime() + ms)
@@ -22,6 +25,7 @@ describe("trialBannerState", () => {
     expect(trialBannerState(false, "trial", plus(3 * DAY), NOW)).toEqual({
       kind: "remaining",
       daysLeft: 3,
+      expiresAt: plus(3 * DAY).getTime(),
     })
   })
 
@@ -29,12 +33,21 @@ describe("trialBannerState", () => {
     expect(trialBannerState(false, "trial", plus(1.5 * DAY), NOW)).toEqual({
       kind: "remaining",
       daysLeft: 2,
+      expiresAt: plus(1.5 * DAY).getTime(),
     })
   })
 
-  it("剩 24 小时及以内 → 不显示（交给 ExpiryBanner 的按小时倒计时）", () => {
-    expect(trialBannerState(false, "trial", plus(DAY), NOW)).toBeNull()
-    expect(trialBannerState(false, "trial", plus(2 * 3600_000), NOW)).toBeNull()
+  it("剩 24 小时及以内 → 仍然显示（体验期全程归本横幅，秒级倒计时兜底）", () => {
+    expect(trialBannerState(false, "trial", plus(DAY), NOW)).toEqual({
+      kind: "remaining",
+      daysLeft: 1,
+      expiresAt: plus(DAY).getTime(),
+    })
+    expect(trialBannerState(false, "trial", plus(2 * 3600_000), NOW)).toEqual({
+      kind: "remaining",
+      daysLeft: 1,
+      expiresAt: plus(2 * 3600_000).getTime(),
+    })
   })
 
   it("已过期 / 付费档 / 合伙人 / 免费未领过 → 都不显示", () => {
@@ -51,5 +64,19 @@ describe("trialBannerState", () => {
 
   it("非法日期字符串 → 不显示，不抛异常", () => {
     expect(trialBannerState(false, "trial", "not-a-date", NOW)).toBeNull()
+  })
+})
+
+describe("formatTrialCountdown", () => {
+  it("未满一天 → hh:mm:ss，无天数前缀", () => {
+    expect(formatTrialCountdown(NOW.getTime() + 2 * 3600_000 + 60_000 + 5_000, NOW.getTime())).toBe("02:01:05")
+  })
+
+  it("满一天 → 「N天 hh:mm:ss」", () => {
+    expect(formatTrialCountdown(NOW.getTime() + DAY + 3600_000, NOW.getTime())).toBe("1天 01:00:00")
+  })
+
+  it("已过期 → 00:00:00（不出现负数）", () => {
+    expect(formatTrialCountdown(NOW.getTime() - 1000, NOW.getTime())).toBe("00:00:00")
   })
 })

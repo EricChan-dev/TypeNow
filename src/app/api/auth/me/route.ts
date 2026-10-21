@@ -76,6 +76,12 @@ export async function GET() {
       level: user.level,
       member_tier: memberTier,
       /**
+       * 会员到期时间（ISO 字符串）：体验天数也记在 users.pro_expires 上，
+       * 所以体验会员同样有值；合伙人版终身制，前端不依赖它。
+       * 会员信息弹窗（MembershipInfoModal）据此显示「到期时间」。
+       */
+      pro_expires: user.proExpires ? user.proExpires.toISOString() : null,
+      /**
        * 两种货币都要回传：钻石（付费，会员每日赠送）与金币（免费，学习获得）。
        * 顶部栏同时展示两者，AI 助手用的是钻石、兑换会员用的是金币。
        */

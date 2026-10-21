@@ -1386,12 +1386,12 @@ export const taskLogs = mysqlTable(
   },
   (t) => [
     /**
-     * 「每天只能领一次」只作用于**分享任务**。
+     * 「每天只能领一次」只作用于**分享任务**（历史机制）。
      *
      * 等价于原 `uk_task_user_type_date (user_id, task_type, date)` 在
      * task_type = 'share_invite' 上的那一部分，而不再误伤邀请奖励。
-     * tasks/share 靠 `INSERT IGNORE` 的 affectedRows 判断今日是否已领，
-     * 依赖的就是这个索引。
+     * 2026-10-21 起分享任务不再发放金币（/api/tasks/share 路由已删），
+     * 这个索引只为历史数据保留 —— 不要据此恢复发放逻辑。
      */
     uniqueIndex("uk_task_share_day").on(t.userId, t.shareDay),
     /**

@@ -63,12 +63,15 @@ describe("邀请发放：源码结构约束（防回退）", () => {
   })
 
   it("首购奖励的发放不放在 try 里 —— 记账失败也要继续发天数", () => {
-    const tryIdx = src.indexOf("await db.insert(taskLogs).values")
-    const grantIdx = src.indexOf("await extendProDays(inviterId")
+    // 2026-10-21 起注册档也给邀请人发 1 天（同样的 try/catch + 幂等形态），
+    // 锚点必须圈定在首购函数体内，否则 indexOf 会先撞上注册档的 try。
+    const fn = src.slice(src.indexOf("export async function awardInvitePurchase"))
+    const tryIdx = fn.indexOf("await db.insert(taskLogs).values")
+    const grantIdx = fn.indexOf("await extendProDays(inviterId")
     expect(tryIdx).toBeGreaterThan(-1)
     expect(grantIdx).toBeGreaterThan(tryIdx)
     // 发放必须发生在 catch 之后（即不受插入失败影响），而不是嵌在 try 块内
-    const between = src.slice(tryIdx, grantIdx)
+    const between = fn.slice(tryIdx, grantIdx)
     expect(between).toContain("isDuplicateKeyError")
     expect(between).toContain("if (alreadyGranted) return")
   })

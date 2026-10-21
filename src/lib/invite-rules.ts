@@ -28,6 +28,16 @@
  */
 export const INVITE_REGISTER_DAYS = 5
 
+/**
+ * 邀请一人注册成功后，**邀请人**获得的会员天数。
+ *
+ * 2026-10-21 用户决策：邀请一人送一天（「除合伙人外」）—— 推翻了 2026-09-29
+ * 「邀请人不得天数」的反刷立场（见 lib/auth/invite.ts 文件头）。反刷底线退到：
+ * 幂等唯一键 (invite_register, ref_id) 保证同一个被邀请人只计一次。
+ * 合伙人版是终身会员，再加体验天数无从生效，也不发（rewardAmount 记 0）。
+ */
+export const INVITE_REGISTER_INVITER_DAYS = 1
+
 /** 建立邀请关系后，多久内完成首购才发奖励。 */
 export const INVITE_ATTRIBUTION_DAYS = 30
 

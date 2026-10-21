@@ -42,8 +42,6 @@ export const COIN_PER_PERFECT = 2
 export const COIN_LESSON_COMPLETE = 20
 /** 完成一门课程。 */
 export const COIN_COURSE_COMPLETE = 100
-/** 每日分享（与 task_logs 的每日一次去重一致）。 */
-export const COIN_SHARE = 5
 
 // ─── 消耗 ────────────────────────────────────────────────────────────────────
 

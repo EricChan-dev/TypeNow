@@ -478,51 +478,17 @@ describe("金币发放 /api/coins/earn", () => {
   })
 })
 
-describe("分享任务 /api/tasks/share 与 /api/tasks/status", () => {
+// 2026-10-21 起「复制链接得金币」任务下线（/api/tasks/share 路由已删除，
+// 复制链接就是复制链接）；这里只保留 /api/tasks/status 的口径回归。
+describe("任务状态 /api/tasks/status", () => {
   it("未登录 → 401", async () => {
-    expect((await ApiClient.anonymous().post("/api/tasks/share")).status).toBe(401)
     expect((await ApiClient.anonymous().get("/api/tasks/status")).status).toBe(401)
   })
 
-  it("首次分享得 5 枚金币，重复分享不再发放", async () => {
-    const userId = await insertUser({ name: "分享用户", inviteCode: "SHARE001" })
-    const api = ApiClient.asUser(userId)
-
-    const first = await api.post<Record<string, unknown>>("/api/tasks/share")
-    expect(first.status).toBe(200)
-    expect(JSON.stringify(first.body)).toBeTruthy()
-
-    const second = await api.post<Record<string, unknown>>("/api/tasks/share")
-    expect(second.status).toBe(200)
-
-    const user = await one<{ coins: number }>("SELECT coins FROM users WHERE id = ?", [userId])
-    expect(Number(user?.coins)).toBe(5)
-  })
-
-  it("并发分享：只会发一次 5 枚金币", async () => {
-    const userId = await insertUser({ name: "并发分享" })
-    const api = ApiClient.asUser(userId)
-
-    await Promise.all(Array.from({ length: 5 }, () => api.post("/api/tasks/share")))
-
-    const user = await one<{ coins: number }>("SELECT coins FROM users WHERE id = ?", [userId])
-    expect(Number(user?.coins)).toBe(5)
-    const cnt = await one<{ c: number }>(
-      "SELECT COUNT(*) AS c FROM task_logs WHERE user_id = ? AND task_type = 'share_invite'",
-      [userId]
-    )
-    expect(Number(cnt?.c)).toBe(1)
-  })
-
-  it("任务状态：打卡/分享/邀请数/邀请码/金币数各项口径", async () => {
+  it("任务状态：打卡/邀请数/邀请码/金币数各项口径", async () => {
     const userId = await insertUser({ name: "任务状态", inviteCode: "STATUS01", isPro: 1 })
     await q("UPDATE users SET coins = 88 WHERE id = ?", [userId])
     await q("INSERT INTO check_ins (id, user_id, date) VALUES (UUID(), ?, CURDATE())", [userId])
-    await q(
-      `INSERT INTO task_logs (id, user_id, task_type, reward_type, reward_amount, date)
-       VALUES (UUID(), ?, 'share_invite', 'coin', 5, CURDATE())`,
-      [userId]
-    )
     await q(
       `INSERT INTO task_logs (id, user_id, task_type, reward_type, reward_amount, date, ref_id)
        VALUES (UUID(), ?, 'invite_register', 'trial_days', 3, CURDATE(), UUID())`,
@@ -531,14 +497,12 @@ describe("分享任务 /api/tasks/share 与 /api/tasks/status", () => {
 
     const res = await ApiClient.asUser(userId).get<{
       checkIn: boolean
-      share: boolean
       inviteTotal: number
       inviteCode: string | null
       coins: number
     }>("/api/tasks/status")
     expect(res.status).toBe(200)
     expect(res.body.checkIn).toBe(true)
-    expect(res.body.share).toBe(true)
     expect(res.body.inviteTotal).toBe(1)
     expect(res.body.inviteCode).toBe("STATUS01")
     expect(res.body.coins).toBe(88)
@@ -551,12 +515,10 @@ describe("分享任务 /api/tasks/share 与 /api/tasks/status", () => {
 
     const res = await ApiClient.asUser(userId).get<{
       checkIn: boolean
-      share: boolean
       inviteTotal: number
       coins: number
     }>("/api/tasks/status")
     expect(res.body.checkIn).toBe(false)
-    expect(res.body.share).toBe(false)
     expect(res.body.inviteTotal).toBe(0)
     expect(res.body.coins).toBe(0)
   })

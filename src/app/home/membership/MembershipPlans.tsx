@@ -139,8 +139,9 @@ export function MembershipPlans({
 
   const tier = findPlan(tierKey) ?? PRO_TIERS[PRO_TIERS.length - 1]
   const tierParts = yuanParts(tier.firstAmount)
-  const standardParts = yuanParts(tier.standardAmount)
-  const savings = Math.max(0, (tier.standardAmount - tier.firstAmount) / 100)
+  // 划线「原价」用 listAmount —— 展示锚点，不对应真实收费（见 lib/pricing 文件头）。
+  const listParts = yuanParts(tier.listAmount ?? tier.standardAmount)
+  const savings = Math.max(0, ((tier.listAmount ?? tier.standardAmount) - tier.firstAmount) / 100)
 
   const isFreeCurrent = memberTier === "free"
   const isProCurrent = isPro && !isPartner
@@ -237,7 +238,7 @@ export function MembershipPlans({
           <div className="marketing-price-block">
             <div className="pro-price-savings" style={{ visibility: savings > 0 ? "visible" : "hidden" }}>
               <del className="original-price">
-                日常价 ￥{standardParts.value}
+                原价 ￥{listParts.value}
               </del>
               {savings > 0 && (
                 <span className="saving-badge">
