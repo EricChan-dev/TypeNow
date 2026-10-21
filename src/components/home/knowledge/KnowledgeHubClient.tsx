@@ -3,7 +3,7 @@
 /**
  * 知识库 hub（/home/knowledge）。
  *
- * 视觉照 ~/Downloads/知识库 - 句游英语_files/knowledge-home.css 的存档版式复刻：
+ * 视觉复刻自知识库首页存档版式（knowledge-home.css 参考稿）：
  * 1120px 容器、#f6f8fb 底、6 张 min-height 342px 的频道卡（radius 16、右下角
  * 水印 emoji、hover 上浮 5px）、左下「NEW」角标与底部会员 CTA 条。
  * 卡片文案、特性、篇数全部自产；音标/时态两卡直接跳既有页面。

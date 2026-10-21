@@ -12,6 +12,7 @@ import {
   COMMISSION_TYPE_LABELS,
   COMMISSION_COOLING_DAYS,
   WITHDRAW_MIN_FEN,
+  commissionPercent,
   fmtFen as fmt,
   withdrawProgress,
 } from "@/lib/partner-rules"
@@ -353,8 +354,10 @@ export default function PartnerDashboard() {
                 </button>
                 <div className="text-xs text-muted-foreground/70 text-center">邀请码：{data.inviteCode}</div>
                 <div className="text-xs text-muted-foreground/60 text-center leading-relaxed">
-                  被推荐人注册后 {ATTRIBUTION_WINDOW_LABEL} 内首次付款，你拿订单实付金额的{" "}
-                  {COMMISSION_RATE.first * 100}%；之后续费拿 {COMMISSION_RATE.renewal * 100}%。
+                  被推荐人注册后 {ATTRIBUTION_WINDOW_LABEL} 内付款：推荐畅学版，首单拿订单实付金额的{" "}
+                  {commissionPercent(COMMISSION_RATE.subscription.first)}%、续签拿{" "}
+                  {commissionPercent(COMMISSION_RATE.subscription.renewal)}%；推荐合伙人版，固定拿{" "}
+                  {commissionPercent(COMMISSION_RATE.partner.first)}%。
                 </div>
               </div>
             )}
@@ -709,8 +712,9 @@ export default function PartnerDashboard() {
                   )}
 
                   <p className="text-xs text-muted-foreground/50 text-center mt-2 leading-relaxed">
-                    邀请好友注册并购买会员，即可获得佣金。首次购买佣金 {COMMISSION_RATE.first * 100}%，
-                    续费佣金 {COMMISSION_RATE.renewal * 100}% · 归因窗口 {ATTRIBUTION_WINDOW_LABEL} ·
+                    邀请好友注册并购买会员，即可获得佣金。畅学版首单 {commissionPercent(COMMISSION_RATE.subscription.first)} /
+                    续签 {commissionPercent(COMMISSION_RATE.subscription.renewal)}，合伙人版固定{" "}
+                    {commissionPercent(COMMISSION_RATE.partner.first)} · 归因窗口 {ATTRIBUTION_WINDOW_LABEL} ·
                     冷静期 {COMMISSION_COOLING_DAYS} 天
                   </p>
                 </div>

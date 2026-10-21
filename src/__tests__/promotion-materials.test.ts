@@ -240,7 +240,9 @@ describe("推广规则数值（lib/partner-rules）", () => {
     expect(sub).toContain("COMMISSION_COOLING_DAYS")
     // 佣金比例不能再写字面量（否则协议改了、这里不改，推广员会被少付钱）
     expect(sub).not.toMatch(/isFirst \? 0\.5 : 0\.3/)
-    expect(sub).toContain("COMMISSION_RATE")
+    // 2026-10 分档后：比例经 commissionRateFor(plan, isFirst) 从 partner-rules 取
+    // （畅学版首单 60% / 续签 40%，合伙人版固定 50%）
+    expect(sub).toContain("commissionRateFor")
 
     const withdraw = read("src/app/api/partner/withdraw/route.ts")
     expect(withdraw).not.toMatch(/const MIN_WITHDRAW = 5000/)

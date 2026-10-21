@@ -62,8 +62,8 @@ describe("订阅激活路径的接线（只写判定不接线等于没做）", (
   it("佣金写入不再是 fire-and-forget", () => {
     // 旧的写法：void triggerCommission(...).catch(console.error)
     expect(src).not.toMatch(/void\s+triggerCommission/)
-    // 主路径必须 await
-    expect(src).toContain("await triggerCommission(userId, paymentOrderId, orderAmount)")
+    // 主路径必须 await（2026-10 起带第 4 参 plan，佣金比例按所购产品分档）
+    expect(src).toContain("await triggerCommission(userId, paymentOrderId, orderAmount, plan)")
   })
 
   it("幂等分支（重复回调）也会补一次佣金 —— 这是自愈的关键", () => {
@@ -71,7 +71,7 @@ describe("订阅激活路径的接线（只写判定不接线等于没做）", (
     expect(dupIdx).toBeGreaterThan(-1)
     // 补写必须发生在"跳过"日志之前的那段幂等逻辑里
     const before = src.slice(Math.max(0, dupIdx - 700), dupIdx)
-    expect(before).toContain("await triggerCommission(userId, paymentOrderId, orderAmount)")
+    expect(before).toContain("await triggerCommission(userId, paymentOrderId, orderAmount, plan)")
   })
 
   it("写入失败时抛 CommissionWriteError，且先判唯一键", () => {

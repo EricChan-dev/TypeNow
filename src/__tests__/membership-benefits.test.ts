@@ -138,7 +138,7 @@ describe("PRO_BENEFITS · 会员卖点必须真的只给会员", () => {
     }
   })
 
-  it("至少有一条 content 权益（本项目唯一真实门禁是每课试学句数）", () => {
+  it("至少有一条 content 权益（本项目唯一真实门禁是免费档每日练习时长）", () => {
     expect(PRO_BENEFITS.some((b) => b.gate.kind === "content")).toBe(true)
   })
 
@@ -357,7 +357,7 @@ describe("事实源本身", () => {
     expect(importLines).not.toContain("@/lib/db")
     expect(importLines).not.toContain("drizzle")
     // 允许的依赖都是纯常量模块
-    expect(importLines).toContain("@/lib/free-trial")
+    expect(importLines).toContain("@/lib/free-time")
     expect(importLines).toContain("@/lib/pricing")
     expect(importLines).toContain("@/lib/coins")
   })
@@ -468,9 +468,9 @@ describe("接口与文案同源（防漂移的核心）", () => {
     expect(src).not.toMatch(/filter\(\(t\) => now - t < 3600_000\)/)
   })
 
-  it("落地页不再宣称「基础课程永久免费」，免费口径引用 FREE_TRIAL_SENTENCES", () => {
-    // 2026-10 文案对齐（任务 2 发现的漂移）：免费档的真实口径是「每门课程试学
-    // FREE_TRIAL_SENTENCES 句」（lib/free-trial.ts），不是「基础课程永久免费」。
+  it("落地页不再宣称「基础课程永久免费」，免费口径引用 FREE_PRACTICE_MINUTES_PER_DAY", () => {
+    // 2026-10 文案对齐：免费档的真实口径是「每天免费练 30 分钟（lib/free-time），
+    // 全站课程完整可用」，不是「基础课程永久免费」。
     // 数字必须从常量插值 —— 下次调免费额度时落地页自动跟上。
     for (const p of [
       "src/app/(landing-v2)/page.tsx",
@@ -478,7 +478,7 @@ describe("接口与文案同源（防漂移的核心）", () => {
     ]) {
       const src = read(p)
       expect(src).not.toContain("基础课程永久免费")
-      expect(src).toContain("FREE_TRIAL_SENTENCES")
+      expect(src).toContain("FREE_PRACTICE_MINUTES_PER_DAY")
     }
   })
 

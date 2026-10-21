@@ -5,11 +5,11 @@
  * 礼貌拒绝"），于是用户问"怎么领体验会员""为什么只让我练 5 句""钻石怎么来的"
  * 一律被推走。把事实喂给模型之前，还得先保证事实**本身**不会漂移 ——
  * 所以这里的价格、额度、天数全部从 lib/pricing / lib/membership-benefits /
- * lib/free-trial / lib/coins / lib/invite-rules 取，绝不手写数字。
+ * lib/free-time / lib/coins / lib/invite-rules 取，绝不手写数字。
  *
  * 选择策略：按关键词命中挑 top-N（默认 3 条），而不是整本塞进提示词 ——
  * 手册全量约 2k+ token，每条消息都带上会明显抬高成本与首字延迟；而用户一次
- * 通常只问一件事。没命中任何关键词时回退到最常问的三条（领取体验 / 试学规则 /
+ * 通常只问一件事。没命中任何关键词时回退到最常问的三条（领取体验 / 免费时长规则 /
  * 反馈渠道），保证模型至少有几条硬事实可用。
  *
  * 维护约定：新增一条 = 在 SITE_KNOWLEDGE 里加一项（id 唯一、keywords 覆盖用户
@@ -27,7 +27,8 @@ import {
   PRO_AI_CHAT_PER_DAY,
   PRO_PRONUNCIATION_PER_DAY,
 } from "@/lib/membership-benefits"
-import { FREE_TRIAL_SENTENCES } from "@/lib/free-trial"
+import { FREE_PRACTICE_MINUTES_PER_DAY } from "@/lib/free-time"
+import { COMMISSION_RATE, commissionPercent } from "@/lib/partner-rules"
 import { TRIAL_DAYS } from "@/lib/trial-days"
 import { COINS_PER_MEMBER_DAY, MAX_MEMBER_DAYS_PER_MONTH } from "@/lib/coins"
 import { INVITE_REGISTER_DAYS } from "@/lib/invite-rules"
@@ -61,14 +62,13 @@ export const SITE_KNOWLEDGE: readonly KnowledgeEntry[] = [
       "领取后横幅会变成「体验会员 · 剩余 N 天」，可以随时去会员中心升级。",
   },
   {
-    id: "free-trial-sentences",
-    title: "免费用户每课能练多少句",
-    keywords: ["试学", "多少句", "5句", "五句", "免费能练", "只能练", "限制", "解锁"],
+    id: "free-daily-time",
+    title: "免费用户每天能练多久",
+    keywords: ["时长", "多久", "多少时间", "30分钟", "半小时", "免费能练", "只能练", "限制", "解锁", "用完"],
     body:
-      `免费账户每节课可试学前 ${FREE_TRIAL_SENTENCES} 句，会员解锁该课全部句子。\n` +
-      "课时列表里显示的「N 句」是整节课的总句数；练习页抬头显示的是真实总数（例如 0/517），" +
-      "但免费用户只下发前 5 句，练完第 5 句按 Enter 会弹出升级提示。\n" +
-      "注意：试学是按「课节」计算的，同一门课的不同课节各有 5 句。",
+      `免费账户每天可练 ${FREE_PRACTICE_MINUTES_PER_DAY} 分钟，全站所有课程的完整内容都可用（不限制句数）。\n` +
+      "额度用完当天会暂停练习，次日 0 点（北京时间）自动重置；会员不限练习时长。\n" +
+      "练习页底栏会实时显示今天的剩余时长。",
   },
   {
     id: "pricing",
@@ -86,7 +86,9 @@ export const SITE_KNOWLEDGE: readonly KnowledgeEntry[] = [
       "畅学版（月/季/年）包含：解锁全部课程完整内容、跟读评分每天 " + PRO_PRONUNCIATION_PER_DAY + " 次、" +
       `AI 私教助手每天 ${PRO_AI_CHAT_PER_DAY} 次、AI 句子讲解每天 ${PRO_AI_ANALYZE_PER_DAY} 次、` +
       `每天赠送 ${MEMBER_DAILY_DIAMONDS} 颗钻石。\n` +
-      "合伙人版（终身）包含上述全部学习权益，另加推广分佣资格（首单/续费佣金、专属邀请链接与海报）。",
+      "合伙人版（终身）包含上述全部学习权益，另加推广分佣资格（推荐畅学版首单 " +
+      commissionPercent(COMMISSION_RATE.subscription.first) + " / 续签 " + commissionPercent(COMMISSION_RATE.subscription.renewal) +
+      "、合伙人版固定 " + commissionPercent(COMMISSION_RATE.partner.first) + "、专属邀请链接与海报）。",
   },
   {
     id: "free-quota",
@@ -167,7 +169,7 @@ export const SITE_KNOWLEDGE: readonly KnowledgeEntry[] = [
 ]
 
 /** 没有任何关键词命中时，至少把最常问的三件事交给模型。 */
-const DEFAULT_IDS = ["trial", "free-trial-sentences", "feedback"] as const
+const DEFAULT_IDS = ["trial", "free-daily-time", "feedback"] as const
 
 /**
  * 按用户这句话挑出手册条目（命中关键词越多越靠前，最多 limit 条）。

@@ -10,7 +10,7 @@ import fs from "node:fs"
 import path from "node:path"
 import { formatYuan, PLANS } from "@/lib/pricing"
 import { TRIAL_DAYS } from "@/lib/trial-days"
-import { FREE_TRIAL_SENTENCES } from "@/lib/free-trial"
+import { FREE_PRACTICE_MINUTES_PER_DAY } from "@/lib/free-time"
 import { selectSiteKnowledge, SITE_KNOWLEDGE } from "@/lib/site-knowledge"
 import { checkRateLimit, peekRateLimit, releaseRateLimit } from "@/lib/rate-limit"
 
@@ -35,10 +35,10 @@ describe("站内手册：按问题挑条目", () => {
     expect(hit!.body).not.toMatch(/\d+ 元/)
   })
 
-  it("问试学句数 → trial 规则里的数字来自 lib/free-trial", () => {
-    const hit = selectSiteKnowledge("免费用户每节课能练多少句").find((e) => e.id === "free-trial-sentences")
+  it("问免费时长 → 数字来自 lib/free-time（free-daily-time 条目）", () => {
+    const hit = selectSiteKnowledge("免费用户每天能练多久").find((e) => e.id === "free-daily-time")
     expect(hit).toBeTruthy()
-    expect(hit!.body).toContain(String(FREE_TRIAL_SENTENCES))
+    expect(hit!.body).toContain(String(FREE_PRACTICE_MINUTES_PER_DAY))
   })
 
   it("体验天数来自 lib/trial-days", () => {
@@ -48,7 +48,7 @@ describe("站内手册：按问题挑条目", () => {
 
   it("没命中关键词时回退到最常问的三条（不会把空手册丢给模型）", () => {
     const picked = selectSiteKnowledge("hello there")
-    expect(picked.map((e) => e.id)).toEqual(["trial", "free-trial-sentences", "feedback"])
+    expect(picked.map((e) => e.id)).toEqual(["trial", "free-daily-time", "feedback"])
   })
 
   it("最多返回 3 条（控制 token）", () => {

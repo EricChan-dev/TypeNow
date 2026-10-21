@@ -94,7 +94,7 @@ describe("复习屏：下一句提示要写出按键名", () => {
   })
 
   it("title / aria-label 都说明是「按 Enter 进入下一句」", () => {
-    // 文案是三元分支（试学锁定时换成「按 Enter 查看会员方案」），
+    // 文案是三元分支（nextSentence 整体缺失时换成「暂不可跳转」），
     // 所以断言落在字符串上，不锁 JSX 结构。
     expect(code).toContain("按 Enter 进入下一句（已准备就绪）")
     expect(code).toContain('"按 Enter 进入下一句"')
@@ -126,24 +126,28 @@ describe("练习页：输入框宽度跟着输入内容走（错误长词不被�
   })
 })
 
-describe("试学：抬头分母是真实句数，推进到第 6 句才弹付费墙", () => {
+describe("免费档：抬头分母是全量句数，完成路径全部收敛到时长付费墙", () => {
   const code = stripComments(read())
 
-  it("抬头分母用服务端下发的 trial.total，不是已下发的句数", () => {
+  it("抬头分母 = 全量下发的句数（内容不再截断，没有 trial 口径）", () => {
     // 曾经显示「1/5」：用户以为这门课只有 5 句，而课时列表明明写着 517。
-    expect(code).toMatch(/const displayTotal = trial\?\.total \?\? sentences\.length/)
+    // 2026-10 起全员全量下发，分母就是 sentences.length。
+    expect(code).toMatch(/const displayTotal = sentences\.length/)
     expect(code).toContain('id="totalCount">{displayTotal}')
+    expect(code).not.toContain("trial?.total")
   })
 
   it("听写 / 自动下一句 / 学习 / 口语四条完成路径都收敛到 finishOrPaywall", () => {
-    // 漏掉任何一条，换个模式就能绕过付费墙拿到完成页（那里还有下一课入口）。
+    // 漏掉任何一条，换个模式就能绕过时长付费墙拿到完成页（那里还有下一课入口）。
     const calls = code.match(/finishOrPaywall\(\)/g) ?? []
     expect(calls.length).toBeGreaterThanOrEqual(4)
   })
 
-  it("停在试学最后一句时，下一句预览改成会员提示而不是「数据准备中」", () => {
-    expect(code).toContain("句起为会员内容")
-    expect(code).toContain("按 Enter 查看会员方案")
+  it("下一句预览不再有会员锁定分支（不存在「句起为会员内容」）", () => {
+    // 试学截断退役后，预览只有「已准备就绪 / 数据准备中」两种真实状态。
+    expect(code).not.toContain("句起为会员内容")
+    expect(code).not.toContain("按 Enter 查看会员方案")
+    expect(code).toContain("下一句数据准备中")
   })
 })
 

@@ -11,7 +11,7 @@ import { TrialClaimButton } from "@/components/home/TrialClaimButton"
  * 全站顶部的体验会员入口条。
  *
  * 为什么要有它：`/api/trial/claim` 这个「免费领 3 天」的动作此前只有两个入口 ——
- * 首页的 WelcomeTrialModal（每个会话弹一次）和练习页的试学墙（练到第 6 句才出现）。
+ * 首页的 WelcomeTrialModal（每个会话弹一次）和练习页的时长付费墙（时长用完才出现）。
  * 前者容易被关掉、后者要用户先投入几分钟。真正想领的人找不到入口，所以这里补一条
  * 常驻提示：**未领过就一直显示**，领过之后改为显示剩余天数 + 升级入口。
  *

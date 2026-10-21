@@ -16,7 +16,6 @@ import { ApiClient } from "./helpers/api"
 import { FIXTURE, seedFixtures, q, one } from "./helpers/db"
 import { insertUser, insertPractice } from "./helpers/factories"
 import { insertCourse, insertLesson, insertSentence } from "./helpers/content"
-import { FREE_TRIAL_SENTENCES } from "@/lib/free-trial"
 
 /**
  * 直接写一条金币流水（用于构造"首页统计/任务状态"这类只关心汇总的场景）。
@@ -53,10 +52,9 @@ async function seedPracticedSentences(userId: string, n: number, date?: Date): P
  * 造一个「已练完」的课时 / 课程：1 门已发布课程 + 1 个课时 + N 句，
  * 并按需写入练习记录。
  *
- * 为什么非会员练前 N 句就算「练完」：/api/courses/sentences 对非会员
- * 只下发前 FREE_TRIAL_SENTENCES 句，完成门槛必须与下发口径同源
- * （见 src/lib/reward-rules.ts）。insertUser 默认 isPro=0，故门槛就是那个常量
- * （2026-09-29 由 3 提到 5 —— 这里刻意引用常量而不是写死数字，避免再次漂移）。
+ * 完成门槛为什么是「练完全部句子」：/api/courses/sentences 对全员全量下发
+ * （2026-10 起免费档限制在时长维度，内容不再截断），门槛必须与下发口径同源
+ * （见 src/lib/reward-rules.ts）。
  *
  * 这是 lesson_complete / course_complete 能领到奖的**唯一**合法前态 ——
  * 此前这两个奖励不校验 refId 与练习记录，随机字符串即可无限领奖。
@@ -78,7 +76,7 @@ async function seedCompletedLesson(
     })
     sentenceIds.push(sentenceId)
   }
-  const practiced = opts.practiced ?? Math.min(total, FREE_TRIAL_SENTENCES)
+  const practiced = opts.practiced ?? total
   for (let i = 0; i < practiced; i++) {
     await insertPractice(userId, sentenceIds[i])
   }

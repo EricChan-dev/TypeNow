@@ -23,8 +23,8 @@ import { renewalBaseDate } from "@/lib/subscription-dates"
 import {
   ATTRIBUTION_WINDOW_MS,
   COMMISSION_COOLING_DAYS,
-  COMMISSION_RATE,
   COMMISSION_TYPE_LABELS,
+  commissionRateFor,
 } from "@/lib/partner-rules"
 
 /**
@@ -81,6 +81,8 @@ async function grantPartnerAccess(userId: string): Promise<void> {
     .select({
       userId: users.id,
       orderId: subscriptions.paymentOrderId,
+      // 佣金比例按成交产品分档，追溯补记同样要知道这一单买的是什么
+      plan: subscriptions.plan,
     })
     .from(users)
     .innerJoin(subscriptions, eq(users.id, subscriptions.userId))
@@ -97,7 +99,7 @@ async function grantPartnerAccess(userId: string): Promise<void> {
       // 追溯扫描刻意保持"失败不阻断"：这是合伙人开通之后的补记，
       // 让它把整笔开通事务炸掉更糟。但必须留下可检索的 CRITICAL 痕迹 ——
       // 这一档没有重试路径，靠日志人工补。
-      await triggerCommission(row.userId, row.orderId, order.amount).catch((e) =>
+      await triggerCommission(row.userId, row.orderId, order.amount, row.plan ?? "").catch((e) =>
         console.error(
           `[Partner] CRITICAL: 追溯佣金写入失败，需人工补记 referredUserId=${row.userId} orderId=${row.orderId}`,
           e,
@@ -128,7 +130,9 @@ async function latestVisitorId(userId: string): Promise<string | null> {
 async function triggerCommission(
   userId: string,
   orderId: string,
-  orderAmount: number
+  orderAmount: number,
+  /** 成交产品（subscriptions.plan）：佣金比例按它分档，见 lib/partner-rules。 */
+  plan: string,
 ): Promise<void> {
   if (!db) return
 
@@ -218,8 +222,8 @@ async function triggerCommission(
   }
 
   // 「首购」只看真正结算过的佣金。被退款扣回的记录（clawed_back）等于从没
-  // 结算过：如果把它也算进去，被邀请人退款后重新购买会被判成续费，佣金从 50%
-  // 掉到 30%，合伙人替平台承担了退款成本。
+  // 结算过：如果把它也算进去，被邀请人退款后重新购买会被判成续费，
+  // 畅学版佣金会从首单档 60% 掉到续签档 40%，合伙人替平台承担了退款成本。
   const [{ cnt }] = await db
     .select({ cnt: sqlCount() })
     .from(partnerCommissions)
@@ -231,7 +235,9 @@ async function triggerCommission(
     )
 
   const isFirst = Number(cnt) === 0
-  const rate = isFirst ? COMMISSION_RATE.first : COMMISSION_RATE.renewal
+  // 佣金比例按**成交产品**分档：畅学版首单 60% / 续签 40%，合伙人版固定 50%
+  // （数值唯一来源 lib/partner-rules；推广中心的展示也取同一处，见 partner-rules 头注释）。
+  const rate = commissionRateFor(plan, isFirst)
   const commissionAmount = Math.floor(orderAmount * rate)
   const availableAt = new Date(Date.now() + COMMISSION_COOLING_DAYS * 24 * 60 * 60 * 1000)
 
@@ -310,7 +316,7 @@ export async function activateSubscription(
       // 幂等由 partner_commissions.order_id 的唯一索引保证，重复调用安全；
       // 若这次仍失败就继续抛，交给微信的回调重试再试。
       if (paymentOrderId && orderAmount) {
-        await triggerCommission(userId, paymentOrderId, orderAmount)
+        await triggerCommission(userId, paymentOrderId, orderAmount, plan)
       }
       console.warn(`[Subscription] Duplicate activation skipped for paymentOrder: ${paymentOrderId}`)
       return
@@ -347,7 +353,7 @@ export async function activateSubscription(
             .where(eq(users.id, userId))
         }
         if (orderAmount) {
-          await triggerCommission(userId, paymentOrderId, orderAmount)
+          await triggerCommission(userId, paymentOrderId, orderAmount, plan)
         }
         return { duplicate: true as const }
       }
@@ -397,7 +403,7 @@ export async function activateSubscription(
   // 而合作方的佣金永久消失。现在让它抛出去：payment/notify 返回 500 → 微信重试
   // → 上面的幂等分支再补一次，最终要么记上、要么在日志里留下明确的失败。
   if (paymentOrderId && orderAmount) {
-    await triggerCommission(userId, paymentOrderId, orderAmount)
+    await triggerCommission(userId, paymentOrderId, orderAmount, plan)
   }
 
   return { plan, startsAt, expiresAt }

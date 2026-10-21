@@ -41,7 +41,8 @@
  * 浏览器 bundle（与 `lib/trial-days` 同样的理由）。
  */
 
-import { FREE_TRIAL_SENTENCES } from "@/lib/free-trial"
+import { FREE_PRACTICE_MINUTES_PER_DAY } from "@/lib/free-time"
+import { COMMISSION_RATE, commissionPercent } from "@/lib/partner-rules"
 import { COINS_PER_MEMBER_DAY, MAX_MEMBER_DAYS_PER_MONTH } from "@/lib/coins"
 import { findPlan, formatYuan, type PlanKey } from "@/lib/pricing"
 
@@ -53,8 +54,7 @@ export const DAY_MS = 24 * 60 * 60 * 1000
  *
  * **2026-10 重定标（原 3/30）：** 3 次连一句都练不到位 —— 一次跟读会话的自然用量
  * 约是「一节课 10 句 × 每句 2–3 遍 ≈ 20–30 次」，免费 3 次/天违背了
- * `free-trial.ts` 试学 5 句的「完整体验单元」哲学（当初 3→5 的理由同理）。
- * 竞品口径：句乐部口语评测免费 30/天、永久会员 60/天；句游英语畅学版 100/日。
+ * 「免费档要给完整体验单元」的原则（与免费时长同理：每天 30 分钟内全站课程完整可用）。
  *
  * 现在：免费 10 次/天（够把一课的开头练出感觉），会员 100 次/天（对齐竞品上限线）。
  * 会员超出后**不再硬停**，而是照 AI 私教的模式消耗钻石（见 AI_OVERAGE_DIAMOND_COST）；
@@ -154,7 +154,7 @@ export function analyzeQuotaExhaustedMessage(isPro: boolean, diamondBalance = 0)
 
 /**
  * 权益的兑付方式。`kind` 决定了它能不能算作会员卖点：
- *   - `content` ：内容解锁（本项目唯一真实门禁 = 每课试学句数）
+ *   - `content` ：内容解锁（本项目唯一真实门禁 = 免费档练习时长，见 lib/free-time）
  *   - `quota`   ：同一能力，会员每日次数更多（必须 pro > free）
  *   - `grant`   ：会员每日固定发放的资源（钻石）。免费用户拿不到，但不是"次数更多"
  *   - `lifetime`：合伙人版的学习权益（一次买断，永久有效）
@@ -183,7 +183,7 @@ export const PRO_BENEFITS: readonly Benefit[] = [
   {
     id: "all-courses",
     label: "解锁全部课程内容",
-    claim: `全部课程的完整句子，不再受每课 ${FREE_TRIAL_SENTENCES} 句试学限制`,
+    claim: `全部课程的完整句子，不限练习时长（免费档每天 ${FREE_PRACTICE_MINUTES_PER_DAY} 分钟）`,
     gate: { kind: "content" },
   },
   {
@@ -275,14 +275,14 @@ export const PROMOTER_BENEFITS: readonly Benefit[] = [
   },
   {
     id: "promoter-commission-first",
-    label: "首次付款佣金 50%",
-    claim: "90 天归因窗口内的首购，按实际成交金额计算",
+    label: `畅学版首单佣金 ${commissionPercent(COMMISSION_RATE.subscription.first)}`,
+    claim: "90 天归因窗口内，被推荐人购买畅学版（月/季/年）的首单按实际成交金额计佣",
     gate: { kind: "promoter" },
   },
   {
     id: "promoter-commission-renew",
-    label: "续费佣金 30%",
-    claim: "90 天归因窗口内的续费，按实际成交金额计算",
+    label: `畅学版续签佣金 ${commissionPercent(COMMISSION_RATE.subscription.renewal)}`,
+    claim: `被推荐人续签畅学版按实际成交金额计佣；合伙人版订单固定 ${commissionPercent(COMMISSION_RATE.partner.first)}（终身买断、无续签）`,
     gate: { kind: "promoter" },
   },
   {
@@ -355,11 +355,11 @@ function priceCell(key: PlanKey, unit: string): string {
 export const COMPARISON_ROWS: readonly ComparisonRow[] = [
   {
     feature: "课程内容",
-    free: `每课试学 ${FREE_TRIAL_SENTENCES} 句`,
-    monthly: "全部课程",
-    quarterly: "全部课程",
-    yearly: "全部课程",
-    lifetime: "全部课程",
+    free: `每天可练 ${FREE_PRACTICE_MINUTES_PER_DAY} 分钟（内容完整）`,
+    monthly: "全部课程不限时长",
+    quarterly: "全部课程不限时长",
+    yearly: "全部课程不限时长",
+    lifetime: "全部课程不限时长",
   },
   {
     feature: "打字练习",
@@ -440,7 +440,7 @@ export const COMPARISON_ROWS: readonly ComparisonRow[] = [
     monthly: NOT_APPLICABLE,
     quarterly: NOT_APPLICABLE,
     yearly: NOT_APPLICABLE,
-    lifetime: "50%",
+    lifetime: `畅学版 ${commissionPercent(COMMISSION_RATE.subscription.first)} · 合伙人版 ${commissionPercent(COMMISSION_RATE.partner.first)}`,
   },
   {
     feature: "续费佣金",
@@ -448,7 +448,7 @@ export const COMPARISON_ROWS: readonly ComparisonRow[] = [
     monthly: NOT_APPLICABLE,
     quarterly: NOT_APPLICABLE,
     yearly: NOT_APPLICABLE,
-    lifetime: "30%",
+    lifetime: `畅学版 ${commissionPercent(COMMISSION_RATE.subscription.renewal)}（合伙人版无续签）`,
   },
   {
     feature: "收益提现",

@@ -26,7 +26,7 @@ import {
 } from "lucide-react"
 import { getCategoryLabel, resolveCourseCover } from "@/lib/course-cover"
 import { trackCourseOpen } from "@/lib/analytics"
-import { FREE_TRIAL_SENTENCES } from "@/lib/free-trial"
+import { FREE_PRACTICE_MINUTES_PER_DAY } from "@/lib/free-time"
 import { modeStorageKey, resolvePracticeMode, type PracticeMode } from "@/lib/practice-mode"
 import { ModeSelectModal } from "@/components/home/learn/ModeSelectModal"
 import { UpgradeCta } from "@/components/home/UpgradeCta"
@@ -38,10 +38,10 @@ import type { GrammarPoint, LessonComplexity } from "@/lib/course-ai"
  * ── 三处刻意裁定（都是「不造假数据」决议的落点）────────────────────
  *
  * 1. **课节级付费墙不搬**。课节锁定（pay-locked +「开通解锁」升级框）与
- *    我们的模型不符：每节课都能进、非会员每课前
- *    FREE_TRIAL_SENTENCES 句试学（lib/free-trial.ts）。课节锁等于按钮
- *    承诺一个不存在的限制。课程级的会员引导照做，但文案说的是真话
- *    （「开通会员，解锁全部句子」），锁定提示也只描述真实限制。
+ *    我们的模型不符：每节课都能进，免费档限制在时长（每天 30 分钟，
+ *    lib/free-time），句子全量下发。课节锁等于按钮承诺一个不存在的限制。
+ *    课程级的会员引导照做，但文案说的是真话（「开通会员，不限练习时长」），
+ *    锁定提示也只描述真实限制。
  * 2. **难度标签不渲染**。courses 表没有
  *    difficulty 列、sentences.difficulty 全库恒为 1，派生不出真实难度。
  *    `.course-meta-line` 只保留在学人数。
@@ -467,7 +467,7 @@ export function CourseDetailClient({ courseId }: { courseId: string }) {
                   <Icon>
                     <Info size={14} />
                   </Icon>
-                  <span>免费账户每节课可试学前 {FREE_TRIAL_SENTENCES} 句，</span>
+                  <span>免费账户每天可练 {FREE_PRACTICE_MINUTES_PER_DAY} 分钟（全站课程完整可用），</span>
                   {/* 只陈述限制等于把用户晾在原地：这里直接把两个动作给出来 */}
                   <UpgradeCta
                     upgradeLabel="开通会员解锁全部内容"

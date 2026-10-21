@@ -38,9 +38,9 @@ export default async function LearnPage({
   // 这里**不再**把非会员重定向到 /pricing。
   //
   // 原先是「非会员一律 redirect('/pricing?reason=learn')」，用户连练习页都进不去，
-  // 等于在体验产品核心价值之前就先看到收费墙。现在改为放行，由
-  // /api/courses/sentences 只下发每课前 FREE_TRIAL_SENTENCES 句试学，
-  // 练完后在客户端展示付费引导。会员校验仍在服务端，不依赖页面层。
+  // 等于在体验产品核心价值之前就先看到收费墙。现在改为放行：免费档限制在时间
+  // 维度（每天 30 分钟，lib/free-time），内容对所有人完整下发；
+  // 时长用完后由服务端 403 + 客户端付费墙引导。会员校验仍在服务端，不依赖页面层。
   //
   // 模式分发在客户端做（PracticeModeGate）：URL 上的 `?mode=` 服务端就能读到，
   // 但 localStorage 里的「上次用的模式」读不到（服务端没有 window），

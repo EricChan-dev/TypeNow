@@ -177,7 +177,7 @@ export function trackLessonStart(courseId: string, lessonId: string) {
   track("lesson_start", { courseId, lessonId })
 }
 
-/** 试学墙出现（非会员练完免费句数）。reason 区分触发场景。 */
+/** 付费墙出现（非会员免费时长用完）。reason 区分触发场景。 */
 export function trackPaywallShown(reason: "trial_end" | "trial_available") {
   track("paywall_shown", { reason })
 }

@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import { BRAND, brandLockupWithEn } from "@/lib/brand"
 import { PLANS, formatYuan } from "@/lib/pricing"
+import { COMMISSION_RATE, commissionPercent } from "@/lib/partner-rules"
 
 /** 合伙人版现价（唯一来源 lib/pricing）。协议正文必须跟着它变，不能手写金额。 */
 const partnerPlan = PLANS.find((p) => p.key === "partner")
@@ -122,10 +123,10 @@ export default function PartnerAgreementPage() {
         <h2 className="text-lg font-semibold mt-10 mb-3">第三条　佣金结算</h2>
         <ol className="list-decimal pl-5 space-y-2">
           <li>
-            <strong>佣金比例：</strong>
+            <strong>佣金比例：</strong>（按被邀请用户实际购买的产品分档，数值以平台系统结算为准）
             <ul className="list-disc pl-5 mt-2 space-y-1">
-              <li>被邀请用户在注册后 <strong>90 天内首次付款</strong>：佣金为订单实付金额的 <strong>50%</strong>；</li>
-              <li>被邀请用户在注册后 <strong>90 天内续费</strong>：佣金为订单实付金额的 <strong>30%</strong>；</li>
+              <li>被邀请用户购买<strong>畅学版</strong>（月度/季度/年度订阅）：注册后 <strong>90 天内</strong>的首单，佣金为订单实付金额的 <strong>{commissionPercent(COMMISSION_RATE.subscription.first)}</strong>；此后的<strong>续签</strong>，佣金为订单实付金额的 <strong>{commissionPercent(COMMISSION_RATE.subscription.renewal)}</strong>；</li>
+              <li>被邀请用户购买<strong>合伙人版</strong>（终身买断、无续签）：佣金固定为订单实付金额的 <strong>{commissionPercent(COMMISSION_RATE.partner.first)}</strong>；</li>
               <li>90 天归因窗口外的付款（含续费）：<strong>不产生佣金</strong>；</li>
               <li>您本人购买的任何套餐不产生自我佣金。</li>
             </ul>

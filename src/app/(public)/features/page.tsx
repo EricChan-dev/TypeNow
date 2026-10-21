@@ -88,8 +88,8 @@ export default function FeaturesPage() {
       <section className="mt-14 flex flex-col items-center gap-5 rounded-2xl bg-muted px-6 py-10 text-center">
         <h2 className="text-xl font-bold text-foreground">先免费试，觉得有用再升级</h2>
         <p className="max-w-lg text-sm text-muted-foreground leading-relaxed">
-          注册即可免费试学每门课的开头几句，打字练习、间隔重复复习与学习统计对免费用户开放。
-          会员解锁全部课程内容，并获得更高的跟读评分与 AI 助手额度。
+          注册即可每天免费练 30 分钟，全站课程完整可用；打字练习、间隔重复复习与学习统计对免费用户开放。
+          会员不限练习时长，并获得更高的跟读评分与 AI 助手额度。
         </p>
         <div className="flex flex-wrap items-center justify-center gap-3">
           <AuthLink className="inline-flex items-center justify-center gap-2 rounded-[10px] bg-primary px-7 py-3.5 text-[15px] font-bold text-primary-foreground hover:bg-primary/90 transition-colors">

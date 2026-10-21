@@ -3,8 +3,9 @@
  *
  * 职责边界：`lib/reward-rules.ts` 只放**纯规则**（可单测），这里放**取数**。
  * 之所以单独一个模块，是因为校验口径必须与 /api/courses/sentences 的下发口径
- * **逐条对齐**（可用句 → 整课兜底 → 非会员截断到 FREE_TRIAL_SENTENCES），
+ * **逐条对齐**（可用句 → 整课兜底 → 全量下发），
  * 口径一旦漂移就会出现「用户练完了却领不到奖励」这种最难解释的客诉。
+ * （2026-10 起免费档限制在时间维度，内容全员一致，完成门槛对会员与非会员相同。）
  *
  * 性能：领取是「每人每 refId 每日一次」的低频操作，多花两三条聚合查询可接受；
  * 课程维度用两条 GROUP BY 覆盖全部课时，不逐课循环查库。
@@ -93,7 +94,6 @@ async function loadPracticedCounts(
 export async function isLessonRewardEligible(
   userId: string,
   lessonId: string,
-  isPro: boolean,
 ): Promise<RewardEligibility> {
   if (!db) return { ok: false, reason: "数据库不可用" }
   const database = db
@@ -112,10 +112,10 @@ export async function isLessonRewardEligible(
   const practicedMap = await loadPracticedCounts(userId, [lessonId])
   const practiced = practicedMap.get(lessonId) ?? 0
 
-  if (!isLessonCompleted(practiced, served, isPro)) {
+  if (!isLessonCompleted(practiced, served)) {
     return {
       ok: false,
-      reason: isPro ? "尚未练完本课全部句子" : "尚未完成本课的试学句子",
+      reason: "尚未练完本课全部句子",
     }
   }
   return { ok: true }
@@ -125,7 +125,6 @@ export async function isLessonRewardEligible(
 export async function isCourseRewardEligible(
   userId: string,
   courseId: string,
-  isPro: boolean,
 ): Promise<RewardEligibility> {
   if (!db) return { ok: false, reason: "数据库不可用" }
   const database = db
@@ -154,7 +153,7 @@ export async function isCourseRewardEligible(
     practiced: practicedMap.get(id) ?? 0,
   }))
 
-  if (!isCourseCompleted(stats, isPro)) {
+  if (!isCourseCompleted(stats)) {
     return { ok: false, reason: "尚未完成本课程的全部课时" }
   }
   return { ok: true }

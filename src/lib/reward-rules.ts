@@ -8,12 +8,13 @@
  *   等于用平台的真金白银补贴刷子。
  *
  * 校验口径必须与内容下发口径**同源**，否则会出现「用户明明练完了却领不到」：
- *   非会员在 /api/courses/sentences 只能拿到每课前 FREE_TRIAL_SENTENCES 句
- *   （lib/free-trial），所以「练完一节课」对非会员意味着练完那 3 句，
- *   对会员才意味着练完整节课。这里用同一个常量推导，两边不会漂移。
+ *   2026-10 会员调整后，免费档的限制在**时间**维度（每天 30 分钟，见 lib/free-time），
+ *   内容维度全员一致 —— /api/courses/sentences 对所有人下发**全量**句子。
+ *   因此「练完一节课」对会员与非会员是同一个门槛：练完该课实际会下发的全部句子。
+ *   （2026-10 之前非会员只下发每课前 5 句，门槛曾按 FREE_TRIAL_SENTENCES 缩水，
+ *   该截断已随免费时长机制一起退役。）
  */
 
-import { FREE_TRIAL_SENTENCES } from "@/lib/free-trial"
 import { COIN_COURSE_COMPLETE, COIN_LESSON_COMPLETE } from "@/lib/coins"
 
 /**
@@ -32,22 +33,15 @@ export const COURSE_COMPLETE_REWARD = COIN_COURSE_COMPLETE
  *
  * @param servedCount 这节课**实际会下发**的句数（已按可用句口径 + 兜底口径算好，
  *                    与 /api/courses/sentences 的两步取数一致）
- * @param isPro       是否有效会员
  */
-export function requiredPracticeCount(servedCount: number, isPro: boolean): number {
+export function requiredPracticeCount(servedCount: number): number {
   if (!Number.isFinite(servedCount) || servedCount <= 0) return 0
-  if (isPro) return servedCount
-  // 非会员最多只能被下发前 3 句，因此最多也只能练到 3 句 —— 门槛不能高过下发量。
-  return Math.min(servedCount, FREE_TRIAL_SENTENCES)
+  return servedCount
 }
 
 /** 这节课是否已练完（practicedCount 是本人对该课句子去重后的练习句数）。 */
-export function isLessonCompleted(
-  practicedCount: number,
-  servedCount: number,
-  isPro: boolean,
-): boolean {
-  const required = requiredPracticeCount(servedCount, isPro)
+export function isLessonCompleted(practicedCount: number, servedCount: number): boolean {
+  const required = requiredPracticeCount(servedCount)
   // 没有任何可练内容的课时不能判为「已完成」，否则会变成零成本领奖口。
   if (required <= 0) return false
   return practicedCount >= required
@@ -67,8 +61,8 @@ export interface LessonCompletionStat {
  *   计入会让奖励永远领不到 —— 与 courses/sentences 的兜底口径一致。
  * - 但至少要存在一节可练课时，否则空课程也不能算完成。
  */
-export function isCourseCompleted(stats: LessonCompletionStat[], isPro: boolean): boolean {
+export function isCourseCompleted(stats: LessonCompletionStat[]): boolean {
   const practiceable = stats.filter((s) => s.served > 0)
   if (practiceable.length === 0) return false
-  return practiceable.every((s) => isLessonCompleted(s.practiced, s.served, isPro))
+  return practiceable.every((s) => isLessonCompleted(s.practiced, s.served))
 }

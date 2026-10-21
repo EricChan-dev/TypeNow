@@ -29,6 +29,7 @@ import {
   COMMISSION_COOLING_DAYS,
   COMMISSION_RATE,
   WITHDRAW_MIN_FEN,
+  commissionPercent,
   fmtFen,
 } from "@/lib/partner-rules"
 import { findPlan, formatYuan } from "@/lib/pricing"
@@ -38,15 +39,16 @@ import { PartnerCheckoutButton } from "../membership/PartnerCheckoutButton"
 const partnerPlan = findPlan("partner")
 
 /** 数字一律取自事实源，不在文案里写死 —— 改比例只改 lib/partner-rules。 */
-const FIRST_PCT = `${COMMISSION_RATE.first * 100}%`
-const RENEW_PCT = `${COMMISSION_RATE.renewal * 100}%`
+const FIRST_PCT = commissionPercent(COMMISSION_RATE.subscription.first)
+const RENEW_PCT = commissionPercent(COMMISSION_RATE.subscription.renewal)
+const PARTNER_PCT = commissionPercent(COMMISSION_RATE.partner.first)
 
 const priceText = partnerPlan ? formatYuan(partnerPlan.firstAmount) : "¥699"
 const standardText = partnerPlan ? formatYuan(partnerPlan.standardAmount) : "¥1999"
 
 /** Hero 三枚胶囊（hero-badge 行）。只写我们真实有的东西。 */
 const heroBadges = [
-  { icon: BadgePercent, text: `首次付款 ${FIRST_PCT} 分佣` },
+  { icon: BadgePercent, text: `畅学首单 ${FIRST_PCT} 分佣` },
   { icon: Link2, text: "专属链接 · 二维码 · 海报" },
   { icon: Rocket, text: "全站学习权益终身解锁" },
 ]
@@ -170,7 +172,7 @@ const trustItems = [
   {
     icon: Users,
     title: "课程按场景与难度分级",
-    desc: "覆盖生活日常、职场办公、旅行出行、校园学习等场景，按难度递进；非会员也能试学每门课的开头几句。",
+    desc: "覆盖生活日常、职场办公、旅行出行、校园学习等场景，按难度递进；非会员每天也能免费练 30 分钟，全站课程完整可用。",
   },
 ]
 
@@ -212,7 +214,7 @@ const faqs = [
   },
   {
     q: "佣金按什么计算？",
-    a: `首次付款 ${FIRST_PCT}、续费 ${RENEW_PCT}，依据是被推荐人的实际成交金额，而不是发展人员的数量。仅单级推广：你推荐的朋友再推荐他人，你不从后者获得任何收益。佣金收入需依法申报纳税，平台按规定履行扣缴与报送义务。`,
+    a: `推荐畅学版：首单 ${FIRST_PCT}、续签 ${RENEW_PCT}；推荐合伙人版：固定 ${PARTNER_PCT}。均依据被推荐人的实际成交金额，而不是发展人员的数量。仅单级推广：你推荐的朋友再推荐他人，你不从后者获得任何收益。佣金收入需依法申报纳税，平台按规定履行扣缴与报送义务。`,
   },
   {
     q: "什么时候能提现？有门槛吗？",
@@ -264,7 +266,7 @@ const faqs = [
  *    用编造的收益示例促成交易同样是虚假宣传。本页因此**不设**任何收入
  *    数字见证；shareScenes 只描述分享场景，不承诺收益、不出现金额。
  *
- * 3. **上限承诺与倒计时。** 高于本仓库真实佣金比例（50%/30%）的分成上限
+ * 3. **上限承诺与倒计时。** 高于本仓库真实佣金比例（畅学版首单 60% / 续签 40%、合伙人版 50%）的分成上限
  *    话术、编造的席位/限额数字，以及限时/限量话术（本身即《禁止传销条例》
  *    与广告法关注的表述）一律不用。本页比例一律从 lib/partner-rules 取真实值，
  *    不做人工稀缺性暗示。
@@ -536,7 +538,7 @@ export default function PartnerJoin() {
                     </div>
                     <div>
                       <strong className="cta-feat-title">
-                        首次 {FIRST_PCT} · 续费 {RENEW_PCT} 推广分佣
+                        畅学首单 {FIRST_PCT} · 续签 {RENEW_PCT} · 合伙人版 {PARTNER_PCT}
                       </strong>
                       <span className="cta-feat-desc">
                         被推荐人注册后 {ATTRIBUTION_WINDOW_DAYS} 天内付款即产生佣金，按实际成交金额计算；

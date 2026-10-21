@@ -2,32 +2,26 @@
 
 import { useEffect } from "react"
 import { TRIAL_DAYS } from "@/lib/trial-days"
+import { FREE_PRACTICE_MINUTES_PER_DAY } from "@/lib/free-time"
 
 /**
- * 试学用尽后的付费墙。
+ * 免费时长用完后的付费墙。
  *
- * 触发时机由父组件决定：**不是**第 N 句一答完就弹，而是用户做出「继续」
+ * 触发时机由父组件决定：**不是**时长一耗尽就立刻弹，而是用户做出「继续」
  * 动作（Enter / 底栏下一句 / 自动下一句）时由 `finishOrPaywall` 打开。
- * 答完最后一句时用户还在回顾本句（听原音、看结构），立刻盖一层收费弹窗
- * 会把刚建立的成就感打断；「推进」才是真实意图。
+ * 正练到一半时盖一层收费弹窗会把刚建立的节奏打断；「推进」才是真实意图。
  *
  * 外观复用 practice.css 里既有的 `.custom-modal-*`（作用域在 `.practice-shell`
  * 下，所以本组件必须渲染在练习壳内部，不能 portal 到 body —— 那会一条规则
  * 都命中不了）。样式是抽取产物、不能手改，所以额外排版一律走 inline style。
  */
-export function TrialPaywallModal({
+export function FreeTimePaywallModal({
   open,
-  total,
-  limit,
   trialAvailable,
   onClose,
   onClaimTrial,
 }: {
   open: boolean
-  /** 本课真实句数（截断之前），用于告诉用户「你差了多少」 */
-  total: number
-  /** 每课免费句数（FREE_TRIAL_SENTENCES） */
-  limit: number
   /** 还能领体验会员吗（未领过且当前不是会员） */
   trialAvailable: boolean
   onClose: () => void
@@ -64,10 +58,10 @@ export function TrialPaywallModal({
         if (e.target === e.currentTarget) onClose()
       }}
     >
-      <div className="custom-modal" role="dialog" aria-modal="true" aria-label="免费试学结束">
-        <div className="custom-modal-title">免费试学结束</div>
+      <div className="custom-modal" role="dialog" aria-modal="true" aria-label="今日免费时长已用完">
+        <div className="custom-modal-title">今日免费时长已用完</div>
         <div className="custom-modal-message">
-          {`本课共 ${total} 句，免费账户每课可试学 ${limit} 句。\n开通会员即可解锁全部 ${total} 句。`}
+          {`免费档每天可练 ${FREE_PRACTICE_MINUTES_PER_DAY} 分钟，全站课程完整可用，次日自动重置。\n开通会员即可不限时长畅练。`}
         </div>
         <div
           className="custom-modal-buttons"

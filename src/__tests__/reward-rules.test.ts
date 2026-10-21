@@ -6,12 +6,13 @@
  * 于是 curl 一串随机字符串就能无限领 30 / 100 钻石，再兑换 /api/chat 的
  * DeepSeek 调用（真金白银）。这个文件把「必须真的练过」变成可回归的约束。
  *
- * 另一条同样重要的边界是**不能让真实用户领不到**：非会员在课程接口只能拿到
- * 每课前 FREE_TRIAL_SENTENCES 句，所以门槛必须与下发口径同源，不能要求他
- * 练完整节课。下面专门有一组用例钉住这一点。
+ * 门槛口径（2026-10 会员调整后）：免费档限制在**时间**维度（每天 30 分钟，
+ * lib/free-time），内容维度全员一致 —— /api/courses/sentences 对所有人下发
+ * **全量**句子。因此「练完一节课」对会员与非会员是同一个门槛：练完该课
+ * 实际会下发的全部句子。（此前非会员只下发每课前 5 句、门槛随之缩水的
+ * 试学机制已退役。）
  */
 import { describe, it, expect } from "vitest"
-import { FREE_TRIAL_SENTENCES } from "@/lib/free-trial"
 import { COIN_COURSE_COMPLETE, COIN_LESSON_COMPLETE } from "@/lib/coins"
 import {
   COURSE_COMPLETE_REWARD,
@@ -37,135 +38,92 @@ describe("奖励额度常量", () => {
 })
 
 describe("requiredPracticeCount · 门槛推导", () => {
-  it("会员必须练完整节课下发的全部句子", () => {
-    expect(requiredPracticeCount(50, true)).toBe(50)
-    expect(requiredPracticeCount(1, true)).toBe(1)
-  })
-
-  it("非会员门槛被试学上限封顶（他最多也只能拿到这么多）", () => {
-    expect(requiredPracticeCount(50, false)).toBe(FREE_TRIAL_SENTENCES)
-    expect(requiredPracticeCount(10, false)).toBe(FREE_TRIAL_SENTENCES)
-  })
-
-  it("整课句数少于试学上限时，门槛就是整课句数", () => {
-    expect(requiredPracticeCount(2, false)).toBe(2)
-    expect(requiredPracticeCount(1, false)).toBe(1)
+  it("门槛 = 该课实际会下发的全部句数（全员同门槛，不按身份缩水）", () => {
+    expect(requiredPracticeCount(50)).toBe(50)
+    expect(requiredPracticeCount(1)).toBe(1)
+    expect(requiredPracticeCount(960)).toBe(960)
   })
 
   it("没有可练内容的课时门槛为 0（无法判定为完成）", () => {
-    expect(requiredPracticeCount(0, true)).toBe(0)
-    expect(requiredPracticeCount(0, false)).toBe(0)
-    expect(requiredPracticeCount(-3, false)).toBe(0)
-    expect(requiredPracticeCount(Number.NaN, false)).toBe(0)
-  })
-
-  it("不变量：非会员门槛永远不超过试学上限", () => {
-    for (const served of [0, 1, 2, 3, 4, 10, 100, 960]) {
-      expect(requiredPracticeCount(served, false)).toBeLessThanOrEqual(FREE_TRIAL_SENTENCES)
-    }
+    expect(requiredPracticeCount(0)).toBe(0)
+    expect(requiredPracticeCount(-3)).toBe(0)
+    expect(requiredPracticeCount(Number.NaN)).toBe(0)
   })
 })
 
 describe("isLessonCompleted · 课时完成判定", () => {
-  it("会员练满整课 → 通过", () => {
-    expect(isLessonCompleted(50, 50, true)).toBe(true)
+  it("练满整课 → 通过", () => {
+    expect(isLessonCompleted(50, 50)).toBe(true)
   })
 
-  it("会员少练一句 → 不通过", () => {
-    expect(isLessonCompleted(49, 50, true)).toBe(false)
+  it("少练一句 → 不通过", () => {
+    expect(isLessonCompleted(49, 50)).toBe(false)
   })
 
-  it("非会员练完试学的 3 句 → 通过（不能让他领不到）", () => {
-    expect(isLessonCompleted(FREE_TRIAL_SENTENCES, 50, false)).toBe(true)
-  })
-
-  it("非会员只练了 2 句 → 不通过", () => {
-    expect(isLessonCompleted(2, 50, false)).toBe(false)
-  })
-
-  it("短课时：非会员练完 2 句（整课就 2 句）→ 通过", () => {
-    expect(isLessonCompleted(2, 2, false)).toBe(true)
+  it("多练几句仍然通过（幂等，不因超出而失败）", () => {
+    expect(isLessonCompleted(80, 50)).toBe(true)
   })
 
   it("回归：零练习记录永远不通过（原漏洞是随机 refId 即可领奖）", () => {
     for (const served of [1, 3, 10, 50, 960]) {
-      expect(isLessonCompleted(0, served, true)).toBe(false)
-      expect(isLessonCompleted(0, served, false)).toBe(false)
+      expect(isLessonCompleted(0, served)).toBe(false)
     }
   })
 
   it("回归：可练句数为 0 的课时不能凭 0 >= 0 通过", () => {
-    expect(isLessonCompleted(0, 0, true)).toBe(false)
-    expect(isLessonCompleted(0, 0, false)).toBe(false)
+    expect(isLessonCompleted(0, 0)).toBe(false)
     // 即使有练习记录（例如内容事后被下架），也不该把不可练的课时算成完成
-    expect(isLessonCompleted(5, 0, true)).toBe(false)
-  })
-
-  it("多练几句仍然通过（幂等，不因超出而失败）", () => {
-    expect(isLessonCompleted(80, 50, true)).toBe(true)
+    expect(isLessonCompleted(5, 0)).toBe(false)
   })
 })
 
 describe("isCourseCompleted · 课程完成判定", () => {
   it("每一节可练课时都达标 → 通过", () => {
     expect(
-      isCourseCompleted(
-        [
-          { served: 10, practiced: 10 },
-          { served: 3, practiced: 3 },
-        ],
-        true,
-      ),
+      isCourseCompleted([
+        { served: 10, practiced: 10 },
+        { served: 3, practiced: 3 },
+      ]),
     ).toBe(true)
   })
 
   it("只要有一节没达标 → 不通过（不能抽查式完成）", () => {
     expect(
-      isCourseCompleted(
-        [
-          { served: 10, practiced: 10 },
-          { served: 10, practiced: 9 },
-        ],
-        true,
-      ),
+      isCourseCompleted([
+        { served: 10, practiced: 10 },
+        { served: 10, practiced: 9 },
+      ]),
     ).toBe(false)
   })
 
   it("整课不可练的课时（served=0）不计入门槛，否则奖励永远领不到", () => {
     expect(
-      isCourseCompleted(
-        [
-          { served: 10, practiced: 10 },
-          { served: 0, practiced: 0 },
-        ],
-        true,
-      ),
+      isCourseCompleted([
+        { served: 10, practiced: 10 },
+        { served: 0, practiced: 0 },
+      ]),
     ).toBe(true)
   })
 
   it("课程里一节可练课时都没有 → 不通过（空课程不算完成）", () => {
-    expect(isCourseCompleted([], true)).toBe(false)
+    expect(isCourseCompleted([])).toBe(false)
     expect(
-      isCourseCompleted(
-        [
-          { served: 0, practiced: 0 },
-          { served: 0, practiced: 0 },
-        ],
-        true,
-      ),
+      isCourseCompleted([
+        { served: 0, practiced: 0 },
+        { served: 0, practiced: 0 },
+      ]),
     ).toBe(false)
   })
 
   it("回归：整门课零练习永远不通过", () => {
     const stats = Array.from({ length: 12 }, () => ({ served: 20, practiced: 0 }))
-    expect(isCourseCompleted(stats, true)).toBe(false)
-    expect(isCourseCompleted(stats, false)).toBe(false)
+    expect(isCourseCompleted(stats)).toBe(false)
   })
 
-  it("非会员按试学口径可完成整门课（每课 3 句）", () => {
-    const stats = Array.from({ length: 5 }, () => ({ served: 40, practiced: FREE_TRIAL_SENTENCES }))
-    expect(isCourseCompleted(stats, false)).toBe(true)
-    // 同一个人若被当成会员看，门槛抬高，就不再算完成
-    expect(isCourseCompleted(stats, true)).toBe(false)
+  it("门槛只认本课实际下发句数：served 与 practiced 同值即完成（内容口径漂移时这里会先红）", () => {
+    // served 是课程接口两步取数的产物 —— 若某天下发口径再次收紧，
+    // 这里应与 courses/sentences 的实际行为一起调整，而不是悄悄改门槛。
+    const stats = Array.from({ length: 5 }, () => ({ served: 40, practiced: 40 }))
+    expect(isCourseCompleted(stats)).toBe(true)
   })
 })

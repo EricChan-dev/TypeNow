@@ -63,7 +63,7 @@ const SERVICE_PROMISES = [
   },
 ] as const
 
-/** 需要按「金额胶囊」渲染合伙人列的佣金类行（值形如 `50%` / `30%`）。 */
+/** 需要按「金额胶囊」渲染合伙人列的佣金类行（值为「畅学版 X% · 合伙人版 Y%」）。 */
 const COMMISSION_FEATURES = new Set(["首次付款佣金", "续费佣金"])
 
 export default async function MembershipPage() {
@@ -105,8 +105,8 @@ export default async function MembershipPage() {
           </div>
  {/* 我们没有时长限制，三枚胶囊改为三条真实的差异点（内容门禁 / 额度 / 终身）。 */}
           <div className="hero-highlights">
-            <span>免费版每课可试学</span>
-            <span>畅学版解锁全部课程</span>
+            <span>免费版每天可练 30 分钟</span>
+            <span>畅学版不限时长</span>
             <span>合伙人版终身畅享</span>
           </div>
           <p className="hero-status">{statusLine(memberTier, user.proExpires ?? null)}</p>

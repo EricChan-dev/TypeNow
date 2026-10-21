@@ -50,15 +50,48 @@ export const WITHDRAW_CHANNEL_MIN_FEN = 10
 export const WITHDRAW_MIN_FEN = Math.max(MIN_WITHDRAW_FEN, WITHDRAW_CHANNEL_MIN_FEN)
 
 /**
- * 佣金比例。首次 50% / 续费 30%。
+ * 佣金比例（按**被推荐人购买的产品**分档）。
+ *
+ * 2026-10 调整：原来是全产品统一的 first 50% / renewal 30%；现在按成交产品分两档：
+ *   · 畅学版（月度/季度/年度订阅，PlanKey: monthly|quarterly|yearly）
+ *       —— 有首单与续签之分：首单 60%、续签 40%；
+ *   · 合伙人版（终身买断，PlanKey: partner，无续签）
+ *       —— 固定 50%（first/renewal 同值：终身买断不存在真正的「续费」）。
+ *
+ * 档位只看订单上的 plan（见 commissionTierOf），与推广员自己是什么会员无关：
+ * 推广**资格**由 is_partner 把关（合伙人版专属），佣金**比例**只由成交产品决定。
  *
  * 「首购」只看**真正结算过**的佣金 —— 被退款扣回（`clawed_back`）的记录不算数，
- * 否则被推荐人退款后重新购买会被判成续费，佣金从 50% 掉到 30%，
+ * 否则被推荐人退款后重新购买会被判成续费，畅学版佣金从 60% 掉到 40%，
  * 等于让推广员替平台承担退款成本。见 `lib/subscription.ts` 的 triggerCommission。
  */
-export const COMMISSION_RATE = { first: 0.5, renewal: 0.3 } as const
+export const COMMISSION_RATE = {
+  /** 畅学版（月/季/年订阅）：首单 60%、续签 40% */
+  subscription: { first: 0.6, renewal: 0.4 },
+  /** 合伙人版（终身买断、无续签）：固定 50% */
+  partner: { first: 0.5, renewal: 0.5 },
+} as const
 
-export type CommissionType = keyof typeof COMMISSION_RATE
+export type CommissionTier = keyof typeof COMMISSION_RATE
+
+/** 订单的 plan → 佣金档位（除合伙人版终身买断外，都按畅学版订阅计）。 */
+export function commissionTierOf(plan: string): CommissionTier {
+  return plan === "partner" ? "partner" : "subscription"
+}
+
+/** 一笔订单的佣金比例：档位由成交产品决定，「首单/续签」只对畅学版产生差值。 */
+export function commissionRateFor(plan: string, isFirst: boolean): number {
+  const tier = COMMISSION_RATE[commissionTierOf(plan)]
+  return isFirst ? tier.first : tier.renewal
+}
+
+/** 佣金比例的展示口径（整数百分比）。对外文案一律经它取数，禁止手写「60%」。 */
+export function commissionPercent(rate: number): string {
+  return `${Math.round(rate * 100)}%`
+}
+
+/** 佣金类型（账本 commission_type 枚举）：首单 / 续签。 */
+export type CommissionType = "first" | "renewal"
 
 export const COMMISSION_TYPE_LABELS: Record<CommissionType, string> = {
   first: "首次购买",

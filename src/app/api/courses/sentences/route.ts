@@ -7,7 +7,7 @@ import { getSession } from "@/lib/auth/session"
 import { checkAndExpirePro } from "@/lib/subscription"
 import { typeableAnswerSql, usableSentenceSql } from "@/lib/sentence-quality"
 import { alignWordsWithEnglish } from "@/lib/word-align"
-import { sliceForTrial } from "@/lib/free-trial"
+import { loadFreeTimeState } from "@/lib/free-time-server"
 import { practiceOrderSeed, shuffledBySeed } from "@/lib/shuffle"
 
 export async function GET(request: Request) {
@@ -23,8 +23,10 @@ export async function GET(request: Request) {
     // 会员校验：句子正文就是付费内容本身。此前这里只校验登录，页面层
     // (home/learn/[courseId]/page.tsx) 的跳转是唯一防线，任何免费账号直接 curl
     // 这个接口就能把整库句子拖走，而且这里也不该区分「课时是否存在」。
-    // 现在非会员不再被直接拒绝，而是只下发前 FREE_TRIAL_SENTENCES 句（见下方截断），
-    // 因此「整库拖走」这条防线仍然成立——只是放行了每课开头少量内容。
+    // 2026-10 会员调整：免费档不再做「每课前 N 句」的内容截断，改为**每天 30 分钟**
+    // 的时间额度（口径见 lib/free-time）。因此这里对非会员下发**全量**句子，
+    // 免费限制挪到时间维度：额度内正常下发，额度用完（见下方 exhausted 分支）当天
+    // 停止练习，次日 0 点重置。「整库拖走」防线依旧成立 —— 接口仍要求登录。
     const revoked = await checkAndExpirePro(session.userId)
     const [viewer] = await db
       .select({ isPro: users.isPro, trialClaimedAt: users.trialClaimedAt })
@@ -32,9 +34,20 @@ export async function GET(request: Request) {
       .where(eq(users.id, session.userId))
       .limit(1)
     const isPro = revoked ? false : !!viewer?.isPro
-    // 还能领体验会员吗？非会员且从未领过。前端据此在试学墙上决定主按钮是
+    // 还能领体验会员吗？非会员且从未领过。前端据此在时长付费墙上决定主按钮是
     // 「免费领取体验会员」还是「开通会员」——省掉一次 /api/auth/me 往返。
     const trialAvailable = !isPro && viewer?.trialClaimedAt == null
+
+    // 免费时长（会员为 null = 不限）。先用当前用量做闸门，再决定要不要查句子。
+    const freeTime = await loadFreeTimeState(session.userId, isPro)
+    if (freeTime?.exhausted) {
+      // 额度用完：明确 403 + 独立 code，前端据此弹「今日免费时长已用完」付费墙，
+      // 而不是把空列表当成「本课暂无可练习内容」。
+      return NextResponse.json(
+        { error: "今日免费练习时长已用完，开通会员不限时长", code: "free_time_exhausted", freeTime, trialAvailable },
+        { status: 403 },
+      )
+    }
 
     // 只返回已发布课程下的句子，避免未发布内容泄露
     const [lesson] = await db
@@ -97,19 +110,14 @@ export async function GET(request: Request) {
     //   · 种子固定为 user×lesson —— current_index 是「下一句的下标」，题目顺序
     //     必须跨请求稳定，恢复下标才不会指到另一句；practice_sessions 的行按
     //     (user, lesson, mode) upsert 复用，重练不换行 id，没有可靠的会话熵源。
-    //   · 洗牌放在试学截断**之前** —— 非会员看到的 5 句从「课本前 5 句」变成
-    //     「全课的稳定随机 5 句」，抽样更有代表性；升级会员后全序列种子不变，
-    //     已练位置依旧有效。
+    //   · 洗牌后全序列对会员与非会员一致（免费限制在时间维度，不动内容），
+    //     升级会员前后题目顺序不变，已练位置依旧有效。
     //   · 只动这一个练习队列接口 —— 查单词/洞察等其他读句子的路径不受影响。
     data = shuffledBySeed(data, practiceOrderSeed(session.userId, lessonId))
 
-    // 非会员只下发前 N 句试学（N = FREE_TRIAL_SENTENCES）。截断时把 limit/truncated
-    // 一并告知前端，由前端在练完这几句后展示付费引导，而不是让用户以为「本课就这 3 句」。
-    const { visible, trial } = sliceForTrial(data, isPro)
-
     // words 一律以 english 的分词为骨架重建：库里导入的 words 普遍缺标点，
     // 直接下发会让练习页那行的标点与翻译对不上（线上 40% 的句子如此）。
-    const normalized = visible.map((s) => {
+    const normalized = data.map((s) => {
       const {
         pronunciationScore,
         pronunciationAccuracy,
@@ -149,7 +157,10 @@ export async function GET(request: Request) {
       }
     })
 
-    return NextResponse.json({ sentences: normalized, trial, trialAvailable })
+    // freeTime 随句子一起下发：练习页不用再等一次 /api/free-time 往返就能
+    // 显示今日剩余时长、启动心跳。显示值与闸门值同源（同一个 freeTimeInfo），
+    // 不会出现「界面显示还剩 5 分钟但下一课就被拦」的口径漂移。
+    return NextResponse.json({ sentences: normalized, freeTime, trialAvailable })
   } catch (e) {
     console.error("[courses/sentences]", e)
     return NextResponse.json({ error: "加载句子失败" }, { status: 500 })

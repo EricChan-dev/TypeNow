@@ -4,7 +4,6 @@ import { db } from "@/lib/db"
 import { coinLogs, practiceRecords, users } from "@/lib/db/schema"
 import { eq, and, desc, sql } from "drizzle-orm"
 import { toShanghaiDateStr } from "@/lib/practice-stats"
-import { isProActive } from "@/lib/subscription"
 import { COURSE_COMPLETE_REWARD, LESSON_COMPLETE_REWARD } from "@/lib/reward-rules"
 import { isCourseRewardEligible, isLessonRewardEligible } from "@/lib/reward-eligibility"
 import { sentenceCoinReward } from "@/lib/coins"
@@ -115,27 +114,19 @@ export async function POST(request: NextRequest) {
       return Math.max(1, streak)
     }
 
-    // 会员身份决定「练完一节课」的门槛：非会员在 /api/courses/sentences 只能拿到
-    // 每课前 FREE_TRIAL_SENTENCES 句，门槛必须按同一口径推导，否则练完也领不到
-    // （口径同源见 lib/reward-rules 顶部注释）。
-    const [viewer] = await database
-      .select({ isPro: users.isPro, proExpires: users.proExpires })
-      .from(users)
-      .where(eq(users.id, userId))
-      .limit(1)
-    const isPro = isProActive(viewer)
-
+    // 2026-10 会员调整：免费档限制在时间维度（每天 30 分钟，lib/free-time），
+    // 内容全员一致，「练完一节课」的门槛对会员与非会员相同 —— 不再读会员身份。
     let earned: number
     let streak = 0
     if (type === "lesson_complete") {
       // refId 必须是真实课时，且本人已练完该课的下发句数 —— 两条缺一不可。
-      const eligibility = await isLessonRewardEligible(userId, refId, isPro)
+      const eligibility = await isLessonRewardEligible(userId, refId)
       if (!eligibility.ok) {
         return NextResponse.json({ error: eligibility.reason ?? "尚不满足领取条件" }, { status: 403 })
       }
       earned = LESSON_COMPLETE_REWARD
     } else if (type === "course_complete") {
-      const eligibility = await isCourseRewardEligible(userId, refId, isPro)
+      const eligibility = await isCourseRewardEligible(userId, refId)
       if (!eligibility.ok) {
         return NextResponse.json({ error: eligibility.reason ?? "尚不满足领取条件" }, { status: 403 })
       }

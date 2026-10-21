@@ -150,9 +150,9 @@ export const EVENT_META: Record<AnalyticsEvent, EventMeta> = {
     props: ["device"],
   },
   paywall_shown: {
-    label: "出现试学墙",
+    label: "出现付费墙",
     category: "payment",
-    description: "非会员练完免费句数后弹付费引导。reason 区分是额度用尽还是可领试用。",
+    description: "非会员免费练习时长用完后弹付费引导。reason 区分是时长用尽还是可领试用。",
     props: ["reason"],
   },
   trial_claimed: {

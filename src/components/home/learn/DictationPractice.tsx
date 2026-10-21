@@ -117,12 +117,17 @@ import { SentenceExplainPanel } from "@/components/home/learn/SentenceExplainPan
 import { StructuredAnswerView } from "@/components/home/learn/StructuredAnswerView"
 import { AnnotatedSentence } from "@/components/home/learn/AnnotatedSentence"
 import { requestOpenAiChat } from "@/lib/ai-chat"
-import { TrialPaywallModal } from "@/components/home/learn/TrialPaywallModal"
+import { FreeTimePaywallModal } from "@/components/home/learn/FreeTimePaywallModal"
 import { buildStructuredAnswer } from "@/lib/structured-answer"
 import { fragmentsForSentence, mergedFragmentGroups } from "@/lib/fragment-practice"
 import { BRAND } from "@/lib/brand"
 import { TRIAL_DAYS } from "@/lib/trial-days"
-import type { TrialInfo } from "@/lib/free-trial"
+import {
+  FREE_PRACTICE_MINUTES_PER_DAY,
+  FREE_TIME_BEAT_SECONDS,
+  formatRemainingSeconds,
+  type FreeTimeInfo,
+} from "@/lib/free-time"
 
 /**
  * 音效调用一律包一层守卫：先判 `typeof playTypingSound === 'function'` 再调用。
@@ -184,14 +189,15 @@ export function DictationPractice({
 
   // ── 数据状态 ────────────────────────────────────────────────────────────────
   const [sentences, setSentences] = useState<Sentence[]>([])
-  const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading")
-  const [trial, setTrial] = useState<TrialInfo | null>(null)
+  const [loadState, setLoadState] = useState<"loading" | "ready" | "error" | "exhausted">("loading")
+  /** 非会员的免费时长状态（会员为 null —— 服务端不下发，客户端也无需展示）。 */
+  const [freeTime, setFreeTime] = useState<FreeTimeInfo | null>(null)
   const [trialAvailable, setTrialAvailable] = useState(false)
   /**
-   * 试学句数用完、用户按 Enter 想进下一句时弹出的付费墙。
+   * 免费时长用完、用户想推进到下一句时弹出的付费墙。
    *
-   * 为什么不在第 5 句答完就弹：那时用户还在回顾本句（听原音、看结构），
-   * 立刻盖一层收费弹窗等于把刚建立的成就感打断。推进动作（Enter / 底栏
+   * 为什么不在时长耗尽的一瞬就弹：那时用户可能正在回顾本句（听原音、看结构），
+   * 立刻盖一层收费弹窗等于把刚建立的节奏打断。推进动作（Enter / 底栏
    * 「下一句」/ 自动下一句）才是「我要继续」的真实意图，那一下再拦。
    */
   const [paywallOpen, setPaywallOpen] = useState(false)
@@ -494,19 +500,19 @@ export function DictationPractice({
   /** 收藏请求进行中的同步镜像：快捷键处理器在闭包里读它，避免依赖 state 重建监听 */
   const favoriteBusyRef = useRef(false)
   /**
-   * 试学信息的同步镜像。
+   * 免费时长状态的同步镜像。
    *
-   * `advance()` / `playReviewAudio()` / 口语与学习模式的推进回调都绑在
-   * 首渲染闭包或空依赖 useCallback 上，读 state 会拿到加载完成前的 `null`。
-   * 用 ref 转一手，推进路径就能在同一处判断「是不是被试学截断了」。
+   * `advance()` / 口语与学习模式的推进回调都绑在闭包或空依赖 useCallback 上，
+   * 读 state 会拿到加载完成前的 `null`。用 ref 转一手，推进路径就能在同一处
+   * 判断「免费时长是否已用完」。
    */
-  const trialRef = useRef<TrialInfo | null>(null)
+  const freeTimeRef = useRef<FreeTimeInfo | null>(null)
   /**
    * 宽度计算用的同步镜像。
    *
    * `setSlotValue` 是空依赖 useCallback（keydown 首渲染绑定一次就靠它），
    * 读 state 会永远停在「句子还没加载」的空数组上。镜像与渲染期赋值是本文件
-   * 既有的做法（见下方 trialRef / paywallRef）。
+   * 既有的做法（见下方 freeTimeRef / paywallRef）。
    */
   const baseWidthsRef = useRef<number[]>([])
   const activeTokensRef = useRef<string[]>([])
@@ -577,7 +583,7 @@ export function DictationPractice({
   showChineseRef.current = showChinese
   timerRef.current = timer
   favoriteBusyRef.current = favoriteBusy
-  trialRef.current = trial
+  freeTimeRef.current = freeTime
   paywallRef.current = paywallOpen
   baseWidthsRef.current = baseWidths
 
@@ -852,6 +858,15 @@ export function DictationPractice({
       .then((json) => {
         if (!alive) return
         if (!Array.isArray(json?.sentences)) {
+          // 非会员免费时长已用完：服务端 403（code=free_time_exhausted）。
+          // 这不是加载失败 —— 用专属屏替代错误提示（渲染分支见下方 loadState），
+          // 句子本身一行都没下发，没有可练的内容。
+          if (json?.code === "free_time_exhausted") {
+            setFreeTime(json?.freeTime ?? null)
+            setTrialAvailable(!!json?.trialAvailable)
+            setLoadState("exhausted")
+            return
+          }
           setLoadState("error")
           return
         }
@@ -860,7 +875,7 @@ export function DictationPractice({
  // （`chunks` 的唯一用途就是分段练习的数据源）。用 expandSentences
         // 会把 chunks 置 null，分段练习静默失效。
         const normalized = normalizeSentences(raw)
-        setTrial(json?.trial ?? null)
+        setFreeTime(json?.freeTime ?? null)
         setTrialAvailable(!!json?.trialAvailable)
         setSentences(normalized)
         setLoadState("ready")
@@ -914,6 +929,24 @@ export function DictationPractice({
         setTimer((t) => t + 1)
       }
     }, 1000)
+    return () => window.clearInterval(id)
+  }, [])
+
+  // ── 免费时长心跳（非会员，练习计时走动时每 15s 一跳）────────────────────────
+  // 客户端只上报「还在练」这个事实，不传任何秒数：服务端自己量
+  // now - last_beat_at（间隔 ∈ (0,60] 才入账），所以本页可见计时器与真实扣减
+  // 最多差一个心跳周期。会员 freeTime 为 null，直接不发请求。
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      if (pausedRef.current || statusRef.current === "complete") return
+      if (!freeTimeRef.current) return
+      fetch("/api/free-time", { method: "POST" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((json) => {
+          if (json?.freeTime) setFreeTime(json.freeTime)
+        })
+        .catch(() => {})
+    }, FREE_TIME_BEAT_SECONDS * 1000)
     return () => window.clearInterval(id)
   }, [])
 
@@ -1426,16 +1459,16 @@ export function DictationPractice({
   checkAnswerRef.current = inFragmentPractice ? checkFragmentAnswer : checkAnswer
 
   /**
-   * 「这一节到此为止」的统一出口：会员进完成页，被试学截断的非会员改弹付费墙。
+   * 「这一节到此为止」的统一出口：会员进完成页，免费时长用完的非会员改弹付费墙。
    *
    * 为什么收敛成一个函数：完成态有 4 条互不相干的路径 —— 听写答完最后一句
    * （`advance`）、答对后自动下一句（`playReviewAudio`）、学习模式翻完最后
    * 一句（`handleLearningAdvance`）、口语模式练完最后一句（`handleSpeakingAdvance`）。
-   * 试学判断必须四条路径一致生效，漏掉任何一条都意味着换个练习模式就能绕过
+   * 时长判断必须四条路径一致生效，漏掉任何一条都意味着换个练习模式就能绕过
    * 付费墙拿到完成页（完成页上还有「下一课」入口）。
    */
   const finishOrPaywall = useCallback(() => {
-    if (trialRef.current?.truncated) {
+    if (freeTimeRef.current?.exhausted) {
       setPaywallOpen(true)
       return
     }
@@ -1506,6 +1539,14 @@ export function DictationPractice({
   }, [speakingWordIndex])
 
   const advance = useCallback(() => {
+    // 免费时长闸门：放在 `advance` 顶口，所有「推进到下一句」的动作
+    // （Enter / 底栏下一句 / 自动下一句 / 学习与指法模式的推进）都先撞它。
+    // 句数截断时代这里拦的是最后一句，时长口径下拦的是**每一步**推进 ——
+    // 已练到一半的本句不拦（答完、回顾都照常），想再往下走才拦。
+    if (freeTimeRef.current?.exhausted) {
+      setPaywallOpen(true)
+      return
+    }
     const idx = currentIndexRef.current
     if (idx >= sentencesRef.current.length - 1) {
       finishOrPaywall()
@@ -1655,6 +1696,12 @@ export function DictationPractice({
    *      它靠答对来推进，不会「走到末尾还有漏的」。
    */
   const handleSpeakingAdvance = useCallback(() => {
+    // 与 `advance` 同一道时长闸门：口语模式不走 `advance`，自己直接
+    // `setCurrentIndex` 推进，所以这里也要拦一次，否则换个模式就绕过了。
+    if (freeTimeRef.current?.exhausted) {
+      setPaywallOpen(true)
+      return
+    }
     const idx = currentIndexRef.current
     const total = sentencesRef.current.length
     markSpeakingComplete()
@@ -2040,10 +2087,9 @@ export function DictationPractice({
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ courseId, sentenceCount: sentences.length }),
     }).catch((e) => { console.error(e) })
-    if (trial?.truncated) trackPaywallShown("trial_end")
-  }, [status, courseId, sentences.length, mistaken.size, trial?.truncated])
+  }, [status, courseId, sentences.length, mistaken.size])
 
-  // 付费墙展示埋点：试学结束的转化点在弹窗打开这一刻，而不是完成页
+  // 付费墙展示埋点：免费时长用完的转化点在弹窗打开这一刻，而不是完成页
   // （非会员现在根本到不了完成页）。
   useEffect(() => {
     if (paywallOpen) trackPaywallShown("trial_end")
@@ -2365,31 +2411,18 @@ export function DictationPractice({
   /**
    * 付费墙上的「领取体验会员」：领到就整页重载。
    *
-   * 必须重载 —— 本页的句子是服务端按「请求那一刻的会员身份」切好的，
-   * 领取成功后 `isPro` 变了，但已下发的 5 句不会自己变成 517 句；
-   * 只弹一句 toast 会让用户以为「领了也没用」。
+   * 必须重载 —— 领取成功后 `isPro` 变了，本页的免费时长状态（freeTime）是
+   * 按「请求那一刻的会员身份」算的；不重载的话付费墙与底栏的剩余时长还会
+   * 照旧拦人/展示过期数字。只弹一句 toast 会让用户以为「领了也没用」。
    */
   const claimTrialAndReload = useCallback(async () => {
     if (await claimTrial()) window.location.reload()
   }, [claimTrial])
 
   // ── 派生显示值 ──────────────────────────────────────────────────────────────
-  /**
-   * 抬头分母用**真实句数**，不是已下发的句数。
-   *
-   * 非会员只拿到 5 句（见 lib/free-trial）；若分母用 `sentences.length`，
-   * 页面会显示「1/5」，与课时列表里的「517 句」直接打架，用户会判定内容缺失。
-   * 会员的 trial 为 null，退回 `sentences.length`（此时两者本来就相等）。
-   */
-  const displayTotal = trial?.total ?? sentences.length
-  /**
-   * 当前停在「试学的最后一句」上。
-   *
-   * 复习屏的「下一句预览」据此换成付费提示：此时 `nextSentence` 必然是
-   * null（服务端只下发了 5 句），沿用旧文案会显示「下一句数据准备中…」——
-   * 用户等一个永远不会来的句子。
-   */
-  const trialLocked = !!trial?.truncated && currentIndex >= sentences.length - 1
+  // 抬头分母就是本课真实句数：服务端对所有人下发**全量**句子，免费档的限制
+  // 在时长而不是句数（lib/free-time），不存在「下发的比实际少」的口径差。
+  const displayTotal = sentences.length
   const completedCount =
     status === "complete" ? displayTotal : Math.min(completed.size, displayTotal)
   const timerStr = `${String(Math.floor(timer / 60)).padStart(2, "0")}:${String(timer % 60).padStart(2, "0")}`
@@ -2490,6 +2523,38 @@ export function DictationPractice({
   if (loadState === "loading") {
     return <CenteredNotice title="正在加载课程内容…" />
   }
+  if (loadState === "exhausted") {
+    // 非会员免费时长已用完（进页时就是 0）：没有可练的内容，直接给付费引导。
+    // 不走 FreeTimePaywallModal —— 那是盖在练习内容上的模态，这里背后没有内容；
+    // 但要渲染在 .practice-shell 里，`.skip-fragment-btn` 等样式才有作用域。
+    return (
+      <div className="practice-shell">
+        <div
+          style={{
+            minHeight: "60vh",
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: 24,
+            textAlign: "center",
+            gap: 10,
+          }}
+        >
+          <div style={{ fontSize: 18, fontWeight: 600 }}>今日免费练习时长已用完</div>
+          <div style={{ opacity: 0.7 }}>
+            {`免费档每天可练 ${FREE_PRACTICE_MINUTES_PER_DAY} 分钟，全站课程完整可用，次日自动重置。开通会员即可不限时长畅练。`}
+          </div>
+          <a className="skip-fragment-btn" href="/home/membership">
+            开通会员
+          </a>
+          <button type="button" className="skip-fragment-btn" onClick={goBack}>
+            返回课程页
+          </button>
+        </div>
+      </div>
+    )
+  }
   if (loadState === "error") {
     return <CenteredNotice title="课程内容加载失败" hint="请返回课程页重试" onBack={goBack} />
   }
@@ -2521,7 +2586,8 @@ export function DictationPractice({
             练习进度条：放在顶栏「岛」内部的下沿，随完成句数增长。
             以前是贴视口顶部的 3px 分段细线 —— 在 500+ 句时只能退化成一条线，
             几乎看不见。现在改成有轨道、有渐变、有圆角的连续进度条。
-            试学用户的分母仍是整课真实句数（displayTotal），所以 5/517 也如实显示。
+            免费档用户的分母也是整课真实句数（displayTotal）——服务端全量下发，
+            免费档的限制在时长（lib/free-time）。
           */}
           <div
             className="header-progress"
@@ -2763,9 +2829,9 @@ export function DictationPractice({
                           //   4. 刚关掉且正在分段中 → toast + 回整句练习
                           //   5. 刚开启 → 按当前句有没有 chunks 分三种 toast
                           //
-                          // 会员信号用 `trial === null`：服务端 sliceForTrial
-                          // （src/lib/free-trial.ts:49）对会员返回 `trial: null`。
-                          if (trial !== null) {
+                          // 会员信号用 `freeTime === null`：服务端对会员不下发
+                          // 免费时长状态（loadFreeTimeState 对 isPro 返回 null）。
+                          if (freeTime !== null) {
                             setFragmentMode(false)
                             saveFragmentMode(false)
                             toast.warning("免费用户暂不支持开启分段练习", { duration: 2500 })
@@ -3056,10 +3122,9 @@ export function DictationPractice({
               nextSentence={sentences[currentIndex + 1] ?? null}
               currentIndex={currentIndex}
               total={displayTotal}
-              trialLocked={trialLocked}
               showNextPreview={nextPreview}
               autoNext={autoNext}
-              trial={trial}
+              freeTime={freeTime}
               trialAvailable={trialAvailable}
               onClaimTrial={claimTrial}
               learningStructure={learningStructure}
@@ -3182,12 +3247,11 @@ export function DictationPractice({
               nextSentence={null}
               currentIndex={currentIndex}
               total={displayTotal}
-              trialLocked={trialLocked}
  /* 学习模式**没有**下一句预览：守卫是
                  `practiceMode === 'dictation' || 'puzzle'`。 */
               showNextPreview={false}
               autoNext={autoNext}
-              trial={trial}
+              freeTime={freeTime}
               trialAvailable={trialAvailable}
               onClaimTrial={claimTrial}
               learningStructure={learningStructure}
@@ -3401,10 +3465,8 @@ export function DictationPractice({
           不了（`mode-switcher-scope` 那套同理）。它也不该被 `status !== "complete"`
           挡住 —— 会员进完成页时它本来就不会打开。
         */}
-        <TrialPaywallModal
+        <FreeTimePaywallModal
           open={paywallOpen}
-          total={displayTotal}
-          limit={trial?.limit ?? 0}
           trialAvailable={trialAvailable}
           onClose={() => setPaywallOpen(false)}
           onClaimTrial={claimTrialAndReload}
@@ -4480,8 +4542,8 @@ function IconChevronDown() {
  *      这里用 `showNextPreview` 表达，学习模式传 `false`。
  */
 function ReviewScreen({
-  sentence, nextSentence, currentIndex, total, showNextPreview, autoNext, trial, trialAvailable, onClaimTrial,
-  trialLocked, learningStructure, onToggleLearningStructure,
+  sentence, nextSentence, currentIndex, total, showNextPreview, autoNext, freeTime, trialAvailable, onClaimTrial,
+  learningStructure, onToggleLearningStructure,
   variant = "review",
 }: {
   sentence: Sentence | null
@@ -4494,17 +4556,10 @@ function ReviewScreen({
  /** 设置里的「自动下一句」。开着时不渲染内联口语评估条：门槛是
    *  `!autoNextEnabled`，自动跳转下没有回顾停留时间。 */
   autoNext: boolean
-  trial: TrialInfo | null
+  /** 非会员的免费时长状态（会员为 null，底栏时长行不渲染）。 */
+  freeTime: FreeTimeInfo | null
   trialAvailable: boolean
   onClaimTrial: () => void
-  /**
-   * 停在试学的最后一句上：下一句已属于会员内容。
-   *
-   * 不能靠 `nextSentence === null` 判断 —— 服务端只下发前 5 句时它必然为
-   * null，但换课/加载中同样是 null，两者混在一起会把「还没加载」也画成
-   * 付费墙。所以由父组件用「trial.truncated && 已是最后一句」显式告知。
-   */
-  trialLocked: boolean
   /** 复习屏显示语法结构（true）还是注音单词视图（false）。默认 true。 */
   learningStructure: boolean
   onToggleLearningStructure: () => void
@@ -4645,18 +4700,20 @@ function ReviewScreen({
       */}
       <WordDetailCard sentenceId={sentence?.id} words={sentence?.words} />
 
-      {(trial?.truncated || trialAvailable) && (
+      {(freeTime || trialAvailable) && (
         <div
           className="view-switch-container"
           style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6 }}
         >
           {/*
-            把「5 句之外还有多少」直接写出来。此前只写「继续学习完整课程」，
-            用户不知道自己差的是 500 句还是一门课，说服力差很多。
+            非会员常驻一行剩余时长：免费档每天 30 分钟、次日重置，把这个事实
+            直接写出来，而不是等撞墙才告知。会员（freeTime 为 null）不渲染。
           */}
-          {trial?.truncated && (
+          {freeTime && (
             <span style={{ fontSize: 12, opacity: 0.6 }}>
-              免费试学 {trial.limit} 句 · 本课共 {trial.total} 句
+              {freeTime.exhausted
+                ? `今日免费时长已用完 · 每天可练 ${FREE_PRACTICE_MINUTES_PER_DAY} 分钟`
+                : `今日免费时长剩 ${formatRemainingSeconds(freeTime.remainingSeconds)} · 每天可练 ${FREE_PRACTICE_MINUTES_PER_DAY} 分钟`}
             </span>
           )}
           {trialAvailable ? (
@@ -4665,7 +4722,7 @@ function ReviewScreen({
             </button>
           ) : (
             <a className="skip-fragment-btn" href="/home/membership">
-              继续学习完整课程
+              开通会员，不限练习时长
             </a>
           )}
         </div>
@@ -4699,27 +4756,21 @@ function ReviewScreen({
               <span className="nsp-label">即将练习 {currentIndex + 2}/{total}</span>
             </div>
             <div className="nsp-content">
-              {trialLocked
-                ? `第 ${currentIndex + 2} 句起为会员内容 · 按 Enter 解锁本课全部 ${total} 句`
-                : nextSentence
-                  ? (nextSentence.chinese || "（无中文翻译）")
-                  : "下一句数据准备中..."}
+              {nextSentence
+                ? (nextSentence.chinese || "（无中文翻译）")
+                : "下一句数据准备中..."}
             </div>
             <span
               className="nsp-enter-hint"
               title={
-                trialLocked
-                  ? "按 Enter 查看会员方案"
-                  : nextSentence
-                    ? "按 Enter 进入下一句（已准备就绪）"
-                    : "下一句数据准备中，暂不可跳转"
+                nextSentence
+                  ? "按 Enter 进入下一句（已准备就绪）"
+                  : "下一句数据准备中，暂不可跳转"
               }
               aria-label={
-                trialLocked
-                  ? "按 Enter 查看会员方案"
-                  : nextSentence
-                    ? "按 Enter 进入下一句"
-                    : "下一句数据准备中"
+                nextSentence
+                  ? "按 Enter 进入下一句"
+                  : "下一句数据准备中"
               }
             >
               {/* 用户反馈：「下一句只显示 enter 标识，要显示【Enter+Enter 标识】」——

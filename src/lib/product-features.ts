@@ -16,6 +16,11 @@
  * 比事后失望好，这也是本页存在的意义。
  */
 
+// 数字一律从事实源取（免费时长 lib/free-time、佣金 lib/partner-rules），
+// 本文件不出现写死的额度或比例 —— 那正是这里要防的「第三份副本漂移」。
+import { FREE_PRACTICE_MINUTES_PER_DAY } from "@/lib/free-time"
+import { COMMISSION_RATE, commissionPercent } from "@/lib/partner-rules"
+
 export interface FeatureItem {
   title: string
   detail: string
@@ -114,8 +119,8 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
         detail: "覆盖生活日常、职场办公、旅行出行、校园学习等场景，按难度递进。",
       },
       {
-        title: "每门课可免费试学",
-        detail: "非会员也能练每门课的开头几句，先感受再决定要不要开通会员。",
+        title: `每天免费练 ${FREE_PRACTICE_MINUTES_PER_DAY} 分钟`,
+        detail: "非会员每天可练 30 分钟，全站课程完整可用，次日自动重置；先充分感受再决定要不要开通会员。",
       },
     ],
     caveat:
@@ -155,8 +160,8 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
         detail: "专属邀请链接、二维码与分享海报，注册即自动绑定归因。",
       },
       {
-        title: "佣金 50% / 30%",
-        detail: "90 天归因窗口内的首次付款 50%，续费 30%。",
+        title: `佣金 ${commissionPercent(COMMISSION_RATE.subscription.first)} / ${commissionPercent(COMMISSION_RATE.subscription.renewal)} / ${commissionPercent(COMMISSION_RATE.partner.first)}`,
+        detail: `按被推荐人购买的产品分档：畅学版首单 ${commissionPercent(COMMISSION_RATE.subscription.first)}、续签 ${commissionPercent(COMMISSION_RATE.subscription.renewal)}；合伙人版固定 ${commissionPercent(COMMISSION_RATE.partner.first)}，90 天归因窗口内有效。`,
       },
       {
         title: "全额提现",

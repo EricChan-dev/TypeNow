@@ -1104,6 +1104,38 @@ export const practiceSessions = mysqlTable(
   ]
 )
 
+// ─── Free Time Usage (daily practice seconds for non-members) ────────────────
+/**
+ * 免费档的每日练习时长记账（数值口径见 lib/free-time，服务端记账见 free-time-server）。
+ *
+ * 一个 (user, 上海日历日) 一行、只增不改 used 之外的字段：
+ *   - 客户端只报「心跳」，服务端用 now - last_beat_at 自量间隔入账，
+ *     不信任客户端传的秒数（上限 FREE_TIME_MAX_BEAT_GAP_SECONDS 秒）；
+ *   - date 用上海日历日（与打卡/金币统计同口径），跨 0 点天然换行 → 逐日重置；
+ *   - 唯一键防并发首拍插重行；会员不写这张表（免费为 null 即「不限」）。
+ */
+export const freeTimeUsage = mysqlTable(
+  "free_time_usage",
+  {
+    id: varchar("id", { length: 36 })
+      .primaryKey()
+      .default(sql`(UUID())`),
+    userId: varchar("user_id", { length: 36 }).notNull(),
+    /** 上海日历日 "YYYY-MM-DD"，次日 0 点自动重置 */
+    date: varchar("date", { length: 10 }).notNull(),
+    /** 当日累计练习秒数（服务端按心跳间隔入账） */
+    usedSeconds: int("used_seconds").notNull().default(0),
+    /** 最近一次心跳时刻，记账间隔 = now - last_beat_at */
+    lastBeatAt: datetime("last_beat_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: datetime("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [
+    // 一个用户一天一行：首拍并发插入靠唯一键兜底，读到重行时重试一次
+    uniqueIndex("uk_free_time_user_date").on(t.userId, t.date),
+  ]
+)
+
 // ─── Word Dictionary Cache (shared across all users) ─────────────────────────
 export const wordDictionaryCache = mysqlTable(
   "word_dictionary_cache",

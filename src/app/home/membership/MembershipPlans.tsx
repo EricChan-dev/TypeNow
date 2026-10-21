@@ -18,7 +18,7 @@ import { CheckoutModal } from "@/components/payment/CheckoutModal"
 import { PartnerCheckoutButton } from "./PartnerCheckoutButton"
 import { findPlan, planPeriodSuffix, PLANS, formatYuan, type PlanKey, type PlanSpec } from "@/lib/pricing"
 import { trackSubscribeClick } from "@/lib/analytics"
-import { ATTRIBUTION_WINDOW_DAYS, COMMISSION_RATE } from "@/lib/partner-rules"
+import { ATTRIBUTION_WINDOW_DAYS, COMMISSION_RATE, commissionPercent } from "@/lib/partner-rules"
 import {
   FREE_AI_ANALYZE_PER_DAY,
   FREE_AI_CHAT_PER_DAY,
@@ -28,7 +28,7 @@ import {
   PRO_AI_CHAT_PER_DAY,
   PRO_PRONUNCIATION_PER_DAY,
 } from "@/lib/membership-benefits"
-import { FREE_TRIAL_SENTENCES } from "@/lib/free-trial"
+import { FREE_PRACTICE_MINUTES_PER_DAY } from "@/lib/free-time"
 import { TrialClaimButton } from "@/components/home/TrialClaimButton"
 
 /**
@@ -44,9 +44,10 @@ import { TrialClaimButton } from "@/components/home/TrialClaimButton"
  * 那正是 `lib/membership-benefits` 文件头记录过的「4 处各写一份然后漂移」的坑。
  */
 
-/** 数字取自事实源，不在文案里写死。 */
-const FIRST_PCT = `${COMMISSION_RATE.first * 100}%`
-const RENEW_PCT = `${COMMISSION_RATE.renewal * 100}%`
+/** 数字取自事实源，不在文案里写死。佣金按被推荐人购买的产品分档（lib/partner-rules）。 */
+const FIRST_PCT = commissionPercent(COMMISSION_RATE.subscription.first)
+const RENEW_PCT = commissionPercent(COMMISSION_RATE.subscription.renewal)
+const PARTNER_PCT = commissionPercent(COMMISSION_RATE.partner.first)
 
 interface Feature {
   Icon: LucideIcon
@@ -57,7 +58,7 @@ interface Feature {
 
 /** 免费版权益：额度与「人人都有」的清单全部来自事实源。 */
 const FREE_FEATURES: readonly Feature[] = [
-  { Icon: Clock, text: `每课试学 ${FREE_TRIAL_SENTENCES} 句` },
+  { Icon: Clock, text: `每天可练 ${FREE_PRACTICE_MINUTES_PER_DAY} 分钟 · 全站内容完整可用` },
   { Icon: BookOpen, text: "背单词与生词本全面开放" },
   { Icon: Mic, text: `跟读评分每天 ${FREE_PRONUNCIATION_PER_DAY} 次`, tone: "ai" },
   { Icon: Flame, text: `AI 私教助手每天 ${FREE_AI_CHAT_PER_DAY} 次`, tone: "ai" },
@@ -81,7 +82,7 @@ const PARTNER_FEATURES: readonly Feature[] = [
   { Icon: Check, text: "含畅学版全部学习权益" },
   { Icon: Check, text: "一次买断，终身有效，不再续费" },
   { Icon: ChevronRight, text: "专属邀请链接 / 二维码 / 海报" },
-  { Icon: ChevronRight, text: `首单 ${FIRST_PCT} · 续费 ${RENEW_PCT}` },
+  { Icon: ChevronRight, text: `畅学首单 ${FIRST_PCT} · 续签 ${RENEW_PCT}` },
   { Icon: ChevronRight, text: "收益全额提现至微信零钱" },
 ]
 
@@ -345,7 +346,7 @@ export function MembershipPlans({
                   推荐畅学版
                 </span>
                 <span className="pcb-row-rate">
-                  首单 <b>{FIRST_PCT}</b> · 续费 <b>{RENEW_PCT}</b>
+                  首单 <b>{FIRST_PCT}</b> · 续签 <b>{RENEW_PCT}</b>
                 </span>
               </div>
               <div className="pcb-row">
@@ -354,7 +355,7 @@ export function MembershipPlans({
                   推荐合伙人版
                 </span>
                 <span className="pcb-row-rate">
-                  享一次性 <b>{FIRST_PCT}</b> 分佣
+                  享一次性 <b>{PARTNER_PCT}</b> 分佣
                 </span>
               </div>
             </div>
