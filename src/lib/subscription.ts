@@ -16,7 +16,7 @@ import { pushNotice } from "@/lib/notices"
 // 时长与价格的唯一事实源都在 lib/pricing —— 加一档只改那里一处。
 // 此前时长映射写在本文件、价格写在 lib/wechat-pay，加档要改两处、很容易漏。
 import { planDurationDays, type PlanKey } from "@/lib/pricing"
-import { renewalBaseDate } from "@/lib/subscription-dates"
+import { renewalBaseDate, laterDate } from "@/lib/subscription-dates"
 // 归因窗口 / 冷静期 / 佣金比例是对**推广员的对外承诺**（推广中心会显示倒计时与
 // 「还差多少可提现」），所以数值只在 lib/partner-rules 定义一次。
 // 这里若与 UI 各写一份，一漂移就会出现"看板说还有 30 天、佣金却不触发"。
@@ -301,9 +301,16 @@ export async function activateSubscription(
       // "更新用户权益"之前失败，就会永久留下"有订阅但没会员"的状态；这里把
       // 用户权益补齐再返回。
       if (dup.expiresAt && new Date(dup.expiresAt) > new Date()) {
+        // pro_expires 只增不减：重放的是旧订单回调，绝不能把用户更晚的
+        // pro_expires 回滚成这笔旧单的到期日（laterDate 见 subscription-dates）。
+        const [self] = await db
+          .select({ proExpires: users.proExpires })
+          .from(users)
+          .where(eq(users.id, userId))
+          .limit(1)
         await db
           .update(users)
-          .set({ isPro: 1, proExpires: dup.expiresAt })
+          .set({ isPro: 1, proExpires: laterDate(self?.proExpires, dup.expiresAt) })
           .where(eq(users.id, userId))
       }
       // 合伙人资格同样要补：上一次若在"写订阅"之后、"grantPartnerAccess 之前"
@@ -331,6 +338,15 @@ export async function activateSubscription(
   //   · 两个支付回调并发时都读到同一个旧到期日、各自顺延一份，后者覆盖前者，
   //     白丢一个月 —— FOR UPDATE 让后到的事务等前者提交后再读。
   const activation = await db.transaction(async (tx) => {
+    // 先锁用户行读出当前 pro_expires：后面所有对它的写入都必须"只增不减"
+    // （终身档用户的 pro_expires 远在几十年后，任何一笔小额续费都无权把它改小）。
+    const [userRow] = await tx
+      .select({ proExpires: users.proExpires })
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1)
+      .for("update")
+
     // 事务内按 paymentOrderId 再查一次（当前读）：并发同单回调可能双双通过
     // 上面那次快照检查，后拿到锁的一方在这里仍能看到前者已提交的行，
     // 避免同一订单重复开通/重复顺延（subscriptions.paymentOrderId 没有唯一索引）。
@@ -347,7 +363,8 @@ export async function activateSubscription(
             .update(users)
             .set({
               isPro: 1,
-              proExpires: dupInTx.expiresAt,
+              // 同上：幂等重放也不能把 pro_expires 往回改。
+              proExpires: laterDate(userRow?.proExpires, dupInTx.expiresAt),
               ...(plan === "partner" ? { isPartner: 1 } : {}),
             })
             .where(eq(users.id, userId))
@@ -359,10 +376,21 @@ export async function activateSubscription(
       }
     }
 
+    // 叠加基准只看"有时长"的会员档：plan=partner 是终身档（pricing.ts 的
+    // LIFETIME_PLAN_KEY，到期日本身写在几十年后），把它当续费起点会得到
+    // "2125 年 + 30 天"这种荒谬到期日 —— 2026-10-22 线上真实发生：月卡叠在
+    // 2125-09-28 的终身订阅上 → expires_at=2125-10-28。终身档的权益由它
+    // 自己那行订阅保证，续费月卡/年卡从当下（或其它有时长的会员到期日）起算。
     const [latest] = await tx
       .select({ expiresAt: subscriptions.expiresAt })
       .from(subscriptions)
-      .where(and(eq(subscriptions.userId, userId), eq(subscriptions.status, "active")))
+      .where(
+        and(
+          eq(subscriptions.userId, userId),
+          eq(subscriptions.status, "active"),
+          ne(subscriptions.plan, "partner")
+        )
+      )
       .orderBy(desc(subscriptions.expiresAt))
       .limit(1)
       .for("update")
@@ -380,9 +408,11 @@ export async function activateSubscription(
       expiresAt,
     })
 
+    // pro_expires 只增不减：终身档用户买月卡，新到期日只有 30 天，
+    // 不能把 users 表上几十年后的 pro_expires 改写成 30 天后（会员状态会"缩水"）。
     await tx
       .update(users)
-      .set({ isPro: 1, proExpires: expiresAt })
+      .set({ isPro: 1, proExpires: laterDate(userRow?.proExpires, expiresAt) })
       .where(eq(users.id, userId))
 
     return { duplicate: false as const, startsAt, expiresAt }

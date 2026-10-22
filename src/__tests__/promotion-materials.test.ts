@@ -177,15 +177,16 @@ describe("骨架不能退化回成品话术", () => {
 })
 
 describe("推广规则数值（lib/partner-rules）", () => {
-  it("归因窗口 90 天、冷静期 15 天、提现无业务门槛（下限来自支付通道）", () => {
+  it("归因窗口 90 天、冷静期 15 天、提现门槛 ¥10", () => {
     expect(ATTRIBUTION_WINDOW_DAYS).toBe(90)
     expect(ATTRIBUTION_WINDOW_MS).toBe(90 * 24 * 60 * 60 * 1000)
     expect(COMMISSION_COOLING_DAYS).toBe(15)
-    // 用户要求「无门槛提现，不要满 50 提现了」
-    expect(MIN_WITHDRAW_FEN).toBe(0)
+    // 部分提现改版：金额由用户输入，业务门槛定为 ¥10（此前一度是"无门槛"）
+    expect(MIN_WITHDRAW_FEN).toBe(1000)
     // 微信「商家转账到零钱」单笔最低 0.1 元（商户后台可下调到该值）
     expect(WITHDRAW_CHANNEL_MIN_FEN).toBe(10)
-    expect(WITHDRAW_MIN_FEN).toBe(10)
+    // 实际下限 = max(业务门槛, 通道下限) = ¥10
+    expect(WITHDRAW_MIN_FEN).toBe(1000)
   })
 
   it("daysLeftInWindow：还剩半天要说「今天截止」，不能说 0 天", () => {
@@ -207,21 +208,26 @@ describe("推广规则数值（lib/partner-rules）", () => {
     expect(isWithinAttributionWindow(registered, deadline.getTime() + 1)).toBe(false)
   })
 
-  it("withdrawProgress：无门槛之后，够通道下限就能提", () => {
-    // 月卡一单佣金 ¥14.5 —— 以前要攒到 ¥50，现在当场可提
+  it("withdrawProgress：够 ¥10 门槛就能提，差多少要算准", () => {
+    // 月卡一单佣金 ¥14.5 —— 高于 ¥10 门槛，当场可提
     const ok = withdrawProgress(1450)
     expect(ok.canWithdraw).toBe(true)
     expect(ok.shortfallFen).toBe(0)
     expect(ok.hasBalance).toBe(true)
 
-    // 低于通道下限（¥0.10）：不能提，但要算出还差多少
+    // 低于 ¥10 门槛：不能提，但要算出还差多少
     const small = withdrawProgress(5)
     expect(small.canWithdraw).toBe(false)
     expect(small.hasBalance).toBe(true)
-    expect(small.shortfallFen).toBe(5)
-    expect(fmtFen(small.shortfallFen)).toBe("¥0.05")
+    expect(small.shortfallFen).toBe(995)
+    expect(fmtFen(small.shortfallFen)).toBe("¥9.95")
 
-    // 一分钱都没有：和"差通道下限"是两种状态
+    // 差 1 分也不能提：门槛是硬下限
+    const edge = withdrawProgress(999)
+    expect(edge.canWithdraw).toBe(false)
+    expect(edge.shortfallFen).toBe(1)
+
+    // 一分钱都没有：和"差门槛"是两种状态
     const empty = withdrawProgress(0)
     expect(empty.canWithdraw).toBe(false)
     expect(empty.hasBalance).toBe(false)

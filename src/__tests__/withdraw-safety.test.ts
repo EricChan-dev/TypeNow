@@ -142,8 +142,11 @@ describe("提现路由：部分提现与额度", () => {
     expect(src).toContain('status: "pending"')
   })
 
-  it("按佣金行贪心选取，不超过单笔上限", () => {
-    expect(src).toContain("selected + r.commissionAmount <= cap")
+  it("按用户输入目标整行选取（0/1 背包，lib/withdraw-amount），不超过单笔上限", () => {
+    // 选取逻辑已抽到 selectCommissionRows（0/1 背包，earliest 优先），
+    // 路由侧只负责 target = min(用户输入, 当日上限)，不再内联贪心。
+    expect(src).toContain("selectCommissionRows(")
+    expect(src).toContain("Math.min(requestedFen, cap)")
     expect(src).toContain("inArray(partnerCommissions.id, picked)")
   })
 
