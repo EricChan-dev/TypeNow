@@ -18,6 +18,7 @@ interface CheckoutModalProps {
 
 export function CheckoutModal({ plan, onClose, onSuccess }: CheckoutModalProps) {
   const [step, setStep] = useState<"loading" | "ready" | "paid" | "expired" | "error">("loading")
+  const [paymentChannel, setPaymentChannel] = useState<"native" | "jsapi" | "h5">("native")
   const [qrDataUrl, setQrDataUrl] = useState<string>("")
   const [orderInfo, setOrderInfo] = useState<{
     out_trade_no: string
@@ -44,13 +45,32 @@ export function CheckoutModal({ plan, onClose, onSuccess }: CheckoutModalProps) 
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error || "创建订单失败")
-
-      const qrData = await QRCode.toDataURL(data.code_url, {
-        width: 220,
-        margin: 2,
-        color: { dark: "#000000", light: "#ffffff" },
-      })
-      setQrDataUrl(qrData)
+      setPaymentChannel(data.payment_channel ?? "native")
+      if (data.payment_channel === "h5" && data.h5_url) {
+        window.location.assign(data.h5_url)
+        return
+      }
+      if (data.payment_channel === "jsapi" && data.jsapi_payment) {
+        const payment = data.jsapi_payment as {
+          appId: string; timeStamp: string; nonceStr: string; package: string; signType: "RSA"; paySign: string
+        }
+        const invoke = () => {
+          const bridge = (window as Window & { WeixinJSBridge?: { invoke: (name: string, args: unknown, cb: (result: { err_msg?: string }) => void) => void } }).WeixinJSBridge
+          if (!bridge) throw new Error("微信支付环境未就绪，请刷新后重试")
+          bridge.invoke("getBrandWCPayRequest", payment, (result) => {
+            if (result.err_msg && !result.err_msg.includes(":ok")) throw new Error("微信支付未完成")
+          })
+        }
+        if ((window as Window & { WeixinJSBridge?: unknown }).WeixinJSBridge) invoke()
+        else document.addEventListener("WeixinJSBridgeReady", invoke, { once: true })
+      } else {
+        const qrData = await QRCode.toDataURL(data.code_url, {
+          width: 220,
+          margin: 2,
+          color: { dark: "#000000", light: "#ffffff" },
+        })
+        setQrDataUrl(qrData)
+      }
       setOrderInfo({ out_trade_no: data.out_trade_no, amount: data.amount })
       setStep("ready")
       setCountdown(7200)
@@ -141,7 +161,14 @@ export function CheckoutModal({ plan, onClose, onSuccess }: CheckoutModalProps) 
             </div>
           )}
 
-          {step === "ready" && qrDataUrl && (
+          {step === "ready" && paymentChannel === "jsapi" && (
+            <div className="h-[220px] w-[220px] rounded-xl bg-success/10 border-2 border-success/30 flex flex-col items-center justify-center gap-3 px-6 text-center">
+              <span className="text-sm font-semibold text-foreground">已调起微信支付</span>
+              <span className="text-xs text-muted-foreground">请在微信收银台完成支付</span>
+            </div>
+          )}
+
+          {step === "ready" && paymentChannel === "native" && qrDataUrl && (
             <div className="rounded-xl border-2 border-border p-2 bg-card">
               <img
                 src={qrDataUrl}

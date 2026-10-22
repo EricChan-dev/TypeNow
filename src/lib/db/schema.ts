@@ -34,6 +34,8 @@ export const users = mysqlTable(
     name: varchar("name", { length: 100 }),
     avatar: text("avatar"),
     wechatOpenid: varchar("wechat_openid", { length: 100 }).unique(),
+    /** 记录 openid 所属微信应用，JSAPI 必须与支付 appid 一致。 */
+    wechatOpenidAppId: varchar("wechat_openid_appid", { length: 64 }),
     wechatUnionid: varchar("wechat_unionid", { length: 100 }),
     wechatAccessToken: text("wechat_access_token"),
     wechatRefreshToken: text("wechat_refresh_token"),
@@ -525,6 +527,9 @@ export const paymentOrders = mysqlTable(
     outTradeNo: varchar("out_trade_no", { length: 64 }).notNull().unique(),
     transactionId: varchar("transaction_id", { length: 64 }),
     codeUrl: text("code_url"),
+    paymentChannel: mysqlEnum("payment_channel", ["native", "jsapi", "h5"]).notNull().default("native"),
+    h5Url: text("h5_url"),
+    payerOpenid: varchar("payer_openid", { length: 100 }),
     status: mysqlEnum("status", ["pending", "paid", "expired", "cancelled"])
       .notNull()
       .default("pending"),

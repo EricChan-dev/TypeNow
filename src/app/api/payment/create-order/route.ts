@@ -1,13 +1,16 @@
 import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
-import { paymentOrders } from "@/lib/db/schema"
+import { paymentOrders, users } from "@/lib/db/schema"
 import { and, eq, sql } from "drizzle-orm"
 import { getSession } from "@/lib/auth/session"
 import {
+  createH5Order,
+  createJsapiOrder,
   createNativeOrder,
   generateOutTradeNo,
   getPlanAmount,
   getPlanDescription,
+  wechatPayAppId,
 } from "@/lib/wechat-pay"
 import { isPlanKey } from "@/lib/pricing"
 import { expireStaleOrders } from "@/lib/expiry-sweep"
@@ -32,6 +35,11 @@ export async function POST(request: Request) {
     })
 
     const { plan } = await request.json()
+    const userAgent = request.headers.get("user-agent") ?? ""
+    const isWechatBrowser = /MicroMessenger/i.test(userAgent)
+    const isMobileBrowser = /Android|iPhone|iPad|iPod|Mobile/i.test(userAgent)
+    const clientIp = (request.headers.get("x-forwarded-for") ?? request.headers.get("x-real-ip") ?? "").split(",")[0].trim()
+
     // 档位白名单来自 lib/pricing 的 PLANS，不再手写枚举 ——
     // 此前这里硬编码了三个档位，加季度档时必然漏改。
     if (!isPlanKey(plan)) {
@@ -63,7 +71,33 @@ export async function POST(request: Request) {
     const amount = isTestMode ? 1 : standardAmount
     const description = getPlanDescription(plan)
 
-    const { code_url } = await createNativeOrder({ plan, outTradeNo, description, amount })
+    // 微信内优先 JSAPI，但只能使用与支付 appid 明确一致的 openid；
+    // 历史账号可能来自开放平台扫码，不能冒险把它拿去支付。
+    const [payer] = await db
+      .select({ wechatOpenid: users.wechatOpenid, wechatOpenidAppId: users.wechatOpenidAppId })
+      .from(users)
+      .where(eq(users.id, session.userId))
+      .limit(1)
+    const canUseJsapi = isWechatBrowser && !!payer?.wechatOpenid && payer.wechatOpenidAppId === wechatPayAppId()
+    let paymentChannel: "native" | "jsapi" | "h5" = "native"
+    let code_url: string | null = null
+    let h5_url: string | null = null
+    let jsapi_payment: { appId: string; timeStamp: string; nonceStr: string; package: string; signType: "RSA"; paySign: string } | null = null
+    let payer_openid: string | null = null
+
+    if (canUseJsapi) {
+      const result = await createJsapiOrder({ plan, outTradeNo, description, amount, openid: payer.wechatOpenid! })
+      paymentChannel = "jsapi"
+      jsapi_payment = result.payment
+      payer_openid = payer.wechatOpenid!
+    } else if (!isWechatBrowser && isMobileBrowser && process.env.WECHAT_PAY_H5_ENABLED === "true" && clientIp) {
+      const result = await createH5Order({ plan, outTradeNo, description, amount, clientIp })
+      paymentChannel = "h5"
+      h5_url = result.h5_url
+    } else {
+      const result = await createNativeOrder({ plan, outTradeNo, description, amount })
+      code_url = result.code_url
+    }
 
     // 有效期必须用**数据库时钟**算，不能用应用进程的 Date.now()。
     //
@@ -81,6 +115,9 @@ export async function POST(request: Request) {
       amount,
       outTradeNo,
       codeUrl: code_url,
+      paymentChannel,
+      h5Url: h5_url,
+      payerOpenid: payer_openid,
       status: "pending",
       expiresAt: sql`DATE_ADD(NOW(), INTERVAL 2 HOUR)`,
     })
@@ -92,6 +129,9 @@ export async function POST(request: Request) {
       plan,
       // 前端据此显示「首期优惠」还是「标准价」，避免用户以为被多收了钱。
       is_first_purchase: isFirstPurchase,
+      payment_channel: paymentChannel,
+      h5_url,
+      jsapi_payment,
     })
   } catch (err) {
     console.error("Create order error:", err)

@@ -70,22 +70,21 @@ describe("邀请落地页：已改为「首页 + 触达弹窗」", () => {
   })
 })
 
-describe("提现金额只读（服务端按佣金行选取）", () => {
+describe("提现金额可输入且由服务端按整行选择", () => {
   const dash = stripComments(read("src/app/home/partner/PartnerDashboard.tsx"))
 
-  it("不再有可编辑的金额输入框（输小了会被服务端拒，用户以为坏了）", () => {
-    expect(dash).not.toContain('type="number"')
-    expect(dash).not.toContain("withdrawAmount")
-    // 展示的是「本次可提」（受单笔/单日上限约束），不是全量余额
-    expect(dash).toContain("本次可提")
+  it("提供金额输入、最低金额提示和预计本次可提金额", () => {
+    expect(dash).toContain("withdrawAmount")
+    expect(dash).toContain('aria-label="提现金额"')
+    expect(dash).toContain("最低 ¥10.00")
+    expect(dash).toContain("maxThisTime")
   })
 
-  it("前端不再自己算提现额，金额由服务端按佣金行决定", () => {
-    // 旧实现是「全额」：前端把 payableFen 当请求金额发出去。
-    // 现在服务端贪心选取，请求体为空，前端只展示 maxThisTime。
-    expect(dash).not.toMatch(/const amount = Math\.round\(progress\.payableFen\)/)
-    expect(dash).toContain("maxThisTime")
-    expect(dash).toContain("JSON.stringify({})")
+  it("提交用户输入金额，服务端返回实际金额", () => {
+    const route = stripComments(read("src/app/api/partner/withdraw/route.ts"))
+    expect(dash).toContain("JSON.stringify({ amount: withdrawAmount })")
+    expect(route).toContain("requestedAmount: requestedFen")
+    expect(route).toContain("selectCommissionRows")
   })
 })
 
@@ -191,10 +190,10 @@ describe("退款回扣：从欠款到提现抵扣", () => {
     expect(clean.offsetFen).toBe(0)
 
     // 欠款小于余额：抵扣后剩下的可提
-    const partial = withdrawProgress(2000, 1450)
+    const partial = withdrawProgress(2500, 1450)
     expect(partial.canWithdraw).toBe(true)
     expect(partial.offsetFen).toBe(1450)
-    expect(partial.payableFen).toBe(550)
+    expect(partial.payableFen).toBe(1050)
     expect(partial.debtRemainingFen).toBe(0)
 
     // 欠款大于余额：一分不能提，并算出还差多少
@@ -204,10 +203,14 @@ describe("退款回扣：从欠款到提现抵扣", () => {
     expect(blocked.debtRemainingFen).toBe(950)
     expect(blocked.shortfallFen).toBe(950)
 
-    // 抵扣完不足通道下限：也不许提
-    const tooSmall = withdrawProgress(100, 95)
-    expect(tooSmall.payableFen).toBe(5)
-    expect(tooSmall.canWithdraw).toBe(false)
+    // 抵扣完不足最低提现金额：也不许提
+    const tooSmall = withdrawProgress(1100, 100)
+    expect(tooSmall.payableFen).toBe(1000)
+    expect(tooSmall.canWithdraw).toBe(true)
+
+    const belowMinimum = withdrawProgress(100, 0)
+    expect(belowMinimum.payableFen).toBe(100)
+    expect(belowMinimum.canWithdraw).toBe(false)
   })
 
   it("退款命中已提现/已兑换的佣金 → 记欠款（幂等）；未提现的直接回扣", () => {

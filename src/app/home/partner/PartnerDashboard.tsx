@@ -123,6 +123,7 @@ export default function PartnerDashboard() {
   const [materialPlatform, setMaterialPlatform] = useState<PromotionPlatform>("微信")
   const [detailPanel, setDetailPanel] = useState<"withdrawals" | "commissions" | "invites" | null>(null)
   const [withdrawing, setWithdrawing] = useState(false)
+  const [withdrawAmount, setWithdrawAmount] = useState("")
   const [redeeming, setRedeeming] = useState(false)
   // 提现记录里展开看打款详情的那一条（微信转账单号 / 到账时间 / 人工核对）
   const [openWithdrawal, setOpenWithdrawal] = useState<string | null>(null)
@@ -133,7 +134,7 @@ export default function PartnerDashboard() {
   useEffect(() => {
     fetch("/api/partner/dashboard")
       .then((r) => r.json())
-      .then((d) => setData(d))
+      .then((d) => { setData(d); setWithdrawAmount((current) => current || ((d.available ?? 0) / 100).toFixed(2)) })
       .catch(() => toast.error("加载数据失败"))
 
     fetch("/api/partner/commissions")
@@ -262,23 +263,16 @@ export default function PartnerDashboard() {
   }, [data?.inviteCode, inviteLink])
 
   async function handleWithdraw() {
-    /**
-     * 部分提现（服务端决定金额）。
-     *
-     * 旧实现是"全额提现"：服务端把名下所有 available 佣金一起占用，再要求
-     * 请求金额等于占用总额。个体工商户的单笔上限只有 200 元，余额一旦超过
-     * 200（比如合伙人版佣金 349.5）就永远提不出来 —— 全额超额、部分又不允许。
-     *
-     * 现在服务端按「最早的 available 佣金行」贪心选取，累计不超过
-     * min(单笔上限, 今日剩余额度)，请求里的 `amount` 只是提示、不参与决策。
-     * 所以这里不做金额校验，把「能给多少」完全交给服务端，前端只负责展示。
-     */
+    if (!withdrawAmount.trim()) {
+      toast.error("请输入提现金额")
+      return
+    }
     setWithdrawing(true)
     try {
       const res = await fetch("/api/partner/withdraw", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({}),
+        body: JSON.stringify({ amount: withdrawAmount }),
       })
       const d = await res.json()
       if (!res.ok) throw new Error(d.error || "提现失败")
@@ -666,18 +660,23 @@ export default function PartnerDashboard() {
           )}
 
           {!data.hasWechat && (
-            <div className="bg-amber-500/10 border border-amber-500/20 rounded-xl p-3 text-xs text-amber-400">
-              请先在个人设置中绑定微信账号，提现将转入微信零钱
+            <div className="bg-amber-500/10 border border-amber-500/20 rounded-xl p-3 text-xs text-amber-400 leading-relaxed">
+              <div>请尽快绑定微信，避免影响佣金结算；提现将转入微信零钱。</div>
+              <a href="/home/settings" className="inline-block mt-1.5 underline underline-offset-2">立即绑定微信</a>
             </div>
           )}
           <div className="flex gap-2">
-            {/* 金额只读：服务端按佣金行选取，本次能提多少由它决定（见 handleWithdraw） */}
-            <div className="flex-1 flex items-center gap-2 bg-muted/60 border border-border rounded-xl py-3 px-3">
+            <div className="flex-1 flex items-center gap-2 bg-muted/60 border border-border rounded-xl py-2.5 px-3">
               <span className="text-muted-foreground text-sm">¥</span>
-              <span className="text-sm font-medium text-foreground">{(maxThisTime / 100).toFixed(2)}</span>
-              <span className="ml-auto text-[11px] text-muted-foreground/70">
-                {data.debt > 0 ? "抵扣回扣后本次可提" : "本次可提"}
-              </span>
+              <input
+                inputMode="decimal"
+                value={withdrawAmount}
+                onChange={(e) => setWithdrawAmount(e.target.value)}
+                placeholder={(maxThisTime / 100).toFixed(2)}
+                aria-label="提现金额"
+                className="min-w-0 flex-1 bg-transparent text-sm font-medium outline-none"
+              />
+              <span className="text-[11px] text-muted-foreground/70 whitespace-nowrap">最低 ¥10.00</span>
             </div>
             <button
               onClick={handleWithdraw}

@@ -25,13 +25,8 @@ export const ATTRIBUTION_WINDOW_MS = ATTRIBUTION_WINDOW_DAYS * 24 * 60 * 60 * 10
 export const COMMISSION_COOLING_DAYS = 15
 
 /**
- * 提现的**业务**门槛：0 —— 没有门槛。
- *
- * 2026-10 用户要求「无门槛提现，不要满 50 提现了」：佣金过了冷静期就能提，
- * 不再攒到 ¥50。常量保留（值为 0）而不是删掉，是因为所有读取方仍要只有一个来源；
- * 真正的下限来自支付通道，见 `WITHDRAW_CHANNEL_MIN_FEN`。
- */
-export const MIN_WITHDRAW_FEN = 0
+ /** 提现业务最低金额：¥10.00。 */
+export const MIN_WITHDRAW_FEN = 1000
 
 /**
  * 支付通道的单笔下限：微信「商家转账到零钱」单笔最低 **0.1 元**。

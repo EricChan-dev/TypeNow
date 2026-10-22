@@ -31,6 +31,10 @@ export function isWeChatPayConfigured(): boolean {
   return Boolean(cfg.mchId && cfg.apiV3Key && cfg.serialNo && cfg.privateKey)
 }
 
+export function wechatPayAppId(): string {
+  return getConfig().appId
+}
+
 /**
  * 是否为开发环境。
  *
@@ -86,6 +90,20 @@ export interface CreateOrderParams {
 
 export interface CreateOrderResult {
   code_url: string
+  out_trade_no: string
+}
+
+export interface JsapiPayParams {
+  appId: string
+  timeStamp: string
+  nonceStr: string
+  package: string
+  signType: "RSA"
+  paySign: string
+}
+
+export interface H5OrderResult {
+  h5_url: string
   out_trade_no: string
 }
 
@@ -264,6 +282,56 @@ async function wechatPayRequest(
       res.status,
     )
   }
+}
+
+function makeJsapiSignature(params: { appId: string; timeStamp: string; nonceStr: string; package: string }): string {
+  const cfg = getConfig()
+  const message = `${params.appId}\n${params.timeStamp}\n${params.nonceStr}\n${params.package}\n`
+  const sign = createSign("RSA-SHA256")
+  sign.update(message)
+  return sign.sign(decodePrivateKey(cfg.privateKey), "base64")
+}
+
+export async function createJsapiOrder(
+  params: CreateOrderParams & { openid: string }
+): Promise<{ prepay_id: string; payment: JsapiPayParams; out_trade_no: string }> {
+  const cfg = getConfig()
+  if (!isWeChatPayConfigured()) throw new Error("微信支付未配置，暂时无法下单")
+  const result = await wechatPayRequest("POST", "/v3/pay/transactions/jsapi", {
+    appid: cfg.appId,
+    mchid: cfg.mchId,
+    description: params.description,
+    out_trade_no: params.outTradeNo,
+    notify_url: cfg.notifyUrl,
+    amount: { total: params.amount, currency: "CNY" },
+    payer: { openid: params.openid },
+  })
+  const prepayId = typeof result.prepay_id === "string" ? result.prepay_id : ""
+  if (!prepayId) throw new Error("微信支付未返回预支付交易会话")
+  const timeStamp = String(Math.floor(Date.now() / 1000))
+  const nonceStr = randomUUID().replace(/-/g, "").slice(0, 32)
+  const pkg = `prepay_id=${prepayId}`
+  const payment: JsapiPayParams = {
+    appId: cfg.appId, timeStamp, nonceStr, package: pkg, signType: "RSA",
+    paySign: makeJsapiSignature({ appId: cfg.appId, timeStamp, nonceStr, package: pkg }),
+  }
+  return { prepay_id: prepayId, payment, out_trade_no: params.outTradeNo }
+}
+
+export async function createH5Order(
+  params: CreateOrderParams & { clientIp: string }
+): Promise<H5OrderResult> {
+  const cfg = getConfig()
+  if (!isWeChatPayConfigured()) throw new Error("微信支付未配置，暂时无法下单")
+  const result = await wechatPayRequest("POST", "/v3/pay/transactions/h5", {
+    appid: cfg.appId, mchid: cfg.mchId, description: params.description,
+    out_trade_no: params.outTradeNo, notify_url: cfg.notifyUrl,
+    amount: { total: params.amount, currency: "CNY" },
+    scene_info: { payer_client_ip: params.clientIp, h5_info: { type: "Wap" } },
+  })
+  const h5Url = typeof result.h5_url === "string" ? result.h5_url : ""
+  if (!h5Url) throw new Error("微信支付未返回 H5 支付链接")
+  return { h5_url: h5Url, out_trade_no: params.outTradeNo }
 }
 
 export async function createNativeOrder(

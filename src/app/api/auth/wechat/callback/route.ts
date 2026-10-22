@@ -173,6 +173,7 @@ async function upsertWeChatUser(
         name: user.name ?? wechatUser.nickname,
         avatar: wechatUser.headimgurl || user.avatar,
         wechatOpenid: wechatUser.openid,
+        wechatOpenidAppId: flowType === "oa" ? process.env.WECHAT_OA_APP_ID : process.env.WECHAT_APP_ID,
         wechatUnionid: wechatUser.unionid || null,
         wechatAccessToken: tokenData.access_token,
         wechatRefreshToken: encrypt(tokenData.refresh_token),
@@ -217,6 +218,7 @@ async function upsertWeChatUser(
     await db.insert(users).values({
       id,
       wechatOpenid: wechatUser.openid,
+      wechatOpenidAppId: flowType === "oa" ? process.env.WECHAT_OA_APP_ID : process.env.WECHAT_APP_ID,
       wechatUnionid: wechatUser.unionid || null,
       name: wechatUser.nickname || `微信用户${Math.floor(1000 + Math.random() * 9000)}`,
       avatar: wechatUser.headimgurl,
@@ -339,6 +341,7 @@ async function handleWechatBind(
     .update(users)
     .set({
       wechatOpenid: wechatUser.openid,
+      wechatOpenidAppId: process.env.WECHAT_OA_APP_ID,
       wechatUnionid: wechatUser.unionid || null,
       name: currentUser.name ?? wechatUser.nickname,
       avatar: wechatUser.headimgurl || currentUser.avatar,

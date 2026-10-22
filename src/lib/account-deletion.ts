@@ -49,6 +49,7 @@ export function anonymizedProfile(): {
   name: string
   avatar: null
   wechatOpenid: null
+  wechatOpenidAppId: null
   wechatUnionid: null
   wechatAccessToken: null
   wechatRefreshToken: null
@@ -71,6 +72,7 @@ export function anonymizedProfile(): {
     name: DELETED_USER_NAME,
     avatar: null,
     wechatOpenid: null,
+    wechatOpenidAppId: null,
     wechatUnionid: null,
     // ── 凭据（不清掉等于留了一把能代表该用户调微信接口的钥匙）──
     wechatAccessToken: null,

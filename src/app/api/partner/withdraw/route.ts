@@ -9,6 +9,7 @@ import { withdrawLimits, payoutMode } from "@/lib/payout/config"
 import { checkRateLimit } from "@/lib/rate-limit"
 import { pushNotice } from "@/lib/notices"
 import { newTransferOutBillNo } from "@/lib/wechat-pay"
+import { parseWithdrawAmount, selectCommissionRows } from "@/lib/withdraw-amount"
 
 /**
  * 提现申请（**只落单，不直接打款**）。
@@ -37,7 +38,7 @@ import { newTransferOutBillNo } from "@/lib/wechat-pay"
  *   · 落单失败不留下"锁了钱、无单"的悬挂态；
  *   · 打款结果未知时**绝不回滚**（判据见 lib/withdraw-safety.ts）。
  */
-export async function POST() {
+export async function POST(request: Request) {
   if (!db) return NextResponse.json({ error: "服务未配置" }, { status: 500 })
 
   const session = await getSession()
@@ -87,6 +88,12 @@ export async function POST() {
   }
 
   const limits = withdrawLimits()
+  let body: { amount?: unknown } = {}
+  try { body = await request.json() } catch { /* empty body is invalid below */ }
+  const requestedFen = parseWithdrawAmount(body.amount)
+  if (requestedFen === null || requestedFen < WITHDRAW_MIN_FEN) {
+    return NextResponse.json({ error: `提现金额须为不低于 ${fmtFen(WITHDRAW_MIN_FEN)} 的数字，最多两位小数`, code: "invalid_amount" }, { status: 400 })
+  }
 
   // ── Step 0: Thaw matured commissions ──────────────────────────────────────
   // 佣金的「冷却转可提现」此前只发生在 dashboard / commissions 两个读接口里（写
@@ -227,14 +234,10 @@ export async function POST() {
 
       if (rows.length === 0) throw new Error("INSUFFICIENT_BALANCE")
 
-      const picked: string[] = []
-      let selected = 0
-      for (const r of rows) {
-        if (selected + r.commissionAmount <= cap) {
-          picked.push(r.id)
-          selected += r.commissionAmount
-        }
-      }
+      const target = Math.min(requestedFen, cap)
+      const selection = selectCommissionRows(rows.map((r) => ({ id: r.id, amount: r.commissionAmount })), target)
+      const picked = selection.ids
+      const selected = selection.amount
 
       if (picked.length === 0) {
         // 唯一的原因是**单笔佣金本身就超过上限**（合伙人版 699×50%=349.5 > 200）。
@@ -369,6 +372,7 @@ export async function POST() {
 
   return NextResponse.json({
     success: true,
+    requestedAmount: requestedFen,
     amount: payableFen,
     offsetFen,
     outBatchNo,

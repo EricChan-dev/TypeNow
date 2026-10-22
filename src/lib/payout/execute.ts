@@ -1,7 +1,8 @@
 import { and, eq, inArray } from "drizzle-orm"
 import { db } from "@/lib/db"
-import { partnerCommissions, partnerDebts, withdrawalRequests } from "@/lib/db/schema"
+import { partnerCommissions, partnerDebts, users, withdrawalRequests } from "@/lib/db/schema"
 import { pushNotice } from "@/lib/notices"
+import { sendOATemplateMessage } from "@/lib/wechat"
 import { fmtFen } from "@/lib/partner-rules"
 import {
   AWAITING_USER_CONFIRM_NOTICE,
@@ -114,15 +115,35 @@ export async function notifyFailed(partnerId: string, amount: number) {
   }).catch((e) => console.error("[payout] 失败通知发送失败:", e))
 }
 
+const WITHDRAW_PAID_TEMPLATE_ID = "j6sGztv7HT5lTTA_1aHwe2O9tVXwKNviSbROvS_FfEg"
+
 export async function notifyPaid(partnerId: string, amount: number) {
+  const body = `${fmtFen(amount)} 已转入你的微信零钱，可在微信中提现至银行卡。`
   await pushNotice({
     userId: partnerId,
     kind: "withdraw_paid",
     title: "提现已到账",
-    body: `${fmtFen(amount)} 已转入你的微信零钱，可在微信中提现至银行卡。`,
+    body,
     link: "/home/partner",
     smsMoney: { type: "提现已到账", amountFen: amount },
   }).catch((e) => console.error("[payout] 到账通知失败:", e))
+
+  // 仅接入已提供的「提现成功」模板；发送失败不影响出款结果。
+  if (db && process.env.WECHAT_OA_APP_ID === (process.env.WECHAT_PAY_APP_ID || process.env.WECHAT_APP_ID)) {
+    const [user] = await db
+      .select({ openid: users.wechatOpenid, appId: users.wechatOpenidAppId })
+      .from(users)
+      .where(eq(users.id, partnerId))
+      .limit(1)
+    if (user?.openid && user.appId === process.env.WECHAT_OA_APP_ID) {
+      await sendOATemplateMessage(user.openid, WITHDRAW_PAID_TEMPLATE_ID, {
+        first: "提现成功通知",
+        keyword1: fmtFen(amount),
+        keyword2: "微信支付",
+        remark: "款项已到账，请在微信中查看。",
+      }, "/home/partner").catch((e) => console.error("[payout] 微信提现成功模板发送失败:", e))
+    }
+  }
 }
 
 /**

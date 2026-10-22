@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server"
-import { generateOAuthUrl, isWeChatConfigured } from "@/lib/wechat"
+import { generateOAuthUrl, isWeChatOAConfigured } from "@/lib/wechat"
 
 export async function GET() {
-  if (!isWeChatConfigured()) {
+  if (!isWeChatOAConfigured()) {
     return NextResponse.json({ devMode: true })
   }
 
@@ -14,7 +14,8 @@ export async function GET() {
     )
   }
 
-  const { url, state } = generateOAuthUrl(redirectUri, { forBind: true })
+  // 绑定必须走公众号 OAuth：该 openid 才能与 WECHAT_PAY_APP_ID（生产同为公众号 AppID）用于 JSAPI。
+  const { url, state } = generateOAuthUrl(redirectUri, { forBind: true, flow: "oa" })
 
   const response = NextResponse.json({ url })
 
