@@ -73,11 +73,16 @@ describe("邀请落地页：已改为「首页 + 触达弹窗」", () => {
 describe("提现金额可输入且由服务端按整行选择", () => {
   const dash = stripComments(read("src/app/home/partner/PartnerDashboard.tsx"))
 
-  it("提供金额输入、最低金额提示和预计本次可提金额", () => {
+  it("提供金额输入、预计本次可提金额，并预填 + 「全部」按钮", () => {
     expect(dash).toContain("withdrawAmount")
     expect(dash).toContain('aria-label="提现金额"')
-    expect(dash).toContain("最低 ¥10.00")
     expect(dash).toContain("maxThisTime")
+    // 预填：余额变化时自动填入「本次最多能提」，用户手改过则不动（autoAmountRef）
+    expect(dash).toContain("autoAmountRef")
+    expect(dash).toContain("setWithdrawAmount((prev) => (prev === \"\" || prev === autoAmountRef.current ? text : prev))")
+    // 「全部」按钮：佣金整笔占用，避免用户看着最低金额去填小额
+    expect(dash).toContain("全部")
+    expect(dash).toContain("setWithdrawAmount(allAmountText)")
   })
 
   it("提交用户输入金额，服务端返回实际金额", () => {

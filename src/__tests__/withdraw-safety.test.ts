@@ -155,9 +155,15 @@ describe("提现路由：部分提现与额度", () => {
     expect(src).toContain("dailyRemaining")
   })
 
-  it("单笔佣金本身超过上限时给出明确错误，而不是静默吞掉", () => {
+  it("选不出整笔时按原因分开报错：额度不够 vs 申请金额小于最小一笔", () => {
     expect(src).toContain("ROW_TOO_LARGE")
-    expect(src).toContain("超过当前单笔上限")
+    // 额度不足（单笔上限/今日剩余 < 最小一笔）
+    expect(src).toContain("超过当前可提额度")
+    expect(src).toContain('code: "row_too_large"')
+    // 申请金额小于最小一笔 —— 必须提示按整笔填，而不是说「17.40 超过 200」
+    expect(src).toContain("不够整笔提取")
+    expect(src).toContain('code: "below_smallest_row"')
+    expect(src).toContain("cap >= minRow && requested < minRow")
   })
 })
 

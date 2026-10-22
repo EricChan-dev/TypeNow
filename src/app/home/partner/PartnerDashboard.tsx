@@ -124,6 +124,9 @@ export default function PartnerDashboard() {
   const [detailPanel, setDetailPanel] = useState<"withdrawals" | "commissions" | "invites" | null>(null)
   const [withdrawing, setWithdrawing] = useState(false)
   const [withdrawAmount, setWithdrawAmount] = useState("")
+  // 记录「上一次自动填入」的值：用户没改过它时，余额变化后允许覆盖；
+  // 用户手改过就绝不覆盖（否则填到一半的金额被刷掉，比不预填更糟）。
+  const autoAmountRef = useRef("")
   const [redeeming, setRedeeming] = useState(false)
   // 提现记录里展开看打款详情的那一条（微信转账单号 / 到账时间 / 人工核对）
   const [openWithdrawal, setOpenWithdrawal] = useState<string | null>(null)
@@ -134,7 +137,7 @@ export default function PartnerDashboard() {
   useEffect(() => {
     fetch("/api/partner/dashboard")
       .then((r) => r.json())
-      .then((d) => { setData(d); setWithdrawAmount((current) => current || ((d.available ?? 0) / 100).toFixed(2)) })
+      .then((d) => setData(d))
       .catch(() => toast.error("加载数据失败"))
 
     fetch("/api/partner/commissions")
@@ -151,6 +154,33 @@ export default function PartnerDashboard() {
       .then((d) => { setInvites(d.data ?? []); setInviteSummary(d.summary ?? null) })
       .catch(() => { /* 列表拿不到不影响主流程，不打断 */ })
   }, [])
+
+  /**
+   * 提现金额预填：把「本次最多能提」直接写进输入框。
+   *
+   * 为什么要预填：之前输入框只有 placeholder，旁边还写着「最低 ¥10.00」，
+   * 用户（包括我们自己）就会顺手填 10 元 —— 但佣金是整笔占用的，只有一笔
+   * ¥17.40 时填 10 会直接报「不够整笔提取」。预填 + 「全部」按钮从源头上
+   * 避免这个误用。
+   *
+   * 只在用户没改过金额时覆盖（autoAmountRef 记住上一次自动值）：
+   * 用户手填的数字不能被余额刷新冲掉。
+   */
+  useEffect(() => {
+    if (!data) return
+    const p = withdrawProgress(data.available, data.debt)
+    const max = Math.max(
+      0,
+      Math.min(
+        p.payableFen,
+        data.limits?.maxFen ?? p.payableFen,
+        data.limits?.remainingTodayFen ?? p.payableFen,
+      ),
+    )
+    const text = max >= WITHDRAW_MIN_FEN ? (max / 100).toFixed(2) : ""
+    setWithdrawAmount((prev) => (prev === "" || prev === autoAmountRef.current ? text : prev))
+    autoAmountRef.current = text
+  }, [data])
 
   const inviteLink = data?.inviteCode
     ? `${typeof window !== "undefined" ? window.location.origin : ""}/ref/${data.inviteCode}`
@@ -297,6 +327,10 @@ export default function PartnerDashboard() {
       setData(refreshed)
       if (withdrawalsRes) setWithdrawals(withdrawalsRes.data ?? [])
       if (commissionsRes) setCommissions(commissionsRes.data ?? [])
+      // 提交成功后清空：余额已被占用，留着旧数字会让人以为还能再提一次。
+      // 同时清掉 autoAmountRef，让预填逻辑在下次余额到账时能重新填入。
+      setWithdrawAmount("")
+      autoAmountRef.current = ""
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "提现失败")
     } finally {
@@ -411,6 +445,8 @@ export default function PartnerDashboard() {
       data.limits?.remainingTodayFen ?? progress.payableFen,
     ),
   )
+  // 输入框「全部」按钮要填的值；余额不足 ¥10（业务下限）时为空
+  const allAmountText = maxThisTime >= WITHDRAW_MIN_FEN ? (maxThisTime / 100).toFixed(2) : ""
   const platformMaterials = materialsForPlatform(materialPlatform)
   const platformRule = ruleForPlatform(materialPlatform)
 
@@ -676,7 +712,16 @@ export default function PartnerDashboard() {
                 aria-label="提现金额"
                 className="min-w-0 flex-1 bg-transparent text-sm font-medium outline-none"
               />
-              <span className="text-[11px] text-muted-foreground/70 whitespace-nowrap">最低 ¥10.00</span>
+              {/* 「全部」：佣金整笔占用，余额常常只有一两笔，
+                  手动填小额会直接触发「不够整笔提取」。一键填满最省事。 */}
+              <button
+                type="button"
+                onClick={() => setWithdrawAmount(allAmountText)}
+                disabled={!allAmountText}
+                className="shrink-0 text-[11px] text-muted-foreground hover:text-foreground underline underline-offset-2 disabled:opacity-40 disabled:no-underline transition-colors"
+              >
+                全部
+              </button>
             </div>
             <button
               onClick={handleWithdraw}
@@ -687,7 +732,7 @@ export default function PartnerDashboard() {
             </button>
           </div>
           <p className="text-xs text-muted-foreground/70">
-            提现已改为 T+1：提交后先进入审核，1 个工作日内转账到微信零钱（单笔上限 {fmt(data.limits?.maxFen ?? 0)}、今日剩余 {fmt(data.limits?.remainingTodayFen ?? 0)}）。到账后可在微信中提现至银行卡。
+            提现最低 {fmt(WITHDRAW_MIN_FEN)}；佣金按整笔占用、不能拆开提，余额不足一笔时请直接点「全部」。提交后 T+1 审核，1 个工作日内转账到微信零钱（单笔上限 {fmt(data.limits?.maxFen ?? 0)}、今日剩余 {fmt(data.limits?.remainingTodayFen ?? 0)}）。
           </p>
           {/* 第二个出口：不发钱、只加会员天数。额度不够或更想要会员时用它 */}
           {data.redeem && data.redeem.days > 0 && (

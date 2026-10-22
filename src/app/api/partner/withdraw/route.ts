@@ -240,10 +240,13 @@ export async function POST(request: Request) {
       const selected = selection.amount
 
       if (picked.length === 0) {
-        // 唯一的原因是**单笔佣金本身就超过上限**（合伙人版 699×50%=349.5 > 200）。
-        // 整行占用下无法拆，只能提示去申请提额或联系客服，不能静默吞掉。
+        // 选不出任何一行，只有两种原因，必须分开报，否则会出现
+        // 「¥17.40 超过 ¥200 上限」这种自相矛盾的文案：
+        //   · cap < 最小行  → 额度（单笔上限/今日剩余）不够，行本身超了；
+        //   · 申请 < 最小行  → 额度够，是用户填的金额小于最小一笔佣金。
+        // 佣金整行占用、不能拆，所以第二种只能提示他按整笔金额填。
         const minRow = Math.min(...rows.map((r) => r.commissionAmount))
-        throw new Error(`ROW_TOO_LARGE:${minRow}:${cap}`)
+        throw new Error(`ROW_TOO_LARGE:${minRow}:${cap}:${requestedFen}`)
       }
 
       const offset = Math.min(selected, debtTotal)
@@ -315,10 +318,27 @@ export async function POST(request: Request) {
       )
     }
     if (msg.startsWith("ROW_TOO_LARGE:")) {
-      const [, rowFen, capFen] = msg.split(":")
+      const [, rowFen, capFen, requestedFen] = msg.split(":")
+      const minRow = Number(rowFen)
+      const cap = Number(capFen)
+      const requested = Number(requestedFen)
+
+      // 用户填的钱不够最小一笔：额度是够的，问题在金额。
+      // 这是「看着最低 ¥10 就填 10」最常见的误用，必须直说该填多少。
+      if (cap >= minRow && requested < minRow) {
+        return NextResponse.json(
+          {
+            error: `你最小的一笔佣金是 ${fmtFen(minRow)}，本次申请 ${fmtFen(requested)} 不够整笔提取。佣金按整笔占用、不能拆开提，请填写 ${fmtFen(minRow)} 或更大金额`,
+            code: "below_smallest_row",
+          },
+          { status: 400 },
+        )
+      }
+
+      // 额度本身不够（单笔上限或今日剩余小于最小一笔佣金）
       return NextResponse.json(
         {
-          error: `你有一笔佣金 ${fmtFen(Number(rowFen))} 超过当前单笔上限 ${fmtFen(Number(capFen))}，暂时无法提现。平台正在申请提额，请稍后再试或联系客服`,
+          error: `你最小的一笔佣金 ${fmtFen(minRow)} 超过当前可提额度 ${fmtFen(cap)}，暂时无法提现。平台正在申请提额，请稍后再试或联系客服`,
           code: "row_too_large",
         },
         { status: 400 },
