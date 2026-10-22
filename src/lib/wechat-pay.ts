@@ -160,12 +160,15 @@ export async function verifyWechatPayResponse(headers: Headers, body: string): P
 export class WechatPayError extends Error {
   readonly kind: "not_sent" | "rejected" | "uncertain"
   readonly status?: number
+  /** 微信错误码；资金逻辑不能依赖人类可读的 message。 */
+  readonly code?: string
 
-  constructor(message: string, kind: "not_sent" | "rejected" | "uncertain", status?: number) {
+  constructor(message: string, kind: "not_sent" | "rejected" | "uncertain", status?: number, code?: string) {
     super(message)
     this.name = "WechatPayError"
     this.kind = kind
     this.status = status
+    this.code = code
   }
 }
 
@@ -224,7 +227,15 @@ async function wechatPayRequest(
     // 4xx 是微信明确拒绝（参数错、权限不足、单号重复…），钱没动；
     // 5xx / 429 说明服务端可能正在处理，必须按"结果未知"对待。
     const kind = res.status >= 500 || res.status === 429 ? "uncertain" : "rejected"
-    throw new WechatPayError(`WeChat Pay error ${res.status}: ${text}`, kind, res.status)
+    // 错误码单独保存，资金逻辑不能依赖 message 文案（官方明确说 message 仅供人工排查）。
+    let code: string | undefined
+    try {
+      const parsed = JSON.parse(text) as { code?: unknown }
+      if (typeof parsed.code === "string") code = parsed.code
+    } catch {
+      // 非 JSON 错误仍按 HTTP 状态分类，保留原文供日志排查。
+    }
+    throw new WechatPayError(`WeChat Pay error ${res.status}: ${text}`, kind, res.status, code)
   }
 
   // 生产环境必须验签。开发环境的模拟分支在上面已经提前 return，走不到这里；
@@ -732,40 +743,185 @@ export function getPlanDescription(plan: string): string {
   return `${BRAND.nameZh} ${spec.label}`
 }
 
-export interface TransferResult {
-  batchId: string
-  batchStatus: string
+// ── 商家转账（新版 transfer-bills，2025-01-15 后唯一对新商户开放的接口）────────
+//
+// 旧接口 /v3/transfer/batches 对新商户直接报 NO_AUTH，且没有查单能力；新版把
+// 「发起 / 查询 / 撤销 / 终态回调」补齐了。资金安全判据（withdraw-safety）依赖
+// 查单来收口"结果未知"的单子，这是这次迁移最大的收益。
+//
+// 与旧接口的三个关键差异（写代码时容易踩）：
+//   · out_bill_no 只允许**数字和大小写字母**（旧接口的 WD-xxx 带连字符不合法）；
+//   · 转账场景是必填的报备项（佣金报酬 = 1005），还要带两条固定明细；
+//   · 创建成功不等于到账：默认要用户在微信里点「确认收款」（24h 不确认系统
+//     关单退资金），package_info 只在 WAIT_USER_CONFIRM 状态返回。
+
+/** 佣金报酬场景的 transfer_scene_id（官方固定值，需在商户平台申请通过）。 */
+export const TRANSFER_SCENE_COMMISSION = "1005"
+
+/** 回调通知路径：notify_url 不允许携带查询参数，只能靠路径区分业务。 */
+const TRANSFER_NOTIFY_PATH = "/api/wechat/transfer-notify"
+
+/**
+ * 转账回调通知地址。微信要求 HTTPS、公网可达、无查询参数。
+ * 直接复用支付回调（WECHAT_PAY_NOTIFY_URL）的站点 origin，保证联调/生产
+ * 切换域名时只改一处；也可用 WECHAT_PAY_TRANSFER_NOTIFY_URL 整体覆盖。
+ */
+export function transferNotifyUrl(): string {
+  const override = process.env.WECHAT_PAY_TRANSFER_NOTIFY_URL
+  if (override) return override
+  const base = process.env.WECHAT_PAY_NOTIFY_URL || ""
+  if (!base) return ""
+  try {
+    return new URL(TRANSFER_NOTIFY_PATH, base).toString()
+  } catch {
+    return ""
+  }
 }
 
-export async function wechatTransferBatch(params: {
-  appId: string
-  outBatchNo: string
-  openid: string
-  amount: number
-  remark: string
-}): Promise<TransferResult> {
-  if (!isWeChatPayConfigured()) throw new Error("微信支付未配置")
+/**
+ * 生成新版转账单的商户单号。
+ *
+ * 微信要求 out_bill_no ≤32 位、**只含数字与大小写字母**（无连字符/下划线），
+ * 且商户系统内唯一。用「WD + 时间戳 base36 + 随机串」保证：同一毫秒内碰撞
+ * 概率可忽略，且人眼可读出大致申请时间。
+ */
+export function newTransferOutBillNo(): string {
+  const ts = Date.now().toString(36).toUpperCase()
+  const rand = randomUUID().replace(/-/g, "").substring(0, 8).toUpperCase()
+  return `WD${ts}${rand}`
+}
 
-  const body = {
+export interface CreateTransferBillParams {
+  appId: string
+  outBillNo: string
+  openid: string
+  /** 金额（分） */
+  amount: number
+  /** 转账备注，用户可见；同时作为场景报备的「报酬说明」 */
+  remark: string
+  notifyUrl: string
+}
+
+export interface TransferBillResult {
+  outBillNo: string
+  transferBillNo: string
+  /** 发起后的单据状态：WAIT_USER_CONFIRM 才能引导用户确认收款 */
+  state: string
+  /** 拉起确认页的 package 参数，仅 WAIT_USER_CONFIRM 状态返回 */
+  packageInfo: string | null
+  createTime: string
+}
+
+export interface TransferBillQueryResult {
+  outBillNo: string
+  transferBillNo: string
+  state: string
+  /** 失败/退资金时的原因（如 PAYEE_ACCOUNT_ABNORMAL） */
+  failReason: string | null
+  amount: number
+  openid: string | null
+  createTime: string
+  updateTime: string
+}
+
+/**
+ * 构建「发起转账」请求体（纯函数，便于单测）。
+ *
+ * transfer_scene_report_infos 是佣金报酬（1005）场景的**固定两条**明细：
+ * 「岗位类型」+「报酬说明」，每条 info_content ≤32 字符，顺序与取值官方写死。
+ * 不传 user_name（收款人实名）：≥2000 元才强制，当前单笔上限远低于此；
+ * 不传也意味着拿不到 API 电子回单（回单去商户平台手动下载）。
+ */
+export function buildTransferBillBody(params: CreateTransferBillParams): Record<string, unknown> {
+  const remark = params.remark.slice(0, 32)
+  return {
     appid: params.appId,
-    out_batch_no: params.outBatchNo,
-    batch_name: `${BRAND.nameZh} 推广佣金提现`,
-    batch_remark: params.remark,
-    total_amount: params.amount,
-    total_num: 1,
-    transfer_detail_list: [
-      {
-        out_detail_no: params.outBatchNo,
-        transfer_amount: params.amount,
-        transfer_remark: params.remark,
-        openid: params.openid,
-      },
+    out_bill_no: params.outBillNo,
+    transfer_scene_id: TRANSFER_SCENE_COMMISSION,
+    openid: params.openid,
+    transfer_amount: params.amount,
+    transfer_remark: remark,
+    notify_url: params.notifyUrl,
+    user_recv_perception: "劳务报酬",
+    transfer_scene_report_infos: [
+      { info_type: "岗位类型", info_content: "推广合伙人" },
+      { info_type: "报酬说明", info_content: remark },
     ],
   }
+}
 
-  const result = await wechatPayRequest("POST", "/v3/transfer/batches", body)
-  return {
-    batchId: result.batch_id as string ?? params.outBatchNo,
-    batchStatus: result.batch_status as string ?? "ACCEPTED",
+/**
+ * 发起一笔转账（用户确认收款模式）。
+ *
+ * 返回 2xx 不代表到账 —— 只有 state=WAIT_USER_CONFIRM 才能引导用户确认，
+ * ACCEPTED/PROCESSING 是"受理了但还没到待确认"，由调用方落 processing 后
+ * 交给查单对账收口。
+ *
+ * ⚠️ 错误语义：`ALREADY_EXISTS`（400）表示**这笔单号的单据已经存在**（多半是
+ * 上一次请求其实被微信受理了），此时绝不能按"明确拒绝"回滚本地资金状态，
+ * 必须走查单拿权威结果。这里保留 WechatPayError 的 kind=rejected 原样抛出，
+ * 由调用方（payout-batch）对 status=400 + ALREADY_EXISTS 做特判。
+ */
+export async function createTransferBill(
+  params: CreateTransferBillParams
+): Promise<TransferBillResult> {
+  if (!isWeChatPayConfigured()) {
+    throw new WechatPayError("微信支付未配置", "not_sent")
   }
+
+  const urlPath = "/v3/fund-app/mch-transfer/transfer-bills"
+  const result = await wechatPayRequest("POST", urlPath, buildTransferBillBody(params))
+
+  return {
+    outBillNo: String(result.out_bill_no ?? params.outBillNo),
+    transferBillNo: String(result.transfer_bill_no ?? ""),
+    state: String(result.state ?? ""),
+    packageInfo: typeof result.package_info === "string" ? result.package_info : null,
+    createTime: String(result.create_time ?? ""),
+  }
+}
+
+/**
+ * 商户单号查转账单。
+ *
+ * API 只支持查**最近 30 天**的单据，所以本地必须落库保存 transfer_bill_no
+ * 与状态流转（见 withdrawal_requests.wx_transfer_id / wx_transfer_state）。
+ * fail_reason 只在失败/退资金时返回。
+ */
+export async function queryTransferBill(outBillNo: string): Promise<TransferBillQueryResult> {
+  if (!isWeChatPayConfigured()) {
+    throw new WechatPayError("微信支付未配置", "not_sent")
+  }
+
+  const urlPath = `/v3/fund-app/mch-transfer/transfer-bills/out-bill-no/${encodeURIComponent(outBillNo)}`
+  const result = await wechatPayRequest("GET", urlPath)
+
+  return {
+    outBillNo: String(result.out_bill_no ?? outBillNo),
+    transferBillNo: String(result.transfer_bill_no ?? ""),
+    state: String(result.state ?? ""),
+    failReason: typeof result.fail_reason === "string" ? result.fail_reason : null,
+    amount: Number(result.transfer_amount ?? 0),
+    openid: typeof result.openid === "string" ? result.openid : null,
+    createTime: String(result.create_time ?? ""),
+    updateTime: String(result.update_time ?? ""),
+  }
+}
+
+/**
+ * 撤销转账（仅用户确认收款之前可撤）。
+ *
+ * 返回成功只表示撤销请求已受理（CANCELING，异步），以查单为准；
+ * 用户已经确认的单子撤不掉（400），由调用方忽略后交给查单收口。
+ */
+export async function cancelTransferBill(
+  outBillNo: string
+): Promise<{ state: string }> {
+  if (!isWeChatPayConfigured()) {
+    throw new WechatPayError("微信支付未配置", "not_sent")
+  }
+
+  const urlPath = `/v3/fund-app/mch-transfer/transfer-bills/out-bill-no/${encodeURIComponent(outBillNo)}/cancel`
+  const result = await wechatPayRequest("POST", urlPath)
+  return { state: String(result.state ?? "") }
 }

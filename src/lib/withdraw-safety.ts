@@ -24,18 +24,12 @@
  *
  * ── 一个刻意没做的选择 ──────────────────────────────────────────────────────
  *
- * 审计建议过「把批次号做成确定性（由佣金集合派生）+ 转账失败时按批次号查单」。
- * 这两条我都没采用：
+ * 新版商家转账已经提供按商户单号查单与终态回调，因此现在采用稳定的 out_bill_no
+ * 并由查单/回调收口；旧版批次接口没有这条能力，旧注释不能继续指导新版实现。
  *
- *   · **仓库没有查单接口**（wechat-pay 只有 POST /v3/transfer/batches 与支付单查询）。
- *     写一个无法在真实环境验证的查单调用，风险大于收益 —— 查单失败时仍要退化成
- *     "结果未知"，那还不如直接按结果未知处理。
- *   · **确定性批次号会引入新的坑**：微信要求商家批次单号唯一。一次**明确失败**
- *     （比如 openid 无效）之后正常重试时，同样的佣金集合会派生出同样的批次号，
- *     微信会以"单号重复"拒绝 —— 用户就永远提不出这笔钱了。
- *
- * 也就是说：真正致命的不是"批次号不固定"，而是"结果未知时回了滚"。修掉后者，
- * 重复打款这条路径就闭合了，而且不依赖任何我没能验证的微信行为。
+ * 明确失败（FAIL/CANCELLED）后才允许回滚；ACCEPTED、PROCESSING、WAIT_USER_CONFIRM、
+ * TRANSFERING、CANCELING 以及未知枚举都必须保持 processing。这样即使网络异常或回调
+ * 丢失，也不会把可能已到账的佣金重新释放，造成重复打款。
  */
 
 import { WechatPayError } from "@/lib/wechat-pay"
@@ -176,3 +170,64 @@ export function deriveWithdrawBatchState(
   const hasFailReason = Boolean(failReason && String(failReason).trim())
   return hasTransferId && !hasFailReason ? "awaiting_confirm" : "uncertain"
 }
+
+// ── 新版商家转账（transfer-bills）状态机 ─────────────────────────────────────
+//
+// 新接口补齐了查单与终态回调，"结果未知"的单子从此有了权威收口通道。
+// 微信单据共 8 态（无 CLOSED），这里归成本地三类：
+
+export type TransferBillVerdict = "completed" | "in_flight" | "failed_terminal"
+
+/**
+ * 微信转账单状态 → 本地三分类（纯函数，便于单测）。
+ *
+ * · SUCCESS                 → completed：已到账，本地置 completed；
+ * · FAIL / CANCELLED        → failed_terminal：明确没到账且资金已退回运营账户
+ *                             （回调/查单给的权威结论），可以安全回滚佣金；
+ * · 其余（ACCEPTED / PROCESSING / WAIT_USER_CONFIRM / TRANSFERING / CANCELING
+ *   以及未来新增的未知枚举）→ in_flight：资金归属未定，**绝不回滚**。
+ *
+ * 未知新枚举一律按 in_flight 处理 —— 与"结果未知绝不回滚"同一原则。
+ */
+export function classifyTransferBillState(state: string | null | undefined): TransferBillVerdict {
+  const s = (state ?? "").trim().toUpperCase()
+  if (s === "SUCCESS") return "completed"
+  if (s === "FAIL" || s === "CANCELLED") return "failed_terminal"
+  return "in_flight"
+}
+
+/** 创建应答里只有 WAIT_USER_CONFIRM 才带 package_info，才能拉起确认页。 */
+export function billAwaitingUserConfirm(state: string | null | undefined): boolean {
+  return (state ?? "").trim().toUpperCase() === "WAIT_USER_CONFIRM"
+}
+
+/**
+ * 微信"单号已存在"（ALREADY_EXISTS，HTTP 400）。
+ *
+ * 它虽然落在 4xx，但语义**不是**"钱没动"——而是上一笔同单号请求其实已被微信
+ * 受理。此时必须查单取权威结果，绝不能按 rejected 回滚本地资金状态。
+ */
+export function isTransferBillAlreadyExists(err: unknown): boolean {
+  return (
+    err instanceof WechatPayError &&
+    err.status === 400 &&
+    (err.code === "ALREADY_EXISTS" || /ALREADY_EXISTS/i.test(err.message))
+  )
+}
+
+/**
+ * 待确认收款的超时阈值。
+ *
+ * 微信对 WAIT_USER_CONFIRM 的单子 24h 后自动关单退资金（系统关单时间可能
+ * 略超 24h），我们留 1 小时余量：25h 后仍未确认就主动调撤销接口收口，
+ * 下一个对账周期查到 CANCELLED 即回滚佣金。
+ */
+export const BILL_CONFIRM_STALE_MS = 25 * 3600_000
+
+export function isBillConfirmStale(createdAt: Date, now: number = Date.now()): boolean {
+  return now - createdAt.getTime() > BILL_CONFIRM_STALE_MS
+}
+
+/** 待确认收款时写给用户的通知/页面文案（确认入口只在微信内的推广中心）。 */
+export const AWAITING_USER_CONFIRM_NOTICE =
+  "平台已发起转账，请在微信中打开「推广中心」完成确认收款（24 小时内）；超时未确认将自动退回可提现余额"

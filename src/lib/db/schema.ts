@@ -715,6 +715,12 @@ export const withdrawalRequests = mysqlTable(
     amount: int("amount").notNull(),
     wechatOpenid: varchar("wechat_openid", { length: 100 }),
     partnerTradeNo: varchar("partner_trade_no", { length: 64 }).unique(),
+    /** 新版商家转账 API 的 out_bill_no（仅数字/字母，≤32）。 */
+    outBillNo: varchar("out_bill_no", { length: 32 }).unique(),
+    /** 微信转账单最新状态：WAIT_USER_CONFIRM / SUCCESS / ... */
+    wxTransferState: varchar("wx_transfer_state", { length: 32 }),
+    /** WAIT_USER_CONFIRM 创建应答中的 package_info，供微信内确认收款使用。 */
+    wxPackageInfo: text("wx_package_info"),
     wxTransferId: varchar("wx_transfer_id", { length: 64 }),
     status: mysqlEnum("status", ["pending", "processing", "completed", "failed"])
       .notNull()

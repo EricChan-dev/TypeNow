@@ -97,23 +97,19 @@ describe("批量出款路由的接线（只写判定不接线等于没做）", (
     expect(src).toContain("classifyTransferFailure(e)")
   })
 
-  it("受理后的批次状态要经过 classifyTransferBatchStatus，而不是直接记到账", () => {
-    expect(src).toContain("classifyTransferBatchStatus(batchStatus)")
-    // 待确认分支：状态保持 processing，并给出「待确认」文案
+  it("新版商家转账按转账单状态判定，不把受理误记为到账", () => {
+    expect(src).toContain("createTransferBill(")
+    expect(src).toContain("classifyTransferBillState(bill.state)")
     expect(src).toContain('status: "processing"')
-    expect(src).toContain("AWAITING_CONFIRM_WITHDRAW_MESSAGE")
+    expect(src).toContain("AWAITING_USER_CONFIRM_NOTICE")
+    expect(src).toContain("queryTransferBill(")
   })
 
-  it("「结果未知」分支不回滚（直接进下一个），回滚只发生在明确失败分支", () => {
-    const uncertainIdx = src.indexOf('=== "uncertain"')
-    // 明确失败分支才写 failed 并回滚佣金
-    const rollbackIdx = src.indexOf('status: "failed"')
+  it("结果未知保持 processing，只有查单确认的终态才回滚", () => {
+    const uncertainIdx = src.indexOf('classifyTransferFailure(e) === "uncertain"')
+    const rollbackIdx = src.indexOf("rollbackWithdrawal(", uncertainIdx)
     expect(uncertainIdx).toBeGreaterThan(-1)
-    expect(rollbackIdx).toBeGreaterThan(-1)
-    // 判定分支在前
-    expect(uncertainIdx).toBeLessThan(rollbackIdx)
-
-    // uncertain 分支内不出现 failed / 回滚，只记 processing + 计数
+    expect(rollbackIdx).toBeGreaterThan(uncertainIdx)
     const uncertainBlock = src.slice(uncertainIdx, rollbackIdx)
     expect(uncertainBlock).toContain("uncertain++")
     expect(uncertainBlock).toContain("UNCERTAIN_WITHDRAW_REASON")

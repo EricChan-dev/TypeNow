@@ -2,7 +2,7 @@ import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
 import { partnerCommissions, partnerDebts, users, withdrawalRequests } from "@/lib/db/schema"
 import { getSession } from "@/lib/auth/session"
-import { eq, and, lte, sum, count, isNull, ne, inArray, sql } from "drizzle-orm"
+import { eq, and, lte, sum, count, isNull, ne, inArray, sql, desc } from "drizzle-orm"
 import { limitsView, withdrawLimits } from "@/lib/payout/config"
 import { redeemDays, redeemFenPerDay } from "@/lib/payout/redeem"
 
@@ -132,6 +132,25 @@ export async function GET() {
    */
   const fenPerDay = redeemFenPerDay()
 
+  // 只有 processing 且有新版 out_bill_no 的提现才可能需要微信内确认。
+  // 前端只展示最新一笔，真正拉起前由 confirm-package 再查微信，避免使用过期 package。
+  const [pendingConfirmRow] = await db
+    .select({
+      outBillNo: withdrawalRequests.outBillNo,
+      amount: withdrawalRequests.amount,
+      state: withdrawalRequests.wxTransferState,
+      createdAt: withdrawalRequests.createdAt,
+    })
+    .from(withdrawalRequests)
+    .where(and(
+      eq(withdrawalRequests.partnerId, session.userId),
+      eq(withdrawalRequests.status, "processing"),
+      inArray(withdrawalRequests.wxTransferState, ["WAIT_USER_CONFIRM", "TRANSFERING"]),
+      sql`${withdrawalRequests.outBillNo} IS NOT NULL`,
+    ))
+    .orderBy(desc(withdrawalRequests.createdAt))
+    .limit(1)
+
   return NextResponse.json({
     inviteCode: promoter.inviteCode,
     hasWechat: !!promoter.wechatOpenid,
@@ -149,5 +168,13 @@ export async function GET() {
       fenPerDay,
       days: redeemDays(available, fenPerDay),
     },
+    pendingConfirm: pendingConfirmRow
+      ? {
+          outBillNo: pendingConfirmRow.outBillNo,
+          amount: pendingConfirmRow.amount,
+          state: pendingConfirmRow.state,
+          createdAt: pendingConfirmRow.createdAt,
+        }
+      : null,
   })
 }

@@ -8,6 +8,7 @@ import { WITHDRAW_MIN_FEN, fmtFen, withdrawProgress } from "@/lib/partner-rules"
 import { withdrawLimits, payoutMode } from "@/lib/payout/config"
 import { checkRateLimit } from "@/lib/rate-limit"
 import { pushNotice } from "@/lib/notices"
+import { newTransferOutBillNo } from "@/lib/wechat-pay"
 
 /**
  * 提现申请（**只落单，不直接打款**）。
@@ -155,7 +156,9 @@ export async function POST() {
   }
 
   const requestId = randomUUID()
+  // partnerTradeNo 仅供站内审计；新版微信 out_bill_no 禁止连字符，单独生成并持久化。
   const outBatchNo = `WD-${Date.now().toString(36).toUpperCase()}-${randomUUID().replace(/-/g, "").substring(0, 6).toUpperCase()}`
+  const outBillNo = newTransferOutBillNo()
 
   let payableFen = 0
   let offsetFen = 0
@@ -278,6 +281,7 @@ export async function POST() {
         partnerId: session.userId,
         wechatOpenid: promoter.wechatOpenid,
         partnerTradeNo: outBatchNo,
+        outBillNo,
         amount: payable,
         status: "pending",
         // handled_* 在 pending 单上表示「审核结论」，不是「到账核对」。

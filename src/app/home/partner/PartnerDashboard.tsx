@@ -49,6 +49,12 @@ interface DashboardData {
     fenPerDay: number
     days: number
   }
+  pendingConfirm?: {
+    outBillNo: string
+    amount: number
+    state: string | null
+    createdAt: string
+  } | null
 }
 
 interface Commission {
@@ -293,8 +299,58 @@ export default function PartnerDashboard() {
     }
   }
 
+  const [confirming, setConfirming] = useState(false)
+
+  async function handleConfirmTransfer() {
+    if (!data?.pendingConfirm) return
+    if (!/MicroMessenger/i.test(navigator.userAgent)) {
+      toast.info("请在微信内打开推广中心完成确认收款")
+      return
+    }
+    setConfirming(true)
+    try {
+      const res = await fetch("/api/partner/withdraw/confirm-package")
+      const payload = await res.json()
+      if (!res.ok) throw new Error(payload.error || "查询提现状态失败")
+      if (payload.state !== "WAIT_USER_CONFIRM" && payload.state !== "TRANSFERING") {
+        toast.info(payload.state === "SUCCESS" ? "这笔提现已到账" : `当前状态：${payload.state || "待更新"}`)
+        const refreshed = await fetch("/api/partner/dashboard").then((r) => r.json())
+        setData(refreshed)
+        return
+      }
+      if (!payload.packageInfo) {
+        toast.info(payload.message || "请从微信服务通知进入确认页面")
+        return
+      }
+      const invoke = () => {
+        const bridge = (window as Window & { WeixinJSBridge?: { invoke: (name: string, args: Record<string, string>, cb: (result: { err_msg?: string }) => void) => void } }).WeixinJSBridge
+        if (!bridge) {
+          toast.info("请在微信内重新打开本页后确认收款")
+          return
+        }
+        bridge.invoke("requestMerchantTransfer", {
+          mchId: payload.mchId,
+          appId: payload.appId,
+          package: payload.packageInfo,
+        }, (result) => {
+          if (result.err_msg === "requestMerchantTransfer:ok") {
+            toast.success("已发起确认，请等待微信完成到账")
+          } else {
+            toast.info(`微信确认未完成：${result.err_msg || "请稍后重试"}`)
+          }
+        })
+      }
+      if ((window as Window & { WeixinJSBridge?: unknown }).WeixinJSBridge) invoke()
+      else document.addEventListener("WeixinJSBridgeReady", invoke, { once: true })
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "确认收款失败")
+    } finally {
+      setConfirming(false)
+    }
+  }
+
   /**
-   * 用佣金兑换会员时长（不发钱，只加天数）。
+   * 用佣金兑换会员时长（不发钱、只加天数）。
    *
    * 这是提现之外的第二个出口：额度不够、或者用户更想要会员时用它。
    * 服务端把**全部**可提现佣金一次性换成天数，所以这里先让用户确认一次，
@@ -547,6 +603,23 @@ export default function PartnerDashboard() {
               · 有余额但低于通道下限（¥0.10）→ 说明是微信单笔最低，不是我们设的门槛
             只把一个灰按钮摆在那里，赚了 ¥14.9 的推广员只会得出"这是骗人的"。
           */}
+          {data.pendingConfirm && (
+            <div className="bg-amber-500/10 border border-amber-500/20 rounded-xl p-3 text-xs text-amber-300 leading-relaxed">
+              <div className="flex items-center justify-between gap-3">
+                <span>有一笔 {fmt(data.pendingConfirm.amount)} 提现待确认收款。</span>
+                <button
+                  type="button"
+                  onClick={handleConfirmTransfer}
+                  disabled={confirming}
+                  className="shrink-0 rounded-lg bg-amber-400 px-3 py-1.5 text-black font-medium disabled:opacity-50"
+                >
+                  {confirming ? "查询中…" : "确认收款"}
+                </button>
+              </div>
+              <p className="mt-1 text-amber-200/70">请在微信内打开本页完成确认；微信回调/查单确认后才会显示已到账。</p>
+            </div>
+          )}
+
           {data.debt > 0 && (
             <div className="bg-rose-500/10 border border-rose-500/20 rounded-xl p-3 text-xs text-rose-300 leading-relaxed">
               {progress.debtRemainingFen > 0 ? (
