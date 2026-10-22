@@ -289,9 +289,20 @@ export default function PartnerDashboard() {
       } else {
         toast.success(d.message || `提现已提交 ${fmt(d.amount ?? 0)}，1 个工作日内到账`)
       }
-      // Refresh dashboard
-      const refreshed = await fetch("/api/partner/dashboard").then((r) => r.json())
+      // 提现会同时改动三处数据，三个接口都得重新拉：
+      //   dashboard   —— 可提现余额（佣金行被占用后归零）
+      //   withdrawals —— 新落下的 pending 单。不重拉这一个，列表就一直停在进页面时的
+      //                  快照，用户刚提交完点「提现记录」看到的还是「暂无提现记录」
+      //   commissions —— 被占用的佣金行状态从 available 变成 withdrawn
+      // 之前只重拉了 dashboard，于是「提现成功、记录里却查不到」。
+      const [refreshed, withdrawalsRes, commissionsRes] = await Promise.all([
+        fetch("/api/partner/dashboard").then((r) => r.json()),
+        fetch("/api/partner/withdrawals").then((r) => r.json()).catch(() => null),
+        fetch("/api/partner/commissions").then((r) => r.json()).catch(() => null),
+      ])
       setData(refreshed)
+      if (withdrawalsRes) setWithdrawals(withdrawalsRes.data ?? [])
+      if (commissionsRes) setCommissions(commissionsRes.data ?? [])
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "提现失败")
     } finally {

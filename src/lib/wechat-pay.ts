@@ -751,12 +751,12 @@ export function getPlanDescription(plan: string): string {
 //
 // 与旧接口的三个关键差异（写代码时容易踩）：
 //   · out_bill_no 只允许**数字和大小写字母**（旧接口的 WD-xxx 带连字符不合法）；
-//   · 转账场景是必填的报备项（佣金报酬 = 1005），还要带两条固定明细；
+//   · 转账场景是必填的报备项（现金营销 = 1000），还要带两条固定明细；
 //   · 创建成功不等于到账：默认要用户在微信里点「确认收款」（24h 不确认系统
 //     关单退资金），package_info 只在 WAIT_USER_CONFIRM 状态返回。
 
-/** 佣金报酬场景的 transfer_scene_id（官方固定值，需在商户平台申请通过）。 */
-export const TRANSFER_SCENE_COMMISSION = "1005"
+/** 现金营销场景的 transfer_scene_id（商户平台已报备批准）。 */
+export const TRANSFER_SCENE_CASH_MARKETING = "1000"
 
 /** 回调通知路径：notify_url 不允许携带查询参数，只能靠路径区分业务。 */
 const TRANSFER_NOTIFY_PATH = "/api/wechat/transfer-notify"
@@ -827,8 +827,8 @@ export interface TransferBillQueryResult {
 /**
  * 构建「发起转账」请求体（纯函数，便于单测）。
  *
- * transfer_scene_report_infos 是佣金报酬（1005）场景的**固定两条**明细：
- * 「岗位类型」+「报酬说明」，每条 info_content ≤32 字符，顺序与取值官方写死。
+ * transfer_scene_report_infos 是现金营销（1000）场景的**固定两条**明细：
+ * 「活动名称」+「奖励说明」，每条 info_content ≤32 字符，顺序与取值官方写死。
  * 不传 user_name（收款人实名）：≥2000 元才强制，当前单笔上限远低于此；
  * 不传也意味着拿不到 API 电子回单（回单去商户平台手动下载）。
  */
@@ -837,15 +837,15 @@ export function buildTransferBillBody(params: CreateTransferBillParams): Record<
   return {
     appid: params.appId,
     out_bill_no: params.outBillNo,
-    transfer_scene_id: TRANSFER_SCENE_COMMISSION,
+    transfer_scene_id: TRANSFER_SCENE_CASH_MARKETING,
     openid: params.openid,
     transfer_amount: params.amount,
     transfer_remark: remark,
     notify_url: params.notifyUrl,
-    user_recv_perception: "劳务报酬",
+    user_recv_perception: "活动奖励",
     transfer_scene_report_infos: [
-      { info_type: "岗位类型", info_content: "推广合伙人" },
-      { info_type: "报酬说明", info_content: remark },
+      { info_type: "活动名称", info_content: "TypeNow 推广合伙人" },
+      { info_type: "奖励说明", info_content: remark },
     ],
   }
 }

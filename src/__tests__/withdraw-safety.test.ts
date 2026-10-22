@@ -85,40 +85,52 @@ describe("classifyTransferBatchStatus：受理 ≠ 到账", () => {
   })
 })
 
-describe("批量出款路由的接线（只写判定不接线等于没做）", () => {
-  const src = stripComments(read("src/app/api/internal/payout-batch/route.ts"))
+describe("出款接线（只写判定不接线等于没做）", () => {
+  // 单笔发起的逻辑抽到了 lib/payout/execute.ts：批量任务（cron 兜底）与管理员
+  // 「审核通过」（当场发起）共用同一份，避免两条资金路径各写一套判定。
+  const execute = stripComments(read("src/lib/payout/execute.ts"))
+  const batch = stripComments(read("src/app/api/internal/payout-batch/route.ts"))
+  const decision = stripComments(read("src/app/api/admin/withdrawals/[id]/decision/route.ts"))
 
-  it("只处理已审核（handled_by 非空）的 pending 单", () => {
-    expect(src).toContain('eq(withdrawalRequests.status, "pending")')
-    expect(src).toContain("isNotNull(withdrawalRequests.handledBy)")
+  it("批量任务只处理已审核（handled_by 非空）的 pending 单", () => {
+    expect(batch).toContain('eq(withdrawalRequests.status, "pending")')
+    expect(batch).toContain("isNotNull(withdrawalRequests.handledBy)")
+  })
+
+  it("审核通过与批量出款走同一个发起函数", () => {
+    expect(execute).toContain("export async function executePendingWithdrawal(")
+    expect(batch).toContain("executePendingWithdrawal(row)")
+    expect(decision).toContain("executePendingWithdrawal(full)")
   })
 
   it("用了 classifyTransferFailure", () => {
-    expect(src).toContain("classifyTransferFailure(e)")
+    expect(execute).toContain("classifyTransferFailure(e)")
   })
 
   it("新版商家转账按转账单状态判定，不把受理误记为到账", () => {
-    expect(src).toContain("createTransferBill(")
-    expect(src).toContain("classifyTransferBillState(bill.state)")
-    expect(src).toContain('status: "processing"')
-    expect(src).toContain("AWAITING_USER_CONFIRM_NOTICE")
-    expect(src).toContain("queryTransferBill(")
+    expect(execute).toContain("createTransferBill(")
+    expect(execute).toContain("classifyTransferBillState(bill.state)")
+    expect(execute).toContain('status: "processing"')
+    expect(execute).toContain("AWAITING_USER_CONFIRM_NOTICE")
+    // 查单收口留在批量任务里（它才是定时扫 processing 的那一方）
+    expect(batch).toContain("queryTransferBill(")
   })
 
   it("结果未知保持 processing，只有查单确认的终态才回滚", () => {
-    const uncertainIdx = src.indexOf('classifyTransferFailure(e) === "uncertain"')
-    const rollbackIdx = src.indexOf("rollbackWithdrawal(", uncertainIdx)
+    const uncertainIdx = execute.indexOf('classifyTransferFailure(e) === "uncertain"')
+    const rollbackIdx = execute.indexOf("rollbackWithdrawal(", uncertainIdx)
     expect(uncertainIdx).toBeGreaterThan(-1)
     expect(rollbackIdx).toBeGreaterThan(uncertainIdx)
-    const uncertainBlock = src.slice(uncertainIdx, rollbackIdx)
-    expect(uncertainBlock).toContain("uncertain++")
+    const uncertainBlock = execute.slice(uncertainIdx, rollbackIdx)
     expect(uncertainBlock).toContain("UNCERTAIN_WITHDRAW_REASON")
     expect(uncertainBlock).not.toContain('status: "failed"')
   })
 
   it("默认模式（review）不调微信接口", () => {
-    expect(src).toContain('if (mode !== "wechat")')
-    expect(src).toContain("skipped")
+    expect(batch).toContain('if (mode !== "wechat")')
+    expect(batch).toContain("skipped")
+    // 审核路由同理：review 模式下只签字，不发起转账
+    expect(decision).toContain('payoutMode() !== "wechat"')
   })
 })
 

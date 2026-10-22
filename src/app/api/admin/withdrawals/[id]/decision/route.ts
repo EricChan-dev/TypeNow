@@ -6,6 +6,9 @@ import { requireAdmin } from "@/lib/admin-auth"
 import { affectedRows } from "@/lib/db/affected-rows"
 import { pushNotice } from "@/lib/notices"
 import { fmtFen } from "@/lib/partner-rules"
+import { payoutMode } from "@/lib/payout/config"
+import { executePendingWithdrawal, transferConfig } from "@/lib/payout/execute"
+import { isWeChatPayConfigured } from "@/lib/wechat-pay"
 import { parseClaimedCommissionIds } from "@/lib/withdraw-safety"
 
 /**
@@ -172,6 +175,42 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     }
     console.error("[Admin/Withdrawals] 审核更新失败:", e)
     return NextResponse.json({ error: "操作失败，请稍后重试" }, { status: 500 })
+  }
+
+  // 审核通过 = **当场发起微信转账**（`PAYOUT_MODE=wechat` 且微信已配置时）。
+  //
+  // 为什么放在这里、而不是只留给 10:30 的批量任务：管理员点「审核通过」就是他对
+  // 这一笔的最终放行，让人再等最多一天才出款没有道理；批量任务改成兜底。两处调用
+  // 的是同一个 `executePendingWithdrawal`，判定/回滚完全一致。
+  //
+  // `review` 模式（默认）保持原语义：只签字，钱由人线下转、`mark_paid` 收口 ——
+  // 商户转账权限没开通时直接调接口只会拿到 403，还会把单子卡进 processing。
+  if (action === "approve") {
+    if (payoutMode() !== "wechat") {
+      return NextResponse.json({ ok: true, action, payout: { result: "manual", reason: "review_mode" } })
+    }
+    if (!isWeChatPayConfigured() || !transferConfig()) {
+      return NextResponse.json({ ok: true, action, payout: { result: "manual", reason: "wechat_not_configured" } })
+    }
+
+    const [full] = await database
+      .select({
+        id: withdrawalRequests.id,
+        partnerId: withdrawalRequests.partnerId,
+        amount: withdrawalRequests.amount,
+        openid: withdrawalRequests.wechatOpenid,
+        outBillNo: withdrawalRequests.outBillNo,
+        claimedCommissionIds: withdrawalRequests.claimedCommissionIds,
+      })
+      .from(withdrawalRequests)
+      .where(eq(withdrawalRequests.id, id))
+      .limit(1)
+    if (!full) {
+      return NextResponse.json({ ok: true, action, payout: { result: "uncertain", error: "row_missing" } })
+    }
+
+    const outcome = await executePendingWithdrawal(full)
+    return NextResponse.json({ ok: true, action, payout: outcome })
   }
 
   if (action === "mark_paid") {

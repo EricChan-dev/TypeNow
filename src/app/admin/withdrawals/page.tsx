@@ -184,14 +184,25 @@ export default function WithdrawalsList() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action, note }),
       })
-      const d = (await res.json().catch(() => ({}))) as { error?: string }
+      const d = (await res.json().catch(() => ({}))) as { error?: string; payout?: { result?: string } }
       if (!res.ok) {
         messageApi.error(d.error || "操作失败，请刷新后重试")
         return
       }
-      messageApi.success(
-        action === "approve" ? "已通过审核，等待出款" : action === "mark_paid" ? "已标记为已打款" : "已驳回，佣金已退回",
-      )
+      // 审核通过现在会在服务端**当场发起微信转账**（PAYOUT_MODE=wechat），
+      // 所以成功提示必须按实际结果说，不能一律「等待出款」——
+      // 对方还没确认收款时钱并没有到账，谎报比不说更糟。
+      if (action === "approve") {
+        const result = d.payout?.result
+        if (result === "paid") messageApi.success("审核通过，微信转账已到账")
+        else if (result === "awaiting") messageApi.success("审核通过，已发起转账，等待对方在微信中确认收款")
+        else if (result === "failed") messageApi.error("审核通过但转账失败，金额已退回可提现，详见单据")
+        else if (result === "uncertain") messageApi.warning("审核通过，转账结果待确认，单据已置为处理中，等查单收口")
+        else if (result === "no_openid") messageApi.warning("审核通过，但该用户没有微信 openid，无法自动转账，请线下打款后点「标记已打款」")
+        else messageApi.success("已通过审核，等待出款")
+      } else {
+        messageApi.success(action === "mark_paid" ? "已标记为已打款" : "已驳回，佣金已退回")
+      }
       invalidate({ resource: "withdrawals", invalidates: ["list"] })
     } catch (e) {
       messageApi.error(e instanceof Error ? e.message : "操作失败")

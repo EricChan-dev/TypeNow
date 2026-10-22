@@ -225,13 +225,14 @@ describe("退款回扣：从欠款到提现抵扣", () => {
   it("提现时先抵扣、只打 payable，失败回滚要把抵扣也撤掉", () => {
     const route = stripComments(read("src/app/api/partner/withdraw/route.ts"))
     const decision = stripComments(read("src/app/api/admin/withdrawals/[id]/decision/route.ts"))
-    const batch = stripComments(read("src/app/api/internal/payout-batch/route.ts"))
+    // 出款失败的回滚在 lib/payout/execute.ts（批量任务与「审核通过当场出款」共用）
+    const execute = stripComments(read("src/lib/payout/execute.ts"))
     expect(route).toContain("withdrawProgress(availableFen, debtTotal)")
     expect(route).toContain("amount: payable")
     // 失败回滚：佣金退回 available 的同时，欠款必须回到未抵扣。
-    // 回滚路径有两条：后台驳回（decision）与批量出款明确失败（batch）。
+    // 回滚路径有两条：后台驳回（decision）与出款明确失败（execute）。
     expect(decision).toMatch(/settledAt: null, settledWithdrawalId: null/)
-    expect(batch).toMatch(/settledAt: null, settledWithdrawalId: null/)
+    expect(execute).toMatch(/settledAt: null, settledWithdrawalId: null/)
     expect(route).toContain('code: "debt_offset"')
   })
 

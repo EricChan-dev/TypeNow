@@ -16,7 +16,7 @@ describe("新版商家转账单", () => {
     expect(value).toMatch(/^[A-Za-z0-9]{1,32}$/)
   })
 
-  it("构建佣金报酬场景的固定报备字段", () => {
+  it("构建现金营销场景的固定报备字段", () => {
     const body = buildTransferBillBody({
       appId: "wx123",
       outBillNo: "WDABC123",
@@ -28,13 +28,14 @@ describe("新版商家转账单", () => {
     expect(body).toMatchObject({
       appid: "wx123",
       out_bill_no: "WDABC123",
-      transfer_scene_id: "1005",
+      transfer_scene_id: "1000",
       transfer_amount: 10,
       transfer_remark: "推广佣金提现",
+      user_recv_perception: "活动奖励",
     })
     expect(body.transfer_scene_report_infos).toEqual([
-      { info_type: "岗位类型", info_content: "推广合伙人" },
-      { info_type: "报酬说明", info_content: "推广佣金提现" },
+      { info_type: "活动名称", info_content: "TypeNow 推广合伙人" },
+      { info_type: "奖励说明", info_content: "推广佣金提现" },
     ])
   })
 

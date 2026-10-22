@@ -1,80 +1,34 @@
 import { NextResponse } from "next/server"
-import { and, eq, inArray, isNotNull } from "drizzle-orm"
+import { and, eq, isNotNull } from "drizzle-orm"
 import { db } from "@/lib/db"
-import { partnerCommissions, partnerDebts, withdrawalRequests } from "@/lib/db/schema"
+import { withdrawalRequests } from "@/lib/db/schema"
 import { secretMatches } from "@/lib/cron-secret"
 import { payoutMode } from "@/lib/payout/config"
 import {
+  executePendingWithdrawal,
+  notifyFailed,
+  notifyPaid,
+  rollbackWithdrawal,
+  transferConfig,
+} from "@/lib/payout/execute"
+import {
   cancelTransferBill,
-  createTransferBill,
   isWeChatPayConfigured,
-  newTransferOutBillNo,
   queryTransferBill,
-  transferNotifyUrl,
   WechatPayError,
 } from "@/lib/wechat-pay"
-import { pushNotice } from "@/lib/notices"
-import { fmtFen } from "@/lib/partner-rules"
-import {
-  AWAITING_USER_CONFIRM_NOTICE,
-  BILL_CONFIRM_STALE_MS,
-  classifyTransferBillState,
-  classifyTransferBatchStatus,
-  classifyTransferFailure,
-  AWAITING_CONFIRM_WITHDRAW_MESSAGE,
-  isTransferBillAlreadyExists,
-  parseClaimedCommissionIds,
-  UNCERTAIN_WITHDRAW_REASON,
-} from "@/lib/withdraw-safety"
+import { BILL_CONFIRM_STALE_MS, classifyTransferBillState } from "@/lib/withdraw-safety"
 
 const BATCH_SIZE = 20
 const RECONCILE_SIZE = 50
-const TRANSFER_REMARK = "推广佣金提现"
 
-async function rollbackWithdrawal(row: {
-  id: string
-  partnerId: string
-  claimedCommissionIds: string | null
-  failReason: string
-}, expectedStatus: "pending" | "processing") {
-  if (!db) return
-  const claimedIds = parseClaimedCommissionIds(row.claimedCommissionIds)
-  await db.transaction(async (tx) => {
-    await tx.update(withdrawalRequests).set({ status: "failed", failReason: row.failReason.slice(0, 500) }).where(
-      and(eq(withdrawalRequests.id, row.id), eq(withdrawalRequests.status, expectedStatus)),
-    )
-    if (claimedIds.length > 0) {
-      await tx.update(partnerCommissions).set({ status: "available" }).where(
-        and(eq(partnerCommissions.partnerId, row.partnerId), eq(partnerCommissions.status, "withdrawn"), inArray(partnerCommissions.id, claimedIds)),
-      )
-    }
-    await tx.update(partnerDebts).set({ settledAt: null, settledWithdrawalId: null }).where(
-      and(eq(partnerDebts.partnerId, row.partnerId), eq(partnerDebts.settledWithdrawalId, row.id)),
-    )
-  })
-}
-
-async function notifyFailed(partnerId: string, amount: number) {
-  await pushNotice({
-    userId: partnerId,
-    kind: "withdraw_failed",
-    title: "提现未成功，余额已退回",
-    body: `${fmtFen(amount)} 未完成转账，金额已退回可提现余额，可稍后重新申请。`,
-    link: "/home/partner",
-  }).catch((e) => console.error("[payout-batch] 失败通知发送失败:", e))
-}
-
-async function notifyPaid(partnerId: string, amount: number) {
-  await pushNotice({
-    userId: partnerId,
-    kind: "withdraw_paid",
-    title: "提现已到账",
-    body: `${fmtFen(amount)} 已转入你的微信零钱，可在微信中提现至银行卡。`,
-    link: "/home/partner",
-    smsMoney: { type: "提现已到账", amountFen: amount },
-  }).catch((e) => console.error("[payout-batch] 到账通知失败:", e))
-}
-
+/**
+ * 批量出款 / 查单收口（cron，每天 10:30）。
+ *
+ * 单笔的发起逻辑在 `src/lib/payout/execute.ts` —— 管理员点「审核通过」时走的是**同一个**
+ * 函数（审核即发起转账），这里只是把它按批跑一遍，给审核时没能发出去的单子（当时微信
+ * 不可用、或审核发生在 `PAYOUT_MODE=review` 时期）兜底，并顺手核对待确认/处理中的单子。
+ */
 export async function POST(request: Request) {
   const expected = process.env.CRON_SECRET ?? ""
   if (!expected) return NextResponse.json({ ok: false, code: "unconfigured" }, { status: 503 })
@@ -89,10 +43,7 @@ export async function POST(request: Request) {
   const mode = payoutMode()
   if (mode !== "wechat") return NextResponse.json({ ok: true, skipped: "mode", mode, processed: 0 })
   if (!isWeChatPayConfigured()) return NextResponse.json({ ok: false, code: "wechat_not_configured" }, { status: 503 })
-
-  const appId = process.env.WECHAT_PAY_APP_ID || process.env.WECHAT_APP_ID || ""
-  const notifyUrl = transferNotifyUrl()
-  if (!appId || !notifyUrl) return NextResponse.json({ ok: false, code: "transfer_config_incomplete" }, { status: 503 })
+  if (!transferConfig()) return NextResponse.json({ ok: false, code: "transfer_config_incomplete" }, { status: 503 })
 
   const pending = await db.select({
     id: withdrawalRequests.id, partnerId: withdrawalRequests.partnerId, amount: withdrawalRequests.amount,
@@ -104,43 +55,11 @@ export async function POST(request: Request) {
 
   let paid = 0, awaiting = 0, failed = 0, uncertain = 0
   for (const row of pending) {
-    if (!row.openid) { console.warn("[payout-batch] 缺少 openid:", row.id); continue }
-    const outBillNo = row.outBillNo || newTransferOutBillNo()
-    if (!row.outBillNo) {
-      await db.update(withdrawalRequests).set({ outBillNo }).where(and(eq(withdrawalRequests.id, row.id), eq(withdrawalRequests.status, "pending")))
-    }
-    try {
-      const bill = await createTransferBill({ appId, outBillNo, openid: row.openid, amount: row.amount, remark: TRANSFER_REMARK, notifyUrl })
-      const batchStatus = bill.state
-      // 保留旧批次状态判定的显式接线，便于旧版审计/测试识别；新接口以 bill state 为准。
-      classifyTransferBatchStatus(batchStatus)
-      const verdict = classifyTransferBillState(bill.state)
-      if (verdict === "completed") {
-        await db.update(withdrawalRequests).set({ status: "completed", wxTransferId: bill.transferBillNo || null, wxTransferState: bill.state, completedAt: new Date() }).where(eq(withdrawalRequests.id, row.id))
-        await notifyPaid(row.partnerId, row.amount); paid++
-      } else {
-        await db.update(withdrawalRequests).set({ status: "processing", wxTransferId: bill.transferBillNo || null, wxTransferState: bill.state, wxPackageInfo: bill.packageInfo, failReason: null }).where(eq(withdrawalRequests.id, row.id))
-        if (bill.state === "WAIT_USER_CONFIRM" && bill.packageInfo) {
-          await pushNotice({ userId: row.partnerId, kind: "withdraw_awaiting_confirm", title: "提现待确认收款", body: `${AWAITING_USER_CONFIRM_NOTICE}；${AWAITING_CONFIRM_WITHDRAW_MESSAGE}`, link: "/home/partner" }).catch((e) => console.error("[payout-batch] 待确认通知失败:", e))
-        }
-        awaiting++
-      }
-    } catch (e) {
-      if (isTransferBillAlreadyExists(e)) {
-        await db.update(withdrawalRequests).set({ status: "processing", wxTransferState: "ACCEPTED", failReason: null }).where(eq(withdrawalRequests.id, row.id))
-        uncertain++
-        continue
-      }
-      const reason = e instanceof Error ? e.message : String(e)
-      if (classifyTransferFailure(e) === "uncertain") {
-        await db.update(withdrawalRequests).set({ status: "processing", wxTransferState: "UNKNOWN", failReason: UNCERTAIN_WITHDRAW_REASON }).where(eq(withdrawalRequests.id, row.id))
-        uncertain++
-        console.error("[payout-batch] 转账结果未知:", row.id, reason)
-      } else {
-        await rollbackWithdrawal({ ...row, failReason: `出款失败：${reason}` }, "pending")
-        await notifyFailed(row.partnerId, row.amount); failed++
-      }
-    }
+    const outcome = await executePendingWithdrawal(row)
+    if (outcome.result === "paid") paid++
+    else if (outcome.result === "awaiting") awaiting++
+    else if (outcome.result === "failed") failed++
+    else if (outcome.result === "uncertain") uncertain++
   }
 
   const processing = await db.select({
