@@ -176,6 +176,7 @@ ssh typenow-prod "su - admin -c '/home/admin/TypeNow/deploy.sh'"
 | 练习页优化差距、阶段规划、已拍板决策 | [docs/practice-page-alignment-matrix.md](docs/practice-page-alignment-matrix.md)（本地留存，不入库） |
 | 页面级设计稿 | [docs/pages/](docs/pages/)、[specs/](specs/)（本地留存，不入库） |
 | 技术架构 | [docs/architecture.md](docs/architecture.md) |
+| 推广佣金：提现审核、兑换会员、额度与出款流程 | [docs/partner-payout-2026-10.md](docs/partner-payout-2026-10.md) |
 | 生产服务器运维（SWAS 拓扑、防火墙 `/0` 陷阱、SSH 隧道、MySQL 账号、排查手册） | [docs/ops-server-notes.md](docs/ops-server-notes.md)（本地留存，不入库） |
 | 市场与定价策略 | [docs/strategy.md](docs/strategy.md)（本地留存，不入库） |
 | 还没做的事 / 需要人工介入的事 | [docs/TODO.md](docs/TODO.md)（本地留存，不入库） |
