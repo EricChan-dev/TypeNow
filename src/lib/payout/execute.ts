@@ -117,6 +117,69 @@ export async function notifyFailed(partnerId: string, amount: number) {
 
 const WITHDRAW_PAID_TEMPLATE_ID = "j6sGztv7HT5lTTA_1aHwe2O9tVXwKNviSbROvS_FfEg"
 
+/**
+ * 「提现审核通知」模板（模板编号 42935，推广奖励提现场景）。
+ *
+ * 字段：单号 {{character_string2}}、提现金额 {{amount6}}、跳转文案「点击查看详情」。
+ * 模板消息的 `url` 必须是绝对地址 —— 之前「提现成功」那条传的是 `/home/partner`，
+ * 微信侧不一定能正确跳转，这里统一走 siteUrl()。
+ */
+const WITHDRAW_CONFIRM_TEMPLATE_ID =
+  process.env.WECHAT_OA_TEMPLATE_WITHDRAW_CONFIRM || "YZ0KYLLZFIUU1AEGGZNw3cO5go-4qJjKuFbtRoADeZw"
+
+/** 站点绝对地址（模板消息跳转必须是完整 URL）。 */
+function siteUrl(): string {
+  const raw =
+    process.env.SITE_URL ??
+    process.env.NEXT_PUBLIC_SITE_URL ??
+    "https://typenow.cn"
+  return raw.replace(/\/$/, "")
+}
+
+/**
+ * 取「能收公众号模板消息」的 openid。
+ *
+ * 模板消息只能用公众号 appid 下的 openid；登录可能来自另一个 appid
+ * （users.wechat_openid_appid 会记录来源），跨 appid 发必然 40003/43004。
+ */
+async function oaOpenid(partnerId: string): Promise<string | null> {
+  if (!db) return null
+  const oaAppId = process.env.WECHAT_OA_APP_ID
+  if (!oaAppId) return null
+  const [user] = await db
+    .select({ openid: users.wechatOpenid, appId: users.wechatOpenidAppId })
+    .from(users)
+    .where(eq(users.id, partnerId))
+    .limit(1)
+  if (!user?.openid || user.appId !== oaAppId) return null
+  return user.openid
+}
+
+/**
+ * 转账进入「待用户确认收款」时，推一条公众号模板消息。
+ *
+ * 为什么需要：只靠站内黄条，用户必须自己想起来打开推广中心；点模板消息可以直接
+ * 进确认页（URL 带 ?confirm=1，前端会自动拉起微信确认收款页）。
+ * 发送失败不影响出款 —— 模板消息只是触达手段，授权/确认状态仍以查单与回调为准。
+ */
+export async function notifyAwaitingConfirm(
+  partnerId: string,
+  amount: number,
+  outBillNo: string,
+): Promise<void> {
+  const openid = await oaOpenid(partnerId)
+  if (!openid) return
+  await sendOATemplateMessage(
+    openid,
+    WITHDRAW_CONFIRM_TEMPLATE_ID,
+    {
+      character_string2: outBillNo.slice(0, 32),
+      amount6: `${(amount / 100).toFixed(2)}元`,
+    },
+    `${siteUrl()}/home/partner?confirm=1`,
+  ).catch((e) => console.error("[payout] 待确认收款模板消息发送失败:", e))
+}
+
 export async function notifyPaid(partnerId: string, amount: number) {
   const body = `${fmtFen(amount)} 已转入你的微信零钱，可在微信中提现至银行卡。`
   await pushNotice({
@@ -129,20 +192,14 @@ export async function notifyPaid(partnerId: string, amount: number) {
   }).catch((e) => console.error("[payout] 到账通知失败:", e))
 
   // 仅接入已提供的「提现成功」模板；发送失败不影响出款结果。
-  if (db && process.env.WECHAT_OA_APP_ID === (process.env.WECHAT_PAY_APP_ID || process.env.WECHAT_APP_ID)) {
-    const [user] = await db
-      .select({ openid: users.wechatOpenid, appId: users.wechatOpenidAppId })
-      .from(users)
-      .where(eq(users.id, partnerId))
-      .limit(1)
-    if (user?.openid && user.appId === process.env.WECHAT_OA_APP_ID) {
-      await sendOATemplateMessage(user.openid, WITHDRAW_PAID_TEMPLATE_ID, {
-        first: "提现成功通知",
-        keyword1: fmtFen(amount),
-        keyword2: "微信支付",
-        remark: "款项已到账，请在微信中查看。",
-      }, "/home/partner").catch((e) => console.error("[payout] 微信提现成功模板发送失败:", e))
-    }
+  const openid = await oaOpenid(partnerId)
+  if (openid) {
+    await sendOATemplateMessage(openid, WITHDRAW_PAID_TEMPLATE_ID, {
+      first: "提现成功通知",
+      keyword1: fmtFen(amount),
+      keyword2: "微信支付",
+      remark: "款项已到账，请在微信中查看。",
+    }, `${siteUrl()}/home/partner`).catch((e) => console.error("[payout] 微信提现成功模板发送失败:", e))
   }
 }
 
@@ -215,6 +272,10 @@ export async function executePendingWithdrawal(row: PendingWithdrawalRow): Promi
         body: `${AWAITING_USER_CONFIRM_NOTICE}；${AWAITING_CONFIRM_WITHDRAW_MESSAGE}`,
         link: "/home/partner",
       }).catch((e) => console.error("[payout] 待确认通知失败:", e))
+
+      // 公众号模板消息：点一下直接进推广中心，前端带 ?confirm=1 会自动拉起确认页。
+      // 比让用户自己想起来打开网站少两步。
+      await notifyAwaitingConfirm(row.partnerId, row.amount, outBillNo)
     }
     return { result: "awaiting", state: bill.state, packageInfo: bill.packageInfo ?? null }
   } catch (e) {

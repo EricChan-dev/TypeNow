@@ -127,6 +127,8 @@ export default function PartnerDashboard() {
   // 记录「上一次自动填入」的值：用户没改过它时，余额变化后允许覆盖；
   // 用户手改过就绝不覆盖（否则填到一半的金额被刷掉，比不预填更糟）。
   const autoAmountRef = useRef("")
+  // 从「提现待确认」模板消息跳进来时（?confirm=1），只自动拉起一次确认页
+  const autoConfirmRef = useRef(false)
   const [redeeming, setRedeeming] = useState(false)
   // 提现记录里展开看打款详情的那一条（微信转账单号 / 到账时间 / 人工核对）
   const [openWithdrawal, setOpenWithdrawal] = useState<string | null>(null)
@@ -137,7 +139,7 @@ export default function PartnerDashboard() {
   useEffect(() => {
     fetch("/api/partner/dashboard")
       .then((r) => r.json())
-      .then((d) => setData(d))
+      .then((d) => applyDashboard(d))
       .catch(() => toast.error("加载数据失败"))
 
     fetch("/api/partner/commissions")
@@ -156,31 +158,34 @@ export default function PartnerDashboard() {
   }, [])
 
   /**
-   * 提现金额预填：把「本次最多能提」直接写进输入框。
+   * 收下看板数据，并顺手把「本次最多能提」预填到金额框。
    *
-   * 为什么要预填：之前输入框只有 placeholder，旁边还写着「最低 ¥10.00」，
-   * 用户（包括我们自己）就会顺手填 10 元 —— 但佣金是整笔占用的，只有一笔
-   * ¥17.40 时填 10 会直接报「不够整笔提取」。预填 + 「全部」按钮从源头上
-   * 避免这个误用。
+   * 为什么要预填：输入框旁边原来写着「最低 ¥10.00」，用户（包括我们自己）就会
+   * 顺手填 10 元 —— 但佣金是整笔占用的，只有一笔 ¥17.40 时填 10 会直接报
+   * 「不够整笔提取」。预填 + 「全部」按钮从源头避免这个误用。
    *
    * 只在用户没改过金额时覆盖（autoAmountRef 记住上一次自动值）：
    * 用户手填的数字不能被余额刷新冲掉。
+   *
+   * 刻意不写成 useEffect：在 effect 里同步 setState 会触发
+   * react-hooks/set-state-in-effect（React Compiler 会拒绝优化），而这里本来
+   * 就只在数据落地的回调里执行一次，放进同一个函数更直白。
    */
-  useEffect(() => {
-    if (!data) return
-    const p = withdrawProgress(data.available, data.debt)
+  function applyDashboard(d: DashboardData) {
+    setData(d)
+    const p = withdrawProgress(d.available ?? 0, d.debt ?? 0)
     const max = Math.max(
       0,
       Math.min(
         p.payableFen,
-        data.limits?.maxFen ?? p.payableFen,
-        data.limits?.remainingTodayFen ?? p.payableFen,
+        d.limits?.maxFen ?? p.payableFen,
+        d.limits?.remainingTodayFen ?? p.payableFen,
       ),
     )
     const text = max >= WITHDRAW_MIN_FEN ? (max / 100).toFixed(2) : ""
     setWithdrawAmount((prev) => (prev === "" || prev === autoAmountRef.current ? text : prev))
     autoAmountRef.current = text
-  }, [data])
+  }
 
   const inviteLink = data?.inviteCode
     ? `${typeof window !== "undefined" ? window.location.origin : ""}/ref/${data.inviteCode}`
@@ -324,7 +329,7 @@ export default function PartnerDashboard() {
         fetch("/api/partner/withdrawals").then((r) => r.json()).catch(() => null),
         fetch("/api/partner/commissions").then((r) => r.json()).catch(() => null),
       ])
-      setData(refreshed)
+      applyDashboard(refreshed)
       if (withdrawalsRes) setWithdrawals(withdrawalsRes.data ?? [])
       if (commissionsRes) setCommissions(commissionsRes.data ?? [])
       // 提交成功后清空：余额已被占用，留着旧数字会让人以为还能再提一次。
@@ -354,7 +359,7 @@ export default function PartnerDashboard() {
       if (payload.state !== "WAIT_USER_CONFIRM" && payload.state !== "TRANSFERING") {
         toast.info(payload.state === "SUCCESS" ? "这笔提现已到账" : `当前状态：${payload.state || "待更新"}`)
         const refreshed = await fetch("/api/partner/dashboard").then((r) => r.json())
-        setData(refreshed)
+        applyDashboard(refreshed)
         return
       }
       if (!payload.packageInfo) {
@@ -409,13 +414,35 @@ export default function PartnerDashboard() {
       if (!res.ok) throw new Error(d.error || "兑换失败")
       toast.success(`已兑换 ${d.days} 天会员`)
       const refreshed = await fetch("/api/partner/dashboard").then((r) => r.json())
-      setData(refreshed)
+      applyDashboard(refreshed)
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "兑换失败")
     } finally {
       setRedeeming(false)
     }
   }
+
+  /**
+   * 从公众号模板消息进来时自动拉起确认收款页。
+   *
+   * 模板消息的跳转地址是 `/home/partner?confirm=1`：用户点消息 → 落到推广中心 →
+   * 这里自动查一次包并调起微信确认页，少一次「找到黄色提示再点按钮」。
+   * 只自动触发一次；失败就回落到页面上的手动按钮，不反复弹。
+   */
+  useEffect(() => {
+    if (autoConfirmRef.current) return
+    if (!data?.pendingConfirm) return
+    if (typeof window === "undefined") return
+    if (new URLSearchParams(window.location.search).get("confirm") !== "1") return
+    autoConfirmRef.current = true
+    // 微任务里再调：effect 内同步 setState 会触发
+    // react-hooks/set-state-in-effect（handleConfirmTransfer 一进来就 setConfirming）。
+    queueMicrotask(() => {
+      void handleConfirmTransfer()
+    })
+    // handleConfirmTransfer 是稳定的页面内函数，只依赖 data.pendingConfirm 是否出现
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data])
 
   if (!data) {
     return (
