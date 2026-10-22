@@ -56,9 +56,31 @@ export function CheckoutModal({ plan, onClose, onSuccess }: CheckoutModalProps) 
         }
         const invoke = () => {
           const bridge = (window as Window & { WeixinJSBridge?: { invoke: (name: string, args: unknown, cb: (result: { err_msg?: string }) => void) => void } }).WeixinJSBridge
-          if (!bridge) throw new Error("微信支付环境未就绪，请刷新后重试")
+          if (!bridge) {
+            setErrorMsg("微信支付环境未就绪，请刷新页面后重试")
+            return
+          }
           bridge.invoke("getBrandWCPayRequest", payment, (result) => {
-            if (result.err_msg && !result.err_msg.includes(":ok")) throw new Error("微信支付未完成")
+            const errMsg = result?.err_msg ?? ""
+            if (errMsg.includes(":ok")) return
+            // 取消是用户主动行为，不该当成故障刷屏；其余失败必须留下可诊断的原文。
+            // 微信只给一句 get_brand_wcpay_request:fail，真正原因（授权目录、
+            // 商户产品未开通、签名）都藏在商户平台，只能靠这句原文 + 单号去对。
+            if (errMsg.includes(":cancel")) {
+              setErrorMsg("已取消支付")
+              return
+            }
+            setErrorMsg(`微信支付未完成（${errMsg || "无错误信息"}），请重试或联系客服`)
+            void fetch("/api/client-error", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                message: `JSAPI 支付失败 ${errMsg} out_trade_no=${data.out_trade_no}`,
+                name: "WechatJsapi",
+                source: "client",
+                url: window.location.href,
+              }),
+            }).catch(() => {})
           })
         }
         if ((window as Window & { WeixinJSBridge?: unknown }).WeixinJSBridge) invoke()
@@ -149,7 +171,9 @@ export function CheckoutModal({ plan, onClose, onSuccess }: CheckoutModalProps) 
             订阅 {planName}
           </h3>
           <p className="text-sm text-muted-foreground mt-1">
-            请使用微信扫描二维码完成支付
+            {paymentChannel === "jsapi" && step !== "loading"
+              ? "请在微信收银台完成支付"
+              : "请使用微信扫描二维码完成支付"}
           </p>
         </div>
 
@@ -162,9 +186,23 @@ export function CheckoutModal({ plan, onClose, onSuccess }: CheckoutModalProps) 
           )}
 
           {step === "ready" && paymentChannel === "jsapi" && (
-            <div className="h-[220px] w-[220px] rounded-xl bg-success/10 border-2 border-success/30 flex flex-col items-center justify-center gap-3 px-6 text-center">
-              <span className="text-sm font-semibold text-foreground">已调起微信支付</span>
-              <span className="text-xs text-muted-foreground">请在微信收银台完成支付</span>
+            <div className={`h-[220px] w-[220px] rounded-xl border-2 flex flex-col items-center justify-center gap-3 px-6 text-center ${
+              errorMsg ? "bg-destructive/10 border-destructive/30" : "bg-success/10 border-success/30"
+            }`}>
+              <span className="text-sm font-semibold text-foreground">
+                {errorMsg ? "支付未完成" : "已调起微信支付"}
+              </span>
+              <span className="text-xs text-muted-foreground">
+                {errorMsg || "请在微信收银台完成支付"}
+              </span>
+              {errorMsg && (
+                <button
+                  onClick={() => { setErrorMsg(""); void createOrder() }}
+                  className="mt-1 rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground"
+                >
+                  重新支付
+                </button>
+              )}
             </div>
           )}
 
