@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
-import { partnerCommissions, partnerDebts, users } from "@/lib/db/schema"
+import { partnerCommissions, partnerDebts, users, withdrawalRequests } from "@/lib/db/schema"
 import { getSession } from "@/lib/auth/session"
-import { eq, and, lte, sum, count, isNull, isNotNull, ne } from "drizzle-orm"
+import { eq, and, lte, sum, count, isNull, ne, inArray, sql } from "drizzle-orm"
+import { limitsView, withdrawLimits } from "@/lib/payout/config"
+import { redeemDays, redeemFenPerDay } from "@/lib/payout/redeem"
 
 export async function GET() {
   if (!db) return NextResponse.json({ error: "服务未配置" }, { status: 500 })
@@ -104,6 +106,32 @@ export async function GET() {
     .where(and(eq(partnerDebts.partnerId, session.userId), isNull(partnerDebts.settledAt)))
   const debt = Number(debtRow?.total ?? 0)
 
+  /**
+   * 今日已提交的提现（pending / processing / completed）。
+   *
+   * 单日额度是"按自然日累计"的，所以必须把 pending 也算进去：否则用户提交完
+   * 一笔 pending，当天还能再提第二笔，等批量出款时两笔一起撞微信的日限额。
+   * 统计口径必须与 api/partner/withdraw 事务里的那段 SQL 完全一致。
+   */
+  const [todayRow] = await db
+    .select({ total: sum(withdrawalRequests.amount) })
+    .from(withdrawalRequests)
+    .where(
+      and(
+        eq(withdrawalRequests.partnerId, session.userId),
+        inArray(withdrawalRequests.status, ["pending", "processing", "completed"]),
+        sql`DATE(${withdrawalRequests.createdAt}) = CURDATE()`,
+      ),
+    )
+  const todayFen = Number(todayRow?.total ?? 0)
+  const limits = withdrawLimits()
+
+  /**
+   * 佣金兑换会员：不发钱、只加天数，是提现之外的第二个出口。
+   * 换算比率来自 env（默认 60 分/天），前端只负责展示能换几天。
+   */
+  const fenPerDay = redeemFenPerDay()
+
   return NextResponse.json({
     inviteCode: promoter.inviteCode,
     hasWechat: !!promoter.wechatOpenid,
@@ -113,5 +141,13 @@ export async function GET() {
     debt,
     referredCount: referredCount.cnt,
     paidCount: distinctPaid.length,
+    // 提现额度：前端据此展示"本次最多能提多少"，不再用全量余额去点一个会被拒的按钮
+    limits: limitsView(limits.dailyMaxFen - todayFen),
+    todayFeeFen: todayFen,
+    // 兑换会员：能换几天 + 每日单价（分），0 天表示余额还不够 1 天
+    redeem: {
+      fenPerDay,
+      days: redeemDays(available, fenPerDay),
+    },
   })
 }

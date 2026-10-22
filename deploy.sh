@@ -230,11 +230,16 @@ CRON_LOG="/home/admin/TypeNow/lifecycle-scan.log"
 SWEEP_MARK="# typenow-order-sweep"
 SWEEP_URL="https://typenow.cn/api/internal/order-sweep"
 SWEEP_LOG="/home/admin/TypeNow/order-sweep.log"
+# T+1 批量出款：只处理**已审核**的 pending 提现单。
+# PAYOUT_MODE=review（默认）时接口直接返回 skipped，不会真的打款。
+PAYOUT_MARK="# typenow-payout-batch"
+PAYOUT_URL="https://typenow.cn/api/internal/payout-batch"
+PAYOUT_LOG="/home/admin/TypeNow/payout-batch.log"
 
 log "安装主动触达 crontab..."
 {
   # 保留与本次无关的其他 crontab 条目，只替换带标记的那条（幂等，不会堆积）
-  crontab -l 2>/dev/null | grep -v -e "api/internal/lifecycle-scan" -e "api/internal/order-sweep"
+  crontab -l 2>/dev/null | grep -v -e "api/internal/lifecycle-scan" -e "api/internal/order-sweep" -e "api/internal/payout-batch"
   # marker 必须作为**行尾注释**出现在 crontab 文本里：
   #   · 对 cron 来说是 shell 注释，运行时被忽略，不会污染日志
   #   · 对我们的 grep 来说是幂等标记
@@ -245,9 +250,11 @@ log "安装主动触达 crontab..."
   # 此前没有任何代码会写 expired，于是待支付订单只增不减、后台按过期筛选永远是 0。
   # 与主动触达共用 CRON_SECRET；同样 fail-closed。
   echo "17 * * * * date '+\%F \%T' >> $SWEEP_LOG; curl -fsS -X POST -H 'x-cron-secret: $CRON_SECRET_VALUE' $SWEEP_URL >> $SWEEP_LOG 2>&1 $SWEEP_MARK"
+  # 每天 10:30 批量出款（T+1）。放在 10:00 触达之后，避免与它抢同一分钟的带宽。
+  echo "30 10 * * * date '+\%F \%T' >> $PAYOUT_LOG; curl -fsS -X POST -H 'x-cron-secret: $CRON_SECRET_VALUE' $PAYOUT_URL >> $PAYOUT_LOG 2>&1 $PAYOUT_MARK"
 } | crontab - 2>&1 | tee -a "$LOG_FILE" \
-  && log "crontab 已更新（主动触达 10:00/19:00，订单清理每小时:17，日志 $CRON_LOG / $SWEEP_LOG）" \
-  || log "警告：crontab 安装失败（不影响应用本身，但主动触达与订单清理不会自动运行）"
+  && log "crontab 已更新（主动触达 10:00/19:00，订单清理每小时:17，提现出款每天 10:30；日志 $CRON_LOG / $SWEEP_LOG / $PAYOUT_LOG）" \
+  || log "警告：crontab 安装失败（不影响应用本身，但主动触达、订单清理与提现出款不会自动运行）"
 
 log "=== 部署完成 ==="
 

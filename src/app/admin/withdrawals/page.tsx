@@ -160,6 +160,44 @@ export default function WithdrawalsList() {
     }
   }
 
+  /**
+   * pending 单的审核（新流程：提现不再同步打款，先落 pending 等审核）。
+   *
+   *   approve    → 通过，等 10:30 的批量出款任务（PAYOUT_MODE=wechat）或手动打款
+   *   mark_paid  → 已经手动转账给对方，直接结单（备注会作为审计依据）
+   *   reject     → 驳回，佣金按 claimed_commission_ids 精确回滚
+   */
+  const decide = async (row: WithdrawalRow, action: "approve" | "reject" | "mark_paid") => {
+    const defaultNote = action === "mark_paid" ? "已手动打款" : action === "reject" ? "" : "审核通过"
+    const note = window.prompt(
+      action === "reject" ? "驳回原因（会展示给推广员，必填）" : "备注（会记录在单据里）",
+      defaultNote,
+    )
+    if (note === null) return
+    if (action === "reject" && !note.trim()) {
+      messageApi.warning("驳回必须填写原因")
+      return
+    }
+    try {
+      const res = await fetch(`/api/admin/withdrawals/${row.id}/decision`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action, note }),
+      })
+      const d = (await res.json().catch(() => ({}))) as { error?: string }
+      if (!res.ok) {
+        messageApi.error(d.error || "操作失败，请刷新后重试")
+        return
+      }
+      messageApi.success(
+        action === "approve" ? "已通过审核，等待出款" : action === "mark_paid" ? "已标记为已打款" : "已驳回，佣金已退回",
+      )
+      invalidate({ resource: "withdrawals", invalidates: ["list"] })
+    } catch (e) {
+      messageApi.error(e instanceof Error ? e.message : "操作失败")
+    }
+  }
+
   return (
     <>
       {contextHolder}
@@ -313,6 +351,19 @@ export default function WithdrawalsList() {
             width={280}
             render={(_, row: WithdrawalRow) => (
               <Space>
+                {row.status === "pending" && (
+                  <>
+                    <Button size="small" type="primary" onClick={() => decide(row, "approve")}>
+                      通过审核
+                    </Button>
+                    <Button size="small" onClick={() => decide(row, "mark_paid")}>
+                      标记已打款
+                    </Button>
+                    <Button size="small" danger onClick={() => decide(row, "reject")}>
+                      驳回
+                    </Button>
+                  </>
+                )}
                 {row.status === "processing" && (
                   <>
                     <Button size="small" type="primary" onClick={() => openDispose(row, "confirm_paid")}>
@@ -323,7 +374,7 @@ export default function WithdrawalsList() {
                     </Button>
                   </>
                 )}
-                {row.handledAt ? (
+                {row.status !== "pending" && (row.handledAt ? (
                   <Button size="small" onClick={() => mark(row, false)}>
                     撤销标记
                   </Button>
@@ -342,7 +393,7 @@ export default function WithdrawalsList() {
                   >
                     标记已核对
                   </Button>
-                )}
+                ))}
               </Space>
             )}
           />

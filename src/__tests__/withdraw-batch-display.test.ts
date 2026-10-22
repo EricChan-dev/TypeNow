@@ -84,22 +84,18 @@ describe("admin 提现页面：子状态渲染", () => {
   })
 })
 
-describe("伙伴端提现 toast：awaitingConfirm 分支", () => {
+describe("伙伴端提现 toast：T+1 审核语义", () => {
   const src = stripComments(read("src/app/home/partner/PartnerDashboard.tsx"))
 
-  it("批次待确认时说服务端的话（d.message），不谎报到账", () => {
-    expect(src).toContain("d.awaitingConfirm")
+  it("待审核时说服务端的话（d.message），不谎报到账", () => {
+    expect(src).toContain("d.awaitingReview")
     expect(src).toContain("toast.info(")
     expect(src).toContain("d.message")
-    // fallback 文案必须与 AWAITING_CONFIRM_WITHDRAW_MESSAGE 同口径，防止
-    // 有人把 fallback 改成「提现成功」一类谎报（服务端漏发 message 时兜底）
-    expect(src).toContain("提现已受理，平台确认到账后提现记录会更新，请勿重复申请")
+    // fallback 文案必须与服务端口径一致，防止有人改成「提现成功」一类谎报
+    expect(src).toContain("提现已提交，平台审核通过后转账到微信零钱")
   })
 
-  it("toast.success 只剩「已确认到账」分支可用（源码顺序：info 分支在前）", () => {
-    // 顺序断言圈定在 handleWithdraw 片段内：文件前部 copyLink（:138）等处还有
-    // 别的 toast.success，全文 indexOf 永远先命中它们（早于 handleWithdraw :242），
-    // 在不动提现外逻辑的前提下，原样的全文顺序断言无法变绿。
+  it("toast.success 只剩「已自动审核/已提交」分支可用（源码顺序：info 分支在前）", () => {
     const fnSrc = src.slice(src.indexOf("async function handleWithdraw"))
     const infoIdx = fnSrc.indexOf("toast.info(")
     const successIdx = fnSrc.indexOf("toast.success(")
@@ -107,8 +103,9 @@ describe("伙伴端提现 toast：awaitingConfirm 分支", () => {
     expect(successIdx).toBeGreaterThan(infoIdx)
   })
 
-  it("静态文案不再承诺「实时」到账", () => {
+  it("静态文案不再承诺「实时」到账，改为 T+1", () => {
     expect(src).not.toContain("提现后将实时转入微信零钱")
-    expect(src).toContain("到账状态以提现记录为准")
+    expect(src).toContain("T+1")
+    expect(src).toContain("1 个工作日内转账到微信零钱")
   })
 })

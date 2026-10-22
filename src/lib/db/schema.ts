@@ -646,7 +646,7 @@ export const partnerCommissions = mysqlTable(
     commissionAmount: int("commission_amount").notNull(),
     rate: decimal("rate", { precision: 4, scale: 2 }).notNull(),
     commissionType: mysqlEnum("commission_type", ["first", "renewal"]).notNull(),
-    status: mysqlEnum("status", ["cooling", "available", "withdrawn", "clawed_back"])
+    status: mysqlEnum("status", ["cooling", "available", "withdrawn", "clawed_back", "redeemed"])
       .notNull()
       .default("cooling"),
     availableAt: datetime("available_at").notNull(),
@@ -658,6 +658,31 @@ export const partnerCommissions = mysqlTable(
     index("idx_pc_status").on(t.status),
     uniqueIndex("idx_pc_order_id").on(t.orderId),
   ]
+)
+
+/**
+ * 佣金兑换会员时长的流水（见 db/migrations/00051）。
+ *
+ * 为什么不复用 `withdrawal_requests`：那张表记的是"现金出款"，有 openid、
+ * 微信批次号、失败原因这些只对转账有意义的字段；兑换是"不发钱、只加会员天数"，
+ * 硬塞进去会让两套语义互相污染（比如后台按提现流水统计出款金额时把兑换也算进去）。
+ *
+ * `commission_ids` 记录本次消耗的佣金行，用于审计"这些天是哪几笔佣金换的"。
+ */
+export const partnerRedeems = mysqlTable(
+  "partner_redeems",
+  {
+    id: varchar("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
+    partnerId: varchar("partner_id", { length: 36 }).notNull(),
+    /** 本次消耗的佣金总额（分） */
+    amountFen: int("amount_fen").notNull(),
+    /** 兑换到的会员天数 */
+    days: int("days").notNull(),
+    /** 本次消耗的佣金行 id JSON 数组 */
+    commissionIds: text("commission_ids"),
+    createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [index("idx_pred_partner_id").on(t.partnerId)]
 )
 
 // ─── Invite Rewards (legacy: 仅生产库残留，当前代码无读写) ──────────────────────

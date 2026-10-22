@@ -48,6 +48,18 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
     .limit(1)
   if (!existing) return NextResponse.json({ error: "记录不存在" }, { status: 404 })
 
+  /**
+   * pending 单不走这里：它们是「待审核」，要用 /decision 审核通过/驳回/标记已打款。
+   * 如果这里也能标"已核对"，会写一个空的 handled_at 却没有 handled_by，
+   * 批量出款永远捞不到它 —— 单子看起来处理过了、实际一分钱没发。
+   */
+  if (existing.status === "pending") {
+    return NextResponse.json(
+      { error: "待审核的提现单请使用「通过审核 / 驳回 / 标记已打款」" },
+      { status: 409 },
+    )
+  }
+
   await db
     .update(withdrawalRequests)
     .set(

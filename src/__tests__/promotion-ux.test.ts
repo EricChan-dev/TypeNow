@@ -70,18 +70,22 @@ describe("邀请落地页：已改为「首页 + 触达弹窗」", () => {
   })
 })
 
-describe("提现金额只读（服务端只支持全额）", () => {
+describe("提现金额只读（服务端按佣金行选取）", () => {
   const dash = stripComments(read("src/app/home/partner/PartnerDashboard.tsx"))
 
   it("不再有可编辑的金额输入框（输小了会被服务端拒，用户以为坏了）", () => {
     expect(dash).not.toContain('type="number"')
     expect(dash).not.toContain("withdrawAmount")
-    expect(dash).toContain("全额提现")
+    // 展示的是「本次可提」（受单笔/单日上限约束），不是全量余额
+    expect(dash).toContain("本次可提")
   })
 
-  it("提交的金额是「可提现 - 已抵扣回扣」后的应付额", () => {
-    // 有退款回扣时不能按毛额提：口径统一走 withdrawProgress 的 payableFen
-    expect(dash).toMatch(/const amount = Math\.round\(progress\.payableFen\)/)
+  it("前端不再自己算提现额，金额由服务端按佣金行决定", () => {
+    // 旧实现是「全额」：前端把 payableFen 当请求金额发出去。
+    // 现在服务端贪心选取，请求体为空，前端只展示 maxThisTime。
+    expect(dash).not.toMatch(/const amount = Math\.round\(progress\.payableFen\)/)
+    expect(dash).toContain("maxThisTime")
+    expect(dash).toContain("JSON.stringify({})")
   })
 })
 
@@ -206,10 +210,12 @@ describe("退款回扣：从欠款到提现抵扣", () => {
     expect(tooSmall.canWithdraw).toBe(false)
   })
 
-  it("退款命中已提现的佣金 → 记欠款（幂等）；未提现的直接回扣", () => {
+  it("退款命中已提现/已兑换的佣金 → 记欠款（幂等）；未提现的直接回扣", () => {
     const sub = stripComments(read("src/lib/subscription.ts"))
     expect(sub).toContain("partnerDebts")
-    expect(sub).toContain('reason: "退款回扣（佣金已提现，转为欠款待抵扣）"')
+    // reason 现在按状态二选一（withdrawn / redeemed），所以断言字面量本身
+    expect(sub).toContain("退款回扣（佣金已提现，转为欠款待抵扣）")
+    expect(sub).toContain("退款回扣（佣金已兑换会员时长，转为欠款待抵扣）")
     // 只把 cooling/available 改成 clawed_back
     expect(sub).toMatch(/r\.status === "cooling" \|\| r\.status === "available"/)
     // 唯一键冲突 = 已记过，静默跳过
@@ -218,11 +224,15 @@ describe("退款回扣：从欠款到提现抵扣", () => {
 
   it("提现时先抵扣、只打 payable，失败回滚要把抵扣也撤掉", () => {
     const route = stripComments(read("src/app/api/partner/withdraw/route.ts"))
+    const decision = stripComments(read("src/app/api/admin/withdrawals/[id]/decision/route.ts"))
+    const batch = stripComments(read("src/app/api/internal/payout-batch/route.ts"))
     expect(route).toContain("withdrawProgress(availableFen, debtTotal)")
-    expect(route).toContain("amount: payableFen")
-    // 失败回滚：佣金退回 available 的同时，欠款必须回到未抵扣
-    expect(route).toMatch(/settledAt: null, settledWithdrawalId: null/)
-    expect(route).toContain("code: \"debt_offset\"")
+    expect(route).toContain("amount: payable")
+    // 失败回滚：佣金退回 available 的同时，欠款必须回到未抵扣。
+    // 回滚路径有两条：后台驳回（decision）与批量出款明确失败（batch）。
+    expect(decision).toMatch(/settledAt: null, settledWithdrawalId: null/)
+    expect(batch).toMatch(/settledAt: null, settledWithdrawalId: null/)
+    expect(route).toContain('code: "debt_offset"')
   })
 
   it("看板把欠款说出来，并且按扣除后的金额展示可提现", () => {

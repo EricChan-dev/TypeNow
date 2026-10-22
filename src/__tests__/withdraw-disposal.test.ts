@@ -105,12 +105,11 @@ describe("canDispose", () => {
 describe("withdraw 路由预落单持久化佣金占用", () => {
   const src = stripComments(read("src/app/api/partner/withdraw/route.ts"))
 
-  it("pre-insert values 带 claimedCommissionIds: JSON.stringify(claimedIds)", () => {
-    // 计划原锚点是 slice(0, indexOf("const rollbackClaim"))，但实际文件里
-    // rollbackClaim 定义在预落单（Step 1.5）之前，按它切会把预落单整段切掉、
-    // 断言恒假。改用预落单自己的 catch 作上界：head 恰好覆盖到预落单 try 块为止。
-    const head = src.slice(0, src.indexOf("catch (preInsertErr)"))
-    expect(head).toContain("claimedCommissionIds: JSON.stringify(claimedIds)")
+  it("落单 values 带 claimedCommissionIds: JSON.stringify(picked)", () => {
+    // 新实现把「占用佣金 + 落 pending 单」放进同一个事务，不再有单独的预落单
+    // （Step 1.5）。占用 id 必须在插入时就写进 claimed_commission_ids，
+    // 否则后台驳回/批量失败时无法精确回滚。
+    expect(src).toContain("claimedCommissionIds: JSON.stringify(picked)")
   })
 })
 
@@ -167,15 +166,15 @@ describe("文案对齐：不再谎报「自动更新」", () => {
     )
   })
 
-  it("伙伴端 fallback 字面量与常量同口径", () => {
+  it("伙伴端 fallback 字面量与 T+1 审核口径一致", () => {
     const src = stripComments(read("src/app/home/partner/PartnerDashboard.tsx"))
-    expect(src).toContain("提现已受理，平台确认到账后提现记录会更新，请勿重复申请")
+    expect(src).toContain("提现已提交，平台审核通过后转账到微信零钱")
     expect(src).not.toContain("会自动更新状态")
   })
 
   it("withdraw-batch-display 测试断言同步", () => {
     const src = stripComments(read("src/__tests__/withdraw-batch-display.test.ts"))
-    expect(src).toContain("提现已受理，平台确认到账后提现记录会更新，请勿重复申请")
+    expect(src).toContain("提现已提交，平台审核通过后转账到微信零钱")
   })
 })
 

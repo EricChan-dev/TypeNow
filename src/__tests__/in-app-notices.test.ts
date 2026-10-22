@@ -98,16 +98,26 @@ describe("触发点接线", () => {
   })
 
   it("提现三态各有通知，只有『已到账』额外发短信", () => {
+    // 提现改成 T+1 后，三态分散在两个文件：
+    //   · 提交/待审核 → api/partner/withdraw（withdraw_review）
+    //   · 到账/驳回   → api/admin/withdrawals/[id]/decision（withdraw_paid / withdraw_failed）
     const route = stripComments(read("src/app/api/partner/withdraw/route.ts"))
-    expect(route).toContain('kind: "withdraw_paid"')
+    const decision = stripComments(read("src/app/api/admin/withdrawals/[id]/decision/route.ts"))
     expect(route).toContain('kind: "withdraw_review"')
-    expect(route).toContain('kind: "withdraw_failed"')
-    // 只有到账那条带 smsMoney
-    const paidIdx = route.indexOf('kind: "withdraw_paid"')
-    const reviewIdx = route.indexOf('kind: "withdraw_review"')
-    const smsIdx = route.indexOf("smsMoney: { type: \"提现已到账\"")
+    expect(decision).toContain('kind: "withdraw_paid"')
+    expect(decision).toContain('kind: "withdraw_failed"')
+
+    // 只有到账那条带 smsMoney，且必须紧跟在 withdraw_paid 的 pushNotice 里
+    const paidIdx = decision.indexOf('kind: "withdraw_paid"')
+    const smsIdx = decision.indexOf('smsMoney: { type: "提现已到账"')
+    expect(paidIdx).toBeGreaterThan(-1)
     expect(smsIdx).toBeGreaterThan(paidIdx)
-    expect(smsIdx).toBeLessThan(reviewIdx)
+    expect(smsIdx).toBeLessThan(paidIdx + 400)
+
+    // 驳回那条不带短信
+    const failedIdx = decision.indexOf('kind: "withdraw_failed"')
+    expect(failedIdx).toBeGreaterThan(-1)
+    expect(decision.slice(failedIdx, failedIdx + 400)).not.toContain("smsMoney")
   })
 
   it("抵扣退款回扣时补一条 debt_offset，退款产生欠款时补 debt_created", () => {

@@ -1,0 +1,189 @@
+import { NextResponse } from "next/server"
+import { and, eq, inArray } from "drizzle-orm"
+import { db } from "@/lib/db"
+import { partnerCommissions, partnerDebts, withdrawalRequests } from "@/lib/db/schema"
+import { requireAdmin } from "@/lib/admin-auth"
+import { affectedRows } from "@/lib/db/affected-rows"
+import { pushNotice } from "@/lib/notices"
+import { fmtFen } from "@/lib/partner-rules"
+import { parseClaimedCommissionIds } from "@/lib/withdraw-safety"
+
+/**
+ * 提现审核（pending 单的三个去向）。
+ *
+ * 为什么需要它：新的提现流程只落 pending 单，不直接打款。钱要出去，
+ * 必须先有人明确说「这一笔可以打」。三个动作：
+ *
+ *   · approve    → 通过审核，`handled_by` 落管理员 id，等批量出款任务处理
+ *     （`PAYOUT_MODE=wechat`）或由管理员手动打款后点 mark_paid。
+ *   · reject     → 驳回：按 `claimed_commission_ids` 精确回滚佣金、撤销欠款抵扣，
+ *     单据置 failed。备注必填（这是用户能看到的原因）。
+ *   · mark_paid  → 管理员已经手动打款（银行/微信转账），单据置 completed。
+ *     备注必填，用作审计依据 —— 这是唯一一处「没有微信回执也承认到账」的入口。
+ *
+ * 状态机边界：只接受 `pending`。processing 的收口走 `/dispose`（结果未知的人工结论），
+ * completed/failed 是终态，不允许在这里改。所有更新都带 `status='pending'` 条件
+ * 并检查 affectedRows，两个管理员同时点只有一个成功。
+ */
+type Decision = "approve" | "reject" | "mark_paid"
+
+export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const auth = await requireAdmin()
+  if (auth instanceof NextResponse) return auth
+  if (!db) return NextResponse.json({ error: "DB not configured" }, { status: 500 })
+
+  const { id } = await params
+  if (!id) return NextResponse.json({ error: "缺少 id" }, { status: 400 })
+
+  let body: { action?: string; note?: string }
+  try {
+    body = await request.json()
+  } catch {
+    return NextResponse.json({ error: "请求格式错误" }, { status: 400 })
+  }
+
+  const action = body.action as Decision
+  if (action !== "approve" && action !== "reject" && action !== "mark_paid") {
+    return NextResponse.json(
+      { error: "action 必须是 approve / reject / mark_paid" },
+      { status: 400 },
+    )
+  }
+  const note = (body.note ?? "").trim().slice(0, 255)
+  if (action !== "approve" && !note) {
+    return NextResponse.json({ error: "驳回或标记已打款都必须填写备注" }, { status: 422 })
+  }
+
+  const [row] = await db
+    .select({
+      id: withdrawalRequests.id,
+      partnerId: withdrawalRequests.partnerId,
+      amount: withdrawalRequests.amount,
+      status: withdrawalRequests.status,
+      claimedCommissionIds: withdrawalRequests.claimedCommissionIds,
+    })
+    .from(withdrawalRequests)
+    .where(eq(withdrawalRequests.id, id))
+    .limit(1)
+  if (!row) return NextResponse.json({ error: "记录不存在" }, { status: 404 })
+  if (row.status !== "pending") {
+    return NextResponse.json(
+      { error: "只有待审核（pending）的提现单可以审核" },
+      { status: 409 },
+    )
+  }
+
+  const database = db
+
+  if (action === "reject") {
+    const claimedIds = parseClaimedCommissionIds(row.claimedCommissionIds)
+    if (claimedIds.length === 0) {
+      return NextResponse.json(
+        { error: "该单缺少佣金占用记录，无法自动回滚，请人工在佣金表处理后更新本单" },
+        { status: 422 },
+      )
+    }
+
+    try {
+      await database.transaction(async (tx) => {
+        const [locked] = await tx
+          .select({ status: withdrawalRequests.status })
+          .from(withdrawalRequests)
+          .where(eq(withdrawalRequests.id, id))
+          .for("update")
+        if (locked?.status !== "pending") throw new Error("CONFLICT")
+
+        const updated = await tx
+          .update(withdrawalRequests)
+          .set({
+            status: "failed",
+            failReason: `审核驳回：${note}`,
+            handledBy: auth.userId,
+            handledAt: new Date(),
+            handledNote: note,
+          })
+          .where(and(eq(withdrawalRequests.id, id), eq(withdrawalRequests.status, "pending")))
+        if (affectedRows(updated) === 0) throw new Error("CONFLICT")
+
+        // 只回滚本单占用的行；用 status='withdrawn' 兜一层，
+        // 防止并发路径已经把某行改走时被误退回。
+        await tx
+          .update(partnerCommissions)
+          .set({ status: "available" })
+          .where(
+            and(
+              eq(partnerCommissions.partnerId, row.partnerId),
+              eq(partnerCommissions.status, "withdrawn"),
+              inArray(partnerCommissions.id, claimedIds),
+            ),
+          )
+
+        // 欠款抵扣一并撤销，否则佣金退回了、欠款却显示已结清
+        await tx
+          .update(partnerDebts)
+          .set({ settledAt: null, settledWithdrawalId: null })
+          .where(
+            and(
+              eq(partnerDebts.partnerId, row.partnerId),
+              eq(partnerDebts.settledWithdrawalId, id),
+            ),
+          )
+      })
+    } catch (e) {
+      if (e instanceof Error && e.message === "CONFLICT") {
+        return NextResponse.json({ error: "该单已被处理，请刷新后重试" }, { status: 409 })
+      }
+      console.error("[Admin/Withdrawals] 驳回失败:", e)
+      return NextResponse.json({ error: "驳回失败，请稍后重试" }, { status: 500 })
+    }
+
+    await pushNotice({
+      userId: row.partnerId,
+      kind: "withdraw_failed",
+      title: "提现申请未通过",
+      body: `${fmtFen(row.amount)} 的提现申请未通过审核，金额已退回可提现余额。原因：${note}`,
+      link: "/home/partner",
+    }).catch((e) => console.error("[Admin/Withdrawals] 驳回通知失败:", e))
+
+    return NextResponse.json({ ok: true, action, status: "failed" })
+  }
+
+  // approve / mark_paid：都只在 pending 上做一次条件更新
+  const patch =
+    action === "approve"
+      ? { handledBy: auth.userId, handledAt: new Date(), handledNote: note || "审核通过" }
+      : {
+          status: "completed" as const,
+          completedAt: new Date(),
+          handledBy: auth.userId,
+          handledAt: new Date(),
+          handledNote: note,
+        }
+
+  try {
+    const updated = await database
+      .update(withdrawalRequests)
+      .set(patch)
+      .where(and(eq(withdrawalRequests.id, id), eq(withdrawalRequests.status, "pending")))
+    if (affectedRows(updated) === 0) throw new Error("CONFLICT")
+  } catch (e) {
+    if (e instanceof Error && e.message === "CONFLICT") {
+      return NextResponse.json({ error: "该单已被处理，请刷新后重试" }, { status: 409 })
+    }
+    console.error("[Admin/Withdrawals] 审核更新失败:", e)
+    return NextResponse.json({ error: "操作失败，请稍后重试" }, { status: 500 })
+  }
+
+  if (action === "mark_paid") {
+    await pushNotice({
+      userId: row.partnerId,
+      kind: "withdraw_paid",
+      title: "提现已到账",
+      body: `${fmtFen(row.amount)} 已转账到你的微信零钱，可在微信中提现至银行卡。`,
+      link: "/home/partner",
+      smsMoney: { type: "提现已到账", amountFen: row.amount },
+    }).catch((e) => console.error("[Admin/Withdrawals] 到账通知失败:", e))
+  }
+
+  return NextResponse.json({ ok: true, action })
+}

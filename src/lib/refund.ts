@@ -87,14 +87,20 @@ export async function finalizeRefund(input: FinalizeInput): Promise<void> {
           ),
         )
     }
-    for (const r of rows.filter((x) => x.status === "withdrawn")) {
+    for (const r of rows.filter((x) => x.status === "withdrawn" || x.status === "redeemed")) {
+      // 已提现 / 已兑换会员时长的佣金都追不回来，统一转为欠款，下次提现抵扣。
+      // 兑换那条必须也走这里：会员天数已经发出去了，不退成欠款就是平台白送。
+      const reason =
+        r.status === "redeemed"
+          ? "退款回扣（佣金已兑换会员时长，转为欠款待抵扣）"
+          : "退款回扣（佣金已提现，转为欠款待抵扣）"
       await tx
         .insert(partnerDebts)
         .values({
           partnerId: r.partnerId,
           orderId,
           amount: r.commissionAmount,
-          reason: "退款回扣（佣金已提现，转为欠款待抵扣）",
+          reason,
         })
         .onDuplicateKeyUpdate({ set: { amount: r.commissionAmount } })
       debtNotices.push({ partnerId: r.partnerId, amount: r.commissionAmount })

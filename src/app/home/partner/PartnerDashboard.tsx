@@ -35,6 +35,20 @@ interface DashboardData {
   debt: number
   referredCount: number
   paidCount: number
+  /** 提现额度（服务端下发，前端只展示，不参与任何资金判断） */
+  limits?: {
+    mode: "review" | "wechat"
+    maxFen: number
+    dailyMaxFen: number
+    remainingTodayFen: number
+  }
+  /** 今日已提交的提现总额（分） */
+  todayFeeFen?: number
+  /** 佣金兑换会员：能换几天 + 每天单价（分） */
+  redeem?: {
+    fenPerDay: number
+    days: number
+  }
 }
 
 interface Commission {
@@ -103,6 +117,7 @@ export default function PartnerDashboard() {
   const [materialPlatform, setMaterialPlatform] = useState<PromotionPlatform>("微信")
   const [detailPanel, setDetailPanel] = useState<"withdrawals" | "commissions" | "invites" | null>(null)
   const [withdrawing, setWithdrawing] = useState(false)
+  const [redeeming, setRedeeming] = useState(false)
   // 提现记录里展开看打款详情的那一条（微信转账单号 / 到账时间 / 人工核对）
   const [openWithdrawal, setOpenWithdrawal] = useState<string | null>(null)
   const [posterUrl, setPosterUrl] = useState<string | null>(null)
@@ -242,38 +257,31 @@ export default function PartnerDashboard() {
 
   async function handleWithdraw() {
     /**
-     * 全额提现。
+     * 部分提现（服务端决定金额）。
      *
-     * 服务端**只能全额**：它用 `FOR UPDATE` 把名下所有 available 佣金一起占用，
-     * 再要求 `amount === 实际占用总额`（见 api/partner/withdraw）。所以这里不再
-     * 给金额输入框 —— 那个可编辑的「¥」框有个致命体验问题：输入比余额小的数会
-     * 被服务端直接拒掉（"当前只能全额提现"），用户会以为提现坏了。改成只读的
-     * 「全额」展示 + 一个按钮。
+     * 旧实现是"全额提现"：服务端把名下所有 available 佣金一起占用，再要求
+     * 请求金额等于占用总额。个体工商户的单笔上限只有 200 元，余额一旦超过
+     * 200（比如合伙人版佣金 349.5）就永远提不出来 —— 全额超额、部分又不允许。
      *
-     * 真要支持部分提现，得先改佣金账本（按需拆分 available 行 + 记零头），
-     * 属于资金模型改动，不适合顺手做。
+     * 现在服务端按「最早的 available 佣金行」贪心选取，累计不超过
+     * min(单笔上限, 今日剩余额度)，请求里的 `amount` 只是提示、不参与决策。
+     * 所以这里不做金额校验，把「能给多少」完全交给服务端，前端只负责展示。
      */
-    const amount = Math.round(progress.payableFen)
-    // 没有业务门槛，这里只拦支付通道下限（微信单笔最低 0.1 元）
-    if (!amount || amount < WITHDRAW_MIN_FEN) {
-      toast.error(`提现金额不能低于 ${fmt(WITHDRAW_MIN_FEN)}（微信单笔转账下限）`)
-      return
-    }
     setWithdrawing(true)
     try {
       const res = await fetch("/api/partner/withdraw", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ amount }),
+        body: JSON.stringify({}),
       })
       const d = await res.json()
       if (!res.ok) throw new Error(d.error || "提现失败")
-      // 批次已被微信受理但结果未定（awaitingConfirm）说服务端给的文案，
-      // 绝不谎报「已到账」——受理 ≠ 到账，判据见 src/lib/withdraw-safety.ts。
-      if (d.awaitingConfirm) {
-        toast.info(d.message || "提现已受理，平台确认到账后提现记录会更新，请勿重复申请")
+      // 提现不再同步打款：只落 pending 单，等审核/批量出款。
+      // 绝不谎报「已到账」。
+      if (d.awaitingReview) {
+        toast.info(d.message || "提现已提交，平台审核通过后转账到微信零钱")
       } else {
-        toast.success(`提现成功！${fmt(amount)} 已转入微信零钱`)
+        toast.success(d.message || `提现已提交 ${fmt(d.amount ?? 0)}，1 个工作日内到账`)
       }
       // Refresh dashboard
       const refreshed = await fetch("/api/partner/dashboard").then((r) => r.json())
@@ -282,6 +290,35 @@ export default function PartnerDashboard() {
       toast.error(e instanceof Error ? e.message : "提现失败")
     } finally {
       setWithdrawing(false)
+    }
+  }
+
+  /**
+   * 用佣金兑换会员时长（不发钱，只加天数）。
+   *
+   * 这是提现之外的第二个出口：额度不够、或者用户更想要会员时用它。
+   * 服务端把**全部**可提现佣金一次性换成天数，所以这里先让用户确认一次，
+   * 兑换不可撤销。
+   */
+  async function handleRedeem() {
+    const days = data?.redeem?.days ?? 0
+    if (days < 1) return
+    const ok = window.confirm(
+      `用全部可提现佣金兑换 ${days} 天会员？兑换后佣金会清零，且不可撤销。`,
+    )
+    if (!ok) return
+    setRedeeming(true)
+    try {
+      const res = await fetch("/api/partner/redeem", { method: "POST" })
+      const d = await res.json()
+      if (!res.ok) throw new Error(d.error || "兑换失败")
+      toast.success(`已兑换 ${d.days} 天会员`)
+      const refreshed = await fetch("/api/partner/dashboard").then((r) => r.json())
+      setData(refreshed)
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "兑换失败")
+    } finally {
+      setRedeeming(false)
     }
   }
 
@@ -298,6 +335,21 @@ export default function PartnerDashboard() {
     : "0.0"
 
   const progress = withdrawProgress(data.available, data.debt)
+  /**
+   * 本次最多能提多少：三个上限取最小。
+   *   · 抵扣欠款后的应付额（服务端口径）
+   *   · 单笔上限（个体工商户默认 200 元）
+   *   · 今日剩余额度（单日默认 200 元）
+   * 这只是展示值，真正的选取由服务端按佣金行做，前端不参与资金判断。
+   */
+  const maxThisTime = Math.max(
+    0,
+    Math.min(
+      progress.payableFen,
+      data.limits?.maxFen ?? progress.payableFen,
+      data.limits?.remainingTodayFen ?? progress.payableFen,
+    ),
+  )
   const platformMaterials = materialsForPlatform(materialPlatform)
   const platformRule = ruleForPlatform(materialPlatform)
 
@@ -535,25 +587,37 @@ export default function PartnerDashboard() {
             </div>
           )}
           <div className="flex gap-2">
-            {/* 金额只读：服务端只支持全额提现（见 handleWithdraw 的说明） */}
+            {/* 金额只读：服务端按佣金行选取，本次能提多少由它决定（见 handleWithdraw） */}
             <div className="flex-1 flex items-center gap-2 bg-muted/60 border border-border rounded-xl py-3 px-3">
               <span className="text-muted-foreground text-sm">¥</span>
-              <span className="text-sm font-medium text-foreground">{(progress.payableFen / 100).toFixed(2)}</span>
+              <span className="text-sm font-medium text-foreground">{(maxThisTime / 100).toFixed(2)}</span>
               <span className="ml-auto text-[11px] text-muted-foreground/70">
-                {data.debt > 0 ? "抵扣回扣后全额提现" : "全额提现"}
+                {data.debt > 0 ? "抵扣回扣后本次可提" : "本次可提"}
               </span>
             </div>
             <button
               onClick={handleWithdraw}
-              disabled={withdrawing || !data.hasWechat || !progress.canWithdraw}
+              disabled={withdrawing || !data.hasWechat || !progress.canWithdraw || maxThisTime < WITHDRAW_MIN_FEN}
               className="px-5 py-3 rounded-xl bg-foreground text-background font-medium text-sm hover:bg-foreground/90 disabled:opacity-40 transition-colors whitespace-nowrap"
             >
               {withdrawing ? "处理中" : "提现"}
             </button>
           </div>
           <p className="text-xs text-muted-foreground/70">
-            提现申请提交后转账至微信零钱，到账状态以提现记录为准（微信单笔转账最低 {fmt(WITHDRAW_MIN_FEN)}，平台不设门槛），可在微信中提现至银行卡
+            提现已改为 T+1：提交后先进入审核，1 个工作日内转账到微信零钱（单笔上限 {fmt(data.limits?.maxFen ?? 0)}、今日剩余 {fmt(data.limits?.remainingTodayFen ?? 0)}）。到账后可在微信中提现至银行卡。
           </p>
+          {/* 第二个出口：不发钱、只加会员天数。额度不够或更想要会员时用它 */}
+          {data.redeem && data.redeem.days > 0 && (
+            <button
+              onClick={handleRedeem}
+              disabled={redeeming}
+              className="self-start text-xs text-muted-foreground hover:text-foreground underline underline-offset-2 disabled:opacity-40 transition-colors"
+            >
+              {redeeming
+                ? "兑换中…"
+                : `或兑换 ${data.redeem.days} 天会员（按 ${fmt(data.redeem.fenPerDay)}/天折算，不扣手续费）`}
+            </button>
+          )}
         </div>
 
       </div>

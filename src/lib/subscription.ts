@@ -576,15 +576,21 @@ export async function cancelSubscription(userId: string) {
           .where(inArray(partnerCommissions.id, clawbackIds))
       }
 
-      const withdrawn = rows.filter((r) => r.status === "withdrawn")
+      // 已提现 / 已兑换会员时长的佣金都追不回来，统一转为欠款。
+      // 兑换那条必须也走这里：会员天数已经发出去了，不退成欠款就是平台白送。
+      const withdrawn = rows.filter((r) => r.status === "withdrawn" || r.status === "redeemed")
       for (const r of withdrawn) {
+        const reason =
+          r.status === "redeemed"
+            ? "退款回扣（佣金已兑换会员时长，转为欠款待抵扣）"
+            : "退款回扣（佣金已提现，转为欠款待抵扣）"
         await db
           .insert(partnerDebts)
           .values({
             partnerId: r.partnerId,
             orderId: sub.paymentOrderId,
             amount: r.commissionAmount,
-            reason: "退款回扣（佣金已提现，转为欠款待抵扣）",
+            reason,
           })
           // 唯一键冲突 = 这一单的欠款已经记过了（重复退款），静默跳过
           .onDuplicateKeyUpdate({ set: { amount: r.commissionAmount } })
@@ -595,7 +601,9 @@ export async function cancelSubscription(userId: string) {
           userId: r.partnerId,
           kind: "debt_created",
           title: "因退款产生待抵扣的回扣",
-          body: `被邀请人退款，对应佣金 ${(r.commissionAmount / 100).toFixed(2)} 元已提现，记为待抵扣回扣，将在下次提现时先从余额中扣除。`,
+          body: `被邀请人退款，对应佣金 ${(r.commissionAmount / 100).toFixed(2)} 元${
+            r.status === "redeemed" ? "已兑换会员时长" : "已提现"
+          }，记为待抵扣回扣，将在下次提现时先从余额中扣除。`,
           link: "/home/partner",
         })
       }

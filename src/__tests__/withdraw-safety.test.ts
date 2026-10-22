@@ -85,52 +85,68 @@ describe("classifyTransferBatchStatus：受理 ≠ 到账", () => {
   })
 })
 
-describe("提现路由的接线（只写判定不接线等于没做）", () => {
-  const src = stripComments(read("src/app/api/partner/withdraw/route.ts"))
+describe("批量出款路由的接线（只写判定不接线等于没做）", () => {
+  const src = stripComments(read("src/app/api/internal/payout-batch/route.ts"))
+
+  it("只处理已审核（handled_by 非空）的 pending 单", () => {
+    expect(src).toContain('eq(withdrawalRequests.status, "pending")')
+    expect(src).toContain("isNotNull(withdrawalRequests.handledBy)")
+  })
 
   it("用了 classifyTransferFailure", () => {
     expect(src).toContain("classifyTransferFailure(e)")
   })
 
-  it("转账前先落 processing 提现单（防止『锁了佣金、查无此单』的崩溃窗口）", () => {
-    const preInsertIdx = src.indexOf('status: "processing"')
-    const transferIdx = src.indexOf("wechatTransferBatch(")
-    expect(preInsertIdx).toBeGreaterThan(-1)
-    expect(transferIdx).toBeGreaterThan(-1)
-    // 先落单、后转账：转账前崩溃也留下一条可人工核对的流水
-    expect(preInsertIdx).toBeLessThan(transferIdx)
-    // 预落单失败必须回滚佣金并终止（绝不带着未落单的状态去转账）
-    expect(src).toContain("rollbackClaim(")
-  })
-
   it("受理后的批次状态要经过 classifyTransferBatchStatus，而不是直接记到账", () => {
     expect(src).toContain("classifyTransferBatchStatus(batchStatus)")
-    // 待确认分支：状态保持 processing、响应带 awaitingConfirm 与固定文案
-    expect(src).toContain("awaitingConfirm: true")
+    // 待确认分支：状态保持 processing，并给出「待确认」文案
+    expect(src).toContain('status: "processing"')
     expect(src).toContain("AWAITING_CONFIRM_WITHDRAW_MESSAGE")
   })
 
-  it("「结果未知」分支排在回滚之前，且直接 return（不会走到回滚）", () => {
+  it("「结果未知」分支不回滚（直接进下一个），回滚只发生在明确失败分支", () => {
     const uncertainIdx = src.indexOf('=== "uncertain"')
-    // 回滚已抽成 rollbackClaim 共用函数（预落单失败与转账失败两条路径共用），
-    // Step 3 的调用点 `rollbackClaim(failReason)` 是它在 catch 尾部的唯一形态。
-    const rollbackIdx = src.indexOf("rollbackClaim(failReason)")
+    // 明确失败分支才写 failed 并回滚佣金
+    const rollbackIdx = src.indexOf('status: "failed"')
     expect(uncertainIdx).toBeGreaterThan(-1)
     expect(rollbackIdx).toBeGreaterThan(-1)
-    // 判定分支必须在前
+    // 判定分支在前
     expect(uncertainIdx).toBeLessThan(rollbackIdx)
 
-    // 且该分支内先 return，回滚代码在它之后
+    // uncertain 分支内不出现 failed / 回滚，只记 processing + 计数
     const uncertainBlock = src.slice(uncertainIdx, rollbackIdx)
-    expect(uncertainBlock).toContain("return NextResponse.json")
-    expect(uncertainBlock).toContain("UNCERTAIN_WITHDRAW_MESSAGE")
-    // 记成 processing 而不是 failed —— 我们确实还不知道结果
-    expect(uncertainBlock).toContain('status: "processing"')
+    expect(uncertainBlock).toContain("uncertain++")
+    expect(uncertainBlock).toContain("UNCERTAIN_WITHDRAW_REASON")
     expect(uncertainBlock).not.toContain('status: "failed"')
   })
 
-  it("前置守卫用 not_sent 标记（而不是裸 Error，否则会被当成结果未知）", () => {
-    expect(src).toContain('new WechatPayError("微信支付未配置，请联系管理员", "not_sent")')
+  it("默认模式（review）不调微信接口", () => {
+    expect(src).toContain('if (mode !== "wechat")')
+    expect(src).toContain("skipped")
+  })
+})
+
+describe("提现路由：部分提现与额度", () => {
+  const src = stripComments(read("src/app/api/partner/withdraw/route.ts"))
+
+  it("不再同步打款（只落 pending）", () => {
+    expect(src).not.toContain("wechatTransferBatch(")
+    expect(src).toContain('status: "pending"')
+  })
+
+  it("按佣金行贪心选取，不超过单笔上限", () => {
+    expect(src).toContain("selected + r.commissionAmount <= cap")
+    expect(src).toContain("inArray(partnerCommissions.id, picked)")
+  })
+
+  it("单日额度按当天 pending/processing/completed 累计", () => {
+    expect(src).toContain('inArray(withdrawalRequests.status, ["pending", "processing", "completed"])')
+    expect(src).toContain("dailyRemaining")
+  })
+
+  it("单笔佣金本身超过上限时给出明确错误，而不是静默吞掉", () => {
+    expect(src).toContain("ROW_TOO_LARGE")
+    expect(src).toContain("超过当前单笔上限")
   })
 })
 
