@@ -86,17 +86,34 @@ export async function POST(request: Request) {
     let payer_openid: string | null = null
 
     if (canUseJsapi) {
-      const result = await createJsapiOrder({ plan, outTradeNo, description, amount, openid: payer.wechatOpenid! })
-      paymentChannel = "jsapi"
-      jsapi_payment = result.payment
-      payer_openid = payer.wechatOpenid!
-    } else if (!isWechatBrowser && isMobileBrowser && process.env.WECHAT_PAY_H5_ENABLED === "true" && clientIp) {
-      const result = await createH5Order({ plan, outTradeNo, description, amount, clientIp })
-      paymentChannel = "h5"
-      h5_url = result.h5_url
-    } else {
-      const result = await createNativeOrder({ plan, outTradeNo, description, amount })
-      code_url = result.code_url
+      // 下单失败必须**降级到 Native 二维码**，不能直接把 500 抛给用户。
+      //
+      // 典型失败是 OPENID_ERROR：库里的 openid 其实属于另一个 appid（历史账号可能
+      // 来自开放平台扫码，或 wechat_openid_appid 曾经写错）。用旧 openid 下单会被
+      // 微信拒绝，此时用户仍在微信内置浏览器里 —— 给他一张二维码，长按识别还能付；
+      // 抛 500 则连付的机会都没有。
+      try {
+        const result = await createJsapiOrder({ plan, outTradeNo, description, amount, openid: payer.wechatOpenid! })
+        paymentChannel = "jsapi"
+        jsapi_payment = result.payment
+        payer_openid = payer.wechatOpenid!
+      } catch (err) {
+        console.error("[Payment] JSAPI 下单失败，降级为 Native 二维码:", err)
+      }
+    }
+
+    // 只有 JSAPI 没成功（走的是别的分支或上一步降级了）才继续选渠道。
+    // 这段必须是独立的 if/else 链，不能写成 else-if：JSAPI 成功时若再落进
+    // Native 分支，同一个 out_trade_no 会被下两次单，微信侧直接报错。
+    if (paymentChannel !== "jsapi") {
+      if (!isWechatBrowser && isMobileBrowser && process.env.WECHAT_PAY_H5_ENABLED === "true" && clientIp) {
+        const result = await createH5Order({ plan, outTradeNo, description, amount, clientIp })
+        paymentChannel = "h5"
+        h5_url = result.h5_url
+      } else {
+        const result = await createNativeOrder({ plan, outTradeNo, description, amount })
+        code_url = result.code_url
+      }
     }
 
     // 有效期必须用**数据库时钟**算，不能用应用进程的 Date.now()。
