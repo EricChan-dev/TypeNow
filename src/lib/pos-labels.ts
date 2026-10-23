@@ -27,6 +27,10 @@ const POS_LABELS: Record<string, string> = {
   PRON: "代词",
   DET: "限定词",
   ADP: "介词",
+  // `PREP` 不是 UD 标准（标准只有 ADP），但生产库里真实存在 1 条导入数据用了它。
+  // 只给缩写不给中文会让 `posText("PREP")` 拼出 `prep. PREP` 这种半截英文，
+  // 正好是 POS_ABBR 注释里说要避免的情况。
+  PREP: "介词",
   AUX: "助动词",
   PART: "小品词",
   CCONJ: "并列连词",

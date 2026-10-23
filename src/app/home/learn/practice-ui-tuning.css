@@ -681,3 +681,19 @@
 .practice-shell .answer-panel-footer {
     justify-content: flex-end;
 }
+
+/* ── 5. 单词小卡片：「词典」补充释义那一行 ──────────────────────────────────── */
+/* 2026-11 新增。小卡片原来只有「本句」一条中文，用户点开一个词看不到它的其他意思。
+   现在本句下面补 2–3 条词典释义。字号比正文字小一档、颜色压到 60% 不透明度 ——
+   它属于"顺带看一眼"的补充信息，不能和「本句」抢视觉重量。 */
+.practice-shell .word-card-extra-gloss {
+    margin-top: 6px;
+    font-size: 0.9rem;
+    color: rgba(255, 255, 255, 0.6);
+    line-height: 1.45;
+}
+
+/* 浅色主题下白色 60% 不透明度等于看不见，换成 slate 灰 */
+.practice-shell[data-theme="light"] .word-card-extra-gloss {
+    color: #64748b;
+}
