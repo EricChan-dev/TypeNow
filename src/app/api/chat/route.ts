@@ -12,7 +12,7 @@ import { DAY_MS, FREE_AI_CHAT_PER_DAY, PRO_AI_CHAT_PER_DAY, AI_OVERAGE_DIAMOND_C
 import { getDiamondBalance, refundDiamonds, spendDiamonds } from "@/lib/diamond-ledger"
 import { BRAND } from "@/lib/brand"
 import { isFeedbackCategory, sourceFromPathname } from "@/lib/feedback"
-import { renderSiteKnowledge, selectSiteKnowledge } from "@/lib/site-knowledge"
+import { renderSiteKnowledge, selectKnowledgeActions, selectSiteKnowledge } from "@/lib/site-knowledge"
 import { extractLlmUsage, recordAiUsage } from "@/lib/ai-usage"
 import { TRIAL_DAYS } from "@/lib/trial-days"
 
@@ -272,8 +272,14 @@ export async function POST(request: Request) {
   // 判断「用户在哪个功能里」的提示，不参与任何权限判断。
   const pageRaw = typeof body.page === "string" ? body.page : ""
   const page = pageRaw.startsWith("/") ? pageRaw.split("?")[0].slice(0, 200) : ""
+  const knowledge = selectSiteKnowledge(message)
+  // 回复气泡下方的可点击入口：与提示词用同一份命中结果，确定性下发，不让模型编链接。
+  // 已经领取过体验 / 已是会员时不再展示「领取体验会员」——按钮点了必然失败。
+  const actions = selectKnowledgeActions(message).filter(
+    (a) => a.id !== "claim-trial" || (!isPro && viewer?.trialClaimedAt == null),
+  )
   const systemPrompt = BASE_PROMPT
-    .replace("{{KNOWLEDGE}}", renderSiteKnowledge(selectSiteKnowledge(message)))
+    .replace("{{KNOWLEDGE}}", renderSiteKnowledge(knowledge))
     .replace(
       "{{CONTEXT}}",
       buildUserContext({
@@ -421,6 +427,7 @@ export async function POST(request: Request) {
   const quotaAfter = peekRateLimit(quotaBucket, quotaKey, dailyFreeQuota, DAY_MS)
   return NextResponse.json({
     reply,
+    actions,
     diamondsLeft: after?.diamonds ?? 0,
     quota: { limit: dailyFreeQuota, remaining: quotaAfter.remaining },
   })

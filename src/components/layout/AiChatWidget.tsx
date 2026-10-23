@@ -1,8 +1,9 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import { usePathname } from "next/navigation"
+import { usePathname, useRouter } from "next/navigation"
 import { X, Send, Loader2, Gem, RotateCcw } from "lucide-react"
+import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 import { MimiCat } from "./MimiCat"
 import { isImmersivePracticeRoute } from "@/lib/immersive-route"
@@ -15,6 +16,8 @@ import {
 import { BRAND } from "@/lib/brand"
 import { UpgradeCta } from "@/components/home/UpgradeCta"
 import { TRIAL_DAYS } from "@/lib/trial-days"
+import { markTrialClaimed } from "@/lib/trial-status-client"
+import type { KnowledgeAction } from "@/lib/site-knowledge"
 
 interface Message {
   role: "user" | "assistant"
@@ -23,6 +26,8 @@ interface Message {
   cta?: boolean
   /** 这条是失败提示：气泡下方给「重试」 */
   retry?: string
+  /** 服务端按命中的站内手册下发的可点击操作（链接 / 领取体验等） */
+  actions?: KnowledgeAction[]
 }
 
 interface ChatQuota {
@@ -72,9 +77,12 @@ export function AiChatWidget() {
   const [messages, setMessages] = useState<Message[]>(loadMessages)
   const [input, setInput] = useState("")
   const [sending, setSending] = useState(false)
+  /** 正在执行「领取体验会员」这类动作，防连点 */
+  const [acting, setActing] = useState(false)
   const [diamonds, setDiamonds] = useState<number | null>(null)
   const [quota, setQuota] = useState<ChatQuota | null>(null)
   const [showToast, setShowToast] = useState(false)
+  const router = useRouter()
 
   const bottomRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
@@ -124,6 +132,37 @@ export function AiChatWidget() {
   const isAdminRoute = pathname?.startsWith("/admin") ?? false
   /** 登录/绑号页让位，避免盖住认证表单 */
   const isAuthFlowRoute = pathname === "/login" || pathname === "/bind-phone"
+  /**
+   * 点小咪回复下方的操作。
+   *
+   * 两种：普通站内链接直接 router.push；claim-trial 是「就地完成」的动作 ——
+   * 弹一次确认框，确认后调领取接口，不用用户再自己找会员中心。
+   */
+  async function runAction(action: KnowledgeAction) {
+    if (action.id === "claim-trial") {
+      if (action.confirm && !window.confirm(action.confirm)) return
+      setActing(true)
+      try {
+        const res = await fetch("/api/trial/claim", { method: "POST" })
+        const d = (await res.json().catch(() => ({}))) as { error?: string }
+        if (!res.ok) throw new Error(d.error || "领取失败，请稍后重试")
+        markTrialClaimed()
+        toast.success(`已领取 ${TRIAL_DAYS} 天体验会员`)
+        router.refresh()
+        setOpen(false)
+      } catch (e) {
+        toast.error(e instanceof Error ? e.message : "领取失败，请稍后重试")
+      } finally {
+        setActing(false)
+      }
+      return
+    }
+    if (action.href) {
+      router.push(action.href)
+      setOpen(false)
+    }
+  }
+
   if (pathname === "/" || isAuthFlowRoute || isAdminRoute || !loggedIn || (immersive && !open)) return null
 
   /** 今日免费次数用完、且钻石不够一次时，本地直接给付费墙，不再打一次必然失败的请求 */
@@ -203,7 +242,15 @@ export function AiChatWidget() {
         return
       }
 
-      setMessages((prev) => [...prev, { role: "assistant", content: data.reply }])
+      setMessages((prev) => [
+        ...prev,
+        {
+          role: "assistant",
+          content: data.reply,
+          // 服务端确定性下发；老响应没有这个字段时保持 undefined
+          actions: Array.isArray(data.actions) ? (data.actions as KnowledgeAction[]) : undefined,
+        },
+      ])
       if (typeof data.diamondsLeft === "number") setDiamonds(data.diamondsLeft)
       if (data.quota) setQuota(data.quota as ChatQuota)
     } catch {
@@ -348,6 +395,21 @@ export function AiChatWidget() {
                   style={msg.role === "user" ? { background: "linear-gradient(135deg, #7c3aed, #a855f7)" } : undefined}
                 >
                   {msg.content}
+                  {msg.role === "assistant" && msg.actions?.length ? (
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {msg.actions.map((a) => (
+                        <button
+                          key={a.id}
+                          type="button"
+                          disabled={acting}
+                          onClick={() => void runAction(a)}
+                          className="text-xs px-2.5 py-1 rounded-full border border-primary/40 text-primary bg-primary/5 hover:bg-primary/10 disabled:opacity-50 transition-colors"
+                        >
+                          {a.label}
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
                   {msg.role === "assistant" && msg.cta ? (
                     <UpgradeCta className="mt-2" upgradeLabel="开通会员继续提问" />
                   ) : null}
