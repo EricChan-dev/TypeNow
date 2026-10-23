@@ -104,3 +104,20 @@ html[data-site-theme="dark"] .msm-m-cancel {
 html[data-site-theme="dark"] .msm-m-cancel:hover {
   background: #2b323d;
 }
+
+/* 课程广场的课程详情（.course-market-detail）：与 /home/courses 详情同一套局部变量。 */
+html[data-site-theme="dark"] .course-market-detail {
+  --bgf8fafc: var(--st-surface-2);
+  --bgfafbfc: var(--st-surface-2);
+  --bgwhite: var(--st-surface);
+  --bodyBg: #12161c;
+  --bodyT: var(--st-text);
+  --color475569: var(--st-text-2);
+  --color64748b: var(--st-text-3);
+  --color728095: var(--st-text-3);
+  --color898989: var(--st-text-3);
+  --color94a3b8: var(--st-text-3);
+  --e2e8f0: var(--st-border);
+  --f1f5f9: var(--st-surface-2);
+  --locationBack: rgba(255, 255, 255, 0.04);
+}
