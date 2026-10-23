@@ -714,17 +714,34 @@
 /* 2) 退出按钮：加「退出」文案并做成明显的红色危险操作，不再是灰图标。 */
 .practice-shell .btn-abort {
     display: inline-flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
     align-items: center;
-    gap: 6px;
-    padding: 5px 12px;
-    border-radius: 8px;
+    justify-content: center;
+    gap: 8px;
+    /* 2026-10-23 用户要求：按钮更大、更长，图标 + 「退出」水平排列 */
+    height: 38px;
+    min-width: 104px;
+    padding: 0 18px;
+    border-radius: 10px;
     color: #fca5a5;
     background: rgba(239, 68, 68, 0.14);
     border: 1px solid rgba(239, 68, 68, 0.35);
     opacity: 1;
-    font-size: 0.8rem;
+    font-size: 0.95rem;
     font-weight: 600;
     line-height: 1;
+    white-space: nowrap;
+    letter-spacing: 0.02em;
+}
+.practice-shell .btn-abort svg {
+    width: 20px;
+    height: 20px;
+    flex: 0 0 auto;
+}
+.practice-shell .btn-abort-text {
+    line-height: 1;
+    white-space: nowrap;
 }
 .practice-shell .btn-abort:hover {
     color: #fff;
@@ -763,5 +780,20 @@
 @media (max-width: 820px) {
     .practice-shell .cyber-main.has-fingering-guide {
         padding-bottom: 300px;
+    }
+}
+
+/* 窄屏顶栏空间有限：按钮收一档，但不回到原来的小图标尺寸 */
+@media (max-width: 640px) {
+    .practice-shell .btn-abort {
+        height: 34px;
+        min-width: 84px;
+        padding: 0 12px;
+        gap: 6px;
+        font-size: 0.85rem;
+    }
+    .practice-shell .btn-abort svg {
+        width: 16px;
+        height: 16px;
     }
 }
