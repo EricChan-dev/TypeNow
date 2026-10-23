@@ -206,7 +206,9 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    margin: 6px auto 10px;
+    /* 2026-10-23 用户反馈：听写模式下键盘离输入框太近，整块往下挪一段，
+     给输入框和键盘之间留出视觉呼吸（26px ≈ 一个行高）。 */
+  margin: 28px auto 10px;
 }
 .practice-shell .fingering-guide .fg-kb-outer { margin-bottom: 0; }
 

@@ -75,6 +75,7 @@ import {
 import { type PracticeMode } from "@/lib/practice-mode"
 import { ModeSwitcher } from "./ModeSwitcher"
 import { FingeringGuide } from "./FingeringGuide"
+import { FingeringPractice } from "./FingeringPractice"
 import {
   DEFAULT_SHORTCUTS,
   VISIBLE_SHORTCUT_IDS,
@@ -1619,30 +1620,6 @@ export function DictationPractice({
     setStatus("input")
   }, [finishOrPaywall])
 
-  /**
-   * 学习模式的「下一句 / 完成」。
-   *
- * 沿用原 `nextSentenceAfterPaint()` 的非复习态路径：
-   * 配额检查之后**第一件事**就是
-   *   `if (completedCount >= totalSentenceCount && totalSentenceCount > 0) { showCompletionMessage(); return; }`
-   * 这条早退在学习模式里特别容易命中 —— 因为学习模式「渲染即完成」，只要
-   * 十句都翻过一遍，`completedCount` 就等于总数了。此后无论用户是
-   * 用 `prev` 退回去再点下一句，还是停在原地再点一次，都直接进完成页，
-   * 而不是继续逐句前进。听写/拼图不会命中这条（它们靠答对才积满）。
-   *
-   * 所以本函数 = `advance()` 前面多这一道判断。两道都通向完成页：
- * · 全部完成 → 完成页（这条早退）
-   *   · 已是末句 → 完成页（`advance()` 自身）
-   * 其余情况与 `advance()` 完全一致：取消朗读、进下一句、回到 input 态。
-   */
-  const handleLearningAdvance = useCallback(() => {
-    const total = sentencesRef.current.length
-    if (completedRef.current.size >= total && total > 0) {
-      finishOrPaywall()
-      return
-    }
-    advance()
-  }, [advance, finishOrPaywall])
 
   const goPrev = useCallback(() => {
     const idx = currentIndexRef.current
@@ -1797,84 +1774,6 @@ export function DictationPractice({
     finishOrPaywall()
   }, [markSpeakingComplete, finishOrPaywall])
 
-  // ── 学习模式：进入即记完成 ──────────────────────────────────────────────────
-  //
- // 原 `loadCurrentSentence()` 的学习模式分支在
-  // 句子**渲染完之后**立刻把它记为已完成：
-  //
-  //   completedSentences.add(currentSentence.sentenceId)
-  //   completedIndexesSet.add(currentSentenceIndex)
-  //   updateProgress()
-  //   recordProgressV2(true, '', [])
-  //
-  // 用户什么都没做也算完成 —— 学习模式的语义就是「读懂即完成」。所以它与
-  // 听写/拼图的「答对才记」、口语的「评分 ≥70 才记」都不同，是三套门槛里
-  // 最松的一套。
-  //
-  // 三处与 `markSpeakingComplete` 的**刻意**差异：
- // 1. 这里**只**调 `recordProgressV2`，它对应
-  //      `POST /api/practice/sessions`，所以这里也只发这一个请求 ——
-  //      不发 `/api/practice/record`（学习模式没有错题）也不发
-  //      `/api/coins/earn`（没有「答对」这个事件可奖励）。
- // 2. **不放成功音效**。这段没有 `playSuccessSound()` ——
-  //      每翻一句就叮一声会很吵。
- // 3. **不自动跳转**。原注释口径很明确：「不再自动跳转，等待用户点击
-  //      下一句按钮」，全部完成时也只是 `updateBottomToolbar(..., 'learning')`
-  //      把底栏的箭头换成 ✓。所以这里只更新完成集合，不碰 `currentIndex`。
-  //
-  // 与 `markSpeakingComplete` 一样，副作用**绝不能**放进 `setCompleted` 的
-  // updater —— React 开发模式会双调用 reducer，同一句会发出两条写请求
-  // （实测见 `reportedCompleteRef` 的注释）。这里用 ref 同步判重。
-  const markLearningComplete = useCallback(() => {
-    const idx = currentIndexRef.current
-    const s = sentencesRef.current[idx]
-    const parentId = baseSentenceId(s?.id ?? "")
-    const key = s?.id ?? `idx:${idx}`
-    if (reportedCompleteRef.current.has(key)) return
-    reportedCompleteRef.current.add(key)
-
-    const next = new Set(completedRef.current).add(idx)
-    setCompleted((prev) => (prev.has(idx) ? prev : new Set(prev).add(idx)))
-
-    if (parentId) {
-      void fetch("/api/practice/sessions", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          lessonId,
-          courseId,
-          mode,
-          currentIndex: idx + 1,
-          sentenceCount: sentencesRef.current.length,
-          mistakeCount: 0,
-          elapsedSeconds: timerRef.current,
-          state: next.size >= sentencesRef.current.length && sentencesRef.current.length > 0 ? "completed" : "active",
-        }),
-      }).catch((e) => { console.error(e) })
-    }
-  }, [courseId, lessonId, mode])
-
-  /**
-   * 学习模式：进入某句后自动记为已完成。
-   *
- * 依赖 `sentence?.id`：每换一句跑一次，与「渲染完就记」的时机一致。
-   * 走 `Promise.resolve().then(...)` 而不是同步调用，是为了不触发
-   * `react-hooks/set-state-in-effect` —— 该规则会沿调用链追踪到
-   * `setCompleted`，同步写状态会被判为「effect 里级联渲染」。微任务推迟一档
-   * 既让规则满意，也仍然发生在这次渲染提交之后；`alive` 兜住快速切句时
-   * 卸载后的迟到回调。
-   */
-  useEffect(() => {
-    if (mode !== "learning") return
-    if (!sentence?.id) return
-    let alive = true
-    Promise.resolve().then(() => {
-      if (!alive) return
-      markLearningComplete()
-    })
-    return () => { alive = false }
-  }, [mode, sentence?.id, markLearningComplete])
-
   // ── 拼图（拼拼乐）模式：判题回调 ──────────────────────────────────────────────
   //
  // 拼图**没有独立的判题函数**：`checkAnswer()`
@@ -1967,6 +1866,45 @@ export function DictationPractice({
       }
     },
     [courseId, lessonId, mode, sentence?.id, triggerSuccessEffects],
+  )
+
+  // ── 学习模式（原指法练习）：整句打完的回调 ────────────────────────────────
+  //
+  // FingeringPractice 自己逐字符判正误，只在**整句打完**时回调一次：
+  // `correct` 恒为 true，`mistakeCount` 是本句累计打错的击键数。
+  // 与拼图对齐（成功音效 + completed + sessions 上报），但不进复习屏 ——
+  // 打字练的是连续击键的节奏，逐句弹复习页会打断节奏；直接 advance()。
+  const handleFingeringResult = useCallback(
+    (correct: boolean, mistakeCount: number) => {
+      setResultMessage("")
+      if (!correct) return
+      sfxChime()
+      triggerSuccessEffects()
+      const idx = currentIndexRef.current
+      const total = sentencesRef.current.length
+      setCompleted((prev) => new Set(prev).add(idx))
+      if (mistakeCount > 0) setMistaken((prev) => new Set(prev).add(idx))
+      const parentId = baseSentenceId(sentence?.id ?? "")
+      if (parentId) {
+        sessionMistakesRef.current += mistakeCount
+        void fetch("/api/practice/sessions", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            lessonId,
+            courseId,
+            mode,
+            currentIndex: idx + 1,
+            sentenceCount: total,
+            mistakeCount: sessionMistakesRef.current,
+            elapsedSeconds: timerRef.current,
+            state: idx >= total - 1 ? "completed" : "active",
+          }),
+        }).catch((e) => { console.error(e) })
+      }
+      advance()
+    },
+    [advance, courseId, lessonId, mode, sentence?.id, triggerSuccessEffects],
   )
 
   // ── 收藏当前句（底栏星标，⌘/Ctrl+U） ────────────────────────────────────────
@@ -2153,19 +2091,6 @@ export function DictationPractice({
       // 已经收不到；这里再挡一道，避免哪天监听阶段被改动时静默串味。
       if (recordingId !== null) return
 
-      if (mode === "learning") {
-        if (
-          e.key === "Enter" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey
-        ) {
-          e.preventDefault()
-          reviewEpochRef.current += 1
-          handleLearningAdvance()
-          return
-        }
-        // 学习模式下除回车外的其余绑定（播放/收藏/上一句/下一句）照常生效，
-        // 唯独「答案」是 no-op —— 学习模式本来就整句摊开着，没有可揭示的东西。
-      }
-
       // 听写/拼图的复习屏：裸 Enter 推进下一句。答对后输入屏已卸载，输入格的
       // Enter 提交处理器不在了，而「下一句预览」上明确画着 ↵、底栏下一句按钮
       // 干的也是同一件事 —— 此前裸 Enter 没人接，是个死键。焦点在按钮等可交互
@@ -2220,7 +2145,7 @@ export function DictationPractice({
     }
     document.addEventListener("keydown", onKey)
     return () => document.removeEventListener("keydown", onKey)
-  }, [advance, goPrev, toggleFavorite, shortcuts, recordingId, mode, handleLearningAdvance])
+  }, [advance, goPrev, toggleFavorite, shortcuts, recordingId, mode])
 
   /**
    * 快捷键弹窗里的「录制新按键」。
@@ -3251,41 +3176,43 @@ export function DictationPractice({
               </div>
             </>
           ) : mode === "learning" ? (
+            /*
+              学习模式 = 原来的「指法练习（打字教练）」。
+
+              2026-10-23 用户决定：把独立指法模式的界面恢复回来，但改名为
+              「学习」—— 即学习模式不再是「读懂即完成」的阅读屏，而是
+              「照着整句英文逐字符敲一遍」的练习。听写用输入框、学习用打字行，
+              两者都能通过顶栏的「指法」开关控制是否显示屏幕键盘。
+
+              完成一句由 `handleFingeringResult` 记进度后自动 advance，
+              不进复习屏（打字练的是连续击键的节奏）。
+            */
             <>
-            {fingeringEnabled && (
-              <FingeringGuide nextChar={fingeringNextChar} errorKey={fingeringErrorKey} />
-            )}
-            {/*
- 学习模式。`loadCurrentSentence()`在这一
-              分支把 `main#practiceContent` 整个换成 `.learning-container`：
-              中文翻译 + （可选）视图切换按钮 + 注音/结构化句子 + 口语评估条。
-              **没有输入框**，句子一显示就自动记完成（见下方 learning 自动完成
-              effect），且**永不自动跳转** —— 由用户点底栏下一句/按回车推进。
+              <div className="mission-prompt-wrapper">
+                <div className="prompt-border-left" />
+                <div className="chinese-prompt">
+                  {sentence?.chinese || "（无中文翻译）"}
+                </div>
+              </div>
 
- 这套标记与复习屏几乎相同，此前就写了两遍
-              （`loadCurrentSentence` 与 `renderAnswerReviewContent` 各一处），
-              所以这里复用 `ReviewScreen` 并传 `variant="learning"` 承载那三处
-              差异（外层类名 `long-content`、结构化字号变量、无下一句预览）。
+              <div className="input-slots-container" id="inputContainer">
+                {/*
+                  `key` 与拼图同理：换句必须整体重挂，让打字位置、错误
+                  计数、定时器全部归零 —— 组件内部没有任何「重置」入口，
+                  重挂就是它的重置。
+                */}
+                <FingeringPractice
+                  key={sentence?.id ?? ""}
+                  text={sentence?.english ?? ""}
+                  paused={paused}
+                  showKeyboard={fingeringEnabled}
+                  onResult={handleFingeringResult}
+                />
+              </div>
 
- 与拼图/口语一致，这里仍只是 `main` 里的一个分支 ——
-              顶栏 / 进度条 / 计时器 / 模式切换器 / 底栏全部照旧。
-            */}
-            <ReviewScreen
-              sentence={sentence}
-              nextSentence={null}
-              currentIndex={currentIndex}
-              total={displayTotal}
- /* 学习模式**没有**下一句预览：守卫是
-                 `practiceMode === 'dictation' || 'puzzle'`。 */
-              showNextPreview={false}
-              autoNext={autoNext}
-              freeTime={freeTime}
-              trialAvailable={trialAvailable}
-              onClaimTrial={claimTrial}
-              learningStructure={learningStructure}
-              onToggleLearningStructure={toggleLearningStructure}
-              variant="learning"
-            />
+              <div style={{ textAlign: "center" }}>
+                <div className={`result-message${resultMessage ? ` ${resultMessage} show` : ""}`} id="resultMessage" />
+              </div>
             </>
           ) : (
             <>
@@ -3722,8 +3649,7 @@ export function DictationPractice({
  // 学习模式多一道「全部完成即进完成页」的早退：
                     // 学习模式
                     // 渲染即完成，翻完一遍后再点箭头就该收尾，不该继续逐句绕。
-                    if (mode === "learning") handleLearningAdvance()
-                    else advance()
+                    advance()
                   }}
                 >
                   {completedCount >= sentences.length && sentences.length > 0 ? "✓" : (

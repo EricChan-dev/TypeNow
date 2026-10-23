@@ -22,10 +22,14 @@ describe("指法提示偏好", () => {
 describe("学习/听写指法键盘接线", () => {
   const source = read("src/components/home/learn/DictationPractice.tsx")
 
-  it("只挂内嵌键盘，不再挂独立指法练习或全局指法回调", () => {
+  it("听写挂内嵌键盘；学习模式恢复为原指法练习（可关键盘）", () => {
+    // 听写：输入框下方挂 FingeringGuide（只搬键盘，不搬打字行）
     expect(source).toContain("<FingeringGuide")
-    expect(source).not.toContain("<FingeringPractice")
-    expect(source).not.toContain("handleFingeringResult")
+    // 学习：2026-10-23 用户决定恢复原「指法练习」界面，并改名为学习模式
+    expect(source).toContain("<FingeringPractice")
+    expect(source).toContain("handleFingeringResult")
+    // 键盘可见性由同一个开关控制：学习模式把 showKeyboard 传下去
+    expect(source).toContain("showKeyboard={fingeringEnabled}")
   })
 
   it("开关是 switch，挂在进度条下方的 .header-meta 行尾", () => {

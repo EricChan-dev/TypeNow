@@ -73,10 +73,11 @@ describe("练习页：答案默认先显示单词视图（按句绑定）", () =
     )
   })
 
-  it("切换按钮同时接在两个 ReviewScreen 调用点（听写/拼图 与 学习模式）", () => {
-    // 用户说「不管哪个模式」，漏掉一个调用点就会出现"学习模式还停在结构视图"
+  it("切换按钮接在 ReviewScreen（听写/拼图的复习屏）", () => {
+    // 2026-10-23 起学习模式改为原来的指法练习（打字行 + 键盘），不再渲染
+    // ReviewScreen，所以调用点从 2 处收敛为 1 处（复习屏）。
     const uses = code.match(/onToggleLearningStructure=\{toggleLearningStructure\}/g) ?? []
-    expect(uses).toHaveLength(2)
+    expect(uses).toHaveLength(1)
   })
 
   it("有结构数据才渲染切换按钮，结构化视图由 hasStructureData && learningStructure 决定", () => {
