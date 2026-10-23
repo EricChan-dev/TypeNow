@@ -6,9 +6,8 @@ import { ensureDailyMemberGrant } from "@/lib/member-grant"
 import { db } from "@/lib/db"
 import { users } from "@/lib/db/schema"
 import { eq } from "drizzle-orm"
-import { peekRateLimit } from "@/lib/rate-limit"
-import { DAY_MS, FREE_AI_CHAT_PER_DAY, PRO_AI_CHAT_PER_DAY } from "@/lib/membership-benefits"
-import { toShanghaiDateStr } from "@/lib/practice-stats"
+import { getChatQuota } from "@/lib/chat-quota"
+import { FREE_AI_CHAT_PER_DAY, PRO_AI_CHAT_PER_DAY } from "@/lib/membership-benefits"
 
 export async function GET() {
   const user = await getCurrentUser()
@@ -53,16 +52,13 @@ export async function GET() {
   // 今日还剩几次免费提问（只读，不消费）。顶部/聊天面板据此显示「剩余 N 次」，
   // 避免用户只能靠「试一次」来发现额度用完了。
   const chatLimit = isPro ? PRO_AI_CHAT_PER_DAY : FREE_AI_CHAT_PER_DAY
-  const chatQuota = peekRateLimit(
-    isPro ? "chat-member-free-daily" : "chat-free-daily",
-    `${user.id}:${toShanghaiDateStr()}`,
-    chatLimit,
-    DAY_MS,
-  )
+  // 与 /api/chat 同源（lib/chat-quota）：按当天成功消耗免费额度的日志行数算，
+  // 刷新页面不会把「已用 20 次」读回成 0。
+  const chatQuota = await getChatQuota(user.id, chatLimit)
 
   return NextResponse.json({
     user: {
-      chat_quota: { limit: chatLimit, remaining: chatQuota.remaining },
+      chat_quota: chatQuota,
       id: user.id,
       name: user.name,
       avatar: user.avatar,

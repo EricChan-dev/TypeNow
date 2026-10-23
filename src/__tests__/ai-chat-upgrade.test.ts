@@ -74,20 +74,22 @@ describe("chat 接口：注入手册与上下文，失败退额度", () => {
     expect(api).toContain('pageRaw.startsWith("/")')
   })
 
-  it("失败时退还免费提问次数", () => {
-    expect(api).toContain("releaseRateLimit(quotaBucket, quotaKey)")
+  it("失败不消耗免费次数（不再依赖内存桶的 release）", () => {
+    // 额度改为 DB 计数：失败请求不会写 used_free_quota=1 的成功行，自然不消耗
+    expect(api).not.toContain("releaseRateLimit(")
+    expect(api).toContain("未消耗免费次数")
   })
 
   it("响应里带剩余额度（成功与 402 都带）", () => {
-    expect(api).toMatch(/quota: \{ limit: dailyFreeQuota, remaining: quotaAfter\.remaining \}/)
+    expect(api).toContain("quota: quotaAfter")
     expect(api).toMatch(/quota: \{ limit: dailyFreeQuota, remaining: quotaBefore\.remaining \}/)
   })
 
   it("/api/auth/me 暴露 chat_quota（只读不消费）", () => {
     const me = stripComments(read("src/app/api/auth/me/route.ts"))
     expect(me).toContain("chat_quota")
-    expect(me).toContain("peekRateLimit")
-    expect(me).not.toContain("checkRateLimit")
+    expect(me).toContain("getChatQuota")
+    expect(me).not.toContain("peekRateLimit")
   })
 })
 

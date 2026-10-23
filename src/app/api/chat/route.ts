@@ -4,11 +4,10 @@ import { db } from "@/lib/db"
 import { aiChatLogs, userFeedback, users } from "@/lib/db/schema"
 import { eq } from "drizzle-orm"
 import { DEEPSEEK_MODEL, DEEPSEEK_THINKING, resolveLlmEndpoint, type LlmEndpoint } from "@/lib/llm"
-import { checkRateLimit, peekRateLimit, releaseRateLimit } from "@/lib/rate-limit"
+import { getChatQuota, getUsedFreeChatsToday } from "@/lib/chat-quota"
 import { isProActive } from "@/lib/subscription"
 import { ensureDailyMemberGrant } from "@/lib/member-grant"
-import { toShanghaiDateStr } from "@/lib/practice-stats"
-import { DAY_MS, FREE_AI_CHAT_PER_DAY, PRO_AI_CHAT_PER_DAY, AI_OVERAGE_DIAMOND_COST } from "@/lib/membership-benefits"
+import { FREE_AI_CHAT_PER_DAY, PRO_AI_CHAT_PER_DAY, AI_OVERAGE_DIAMOND_COST } from "@/lib/membership-benefits"
 import { getDiamondBalance, refundDiamonds, spendDiamonds } from "@/lib/diamond-ledger"
 import { BRAND } from "@/lib/brand"
 import { isFeedbackCategory, sourceFromPathname } from "@/lib/feedback"
@@ -259,13 +258,11 @@ export async function POST(request: Request) {
   // 桶名按身份区分：若共用同一个 key，两类用户的计数会互相污染
   // （免费用户用完 3 次后升级会员，会立刻继承那 3 次已用计数）。
   const dailyFreeQuota = isPro ? PRO_AI_CHAT_PER_DAY : FREE_AI_CHAT_PER_DAY
-  const quotaBucket = isPro ? "chat-member-free-daily" : "chat-free-daily"
-  const quotaKey = `${userId}:${toShanghaiDateStr()}`
-  // 先 peek 拿「消费前还剩几次」——它要进系统提示的「用户此刻」，也要在失败时
-  // 让我们知道该退多少。peek 不消费，真正的记账在下面的 checkRateLimit。
-  const quotaBefore = peekRateLimit(quotaBucket, quotaKey, dailyFreeQuota, DAY_MS)
-  const usedFreeQuota =
-    dailyFreeQuota > 0 && checkRateLimit(quotaBucket, quotaKey, dailyFreeQuota, DAY_MS).allowed
+  // 额度以 DB 里的成功免费对话行数为准（lib/chat-quota）。内存桶在 route chunk
+  // 之间不共享、且每次部署清零，会出现「刷新后次数重置」的假象。
+  const usedToday = await getUsedFreeChatsToday(userId)
+  const quotaBefore = { remaining: Math.max(0, dailyFreeQuota - usedToday) }
+  const usedFreeQuota = dailyFreeQuota > 0 && usedToday < dailyFreeQuota
 
   // ── 组系统提示：手册节选 + 用户此刻 ─────────────────────────────────────
   // 页面参数只接受站内路径（以 / 开头），去掉 query 与长度噪音 —— 它只是给模型
@@ -405,10 +402,9 @@ export async function POST(request: Request) {
     // 只有真的扣过费才需要退还。命中会员免费额度时一分钱都没扣，
     // 无条件退款会凭空给用户加 COST 颗钻石（典型的"越失败越赚"）。
     if (usedFreeQuota) {
-      // 免费额度也要退：用户什么都没拿到，却白扣一次当日提问机会 ——
-      // 与扣钻石路径的退款同理，只是记在 rate-limit 的桶里。
-      releaseRateLimit(quotaBucket, quotaKey)
-      console.error("[chat] LLM 调用失败（已退还免费提问次数）:", err)
+      // 失败没有落 ai_chat_logs 的成功行，DB 口径下这次额度自然没被消耗，
+      // 不需要额外退还。
+      console.error("[chat] LLM 调用失败（未消耗免费次数）:", err)
       return NextResponse.json({ error: "AI 服务暂时不可用" }, { status: 503 })
     }
     console.error("[chat] LLM 调用失败，退还钻石:", err)
@@ -424,11 +420,11 @@ export async function POST(request: Request) {
     .where(eq(users.id, userId))
     .limit(1)
 
-  const quotaAfter = peekRateLimit(quotaBucket, quotaKey, dailyFreeQuota, DAY_MS)
+  const quotaAfter = await getChatQuota(userId, dailyFreeQuota)
   return NextResponse.json({
     reply,
     actions,
     diamondsLeft: after?.diamonds ?? 0,
-    quota: { limit: dailyFreeQuota, remaining: quotaAfter.remaining },
+    quota: quotaAfter,
   })
 }
