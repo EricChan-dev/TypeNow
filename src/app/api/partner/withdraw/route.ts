@@ -8,32 +8,26 @@ import { WITHDRAW_MIN_FEN, fmtFen, withdrawProgress } from "@/lib/partner-rules"
 import { withdrawLimits, payoutMode } from "@/lib/payout/config"
 import { checkRateLimit } from "@/lib/rate-limit"
 import { pushNotice } from "@/lib/notices"
-import { newTransferOutBillNo } from "@/lib/wechat-pay"
+import { executePendingWithdrawal, transferConfig } from "@/lib/payout/execute"
+import { isWeChatPayConfigured, newTransferOutBillNo } from "@/lib/wechat-pay"
 import { parseWithdrawAmount, selectCommissionRows } from "@/lib/withdraw-amount"
 
 /**
- * 提现申请（**只落单，不直接打款**）。
+ * 提现申请（落单 + 额度内当场发起转账 = 即日结）。
  *
- * ── 与旧实现的区别 ────────────────────────────────────────────────────────
+ * ── 2026-11 变更：取消冷静期，改成当日可提、即日结 ──────────────────────────
  *
- * 旧实现是"全额提现 + 同步调微信转账"，有两个结构性问题：
+ * 佣金不再进 `cooling`（见 lib/partner-rules 的 COMMISSION_COOLING_DAYS = 0），
+ * 提现这边同步改成：
+ *   · **自动审核**：`WITHDRAW_AUTO_APPROVE_FEN` 默认 = 单笔上限，额度内直接落
+ *     `handled_by='auto'`，用户不再等人工逐笔审。
+ *   · **申请即出款**：自动审核通过且 `PAYOUT_MODE=wechat` 时，落单后立刻调
+ *     `executePendingWithdrawal()` 发起商家转账；失败/结果未知的单子保持原有
+ *     状态机（pending/processing），由每小时 :07 的兜底任务重试与查单。
+ *   · `review` 模式（默认，商家转账权限未开通）下仍只落单，由运营当日线下转账
+ *     后 `mark_paid` 收口 —— 接口不会假装钱已经出去。
  *
- *   1. **全额**：用 `FOR UPDATE` 把名下所有 available 佣金一起占用，再要求
- *      请求金额等于占用总额。一旦单笔上限（个体工商户默认 200 元）生效，
- *      余额 349.5 元的推广员就永远提不出来 —— 全额超额、部分又不允许。
- *   2. **同步打款**：请求里直接调微信，结果未知时只能把单子挂成 processing
- *      等人工核对。白天高峰集中出款还会撞上单日额度与风控。
- *
- * 现在改成：
- *   · **按佣金行部分提现**：从最早的 available 行开始取，累计不超过
- *     min(单笔上限, 今日剩余额度)。不拆行、不记零头，账本仍然是一行一笔。
- *   · **T+1 出款**：这里只落 `pending` 单并把佣金占用掉；真正打款由
- *     `/api/internal/payout-batch` 定时处理（`PAYOUT_MODE=wechat` 时），
- *     或在后台人工审核后手动打款。
- *   · **人工审核**：超过 `WITHDRAW_AUTO_APPROVE_FEN` 的单子停在 pending，
- *     由管理员在后台通过/驳回，避免"脚本一刷就把额度打空"。
- *
- * 资金安全的不变式：
+ * 资金安全的不变式（与 T+1 时期一致）：
  *   · 佣金行先原子占用（status → withdrawn）再落单，任何一步失败都回滚；
  *   · 落单失败不留下"锁了钱、无单"的悬挂态；
  *   · 打款结果未知时**绝不回滚**（判据见 lib/withdraw-safety.ts）。
@@ -95,10 +89,10 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: `提现金额须为不低于 ${fmtFen(WITHDRAW_MIN_FEN)} 的数字，最多两位小数`, code: "invalid_amount" }, { status: 400 })
   }
 
-  // ── Step 0: Thaw matured commissions ──────────────────────────────────────
-  // 佣金的「冷却转可提现」此前只发生在 dashboard / commissions 两个读接口里（写
-  // 在读路径上）。如果客户端不先打开这两页就直接提现，明明已经到期的佣金仍停在
-  // cooling，会被判成「可提现余额不足」。提现是资金动作，必须自己保证前提成立。
+  // ── Step 0: Thaw legacy cooling commissions ────────────────────────────────
+  // 2026-11 取消冷静期后新佣金入账即 available，这一段只服务**历史数据**：
+  // 迁移执行前遗留的 cooling 行、或迁移漏跑的存量，别让用户卡在「余额不足」。
+  // 三个读接口都保留同样的解冻逻辑（dashboard / commissions / 这里）。
   await db
     .update(partnerCommissions)
     .set({ status: "available" })

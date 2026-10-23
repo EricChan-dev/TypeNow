@@ -1527,12 +1527,12 @@
 
 .home-ref .calendar .days p label span i {
   display: block;
-  /* 2026-10-23 用户反馈：学习过的绿点太小，4px → 7px */
-  width: 7px;
-  height: 7px;
+  /* 未学习的点是「弱信息」，保持 4px；只有 .yxx（学习过）才放大，见下一条 */
+  width: 4px;
+  height: 4px;
   background: transparent;
   border-radius: 50%;
-  margin: 1px auto 0;
+  margin: 0 auto;
 }
 
 .home-ref .calendar .days p label.on span {
@@ -1543,6 +1543,10 @@
 
 .home-ref .calendar .days p label span.yxx i {
   background: #4acbde;
+  /* 2026-10-23 用户反馈：只放大「学习过」的绿点，未学习灰点维持 4px */
+  width: 7px;
+  height: 7px;
+  margin: 1px auto 0;
 }
 
 .home-ref .calendar .days p label span.wwc i {

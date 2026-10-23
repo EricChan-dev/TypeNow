@@ -18,13 +18,15 @@ import { pushNotice } from "@/lib/notices"
 import { planDurationDays, type PlanKey } from "@/lib/pricing"
 import type { UpgradeBasis } from "@/lib/membership-upgrade"
 import { renewalBaseDate, laterDate } from "@/lib/subscription-dates"
-// 归因窗口 / 冷静期 / 佣金比例是对**推广员的对外承诺**（推广中心会显示倒计时与
+// 归因窗口 / 结算节奏 / 佣金比例是对**推广员的对外承诺**（推广中心会显示倒计时与
 // 「还差多少可提现」），所以数值只在 lib/partner-rules 定义一次。
 // 这里若与 UI 各写一份，一漂移就会出现"看板说还有 30 天、佣金却不触发"。
 import {
   ATTRIBUTION_WINDOW_MS,
   COMMISSION_COOLING_DAYS,
+  COMMISSION_SETTLEMENT_NOTE,
   COMMISSION_TYPE_LABELS,
+  commissionInitialStatus,
   commissionRateFor,
 } from "@/lib/partner-rules"
 
@@ -240,7 +242,15 @@ async function triggerCommission(
   // （数值唯一来源 lib/partner-rules；推广中心的展示也取同一处，见 partner-rules 头注释）。
   const rate = commissionRateFor(plan, isFirst)
   const commissionAmount = Math.floor(orderAmount * rate)
+  /**
+   * 2026-11：冷静期取消（COMMISSION_COOLING_DAYS = 0），新佣金入账即 `available`，
+   * 当日就能在推广中心提现。`available_at` 仍照写：它是提现选行（先提最早的）
+   * 的排序键，冷却期为 0 时就是入账时间。
+   *
+   * 历史 `cooling` 行继续走三个读接口里的到期解冻，不会被这条改动卡住。
+   */
   const availableAt = new Date(Date.now() + COMMISSION_COOLING_DAYS * 24 * 60 * 60 * 1000)
+  const initialStatus = commissionInitialStatus()
 
   try {
     await db.insert(partnerCommissions).values({
@@ -252,7 +262,7 @@ async function triggerCommission(
       commissionAmount,
       rate: String(rate),
       commissionType: isFirst ? "first" : "renewal",
-      status: "cooling",
+      status: initialStatus,
       availableAt,
     })
 
@@ -265,7 +275,7 @@ async function triggerCommission(
       userId: partner.id,
       kind: "commission_earned",
       title: "你有一笔推广佣金已入账",
-      body: `${COMMISSION_TYPE_LABELS[isFirst ? "first" : "renewal"]} · 订单 ${(orderAmount / 100).toFixed(2)} 元 → 佣金 ${(commissionAmount / 100).toFixed(2)} 元，${COMMISSION_COOLING_DAYS} 天冷静期后可提现。`,
+      body: `${COMMISSION_TYPE_LABELS[isFirst ? "first" : "renewal"]} · 订单 ${(orderAmount / 100).toFixed(2)} 元 → 佣金 ${(commissionAmount / 100).toFixed(2)} 元，${COMMISSION_SETTLEMENT_NOTE}。`,
       link: "/home/partner",
       smsMoney: { type: "推广佣金已入账", amountFen: commissionAmount },
     })

@@ -2,7 +2,7 @@
  * 推广规则的**数值单一来源**。
  *
  * 为什么要把这几个数字抽出来：它们不只是内部参数，而是**对推广员的对外承诺** ——
- * 推广中心会显示「这位好友还有 30 天归因窗口」「冷静期还剩 12 天」「还差 ¥35.5 可提现」。
+ * 推广中心会显示「这位好友还有 30 天归因窗口」「还差 ¥35.5 可提现」。
  *
  * 如果 UI 和佣金链路各写一份，两边一漂移就会出现最伤人的那种故障：
  * **看板说还有 30 天、推广员据此去催单，但佣金代码判断已过期、一分钱不写。**
@@ -11,7 +11,7 @@
  * 本模块**纯函数、无服务端依赖**，客户端组件与 API 路由都要用。
  *
  * ⚠️ 改动这里的任何数值，必须同步检查：
- *   · `src/app/(public)/partner-agreement/page.tsx`（协议正文写死了比例与冷静期）
+ *   · `src/app/(public)/partner-agreement/page.tsx`（协议正文写死了比例与结算规则）
  *   · `src/lib/promotion-materials.ts`（推广素材里会引用比例）
  *   · `src/app/(public)/pricing/page.tsx` 与 `PricingFAQ.tsx`（对外口径）
  */
@@ -24,10 +24,41 @@ export const ATTRIBUTION_WINDOW_MS = ATTRIBUTION_WINDOW_DAYS * 24 * 60 * 60 * 10
 /**
  * 佣金冷静期：成交后多少天佣金才从 `cooling` 转为可提现。
  *
- * 2026-10-22：15 → 7（用户决策；对齐 Listenly「无冻结、按期结算」的行业口径）。
- * 改这里必须同步协议正文 —— partner-agreement 的「冷静期」条款。
+ * 2026-11：7 → **0**（用户决策：取消冷静期，当日可提、即日结）。
+ * 2026-10-22 曾从 15 缩到 7；现在直接归零。
+ *
+ * 归零后新佣金**不再进入 cooling**，而是入账即为 `available`（见
+ * `commissionInitialStatus()`）。常数与 `cooling` 状态都保留，只为一件事：
+ * 兼容库里可能残留的历史行 —— dashboard / commissions / withdraw 三个读接口
+ * 仍会把 `available_at <= now` 的 cooling 解冻。生产侧还有对应的数据迁移
+ * （`db/migrations/00054_partner_no_cooling.sql`）一次性把它们转过来。
+ *
+ * 改这里的口径必须同步协议正文 —— partner-agreement 的「佣金结算」条款。
  */
-export const COMMISSION_COOLING_DAYS = 7
+export const COMMISSION_COOLING_DAYS = 0
+
+/**
+ * 新产生佣金的初始状态。
+ *
+ * 单独抽成函数而不是在 subscription.ts 写三元：这是「取消冷静期」的唯一判定点，
+ * 单测可以直接锁住它 —— 以后如果有人把常数改回非 0，状态会跟着回去，
+ * 而不是出现「常数说 0 天、代码仍写死 cooling」的半改状态。
+ */
+export function commissionInitialStatus(
+  coolingDays: number = COMMISSION_COOLING_DAYS,
+): "cooling" | "available" {
+  return coolingDays > 0 ? "cooling" : "available"
+}
+
+/**
+ * 对外结算口径（文案唯一来源）。
+ *
+ * 「当日结算」= 佣金当日入账、当日可提、提现当日发起转账。微信「商家转账到零钱」
+ * 需要收款方确认，所以**不能承诺「实时到账」**；到账时间以用户在微信内确认为准。
+ */
+export const COMMISSION_SETTLEMENT_LABEL = "当日结算"
+export const COMMISSION_SETTLEMENT_NOTE = "佣金入账即可提现，提现当日发起转账"
+
 
 /**
  * 提现业务门槛：0（零门槛）。

@@ -14,8 +14,9 @@
  * `PAYOUT_MODE` 决定钱怎么出去：
  *   · `review`（默认）—— 只落单、只保留审核记录，不调微信；由管理员线下打款后
  *     再标记完成。商家转账权限还没开通时，应使用这个模式。
- *   · `wechat` —— 管理员审核通过时立即调用微信商家转账；
- *     `/api/internal/payout-batch` 仅为当时未能发起的审核单提供兜底与查单收口。
+ *   · `wechat` —— 审核通过时立即调用微信商家转账（2026-11 起额度内自动审核，
+ *     即「申请即发起」）；`/api/internal/payout-batch` 仅为当时未能发起的单子
+ *     提供每小时的兜底重试与查单收口。
  */
 export type PayoutMode = "review" | "wechat"
 
@@ -36,18 +37,21 @@ export interface WithdrawLimits {
   /** 单用户单日上限（分）。默认 200 元。 */
   dailyMaxFen: number
   /**
-   * 自动审核阈值（分）：不超过该金额的提现创建时直接标记为「已审核」，
-   * 等待批量出款；超过则停在 pending 等管理员人工审核。
-   * 默认 0 = 全部人工审核（上线初期量小，逐笔看最安全）。
+   * 自动审核阈值（分）：不超过该金额的提现创建时直接标记为「已审核」。
+   * 2026-11 起默认 = 单笔上限，即**额度内全部自动审核**，配合「即日结」；
+   * 设 `WITHDRAW_AUTO_APPROVE_FEN=0` 可恢复逐笔人工审核（风控或对账需要时）。
    */
   autoApproveFen: number
 }
 
 export function withdrawLimits(): WithdrawLimits {
+  const maxFen = intEnv("WITHDRAW_MAX_FEN", 20000)
   return {
-    maxFen: intEnv("WITHDRAW_MAX_FEN", 20000),
+    maxFen,
     dailyMaxFen: intEnv("WITHDRAW_DAILY_MAX_FEN", 20000),
-    autoApproveFen: intEnv("WITHDRAW_AUTO_APPROVE_FEN", 0),
+    // 自动审核阈值跟单笔上限走：提现接口本来就卡着单笔/单日额度，
+    // 再叠一层人工审核只会把「即日结」拖成 T+1。
+    autoApproveFen: intEnv("WITHDRAW_AUTO_APPROVE_FEN", maxFen),
   }
 }
 
