@@ -2994,12 +2994,42 @@ export function DictationPractice({
                 <span className="counter-unit">句</span>
               </span>
             </div>
-            {freeTime && (
-              <span className={`header-free-note${freeTime.exhausted ? " exhausted" : ""}`}>
-                {freeTime.exhausted ? "今日免费时长已用完" : `今日免费时长剩 ${formatRemainingSeconds(freeTime.remainingSeconds)}`}
-                <span className="free-note-tail"> · 每天可练 {FREE_PRACTICE_MINUTES_PER_DAY} 分钟</span>
-              </span>
-            )}
+            <div className="header-meta-right">
+              {freeTime && (
+                <span className={`header-free-note${freeTime.exhausted ? " exhausted" : ""}`}>
+                  {freeTime.exhausted ? "今日免费时长已用完" : `今日免费时长剩 ${formatRemainingSeconds(freeTime.remainingSeconds)}`}
+                  <span className="free-note-tail"> · 每天可练 {FREE_PRACTICE_MINUTES_PER_DAY} 分钟</span>
+                </span>
+              )}
+              {/*
+                指法开关：按用户要求放在**进度条右下方**（也就是这条 meta 行的
+                最右端），只有学习 / 听写两种模式出现 —— 拼图没有键入、口语没有
+                拼写，指法键盘对它们没有意义。
+                长度按课时持久化（默认开），与「更多设置」里旧的那行共用同一个
+                存储键，两个入口不会各说各话。
+              */}
+              {(mode === "dictation" || mode === "learning") && (
+                <button
+                  type="button"
+                  id="fingeringEnabledSwitch"
+                  className="header-fingering-switch"
+                  role="switch"
+                  aria-checked={fingeringEnabled}
+                  data-on={fingeringEnabled}
+                  title={fingeringEnabled ? "关闭指法键盘" : "开启指法键盘"}
+                  onClick={() => {
+                    const next = !fingeringEnabled
+                    setFingeringEnabled(next)
+                    saveFingeringEnabled(lessonId, next)
+                  }}
+                >
+                  <span className="header-fingering-switch-track" aria-hidden="true">
+                    <span className="header-fingering-switch-thumb" />
+                  </span>
+                  <span className="header-fingering-switch-label">指法</span>
+                </button>
+              )}
+            </div>
           </div>
         </header>
 
@@ -4025,22 +4055,11 @@ export function DictationPractice({
               }
             />
 
-            {(mode === "dictation" || mode === "learning") && (
-              <MoreSettingsRow
-                label="指法提示"
-                hint="显示当前应按键位的指法提示（默认开启）"
-                control={
-                  <MoreSettingsToggle
-                    id="fingeringEnabledToggle"
-                    on={fingeringEnabled}
-                    onChange={(next) => {
-                      setFingeringEnabled(next)
-                      saveFingeringEnabled(lessonId, next)
-                    }}
-                  />
-                }
-              />
-            )}
+            {/*
+              指法开关**不在这里**：用户明确要求它挂在进度条右下方，
+              已移到顶栏 .header-meta 行尾（#fingeringEnabledSwitch）。
+              两个入口并存会各改各的、看起来像两个开关，所以这里直接不留。
+            */}
 
             <MoreSettingsRow
               label="显示中文"

@@ -4,41 +4,86 @@ import path from "node:path"
 
 const root = process.cwd()
 const read = (file: string) => fs.readFileSync(path.join(root, file), "utf8")
+/** 去掉注释再断言：反例断言会被文档注释里提到的类名误伤。 */
+const stripComments = (src: string) =>
+  src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1")
 
 describe("指法提示偏好", () => {
   it("默认开启并按课时保存", () => {
     const prefs = read("src/lib/practice-prefs.ts")
     expect(prefs).toContain("export function loadFingeringEnabled(lessonId: string): boolean")
     expect(prefs).toContain("export function saveFingeringEnabled(lessonId: string, value: boolean): void")
-    expect(prefs).toMatch(/return raw === ["']1["']/)
+    // 默认开：判定写 `!== "off"`，没进过设置页时必须是开。
+    expect(prefs).toContain('!== "off"')
     expect(prefs).toContain("return true")
   })
 })
 
-describe("学习/听写指法提示接线", () => {
+describe("学习/听写指法键盘接线", () => {
   const source = read("src/components/home/learn/DictationPractice.tsx")
 
-  it("使用受控 Guide，不再挂载独立指法练习或全局指法回调", () => {
+  it("只挂内嵌键盘，不再挂独立指法练习或全局指法回调", () => {
     expect(source).toContain("<FingeringGuide")
     expect(source).not.toContain("<FingeringPractice")
     expect(source).not.toContain("handleFingeringResult")
   })
 
-  it("开关是默认开启的 switch，并在输入未改变时不会重置", () => {
+  it("开关是 switch，挂在进度条下方的 .header-meta 行尾", () => {
+    const metaBlock = source.slice(source.indexOf('className="header-meta"'))
+    const switchAt = metaBlock.indexOf('id="fingeringEnabledSwitch"')
+    expect(switchAt).toBeGreaterThan(-1)
+    // 必须在 .header-meta 之内（也就是进度条正下方那一层），而不是散落在别处。
+    expect(metaBlock.slice(0, metaBlock.indexOf("</header>"))).toContain("header-meta-right")
     expect(source).toContain('role="switch"')
-    expect(source).toContain("fingeringEnabled")
+    expect(source).toContain("aria-checked={fingeringEnabled}")
     expect(source).toContain("saveFingeringEnabled")
-    expect(source).toContain("slots")
+  })
+
+  it("开关只在学习 / 听写两种模式出现", () => {
+    expect(source).toContain('(mode === "dictation" || mode === "learning") && (')
+  })
+
+  it("「更多设置」里不再留第二个指法开关", () => {
+    expect(source).not.toContain('id="fingeringEnabledToggle"')
   })
 })
 
-describe("指法 Guide 只负责展示", () => {
+describe("指法键盘复用原有实现，不另造一套", () => {
   const guide = read("src/components/home/learn/FingeringGuide.tsx")
+  const css = read("src/app/home/learn/fingering-practice.css")
 
-  it("保留键盘与 hand.svg 姿势，不注册 window keydown", () => {
+  it("沿用 FingeringPractice 的 .fg-* 结构与 hand.svg 姿势定位", () => {
     expect(guide).toContain("hand.svg")
     expect(guide).toContain("KEYBOARD_ROWS")
-    expect(guide).not.toContain("addEventListener(\"keydown\"")
-    expect(guide).not.toContain("onResult")
+    expect(guide).toContain('className="fg-keyboard-area"')
+    expect(guide).toContain('className="fg-keyboard"')
+    expect(guide).toContain('className="fg-hands"')
+    expect(guide).toContain("fg-key-active")
+    expect(guide).toContain("fg-key-error")
+    // 手位公式原样保留（缩放/偏移常量不能重算出别的值）
+    expect(guide).toContain("HAND_SCALE_BASE = 1.3")
+    expect(guide).toContain("HAND_EXTRA_SCALE_X = 1.24")
+    expect(guide).toContain('querySelector<HTMLElement>(\'[data-key="A"]\')')
+  })
+
+  it("只搬键盘、不搬打字行，也不注册 window keydown", () => {
+    const body = stripComments(guide)
+    expect(body).not.toContain("fg-type-area")
+    expect(body).not.toContain('addEventListener("keydown"')
+    expect(body).not.toContain("onResult")
+  })
+
+  it("样式复用既有 .fg-* 规则，没有平行的 fingering-guide-key 家族", () => {
+    expect(css).toContain(".practice-shell .fg-keyboard {")
+    expect(css).toContain(".practice-shell .fg-key.fg-key-active")
+    expect(css).not.toContain("fingering-guide-key")
+    expect(css).not.toContain("fingering-guide-row")
+  })
+
+  it("开关样式与浅色主题都在覆盖层里", () => {
+    const tuning = read("src/app/home/learn/practice-ui-tuning.css")
+    expect(tuning).toContain(".practice-shell .header-fingering-switch")
+    expect(tuning).toContain('.practice-shell .header-fingering-switch[data-on="true"]')
+    expect(tuning).toContain('.practice-shell[data-theme="light"] .header-fingering-switch')
   })
 })

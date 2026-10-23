@@ -135,6 +135,97 @@
     color: rgba(139, 147, 167, 0.9);
 }
 
+/* ── 1d. 指法开关：进度条右下方（.header-meta 行尾）─────────────────────────
+   用户要求「进度条右下方增加一个 switch 选项开关」。位置就取第三层的最右端：
+   它本身就是进度条正下方那一行，右端与免费时长同一行右对齐。
+   度量按 26px 收（与 .header-stats 同高），比按钮矮一号 —— 它是设置项，
+   不该跟「下一句」抢视觉权重。 */
+.practice-shell .header-meta-right {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+    margin-left: auto;
+}
+
+.practice-shell .header-fingering-switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex: 0 0 auto;
+    padding: 0;
+    border: none;
+    background: none;
+    color: rgba(139, 147, 167, 0.95);
+    font-family: var(--font-body);
+    font-size: 0.72rem;
+    letter-spacing: 0.02em;
+    cursor: pointer;
+    transition: color 0.2s ease;
+}
+
+/* 轨道：关是灰槽，开走青绿渐变（与进度条同源，一眼看出「指法跟进度一伙的」） */
+.practice-shell .header-fingering-switch-track {
+    position: relative;
+    display: inline-block;
+    width: 30px;
+    height: 16px;
+    flex: 0 0 auto;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.12);
+    transition: background-color 0.2s ease;
+}
+
+.practice-shell .header-fingering-switch[data-on="true"] .header-fingering-switch-track {
+    background: linear-gradient(90deg, var(--neon-cyan, #00f0ff), #22c55e);
+}
+
+.practice-shell .header-fingering-switch-thumb {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: #e2e8f0;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+    transition: transform 0.2s ease;
+}
+
+.practice-shell .header-fingering-switch[data-on="true"] .header-fingering-switch-thumb {
+    transform: translateX(14px);
+    background: #fff;
+}
+
+.practice-shell .header-fingering-switch[data-on="true"] {
+    color: var(--neon-cyan, #00f0ff);
+}
+
+.practice-shell .header-fingering-switch:active .header-fingering-switch-track {
+    opacity: 0.85;
+}
+
+/* 浅色主题 */
+.practice-shell[data-theme="light"] .header-fingering-switch {
+    color: #64748b;
+}
+
+.practice-shell[data-theme="light"] .header-fingering-switch-track {
+    background: rgba(15, 23, 42, 0.14);
+}
+
+.practice-shell[data-theme="light"] .header-fingering-switch[data-on="true"] .header-fingering-switch-track {
+    background: linear-gradient(90deg, #0891b2, #16a34a);
+}
+
+.practice-shell[data-theme="light"] .header-fingering-switch-thumb {
+    background: #fff;
+}
+
+.practice-shell[data-theme="light"] .header-fingering-switch[data-on="true"] {
+    color: #0891b2;
+}
+
 /* ── 2. 底栏：扁平一致的动作按钮（无边框 / 无底板 / 无键帽框） ───────────────── */
 /* 用户反馈沿革：
    · 2026-10-21：按钮不要图标，只要「文字 + 快捷键」；底栏不要底板包裹。
