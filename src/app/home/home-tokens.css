@@ -57,3 +57,50 @@ html[data-site-theme="dark"] .textbook-sync-page {
   --color94a3b8: var(--st-text-3);
   --f1f5f9: var(--st-surface-2);
 }
+
+/* 课程详情：页面级浅色变量重映射（同我的课程/课程广场那套）。
+ * 这些变量只在本页根节点声明，深色生成器扫不到 var() 引用。 */
+html[data-site-theme="dark"] .course-detail {
+  --bgf8fafc: var(--st-surface-2);
+  --bgfafbfc: var(--st-surface-2);
+  --bgwhite: var(--st-surface);
+  --bodyT: var(--st-text);
+  --color1a2b42: var(--st-text);
+  --color475569: var(--st-text-2);
+  --color64748b: var(--st-text-3);
+  --color717e93: var(--st-text-3);
+  --color728095: var(--st-text-3);
+  --color8591a3: var(--st-text-3);
+  --color898989: var(--st-text-3);
+  --color94a3b8: var(--st-text-3);
+  --e2e8f0: var(--st-border);
+  --f1f5f9: var(--st-surface-2);
+  --locationBack: rgba(255, 255, 255, 0.04);
+  --white: var(--st-surface);
+}
+
+/* 「选择练习模式」弹窗：生成器只覆盖了底色与标题，文字/选中态/次按钮仍是浅色值。 */
+html[data-site-theme="dark"] .msm-m-info b {
+  color: var(--st-text);
+}
+html[data-site-theme="dark"] .msm-m-info span {
+  color: var(--st-text-3);
+}
+html[data-site-theme="dark"] .msm-m-info i {
+  color: #93c5fd;
+  background: rgba(37, 99, 235, 0.18);
+}
+html[data-site-theme="dark"] .msm-m-radio {
+  border-color: var(--st-border-strong);
+}
+html[data-site-theme="dark"] .msm-m-row.on {
+  background: rgba(37, 99, 235, 0.16);
+  border-color: rgba(37, 99, 235, 0.45);
+}
+html[data-site-theme="dark"] .msm-m-cancel {
+  background: var(--st-surface-2);
+  color: var(--st-text-2);
+}
+html[data-site-theme="dark"] .msm-m-cancel:hover {
+  background: #2b323d;
+}
