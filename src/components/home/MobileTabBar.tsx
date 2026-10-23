@@ -10,7 +10,8 @@ import {
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { NAV_GROUPS } from "@/components/home/nav-groups"
-import { memberTierLabel, type MemberTier } from "@/lib/pricing"
+import type { MemberTier } from "@/lib/pricing"
+import { TierBadge, TierAvatarCrown, tierBadgeInfo } from "@/components/home/TierBadge"
 import { signOutAction } from "@/app/actions/auth"
 import { CoinRulesModal } from "@/components/home/CoinRulesModal"
 import { FeedbackModal } from "@/components/home/FeedbackModal"
@@ -90,6 +91,14 @@ export function MobileTabBar({ serverUser }: { serverUser: ServerUser | null }) 
   const tier: MemberTier = serverUser?.member_tier ?? "free"
   const displayName = serverUser?.name || "同学"
   const avatar = serverUser?.avatar || null
+  // 抽屉头像区与桌面侧栏同口径（2026-10-23）：版本徽章 + 金币钻石独立行
+  const badge = tierBadgeInfo(tier)
+  const coins = serverUser?.coins ?? 0
+  const diamonds = serverUser?.diamonds ?? 0
+  const coinParts = [
+    ...(coins > 0 ? [`🪙${coins}`] : []),
+    ...(diamonds > 0 ? [`💎${diamonds}`] : []),
+  ]
 
   function go(key: string) {
     setSheetOpen(false)
@@ -155,27 +164,35 @@ export function MobileTabBar({ serverUser }: { serverUser: ServerUser | null }) 
       {sheetOpen && (
         <div className="mobile-sheet" ref={sheetRef} role="dialog" aria-label="我的">
           <div className="mobile-sheet-head">
-            {avatar && !avatarFailed ? (
-              <Image
-                src={avatar}
-                alt=""
-                width={40}
-                height={40}
-                className="mobile-sheet-avatar"
-                onError={() => setAvatarFailed(true)}
-              />
-            ) : (
-              <span className="mobile-sheet-avatar mobile-sheet-avatar-fallback">
-                {displayName[0].toUpperCase()}
-              </span>
-            )}
+            {/* 与桌面侧栏同口径（2026-10-23）：版本装饰环 + 皇冠角标 */}
+            <span
+              className={cn(
+                "mobile-avatar-wrap",
+                badge.variant !== "free" && `tier-ring--${badge.variant}`
+              )}
+            >
+              {avatar && !avatarFailed ? (
+                <Image
+                  src={avatar}
+                  alt=""
+                  width={40}
+                  height={40}
+                  className="mobile-sheet-avatar"
+                  onError={() => setAvatarFailed(true)}
+                />
+              ) : (
+                <span className="mobile-sheet-avatar mobile-sheet-avatar-fallback">
+                  {displayName[0].toUpperCase()}
+                </span>
+              )}
+              <TierAvatarCrown variant={badge.variant} />
+            </span>
             <div className="mobile-sheet-who">
               <b>{displayName}</b>
-              <i>
-                {memberTierLabel(tier)}
-                {(serverUser?.coins ?? 0) > 0 ? ` · 🪙${serverUser?.coins}` : ""}
-                {(serverUser?.diamonds ?? 0) > 0 ? ` · 💎${serverUser?.diamonds}` : ""}
-              </i>
+              <TierBadge tier={tier} />
+              {coinParts.length > 0 && (
+                <i className="mobile-sheet-coins">{coinParts.join(" · ")}</i>
+              )}
             </div>
             {serverUser && <NoticeBell placement="down" />}
             <button

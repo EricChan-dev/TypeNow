@@ -348,14 +348,118 @@
   color: var(--ref-bodyT);
 }
 
-.home-ref-shell .ref-userinfo-tier {
-  display: inline-block;
-  vertical-align: middle;
-  font-size: 11px;
-  line-height: 17px;
-  color: var(--ref-color97a5b8);
-  border-radius: 9px;
+/* 2026-10-23 头像区版本装饰（用户要求不同会员版本不同效果）：
+   合伙人版=金环+皇冠+金徽章；畅学版=紫环+皇冠+紫徽章；体验会员=青色细环；
+   普通用户=无装饰、徽章退化为灰字。金币/钻石从版本行拆出独立成行。
+   环/徽章/皇冠类名不带 .home-ref-shell 前缀：移动端「我的」抽屉同用。 */
+.home-ref-shell .ref-avatar-wrap {
+  position: relative;
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  margin: 0 8px;
+  border-radius: 50%;
+}
+
+.home-ref-shell .ref-avatar-wrap .ref-userinfo-avatar {
+  margin: 0;
+}
+
+.tier-ring--partner {
+  box-shadow:
+    0 0 0 1.5px rgba(245, 158, 11, 0.9),
+    0 0 0 4px rgba(245, 158, 11, 0.2);
+}
+
+.tier-ring--changxue {
+  box-shadow:
+    0 0 0 1.5px rgba(139, 92, 246, 0.9),
+    0 0 0 4px rgba(139, 92, 246, 0.18);
+}
+
+.tier-ring--trial {
+  box-shadow: 0 0 0 1.5px rgba(6, 182, 212, 0.55);
+}
+
+.tier-avatar-crown {
+  position: absolute;
+  top: -6px;
+  right: -7px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 2;
+}
+
+.tier-avatar-crown svg {
+  width: 9px;
+  height: 9px;
+}
+
+.tier-avatar-crown--partner {
+  background: linear-gradient(135deg, #fbbf24, #f59e0b);
+  color: #78350f;
+  box-shadow: 0 1px 3px rgba(245, 158, 11, 0.5);
+}
+
+.tier-avatar-crown--changxue {
+  background: linear-gradient(135deg, #a78bfa, #8b5cf6);
+  color: #fff;
+  box-shadow: 0 1px 3px rgba(139, 92, 246, 0.45);
+}
+
+.tier-badge {
+  display: block;
+  width: fit-content;
+  padding: 0 7px;
+  border-radius: 8px;
+  font-size: 10px;
+  line-height: 16px;
+  height: 16px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.tier-badge--partner {
+  background: linear-gradient(135deg, #fef3c7, #fde68a);
+  color: #b45309;
+  border: 1px solid rgba(245, 158, 11, 0.4);
+}
+
+.tier-badge--changxue {
+  background: rgba(139, 92, 246, 0.1);
+  color: #7c3aed;
+  border: 1px solid rgba(139, 92, 246, 0.32);
+}
+
+.tier-badge--trial {
+  background: rgba(6, 182, 212, 0.08);
+  color: #0e7490;
+  border: 1px solid rgba(6, 182, 212, 0.3);
+}
+
+/* 普通用户：不装徽章，弱化成灰字，不抢视觉 */
+.tier-badge--free {
   background: transparent;
+  border: none;
+  padding: 0;
+  color: var(--ref-color97a5b8);
+  font-weight: 500;
+}
+
+.home-ref-shell .ref-userinfo-coins {
+  display: block;
+  font-style: normal;
+  font-size: 11px;
+  line-height: 15px;
+  margin-top: 1px;
+  color: var(--ref-color97a5b8);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* 折叠态：头像居中，文字已由上面的 is-collapsed 规则隐藏 */
@@ -363,7 +467,8 @@
   justify-content: center;
 }
 
-.home-ref-shell .ref-sidebar.is-collapsed .ref-userinfo-avatar {
+.home-ref-shell .ref-sidebar.is-collapsed .ref-userinfo-avatar,
+.home-ref-shell .ref-sidebar.is-collapsed .ref-avatar-wrap {
   margin: 0;
 }
 
@@ -864,6 +969,22 @@
     font-style: normal;
     font-size: 12px;
     color: var(--ref-bodyGrayT);
+  }
+
+  /* 2026-10-23 抽屉头像区与桌面侧栏同口径：版本装饰环 + 金币钻石独立行 */
+  .mobile-avatar-wrap {
+    position: relative;
+    flex-shrink: 0;
+    border-radius: 12px; /* 与 .mobile-sheet-avatar 的圆角矩形一致，光环跟随形状 */
+  }
+
+  .mobile-sheet-coins {
+    font-style: normal;
+    font-size: 12px;
+    color: var(--ref-bodyGrayT);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .mobile-sheet-close {

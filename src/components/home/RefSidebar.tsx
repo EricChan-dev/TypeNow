@@ -12,7 +12,8 @@ import {
 import { cn } from "@/lib/utils"
 import { NAV_GROUPS } from "@/components/home/nav-groups"
 import { BRAND } from "@/lib/brand"
-import { memberTierLabel, type MemberTier } from "@/lib/pricing"
+import type { MemberTier } from "@/lib/pricing"
+import { TierBadge, TierAvatarCrown, tierBadgeInfo } from "@/components/home/TierBadge"
 import { signOutAction } from "@/app/actions/auth"
 import { FeedbackModal } from "@/components/home/FeedbackModal"
 import { CoinRulesModal } from "@/components/home/CoinRulesModal"
@@ -86,6 +87,15 @@ export function RefSidebar({
   const tier: MemberTier = serverUser?.member_tier ?? "free"
   const displayName = serverUser?.name || "同学"
   const avatar = serverUser?.avatar || null
+  // 头像区版本装饰（2026-10-23）：合伙人版金环+皇冠、畅学版紫环+皇冠、体验会员青环
+  const badge = tierBadgeInfo(tier)
+  // 金币/钻石独立成行（原来跟版本标签挤在同一行）
+  const coins = serverUser?.coins ?? 0
+  const diamonds = serverUser?.diamonds ?? 0
+  const coinParts = [
+    ...(coins > 0 ? [`🪙${coins}`] : []),
+    ...(diamonds > 0 ? [`💎${diamonds}`] : []),
+  ]
 
   // 三个弹窗必须渲染在 <aside> **外面**：
   // .ref-sidebar 是 position:fixed + z-index:30，自己构成层叠上下文，
@@ -199,38 +209,47 @@ export function RefSidebar({
             aria-expanded={userboxOpen}
             aria-label="账号菜单"
           >
-            {avatar && !avatarFailed ? (
-              <Image
-                src={avatar}
-                alt=""
-                width={28}
-                height={28}
-                className="ref-userinfo-avatar"
-                onError={() => setAvatarFailed(true)}
-              />
-            ) : (
-              <span
-                className="ref-userinfo-avatar"
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  background: "var(--accent)",
-                  color: "#fff",
-                  fontSize: 13,
-                  fontWeight: 700,
-                }}
-              >
-                {displayName[0].toUpperCase()}
-              </span>
-            )}
+            {/* 版本装饰环：合伙人版金 / 畅学版紫 / 体验会员青；皇冠角标只给付费版本 */}
+            <span
+              className={cn(
+                "ref-avatar-wrap",
+                badge.variant !== "free" && `tier-ring--${badge.variant}`
+              )}
+            >
+              {avatar && !avatarFailed ? (
+                <Image
+                  src={avatar}
+                  alt=""
+                  width={28}
+                  height={28}
+                  className="ref-userinfo-avatar"
+                  onError={() => setAvatarFailed(true)}
+                />
+              ) : (
+                <span
+                  className="ref-userinfo-avatar"
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    background: "var(--accent)",
+                    color: "#fff",
+                    fontSize: 13,
+                    fontWeight: 700,
+                  }}
+                >
+                  {displayName[0].toUpperCase()}
+                </span>
+              )}
+              <TierAvatarCrown variant={badge.variant} />
+            </span>
             <span className="ref-userinfo-text">
               <b className="ref-userinfo-name">{displayName}</b>
-              <i className="ref-userinfo-tier">
-                {memberTierLabel(tier)}
-                {(serverUser.coins ?? 0) > 0 ? ` · 🪙${serverUser.coins}` : ""}
-                {(serverUser.diamonds ?? 0) > 0 ? ` · 💎${serverUser.diamonds}` : ""}
-              </i>
+              {/* 版本徽章独立一行；金币/钻石再换一行（原三段挤一行太挤） */}
+              <TierBadge tier={tier} />
+              {coinParts.length > 0 && (
+                <i className="ref-userinfo-coins">{coinParts.join(" · ")}</i>
+              )}
             </span>
           </button>
 
