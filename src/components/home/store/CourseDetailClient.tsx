@@ -18,9 +18,9 @@
  *    同口径）。因此旧的 /api/courses/[id] + /[id]/lessons 两次请求不再使用。
  * 2. **难度标签不渲染**：courses 表没有难度字段，派生不出真实难度
  *    （no-fake-data）。
- * 3. **语法点 / 句子复杂度两节整节省略**：按「有无 AI 分析数据」条件渲染
- * 这两节，没有数据就不出节；我们永无该数据，照「无数据不出节」
- *    行为省略（不同于我的课程详情页的「暂未生成」占位）。
+ * 3. **语法点 / 句子复杂度：未加入课程也能看**（2026-10-24 用户要求）。
+ *    与我的课程详情页同一份接口 `/api/lessons/[id]/ai`（只要求登录、无选课门），
+ *    展开课节时懒加载，失败可收起重试。）
  *    核心词汇/核心短语照旧现场派生（/api/lessons/[id]/insight，懒加载）。
  * 4. **paid-course-notice 不搬**：付费课程才需要该提示；本库没有
  *    「付费课程」概念（所有课都能加入、免费档每天 30 分钟），无中生有的
@@ -55,6 +55,7 @@ import Link from "next/link"
 import Image from "next/image"
 import { useRouter } from "next/navigation"
 import {
+  BarChart3,
   BookMarked,
   BookOpen,
   CheckCircle2,
@@ -71,6 +72,7 @@ import {
 } from "lucide-react"
 import { getCategoryLabel, resolveCourseCover } from "@/lib/course-cover"
 import { trackCourseOpen } from "@/lib/analytics"
+import type { GrammarPoint, LessonComplexity } from "@/lib/course-ai"
 
 /** 客户端切片分页大小沿用 20/页。 */
 const PAGE_SIZE = 20
@@ -115,6 +117,13 @@ interface InsightData {
 }
 
 type InsightSlot = InsightData | "loading" | "error"
+
+/** 课节分析（语法点 + 句子复杂度），来自 /api/lessons/[id]/ai（落库缓存，登录即可读）。 */
+interface AiInsightData {
+  grammar: GrammarPoint[] | null
+  complexity: LessonComplexity | null
+}
+type AiSlot = AiInsightData | "loading" | "error"
 
 /** 图标包一层 <i>：CSS 的 `i` 规则（颜色/字号）落在包装上，svg 尺寸由 size 给。 */
 const iconWrap: CSSProperties = {
@@ -192,6 +201,37 @@ function DetailSection({
   )
 }
 
+/** 语法点/句子复杂度区块：与 DetailSection 同壳，只是数据源是 AiSlot。 */
+function AiSection({
+  icon,
+  label,
+  slot,
+  render,
+}: {
+  icon: ReactNode
+  label: string
+  slot: AiSlot | undefined
+  render: (d: AiInsightData) => ReactNode | null
+}) {
+  let body: ReactNode
+  if (!slot || slot === "loading") {
+    body = <span className="complexity-reason">正在分析课节内容…</span>
+  } else if (slot === "error") {
+    body = <span className="complexity-reason">分析加载失败，收起后重新展开可重试</span>
+  } else {
+    body = render(slot) ?? <span className="complexity-reason">暂未产出该块内容</span>
+  }
+  return (
+    <div className="detail-section">
+      <div className="detail-label">
+        <Icon>{icon}</Icon>
+        {label}
+      </div>
+      <div className="detail-tags">{body}</div>
+    </div>
+  )
+}
+
 export function CourseDetailClient({ courseId }: { courseId: string }) {
   const router = useRouter()
   const [data, setData] = useState<DetailData | null>(null)
@@ -204,6 +244,8 @@ export function CourseDetailClient({ courseId }: { courseId: string }) {
   const [expandedIds, setExpandedIds] = useState<ReadonlySet<string>>(new Set())
   // 课节学习要点缓存：展开时才拉，拉过就不再拉
   const [insights, setInsights] = useState<Record<string, InsightSlot>>({})
+  // 语法点/复杂度：与词汇短语同一套懒加载（展开一次拉一次，失败可重试）
+  const [aiSlots, setAiSlots] = useState<Record<string, AiSlot>>({})
   // 加入态 + 在学人数：初值来自 detail 接口，加入/移除成功后就地翻转
   const [acquired, setAcquired] = useState(false)
   const [learnerCount, setLearnerCount] = useState(0)
@@ -286,6 +328,24 @@ export function CourseDetailClient({ courseId }: { courseId: string }) {
         })
         .catch(() => {
           setInsights((c) => ({ ...c, [lessonId]: "error" }))
+        })
+    }
+
+    // 课节分析：未加入课程也照常拉取 —— 该接口只要求登录，没有会员/选课门，
+    // 是「先看懂这课适不适合我」的核心信息。
+    const aiSlot = aiSlots[lessonId]
+    if (isExpanding && (!aiSlot || aiSlot === "error")) {
+      setAiSlots((cur) => ({ ...cur, [lessonId]: "loading" }))
+      fetch(`/api/lessons/${lessonId}/ai`)
+        .then(async (r) => {
+          if (!r.ok) throw new Error(`HTTP ${r.status}`)
+          return (await r.json()) as AiInsightData
+        })
+        .then((json) => {
+          setAiSlots((c) => ({ ...c, [lessonId]: json }))
+        })
+        .catch(() => {
+          setAiSlots((c) => ({ ...c, [lessonId]: "error" }))
         })
     }
   }
@@ -616,6 +676,67 @@ export function CourseDetailClient({ courseId }: { courseId: string }) {
                           insight={insights[lesson.id]}
                           emptyText="本课暂无可提取的核心短语"
                           render={renderPhrases}
+                        />
+                        {/*
+                          语法点 / 句子复杂度：未加入课程也能看。
+                          接口 /api/lessons/[id]/ai 只要求登录，没有选课/会员门；
+                          这是「选课之前先判断难度」的关键信息。
+                        */}
+                        <AiSection
+                          icon={<FileText size={14} />}
+                          label="语法点"
+                          slot={aiSlots[lesson.id]}
+                          render={(d) =>
+                            d.grammar && d.grammar.length > 0 ? (
+                              <div className="ai-grammar-list">
+                                {d.grammar.map((g) => (
+                                  <div className="ai-grammar-item" key={g.point}>
+                                    <span className="ai-grammar-point">{g.point}</span>
+                                    <span className="ai-grammar-explain">{g.explanation}</span>
+                                    {g.example ? (
+                                      <span className="ai-grammar-example">
+                                        {g.example}
+                                        {g.exampleZh ? `（${g.exampleZh}）` : ""}
+                                      </span>
+                                    ) : null}
+                                  </div>
+                                ))}
+                              </div>
+                            ) : null
+                          }
+                        />
+                        <AiSection
+                          icon={<BarChart3 size={14} />}
+                          label="句子复杂度"
+                          slot={aiSlots[lesson.id]}
+                          render={(d) => {
+                            const c = d.complexity
+                            if (!c) return null
+                            const dist = c.distribution
+                            const total = dist.easy + dist.medium + dist.hard
+                            const pct = (n: number) =>
+                              total > 0 ? Math.round((n / total) * 100) : 0
+                            return (
+                              <div className="ai-complexity">
+                                <p className="ai-complexity-summary">{c.summary}</p>
+                                <div className="ai-complexity-bars">
+                                  <span className="easy" style={{ width: `${pct(dist.easy)}%` }} />
+                                  <span className="medium" style={{ width: `${pct(dist.medium)}%` }} />
+                                  <span className="hard" style={{ width: `${pct(dist.hard)}%` }} />
+                                </div>
+                                <p className="complexity-reason">
+                                  简单 {dist.easy} 句 · 中等 {dist.medium} 句 · 较难 {dist.hard} 句
+                                </p>
+                                {c.hardestExample ? (
+                                  <p className="ai-complexity-hardest">
+                                    最难句：{c.hardestExample}
+                                    {c.hardestExampleZh ? `（${c.hardestExampleZh}）` : ""}
+                                    {c.hardestReason ? ` —— ${c.hardestReason}` : ""}
+                                  </p>
+                                ) : null}
+                              </div>
+                            )
+                          }}
                         />
                       </div>
                     )}

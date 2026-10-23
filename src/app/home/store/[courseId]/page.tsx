@@ -1,4 +1,6 @@
 import "../market-course-detail.css"
+// 课节 AI 区块（语法点/复杂度）：手写补充样式
+import "../market-lesson-ai.css"
 import { CourseDetailClient } from "@/components/home/store/CourseDetailClient"
 
 /**

@@ -1,0 +1,93 @@
+/* 课程广场详情页：课节 AI 分析（语法点 / 句子复杂度）。
+ *
+ * 手写文件，因为 market-course-detail.css 是 scripts/extract-market-course-css.py
+ * 的生成物。类名与我的课程详情页（course-detail.css 的 .ai-*）保持一致，
+ * 只是作用域换成 .course-market-detail。
+ */
+
+.course-market-detail .complexity-reason {
+  font-size: 12px;
+  color: var(--color64748b);
+}
+
+.course-market-detail .ai-grammar-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+}
+
+.course-market-detail .ai-grammar-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: var(--f1f5f9);
+  border-radius: 10px;
+  padding: 10px 14px;
+}
+
+.course-market-detail .ai-grammar-point {
+  font-size: 13px;
+  font-weight: 600;
+  color: #f59e0b;
+}
+
+.course-market-detail .ai-grammar-explain {
+  font-size: 12px;
+  line-height: 1.7;
+  color: #334155;
+}
+
+.course-market-detail .ai-grammar-example {
+  font-size: 12px;
+  color: var(--color64748b);
+}
+
+.course-market-detail .ai-complexity {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
+.course-market-detail .ai-complexity-summary {
+  font-size: 13px;
+  line-height: 1.7;
+  color: #334155;
+  margin: 0;
+}
+
+.course-market-detail .ai-complexity-bars {
+  display: flex;
+  height: 8px;
+  border-radius: 5px;
+  overflow: hidden;
+  background: var(--e2e8f0);
+  width: 100%;
+  max-width: 420px;
+}
+
+.course-market-detail .ai-complexity-bars .easy {
+  background: #10b981;
+}
+
+.course-market-detail .ai-complexity-bars .medium {
+  background: #f59e0b;
+}
+
+.course-market-detail .ai-complexity-bars .hard {
+  background: #ef4444;
+}
+
+.course-market-detail .ai-complexity-hardest {
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--color64748b);
+  margin: 0;
+}
+
+/* 深色：#334155 在深色底上看不清，提到次级文字色 */
+html[data-site-theme="dark"] .course-market-detail .ai-grammar-explain,
+html[data-site-theme="dark"] .course-market-detail .ai-complexity-summary {
+  color: var(--st-text-2);
+}
