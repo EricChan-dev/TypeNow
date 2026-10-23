@@ -39,3 +39,21 @@ html[data-site-theme="dark"] .home-ref .parame li p b {
 html[data-site-theme="dark"] .home-ref .parame li p b em {
   color: var(--home-ink-5);
 }
+
+/* 我的课程 / 课程广场 / 教材同步：页面级局部变量在深色下的重映射。
+ *
+ * 这三个页面各自在根节点声明了一套浅色变量（--bgwhite / --bodyT / --calendarP /
+ * --mainBox / --color* / --f1f5f9），搜索框、卡片、筛选栏全走它们。
+ * site-theme-dark.css 是生成物，只映射 CSS 里写死的 hex，对这些 var() 引用无效，
+ * 所以深色下搜索框和筛选标签仍是近白色。这里按页面作用域统一改掉。 */
+html[data-site-theme="dark"] .store-market-page,
+html[data-site-theme="dark"] .textbook-sync-page {
+  --bgwhite: var(--st-surface);
+  --bodyT: var(--st-text);
+  --calendarP: var(--st-surface);
+  --mainBox: #12161c;
+  --color64748b: var(--st-text-3);
+  --color66758c: var(--st-text-2);
+  --color94a3b8: var(--st-text-3);
+  --f1f5f9: var(--st-surface-2);
+}
