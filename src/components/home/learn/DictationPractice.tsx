@@ -3516,6 +3516,12 @@ export function DictationPractice({
                   disabled={currentIndex === 0}
                   onClick={goPrev}
                 >
+                  {/*
+                    窄屏 / 触屏「只展示图标」（2026-11 用户要求）——图标是 CSS 层
+                    的兜底，桌面端 `.dock-ico` 恒为 display:none，按钮里只剩
+                    「中文 + 键位」一行。所以图标和文字都要渲染，由样式决定谁可见。
+                  */}
+                  <span className="dock-ico"><IconChevronLeft /></span>
                   <span className="dock-label">上一句</span>
                   <span className="dock-kbd">{shortcutText("prevSent")}</span>
                 </button>
@@ -3529,6 +3535,7 @@ export function DictationPractice({
                   title={`播放语音（${shortcutText("play")}）`}
                   onClick={() => { if (sentence?.english) void globalSpeak(sentence.english, { count: manualPlayCount() }) }}
                 >
+                  <span className="dock-ico"><IconSpeaker /></span>
                   <span className="dock-label">播放</span>
                   <span className="dock-kbd">{playShortcutKbd}</span>
                 </button>
@@ -3551,6 +3558,7 @@ export function DictationPractice({
                   style={{ display: mode === "speaking" || mode === "learning" || mode === "fingering" ? "none" : "flex" }}
                   onClick={() => setShowHint((v) => !v)}
                 >
+                  <span className="dock-ico"><IconEye /></span>
                   <span className="dock-label">显示答案</span>
  {/* 用这个 span 存文案给 JS 读，自身恒为 display:none */}
                   {/* 常显键位提示（practice-ui-tuning.css）。下面的隐藏 .kbd 是旧 JS
@@ -3568,8 +3576,9 @@ export function DictationPractice({
                   disabled={favoriteBusy}
                   onClick={() => { void toggleFavorite() }}
                 >
-                  {/* 收藏态改由文字（已收藏）+ 金色键帽表达（practice-ui-tuning.css
-                      .dock-btn.favorited），不再用星形图标。 */}
+                  {/* 收藏态改由文字（已收藏）+ 金色键位表达（practice-ui-tuning.css
+                      .dock-btn.favorited），窄屏/触屏下这个星形图标才出现。 */}
+                  <span className="dock-ico"><IconStar /></span>
                   <span className="dock-label">{favorited ? "已收藏" : "收藏"}</span>
                   <span className="dock-kbd">{shortcutText("favorite")}</span>
                 </button>
@@ -3638,7 +3647,10 @@ export function DictationPractice({
                     else void checkAnswer()
                   }}
                 >
-                  <span>提交</span>
+                  <span className="dock-ico"><IconCheck /></span>
+                  {/* 复用 .dock-label：窄屏「只展示图标」时文字与键位一起收起，
+                      提交键靠实心底色和别的图标键区分开。 */}
+                  <span className="dock-label">提交</span>
                 </button>
 
                 <button
@@ -3668,6 +3680,7 @@ export function DictationPractice({
                 >
                   {completedCount >= sentences.length && sentences.length > 0 ? "✓" : (
                     <>
+                      <span className="dock-ico"><IconChevronRight /></span>
                       <span className="dock-label">下一句</span>
                       <span className="dock-kbd">{shortcutText("nextSent")}</span>
                     </>
@@ -4408,6 +4421,29 @@ function IconImage() {
 }
 function IconChevronRight() {
   return <SvgIcon size={14}><path d="M9 18l6-6-6-6" /></SvgIcon>
+}
+function IconChevronLeft() {
+  return <SvgIcon size={14}><path d="M15 18l-6-6 6-6" /></SvgIcon>
+}
+/** 显示答案：眼睛。底栏按钮的图标只在窄屏/触屏出现（桌面只留文字+键位）。 */
+function IconEye() {
+  return (
+    <SvgIcon size={14}>
+      <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z" />
+      <circle cx="12" cy="12" r="3" />
+    </SvgIcon>
+  )
+}
+function IconStar() {
+  return (
+    <SvgIcon size={14}>
+      <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01z" />
+    </SvgIcon>
+  )
+}
+/** 提交答案：对勾。窄屏下它是这一排里唯一的主 CTA，颜色靠底色区分。 */
+function IconCheck() {
+  return <SvgIcon size={14}><path d="M20 6L9 17l-5-5" /></SvgIcon>
 }
 function IconSliders() {
   return (

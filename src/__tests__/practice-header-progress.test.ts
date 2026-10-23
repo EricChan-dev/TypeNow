@@ -14,8 +14,15 @@
  * 2026-11（用户反馈）：
  *   · 快捷键不再套键帽描边 —— .dock-kbd 降级为纯文字；
  *   · 五个动作按钮统一成同一套扁平样式（此前播放键带青色底且高 4px、
- *     下一句带绿色底、收藏键金色描边，看着不在一组）；
- *   · 窄屏不能再把 .dock-label 一起藏掉（按钮里早已没有图标）。
+ *     下一句带绿色底、收藏键金色描边，看着不在一组）。
+ *
+ * 2026-11 二次（用户又提五条，方向部分反转）：
+ *   · 默认要有底色（仍是一套同色，不回退三套外观）；
+ *   · 快捷键放大、中文缩小（0.9rem vs 0.7rem，主次颠倒）；
+ *   · 圆角小一些（8px → 5px）；
+ *   · 按钮加长，中文与键位同一行不换行；
+ *   · 移动端只展示图标 —— 所以窄屏这条契约从「必须保留文字」反转成
+ *     「文字与键位一起收起、由 .dock-ico 接管」。
  */
 import { describe, it, expect } from "vitest"
 import fs from "node:fs"
@@ -74,13 +81,17 @@ describe("顶栏 / 底栏按钮风格", () => {
     expect(css).toContain("border-radius: 16px")
   })
 
-  it("窄屏：键位芯片收起、文字标签必须保留（基线里的 display:none 要被覆盖层压回）", () => {
+  it("窄屏 / 触屏：文字与键位一起收起，改由 .dock-ico 图标接管", () => {
     expect(practice).toContain('className="dock-label"')
-    // 基线（图标时代）仍然藏着标签；覆盖层必须显式改回 inline，
-    // 否则按钮里既没图标也没文字 —— 一排空方块。
+    // 基线（图标时代）仍然藏着标签；覆盖层这次**顺着**它，把中间那行
+    // 「必须改回 inline」的旧契约反转成「保持隐藏」。
     expect(css).toMatch(/@media \(max-width: 720px\)[\s\S]*?\.practice-shell \.dock-label\s*\{\s*display:\s*none/)
     const tuning = read("src/app/home/learn/practice-ui-tuning.css")
-    expect(tuning).toMatch(/@media \(max-width: 720px\)[\s\S]*?\.practice-shell \.dock-label\s*\{\s*display:\s*inline/)
+    expect(tuning).toMatch(/@media \(max-width: 720px\)[\s\S]*?\.practice-shell \.dock-label\s*\{\s*display:\s*none/)
+    // 图标必须由 JSX 提供并在窄屏放开，否则按钮里空无一物
+    expect(practice).toContain('className="dock-ico"')
+    expect(tuning).toMatch(/@media \(max-width: 720px\)[\s\S]*?\.practice-shell \.dock-ico\s*\{\s*display:\s*inline-flex/)
+    expect(tuning).toMatch(/@media \(hover: none\) and \(pointer: coarse\)[\s\S]*?\.practice-shell \.dock-ico\s*\{\s*display:\s*inline-flex/)
   })
 
   it("浅色主题有独立覆盖（顶栏 / dock / 按钮）", () => {
@@ -172,24 +183,33 @@ describe("三层顶栏 + 常显快捷键（practice-ui-tuning 覆盖层）", () 
     expect(tuning).toContain('.practice-shell[data-theme="light"] .dock-kbd')
   })
 
-  it("底栏扁平：键位提示是纯文字，五个动作按钮共用一套尺寸与配色", () => {
+  it("底栏：键位仍是纯文字、按钮有底色且一套同形（2026-11 二次改版契约）", () => {
     const rule = (sel: string) => {
       const i = tuning.indexOf(sel)
       return i < 0 ? "" : tuning.slice(i, tuning.indexOf("}", i))
     }
 
-    // .dock-kbd 不再有键帽描边/底色（用户点名的「不要再套一层 border」）
+    // .dock-kbd 仍不套键帽描边（用户 2026-11 点名过），但现在字号最大、字重最重
     const kbd = rule(".practice-shell .dock-kbd,")
     expect(kbd).toContain("border: none;")
     expect(kbd).toContain("background: none;")
     expect(kbd).not.toContain("border: 1px")
+    expect(kbd).toContain("font-size: 0.9rem;")
 
-    // 按钮本体：无边框、无底色、统一高度；播放键不再单独放大（曾 min-width:54 / height:46）
+    // 按钮本体：有底色、有淡描边、小圆角、一行不换行、高度统一；
+    // 播放键不再单独放大（曾 min-width:54 / height:46）
     const btn = rule(".practice-shell .dock-btn,")
-    expect(btn).toContain("border: none;")
-    expect(btn).toContain("background: transparent;")
+    expect(btn).toContain("background: rgba(255, 255, 255, 0.07);")
+    expect(btn).toContain("border: 1px solid rgba(255, 255, 255, 0.09);")
+    expect(btn).toContain("border-radius: 5px;")
     expect(btn).toContain("height: 42px;")
+    expect(btn).toContain("flex-wrap: nowrap;")
     expect(tuning).not.toContain("min-width: 54px")
+
+    // 中文字号必须小于键位字号（用户要求「快捷键放大、中文字缩小」）
+    const label = rule(".practice-shell .dock-label {")
+    expect(label).toContain("font-size: 0.7rem;")
+    expect(kbd).toContain("font-size: 0.9rem;")
   })
 
   it("page.tsx 的导入顺序：tuning 覆盖层必须在 practice.css 之后", () => {

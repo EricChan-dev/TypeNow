@@ -155,41 +155,52 @@
 }
 
 /* 按钮本体：所有动作按钮共用一套度量与配色 ——
-   无边框、无背景、无阴影、无位移；尺寸/内距/圆角完全一致。
+   【2026-11 二次反馈】用户又点了五件事，这版按它们重排：
+     ① 默认要有底色（同色一套，不回退到「播放青/下一句绿/收藏金」三套外观）；
+     ② 快捷键放大、中文缩小（键位才是这个产品想让人记住的东西）；
+     ③ 圆角小一些：8px → 5px，从「胶囊」收回「键」的轮廓；
+     ④ 按钮加长，中文与键位**同一行**绝不换行（row + nowrap + 加宽内距）；
+     ⑤ 移动端只展示图标（图标在 JSX 的 .dock-ico，桌面恒隐藏）。
    允许有差别的只有「状态」（禁用 / 已收藏 / 全部完成），不再是「风格」。 */
 .practice-shell .dock-btn,
 .practice-shell .dock-btn.btn-main,
 .practice-shell .dock-btn#favoriteBtn.favorited,
 .practice-shell #nextBtn:has(.dock-label) {
+    display: inline-flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: center;
     width: auto;
-    min-width: 46px;
+    min-width: 78px;
     height: 42px;
-    padding: 0 10px;
-    gap: 7px;
-    border: none;
-    border-radius: 8px;
-    background: transparent;
+    padding: 0 14px;
+    gap: 9px;
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    border-radius: 5px;
+    background: rgba(255, 255, 255, 0.07);
     box-shadow: none;
-    color: rgba(203, 216, 231, 0.8);
-    transition: background-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+    color: rgba(226, 234, 245, 0.92);
+    white-space: nowrap;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
 }
 
-/* 悬停只换极轻的底色，不做位移与发光 —— 扁平的关键是「不浮起来」 */
+/* 悬停只把底色提亮一档，不做位移与发光 —— 保持「一排键」的平面感 */
 .practice-shell .dock-btn:hover,
 .practice-shell .dock-btn.btn-main:hover,
 .practice-shell #nextBtn:has(.dock-label):hover,
 .practice-shell .dock-btn#favoriteBtn.favorited:hover {
-    border: none;
+    border-color: rgba(255, 255, 255, 0.16);
     box-shadow: none;
     transform: none;
-    background: rgba(255, 255, 255, 0.07);
+    background: rgba(255, 255, 255, 0.13);
     color: #f1f5f9;
 }
 
-/* 禁用态只降透明度（practice.css 给 0.3），不再另换一套边框/底色 */
+/* 禁用态只降透明度（practice.css 给 0.3），底色仍留着 —— 否则一排里会凹出一个洞 */
 .practice-shell .dock-btn:disabled {
-    border: none;
-    background: transparent;
+    border-color: rgba(255, 255, 255, 0.06);
+    background: rgba(255, 255, 255, 0.04);
     box-shadow: none;
     transform: none;
 }
@@ -201,7 +212,7 @@
 
 .practice-shell .dock-btn#favoriteBtn.favorited:hover {
     color: #fbbf24;
-    background: rgba(245, 158, 11, 0.1);
+    background: rgba(245, 158, 11, 0.15);
 }
 
 .practice-shell .dock-btn#favoriteBtn.favorited .dock-kbd {
@@ -214,29 +225,62 @@
 
 .practice-shell .dock-btn.finish-btn:hover {
     color: #86efac;
-    background: rgba(34, 197, 94, 0.12);
+    background: rgba(34, 197, 94, 0.16);
 }
 
-/* 键位提示：**纯文字**，不再有描边、底色、内距 ——
-   这正是用户点名的「快捷键不要再套一层 border」。 */
+/* 键位提示：仍**不套边框**（用户 2026-11 点名过），但字号提到最大一档 ——
+   用户这次的要求是「快捷键放大、中文字缩小」，主次关系正式反过来：
+   键位是这个产品的记忆点，中文只是注解。 */
 .practice-shell .dock-kbd,
 .practice-shell .dock-btn.btn-main .dock-kbd,
 .practice-shell #nextBtn:has(.dock-label) .dock-kbd {
     font-family: var(--font-tech, ui-monospace, SFMono-Regular, monospace);
-    font-size: 0.68rem;
-    font-weight: 600;
-    letter-spacing: 0.06em;
+    font-size: 0.9rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
     line-height: 1;
     padding: 0;
     border: none;
     border-radius: 0;
     background: none;
-    color: rgba(139, 147, 167, 0.85);
+    color: rgba(203, 216, 231, 0.95);
     white-space: nowrap;
     pointer-events: none;
 }
 
-/* 触屏的「提交答案」是唯一保留底色的按钮：它是动作 CTA，不是导航键 */
+/* 中文标签：比键位小两号，颜色退后一档 —— 只回答「这个键干什么」 */
+.practice-shell .dock-label {
+    font-family: var(--font-body);
+    font-size: 0.7rem;
+    font-weight: 500;
+    letter-spacing: 0;
+    white-space: nowrap;
+}
+
+/* 图标：桌面端恒隐藏（那一行只有「键位 + 中文」）；
+   窄屏 / 触屏由下方媒体查询放开，作为「只展示图标」的载体。 */
+.practice-shell .dock-ico {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    line-height: 0;
+}
+
+.practice-shell .dock-ico svg {
+    width: 17px;
+    height: 17px;
+    stroke-width: 1.8;
+}
+
+/* 触屏的「提交答案」是唯一保留实底色的 CTA：它是动作，不是导航键。
+   ⚠️ 上面 `.practice-shell .dock-btn` 把 display 写成了 inline-flex，而
+   practice.css 隐藏它靠的是 `.practice-shell .mobile-submit-btn{display:none}`
+   —— 同特异性、本文件后加载，会把提交键在桌面端顶出来。这里把「未激活」
+   状态显式压回 none（:not(.is-visible) 多一个类，特异性更高，稳赢）。 */
+.practice-shell .dock-btn.mobile-submit-btn:not(.is-visible) {
+    display: none;
+}
+
 .practice-shell .dock-btn.mobile-submit-btn {
     min-width: 0;
     padding: 0 16px;
@@ -249,9 +293,10 @@
 .practice-shell.toolbar-compact .dock-btn.btn-main,
 .practice-shell.toolbar-compact .dock-btn#favoriteBtn.favorited {
     width: auto;
-    min-width: 0;
+    min-width: 72px;
     height: 34px;
-    padding: 0 8px;
+    padding: 0 11px;
+    gap: 8px;
 }
 
 /* ── 3. 布局联动：顶栏变高后，主内容/答案浮层/快捷键提示条同步下移 ─────────── */
@@ -278,11 +323,11 @@
         height: 24px;
     }
 
-    /* ⚠️ 文字标签必须留着：按钮里已经没有图标，practice.css 的窄屏段却还有一条
-       `.dock-label{display:none}`（图标时代的规则）。两条一起生效 = 一排空方块。
-       同特异性 + 后加载即可压回来。 */
+    /* 【2026-11 二次反馈】窄屏「只展示图标」：中文与键位一起收起，
+       按钮退化成方形图标键 —— 一排图标是手机端最省横向空间的形态。
+       .dock-label 的 display:none 必须写在 .dock-kbd 之后无所谓，两者独立。 */
     .practice-shell .dock-label {
-        display: inline;
+        display: none;
     }
 
     /* 触屏/窄屏没有键盘，键位提示是噪音 */
@@ -290,26 +335,41 @@
         display: none;
     }
 
+    /* 图标接管：这是窄屏下按钮里唯一可见的东西 */
+    .practice-shell .dock-ico {
+        display: inline-flex;
+    }
+
     /* 所有按钮同一尺寸（含播放键），不再有「主按钮大一号」。
        注意要把 .favorited 一起列进来：基础规则里的 `.dock-btn#favoriteBtn.favorited`
-       带 id、特异性更高，不显式覆盖会留着桌面尺寸，收藏键就比旁边几个高一截。 */
+       带 id、特异性更高，不显式覆盖会留着桌面尺寸，收藏键就比旁边几个高一截。
+       纯图标后不再需要横向内距，宽度收到 44px（iOS 最小点击区）。 */
     .practice-shell .dock-btn,
     .practice-shell .dock-btn.btn-main,
     .practice-shell .dock-btn#favoriteBtn.favorited {
-        min-width: 0;
-        height: 38px;
-        padding: 0 9px;
+        min-width: 44px;
+        height: 42px;
+        padding: 0 10px;
         gap: 0;
     }
 
     .practice-shell #nextBtn:has(.dock-label) {
-        padding: 0 9px;
+        min-width: 44px;
+        padding: 0 10px;
         gap: 0;
     }
 
+    /* 提交键是这一排唯一的主 CTA：同样只留图标，但图标放大一号、
+       并保留实心底色，靠「更亮 + 更饱和」而不是靠文字来区分主次。 */
     .practice-shell .dock-btn.mobile-submit-btn {
         min-width: 0;
         padding: 0 14px;
+    }
+
+    .practice-shell .dock-btn.mobile-submit-btn .dock-ico svg {
+        width: 20px;
+        height: 20px;
+        stroke-width: 2.4;
     }
 
     .practice-shell .cyber-main {
@@ -325,33 +385,44 @@
     }
 }
 
-/* 触屏设备：没有物理键盘，键位提示是噪音 —— 只留文字标签 */
+/* 触屏设备：没有物理键盘 —— 与窄屏同策略，只留图标 */
 @media (hover: none) and (pointer: coarse) {
     .practice-shell .dock-label {
-        display: inline;
+        display: none;
     }
 
     .practice-shell .dock-kbd {
         display: none;
     }
 
+    .practice-shell .dock-ico {
+        display: inline-flex;
+    }
+
     .practice-shell .dock-btn,
     .practice-shell .dock-btn.btn-main,
     .practice-shell .dock-btn#favoriteBtn.favorited {
-        min-width: 0;
-        height: 40px;
-        padding: 0 10px;
+        min-width: 46px;
+        height: 44px;
+        padding: 0 11px;
         gap: 0;
     }
 
     .practice-shell #nextBtn:has(.dock-label) {
-        padding: 0 10px;
+        min-width: 46px;
+        padding: 0 11px;
         gap: 0;
     }
 
     .practice-shell .dock-btn.mobile-submit-btn {
         min-width: 0;
         padding: 0 16px;
+    }
+
+    .practice-shell .dock-btn.mobile-submit-btn .dock-ico svg {
+        width: 21px;
+        height: 21px;
+        stroke-width: 2.4;
     }
 }
 
@@ -429,20 +500,20 @@
     color: #64748b;
 }
 
-/* ── 浅色主题：同一套扁平规则，只换文字颜色 ─────────────────────────────── */
+/* ── 浅色主题：同一套「有底色的 chip」规则，只换色值 ───────────────────────── */
+/* practice.css 的浅色段给按钮加了白底 + 描边、播放键甚至是蓝色渐变 + 白字 ——
+   不压回来的话浅色下又是三套外观。这里统一成「浅灰底 + 淡描边 + 深灰字」。 */
 .practice-shell[data-theme="light"] .dock-btn,
 .practice-shell[data-theme="light"] .dock-btn.btn-main,
 .practice-shell[data-theme="light"] #nextBtn:has(.dock-label),
 .practice-shell[data-theme="light"] .dock-btn#favoriteBtn.favorited {
     color: #475569;
-    /* practice.css 的浅色段给按钮加了白底 + 描边，播放键甚至是蓝色渐变 + 白字 ——
-       不压回透明无边框的话，浅色下依旧是三套外观。 */
-    background: transparent !important;
-    border: none !important;
+    background: rgba(15, 23, 42, 0.06) !important;
+    border: 1px solid rgba(15, 23, 42, 0.08) !important;
     box-shadow: none !important;
 }
 
-/* practice.css 给播放键写了 `color:#fff !important`，浅色透明底上会看不见 */
+/* practice.css 给播放键写了 `color:#fff !important`，浅色 chip 上会看不见 */
 .practice-shell[data-theme="light"] .dock-btn.btn-main {
     color: #475569 !important;
 }
@@ -450,26 +521,33 @@
 .practice-shell[data-theme="light"] .dock-btn:hover,
 .practice-shell[data-theme="light"] #nextBtn:has(.dock-label):hover,
 .practice-shell[data-theme="light"] .dock-btn#favoriteBtn.favorited:hover {
-    background: rgba(15, 23, 42, 0.06) !important;
+    background: rgba(15, 23, 42, 0.1) !important;
     color: #0f172a;
-    border: none !important;
+    border-color: rgba(15, 23, 42, 0.14) !important;
     box-shadow: none !important;
     transform: none;
 }
 
 .practice-shell[data-theme="light"] .dock-btn.btn-main:hover {
-    background: rgba(15, 23, 42, 0.06) !important;
-    border: none !important;
+    background: rgba(15, 23, 42, 0.1) !important;
+    border-color: rgba(15, 23, 42, 0.14) !important;
     box-shadow: none !important;
     transform: none;
 }
 
+.practice-shell[data-theme="light"] .dock-btn:disabled {
+    background: rgba(15, 23, 42, 0.03) !important;
+    border-color: rgba(15, 23, 42, 0.05) !important;
+}
+
 .practice-shell[data-theme="light"] .dock-btn#favoriteBtn.favorited {
     color: #b45309;
+    background: rgba(245, 158, 11, 0.12) !important;
+    border-color: rgba(245, 158, 11, 0.28) !important;
 }
 
 .practice-shell[data-theme="light"] .dock-btn#favoriteBtn.favorited .dock-kbd {
-    color: rgba(180, 83, 9, 0.85);
+    color: rgba(180, 83, 9, 0.9);
 }
 
 .practice-shell[data-theme="light"] .dock-btn.finish-btn {
