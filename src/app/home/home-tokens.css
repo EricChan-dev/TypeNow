@@ -26,3 +26,16 @@ html[data-site-theme="dark"] .home-ref-shell {
   --home-ink-5: #8b95a3;
   --home-track: #2b323d;
 }
+
+/* 学习数据四格的大数字。
+ *
+ * 浅色样式表里 `.parame li p b { color:#222 }`，生成器只映射了卡片底色和
+ * 标签 `span`，漏了 `b` —— 深色下 #222 压在 #181e26 上等于看不见。
+ * 补在这里而不是改生成物（site-theme-dark.css 重跑会被覆盖）。 */
+html[data-site-theme="dark"] .home-ref .parame li p b {
+  color: var(--home-ink);
+}
+
+html[data-site-theme="dark"] .home-ref .parame li p b em {
+  color: var(--home-ink-5);
+}
