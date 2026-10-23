@@ -313,8 +313,8 @@ function ShareCard({ avatar, name }: { avatar: string | null; name: string | nul
           <Share2 className="h-6 w-6 text-blue-500" />
         </div>
         <div style={{ flex: 1, minWidth: 200 }}>
-          <p style={{ fontSize: 14, fontWeight: 600, color: "#475569", margin: 0 }}>邀请好友一起学英语</p>
-          <p style={{ fontSize: 12, color: "#94a3b8", margin: "4px 0 0", lineHeight: 1.5 }}>
+          <p style={{ fontSize: 14, fontWeight: 600, color: "var(--home-ink-2)", margin: 0 }}>邀请好友一起学英语</p>
+          <p style={{ fontSize: 12, color: "var(--home-ink-4)", margin: "4px 0 0", lineHeight: 1.5 }}>
             生成你的专属邀请海报，好友扫码注册立得 {INVITE_REGISTER_DAYS} 天体验会员，你得 {INVITE_REGISTER_INVITER_DAYS} 天
           </p>
           <button
@@ -420,9 +420,9 @@ function MembershipCard({
               <span className="benefit-label">今日练习(句)</span>
               <span className="benefit-value" style={{ display: "flex", alignItems: "baseline", gap: 2 }}>
                 {todaySentences}
-                <small style={{ fontSize: 12, color: "#9aa8bb", fontWeight: 500 }}> / {checkInGoal}</small>
+                <small style={{ fontSize: 12, color: "var(--home-ink-5)", fontWeight: 500 }}> / {checkInGoal}</small>
               </span>
-              <div style={{ width: "100%", height: 4, background: "#e2e8f0", borderRadius: 3, marginTop: 5, overflow: "hidden" }}>
+              <div style={{ width: "100%", height: 4, background: "var(--home-track)", borderRadius: 3, marginTop: 5, overflow: "hidden" }}>
                 <div style={{ width: `${quotaPercent}%`, height: "100%", background: "#3b82f6", borderRadius: 3, transition: "width 0.6s ease" }} />
               </div>
             </div>
@@ -683,10 +683,10 @@ function FollowOABanner() {
         <MessageCircle />
       </div>
       <div style={{ flex: 1, minWidth: 0 }}>
-        <p style={{ fontSize: 14, fontWeight: 600, color: "#1e293b", margin: 0 }}>
+        <p style={{ fontSize: 14, fontWeight: 600, color: "var(--home-ink)", margin: 0 }}>
           关注服务号，接收学习提醒
         </p>
-        <p style={{ fontSize: 12, color: "#64748b", margin: "2px 0 0" }}>
+        <p style={{ fontSize: 12, color: "var(--home-ink-3)", margin: "2px 0 0" }}>
           打卡通知、复习提醒不再错过
         </p>
       </div>
@@ -699,7 +699,7 @@ function FollowOABanner() {
         type="button"
         onClick={() => setDismissed(true)}
         aria-label="关闭"
-        style={{ background: "none", border: "none", cursor: "pointer", color: "#94a3b8", padding: 6 }}
+        style={{ background: "none", border: "none", cursor: "pointer", color: "var(--home-ink-4)", padding: 6 }}
       >
         ✕
       </button>
@@ -946,7 +946,7 @@ export function HomeClient() {
                   <Flame className="h-6 w-6 text-amber-400" />
                 </div>
                 <div>
-                  <p style={{ fontSize: 12, color: "#94a3b8", margin: 0, fontWeight: 600 }}>连续打卡</p>
+                  <p style={{ fontSize: 12, color: "var(--home-ink-4)", margin: 0, fontWeight: 600 }}>连续打卡</p>
                   <div style={{ display: "flex", alignItems: "baseline", gap: 4 }}>
                     <span
                       ref={streakRef}
@@ -954,22 +954,22 @@ export function HomeClient() {
                     >
                       {streak}
                     </span>
-                    <span style={{ fontSize: 13, color: "#94a3b8" }}>天</span>
+                    <span style={{ fontSize: 13, color: "var(--home-ink-4)" }}>天</span>
                   </div>
                 </div>
               </div>
 
               <div style={{ flex: 1, minWidth: 220 }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
-                  <span style={{ fontSize: 14, fontWeight: 600, color: "#475569" }}>
+                  <span style={{ fontSize: 14, fontWeight: 600, color: "var(--home-ink-2)" }}>
                     今日 {todaySentences} / {checkInGoal} 句
                   </span>
                   <div style={{ flex: 1 }} />
                   {!checkedIn && todaySentences < checkInGoal && (
-                    <span style={{ fontSize: 12, color: "#94a3b8" }}>还差 {checkInGoal - todaySentences} 句可签到</span>
+                    <span style={{ fontSize: 12, color: "var(--home-ink-4)" }}>还差 {checkInGoal - todaySentences} 句可签到</span>
                   )}
                 </div>
-                <div style={{ height: 6, borderRadius: 999, overflow: "hidden", background: "#e2e8f0" }}>
+                <div style={{ height: 6, borderRadius: 999, overflow: "hidden", background: "var(--home-track)" }}>
                   <div
                     style={{
                       height: "100%",

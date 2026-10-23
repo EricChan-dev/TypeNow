@@ -1,0 +1,28 @@
+/* 首页内容区的语义色令牌（手写，不参与 site-theme-dark.css 的生成）。
+ *
+ * 背景：首页有十几处颜色是写在 TSX 的 style={{}} 里的硬编码灰阶
+ * （#475569 / #94a3b8 / #e2e8f0 …）。生成器只扫样式表，扫不到内联样式，
+ * 于是深色模式下这些文字保持浅色模式的深灰 —— 在深色卡片上几乎看不清。
+ *
+ * 这里把它们收成令牌：浅色值 = 原来的 hex（浅色模式逐像素不变），
+ * 深色值在 html[data-site-theme="dark"] 下覆盖。
+ */
+.home-ref,
+.home-ref-shell {
+  --home-ink: #1e293b;   /* 主文字 */
+  --home-ink-2: #475569; /* 次级标题 */
+  --home-ink-3: #64748b; /* 说明文字 */
+  --home-ink-4: #94a3b8; /* 弱化文字/占位 */
+  --home-ink-5: #9aa8bb; /* 计数单位 */
+  --home-track: #e2e8f0; /* 进度条/分隔条底色 */
+}
+
+html[data-site-theme="dark"] .home-ref,
+html[data-site-theme="dark"] .home-ref-shell {
+  --home-ink: #e6eaf0;
+  --home-ink-2: #c4ccd8;
+  --home-ink-3: #9aa4b2;
+  --home-ink-4: #7d8794;
+  --home-ink-5: #8b95a3;
+  --home-track: #2b323d;
+}

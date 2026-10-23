@@ -12,6 +12,7 @@ import "./home-shell.css"
 // 必须排在 home-ref/home-shell 之后：它是纯增量覆盖，靠 `html[data-site-theme="dark"]`
 // 前缀的特异性压过浅色规则；顺序放在前面会让个别同特异性规则反被浅色覆盖。
 import "./site-theme-dark.css"
+import "./home-tokens.css"
 import "./theme-switch.css"
 // 移动端密度层：必须排在最后（同特异性时后加载者生效），只含 @media (≤768px) 的收紧规则
 import "./mobile-tuning.css"
