@@ -167,7 +167,8 @@ describe("文案对齐：不再谎报「自动更新」", () => {
   })
 
   it("伙伴端 fallback 字面量与 T+1 审核口径一致", () => {
-    const src = stripComments(read("src/app/home/partner/PartnerDashboard.tsx"))
+    // 2026-10-22 提现表单迁到独立页 src/app/home/partner/withdraw/WithdrawClient.tsx
+    const src = stripComments(read("src/app/home/partner/withdraw/WithdrawClient.tsx"))
     expect(src).toContain("提现已提交，平台审核通过后转账到微信零钱")
     expect(src).not.toContain("会自动更新状态")
   })

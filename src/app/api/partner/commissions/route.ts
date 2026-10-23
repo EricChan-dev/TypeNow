@@ -56,6 +56,8 @@ export async function GET(request: Request) {
       id: partnerCommissions.id,
       referredUserId: partnerCommissions.referredUserId,
       commissionAmount: partnerCommissions.commissionAmount,
+      // 订单实付金额：前端用它展示「订单 ¥xx × 60%」的计算方式，让账目透明
+      grossAmount: partnerCommissions.grossAmount,
       rate: partnerCommissions.rate,
       commissionType: partnerCommissions.commissionType,
       status: partnerCommissions.status,

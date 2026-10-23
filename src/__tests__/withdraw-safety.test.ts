@@ -116,14 +116,22 @@ describe("出款接线（只写判定不接线等于没做）", () => {
     expect(batch).toContain("queryTransferBill(")
   })
 
-  it("结果未知保持 processing，只有查单确认的终态才回滚", () => {
+  it("结果未知保持 processing；明确失败保持 pending 待重试，回滚只发生在查单终态", () => {
+    // uncertain：结果未知（超时/5xx/验签失败）—— 钱可能已经到了，
+    // 保持 processing 等批量任务的查单收口，绝不能标 failed
     const uncertainIdx = execute.indexOf('classifyTransferFailure(e) === "uncertain"')
-    const rollbackIdx = execute.indexOf("rollbackWithdrawal(", uncertainIdx)
     expect(uncertainIdx).toBeGreaterThan(-1)
-    expect(rollbackIdx).toBeGreaterThan(uncertainIdx)
-    const uncertainBlock = execute.slice(uncertainIdx, rollbackIdx)
+    const uncertainBlock = execute.slice(uncertainIdx, uncertainIdx + 800)
     expect(uncertainBlock).toContain("UNCERTAIN_WITHDRAW_REASON")
     expect(uncertainBlock).not.toContain('status: "failed"')
+    // 明确失败（4xx：NOT_ENOUGH 余额不足 / INVALID_REQUEST IP 白名单）：
+    // 转账单没有创建，原单号重试安全 —— 保持 pending + fail_reason 等重试，
+    // 不回滚（佣金保持占用）也不通知用户（平台运维问题不给用户看原始报错）。
+    expect(execute).toContain("保持待出款待重试")
+    expect(execute).toMatch(/failReason: `出款失败：\$\{reason\}`\.slice\(0, 500\)/)
+    // catch 路径不再调用回滚；rollbackWithdrawal 只保留给查单确认的终态用（batch）
+    expect(execute).not.toMatch(/await rollbackWithdrawal\(/)
+    expect(batch).toContain("rollbackWithdrawal(")
   })
 
   it("默认模式（review）不调微信接口", () => {

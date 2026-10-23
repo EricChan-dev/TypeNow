@@ -17,28 +17,32 @@ function stripComments(src: string): string {
 }
 
 describe("提现流水：状态必须是中文，且 processing 要解释清楚", () => {
-  const dash = stripComments(read("src/app/home/partner/PartnerDashboard.tsx"))
+  // 2026-10-22 提现记录迁到独立页 src/app/home/partner/withdraw/WithdrawClient.tsx
+  const client = stripComments(read("src/app/home/partner/withdraw/WithdrawClient.tsx"))
 
-  it("三种状态都有中文标签", () => {
-    expect(dash).toContain("function withdrawStatusView")
-    expect(dash).toContain('"已到账"')
-    expect(dash).toContain('"核对中"')
-    expect(dash).toContain('"已失败"')
+  it("四种状态都有中文标签（含 pending 的『审核中』）", () => {
+    expect(client).toContain("function withdrawStatusView")
+    expect(client).toContain('"审核中"')
+    expect(client).toContain('"已到账"')
+    expect(client).toContain('"核对中"')
+    expect(client).toContain('"已退回"')
   })
 
   it("不再把英文状态直接渲染给用户", () => {
     // 以前是 `w.status === "completed" ? "已到账" : w.status`
-    expect(dash).not.toMatch(/:\s*w\.status\s*\}/)
+    expect(client).not.toMatch(/:\s*w\.status\s*\}/)
   })
 
   it("processing 明确说是『结果未确认、人工核对、别重复申请』——否则用户以为钱丢了", () => {
-    expect(dash).toMatch(/转账结果尚未确认/)
-    expect(dash).toMatch(/请勿重复申请/)
+    expect(client).toMatch(/转账结果尚未确认/)
+    expect(client).toMatch(/请勿重复申请/)
   })
 
-  it("失败流水显示 failReason，而不是只给一个红点", () => {
-    expect(dash).toContain("w.failReason")
-    expect(dash).toContain("原因：")
+  it("用户端绝不渲染 failReason（原始微信错误只进管理员后台）", () => {
+    // 旧版曾把 w.failReason + 「原因：」渲染到提现记录里；
+    // 商家侧出款失败（运营账户余额 / IP 白名单）是平台问题，用户只看到「审核中」。
+    expect(client).not.toContain("failReason")
+    expect(client).not.toContain("原因：")
   })
 })
 
@@ -71,23 +75,24 @@ describe("邀请落地页：已改为「首页 + 触达弹窗」", () => {
 })
 
 describe("提现金额可输入且由服务端按整行选择", () => {
-  const dash = stripComments(read("src/app/home/partner/PartnerDashboard.tsx"))
+  // 提现表单已迁到独立页 src/app/home/partner/withdraw/WithdrawClient.tsx
+  const client = stripComments(read("src/app/home/partner/withdraw/WithdrawClient.tsx"))
 
   it("提供金额输入、预计本次可提金额，并预填 + 「全部」按钮", () => {
-    expect(dash).toContain("withdrawAmount")
-    expect(dash).toContain('aria-label="提现金额"')
-    expect(dash).toContain("maxThisTime")
+    expect(client).toContain("withdrawAmount")
+    expect(client).toContain('aria-label="提现金额"')
+    expect(client).toContain("maxThisTime")
     // 预填：余额变化时自动填入「本次最多能提」，用户手改过则不动（autoAmountRef）
-    expect(dash).toContain("autoAmountRef")
-    expect(dash).toContain("setWithdrawAmount((prev) => (prev === \"\" || prev === autoAmountRef.current ? text : prev))")
+    expect(client).toContain("autoAmountRef")
+    expect(client).toContain("setWithdrawAmount((prev) => (prev === \"\" || prev === autoAmountRef.current ? text : prev))")
     // 「全部」按钮：佣金整笔占用，避免用户看着最低金额去填小额
-    expect(dash).toContain("全部")
-    expect(dash).toContain("setWithdrawAmount(allAmountText)")
+    expect(client).toContain("全部")
+    expect(client).toContain("setWithdrawAmount(allAmountText)")
   })
 
   it("提交用户输入金额，服务端返回实际金额", () => {
     const route = stripComments(read("src/app/api/partner/withdraw/route.ts"))
-    expect(dash).toContain("JSON.stringify({ amount: withdrawAmount })")
+    expect(client).toContain("JSON.stringify({ amount: withdrawAmount })")
     expect(route).toContain("requestedAmount: requestedFen")
     expect(route).toContain("selectCommissionRows")
   })
@@ -186,7 +191,7 @@ describe("协议正文与 ¥699 门禁一致", () => {
 
 describe("退款回扣：从欠款到提现抵扣", () => {
   it("withdrawProgress 会先抵扣欠款，而且没抵完不许提", async () => {
-    const { withdrawProgress } = await import("@/lib/partner-rules")
+    const { withdrawProgress, WITHDRAW_MIN_FEN } = await import("@/lib/partner-rules")
 
     // 有钱没欠款：全额可提
     const clean = withdrawProgress(2000, 0)
@@ -208,14 +213,20 @@ describe("退款回扣：从欠款到提现抵扣", () => {
     expect(blocked.debtRemainingFen).toBe(950)
     expect(blocked.shortfallFen).toBe(950)
 
-    // 抵扣完不足最低提现金额：也不许提
-    const tooSmall = withdrawProgress(1100, 100)
-    expect(tooSmall.payableFen).toBe(1000)
-    expect(tooSmall.canWithdraw).toBe(true)
+    // 抵扣完仍有余额：零门槛后可正常提（payable 1000 ≥ 通道下限）
+    const afterOffset = withdrawProgress(1100, 100)
+    expect(afterOffset.payableFen).toBe(1000)
+    expect(afterOffset.canWithdraw).toBe(true)
 
-    const belowMinimum = withdrawProgress(100, 0)
-    expect(belowMinimum.payableFen).toBe(100)
-    expect(belowMinimum.canWithdraw).toBe(false)
+    // 2026-10-22 零门槛：业务下限为 0，余额 ≥ 微信单笔最低（WITHDRAW_MIN_FEN=¥0.10）即可提
+    const belowChannelMin = withdrawProgress(5, 0)
+    expect(belowChannelMin.payableFen).toBe(5)
+    expect(belowChannelMin.canWithdraw).toBe(false)
+    expect(belowChannelMin.shortfallFen).toBe(WITHDRAW_MIN_FEN - 5)
+
+    const aboveChannelMin = withdrawProgress(100, 0)
+    expect(aboveChannelMin.payableFen).toBe(100)
+    expect(aboveChannelMin.canWithdraw).toBe(true)
   })
 
   it("退款命中已提现/已兑换的佣金 → 记欠款（幂等）；未提现的直接回扣", () => {

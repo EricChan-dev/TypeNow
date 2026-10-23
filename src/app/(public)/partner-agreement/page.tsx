@@ -132,7 +132,7 @@ export default function PartnerAgreementPage() {
             </ul>
           </li>
           <li>
-            <strong>冷静期：</strong>每笔订单产生的佣金进入 <strong>15 天冷静期</strong>，期间如发生退款，对应佣金将直接撤销（状态变为「已回扣」）。冷静期结束且无退款，佣金自动变为「可提现」状态。
+            <strong>冷静期：</strong>每笔订单产生的佣金进入 <strong>7 天冷静期</strong>，期间如发生退款，对应佣金将直接撤销（状态变为「已回扣」）。冷静期结束且无退款，佣金自动变为「可提现」状态。
           </li>
           <li>
             <strong>提现规则：</strong>

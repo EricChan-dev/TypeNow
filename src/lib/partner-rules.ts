@@ -21,12 +21,23 @@ export const ATTRIBUTION_WINDOW_DAYS = 90
 
 export const ATTRIBUTION_WINDOW_MS = ATTRIBUTION_WINDOW_DAYS * 24 * 60 * 60 * 1000
 
-/** 佣金冷静期：成交后多少天佣金才从 `cooling` 转为可提现。 */
-export const COMMISSION_COOLING_DAYS = 15
+/**
+ * 佣金冷静期：成交后多少天佣金才从 `cooling` 转为可提现。
+ *
+ * 2026-10-22：15 → 7（用户决策；对齐 Listenly「无冻结、按期结算」的行业口径）。
+ * 改这里必须同步协议正文 —— partner-agreement 的「冷静期」条款。
+ */
+export const COMMISSION_COOLING_DAYS = 7
 
 /**
- /** 提现业务最低金额：¥10.00。 */
-export const MIN_WITHDRAW_FEN = 1000
+ * 提现业务门槛：0（零门槛）。
+ *
+ * 2026-10-22：¥10 → 0（用户决策）。平台层面不再设最低提现金额，
+ * 实际生效下限只剩微信通道的 WITHDRAW_CHANNEL_MIN_FEN（¥0.10）——
+ * 那是「商家转账到零钱」的硬约束，不是平台设的门槛，对外文案要区分开
+ * （协议页口径：「不设最低提现门槛」+「单笔最低 ¥0.10」）。
+ */
+export const MIN_WITHDRAW_FEN = 0
 
 /**
  * 支付通道的单笔下限：微信「商家转账到零钱」单笔最低 **0.1 元**。

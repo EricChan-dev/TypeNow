@@ -85,7 +85,8 @@ describe("admin 提现页面：子状态渲染", () => {
 })
 
 describe("伙伴端提现 toast：T+1 审核语义", () => {
-  const src = stripComments(read("src/app/home/partner/PartnerDashboard.tsx"))
+  // 2026-10-22 提现表单迁到独立页 src/app/home/partner/withdraw/WithdrawClient.tsx
+  const src = stripComments(read("src/app/home/partner/withdraw/WithdrawClient.tsx"))
 
   it("待审核时说服务端的话（d.message），不谎报到账", () => {
     expect(src).toContain("d.awaitingReview")

@@ -33,8 +33,21 @@ export async function GET() {
     return NextResponse.json({ error: "请先开通合伙人版" }, { status: 403 })
   }
 
+  // 显式挑列而不是 select()：fail_reason 里落的是 WeChat 的原始报错
+  // （运营账户余额不足、IP 未加白……），属于平台内部运维信息。
+  // 用户端只能看到「审核中」，不能把原因透出去。
   const data = await db
-    .select()
+    .select({
+      id: withdrawalRequests.id,
+      amount: withdrawalRequests.amount,
+      status: withdrawalRequests.status,
+      createdAt: withdrawalRequests.createdAt,
+      completedAt: withdrawalRequests.completedAt,
+      partnerTradeNo: withdrawalRequests.partnerTradeNo,
+      wxTransferId: withdrawalRequests.wxTransferId,
+      handledAt: withdrawalRequests.handledAt,
+      handledNote: withdrawalRequests.handledNote,
+    })
     .from(withdrawalRequests)
     .where(eq(withdrawalRequests.partnerId, session.userId))
     .orderBy(desc(withdrawalRequests.createdAt))

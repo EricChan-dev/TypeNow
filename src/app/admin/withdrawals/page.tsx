@@ -309,6 +309,17 @@ export default function WithdrawalsList() {
                   </Tooltip>
                 )
               }
+              // pending + failReason：上一轮出款被微信明确拒绝（4xx，未创建账单、
+              // 用户端仍显示「审核中」）。这是平台侧问题（运营账户余额 / IP 白名单），
+              // 修复后重新点「通过审核」即按原商户单号重试，不会重复出款；
+              // 或等 payout-batch 定时任务自动重试（10:30 扫 pending + 已审核）。
+              if (row.status === "pending" && row.failReason) {
+                return (
+                  <Tooltip title={`上次出款失败：${row.failReason}。处理平台侧问题（运营账户余额 / IP 白名单）后，重新点「通过审核」即按原单号重试；用户端始终显示「审核中」。`}>
+                    <Tag color="orange">审核中（上次出款失败）</Tag>
+                  </Tooltip>
+                )
+              }
               const meta = STATUS_META[row.status]
               const tag = <Tag color={meta.color}>{meta.label}</Tag>
               return meta.hint ? <Tooltip title={meta.hint}>{tag}</Tooltip> : tag

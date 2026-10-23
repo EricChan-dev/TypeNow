@@ -34,13 +34,17 @@ import {
  *
  *   pending(已审核) --发起--> WAIT_USER_CONFIRM → processing，等用户确认
  *                                 → SUCCESS      → completed + 到账通知
- *                                 → FAILED       → failed + 佣金退回 available
+ *   明确失败（微信 4xx，转账单没有创建）→ 保持 pending + fail_reason，待重试
+ *                                 （运营侧修复后原单号重发；对用户始终是「审核中」——
+ *                                  平台侧的配置/资金问题不能让用户感知）
  *   结果未知（网络超时/5xx）    → 保持 processing + UNKNOWN，绝不回滚
  *                                 （没确认成功就不敢把钱判给谁，留给人工/查单收口）
  *
  * 三条硬约束：
- *   ① **只有查单确认的终态才回滚**。超时/ALREADY_EXISTS 一律算"未知"，
- *      因为转账可能已经发出去了，回滚会造成一人两笔钱。
+ *   ① **回滚只发生在查单确认的终态失败之后**（payout-batch 的查单收口路径）。
+ *      发起时的 4xx 明确失败不再回滚：单子保持待出款、佣金保持占用，等原单重试。
+ *      超时/ALREADY_EXISTS 一律算"未知"，因为转账可能已经发出去了，
+ *      回滚会造成一人两笔钱。
  *   ② 回滚必须在事务里同时做三件事：单据置 failed、佣金退回 available、
  *      欠款抵扣撤销。少做一样都会让账面自相矛盾。
  *   ③ 通知一律在状态落库之后发（事务内发通知，回滚后会发出与账面相反的短信）。
@@ -296,8 +300,20 @@ export async function executePendingWithdrawal(row: PendingWithdrawalRow): Promi
       console.error("[payout] 转账结果未知:", row.id, reason)
       return { result: "uncertain", state: "UNKNOWN", error: reason }
     }
-    await rollbackWithdrawal({ ...row, failReason: `出款失败：${reason}` }, "pending")
-    await notifyFailed(row.partnerId, row.amount)
+    // 明确失败（4xx：如 NOT_ENOUGH 运营账户余额不足、INVALID_REQUEST IP 未加白）。
+    // 转账单没有创建，原单号重试是安全的（微信官方也是这么提示的）。
+    // 这里**不回滚、不通知**：对用户这就是一笔还在「审核中」的提现 ——
+    // 商户运营账户有没有钱、IP 白名单加没加，是平台自己的运维问题，
+    // 不该让用户看到 WeChat 的原始报错，更不该让他「重新申请」一遍。
+    // 佣金保持占用、欠款保持抵扣；运营修复后有两条重试路径：
+    //   · 管理员在后台对这条 pending 单重新点「通过审核」（原单号重发）；
+    //   · 10:30 的批量任务会再扫一遍「已审核未出款」的 pending 单。
+    // 失败原因只落在 fail_reason 给后台看，不进任何用户通知。
+    await db
+      .update(withdrawalRequests)
+      .set({ failReason: `出款失败：${reason}`.slice(0, 500) })
+      .where(eq(withdrawalRequests.id, row.id))
+    console.error("[payout] 转账明确失败，保持待出款待重试:", row.id, reason)
     return { result: "failed", error: reason }
   }
 }
