@@ -372,7 +372,7 @@ export function WordDetailPopover({ word, sentenceId, contextZh, children }: Pro
                       {posGroups.map((g) => (
                         <div key={g.pos || "none"} className="flex flex-col gap-0.5">
                           <span className="self-start shrink-0 px-2 py-0.5 rounded bg-violet-500/20 text-violet-200 text-[11px] font-semibold">
-                            {g.label}
+                            {g.text}
                           </span>
                           {g.meanings.map((m, i) => (
                             <span key={i} className="text-[12px] text-foreground/70 leading-snug">

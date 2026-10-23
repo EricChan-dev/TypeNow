@@ -7,7 +7,7 @@
  *     而且同一词性重复出现，看起来像"一个单词有那么多词性"
  */
 import { describe, it, expect } from "vitest"
-import { distinctPosLabels, groupSensesByPos, wrapPhonetic } from "@/lib/dict-display"
+import { distinctPosTexts, groupSensesByPos, wrapPhonetic } from "@/lib/dict-display"
 
 describe("wrapPhonetic", () => {
   it("不带斜杠的包起来（这是生产库里 {uk,us} 的形态）", () => {
@@ -88,7 +88,10 @@ describe("groupSensesByPos", () => {
 
   it("没有词性的条目归到「释义」而不是被丢掉", () => {
     const groups = groupSensesByPos([{ pos: "", meaning: "orphan" }])
-    expect(groups).toEqual([{ pos: "", label: "释义", meanings: ["orphan"] }])
+    // text 是 2026-11 新增的「分组标题展示文本」（缩写+中文），无词性时同为"释义"
+    expect(groups).toEqual([
+      { pos: "", label: "释义", text: "释义", meanings: ["orphan"] },
+    ])
   })
 
   it("空释义被忽略，不产生空组", () => {
@@ -102,18 +105,30 @@ describe("groupSensesByPos", () => {
   })
 })
 
-describe("distinctPosLabels", () => {
-  it("给出这个单词的全部中文词性（去重、保序）", () => {
-    const labels = distinctPosLabels([
+describe("distinctPosTexts", () => {
+  // 2026-11：展示文本从纯中文改成「缩写 + 中文」（adj. 形容词），
+  // 与释义列表里的词性标题同一口径，所以期望值带缩写。
+  it("给出这个单词的全部词性（去重、保序）", () => {
+    const labels = distinctPosTexts([
       { pos: "noun", meaning: "a" },
       { pos: "noun", meaning: "b" },
       { pos: "verb", meaning: "c" },
     ])
-    expect(labels).toEqual(["名词", "动词"])
+    expect(labels).toEqual(["n. 名词", "v. 动词"])
   })
 
   it("空输入返回空数组", () => {
-    expect(distinctPosLabels([])).toEqual([])
-    expect(distinctPosLabels([{ pos: "", meaning: "x" }])).toEqual([])
+    expect(distinctPosTexts([])).toEqual([])
+    expect(distinctPosTexts([{ pos: "", meaning: "x" }])).toEqual([])
+  })
+
+  it("大小写不同的同一词性只出现一次", () => {
+    // 上游数据里 noun / NOUN 都真实出现过，按展示文本去重才能合并
+    expect(
+      distinctPosTexts([
+        { pos: "noun", meaning: "a" },
+        { pos: "NOUN", meaning: "b" },
+      ])
+    ).toEqual(["n. 名词"])
   })
 })

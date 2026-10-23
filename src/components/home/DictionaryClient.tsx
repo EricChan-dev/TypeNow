@@ -377,8 +377,9 @@ export function DictionaryClient() {
                 <div className="space-y-2.5">
                   {posGroups.map((g, i) => (
                     <div key={i} className="flex gap-2.5 text-[13px]">
-                      <span className="shrink-0 px-1.5 py-0.5 h-fit rounded bg-violet-500/15 text-violet-300 font-mono text-[10px] uppercase">
-                        {g.label}
+                      {/* 不加 uppercase：那会把 `adj.` 变成 `ADJ.`，词典体缩写必须小写 */}
+                      <span className="shrink-0 px-1.5 py-0.5 h-fit rounded bg-violet-500/15 text-violet-300 font-mono text-[10px]">
+                        {g.text}
                       </span>
                       <div className="space-y-1 min-w-0">
                         {g.meanings.map((m, j) => (

@@ -14,7 +14,7 @@
  *      这里按词性分组、每种词性最多留几条释义，让对应关系一眼可见。
  */
 
-import { posLabel } from "@/lib/pos-labels"
+import { posLabel, posText } from "@/lib/pos-labels"
 
 /**
  * 把音标包进 `/ /`（IPA 惯例）。
@@ -56,6 +56,8 @@ export interface PosGroup {
   pos: string
   /** 中文词性；上游给了词性但没登记中文时回落成原文 */
   label: string
+  /** 缩写 + 中文（`adj. 形容词`），用作分组标题；无词性时为"释义" */
+  text: string
   /** 该词性下的英文释义（已去重、已截断） */
   meanings: string[]
 }
@@ -92,20 +94,27 @@ export function groupSensesByPos(rows: DictSense[], maxPerPos = 2): PosGroup[] {
     .map((pos) => ({
       pos,
       label: pos ? posLabel(pos) : "释义",
+      text: pos ? posText(pos) : "释义",
       meanings: (byPos.get(pos) ?? []).slice(0, maxPerPos),
     }))
     // 全空的组（理论上不会出现，防御）不要留一个空壳
     .filter((g) => g.meanings.length > 0)
 }
 
-/** 一个单词的全部中文词性（去重），用于"词性：名词 / 动词"这类一行式展示。 */
-export function distinctPosLabels(rows: DictSense[]): string[] {
+/**
+ * 一个单词的全部词性（去重），用于"词性：adj. 形容词 / adv. 副词"这类一行式展示。
+ *
+ * 按**展示文本**去重而不是按原始 pos：上游同一份数据里 `noun` 和 `NOUN` 都出现过，
+ * 按原始值去重会把"名词"显示两遍。用 `posText` 的结果当 key 就自然合并了。
+ */
+export function distinctPosTexts(rows: DictSense[]): string[] {
   const out: string[] = []
   for (const row of rows) {
     const pos = (row.pos ?? "").trim()
     if (!pos) continue
-    const label = posLabel(pos)
-    if (!out.includes(label)) out.push(label)
+    const text = posText(pos)
+    if (!text) continue
+    if (!out.includes(text)) out.push(text)
   }
   return out
 }

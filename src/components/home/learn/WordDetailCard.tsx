@@ -42,7 +42,7 @@ import { createPortal } from "react-dom"
 import { toast } from "sonner"
 import { ChevronRight, FileText, Layers, Link2, ListTree, Quote, Repeat2, SearchX, Star, Volume2 } from "lucide-react"
 import { globalSpeak } from "@/lib/hooks/useTTSSettings"
-import { distinctPosLabels, groupSensesByPos, wrapPhonetic, type DictSense } from "@/lib/dict-display"
+import { distinctPosTexts, groupSensesByPos, wrapPhonetic, type DictSense } from "@/lib/dict-display"
 
 interface DictForm {
   word: string
@@ -188,8 +188,17 @@ function formTags(tags: string[]): string {
   return lower.map((t) => FORM_TAG_LABELS[t] ?? t).join(" / ")
 }
 
-/** 弹窗里「释义」每个词性最多列几条：这是详情页，不是词条全文导出的地方 */
-const DEFINITIONS_PER_POS = 20
+/**
+ * 弹窗里「释义」每个词性最多列几条。
+ *
+ * 从 20 降到 4：上游一个词常有 3–5 个词性、每个词性十几条义项，列 20 条的结果是
+ * 弹窗要滚三四屏才到头，而真正有用的往往是头两三条。详情页的价值在"看清这个词
+ * 有哪几种意思"，不在"把词条全文搬过来"。
+ */
+const DEFINITIONS_PER_POS = 4
+
+/** 小卡片「本句」下面那行补充释义最多列几条：小卡片宽度只有 320px，再多就换行难看 */
+const CARD_TRANSLATIONS = 3
 
 /** 锚点（被点的 `.clickable-word`）在**点击当帧**的视口坐标。 */
 interface AnchorRect {
@@ -460,8 +469,25 @@ export function WordDetailCard({
   // portal 宿主还没解析出来时不渲染（首帧），点击后才会有。
   if (!host) return null
 
-  const posLabels = distinctPosLabels((data?.pos ?? []) as DictSense[])
+  const posLabels = distinctPosTexts((data?.pos ?? []) as DictSense[])
   const translations = data?.translations ?? []
+  /**
+   * 小卡片「本句」下面那行补充释义。
+   *
+   * 为什么要多这一行：小卡片原来只显示「本句」那一条中文（`card.contextZh.zh`），
+   * 用户点开一个词只能看到它在这句话里的意思。但学习者常想知道"这个词还有别的
+   * 什么意思"，而跳弹窗成本又太高。于是在本句下面补两三条词典释义。
+   *
+   * 过滤掉和本句中文完全相同的那条 —— 否则会出现「本句：负责」紧接着
+   * 「词典：负责」，看着像 bug。
+   */
+  const contextGloss = (card?.contextZh?.zh ?? "").trim()
+  const extraGlosses = translations
+    .filter((t) => {
+      const g = (t ?? "").trim()
+      return !!g && g !== contextGloss
+    })
+    .slice(0, CARD_TRANSLATIONS)
   // 「查到了」的判据要带上"本句中文"：有些词词典里既没中文也没有 pos 数据，
   // 但本句词表里有中文，这时不该显示「未找到该单词」。
   const found =
@@ -476,7 +502,7 @@ export function WordDetailCard({
 
   // 弹窗的数据与派生值都要从 `modalData` 取 —— 它和 `card` 是两条独立的命
   // （见 `modalData` 声明处的说明）。
-  const modalPosLabels = distinctPosLabels((modalData?.pos ?? []) as DictSense[])
+  const modalPosLabels = distinctPosTexts((modalData?.pos ?? []) as DictSense[])
   const modalTranslations = modalData?.translations ?? []
   const modalExamples = modalData?.examples ?? []
   // 「尽可能详细」的那几块：英文原释义（按词性分组）、词形变化、同/反义词、地区读音
@@ -558,6 +584,17 @@ export function WordDetailCard({
                     ""
                   )}
                 </div>
+                {/*
+                  本句中文下面补一行其他释义。
+                  条件放在这里而不是合并进上面那块，是因为"本句"和"词典"是两种
+                  来源，混在同一行会让人分不清哪个是这句话里的意思。
+                */}
+                {extraGlosses.length > 0 && (
+                  <div className="word-card-extra-gloss">
+                    <span className="word-card-pos">词典</span>
+                    {extraGlosses.join("；")}
+                  </div>
+                )}
                 <div className="word-card-actions">
                   <button
                     type="button"
