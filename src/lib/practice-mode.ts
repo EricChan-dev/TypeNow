@@ -27,10 +27,10 @@ export const DEFAULT_PRACTICE_MODE: PracticeMode = "dictation"
  * 用户在模式切换入口看到的文案必须前后一致。
  */
 export const PRACTICE_MODE_LABELS: Record<PracticeMode, string> = {
-  dictation: "听写",
-  puzzle: "拼图",
-  learning: "学习",
-  speaking: "口语",
+  dictation: "听写模式",
+  puzzle: "拼图模式",
+  learning: "学习模式",
+  speaking: "口语模式",
 }
 
 /** 切换模式确认弹窗里用的全称（「听写模式」）。 */

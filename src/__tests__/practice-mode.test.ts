@@ -29,10 +29,10 @@ describe("practice-mode", () => {
 
  it("中文名与下拉菜单一致", () => {
     expect(PRACTICE_MODE_LABELS).toEqual({
-      dictation: "听写",
-      puzzle: "拼图",
-      learning: "学习",
-      speaking: "口语",
+      dictation: "听写模式",
+      puzzle: "拼图模式",
+      learning: "学习模式",
+      speaking: "口语模式",
     })
     // 确认弹窗里用的是全称
     expect(PRACTICE_MODE_FULL_LABELS.dictation).toBe("听写模式")

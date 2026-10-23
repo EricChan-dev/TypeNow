@@ -805,3 +805,35 @@
     row-gap: 6px;
     column-gap: 14px;
 }
+
+/* ── 2026-10-23 顶栏图标按钮补文字 ───────────────────────────────────────── */
+/* 只有「全屏」和「设置」两个：图标 + 文案水平排列；窄屏仍只留图标。 */
+.practice-shell .header-icon-btn {
+    gap: 5px;
+    padding: 6px 10px;
+}
+.practice-shell .header-icon-btn-label,
+.practice-shell .settings-trigger-label {
+    font-size: 0.75rem;
+    line-height: 1;
+    white-space: nowrap;
+}
+.practice-shell .settings-trigger-btn {
+    display: inline-flex !important;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px !important;
+    border-radius: 6px !important;
+}
+@media (max-width: 640px) {
+    .practice-shell .header-icon-btn-label,
+    .practice-shell .settings-trigger-label {
+        display: none;
+    }
+    .practice-shell .header-icon-btn {
+        padding: 6px;
+    }
+    .practice-shell .settings-trigger-btn {
+        padding: 4px !important;
+    }
+}
