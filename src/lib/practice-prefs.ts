@@ -8,7 +8,6 @@
  * 而「读不到偏好」不应该让整个练习页崩掉 —— 回落到默认值即可。
  */
 
-import { loadSiteTheme, saveSiteTheme } from "@/lib/site-theme"
 
 /** 中文提示是否显示。默认 **true**。 */
 export function showChineseKey(lessonId: string): string {
@@ -368,17 +367,12 @@ export function saveToolbarDensity(v: ToolbarDensity): void {
 }
 
 /**
- * 显示风格。只有深/浅两种，且**没有自己的偏好** —— 值来自站内主题
- * （`site_theme`，见 lib/site-theme.ts）。
+ * 显示风格。只有深/浅两种，**练习页自己的偏好**（`practice_theme`，默认深色）。
  *
- * 历史上这里是四档（`dark` + 浅色标准/纯白/浅灰），浅色三档都落在
- * `data-theme="light"` 上、靠 `data-light-bg` 区分底色。问题是站点本身只有
- * 明暗两态：站点浅色 + 练习页深色这种组合让用户每次进练习页都要重挑一次，
- * 而三档浅色的差别只是几处底色和描边。现在统一成两种，进页面就跟站点一致。
- *
- * `app_theme`（旧的四档 key）**故意不迁移**：它的默认值是深色，把
- * `app_theme=dark` 搬到 `site_theme` 等于让所有练过听写的老用户一升级整站变黑。
- * 旧 key 留着不动，谁也不读它。
+ * 历史上这里是四档（`dark` + 浅色标准/纯白/浅灰），后来一度改成完全跟随
+ * 站点主题（`site_theme`）。2026-10-23 用户要求练习页默认暗黑、并单独给一个
+ * 开关，于是又拆回来：练习页不再读写站点主题，避免「侧边栏切浅色、练习页跟着
+ * 变白」。`app_theme`（更早的四档 key）仍然不迁移、不读取。
  */
 export type ThemeStyle = "dark" | "light"
 
@@ -387,13 +381,30 @@ export const THEME_STYLE_LABELS: Record<ThemeStyle, string> = {
   light: "浅色模式",
 }
 
+/**
+ * 练习页自己的明暗偏好。键名 `practice_theme`，默认 **dark**。
+ *
+ * 2026-10-23 用户决定：练习页默认暗黑，且不再跟站点主题联动 —— 站点浅色时
+ * 进练习页也应该是深色（打字练习的暗底更专注），想用浅色的人用进度条右下角
+ * 的开关单独切。这里刻意不再读写 `site_theme`：否则侧边栏一切浅色，练习页
+ * 就跟着变白，「默认暗黑」就名存实亡。
+ */
+export const PRACTICE_THEME_KEY = "practice_theme"
+
 export function loadThemeStyle(): ThemeStyle {
-  return loadSiteTheme()
+  try {
+    return window.localStorage.getItem(PRACTICE_THEME_KEY) === "light" ? "light" : "dark"
+  } catch {
+    return "dark"
+  }
 }
 
-/** 练习页里的切换控件写的就是站点主题（一个站点只有一套明暗）。 */
 export function saveThemeStyle(v: ThemeStyle): void {
-  saveSiteTheme(v)
+  try {
+    window.localStorage.setItem(PRACTICE_THEME_KEY, v)
+  } catch {
+    /* 隐私模式下写不进去，本次生效即可 */
+  }
 }
 
 /**

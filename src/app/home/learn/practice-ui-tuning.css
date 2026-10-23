@@ -797,3 +797,11 @@
         height: 16px;
     }
 }
+
+/* 进度条右下现在有两个 switch（明暗 + 指法）：窄屏允许换行，别把免费时长挤没 */
+.practice-shell .header-meta-right {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    row-gap: 6px;
+    column-gap: 14px;
+}
