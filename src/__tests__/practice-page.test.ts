@@ -24,11 +24,22 @@ function stripComments(src: string): string {
 describe("练习页：进入时自动聚焦第一个输入格", () => {
   const code = stripComments(read())
 
-  it("有一个按「句子 id + 状态」触发的聚焦 effect", () => {
-    // 依赖句子 id 而不是 slots：slots 每次输入都是新数组，
-    // 放依赖里会在每个按键后重新聚焦、把光标从用户手里抢走
+  it("聚焦 effect 要等槽位就绪，并带「同一句只抢一次」的闸", () => {
+    // 这里曾经只依赖 `[sentenceId, status]`，理由是「slots 每次输入都是新数组，
+    // 放依赖里会在每个按键后重新聚焦、把光标从用户手里抢走」。那个理由本身
+    // 成立，但代价是：槽位是另一个 effect 里 setSlots 写进来的，首屏聚焦先跑、
+    // 槽位后到，`inputsRef` 还是空的 → focus() 静默落空；此后依赖不再变化，
+    // 再也没有第二次机会。用户再次反馈「进入页面没有默认把光标聚焦」就是它。
+    //
+    // 现在两个诉求一起满足：依赖里带上 slots（槽位就绪即跑），再用
+    // focusedKeyRef 保证「同一句 + 同一阶段只抢一次」——光标不会被拽回第一格。
     expect(code).toMatch(/const sentenceId = sentence\?\.id \?\? null/)
-    expect(code).toMatch(/useEffect\(\(\) => \{[\s\S]{0,400}sentenceId, status\]\)/)
+    expect(code).toMatch(/sentenceId, status, slots\]\)/)
+    expect(code).toMatch(/focusedKeyRef\.current === key/)
+  })
+
+  it("聚焦前确认槽位属于本句（换句瞬间 slots 里还是上一句的）", () => {
+    expect(code).toMatch(/slotsForRef\.current !== sentenceId/)
   })
 
   it("聚焦前跳过只读槽，且只在输入态聚焦", () => {

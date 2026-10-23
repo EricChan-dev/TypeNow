@@ -437,6 +437,18 @@ export function DictationPractice({
   const interfaceRef = useRef<HTMLDivElement | null>(null)
   const inputsRef = useRef<Array<HTMLInputElement | null>>([])
   const slotsRef = useRef<SlotInput[]>([])
+  /**
+   * `slots` 里装的是**哪一句**的槽位 —— 由「初始化当前句的输入槽」那个 effect
+   * 在 `setSlots(list)` 之后写入。换句时 `sentence` 先变、`slots` 后变（两者
+   * 隔了一次 setState），没有这个标记，下面那个聚焦 effect 会拿上一句的槽位
+   * 算下标，聚焦到一个即将被换掉的输入框上 —— 这正是「进页面不自动聚焦」。
+   */
+  const slotsForRef = useRef<string | null>(null)
+  /**
+   * 已经为「哪一句 + 哪个阶段」抢过焦点。`slots` 每敲一个字符都会变，
+   * 不记这一笔的话聚焦 effect 每次重跑都会把光标拽回第一个格子。
+   */
+  const focusedKeyRef = useRef<string | null>(null)
   const sentencesRef = useRef<Sentence[]>([])
   /** 已发起过语法解析补生成的句子 id —— 每句只发一次，失败等下次进入再试。 */
   const structureFillTriedRef = useRef<Set<string>>(new Set())
@@ -639,13 +651,37 @@ export function DictationPractice({
   const toggleLearningStructure = useCallback(() => {
     setStructureForSentence((cur) => (cur === sentenceId ? null : sentenceId))
   }, [sentenceId])
+  /**
+   * 进入页面 / 换句后自动把光标放进第一个可输入槽 —— 用户要求「进来就能直接
+   * 打字，不用先点一下输入框」。
+   *
+   * 依赖里必须带 `slots`，并且要先确认槽位属于本句：槽位是在另一个 effect 里
+   * `setSlots` 写进来的，只盯 `[sentenceId, status]` 时，聚焦会跑在槽位之前，
+   * focus() 落到上一句残留（或还没挂载）的节点上，静默失败；而依赖此后不再
+   * 变化，就再也没有第二次机会。
+   *
+   * `focusedKeyRef` 保证「同一句 + 同一阶段只抢一次」：`slots` 每敲一个字符
+   * 都会变，少了这道闸，光标会被一路拽回第一个格子。
+   *
+   * 不抢已经在本页输入框里的焦点：用户手点到了第 3 个格子，就不该被拽回第 1 个。
+   */
   useEffect(() => {
-    if (status !== "input" || !sentenceId) return
-    const first = slotsRef.current.findIndex((slot) => !slot.readonly)
+    if (status !== "input" || !sentenceId || !slots.length) return
+    if (slotsForRef.current !== sentenceId) return
+    const key = `${sentenceId}:${status}`
+    if (focusedKeyRef.current === key) return
+    const first = slots.findIndex((slot) => !slot.readonly)
     if (first < 0) return
     const el = inputsRef.current[first]
-    if (el) el.focus()
-  }, [sentenceId, status])
+    if (!el) return
+    focusedKeyRef.current = key
+    const active = document.activeElement
+    const alreadyHere = active instanceof HTMLInputElement && active.classList.contains("word-input")
+    if (alreadyHere) return
+    el.focus()
+    // 光标落在末尾：残留的选区会让人以为整个词要先删掉再打。
+    el.setSelectionRange(el.value.length, el.value.length)
+  }, [sentenceId, status, slots])
 
  /** 本句的输入槽定义 —— 由英文分词推导，与 words 数组同源。 */
   const tokens = useMemo(
@@ -1054,6 +1090,8 @@ export function DictationPractice({
       return { value: readonly ? t : "", expected: t, readonly, wasIncorrect: false }
     })
     setSlots(list)
+    // 标记「这些槽位属于这一句」，上面那个聚焦 effect 靠它决定能不能聚焦。
+    slotsForRef.current = sentence.id
     setFingeringErrorKey(null)
  // 片段用紧凑口径（`measureWordInputWidth(word, 80)`）；
     // 整句用默认 100。
@@ -3322,9 +3360,12 @@ export function DictationPractice({
                     </div>
                   </div>
 
-                  {fingeringEnabled && mode === "dictation" && (
-                    <FingeringGuide nextChar={fingeringNextChar} errorKey={fingeringErrorKey} />
-                  )}
+                  {/*
+                    指法键盘**放在输入框下方**（用户明确要求）：眼睛与手的视线
+                    路径是「中文提示 → 正在打的词 → 该按哪个键」——键盘在输入框
+                    上方时，每打一个词视线都要往回跳一次。所以这块 JSX 在下面
+                    `#inputContainer` 之后渲染，不在这里。
+                  */}
                   <div className="input-slots-container" id="inputContainer">
                      {tokens.map((token, i) => {
                       const slot = slots[i]
@@ -3413,6 +3454,15 @@ export function DictationPractice({
                   )
                 })}
               </div>
+
+              {/*
+                指法键盘：输入框**下方**（见上面那句说明）。
+                保留 `mode === "dictation"` 守卫 —— 学习/拼图/口语三个分支的
+                填充物不同，键盘只服务于「自己动手敲」的听写。
+              */}
+              {fingeringEnabled && mode === "dictation" && (
+                <FingeringGuide nextChar={fingeringNextChar} errorKey={fingeringErrorKey} />
+              )}
 
               <div style={{ textAlign: "center" }}>
                 <div className={`result-message${resultMessage ? ` ${resultMessage} show` : ""}`} id="resultMessage" />
