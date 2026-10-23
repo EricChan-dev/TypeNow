@@ -183,11 +183,6 @@ export function DictationPractice({
    * （以及只关心听写的测试/探针）无需改动。
    */
   mode?: PracticeMode
-  /**
-   * @deprecated 2026-10-23 起练习页固定先渲染暗色（首帧就是深色），
-   * 主题不再由服务端 cookie 决定；保留这个可选 prop 只为兼容调用方。
-   */
-  initialTheme?: ThemeStyle
 }) {
 
   // ── 数据状态 ────────────────────────────────────────────────────────────────

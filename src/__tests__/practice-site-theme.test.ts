@@ -62,3 +62,22 @@ describe("明暗 switch：进度条右下角", () => {
     expect(code).not.toContain("theme-opt")
   })
 })
+
+describe("练习页与站点主题互不相关", () => {
+  it("练习页不再读 site_theme cookie，也不给壳传首帧主题", () => {
+    const page = read("src/app/home/learn/[courseId]/page.tsx")
+    const gate = read("src/components/home/learn/PracticeModeGate.tsx")
+    expect(page).not.toContain("SITE_THEME_COOKIE")
+    expect(page).not.toContain("normalizeSiteTheme")
+    expect(gate).not.toContain("initialTheme")
+    expect(practice).not.toContain("initialTheme")
+  })
+
+  it("站点默认浅色、练习页默认暗黑，各管各的 key", () => {
+    const site = read("src/lib/site-theme.ts")
+    expect(site).toMatch(/SITE_THEME_DEFAULT: SiteTheme = "light"/)
+    expect(site).toContain("SITE_THEME_KEY = \"site_theme\"")
+    expect(prefs).toContain('PRACTICE_THEME_KEY = "practice_theme"')
+    expect(prefs).toMatch(/=== "light" \? "light" : "dark"/)
+  })
+})
