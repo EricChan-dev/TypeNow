@@ -54,10 +54,13 @@ export function PracticeModeGate({
   urlMode,
   lessonId,
   courseId,
+  theme = "light",
 }: {
   urlMode?: string
   lessonId: string
   courseId: string
+  /** 站点主题（服务端从 cookie 读到的那一份），只为练习壳的首帧底色。 */
+  theme?: "light" | "dark"
 }) {
   const storedMode = useSyncExternalStore(
     subscribeStorage,
@@ -92,7 +95,7 @@ export function PracticeModeGate({
   }, [urlMode, lessonId])
 
   if (mode === "dictation") {
-    return <DictationPractice courseId={courseId} lessonId={lessonId} />
+    return <DictationPractice courseId={courseId} lessonId={lessonId} initialTheme={theme} />
   }
   if (mode === "speaking") {
     /*
@@ -101,7 +104,7 @@ export function PracticeModeGate({
       顶栏 / 进度条 / 计时器 / 底部工具栏全部保留。所以这里传 `mode` 而不是
       挂一个新页面 —— 另起满屏组件会让顶栏、模式切换器、底栏一起消失。
     */
-    return <DictationPractice courseId={courseId} lessonId={lessonId} mode={mode} />
+    return <DictationPractice courseId={courseId} lessonId={lessonId} mode={mode} initialTheme={theme} />
   }
   if (mode === "puzzle") {
     /*
@@ -111,7 +114,7 @@ export function PracticeModeGate({
       所以本仓也让 `DictationPractice` 来承载，只是它的 `main` 分支里换一套
       填充。顶栏 / 进度条 / 模式切换器 / 底栏与听写完全一致。
     */
-    return <DictationPractice courseId={courseId} lessonId={lessonId} mode={mode} />
+    return <DictationPractice courseId={courseId} lessonId={lessonId} mode={mode} initialTheme={theme} />
   }
   if (mode === "learning") {
     /*
@@ -120,7 +123,7 @@ export function PracticeModeGate({
       一致。学习模式与其余三种的差别只在**何时算完成**：它是「渲染即完成」，
       且永不自动跳转。
     */
-    return <DictationPractice courseId={courseId} lessonId={lessonId} mode={mode} />
+    return <DictationPractice courseId={courseId} lessonId={lessonId} mode={mode} initialTheme={theme} />
   }
 
   /*

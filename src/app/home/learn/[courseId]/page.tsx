@@ -1,5 +1,7 @@
+import { cookies } from "next/headers"
 import { PracticeModeGate } from "@/components/home/learn/PracticeModeGate"
 import { OrientationHint } from "@/components/home/learn/OrientationHint"
+import { SITE_THEME_COOKIE, normalizeSiteTheme } from "@/lib/site-theme"
 // 相对本文件上一级：CSS 落在 `src/app/home/learn/`（与 route 目录同级，
 // 不是路由段内部），所以用 `../`。写成 `./` 会让 Turbopack 去找
 // `[courseId]/practice.css` 并报 Module not found。
@@ -30,6 +32,10 @@ export default async function LearnPage({
   const { courseId } = await params
   const { lesson: lessonId, mode } = await searchParams
 
+  // 练习壳的首帧底色。服务端读不到 localStorage，只能读 cookie ——
+  // 没有这个值，SSR 出来的壳永远是深色，浅色用户每次刷新都先闪一帧黑。
+  const theme = normalizeSiteTheme((await cookies()).get(SITE_THEME_COOKIE)?.value)
+
   if (!lessonId) {
     return (
       <div className="flex flex-col items-center justify-center py-24 text-center">
@@ -57,7 +63,7 @@ export default async function LearnPage({
   // 五种模式共用一套外壳，提示层在页面级挂一次即可全覆盖。
   return (
     <>
-      <PracticeModeGate urlMode={mode} lessonId={lessonId} courseId={courseId} />
+      <PracticeModeGate urlMode={mode} lessonId={lessonId} courseId={courseId} theme={theme} />
       <OrientationHint />
     </>
   )

@@ -8,6 +8,8 @@
  * 而「读不到偏好」不应该让整个练习页崩掉 —— 回落到默认值即可。
  */
 
+import { loadSiteTheme, saveSiteTheme } from "@/lib/site-theme"
+
 /** 中文提示是否显示。默认 **true**。 */
 export function showChineseKey(lessonId: string): string {
   return `lesson_${lessonId}_showChinese`
@@ -366,55 +368,32 @@ export function saveToolbarDensity(v: ToolbarDensity): void {
 }
 
 /**
- * 显示风格（主题 + 浅色背景变体）。
+ * 显示风格。只有深/浅两种，且**没有自己的偏好** —— 值来自站内主题
+ * （`site_theme`，见 lib/site-theme.ts）。
  *
- * 四个取值：`dark` /
- * `light-standard` / `light-white` / `light-grey`。浅色三种都落在
- * `data-theme="light"`，差异靠 `data-light-bg`（standard 时**移除**该属性）。
+ * 历史上这里是四档（`dark` + 浅色标准/纯白/浅灰），浅色三档都落在
+ * `data-theme="light"` 上、靠 `data-light-bg` 区分底色。问题是站点本身只有
+ * 明暗两态：站点浅色 + 练习页深色这种组合让用户每次进练习页都要重挑一次，
+ * 而三档浅色的差别只是几处底色和描边。现在统一成两种，进页面就跟站点一致。
+ *
+ * `app_theme`（旧的四档 key）**故意不迁移**：它的默认值是深色，把
+ * `app_theme=dark` 搬到 `site_theme` 等于让所有练过听写的老用户一升级整站变黑。
+ * 旧 key 留着不动，谁也不读它。
  */
-export type ThemeStyle = "dark" | "light-standard" | "light-white" | "light-grey"
+export type ThemeStyle = "dark" | "light"
 
 export const THEME_STYLE_LABELS: Record<ThemeStyle, string> = {
   dark: "深色模式",
-  "light-standard": "浅色标准",
-  "light-white": "浅色纯白",
-  "light-grey": "浅色浅灰",
+  light: "浅色模式",
 }
-
-const THEME_KEY = "app_theme"
 
 export function loadThemeStyle(): ThemeStyle {
-  try {
-    const raw = window.localStorage.getItem(THEME_KEY)
- // 兼容旧值'light'（读取时迁移为 light-standard）
-    if (raw === "light") return "light-standard"
-    if (raw && raw in THEME_STYLE_LABELS) return raw as ThemeStyle
-  } catch {
-    /* ignore */
-  }
-  return "dark"
+  return loadSiteTheme()
 }
 
+/** 练习页里的切换控件写的就是站点主题（一个站点只有一套明暗）。 */
 export function saveThemeStyle(v: ThemeStyle): void {
-  try {
-    window.localStorage.setItem(THEME_KEY, v)
-  } catch {
-    /* ignore */
-  }
-}
-
-/** 把主题写到壳元素上（不写 documentElement，理由同 applyPersonalization）。 */
-export function applyThemeStyle(el: HTMLElement, style: ThemeStyle): void {
-  if (style === "dark") {
-    el.removeAttribute("data-theme")
-    el.removeAttribute("data-light-bg")
-    return
-  }
-  el.setAttribute("data-theme", "light")
-  // standard 是「没有额外属性」的那一档，靠 CSS 的默认浅色生效
-  const bg = style === "light-standard" ? null : style.slice("light-".length)
-  if (bg) el.setAttribute("data-light-bg", bg)
-  else el.removeAttribute("data-light-bg")
+  saveSiteTheme(v)
 }
 
 /**

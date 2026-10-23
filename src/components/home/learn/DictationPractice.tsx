@@ -17,7 +17,6 @@ import {
 } from "@/lib/dictation-measure"
 import {
   applyPersonalization,
-  applyThemeStyle,
   DEFAULT_DICTATION_INPUT_SETTINGS,
   DICTATION_FONT_LABELS,
   DICTATION_FONT_MODAL_LABELS,
@@ -64,6 +63,9 @@ import {
   type ThemeStyle,
   type ToolbarDensity,
 } from "@/lib/practice-prefs"
+// 练习页不再有自己的主题偏好，深/浅统一跟着站点主题走（见 lib/practice-prefs
+// 里 ThemeStyle 的注释）。这里只需要订阅变化，读写都在 practice-prefs 里转手。
+import { subscribeSiteTheme } from "@/lib/site-theme"
 import {
   getSfxEnabledSnapshot,
   getSfxEnabledServerSnapshot,
@@ -171,6 +173,7 @@ export function DictationPractice({
   courseId,
   lessonId,
   mode = "dictation",
+  initialTheme = "light",
 }: {
   courseId: string
   lessonId: string
@@ -184,6 +187,14 @@ export function DictationPractice({
    * （以及只关心听写的测试/探针）无需改动。
    */
   mode?: PracticeMode
+  /**
+   * 服务端从 `site_theme` cookie 读到的主题，用作首帧的 `data-theme`。
+   *
+   * 练习壳的浅色规则全挂在 `.practice-shell[data-theme="light"]` 上，而属性
+   * 只能由客户端写 —— 纯客户端写意味着 SSR 出来的 HTML 一定是深色，浅色用户
+   * 每次刷新都会先闪一帧黑。cookie 让服务端也参与决定，首帧就是对的。
+   */
+  initialTheme?: ThemeStyle
 }) {
 
   // ── 数据状态 ────────────────────────────────────────────────────────────────
@@ -279,7 +290,9 @@ export function DictationPractice({
   const [fragmentResult, setFragmentResult] = useState<"" | "error">("")
   const [loopCount, setLoopCount] = useState(1)
   const [toolbarDensity, setToolbarDensity] = useState<ToolbarDensity>("normal")
-  const [themeStyle, setThemeStyle] = useState<ThemeStyle>("dark")
+  // 初值同时来自 SSR（cookie）与本地存储：SSR 那份决定首帧，本地那份纠正
+  // 「cookie 被浏览器拦了 / 在别的标签页改过」这类偏差 —— 见下面挂载后的订阅。
+  const [themeStyle, setThemeStyle] = useState<ThemeStyle>(initialTheme)
   /* TTS 音色设置（voiceCard）。此前这卡是死的：value 硬编码「美式男声」、
      onClick 空操作，YOUDAO_EN_VOICES 全仓零引用 —— 用户反馈 m22433
      「切换不了」。现在接上 useTTSSettings：有道音色 + 系统英文语音，
@@ -800,7 +813,16 @@ export function DictationPractice({
     setShortcuts(loadShortcuts())
   }, [lessonId])
 
- // 沉浸模式落到壳元素上（不写 document.body，理由同 applyThemeStyle）
+  /**
+   * 站内主题变化 → 练习壳跟着变。
+   *
+   * 侧边栏的开关与练习页里「显示风格」那张卡片写的是同一个 `site_theme`，
+   * 而同标签页内 `storage` 事件不触发 —— 不订阅的话，在练习页切完主题，
+   * 侧边栏的开关状态就停在旧值上，两边互相打脸。
+   */
+  useEffect(() => subscribeSiteTheme((theme) => setThemeStyle(theme)), [])
+
+  // 沉浸模式落到壳元素上（不写 document.body：壳内的选择器才命中它）
   useEffect(() => {
     const el = shellRef.current
     if (!el) return
@@ -2556,12 +2578,16 @@ export function DictationPractice({
       ]
         .filter(Boolean)
         .join(" ")}
-      // 主题（深色/浅色三种变体）统一由 applyThemeStyle 写在这层元素上：
-      // 抽取后的 CSS 选择器都是 `.practice-shell[data-theme="light"] …`，
- // 主题写在壳层元素上才能命中这些选择器。
+      /**
+       * 主题写在壳层元素上：抽取出来的 CSS 选择器全是
+       * `.practice-shell[data-theme="light"] …`，写到 documentElement 会漏进别处。
+       *
+       * 由 React 渲染而不是在 ref 回调里手写：服务端也能把首帧的属性渲出来
+       * （值来自 `site_theme` cookie），浅色用户刷新时不会先看到一帧深色。
+       */
+      data-theme={themeStyle === "light" ? "light" : undefined}
       ref={(el) => {
         shellRef.current = el
-        if (el) applyThemeStyle(el, themeStyle)
       }}
     >
       <div className="cyber-interface" ref={interfaceRef}>
@@ -2686,12 +2712,11 @@ export function DictationPractice({
                         value={THEME_STYLE_LABELS[themeStyle]}
                         valueId="themeDisplay"
                         status={themeStyle === "dark" ? "ok" : "purple"}
-                        /**
- * applyThemeStyle 会按当前
-                         * 风格换图标：浅色给太阳（8 条光芒）、深色给月亮。
-                         * 之前这里写死 IconMoon，切到浅色后太阳路径永远不会出现
-                         * —— `#themeIcon` 是 id 作用域的，探针能查到这个偏差。
-                         */
+                        /*
+                          图标跟着主题走：浅色给太阳（8 条光芒）、深色给月亮。
+                          之前这里写死 IconMoon，切到浅色后太阳路径永远不会出现
+                          —— `#themeIcon` 是 id 作用域的，探针能查到这个偏差。
+                        */
                         icon={themeStyle === "dark" ? <IconMoon /> : <IconSun />}
                         iconId="themeIcon"
                         onClick={(e) => {
@@ -2888,12 +2913,17 @@ export function DictationPractice({
                     */}
                     <div className="dropdowns-container">
                       <div className={`card-dropdown${openDropdown === "theme" ? " active" : ""}`} id="themeCardDropdown">
+                        {/*
+                          只有两种。这里曾经是四档（深色 + 浅色标准/纯白/浅灰），
+                          但站点本身只有明暗两态 —— 三档浅色的区别只是几处底色，
+                          却让「站点浅色、练习页深色」这种组合成为可能，用户每次
+                          进页面都得重挑一次。现在写的是**站点主题**（和侧边栏那个
+                          开关是同一个 key），所以这里切完，整个站点一起变。
+                        */}
                         {(
                           [
                             ["dark", "🌙 深色模式"],
-                            ["light-standard", "☀️ 浅色标准"],
-                            ["light-white", "⬜ 浅色纯白"],
-                            ["light-grey", "🔲 浅色浅灰"],
+                            ["light", "☀️ 浅色模式"],
                           ] as Array<[ThemeStyle, string]>
                         ).map(([value, text]) => (
                           <button

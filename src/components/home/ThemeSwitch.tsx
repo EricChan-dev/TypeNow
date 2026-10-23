@@ -13,9 +13,11 @@
  * 高度写死保证不跳版），挂载后一次性按真实值渲染 —— 没有错位、没有
  * 视觉抽搐。代价是开关比其它 UI 晚一帧出现，肉眼不可见。
  *
- * ── 为什么还要监听 storage ─────────────────────────────────────────────
- * 同一浏览器多标签页时，一个标签切了主题，另一个标签应当跟上；
- * `storage` 事件只在**其它**标签触发，正好用来做这个同步。
+ * ── 为什么还要订阅主题变化 ─────────────────────────────────────────────
+ * 同一浏览器多标签页时，一个标签切了主题，另一个标签应当跟上（`storage`
+ * 事件只在**其它**标签触发）；而练习页里的「显示风格」卡片改的是同一个
+ * `site_theme`，同标签页内不会触发 `storage` —— `subscribeSiteTheme()`
+ * 把这两条路径都收进去了，所以开关不会停在旧状态上跟页面互相打脸。
  */
 
 import { useEffect, useState } from "react"
@@ -25,6 +27,7 @@ import {
   applySiteTheme,
   loadSiteTheme,
   saveSiteTheme,
+  subscribeSiteTheme,
   type SiteTheme,
 } from "@/lib/site-theme"
 
@@ -43,16 +46,10 @@ export function ThemeSwitch({
     setTheme(loadSiteTheme())
     setMounted(true)
 
-    function onStorage(e: StorageEvent) {
-      // key 为 null 表示整个 localStorage 被清空，也要回落默认
-      if (e.key === null || e.key === "site_theme") {
-        const next = loadSiteTheme()
-        setTheme(next)
-        applySiteTheme(next)
-      }
-    }
-    window.addEventListener("storage", onStorage)
-    return () => window.removeEventListener("storage", onStorage)
+    return subscribeSiteTheme((next) => {
+      setTheme(next)
+      applySiteTheme(next)
+    })
   }, [])
 
   function toggle() {

@@ -58,7 +58,7 @@ export function ModeSwitcher({
    * 确认弹窗的挂载点。
    *
    * **不能**挂 `document.body`：弹窗颜色全走 `var(--neon-cyan)` 等变量，而
- * 主题变量是写在 `.practice-shell` 上的（`applyThemeStyle`）。
+ * 主题变量是写在 `.practice-shell` 的 `data-theme` 上的（值来自站点主题）。
    * 挂 body 就落在变量作用域之外，
    * 浅色主题下弹窗仍是深色霓虹（实测：`--neon-cyan` 在壳上是 `#0c4a6e`，
    * 而挂 body 的弹窗量到 `rgb(0,240,255)`）。
