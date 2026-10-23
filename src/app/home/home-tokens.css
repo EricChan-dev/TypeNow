@@ -134,3 +134,14 @@ html[data-site-theme="dark"] .store-market-page .modern-tip-card .tip-left span 
 html[data-site-theme="dark"] .store-market-page .market-hero-section .hero-left .hero-subtitle {
   color: var(--st-text-3);
 }
+
+/* 课程广场 / 我的课程：把页面内部的 z-index（.fixedTab 111、.modern-tip-card 120）
+ * 关进本页的层叠上下文。
+ *
+ * 这两个值是为了「排序下拉不被标签栏盖住」抬上去的，但它们会直接和全局浮层比大小：
+ * 小咪是 z-50，于是底部提示条/标签栏会盖住对话框。
+ * store-stacking.css 只在 /home/store 里 import 了 isolation，/home/courses（我的课程）
+ * 漏了同一个声明 —— 在这份全局样式里兜住，两页一起修。 */
+.store-market-page {
+  isolation: isolate;
+}
