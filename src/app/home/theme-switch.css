@@ -1,0 +1,110 @@
+/* 侧边栏主题切换开关。
+ *
+ * 独立成文件而不是塞进 home-shell.css：那边是外框骨架、改动面大；
+ * 这里只有一个小部件，放一起改起来干净，也方便整套删掉。
+ *
+ * 位置：`.ref-sidebar` 底部钉底区，紧挨在 `.ref-userinfo` 上方。
+ * 轨道沿用练习页指法开关的观感（30×16 / 12px 圆钮），保持站内开关一致。
+ */
+
+.home-ref-shell .ref-theme-switch {
+  flex: 0 0 auto;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  margin-top: 8px;
+  border-radius: 8px;
+  color: var(--ref-asideText);
+  /* 与 .ref-userinfo-trigger 同高，切换时不推动下方账号区 */
+  min-height: 36px;
+}
+
+.home-ref-shell .ref-theme-switch-text {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.home-ref-shell .ref-theme-switch-icon {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+
+.home-ref-shell .ref-theme-switch-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 折叠态：文字收起（与 .ref-userinfo-text 同口径），只留开关本体并居中 */
+.home-ref-shell .ref-sidebar.is-collapsed .ref-theme-switch {
+  justify-content: center;
+  padding: 6px 0;
+}
+
+.home-ref-shell .ref-sidebar.is-collapsed .ref-theme-switch-text {
+  display: none;
+}
+
+/* ── 开关本体 ── */
+.home-ref-shell .ref-theme-switch-btn {
+  position: relative;
+  flex-shrink: 0;
+  width: 30px;
+  height: 16px;
+  border: none;
+  padding: 0;
+  border-radius: 999px;
+  cursor: pointer;
+  background: #cbd5e1;
+  transition: background 0.18s linear;
+}
+
+.home-ref-shell .ref-theme-switch-btn[data-on="true"] {
+  background: linear-gradient(90deg, #6366f1, #22c55e);
+}
+
+.home-ref-shell .ref-theme-switch-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.18s linear;
+}
+
+.home-ref-shell .ref-theme-switch-btn[data-on="true"] .ref-theme-switch-thumb {
+  transform: translateX(14px);
+}
+
+/* 键盘可达性：外框里很多按钮没有 focus 样式，这里补一个，避免只能靠鼠标 */
+.home-ref-shell .ref-theme-switch-btn:focus-visible {
+  outline: 2px solid #6366f1;
+  outline-offset: 2px;
+}
+
+/* 深色态下轨道底色要提亮，否则在深底上几乎看不见 */
+html[data-site-theme="dark"] .home-ref-shell .ref-theme-switch-btn {
+  background: #3a424f;
+}
+
+html[data-site-theme="dark"] .home-ref-shell .ref-theme-switch-btn[data-on="true"] {
+  background: linear-gradient(90deg, #818cf8, #34d399);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-ref-shell .ref-theme-switch-btn,
+  .home-ref-shell .ref-theme-switch-thumb {
+    transition: none;
+  }
+}

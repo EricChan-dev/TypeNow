@@ -8,6 +8,11 @@
 //                       .container-fuild / .sidebar-wrapper / .main-wrapper / .mainBox
 import "./home-ref.css"
 import "./home-shell.css"
+// 站内深色主题层（生成物，见 scripts/build-site-theme-dark.py）。
+// 必须排在 home-ref/home-shell 之后：它是纯增量覆盖，靠 `html[data-site-theme="dark"]`
+// 前缀的特异性压过浅色规则；顺序放在前面会让个别同特异性规则反被浅色覆盖。
+import "./site-theme-dark.css"
+import "./theme-switch.css"
 // 移动端密度层：必须排在最后（同特异性时后加载者生效），只含 @media (≤768px) 的收紧规则
 import "./mobile-tuning.css"
 
@@ -20,6 +25,7 @@ import { HomeShell } from "@/components/home/HomeShell"
 import { ExpiryWarningModal } from "@/components/home/ExpiryWarningModal"
 import { AvatarGate } from "@/components/home/AvatarGate"
 import { CHECK_IN_GOAL_DEFAULT, clampCheckInGoal } from "@/lib/coins"
+import { buildBootScript } from "@/lib/site-theme"
 
 export default async function HomeLayout({
   children,
@@ -93,6 +99,18 @@ export default async function HomeLayout({
   // `body.flex.flex-col` 参与进来，把 100dvh 撑成 100% + 兄弟节点高度。
   return (
     <>
+      {/* 站内主题首屏防闪。
+          纯 localStorage 读取要等 React 挂载（HomeShell 的 effect），会先画一帧
+          浅色再翻黑 —— 深色用户每次进站都被闪一下。
+          这段脚本在**解析到这里时就同步执行**，早于下面 HomeShell 的任何内容绘制，
+          所以属性在首帧之前就位。
+          为什么不放根 layout：那段属性只在 /home 有样式意义（site-theme-dark.css
+          只在本 layout 引入），放根上会让落地页/后台也带上一个无人消费的属性。
+          `suppressHydrationWarning` 不需要：这里只写 <html> 的属性，不参与 React 树。 */}
+      <script
+        // 内容是 buildBootScript() 生成的固定字符串（无用户输入），可安全内联
+        dangerouslySetInnerHTML={{ __html: buildBootScript() }}
+      />
       <HomeShell serverUser={serverUser}>{children}</HomeShell>
       {serverUser && (
         <ExpiryWarningModal

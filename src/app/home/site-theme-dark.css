@@ -1,0 +1,1001 @@
+/* 站内深色主题层 —— **由 scripts/build-site-theme-dark.py 生成，请勿手改**。
+ *
+ * 改法：先改对应浅色样式表，再重跑 `python3 scripts/build-site-theme-dark.py`。
+ * 手改会在下次生成时被覆盖。
+ *
+ * 作用域：`html[data-site-theme="dark"]`。属性由 lib/site-theme.ts 写到 <html>
+ * （不是 .home-ref-shell）—— 因为弹窗都用 createPortal 挂到 body，壳元素罩不住；
+ * 写在 <html> 上 body 整棵子树（含 portal）才在范围内。
+ *
+ * 本文件是**纯增量**覆盖，不参与浅色渲染：属性的语义是"深色才成立"，
+ * 浅色时属性根本不存在，下面每一条规则都不匹配，浅色逐字节不变。
+ *
+ * 共 204 个规则块，来自 11 个样式表。
+ */
+
+/* ── 一、壳令牌重映射 ─────────────────────────────────────────────────────
+ *
+ * 必须写在 `.home-ref-shell` / `.home-ref` **自己**身上，不能只写在 <html>。
+ *   home-ref.css:22   .home-ref, .home-ref-shell { --ref-bodyT: #333; … }
+ * 这 30 个 --ref-* 是声明在这两个元素上的**本身值**，而 CSS 变量遵循
+ * "元素自身声明 > 祖先继承" —— 只在 html 上重新声明，元素自己那份浅色值
+ * 依然胜出，深色会静默失效（页面看上去"只有一半变黑"）。
+ *
+ * 特异性 (0,2,1) > 原规则 (0,1,0)，且不需要 !important。 */
+html[data-site-theme="dark"] .home-ref-shell,
+html[data-site-theme="dark"] .home-ref {
+  --ref-bodyT: #e6eaf0;
+  --ref-bodyBg: #12161c;
+  --ref-bodyGrayT: #9aa4b2;
+  --ref-body999: #7d8794;
+  --ref-mainBox: #171c24;
+
+  --ref-asideText: #aab4c2;
+  --ref-asideItemBg: #1e2a3d;
+  --ref-asideItemB: #2d4a6d;
+  --ref-asideItemText: #cfe3ff;
+
+  --ref-userbg: #1c2637cc;
+  --ref-userboxBg: #1a2029;
+  --ref-userBoder: #2b323d;
+  --ref-userHover: #212934;
+  --ref-bgf9f9f9: #1b2129;
+  --ref-color3c4b5f: #c4ccd8;
+  --ref-color505d6f: #b3bcc8;
+  --ref-color97a5b8: #8794a3;
+
+  --ref-bgwhite: #181e26;
+  --ref-progressHome: #1c2a3a;
+  --ref-calendarH: #22303f;
+  --ref-calendarB: #1c2a3a;
+  --ref-calendarP: #12161c;
+  --ref-calendarShadow: 0px 0px 9px 0px #0b0f14;
+  --ref-bordere8e9eb: #2b323d;
+  --ref-bedf2f9: #232b36;
+  --ref-f1f5f9: #1f252e;
+  --ref-e2e8f0: #2b323d;
+  --ref-color64748b: #94a3b8;
+  --ref-color94a3b8: #7d8794;
+  --ref-bghours: #181e26;
+  --ref-texthour: #7d8794;
+}
+
+/* ── 二、其余令牌 ─────────────────────────────────────────────────────────
+ *
+ * 这一组不是壳元素上的"本身值"，而是**从 html 继承**的：
+ *   · --st-*   —— 本文件逐条覆盖表里用的深色令牌
+ *   · 全局 Tailwind 令牌 —— globals.css 的 :root 是浅色值，:root 就是 html，
+ *     特异性 (0,1,0) < 本选择器 (0,1,1)，所以这里能压过去。
+ */
+html[data-site-theme="dark"] {
+  /* 站内深色专用令牌 */
+  --st-surface: #181e26;
+  --st-surface-2: #1f252e;
+  --st-surface-3: #252c37;
+  --st-border: #2b323d;
+  --st-border-strong: #3a424f;
+  --st-text: #e6eaf0;
+  --st-text-2: #b3bcc8;
+  --st-text-3: #8b95a3;
+
+  /* 全局 Tailwind 令牌（globals.css 的 :root 是浅色值）。站内 962 处
+   * bg-card / bg-muted / text-foreground / border-border 靠这一组跟着变。 */
+  --background: #0f1419;
+  --foreground: #e6eaf0;
+  --card: #181e26;
+  --card-foreground: #e6eaf0;
+  --muted: #1f252e;
+  --muted-foreground: #94a3b8;
+  --border: #2b323d;
+  --surface: rgba(255, 255, 255, 0.04);
+  --surface-alt: rgba(255, 255, 255, 0.03);
+  --surface-border: #3a424f;
+  --surface-divider: #2b323d;
+  --surface-violet: #221b3a;
+  --surface-violet-border: #4c3d78;
+
+  /* 热力图：浅色档在深色底上会刺眼，整体压低。 */
+  --heat-empty: rgba(255, 255, 255, 0.07);
+  --heat-cell-text: rgba(255, 255, 255, 0.85);
+  --heat-cell-text-empty: rgba(255, 255, 255, 0.32);
+  --bar-empty: rgba(255, 255, 255, 0.08);
+
+  /* 统计卡 / 日历 / 欢迎横幅：这几组是"有色底 + 深字"，深色下改成有色底 + 浅字。 */
+  --stat-1-bg: #2a1721; --stat-1-border: #43263a; --stat-1-icon-bg: #331b28;
+  --stat-2-bg: #2a2113; --stat-2-border: #43331d; --stat-2-icon-bg: #332818;
+  --stat-3-bg: #12272b; --stat-3-border: #1d3d43; --stat-3-icon-bg: #16302f;
+  --cal-checkin-bg: #2a2244; --cal-checkin-text: #c4b5fd;
+  --banner-bg: linear-gradient(135deg, #1e1a33 0%, #201a38 50%, #1a1d33 100%);
+  --banner-border: #4c3d78;
+  --banner-title: #e6e3f5;
+  --banner-subtitle: rgba(196, 181, 253, 0.62);
+  --banner-pill-today-bg: rgba(124, 58, 237, 0.22);
+  --banner-pill-today-border: #4c3d78;
+  --banner-pill-today-text: #c4b5fd;
+  --banner-pill-streak-bg: rgba(245, 158, 11, 0.16);
+  --banner-pill-streak-border: #6b4a17;
+  --banner-pill-streak-text: #fcd34d;
+}
+
+/* 页面底。body 的 background 由 globals.css 的浅色令牌决定，深色下要压过去。 */
+html[data-site-theme="dark"] body {
+  background: #0f1419;
+  color: #e6eaf0;
+}
+
+/* ── 以下为按浅色声明机械生成的逐条覆盖 ─────────────────────────────── */
+
+/* ── home-ref.css ── */
+html[data-site-theme="dark"] .home-ref .ref-title .textRight button {
+  background: var(--st-surface);
+}
+
+html[data-site-theme="dark"] .home-ref .cs-text h3 {
+  color: var(--st-text);
+}
+
+html[data-site-theme="dark"] .home-ref .cs-text p {
+  color: var(--st-text-3);
+}
+
+html[data-site-theme="dark"] .home-ref .follow-btn {
+  color: var(--st-text-2);
+}
+
+html[data-site-theme="dark"] .home-ref .qrcode-popup {
+  background: var(--st-surface);
+}
+
+html[data-site-theme="dark"] .home-ref .qrcode-popup p {
+  color: var(--st-text-3);
+}
+
+html[data-site-theme="dark"] .home-ref .qrcode-popup::after {
+  background: var(--st-surface);
+}
+
+html[data-site-theme="dark"] .home-ref .membership-status-card {
+  background: var(--st-surface);
+  border: 1px solid var(--st-border);
+}
+
+html[data-site-theme="dark"] .home-ref .user-avatar-wrapper {
+  border: 1px solid var(--st-border);
+}
+
+html[data-site-theme="dark"] .home-ref .user-avatar-placeholder {
+  background: var(--st-surface-2);
+}
+
+html[data-site-theme="dark"] .home-ref .benefit-icon.slate {
+  color: var(--st-text-3);
+}
+
+html[data-site-theme="dark"] .home-ref .parame li {
+  background: var(--st-surface);
+}
+
+html[data-site-theme="dark"] .home-ref .parame li span {
+  color: var(--st-text);
+}
+
+html[data-site-theme="dark"] .home-ref .hours-subtitle {
+  color: var(--st-text-3);
+}
+
+/* ── review/mistake-book.css ── */
+html[data-site-theme="dark"] .mistake-book-content .secondBox .searchInp p i:hover {
+  color: var(--st-text);
+}
+
+html[data-site-theme="dark"] .mistake-book-content .selected-count {
+  color: var(--st-text-3);
+}
+
+html[data-site-theme="dark"] .mistake-book-content .filter-clear-btn {
+  color: var(--st-text-3);
+  border: 1px solid var(--st-border);
+}
+
+html[data-site-theme="dark"] .mistake-book-content .mb-modal {
+  background: var(--st-surface);
+}
+
+html[data-site-theme="dark"] .mistake-book-content .mb-modal-title {
+  color: var(--st-text);
+}
+
+html[data-site-theme="dark"] .mistake-book-content .mb-modal-msg {
+  color: var(--st-text-2);
+}
+
+html[data-site-theme="dark"] .mistake-book-content .mb-btn-cancel {
+  background: var(--st-surface-2);
+  color: var(--st-text-3);
+}
+
+html[data-site-theme="dark"] .mistake-book-content .scroll-arrow {
+  background: var(--st-surface);
+  border: 1px solid var(--st-border);
+}
+
+html[data-site-theme="dark"] .mistake-book-content .course-card {
+  background: var(--st-surface);
+  border: 2px solid var(--st-border);
+}
+
+html[data-site-theme="dark"] .mistake-book-content .card-cover {
+  background: var(--st-surface-2);
+}
+
+html[data-site-theme="dark"] .mistake-book-content .card-name {
+  color: var(--st-text);
+}
+
+html[data-site-theme="dark"] .mistake-book-content .lesson-tab {
+  background: var(--st-surface);
+  border: 1px solid var(--st-border);
+  color: var(--st-text);
+}
+
+html[data-site-theme="dark"] .mistake-book-content .lesson-tab:hover {
+  background: var(--st-surface-2);
+}
+
+html[data-site-theme="dark"] .mistake-book-content .lesson-badge {
+  background: var(--st-surface-2);
+  color: var(--st-text-3);
+}
+
+html[data-site-theme="dark"] .mistake-book-content .stats-card, html[data-site-theme="dark"] .mistake-book-content .distribution-card {
+  background: var(--st-surface);
+}
+
+html[data-site-theme="dark"] .mistake-book-content .review-badge {
+  background: var(--st-surface);
+}
+
+html[data-site-theme="dark"] .mistake-book-content .mistakeList li label i.wz {
+  color: var(--st-text-3);
+  background: var(--st-surface-2);
+}
+
+html[data-site-theme="dark"] .mistake-book-content .searchInp .search-clear {
+  color: var(--st-text-3);
+}
+
+html[data-site-theme="dark"] .mistake-book-content .source_tab em {
+  color: var(--st-text-3);
+}
+
+html[data-site-theme="dark"] .mistake-book-content .source_tab em:hover {
+  background: var(--st-surface-2);
+  color: var(--st-text-2);
+}
+
+html[data-site-theme="dark"] .mistake-book-content .mistakeList .detail {
+  background: var(--st-surface-2);
+}
+
+html[data-site-theme="dark"] .mistake-book-content .translation-block, html[data-site-theme="dark"] .mistake-book-content .note-block {
+  color: var(--st-text-2);
+}
+
+html[data-site-theme="dark"] .mistake-book-content .detail-label {
+  color: var(--st-text-3);
+}
+
+html[data-site-theme="dark"] .mistake-book-content .detail-text {
+  color: var(--st-text);
+}
+
+html[data-site-theme="dark"] .mistake-book-content .diff-chip {
+  background: var(--st-surface);
+  border-color: var(--st-border);
+}
+
+html[data-site-theme="dark"] .mistake-book-content .mistakeList li.compact-item {
+  background: var(--st-surface);
+  border: 1px solid var(--st-border);
+}
+
+html[data-site-theme="dark"] .mistake-book-content .mistakeList li.compact-item:hover {
+  border-color: var(--st-border);
+}
+
+html[data-site-theme="dark"] .mistake-book-content .context-sentence {
+  color: var(--st-text-3);
+}
+
+html[data-site-theme="dark"] .mistake-book-content .hero-sentence {
+  color: var(--st-text);
+}
+
+html[data-site-theme="dark"] .mistake-book-content .item-meta {
+  color: var(--st-text-3);
+}
+
+html[data-site-theme="dark"] .mistake-book-content .action-btn {
+  background: var(--st-surface-2);
+  color: var(--st-text-3);
+}
+
+html[data-site-theme="dark"] .mistake-book-content .action-btn:hover {
+  background: var(--st-surface);
+  color: var(--st-text);
+}
+
+html[data-site-theme="dark"] .mistake-book-content .mistakeList .detail {
+  background: var(--st-surface-2);
+}
+
+html[data-site-theme="dark"] .mistake-book-content .translation-block, html[data-site-theme="dark"] .mistake-book-content .note-block {
+  color: var(--st-text-2);
+}
+
+html[data-site-theme="dark"] .mistake-book-content .detail-label {
+  color: var(--st-text-3);
+}
+
+html[data-site-theme="dark"] .mistake-book-content .detail-text {
+  color: var(--st-text);
+}
+
+html[data-site-theme="dark"] .mistake-book-content .diff-chip {
+  background: var(--st-surface);
+  border-color: var(--st-border);
+}
+
+html[data-site-theme="dark"] .mistake-book-content .dashboard-card {
+  background: var(--st-surface);
+  border: 1px solid var(--st-border);
+}
+
+html[data-site-theme="dark"] .mistake-book-content .stats-header h4 {
+  color: var(--st-text-3);
+}
+
+html[data-site-theme="dark"] .mistake-book-content .stats-header h4 {
+  color: var(--st-text-3);
+}
+
+html[data-site-theme="dark"] .mistake-book-content .main-metric label {
+  color: var(--st-text-3);
+}
+
+html[data-site-theme="dark"] .mistake-book-content .main-metric label {
+  color: var(--st-text-3);
+}
+
+html[data-site-theme="dark"] .mistake-book-content .clear-btn {
+  color: var(--st-text-3);
+}
+
+html[data-site-theme="dark"] .mistake-book-content .simple-stat-block > label {
+  color: var(--st-text-3);
+}
+
+html[data-site-theme="dark"] .mistake-book-content .stat-main-value {
+  color: var(--st-text);
+}
+
+html[data-site-theme="dark"] .mistake-book-content .stat-main-value small {
+  color: var(--st-text-3);
+}
+
+html[data-site-theme="dark"] .mistake-book-content .stat-sub-row {
+  color: var(--st-text-3);
+}
+
+html[data-site-theme="dark"] .mistake-book-content .stat-sub-row b {
+  color: var(--st-text-3);
+}
+
+html[data-site-theme="dark"] .mistake-book-content .stat-sub-row b {
+  color: var(--st-text-2);
+}
+
+html[data-site-theme="dark"] .mistake-book-content .stat-group-item b {
+  color: var(--st-text);
+}
+
+html[data-site-theme="dark"] .mistake-book-content .stat-group-item label {
+  color: var(--st-text-3);
+}
+
+html[data-site-theme="dark"] .mistake-book-content .dist-bar-container {
+  background: var(--st-surface-2);
+}
+
+html[data-site-theme="dark"] .mistake-book-content .review-hint {
+  color: var(--st-text-3);
+}
+
+html[data-site-theme="dark"] .mistake-book-content .review-hint {
+  color: var(--st-text-3);
+}
+
+html[data-site-theme="dark"] .mistake-book-content .source_tab em.on, html[data-site-theme="dark"] .mistake-book-content .source_tab em.on {
+  background: var(--st-surface-2) !important;
+}
+
+html[data-site-theme="dark"] .mistake-book-content .type-fav-sentence, html[data-site-theme="dark"] .mistake-book-content .type-fav-sentence {
+  background: var(--st-surface-2) !important;
+}
+
+/* ── textbook/textbook-sync.css ── */
+html[data-site-theme="dark"] .textbook-sync-page .pages a {
+  background: var(--st-surface);
+  border: 1px solid var(--st-border);
+  color: var(--st-text-3);
+}
+
+html[data-site-theme="dark"] .textbook-sync-page .pages a:hover {
+  background: var(--st-surface-2);
+}
+
+html[data-site-theme="dark"] .textbook-sync-page .pages a[style*="cursor:not-allowed"] {
+  background: var(--st-surface-2);
+  border-color: var(--st-border);
+}
+
+html[data-site-theme="dark"] .textbook-sync-page .pages a[style*="cursor:not-allowed"]:hover {
+  border-color: var(--st-border);
+  background: var(--st-surface-2);
+}
+
+html[data-site-theme="dark"] .textbook-sync-page .market-hero-section .modern-search .search-clear:hover {
+  color: var(--st-text-3);
+}
+
+html[data-site-theme="dark"] .textbook-sync-page .TypeList li .add {
+  background: var(--st-surface-2);
+}
+
+html[data-site-theme="dark"] .textbook-sync-page .TypeList li .add p i {
+  background: var(--st-surface);
+}
+
+html[data-site-theme="dark"] .textbook-sync-page .TypeList li .info h6 label {
+  color: var(--st-text-2);
+}
+
+html[data-site-theme="dark"] .textbook-sync-page .TypeList li .info .desc label.zj {
+  background: var(--st-surface-2);
+}
+
+html[data-site-theme="dark"] .textbook-sync-page .TypeList li .info .desc label {
+  background: var(--st-surface-2);
+  color: var(--st-text-2);
+}
+
+html[data-site-theme="dark"] .textbook-sync-page .TypeList li .info .time label.t b {
+  color: var(--st-text);
+}
+
+html[data-site-theme="dark"] .textbook-sync-page .TypeList li.market-course-card .market-card-footer .count {
+  color: var(--st-text-3);
+}
+
+html[data-site-theme="dark"] .textbook-sync-page .market-course-card .level-badge.zj {
+  background: var(--st-surface-2);
+}
+
+html[data-site-theme="dark"] .textbook-sync-page .sync-hero .hero-title-row h2 {
+  color: var(--st-text);
+}
+
+html[data-site-theme="dark"] .textbook-sync-page .sync-hero .hero-sync-badge {
+  background: var(--st-surface-2);
+}
+
+html[data-site-theme="dark"] .textbook-sync-page .sync-hero .hero-subtitle {
+  color: var(--st-text-3);
+}
+
+html[data-site-theme="dark"] .textbook-sync-page .sync-filter-card {
+  background: var(--st-surface);
+  border: 1px solid var(--st-border);
+}
+
+html[data-site-theme="dark"] .textbook-sync-page .sync-filter-card .filter-label {
+  color: var(--st-text-2);
+}
+
+html[data-site-theme="dark"] .textbook-sync-page .sync-filter-card .filter-row-divider {
+  background: var(--st-surface-2);
+}
+
+html[data-site-theme="dark"] .textbook-sync-page .sync-filter-card .textbook-grades-tab label {
+  color: var(--st-text-2) !important;
+  background: var(--st-surface) !important;
+  border: 1px solid var(--st-border) !important;
+}
+
+html[data-site-theme="dark"] .textbook-sync-page .sync-filter-card .textbook-grades-tab label:hover {
+  background: var(--st-surface-2) !important;
+}
+
+html[data-site-theme="dark"] .textbook-sync-page .sync-filter-card .publisher-tags em {
+  color: var(--st-text-2);
+  background: var(--st-surface);
+  border: 1px solid var(--st-border);
+}
+
+html[data-site-theme="dark"] .textbook-sync-page .sync-filter-card .publisher-tags em:hover {
+  background: var(--st-surface-2);
+}
+
+html[data-site-theme="dark"] .textbook-sync-page .sync-status-toolbar .status-left {
+  color: var(--st-text-3);
+}
+
+html[data-site-theme="dark"] .textbook-sync-page .sync-status-toolbar .result-count i {
+  color: var(--st-text-3);
+}
+
+html[data-site-theme="dark"] .textbook-sync-page .sync-status-toolbar .chip-label {
+  color: var(--st-text-3);
+}
+
+html[data-site-theme="dark"] .textbook-sync-page .sync-status-toolbar .filter-chip {
+  background: var(--st-surface-2);
+}
+
+html[data-site-theme="dark"] .textbook-sync-page .sync-status-toolbar .btn-restore-last {
+  background: var(--st-surface-2);
+}
+
+html[data-site-theme="dark"] .textbook-sync-page .sync-status-toolbar .btn-clear-all {
+  color: var(--st-text-3);
+  background: var(--st-surface);
+  border: 1px solid var(--st-border);
+}
+
+html[data-site-theme="dark"] .textbook-sync-page .sync-empty-state {
+  background: var(--st-surface);
+}
+
+html[data-site-theme="dark"] .textbook-sync-page .sync-empty-state .empty-title {
+  color: var(--st-text);
+}
+
+html[data-site-theme="dark"] .textbook-sync-page .sync-empty-state .empty-desc {
+  color: var(--st-text-3);
+}
+
+html[data-site-theme="dark"] .textbook-sync-page .TypeList li.sync-textbook-card {
+  background: var(--st-surface);
+  border: 1px solid var(--st-border);
+}
+
+html[data-site-theme="dark"] .textbook-sync-page .TypeList li.sync-textbook-card .img.img-wrap {
+  background: var(--st-surface-2);
+}
+
+html[data-site-theme="dark"] .textbook-sync-page .TypeList li.sync-textbook-card .book-title {
+  color: var(--st-text);
+}
+
+html[data-site-theme="dark"] .textbook-sync-page .sync-textbook-card .card-meta-row .meta-left {
+  color: var(--st-text-3);
+}
+
+html[data-site-theme="dark"] .textbook-sync-page .sync-textbook-card .meta-item i {
+  color: var(--st-text-3);
+}
+
+/* ── partner/partner-recruit.css ── */
+html[data-site-theme="dark"] .home-ref-shell .partner-wrap {
+  color: var(--st-text);
+  background: var(--st-surface);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .hero-banner h1 {
+  color: var(--st-text);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .hero-banner p {
+  color: var(--st-text-2);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .hero-badge {
+  background: var(--st-surface);
+  border: 1px solid var(--st-border);
+  color: var(--st-text-2);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .product-trust {
+  background: var(--st-surface);
+  border: 1px solid var(--st-border);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .trust-content h3 {
+  color: var(--st-text);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .trust-content p {
+  color: var(--st-text-2);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .trust-visual {
+  background: var(--st-surface-2);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .aud-item h4 {
+  color: var(--st-text);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .aud-item p {
+  color: var(--st-text-3);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .aud-item:hover {
+  background: var(--st-surface);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .channel-body p {
+  color: var(--st-text-2);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .channel-box {
+  background: var(--st-surface);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .channel-box:hover {
+  background: var(--st-surface-2);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .flow-icon {
+  background: var(--st-surface-2);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .flow-text h3 {
+  color: var(--st-text);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .flow-text p {
+  color: var(--st-text-3);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .tag-list span {
+  background: var(--st-surface);
+  border: 1px solid var(--st-border);
+  color: var(--st-text-3);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .step-badge {
+  background: var(--st-surface);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .step-col h4 {
+  color: var(--st-text);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .step-col p {
+  color: var(--st-text-3);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .cta-panel {
+  background: var(--st-surface);
+  border: 1px solid var(--st-border);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .cta-feat-title {
+  color: var(--st-text);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .cta-feat-desc {
+  color: var(--st-text-2);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .cta-sub-card {
+  background: var(--st-surface-2);
+  border: 1px solid var(--st-border);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .cta-sub-title {
+  color: var(--st-text);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .cta-sub-desc {
+  color: var(--st-text-3);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .cta-price-box {
+  background: var(--st-surface-2);
+  border: 1px solid var(--st-border);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .cta-kicker {
+  color: var(--st-text-3);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .cta-price-sub {
+  color: var(--st-text-3);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .cta-note {
+  color: var(--st-text-3);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .faq-card {
+  background: var(--st-surface-2);
+  border: 1px solid var(--st-border);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .faq-q {
+  color: var(--st-text);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .faq-a {
+  color: var(--st-text-3);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .rule-list li {
+  color: var(--st-text-3);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .trend-visual-line {
+  color: var(--st-text-2);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .bottom-cta p {
+  color: var(--st-text-3);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .trend-wrapper {
+  background: var(--st-surface);
+  border: 1px solid var(--st-border);
+  color: var(--st-text);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .trend-text h3 {
+  color: var(--st-text);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .trend-text p {
+  color: var(--st-text-2);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .trend-visual {
+  background: var(--st-surface-2);
+  border: 1px solid var(--st-border);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .testm-card {
+  background: var(--st-surface);
+  border: 1px solid var(--st-border);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .tm-avatar {
+  background: var(--st-surface-2);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .tm-name {
+  color: var(--st-text);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .tm-role {
+  color: var(--st-text-3);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .tm-desc {
+  color: var(--st-text-2);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .tm-scene span {
+  color: var(--st-text-3);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .brand-card {
+  background: var(--st-surface);
+  border: 1px solid var(--st-border);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .brand-kicker {
+  background: var(--st-surface-2);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .brand-card h3 {
+  color: var(--st-text);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .brand-card p {
+  color: var(--st-text-2);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .brand-visual {
+  background: var(--st-surface-2);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .story-title {
+  color: var(--st-text);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .flow-card {
+  background: var(--st-surface);
+  border: 1px solid var(--st-border);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .aud-right {
+  background: var(--st-surface-2);
+  border: 1px solid var(--st-border);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .channel-body h4 {
+  color: var(--st-text);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .partner-back-link {
+  border: 1px solid var(--st-border);
+  background: var(--st-surface);
+  color: var(--st-text-3);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .partner-back-link:hover {
+  color: var(--st-text);
+}
+
+/* ── membership/membership-upgrade.css ── */
+html[data-site-theme="dark"] .home-ref-shell .hero-highlights span {
+  background: var(--st-surface);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .version .Pro {
+  background: var(--st-surface);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .plan-card-head h3 small {
+  color: var(--st-text-3);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .plan-duration-tabs .plan-tab {
+  color: var(--st-text-3);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .pro-price-savings .original-price {
+  color: var(--st-text-3);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .free-lifetime-badge {
+  color: var(--st-text-3);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .gratitude-msg-box span {
+  color: var(--st-text-2);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .compact-comparison .head {
+  background: var(--st-surface);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .compact-comparison .col-free b {
+  color: var(--st-text-2);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .tc-text-muted {
+  color: var(--st-text-3);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .upgrade-svc-card {
+  background: var(--st-surface);
+  border: 1px solid var(--st-border);
+}
+
+/* ── courses/course-detail.css ── */
+html[data-site-theme="dark"] .course-detail .course-meta-line .difficulty-tag.zj {
+  background: var(--st-surface-2);
+}
+
+html[data-site-theme="dark"] .course-detail .stat-icon.practice {
+  background: var(--st-surface-2);
+}
+
+html[data-site-theme="dark"] .course-detail .lesson-item-wrapper:hover {
+  border-color: var(--st-border);
+}
+
+html[data-site-theme="dark"] .course-detail .complexity-badge.simple {
+  color: var(--st-text-3);
+}
+
+html[data-site-theme="dark"] .course-detail .ai-intro-section p {
+  color: var(--st-text-2);
+}
+
+html[data-site-theme="dark"] .course-detail .ai-grammar-explain {
+  color: var(--st-text-2);
+}
+
+html[data-site-theme="dark"] .course-detail .ai-complexity-summary {
+  color: var(--st-text-2);
+}
+
+html[data-site-theme="dark"] .course-detail .review-modal-box {
+  background: var(--st-surface);
+}
+
+html[data-site-theme="dark"] .course-detail .review-modal-header i {
+  color: var(--st-text-3);
+}
+
+html[data-site-theme="dark"] .course-detail .review-modal-header i:hover {
+  color: var(--st-text-2);
+}
+
+html[data-site-theme="dark"] .course-detail .review-modal-desc {
+  color: var(--st-text-3);
+}
+
+html[data-site-theme="dark"] .course-detail .review-stage-item {
+  color: var(--st-text-2);
+}
+
+html[data-site-theme="dark"] .course-detail .stage-badge.low {
+  background: var(--st-surface-2);
+}
+
+/* ── courses/mode-select-modal.css ── */
+html[data-site-theme="dark"] .msm-dialog {
+  background: var(--st-surface);
+}
+
+html[data-site-theme="dark"] .msm-title {
+  color: var(--st-text);
+}
+
+html[data-site-theme="dark"] .msm-close {
+  color: var(--st-text-3);
+}
+
+html[data-site-theme="dark"] .msm-close:hover {
+  color: var(--st-text-2);
+}
+
+html[data-site-theme="dark"] .msm-m-row:hover {
+  background: var(--st-surface-2);
+}
+
+html[data-site-theme="dark"] .msm-m-info span {
+  color: var(--st-text-3);
+}
+
+html[data-site-theme="dark"] .msm-m-radio {
+  border: 1.8px solid var(--st-border);
+}
+
+html[data-site-theme="dark"] .msm-m-cancel {
+  background: var(--st-surface-2);
+  color: var(--st-text-2);
+}
+
+/* ── store/store-market.css ── */
+html[data-site-theme="dark"] .store-market-page .market-hero-section .modern-search .search-clear:hover {
+  color: var(--st-text-3);
+}
+
+html[data-site-theme="dark"] .store-market-page .modern-tip-card .tip-left i {
+  background: var(--st-surface);
+}
+
+html[data-site-theme="dark"] .store-market-page .modern-tip-card .tip-right .kefu-btn {
+  background: var(--st-surface);
+}
+
+html[data-site-theme="dark"] .store-market-page .courseTab p label:hover {
+  color: var(--st-text);
+}
+
+html[data-site-theme="dark"] .store-market-page .TypeList li.market-course-card .market-card-footer .count {
+  color: var(--st-text-3);
+}
+
+/* ── store/market-course-detail.css ── */
+html[data-site-theme="dark"] .course-market-detail .location .breadcrumb-item {
+  color: var(--st-text-3);
+}
+
+html[data-site-theme="dark"] .course-market-detail .complexity-badge.simple {
+  color: var(--st-text-3);
+}

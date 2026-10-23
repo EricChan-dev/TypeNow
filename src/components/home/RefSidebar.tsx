@@ -19,6 +19,7 @@ import { FeedbackModal } from "@/components/home/FeedbackModal"
 import { CoinRulesModal } from "@/components/home/CoinRulesModal"
 import { MembershipInfoModal } from "@/components/home/MembershipInfoModal"
 import { NoticeBell } from "@/components/home/NoticeBell"
+import { ThemeSwitch } from "@/components/home/ThemeSwitch"
 import type { ServerUser } from "@/components/layout/UserActions"
 
 interface RefSidebarProps {
@@ -199,7 +200,12 @@ export function RefSidebar({
         </div>
       )}
 
- {/* 底部用户区 —— 用户信息放在这里（原来放在 64px 顶栏） */}
+      {/* 主题切换 —— 放在账号区**上方**（用户要求）。
+          不套 `serverUser &&`：主题是浏览器偏好，未登录的游客态也该能切。
+          折叠态由 CSS 收成只剩开关本体（.is-collapsed .ref-theme-switch-text）。 */}
+      <ThemeSwitch collapsed={collapsed} />
+
+      {/* 底部用户区 —— 用户信息放在这里（原来放在 64px 顶栏） */}
       {serverUser && (
         <div className="ref-userinfo" ref={userboxRef}>
           <button

@@ -1,10 +1,11 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { usePathname } from "next/navigation"
 import { PanelLeftClose, PanelLeft } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { isImmersivePracticeRoute } from "@/lib/immersive-route"
+import { applySiteTheme, clearSiteTheme, loadSiteTheme } from "@/lib/site-theme"
 import { RefSidebar } from "@/components/home/RefSidebar"
 import { MobileTabBar } from "@/components/home/MobileTabBar"
 import { ExpiryBanner } from "@/components/home/ExpiryBanner"
@@ -38,6 +39,18 @@ export function HomeShell({
   // 沉浸式练习页（/home/learn/*、/home/review/session）：外框整体让位。
   // 这些页面是 fixed inset-0 的全屏界面，留着侧边栏会盖在题目上。
   const isImmersive = isImmersivePracticeRoute(pathname)
+
+  // 站内主题：只有 /home 子树才带 `data-site-theme`。
+  //
+  // 首屏那次由 layout 里的内联脚本抢先写好（见 lib/site-theme 的 buildBootScript），
+  // 这里只负责两件事：① 属性被外力清掉时补回来；② 离开 /home 时**移除**属性，
+  // 否则带着深色跳到落地页/登录页 —— 那边的样式没做深色适配。
+  //
+  // 依赖只有 pathname：主题切换由开关自己写属性，不需要这里跟着重设。
+  useEffect(() => {
+    applySiteTheme(loadSiteTheme())
+    return () => clearSiteTheme()
+  }, [])
 
   // 路由一变就收起抽屉，否则点完菜单抽屉还压在新页面上。
   // 「props 变了要调 state」走 render 期调整（react.dev 推荐写法），
