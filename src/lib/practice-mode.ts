@@ -1,15 +1,21 @@
 /**
  * 练习模式的词汇表 —— 客户端与服务端共用同一份定义。
  *
- * 产品有五种模式，`data-mode` 分别是 dictation / puzzle / learning / speaking /
- * fingering，下拉菜单里的名字依次是「听写 / 拼图 / 学习 / 口语 / 指法」。这里统一
+ * 产品有四种活跃模式，`data-mode` 分别是 dictation / puzzle / learning / speaking，
+ * 下拉菜单里的名字依次是「听写 / 拼图 / 学习 / 口语」。这里统一
  * 收口取值，因为 `practice_sessions.mode` 这一列要把它们存下来，取值一旦漂移，
  * 存量进度就会读不回来。
+ *
+ * 历史上的第五种 `fingering`（独立指法练习）已下线：指法提示并入了学习/听写
+ * 模式（默认开启的开关，可在「更多设置」里关掉）。但 DB 里按 (user, lesson,
+ * mode) 存的存量 fingering 行不迁移、不删除 —— `parsePracticeMode` 把旧值
+ * 兼容映射到 learning，`sessions` API 的 GET 在 learning 无行时回落读
+ * fingering 行（见 route 注释）。
  *
  * 纯净模块：不 import 数据库、不 import React，服务端与浏览器端都能用。
  */
 
-export const PRACTICE_MODES = ["dictation", "puzzle", "learning", "speaking", "fingering"] as const
+export const PRACTICE_MODES = ["dictation", "puzzle", "learning", "speaking"] as const
 
 export type PracticeMode = (typeof PRACTICE_MODES)[number]
 
@@ -25,7 +31,6 @@ export const PRACTICE_MODE_LABELS: Record<PracticeMode, string> = {
   puzzle: "拼图",
   learning: "学习",
   speaking: "口语",
-  fingering: "指法",
 }
 
 /** 切换模式确认弹窗里用的全称（「听写模式」）。 */
@@ -34,11 +39,16 @@ export const PRACTICE_MODE_FULL_LABELS: Record<PracticeMode, string> = {
   puzzle: "拼图模式",
   learning: "学习模式",
   speaking: "口语模式",
-  fingering: "指法模式",
 }
 
 export function isPracticeMode(value: unknown): value is PracticeMode {
   return typeof value === "string" && (PRACTICE_MODES as readonly string[]).includes(value)
+}
+
+/** 解析活跃模式，同时把已下线的独立指法模式兼容到学习模式。 */
+export function parsePracticeMode(value: unknown): PracticeMode | null {
+  if (value === "fingering") return "learning"
+  return isPracticeMode(value) ? value : null
 }
 
 /**
@@ -48,7 +58,7 @@ export function isPracticeMode(value: unknown): value is PracticeMode {
  * 应该「当成听写」继续能用，而不是整页报错。
  */
 export function normalizePracticeMode(value: unknown): PracticeMode {
-  return isPracticeMode(value) ? value : DEFAULT_PRACTICE_MODE
+  return parsePracticeMode(value) ?? DEFAULT_PRACTICE_MODE
 }
 
 /**
@@ -70,8 +80,10 @@ export function resolvePracticeMode(input: {
   urlMode?: unknown
   storedMode?: unknown
 }): PracticeMode {
-  if (isPracticeMode(input.urlMode)) return input.urlMode
-  if (isPracticeMode(input.storedMode)) return input.storedMode
+  const urlMode = parsePracticeMode(input.urlMode)
+  if (urlMode) return urlMode
+  const storedMode = parsePracticeMode(input.storedMode)
+  if (storedMode) return storedMode
   return DEFAULT_PRACTICE_MODE
 }
 

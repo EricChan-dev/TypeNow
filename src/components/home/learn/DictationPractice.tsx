@@ -34,6 +34,8 @@ import {
   loadSentenceImage,
   loadShortcutOverlay,
   loadShowChinese,
+  loadFingeringEnabled,
+  saveFingeringEnabled,
   loadShowPhonetics,
   loadSuccessPlayCount,
   MAX_SUCCESS_PLAY,
@@ -70,7 +72,7 @@ import {
 } from "@/lib/sfx"
 import { type PracticeMode } from "@/lib/practice-mode"
 import { ModeSwitcher } from "./ModeSwitcher"
-import { FingeringPractice } from "./FingeringPractice"
+import { FingeringGuide } from "./FingeringGuide"
 import {
   DEFAULT_SHORTCUTS,
   VISIBLE_SHORTCUT_IDS,
@@ -270,6 +272,9 @@ export function DictationPractice({
    * 置位后本句不再进入分段练习。同样按句绑定，切句自动失效。
    */
   const [fragmentDoneFor, setFragmentDoneFor] = useState<string | null>(null)
+  /** 指法提示开关：学习/听写默认开启，其他模式不显示。 */
+  const [fingeringEnabled, setFingeringEnabled] = useState(true)
+  const [fingeringErrorKey, setFingeringErrorKey] = useState<string | null>(null)
   /** `#fragmentResultMessage` 的状态：答错是 `error` + 「请再试一次」。 */
   const [fragmentResult, setFragmentResult] = useState<"" | "error">("")
   const [loopCount, setLoopCount] = useState(1)
@@ -715,6 +720,15 @@ export function DictationPractice({
    * 我们合并成一份，避免两份实现各自漂移。
    */
   const activeTokens = inFragmentPractice ? fragmentTokens : tokens
+  // 指法提示只读当前受控输入，不监听 window，也不参与判题。
+  const fingeringNextChar = useMemo(() => {
+    if (mode === "learning") return sentence?.english?.[0] ?? null
+    // 光标恒在末尾：focusSlot 与 handleKeyDown 都只在尾部追加/删除，
+    // 所以「下一键」就是 expected 的第 value.length 个字符，无需读 DOM。
+    const slot = slots[focusedSlot ?? 0]
+    if (!slot) return null
+    return slot.expected[slot.value.length] ?? null
+  }, [focusedSlot, mode, sentence?.english, slots])
   // 必须在 activeTokens / inFragmentPractice 声明之后赋值 —— 它们定义在本组件
   // 中段，放上面会踩 TDZ（渲染期直接 ReferenceError）。
   activeTokensRef.current = activeTokens
@@ -731,6 +745,7 @@ export function DictationPractice({
   // ── 载入偏好 ───────────────────────────────────────────────────────────────
   useEffect(() => {
     setShowChinese(loadShowChinese(lessonId))
+    setFingeringEnabled(loadFingeringEnabled(lessonId))
     setAutoNext(loadAutoNext())
     setSuccessPlayCount(loadSuccessPlayCount())
     setPersonalization(loadDictationInputSettings())
@@ -1039,6 +1054,7 @@ export function DictationPractice({
       return { value: readonly ? t : "", expected: t, readonly, wasIncorrect: false }
     })
     setSlots(list)
+    setFingeringErrorKey(null)
  // 片段用紧凑口径（`measureWordInputWidth(word, 80)`）；
     // 整句用默认 100。
     const widths = activeTokens.map((t) =>
@@ -1286,6 +1302,7 @@ export function DictationPractice({
 
       if (allCorrect) {
         sfxChime()
+        setFingeringErrorKey(null)
         triggerSuccessEffects()
         const parentId = baseSentenceId(sentence?.id ?? "")
         setCompleted((prev) => new Set(prev).add(currentIndexRef.current))
@@ -1309,6 +1326,9 @@ export function DictationPractice({
         await playReviewAudio()
       } else {
         sfxError()
+        // 答错时把「本该按的键」亮红：不是报错 UI，是教学提示 —— 用户看见
+        // 正确起手键的位置，比看一排红输入框更知道下一步该按哪里。
+        setFingeringErrorKey(wrong[0]?.expected.charAt(0) ?? null)
         sentenceMistakesRef.current += 1
         // 抖动/RED 高亮不在这里做：`.word-input.incorrect` 自带
         // `animation: shake 0.4s ease`，而槽位上的 `wasIncorrect` 已经在渲染时
@@ -1889,60 +1909,6 @@ export function DictationPractice({
     [courseId, lessonId, mode, sentence?.id, triggerSuccessEffects],
   )
 
-  // ── 指法练习（打字教练）的句完成回调 ────────────────────────────────────────
-  //
-  // FingeringPractice 自己逐字符判定正误，只在**整句打完**时回调一次：
-  // `correct` 恒为 true，`mistakeCount` 是本句累计打错的击键数。
-  // 成功路径与拼图对齐（chime + 成功特效 + completed + sessions 上报），
-  // 但**不进复习屏** —— 打字练的是连续击键的节奏，逐句弹复习页会打断节奏；
-  // 这里直接 advance() 进下一句（末句则由 advance 落到完成页）。
-  //
-  // 与拼图的两处刻意差异：
-  //   1. sessions 上报带真实 mistakeCount（本轮累计打错的击键数，逐句累加），
-  //      拼图/听写也各自累加本句错误 —— 见 sessionMistakesRef 注释；
-  //      打错过的句子同时进 `mistaken` 集合喂准确率统计。
-  //   2. 完成即 advance()，不 setStatus("review")、不 playReviewAudio。
-  // 依旧不做的事与拼图一致：不写错题本（`/api/practice/record`）、不发金币
-  // —— 打错一个键是「手没放对位置」，不是「没学会这个句子」，进错题本
-  // 只会污染听写侧的错题语义。
-  const handleFingeringResult = useCallback(
-    (correct: boolean, mistakeCount: number) => {
-      setResultMessage("")
-      if (!correct) return
-      sfxChime()
-      triggerSuccessEffects()
-      const idx = currentIndexRef.current
-      const total = sentencesRef.current.length
-      setCompleted((prev) => new Set(prev).add(idx))
-      if (mistakeCount > 0) setMistaken((prev) => new Set(prev).add(idx))
-      const parentId = baseSentenceId(sentence?.id ?? "")
-      if (parentId) {
-        // 逐词模式的 mistakeCount 原本是「本句」击键错误数，但 sessions 按
-        // (user, lesson, mode) upsert 覆盖，只有最后一次上报保留 —— 每句覆盖
-        // 前一句，等于只记了最后一句。与听写/拼图一致改为本轮累计值。
-        sessionMistakesRef.current += mistakeCount
-        void fetch("/api/practice/sessions", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            lessonId,
-            courseId,
-            mode,
-            currentIndex: idx + 1,
-            sentenceCount: total,
-            mistakeCount: sessionMistakesRef.current,
-            elapsedSeconds: timerRef.current,
-            state: idx >= total - 1 ? "completed" : "active",
-          }),
-        }).catch((e) => { console.error(e) })
-      }
-      // 打完即走：注意 FingeringPractice 有 600ms 的绿色定格，这里回调
-      // 到达时用户已经看完了，直接切下一句不会显得突兀。
-      advance()
-    },
-    [advance, courseId, lessonId, mode, sentence?.id, triggerSuccessEffects],
-  )
-
   // ── 收藏当前句（底栏星标，⌘/Ctrl+U） ────────────────────────────────────────
   //
   // 每次切句都要重查：收藏状态是**按句**的，不能沿用上一句的星标。
@@ -2162,7 +2128,7 @@ export function DictationPractice({
         e.preventDefault()
         // 学习与指法模式下是 no-op：学习模式整句摊开着，指法模式的输入
         // 目标本来就是看得见的整句英文 —— 提示浮层没有可揭示的东西。
-        if (mode === "learning" || mode === "fingering") return
+        if (mode === "learning") return
         setShowHint((v) => !v)
         return
       }
@@ -3186,44 +3152,12 @@ export function DictationPractice({
                 <div className={`result-message${resultMessage ? ` ${resultMessage} show` : ""}`} id="resultMessage" />
               </div>
             </>
-          ) : mode === "fingering" ? (
-            /*
-              指法练习（打字教练）模式。容器骨架照抄拼图：
-              中文提示条 + `#inputContainer` + 结果条原样保留，只是把内容
-              换成 `FingeringPractice` —— 视觉复刻「哇学社」：整句英文
-              逐字符打字，DOM 虚拟键盘紫色高亮下一键，键盘上方双手姿势
-              SVG（public/fingering/hand.svg，vkeyboardhand MIT）跟随。
-              完成一句**不进复习屏**，由 `handleFingeringResult` 记进度后
-              自动 advance 进下一句。
-            */
-            <>
-              <div className="mission-prompt-wrapper">
-                <div className="prompt-border-left" />
-                <div className="chinese-prompt">
-                  {sentence?.chinese || "（无中文翻译）"}
-                </div>
-              </div>
-
-              <div className="input-slots-container" id="inputContainer">
-                {/*
-                  `key` 与拼图同理：换句必须整体重挂，让打字位置、错误
-                  计数、定时器全部归零 —— 组件内部没有任何「重置」入口，
-                  重挂就是它的重置。
-                */}
-                <FingeringPractice
-                  key={sentence?.id ?? ""}
-                  text={sentence?.english ?? ""}
-                  paused={paused}
-                  onResult={handleFingeringResult}
-                />
-              </div>
-
-              <div style={{ textAlign: "center" }}>
-                <div className={`result-message${resultMessage ? ` ${resultMessage} show` : ""}`} id="resultMessage" />
-              </div>
-            </>
           ) : mode === "learning" ? (
-            /*
+            <>
+            {fingeringEnabled && (
+              <FingeringGuide nextChar={fingeringNextChar} errorKey={fingeringErrorKey} />
+            )}
+            {/*
  学习模式。`loadCurrentSentence()`在这一
               分支把 `main#practiceContent` 整个换成 `.learning-container`：
               中文翻译 + （可选）视图切换按钮 + 注音/结构化句子 + 口语评估条。
@@ -3237,7 +3171,7 @@ export function DictationPractice({
 
  与拼图/口语一致，这里仍只是 `main` 里的一个分支 ——
               顶栏 / 进度条 / 计时器 / 模式切换器 / 底栏全部照旧。
-            */
+            */}
             <ReviewScreen
               sentence={sentence}
               nextSentence={null}
@@ -3254,6 +3188,7 @@ export function DictationPractice({
               onToggleLearningStructure={toggleLearningStructure}
               variant="learning"
             />
+            </>
           ) : (
             <>
               {/*
@@ -3357,8 +3292,11 @@ export function DictationPractice({
                     </div>
                   </div>
 
+                  {fingeringEnabled && mode === "dictation" && (
+                    <FingeringGuide nextChar={fingeringNextChar} errorKey={fingeringErrorKey} />
+                  )}
                   <div className="input-slots-container" id="inputContainer">
-                    {tokens.map((token, i) => {
+                     {tokens.map((token, i) => {
                       const slot = slots[i]
                       if (!slot) return null
                       return (
@@ -3555,7 +3493,7 @@ export function DictationPractice({
                     打字教练的输入目标就是看得见的整句英文。
                     听写/拼图恢复 `flex`。
                   */
-                  style={{ display: mode === "speaking" || mode === "learning" || mode === "fingering" ? "none" : "flex" }}
+                  style={{ display: mode === "speaking" || mode === "learning" ? "none" : "flex" }}
                   onClick={() => setShowHint((v) => !v)}
                 >
                   <span className="dock-ico"><IconEye /></span>
@@ -4087,6 +4025,23 @@ export function DictationPractice({
               }
             />
 
+            {(mode === "dictation" || mode === "learning") && (
+              <MoreSettingsRow
+                label="指法提示"
+                hint="显示当前应按键位的指法提示（默认开启）"
+                control={
+                  <MoreSettingsToggle
+                    id="fingeringEnabledToggle"
+                    on={fingeringEnabled}
+                    onChange={(next) => {
+                      setFingeringEnabled(next)
+                      saveFingeringEnabled(lessonId, next)
+                    }}
+                  />
+                }
+              />
+            )}
+
             <MoreSettingsRow
               label="显示中文"
               hint="关闭后听写时不显示中文提示，便于自测"
@@ -4273,6 +4228,8 @@ function MoreSettingsToggle({
     <button
       type="button"
       className="more-settings-toggle-btn"
+       role="switch"
+       aria-checked={on}
       id={id}
       data-on={on}
       onClick={() => onChange(!on)}

@@ -30,7 +30,7 @@ describe("进入学习前的模式选择弹窗", () => {
     expect(code).toContain('from "@/lib/practice-mode"')
     expect(code).toMatch(/PRACTICE_MODES\.map\(/)
     // 每个模式都有角标与描述文案
-    for (const m of ["dictation", "puzzle", "learning", "speaking", "fingering"]) {
+    for (const m of ["dictation", "puzzle", "learning", "speaking"]) {
       expect(code).toContain(`${m}:`)
     }
   })

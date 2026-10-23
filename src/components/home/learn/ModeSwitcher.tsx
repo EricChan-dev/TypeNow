@@ -180,7 +180,7 @@ export function ModeSwitcher({
                 // `mode${m}`：首字母要大写且这是探针/测试的定位锚点。
                 // 新增模式必须在这里补一个分支 —— 否则会静默落进最后一段
                 // 三元，拿到别人的 id（加 fingering 时就差点撞上 Speaking）。
-                id={`mode${m === "dictation" ? "Dictation" : m === "puzzle" ? "Puzzle" : m === "learning" ? "Learning" : m === "speaking" ? "Speaking" : "Fingering"}`}
+                id={`mode${m === "dictation" ? "Dictation" : m === "puzzle" ? "Puzzle" : m === "learning" ? "Learning" : "Speaking"}`}
                 data-mode={m}
                 className={`mode-dropdown-item${m === mode ? " active" : ""}`}
                 disabled={m === mode}
@@ -212,8 +212,6 @@ function ModeIcon({ mode }: { mode: PracticeMode }) {
     puzzle: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
     learning: "M4 5h16v14H4zM4 9h16",
     speaking: "M12 3a3 3 0 013 3v6a3 3 0 01-6 0V6a3 3 0 013-3zM5 11a7 7 0 0014 0M12 18v3",
-    // 键盘：外框 + 两排键点 —— 指法练习的直觉符号。
-    fingering: "M3 7h18v10H3zM6 10.5h.01M9.5 10.5h.01M13 10.5h.01M16.5 10.5h.01M8 13.5h8",
   }
   return (
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">

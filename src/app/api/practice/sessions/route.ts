@@ -55,7 +55,7 @@ export async function GET(request: NextRequest) {
     // 用默认值查才拿得到自己那份进度，否则会永远读不到行、表现为「进度没保存」。
     const mode = normalizePracticeMode(request.nextUrl.searchParams.get("mode"))
 
-    const [row] = await db
+    let [row] = await db
       .select()
       .from(practiceSessions)
       .where(
@@ -66,6 +66,25 @@ export async function GET(request: NextRequest) {
         )
       )
       .limit(1)
+
+    // legacy fingering 回落（只读，绝不 UPDATE/迁移）：独立指法模式下线后，老用户
+    // 的「上次练到哪」还存在 fingering 行里。learning 无行时回落读它，否则表现为
+    // 「进度丢了从第一句重来」。不迁移是刻意的 —— 迁移要把 fingering 行 UPDATE 成
+    // learning（撞唯一键）或删行，GET 是只读语义，不该有写副作用；且旧客户端仍在
+    // POST fingering，写迁移会和它们的写入互相踩。
+    if (!row && mode === "learning") {
+      ;[row] = await db
+        .select()
+        .from(practiceSessions)
+        .where(
+          and(
+            eq(practiceSessions.userId, session.userId),
+            eq(practiceSessions.lessonId, lessonId),
+            eq(practiceSessions.mode, "fingering")
+          )
+        )
+        .limit(1)
+    }
 
     return NextResponse.json({ session: row ?? null })
   } catch (e) {
@@ -103,7 +122,17 @@ export async function POST(request: NextRequest) {
     const elapsedSeconds = toNonNegativeInt(body.elapsedSeconds, 0)
     const state = normalizeState(body.state)
     // 脏 mode 退化成听写而不是 400：用户在打字，客户端版本错位不该让他丢进度。
-    const mode = normalizePracticeMode(body.mode)
+    // 但「fingering」不是脏值 —— 它是旧客户端的合法模式。POST 这里**不**走
+    // normalizePracticeMode 的 fingering→learning 映射，而是原样写 fingering 行：
+    // 新客户端已经不再发 fingering，POST 里发 fingering 的只可能是旧包，
+    // 把它归一成 learning 会撞 (user, lesson, mode) 唯一键 UPDATE 掉老行，
+    // 老客户端下次 GET fingering 就读不到自己的进度了。
+    // GET 的回落读取（learning 无行时读 fingering）保证新客户端也看得到这份进度。
+    const rawMode = body.mode
+    const mode =
+      typeof rawMode === "string" && rawMode === "fingering"
+        ? "fingering"
+        : normalizePracticeMode(rawMode)
 
     const now = new Date()
     // completed 以外的状态把 completedAt 清空：unique key 决定了重练同一课是

@@ -7,7 +7,6 @@ import {
   BookOpen,
   Check,
   Headphones,
-  Keyboard,
   Mic,
   Puzzle,
   X,
@@ -40,7 +39,6 @@ const MODE_TAGS: Record<PracticeMode, string> = {
   puzzle: "趣味闯关",
   learning: "打牢基础",
   speaking: "开口神器",
-  fingering: "输入强化",
 }
 
 /** 每个模式的一句描述。 */
@@ -49,7 +47,6 @@ const MODE_DESCS: Record<PracticeMode, string> = {
   puzzle: "点词块拼句子，直观掌握语法结构",
   learning: "逐句精讲词汇与语法，先学后练",
   speaking: "跟读句子练发音，AI 实时纠错",
-  fingering: "键位指法跟打，练速度与准确率",
 }
 
 /** 模式图标（极简清单的色块图标）。 */
@@ -58,7 +55,6 @@ const MODE_ICONS: Record<PracticeMode, LucideIcon> = {
   puzzle: Puzzle,
   learning: BookOpen,
   speaking: Mic,
-  fingering: Keyboard,
 }
 
 export function ModeSelectModal({

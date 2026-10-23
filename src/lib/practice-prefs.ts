@@ -199,6 +199,27 @@ export function applyPersonalization(el: HTMLElement, s: DictationInputSettings)
  * `!== 'off'`，而不是 `=== 'on'` —— 用后者的话，用户从没进过设置页时
  * 会得到「关」，而默认应当是「开」。
  */
+/** 学习/听写是否显示指法提示。按课时保存，默认开启。 */
+export function fingeringEnabledKey(lessonId: string): string {
+  return `lesson_${lessonId}_fingering_enabled`
+}
+
+export function loadFingeringEnabled(lessonId: string): boolean {
+  try {
+    return window.localStorage.getItem(fingeringEnabledKey(lessonId)) !== "off"
+  } catch {
+    return true
+  }
+}
+
+export function saveFingeringEnabled(lessonId: string, value: boolean): void {
+  try {
+    window.localStorage.setItem(fingeringEnabledKey(lessonId), value ? "on" : "off")
+  } catch {
+    /* ignore */
+  }
+}
+
 function loadOnByDefault(key: string): boolean {
   try {
     return window.localStorage.getItem(key) !== "off"

@@ -123,18 +123,8 @@ export function PracticeModeGate({
     return <DictationPractice courseId={courseId} lessonId={lessonId} mode={mode} />
   }
 
-  if (mode === "fingering") {
-    /*
-指法练习（打字教练）同样复用外壳：`main#practiceContent` 里换成
-      `FingeringPractice` —— 整句英文摊开、逐字符打字，虚拟键盘点亮下一键
-      与手指分区。完成一句**不进复习屏**（打字练的是连续击键的节奏），
-      由外壳记进度后自动进下一句，与「听写/拼图答完进复习」是有意区分的。
-    */
-    return <DictationPractice courseId={courseId} lessonId={lessonId} mode={mode} />
-  }
-
   /*
-    五种模式在上面全部 return 了，而 `PRACTICE_MODES` 恰好就是这五个
+    四种模式在上面全部 return 了，而 `PRACTICE_MODES` 恰好就是这四个
     （`src/lib/practice-mode.ts:12`），`resolvePracticeMode` 不可能返回别的值 ——
     所以 `mode` 到这里已被 TS 收窄成 `never`，不需要兜底分支。
 

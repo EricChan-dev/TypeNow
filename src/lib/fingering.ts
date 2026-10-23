@@ -10,7 +10,7 @@
  * 其 hand.svg 随本仓静态资源分发：public/fingering/hand.svg，许可证见同目录
  * LICENSE-vkeyboardhand）。手指命名、键盘 DOM 布局与渲染样式全部按本仓主题实现。
  *
- * 纯净模块：不 import React、不碰 DOM。`FingeringPractice` 是它唯一的消费方。
+ * 纯净模块：不 import React、不碰 DOM。`FingeringGuide`（学习/听写内嵌指法提示）是它的主要消费方。
  */
 
 /** 手指编号：l/r=左/右手，p/r/m/i=小指/无名指/中指/食指，th=拇指（空格）。 */
