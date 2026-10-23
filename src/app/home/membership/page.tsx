@@ -1,8 +1,9 @@
 import { redirect } from "next/navigation"
 import { BookOpen, Gem, ShieldCheck, Zap } from "lucide-react"
 import { getUser } from "@/app/actions/auth"
-import { getActiveSubscription } from "@/lib/subscription"
-import { memberTierLabel, type MemberTier } from "@/lib/pricing"
+import { getActiveSubscription, getUpgradeBasis } from "@/lib/subscription"
+import { findPlan, memberTierLabel, type MemberTier } from "@/lib/pricing"
+import { quotePurchase } from "@/lib/membership-upgrade"
 import { BRAND } from "@/lib/brand"
 import { COMPARISON_NOTE, COMPARISON_ROWS, NOT_APPLICABLE } from "@/lib/membership-benefits"
 import { MembershipHistory } from "./MembershipHistory"
@@ -82,6 +83,21 @@ export default async function MembershipPage() {
   // 这里是**额外的**入口：全站顶部还有一条常驻横幅（TrialPromoBanner）。
   const trialAvailable = memberTier === "free" && user.trialClaimedAt == null
 
+  // 升级到合伙人版时，「当前会员剩余权益」能抵多少钱（分）。
+  //
+  // 只用于**展示**：真正报给微信的金额由 /api/payment/create-order 用同一个
+  // 纯函数重算（`lib/membership-upgrade` 的 quotePurchase），页面传什么都不影响
+  // 价格 —— 定价权不能在浏览器手里。
+  //
+  // 已经是合伙人时没有可折算的订阅，直接跳过这次查询。
+  const partnerBaseFen = findPlan("partner")?.firstAmount ?? 0
+  const upgradeBasis = isPartner ? null : await getUpgradeBasis(user.id)
+  const partnerCreditFen =
+    upgradeBasis && partnerBaseFen > 0
+      ? quotePurchase({ targetPlan: "partner", baseFen: partnerBaseFen, current: upgradeBasis })
+          .creditFen
+      : 0
+
  // 「价格」行在 `COMPARISON_ROWS` 里按价格页的历史顺序排在最后；这里把它调到
   // 对比表的**第一行**渲染。只调整顺序，不另写一份数字 —— 曾经额外补过一行价格，
   // 结果是同一个表格里出现两遍价格。
@@ -125,6 +141,7 @@ export default async function MembershipPage() {
             memberTier={memberTier}
             isPartner={isPartner}
             trialAvailable={trialAvailable}
+            partnerCreditFen={partnerCreditFen}
           />
 
           {/* ── 感谢语 ──────────────────────────────────────────────────────── */}

@@ -12,7 +12,9 @@ import {
   getPlanDescription,
   wechatPayAppId,
 } from "@/lib/wechat-pay"
-import { isPlanKey } from "@/lib/pricing"
+import { isPlanKey, LIFETIME_PLAN_KEY, formatYuan } from "@/lib/pricing"
+import { quotePurchase } from "@/lib/membership-upgrade"
+import { getUpgradeBasis } from "@/lib/subscription"
 import { expireStaleOrders } from "@/lib/expiry-sweep"
 
 export async function POST(request: Request) {
@@ -46,6 +48,33 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "无效的订阅方案" }, { status: 400 })
     }
 
+    // ── 重复购买守卫（服务端硬拦，不依赖前端藏按钮）─────────────────────────
+    // 合伙人版是**终身**档：已经是合伙人的人再买任何档位都拿不到任何新权益，
+    // 钱却会真实扣走。会员中心的 CTA 已经不给他点了，但前端永远是建议性的 ——
+    // 直接 POST 这个接口也必须在下单前拦住。
+    //
+    // 位置必须**早于**下面三个 createXxxOrder：任何一个被调用都会在微信侧
+    // 留下一笔真实订单（用户扫码就能付钱），再拒绝就晚了。
+    const [payer] = await db
+      .select({
+        wechatOpenid: users.wechatOpenid,
+        wechatOpenidAppId: users.wechatOpenidAppId,
+        isPartner: users.isPartner,
+      })
+      .from(users)
+      .where(eq(users.id, session.userId))
+      .limit(1)
+
+    if (payer?.isPartner) {
+      return NextResponse.json(
+        {
+          error: "您已是合伙人版会员，终身权益无需重复购买",
+          code: "ALREADY_PARTNER",
+        },
+        { status: 409 }
+      )
+    }
+
     // 「首期优惠」的资格只能在**服务端**判定：只要该用户历史上有一笔已支付订单，
     // 就不再享受首期价，一律按标准价下单。
     //
@@ -63,21 +92,34 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "无效的订阅方案" }, { status: 400 })
     }
 
+    // 升级折算：只有「买到终身档」才需要 —— 月/季/年之间升级本来就从当前
+    // 到期日顺延，剩余天数一天不丢，再打折就成了同一段时长被给两次
+    // （规则、公式与反例见 lib/membership-upgrade 文件头）。
+    //
+    // 抵扣金额**必须在服务端算**：它是钱。客户端要展示的额度也来自这里返回的
+    // `credit_amount`，前端不参与任何计算。
+    const quote = quotePurchase({
+      targetPlan: plan,
+      baseFen: standardAmount,
+      current: plan === LIFETIME_PLAN_KEY ? await getUpgradeBasis(session.userId) : null,
+    })
+
     const outTradeNo = generateOutTradeNo()
     // 测试价（1 分钱）只在开发环境生效。此前还接受 WECHAT_PAY_TEST_MODE
     // 环境变量，生产环境只要该变量为 "true"，就能用 1 分钱买下终身会员
     // （库里那两条 amount=1 的 paid 订单就是这么来的）。
     const isTestMode = process.env.NODE_ENV === "development"
-    const amount = isTestMode ? 1 : standardAmount
-    const description = getPlanDescription(plan)
+    const amount = isTestMode ? 1 : quote.payableFen
+    // 账单商品名里带上抵扣金额：用户对账时能看到「为什么比标价便宜」，
+    // 不然只会看到他付的钱和卡面价格对不上。
+    const description =
+      quote.creditFen > 0
+        ? `${getPlanDescription(plan)}（已抵扣 ${formatYuan(quote.creditFen)}）`
+        : getPlanDescription(plan)
 
     // 微信内优先 JSAPI，但只能使用与支付 appid 明确一致的 openid；
     // 历史账号可能来自开放平台扫码，不能冒险把它拿去支付。
-    const [payer] = await db
-      .select({ wechatOpenid: users.wechatOpenid, wechatOpenidAppId: users.wechatOpenidAppId })
-      .from(users)
-      .where(eq(users.id, session.userId))
-      .limit(1)
+    // （payer 已在上面「重复购买守卫」处读取，这里只做渠道判断。）
     const canUseJsapi = isWechatBrowser && !!payer?.wechatOpenid && payer.wechatOpenidAppId === wechatPayAppId()
     let paymentChannel: "native" | "jsapi" | "h5" = "native"
     let code_url: string | null = null
@@ -144,6 +186,11 @@ export async function POST(request: Request) {
       out_trade_no: outTradeNo,
       amount,
       plan,
+      // 升级到终身档时抵扣掉的金额（分）。0 表示没有可折算的旧订阅。
+      // 前端只**展示**它，不参与计算 —— 报给微信的金额是上面那个 amount。
+      credit_amount: quote.creditFen,
+      // 折算前的标价，用于弹窗里并排显示「原价 / 已抵扣 / 实付」。
+      original_amount: quote.originalFen,
       // 前端据此显示「首期优惠」还是「标准价」，避免用户以为被多收了钱。
       is_first_purchase: isFirstPurchase,
       payment_channel: paymentChannel,

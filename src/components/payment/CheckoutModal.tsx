@@ -23,6 +23,10 @@ export function CheckoutModal({ plan, onClose, onSuccess }: CheckoutModalProps) 
   const [orderInfo, setOrderInfo] = useState<{
     out_trade_no: string
     amount: number
+    /** 升级到终身档时抵扣掉的金额（分）。服务端算好返回，本组件只显示，不参与计算。 */
+    credit_amount?: number
+    /** 折算前的标价（分），与 credit_amount 一起渲染「原价 / 已抵扣」。 */
+    original_amount?: number
   } | null>(null)
   const [countdown, setCountdown] = useState(7200) // 2 hours — matches backend expiry
   const [errorMsg, setErrorMsg] = useState("")
@@ -93,7 +97,12 @@ export function CheckoutModal({ plan, onClose, onSuccess }: CheckoutModalProps) 
         })
         setQrDataUrl(qrData)
       }
-      setOrderInfo({ out_trade_no: data.out_trade_no, amount: data.amount })
+      setOrderInfo({
+        out_trade_no: data.out_trade_no,
+        amount: data.amount,
+        credit_amount: data.credit_amount,
+        original_amount: data.original_amount,
+      })
       setStep("ready")
       setCountdown(7200)
     } catch (err) {
@@ -260,6 +269,14 @@ export function CheckoutModal({ plan, onClose, onSuccess }: CheckoutModalProps) 
               <p className="text-2xl font-extrabold text-card-foreground">
                 ¥{amountYuan}
               </p>
+              {/* 升级到合伙人版时把折算摊开写清楚：否则用户会拿卡面标价跟实付
+                  对不上账（金额全部由服务端算，这里只显示）。 */}
+              {orderInfo?.credit_amount ? (
+                <p className="mt-1 text-xs text-muted-foreground">
+                  原价 ¥{(((orderInfo.original_amount ?? 0) / 100)).toFixed(2)} · 已抵扣 ¥
+                  {(orderInfo.credit_amount / 100).toFixed(2)}
+                </p>
+              ) : null}
               <p className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground mt-1">
                 <Clock className="h-3 w-3" />
                 二维码有效期 {hrs > 0 ? `${hrs}:` : ""}{String(mins).padStart(2, "0")}:{String(secs).padStart(2, "0")}

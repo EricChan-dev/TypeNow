@@ -26,6 +26,7 @@ import {
   type PlanSpec,
 } from "@/lib/pricing"
 import { trackSubscribeClick } from "@/lib/analytics"
+import { planRank } from "@/lib/membership-upgrade"
 import { ATTRIBUTION_WINDOW_DAYS, COMMISSION_RATE, commissionPercent } from "@/lib/partner-rules"
 import {
   FREE_AI_ANALYZE_PER_DAY,
@@ -132,11 +133,19 @@ export function MembershipPlans({
   memberTier,
   isPartner,
   trialAvailable,
+  partnerCreditFen = 0,
 }: {
   memberTier: string
   isPartner: boolean
   /** 还能领体验会员（非会员 + 从未领过）→ 免费版卡里多一条「先免费试 3 天」 */
   trialAvailable: boolean
+  /**
+   * 升级到合伙人版时能抵扣的金额（分），由服务端算好传进来。
+   *
+   * 页面只负责**显示**它；真正扣款时 `create-order` 会用同一个纯函数重算，
+   * 前端这个数字哪怕被篡改也只影响文案，不影响价格。
+   */
+  partnerCreditFen?: number
 }) {
   // 默认落在**月卡**（2026-10 产品决定）：¥29 是用户决策成本最低的入口，
   // 年卡（日均最低）作为可选档位留在 Tab 里，不再抢占默认位。
@@ -154,6 +163,28 @@ export function MembershipPlans({
   // 体验会员的 is_pro 也是 1，会把畅学版误标成「当前方案」而无法升级。
   // 判定逻辑在 lib/pricing 的 isOnPaidSubscription（有单测）。
   const isProCurrent = isOnPaidSubscription(memberTier)
+
+  /**
+   * 畅学版 CTA 的三态。
+   *
+   *   ① 免费 / 体验用户 → 「升级畅学版」
+   *   ② 已是付费订阅（月 / 季 / 年）→ 「续费」或「升级为年卡」
+   *   ③ 已是合伙人（终身）→ 「已含畅学版全部权益」，**不给按钮**
+   *
+   * ② 这一态此前是个不可点的「当前方案」死标签 —— 付费用户想在会员中心续费
+   * 根本没有入口，只能等过期。这是 2026-11 修复的那类"当前方案 = 死路"bug
+   * 的另一处翻版（另一处是体验会员被误标成当前档）。
+   *
+   * ③ 必须真的没有按钮：合伙人再买任何时长档都拿不到新权益，服务端
+   * （api/payment/create-order）会用 409 拦，前端不应该让他先看到付款弹窗。
+   */
+  const proCtaLabel = !isProCurrent
+    ? "升级畅学版"
+    : planRank(tierKey) > planRank(memberTier)
+      ? `升级为${tier.label}`
+      : planRank(tierKey) === planRank(memberTier)
+        ? `续费${tier.label}`
+        : `改为${tier.label}`
 
   function handleProCheckout() {
     trackSubscribeClick(tierKey, "membership")
@@ -222,7 +253,7 @@ export function MembershipPlans({
               </label>
               <small>不限时长，适合深度学习</small>
             </h3>
-            {isProCurrent ? (
+            {isPartner ? null : isProCurrent ? (
               <span className="plan-tone plan-tone-current">当前方案</span>
             ) : (
               <span className="plan-tone plan-tone-hot">推荐</span>
@@ -266,11 +297,13 @@ export function MembershipPlans({
             </div>
           </div>
 
-          {isProCurrent ? (
-            <span className="plan-cta">当前方案</span>
+          {isPartner ? (
+            <span className="plan-cta is-disabled" aria-disabled="true">
+              已含畅学版全部权益
+            </span>
           ) : (
             <button type="button" className="plan-cta" onClick={handleProCheckout}>
-              升级畅学版
+              {proCtaLabel}
             </button>
           )}
 
@@ -334,7 +367,11 @@ export function MembershipPlans({
             /* 合伙人版必须在这里直接下单：价格页的 handleCheckout() 对 partner
                会把人送回本页（见 PricingClient.tsx:67），所以本页是唯一购买入口。
                2026-10-10 的反向改动漏了这一环，两页曾互指成闭环。 */
-            <PartnerCheckoutButton className="plan-cta">立即开通合伙人版</PartnerCheckoutButton>
+            <PartnerCheckoutButton className="plan-cta">
+              {partnerCreditFen > 0
+                ? `升级合伙人版 · 抵扣 ${formatYuan(partnerCreditFen)}`
+                : "立即开通合伙人版"}
+            </PartnerCheckoutButton>
           )}
 
           <FeatureList features={PARTNER_FEATURES} />

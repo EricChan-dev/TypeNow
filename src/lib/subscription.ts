@@ -9,13 +9,14 @@ import {
   partnerDebts,
 } from "@/lib/db/schema"
 import { describeSelfReferral, detectSelfReferral, sameVisitor } from "@/lib/referral-guard"
-import { eq, and, lte, desc, ne, isNotNull, inArray, sql, count as sqlCount, type SQL } from "drizzle-orm"
+import { eq, and, lte, gt, desc, ne, isNotNull, inArray, sql, count as sqlCount, type SQL } from "drizzle-orm"
 import { randomInt, randomUUID } from "crypto"
 import { CommissionWriteError, classifyCommissionWriteError } from "@/lib/commission-safety"
 import { pushNotice } from "@/lib/notices"
 // 时长与价格的唯一事实源都在 lib/pricing —— 加一档只改那里一处。
 // 此前时长映射写在本文件、价格写在 lib/wechat-pay，加档要改两处、很容易漏。
 import { planDurationDays, type PlanKey } from "@/lib/pricing"
+import type { UpgradeBasis } from "@/lib/membership-upgrade"
 import { renewalBaseDate, laterDate } from "@/lib/subscription-dates"
 // 归因窗口 / 冷静期 / 佣金比例是对**推广员的对外承诺**（推广中心会显示倒计时与
 // 「还差多少可提现」），所以数值只在 lib/partner-rules 定义一次。
@@ -553,6 +554,60 @@ export async function getActiveSubscription(userId: string) {
     .limit(1)
 
   return sub ?? null
+}
+
+/**
+ * 升级到终身档时用于折算的"当前订阅事实"。
+ *
+ * 只认**付费的、还没到期的、有时长的**那一条订阅：
+ *   · `plan = partner` 排除在外 —— 已经是终身档就没有"剩余时长"可折算；
+ *   · `payment_order_id` 为空（管理员赠送 / 体验会员）返回 null —— 没有实付
+ *     金额就没有可折算的额度，凭空送折扣等于平台白给钱；
+ *   · 订单还不是 `paid` 同样返回 null（pending / expired / 退款）。
+ *
+ * 折算公式本身在 `lib/membership-upgrade`（纯函数、有单测），
+ * 这里只负责把事实读出来。
+ */
+export async function getUpgradeBasis(userId: string): Promise<UpgradeBasis | null> {
+  if (!db) return null
+
+  const [sub] = await db
+    .select({
+      plan: subscriptions.plan,
+      startsAt: subscriptions.startsAt,
+      expiresAt: subscriptions.expiresAt,
+      paymentOrderId: subscriptions.paymentOrderId,
+    })
+    .from(subscriptions)
+    .where(
+      and(
+        eq(subscriptions.userId, userId),
+        eq(subscriptions.status, "active"),
+        ne(subscriptions.plan, "partner"),
+        gt(subscriptions.expiresAt, new Date())
+      )
+    )
+    // 取"最晚到期"的那条：多条 active 行并存时（历史数据 / 并发送达的续费），
+    // 用户真实的剩余权益是最晚的那个到期日，不是最近创建的那条。
+    .orderBy(desc(subscriptions.expiresAt))
+    .limit(1)
+
+  if (!sub?.paymentOrderId) return null
+
+  const [order] = await db
+    .select({ amount: paymentOrdersTable.amount, status: paymentOrdersTable.status })
+    .from(paymentOrdersTable)
+    .where(eq(paymentOrdersTable.id, sub.paymentOrderId))
+    .limit(1)
+
+  if (!order || order.status !== "paid") return null
+
+  return {
+    plan: sub.plan,
+    paidFen: order.amount,
+    startsAt: sub.startsAt,
+    expiresAt: sub.expiresAt,
+  }
 }
 
 export async function cancelSubscription(userId: string) {

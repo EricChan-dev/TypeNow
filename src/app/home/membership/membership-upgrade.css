@@ -454,6 +454,19 @@
   background: linear-gradient(135deg, #f59e0b, #d97706) !important;
 }
 
+/* 合伙人（终身档）看畅学版卡时，这个位置是「已含畅学版全部权益」的静态条，
+   **不是按钮**：再买任何时长档都拿不到新权益，服务端也会 409。
+   多挂一级 .is-disabled 是为了压过上面 .Pro .plan-cta 的蓝色渐变（否则看起来
+   仍然像个能点的按钮），并顺手按住 hover —— 那条 :hover 与本规则同为 5 个类，
+   靠书写顺序取胜，所以必须留在它后面。 */
+.home-ref-shell .version .Pro .plan-cta.is-disabled,
+.home-ref-shell .version .Pro .plan-cta.is-disabled:hover {
+  background: rgba(148, 163, 184, 0.14);
+  box-shadow: none;
+  color: #66748b;
+  cursor: default;
+}
+
 /* ── 权益清单（逐行严格等高，三张卡条目必须横向对齐）────────────────────── */
 
 .home-ref-shell .version .basic p,
