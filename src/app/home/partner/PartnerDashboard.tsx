@@ -7,6 +7,7 @@ import QRCode from "qrcode"
 import { ChevronRight, ArrowLeft, AlertTriangle } from "lucide-react"
 import { PaymentSuccessModal } from "@/components/payment/PaymentSuccessModal"
 import { BRAND } from "@/lib/brand"
+import { pickInvitePosterBackground } from "@/lib/invite-poster"
 import {
   ATTRIBUTION_WINDOW_DAYS,
   COMMISSION_RATE,
@@ -104,6 +105,7 @@ const PLATFORM_ORDER: PromotionPlatform[] = ["微信", "小红书", "抖音"]
 /** 归因窗口的中文标签。数值来自 lib/partner-rules，这里只负责显示。 */
 const ATTRIBUTION_WINDOW_LABEL = `${ATTRIBUTION_WINDOW_DAYS} 天`
 
+
 export default function PartnerDashboard() {
   const router = useRouter()
   const [data, setData] = useState<DashboardData | null>(null)
@@ -182,12 +184,38 @@ export default function PartnerDashboard() {
       canvas.width = 750
       canvas.height = 1334
 
-      // Background gradient
+      // 背景：5 张高清风景随机一张（cover 裁切），失败回落纯渐变。
+      // 先铺渐变打底，图片加载失败时海报仍然可用。
       const grad = ctx.createLinearGradient(0, 0, 0, 1334)
       grad.addColorStop(0, "#0a0a0a")
       grad.addColorStop(1, "#1a0a00")
       ctx.fillStyle = grad
       ctx.fillRect(0, 0, 750, 1334)
+
+      try {
+        const bgSrc = pickInvitePosterBackground()
+        const bg = new Image()
+        await new Promise<void>((resolve, reject) => {
+          bg.onload = () => resolve()
+          bg.onerror = () => reject(new Error(`poster background failed: ${bgSrc}`))
+          bg.src = bgSrc
+        })
+        const scale = Math.max(750 / bg.naturalWidth, 1334 / bg.naturalHeight)
+        const drawW = bg.naturalWidth * scale
+        const drawH = bg.naturalHeight * scale
+        ctx.drawImage(bg, (750 - drawW) / 2, (1334 - drawH) / 2, drawW, drawH)
+
+        // 暗色蒙版：上方稍深保住品牌名，底部更深托住二维码与功能列表。
+        const overlay = ctx.createLinearGradient(0, 0, 0, 1334)
+        overlay.addColorStop(0, "rgba(0,0,0,0.55)")
+        overlay.addColorStop(0.45, "rgba(0,0,0,0.32)")
+        overlay.addColorStop(1, "rgba(0,0,0,0.75)")
+        ctx.fillStyle = overlay
+        ctx.fillRect(0, 0, 750, 1334)
+      } catch (e) {
+        // 图片缺失/加载失败不是致命错误：留渐变底继续画完海报
+        console.warn("[Poster] 背景图加载失败，使用渐变:", e)
+      }
 
       // Brand name。
       //

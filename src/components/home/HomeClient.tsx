@@ -24,6 +24,7 @@ import { AddToDesktopModal } from "@/components/home/AddToDesktopModal"
 import { MembershipInfoModal } from "@/components/home/MembershipInfoModal"
 import { InviteRecordsModal } from "@/components/home/InviteRecordsModal"
 import { SharePosterModal } from "@/components/home/SharePosterModal"
+import { pickInvitePosterBackground } from "@/lib/invite-poster"
 import { PracticeTrendChart } from "@/components/home/PracticeTrendChart"
 import { signOutAction } from "@/app/actions/auth"
 import { toShanghaiDateStr } from "@/lib/practice-stats"
@@ -287,6 +288,8 @@ function ShareCard({ avatar, name }: { avatar: string | null; name: string | nul
   // 邀请了谁、攒了多少天全无处可看 —— 站内通知还把人往合伙人页引。
   const [recordsOpen, setRecordsOpen] = useState(false)
   const [posterOpen, setPosterOpen] = useState(false)
+  // 每次打开随机一张风景背景（在事件里取，避免 render 期调用 Math.random）
+  const [posterBackground, setPosterBackground] = useState<string | null>(null)
 
   useEffect(() => {
     let alive = true
@@ -326,7 +329,7 @@ function ShareCard({ avatar, name }: { avatar: string | null; name: string | nul
         </div>
         <button
           type="button"
-          onClick={() => setPosterOpen(true)}
+          onClick={() => { setPosterBackground(pickInvitePosterBackground()); setPosterOpen(true) }}
           className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold text-white transition-all duration-300 shrink-0 hover:opacity-90 active:scale-95"
           style={{ background: "linear-gradient(135deg, #3b82f6, #6366f1)", border: "1px solid #4f46e5" }}
         >
@@ -342,6 +345,7 @@ function ShareCard({ avatar, name }: { avatar: string | null; name: string | nul
         inviteCode={inviteCode}
         avatar={avatar}
         name={name}
+        background={posterBackground}
       />
       <InviteRecordsModal open={recordsOpen} onClose={() => setRecordsOpen(false)} />
     </div>

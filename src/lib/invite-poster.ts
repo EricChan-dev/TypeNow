@@ -32,6 +32,23 @@ export const INVITE_POSTER = {
   cardH: 540,
 } as const
 
+/**
+ * 邀请海报可用的高清风景背景（public/poster，1080×1440）。
+ * canvas 版（推广中心）与 SVG 版（邀请弹窗）共用这一份清单，避免两边漂移。
+ */
+export const INVITE_POSTER_BACKGROUNDS = [
+  "/poster/landscape-1.jpg",
+  "/poster/landscape-2.jpg",
+  "/poster/landscape-3.jpg",
+  "/poster/landscape-4.jpg",
+  "/poster/landscape-5.jpg",
+] as const
+
+/** 随机取一张背景。调用方应在事件/打开弹窗时取，别在 render 里反复随机。 */
+export function pickInvitePosterBackground(): string {
+  return INVITE_POSTER_BACKGROUNDS[Math.floor(Math.random() * INVITE_POSTER_BACKGROUNDS.length)]
+}
+
 /** 二维码纠错等级。改成 L/M/Q 会让「中间盖头像」开始丢码，别动。 */
 export const INVITE_QR_EC = "H" as const
 
@@ -51,6 +68,11 @@ export interface PosterInput {
   brandName?: string
   /** 品牌图标地址（同上：内联预览可用站内路径，保存前要 data URL） */
   iconSrc?: string | null
+  /**
+   * 风景背景图地址。内联预览可给站内路径；**保存前必须换成 data URL** ——
+   * SVG 作为图片栅格化时同样取不到外链。不给则退回渐变底。
+   */
+  backgroundSrc?: string | null
 }
 
 /** XML 文本转义。昵称来自用户输入，不转义会直接把海报 SVG 弄坏。 */
@@ -143,6 +165,10 @@ export function buildInvitePosterSvg(input: PosterInput): string {
   </defs>
 
   <rect width="${width}" height="${height}" fill="url(#bg)"/>
+${input.backgroundSrc
+  ? `<image href="${escapeXml(input.backgroundSrc)}" x="0" y="0" width="${width}" height="${height}" preserveAspectRatio="xMidYMid slice"/>
+  <rect width="${width}" height="${height}" fill="#0b1220" opacity="0.45"/>`
+  : ""}
   <circle cx="${width - 60}" cy="90" r="170" fill="#ffffff" opacity="0.07"/>
   <circle cx="40" cy="${height - 40}" r="140" fill="#ffffff" opacity="0.06"/>
 

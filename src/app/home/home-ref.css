@@ -1527,11 +1527,12 @@
 
 .home-ref .calendar .days p label span i {
   display: block;
-  width: 4px;
-  height: 4px;
+  /* 2026-10-23 用户反馈：学习过的绿点太小，4px → 7px */
+  width: 7px;
+  height: 7px;
   background: transparent;
   border-radius: 50%;
-  margin: 0 auto;
+  margin: 1px auto 0;
 }
 
 .home-ref .calendar .days p label.on span {

@@ -9,6 +9,7 @@
 import { describe, it, expect } from "vitest"
 import {
   INVITE_POSTER,
+  INVITE_POSTER_BACKGROUNDS,
   INVITE_QR_EC,
   buildInvitePosterSvg,
   clipName,
@@ -118,5 +119,21 @@ describe("文本工具", () => {
     expect(posterFileName("AB12CD")).toBe("maoxueshe-invite-AB12CD.png")
     expect(posterFileName("a/b c")).toBe("maoxueshe-invite-abc.png")
     expect(posterFileName(null)).toBe("maoxueshe-invite.png")
+  })
+})
+
+describe("风景背景", () => {
+  it("内置 5 张，路径都指向 /poster", () => {
+    expect(INVITE_POSTER_BACKGROUNDS).toHaveLength(5)
+    for (const src of INVITE_POSTER_BACKGROUNDS) expect(src.startsWith("/poster/")).toBe(true)
+  })
+
+  it("传 backgroundSrc 时铺图并压暗；不传时只保留渐变底", () => {
+    const withBg = buildInvitePosterSvg({ link: LINK, backgroundSrc: "/poster/landscape-1.jpg" })
+    expect(withBg).toContain('<image href="/poster/landscape-1.jpg"')
+    // 暗色蒙版：白字/二维码在风景图上仍然可读
+    expect(withBg).toContain('opacity="0.45"')
+    const noBg = buildInvitePosterSvg({ link: LINK })
+    expect(noBg).not.toContain("<image href=")
   })
 })

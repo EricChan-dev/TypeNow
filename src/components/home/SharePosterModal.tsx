@@ -35,6 +35,7 @@ export function SharePosterModal({
   inviteCode,
   avatar,
   name,
+  background = null,
 }: {
   open: boolean
   onClose: () => void
@@ -44,6 +45,8 @@ export function SharePosterModal({
   avatar: string | null
   /** 昵称，用于「来自 X 的邀请」 */
   name: string | null
+  /** 风景背景图（站内路径或 data URL）；null 时退回渐变底 */
+  background?: string | null
 }) {
   const [copied, setCopied] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -64,8 +67,9 @@ export function SharePosterModal({
         inviterName: name,
         inviteCode,
         brandName: BRAND.nameZh,
+        backgroundSrc: background,
       }),
-    [link, avatar, name, inviteCode],
+    [link, avatar, name, inviteCode, background],
   )
 
   if (!open) return null
@@ -95,9 +99,10 @@ export function SharePosterModal({
     setSaving(true)
     try {
       // 保存前把图片换成 data URL：SVG 作为图片加载时不能取外链
-      const [avatarData, iconData] = await Promise.all([
+      const [avatarData, iconData, bgData] = await Promise.all([
         toDataUrl(avatar),
         toDataUrl("/brand/icon.png"),
+        toDataUrl(background),
       ])
       const svg = buildInvitePosterSvg({
         link: link || "https://typenow.cn",
@@ -106,6 +111,7 @@ export function SharePosterModal({
         inviterName: name,
         inviteCode,
         brandName: BRAND.nameZh,
+        backgroundSrc: bgData,
       })
       const blob = await rasterizeSvg(svg, 2)
       if (!blob) throw new Error("toBlob returned null")
