@@ -11,6 +11,7 @@
 import { describe, it, expect } from "vitest"
 import {
   eventRankOption,
+  financeDailyOption,
   funnelRateOption,
   hourlyOption,
   multiLineOption,
@@ -211,5 +212,81 @@ describe("multiLineOption", () => {
       [{ key: "v", label: "V" }],
     )
     expect(seriesOf(o)[0].data).toEqual([0, 0])
+  })
+})
+
+describe("financeDailyOption", () => {
+  const rows = [
+    // 故意乱序传入：接口按 SQL 返回，不保证顺序
+    { date: "2026-09-03", grossFen: 100_000, refundFen: 0, commissionFen: 30_000, platformFen: 70_000 },
+    { date: "2026-09-01", grossFen: 50_000, refundFen: 5_000, commissionFen: 0, platformFen: 45_000 },
+  ]
+
+  it("四条曲线：总收入/退款/佣金/平台收入", () => {
+    const o = financeDailyOption(rows)
+    expect(seriesOf(o).map((s) => s.name)).toEqual(["总收入", "退款", "佣金", "平台收入"])
+  })
+
+  it("空数据不抛错，series 仍是四条空曲线", () => {
+    const o = financeDailyOption([])
+    expect(seriesOf(o)).toHaveLength(4)
+    for (const s of seriesOf(o)) expect(s.data).toEqual([])
+    expect((o as AnyOption).xAxis).toMatchObject({ data: [] })
+  })
+
+  it("分转元：后端是整数分，图上必须是元，否则金额差 100 倍", () => {
+    const o = financeDailyOption([
+      { date: "2026-09-01", grossFen: 123_456, refundFen: 0, commissionFen: 0, platformFen: 123_456 },
+    ])
+    expect(seriesOf(o)[0].data).toEqual([1234.56])
+  })
+
+  it("中间的空白日期被补齐，不能把 09-01 和 09-03 画成相邻两天", () => {
+    const o = financeDailyOption(rows)
+    expect((o as AnyOption).xAxis).toMatchObject({
+      data: ["2026-09-01", "2026-09-02", "2026-09-03"],
+    })
+    // 09-02 没有数据 → 补 0
+    expect(seriesOf(o)[0].data).toEqual([500, 0, 1000])
+  })
+
+  it("横轴按日期升序，与传入顺序无关", () => {
+    const o = financeDailyOption(rows)
+    expect((o as AnyOption).xAxis).toMatchObject({
+      data: ["2026-09-01", "2026-09-02", "2026-09-03"],
+    })
+  })
+
+  it("不堆叠：收入和退款相加没有意义", () => {
+    for (const s of seriesOf(financeDailyOption(rows))) expect(s.stack).toBeUndefined()
+  })
+
+  it("日期不超过 30 天时不给 dataZoom（否则白占一块滑块）", () => {
+    expect((financeDailyOption(rows) as AnyOption).dataZoom).toBeUndefined()
+  })
+
+  it("超过 30 天自动挂 dataZoom", () => {
+    // 用真实日历日期生成连续 40 天（8 月只有 31 天，直接拼 08-32 会是非法日期，
+    // Date.parse 返回 NaN，补齐循环直接空转 —— 那样测的就不是 dataZoom 了）
+    const start = Date.parse("2026-07-01T00:00:00+08:00")
+    const many = Array.from({ length: 40 }, (_, i) => ({
+      date: new Date(start + i * 86_400_000).toLocaleDateString("sv-SE", {
+        timeZone: "Asia/Shanghai",
+      }),
+      grossFen: 1_000,
+      refundFen: 0,
+      commissionFen: 0,
+      platformFen: 1_000,
+    }))
+    const o = financeDailyOption(many) as AnyOption
+    expect(Array.isArray(o.dataZoom)).toBe(true)
+    expect((o.dataZoom as AnyOption[]).length).toBe(2)
+  })
+
+  it("y 轴带 ¥ 单位，且用 outerBounds 而不是 containLabel（ECharts 6 未注册后者）", () => {
+    const o = financeDailyOption(rows) as AnyOption
+    expect(o.yAxis).toMatchObject({ type: "value" })
+    expect(o.grid).toMatchObject({ outerBoundsMode: "same", outerBoundsContain: "axisLabel" })
+    expect((o.grid as AnyOption).containLabel).toBeUndefined()
   })
 })

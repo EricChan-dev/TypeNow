@@ -1,11 +1,19 @@
 import type { IResourceItem } from "@refinedev/core"
-import { DashboardOutlined, UserOutlined, FileTextOutlined, DollarOutlined, CrownOutlined, BarChartOutlined, BookOutlined, UnorderedListOutlined, UploadOutlined, LineChartOutlined, ThunderboltOutlined, MessageOutlined, SafetyCertificateOutlined, CommentOutlined, PieChartOutlined, ReadOutlined } from "@ant-design/icons"
+import { DashboardOutlined, UserOutlined, FileTextOutlined, DollarOutlined, CrownOutlined, BarChartOutlined, BookOutlined, UnorderedListOutlined, UploadOutlined, LineChartOutlined, ThunderboltOutlined, MessageOutlined, SafetyCertificateOutlined, CommentOutlined, PieChartOutlined, ReadOutlined, FundOutlined } from "@ant-design/icons"
 
 export const resources: IResourceItem[] = [
   {
     name: "dashboard",
     list: "/admin",
     meta: { label: "仪表盘", icon: <DashboardOutlined /> },
+  },
+  {
+    // 经营看板：收入/退款/佣金/平台收入/提现/订阅一屏看完。
+    // 紧跟仪表盘而不是塞进 payment-orders 旁边 —— 它和仪表盘一样是「概览」，
+    // 下面那些是单表明细；放在支付组里会被当成又一张订单报表。
+    name: "finance",
+    list: "/admin/finance",
+    meta: { label: "经营看板", icon: <FundOutlined /> },
   },
   {
     name: "courses",

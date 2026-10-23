@@ -392,3 +392,75 @@ export function aiCostDailyOption(rows: AiCostDayRow[]): EChartsCoreOption {
     ],
   }
 }
+
+export interface FinanceDayRow {
+  /** YYYY-MM-DD（上海日历日，DATE(paid_at) 直接就是） */
+  date: string
+  grossFen: number
+  refundFen: number
+  commissionFen: number
+  platformFen: number
+}
+
+/** 分 → 元（图上显示元，不显示分 —— ¥19900 与 ¥199.00 差 100 倍，太容易读错） */
+const fenToYuan = (fen: number) => Math.round(Number(fen ?? 0)) / 100
+
+/**
+ * 经营看板 · 每日收支趋势（折线，元）。
+ *
+ * 三条"现金"曲线 + 一条"结论"曲线（平台收入）：
+ *   · 收入 / 退款 / 佣金是构成，平台收入是它们的合成；
+ *   · 四条一起画，能直接看出"某天收入高但平台收入没涨"是不是佣金或退款吃掉了。
+ *
+ * 不画提现：提现是**给推广员出款**，与收入不同期（一笔佣金可能这月赚下月提），
+ * 画进同一张图会被当成"这天的成本"，属于口径污染。提现看卡片。
+ *
+ * 缺数据的日期补 0：与 aiCostDailyOption 同理，否则"只有两天有收入"会被
+ * 画成相邻两天，趋势读错。以收入为骨架补齐首尾之间的每一天 —— 退款日为负
+ * 是正常现象（退款发生但没有新收入），不能被裁剪。
+ */
+export function financeDailyOption(rows: FinanceDayRow[]): EChartsCoreOption {
+  const sorted = [...rows].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
+  const byDay = new Map(sorted.map((r) => [r.date, r]))
+
+  const days: string[] = []
+  if (sorted.length > 0) {
+    const DAY_MS = 86_400_000
+    for (
+      let t = Date.parse(`${sorted[0].date}T00:00:00+08:00`);
+      t <= Date.parse(`${sorted[sorted.length - 1].date}T00:00:00+08:00`);
+      t += DAY_MS
+    ) {
+      days.push(new Date(t).toLocaleDateString("sv-SE", { timeZone: "Asia/Shanghai" }))
+    }
+  }
+
+  const series: Array<[string, keyof FinanceDayRow, string]> = [
+    ["总收入", "grossFen", PALETTE[1]],
+    ["退款", "refundFen", PALETTE[6]],
+    ["佣金", "commissionFen", PALETTE[2]],
+    ["平台收入", "platformFen", PALETTE[0]],
+  ]
+
+  return {
+    color: series.map((s) => s[2]),
+    tooltip: {
+      trigger: "axis",
+      valueFormatter: (v: unknown) => `¥${Number(v ?? 0).toFixed(2)}`,
+    },
+    legend: { type: "scroll", top: 0 },
+    grid: { left: 8, right: 16, bottom: 8, top: 36, outerBoundsMode: "same", outerBoundsContain: "axisLabel" },
+    xAxis: { type: "category", boundaryGap: false, data: days, axisLabel: { hideOverlap: true } },
+    yAxis: { type: "value", axisLabel: { formatter: (v: number) => `¥${v}` } },
+    series: series.map(([name, key]) => ({
+      name,
+      type: "line" as const,
+      smooth: true,
+      showSymbol: false,
+      emphasis: { focus: "series" as const },
+      data: days.map((d) => fenToYuan(byDay.get(d)?.[key] as number ?? 0)),
+    })),
+    dataZoom:
+      days.length > 30 ? [{ type: "inside" }, { type: "slider", height: 18, bottom: 0 }] : undefined,
+  }
+}
