@@ -264,3 +264,69 @@ describe("退款回扣：从欠款到提现抵扣", () => {
     expect(dash).toContain("withdrawProgress(data.available, data.debt)")
   })
 })
+
+describe("提现步骤引导（静态页）", () => {
+  const guidePath = "src/app/home/partner/withdraw/guide/page.tsx"
+  const guide = fs.existsSync(path.join(ROOT, guidePath))
+    ? stripComments(read(guidePath))
+    : ""
+
+  it("页面存在，且提现页有入口（说明页必须能被找到，不是藏起来的文档）", () => {
+    expect(guide.length).toBeGreaterThan(0)
+    const page = stripComments(read("src/app/home/partner/withdraw/page.tsx"))
+    expect(page).toContain('href="/home/partner/withdraw/guide"')
+    expect(page).toContain("步骤说明")
+  })
+
+  it("是纯静态：没有 use client / 不发请求 / FAQ 用原生 details", () => {
+    // 说明页要能被收藏、转发、在"提现被拒想知道为什么"时单独打开，
+    // 所以它不能依赖客户端数据 —— 一旦带上 fetch，它就只能在有数据时才有内容。
+    expect(guide).not.toContain('"use client"')
+    expect(guide).not.toContain("fetch(")
+    expect(guide).toContain("<details")
+    expect(guide).toContain("<summary")
+  })
+
+  it("门禁与提现页一致（未登录 → 登录；非合伙人 → 推广中心）", () => {
+    // 不一致会出现「说明页能进、提现页被弹回」的割裂
+    expect(guide).toContain('redirect("/login")')
+    expect(guide).toContain("isPartner")
+    expect(guide).toContain('redirect("/home/partner")')
+  })
+
+  it("数字全部取自 lib/partner-rules 与 lib/payout/config，禁止手写", () => {
+    // 这一页的存在意义就是解释「为什么提不出来」；数字手写一次漂移就没可信度了。
+    for (const sym of [
+      "ATTRIBUTION_WINDOW_DAYS",
+      "COMMISSION_COOLING_DAYS",
+      "commissionPercent",
+      "WITHDRAW_MIN_FEN",
+      "fmtFen",
+    ]) {
+      expect(guide).toContain(sym)
+    }
+    expect(guide).toContain("withdrawLimits()")
+    // 佣金比例经 commissionPercent 渲染，正文里不许出现硬编码百分比
+    expect(guide).not.toMatch(/\d+%/)
+    // 冷静期 / 归因窗口不许写死天数
+    expect(guide).not.toMatch(/冷静期\s*\d+\s*天/)
+  })
+
+  it("四种提现状态与 WithdrawClient 的用户端口径逐一对齐", () => {
+    const client = stripComments(read("src/app/home/partner/withdraw/WithdrawClient.tsx"))
+    for (const label of ["审核中", "核对中", "已到账", "已退回"]) {
+      expect(client).toContain(`"${label}"`)
+      expect(guide).toContain(`label: "${label}"`)
+    }
+    // 出款失败对用户只说「已退回」：原始微信错误串只进管理员后台
+    expect(guide).not.toContain("failReason")
+  })
+
+  it("把三个高频客诉点在正文里说清楚", () => {
+    // ① 累计有佣金、可提现是 0（冷静期）；② 不够整笔提取（佣金整行占用）；
+    // ③ 待确认收款不到账（要在微信里点确认）
+    expect(guide).toContain("不计入「可提现余额」")
+    expect(guide).toContain("整笔占用")
+    expect(guide).toContain("确认收款")
+  })
+})

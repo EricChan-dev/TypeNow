@@ -4,7 +4,7 @@ import { users } from "@/lib/db/schema"
 import { eq } from "drizzle-orm"
 import { redirect } from "next/navigation"
 import Link from "next/link"
-import { ArrowLeft } from "lucide-react"
+import { ArrowLeft, CircleHelp } from "lucide-react"
 import WithdrawClient from "./WithdrawClient"
 
 /**
@@ -47,6 +47,16 @@ export default async function PartnerWithdrawPage() {
           >
             <ArrowLeft className="h-4 w-4" aria-hidden="true" />
             返回推广中心
+          </Link>
+          {/* 步骤说明是**独立静态页**，不是弹层：它要能被收藏/转发，
+              也要能在「提现被拒、想知道为什么」时单独打开。
+              放右上角而不是塞进正文，是因为主流程（金额 → 提现）必须保持一屏可达。 */}
+          <Link
+            href="/home/partner/withdraw/guide"
+            className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground transition-colors"
+          >
+            <CircleHelp className="h-4 w-4" aria-hidden="true" />
+            步骤说明
           </Link>
         </div>
         <div className="text-xl font-bold sm:text-2xl">申请提现</div>
