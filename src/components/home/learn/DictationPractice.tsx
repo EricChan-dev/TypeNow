@@ -3006,7 +3006,10 @@ export function DictationPractice({
           </div>
         </header>
 
-        <main className="cyber-main" id="practiceContent">
+        <main
+          className={`cyber-main${fingeringEnabled && mode === "dictation" ? " has-fingering-guide" : ""}`}
+          id="practiceContent"
+        >
           {/*
             === Layer 2.4: 触屏设备提示（PC 优先）===
 
@@ -3392,15 +3395,6 @@ export function DictationPractice({
                 })}
               </div>
 
-              {/*
-                指法键盘：输入框**下方**（见上面那句说明）。
-                保留 `mode === "dictation"` 守卫 —— 学习/拼图/口语三个分支的
-                填充物不同，键盘只服务于「自己动手敲」的听写。
-              */}
-              {fingeringEnabled && mode === "dictation" && (
-                <FingeringGuide nextChar={fingeringNextChar} errorKey={fingeringErrorKey} />
-              )}
-
               <div style={{ textAlign: "center" }}>
                 <div className={`result-message${resultMessage ? ` ${resultMessage} show` : ""}`} id="resultMessage" />
               </div>
@@ -3426,6 +3420,14 @@ export function DictationPractice({
         {status !== "complete" && (
           <footer className="cyber-footer">
             <div className="footer-stack">
+              {/*
+                指法键盘：移到底栏正上方（footer 内），不再跟在输入框后面。
+                主区同时加 .has-fingering-guide 预留高度，避免键盘盖住输入区。
+              */}
+              {fingeringEnabled && mode === "dictation" && (
+                <FingeringGuide nextChar={fingeringNextChar} errorKey={fingeringErrorKey} />
+              )}
+
               {/*
  声音频谱条：footer > .footer-stack 的**第一个子节点**。
                 基类虽然 `visibility:hidden; opacity:0`，但它仍占 30px 布局
