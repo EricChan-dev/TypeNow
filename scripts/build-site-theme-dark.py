@@ -47,6 +47,7 @@ SOURCES = [
     "courses/mode-select-modal.css",
     "store/store-market.css",
     "store/market-course-detail.css",
+    "store/store-stacking.css",
     "mobile-tuning.css",
 ]
 
@@ -59,7 +60,13 @@ BG_SUBTLE = {  # 次级底：浅灰蓝、浅灰、hover 底
 }
 TEXT_MAIN = {"#333", "#0f172a", "#1e293b", "#111827", "#111", "#000", "#0f1729"}
 TEXT_BODY = {"#3c4b5f", "#505d6f", "#475569", "#666666", "#334155", "#4b5563"}
-TEXT_MUTED = {"#64748b", "#94a3b8", "#97a5b8", "#6b7280", "#9ca3af", "#999999"}
+TEXT_MUTED = {
+    "#64748b", "#94a3b8", "#97a5b8", "#6b7280", "#9ca3af", "#999999",
+    # 2026-12 补：各页面自己调的中间灰。浅色底上是「次要文字」，深色底上偏暗到
+    # 几乎看不清，必须一起抬亮。
+    "#8591a3", "#96a4b8", "#8795a9", "#8794a3", "#728095", "#66758c",
+    "#9aa8bb", "#a1a1aa", "#898989", "#7d8794", "#66748b", "#9aa4b2",
+}
 BORDER = {
     "#e2e8f0", "#eef2f6", "#e5e7eb", "#e8e9eb", "#edf2f9", "#d1d5db",
     "#e9eef5", "#e6e8eb", "#f1f5f9", "#dbe3ec", "#dfe6ee",
@@ -111,11 +118,75 @@ def iter_rules(src: str):
 DECL = re.compile(r"(background(?:-color)?|(?<![-a-z])color|border(?:-color)?)\s*:\s*([^;]+)")
 
 
+def _rgb(hx: str):
+    """#rgb / #rrggbb / #rrggbbaa → ((r, g, b) 0..1) 或 None。"""
+    h = hx.lstrip("#").lower()
+    if len(h) == 3:
+        h = "".join(c * 2 for c in h)
+    if len(h) == 8:
+        h = h[:6]
+    if len(h) != 6:
+        return None
+    try:
+        return tuple(int(h[i : i + 2], 16) / 255 for i in (0, 2, 4))
+    except ValueError:
+        return None
+
+
+def _lum(rgb) -> float:
+    return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]
+
+
+def _sat(rgb) -> float:
+    mx, mn = max(rgb), min(rgb)
+    return 0.0 if mx == 0 else (mx - mn) / mx
+
+
+def pale_bg(hx: str) -> str | None:
+    """淡色底兜底：亮度极高又没被枚举到的背景色。
+
+    为什么需要这一层：各页面自己调的「淡色块」太多了（`#fef2f2` 红底、
+    `#ecfdf5` 绿底、`#eff4ff` 蓝底…），逐个人工登记必然漏，而漏掉的表现就是
+    深色模式里那一块**还是亮的** —— 正是用户反馈的「block 颜色没做好」。
+
+    判据是**亮度**而不是色值表：中性淡色（饱和度极低）直接给次级面；
+    有语义色相的淡色保留色相、改成 18% 半透明 —— 深底上呈细淡色块，
+    和浅色模式的观感对应。品牌强调色（蓝 #2c5af4、绿 #10b981 …）亮度低，
+    不会命中这里，深色下保持原样。
+    """
+    rgb = _rgb(hx)
+    if not rgb or _lum(rgb) < 0.86:
+        return None
+    if _sat(rgb) < 0.10:
+        return "var(--st-surface-2)"
+    r, g, b = (round(c * 255) for c in rgb)
+    return f"rgba({r}, {g}, {b}, 0.18)"
+
+
 def classify(prop: str, value: str) -> str | None:
     """返回深色替换值（CSS 表达式片段），不需要覆盖时返回 None。"""
     v = value.strip().lower()
-    if "gradient" in v or "url(" in v:
-        return None  # 渐变/图片单独处理，机械替换会毁掉渐变层次
+    if "url(" in v:
+        return None  # 图片底：换掉会露出一个纯色块，不如留着
+    if "gradient" in v:
+        # 渐变默认不碰（机械换色会毁掉层次）。但**停止点全是淡色**的渐变
+        # 在深色底上就是一块亮斑（`.vocab-stats .stat-item`、课程广场的
+        # `.modern-tip-card`、加载骨架…）。这类整条换成深色版本：
+        # 中性色 → 次级面；带色相 → 保留色相的 18% 半透明。
+        stops = [_rgb(h) for h in re.findall(r"#[0-9a-f]{3,8}\b", v)]
+        stops = [c for c in stops if c]
+        # 判据用**平均值**而不是「每个停止点都极亮」：`#e0e7ff → #c7d2fe`
+        # 这种淡靛渐变里有一段亮度只有 0.68，但它整体仍是浅色块，深色下
+        # 必须换掉。下限 0.35 是为了放过「白 → 品牌色」这类真正需要保留
+        # 品牌色的渐变。
+        lums = [_lum(c) for c in stops]
+        if not stops or sum(lums) / len(lums) < 0.62 or min(lums) < 0.35:
+            return None
+        if all(_sat(c) < 0.12 for c in stops):
+            return "var(--st-surface-2)"
+        hue = max(stops, key=_sat)
+        r, g, b = (round(c * 255) for c in hue)
+        return f"rgba({r}, {g}, {b}, 0.18)"
     hexes = re.findall(r"#[0-9a-f]{3,8}\b", v)
     if not hexes and v != "white":
         return None
@@ -126,7 +197,7 @@ def classify(prop: str, value: str) -> str | None:
                 return "var(--st-surface)"
             if hx in BG_SUBTLE:
                 return "var(--st-surface-2)"
-            return None
+            return pale_bg(hx)
         if propname == "color":
             if hx in TEXT_MAIN:
                 return "var(--st-text)"
@@ -158,6 +229,114 @@ def classify(prop: str, value: str) -> str | None:
         if got:
             return got
     return None
+
+
+# ── Tailwind 硬编码调色板 ────────────────────────────────────────────────
+#
+# 生成器只能扫样式表，但站内还有一批**组件里直接写的 utility**：
+# `bg-white`、`bg-slate-50`、`text-slate-500`、`border-slate-100`，以及
+# `bg-[#f8fafc]` 这类任意值。它们编译成单类选择器 (0,1,0)，深色层不去盖
+# 就会在深色页面里留一块亮底 —— 用户说的「home 的 block 颜色 / 课程广场的
+# 卡片背景」有一半出自这里。
+TW_PALETTE = {
+    "bg-white": ("background-color", "var(--st-surface)"),
+    "bg-slate-50": ("background-color", "var(--st-surface-2)"),
+    "bg-slate-100": ("background-color", "var(--st-surface-2)"),
+    "bg-slate-200": ("background-color", "var(--st-surface-3)"),
+    "bg-gray-50": ("background-color", "var(--st-surface-2)"),
+    "bg-gray-100": ("background-color", "var(--st-surface-2)"),
+    "bg-gray-200": ("background-color", "var(--st-surface-3)"),
+    "bg-zinc-50": ("background-color", "var(--st-surface-2)"),
+    "bg-zinc-100": ("background-color", "var(--st-surface-2)"),
+    "text-slate-900": ("color", "var(--st-text)"),
+    "text-slate-800": ("color", "var(--st-text)"),
+    "text-slate-700": ("color", "var(--st-text-2)"),
+    "text-slate-600": ("color", "var(--st-text-2)"),
+    "text-slate-500": ("color", "var(--st-text-3)"),
+    "text-slate-400": ("color", "var(--st-text-3)"),
+    "text-gray-900": ("color", "var(--st-text)"),
+    "text-gray-800": ("color", "var(--st-text)"),
+    "text-gray-500": ("color", "var(--st-text-3)"),
+    "text-gray-400": ("color", "var(--st-text-3)"),
+    "border-slate-100": ("border-color", "var(--st-border)"),
+    "border-slate-200": ("border-color", "var(--st-border)"),
+    "border-gray-100": ("border-color", "var(--st-border)"),
+    "border-gray-200": ("border-color", "var(--st-border)"),
+    "divide-slate-100": ("border-color", "var(--st-border)"),
+    "divide-slate-200": ("border-color", "var(--st-border)"),
+}
+
+TSX_ROOTS = ["src/app/home", "src/components/home"]
+# `bg-[#f8fafc]` / `text-[#1e293b]` / `border-[#edf1f5]` —— 组件里的任意值 utility
+ARB = re.compile(r"(bg|text|border)-\[#([0-9a-fA-F]{3,8})\]")
+
+
+def _css_escape(util: str) -> str:
+    """`bg-[#f8fafc]` → `bg-\\[\\#f8fafc\\]`（CSS 选择器里必须转义）。"""
+    out = []
+    for ch in util:
+        if ch in "[]#:/.%":
+            out.append("\\" + ch)
+        else:
+            out.append(ch)
+    return "".join(out)
+
+
+def arb_utility(util: str) -> str | None:
+    """把任意值 utility 判成深色声明，判不出来返回 None。"""
+    m = ARB.fullmatch(util)
+    if not m:
+        return None
+    role, hx = m.group(1), "#" + m.group(2)
+    rgb = _rgb(hx)
+    if not rgb:
+        return None
+    lum = _lum(rgb)
+    if role == "bg":
+        return ("background-color", pale_bg(hx)) if pale_bg(hx) else None
+    if role == "border":
+        return ("border-color", "var(--st-border)") if lum >= 0.82 else None
+    # text：深字才需要抬亮；品牌强调色（lum 中等、饱和度高）保持原样
+    if lum <= 0.16:
+        return ("color", "var(--st-text)")
+    if lum <= 0.34 and _sat(rgb) < 0.4:
+        return ("color", "var(--st-text-2)")
+    return None
+
+
+def build_tw() -> str:
+    """Tailwind utility 覆盖：固定调色板 + 扫描 tsx 任意值。"""
+    found: dict[str, tuple[str, str]] = dict(TW_PALETTE)
+    scanned = 0
+    for rel in TSX_ROOTS:
+        for f in (ROOT / rel).rglob("*.tsx"):
+            if "node_modules" in f.parts:
+                continue
+            scanned += 1
+            for util in set(re.findall(r"[a-z-]+-\[#[0-9a-fA-F]{3,8}\]", f.read_text())):
+                got = arb_utility(util)
+                if got:
+                    found[util] = got
+            # 固定的调色板类只要出现在 tsx 里就说明真的在用
+    lines = []
+    for util in sorted(found):
+        prop, value = found[util]
+        lines.append(
+            f'html[data-site-theme="dark"] .{_css_escape(util)} {{ {prop}: {value}; }}'
+        )
+    print(f"  · Tailwind utility：{len(lines)} 条（扫描 {scanned} 个 tsx）")
+    if not lines:
+        return ""
+    return (
+        "/* ── 五、Tailwind utility（组件里直接写的硬编码颜色） ─────────────────\n"
+        " *\n"
+        " * 生成器扫样式表时看不到这些：`bg-white`、`bg-slate-50`、"
+        "`text-slate-500`、\n"
+        " * `bg-[#f8fafc]` 都在 tsx 的 className 里。它们编译成单类选择器，\n"
+        " * 深色层不盖就留一块亮底 —— 「home 的 block / 课程广场的卡片」就是它。\n"
+        " * 判据与样式表那一层一致：淡色底走 pale_bg，深字抬亮，品牌色不动。\n"
+        " */\n" + "\n".join(lines) + "\n"
+    )
 
 
 def build() -> str:
@@ -328,7 +507,7 @@ html[data-site-theme="dark"] body {{
 /* ── 以下为按浅色声明机械生成的逐条覆盖 ─────────────────────────────── */
 
 '''
-    return header + "\n\n".join(chunks) + "\n"
+    return header + "\n\n".join(chunks) + "\n" + build_tw() + "\n"
 
 
 if __name__ == "__main__":
