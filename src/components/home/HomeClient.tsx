@@ -19,7 +19,6 @@ import { ArchivePanel } from "@/components/home/ArchiveClient"
 import { CheckInRulesModal } from "@/components/home/CheckInRulesModal"
 import { GlobalSettingsModal } from "@/components/home/GlobalSettingsModal"
 import { PaymentSuccessModal } from "@/components/payment/PaymentSuccessModal"
-import { ContactModal } from "@/components/auth/ContactModal"
 import { FeedbackModal } from "@/components/home/FeedbackModal"
 import { AddToDesktopModal } from "@/components/home/AddToDesktopModal"
 import { MembershipInfoModal } from "@/components/home/MembershipInfoModal"
@@ -237,11 +236,9 @@ function StudyCalendar({
 // ─── 区块：客户服务与支持（.cs-banner-compact）───────
 
 function CsBanner({
-  onContact,
   onFeedback,
   onInstall,
 }: {
-  onContact: () => void
   onFeedback: () => void
   onInstall: () => void
 }) {
@@ -263,10 +260,6 @@ function CsBanner({
         <button type="button" className="cs-btn support-btn" onClick={onInstall}>
           <MonitorSmartphone />
           添加到桌面
-        </button>
-        <button type="button" className="cs-btn support-btn" onClick={onContact}>
-          <MessageCircle />
-          在线客服
         </button>
         {/* m01380：建议反馈 —— 复用 FeedbackModal（与侧栏/用户菜单同一组件、同一
             /api/feedback 接口），入口按用户要求落进「客户服务与支持」区块。 */}
@@ -727,7 +720,6 @@ export function HomeClient() {
   const [checkInGoal, setCheckInGoal] = useState(CHECK_IN_GOAL_DEFAULT)
   const [checkInRulesOpen, setCheckInRulesOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const [contactOpen, setContactOpen] = useState(false)
   const [feedbackOpen, setFeedbackOpen] = useState(false)
   const [installOpen, setInstallOpen] = useState(false)
   const [memberInfoOpen, setMemberInfoOpen] = useState(false)
@@ -912,7 +904,7 @@ export function HomeClient() {
 
           {/* 1. 客户服务与支持 */}
           <div className="anim-card">
-            <CsBanner onContact={() => setContactOpen(true)} onFeedback={() => setFeedbackOpen(true)} onInstall={() => setInstallOpen(true)} />
+            <CsBanner onFeedback={() => setFeedbackOpen(true)} onInstall={() => setInstallOpen(true)} />
           </div>
 
  {/* 2. 会员状态卡片（含日签按钮：签到是我方业务，折进最贴近的位置） */}
@@ -1168,7 +1160,6 @@ export function HomeClient() {
         initialGoal={checkInGoal}
         onSaved={(g) => setCheckInGoal(g)}
       />
-      <ContactModal open={contactOpen} onClose={() => setContactOpen(false)} />
       <FeedbackModal open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
       <AddToDesktopModal open={installOpen} onClose={() => setInstallOpen(false)} />
       <MembershipInfoModal open={memberInfoOpen} onClose={() => setMemberInfoOpen(false)} />

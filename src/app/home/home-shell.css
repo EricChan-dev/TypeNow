@@ -1117,3 +1117,19 @@
     height: 16px;
   }
 }
+
+/* ── 2026-10-23 侧栏用户区微调 ────────────────────────────────────────────── */
+/* 头像与右侧「名字 / 版本 / 金币」三行之间留出距离（原来只有 8px，贴在一起）。 */
+.home-ref-shell .ref-avatar-wrap {
+    margin: 0 14px 0 8px;
+}
+.home-ref-shell .ref-userinfo-text {
+    width: calc(100% - 52px);
+}
+/* 皇冠角标改为在头像正上方水平居中，不再挂在右上角。 */
+.tier-avatar-crown {
+    top: -7px;
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+}

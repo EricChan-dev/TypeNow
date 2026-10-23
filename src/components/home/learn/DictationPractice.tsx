@@ -411,12 +411,6 @@ export function DictationPractice({
   const [favorited, setFavorited] = useState(false)
   const [favoriteBusy, setFavoriteBusy] = useState(false)
 
-  /**
-   * 移动端提交按钮可见性不走 CSS 媒体查询。初始 false，挂载后再按客户端特征纠正 ——
-   * 服务端渲染时拿不到 `matchMedia`，直接用它会在 hydration 时产生不一致。
-   */
-  const [isMobile, setIsMobile] = useState(false)
-
   // ── 输入槽状态 ──────────────────────────────────────────────────────────────
   const [slots, setSlots] = useState<SlotInput[]>([])
   const [baseWidths, setBaseWidths] = useState<number[]>([])
@@ -890,21 +884,6 @@ export function DictationPractice({
     setBaseWidths(widths)
     setSlotWidths(widths)
   }, [personalization, tokens])
-
- // 移动端判定：没有服务端注入的 `isMobile` 可读，我们只能在
-  // 客户端按指针能力推断。用 `pointer: coarse` + 视口宽而不是单看 UA ——
-  // 桌面浏览器的移动端模拟器（DevTools 设备模式）也会给 coarse，这正是我们要的。
-  useEffect(() => {
-    const mq = window.matchMedia("(pointer: coarse)")
-    const sync = () => setIsMobile(mq.matches || window.innerWidth <= 768)
-    sync()
-    mq.addEventListener("change", sync)
-    window.addEventListener("resize", sync)
-    return () => {
-      mq.removeEventListener("change", sync)
-      window.removeEventListener("resize", sync)
-    }
-  }, [])
 
   // 卸载时清掉隐藏测量节点，避免多次进出练习页在 DOM 里累积
   useEffect(() => () => disposeMeasureElements(), [])
@@ -2536,6 +2515,7 @@ export function DictationPractice({
               onClick={goBack}
             >
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><polyline points="16 17 21 12 16 7" /><line x1="21" y1="12" x2="9" y2="12" /></svg>
+              <span className="btn-abort-text">退出</span>
             </button>
             <div className="header-course-info">
               <span className="course-name">{courseTitle || BRAND.nameZh}</span>
@@ -3009,7 +2989,7 @@ export function DictationPractice({
                   role="switch"
                   aria-checked={fingeringEnabled}
                   data-on={fingeringEnabled}
-                  title={fingeringEnabled ? "关闭指法键盘" : "开启指法键盘"}
+                  title={fingeringEnabled ? "隐藏键盘指法" : "显示键盘指法"}
                   onClick={() => {
                     const next = !fingeringEnabled
                     setFingeringEnabled(next)
@@ -3019,7 +2999,7 @@ export function DictationPractice({
                   <span className="header-fingering-switch-track" aria-hidden="true">
                     <span className="header-fingering-switch-thumb" />
                   </span>
-                  <span className="header-fingering-switch-label">指法</span>
+                  <span className="header-fingering-switch-label">显示键盘指法</span>
                 </button>
               )}
             </div>
@@ -3600,32 +3580,30 @@ export function DictationPractice({
                 />
 
                 {/*
- 移动端听写提交按钮。可见性由
-                  `practiceIsMobileDevice && mode === 'dictation' && !isInAnswerReviewMode`
-                  决定，桌面端恒为 `display:none`（由 `.mobile-submit-btn` 的
-                  默认样式保证）。这里同样只在 `isMobile` 时加 `is-visible`。
+                  听写确认按钮（原「移动端提交键」）。2026-10-23 起桌面端也常显：
+                  只由 `mode === 'dictation' && status === 'input'` 决定，
+                  不再依赖 isMobile —— 用户要求底栏能直接看到 Enter 确认。
                 */}
                 <button
                   type="button"
                   id="submitAnswerBtn"
-                  className={`dock-btn mobile-submit-btn${isMobile && mode === "dictation" && status === "input" ? " is-visible" : ""}`}
-                  aria-label="提交答案"
-                  aria-hidden={!(isMobile && mode === "dictation" && status === "input")}
-                  disabled={!(isMobile && mode === "dictation" && status === "input")}
                   /*
- 提交时按
-                    `isInFragmentPractice` 分叉：分段走 `checkFragmentAnswer`，
-                    整句走 `checkAnswer`。
+                    2026-10-23 用户要求：底栏要有可见的「Enter 确认」按钮，
+                    不再只给移动端。听写输入态出现，点了等价于按 Enter 提交
+                    （分段练习走 checkFragmentAnswer，整句走 checkAnswer）。
                   */
+                  className={`dock-btn btn-main submit-dock-btn${mode === "dictation" && status === "input" ? " is-visible" : ""}`}
+                  aria-label="确认答案"
+                  aria-hidden={!(mode === "dictation" && status === "input")}
+                  disabled={!(mode === "dictation" && status === "input")}
                   onClick={() => {
                     if (inFragmentPractice) checkFragmentAnswer()
                     else void checkAnswer()
                   }}
                 >
                   <span className="dock-ico"><IconCheck /></span>
-                  {/* 复用 .dock-label：窄屏「只展示图标」时文字与键位一起收起，
-                      提交键靠实心底色和别的图标键区分开。 */}
-                  <span className="dock-label">提交</span>
+                  <span className="dock-label">确认</span>
+                  <span className="dock-kbd">Enter</span>
                 </button>
 
                 <button
