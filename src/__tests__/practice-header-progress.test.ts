@@ -202,7 +202,7 @@ describe("三层顶栏 + 常显快捷键（practice-ui-tuning 覆盖层）", () 
     expect(btn).toContain("background: rgba(255, 255, 255, 0.07);")
     expect(btn).toContain("border: 1px solid rgba(255, 255, 255, 0.09);")
     expect(btn).toContain("border-radius: 5px;")
-    expect(btn).toContain("height: 42px;")
+    expect(btn).toContain("height: 36px;")
     expect(btn).toContain("flex-wrap: nowrap;")
     expect(tuning).not.toContain("min-width: 54px")
 
