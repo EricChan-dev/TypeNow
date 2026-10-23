@@ -149,9 +149,12 @@ export function RefSidebar({
         {NAV_GROUPS.map((group, gi) => (
           <ul key={gi}>
             {group.map((item) => {
+              // 前缀匹配必须带边界（key + "/"）：否则 /home/partner-recruit
+              // 会让「推广中心」(/home/partner) 也一起高亮。
+              // /home 特判保持：首页只精确匹配，不吃掉所有 /home/* 子页。
               const isActive =
                 pathname === item.key ||
-                (item.key !== "/home" && pathname.startsWith(item.key))
+                (item.key !== "/home" && pathname.startsWith(`${item.key}/`))
               return (
                 <li key={item.key} className={cn(isActive && "is-active")}>
                   <button

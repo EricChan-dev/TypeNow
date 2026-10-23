@@ -144,4 +144,20 @@ describe("侧边栏排布（重排后：6 组，按一天的使用动线）", ()
     )
     expect(flatKeys[flatKeys.length - 1]).toBe("/home/membership")
   })
+
+  it("⑤ 账户与增长：会员中心 → 合伙人招募 → 推广中心（招募页始终展示计划介绍）", () => {
+    // 2026-10-23 用户要求：侧边栏新增「合伙人招募」，无论是否已开通合伙人，
+    // 都能看到计划介绍；「推广中心」保留身份分流（未开通=介绍 / 已开通=工作台）。
+    const growth = NAV_GROUPS.find((g) => g.some((i) => i.key === "/home/partner"))
+    expect(growth?.map((i) => i.key)).toEqual([
+      "/home/membership",
+      "/home/partner-recruit",
+      "/home/partner",
+    ])
+    // 招募页是独立路由（不与 /home/partner 共用），不走身份分流：
+    // 服务端查 is_partner 后传给 PartnerJoin，已开通时隐藏购买 CTA
+    expect(has("src/app/home/partner-recruit/page.tsx")).toBe(true)
+    const recruit = stripComments(read("src/app/home/partner-recruit/page.tsx"))
+    expect(recruit).toContain("alreadyPartner={isPartner}")
+  })
 })

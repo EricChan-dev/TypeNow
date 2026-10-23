@@ -275,10 +275,31 @@ const faqs = [
  * 不出现「零风险」「躺赚」「月入过万」「团队」「下线」等词
  * （禁用词清单见 docs/distribution-compliance.md 第七节）。
  * 护栏单测：src/__tests__/membership-benefits.test.ts 与 promotion-materials.test.ts。
+ *
+ * ── 2026-10-23：新增 alreadyPartner 入参 ────────────────────────────────────
+ * 本页现在有两个入口：/home/partner（推广中心，未开通时渲染本页）与
+ * /home/partner-recruit（侧边栏「合伙人招募」，无论身份始终渲染本页）。
+ * alreadyPartner=true（招募页传入，服务端查 is_partner）时：隐藏三处购买 CTA，
+ * 顶部给一条「你已是合伙人 → 推广中心」的回路，避免重复下单 ¥699。
  */
-export default function PartnerJoin() {
+export default function PartnerJoin({ alreadyPartner = false }: { alreadyPartner?: boolean }) {
   return (
     <div className="partner-wrap">
+        {/* 已是合伙人（从「合伙人招募」进来）：不重复展示购买入口，给直达工作台的回路 */}
+        {alreadyPartner && (
+          <div className="flex items-center gap-3 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 mx-4 mt-4">
+            <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-400" aria-hidden />
+            <p className="text-sm leading-relaxed text-emerald-200/90">
+              你已经是合伙人 —— 推广素材、佣金与提现都在「推广中心」。本页是计划介绍，供回顾规则。
+            </p>
+            <Link
+              href="/home/partner"
+              className="ml-auto shrink-0 rounded-xl bg-emerald-400 px-4 py-2 text-sm font-medium text-black hover:bg-emerald-300 transition-colors whitespace-nowrap"
+            >
+              前往推广中心
+            </Link>
+          </div>
+        )}
         {/* ── Hero ─────────────────────────────────────────────────────────── */}
         <div className="hero-banner">
           <div className="content">
@@ -301,12 +322,14 @@ export default function PartnerJoin() {
                 </div>
               ))}
             </div>
-            <div className="hero-actions">
-              <PartnerCheckoutButton className="btn-hero">
-                <Zap />
-                立即开通合伙人版
-              </PartnerCheckoutButton>
-            </div>
+            {!alreadyPartner && (
+              <div className="hero-actions">
+                <PartnerCheckoutButton className="btn-hero">
+                  <Zap />
+                  立即开通合伙人版
+                </PartnerCheckoutButton>
+              </div>
+            )}
           </div>
         </div>
 
@@ -570,9 +593,11 @@ export default function PartnerJoin() {
                 </div>
                 <p className="cta-price-sub">/ 终身权益 + 推广资格</p>
                 <div className="cta-divider" />
-                <PartnerCheckoutButton className="cta-join-btn">
-                  马上加入
-                </PartnerCheckoutButton>
+                {!alreadyPartner && (
+                  <PartnerCheckoutButton className="cta-join-btn">
+                    马上加入
+                  </PartnerCheckoutButton>
+                )}
                 <p className="cta-note">
                   <Zap />
                   标准价 {standardText}，首期优惠价以实际成交为准
@@ -611,10 +636,12 @@ export default function PartnerJoin() {
 
         {/* ── 底部 CTA ─────────────────────────────────────────────────────── */}
         <div className="bottom-cta">
-          <PartnerCheckoutButton className="btn-massive">
-            <Rocket />
-            前往获取我的合伙人资格
-          </PartnerCheckoutButton>
+          {!alreadyPartner && (
+            <PartnerCheckoutButton className="btn-massive">
+              <Rocket />
+              前往获取我的合伙人资格
+            </PartnerCheckoutButton>
+          )}
           <p>
             {priceText} 开通合伙人版，在分享真实学习体验的同时获得相应权益与合作支持。
             开通即视为已阅读并同意{" "}

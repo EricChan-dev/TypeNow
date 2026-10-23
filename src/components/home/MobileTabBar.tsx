@@ -106,8 +106,10 @@ export function MobileTabBar({ serverUser }: { serverUser: ServerUser | null }) 
     window.location.href = "/"
   }
 
+  // 前缀匹配带边界（key + "/"）：避免 /home/partner-recruit 高亮「推广中心」；
+  // 子页（如 /home/partner/withdraw）仍正确归入「推广中心」
   function isActive(key: string) {
-    return pathname === key || (key !== "/home" && pathname.startsWith(key))
+    return pathname === key || (key !== "/home" && pathname.startsWith(`${key}/`))
   }
 
   return (
