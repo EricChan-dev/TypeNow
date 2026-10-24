@@ -13,6 +13,8 @@ import { eq, and, lte, gt, desc, ne, isNotNull, inArray, sql, count as sqlCount,
 import { randomInt, randomUUID } from "crypto"
 import { CommissionWriteError, classifyCommissionWriteError } from "@/lib/commission-safety"
 import { pushNotice } from "@/lib/notices"
+import { notifyCommissionSettled } from "@/lib/oa-notify"
+import { findPlan } from "@/lib/pricing"
 // 时长与价格的唯一事实源都在 lib/pricing —— 加一档只改那里一处。
 // 此前时长映射写在本文件、价格写在 lib/wechat-pay，加档要改两处、很容易漏。
 import { planDurationDays, type PlanKey } from "@/lib/pricing"
@@ -278,6 +280,11 @@ async function triggerCommission(
       body: `${COMMISSION_TYPE_LABELS[isFirst ? "first" : "renewal"]} · 订单 ${(orderAmount / 100).toFixed(2)} 元 → 佣金 ${(commissionAmount / 100).toFixed(2)} 元，${COMMISSION_SETTLEMENT_NOTE}。`,
       link: "/home/partner",
       smsMoney: { type: "推广佣金已入账", amountFen: commissionAmount },
+    })
+    await notifyCommissionSettled(partner.id, {
+      amountFen: commissionAmount,
+      typeLabel: COMMISSION_TYPE_LABELS[isFirst ? "first" : "renewal"],
+      product: findPlan(plan)?.label ?? plan,
     })
   } catch (err) {
     // 撞唯一键 idx_pc_order_id = 这一单已经结算过（微信重试回调必然走到），

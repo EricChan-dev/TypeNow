@@ -112,12 +112,14 @@ export const LIFECYCLE_SCENARIOS: readonly LifecycleScenario[] = [
   },
   {
     key: "trial_expired_1d",
-    label: "体验会员已到期",
+    label: "体验会员已到期（48h 内跟进）",
     priority: "P0",
     tiers: ["trial"],
-    channels: ["template"],
+    // 到期后 48h 内再推一次客服消息：这批人领过体验却没续费，
+    // 是最值得再拉一把的；客服消息只在 48h 会话窗口内能发，发不出去由微信侧拒绝。
+    channels: ["template", "customer_service"],
     expiryKind: true,
-    window: { from: 0, to: 36 },
+    window: { from: 0, to: 48 },
     templateIdEnv: "WECHAT_TEMPLATE_TRIAL_EXPIRED",
   },
 
@@ -129,7 +131,9 @@ export const LIFECYCLE_SCENARIOS: readonly LifecycleScenario[] = [
     label: "月卡即将到期（前 3 天）",
     priority: "P0",
     tiers: ["monthly", "quarterly"],
-    channels: ["template"],
+    // 月/季卡也要短信：它们占续费收入的大头，到期前 3 天/1 天各一条；
+    // 模板消息未配置时短信就是唯一能真正送达的渠道。
+    channels: ["template", "sms"],
     expiryKind: true,
     window: { from: -72, to: -24 },
     templateIdEnv: "WECHAT_TEMPLATE_MONTHLY_EXPIRING",
@@ -139,7 +143,7 @@ export const LIFECYCLE_SCENARIOS: readonly LifecycleScenario[] = [
     label: "月卡即将到期（前 1 天）",
     priority: "P0",
     tiers: ["monthly", "quarterly"],
-    channels: ["template"],
+    channels: ["template", "sms"],
     expiryKind: true,
     window: { from: -24, to: 0 },
     templateIdEnv: "WECHAT_TEMPLATE_MONTHLY_EXPIRING",

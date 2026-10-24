@@ -3,6 +3,7 @@ import { db } from "@/lib/db"
 import { partnerCommissions, partnerDebts, users, withdrawalRequests } from "@/lib/db/schema"
 import { pushNotice } from "@/lib/notices"
 import { sendOATemplateMessage } from "@/lib/wechat"
+import { getOAOpenid, notifyWithdrawPaid } from "@/lib/oa-notify"
 import { fmtFen } from "@/lib/partner-rules"
 import {
   AWAITING_USER_CONFIRM_NOTICE,
@@ -23,11 +24,12 @@ import {
 /**
  * 单笔提现的出款执行（**服务端专用**）。
  *
- * 为什么单独抽一个模块：出款有两个触发点 ——
- *   · `/api/internal/payout-batch`（cron 兜底，T+1 扫一遍所有已审核的 pending 单）
+ * 为什么单独抽一个模块：出款有三个触发点 ——
+ *   · `/api/partner/withdraw`（额度内自动审核通过时**当场发起**，即日结）
  *   · `/api/admin/withdrawals/[id]/decision`（管理员点「审核通过」时当场发起转账）
- * 两条路径必须**完全同一套判定与回滚**。以前这段逻辑只写在 batch 里，管理员审核
- * 之后要等最多一天才轮到 cron；要"审核即打款"就得让决策路由也调它，而复制一份
+ *   · `/api/internal/payout-batch`（cron 兜底，每小时扫一遍所有已审核未出款的单）
+ * 三条路径必须**完全同一套判定与回滚**。以前这段逻辑只写在 batch 里，管理员审核
+ * 之后要等最多一天才轮到 cron；要"申请/审核即打款"就得让两个入口也调它，而复制一份
  * 资金逻辑是最容易出双写事故的做法，所以抽到这里。
  *
  * 状态机（新版商家转账是「用户确认收款」模式，钱不会秒到）：
@@ -119,8 +121,6 @@ export async function notifyFailed(partnerId: string, amount: number) {
   }).catch((e) => console.error("[payout] 失败通知发送失败:", e))
 }
 
-const WITHDRAW_PAID_TEMPLATE_ID = "j6sGztv7HT5lTTA_1aHwe2O9tVXwKNviSbROvS_FfEg"
-
 /**
  * 「提现审核通知」模板（模板编号 42935，推广奖励提现场景）。
  *
@@ -141,25 +141,6 @@ function siteUrl(): string {
 }
 
 /**
- * 取「能收公众号模板消息」的 openid。
- *
- * 模板消息只能用公众号 appid 下的 openid；登录可能来自另一个 appid
- * （users.wechat_openid_appid 会记录来源），跨 appid 发必然 40003/43004。
- */
-async function oaOpenid(partnerId: string): Promise<string | null> {
-  if (!db) return null
-  const oaAppId = process.env.WECHAT_OA_APP_ID
-  if (!oaAppId) return null
-  const [user] = await db
-    .select({ openid: users.wechatOpenid, appId: users.wechatOpenidAppId })
-    .from(users)
-    .where(eq(users.id, partnerId))
-    .limit(1)
-  if (!user?.openid || user.appId !== oaAppId) return null
-  return user.openid
-}
-
-/**
  * 转账进入「待用户确认收款」时，推一条公众号模板消息。
  *
  * 为什么需要：只靠站内黄条，用户必须自己想起来打开推广中心；点模板消息可以直接
@@ -171,7 +152,7 @@ export async function notifyAwaitingConfirm(
   amount: number,
   outBillNo: string,
 ): Promise<void> {
-  const openid = await oaOpenid(partnerId)
+  const openid = await getOAOpenid(partnerId)
   if (!openid) return
   await sendOATemplateMessage(
     openid,
@@ -184,7 +165,7 @@ export async function notifyAwaitingConfirm(
   ).catch((e) => console.error("[payout] 待确认收款模板消息发送失败:", e))
 }
 
-export async function notifyPaid(partnerId: string, amount: number) {
+export async function notifyPaid(partnerId: string, amount: number, billNo = "") {
   const body = `${fmtFen(amount)} 已转入你的微信零钱，可在微信中提现至银行卡。`
   await pushNotice({
     userId: partnerId,
@@ -195,16 +176,9 @@ export async function notifyPaid(partnerId: string, amount: number) {
     smsMoney: { type: "提现已到账", amountFen: amount },
   }).catch((e) => console.error("[payout] 到账通知失败:", e))
 
-  // 仅接入已提供的「提现成功」模板；发送失败不影响出款结果。
-  const openid = await oaOpenid(partnerId)
-  if (openid) {
-    await sendOATemplateMessage(openid, WITHDRAW_PAID_TEMPLATE_ID, {
-      first: "提现成功通知",
-      keyword1: fmtFen(amount),
-      keyword2: "微信支付",
-      remark: "款项已到账，请在微信中查看。",
-    }, `${siteUrl()}/home/partner`).catch((e) => console.error("[payout] 微信提现成功模板发送失败:", e))
-  }
+  // 提现成功模板：字段按公众号后台实际模板（amount1 / time7 /
+  // character_string5 / thing8），此前发的 first/keyword1 会因字段不匹配失败。
+  await notifyWithdrawPaid(partnerId, amount, billNo)
 }
 
 /**
@@ -253,7 +227,7 @@ export async function executePendingWithdrawal(row: PendingWithdrawalRow): Promi
           completedAt: new Date(),
         })
         .where(eq(withdrawalRequests.id, row.id))
-      await notifyPaid(row.partnerId, row.amount)
+      await notifyPaid(row.partnerId, row.amount, outBillNo)
       return { result: "paid", state: bill.state }
     }
 
@@ -307,7 +281,7 @@ export async function executePendingWithdrawal(row: PendingWithdrawalRow): Promi
     // 不该让用户看到 WeChat 的原始报错，更不该让他「重新申请」一遍。
     // 佣金保持占用、欠款保持抵扣；运营修复后有两条重试路径：
     //   · 管理员在后台对这条 pending 单重新点「通过审核」（原单号重发）；
-    //   · 10:30 的批量任务会再扫一遍「已审核未出款」的 pending 单。
+    //   · 每小时 :07 的批量任务会再扫一遍「已审核未出款」的 pending 单。
     // 失败原因只落在 fail_reason 给后台看，不进任何用户通知。
     await db
       .update(withdrawalRequests)

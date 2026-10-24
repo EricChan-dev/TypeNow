@@ -6,6 +6,7 @@ import { eq } from "drizzle-orm"
 import { getOAGlobalAccessToken } from "@/lib/wechat"
 import { checkRateLimit } from "@/lib/rate-limit"
 import { isFeedbackCategory, isFeedbackSource } from "@/lib/feedback"
+import { notifyFeedbackAccepted } from "@/lib/oa-notify"
 
 const CATEGORY_LABELS: Record<string, string> = {
   bug: "🐛 Bug 反馈",
@@ -55,6 +56,9 @@ export async function POST(request: Request) {
     content: content.trim(),
     source: validSource,
   })
+
+  // 公众号模板：已受理（service notification，不是营销）。失败只记日志。
+  await notifyFeedbackAccepted(session.userId, "问题反馈")
 
   const adminOpenid = process.env.WECHAT_FEEDBACK_ADMIN_OPENID
   if (adminOpenid) {

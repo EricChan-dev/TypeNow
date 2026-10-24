@@ -129,8 +129,13 @@ describe("computeDueExpiryScenarios · 什么时候该发", () => {
     expect(due.map((s) => s.key)).toEqual(["trial_expired_1d"])
   })
 
-  it("体验会员到期后 40 小时 → 不命中（已过挽回窗口，不再打扰）", () => {
+  it("体验会员到期后 40 小时 → 仍命中（48h 挽回窗口内）", () => {
     const due = computeDueExpiryScenarios({ now: at(40), expiry: base, tier: "trial" })
+    expect(due.map((s) => s.key)).toEqual(["trial_expired_1d"])
+  })
+
+  it("体验会员到期后 49 小时 → 不命中（已过挽回窗口，不再打扰）", () => {
+    const due = computeDueExpiryScenarios({ now: at(49), expiry: base, tier: "trial" })
     expect(due).toEqual([])
   })
 

@@ -5,6 +5,8 @@ import { partnerCommissions, partnerDebts, withdrawalRequests } from "@/lib/db/s
 import { requireAdmin } from "@/lib/admin-auth"
 import { affectedRows } from "@/lib/db/affected-rows"
 import { pushNotice } from "@/lib/notices"
+import { notifyWithdrawFailed } from "@/lib/oa-notify"
+import { notifyPaid } from "@/lib/payout/execute"
 import { fmtFen } from "@/lib/partner-rules"
 import {
   canDispose,
@@ -183,6 +185,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         link: "/home/partner",
       })
     }
+    await notifyPaid(row.partnerId, row.amount, full?.outBillNo ?? row.id)
   } else {
     await pushNotice({
       userId: row.partnerId,
@@ -191,6 +194,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       body: `${fmtFen(row.amount)} 未打款，可提现余额已退回，可稍后重新申请。`,
       link: "/home/partner",
     })
+    await notifyWithdrawFailed(row.partnerId, row.amount, full?.outBillNo ?? row.id)
   }
 
   return NextResponse.json({ data: full })

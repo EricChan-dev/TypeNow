@@ -7,6 +7,8 @@ import { db } from "@/lib/db"
 import { paymentOrders, paymentRefunds } from "@/lib/db/schema"
 import { eq, and } from "drizzle-orm"
 import { affectedRows } from "@/lib/db/affected-rows"
+import { notifyPaymentSuccess } from "@/lib/oa-notify"
+import { findPlan } from "@/lib/pricing"
 
 /**
  * WeChat Pay v3 callback notification handler.
@@ -163,6 +165,15 @@ export async function POST(request: Request) {
     // （会员已经开通了，重试只会走幂等分支）。幂等由 task_logs 的唯一键
     // (invite_purchase, ref_id) 保证，续费不会重复发。
     await awardInvitePurchaseSafely(existing.userId, existing.plan, "Notify")
+
+    // 支付成功模板：只在 pending→paid 这一次发，回调重试会走上面的幂等分支，
+    // 不会重复打扰用户。
+    await notifyPaymentSuccess(existing.userId, {
+      orderNo: existing.outTradeNo,
+      product: findPlan(existing.plan)?.label ?? existing.plan,
+      amountFen: existing.amount,
+      paidAt: new Date(),
+    })
 
     return NextResponse.json({ code: "SUCCESS", message: "OK" })
   } catch (err) {

@@ -3,6 +3,7 @@ import { db } from "@/lib/db"
 import { userFeedback } from "@/lib/db/schema"
 import { requireAdmin } from "@/lib/admin-auth"
 import { logAdminAction } from "@/lib/admin-audit"
+import { notifyFeedbackResolved } from "@/lib/oa-notify"
 import { isFeedbackStatus } from "@/lib/feedback"
 import { eq } from "drizzle-orm"
 
@@ -99,6 +100,11 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       noteChanged: typeof adminNote === "string",
     },
   }, request)
+
+  // 只在「变成 resolved」的那一次发，避免每次改备注都重复通知。
+  if (row && nextStatus === "resolved" && existing.status !== "resolved") {
+    await notifyFeedbackResolved(row.userId, "问题反馈", row.handledAt ?? new Date())
+  }
 
   return NextResponse.json({ data: row })
 }

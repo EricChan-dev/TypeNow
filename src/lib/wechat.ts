@@ -397,6 +397,8 @@ export async function sendOATemplateMessage(
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        // 模板消息是旁路：微信接口卡住时不能把支付/出款回调一起拖死
+        signal: AbortSignal.timeout(5000),
         body: JSON.stringify({
           touser: openid,
           template_id: templateId,
