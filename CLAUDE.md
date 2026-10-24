@@ -178,6 +178,7 @@ ssh typenow-prod "su - admin -c '/home/admin/TypeNow/deploy.sh'"
 | 技术架构 | [docs/architecture.md](docs/architecture.md) |
 | 推广佣金：提现审核、兑换会员、额度与出款流程 | [docs/partner-payout-2026-10.md](docs/partner-payout-2026-10.md) |
 | 生产服务器运维（SWAS 拓扑、防火墙 `/0` 陷阱、SSH 隧道、MySQL 账号、排查手册） | [docs/ops-server-notes.md](docs/ops-server-notes.md)（本地留存，不入库） |
+| 批量补 `sentence_structure`（并发/成本/断点续跑/已知坑） | [docs/backfill-sentence-structure.md](docs/backfill-sentence-structure.md) |
 | 市场与定价策略 | [docs/strategy.md](docs/strategy.md)（本地留存，不入库） |
 | 还没做的事 / 需要人工介入的事 | [docs/TODO.md](docs/TODO.md)（本地留存，不入库） |
 

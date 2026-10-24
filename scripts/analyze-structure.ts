@@ -170,6 +170,13 @@ async function main(): Promise<void> {
 
   // 待补 = sentence_structure IS NULL **或空数组**（与 analyze-words 同口径：
   // 空数组同样是批量导入的遗留）。
+  //
+  // ⚠️ 必须带软删除过滤：线上 `sentences` 里有 4 万条 `deleted_at` 非空的句子
+  // （`sentence_structure` 同样为空），不加过滤等于白花这 4 万次模型调用。
+  const pendingWhere = or(
+    isNull(sentences.sentenceStructure),
+    sql`JSON_LENGTH(${sentences.sentenceStructure}) = 0`
+  )
   const pendingQuery = db
     .select({ id: sentences.id, english: sentences.english, chinese: sentences.chinese })
     .from(sentences)
@@ -177,27 +184,22 @@ async function main(): Promise<void> {
     ? pendingQuery
         .innerJoin(lessons, eq(sentences.lessonId, lessons.id))
         .innerJoin(courses, eq(lessons.courseId, courses.id))
-        .where(
-          and(
-            or(
-              isNull(sentences.sentenceStructure),
-              sql`JSON_LENGTH(${sentences.sentenceStructure}) = 0`
-            ),
-            like(courses.title, `%${scope}%`)
-          )
-        )
-    : pendingQuery.where(
-        or(
-          isNull(sentences.sentenceStructure),
-          sql`JSON_LENGTH(${sentences.sentenceStructure}) = 0`
-        )
-      )
+        .where(and(pendingWhere, isNull(sentences.deletedAt), like(courses.title, `%${scope}%`)))
+    : pendingQuery.where(and(pendingWhere, isNull(sentences.deletedAt)))
   let pending = await pendingBase
+
+  // 没有可分词（空串 / 纯标点）的句子生成不出成分：**过滤掉而不是写空数组**。
+  // 写空数组会被「IS NULL 或空数组」这条待补口径反复捞回来，永远跑不完；
+  // 直接跳过则每次运行都只是多算一次分词（零成本）。
+  const beforeFilter = pending.length
+  pending = pending.filter((s) => dictationTokens(s.english ?? "").length > 0)
+  const tokenless = beforeFilter - pending.length
+
   if (limit && pending.length > limit) pending = pending.slice(0, limit)
 
   console.log(`\n📖 Analyze Structure Script${dry ? " (DRY)" : ""}`)
   console.log(`   Scope: ${scope ?? "全库"}`)
-  console.log(`   Pending (no structure): ${pending.length}`)
+  console.log(`   Pending (no structure): ${pending.length}` + (tokenless > 0 ? `（另跳过 ${tokenless} 条无分词句子）` : ""))
   console.log(`   Concurrency: ${CONCURRENCY}`)
   console.log(`   LLM: ${activeProvider()}`)
   console.log(`   Estimated time: ~${Math.ceil((pending.length / CONCURRENCY) * 10 / 60)} minutes\n`)
@@ -211,6 +213,17 @@ async function main(): Promise<void> {
   let done = 0
   let failed = 0
   let empty = 0
+  /**
+   * 连续 DB 写入失败次数。
+   *
+   * 长跑（40 万句、几十小时）最怕的不是模型失败，而是**写不进去还在花钱**：
+   * 本地连库走 SSH 隧道（127.0.0.1:13307），隧道一断每条 UPDATE 都会抛错，
+   * 而模型调用已经付过钱了。连续 20 条写不进去就当作「库不可用」直接中断，
+   * 待补口径天然可续跑。
+   */
+  let dbFailStreak = 0
+  /** 本次「连续写库失败」的起点；成功一次就清零。 */
+  let dbFailSince = 0
   const startTime = Date.now()
 
   await runWithConcurrency(pending, CONCURRENCY, async (s, i) => {
@@ -223,10 +236,40 @@ async function main(): Promise<void> {
         return
       }
       if (!dry) {
-        await db
-          .update(sentences)
-          .set({ sentenceStructure: components })
-          .where(eq(sentences.id, s.id))
+        try {
+          await db
+            .update(sentences)
+            .set({ sentenceStructure: components })
+            .where(eq(sentences.id, s.id))
+        } catch (dbErr) {
+          dbFailStreak++
+          failed++
+          if (dbFailSince === 0) dbFailSince = Date.now()
+          /**
+           * 判定要同时满足「连续失败够多」和「已经持续够久」。
+           *
+           * 只数次数在 20 条/秒的速率下 1 秒就凑满，而隧道自愈要 ~50 秒
+           * （3×15s 保活 + 5s 重连，见 docs/ops-server-notes.md）——
+           * 那样每次网络抖动都会把 6 小时的任务干掉。持续 2 分钟还写不进去，
+           * 才是「库真的不可用」。
+           */
+          if (dbFailStreak >= 100 && Date.now() - dbFailSince > 120_000) {
+            console.error(
+              `\n❌ 写库连续失败 ${dbFailStreak} 次、持续 ` +
+                `${Math.round((Date.now() - dbFailSince) / 1000)}s，中断（继续跑只会白花模型钱）：` +
+                `${dbErr instanceof Error ? dbErr.message.slice(0, 200) : dbErr}`
+            )
+            console.error(`   已成功 ${done}/${pending.length}。修好数据库/隧道后重跑即可续。`)
+            await pool.end()
+            process.exit(2)
+          }
+          // 歇一下再继续：库不可用时这条 sleep 会自然把整批降速，
+          // 相当于给隧道自愈留出时间，也避免继续按 20/s 烧模型钱。
+          await new Promise((r) => setTimeout(r, 1000))
+          return
+        }
+        dbFailStreak = 0
+        dbFailSince = 0
       }
       done++
       if (dry && done <= 5) {
