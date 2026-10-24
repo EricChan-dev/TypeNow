@@ -476,18 +476,131 @@
     }
 }
 
-/* 触屏设备：没有物理键盘 —— 与窄屏同策略，只留图标 */
-@media (hover: none) and (pointer: coarse) {
-    .practice-shell .dock-label {
-        display: none;
-    }
+/* ── 完成页：第 N 次完成本课 ─────────────────────────────────────────────
+ *
+ * practice.css 是抽取生成物（文件头写着「请勿手改」），所以这条覆盖写在这里。
+ * 位置在「继续保持热情」那句下面、统计卡上面：它是这次练习的**身份信息**
+ * （第几轮），不该和「完成句子/用时/准确率」这些本轮数据混在一排。
+ */
+.practice-shell .celebration-round {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin: -12px auto 20px;
+    padding: 5px 14px;
+    border-radius: 999px;
+    border: 1px solid rgba(0, 240, 255, 0.25);
+    background: rgba(0, 240, 255, 0.08);
+    color: var(--neon-cyan);
+    font-size: 0.82rem;
+    font-family: var(--font-tech);
+    letter-spacing: 0.04em;
+}
 
+.practice-shell[data-theme="light"] .celebration-round {
+    border-color: rgba(8, 145, 178, 0.3);
+    background: rgba(8, 145, 178, 0.08);
+    color: #0e7490;
+}
+
+/* ── 触屏设备 ─────────────────────────────────────────────────────────────
+ *
+ * 分两档，不再「触屏 = 手机」一刀切（2026-11 pad 反馈）：
+ *
+ *   · 平板（宽 > 900）：**保留文字**。用户反馈「收藏右边那个按钮看不出来
+ *     是什么」—— 只留一枚青色对勾图标，没人能猜出那是「确认提交」。平板横向
+ *     空间绰绰有余，文字 + 图标一起给最省事。键位提示仍然去掉：触屏设备
+ *     没有物理键盘，写 ⌘+P 只会误导。
+ *   · 手机（≤ 900，竖着横着都算）：沿用只留图标。一排图标是手机端唯一
+ *     塞得下的形态。
+ */
+@media (hover: none) and (pointer: coarse) {
+    /* 触屏没有物理键盘，键位提示是噪音 */
     .practice-shell .dock-kbd {
         display: none;
     }
 
     .practice-shell .dock-ico {
         display: inline-flex;
+    }
+
+    /* 手指点按目标：44px 起（iOS 最小点击区），比桌面高 6px */
+    .practice-shell .dock-btn,
+    .practice-shell .dock-btn.btn-main,
+    .practice-shell .dock-btn#favoriteBtn.favorited {
+        min-width: 0;
+        height: 44px;
+        padding: 0 14px;
+        gap: 8px;
+    }
+
+    .practice-shell #nextBtn:has(.dock-label) {
+        min-width: 0;
+        padding: 0 14px;
+        gap: 8px;
+    }
+
+    /*
+      底栏整体上抬：Android 的手势条（home indicator）是**浮在网页之上**画的，
+      而 Chrome Android 不上报 env(safe-area-inset-bottom)，12px 的下内距会
+      让最后一排按钮被手势条压掉一截。这里给一个不依赖 env() 的硬下限，
+      iOS 有安全区时取更大的那个。
+    */
+    .practice-shell .cyber-footer {
+        padding-bottom: max(22px, calc(12px + env(safe-area-inset-bottom, 0px)));
+    }
+
+    /*
+      输入槽在触屏上要能看清、能点中：
+        · 横线样式默认只有 3px 底线，pad 上像装饰线而不像输入位，加粗到 4px；
+        · 上下内距加大，把点按热区拉高到 48px 以上；
+        · 聚焦时补一层很淡的底色 —— 软键盘弹出后光标不可见，
+          这层底色是「现在打的是这一格」的唯一提示。
+    */
+    .practice-shell .input-style-underline .word-input {
+        border-bottom-width: 4px !important;
+        padding: 14px 8px 12px !important;
+    }
+
+    .practice-shell .input-style-underline .word-input:focus {
+        background: rgba(0, 240, 255, 0.05) !important;
+    }
+
+    /*
+      整块内容往上抬：软键盘是**浮在网页之上**画的（Chrome Android 默认
+      `interactive-widget=resizes-visual`，布局视口不变、固定底栏不动），
+      键盘一弹就盖住屏幕下半 40%~50%。而 `.cyber-main` 的 ::before/::after
+      两个 flex 空占位默认 1:1，正好把题目压在屏幕正中 —— 一聚焦就被键盘切掉。
+      把下半那个空占位放大到 3 份，内容落到上半屏（约 25% 空白的下方），
+      句子的中文提示和输入槽都在键盘之外。
+    */
+    .practice-shell .cyber-main::after {
+        flex: 3 0 0px;
+    }
+
+    /*
+      内容区：一屏放不下就上下滚，且**默认停在最上方**（滚动位置由组件在
+      换句/聚焦后归零，见 DictationPractice 的 mainRef effect）。
+      · `padding-bottom` 必须比固定底栏高：底栏（频谱条 + 按钮 + 安全区）在触屏上
+        约 108~130px，原先的 90px 会让最后一行输入槽被底栏压住（滚动到底也看不全）；
+      · `scroll-padding-block` 让「聚焦/scrollIntoView」停在顶栏之下，而不是顶到
+        屏幕最上沿被固定顶栏遮住；
+      · `overscroll-behavior: contain`：滚到尽头不再把整个页面带着弹一下。
+      （`has-fingering-guide` 把 padding-bottom 抬到 360px，那条规则在本文件后面，
+        特异性相同、后写者胜，所以打开指法键盘时仍然以它为准。）
+    */
+    .practice-shell .cyber-main {
+        padding-bottom: calc(140px + env(safe-area-inset-bottom, 0px));
+        overscroll-behavior: contain;
+        -webkit-overflow-scrolling: touch;
+        scroll-padding-block: 116px 120px;
+    }
+}
+
+/* 手机（含竖握和横握的窄宽）：只留图标，一排方形键最省横向空间 */
+@media (hover: none) and (pointer: coarse) and (max-width: 900px) {
+    .practice-shell .dock-label {
+        display: none;
     }
 
     .practice-shell .dock-btn,
@@ -514,6 +627,19 @@
         width: 21px;
         height: 21px;
         stroke-width: 2.4;
+    }
+}
+
+/* 平板（触屏 + 宽屏）：收紧纵向节奏，把高度让给句子与输入槽 */
+@media (hover: none) and (pointer: coarse) and (min-width: 901px) {
+    /* 提示语到输入槽的间距（桌面 40px 是按带指法键盘的版式定的） */
+    .practice-shell .mission-prompt-wrapper {
+        margin-bottom: 26px;
+    }
+
+    /* 长句换行时两行输入槽之间也留够手指点按的间隙 */
+    .practice-shell .input-slots-container {
+        row-gap: 26px;
     }
 }
 
@@ -1125,5 +1251,21 @@
     .practice-shell .structure-explain-bar {
         font-size: 0.74rem;
         padding: 6px 8px;
+    }
+}
+
+/* ── 触屏 + 指法键盘同时打开：给固定底栏留足高度 ─────────────────────────────
+ *
+ * 底栏高度会随「指法键盘 / 安全区」变化：键盘 274 + 频谱条 30 + 按钮 44 +
+ * 内距 ≈ 390px（iPhone/Android 手势条还要再加 env）。上面 `has-fingering-guide`
+ * 的 360px 是按桌面（无安全区、38px 按钮）算的，触屏上会差 20~40px ——
+ * 内容滚到底时最后一行输入槽会被键盘上沿压住一截。这里只在触屏加高，
+ * 桌面保持 360（桌面本来就没有安全区，加高只会白白多出空白）。
+ *
+ * 写在文件末尾是刻意的：与 `has-fingering-guide` 同特异性，靠加载顺序取胜。
+ */
+@media (hover: none) and (pointer: coarse) {
+    .practice-shell .cyber-main.has-fingering-guide {
+        padding-bottom: calc(400px + env(safe-area-inset-bottom, 0px));
     }
 }

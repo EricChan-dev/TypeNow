@@ -67,6 +67,8 @@ interface LessonInfo {
   sentenceCount: number
   state: "completed" | "current" | "none"
   lastPracticedAt: string | null
+  /** 该课节累计练完几轮（跨模式求和）；0 = 还没练到过完成页。 */
+  completedRounds?: number
 }
 
 interface DetailData {
@@ -82,6 +84,8 @@ interface DetailData {
   }
   stats: {
     practiceCount: number
+    /** 累计完成轮次：练到完成页算 1 次（「练习次数」卡的真实口径）。 */
+    completedRounds?: number
     completedSentences: number
     mistakeCount: number
     elapsedSeconds: number
@@ -516,14 +520,22 @@ export function CourseDetailClient({ courseId }: { courseId: string }) {
               学习统计
             </h5>
             <div className="stats-cards">
-              <div className="stat-card">
+              {/*
+                「练习次数」在 2026-11 之前读的是 practiceCount —— 那是
+                practice_sessions 的**行数**（课节×模式槽位），3 个课节各练 3 遍
+                也只会显示 3，和「次数」不是一回事。现在读 completedRounds：
+                练到完成页算 1 次、半途退出不计、跨模式求和。
+              */}
+              <div className="stat-card" title="练到完成页算 1 次；半途退出不计（听写 3 轮 + 拼图 1 轮 = 4 次）">
                 <div className="stat-icon practice">
                   <Icon>
                     <Play size={22} />
                   </Icon>
                 </div>
                 <div className="stat-info">
-                  <span className="stat-value">{stats.practiceCount}</span>
+                  <span className="stat-value">
+                    {stats.completedRounds ?? stats.practiceCount}
+                  </span>
                   <span className="stat-label">练习次数</span>
                 </div>
               </div>
@@ -614,6 +626,19 @@ export function CourseDetailClient({ courseId }: { courseId: string }) {
                       </div>
                       <div className="lesson-right">
                         <span className="sentence-count">{lesson.sentenceCount} 句</span>
+                        {/*
+                          「已练 N 次」：练到完成页算 1 次（半途退出不计），
+                          跨模式求和。0 次不显示 —— 一排 0 只是噪音，
+                          「没练过」已经由状态（无 ✓ / 无「继续」）表达。
+                        */}
+                        {(lesson.completedRounds ?? 0) > 0 && (
+                          <span
+                            className="lesson-rounds"
+                            title={`已练 ${lesson.completedRounds} 次（练到完成页算 1 次，半途退出不计）`}
+                          >
+                            已练 {lesson.completedRounds} 次
+                          </span>
+                        )}
                         {lesson.lastPracticedAt && (
                           <span className="last-practice-time">
                             <Icon>

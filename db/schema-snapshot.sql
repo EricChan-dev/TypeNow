@@ -375,8 +375,12 @@ CREATE TABLE `practice_sessions` (
   `started_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `completed_at` datetime DEFAULT NULL,
+  `mode` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'dictation',
+  `completed_rounds` int NOT NULL DEFAULT '0' COMMENT '该(user,lesson,mode)练到完成页的轮次数；半途退出不计',
+  `first_completed_at` datetime DEFAULT NULL COMMENT '第一次练完该课的时间；从未练完为 NULL',
+  `last_round_id` varchar(36) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '最近一次计入完成轮次的那一轮的客户端凭证；用于幂等，不代表练习内容',
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_practice_session` (`user_id`,`lesson_id`),
+  UNIQUE KEY `uk_practice_session` (`user_id`,`lesson_id`,`mode`),
   KEY `idx_practice_session_user` (`user_id`,`updated_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;

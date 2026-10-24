@@ -32,10 +32,15 @@ import { aliveCourse, aliveLesson, aliveSentence } from "@/lib/soft-delete"
  *
  * ── 统计口径（学习统计 4 卡）────────────────────────────────────────────────
  *
- * · practiceCount   = 该课程下 practice_sessions 的行数。注意每行是一个
+ * · completedRounds = Σ practice_sessions.completed_rounds，**练到完成页算 1 次**
+ *   （半途退出不计），跨模式求和 —— 听写 3 轮 + 拼图 1 轮 = 4 次。这是
+ *   「已练 N 次」的唯一口径，课程 4 卡里的「练习次数」用它。
+ *   老数据没有历史，回填时 state='completed' 的行按 1 次记（见
+ *   00058_practice_completed_rounds.sql）。
+ * · practiceCount   = 该课程下 practice_sessions 的行数。每行是一个
  *   (lesson × mode) 槽位（uk_practice_session 唯一键，重练同一槽位是就地
- *   upsert 不新增行），所以这是「练过多少个课节×模式」，不是「点过多少次
- *   开始练习」。我们没有记录重复练习次数，不发明数据。
+ *   upsert 不新增行），所以这是「练过多少个课节×模式」，**不是次数** ——
+ *   保留它只为兼容旧客户端，界面不再拿它当「练习次数」展示。
  * · completedSentences = 已完成课节（有 completed 会话）的句子数之和，按
  *   distinct lesson 去重。旧口径读 user_course_progress.sentence_count（客户端
  *   整课完成时上报 + GREATEST），实际只存「单次完成课节里最大的句子数」，
@@ -114,6 +119,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
               mistakeCount: practiceSessions.mistakeCount,
               elapsedSeconds: practiceSessions.elapsedSeconds,
               updatedAt: practiceSessions.updatedAt,
+              completedRounds: practiceSessions.completedRounds,
             })
             .from(practiceSessions)
             .where(
@@ -139,13 +145,18 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
       completed: boolean
       current: boolean
       lastPracticedAt: number
+      /** 该课所有模式累计「练完几轮」——「已练 N 次」就是它。 */
+      completedRounds: number
     }
     const aggByLesson = new Map<string, LessonAgg>()
     let practiceCount = 0
+    let completedRounds = 0
     let mistakeCount = 0
     let elapsedSeconds = 0
     for (const s of sessionRows) {
       practiceCount += 1
+      // 完成轮次：每行是「课节×模式」，这里跨模式求和（听写 3 轮 + 拼图 1 轮 = 4）
+      completedRounds += Number(s.completedRounds ?? 0)
       mistakeCount += Number(s.mistakeCount ?? 0)
       elapsedSeconds += Number(s.elapsedSeconds ?? 0)
       const t = new Date(s.updatedAt).getTime()
@@ -153,10 +164,12 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
         completed: false,
         current: false,
         lastPracticedAt: 0,
+        completedRounds: 0,
       }
       if (s.state === "completed") agg.completed = true
       else if (s.state === "active" && Number(s.currentIndex ?? 0) > 0) agg.current = true
       if (Number.isFinite(t) && t > agg.lastPracticedAt) agg.lastPracticedAt = t
+      agg.completedRounds += Number(s.completedRounds ?? 0)
       aggByLesson.set(s.lessonId, agg)
     }
 
@@ -173,6 +186,8 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
         lastPracticedAt: agg?.lastPracticedAt
           ? new Date(agg.lastPracticedAt).toISOString()
           : null,
+        // 「已练 N 次」：跨模式求和的完成轮次（0 = 还没练完过一轮）
+        completedRounds: agg?.completedRounds ?? 0,
       }
     })
 
@@ -203,6 +218,9 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
       },
       stats: {
         practiceCount,
+        // 累计完成轮次（练到完成页算 1 次，跨模式求和）——「练习次数」卡改用它，
+        // 旧口径 practiceCount（课节×模式的行数）不再当「次数」展示。
+        completedRounds,
         completedSentences,
         mistakeCount,
         elapsedSeconds,

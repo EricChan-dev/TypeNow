@@ -1,0 +1,38 @@
+/*
+ * 课程详情页的手写覆盖层（选择器仍收敛在 `.course-detail` 下）。
+ *
+ * 为什么另起一个文件：`course-detail.css` 是 `scripts/extract-course-detail-css.py`
+ * 的生成物，文件头写着「请勿手改」—— 加在里面的规则下次重新生成就没了。
+ * 这里只放**本仓自己新增**的东西，样式优先级靠「加载顺序在你之后」拿到，
+ * 声明式覆盖（同特异性、后来者胜）。
+ *
+ * 与 `home/learn/practice-ui-tuning.css` 是同一套约定。
+ */
+
+/*
+ * 「已练 N 次」：练到完成页算 1 次（半途退出不计、跨模式求和）。
+ *
+ * 做成 pill 而不是纯文字 —— 它和旁边的「N 句」是同一类元信息，视觉权重应当
+ * 一致；用青色描边区分「这是你的成绩」而不是「课程属性」。
+ */
+.course-detail .lesson-rounds {
+    font-size: 12px;
+    line-height: 1;
+    color: #0e7490;
+    background: rgba(6, 182, 212, 0.08);
+    border: 1px solid rgba(6, 182, 212, 0.28);
+    padding: 5px 10px;
+    border-radius: 12px;
+    white-space: nowrap;
+}
+
+.course-detail .lesson-rounds:hover {
+    background: rgba(6, 182, 212, 0.16);
+}
+
+/* 深色站点：#0e7490 在近黑底上几乎看不清，换成亮一档的青 */
+html[data-site-theme="dark"] .course-detail .lesson-rounds {
+    color: #67e8f9;
+    background: rgba(6, 182, 212, 0.14);
+    border-color: rgba(6, 182, 212, 0.4);
+}

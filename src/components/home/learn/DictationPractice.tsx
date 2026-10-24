@@ -105,6 +105,7 @@ import {
   playTyping,
   playSentenceComplete,
   playLessonComplete,
+  primeSfxAudio,
 } from "@/lib/sfx"
 import { fireSuccessBurst, startCompletionFireworks, resetConfetti } from "@/lib/confetti"
 import { toast } from "sonner"
@@ -121,6 +122,7 @@ import {
   dismissDesktopNotice,
   getDesktopNoticeServerSnapshot,
   getDesktopNoticeSnapshot,
+  isTouchPrimaryNow,
   subscribeDesktopNotice,
 } from "@/lib/desktop-only"
 import { InlineSpeakingBar } from "@/components/home/learn/InlineSpeakingBar"
@@ -155,6 +157,24 @@ import {
  * 用户看到的就是「打字报错 + 空格不能切词」两个症状，其实是同一个异常。
  * 加守卫后音效失效只会静音，输入路径不受影响。
  */
+/**
+ * 生成一轮练习的幂等凭证。
+ *
+ * `crypto.randomUUID` 只在安全上下文（https / localhost）可用，内网 http 访问
+ * 时会 undefined —— 那里退化成「时间戳 + 随机串」，仍然够用（只是不再是标准
+ * uuid 形态）。长度压在 36 以内：服务端列宽就是 36，超长会被当垃圾值丢掉。
+ */
+function newRoundId(): string {
+  try {
+    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+      return crypto.randomUUID()
+    }
+  } catch {
+    /* 某些老 WebView 上 randomUUID 会抛，往下走兜底 */
+  }
+  return `r${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`
+}
+
 const sfxTyping = () => { const f = playTyping; if (typeof f === "function") f() }
 const sfxError = () => { const f = playError; if (typeof f === "function") f() }
 const sfxChime = () => { const f = playSentenceComplete; if (typeof f === "function") f() }
@@ -339,7 +359,16 @@ export function DictationPractice({
    * 置位后本句不再进入拆句重组。同样按句绑定，切句自动失效。
    */
   const [fragmentDoneFor, setFragmentDoneFor] = useState<string | null>(null)
-  /** 指法提示开关：学习/听写默认开启，其他模式不显示。 */
+  /**
+   * 指法提示开关。
+   *
+   * 默认值**按设备分叉**：PC 默认开（保持老行为），触屏设备默认关。
+   * 理由不是审美，是事实错配 —— 平板上用户敲的是系统软键盘，而这块
+   * 777px 宽的假键盘 + 双手姿势图画的是物理键盘的落指位置，手下的键
+   * 一个都对不上；它还挂在 fixed 底栏里，一句话的功夫吃掉半屏高度，
+   * 把真正的输入槽挤到屏幕中段。用户仍可在顶栏开关里手动打开（按课时记忆）。
+   * 首帧给 true 只是 SSR 占位，effect 里写入真实值。
+   */
   const [fingeringEnabled, setFingeringEnabled] = useState(true)
   const [fingeringErrorKey, setFingeringErrorKey] = useState<string | null>(null)
   /** `#fragmentResultMessage` 的状态：答错是 `error` + 「请再试一次」。 */
@@ -409,6 +438,17 @@ export function DictationPractice({
     }
   }, [showDesktopNotice])
 
+  /**
+   * 音效解锁：在挂载时就挂好「第一次手势 → 建/恢复 AudioContext」的监听。
+   *
+   * 移动端只允许在手势里启动音频上下文。如果等到用户敲第一个字母才创建，
+   * 那时早过了手势的时限，上下文会一直是 suspended，表现为「完全没有按键音」。
+   * 桌面端没这个限制，多这一步也无害（不播放任何声音）。
+   */
+  useEffect(() => {
+    primeSfxAudio()
+  }, [])
+
   // ── 菜单/面板开合 ───────────────────────────────────────────────────────────
   // 模式下拉与切换确认弹窗的状态都随组件移进 `ModeSwitcher` 了，
   // 这里不再持有 `modeMenuOpen` / `pendingMode`。
@@ -462,6 +502,44 @@ export function DictationPractice({
    */
   const modifiersPressedRef = useRef(0)
 
+  /**
+   * 本课「练完了几轮」（服务端 completed_rounds）—— 完成页显示「第 N 次完成」。
+   *
+   * 只在上报完成的响应里拿到：轮次是服务端 upsert 时算的（幂等闸门是
+   * `completed_at IS NULL`），客户端不去猜。拉取失败就保持 0，完成页不显示那一行。
+   */
+  const [completedRounds, setCompletedRounds] = useState(0)
+
+  /**
+   * 本轮凭证 —— 进一次练习页 = 一轮。
+   *
+   * 服务端靠它判断「这次完成是不是新一轮」：同一轮的重复上报凭证相同，不重复
+   * 计数；单句课节重练时唯一一次上报就是 completed，只有凭证能区分两轮
+   *（`completed_at` 那时还留着上一轮的值）。
+   */
+  const roundIdRef = useRef("")
+
+  /**
+   * 上报练习进度 —— 顺手记下服务端算出来的完成轮次。
+   *
+   * 为什么不再 `void fetch(...)` 一发了之：完成页要显示「这是你第 N 次完成本课」，
+   * 而 N 只有响应里才有。计数是锦上添花，任何失败都静默，绝不影响练习主流程。
+   */
+  const postPracticeSession = useCallback((body: Record<string, unknown>) => {
+    if (!roundIdRef.current) roundIdRef.current = newRoundId()
+    return fetch("/api/practice/sessions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...body, roundId: roundIdRef.current }),
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json) => {
+        const rounds = Number(json?.session?.completedRounds ?? 0)
+        if (Number.isFinite(rounds) && rounds > 0) setCompletedRounds(rounds)
+      })
+      .catch((e) => { console.error(e) })
+  }, [])
+
   // ── 收藏当前句（底栏星标） ──────────────────────────────────────────────────
   const [favorited, setFavorited] = useState(false)
   const [favoriteBusy, setFavoriteBusy] = useState(false)
@@ -498,6 +576,8 @@ export function DictationPractice({
   // ── refs ───────────────────────────────────────────────────────────────────
   const shellRef = useRef<HTMLDivElement | null>(null)
   const interfaceRef = useRef<HTMLDivElement | null>(null)
+  /** `.cyber-main`（内容滚动容器）——换句时要把滚动位置归零，见下方 effect。 */
+  const mainRef = useRef<HTMLElement | null>(null)
   const inputsRef = useRef<Array<HTMLInputElement | null>>([])
   const slotsRef = useRef<SlotInput[]>([])
   /**
@@ -789,6 +869,25 @@ export function DictationPractice({
   const fragmentIndex = fragmentPos?.sid === fragmentSid ? fragmentPos.index : 0
 
   /**
+   * 换句 / 换阶段时把内容区滚回最上方。
+   *
+   * 为什么单独再来一次（聚焦那里已经拉过一次）：切句时浏览器会保持滚动位置，
+   * 上一句滚到半腰、下一句一进来就停在半腰 —— 用户看到的是「新句子只有下半截」。
+   * 依赖里**不放 `slots`**：每敲一个字符 slots 都会变，放进去会把用户正在看的
+   * 位置一路拽回顶部。
+   *
+   * `requestAnimationFrame` 是必要的：聚焦/布局引起的自动滚动是浏览器在
+   * 同一帧里补的，同步设 scrollTop 会被它覆盖。
+   */
+  useEffect(() => {
+    const el = mainRef.current
+    if (!el) return
+    el.scrollTop = 0
+    const raf = requestAnimationFrame(() => { el.scrollTop = 0 })
+    return () => cancelAnimationFrame(raf)
+  }, [sentenceId, status, inFragmentPractice, fragmentIndex])
+
+  /**
    * 进入页面 / 换句后自动把光标放进第一个可输入槽 —— 用户要求「进来就能直接
    * 打字，不用先点一下输入框」。
    *
@@ -827,6 +926,29 @@ export function DictationPractice({
     el.focus()
     // 光标落在末尾：残留的选区会让人以为整个词要先删掉再打。
     el.setSelectionRange(el.value.length, el.value.length)
+    /*
+      聚焦会把内容区滚动到「第一个输入框可见」的位置 —— 平板上一屏放不下
+      （配图 + 中文 + 输入槽 + 指法键盘）时，这一下就把顶部的配图和提示顶出
+      视口，看起来像「一进页面就停在中间」。产品口径是**默认停在最上方**，
+      所以聚焦后立刻把滚动位置拉回顶部。
+
+      但顶部优先不能反过来把「正在输入的那一格」送进固定底栏后面：底栏是
+      `position: fixed` 的覆盖层（指法键盘打开时更高），内容滚不到它下面去。
+      所以拉回顶部后，若这一格被底栏压住，再往下滚刚好够它露出来。
+    */
+    const main = mainRef.current
+    if (main) {
+      main.scrollTop = 0
+      const footer = document.querySelector<HTMLElement>(".cyber-footer")
+      const limit = footer ? footer.getBoundingClientRect().top : Number.POSITIVE_INFINITY
+      const rect = el.getBoundingClientRect()
+      if (Number.isFinite(limit) && rect.bottom > limit - 8) {
+        main.scrollTop = Math.min(
+          main.scrollHeight,
+          main.scrollTop + (rect.bottom - limit) + 12,
+        )
+      }
+    }
   }, [sentenceId, status, slots, inFragmentPractice, fragmentIndex])
 
   const currentFragment = inFragmentPractice
@@ -946,7 +1068,9 @@ export function DictationPractice({
   // ── 载入偏好 ───────────────────────────────────────────────────────────────
   useEffect(() => {
     setShowChinese(loadShowChinese(lessonId))
-    setFingeringEnabled(loadFingeringEnabled(lessonId))
+    // 指法键盘的默认值跟着设备走：触屏（pad/手机）默认关，PC 默认开。
+    // 只影响「没存过值」的情况，用户拨过开关就以存储为准，见 loadFingeringEnabled。
+    setFingeringEnabled(loadFingeringEnabled(lessonId, !isTouchPrimaryNow()))
     setAutoNext(loadAutoNext())
     setSuccessPlayCount(loadSuccessPlayCount())
     setPersonalization(loadDictationInputSettings())
@@ -1323,6 +1447,20 @@ export function DictationPractice({
     if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length) }
   }, [])
 
+  /**
+   * 当前槽位之后还有没有「要用户敲」的槽 —— 没有就说明这是本句最后一个词。
+   *
+   * 只读槽（数字、人名）不算目标：`Tom, where are you 2049?` 这种句子里，
+   * 末尾的只读槽不会把「你」从「最后一格」的位置上挤下来。
+   */
+  const isLastEditableSlot = useCallback((index: number) => {
+    const list = slotsRef.current
+    for (let i = index + 1; i < list.length; i++) {
+      if (!list[i].readonly) return false
+    }
+    return true
+  }, [])
+
   const setSlotValue = useCallback((index: number, value: string) => {
     setSlots((prev) => {
       if (!prev[index]) return prev
@@ -1420,9 +1558,29 @@ export function DictationPractice({
         return
       }
 
-      // 听写模式下**空格移动焦点**，不是确认（与旧版练习页相反）
- // 拆句重组同样如此（空格/右箭头/Tab 都跳下一格）
-      if (e.key === " " || e.key === "ArrowRight") {
+      /*
+        空格：**中间的词 = 跳到下一个词，最后一个词 = 直接提交**。
+        为什么最后一格要提交：`focusSlot(index, 1)` 走到边界会绕回第一格
+        （既有行为），用户打完最后一个词顺手一敲空格，光标突然回到句首，
+        看起来就是「空格抽风」。而「这一句打完了 → 空格」是打字应用里最顺的
+        收尾动作，所以最后一格按空格等价于按 Enter（走同一个
+        checkAnswerRef，拆句重组时自然落到 checkFragmentAnswer）。
+
+        右箭头/左箭头仍然只做跳格：它们是「移动光标」的语义，绕回第一格
+        在这套语义下是合理的，不该顺手提交。
+      */
+      if (e.key === " ") {
+        e.preventDefault()
+        sfxTyping()
+        if (isLastEditableSlot(index)) {
+          void checkAnswerRef.current?.()
+          return
+        }
+        focusSlot(index, 1)
+        return
+      }
+
+      if (e.key === "ArrowRight") {
         e.preventDefault()
         sfxTyping()
         focusSlot(index, 1)
@@ -1468,12 +1626,19 @@ export function DictationPractice({
     // checkAnswer 在下方定义，通过 ref（checkAnswerRef）调用：既避开循环依赖，
     // 也绕开「首渲染绑定一次就再也拿不到新闭包」的陷阱。ref 本身是稳定引用，
     // 所以这里不再需要 exhaustive-deps 抑制。
-    [focusSlot, setSlotValue],
+    [focusSlot, isLastEditableSlot, setSlotValue],
   )
 
   /**
-   * input 事件兜底：keydown 已经手动设过值，若浏览器仍插入了字符（部分 IME 不遵守
- * preventDefault），把它覆盖回权威值（keydown 侧记下的 `kdValueRef` 即权威值）。
+   * input 事件兜底 —— 同时是**软键盘的唯一输入通道**。
+   *
+   * 两条路：
+   *   1. `kdValueRef` 有记录 = keydown 已经手动设过值，浏览器又插了一次
+   *      （部分 IME 不遵守 preventDefault），按权威值覆盖回去；
+   *   2. 没有记录 = 输入法直接改 value。Android / Gboard 走的就是这条：
+   *      字母、空格、退格全都只发 `keydown` 且 `key === "Unidentified"` /
+   *      `keyCode === 229`，`handleKeyDown` 里按 `e.key` 分支的处理一条都命中不了。
+   *      所以下面这段才是软键盘真正的行为定义（跳词 + 击键音）。
    */
   const handleInput = useCallback((index: number, e: React.FormEvent<HTMLInputElement>) => {
     const el = e.currentTarget
@@ -1482,9 +1647,37 @@ export function DictationPractice({
       if (el.value !== authoritative) el.value = authoritative
       return
     }
-    // 没有 keydown 记录（例如移动端输入法直接改 value）：以实际值为准
-    setSlotValue(index, el.value)
-  }, [setSlotValue])
+    // 没有 keydown 记录 = 输入法直接改 value（软键盘走这条）
+    const raw = el.value
+    /*
+      空格：软键盘会把一个真实的空格插进 value。语义必须和物理键盘一致 ——
+      中间的词「跳到下一个词」，最后一个词「直接提交」（与 keydown 分支同一套
+      判断），而不是往词里塞一个空格（塞进去这个词就永远判错，用户看到的
+      正是「空格没反应」）。所有空白（含 IME 的 nbsp、自动补的尾随空格）一并抹掉。
+    */
+    if (/\s/.test(raw)) {
+      const cleaned = raw.replace(/\s+/g, "")
+      if (cleaned !== raw) {
+        // 受控组件：DOM 先对齐，state 更新后 React 不会再把空格写回来
+        el.value = cleaned
+        setSlotValue(index, cleaned)
+      }
+      sfxTyping()
+      if (isLastEditableSlot(index)) {
+        void checkAnswerRef.current?.()
+        return
+      }
+      focusSlot(index, 1)
+      return
+    }
+    /*
+      软键盘下来的每个字符也照样出声。之前这里直接 return，于是
+      「物理键盘有声音、软键盘全静音」—— 用户反馈的正是这个。
+      `playTyping` 自带 40ms 节流，连打不会叠成噪音。
+    */
+    sfxTyping()
+    setSlotValue(index, raw)
+  }, [focusSlot, isLastEditableSlot, setSlotValue])
 
   // ── 判题 ───────────────────────────────────────────────────────────────────
   const checkAnswer = useCallback(async () => {
@@ -1526,18 +1719,16 @@ export function DictationPractice({
         // 上报进度（fire-and-forget），与旧版走同一个接口
         if (parentId) {
           sessionMistakesRef.current += sentenceMistakesRef.current
-          void fetch("/api/practice/sessions", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              lessonId, courseId, mode,
+          void postPracticeSession({
+            lessonId,
+            courseId,
+            mode,
               currentIndex: currentIndexRef.current + 1,
               sentenceCount: sentencesRef.current.length,
               mistakeCount: sessionMistakesRef.current,
               elapsedSeconds: timerRef.current,
               state: currentIndexRef.current >= sentencesRef.current.length - 1 ? "completed" : "active",
-            }),
-          }).catch((e) => { console.error(e) })
+          })
         }
         setStatus("review")
         await playReviewAudio()
@@ -1823,10 +2014,7 @@ export function DictationPractice({
  // 记完成时同时上报进度（`recordProgressV2(true,'', [])`）。
     // 分数 0 只是占位 —— `/api/practice/sessions` 的入参本来就只有
     // 下标/总数/用时，没有分数位。
-    void fetch("/api/practice/sessions", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
+    void postPracticeSession({
         lessonId,
         courseId,
         mode,
@@ -1835,8 +2023,7 @@ export function DictationPractice({
         mistakeCount: 0,
         elapsedSeconds: timerRef.current,
         state: next.size >= sentencesRef.current.length && sentencesRef.current.length > 0 ? "completed" : "active",
-      }),
-    }).catch((e) => { console.error(e) })
+    })
     if (parentId) {
       // `mistakes: 0` —— 口语模式没有「敲错」的概念，扣分走评分而不是错误计数。
       void fetch("/api/practice/record", {
@@ -1856,7 +2043,7 @@ export function DictationPractice({
         }),
       }).catch((e) => { console.error(e) })
     }
-  }, [courseId, lessonId, mode])
+  }, [courseId, lessonId, mode, postPracticeSession])
 
   const handleSpeakingScore = useCallback(
     (score: number) => {
@@ -2008,10 +2195,7 @@ export function DictationPractice({
         // `completedIndexesSet.add(currentSentenceIndex)`。
         if (parentId) {
           sessionMistakesRef.current += sentenceMistakesRef.current
-          void fetch("/api/practice/sessions", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
+          void postPracticeSession({
               lessonId,
               courseId,
               mode,
@@ -2020,8 +2204,7 @@ export function DictationPractice({
               mistakeCount: sessionMistakesRef.current,
               elapsedSeconds: timerRef.current,
               state: idx >= total - 1 ? "completed" : "active",
-            }),
-          }).catch((e) => { console.error(e) })
+        })
         }
  // 与听写同路径：立即进复习屏（即 
         // `if (practiceMode === 'dictation' || practiceMode === 'puzzle')
@@ -2056,7 +2239,7 @@ export function DictationPractice({
         void userInput
       }
     },
-    [courseId, lessonId, mode, sentence?.id, triggerSuccessEffects],
+    [courseId, lessonId, mode, postPracticeSession, sentence?.id, triggerSuccessEffects],
   )
 
   // ── 学习模式（原指法练习）：整句打完的回调 ────────────────────────────────
@@ -2078,10 +2261,7 @@ export function DictationPractice({
       const parentId = baseSentenceId(sentence?.id ?? "")
       if (parentId) {
         sessionMistakesRef.current += mistakeCount
-        void fetch("/api/practice/sessions", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
+        void postPracticeSession({
             lessonId,
             courseId,
             mode,
@@ -2090,12 +2270,11 @@ export function DictationPractice({
             mistakeCount: sessionMistakesRef.current,
             elapsedSeconds: timerRef.current,
             state: idx >= total - 1 ? "completed" : "active",
-          }),
-        }).catch((e) => { console.error(e) })
+          })
       }
       advance()
     },
-    [advance, courseId, lessonId, mode, sentence?.id, triggerSuccessEffects],
+    [advance, courseId, lessonId, mode, postPracticeSession, sentence?.id, triggerSuccessEffects],
   )
 
   // ── 收藏当前句（底栏星标，⌘/Ctrl+U） ────────────────────────────────────────
@@ -3231,6 +3410,7 @@ export function DictationPractice({
         </header>
 
         <main
+          ref={mainRef}
           className={`cyber-main${fingeringEnabled && mode === "dictation" && status === "input" ? " has-fingering-guide" : ""}`}
           id="practiceContent"
         >
@@ -3277,7 +3457,7 @@ export function DictationPractice({
                   2026-10-24 改口径：输入框是真实 input，软键盘可打，所以不能说
                   「需要物理键盘」。提示保留，但只说真话：手感差异 + 横屏建议。
                 */}
-                <span>手机可直接输入，建议横屏；外接键盘手感更好</span>
+                <span>触屏可直接输入，建议横屏；外接键盘手感更好</span>
                 <button
                   type="button"
                   aria-label="关闭"
@@ -3308,6 +3488,7 @@ export function DictationPractice({
               sentenceCount={sentences.length}
               elapsedMinutes={elapsedMinutes}
               accuracy={accuracy}
+                round={completedRounds}
               nextLesson={nextLesson}
               onNextLesson={goNextLesson}
               onBack={goBack}
@@ -5095,11 +5276,13 @@ function ReviewScreen({
 }
 
 function CompletionScreen({
-  sentenceCount, elapsedMinutes, accuracy, nextLesson, onNextLesson, onBack,
+  sentenceCount, elapsedMinutes, accuracy, round, nextLesson, onNextLesson, onBack,
 }: {
   sentenceCount: number
   elapsedMinutes: number
   accuracy: number
+  /** 这是第几次练完本课（服务端 completed_rounds）；0 = 没拿到，不显示。 */
+  round: number
   nextLesson: { id: string; title?: string } | null
   onNextLesson: () => void
   onBack: () => void
@@ -5137,6 +5320,14 @@ function CompletionScreen({
         <br />
         继续保持这样的学习热情！
       </div>
+      {/*
+        「已练 N 次」的完成页回声：次数在课程详情页也显示，但用户最想知道
+        「我又练了一遍」的瞬间是这里。至少第 2 次才显示 —— 第一次练完
+        说「这是你第 1 次完成本课」像废话。
+      */}
+      {round > 1 && (
+        <div className="celebration-round">这是你第 {round} 次完成本课</div>
+      )}
       <div className="celebration-stats">
         <div className="celebration-stat-item">
           <div className="stat-number">{sentenceCount}</div>

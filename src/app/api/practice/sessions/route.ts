@@ -4,6 +4,8 @@ import { db } from "@/lib/db"
 import { practiceSessions } from "@/lib/db/schema"
 import { and, eq } from "drizzle-orm"
 import { normalizePracticeMode } from "@/lib/practice-mode"
+import { normalizeAttemptId } from "@/lib/attempt-id"
+import { nextPracticeRound } from "@/lib/practice-rounds"
 
 /**
  * 练习会话的恢复槽位（每课时每模式一行）。
@@ -108,6 +110,8 @@ export async function POST(request: NextRequest) {
       elapsedSeconds?: unknown
       state?: unknown
       mode?: unknown
+      /** 本轮凭证（客户端每次进练习页生成一个 uuid）；用于完成轮次幂等，见下。 */
+      roundId?: unknown
     }
 
     const lessonId = String(body.lessonId ?? "").trim()
@@ -140,6 +144,59 @@ export async function POST(request: NextRequest) {
     // completed_at，结算/统计读到就自相矛盾。
     const completedAt = state === "completed" ? now : null
 
+    /*
+      「已练 N 次」的计数（completed_rounds）。
+
+      幂等闸门是**本轮凭证**（`round_id`）：客户端每次进练习页生成一个 uuid，
+      随每次上报带上；服务端只在 `round_id <> 旧行 last_round_id` 时 +1。
+        · 同一轮重复上报（重放、学习模式连发两次 completed）→ 凭证相同 → 不重复计数；
+        · 重练是新的进入 → 新凭证 → 再 +1。
+      为什么不只用 `completed_at IS NULL`：**单句课节**重练时，唯一一次上报就是
+      completed，上一轮的 completed_at 还非空，闸门会把整轮吞掉（实测停在 1 次）。
+      老客户端不带 roundId 时回退到 completed_at 闸门，行为与 00058 一致。
+
+      所以**必须先读旧行再写**，不能把这套判断塞进 onDuplicateKeyUpdate 的表达式里：
+      MySQL 那里赋值是从左到右求值的，`completed_at` 一写就把旧闸门自己关掉。
+
+      读-写之间有微弱并发窗口（同一用户同一课两个标签页同时完成），可接受的代价：
+      多算/少算 1 次远小于为此加事务与行锁的复杂度。
+    */
+    // 与 practice_records.attempt_id 共用同一套归一化：超长/垃圾值一律当「老客户端」
+    // 处理（回退到 completed_at 闸门），不截断 —— 截断会把两个不同的 id 撞成同一个，
+    // 第二次合法上报会被误判成重放。
+    const roundId = normalizeAttemptId(body.roundId) ?? ""
+    const [previous] = await db
+      .select({
+        completedAt: practiceSessions.completedAt,
+        completedRounds: practiceSessions.completedRounds,
+        firstCompletedAt: practiceSessions.firstCompletedAt,
+        lastRoundId: practiceSessions.lastRoundId,
+      })
+      .from(practiceSessions)
+      .where(
+        and(
+          eq(practiceSessions.userId, session.userId),
+          eq(practiceSessions.lessonId, lessonId),
+          eq(practiceSessions.mode, mode)
+        )
+      )
+      .limit(1)
+
+    // 计数规则抽在 lib/practice-rounds（纯函数 + 单测），这里只做读写。
+    const { completedRounds, lastRoundId, counted } = nextPracticeRound(
+      previous
+        ? {
+            completedAt: previous.completedAt,
+            completedRounds: previous.completedRounds,
+            lastRoundId: previous.lastRoundId,
+          }
+        : null,
+      state,
+      roundId,
+    )
+    // 第一次练完的时间一旦写上就不再改；没练完过则保持 NULL。
+    const firstCompletedAt = previous?.firstCompletedAt ?? (counted ? now : null)
+
     // 复用 (user_id, lesson_id, mode) 唯一键做 upsert：重练同一模式的同一课
     // 不新增行，只重置进度；不同模式各占一行，互不覆盖。
     await db
@@ -156,6 +213,9 @@ export async function POST(request: NextRequest) {
         elapsedSeconds,
         updatedAt: now,
         completedAt,
+        completedRounds,
+        firstCompletedAt,
+        lastRoundId,
       })
       .onDuplicateKeyUpdate({
         set: {
@@ -168,6 +228,9 @@ export async function POST(request: NextRequest) {
           // updatedAt 每次都推进，它是「上次练习时间」的唯一依据（列表排序也用它）。
           updatedAt: now,
           completedAt,
+          completedRounds,
+          firstCompletedAt,
+          lastRoundId,
           // 刻意不覆盖 startedAt：它是本次会话的起点，重复上报进度不应该把它往后挪。
           // 同样刻意不覆盖 mode：它在 WHERE/唯一键里已确定，写回只是自证。
         },

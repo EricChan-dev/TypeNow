@@ -90,9 +90,46 @@ function getCtx(): AudioContext | null {
   if (!isSfxEnabled()) return null
   try {
     if (!audioCtx) audioCtx = new AudioContext()
+    /*
+      移动端（iOS Safari / Android Chrome）只给「用户手势里」创建的
+      AudioContext 放行，其余情况一律建出 `state === "suspended"` 的哑上下文。
+      平板上更明显：用户点开输入框到真正敲下第一个字母之间常常超过手势的
+      几秒时限，首次创建发生在 `input` 事件里 —— 那不是激活触发点，
+      上下文就此一直挂着 suspended，听感就是「完全没有按键音」。
+      所以每次取上下文都顺手恢复一次，成败都不影响练习。
+    */
+    if (audioCtx.state === "suspended") {
+      void audioCtx.resume().catch(() => {
+        /* 没有用户手势时恢复会被拒绝，忽略即可 */
+      })
+    }
     return audioCtx
   } catch {
     return null
+  }
+}
+
+/**
+ * 提前解锁音效上下文 —— 练习页挂载时调一次。
+ *
+ * 只在真正的手势里建/恢复上下文，之后所有音效复用同一个。监听用
+ * `once` + `capture`：注册一次即可，不拦截业务事件，也不常驻监听器。
+ */
+let unlockBound = false
+
+export function primeSfxAudio(): void {
+  if (typeof window === "undefined" || unlockBound) return
+  unlockBound = true
+  const unlock = () => {
+    const ctx = getCtx()
+    if (ctx && ctx.state === "suspended") {
+      void ctx.resume().catch(() => {
+        /* ignore */
+      })
+    }
+  }
+  for (const type of ["pointerdown", "touchstart", "keydown"] as const) {
+    window.addEventListener(type, unlock, { capture: true, once: true, passive: true })
   }
 }
 

@@ -165,7 +165,14 @@ describe("buildSlotHints：人名直接填好", () => {
     ])
     // 句尾的 May 是人名（大写且不在句首）→ 兜底命中；I / I'm 不是
     expect(hints.map((h) => h.isName)).toEqual([false, false, false, false, false, true])
-    expect(buildSlotHints("Tom is here")[0].isName).toBe(false)
+    /*
+      句首的 Tom：2026-11 起改由 `person-names.ts` 的跨句人名表认得。
+      「靠大写猜」仍然不管句首（`Colorful flowers` 不能被当人名），但
+      「词表知道这是人名」和「猜」是两件事 —— `Sarah, is this your pencil?`
+      这种人名在句首的句子就靠这一条。
+    */
+    expect(buildSlotHints("Tom is here")[0].isName).toBe(true)
+    expect(buildSlotHints("Colorful flowers smell sweet")[0].isName).toBe(false)
   })
 
   it("有词性数据时不再走大写兜底，避免把专有名词变成只读", () => {

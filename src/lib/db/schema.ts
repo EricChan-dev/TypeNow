@@ -1204,6 +1204,29 @@ export const practiceSessions = mysqlTable(
     sentenceCount: int("sentence_count").notNull().default(0),
     mistakeCount: int("mistake_count").notNull().default(0),
     elapsedSeconds: int("elapsed_seconds").notNull().default(0),
+    /**
+     * 该 (user, lesson, mode) **练完了几轮** —— 「已练 N 次」的唯一数据源。
+     *
+     * 为什么必须是独立计数列：唯一的恢复槽位是就地 upsert，`current_index` 每轮
+     * 都被重置、`completed_at` 在下一轮 active 时被清空，行本身完全不留「练过
+     * 几遍」的痕迹（历史口径见 api/courses/[id]/detail 里废弃的 practiceCount）。
+     *
+     * 口径（产品拍板）：**练到完成页算 1 次**，半途退出不计。写入时用
+     * `completed_at IS NULL` 当闸门，因此同一轮重复上报（网络重放、客户端
+     * 连发两次完成）不会重复 +1；见 api/practice/sessions 的 POST。
+     */
+    completedRounds: int("completed_rounds").notNull().default(0),
+    /** 第一次练完这一课的时间；从未练完则为 NULL（与 completedAt 的「最近一次」区分）。 */
+    firstCompletedAt: datetime("first_completed_at"),
+    /**
+     * 最近一次计入完成轮次的「本轮凭证」（客户端每次进练习页生成一个 uuid）。
+     *
+     * 为什么不能只靠 `completedAt IS NULL` 当幂等闸门：**单句课节**重练时，
+     * 客户端唯一一次上报就是 completed，上一轮留下的 completed_at 还非空，
+     * 闸门会把整轮吞掉。凭证相同 = 同一轮（重放不重复计数），不同 = 新一轮。
+     * 与 practice_records.attempt_id 是同一套思路。
+     */
+    lastRoundId: varchar("last_round_id", { length: 36 }),
     startedAt: datetime("started_at").notNull().default(sql`CURRENT_TIMESTAMP`),
     updatedAt: datetime("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
     completedAt: datetime("completed_at"),

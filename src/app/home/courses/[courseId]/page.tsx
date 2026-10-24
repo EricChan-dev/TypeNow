@@ -1,4 +1,7 @@
 import "../course-detail.css"
+// 手写覆盖层（「已练 N 次」等本仓新增的样式）：必须排在 course-detail.css 之后
+// —— 那份是抽取生成物、文件头写着「请勿手改」。
+import "../course-detail-tuning.css"
 // 「选择练习模式」弹窗（进入学习前选模式）：样式手写族，选择器收敛在
 // .msm-* 下，只被 CourseDetailClient 里的 ModeSelectModal 用到。
 import "../mode-select-modal.css"

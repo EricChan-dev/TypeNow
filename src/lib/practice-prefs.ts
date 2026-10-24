@@ -237,11 +237,23 @@ export function fingeringEnabledKey(lessonId: string): string {
   return `lesson_${lessonId}_fingering_enabled`
 }
 
-export function loadFingeringEnabled(lessonId: string): boolean {
+/**
+ * 读取指法提示开关。
+ *
+ * `fallback` 是**没有存过值**时用的默认：PC 传 true（保持老行为），
+ * 触屏设备传 false。理由见 DictationPractice 里指法键盘那段注释 ——
+ * 平板上用户敲的是系统软键盘，画一个 777px 宽的假键盘 + 双手姿势
+ * 既对不上手下的键，又吃掉半屏高度。
+ * 只要用户亲自拨过那个开关（'on'/'off'），一律以存下来的为准。
+ */
+export function loadFingeringEnabled(lessonId: string, fallback = true): boolean {
   try {
-    return window.localStorage.getItem(fingeringEnabledKey(lessonId)) !== "off"
+    const raw = window.localStorage.getItem(fingeringEnabledKey(lessonId))
+    if (raw === "off") return false
+    if (raw === "on") return true
+    return fallback
   } catch {
-    return true
+    return fallback
   }
 }
 

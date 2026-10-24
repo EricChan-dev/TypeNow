@@ -136,6 +136,21 @@ export function getDesktopNoticeServerSnapshot(): boolean {
   return false
 }
 
+/**
+ * 「此刻是否触屏为主」的即时判定 —— 只在客户端 effect 里用，别放进渲染期。
+ *
+ * 渲染期读它会踩水合不一致（服务端永远 false，客户端立刻 true），
+ * 所以它只用来决定**初始偏好**（例如指法键盘在平板上默认关），
+ * 由 effect 写进 state 后界面才跟着变。
+ */
+export function isTouchPrimaryNow(): boolean {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false
+  return isTouchPrimaryDevice({
+    coarsePointer: window.matchMedia("(pointer: coarse)").matches,
+    noHover: window.matchMedia("(hover: none)").matches,
+  })
+}
+
 /** 记录用户关闭了提示，并通知订阅者立即收起。 */
 export function dismissDesktopNotice(): void {
   if (typeof window === "undefined") return

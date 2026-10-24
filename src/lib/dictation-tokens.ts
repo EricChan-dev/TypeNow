@@ -13,6 +13,7 @@
  */
 
 import type { Word } from "@/types"
+import { isKnownPersonName } from "@/lib/person-names"
 
 /**
  * 词性三态里的两个哨兵值（原文出处见 `word-align.ts`）。
@@ -110,14 +111,18 @@ export const PROPER_NAME_POS = ["person_name", "name"] as const
 /**
  * 「这是个人名」的词性标签。
  *
- * 线上 `sentences.words[].pos` 是 UD 标签（`PROPN`/`NOUN`…），实测里人名的标签
- * 有 `PROPN_PERSON` 与 `人名` 两种（样本 6,000 条：带 words 的句子约 8% 含人名）；
- * `person_name`/`name` 是为将来接
- * NER 预埋的口径。
+ * 线上 `sentences.words[].pos` 是两套标注口径混在一起：UD 标签（`PROPN`/`NOUN`…）
+ * 与中文标签（`人名`/`专有名词`…）。实测人名只落在这两类里的 **4 种**写法：
+ * `PROPN_PERSON`、`人名`，以及（预留给 NER 的）`person_name`/`name`。
  *
  * **不能把 `PROPN` / `专有名词` 也算进来**：那两个标签里混着 China、English、
  * Saturday、National Day —— 把它们变成只读，等于替用户跳过了「地名/语言/节日」
  * 这些真该练的词。
+ *
+ * 但同一个名字在不同句子里会被标成不同类别（`Lily` 在 A 句是 `人名`、在 B 句
+ * 是 `PROPN`，只认上面四个标签会漏掉后者 —— 用户看到的就是「人名没默认填好」）。
+ * 这个洞由 `person-names.ts` 的跨句人名表补：那张表是「标注器更常把它当人名」
+ * 投票出来的，能救回 Lily/Sam/Tom，同时挡掉 Beijing/China/English。
  */
 export const PERSON_NAME_POS = ["PROPN_PERSON", "人名", "person_name", "name"] as const
 
@@ -280,6 +285,17 @@ function looksLikeMidSentenceName(word: string, surface: string, index: number):
  * `words` 传 `sentence.words`（接口已用 `alignWordsWithEnglish` 对齐过原句）。
  * 拆句重组传的是片段文本，此时用**整句**的 words 求人名集仍然成立：
  * 名字本来就是整句词表里的那一个 token。
+ *
+ * 人名判定三条来源，任一成立即「直接填好、不要求用户敲」：
+ *   1. 本句词性就写着 `人名` / `PROPN_PERSON`（最可靠）；
+ *   2. **跨句人名表**（`person-names.ts`）里查得到 —— 补的就是「同一个名字
+ *      这一句被标成 `PROPN`」的情况（Lily/Sam/Tom 之前都漏在这儿：
+ *      `Is this your pencil, Lily?` 里 Lily 的 pos 是 `PROPN`，于是用户还得手打）；
+ *   3. 没有词性数据时的兜底：句中首字母大写（见 `looksLikeMidSentenceName`）。
+ *
+ * 第 2 条**不挂词性条件**：那张表已经用「标注器自己的多数票」滤过普通词
+ * （may/will/mark/day）与地名（beijing/china/english），再挂词性反而会
+ * 把需要修的 PROPN 名字又挡回去。
  */
 export function buildSlotHints(text: string, words?: Word[] | null): PracticeSlotHint[] {
   const tokens = splitPracticeWords(text)
@@ -291,6 +307,7 @@ export function buildSlotHints(text: string, words?: Word[] | null): PracticeSlo
     const pos = posByWord.get(key) ?? ""
     const isName =
       names.has(key) ||
+      isKnownPersonName(key) ||
       (!isKnownPos(pos) && looksLikeMidSentenceName(token.word, token.surface, index))
     return { prefix: token.prefix, suffix: token.suffix, isName }
   })

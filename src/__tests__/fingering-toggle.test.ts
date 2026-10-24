@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import fs from "node:fs"
 import path from "node:path"
+import { loadFingeringEnabled } from "@/lib/practice-prefs"
 
 const root = process.cwd()
 const read = (file: string) => fs.readFileSync(path.join(root, file), "utf8")
@@ -9,13 +10,20 @@ const stripComments = (src: string) =>
   src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1")
 
 describe("指法提示偏好", () => {
-  it("默认开启并按课时保存", () => {
+  it("按课时保存，存过值就以存储为准", () => {
     const prefs = read("src/lib/practice-prefs.ts")
-    expect(prefs).toContain("export function loadFingeringEnabled(lessonId: string): boolean")
+    expect(prefs).toContain("export function loadFingeringEnabled(lessonId: string, fallback = true): boolean")
     expect(prefs).toContain("export function saveFingeringEnabled(lessonId: string, value: boolean): void")
-    // 默认开：判定写 `!== "off"`，没进过设置页时必须是开。
-    expect(prefs).toContain('!== "off"')
-    expect(prefs).toContain("return true")
+    // 显式写过的 "off"/"on" 优先于任何默认值
+    expect(prefs).toContain('if (raw === "off") return false')
+    expect(prefs).toContain('if (raw === "on") return true')
+  })
+
+  it("没存过值时用调用方给的默认（PC 开、触屏关）", () => {
+    // 单测跑在 node 环境，没有 window/localStorage → 走 catch 分支，
+    // 正好用来验证「拿不到存储时返回 fallback」这个契约。
+    expect(loadFingeringEnabled("lesson-x")).toBe(true)
+    expect(loadFingeringEnabled("lesson-x", false)).toBe(false)
   })
 })
 
