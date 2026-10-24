@@ -4244,7 +4244,13 @@ export function DictationPractice({
       </div>
 
  {/* 「更多设置」模态框 —— 与个性化设置并列的独立模态框 */}
-      <div className={`personalization-modal${moreSettingsOpen ? " show" : ""}`} id="moreSettingsModal">
+      {/*
+        点遮罩关闭：只有 `e.target === e.currentTarget` 才算「点在空白处」。
+        面板内部的事件也会冒泡上来，不判这一下，点任何一行开关都会顺手把面板关掉。
+        写法与上面的个性化设置一致（它一直就是这么做的）。
+      */}
+      <div className={`personalization-modal${moreSettingsOpen ? " show" : ""}`} id="moreSettingsModal"
+        onClick={(e) => { if (e.target === e.currentTarget) setMoreSettingsOpen(false) }}>
         <div className="personalization-modal-content">
           <div className="personalization-modal-header">
             <h3>更多设置</h3>
