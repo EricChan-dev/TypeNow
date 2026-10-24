@@ -1,8 +1,8 @@
 /**
- * 「下一句」不能跳过未完成的句子。
+ * 句子可自由切换，但整课完成必须每句都完成过。
  *
- * 2026-10-24 用户反馈：一个字没敲、连点下一句就能把整课翻完并进完成页。
- * 现在输入态、本句还没完成时按钮禁用，快捷键也走同一条守卫。
+ * 2026-10-24：先按「未完成不能下一句」做了禁用，用户反馈太绑手，
+ * 改回自由切换；但末句仍会检查漏做，避免一字没敲就进完成页。
  */
 import { describe, it, expect } from "vitest"
 import fs from "node:fs"
@@ -14,17 +14,15 @@ const src = fs
   .replace(/\/\*[\s\S]*?\*\//g, "")
   .replace(/^\s*\/\/.*$/gm, "")
 
-describe("下一句：未完成不允许跳过", () => {
-  it("goNext 在输入态检查 completed，未完成就提示并 return", () => {
+describe("下一句：自由切换，但完成页要全部完成", () => {
+  it("goNext 不再拦截未完成的当前句", () => {
     expect(src).toContain("const goNext = useCallback(")
-    expect(src).toContain('statusRef.current === "input" && !completedRef.current.has(idx)')
-    expect(src).toContain("先完成本句再进入下一句")
+    expect(src).not.toContain("先完成本句再进入下一句")
+    expect(src).not.toContain('statusRef.current === "input" && !completedRef.current.has(idx)')
   })
 
-  it("底栏按钮在输入态未完成时禁用", () => {
-    expect(src).toContain(
-      'disabled={mode !== "speaking" && status === "input" && !completed.has(currentIndex)}',
-    )
+  it("底栏按钮不再因未完成而禁用", () => {
+    expect(src).not.toContain("!completed.has(currentIndex)")
     expect(src).toContain("onClick={goNext}")
   })
 

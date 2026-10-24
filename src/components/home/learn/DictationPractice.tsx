@@ -1757,12 +1757,12 @@ export function DictationPractice({
   /**
    * 底栏「下一句」与快捷键共用的推进逻辑。
    *
-   * 关键约束（2026-10-24 用户反馈）：**输入态没完成本句时不允许跳过**。
-   * 之前直接调 `advance()`，用户一个字没敲、连点下一句就能把整课翻完并进
-   * 完成页 —— 进度是假的。现在：
-   *   · 听写/拼图/学习：输入态且本句不在 completed 里 → 提示先完成；
+   * 关键约束（2026-10-24 最终口径）：
+   *   · 句子之间**可以随便切**（不要求先完成本句，用户反馈禁用太绑手）；
+   *   · 但**整课完成**仍要求每句都真的完成过 —— 否则会出现「一个字没敲、
+   *     连点下一句就进完成页」的假进度；
    *   · 口语：交给 handleSpeakingAdvance（它自己负责记完成/跳漏句）；
-   *   · 末句但仍有漏做（历史数据/异常路径）→ 跳到第一个未完成句，不进完成页。
+   *   · 末句仍有漏做 → 跳到第一个未完成句并提示，不进完成页。
    */
   const goNext = useCallback(() => {
     if (mode === "speaking") {
@@ -1771,10 +1771,8 @@ export function DictationPractice({
     }
     const idx = currentIndexRef.current
     const total = sentencesRef.current.length
-    if (statusRef.current === "input" && !completedRef.current.has(idx)) {
-      toast.info("先完成本句再进入下一句", { duration: 2000 })
-      return
-    }
+    // 2026-10-24 用户要求：句子之间可以随便切；但**整课完成**仍要求全部句子
+    // 都真的完成过 —— 所以末句还有漏做时跳回第一个未完成句，而不是进完成页。
     if (idx >= total - 1 && completedRef.current.size < total) {
       for (let i = 0; i < total; i++) {
         if (!completedRef.current.has(i)) {
@@ -3642,12 +3640,7 @@ export function DictationPractice({
                     停在末句上时反而该亮。
                   */
                   className={`dock-btn${completedCount >= sentences.length && sentences.length > 0 ? " finish-btn" : ""}`}
-                  title={
-                    mode !== "speaking" && status === "input" && !completed.has(currentIndex)
-                      ? "先完成本句再进入下一句"
-                      : `下一句（${shortcutText("nextSent")}）`
-                  }
-                  disabled={mode !== "speaking" && status === "input" && !completed.has(currentIndex)}
+                  title={`下一句（${shortcutText("nextSent")}）`}
                   onClick={goNext}
                 >
                   {completedCount >= sentences.length && sentences.length > 0 ? "✓" : (
