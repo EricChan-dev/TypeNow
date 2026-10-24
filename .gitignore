@@ -174,3 +174,10 @@ db/waxueshe-textbook-tree.json
 
 # 竞品视觉比对用的临时素材（哇学社版权图，禁止上线/提交）
 public/_wx-preview/
+
+# 本地预览实验产物（含第三方版权素材，不得提交）
+src/lib/wx-preview-*.ts
+public/_wx-preview/
+
+# 临时脚本
+tmp-*.mjs
