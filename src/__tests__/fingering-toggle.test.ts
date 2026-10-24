@@ -104,8 +104,26 @@ describe("键盘只在输入态显示", () => {
   it("听写提交后进入复习屏，指法键盘要隐藏（不能一直挂着）", () => {
     const practice = read("src/components/home/learn/DictationPractice.tsx")
     const matches = practice.match(/fingeringEnabled && mode === "dictation" && status === "input"/g) ?? []
-    // 主区预留高度 + footer 实际渲染，两处都必须带 status 守卫
-    expect(matches.length).toBe(2)
+    // 只有一处渲染（键盘已从固定底栏搬进内容区，不再需要「预留高度 + footer」两份守卫）
+    expect(matches.length).toBe(1)
     expect(practice).not.toMatch(/fingeringEnabled && mode === "dictation" &&\s*\(/)
+  })
+
+  it("指法键盘是**内容区**的一部分（跟着图片/输入槽一起滚，不挂在固定底栏里）", () => {
+    const practice = read("src/components/home/learn/DictationPractice.tsx")
+    const mainStart = practice.indexOf("<main")
+    const mainEnd = practice.indexOf("</main>")
+    const guide = practice.indexOf("<FingeringGuide")
+    const footerStart = practice.indexOf('<footer className="cyber-footer">')
+    expect(mainStart).toBeGreaterThan(-1)
+    expect(mainEnd).toBeGreaterThan(mainStart)
+    expect(guide).toBeGreaterThan(mainStart)
+    expect(guide).toBeLessThan(mainEnd)
+    // 底栏里只留频谱条 + 按钮：键盘不能再回到那里（否则高度不够时它不跟着滚）
+    if (footerStart > -1) {
+      const footerEnd = practice.indexOf("</footer>", footerStart)
+      const inFooter = practice.slice(footerStart, footerEnd)
+      expect(inFooter).not.toContain("<FingeringGuide")
+    }
   })
 })

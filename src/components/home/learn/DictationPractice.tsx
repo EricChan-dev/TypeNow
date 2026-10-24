@@ -3411,7 +3411,7 @@ export function DictationPractice({
 
         <main
           ref={mainRef}
-          className={`cyber-main${fingeringEnabled && mode === "dictation" && status === "input" ? " has-fingering-guide" : ""}`}
+          className="cyber-main"
           id="practiceContent"
         >
           {/*
@@ -3852,6 +3852,26 @@ export function DictationPractice({
               )}
             </>
           )}
+
+          {/*
+            指法键盘 —— **内容区的一部分**，不是固定底栏。
+
+            为什么必须放这里（2026-11 用户反馈）：平板上一屏放不下「配图 +
+            中文 + 输入槽 + 键盘」时，键盘原先挂在 `.cyber-footer`（fixed）里，
+            于是它不跟着内容滚 —— 要么盖住输入槽，要么把内容挤出一截空白，
+            用户没法「往上滑把键盘让出来」。挪进 main 之后，顶部顶栏与底部
+            按钮区之间的一切（图片、中文、输入槽、音标、键盘）是同一个滚动
+            容器，滚到哪看到哪。
+
+            位置仍在输入槽**下方**：视线路径是「中文提示 → 正在打的词 →
+            该按哪个键」，键盘在输入框上方时每打一个词视线都要往回跳一次。
+
+            只在「还没提交」的输入态显示：答完进复习屏，输入框已卸载，
+            键盘留着既没用又挡视线。
+          */}
+          {fingeringEnabled && mode === "dictation" && status === "input" && (
+            <FingeringGuide nextChar={fingeringNextChar} errorKey={fingeringErrorKey} />
+          )}
         </main>
 
         {/*
@@ -3870,18 +3890,6 @@ export function DictationPractice({
         {status !== "complete" && (
           <footer className="cyber-footer">
             <div className="footer-stack">
-              {/*
-                指法键盘：移到底栏正上方（footer 内），不再跟在输入框后面。
-                主区同时加 .has-fingering-guide 预留高度，避免键盘盖住输入区。
-              */}
-              {/*
-                只在「还没提交」的输入态显示键盘：句子答完后会进复习屏，
-                那时输入框已经卸载，键盘留着既没用又挡视线。
-              */}
-              {fingeringEnabled && mode === "dictation" && status === "input" && (
-                <FingeringGuide nextChar={fingeringNextChar} errorKey={fingeringErrorKey} />
-              )}
-
               {/*
  声音频谱条：footer > .footer-stack 的**第一个子节点**。
                 基类虽然 `visibility:hidden; opacity:0`，但它仍占 30px 布局
