@@ -1657,16 +1657,17 @@
     position: absolute;
     left: 0;
     right: 0;
-    top: calc(100% + 4px);
+    top: calc(100% + 5px);
     bottom: auto;
-    min-height: 15px;
+    min-height: 19px;
     text-align: center;
     font-family: var(--font-tech);
-    /* 11px 是原产品在 1280 宽桌面上的口径，实际看着又小又贴；13px + 4px 间距
-       在 20px 的行间距（.input-slots-container gap）里正好放得下。 */
-    font-size: 13px;
+    /* 字号跟着用户反馈走了两轮：11px（原产品口径）→ 13px → 16px。
+       16px 是正文级字号，IPA 的变音符号在这个尺寸才看得清；
+       偏移 5px + 行高 1.2 会吃 24px，所以下面给开了音标的容器补 row-gap。 */
+    font-size: 16px;
     line-height: 1.2;
-    color: rgba(255, 255, 255, 0.62);
+    color: rgba(255, 255, 255, 0.72);
     white-space: nowrap;
     overflow: visible;
     pointer-events: none;
@@ -1676,8 +1677,17 @@
     color: rgba(15, 23, 42, 0.5);
 }
 .practice-shell .input-slots-container.compact .slot-phonetic {
-    font-size: 11px;
-    top: calc(100% + 3px);
+    font-size: 13px;
+    top: calc(100% + 4px);
+}
+
+/*
+  开了逐词音标时给容器补行距：音标是绝对定位的，不占布局高度，
+  多行槽位（长句换行）会压到下一行的输入框上。
+*/
+.practice-shell .input-slots-container.show-slot-phonetics,
+.practice-shell .input-container.show-slot-phonetics {
+    row-gap: 38px;
 }
 .practice-shell .word-input {
     background: #0d0d12;
