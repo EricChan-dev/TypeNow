@@ -6,7 +6,7 @@ import {
 } from "lucide-react"
 import { toast } from "sonner"
 import { globalSpeak } from "@/lib/hooks/useTTSSettings"
-import { groupSensesByPos, wrapPhonetic, type DictSense } from "@/lib/dict-display"
+import { groupSensesByPos, mergeChineseGlosses, wrapPhonetic, type DictSense } from "@/lib/dict-display"
 import { cn } from "@/lib/utils"
 
 interface DictResult {
@@ -219,6 +219,8 @@ export function DictionaryClient() {
   const phoneticUs = wrapPhonetic(data?.phonetic)
   const phoneticUk = wrapPhonetic(data?.phoneticUk)
   const posGroups = data?.pos ? groupSensesByPos(data.pos, 3) : []
+  /** 中文释义：AI 那份排前面，词典直译补在后面，去重（见 `mergeChineseGlosses`）。 */
+  const zhGlosses = mergeChineseGlosses(data?.translations, data?.aiTranslations, 6)
 
   return (
     <div className="h-full overflow-y-auto scrollbar-none">
@@ -355,20 +357,21 @@ export function DictionaryClient() {
               这种时候用 LLM 生成并缓存的那份兜底，并注明来源是 AI，
               免得看起来像词典原文。
             */}
-            {(data.translations?.length ?? 0) > 0 ? (
+            {/*
+              中文释义：LLM 那份（自带词性）排在词典直译前面，两份合并去重。
+              口径与练习页的悬浮卡一致（`mergeChineseGlosses`）—— 同一个接口、
+              两个入口显示两种顺序，用户会以为是两个功能。
+            */}
+            {zhGlosses.length > 0 ? (
               <Section title="中文释义">
                 <div className="text-[14px] text-foreground/85 leading-relaxed">
-                  {data.translations!.join("；")}
+                  {zhGlosses.join("；")}
                 </div>
-              </Section>
-            ) : (data.aiTranslations?.length ?? 0) > 0 ? (
-              <Section title="中文释义">
-                <div className="text-[14px] text-foreground/85 leading-relaxed">
-                  {data.aiTranslations!.join("；")}
-                </div>
-                <div className="text-[11px] text-foreground/40 mt-1">
-                  该词词典源无中文，此处为补充释义
-                </div>
+                {(data.translations?.length ?? 0) === 0 && (data.aiTranslations?.length ?? 0) > 0 ? (
+                  <div className="text-[11px] text-foreground/40 mt-1">
+                    该词词典源无中文，此处为补充释义
+                  </div>
+                ) : null}
               </Section>
             ) : null}
 

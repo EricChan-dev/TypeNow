@@ -2,9 +2,9 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { globalSpeak } from "@/lib/hooks/useTTSSettings"
-import { Volume2, BookmarkPlus, BookmarkCheck, Loader2 } from "lucide-react"
+import { Volume2, BookmarkPlus, BookmarkCheck, ChevronDown, ChevronUp, Loader2 } from "lucide-react"
 import { toast } from "sonner"
-import { groupSensesByPos, wrapPhonetic, type DictSense } from "@/lib/dict-display"
+import { groupSensesByPos, mergeChineseGlosses, wrapPhonetic, type DictSense } from "@/lib/dict-display"
 
 interface DictResult {
   word: string
@@ -20,6 +20,13 @@ interface DictResult {
   variants?: { text: string; tags: string[] }[] | null
   examples?: { en: string; zh: string }[] | null
   sourceUrl?: string | null
+  /**
+   * 上游词典一条中文都没有时，由 LLM 生成并缓存的中文释义（形如 `n. 苹果`）。
+   *
+   * 以前这个字段**没被渲染** —— 接口早就返回了，悬浮卡却只显示英文释义，
+   * 用户看到的就是「查出来一堆英文」。2026-11 起它排在中文释义第一位。
+   */
+  aiTranslations?: string[] | null
   inWordbook?: boolean
   cached?: boolean
 }
@@ -79,6 +86,26 @@ export function WordDetailPopover({ word, sentenceId, contextZh, children }: Pro
     () => groupSensesByPos((data?.pos ?? []) as DictSense[], 4),
     [data?.pos],
   )
+
+  /**
+   * 中文释义：LLM 生成的那份在前，词典直译在后面兜底。
+   *
+   * 为什么要合并两份：上游的中文在常用词上经常是空的（实测 the / needs /
+   * apple / must / were 一条都没有），而接口早就会用 LLM 补一份却没被渲染。
+   */
+  const zhGlosses = useMemo(
+    () => mergeChineseGlosses(data?.translations, data?.aiTranslations, 4),
+    [data?.translations, data?.aiTranslations],
+  )
+
+  /**
+   * 英文释义默认**折叠**。
+   *
+   * 用户反馈原话：「现在显示的是英文释义，最好显示中文释义」。中文有了之后，
+   * 一大段英文释义挤在卡片里只会把重点冲淡；想要原文的（考研/雅思场景）点开
+   * 就有，不用删掉。
+   */
+  const [showEnglish, setShowEnglish] = useState(false)
 
   const clearTimers = useCallback(() => {
     if (enterTimer.current) clearTimeout(enterTimer.current)
@@ -338,11 +365,11 @@ export function WordDetailPopover({ word, sentenceId, contextZh, children }: Pro
                   </div>
                 )}
 
-                {data.translations && data.translations.length > 0 && (
+                {zhGlosses.length > 0 && (
                   <div className="flex flex-col gap-1">
                     <span className="text-[11px] uppercase tracking-wider text-muted-foreground/70 font-semibold">中文释义</span>
                     <div className="text-[13px] text-foreground/85 leading-relaxed">
-                      {data.translations.slice(0, 5).join("；")}
+                      {zhGlosses.join("；")}
                     </div>
                   </div>
                 )}
@@ -365,23 +392,35 @@ export function WordDetailPopover({ word, sentenceId, contextZh, children }: Pro
                 */}
                 {posGroups.length > 0 && (
                   <div className="flex flex-col gap-1.5">
-                    <span className="text-[11px] uppercase tracking-wider text-muted-foreground/70 font-semibold">
-                      词性 · 英文释义
-                    </span>
-                    <div className="flex flex-col gap-2 max-h-52 overflow-y-auto pr-1">
-                      {posGroups.map((g) => (
-                        <div key={g.pos || "none"} className="flex flex-col gap-0.5">
-                          <span className="self-start shrink-0 px-2 py-0.5 rounded bg-violet-500/20 text-violet-200 text-[11px] font-semibold">
-                            {g.text}
-                          </span>
-                          {g.meanings.map((m, i) => (
-                            <span key={i} className="text-[12px] text-foreground/70 leading-snug">
-                              {m}
+                    {/*
+                      英文释义**默认折叠**。用户要的是中文释义；英文原文对
+                      考研/雅思用户仍有价值，所以保留成一行可展开的入口，而不是删掉。
+                    */}
+                    <button
+                      type="button"
+                      onClick={() => setShowEnglish((v) => !v)}
+                      className="self-start flex items-center gap-1 text-[11px] uppercase tracking-wider text-muted-foreground/70 font-semibold hover:text-foreground/80 transition-colors"
+                      aria-expanded={showEnglish}
+                    >
+                      {showEnglish ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+                      英文释义（{posGroups.reduce((n, g) => n + g.meanings.length, 0)}）
+                    </button>
+                    {showEnglish && (
+                      <div className="flex flex-col gap-2 max-h-52 overflow-y-auto pr-1">
+                        {posGroups.map((g) => (
+                          <div key={g.pos || "none"} className="flex flex-col gap-0.5">
+                            <span className="self-start shrink-0 px-2 py-0.5 rounded bg-violet-500/20 text-violet-200 text-[11px] font-semibold">
+                              {g.text}
                             </span>
-                          ))}
-                        </div>
-                      ))}
-                    </div>
+                            {g.meanings.map((m, i) => (
+                              <span key={i} className="text-[12px] text-foreground/70 leading-snug">
+                                {m}
+                              </span>
+                            ))}
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 )}
 

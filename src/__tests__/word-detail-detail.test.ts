@@ -150,7 +150,8 @@ describe("弹窗：没有图片，只有词典字段", () => {
   })
 
   it("详情弹窗把词典字段都铺出来（释义/词形/其他读音/例句/同反义词/出处）", () => {
-    for (const section of ["释义 · 词性与英文原释义", "其他读音", "例句", "同义词", "反义词"]) {
+    // 「英文原释义」2026-11 起是折叠标题（用户要求中文优先）
+    for (const section of ["英文释义（", "其他读音", "例句", "同义词", "反义词"]) {
       expect(code).toContain(section)
     }
     expect(code).toContain("查看 Wiktionary 原词条")
@@ -236,10 +237,13 @@ describe("词典源没中文时用 AI 补一份（按词缓存）", () => {
     expect(readAiChinese([{ key: "zh-ai", value: [1, null, "  ", "v. 走"] }])).toEqual(["v. 走"])
   })
 
-  it("只在上游一条中文都没有时才调 LLM（不覆盖已有数据、不多花钱）", () => {
+  it("上游中文少于 2 条就补（一条错的中文不该顶掉整块「中文释义」）", () => {
+    // 2026-11 用户反馈：卡片上还是只有英文。原判据是「一条都没有才补」，
+    // 而上游经常只剩 1 条（或全是会被清洗闸剔掉的闽南语），于是永远不触发。
     expect(route).toMatch(
-      /parsed\.translations\.length === 0 \? await generateAiChinese\(word, parsed\.pos\) : \[\]/,
+      /parsed\.translations\.length < MIN_UPSTREAM_ZH \? await generateAiChinese\(word, parsed\.pos\) : \[\]/,
     )
+    expect(route).toContain("const MIN_UPSTREAM_ZH = 2")
   })
 
   it("有超时竞速，且失败静默返回空数组（中文是增强项，不能把查词打成 500）", () => {
@@ -254,25 +258,43 @@ describe("词典源没中文时用 AI 补一份（按词缓存）", () => {
   })
 
   it("缓存命中时也会补齐历史行（老行本来只有英文）", () => {
-    expect(route).toMatch(/if \(aiTranslations\.length === 0 && upstreamZh\.length === 0\)/)
+    expect(route).toMatch(/if \(aiTranslations\.length === 0 && upstreamZh\.length < MIN_UPSTREAM_ZH\)/)
     expect(route).toContain(".update(wordDictionaryCache)")
   })
 
-  it("详情卡 / 词典页都接上了 aiTranslations", () => {
+  it("详情卡 / 词典页 / 悬浮卡都接上了 aiTranslations", () => {
     const card = stripComments(read("src/components/home/learn/WordDetailCard.tsx"))
     expect(card).toContain("aiTranslations")
     expect(card).toContain("词典源无该词中文")
+    // 词典页与悬浮卡统一走 mergeChineseGlosses（AI 在前、词典直译兜底）
     const page = stripComments(read("src/components/home/DictionaryClient.tsx"))
-    expect(page).toContain("data.aiTranslations")
+    expect(page).toContain("mergeChineseGlosses(data?.translations, data?.aiTranslations")
     expect(page).toContain("该词词典源无中文，此处为补充释义")
+    const popover = stripComments(read("src/components/home/learn/WordDetailPopover.tsx"))
+    expect(popover).toContain("mergeChineseGlosses(data?.translations, data?.aiTranslations")
+  })
+
+  it("小卡片补充了例句/近义词/其余释义（2026-11「简介太少了」）", () => {
+    const card = stripComments(read("src/components/home/learn/WordDetailCard.tsx"))
+    // 其余释义逐条成行，不再用「；」挤一行
+    expect(card).toContain("word-card-gloss-item")
+    // 例句（英文必有，中文可空）
+    expect(card).toContain("word-card-example-en")
+    expect(card).toContain("cardExample")
+    // 近义胶囊，且排掉与词条本身同形的条目（nose 的同义词表里就有 nose）
+    expect(card).toContain("word-card-chip")
+    expect(card).toMatch(/s\.trim\(\)\.toLowerCase\(\) !== cardWord/)
+    // 中文释义合并口径与悬浮卡/词典页一致
+    expect(card).toContain("mergeChineseGlosses(translations, data?.aiTranslations")
   })
 
   it("详情卡把「本句中的意思」排在最前（正文第一个 section）", () => {
     const card = stripComments(read("src/components/home/learn/WordDetailCard.tsx"))
     const body = card.indexOf('className="word-modal-body"')
     const first = card.indexOf("本句中的意思", body)
-    const defs = card.indexOf("释义 · 词性与英文原释义", body)
+    // 英文释义标题 2026-11 改成可折叠的「英文释义（N 条）」
+    const defs = card.indexOf("英文释义（", body)
     expect(first).toBeGreaterThan(body)
-    expect(first).toBeLessThan(defs)
+    expect(defs).toBeGreaterThan(first)
   })
 })

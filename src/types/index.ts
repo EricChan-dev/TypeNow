@@ -93,6 +93,15 @@ export interface SentenceComponent {
   text: string
   type: string         // subject/predicate/object/adverbial...
   explanation: string
+  /**
+   * 该成分的中文翻译（2026-11 起）。
+   *
+   * **不保证存在**：老数据没有这个字段；有也是「首次查看时 LLM 生成后写回
+   * 本 JSON 列」的结果（`sentence_structure` 是 JSON 列，加字段不需要 DDL）。
+   * 不存在时展示层按 `structured-answer.ts` 的 `resolveTranslation()` 回退
+   * 到 chunks/words 拼装。
+   */
+  translation?: string
 }
 
 export interface Scene {

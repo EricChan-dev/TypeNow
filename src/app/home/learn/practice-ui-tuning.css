@@ -698,6 +698,89 @@
     color: #64748b;
 }
 
+/* ── 5b. 单词小卡片补充内容（2026-11：「点击后的简介太少了」） ──────────────
+   小卡片是 320px 定宽，加内容要克制：只补信息密度最高的三样 ——
+   其余中文释义、一条例句、四个近义词。词形变化/地区读音/全部义项仍留给「更多」弹窗。 */
+.practice-shell .word-card-gloss-list {
+    display: block;
+}
+
+/* 每条释义独占一行：挤在一行里用「；」分隔，两条以上就读不清了 */
+.practice-shell .word-card-gloss-item {
+    display: block;
+}
+
+.practice-shell .word-card-example,
+.practice-shell .word-card-syn {
+    margin-top: 6px;
+    font-size: 0.9rem;
+    color: rgba(255, 255, 255, 0.6);
+    line-height: 1.45;
+}
+
+/* 例句正文：英文用一点斜体区分「这是原文」，中文译文压在下一行 */
+.practice-shell .word-card-example-body {
+    display: block;
+    margin-top: 2px;
+}
+
+.practice-shell .word-card-example-en {
+    display: block;
+    font-style: italic;
+    color: rgba(255, 255, 255, 0.72);
+    word-break: break-word;
+}
+
+.practice-shell .word-card-example-zh {
+    display: block;
+    margin-top: 1px;
+    font-size: 0.95em;
+    color: rgba(255, 255, 255, 0.45);
+}
+
+/* 近义词小胶囊：一行放 4 个，超了换行（flex-wrap） */
+.practice-shell .word-card-chip-list {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-left: 4px;
+}
+
+.practice-shell .word-card-chip {
+    display: inline-block;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.07);
+    color: rgba(255, 255, 255, 0.75);
+    font-size: 0.82rem;
+    line-height: 1.5;
+}
+
+/* 浅色主题：上面这些 60~75% 白色全得换掉，否则在浅底上看不见 */
+.practice-shell[data-theme="light"] .word-card-example,
+.practice-shell[data-theme="light"] .word-card-syn {
+    color: #64748b;
+}
+
+.practice-shell[data-theme="light"] .word-card-example-en {
+    color: #475569;
+}
+
+.practice-shell[data-theme="light"] .word-card-example-zh {
+    color: #94a3b8;
+}
+
+.practice-shell[data-theme="light"] .word-card-chip {
+    background: rgba(15, 23, 42, 0.06);
+    color: #475569;
+}
+
+/* 内容变多后，窄屏/横屏矮窗口里卡片可能超出视口：给它一个上限并允许内部滚动 */
+.practice-shell .word-detail-card {
+    max-height: calc(100vh - 24px);
+    overflow-y: auto;
+}
+
 /* ── 2026-10-23 用户反馈三项 ─────────────────────────────────────────────────── */
 
 /* 1) 底栏「确认」按钮：桌面端也常显（原来只有移动端有提交键）。
@@ -835,5 +918,212 @@
     }
     .practice-shell .settings-trigger-btn {
         padding: 4px !important;
+    }
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   输入框之间的标点（开关见设置里的「标点与人名」，键 `slot_hint`）
+   ──────────────────────────────────────────────────────────────────────────
+   为什么用绝对定位而不是把标点当 flex 子项：
+   `.input-slots-container` 是 flex-wrap，标点若参与布局，换行时会出现
+   「逗号单独掉到下一行行首」。挂在 `.word-input-wrapper`（position:
+   relative）里就永远跟着自己那个框走，也不影响整行的居中对齐。
+
+   竖直位置取 50%（框高正中）：两种输入框样式下**文字行盒都是垂直居中**的
+   （横线样式把内边距压成 `8/6`、方框样式是 `12/16`，但行盒始终居中），
+   所以标点按框高居中即可与文字基线齐平。这里**不要**按内边距去算 ——
+   两套样式的内边距不对称，算出来的百分比会互相打架。
+   ══════════════════════════════════════════════════════════════════════════ */
+.practice-shell .slot-punct {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    font-family: var(--dictation-input-font-family, var(--font-tech));
+    /* 跟着个性化字号缩放：标点不该和单词一样大，但也不能是固定 px。 */
+    font-size: calc(var(--dictation-input-font-size, 2.4rem) * 0.58);
+    font-weight: 700;
+    line-height: 1;
+    color: #8b98ad;
+    white-space: pre;
+    pointer-events: none;
+    user-select: none;
+    z-index: 3;
+}
+
+/* 贴在框外 4px：留一点缝，又不至于飘到下一个框身上（容器 gap 是 20px）。 */
+.practice-shell .slot-punct-suffix {
+    left: calc(100% + 4px);
+}
+
+.practice-shell .slot-punct-prefix {
+    right: calc(100% + 4px);
+}
+
+/* 浅色主题：与输入框文字同族的灰蓝，别沿用暗色的高亮灰 */
+.practice-shell[data-theme="light"] .slot-punct {
+    color: #64748b;
+}
+
+/* 手机端输入框更窄更矮（compact 口径），标点也跟着收一点 */
+@media (max-width: 640px) {
+    .practice-shell .slot-punct {
+        font-size: calc(var(--dictation-input-font-size, 2.4rem) * 0.5);
+    }
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   语法结构视图（2026-11）：默认显示成分中文，点/悬浮成分在下方说明栏
+   显示语法说明
+   ──────────────────────────────────────────────────────────────────────────
+   practice.css 是生成物不能手改，结构视图那几族选择器（`.structured-answer` /
+   `.answer-component` / `.component-*`）全部原样保留，这里只**追加**：
+     · `.structured-answer-with-explain` —— 结构 + 说明栏的纵向容器
+     · `.structure-explain-bar`        —— 说明栏（替代原来的整块悬浮提示）
+     · `.explain-picked`               —— 「说明栏正在讲这一块」的选中态
+   ══════════════════════════════════════════════════════════════════════════ */
+.practice-shell .structured-answer-with-explain {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    width: 100%;
+}
+
+/* 成分可点：给一个明确的「可以点」的指针与悬停反馈 */
+.practice-shell .answer-component,
+.practice-shell .answer-component-plain {
+    cursor: pointer;
+    border-radius: 8px;
+    transition: background-color 0.18s ease;
+}
+
+.practice-shell .answer-component:hover,
+.practice-shell .answer-component-plain:hover {
+    background-color: rgba(255, 255, 255, 0.05);
+}
+
+/* 选中态：比 hover 更实一点，且用青绿色与「答对」同源 */
+.practice-shell .answer-component.explain-picked,
+.practice-shell .answer-component-plain.explain-picked {
+    background-color: rgba(52, 211, 153, 0.12);
+}
+
+/* 成分中文：允许折行。库里的翻译最长也就 20 字，写死 nowrap 会把整行撑爆 */
+.practice-shell .component-meaning {
+    white-space: normal;
+    max-width: 18ch;
+    line-height: 1.35;
+}
+
+/* 逐词拼装的那份：能读但不是真的短语翻译，弱化一点提示用户别当权威 */
+.practice-shell .component-meaning.gloss {
+    opacity: 0.75;
+}
+
+/* 一条中文都没拿到、回落到语法说明的那份：斜体，和翻译区分开 */
+.practice-shell .component-meaning.fallback-explain {
+    font-style: italic;
+    opacity: 0.65;
+    max-width: 26ch;
+    font-size: 0.78rem;
+}
+
+/* ── 说明栏 ────────────────────────────────────────────────────────────── */
+/*
+  2026-11 用户反馈（原文）：「悬浮展示的 ui 调整一下，文案没居中，那个框那么长呢怎么，
+  可以适当换行」。三件事对应三条规则：
+    · 限宽 —— 不再跟着整行拉满，最长 34rem（约 20 个汉字宽），一行放不下就换行；
+    · 居中 —— 盒子水平居中（`align-self: center`）+ 文字居中（`text-align: center`）；
+    · 换行 —— `white-space: normal` + `word-break`，长说明折成两行而不是撑出屏幕。
+  标签从「行内绿字」改成小胶囊：居中排版里，没有底色的标签会和正文黏在一起。
+*/
+.practice-shell .structure-explain-bar {
+    display: block;
+    align-self: center;
+    /* 收缩包裹内容：短提示（「点一下…」）只有 ~360px，不会被撑成 26rem 宽条 */
+    width: fit-content;
+    /*
+      26rem ≈ 416px ≈ 26 个汉字一行。34rem 时那句 45 字的说明只折出
+      「作 / 主语。」三个字，第二行几乎是空的（用户反馈「还是没有换行」）。
+      26rem 下同一句折成两行均衡些。
+    */
+    max-width: min(100%, 26rem);
+    min-height: 34px;
+    padding: 8px 14px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.035);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    /* 用 rem 而不是继承：外壳是 1.5rem，说明文字跟着放大会把版面撑开 */
+    font-size: 0.8rem;
+    line-height: 1.6;
+    color: rgba(255, 255, 255, 0.5);
+    text-align: center;
+    transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+}
+
+.practice-shell .structure-explain-bar.show {
+    color: rgba(255, 255, 255, 0.82);
+    background: rgba(16, 185, 129, 0.08);
+    border-color: rgba(16, 185, 129, 0.28);
+}
+
+.practice-shell .structure-explain-label {
+    display: inline-block;
+    margin-right: 6px;
+    padding: 1px 7px;
+    border-radius: 6px;
+    background: rgba(52, 211, 153, 0.16);
+    color: #34d399;
+    font-weight: 700;
+    font-size: 0.92em;
+    white-space: nowrap;
+    /* 胶囊底比正文高 2px 左右，往下压一点点让基线看起来齐 */
+    transform: translateY(1px);
+}
+
+.practice-shell .structure-explain-text {
+    /* 允许换行：说明动辄 40+ 字，nowrap 会顶出限宽框 */
+    white-space: normal;
+    word-break: break-word;
+    /* 均衡折行：避免最后一行只剩一两个字（Chrome 117+ 支持，其余浏览器忽略） */
+    text-wrap: pretty;
+}
+
+.practice-shell .structure-explain-hint {
+    opacity: 0.85;
+}
+
+/* 浅色主题：说明栏跟着反转，别在浅底上留一层看不见的白 */
+.practice-shell[data-theme="light"] .structure-explain-bar {
+    background: rgba(15, 23, 42, 0.035);
+    border-color: rgba(15, 23, 42, 0.1);
+    color: rgba(15, 23, 42, 0.55);
+}
+
+.practice-shell[data-theme="light"] .structure-explain-bar.show {
+    background: rgba(16, 185, 129, 0.1);
+    border-color: rgba(16, 185, 129, 0.3);
+    color: rgba(15, 23, 42, 0.85);
+}
+
+.practice-shell[data-theme="light"] .structure-explain-label {
+    color: #059669;
+}
+
+.practice-shell[data-theme="light"] .answer-component:hover,
+.practice-shell[data-theme="light"] .answer-component-plain:hover {
+    background-color: rgba(15, 23, 42, 0.05);
+}
+
+.practice-shell[data-theme="light"] .answer-component.explain-picked,
+.practice-shell[data-theme="light"] .answer-component-plain.explain-picked {
+    background-color: rgba(16, 185, 129, 0.14);
+}
+
+/* 手机：说明栏文字再小一点，避免一行只放得下几个字 */
+@media (max-width: 640px) {
+    .practice-shell .structure-explain-bar {
+        font-size: 0.74rem;
+        padding: 6px 8px;
     }
 }

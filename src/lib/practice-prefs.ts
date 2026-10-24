@@ -59,6 +59,38 @@ export function saveAutoNext(value: boolean): void {
 }
 
 /**
+ * 「标点 + 人名」提示总开关。默认 **开**。
+ *
+ * 一个开关管两件事，因为它们回答的是同一个问题：「这个格子该不该让我敲」。
+ *   · 输入框之间按原句显示逗号/句号等标点（用户从不需要敲标点，但需要看见
+ *     句子结构，否则一串光秃秃的词读不出语气）；
+ *   · 人名（`PROPN_PERSON` / `人名`，无词性时用「句中大写」兜底）直接填好并
+ *     只读 —— 从语音里猜不出 Kim / Kym、Jeremy / Jeremi 的拼法。
+ *
+ * 默认开而不是关：这是「正确性」类默认值，不是风格偏好。关掉只是回到
+ * 「一排输入框、什么提示都没有」的旧形态。
+ *
+ * 写法沿用 `auto_next` 的 `'on'`/`'off'`：读不到（含首次访问）即视为开。
+ */
+export const SLOT_HINT_KEY = "slot_hint"
+
+export function loadSlotHint(): boolean {
+  try {
+    return window.localStorage.getItem(SLOT_HINT_KEY) !== "off"
+  } catch {
+    return true
+  }
+}
+
+export function saveSlotHint(value: boolean): void {
+  try {
+    window.localStorage.setItem(SLOT_HINT_KEY, value ? "on" : "off")
+  } catch {
+    /* ignore */
+  }
+}
+
+/**
  * 答对后原音重播次数。
  *
  * 默认 **1**，合法取值范围 **[1,3]**：设置写几就念几次，越界或脏值回落到默认。

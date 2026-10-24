@@ -1,5 +1,6 @@
 import type { Word } from "@/types"
 import { isTypingMatch, tokenizeEnglish } from "@/lib/typing-compare"
+import { PUNCT_SENTINEL, WORD_SENTINEL } from "@/lib/dictation-tokens"
 
 /**
  * 可输入的 token（字母/数字/撇号/连字符，且**至少含一个字母或数字**）——其余视为标点。
@@ -18,9 +19,11 @@ const WORD_RE = /^(?=.*[a-zA-Z\d])[a-zA-Z\d'-]+$/
  *
  * 生产库里只存在 `标点`（41,278 行）和 `""`（2,185 行），`词` 纯属我们的内部
  * 约定。因此 `词` 绝不能进 UI —— 展示层要用 `posLabel()` 把它翻成空串。
+ *
+ * 定义已下移到 `dictation-tokens`（分词模块要判定它们），这里保留同名导出，
+ * 既有 `@/lib/word-align` 的 import 路径不变。
  */
-export const WORD_SENTINEL = "词"
-export const PUNCT_SENTINEL = "标点"
+export { PUNCT_SENTINEL, WORD_SENTINEL } from "@/lib/dictation-tokens"
 
 function plainWord(token: string): Word {
   return {

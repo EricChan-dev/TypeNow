@@ -12,6 +12,19 @@
  * 纯净模块：无 React、无 DB、无 DOM，可直接单测。
  */
 
+import type { Word } from "@/types"
+
+/**
+ * 词性三态里的两个哨兵值（原文出处见 `word-align.ts`）。
+ *
+ * 定义放在这里，是因为**分词模块是词性字符串的最低层**：`word-align` 生成它们，
+ * 展示层（`pos-labels` / `annotated-sentence`）与本文的槽位提示都要判定它们，
+ * 各写一份字面量迟早会漂。`word-align` 仍然对外 re-export 同名常量，
+ * 既有 import 路径不受影响。
+ */
+export const WORD_SENTINEL = "词"
+export const PUNCT_SENTINEL = "标点"
+
 /**
  * 引号/连字符归一。
  *
@@ -64,30 +77,211 @@ export function isDictationMatch(userValue: string, expected: string): boolean {
 }
 
 /**
- * 该槽位是否「自动填入且只读」。
+ * 该槽位是否「自动填入且只读」（**只看数字**，人名判定见 `buildSlotHints`）。
  *
- * 目前只有一种数据支撑得起的判定：**含数字的词**（`/\d/.test(word)`），
- * 比如日期、价格、数量 —— 这些不要求用户听写。
+ * 含数字的词（日期、价格、数量）不要求用户听写：从语音里听出 `2024` 与从
+ * 语音里听出 `well-known` 不是同一种难度，前者纯靠背数字串。
  *
- * 「人名自动填充」要靠 `wordAnalysis[pos] ==='person_name' |'name'` 的
- * 后端 NER 产物。我们的 `words[].pos` 存的是中文词性（如「代词」「名词」），
- * 没有 NER 标注，所以这里**刻意不实现人名判定** —— 与其猜错把要练的词
- * 变成只读，不如老老实实让用户敲。
+ * 人名**不**并进这个函数：它需要 `sentences.words` 的词性数据（异步下发、
+ * 且分段练习的片段文本要和整句的词表求交集），塞进这个纯字符串判定里会
+ * 让「什么时候读得到数据」变成隐式条件。
  */
 export function isAutoFilledToken(token: string): boolean {
   return /\d/.test(token)
 }
 
-/** 人名判定的词性口径，保留为常量以免日后接上 NER 时各处写法不一致。 */
+/**
+ * 分段练习过滤「整段都是人名」用的词性口径。
+ *
+ * ⚠️ 与 `PERSON_NAME_POS` **故意不是同一份**：这里控制的是「哪些片段根本不值得
+ * 练」，判定偏保守（只认显式的 `person_name`/`name`）。改宽会让「整段只有一个人名」
+ * 的片段被剔掉，而片段是**铺满原句**的 —— 剔掉一段，这一课的练习序列就不再覆盖
+ * 全句了。要动它得连 `fragment-practice.ts` 的铺满口径一起想。
+ */
 export const PROPER_NAME_POS = ["person_name", "name"] as const
 
 /**
+ * 「这是个人名」的词性标签。
+ *
+ * 线上 `sentences.words[].pos` 是 UD 标签（`PROPN`/`NOUN`…），实测里人名的标签
+ * 有 `PROPN_PERSON` 与 `人名` 两种（样本 6,000 条：带 words 的句子约 8% 含人名）；
+ * `person_name`/`name` 是为将来接
+ * NER 预埋的口径。
+ *
+ * **不能把 `PROPN` / `专有名词` 也算进来**：那两个标签里混着 China、English、
+ * Saturday、National Day —— 把它们变成只读，等于替用户跳过了「地名/语言/节日」
+ * 这些真该练的词。
+ */
+export const PERSON_NAME_POS = ["PROPN_PERSON", "人名", "person_name", "name"] as const
+
+/**
  * 人名键的清洗规则：去标点（含连字符，**不含撇号**）。
- * 目前 PROPER_NAME 数据不存在，此函数是为统一口径而保留。
+ * 分段练习的片段过滤用它做 token 匹配，`buildSlotHints` 的人名集也用它。
  */
 export function cleanWordForNameLookup(word: string): string {
   return word
     .trim()
     .toLowerCase()
     .replace(/[.,!?;:"()—\-]/g, "")
+}
+
+/**
+ * 一个「可输入的词」在界面上怎么摆 —— 与 `dictationTokens()` 的元素一一对应。
+ */
+export interface PracticeWordToken {
+  /** 小写词形，与 `dictationTokens()` 的输出**逐字相同**（判题口径不变）。 */
+  word: string
+  /** 原句里的原始大小写，只用于「句中人名」的大小写启发式判定。 */
+  surface: string
+  /** 紧挨在这个词**左边**的标点（开引号、左括号…）。 */
+  prefix: string
+  /** 紧挨在这个词**右边**的标点（逗号、句号、引号…）。 */
+  suffix: string
+}
+
+/** 一个槽位在界面上的附加提示。 */
+export interface PracticeSlotHint {
+  /** 槽位左侧标点，只展示，用户不敲。 */
+  prefix: string
+  /** 槽位右侧标点，只展示，用户不敲。 */
+  suffix: string
+  /** 人名：直接填好并只读，不要求用户听写。 */
+  isName: boolean
+}
+
+/**
+ * 把句子切成「词 + 两侧标点」。
+ *
+ * 关键约束：词序列必须与 `dictationTokens(sentence)` **完全一致**。
+ * 判题是按下标逐位比 `expected` 的，这里多一个少一个词都会让整句答案错位。
+ * 所以切分只做「按同一组标点字符分段」：标点字符集与 `dictationTokens` 里
+ * `.replace(/[.,!?;:"()—]/g, " ")` 用的**同一个**字符类，非标点段内再按空白切词。
+ * 两条路径因此天然同构，测试里用真实语料做等长+逐词断言。
+ *
+ * 标点归属：跟在前一个词后面（`work,` → `work` + `,`）；句首的标点
+ * （开引号、左括号）没有前一个词，挂在后一个词的左边。
+ */
+export function splitPracticeWords(sentence: string): PracticeWordToken[] {
+  // 与 dictationTokens 第一步同源：先把弯引号折成 ASCII，标点字符集才对得上。
+  const normalized = normalizeQuotes(sentence)
+  // 局部创建正则：模块级带 `g` 的正则会共享 lastIndex，重入时会错位。
+  const runs = /([.,!?;:"()—]+)|([^.,!?;:"()—]+)/g
+  const nonSpace = /\S+/g
+  const out: PracticeWordToken[] = []
+  /** 还没归属的句首标点。 */
+  let lead = ""
+  let lastWord = -1
+
+  let run: RegExpExecArray | null
+  while ((run = runs.exec(normalized)) !== null) {
+    if (run[1] !== undefined) {
+      /*
+        标点段归属：默认贴到**前一个词**右侧（`work,` → `work` + `,`）。
+        两个例外走「后一个词的左侧」：
+          · 还没出现过词（句首引号/括号）；
+          · 段的**首个字符**是开括号 —— `dollars (maybe)` 里的 `(` 视觉上属于
+            `maybe`，贴到 `dollars` 后面会渲染成 `dollars(` 挨着左框。
+        只看首个字符：`("` 整段当前缀、`")` 整段当后缀，各自都读得通。
+      */
+      const opening = run[1][0] === "(" || run[1][0] === "["
+      if (lastWord >= 0 && !opening) out[lastWord].suffix += run[1]
+      else lead += run[1]
+      continue
+    }
+    const text = run[2] ?? ""
+    let first = true
+    nonSpace.lastIndex = 0
+    let piece: RegExpExecArray | null
+    while ((piece = nonSpace.exec(text)) !== null) {
+      out.push({
+        word: piece[0].toLowerCase(),
+        surface: piece[0],
+        prefix: first ? lead : "",
+        suffix: "",
+      })
+      if (first) lead = ""
+      first = false
+      lastWord = out.length - 1
+    }
+  }
+  return out
+}
+
+/** 词性是否「标出来了」（空串与两个哨兵都算标不出来）。 */
+function isKnownPos(pos: string): boolean {
+  return pos !== "" && pos !== WORD_SENTINEL && pos !== PUNCT_SENTINEL
+}
+
+/**
+ * 从 `sentences.words` 收集人名 token 与词性。
+ *
+ * 一个 `words[].english` 里可能塞着多词（`Jeremy Short's`），逐部分登记；
+ * 同一个词在不同句子/不同标签下出现时，**已知词性优先于哨兵值**
+ * （`词` 只是「没标出来」，不该盖掉别处的真实标签）。
+ */
+function nameAndPosFromWords(words?: Word[] | null): {
+  names: Set<string>
+  posByWord: Map<string, string>
+} {
+  const names = new Set<string>()
+  const posByWord = new Map<string, string>()
+  if (!Array.isArray(words)) return { names, posByWord }
+
+  for (const item of words) {
+    const pos = (item?.pos ?? "").trim()
+    const english = (item?.english ?? "").trim()
+    if (!english) continue
+    for (const part of english.split(/\s+/)) {
+      const key = cleanWordForNameLookup(part)
+      if (!key) continue
+      const known = posByWord.get(key)
+      if (known === undefined || (!isKnownPos(known) && isKnownPos(pos))) {
+        posByWord.set(key, pos)
+      }
+      if ((PERSON_NAME_POS as readonly string[]).includes(pos)) names.add(key)
+    }
+  }
+  return { names, posByWord }
+}
+
+/**
+ * 没有词性数据时的兜底：句中**首字母大写**的词。
+ *
+ * 为什么需要：线上约 20% 的句子 `words` 为空/没标词性（教材同步新课居多），
+ * 只认 `PERSON_NAME_POS` 的话这些句子里的 Tom/Kim 仍然要用户敲，用户会觉得
+ * 「开关没生效」。兜底只在**该词词性未知**时启用，所以有标注的句子里
+ * 不会因为大写而误判。
+ *
+ * 三条排除：句首词（大写是句首规定动作，不是人名）、`I`/`I'm`（人称代词，
+ * 该练）、不含字母的词（数字已经由 `isAutoFilledToken` 处理）。
+ */
+function looksLikeMidSentenceName(word: string, surface: string, index: number): boolean {
+  if (index === 0) return false
+  if (word === "i" || word.startsWith("i'")) return false
+  if (!/[a-z]/.test(word)) return false
+  return /^[A-Z]/.test(surface)
+}
+
+/**
+ * 给「这一句要敲的词」逐位生成界面提示（标点 + 人名）。
+ *
+ * 返回值与 `dictationTokens(text)` 等长且同序 —— 调用方直接按下标取用。
+ *
+ * `words` 传 `sentence.words`（接口已用 `alignWordsWithEnglish` 对齐过原句）。
+ * 分段练习传的是片段文本，此时用**整句**的 words 求人名集仍然成立：
+ * 名字本来就是整句词表里的那一个 token。
+ */
+export function buildSlotHints(text: string, words?: Word[] | null): PracticeSlotHint[] {
+  const tokens = splitPracticeWords(text)
+  if (tokens.length === 0) return []
+  const { names, posByWord } = nameAndPosFromWords(words)
+
+  return tokens.map((token, index) => {
+    const key = cleanWordForNameLookup(token.word)
+    const pos = posByWord.get(key) ?? ""
+    const isName =
+      names.has(key) ||
+      (!isKnownPos(pos) && looksLikeMidSentenceName(token.word, token.surface, index))
+    return { prefix: token.prefix, suffix: token.suffix, isName }
+  })
 }

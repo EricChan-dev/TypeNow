@@ -4,6 +4,7 @@ import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, us
 import type { ReactNode } from "react"
 import type { Sentence } from "@/types"
 import {
+  buildSlotHints,
   dictationTokens,
   isAutoFilledToken,
   normalizeQuotes,
@@ -36,6 +37,7 @@ import {
   loadFingeringEnabled,
   saveFingeringEnabled,
   loadShowPhonetics,
+  loadSlotHint,
   loadSuccessPlayCount,
   MAX_SUCCESS_PLAY,
   DEFAULT_SUCCESS_PLAY,
@@ -53,6 +55,7 @@ import {
   saveShortcutOverlay,
   saveShowChinese,
   saveShowPhonetics,
+  saveSlotHint,
   saveSuccessPlayCount,
   saveThemeStyle,
   saveImmersive,
@@ -226,18 +229,21 @@ export function DictationPractice({
   const [showPhonetics, setShowPhonetics] = useState(true)
   const [nextPreview, setNextPreview] = useState(true)
   /**
-   * 答案视图**只记「哪一句被用户切到了语法结构」**，其余一律是单词视图。
+   * 答案视图的偏好：**默认语法结构视图**，用户在某一句亲手切回单词视图后，
+   * 只对那一句生效。
    *
-   * 用户要求（原话）：「不管哪个模式，练习完都要默认先展示单词视图」。
-   * 所以不能再用一个全局 `useState(true)` 的布尔：那样用户在某一句点了
-   * 「查看语法结构」之后，后面每一句都会停在结构视图 —— 与"每次练完先看单词"
-   * 相悖。
+   * 2026-11 用户改了方向（原话）：「默认就显示语法结构，而不是单词视图」。
+   * 之前是反过来的（「不管哪个模式，练习完都要默认先展示单词视图」），
+   * 所以这里从「记哪句切到了结构」翻成「记哪句切回了单词」。
    *
-   * 做法与本文件 `fragmentPos` 一致：**按句绑定**，`sid` 对不上就自动回单词视图。
-   * 用派生值代替"在每条推进路径上重置"，自动下一句 / K 键 / 底栏 / 裸 Enter
+   * 按句绑定（带 `sid`），`sid` 对不上就自动回到默认（结构视图）——
+   * 用派生值代替「在每条推进路径上重置」，自动下一句 / K 键 / 底栏 / 裸 Enter
    * 全都覆盖得到，也不会漏。
+   *
+   * 注意「结构视图」只在**这句有结构数据**时才真的显示：结构数据全库覆盖
+   * 约 29%，没有数据的句子由 ReviewScreen 内部回落单词视图（见 `showStructure`）。
    */
-  const [structureForSentence, setStructureForSentence] = useState<string | null>(null)
+  const [viewForSentence, setViewForSentence] = useState<{ sid: string; view: "word" | "structure" } | null>(null)
   const [confetti, setConfetti] = useState(true)
   const [audioVisualizer, setAudioVisualizer] = useState(true)
   const [shortcutOverlayEnabled, setShortcutOverlayEnabled] = useState(true)
@@ -253,6 +259,13 @@ export function DictationPractice({
   const [sentenceImage, setSentenceImage] = useState(false)
   // 分段练习配图开关。纯偏好，没有功能依赖，所以可以完整实现。键值是 'true'/'false' 字符串。
   const [fragmentImage, setFragmentImage] = useState(true)
+  /**
+   * 「标点 + 人名」提示总开关，默认 **开**（键 `slot_hint`）。
+   *
+   * 开着时：输入框之间按原句显示标点；人名直接填好并只读。关掉回到旧形态。
+   * 首帧用默认值、挂载后再读 localStorage，避免水合不一致（与其它偏好一致）。
+   */
+  const [slotHint, setSlotHint] = useState(true)
   /**
    * 「分段练习」总开关，默认 **OFF**。开启后当前句先逐段听写、再整句听写。
    */
@@ -640,17 +653,24 @@ export function DictationPractice({
    */
   const sentenceId = sentence?.id ?? null
   /**
-   * 当前这句答案用**语法结构**还是**单词注音视图**。
+   * 当前这句答案**是否偏好**语法结构视图（2026-11 起默认 `true`）。
    *
-   * 默认单词视图；只有用户在本句亲自点过「查看语法结构」才切到结构。
-   * 换句后 `structureForSentence` 里存的还是上一句的 id，派生值自动变回 false
-   * （= 单词视图），所以每条推进路径都不需要单独重置。
+   * 真正的「显示结构还是单词」由 `ReviewScreen` 决定：这句没有结构数据时
+   * 无论偏好如何都只能显示单词视图。这里只表达「用户没有把它切回单词」。
+   * 换句后 `viewForSentence` 里存的还是上一句的 id，派生值自动回到默认。
    */
-  const learningStructure = sentenceId !== null && structureForSentence === sentenceId
-  /** 切换按钮：本句已切到结构 → 收回（回单词视图）；否则把本句标记为结构视图。 */
+  const structurePreferred = !(
+    sentenceId !== null &&
+    viewForSentence?.sid === sentenceId &&
+    viewForSentence.view === "word"
+  )
+  /** 切换按钮：本句正在看结构 → 切回单词视图；否则把本句标回结构视图。 */
   const toggleLearningStructure = useCallback(() => {
-    setStructureForSentence((cur) => (cur === sentenceId ? null : sentenceId))
-  }, [sentenceId])
+    if (sentenceId === null) return
+    const currentWord =
+      viewForSentence?.sid === sentenceId && viewForSentence.view === "word"
+    setViewForSentence({ sid: sentenceId, view: currentWord ? "structure" : "word" })
+  }, [sentenceId, viewForSentence])
   /**
    * 进入页面 / 换句后自动把光标放进第一个可输入槽 —— 用户要求「进来就能直接
    * 打字，不用先点一下输入框」。
@@ -756,6 +776,22 @@ export function DictationPractice({
    * 我们合并成一份，避免两份实现各自漂移。
    */
   const activeTokens = inFragmentPractice ? fragmentTokens : tokens
+  /**
+   * 每个槽位的界面提示（两侧标点 + 是否人名）。
+   *
+   * 与 `activeTokens` **一一对应且等长**（`buildSlotHints` 与 `dictationTokens`
+   * 共用同一套切分口径），所以下面渲染时直接 `slotHints[i]` 取。
+   *
+   * 关掉开关时给空数组：渲染分支只看 `slotHints[i]` 存不存在，不必再判一次开关。
+   *
+   * 分段练习传的是**片段文本**：标点从片段自身切；人名集仍取整句的
+   * `sentence.words`（名字本来就是整句词表里的同一个 token）。
+   */
+  const hintText = inFragmentPractice ? (currentFragment?.text ?? "") : (sentence?.english ?? "")
+  const slotHints = useMemo(
+    () => (slotHint ? buildSlotHints(hintText, sentence?.words) : []),
+    [slotHint, hintText, sentence?.words],
+  )
   // 指法提示只读当前受控输入，不监听 window，也不参与判题。
   const fingeringNextChar = useMemo(() => {
     if (mode === "learning") return sentence?.english?.[0] ?? null
@@ -793,6 +829,7 @@ export function DictationPractice({
     setSentenceImage(loadSentenceImage())
     setFragmentImage(loadFragmentImage())
     setFragmentMode(loadFragmentMode())
+    setSlotHint(loadSlotHint())
     setLoopCount(loadLoopCount())
     setToolbarDensity(loadToolbarDensity())
     setThemeStyle(loadThemeStyle())
@@ -1088,8 +1125,11 @@ export function DictationPractice({
   // ── 初始化当前句的输入槽 ────────────────────────────────────────────────────
   useEffect(() => {
     if (!sentence) return
-    const list: SlotInput[] = activeTokens.map((t) => {
-      const readonly = isAutoFilledToken(t)
+    const list: SlotInput[] = activeTokens.map((t, i) => {
+      // 只读槽两类：含数字的词（日期/价格），以及「标点与人名」开关开着时的人名。
+      // 两者都直接填好，用户按 Tab/空格跳过即可。
+      const name = slotHints[i]?.isName === true
+      const readonly = name || isAutoFilledToken(t)
       return { value: readonly ? t : "", expected: t, readonly, wasIncorrect: false }
     })
     setSlots(list)
@@ -1122,9 +1162,15 @@ export function DictationPractice({
       （整句 ↔ 片段），而 `sentence?.id` 与 `fragmentIndex` 都没变 ——
       少了这一项，开启分段练习后输入槽会仍是整句的那套。
       `activeTokens` 由这二者推导，所以不必单列。
+
+      `slotHint` 必须进依赖：开关翻转后「哪些槽位只读」跟着变，不重建槽位的话
+      用户得等下一句才看得到效果。代价是当前句会重新开始（已敲的内容与计时清零）
+      —— 和 `fragmentMode` 切换是同一套取舍，翻开关本来就是在改「这一句怎么练」。
+      注意只列 `slotHint` 而不是 `slotHints`：后者每次换句都是新数组，列进来
+      会让本 effect 跟着数组身份抖动。
     */
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sentence?.id, fragmentIndex, inFragmentPractice])
+  }, [sentence?.id, fragmentIndex, inFragmentPractice, slotHint])
 
  // ── 键盘：完全接管（逐条对应如下） ──────────────────────────────────────
   const focusSlot = useCallback((from: number, dir: 1 | -1) => {
@@ -2381,6 +2427,28 @@ export function DictationPractice({
     toast.info(next ? "已显示中文提示" : "已隐藏中文提示", { duration: 2000 })
   }, [lessonId])
 
+  /**
+   * 「标点 + 人名」提示总开关。
+   *
+   * 取反读 state 而不是塞进 `setState` 的 updater：updater 必须是纯函数，
+   * StrictMode 下会跑两次，提示会弹两遍、localStorage 也会写两遍。
+   * 本回调只由设置卡触发（没有快捷键入口），`slotHint` 进依赖即可保证不读到旧值。
+   *
+   * 文案要提「当前句重新开始」：槽位初始化 effect 依赖 `slotHint`，翻转后
+   * 已敲内容、计时、错误计数都会清零 —— 不提前讲会像丢数据。
+   */
+  const toggleSlotHint = useCallback(() => {
+    const next = !slotHint
+    setSlotHint(next)
+    saveSlotHint(next)
+    toast.info(
+      next
+        ? "已开启：输入框之间显示标点，人名直接填好（当前句重新开始）"
+        : "已关闭：不再显示标点、人名叫你自己敲（当前句重新开始）",
+      { duration: 2600 },
+    )
+  }, [slotHint])
+
   const toggleAutoNext = useCallback(() => {
     const next = !autoNextRef.current
     setAutoNext(next)
@@ -2783,6 +2851,16 @@ export function DictationPractice({
                         }}
                       />
                       <InfoCard
+                        id="slotHintCard"
+                        title="开启后：输入框之间按原句显示标点（不用敲），人名直接填好也不要求敲；关闭则回到只有一排输入框的形态"
+                        label="标点与人名"
+                        value={slotHint ? "ON" : "OFF"}
+                        valueId="slotHintDisplay"
+                        status={slotHint ? "ok" : "off"}
+                        icon={<IconQuote />}
+                        onClick={toggleSlotHint}
+                      />
+                      <InfoCard
                         id="autoNextCard"
                         title="开启后，回答正确会自动进入下一句；关闭后需手动点击进入"
                         label="自动下一句"
@@ -3108,7 +3186,7 @@ export function DictationPractice({
               freeTime={freeTime}
               trialAvailable={trialAvailable}
               onClaimTrial={claimTrial}
-              learningStructure={learningStructure}
+              structurePreferred={structurePreferred}
               onToggleLearningStructure={toggleLearningStructure}
             />
           ) : mode === "speaking" ? (
@@ -3248,11 +3326,17 @@ export function DictationPractice({
                     {activeTokens.map((token, i) => {
                       const slot = slots[i]
                       if (!slot) return null
+                      // 标点只展示、不参与判题；关掉开关时 `slotHints` 是空数组，
+                      // 下面两个 `hint?.` 全部为 undefined，DOM 与旧版完全一致。
+                      const hint = slotHints[i]
                       return (
                         <div
                           className={`word-input-wrapper${slot.wasIncorrect ? " incorrect" : ""}${slot.readonly ? " read-only" : ""}`}
                           key={`${sentence?.id}-f${fragmentIndex}-${i}`}
                         >
+                          {hint?.prefix ? (
+                            <span className="slot-punct slot-punct-prefix" aria-hidden="true">{hint.prefix}</span>
+                          ) : null}
                           <input
                             ref={(el) => { inputsRef.current[i] = el }}
                             id={`fragment-word-${i}`}
@@ -3291,6 +3375,9 @@ export function DictationPractice({
                             `initFragmentInputs` 只创建
                             `input`，整段的 `word-speak-btn` 一个都没有。
                           */}
+                          {hint?.suffix ? (
+                            <span className="slot-punct slot-punct-suffix" aria-hidden="true">{hint.suffix}</span>
+                          ) : null}
                         </div>
                       )
                     })}
@@ -3323,11 +3410,16 @@ export function DictationPractice({
                      {tokens.map((token, i) => {
                       const slot = slots[i]
                       if (!slot) return null
+                      // 与分段分支同源：标点只展示、不参与判题。
+                      const hint = slotHints[i]
                       return (
                         <div
                           className={`word-input-wrapper${slot.wasIncorrect ? " incorrect" : ""}${slot.readonly ? " read-only" : ""}`}
                           key={`${sentence?.id}-${i}`}
                         >
+                          {hint?.prefix ? (
+                            <span className="slot-punct slot-punct-prefix" aria-hidden="true">{hint.prefix}</span>
+                          ) : null}
                           <input
                             ref={(el) => { inputsRef.current[i] = el }}
                             id={`word-${i}`}
@@ -3403,6 +3495,9 @@ export function DictationPractice({
                           <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
                         </svg>
                       </button>
+                      {hint?.suffix ? (
+                        <span className="slot-punct slot-punct-suffix" aria-hidden="true">{hint.suffix}</span>
+                      ) : null}
                     </div>
                   )
                 })}
@@ -4384,6 +4479,17 @@ function IconFragment() {
     </SvgIcon>
   )
 }
+/** 「标点与人名」：两个引号形，示意「按原句显示标点」。 */
+function IconQuote() {
+  return (
+    <SvgIcon size={14}>
+      <path d="M8 6H5a1 1 0 0 0-1 1v3a1 1 0 0 0 1 1h3V6z" />
+      <path d="M8 6c0 5-1 7-3 8" />
+      <path d="M18 6h-3a1 1 0 0 0-1 1v3a1 1 0 0 0 1 1h3V6z" />
+      <path d="M18 6c0 5-1 7-3 8" />
+    </SvgIcon>
+  )
+}
 function IconImage() {
   return (
     <SvgIcon size={14}>
@@ -4481,7 +4587,7 @@ function IconClose() {
  */
 function ReviewScreen({
   sentence, nextSentence, currentIndex, total, showNextPreview, autoNext, freeTime, trialAvailable, onClaimTrial,
-  learningStructure, onToggleLearningStructure,
+  structurePreferred, onToggleLearningStructure,
   variant = "review",
 }: {
   sentence: Sentence | null
@@ -4498,8 +4604,13 @@ function ReviewScreen({
   freeTime: FreeTimeInfo | null
   trialAvailable: boolean
   onClaimTrial: () => void
-  /** 复习屏显示语法结构（true）还是注音单词视图（false）。默认 true。 */
-  learningStructure: boolean
+  /**
+   * 偏好语法结构视图（2026-11 起默认 true）。
+   *
+   * 真正渲染什么还要过一道 `hasStructureData` —— 没有结构数据的句子只能显示
+   * 单词视图，否则用户看到的是一句「本句暂无语法解析」加一片空白。
+   */
+  structurePreferred: boolean
   onToggleLearningStructure: () => void
   /** `"learning"` 时对齐 `loadCurrentSentence()` 学习模式分支的三处差异
    *  （见本组件顶部注释），`"review"` 时对齐复习屏。 */
@@ -4517,16 +4628,53 @@ function ReviewScreen({
   // 词表为空时整句并成一个纯文本段。
   // 只有 `english` 本身为空才会走到纯文本分支。
   // `enableFallback=false`：复习界面结构与原句对不上也照渲。
-  const structure = useDeferredValue(buildStructuredAnswer(sentence, "us", false))
+  /**
+   * 成分中文：先看库里 `sentence_structure[].translation`（看过的句子都有），
+   * 缺了再向接口要一次 —— 服务端会把结果写回 JSON 列，之后永久命中。
+   *
+   * 失败一律静默：`buildStructuredAnswer` 内部还有 chunks/words 拼装兜底
+   * （实测覆盖 94% 的成分），拿不到 ai 只是少数长短语退化成语法说明。
+   */
+  const [aiStructureZh, setAiStructureZh] = useState<Record<string, string> | null>(null)
+  const structureSid = sentence?.id ?? null
+  useEffect(() => {
+    setAiStructureZh(null)
+    if (!structureSid) return
+    // 用户把这一句切回了单词视图 → 结构根本不渲染，别为一个看不见的视图花模型钱
+    if (!structurePreferred) return
+    const raw = sentence?.sentenceStructure
+    if (!Array.isArray(raw) || raw.length === 0) return
+    // 每个成分都已有翻译 → 不用请求
+    if (raw.every((c) => (c.translation ?? "").trim() !== "")) return
+    let alive = true
+    fetch(`/api/sentences/${structureSid}/structure-translations`, { method: "POST" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j: { translations?: Record<string, string> } | null) => {
+        const got = j?.translations
+        if (alive && got && Object.keys(got).length > 0) setAiStructureZh(got)
+      })
+      .catch(() => {})
+    return () => {
+      alive = false
+    }
+    // `sentence?.sentenceStructure` 是这句数据的稳定引用，换句才变
+  }, [structureSid, sentence?.sentenceStructure, structurePreferred])
+
+  const structure = useDeferredValue(
+    buildStructuredAnswer(sentence, "us", false, aiStructureZh),
+  )
   const hasStructureData = structure.structured
+  /** 真正的显示判据：有结构数据 **且** 用户没把这一句切回单词视图。 */
+  const showStructure = hasStructureData && structurePreferred
   return (
     <div className={`learning-container${isLongContent ? " long-content" : ""}`}>
       <div className="learning-chinese">{sentence?.chinese || "（无中文翻译）"}</div>
 
       {/*
  语法结构 / 单词视图切换按钮。只有**有结构数据**时才渲染它
-        （`if (hasStructureData)`），且文案与图标随当前模式翻转：
-        单词模式（默认）→「查看语法结构」+ 宫格图标；结构模式 →「切换到单词视图」+ 列表图标。
+        （`if (hasStructureData)`），且文案与图标随当前状态翻转：
+        结构视图（2026-11 起的默认）→「切换到单词视图」+ 列表图标；
+        单词视图 →「查看语法结构」+ 宫格图标。
         居中靠 inline style，因为参考 CSS 里**没有** `.view-switch-container` 规则
         （grep 计数 0，只有 JS 里出现）。
       */}
@@ -4562,7 +4710,7 @@ function ReviewScreen({
               strokeWidth="2"
               style={{ marginRight: 4, marginBottom: 1 }}
             >
-              {learningStructure ? (
+              {showStructure ? (
                 <path d="M4 6h16M4 12h16M4 18h7" />
               ) : (
                 <>
@@ -4573,7 +4721,7 @@ function ReviewScreen({
                 </>
               )}
             </svg>
-            {learningStructure ? "切换到单词视图" : "查看语法结构"}
+            {showStructure ? "切换到单词视图" : "查看语法结构"}
           </button>
         </div>
       )}
@@ -4586,7 +4734,7 @@ function ReviewScreen({
         `calc(1.5rem * var(--dictation-review-font-scale, 1))`
         —— 学习模式跟着「设置 → 字号」缩放，复习屏不跟。这不是笔误。
       */}
-      {hasStructureData && learningStructure ? (
+      {showStructure ? (
         <div
           className="structure-view-wrapper"
           style={{

@@ -102,6 +102,42 @@ export function groupSensesByPos(rows: DictSense[], maxPerPos = 2): PosGroup[] {
 }
 
 /**
+ * 合并「中文释义」的两个来源，顺序与去重口径固定在这里。
+ *
+ * 为什么要合并：上游（Wiktionary 派生）的中文在 `translations` 里，实测
+ * **常用词经常一条都没有**（the / needs / apple / must / were 全空，
+ * tomorrow 只有闽南语，还会被 API 侧过滤掉），所以接口在缺中文时会用 LLM
+ * 补一份 `aiTranslations`（形如 `n. 苹果；苹果树`）。
+ *
+ * 两份的关系：
+ *   · `aiTranslations` 自带词性前缀、是按「这个词有哪些义项」写的，**放前面**；
+ *   · `translations` 是词典的直译条目，作为补充；
+ *   · 完全相同的条目去重（同一个词常常两边都是「明天」）。
+ *
+ * @param limit 最多给几条 —— 悬浮卡宽度有限，超过就成一篇词条了
+ */
+export function mergeChineseGlosses(
+  translations?: string[] | null,
+  aiTranslations?: string[] | null,
+  limit = 4,
+): string[] {
+  const out: string[] = []
+  const seen = new Set<string>()
+  for (const source of [aiTranslations, translations]) {
+    for (const raw of source ?? []) {
+      const zh = String(raw ?? "").replace(/\s+/g, " ").trim()
+      if (!zh) continue
+      const key = zh.toLowerCase()
+      if (seen.has(key)) continue
+      seen.add(key)
+      out.push(zh)
+      if (out.length >= limit) return out
+    }
+  }
+  return out
+}
+
+/**
  * 一个单词的全部词性（去重），用于"词性：adj. 形容词 / adv. 副词"这类一行式展示。
  *
  * 按**展示文本**去重而不是按原始 pos：上游同一份数据里 `noun` 和 `NOUN` 都出现过，

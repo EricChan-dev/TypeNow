@@ -45,7 +45,27 @@ export interface StructuredPart {
   componentType: string
   /** 中文标签（主语/谓语/…）。**空串表示走 `.answer-component-plain` 分支。** */
   label: string
-  /** 成分释义（`.component-meaning`）；空串则整个 span 不渲染。 */
+  /**
+   * 成分的中文（`.component-meaning`，2026-11 起默认展示这一行）。
+   *
+   * 来源优先级见 `resolveTranslation()`：LLM 生成的 `translation` > 短语级
+   * `chunks[].chinese` > 单词 `words[].chinese` > 逐词拼装。空串表示一条都
+   * 没拿到，UI 回落展示 `explanation`。
+   */
+  translation: string
+  /** 这条中文是怎么来的 —— UI 用它区分「短语翻译」与「逐词拼装」。 */
+  translationSource: ComponentTranslationSource
+  /**
+   * 语法说明 —— **不再直接展示**，改为点/悬浮成分时进下方说明栏。
+   * 空串表示该成分没有说明。
+   */
+  explanation: string
+  /**
+   * 旧字段，等价于 `explanation`。
+   *
+   * @deprecated 用 `explanation`；保留是因为 `meaning` 这个名字在渲染层与
+   * 测试里已经用了一轮，改名会连带改一片无意义的差异。
+   */
   meaning: string
   /**
    * `data-word-start` / `data-word-end`。`null` 表示**禁用高亮** ——
@@ -74,6 +94,17 @@ export interface StructuredAnswer {
   plainText: string
   parts: StructuredPart[]
 }
+
+/**
+ * 成分中文的来源。
+ *
+ *   · `ai`    —— LLM 按整句生成的成分翻译（写回 `sentence_structure[].translation`）
+ *   · `chunk` —— 命中 `chunks[].chinese`（短语级，质量仅次于 ai）
+ *   · `word`  —— 单成分就是一个词，取 `words[].chinese`
+ *   · `gloss` —— 逐词中文用 `·` 拼起来（能读，但不是真正的短语翻译）
+ *   · `""`    —— 一条都没拿到
+ */
+export type ComponentTranslationSource = "ai" | "chunk" | "word" | "gloss" | ""
 
 // ─── 纯文本工具 ───────────────────────────────────────────────────────────────
 
@@ -232,6 +263,139 @@ function phoneticForWord(map: Map<string, string[]> | null, word: string): strin
   return got.join(" ")
 }
 
+// ─── 成分中文 ────────────────────────────────────────────────────────────────
+
+/**
+ * 成分文本的归一化键：小写、去标点、压空白。
+ *
+ * 「成分」与「短语（chunks）」是两套独立标注，同一个短语在两边常常只差结尾
+ * 标点（成分 `or that white one` vs 短语 `or that white one?`），所以匹配前
+ * 一律走这里。**服务端写回 LLM 翻译时用的是同一个键**，两边必须一致。
+ */
+export function normalizeComponentKey(text: string | null | undefined): string {
+  if (!text) return ""
+  return normalizeQuotes(text)
+    .toLowerCase()
+    .replace(/[^a-z0-9'\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+}
+
+/**
+ * 清洗 `words[].chinese` 这类「词典式短释义」。
+ *
+ * 线上词表里的中文并不总是干净的一个词，实测有：
+ *   `pick up（短语动词）: 捡起`      → 取冒号后的正文：捡起
+ *   `迹象（复数）`                  → 去括注：迹象
+ *   `明天（名词）`                  → 明天
+ * 不清洗直接拼，界面上就会出现「可能·pick up（短语动词）: 捡起」这种四不像。
+ */
+export function cleanGloss(raw: string | null | undefined): string {
+  let s = String(raw ?? "").trim()
+  if (!s) return ""
+  const colon = Math.max(s.lastIndexOf("："), s.lastIndexOf(":"))
+  if (colon >= 0 && colon < s.length - 1) s = s.slice(colon + 1)
+  s = s.replace(/（[^）]*）/g, "").replace(/\([^)]*\)/g, "")
+  s = s.replace(/\s+/g, " ")
+  return s.replace(/^[\s，、；;,.:：]+/, "").replace(/[\s，、；;,.:：]+$/, "").trim()
+}
+
+/**
+ * 逐词拼装最多几个词。
+ *
+ * 超过就不拼了：逐词中文没有语序调整（`ahead of time` → 「提前·的·时间」），
+ * 两个词还能读，五个词以上纯属误导 —— 那部分回落到显示语法说明。
+ * 实测样本里 ≥5 词的成分占 6%。
+ */
+export const GLOSS_MAX_WORDS = 4
+
+interface ResolvedTranslation {
+  translation: string
+  source: ComponentTranslationSource
+}
+
+/**
+ * 造一个「成分 → 中文」的解析器（按 §来源优先级 逐级回退）。
+ *
+ * @param sentence 句子，读 `chunks` / `words`
+ * @param aiByKey  LLM 刚返回、还没写回库的成分翻译（键是 `normalizeComponentKey`）
+ */
+export function buildTranslationResolver(
+  sentence: Sentence | null | undefined,
+  aiByKey?: Record<string, string> | null,
+): (fragment: SentenceComponent) => ResolvedTranslation {
+  const chunkMap = new Map<string, string>()
+  for (const chunk of sentence?.chunks ?? []) {
+    const key = normalizeComponentKey(chunk?.text)
+    const zh = (chunk?.chinese ?? "").trim()
+    // 同一短语出现多次时保留第一条：chunks 是层级累积的，先到的更接近原子短语
+    if (key && zh && !chunkMap.has(key)) chunkMap.set(key, zh)
+  }
+
+  const words = Array.isArray(sentence?.words) ? sentence.words : []
+  /**
+   * ⚠️ 按「真词」过滤掉标点条目。
+   *
+   * 接口下发的 `words` 是 `alignWordsWithEnglish()` 的产物：它以
+   * `tokenizeEnglish(english)` 为骨架，**每个标点也占一条**（pos=`标点`）。
+   * 而成分的 `start/end` 是 `dictationTokens()` 口径的下标 —— 那里标点被抹掉、
+   * 不占位。两者直接对下标会错位，`Yes , we will` 的 `we`（start=1）会取到
+   * `words[1]`（那条逗号），翻译直接串词。
+   *
+   * 判据「至少含一个字母或数字」与 `word-align.ts` 的 `WORD_RE` 同一口径。
+   */
+  const realWords = words.filter((w) => /[a-zA-Z0-9]/.test(String(w?.english ?? "")))
+  const aiMap = new Map<string, string>()
+  for (const [k, v] of Object.entries(aiByKey ?? {})) {
+    const key = normalizeComponentKey(k)
+    const zh = (v ?? "").trim()
+    if (key && zh) aiMap.set(key, zh)
+  }
+
+  const wordZhAt = (index: number): string => {
+    const w = realWords[index] as (Word & { definition?: string | null }) | undefined
+    if (!w) return ""
+    return cleanGloss(w.chinese) || cleanGloss(w.definition)
+  }
+
+  return (fragment) => {
+    const key = normalizeComponentKey(fragment?.text)
+    if (!key) return { translation: "", source: "" }
+
+    // ① LLM 翻译：库里写回的那份优先，其次是本次刚拿到的
+    const stored = (fragment.translation ?? "").trim()
+    if (stored) return { translation: stored, source: "ai" }
+    const fresh = aiMap.get(key)
+    if (fresh) return { translation: fresh, source: "ai" }
+
+    // ② 短语级翻译（chunks）
+    const chunkZh = chunkMap.get(key)
+    if (chunkZh) return { translation: chunkZh, source: "chunk" }
+
+    const start = typeof fragment.start === "number" ? fragment.start : -1
+    const end = typeof fragment.end === "number" ? fragment.end : start
+    if (start < 0) return { translation: "", source: "" }
+
+    // ③ 单成分就是一个词
+    const tokens = key.split(" ").filter(Boolean)
+    if (tokens.length === 1) {
+      const zh = wordZhAt(start)
+      return zh ? { translation: zh, source: "word" } : { translation: "", source: "" }
+    }
+
+    // ④ 逐词拼装（限长，且区间内每个词都要有中文，否则宁可空着）
+    if (tokens.length > GLOSS_MAX_WORDS) return { translation: "", source: "" }
+    const glosses: string[] = []
+    for (let i = start; i <= end; i++) {
+      const zh = wordZhAt(i)
+      if (!zh) return { translation: "", source: "" }
+      glosses.push(zh)
+    }
+    if (glosses.length === 0) return { translation: "", source: "" }
+    return { translation: glosses.join("·"), source: "gloss" }
+  }
+}
+
 // ─── 主入口 ────────────────────────────────────────────────────────────────
 
 /** 数据缺失/不一致时的降级结果（`.answer-text-plain`）。 */
@@ -242,16 +406,20 @@ function plainAnswer(text: string): StructuredAnswer {
 /**
  * 构造结构化答案。
  *
- * @param sentence      句子（读 `english` 与 `sentenceStructure`）
+ * @param sentence      句子（读 `english` / `sentenceStructure` / `chunks` / `words`）
  * @param accent 音标口音（默认美音）
  * @param enableFallback 结构与原句不一致时是否降级为纯文本。
  * 两种调用口径是**有意**区分的：练习中「看答案」传 `true`（宁可给纯文本也
  *   不能给错的标注），复习/学习界面传 `false`（即使不一致也照渲结构）。
+ * @param aiTranslations LLM 刚返回、还没写回库的成分中文（键 `normalizeComponentKey`）。
+ * 只在「首次查看、接口刚拉回来」时传；下次进页面时 `sentence_structure` 里
+ * 已经有 `translation`，不再需要它。
  */
 export function buildStructuredAnswer(
   sentence: Sentence | null | undefined,
   accent: Accent = "us",
   enableFallback = false,
+  aiTranslations?: Record<string, string> | null,
 ): StructuredAnswer {
   const fallbackText = sentence?.english ?? ""
   const raw = sentence?.sentenceStructure
@@ -315,6 +483,8 @@ export function buildStructuredAnswer(
     }
 
     const phoneticMap = buildPhoneticQueues(sentence?.words, accent)
+    // 成分中文：LLM > 短语(chunks) > 单词(words) > 逐词拼装，逐级回退。
+    const resolveTranslation = buildTranslationResolver(sentence, aiTranslations)
 
     const parts: StructuredPart[] = []
     fragments.forEach((f, index) => {
@@ -322,10 +492,11 @@ export function buildStructuredAnswer(
       if (!text.trim()) return
 
       const componentType = (f.type ?? "").trim().toLowerCase()
-      const meaning = (f.explanation ?? "").trim()
+      const explanation = (f.explanation ?? "").trim()
       // 中文标签直接用库里的 role（已是「主语/谓语/…」）。
  // role 比英文 type 更权威（比如认识 predicative=表语）。
       const label = (f.role ?? "").trim() || componentType
+      const { translation, source } = resolveTranslation(f)
 
       const trimmedText = text.trim()
       const contractionSuffix = /^['\u2018\u2019]/.test(trimmedText)
@@ -343,7 +514,10 @@ export function buildStructuredAnswer(
         text,
         componentType,
         label,
-        meaning,
+        translation,
+        translationSource: source,
+        explanation,
+        meaning: explanation,
         wordStart,
         wordEnd,
         contractionSuffix,

@@ -42,7 +42,7 @@ import { createPortal } from "react-dom"
 import { toast } from "sonner"
 import { ChevronRight, FileText, Layers, Link2, ListTree, Quote, Repeat2, SearchX, Star, Volume2 } from "lucide-react"
 import { globalSpeak } from "@/lib/hooks/useTTSSettings"
-import { distinctPosTexts, groupSensesByPos, wrapPhonetic, type DictSense } from "@/lib/dict-display"
+import { distinctPosTexts, groupSensesByPos, mergeChineseGlosses, wrapPhonetic, type DictSense } from "@/lib/dict-display"
 
 interface DictForm {
   word: string
@@ -245,6 +245,12 @@ export function WordDetailCard({
   const [anchor, setAnchor] = useState<AnchorRect | null>(null)
   const [pos, setPos] = useState<{ top: number; left: number }>({ top: 0, left: 0 })
   const [modalOpen, setModalOpen] = useState(false)
+  /**
+   * 弹窗里的「英文释义」是否展开。默认**折叠**（2026-11 用户要求中文优先）：
+   * 中文释义已经占了弹窗上半屏，再把十几条英文原释义铺开，用户第一眼又是满屏英文。
+   * 想读原文的（考研/雅思）点标题展开。
+   */
+  const [modalEnglishOpen, setModalEnglishOpen] = useState(false)
   /**
    * 弹窗自己的数据槽。
    *
@@ -482,12 +488,39 @@ export function WordDetailCard({
    * 「词典：负责」，看着像 bug。
    */
   const contextGloss = (card?.contextZh?.zh ?? "").trim()
-  const extraGlosses = translations
-    .filter((t) => {
-      const g = (t ?? "").trim()
-      return !!g && g !== contextGloss
-    })
+  /**
+   * 词典侧的中文：**AI 那份在前**（自带词性、按义项写），词典直译补后面。
+   *
+   * 口径与悬浮卡/词典页统一走 `mergeChineseGlosses` —— 同一份数据在三个入口
+   * 显示成三种顺序，用户会以为是三个功能。
+   */
+  const dictGlosses = mergeChineseGlosses(translations, data?.aiTranslations, 5)
+  /** 卡片正文那一行：本句中文优先，其次词典/ai 的第一条。 */
+  const mainGloss = contextGloss || dictGlosses[0] || ""
+  /**
+   * 「词典」补充行：去掉正文已经占用的那条，剩下的逐条列出。
+   *
+   * 比较前剥掉 `det.` / `n.` 这类词性前缀 —— 本句里写「她的」、词典里写
+   * 「det. 她的」，不剥就会在卡片上连着显示两遍，看着像重复 bug。
+   */
+  const stripPosPrefix = (g: string) => g.replace(/^[a-z]+\.[\s]*/i, "").trim()
+  const mainKey = stripPosPrefix(mainGloss)
+  const extraGlosses = dictGlosses
+    .filter((t) => !!t && stripPosPrefix(t) !== mainKey)
     .slice(0, CARD_TRANSLATIONS)
+  /**
+   * 小卡片补充内容（2026-11 用户反馈「点击后的简介太少了」）。
+   *
+   * 原来只有「本句 + 一行词典释义」，用户想知道这个词还怎么用就没处看了，
+   * 只能点「更多」进弹窗。这里补三样**信息密度最高**的：例句、近义词、以及
+   * 词典释义的其余几条；更细的（词形变化/地区读音/全部义项）仍然留给弹窗。
+   */
+  const cardExample = (data?.examples ?? []).find((ex) => (ex?.en ?? "").trim() !== "") ?? null
+  // 近义词里常常混着词条本身（nose 的同义词表里就有 nose），排掉
+  const cardWord = (data?.word ?? "").trim().toLowerCase()
+  const cardSynonyms = (data?.synonyms ?? [])
+    .filter((s) => !!s && s.trim().toLowerCase() !== cardWord)
+    .slice(0, 4)
   // 「查到了」的判据要带上"本句中文"：有些词词典里既没中文也没有 pos 数据，
   // 但本句词表里有中文，这时不该显示「未找到该单词」。
   const found =
@@ -567,32 +600,53 @@ export function WordDetailCard({
                     常用词经常是空的（the / needs / were 都查不到一条中文），
                     而句子词表里本来就有 —— 用户反馈的正是"点开没有中文翻译"。
                   */}
-                  {card?.contextZh ? (
+                  {mainGloss ? (
                     <>
-                      <span className="word-card-pos">本句</span>
-                      {card.contextZh.zh}
+                      <span className="word-card-pos">
+                        {card?.contextZh ? "本句" : posLabels[0] || "释义"}
+                      </span>
+                      {mainGloss}
                     </>
-                  ) : translations.length > 0 ? (
-                    <>
-                      {posLabels[0] ? <span className="word-card-pos">{posLabels[0]}</span> : null}
-                      {translations[0]}
-                    </>
-                  ) : (data.aiTranslations?.length ?? 0) > 0 ? (
-                    // 上游没中文 → 用 AI 生成的那份（自带 "n." 词性前缀，不再加标签）
-                    data.aiTranslations![0]
-                  ) : (
-                    ""
-                  )}
+                  ) : null}
                 </div>
                 {/*
-                  本句中文下面补一行其他释义。
+                  本句中文下面补**其余词典释义**（最多 CARD_TRANSLATIONS 条，逐条一行）。
                   条件放在这里而不是合并进上面那块，是因为"本句"和"词典"是两种
                   来源，混在同一行会让人分不清哪个是这句话里的意思。
                 */}
                 {extraGlosses.length > 0 && (
                   <div className="word-card-extra-gloss">
                     <span className="word-card-pos">词典</span>
-                    {extraGlosses.join("；")}
+                    <span className="word-card-gloss-list">
+                      {extraGlosses.map((g) => (
+                        <span className="word-card-gloss-item" key={g}>{g}</span>
+                      ))}
+                    </span>
+                  </div>
+                )}
+
+                {/* 例句：中文有就一起给，没有就只给英文（样例数据里 zh 常为空） */}
+                {cardExample && (
+                  <div className="word-card-example">
+                    <span className="word-card-pos">例句</span>
+                    <span className="word-card-example-body">
+                      <span className="word-card-example-en">{cardExample.en}</span>
+                      {cardExample.zh ? (
+                        <span className="word-card-example-zh">{cardExample.zh}</span>
+                      ) : null}
+                    </span>
+                  </div>
+                )}
+
+                {/* 近义词：给 4 个足够点开「这个词还能怎么说」的念头 */}
+                {cardSynonyms.length > 0 && (
+                  <div className="word-card-syn">
+                    <span className="word-card-pos">近义</span>
+                    <span className="word-card-chip-list">
+                      {cardSynonyms.map((syn) => (
+                        <span className="word-card-chip" key={syn}>{syn}</span>
+                      ))}
+                    </span>
                   </div>
                 )}
                 <div className="word-card-actions">
@@ -733,25 +787,44 @@ export function WordDetailCard({
               )}
 
               {/* 英文释义：按词性分组，每个词性只出现一次。
-                  这是「查单词」真正想看的那一块 —— 之前接口把它取回来了却没渲染。 */}
+                  2026-11 起**默认折叠** —— 用户要的是中文释义，十几条英文原释义
+                  铺开会把弹窗第一屏又变回「满屏英文」。点标题展开。 */}
               {modalPosGroups.length > 0 && (
                 <div className="word-modal-section">
-                  <div className="word-modal-section-title">
+                  <button
+                    type="button"
+                    className="word-modal-section-title"
+                    onClick={() => setModalEnglishOpen((v) => !v)}
+                    aria-expanded={modalEnglishOpen}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      width: "100%",
+                      background: "none",
+                      border: "none",
+                      padding: 0,
+                      cursor: "pointer",
+                      color: "inherit",
+                      font: "inherit",
+                      textAlign: "left",
+                    }}
+                  >
                     <ListTree size={18} strokeWidth={2} style={{ marginRight: 8, opacity: 0.8 }} />
-                    释义 · 词性与英文原释义
-                  </div>
-                  {modalPosGroups.map((g) => (
-                    <div key={g.pos || "none"} style={{ marginBottom: 14 }}>
-                      <span className="word-modal-phrase">{g.label}</span>
-                      <div className="word-modal-translations" style={{ marginTop: 6 }}>
-                        {g.meanings.map((m, i) => (
-                          <div className="word-modal-trans-item" key={i}>
-                            {i + 1}. {m}
-                          </div>
-                        ))}
+                    英文释义（{modalPosGroups.reduce((n, g) => n + g.meanings.length, 0)} 条）
+                  </button>
+                  {modalEnglishOpen &&
+                    modalPosGroups.map((g) => (
+                      <div key={g.pos || "none"} style={{ marginBottom: 14 }}>
+                        <span className="word-modal-phrase">{g.label}</span>
+                        <div className="word-modal-translations" style={{ marginTop: 6 }}>
+                          {g.meanings.map((m, i) => (
+                            <div className="word-modal-trans-item" key={i}>
+                              {i + 1}. {m}
+                            </div>
+                          ))}
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    ))}
                 </div>
               )}
 

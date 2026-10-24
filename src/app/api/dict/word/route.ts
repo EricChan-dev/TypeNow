@@ -104,18 +104,26 @@ function pickPhonetic(entries: RawEntry[], wanted: "us" | "uk"): string | null {
  * 中文释义不足时，用 LLM 补一份（并按词缓存），写进 `web_translations` 列。
  *
  * 为什么需要：上游（freedictionaryapi / Wiktionary）的中文翻译**非常薄** ——
- * `the` / `I` / `needs` / `were` 这些常用词查出来一条中文都没有，用户看到的就是
+ * 实测 `the` / `needs` / `apple` / `must` / `were` 查出来一条中文都没有，
+ * `tomorrow` 只有闽南语（会被本文件的清洗闸剔掉）。用户看到的就是
  * "只有英文释义和英文例句"（反馈原话：「点击查出来的单词怎么没有中文翻译」）。
- * 句内词表能覆盖练习中点击的词（见 `WordDetailCard` 的"本句中的意思"），
- * 但查词页、以及 21% 没有 `words[]` 的句子没有这一份，所以这里是兜底。
  *
  * 三条约束：
- *   · 只在**上游一条中文都没有**时才调，不覆盖已有数据；
+ *   · 水位线是 `MIN_UPSTREAM_ZH`：上游中文**少于 2 条**就补，不覆盖已有数据 ——
+ *     原来是「一条都没有才补」，可上游经常给一条错的（tomorrow → 闽南语被剔光后
+ *     是 0 条，但别的词可能剩 1 条），于是永远不触发；
  *   · 结果落库（`web_translations` 这列本来就有，不需要 DDL），同词只花一次钱；
  *   · 未配 key / 超时 / 解析失败一律**静默返回空数组** —— 中文是增强项，
  *     不能因为它把整个查词打成 500。
  */
 const AI_ZH_KEY = "zh-ai"
+/**
+ * 「上游中文少到这个数以下就该让 LLM 补」。
+ *
+ * 1 条中文只是碰巧翻到的某个义项，指望它撑起「中文释义」这块标题不现实
+ * （`tomorrow` 那种只剩闽南语的情况会被清洗成 0 条，但别的词可能留 1 条）。
+ */
+const MIN_UPSTREAM_ZH = 2
 /** 等 LLM 的上限：查词是交互路径，宁缺勿卡 */
 const AI_ZH_TIMEOUT_MS = 4500
 
@@ -414,7 +422,7 @@ export async function GET(request: NextRequest) {
     let aiTranslations = readAiChinese(cached.webTranslations)
     let backfill: string[] | null = null
     const upstreamZh = merged.translations ?? []
-    if (aiTranslations.length === 0 && upstreamZh.length === 0) {
+    if (aiTranslations.length === 0 && upstreamZh.length < MIN_UPSTREAM_ZH) {
       const generated = await generateAiChinese(word, merged.pos ?? [])
       if (generated.length > 0) {
         aiTranslations = generated
@@ -452,7 +460,7 @@ export async function GET(request: NextRequest) {
   }
   // 上游一条中文都没有 → 让 LLM 补（未配 key / 失败就当没有，不影响查词）
   const aiTranslations =
-    parsed.translations.length === 0 ? await generateAiChinese(word, parsed.pos) : []
+    parsed.translations.length < MIN_UPSTREAM_ZH ? await generateAiChinese(word, parsed.pos) : []
 
   await db.insert(wordDictionaryCache).values({
     word,

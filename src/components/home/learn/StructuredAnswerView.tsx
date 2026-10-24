@@ -27,6 +27,7 @@
  * `.component-meaning` 之前；「无标签」分支则把音标直接接在文本后面。
  * 顺序不同是因为两套 CSS 的 flex 排列方向不同，顺序不能换。
  */
+import { useState } from "react"
 import type { StructuredAnswer, StructuredPart } from "@/lib/structured-answer"
 
 /** 一个成分里的文本段（可点单词会被包成 `.clickable-word`）。 */
@@ -70,7 +71,18 @@ function Phonetics({ part }: { part: StructuredPart }) {
   return null
 }
 
-function Part({ part, highlightedIndex }: { part: StructuredPart; highlightedIndex: number | null }) {
+function Part({
+  part,
+  highlightedIndex,
+  picked,
+  onPick,
+}: {
+  part: StructuredPart
+  highlightedIndex: number | null
+  /** 说明栏正在展示这个成分的语法说明。 */
+  picked: boolean
+  onPick: () => void
+}) {
   // 禁用高亮时（整句存在撇号开头的成分）两个属性都不输出，
  // （给的是空串也行 —— React 传 undefined 即不渲染该属性）。
   const highlight =
@@ -91,28 +103,55 @@ function Part({ part, highlightedIndex }: { part: StructuredPart; highlightedInd
     highlightedIndex >= part.wordStart &&
     highlightedIndex <= part.wordEnd
   const highlightClass = active ? " answer-highlight" : ""
+  // `.explain-picked` 是「说明栏正在讲这一块」的选中态，与上面按输入格
+  // 高亮的 `.answer-highlight` 是两件事（一个来自键盘焦点，一个来自鼠标/触摸）。
+  const pickedClass = picked ? " explain-picked" : ""
+  /*
+    「点/悬浮看语法说明」。**不做浮层**：手机没有 hover，浮层还要按锚点算
+    位置（WordDetailPopover 那套近 200 行）。这里只上报「选中了第几块」，
+    由下方说明栏统一显示 —— 零定位、零布局跳动、触摸和鼠标同一套。
+  */
+  const pickProps = { onMouseEnter: onPick, onClick: onPick }
 
   if (part.label) {
     const componentClass = part.componentType ? `component-${part.componentType}` : ""
     return (
       <span
-        className={`answer-component ${componentClass}${contraction}${highlightClass}`
+        className={`answer-component ${componentClass}${contraction}${highlightClass}${pickedClass}`
           .replace(/\s+/g, " ")
           .trim()}
         {...highlight}
+        {...pickProps}
       >
         <span className="component-label">{part.label}</span>
         <span className="component-text">
           <PartText part={part} />
         </span>
         <Phonetics part={part} />
-        {part.meaning ? <span className="component-meaning">{part.meaning}</span> : null}
+        {/*
+          默认展示**中文翻译**（`translation`）；一条中文都没拿到时才回落
+          显示语法说明 —— 那时「空着一行」比显示说明更糟。
+          `.gloss` 标记逐词拼装，样式上弱化一点。
+        */}
+        {part.translation ? (
+          <span
+            className={`component-meaning${part.translationSource === "gloss" ? " gloss" : ""}`}
+          >
+            {part.translation}
+          </span>
+        ) : part.explanation ? (
+          <span className="component-meaning fallback-explain">{part.explanation}</span>
+        ) : null}
       </span>
     )
   }
 
   return (
-    <span className={`answer-component-plain${contraction}${highlightClass}`} {...highlight}>
+    <span
+      className={`answer-component-plain${contraction}${highlightClass}${pickedClass}`}
+      {...highlight}
+      {...pickProps}
+    >
       <PartText part={part} />
       <Phonetics part={part} />
     </span>
@@ -139,14 +178,64 @@ export function StructuredAnswerView({
   answer: StructuredAnswer
   highlightedIndex?: number | null
 }) {
+  /**
+   * 说明栏当前讲第几块 —— 连**句子原文**一起存。
+   *
+   * 为什么不用「effect 里 setPicked(null)」来换句重置：`answer` 是
+   * `buildStructuredAnswer()` 每次渲染新建的对象（外层还套 `useDeferredValue`），
+   * 身份几乎每帧都变，拿它做依赖会把用户刚点的选中态立刻清掉（点了没反应）。
+   * 而 `setState` 写在 effect 里还会命中 `react-hooks/set-state-in-effect`。
+   *
+   * 所以把「属于哪一句」存在状态里，渲染期比对：句子变了，旧选中态自然失效，
+   * 不需要任何重置动作。
+   */
+  const [picked, setPicked] = useState<{ text: string; index: number } | null>(null)
+
   if (!answer.structured) {
     return <span className="answer-text-plain">{answer.plainText}</span>
   }
+
+  /** 选中态只在这一句里有效；换句（plainText 变了）自动视为未选中。 */
+  const pickedIndex = picked !== null && picked.text === answer.plainText ? picked.index : null
+  const pickedPart = pickedIndex === null ? null : (answer.parts[pickedIndex] ?? null)
+  const pick = (index: number) =>
+    setPicked((cur) =>
+      cur !== null && cur.text === answer.plainText && cur.index === index
+        ? null
+        : { text: answer.plainText, index },
+    )
+
   return (
-    <div className="structured-answer">
-      {answer.parts.map((p, i) => (
-        <Part part={p} highlightedIndex={highlightedIndex} key={i} />
-      ))}
+    <div className="structured-answer-with-explain">
+      <div className="structured-answer">
+        {answer.parts.map((p, i) => (
+          <Part
+            part={p}
+            highlightedIndex={highlightedIndex}
+            picked={pickedIndex === i}
+            onPick={() => pick(i)}
+            key={i}
+          />
+        ))}
+      </div>
+      {/*
+        说明栏：默认一句提示，点/悬浮成分后显示该成分的语法说明。
+        `aria-live="polite"` 让读屏用户改选成分时能听到新说明。
+      */}
+      <div className={`structure-explain-bar${pickedPart ? " show" : ""}`} aria-live="polite">
+        {pickedPart ? (
+          <>
+            <span className="structure-explain-label">{pickedPart.label || "语法"}</span>
+            <span className="structure-explain-text">
+              {pickedPart.explanation || "本成分暂无语法说明"}
+            </span>
+          </>
+        ) : (
+          <span className="structure-explain-hint">
+            点一下（或把鼠标停在）某个成分，这里显示它的语法说明
+          </span>
+        )}
+      </div>
     </div>
   )
 }

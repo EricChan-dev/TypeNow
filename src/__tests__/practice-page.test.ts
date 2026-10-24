@@ -49,27 +49,29 @@ describe("练习页：进入时自动聚焦第一个输入格", () => {
   })
 })
 
-describe("练习页：答案默认先显示单词视图（按句绑定）", () => {
+describe("练习页：答案默认显示语法结构（按句绑定，2026-11 反转）", () => {
   const code = stripComments(read())
 
-  it("不再用一个全局布尔控制答案视图（那样切到结构后会一直停在结构）", () => {
-    // 早期需求是「默认语法结构」，用 `useState(true)` 实现；
-    // 2026-10 用户改口：「不管哪个模式，练习完都要默认先展示单词视图」——
-    // 于是改成"只记哪一句被用户切到结构"，其余一律单词视图。
+  it("不再用一个全局布尔控制答案视图（那样切回单词后会一直停在单词）", () => {
+    // 历史：最早是 `useState(true)` 全局布尔 → 2026-10 用户要「练完先看单词」，
+    // 改成"只记哪一句被切到结构" → 2026-11 用户又改回来：「默认就显示语法结构，
+    // 而不是单词视图」，于是这次记的是"哪一句被切回了单词"。
     expect(code).not.toContain("const [learningStructure, setLearningStructure] = useState")
-    expect(code).toMatch(/const \[structureForSentence, setStructureForSentence\] = useState<string \| null>\(null\)/)
-  })
-
-  it("默认值 = 本句没有被标记成结构视图", () => {
     expect(code).toMatch(
-      /const learningStructure = sentenceId !== null && structureForSentence === sentenceId/,
+      /const \[viewForSentence, setViewForSentence\] = useState<\{ sid: string; view: "word" \| "structure" \} \| null>\(null\)/,
     )
   })
 
-  it("换句后自动回单词视图（sid 对不上就派生为 false，无需在每条推进路径上重置）", () => {
+  it("默认值 = 结构视图（只有本句被显式切回单词才为 false）", () => {
+    expect(code).toMatch(/const structurePreferred = !\(/)
+    expect(code).toMatch(/viewForSentence\?\.sid === sentenceId/)
+    expect(code).toMatch(/viewForSentence\.view === "word"/)
+  })
+
+  it("切换按钮按句绑定：切回单词后换句会自动回到结构视图", () => {
     // 自动下一句 / K 键 / 底栏 / 裸 Enter 都走同一条渲染，派生值天然覆盖
     expect(code).toMatch(
-      /setStructureForSentence\(\(cur\) => \(cur === sentenceId \? null : sentenceId\)\)/,
+      /setViewForSentence\(\{ sid: sentenceId, view: currentWord \? "structure" : "word" \}\)/,
     )
   })
 
@@ -78,10 +80,12 @@ describe("练习页：答案默认先显示单词视图（按句绑定）", () =
     // ReviewScreen，所以调用点从 2 处收敛为 1 处（复习屏）。
     const uses = code.match(/onToggleLearningStructure=\{toggleLearningStructure\}/g) ?? []
     expect(uses).toHaveLength(1)
+    expect(code).toContain("structurePreferred={structurePreferred}")
   })
 
-  it("有结构数据才渲染切换按钮，结构化视图由 hasStructureData && learningStructure 决定", () => {
-    expect(code).toMatch(/hasStructureData && learningStructure \?/)
+  it("有结构数据才显示结构视图（数据缺失的句子回落单词视图，不展示空壳）", () => {
+    expect(code).toMatch(/const showStructure = hasStructureData && structurePreferred/)
+    expect(code).toMatch(/\{showStructure \? \(/)
   })
 
   it("没有结构数据时给一句说明，而不是什么都不渲染", () => {
