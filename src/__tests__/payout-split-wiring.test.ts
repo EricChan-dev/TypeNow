@@ -172,3 +172,38 @@ describe("用户侧提现记录：能看出分了几笔", () => {
     expect(page).toContain("分 {")
   })
 })
+
+describe("两次点击变一次：提现时顺带授权", () => {
+  const src = stripComments(read("src/app/home/partner/withdraw/WithdrawClient.tsx"))
+
+  it("先授权、再提交提现（顺序反了就白授权）", () => {
+    const authIdx = src.indexOf("await ensureAuthorized()")
+    const postIdx = src.indexOf('fetch("/api/partner/withdraw"')
+    expect(authIdx).toBeGreaterThan(-1)
+    expect(postIdx).toBeGreaterThan(authIdx)
+  })
+
+  it("只在「要拆多笔且未授权」时触发，别的场景不打扰", () => {
+    expect(src).toContain("if (billCount > 1 && !data?.autoReceive)")
+  })
+
+  it("非微信环境直接放弃，避免留下永远等不到确认的授权单", () => {
+    const fnIdx = src.indexOf("async function ensureAuthorized()")
+    const block = src.slice(fnIdx, fnIdx + 400)
+    expect(block).toContain("MicroMessenger")
+    expect(block).toContain("return false")
+  })
+
+  it("授权失败不阻断提现（降级为逐笔确认，而不是把请求吞掉）", () => {
+    expect(src).not.toContain("授权失败，已取消提现")
+    // ensureAuthorized 内部 catch 返回 false，而不是 throw 给 handleWithdraw
+    const fnIdx = src.indexOf("async function ensureAuthorized()")
+    const block = src.slice(fnIdx, src.indexOf("async function handleAuthorize()"))
+    expect(block).toContain("return false")
+  })
+
+  it("等授权落库再继续（回调是异步的，不能拿到 ok 就冲）", () => {
+    expect(src).toContain("waitForAutoReceive")
+    expect(src).toContain("if (refreshed?.autoReceive) return true")
+  })
+})

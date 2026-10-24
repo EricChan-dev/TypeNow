@@ -132,6 +132,21 @@ export default function WithdrawClient() {
     }
     setWithdrawing(true)
     try {
+      /**
+       * 两次点击变一次：本次要拆成多笔、但还没开通自动到账时，**顺带**把授权办了。
+       *
+       * 顺序很重要 —— 必须先授权再提交提现：提交之后转账就已经发出去了，
+       * 那时再授权只能省掉未来的确认，这一次仍然要点 N 次。
+       *
+       * 授权失败/取消**绝不阻断提现**：降级成逐笔确认继续走。
+       * 用户的诉求是拿到钱，不是完成授权。
+       */
+      if (billCount > 1 && !data?.autoReceive) {
+        // 结果不在这里提示：提交后服务端会回 split/needsAuth，那里统一说
+        // 「分 N 笔、需确认 N 次」——两处都说就是重复刷屏。
+        await ensureAuthorized()
+      }
+
       const res = await fetch("/api/partner/withdraw", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -238,6 +253,85 @@ export default function WithdrawClient() {
    * 注意：拆单后没有这个授权，一笔 ¥344.5 的提现要用户点 2 次确认 —— 所以开通后
    * "分几笔到账都是静默的"，这才是「只操作一次」的关键。
    */
+  /**
+   * 在微信里拉起「免确认收款授权」页，等用户操作完再返回。
+   *
+   * 为什么必须等：JSAPI 回调 `requestMerchantTransfer:ok` 只代表**页面弹出成功**，
+   * 授权结果要等微信异步回调落库（/api/wechat/auth-notify）。想在提现流程里
+   * 顺带授权，就必须等到库里真的变成已授权，否则紧接着的转账仍然走确认模式。
+   */
+  function invokeAuthPage(payload: { packageInfo: string; mchId: string; appId: string }): Promise<"ok" | "cancel" | "fail"> {
+    return new Promise((resolve) => {
+      const invoke = () => {
+        const bridge = (window as Window & { WeixinJSBridge?: { invoke: (name: string, args: Record<string, string>, cb: (result: { err_msg?: string }) => void) => void } }).WeixinJSBridge
+        if (!bridge) {
+          resolve("fail")
+          return
+        }
+        // 与「确认收款」是同一个 JSAPI 方法，只是 package 来自免确认授权申请
+        bridge.invoke("requestMerchantTransfer", {
+          mchId: payload.mchId,
+          appId: payload.appId,
+          package: payload.packageInfo,
+        }, (result) => {
+          const msg = result.err_msg || ""
+          if (msg === "requestMerchantTransfer:ok") resolve("ok")
+          else if (msg === "requestMerchantTransfer:cancel") resolve("cancel")
+          else resolve("fail")
+        })
+      }
+      if ((window as Window & { WeixinJSBridge?: unknown }).WeixinJSBridge) invoke()
+      else document.addEventListener("WeixinJSBridgeReady", invoke, { once: true })
+    })
+  }
+
+  /** 轮询看授权是否已落库（回调可能比用户的"同意"晚一两秒）。 */
+  async function waitForAutoReceive(timeoutMs = 8000): Promise<boolean> {
+    const deadline = Date.now() + timeoutMs
+    while (Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 1200))
+      try {
+        const refreshed = await fetch("/api/partner/dashboard").then((r) => r.json())
+        applyDashboard(refreshed)
+        if (refreshed?.autoReceive) return true
+      } catch {
+        // 网络抖动不致命，继续等到超时
+      }
+    }
+    return false
+  }
+
+  /**
+   * 发起授权并等到生效。返回是否已授权。
+   *
+   * 出错/取消一律返回 false 而不是抛异常：调用方（提现）要据此**降级为逐笔确认**
+   * 继续走，绝不能因为授权失败就把用户的提现吞掉。
+   */
+  async function ensureAuthorized(): Promise<boolean> {
+    // 非微信环境根本拉不起授权页。提前返回，别在服务端留一条永远等不到确认的授权单
+    // （微信限制同一场景最多 5 个待确认/已生效授权单）。
+    if (!/MicroMessenger/i.test(navigator.userAgent)) return false
+    try {
+      const res = await fetch("/api/partner/withdraw/authorize", { method: "POST" })
+      const payload = await res.json()
+      if (!res.ok) throw new Error(payload.error || "开通失败")
+      if (payload.alreadyAuthorized) {
+        const refreshed = await fetch("/api/partner/dashboard").then((r) => r.json())
+        applyDashboard(refreshed)
+        return true
+      }
+      if (!payload.packageInfo) return false
+
+      const result = await invokeAuthPage(payload)
+      if (result !== "ok") return false
+      return await waitForAutoReceive()
+    } catch (e) {
+      console.error("[Withdraw] 开通自动到账失败，降级为逐笔确认:", e)
+      return false
+    }
+  }
+
+  /** 提现页上的「开通」按钮：主动开通，不发起提现。 */
   async function handleAuthorize() {
     if (!/MicroMessenger/i.test(navigator.userAgent)) {
       toast.info("请在微信内打开本页开通自动到账")
@@ -245,50 +339,9 @@ export default function WithdrawClient() {
     }
     setAuthorizing(true)
     try {
-      const res = await fetch("/api/partner/withdraw/authorize", { method: "POST" })
-      const payload = await res.json()
-      if (!res.ok) throw new Error(payload.error || "开通失败")
-      if (payload.alreadyAuthorized) {
-        toast.success("自动到账已开通")
-        const refreshed = await fetch("/api/partner/dashboard").then((r) => r.json())
-        applyDashboard(refreshed)
-        return
-      }
-      if (!payload.packageInfo) throw new Error("微信未返回授权参数，请稍后重试")
-
-      const refresh = () =>
-        fetch("/api/partner/dashboard")
-          .then((r) => r.json())
-          .then(applyDashboard)
-          .catch(() => {})
-
-      const invoke = () => {
-        const bridge = (window as Window & { WeixinJSBridge?: { invoke: (name: string, args: Record<string, string>, cb: (result: { err_msg?: string }) => void) => void } }).WeixinJSBridge
-        if (!bridge) {
-          toast.info("请在微信内重新打开本页后开通")
-          return
-        }
-        // 与确认收款是同一个 JSAPI 方法，只是 package 来自「免确认授权」申请
-        bridge.invoke("requestMerchantTransfer", {
-          mchId: payload.mchId,
-          appId: payload.appId,
-          package: payload.packageInfo,
-        }, (result) => {
-          if (result.err_msg === "requestMerchantTransfer:ok") {
-            toast.success("授权已提交，通过后自动生效")
-          } else if (result.err_msg === "requestMerchantTransfer:cancel") {
-            toast.info("已取消授权，提现时会逐笔确认收款")
-          } else {
-            toast.info(`授权未完成：${result.err_msg || "请稍后重试"}`)
-          }
-          // 最终状态以微信回调落库为准，这里先刷一次尽快反映
-          refresh()
-        })
-      }
-      if ((window as Window & { WeixinJSBridge?: unknown }).WeixinJSBridge) invoke()
-      else document.addEventListener("WeixinJSBridgeReady", invoke, { once: true })
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "开通失败")
+      const ok = await ensureAuthorized()
+      if (ok) toast.success("自动到账已开通，之后提现无需逐笔确认")
+      else toast.info("未完成授权，提现时仍需在微信里逐笔确认收款")
     } finally {
       setAuthorizing(false)
     }
