@@ -16,6 +16,7 @@
     "expand-courses": "tsx scripts/expand-courses.ts",
     "switch-role": "tsx scripts/switch-role.ts",
     "notify:test": "tsx scripts/test-notification.ts",
+    "oa:menu": "tsx scripts/wechat-oa-menu.ts",
     "test": "vitest run",
     "test:watch": "vitest",
     "selfcheck:new-user": "tsx scripts/selfcheck-new-user.ts",

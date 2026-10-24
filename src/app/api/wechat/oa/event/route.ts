@@ -17,7 +17,16 @@ import { recordServerEvent } from "@/lib/analytics-server"
 import { trialGrantFields } from "@/lib/trial"
 import { INVITE_REGISTER_DAYS } from "@/lib/invite-rules"
 import { optInNotifications, optOutNotifications } from "@/lib/notify"
-import { brandLockupWithEn, BRAND } from "@/lib/brand"
+import {
+  buildClickReply,
+  buildKeywordReply,
+  buildOptInReply,
+  buildOptOutReply,
+  buildSceneNewUserReply,
+  buildSceneReturningReply,
+  buildWelcomeReply,
+  normalizeOACommand,
+} from "@/lib/wechat-oa-reply"
 
 async function resolveReferredBy(refCode: string | null): Promise<string | null> {
   if (!refCode || !db) return null
@@ -178,53 +187,68 @@ export async function POST(request: NextRequest) {
 const OPT_OUT_COMMANDS = ["退订", "退订通知", "取消订阅", "不再接收", "td", "TD", "T"]
 const OPT_IN_COMMANDS = ["订阅", "开启通知", "恢复通知", "接收通知"]
 
-/** 归一化：去掉空白与首尾标点，再小写英文比较。 */
-function normalizeCommand(raw: string): string {
-  return raw.replace(/\s+/g, "").replace(/^[，。！？、,.!?]+|[，。！？、,.!?]+$/g, "")
-}
-
 /**
  * 处理用户在公众号里发来的文本指令。
  *
- * 只处理「恰好等于某个指令」的消息；其余文本一律不回复 ——
- * 这个公众号不是客服机器人，对任意消息回话会让人以为有人工在值守。
- * 找不到对应用户时也静默返回（比如只是关注了公众号但没注册）。
+ * 两类消息：
+ *   1. 退订 / 订阅 —— 要改数据库状态，必须找到对应用户；
+ *   2. 静态关键词（客服 / 合伙 / 学习）—— 只回文案，不依赖账号。
+ *
+ * 其余文本一律不回复 —— 这个公众号不是客服机器人，对任意消息回话会让人以为
+ * 有人工在 7×24 值守。匹配一律是**精确相等**，见 OPT_OUT_COMMANDS 的注释。
  */
-async function handleTextCommand(openid: string, raw: string): Promise<void> {
-  const cmd = normalizeCommand(raw)
+async function handleTextMessage(openid: string, raw: string): Promise<void> {
+  const cmd = normalizeOACommand(raw)
   const isOptOut = OPT_OUT_COMMANDS.some((k) => cmd === k.toLowerCase() || cmd === k)
   const isOptIn = OPT_IN_COMMANDS.some((k) => cmd === k)
-  if (!isOptOut && !isOptIn) return
-  if (!db) return
 
-  const [user] = await db
-    .select({ id: users.id, optedOutAt: users.notifyOptOutAt })
-    .from(users)
-    .where(eq(users.wechatOpenid, openid))
-    .limit(1)
+  if (isOptOut || isOptIn) {
+    if (!db) return
 
-  if (!user) {
-    console.log("[OA Event] 退订指令来自未绑定账号的 openid:", maskId(openid))
+    const [user] = await db
+      .select({ id: users.id, optedOutAt: users.notifyOptOutAt })
+      .from(users)
+      .where(eq(users.wechatOpenid, openid))
+      .limit(1)
+
+    if (!user) {
+      console.log("[OA Event] 退订指令来自未绑定账号的 openid:", maskId(openid))
+      return
+    }
+
+    if (isOptOut) {
+      await optOutNotifications(user.id)
+      console.log("[OA Event] 用户已退订服务通知:", maskId(openid))
+      await sendOACustomerMessage(openid, buildOptOutReply())
+    } else {
+      await optInNotifications(user.id)
+      console.log("[OA Event] 用户已重新开启服务通知:", maskId(openid))
+      await sendOACustomerMessage(openid, buildOptInReply())
+    }
     return
   }
 
-  if (isOptOut) {
-    await optOutNotifications(user.id)
-    console.log("[OA Event] 用户已退订服务通知:", maskId(openid))
-    await sendOACustomerMessage(
-      openid,
-      "已为你关闭服务通知。会员到期、学习提醒等消息不会再发送。\n" +
-        "账号与会员权益不受影响；如需重新开启，可在「设置 → 消息通知」里打开，或回复「订阅」。",
-    )
-  } else {
-    await optInNotifications(user.id)
-    console.log("[OA Event] 用户已重新开启服务通知:", maskId(openid))
-    await sendOACustomerMessage(
-      openid,
-      "已为你重新开启服务通知。你会收到会员到期与学习提醒（不含促销内容）。\n" +
-        "如需关闭，可在「设置 → 消息通知」里操作，或回复「退订」。",
-    )
+  // 静态关键词：文案在 lib/wechat-oa-reply 里维护，这里只负责发
+  const keywordReply = buildKeywordReply(raw)
+  if (keywordReply) {
+    await sendOACustomerMessage(openid, keywordReply)
   }
+}
+
+/**
+ * 处理自定义菜单点击（CLICK 事件）。
+ *
+ * key 与菜单定义绑定（lib/wechat-oa-menu 的 OA_MENU_KEYS）。未知 key 只记日志、
+ * 不回复兜底话术：菜单没推成功时用户点下去本来就没反应，再收到一句
+ * 「暂不支持」只会让人以为功能坏了。
+ */
+async function handleMenuClick(openid: string, key: string): Promise<void> {
+  const reply = buildClickReply(key)
+  if (!reply) {
+    console.warn("[OA Event] 未知菜单 key:", key)
+    return
+  }
+  await sendOACustomerMessage(openid, reply)
 }
 
 async function handleEvent(event: Record<string, string>): Promise<void> {
@@ -237,7 +261,7 @@ async function handleEvent(event: Record<string, string>): Promise<void> {
     return
   }
 
-  // ── 用户发来的文本消息：退订 / 重新开启 ────────────────────────────────────
+  // ── 用户发来的文本消息：退订 / 重新开启 / 关键词 ────────────────────────────
   //
   // 隐私政策 §2.1 与用户协议 §9 白纸黑字写了「在公众号内发送『退订』」可以关闭
   // 服务通知 —— 这里就是那句话的实现。**承诺了就必须能兑现**：没有这个分支，
@@ -246,7 +270,14 @@ async function handleEvent(event: Record<string, string>): Promise<void> {
   // 确认回执走**客服消息**：不需要模板审核，而且用户刚发过消息，
   // 48 小时窗口一定是开的（见 §11.2 的渠道能力表）。
   if (event.MsgType === "text") {
-    await handleTextCommand(openid, event.Content ?? "")
+    await handleTextMessage(openid, event.Content ?? "")
+    return
+  }
+
+  // ── 自定义菜单点击 ─────────────────────────────────────────────────────────
+  if (eventType === "CLICK") {
+    console.log("[OA Event] Menu click:", eventKey)
+    await handleMenuClick(openid, eventKey)
     return
   }
 
@@ -262,8 +293,9 @@ async function handleEvent(event: Record<string, string>): Promise<void> {
       await processSceneLogin(openid, sceneStr)
     } else {
       console.log("[OA Event] Subscribe without scene")
-      // Still send a welcome message for direct follows
-      await sendOACustomerMessage(openid, `感谢关注 ${brandLockupWithEn()}！\n\n🔤 AI 驱动中译英打字练习\n📚 丰富课程 + 智能复习\n🎯 碎片时间，轻松提升\n\n👉 <a href="https://typenow.cn/login">点击登录开始学习</a>`)
+      // 直接关注（非扫码登录）走欢迎语。文案见 lib/wechat-oa-reply：
+      // 结构对齐对标产品的关注回复，改文案不需要动路由。
+      await sendOACustomerMessage(openid, buildWelcomeReply())
     }
   }
 
@@ -332,7 +364,7 @@ async function processSceneLogin(openid: string, sceneStr: string): Promise<void
 
       // Send message: returning user
       const name = user.name || oaUser.nickname || "同学"
-      await sendOACustomerMessage(openid, `👋 欢迎回来，${name}！\n\n已成功登录 ${BRAND.nameZh}，继续你的英语学习之旅吧～`)
+      await sendOACustomerMessage(openid, buildSceneReturningReply(name))
     } else {
       // Create new user
       const id = randomUUID()
@@ -398,7 +430,7 @@ async function processSceneLogin(openid: string, sceneStr: string): Promise<void
 
       // Send message: new user
       const name = oaUser.nickname || "同学"
-      await sendOACustomerMessage(openid, `🎉 ${name}，欢迎关注 ${brandLockupWithEn()}！\n\n🔤 AI 驱动中译英打字练习\n📚 丰富课程 + 智能复习\n🎯 碎片时间，轻松提升\n\n已自动登录，快去网站开始学习吧！`)
+      await sendOACustomerMessage(openid, buildSceneNewUserReply(name))
     }
   } catch (err) {
     console.error("[OA Event] processSceneLogin error:", err)
