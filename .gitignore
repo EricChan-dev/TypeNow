@@ -67,6 +67,13 @@ crawl.log
 deploy.log
 # 主动触达扫描的响应日志（每次 10:00/19:00 追加一条计数汇总，服务器本地留存）
 lifecycle-scan.log
+# 另外两个 cron 的响应日志（crontab 里各自追加，服务器本地留存）
+order-sweep.log
+payout-batch.log
+
+# 第三方接口的 Bearer 凭据（2026-10-21 出现在服务器仓库根目录，来源不明、
+# 代码里无任何引用）。凭据**绝不进版本库** —— 挡住防止某次 `git add -A` 带走。
+.wax-token
 # 课程内容体检产物（每次 `pnpm run audit:content --json` 重新生成）
 content-audit.json
 
