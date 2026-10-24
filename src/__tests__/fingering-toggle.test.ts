@@ -91,3 +91,13 @@ describe("指法键盘复用原有实现，不另造一套", () => {
     expect(tuning).toContain('.practice-shell[data-theme="light"] .header-fingering-switch')
   })
 })
+
+describe("键盘只在输入态显示", () => {
+  it("听写提交后进入复习屏，指法键盘要隐藏（不能一直挂着）", () => {
+    const practice = read("src/components/home/learn/DictationPractice.tsx")
+    const matches = practice.match(/fingeringEnabled && mode === "dictation" && status === "input"/g) ?? []
+    // 主区预留高度 + footer 实际渲染，两处都必须带 status 守卫
+    expect(matches.length).toBe(2)
+    expect(practice).not.toMatch(/fingeringEnabled && mode === "dictation" &&\s*\(/)
+  })
+})

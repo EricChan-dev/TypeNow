@@ -2964,7 +2964,7 @@ export function DictationPractice({
         </header>
 
         <main
-          className={`cyber-main${fingeringEnabled && mode === "dictation" ? " has-fingering-guide" : ""}`}
+          className={`cyber-main${fingeringEnabled && mode === "dictation" && status === "input" ? " has-fingering-guide" : ""}`}
           id="practiceContent"
         >
           {/*
@@ -3381,7 +3381,11 @@ export function DictationPractice({
                 指法键盘：移到底栏正上方（footer 内），不再跟在输入框后面。
                 主区同时加 .has-fingering-guide 预留高度，避免键盘盖住输入区。
               */}
-              {fingeringEnabled && mode === "dictation" && (
+              {/*
+                只在「还没提交」的输入态显示键盘：句子答完后会进复习屏，
+                那时输入框已经卸载，键盘留着既没用又挡视线。
+              */}
+              {fingeringEnabled && mode === "dictation" && status === "input" && (
                 <FingeringGuide nextChar={fingeringNextChar} errorKey={fingeringErrorKey} />
               )}
 
