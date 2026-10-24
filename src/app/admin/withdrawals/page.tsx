@@ -6,6 +6,7 @@ import { useInvalidate, useUpdate } from "@refinedev/core"
 import { Alert, Button, Input, Modal, Radio, Select, Space, Table, Tag, Tooltip, Typography, message } from "antd"
 import { formatAdminTime } from "@/lib/admin-time"
 import type { WithdrawBatchState } from "@/lib/withdraw-safety"
+import { diagnoseWithdrawFailure, transferStateLabel } from "@/lib/withdraw-diagnostics"
 
 /**
  * 提现流水（只读 + 人工核对标记）。
@@ -330,7 +331,16 @@ export default function WithdrawalsList() {
               // 或等 payout-batch 定时任务自动重试（每小时 :07 扫 pending + 已审核）。
               if (row.status === "pending" && row.failReason) {
                 return (
-                  <Tooltip title={`上次出款失败：${row.failReason}。处理平台侧问题（运营账户余额 / IP 白名单）后，重新点「通过审核」即按原单号重试；用户端始终显示「审核中」。`}>
+                  <Tooltip
+                    title={
+                      <span style={{ whiteSpace: "pre-wrap" }}>
+                        {(() => {
+                          const d = diagnoseWithdrawFailure(row.failReason)
+                          return d ? `${d.title}\n${d.action}\n\n原始报文：${d.raw}` : String(row.failReason)
+                        })()}
+                      </span>
+                    }
+                  >
                     <Tag color="orange">审核中（上次出款失败）</Tag>
                   </Tooltip>
                 )
@@ -383,8 +393,10 @@ export default function WithdrawalsList() {
                       copyable={{ text: t.outBillNo }}
                       type={t.state === "FAIL" || t.state === "CANCELLED" ? "danger" : undefined}
                       style={{ fontSize: 11 }}
+                      title={t.failReason ?? undefined}
                     >
-                      #{t.seq} ¥{(t.amount / 100).toFixed(2)} {t.state || "未发出"} / {t.outBillNo}
+                      #{t.seq} ¥{(t.amount / 100).toFixed(2)} {transferStateLabel(t.state)} / {t.outBillNo}
+                      {t.failReason ? ` · ${diagnoseWithdrawFailure(t.failReason)?.title ?? "失败"}` : ""}
                     </Typography.Text>
                   ))}
                   {hidden > 0 && (
@@ -397,13 +409,51 @@ export default function WithdrawalsList() {
             }}
           />
           <Table.Column
-            title="失败原因"
+            title="失败原因 / 该做什么"
             dataIndex="failReason"
-            render={(v: string | null) => (
-              <Typography.Text type="danger" style={{ fontSize: 12 }}>
-                {v ?? ""}
-              </Typography.Text>
-            )}
+            render={(v: string | null, row: WithdrawalRow) => {
+              /*
+               * 这一列存在的唯一意义是告诉运营「现在该去干什么」。
+               * 所以先给一句中文归因，再给一句具体动作，原始报文塞进 tooltip
+               * （要复制给微信客服时还在）。认不出来时如实说"未归类"，
+               * 不编一个像模像样的错原因 —— 那比空白更危险。
+               */
+              const diag = diagnoseWithdrawFailure(v)
+              if (!diag) {
+                return (
+                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                    —
+                  </Typography.Text>
+                )
+              }
+              return (
+                <Tooltip title={<span style={{ whiteSpace: "pre-wrap" }}>{diag.raw}</span>}>
+                  <Space direction="vertical" size={2} style={{ maxWidth: 320 }}>
+                    <Space size={4} wrap>
+                      <Typography.Text type="danger" style={{ fontSize: 12, fontWeight: 600 }}>
+                        {diag.title}
+                      </Typography.Text>
+                      {diag.code ? (
+                        <Tag color={diag.urgent ? "red" : "default"} style={{ fontSize: 11, marginInlineEnd: 0 }}>
+                          {diag.code}
+                        </Tag>
+                      ) : null}
+                      {diag.urgent ? null : (
+                        <Tag style={{ fontSize: 11, marginInlineEnd: 0 }}>可等自动重试</Tag>
+                      )}
+                    </Space>
+                    <Typography.Text type="secondary" style={{ fontSize: 11, lineHeight: 1.5 }}>
+                      {diag.action}
+                    </Typography.Text>
+                    {row.status === "pending" ? (
+                      <Typography.Text type="secondary" style={{ fontSize: 11 }}>
+                        用户端仍显示「审核中」，不会看到这些报错。
+                      </Typography.Text>
+                    ) : null}
+                  </Space>
+                </Tooltip>
+              )
+            }}
           />
           <Table.Column
             title="申请时间"
