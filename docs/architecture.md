@@ -211,6 +211,20 @@ if (!db) return NextResponse.json({ error: "DB not configured" }, { status: 500 
 
 数据库连接只有 `DATABASE_URL` 一个变量。
 
+### 公众号菜单与自动回复
+
+- **菜单**定义在 `src/lib/wechat-oa-menu.ts`（唯一事实源），推送用
+  `scripts/wechat-oa-menu.ts`：`--print` 预览、`--push` 推送、`--get` 回读、`--delete` 删除。
+  出口 IP 必须先在公众号后台「基本配置 → IP 白名单」里，否则 token 接口直接返回
+  40164；本机通常不在白名单，所以生产推送在服务器上跑：
+  `ssh typenow-prod "su - admin -c 'cd /home/admin/TypeNow && ./node_modules/.bin/tsx scripts/wechat-oa-menu.ts --push'"`
+- **自动回复没有可写的开放接口**：微信只提供 `get_current_autoreply_info` 查询，
+  后台的「被关注回复 / 关键词回复」无法用 API 改。所以关注欢迎语、菜单点击、
+  关键词回复全部走服务端——微信把事件推到 `/api/wechat/oa/event`，路由用
+  **客服消息**回（用户刚触发事件，48 小时窗口一定是开的）。
+  文案统一在 `src/lib/wechat-oa-reply.ts`，改文案不动路由逻辑；
+  菜单点击的 key 与 `OA_MENU_KEYS` 绑定，`CLICK` 事件按 key 分发。
+
 ### AI 调用路径
 
 - `src/lib/llm.ts` — `llmCall()`（通用）+ `analyzeSentence()`；被 `/api/knowledge/analyze`
