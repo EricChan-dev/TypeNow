@@ -13,7 +13,7 @@ import {
   wechatPayAppId,
 } from "@/lib/wechat-pay"
 import { isPlanKey, LIFETIME_PLAN_KEY, formatYuan } from "@/lib/pricing"
-import { quotePurchase } from "@/lib/membership-upgrade"
+import { UPGRADE_CREDIT_ENABLED, quotePurchase } from "@/lib/membership-upgrade"
 import { getUpgradeBasis } from "@/lib/subscription"
 import { expireStaleOrders } from "@/lib/expiry-sweep"
 
@@ -101,7 +101,12 @@ export async function POST(request: Request) {
     const quote = quotePurchase({
       targetPlan: plan,
       baseFen: standardAmount,
-      current: plan === LIFETIME_PLAN_KEY ? await getUpgradeBasis(session.userId) : null,
+      // 抵扣开关见 lib/membership-upgrade 的 UPGRADE_CREDIT_ENABLED（2026-11 关闭）：
+      // 传 null 时 quotePurchase 不打折，实付 = 现价。
+      current:
+        UPGRADE_CREDIT_ENABLED && plan === LIFETIME_PLAN_KEY
+          ? await getUpgradeBasis(session.userId)
+          : null,
     })
 
     const outTradeNo = generateOutTradeNo()

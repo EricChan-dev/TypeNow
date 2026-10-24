@@ -3,7 +3,7 @@ import { BookOpen, Gem, ShieldCheck, Zap } from "lucide-react"
 import { getUser } from "@/app/actions/auth"
 import { getActiveSubscription, getUpgradeBasis } from "@/lib/subscription"
 import { findPlan, memberTierLabel, type MemberTier } from "@/lib/pricing"
-import { quotePurchase } from "@/lib/membership-upgrade"
+import { UPGRADE_CREDIT_ENABLED, quotePurchase } from "@/lib/membership-upgrade"
 import { BRAND } from "@/lib/brand"
 import { COMPARISON_NOTE, COMPARISON_ROWS, NOT_APPLICABLE } from "@/lib/membership-benefits"
 import { MembershipHistory } from "./MembershipHistory"
@@ -93,7 +93,9 @@ export default async function MembershipPage() {
   //
   // 已经是合伙人时没有可折算的订阅，直接跳过这次查询。
   const partnerBaseFen = findPlan("partner")?.firstAmount ?? 0
-  const upgradeBasis = isPartner ? null : await getUpgradeBasis(user.id)
+  // 抵扣已关闭（见 lib/membership-upgrade 的 UPGRADE_CREDIT_ENABLED）。
+  // 关掉时连 getUpgradeBasis 那次查询都不做 —— 否则为了一次不展示的折扣多查一次库。
+  const upgradeBasis = UPGRADE_CREDIT_ENABLED && !isPartner ? await getUpgradeBasis(user.id) : null
   const partnerCreditFen =
     upgradeBasis && partnerBaseFen > 0
       ? quotePurchase({ targetPlan: "partner", baseFen: partnerBaseFen, current: upgradeBasis })

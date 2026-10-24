@@ -219,6 +219,17 @@ export function isOnPaidSubscription(memberTier: string): boolean {
 export function planAmount(key: string, isFirstPurchase: boolean): number | null {
   const plan = findPlan(key)
   if (!plan) return null
+  /**
+   * 终身档不参与「首购 / 非首购」定价。
+   *
+   * 它的 `standardAmount`（¥1999）是**划线原价锚点**，从来不是真实收费：
+   * 文件头记着「原价 1999 没有任何真实成交记录」。如果按 `isFirstPurchase` 走
+   * 通用分支，已经买过会员的老用户升级时就会被要 ¥1999 —— 2026-11 线上真实
+   * 发生了（用户看到「应付 ¥1970.01 / 抵扣 ¥28.99」）。
+   *
+   * 所以终身档一律按现价 `firstAmount`（¥699）收。
+   */
+  if (plan.lifetime) return plan.firstAmount
   return isFirstPurchase ? plan.firstAmount : plan.standardAmount
 }
 

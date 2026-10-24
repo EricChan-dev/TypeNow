@@ -4,10 +4,12 @@ import path from "node:path"
 import {
   MIN_CHARGE_FEN,
   MIN_CREDIT_FEN,
+  UPGRADE_CREDIT_ENABLED,
   planRank,
   quotePurchase,
   remainingValueFen,
 } from "@/lib/membership-upgrade"
+import { findPlan, planAmount } from "@/lib/pricing"
 
 /**
  * 订阅会员的三件事（P0 / P1 / P2），一套契约：
@@ -234,5 +236,68 @@ describe("P2 · 抵扣额度由服务端页面算出并展示", () => {
     const modal = read("src/components/payment/CheckoutModal.tsx")
     expect(modal).toContain("已抵扣")
     expect(modal).toContain("credit_amount")
+  })
+})
+
+/**
+ * 2026-11 回归：老用户升级合伙人版被要 ¥1999。
+ *
+ * 线上真实发生过：用户看到「应付 ¥1970.01 / 抵扣 ¥28.99」。
+ * 两个原因叠加 ——
+ *   ① `planAmount` 对非首购返回 `standardAmount`，而终身档的 standardAmount
+ *      是 ¥1999 的划线原价锚点（从未真实成交过）；
+ *   ② 升级抵扣把 ¥28.99 从 1999 里减掉，看起来像"原价 1999"。
+ */
+describe("合伙人版定价：任何人都是 ¥699", () => {
+  it("非首购（老会员升级）也是现价 ¥699，不是划线原价 ¥1999", () => {
+    expect(planAmount("partner", true)).toBe(69900)
+    expect(planAmount("partner", false)).toBe(69900)
+  })
+
+  it("订阅三档不受影响：非首购仍是 standardAmount（与首购同价）", () => {
+    expect(planAmount("monthly", false)).toBe(2900)
+    expect(planAmount("yearly", false)).toBe(19900)
+  })
+
+  it("划线原价仍然是 ¥1999（只用于展示锚点，不参与收费）", () => {
+    expect(findPlan("partner")?.standardAmount).toBe(199900)
+  })
+})
+
+describe("升级抵扣已关闭（2026-11 产品决策）", () => {
+  it("开关为 false", () => {
+    expect(UPGRADE_CREDIT_ENABLED).toBe(false)
+  })
+
+  it("下单路由按开关传 current，关闭时实付 = 现价", () => {
+    const src = fs.readFileSync(
+      path.join(process.cwd(), "src/app/api/payment/create-order/route.ts"),
+      "utf8",
+    )
+    expect(src).toContain("UPGRADE_CREDIT_ENABLED && plan === LIFETIME_PLAN_KEY")
+  })
+
+  it("会员中心不再展示抵扣金额", () => {
+    const src = fs.readFileSync(
+      path.join(process.cwd(), "src/app/home/membership/page.tsx"),
+      "utf8",
+    )
+    expect(src).toContain("UPGRADE_CREDIT_ENABLED && !isPartner")
+  })
+
+  it("折算实现本身保留（将来恢复只改开关）", () => {
+    const q = quotePurchase({
+      targetPlan: "partner",
+      baseFen: 69900,
+      current: {
+        plan: "yearly",
+        paidFen: 19900,
+        startsAt: new Date("2026-01-01T00:00:00Z"),
+        expiresAt: new Date("2027-01-01T00:00:00Z"),
+      },
+      now: new Date("2026-12-01T00:00:00Z"),
+    })
+    expect(q.creditFen).toBeGreaterThan(0)
+    expect(q.originalFen).toBe(69900)
   })
 })
