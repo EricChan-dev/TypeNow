@@ -339,7 +339,9 @@ function priceCell(key: PlanKey, unit: string): string {
   if (plan.lifetime) {
     return `${formatYuan(plan.firstAmount)} 终身（老用户 ${formatYuan(plan.standardAmount)}）`
   }
-  return `${formatYuan(plan.firstAmount)}${unit}（续费同价 · 原价 ${formatYuan(plan.listAmount ?? plan.standardAmount)}）`
+  // 订阅档已无划线原价（2026-11），只在真有锚点时才提「原价」
+  const anchor = plan.listAmount ? ` · 原价 ${formatYuan(plan.listAmount)}` : ""
+  return `${formatYuan(plan.firstAmount)}${unit}（续费同价${anchor}）`
 }
 
 /**

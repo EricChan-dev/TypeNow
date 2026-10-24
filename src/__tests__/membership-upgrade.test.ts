@@ -9,7 +9,7 @@ import {
   quotePurchase,
   remainingValueFen,
 } from "@/lib/membership-upgrade"
-import { findPlan, planAmount } from "@/lib/pricing"
+import { findPlan, planAmount, planDiscount, planPriceNote } from "@/lib/pricing"
 
 /**
  * 订阅会员的三件事（P0 / P1 / P2），一套契约：
@@ -299,5 +299,41 @@ describe("升级抵扣已关闭（2026-11 产品决策）", () => {
     })
     expect(q.creditFen).toBeGreaterThan(0)
     expect(q.originalFen).toBe(69900)
+  })
+})
+
+/**
+ * 2026-11：畅学版（月/季/年）首购与续费同价，且不再挂划线原价。
+ *
+ * 需求原话：「畅学版也都维持 29、79、199 的价格，不要续费就原价了」。
+ * 之前代码里价格本身已经同价，但卡片上挂着「原价 ￥39 / 立省 ￥10」，
+ * 与「续费同价」自相矛盾，用户看到会以为续费要按 39 收。
+ */
+describe("畅学版定价：首购与续费同价，无划线原价", () => {
+  const TIERS: Array<[string, number]> = [
+    ["monthly", 2900],
+    ["quarterly", 7900],
+    ["yearly", 19900],
+  ]
+
+  it.each(TIERS)("%s：首购与续费都是同一口价", (key, fen) => {
+    expect(planAmount(key, true)).toBe(fen)
+    expect(planAmount(key, false)).toBe(fen)
+  })
+
+  it.each(TIERS)("%s：没有划线原价，因此也没有「立省」", (key) => {
+    expect(findPlan(key)?.listAmount).toBeUndefined()
+    expect(planDiscount(key)).toBe(0)
+  })
+
+  it.each(TIERS)("%s：说明文案不再出现「原价」", (key) => {
+    expect(planPriceNote(key)).not.toContain("原价")
+    expect(planPriceNote(key)).toContain("续费同价")
+  })
+
+  it("合伙人版仍保留 ¥1999 锚点（本次未动，属遗留风险）", () => {
+    expect(findPlan("partner")?.listAmount).toBeUndefined()
+    // 终身档用 standardAmount 当锚点
+    expect(planDiscount("partner")).toBe(199900 - 69900)
   })
 })

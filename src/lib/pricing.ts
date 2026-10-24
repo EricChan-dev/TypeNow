@@ -12,6 +12,12 @@
  * 「虚构原价」风险，是 2026-10-21 用户在知悉该风险后的明确决策，决策归属用户。
  * 若后续要合规收紧，删掉 listAmount 即回到「原价＝真实续费价」的旧模型。
  *
+ * **2026-11 变更：订阅三档的 listAmount 已删除**（原 39 / 109 / 299）。
+ * 理由：这两档的首购与续费本来就同价（29 / 79 / 199），卡片上再挂一个
+ * 「原价 ￥39」等于告诉用户"以后续费要按 39"，与实际收费矛盾，也踩虚构原价的
+ * 红线。现在订阅档没有划线价、没有「立省」，只有一个真实价格。
+ * 合伙人版仍保留 standardAmount（¥1999）作展示锚点 —— 那是一处遗留风险，见下。
+ *
  * 终身档（合伙人版）不参与本次调整：standardAmount（¥1999）仍是老用户
  * 真实会支付的价格，维持「原价＝真实成交价」的合规口径。
  *
@@ -48,7 +54,8 @@ export interface PlanSpec {
   /** 现价（分）。订阅档＝standardAmount；终身档＝新用户首期价。 */
   firstAmount: number
   /**
-   * 划线展示用的「原价」锚点（分），可选，仅订阅档设置。
+   * 划线展示用的「原价」锚点（分），可选。
+   * ⚠️ 2026-11 起订阅三档已不再设置（首购续费同价，挂锚点会自相矛盾）。
    *
    * 它**不对应任何真实收费**（首购与续费都收 firstAmount），只是卡面上的
    * 划线价 —— 合规风险与决策记录见文件头。终身档不设此字段，
@@ -82,7 +89,7 @@ export const LIFETIME_DURATION_DAYS = 365 * 99
 
 /**
  * 四档定价。订阅三档**首购与续费同价** ＝ 29 / 79 / 199 元，合伙人版现价 **699** 元。
- * 订阅三档的 listAmount（39 / 109 / 299）是划线展示锚点，不对应真实收费（见文件头）。
+ * 订阅三档不再有划线原价（39 / 109 / 299 已于 2026-11 删除，见文件头）。
  *
  * ⚠️ **2026-10-10 变更（未经律师复核，决策方已书面承担风险）**
  *
@@ -104,7 +111,6 @@ export const PLANS: readonly PlanSpec[] = [
     label: "月度会员",
     standardAmount: 2900,
     firstAmount: 2900,
-    listAmount: 3900,
     months: 1,
     durationDays: 30,
     lifetime: false,
@@ -115,7 +121,6 @@ export const PLANS: readonly PlanSpec[] = [
     label: "季度会员",
     standardAmount: 7900,
     firstAmount: 7900,
-    listAmount: 10900,
     months: 3,
     durationDays: 90,
     lifetime: false,
@@ -126,7 +131,6 @@ export const PLANS: readonly PlanSpec[] = [
     label: "年度会员",
     standardAmount: 19900,
     firstAmount: 19900,
-    listAmount: 29900,
     months: 12,
     durationDays: 365,
     lifetime: false,
@@ -264,17 +268,24 @@ export function planPeriodSuffix(key: string): string {
 /**
  * 卡片价格区的一句话说明。
  *
- * 订阅档（2026-10-21 起）：首购与续费同价，说明里把「原价锚点」与「续费同价」
- * 一起说清，避免用户把 29 当成只收一次的首期价。
+ * 订阅档（2026-11 起）：首购与续费同价，且**没有划线原价** —— 只有一句
+ * 「续费同价 ¥29/月」。以前这里写「原价 ¥39 · 续费同价 ¥29」，等于同时
+ * 告诉用户两件矛盾的事，还让人以为续费会回到 39。
  * 终身档没有续费这回事，措辞仍分档 —— 老用户价是真实成交价（见文件头）。
  */
 export function planPriceNote(key: string): string {
   const plan = findPlan(key)
   if (!plan) return ""
   if (plan.lifetime) {
-    return `新用户首期优惠 · 老用户 ${formatYuan(plan.standardAmount)}`
+    /**
+     * 终身档不再有"老用户价"：2026-11 起 `planAmount` 对终身档一律返回现价，
+     * 任何人（含买过会员的老用户）都是 ¥699。以前这里写「老用户 ¥1999」，
+     * 描述的是一个已经不存在的收费规则 —— 留着只会被下一个页面当真。
+     */
+    return "一次买断 · 终身有效"
   }
-  return `原价 ${formatYuan(plan.listAmount ?? plan.standardAmount)} · 续费同价 ${formatYuan(plan.firstAmount)}${planPeriodSuffix(key)}`
+  const anchor = plan.listAmount ? `原价 ${formatYuan(plan.listAmount)} · ` : ""
+  return `${anchor}续费同价 ${formatYuan(plan.firstAmount)}${planPeriodSuffix(key)}`
 }
 
 /** 首期优惠省下的金额文案，例如「省 ¥100」。 */
