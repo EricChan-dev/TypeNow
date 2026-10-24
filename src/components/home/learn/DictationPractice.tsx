@@ -2,7 +2,9 @@
 
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import type { ReactNode } from "react"
+import Image from "next/image"
 import type { Sentence } from "@/types"
+import { getSentenceImage } from "@/lib/sentence-images"
 import {
   buildSlotHints,
   dictationTokens,
@@ -165,6 +167,36 @@ const sfxChime = () => { const f = playSentenceComplete; if (typeof f === "funct
  */
 
 type Status = "input" | "review" | "complete"
+
+/**
+ * 整句配图（练习中显示在题目上方）。
+ *
+ * 样式是 practice.css 里早就抽好的 `.full-sentence-image`（480px 宽、16:9、
+ * contain、带转圈）：这套 CSS 来自原产品，一直没有数据源所以从来没渲染过。
+ *
+ * 为什么等 onLoad 才加 `has-image`：CSS 里 img 默认 `opacity: 0`，只有
+ * `.has-image` 才淡入；直接加上会先露出一块渐变底，加载失败时更明显。
+ * 出错就整块卸载，不留空框。
+ */
+function FullSentenceImage({ url }: { url: string | null }) {
+  const [status, setStatus] = useState<"loading" | "ok" | "error">("loading")
+  if (!url || status === "error") return null
+  return (
+    <div className={`full-sentence-image${status === "ok" ? " has-image" : " is-loading"}`}>
+      {/* fill 需要定位父级：.full-sentence-image 本身就是 position: relative */}
+      <Image
+        key={url}
+        src={url}
+        alt=""
+        fill
+        sizes="(max-width: 560px) 88vw, 480px"
+        draggable={false}
+        onLoad={() => setStatus("ok")}
+        onError={() => setStatus("error")}
+      />
+    </div>
+  )
+}
 
 interface SlotInput {
   value: string
@@ -605,6 +637,12 @@ export function DictationPractice({
   baseWidthsRef.current = baseWidths
 
   const sentence = sentences[currentIndex] ?? null
+
+  /**
+   * 整句配图（练习中显示）。数据来自 lib/sentence-images 的静态清单，
+   * 按归一化英文命中；没有图的句子返回 null，整块不渲染。
+   */
+  const sentenceImageUrl = useMemo(() => getSentenceImage(sentence?.english), [sentence?.english])
 
   /**
    * 句子级语法解析懒生成（决议：练习路径逐句按需，~3s 后台补，不阻塞出题）。
@@ -3222,6 +3260,7 @@ export function DictationPractice({
               自带 `align-items:center`（生成 CSS `:3900`），不会串听写样式。
             */
             <>
+              <FullSentenceImage url={sentenceImageUrl} />
               <div className="mission-prompt-wrapper">
                 <div className="prompt-border-left" />
                 <div className="chinese-prompt">
@@ -3262,6 +3301,7 @@ export function DictationPractice({
               不进复习屏（打字练的是连续击键的节奏）。
             */
             <>
+              <FullSentenceImage url={sentenceImageUrl} />
               <div className="mission-prompt-wrapper">
                 <div className="prompt-border-left" />
                 <div className="chinese-prompt">
@@ -3393,6 +3433,7 @@ export function DictationPractice({
                 </div>
               ) : (
                 <>
+                  <FullSentenceImage url={sentenceImageUrl} />
                   <div className="mission-prompt-wrapper">
                     <div className="prompt-border-left" />
                     <div className="chinese-prompt">

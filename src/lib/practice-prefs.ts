@@ -320,13 +320,19 @@ export function saveShortcutOverlay(v: boolean): void {
   saveOnOff(SHORTCUT_OVERLAY_KEY, v)
 }
 
-/** 句子配图。**默认关**（仅写入 `'on'` 才加载）。 */
+/**
+ * 句子配图。**默认开**，只有显式关过（写入 `'off'`）才不加载。
+ *
+ * 2026-10 改成默认开：配图是给「练习中看画面」用的，默认关等于做了没人看见。
+ * 只有少数精选句带图（见 lib/sentence-images），没图的句子仍然整块不渲染，
+ * 所以默认开对绝大多数句子零影响。
+ */
 export const SENTENCE_IMAGE_KEY = "sentence_image_enabled"
 export function loadSentenceImage(): boolean {
   try {
-    return window.localStorage.getItem(SENTENCE_IMAGE_KEY) === "on"
+    return window.localStorage.getItem(SENTENCE_IMAGE_KEY) !== "off"
   } catch {
-    return false
+    return true
   }
 }
 export function saveSentenceImage(v: boolean): void {
