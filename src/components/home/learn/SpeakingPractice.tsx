@@ -38,10 +38,12 @@
  * 中央大按钮、声波可视化、VAD 自动停止、评测结果卡片。
  */
 
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
 import { UpgradeCta } from "@/components/home/UpgradeCta"
 import { stopSpeaking } from "@/lib/hooks/useTTSSettings"
+import { buildWordPhoneticMap, phoneticForToken } from "@/lib/slot-phonetics"
+import type { Word } from "@/types"
 import {
   blobToEvaluateWavBase64,
   detectRecordingSupport,
@@ -136,6 +138,8 @@ export function SpeakingPractice({
   text,
   translation,
   sentenceId,
+  sentenceWords,
+  showPhonetics = false,
   onResult,
   onAdvance,
 }: {
@@ -145,6 +149,10 @@ export function SpeakingPractice({
   translation: string
   /** 练习项 id，透传给评分的落库字段。 */
   sentenceId: string
+  /** 本句词表，用于逐词音标（与评分返回的 `words` 状态区分）。 */
+  sentenceWords?: Word[] | null
+  /** 是否在英文每个词下方显示音标（缺音标的词留白）。 */
+  showPhonetics?: boolean
   /**
    * 评测成功回调。分数阈值（≥70 记完成 / ≥80 成功音效）由父组件判定 ——
    * 那两个阈值牵动的是进度上报与用户偏好（彩蛋开关），不属于本组件的职责。
@@ -153,6 +161,8 @@ export function SpeakingPractice({
  /** Enter 切下一句。 */
   onAdvance: () => void
 }) {
+  /** 逐词音标查表（按归一化词形；标点/大小写不影响）。 */
+  const wordPhonetics = useMemo(() => buildWordPhoneticMap(sentenceWords), [sentenceWords])
   const [status, setStatus] = useState<Status>("idle")
   const [elapsed, setElapsed] = useState(0)
   const [result, setResult] = useState<EvaluateResult | null>(null)
@@ -654,6 +664,25 @@ export function SpeakingPractice({
                 </span>
               </span>
             ))
+          ) : showPhonetics ? (
+            /*
+              逐词音标：按空白切开、保留空白片段（不破坏原句空格），每个词一个
+              纵向小块（词 + 音标）。缺音标的词用不换行空格占位，保证同一行
+              词块高度一致、不会上下错位。
+            */
+            <span className="speaking-sentence-text speaking-sentence-with-phonetics">
+              {text
+                .split(/\s+/)
+                .filter(Boolean)
+                .map((chunk, i) => (
+                  <span className="swp-word" key={`${chunk}-${i}`}>
+                    <span className="swp-text">{chunk}</span>
+                    <span className="swp-phonetic" aria-hidden="true">
+                      {phoneticForToken(wordPhonetics, chunk) || "\u00A0"}
+                    </span>
+                  </span>
+                ))}
+            </span>
           ) : (
             <span className="speaking-sentence-text">{text}</span>
           )}

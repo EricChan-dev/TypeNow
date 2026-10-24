@@ -360,6 +360,20 @@
     color: #0284c7 !important;
     background: rgba(2, 132, 199, 0.1) !important;
 }
+.practice-shell[data-theme="light"] .split-toggle {
+    border-color: rgba(0, 0, 0, 0.14);
+    background: rgba(0, 0, 0, 0.03);
+    color: rgba(0, 0, 0, 0.55);
+}
+.practice-shell[data-theme="light"] .split-toggle:hover {
+    color: rgba(0, 0, 0, 0.85);
+    border-color: rgba(0, 0, 0, 0.3);
+}
+.practice-shell[data-theme="light"] .split-toggle.is-on {
+    color: #7c3aed;
+    border-color: rgba(124, 58, 237, 0.4);
+    background: rgba(124, 58, 237, 0.08);
+}
 .practice-shell[data-theme="light"] .progress-bar-segmented {
     background: rgba(0, 0, 0, 0.05) !important;
 }
@@ -705,6 +719,55 @@
 .practice-shell .settings-trigger-btn:hover {
     color: var(--neon-cyan, #00f0ff) !important;
     background: rgba(0, 240, 255, 0.1) !important;
+}
+/* 顶栏「拆句重组」开关。
+   全局偏好、按句生效 —— 开着时每一句都拆，直到用户关掉。
+   `.split-toggle-short` 是 ≤480px 的短文案（「拆句」），避免顶栏换行。 */
+.practice-shell .split-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 9px;
+    margin-right: 2px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.04);
+    color: rgba(255, 255, 255, 0.55);
+    font-size: 12px;
+    line-height: 1.2;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: color 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
+}
+.practice-shell .split-toggle:hover {
+    color: rgba(255, 255, 255, 0.9);
+    border-color: rgba(255, 255, 255, 0.3);
+}
+.practice-shell .split-toggle .split-toggle-icon {
+    display: inline-flex;
+    align-items: center;
+    opacity: 0.75;
+}
+.practice-shell .split-toggle.is-on .split-toggle-icon {
+    opacity: 1;
+}
+.practice-shell .split-toggle .split-toggle-state {
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    opacity: 0.75;
+}
+.practice-shell .split-toggle.is-on {
+    color: #d8b4fe;
+    border-color: rgba(168, 85, 247, 0.55);
+    background: rgba(168, 85, 247, 0.12);
+}
+.practice-shell .split-toggle.is-on .split-toggle-state {
+    opacity: 1;
+}
+.practice-shell .split-toggle-short {
+    display: none;
 }
 .practice-shell .progress-bar-segmented {
     position: fixed !important;
@@ -1585,6 +1648,33 @@
 .practice-shell .word-input-wrapper {
     position: relative;
     display: inline-block;
+}
+/* 输入框下方逐词音标（「更多设置 → 输入框音标」开启时）。
+   音标绝对定位在框下、**不撑高**输入槽 —— 容器是 flex-wrap，多行时
+   每行 +18px 会把内容顶进键盘区（375px 实测）。字号压到 10px，正好落在
+   行间距（compact 14px / 普通 20px）里，不压下一行；紧凑模式再降 1px。 */
+.practice-shell .slot-phonetic {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: calc(100% + 1px);
+    bottom: auto;
+    min-height: 13px;
+    text-align: center;
+    font-family: var(--font-tech);
+    font-size: 11px;
+    line-height: 1.2;
+    color: rgba(255, 255, 255, 0.45);
+    white-space: nowrap;
+    overflow: visible;
+    pointer-events: none;
+    user-select: none;
+}
+.practice-shell[data-theme="light"] .slot-phonetic {
+    color: rgba(15, 23, 42, 0.5);
+}
+.practice-shell .input-slots-container.compact .slot-phonetic {
+    font-size: 10px;
 }
 .practice-shell .word-input {
     background: #0d0d12;
@@ -4119,6 +4209,38 @@
     text-shadow: 0 0 20px rgba(0, 240, 255, 0.4);
     line-height: 1.4;
     transition: all 0.3s;
+}
+/* 口语模式逐词音标：词块纵向排列（原词 + 音标），词间用 margin 而不是空格
+   span —— flex 容器里的空白 span 宽度为 0，会把整句挤成一串。 */
+.practice-shell .speaking-sentence-with-phonetics {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: flex-start;
+    line-height: 1.25;
+}
+.practice-shell .swp-word {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    margin: 0 5px;
+}
+.practice-shell .swp-text {
+    white-space: pre;
+}
+.practice-shell .swp-phonetic {
+    min-height: 14px;
+    margin-top: 3px;
+    font-family: var(--font-tech);
+    font-size: 12px;
+    font-weight: 400;
+    line-height: 1.2;
+    color: rgba(255, 255, 255, 0.45);
+    text-shadow: none;
+    white-space: nowrap;
+}
+.practice-shell[data-theme="light"] .swp-phonetic {
+    color: rgba(15, 23, 42, 0.5);
 }
 .practice-shell .speaking-translation {
     font-family: var(--font-body);
@@ -7810,6 +7932,21 @@
 @media (max-width: 1366px) and (orientation: landscape) {
     .practice-shell .cyber-main {
         padding-top: 58px;
+    }
+}
+
+/* 窄屏：顶栏要同时放模式切换 + 拆分开关 + 齿轮，全称会挤，
+   缩成「拆句」+ ON/OFF；`aria-label` 仍带全称。 */
+@media (max-width: 640px) {
+    .practice-shell .split-toggle {
+        padding: 3px 7px;
+        font-size: 11px;
+    }
+    .practice-shell .split-toggle-label {
+        display: none;
+    }
+    .practice-shell .split-toggle-short {
+        display: inline;
     }
 }
 

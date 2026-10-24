@@ -1,5 +1,5 @@
 /**
- * 分段练习（fragment practice）的数据层 —— 把库里 `sentences.chunks` 裁成
+ * 拆句重组（fragment practice）的数据层 —— 把库里 `sentences.chunks` 裁成
  * 一串「可以按顺序逐段听写」的片段。
  *
  * 为什么不直接按数组顺序取片段：只有**线性互斥**的分段（数组里每一项都是
@@ -16,7 +16,7 @@
  * 数组顺序贪心能线性化出 ≥2 段的占 52.8%，本 DP 实现占 **83.7%**。
  * 铺不满的（数据本身有缺口，如 `Do you remember Daddy's number?` 只标了
  * 宾语 `Daddy's number?`）返回 null，该句退化成整句听写 ——
- * 没有有效片段就跳过分段练习。
+ * 没有有效片段就跳过拆句重组。
  *
  * 纯净模块：无 React、无 DOM、无 DB，可直接单测。
  */
@@ -161,7 +161,7 @@ function finalizeFragments(
  * @param sentence 原句（`sentences.english`），铺满比对的目标
  * @param personNameTokens 人名 token 集（没有 NER 时传空集）
  * @returns 至少 2 个片段且恰好铺满原句时返回片段数组；否则返回 null
- *          （该句不做分段练习，直接整句听写）
+ *          （该句不做拆句重组，直接整句听写）
  *
  * 边界：
  * - 解不出候选 / 原句为空 / 铺不满 → null

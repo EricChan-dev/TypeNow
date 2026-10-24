@@ -7,7 +7,7 @@ import type { SentenceComponent } from "@/types"
  *
  * 教材同步（school_sync）的新建课程只有句子原文，words / chunks 全空，导致：
  * 核心词汇/短语派生不出（详情页空态文案）、学习计划按 isNotNull(sentences.words)
- * 过滤会整门缺席、分段练习退化为整句听写。决议（用户 m01553/m01554）：不做批量
+ * 过滤会整门缺席、拆句重组退化为整句听写。决议（用户 m01553/m01554）：不做批量
  * 回填，沿用课节 AI 分析（/api/lessons/[id]/ai）的同一条策略——**首次被使用时
  * 实时生成，产物写回 sentences 列当缓存，后续用户零成本命中**。
  *

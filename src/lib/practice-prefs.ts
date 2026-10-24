@@ -278,6 +278,29 @@ export function saveShowPhonetics(v: boolean): void {
   saveOnOff(SHOW_PHONETICS_KEY, v)
 }
 
+/**
+ * 输入框下方逐词音标。**默认关**（键 `slot_phonetics`，写 `'1'`/`'0'`）。
+ *
+ * 与上面的 `show_phonetics` 是两件事：那个控制答案/复习屏里的音标，
+ * 这个控制听写、学习、口语三种模式**输入区下方**的逐词音标。线上只有约
+ * 四分之一的词条带音标，所以默认关，缺音标的词直接留白。
+ */
+export const SLOT_PHONETICS_KEY = "slot_phonetics"
+export function loadSlotPhonetics(): boolean {
+  try {
+    return window.localStorage.getItem(SLOT_PHONETICS_KEY) === "1"
+  } catch {
+    return false
+  }
+}
+export function saveSlotPhonetics(v: boolean): void {
+  try {
+    window.localStorage.setItem(SLOT_PHONETICS_KEY, v ? "1" : "0")
+  } catch {
+    /* ignore */
+  }
+}
+
 /** 复习界面底部是否显示「即将练习 N/M」预览。 */
 export const NEXT_PREVIEW_KEY = "next_sentence_preview"
 export function loadNextPreview(): boolean {
@@ -340,12 +363,21 @@ export function saveSentenceImage(v: boolean): void {
 }
 
 /**
- * 「分段练习」总开关。
+ * 「拆句重组」统一名称 —— 用户可见文案只从这里取，避免 toast / 卡片 /
+ * 帮助文案各写各的又漂回去。
+ *
+ * 注意：名字里有「重组」，但实现是**顺序分步练**（先逐段打、再 3 段合并打、
+ * 最后整句），没有排序动作；真正的排序玩法是「拼图」。见练习页顶栏开关 title。
+ */
+export const SPLIT_SENTENCE_LABEL = "拆句重组"
+
+/**
+ * 「拆句重组」总开关。
  *
  * 读取口径是
  * `localStorage.getItem('fragment_mode') === '1'` —— **默认关**，写入 `'1'`/`'0'`
- * （不是 on/off）。AND 上一个会员门控 `canUseFragmentPractice()`，但那个门控
- * 属于「能不能开」的判定，落库与否仍看这个键，所以这里只负责存取。
+ * （不是 on/off）。会员门控在练习页做（`freeTime !== null` 即免费用户），
+ * 这里只负责存取；**键名保持不变**，改键会让老用户偏好丢失。
  */
 export const FRAGMENT_MODE_KEY = "fragment_mode"
 export function loadFragmentMode(): boolean {
@@ -364,7 +396,7 @@ export function saveFragmentMode(v: boolean): void {
 }
 
 /**
- * 分段练习里的单词配图。用 `!=='false'` 判真（默认**开**），
+ * 拆句重组里的单词配图。用 `!=='false'` 判真（默认**开**），
  * 写入的是 `String(bool)` 即 `'true'`/`'false'`。
  * 不能用 `saveOnOff` —— 键值语义是布尔字符串，不是 on/off。
  *

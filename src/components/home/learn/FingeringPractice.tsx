@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { KEYBOARD_ROWS, type KeyCap } from "@/lib/fingering"
 import { playError, playTyping } from "@/lib/sfx"
+import { buildWordPhoneticMap, phoneticForToken } from "@/lib/slot-phonetics"
+import type { Word } from "@/types"
 
 /**
  * 指法练习（打字教练）—— 「哇学社」练习页 1:1 复刻（用户要求完全一致）：
@@ -147,12 +149,24 @@ type CharStatus = 1 | 2
 
 export function FingeringPractice({
   text,
+  words,
+  showPhonetics = false,
+  hideAnswer = false,
   paused = false,
   onResult,
   showKeyboard = true,
 }: {
   /** 本句英文原文。逐字母就是打它（空格/标点自动跳过不录入）。 */
   text: string
+  /** 本句词表，用于逐词音标（`words[].phonetic`）。 */
+  words?: Word[] | null
+  /** 是否在每个单词下显示音标。缺音标的词留白，不占位造假。 */
+  showPhonetics?: boolean
+  /**
+   * 隐藏答案：把英文打字行整体高斯模糊（音标一起模糊，避免泄题）。
+   * 由外壳底栏的「隐藏答案 / 显示答案」按钮切换。
+   */
+  hideAnswer?: boolean
   /** 外壳的暂停态。暂停期间的击键一律忽略（那条击键本身用于恢复练习）。 */
   paused?: boolean
   /** 整句打完回调。correct 恒为 true（打错不结束句子），第二参是本句累计打错次数。 */
@@ -185,6 +199,9 @@ export function FingeringPractice({
   pausedRef.current = paused
   textRef.current = text
   onResultRef.current = onResult
+
+  /** 逐词音标查表：按归一化词形查，标点/大小写不影响。 */
+  const wordPhonetics = useMemo(() => buildWordPhoneticMap(words), [words])
 
   /** 期望序列：句子里全部字母的下标（空格/标点自动跳过）。 */
   const letterIdxs = useMemo(() => {
@@ -389,10 +406,25 @@ export function FingeringPractice({
     >
       {/* 目标句区：哇学社 .flex1 容器 + .line 打字行 */}
       <div className="fg-type-area">
-        <div className="fg-line" aria-label={`要打字的英文句子：${text}`}>
+        <div
+          className={`fg-line${showPhonetics ? " has-word-phonetics" : ""}${hideAnswer ? " is-answer-hidden" : ""}`}
+          aria-label={hideAnswer ? "英文答案已隐藏" : `要打字的英文句子：${text}`}
+        >
           {tokens.map((tok, ti) =>
             tok.word ? (
-              <span key={ti} className="fg-word-group">{tok.chars.map(renderChar)}</span>
+              <span key={ti} className={`fg-word-group${showPhonetics ? " has-phonetic" : ""}`}>
+                {showPhonetics ? (
+                  <span className="fg-word-chars">{tok.chars.map(renderChar)}</span>
+                ) : (
+                  tok.chars.map(renderChar)
+                )}
+                {showPhonetics ? (
+                  <span className="fg-word-phonetic" aria-hidden="true">
+                    {phoneticForToken(wordPhonetics, tok.chars.map((c) => c.char).join("")) ||
+                      "\u00A0"}
+                  </span>
+                ) : null}
+              </span>
             ) : (
               <span key={ti} className="fg-space-group">{tok.chars.map(renderChar)}</span>
             ),

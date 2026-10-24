@@ -11,6 +11,7 @@ import {
   isAutoFilledToken,
   normalizeQuotes,
 } from "@/lib/dictation-tokens"
+import { buildWordPhoneticMap, phoneticForToken } from "@/lib/slot-phonetics"
 import {
   configureMeasureHost,
   disposeMeasureElements,
@@ -39,6 +40,7 @@ import {
   loadFingeringEnabled,
   saveFingeringEnabled,
   loadShowPhonetics,
+  loadSlotPhonetics,
   loadSlotHint,
   loadSuccessPlayCount,
   MAX_SUCCESS_PLAY,
@@ -57,6 +59,8 @@ import {
   saveShortcutOverlay,
   saveShowChinese,
   saveShowPhonetics,
+  saveSlotPhonetics,
+  SPLIT_SENTENCE_LABEL,
   saveSlotHint,
   saveSuccessPlayCount,
   saveThemeStyle,
@@ -259,6 +263,16 @@ export function DictationPractice({
   // 「更多设置」里的开关。默认全开；
   // 首帧用默认值、挂载后再读 localStorage，避免水合不一致。
   const [showPhonetics, setShowPhonetics] = useState(true)
+  /**
+   * 输入框下方逐词音标（键 `slot_phonetics`）。听写 / 学习 / 口语共用同一个
+   * 开关；默认关 —— 线上只有约四分之一的词条带音标，缺的留白。
+   */
+  const [slotPhonetics, setSlotPhonetics] = useState(false)
+  /**
+   * 学习模式「隐藏答案」：把英文打字行整体模糊。**会话级**状态，不落库 ——
+   * 底栏按钮切换，刷新/换课回到「显示」。只影响英文，不动中文提示。
+   */
+  const [learningAnswerHidden, setLearningAnswerHidden] = useState(false)
   const [nextPreview, setNextPreview] = useState(true)
   /**
    * 答案视图的偏好：**默认语法结构视图**，用户在某一句亲手切回单词视图后，
@@ -289,7 +303,7 @@ export function DictationPractice({
    */
   const [shortcutModifierHeld, setShortcutModifierHeld] = useState(false)
   const [sentenceImage, setSentenceImage] = useState(false)
-  // 分段练习配图开关。纯偏好，没有功能依赖，所以可以完整实现。键值是 'true'/'false' 字符串。
+  // 拆句重组配图开关。纯偏好，没有功能依赖，所以可以完整实现。键值是 'true'/'false' 字符串。
   const [fragmentImage, setFragmentImage] = useState(true)
   /**
    * 「标点 + 人名」提示总开关，默认 **开**（键 `slot_hint`）。
@@ -299,14 +313,17 @@ export function DictationPractice({
    */
   const [slotHint, setSlotHint] = useState(true)
   /**
-   * 「分段练习」总开关，默认 **OFF**。开启后当前句先逐段听写、再整句听写。
+   * 「拆句重组」总开关，默认 **OFF**。
+   *
+   * **全局偏好、按句生效**：打开后当前句立即进入，之后每一句进入时都按
+   * 「逐段 → 3 段合并 → 整句」练，直到用户关掉；刷新/换课/第二天仍是开。
    */
   const [fragmentMode, setFragmentMode] = useState(false)
   /**
    * 当前练到第几段。**按句绑定**（带 `sid`），这样切句时无需 effect 重置 ——
    * `sid` 对不上就自动回到 0。用派生代替在十几个调用点手工重置，杜绝漏调。
    */
-  // `phase`：分段练习阶梯内的档位 —— "single" 逐段听写，"merged" 相邻 3 段
+  // `phase`：拆句重组阶梯内的档位 —— "single" 逐段听写，"merged" 相邻 3 段
   // 合并档（mergedFragmentGroups 的产物）。塞进 fragmentPos 而不是独立 state，
   // 是为了「切句后 sid 对不上 → 自动回单段第 0 段」这条既有兜底同时覆盖档位。
   const [fragmentPos, setFragmentPos] = useState<{
@@ -315,10 +332,10 @@ export function DictationPractice({
     phase: "single" | "merged"
   } | null>(null)
   /**
-   * 本句的分段练习是否已「跳过」或「已结束」。
+   * 本句的拆句重组是否已「跳过」或「已结束」。
    *
    * 一个**按句**的锁：点「跳过 →」、或答完全部片段、或中途关掉开关都会置位，
-   * 置位后本句不再进入分段练习。同样按句绑定，切句自动失效。
+   * 置位后本句不再进入拆句重组。同样按句绑定，切句自动失效。
    */
   const [fragmentDoneFor, setFragmentDoneFor] = useState<string | null>(null)
   /** 指法提示开关：学习/听写默认开启，其他模式不显示。 */
@@ -748,28 +765,35 @@ export function DictationPractice({
   )
 
   /**
+   * 逐词音标查表（归一化词形 → 音标串）。拆句重组的片段与整句槽位共用
+   * 同一份 —— 片段文本重切后标点位置会变，所以按词查而不是按下标对。
+   */
+  const wordPhonetics = useMemo(
+    () => buildWordPhoneticMap(sentence?.words),
+    [sentence?.words],
+  )
+
+  /**
    * 当前句可以切出的听写片段（分层累积的 `chunks` 经 DP 线性化）。
-   * 铺不满或只有 1 段时返回 null —— 该句不做分段练习。
+   * 铺不满或只有 1 段时返回 null —— 该句不做拆句重组。
    */
   const fragments = useMemo(() => fragmentsForSentence(sentence), [sentence])
 
   const fragmentSid = sentence?.id ?? ""
   /**
-   * 当前是否处于分段练习态。
+   * 当前是否处于拆句重组态。
    *
  * 四个条件逐条对应如下：
    *   1. 开关开着
-   *   2. 有可分段的片段
+   *   2. 有可拆句的片段
    *   3. 本句尚未跳过/结束（`fragmentDoneFor !== sid`）
- * 4. **本模式是听写** —— 原判定门写的是
-   *      `canUseFragmentPractice() && isFragmentModeEnabled &&
-   *       practiceMode === 'dictation' && !isInFragmentPractice && …`。
-   *      本组件现在同时承载听写/口语/拼图/学习/指法五种模式（`mode` prop），
-   *      所以第 4 条必须显式写出来，不能再靠「本组件就是听写模式」这个
-   *      已经失效的假设。
+   *   4. **本模式是听写** —— 本组件同时承载听写/口语/拼图/学习/指法五种模式
+   *      （`mode` prop），所以第 4 条必须显式写出来，不能靠「本组件就是
+   *      听写模式」这个已经失效的假设。会员门控在开关的 onClick 里做
+   *      （`freeTime !== null`），不是这里的条件。
    *
- * 第 5 条原是 `!isInFragmentPractice`（不在分段中才进入），那是用
-   * 命令式状态机 + `loadCurrentSentence()` 重入留下的痕迹；我们这个派生量
+   * 曾经的第 5 条 `!isInFragmentPractice` 是命令式状态机 +
+   * `loadCurrentSentence()` 重入留下的痕迹；我们这个派生量
    * 没有重入问题，不需要。
    */
   const inFragmentPractice =
@@ -807,9 +831,9 @@ export function DictationPractice({
   /**
    * 本回合「要敲的词」。
    *
-   * 分段练习与整句练习共用同一套输入机件（`slots` / `inputsRef` / `focusSlot` /
+   * 拆句重组与整句练习共用同一套输入机件（`slots` / `inputsRef` / `focusSlot` /
  * `handleKeyDown`），只把词表换掉 —— 原本也是两份几乎逐行相同的代码
-   * （分段版与整句版各一份），差别仅在
+   * （拆句重组版与整句版各一份），差别仅在
    * 容器 id 与 `measureWordInputWidth` 的紧凑参数（片段传 80、整句传 100）。
    * 我们合并成一份，避免两份实现各自漂移。
    */
@@ -822,7 +846,7 @@ export function DictationPractice({
    *
    * 关掉开关时给空数组：渲染分支只看 `slotHints[i]` 存不存在，不必再判一次开关。
    *
-   * 分段练习传的是**片段文本**：标点从片段自身切；人名集仍取整句的
+   * 拆句重组传的是**片段文本**：标点从片段自身切；人名集仍取整句的
    * `sentence.words`（名字本来就是整句词表里的同一个 token）。
    */
   const hintText = inFragmentPractice ? (currentFragment?.text ?? "") : (sentence?.english ?? "")
@@ -844,13 +868,61 @@ export function DictationPractice({
   activeTokensRef.current = activeTokens
   inFragmentRef.current = inFragmentPractice
 
-  /** 退回到整句练习：锁住本句，并清掉分段态。 */
+  /** 退回到整句练习：锁住本句，并清掉拆句重组态。 */
   const startFullSentencePractice = useCallback(() => {
     if (fragmentSid) setFragmentDoneFor(fragmentSid)
     setFragmentPos(null)
     setFragmentResult("")
     setShowHint(false)
   }, [fragmentSid])
+
+  /**
+   * 拆句重组总开关 —— 顶栏唯一入口（设置面板里不再放第二份）。
+   *
+   * 开关是**全局偏好**（`localStorage.fragment_mode`）、**按句生效**：
+   * 打开后当前句立即进入，之后每一句进入时都按「逐段 → 3 段合并 → 整句」
+   * 练，直到用户关掉；关闭只把本句拉回整句，不改课程进度与判题口径。
+   *
+   * 会员门控保留：`freeTime !== null` 表示免费用户（服务端对会员不下发
+   * 免费时长状态，`loadFreeTimeState` 对 isPro 返回 null）。
+   */
+  const toggleSplitSentence = useCallback(() => {
+    // 只在听写模式可用：拼图/口语/学习模式下按钮不渲染，这里兜一层防误触。
+    if (mode !== "dictation") return
+
+    if (freeTime !== null) {
+      setFragmentMode(false)
+      saveFragmentMode(false)
+      toast.warning(`${SPLIT_SENTENCE_LABEL}是会员功能，开通后可用`, { duration: 2500 })
+      return
+    }
+
+    const next = !fragmentMode
+    setFragmentMode(next)
+    saveFragmentMode(next)
+
+    if (!next) {
+      // 关闭时若正在拆句中：回整句练习（片段进度作废）
+      if (inFragmentPractice) {
+        startFullSentencePractice()
+        toast.info(`已关闭${SPLIT_SENTENCE_LABEL}，回到整句练习`, { duration: 2000 })
+      }
+      return
+    }
+
+    // 刚开启：按当前句有没有可用片段分两种提示
+    if (fragments !== null && fragments.length >= 1) {
+      // 重置本句的完成标记/进度 —— 允许本句重新进入
+      setFragmentDoneFor(null)
+      setFragmentPos(null)
+      setFragmentResult("")
+      toast.info(`已开启${SPLIT_SENTENCE_LABEL}`, { duration: 2000 })
+    } else {
+      toast.info(`当前句子拆不出有效片段，${SPLIT_SENTENCE_LABEL}从下一句开始生效`, {
+        duration: 2500,
+      })
+    }
+  }, [mode, freeTime, fragmentMode, inFragmentPractice, fragments, startFullSentencePractice])
 
   // ── 载入偏好 ───────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -860,6 +932,7 @@ export function DictationPractice({
     setSuccessPlayCount(loadSuccessPlayCount())
     setPersonalization(loadDictationInputSettings())
     setShowPhonetics(loadShowPhonetics())
+    setSlotPhonetics(loadSlotPhonetics())
     setNextPreview(loadNextPreview())
     setConfetti(loadConfetti())
     setAudioVisualizer(loadAudioVisualizer())
@@ -986,9 +1059,9 @@ export function DictationPractice({
           return
         }
         const raw = json.sentences as Sentence[]
-        // 听写模式**不**摊平分块：一句一个练习项，`chunks` 原样留给分段练习
- // （`chunks` 的唯一用途就是分段练习的数据源）。用 expandSentences
-        // 会把 chunks 置 null，分段练习静默失效。
+        // 听写模式**不**摊平分块：一句一个练习项，`chunks` 原样留给拆句重组
+ // （`chunks` 的唯一用途就是拆句重组的数据源）。用 expandSentences
+        // 会把 chunks 置 null，拆句重组静默失效。
         const normalized = normalizeSentences(raw)
         setFreeTime(json?.freeTime ?? null)
         setTrialAvailable(!!json?.trialAvailable)
@@ -1188,7 +1261,7 @@ export function DictationPractice({
     setStatus("input")
     setShowHint(false)
     setFragmentResult("")
- // 进入本回合后自动朗读原音：分段读片段，整句读整句。
+ // 进入本回合后自动朗读原音：拆分读片段，整句读整句。
     // 次数取「自动播放次数」——0 表示手动档，此时**不自动出声**
  // （`playbackCount = ttsPlaybackCount`，0 时循环不执行）。
     const text = inFragmentPractice ? currentFragment?.text : sentence.english
@@ -1198,7 +1271,7 @@ export function DictationPractice({
     /*
       依赖里必须有 `inFragmentPractice`：**同一句话**上开关/跳过会切换词表
       （整句 ↔ 片段），而 `sentence?.id` 与 `fragmentIndex` 都没变 ——
-      少了这一项，开启分段练习后输入槽会仍是整句的那套。
+      少了这一项，开启拆句重组后输入槽会仍是整句的那套。
       `activeTokens` 由这二者推导，所以不必单列。
 
       `slotHint` 必须进依赖：开关翻转后「哪些槽位只读」跟着变，不重建槽位的话
@@ -1322,14 +1395,14 @@ export function DictationPractice({
         e.preventDefault()
         // 走 ref 而不是直接引用：本回调只在首渲染绑定一次（见 checkAnswerRef
         // 注释），直接引用会永远停在「sentences 尚未加载」那一版。
-        // ref 里装的已经是「此刻该用的那个判题函数」（分段/整句由渲染期选定，
+        // ref 里装的已经是「此刻该用的那个判题函数」（拆句重组/整句由渲染期选定，
         // 见 `checkAnswerRef.current = inFragmentPractice ? … : …`）。
         void checkAnswerRef.current?.()
         return
       }
 
       // 听写模式下**空格移动焦点**，不是确认（与旧版练习页相反）
- // 分段练习同样如此（空格/右箭头/Tab 都跳下一格）
+ // 拆句重组同样如此（空格/右箭头/Tab 都跳下一格）
       if (e.key === " " || e.key === "ArrowRight") {
         e.preventDefault()
         sfxTyping()
@@ -1345,10 +1418,10 @@ export function DictationPractice({
       }
 
       /*
-        Tab：整句练习里**保持原生行为**（跳到下一个可聚焦元素），分段练习里
+        Tab：整句练习里**保持原生行为**（跳到下一个可聚焦元素），拆句重组里
  原逻辑把它并入「跳下一格」（把
         `' ' || 'ArrowRight' || 'Tab'` 一起判的）。
-        哪个分支渲染了这个 input 从 id 就能看出来 —— `fragment-word-N` 是分段，
+        哪个分支渲染了这个 input 从 id 就能看出来 —— `fragment-word-N` 是拆句重组，
         `word-N` 是整句。用 DOM 判据免掉了第二个「同步镜像」ref。
       */
       if (e.key === "Tab") {
@@ -1507,7 +1580,7 @@ export function DictationPractice({
  * 逐段判题。
    *
  * 与整句 `checkAnswer` 的三点实质差异（不是风格差异，都是明确设计的行为）：
- * 1. **不记录错题、不上报进度** —— 口径是「分段练习不记录错题」，
+ * 1. **不记录错题、不上报进度** —— 口径是「拆句重组不记录错题」，
    *      连答案都不发 `/api/practice/record`；答错只弹「请再试一次」。
    *   2. 只读槽（数字/人名）不校验，直接标 `correct`。
    *   3. 全对后不是进复习屏，而是 800ms 后自动进入下一段（或整句练习）。
@@ -1517,7 +1590,7 @@ export function DictationPractice({
    * 那种「首渲染绑定后再也更新不了」的问题。
    */
   const checkFragmentAnswer = useCallback(() => {
-    // 只可能在分段态下被调用（`checkAnswerRef` 的发布处已按 inFragmentPractice 择一），
+    // 只可能在拆句重组态下被调用（`checkAnswerRef` 的发布处已按 inFragmentPractice 择一），
     // 这里只是给 TS 把 `fragments` 收窄成非 null。
     if (!fragments || submittingRef.current) return
     submittingRef.current = true
@@ -1579,7 +1652,7 @@ export function DictationPractice({
   // 每次渲染写下最新引用；`handleKeyDown` 只会读到首渲染绑定的那个本函数，
   // 所以必须走这条路把「当前闭包」递过去。
   //
-  // 这里发布的是**当前该用的判题函数** —— 分段练习与整句练习各一个
+  // 这里发布的是**当前该用的判题函数** —— 拆句重组与整句练习各一个
  // （也是按 `isInFragmentPractice\`
   // 分叉）。合并到一个 ref 里，回车路径就不需要第二个 ref 了。
   checkAnswerRef.current = inFragmentPractice ? checkFragmentAnswer : checkAnswer
@@ -2731,6 +2804,24 @@ export function DictationPractice({
               >
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 14h6v6" /><path d="M20 10h-6V4" /><path d="M14 10l7-7" /><path d="M3 21l7-7" /></svg>
               </button>
+              {/* 拆句重组总开关：顶栏唯一入口（设置面板不再放第二份）。
+                  只在听写模式出现 —— 拼图/口语/学习模式下点了也没意义。 */}
+              {mode === "dictation" && (
+                <button
+                  type="button"
+                  id="splitSentenceToggle"
+                  className={`split-toggle${fragmentMode ? " is-on" : ""}`}
+                  aria-pressed={fragmentMode}
+                  aria-label={`${SPLIT_SENTENCE_LABEL}（${fragmentMode ? "已开启" : "已关闭"}）`}
+                  title={`${SPLIT_SENTENCE_LABEL}：先逐段打，再按相邻 3 段合并打，最后整句（仅听写模式，会员功能）`}
+                  onClick={toggleSplitSentence}
+                >
+                  <span className="split-toggle-icon"><IconFragment /></span>
+                  <span className="split-toggle-label">{SPLIT_SENTENCE_LABEL}</span>
+                  <span className="split-toggle-short">拆句</span>
+                  <span className="split-toggle-state">{fragmentMode ? "ON" : "OFF"}</span>
+                </button>
+              )}
               <div className="settings-wrapper">
                 <div
                   className="settings-trigger-btn"
@@ -2818,62 +2909,9 @@ export function DictationPractice({
                         onClick={cycleSuccessPlay}
                       />
                       <InfoCard
-                        id="fragmentCard"
-                        title="开启后，先逐段练习句子成分，再按相邻 3 段一组合并练习，最后整句拼写（仅听写模式）"
-                        label="分段练习"
-                        value={fragmentMode ? "ON" : "OFF"}
-                        valueId="fragmentModeDisplay"
-                        status={fragmentMode ? "purple" : "off"}
-                        icon={<IconFragment />}
-                        onClick={() => {
- // 分句模式切换的
-                          // 点击分支，逐条对应：
-                          //   1. 非会员 → 强制 OFF + 写 '0' + 警告 toast
-                          //   2. 翻转开关 + setFragmentMode(next) + 更新显示
-                          //   3. 非听写模式到此为止（本组件就是听写模式，恒过）
-                          //   4. 刚关掉且正在分段中 → toast + 回整句练习
-                          //   5. 刚开启 → 按当前句有没有 chunks 分三种 toast
-                          //
-                          // 会员信号用 `freeTime === null`：服务端对会员不下发
-                          // 免费时长状态（loadFreeTimeState 对 isPro 返回 null）。
-                          if (freeTime !== null) {
-                            setFragmentMode(false)
-                            saveFragmentMode(false)
-                            toast.warning("免费用户暂不支持开启分段练习", { duration: 2500 })
-                            return
-                          }
-                          const next = !fragmentMode
-                          setFragmentMode(next)
-                          saveFragmentMode(next)
-
-                          if (!next) {
-                            // 关闭时若正在分段中：回整句练习（片段进度作废）
-                            if (inFragmentPractice) {
-                              startFullSentencePractice()
-                              toast.info("已关闭分段练习，进入整句练习", { duration: 2000 })
-                            }
-                            return
-                          }
-
- // 刚开启：用当前句的真实 chunks 探一次路，
-                          // 按探路结果分三种情况处理。
-                          const available = fragments !== null && fragments.length >= 1
-                          if (available) {
- // 重置本句的分段完成标记
-                            // —— 允许本句重新进入分段练习
-                            setFragmentDoneFor(null)
-                            setFragmentPos(null)
-                            setFragmentResult("")
-                            toast.info("已开启分段练习", { duration: 2000 })
-                          } else {
-                            toast.info("当前句子无有效片段，分段练习将从下一句开始", { duration: 2500 })
-                          }
-                        }}
-                      />
-                      <InfoCard
                         id="fragmentImageCard"
-                        title="开启/关闭分段练习时显示的单词配图（可节省流量）"
-                        label="分段图片"
+                        title="开启/关闭拆句重组时显示的单词配图（可节省流量）"
+                        label="拆句重组配图"
                         value={fragmentImage ? "ON" : "OFF"}
                         valueId="fragmentImageDisplay"
                         status={fragmentImage ? "ok" : "muted"}
@@ -2883,7 +2921,7 @@ export function DictationPractice({
                           setFragmentImage(next)
                           saveFragmentImage(next)
                           toast.info(
-                            next ? "已开启分段练习配图" : "已关闭分段练习配图",
+                            next ? "已开启拆句重组配图" : "已关闭拆句重组配图",
                             { duration: 2000 },
                           )
                         }}
@@ -3238,6 +3276,8 @@ export function DictationPractice({
               text={sentence?.english ?? ""}
               translation={sentence?.chinese ?? ""}
               sentenceId={sentence?.id ?? ""}
+              sentenceWords={sentence?.words}
+              showPhonetics={slotPhonetics}
               onResult={handleSpeakingScore}
               onAdvance={handleSpeakingAdvance}
             />
@@ -3318,6 +3358,9 @@ export function DictationPractice({
                 <FingeringPractice
                   key={sentence?.id ?? ""}
                   text={sentence?.english ?? ""}
+                  words={sentence?.words}
+                  showPhonetics={slotPhonetics}
+                  hideAnswer={learningAnswerHidden}
                   paused={paused}
                   showKeyboard={fingeringEnabled}
                   onResult={handleFingeringResult}
@@ -3331,13 +3374,13 @@ export function DictationPractice({
           ) : (
             <>
               {/*
- 分段练习与整句练习的容器结构不同，差异如下：
+ 拆句重组与整句练习的容器结构不同，差异如下：
                   · 整句（静态 HTML .cyber-main 首屏）：
                     `.mission-prompt-wrapper` > `.prompt-border-left` **在**
                     `.chinese-prompt` **之前**
                     `#inputContainer.input-slots-container`
                     结果条外面套一层 `div`（`text-align:center`）
-                  · 分段（`loadFragmentPractice` 注入的
+                  · 拆句重组（`loadFragmentPractice` 注入的
                     innerHTML）：外层多一个 `.fragment-practice-container`，
                     `.chinese-prompt` 在 `.prompt-border-left` **之前**
                     （顺序真的反过来，见源码），
@@ -3362,7 +3405,10 @@ export function DictationPractice({
                     渲染一个空容器反而会多出 24px 上边距和一块占位。
                   */}
 
-                  <div className="input-container" id="fragmentInputContainer">
+                  <div
+                    className={`input-container${slotPhonetics ? " show-slot-phonetics" : ""}`}
+                    id="fragmentInputContainer"
+                  >
                     {activeTokens.map((token, i) => {
                       const slot = slots[i]
                       if (!slot) return null
@@ -3411,12 +3457,17 @@ export function DictationPractice({
                             }}
                           />
                           {/*
- 分段练习**没有**单词发音按钮 ——
+ 拆句重组**没有**单词发音按钮 ——
                             `initFragmentInputs` 只创建
                             `input`，整段的 `word-speak-btn` 一个都没有。
                           */}
                           {hint?.suffix ? (
                             <span className="slot-punct slot-punct-suffix" aria-hidden="true">{hint.suffix}</span>
+                          ) : null}
+                          {slotPhonetics ? (
+                            <span className="slot-phonetic" aria-hidden="true">
+                              {phoneticForToken(wordPhonetics, token)}
+                            </span>
                           ) : null}
                         </div>
                       )
@@ -3447,11 +3498,14 @@ export function DictationPractice({
                     上方时，每打一个词视线都要往回跳一次。所以这块 JSX 在下面
                     `#inputContainer` 之后渲染，不在这里。
                   */}
-                  <div className="input-slots-container" id="inputContainer">
+                  <div
+                    className={`input-slots-container${slotPhonetics ? " show-slot-phonetics" : ""}`}
+                    id="inputContainer"
+                  >
                      {tokens.map((token, i) => {
                       const slot = slots[i]
                       if (!slot) return null
-                      // 与分段分支同源：标点只展示、不参与判题。
+                      // 与拆句重组分支同源：标点只展示、不参与判题。
                       const hint = slotHints[i]
                       return (
                         <div
@@ -3469,7 +3523,7 @@ export function DictationPractice({
                             data-index={i}
                         /**
  * `input.dataset.wasIncorrect ='true'`（，
-                         * 答错时打标；分段练习同理）。`dataset.wasIncorrect`
+                         * 答错时打标；拆句重组同理）。`dataset.wasIncorrect`
                          * 落到 DOM 上就是 `data-was-incorrect`。当前 CSS 里没有规则用
  * 它，但它是会写在 DOM 上的真实状态，且曾用于
                          * 「输满长度自动跳下一格」的兜底判断（
@@ -3538,6 +3592,11 @@ export function DictationPractice({
                       </button>
                       {hint?.suffix ? (
                         <span className="slot-punct slot-punct-suffix" aria-hidden="true">{hint.suffix}</span>
+                      ) : null}
+                      {slotPhonetics ? (
+                        <span className="slot-phonetic" aria-hidden="true">
+                          {phoneticForToken(wordPhonetics, token)}
+                        </span>
                       ) : null}
                     </div>
                   )
@@ -3677,6 +3736,29 @@ export function DictationPractice({
                   <span className="kbd" style={{ display: "none" }}>{answerShortcutKbd}</span>
                 </button>
 
+                {/* 学习模式专属：隐藏/显示英文答案（模糊化）。
+                    只在学习模式出现 —— 听写的「显示答案」是浮层，语义不同，
+                    不能共用同一个按钮。 */}
+                {mode === "learning" && (
+                  <button
+                    type="button"
+                    id="learningAnswerToggle"
+                    className="dock-btn"
+                    title={
+                      learningAnswerHidden
+                        ? "显示英文答案（当前已模糊）"
+                        : "隐藏英文答案（模糊处理，便于自测）"
+                    }
+                    aria-pressed={learningAnswerHidden}
+                    onClick={() => setLearningAnswerHidden((v) => !v)}
+                  >
+                    <span className="dock-ico"><IconEye /></span>
+                    <span className="dock-label">
+                      {learningAnswerHidden ? "显示答案" : "隐藏答案"}
+                    </span>
+                  </button>
+                )}
+
                 <button
                   type="button"
                   id="favoriteBtn"
@@ -3696,16 +3778,16 @@ export function DictationPractice({
                 <div className="dock-divider" />
 
                 {/*
- 分段练习信息条。`#fragmentInfo` 的可见性只由
+ 拆句重组信息条。`#fragmentInfo` 的可见性只由
                   `updateFragmentInfo()` / `hideFragmentInfo()`
-                  控制：进入分段练习置 `flex`（注意**不是** `''` —— 它显式写
+                  控制：进入拆句重组置 `flex`（注意**不是** `''` —— 它显式写
                   `flex`，因为基类 `.fragment-info` 本身就是 `display:flex`，
  写空串也能复原，但显式写死 `flex`），`#fragmentDivider`
                   置空串（恢复样式表默认的可视态）。
 
                   这里不再写 `mode !== "speaking"`：`inFragmentPractice` 的
                   定义里已经含 `mode === "dictation"`，TypeScript 的
-                  别名条件收窄会认定该比较恒真并报 TS2367。分段练习本就只属于
+                  别名条件收窄会认定该比较恒真并报 TS2367。拆句重组本就只属于
                   听写模式，条件简化为单一来源也更难写错。
                 */}
                 <div
@@ -3713,7 +3795,7 @@ export function DictationPractice({
                   id="fragmentInfo"
                   style={{ display: inFragmentPractice ? "flex" : "none" }}
                 >
-                  <span className="fragment-badge">分段练习</span>
+                  <span className="fragment-badge">拆句重组</span>
                   <span className="fragment-step" id="fragmentStep">
                     {inFragmentPractice
                       ? `${fragmentIndex + 1}/${activeFragmentList?.length ?? 0}`
@@ -3745,7 +3827,7 @@ export function DictationPractice({
                   /*
                     2026-10-23 用户要求：底栏要有可见的「Enter 确认」按钮，
                     不再只给移动端。听写输入态出现，点了等价于按 Enter 提交
-                    （分段练习走 checkFragmentAnswer，整句走 checkAnswer）。
+                    （拆句重组走 checkFragmentAnswer，整句走 checkAnswer）。
                   */
                   className={`dock-btn btn-main submit-dock-btn${mode === "dictation" && status === "input" ? " is-visible" : ""}`}
                   aria-label="确认答案"
@@ -3826,13 +3908,13 @@ export function DictationPractice({
         >
           <div id="sentenceHintContent">
             {/*
- 分段练习的 hint **完全短路**：`showSentenceHint`
+ 拆句重组的 hint **完全短路**：`showSentenceHint`
               在进入结构化渲染前先判断
               `isInFragmentPractice`，命中就只塞
               `<span class="answer-text-plain">{fragment.text}</span>`
               然后 `return` —— 既没有 `.structured-answer`，也**没有页脚**
               （页脚是 `_renderSentenceHintWithCurrentData` 才追加的），
-              所以分段态下连 `Switch to Text` 按钮和快捷键提示都不出现。
+              所以拆句重组态下连 `Switch to Text` 按钮和快捷键提示都不出现。
             */}
             {inFragmentPractice && currentFragment ? (
               <div style={{ padding: "20px 10px", textAlign: "center" }}>
@@ -4188,6 +4270,22 @@ export function DictationPractice({
               }
             />
 
+            <MoreSettingsRow
+              label="输入框音标"
+              hint="听写 / 学习 / 口语时，在输入框下方显示逐词音标（缺音标的词留白）"
+              control={
+                <MoreSettingsToggle
+                  id="slotPhoneticsToggle"
+                  on={slotPhonetics}
+                  onChange={(next) => {
+                    setSlotPhonetics(next)
+                    saveSlotPhonetics(next)
+                    toast.info(next ? "已开启输入框音标" : "已关闭输入框音标", { duration: 2000 })
+                  }}
+                />
+              }
+            />
+
             {/*
               指法开关**不在这里**：用户明确要求它挂在进度条右下方，
               已移到顶栏 .header-meta 行尾（#fingeringEnabledSwitch）。
@@ -4418,10 +4516,9 @@ function InfoCard({
   title: string
   label: string
   value: string
- /** 这四张卡的值 id 并不等于 `${id去掉Card}Display`：
+ /** 这几张卡的值 id 并不等于 `${id去掉Card}Display`：
    *  `soundCard→kbdSoundDisplay`、`loopCard→loopDisplayValue`、
-   *  `fragmentCard→fragmentModeDisplay`、`voiceCard→voiceDisplayShort`。
-   *  做成显式参数比推导更忠实。 */
+   *  `voiceCard→voiceDisplayShort`。做成显式参数比推导更忠实。 */
   valueId: string
   status: "ok" | "off" | "muted" | "purple" | "cyan" | "plain"
  /** `#loopDisplayValue` 需要单独写内联色：

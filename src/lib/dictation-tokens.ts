@@ -83,7 +83,7 @@ export function isDictationMatch(userValue: string, expected: string): boolean {
  * 语音里听出 `well-known` 不是同一种难度，前者纯靠背数字串。
  *
  * 人名**不**并进这个函数：它需要 `sentences.words` 的词性数据（异步下发、
- * 且分段练习的片段文本要和整句的词表求交集），塞进这个纯字符串判定里会
+ * 且拆句重组的片段文本要和整句的词表求交集），塞进这个纯字符串判定里会
  * 让「什么时候读得到数据」变成隐式条件。
  */
 export function isAutoFilledToken(token: string): boolean {
@@ -91,7 +91,7 @@ export function isAutoFilledToken(token: string): boolean {
 }
 
 /**
- * 分段练习过滤「整段都是人名」用的词性口径。
+ * 拆句重组过滤「整段都是人名」用的词性口径。
  *
  * ⚠️ 与 `PERSON_NAME_POS` **故意不是同一份**：这里控制的是「哪些片段根本不值得
  * 练」，判定偏保守（只认显式的 `person_name`/`name`）。改宽会让「整段只有一个人名」
@@ -116,7 +116,7 @@ export const PERSON_NAME_POS = ["PROPN_PERSON", "人名", "person_name", "name"]
 
 /**
  * 人名键的清洗规则：去标点（含连字符，**不含撇号**）。
- * 分段练习的片段过滤用它做 token 匹配，`buildSlotHints` 的人名集也用它。
+ * 拆句重组的片段过滤用它做 token 匹配，`buildSlotHints` 的人名集也用它。
  */
 export function cleanWordForNameLookup(word: string): string {
   return word
@@ -268,7 +268,7 @@ function looksLikeMidSentenceName(word: string, surface: string, index: number):
  * 返回值与 `dictationTokens(text)` 等长且同序 —— 调用方直接按下标取用。
  *
  * `words` 传 `sentence.words`（接口已用 `alignWordsWithEnglish` 对齐过原句）。
- * 分段练习传的是片段文本，此时用**整句**的 words 求人名集仍然成立：
+ * 拆句重组传的是片段文本，此时用**整句**的 words 求人名集仍然成立：
  * 名字本来就是整句词表里的那一个 token。
  */
 export function buildSlotHints(text: string, words?: Word[] | null): PracticeSlotHint[] {
