@@ -1,6 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import Image from "next/image"
 import { globalSpeak } from "@/lib/hooks/useTTSSettings"
 import { Volume2, BookmarkPlus, BookmarkCheck, ChevronDown, ChevronUp, Loader2 } from "lucide-react"
 import { toast } from "sonner"
@@ -27,6 +28,8 @@ interface DictResult {
    * 用户看到的就是「查出来一堆英文」。2026-11 起它排在中文释义第一位。
    */
   aiTranslations?: string[] | null
+  /** 词图（见 lib/word-images）。没有就是 null，**不渲染占位块**。 */
+  imageUrl?: string | null
   inWordbook?: boolean
   cached?: boolean
 }
@@ -323,6 +326,26 @@ export function WordDetailPopover({ word, sentenceId, contextZh, children }: Pro
             visibility: placed ? "visible" : "hidden",
           }}
         >
+          {/*
+            词图：贴顶满宽，负 margin 抵消下面容器 p-4 的内边距。
+
+            **必须用 aspect-[16/9] 预留高度**，不能让 img 自己撑开：
+            这个浮层的 top/left 是按渲染后的真实尺寸算的（见上面 useLayoutEffect），
+            图片是晚于 data 到达的，如果它加载完才撑高，浮层会先按小尺寸定位、
+            再突然变高，向上展开时就会盖住被点的那个单词。
+          */}
+          {data?.imageUrl && (
+            <div className="relative -mx-4 -mt-4 mb-1 aspect-[16/9] overflow-hidden rounded-t-2xl bg-foreground/5">
+              <Image
+                src={data.imageUrl}
+                alt={data.word}
+                fill
+                sizes={`${POPOVER_WIDTH}px`}
+                className="object-cover"
+              />
+            </div>
+          )}
+
           <div className="p-4 flex flex-col gap-3">
             <div className="flex items-start justify-between gap-3">
               <div className="flex flex-col gap-1">

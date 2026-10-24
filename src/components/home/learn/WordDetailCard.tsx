@@ -38,6 +38,7 @@
  */
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
+import Image from "next/image"
 import { createPortal } from "react-dom"
 import { toast } from "sonner"
 import { ChevronRight, FileText, Layers, Link2, ListTree, Quote, Repeat2, SearchX, Star, Volume2 } from "lucide-react"
@@ -68,6 +69,8 @@ interface DictResult {
   sourceUrl?: string | null
   /** 上游没有中文时由 LLM 生成的中文释义（形如 "n. 猫"），已入缓存 */
   aiTranslations?: string[] | null
+  /** 词图（见 lib/word-images）。没有就是 null，**不渲染占位块**。 */
+  imageUrl?: string | null
   inWordbook?: boolean
   cached?: boolean
 }
@@ -698,6 +701,16 @@ export function WordDetailCard({
               ×
             </button>
             <div className="word-modal-header">
+              {/*
+                词图走回 practice.css 里现成的 .word-modal-image（200px 宽、16:9、
+                左侧缩略图）。没有这个词的图就整块不渲染 —— 空占位比没图更难看。
+              */}
+              {modalData.imageUrl ? (
+                <div className="word-modal-image">
+                  {/* 尺寸由 .word-modal-image 的 16:9 容器决定，这里只提供宽高比 */}
+                  <Image src={modalData.imageUrl} alt={modalData.word} width={960} height={540} sizes="200px" />
+                </div>
+              ) : null}
               <div className="word-modal-info">
                 <div className="word-modal-word">{modalData.word}</div>
                 <div className="word-modal-phonetic">

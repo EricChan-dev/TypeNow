@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react"
+import Image from "next/image"
 import {
   BookmarkCheck, BookmarkPlus, History, Loader2, Search, Trash2, Volume2,
 } from "lucide-react"
@@ -19,6 +20,8 @@ interface DictResult {
   pos?: DictSense[] | null
   synonyms?: string[] | null
   examples?: { en: string; zh: string }[] | null
+  /** 词图（见 lib/word-images）。没有就是 null，不渲染占位。 */
+  imageUrl?: string | null
   inWordbook?: boolean
 }
 
@@ -295,6 +298,18 @@ export function DictionaryClient() {
           </div>
         ) : data ? (
           <div className="rounded-2xl border border-border bg-card/60 p-5 sm:p-6 space-y-5">
+            {/* 词图：贴卡片顶边，负 margin 抵消 p-5/p-6 的内边距 */}
+            {data.imageUrl && (
+              <div className="relative -mx-5 -mt-5 sm:-mx-6 sm:-mt-6 aspect-[16/9] overflow-hidden rounded-t-2xl bg-foreground/5">
+                <Image
+                  src={data.imageUrl}
+                  alt={data.word}
+                  fill
+                  sizes="(max-width: 768px) 100vw, 720px"
+                  className="object-cover"
+                />
+              </div>
+            )}
             {/* 词头：单词 + 美/英音标（各带朗读）+ 单词本收藏 */}
             <div className="flex items-start justify-between gap-4 flex-wrap">
               <div className="space-y-2 min-w-0">

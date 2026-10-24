@@ -5,6 +5,7 @@ import { wordDictionaryCache, wordbookItems } from "@/lib/db/schema"
 import { and, eq } from "drizzle-orm"
 import { extractJson, llmCall } from "@/lib/llm"
 import { checkRateLimit } from "@/lib/rate-limit"
+import { getWordImage } from "@/lib/word-images"
 
 type RawSense = {
   definition?: string
@@ -441,6 +442,8 @@ export async function GET(request: NextRequest) {
       word,
       ...merged,
       aiTranslations,
+      // 配图与词典正文无关，缓存命中也要带上（见 lib/word-images）
+      imageUrl: getWordImage(word),
       inWordbook: !!inBook,
       cached: true,
     })
@@ -497,6 +500,7 @@ export async function GET(request: NextRequest) {
     examples: parsed.examples,
     sourceUrl: parsed.sourceUrl,
     aiTranslations,
+    imageUrl: getWordImage(word),
     inWordbook: !!inBook,
     cached: false,
   })

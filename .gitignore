@@ -89,6 +89,9 @@ cover-samples/
 # 封面生成中间产物（PNG 原始图，只留 WebP 进仓库）
 .covers-build/
 
+# 句子/单词配图小样（scripts/gen-sentence-images.ts 产物，可随时删、可重跑）
+.sentence-images-build/
+
 # 本地视觉核对截图（临时工作产物，不入库）
 .screenshots/
 
