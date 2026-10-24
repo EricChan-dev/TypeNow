@@ -26,8 +26,8 @@ import {
 } from "lucide-react"
 import {
   ATTRIBUTION_WINDOW_DAYS,
-  COMMISSION_COOLING_DAYS,
   COMMISSION_RATE,
+  COMMISSION_SETTLEMENT_LABEL,
   WITHDRAW_MIN_FEN,
   commissionPercent,
   fmtFen,
@@ -191,7 +191,7 @@ const steps = [
   {
     icon: CreditCard,
     title: "3. 佣金按成交结算",
-    desc: `好友通过你的链接注册并付费后，佣金按实际成交金额计算，冷静期 ${COMMISSION_COOLING_DAYS} 天后可提现。`,
+    desc: `好友通过你的链接注册并付费后，佣金按实际成交金额计算，当日入账、当日即可提现（${COMMISSION_SETTLEMENT_LABEL}）。`,
   },
 ]
 
@@ -199,7 +199,7 @@ const steps = [
 const supportItems = [
   { title: "推广中心说明", desc: "后台入口、邀请链接与物料生成的常用功能说明。" },
   { title: "推广素材与规则", desc: "可参考的产品介绍、分平台分享素材与合作规则。" },
-  { title: "结算与提现说明", desc: "佣金口径、冷静期与提现流程的基础说明。" },
+  { title: "结算与提现说明", desc: "佣金口径、当日结算与提现流程的基础说明。" },
   { title: "基础技术支持", desc: "账号、链接、结算等基础问题提供必要的客服协助。" },
 ]
 
@@ -218,7 +218,7 @@ const faqs = [
   },
   {
     q: "什么时候能提现？有门槛吗？",
-    a: `被推荐人在注册后 ${ATTRIBUTION_WINDOW_DAYS} 天归因窗口内付款才产生佣金。佣金入账后有 ${COMMISSION_COOLING_DAYS} 天冷静期，之后转为可提现；**提现不设门槛**，冷静期一过就能全额提到微信零钱（受微信单笔转账最低 ${fmtFen(WITHDRAW_MIN_FEN)} 的限制）。`,
+    a: `被推荐人在注册后 ${ATTRIBUTION_WINDOW_DAYS} 天归因窗口内付款才产生佣金。佣金当日入账、当日即可提现，没有冷静期和冻结；**提现不设门槛**，入账后就能提到微信零钱（受微信单笔转账最低 ${fmtFen(WITHDRAW_MIN_FEN)} 的限制）。`,
   },
   {
     q: "成为合伙人后能直接用产品吗？",

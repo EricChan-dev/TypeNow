@@ -166,7 +166,17 @@ async function synthesize(request: Request, params: TtsParams, userId: string): 
       .insert(ttsCache)
       .values({ cacheKey, text, voiceName: voice, audioData: audioBase64 })
       .onDuplicateKeyUpdate({ set: { audioData: audioBase64 } })
-      .catch((err) => console.error("TTS cache upsert failed:", err))
+      // 绝不能直接 `console.error(err)`：Drizzle 的查询错误对象在 params 和
+      // [cause] 里各带一份**完整 base64 音频**，一条日志几百 KB。2026-10-24
+      // 就是因为这个把 typenow-error.log 顶到 74MB，且每次失败都要在事件循环里
+      // 同步拼出那几百 KB 字符串。这里只留可定位问题的最小信息。
+      .catch((err: unknown) => {
+        const code = (err as { cause?: { code?: string } })?.cause?.code
+        console.error(
+          `TTS cache upsert failed [${code ?? "unknown"}] ` +
+            `text="${truncateInput(text)}" bytes=${audioBase64.length}`
+        )
+      })
   }
 
   return new NextResponse(audioBuffer, {

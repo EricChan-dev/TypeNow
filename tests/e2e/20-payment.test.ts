@@ -365,18 +365,18 @@ describe("支付回调 /api/payment/notify", () => {
   // 注意：佣金写入**已经不再是 fire-and-forget**（那会让进程抖动直接吞掉合作方的
   // 钱，而且没有重试路径）。现在它与订阅开通同一条 await 路径，失败会抛出去让
   // 微信回调重试；幂等分支还会再补一次。
-  it("被邀请人首单支付成功后，邀请人拿到 50% 首单佣金", async () => {
+  it("被邀请人首单支付成功后，邀请人拿到 60% 首单佣金（当日可提）", async () => {
     const { outTradeNo } = await insertPendingOrder(FIXTURE.userBuyer, "yearly", 19900)
     await notify(successNotify(outTradeNo, "WX-TX-COMMISSION"))
 
     const commission = await waitForCommission(FIXTURE.userPartner, FIXTURE.userBuyer)
     expect(commission).toBeDefined()
     expect(commission?.commission_type).toBe("first")
-    expect(commission?.rate).toBe("0.50")
-    expect(Number(commission?.commission_amount)).toBe(9950)
+    expect(commission?.rate).toBe("0.60")
+    expect(Number(commission?.commission_amount)).toBe(11940)
     expect(Number(commission?.gross_amount)).toBe(19900)
-    // 新佣金先进入冷却期，不能立刻提现
-    expect(commission?.status).toBe("cooling")
+    // 2026-11 取消冷静期：佣金入账即可提现，不再有 cooling 中间态
+    expect(commission?.status).toBe("available")
   })
 
   // 「邀请有礼」首购档：好友首次购买会员时，**只有邀请人**获得天数。

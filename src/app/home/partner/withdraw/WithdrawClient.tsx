@@ -4,7 +4,8 @@ import { useState, useEffect, useRef } from "react"
 import { toast } from "sonner"
 import { ChevronRight } from "lucide-react"
 import {
-  COMMISSION_COOLING_DAYS,
+  COMMISSION_SETTLEMENT_LABEL,
+  COMMISSION_SETTLEMENT_NOTE,
   WITHDRAW_MIN_FEN,
   fmtFen as fmt,
   withdrawProgress,
@@ -12,6 +13,10 @@ import {
 
 /**
  * 申请提现页的客户端部分（2026-10-22 从 PartnerDashboard 整体迁移而来）。
+ *
+ * 2026-11 口径更新：佣金取消冷静期，**当日可提、即日结** ——
+ *   额度内提现由服务端自动审核并在申请时发起转账；微信「商家转账到零钱」
+ *   需要收款方确认，所以文案只说「当日发起/待确认收款」，不承诺「实时到账」。
  *
  * 迁移时同步做的三件事：
  *  1. 状态标签改口径 —— 商家侧的出款失败（运营账户余额 / IP 白名单等平台问题）
@@ -28,6 +33,7 @@ import {
 interface DashboardData {
   available: number
   debt: number
+  /** @deprecated 冷静期已取消，新佣金恒为 0；仅为历史数据保留 */
   cooling: number
   hasWechat: boolean
   limits?: { maxFen: number; remainingTodayFen: number } | null
@@ -123,12 +129,12 @@ export default function WithdrawClient() {
       })
       const d = await res.json()
       if (!res.ok) throw new Error(d.error || "提现失败")
-      // 提现不再同步打款：只落 pending 单，等审核/批量出款。
-      // 绝不谎报「已到账」。
+      // 即日结：额度内自动审核并当场发起转账，但到账仍需微信收款确认。
+      // 服务端 message 是最准确的状态描述；这里绝不自行谎报「已到账」。
       if (d.awaitingReview) {
-        toast.info(d.message || "提现已提交，平台审核通过后转账到微信零钱")
+        toast.info(d.message || "提现已提交，平台审核后当日转账到微信零钱")
       } else {
-        toast.success(d.message || `提现已提交 ${fmt(d.amount ?? 0)}，1 个工作日内到账`)
+        toast.success(d.message || `提现已提交 ${fmt(d.amount ?? 0)}，当日发起转账`)
       }
       // 提交会同时改动两处数据，两个接口都得重新拉：
       //   dashboard   —— 可提现余额（佣金行被占用后归零）
@@ -271,7 +277,9 @@ export default function WithdrawClient() {
         <div className="text-xs text-muted-foreground/70 mt-1">
           {data.debt > 0
             ? `另有 ${fmt(data.debt)} 退款回扣待抵扣`
-            : `另有 ${fmt(data.cooling)} 在 ${COMMISSION_COOLING_DAYS} 天冷静期内`}
+            : data.cooling > 0
+              ? `另有 ${fmt(data.cooling)} 历史佣金待解冻（冷静期已取消）`
+              : `${COMMISSION_SETTLEMENT_LABEL} · ${COMMISSION_SETTLEMENT_NOTE}`}
         </div>
       </div>
 
@@ -313,7 +321,7 @@ export default function WithdrawClient() {
       {/*
         不可提状态必须解释「为什么」，只把一个灰按钮摆在那里，赚了 ¥0.05 的
         推广员只会得出「这是骗人的」。零门槛之后只剩两种不可提：
-          · 一分钱都还没有 → 说明佣金怎么来（好友付费后进 7 天冷静期）
+          · 一分钱都还没有 → 说明佣金怎么来（好友付费后当日入账、当日可提）
           · 有余额但低于微信单笔最低（¥0.10）→ 说明是通道硬约束，不是我们设的门槛
       */}
       {!progress.canWithdraw && progress.debtRemainingFen === 0 && (
@@ -325,11 +333,11 @@ export default function WithdrawClient() {
             </>
           ) : (
             <>
-              暂无佣金可提。好友通过你的链接付费后佣金入账，{COMMISSION_COOLING_DAYS} 天冷静期结束即可提现，不设最低金额。
+              暂无佣金可提。好友通过你的链接付费后佣金当日入账，当日即可提现，不设最低金额。
             </>
           )}
           {data.cooling > 0 && (
-            <> 另有 {fmt(data.cooling)} 在 {COMMISSION_COOLING_DAYS} 天冷静期内，到期后自动转为可提现。</>
+            <> 另有 {fmt(data.cooling)} 为历史冷静期佣金，到期后自动转为可提现（新佣金不再有冷静期）。</>
           )}
         </div>
       )}
@@ -374,7 +382,7 @@ export default function WithdrawClient() {
           </button>
         </div>
         <p className="text-xs text-muted-foreground/70">
-          提现零门槛，不要求攒到固定金额（仅微信单笔转账最低 {fmt(WITHDRAW_MIN_FEN)}）；佣金按整笔占用、不能拆开提，余额不足一笔时请直接点「全部」。提交后 T+1 审核，1 个工作日内转账到微信零钱（单笔上限 {fmt(data.limits?.maxFen ?? 0)}、今日剩余 {fmt(data.limits?.remainingTodayFen ?? 0)}）。
+          提现零门槛，不要求攒到固定金额（仅微信单笔转账最低 {fmt(WITHDRAW_MIN_FEN)}）；佣金按整笔占用、不能拆开提，余额不足一笔时请直接点「全部」。额度内自动审核、当日发起转账，到账以微信收款确认为准（单笔上限 {fmt(data.limits?.maxFen ?? 0)}、今日剩余 {fmt(data.limits?.remainingTodayFen ?? 0)}）。
         </p>
         {/* 第二个出口：不发钱、只加会员天数。额度不够或更想要会员时用它 */}
         {data.redeem && data.redeem.days > 0 && (
@@ -474,7 +482,7 @@ function withdrawStatusView(status: string): {
       return {
         label: "审核中",
         className: "bg-sky-500/10 text-sky-400",
-        hint: "平台审核通过后转账到微信零钱，到账后这里会变成「已到账」。",
+        hint: "平台会当日完成审核并发起转账，到账后这里会变成「已到账」。",
       }
     case "completed":
       return { label: "已到账", className: "bg-emerald-500/10 text-emerald-400" }

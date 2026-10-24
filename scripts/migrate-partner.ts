@@ -36,7 +36,7 @@ const migrations = [
       commission_amount INT NOT NULL,
       rate DECIMAL(4,2) NOT NULL,
       commission_type ENUM('first','renewal') NOT NULL,
-      status ENUM('cooling','available','withdrawn','clawed_back') NOT NULL DEFAULT 'cooling',
+      status ENUM('cooling','available','withdrawn','clawed_back') NOT NULL DEFAULT 'available',
       available_at DATETIME NOT NULL,
       created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
       UNIQUE KEY idx_pc_order_id (order_id),

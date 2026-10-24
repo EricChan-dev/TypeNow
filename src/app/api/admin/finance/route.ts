@@ -9,7 +9,7 @@
  *
  *   · **流量**（随 range 变化）：收入、退款、佣金计提、提现申请/完成、
  *     新开订阅、佣金兑换。各自按自己的业务时间列过滤（见 lib/finance.ts 注释）。
- *   · **存量**（不随 range 变化）：待处理提现、可提现/冷静期佣金余额、
+ *   · **存量**（不随 range 变化）：待处理提现、可提现/待生效佣金余额、
  *     未抵扣欠款、生效中订阅。这些是"此刻还欠着/还握着多少"，
  *     加时间筛选只会让人误读成"这段时间内欠的"。
  *
@@ -227,7 +227,7 @@ export async function GET(request: Request) {
       .from(partnerCommissions)
       .where(eq(partnerCommissions.status, "available")),
 
-    // ── 存量：冷静期佣金（7 天内可能被退款撤销，先不给出款） ──
+    // ── 存量：待生效佣金（2026-11 取消冷静期后不再产生，仅历史数据留在账上） ──
     db
       .select({ fen: sql<number>`COALESCE(SUM(${partnerCommissions.commissionAmount}), 0)` })
       .from(partnerCommissions)

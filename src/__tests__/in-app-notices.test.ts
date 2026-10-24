@@ -98,7 +98,7 @@ describe("触发点接线", () => {
   })
 
   it("提现三态各有通知，只有『已到账』额外发短信", () => {
-    // 提现改成 T+1 后，三态分散在两个文件：
+    // 提现即日结后，三态仍分散在两个文件：
     //   · 提交/待审核 → api/partner/withdraw（withdraw_review）
     //   · 到账/驳回   → api/admin/withdrawals/[id]/decision（withdraw_paid / withdraw_failed）
     const route = stripComments(read("src/app/api/partner/withdraw/route.ts"))

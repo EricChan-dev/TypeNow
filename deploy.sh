@@ -250,10 +250,11 @@ log "安装主动触达 crontab..."
   # 此前没有任何代码会写 expired，于是待支付订单只增不减、后台按过期筛选永远是 0。
   # 与主动触达共用 CRON_SECRET；同样 fail-closed。
   echo "17 * * * * date '+\%F \%T' >> $SWEEP_LOG; curl -fsS -X POST -H 'x-cron-secret: $CRON_SECRET_VALUE' $SWEEP_URL >> $SWEEP_LOG 2>&1 $SWEEP_MARK"
-  # 每天 10:30 批量出款（T+1）。放在 10:00 触达之后，避免与它抢同一分钟的带宽。
-  echo "30 10 * * * date '+\%F \%T' >> $PAYOUT_LOG; curl -fsS -X POST -H 'x-cron-secret: $CRON_SECRET_VALUE' $PAYOUT_URL >> $PAYOUT_LOG 2>&1 $PAYOUT_MARK"
+  # 每小时 :07 批量出款兜底（2026-11 起「即日结」：申请时已即时发起，
+  # 这里只重试当时没发出去的单子并查单收口）。错开 :17 的订单清理。
+  echo "7 * * * * date '+\%F \%T' >> $PAYOUT_LOG; curl -fsS -X POST -H 'x-cron-secret: $CRON_SECRET_VALUE' $PAYOUT_URL >> $PAYOUT_LOG 2>&1 $PAYOUT_MARK"
 } | crontab - 2>&1 | tee -a "$LOG_FILE" \
-  && log "crontab 已更新（主动触达 10:00/19:00，订单清理每小时:17，提现出款每天 10:30；日志 $CRON_LOG / $SWEEP_LOG / $PAYOUT_LOG）" \
+  && log "crontab 已更新（主动触达 10:00/19:00，订单清理每小时:17，提现出款兜底每小时:07；日志 $CRON_LOG / $SWEEP_LOG / $PAYOUT_LOG）" \
   || log "警告：crontab 安装失败（不影响应用本身，但主动触达、订单清理与提现出款不会自动运行）"
 
 log "=== 部署完成 ==="

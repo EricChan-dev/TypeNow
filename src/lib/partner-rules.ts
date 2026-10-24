@@ -59,7 +59,6 @@ export function commissionInitialStatus(
 export const COMMISSION_SETTLEMENT_LABEL = "当日结算"
 export const COMMISSION_SETTLEMENT_NOTE = "佣金入账即可提现，提现当日发起转账"
 
-
 /**
  * 提现业务门槛：0（零门槛）。
  *

@@ -29,7 +29,8 @@ import { memberTierLabel } from "@/lib/pricing"
 
 /** 佣金账本 status 枚举 → 中文。与 schema 的 partner_commissions.status 一一对应。 */
 export const COMMISSION_STATUS_LABELS: Record<string, string> = {
-  cooling: "冷静期",
+  // 2026-11 取消冷静期后不再产生新行；标签保留「历史」是为了让旧报表可读。
+  cooling: "待生效（历史）",
   available: "可提现",
   withdrawn: "已提现",
   redeemed: "已兑换会员",

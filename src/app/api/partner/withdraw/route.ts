@@ -8,7 +8,7 @@ import { WITHDRAW_MIN_FEN, fmtFen, withdrawProgress } from "@/lib/partner-rules"
 import { withdrawLimits, payoutMode } from "@/lib/payout/config"
 import { checkRateLimit } from "@/lib/rate-limit"
 import { pushNotice } from "@/lib/notices"
-import { executePendingWithdrawal, transferConfig } from "@/lib/payout/execute"
+import { executePendingWithdrawal, transferConfig, type PayoutOutcome } from "@/lib/payout/execute"
 import { isWeChatPayConfigured, newTransferOutBillNo } from "@/lib/wechat-pay"
 import { parseWithdrawAmount, selectCommissionRows } from "@/lib/withdraw-amount"
 
@@ -68,8 +68,9 @@ export async function POST(request: Request) {
   /**
    * 提现频率限制：每用户每小时 5 次。
    *
-   * 现在虽然不直接打款，但每次申请都会锁定一批佣金行、落一条 pending 单，
-   * 脚本反复调用仍然会把后台审核队列刷爆。正常用户一小时不会提两次以上。
+   * 每次申请都会锁定一批佣金行、落一条提现单，自动审核后还会**当场发起转账**。
+   * 脚本反复调用既能刷爆出款通道，也会连续触发微信风控，所以限流必须留着。
+   * 正常用户一小时不会提两次以上。
    *
    * 放在身份校验**之后**：匿名/非合伙人请求连桶都占不到。
    */
@@ -164,6 +165,8 @@ export async function POST(request: Request) {
   let payableFen = 0
   let offsetFen = 0
   let autoApproved = false
+  /** 本次占用的佣金行 id；事务外发起转账时要用它做幂等/回滚凭据。 */
+  let claimedIds: string[] = []
 
   /**
    * 事务里做四件事：锁用户 → 算今日已提 → 选佣金行 → 占用并落单。
@@ -296,6 +299,7 @@ export async function POST(request: Request) {
       offsetFen = offset
       payableFen = payable
       autoApproved = auto
+      claimedIds = picked
     })
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e)
@@ -361,16 +365,70 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "提现失败，请稍后重试" }, { status: 500 })
   }
 
-  // 到这里佣金已占用、pending 单已落库。后续通知失败不能影响提现结果。
-  await pushNotice({
-    userId: session.userId,
-    kind: "withdraw_review",
-    title: autoApproved ? "提现已提交，等待出款" : "提现已提交，等待审核",
-    body: autoApproved
-      ? `${fmtFen(payableFen)} 将通过微信转账到你的零钱，通常 1 个工作日内完成${offsetFen > 0 ? `；本次先抵扣了退款回扣 ${fmtFen(offsetFen)}` : ""}。`
-      : `${fmtFen(payableFen)} 已提交，平台审核通过后 1 个工作日内转账到你的微信零钱${offsetFen > 0 ? `；本次先抵扣了退款回扣 ${fmtFen(offsetFen)}` : ""}。`,
-    link: "/home/partner",
-  }).catch((e) => console.error("[Withdraw] 通知发送失败（不影响提现）:", e))
+  /**
+   * ── 即日结：额度内自动审核的单子，落单后立刻发起转账 ─────────────────────
+   *
+   * 以前这里是「只落 pending，等每天 10:30 的批量任务」，用户实际是 T+1 到账。
+   * 现在改成申请即发起（`PAYOUT_MODE=wechat` 时），这样「当日可提、即日结」
+   * 才是代码真实的行为，而不只是文案。
+   *
+   * 失败/结果未知都不回滚（钱可能已经出去了），沿用 execute 内置的状态机：
+   *   · 明确 4xx → 保持 pending，由每小时 :07 的兜底任务重试；
+   *   · 超时/5xx/ALREADY_EXISTS → processing，等查单收口。
+   *
+   * `review` 模式（商家转账权限未开通，当前生产就是这个模式）不发请求，
+   * 只落单：由运营当日线下转账后 `mark_paid`。绝不在这里假装已到账。
+   */
+  let payout: PayoutOutcome | null = null
+  let settlementMessage = autoApproved
+    ? "提现已提交，平台将在当日完成转账"
+    : "提现已提交，平台审核后当日转账"
+
+  if (autoApproved && payoutMode() === "wechat" && isWeChatPayConfigured() && transferConfig()) {
+    try {
+      payout = await executePendingWithdrawal({
+        id: requestId,
+        partnerId: session.userId,
+        amount: payableFen,
+        openid: promoter.wechatOpenid,
+        outBillNo,
+        claimedCommissionIds: JSON.stringify(claimedIds),
+      })
+
+      if (payout.result === "paid") {
+        settlementMessage = `提现已到账：${fmtFen(payableFen)} 已转入你的微信零钱`
+      } else if (payout.result === "awaiting") {
+        settlementMessage = `提现已发起，${fmtFen(payableFen)} 待你在微信内确认收款后到账`
+      } else if (payout.result === "failed") {
+        settlementMessage = "提现已提交，平台会在当日重试转账"
+      } else if (payout.result === "uncertain") {
+        settlementMessage = "提现已提交，平台正在核对转账结果"
+      } else if (payout.result === "no_openid") {
+        // 请求入口已校验过 openid，走到这里说明账号数据在事务期间变了。
+        // 不谎报到账，交给运维处理。
+        settlementMessage = "提现已提交，请联系客服核对收款微信"
+      }
+    } catch (e) {
+      // 佣金已占用、单子已落库，**不能再把请求判成失败** —— 否则用户会以为没提交、
+      // 再点一次。保持 pending，由每小时 :07 的兜底任务重试。
+      console.error("[Withdraw] 发起转账异常，保持 pending 待兜底:", requestId, e)
+      payout = null
+      settlementMessage = "提现已提交，平台正在处理转账"
+    }
+  }
+
+  // 已发起转账（awaiting/paid）时，execute 内部已经发过「待确认/已到账」通知；
+  // 再补一条「已提交」只会让用户以为有两笔钱。其余情况由这里补提交回执。
+  const payoutNotified = payout?.result === "paid" || payout?.result === "awaiting"
+  if (!payoutNotified) {
+    await pushNotice({
+      userId: session.userId,
+      kind: "withdraw_review",
+      title: autoApproved ? "提现已提交，当日出款" : "提现已提交，当日审核",
+      body: `${fmtFen(payableFen)} ${autoApproved ? "已通过自动审核，平台当日发起转账" : "已提交，平台审核后当日发起转账"}${offsetFen > 0 ? `；本次先抵扣了退款回扣 ${fmtFen(offsetFen)}` : ""}。到账时间以微信收款确认为准。`,
+      link: "/home/partner",
+    }).catch((e) => console.error("[Withdraw] 通知发送失败（不影响提现）:", e))
+  }
 
   // 抵扣了退款回扣时单独说一声：用户看到的「可提现」比「到账」多，
   // 不解释就会以为平台吞了差额（协议承诺了从余额里扣，界面必须写明扣了多少）。
@@ -390,11 +448,17 @@ export async function POST(request: Request) {
     amount: payableFen,
     offsetFen,
     outBatchNo,
-    status: "pending",
+    status:
+      payout?.result === "paid"
+        ? "completed"
+        : payout?.result === "awaiting" || payout?.result === "uncertain"
+          ? "processing"
+          : "pending",
     awaitingReview: !autoApproved,
+    // 只回「结果类别」，不回微信原始错误串（NOT_ENOUGH / IP 白名单等平台侧报错
+    // 只应进后台与日志，透给用户会被读成「平台在赖账」）。
+    payout: payout ? { result: payout.result } : null,
     mode: payoutMode(),
-    message: autoApproved
-      ? "提现已提交，平台将在 1 个工作日内转账到你的微信零钱"
-      : "提现已提交，平台审核通过后 1 个工作日内转账到你的微信零钱",
+    message: settlementMessage,
   })
 }

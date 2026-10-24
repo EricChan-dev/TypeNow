@@ -84,7 +84,7 @@ describe("admin 提现页面：子状态渲染", () => {
   })
 })
 
-describe("伙伴端提现 toast：T+1 审核语义", () => {
+describe("伙伴端提现 toast：即日结语义", () => {
   // 2026-10-22 提现表单迁到独立页 src/app/home/partner/withdraw/WithdrawClient.tsx
   const src = stripComments(read("src/app/home/partner/withdraw/WithdrawClient.tsx"))
 
@@ -93,7 +93,7 @@ describe("伙伴端提现 toast：T+1 审核语义", () => {
     expect(src).toContain("toast.info(")
     expect(src).toContain("d.message")
     // fallback 文案必须与服务端口径一致，防止有人改成「提现成功」一类谎报
-    expect(src).toContain("提现已提交，平台审核通过后转账到微信零钱")
+    expect(src).toContain("提现已提交，平台审核后当日转账到微信零钱")
   })
 
   it("toast.success 只剩「已自动审核/已提交」分支可用（源码顺序：info 分支在前）", () => {
@@ -104,9 +104,12 @@ describe("伙伴端提现 toast：T+1 审核语义", () => {
     expect(successIdx).toBeGreaterThan(infoIdx)
   })
 
-  it("静态文案不再承诺「实时」到账，改为 T+1", () => {
+  it("静态文案不再承诺「实时」到账，也不再说 T+1", () => {
     expect(src).not.toContain("提现后将实时转入微信零钱")
-    expect(src).toContain("T+1")
-    expect(src).toContain("1 个工作日内转账到微信零钱")
+    expect(src).not.toContain("T+1")
+    expect(src).not.toContain("1 个工作日内转账到微信零钱")
+    // 2026-11：当日发起转账，到账以微信收款确认为准（不能承诺「秒到」）
+    expect(src).toContain("当日发起转账")
+    expect(src).toContain("到账以微信收款确认为准")
   })
 })

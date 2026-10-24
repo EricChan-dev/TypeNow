@@ -36,6 +36,7 @@ import {
   WITHDRAW_CHANNEL_MIN_FEN,
   WITHDRAW_MIN_FEN,
   attributionDeadline,
+  commissionInitialStatus,
   daysLeftInWindow,
   fmtFen,
   isWithinAttributionWindow,
@@ -177,11 +178,11 @@ describe("骨架不能退化回成品话术", () => {
 })
 
 describe("推广规则数值（lib/partner-rules）", () => {
-  it("归因窗口 90 天、冷静期 7 天、提现零门槛（2026-10-22 用户决策）", () => {
+  it("归因窗口 90 天、冷静期 0 天（当日可提）、提现零门槛（2026-11 用户决策）", () => {
     expect(ATTRIBUTION_WINDOW_DAYS).toBe(90)
     expect(ATTRIBUTION_WINDOW_MS).toBe(90 * 24 * 60 * 60 * 1000)
-    // 15 → 7 天：对齐「无冻结、按期结算」的行业口径（用户决策）
-    expect(COMMISSION_COOLING_DAYS).toBe(7)
+    // 2026-11：7 → 0，取消冷静期，佣金当日入账、当日可提、即日结
+    expect(COMMISSION_COOLING_DAYS).toBe(0)
     // 零门槛：平台层面不再设最低提现金额
     expect(MIN_WITHDRAW_FEN).toBe(0)
     // 微信「商家转账到零钱」单笔最低 0.1 元（商户后台可下调到该值）——
@@ -189,6 +190,12 @@ describe("推广规则数值（lib/partner-rules）", () => {
     expect(WITHDRAW_CHANNEL_MIN_FEN).toBe(10)
     // 实际下限 = max(业务门槛, 通道下限) = ¥0.10
     expect(WITHDRAW_MIN_FEN).toBe(10)
+  })
+
+  it("冷却期为 0 时新佣金直接落 available（唯一判定点）", () => {
+    expect(commissionInitialStatus()).toBe("available")
+    // 兜底分支仍在：将来若要恢复冷静期，只改常数就够
+    expect(commissionInitialStatus(7)).toBe("cooling")
   })
 
   it("daysLeftInWindow：还剩半天要说「今天截止」，不能说 0 天", () => {
@@ -246,6 +253,9 @@ describe("推广规则数值（lib/partner-rules）", () => {
     // 冷静期不能再出现裸的 15 天字面量
     expect(sub).not.toContain("15 * 24 * 60 * 60 * 1000")
     expect(sub).toContain("COMMISSION_COOLING_DAYS")
+    // 2026-11：新佣金必须经唯一判定点落 available，不能再写死 status: "cooling"
+    expect(sub).toContain("commissionInitialStatus()")
+    expect(sub).not.toContain('status: "cooling"')
     // 佣金比例不能再写字面量（否则协议改了、这里不改，推广员会被少付钱）
     expect(sub).not.toMatch(/isFirst \? 0\.5 : 0\.3/)
     // 2026-10 分档后：比例经 commissionRateFor(plan, isFirst) 从 partner-rules 取

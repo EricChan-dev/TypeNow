@@ -55,7 +55,7 @@ export async function POST() {
 
   const fenPerDay = redeemFenPerDay()
 
-  // 冷却期到点但还没被读接口翻成 available 的佣金，先解冻（与提现同一处理）
+  // 历史 cooling 佣金到期解冻（与提现同一处理；2026-11 起新佣金直接 available）
   await db
     .update(partnerCommissions)
     .set({ status: "available" })

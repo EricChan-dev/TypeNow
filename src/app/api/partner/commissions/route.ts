@@ -34,7 +34,7 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "请先开通合伙人版" }, { status: 403 })
   }
 
-  // Thaw eligible cooling commissions
+  // 历史 cooling 行到期解冻（2026-11 取消冷静期后新佣金直接 available）
   await db
     .update(partnerCommissions)
     .set({ status: "available" })

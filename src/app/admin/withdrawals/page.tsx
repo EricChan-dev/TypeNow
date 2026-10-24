@@ -161,9 +161,9 @@ export default function WithdrawalsList() {
   }
 
   /**
-   * pending 单的审核（新流程：提现不再同步打款，先落 pending 等审核）。
+   * pending 单的审核（2026-11 起额度内自动审核，这里的多是需要人工放行的单）。
    *
-   *   approve    → 通过，等 10:30 的批量出款任务（PAYOUT_MODE=wechat）或手动打款
+   *   approve    → 通过并当场发起转账（PAYOUT_MODE=wechat）；review 模式等运营手动打款
    *   mark_paid  → 已经手动转账给对方，直接结单（备注会作为审计依据）
    *   reject     → 驳回，佣金按 claimed_commission_ids 精确回滚
    */
@@ -312,7 +312,7 @@ export default function WithdrawalsList() {
               // pending + failReason：上一轮出款被微信明确拒绝（4xx，未创建账单、
               // 用户端仍显示「审核中」）。这是平台侧问题（运营账户余额 / IP 白名单），
               // 修复后重新点「通过审核」即按原商户单号重试，不会重复出款；
-              // 或等 payout-batch 定时任务自动重试（10:30 扫 pending + 已审核）。
+              // 或等 payout-batch 定时任务自动重试（每小时 :07 扫 pending + 已审核）。
               if (row.status === "pending" && row.failReason) {
                 return (
                   <Tooltip title={`上次出款失败：${row.failReason}。处理平台侧问题（运营账户余额 / IP 白名单）后，重新点「通过审核」即按原单号重试；用户端始终显示「审核中」。`}>

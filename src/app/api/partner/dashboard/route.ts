@@ -39,7 +39,8 @@ export async function GET() {
     return NextResponse.json({ error: "请先开通合伙人版" }, { status: 403 })
   }
 
-  // Thaw cooling commissions that have passed available_at
+  // 历史 cooling 行解冻（2026-11 取消冷静期后新佣金直接 available，
+  // 这段只为迁移前遗留的数据兜底；生产迁移见 00054）。
   await db
     .update(partnerCommissions)
     .set({ status: "available" })
@@ -67,8 +68,13 @@ export async function GET() {
     .filter((c) => c.status === "available")
     .reduce((s, c) => s + c.commissionAmount, 0)
 
+  // `cooling` 仅历史数据（取消冷静期后恒为 0），保留字段避免旧客户端拿不到值。
   const cooling = commissions
     .filter((c) => c.status === "cooling")
+    .reduce((s, c) => s + c.commissionAmount, 0)
+
+  const withdrawn = commissions
+    .filter((c) => c.status === "withdrawn")
     .reduce((s, c) => s + c.commissionAmount, 0)
 
   // Referral stats
@@ -157,6 +163,7 @@ export async function GET() {
     totalEarned,
     available,
     cooling,
+    withdrawn,
     debt,
     referredCount: referredCount.cnt,
     paidCount: distinctPaid.length,

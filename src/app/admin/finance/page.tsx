@@ -214,11 +214,11 @@ export default function FinancePage() {
         </Col>
         <Col xs={12} lg={8} xl={4}>
           <MetricCard
-            title="冷静期佣金（存量）"
+            title="待生效佣金（历史存量）"
             value={formatFenAmount(balances.coolingFen)}
             prefix="¥"
             loading={loading}
-            drillHint="7 天内可能被退款撤销"
+            drillHint="冷静期已取消，仅历史数据会落在这里"
           />
         </Col>
         <Col xs={12} lg={8} xl={4}>

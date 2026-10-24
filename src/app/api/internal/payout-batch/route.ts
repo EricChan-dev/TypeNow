@@ -23,11 +23,16 @@ const BATCH_SIZE = 20
 const RECONCILE_SIZE = 50
 
 /**
- * 批量出款 / 查单收口（cron，每天 10:30）。
+ * 批量出款 / 查单收口（cron，每小时 :07）。
  *
- * 单笔的发起逻辑在 `src/lib/payout/execute.ts` —— 管理员点「审核通过」时走的是**同一个**
- * 函数（审核即发起转账），这里只是把它按批跑一遍，给审核时没能发出去的单子（当时微信
- * 不可用、或审核发生在 `PAYOUT_MODE=review` 时期）兜底，并顺手核对待确认/处理中的单子。
+ * 单笔的发起逻辑在 `src/lib/payout/execute.ts` —— 两条主动路径都是**同一个**函数：
+ *   · 提现申请时自动审核通过 → 立即发起（即日结，见 api/partner/withdraw）；
+ *   · 管理员点「审核通过」→ 立即发起（见 admin/withdrawals/[id]/decision）。
+ *
+ * 这个 cron 只做兜底：把当时没能发出去的单子（微信暂不可用、或审核发生在
+ * `PAYOUT_MODE=review` 时期）重试一遍，并顺手核对待确认/处理中的单子。
+ * 2026-11 从「每天 10:30」改成每小时，是为了让「即日结」在发起失败时
+ * 仍能在当天完成，而不是等第二天。
  */
 export async function POST(request: Request) {
   const expected = process.env.CRON_SECRET ?? ""

@@ -11,8 +11,8 @@ import { pickInvitePosterBackground } from "@/lib/invite-poster"
 import {
   ATTRIBUTION_WINDOW_DAYS,
   COMMISSION_RATE,
+  COMMISSION_SETTLEMENT_LABEL,
   COMMISSION_TYPE_LABELS,
-  COMMISSION_COOLING_DAYS,
   commissionPercent,
   fmtFen as fmt,
   withdrawProgress,
@@ -31,7 +31,10 @@ interface DashboardData {
   hasWechat: boolean
   totalEarned: number
   available: number
+  /** @deprecated 冷静期已取消，新佣金恒为 0；仅为历史数据保留 */
   cooling: number
+  /** 历史累计已提现金额（分） */
+  withdrawn: number
   /** 未抵扣的退款回扣欠款（分） */
   debt: number
   referredCount: number
@@ -387,12 +390,14 @@ export default function PartnerDashboard() {
           <StatCard
             label="可提现余额"
             value={fmt(data.debt > 0 ? Math.max(0, data.available - progress.offsetFen) : data.available)}
-            sub={data.debt > 0 ? `另有 ${fmt(data.debt)} 退款回扣待抵扣` : "点击申请提现"}
+            sub={data.debt > 0 ? `另有 ${fmt(data.debt)} 退款回扣待抵扣` : `${COMMISSION_SETTLEMENT_LABEL} · 点击提现`}
             accent
             onClick={() => router.push("/home/partner/withdraw")}
             clickable
           />
-          <StatCard label="待生效" value={fmt(data.cooling)} sub={`${COMMISSION_COOLING_DAYS}天冷静期`} />
+          {/* 2026-11 取消冷静期后不再有「待生效」；这张卡改成「已提现」，
+              让推广员一眼看到累计已结算金额，而不是一个恒为 ¥0.00 的占位。 */}
+          <StatCard label="已提现" value={fmt(data.withdrawn)} sub="累计已发起提现的佣金" />
           <StatCard
             label="邀请注册"
             value={String(data.referredCount)}
@@ -612,7 +617,7 @@ export default function PartnerDashboard() {
                         </div>
                         <div className="flex items-center justify-between mt-1">
                           <span className="text-xs text-muted-foreground/70">{new Date(c.createdAt).toLocaleDateString()}</span>
-                          <StatusBadge status={c.status} availableAt={c.availableAt} />
+                          <StatusBadge status={c.status} />
                         </div>
                       </div>
                     ))}
@@ -673,7 +678,7 @@ export default function PartnerDashboard() {
                     邀请好友注册并购买会员，即可获得佣金。畅学版首单 {commissionPercent(COMMISSION_RATE.subscription.first)} /
                     续签 {commissionPercent(COMMISSION_RATE.subscription.renewal)}，合伙人版固定{" "}
                     {commissionPercent(COMMISSION_RATE.partner.first)} · 归因窗口 {ATTRIBUTION_WINDOW_LABEL} ·
-                    冷静期 {COMMISSION_COOLING_DAYS} 天
+                    {COMMISSION_SETTLEMENT_LABEL}
                   </p>
                 </div>
               )}
@@ -713,13 +718,15 @@ function MiniStat({ label, value, accent, hint }: { label: string; value: number
   )
 }
 
-function StatusBadge({ status, availableAt }: { status: string; availableAt: string }) {
-  const daysLeft = Math.ceil((new Date(availableAt).getTime() - Date.now()) / 86400000)
+function StatusBadge({ status }: { status: string }) {
+  // 2026-11 取消冷静期后 cooling 只剩历史行；不再显示「还剩 N 天」，
+  // 否则用户会以为平台仍在冻结。
   const map: Record<string, { label: string; color: string }> = {
-    cooling: { label: daysLeft > 0 ? `冷静期 ${daysLeft}天` : "待解冻", color: "text-amber-400" },
+    cooling: { label: "待生效（历史）", color: "text-amber-400" },
     available: { label: "可提现", color: "text-emerald-400" },
     withdrawn: { label: "已提现", color: "text-white/30" },
     clawed_back: { label: "已回扣", color: "text-red-400" },
+    redeemed: { label: "已兑换会员", color: "text-white/30" },
   }
   const s = map[status] ?? { label: status, color: "text-muted-foreground/70" }
   return <span className={`text-[11px] ${s.color}`}>{s.label}</span>

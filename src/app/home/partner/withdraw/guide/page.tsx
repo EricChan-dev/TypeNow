@@ -6,7 +6,7 @@ import {
   ArrowRight,
   AlertCircle,
   CheckCircle2,
-  Clock,
+  Zap,
   Wallet,
   UserCheck,
   ShieldCheck,
@@ -19,8 +19,9 @@ import { users } from "@/lib/db/schema"
 import { eq } from "drizzle-orm"
 import {
   ATTRIBUTION_WINDOW_DAYS,
-  COMMISSION_COOLING_DAYS,
   COMMISSION_RATE,
+  COMMISSION_SETTLEMENT_LABEL,
+  COMMISSION_SETTLEMENT_NOTE,
   WITHDRAW_MIN_FEN,
   commissionPercent,
   fmtFen,
@@ -36,9 +37,9 @@ export const metadata: Metadata = {
  *
  * 为什么要这一页：提现页（withdraw/WithdrawClient）把「能提多少、怎么提」
  * 摊在一屏里，但**整条链路的先后顺序**没有地方讲 —— 用户看不到
- * 「佣金先冷静 7 天 → 到期才变成可提现 → 授权微信 → 申请 → 审核 → 转账 → 到账」，
+ * 「佣金当日入账 → 当日可提 → 授权微信 → 申请 → 自动审核 → 当日发起转账 → 确认收款」，
  * 于是最常见的三种问法都变成了客诉：
- *   · 累计佣金有 ¥80，可提现余额却是 0（钱在冷静期里，不是被吞了）；
+ *   · 累计佣金有 ¥80，可提现余额却是 0（以前是冷静期；现在只剩退款回扣这一种原因）；
  *   · 填了 10 元提示「不够整笔提取」（佣金按行整笔占用，不能拆零）；
  *   · 显示「待确认收款」一直不到账（还得在微信里点一次确认）。
  *
@@ -47,7 +48,7 @@ export const metadata: Metadata = {
  * ── 实现约定 ────────────────────────────────────────────────────────────────
  * · **纯静态**：服务端组件，无 "use client"、无状态、无请求；FAQ 用原生
  *   `<details>` 折叠，不引入任何 JS。
- * · **数字不手写**：冷静期 / 归因窗口 / 佣金比例 / 通道下限取自
+ * · **数字不手写**：归因窗口 / 佣金比例 / 通道下限取自
  *   `lib/partner-rules`，单笔与单日上限取自 `lib/payout/config` 的
  *   `withdrawLimits()`（服务端专用模块，在服务端组件里读是安全的）。
  *   手写数字迟早和接口漂移，而这页恰恰是用来解释「为什么提不出来」的，
@@ -100,29 +101,18 @@ export default async function WithdrawGuidePage() {
       ),
     },
     {
-      icon: Clock,
-      title: `冷静期 ${COMMISSION_COOLING_DAYS} 天`,
+      icon: Zap,
+      title: "佣金当日入账，当日可提",
       body: (
         <>
-          佣金入账后先进冷静期。这段时间里它会计入「累计佣金」，但<strong>不计入「可提现余额」</strong> ——
-          这是「累计有 ¥80、可提现是 0」最常见的原因，钱没有被扣掉。
-        </>
-      ),
-      note: <>冷静期是给退款留的缓冲：被推荐人在此期间退款，这笔佣金直接冲销，不涉及追回。</>,
-    },
-    {
-      icon: Wallet,
-      title: "冷静期满，自动转为可提现",
-      body: (
-        <>
-          到期后佣金自动转为可提现，余额出现在提现页顶部。不需要你做任何操作，
-          也不需要手动「结算」。
+          好友付款成功后佣金即时入账，<strong>没有冷静期、没有冻结</strong>，
+          入账金额直接计入「可提现余额」。不需要等够天数，也不需要手动「结算」。
         </>
       ),
       note: (
         <>
-          如果被推荐人在你<strong>提现之后</strong>才退款，平台会记一笔退款回扣：
-          下次提现先抵扣回扣，抵扣完才能继续提（协议里写明从可提现余额中扣）。
+          退款仍会冲正：<strong>未提现</strong>的佣金直接撤销；已提现或已兑换会员的，
+          平台记一笔退款回扣，从后续可提现佣金里抵扣（协议里写明）。
         </>
       ),
     },
@@ -157,18 +147,35 @@ export default async function WithdrawGuidePage() {
     },
     {
       icon: ShieldCheck,
-      title: "平台审核",
-      body: <>每笔提现都逐笔人工审核，确认款项与账号无误后再出款。提交成功不代表已经打款。</>,
-      note: <>一分钟内连点多次不会多打款 —— 同一时间只允许一笔在途，且接口按用户限流。</>,
+      title: "自动审核，当日结算",
+      body: (
+        <>
+          额度内的提现由系统<strong>自动审核</strong>，不再逐笔排队等人工；
+          超过自动审核阈值或命中风控的单子转人工，但仍在当日处理。
+          提交成功不代表已经到账。
+        </>
+      ),
+      note: <>一分钟内连点多次不会多打款 —— 接口按用户限流，且当天额度会被已提交的单子占用。</>,
+    },
+    {
+      icon: Zap,
+      title: "当日发起转账",
+      body: (
+        <>
+          审核通过后<strong>当场发起</strong>微信「商家转账到零钱」，不再等到第二天。
+          平台侧发起时间与你的提交时间在同一天。
+        </>
+      ),
+      note: <>转账需要商户运营账户有余额；平台侧失败会自动重试，不会让你重新申请一遍。</>,
     },
     {
       icon: CheckCircle2,
-      title: "转账到微信零钱，到账",
+      title: "确认收款，到账",
       body: (
         <>
-          审核通过后 1 个工作日内转账到你的微信零钱。
-          如果微信要求收款确认，提现页顶部会出现「待确认收款」，<strong>需要在微信内打开本页点一次确认</strong>，
-          不确认钱不会到账。
+          如果微信要求收款确认，提现页顶部会出现「待确认收款」，
+          <strong>需要在微信内打开本页点一次确认</strong>，不确认钱不会到账 ——
+          这是微信的规则，不是平台卡款。
         </>
       ),
       note: <>到账后提现记录里的状态变成「已到账」，可展开查看商户单号与微信转账单号。</>,
@@ -180,7 +187,7 @@ export default async function WithdrawGuidePage() {
     {
       label: "审核中",
       className: "bg-sky-500/10 text-sky-400",
-      hint: "已提交，等待平台逐笔审核。此时钱已经从可提现余额里占用，不会重复扣除。",
+      hint: "已提交，等待审核/发起转账（额度内自动审核，当日处理）。此时钱已经从可提现余额里占用，不会重复扣除。",
     },
     {
       label: "核对中",
@@ -204,8 +211,9 @@ export default async function WithdrawGuidePage() {
       q: "累计佣金有金额，可提现余额为什么是 0？",
       a: (
         <>
-          两个原因，提现页顶部都会写明：一是还在 {COMMISSION_COOLING_DAYS}{" "}
-          天冷静期内（钱是有效的，只是还不能提）；二是被推荐人退款产生了回扣，正在抵扣。
+          现在只有一个原因：被推荐人退款产生了<strong>退款回扣</strong>，正在从余额里抵扣。
+          佣金本身已经取消冷静期，好友付款当天就会计入可提现余额。
+          {COMMISSION_SETTLEMENT_NOTE}。
         </>
       ),
     },
@@ -282,7 +290,7 @@ export default async function WithdrawGuidePage() {
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
           {[
             { label: "归因窗口", value: `${ATTRIBUTION_WINDOW_DAYS} 天`, icon: Timer },
-            { label: "冷静期", value: `${COMMISSION_COOLING_DAYS} 天`, icon: Clock },
+            { label: "出款", value: COMMISSION_SETTLEMENT_LABEL, icon: Zap },
             { label: "单笔上限", value: fmtFen(limits.maxFen), icon: Wallet },
             { label: "单日上限", value: fmtFen(limits.dailyMaxFen), icon: Wallet },
           ].map((item) => (

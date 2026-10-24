@@ -1,0 +1,67 @@
+-- ═══════════════════════════════════════════════════════════════════════════
+-- 00055: tts_cache.audio_data 扩容 TEXT → MEDIUMTEXT
+--
+-- 为什么：
+--   `audio_data` 存的是 TTS 音频的 base64，列类型是 `text` —— MySQL 的 TEXT
+--   上限是 **65,535 字节**。base64 会把原始字节放大 4/3，所以只要单句音频
+--   超过约 48 KB（稍微长一点的句子就会到），写入必然失败：
+--
+--     errno: 1406  sqlState: '22001'
+--     Data too long for column 'audio_data' at row 1
+--
+--   2026-10-24 凌晨那次事故里，这张表**已存的最大值正好是 65,280 字节**，
+--   紧贴天花板 —— 说明它早就满了，只是恰好没再大一点。而 `lib/youdao/tts`
+--   的写入是 fire-and-forget（`.catch()` 吞掉异常），所以用户侧的朗读一直
+--   正常，没有任何人发现缓存其实**从某一刻起再没写进去过**：每播一次长句
+--   都重新打到有道（计费 + 延迟），并且每次都进一次失败分支。
+--
+-- 真正把问题放大的是那个 catch：
+--     .catch((err) => console.error("TTS cache upsert failed:", err))
+--   Drizzle 的查询错误对象在 `params` 和 `[cause]` 里**各带一份完整 base64**，
+--   `console.error` 把它整个序列化出来 → 一条日志几百 KB。结果：
+--     · typenow-error.log 涨到 **74 MB**；
+--     · 每次失败都要在 Node 里同步拼出几百 KB 字符串，事件循环被反复拖住。
+--   代码侧已在同一提交里改为只打 cache_key/text 摘要/字节数，不再打 payload。
+--
+-- 为什么选 MEDIUMTEXT（16 MB）而不是 LONGTEXT（4 GB）：
+--   有道 TTS 单次合成的音频本身只有几十 KB 到几百 KB，16 MB 已留了两个
+--   数量级的余量；LONGTEXT 只会让「有人误存大对象」变得更容易，没有任何收益。
+--   同时 max_allowed_packet 是 64 MB，16 MB 单值也不会触碰协议上限。
+--
+-- 执行顺序：**先执行 SQL，再部署代码**。
+--   · 只改列类型，旧代码/新代码行为都只是「能写进去了」，无兼容问题；
+--   · 反过来先部署代码也没事（新代码只是少打日志），顺序不敏感。
+--
+-- 预检查（执行前人工确认；把结果记进发布记录）：
+--   SELECT COUNT(*) AS rows_total,
+--          ROUND(SUM(LENGTH(audio_data))/1024/1024, 2) AS audio_mb,
+--          MAX(LENGTH(audio_data)) AS max_bytes
+--     FROM tts_cache;
+--   -- 2026-10-24 实测：489 行 / 17.13 MB / max 65,280 字节
+--   -- 关注 max_bytes 是否已贴近 65,535
+--
+-- 校验（执行后人工运行）：
+--   SHOW COLUMNS FROM tts_cache LIKE 'audio_data';
+--   -- Type 应为 mediumtext，Null 应为 NO
+--   事务内写入 200 KB 再回滚，确认不再报 1406：
+--     START TRANSACTION;
+--     INSERT INTO tts_cache (id, cache_key, text, voice_name, audio_data, created_at)
+--     VALUES (UUID(), 'zz_selftest_200k', 'selftest', 'youxiaoying', REPEAT('Q',200000), NOW());
+--     SELECT LENGTH(audio_data) FROM tts_cache WHERE cache_key='zz_selftest_200k';
+--     ROLLBACK;
+--     -- 应输出 200000，且回滚后该行不存在
+--
+-- 回滚：
+--   列类型可以改回 TEXT，但**必须先清理超长行**，否则 ALTER 会直接失败
+--   （或按严格模式截断，两种结果都不好）：
+--     DELETE FROM tts_cache WHERE LENGTH(audio_data) > 65535;
+--     ALTER TABLE tts_cache MODIFY `audio_data` text COLLATE utf8mb4_unicode_ci NOT NULL;
+--   注意：删掉的是缓存，不是业务数据 —— 用户重听会重新合成，代价只有一次有道调用。
+--
+-- 是否需要手动执行：需要（仓库没有迁移执行器）
+-- 结构快照：执行后按 db/README.md 的说明重新生成 schema-snapshot.sql
+--   （本次已同步手改 `audio_data` 一行；其余结构未变）
+-- ═══════════════════════════════════════════════════════════════════════════
+
+ALTER TABLE `tts_cache`
+  MODIFY COLUMN `audio_data` mediumtext COLLATE utf8mb4_unicode_ci NOT NULL;

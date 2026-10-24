@@ -298,7 +298,8 @@ describe("提现步骤引导（静态页）", () => {
     // 这一页的存在意义就是解释「为什么提不出来」；数字手写一次漂移就没可信度了。
     for (const sym of [
       "ATTRIBUTION_WINDOW_DAYS",
-      "COMMISSION_COOLING_DAYS",
+      "COMMISSION_SETTLEMENT_LABEL",
+      "COMMISSION_SETTLEMENT_NOTE",
       "commissionPercent",
       "WITHDRAW_MIN_FEN",
       "fmtFen",
@@ -308,7 +309,7 @@ describe("提现步骤引导（静态页）", () => {
     expect(guide).toContain("withdrawLimits()")
     // 佣金比例经 commissionPercent 渲染，正文里不许出现硬编码百分比
     expect(guide).not.toMatch(/\d+%/)
-    // 冷静期 / 归因窗口不许写死天数
+    // 归因窗口不许写死天数；2026-11 取消冷静期后也不该再出现「冷静期 N 天」
     expect(guide).not.toMatch(/冷静期\s*\d+\s*天/)
   })
 
@@ -323,9 +324,9 @@ describe("提现步骤引导（静态页）", () => {
   })
 
   it("把三个高频客诉点在正文里说清楚", () => {
-    // ① 累计有佣金、可提现是 0（冷静期）；② 不够整笔提取（佣金整行占用）；
+    // ① 累计有佣金、可提现是 0（现在只剩退款回扣）；② 不够整笔提取（佣金整行占用）；
     // ③ 待确认收款不到账（要在微信里点确认）
-    expect(guide).toContain("不计入「可提现余额」")
+    expect(guide).toContain("退款回扣")
     expect(guide).toContain("整笔占用")
     expect(guide).toContain("确认收款")
   })

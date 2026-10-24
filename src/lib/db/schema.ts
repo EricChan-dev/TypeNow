@@ -633,7 +633,10 @@ export const ttsCache = mysqlTable(
     cacheKey: varchar("cache_key", { length: 64 }).notNull().unique(),
     text: text("text").notNull(),
     voiceName: varchar("voice_name", { length: 50 }).notNull(),
-    audioData: text("audio_data").notNull(),
+    // MEDIUMTEXT（16MB）而非 TEXT：base64 会把音频放大 4/3，TEXT 的 65,535
+    // 字节上限对应的原始音频只有约 48KB，稍长的句子就会写入失败
+    // （ER_DATA_TOO_LONG 1406）。2026-10-24 事故详见 migrations/00055。
+    audioData: mediumtext("audio_data").notNull(),
     createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   },
   (t) => [uniqueIndex("idx_tts_cache_key").on(t.cacheKey)]
@@ -651,9 +654,11 @@ export const partnerCommissions = mysqlTable(
     commissionAmount: int("commission_amount").notNull(),
     rate: decimal("rate", { precision: 4, scale: 2 }).notNull(),
     commissionType: mysqlEnum("commission_type", ["first", "renewal"]).notNull(),
+    // 2026-11 取消佣金冷静期：新行默认即可提现。`cooling` 仅保留给历史数据，
+    // 迁移 00054 会把存量 cooling 行转成 available 并改掉列默认值。
     status: mysqlEnum("status", ["cooling", "available", "withdrawn", "clawed_back", "redeemed"])
       .notNull()
-      .default("cooling"),
+      .default("available"),
     availableAt: datetime("available_at").notNull(),
     createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   },

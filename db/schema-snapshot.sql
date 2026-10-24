@@ -545,7 +545,7 @@ CREATE TABLE `tts_cache` (
   `cache_key` varchar(64) COLLATE utf8mb4_unicode_ci NOT NULL,
   `text` text COLLATE utf8mb4_unicode_ci NOT NULL,
   `voice_name` varchar(50) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `audio_data` text COLLATE utf8mb4_unicode_ci NOT NULL,
+  `audio_data` mediumtext COLLATE utf8mb4_unicode_ci NOT NULL,
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   UNIQUE KEY `tts_cache_cache_key_unique` (`cache_key`),
