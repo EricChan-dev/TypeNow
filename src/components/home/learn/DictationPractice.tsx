@@ -987,6 +987,24 @@ export function DictationPractice({
     () => (slotHint ? buildSlotHints(hintText, sentence?.words) : []),
     [slotHint, hintText, sentence?.words],
   )
+
+  /**
+   * 答案浮层里要显示的**语法结构**。
+   *
+   * 口径变更（2026-11 用户反馈）：浮层原先渲染 `AnnotatedSentence`（逐词注音
+   * 视图），现在改成和复习屏一致的结构视图 —— 看答案是要看「这句话由哪些成分
+   * 组成、怎么搭起来」，而不是再听一遍逐词。
+   *
+   * `buildStructuredAnswer` 内部有 chunks/words 拼装兜底，拿不到 AI 解析也能出
+   * 结构；只有**连结构数据都没有**（或结构与原句对不上、且不允许回退）时才
+   * `structured === false`，此时退回注音视图，避免浮层里一片空白。
+   * 这里不传 AI 成分翻译（第 4 个参数）：浮层是「边打边看」的快路径，
+   * 不该为它多打一次接口；成分的中文由库里的 translation 兜底。
+   */
+  const hintStructure = useMemo(
+    () => buildStructuredAnswer(sentence, "us", false, null),
+    [sentence],
+  )
   // 指法提示只读当前受控输入，不监听 window，也不参与判题。
   const fingeringNextChar = useMemo(() => {
     if (mode === "learning") return sentence?.english?.[0] ?? null
@@ -2932,7 +2950,25 @@ export function DictationPractice({
         shellRef.current = el
       }}
     >
-      <div className="cyber-interface" ref={interfaceRef}>
+      <div
+        className="cyber-interface"
+        ref={interfaceRef}
+        /*
+          答案浮层点空白区关闭（2026-11 用户反馈：此前只能再点一次「显示答案」或按 ESC）。
+          用 pointerdown 而不是 click：click 要等 mousedown→mouseup 成对完成，
+          触摸手势/拖拽打断时关闭会静默失效（「更多设置」已经踩过这个坑，同口径）。
+          命中判定放宽成「不在浮层里就不算」：
+            · `#sentenceHint` 内部的手势不关（用户可能在选中成分看说明）；
+            · `#showEnglishBtn` 例外 —— 它自己 onClick 会 toggle，这里不抢，
+              否则 pointerdown 先关、click 再开，表现为「点两次都没反应」。
+        */
+        onPointerDown={(e) => {
+          if (!showHint) return
+          const t = e.target as HTMLElement | null
+          if (t?.closest("#sentenceHint") || t?.closest("#showEnglishBtn")) return
+          setShowHint(false)
+        }}
+      >
         <header className="cyber-header">
           {/*
             顶栏三层（2026-10 UI 微调；样式由 practice-ui-tuning.css 在
@@ -4171,11 +4207,21 @@ export function DictationPractice({
                 <span className="answer-text-plain">{currentFragment.text}</span>
               </div>
             ) : (
-              <div style={{ padding: "12px 10px" }}>
-                {/* 看答案看的是「这句话由哪些词组成、怎么读」，所以直接复用复习屏的
-                    单词视图；语法结构不再出现在这里（用户反馈：不要句法树）。 */}
-                <AnnotatedSentence sentence={sentence} />
-              </div>
+              hintStructure.structured ? (
+                /*
+                  结构视图：与复习屏同一套 `StructuredAnswerView`，保持「看答案」
+                  和「答完回顾」看到的是同一个东西。字号比复习屏小一档（浮层宽度
+                  有限，1.5rem 会被挤成多行）。
+                */
+                <div style={{ padding: "8px 10px", fontSize: "1.3rem" }}>
+                  <StructuredAnswerView answer={hintStructure} />
+                </div>
+              ) : (
+                <div style={{ padding: "12px 10px" }}>
+                  {/* 连结构数据都没有的句子（新内容常见）退回逐词注音，别给一片空白 */}
+                  <AnnotatedSentence sentence={sentence} />
+                </div>
+              )
             )}
             {inFragmentPractice && currentFragment ? null : (
             <div className="answer-panel-footer">
