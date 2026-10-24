@@ -171,3 +171,39 @@ describe("练习页不再有「问小咪」入口（2026-11 用户要求）", ()
     expect(widget).toContain("subscribeOpenAiChat")
   })
 })
+
+/**
+ * 2026-11 用户要求：「AI 小咪对话过多要折叠，点击顶部的更多才能加载出来」。
+ *
+ * 小咪的对话是持久化在 localStorage 的，聊几天之后一打开就是几十上百条，
+ * 既卡又得一路往下翻。所以默认只渲染最近 CHAT_PAGE 条，更早的折叠到顶部
+ * 「更多」按钮后面。
+ */
+describe("小咪对话折叠", () => {
+  const widget = stripComments(read("src/components/layout/AiChatWidget.tsx"))
+
+  it("有一个固定的每屏条数，且默认只渲染最近这么多条", () => {
+    expect(widget).toMatch(/const CHAT_PAGE = \d+/)
+    expect(widget).toContain("useState(CHAT_PAGE)")
+    // 从末尾往前切：新消息进来窗口自动跟着走，不用在每条路径上手工调
+    expect(widget).toContain("messages.slice(hiddenCount)")
+    expect(widget).toMatch(/const hiddenCount = Math\.max\(0, messages\.length - visibleCount\)/)
+  })
+
+  it("顶部「更多」按钮显示还有多少条，点一次多加载一屏", () => {
+    expect(widget).toContain("更多（还有 {hiddenCount} 条）")
+    expect(widget).toMatch(/setVisibleCount\(\(c\) => c \+ CHAT_PAGE\)/)
+    // 没有历史可折叠时不渲染按钮
+    expect(widget).toContain("hiddenCount > 0 &&")
+  })
+
+  it("开始新对话会把折叠重置（否则新会话一进来就带着上一轮的展开量）", () => {
+    const start = widget.slice(widget.indexOf("function startNewChat"))
+    expect(start.slice(0, 220)).toContain("setVisibleCount(CHAT_PAGE)")
+  })
+
+  it("渲染用的是折叠后的窗口，不是全量 messages", () => {
+    expect(widget).toContain("{visibleMessages.map(")
+    expect(widget).not.toContain("{messages.map((msg, i) => (")
+  })
+})

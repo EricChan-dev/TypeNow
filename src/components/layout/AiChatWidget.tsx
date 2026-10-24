@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react"
 import { usePathname, useRouter } from "next/navigation"
-import { X, Send, Loader2, Gem, RotateCcw } from "lucide-react"
+import { X, Send, Loader2, Gem, RotateCcw, ChevronUp } from "lucide-react"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 import { MimiCat } from "./MimiCat"
@@ -70,9 +70,20 @@ function suggestedQuestions(pathname: string | null): string[] {
   return [`怎么领取 ${TRIAL_DAYS} 天体验会员？`, "免费用户每节课能练多少句？", "会员有哪些权益？"]
 }
 
+/**
+ * 对话气泡一次最多渲染多少条（从最新往前数）。
+ *
+ * 小咪的记录是**持久化在 localStorage** 的，聊过几天之后一打开面板就是几十上百条，
+ * 滚动条又长又卡，用户还得一路往下翻才能看到最新的回答。所以默认只渲染最近这些，
+ * 更早的折叠到顶部「更多」按钮后面，点了才加载（每点一次再多放一屏）。
+ */
+const CHAT_PAGE = 8
+
 export function AiChatWidget() {
   const pathname = usePathname()
   const [open, setOpen] = useState(false)
+  /** 展开到多少条（从末尾往前数）。超过历史长度时就是「全展开」。 */
+  const [visibleCount, setVisibleCount] = useState(CHAT_PAGE)
   const [loggedIn, setLoggedIn] = useState(false)
   const [messages, setMessages] = useState<Message[]>(loadMessages)
   const [input, setInput] = useState("")
@@ -272,11 +283,21 @@ export function AiChatWidget() {
 
   function startNewChat() {
     setMessages([])
+    setVisibleCount(CHAT_PAGE)
     try { localStorage.removeItem(STORAGE_KEY) } catch { /* ignore */ }
     inputRef.current?.focus()
   }
 
   const chips = suggestedQuestions(pathname)
+
+  /**
+   * 折叠窗口：从**最新往前**数 `visibleCount` 条。
+   *
+   * 用「从末尾切片」而不是「记住第一条下标」，这样新消息进来时窗口自动跟着走，
+   * 不需要在发消息/收回复的每条路径上手工调整（那正是容易漏的地方）。
+   */
+  const hiddenCount = Math.max(0, messages.length - visibleCount)
+  const visibleMessages = hiddenCount > 0 ? messages.slice(hiddenCount) : messages
 
   return (
     <>
@@ -380,7 +401,18 @@ export function AiChatWidget() {
                 </div>
               </div>
             )}
-            {messages.map((msg, i) => (
+            {hiddenCount > 0 && (
+              <button
+                type="button"
+                onClick={() => setVisibleCount((c) => c + CHAT_PAGE)}
+                className="w-full flex items-center justify-center gap-1 text-xs text-muted-foreground/80 hover:text-foreground py-1.5 rounded-lg hover:bg-muted/60 transition-colors"
+                title="展开更早的对话"
+              >
+                <ChevronUp className="h-3.5 w-3.5" />
+                更多（还有 {hiddenCount} 条）
+              </button>
+            )}
+            {visibleMessages.map((msg, i) => (
               <div
                 key={i}
                 className={cn("flex", msg.role === "user" ? "justify-end" : "justify-start")}
