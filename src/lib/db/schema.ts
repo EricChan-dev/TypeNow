@@ -762,6 +762,79 @@ export const withdrawalRequests = mysqlTable(
 )
 
 /**
+ * 提现单 → 转账单的 1:N 子表（见 db/migrations/00056）。
+ *
+ * 为什么需要它：微信商家转账单笔限额固定 ¥200 且**没有提额途径**，而佣金行是整行
+ * 占用的（一行 = 一笔佣金 = 一次提现）。一笔 ¥344.5 的合伙人佣金只能拆成
+ * 200 + 144.5 两笔发出去，于是「一张提现单」必须能对应「多张转账单」。
+ * 原来的 `withdrawal_requests.out_bill_no` 是单值列，表达不了这个关系，
+ * 也不允许两笔共用同一个 out_bill_no（微信要求商户单号全局唯一）。
+ *
+ * 聚合语义留在父表 `withdrawal_requests.status`：
+ *   · 所有子单 SUCCESS        → 父单 completed（到账通知只发一次，金额取父单）
+ *   · 存在终态 FAIL/CANCELLED → 父单保持 processing + fail_reason，等人工处置
+ *     （沿用单笔时代的不变式：**终态失败绝不自动回滚**，见 lib/payout/execute.ts）
+ *   · 其余（ACCEPTED/PROCESSING/网络未知）→ 父单 processing，由 payout-batch 查单收口
+ */
+export const withdrawalTransfers = mysqlTable(
+  "withdrawal_transfers",
+  {
+    id: varchar("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
+    withdrawalId: varchar("withdrawal_id", { length: 36 }).notNull(),
+    /** 同一笔提现内的第几笔（1 起），保证重放时顺序稳定 */
+    seq: int("seq").notNull(),
+    /** 微信商户单号（≤32，仅数字/字母） */
+    outBillNo: varchar("out_bill_no", { length: 32 }).notNull(),
+    amount: int("amount").notNull(),
+    /** ACCEPTED / PROCESSING / TRANSFERING / SUCCESS / FAIL / CANCELLED */
+    state: varchar("state", { length: 32 }),
+    wxTransferId: varchar("wx_transfer_id", { length: 64 }),
+    failReason: text("fail_reason"),
+    createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: datetime("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [
+    uniqueIndex("uk_wt_out_bill_no").on(t.outBillNo),
+    uniqueIndex("uk_wt_withdrawal_seq").on(t.withdrawalId, t.seq),
+    index("idx_wt_withdrawal").on(t.withdrawalId),
+  ]
+)
+
+/**
+ * 免确认收款授权（见 db/migrations/00056）。
+ *
+ * 为什么需要：拆单之后若仍是「用户确认收款」模式，一笔 ¥344.5 要用户点 2 次确认，
+ * 且任一笔 24 小时未确认就关单退资金。授权一次（长期有效）之后所有转账静默到账 ——
+ * 这才是「用户只操作一次」能成立的前提。
+ *
+ * ⚠️ 授权**按 transfer_scene_id 绑定**：在 1000（现金营销）上拿到的授权，切到
+ * 1005（佣金报酬）后全部作废。所以这里落 sceneId，发起转账前必须校验它与当前
+ * 场景一致，不一致就当没授权。
+ */
+export const partnerTransferAuthorizations = mysqlTable(
+  "partner_transfer_authorizations",
+  {
+    id: varchar("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
+    partnerId: varchar("partner_id", { length: 36 }).notNull(),
+    openid: varchar("openid", { length: 100 }).notNull(),
+    /** 商户侧授权单号（≤32，数字/字母，系统内唯一） */
+    outAuthorizationNo: varchar("out_authorization_no", { length: 32 }).notNull(),
+    /** 微信侧授权单号，授权成功后才有；发起转账时与 outAuthorizationNo 二选一 */
+    authorizationId: varchar("authorization_id", { length: 32 }),
+    /** WAIT_USER_CONFIRM / TAKING_EFFECT / CLOSED */
+    state: varchar("state", { length: 32 }).notNull(),
+    /** 授权绑定的转账场景，与当前场景不一致则不可用于转账 */
+    sceneId: varchar("scene_id", { length: 36 }).notNull(),
+    createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: datetime("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [
+    uniqueIndex("uk_pta_out_authorization_no").on(t.outAuthorizationNo),
+    index("idx_pta_partner_state").on(t.partnerId, t.state),
+  ]
+)
+
+/**
  * 退款流水（见 db/migrations/00040）。
  *
  * 为什么不给 payment_orders.status 加 'refunded'：订单状态是生命周期

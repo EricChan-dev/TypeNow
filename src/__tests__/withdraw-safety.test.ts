@@ -109,7 +109,9 @@ describe("出款接线（只写判定不接线等于没做）", () => {
 
   it("新版商家转账按转账单状态判定，不把受理误记为到账", () => {
     expect(execute).toContain("createTransferBill(")
-    expect(execute).toContain("classifyTransferBillState(bill.state)")
+    expect(execute).toContain("classifyTransferBatchStatus(result.state)")
+    // 「只有 SUCCESS 算到账」现在由聚合纯函数保证（ACCEPTED/PROCESSING 都不算）
+    expect(execute).toContain("aggregateTransferBills(")
     expect(execute).toContain('status: "processing"')
     expect(execute).toContain("AWAITING_USER_CONFIRM_NOTICE")
     // 查单收口留在批量任务里（它才是定时扫 processing 的那一方）
@@ -129,9 +131,12 @@ describe("出款接线（只写判定不接线等于没做）", () => {
     // 不回滚（佣金保持占用）也不通知用户（平台运维问题不给用户看原始报错）。
     expect(execute).toContain("保持待出款待重试")
     expect(execute).toMatch(/failReason: `出款失败：\$\{reason\}`\.slice\(0, 500\)/)
-    // catch 路径不再调用回滚；rollbackWithdrawal 只保留给查单确认的终态用（batch）
-    expect(execute).not.toMatch(/await rollbackWithdrawal\(/)
-    expect(batch).toContain("rollbackWithdrawal(")
+    // catch 路径（明确失败 / 结果未知）绝不回滚：钱可能已经出去了
+    const catchBlock = execute.slice(execute.indexOf('classifyTransferFailure(e) === "uncertain"'), execute.indexOf('classifyTransferFailure(e) === "uncertain"') + 900)
+    expect(catchBlock).not.toContain("rollbackWithdrawal")
+    // 回滚只发生在"所有子单都终态失败、一分钱没出去"之后
+    expect(execute).toContain("rollbackWithdrawal(")
+    expect(execute).toContain("agg.failedSeqs.length === bills.length")
   })
 
   it("默认模式（review）不调微信接口", () => {
@@ -158,9 +163,14 @@ describe("提现路由：部分提现与额度", () => {
     expect(src).toContain("inArray(partnerCommissions.id, picked)")
   })
 
-  it("单日额度按当天 pending/processing/completed 累计", () => {
+  it("单日额度按当天 pending/processing/completed 累计（用户侧 + 商户侧两个口径）", () => {
+    // 用户侧：自己的今日已提，决定单人 ¥2,000
     expect(src).toContain('inArray(withdrawalRequests.status, ["pending", "processing", "completed"])')
-    expect(src).toContain("dailyRemaining")
+    // 商户侧：所有用户共享的 ¥50,000，同一段条件但不带 partner_id 过滤
+    expect(src).toContain("merchantTodayFen")
+    // 三道闸口取最小、并给出归因（纯逻辑单测见 withdraw-limits.test.ts）
+    expect(src).toContain("withdrawHeadroom(")
+    expect(src).toContain("MERCHANT_LIMIT")
   })
 
   it("选不出整笔时按原因分开报错：额度不够 vs 申请金额小于最小一笔", () => {

@@ -7,9 +7,21 @@
  *   · `api/internal/payout-batch`（批量出款时的兜底校验）
  * 如果每处各读一次 env，迟早出现"界面说能提、接口说不能提"的漂移。
  *
- * 这些值来自微信支付对**个体工商户**的默认限制（2026 年新版商家转账）：
- *   单笔 200 元、单用户单日 200 元、单日 5000 元、单月 10 万元（不可提额）。
- * 提额通过后，把 env 调大即可，不需要改代码。
+ * ── 三道额度闸口（微信「商家转账」通道规则，**与转账场景无关**）────────────
+ *
+ *   ① 单笔限额      ¥200    —— 可调范围 0.1–200，**没有提额途径**。
+ *                               单笔超过 ¥200 只能拆成多笔转账单，这是产品上限。
+ *   ② 单用户单日    ¥2,000  —— 同一收款人一天最多收到这么多（≈10 笔 200）。
+ *   ③ 商户单日总额  ¥50,000 —— 所有用户共享的池子，撞线后微信侧直接拒单。
+ *
+ * 以上是官方「设置转账额度」里**商户号主体不为个体户**的默认值。若主体是个体工商户，
+ * 默认收紧成 200 / 200 / 5,000（单月 10 万），届时调小下面三个 env 即可，不用改代码。
+ *
+ * ⚠️ 2026-11 实测生产商户号：单笔 200 / 单用户单日 2,000 / 单日 5 万，商户平台上
+ * 三项都显示「当前最高可修改至」同样的值 —— 即**已在顶格**。所以：
+ *   · 不要在产品上承诺"一次提 ¥500"，也不要用「正在申请提额」安抚用户；
+ *   · 单日 5 万如需更高，走「产品中心 > 运营工具 > 商家转账 > 前往功能」的提额申请，
+ *     而官方注明提额前置条件是完成**场景审核**（见 docs/partner-payout-2026-10.md）。
  *
  * `PAYOUT_MODE` 决定钱怎么出去：
  *   · `review`（默认）—— 只落单、只保留审核记录，不调微信；由管理员线下打款后
@@ -32,10 +44,12 @@ export function payoutMode(): PayoutMode {
 }
 
 export interface WithdrawLimits {
-  /** 单笔上限（分）。个体工商户默认 200 元。 */
+  /** 单笔上限（分）。微信通道硬上限 ¥200，**无提额途径**，超过只能拆单。 */
   maxFen: number
-  /** 单用户单日上限（分）。默认 200 元。 */
+  /** 单用户单日上限（分）。通道默认 ¥2,000。 */
   dailyMaxFen: number
+  /** 商户单日总额度（分）。所有用户共享，通道默认 ¥50,000。 */
+  merchantDailyMaxFen: number
   /**
    * 自动审核阈值（分）：不超过该金额的提现创建时直接标记为「已审核」。
    * 2026-11 起默认 = 单笔上限，即**额度内全部自动审核**，配合「即日结」；
@@ -48,28 +62,89 @@ export function withdrawLimits(): WithdrawLimits {
   const maxFen = intEnv("WITHDRAW_MAX_FEN", 20000)
   return {
     maxFen,
-    dailyMaxFen: intEnv("WITHDRAW_DAILY_MAX_FEN", 20000),
+    /**
+     * 注意：这个默认值曾经是 20000（¥200），那是照抄个体工商户的口径算错的 ——
+     * 通道对非个体户允许每人每天 ¥2,000，我们却把用户卡在 ¥200，
+     * 攒了 ¥1,500 的合伙人要提 8 天，和「当日结算」的对外口径直接冲突。
+     */
+    dailyMaxFen: intEnv("WITHDRAW_DAILY_MAX_FEN", 200000),
+    merchantDailyMaxFen: intEnv("WITHDRAW_MERCHANT_DAILY_MAX_FEN", 5000000),
     // 自动审核阈值跟单笔上限走：提现接口本来就卡着单笔/单日额度，
     // 再叠一层人工审核只会把「即日结」拖成 T+1。
-    autoApproveFen: intEnv("WITHDRAW_AUTO_APPROVE_FEN", maxFen),
+    /**
+     * 自动审核阈值默认 = 单用户单日上限（¥2,000）。
+     *
+     * 2026-11 起提现单可以超过单笔 ¥200（超出部分自动拆单），如果阈值还停在
+     * ¥200，每一笔大额提现都会掉进人工审核，"当日结"承诺就破了。
+     * 要更保守就把 `WITHDRAW_AUTO_APPROVE_FEN` 调小（如 20000），代价是大额转人工。
+     */
+    autoApproveFen: intEnv("WITHDRAW_AUTO_APPROVE_FEN", intEnv("WITHDRAW_DAILY_MAX_FEN", 200000)),
   }
+}
+
+/** 本次额度被哪一道闸收窄（给接口文案归因用）。 */
+export type WithdrawLimitGate = "user_daily" | "merchant_daily" | "single"
+
+export interface WithdrawHeadroom {
+  /** 本次提现单最多能提多少（分）= 单人日剩余 与 商户日剩余 取最小 */
+  capFen: number
+  /**
+   * 谁在收窄额度。
+   *
+   * `single` 已经不参与提现总额的计算 —— 单笔 ¥200 是**每张转账单**的上限，
+   * 提现单可以超过它，超过的部分在发起时拆成多笔（见 lib/payout/split）。
+   * 保留这个取值是为了兼容老调用方的类型，实际不会再从这里返回。
+   */
+  limitedBy: WithdrawLimitGate
+}
+
+/**
+ * 计算**一笔提现单**的可提额度。纯函数，便于单测（这里错一位就是资金事故）。
+ *
+ * ⚠️ 单笔 ¥200 的通道上限不在这里生效：它约束的是"每张转账单"，而不是"一次提现"。
+ * 一笔 ¥344.5 的提现是合法的 —— 发起时拆成 200 + 144.5 两笔。真正卡住提现总额的
+ * 只有两个日额度：用户自己的 ¥2,000 和商户共享的 ¥50,000。
+ */
+export function withdrawHeadroom(input: {
+  limits: WithdrawLimits
+  userUsedFen: number
+  merchantUsedFen: number
+}): WithdrawHeadroom {
+  const { limits } = input
+  const userRemaining = Math.max(0, limits.dailyMaxFen - input.userUsedFen)
+  const merchantRemaining = Math.max(0, limits.merchantDailyMaxFen - input.merchantUsedFen)
+  const capFen = Math.max(0, Math.min(userRemaining, merchantRemaining))
+
+  // 归因：谁更小谁背锅；并列时报用户日额度（更可行动：等明天即可）
+  const limitedBy: WithdrawLimitGate =
+    userRemaining <= merchantRemaining ? "user_daily" : "merchant_daily"
+
+  return { capFen, limitedBy }
 }
 
 /** 给前端展示的额度快照（不含任何内部阈值语义）。 */
 export interface WithdrawLimitsView {
   mode: PayoutMode
+  /** 每张转账单的上限（¥200），只用于向用户解释"会分几笔到账" */
   maxFen: number
   dailyMaxFen: number
-  /** 今日还可提现的额度（分），已扣掉今天已提交的 pending/processing/completed */
+  /** 本次可提额度（分），已扣掉用户今日已提与商户今日已出款 */
   remainingTodayFen: number
+  /** 上面这个数被谁收窄，前端据此区分「你的额度用完」和「平台今日出款额度用完」 */
+  limitedBy: WithdrawLimitGate
 }
 
-export function limitsView(remainingTodayFen: number): WithdrawLimitsView {
-  const l = withdrawLimits()
+export function limitsView(input: {
+  userUsedFen: number
+  merchantUsedFen: number
+}): WithdrawLimitsView {
+  const limits = withdrawLimits()
+  const headroom = withdrawHeadroom({ limits, ...input })
   return {
     mode: payoutMode(),
-    maxFen: l.maxFen,
-    dailyMaxFen: l.dailyMaxFen,
-    remainingTodayFen: Math.max(0, Math.min(remainingTodayFen, l.dailyMaxFen)),
+    maxFen: limits.maxFen,
+    dailyMaxFen: limits.dailyMaxFen,
+    remainingTodayFen: headroom.capFen,
+    limitedBy: headroom.limitedBy,
   }
 }

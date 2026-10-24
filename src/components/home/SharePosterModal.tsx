@@ -5,7 +5,7 @@ import { createPortal } from "react-dom"
 import { Check, Copy, Download, Loader2, X } from "lucide-react"
 import { toast } from "sonner"
 import { BRAND } from "@/lib/brand"
-import { INVITE_REGISTER_DAYS, INVITE_REGISTER_INVITER_DAYS } from "@/lib/invite-rules"
+import { INVITE_REGISTER_DAYS } from "@/lib/invite-rules"
 import { INVITE_POSTER, buildInvitePosterSvg, posterFileName } from "@/lib/invite-poster"
 
 /**
@@ -194,7 +194,7 @@ export function SharePosterModal({
           <p className="mt-3 text-center text-[11px] leading-relaxed text-muted-foreground">
             海报含你的专属二维码，发到群里或朋友圈，好友扫码即可注册
             <br />
-            好友得 {INVITE_REGISTER_DAYS} 天体验会员，你得 {INVITE_REGISTER_INVITER_DAYS} 天 · 保存失败可长按上方海报
+            好友得 {INVITE_REGISTER_DAYS} 天体验会员 · 保存失败可长按上方海报
           </p>
         </div>
       </div>

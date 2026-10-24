@@ -35,6 +35,7 @@ import {
 import { findPlan, formatYuan } from "@/lib/pricing"
 import { BRAND } from "@/lib/brand"
 import { PartnerCheckoutButton } from "../membership/PartnerCheckoutButton"
+import { FreePartnerApply } from "./FreePartnerApply"
 
 const partnerPlan = findPlan("partner")
 
@@ -650,6 +651,8 @@ export default function PartnerJoin({ alreadyPartner = false }: { alreadyPartner
             </Link>
             。
           </p>
+          {/* 免费通道：合规支点，不是营销位。见 FreePartnerApply 的文件头。 */}
+          <FreePartnerApply />
         </div>
       </div>
   )

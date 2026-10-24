@@ -27,7 +27,6 @@ import {
 } from "@/lib/pricing"
 import { trackSubscribeClick } from "@/lib/analytics"
 import { planRank } from "@/lib/membership-upgrade"
-import { ATTRIBUTION_WINDOW_DAYS, COMMISSION_RATE, commissionPercent } from "@/lib/partner-rules"
 import {
   FREE_AI_ANALYZE_PER_DAY,
   FREE_AI_CHAT_PER_DAY,
@@ -54,9 +53,6 @@ import { TrialClaimButton } from "@/components/home/TrialClaimButton"
  */
 
 /** 数字取自事实源，不在文案里写死。佣金按被推荐人购买的产品分档（lib/partner-rules）。 */
-const FIRST_PCT = commissionPercent(COMMISSION_RATE.subscription.first)
-const RENEW_PCT = commissionPercent(COMMISSION_RATE.subscription.renewal)
-const PARTNER_PCT = commissionPercent(COMMISSION_RATE.partner.first)
 
 interface Feature {
   Icon: LucideIcon
@@ -86,13 +82,19 @@ const PRO_FEATURES: readonly Feature[] = [
   { Icon: X, text: "无推广返利权限", tone: "underline" },
 ]
 
-/** 合伙人版权益：终身学习权益 + 推广权益（2026-10-10 起重新绑定）。 */
+/**
+ * 合伙人版权益：**只列学习权益**。
+ *
+ * 2026-10-24：删掉「畅学首单 60% / 续签 40%」「收益全额提现」两行。
+ * 把佣金比例写进购买页，等于把「付费取得发展他人加入的资格」当成卖点，
+ * 是《禁止传销条例》第七条(二)认定「变相入门费」最直接的材料。
+ * 推广权益仍然存在（见下方说明），但不再作为购买理由展示 ——
+ * 已开通的人去推广中心看比例，那里才是它的位置。
+ */
 const PARTNER_FEATURES: readonly Feature[] = [
   { Icon: Check, text: "含畅学版全部学习权益" },
   { Icon: Check, text: "一次买断，终身有效，不再续费" },
-  { Icon: ChevronRight, text: "专属邀请链接 / 二维码 / 海报" },
-  { Icon: ChevronRight, text: `畅学首单 ${FIRST_PCT} · 续签 ${RENEW_PCT}` },
-  { Icon: ChevronRight, text: "收益全额提现至微信零钱" },
+  { Icon: Check, text: "学习数据永久保留，课程不再单独付费" },
 ]
 
 /** 畅学版三个档位（月/季/年），顺序与 Tab 一致。 */
@@ -318,7 +320,7 @@ export function MembershipPlans({
                 合伙人版
                 <Gem />
               </label>
-              <small>终身畅享 + 推广分佣</small>
+              <small>终身学习权益</small>
             </h3>
             {isPartner && <span className="plan-tone plan-tone-current">当前方案</span>}
           </div>
@@ -376,35 +378,27 @@ export function MembershipPlans({
 
           <FeatureList features={PARTNER_FEATURES} />
 
-          {/* 分佣微卡：比例取自 lib/partner-rules，两行都按「被推荐人买哪一档」
- 表达。 */}
+          {/*
+            推广权益说明（2026-10-24 改写）。
+            这里原本是一张「专属推广分佣特权」微卡，直接列 60% / 40% / 50% 的比例。
+            问题不在比例本身，而在它被放在**购买页**、作为付费理由 —— 那正是
+            「变相交纳费用取得发展他人加入的资格」的构成材料。
+            现在改成中性说明：它是附赠项、可放弃、且有免费开通通道。
+            （免费通道是这条合规逻辑成立的关键：存在「不交钱也能拿到资格」的路径。）
+          */}
           <div className="partner-commission-box">
             <div className="pcb-header">
               <div className="pcb-title">
                 <Gem />
-                <span>专属推广分佣特权</span>
+                <span>推广权益（会员附赠，不单独收费）</span>
               </div>
-              <span className="pcb-badge">{ATTRIBUTION_WINDOW_DAYS} 天归因</span>
             </div>
             <div className="pcb-body">
-              <div className="pcb-row">
-                <span className="pcb-row-target">
-                  <ChevronRight />
-                  推荐畅学版
-                </span>
-                <span className="pcb-row-rate">
-                  首单 <b>{FIRST_PCT}</b> · 续签 <b>{RENEW_PCT}</b>
-                </span>
-              </div>
-              <div className="pcb-row">
-                <span className="pcb-row-target">
-                  <ChevronRight />
-                  推荐合伙人版
-                </span>
-                <span className="pcb-row-rate">
-                  享一次性 <b>{PARTNER_PCT}</b> 分佣
-                </span>
-              </div>
+              <p className="pcb-note">
+                开通会员会同时获得推广权益，可按规则获得佣金并提现；该权益是附赠项，
+                可以随时放弃，不影响任何学习权益。不想购买会员也可以
+                <a href="/home/partner">申请免费开通</a>，审核通过后同样可用。
+              </p>
             </div>
           </div>
         </div>

@@ -30,6 +30,16 @@ export function CheckoutModal({ plan, onClose, onSuccess }: CheckoutModalProps) 
   } | null>(null)
   const [countdown, setCountdown] = useState(7200) // 2 hours — matches backend expiry
   const [errorMsg, setErrorMsg] = useState("")
+  /**
+   * 支付前的监护人确认（2026-10-24）。
+   *
+   * 产品含 194 门中小学同步课，付费方可能是家长、实际使用者可能是未成年人。
+   * 注册时已要求勾选「我年满 18 周岁且为监护人」，这里再确认一次，是因为
+   * **付费**是未成年人保护里最需要留痕的一步（《未成年人网络保护条例》第 43 条
+   * 要求消费管理）。未确认就不发起下单 —— 下单会拉二维码/唤起支付，
+   * 那已经是"正在付款"了，先拦截才有意义。
+   */
+  const [guardianConfirmed, setGuardianConfirmed] = useState(false)
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const countdownRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
@@ -148,8 +158,11 @@ export function CheckoutModal({ plan, onClose, onSuccess }: CheckoutModalProps) 
     return stopPolling
   }, [step, orderInfo, stopPolling, onSuccess])
 
-  // Create order on mount
-  useEffect(() => { createOrder() }, [createOrder])
+  // 确认监护人声明后才创建订单（见 guardianConfirmed 的注释）。
+  useEffect(() => {
+    if (!guardianConfirmed) return
+    createOrder()
+  }, [guardianConfirmed, createOrder])
 
   const planName = findPlan(plan)?.label ?? "会员"
   const amountYuan = orderInfo?.amount ? (orderInfo.amount / 100).toFixed(2) : "—"
@@ -173,6 +186,38 @@ export function CheckoutModal({ plan, onClose, onSuccess }: CheckoutModalProps) 
         >
           <X className="h-5 w-5" />
         </button>
+
+        {/*
+          监护人确认层：盖在内容之上，未确认时不发起下单。
+          用 absolute 覆盖而不是替换 JSX —— 下面的内容依赖 step 状态机（loading/
+          ready/paid/expired/error），拆开会让那条链路的条件分支全部重排一次，
+          风险远大于收益。
+        */}
+        {!guardianConfirmed && (
+          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-5 rounded-2xl bg-card p-8 text-center">
+            <div className="flex flex-col gap-2">
+              <p className="text-sm font-semibold text-card-foreground">购买前请确认</p>
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                我已年满 18 周岁，并为该账号使用者的监护人；未成年人使用本服务
+                已获得我的同意，消费由我本人决定。
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setGuardianConfirmed(true)}
+              className="w-full rounded-xl bg-accent px-6 py-2.5 text-sm font-semibold text-foreground transition-colors hover:bg-accent/90"
+            >
+              我确认，继续支付
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="text-xs text-muted-foreground underline underline-offset-2"
+            >
+              暂不购买
+            </button>
+          </div>
+        )}
 
         {/* Header */}
         <div className="text-center">

@@ -1,6 +1,10 @@
 import crypto from "crypto"
 import { NextRequest, NextResponse } from "next/server"
-import { createOAQrCode, isWeChatOAConfigured, WechatApiError } from "@/lib/wechat"
+import { bindScenePoller, createOAQrCode, isWeChatOAConfigured, WechatApiError } from "@/lib/wechat"
+import { checkRateLimit, getClientIP } from "@/lib/rate-limit"
+
+/** 轮询凭据的 cookie 名（与 scene 分离，见下方说明）。 */
+export const POLLER_COOKIE = "wechat_oa_poller"
 
 /**
  * 把邀请码编进二维码 scene。
@@ -17,48 +21,99 @@ function buildScene(refCode: string): string {
   return refCode ? `${randomPart}_${refCode}` : randomPart
 }
 
+/**
+ * 同源校验：Origin 存在且不同源才拦。
+ *
+ * 不强制要求 Origin —— 部分微信内置浏览器与原生 webview 在 GET 上不带该头，
+ * 强制要求会把正常登录挡死。这里挡的是「别的站点用 <img>/fetch 批量触发本接口」，
+ * 那种请求一定带 Origin。
+ */
+function isCrossOrigin(request: NextRequest): boolean {
+  const origin = request.headers.get("origin")
+  if (!origin) return false
+  const host = request.headers.get("host")
+  if (!host) return false
+  try {
+    return new URL(origin).host !== host
+  } catch {
+    return true
+  }
+}
+
 export async function GET(request: NextRequest) {
+  // 每次调用都会打一次微信 `qrcode/create`，匿名可打。没有限流时，一个脚本
+  // 就能把公众号的日配额耗尽 —— 结果是正常用户生成不出二维码、登录不了。
+  // 10 次/分钟足够覆盖「刷新二维码 / 换网络重试」，远低于打满配额所需的频率。
+  const limit = checkRateLimit("oa-qrcode-ip", getClientIP(request), 10, 60_000)
+  if (!limit.allowed) {
+    return NextResponse.json(
+      { error: "获取二维码过于频繁，请稍后重试" },
+      { status: 429, headers: { "Retry-After": String(limit.retryAfter ?? 60) } },
+    )
+  }
+  if (isCrossOrigin(request)) {
+    return NextResponse.json({ error: "非法来源" }, { status: 403 })
+  }
+
   // 邀请码来源与手机号注册一致：/ref/[code] 页面落下的 ref_code cookie。
   const rawRef = (request.cookies.get("ref_code")?.value ?? "").trim().toUpperCase()
   const refCode = /^[A-Z0-9]{4,12}$/.test(rawRef) ? rawRef : ""
 
+  /**
+   * 下发给浏览器的 pollerToken 与 scene 绑定。
+   *
+   * 它**不进二维码、不进响应体**，只写 HttpOnly cookie —— 这样「别人把我的码
+   * 发给你扫」这一招就失效了：攻击者拿到了 scene 也没有这个 cookie，
+   * oa-check 会拒绝。详见 lib/wechat.ts 的 pollerStore 注释。
+   */
+  const pollerToken = crypto.randomBytes(32).toString("hex")
+
   // Dev mode: return a mock QR code
   if (!isWeChatOAConfigured()) {
     const devScene = buildScene(refCode)
+    bindScenePoller(devScene, pollerToken)
+    // 开发态仍回显 scene：前端要用它拼 `?dev_scene=` 走「模拟扫码」按钮，
+    // 否则本地没法在没有真公众号的情况下测完整链路。
     const response = NextResponse.json({
       devMode: true,
       scene: devScene,
       qrImageUrl: null,
       expiresIn: 30,
     })
-    response.cookies.set("wechat_oa_scene", devScene, {
+    const base = {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
+      sameSite: "lax" as const,
       maxAge: 600,
       path: "/",
-    })
+    }
+    response.cookies.set("wechat_oa_scene", devScene, base)
+    response.cookies.set(POLLER_COOKIE, pollerToken, base)
     return response
   }
 
   const scene = buildScene(refCode)
+  bindScenePoller(scene, pollerToken)
 
   try {
     const qr = await createOAQrCode(scene, 30)
-    // Also pass the ticket URL for direct <img> use
+    // **不**把 scene 放进响应体：那是换取会话的秘密之一，回显等于把二维码
+    // 内容抄给任何能调本接口的人（改造前就是明文返回的）。前端生产路径只用
+    // qrImageUrl，不需要它。
     const response = NextResponse.json({
-      scene,
       qrImageUrl: qr.qrImageUrl,
       expiresIn: qr.expireSeconds,
     })
 
-    response.cookies.set("wechat_oa_scene", scene, {
+    const base = {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
+      sameSite: "lax" as const,
       maxAge: 600,
       path: "/",
-    })
+    }
+    response.cookies.set("wechat_oa_scene", scene, base)
+    response.cookies.set(POLLER_COOKIE, pollerToken, base)
 
     return response
   } catch (err) {

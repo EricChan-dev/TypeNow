@@ -132,9 +132,28 @@ export async function POST(request: Request) {
       // "已支付未开通"死单（此前轮询路径激活失败会把订单留在 paid，而这里
       // 直接回 SUCCESS，死单永远无人补救）。
       //
+      // 2026-10-24 补的一种情况：**用户在扫码页停留到超时之后才付款**。
+      // `expiry-sweep` 把 pending 标成 expired，而支付回调的条件更新只认
+      // pending —— 于是会员开通了、订单却永久停在 expired。后果是连锁的：
+      // 后台财务只统计 paid（这单不计收入）、退款只允许 paid（用户退不了）、
+      // 升级折算要求 paid（折算失效）。这里用独立的条件更新把它纠正回 paid。
+      //
+      // 用 `WHERE status='expired'` 而不是无条件写：并发回调里只有一个能改，
+      // 已经 paid 的单不会被覆盖 paid_at。
+      if (existing.status === "expired") {
+        const recovered = await db
+          .update(paymentOrders)
+          .set({ status: "paid", transactionId: transactionId, paidAt: new Date() })
+          .where(and(eq(paymentOrders.id, existing.id), eq(paymentOrders.status, "expired")))
+        if (affectedRows(recovered) > 0) {
+          console.warn(
+            `[Notify] 订单已超时却被支付，纠正 expired→paid: out_trade_no=${outTradeNo}`,
+          )
+        }
+      }
+
       // activateSubscription 幂等（同订单只开通一次，重复调用会补齐用户权益
       // 与佣金），这里重放一次即可自愈；失败则回 FAIL 让微信稍后重试。
-      // 注意：订单不回退 —— 钱确实收到了，留在 paid 是事实状态。
       try {
         await activateSubscription(existing.userId, existing.plan, existing.id, existing.amount)
       } catch (err) {
@@ -210,7 +229,13 @@ async function handleRefund(notify: Record<string, unknown>): Promise<NextRespon
     resource.ciphertext,
     resource.nonce,
     resource.associated_data || "",
-  ) as { out_trade_no?: string; out_refund_no?: string; refund_status?: string }
+  ) as {
+    out_trade_no?: string
+    out_refund_no?: string
+    refund_status?: string
+    /** 微信退款通知里的金额块（分）。total = 原订单金额，refund = 本次退款金额。 */
+    amount?: { total?: number; refund?: number }
+  }
 
   const outTradeNo = refundData.out_trade_no
   const refundStatus = refundData.refund_status
@@ -226,13 +251,59 @@ async function handleRefund(notify: Record<string, unknown>): Promise<NextRespon
   }
 
   const [order] = await db
-    .select({ id: paymentOrders.id, userId: paymentOrders.userId })
+    .select({ id: paymentOrders.id, userId: paymentOrders.userId, amount: paymentOrders.amount })
     .from(paymentOrders)
     .where(eq(paymentOrders.outTradeNo, outTradeNo))
     .limit(1)
 
   if (!order) {
     console.warn(`[Notify] REFUND.SUCCESS for unknown order: ${outTradeNo}`)
+    return NextResponse.json({ code: "SUCCESS", message: "OK" })
+  }
+
+  /**
+   * 金额校验（2026-10-24 补）。
+   *
+   * 改造前这里完全没读 amount：不管退了多少，一律 finalizeRefund —— 而
+   * finalizeRefund 是**全额**语义（订阅置 cancelled + 按剩余时长重算 isPro +
+   * 佣金全额回扣）。于是任何一笔部分退款（例如运营在微信商户平台手工退 ¥1）
+   * 都会让用户丢掉整月会员、让推广员被扣掉整笔佣金，而 payment_refunds 里
+   * 还查不到那笔退款。
+   *
+   * 现在的口径：
+   *   · 金额块缺失 / 不是数字 → 不做任何处置（fail-closed，宁可人工核对），
+   *     但仍然回 SUCCESS 停止微信重试 —— 重试一万次也不会改变结论。
+   *   · total 与订单金额不一致 → 同上（说明通知与本地记录对不上）。
+   *   · refund < total（部分退款）→ 同上，日志里明确写「需人工处理」。
+   * 只有「全额退款」才执行原来的收权益 + 回扣逻辑。
+   */
+  const total = refundData.amount?.total
+  const refunded = refundData.amount?.refund
+  if (typeof total !== "number" || typeof refunded !== "number") {
+    console.error(
+      `[Notify] REFUND.SUCCESS 缺少 amount 块，跳过处置需人工核对: order=${outTradeNo}`,
+    )
+    return NextResponse.json({ code: "SUCCESS", message: "OK" })
+  }
+  if (total !== order.amount) {
+    console.error(
+      `[Notify] REFUND.SUCCESS 金额与订单不符，跳过处置需人工核对: order=${outTradeNo} ` +
+        `notifyTotal=${total} orderAmount=${order.amount}`,
+    )
+    return NextResponse.json({ code: "SUCCESS", message: "OK" })
+  }
+  if (refunded < total) {
+    console.error(
+      `[Notify] REFUND.SUCCESS 是部分退款（${refunded}/${total}），未实现部分退款处置，` +
+        `需人工处理: order=${outTradeNo}`,
+    )
+    // 流水仍然标 success：钱确实退了一部分，留着 processing 会和微信侧对不上。
+    if (refundData.out_refund_no) {
+      await db
+        .update(paymentRefunds)
+        .set({ status: "success" })
+        .where(eq(paymentRefunds.outRefundNo, refundData.out_refund_no))
+    }
     return NextResponse.json({ code: "SUCCESS", message: "OK" })
   }
 

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
 import { courses, lessonAiInsights, lessons, sentences } from "@/lib/db/schema"
 import { and, asc, eq } from "drizzle-orm"
-import { getSession } from "@/lib/auth/session"
+import { withAiQuota } from "@/lib/ai-quota"
 import { aliveCourse, aliveLesson, aliveSentence } from "@/lib/soft-delete"
 import { isDuplicateKeyError } from "@/lib/db/duplicate-key"
 import { extractJson, llmCall, resolveLlmEndpoint } from "@/lib/llm"
@@ -34,10 +34,12 @@ import {
  * 之后所有人命中缓存；免费用户能触发的最坏情况是「把没人生成过的课节逐个展开一次」，
  * 每个课节一次 LLM 调用，且结果对后续所有用户复用。
  */
-export async function GET(_: Request, { params }: { params: Promise<{ id: string }> }) {
+async function handleGet(
+  _: Request,
+  { params }: { params: Promise<{ id: string }> },
+  session: { userId: string },
+) {
   try {
-    const session = await getSession()
-    if (!session) return NextResponse.json({ error: "请先登录" }, { status: 401 })
     if (!db) return NextResponse.json({ error: "DB not configured" }, { status: 500 })
 
     const { id } = await params
@@ -114,3 +116,10 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
     return NextResponse.json({ error: "server_error" }, { status: 500 })
   }
 }
+
+/**
+ * 登录 + 配额由 withAiQuota 统一把关（见 lib/ai-quota）。
+ * 本接口命中缓存时零成本，未命中就调模型；不设额度时，登录用户遍历 id
+ * 即可把整库内容逐条生成一遍。
+ */
+export const GET = withAiQuota<{ id: string }>("lesson-ai", handleGet)

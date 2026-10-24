@@ -33,10 +33,15 @@ export const PUNCT_SENTINEL = "标点"
  * 被当标点抹掉，en dash 则留在词里 —— 这是既定口径。
  */
 export function normalizeQuotes(text: string): string {
-  return text
-    .replace(/[\u2018\u2019\u201B\u2032]/g, "'")
-    .replace(/[\u201C\u201D\u201E\u2033]/g, '"')
-    .replace(/[\u2010\u2011\uFE63\uFF0D]/g, "-")
+  return (
+    text
+      .replace(/[\u2018\u2019\u201B\u2032]/g, "'")
+      .replace(/[\u201C\u201D\u201E\u2033]/g, '"')
+      .replace(/[\u2010\u2011\uFE63\uFF0D]/g, "-")
+      // 省略号统一成三个点，随后当标点抹掉；不统一的话 `…` 会粘在词尾，
+      // 用户得敲一个键盘上根本没有的字符。
+      .replace(/\u2026/g, "...")
+  )
 }
 
 /**
@@ -44,24 +49,26 @@ export function normalizeQuotes(text: string): string {
  *
  * 分词流水线：
  *   normalizeQuotes(sentence).toLowerCase()
- *     .replace(/[.,!?;:"()—]/g, ' ')
+ *     .replace(/[.,!?;:"()—–]/g, ' ')
  *     .split(/\s+/).filter(w => w.length > 0)
  *
  * 抹掉标点意味着**用户永远不需要敲标点**；撇号与连字符保留，
  * 意味着 don't / well-known 里的 `'` 和 `-` 必须自己敲出来。
+ *
+ * 标点类里同时列了 em dash（U+2014）与 en dash（U+2013）。这不是随手加的：
+ * 导出内容里 `well–known`（U+2013）与 `word—word`（U+2014）都有，而
+ * normalizeQuotes 只处理弯引号与真正的连字符（U+2010/2011）。留着它们的话，
+ * 用户照着屏幕敲 `-` 永远判错，而两个字符肉眼几乎一样、没人能看出差在哪。
+ * 破折号一律当分隔符处理 —— 词会被拆成两个槽，至少是"能打对"的。
  */
 export function dictationTokens(sentence: string): string[] {
   return normalizeQuotes(sentence)
     .toLowerCase()
-    .replace(/[.,!?;:"()—]/g, " ")
+    .replace(/[.,!?;:"()—–]/g, " ")
     .split(/\s+/)
     .filter((word) => word.length > 0)
 }
 
-/**
- * 判题前的输入归一：
- * `normalizeQuotes(value.trim().toLowerCase())`。
- */
 export function normalizeDictationInput(value: string): string {
   return normalizeQuotes(value.trim().toLowerCase())
 }
@@ -165,7 +172,10 @@ export function splitPracticeWords(sentence: string): PracticeWordToken[] {
   // 与 dictationTokens 第一步同源：先把弯引号折成 ASCII，标点字符集才对得上。
   const normalized = normalizeQuotes(sentence)
   // 局部创建正则：模块级带 `g` 的正则会共享 lastIndex，重入时会错位。
-  const runs = /([.,!?;:"()—]+)|([^.,!?;:"()—]+)/g
+  // 标点集必须与 dictationTokens 那份**逐字一致**（含 en dash）。
+  // 两份写歪过一次：dictationTokens 抹了 en dash，这里没抹，于是
+  // `well–known` 在槽位里是一整个词、在判题时是两个词，测试「同源」当场失败。
+  const runs = /([.,!?;:"()—–]+)|([^.,!?;:"()—–]+)/g
   const nonSpace = /\S+/g
   const out: PracticeWordToken[] = []
   /** 还没归属的句首标点。 */

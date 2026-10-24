@@ -34,7 +34,9 @@ describe("练习页：进入时自动聚焦第一个输入格", () => {
     // 现在两个诉求一起满足：依赖里带上 slots（槽位就绪即跑），再用
     // focusedKeyRef 保证「同一句 + 同一阶段只抢一次」——光标不会被拽回第一格。
     expect(code).toMatch(/const sentenceId = sentence\?\.id \?\? null/)
-    expect(code).toMatch(/sentenceId, status, slots\]\)/)
+    // 依赖在 2026-10-24 扩到了拆句重组的两个状态（见 commit 13b0209），
+    // 这里只锁「slots 必须在依赖里」，不再锁整个数组的字面量。
+    expect(code).toMatch(/\[sentenceId, status, slots[,)\]]/)
     expect(code).toMatch(/focusedKeyRef\.current === key/)
   })
 

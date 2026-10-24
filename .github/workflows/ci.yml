@@ -18,9 +18,13 @@
 
 name: CI
 
+# 发布分支是 Gitee 的 master（见 CLAUDE.md「部署」）。这里保留 main 是为了
+# 万一回切 GitHub 时门禁不断 —— 少写一个分支的代价是「门禁静默失效」，
+# 而这件事已经发生过一次：切到 Gitee 后 CI 只在 main 上跑，master 的红色
+# 单测没人拦，一路合进发布。
 on:
   push:
-    branches: [main]
+    branches: [master, main]
   pull_request:
 
 # 同一分支连续推送时取消仍在跑的旧任务：省额度，也避免旧结果误导判断

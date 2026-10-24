@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react"
 import { createPortal } from "react-dom"
 import { X } from "lucide-react"
-import { INVITE_REGISTER_DAYS, INVITE_REGISTER_INVITER_DAYS } from "@/lib/invite-rules"
+import { INVITE_REGISTER_DAYS } from "@/lib/invite-rules"
 
 /**
  * 「邀请记录」弹窗：普通用户查看邀请了谁、攒了多少天。
@@ -93,8 +93,8 @@ export function InviteRecordsModal({ open, onClose }: { open: boolean; onClose: 
 
           {/* 规则提示（2026-11 起首购只奖励邀请者，被邀请人不再叠送天数） */}
           <p className="text-xs text-muted-foreground leading-relaxed mb-4">
-            好友通过你的链接注册，TA 立得 {INVITE_REGISTER_DAYS} 天体验会员，你得 {INVITE_REGISTER_INVITER_DAYS} 天；
-            TA 首次购买会员，你再得更多天数。
+            好友通过你的链接注册，TA 立得 {INVITE_REGISTER_DAYS} 天体验会员；
+            TA 首次购买会员，你作为邀请人可获得会员天数奖励。
           </p>
 
           {/* 记录列表 */}

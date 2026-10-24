@@ -823,8 +823,65 @@ export function getPlanDescription(plan: string): string {
 //   · 创建成功不等于到账：默认要用户在微信里点「确认收款」（24h 不确认系统
 //     关单退资金），package_info 只在 WAIT_USER_CONFIRM 状态返回。
 
-/** 现金营销场景的 transfer_scene_id（商户平台已报备批准）。 */
+/**
+ * 转账场景（官方「转账场景报备信息字段说明」）：
+ *   · 1000 现金营销 —— 向参与营销活动的用户发放现金奖励；
+ *     报备明细固定两条：活动名称 + 奖励说明；收款感知默认「活动奖励」。
+ *   · 1005 佣金报酬 —— 向劳务提供方（销售、团长、主播）支付佣金/报酬；
+ *     报备明细固定两条：岗位类型 + 报酬说明；收款感知默认「劳务报酬」。
+ *
+ * ⚠️ 我们付的是**推广佣金**，按性质应报 1005；历史实现报的是 1000（错配，
+ * 见 docs/project-audit-2026-10-24.md 的 C9）。为什么不做成写死常量：微信只允许
+ * 用**已报备批准**的场景发起转账，而报备是运营在商户平台提的、有审核周期。
+ * 写死意味着「报备一通过就得发版」，所以这里读 env，报备通过后改一行配置即可：
+ *
+ *   WECHAT_PAY_TRANSFER_SCENE=1005
+ *
+ * 场景是**强绑定**的：免确认授权按场景生效、报备明细按场景校验、用户收款感知
+ * 按场景取默认值。所以在 1000 上给用户做的授权，切到 1005 后会全部作废、需要
+ * 重新授权 —— 切换场景必须在开放授权之前完成。
+ */
 export const TRANSFER_SCENE_CASH_MARKETING = "1000"
+export const TRANSFER_SCENE_COMMISSION = "1005"
+
+/** 当前生效的转账场景。默认 1000 = 生产已报备的那个，避免未报备时误发。 */
+export function transferSceneId(): string {
+  const raw = (process.env.WECHAT_PAY_TRANSFER_SCENE || "").trim()
+  return raw || TRANSFER_SCENE_CASH_MARKETING
+}
+
+/**
+ * 场景报备明细（固定两条，info_type 不可自定义、顺序不可换）。
+ *
+ * 两套字段完全不通用：1000 只认「活动名称/奖励说明」，1005 只认「岗位类型/报酬说明」，
+ * 传错会被微信以「未传入完整且对应的转账场景报备信息」拒绝。
+ */
+export function buildTransferSceneReport(
+  sceneId: string,
+  remark: string
+): { info_type: string; info_content: string }[] {
+  const content = remark.slice(0, 32)
+  if (sceneId === TRANSFER_SCENE_COMMISSION) {
+    return [
+      { info_type: "岗位类型", info_content: "推广合伙人" },
+      { info_type: "报酬说明", info_content: content },
+    ]
+  }
+  return [
+    { info_type: "活动名称", info_content: "TypeNow 推广合伙人" },
+    { info_type: "奖励说明", info_content: content },
+  ]
+}
+
+/**
+ * 用户收款感知：不传则展示场景默认值。
+ *
+ * 显式传是为了让用户看到的收款原因与我们的实际业务一致（1000 只能说「活动奖励」，
+ * 1005 才能说「劳务报酬」）。传了不在该场景白名单里的值会被拒，所以必须跟着场景走。
+ */
+export function transferUserPerception(sceneId: string): string {
+  return sceneId === TRANSFER_SCENE_COMMISSION ? "劳务报酬" : "活动奖励"
+}
 
 /** 回调通知路径：notify_url 不允许携带查询参数，只能靠路径区分业务。 */
 const TRANSFER_NOTIFY_PATH = "/api/wechat/transfer-notify"
@@ -895,26 +952,26 @@ export interface TransferBillQueryResult {
 /**
  * 构建「发起转账」请求体（纯函数，便于单测）。
  *
- * transfer_scene_report_infos 是现金营销（1000）场景的**固定两条**明细：
- * 「活动名称」+「奖励说明」，每条 info_content ≤32 字符，顺序与取值官方写死。
+ * 报备明细与收款感知都由场景派生（见 buildTransferSceneReport / transferUserPerception）：
+ * 1000 = 活动名称 + 奖励说明 /「活动奖励」；1005 = 岗位类型 + 报酬说明 /「劳务报酬」。
+ * 每条 info_content ≤32 字符。
+ *
  * 不传 user_name（收款人实名）：≥2000 元才强制，当前单笔上限远低于此；
  * 不传也意味着拿不到 API 电子回单（回单去商户平台手动下载）。
  */
 export function buildTransferBillBody(params: CreateTransferBillParams): Record<string, unknown> {
+  const sceneId = transferSceneId()
   const remark = params.remark.slice(0, 32)
   return {
     appid: params.appId,
     out_bill_no: params.outBillNo,
-    transfer_scene_id: TRANSFER_SCENE_CASH_MARKETING,
+    transfer_scene_id: sceneId,
     openid: params.openid,
     transfer_amount: params.amount,
     transfer_remark: remark,
     notify_url: params.notifyUrl,
-    user_recv_perception: "活动奖励",
-    transfer_scene_report_infos: [
-      { info_type: "活动名称", info_content: "TypeNow 推广合伙人" },
-      { info_type: "奖励说明", info_content: remark },
-    ],
+    user_recv_perception: transferUserPerception(sceneId),
+    transfer_scene_report_infos: buildTransferSceneReport(sceneId, remark),
   }
 }
 
@@ -992,4 +1049,218 @@ export async function cancelTransferBill(
   const urlPath = `/v3/fund-app/mch-transfer/transfer-bills/out-bill-no/${encodeURIComponent(outBillNo)}/cancel`
   const result = await wechatPayRequest("POST", urlPath)
   return { state: String(result.state ?? "") }
+}
+
+// ── 免确认收款授权（用户授权后转账，无需逐笔确认）──────────────────────────
+//
+// 拆单的前提就是这一套能力：一笔 ¥344.5 拆成 2 笔，如果每笔都要用户点确认，
+// 拆单等于把体验做坏。用户授权一次（长期有效）后，转账走
+// `/transfer-bills/transfer`，微信直接打款、不再返回 WAIT_USER_CONFIRM。
+//
+// 三条容易踩的坑：
+//   ① **授权按 transfer_scene_id 绑定**。在 1000 上拿到的授权，切到 1005 后作废，
+//      必须重新授权 —— 所以切换场景要在开放授权之前完成。
+//   ② 同一微信号在同一场景下，WAIT_USER_CONFIRM + TAKING_EFFECT 的授权单最多 5 个；
+//      一个用户账号应只保留一个生效中的授权，重复申请要复用而不是新建。
+//   ③ `/transfer-bills/transfer` **没有 notify_url 参数**，也就是没有转账回调，
+//      结果只能靠查单（`queryTransferBill` 通用）收口。
+
+/**
+ * 授权结果通知地址。
+ *
+ * 微信要求 HTTPS、公网可达、无查询参数；与转账回调一样从支付回调地址派生，
+ * 保证换域名时只改一处。
+ */
+export function transferAuthNotifyUrl(): string {
+  const override = process.env.WECHAT_PAY_AUTH_NOTIFY_URL
+  if (override) return override
+  const base = process.env.WECHAT_PAY_NOTIFY_URL || ""
+  if (!base) return ""
+  try {
+    return new URL("/api/wechat/auth-notify", base).toString()
+  } catch {
+    return ""
+  }
+}
+
+/**
+ * 生成商户侧授权单号。
+ *
+ * 规则与 out_bill_no 相同：≤32 位、**只含数字与大小写字母**。用 AU + 时间戳 base36
+ * + 随机串，保证同一毫秒内碰撞概率可忽略，且人眼能读出申请时间。
+ */
+export function newTransferAuthNo(): string {
+  const ts = Date.now().toString(36).toUpperCase()
+  const rand = randomUUID().replace(/-/g, "").substring(0, 8).toUpperCase()
+  return `AU${ts}${rand}`
+}
+
+export interface CreateTransferAuthParams {
+  appId: string
+  outAuthorizationNo: string
+  openid: string
+  /** 授权详情里展示的"开通账号"，≤32 字符，不能带表情 */
+  userDisplayName: string
+  notifyUrl: string
+}
+
+export interface TransferAuthResult {
+  outAuthorizationNo: string
+  /** 固定返回 WAIT_USER_CONFIRM；用户授权后由回调/查单变成 TAKING_EFFECT */
+  state: string
+  /** 拉起微信授权页的 package，仅待确认状态有效 */
+  packageInfo: string | null
+  createTime: string
+}
+
+/** 构建「发起免确认收款授权」请求体（纯函数，便于单测）。 */
+export function buildTransferAuthBody(params: CreateTransferAuthParams): Record<string, unknown> {
+  return {
+    out_authorization_no: params.outAuthorizationNo,
+    appid: params.appId,
+    openid: params.openid,
+    transfer_scene_id: transferSceneId(),
+    user_display_name: params.userDisplayName.slice(0, 32),
+    // 用户收款感知必须与场景匹配（1000→活动奖励、1005→劳务报酬），传错会被拒
+    user_recv_perception: transferUserPerception(transferSceneId()),
+    authorization_notify_url: params.notifyUrl,
+  }
+}
+
+/**
+ * 发起免确认收款授权申请。
+ *
+ * 返回 2xx 只表示**受理**，用户还得在微信里点一次授权；结果通过
+ * `authorization_notify_url` 回调或 `queryTransferAuthorization` 查单收口。
+ */
+export async function createTransferAuthorization(
+  params: CreateTransferAuthParams
+): Promise<TransferAuthResult> {
+  if (!isWeChatPayConfigured()) {
+    throw new WechatPayError("微信支付未配置", "not_sent")
+  }
+
+  const urlPath = "/v3/fund-app/mch-transfer/user-confirm-authorization"
+  const result = await wechatPayRequest("POST", urlPath, buildTransferAuthBody(params))
+
+  return {
+    outAuthorizationNo: String(result.out_authorization_no ?? params.outAuthorizationNo),
+    state: String(result.state ?? ""),
+    packageInfo: typeof result.package_info === "string" ? result.package_info : null,
+    createTime: String(result.create_time ?? ""),
+  }
+}
+
+export interface TransferAuthQueryResult {
+  outAuthorizationNo: string
+  /** 微信侧授权单号，TAKING_EFFECT 时才有 */
+  authorizationId: string | null
+  /** WAIT_USER_CONFIRM / TAKING_EFFECT / CLOSED */
+  state: string
+  /** 授权绑定的场景，必须与当前场景一致才能用于转账 */
+  sceneId: string | null
+  closeReason: string | null
+  authorizeTime: string | null
+}
+
+/**
+ * 按商户单号查授权结果。
+ *
+ * 授权单不存在时微信返回 404 NOT_FOUND（例如用户超期未确认且超过 30 天保留期），
+ * 这种情况按"没有授权"处理即可，不是错误。
+ */
+export async function queryTransferAuthorization(
+  outAuthorizationNo: string
+): Promise<TransferAuthQueryResult | null> {
+  if (!isWeChatPayConfigured()) {
+    throw new WechatPayError("微信支付未配置", "not_sent")
+  }
+
+  const urlPath = `/v3/fund-app/mch-transfer/user-confirm-authorization/out-authorization-no/${encodeURIComponent(outAuthorizationNo)}`
+  let result: Record<string, unknown>
+  try {
+    result = await wechatPayRequest("GET", urlPath)
+  } catch (e) {
+    if (e instanceof WechatPayError && e.status === 404) return null
+    throw e
+  }
+
+  const closeInfo = (result.close_info ?? null) as Record<string, unknown> | null
+  return {
+    outAuthorizationNo: String(result.out_authorization_no ?? outAuthorizationNo),
+    authorizationId: typeof result.authorization_id === "string" ? result.authorization_id : null,
+    state: String(result.state ?? ""),
+    sceneId: typeof result.transfer_scene_id === "string" ? result.transfer_scene_id : null,
+    closeReason: closeInfo && typeof closeInfo.close_reason === "string" ? closeInfo.close_reason : null,
+    authorizeTime: typeof result.authorize_time === "string" ? result.authorize_time : null,
+  }
+}
+
+export interface AuthorizedTransferParams {
+  appId: string
+  outBillNo: string
+  /** 微信侧授权单号（优先）*/
+  authorizationId?: string | null
+  /** 商户侧授权单号（与 authorizationId 二选一）*/
+  outAuthorizationNo?: string | null
+  amount: number
+  remark: string
+}
+
+/**
+ * 构建「用户授权后转账」请求体（纯函数，便于单测）。
+ *
+ * 与 `buildTransferBillBody` 的区别：**没有 openid、没有 notify_url**，改传授权单号
+ * —— 收款人由授权决定，结果也没有回调，只能查单。
+ */
+export function buildAuthorizedTransferBody(
+  params: AuthorizedTransferParams
+): Record<string, unknown> {
+  const sceneId = transferSceneId()
+  const remark = params.remark.slice(0, 32)
+  const body: Record<string, unknown> = {
+    appid: params.appId,
+    out_bill_no: params.outBillNo,
+    transfer_scene_id: sceneId,
+    transfer_amount: params.amount,
+    transfer_remark: remark,
+    user_recv_perception: transferUserPerception(sceneId),
+    transfer_scene_report_infos: buildTransferSceneReport(sceneId, remark),
+  }
+  if (params.authorizationId) body.authorization_id = params.authorizationId
+  else if (params.outAuthorizationNo) body.out_authorization_no = params.outAuthorizationNo
+  return body
+}
+
+/**
+ * 用户授权后转账（免确认，静默到账）。
+ *
+ * ⚠️ 与「发起转账」的错误语义完全一致，调用方必须复用同一套判定：
+ *   · 2xx + state=SUCCESS → 到账；
+ *   · ACCEPTED/PROCESSING/TRANSFERING → 非终态，查单收口；
+ *   · ALREADY_EXISTS → 单号已存在，**绝不能换号重发**，先查单。
+ *
+ * 返回结构复用 TransferBillResult（没有 package_info：这个接口不需要用户确认）。
+ */
+export async function createAuthorizedTransfer(
+  params: AuthorizedTransferParams
+): Promise<TransferBillResult> {
+  if (!isWeChatPayConfigured()) {
+    throw new WechatPayError("微信支付未配置", "not_sent")
+  }
+  if (!params.authorizationId && !params.outAuthorizationNo) {
+    // 没有授权单号时微信必然拒绝，且属于"参数根本没发对"，标 not_sent 更准确
+    throw new WechatPayError("缺少免确认授权单号", "not_sent")
+  }
+
+  const urlPath = "/v3/fund-app/mch-transfer/transfer-bills/transfer"
+  const result = await wechatPayRequest("POST", urlPath, buildAuthorizedTransferBody(params))
+
+  return {
+    outBillNo: String(result.out_bill_no ?? params.outBillNo),
+    transferBillNo: String(result.transfer_bill_no ?? ""),
+    state: String(result.state ?? ""),
+    packageInfo: null,
+    createTime: String(result.create_time ?? ""),
+  }
 }

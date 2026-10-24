@@ -4,7 +4,7 @@ import { trialGrantFields } from "@/lib/trial"
 import { users } from "@/lib/db/schema"
 import { eq } from "drizzle-orm"
 import { createSession, COOKIE_NAME, DEV_SESSION_PREFIX } from "@/lib/auth/session"
-import { getSceneLogin } from "@/lib/wechat"
+import { consumeSceneLogin, verifyScenePoller } from "@/lib/wechat"
 import {
   mergeSignupSource,
   parseSignupSource,
@@ -30,11 +30,34 @@ export async function GET(request: NextRequest) {
   // 若在生产生效，匿名请求带上该值即可直接获得登录会话（且被授予 Pro）。
   const devScene = request.nextUrl.searchParams.get("dev_scene")
   if (process.env.NODE_ENV === "development" && devScene && devScene === scene) {
+    consumeSceneLogin(scene)
     return handleDevMode(scene)
   }
 
+  /**
+   * 第二个因子：pollerToken。
+   *
+   * scene **就是二维码的内容**，谁扫都能拿到。如果换会话只看 scene，
+   * 「攻击者生成码 → 骗受害者扫 → 攻击者用自己的浏览器轮询」就能拿到受害者会话。
+   * pollerToken 只在请求二维码那个浏览器的 HttpOnly cookie 里，不进二维码、
+   * 不进响应体，所以攻击者拿不到。
+   *
+   * 不匹配时**不区分**「scene 不存在」与「token 不对」，统一按过期处理：
+   * 给攻击者一个可区分的错误码，等于告诉他 scene 猜对了。
+   */
+  const pollerToken = request.cookies.get("wechat_oa_poller")?.value
+  if (!verifyScenePoller(scene, pollerToken)) {
+    const response = NextResponse.json({ error: "no_scene" }, { status: 400 })
+    response.cookies.set("wechat_oa_scene", "", { maxAge: 0, path: "/" })
+    response.cookies.set("wechat_oa_poller", "", { maxAge: 0, path: "/" })
+    return response
+  }
+
   // Check if this scene has been claimed
-  const sceneData = getSceneLogin(scene)
+  //
+  // 用 consume 而不是 get：本接口被前端每 2 秒轮询，用 get 会**每次轮询都建一个
+  // 新会话**（30 天有效），既膨胀 sessions 表，也让「重新登录」无法踢掉旧设备。
+  const sceneData = consumeSceneLogin(scene)
 
   if (!sceneData) {
     return NextResponse.json({ success: false })
@@ -142,8 +165,9 @@ export async function GET(request: NextRequest) {
     needsBind,
   })
 
-  // Clean up scene cookie
+  // Clean up both cookies
   response.cookies.set("wechat_oa_scene", "", { maxAge: 0, path: "/" })
+  response.cookies.set("wechat_oa_poller", "", { maxAge: 0, path: "/" })
 
   return response
 }
@@ -159,6 +183,7 @@ async function handleDevMode(scene: string): Promise<NextResponse> {
   })
 
   response.cookies.set("wechat_oa_scene", "", { maxAge: 0, path: "/" })
+  response.cookies.set("wechat_oa_poller", "", { maxAge: 0, path: "/" })
 
   if (db) {
     const devOpenid = "dev_oa_user"

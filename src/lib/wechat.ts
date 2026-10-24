@@ -535,6 +535,56 @@ export function getSceneLogin(scene: string): SceneData | null {
   return data
 }
 
+/**
+ * 取出并**立刻销毁**场景登录态（一次性消费）。
+ *
+ * 为什么必须是 consume 而不是 get：`oa-check` 是被前端每 2 秒轮询的，
+ * 用 get 的话，scene 有效期内**每一次轮询都会 createSession 一次** ——
+ * 一次扫码登录留下几十上百个 30 天有效会话，等于把「重新登录踢掉旧设备」
+ * 这件事废掉了。改成原子消费后，只有第一个拿到数据的请求能建会话。
+ *
+ * 同步 get+delete，所以并发轮询里只有一个能拿到非 null（Node 单线程，
+ * 这里没有 await，不存在交错窗口）。
+ */
+export function consumeSceneLogin(scene: string): SceneData | null {
+  const data = getSceneLogin(scene)
+  if (data) {
+    sceneStore.delete(scene)
+    pollerStore.delete(scene)
+  }
+  return data
+}
+
+// ─── 扫码登录的第二个因子（pollerToken）──────────────────────────────────────
+//
+// 背景：换取会话的唯一秘密原本就是 `scene`，而 `scene` **就是二维码的内容**
+// （并且还在 /api/auth/wechat/oa-qrcode 的响应体里明文返回）。服务端没有把
+// 「请求二维码的浏览器」和「轮询换会话的浏览器」绑定起来，于是：
+//   攻击者取一张自己的码 → 投喂受害者扫码 → 用自己的 cookie 轮询 → 拿到受害者会话。
+//
+// 修法：请求二维码时同时下发两个秘密 —— scene（进二维码，扫码者携带）与
+// pollerToken（只进 HttpOnly cookie，**不**进二维码、**不**进响应体），
+// 服务端把两者绑定；`oa-check` 必须两个都匹配才继续。这样"别人扫了我的码"
+// 也换不到会话，因为他还需要我浏览器里的那个 cookie。
+
+const pollerStore = new Map<string, { token: string; createdAt: number }>()
+
+export function bindScenePoller(scene: string, token: string): void {
+  pollerStore.set(scene, { token, createdAt: Date.now() })
+}
+
+export function verifyScenePoller(scene: string, token: string | undefined): boolean {
+  if (!token) return false
+  const rec = pollerStore.get(scene)
+  if (!rec) return false
+  if (Date.now() - rec.createdAt > SCENE_TTL_MS) {
+    pollerStore.delete(scene)
+    return false
+  }
+  return rec.token === token
+}
+
+
 // ─── WeChat OA message encryption helpers ──────────────────────────────────────
 
 function pkcs7Pad(buf: Buffer, blockSize = 32): Buffer {

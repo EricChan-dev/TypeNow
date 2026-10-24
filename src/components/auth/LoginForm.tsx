@@ -75,6 +75,38 @@ function FormControl({
   )
 }
 
+/**
+ * 年龄与监护人声明（必勾）。
+ *
+ * 复用 `.form-control` 那套样式（与上面那个装饰性的协议勾选框同款），
+ * 但语义完全不同：这一条**拦截提交**。理由见 LoginForm 里 guardianOk 的注释。
+ */
+function GuardianControl({
+  checked,
+  onToggle,
+}: {
+  checked: boolean
+  onToggle: () => void
+}) {
+  return (
+    <div className={checked ? "form-control on" : "form-control"}>
+      <button
+        type="button"
+        role="checkbox"
+        aria-checked={checked}
+        aria-label="我已年满 18 周岁，且为该账号使用者的监护人"
+        onClick={onToggle}
+      >
+        <Check aria-hidden />
+      </button>
+      <span>
+        我已年满 18 周岁，且为该账号使用者的监护人
+        <small>中小学生请在监护人知情并同意后使用，账号由监护人注册与管理。</small>
+      </span>
+    </div>
+  )
+}
+
 const ERROR_MESSAGES: Record<string, string> = {
   invalid_callback: "微信回调参数错误，请重试",
   csrf_mismatch: "安全验证失败，请刷新页面重试",
@@ -145,6 +177,19 @@ export function LoginForm({
   const [loading, setLoading] = useState(false)
   // 协议勾选框：纯展示，不参与登录校验（见 FormControl 的注释）
   const [agreed, setAgreed] = useState(false)
+  /**
+   * 监护人声明：**必须勾选才能登录**（2026-10-24）。
+   *
+   * 与上面那个装饰性勾选框是两件不同的事，别合并：
+   *   · 上面那个是「我已阅读并同意用户协议 / 隐私政策」的告知确认，按用户决策
+   *     不拦截登录（只做告知）；
+   *   · 这个是**年龄与监护关系的声明**。产品里有 194 门中小学同步课，实际用户
+   *     包含未成年人；《个人信息保护法》第 31 条要求处理不满 14 周岁儿童信息
+   *     取得监护人**单独同意**。没有年龄门时，唯一能做到的最小合规动作就是
+   *     让账号持有人声明自己是成年监护人，并把这个声明留痕。
+   * 不勾选就不让提交，是这条声明唯一的实际意义 —— 可勾可不勾等于没有声明。
+   */
+  const [guardianOk, setGuardianOk] = useState(false)
   // 联系我们弹窗（客服二维码）。此前那句「请联系客服」是指向 /privacy#contact 的
   // 死链 —— 隐私政策第 9 节并没有 id="contact"，点了只会停在政策页顶部。
   const [contactOpen, setContactOpen] = useState(false)
@@ -225,6 +270,13 @@ export function LoginForm({
       toast.error("请输入手机号和验证码")
       return
     }
+    if (!guardianOk) {
+      // 绑定手机号不是注册行为（账号已存在），不重复要求声明。
+      if (!bindMode) {
+        toast.error("请先勾选下方的年龄与监护人声明")
+        return
+      }
+    }
 
     setLoading(true)
     try {
@@ -237,7 +289,12 @@ export function LoginForm({
       const res = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone: trimmedPhone, code: trimmedCode }),
+        body: JSON.stringify({
+          phone: trimmedPhone,
+          code: trimmedCode,
+          // 服务端据此在新建账号时留痕（见 api/auth/verify-code）。
+          guardianDeclared: guardianOk,
+        }),
       })
 
       const data = await res.json()
@@ -414,7 +471,8 @@ export function LoginForm({
               type="button"
               className="login"
               onClick={handleLogin}
-              disabled={loading}
+              // 未勾选监护人声明时禁用：这是声明唯一能生效的方式。
+              disabled={loading || (!bindMode && !guardianOk)}
             >
               {loading && (
                 <Loader2
@@ -429,6 +487,9 @@ export function LoginForm({
  {/* .form-control 是 .content 的直接子元素、.form 的兄弟
               （已用 HTML 解析器核验祖先链，不是靠看缩进）。 */}
           <FormControl agreed={agreed} onToggle={() => setAgreed((v) => !v)} />
+          {!bindMode && (
+            <GuardianControl checked={guardianOk} onToggle={() => setGuardianOk((v) => !v)} />
+          )}
         </div>
 
         {/* ── WeChat (微信登录) ──

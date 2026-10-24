@@ -36,7 +36,14 @@ interface DashboardData {
   /** @deprecated 冷静期已取消，新佣金恒为 0；仅为历史数据保留 */
   cooling: number
   hasWechat: boolean
-  limits?: { maxFen: number; remainingTodayFen: number } | null
+  limits?: {
+    maxFen: number
+    remainingTodayFen: number
+    /** 额度被哪道闸口收窄：单笔上限 / 自己的今日额度 / 平台今日出款额度 */
+    limitedBy?: "single" | "user_daily" | "merchant_daily"
+  } | null
+  /** 是否已开通「免确认收款」（开通后提现不再逐笔确认） */
+  autoReceive?: boolean
   redeem?: { days: number; fenPerDay: number } | null
   pendingConfirm?: { amount: number } | null
 }
@@ -68,6 +75,7 @@ export default function WithdrawClient() {
   // 用户手改过就绝不覆盖（否则填到一半的金额被刷掉，比不预填更糟）。
   const autoAmountRef = useRef("")
   const [confirming, setConfirming] = useState(false)
+  const [authorizing, setAuthorizing] = useState(false)
   const [redeeming, setRedeeming] = useState(false)
   // 记录里展开看打款详情的那一条（微信转账单号 / 到账时间 / 人工核对）
   const [openWithdrawal, setOpenWithdrawal] = useState<string | null>(null)
@@ -135,6 +143,15 @@ export default function WithdrawClient() {
         toast.info(d.message || "提现已提交，平台审核后当日转账到微信零钱")
       } else {
         toast.success(d.message || `提现已提交 ${fmt(d.amount ?? 0)}，当日发起转账`)
+      }
+      // 拆单必须当场说清：不提这一句，用户到账后看到"两笔"会以为被拆了钱，
+      // 未开通自动到账时还得在微信里点 N 次确认 —— 那更要提前告知。
+      if (d.split?.count > 1) {
+        toast.info(
+          d.needsAuth
+            ? `本次分 ${d.split.count} 笔发放，需在微信内确认 ${d.split.count} 次收款；开通自动到账后可一次静默到账`
+            : `本次分 ${d.split.count} 笔发放，均已提交`,
+        )
       }
       // 提交会同时改动两处数据，两个接口都得重新拉：
       //   dashboard   —— 可提现余额（佣金行被占用后归零）
@@ -211,6 +228,71 @@ export default function WithdrawClient() {
   }
 
   /**
+   * 开通「免确认收款」：在微信里点一次授权，之后提现静默到账、不再逐笔确认。
+   *
+   * 为什么单独一步、而不是在提交提现时顺手拉起：授权是**长期状态**（一直有效，
+   * 直到用户或我们在微信里解除），用户有权先知道自己在授权什么。这一步不动钱。
+   *
+   * 注意：拆单后没有这个授权，一笔 ¥344.5 的提现要用户点 2 次确认 —— 所以开通后
+   * "分几笔到账都是静默的"，这才是「只操作一次」的关键。
+   */
+  async function handleAuthorize() {
+    if (!/MicroMessenger/i.test(navigator.userAgent)) {
+      toast.info("请在微信内打开本页开通自动到账")
+      return
+    }
+    setAuthorizing(true)
+    try {
+      const res = await fetch("/api/partner/withdraw/authorize", { method: "POST" })
+      const payload = await res.json()
+      if (!res.ok) throw new Error(payload.error || "开通失败")
+      if (payload.alreadyAuthorized) {
+        toast.success("自动到账已开通")
+        const refreshed = await fetch("/api/partner/dashboard").then((r) => r.json())
+        applyDashboard(refreshed)
+        return
+      }
+      if (!payload.packageInfo) throw new Error("微信未返回授权参数，请稍后重试")
+
+      const refresh = () =>
+        fetch("/api/partner/dashboard")
+          .then((r) => r.json())
+          .then(applyDashboard)
+          .catch(() => {})
+
+      const invoke = () => {
+        const bridge = (window as Window & { WeixinJSBridge?: { invoke: (name: string, args: Record<string, string>, cb: (result: { err_msg?: string }) => void) => void } }).WeixinJSBridge
+        if (!bridge) {
+          toast.info("请在微信内重新打开本页后开通")
+          return
+        }
+        // 与确认收款是同一个 JSAPI 方法，只是 package 来自「免确认授权」申请
+        bridge.invoke("requestMerchantTransfer", {
+          mchId: payload.mchId,
+          appId: payload.appId,
+          package: payload.packageInfo,
+        }, (result) => {
+          if (result.err_msg === "requestMerchantTransfer:ok") {
+            toast.success("授权已提交，通过后自动生效")
+          } else if (result.err_msg === "requestMerchantTransfer:cancel") {
+            toast.info("已取消授权，提现时会逐笔确认收款")
+          } else {
+            toast.info(`授权未完成：${result.err_msg || "请稍后重试"}`)
+          }
+          // 最终状态以微信回调落库为准，这里先刷一次尽快反映
+          refresh()
+        })
+      }
+      if ((window as Window & { WeixinJSBridge?: unknown }).WeixinJSBridge) invoke()
+      else document.addEventListener("WeixinJSBridgeReady", invoke, { once: true })
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "开通失败")
+    } finally {
+      setAuthorizing(false)
+    }
+  }
+
+  /**
    * 用佣金兑换会员时长（不发钱、只加天数）。
    *
    * 这是提现之外的第二个出口：额度不够、或者用户更想要会员时用它。
@@ -251,18 +333,23 @@ export default function WithdrawClient() {
   /**
    * 本次最多能提多少：三个上限取最小。
    *   · 抵扣欠款后的应付额（服务端口径）
-   *   · 单笔上限（个体工商户默认 200 元）
-   *   · 今日剩余额度（单日默认 200 元）
+   *   · 单笔上限（微信通道固定 ¥200，**无提额途径**）
+   *   · 今日剩余额度（单日 ¥2,000/人，且受平台当日总额度约束）
    * 这只是展示值，真正的选取由服务端按佣金行做，前端不参与资金判断。
    */
   const maxThisTime = Math.max(
     0,
-    Math.min(
-      progress.payableFen,
-      data.limits?.maxFen ?? progress.payableFen,
-      data.limits?.remainingTodayFen ?? progress.payableFen,
-    ),
+    Math.min(progress.payableFen, data.limits?.remainingTodayFen ?? progress.payableFen),
   )
+
+  /**
+   * 本次会拆成几笔：单笔上限 ¥200 是微信通道的硬约束，超过就要拆。
+   * 必须在用户点之前就告诉他会分几笔到账 —— 到账后看到"两笔"才不慌。
+   */
+  const perBillMaxFen = data.limits?.maxFen ?? 0
+  const filledFen = Math.round((Number(withdrawAmount) || 0) * 100)
+  const billCount =
+    perBillMaxFen > 0 && filledFen > perBillMaxFen ? Math.ceil(filledFen / perBillMaxFen) : 1
   // 输入框「全部」按钮要填的值；不足微信单笔最低（¥0.10）时为空
   const allAmountText = maxThisTime >= WITHDRAW_MIN_FEN ? (maxThisTime / 100).toFixed(2) : ""
 
@@ -299,6 +386,33 @@ export default function WithdrawClient() {
             </button>
           </div>
           <p className="mt-1 text-amber-200/70">请在微信内打开本页完成确认；微信回调/查单确认后才会显示已到账。</p>
+        </div>
+      )}
+
+      {/*
+        「自动到账」入口：拆单后没有这个授权，一笔 ¥344.5 要用户点 2 次确认收款。
+        放在这里而不是藏进提现按钮里 —— 它是长期授权，用户得知道自己在授权什么。
+      */}
+      {!data.autoReceive && (
+        <div className="bg-muted/40 border border-border rounded-xl p-3 text-xs leading-relaxed">
+          <div className="flex items-center justify-between gap-3">
+            <span>
+              <b className="text-foreground">开通自动到账</b>
+              <span className="text-muted-foreground">：授权一次，之后提现不再逐笔确认收款</span>
+            </span>
+            <button
+              type="button"
+              onClick={handleAuthorize}
+              disabled={authorizing || !data.hasWechat}
+              className="shrink-0 rounded-lg bg-foreground text-background px-3 py-1.5 font-medium disabled:opacity-40"
+            >
+              {authorizing ? "处理中…" : "开通"}
+            </button>
+          </div>
+          <p className="mt-1 text-muted-foreground/70">
+            单笔到账上限 {fmt(data.limits?.maxFen ?? 0)} 由微信固定，超过会分多笔发放；
+            未开通时需要你在微信里逐笔确认收款。
+          </p>
         </div>
       )}
 
@@ -381,9 +495,26 @@ export default function WithdrawClient() {
             {withdrawing ? "处理中" : "提现"}
           </button>
         </div>
+        {billCount > 1 && (
+          <p className="text-xs text-sky-400/90">
+            本次将分 {billCount} 笔发放（单笔到账上限 {fmt(perBillMaxFen)}，微信通道固定）——
+            {data.autoReceive ? "已开通自动到账，无需你逐笔确认。" : "未开通自动到账，需要在微信里逐笔确认收款。"}
+          </p>
+        )}
         <p className="text-xs text-muted-foreground/70">
           提现零门槛，不要求攒到固定金额（仅微信单笔转账最低 {fmt(WITHDRAW_MIN_FEN)}）；佣金按整笔占用、不能拆开提，余额不足一笔时请直接点「全部」。额度内自动审核、当日发起转账，到账以微信收款确认为准（单笔上限 {fmt(data.limits?.maxFen ?? 0)}、今日剩余 {fmt(data.limits?.remainingTodayFen ?? 0)}）。
         </p>
+        {/*
+          额度见底有两种原因，必须分开说：用户自己的额度用完了（等明天），
+          还是平台当天的出款总额度撞了微信的上限（也不是他的问题）。
+          混成一句「今日额度已用完」会让人以为是自己被限制了。
+        */}
+        {data.limits?.limitedBy === "merchant_daily" && (
+          <div className="bg-amber-500/10 border border-amber-500/20 rounded-xl p-3 text-xs text-amber-400 leading-relaxed">
+            平台今日的出款额度已用完（微信「商家转账」对单日总额度有限制）。
+            你的佣金仍然有效、不会失效，明天即可继续提取。
+          </div>
+        )}
         {/* 第二个出口：不发钱、只加会员天数。额度不够或更想要会员时用它 */}
         {data.redeem && data.redeem.days > 0 && (
           <button

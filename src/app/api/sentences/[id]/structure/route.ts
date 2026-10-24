@@ -2,11 +2,11 @@ import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
 import { courses, lessons, sentences } from "@/lib/db/schema"
 import { and, eq } from "drizzle-orm"
-import { getSession } from "@/lib/auth/session"
 import { aliveCourse, aliveLesson, aliveSentence } from "@/lib/soft-delete"
 import { buildStructurePrompt, validateStructure } from "@/lib/lesson-fill"
 import { dictationTokens } from "@/lib/dictation-tokens"
 import { llmCall } from "@/lib/llm"
+import { withAiQuota } from "@/lib/ai-quota"
 import type { SentenceComponent } from "@/types"
 
 /** 模块级 db 可空（未配置 DB 时为 null）；POST 里的判空收窄后传给下面各助手。 */
@@ -28,10 +28,12 @@ type StructureDb = NonNullable<typeof db>
  * （纯标点/空句）→ 写空数组 [] 标记「已处理」，读侧对空数组同样渲染空态，
  * 但不再反复重试。
  */
-export async function POST(_: Request, { params }: { params: Promise<{ id: string }> }) {
+async function handlePost(
+  _: Request,
+  { params }: { params: Promise<{ id: string }> },
+  session: { userId: string },
+) {
   try {
-    const session = await getSession()
-    if (!session) return NextResponse.json({ error: "请先登录" }, { status: 401 })
     if (!db) return NextResponse.json({ error: "DB not configured" }, { status: 500 })
 
     const { id } = await params
@@ -62,6 +64,13 @@ export async function POST(_: Request, { params }: { params: Promise<{ id: strin
     return NextResponse.json({ error: "server_error" }, { status: 500 })
   }
 }
+
+/**
+ * 登录 + 配额在包装器里做（见 lib/ai-quota）。
+ * 这个接口会调模型，且可以按句子 id 逐条触发 —— 不设额度就等于开放了一台
+ * 「免费批量补数机器人」（人工跑同样的量要 11 小时 / ¥500–850）。
+ */
+export const POST = withAiQuota<{ id: string }>("sentence-structure", handlePost)
 
 type StructureRow = {
   id: string

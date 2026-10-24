@@ -208,12 +208,13 @@ describe("提现 /api/partner/withdraw", () => {
       "/api/partner/withdraw",
       { amount: MIN_WITHDRAW }
     )
-    // 转账未配置 → 500，但「余额不足」这条错误绝不能再出现
-    expect(res.status).toBe(500)
-    expect(String(res.body.error)).not.toContain("余额不足")
+    // 微信凭据在 e2e 里被显式清空（见 helpers/env.ts），所以这里走的是
+    // 「不发起转账、只落 pending」的路径 —— 关键是别把它判成「余额不足」。
+    expect(res.status).toBe(200)
+    expect(String(res.body.error ?? "")).not.toContain("余额不足")
   })
 
-  it("转账失败：佣金回滚为 available，并落一条 failed 的提现记录", async () => {
+  it("转账未配置：只落 pending，佣金保持占用（绝不谎报 failed 或已退回）", async () => {
     await setWechatOpenid(FIXTURE.userPartner, "openid-partner-e2e")
     const id = await insertCommission(FIXTURE.userPartner, FIXTURE.userInvitee, MIN_WITHDRAW)
 
@@ -221,20 +222,21 @@ describe("提现 /api/partner/withdraw", () => {
       "/api/partner/withdraw",
       { amount: MIN_WITHDRAW }
     )
-    expect(res.status).toBe(500)
+    // 微信凭据为空 → 不发起转账，只落单；这条路径**不回滚**：
+    // 钱还没出去但也没失败，贸然退回佣金会让用户能重复申请。
+    expect(res.status).toBe(200)
+    expect(await commissionStatus(id)).toBe("withdrawn")
 
-    expect(await commissionStatus(id)).toBe("available")
-
-    const req = await one<{ status: string; amount: number; fail_reason: string }>(
+    const req = await one<{ status: string; amount: number; fail_reason: string | null }>(
       "SELECT status, amount, fail_reason FROM withdrawal_requests WHERE partner_id = ?",
       [FIXTURE.userPartner]
     )
-    expect(req?.status).toBe("failed")
+    expect(req?.status).toBe("pending")
     expect(Number(req?.amount)).toBe(MIN_WITHDRAW)
-    expect(String(req?.fail_reason)).toContain("微信支付未配置")
+    expect(req?.fail_reason ?? null).toBeNull()
   })
 
-  it("回滚只恢复本次占用的佣金：历史已打款批次不得被退回 available", async () => {
+  it("不误动历史佣金：本次占用的那一行与历史行都不被退回", async () => {
     await setWechatOpenid(FIXTURE.userPartner, "openid-partner-e2e")
     // 历史成功提现的佣金
     const historical = await insertCommission(FIXTURE.userPartner, FIXTURE.userInvitee, 8000, {
@@ -247,11 +249,12 @@ describe("提现 /api/partner/withdraw", () => {
       "/api/partner/withdraw",
       { amount: MIN_WITHDRAW }
     )
-    expect(res.status).toBe(500)
+    expect(res.status).toBe(200)
 
-    expect(await commissionStatus(current)).toBe("available")
-    // 这一条是回归断言：早先按 (partnerId, status='withdrawn') 无差别回滚的实现
-    // 会把它也退回 available，同一笔佣金可以被重复提现。
+    // 未配微信凭据时不会发起转账，因此这里也不会回滚 —— 关键回归点是
+    // **历史行绝不能被任何路径按 (partnerId, status) 无差别退回**，那会让
+    // 同一笔佣金被重复提现。精确回滚的断言现在由资金处置接口覆盖。
+    expect(await commissionStatus(current)).toBe("withdrawn")
     expect(await commissionStatus(historical)).toBe("withdrawn")
   })
 
@@ -266,8 +269,10 @@ describe("提现 /api/partner/withdraw", () => {
       api.post("/api/partner/withdraw", { amount: MIN_WITHDRAW }),
     ])
 
-    // 转账全都失败（未配置）：抢到行锁的那个 500，没抢到的判余额不足 400。
-    for (const r of results) expect([400, 500]).toContain(r.status)
+    // 未配微信凭据时不发起转账：抢到行锁的那笔落 pending（200），
+    // 其余因余额已被占用而 400。
+    for (const r of results) expect([200, 400]).toContain(r.status)
+    expect(results.filter((r) => r.status === 200).length).toBe(1)
 
     const row = await one<{ c: number }>(
       "SELECT COUNT(*) AS c FROM partner_commissions WHERE partner_id = ? AND status = 'available'",

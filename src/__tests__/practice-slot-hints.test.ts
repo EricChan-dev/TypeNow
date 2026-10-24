@@ -90,11 +90,15 @@ describe("splitPracticeWords：切分与 dictationTokens 同源", () => {
     expect(tokens[0].suffix).toBe("—")
   })
 
-  it("en dash / 省略号 / 撇号留在词里，不产生标点提示", () => {
+  it("en dash / 省略号当标点拆开，撇号留在词里", () => {
+    // 2026-10-24 改口径（与 dictationTokens 同步）：U+2013 与 U+2026 键盘打不出来，
+    // 留在词里等于要求用户输入一个打不出的字符。现在 en dash 当分隔符、省略号
+    // 归成 "..." 再被抹掉，两者都只作为后缀提示出现。
     expect(splitPracticeWords("well–known")).toMatchObject([
-      { word: "well–known", prefix: "", suffix: "" },
+      { word: "well", suffix: "–" },
+      { word: "known", suffix: "" },
     ])
-    expect(splitPracticeWords("wait…")).toMatchObject([{ word: "wait…", suffix: "" }])
+    expect(splitPracticeWords("wait…")).toMatchObject([{ word: "wait", suffix: "..." }])
     expect(splitPracticeWords("don't")).toMatchObject([{ word: "don't", suffix: "" }])
   })
 

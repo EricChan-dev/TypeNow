@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { Card, Descriptions, Space, Spin, Table, Tag, Typography } from "antd"
+import { Button, Card, Descriptions, Space, Spin, Table, Tag, Typography, message } from "antd"
 import { useParams } from "next/navigation"
 import Link from "next/link"
 import { eventLabel } from "@/lib/analytics-events"
@@ -63,6 +63,7 @@ export default function UserShow() {
   const params = useParams()
   const id = params?.id as string
   const [eventFilter, setEventFilter] = useState<string>("")
+  const [partnerBusy, setPartnerBusy] = useState(false)
 
   // 两个接口各自取数（原本是 effect 里手动 fetch + 同步 setLoading，
   // 那会多一轮渲染，也被 lint 的 set-state-in-effect 规则拦住）
@@ -78,6 +79,40 @@ export default function UserShow() {
   const record = userData?.data ?? null
   const stats = (record?.stats ?? null) as UserStats | null
   const events = eventData?.data ?? []
+
+  /**
+   * 改推广资格（免费开通通道的出口，2026-10-24）。
+   *
+   * 入口在推广中心：`POST /api/partner/apply` 往 user_feedback 写一条
+   * `source='partner-apply'` 的申请，运营在「用户反馈」里看到后到这里开通。
+   * 没有这个按钮，免费通道就只有入口没有出口 —— 而「存在不付费也能拿到资格的路」
+   * 正是让 ¥699 不构成《禁止传销条例》七条(二)「变相入门费」的关键。
+   *
+   * 走同一个 PATCH 接口（它也管 role / isPro），服务端会顺带写 partner_agreed_at
+   * 并落一条审计日志。
+   */
+  const togglePartner = async (userId: string, next: boolean) => {
+    setPartnerBusy(true)
+    try {
+      const res = await fetch(`/api/admin/users/${userId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isPartner: next }),
+      })
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as { error?: string } | null
+        message.error(body?.error || "操作失败")
+        return
+      }
+      message.success(next ? "已开通推广资格" : "已取消推广资格")
+      // 整页刷新：统计与事件是另一路请求，本地改一个 tag 会和真实状态脱节。
+      window.location.reload()
+    } catch {
+      message.error("网络异常，请重试")
+    } finally {
+      setPartnerBusy(false)
+    }
+  }
 
   if (loading) return <Spin size="large" style={{ display: "block", margin: "100px auto" }} />
   if (!record) return <Title level={4}>用户不存在</Title>
@@ -152,6 +187,21 @@ export default function UserShow() {
       {/* 基础资料 */}
       <Card style={{ marginBottom: 16 }}>
         <Descriptions bordered column={2}>
+          <Descriptions.Item label="推广资格" span={2}>
+            <Space>
+              {record.isPartner ? <Tag color="gold">合伙人</Tag> : <Tag>非合伙人</Tag>}
+              <Button
+                size="small"
+                loading={partnerBusy}
+                onClick={() => void togglePartner(String(record.id), !record.isPartner)}
+              >
+                {record.isPartner ? "取消推广资格" : "免费开通推广资格"}
+              </Button>
+              <Text type="secondary" style={{ fontSize: 12 }}>
+                免费通道的申请在「用户反馈」里按来源 partner-apply 查看
+              </Text>
+            </Space>
+          </Descriptions.Item>
           <Descriptions.Item label="昵称">{(record.name as string) || "-"}</Descriptions.Item>
           <Descriptions.Item label="手机">
             {(record.phoneMasked as string) || "（未绑定）"}

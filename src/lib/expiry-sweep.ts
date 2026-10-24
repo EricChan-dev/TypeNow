@@ -1,5 +1,5 @@
 import { db } from "@/lib/db"
-import { paymentOrders, subscriptions, users } from "@/lib/db/schema"
+import { paymentOrders, sessions, subscriptions, users } from "@/lib/db/schema"
 import { and, eq, isNotNull, lte, sql } from "drizzle-orm"
 
 /**
@@ -89,11 +89,30 @@ export async function clearStaleProFlags(now: Date = new Date()): Promise<number
   return affected
 }
 
-/** 三项一起跑（定时任务入口）。返回各自的行数，便于日志里对账。 */
+/**
+ * 删除过期会话行（全局）。
+ *
+ * 为什么需要：`createSession` 只 INSERT，全仓没有任何地方按 `expires_at` 清理
+ * （`delete(sessions)` 只出现在「绑手机号后踢旧会话」「注销账号」「退出登录」三处，
+ * 都是按 user 或按单条删）。扫码登录每次轮询又会建会话 —— 于是这张表只增不减。
+ *
+ * 副作用不只是占空间：旧会话永不作废，意味着「重新登录」无法踢掉丢失设备上的
+ * 会话，账号被盗后没有自救手段。
+ */
+export async function purgeExpiredSessions(now: Date = new Date()): Promise<number> {
+  if (!db) return 0
+  const result = await db.delete(sessions).where(lte(sessions.expiresAt, now))
+  const affected = readAffectedRows(result)
+  if (affected > 0) console.log(`[expiry] 已删除 ${affected} 条过期会话`)
+  return affected
+}
+
+/** 四项一起跑（定时任务入口）。返回各自的行数，便于日志里对账。 */
 export async function runExpirySweep(): Promise<{
   orders: number
   subscriptions: number
   proFlags: number
+  sessions: number
 }> {
   const now = new Date()
   const orders = await expireStaleOrders()
@@ -102,7 +121,8 @@ export async function runExpirySweep(): Promise<{
   // 来自另一笔仍有效的订阅，clearStaleProFlags 的条件（pro_expires <= now）
   // 本来就为假，不会被误清。
   const proFlags = await clearStaleProFlags(now)
-  return { orders, subscriptions: staleSubs, proFlags }
+  const expiredSessions = await purgeExpiredSessions(now)
+  return { orders, subscriptions: staleSubs, proFlags, sessions: expiredSessions }
 }
 
 /**

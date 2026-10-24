@@ -80,15 +80,13 @@ async function extendProDays(userId: string, days: number): Promise<void> {
 export async function awardInviteRegister(inviterId: string, inviteeId: string): Promise<void> {
   if (!db) return
 
-  // 2026-10-21 起邀请人也有奖励（每人 1 天）；合伙人版是终身会员，再加体验天数
-  // 无从生效，跳过发放、记账记 0。读在记账之前：rewardAmount 的口径就是
-  // 「邀请人本人这次实际拿到的天数」。
-  const [inviter] = await db
-    .select({ isPartner: users.isPartner })
-    .from(users)
-    .where(eq(users.id, inviterId))
-    .limit(1)
-  const inviterDays = inviter?.isPartner ? 0 : INVITE_REGISTER_INVITER_DAYS
+  // 2026-10-24 起邀请人**不再**按人头得天数（`INVITE_REGISTER_INVITER_DAYS = 0`）。
+  // 法律原因见 lib/invite-rules 的常量注释：按发展人员数量计酬是「拉人头」的
+  // 构成要件之一，而它正好与「付 ¥699 取得推广资格」叠在一起。
+  //
+  // 记账照旧（rewardAmount 记 0）—— `/api/tasks/status` 的「已邀请 N 人」与
+  // 幂等锁都靠这一行，删掉会让统计归零、且同一个被邀请人被重复计数。
+  const inviterDays = INVITE_REGISTER_INVITER_DAYS
 
   try {
     await db.insert(taskLogs).values({
@@ -111,30 +109,19 @@ export async function awardInviteRegister(inviterId: string, inviteeId: string):
     return
   }
 
-  // 邀请人奖励放在唯一键之后：记账被幂等挡掉时（同一被邀请人重复回调）绝不重复发。
-  // 发放失败不能打断下面的通知 —— 通知讲的是注册事实，天数是锦上添花。
-  if (inviterDays > 0) {
-    await extendProDays(inviterId, inviterDays).catch((e) =>
-      console.error("[invite] 邀请人 1 天会员发放失败（不影响注册流程）:", e)
-    )
-  }
-
   /**
    * 站内通知邀请人。
    *
    * 为什么必须有：这是邀请人**唯一的实时反馈** —— 以前有人通过他的链接注册，
-   * 他要自己回推广中心刷新才能看到。通知里带上"对方获得 N 天体验"（= INVITE_REGISTER_DAYS，
-   * 2026-11 起与普通注册同为 3 天）与"你也获得 1 天"，让他知道这次邀请产生了什么，
-   * 而不是只看到"已邀请 N 人 +1"。
+   * 他要自己回推广中心刷新才能看到。
+   *
+   * 2026-10-24 起文案里不再出现「你也获得 N 天」：邀请人侧已无按人头奖励。
    */
   await pushNotice({
     userId: inviterId,
     kind: "invite_registered",
     title: "有好友通过你的邀请链接注册了",
-    body:
-      inviterDays > 0
-        ? `对方已获得 ${INVITE_REGISTER_DAYS} 天体验会员，你也获得了 ${inviterDays} 天会员。若 TA 在 90 天内付费，你还可获得佣金（需开通合伙人版）。`
-        : `对方已获得 ${INVITE_REGISTER_DAYS} 天体验会员。若 TA 在 90 天内付费，你可获得佣金（需开通合伙人版）。`,
+    body: `对方已获得 ${INVITE_REGISTER_DAYS} 天体验会员。若 TA 在 90 天内付费，你可获得佣金（需开通合伙人版）。`,
     link: "/home/partner",
   })
 }

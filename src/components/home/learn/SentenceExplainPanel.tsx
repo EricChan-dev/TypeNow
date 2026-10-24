@@ -5,6 +5,7 @@ import { Sparkles } from "lucide-react"
 import { toast } from "sonner"
 import type { SentenceKnowledge } from "@/types/course"
 import { describeKnowledgeFailure, hasQuotaCode } from "@/lib/knowledge-failure"
+import { track } from "@/lib/analytics"
 import { TRIAL_DAYS } from "@/lib/trial-days"
 import {
   CACHE_HINT_COPY,
@@ -63,10 +64,16 @@ export function SentenceExplainPanel({ english }: { english: string }) {
         // 0 = 走的是每日额度，不提示。
         const diamondsSpent = (body as { diamondsSpent?: number }).diamondsSpent ?? 0
         if (diamondsSpent > 0) toast.info(`今日讲解额度已用完，本次消耗 ${diamondsSpent} 颗钻石`)
+        // 埋点：缓存命中率是这项功能成本与体感的核心指标（命中 = 秒回且 0 成本）。
+        track("explain_requested", {
+          ok: true,
+          cached: (body as { cached?: boolean }).cached === true,
+        })
         setState({ phase: "done", data: (body as { data: SentenceKnowledge }).data })
         return
       }
       const view = describeKnowledgeFailure(res.status, body)
+      track("explain_requested", { ok: false, cached: false })
       setState({
         phase: "error",
         title: view.title,

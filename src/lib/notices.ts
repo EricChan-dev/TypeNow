@@ -31,6 +31,7 @@ export type NoticeKind =
   | "withdraw_failed"
   | "withdraw_review"
   | "withdraw_awaiting_confirm"
+  | "withdraw_authorized"
   | "redeem_success"
   | "debt_created"
   | "debt_offset"

@@ -45,6 +45,8 @@ interface DashboardData {
     maxFen: number
     dailyMaxFen: number
     remainingTodayFen: number
+    /** 上面这个数被哪道闸口收窄：单笔上限 / 你自己的今日额度 / 平台今日出款额度 */
+    limitedBy?: "single" | "user_daily" | "merchant_daily"
   }
   /** 今日已提交的提现总额（分） */
   todayFeeFen?: number

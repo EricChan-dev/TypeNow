@@ -22,6 +22,13 @@ export const ALLOWED_EVENTS = [
   "course_open",
   "lesson_start",
   "practice_complete",
+  // 功能使用（2026-10-24 补）。加这四个的直接原因：内容回填值不值得做
+  // （语法结构只有 30% 覆盖、拆句重组依赖 chunks 只有 21%、词卡依赖词图与
+  // 词典缓存），此前**一个数都没有**，只能靠拍脑袋决定要不要花几千块补数据。
+  "structure_viewed",
+  "fragment_used",
+  "word_card_opened",
+  "explain_requested",
   // 触屏设备上的练习页提示（练习页 PC 优先，见 lib/desktop-only）
   "touch_notice_shown",
   "touch_notice_dismissed",
@@ -135,11 +142,39 @@ export const EVENT_META: Record<AnalyticsEvent, EventMeta> = {
       "每练完一句上报一次（不是「练完一课」）。score 是游戏化得分（每句基准 500，按错字与用时扣分，下限 100），**不是正确率百分比**；sentences_count 是刚练完那句在本课内的序号（1 起）。",
     props: ["score", "sentences_count", "scene"],
   },
+  structure_viewed: {
+    label: "查看语法结构",
+    category: "learning",
+    description:
+      "复习屏点了「查看语法结构」。hasData 表示这一句本来就有 sentence_structure 数据（false = 走的是实时生成，用户要等 5–15 秒）。这张表回答「语法结构到底有没有人看」，决定要不要花钱把覆盖率从 30% 补上去。",
+    props: ["hasData"],
+  },
+  fragment_used: {
+    label: "用拆句重组",
+    category: "learning",
+    description:
+      "进入拆句重组（原「分段练习」）模式并真正开始练。hasChunks 区分「这一句有分块数据」与「退化成整句听写」——后者占了约 78% 的句子，如果用户大量遇到 false，说明该补 chunks 了。",
+    props: ["hasChunks"],
+  },
+  word_card_opened: {
+    label: "点开单词卡",
+    category: "learning",
+    description:
+      "练习页点单词弹出词卡/详情。hasImage 与 hasZh 用来判断「词图」「中文释义」这两个数据项的实际触达率，是内容运营优先级的依据。",
+    props: ["hasImage", "hasZh"],
+  },
+  explain_requested: {
+    label: "请求 AI 讲解",
+    category: "learning",
+    description:
+      "复习屏点了「AI 讲解」并发出请求。ok 是请求是否成功（false 要结合失败码看是不是额度用尽），cached 表示是否命中 sentence_knowledge 缓存 —— 缓存命中率直接决定这项功能的成本与体感。",
+    props: ["ok", "cached"],
+  },
   touch_notice_shown: {
     label: "触屏提示出现",
     category: "learning",
     description:
-      "在触屏设备上进入练习页，看到「建议在电脑上打开」。与同一 visitor 的 lesson_start / practice_complete 一起看，才能判断触屏用户是被这条提示劝退，还是本来就不会回来。",
+      "在触屏设备上进入练习页，看到「建议横屏 / 外接键盘」提示。与同一 visitor 的 lesson_start / practice_complete 一起看，才能判断触屏用户是被这条提示劝退，还是本来就不会回来。",
     props: ["device"],
   },
   touch_notice_dismissed: {

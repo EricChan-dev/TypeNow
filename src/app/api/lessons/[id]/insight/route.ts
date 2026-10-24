@@ -2,7 +2,7 @@ import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
 import { courses, lessons, sentences } from "@/lib/db/schema"
 import { and, eq, sql } from "drizzle-orm"
-import { getSession } from "@/lib/auth/session"
+import { withAiQuota } from "@/lib/ai-quota"
 import { aliveCourse, aliveLesson } from "@/lib/soft-delete"
 import { selectPhrases, selectVocab, type VocabRow } from "@/lib/lesson-insight"
 import { buildFillPrompt, validateFillResult, type FillSentenceInput } from "@/lib/lesson-fill"
@@ -41,10 +41,12 @@ import { llmCall } from "@/lib/llm"
  * 然后重新派生返回。生成失败不阻塞（返回当前派生结果，下次展开自然重试）；
  * 同课节并发展开用进程内 in-flight Map 去重。语法点/复杂度仍走 /api/lessons/[id]/ai。
  */
-export async function GET(_: Request, { params }: { params: Promise<{ id: string }> }) {
+async function handleGet(
+  _: Request,
+  { params }: { params: Promise<{ id: string }> },
+  session: { userId: string },
+) {
   try {
-    const session = await getSession()
-    if (!session) return NextResponse.json({ error: "请先登录" }, { status: 401 })
     if (!db) return NextResponse.json({ error: "DB not configured" }, { status: 500 })
 
     const { id } = await params
@@ -249,3 +251,10 @@ function fillOnce(dbo: InsightDb, lessonId: string, userId: string): Promise<boo
   fillInFlight.set(lessonId, task)
   return task
 }
+
+/**
+ * 登录 + 配额由 withAiQuota 统一把关（见 lib/ai-quota）。
+ * 本接口命中缓存时零成本，未命中就调模型；不设额度时，登录用户遍历 id
+ * 即可把整库内容逐条生成一遍。
+ */
+export const GET = withAiQuota<{ id: string }>("lesson-insight", handleGet)

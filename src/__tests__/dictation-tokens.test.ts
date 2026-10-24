@@ -27,15 +27,18 @@ describe("normalizeQuotes", () => {
     expect(normalizeQuotes("\u201Ehello\u2033")).toBe('"hello"')
   })
 
-  it("连字符变体归一，但 en dash / minus / 省略号不动", () => {
+  it("连字符变体归一；en dash / minus 仍原样（由 dictationTokens 当标点抹掉）", () => {
     expect(normalizeQuotes("well\u2010known")).toBe("well-known")
     expect(normalizeQuotes("well\u2011known")).toBe("well-known")
     expect(normalizeQuotes("well\uFE63known")).toBe("well-known")
     expect(normalizeQuotes("well\uFF0Dknown")).toBe("well-known")
- // 约定写明「不转换 en/em dash 等句间标点」
+    // en dash / minus 不在 normalizeQuotes 里折成 `-`：它们不是连字符。
+    // 抹掉它们的是 dictationTokens（见下一条用例）。
     expect(normalizeQuotes("a\u2013b")).toBe("a\u2013b")
     expect(normalizeQuotes("a\u2212b")).toBe("a\u2212b")
-    expect(normalizeQuotes("wait\u2026")).toBe("wait\u2026")
+    // 省略号统一成三个点（2026-10-24）。键盘上没有 `…`，留着它等于要求用户
+    // 敲一个打不出来的字符；统一成 "..." 之后会被当标点抹掉。
+    expect(normalizeQuotes("wait\u2026")).toBe("wait...")
   })
 })
 
@@ -71,12 +74,25 @@ describe("dictationTokens", () => {
     ])
   })
 
-  it("en dash 不是标点，留在词里", () => {
+  it("en dash / em dash 当标点抹掉（键盘打不出来）", () => {
+    // 2026-10-24 改口径。原先这里断言 en dash **留在词里**，理由是"它不算标点"；
+    // 但那样一来 `10–20` 会变成一个必须原样输入的槽，而 U+2013 在普通键盘上
+    // 根本打不出来 —— 用户看到 `10–20`、敲 `10-20`，永远判错且看不出原因。
+    // 现在一律当分隔符：词被拆成两个槽，至少是"能打对"的。
     expect(dictationTokens("pages 10\u201320 are torn")).toEqual([
       "pages",
-      "10\u201320",
+      "10",
+      "20",
       "are",
       "torn",
+    ])
+    expect(dictationTokens("he left\u2013and never came back")).toEqual([
+      "he",
+      "left",
+      "and",
+      "never",
+      "came",
+      "back",
     ])
   })
 

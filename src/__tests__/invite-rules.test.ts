@@ -39,8 +39,12 @@ describe("常量", () => {
     expect(INVITE_REGISTER_DAYS).toBe(TRIAL_DAYS)
   })
 
-  it("邀请人注册档仍是 1 天", () => {
-    expect(INVITE_REGISTER_INVITER_DAYS).toBe(1)
+  it("邀请人注册档为 0 —— 不按人头给奖励", () => {
+    // 2026-10-24 改回 0（此前是 1 天/人、无上限）。
+    // 理由：按发展人员数量计酬是《禁止传销条例》第七条(二)「拉人头」的构成要件，
+    // 而它又与「付 ¥699 取得推广资格」叠在一起，形成「交费拿资格 + 按人头计酬」
+    // 的完整链条。佣金制按成交金额分成，不受影响。
+    expect(INVITE_REGISTER_INVITER_DAYS).toBe(0)
   })
 })
 

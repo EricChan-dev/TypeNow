@@ -19,8 +19,16 @@ const CODE_RE = /^[A-Z0-9-]{4,32}$/
 
 export async function GET(request: NextRequest) {
   const ip = getClientIP(request)
-  if (!checkRateLimit("invite-who", ip, 60, 60_000)) {
-    return NextResponse.json({ error: "too_many_requests" }, { status: 429 })
+  // checkRateLimit 返回 `{ allowed, retryAfter }`，**不是布尔值**。
+  // 这里曾写成 `if (!checkRateLimit(...))` —— 对象恒 truthy，`if` 永不进入，
+  // 限流实际为 0，等于把上面注释里那个「按码查昵称的批量查询器」原样送出去。
+  // 全仓 15 个调用点只有这一处没取 `.allowed`；配套的单测会盯着这个写法。
+  const limit = checkRateLimit("invite-who", ip, 60, 60_000)
+  if (!limit.allowed) {
+    return NextResponse.json(
+      { error: "too_many_requests" },
+      { status: 429, headers: { "Retry-After": String(limit.retryAfter ?? 60) } },
+    )
   }
 
   const code = (request.nextUrl.searchParams.get("code") ?? "").trim().toUpperCase()

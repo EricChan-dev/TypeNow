@@ -109,6 +109,7 @@ import {
 import { fireSuccessBurst, startCompletionFireworks, resetConfetti } from "@/lib/confetti"
 import { toast } from "sonner"
 import {
+  track,
   trackLessonStart,
   trackPracticeComplete,
   trackPaywallShown,
@@ -910,6 +911,14 @@ export function DictationPractice({
     const next = !fragmentMode
     setFragmentMode(next)
     saveFragmentMode(next)
+
+    /*
+      埋点：**开启的那一刻**上报，而不是等「真的进了片段练习」。
+      原因：约 78% 的句子没有 chunks、拆不出有效片段，直接退化成整句听写 ——
+      若按「进入片段练习」计数，这 78% 永远不会被记到，恰好把最该知道的信息
+      （用户开了开关却用不上）漏掉。hasChunks 就是这一句能不能拆。
+    */
+    if (next) track("fragment_used", { hasChunks: fragments !== null && fragments.length >= 1 })
 
     if (!next) {
       // 关闭时若正在拆句中：回整句练习（片段进度作废）
@@ -3264,7 +3273,11 @@ export function DictationPractice({
                 <span style={{ color: "var(--neon-yellow)", flexShrink: 0, display: "flex" }}>
                   <IconKeyboard />
                 </span>
-                <span>打字练习需要物理键盘，建议在电脑上打开，手感与识别都更可靠</span>
+                {/*
+                  2026-10-24 改口径：输入框是真实 input，软键盘可打，所以不能说
+                  「需要物理键盘」。提示保留，但只说真话：手感差异 + 横屏建议。
+                */}
+                <span>手机可直接输入，建议横屏；外接键盘手感更好</span>
                 <button
                   type="button"
                   aria-label="关闭"
@@ -4867,6 +4880,21 @@ function ReviewScreen({
   const hasStructureData = structure.structured
   /** 真正的显示判据：有结构数据 **且** 用户没把这一句切回单词视图。 */
   const showStructure = hasStructureData && structurePreferred
+
+  /*
+    埋点：结构视图**真正渲染出来**的那一句上报一次（每句一次）。
+    不能只在「点切换按钮」时上报 —— 2026-11 起结构是默认视图，绝大多数用户
+    根本不会点那个按钮，按点击统计会把使用量严重低估，进而得出「没人看语法结构、
+    不值得补数据」的错误结论。用 ref 记已上报的句子 id，避免重渲染重复计数。
+  */
+  const structureTrackedRef = useRef<string | null>(null)
+  useEffect(() => {
+    if (!showStructure || !structureSid) return
+    if (structureTrackedRef.current === structureSid) return
+    structureTrackedRef.current = structureSid
+    track("structure_viewed", { hasData: true })
+  }, [showStructure, structureSid])
+
   return (
     <div className={`learning-container${isLongContent ? " long-content" : ""}`}>
       <div className="learning-chinese">{sentence?.chinese || "（无中文翻译）"}</div>

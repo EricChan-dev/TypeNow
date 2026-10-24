@@ -27,8 +27,14 @@ describe("课节分析不再按会员身份设门", () => {
   it("接口里没有 403 pro_required，也没有会员态判定", () => {
     expect(API).not.toContain("pro_required")
     expect(API).not.toContain("checkAndExpirePro")
-    // 只保留「必须登录」这一道门
-    expect(API).toContain("请先登录")
+    // 只保留「必须登录」这一道门。
+    // 2026-10-24：登录校验与 AI 配额一起收敛进了 withAiQuota 包装器，
+    // 「请先登录」的字面量搬到了 lib/ai-quota。这里改成断言"用了那道闸"，
+    // 比断言某个字符串更贴近真正要守的东西：接口必须有登录校验。
+    expect(API).toContain("withAiQuota")
+    const GUARD = stripComments(read("src/lib/ai-quota.ts"))
+    expect(GUARD).toContain("请先登录")
+    expect(GUARD).toContain("reserveAiQuota")
   })
 
   it("前端展开任意课节都发请求，没有 locked 分支", () => {

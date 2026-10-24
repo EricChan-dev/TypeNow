@@ -29,7 +29,7 @@ import { PracticeTrendChart } from "@/components/home/PracticeTrendChart"
 import { signOutAction } from "@/app/actions/auth"
 import { toShanghaiDateStr } from "@/lib/practice-stats"
 import { CHECK_IN_GOAL_DEFAULT } from "@/lib/coins"
-import { INVITE_REGISTER_DAYS, INVITE_REGISTER_INVITER_DAYS } from "@/lib/invite-rules"
+import { INVITE_REGISTER_DAYS } from "@/lib/invite-rules"
 import { BRAND } from "@/lib/brand"
 import type { MemberTier } from "@/lib/pricing"
 import { memberTierLabel } from "@/lib/pricing"
@@ -315,7 +315,7 @@ function ShareCard({ avatar, name }: { avatar: string | null; name: string | nul
         <div style={{ flex: 1, minWidth: 200 }}>
           <p style={{ fontSize: 14, fontWeight: 600, color: "var(--home-ink-2)", margin: 0 }}>邀请好友一起学英语</p>
           <p style={{ fontSize: 12, color: "var(--home-ink-4)", margin: "4px 0 0", lineHeight: 1.5 }}>
-            生成你的专属邀请海报，好友扫码注册立得 {INVITE_REGISTER_DAYS} 天体验会员，你得 {INVITE_REGISTER_INVITER_DAYS} 天
+            生成你的专属邀请海报，好友扫码注册立得 {INVITE_REGISTER_DAYS} 天体验会员
           </p>
           <button
             type="button"

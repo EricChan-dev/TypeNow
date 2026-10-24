@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server"
-import { and, eq, inArray, lte, sql } from "drizzle-orm"
+import { and, eq, inArray, isNull, lte, sql } from "drizzle-orm"
 import { db } from "@/lib/db"
-import { partnerCommissions, partnerRedeems, users } from "@/lib/db/schema"
+import { partnerCommissions, partnerDebts, partnerRedeems, users } from "@/lib/db/schema"
 import { getSession } from "@/lib/auth/session"
 import { checkRateLimit } from "@/lib/rate-limit"
 import { affectedRows } from "@/lib/db/affected-rows"
@@ -74,6 +74,27 @@ export async function POST() {
     await db.transaction(async (tx) => {
       // 锁用户行：兑换与提现共用同一把锁，避免两边同时把同一批佣金行改走
       await tx.select({ id: users.id }).from(users).where(eq(users.id, session.userId)).for("update")
+
+      /**
+       * 欠款校验（2026-10-24 补）。
+       *
+       * 提现路径一直有这道闸（见 api/partner/withdraw 的 `debt_offset`）：佣金被
+       * 退款回扣后如果已经提走，会记一笔 partner_debts，下次提现先抵扣。
+       * **兑换这条出口没有** —— 于是有欠款的推广员可以把账上 available 佣金
+       * 全换成会员天数，欠款永远挂着，平台净亏。
+       *
+       * 口径与提现一致：欠款未清就不允许再走任何出口。这里不做自动抵扣，
+       * 因为兑换是「把余额清零成权益」，抵扣后剩下的零头既不能兑换也不够提现，
+       * 只会把账本搞碎；直接拦住、让用户先提现抵扣更清楚。
+       */
+      const [debt] = await tx
+        .select({ total: sql<number>`COALESCE(SUM(${partnerDebts.amount}), 0)` })
+        .from(partnerDebts)
+        .where(and(eq(partnerDebts.partnerId, session.userId), isNull(partnerDebts.settledAt)))
+
+      if (Number(debt?.total ?? 0) > 0) {
+        throw new Error(`DEBT_OUTSTANDING:${Number(debt.total)}`)
+      }
 
       const rows = await tx
         .select({
@@ -148,6 +169,17 @@ export async function POST() {
     }
     if (msg === "CONFLICT") {
       return NextResponse.json({ error: "佣金状态已变化，请刷新后重试" }, { status: 409 })
+    }
+    if (msg.startsWith("DEBT_OUTSTANDING:")) {
+      const debtFen = Number(msg.split(":")[1] ?? 0)
+      return NextResponse.json(
+        {
+          error: `有一笔 ${fmtFen(debtFen)} 的退款欠款待抵扣，请先发起一次提现抵扣后再兑换`,
+          code: "debt_outstanding",
+          debtFen,
+        },
+        { status: 409 },
+      )
     }
     console.error("[Redeem] 兑换失败:", e)
     return NextResponse.json({ error: "兑换失败，请稍后重试" }, { status: 500 })

@@ -132,11 +132,12 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
 
   const { id } = await params
   const body = await request.json().catch(() => ({}))
-  const { role, isPro, level, proExpires } = body as {
+  const { role, isPro, level, proExpires, isPartner } = body as {
     role?: unknown
     isPro?: unknown
     level?: unknown
     proExpires?: unknown
+    isPartner?: unknown
   }
 
   // ── 逐字段校验 ──
@@ -155,6 +156,27 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
     else if (isPro === false) normalizedIsPro = 0
     else {
       return NextResponse.json({ error: "isPro 只能是 0 / 1 / true / false" }, { status: 400 })
+    }
+  }
+
+  /**
+   * 推广资格（2026-10-24 补）。
+   *
+   * 为什么后台必须能改它：「申请免费开通推广权益」这条路径（api/partner/apply）
+   * 只有入口、没有出口的话，就等于没有免费通道 —— 而「存在不付费也能拿到资格
+   * 的路径」正是让 ¥699 不构成《禁止传销条例》七条(二)「变相入门费」的关键。
+   * 所以运营必须能在后台直接把 `is_partner` 置 1。
+   *
+   * 置 1 时同时写 `partner_agreed_at`：协议写的生效时点就是「确认加入之日」，
+   * 由人工开通时那一刻即视为确认，不能留空。
+   */
+  let normalizedIsPartner: 0 | 1 | undefined
+  if (isPartner !== undefined) {
+    if (isPartner === 0 || isPartner === 1) normalizedIsPartner = isPartner
+    else if (isPartner === true) normalizedIsPartner = 1
+    else if (isPartner === false) normalizedIsPartner = 0
+    else {
+      return NextResponse.json({ error: "isPartner 只能是 0 / 1 / true / false" }, { status: 400 })
     }
   }
 
@@ -183,7 +205,13 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
   // 三个字段都没给：明确报错。原先会把 {role:undefined,isPro:undefined,level:undefined}
   // 交给 drizzle，而它没有可写的列 —— 要么抛错 500，要么静默什么也没做，
   // 两种都不是调用方想要的
-  if (role === undefined && normalizedIsPro === undefined && level === undefined && normalizedProExpires === undefined) {
+  if (
+    role === undefined &&
+    normalizedIsPro === undefined &&
+    level === undefined &&
+    normalizedProExpires === undefined &&
+    normalizedIsPartner === undefined
+  ) {
     return NextResponse.json({ error: "没有要更新的字段" }, { status: 400 })
   }
 
@@ -196,6 +224,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
       role: users.role,
       proExpires: users.proExpires,
       isPro: users.isPro,
+      isPartner: users.isPartner,
       level: users.level,
       name: users.name,
       phone: users.phone,
@@ -250,6 +279,13 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
       ...(normalizedIsPro !== undefined ? { isPro: normalizedIsPro } : {}),
       ...(level !== undefined ? { level: level as number } : {}),
       ...(normalizedProExpires !== undefined ? { proExpires: normalizedProExpires } : {}),
+      ...(normalizedIsPartner !== undefined
+        ? {
+            isPartner: normalizedIsPartner,
+            // 置 1 视为「此刻确认加入」，置 0 不清历史同意时间（同意过就是同意过）。
+            ...(normalizedIsPartner === 1 ? { partnerAgreedAt: new Date() } : {}),
+          }
+        : {}),
     })
     .where(eq(users.id, id))
 
@@ -264,7 +300,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
     targetType: "user",
     targetId: id,
     targetLabel: describeAuditActor(row, id),
-    detail: diffAuditFields(existing, row, ["role", "isPro", "level", "proExpires"]),
+    detail: diffAuditFields(existing, row, ["role", "isPro", "level", "proExpires", "isPartner"]),
   }, request)
   // Exclude sensitive fields
   const {

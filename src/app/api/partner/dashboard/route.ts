@@ -3,7 +3,8 @@ import { db } from "@/lib/db"
 import { partnerCommissions, partnerDebts, users, withdrawalRequests } from "@/lib/db/schema"
 import { getSession } from "@/lib/auth/session"
 import { eq, and, lte, sum, count, isNull, ne, inArray, sql, desc } from "drizzle-orm"
-import { limitsView, withdrawLimits } from "@/lib/payout/config"
+import { limitsView } from "@/lib/payout/config"
+import { activeTransferAuthorization } from "@/lib/payout/execute"
 import { redeemDays, redeemFenPerDay } from "@/lib/payout/redeem"
 
 export async function GET() {
@@ -130,7 +131,22 @@ export async function GET() {
       ),
     )
   const todayFen = Number(todayRow?.total ?? 0)
-  const limits = withdrawLimits()
+
+  /**
+   * 商户级今日已出款：¥50,000 是**所有用户共享**的池子，撞线后微信侧会直接拒单。
+   * 前端要展示"本次还能提多少"，就必须把它算进来 —— 否则界面显示"可提 ¥2,000"、
+   * 点下去才被告知平台额度没了。口径与 api/partner/withdraw 里那段完全一致。
+   */
+  const [merchantTodayRow] = await db
+    .select({ total: sum(withdrawalRequests.amount) })
+    .from(withdrawalRequests)
+    .where(
+      and(
+        inArray(withdrawalRequests.status, ["pending", "processing", "completed"]),
+        sql`DATE(${withdrawalRequests.createdAt}) = CURDATE()`,
+      ),
+    )
+  const merchantTodayFen = Number(merchantTodayRow?.total ?? 0)
 
   /**
    * 佣金兑换会员：不发钱、只加天数，是提现之外的第二个出口。
@@ -168,7 +184,12 @@ export async function GET() {
     referredCount: referredCount.cnt,
     paidCount: distinctPaid.length,
     // 提现额度：前端据此展示"本次最多能提多少"，不再用全量余额去点一个会被拒的按钮
-    limits: limitsView(limits.dailyMaxFen - todayFen),
+    limits: limitsView({ userUsedFen: todayFen, merchantUsedFen: merchantTodayFen }),
+    /**
+     * 是否已开通「免确认收款」：开通后提现不再需要逐笔确认收款。
+     * 前端据此决定是显示"开通自动到账"入口，还是显示"已开通"。
+     */
+    autoReceive: Boolean(await activeTransferAuthorization(session.userId)),
     todayFeeFen: todayFen,
     // 兑换会员：能换几天 + 每日单价（分），0 天表示余额还不够 1 天
     redeem: {

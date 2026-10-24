@@ -139,9 +139,10 @@ export default async function WithdrawGuidePage() {
       ),
       note: (
         <>
-          当前额度：单笔上限 <b>{fmtFen(limits.maxFen)}</b>、单日上限{" "}
-          <b>{fmtFen(limits.dailyMaxFen)}</b>（微信对个体工商户的默认限额）。
-          超出时提现页会显示今日剩余额度。
+          当前额度：单日上限 <b>{fmtFen(limits.dailyMaxFen)}</b>，每笔到账上限{" "}
+          <b>{fmtFen(limits.maxFen)}</b>。每笔上限是微信「商家转账」对所有商户统一固定的
+          值、<strong>无法提额</strong>，所以超过它的提现会由平台<strong>自动拆成多笔</strong>
+          发放 —— 你仍然只需要申请一次。开通「自动到账」后这些笔数都是静默到账，不用逐笔确认收款。
         </>
       ),
     },
@@ -240,8 +241,10 @@ export default async function WithdrawGuidePage() {
       q: "一天能提几次？",
       a: (
         <>
-          受单日上限 {fmtFen(limits.dailyMaxFen)} 约束，额度用完要等第二天。另外接口按用户限流，
-          一小时内多次提交会被暂拒 —— 正常使用碰不到。
+          受单日上限 {fmtFen(limits.dailyMaxFen)} 约束（微信通道按人按日限制），额度用完要等第二天。
+          单笔到账上限是 {fmtFen(limits.maxFen)}，超过的部分平台会自动拆成多笔发放，你只需申请一次；
+          没有开通「自动到账」时，每一笔都需要你在微信里点一次确认收款。
+          另外接口按用户限流，一小时内多次提交会被暂拒 —— 正常使用碰不到。
         </>
       ),
     },

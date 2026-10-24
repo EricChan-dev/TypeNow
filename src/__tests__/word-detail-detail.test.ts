@@ -140,13 +140,21 @@ describe("parseDictionary：上限", () => {
   })
 })
 
-describe("弹窗：没有图片，只有词典字段", () => {
+describe("弹窗：词典字段 + 词图（有图才渲染）", () => {
   const code = stripComments(read("src/components/home/learn/WordDetailCard.tsx"))
 
-  it("小卡片和详情弹窗都不再渲染图片位", () => {
-    expect(code).not.toContain("word-card-image")
-    expect(code).not.toContain("word-modal-image")
+  it("词图按 imageUrl 条件渲染，没图时整块不出现", () => {
+    // 2026-10-24 用户要求把词图加回来（首批 50 个三年级高频词）。
+    // 但「无图不留空占位」这条不能丢：曾经是灰底 ImageOff 占位块，
+    // 没图时永远空着，用户投诉过。
     expect(code).not.toContain("ImageOff")
+
+    // 两处容器都必须挂在 imageUrl 三元里，且各只出现一次
+    // （无条件渲染的裸容器 = 空白块）。
+    expect(code).toMatch(/data\.imageUrl \? \([\s\S]{0,200}?word-card-image/)
+    expect(code).toMatch(/modalData\.imageUrl \? \([\s\S]{0,200}?word-modal-image/)
+    expect(code.match(/word-card-image/g)).toHaveLength(1)
+    expect(code.match(/word-modal-image/g)).toHaveLength(1)
   })
 
   it("详情弹窗把词典字段都铺出来（释义/词形/其他读音/例句/同反义词/出处）", () => {

@@ -5,10 +5,16 @@ import { getSession } from "@/lib/auth/session"
 import { eq, and, inArray, isNull, lte, asc, sum, sql } from "drizzle-orm"
 import { randomUUID } from "crypto"
 import { WITHDRAW_MIN_FEN, fmtFen, withdrawProgress } from "@/lib/partner-rules"
-import { withdrawLimits, payoutMode } from "@/lib/payout/config"
+import { withdrawLimits, withdrawHeadroom, payoutMode } from "@/lib/payout/config"
 import { checkRateLimit } from "@/lib/rate-limit"
 import { pushNotice } from "@/lib/notices"
-import { executePendingWithdrawal, transferConfig, type PayoutOutcome } from "@/lib/payout/execute"
+import {
+  activeTransferAuthorization,
+  executePendingWithdrawal,
+  transferConfig,
+  type PayoutOutcome,
+} from "@/lib/payout/execute"
+import { splitTransferPlan } from "@/lib/payout/split"
 import { isWeChatPayConfigured, newTransferOutBillNo } from "@/lib/wechat-pay"
 import { parseWithdrawAmount, selectCommissionRows } from "@/lib/withdraw-amount"
 
@@ -194,11 +200,46 @@ export async function POST(request: Request) {
           ),
         )
       const todayFen = Number(todayRow?.total ?? 0)
-      const dailyRemaining = Math.max(0, limits.dailyMaxFen - todayFen)
-      const cap = Math.min(limits.maxFen, dailyRemaining)
+
+      /**
+       * 商户级今日已出款（所有用户共享 ¥50,000 的池子）。
+       *
+       * 为什么必须单独查：微信的单日额度是**商户号维度**的，不是每用户维度。只校验
+       * 用户自己的 ¥2,000，规模化之后某一天会集体撞上 ¥50,000，那时才开始被微信
+       * 拒单 —— 表现为"明明在额度内却打款失败"，只能靠事后查单收口。
+       *
+       * 口径：按 created_at 归日，并把 pending 一起算进去 —— 已审核待发的单子马上
+       * 就要占用通道额度，提前扣掉才不会超发。
+       *
+       * ⚠️ 已知近似（故意的）：串行化点只有 users 行锁，每个用户各锁自己那行，所以
+       * 两个**不同**用户并发申请时仍可能各自读到未含对方的总额，最多多放行几百元。
+       * 这里刻意不加全局锁：超发部分会被微信侧拒绝，落到 execute.ts 既有的
+       * 「明确失败 → 保持 pending → 逐小时重试」路径，不会重复打款、不会丢钱。
+       * 另：跨日重试的单子占用的是**第二天**的通道额度，本地按 created_at 归日会漏算，
+       * 同样由上述拒绝兜底。
+       */
+      const [merchantTodayRow] = await tx
+        .select({ total: sum(withdrawalRequests.amount) })
+        .from(withdrawalRequests)
+        .where(
+          and(
+            inArray(withdrawalRequests.status, ["pending", "processing", "completed"]),
+            sql`DATE(${withdrawalRequests.createdAt}) = CURDATE()`,
+          ),
+        )
+      const merchantTodayFen = Number(merchantTodayRow?.total ?? 0)
+
+      const headroom = withdrawHeadroom({
+        limits,
+        userUsedFen: todayFen,
+        merchantUsedFen: merchantTodayFen,
+      })
+      const cap = headroom.capFen
 
       if (cap < WITHDRAW_MIN_FEN) {
-        throw new Error("DAILY_LIMIT")
+        // 分清"你今天提够了"还是"平台今天出款额度用完了"：后者不是用户的错，
+        // 让他「明天再试」之前得先说清是谁的额度没了，否则像是在踢皮球。
+        throw new Error(headroom.limitedBy === "merchant_daily" ? "MERCHANT_LIMIT" : "DAILY_LIMIT")
       }
 
       /**
@@ -249,6 +290,17 @@ export async function POST(request: Request) {
       const offset = Math.min(selected, debtTotal)
       const payable = selected - offset
       if (payable < WITHDRAW_MIN_FEN) throw new Error("DEBT_BLOCKED")
+
+      /**
+       * 拆分可行性必须在**占用佣金之前**确认。
+       *
+       * 提现单可以超过单笔 ¥200（超出由 execute 拆成多笔），但笔数受两个约束：
+       * 单笔上限决定了要拆几笔，而单日最多只能发 10 笔（¥2,000 ÷ ¥200）。
+       * 如果 env 把单笔上限调小（比如 ¥100），一笔 ¥2,000 就要拆 20 笔 ——
+       * 那是发不完的，必须当场拒绝，否则会留下"锁了钱、发不出去"的悬挂单。
+       */
+      const plan = splitTransferPlan(payable, { maxPerBillFen: limits.maxFen })
+      if (!plan.ok) throw new Error(`SPLIT_UNPLANNABLE:${plan.error}`)
 
       await tx
         .update(partnerCommissions)
@@ -306,6 +358,15 @@ export async function POST(request: Request) {
     if (msg === "INSUFFICIENT_BALANCE") {
       return NextResponse.json({ error: "可提现余额不足" }, { status: 400 })
     }
+    if (msg === "MERCHANT_LIMIT") {
+      return NextResponse.json(
+        {
+          error: "平台今日出款额度已用完，请明天再试。你的可提现佣金不受影响",
+          code: "merchant_daily_limit",
+        },
+        { status: 429 },
+      )
+    }
     if (msg === "DAILY_LIMIT") {
       return NextResponse.json(
         {
@@ -333,12 +394,20 @@ export async function POST(request: Request) {
         )
       }
 
-      // 额度本身不够（单笔上限或今日剩余小于最小一笔佣金）
+      // 额度本身不够（单笔上限或今日剩余小于最小一笔佣金）。
+      // 不能再说「平台正在申请提额」：单笔 ¥200 是微信通道的固定上限，不存在提额，
+      // 说出来只是把用户拖进一个永远不会好转的等待。
       return NextResponse.json(
         {
-          error: `你最小的一笔佣金 ${fmtFen(minRow)} 超过当前可提额度 ${fmtFen(cap)}，暂时无法提现。平台正在申请提额，请稍后再试或联系客服`,
+          error: `你最小的一笔佣金 ${fmtFen(minRow)} 超过当前可提额度 ${fmtFen(cap)}：佣金按整笔占用、不能拆开提，而本次可提额度受微信通道的单日限额约束（单笔到账 ${fmtFen(limits.maxFen)}、单人单日 ${fmtFen(limits.dailyMaxFen)}）。请联系客服协助处理`,
           code: "row_too_large",
         },
+        { status: 400 },
+      )
+    }
+    if (msg.startsWith("SPLIT_UNPLANNABLE:")) {
+      return NextResponse.json(
+        { error: msg.slice("SPLIT_UNPLANNABLE:".length), code: "split_unplannable" },
         { status: 400 },
       )
     }
@@ -353,9 +422,11 @@ export async function POST(request: Request) {
     }
     if (msg.startsWith("DEBT_EXCEEDS_CAP:")) {
       const [, debtFen, capFen] = msg.split(":")
+      // 同样不能承诺"提额后可自动抵扣"：单笔上限固定在 ¥200，
+      // 欠款 > ¥200 的用户靠等是等不出结果的，只能人工介入。
       return NextResponse.json(
         {
-          error: `你有 ${fmtFen(Number(debtFen))} 退款回扣需要先抵扣，但当前单笔上限只有 ${fmtFen(Number(capFen))}，一次抵不完。请联系客服处理（提额后可自动抵扣）`,
+          error: `你有 ${fmtFen(Number(debtFen))} 退款回扣需要先抵扣，但当前可提额度只有 ${fmtFen(Number(capFen))}，一次抵不完。请联系客服处理`,
           code: "debt_exceeds_cap",
         },
         { status: 400 },
@@ -399,6 +470,9 @@ export async function POST(request: Request) {
         settlementMessage = `提现已到账：${fmtFen(payableFen)} 已转入你的微信零钱`
       } else if (payout.result === "awaiting") {
         settlementMessage = `提现已发起，${fmtFen(payableFen)} 待你在微信内确认收款后到账`
+      } else if (payout.result === "partial") {
+        // 钱已经部分到账，绝不能再说"重试"或"已提交"——那会让用户以为整笔都在路上
+        settlementMessage = `提现已部分到账，差额需人工核对：${payout.error}`
       } else if (payout.result === "failed") {
         settlementMessage = "提现已提交，平台会在当日重试转账"
       } else if (payout.result === "uncertain") {
@@ -442,8 +516,20 @@ export async function POST(request: Request) {
     }).catch((e) => console.error("[Withdraw] 抵扣通知发送失败:", e))
   }
 
+  /**
+   * 拆单信息：让前端能提前说清"这笔会分几笔到账"。
+   *
+   * `needsAuth` = 要拆成多笔、但还没有生效中的免确认授权 —— 这时用户得在微信里
+   * 逐笔点确认，体验明显不同，必须提前告知（而不是等他自己发现要点 2 次）。
+   */
+  const splitPlan = splitTransferPlan(payableFen, { maxPerBillFen: limits.maxFen })
+  const splitAmounts = splitPlan.ok ? splitPlan.amounts : [payableFen]
+  const needsAuth = splitAmounts.length > 1 && !(await activeTransferAuthorization(session.userId))
+
   return NextResponse.json({
     success: true,
+    split: { count: splitAmounts.length, amounts: splitAmounts },
+    needsAuth,
     requestedAmount: requestedFen,
     amount: payableFen,
     offsetFen,
@@ -451,7 +537,9 @@ export async function POST(request: Request) {
     status:
       payout?.result === "paid"
         ? "completed"
-        : payout?.result === "awaiting" || payout?.result === "uncertain"
+        : payout?.result === "awaiting" ||
+            payout?.result === "uncertain" ||
+            payout?.result === "partial"
           ? "processing"
           : "pending",
     awaitingReview: !autoApproved,

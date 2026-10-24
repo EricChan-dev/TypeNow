@@ -34,7 +34,7 @@ async function resolveReferrer(
 }
 
 export async function POST(request: NextRequest) {
-  let body: { phone?: string; code?: string }
+  let body: { phone?: string; code?: string; guardianDeclared?: boolean }
   try {
     body = await request.json()
   } catch {
@@ -129,6 +129,20 @@ export async function POST(request: NextRequest) {
       request: requestSignupContext(request),
     })
 
+    /**
+     * 年龄与监护人声明的留痕（2026-10-24）。
+     *
+     * 产品含 194 门中小学同步课，实际使用者包含未成年人，而个保法第 31 条要求
+     * 处理不满 14 周岁儿童信息取得监护人单独同意。我们暂时没有年龄门，能做到的
+     * 最小合规动作是：注册时要求勾选「我已年满 18 周岁且为监护人」，并在建号时
+     * 把声明时间写进 `signup_source`（该列本就是来源/同意一类的 JSON 备注）。
+     *
+     * 写在 signup_source 而不是新增列：新增列要手写迁移并在生产库执行 DDL，
+     * 而这个字段只用于事后举证，不需要被索引或查询。
+     */
+    const guardian = body.guardianDeclared === true
+      ? { guardianDeclaredAt: new Date().toISOString() }
+      : {}
     await db.insert(users).values({
       id,
       phone,
@@ -136,7 +150,7 @@ export async function POST(request: NextRequest) {
       referredBy,
       inviteCode: generateInviteCode(),
       signupChannel: signup.signupChannel,
-      signupSource: signup.signupSource as never,
+      signupSource: { ...(signup.signupSource ?? {}), ...guardian } as never,
       ...(referredBy ? trialGrantFields(new Date(), INVITE_REGISTER_DAYS) : {}),
     })
 

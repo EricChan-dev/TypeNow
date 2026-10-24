@@ -34,6 +34,20 @@ interface WithdrawalRow {
   partnerPhone: string | null
   needsReview: boolean
   batchState: WithdrawBatchState
+  /**
+   * 拆单后的每一笔（历史单笔提现为空数组）。
+   * 运营核对失败笔时，需要的是**子单号**——父单号在微信商户平台查不到。
+   */
+  transfers?: WithdrawalTransferRow[]
+}
+
+interface WithdrawalTransferRow {
+  seq: number
+  outBillNo: string
+  amount: number
+  state: string | null
+  wxTransferId: string | null
+  failReason: string | null
 }
 
 const STATUS_META: Record<
@@ -195,6 +209,7 @@ export default function WithdrawalsList() {
       if (action === "approve") {
         const result = d.payout?.result
         if (result === "paid") messageApi.success("审核通过，微信转账已到账")
+        else if (result === "partial") messageApi.warning("审核通过，但有子单失败：已部分到账，差额需人工核对")
         else if (result === "awaiting") messageApi.success("审核通过，已发起转账，等待对方在微信中确认收款")
         else if (result === "failed") messageApi.error("审核通过但转账失败，金额已退回可提现，详见单据")
         else if (result === "uncertain") messageApi.warning("审核通过，转账结果待确认，单据已置为处理中，等查单收口")
@@ -333,6 +348,53 @@ export default function WithdrawalsList() {
                 {row.wxTransferId ? ` / ${row.wxTransferId}` : ""}
               </Typography.Text>
             )}
+          />
+          <Table.Column
+            title="分笔（子单）"
+            render={(_, row: WithdrawalRow) => {
+              const list = row.transfers ?? []
+              if (list.length === 0) {
+                return (
+                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                    未拆单
+                  </Typography.Text>
+                )
+              }
+              const failed = list.filter((t) => t.state === "FAIL" || t.state === "CANCELLED")
+              // 一笔提现最多 10 笔，全铺开会把行高撑爆；超过 4 笔折叠，失败笔永远优先展示
+              const shown = [
+                ...failed,
+                ...list.filter((t) => !failed.includes(t)),
+              ].slice(0, 4)
+              const hidden = list.length - shown.length
+              return (
+                <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+                  <span style={{ fontSize: 12 }}>
+                    共 {list.length} 笔
+                    {failed.length > 0 && (
+                      <Tag color="red" style={{ marginLeft: 6 }}>
+                        {failed.length} 笔失败
+                      </Tag>
+                    )}
+                  </span>
+                  {shown.map((t) => (
+                    <Typography.Text
+                      key={t.seq}
+                      copyable={{ text: t.outBillNo }}
+                      type={t.state === "FAIL" || t.state === "CANCELLED" ? "danger" : undefined}
+                      style={{ fontSize: 11 }}
+                    >
+                      #{t.seq} ¥{(t.amount / 100).toFixed(2)} {t.state || "未发出"} / {t.outBillNo}
+                    </Typography.Text>
+                  ))}
+                  {hidden > 0 && (
+                    <Typography.Text type="secondary" style={{ fontSize: 11 }}>
+                      还有 {hidden} 笔…
+                    </Typography.Text>
+                  )}
+                </div>
+              )
+            }}
           />
           <Table.Column
             title="失败原因"

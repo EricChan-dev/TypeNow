@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
-import { withdrawalRequests, users } from "@/lib/db/schema"
+import { withdrawalRequests, withdrawalTransfers, users } from "@/lib/db/schema"
 import { requireAdmin } from "@/lib/admin-auth"
 import { parsePagination } from "@/lib/pagination"
 import { maskPhone } from "@/lib/mask"
 import { deriveWithdrawBatchState } from "@/lib/withdraw-safety"
-import { and, desc, eq, isNotNull, isNull, like, or, sql, type SQL } from "drizzle-orm"
+import { and, asc, desc, eq, inArray, isNotNull, isNull, like, or, sql, type SQL } from "drizzle-orm"
 
 /**
  * 后台「提现流水」列表（只读 + 人工核对标记）。
@@ -51,10 +51,18 @@ export async function GET(request: Request) {
   const q = (searchParams.get("q") ?? "").trim()
   if (q) {
     const likeQ = `%${q}%`
+    // 拆单后运营手里常常只有**某一笔**的子单号（来自微信账单），
+    // 只搜父单号会查不到，所以把子单号也纳入搜索。
+    const childMatch = sql`exists (
+      select 1 from withdrawal_transfers wt
+      where wt.withdrawal_id = ${withdrawalRequests.id}
+        and (wt.out_bill_no like ${likeQ} or wt.wx_transfer_id like ${likeQ})
+    )`
     const cond = or(
       like(withdrawalRequests.partnerTradeNo, likeQ),
       like(withdrawalRequests.wxTransferId, likeQ),
       like(users.phone, likeQ),
+      childMatch,
     )
     if (cond) conditions.push(cond)
   }
@@ -90,6 +98,42 @@ export async function GET(request: Request) {
     .orderBy(pendingFirst, desc(withdrawalRequests.createdAt))
     .limit(pageSize)
     .offset(offset)
+
+  /**
+   * 子单（拆单后的每一笔）。**批量查**而不是逐行查：这一页 20 行，
+   * 逐行查就是 20 次往返，后台本来就慢。
+   */
+  const transfersByWithdrawal = new Map<string, Array<{
+    seq: number; outBillNo: string; amount: number; state: string | null
+    wxTransferId: string | null; failReason: string | null
+  }>>()
+  if (rows.length > 0) {
+    const children = await db
+      .select({
+        withdrawalId: withdrawalTransfers.withdrawalId,
+        seq: withdrawalTransfers.seq,
+        outBillNo: withdrawalTransfers.outBillNo,
+        amount: withdrawalTransfers.amount,
+        state: withdrawalTransfers.state,
+        wxTransferId: withdrawalTransfers.wxTransferId,
+        failReason: withdrawalTransfers.failReason,
+      })
+      .from(withdrawalTransfers)
+      .where(inArray(withdrawalTransfers.withdrawalId, rows.map((r) => r.id)))
+      .orderBy(asc(withdrawalTransfers.seq))
+    for (const c of children) {
+      const list = transfersByWithdrawal.get(c.withdrawalId) ?? []
+      list.push({
+        seq: c.seq,
+        outBillNo: c.outBillNo,
+        amount: c.amount,
+        state: c.state,
+        wxTransferId: c.wxTransferId,
+        failReason: c.failReason,
+      })
+      transfersByWithdrawal.set(c.withdrawalId, list)
+    }
+  }
 
   const [{ total }] = await db
     .select({ total: sql<number>`count(*)` })
@@ -129,6 +173,12 @@ export async function GET(request: Request) {
       // 返回的 awaiting_confirmation（微信批次受理态）不是一回事：前者是
       // 单据展示子状态，后者决定资金侧文案与处置。
       batchState: deriveWithdrawBatchState(r.status, r.wxTransferId, r.failReason),
+      /**
+       * 拆单后的每一笔。运营核对时必须能拿到**失败的某一笔**的 out_bill_no 去
+       * 微信商户平台查，只给父单号是查不出来的（父单号不是转账单号）。
+       * 历史单笔提现没有子单行，这里为空数组，前端按"未拆单"展示。
+       */
+      transfers: transfersByWithdrawal.get(r.id) ?? [],
     })),
     total: Number(total ?? 0),
     summary: {

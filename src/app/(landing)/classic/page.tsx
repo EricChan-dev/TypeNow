@@ -178,7 +178,7 @@ export default function LandingPage() {
                     <640px 才是 leading-relaxed 的 29.25px（18×1.625）。
                     v4 的 leading-* 排在 text-* 之后，不补 `sm:leading-7` 会一直是 32.5px。 */}
                 <p className="text-lg sm:text-xl text-slate-600 font-normal leading-relaxed sm:leading-7 max-w-xl mx-auto lg:mx-0 mb-8">
-                  {BRAND.nameZh}将枯燥的语法拆解成有趣的拼图游戏。每天只需 15 分钟，通过拼词、打字、开口说，轻松建立母语般的地道表达。
+                  {BRAND.nameZh}将枯燥的语法拆解成有趣的拼图游戏。每天只需 {FREE_PRACTICE_MINUTES_PER_DAY} 分钟，通过拼词、打字、开口说，轻松建立母语般的地道表达。
                 </p>
 
                 {/* 关键行动转化组 */}
@@ -350,7 +350,7 @@ export default function LandingPage() {
  {/* 舒适副标题。与首屏那段同理：≥640px 要走 `sm:text-lg` 的
                 28px 行高，v4 需要显式 `sm:leading-7` 才能压过 leading-relaxed。 */}
             <p className="text-slate-600 text-base sm:text-lg max-w-xl mx-auto mb-8 font-normal leading-relaxed sm:leading-7">
-              加入我们，无需下载安装，打开网页即刻开启练习。<br className="hidden sm:inline" />每天 15 分钟，体验在游戏中轻松掌握地道英语的乐趣。
+              加入我们，无需下载安装，打开网页即刻开启练习。<br className="hidden sm:inline" />每天 {FREE_PRACTICE_MINUTES_PER_DAY} 分钟，体验在游戏中轻松掌握地道英语的乐趣。
             </p>
 
             {/* 核心行动按钮 */}

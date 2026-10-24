@@ -14,6 +14,11 @@
 `drizzle-kit push`（不读 `migrations/`），生产走手工执行 `migrations/`，
 两条路径只有靠人工保持一致。
 
+**`migrations/` 里允许纯数据修复**（不是只有 DDL）。已有先例：`00054`（解冻历史
+`cooling` 佣金）、`00057`（知识库发布 + 课程下线/归类）。这类文件的要求与 DDL 相同：
+写清为什么、怎么回滚、重复执行会怎样；它们**不参与 e2e 建库**（e2e 走
+`drizzle-kit push`），只在手工重建线上库时有用。
+
 **新增表必须显式写排序规则**：`DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`。
 
 不写的后果（2026-09-27 实际踩到，排查了很久）：MySQL 8 的服务器默认是

@@ -32,12 +32,12 @@ describe("待确认收款的模板消息", () => {
     expect(src).toContain("/home/partner?confirm=1")
   })
 
-  it("只在 WAIT_USER_CONFIRM 分支发送，且发送失败不影响出款", () => {
-    const confirmIdx = src.indexOf('bill.state === "WAIT_USER_CONFIRM"')
-    // 注意区分定义（notifyAwaitingConfirm(）与调用（await notifyAwaitingConfirm(）
+  it("只在拿到 packageInfo（即 WAIT_USER_CONFIRM）时才发，且一笔提现只发一条", () => {
+    // 拆单后每一笔都可能要确认，但 packageInfo 只取第一笔 —— 用户只该收到一条提醒
+    const guardIdx = src.indexOf("if (packageInfo) {")
     const notifyIdx = src.indexOf("await notifyAwaitingConfirm(")
-    expect(confirmIdx).toBeGreaterThan(-1)
-    expect(notifyIdx).toBeGreaterThan(confirmIdx)
+    expect(guardIdx).toBeGreaterThan(-1)
+    expect(notifyIdx).toBeGreaterThan(guardIdx)
     // 模板消息失败只记日志，不抛出
     expect(src).toContain("待确认收款模板消息发送失败")
   })

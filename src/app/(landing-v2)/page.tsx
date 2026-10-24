@@ -37,7 +37,7 @@ import { FREE_PRACTICE_MINUTES_PER_DAY } from "@/lib/free-time"
 
 export const metadata: Metadata = {
   title: BRAND.tabTitle,
-  description: `${BRAND.nameZh}把枯燥的语法拆解成有趣的拼图游戏：单词拼图、键盘打字、AI 口语纠错三种模式，每天 15 分钟。无需下载安装，打开浏览器即练。`,
+  description: `${BRAND.nameZh}把枯燥的语法拆解成有趣的拼图游戏：单词拼图、键盘打字、AI 口语纠错三种模式，每天 ${FREE_PRACTICE_MINUTES_PER_DAY} 分钟。无需下载安装，打开浏览器即练。`,
 }
 
 /**
@@ -229,7 +229,7 @@ export default function LandingV2Page() {
                   <span className="violet">{HERO_LINE_2}</span>
                 </h1>
                 <p className="lede">
-                  喵学社把枯燥的语法拆解成有趣的拼图游戏。每天 15 分钟，拼词、打字、开口说，把英语用出来。
+                  喵学社把枯燥的语法拆解成有趣的拼图游戏。每天 {FREE_PRACTICE_MINUTES_PER_DAY} 分钟，拼词、打字、开口说，把英语用出来。
                 </p>
                 <div className="hero-act">
                   <AuthLink className="btn btn-dark btn-lg">免费开始学习 →</AuthLink>
@@ -394,7 +394,7 @@ export default function LandingV2Page() {
                 />
                 <h2 className="h2">准备好开始你的英语游戏了吗？</h2>
                 <p className="lede" style={{ marginTop: 12 }}>
-                  无需下载安装，打开网页即刻开启练习。每天 15 分钟，体验轻松掌握地道英语的乐趣。
+                  无需下载安装，打开网页即刻开启练习。每天 {FREE_PRACTICE_MINUTES_PER_DAY} 分钟，体验轻松掌握地道英语的乐趣。
                 </p>
                 <div className="end-tags">
                   <span className="eyebrow">✓ 每天免费练 {FREE_PRACTICE_MINUTES_PER_DAY} 分钟，全站课程完整可用</span>

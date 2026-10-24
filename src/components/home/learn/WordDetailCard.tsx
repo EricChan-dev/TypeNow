@@ -44,6 +44,7 @@ import { toast } from "sonner"
 import { ChevronRight, FileText, Layers, Link2, ListTree, Quote, Repeat2, SearchX, Star, Volume2 } from "lucide-react"
 import { globalSpeak } from "@/lib/hooks/useTTSSettings"
 import { distinctPosTexts, groupSensesByPos, mergeChineseGlosses, wrapPhonetic, type DictSense } from "@/lib/dict-display"
+import { track } from "@/lib/analytics"
 
 interface DictForm {
   word: string
@@ -294,6 +295,13 @@ export function WordDetailCard({
         return
       }
       setCard((c) => (c ? { ...c, data: j } : c))
+      // 埋点：词卡真正拿到数据时上报。hasImage / hasZh 是「词图」「词典中文」
+      // 两个数据项的实际触达率 —— 补词图、补词典缓存都要先看这两个比例。
+      track("word_card_opened", {
+        hasImage: !!(j as { imageUrl?: string }).imageUrl,
+        hasZh: Array.isArray((j as { translations?: unknown[] }).translations)
+          && ((j as { translations: unknown[] }).translations.length > 0),
+      })
     } catch {
       if (fetchingRef.current !== seq) return
       setCard((c) => (c ? { ...c, data: { word: w } } : c))
