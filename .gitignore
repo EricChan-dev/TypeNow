@@ -171,3 +171,6 @@ db/waxueshe-textbook-tree.json
 /public/images/courses/
 # 后台上传的封面/图片是运行时数据，同样不入库。
 /public/uploads/
+
+# 竞品视觉比对用的临时素材（哇学社版权图，禁止上线/提交）
+public/_wx-preview/

@@ -1245,7 +1245,32 @@ export function DictationPractice({
                 ? { ...session, currentIndex: mapExpandedIndexToRawIndex(session.currentIndex, raw) }
                 : session
             const decision = decideResume(mapped, normalized.length)
-            if (decision.restored) setCurrentIndex(decision.index)
+            if (!decision.restored) return
+            setCurrentIndex(decision.index)
+            /*
+              把「恢复点之前」的句子记为**已完成** —— 这是「练到第 30 句退出，
+              回来接着练」不被迫重练前 29 句的关键。
+
+              为什么可以这么推：`current_index` 的语义是「下一句要练的下标」，
+              而它只在**答对提交成功**时才由客户端写成 idx+1（见 checkAnswer /
+              recordProgressV2 的上报）。所以 `currentIndex = 30` 意味着 1~30
+              都已经交过卷了。原来的代码只恢复了游标、没恢复完成集合，
+              集合是空的 → 练到第 45 句时 `completed.size < total` 成立 →
+              跳回「第一个未完成句」= 第 1 句，用户被迫整课重来一遍。
+              （2026-11 用户反馈：45 句的课练到 30 句退出，回来练完 30~45
+              却被要求从第 1 句重新练到 45 才结束。）
+
+              只对 active 会话生效：`decideResume` 对 completed 返回 index 0 且
+              restored=false，所以「复习/重练」仍然从第 1 句开始、完成集合为空
+              —— 重练就必须再练一遍，这是产品口径。
+
+              已知近似：用户如果中途乱跳（先练第 1 句、再跳到第 20 句作答），
+              上报的下标会跳到 21，这条规则会把 2~19 也计入完成。要精确到
+              「每一句都练过」需要按句的服务端完成状态（practice_records 有
+              sentenceId），但那份记录跨轮次存在、无法区分「这一轮」，会带来
+              「重练一轮直接被判完成」的更严重问题，所以这里按游标推导。
+            */
+            setCompleted(new Set(Array.from({ length: decision.index }, (_, i) => i)))
           })
           .catch((e) => { console.error(e) })
       })

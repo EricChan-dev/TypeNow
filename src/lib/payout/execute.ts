@@ -306,16 +306,6 @@ async function updateTransferBill(
   await db.update(withdrawalTransfers).set(patch).where(eq(withdrawalTransfers.id, id))
 }
 
-async function readWithdrawalStatus(id: string): Promise<string | null> {
-  if (!db) return null
-  const [row] = await db
-    .select({ status: withdrawalRequests.status })
-    .from(withdrawalRequests)
-    .where(eq(withdrawalRequests.id, id))
-    .limit(1)
-  return row?.status ?? null
-}
-
 /**
  * 发起单笔子转账，并把结果写回子单行。
  *
@@ -410,8 +400,7 @@ async function settleWithdrawal(
   if (!db) return { result: "failed", error: "DB not configured" }
 
   if (agg.kind === "completed") {
-    const before = await readWithdrawalStatus(row.id)
-    await db
+    const updated = await db
       .update(withdrawalRequests)
       .set({
         status: "completed",
@@ -426,8 +415,18 @@ async function settleWithdrawal(
           inArray(withdrawalRequests.status, ["pending", "processing"]),
         ),
       )
-    // 到账通知只发一次：并发/重复调用时父单已经是 completed，就别再打扰用户
-    if (before !== "completed") {
+
+    /**
+     * 到账通知只发一次 —— 用**受影响行数**判定，而不是"先读状态再写"。
+     *
+     * 回调与每小时兜底任务可能同时收口同一笔提现：两者都读到 processing、
+     * 都发通知，用户就会收到两条「已到账」+ 两条短信。条件更新只会让其中一次
+     * 真正改变状态（affectedRows=1），另一次拿到 0 —— 只有拿到 1 的那个才发通知。
+     */
+    const affected = Number(
+      (updated as unknown as Array<{ affectedRows?: number }>)[0]?.affectedRows ?? 0,
+    )
+    if (affected > 0) {
       await notifyPaid(row.partnerId, row.amount, bills[0]?.outBillNo ?? "")
     }
     return { result: "paid", state: "SUCCESS" }

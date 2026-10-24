@@ -64,6 +64,8 @@ interface Withdrawal {
   wxTransferId?: string | null
   handledAt?: string | null
   handledNote?: string | null
+  /** 拆单后的每一笔（未拆单为空数组）。只含金额与状态，不含失败原因 */
+  transfers?: Array<{ seq: number; amount: number; state: string | null }>
 }
 
 export default function WithdrawClient() {
@@ -561,6 +563,11 @@ export default function WithdrawClient() {
                     />
                   </span>
                 </button>
+                {(w.transfers?.length ?? 0) > 1 ? (
+                  <p className="text-[11px] text-muted-foreground/70 mt-1.5">
+                    分 {w.transfers!.length} 笔发放，展开可看到账明细
+                  </p>
+                ) : null}
                 {view.hint ? (
                   <p className="text-[11px] text-muted-foreground/70 mt-1.5 leading-relaxed">
                     {view.hint}
@@ -574,6 +581,18 @@ export default function WithdrawClient() {
                     ) : null}
                     {w.partnerTradeNo ? <DetailRow label="商户单号" value={w.partnerTradeNo} /> : null}
                     {w.wxTransferId ? <DetailRow label="微信转账单号" value={w.wxTransferId} /> : null}
+                    {/*
+                      拆单后一笔提现对应多笔转账，微信会发多条入账消息。
+                      明细必须逐笔对上，否则用户收到 ¥200 + ¥144.5 两条会以为平台算错了。
+                    */}
+                    {(w.transfers?.length ?? 0) > 1 ? (
+                      <DetailRow
+                        label={`到账明细（${w.transfers!.length} 笔）`}
+                        value={w.transfers!
+                          .map((t) => `${fmt(t.amount)} ${billStateText(t.state)}`)
+                          .join(" · ")}
+                      />
+                    ) : null}
                     {w.handledAt ? (
                       <DetailRow
                         label="人工核对"
@@ -635,6 +654,13 @@ function withdrawStatusView(status: string): {
 }
 
 /** 提现详情里的一行「标签：值」（单号用 break-all 防溢出）。 */
+/** 单笔转账状态 → 用户口径（与父单一致：不暴露微信原始状态码） */
+function billStateText(state: string | null): string {
+  if (state === "SUCCESS") return "已到账"
+  if (state === "FAIL" || state === "CANCELLED") return "未成功"
+  return "处理中"
+}
+
 function DetailRow({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex items-start justify-between gap-3 text-[11px]">

@@ -6,6 +6,8 @@ import { and, eq } from "drizzle-orm"
 import { extractJson, llmCall } from "@/lib/llm"
 import { checkRateLimit } from "@/lib/rate-limit"
 import { getWordImage } from "@/lib/word-images"
+// ⚠️ 本地预览用，上线前与 public/_wx-preview 一起删（见该模块文件头）。
+import { getWxPreviewImage } from "@/lib/wx-preview-images"
 
 type RawSense = {
   definition?: string
@@ -443,7 +445,7 @@ export async function GET(request: NextRequest) {
       ...merged,
       aiTranslations,
       // 配图与词典正文无关，缓存命中也要带上（见 lib/word-images）
-      imageUrl: getWordImage(word),
+      imageUrl: getWxPreviewImage(word) ?? getWordImage(word),
       inWordbook: !!inBook,
       cached: true,
     })
@@ -500,7 +502,7 @@ export async function GET(request: NextRequest) {
     examples: parsed.examples,
     sourceUrl: parsed.sourceUrl,
     aiTranslations,
-    imageUrl: getWordImage(word),
+    imageUrl: getWxPreviewImage(word) ?? getWordImage(word),
     inWordbook: !!inBook,
     cached: false,
   })

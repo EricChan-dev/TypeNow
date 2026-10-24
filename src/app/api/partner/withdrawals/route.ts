@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
-import { withdrawalRequests, users } from "@/lib/db/schema"
+import { withdrawalRequests, withdrawalTransfers, users } from "@/lib/db/schema"
 import { getSession } from "@/lib/auth/session"
-import { eq, desc } from "drizzle-orm"
+import { asc, desc, eq, inArray } from "drizzle-orm"
 
 export async function GET() {
   if (!db) return NextResponse.json({ error: "服务未配置" }, { status: 500 })
@@ -53,5 +53,33 @@ export async function GET() {
     .orderBy(desc(withdrawalRequests.createdAt))
     .limit(50)
 
-  return NextResponse.json({ data })
+  /**
+   * 拆单后一笔提现可能对应多笔转账，用户会收到多条微信入账消息 ——
+   * 记录里必须能对得上，否则他看到"一笔 ¥344.5"却收到 ¥200 + ¥144.5 两条会以为出错。
+   *
+   * 只给 seq/amount/state：`fail_reason` 仍然是运营诊断字段，不透给用户
+   * （同上，原始微信错误串会被读成「平台在赖账」）。
+   */
+  const transfersByWithdrawal = new Map<string, Array<{ seq: number; amount: number; state: string | null }>>()
+  if (data.length > 0) {
+    const children = await db
+      .select({
+        withdrawalId: withdrawalTransfers.withdrawalId,
+        seq: withdrawalTransfers.seq,
+        amount: withdrawalTransfers.amount,
+        state: withdrawalTransfers.state,
+      })
+      .from(withdrawalTransfers)
+      .where(inArray(withdrawalTransfers.withdrawalId, data.map((r) => r.id)))
+      .orderBy(asc(withdrawalTransfers.seq))
+    for (const c of children) {
+      const list = transfersByWithdrawal.get(c.withdrawalId) ?? []
+      list.push({ seq: c.seq, amount: c.amount, state: c.state })
+      transfersByWithdrawal.set(c.withdrawalId, list)
+    }
+  }
+
+  return NextResponse.json({
+    data: data.map((r) => ({ ...r, transfers: transfersByWithdrawal.get(r.id) ?? [] })),
+  })
 }

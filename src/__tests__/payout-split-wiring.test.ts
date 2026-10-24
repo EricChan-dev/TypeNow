@@ -134,3 +134,41 @@ describe("后台：拆单后能拿到子单号", () => {
     expect(page).toContain("笔失败")
   })
 })
+
+describe("到账通知：一笔提现只发一次", () => {
+  const src = stripComments(read("src/lib/payout/execute.ts"))
+
+  it("用受影响行数判定是否由本次调用完成，避免回调与兜底任务各发一条", () => {
+    const updateIdx = src.indexOf('status: "completed"')
+    const affectedIdx = src.indexOf("affectedRows")
+    const notifyIdx = src.indexOf("await notifyPaid(")
+    expect(updateIdx).toBeGreaterThan(-1)
+    expect(affectedIdx).toBeGreaterThan(updateIdx)
+    expect(notifyIdx).toBeGreaterThan(affectedIdx)
+    expect(src).toContain("if (affected > 0)")
+  })
+
+  it("不再用「先读状态再写」那种有竞态的写法", () => {
+    expect(src).not.toContain("readWithdrawalStatus")
+  })
+})
+
+describe("用户侧提现记录：能看出分了几笔", () => {
+  const api = stripComments(read("src/app/api/partner/withdrawals/route.ts"))
+  const page = stripComments(read("src/app/home/partner/withdraw/WithdrawClient.tsx"))
+
+  it("接口带上每一笔的金额与状态", () => {
+    expect(api).toContain("transfersByWithdrawal")
+    expect(api).toContain("transfers:")
+  })
+
+  it("子单不向用户暴露 fail_reason（运营诊断字段）", () => {
+    const childSelect = api.slice(api.indexOf("const children = await db"))
+    expect(childSelect.slice(0, 600)).not.toContain("failReason")
+  })
+
+  it("页面展开后显示每一笔的到账明细", () => {
+    expect(page).toContain("到账明细")
+    expect(page).toContain("分 {")
+  })
+})
