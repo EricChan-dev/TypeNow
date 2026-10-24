@@ -91,7 +91,12 @@ import { baseSentenceId } from "@/lib/sentence-id"
 import { findNextLesson } from "@/lib/course-nav"
 import { getCurrentAudioElement, globalSpeak, isSpeaking, stopSpeaking, subscribeSpeaking, waitForSpeechEnd, useTTSSettings, YOUDAO_EN_VOICES } from "@/lib/hooks/useTTSSettings"
 import { startVisualizer, stopVisualizer } from "@/lib/audio-visualizer"
-import { playError, playTyping, playChime } from "@/lib/sfx"
+import {
+  playError,
+  playTyping,
+  playSentenceComplete,
+  playLessonComplete,
+} from "@/lib/sfx"
 import { fireSuccessBurst, startCompletionFireworks, resetConfetti } from "@/lib/confetti"
 import { toast } from "sonner"
 import {
@@ -142,7 +147,7 @@ import {
  */
 const sfxTyping = () => { const f = playTyping; if (typeof f === "function") f() }
 const sfxError = () => { const f = playError; if (typeof f === "function") f() }
-const sfxChime = () => { const f = playChime; if (typeof f === "function") f() }
+const sfxChime = () => { const f = playSentenceComplete; if (typeof f === "function") f() }
 
 /**
  * 听写模式（键盘打字）。
@@ -794,6 +799,24 @@ export function DictationPractice({
     setImmersive(loadImmersive())
     setShortcuts(loadShortcuts())
   }, [lessonId])
+
+  /**
+   * 课时完成音效：完成页出现时放一次。
+   *
+   * 与句子完成音（0.6s）区分开：这里等 650ms 再放长音，避免最后一句的短音
+   * 和长音叠在一起。`lessonSoundRef` 保证只在进入完成态时放一次。
+   */
+  const lessonSoundRef = useRef(false)
+  useEffect(() => {
+    if (status !== "complete") {
+      lessonSoundRef.current = false
+      return
+    }
+    if (lessonSoundRef.current) return
+    lessonSoundRef.current = true
+    const timer = window.setTimeout(() => playLessonComplete(), 650)
+    return () => window.clearTimeout(timer)
+  }, [status])
 
   // 沉浸模式落到壳元素上（不写 document.body：壳内的选择器才命中它）
   useEffect(() => {

@@ -205,3 +205,44 @@ export function playChime(): void {
     osc.stop(t + 0.25)
   })
 }
+
+// ── 完成音效：直接播放音频文件（哇学社同款）────────────────────────────────
+//
+// 为什么不用 WebAudio 合成：用户明确要「哇学社的音效」。句子完成是它
+// `success` 组里 0.6s 的短音，课时完成是 `finish` 组里 2.3s 的长音 ——
+// 两段都是从它前端包里的资源地址取的，放在 public/sfx 下。
+//
+// 缓存 Audio 实例：完成音会随每句/每课触发，重复 new Audio 会不断创建
+// 解码器；同一 src 只建一次，play() 前把 currentTime 归零以支持连播。
+
+const FILE_CACHE = new Map<string, HTMLAudioElement>()
+
+/** 播放一个音频文件；总开关关闭 / 浏览器拒绝自动播放时静默失败。 */
+export function playSoundFile(src: string, volume = 0.7): void {
+  if (!isSfxEnabled() || typeof Audio === "undefined") return
+  try {
+    let audio = FILE_CACHE.get(src)
+    if (!audio) {
+      audio = new Audio(src)
+      audio.preload = "auto"
+      FILE_CACHE.set(src, audio)
+    }
+    audio.volume = volume
+    audio.currentTime = 0
+    void audio.play().catch(() => {
+      /* 未获得用户手势时浏览器会拒绝，忽略即可 */
+    })
+  } catch {
+    /* 资源缺失/解码失败不影响练习 */
+  }
+}
+
+/** 句子练习完成：短促庆祝音（0.6s）。 */
+export function playSentenceComplete(): void {
+  playSoundFile("/sfx/sentence-success.mp3", 0.65)
+}
+
+/** 整课练习完成：稍长的庆祝音（约 2.3s）。 */
+export function playLessonComplete(): void {
+  playSoundFile("/sfx/lesson-complete.mp3", 0.75)
+}
