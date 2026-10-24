@@ -414,7 +414,11 @@
   font-weight: 600;
   color: #66748b;
   margin: 18px 0 20px;
-  background: rgba(255, 255, 255, 0.7);
+  /* 用 #f8fafc 系而不是纯白：深色主题的生成器把 #ffffff 映射成 --st-surface
+     （比卡片底 --st-surface-2 更暗），免费卡会出现"按钮比卡片还暗"的凹陷感。
+     改成与卡片渐变终点同色，深色下按钮与卡片同面、靠边框区分 ——
+     和浅色模式"白底 + 描边"的观感一致。 */
+  background: rgba(248, 250, 252, 0.7);
   cursor: pointer;
 }
 

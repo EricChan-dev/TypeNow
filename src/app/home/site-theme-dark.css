@@ -10,7 +10,7 @@
  * 本文件是**纯增量**覆盖，不参与浅色渲染：属性的语义是"深色才成立"，
  * 浅色时属性根本不存在，下面每一条规则都不匹配，浅色逐字节不变。
  *
- * 共 293 个规则块，来自 12 个样式表。
+ * 共 301 个规则块，来自 12 个样式表。
  */
 
 /* ── 一、壳令牌重映射 ─────────────────────────────────────────────────────
@@ -157,6 +157,10 @@ html[data-site-theme="dark"] .home-ref .qrcode-popup::after {
 html[data-site-theme="dark"] .home-ref .membership-status-card {
   background: var(--st-surface);
   border: 1px solid var(--st-border);
+}
+
+html[data-site-theme="dark"] .home-ref .membership-status-card.vip::before {
+  background: rgba(245, 158, 11, 0.18);
 }
 
 html[data-site-theme="dark"] .home-ref .user-avatar-wrapper {
@@ -308,6 +312,10 @@ html[data-site-theme="dark"] .mistake-book-content .lesson-badge {
   color: var(--st-text-3);
 }
 
+html[data-site-theme="dark"] .mistake-book-content .lesson-tab.active .lesson-badge {
+  background: var(--st-surface);
+}
+
 html[data-site-theme="dark"] .mistake-book-content .lesson-badge.due {
   background: rgba(254, 243, 199, 0.18);
 }
@@ -350,6 +358,10 @@ html[data-site-theme="dark"] .mistake-book-content .meta-text {
   color: var(--st-text-3);
 }
 
+html[data-site-theme="dark"] .mistake-book-content .diff-chip {
+  background: var(--st-surface);
+}
+
 html[data-site-theme="dark"] .mistake-book-content .mistakeList .detail {
   background: var(--st-surface-2);
 }
@@ -390,6 +402,11 @@ html[data-site-theme="dark"] .mistake-book-content .context-sentence {
 
 html[data-site-theme="dark"] .mistake-book-content .action-btn {
   color: var(--st-text-3);
+  background: var(--st-surface);
+}
+
+html[data-site-theme="dark"] .mistake-book-content .action-btn:hover {
+  background: var(--st-surface);
 }
 
 html[data-site-theme="dark"] .mistake-book-content .mistakeList li.compact-item {
@@ -610,6 +627,10 @@ html[data-site-theme="dark"] .textbook-sync-page .TypeList li .img .TypeName.Zer
 
 html[data-site-theme="dark"] .textbook-sync-page .TypeList li .img .TypeName.Pronunciation {
   background: rgba(33, 167, 230, 0.18);
+}
+
+html[data-site-theme="dark"] .textbook-sync-page .TypeList li .img .TypeName span {
+  background: var(--st-surface);
 }
 
 html[data-site-theme="dark"] .textbook-sync-page .TypeList li .info h6 label {
@@ -873,6 +894,10 @@ html[data-site-theme="dark"] .home-ref-shell .cta-panel {
   border: 1px solid var(--st-border);
 }
 
+html[data-site-theme="dark"] .home-ref-shell .cta-panel::before {
+  background: rgba(245, 158, 11, 0.18);
+}
+
 html[data-site-theme="dark"] .home-ref-shell .cta-feat-title {
   color: var(--st-text);
 }
@@ -1038,6 +1063,10 @@ html[data-site-theme="dark"] .home-ref-shell .hero-highlights span {
   background: var(--st-surface);
 }
 
+html[data-site-theme="dark"] .home-ref-shell .version .basic {
+  background: var(--st-surface-2);
+}
+
 html[data-site-theme="dark"] .home-ref-shell .version .Pro {
   background: var(--st-surface);
 }
@@ -1072,6 +1101,7 @@ html[data-site-theme="dark"] .home-ref-shell .free-lifetime-badge {
 
 html[data-site-theme="dark"] .home-ref-shell .version .basic .plan-cta {
   color: var(--st-text-3);
+  background: var(--st-surface-2);
 }
 
 html[data-site-theme="dark"] .home-ref-shell .version .Pro .plan-cta.is-disabled, html[data-site-theme="dark"] .home-ref-shell .version .Pro .plan-cta.is-disabled:hover {
@@ -1202,6 +1232,10 @@ html[data-site-theme="dark"] .course-detail .btn-locked:hover {
 
 html[data-site-theme="dark"] .course-detail .detailname button.btn-unlock-course {
   background: rgba(232, 146, 10, 0.18);
+}
+
+html[data-site-theme="dark"] .course-detail .detailname button.btn-unlock-course i {
+  background: var(--st-surface);
 }
 
 html[data-site-theme="dark"] .course-detail .review-modal-box {

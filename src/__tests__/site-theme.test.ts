@@ -164,3 +164,36 @@ describe("开关挂在头像上方", () => {
     )
   })
 })
+
+/**
+ * 回归：会员页「免费版」卡在深色下必须被覆盖。
+ *
+ * 用户反馈过「深色模式下会员页的免费版没有适配」。根因不在 CSS 写法，而在
+ * 生成器：它只从渐变里提取 `#hex` 停止点，而这张卡写的是
+ * `linear-gradient(180deg, rgba(255,255,255,.98), rgba(248,250,252,.98))`
+ * —— 一个 hex 都没有，于是整条规则被跳过，卡底在深色下仍是白色渐层。
+ * 同一处 CTA 的 `rgba(255,255,255,.7)` 也被漏掉。
+ */
+describe("会员页免费版卡：深色必须有覆盖", () => {
+  const css = read("src/app/home/site-theme-dark.css")
+
+  it("卡底：渐变被识别，换成次级面（不能留白）", () => {
+    expect(css).toContain('html[data-site-theme="dark"] .home-ref-shell .version .basic {')
+    const block = css.slice(css.indexOf(".home-ref-shell .version .basic {"))
+    expect(block.slice(0, 120)).toContain("var(--st-surface-2)")
+  })
+
+  it("卡里的 CTA 按钮：rgba 背景也要换（否则是深底上的白按钮）", () => {
+    const idx = css.indexOf('html[data-site-theme="dark"] .home-ref-shell .version .basic .plan-cta {')
+    expect(idx).toBeGreaterThan(-1)
+    const block = css.slice(idx, idx + 200)
+    expect(block).toContain("background:")
+    expect(block).toContain("var(--st-surface-2)")
+  })
+
+  it("生成器能解析 rgba() 停止点（修掉这一类漏色，而不只是这一张卡）", () => {
+    const gen = read("scripts/build-site-theme-dark.py")
+    expect(gen).toContain("def _rgb_fn")
+    expect(gen).toContain('re.findall(r"rgba?\\([^)]*\\)", v)')
+  })
+})

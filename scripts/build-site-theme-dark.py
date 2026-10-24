@@ -133,6 +133,27 @@ def _rgb(hx: str):
         return None
 
 
+def _rgb_fn(fn: str):
+    """`rgba(255, 255, 255, .98)` / `rgb(248 250 252)` → ((r, g, b) 0..1) 或 None。
+
+    与 `_rgb` 的返回刻度保持一致（0..1），这样亮度/饱和度判据可以直接复用。
+    alpha 一律忽略：渐变停止点的不透明度不影响"这块整体是不是浅色"。
+    """
+    nums = re.findall(r"-?\d*\.?\d+", fn)
+    if len(nums) < 3:
+        return None
+    try:
+        vals = [float(n) for n in nums[:3]]
+    except ValueError:
+        return None
+    # 允许 0..255 与 0..1 两种写法（rgb() 里百分号写法暂不处理，会落空返回 None）
+    if any(v > 1.0 for v in vals):
+        vals = [v / 255 for v in vals]
+    if any(v < 0 or v > 1 for v in vals):
+        return None
+    return tuple(vals)
+
+
 def _lum(rgb) -> float:
     return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]
 
@@ -173,7 +194,11 @@ def classify(prop: str, value: str) -> str | None:
         # 在深色底上就是一块亮斑（`.vocab-stats .stat-item`、课程广场的
         # `.modern-tip-card`、加载骨架…）。这类整条换成深色版本：
         # 中性色 → 次级面；带色相 → 保留色相的 18% 半透明。
+        # 停止点既可能是 #hex，也可能是 rgba()/rgb() —— 只认 hex 会漏掉
+        # `.version .basic`（免费版卡）那种 `linear-gradient(180deg, rgba(255,255,255,.98), …)`
+        # 写法，表现就是深色下那一张卡仍然亮着。这里两种都解析。
         stops = [_rgb(h) for h in re.findall(r"#[0-9a-f]{3,8}\b", v)]
+        stops += [_rgb_fn(m) for m in re.findall(r"rgba?\([^)]*\)", v)]
         stops = [c for c in stops if c]
         # 判据用**平均值**而不是「每个停止点都极亮」：`#e0e7ff → #c7d2fe`
         # 这种淡靛渐变里有一段亮度只有 0.68，但它整体仍是浅色块，深色下
@@ -188,6 +213,14 @@ def classify(prop: str, value: str) -> str | None:
         r, g, b = (round(c * 255) for c in hue)
         return f"rgba({r}, {g}, {b}, 0.18)"
     hexes = re.findall(r"#[0-9a-f]{3,8}\b", v)
+    if not hexes:
+        # 只写了 rgba()/rgb()、没写 hex 的背景/文字色同样要覆盖，
+        # 否则深色下会留白块 —— 免费版卡的 CTA 就是 `rgba(255,255,255,0.7)`。
+        fns = re.findall(r"rgba?\([^)]*\)", v)
+        if fns:
+            head = _rgb_fn(fns[0])
+            if head:
+                hexes = ["#%02x%02x%02x" % tuple(round(c * 255) for c in head)]
     if not hexes and v != "white":
         return None
 
