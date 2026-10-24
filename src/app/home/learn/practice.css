@@ -1657,14 +1657,16 @@
     position: absolute;
     left: 0;
     right: 0;
-    top: calc(100% + 1px);
+    top: calc(100% + 4px);
     bottom: auto;
-    min-height: 13px;
+    min-height: 15px;
     text-align: center;
     font-family: var(--font-tech);
-    font-size: 11px;
+    /* 11px 是原产品在 1280 宽桌面上的口径，实际看着又小又贴；13px + 4px 间距
+       在 20px 的行间距（.input-slots-container gap）里正好放得下。 */
+    font-size: 13px;
     line-height: 1.2;
-    color: rgba(255, 255, 255, 0.45);
+    color: rgba(255, 255, 255, 0.62);
     white-space: nowrap;
     overflow: visible;
     pointer-events: none;
@@ -1674,7 +1676,8 @@
     color: rgba(15, 23, 42, 0.5);
 }
 .practice-shell .input-slots-container.compact .slot-phonetic {
-    font-size: 10px;
+    font-size: 11px;
+    top: calc(100% + 3px);
 }
 .practice-shell .word-input {
     background: #0d0d12;
@@ -6011,12 +6014,17 @@
     line-height: 1.4;
     text-shadow: 0 0 10px rgba(0, 0, 0, 0.5);
 }
+/*
+  尺寸由「视口高度」兜底：48vh 那一档在 1280x800 的机器上会吃掉 270px 竖向空间，
+  把输入槽顶到虚拟键盘下面（2026-10 用户报「句图挤压输入框」）。
+  32vh 是实测能同时容纳「图 + 中文提示 + 一行输入」的上限，窄屏再用 vw 收。
+*/
 .practice-shell .full-sentence-image {
     position: relative;
-    width: min(480px, 88vw);
+    width: min(420px, 72vw, 32vh);
     aspect-ratio: 16 / 9;
     overflow: hidden;
-    margin: -20px 0 24px;
+    margin: -8px 0 14px;
     border: 1px solid rgba(0, 240, 255, 0.16);
     border-radius: 16px;
     background: linear-gradient(135deg, rgba(102, 126, 234, 0.2), rgba(118, 75, 162, 0.2));
@@ -6053,16 +6061,15 @@
 }
 @media (max-height: 760px) {
 .practice-shell .full-sentence-image {
-        width: min(360px, 82vw);
-        margin-top: -24px;
-        margin-bottom: 16px;
+        /* 矮屏只调上下留白；宽度已由上面的 32vh 自动收，别再写死覆盖回去 */
+        margin-top: -4px;
+        margin-bottom: 10px;
     }}
 
 @media (max-height: 620px) {
 .practice-shell .full-sentence-image {
-        width: min(300px, 78vw);
-        margin-top: -28px;
-        margin-bottom: 12px;
+        margin-top: -2px;
+        margin-bottom: 8px;
         border-radius: 12px;
     }}
 

@@ -726,37 +726,6 @@ export function DictationPractice({
       viewForSentence?.sid === sentenceId && viewForSentence.view === "word"
     setViewForSentence({ sid: sentenceId, view: currentWord ? "structure" : "word" })
   }, [sentenceId, viewForSentence])
-  /**
-   * 进入页面 / 换句后自动把光标放进第一个可输入槽 —— 用户要求「进来就能直接
-   * 打字，不用先点一下输入框」。
-   *
-   * 依赖里必须带 `slots`，并且要先确认槽位属于本句：槽位是在另一个 effect 里
-   * `setSlots` 写进来的，只盯 `[sentenceId, status]` 时，聚焦会跑在槽位之前，
-   * focus() 落到上一句残留（或还没挂载）的节点上，静默失败；而依赖此后不再
-   * 变化，就再也没有第二次机会。
-   *
-   * `focusedKeyRef` 保证「同一句 + 同一阶段只抢一次」：`slots` 每敲一个字符
-   * 都会变，少了这道闸，光标会被一路拽回第一个格子。
-   *
-   * 不抢已经在本页输入框里的焦点：用户手点到了第 3 个格子，就不该被拽回第 1 个。
-   */
-  useEffect(() => {
-    if (status !== "input" || !sentenceId || !slots.length) return
-    if (slotsForRef.current !== sentenceId) return
-    const key = `${sentenceId}:${status}`
-    if (focusedKeyRef.current === key) return
-    const first = slots.findIndex((slot) => !slot.readonly)
-    if (first < 0) return
-    const el = inputsRef.current[first]
-    if (!el) return
-    focusedKeyRef.current = key
-    const active = document.activeElement
-    const alreadyHere = active instanceof HTMLInputElement && active.classList.contains("word-input")
-    if (alreadyHere) return
-    el.focus()
-    // 光标落在末尾：残留的选区会让人以为整个词要先删掉再打。
-    el.setSelectionRange(el.value.length, el.value.length)
-  }, [sentenceId, status, slots])
 
  /** 本句的输入槽定义 —— 由英文分词推导，与 words 数组同源。 */
   const tokens = useMemo(
@@ -817,6 +786,47 @@ export function DictationPractice({
 
   /** 当前片段下标（0 基）。切句后 `fragmentPos.sid` 对不上即视作 0。 */
   const fragmentIndex = fragmentPos?.sid === fragmentSid ? fragmentPos.index : 0
+
+  /**
+   * 进入页面 / 换句后自动把光标放进第一个可输入槽 —— 用户要求「进来就能直接
+   * 打字，不用先点一下输入框」。
+   *
+   * 依赖里必须带 `slots`，并且要先确认槽位属于本句：槽位是在另一个 effect 里
+   * `setSlots` 写进来的，只盯 `[sentenceId, status]` 时，聚焦会跑在槽位之前，
+   * focus() 落到上一句残留（或还没挂载）的节点上，静默失败；而依赖此后不再
+   * 变化，就再也没有第二次机会。
+   *
+   * `focusedKeyRef` 保证「同一句 + 同一阶段只抢一次」：`slots` 每敲一个字符
+   * 都会变，少了这道闸，光标会被一路拽回第一个格子。
+   *
+   * 不抢已经在本页输入框里的焦点：用户手点到了第 3 个格子，就不该被拽回第 1 个。
+   */
+  useEffect(() => {
+    if (status !== "input" || !sentenceId || !slots.length) return
+    if (slotsForRef.current !== sentenceId) return
+    /**
+     * 聚焦凭证里必须带「片段身份」。
+     *
+     * 拆句重组时同一句会切成多个片段，每个片段都会重建 slots；只用
+     * `${sentenceId}:${status}` 的话，这一句的**第一个片段**聚焦过一次之后，
+     * 后面每个片段都会被 `focusedKeyRef` 判成「已经抢过焦点」直接 return ——
+     * 表现就是「拆句重组后每段都不聚焦，得先点一下输入框」。
+     */
+    const stage = inFragmentPractice ? `f${fragmentIndex}` : "full"
+    const key = `${sentenceId}:${status}:${stage}`
+    if (focusedKeyRef.current === key) return
+    const first = slots.findIndex((slot) => !slot.readonly)
+    if (first < 0) return
+    const el = inputsRef.current[first]
+    if (!el) return
+    focusedKeyRef.current = key
+    const active = document.activeElement
+    const alreadyHere = active instanceof HTMLInputElement && active.classList.contains("word-input")
+    if (alreadyHere) return
+    el.focus()
+    // 光标落在末尾：残留的选区会让人以为整个词要先删掉再打。
+    el.setSelectionRange(el.value.length, el.value.length)
+  }, [sentenceId, status, slots, inFragmentPractice, fragmentIndex])
 
   const currentFragment = inFragmentPractice
     ? (activeFragmentList?.[fragmentIndex] ?? null)
@@ -2446,6 +2456,25 @@ export function DictationPractice({
   }, [openDropdown])
 
   /**
+   * 齿轮下拉（含「更多设置」入口）点外面收起。
+   *
+   * 以前只有按钮能切换它 —— 用户点空白处面板不动，观感就是「关不掉」。
+   * 判断用的是整块 `.settings-wrapper`（按钮 + 面板都在里面），所以点按钮自己
+   * 不会先被这里关掉再被按钮的 onClick 打开（那会变成点了没反应）。
+   */
+  useEffect(() => {
+    if (!settingsOpen) return
+    const onClick = (e: MouseEvent) => {
+      const t = e.target as HTMLElement | null
+      if (!t) return
+      if (t.closest(".settings-wrapper")) return
+      setSettingsOpen(false)
+    }
+    document.addEventListener("click", onClick)
+    return () => document.removeEventListener("click", onClick)
+  }, [settingsOpen])
+
+  /**
    * 声音频谱条跟随真实播放状态起停。
    *
    * 只在 `speaking` 为真时才接线：`getCurrentAudioElement()` 拿到的是
@@ -2986,7 +3015,13 @@ export function DictationPractice({
                         valueId="moreSettingsDisplay"
                         status="cyan"
                         icon={<IconMore />}
-                        onClick={(e) => { e.stopPropagation(); setMoreSettingsOpen(true) }}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          // 打开模态框时把齿轮下拉收掉：否则关掉模态框后下拉还在，
+                          // 用户会以为「点了空白但没关」。
+                          setSettingsOpen(false)
+                          setMoreSettingsOpen(true)
+                        }}
                       />
                     </div>
 
@@ -4263,7 +4298,16 @@ export function DictationPractice({
         写法与上面的个性化设置一致（它一直就是这么做的）。
       */}
       <div className={`personalization-modal${moreSettingsOpen ? " show" : ""}`} id="moreSettingsModal"
-        onClick={(e) => { if (e.target === e.currentTarget) setMoreSettingsOpen(false) }}>
+        /*
+          用 pointerdown 而不是 click：click 要等 mousedown→mouseup 成对完成，
+          期间任何一层把事件拦掉（拖拽、触摸手势、页面自己的点击收口）都会让
+          关闭静默失效。判断条件也从「target 就是遮罩本身」放宽成
+          「不在面板内容里」—— 遮罩上万一有别的子节点也不会漏。
+        */
+        onPointerDown={(e) => {
+          const t = e.target as HTMLElement | null
+          if (!t?.closest(".personalization-modal-content")) setMoreSettingsOpen(false)
+        }}>
         <div className="personalization-modal-content">
           <div className="personalization-modal-header">
             <h3>更多设置</h3>
