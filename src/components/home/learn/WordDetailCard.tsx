@@ -573,6 +573,18 @@ export function WordDetailCard({
             </div>
           ) : (
             <>
+              {/*
+                小卡顶部的词图。用 practice.css 里现成的 .word-card-image
+                （100% 宽、16:9、object-fit: cover）—— 这套样式本来就是给
+                卡片顶部配图写的，之前没有图源所以一直空着。
+                练习页里点单词开的是**这张小卡**（不是详情弹窗），所以这里
+                才是用户最常看到图的位置；详情弹窗那张 200px 缩略图是第二处。
+              */}
+              {data.imageUrl ? (
+                <div className="word-card-image">
+                  <Image src={data.imageUrl} alt={data.word} width={960} height={540} sizes="320px" />
+                </div>
+              ) : null}
               <div className="word-card-info">
                 <div className="word-card-header">
                   <div className="word-card-title-group">
