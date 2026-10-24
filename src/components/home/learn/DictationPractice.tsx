@@ -2526,6 +2526,14 @@ export function DictationPractice({
   const displayTotal = sentences.length
   const completedCount =
     status === "complete" ? displayTotal : Math.min(completed.size, displayTotal)
+  /**
+   * 顶栏那串「N / 总数」里的 N。
+   *
+   * 以前是 `completedCount`（已完成句数），但用户看的时候要找的是「我现在第几句」，
+   * 「已完成 36」既不能定位位置，又和进度条重复。整课完成时直接顶到总数。
+   */
+  const currentPosition =
+    status === "complete" ? displayTotal : Math.min(currentIndex + 1, displayTotal)
   const timerStr = `${String(Math.floor(timer / 60)).padStart(2, "0")}:${String(timer % 60).padStart(2, "0")}`
 
   const toggleChinese = useCallback(() => {
@@ -3099,8 +3107,13 @@ export function DictationPractice({
                 <span id="timerValue" className="mono-text">{timerStr}</span>
               </div>
               <span className="stats-sep" aria-hidden="true" />
-              <span className="counter mono-text" title="已完成句数 / 整课句数">
-                <span id="completedCount">{completedCount}</span>
+              {/*
+                这里显示的是**当前第几句**，不是已完成句数（那是进度条要表达的）。
+                id 仍叫 `completedCount` —— 上面 DOM 探针/旧钩子按 id 找元素，
+                改 id 会打断它们；名字是历史遗留，值已经换成位置。
+              */}
+              <span className="counter mono-text" title="当前第几句 / 整课句数">
+                <span id="completedCount">{currentPosition}</span>
                 <span className="counter-separator">/</span>
                 {/* 分母是**整课真实句数**（试学用户也显示 517，而不是 5） */}
                 <span id="totalCount">{displayTotal}</span>
