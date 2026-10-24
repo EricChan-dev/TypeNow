@@ -1731,6 +1731,43 @@ export function DictationPractice({
     finishOrPaywall()
   }, [markSpeakingComplete, finishOrPaywall])
 
+  /**
+   * 底栏「下一句」与快捷键共用的推进逻辑。
+   *
+   * 关键约束（2026-10-24 用户反馈）：**输入态没完成本句时不允许跳过**。
+   * 之前直接调 `advance()`，用户一个字没敲、连点下一句就能把整课翻完并进
+   * 完成页 —— 进度是假的。现在：
+   *   · 听写/拼图/学习：输入态且本句不在 completed 里 → 提示先完成；
+   *   · 口语：交给 handleSpeakingAdvance（它自己负责记完成/跳漏句）；
+   *   · 末句但仍有漏做（历史数据/异常路径）→ 跳到第一个未完成句，不进完成页。
+   */
+  const goNext = useCallback(() => {
+    if (mode === "speaking") {
+      handleSpeakingAdvance()
+      return
+    }
+    const idx = currentIndexRef.current
+    const total = sentencesRef.current.length
+    if (statusRef.current === "input" && !completedRef.current.has(idx)) {
+      toast.info("先完成本句再进入下一句", { duration: 2000 })
+      return
+    }
+    if (idx >= total - 1 && completedRef.current.size < total) {
+      for (let i = 0; i < total; i++) {
+        if (!completedRef.current.has(i)) {
+          reviewEpochRef.current += 1
+          stopSpeaking()
+          setCurrentIndex(i)
+          setStatus("input")
+          toast.info(`还有 ${total - completedRef.current.size} 句未完成`, { duration: 2000 })
+          return
+        }
+      }
+    }
+    reviewEpochRef.current += 1
+    advance()
+  }, [advance, handleSpeakingAdvance, mode])
+
   // ── 拼图（拼拼乐）模式：判题回调 ──────────────────────────────────────────────
   //
  // 拼图**没有独立的判题函数**：`checkAnswer()`
@@ -2061,8 +2098,7 @@ export function DictationPractice({
         const target = e.target as HTMLElement | null
         if (target?.closest("button, a, input, select, textarea, [contenteditable], [role='button']")) return
         e.preventDefault()
-        reviewEpochRef.current += 1
-        advance()
+        goNext()
         return
       }
 
@@ -2096,13 +2132,12 @@ export function DictationPractice({
       }
       if (matchShortcut(e, "nextSent", shortcuts)) {
         e.preventDefault()
-        reviewEpochRef.current += 1
-        advance()
+        goNext()
       }
     }
     document.addEventListener("keydown", onKey)
     return () => document.removeEventListener("keydown", onKey)
-  }, [advance, goPrev, toggleFavorite, shortcuts, recordingId, mode])
+  }, [advance, goNext, goPrev, toggleFavorite, shortcuts, recordingId, mode])
 
   /**
    * 快捷键弹窗里的「录制新按键」。
@@ -3584,14 +3619,13 @@ export function DictationPractice({
                     停在末句上时反而该亮。
                   */
                   className={`dock-btn${completedCount >= sentences.length && sentences.length > 0 ? " finish-btn" : ""}`}
-                  title={`下一句（${shortcutText("nextSent")}）`}
-                  onClick={() => {
-                    reviewEpochRef.current += 1
- // 学习模式多一道「全部完成即进完成页」的早退：
-                    // 学习模式
-                    // 渲染即完成，翻完一遍后再点箭头就该收尾，不该继续逐句绕。
-                    advance()
-                  }}
+                  title={
+                    mode !== "speaking" && status === "input" && !completed.has(currentIndex)
+                      ? "先完成本句再进入下一句"
+                      : `下一句（${shortcutText("nextSent")}）`
+                  }
+                  disabled={mode !== "speaking" && status === "input" && !completed.has(currentIndex)}
+                  onClick={goNext}
                 >
                   {completedCount >= sentences.length && sentences.length > 0 ? "✓" : (
                     <>

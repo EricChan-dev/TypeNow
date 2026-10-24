@@ -192,7 +192,8 @@ describe("快捷键提示：默认不显示，按住 ⌘/Ctrl 才滑出", () => 
     expect(code).toContain('title={`播放语音（${shortcutText("play")}）`}')
     expect(code).toContain("title={`显示答案（${answerShortcutKbd}）`}")
     expect(code).toContain('title={`收藏句子（${shortcutText("favorite")}）`}')
-    expect(code).toContain('title={`下一句（${shortcutText("nextSent")}）`}')
+    // 2026-10-24：标题按「本句是否完成」二选一，但快捷键文案仍必须来自配置
+    expect(code).toContain('`下一句（${shortcutText("nextSent")}）`')
   })
 
   it("设置项文案说明是「按住」而不是「常驻」", () => {
