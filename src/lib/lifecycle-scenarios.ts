@@ -24,6 +24,9 @@
  */
 
 import { toShanghaiDateStr } from "@/lib/practice-stats"
+
+// 客服消息是纯文本，没有模板消息的 url 字段；把落地页写进正文，用户才能点。
+const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL ?? process.env.SITE_URL ?? "https://typenow.cn").replace(/\/$/, "")
 import { BRAND } from "@/lib/brand"
 
 // ─── 类型 ────────────────────────────────────────────────────────────────────
@@ -101,13 +104,15 @@ export const LIFECYCLE_SCENARIOS: readonly LifecycleScenario[] = [
   // ── P0：体验会员（首购转化的单一最高价值触点）────────────────────────────
   {
     key: "trial_expiring_24h",
-    label: "体验会员即将到期",
+    label: "体验会员即将到期（48h）",
     priority: "P0",
     tiers: ["trial"],
-    // §11.3：模板 + 客服。客服消息只在 48h 窗口内可用，所以先模板兜底。
-    channels: ["template", "customer_service"],
+    // 2026-10-24 用户要求：到期前 48h 就提醒（原窗口只有 24h）。
+    // 模板消息没有到期类可用模板，客服消息又只在 48h 会话窗口内能发，
+    // 所以再加短信兜底 —— 短信模板正文带已练习句数，0 句的用户会被跳过。
+    channels: ["template", "customer_service", "sms"],
     expiryKind: true,
-    window: { from: -24, to: 0 },
+    window: { from: -48, to: 0 },
     templateIdEnv: "WECHAT_TEMPLATE_TRIAL_EXPIRING",
   },
   {
@@ -205,7 +210,8 @@ export const LIFECYCLE_SCENARIOS: readonly LifecycleScenario[] = [
     label: "注册后未领取体验会员",
     priority: "P1",
     tiers: ["trial", "monthly", "quarterly", "yearly", "partner"],
-    channels: ["template"],
+    // 模板未配置时用客服消息兜底：注册后 24–48h 通常还在会话窗口内。
+    channels: ["template", "customer_service"],
     expiryKind: false,
     templateIdEnv: "WECHAT_TEMPLATE_REGISTERED_NO_TRIAL",
   },
@@ -495,7 +501,8 @@ export function buildMessage(ctx: MessageContext): BuiltMessage {
         body:
           `你的${tierLabel}将于 ${expiryStr} 到期。\n` +
           `学习记录：${stats}\n` +
-          `到期后复习队列与历史记录会保留，但需要会员才能继续练习完整课程。`,
+          `到期后复习队列与历史记录会保留，但需要会员才能继续练习完整课程。\n` +
+          `继续练习：${SITE_URL}/home/membership`,
         templateData: expiryTemplateData(tierLabel, expiryStr, stats, false),
       }
 
@@ -505,7 +512,8 @@ export function buildMessage(ctx: MessageContext): BuiltMessage {
         body:
           `你的${tierLabel}已于 ${expiryStr} 到期。\n` +
           `学习记录：${stats}\n` +
-          `记录都还在。继续练习可以随时开通会员。`,
+          `记录都还在。继续练习可以随时开通会员。\n` +
+          `开通会员：${SITE_URL}/home/membership`,
         templateData: expiryTemplateData(tierLabel, expiryStr, stats, true),
       }
 
@@ -548,7 +556,8 @@ export function buildMessage(ctx: MessageContext): BuiltMessage {
         title: "你还有一份体验会员未领取",
         body:
           `你已注册 ${BRAND.nameZh}，还有一份${"体验会员"}未领取。\n` +
-          `领取后可以练习完整课程，并生成学习记录与错句复习队列。`,
+          `领取后可以练习完整课程，并生成学习记录与错句复习队列。\n` +
+          `领取体验：${SITE_URL}/home/membership`,
         templateData: {
           first: `你已注册 ${BRAND.nameZh}`,
           keyword1: "体验会员未领取",
