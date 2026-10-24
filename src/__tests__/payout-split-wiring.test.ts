@@ -207,3 +207,17 @@ describe("两次点击变一次：提现时顺带授权", () => {
     expect(src).toContain("if (refreshed?.autoReceive) return true")
   })
 })
+
+describe("出款明确失败：原因要写回父单（不然后台看不到）", () => {
+  const src = stripComments(read("src/lib/payout/execute.ts"))
+
+  it("没有子单在飞时，把 lastError 落成父单 fail_reason，同时保持 pending 待重试", () => {
+    const idx = src.indexOf("if (!inFlight) {")
+    expect(idx).toBeGreaterThan(-1)
+    const block = src.slice(idx, idx + 700)
+    expect(block).toContain("failReason:")
+    expect(block).toContain("出款失败：")
+    // 绝不能顺手改状态：状态仍由 batch 原单重试
+    expect(block).not.toContain('status: "failed"')
+  })
+})

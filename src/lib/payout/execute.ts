@@ -474,8 +474,20 @@ async function settleWithdrawal(
   const inFlight = hasInFlightBill(bills)
 
   if (!inFlight) {
-    // 一笔都没被微信受理（全是明确 4xx，或压根没发出去）：保持 pending，
-    // 让每小时 :07 的批量任务用**原单号**重试，而不是在这里改状态
+    /**
+     * 一笔都没被微信受理（全是明确 4xx，或压根没发出去）：保持 pending，
+     * 让每小时 :07 的批量任务用**原单号**重试，而不是在这里改状态。
+     *
+     * 但**失败原因必须同步到父单**：拆单后它只落在子单上，后台「提现流水」的
+     * 失败原因列读的是父单 —— 不写的话运营看到的是空白，只能逐个展开子单才知道
+     * 是"运营账户余额不足"还是"IP 未加白名单"。2026-11 线上真实踩到。
+     */
+    if (lastError) {
+      await db
+        .update(withdrawalRequests)
+        .set({ failReason: `出款失败：${lastError}`.slice(0, 500) })
+        .where(eq(withdrawalRequests.id, row.id))
+    }
     return { result: "failed", error: lastError || "转账未发起" }
   }
 
