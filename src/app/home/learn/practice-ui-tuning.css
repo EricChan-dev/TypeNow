@@ -729,6 +729,25 @@
     box-shadow: none !important;
 }
 
+/*
+  预设只读槽（人名 / 数字）不是输入位 —— 去掉它的下划线。
+
+  这些槽由 `buildSlotHints` 直接填好（`Lisa`、`Tom's`、`2024`），用户既不需要
+  也不能输入；但默认的「下划线」输入框样式会给每个 `.word-input` 一条 3px 底线，
+  看上去和可填写的槽一模一样 —— 用户点进去又打不了字（见 DictationPractice 里
+  focusin 捕获那段），很容易以为坏了。
+
+  只把底线颜色透明化、**不删边框宽度**：3px 仍然占位，去掉后不会引起整行跳动。
+  `.correct` / `:focus` 两条也要一起压：预设槽恒为 `.correct`（绿字），
+  下划线样式给 `.correct` 单独设了绿色底线，优先级与本条相同，靠文件顺序取胜。
+*/
+.practice-shell .input-style-underline .word-input.proper-name,
+.practice-shell .input-style-underline .word-input.proper-name.correct,
+.practice-shell .input-style-underline .word-input.proper-name:focus,
+.practice-shell .input-style-underline .word-input.proper-name.correct:focus {
+    border-bottom-color: transparent !important;
+}
+
 /* practice.css 给播放键写了 `color:#fff !important`，浅色 chip 上会看不见 */
 .practice-shell[data-theme="light"] .dock-btn.btn-main {
     color: #475569 !important;
