@@ -728,6 +728,17 @@ export function DictationPractice({
   const baseWidthsRef = useRef<number[]>([])
   const activeTokensRef = useRef<string[]>([])
   const inFragmentRef = useRef(false)
+  /**
+   * 当前该朗读的文本：拆句重组读**片段**，整句练习读整句。
+   *
+   * 自动播放（进回合时）本来就按这个口径选文本，但**手动播放**（底栏按钮 +
+   * 快捷键）两处都写死了 `sentence.english` —— 拆句重组时按播放键念的是整句，
+   * 而屏幕上只显示这一段的几个词，听起来完全对不上。
+   *
+   * 用 ref 而不是直接用 `currentFragment`：手动播放挂在一个「只绑一次」的
+   * 全局 keydown 里（靠 refs 拿最新值），把它变成依赖会让监听器每段重绑一次。
+   */
+  const speakTextRef = useRef("")
   /** 付费墙是否打开。全局快捷键监听器绑在空依赖 effect 上，只能经 ref 读。 */
   const paywallRef = useRef(false)
   /**
@@ -1131,6 +1142,13 @@ export function DictationPractice({
     }, 400)
     return () => window.clearTimeout(timer)
   }, [status, sentenceId, inFragmentPractice, fragmentIndex, hasEditableSlot])
+
+  /** 与自动播放同一口径（见建槽 effect 里的 `text`）：片段朗读片段，整句朗读整句。 */
+  useEffect(() => {
+    speakTextRef.current = inFragmentPractice
+      ? (currentFragment?.text ?? "")
+      : (sentence?.english ?? "")
+  }, [inFragmentPractice, currentFragment, sentence?.english])
 
   // 指法提示只读当前受控输入，不监听 window，也不参与判题。
   const fingeringNextChar = useMemo(() => {
@@ -2731,10 +2749,11 @@ export function DictationPractice({
       }
       if (matchShortcut(e, "play", shortcuts)) {
         e.preventDefault()
-        const s = sentencesRef.current[currentIndexRef.current]
  // 手动播放：`manualCount = ttsPlaybackCount === 0 ? 1 : null`
         // —— 手动档也要响一次，其余档沿用设定的次数。
-        if (s?.english) void globalSpeak(s.english, { count: manualPlayCount() })
+        // 文本走 speakTextRef（拆句重组 = 当前片段，整句 = 整句），
+        // 与自动播放同一口径；此前这里写死整句，拆句时念的是长句。
+        if (speakTextRef.current) void globalSpeak(speakTextRef.current, { count: manualPlayCount() })
         return
       }
       if (matchShortcut(e, "favorite", shortcuts)) {
@@ -4245,7 +4264,10 @@ export function DictationPractice({
                   id="ttsBtn"
                   className="dock-btn btn-main"
                   title={`播放语音（${shortcutText("play")}）`}
-                  onClick={() => { if (sentence?.english) void globalSpeak(sentence.english, { count: manualPlayCount() }) }}
+                  onClick={() => {
+                    // 与快捷键同源（speakTextRef）：拆句重组时念当前片段。
+                    if (speakTextRef.current) void globalSpeak(speakTextRef.current, { count: manualPlayCount() })
+                  }}
                 >
                   <span className="dock-ico"><IconSpeaker /></span>
                   <span className="dock-label">播放</span>

@@ -61,3 +61,30 @@ describe("组件的兜底分支", () => {
     expect(SRC).toMatch(/onFocusCapture/)
   })
 })
+
+/**
+ * 拆句重组时，手动播放（底栏按钮 + 快捷键）必须念**当前片段**。
+ *
+ * 自动播放一直是对的（进回合时按 inFragmentPractice 选文本），但手动播放两处
+ * 都写死了 `sentence.english` —— 屏幕上只有片段的两三个词，按播放键却念整句，
+ * 用户听到的和看到的对不上。
+ */
+describe("手动播放的朗读文本", () => {
+  const SRC = readFileSync(
+    join(process.cwd(), "src/components/home/learn/DictationPractice.tsx"),
+    "utf8",
+  )
+
+  it("快捷键与底栏按钮都读 speakTextRef，而不是整句", () => {
+    const playUsages = SRC.match(/globalSpeak\(speakTextRef\.current, \{ count: manualPlayCount\(\) \}\)/g) ?? []
+    expect(playUsages).toHaveLength(2)
+    // 手动播放路径里不应再出现「直接拿整句去念」
+    expect(SRC).not.toMatch(/globalSpeak\(s\.english/)
+    expect(SRC).not.toMatch(/globalSpeak\(sentence\.english/)
+  })
+
+  it("自动播放与手动播放同源：都按 inFragmentPractice 选文本", () => {
+    expect(SRC).toMatch(/const text = inFragmentPractice \? currentFragment\?\.text : sentence\.english/)
+    expect(SRC).toMatch(/speakTextRef\.current = inFragmentPractice/)
+  })
+})
