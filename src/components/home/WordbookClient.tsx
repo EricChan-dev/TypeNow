@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { BookText, Loader2, Trash2, Volume2, ChevronDown, ChevronRight } from "lucide-react"
 import { toast } from "sonner"
 import { fetchTtsAudio } from "@/lib/tts-client"
+import { mergeChineseGlosses } from "@/lib/dict-display"
 
 interface WordbookRow {
   id: string
@@ -52,6 +53,62 @@ export function WordbookClient() {
   }, [])
 
   useEffect(() => { load() }, [load])
+
+  /*
+    缺中文释义的词，进页面后**后台补一次查词**。
+
+    为什么需要：词典的中文来自两个地方 —— 上游 Free Dictionary，和查词时用 LLM
+    补的那份（`word_dictionary_cache.web_translations`）。有的词收藏时上游没中文、
+    AI 回填也没跑成（未配 key / 调用失败），两份都空，单词本只能显示
+    「（暂无中文释义）」—— 而这个词其实是能查到的。
+
+    为什么放在客户端做、而不是在 /api/wordbook 里同步补：
+      · 查词要打上游 + 可能调一次 LLM，秒级延迟，塞进列表接口会让整页卡住；
+      · `/api/dict/word` 已经把「取上游 → 解析 → 缺中文时 AI 补 → 写缓存」整条
+        链路做完了，再来一份服务端实现就会有两份口径；
+      · 客户端补完只更新这一行，未命中的保持原样，不打扰不阻塞。
+
+    成本控制：每次进页面最多补 5 个（`BACKFILL_MAX_PER_VISIT`），且同一个词
+    本次会话只试一次 —— 补不出来（真的查不到）的词不会在每次渲染时反复触发。
+    补到的结果由查词接口写进缓存，下次进来服务端就自带中文了。
+  */
+  const backfillTriedRef = useRef(0)
+  const backfillWordsRef = useRef<Set<string>>(new Set())
+  useEffect(() => {
+    const MAX_PER_VISIT = 5
+    const budget = MAX_PER_VISIT - backfillTriedRef.current
+    if (budget <= 0) return
+    const pending = items
+      .filter((w) => !w.translations?.length && !backfillWordsRef.current.has(w.word))
+      .slice(0, budget)
+    for (const row of pending) {
+      backfillWordsRef.current.add(row.word)
+      backfillTriedRef.current += 1
+      void fetch(`/api/dict/word?word=${encodeURIComponent(row.word)}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((j) => {
+          if (!j) return
+          const zh = mergeChineseGlosses(j.translations ?? null, j.aiTranslations ?? null, 8)
+          if (zh.length === 0) return
+          setItems((prev) =>
+            prev.map((w) =>
+              w.word === row.word
+                ? {
+                    ...w,
+                    translations: zh,
+                    pos: j.pos ?? w.pos,
+                    synonyms: j.synonyms ?? w.synonyms,
+                    examples: j.examples ?? w.examples,
+                    phonetic: j.phonetic ?? w.phonetic,
+                    phoneticUk: j.phoneticUk ?? w.phoneticUk,
+                  }
+                : w,
+            ),
+          )
+        })
+        .catch(() => { /* 补释义失败不影响列表 */ })
+    }
+  }, [items])
 
   const toggleExpand = (id: string) => {
     setExpanded((prev) => {

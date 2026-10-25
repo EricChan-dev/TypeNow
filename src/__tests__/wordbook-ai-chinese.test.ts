@@ -36,3 +36,26 @@ describe("单词本的中文释义来源", () => {
     expect(SRC).toMatch(/webTranslations:\s*_drop/)
   })
 })
+
+/**
+ * 客户端兜底：列表里仍没有中文的行，进页面后自己补一次查词。
+ *
+ * 这一条锁的是「补释义」这个动作还在 —— 它没有别的信号：删掉之后页面只是
+ * 又变回「（暂无中文释义）」，不会报错，也没有测试会红。
+ */
+const CLIENT = readFileSync(
+  join(process.cwd(), "src/components/home/WordbookClient.tsx"),
+  "utf8",
+)
+
+describe("单词本缺释义时的客户端兜底", () => {
+  it("对没有中文的行调用查词接口", () => {
+    expect(CLIENT).toMatch(/\/api\/dict\/word\?word=/)
+    expect(CLIENT).toContain("mergeChineseGlosses")
+  })
+
+  it("有每次进页面的预算上限，避免缺词多时把查词打爆", () => {
+    expect(CLIENT).toMatch(/MAX_PER_VISIT\s*=\s*\d+/)
+    expect(CLIENT).toMatch(/backfillTriedRef/)
+  })
+})
