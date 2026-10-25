@@ -5,6 +5,9 @@ import { wordDictionaryCache, wordbookItems } from "@/lib/db/schema"
 import { and, eq } from "drizzle-orm"
 import { extractJson, llmCall } from "@/lib/llm"
 import { checkRateLimit } from "@/lib/rate-limit"
+import { AI_ZH_KEY, readAiChinese } from "@/lib/dict-chinese"
+// 再导出：单测（word-detail-detail.test.ts）从这里拿，别改调用点。
+export { readAiChinese }
 import { getWordImage } from "@/lib/word-images"
 
 type RawSense = {
@@ -117,7 +120,6 @@ function pickPhonetic(entries: RawEntry[], wanted: "us" | "uk"): string | null {
  *   · 未配 key / 超时 / 解析失败一律**静默返回空数组** —— 中文是增强项，
  *     不能因为它把整个查词打成 500。
  */
-const AI_ZH_KEY = "zh-ai"
 /**
  * 「上游中文少到这个数以下就该让 LLM 补」。
  *
@@ -138,15 +140,6 @@ function llmConfigured(): boolean {
 }
 
 /** 从 `web_translations` 列里读回之前生成的中文。 */
-export function readAiChinese(webTranslations: unknown): string[] {
-  if (!Array.isArray(webTranslations)) return []
-  const hit = (webTranslations as { key?: string; value?: unknown }[]).find(
-    (t) => t?.key === AI_ZH_KEY,
-  )
-  const value = hit?.value
-  if (!Array.isArray(value)) return []
-  return value.filter((v): v is string => typeof v === "string" && v.trim() !== "")
-}
 
 /**
  * 生成中文释义。
