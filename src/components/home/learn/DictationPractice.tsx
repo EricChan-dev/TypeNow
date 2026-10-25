@@ -5,6 +5,7 @@ import type { ReactNode } from "react"
 import Image from "next/image"
 import type { Sentence } from "@/types"
 import { getSentenceImage } from "@/lib/sentence-images"
+import { useSentenceImageIndex } from "@/lib/sentence-images-store"
 import {
   buildSlotHints,
   dictationTokens,
@@ -190,6 +191,17 @@ const sfxChime = () => { const f = playSentenceComplete; if (typeof f === "funct
  * 数据层（取句、恢复进度、上报、金币、分析）全部复用既有接口，避免两套实现
  * 在「进度写到哪里」上分叉。
  */
+
+/**
+ * 复习屏的「AI 讲解」入口是否显示。
+ *
+ * 2026-10-24 用户要求隐藏，置为 false。
+ *
+ * **隐藏 ≠ 删除**：`SentenceExplainPanel`、接口 `/api/knowledge/analyze`、
+ * `sentence_knowledge` 缓存表、埋点 `explain_requested` 全部原样保留，
+ * 改回 `true` 即恢复，不需要改别处。
+ */
+const SHOW_AI_EXPLAIN = false
 
 type Status = "input" | "review" | "complete"
 
@@ -740,7 +752,30 @@ export function DictationPractice({
    * 整句配图（练习中显示）。数据来自 lib/sentence-images 的静态清单，
    * 按归一化英文命中；没有图的句子返回 null，整块不渲染。
    */
-  const sentenceImageUrl = useMemo(() => getSentenceImage(sentence?.english), [sentence?.english])
+  /**
+   * 句图目录清单（文件名集合）。首次订阅时拉一次 `/api/sentence-images`。
+   *
+   * 句图用**约定式命名**：文件名 = 句子归一化后的哈希（见 lib/sentence-images）。
+   * 生成好的图丢进 `public/images/sentences/` 就生效，不用改代码、不用重新构建 ——
+   * 这里拿到的就是「目录里现在有哪些文件」。
+   */
+  const availableSentenceImages = useSentenceImageIndex()
+
+  /**
+   * 整句配图。
+   *
+   * 2026-10-24 两处调整：
+   *   1. **接上「显示句子图片」开关**。此前三个渲染点只读 `sentenceImageUrl`、
+   *      不读 `sentenceImage` 状态，开关是死的 —— 有数据就永远显示、关不掉，
+   *      而它的 hint 还写着"关闭可节省空间和流量"。
+   *   2. **数据源改成目录清单**。原来是硬编码的 10 句静态清单，每加一批图都要
+   *      改代码；现在按约定命名查目录，素材到位就出图。目录为空时返回 null，
+   *      整块不渲染（不留占位框）。
+   */
+  const sentenceImageUrl = useMemo(() => {
+    if (!sentenceImage) return null
+    return getSentenceImage(sentence?.english, availableSentenceImages)
+  }, [sentence?.english, availableSentenceImages, sentenceImage])
 
   /**
    * 句子级语法解析懒生成（决议：练习路径逐句按需，~3s 后台补，不阻塞出题）。
@@ -5242,7 +5277,7 @@ function ReviewScreen({
         （variant="learning"，:2908 调用点）—— spec 限定只在复习屏给入口。
         key=sentence.id：句子切换即重置面板状态，每句独立请求/缓存。
       */}
-      {variant === "review" && !autoNext && sentence && (
+      {SHOW_AI_EXPLAIN && variant === "review" && !autoNext && sentence && (
         <SentenceExplainPanel key={sentence.id} english={sentence.english} />
       )}
 
