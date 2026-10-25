@@ -643,6 +643,13 @@ export function DictationPractice({
    * 不记这一笔的话聚焦 effect 每次重跑都会把光标拽回第一个格子。
    */
   const focusedKeyRef = useRef<string | null>(null)
+  /**
+   * 「这一句/这一段全是要自己填的槽位」时，只自动过一次的凭证。
+   *
+   * 与 `focusedKeyRef` 同一套 key 口径（句子 + 状态 + 片段）。少了它，
+   * auto-complete 会 setSlots → 重渲染 → 这个 effect 再跑 → 再判一次，死循环。
+   */
+  const autoDoneKeyRef = useRef<string | null>(null)
   const sentencesRef = useRef<Sentence[]>([])
   /** 已发起过语法解析补生成的句子 id —— 每句只发一次，失败等下次进入再试。 */
   const structureFillTriedRef = useRef<Set<string>>(new Set())
@@ -990,7 +997,28 @@ export function DictationPractice({
     const key = `${sentenceId}:${status}:${stage}`
     if (focusedKeyRef.current === key) return
     const first = slots.findIndex((slot) => !slot.readonly)
-    if (first < 0) return
+    if (first < 0) {
+      /*
+        整段（或整句）**全是预设槽** —— 人名、数字这类由 buildSlotHints 直接填好
+        的词，一个能输入的位置都没有。
+
+        从前这里直接 return：用户打不了字（没有输入框可聚焦），也触发不了
+        空格/回车提交（那两个动作都挂在输入框上），于是整页卡死在这一段。
+        拆句重组里「Lily」单独成一段时必现。
+
+        现在自动判题：这一段本来就是"全对"，没有可错的东西。拆句重组内部
+        判完会再等 800ms 进下一段（与正常答对同一出口），整句练习则进复习屏。
+        留 400ms 是让用户看清这一段是什么再走 —— 一闪而过更像卡了一下。
+      */
+      if (autoDoneKeyRef.current !== key) {
+        autoDoneKeyRef.current = key
+        const timer = window.setTimeout(() => {
+          void checkAnswerRef.current?.()
+        }, 400)
+        return () => window.clearTimeout(timer)
+      }
+      return
+    }
     const el = inputsRef.current[first]
     if (!el) return
     focusedKeyRef.current = key
@@ -1061,6 +1089,43 @@ export function DictationPractice({
     () => (slotHint ? buildSlotHints(hintText, sentence?.words) : []),
     [slotHint, hintText, sentence?.words],
   )
+
+  /**
+   * 本回合有没有「需要用户动手输入」的槽位。
+   *
+   * 两类片段会得到 false（线上实测，6000 句里共 3.1%）：
+   *   · 只剩标点的片段（`?` / `!`）—— 分词后是空数组，连输入框都不渲染；
+   *   · 整段都是人名/数字（`Lisa`、`Tom's`、`Sarah ,`）—— 全部是预设只读槽。
+   *
+   * 这两种情况用户既打不了字、也触发不了提交，从前会**整页卡死**在这一段。
+   * 口径与建槽时完全一致（`isName` 或自动填充），所以不会误判还有可输入的槽。
+   */
+  const hasEditableSlot = useMemo(() => {
+    if (activeTokens.length === 0) return false
+    return activeTokens.some((t, i) => !(slotHints[i]?.isName === true || isAutoFilledToken(t)))
+  }, [activeTokens, slotHints])
+
+  /**
+   * 没有可输入槽的片段：**自动过**，别让用户卡住。
+   *
+   * 只在拆句重组下启用（整句练习由聚焦 effect 里 `first < 0` 那条兜底）。
+   * `autoDoneKeyRef` 用与聚焦同一个 key（句子 + 状态 + 片段），保证一段只跳一次，
+   * 否则判题 → setSlots → 重渲染 → 再跳，会变成死循环。
+   *
+   * 400ms 是让用户看清这一段是什么；判题本身在拆句重组里还会再等 800ms 才进
+   * 下一段（与正常答对同一出口），所以观感是「闪一下自动过」而不是瞬移。
+   */
+  useEffect(() => {
+    if (status !== "input" || !sentenceId || !inFragmentPractice) return
+    if (hasEditableSlot) return
+    const key = `${sentenceId}:${status}:f${fragmentIndex}`
+    if (autoDoneKeyRef.current === key) return
+    autoDoneKeyRef.current = key
+    const timer = window.setTimeout(() => {
+      void checkAnswerRef.current?.()
+    }, 400)
+    return () => window.clearTimeout(timer)
+  }, [status, sentenceId, inFragmentPractice, fragmentIndex, hasEditableSlot])
 
   // 指法提示只读当前受控输入，不监听 window，也不参与判题。
   const fingeringNextChar = useMemo(() => {
@@ -1587,12 +1652,69 @@ export function DictationPractice({
     })
   }, [])
 
+  /**
+   * 把焦点挪到最近的可输入槽，返回是否挪成功。
+   *
+   * 只读槽（人名/数字预设）在拆句重组里很常见，用户点到它就会卡住 ——
+   * 见 `handleKeyDown` 里只读分支的说明。
+   *
+   * 依赖方向而不是写成两个函数互相调用：`const a = useCallback(() => b())`
+   * 而 b 在下面声明，会被 react-hooks/immutability 判成「声明前访问」。
+   *
+   * `dir === 1` 且后面没有可输入槽时，回退到前面最近的一个（只读槽在句尾的
+   * 情形），所以两个循环写在一起而不是递归。
+   */
+  const focusNearestEditable = useCallback((from: number, dir: 1 | -1 = 1): boolean => {
+    const list = slotsRef.current
+    for (let i = from + dir; i >= 0 && i < list.length; i += dir) {
+      if (list[i]?.readonly) continue
+      const el = inputsRef.current[i]
+      if (!el) return false
+      el.focus()
+      el.setSelectionRange(el.value.length, el.value.length)
+      return true
+    }
+    if (dir === -1) return false
+    for (let i = from - 1; i >= 0; i--) {
+      if (list[i]?.readonly) continue
+      const el = inputsRef.current[i]
+      if (!el) return false
+      el.focus()
+      el.setSelectionRange(el.value.length, el.value.length)
+      return true
+    }
+    return false
+  }, [])
+
   const handleKeyDown = useCallback(
     (index: number, e: React.KeyboardEvent<HTMLInputElement>) => {
       const el = e.currentTarget
       const list = slotsRef.current
       const slot = list[index]
-      if (!slot || slot.readonly) return
+      if (!slot) return
+      if (slot.readonly) {
+        /*
+          焦点落在只读槽（人名/数字这类预设词）上时，**不能什么都不做**。
+
+          只读框是可聚焦的（readOnly 不是 disabled），用户看到框里已经有字，
+          很自然就点进去想改 —— 然后打不了字；空格和回车原本也会在这里被
+          `if (slot.readonly) return` 吃掉，于是整页卡死，只能去点别的格子。
+
+          现在：空格/回车照常提交（与可输入槽同一语义），Tab/方向键把焦点
+          挪到最近的可输入槽，其余按键忽略。
+        */
+        if (e.key === " " || e.key === "Enter") {
+          e.preventDefault()
+          void checkAnswerRef.current?.()
+          return
+        }
+        if (e.key === "Tab" || e.key === "ArrowRight") {
+          if (focusNearestEditable(index)) e.preventDefault()
+        } else if (e.key === "ArrowLeft") {
+          if (focusNearestEditable(index, -1)) e.preventDefault()
+        }
+        return
+      }
       if (pausedRef.current) return
       // 输入法组词中：这些 keydown 是拼音字母（n/i/h…），不是答案。
       // 放行给输入法，别 preventDefault、也别写进槽位。
@@ -1729,7 +1851,7 @@ export function DictationPractice({
     // checkAnswer 在下方定义，通过 ref（checkAnswerRef）调用：既避开循环依赖，
     // 也绕开「首渲染绑定一次就再也拿不到新闭包」的陷阱。ref 本身是稳定引用，
     // 所以这里不再需要 exhaustive-deps 抑制。
-    [focusSlot, isLastEditableSlot, setSlotValue],
+    [focusSlot, focusNearestEditable, isLastEditableSlot, setSlotValue],
   )
 
   /**
@@ -3551,6 +3673,21 @@ export function DictationPractice({
             输入法组词的开始/结束。只挂在 main 上、靠冒泡覆盖所有答题输入框 ——
             逐个 input 挂一遍，将来新增一处渲染位就会漏。
           */
+          /*
+            点到只读槽（人名/数字预设）时把焦点挪走。
+
+            它是 readOnly 不是 disabled，所以能聚焦；用户看到框里有字、点进去
+            想改，结果打不了字，空格回车又都被只读分支吃掉 —— 这就是「遇到人名
+            就卡住」的实际成因。用 focusin 的捕获阶段兜住（focus 本身不冒泡），
+            比在每个输入框上各挂一次可靠：将来新增渲染位也不会漏。
+          */
+          onFocusCapture={(e) => {
+            const el = e.target
+            if (!(el instanceof HTMLInputElement) || !el.classList.contains("word-input")) return
+            const idx = Number(el.dataset.index)
+            if (!Number.isFinite(idx) || !slotsRef.current[idx]?.readonly) return
+            if (!focusNearestEditable(idx)) void checkAnswerRef.current?.()
+          }}
           onCompositionStart={() => { imeComposingRef.current = true }}
           onCompositionEnd={(e) => {
             imeComposingRef.current = false
