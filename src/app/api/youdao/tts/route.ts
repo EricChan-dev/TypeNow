@@ -4,23 +4,27 @@ import { db } from "@/lib/db"
 import { ttsCache } from "@/lib/db/schema"
 import { eq } from "drizzle-orm"
 import { getSession } from "@/lib/auth/session"
-import { checkRateLimit, getClientIP } from "@/lib/rate-limit"
 import { DEFAULT_YOUDAO_VOICE } from "@/lib/tts-defaults"
 
 /**
- * 有道 TTS 按调用计费，必须给「真正会产生费用的调用」封顶。
+ * ── 为什么不设上限（2026-10 决定）────────────────────────────────────────────
  *
- * 为什么限流只卡缓存未命中：tts_cache 命中时零成本、也不该限制用户重听，
- * 所以播放已缓存句子不计次；而随机文本必然穿透缓存，每次都打到有道 ——
- * 那正是要卡的关口。
+ * 这里原先有两道限流：每用户 120 次/小时、每 IP 300 次/小时（只计缓存未命中）。
+ * 实测下来它伤的是**正常用户**：开拆句重组时，每进入一个片段都要朗读一段新的
+ * 文本，一句话就产生 5 次调用，一小时练十几句就顶到 120 —— 用户看到的是
+ * 「练着练着就不发音了」，而真正该被约束的滥用一次也没拦住（注册即可用）。
  *
- * 取值的取舍：学生看完一句就播一次，一小时内遇到 120 条**全新**句子
- * （约 9 节课）已属重度使用，故用户级给到 120；IP 级 300 用来兜住
- * 「批量注册小号绕开用户级」的情况（同一出口 IP 的正常用户极少）。
- * 两个数都是初始值，上线后应按有道控制台的真实调用曲线回调。
+ * 原则是「功能必须满足用户的要求」：听发音是打字练习的**必需能力**，
+ * 不该为了控制成本给它设一个正常使用就会撞到的天花板。
+ *
+ * 成本侧的应对改为两条正路（都不是在请求路径上拦用户）：
+ *   1. 缓存：同一文本只调一次有道（tts_cache，命中零成本）；
+ *   2. 预生成：把句子音频做成静态文件走 CDN，运行时零调用（见
+ *      docs/tts-pregeneration-plan.md）。
+ *
+ * 如果将来真的出现恶意刷接口（同一账号每分钟上千次**不同文本**），
+ * 应该在网关/WAF 层按账号做异常流量处置，而不是在业务代码里给所有人设配额。
  */
-const MAX_TTS_PER_USER_HOUR = 120
-const MAX_TTS_PER_IP_HOUR = 300
 
 /**
  * GET 的文本长度上限。
@@ -56,7 +60,7 @@ interface TtsParams {
  *   · POST 保留（超长文本 / 程序化调用），逻辑与 GET 完全一致。
  * 两者共用 synthesize，差异只在参数从哪来 —— 防止将来只改一边。
  */
-async function synthesize(request: Request, params: TtsParams, userId: string): Promise<Response> {
+async function synthesize(request: Request, params: TtsParams): Promise<Response> {
   const { text, voice, spd, vol } = params
 
   const cacheKey = createHash("sha256")
@@ -90,33 +94,7 @@ async function synthesize(request: Request, params: TtsParams, userId: string): 
     return NextResponse.json({ error: "有道API未配置" }, { status: 500 })
   }
 
-  // 限流刻意放在**缓存命中之后、有道调用之前**（理由见顶部常量注释）。
-  // 也刻意放在 key 检查之后：没配 key 时根本没产生调用，不该扣用户额度。
-  const userLimit = checkRateLimit(
-    "youdao-tts-user",
-    userId,
-    MAX_TTS_PER_USER_HOUR,
-    3600_000,
-  )
-  if (!userLimit.allowed) {
-    return NextResponse.json(
-      { error: `语音合成次数已达上限，请${userLimit.retryAfter}秒后重试` },
-      { status: 429 },
-    )
-  }
-
-  const ipLimit = checkRateLimit(
-    "youdao-tts-ip",
-    getClientIP(request),
-    MAX_TTS_PER_IP_HOUR,
-    3600_000,
-  )
-  if (!ipLimit.allowed) {
-    return NextResponse.json(
-      { error: `语音合成次数已达上限，请${ipLimit.retryAfter}秒后重试` },
-      { status: 429 },
-    )
-  }
+  // 不对用户限流（2026-10 起）：见文件头「为什么不设上限」。
 
   const salt = randomUUID()
   const curtime = Math.floor(Date.now() / 1000).toString()
@@ -217,7 +195,6 @@ export async function GET(request: Request) {
       spd: url.searchParams.get("spd") || "1",
       vol: url.searchParams.get("vol") || "1.00",
     },
-    session.userId,
   )
 }
 
@@ -247,6 +224,5 @@ export async function POST(request: Request) {
       spd: speed?.toString() || "1",
       vol: volume?.toString() || "1.00",
     },
-    session.userId,
   )
 }

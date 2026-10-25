@@ -739,6 +739,8 @@ export function DictationPractice({
    * 全局 keydown 里（靠 refs 拿最新值），把它变成依赖会让监听器每段重绑一次。
    */
   const speakTextRef = useRef("")
+  /** 自动朗读的去抖定时器：快速切段/切句时只保留最后一次。 */
+  const autoPlayTimerRef = useRef<number | null>(null)
   /** 付费墙是否打开。全局快捷键监听器绑在空依赖 effect 上，只能经 ref 读。 */
   const paywallRef = useRef(false)
   /**
@@ -1149,6 +1151,13 @@ export function DictationPractice({
       ? (currentFragment?.text ?? "")
       : (sentence?.english ?? "")
   }, [inFragmentPractice, currentFragment, sentence?.english])
+
+  useEffect(() => {
+    return () => {
+      if (autoPlayTimerRef.current !== null) window.clearTimeout(autoPlayTimerRef.current)
+      autoPlayTimerRef.current = null
+    }
+  }, [])
 
   // 指法提示只读当前受控输入，不监听 window，也不参与判题。
   const fingeringNextChar = useMemo(() => {
@@ -1596,8 +1605,21 @@ export function DictationPractice({
     // 次数取「自动播放次数」——0 表示手动档，此时**不自动出声**
  // （`playbackCount = ttsPlaybackCount`，0 时循环不执行）。
     const text = inFragmentPractice ? currentFragment?.text : sentence.english
+    /*
+      自动朗读**去抖 220ms**，而不是进回合立刻发。
+
+      原因（2026-10 实测）：拆句重组时每进入一个片段都会重建槽位、进而触发这里，
+      60ms 的定时器在快速切段/切句时会堆起好几个 —— 而 `globalSpeak` 是
+      「先 fetch 音频、再判是否被顶掉」，被判掉的那些照样已经把请求打到有道上，
+      Youdao 侧看到的就是一串无用的瞬时爆发（errorCode 411 频率受限）。
+      去抖之后，只有停下来的那一段才真正发请求。
+    */
+    if (autoPlayTimerRef.current !== null) window.clearTimeout(autoPlayTimerRef.current)
     if (text) {
-      window.setTimeout(() => { void globalSpeak(text, { count: loopCountRef.current }) }, 60)
+      autoPlayTimerRef.current = window.setTimeout(() => {
+        autoPlayTimerRef.current = null
+        void globalSpeak(text, { count: loopCountRef.current })
+      }, 220)
     }
     /*
       依赖里必须有 `inFragmentPractice`：**同一句话**上开关/跳过会切换词表
