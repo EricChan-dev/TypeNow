@@ -60,6 +60,71 @@ interface TtsParams {
  *   · POST 保留（超长文本 / 程序化调用），逻辑与 GET 完全一致。
  * 两者共用 synthesize，差异只在参数从哪来 —— 防止将来只改一边。
  */
+/**
+ * ── 出站节流 + 在途去重（2026-10）────────────────────────────────────────────
+ *
+ * 有道回 `errorCode 411`（访问频率受限）不是因为我们总量大，而是因为**瞬时爆发**：
+ * 拆句重组里快速切段时，一次能并发出 5–9 个请求。这里用两道闸把它压平：
+ *
+ *   1. **串行化**：保证两次出站调用之间至少间隔 `YOUDAO_MIN_INTERVAL_MS`。
+ *      不是「限制用户」，而是把并发请求排队 —— 用户该听到的一句都不会少，
+ *      只是峰值被摊开，不再触发上游的频率限制。
+ *   2. **在途去重**：同一 (text, voice, spd, vol) 同时在生成时，后来者复用
+ *      同一个 Promise。多标签页、自动播放与词卡同时点，都只打一次上游。
+ *
+ * 为什么不做持久化预生成：有道条款不允许持久化存储合成结果（见
+ * docs/tts-pregeneration-plan.md 顶部）。所以只能在请求路径上把流量做平。
+ */
+const YOUDAO_MIN_INTERVAL_MS = 220
+
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
+
+let youdaoChain: Promise<unknown> = Promise.resolve()
+let youdaoLastAt = 0
+
+/** 串行排队执行一次上游调用（含最小间隔）。 */
+function enqueueYoudao<T>(task: () => Promise<T>): Promise<T> {
+  const run = youdaoChain.then(async () => {
+    const wait = YOUDAO_MIN_INTERVAL_MS - (Date.now() - youdaoLastAt)
+    if (wait > 0) await sleep(wait)
+    youdaoLastAt = Date.now()
+    return task()
+  })
+  // 链上只留「已完成」的信号：一次失败不该掐断后续排队。
+  youdaoChain = run.then(
+    () => undefined,
+    () => undefined,
+  )
+  return run
+}
+
+/** 上游返回业务错误（含 411 频率受限）时抛这个，带上原始错误码。 */
+class YoudaoError extends Error {
+  constructor(
+    readonly code: string,
+    message: string,
+  ) {
+    super(message)
+    this.name = "YoudaoError"
+  }
+}
+
+/** 同一份文本的在途合成任务（见上方第 2 条）。 */
+const inflightAudio = new Map<string, Promise<ArrayBuffer>>()
+
+function synthesizeAudioOnce(
+  cacheKey: string,
+  run: () => Promise<ArrayBuffer>,
+): Promise<ArrayBuffer> {
+  const existing = inflightAudio.get(cacheKey)
+  if (existing) return existing
+  const task = enqueueYoudao(run).finally(() => {
+    inflightAudio.delete(cacheKey)
+  })
+  inflightAudio.set(cacheKey, task)
+  return task
+}
+
 async function synthesize(request: Request, params: TtsParams): Promise<Response> {
   const { text, voice, spd, vol } = params
 
@@ -116,26 +181,57 @@ async function synthesize(request: Request, params: TtsParams): Promise<Response
     volume: vol,
   })
 
-  const res = await fetch("https://openapi.youdao.com/ttsapi", {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: formData.toString(),
-  })
+  /**
+   * 单次上游调用。失败时抛 `YoudaoError`（带 errorCode），由下面统一处理 ——
+   * 这样「重试 411」和「在途去重」都不必各自解析一遍响应体。
+   */
+  const callYoudao = async (): Promise<ArrayBuffer> => {
+    const res = await fetch("https://openapi.youdao.com/ttsapi", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: formData.toString(),
+    })
 
-  const contentType = res.headers.get("content-type") || ""
+    const contentType = res.headers.get("content-type") || ""
+    if (contentType.includes("audio")) return res.arrayBuffer()
 
-  if (!contentType.includes("audio")) {
     const errorText = await res.text()
-    console.error("Youdao TTS error:", res.status, errorText)
     let errorMsg = "语音合成失败"
+    let code = String(res.status)
     try {
       const err = JSON.parse(errorText)
       errorMsg = err.errorMsg || err.error || errorMsg
-    } catch { /* raw text */ }
-    return NextResponse.json({ error: errorMsg }, { status: 500 })
+      code = String(err.errorCode ?? code)
+    } catch {
+      /* raw text */
+    }
+    console.error("Youdao TTS error:", res.status, errorText)
+    throw new YoudaoError(code, errorMsg)
   }
 
-  const audioBuffer = await res.arrayBuffer()
+  /** 411/频率类错误退避重试一次：串行化之后再撞上，通常是上游的瞬时抖动。 */
+  const callWithRetry = async (): Promise<ArrayBuffer> => {
+    try {
+      return await callYoudao()
+    } catch (e) {
+      if (e instanceof YoudaoError && (e.code === "411" || e.code === "429")) {
+        await sleep(600)
+        return await callYoudao()
+      }
+      throw e
+    }
+  }
+
+  let audioBuffer: ArrayBuffer
+  try {
+    // 在途去重 + 出站串行：同一文本并发只打一次上游，峰值被摊平。
+    audioBuffer = await synthesizeAudioOnce(cacheKey, callWithRetry)
+  } catch (e) {
+    if (e instanceof YoudaoError) {
+      return NextResponse.json({ error: e.message }, { status: 500 })
+    }
+    throw e
+  }
   const audioBase64 = Buffer.from(audioBuffer).toString("base64")
 
   // 3. Store in cache (fire-and-forget)
