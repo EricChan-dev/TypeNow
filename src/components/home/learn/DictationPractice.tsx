@@ -2354,10 +2354,8 @@ export function DictationPractice({
  * 1. **先记完成再切。** `shouldMarkComplete = !completedIndexesSet.has(idx)`
    *      之后无条件 `commitSentenceSwitch` 前调用 `markCurrentSentenceComplete()`。
    *      即「点下一句」本身就算完成 —— 用户读完但不满意、直接跳过，也记进度。
-   *   2. **全部完成 → 完成页。** 判据是 `completedSentences.size >= total`。
-   *   3. **末句但还有未完成的 → 跳到第一个未完成句**，而不是去完成页
-   *      （`getNextUncompletedIndex`）。听写模式没有这条：
-   *      它靠答对来推进，不会「走到末尾还有漏的」。
+   *   2. **走到最后一句 → 完成页**（不校验哪句练过，见 handleSpeakingAdvance 里
+   *      的说明；2026-10 与听写模式统一成同一口径）。
    */
   const handleSpeakingAdvance = useCallback(() => {
     // 与 `advance` 同一道时长闸门：口语模式不走 `advance`，自己直接
@@ -2386,51 +2384,43 @@ export function DictationPractice({
       setStatus("input")
       return
     }
- // 末句：跳回第一个未完成句。
-    for (let i = 0; i < total; i++) {
-      if (!done.has(i)) {
-        reviewEpochRef.current += 1
-        stopSpeaking()
-        setCurrentIndex(i)
-        setStatus("input")
-        toast.info("已跳转到未完成的句子", { duration: 2000 })
-        return
-      }
-    }
+    /*
+      走到最后一句 = 本课结束。
+
+      2026-10 用户口径：「练到最后不校验哪句是否练了，直接完成即可」。
+      原来这里有「末句还有漏做 → 跳回第一个未完成句」的分支，后果是：
+      中途跳过一句，练到末尾被弹回那句，练完它之后后面的又得全部重练一遍。
+      跳过本来就是用户的主动选择，不该在终点被追讨。
+    */
     finishOrPaywall()
   }, [markSpeakingComplete, finishOrPaywall])
 
   /**
    * 底栏「下一句」与快捷键共用的推进逻辑。
    *
-   * 关键约束（2026-10-24 最终口径）：
+   * 口径（2026-10 最终）：
    *   · 句子之间**可以随便切**（不要求先完成本句，用户反馈禁用太绑手）；
-   *   · 但**整课完成**仍要求每句都真的完成过 —— 否则会出现「一个字没敲、
-   *     连点下一句就进完成页」的假进度；
-   *   · 口语：交给 handleSpeakingAdvance（它自己负责记完成/跳漏句）；
-   *   · 末句仍有漏做 → 跳到第一个未完成句并提示，不进完成页。
+   *   · **走到最后一句就进完成页**，不校验哪些句子练过 —— 跳过是用户的主动
+   *     选择，不该在终点被弹回去重练（见下方说明）；
+   *   · 口语：交给 handleSpeakingAdvance（它自己负责记完成，末句同样直接完成）。
    */
   const goNext = useCallback(() => {
     if (mode === "speaking") {
       handleSpeakingAdvance()
       return
     }
-    const idx = currentIndexRef.current
-    const total = sentencesRef.current.length
-    // 2026-10-24 用户要求：句子之间可以随便切；但**整课完成**仍要求全部句子
-    // 都真的完成过 —— 所以末句还有漏做时跳回第一个未完成句，而不是进完成页。
-    if (idx >= total - 1 && completedRef.current.size < total) {
-      for (let i = 0; i < total; i++) {
-        if (!completedRef.current.has(i)) {
-          reviewEpochRef.current += 1
-          stopSpeaking()
-          setCurrentIndex(i)
-          setStatus("input")
-          toast.info(`还有 ${total - completedRef.current.size} 句未完成`, { duration: 2000 })
-          return
-        }
-      }
-    }
+    /*
+      2026-10 用户口径：**走到最后一句就完成，不再校验哪些句子练过**。
+
+      原来这里有一道「末句还有漏做 → 跳回第一个未完成句」的关卡，本意是防
+      「一个字没敲、连点下一句就进完成页」的假进度。但它伤到的是正常用户：
+      中途主动跳过一句，练到末尾被弹回去，练完那句之后，它**后面**的句子又
+      得全部重练一遍才能结束 —— 跳过变成了惩罚。
+
+      取舍：句子之间本来就可以随便切（用户要求的），那么终点也不该追讨。
+      进度的真实性由「答没答对」体现（完成页的准确率、错题本、打卡句数都按
+      实际作答算），不靠完成集合卡人。
+    */
     reviewEpochRef.current += 1
     advance()
   }, [advance, handleSpeakingAdvance, mode])
