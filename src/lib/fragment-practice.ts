@@ -23,7 +23,13 @@
 
 import type { Chunk, Sentence, Word } from "@/types"
 import { normalizeSentenceForComparison } from "@/lib/structured-answer"
-import { PROPER_NAME_POS, cleanWordForNameLookup } from "@/lib/dictation-tokens"
+import {
+  PROPER_NAME_POS,
+  buildSlotHints,
+  cleanWordForNameLookup,
+  dictationTokens,
+  isAutoFilledToken,
+} from "@/lib/dictation-tokens"
 
 /** 一个可以单独听写的片段。 */
 export interface PracticeFragment {
@@ -256,13 +262,54 @@ export function mergedFragmentGroups(
 }
 
 /** `Sentence` 上的便捷封装：一次拿到候选片段（含人名 token 收集）。 */
-export function fragmentsForSentence(sentence: Sentence | null): PracticeFragment[] | null {
+/**
+ * 这一段里有没有「用户需要动手输入」的词。
+ *
+ * 口径必须与练习页建槽**完全一致**，否则会出现「过滤时觉得能练、建槽时全是只读」
+ * 的错位：`buildSlotHints` 判定人名（含跨句人名表与首字母大写兜底），
+ * `isAutoFilledToken` 判定数字。两者任一成立，那个槽就是预设只读槽。
+ *
+ * `namePreset` 是「标点与人名」预设开关：关掉时人名要用户自己敲，那些
+ * 「整段都是人名」的片段就重新变得可练，不能再滤掉。
+ */
+export function hasEditableToken(
+  text: string,
+  wordsData: Word[] | null | undefined,
+  namePreset: boolean,
+): boolean {
+  const tokens = dictationTokens(text)
+  if (tokens.length === 0) return false
+  const hints = namePreset ? buildSlotHints(text, wordsData) : []
+  return tokens.some((t, i) => !(hints[i]?.isName === true || isAutoFilledToken(t)))
+}
+
+/**
+ * 当前句可以切出的听写片段（分层累积的 `chunks` 经 DP 线性化）。
+ *
+ * **整段都是预设只读槽的片段会被剔除**（线上实测 15,970 个片段里有 195 个：
+ * `Li Wei.`、`, Lingling`、`Kangkang :` —— 用户既打不了字也提交不了，
+ * 显示出来只会让他卡一下或以为坏了）。全部片段都被剔掉时返回 null，
+ * 该句退化成整句练习。
+ *
+ * 剔除会打破「片段铺满全句」的性质，但只影响片段阶段：紧随其后的整句练习
+ * 仍然覆盖全句，练习量没有减少。
+ */
+export function fragmentsForSentence(
+  sentence: Sentence | null,
+  options: { namePreset?: boolean } = {},
+): PracticeFragment[] | null {
   if (!sentence) return null
-  return linearizeChunks(
+  const namePreset = options.namePreset ?? true
+  const all = linearizeChunks(
     sentence.chunks as Chunk[] | null | undefined,
     sentence.english ?? "",
     personNameTokensFromWords(sentence.words),
   )
+  if (!all) return null
+  const usable = all.filter((frag) => hasEditableToken(frag.text, sentence.words, namePreset))
+  // 只剩一段就不叫「拆句」了：与整句练习重复，也没有分段的节奏。
+  if (usable.length <= 1) return null
+  return usable
 }
 
 /**

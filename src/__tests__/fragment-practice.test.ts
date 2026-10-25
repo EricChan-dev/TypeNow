@@ -416,3 +416,39 @@ describe("mergedFragmentGroups — 相邻 3 段合并档", () => {
     ])
   })
 })
+
+describe("整段都是预设只读槽的片段会被剔除", () => {
+  /**
+   * 线上实测：15,970 个片段里有 195 个整段都是人名（`Li Wei.`、`, Lingling`、
+   * `Kangkang :`）。这种片段用户既打不了字也提交不了，显示出来只会卡一下。
+   * 现在在建片段时直接剔掉；`namePreset` 关掉时人名要自己敲，就不能剔。
+   */
+  const sentence = {
+    id: "s1",
+    english: "Li Wei is my friend",
+    chinese: "李伟是我的朋友",
+    chunks: [
+      { text: "Li Wei", order: 1 },
+      { text: "is", order: 2 },
+      { text: "my friend", order: 3 },
+    ],
+    words: [
+      { english: "Li Wei", pos: "人名" },
+      { english: "is", pos: "动词" },
+      { english: "my", pos: "代词" },
+      { english: "friend", pos: "名词" },
+    ],
+  } as never
+
+  it("人名预设开着：人名片段被剔除", () => {
+    const frags = fragmentsForSentence(sentence, { namePreset: true })
+    expect(frags).not.toBeNull()
+    expect(frags!.map((f) => f.text)).not.toContain("Li Wei")
+  })
+
+  it("人名预设关掉：人名要自己敲，片段保留", () => {
+    const frags = fragmentsForSentence(sentence, { namePreset: false })
+    expect(frags).not.toBeNull()
+    expect(frags!.map((f) => f.text)).toContain("Li Wei")
+  })
+})

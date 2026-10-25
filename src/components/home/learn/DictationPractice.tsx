@@ -908,7 +908,12 @@ export function DictationPractice({
    * 当前句可以切出的听写片段（分层累积的 `chunks` 经 DP 线性化）。
    * 铺不满或只有 1 段时返回 null —— 该句不做拆句重组。
    */
-  const fragments = useMemo(() => fragmentsForSentence(sentence), [sentence])
+  const fragments = useMemo(
+    // 传「人名预设」开关：开着时整段都是人名的片段会被剔除（用户打不了），
+    // 关掉后人名要自己敲，那些片段重新变得可练，不能再滤。
+    () => fragmentsForSentence(sentence, { namePreset: slotHint }),
+    [sentence, slotHint],
+  )
 
   const fragmentSid = sentence?.id ?? ""
   /**
