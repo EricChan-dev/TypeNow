@@ -106,7 +106,6 @@ import {
   playError,
   playTyping,
   playSentenceComplete,
-  playLessonComplete,
   primeSfxAudio,
 } from "@/lib/sfx"
 import { fireSuccessBurst, startCompletionFireworks, resetConfetti } from "@/lib/confetti"
@@ -1263,23 +1262,15 @@ export function DictationPractice({
     setShortcuts(loadShortcuts())
   }, [lessonId])
 
-  /**
-   * 课时完成音效：完成页出现时放一次。
-   *
-   * 与句子完成音（0.6s）区分开：这里等 650ms 再放长音，避免最后一句的短音
-   * 和长音叠在一起。`lessonSoundRef` 保证只在进入完成态时放一次。
-   */
-  const lessonSoundRef = useRef(false)
-  useEffect(() => {
-    if (status !== "complete") {
-      lessonSoundRef.current = false
-      return
-    }
-    if (lessonSoundRef.current) return
-    lessonSoundRef.current = true
-    const timer = window.setTimeout(() => playLessonComplete(), 650)
-    return () => window.clearTimeout(timer)
-  }, [status])
+  /*
+    课时完成音效：**已去掉**（2026-10 用户要求）。
+
+    原来完成页出现时会延迟 650ms 放一段长音（与最后一句的短音错开）。
+    用户要求去掉：「答完一课时的音效先去掉」。
+    句子级音效（答对 0.6s 短音）与错误音保留 —— 那是逐句反馈，不是课程结束的
+    仪式感。将来要恢复：从 lib/sfx 的 playLessonComplete 在这里挂一个
+    `status === "complete"` 的 effect 即可（记得带「只放一次」的 ref）。
+  */
 
   // 沉浸模式落到壳元素上（不写 document.body：壳内的选择器才命中它）
   useEffect(() => {
