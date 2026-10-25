@@ -86,19 +86,22 @@
 .practice-shell[data-theme="light"] .fg-word-phonetic {
     color: rgba(15, 23, 42, 0.5);
 }
-/* 学习模式「隐藏答案」：只模糊英文，**不模糊音标** —— 音标是提示，不是答案。
-   按词块加 filter 而不是整行加：整行的 filter 会连音标一起糊掉；
-   没有音标开关时词块是扁平的（无 `.fg-word-chars`），单独兜一条。 */
+/* 学习模式「隐藏答案」：**只模糊还没打到的字符**，不打整块词。
+   ──────────────────────────────────────────────────────────────────────
+   之前模糊的是词容器（`.fg-word-chars` / `.fg-word-group`），于是用户
+   打对的字（`.fg-char-hit`）和打错的字（`.fg-char-miss`）一起被糊住 ——
+   「隐藏答案」的本意是遮住**还没看到的部分**，结果变成连自己打出来的
+   内容都看不清，学习模式里最需要的那点即时反馈没了。
+
+   现在按字符状态打：只有 `.fg-char-future`（尚未输入）模糊，
+   命中/打错的字符保持清晰。空格是 nbsp、本来就看不见，不必处理。
+
+   顺带：音标是提示不是答案，保持清晰（它不在 `.fg-char-future` 里）。 */
 .practice-shell .fg-line.is-answer-hidden {
     user-select: none;
 }
-.practice-shell .fg-line.is-answer-hidden .fg-word-chars,
-.practice-shell .fg-line.is-answer-hidden .fg-word-group:not(.has-phonetic),
-.practice-shell .fg-line.is-answer-hidden .fg-space-group {
+.practice-shell .fg-line.is-answer-hidden .fg-char-future {
     filter: blur(9px);
-}
-.practice-shell .fg-line.is-answer-hidden .fg-word-chars,
-.practice-shell .fg-line.is-answer-hidden .fg-word-group:not(.has-phonetic) {
     opacity: 0.75;
 }
 /* 每个字符一个格：字符本体 + 底部 3.43px 槽（当前字符换成闪烁光标线）。 */
