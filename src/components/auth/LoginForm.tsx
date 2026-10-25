@@ -35,53 +35,20 @@ const BIND_COPY = {
 } as const
 
 /**
- * 协议勾选框。
+ * 同意协议（**一条就够**）。
  *
- * 这里不做真拦截：未勾选点「立即登录」不会弹「服务协议与隐私政策」
- * 弹窗阻断登录，也无需「同意并登录」确认步。
+ * 沿革：曾经有两个勾选框 ——「我已阅读并同意三份协议」（纯告知、不拦截）和
+ * 「我已年满 18 周岁且为监护人」（拦截提交）。后来合成一条，现在再把监护人
+ * 那句话从勾选框里去掉：
  *
- * 本次改造**按用户决定只还原样式，不拦截登录**（问询答复：`只还原样式，不拦截登录`）。
- * 所以这里没有任何 service 弹窗，勾选状态是本地纯展示、可点可切换。
- * 但告知义务不能因此丢掉 —— 原先底部那行「登录即表示同意」改放在
- * 本来就有的 `span small` 槽位里（login.css 里定义了该槽位的样式）：
- * 既保留隐式同意的说明，也不额外新增一行版式。
+ *   监护人代为注册、知情同意、账号归属与注销方式，本来就写在《儿童隐私保护
+ *   政策》第 1、2 节里。勾选「同意该政策」已经是在对这一整套条款作意思表示，
+ *   再把同样的意思在勾选框里复述一遍，只是多占一行版式，**不会**多一层法律效果。
+ *   让条文只存在于它该在的地方（政策正文），而不是散落在 UI 文案里。
+ *
+ * 语义仍是**拦截**：不勾不能提交（`bindMode` 除外 —— 绑定手机号不是注册）。
  */
-function FormControl({
-  agreed,
-  onToggle,
-}: {
-  agreed: boolean
-  onToggle: () => void
-}) {
-  return (
-    <div className={agreed ? "form-control on" : "form-control"}>
-      <button
-        type="button"
-        role="checkbox"
-        aria-checked={agreed}
-        aria-label="我已阅读并同意用户协议、隐私政策和儿童隐私保护政策"
-        onClick={onToggle}
-      >
-        <Check aria-hidden />
-      </button>
-      <span>
-        我已阅读并同意
-        <Link href="/terms">《用户协议》</Link>、
-        <Link href="/privacy">《隐私政策》</Link>和
-        <Link href="/children-privacy">《儿童隐私保护政策》</Link>
-        <small>登录即表示同意上述条款。</small>
-      </span>
-    </div>
-  )
-}
-
-/**
- * 年龄与监护人声明（必勾）。
- *
- * 复用 `.form-control` 那套样式（与上面那个装饰性的协议勾选框同款），
- * 但语义完全不同：这一条**拦截提交**。理由见 LoginForm 里 guardianOk 的注释。
- */
-function GuardianControl({
+function ConsentControl({
   checked,
   onToggle,
 }: {
@@ -94,14 +61,19 @@ function GuardianControl({
         type="button"
         role="checkbox"
         aria-checked={checked}
-        aria-label="我已年满 18 周岁，且为该账号使用者的监护人"
+        aria-label="我已阅读并同意用户协议、隐私政策和儿童隐私保护政策"
         onClick={onToggle}
       >
         <Check aria-hidden />
       </button>
       <span>
-        我已年满 18 周岁，且为该账号使用者的监护人
-        <small>中小学生请在监护人知情并同意后使用，账号由监护人注册与管理。</small>
+        我已阅读并同意
+        <Link href="/terms">《用户协议》</Link>、
+        <Link href="/privacy">《隐私政策》</Link>和
+        <Link href="/children-privacy">《儿童隐私保护政策》</Link>
+        <small>
+          未成年人须由监护人代为注册并同意本政策；账号由监护人注册与管理。
+        </small>
       </span>
     </div>
   )
@@ -175,21 +147,23 @@ export function LoginForm({
   const [phone, setPhone] = useState("")
   const [code, setCode] = useState("")
   const [loading, setLoading] = useState(false)
-  // 协议勾选框：纯展示，不参与登录校验（见 FormControl 的注释）
-  const [agreed, setAgreed] = useState(false)
   /**
-   * 监护人声明：**必须勾选才能登录**（2026-10-24）。
+   * 同意三份协议（含《儿童隐私保护政策》）：**不勾不能登录**。
    *
-   * 与上面那个装饰性勾选框是两件不同的事，别合并：
-   *   · 上面那个是「我已阅读并同意用户协议 / 隐私政策」的告知确认，按用户决策
-   *     不拦截登录（只做告知）；
-   *   · 这个是**年龄与监护关系的声明**。产品里有 194 门中小学同步课，实际用户
-   *     包含未成年人；《个人信息保护法》第 31 条要求处理不满 14 周岁儿童信息
-   *     取得监护人**单独同意**。没有年龄门时，唯一能做到的最小合规动作就是
-   *     让账号持有人声明自己是成年监护人，并把这个声明留痕。
-   * 不勾选就不让提交，是这条声明唯一的实际意义 —— 可勾可不勾等于没有声明。
+   * 这条勾选承担两件事，而且都在它同意的文本里，不再单独复述：
+   *   1. 同意《用户协议》《隐私政策》《儿童隐私保护政策》；
+   *   2. 监护人代为注册与同意的声明 —— 该声明是《儿童隐私保护政策》第 1、2 节
+   *      的正文，勾选同意即对其作出意思表示。
+   *
+   * 为什么要拦截：《个人信息保护法》第 31 条要求处理不满 14 周岁儿童信息取得
+   * 监护人单独同意。没有年龄门时，能落地的动作只有「让账号持有人作出一次
+   * 明确的意思表示并留痕」（`policyAgreedAt` 随账号存进 signup_source）。
+   * 可勾可不勾等于没有同意 —— 那不叫合规，只是版式装饰。
+   *
+   * 曾经这里是两个勾选框（一个纯告知、一个专门声明监护人），已合并成一个；
+   * 监护人那句话从勾选框移到了政策正文，避免同一句话在两处各写一遍还写不一致。
    */
-  const [guardianOk, setGuardianOk] = useState(false)
+  const [consentOk, setConsentOk] = useState(false)
   // 联系我们弹窗（客服二维码）。此前那句「请联系客服」是指向 /privacy#contact 的
   // 死链 —— 隐私政策第 9 节并没有 id="contact"，点了只会停在政策页顶部。
   const [contactOpen, setContactOpen] = useState(false)
@@ -270,10 +244,10 @@ export function LoginForm({
       toast.error("请输入手机号和验证码")
       return
     }
-    if (!guardianOk) {
+    if (!consentOk) {
       // 绑定手机号不是注册行为（账号已存在），不重复要求声明。
       if (!bindMode) {
-        toast.error("请先勾选下方的年龄与监护人声明")
+        toast.error("请先勾选同意用户协议与隐私政策")
         return
       }
     }
@@ -293,7 +267,7 @@ export function LoginForm({
           phone: trimmedPhone,
           code: trimmedCode,
           // 服务端据此在新建账号时留痕（见 api/auth/verify-code）。
-          guardianDeclared: guardianOk,
+          policyAgreed: consentOk,
         }),
       })
 
@@ -321,7 +295,7 @@ export function LoginForm({
     } finally {
       setLoading(false)
     }
-  }, [phone, code, router, afterBind, bindMode])
+  }, [phone, code, router, afterBind, bindMode, consentOk])
 
   const pickTab = (tab: LoginTab) => {
     setActiveTab(tab)
@@ -471,8 +445,8 @@ export function LoginForm({
               type="button"
               className="login"
               onClick={handleLogin}
-              // 未勾选监护人声明时禁用：这是声明唯一能生效的方式。
-              disabled={loading || (!bindMode && !guardianOk)}
+              // 未勾选协议同意时禁用：这是同意唯一能生效的方式。
+              disabled={loading || (!bindMode && !consentOk)}
             >
               {loading && (
                 <Loader2
@@ -486,10 +460,7 @@ export function LoginForm({
 
  {/* .form-control 是 .content 的直接子元素、.form 的兄弟
               （已用 HTML 解析器核验祖先链，不是靠看缩进）。 */}
-          <FormControl agreed={agreed} onToggle={() => setAgreed((v) => !v)} />
-          {!bindMode && (
-            <GuardianControl checked={guardianOk} onToggle={() => setGuardianOk((v) => !v)} />
-          )}
+          <ConsentControl checked={consentOk} onToggle={() => setConsentOk((v) => !v)} />
         </div>
 
         {/* ── WeChat (微信登录) ──
@@ -514,7 +485,7 @@ export function LoginForm({
               toast.success("微信登录成功，请绑定手机号")
             }}
           />
-          <FormControl agreed={agreed} onToggle={() => setAgreed((v) => !v)} />
+          <ConsentControl checked={consentOk} onToggle={() => setConsentOk((v) => !v)} />
         </div>
         )}
       </div>

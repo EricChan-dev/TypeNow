@@ -34,7 +34,7 @@ async function resolveReferrer(
 }
 
 export async function POST(request: NextRequest) {
-  let body: { phone?: string; code?: string; guardianDeclared?: boolean }
+  let body: { phone?: string; code?: string; policyAgreed?: boolean; guardianDeclared?: boolean }
   try {
     body = await request.json()
   } catch {
@@ -140,8 +140,19 @@ export async function POST(request: NextRequest) {
      * 写在 signup_source 而不是新增列：新增列要手写迁移并在生产库执行 DDL，
      * 而这个字段只用于事后举证，不需要被索引或查询。
      */
-    const guardian = body.guardianDeclared === true
-      ? { guardianDeclaredAt: new Date().toISOString() }
+    /*
+      留痕：用户在注册时勾选了「同意用户协议 / 隐私政策 / 儿童隐私保护政策」。
+
+      字段名从 guardianDeclaredAt 改为 policyAgreedAt —— 勾选框已经只表示
+      「同意这三份协议」，监护人代为注册的声明在《儿童隐私保护政策》正文里，
+      不再由勾选框单独声明。继续叫 guardianDeclaredAt 会记下一个用户从未做过的
+      意思表示（他把那句话勾掉过，但原话里没有监护人造次内容）。
+
+      旧字段仍接受：线上可能有缓存了旧包的页面在提交。
+    */
+    const agreed = body.policyAgreed === true || body.guardianDeclared === true
+    const guardian = agreed
+      ? { policyAgreedAt: new Date().toISOString() }
       : {}
     await db.insert(users).values({
       id,
