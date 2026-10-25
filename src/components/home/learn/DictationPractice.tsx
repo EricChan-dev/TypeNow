@@ -204,6 +204,36 @@ const sfxChime = () => { const f = playSentenceComplete; if (typeof f === "funct
  */
 const SHOW_AI_EXPLAIN = false
 
+/**
+ * 中日韩字符（含中文标点外的假名/谚文）。用来识别「用户当前是中文输入法」。
+ *
+ * 网页**没有办法**切换用户系统的输入法 —— 这是浏览器刻意不给的权限
+ * （`inputmode="latin"` 只影响移动端软键盘，桌面端物理键盘完全无视它，
+ * 老的 `ime-mode` CSS 只有 IE 支持）。所以能做的只有两件事：
+ *   1. 别让拼音/中文被打进答案里（打进去就是莫名其妙判错）；
+ *   2. 第一次检测到时明确告诉用户「按 Shift 切英文」，而不是让他自己猜。
+ */
+const CJK_RE = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af\uf900-\ufaff]/
+
+/**
+ * 一次会话只提示一次：每句都弹会变成新的烦人来源。
+ *
+ * 用 sessionStorage 而不只是模块变量 —— 切换模式是整页跳转，模块会重新加载，
+ * 只靠变量的话每进一次练习页都会弹一回，反而更烦。
+ */
+let imeHintShown = false
+function showImeHintOnce() {
+  if (imeHintShown) return
+  imeHintShown = true
+  try {
+    if (sessionStorage.getItem("ime_hint_shown") === "1") return
+    sessionStorage.setItem("ime_hint_shown", "1")
+  } catch {
+    /* 隐私模式禁用 sessionStorage：那就每个会话弹一次，可以接受 */
+  }
+  toast.info("检测到中文输入法：打字前按 Shift 切到英文", { duration: 4000 })
+}
+
 type Status = "input" | "review" | "complete"
 
 /**
@@ -585,6 +615,14 @@ export function DictationPractice({
    * 下一次重渲染会把手改的类名冲掉，状态必须走 React。
    */
   const [focusedSlot, setFocusedSlot] = useState<number | null>(null)
+  /**
+   * 是否正在用输入法组词（拼音还没上屏）。
+   *
+   * 组词期间 keydown 送进来的是一串拼音字母（`n`/`i`/`h`…），它们全都长得像
+   * 合法答案字符 —— 不拦住就会被逐字打进槽位，还会 `preventDefault` 把输入法
+   * 自己的组词打断。所以组词期间一律不碰，等 `compositionend` 再判断结果。
+   */
+  const imeComposingRef = useRef(false)
 
   // ── refs ───────────────────────────────────────────────────────────────────
   const shellRef = useRef<HTMLDivElement | null>(null)
@@ -1556,6 +1594,9 @@ export function DictationPractice({
       const slot = list[index]
       if (!slot || slot.readonly) return
       if (pausedRef.current) return
+      // 输入法组词中：这些 keydown 是拼音字母（n/i/h…），不是答案。
+      // 放行给输入法，别 preventDefault、也别写进槽位。
+      if (e.nativeEvent.isComposing || e.key === "Process") return
 
       // 字母/数字/撇号/连字符/斜杠 —— 手动追加，绝不让浏览器默认插入
       if (
@@ -1709,8 +1750,21 @@ export function DictationPractice({
       if (el.value !== authoritative) el.value = authoritative
       return
     }
+    // 输入法组词中：value 是拼音，不是答案。不动 state，等 compositionend。
+    // （不 setState 就不会触发重渲染，DOM 里的组词文本得以保留，输入法不会被打断。）
+    if (imeComposingRef.current) return
     // 没有 keydown 记录 = 输入法直接改 value（软键盘走这条）
     const raw = el.value
+    /*
+      中文上屏：软键盘/输入法把汉字直接塞进了 value。这不是答案，清掉并提示 ——
+      否则它会留在框里，用户看到的是一串中文然后判错，完全不知道发生了什么。
+    */
+    if (CJK_RE.test(raw)) {
+      el.value = ""
+      setSlotValue(index, "")
+      showImeHintOnce()
+      return
+    }
     /*
       空格：软键盘会把一个真实的空格插进 value。语义必须和物理键盘一致 ——
       中间的词「跳到下一个词」，最后一个词「直接提交」（与 keydown 分支同一套
@@ -3493,6 +3547,23 @@ export function DictationPractice({
           ref={mainRef}
           className="cyber-main"
           id="practiceContent"
+          /*
+            输入法组词的开始/结束。只挂在 main 上、靠冒泡覆盖所有答题输入框 ——
+            逐个 input 挂一遍，将来新增一处渲染位就会漏。
+          */
+          onCompositionStart={() => { imeComposingRef.current = true }}
+          onCompositionEnd={(e) => {
+            imeComposingRef.current = false
+            // 上屏的是中文 → 说明用的还是中文输入法：清掉刚打进去的内容并提示。
+            if (!CJK_RE.test(e.nativeEvent.data ?? "")) return
+            const el = document.activeElement as HTMLInputElement | null
+            const idx = Number(el?.dataset?.index)
+            if (el && el.classList.contains("word-input") && Number.isFinite(idx)) {
+              el.value = ""
+              setSlotValue(idx, "")
+            }
+            showImeHintOnce()
+          }}
         >
           {/*
             === Layer 2.4: 触屏设备提示（PC 优先）===
