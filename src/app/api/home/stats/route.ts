@@ -73,8 +73,13 @@ export async function GET() {
       .where(eq(practiceRecords.userId, userId)),
 
     // Today's sentence count (Asia/Shanghai)
+    //
+    // 必须 `COUNT(DISTINCT sentence_id)`，不能用 `COUNT(*)`：这个数字在首页
+    // 是**打卡进度**，而打卡门槛（api/home/check-in）判的就是「今日练过的不同
+    // 句子数」。同一句练三遍时 COUNT(*) 算 3、门槛只认 1，首页写着「3/50」、
+    // 点打卡却说「还差 49 句」，自相矛盾。
     db
-      .select({ cnt: count() })
+      .select({ cnt: sql<number>`COUNT(DISTINCT ${practiceRecords.sentenceId})` })
       .from(practiceRecords)
       .where(
         and(
