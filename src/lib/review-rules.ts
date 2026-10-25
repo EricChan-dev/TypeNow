@@ -5,6 +5,15 @@
  * 能被单元测试直接覆盖，而不必每次起一个 HTTP 服务端。
  */
 
+/**
+ * 同一句错满几次算「该进错题本」。
+ *
+ * 客户端（弹「已加入错题本」提示）与服务端（`practice/record` 自动入队）
+ * **必须同源**：两边各写一个 3，改一处就漂。历史上客户端硬编码 3、
+ * 服务端根本没有入队逻辑，于是提示弹了、队列是空的。
+ */
+export const MISTAKE_THRESHOLD_FOR_REVIEW = 3
+
 export type ReviewCompletionInput = {
   sentenceId?: unknown
   grade?: unknown

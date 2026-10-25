@@ -7,6 +7,8 @@ import { aliveCourse, aliveLesson, aliveSentence } from "@/lib/soft-delete"
 import { scoreForMistakes } from "@/lib/practice-score"
 import { normalizeAttemptId } from "@/lib/attempt-id"
 import { recordPracticeOnce } from "@/lib/practice-record"
+import { upsertReviewQueue } from "@/lib/review-queue"
+import { MISTAKE_THRESHOLD_FOR_REVIEW } from "@/lib/review-rules"
 
 /**
  * 记录一次句子练习。
@@ -87,6 +89,31 @@ export async function POST(request: NextRequest) {
       isReview: isReview ? 1 : 0,
       attemptId,
     })
+
+    /*
+      错满阈值 → 自动进错题本。
+
+      这条链此前是断的：客户端在错满 3 次时弹了「已加入错题本」并 POST 本接口，
+      但本接口只写 practice_records；真正入队的 `/api/review/enqueue` 全仓
+      已经没有任何调用点。查生产库确认过：mistakes>=3 的练习记录 38 条，
+      对应 review_queue 一行都没有 —— 页面说加了，错题本里是空的。
+
+      放在服务端做（而不是补一次客户端 fetch）：
+        · 写入点唯一，不需要前端再发一个请求、也不依赖它记得发；
+        · 所有模式（听写/学习/拼图/口语）走同一个 record，覆盖自然一致；
+        · 入队是幂等的（见 lib/review-queue），重放/重复提交不会重复计数。
+
+      isReview 时跳过：复习中的句子本来就在队列里，排程由 review/complete 负责，
+      这里再插一次会把 SM-2 的间隔打回去。
+    */
+    if (!isReview && normalizedMistakes >= MISTAKE_THRESHOLD_FOR_REVIEW) {
+      try {
+        await upsertReviewQueue(db, { userId: session.userId, sentenceId })
+      } catch (e) {
+        // 入队失败不能让整条练习记录失败：记录已经落库，用户下次再错还会触发。
+        console.error("[practice/record] 错题入队失败:", e)
+      }
+    }
 
     return NextResponse.json({ success: true, score, grade, replay: outcome === "duplicate" })
   } catch (e) {

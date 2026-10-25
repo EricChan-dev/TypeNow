@@ -4,6 +4,7 @@ import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, us
 import type { ReactNode } from "react"
 import Image from "next/image"
 import type { Sentence } from "@/types"
+import { MISTAKE_THRESHOLD_FOR_REVIEW } from "@/lib/review-rules"
 import { getSentenceImage } from "@/lib/sentence-images"
 import { useSentenceImageIndex } from "@/lib/sentence-images-store"
 import {
@@ -1806,9 +1807,9 @@ export function DictationPractice({
         // `#puzzleAnswerArea` 上，听写模式没有这层包装动画。
         // 连错达到阈值 → 记入错题本（不自动弹答案：看答案走底栏
         // 「显示答案」按钮或快捷键，由用户自己点）。
-        // 阈值固定为 3：原先可配置的「自动弹答案错误次数」设置已随
-        // 自动弹答案功能一起移除，只保留这个默认阈值触发的错题本记录。
-        const threshold = 3
+        // 阈值与**服务端**同源（lib/review-rules）。这里只负责弹提示，
+        // 真正入队的动作在 `/api/practice/record` 里 —— 两边各写一个 3 就会漂。
+        const threshold = MISTAKE_THRESHOLD_FOR_REVIEW
         if (
           !mistakeRecordedRef.current &&
           threshold > 0 &&
