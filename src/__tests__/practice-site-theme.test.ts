@@ -6,7 +6,8 @@ import { resolve } from "node:path"
  * 练习页主题（2026-10-23 用户决定）：
  *   1. 默认 **暗黑**，首帧就是深色；
  *   2. 不再跟随站点主题（侧边栏切浅色，练习页不该跟着变白）；
- *   3. 「更多设置」里的显示风格卡片移除，改成进度条右下角的 switch。
+ *   3. 「更多设置」里的显示风格卡片移除，改成进度条区域的 switch；
+ *      2026-10 又按用户要求挪到**进度条右上方**（原「拆句重组」按钮的位置）。
  */
 
 const root = process.cwd()
@@ -39,7 +40,7 @@ describe("练习页主题：自己的偏好，默认暗黑", () => {
   })
 })
 
-describe("明暗 switch：进度条右下角", () => {
+describe("明暗 switch：进度条右上方", () => {
   it("是一个 role=switch，切换后写回 practice_theme", () => {
     expect(practice).toContain('id="practiceThemeSwitch"')
     expect(practice).toContain('role="switch"')
@@ -47,12 +48,27 @@ describe("明暗 switch：进度条右下角", () => {
     expect(practice).toContain('themeStyle === "dark" ? "light" : "dark"')
   })
 
-  it("挂在 .header-meta-right 里、指法开关之前", () => {
+  /**
+   * 2026-10 调整：明暗上移到进度条**上方**的工具行（`.header-controls`），
+   * 拆句重组下移到 progress 条下方的 `.header-meta-right` 并改成开关。
+   */
+  it("挂在 .header-controls（进度条上方）里，不再在 meta 行", () => {
+    const controls = practice.slice(
+      practice.indexOf('className="header-controls"'),
+      practice.indexOf('className="header-meta-right"'),
+    )
+    expect(controls).toContain('id="practiceThemeSwitch"')
     const meta = practice.slice(practice.indexOf('className="header-meta-right"'))
-    const themeAt = meta.indexOf('id="practiceThemeSwitch"')
+    expect(meta).not.toContain('id="practiceThemeSwitch"')
+  })
+
+  it("拆句重组开关补位到 meta 行、指法开关之前，且是个 role=switch", () => {
+    const meta = practice.slice(practice.indexOf('className="header-meta-right"'))
+    const splitAt = meta.indexOf('id="splitSentenceToggle"')
     const fingerAt = meta.indexOf('id="fingeringEnabledSwitch"')
-    expect(themeAt).toBeGreaterThan(-1)
-    expect(fingerAt).toBeGreaterThan(themeAt)
+    expect(splitAt).toBeGreaterThan(-1)
+    expect(fingerAt).toBeGreaterThan(splitAt)
+    expect(meta.slice(splitAt, fingerAt)).toContain("header-fingering-switch")
   })
 
   it("「更多设置」里不再有显示风格卡片与下拉", () => {

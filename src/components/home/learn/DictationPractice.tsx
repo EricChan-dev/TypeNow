@@ -3309,24 +3309,32 @@ export function DictationPractice({
               >
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 14h6v6" /><path d="M20 10h-6V4" /><path d="M14 10l7-7" /><path d="M3 21l7-7" /></svg>
               </button>
-              {/* 拆句重组总开关：顶栏唯一入口（设置面板不再放第二份）。
-                  只在听写模式出现 —— 拼图/口语/学习模式下点了也没意义。 */}
-              {mode === "dictation" && (
-                <button
-                  type="button"
-                  id="splitSentenceToggle"
-                  className={`split-toggle${fragmentMode ? " is-on" : ""}`}
-                  aria-pressed={fragmentMode}
-                  aria-label={`${SPLIT_SENTENCE_LABEL}（${fragmentMode ? "已开启" : "已关闭"}）`}
-                  title={`${SPLIT_SENTENCE_LABEL}：先逐段打，再按相邻 3 段合并打，最后整句（仅听写模式，会员功能）`}
-                  onClick={toggleSplitSentence}
-                >
-                  <span className="split-toggle-icon"><IconFragment /></span>
-                  <span className="split-toggle-label">{SPLIT_SENTENCE_LABEL}</span>
-                  <span className="split-toggle-short">拆句</span>
-                  <span className="split-toggle-state">{fragmentMode ? "ON" : "OFF"}</span>
-                </button>
-              )}
+              {/*
+                明暗切换：**进度条右上方**（2026-10 用户要求从 meta 行移上来）。
+                练习页默认暗黑，切换只影响练习页自己的 `practice_theme`，
+                不改动站点主题。
+              */}
+              <button
+                type="button"
+                id="practiceThemeSwitch"
+                className="header-fingering-switch"
+                role="switch"
+                aria-checked={themeStyle === "dark"}
+                data-on={themeStyle === "dark"}
+                title={themeStyle === "dark" ? "切换到浅色模式" : "切换到深色模式"}
+                onClick={() => {
+                  const next = themeStyle === "dark" ? "light" : "dark"
+                  setThemeStyle(next)
+                  saveThemeStyle(next)
+                }}
+              >
+                <span className="header-fingering-switch-track" aria-hidden="true">
+                  <span className="header-fingering-switch-thumb" />
+                </span>
+                <span className="header-fingering-switch-label">
+                  {themeStyle === "dark" ? "深色" : "浅色"}
+                </span>
+              </button>
               <div className="settings-wrapper">
                 <div
                   className="settings-trigger-btn"
@@ -3630,32 +3638,31 @@ export function DictationPractice({
                   <span className="free-note-tail"> · 每天可练 {FREE_PRACTICE_MINUTES_PER_DAY} 分钟</span>
                 </span>
               )}
+
               {/*
-                明暗切换：2026-10-23 用户要求从「更多设置」里单独拿出来，
-                放到进度条右下角，和指法开关并排。练习页默认暗黑，切换只影响
-                练习页自己的 `practice_theme`，不再改动站点主题。
+                拆句重组：**进度条右下方**（2026-10 用户要求从顶栏移到这里，
+                并改成开关）。与明暗、指法并排，三者都是「这一次怎么练」的开关。
+                只在听写模式出现 —— 拼图没有键入、口语没有拼写，学习模式本来就是
+                逐字符跟打，拆句对它们没有意义。
               */}
-              <button
-                type="button"
-                id="practiceThemeSwitch"
-                className="header-fingering-switch"
-                role="switch"
-                aria-checked={themeStyle === "dark"}
-                data-on={themeStyle === "dark"}
-                title={themeStyle === "dark" ? "切换到浅色模式" : "切换到深色模式"}
-                onClick={() => {
-                  const next = themeStyle === "dark" ? "light" : "dark"
-                  setThemeStyle(next)
-                  saveThemeStyle(next)
-                }}
-              >
-                <span className="header-fingering-switch-track" aria-hidden="true">
-                  <span className="header-fingering-switch-thumb" />
-                </span>
-                <span className="header-fingering-switch-label">
-                  {themeStyle === "dark" ? "深色" : "浅色"}
-                </span>
-              </button>
+              {mode === "dictation" && (
+                <button
+                  type="button"
+                  id="splitSentenceToggle"
+                  className="header-fingering-switch"
+                  role="switch"
+                  aria-checked={fragmentMode}
+                  data-on={fragmentMode}
+                  aria-label={`${SPLIT_SENTENCE_LABEL}（${fragmentMode ? "已开启" : "已关闭"}）`}
+                  title={`${SPLIT_SENTENCE_LABEL}：先逐段打，再按相邻 3 段合并打，最后整句（仅听写模式，会员功能）`}
+                  onClick={toggleSplitSentence}
+                >
+                  <span className="header-fingering-switch-track" aria-hidden="true">
+                    <span className="header-fingering-switch-thumb" />
+                  </span>
+                  <span className="header-fingering-switch-label">{SPLIT_SENTENCE_LABEL}</span>
+                </button>
+              )}
 
               {/*
                 指法开关：按用户要求放在**进度条右下方**（也就是这条 meta 行的
@@ -5194,13 +5201,6 @@ function IconLoop() {
   return (
     <SvgIcon size={14}>
       <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" />
-    </SvgIcon>
-  )
-}
-function IconFragment() {
-  return (
-    <SvgIcon size={14}>
-      <path d="M4 4h7v7H4z" /><path d="M13 4h7v7h-7z" /><path d="M4 13h7v7H4z" /><path d="M13 13h7v7h-7z" />
     </SvgIcon>
   )
 }
