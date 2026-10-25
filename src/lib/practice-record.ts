@@ -9,6 +9,7 @@
  * 冲突判定复用 lib/db/duplicate-key.ts（会看 drizzle 的 cause 包装层）。
  */
 import { isDuplicateKeyError } from "@/lib/db/duplicate-key"
+import { practiceRecords } from "@/lib/db/schema"
 
 export interface PracticeRecordValues {
   userId: string
@@ -20,7 +21,17 @@ export interface PracticeRecordValues {
   attemptId: string | null
 }
 
-/** 最小结构接口：真实 drizzle db 与单测里的桩都满足它。 */
+/**
+ * 最小结构接口：真实 drizzle db 与单测里的桩都满足它。
+ *
+ * ⚠️ `insert` 的入参必须是**表对象**，不能是表名字符串。
+ * 这里曾经传的是 `"practice_records"`（字符串），而 drizzle 的 `insert()`
+ * 需要一个 table 才能解析列元数据 —— 传字符串时它不会立刻报错，而是在
+ * 序列化 values 时抛 `Cannot read properties of undefined (reading 'userId')`，
+ * 于是整个 `/api/practice/record` 从那次重构起固定 500：
+ * 练习记录、首页统计、金币、错题本全部静默失效，而且只有客户端看到
+ * 「记录失败」，服务端日志之外没有任何信号。
+ */
 export interface PracticeRecordExecutor {
   insert(table: unknown): {
     values(values: PracticeRecordValues): Promise<unknown>
@@ -34,7 +45,7 @@ export async function recordPracticeOnce(
   values: PracticeRecordValues,
 ): Promise<PracticeRecordOutcome> {
   try {
-    await executor.insert("practice_records").values(values)
+    await executor.insert(practiceRecords).values(values)
     return "inserted"
   } catch (e) {
     if (isDuplicateKeyError(e)) return "duplicate"
