@@ -36,7 +36,8 @@
     "e2e:db:up": "bash scripts/e2e/db-up.sh",
     "e2e:db:down": "docker rm -f typenow-test-mysql",
     "test:e2e": "vitest run --config vitest.e2e.config.ts",
-    "test:all": "vitest run && vitest run --config vitest.e2e.config.ts"
+    "test:all": "vitest run && vitest run --config vitest.e2e.config.ts",
+    "images:sentence-name": "tsx scripts/sentence-image-name.ts"
   },
   "dependencies": {
     "@alicloud/dysmsapi20170525": "^4.5.1",

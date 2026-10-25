@@ -1,67 +1,113 @@
 /**
- * 句子配图清单（静态）。
+ * 句子配图的**命名约定与查找**。
  *
- * ── 与词图（lib/word-images）的本质差别 ──────────────────────────────────────
+ * ── 设计目标：素材放进去就显示，不改代码 ────────────────────────────────────
  *
- * 词图按词去重、全站复用；**句图一句一张、不可复用**，所以它只适合少量精选句：
- * 这批 10 句是三年级下册里画面感最强的 10 句，用来验证「练习中显示配图」的效果。
+ * 句图是「一句一张、不可复用」的资产，数量会随课程增长到成千上万。
+ * 如果用静态清单（`{ 句子: 文件名 }`），每加一批图就要改一次代码并重新构建 ——
+ * 这在「先攒素材、后批量上线」的节奏里是纯摩擦。
  *
- * ── key 为什么是句子文本而不是 id ─────────────────────────────────────────────
+ * 所以改成**约定式命名**：
+ *
+ *   文件名 = `hash(normalizeSentenceKey(句子))` + 扩展名
+ *
+ * 例如 `Whose toy boat is this?` → `a1b2c3d4e5f6.webp`。
+ * 生成脚本按同一函数命名，丢进 `public/images/sentences/` 就生效：
+ * 运行时从 `/api/sentence-images` 拿到目录里有哪些文件名，命中就用，
+ * 没命中就返回 null（**不渲染占位块**）。
+ *
+ * 为什么不用「运行时拼 URL 让 404 兜底」：`next/image` 会先走 `/_next/image`
+ * 让服务端去取文件，缺图时每条都是**一次服务端往返**。按目录清单先判存在，
+ * 缺图时一个请求都不发。
+ *
+ * ── key 为什么是句子文本而不是 id ───────────────────────────────────────────
  *
  * 句子 id 是 UUID，内容重新导入就会变；按「归一化后的英文」做 key，只要句子
- * 文本不变就还能命中。归一化口径见下方的 normalizeSentenceKey，必须与生成
- * 脚本 scripts/gen-sentence-images.ts 里的一模一样。
- *
- * ── 图片 ────────────────────────────────────────────────────────────────────
- *
- * 960×540 WebP（q82），单张约 45KB；源图是 glm-image 生成的卡通插画，
- * 风格对齐哇学社（扁平、粗描边、浅色背景、无文字）。
+ * 文本不变就还能命中。归一化口径必须与生成脚本逐字一致，否则图全对不上。
  */
 
-/** 句子文本归一化：小写、标点折空格、压空格、trim。改这里必须同步重新生成图片。 */
-export function normalizeSentenceKey(sentence: string | null | undefined): string {
-  return String(sentence ?? "")
-    .toLowerCase()
-    .replace(/[^a-z0-9' ]+/g, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-}
+/** 图片目录（相对 `public/`）。改这里要同步 `scripts/sentence-image-name.ts`。 */
+export const SENTENCE_IMAGE_DIR = "/images/sentences"
 
-const SENTENCE_IMAGES: Record<string, string> = {
-  "nice to see you after school":
-    "/images/sentences/f61dd99ff7.webp",
-  "we are students in the same class":
-    "/images/sentences/c91cc26baf.webp",
-  "the bear is big and fat":
-    "/images/sentences/842330d5a5.webp",
-  "the duck has a fat body and short legs":
-    "/images/sentences/81533d8411.webp",
-  "look at the book on your desk":
-    "/images/sentences/c0d0ab890a.webp",
-  "i see a pen and two books":
-    "/images/sentences/f135e7ad5a.webp",
-  "have some bread and milk":
-    "/images/sentences/b74f674235.webp",
-  "there is some rice in the bowl":
-    "/images/sentences/5c1fa094bd.webp",
-  "whose toy boat is this":
-    "/images/sentences/1290af8b50.webp",
-  "i have fifteen books and two bags":
-    "/images/sentences/13a294957c.webp",
+/** 支持的扩展名，按优先级排列（同一句有多种格式时取最靠前的）。 */
+export const SENTENCE_IMAGE_EXTS = ["webp", "jpg", "png"] as const
+
+/**
+ * 句子文本归一化：小写、把非字母数字折成空格、压空格、trim。
+ *
+ * 撇号保留（`it's` 与 `its` 是两句不同的意思）；其余标点一律抹掉，
+ * 因为导入源里同一个句子可能带弯引号、破折号、多余句点。
+ */
+export function normalizeSentenceKey(sentence: string | null | undefined): string {
+  return (
+    String(sentence ?? "")
+      // 先把弯引号折成 ASCII 再过滤。少了这一步，`It’s` 会被下面的字符类
+      // 折成 `it s`，与 `It's` 变成两个不同的 key —— 同一句话因为导入源的
+      // 引号样式不同而查不到图，而且完全没有报错。
+      .replace(/[\u2018\u2019\u201B\u2032]/g, "'")
+      .replace(/[\u201C\u201D\u201E\u2033]/g, '"')
+      .toLowerCase()
+      .replace(/[^a-z0-9' ]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+  )
 }
 
 /**
- * 取某句的配图；没有就返回 null。
+ * 句子 → 文件名主干：两个独立的 32 位 FNV-1a 拼成 16 位十六进制，取前 12 位。
+ *
+ * 为什么不用 32 位：句图规模按万计，32 位在 1 万条时的生日碰撞概率约 1%，
+ * 一旦碰撞就是「A 句显示 B 句的图」，而且完全静默。两段独立 32 位合成 64 位，
+ * 1 万条的碰撞概率约 3e-9，可以当不存在。
+ *
+ * 为什么不用 BigInt 的 64 位 FNV：`tsconfig` 的 target 低于 ES2020，
+ * BigInt 字面量直接编译不过；为一个哈希去抬 target 不值得。
+ * 也不用 `crypto.subtle`：它是异步的，而这里在 render/memo 里同步求值。
+ */
+function fnv1a32(str: string, seed: number): number {
+  let h = seed >>> 0
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i)
+    // Math.imul 保证 32 位乘法不丢精度（普通 * 会溢出到 double）
+    h = Math.imul(h, 16777619) >>> 0
+  }
+  return h >>> 0
+}
+
+export function hashSentenceKey(key: string): string {
+  // 第二段换一个种子，让两段的碰撞互不相关。
+  const a = fnv1a32(key, 2166136261)
+  const b = fnv1a32(key, (2166136261 ^ 0x9e3779b9) >>> 0)
+  return (
+    a.toString(16).padStart(8, "0") +
+    b.toString(16).padStart(8, "0")
+  ).slice(0, 12)
+}
+
+/** 某个句子对应的文件名主干（不含扩展名）。生成脚本与运行时共用。 */
+export function sentenceImageStem(sentence: string | null | undefined): string | null {
+  const key = normalizeSentenceKey(sentence)
+  return key ? hashSentenceKey(key) : null
+}
+
+/**
+ * 取某句的配图地址；目录里没有就返回 null。
+ *
+ * @param available 目录里实际存在的文件名集合（来自 `/api/sentence-images`）。
+ *                  传空集合等价于「一张图都没有」。
  *
  * 返回 null 时**不要渲染占位块** —— 空占位比没图更难看，这条与词图一致。
  */
-export function getSentenceImage(sentence: string | null | undefined): string | null {
-  const key = normalizeSentenceKey(sentence)
-  if (!key) return null
-  return SENTENCE_IMAGES[key] ?? null
-}
-
-/** 供单测/审计：当前有多少句带图。 */
-export function sentenceImageCount(): number {
-  return Object.keys(SENTENCE_IMAGES).length
+export function getSentenceImage(
+  sentence: string | null | undefined,
+  available: ReadonlySet<string>,
+): string | null {
+  if (available.size === 0) return null
+  const stem = sentenceImageStem(sentence)
+  if (!stem) return null
+  for (const ext of SENTENCE_IMAGE_EXTS) {
+    const name = `${stem}.${ext}`
+    if (available.has(name)) return `${SENTENCE_IMAGE_DIR}/${name}`
+  }
+  return null
 }

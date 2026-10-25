@@ -89,25 +89,54 @@ npx tsx scripts/gen-sentence-images.ts --preset=... --model=glm-image --style=ca
 
 **验收**：`word_card_opened` 埋点的 `hasImage=true` 比例。
 
-## 4. 待做：句图改成「用句子里主词的词图拼一张」
+## 4. 句图：功能保留，素材为空（2026-10-24 定稿）
 
-**现状**：`lib/sentence-images.ts` 只有 10 句精选，**一句一张、不可复用**，全量补齐不现实。
+**功能在，图没了。** 先把素材清空（哇学社的预览图 + 原来的 10 句精选），
+接口、组件、开关、缓存全部保留；素材生成好丢进目录就直接显示。
 
-**方案（已拍板方向）**：不再按句生成图片，改成**复用词图**。
+### 命名约定（关键）
 
-1. 从 `sentences.words` 里选「主词」：优先 `pos` 为 NOUN / VERB、非停用词、非虚词、且在 `word-images` 里有图的第一个；
-2. 命中就返回该词的 `imageUrl`（960×540，正好是 `.full-sentence-image` 的 16:9）；
-3. 都不命中 → 不渲染（保持现在的"没图不占位"）。
+```
+文件名 = hash(normalizeSentenceKey(句子)) + 扩展名
+```
 
-**改动点**
+- 归一化：弯引号折成 ASCII → 小写 → 非字母数字（撇号除外）折成空格 → 压空格 → trim
+- 哈希：两段 32 位 FNV-1a 拼成 16 位十六进制，取前 12 位
+- 扩展名优先级：`webp` > `jpg` > `png`
+- 例：`Whose toy boat is this?` → `bbf449d76e0c.webp`
 
-- `src/lib/sentence-images.ts`：新增 `pickSentenceImageFromWords(sentence)`，`getSentenceImage` 保留精选优先；
-- `src/components/home/learn/DictationPractice.tsx:663`：`useMemo` 现在只传 `sentence?.english`，要改成同时传 `sentence?.words`；
-- 单测：主词挑选的优先级（名词 > 动词 > 其他、跳过停用词、跳过无图词）。
+算名字：
 
-**收益**：零新增图片成本；覆盖率从「10 句」变成「所有含已配图词的句子」，
-补到 2,000 词后大部分常见句都能出图。**代价**：图与句意只是近似，不是逐句插画 ——
-UI 上不要宣称"本句配图"，说"相关图"更准确。
+```bash
+pnpm images:sentence-name "Whose toy boat is this?"
+# → whose toy boat is this  =>  bbf449d76e0c.webp
+```
+
+### 为什么这么设计
+
+原来是一张硬编码的静态清单（`{ 句子: 文件名 }`），每加一批图就要改代码 + 重新构建。
+改成约定式命名之后：生成脚本按同一函数命名 → 丢进 `public/images/sentences/` → 生效。
+
+运行时不再靠 404 兜底：`/api/sentence-images` 返回目录里的文件名清单（缓存 30 秒），
+前端先判存在再出图。否则 `next/image` 每缺一张图都会走 `/_next/image`
+让服务端取文件，一个 1800 句的课程能白打上千次往返。
+
+### 涉及文件
+
+| 文件 | 作用 |
+|---|---|
+| `src/lib/sentence-images.ts` | 归一化、哈希、`getSentenceImage(sentence, available)` |
+| `src/lib/sentence-images-store.ts` | 客户端清单（`useSyncExternalStore`，全页一次拉取） |
+| `src/app/api/sentence-images/route.ts` | `readdir` → `{ names: [] }`，30s 缓存 |
+| `docs/sentence-images.md` | 命名规则与规格（给生成素材的人看） |
+| `scripts/sentence-image-name.ts` | `pnpm images:sentence-name` 算文件名 |
+
+### 现状
+
+目录里只有 README，`/api/sentence-images` 返回 `{ names: [] }`，
+练习页不出图 —— 这是预期状态，等素材。
+
+规格：960×540 WebP（q82，约 45KB），扁平卡通、粗描边、浅色干净背景、无文字。
 
 ## 5. 不做：缓存类
 

@@ -1,51 +1,90 @@
-/**
- * 句子配图清单（src/lib/sentence-images.ts）。
- *
- * 钉住三件事：
- *   1. **归一化必须容忍标点/大小写/多空格** —— 库里的句子和生成图片时的文本
- *      未必逐字一致（重新导入时标点可能变），按归一化 key 命中才稳。
- *   2. 没有图返回 `null`（不是空串）—— 组件靠 null 决定整块不渲染。
- *   3. 清单非空且地址形状正确。
- */
 import { describe, it, expect } from "vitest"
-import { getSentenceImage, normalizeSentenceKey, sentenceImageCount } from "@/lib/sentence-images"
+import {
+  getSentenceImage,
+  hashSentenceKey,
+  normalizeSentenceKey,
+  sentenceImageStem,
+} from "@/lib/sentence-images"
 
+/**
+ * 句图的命名约定与查找。
+ *
+ * 为什么这层值得单测：文件名是「句子 → 哈希」推出来的，**一旦归一化或哈希
+ * 改了而生成脚本没跟着改，全网句图会静默全部失配** —— 页面只是不出图，
+ * 没有任何报错。这类回归只能靠固定向量钉住。
+ */
 describe("normalizeSentenceKey", () => {
-  it("小写、标点折空格、压空格", () => {
-    expect(normalizeSentenceKey("  Nice to see you after school!  ")).toBe(
-      "nice to see you after school",
-    )
-    expect(normalizeSentenceKey("We  are   students.")).toBe("we are students")
+  it("小写、标点折空格、压空格、trim", () => {
+    expect(normalizeSentenceKey("  Whose   toy-boat, is THIS?  ")).toBe("whose toy boat is this")
   })
 
-  it("保留词内撇号（don't 不能拆成 don t）", () => {
-    expect(normalizeSentenceKey("I don't know.")).toBe("i don't know")
+  it("弯引号与破折号一并折掉", () => {
+    expect(normalizeSentenceKey("It’s a “big” day—really.")).toBe("it's a big day really")
+  })
+
+  it("撇号保留（it's 与 its 是两句不同的话）", () => {
+    expect(normalizeSentenceKey("it's")).not.toBe(normalizeSentenceKey("its"))
+  })
+
+  it("空值返回空串", () => {
+    expect(normalizeSentenceKey(null)).toBe("")
+    expect(normalizeSentenceKey(undefined)).toBe("")
+    expect(normalizeSentenceKey("   ")).toBe("")
+  })
+})
+
+describe("hashSentenceKey", () => {
+  it("固定向量：改了归一化或哈希就会红", () => {
+    // 这组值来自 `pnpm images:sentence-name`，生成脚本按同一函数命名。
+    expect(hashSentenceKey("whose toy boat is this")).toBe("bbf449d76e0c")
+    expect(hashSentenceKey("the bear is big and fat")).toBe("3159cc4a9fb1")
+  })
+
+  it("同输入同输出，且恒为 12 位十六进制", () => {
+    const a = hashSentenceKey("nice to see you after school")
+    expect(a).toBe(hashSentenceKey("nice to see you after school"))
+    expect(a).toMatch(/^[0-9a-f]{12}$/)
+  })
+
+  it("不同句子不撞（抽一批常见句）", () => {
+    const samples = [
+      "i have a new book",
+      "i have a new bag",
+      "the duck has a fat body",
+      "look at the book on your desk",
+      "there is some rice in the bowl",
+    ]
+    const hashes = new Set(samples.map(hashSentenceKey))
+    expect(hashes.size).toBe(samples.length)
   })
 })
 
 describe("getSentenceImage", () => {
-  it("原句直接命中", () => {
-    expect(getSentenceImage("Whose toy boat is this?")).toMatch(/^\/images\/sentences\/[a-f0-9]{10}\.webp$/)
+  const available = new Set(["bbf449d76e0c.webp"])
+
+  it("目录里有图就返回站内路径", () => {
+    expect(getSentenceImage("Whose toy boat is this?", available)).toBe(
+      "/images/sentences/bbf449d76e0c.webp",
+    )
   })
 
-  it("大小写/标点/空格不同也命中同一张", () => {
-    const a = getSentenceImage("The bear is big and fat.")
-    const b = getSentenceImage("  the BEAR is big and fat  ")
-    expect(a).not.toBeNull()
-    expect(b).toBe(a)
+  it("目录为空时不返回任何东西（不渲染占位块）", () => {
+    expect(getSentenceImage("Whose toy boat is this?", new Set())).toBeNull()
   })
 
-  it("没有配图的句子返回 null", () => {
-    expect(getSentenceImage("This sentence has no picture.")).toBeNull()
+  it("没有对应文件时返回 null", () => {
+    expect(getSentenceImage("A sentence nobody drew.", available)).toBeNull()
   })
 
-  it("空值不炸", () => {
-    expect(getSentenceImage("")).toBeNull()
-    expect(getSentenceImage(null)).toBeNull()
-    expect(getSentenceImage(undefined)).toBeNull()
+  it("同名的多种格式按 webp > jpg > png 取第一个", () => {
+    const multi = new Set(["bbf449d76e0c.jpg", "bbf449d76e0c.webp"])
+    expect(getSentenceImage("Whose toy boat is this?", multi)).toBe(
+      "/images/sentences/bbf449d76e0c.webp",
+    )
   })
 
-  it("清单有 10 句", () => {
-    expect(sentenceImageCount()).toBe(10)
+  it("空句子返回 null", () => {
+    expect(sentenceImageStem("   ")).toBeNull()
+    expect(getSentenceImage("   ", available)).toBeNull()
   })
 })
