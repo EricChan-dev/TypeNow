@@ -969,13 +969,13 @@ export function DictationPractice({
   /**
    * 换句 / 换阶段时把内容区滚回最上方。
    *
-   * 为什么单独再来一次（聚焦那里已经拉过一次）：切句时浏览器会保持滚动位置，
-   * 上一句滚到半腰、下一句一进来就停在半腰 —— 用户看到的是「新句子只有下半截」。
-   * 依赖里**不放 `slots`**：每敲一个字符 slots 都会变，放进去会把用户正在看的
-   * 位置一路拽回顶部。
+   * 聚焦已不再滚动（preventScroll，见下面自动聚焦的说明），所以这是**唯一**的
+   * 定位动作：切句时浏览器会保持滚动位置，上一句滚到半腰、下一句一进来就停在
+   * 半腰 —— 用户看到的是「新句子只有下半截」。依赖里**不放 `slots`**：每敲一个
+   * 字符 slots 都会变，放进去会把用户正在看的位置一路拽回顶部。
    *
-   * `requestAnimationFrame` 是必要的：聚焦/布局引起的自动滚动是浏览器在
-   * 同一帧里补的，同步设 scrollTop 会被它覆盖。
+   * `requestAnimationFrame` 是必要的：布局收放引起的自动滚动是浏览器在同一帧里
+   * 补的，同步设 scrollTop 会被它覆盖。
    */
   useEffect(() => {
     const el = mainRef.current
@@ -984,6 +984,42 @@ export function DictationPractice({
     const raf = requestAnimationFrame(() => { el.scrollTop = 0 })
     return () => cancelAnimationFrame(raf)
   }, [sentenceId, status, inFragmentPractice, fragmentIndex])
+
+  /**
+   * 软键盘外壳锁（2026-11，用户明确要求「软键盘弹出后页面不要动」）。
+   *
+   * meta interactive-widget=resizes-visual（见 app/layout.tsx）只管得动认这个
+   * 标志的内核（Chromium≥108）；微信旧 XWeb / 部分国产浏览器仍是 resizes-content
+   * 行为：键盘一弹，布局视口直接变小，100dvh 的 .practice-shell 跟着缩，整页
+   * 重排 —— 这就是「页面在动」。这里盯 visualViewport：高度骤减（阈值 120px，
+   * 滤掉浏览器工具栏收展那种小抖动）判定为键盘弹出，把外壳钉死在弹出前的高度；
+   * 键盘收起后解除。被键盘盖住的内容是明示可接受的（用户可以自己滚动）。
+   *
+   * 「innerHeight 也跟着缩」才是 resize-content 内核的签名 —— resizes-visual
+   * 内核只有 vv 缩，不锁（避免 px 钉死值和 dvh 在工具栏动画时有几像素漂移）。
+   * `stable` 只在无键盘时校准：resize-content 内核里 innerHeight 会跟着缩，
+   * 不能拿弹出后的值当基准。
+   */
+  useEffect(() => {
+    const vv = window.visualViewport
+    if (!vv) return
+    const shell = mainRef.current?.closest<HTMLElement>(".practice-shell")
+    if (!shell) return
+    let stable = window.innerHeight
+    const onVVResize = () => {
+      if (vv.height < stable - 120 && window.innerHeight < stable - 120) {
+        shell.style.height = `${stable}px`
+      } else {
+        shell.style.height = ""
+        stable = window.innerHeight
+      }
+    }
+    vv.addEventListener("resize", onVVResize)
+    return () => {
+      vv.removeEventListener("resize", onVVResize)
+      shell.style.height = ""
+    }
+  }, [])
 
   /**
    * 进入页面 / 换句后自动把光标放进第一个可输入槽 —— 用户要求「进来就能直接
@@ -1042,32 +1078,12 @@ export function DictationPractice({
     const active = document.activeElement
     const alreadyHere = active instanceof HTMLInputElement && active.classList.contains("word-input")
     if (alreadyHere) return
-    el.focus()
+    // preventScroll（2026-11，用户明确要求）：聚焦/软键盘弹出**不许**带着页面滚，
+    // 被键盘挡住是明示可接受的 —— 旧版这里聚焦后先「拉回顶部再往下滚露出输入格」，
+    // 两段滚动叠在一起，看起来就是页面自己在动。现在一律不让浏览器滚。
+    el.focus({ preventScroll: true })
     // 光标落在末尾：残留的选区会让人以为整个词要先删掉再打。
     el.setSelectionRange(el.value.length, el.value.length)
-    /*
-      聚焦会把内容区滚动到「第一个输入框可见」的位置 —— 平板上一屏放不下
-      （配图 + 中文 + 输入槽 + 指法键盘）时，这一下就把顶部的配图和提示顶出
-      视口，看起来像「一进页面就停在中间」。产品口径是**默认停在最上方**，
-      所以聚焦后立刻把滚动位置拉回顶部。
-
-      但顶部优先不能反过来把「正在输入的那一格」送进固定底栏后面：底栏是
-      `position: fixed` 的覆盖层（指法键盘打开时更高），内容滚不到它下面去。
-      所以拉回顶部后，若这一格被底栏压住，再往下滚刚好够它露出来。
-    */
-    const main = mainRef.current
-    if (main) {
-      main.scrollTop = 0
-      const footer = document.querySelector<HTMLElement>(".cyber-footer")
-      const limit = footer ? footer.getBoundingClientRect().top : Number.POSITIVE_INFINITY
-      const rect = el.getBoundingClientRect()
-      if (Number.isFinite(limit) && rect.bottom > limit - 8) {
-        main.scrollTop = Math.min(
-          main.scrollHeight,
-          main.scrollTop + (rect.bottom - limit) + 12,
-        )
-      }
-    }
   }, [sentenceId, status, slots, inFragmentPractice, fragmentIndex])
 
   const currentFragment = inFragmentPractice
@@ -1645,7 +1661,7 @@ export function DictationPractice({
       if (i < 0) return
     }
     const el = inputsRef.current[i]
-    if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length) }
+    if (el) { el.focus({ preventScroll: true }); el.setSelectionRange(el.value.length, el.value.length) }
   }, [])
 
   /**
@@ -1706,7 +1722,7 @@ export function DictationPractice({
       if (list[i]?.readonly) continue
       const el = inputsRef.current[i]
       if (!el) return false
-      el.focus()
+      el.focus({ preventScroll: true })
       el.setSelectionRange(el.value.length, el.value.length)
       return true
     }
@@ -1715,7 +1731,7 @@ export function DictationPractice({
       if (list[i]?.readonly) continue
       const el = inputsRef.current[i]
       if (!el) return false
-      el.focus()
+      el.focus({ preventScroll: true })
       el.setSelectionRange(el.value.length, el.value.length)
       return true
     }
@@ -2050,7 +2066,7 @@ export function DictationPractice({
         setResultMessage("error")
         if (firstWrongIndex >= 0) {
           const el = inputsRef.current[firstWrongIndex]
-          if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length) }
+          if (el) { el.focus({ preventScroll: true }); el.setSelectionRange(el.value.length, el.value.length) }
         }
       }
     } finally {
@@ -2125,7 +2141,7 @@ export function DictationPractice({
         setFragmentResult("error")
         if (firstWrongIndex >= 0) {
           const el = inputsRef.current[firstWrongIndex]
-          if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length) }
+          if (el) { el.focus({ preventScroll: true }); el.setSelectionRange(el.value.length, el.value.length) }
         }
       }
     } finally {

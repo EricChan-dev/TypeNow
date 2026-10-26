@@ -43,6 +43,21 @@ describe("站内手册：按问题挑条目", () => {
     expect(hit!.body).toContain(String(FREE_PRACTICE_MINUTES_PER_DAY))
   })
 
+  it("混合提问（句数+体验会员）→ free-daily-time 必须命中", () => {
+    // 线上翻车（2026-11，用户 b19074cc）：问题里混着「体验会员」时，trial 条目把
+    // free-daily-time 挤出 top3，模型只能答「手册里没有规定」。
+    const ids = selectSiteKnowledge("免费用户每节课能练多少句？体验会员呢").map((e) => e.id)
+    expect(ids).toContain("free-daily-time")
+  })
+
+  it("免费额度正文必须正面回答「每节课/句数」，不能只括号带一句", () => {
+    const entry = SITE_KNOWLEDGE.find((e) => e.id === "free-daily-time")!
+    expect(entry.title).toContain("句数")
+    expect(entry.body).toContain("每节课")
+    expect(entry.body).toContain("不限句数")
+    expect(entry.body).toContain(String(TRIAL_DAYS))
+  })
+
   it("体验天数来自 lib/trial-days", () => {
     const hit = SITE_KNOWLEDGE.find((e) => e.id === "trial")!
     expect(hit.body).toContain(String(TRIAL_DAYS))

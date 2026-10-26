@@ -33,10 +33,17 @@ export const metadata: Metadata = {
 // 这里显式声明并加 viewportFit:"cover" —— 底部 5-tab 栏与横屏提示层要用
 // env(safe-area-inset-bottom) 避开 iPhone 的 home indicator，没有这个标志位
 // 该环境变量恒为 0。maximumScale 不锁（弱视用户可双指缩放）。
+//
+// interactiveWidget:"resizes-visual"（2026-11，用户明确要求）：软键盘弹出只盖住
+// 页面、**不许挤压布局** —— 练习页尤其如此（键盘弹一下整页重排等于页面在动）。
+// Chromium≥108 默认就是 resizes-visual，显式声明一是把口径钉死、二是覆盖默认
+// resizes-content 的内核（部分国产浏览器/微信旧 XWeb）；它们连 meta 都不认，
+// 练习页另有 visualViewport 外壳锁兜底（见 DictationPractice）。
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
+  interactiveWidget: "resizes-visual",
 }
 
 export default function RootLayout({

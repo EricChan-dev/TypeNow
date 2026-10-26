@@ -16,6 +16,12 @@ import { useRouter } from "next/navigation"
 import { Cat } from "lucide-react"
 import { DEFAULT_AVATARS } from "@/lib/avatars"
 
+/**
+ * 头像遮罩收场事件：TrialWelcomeModal 等首屏弹窗靠它让位 —— 新用户第一次进站
+ * 「选头像」是强制的，体验弹窗是软的，两个全屏遮罩不能相撞（见 TrialWelcomeModal）。
+ */
+export const AVATAR_GATE_SETTLED_EVENT = "typenow:avatar-gate:settled"
+
 export function AvatarGate() {
   const router = useRouter()
   const [selected, setSelected] = useState<string | null>(null)
@@ -37,6 +43,8 @@ export function AvatarGate() {
         throw new Error(data.error ?? "保存失败，请重试")
       }
       // 服务端 layout 重取用户（此时 avatar 已有值）→ 本遮罩卸载。
+      // 先广播收场事件再 refresh：等着的体验弹窗要靠它知道「现在可以弹了」。
+      window.dispatchEvent(new Event(AVATAR_GATE_SETTLED_EVENT))
       router.refresh()
     } catch (e) {
       setError(e instanceof Error ? e.message : "保存失败，请重试")
@@ -46,6 +54,7 @@ export function AvatarGate() {
 
   return (
     <div
+      data-avatar-gate
       className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-md"
       role="dialog"
       aria-modal="true"

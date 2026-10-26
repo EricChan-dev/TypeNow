@@ -45,6 +45,11 @@ export const ALLOWED_EVENTS = [
   // 付费
   "paywall_shown",
   "trial_claimed",
+  // 体验会员首屏弹窗（2026-11 补）：旧版 WelcomeTrialModal（每会话一次）在
+  // 2026-10-21 被撤下改成常驻横幅，2026-11 用户要求恢复弹窗。没有 shown/dismissed
+  // 这一对，就量不出弹窗是「触达了没转化」还是「压根没弹出来」。
+  "trial_popup_shown",
+  "trial_popup_dismissed",
   "pricing_view",
   "click_subscribe",
   "subscribe_pay_success",
@@ -249,6 +254,22 @@ export const EVENT_META: Record<AnalyticsEvent, EventMeta> = {
     category: "payment",
     description: "按手机号一次性领取的注册试用。数据库有 trial_claims 记录，这里看的是行为时机。",
     props: ["days"],
+  },
+  trial_popup_shown: {
+    label: "体验会员弹窗展示",
+    category: "payment",
+    description:
+      "进站后首屏体验会员弹窗真正弹出（每会话一次；绑定引导、头像选择在场时会让位，不计入）。" +
+      "与 trial_claimed 的比值就是这个弹窗的转化率。",
+    props: ["surface"],
+  },
+  trial_popup_dismissed: {
+    label: "体验会员弹窗关闭",
+    category: "payment",
+    description:
+      "弹窗没领就关了。method 区分右上角 X、底部「暂不领取」与点遮罩 —— 都是拒绝，" +
+      "但关得越快越说明文案没说服力；和 trial_popup_shown 一起看流失。",
+    props: ["method"],
   },
   pricing_view: {
     label: "看过定价页",

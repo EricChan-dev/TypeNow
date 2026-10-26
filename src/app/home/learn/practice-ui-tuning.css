@@ -580,11 +580,12 @@
 
     /*
       内容区：一屏放不下就上下滚，且**默认停在最上方**（滚动位置由组件在
-      换句/聚焦后归零，见 DictationPractice 的 mainRef effect）。
+      换句后归零，见 DictationPractice 的 mainRef effect；聚焦一律
+      preventScroll —— 2026-11 用户要求软键盘弹出后页面不许动）。
       · `padding-bottom` 必须比固定底栏高：底栏（频谱条 + 按钮 + 安全区）在触屏上
         约 108~130px，原先的 90px 会让最后一行输入槽被底栏压住（滚动到底也看不全）；
-      · `scroll-padding-block` 让「聚焦/scrollIntoView」停在顶栏之下，而不是顶到
-        屏幕最上沿被固定顶栏遮住；
+      · `scroll-padding-block` 只服务残余的程序化 scrollIntoView（聚焦已不滚），
+        留着让「真的需要滚」时停在顶栏之下，而不是顶到屏幕最上沿被固定顶栏遮住；
       · `overscroll-behavior: contain`：滚到尽头不再把整个页面带着弹一下。
       （指法键盘现在是内容区的普通子元素，不再需要额外预留高度。）
     */
