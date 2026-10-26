@@ -319,10 +319,14 @@ interface ResolvedTranslation {
  *
  * @param sentence 句子，读 `chunks` / `words`
  * @param aiByKey  LLM 刚返回、还没写回库的成分翻译（键是 `normalizeComponentKey`）
+ * @param hideGuesses **正在等 LLM 成分翻译**时置 true（见 hideGuesses 的调用方注释）。
+ *   此时第 ②③④ 级兜底一律不命中、返回空 —— 否则用户会先看到一份逐词拼的中文，
+ *   请求回来又被换成另一份，读起来像「同一句里出现了两种翻译」。
  */
 export function buildTranslationResolver(
   sentence: Sentence | null | undefined,
   aiByKey?: Record<string, string> | null,
+  hideGuesses = false,
 ): (fragment: SentenceComponent) => ResolvedTranslation {
   const chunkMap = new Map<string, string>()
   for (const chunk of sentence?.chunks ?? []) {
@@ -362,11 +366,17 @@ export function buildTranslationResolver(
     const key = normalizeComponentKey(fragment?.text)
     if (!key) return { translation: "", source: "" }
 
-    // ① LLM 翻译：库里写回的那份优先，其次是本次刚拿到的
+    // ① LLM 翻译：库里写回的那份优先，其次是本次刚拿到的。
+    // 库里已有的这份**不受 hideGuesses 影响**：它是最终答案，先显示它不存在
+    // 「等下被换掉」的问题，也没理由让用户为它多等一次请求。
     const stored = (fragment.translation ?? "").trim()
     if (stored) return { translation: stored, source: "ai" }
     const fresh = aiMap.get(key)
     if (fresh) return { translation: fresh, source: "ai" }
+
+    // 等 LLM 期间不再逐级猜：与其先亮一份「提前·的·时间」再整行换成
+    // 「提前」，不如这一格先空着 —— 空着是「还没出」，换字是「刚才那句是错的」。
+    if (hideGuesses) return { translation: "", source: "" }
 
     // ② 短语级翻译（chunks）
     const chunkZh = chunkMap.get(key)
@@ -414,12 +424,21 @@ function plainAnswer(text: string): StructuredAnswer {
  * @param aiTranslations LLM 刚返回、还没写回库的成分中文（键 `normalizeComponentKey`）。
  * 只在「首次查看、接口刚拉回来」时传；下次进页面时 `sentence_structure` 里
  * 已经有 `translation`，不再需要它。
+ * @param opts.hideGuesses 正在等 LLM 成分翻译时置 true：没有库里那份的成分
+ *   先显示为空，而不是先亮一份逐词拼的猜测再被换成正式翻译（练习页的
+ *   「翻译先是一段文本、马上变成另一段」就是它）。请求失败时调用方要把
+ *   pending 清掉，猜测才会回来 —— 宁可晚一点出，也不要先错后对。
  */
+export interface BuildStructuredAnswerOptions {
+  hideGuesses?: boolean
+}
+
 export function buildStructuredAnswer(
   sentence: Sentence | null | undefined,
   accent: Accent = "us",
   enableFallback = false,
   aiTranslations?: Record<string, string> | null,
+  opts?: BuildStructuredAnswerOptions,
 ): StructuredAnswer {
   const fallbackText = sentence?.english ?? ""
   const raw = sentence?.sentenceStructure
@@ -484,7 +503,11 @@ export function buildStructuredAnswer(
 
     const phoneticMap = buildPhoneticQueues(sentence?.words, accent)
     // 成分中文：LLM > 短语(chunks) > 单词(words) > 逐词拼装，逐级回退。
-    const resolveTranslation = buildTranslationResolver(sentence, aiTranslations)
+    const resolveTranslation = buildTranslationResolver(
+      sentence,
+      aiTranslations,
+      opts?.hideGuesses ?? false,
+    )
 
     const parts: StructuredPart[] = []
     fragments.forEach((f, index) => {

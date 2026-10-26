@@ -328,3 +328,63 @@ describe("buildStructuredAnswer — 音标", () => {
     expect(r.parts[1].phonetics).toEqual([])
   })
 })
+
+/**
+ * `hideGuesses`：等 LLM 成分翻译期间按住逐级兜底。
+ *
+ * 背景（练习页用户反馈「翻译先是一段文本、马上变成另一段」）：请求回来前，
+ * 缺翻译的成分先走 chunks/words 兜底（「提前·的·时间」），请求回来又被换成
+ * LLM 的正式翻译（「提前」）。hideGuesses 让在途期间这一格为空 —— 空着是
+ * 「还没出」，换字是「刚才那句是错的」。
+ */
+describe("buildStructuredAnswer — hideGuesses（等 LLM 期间按住猜测）", () => {
+  const words: Sentence["words"] = [
+    { english: "I", chinese: "我", phonetic: null, pos: "PRON" },
+    { english: "am", chinese: "是", phonetic: null, pos: "VERB" },
+    { english: "here", chinese: "这里", phonetic: null, pos: "ADV" },
+  ]
+  const structure = [
+    comp(0, 0, "subject", "主语", "I"),
+    comp(1, 2, "predicate", "谓语", "am here"),
+  ]
+
+  it("默认（不传 hideGuesses）仍走逐词拼装兜底 —— 老口径不变", () => {
+    const r = buildStructuredAnswer(sentence("I am here", structure, words))
+    expect(r.parts[1].translation).toBe("是·这里")
+    expect(r.parts[1].translationSource).toBe("gloss")
+  })
+
+  it("hideGuesses=true 时猜测兜底为空，等请求回来再一次到位", () => {
+    const r = buildStructuredAnswer(sentence("I am here", structure, words), "us", false, null, {
+      hideGuesses: true,
+    })
+    expect(r.parts[1].translation).toBe("")
+    expect(r.parts[1].translationSource).toBe("")
+  })
+
+  it("库里已有的翻译不受 hideGuesses 影响 —— 它是最终答案，没必要让人多等", () => {
+    const withStored = [
+      { ...comp(0, 0, "subject", "主语", "I"), translation: "我" },
+      ...structure.slice(1),
+    ]
+    const r = buildStructuredAnswer(sentence("I am here", withStored, words), "us", false, null, {
+      hideGuesses: true,
+    })
+    expect(r.parts[0].translation).toBe("我")
+    expect(r.parts[0].translationSource).toBe("ai")
+    // 没有库存的成分照旧被按住
+    expect(r.parts[1].translation).toBe("")
+  })
+
+  it("本次刚拿到的 LLM 翻译也不被按住 —— hideGuesses 只在请求在途时为 true", () => {
+    const r = buildStructuredAnswer(
+      sentence("I am here", structure, words),
+      "us",
+      false,
+      { "am here": "在这里" },
+      { hideGuesses: true },
+    )
+    expect(r.parts[1].translation).toBe("在这里")
+    expect(r.parts[1].translationSource).toBe("ai")
+  })
+})
