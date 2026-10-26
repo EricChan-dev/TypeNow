@@ -5412,6 +5412,12 @@ function ReviewScreen({
    * 「要不要按住」改成**渲染期派生**：本句需要请求 且 这句还没结算过结果 ⇒
    * 按住 —— 首帧就正确，不依赖任何 effect 时序。
    *
+   * 第三处漏洞（2026-10-26 晚补）：`hideGuesses` 只压住了「猜测」，渲染层还有
+   * 一条回落到 `explanation` 的分支 —— 那一格其实**从来不会是空的**，会先显示
+   * 语法说明（「这是介词短语，作状语…」），等翻译回来再整行换掉，闪变照旧。
+   * 现在同一个 `hideGuesses` 也透传给 `<StructuredAnswerView pendingTranslations>`，
+   * 让在途期间渲染空白占位（占位而不删元素，行高不变、不跳）。
+   *
    * `{sid, zh}` 记「这份结果属于哪句」：换句后的首帧里，旧句子的结果一律视为
    * null（既不会把上一句的翻译串到这一句，也照常按住），等新句子的请求结算。
    *
@@ -5564,8 +5570,13 @@ function ReviewScreen({
  没有 focus 事件可挂。highlightAnswerWord 虽然在复习屏
             也能生效（它只找 `.answer-reveal-panel.show`），但复习屏里那个
             浮层是收起的，实际永远不触发。
+
+            `pendingTranslations` 与上面的 `hideGuesses` 是**同一份判断**，
+            不新增状态：在途期间连「语法说明回落」也一并按住（否则渲染层会把
+            `explanation`（「这是介词短语，作状语…」）填进那一格，等翻译回来
+            再换掉，就是用户复测仍看到的那个闪变）。
           */}
-          <StructuredAnswerView answer={structure} />
+          <StructuredAnswerView answer={structure} pendingTranslations={hideGuesses} />
         </div>
       ) : (
         <AnnotatedSentence sentence={sentence} />

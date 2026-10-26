@@ -76,12 +76,18 @@ function Part({
   highlightedIndex,
   picked,
   onPick,
+  pendingTranslations,
 }: {
   part: StructuredPart
   highlightedIndex: number | null
   /** 说明栏正在展示这个成分的语法说明。 */
   picked: boolean
   onPick: () => void
+  /**
+   * 成分翻译正在路上（库里没有 + 接口在途）：没有翻译的成分**不要**回落到
+   * `explanation`，先占一行空白。见下面渲染处的说明。
+   */
+  pendingTranslations: boolean
 }) {
   // 禁用高亮时（整句存在撇号开头的成分）两个属性都不输出，
  // （给的是空串也行 —— React 传 undefined 即不渲染该属性）。
@@ -132,12 +138,30 @@ function Part({
           默认展示**中文翻译**（`translation`）；一条中文都没拿到时才回落
           显示语法说明 —— 那时「空着一行」比显示说明更糟。
           `.gloss` 标记逐词拼装，样式上弱化一点。
+
+          **在途例外**（`pendingTranslations`）：库里没有、接口还没回来的成分
+          绝不回落到 `explanation`。那份文案是语法说明（「这是介词短语，作状语…」），
+          等正式翻译一到就整行被换掉 —— 用户看到的就是「先一句解释、马上变一句
+          翻译」，这正是 2026-10-26 那次修复漏掉的一半（它只按住了逐词拼装的
+          猜测，没按住语法说明回落）。等待期间宁可空着：空着是「还没出」，
+          换字是「刚才那句是错的」。
         */}
         {part.translation ? (
           <span
             className={`component-meaning${part.translationSource === "gloss" ? " gloss" : ""}`}
           >
             {part.translation}
+          </span>
+        ) : pendingTranslations ? (
+          /*
+            空白占位而不是「什么都不渲染」：`.component-meaning` 撑着成分块的
+            高度，整块空掉会让这一行在翻译到达时**上跳**（与 Phonetics 里那个
+            `visibility:hidden` 占位同一个理由）。`\u00a0` 占宽高、`.pending`
+            用 visibility 把它藏掉、`aria-hidden` 让读屏不必念一个空行。
+            字号沿用 `.component-meaning` 自己的 0.85rem —— 翻译到达时行高不变。
+          */
+          <span className="component-meaning pending" aria-hidden="true">
+            {"\u00a0"}
           </span>
         ) : part.explanation ? (
           <span className="component-meaning fallback-explain">{part.explanation}</span>
@@ -170,13 +194,19 @@ function Part({
  *   没有实现策略 2（按单词文本兜底匹配 `.clickable-word`）：策略 2 是给
  *   「结构数据的分段与输入框对不上」时兜底的，而我们的 `start/end` 来自
  *   数据库、已实测与 `dictationTokens()` 切法一致，不需要文本兜底。
+ * @param pendingTranslations 成分翻译正在路上（库里没有、接口在途）。
+ *   为 true 时，没有翻译的成分渲染一行**空白占位**而不是语法说明 —— 否则
+ *   「这是介词短语，作状语…」会在正式翻译到达时整行被换掉，读起来就是闪变。
+ *   调用方的取值口径见 DictationPractice 的 `hideGuesses`（同一份判断）。
  */
 export function StructuredAnswerView({
   answer,
   highlightedIndex = null,
+  pendingTranslations = false,
 }: {
   answer: StructuredAnswer
   highlightedIndex?: number | null
+  pendingTranslations?: boolean
 }) {
   /**
    * 说明栏当前讲第几块 —— 连**句子原文**一起存。
@@ -214,6 +244,7 @@ export function StructuredAnswerView({
             highlightedIndex={highlightedIndex}
             picked={pickedIndex === i}
             onPick={() => pick(i)}
+            pendingTranslations={pendingTranslations}
             key={i}
           />
         ))}

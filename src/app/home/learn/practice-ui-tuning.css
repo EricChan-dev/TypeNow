@@ -1158,6 +1158,17 @@
     font-size: 0.78rem;
 }
 
+/*
+  等待成分翻译时的空行占位（`pendingTranslations`，见 StructuredAnswerView）。
+
+  它只负责**占住这一行的高度**：内容是一个 `&nbsp;`，这里把它彻底藏掉，既不显
+  字形也不吃指针事件。字号不覆盖 —— 沿用 `.component-meaning` 的 0.85rem，
+  翻译到达时行高与宽度都不变，那一行不会跳。
+*/
+.practice-shell .component-meaning.pending {
+    visibility: hidden;
+}
+
 /* ── 说明栏 ────────────────────────────────────────────────────────────── */
 /*
   2026-11 用户反馈（原文）：「悬浮展示的 ui 调整一下，文案没居中，那个框那么长呢怎么，
