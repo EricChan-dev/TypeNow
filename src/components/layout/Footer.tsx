@@ -14,6 +14,18 @@ const productLinks = [
   { href: "/releases", label: "版本更新" },
 ]
 
+// 页脚「学习内容」列：公开内容页的站内入口。
+// 一方面给真人访客「先看内容、再决定注册」的路径，另一方面是线1 SEO 的
+// 内链建设：页脚出现在全站每个公开页上，爬虫从任何一页都能发现这批内容页。
+// 这里刻意挑 4 个代表入口而不是 9 个全放（9 个会稀释页脚信噪比），全量互链在
+// 场景页/指南页之间的「其他场景」「继续阅读」区块里。
+const learningLinks = [
+  { href: "/scenes/daily", label: "日常英语句子" },
+  { href: "/scenes/exam", label: "考试英语句子" },
+  { href: "/guides/translation-practice", label: "翻译练习方法" },
+  { href: "/guides/typing-english", label: "打字学英语" },
+]
+
 const companyLinks = [
   { href: "/terms", label: "用户协议" },
   { href: "/privacy", label: "隐私政策" },
@@ -69,6 +81,20 @@ export function Footer() {
             ))}
           </div>
 
+          {/* 学习内容 */}
+          <div className="col-span-1 lg:col-span-2 flex flex-col gap-3">
+            <h4 className="text-sm font-bold text-foreground mb-1">学习内容</h4>
+            {learningLinks.map((link) => (
+              <Link
+                key={link.label}
+                href={link.href}
+                className="text-[13px] text-muted-foreground hover:text-foreground transition-colors"
+              >
+                {link.label}
+              </Link>
+            ))}
+          </div>
+
           {/* 公司 */}
           <div className="col-span-1 lg:col-span-2 flex flex-col gap-3">
             <h4 className="text-sm font-bold text-foreground mb-1">公司</h4>
@@ -83,8 +109,8 @@ export function Footer() {
             ))}
           </div>
 
-          {/* 关注我们 */}
-          <div className="col-span-2 lg:col-span-5 flex flex-col gap-3">
+          {/* 关注我们（12 栏网格：品牌 3 + 产品 2 + 学习内容 2 + 公司 2 + 这里 3） */}
+          <div className="col-span-2 lg:col-span-3 flex flex-col gap-3">
             <h4 className="text-sm font-bold text-foreground mb-1">关注我们</h4>
             <div className="flex gap-6">
               {QR_CODES.map((qr) => (

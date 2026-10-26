@@ -17,7 +17,18 @@ export default function robots(): MetadataRoute.Robots {
     rules: [
       {
         userAgent: "*",
-        allow: ["/", "/terms", "/privacy", "/children-privacy", "/partner-agreement"],
+        // /scenes/*（场景句集）与 /guides/*（学习指南）是公开内容页，
+        // 必须可爬 —— 注意 Disallow /practice 是前缀匹配，/scenes 不会被误伤，
+        // 但 allow 列表把这点显式写出来，防止将来有人往 disallow 里加 "/s" 之类的前缀。
+        allow: [
+          "/",
+          "/scenes",
+          "/guides",
+          "/terms",
+          "/privacy",
+          "/children-privacy",
+          "/partner-agreement",
+        ],
         disallow: [
           // 后台与接口：没有任何理由被索引
           "/admin",

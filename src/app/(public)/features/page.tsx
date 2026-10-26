@@ -2,6 +2,8 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { ArrowRight, Check, Info } from "lucide-react"
 import { FEATURE_GROUPS } from "@/lib/product-features"
+import { SCENES } from "@/types"
+import { GUIDES } from "@/lib/guide-content"
 import { AuthLink } from "@/components/layout/AuthLink"
 import { BRAND } from "@/lib/brand"
 
@@ -83,6 +85,34 @@ export default function FeaturesPage() {
           </section>
         ))}
       </div>
+
+      {/* 内容入口：场景句集与学习指南的内链。
+          features 页是转化路径上的关键页（未登录用户决定要不要注册前会来这里），
+          从这里把真人引导去「先看免费内容」，也让爬虫多两条发现内容页的路径。 */}
+      <section className="mt-14 flex flex-col gap-4">
+        <h2 className="text-xl font-bold text-foreground">按场景看例句，或先读学习方法</h2>
+        <div className="flex flex-wrap gap-2">
+          {SCENES.map((s) => (
+            <Link
+              key={s.key}
+              href={`/scenes/${s.key}`}
+              className="rounded-full bg-muted px-3.5 py-1.5 text-[13px] text-muted-foreground hover:text-foreground transition-colors"
+            >
+              {s.label}英语句子
+            </Link>
+          ))}
+        </div>
+        <ul className="flex flex-col gap-2">
+          {GUIDES.map((g) => (
+            <li key={g.slug} className="text-sm">
+              <Link href={`/guides/${g.slug}`} className="font-semibold text-primary hover:underline">
+                {g.title}
+              </Link>
+              <span className="text-muted-foreground"> &middot; {g.description}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
 
       {/* 收尾：说清楚免费能拿到什么，再把选择权交给用户 */}
       <section className="mt-14 flex flex-col items-center gap-5 rounded-2xl bg-muted px-6 py-10 text-center">
