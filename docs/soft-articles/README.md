@@ -13,7 +13,7 @@ docs/soft-articles/
 └── wechat/                公众号长文（1500–3000 字 + 排版建议）
 ```
 
-**文件命名**：`YYYY-MM-DD-英文短标签.md`，日期＝计划发布日，例如 `2026-10-28-parent-enlightenment.md`。
+**文件命名**：`YYYY-MM-DD-英文短标签.md`，日期＝计划发布日，例如 `2026-10-26-parent-enlightenment.md`。
 一篇改多版就用 `-v2` 后缀，不覆盖原稿；旧稿进 `archive/`。
 
 **每篇开头必须有 frontmatter**（缺字段的稿子不算可发）：
@@ -80,46 +80,46 @@ published_at: 发布后回填 YYYY-MM-DD
 人设之间的数字必须互相对得上（Day 数只增、女儿年级固定、词汇量固定）。
 跨篇改人设＝破功，改之前先改 personas.md。
 
-## 索引（2026-10-28 → 2026-12-06 一个月排期）
+## 索引（2026-10-26 → 2026-12-04 排期，10-26 当天开跑）
 
 ### 知乎（5 篇）
 
 | 文件 | 选题 | 人群 | 品牌次数 |
 |---|---|---|---|
-| [zhihu/2026-10-28-parent-enlightenment.md](zhihu/2026-10-28-parent-enlightenment.md) | 为什么家长坚持让孩子从小学英语 | 小学家长 | 1 |
-| [zhihu/2026-11-04-words-vs-sentences.md](zhihu/2026-11-04-words-vs-sentences.md) | 背单词真的有用吗 | 成人自学 | 1 |
-| [zhihu/2026-11-11-cet-translation.md](zhihu/2026-11-11-cet-translation.md) | 四六级翻译怎么练才不玄学 | 备考学生 | 1 |
-| [zhihu/2026-11-18-category-tools.md](zhihu/2026-11-18-category-tools.md) | 有哪些能练到「输出」的网站 | 泛品类搜索 | 2 |
-| [zhihu/2026-11-25-adult-zero-base.md](zhihu/2026-11-25-adult-zero-base.md) | 成年人零基础还能救回来吗 | 底子差的成年人 | 1 |
+| [zhihu/2026-10-26-parent-enlightenment.md](zhihu/2026-10-26-parent-enlightenment.md) | 为什么家长坚持让孩子从小学英语 | 小学家长 | 1 |
+| [zhihu/2026-11-02-words-vs-sentences.md](zhihu/2026-11-02-words-vs-sentences.md) | 背单词真的有用吗 | 成人自学 | 1 |
+| [zhihu/2026-11-09-cet-translation.md](zhihu/2026-11-09-cet-translation.md) | 四六级翻译怎么练才不玄学 | 备考学生 | 1 |
+| [zhihu/2026-11-16-category-tools.md](zhihu/2026-11-16-category-tools.md) | 有哪些能练到「输出」的网站 | 泛品类搜索 | 2 |
+| [zhihu/2026-11-23-adult-zero-base.md](zhihu/2026-11-23-adult-zero-base.md) | 成年人零基础还能救回来吗 | 底子差的成年人 | 1 |
 
-### 小红书（14 篇，Day 89 → Day 128 连载）
+### 小红书（14 篇，Day 87 → Day 126 连载）
 
 | 文件 | 选题 | 人群 |
 |---|---|---|
-| [xiaohongshu/2026-10-28-day89-words-vs-sentences.md](xiaohongshu/2026-10-28-day89-words-vs-sentences.md) | Day 89 背单词打卡487天不如敲10句 | 成人自学 |
-| [xiaohongshu/2026-10-31-day92-copy-homework.md](xiaohongshu/2026-10-31-day92-copy-homework.md) | Day 92 三年级作业别再抄单词 | 小学家长 |
-| [xiaohongshu/2026-11-03-day95-cet-translation.md](xiaohongshu/2026-11-03-day95-cet-translation.md) | Day 95 六级翻译三招 | 备考学生 |
-| [xiaohongshu/2026-11-06-day98-commute-15min.md](xiaohongshu/2026-11-06-day98-commute-15min.md) | Day 98 通勤15分钟练输出 | 上班族 |
-| [xiaohongshu/2026-11-09-day101-weekly-review.md](xiaohongshu/2026-11-09-day101-weekly-review.md) | Day 101 周复盘模板 | 想坚持的人 |
-| [xiaohongshu/2026-11-12-day104-mistakes.md](xiaohongshu/2026-11-12-day104-mistakes.md) | Day 104 错300句的翻车现场 | 被错误打击的人 |
-| [xiaohongshu/2026-11-15-day107-no-wordbook.md](xiaohongshu/2026-11-15-day107-no-wordbook.md) | Day 107 单词书卖了 | 反复放弃的人 |
-| [xiaohongshu/2026-11-18-day110-five-failures.md](xiaohongshu/2026-11-18-day110-five-failures.md) | Day 110 5个方法4个没用 | 试过很多方法的人 |
-| [xiaohongshu/2026-11-21-day113-kid-80-words.md](xiaohongshu/2026-11-21-day113-kid-80-words.md) | Day 113 80个单词一个没背 | 小学家长 |
-| [xiaohongshu/2026-11-24-day116-email.md](xiaohongshu/2026-11-24-day116-email.md) | Day 116 第一次不用翻译软件 | 职场人 |
-| [xiaohongshu/2026-11-27-day119-mom-of-two.md](xiaohongshu/2026-11-27-day119-mom-of-two.md) | Day 119 加班党怎么挤15分钟 | 加班党 |
-| [xiaohongshu/2026-11-30-day122-cet-week.md](xiaohongshu/2026-11-30-day122-cet-week.md) | Day 122 我妹四级最后四周排法 | 备考学生 |
-| [xiaohongshu/2026-12-03-day125-100days-summary.md](xiaohongshu/2026-12-03-day125-100days-summary.md) | Day 125 100天真实变化 | 观望的人 |
-| [xiaohongshu/2026-12-06-day128-honest-quit.md](xiaohongshu/2026-12-06-day128-honest-quit.md) | Day 128 停更3天怎么回来 | 中断过的人 |
+| [xiaohongshu/2026-10-26-day87-words-vs-sentences.md](xiaohongshu/2026-10-26-day87-words-vs-sentences.md) | Day 87 背单词打卡487天不如敲10句 | 成人自学 |
+| [xiaohongshu/2026-10-29-day90-copy-homework.md](xiaohongshu/2026-10-29-day90-copy-homework.md) | Day 90 三年级作业别再抄单词 | 小学家长 |
+| [xiaohongshu/2026-11-01-day93-cet-translation.md](xiaohongshu/2026-11-01-day93-cet-translation.md) | Day 93 六级翻译三招 | 备考学生 |
+| [xiaohongshu/2026-11-04-day96-commute-15min.md](xiaohongshu/2026-11-04-day96-commute-15min.md) | Day 96 通勤15分钟练输出 | 上班族 |
+| [xiaohongshu/2026-11-07-day99-weekly-review.md](xiaohongshu/2026-11-07-day99-weekly-review.md) | Day 99 周复盘模板 | 想坚持的人 |
+| [xiaohongshu/2026-11-10-day102-mistakes.md](xiaohongshu/2026-11-10-day102-mistakes.md) | Day 100 错300句的翻车现场 | 被错误打击的人 |
+| [xiaohongshu/2026-11-13-day105-no-wordbook.md](xiaohongshu/2026-11-13-day105-no-wordbook.md) | Day 103 单词书卖了 | 反复放弃的人 |
+| [xiaohongshu/2026-11-16-day108-five-failures.md](xiaohongshu/2026-11-16-day108-five-failures.md) | Day 108 5个方法4个没用 | 试过很多方法的人 |
+| [xiaohongshu/2026-11-19-day111-kid-80-words.md](xiaohongshu/2026-11-19-day111-kid-80-words.md) | Day 111 80个单词一个没背 | 小学家长 |
+| [xiaohongshu/2026-11-22-day114-email.md](xiaohongshu/2026-11-22-day114-email.md) | Day 114 第一次不用翻译软件 | 职场人 |
+| [xiaohongshu/2026-11-25-day117-mom-of-two.md](xiaohongshu/2026-11-25-day117-mom-of-two.md) | Day 117 加班党怎么挤15分钟 | 加班党 |
+| [xiaohongshu/2026-11-28-day120-cet-week.md](xiaohongshu/2026-11-28-day120-cet-week.md) | Day 120 我妹四级最后四周排法 | 备考学生 |
+| [xiaohongshu/2026-12-01-day123-4month-summary.md](xiaohongshu/2026-12-01-day123-4month-summary.md) | Day 123 100天真实变化 | 观望的人 |
+| [xiaohongshu/2026-12-04-day126-honest-quit.md](xiaohongshu/2026-12-04-day126-honest-quit.md) | Day 126 停更3天怎么回来 | 中断过的人 |
 
 ### 公众号（5 篇）
 
 | 文件 | 选题 | 人群 | 品牌次数 |
 |---|---|---|---|
-| [wechat/2026-10-29-copying-is-not-practice.md](wechat/2026-10-29-copying-is-not-practice.md) | 抄写作业为什么练不出英语能力 | 家长+教师 | 3 |
-| [wechat/2026-11-05-one-semester-with-my-daughter.md](wechat/2026-11-05-one-semester-with-my-daughter.md) | 用户来稿：陪女儿改作业一学期 | 家长 | 3 |
-| [wechat/2026-11-12-testing-effect.md](wechat/2026-11-12-testing-effect.md) | 从「看会了」到「写不出」 | 成人/从业者 | 3 |
-| [wechat/2026-11-19-translation-is-a-skill.md](wechat/2026-11-19-translation-is-a-skill.md) | 四六级翻译三个可训练动作 | 备考学生 | 3 |
-| [wechat/2026-11-26-why-free-30-minutes.md](wechat/2026-11-26-why-free-30-minutes.md) | 为什么免费时长是30分钟 | 犹豫付费的人 | 3 |
+| [wechat/2026-10-27-copying-is-not-practice.md](wechat/2026-10-27-copying-is-not-practice.md) | 抄写作业为什么练不出英语能力 | 家长+教师 | 3 |
+| [wechat/2026-11-03-one-semester-with-my-daughter.md](wechat/2026-11-03-one-semester-with-my-daughter.md) | 用户来稿：陪女儿改作业一学期 | 家长 | 3 |
+| [wechat/2026-11-10-testing-effect.md](wechat/2026-11-10-testing-effect.md) | 从「看会了」到「写不出」 | 成人/从业者 | 3 |
+| [wechat/2026-11-17-translation-is-a-skill.md](wechat/2026-11-17-translation-is-a-skill.md) | 四六级翻译三个可训练动作 | 备考学生 | 3 |
+| [wechat/2026-11-24-why-free-30-minutes.md](wechat/2026-11-24-why-free-30-minutes.md) | 为什么免费时长是30分钟 | 犹豫付费的人 | 3 |
 
 ## 发布节奏
 

@@ -1,6 +1,6 @@
 ---
 platform: 小红书
-title: Day 128｜我停了3天，说说是怎么回来的
+title: Day 126｜我停了3天，说说是怎么回来的
 target: 断更 / 真实感
 audience: 已经中断过的人
 brand_mentions: 1
@@ -9,7 +9,7 @@ published_url:
 published_at:
 ---
 
-**Day 128｜我停了 3 天，没打算装作没停过**
+**Day 126｜我停了 3 天，没打算装作没停过**
 
 上周出差，连着三天没练。回来那天打开软件，第一反应是想算了，干脆重新开始。
 

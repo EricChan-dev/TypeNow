@@ -1,6 +1,6 @@
 ---
 platform: 小红书
-title: Day 110｜学英语我试过 5 个方法，4 个没用
+title: Day 108｜学英语我试过 5 个方法，4 个没用
 target: 方法对比 / 排除法
 audience: 试过很多方法都没坚持下来的人
 brand_mentions: 1
@@ -9,7 +9,7 @@ published_url:
 published_at:
 ---
 
-**Day 110｜我试过的 5 个方法，只有 1 个活到今天**
+**Day 108｜我试过的 5 个方法，只有 1 个活到今天**
 
 不吹，全是我自己交过的学费。
 
