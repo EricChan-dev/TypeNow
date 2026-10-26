@@ -22,8 +22,8 @@
 --     只是因为线上又来了几条埋点）。留着它，每次重新生成的 diff 里都会混进这种噪音，
 --     真正的结构改动反而容易被看漏 —— 这份文件只该记录结构。
 --
--- 生成时间：2026-10-26（00059 之后）
--- 对应迁移：00009 / 00011 ～ 00059 全部已应用
+-- 生成时间：2026-10-26（00061 之后）
+-- 对应迁移：00009 / 00011 ～ 00061 全部已应用
 --   · 00024 analytics_events.visitor_id
 --   · 00025 task_logs 每日唯一约束限定回分享任务
 --   · 00026 ai_chat_logs AI 私教对话日志
@@ -40,6 +40,8 @@
 --   · 00056 partner_split_and_auth（withdrawal_transfers + partner_transfer_authorizations）
 --   · 00058 practice_completed_rounds（completed_rounds + first_completed_at）
 --   · 00059 practice_session_round_token（last_round_id）
+--   · 00060 client_error_and_favorites（补记两张漏建的表，结构无变化）
+--   · 00061 drop_withdrawal_pre_00052（删掉 00052 的备份表，56 → 55 张）
 --
 -- ⚠️ 2026-10-26 这次是**全量重出**，diff 里多出的表都不是新增，而是补记：
 --   00033 之后每次迁移只手工改过单行（例如 00055 只改了 audio_data 一行），
@@ -47,11 +49,13 @@
 --   knowledge_lessons、user_notices、partner_debts …）一直没进本文件。
 --   它们早就在线上存在，业务一直在用。
 --
--- 已知缺口（线上真实存在，但没有对应迁移文件，重建库时会漏）：
---   · `client_error_reports`（前端错误上报）
---   · `sentence_favorites`（句子收藏）
---   · `withdrawal_requests_pre_00052`（00052 拆表时的备份表，非业务表）
---   前两张值得补一份建表迁移；第三张属于历史遗留，确认不用后可删。
+-- 已知缺口：**无**（就「有代码在用、却对不上任何迁移文件」这个口径，2026-10-26 收口）
+--   · `client_error_reports` / `sentence_favorites` → `00060` 补了建表迁移
+--   · `withdrawal_requests_pre_00052`（00052 的备份表，0 行、无引用）→ `00061` 删除
+--   （表数 56 → 55，少的正是那张备份表）
+--   ⚠️ 但这不等于「单靠 db/migrations/ 就能重建整库」：00001–00008 / 00010 那批
+--      PG 文件被删之后，users / courses 等**基础表从来没有过 MySQL 建表迁移**，
+--      它们只能从本文件恢复（见 db/README.md「关于被删除的 10 个文件」）。
 -- ============================================================================
 
 /*!40101 SET @OLD_CHARACTER_SET_CLIENT=@@CHARACTER_SET_CLIENT */;
@@ -1011,30 +1015,6 @@ CREATE TABLE `withdrawal_requests` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `withdrawal_requests_partner_trade_no_unique` (`partner_trade_no`),
   UNIQUE KEY `uk_wr_out_bill_no` (`out_bill_no`),
-  KEY `idx_wr_partner_id` (`partner_id`),
-  KEY `idx_wr_status` (`status`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-/*!40101 SET character_set_client = @saved_cs_client */;
-DROP TABLE IF EXISTS `withdrawal_requests_pre_00052`;
-/*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!50503 SET character_set_client = utf8mb4 */;
-CREATE TABLE `withdrawal_requests_pre_00052` (
-  `id` varchar(36) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT (uuid()),
-  `partner_id` varchar(36) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `amount` int NOT NULL,
-  `wechat_openid` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `partner_trade_no` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `wx_transfer_id` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `status` enum('pending','processing','completed','failed') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'pending',
-  `fail_reason` text COLLATE utf8mb4_unicode_ci,
-  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `completed_at` datetime DEFAULT NULL,
-  `handled_at` datetime DEFAULT NULL,
-  `handled_note` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `claimed_commission_ids` text COLLATE utf8mb4_unicode_ci COMMENT '发起提现时占用的佣金行 id JSON 数组；处置「确认未打款」时按它精确回滚佣金',
-  `handled_by` varchar(36) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '资金处置操作人（admin user id），与 handled_at/handled_note 构成行级审计',
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `withdrawal_requests_partner_trade_no_unique` (`partner_trade_no`),
   KEY `idx_wr_partner_id` (`partner_id`),
   KEY `idx_wr_status` (`status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

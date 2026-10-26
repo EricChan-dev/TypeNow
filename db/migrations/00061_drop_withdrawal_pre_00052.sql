@@ -1,0 +1,40 @@
+-- ═══════════════════════════════════════════════════════════════════════════
+-- 00061: 删除 00052 拆表时留下的备份表 withdrawal_requests_pre_00052
+--
+-- 为什么：
+--   `00052`（新版微信商家转账）给 withdrawal_requests 加了 out_bill_no /
+--   wx_transfer_state / wx_package_info。做那次结构变更时，为了能回退，
+--   手工把原表整份复制成了 `withdrawal_requests_pre_00052` ——
+--   但**这一步没有写进任何迁移文件**，所以它只存在于线上，快照里也只是
+--   被动地把它 dump 了下来（见 b2 记录的「3 张对不上任何迁移的表」）。
+--
+--   它是一张一次性备份表，不是业务表。留着的问题：
+--     · 每次重出结构快照都会把它带进 db/schema-snapshot.sql，看着像业务表
+--     · 谁去读 migration 历史都会以为它该存在，进而怀疑自己的库缺东西
+--     · 它复制的是 00052 之前的旧结构，随时间推移只会误导得更厉害
+--
+-- ── 删除前的核验（2026-10-26 实地做过）────────────────────────────────────
+--   · 行数：COUNT(*) = 0           —— 里面没有任何需要抢救的数据
+--   · 引用：schema.ts 零定义；src/ 下零引用（grep withdrawal_requests_pre_00052
+--           只命中 schema-snapshot.sql 里的 DDL 文本）
+--   · 数据去处：现存 4 条提现记录全都在 withdrawal_requests 里，结构已是
+--           00052 之后的新版（含 out_bill_no 等列）
+--
+-- ── 幂等 / 执行顺序 ──────────────────────────────────────────────────────
+--   `DROP TABLE IF EXISTS`：重复执行 affected = 0，不报 1051，也不影响任何代码。
+--   顺序无关（没有代码读它，删早删晚都不会 500）。
+--
+-- ── 回滚 ────────────────────────────────────────────────────────────────
+--   不可回滚，也不需要：这是空表。万一将来要考古旧结构，DDL 在本文件所在的
+--   提交之前那版 db/schema-snapshot.sql 里还在（git show 7979e4f:db/schema-snapshot.sql）。
+--
+-- ⚠️ 执行后结构变化：表数 56 → 55，**需要重新生成结构快照**
+--   mysqldump --no-data --skip-comments --single-transaction --routines --triggers typenow
+-- ═══════════════════════════════════════════════════════════════════════════
+
+DROP TABLE IF EXISTS `withdrawal_requests_pre_00052`;
+
+-- ── 执行后自检 ────────────────────────────────────────────────────────────────
+-- SELECT COUNT(*) FROM information_schema.tables
+--  WHERE table_schema='typenow' AND table_name='withdrawal_requests_pre_00052';
+--   → 0

@@ -87,6 +87,34 @@ git show <旧提交>:supabase/migrations/00001_initial_schema.sql
 | `00031_sentence_search.sql` | `sentences.search_text` 生成列 + FULLTEXT ngram 索引（后台全库句子搜索） | **先 DDL**。⚠️ 这是**表重建**（约 16 分钟，重建期间写入被阻塞）；`drizzle-kit push` **建不出这个索引**，e2e 侧由 `tests/e2e/helpers/db.ts` 的 `ensureSentenceSearchIndex()` 补建 |
 | `00032_lifecycle_notifications.sql` | `notifications` 表 + `users.notify_opt_out_at`（退订位）+ `users.last_expiry_at`（上次到期时刻，主动触达体系用） | **先 DDL**（代码依赖新表与新列） |
 | `00033_pronunciation_scores.sql` | `pronunciation_scores` 表（跟读评分，**按练习项**一行，重录覆盖） | **先 DDL**（代码依赖新表；⚠️ `id` 的默认值必须由迁移提供 —— schema.ts 那份只作用于 e2e 的 push，**生产库只认本文件**；⚠️ `sentence_id` 是 `VARCHAR(64)`，存的是练习项 id（含分块句的 `<原句 id>_c<n>`，39 字符），写小成分块就存不进来；执行后需重新生成结构快照） |
+| `00034_study_plans.sql` | 学习计划第一期：`study_plans` / `study_plan_words`（智能逐单元学习 + 到期复习） | **先 DDL**（代码依赖新表） |
+| `00035_course_ai_meta.sql` | `course_ai_meta`：课程简介 + 课节语法点 / 句子复杂度，DeepSeek 生成、DB 缓存 | **先 DDL**（代码依赖新表） |
+| `00036_captcha_challenges.sql` | `captcha_challenges`：图形滑块验证码（发短信前出题，防换 IP 池盗刷） | **先 DDL**（代码依赖新表） |
+| `00037_withdrawal_handled_and_self_referral.sql` | ① 提现人工核对标记（`handled_at` / `handled_by` / `handled_note`）② `partner_risk_flags.flag_type` 追加 `self_referral` | **先 DDL**（代码依赖新列与新枚举值） |
+| `00038_partner_debts.sql` | `partner_debts`：退款回扣产生的欠款（钱付不出去、佣金却已结） | **先 DDL**（代码依赖新表） |
+| `00039_user_notices.sql` | `user_notices`：站内通知（消息中心）。**与 `notifications` 是两回事，不要合并** | **先 DDL**（代码依赖新表） |
+| `00040_payment_refunds.sql` | `payment_refunds`：退款流水（不并入 `payment_orders` 的状态机） | **先 DDL**（代码依赖新表） |
+| `00041_ai_usage_log.sql` | `ai_usage_log`：AI 用量日志，admin 成本看板的数据源 | **先 DDL**（代码依赖新表） |
+| `00042_diamond_log_ai_overage.sql` | `diamond_logs.type` 追加 `evaluate` / `analyze`（AI 超额扣钻） | **先 DDL** |
+| `00043_diamond_writeoff.sql` | `diamond_logs.type` 追加 `writeoff` + 为存量已注销用户补冲销流水 | **先 DDL**（枚举先行；补流水那部分是纯数据） |
+| `00044_attempt_idempotency.sql` | 学习链路幂等凭证：`practice_records.attempt_id`、`review_queue.last_attempt_id`、`subscriptions.payment_order_id` 唯一索引 | **先 DDL**（代码依赖新列） |
+| `00045_withdraw_disposal.sql` | 提现资金处置动作（确认未打款时按 `claimed_commission_ids` 精确回滚佣金） | **先 DDL**（代码依赖新列） |
+| `00046_study_plan_answers.sql` | `study_plan_answers`：学习计划逐次作答流水（哪天、哪个词、哪种模式、对错） | **先 DDL**（代码依赖新表） |
+| `00047_knowledge_lessons.sql` | `knowledge_lessons`：知识库 4 个频道的文章正文 | **先 DDL**（代码依赖新表） |
+| `00048_free_time_usage.sql` | `free_time_usage`：免费档每日练习时长记账，一个 (user, 上海日历日) 一行 | **先 DDL**（代码依赖新表） |
+| `00049_user_feedback_via.sql` | `user_feedback` 增加「整理方式」标记（AI 小咪识别反馈后自动整理落库） | **先 DDL** |
+| `00050_check_in_goal_default_50.sql` | 打卡目标口径：默认 50 句 / 最低 20 句 / 上限取消 + 两条存量口径回填 | 顺序无关（原拟编号 `00049`，与远端撞号改 `00050`） |
+| `00051_partner_redeem.sql` | 佣金兑换会员时长：`partner_commissions.status` 追加 `redeemed` + `partner_redeems` 流水 | **先 DDL** |
+| `00052_partner_transfer_bill.sql` | 新版微信商家转账：`out_bill_no` / `wx_transfer_state` / `wx_package_info` + 唯一索引 | **先 DDL**。拆表操作时另手工留了备份表 `withdrawal_requests_pre_00052`（**非本文件创建**，后由 `00061` 删除） |
+| `00053_wechat_payment_channels.sql` | 微信支付渠道：JSAPI / H5 支付与同应用 `openid` 校验所需列 | **先 DDL**（代码依赖新列） |
+| `00054_partner_no_cooling.sql` | 取消佣金冷静期（当日可提、即日结）：改列默认值 + 解冻历史 `cooling` 佣金（**纯数据修复**） | **与部署顺序无关**（两种序的差别见文件头） |
+| `00055_tts_cache_audio_data_mediumtext.sql` | `tts_cache.audio_data` 扩容 `TEXT` → `MEDIUMTEXT`（音频超 65 535 字节后写入失败） | **先 DDL**（否则预生成音频存不进去） |
+| `00056_partner_split_and_auth.sql` | 免确认授权 + 自动拆单：`withdrawal_transfers`、`partner_transfer_authorizations` | **先 DDL**（代码依赖新表） |
+| `00057_content_publish_and_categorize.sql` | 内容发布 + 课程归类（**纯数据迁移，无结构变更**） | 随代码发布执行 |
+| `00058_practice_completed_rounds.sql` | `practice_sessions` 完成轮次计数（`completed_rounds` / `first_completed_at`），「已练 N 次」的数据源 | **先 DDL**（代码依赖新列） |
+| `00059_practice_session_round_token.sql` | `practice_sessions.last_round_id`：轮次幂等判定从时间戳换成显式凭证（补 `00058` 的洞） | **先 DDL**（代码依赖新列） |
+| `00060_client_error_and_favorites.sql` | 补记 `client_error_reports` / `sentence_favorites` 建表 DDL（线上早已存在，此前没有任何迁移文件） | 顺序无关，线上**无需执行**（`IF NOT EXISTS` 无操作） |
+| `00061_drop_withdrawal_pre_00052.sql` | 删除 `00052` 拆表时留下的备份表 `withdrawal_requests_pre_00052`（0 行、无代码引用） | 顺序无关 |
 
 编号不连续是正常的（中间的是被删掉的 PG 文件）。**不要为了连续而重排编号**：
 文档与提交信息里都按编号引用过这些文件。
