@@ -39,6 +39,29 @@ import { AVATAR_GATE_SETTLED_EVENT } from "@/components/home/AvatarGate"
 /** 沿用旧版 WelcomeTrialModal 的 key：同为「每会话一次」语义。 */
 const SHOWN_KEY = "welcome_trial_offer_shown"
 
+/**
+ * 弹窗里「能练什么」的课程标签（运营文案，手写）。
+ *
+ * 为什么不用数据派生：这行字要的是**用户能一眼认出的品类名**，而不是后台分类树
+ * 的原值 —— 分类里叫「背单词」「大学四六级」「应试考试」，用户嘴里是「单词课」
+ * 「四六级」「中考高考」。派生就得先做一层映射表，收益只是省两行常量，还多一处
+ * 会随分类改名漂移的地方。
+ *
+ * 约束：只写**真实已上线**的品类（对应 COURSE_CATEGORIES 的 school_sync /
+ * beginner / vocabulary / exam_prep / graded_reading）。上了新的大类再回来加；
+ * 下掉某个品类时这里必须同步删，否则是「文案承诺了练不到的内容」。
+ */
+export const TRIAL_COURSE_TAGS = [
+  "中小学教材同步",
+  "零基础",
+  "单词课",
+  "四六级",
+  "雅思托福",
+  "中考高考",
+  "考研",
+  "分级阅读",
+] as const
+
 export function TrialWelcomeModal() {
   const router = useRouter()
   const status = useTrialStatus()
@@ -140,22 +163,54 @@ export function TrialWelcomeModal() {
             <Gift className="h-6 w-6 text-white" />
           </div>
           <h2 className="mt-3 text-lg font-bold text-slate-900">
-            免费领 {TRIAL_DAYS} 天体验会员
+            免费领 {TRIAL_DAYS} 天，全站随便练
           </h2>
           <p className="mt-1 text-[12px] leading-relaxed text-slate-500">
-            体验期内全站会员功能随便用，到期自动回免费档，不会自动扣费
+            不限时长、不限课程；到期自动回免费档，不会自动扣费
           </p>
         </div>
 
-        <ul className="mt-5 space-y-3">
-          <li className="flex items-start gap-3 rounded-2xl bg-slate-50 p-3">
-            <Timer className="mt-0.5 h-4 w-4 shrink-0 text-orange-500" />
-            <p className="text-[13px] leading-snug text-slate-700">
-              <span className="font-semibold">练习不限时长</span>
-              <span className="text-slate-500">
-                （免费档每天 {FREE_PRACTICE_MINUTES_PER_DAY} 分钟）
-              </span>
-            </p>
+        <ul className="mt-4 space-y-2.5">
+          {/*
+            第一条是**主张**（不限时 + 练什么），不是又一条功能点：
+            2026-11 用户要求把「三天不限时随便练、覆盖哪些考试与教材」说清楚 ——
+            原先把「不限时长」写成一行小字、课程范围完全没提，用户记不住能练什么，
+            自然也不觉得这份体验值得领。
+
+            课程标签是**运营文案**而非数据派生：它按类目标签手写，量级随课程库增长
+            不需要改动。写的时候只摆真实已上线的品类（与 lib 的 COURSE_CATEGORIES
+            对齐：中小学同步 / 零基础 / 背单词 / 应试考试 / 分级阅读），
+            不能写还没上线的（如「商务口语专项」）。
+          */}
+          <li className="rounded-2xl bg-orange-50/70 p-3 ring-1 ring-orange-100">
+            <div className="flex items-start gap-3">
+              <Timer className="mt-0.5 h-4 w-4 shrink-0 text-orange-500" />
+              <div className="min-w-0">
+                <p className="text-[13px] font-semibold leading-snug text-slate-700">
+                  不限时长，想练多久练多久
+                </p>
+                {/*
+                  免费档的对照单独一行：挤在同一行时「30 分/钟）」会在卡片宽度下
+                  被拆到两行（实测 384px 宽就断在「分」和「钟」之间）。
+                */}
+                <p className="mt-0.5 text-[12px] leading-snug text-slate-500">
+                  免费档每天 {FREE_PRACTICE_MINUTES_PER_DAY} 分钟，体验期内不打断
+                </p>
+                <p className="mt-1.5 text-[12px] leading-snug text-slate-600">
+                  全站课程都能练：
+                </p>
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  {TRIAL_COURSE_TAGS.map((tag) => (
+                    <span
+                      key={tag}
+                      className="rounded-full bg-white px-2 py-0.5 text-[11px] font-medium text-orange-700 ring-1 ring-orange-200"
+                    >
+                      {tag}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            </div>
           </li>
           <li className="flex items-start gap-3 rounded-2xl bg-slate-50 p-3">
             <MessagesSquare className="mt-0.5 h-4 w-4 shrink-0 text-orange-500" />

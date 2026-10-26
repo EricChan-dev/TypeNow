@@ -63,7 +63,17 @@ export function TrialPromoBanner({
       {state.kind === "claim" ? (
         <>
           <span className="text-foreground/80">
-            🎁 新用户福利 · 免费领取 {TRIAL_DAYS} 天体验会员，解锁全部课程
+            {/*
+              口径必须与首屏弹窗（TrialWelcomeModal）一致：**不限时长 + 全站随便练**。
+              旧文案是「解锁全部课程」——只说了课程范围、没说时长，而免费档的痛点在
+              每天 30 分钟，不提这一条用户就感受不到体验的价值。
+
+              「新用户福利 ·」只在 ≥sm 显示：390px 宽的手机上带着它整条会从 65px
+              涨到 85px（文字多占一行、按钮被挤到下一行），横幅越矮越好 ——
+              它压在每一页顶上。窄屏留「🎁 免费领 3 天…」信息一点没少。
+            */}
+            🎁<span className="hidden sm:inline"> 新用户福利 ·</span> 免费领 {TRIAL_DAYS}{" "}
+            天体验会员，不限时长、全站随便练
           </span>
           <TrialClaimButton
             className="rounded-lg bg-accent text-primary-foreground hover:bg-accent/90 text-xs px-3 py-1 font-semibold transition-colors disabled:opacity-60 shrink-0"

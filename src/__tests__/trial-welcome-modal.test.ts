@@ -61,6 +61,28 @@ describe("体验会员首屏弹窗", () => {
     expect(src).toContain("MEMBER_DAILY_DIAMONDS")
   })
 
+  it("文案说清「三天不限时」+ 能练哪些课（2026-11 用户要求）", () => {
+    const src = read("src/components/home/TrialWelcomeModal.tsx")
+    // 主张：不限时长、不限课程（「3 天」在标题里，由 TRIAL_DAYS 渲染）
+    expect(src).toContain("不限时长")
+    expect(src).toContain("不限课程")
+    expect(src).toContain("全站课程都能练")
+    // 课程范围必须真列品类，不能只写「会员功能随便用」这种空话
+    expect(src).toContain("TRIAL_COURSE_TAGS")
+    for (const tag of [
+      "中小学教材同步",
+      "零基础",
+      "单词课",
+      "四六级",
+      "雅思托福",
+      "中考高考",
+      "考研",
+      "分级阅读",
+    ]) {
+      expect(src).toContain(tag)
+    }
+  })
+
   it("AvatarGate 在场时先等它收场（新用户两个全屏遮罩不相撞）", () => {
     const modal = read("src/components/home/TrialWelcomeModal.tsx")
     expect(modal).toContain('[data-avatar-gate]')
