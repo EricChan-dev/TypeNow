@@ -1,4 +1,6 @@
 import type { MetadataRoute } from "next"
+import { SCENES } from "@/types"
+import { GUIDES } from "@/lib/guide-content"
 
 /**
  * sitemap.xml（Next App Router 的约定文件，自动挂在 /sitemap.xml）。
@@ -40,6 +42,21 @@ export default function sitemap(): MetadataRoute.Sitemap {
     // 功能介绍是转化路径上的关键页（用户在决定要不要付费前会找"到底能做什么"），
     // 更新日志则是新站向爬虫证明"站点还活着"的信号，故都给到中等偏上优先级。
     { url: `${SITE_URL}/features`, changeFrequency: "monthly", priority: 0.7 },
+    // ── 线1 SEO：场景句集与学习指南 ─────────────────────────────────────────
+    // 给「日常英语口语常用句」「英语翻译怎么练」这类场景词/方法词的公开落地页
+    // （/scenes/*、/guides/*），是本站内容页的主体，收录优先级仅次于首页。
+    // 内容随 ISR 缓存的课程库快照变化，拿不到可信的内容更新时间，
+    // 所以同样不写 lastModified（理由见上方大段注释）。
+    ...SCENES.map((s) => ({
+      url: `${SITE_URL}/scenes/${s.key}`,
+      changeFrequency: "weekly" as const,
+      priority: 0.8,
+    })),
+    ...GUIDES.map((g) => ({
+      url: `${SITE_URL}/guides/${g.slug}`,
+      changeFrequency: "monthly" as const,
+      priority: 0.6,
+    })),
     { url: `${SITE_URL}/releases`, changeFrequency: "weekly", priority: 0.5 },
     { url: `${SITE_URL}/terms`, changeFrequency: "yearly", priority: 0.3 },
     { url: `${SITE_URL}/privacy`, changeFrequency: "yearly", priority: 0.3 },

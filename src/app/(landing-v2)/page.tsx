@@ -9,6 +9,7 @@ import { ModeShot } from "@/components/landing-v2/ModeShot"
 import { BRAND, brandLockupWithEn } from "@/lib/brand"
 import { COURSE_CATEGORIES } from "@/types/course"
 import { FREE_PRACTICE_MINUTES_PER_DAY } from "@/lib/free-time"
+import { SITE_URL } from "@/lib/seo"
 
 /**
  * 落地页 v2 —— 方案 08「应用即首页」。
@@ -190,9 +191,44 @@ const COMPARE = [
   },
 ]
 
+/**
+ * 站点级结构化数据（B2）—— WebSite + Organization 双节点，告诉搜索引擎与
+ * AI 引擎「这个站是谁、叫什么、规范域名是什么」。GEO 的基本功：让模型在
+ * 引用品牌口径时有权威锚点（配合 /llms.txt 与场景页/指南页的 FAQPage）。
+ *
+ * FAQPage 刻意不放这里 —— FAQ 富结果要求 JSON-LD 内容在页面上可见，
+ * 落地页没有 FAQ 区块；可见 FAQ 的页面（/scenes/*、/guides/*）各自带自己的。
+ * nameEn 在结构化数据里给出是安全的：JSON-LD 不进视觉稿，「喵学社不宣传
+ * TypeNow」约束的是页面可见文案。
+ */
+const SITE_JSON_LD = JSON.stringify({
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebSite",
+      "@id": `${SITE_URL}/#website`,
+      url: SITE_URL,
+      name: BRAND.nameZh,
+      alternateName: BRAND.nameEn,
+      description: `${BRAND.nameZh}（TypeNow）：中译英打字练习网站，看中文、敲英文，把英语用出来。`,
+      inLanguage: "zh-CN",
+    },
+    {
+      "@type": "Organization",
+      "@id": `${SITE_URL}/#organization`,
+      name: BRAND.nameZh,
+      alternateName: BRAND.nameEn,
+      url: SITE_URL,
+      logo: `${SITE_URL}/brand/icon.png`,
+    },
+  ],
+})
+
 export default function LandingV2Page() {
   return (
     <>
+      {/* 站点级结构化数据（WebSite + Organization，口径见上方 SITE_JSON_LD 注释） */}
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: SITE_JSON_LD }} />
       {/* ── 顶栏 ─────────────────────────────────────────────────── */}
       <header className="nav">
         <div className="wrap nav-in">
