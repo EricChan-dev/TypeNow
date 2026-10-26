@@ -19,7 +19,7 @@ import { join, dirname } from "path"
 import { fileURLToPath } from "url"
 import { drizzle } from "drizzle-orm/mysql2"
 import mysql from "mysql2/promise"
-import { eq, and, isNull, sql, like, or } from "drizzle-orm"
+import { eq, and, isNull, sql, like, or, inArray, desc } from "drizzle-orm"
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = dirname(__filename)
@@ -38,6 +38,8 @@ const scopeArg = args.find((a) => !a.startsWith("--"))
 const scope = scopeArg ?? null
 const LIMIT = Number(args.find((a) => a.startsWith("--limit="))?.split("=")[1] ?? 0)
 const CONC = Number(args.find((a) => a.startsWith("--conc="))?.split("=")[1] ?? 10)
+/** --top=N：按 learner_count 取热度前 N 门已发布课程（文档的「Top 50 / Top 100」分档口径）。 */
+const TOP = Number(args.find((a) => a.startsWith("--top="))?.split("=")[1] ?? 0)
 
 const SYSTEM = `你是英语教学句法分析员。把给定的英文句子切分成 2-6 个连续的短语片段：按原句顺序、无重叠、拼接后恰好等于原句（含标点）。
 输出 JSON 对象（不要代码围栏、不要解释）：
@@ -109,12 +111,24 @@ function parseChunks(raw: string, english: string): ChunkPart[] | null {
 }
 
 async function main(): Promise<void> {
+  let topCourseIds: number[] | null = null
+  if (TOP > 0) {
+    const rows = await db
+      .select({ id: courses.id })
+      .from(courses)
+      .where(and(isNull(courses.deletedAt), eq(courses.isPublished, 1)))
+      .orderBy(desc(courses.learnerCount), courses.id)
+      .limit(TOP)
+    topCourseIds = rows.map((r) => r.id)
+  }
+
   const where = and(
     isNull(sentences.deletedAt),
     isNull(lessons.deletedAt),
     isNull(courses.deletedAt),
     or(sql`${sentences.chunks} IS NULL`, sql`JSON_LENGTH(${sentences.chunks}) = 0`),
     scope ? like(courses.title, `%${scope}%`) : undefined,
+    topCourseIds ? inArray(courses.id, topCourseIds) : undefined,
   )
 
   const [{ total }] = await db
@@ -137,7 +151,8 @@ async function main(): Promise<void> {
     .limit(LIMIT > 0 ? LIMIT : 1000000)
 
   const list = LIMIT > 0 ? targets.slice(0, LIMIT) : targets
-  console.log(`\n🧩 chunks 回填 ${APPLY ? "(APPLY)" : "(DRY 预览)"}`)
+  const scopeLabel = scope ? `标题含「${scope}」` : TOP > 0 ? `Top ${TOP} 课（共 ${topCourseIds?.length ?? 0} 门）` : "全库"
+  console.log(`\n🧩 chunks 回填 ${APPLY ? "(APPLY)" : "(DRY 预览)"} · ${scopeLabel}`)
   console.log(`   缺 chunks 句子共 ${Number(total)}；本次处理 ${list.length}，并发 ${CONC}，LLM ${activeProvider()}\n`)
 
   let done = 0

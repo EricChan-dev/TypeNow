@@ -38,7 +38,23 @@ const __dirname = dirname(fileURLToPath(import.meta.url))
 config({ path: join(__dirname, "..", ".env.local") })
 
 const APPLY = process.argv.includes("--apply")
-const RATIO = 0.1
+/** 折算系数：新学习人数 = 哇学社 human_num × RATIO。默认 0.1；可用 --ratio=0.3333 改成「约对方 1/3」。 */
+const ratioArg = process.argv.find((a) => a.startsWith("--ratio="))
+const RATIO = ratioArg ? Number(ratioArg.slice("--ratio=".length)) : 0.1
+if (!Number.isFinite(RATIO) || RATIO <= 0 || RATIO > 10) {
+  console.error(`--ratio 需为 (0, 10] 之间的数字，收到：${ratioArg}`)
+  process.exit(1)
+}
+/**
+ * 离线审阅：--courses=<json> 用本地导出的课程行替代 MySQL 读取（仅限 dry-run）。
+ * 用于数据库不允许本机直连时，先看 1/3 口径的落点再决定是否上机执行。
+ */
+const coursesArg = process.argv.find((a) => a.startsWith("--courses="))
+const COURSES_FILE = coursesArg ? coursesArg.slice("--courses=".length) : null
+if (COURSES_FILE && APPLY) {
+  console.error("--courses 只用于 dry-run 审阅；落库必须直连数据库（去掉 --courses，加 --apply）")
+  process.exit(1)
+}
 /**
  * 匹配不上的课程（哇学社没有对应课程）压低到 1~UNMATCHED_LEARNER_MAX。
  * 已映射课程中位 11、p25 8，所以压到 1~4 后 93% 的已映射课程都排在它们前面，
@@ -498,17 +514,63 @@ interface Unmatched {
   reason: string
 }
 
+/**
+ * 离线读取课程行：给的是 docs/waxueshe-compare/typenow-course-catalog.json 这类导出。
+ * textbook_version 该导出里没有，用 content-textbook-version.json（byVersion/ungraded）补；
+ * 补不上的留 null，让 buildCandidates 退回按标题解析，与线上行为一致。
+ */
+function loadOfflineCourses(file: string): CourseRow[] {
+  const raw = JSON.parse(readFileSync(file, "utf8"))
+  const list = (Array.isArray(raw) ? raw : raw.courses) as Array<Record<string, unknown>>
+  const verById = new Map<string, string>()
+  try {
+    const tv = JSON.parse(readFileSync(join(__dirname, "..", "content-textbook-version.json"), "utf8")) as {
+      byVersion?: Record<string, unknown>
+      ungraded?: Array<{ id: string; resolvedVersion?: string | null }>
+    }
+    for (const v of Object.values(tv.byVersion ?? {})) {
+      if (!Array.isArray(v)) continue
+      for (const it of v as Array<{ id: string; resolvedVersion?: string | null }>) {
+        if (it?.id && it.resolvedVersion) verById.set(it.id, it.resolvedVersion)
+      }
+    }
+    for (const it of tv.ungraded ?? []) {
+      if (it?.id && it.resolvedVersion) verById.set(it.id, it.resolvedVersion)
+    }
+  } catch {
+    // 没有这个文件就全按标题解析
+  }
+  return list
+    .filter((c) => c.category_key === "school_sync" && Number(c.is_published) === 1)
+    .map((c) => ({
+      id: String(c.id),
+      title: String(c.title),
+      sub_category_key: (c.sub_category_key as string | null) ?? null,
+      textbook_version: verById.get(String(c.id)) ?? null,
+      learner_count: Number(c.learner_count ?? 0),
+      usage_count: Number(c.usage_count ?? 0),
+    }))
+    .sort((a, b) => a.title.localeCompare(b.title))
+}
+
 async function main(): Promise<void> {
-  const conn = await mysql.createConnection(process.env.DATABASE_URL as string)
-  const [rows] = await conn.query(
-    `SELECT id, title, sub_category_key, textbook_version, learner_count, usage_count
-       FROM courses
-      WHERE category_key = 'school_sync'
-        AND is_published = 1
-        AND deleted_at IS NULL
-      ORDER BY title`,
-  )
-  const courses = rows as CourseRow[]
+  let conn: mysql.Connection | null = null
+  let courses: CourseRow[]
+  if (COURSES_FILE) {
+    courses = loadOfflineCourses(COURSES_FILE)
+    console.log(`离线审阅：课程行来自 ${COURSES_FILE}（textbook_version 缺失时按标题解析）`)
+  } else {
+    conn = await mysql.createConnection(process.env.DATABASE_URL as string)
+    const [rows] = await conn.query(
+      `SELECT id, title, sub_category_key, textbook_version, learner_count, usage_count
+         FROM courses
+        WHERE category_key = 'school_sync'
+          AND is_published = 1
+          AND deleted_at IS NULL
+        ORDER BY title`,
+    )
+    courses = rows as CourseRow[]
+  }
   console.log(`\n${APPLY ? "APPLY" : "DRY-RUN"}  school_sync 已发布课程 ${courses.length} 门`)
   console.log(`哇学社教材课条目 ${[...theirByKey.values()].reduce((n, a) => n + a.length, 0)} 条\n`)
 
@@ -679,8 +741,12 @@ async function main(): Promise<void> {
 
   if (!APPLY) {
     console.log("\nDRY-RUN：未写库。确认无误后加 --apply 落库。")
-    await conn.end()
+    await conn?.end()
     return
+  }
+  if (!conn) {
+    console.error("落库需要数据库连接，当前是离线模式（--courses），已中止")
+    process.exit(1)
   }
 
   // ── 备份（含被压低的未匹配课程）

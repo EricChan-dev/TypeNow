@@ -17,7 +17,7 @@ import { join, dirname } from "path"
 import { fileURLToPath } from "url"
 import { drizzle } from "drizzle-orm/mysql2"
 import mysql from "mysql2/promise"
-import { isNull, eq, or, sql, like, and } from "drizzle-orm"
+import { isNull, eq, or, sql, like, and, inArray, desc } from "drizzle-orm"
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = dirname(__filename)
@@ -167,6 +167,8 @@ async function main(): Promise<void> {
   const limitArg = args.find((a) => a.startsWith("--limit="))
   const limit = limitArg ? Number(limitArg.split("=")[1]) : null
   const scope = args.find((a) => !a.startsWith("--"))?.trim() || null
+  const topArg = args.find((a) => a.startsWith("--top="))
+  const topN = topArg ? Number(topArg.split("=")[1]) : 0
 
   // 待补 = sentence_structure IS NULL **或空数组**（与 analyze-words 同口径：
   // 空数组同样是批量导入的遗留）。
@@ -177,14 +179,36 @@ async function main(): Promise<void> {
     isNull(sentences.sentenceStructure),
     sql`JSON_LENGTH(${sentences.sentenceStructure}) = 0`
   )
+  // --top=N：按 learner_count 取热度前 N 门已发布课程，只跑这些课里的句子。
+  // 文档的「Top 50 / Top 100」成本分档就是这条口径（课程标题 LIKE 表达不了）。
+  let topCourseIds: number[] | null = null
+  if (topN > 0) {
+    const rows = await db
+      .select({ id: courses.id })
+      .from(courses)
+      .where(and(isNull(courses.deletedAt), eq(courses.isPublished, 1)))
+      .orderBy(desc(courses.learnerCount), courses.id)
+      .limit(topN)
+    topCourseIds = rows.map((r) => r.id)
+  }
+
   const pendingQuery = db
     .select({ id: sentences.id, english: sentences.english, chinese: sentences.chinese })
     .from(sentences)
-  const pendingBase = scope
+  const pendingBase = scope || topCourseIds
     ? pendingQuery
         .innerJoin(lessons, eq(sentences.lessonId, lessons.id))
         .innerJoin(courses, eq(lessons.courseId, courses.id))
-        .where(and(pendingWhere, isNull(sentences.deletedAt), like(courses.title, `%${scope}%`)))
+        .where(
+          and(
+            pendingWhere,
+            isNull(sentences.deletedAt),
+            isNull(lessons.deletedAt),
+            isNull(courses.deletedAt),
+            scope ? like(courses.title, `%${scope}%`) : undefined,
+            topCourseIds ? inArray(courses.id, topCourseIds) : undefined
+          )
+        )
     : pendingQuery.where(and(pendingWhere, isNull(sentences.deletedAt)))
   let pending = await pendingBase
 
@@ -198,7 +222,7 @@ async function main(): Promise<void> {
   if (limit && pending.length > limit) pending = pending.slice(0, limit)
 
   console.log(`\n📖 Analyze Structure Script${dry ? " (DRY)" : ""}`)
-  console.log(`   Scope: ${scope ?? "全库"}`)
+  console.log(`   Scope: ${scope ? `标题含「${scope}」` : topN > 0 ? `Top ${topN} 课（按 learner_count，共 ${topCourseIds?.length ?? 0} 门）` : "全库"}`)
   console.log(`   Pending (no structure): ${pending.length}` + (tokenless > 0 ? `（另跳过 ${tokenless} 条无分词句子）` : ""))
   console.log(`   Concurrency: ${CONCURRENCY}`)
   console.log(`   LLM: ${activeProvider()}`)
