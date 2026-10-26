@@ -1,8 +1,8 @@
 import {
   LayoutDashboard, BookOpen, ShoppingBag, GraduationCap,
-  BookText, BookMarked, Search, FileText,
+  BookText, BookMarked, Search,
   Crown, TrendingUp, UserPlus,
-  ListChecks, Library, Trophy,
+  ListChecks, Library,
 } from "lucide-react"
 
 /**
@@ -69,6 +69,20 @@ import {
  * 要恢复入口的话，在④ 查与记组加回：
  *   { key: "/home/phonetics", label: "音标", icon: AudioLines },
  *   { key: "/home/tenses", label: "16 时态", icon: CalendarClock },
+ *
+ * ── 2026-10-26：摘除「笔记本」「排行榜」侧边栏入口 ─────────────────────────
+ *
+ * 用户要求：这两个先不要了，从侧边栏隐藏即可，先别删。按"隐藏 ≠ 删除"惯例：
+ *   · 只摘导航项 —— /home/notes、/home/leaderboard 的路由、页面、接口原样保留，
+ *     直接访问 URL 仍然可用（老用户书签不 404）；
+ *   · 移动端「我的」抽屉与侧边栏同源（MobileTabBar 读的也是这份 NAV_GROUPS），
+ *     两处一起收起，不需要单独处理；
+ *   · 图标 FileText / Trophy 已从顶部 import 移除，恢复时记得补回。
+ * 要恢复的话：
+ *   · ④ 查与记组末尾加回：{ key: "/home/notes", label: "笔记本", icon: FileText }
+ *   · 排行榜独立成组加回（夹在④ 查与记与⑤ 账户与增长之间）：
+ *     [{ key: "/home/leaderboard", label: "排行榜", icon: Trophy }]
+ * hidden-features.test.ts 已同步改为锁定"导航里没有、路由还在"。
  */
 
 export interface NavItem {
@@ -94,20 +108,14 @@ export const NAV_GROUPS: NavItem[][] = [
     { key: "/home/study-plan", label: "学习计划", icon: ListChecks },
   ],
 
-  // ④ 查与记：遇到不会的先查（知识库 / 词），查完存下来（单词本 / 笔记本）。
-  //   音标 / 16 时态已从导航摘除（2026-10-21），只从知识库频道进，见文件顶部说明。
+  // ④ 查与记：遇到不会的先查（知识库 / 词），查完存下来（单词本）。
+  //   音标 / 16 时态（2026-10-21）与笔记本（2026-10-26）已从导航摘除，
+  //   路由都保留，URL 直达仍可用 —— 恢复方式见文件顶部说明。
   [
     { key: "/home/dictionary", label: "查单词", icon: Search },
     { key: "/home/knowledge", label: "知识库", icon: Library },
     { key: "/home/wordbook", label: "单词本", icon: BookText },
-    { key: "/home/notes", label: "笔记本", icon: FileText },
   ],
-
-  // ④★ 排行榜：独立一组，放在账户与增长之前
-  //   2026-10-21 恢复（批次 E 把周/月 × 句数/时长 两个维度做完）。
-  //   仍单独成组而不并入其它组：它是"跟别人比"，与查/记/练是不同动机，
-  //   混进哪一组都会让那一组的目的变模糊。
-  [{ key: "/home/leaderboard", label: "排行榜", icon: Trophy }],
 
   // ⑤ 账户与增长：低频，放最后
   //   2026-10-23 新增「合伙人招募」(/home/partner-recruit)：无论是否已开通合伙人，

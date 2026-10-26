@@ -263,20 +263,23 @@ describe("页面与界面（源码标记）", () => {
   })
 })
 
-describe("导航恢复（批次 E4）", () => {
-  it("侧边栏里有排行榜，且单独成组", () => {
+describe("导航收起（2026-10-26）", () => {
+  it("排行榜再次从侧边栏收起（批次 E4 曾恢复）", () => {
+    // 2026-10-26 用户要求再次收起（先别删）：页面与接口未动，URL 直达仍可用；
+    // 界面本来就是「暂未开放」占位页（见上面的占位态用例）。恢复方式见
+    // nav-groups.ts 顶部「2026-10-26：摘除笔记本与排行榜」段。
     const nav = stripComments(read("src/components/home/nav-groups.ts"))
-    expect(nav).toContain('key: "/home/leaderboard"')
-    expect(nav).toContain("排行榜")
-    expect(nav).toContain("Trophy")
+    expect(nav).not.toContain('key: "/home/leaderboard"')
+    expect(nav).not.toContain("排行榜")
+    expect(nav).not.toContain("Trophy")
   })
 
-  it("hidden-features 的断言已翻转：feed/typing 仍隐藏，排行榜已恢复", () => {
+  it("hidden-features 的断言已翻转回来：feed/typing/排行榜都隐藏", () => {
     // 这条同时钉住"翻转"这件事本身 —— 只改 nav 不改测试，全量回归会红；
     // 只改测试不改 nav，这里会红。两边必须一起动。
     const test = stripComments(read("src/__tests__/hidden-features.test.ts"))
     expect(test).toContain('not.toContain(\'key: "/home/feed"\')')
     expect(test).toContain('not.toContain(\'key: "/home/typing"\')')
-    expect(test).toContain('toContain(\'key: "/home/leaderboard"\')')
+    expect(test).toContain('not.toContain(\'key: "/home/leaderboard"\')')
   })
 })

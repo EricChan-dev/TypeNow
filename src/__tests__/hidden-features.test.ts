@@ -4,13 +4,15 @@ import path from "node:path"
 import { NAV_GROUPS } from "@/components/home/nav-groups"
 
 /**
- * 「动态广场」与「排行榜」被**隐藏**了 —— 隐藏 ≠ 删除。
+ * 「动态广场」「指法跟打」「笔记本」「排行榜」被**隐藏**了 —— 隐藏 ≠ 删除。
  *
- * 2026-10-17 按需求把这两个入口从侧边栏摘掉，但路由、页面、接口、数据表全部保留
- * （老用户的书签不该 404）。这两条性质都容易在后续改动里被破坏：
+ * 2026-10-17 按需求把动态广场 / 排行榜从侧边栏摘掉（排行榜 2026-10-21 批次 E
+ * 恢复、2026-10-26 再次收起；笔记本 2026-10-26 收起）。所有隐藏入口的路由、
+ * 页面、接口、数据表全部保留（老用户的书签不该 404）。这条性质容易在后续
+ * 改动里被破坏：
  *
- *   · 有人为了"清理"，把 /home/feed、/home/leaderboard 的页面一起删了；
- *   · 有人看到导入的图标，顺手把导航项加回来。
+ *   · 有人为了"清理"，把隐藏入口的页面一起删了；
+ *   · 有人看到注释里写的恢复示例，顺手把导航项加回来。
  *
  * 所以这里同时锁定「导航里没有」和「路由还在」。
  */
@@ -25,7 +27,7 @@ function stripComments(src: string): string {
 // 导航数据在 nav-groups.ts（2026-10-17 从 RefSidebar 里抽出来的），断言盯这里
 const NAV = "src/components/home/nav-groups.ts"
 
-describe("侧边栏仍有「动态广场」「指法跟打」隐藏，排行榜已恢复", () => {
+describe("侧边栏隐藏的入口：动态广场 / 指法跟打 / 笔记本 / 排行榜（学习计划已恢复）", () => {
   const sidebar = stripComments(read(NAV))
 
   it("动态广场与指法跟打仍然没有入口", () => {
@@ -35,11 +37,17 @@ describe("侧边栏仍有「动态广场」「指法跟打」隐藏，排行榜�
     expect(sidebar).not.toContain("指法跟打")
   })
 
-  it("排行榜已恢复入口（2026-10-21 批次 E）", () => {
-    // 排行榜的周/月双维度做完后重新放开；feed 与指法跟打维持隐藏。
-    // 恢复方式与理由见 nav-groups.ts 顶部「2026-10-21：恢复排行榜入口」段。
-    expect(sidebar).toContain('key: "/home/leaderboard"')
-    expect(sidebar).toContain("排行榜")
+  it("排行榜再次隐藏（2026-10-26），入口不出现", () => {
+    // 2026-10-21 批次 E 恢复过一次；2026-10-26 用户要求再次收起（先别删）。
+    // 恢复方式见 nav-groups.ts 顶部「2026-10-26：摘除笔记本与排行榜」段。
+    expect(sidebar).not.toContain('key: "/home/leaderboard"')
+    expect(sidebar).not.toContain("排行榜")
+  })
+
+  it("笔记本隐藏（2026-10-26），入口不出现", () => {
+    // 与排行榜同批收起（先别删）。恢复方式见 nav-groups.ts 顶部说明。
+    expect(sidebar).not.toContain('key: "/home/notes"')
+    expect(sidebar).not.toContain("笔记本")
   })
 
   it("学习计划已恢复，练习组里能看到它", () => {
@@ -58,15 +66,19 @@ describe("侧边栏仍有「动态广场」「指法跟打」隐藏，排行榜�
     expect(raw).toContain("Trophy")
     expect(raw).toContain("Keyboard")
     expect(raw).toContain("ListChecks")
+    // 2026-10-26 收起的笔记本同样只活在注释里（导航项与 import 都已摘除）
+    expect(raw).toContain("/home/notes")
+    expect(raw).toContain("FileText")
   })
 })
 
 describe("隐藏 ≠ 删除：路由与页面都还在", () => {
-  it("四个页面文件仍在", () => {
+  it("五个页面文件仍在", () => {
     expect(has("src/app/home/feed/page.tsx")).toBe(true)
     expect(has("src/app/home/leaderboard/page.tsx")).toBe(true)
     expect(has("src/app/home/typing/page.tsx")).toBe(true)
     expect(has("src/app/home/study-plan/page.tsx")).toBe(true)
+    expect(has("src/app/home/notes/page.tsx")).toBe(true)
   })
 
   it("动态广场背后的接口还在（页面依赖它）", () => {
@@ -82,7 +94,7 @@ describe("落地页的界面复刻与产品一致", () => {
   })
 })
 
-describe("侧边栏排布（重排后：6 组，按一天的使用动线）", () => {
+describe("侧边栏排布（2026-10-26 收起笔记本与排行榜后：5 组，按一天的使用动线）", () => {
   const items = NAV_GROUPS.flat()
 
   it("每个导航项都指向真实存在的页面", () => {
@@ -102,26 +114,27 @@ describe("侧边栏排布（重排后：6 组，按一天的使用动线）", ()
     // 知识库入口，同时明确保留音标与 16 时态，三者并存正好是 6 项。
     // 这条约束的本意是「别把互不相干的东西堆成 8 项一坨」，6 仍在可控范围；
     // 若哪天再往上加，先想清楚它该不该单独成组，而不是继续抬这个数字。
-    // 组数 5 → 6 是批次 E 恢复排行榜独立成组带来的。
-    expect(NAV_GROUPS.length).toBe(6)
+    // 组数随批次浮动：5 → 6（批次 E 排行榜独立成组）→ 5（2026-10-26 再次收起）。
+    expect(NAV_GROUPS.length).toBe(5)
     for (const group of NAV_GROUPS) {
       expect(group.length).toBeGreaterThanOrEqual(1)
       expect(group.length).toBeLessThanOrEqual(6)
     }
   })
 
-  it("④ 查与记组：先查（词 / 知识库）再存（单词本 / 笔记本）；音标与 16 时态不设导航入口", () => {
-    // 2026-10-21 用户要求：这两个工具只从知识库进（知识库 phonetics/tenses
-    // 频道本来就是跳转），侧边栏摘入口但路由保留，直接访问 URL 仍可用。
+  it("④ 查与记组：先查（词 / 知识库）再存（单词本）；音标 / 16 时态 / 笔记本不设导航入口", () => {
+    // 2026-10-21 用户要求：音标与 16 时态只从知识库进（知识库 phonetics/tenses
+    // 频道本来就是跳转）；2026-10-26：笔记本同批收起。三者路由都保留，
+    // 直接访问 URL 仍可用（见 nav-groups.ts 顶部说明）。
     const lookup = NAV_GROUPS.find((g) => g.some((i) => i.key === "/home/dictionary"))
     expect(lookup?.map((i) => i.key)).toEqual([
       "/home/dictionary",
       "/home/knowledge",
       "/home/wordbook",
-      "/home/notes",
     ])
     expect(items.map((i) => i.key)).not.toContain("/home/phonetics")
     expect(items.map((i) => i.key)).not.toContain("/home/tenses")
+    expect(items.map((i) => i.key)).not.toContain("/home/notes")
   })
 
   it("首页单独成组且排第一（每天的第一落点）", () => {
@@ -133,15 +146,11 @@ describe("侧边栏排布（重排后：6 组，按一天的使用动线）", ()
     expect(practice?.map((i) => i.key)).toEqual(["/home/review", "/home/study-plan"])
   })
 
-  it("排行榜单独成组，夹在「查与记」与「账户与增长」之间", () => {
-    // 批次 E 恢复：它既不属于"今天练什么"，也不属于"账户"，单独一组才不搅浑别的组
-    const boardGroup = NAV_GROUPS.find((g) => g.some((i) => i.key === "/home/leaderboard"))
-    expect(boardGroup?.map((i) => i.key)).toEqual(["/home/leaderboard"])
-
+  it("排行榜已隐藏：不属于任何组；「账户与增长」仍是最后一组", () => {
+    // 2026-10-26 再次收起（批次 E 曾把它单独成组、夹在④与⑤之间）。
+    // 恢复方式见 nav-groups.ts 顶部「2026-10-26：摘除笔记本与排行榜」段。
+    expect(items.map((i) => i.key)).not.toContain("/home/leaderboard")
     const flatKeys = NAV_GROUPS.map((g) => g[0].key)
-    expect(flatKeys.indexOf("/home/leaderboard")).toBe(
-      flatKeys.indexOf("/home/dictionary") + 1
-    )
     expect(flatKeys[flatKeys.length - 1]).toBe("/home/membership")
   })
 
