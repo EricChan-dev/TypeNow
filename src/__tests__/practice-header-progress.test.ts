@@ -172,10 +172,12 @@ describe("三层顶栏 + 常显快捷键（practice-ui-tuning 覆盖层）", () 
     expect(tuning).toMatch(/@media \(max-width: 720px\)[\s\S]*?\.practice-shell \.dock-kbd\s*\{\s*display:\s*none/)
   })
 
-  it("顶栏变高后主内容 / 答案浮层 / 快捷键提示条同步下移（布局联动）", () => {
+  it("顶栏变高后主内容 / 答案浮层同步下移（布局联动）", () => {
     expect(tuning).toMatch(/\.practice-shell \.cyber-main \{[^}]*padding-top: 108px;/)
     expect(tuning).toMatch(/\.practice-shell \.answer-reveal-panel \{[^}]*top: 106px !important;/)
-    expect(tuning).toMatch(/\.practice-shell \.shortcut-overlay-bar\.active \{[^}]*top: 106px;/)
+    // 快捷键提示条已整体移除（2026-10-26，底栏按钮自带快捷键 title），
+    // tuning 覆盖层里它的 top 联动规则一并删掉，不留死规则。
+    expect(tuning).not.toContain("shortcut-overlay-bar")
   })
 
   it("tuning 覆盖层有浅色主题覆盖（进度条轨底会被深色 base 盖掉，必须重申）", () => {

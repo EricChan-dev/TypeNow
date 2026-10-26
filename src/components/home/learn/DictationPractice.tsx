@@ -37,7 +37,6 @@ import {
   loadNextPreview,
   loadImmersive,
   loadSentenceImage,
-  loadShortcutOverlay,
   loadShowChinese,
   loadFingeringEnabled,
   saveFingeringEnabled,
@@ -58,7 +57,6 @@ import {
   saveLoopCount,
   saveNextPreview,
   saveSentenceImage,
-  saveShortcutOverlay,
   saveShowChinese,
   saveShowPhonetics,
   saveSlotPhonetics,
@@ -282,8 +280,10 @@ function FullSentenceImage({ url }: { url: string | null }) {
  * 的那条是同一个 URL，直接命中缓存。改了 FullSentenceImage 的 sizes 而不同步
  * 这里，预热就静默失效 —— 两处必须一起改。
  *
- * `priority` 的作用：next/image 默认 `loading="lazy"`，0×0 的离屏容器很可能
+ * `priority` 的作用：next/image 默认 `loading="lazy"`，离屏/零面积容器很可能
  * 根本不触发下载；priority 会改为 eager 并注入 preload link，正是我们要的。
+ * 容器用 1×1 而不是 0×0：零面积元素在个别浏览器里会被跳过取图，1px 不可见
+ * 但面积非零，取图行为与正常元素完全一致。
  *
  * 内联样式而非 practice.css：那是生成文件（scripts/extract-practice-css.py），
  * 不为预载器这种私有细节往生成器里加规则。
@@ -294,8 +294,8 @@ function SentenceImagePreloader({ url }: { url: string }) {
       aria-hidden
       style={{
         position: "fixed",
-        width: 0,
-        height: 0,
+        width: 1,
+        height: 1,
         overflow: "hidden",
         opacity: 0,
         pointerEvents: "none",
@@ -396,16 +396,6 @@ export function DictationPractice({
   const [viewForSentence, setViewForSentence] = useState<{ sid: string; view: "word" | "structure" } | null>(null)
   const [confetti, setConfetti] = useState(true)
   const [audioVisualizer, setAudioVisualizer] = useState(true)
-  const [shortcutOverlayEnabled, setShortcutOverlayEnabled] = useState(true)
-  /**
-   * 是否正按着 ⌘/Ctrl。
-   *
-   * 提示条是**按住才滑出**的（`.shortcut-overlay-bar` 的 CSS 就是按滑出写的：
-   * `top:-120px` → `.active{top:0}`）。中间有一版改成"常驻显示"，
-   * 用户反馈「上方正中央显示的快捷键，不要默认显示，改成原来的逻辑」，
-   * 所以恢复成按住才出现。
-   */
-  const [shortcutModifierHeld, setShortcutModifierHeld] = useState(false)
   const [sentenceImage, setSentenceImage] = useState(false)
   // 拆句重组配图开关。纯偏好，没有功能依赖，所以可以完整实现。键值是 'true'/'false' 字符串。
   const [fragmentImage, setFragmentImage] = useState(true)
@@ -1382,7 +1372,6 @@ export function DictationPractice({
     setNextPreview(loadNextPreview())
     setConfetti(loadConfetti())
     setAudioVisualizer(loadAudioVisualizer())
-    setShortcutOverlayEnabled(loadShortcutOverlay())
     setSentenceImage(loadSentenceImage())
     setFragmentImage(loadFragmentImage())
     setFragmentMode(loadFragmentMode())
@@ -1410,39 +1399,6 @@ export function DictationPractice({
     if (!el) return
     applyImmersive(el, immersive)
   }, [immersive])
-
-  /**
-   * 按住 ⌘/Ctrl 时滑出快捷键提示条（本轮恢复的「原来的逻辑」）。
-   *
-   * 三条约束：
-   *   1. 设置里的「快捷键提示」是总闸 —— 关掉后连按住也不出现；
-   *   2. `blur` 必须兜底复位：⌘+Tab / 切窗口 / 松手事件丢在别的窗口时收不到 keyup，
-   *      不复位的话提示条会一直挂在顶部；
-   *   3. 监听不挂在捕获阶段，也不 preventDefault —— 这个修饰键本身还要被
-   *      下面的快捷键匹配逻辑读到（⌘+P 之类）。
-   */
-  useEffect(() => {
-    // 关掉开关时直接不挂监听。**不要在这里 setState 复位** ——
-    // `react-hooks/set-state-in-effect` 会拦（同步 setState 触发级联渲染）；
-    // 复位改在设置项的 onChange 里做，那是事件处理器，合法且时机更准。
-    if (!shortcutOverlayEnabled) return
-    const isModifier = (key: string) => key === "Meta" || key === "Control"
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (isModifier(e.key)) setShortcutModifierHeld(true)
-    }
-    const onKeyUp = (e: KeyboardEvent) => {
-      if (isModifier(e.key)) setShortcutModifierHeld(false)
-    }
-    const onBlur = () => setShortcutModifierHeld(false)
-    document.addEventListener("keydown", onKeyDown)
-    document.addEventListener("keyup", onKeyUp)
-    window.addEventListener("blur", onBlur)
-    return () => {
-      document.removeEventListener("keydown", onKeyDown)
-      document.removeEventListener("keyup", onKeyUp)
-      window.removeEventListener("blur", onBlur)
-    }
-  }, [shortcutOverlayEnabled])
 
  // 全屏状态跟随浏览器（监听
   // fullscreenchange / webkitfullscreenchange 来换图标与显隐退出按钮）
@@ -3330,7 +3286,7 @@ export function DictationPractice({
       }}
     >
       {/*
-        下一句配图预载器（0×0、不可见）：只负责让浏览器提前拉图，
+        下一句配图预载器（1×1、不可见）：只负责让浏览器提前拉图，
         不占布局也不可见。放在壳层最外层而不是某个视图分支里 ——
         预热与「当前处于哪种练习视图」无关。
       */}
@@ -4661,44 +4617,6 @@ export function DictationPractice({
         </div>
 
         {/*
-          快捷键提示条：**按住 ⌘/Ctrl 才从顶部滑出**（本轮恢复的"原来的逻辑"），
-          松手收回；设置里关掉则完全不出现。曾经改成常驻显示，用户反馈
-          「上方正中央显示的快捷键，不要默认显示」，故改回。
- 旧做法在 `document.body` 上重建整个节点；这里用条件 class 切换
-          `.active`，CSS 里 `.shortcut-overlay-bar` 是 `position:fixed`，放在壳内
-          同样相对视口定位。开关关闭、快捷键弹窗录制、或没按住修饰键时都回到隐藏态，不删节点。
-        */}
-        <div
-          className={`shortcut-overlay-bar${
-            shortcutOverlayEnabled && !shortcutModalOpen && shortcutModifierHeld ? " active" : ""
-          }`}
-        >
-          {/*
- 每一段各自包一层 <kbd>，段间用 + 连接。早先这里是 `replace("+","")`，
-            把 ⌘ 和 P 并在同一个 <kbd> 里，胶囊样式刻意不同。
-            文案也一并读实时配置（用户改键后提示条必须跟着变）。
-          */}
-          <div className="shortcut-item">
-            {shortcutKbdParts("play", shortcuts).map((p, i) => (
-              <span key={i}>{i > 0 && "+"}<kbd>{p}</kbd></span>
-            ))}
-            <span>播放语音</span>
-          </div>
-          <div className="shortcut-item">
-            {shortcutKbdParts("answer", shortcuts).map((p, i) => (
-              <span key={i}>{i > 0 && "+"}<kbd>{p}</kbd></span>
-            ))}
-            <span>答案提示</span>
-          </div>
-          <div className="shortcut-item">
-            {shortcutKbdParts("favorite", shortcuts).map((p, i) => (
-              <span key={i}>{i > 0 && "+"}<kbd>{p}</kbd></span>
-            ))}
-            <span>收藏句子</span>
-          </div>
-        </div>
-
-        {/*
  「已加入错题本」通知。时间线：出现后 10ms 加 `.show` 滑入，
           2s 后移除 `.show`、再 300ms 后卸载；用 epoch + show 两个相位
           驱动（CSS 已移植：`position:fixed` + `bottom` 从下方滑入）。
@@ -5153,24 +5071,6 @@ export function DictationPractice({
               }
             />
 
-            <MoreSettingsRow
-              label="快捷键提示"
-              hint="按住 ⌘（Windows / Linux 为 Ctrl）时在页面顶部滑出快捷键提示"
-              control={
-                <MoreSettingsToggle
-                  id="shortcutOverlayInModalToggle"
-                  on={shortcutOverlayEnabled}
-                  onChange={(next) => {
-                    setShortcutOverlayEnabled(next)
-                    // 关掉时顺手清掉"按住"态，避免下次打开时残留一个挂着的提示条
-                    if (!next) setShortcutModifierHeld(false)
-                    saveShortcutOverlay(next)
- // 文案判据是**切换后**的 `next`（等价于用切换前的值取反判断）。
-                    toast.info(next ? "已开启快捷键提示" : "已关闭快捷键提示", { duration: 2000 })
-                  }}
-                />
-              }
-            />
           </div>
         </div>
       </div>
@@ -5501,50 +5401,69 @@ function ReviewScreen({
    * 失败一律静默：`buildStructuredAnswer` 内部还有 chunks/words 拼装兜底
    * （实测覆盖 94% 的成分），拿不到 ai 只是少数长短语退化成语法说明。
    *
-   * `zhPending`：请求在途标记。**为什么需要它** —— 请求回来前，缺翻译的成分
-   * 会先走 chunks/words 逐词拼装的兜底（「提前·的·时间」这种），请求回来又被
-   * 换成 LLM 的正式翻译（「提前」）。用户看到的就是「先一段文本、马上变成
-   * 另一段」，还以为是两种翻译都对。所以在途期间把兜底按住（hideGuesses），
-   * 那一格先空着，等正式翻译一次到位 —— 空着是「还没出」，换字是「刚才那句
-   * 是错的」，后者伤信任。
+   * 「先一段文本、马上变成另一段」的修复（2026-10-26 第二版）：
+   * 缺翻译的成分在请求回来前会走 chunks/words 逐词拼装兜底（「提前·的·时间」
+   * 这种），请求回来又被换成 LLM 的正式翻译（「提前」）—— 读起来像两种翻译
+   * 都对，伤信任。修复是**在途期间按住兜底**（hideGuesses），那一格先空着，
+   * 等正式翻译一次到位 —— 空着是「还没出」，换字是「刚才那句是错的」。
    *
-   * finally 里必须清：请求失败（.catch 吞掉）时若不清，兜底永远不亮，
-   * 那些成分就一直空着 —— 晚一点出也比永远不出强。
+   * 第一版用 post-paint 的 effect 置 pending 标记，但**首帧渲染发生在 effect
+   * 之前**，猜测仍然闪一帧（这正是用户复测仍见「两种翻译」的原因）；第二版把
+   * 「要不要按住」改成**渲染期派生**：本句需要请求 且 这句还没结算过结果 ⇒
+   * 按住 —— 首帧就正确，不依赖任何 effect 时序。
+   *
+   * `{sid, zh}` 记「这份结果属于哪句」：换句后的首帧里，旧句子的结果一律视为
+   * null（既不会把上一句的翻译串到这一句，也照常按住），等新句子的请求结算。
+   *
+   * 结算时**必须**写一个终态：拿到了放 got；没拿到（接口失败/空结果）放 {}。
+   * {} 让 hideGuesses 变回 false、兜底照常显示 —— 请求失败时宁可晚一点出
+   * 猜测，也不能让那些成分永远空着。
    */
-  const [aiStructureZh, setAiStructureZh] = useState<Record<string, string> | null>(null)
-  const [zhPending, setZhPending] = useState(false)
+  const [aiZhState, setAiZhState] = useState<{
+    sid: string | null
+    zh: Record<string, string> | null
+  }>({ sid: null, zh: null })
   const structureSid = sentence?.id ?? null
+  // 渲染期派生（不是 state）：旧句子的结果对新句一律视为 null，杜绝串句
+  const aiStructureZh = aiZhState.sid === structureSid ? aiZhState.zh : null
+  const structureRaw = sentence?.sentenceStructure
+  const needsAiFetch =
+    !!structureSid &&
+    structurePreferred &&
+    Array.isArray(structureRaw) &&
+    structureRaw.length > 0 &&
+    !structureRaw.every((c) => (c.translation ?? "").trim() !== "")
+  // 首帧即生效：需要请求且还没结算 → 按住猜测兜底（空着等正式翻译一次到位）
+  const hideGuesses = needsAiFetch && aiStructureZh === null
+
   useEffect(() => {
-    setAiStructureZh(null)
-    setZhPending(false)
-    if (!structureSid) return
-    // 用户把这一句切回了单词视图 → 结构根本不渲染，别为一个看不见的视图花模型钱
-    if (!structurePreferred) return
-    const raw = sentence?.sentenceStructure
-    if (!Array.isArray(raw) || raw.length === 0) return
-    // 每个成分都已有翻译 → 不用请求
-    if (raw.every((c) => (c.translation ?? "").trim() !== "")) return
+    if (!structureSid || !needsAiFetch) return
+    // 这句已结算（拿到结果或确认没有）→ 不再请求；切视图回来也不重发
+    if (aiZhState.sid === structureSid && aiZhState.zh !== null) return
     let alive = true
-    setZhPending(true)
-    fetch(`/api/sentences/${structureSid}/structure-translations`, { method: "POST" })
+    const sid = structureSid
+    fetch(`/api/sentences/${sid}/structure-translations`, { method: "POST" })
       .then((r) => (r.ok ? r.json() : null))
       .then((j: { translations?: Record<string, string> } | null) => {
+        // 卸载后不 setState：换句后旧请求的收尾不该碰到新句子的状态
+        if (!alive) return
         const got = j?.translations
-        if (alive && got && Object.keys(got).length > 0) setAiStructureZh(got)
+        setAiZhState({
+          sid,
+          zh: got && Object.keys(got).length > 0 ? got : {},
+        })
       })
-      .catch(() => {})
-      .finally(() => {
-        // 卸载后不 setState：换句后这个 effect 会重跑，旧请求的收尾不该碰到新句子的状态
-        if (alive) setZhPending(false)
+      .catch(() => {
+        if (alive) setAiZhState({ sid, zh: {} })
       })
     return () => {
       alive = false
     }
-    // `sentence?.sentenceStructure` 是这句数据的稳定引用，换句才变
-  }, [structureSid, sentence?.sentenceStructure, structurePreferred])
+    // needsAiFetch 已覆盖 sentenceStructure / structurePreferred 的变化
+  }, [structureSid, needsAiFetch, aiZhState])
 
   const structure = useDeferredValue(
-    buildStructuredAnswer(sentence, "us", false, aiStructureZh, { hideGuesses: zhPending }),
+    buildStructuredAnswer(sentence, "us", false, aiStructureZh, { hideGuesses }),
   )
   const hasStructureData = structure.structured
   /** 真正的显示判据：有结构数据 **且** 用户没把这一句切回单词视图。 */

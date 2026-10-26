@@ -169,40 +169,25 @@ describe("免费档：抬头分母是全量句数，完成路径全部收敛到�
   })
 })
 
-describe("快捷键提示：默认不显示，按住 ⌘/Ctrl 才滑出", () => {
+describe("快捷键提示条已移除（2026-10-26 用户要求），底部按钮 title 是唯一提示", () => {
   const code = stripComments(read())
 
-  it("`.active` 必须同时满足「开关开 + 没在录制 + 按住修饰键」", () => {
-    // 用户反馈：「上方正中央显示的快捷键，不要默认显示，改成原来的逻辑」——
-    // 原来就是按住 ⌘/Ctrl 才从顶部滑出（CSS 的 top:-120px → .active{top:0} 就是为它写的）。
-    expect(code).toMatch(
-      /shortcutOverlayEnabled && !shortcutModalOpen && shortcutModifierHeld \? " active" : ""/,
-    )
+  it("按住 ⌘/Ctrl 滑出提示条的整条链路已删干净", () => {
+    // 用户要求取消：底栏每个按钮本就带快捷键 title，顶部提示条是重复信息。
+    // 连设置项一起撤 —— 留着一个什么都不控的「快捷键提示」开关只会让人困惑。
+    expect(code).not.toContain("shortcutOverlayEnabled")
+    expect(code).not.toContain("shortcutModifierHeld")
+    expect(code).not.toContain("shortcut-overlay-bar")
+    expect(code).not.toContain("loadShortcutOverlay")
+    expect(code).not.toContain("saveShortcutOverlay")
   })
 
-  it("按住置位、松手复位，并且 blur 兜底", () => {
-    expect(code).toContain('key === "Meta" || key === "Control"')
-    expect(code).toMatch(/const onBlur = \(\) => setShortcutModifierHeld\(false\)/)
-    expect(code).toContain('window.addEventListener("blur", onBlur)')
-  })
-
-  it("设置里关掉后连按住也不出现（清态放在事件处理器里，不在 effect 里 setState）", () => {
-    // `set-state-in-effect` 规则会拦同步 setState，所以复位写在 onChange 里
-    expect(code).toMatch(/if \(!shortcutOverlayEnabled\) return/)
-    expect(code).toMatch(/if \(!next\) setShortcutModifierHeld\(false\)/)
-  })
-
-  it("底部五个按钮悬停都能看到快捷键，且从 shortcuts 配置推导", () => {
+  it("底部五个按钮悬停都能看到快捷键，且从 shortcuts 配置推导（提示的唯一出处）", () => {
     // 写死常量会在用户改键后自相矛盾（提示写着 ⌘+A、按 ⌘+A 没反应）
     expect(code).toContain('title={`上一句（${shortcutText("prevSent")}）`}')
     expect(code).toContain('title={`播放语音（${shortcutText("play")}）`}')
     expect(code).toContain("title={`显示答案（${answerShortcutKbd}）`}")
     expect(code).toContain('title={`收藏句子（${shortcutText("favorite")}）`}')
     expect(code).toContain('title={`下一句（${shortcutText("nextSent")}）`}')
-  })
-
-  it("设置项文案说明是「按住」而不是「常驻」", () => {
-    expect(code).toContain("按住 ⌘（Windows / Linux 为 Ctrl）时在页面顶部滑出快捷键提示")
-    expect(code).not.toContain("在页面顶部常驻显示快捷键提示浮层")
   })
 })

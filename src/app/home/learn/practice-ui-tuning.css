@@ -24,7 +24,6 @@
    否则内容/浮层会钻到岛下面）：
      · .cyber-main padding-top
      · .answer-reveal-panel top（带 !important 的旧规则，这里也要 !important）
-     · .shortcut-overlay-bar.active top
    ══════════════════════════════════════════════════════════════════════════ */
 
 /* ── 1a. 顶栏：从单行改成三层（列方向，progress/meta 各占一整行） ─────────── */
@@ -399,10 +398,6 @@
     top: 106px !important;
 }
 
-.practice-shell .shortcut-overlay-bar.active {
-    top: 106px;
-}
-
 /* ── 窄屏收敛（≤720：收起键位提示，只留文字；顶栏压紧） ───────────────────── */
 @media (max-width: 720px) {
     .practice-shell .cyber-header {
@@ -469,10 +464,6 @@
 
     .practice-shell .answer-reveal-panel {
         top: 100px !important;
-    }
-
-    .practice-shell .shortcut-overlay-bar.active {
-        top: 100px;
     }
 }
 
@@ -670,10 +661,6 @@
 
     .practice-shell .answer-reveal-panel {
         top: 96px !important;
-    }
-
-    .practice-shell .shortcut-overlay-bar.active {
-        top: 96px;
     }
 }
 
