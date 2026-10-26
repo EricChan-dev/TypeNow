@@ -290,7 +290,7 @@ async function handleEvent(event: Record<string, string>): Promise<void> {
 
     if (sceneStr) {
       console.log("[OA Event] Subscribe with scene:", sceneStr)
-      await processSceneLogin(openid, sceneStr)
+      await processSceneLogin(openid, sceneStr, "subscribe")
     } else {
       console.log("[OA Event] Subscribe without scene")
       // 直接关注（非扫码登录）走欢迎语。文案见 lib/wechat-oa-reply：
@@ -302,11 +302,20 @@ async function handleEvent(event: Record<string, string>): Promise<void> {
   // Handle SCAN event (user already subscribed, scans QR code)
   if (eventType === "SCAN" && eventKey) {
     console.log("[OA Event] SCAN with scene:", eventKey)
-    await processSceneLogin(openid, eventKey)
+    await processSceneLogin(openid, eventKey, "scan")
   }
 }
 
-async function processSceneLogin(openid: string, sceneStr: string): Promise<void> {
+/**
+ * `kind` 区分用户是「刚关注公众号」（subscribe，EventKey 带 qrscene_ 前缀）还是
+ * 「已关注、直接扫码」（SCAN）。两者在扫码链路里是完全不同的入口：前者是新人，
+ * 后者多为回访，混在一起就看不出新人是卡在哪一步了。
+ */
+async function processSceneLogin(
+  openid: string,
+  sceneStr: string,
+  kind: "subscribe" | "scan",
+): Promise<void> {
   try {
     // Get user info from WeChat OA
     const oaUser = await getOAUserInfo(openid)
@@ -316,6 +325,20 @@ async function processSceneLogin(openid: string, sceneStr: string): Promise<void
     }
 
     if (!db) {
+      // 扫码事件：这条数**只有服务端能写**（请求来自微信服务器，没有浏览器的
+      // visitor_id，与匿名访客身份对不上）。它回答的是复盘时最卡人的那个问题：
+      // 「用户说扫了码，公众号到底收到没有？」此前只能翻服务器日志猜。
+      await recordServerEvent({
+        event: "qr_scan_received",
+        userId: null,
+        properties: {
+          kind,
+          isNewUser: null,
+          scene: oaUser.subscribe_scene ?? null,
+          qrScene: sceneStr,
+        },
+        pageUrl: "/login",
+      })
       storeSceneLogin(sceneStr, {
         openid,
         unionid: oaUser.unionid,
@@ -360,6 +383,21 @@ async function processSceneLogin(openid: string, sceneStr: string): Promise<void
         nickname: oaUser.nickname,
         avatar: oaUser.headimgurl,
         createdAt: Date.now(),
+      })
+
+      // 扫码事件：这条数**只有服务端能写**（请求来自微信服务器，没有浏览器的
+      // visitor_id，与匿名访客身份对不上）。它回答的是复盘时最卡人的那个问题：
+      // 「用户说扫了码，公众号到底收到没有？」此前只能翻服务器日志猜。
+      await recordServerEvent({
+        event: "qr_scan_received",
+        userId: user.id,
+        properties: {
+          kind,
+          isNewUser: false,
+          scene: oaUser.subscribe_scene ?? null,
+          qrScene: sceneStr,
+        },
+        pageUrl: "/login",
       })
 
       // Send message: returning user
@@ -419,6 +457,21 @@ async function processSceneLogin(openid: string, sceneStr: string): Promise<void
         const { awardInviteRegister } = await import("@/lib/auth/invite")
         await awardInviteRegister(referredBy, id).catch(() => null)
       }
+
+      // 扫码事件：这条数**只有服务端能写**（请求来自微信服务器，没有浏览器的
+      // visitor_id，与匿名访客身份对不上）。它回答的是复盘时最卡人的那个问题：
+      // 「用户说扫了码，公众号到底收到没有？」此前只能翻服务器日志猜。
+      await recordServerEvent({
+        event: "qr_scan_received",
+        userId: id,
+        properties: {
+          kind,
+          isNewUser: true,
+          scene: oaUser.subscribe_scene ?? null,
+          qrScene: sceneStr,
+        },
+        pageUrl: "/login",
+      })
 
       storeSceneLogin(sceneStr, {
         openid,

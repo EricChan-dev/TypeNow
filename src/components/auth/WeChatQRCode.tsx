@@ -3,6 +3,7 @@
 import { useEffect, useState, useCallback, useRef } from "react"
 import { RefreshCw, Loader2, Smartphone, CheckCircle2 } from "lucide-react"
 import { isWechatBrowser, isMobile } from "@/lib/device"
+import { track } from "@/lib/analytics"
 
 interface Props {
   /**
@@ -57,6 +58,21 @@ export function WeChatQRCode({ active = true, onNeedsBind }: Props) {
     onNeedsBindRef.current = onNeedsBind
   }, [onNeedsBind])
 
+  /**
+   * 过期只在**每张码**上打一次点。
+   *
+   * 两个触发源会同时命中同一张码：前端计时器（expiresIn + 2）到点，以及轮询里
+   * 服务端回 no_scene。若不按码去重，同一张过期码会写两条 qr_expired，把
+   * "扫码转化率"的分母和分子一起夸大。每次 fetchQrCode 重置。
+   */
+  const expiredTrackedRef = useRef(false)
+
+  const trackExpired = useCallback((reason: "expired" | "no_scene") => {
+    if (expiredTrackedRef.current) return
+    expiredTrackedRef.current = true
+    track("qr_expired", { reason })
+  }, [])
+
   const stopPolling = useCallback(() => {
     if (pollingRef.current) {
       clearInterval(pollingRef.current)
@@ -102,6 +118,9 @@ export function WeChatQRCode({ active = true, onNeedsBind }: Props) {
           // Scene cookie missing — show error instead of auto-refresh
           setError("二维码已过期，请刷新重试")
           setExpired(true)
+          // no_scene 与计时器到点不同：服务端都不认识这张码了。单独记为
+          // reason=no_scene，故障排查时这一半才是有嫌疑的部分。
+          trackExpired("no_scene")
         }
       } catch {
         // Network error — try again next interval
@@ -139,6 +158,10 @@ export function WeChatQRCode({ active = true, onNeedsBind }: Props) {
       setDevScene(null)
       setQrImageUrl(data.qrImageUrl)
       setExpiresIn(data.expiresIn || 30)
+      // 每拿到一张新码就重置过期去重标记，并上报一次展示 —— qr_shown 是
+      // 扫码链路的底数（不是页面浏览）：与 qr_scan_received 比就是"码有没有被扫"。
+      expiredTrackedRef.current = false
+      track("qr_shown", { expiresIn: data.expiresIn || 30 })
 
       startPolling()
     } catch {
@@ -155,10 +178,11 @@ export function WeChatQRCode({ active = true, onNeedsBind }: Props) {
       if (mountedRef.current) {
         stopPolling()
         setExpired(true)
+        trackExpired("expired")
       }
     }, (expiresIn + 2) * 1000)
     return () => clearTimeout(refreshTimer)
-  }, [expiresIn, devMode, qrImageUrl, stopPolling])
+  }, [expiresIn, devMode, qrImageUrl, stopPolling, trackExpired])
 
   /**
    * 微信内置浏览器 + 手机：直接走公众号 OAuth（不用扫码）。

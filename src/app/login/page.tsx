@@ -7,8 +7,6 @@ import { LoginBanner } from "@/components/auth/LoginBanner"
 import { LoginSupportLinks } from "@/components/auth/LoginSupportLinks"
 import { BRAND, brandLockupWithEn } from "@/lib/brand"
 import { getUser } from "@/app/actions/auth"
-import { isDevBypassSession } from "@/lib/auth/session"
-import { needsPhoneBinding } from "@/lib/phone-gate"
 
 /**
  * 登录页。
@@ -24,7 +22,12 @@ import { needsPhoneBinding } from "@/lib/phone-gate"
  * 左栏轮播在 LoginBanner 里（客户端组件，3s 自动切换）。
  */
 /**
- * 会话探测：返回「是否为可正常使用的已登录会话」（已登录且不需要绑手机号）。
+ * 会话探测：是否已登录（**不**再看手机号 —— 2026-10-26 绑定改软引导）。
+ *
+ * 原先这里会问 phone-gate 的绑定判定：未绑手机号的已登录用户留在登录页。后果在生产
+ * 数据里看得很清楚 —— 用户已经登录了（扫码那步建了会话），却还看到一张
+ * 手机号+验证码表单，于是顺手又"注册"了一遍，一次扫码产出两个账号。
+ * 现在只要登录了就送 /home，绑定由进站后的软弹窗承接。
  *
  * 注意这里**不能直接调 redirect()**：redirect 靠抛 NEXT_REDIRECT 实现跳转，
  * 一旦被本函数的 try/catch 吞掉，跳转就会静默失效（首轮探针实测踩过：
@@ -32,10 +35,7 @@ import { needsPhoneBinding } from "@/lib/phone-gate"
  */
 async function hasUsableSession(): Promise<boolean> {
   try {
-    const user = await getUser()
-    if (!user) return false
-    const mustBind = needsPhoneBinding({ phone: user.phone, devBypass: await isDevBypassSession() })
-    return !mustBind
+    return !!(await getUser())
   } catch {
     // 会话探测失败（如 DB 不可用）：按未登录处理，正常渲染登录页。
     return false
@@ -68,8 +68,9 @@ export default async function LoginPage({
   // 触屏只有验证码一条路；桌面默认微信扫码（一扫即登录）。绑定流由 LoginForm
   // 内部强制 phone，不在这里分叉。
   const initialTab = touchOnly ? "phone" : "wechat"
-  // ?bind=1 是「已登录但未绑手机号」的绑定流（home/layout.tsx 会把这类用户送到
-  // /login?bind=1，见 lib/phone-gate）——放行渲染，否则两边互相弹成死循环。
+  // ?bind=1 是**遗留**的绑定流入口（2026-10-26 之前，回调与 /home 的门禁会把
+  // 未绑手机号的用户送到这里；现在绑定改成软引导，正常路径不再产生这个参数，
+  // 但早年分发出去的链接还带着它）。仍然放行渲染，给这些链接一个能用的落点。
   if (bind !== "1" && (await hasUsableSession())) redirect("/home")
   return (
     <div className="login-ref">

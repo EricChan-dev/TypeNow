@@ -194,6 +194,36 @@ export async function notifyCommissionSettled(
   )
 }
 
+/**
+ * 反馈「已受理」的模板变量。
+ *
+ * ⚠️ **不要传 `const5` / `const1`**：这两个字段在公众号模板里是**常量类型**
+ * （正文写死为「受理结果:{{const5.DATA}}」「处理结果:{{const1.DATA}}」，取值在
+ * 申请模板时就定好了）。发送时再带 `const5: { value: "已受理" }`，微信会判
+ * `data.const5.value invalid` 并整条拒发 —— 2026-10-26 线上 47003 事故就是它。
+ * 常量交给模板自己渲染，这里只传需要逐条变化的变量字段。
+ */
+export function buildFeedbackAcceptedData(
+  product: string,
+  at: Date = new Date(),
+): Record<string, string> {
+  return {
+    thing4: thing(product),
+    time8: templateTime(at),
+  }
+}
+
+/** 反馈「处理结果」的模板变量。同样不含 const 字段，原因见上。 */
+export function buildFeedbackResolvedData(
+  product: string,
+  at: Date = new Date(),
+): Record<string, string> {
+  return {
+    time6: templateTime(at),
+    thing9: thing(product),
+  }
+}
+
 /** 反馈已受理（提交成功即发）。 */
 export async function notifyFeedbackAccepted(
   userId: string,
@@ -203,11 +233,7 @@ export async function notifyFeedbackAccepted(
   await send(
     userId,
     OA_TEMPLATE.feedbackAccepted,
-    {
-      thing4: thing(product),
-      time8: templateTime(at),
-      const5: "已受理",
-    },
+    buildFeedbackAcceptedData(product, at),
     `${siteUrl()}/home`,
     "反馈已受理",
   )
@@ -222,11 +248,7 @@ export async function notifyFeedbackResolved(
   await send(
     userId,
     OA_TEMPLATE.feedbackResolved,
-    {
-      time6: templateTime(at),
-      thing9: thing(product),
-      const1: "已处理",
-    },
+    buildFeedbackResolvedData(product, at),
     `${siteUrl()}/home`,
     "反馈处理结果",
   )

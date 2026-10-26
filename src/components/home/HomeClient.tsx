@@ -653,6 +653,9 @@ function WeChatLoginBanner() {
       url.searchParams.delete("login_success")
       url.searchParams.delete("new_user")
       url.searchParams.delete("follow_oa")
+      // bind_prompt 由 BindPromptGate 自己消费并清掉；这里兜一次底，
+      // 避免用户在引导弹窗出现前就刷新导致参数一直挂在 URL 上。
+      url.searchParams.delete("bind_prompt")
       window.history.replaceState({}, "", url.toString())
     }
   }, [searchParams])
@@ -665,10 +668,13 @@ function WeChatLoginBanner() {
     return <FollowOABanner />
   }
 
-  // 这里原本还挂了两个入口：PhoneBindBanner（"建议绑定手机号"，已删——能走到
-  // 这里的微信用户一定已绑好手机，再劝纯属噪音）和 WelcomeTrialModal（新用户
-  // 弹窗领体验会员，2026-10-21 按用户要求删掉：领取引导改由顶部 TrialPromoBanner
-  // 全站常驻承接，不再用弹窗打断）。
+  // 这里原本还挂了两个入口：PhoneBindBanner（"建议绑定手机号"，已删）和
+  // WelcomeTrialModal（新用户弹窗领体验会员，2026-10-21 按用户要求删掉：领取引导
+  // 改由顶部 TrialPromoBanner 全站常驻承接，不再用弹窗打断）。
+  //
+  // 2026-10-26 起绑定改为软引导，未绑手机号的用户也会正常走到这里 ——
+  // 进站那一次的引导由 layout 挂的 BindPromptGate 承接（只弹一次、可跳过），
+  // 这里不放常驻横幅：想补绑的人随时能从 /home/settings 的「账号安全」进。
   return null
 }
 

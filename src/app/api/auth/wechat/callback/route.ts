@@ -13,7 +13,7 @@ import { detectSelfReferral } from "@/lib/referral-guard"
 import { requestSignupContext, signupFields } from "@/lib/signup-source"
 import { FIRST_TOUCH_COOKIE, parseFirstTouch } from "@/lib/first-touch"
 import { recordServerEvent, visitorIdFromRequest } from "@/lib/analytics-server"
-import { needsPhoneBinding, loginBindPath } from "@/lib/phone-gate"
+import { needsPhoneBinding } from "@/lib/phone-gate"
 import {
   exchangeCodeForAccessToken,
   getUserInfo,
@@ -254,6 +254,16 @@ async function upsertWeChatUser(
 
   await createSession(user.id)
 
+  // 微信登录成功的事件（服务端写，理由见 oa-check 里同一处注释：
+  // 前端 trackLoginSuccess 只在手机号登录里调用，微信这条路此前一条都没有）。
+  await recordServerEvent({
+    event: "login_success",
+    userId: user.id,
+    properties: { method: "wechat", channel: "wechat_oauth", isNewUser },
+    pageUrl: "/login",
+    visitorId: visitorIdFromRequest(request),
+  })
+
   const homeUrl = new URL("/home", siteOrigin(request))
   homeUrl.searchParams.set("login_success", "wechat")
   if (isNewUser) {
@@ -263,18 +273,21 @@ async function upsertWeChatUser(
     homeUrl.searchParams.set("follow_oa", "0")
   }
 
-  // 微信账号没绑手机号 → 不在 /home 上盖弹窗，直接送去登录页完成绑定
-  // （用户 m03647：要的是"登录校验"，不是全局弹窗）。
-  //
-  // 放在**建号/登录之后、进站之前**是这套设计的要害：此时微信壳账号还没有任何
-  // 练习数据，撞号时只需把 openid 转到手机号账号上，不必做数据合并 —— 系统没有
-  // 那个能力（22 张表按 user_id 挂载，其中 8 个唯一约束会冲突）。见 lib/phone-gate。
-  //
-  // 回跳目标带上完整 query，绑完仍能看到「微信登录成功」与新人引导。
+  /**
+   * 没绑手机号 → 直接进站，用**弹窗软引导**（2026-10-26 改）。
+   *
+   * 这里原先会把用户送去 `/login?bind=1`（硬拦截），结果是扫码/授权成功之后
+   * 人被丢回登录页：既没有"登录成功"的确定感，又在新页面上看到一张手机号表单。
+   * 生产数据里，扫码用户就是在这一步停下来，然后**用手机号重新注册了一个号**
+   * —— 一次扫码产出两个账号。
+   *
+   * 现在：进站正常用，/home 上的 BindPromptGate 弹一次可以「暂不绑定」的引导。
+   *
+   * 注意 `bind_prompt=1` 只是**提示语**，不是准入条件：即便这个参数丢了，
+   * BindPromptGate 也会按「已登录且没有手机号」自己判断要不要弹。
+   */
   if (needsPhoneBinding({ phone: user.phone })) {
-    return NextResponse.redirect(
-      new URL(loginBindPath(homeUrl.pathname + homeUrl.search), siteOrigin(request)),
-    )
+    homeUrl.searchParams.set("bind_prompt", "1")
   }
 
   return NextResponse.redirect(homeUrl)
@@ -359,9 +372,9 @@ async function handleDevLogin(request: NextRequest): Promise<NextResponse> {
   const homeUrl = new URL("/home", siteOrigin(request))
 
   // 开发态一律发**旁路 cookie**（dev:<userId>），不走 createSession 发真会话。
-  // /home 的 layout 用 needsPhoneBinding 拦人，只在 isDevBypassSession() 为真时放行，
-  // 而它认的是 cookie 的 `dev:` 前缀。开发态账号不保证有手机号（dev_qrcode_login、
-  // dev_oa_user 都没有），发真会话就会「登录成功却被弹回 /login?bind=1」。
+  // /home 的软引导判定只在 isDevBypassSession() 为真时跳过绑定提示，而它认的是
+  // cookie 的 `dev:` 前缀。开发态账号不保证有手机号（dev_qrcode_login、
+  // dev_oa_user 都没有），发真会话就会每次进站都挨一遍绑定引导弹窗。
   const withDevSession = (res: NextResponse, userId: string) => {
     res.cookies.set(COOKIE_NAME, `${DEV_SESSION_PREFIX}${userId}`, {
       httpOnly: true,

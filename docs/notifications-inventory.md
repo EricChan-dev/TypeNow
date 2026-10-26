@@ -60,8 +60,8 @@
 | 提现成功通知 | `WECHAT_OA_TEMPLATE_WITHDRAW_PAID` | `j6sGztv7HT5lTTA_1aHwe2O9tVXwKNviSbROvS_FfEg` | `amount1` 金额 / `time7` 到账时间 / `character_string5` 单号 / `thing8` 事由 | `/home/partner` |
 | 提现审核通知（待确认） | `WECHAT_OA_TEMPLATE_WITHDRAW_CONFIRM` | `YZ0KYLLZFIUU1AEGGZNw3cO5go-4qJjKuFbtRoADeZw` | `character_string2` 单号 / `amount6` 金额 | `/home/partner?confirm=1`（自动拉起确认页） |
 | 提现失败提醒 | `WECHAT_OA_TEMPLATE_WITHDRAW_FAILED` | `kELxETi_2zhR5PGinL9VxI0Wd5LL4YG_KkC_XbUFSeY` | `time2` / `amount4` 金额 / `character_string5` 单号 / `time6` | `/home/partner` |
-| 反馈已受理 | `WECHAT_OA_TEMPLATE_FEEDBACK_ACCEPTED` | `x8Koj1_R7DePrqYdmilWuFZvRrA1sKDmQHN5YE8X-UM` | `thing4` 商品 / `time8` 反馈时间 / `const5` 「已受理」 | `/home` |
-| 反馈处理结果 | `WECHAT_OA_TEMPLATE_FEEDBACK_RESOLVED` | `JxDRdu9AIdzqYGQSQIw4ZUdb7V8gMyw3Rqm57qXL6Iw` | `time6` / `thing9` 产品 / `const1` 「已处理」 | `/home` |
+| 反馈已受理 | `WECHAT_OA_TEMPLATE_FEEDBACK_ACCEPTED` | `x8Koj1_R7DePrqYdmilWuFZvRrA1sKDmQHN5YE8X-UM` | `thing4` 商品 / `time8` 反馈时间（「受理结果」是模板常量 `const5`，**不要传值**，传了会 47003） | `/home` |
+| 反馈处理结果 | `WECHAT_OA_TEMPLATE_FEEDBACK_RESOLVED` | `JxDRdu9AIdzqYGQSQIw4ZUdb7V8gMyw3Rqm57qXL6Iw` | `time6` / `thing9` 产品（「处理结果」是模板常量 `const1`，**不要传值**，传了会 47003） | `/home` |
 
 发送前提：`users.wechat_openid_appid` 必须等于 `WECHAT_OA_APP_ID`。
 跨 appid 发必然 40003/43004，所以 `getOAOpenid()` 会先比对，不一致直接跳过、不报错。

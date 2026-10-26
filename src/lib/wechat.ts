@@ -1,4 +1,5 @@
 import crypto from "crypto"
+import { OA_SCENE_TTL_MS } from "@/lib/oa-qr"
 
 export type WechatFlowType = "open" | "oa"
 
@@ -510,8 +511,11 @@ const sceneStore = new Map<string, SceneData>()
 
 // NOTE: sceneStore is in-memory — server restart or multi-instance deployment will
 // lose pending login scenes. Replace with Redis if scaling horizontally.
-// Clean expired scenes every 5 minutes
-const SCENE_TTL_MS = 120_000 // 2 min — longer than QR expiry to allow network delays
+//
+// TTL 与二维码有效期同源（lib/oa-qr）：码活 5 分钟，scene 就必须活得更久。
+// 两处各自写死会造出「码还能扫、扫完没反应」——公众号侧照常推事件，
+// 浏览器却早停轮询了，日志里一个错误都没有（2026-10-26 复盘踩过）。
+const SCENE_TTL_MS = OA_SCENE_TTL_MS
 setInterval(() => {
   const now = Date.now()
   for (const [key, val] of sceneStore) {

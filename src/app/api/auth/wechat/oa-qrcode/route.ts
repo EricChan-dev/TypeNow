@@ -1,6 +1,7 @@
 import crypto from "crypto"
 import { NextRequest, NextResponse } from "next/server"
 import { bindScenePoller, createOAQrCode, isWeChatOAConfigured, WechatApiError } from "@/lib/wechat"
+import { OA_QR_EXPIRE_SECONDS } from "@/lib/oa-qr"
 import { checkRateLimit, getClientIP } from "@/lib/rate-limit"
 
 /** 轮询凭据的 cookie 名（与 scene 分离，见下方说明）。 */
@@ -78,7 +79,7 @@ export async function GET(request: NextRequest) {
       devMode: true,
       scene: devScene,
       qrImageUrl: null,
-      expiresIn: 30,
+      expiresIn: OA_QR_EXPIRE_SECONDS,
     })
     const base = {
       httpOnly: true,
@@ -96,7 +97,7 @@ export async function GET(request: NextRequest) {
   bindScenePoller(scene, pollerToken)
 
   try {
-    const qr = await createOAQrCode(scene, 30)
+    const qr = await createOAQrCode(scene, OA_QR_EXPIRE_SECONDS)
     // **不**把 scene 放进响应体：那是换取会话的秘密之一，回显等于把二维码
     // 内容抄给任何能调本接口的人（改造前就是明文返回的）。前端生产路径只用
     // qrImageUrl，不需要它。

@@ -5,10 +5,11 @@ import { useRouter, useSearchParams } from "next/navigation"
 import Link from "next/link"
 import { Check, Loader2 } from "lucide-react"
 import { toast } from "sonner"
-import { trackLoginSuccess } from "@/lib/analytics"
+import { track, trackLoginSuccess } from "@/lib/analytics"
 import { signOutAction } from "@/app/actions/auth"
 import QRCode from "qrcode"
 import { WeChatQRCode } from "@/components/auth/WeChatQRCode"
+import { WeChatBindModal } from "@/components/auth/WeChatBindModal"
 import { ContactModal } from "@/components/auth/ContactModal"
 import SmsSlider from "@/components/auth/SmsSlider"
 
@@ -127,8 +128,11 @@ export function LoginForm({
    *
    * 用 state 而不是只读 searchParams，就是因为第二条路径 URL 上并没有 bind。
    * 初值从 URL 取，保证服务端跳转这一路首帧就已是绑定模式（不会闪一下微信 tab）。
+   *
+   * 2026-10-26：扫码不再进入 bindMode（改弹窗，见 onNeedsBind），setter 已删；
+   * bindMode 只剩 /login?bind=1 遗留链接这一条入口，因此只读。
    */
-  const [bindMode, setBindMode] = useState(
+  const [bindMode] = useState(
     () => searchParams.get("bind") === "1",
   )
 
@@ -184,18 +188,20 @@ export function LoginForm({
       : "/home"
 
   /**
-   * 绑定成功后要去的地址。
+   * 绑定成功后要去的地址（**遗留** `/login?bind=1` 流）。
    *
-   * 优先级：本页扫码（onNeedsBind 给的那个 /home?...，带 login_success 与新人引导）
-   * > URL 上的 ?next=（服务端跳转时把原本要去的地址带了过来）> redirect > /home。
+   * 优先级：URL 上的 ?next=（服务端跳转时把原本要去的地址带了过来）> redirect > /home。
+   * 扫码那一路已经不走 bindMode 了（改成弹窗，见 bindModalNext），这里只剩
+   * 遗留链接会用到。
    *
    * `next` 与 `redirect` 同样来自 query string、同样必须做站内校验，理由见上面。
    */
-  const [bindNext, setBindNext] = useState<string | null>(null)
+  const [bindModalOpen, setBindModalOpen] = useState(false)
+  const [bindModalNext, setBindModalNext] = useState<string | null>(null)
   const rawNext = searchParams.get("next")
   const nextFromUrl =
     rawNext && rawNext.startsWith("/") && !rawNext.startsWith("//") ? rawNext : null
-  const afterBind = bindNext ?? nextFromUrl ?? redirectTo
+  const afterBind = nextFromUrl ?? redirectTo
 
   const isDevEnv = process.env.NODE_ENV === "development"
 
@@ -281,6 +287,7 @@ export function LoginForm({
       if (bindMode) {
         // switched=true：手机号原本就有账号，已把微信身份转过去并换了会话 ——
         // 用户接下来用的是那个"带历史记录"的账号，而不是刚才的空壳账号
+        track("bind_completed", { source: "login_page", switched: Boolean(data.switched) })
         toast.success(
           data.switched ? "已登录你的手机号账号，并把微信绑定到它上面" : "手机号绑定成功",
         )
@@ -341,8 +348,8 @@ export function LoginForm({
         </div>
       )}
 
-      {/* 绑定模式的说明。放在 tab 下方、表单上方 —— 用户是被服务端跳过来的
-          （或刚扫完码就地切过来），不解释一句会不知道自己为什么在填手机号。 */}
+      {/* 绑定模式的说明。放在 tab 下方、表单上方 —— 用户是被**遗留链接**带进来的
+          （/login?bind=1），不解释一句会不知道自己为什么在填手机号。 */}
       {bindMode && (
         <>
           <p className="support-tip" style={{ marginBottom: 8 }}>
@@ -365,6 +372,18 @@ export function LoginForm({
               }}
             >
               不是我的微信号？退出登录
+            </button>
+            {/* 软引导出口（2026-10-26）：绑定不再强制，直接进站也能用，
+                之后可在 /home/settings 的「账号安全」里补绑。 */}
+            <button
+              type="button"
+              onClick={() => {
+                track("bind_skipped", { source: "login_page" })
+                router.push(afterBind)
+                router.refresh()
+              }}
+            >
+              暂不绑定，直接进入
             </button>
           </p>
         </>
@@ -477,12 +496,15 @@ export function LoginForm({
           <WeChatQRCode
             active={shownTab === "wechat"}
             onNeedsBind={(next) => {
-              // 扫码成功但账号没绑手机号：就地切到验证码 tab 完成绑定，
-              // 不跳 /home —— 那边会把我们弹回 /login?bind=1，白绕一圈。
-              setBindNext(next)
-              setBindMode(true)
-              setActiveTab("phone")
-              toast.success("微信登录成功，请绑定手机号")
+              // 扫码成功但账号没绑手机号：就地弹绑定弹窗（2026-10-26 改）。
+              //
+              // 原先是切到验证码 tab（setBindMode(true)），用户刚看到「登录成功」
+              // 就被换成另一张表单，生产数据里他们直接用手机号重新注册了第二个号。
+              // 弹窗里写清楚「微信登录成功」，绑定/跳过都是明确的一步。
+              // next 是本来要去的 /home 地址（带 login_success 与新人引导），
+              // 弹窗里无论绑定还是跳过都落到它。
+              setBindModalNext(next)
+              setBindModalOpen(true)
             }}
           />
           <ConsentControl checked={consentOk} onToggle={() => setConsentOk((v) => !v)} />
@@ -491,6 +513,14 @@ export function LoginForm({
       </div>
 
       <ContactModal open={contactOpen} onClose={() => setContactOpen(false)} />
+
+      {/* 扫码成功后的绑定弹窗（软引导，可跳过）。next 是 oa-check 本来要跳的
+          /home 地址 —— 无论绑定还是跳过都落到它，「微信登录成功」的提示不丢。 */}
+      <WeChatBindModal
+        open={bindModalOpen}
+        onClose={() => setBindModalOpen(false)}
+        afterBindPath={bindModalNext ?? afterBind}
+      />
 
       {/* ── Dev Mode QR Login ── */}
       {isDevEnv && (

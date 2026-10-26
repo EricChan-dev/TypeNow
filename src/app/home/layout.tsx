@@ -20,11 +20,11 @@ import "./mobile-tuning.css"
 import { redirect } from "next/navigation"
 import { getUser, isDbConfigured } from "@/app/actions/auth"
 import { isDevBypassSession } from "@/lib/auth/session"
-import { needsPhoneBinding } from "@/lib/phone-gate"
 import { getActiveSubscription } from "@/lib/subscription"
 import { HomeShell } from "@/components/home/HomeShell"
 import { ExpiryWarningModal } from "@/components/home/ExpiryWarningModal"
 import { AvatarGate } from "@/components/home/AvatarGate"
+import { BindPromptGate } from "@/components/home/BindPromptGate"
 import { CHECK_IN_GOAL_DEFAULT, clampCheckInGoal } from "@/lib/coins"
 import { buildBootScript } from "@/lib/site-theme"
 
@@ -40,28 +40,21 @@ export default async function HomeLayout({
     redirect("/login")
   }
 
-  // 微信登录建号时拿不到手机号，而手机号是唯一能把"微信注册的号"和"手机号注册的号"
-  // 认成同一个人的凭据 —— 不强制绑定，同一个人就会有两个账号。
+  // 手机号绑定从「硬拦截」改成「软引导」（2026-10-26 用户决定）。
   //
-  // 拦的方式从「盖一层不可关闭的弹窗」改成了**送去 /login?bind=1 完成绑定**
-  // （用户 m03647：要的是"登录校验"，不是全局弹窗）。绑定本身复用登录页的
-  // 「验证码登录」tab —— 用户在那里本来就会输手机号 + 验证码，不必再学一套 UI。
+  // 原先这里会把没绑手机号的用户硬送回登录页的绑定表单（/login?bind=1）：微信扫码/授权登录
+  // 成功后，人被丢回登录页看又一张手机号表单 —— 生产数据里，两个扫码用户都是
+  // 在这一步停下来，改用手机号**重新注册**，一次扫码产出两个账号
+  // （9eec663a→6b07d5f7、d7447ecb→b19074cc）。
   //
-  // 这道服务端跳转是**兜底**：主路径由微信回调自己判定（见 api/auth/wechat/callback
-  // 与 api/auth/wechat/oa-check），正常情况下用户根本到不了 /home。留着它是因为
-  // 用户可以直接敲 /home 地址进来，只靠回调判定会漏。
+  // 现在绑定不再强制：未绑手机号的用户正常进站使用，需要绑定时由
+  // BindPromptGate 弹一次可跳过的引导（OAuth 回调带 ?bind_prompt=1 时触发；
+  // 扫码登录那一路在登录页就地弹窗，见 components/auth/WeChatBindModal）。
+  // 补绑入口永远在 /home/settings 的「账号安全」里。
   //
-  // 仍然拦在"进站之前"：这时微信壳账号还没有任何练习数据，撞号时只需把微信身份
-  // 转到手机号账号上，不必做数据合并（系统没有那个能力）。见 lib/phone-gate。
-  //
-  // 注意这里**不能**改成渲染弹窗：那样页面会把 /home 的内容也渲染进响应，
-  // 未绑定用户能顺手读到自己的学习数据。
-  const mustBindPhone =
-    !!user && needsPhoneBinding({ phone: user.phone, devBypass: await isDevBypassSession() })
-
-  if (mustBindPhone) {
-    redirect("/login?bind=1")
-  }
+  // dev 旁路会话（本地开发夹具）没有手机号，也不该被引导打断。
+  const devBypass = await isDevBypassSession()
+  const bindPromptNeeded = !!user && !user.phone && !devBypass
 
   let memberTier: "trial" | "monthly" | "yearly" | "partner" | "free" = "free"
   if (user) {
@@ -122,6 +115,9 @@ export default async function HomeLayout({
       {/* 首次登录（还没有头像）先强制选一个默认猫咪头像；选过/微信已带头像的不挂载。
           组件内部成功后 router.refresh()，服务端重取用户后此遮罩自然消失。 */}
       {serverUser && !serverUser.avatar && <AvatarGate />}
+      {/* 手机号绑定软引导（可跳过）。enabled 在服务端算好（已登录 && 没有手机号 &&
+          非 dev 旁路）；弹不弹还取决于 URL 上有没有 bind_prompt=1（见 BindPromptGate）。 */}
+      <BindPromptGate enabled={bindPromptNeeded} />
     </>
   )
 }

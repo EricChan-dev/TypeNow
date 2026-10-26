@@ -18,6 +18,16 @@ export const ALLOWED_EVENTS = [
   // 账号
   "login_success",
   "register_success",
+  // 微信扫码登录链路（2026-10-26 补）。加这六个的直接原因：复盘「扫码后不登录」时
+  // 发现整条链路一个数都没有 —— 二维码有没有展示、多少码在人扫之前就过期、
+  // 公众号到底有没有收到扫码事件、登录成功一条都没写（trackLoginSuccess 只在
+  // 手机号登录里调用）。没有这几个数，放宽时效和改绑定体验都说不清有没有变好。
+  "qr_shown",
+  "qr_expired",
+  "qr_scan_received",
+  "bind_prompt_shown",
+  "bind_skipped",
+  "bind_completed",
   // 学习
   "course_open",
   "lesson_start",
@@ -116,6 +126,50 @@ export const EVENT_META: Record<AnalyticsEvent, EventMeta> = {
       "数量仍以 users 表为权威（见 FUNNEL_STEPS 的 registered 那步），" +
       "这条事件只用来把渠道与时间对起来看。",
     props: ["channel", "scene", "qrScene", "referred", "fallback"],
+  },
+  qr_shown: {
+    label: "二维码展示",
+    category: "account",
+    description:
+      "扫码登录面板拿到二维码并渲染出来。它是扫码链路的底数 —— 与 qr_scan_received 的比值就是「码有没有被扫」，与 login_success(method=wechat) 的比值就是「扫了有没有登上」。",
+    props: ["expiresIn"],
+  },
+  qr_expired: {
+    label: "二维码过期",
+    category: "account",
+    description:
+      "二维码到期或服务端判定 scene 不存在（no_scene）。reason 区分这两种：expired 说明用户没在有效期内扫，no_scene 往往意味着扫码了但 scene 已被消费/丢失 —— 后者才是有故障嫌疑的那一半。",
+    props: ["reason"],
+  },
+  qr_scan_received: {
+    label: "收到扫码事件",
+    category: "account",
+    // 这一条是**服务端**上报的（公众号 webhook），不带 visitor_id：
+    // 请求来自微信服务器，与浏览器侧的匿名访客身份对不上号。
+    description:
+      "服务端（公众号 webhook）收到带 scene 的扫码/关注事件。没有这条事件时，「用户扫了码但公众号没推事件」与「推了但浏览器错过了」在数据上完全无法区分。",
+    props: ["kind", "isNewUser", "scene"],
+  },
+  bind_prompt_shown: {
+    label: "出现绑定手机号提示",
+    category: "account",
+    description:
+      "扫码或微信登录成功、账号还没有手机号，弹出绑定引导。source 区分是扫码后弹的（扫码链路）还是进站后弹的（OAuth 回调）。不绑定也能继续用，这条只量「引导触达了谁」。",
+    props: ["source"],
+  },
+  bind_skipped: {
+    label: "跳过绑定手机号",
+    category: "account",
+    description:
+      "用户在绑定引导里点了「暂不绑定」。这是把绑定从强制改软引导后**最需要盯**的一个数：跳过率高，说明要么引导太吵，要么用户根本不想给手机号 —— 两者的处理完全不同。",
+    props: ["source"],
+  },
+  bind_completed: {
+    label: "完成绑定手机号",
+    category: "account",
+    description:
+      "在绑定引导里成功绑上手机号（以服务端绑定接口成功为准）。与 bind_prompt_shown 的比值就是引导转化率；与 bind_skipped 一起看才能判断软引导值不值得保留。",
+    props: ["source"],
   },
   course_open: {
     label: "打开课程",

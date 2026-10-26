@@ -69,6 +69,12 @@ export async function GET(request: NextRequest) {
   // 判定与 wechat/callback、与 home/layout 的兜底同源（lib/phone-gate），三处必须
   // 一致，否则会出现「回调说不用绑、layout 又把人弹回来」的来回跳。
   let needsBind = false
+  /**
+   * 本次真正建了会话的用户 id。登录事件在这里补 —— 见下方 recordServerEvent
+   * 的注释，微信登录此前一条 login_success 都没有。
+   */
+  let loggedInUserId: string | null = null
+  let isNewUser = false
 
   if (db) {
     // 这一步是**扫码者自己的浏览器**发起的（它在 /login 上轮询），
@@ -90,6 +96,7 @@ export async function GET(request: NextRequest) {
 
     if (user) {
       await createSession(user.id)
+      loggedInUserId = user.id
       // 没绑手机号 → 让前端把我送去登录页绑定，而不是进 /home 后被弹窗拦
       needsBind = needsPhoneBinding({ phone: user.phone })
       // 扫码链是**两步**：关注事件先建号（只有微信侧 scene，没有 IP/UA），
@@ -141,6 +148,8 @@ export async function GET(request: NextRequest) {
         signupSource: signup.signupSource as never,
       })
       await createSession(id)
+      loggedInUserId = id
+      isNewUser = true
 
       await recordServerEvent({
         event: "register_success",
@@ -158,10 +167,30 @@ export async function GET(request: NextRequest) {
     }
   }
 
+  /**
+   * 微信扫码登录成功的事件。
+   *
+   * 为什么必须在服务端写：前端 `trackLoginSuccess` 只在手机号登录里被调用过，
+   * 微信这条链路**一条 login_success 都没有** —— 于是后台看到的"登录"永远只有
+   * phone，扫码登录到底成功了没有、有几次，只能靠 users 表的登录时间去猜。
+   *
+   * 为什么不交给前端：ad-blocker 会拦 /api/analytics/track；而且这里本来就在
+   * 扫码者自己的浏览器上下文里（有 typ_vid cookie），写下来的 visitor 归属正确。
+   */
+  if (loggedInUserId) {
+    await recordServerEvent({
+      event: "login_success",
+      userId: loggedInUserId,
+      properties: { method: "wechat", channel: "wechat_oa_qr", isNewUser },
+      pageUrl: "/login",
+      visitorId: visitorIdFromRequest(request),
+    })
+  }
+
   const response = NextResponse.json({
     success: true,
     // 返回用户走的是「已有账号」路径（关注事件已建号），不是新人
-    isNewUser: false,
+    isNewUser,
     needsBind,
   })
 
