@@ -22,8 +22,8 @@
 --     只是因为线上又来了几条埋点）。留着它，每次重新生成的 diff 里都会混进这种噪音，
 --     真正的结构改动反而容易被看漏 —— 这份文件只该记录结构。
 --
--- 生成时间：2026-09-30（00033 之后）
--- 对应迁移：00009 / 00011 ～ 00033 全部已应用
+-- 生成时间：2026-10-26（00059 之后）
+-- 对应迁移：00009 / 00011 ～ 00059 全部已应用
 --   · 00024 analytics_events.visitor_id
 --   · 00025 task_logs 每日唯一约束限定回分享任务
 --   · 00026 ai_chat_logs AI 私教对话日志
@@ -34,6 +34,24 @@
 --   · 00031 sentence_search（sentences.search_text + FULLTEXT ngram）
 --   · 00032 lifecycle_notifications（notifications 表 + users 两个退订/到期列）
 --   · 00033 pronunciation_scores（跟读评分，**按练习项**一行，sentence_id VARCHAR(64)）
+--   · 00051 partner_redeem（partner_commissions.status 追加 redeemed）
+--   · 00054 partner_no_cooling（status 默认值 cooling → available）
+--   · 00055 tts_cache_audio_data_mediumtext（audio_data TEXT → MEDIUMTEXT）
+--   · 00056 partner_split_and_auth（withdrawal_transfers + partner_transfer_authorizations）
+--   · 00058 practice_completed_rounds（completed_rounds + first_completed_at）
+--   · 00059 practice_session_round_token（last_round_id）
+--
+-- ⚠️ 2026-10-26 这次是**全量重出**，diff 里多出的表都不是新增，而是补记：
+--   00033 之后每次迁移只手工改过单行（例如 00055 只改了 audio_data 一行），
+--   从没按上面的命令整份重生成，于是 00034～00050 建的表（study_plans、
+--   knowledge_lessons、user_notices、partner_debts …）一直没进本文件。
+--   它们早就在线上存在，业务一直在用。
+--
+-- 已知缺口（线上真实存在，但没有对应迁移文件，重建库时会漏）：
+--   · `client_error_reports`（前端错误上报）
+--   · `sentence_favorites`（句子收藏）
+--   · `withdrawal_requests_pre_00052`（00052 拆表时的备份表，非业务表）
+--   前两张值得补一份建表迁移；第三张属于历史遗留，确认不用后可删。
 -- ============================================================================
 
 /*!40101 SET @OLD_CHARACTER_SET_CLIENT=@@CHARACTER_SET_CLIENT */;
@@ -90,6 +108,27 @@ CREATE TABLE `ai_chat_logs` (
   KEY `idx_ai_chat_status_created` (`status`,`created_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `ai_usage_log`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `ai_usage_log` (
+  `id` varchar(36) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `feature` varchar(64) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `user_id` varchar(36) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `model` varchar(64) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `prompt_tokens` int NOT NULL DEFAULT '0',
+  `completion_tokens` int NOT NULL DEFAULT '0',
+  `cache_hit_tokens` int NOT NULL DEFAULT '0',
+  `ok` tinyint NOT NULL DEFAULT '1',
+  `error_message` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `latency_ms` int DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_ai_usage_feature_created` (`feature`,`created_at`),
+  KEY `idx_ai_usage_created` (`created_at`),
+  KEY `idx_ai_usage_user_created` (`user_id`,`created_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `analytics_events`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
@@ -109,6 +148,20 @@ CREATE TABLE `analytics_events` (
   KEY `idx_ae_visitor` (`visitor_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `captcha_challenges`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `captcha_challenges` (
+  `id` varchar(36) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT (uuid()),
+  `answer_x` int NOT NULL,
+  `ip` varchar(50) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
+  `expires_at` datetime NOT NULL,
+  `used` tinyint NOT NULL DEFAULT '0',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_captcha_challenges_expires` (`expires_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `check_ins`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
@@ -120,6 +173,25 @@ CREATE TABLE `check_ins` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `idx_check_ins_user_date` (`user_id`,`date`),
   KEY `idx_check_ins_user_id` (`user_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `client_error_reports`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `client_error_reports` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `user_id` varchar(36) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `url` varchar(500) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `user_agent` varchar(300) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `name` varchar(120) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `message` varchar(1000) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `stack` text COLLATE utf8mb4_unicode_ci,
+  `digest` varchar(120) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `source` varchar(40) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_client_errors_created` (`created_at`),
+  KEY `idx_client_errors_user` (`user_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `coin_logs`;
@@ -140,6 +212,18 @@ CREATE TABLE `coin_logs` (
   KEY `idx_coin_logs_user_created` (`user_id`,`created_at`),
   KEY `idx_coin_logs_user_date` (`user_id`,`date`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='金币流水（免费货币）。钻石流水见 diamond_logs，两者用途不交叉。';
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `course_ai_meta`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `course_ai_meta` (
+  `course_id` varchar(36) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `intro` mediumtext COLLATE utf8mb4_unicode_ci NOT NULL,
+  `model` varchar(64) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`course_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `courses`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
@@ -173,7 +257,7 @@ CREATE TABLE `diamond_logs` (
   `user_id` varchar(36) COLLATE utf8mb4_unicode_ci NOT NULL,
   `amount` int NOT NULL,
   `duration_seconds` int DEFAULT NULL,
-  `type` enum('sentence','lesson_complete','course_complete','share_invite','chat','member_grant') COLLATE utf8mb4_unicode_ci NOT NULL,
+  `type` enum('sentence','lesson_complete','course_complete','share_invite','chat','member_grant','evaluate','analyze','writeoff') COLLATE utf8mb4_unicode_ci NOT NULL,
   `ref_id` varchar(36) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `streak` int NOT NULL DEFAULT '0',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -182,6 +266,21 @@ CREATE TABLE `diamond_logs` (
   UNIQUE KEY `uk_diamond_grant_day` (`user_id`,`grant_day`),
   KEY `idx_diamond_logs_user_id` (`user_id`),
   KEY `idx_diamond_logs_user_created` (`user_id`,`created_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `free_time_usage`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `free_time_usage` (
+  `id` varchar(36) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT (uuid()),
+  `user_id` varchar(36) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `date` varchar(10) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '上海日历日 YYYY-MM-DD，次日 0 点自动重置',
+  `used_seconds` int NOT NULL DEFAULT '0' COMMENT '当日累计练习秒数（按心跳间隔入账）',
+  `last_beat_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '最近一次心跳，记账间隔 = now - last_beat_at',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_free_time_user_date` (`user_id`,`date`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `invite_rewards`;
@@ -198,6 +297,41 @@ CREATE TABLE `invite_rewards` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_ir_invitee_type` (`invitee_id`,`reward_type`),
   KEY `idx_ir_inviter` (`inviter_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `knowledge_lessons`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `knowledge_lessons` (
+  `id` varchar(36) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT (uuid()),
+  `channel_key` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `slug` varchar(128) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `title` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `summary` varchar(500) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `tags` json DEFAULT NULL,
+  `minutes` int NOT NULL DEFAULT '5',
+  `content` json NOT NULL,
+  `sort_order` int NOT NULL DEFAULT '0',
+  `status` enum('draft','published') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'draft',
+  `model` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_kl_channel_slug` (`channel_key`,`slug`),
+  KEY `idx_kl_channel` (`channel_key`,`status`,`sort_order`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `lesson_ai_insights`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `lesson_ai_insights` (
+  `lesson_id` varchar(36) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `grammar` json DEFAULT NULL,
+  `complexity` json DEFAULT NULL,
+  `model` varchar(64) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`lesson_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `lessons`;
@@ -268,7 +402,7 @@ CREATE TABLE `partner_commissions` (
   `commission_amount` int NOT NULL,
   `rate` decimal(4,2) NOT NULL,
   `commission_type` enum('first','renewal') COLLATE utf8mb4_unicode_ci NOT NULL,
-  `status` enum('cooling','available','withdrawn','clawed_back') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'cooling',
+  `status` enum('cooling','available','withdrawn','clawed_back','redeemed') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'available',
   `available_at` datetime NOT NULL,
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
@@ -278,17 +412,67 @@ CREATE TABLE `partner_commissions` (
   KEY `idx_pc_status` (`status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `partner_debts`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `partner_debts` (
+  `id` varchar(36) NOT NULL DEFAULT (uuid()),
+  `partner_id` varchar(36) NOT NULL,
+  `order_id` varchar(36) NOT NULL,
+  `amount` int NOT NULL,
+  `reason` varchar(255) DEFAULT NULL,
+  `settled_at` datetime DEFAULT NULL,
+  `settled_withdrawal_id` varchar(36) DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uniq_pd_order` (`order_id`,`partner_id`),
+  KEY `idx_pd_partner` (`partner_id`),
+  KEY `idx_pd_settled` (`settled_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `partner_redeems`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `partner_redeems` (
+  `id` varchar(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT (uuid()),
+  `partner_id` varchar(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `amount_fen` int NOT NULL COMMENT '本次消耗的佣金总额（分）',
+  `days` int NOT NULL COMMENT '兑换到的会员天数',
+  `commission_ids` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci COMMENT '本次消耗的佣金行 id JSON 数组',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_pred_partner_id` (`partner_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='佣金兑换会员时长流水';
+/*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `partner_risk_flags`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `partner_risk_flags` (
   `id` varchar(36) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT (uuid()),
   `user_id` varchar(36) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `flag_type` enum('duplicate_ip','abnormal_frequency','manual') COLLATE utf8mb4_unicode_ci NOT NULL,
+  `flag_type` enum('duplicate_ip','abnormal_frequency','manual','self_referral') COLLATE utf8mb4_unicode_ci NOT NULL,
   `detail` text COLLATE utf8mb4_unicode_ci,
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   KEY `idx_prf_user_id` (`user_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `partner_transfer_authorizations`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `partner_transfer_authorizations` (
+  `id` varchar(36) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `partner_id` varchar(36) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `openid` varchar(100) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `out_authorization_no` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `authorization_id` varchar(32) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `state` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `scene_id` varchar(36) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_pta_out_authorization_no` (`out_authorization_no`),
+  KEY `idx_pta_partner_state` (`partner_id`,`state`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `payment_orders`;
@@ -302,6 +486,9 @@ CREATE TABLE `payment_orders` (
   `out_trade_no` varchar(64) COLLATE utf8mb4_unicode_ci NOT NULL,
   `transaction_id` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `code_url` text COLLATE utf8mb4_unicode_ci,
+  `payment_channel` enum('native','jsapi','h5') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'native',
+  `h5_url` text COLLATE utf8mb4_unicode_ci,
+  `payer_openid` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `status` enum('pending','paid','expired','cancelled') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'pending',
   `paid_at` datetime DEFAULT NULL,
   `expires_at` datetime DEFAULT NULL,
@@ -313,6 +500,30 @@ CREATE TABLE `payment_orders` (
   KEY `idx_payment_orders_status` (`status`),
   KEY `idx_payment_orders_status_paid_at` (`status`,`paid_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `payment_refunds`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `payment_refunds` (
+  `id` varchar(36) NOT NULL DEFAULT (uuid()),
+  `order_id` varchar(36) NOT NULL,
+  `subscription_id` varchar(36) DEFAULT NULL,
+  `user_id` varchar(36) NOT NULL,
+  `out_refund_no` varchar(64) NOT NULL,
+  `wx_refund_id` varchar(64) DEFAULT NULL,
+  `amount` int NOT NULL,
+  `status` enum('processing','success','failed') NOT NULL DEFAULT 'processing',
+  `reason` varchar(255) DEFAULT NULL,
+  `operator_id` varchar(36) DEFAULT NULL,
+  `error` varchar(500) DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uniq_pr_order` (`order_id`),
+  UNIQUE KEY `uniq_pr_out_refund_no` (`out_refund_no`),
+  KEY `idx_pr_status` (`status`),
+  KEY `idx_pr_user` (`user_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `post_likes`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
@@ -354,7 +565,9 @@ CREATE TABLE `practice_records` (
   `mistakes` int NOT NULL DEFAULT '0',
   `is_review` tinyint NOT NULL DEFAULT '0',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `attempt_id` varchar(36) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_practice_records_user_attempt` (`user_id`,`attempt_id`),
   KEY `idx_practice_records_user_id` (`user_id`),
   KEY `idx_practice_records_created_at` (`created_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -378,7 +591,7 @@ CREATE TABLE `practice_sessions` (
   `mode` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'dictation',
   `completed_rounds` int NOT NULL DEFAULT '0' COMMENT '该(user,lesson,mode)练到完成页的轮次数；半途退出不计',
   `first_completed_at` datetime DEFAULT NULL COMMENT '第一次练完该课的时间；从未练完为 NULL',
-  `last_round_id` varchar(36) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '最近一次计入完成轮次的那一轮的客户端凭证；用于幂等，不代表练习内容',
+  `last_round_id` varchar(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '最近一次计入完成轮次的那一轮的客户端凭证；用于幂等，不代表练习内容',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_practice_session` (`user_id`,`lesson_id`,`mode`),
   KEY `idx_practice_session_user` (`user_id`,`updated_at`)
@@ -419,9 +632,26 @@ CREATE TABLE `review_queue` (
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `interval_days` int NOT NULL DEFAULT '1',
   `ease_factor` decimal(4,2) NOT NULL DEFAULT '2.50',
+  `last_attempt_id` varchar(36) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_review_user_sentence` (`user_id`,`sentence_id`),
   KEY `idx_review_queue_user_id` (`user_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `sentence_favorites`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `sentence_favorites` (
+  `id` varchar(36) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT (uuid()),
+  `user_id` varchar(36) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `sentence_id` varchar(64) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `course_id` varchar(36) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `lesson_id` varchar(36) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `sentence_text` text COLLATE utf8mb4_unicode_ci,
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_favorite_user_sentence` (`user_id`,`sentence_id`),
+  KEY `idx_favorite_user_time` (`user_id`,`created_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `sentence_knowledge`;
@@ -503,6 +733,62 @@ CREATE TABLE `strengthen_sessions` (
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `study_plan_answers`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `study_plan_answers` (
+  `id` varchar(36) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT (uuid()),
+  `plan_id` varchar(36) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `user_id` varchar(36) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `word` varchar(128) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `mode` enum('unit','review','wrong','free') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'unit',
+  `is_correct` tinyint NOT NULL DEFAULT '0',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_study_plan_answers_time` (`plan_id`,`created_at`),
+  KEY `idx_study_plan_answers_user_time` (`user_id`,`created_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `study_plan_words`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `study_plan_words` (
+  `id` varchar(36) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT (uuid()),
+  `plan_id` varchar(36) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `word` varchar(128) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `lesson_id` varchar(36) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `review_count` int NOT NULL DEFAULT '0',
+  `consecutive_ok` int NOT NULL DEFAULT '0',
+  `interval_days` int NOT NULL DEFAULT '0',
+  `ease_factor` decimal(4,2) NOT NULL DEFAULT '2.50',
+  `next_review_at` datetime DEFAULT NULL,
+  `correct_count` int NOT NULL DEFAULT '0',
+  `wrong_count` int NOT NULL DEFAULT '0',
+  `last_answered_at` datetime DEFAULT NULL,
+  `status` enum('learning','mastered') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'learning',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_study_plan_word` (`plan_id`,`word`),
+  KEY `idx_study_plan_words_due` (`plan_id`,`next_review_at`),
+  KEY `idx_study_plan_words_lesson` (`plan_id`,`lesson_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `study_plans`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `study_plans` (
+  `id` varchar(36) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT (uuid()),
+  `user_id` varchar(36) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `course_id` varchar(36) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `status` enum('active','archived') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'active',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_study_plan_user` (`user_id`),
+  KEY `idx_study_plan_course` (`course_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `subscriptions`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
@@ -517,6 +803,7 @@ CREATE TABLE `subscriptions` (
   `cancelled_at` datetime DEFAULT NULL,
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_subscriptions_payment_order` (`payment_order_id`),
   KEY `idx_subscriptions_user_id` (`user_id`),
   KEY `idx_subscriptions_expires` (`expires_at`),
   KEY `idx_subscriptions_created_at` (`created_at`),
@@ -597,6 +884,7 @@ CREATE TABLE `user_feedback` (
   `handled_by` varchar(36) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `handled_at` datetime DEFAULT NULL,
   `admin_note` text COLLATE utf8mb4_unicode_ci,
+  `via` varchar(10) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'user' COMMENT '整理方式：user=用户手动提交，ai=AI小咪识别整理落库',
   PRIMARY KEY (`id`),
   KEY `idx_feedback_created` (`created_at`),
   KEY `idx_feedback_status` (`status`),
@@ -617,6 +905,26 @@ CREATE TABLE `user_notes` (
   KEY `idx_user_notes_user` (`user_id`,`updated_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `user_notices`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `user_notices` (
+  `id` varchar(36) NOT NULL DEFAULT (uuid()),
+  `user_id` varchar(36) NOT NULL,
+  `kind` varchar(40) NOT NULL,
+  `title` varchar(200) NOT NULL,
+  `body` varchar(500) NOT NULL,
+  `link` varchar(200) DEFAULT NULL,
+  `read_at` datetime DEFAULT NULL,
+  `sms_status` enum('none','sent','skipped','failed') NOT NULL DEFAULT 'none',
+  `sms_error` varchar(300) DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_un_user_read` (`user_id`,`read_at`),
+  KEY `idx_un_created` (`created_at`),
+  KEY `idx_un_sms` (`user_id`,`sms_status`,`created_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `users`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
@@ -627,6 +935,7 @@ CREATE TABLE `users` (
   `name` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `avatar` text COLLATE utf8mb4_unicode_ci,
   `wechat_openid` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `wechat_openid_appid` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `wechat_unionid` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `level` int NOT NULL DEFAULT '1',
   `total_score` int NOT NULL DEFAULT '0',
@@ -640,7 +949,7 @@ CREATE TABLE `users` (
   `is_partner` tinyint NOT NULL DEFAULT '0',
   `partner_agreed_at` datetime DEFAULT NULL,
   `diamonds` int NOT NULL DEFAULT '0',
-  `check_in_goal` int NOT NULL DEFAULT '10' COMMENT '每日打卡目标＝当日练习句数（2026-09-29 前是"当日钻石数"，语义已变更）',
+  `check_in_goal` int NOT NULL DEFAULT '50' COMMENT '每日打卡目标＝当日练习句数（默认 50、最低 20、无上限；语义见 lib/coins.ts）',
   `wechat_access_token` text COLLATE utf8mb4_unicode_ci,
   `wechat_refresh_token` text COLLATE utf8mb4_unicode_ci,
   `wechat_token_expires_at` datetime DEFAULT NULL,
@@ -692,10 +1001,62 @@ CREATE TABLE `withdrawal_requests` (
   `fail_reason` text COLLATE utf8mb4_unicode_ci,
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `completed_at` datetime DEFAULT NULL,
+  `handled_at` datetime DEFAULT NULL,
+  `handled_note` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `claimed_commission_ids` text COLLATE utf8mb4_unicode_ci COMMENT '发起提现时占用的佣金行 id JSON 数组；处置「确认未打款」时按它精确回滚佣金',
+  `handled_by` varchar(36) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '资金处置操作人（admin user id），与 handled_at/handled_note 构成行级审计',
+  `out_bill_no` varchar(32) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `wx_transfer_state` varchar(32) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `wx_package_info` text COLLATE utf8mb4_unicode_ci,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `withdrawal_requests_partner_trade_no_unique` (`partner_trade_no`),
+  UNIQUE KEY `uk_wr_out_bill_no` (`out_bill_no`),
+  KEY `idx_wr_partner_id` (`partner_id`),
+  KEY `idx_wr_status` (`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `withdrawal_requests_pre_00052`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `withdrawal_requests_pre_00052` (
+  `id` varchar(36) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT (uuid()),
+  `partner_id` varchar(36) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `amount` int NOT NULL,
+  `wechat_openid` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `partner_trade_no` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `wx_transfer_id` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `status` enum('pending','processing','completed','failed') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'pending',
+  `fail_reason` text COLLATE utf8mb4_unicode_ci,
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `completed_at` datetime DEFAULT NULL,
+  `handled_at` datetime DEFAULT NULL,
+  `handled_note` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `claimed_commission_ids` text COLLATE utf8mb4_unicode_ci COMMENT '发起提现时占用的佣金行 id JSON 数组；处置「确认未打款」时按它精确回滚佣金',
+  `handled_by` varchar(36) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '资金处置操作人（admin user id），与 handled_at/handled_note 构成行级审计',
   PRIMARY KEY (`id`),
   UNIQUE KEY `withdrawal_requests_partner_trade_no_unique` (`partner_trade_no`),
   KEY `idx_wr_partner_id` (`partner_id`),
   KEY `idx_wr_status` (`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `withdrawal_transfers`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `withdrawal_transfers` (
+  `id` varchar(36) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `withdrawal_id` varchar(36) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `seq` int NOT NULL,
+  `out_bill_no` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `amount` int NOT NULL,
+  `state` varchar(32) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `wx_transfer_id` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `fail_reason` text COLLATE utf8mb4_unicode_ci,
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_wt_out_bill_no` (`out_bill_no`),
+  UNIQUE KEY `uk_wt_withdrawal_seq` (`withdrawal_id`,`seq`),
+  KEY `idx_wt_withdrawal` (`withdrawal_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `word_dictionary_cache`;
