@@ -14,6 +14,8 @@
 `drizzle-kit push`（不读 `migrations/`），生产走手工执行 `migrations/`，
 两条路径只有靠人工保持一致。
 
+⚠️ 但这**不等于**「`migrations/` 能从零建库」—— 见文末「迁移重建不了整库」。
+
 **`migrations/` 里允许纯数据修复**（不是只有 DDL）。已有先例：`00054`（解冻历史
 `cooling` 佣金）、`00057`（知识库发布 + 课程下线/归类）。这类文件的要求与 DDL 相同：
 写清为什么、怎么回滚、重复执行会怎样；它们**不参与 e2e 建库**（e2e 走
@@ -154,3 +156,31 @@ mysqldump --no-data --skip-comments --single-transaction --routines --triggers t
 
 仓库没有任何迁移执行器：`package.json` 无 migrate 脚本、`.github/` 下无 workflows、
 `deploy.sh` 不含 SQL 步骤。新增迁移后需在生产库手动执行，执行前先备份。
+
+## ⚠️ 迁移重建不了整库
+
+**`migrations/` 补得再全，也重建不出一个能跑的库。** 这条与直觉相反，会让人在真正
+需要重建时才发现少了一半表，所以单独写一节。
+
+原因在「关于被删除的 10 个文件」：`00001`–`00008` / `00010` 加 `init-all.sql`
+是 **PostgreSQL** DDL，2026-09-26 已删。那之后**基础表从来没有补过 MySQL 建表迁移**。
+
+2026-10-26 核查了 `migrations/` 里所有 `CREATE TABLE`：
+
+- 带建表语句的只有 **28 张**（`ai_chat_logs`、`coin_logs`、`practice_sessions`、
+  `notifications`、`study_plans`、`pronunciation_scores` …）
+- `users` / `courses` / `lessons` / `sentences` 这四张基础表**一条都没有**
+- 线上共 55 张表 —— 也就是说另外 27 张的结构**只存在于 `schema-snapshot.sql`**
+
+| 需要什么 | 从哪来 |
+|---|---|
+| 建一个能跑的空库 | `schema-snapshot.sql`（结构事实源） |
+| 从某个已知结构往后演进 | `migrations/` |
+| 查线上现在长什么样 | 重出 `schema-snapshot.sql`（见上一节） |
+
+**真要重建时**：先用快照把结构导进去，`migrations/` 当历史记录读，不要指望它从空库
+跑通。注意 `00031` 的 FULLTEXT 索引是表重建级操作（实测约 16 分钟），且
+`drizzle-kit push` 建不出它，e2e 侧靠 `tests/e2e/helpers/db.ts` 补建。
+
+**要让它变成可能**：从 `schema-snapshot.sql` 反向生成一份基础 schema 迁移，并确认它
+与 `src/lib/db/schema.ts` 仍然一致。目前**没排期**。
