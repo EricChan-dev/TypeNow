@@ -5,7 +5,7 @@ import type { ReactNode } from "react"
 import Image from "next/image"
 import type { Sentence } from "@/types"
 import { MISTAKE_THRESHOLD_FOR_REVIEW } from "@/lib/review-rules"
-import { getSentenceImage } from "@/lib/sentence-images"
+import { getSentenceImage, lessonImagesEnabled } from "@/lib/sentence-images"
 import { useSentenceImageIndex } from "@/lib/sentence-images-store"
 import {
   buildSlotHints,
@@ -101,6 +101,7 @@ import { decideResume } from "@/lib/practice-session"
 import { baseSentenceId } from "@/lib/sentence-id"
 import { findNextLesson } from "@/lib/course-nav"
 import { getCurrentAudioElement, globalSpeak, isSpeaking, stopSpeaking, subscribeSpeaking, waitForSpeechEnd, useTTSSettings, YOUDAO_EN_VOICES } from "@/lib/hooks/useTTSSettings"
+import { prefetchTtsAudio } from "@/lib/tts-client"
 import { startVisualizer, stopVisualizer } from "@/lib/audio-visualizer"
 import {
   playError,
@@ -261,6 +262,46 @@ function FullSentenceImage({ url }: { url: string | null }) {
         onLoad={() => setStatus("ok")}
         onError={() => setStatus("error")}
       />
+    </div>
+  )
+}
+
+/**
+ * 下一句配图的预载器（练习页「图片最好预先缓存」）。
+ *
+ * ── 为什么不复用 FullSentenceImage ─────────────────────────────────────────
+ * 那个组件等 onLoad 才淡入、出错整块卸载，是为「正在展示」设计的；预载器要
+ * 的恰恰相反 —— 图片**永远不显示**，只让浏览器提前把字节拉回来。
+ *
+ * ── 为什么必须用 next/image 且参数逐字一致 ────────────────────────────────
+ * FullSentenceImage 走 `next/image` 优化器，真实请求的是
+ * `/_next/image?url=…&w=…&q=…`，不是 CDN 原始地址。预热 CDN 原始地址对
+ * 浏览器毫无用处（那是另一个 URL），而优化器的 `w` 由 `sizes` 表达式按
+ * **视口**解析、与容器实际宽度无关 —— 所以只要 `sizes` 与真实渲染**完全相同**
+ * （`"(max-width: 560px) 88vw, 480px"`），这里发起的请求就和用户翻到下一句时
+ * 的那条是同一个 URL，直接命中缓存。改了 FullSentenceImage 的 sizes 而不同步
+ * 这里，预热就静默失效 —— 两处必须一起改。
+ *
+ * `priority` 的作用：next/image 默认 `loading="lazy"`，0×0 的离屏容器很可能
+ * 根本不触发下载；priority 会改为 eager 并注入 preload link，正是我们要的。
+ *
+ * 内联样式而非 practice.css：那是生成文件（scripts/extract-practice-css.py），
+ * 不为预载器这种私有细节往生成器里加规则。
+ */
+function SentenceImagePreloader({ url }: { url: string }) {
+  return (
+    <div
+      aria-hidden
+      style={{
+        position: "fixed",
+        width: 0,
+        height: 0,
+        overflow: "hidden",
+        opacity: 0,
+        pointerEvents: "none",
+      }}
+    >
+      <Image src={url} alt="" fill priority sizes="(max-width: 560px) 88vw, 480px" />
     </div>
   )
 }
@@ -829,11 +870,37 @@ export function DictationPractice({
    *   2. **数据源改成目录清单**。原来是硬编码的 10 句静态清单，每加一批图都要
    *      改代码；现在按约定命名查目录，素材到位就出图。目录为空时返回 null，
    *      整块不渲染（不留占位框）。
+   *
+   * 2026-10-26 加**课时级门控**：句图按句匹配落地，覆盖天然稀疏，用户反馈
+   * 「有的句子有图有的句子没图，还不如没有」——碎图比没图难看。课时内覆盖率
+   * 不足门槛（SENTENCE_IMAGE_LESSON_MIN_COVERAGE）时整课不出图，够门槛才全开。
    */
+  const lessonImagesOn = useMemo(
+    () =>
+      sentenceImage &&
+      lessonImagesEnabled(
+        sentences.map((s) => s.english),
+        availableSentenceImages,
+      ),
+    [sentences, availableSentenceImages, sentenceImage],
+  )
+
   const sentenceImageUrl = useMemo(() => {
-    if (!sentenceImage) return null
+    if (!lessonImagesOn) return null
     return getSentenceImage(sentence?.english, availableSentenceImages)
-  }, [sentence?.english, availableSentenceImages, sentenceImage])
+  }, [sentence?.english, availableSentenceImages, lessonImagesOn])
+
+  /**
+   * 下一句的配图 URL，喂给 SentenceImagePreloader 预热。
+   * 门控与 `sentenceImageUrl` 同口径（课时级开关 + 目录清单），否则会把
+   * 「这节课根本不会显示的图」也预热一遍，白耗流量。
+   */
+  const nextSentenceImageUrl = useMemo(() => {
+    if (!lessonImagesOn) return null
+    const next = sentences[currentIndex + 1]
+    if (!next?.english) return null
+    return getSentenceImage(next.english, availableSentenceImages)
+  }, [lessonImagesOn, sentences, currentIndex, availableSentenceImages])
 
   /**
    * 句子级语法解析懒生成（决议：练习路径逐句按需，~3s 后台补，不阻塞出题）。
@@ -956,6 +1023,55 @@ export function DictationPractice({
     () => (fragments ? mergedFragmentGroups(fragments) : null),
     [fragments],
   )
+
+  /**
+   * 预热「下一句」的朗读音频（练习页「TTS 最好预先缓存」）。
+   *
+   * 进句即自动朗读，但音频是**按下播放的瞬间**才去合成的 —— 快慢取决于那一次
+   * 网络往返，服务端 tts_cache 只让第二次免费，第一次仍要等有道。趁用户还在
+   * 练上一句，把下一句的音频提前拉进浏览器 HTTP 缓存（GET 响应
+   * `Cache-Control: immutable`，见 api/youdao/tts/route.ts），等他翻过来，
+   * 朗读即时出声。
+   *
+   * 三个刻意的取舍：
+   *   · **只预热下一句**，不整课预热 —— 每句一次真实合成（首次），整课预热
+   *     是把用户可能根本练不到的句子先付一遍钱。
+   *   · **拆句重组时不预热**：那一档自动朗读念的是片段而非整句
+   *     （`inFragmentPractice ? currentFragment?.text : sentence.english`），
+   *     整句音频预热了也永远不会被播，纯属白下载。片段级预热需要先跑切分，
+   *     成本大于收益，先不做。
+   *   · **参数必须与 globalSpeak 实际使用的完全一致**（音色/语速/音量）——
+   *     它们是缓存键的一部分，差一个字符预热就白做。globalSpeak 不带 overrides
+   *     时读的就是 `useTTSSettings` 的同一份 localStorage 设置，所以这里直接
+   *     传 `ttsSettings` 的同名字段。
+   *
+   * deps 列基本类型而不是 `ttsSettings` 对象：hook 每次渲染都可能返回新引用，
+   * 列对象会让 effect 空转（预热本身有 URL 去重兜底，但没必要依赖它）。
+   */
+  useEffect(() => {
+    if (loadState !== "ready") return
+    if (mode === "dictation" && fragmentMode) return
+    if (ttsSettings.source !== "youdao") return
+    const next = sentences[currentIndex + 1]
+    if (!next?.english) return
+    prefetchTtsAudio({
+      text: next.english,
+      voiceName: ttsSettings.youdaoVoice,
+      speed: ttsSettings.rate,
+      volume: ttsSettings.volume,
+    })
+    // `sentences` 只在加载/扩写时整体变化，凭下标取下一句足够
+  }, [
+    loadState,
+    mode,
+    fragmentMode,
+    currentIndex,
+    sentences,
+    ttsSettings.source,
+    ttsSettings.youdaoVoice,
+    ttsSettings.rate,
+    ttsSettings.volume,
+  ])
 
   /** 当前档位。切句后 `fragmentPos.sid` 对不上即视作单段档的 0。 */
   const fragmentPhase = fragmentPos?.sid === fragmentSid ? fragmentPos.phase : "single"
@@ -3213,6 +3329,12 @@ export function DictationPractice({
         shellRef.current = el
       }}
     >
+      {/*
+        下一句配图预载器（0×0、不可见）：只负责让浏览器提前拉图，
+        不占布局也不可见。放在壳层最外层而不是某个视图分支里 ——
+        预热与「当前处于哪种练习视图」无关。
+      */}
+      {nextSentenceImageUrl ? <SentenceImagePreloader url={nextSentenceImageUrl} /> : null}
       <div
         className="cyber-interface"
         ref={interfaceRef}
@@ -5378,11 +5500,23 @@ function ReviewScreen({
    *
    * 失败一律静默：`buildStructuredAnswer` 内部还有 chunks/words 拼装兜底
    * （实测覆盖 94% 的成分），拿不到 ai 只是少数长短语退化成语法说明。
+   *
+   * `zhPending`：请求在途标记。**为什么需要它** —— 请求回来前，缺翻译的成分
+   * 会先走 chunks/words 逐词拼装的兜底（「提前·的·时间」这种），请求回来又被
+   * 换成 LLM 的正式翻译（「提前」）。用户看到的就是「先一段文本、马上变成
+   * 另一段」，还以为是两种翻译都对。所以在途期间把兜底按住（hideGuesses），
+   * 那一格先空着，等正式翻译一次到位 —— 空着是「还没出」，换字是「刚才那句
+   * 是错的」，后者伤信任。
+   *
+   * finally 里必须清：请求失败（.catch 吞掉）时若不清，兜底永远不亮，
+   * 那些成分就一直空着 —— 晚一点出也比永远不出强。
    */
   const [aiStructureZh, setAiStructureZh] = useState<Record<string, string> | null>(null)
+  const [zhPending, setZhPending] = useState(false)
   const structureSid = sentence?.id ?? null
   useEffect(() => {
     setAiStructureZh(null)
+    setZhPending(false)
     if (!structureSid) return
     // 用户把这一句切回了单词视图 → 结构根本不渲染，别为一个看不见的视图花模型钱
     if (!structurePreferred) return
@@ -5391,6 +5525,7 @@ function ReviewScreen({
     // 每个成分都已有翻译 → 不用请求
     if (raw.every((c) => (c.translation ?? "").trim() !== "")) return
     let alive = true
+    setZhPending(true)
     fetch(`/api/sentences/${structureSid}/structure-translations`, { method: "POST" })
       .then((r) => (r.ok ? r.json() : null))
       .then((j: { translations?: Record<string, string> } | null) => {
@@ -5398,6 +5533,10 @@ function ReviewScreen({
         if (alive && got && Object.keys(got).length > 0) setAiStructureZh(got)
       })
       .catch(() => {})
+      .finally(() => {
+        // 卸载后不 setState：换句后这个 effect 会重跑，旧请求的收尾不该碰到新句子的状态
+        if (alive) setZhPending(false)
+      })
     return () => {
       alive = false
     }
@@ -5405,7 +5544,7 @@ function ReviewScreen({
   }, [structureSid, sentence?.sentenceStructure, structurePreferred])
 
   const structure = useDeferredValue(
-    buildStructuredAnswer(sentence, "us", false, aiStructureZh),
+    buildStructuredAnswer(sentence, "us", false, aiStructureZh, { hideGuesses: zhPending }),
   )
   const hasStructureData = structure.structured
   /** 真正的显示判据：有结构数据 **且** 用户没把这一句切回单词视图。 */

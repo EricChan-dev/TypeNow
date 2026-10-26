@@ -1,8 +1,11 @@
 import { describe, it, expect } from "vitest"
 import {
   SENTENCE_IMAGE_BASE,
+  SENTENCE_IMAGE_LESSON_MIN_COVERAGE,
   getSentenceImage,
   hashSentenceKey,
+  lessonImageCoverage,
+  lessonImagesEnabled,
   normalizeSentenceKey,
   sentenceImageStem,
 } from "@/lib/sentence-images"
@@ -87,5 +90,35 @@ describe("getSentenceImage", () => {
   it("空句子返回 null", () => {
     expect(sentenceImageStem("   ")).toBeNull()
     expect(getSentenceImage("   ", available)).toBeNull()
+  })
+})
+
+describe("lessonImagesEnabled（课时级门控）", () => {
+  // bbf449d76e0c = "whose toy boat is this"
+  const available = new Set(["bbf449d76e0c.webp"])
+  const hit = "Whose toy boat is this?"
+  const miss = "A sentence nobody drew."
+
+  it("覆盖达到门槛整课开图（全有）", () => {
+    const lesson = [hit, hit, miss] // 2/3 ≈ 0.67 ≥ 0.6
+    expect(lessonImagesEnabled(lesson, available)).toBe(true)
+    expect(lessonImageCoverage(lesson, available)).toBeCloseTo(2 / 3)
+  })
+
+  it("覆盖不足门槛整课关图（碎图比没图难看）", () => {
+    const lesson = [hit, miss, miss]
+    expect(lessonImagesEnabled(lesson, available)).toBe(false)
+  })
+
+  it("覆盖率恰好等于门槛时开图（≥ 语义）", () => {
+    // 3/5 = 0.6
+    const lesson = [hit, hit, hit, miss, miss]
+    expect(lessonImageCoverage(lesson, available)).toBe(SENTENCE_IMAGE_LESSON_MIN_COVERAGE)
+    expect(lessonImagesEnabled(lesson, available)).toBe(true)
+  })
+
+  it("空清单/空课时不 开图", () => {
+    expect(lessonImagesEnabled([hit], new Set())).toBe(false)
+    expect(lessonImagesEnabled([], available)).toBe(false)
   })
 })

@@ -120,3 +120,37 @@ export function getSentenceImage(
   }
   return null
 }
+
+/**
+ * 课时级开图门槛（2026-10-26 用户决议）。
+ *
+ * 句图按句匹配落地，覆盖天然稀疏——一门课里往往只有部分句子有图。用户反馈
+ * 「有的句子有图有的句子没图，还不如没有」：碎图比没图更难看。所以练习端按
+ * **课时**做全有或全无：课时内覆盖率 ≥ 门槛才整课开图，否则一句都不渲染。
+ *
+ * 门槛取 0.6 而不是更高：句图在课时内常成簇（同一单元的句子同源），60% 已能
+ * 挡住「零星几张」的碎图态，又不至于把七成覆盖的好课时错杀。
+ */
+export const SENTENCE_IMAGE_LESSON_MIN_COVERAGE = 0.6
+
+/**
+ * 课时内能命中清单的句子占比。空清单或空课时返回 0（不开图）。
+ * 纯函数：练习端在 memo 里对当前课时的句子数组整体求值一次，O(n) 哈希。
+ */
+export function lessonImageCoverage(
+  sentences: ReadonlyArray<string | null | undefined>,
+  available: ReadonlySet<string>,
+): number {
+  if (sentences.length === 0 || available.size === 0) return 0
+  let withImage = 0
+  for (const s of sentences) if (getSentenceImage(s, available)) withImage += 1
+  return withImage / sentences.length
+}
+
+/** 课时是否开图：覆盖率 ≥ {@link SENTENCE_IMAGE_LESSON_MIN_COVERAGE}。 */
+export function lessonImagesEnabled(
+  sentences: ReadonlyArray<string | null | undefined>,
+  available: ReadonlySet<string>,
+): boolean {
+  return lessonImageCoverage(sentences, available) >= SENTENCE_IMAGE_LESSON_MIN_COVERAGE
+}
