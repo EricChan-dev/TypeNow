@@ -44,6 +44,9 @@ const nextConfig: NextConfig = {
     remotePatterns: [
       { protocol: "https", hostname: "thirdwx.qlogo.cn" },
       { protocol: "https", hostname: "wx.qlogo.cn" },
+      // 句图 CDN（OSS typenow-covers 桶 sentences/ 前缀，见 lib/sentence-images.ts）。
+      // 不登记的话 next/image 渲染句图会直接抛错（练习页整句配图走 next/image）。
+      { protocol: "https", hostname: "cdn.typenow.cn" },
     ],
     // 默认头像是本站自产的静态 SVG（public/avatars/cat-*.svg），而 next/image
     // 的优化器默认一律拒绝 SVG。这里只对"优化器可处理的图片类型"放行 SVG：

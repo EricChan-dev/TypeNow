@@ -12,8 +12,8 @@
  *   文件名 = `hash(normalizeSentenceKey(句子))` + 扩展名
  *
  * 例如 `Whose toy boat is this?` → `a1b2c3d4e5f6.webp`。
- * 生成脚本按同一函数命名，丢进 `public/images/sentences/` 就生效：
- * 运行时从 `/api/sentence-images` 拿到目录里有哪些文件名，命中就用，
+ * 图片本体存 OSS（`typenow-covers` 桶 `sentences/` 前缀，经 cdn.typenow.cn），
+ * 运行时从 `/api/sentence-images` 拿到清单里有哪些文件名，命中就用，
  * 没命中就返回 null（**不渲染占位块**）。
  *
  * 为什么不用「运行时拼 URL 让 404 兜底」：`next/image` 会先走 `/_next/image`
@@ -26,8 +26,17 @@
  * 文本不变就还能命中。归一化口径必须与生成脚本逐字一致，否则图全对不上。
  */
 
-/** 图片目录（相对 `public/`）。改这里要同步 `scripts/sentence-image-name.ts`。 */
-export const SENTENCE_IMAGE_DIR = "/images/sentences"
+/**
+ * 句图 CDN 地址前缀（OSS `typenow-covers` 桶 `sentences/` 前缀，经 cdn.typenow.cn）。
+ *
+ * 2026-10-26 起句图不再放 `public/images/sentences/`：1.18 万张 ≈ 684MB 会把
+ * 仓库和部署产物撑大，而且主站没有 CDN，每张图都要走 ECS 的公网带宽。
+ * 改存 OSS：文件名内容寻址、不可变 → `Cache-Control: immutable` 缓存一年。
+ * 命名约定与清单机制不变；上传脚本
+ * `docs/waxueshe-compare/oss-upload-sentences.mjs` 传图并生成
+ * `public/sentence-image-manifest.json`（清单文件随仓库部署）。
+ */
+export const SENTENCE_IMAGE_BASE = "https://cdn.typenow.cn/sentences"
 
 /** 支持的扩展名，按优先级排列（同一句有多种格式时取最靠前的）。 */
 export const SENTENCE_IMAGE_EXTS = ["webp", "jpg", "png"] as const
@@ -107,7 +116,7 @@ export function getSentenceImage(
   if (!stem) return null
   for (const ext of SENTENCE_IMAGE_EXTS) {
     const name = `${stem}.${ext}`
-    if (available.has(name)) return `${SENTENCE_IMAGE_DIR}/${name}`
+    if (available.has(name)) return `${SENTENCE_IMAGE_BASE}/${name}`
   }
   return null
 }

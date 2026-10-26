@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest"
 import {
+  SENTENCE_IMAGE_BASE,
   getSentenceImage,
   hashSentenceKey,
   normalizeSentenceKey,
@@ -62,9 +63,9 @@ describe("hashSentenceKey", () => {
 describe("getSentenceImage", () => {
   const available = new Set(["bbf449d76e0c.webp"])
 
-  it("目录里有图就返回站内路径", () => {
+  it("清单里有图就返回 CDN 路径（OSS 经 cdn.typenow.cn）", () => {
     expect(getSentenceImage("Whose toy boat is this?", available)).toBe(
-      "/images/sentences/bbf449d76e0c.webp",
+      `${SENTENCE_IMAGE_BASE}/bbf449d76e0c.webp`,
     )
   })
 
@@ -79,7 +80,7 @@ describe("getSentenceImage", () => {
   it("同名的多种格式按 webp > jpg > png 取第一个", () => {
     const multi = new Set(["bbf449d76e0c.jpg", "bbf449d76e0c.webp"])
     expect(getSentenceImage("Whose toy boat is this?", multi)).toBe(
-      "/images/sentences/bbf449d76e0c.webp",
+      `${SENTENCE_IMAGE_BASE}/bbf449d76e0c.webp`,
     )
   })
 
