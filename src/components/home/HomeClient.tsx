@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback, Suspense } from "react"
 import Link from "next/link"
-import { useSearchParams } from "next/navigation"
+import { useSearchParams, useRouter } from "next/navigation"
 import { animate, stagger } from "animejs"
 import {
   Flame, ChevronRight, Zap,
@@ -719,6 +719,7 @@ function FollowOABanner() {
 export function HomeClient() {
   // 顶部切换栏已移除，activeTab 恒为 "today"：档案面板保留挂载但暂时没有入口。
   const [activeTab] = useState<"today" | "archive">("today")
+  const router = useRouter()
   const [stats, setStats] = useState<StatsData | null>(null)
   const [me, setMe] = useState<MeData | null>(null)
   const [loading, setLoading] = useState(true)
@@ -834,6 +835,13 @@ export function HomeClient() {
         const todayStr = toShanghaiDateStr()
         setCheckInDatesThisMonth((prev) => prev.includes(todayStr) ? prev : [...prev, todayStr])
 
+        // 把金币塞回 me，让字体动画期间侧栏的余额就是新值，不用等刷新回来。
+        // 备注：`me.coins` 只在侧栏/底部 tab 渲染（RefSidebar.tsx:94 /
+        // MobileTabBar.tsx:96），**首页主体从不显示金币** —— 见下面那条 toast。
+        if (typeof data.totalCoins === "number") {
+          setMe((prev) => (prev ? { ...prev, coins: data.totalCoins } : prev))
+        }
+
         if (checkInBtnRef.current) {
           animate(checkInBtnRef.current, {
             scale: [1, 1.18, 0.94, 1.06, 1],
@@ -848,13 +856,29 @@ export function HomeClient() {
             ease: "out(2)",
           })
         }
+
+        // 签到奖励**早就发了**（api/home/check-in/route.ts:139-152 写 coin_logs +
+        // 累加 users.coins），问题一直是发完之后页面上没有任何一句话告诉用户。
+        // 「连续 7 天」这种话术不写：奖励公式是 10 起、每多一天 +2、封顶 30
+        // （lib/coins.ts:31-35），把具体数字亮出来比讲规则更容易让人第二天回来。
+        toast.success(
+          data.coinsEarned > 0
+            ? `签到成功，连续 ${data.streakDays} 天 · 金币 +${data.coinsEarned}`
+            : `签到成功，连续 ${data.streakDays} 天`
+        )
+
+        // 侧栏头像区/底栏的金币数字来自服务端 layout 算好的 serverUser
+        // （RefSidebar.tsx:94 `serverUser?.coins`），React 组件里改 me 影响不到它。
+        // 不 refresh 的话，用户会看到 toast 说「金币 +12」而侧栏数字纹丝不动 ——
+        // 那比不显示还糟。已有先例见 TrialClaimButton.tsx:41。
+        router.refresh()
       } else {
         toast.error(data.error || "签到失败，请稍后重试")
       }
     } finally {
       setCheckingIn(false)
     }
-  }, [checkedIn, checkingIn, todaySentences, checkInGoal])
+  }, [checkedIn, checkingIn, todaySentences, checkInGoal, router])
 
   if (loading) {
     return (
