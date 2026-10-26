@@ -101,8 +101,8 @@ published_at: 发布后回填 YYYY-MM-DD
 | [xiaohongshu/2026-11-01-day93-cet-translation.md](xiaohongshu/2026-11-01-day93-cet-translation.md) | Day 93 六级翻译三招 | 备考学生 |
 | [xiaohongshu/2026-11-04-day96-commute-15min.md](xiaohongshu/2026-11-04-day96-commute-15min.md) | Day 96 通勤15分钟练输出 | 上班族 |
 | [xiaohongshu/2026-11-07-day99-weekly-review.md](xiaohongshu/2026-11-07-day99-weekly-review.md) | Day 99 周复盘模板 | 想坚持的人 |
-| [xiaohongshu/2026-11-10-day102-mistakes.md](xiaohongshu/2026-11-10-day102-mistakes.md) | Day 100 错300句的翻车现场 | 被错误打击的人 |
-| [xiaohongshu/2026-11-13-day105-no-wordbook.md](xiaohongshu/2026-11-13-day105-no-wordbook.md) | Day 103 单词书卖了 | 反复放弃的人 |
+| [xiaohongshu/2026-11-10-day102-mistakes.md](xiaohongshu/2026-11-10-day102-mistakes.md) | Day 102 错300句的翻车现场 | 被错误打击的人 |
+| [xiaohongshu/2026-11-13-day105-no-wordbook.md](xiaohongshu/2026-11-13-day105-no-wordbook.md) | Day 105 单词书卖了 | 反复放弃的人 |
 | [xiaohongshu/2026-11-16-day108-five-failures.md](xiaohongshu/2026-11-16-day108-five-failures.md) | Day 108 5个方法4个没用 | 试过很多方法的人 |
 | [xiaohongshu/2026-11-19-day111-kid-80-words.md](xiaohongshu/2026-11-19-day111-kid-80-words.md) | Day 111 80个单词一个没背 | 小学家长 |
 | [xiaohongshu/2026-11-22-day114-email.md](xiaohongshu/2026-11-22-day114-email.md) | Day 114 第一次不用翻译软件 | 职场人 |
