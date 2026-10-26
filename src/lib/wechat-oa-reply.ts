@@ -23,6 +23,14 @@ import { OA_MENU_KEYS, WECHAT_OA_ORIGIN } from "@/lib/wechat-oa-menu"
 const LEARN_URL = `${WECHAT_OA_ORIGIN}/login`
 /** 登录后回到合伙人页；LoginForm 认 ?next= 并做了站内校验。 */
 const PARTNER_URL = `${WECHAT_OA_ORIGIN}/login?next=/home/partner`
+/**
+ * 扫码后直达站内首页。
+ *
+ * 与 LEARN_URL 的区别：那条是给「还没登录的人」的入口（/login 探测到已有会话
+ * 会自己跳 /home，见 app/login/page.tsx:74）。而扫码登录的回执发出时，用户
+ * 在浏览器里**已经建好会话**了，再绕一次 /login 等于让他多等一次跳转。
+ */
+const HOME_URL = `${WECHAT_OA_ORIGIN}/home`
 
 /**
  * 关注欢迎语。
@@ -97,16 +105,26 @@ export function buildOptInReply(): string {
 // ─── 扫码登录链路的回执 ───────────────────────────────────────────────────────
 
 export function buildSceneReturningReply(name: string): string {
-  return `👋 欢迎回来，${name}！\n\n已成功登录 ${BRAND.nameZh}，继续你的英语学习之旅吧～`
+  // 原来这句到「继续你的英语学习之旅吧～」就结束了，**没有任何链接** ——
+  // 用户收到一条叫他去学习的消息，却没有任何地方可点，只能自己退出公众号
+  // 再去找网站。对回访用户（最有可能留下来的人）来说这是白扔的一次触达。
+  return (
+    `👋 欢迎回来，${name}！\n\n` +
+    `已成功登录 ${BRAND.nameZh}，继续你的英语学习之旅吧～\n\n` +
+    `👉 <a href="${HOME_URL}">点这里进入${BRAND.nameZh}</a>`
+  )
 }
 
 export function buildSceneNewUserReply(name: string): string {
+  // 末尾原本是「已自动登录，快去网站开始学习吧！」—— 一句**没有链接**的行动号召。
+  // 用户此刻正在公众号里，让他「快去网站」等于要求他自己想起域名。
+  // 扫码登录那一步已经在浏览器建好会话，所以这里直接给 /home，不再绕 /login。
   return (
     `🎉 ${name}，欢迎关注 ${brandLockupWithEn()}！\n\n` +
     "🔤 AI 驱动中译英打字练习\n" +
     "📚 丰富课程 + 智能复习\n" +
     "🎯 碎片时间，轻松提升\n\n" +
-    "已自动登录，快去网站开始学习吧！"
+    `👉 <a href="${HOME_URL}">点这里开始学习</a>`
   )
 }
 

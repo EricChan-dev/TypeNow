@@ -22,6 +22,8 @@ import {
   buildOptInReply,
   buildOptOutReply,
   buildPartnerReply,
+  buildSceneNewUserReply,
+  buildSceneReturningReply,
   buildWelcomeReply,
   normalizeOACommand,
 } from "@/lib/wechat-oa-reply"
@@ -80,6 +82,37 @@ describe("公众号自定义菜单", () => {
     const errors = validateOAMenu(menu).join()
     expect(errors).toContain("1–3")
     expect(errors).toContain("重复")
+  })
+})
+
+describe("扫码登录回执", () => {
+  // 这两条以前完全没测。它们的失败方式是「安静」的：文案照发，只是末尾
+  // 少一个链接 —— 用户收到一条叫他去学习的消息却无处可点，而日志里一切正常。
+  it("新用户回执必须带可点链接，且直达 /home 而不是再绕一次 /login", () => {
+    const text = buildSceneNewUserReply("小明")
+    expect(text).toContain('<a href="https://typenow.cn/home">点这里开始学习</a>')
+    expect(text).not.toContain("https://typenow.cn/login")
+    // 扫码登录那步已在浏览器建好会话，绕 /login 只会多一次跳转
+  })
+
+  it("新用户回执保留三段定位（品牌/课程/碎片时间）与品牌锁定标", () => {
+    const text = buildSceneNewUserReply("小明")
+    expect(text).toContain("小明")
+    expect(text).toContain("喵学社 · TypeNow")
+    expect(text).toContain("AI 驱动中译英打字练习")
+    expect(text).toContain("丰富课程 + 智能复习")
+    expect(text).toContain("碎片时间，轻松提升")
+  })
+
+  it("老用户回执也必须带链接（原来整条消息一个链接都没有）", () => {
+    const text = buildSceneReturningReply("小红")
+    expect(text).toContain("欢迎回来，小红")
+    expect(text).toContain('<a href="https://typenow.cn/home">点这里进入喵学社</a>')
+  })
+
+  it("姓名缺失时由调用方兜底，文案本身不做二次兜底（避免出现「欢迎， undefined」）", () => {
+    // 调用方固定传 name || "同学"，这里只保证传入什么就原样出现
+    expect(buildSceneNewUserReply("同学")).toContain("同学")
   })
 })
 
