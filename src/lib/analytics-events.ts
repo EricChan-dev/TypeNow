@@ -31,6 +31,9 @@ export const ALLOWED_EVENTS = [
   // 学习
   "course_open",
   "lesson_start",
+  // 新用户首跳（2026-11 补，随首页 starter 卡上线）：lesson_start 老用户也发，
+  // 混在一起就算不出「看到推荐卡的人有多少真的开始」。
+  "starter_start",
   "practice_complete",
   // 功能使用（2026-10-24 补）。加这四个的直接原因：内容回填值不值得做
   // （语法结构只有 30% 覆盖、拆句重组依赖 chunks 只有 21%、词卡依赖词图与
@@ -187,6 +190,14 @@ export const EVENT_META: Record<AnalyticsEvent, EventMeta> = {
     category: "learning",
     description: "打开某个课时的练习页。与 course_open 的差值是「看了课但没点进去练」。",
     props: ["courseId", "lessonId"],
+  },
+  starter_start: {
+    label: "开始第一课",
+    category: "learning",
+    description:
+      "零练习新用户在首页点了「开始第一课」——新用户漏斗的第一跳。卡片没出现就不会有这个事件，" +
+      "所以「卡片曝光 → 点击」的分母也能反推出来。",
+    props: ["source", "courseId", "lessonId"],
   },
   practice_complete: {
     label: "练完一句",

@@ -191,3 +191,16 @@ export function trackTrialClaimed(days: number) {
 export function trackPricingView() {
   track("pricing_view", {})
 }
+
+/**
+ * 零练习新用户在首页点了「开始第一课」。
+ *
+ * 为什么要单独一个事件，而不是复用 lesson_start：这是**新用户漏斗的第一跳**，
+ * 而 lesson_start 在练习页里触发、老用户也一直在发，两者混在一个事件里就再也
+ * 算不出「看到推荐卡的人里有多少真的开始了」这个转化率。
+ * 它对应 api/home/starter 那个推荐接口 —— 卡片没出现就不会有这个事件，
+ * 所以「卡片曝光 → 点击」的分母也能反推出来。
+ */
+export function trackStarterStart(source: "starter_card", courseId: string, lessonId: string) {
+  track("starter_start", { source, courseId, lessonId })
+}

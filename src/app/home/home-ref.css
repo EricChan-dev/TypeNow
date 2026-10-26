@@ -1735,3 +1735,139 @@
   }
 }
 
+
+/* ── 零练习新用户的「开始第一课」主卡片（StarterCard.tsx）────────────────────
+ *
+ * 为什么单独一套样式、不复用 .cs-banner-compact：那张卡是「服务与支持」的
+ * 弱化横幅（左右两端、按钮描边），而这张卡是新用户首页上**唯一的主行动**，
+ * 视觉权重必须明显更高 —— 主按钮用与 .add-course-btn 同一支蓝色渐变，
+ * 让人一眼看出「这里是要点的」。
+ *
+ * 只挂浅色值：深色由 site-theme-dark.css 生成器管（--ref-bgwhite 已映射），
+ * 文字色走 home-tokens 的 --home-ink 系列，深色下自动跟随。 */
+.home-ref .starter-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 20px 24px;
+  margin-bottom: 14px;
+  border-radius: 12px;
+  background: var(--ref-bgwhite);
+  border: 1px solid rgba(44, 90, 244, 0.18);
+  box-shadow: 0 4px 18px rgba(44, 90, 244, 0.08);
+  flex-wrap: wrap;
+}
+
+.home-ref .starter-card-main {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  flex: 1 1 320px;
+}
+
+.home-ref .starter-card-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #2c5af4 0%, #4b87ff 100%);
+  color: #fff;
+  flex-shrink: 0;
+  box-shadow: 0 3px 10px rgba(44, 90, 244, 0.28);
+}
+
+.home-ref .starter-card-icon svg {
+  width: 22px;
+  height: 22px;
+}
+
+.home-ref .starter-card-text {
+  min-width: 0;
+}
+
+.home-ref .starter-card-text h2 {
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--home-ink);
+  margin: 0 0 4px;
+  line-height: 1.3;
+}
+
+.home-ref .starter-card-text .starter-course {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--home-ink-2);
+  margin: 0 0 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.home-ref .starter-card-text .starter-hint {
+  font-size: 12px;
+  color: var(--home-ink-4);
+  margin: 0;
+}
+
+.home-ref .starter-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-shrink: 0;
+}
+
+.home-ref .starter-card-actions .starter-start-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 11px 24px;
+  border-radius: 22px;
+  background: linear-gradient(135deg, #2c5af4 0%, #4b87ff 100%);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  box-shadow: 0 3px 12px rgba(44, 90, 244, 0.32);
+}
+
+.home-ref .starter-card-actions .starter-start-btn svg {
+  width: 16px;
+  height: 16px;
+}
+
+.home-ref .starter-card-actions .starter-start-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 18px rgba(44, 90, 244, 0.42);
+}
+
+/* 次要入口：想自己挑课的人不该被挡住，但权重必须明显低于主按钮 */
+.home-ref .starter-card-actions .starter-browse-link {
+  font-size: 13px;
+  color: var(--home-ink-3);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+  transition: color 0.2s ease;
+}
+
+.home-ref .starter-card-actions .starter-browse-link:hover {
+  color: var(--home-ink);
+}
+
+@media (max-width: 768px) {
+  .home-ref .starter-card {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
+    padding: 16px;
+  }
+
+  .home-ref .starter-card-actions {
+    justify-content: space-between;
+  }
+}

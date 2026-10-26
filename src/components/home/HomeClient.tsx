@@ -16,6 +16,7 @@ import {
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 import { ArchivePanel } from "@/components/home/ArchiveClient"
+import { StarterCard } from "@/components/home/StarterCard"
 import { CheckInRulesModal } from "@/components/home/CheckInRulesModal"
 import { GlobalSettingsModal } from "@/components/home/GlobalSettingsModal"
 import { PaymentSuccessModal } from "@/components/payment/PaymentSuccessModal"
@@ -911,6 +912,24 @@ export function HomeClient() {
           </Suspense>
 
  {/* ══ 以下区块顺序 / 几何 / 色值遵循整页版式 ══ */}
+
+          {/*
+            0. 零练习新用户的「开始第一课」主卡片 —— 必须排在最前。
+
+            这张卡的全部理由见 StarterCard.tsx 的注释：首页原有的两个练习链接
+            都要求已有练习记录才渲染，所以零练习用户的首页找不到任何通往练习页
+            的路径。它是新用户唯一的主行动，排在「客户服务与支持」之后就会被
+            当成又一个横幅忽略掉。
+
+            判定用 totalSentences === 0（服务端已返回，不额外请求）：
+            练过一句就永久消失，不需要任何「已读」状态。
+            数据还没到时（stats 为 null）不渲染，避免首屏闪一下再消失。
+          */}
+          {!!stats && (stats.totalSentences ?? 0) === 0 && (
+            <div className="anim-card">
+              <StarterCard />
+            </div>
+          )}
 
           {/* 1. 客户服务与支持 */}
           <div className="anim-card">
