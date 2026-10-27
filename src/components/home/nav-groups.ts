@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, BookOpen, ShoppingBag, GraduationCap,
-  BookText, BookMarked, Search,
+  BookText, BookMarked, BookA, Search,
   Crown, TrendingUp, UserPlus,
   ListChecks, Library,
 } from "lucide-react"
@@ -83,6 +83,14 @@ import {
  *   · 排行榜独立成组加回（夹在④ 查与记与⑤ 账户与增长之间）：
  *     [{ key: "/home/leaderboard", label: "排行榜", icon: Trophy }]
  * hidden-features.test.ts 已同步改为锁定"导航里没有、路由还在"。
+ *
+ * ── 2026-10-27：新增「单词仓库」入口 ─────────────────────────────────────
+ *
+ * PEP 3-6 年级 8 本单词课入库后，用户要求侧边栏加直达入口。/home/vocab 是
+ * 课程广场的「背单词」预筛视图：复用 StoreClient 整个货架（搜索/排序/筛选/
+ * 卡片），只把初始分类钉在 vocabulary/school_vocab，标签仍可自由切换
+ * （见 src/app/home/vocab/page.tsx）。放②课程组（"去哪找"的货架之一），
+ * 不放④查与记 —— 那组的键序被 hidden-features.test.ts 钉死，别动。
  */
 
 export interface NavItem {
@@ -96,9 +104,12 @@ export const NAV_GROUPS: NavItem[][] = [
   [{ key: "/home", label: "首页", icon: LayoutDashboard }],
 
   // ② 课程：学什么、去哪找、怎么对上教材 —— 解决"我该练哪一课"
+  //   「单词仓库」(/home/vocab) 是广场的背单词预筛视图（2026-10-27 新增），
+  //   排在课程广场后面：同一个货架，钉好分类直接进。
   [
     { key: "/home/courses", label: "我的课程", icon: BookOpen },
     { key: "/home/store", label: "课程广场", icon: ShoppingBag },
+    { key: "/home/vocab", label: "单词仓库", icon: BookA },
     { key: "/home/textbook", label: "教材同步", icon: GraduationCap },
   ],
 

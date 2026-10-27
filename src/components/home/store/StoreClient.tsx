@@ -94,10 +94,25 @@ function SortMenu({
   )
 }
 
-export function StoreClient() {
+export function StoreClient({
+  // /home/vocab（单词仓库）复用整个广场货架：只换标题文案、把初始分类
+  // 钉在背单词上，搜索/排序/筛选/卡片行为与 /home/store 完全一致。
+  title = "课程广场",
+  subtitle = "精选分级阅读、中小学同步、应试考试与实用英语课程，找到适合你的那一门",
+  initialCategoryKey = "all",
+  initialSubCategoryKey = null,
+}: {
+  /** hero 大标题；预筛视图传「单词仓库」 */
+  title?: string
+  subtitle?: string
+  /** 初始选中的一级分类 key；默认全部分类 */
+  initialCategoryKey?: string
+  /** 初始选中的子分类 key；默认不选 */
+  initialSubCategoryKey?: string | null
+} = {}) {
   const [searchQuery, setSearchQuery] = useState("")
-  const [activeMainTab, setActiveMainTab] = useState("all")
-  const [activeSubTab, setActiveSubTab] = useState<string | null>(null)
+  const [activeMainTab, setActiveMainTab] = useState(initialCategoryKey)
+  const [activeSubTab, setActiveSubTab] = useState<string | null>(initialSubCategoryKey)
   const [sortMode, setSortMode] = useState<SortMode>("most_used")
 
   const [courses, setCourses] = useState<Course[]>([])
@@ -268,10 +283,8 @@ export function StoreClient() {
  {/* ── Hero：标题 + 副标题 + 搜索框（.market-hero-section）── */}
         <div className="market-hero-section">
           <div className="hero-left">
-            <h2>课程广场</h2>
-            <span className="hero-subtitle">
-              精选分级阅读、中小学同步、应试考试与实用英语课程，找到适合你的那一门
-            </span>
+            <h2>{title}</h2>
+            <span className="hero-subtitle">{subtitle}</span>
           </div>
           <div className="hero-right">
             <div className="searchInp modern-search">
