@@ -2802,9 +2802,21 @@ export function DictationPractice({
           }),
         }).catch((e) => { console.error(e) })
       }
-      advance()
+      /*
+        2026-11 用户原话：「怎么没有句子完成态了」。此前这里直接 `advance()`，
+        整句打完 600ms 定格一过就跳下一句 —— 用户既看不到「这句打对了」的结果，
+        也看不到译文/音标/结构，等于没有完成态。
+
+        现在与听写、拼图走同一条收尾：进复习屏（`status === "review"`）停住，
+        由用户点底栏「下一句」推进；开了「自动下一句」的，由 `playReviewAudio`
+        在朗读结算后自动走（它在 `autoNext` 关着时不会推进，正好就是「停在完成
+        态」）。学习模式原本的顾虑是「逐句弹复习页打断连续击键的节奏」，但用户
+        要的恰恰是这句的完成态，节奏让位于可读的结果。
+      */
+      setStatus("review")
+      void playReviewAudio()
     },
-    [advance, courseId, lessonId, mode, postPracticeSession, sentence?.id, triggerSuccessEffects],
+    [courseId, lessonId, mode, playReviewAudio, postPracticeSession, sentence?.id, triggerSuccessEffects],
   )
 
   // ── 收藏当前句（底栏星标，⌘/Ctrl+U） ────────────────────────────────────────
