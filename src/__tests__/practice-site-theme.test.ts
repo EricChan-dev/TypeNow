@@ -40,7 +40,7 @@ describe("练习页主题：自己的偏好，默认暗黑", () => {
   })
 })
 
-describe("明暗 switch：进度条右上方", () => {
+describe("明暗 switch：设置面板里", () => {
   it("是一个 role=switch，切换后写回 practice_theme", () => {
     expect(practice).toContain('id="practiceThemeSwitch"')
     expect(practice).toContain('role="switch"')
@@ -49,17 +49,34 @@ describe("明暗 switch：进度条右上方", () => {
   })
 
   /**
-   * 2026-10 调整：明暗上移到进度条**上方**的工具行（`.header-controls`），
-   * 拆句重组下移到 progress 条下方的 `.header-meta-right` 并改成开关。
+   * 2026-11 用户要求「深色浅色 switch 放回设置里」。
+   *
+   * 沿革：最初在「更多设置」→ 2026-10 挪到进度条右下 → 又挪到顶栏工具行
+   * （`.header-controls`）。顶栏最终只留「这一次怎么练」的即时开关
+   * （拆句重组 / 指法 / 全屏），明暗是界面偏好，收回齿轮面板。
    */
-  it("挂在 .header-controls（进度条上方）里，不再在 meta 行", () => {
-    const controls = practice.slice(
-      practice.indexOf('className="header-controls"'),
-      practice.indexOf('className="header-meta-right"'),
+  it("挂在设置面板（#settingsPanel）里，顶栏工具行与 meta 行都不再有它", () => {
+    const panel = practice.slice(
+      practice.indexOf('id="settingsPanel"'),
+      practice.indexOf('className="header-meta"'),
     )
-    expect(controls).toContain('id="practiceThemeSwitch"')
+    expect(panel).toContain('id="practiceThemeSwitch"')
+
+    // 面板本身挂在 .header-controls 的 settings-wrapper 里，所以「不在顶栏」
+    // 的判据是「在设置面板之前的工具行里没有它」。
+    const toolbar = practice.slice(
+      practice.indexOf('className="header-controls"'),
+      practice.indexOf('id="settingsPanel"'),
+    )
+    expect(toolbar).not.toContain('id="practiceThemeSwitch"')
     const meta = practice.slice(practice.indexOf('className="header-meta-right"'))
     expect(meta).not.toContain('id="practiceThemeSwitch"')
+  })
+
+  it("面板里那一行有自己的样式（横跨两列、与 info-card 同色）", () => {
+    const css = read("src/app/home/learn/practice-ui-tuning.css")
+    expect(css).toContain(".settings-dropdown-panel .settings-theme-row")
+    expect(css).toMatch(/grid-column:\s*1 \/ -1/)
   })
 
   it("拆句重组开关补位到 meta 行、指法开关之前，且是个 role=switch", () => {

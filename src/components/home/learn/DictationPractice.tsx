@@ -1185,11 +1185,18 @@ export function DictationPractice({
     let stable = window.innerHeight
     const onVVResize = () => {
       if (vv.height < stable - 120 && window.innerHeight < stable - 120) {
-        // 2026-11：外壳已改成滚动容器（min-height 一屏、内容超了就滚）。
-        // 这里只能钉 `minHeight`，不能再钉 `height` —— 钉死高度会把超出一屏的
-        // 内容裁掉（外壳不再自己滚），用户就滚不到底栏了。
+        /*
+          2026-11（第二轮）：外壳现在是「height: 100dvh + overflow: auto」的
+          滚动容器（见 practice-ui-tuning.css 的「0. 外壳」段），dvh 会跟着布局
+          视口一起缩。所以这里**必须连 height 一起钉** —— 只钉 minHeight 时，
+          height 仍取 100dvh，键盘一弹整页照样重排。
+
+          钉死 height 不会再把内容裁掉：外壳自己滚，底栏仍在文档流里、能滚到。
+        */
+        shell.style.height = `${stable}px`
         shell.style.minHeight = `${stable}px`
       } else {
+        shell.style.height = ""
         shell.style.minHeight = ""
         stable = window.innerHeight
       }
@@ -1197,6 +1204,7 @@ export function DictationPractice({
     vv.addEventListener("resize", onVVResize)
     return () => {
       vv.removeEventListener("resize", onVVResize)
+      shell.style.height = ""
       shell.style.minHeight = ""
     }
   }, [])
@@ -3545,8 +3553,10 @@ export function DictationPractice({
 
             <div className="header-controls">
               {/*
- 顶栏的顺序是：手动播放指示 → 全屏 → 退出全屏 → 退出沉浸 →
- 设置。这里此前自作主张放了一个「暂停」按钮 —— 但没有暂停
+ 顶栏的顺序是：手动播放指示 → 全屏（开关）→ 退出沉浸 → 设置。
+ 全屏与退出全屏原本是两个按钮，2026-11 用户要求合成一个 switch；
+ 明暗开关也按同一轮要求从顶栏收回了设置面板（见下方 settings-theme-row）。
+ 这里此前自作主张放了一个「暂停」按钮 —— 但没有暂停
                 按钮。暂停是练习的自动行为
                 （失焦 / 页面隐藏 / 2 分钟无操作 → pausePractice），只把
                 `.header-stats` 加 `.paused` 变红，不存在手动切换入口。
@@ -3565,26 +3575,27 @@ export function DictationPractice({
                   <line x1="17" y1="9" x2="23" y2="15" />
                 </svg>
               </button>
+              {/*
+                全屏：**开关**（2026-11 用户要求「全屏、退出全屏按钮改为 switch」）。
+                此前是「全屏/退出」文字按钮 + 沉浸态下额外一个纯图标退出键，两处
+                入口说同一件事、状态还得靠文字才知道；现在合成一个 role=switch：
+                开 = 在全屏里，关 = 回窗口。
+              */}
               <button
                 type="button"
                 id="headerFullscreenBtn"
-                className="header-icon-btn"
-                title="全屏切换"
+                className="header-fingering-switch"
+                role="switch"
+                aria-checked={fullscreen}
+                data-on={fullscreen}
+                aria-label={fullscreen ? "退出全屏" : "进入全屏"}
+                title={fullscreen ? "退出全屏" : "进入全屏（隐藏浏览器地址栏，练习区更大）"}
                 onClick={toggleFullscreen}
               >
-                <svg className="fs-expand-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" style={{ display: fullscreen ? "none" : undefined }}><path d="M8 3H5a2 2 0 0 0-2 2v3" /><path d="M16 3h3a2 2 0 0 1 2 2v3" /><path d="M8 21H5a2 2 0 0 1-2-2v-3" /><path d="M16 21h3a2 2 0 0 0 2-2v-3" /></svg>
-                <svg className="fs-compress-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" style={{ display: fullscreen ? undefined : "none" }}><path d="M4 14h2a2 2 0 0 1 2 2v2" /><path d="M20 14h-2a2 2 0 0 0-2 2v2" /><path d="M4 10h2a2 2 0 0 0 2-2V6" /><path d="M20 10h-2a2 2 0 0 1-2-2V6" /></svg>
-                <span className="header-icon-btn-label">{fullscreen ? "退出" : "全屏"}</span>
-              </button>
-              <button
-                type="button"
-                id="exitFullscreenBtn"
-                className="btn-exit-immersive"
-                title="退出全屏"
-                style={{ display: fullscreen && immersive ? "inline-flex" : "none" }}
-                onClick={(e) => { e.stopPropagation(); if (fullscreen) void toggleFullscreen() }}
-              >
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M8 3v3a2 2 0 0 1-2 2H3" /><path d="M21 8h-3a2 2 0 0 1-2-2V3" /><path d="M3 16h3a2 2 0 0 1 2 2v3" /><path d="M16 21v-3a2 2 0 0 1 2-2h3" /></svg>
+                <span className="header-fingering-switch-track" aria-hidden="true">
+                  <span className="header-fingering-switch-thumb" />
+                </span>
+                <span className="header-fingering-switch-label">全屏</span>
               </button>
               <button
                 type="button"
@@ -3595,32 +3606,6 @@ export function DictationPractice({
                 onClick={(e) => { e.stopPropagation(); toggleImmersive() }}
               >
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 14h6v6" /><path d="M20 10h-6V4" /><path d="M14 10l7-7" /><path d="M3 21l7-7" /></svg>
-              </button>
-              {/*
-                明暗切换：**进度条右上方**（2026-10 用户要求从 meta 行移上来）。
-                练习页默认暗黑，切换只影响练习页自己的 `practice_theme`，
-                不改动站点主题。
-              */}
-              <button
-                type="button"
-                id="practiceThemeSwitch"
-                className="header-fingering-switch"
-                role="switch"
-                aria-checked={themeStyle === "dark"}
-                data-on={themeStyle === "dark"}
-                title={themeStyle === "dark" ? "切换到浅色模式" : "切换到深色模式"}
-                onClick={() => {
-                  const next = themeStyle === "dark" ? "light" : "dark"
-                  setThemeStyle(next)
-                  saveThemeStyle(next)
-                }}
-              >
-                <span className="header-fingering-switch-track" aria-hidden="true">
-                  <span className="header-fingering-switch-thumb" />
-                </span>
-                <span className="header-fingering-switch-label">
-                  {themeStyle === "dark" ? "深色" : "浅色"}
-                </span>
               </button>
               <div className="settings-wrapper">
                 <div
@@ -3643,6 +3628,42 @@ export function DictationPractice({
                 */}
                 <div className={`settings-dropdown-panel${settingsOpen ? " show" : ""}`} id="settingsPanel">
                   <div className="info-cards-stack">
+                      {/*
+                        练习页明暗：**放回设置里**（2026-11 用户要求）。
+
+                        沿革：最初在「更多设置」→ 2026-10 挪到进度条右下 →
+                        又挪到顶栏工具行。顶栏留给「这一次怎么练」的即时开关
+                        （拆句重组 / 指法 / 全屏），明暗是「界面偏好」而不是
+                        练习参数 —— 它改一次就一直生效，放在齿轮里更合适，
+                        也把顶栏从 4 个开关收回 3 个。
+
+                        只影响练习页自己的 `practice_theme`，不动站点主题。
+                      */}
+                      <div className="settings-theme-row">
+                        <div className="ic-left">
+                          <span className="ic-label">练习页主题</span>
+                          <span className="ic-value">{themeStyle === "dark" ? "深色" : "浅色"}</span>
+                        </div>
+                        <button
+                          type="button"
+                          id="practiceThemeSwitch"
+                          className="header-fingering-switch"
+                          role="switch"
+                          aria-checked={themeStyle === "dark"}
+                          data-on={themeStyle === "dark"}
+                          aria-label={`练习页主题：${themeStyle === "dark" ? "深色" : "浅色"}`}
+                          title={themeStyle === "dark" ? "切换到浅色模式" : "切换到深色模式"}
+                          onClick={() => {
+                            const next = themeStyle === "dark" ? "light" : "dark"
+                            setThemeStyle(next)
+                            saveThemeStyle(next)
+                          }}
+                        >
+                          <span className="header-fingering-switch-track" aria-hidden="true">
+                            <span className="header-fingering-switch-thumb" />
+                          </span>
+                        </button>
+                      </div>
                       <InfoCard
                         id="immersiveCard"
                         title="切换沉浸/极简练习模式"

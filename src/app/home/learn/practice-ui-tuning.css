@@ -26,6 +26,31 @@
      · .answer-reveal-panel top（带 !important 的旧规则，这里也要 !important）
    ══════════════════════════════════════════════════════════════════════════ */
 
+/* ── 0. 外壳：必须是「一屏高的滚动容器」───────────────────────────────────
+   2026-11 用户反馈（原话）：「浏览器非全屏状态下，看不到底部按钮区，全屏状态下
+   才看到……计算的一屏是当前屏幕的高度，而不是展示的高度」。
+
+   根因不是单位选错，而是**外壳没有确定高度**：practice.css 只给了
+   `min-height: 100dvh`（+ 两个 vh 兜底），块级元素的高度是内容驱动的 ——
+   内容比一屏高时外壳会跟着长到内容那么高（实测 1280×560 的窗口里外壳 674px），
+   `overflow-y: auto` 因此永远不触发；而外框 `.home-ref-shell` 是
+   `height: 100dvh; overflow: hidden`，多出来的那 114px（正好是底栏）被直接裁掉，
+   页面上又没有第二个滚动容器 —— **底栏既看不见也滚不到**。
+   窗口够高（≈全屏）时内容一屏放得下，所以「全屏才看得到」。
+
+   修法：给外壳一个等于**可见视口**的确定高度，再把超出的内容交给它自己滚。
+   用 dvh 而不是 vh：dvh 是「当前展示出来的高度」，会跟着浏览器工具栏收展变化；
+   vh 在移动端是「工具栏收起时的高度」，比实际可见区域高 —— 那才是
+   「算的是屏幕高度、不是展示高度」的来源。min-height 归零，避免
+   practice.css 里的 `min-height: 100vh` 把高度又顶回去。
+   ─────────────────────────────────────────────────────────────────────── */
+.practice-shell {
+    height: 100vh;
+    height: calc(var(--app-vh) * 100);
+    height: 100dvh;
+    min-height: 0;
+}
+
 /* ── 1a. 顶栏：从单行改成三层（列方向，progress/meta 各占一整行） ─────────── */
 .practice-shell .cyber-header {
     height: auto;
@@ -42,6 +67,45 @@
     -webkit-backdrop-filter: none !important;
     border-bottom: none !important;
     box-shadow: none !important;
+}
+
+/*
+  顶栏「让位」遮罩：内容滚到顶栏下面时渐隐，而不是和顶栏文字叠在一起。
+
+  为什么需要它：外壳改成滚动容器后（见本文件「0. 外壳」段），内容会从**固定且
+  透明**的顶栏底下穿过去 —— 2026-11 实测，1280×560 的窗口里滚一下就能看到
+  「底部；最下部」压着课程标题。顶栏又不能加背景（用户 2026-10-21 明确要求
+  「不要岛的深色底板 / 毛玻璃 / 底边线，直接浮在页面背景上」），
+  所以补一层**与页面同色、底边渐隐**的遮罩：它只负责把顶栏身后的内容淡出，
+  没有任何边框/圆角/毛玻璃，静止时整块与页面背景同色、完全看不出来。
+
+  实现要点：
+   · 伪元素挂在顶栏上（不是另起一层 DOM），因为顶栏是 fixed、高度随三层内容
+     自适应 —— 用 `bottom: -24px` + `calc(100% - 24px)` 让「实色区」正好到顶栏
+     底缘、再向下 24px 渐隐，**不需要任何写死的顶栏高度**（写死会在窄屏/手机
+     换行变高时错位）。
+   · `z-index: -1` 落在顶栏自己的层叠上下文里：顶栏是 `z-index: 200`，
+     所以遮罩在顶栏文字之下、却在页面内容（z-index: 10）之上。
+   · 颜色取 `--bg-deep-space`：浅色主题会把它改成 #e2e8f0，遮罩自动跟随。
+   · `pointer-events: none` 不吃点击（顶栏按钮照常可点）。
+*/
+.practice-shell .cyber-header::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    /* 顶部多探出一点：顶栏贴在视口顶，避免边缘露一条缝 */
+    top: -8px;
+    /* 底边多出 24px 作为渐隐尾巴；下面渐变的 `calc(100% - 24px)` 与之配对 */
+    bottom: -24px;
+    z-index: -1;
+    pointer-events: none;
+    background: linear-gradient(
+        to bottom,
+        var(--bg-deep-space) 0,
+        var(--bg-deep-space) calc(100% - 24px),
+        transparent 100%
+    );
 }
 
 /* 第一层：标题行（左：返回 + 课程/课节；右：模式切换 + 全屏/设置） */
@@ -223,6 +287,27 @@
 
 .practice-shell[data-theme="light"] .header-fingering-switch[data-on="true"] {
     color: #0891b2;
+}
+
+/* ── 1b. 设置面板：练习页主题开关行（2026-11 从顶栏搬回设置） ────────────────
+   顶栏只留「这一次怎么练」的即时开关（拆句重组 / 指法 / 全屏），明暗属于界面
+   偏好，放进齿轮面板。面板里 `.info-cards-stack` 是两列 grid，所以这一行横跨
+   整行；配色、圆角、内距都对齐同面板的 `.info-card`，切换时不会显得是外来块。 */
+.practice-shell .settings-dropdown-panel .settings-theme-row {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 12px;
+    border-radius: 4px;
+    background: #0d0d12;
+    border: 1px solid #1a1a20;
+}
+
+.practice-shell[data-theme="light"] .settings-dropdown-panel .settings-theme-row {
+    background: rgba(255, 255, 255, 0.92);
+    border-color: rgba(0, 0, 0, 0.1);
 }
 
 /* ── 2. 底栏：扁平一致的动作按钮（无边框 / 无底板 / 无键帽框） ───────────────── */
