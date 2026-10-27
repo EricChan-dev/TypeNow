@@ -2623,6 +2623,29 @@ export function DictationPractice({
             elapsedSeconds: timerRef.current,
             state: idx >= total - 1 ? "completed" : "active",
           })
+        // practice_records 是首页统计、打卡、学习档案、错题本的唯一数据源，
+        // 学习模式此前只报 sessions —— 用户照着整句敲 30 分钟、推进几十句，
+        // 统计里一行记录都没有（2026-10-27 生产实测：practice_sessions 有
+        // active 心跳、推进到 48/53，practice_records 该用户全表 0 行）。
+        // 与听写/拼图整句完成的 review 上报对齐：打完一句落一条记录。
+        //
+        // userInput：错键不推进，整句打完时敲出的就是原句，直接存原句。
+        // attemptId：每次完成即时生成（newRoundId ≤36 字符），重复提交撞
+        // (user_id, attempt_id) 唯一键时服务端按重复丢弃，不会把量记成双份。
+        //
+        // 刻意不发 /api/coins/earn：学习模式整句英文全程可见，perfect 只取决于
+        // 手滑次数，照屏敲即可白嫖金币（金币可兑换会员天数）。金币只认
+        // 听写/拼图（要凭记忆作答）与口语路径，这里不补。
+        void fetch("/api/practice/record", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            sentenceId: parentId,
+            mistakes: mistakeCount,
+            userInput: sentence?.english ?? null,
+            attemptId: newRoundId(),
+          }),
+        }).catch((e) => { console.error(e) })
       }
       advance()
     },
