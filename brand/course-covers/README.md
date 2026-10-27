@@ -50,3 +50,50 @@
 **渐变文字**（`background-clip:text`）/ 描边空心字（`-webkit-text-stroke`）/
 **竖排**（`writing-mode:vertical-rl`）/ 超大描边数字 / 纸感笔记 / 书封衬线 /
 渐变音标 / 彩色网格 / 环形小字（`textPath` 闭环）。
+
+---
+
+# 第二批：实用英语 · 电影与故事（2026-11，59 门）
+
+这一批**全部不用剧照**（电影画面有版权），改成一套「电影感排版系统」：9 种处理按下标轮换，
+颜色由 `courseId` 哈希决定，所以同一款式的两张封面也不会撞色。
+
+| 款式 | 做法 |
+|---|---|
+| `clapper` 场记板 | 顶部斜纹条 + SCENE/TAKE/DIR 场记信息，标题压在暗场里 |
+| `credits` 片尾字幕 | 黑底居中衬线，A TYPENOW ORIGINAL / STARRING 分栏 |
+| `ticket` 票根 | 左侧竖排 ADMIT ONE + 撕口虚线，右侧奶油票面 |
+| `subtitle` 字幕条 | 底部半透明黑条 + 中英字幕标签，上方大字标题 |
+| `script` 剧本页 | 米色纸 + `INT. CLASSROOM - NIGHT` + 手写体标题 |
+| `vhs` 录像带 | 白标签纸贴条 + `▶ PLAY` + 品牌字体 |
+| `spotlight` 放映光束 | 光锥（`clip-path` 梯形 + `blur`）+ 底部彩色光斑 |
+| `album` 唱片 | 黑胶沟纹（`repeating-radial-gradient`）+ 唱片心 |
+| `kids` 童书 | 奶油底 + 双色圆斑 + 圆角卡片里放圆体标题 |
+
+另有 7 门主题完全对得上的用实拍图（其余不用，避免「山景配口语」那种错配）：
+
+| 课程 | photo id |
+|---|---|
+| 短篇故事 | 13602931 |
+| 励志演讲与名言 | 144429 |
+| 英文歌曲爱好者 | 14936011 |
+| 英语短篇故事集 | 35080492 |
+| 影视对白精选 | 33450578 |
+| 经典电影台词 | 14502577 |
+| 经典英文老歌 | 5118434 |
+
+## 标题排版的两个硬约束（踩过）
+
+1. **绝不硬截断标题**：第一版按 13 字截断，直接把 `Imagine Dragons` 切成了
+   `Imagine Drago`、`Eerie Elementary` 切成 `Eerie Element`。
+   现在改为按**视觉宽度**（中文 1、英文字符 0.55）算字号：6 字以内 100%，9 字 80%，
+   13 字 62%，18 字 50%，再长 40%，换行交给 CSS（`word-break:keep-all`，英文按词断）。
+2. **页面在子目录时 `assets/` 会 404**：`pages/p1.html` 引用 `assets/x.jpg` 实际指向
+   `pages/assets/x.jpg`，表现为「整张封面只剩黑底 + 白字」，很像"设计成这样"。
+   要用 `../assets/`。
+
+## 出品
+
+59 张，1440×960，WebP q82，合计 1.2MB（单张 13–72KB）。上线仍走
+`cover_url → /images/courses/<id>.webp → upload-covers-oss.ts --apply`，
+改库前备份在 `db-backup/cover-urls-before-movies-*.json`。
