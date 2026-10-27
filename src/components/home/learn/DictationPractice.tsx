@@ -129,6 +129,7 @@ import {
 import { InlineSpeakingBar } from "@/components/home/learn/InlineSpeakingBar"
 import { SpeakingPractice } from "@/components/home/learn/SpeakingPractice"
 import { PuzzlePractice } from "@/components/home/learn/PuzzlePractice"
+import { LetterPuzzlePractice } from "@/components/home/learn/LetterPuzzlePractice"
 import { WordDetailCard } from "@/components/home/learn/WordDetailCard"
 import { SentenceExplainPanel } from "@/components/home/learn/SentenceExplainPanel"
 import { StructuredAnswerView } from "@/components/home/learn/StructuredAnswerView"
@@ -4107,11 +4108,27 @@ export function DictationPractice({
                   的「拆了重建」。若不加 key，React 会复用实例，
                   下一句的按钮还是上一句的词。
                 */}
-                <PuzzlePractice
-                  key={sentence?.id ?? ""}
-                  text={sentence?.english ?? ""}
-                  onResult={handlePuzzleResult}
-                />
+                {tokens.length <= 1 ? (
+                  /*
+                    单词条目（背单词课里占 80.6%）改走字母拼图：把这个词
+                    自己的字母打乱后点选填空。词序拼图在这里只会渲染出
+                    一个按钮 —— 点一下就判对，等于没有练习。
+                    中文提示条仍由上面的整句模板提供，所以不再往组件里传
+                    translation，否则同一句话会连着显示两遍。
+                  */
+                  <LetterPuzzlePractice
+                    key={sentence?.id ?? ""}
+                    text={sentence?.english ?? ""}
+                    phonetic={phoneticForToken(wordPhonetics, tokens[0])}
+                    onResult={handlePuzzleResult}
+                  />
+                ) : (
+                  <PuzzlePractice
+                    key={sentence?.id ?? ""}
+                    text={sentence?.english ?? ""}
+                    onResult={handlePuzzleResult}
+                  />
+                )}
               </div>
 
               <div style={{ textAlign: "center" }}>

@@ -4207,6 +4207,152 @@
     background: rgba(255, 0, 85, 0.1) !important;
     box-shadow: 0 0 40px rgba(255, 0, 85, 0.2) !important;
 }
+/* 字母拼图 —— 单词条目（背单词课占 80.6%）的拼图玩法。
+   与词序拼图共用「答案区 + 待选块」两段结构，但类名独立：
+   词序拼图的按钮是按词宽自适应，字母块是等宽方块，混用会互相牵制。 */
+.practice-shell .letter-puzzle {
+    width: 100%;
+    max-width: 900px;
+    margin: 0 auto;
+    padding: 10px 20px 20px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 18px;
+}
+.practice-shell .letter-puzzle-hints {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    min-height: 1.4rem;
+}
+.practice-shell .letter-puzzle-phonetic {
+    font-family: var(--font-body);
+    font-size: 1.15rem;
+    letter-spacing: 0.5px;
+    color: var(--neon-cyan);
+    opacity: 0.85;
+}
+.practice-shell .letter-puzzle-translation {
+    font-family: var(--font-body);
+    font-size: 0.95rem;
+    color: #8b93a7;
+}
+.practice-shell .letter-puzzle-answer {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px;
+    width: 100%;
+    padding: 18px 20px;
+    min-height: 84px;
+    background: rgba(13, 15, 20, 0.4);
+    border: 2px dashed rgba(255, 255, 255, 0.15);
+    border-radius: 16px;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.practice-shell .letter-slot {
+    width: 54px;
+    height: 66px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-body);
+    font-size: 1.9rem;
+    line-height: 1;
+    color: #e0e0e0;
+    background: rgba(20, 22, 28, 0.75);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 10px;
+    cursor: default;
+    transition: border-color 0.2s ease, background 0.2s ease, transform 0.2s ease;
+}
+.practice-shell .letter-slot.filled {
+    border-color: rgba(0, 240, 255, 0.45);
+    background: rgba(0, 240, 255, 0.08);
+    cursor: pointer;
+    animation: letterSlotIn 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.practice-shell .letter-slot.filled:hover {
+    border-color: var(--neon-cyan);
+    transform: translateY(-2px);
+}
+/* 被「提示」填进去的槽位：降饱和 + 虚线，让「自己拼出来」和「被提示」可区分。 */
+.practice-shell .letter-slot.hinted {
+    border-style: dashed;
+    border-color: rgba(255, 200, 0, 0.45);
+    background: rgba(255, 200, 0, 0.07);
+    color: #ffd479;
+}
+@keyframes letterSlotIn {
+    from { transform: translateY(4px) scale(0.92); opacity: 0.3; }
+    to   { transform: translateY(0) scale(1); opacity: 1; }
+}
+.practice-shell .letter-puzzle-actions {
+    display: flex;
+    gap: 10px;
+}
+.practice-shell .letter-puzzle-btn {
+    padding: 7px 16px;
+    font-family: var(--font-body);
+    font-size: 0.9rem;
+    color: #9aa4b8;
+    background: rgba(20, 22, 28, 0.7);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 999px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+.practice-shell .letter-puzzle-btn:hover:not(:disabled) {
+    color: #fff;
+    border-color: rgba(0, 240, 255, 0.5);
+}
+.practice-shell .letter-puzzle-btn:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+.practice-shell .letter-tile {
+    width: 56px;
+    height: 60px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-body);
+    font-size: 1.6rem;
+    line-height: 1;
+    color: #e0e0e0;
+    background: rgba(20, 22, 28, 0.8);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 10px;
+    cursor: pointer;
+    user-select: none;
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.3);
+    transition: all 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.practice-shell .letter-tile:hover:not(:disabled) {
+    border-color: var(--neon-cyan);
+    color: #fff;
+    transform: translateY(-4px);
+    box-shadow: 0 10px 26px rgba(0, 240, 255, 0.2);
+}
+.practice-shell .letter-tile:active:not(:disabled) {
+    transform: translateY(-1px) scale(0.97);
+}
+.practice-shell .letter-tile:disabled {
+    opacity: 0.25;
+    border-style: dashed;
+    box-shadow: none;
+    cursor: default;
+}
+.practice-shell .letter-puzzle-tiles {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 12px;
+    width: 100%;
+    padding: 8px 0;
+}
 .practice-shell .speaking-mode-container {
     display: flex !important;
     flex-direction: column !important;
@@ -4825,6 +4971,48 @@
     border-color: #94a3b8;
     color: #0f172a;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+.practice-shell[data-theme="light"] .letter-puzzle-answer {
+    background: rgba(255, 255, 255, 0.72);
+    border-color: #cbd5e1;
+}
+.practice-shell[data-theme="light"] .letter-slot {
+    background: #fff;
+    border-color: #cbd5e1;
+    color: #0f172a;
+}
+.practice-shell[data-theme="light"] .letter-slot.filled {
+    background: #e6f7fa;
+    border-color: #22b8c9;
+}
+.practice-shell[data-theme="light"] .letter-slot.hinted {
+    background: #fff7e0;
+    border-color: #d9a400;
+    color: #8a6a00;
+}
+.practice-shell[data-theme="light"] .letter-puzzle-phonetic {
+    color: #0891b2;
+}
+.practice-shell[data-theme="light"] .letter-puzzle-translation {
+    color: #64748b;
+}
+.practice-shell[data-theme="light"] .letter-puzzle-btn {
+    background: rgba(255, 255, 255, 0.85);
+    border-color: #cbd5e1;
+    color: #475569;
+}
+.practice-shell[data-theme="light"] .letter-puzzle-btn:hover:not(:disabled) {
+    border-color: #22b8c9;
+    color: #0f172a;
+}
+.practice-shell[data-theme="light"] .letter-tile {
+    background: #fff;
+    border-color: #cbd5e1;
+    color: #0f172a;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
+}
+.practice-shell[data-theme="light"] .letter-tile:hover:not(:disabled) {
+    border-color: #22b8c9;
 }
 .practice-shell[data-theme="light"] .speaking-word.error .word-text {
     color: #b91c1c;
