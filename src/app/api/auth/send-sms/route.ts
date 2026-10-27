@@ -155,7 +155,9 @@ export async function POST(request: Request) {
   }
 
   const expiresAt = new Date(Date.now() + 5 * 60 * 1000)
-  await db.insert(verificationCodes).values({ phone, code, ip, expiresAt })
+  // bizId 一起落库：这是事后查投递回执的唯一凭据（用户报「收不到」时，
+  // 有它才能一条一条对上是运营商没回执、还是根本没过阿里云）。
+  await db.insert(verificationCodes).values({ phone, code, ip, bizId: result.bizId ?? null, expiresAt })
 
   // 清理该手机号已过期的验证码（fire-and-forget）。
   // 原条件 gt(expiresAt, new Date(0)) 恒为真（new Date(0) 是 1970 年），

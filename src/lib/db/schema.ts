@@ -166,6 +166,10 @@ export const verificationCodes = mysqlTable(
     phone: varchar("phone", { length: 20 }).notNull(),
     code: varchar("code", { length: 10 }).notNull(),
     ip: varchar("ip", { length: 50 }).notNull().default(""),
+    // 阿里云返回的 bizId：这条短信在服务商侧的唯一标识。
+    // 用于事后查投递回执（见 lib/aliyun-sms 的 querySendDetails）；
+    // 老数据没有，所以可空。
+    bizId: varchar("biz_id", { length: 64 }),
     expiresAt: datetime("expires_at").notNull(),
     used: tinyint("used").notNull().default(0),
     createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),

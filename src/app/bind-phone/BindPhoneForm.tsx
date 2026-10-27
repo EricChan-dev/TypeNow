@@ -23,6 +23,7 @@ import { Loader2, Phone } from "lucide-react"
 import { toast } from "sonner"
 import { track } from "@/lib/analytics"
 import SmsSlider from "@/components/auth/SmsSlider"
+import { ContactModal } from "@/components/auth/ContactModal"
 import { signOutAction } from "@/app/actions/auth"
 
 const PHONE_REGEX = /^1[3-9]\d{9}$/
@@ -32,6 +33,9 @@ export function BindPhoneForm({ next }: { next: string }) {
   const [phone, setPhone] = useState("")
   const [code, setCode] = useState("")
   const [submitting, setSubmitting] = useState(false)
+  // 「收不到验证码？」的展开态与客服弹窗分开：一个自助排查，一个人工兜底。
+  const [helpOpen, setHelpOpen] = useState(false)
+  const [contactOpen, setContactOpen] = useState(false)
 
   // 到达这个页面就等于"硬闸被触发了一次"，是硬闸最干净的度量分母。
   useEffect(() => {
@@ -124,6 +128,43 @@ export function BindPhoneForm({ next }: { next: string }) {
             triggerClassName="shrink-0 rounded-md px-2 py-1 text-[12px] font-medium text-[#2563eb] transition-opacity hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-50"
           />
         </div>
+
+        {/* 收不到验证码的自助排查。2026-10-27 线上实例：用户被运营商拦截，
+            8 分钟里重发 4 次，页面此前一句引导都没有，只能反复点重发。 */}
+        <div className="pt-0.5 text-[12px]">
+          <button
+            type="button"
+            onClick={() => {
+              setHelpOpen((v) => !v)
+              if (!helpOpen) track("bind_sms_help_open", { source: "bind_page" })
+            }}
+            aria-expanded={helpOpen}
+            className="font-medium text-[#2563eb] transition-opacity hover:opacity-80"
+          >
+            收不到验证码？
+          </button>
+          {helpOpen && (
+            <div className="mt-1.5 rounded-xl bg-slate-50 px-3 py-2.5 leading-5 text-slate-500">
+              <p>短信可能被手机拦在「骚扰拦截 / 垃圾短信」里，按顺序确认：</p>
+              <ol className="mt-1 list-inside list-decimal space-y-0.5">
+                <li>去手机的垃圾短信、拦截记录里找找</li>
+                <li>关掉安全软件的短信拦截后再发一次</li>
+                <li>确认号码没停机、没欠费，短信功能没被关闭</li>
+                <li>
+                  换一个号码试试，或
+                  <button
+                    type="button"
+                    onClick={() => setContactOpen(true)}
+                    className="mx-0.5 font-medium text-[#2563eb] transition-opacity hover:opacity-80"
+                  >
+                    联系客服
+                  </button>
+                  帮你看
+                </li>
+              </ol>
+            </div>
+          )}
+        </div>
       </div>
 
       <button
@@ -154,6 +195,8 @@ export function BindPhoneForm({ next }: { next: string }) {
           不是我的微信号？退出登录
         </button>
       </p>
+
+      <ContactModal open={contactOpen} onClose={() => setContactOpen(false)} />
     </div>
   )
 }

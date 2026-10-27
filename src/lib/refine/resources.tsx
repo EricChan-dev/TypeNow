@@ -5,7 +5,7 @@ import {
   UploadOutlined, LineChartOutlined, ThunderboltOutlined, MessageOutlined,
   SafetyCertificateOutlined, CommentOutlined, PieChartOutlined, ReadOutlined,
   FundOutlined, FolderOutlined, TeamOutlined, WalletOutlined,
-  RobotOutlined, SettingOutlined,
+  RobotOutlined, SettingOutlined, MobileOutlined,
 } from "@ant-design/icons"
 
 /**
@@ -166,6 +166,13 @@ export const resources: IResourceItem[] = [
     list: "/admin/audit-logs",
     // 只读：审计日志就是"不能被改的记录"，declaring create/edit 等于自毁前提
     meta: { label: "操作审计", icon: <SafetyCertificateOutlined />, parent: "system" },
+  },
+  {
+    // 只读：回执来自阿里云，后台不改任何东西，只回答「发出去没有、卡在哪一环」。
+    // 归在「系统」而不是「用户」：它排查的是短信通道，不是某个人的资料。
+    name: "sms",
+    list: "/admin/sms",
+    meta: { label: "短信回执", icon: <MobileOutlined />, parent: "system" },
   },
 ]
 

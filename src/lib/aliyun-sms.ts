@@ -1,7 +1,12 @@
 import Dysmsapi20170525, {
   SendSmsRequest,
+  QuerySendDetailsRequest,
 } from "@alicloud/dysmsapi20170525"
 import { $OpenApiUtil } from "@alicloud/openapi-core"
+import {
+  normalizeDeliveryRows,
+  type SmsDeliveryQueryResult,
+} from "./sms-delivery"
 
 let client: Dysmsapi20170525 | null = null
 
@@ -20,7 +25,7 @@ function getClient(): Dysmsapi20170525 {
 export async function sendVerificationCode(
   phone: string,
   code: string
-): Promise<{ success: boolean; error?: string }> {
+): Promise<{ success: boolean; error?: string; bizId?: string }> {
   const smsClient = getClient()
 
   const request = new SendSmsRequest({
@@ -39,7 +44,9 @@ export async function sendVerificationCode(
     }
   }
 
-  return { success: true }
+  // bizId 是「这条短信」在阿里云那边的唯一标识，回执查询要靠它把发送记录
+  // 与投递结果对上。此前没透出，线上查一次投递状态只能临时写脚本去翻。
+  return { success: true, bizId: response.body?.bizId ?? undefined }
 }
 
 // ─── 通知类短信（主动触达用）─────────────────────────────────────────────────
@@ -160,6 +167,55 @@ export async function getSmsTemplateInfo(templateCode: string): Promise<SmsTempl
       status: String(body.templateStatus ?? ""),
       variables: [...new Set(variables)],
     }
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) }
+  }
+}
+
+// ─── 投递回执查询（排查「短信发了但用户收不到」）──────────────────────────
+
+// 类型与形状归一都在 lib/sms-delivery（纯函数、有单测），这里只负责发请求
+export type { SmsDeliveryDetail, SmsDeliveryQueryResult } from "./sms-delivery"
+
+/**
+ * 查某号码某天的短信投递回执（阿里云 QuerySendDetails）。
+ *
+ * 为什么要有这个函数：2026-10-27 线上有个用户 8 分钟发了 4 条验证码全部收不到，
+ * 判断「到底是我们没发、阿里云没发、还是运营商没送」时，只能临时写个脚本上服务器跑。
+ * 回执是唯一能区分这三种情况的东西：接口成功 + 回执 sendStatus=1 且无 receiveDate
+ * = 我们和阿里云都受理了，卡在运营商侧（拦截/停机/欠费）。
+ *
+ * 三个容易踩的坑（都在线上踩过）：
+ *   ① `sendDate` 必须是 **yyyyMMdd**，传 yyyy-MM-dd 会返回 totalCount=0，
+ *      看起来像「这天没发过短信」，实际只是查询条件格式错；
+ *   ② `phoneNumber` 用 **11 位**，不要带 `+86`（带前缀查不到）；
+ *   ③ 只有一条结果时，SDK 的 `smsSendDetailDTO` 是**单个对象**而不是数组，
+ *      直接 iterate 会抛 `object is not iterable`（归一在 normalizeDeliveryRows）。
+ */
+export async function querySendDetails(
+  phone: string,
+  sendDate: string,
+  pageSize = 20
+): Promise<SmsDeliveryQueryResult> {
+  if (!/^\d{8}$/.test(sendDate)) {
+    return { ok: false, error: "日期格式应为 yyyyMMdd" }
+  }
+  try {
+    const res = await getClient().querySendDetails(
+      new QuerySendDetailsRequest({
+        phoneNumber: phone,
+        sendDate,
+        pageSize: Math.min(Math.max(pageSize, 1), 50),
+        currentPage: 1,
+      })
+    )
+    const body = res.body
+    if (!body || body.code !== "OK") {
+      return { ok: false, error: `${body?.code}: ${body?.message || "查询失败"}` }
+    }
+
+    const items = normalizeDeliveryRows(body.smsSendDetailDTOs?.smsSendDetailDTO, phone)
+    return { ok: true, total: Number(body.totalCount ?? items.length), items }
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err) }
   }

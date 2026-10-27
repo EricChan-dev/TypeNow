@@ -49,8 +49,8 @@ const TOP_LEVEL = new Set(["dashboard", "finance"])
 describe("资源表结构", () => {
   it("解析出了全部资源（解析器本身失效时不要静默通过）", () => {
     expect(blocks.length).toBeGreaterThan(0)
-    // 18 个业务资源 + 5 个分组标题
-    expect(children.length).toBe(18)
+    // 19 个业务资源 + 5 个分组标题
+    expect(children.length).toBe(19)
     expect(groups.length).toBe(5)
   })
 
@@ -114,9 +114,10 @@ describe("路径未变（改分组不该改路由）", () => {
     analytics: "/admin/analytics",
     "audit-logs": "/admin/audit-logs",
     events: "/admin/events",
+    sms: "/admin/sms",
   }
 
-  it("18 条 list 全部保持原值", () => {
+  it("19 条 list 全部保持原值", () => {
     const actual: Record<string, string> = {}
     for (const b of children) actual[nameOf(b)] = listOf(b)!
     expect(actual).toEqual(expected)
