@@ -101,7 +101,16 @@ export async function GET(request: Request) {
           createdAt: courses.createdAt,
           // 课本同步卡片要显示「N课时」：相关子查询数该课未删除的课节。
           // 放共享列表接口而不是单独开端点 —— 广场页多拿一个字段没有副作用。
-          lessonCount: sql<number>`(select count(*) from ${lessons} where ${lessons.courseId} = ${courses.id} and ${lessons.deletedAt} is null)`,
+          //
+          // 为什么 where 用 sql.raw 写全限定名：drizzle 在 select 字段的 sql``
+          // 模板里把列渲染成**不带表前缀**的裸列名（.toSQL() 实测得到
+          // `course_id` = `id`）。这条裸 `id` 落在关联子查询里会先命中内表
+          // lessons 自己的 id 列，条件永远为假，count 恒为 0 —— 线上所有
+          // 课程卡片因此都不显示「N课时」。raw 里显式写 `表`.`列` 才能稳定
+          // 关联到外层 courses；表名/列名与 schema.ts 中 lessons 定义一致。
+          lessonCount: sql<number>`(select count(*) from ${lessons} ${sql.raw(
+            "where `lessons`.`course_id` = `courses`.`id` and `lessons`.`deleted_at` is null",
+          )})`,
         })
         .from(courses)
         .where(where)
