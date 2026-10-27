@@ -244,12 +244,18 @@ type Status = "input" | "review" | "complete"
  * 为什么等 onLoad 才加 `has-image`：CSS 里 img 默认 `opacity: 0`，只有
  * `.has-image` 才淡入；直接加上会先露出一块渐变底，加载失败时更明显。
  * 出错就整块卸载，不留空框。
+ *
+ * 2026-11 加动画（用户要求「句图增加动画效果，参考哇学社」）：淡入+轻微放大
+ * 的入场，接一段很慢的上下呼吸（`sentence-image-in` / `sentence-image-float`，
+ * 见 practice.css）。**容器上挂 `key={url}`** 是为了换句时整块重挂载 ——
+ * 不重挂载的话 CSS 动画只播一次，第二句开始就是一张静止图；顺带让 `status`
+ * 回到 loading，新图仍然走「加载好再淡入」，不会闪出空框。
  */
 function FullSentenceImage({ url }: { url: string | null }) {
   const [status, setStatus] = useState<"loading" | "ok" | "error">("loading")
   if (!url || status === "error") return null
   return (
-    <div className={`full-sentence-image${status === "ok" ? " has-image" : " is-loading"}`}>
+    <div key={url} className={`full-sentence-image${status === "ok" ? " has-image" : " is-loading"}`}>
       {/* fill 需要定位父级：.full-sentence-image 本身就是 position: relative */}
       <Image
         key={url}
@@ -1091,14 +1097,22 @@ export function DictationPractice({
    * 半腰 —— 用户看到的是「新句子只有下半截」。依赖里**不放 `slots`**：每敲一个
    * 字符 slots 都会变，放进去会把用户正在看的位置一路拽回顶部。
    *
+   * 2026-11 起滚动容器是**外壳**（`.practice-shell` 整页滚，底栏跟着走，见
+   * practice.css 的注释），`.cyber-main` 不再自己滚 —— 所以这两处都要归零：
+   * 外壳是主容器，window 兜底（万一哪天外壳高度被改成 100% 不滚了）。
+   *
    * `requestAnimationFrame` 是必要的：布局收放引起的自动滚动是浏览器在同一帧里
    * 补的，同步设 scrollTop 会被它覆盖。
    */
   useEffect(() => {
-    const el = mainRef.current
-    if (!el) return
-    el.scrollTop = 0
-    const raf = requestAnimationFrame(() => { el.scrollTop = 0 })
+    const shell = mainRef.current?.closest<HTMLElement>(".practice-shell") ?? null
+    const reset = () => {
+      if (mainRef.current) mainRef.current.scrollTop = 0
+      if (shell) shell.scrollTop = 0
+      window.scrollTo(0, 0)
+    }
+    reset()
+    const raf = requestAnimationFrame(reset)
     return () => cancelAnimationFrame(raf)
   }, [sentenceId, status, inFragmentPractice, fragmentIndex])
 
@@ -1125,16 +1139,19 @@ export function DictationPractice({
     let stable = window.innerHeight
     const onVVResize = () => {
       if (vv.height < stable - 120 && window.innerHeight < stable - 120) {
-        shell.style.height = `${stable}px`
+        // 2026-11：外壳已改成滚动容器（min-height 一屏、内容超了就滚）。
+        // 这里只能钉 `minHeight`，不能再钉 `height` —— 钉死高度会把超出一屏的
+        // 内容裁掉（外壳不再自己滚），用户就滚不到底栏了。
+        shell.style.minHeight = `${stable}px`
       } else {
-        shell.style.height = ""
+        shell.style.minHeight = ""
         stable = window.innerHeight
       }
     }
     vv.addEventListener("resize", onVVResize)
     return () => {
       vv.removeEventListener("resize", onVVResize)
-      shell.style.height = ""
+      shell.style.minHeight = ""
     }
   }, [])
 

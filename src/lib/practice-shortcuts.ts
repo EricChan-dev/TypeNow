@@ -36,11 +36,18 @@ export interface ShortcutBinding {
   label: string
 }
 
-/** 默认绑定。 */
+/**
+ * 默认绑定。
+ *
+ * 2026-11 用户要求「显示答案」改成**单键上箭头**（原话「就这一个键哦」）：
+ * 原先的 ⌘+A 与浏览器「全选」同键，而练习页正好在输入框里打字 —— 手一滑
+ * 就把整个输入槽全选中；↑ 在答题时没有被占用（上一句/下一句是 ⌘+←/→），
+ * 也不带任何修饰键。
+ */
 export const DEFAULT_SHORTCUTS: Record<ShortcutId, ShortcutBinding> = {
   play: { key: "p", ctrl: true, shift: false, alt: false, label: "播放语音" },
   slow: { key: "m", ctrl: true, shift: false, alt: false, label: "慢声发音" },
-  answer: { key: "a", ctrl: true, shift: false, alt: false, label: "显示答案" },
+  answer: { key: "ArrowUp", ctrl: false, shift: false, alt: false, label: "显示答案" },
   wordSpeak: { key: "k", ctrl: true, shift: false, alt: false, label: "焦点词发音" },
   prevSent: { key: "ArrowLeft", ctrl: true, shift: false, alt: false, label: "上一句" },
   nextSent: { key: "ArrowRight", ctrl: true, shift: false, alt: false, label: "下一句" },
@@ -89,6 +96,39 @@ function isForbiddenKey(k: unknown): boolean {
   return typeof k === "string" && FORBIDDEN_KEYS.has(k.toLowerCase())
 }
 
+/**
+ * 历史发布过的默认绑定。
+ *
+ * 为什么需要这张表：默认值改了，但老用户的 `localStorage.practice_shortcuts`
+ * 里躺着**当年的默认值** —— 那不是「用户自定义」，只是旧默认被原样存了下来
+ * （点过「恢复默认」、或改过任何一项都会整份写回）。若让存储值无脑覆盖新默认，
+ * 这些用户升级后按 ↑ 毫无反应，还会以为功能坏了。
+ *
+ * 判定口径：存储值若与某条历史默认**完全一致**，视同「没改过」，跟随新默认；
+ * 真改过的（例如改成 ⌘+B）照旧保留 —— 用户的定制永远优先。
+ */
+const LEGACY_DEFAULT_SHORTCUTS: Partial<Record<ShortcutId, readonly ShortcutBinding[]>> = {
+  answer: [{ key: "a", ctrl: true, shift: false, alt: false, label: "显示答案" }],
+}
+
+function isLegacyDefaultBinding(
+  id: ShortcutId,
+  key: string,
+  ctrl: boolean,
+  shift: boolean,
+  alt: boolean,
+): boolean {
+  const legacy = LEGACY_DEFAULT_SHORTCUTS[id]
+  if (!legacy) return false
+  return legacy.some(
+    (old) =>
+      old.key.toLowerCase() === key.toLowerCase() &&
+      old.ctrl === ctrl &&
+      old.shift === shift &&
+      old.alt === alt,
+  )
+}
+
 /** 纯函数：把存储里的部分配置合并到默认表上。抽出来是为了能单测。 */
 export function mergeShortcuts(saved: unknown): Record<ShortcutId, ShortcutBinding> {
   const parsed = (saved ?? null) as Partial<Record<string, Partial<ShortcutBinding>>> | null
@@ -98,16 +138,17 @@ export function mergeShortcuts(saved: unknown): Record<ShortcutId, ShortcutBindi
     const got = parsed?.[id]
     // 有值、有 key、且不是禁用键才采纳；否则整项回退默认
     if (got && got.key && !isForbiddenKey(got.key)) {
-      result[id] = {
-        ...def,
-        key: got.key,
-        ctrl: got.ctrl !== undefined ? got.ctrl : true,
-        shift: got.shift || false,
-        alt: got.alt || false,
+      // 缺省 ctrl 按 true 补，与旧版写入口径一致（旧版只写 key/ctrl/shift/alt）
+      const ctrl = got.ctrl !== undefined ? got.ctrl : true
+      const shift = got.shift || false
+      const alt = got.alt || false
+      // 存的就是当年的默认 → 当成没改过，跟着新默认走（见 LEGACY_DEFAULT_SHORTCUTS）
+      if (!isLegacyDefaultBinding(id, got.key, ctrl, shift, alt)) {
+        result[id] = { ...def, key: got.key, ctrl, shift, alt }
+        continue
       }
-    } else {
-      result[id] = { ...def }
     }
+    result[id] = { ...def }
   }
   return result
 }

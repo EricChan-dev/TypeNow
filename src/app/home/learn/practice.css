@@ -447,10 +447,26 @@
     background-color: var(--bg-deep-space);
     color: #e0e0e0;
     font-family: var(--font-body);
-    height: 100vh;
-    height: calc(var(--app-vh) * 100);
-    height: 100dvh;
-    overflow: hidden;
+    /*
+      2026-11 用户要求（原话）：「底部按钮区不再固定底部，而是和内容一样可以
+      上下滚动（内容区不满足一屏，底部按钮吸附底部，内容区满足一屏可滚动的话，
+      底部按钮区可以一起滚动）」。
+
+      实现口径：外壳从「一屏高 + overflow:hidden」改成**整页唯一的滚动容器**，
+      高度只保底一屏、内容超了就滚 —— 底栏（.cyber-footer）因此变成普通流元素，
+      跟着内容一起上下走，再也不会浮在内容之上压住最后一行输入槽。
+      内容不足一屏时由 .cyber-main 的 flex:1 把底栏顶到屏幕底部（吸附效果）。
+    */
+    min-height: 100vh;
+    min-height: calc(var(--app-vh) * 100);
+    min-height: 100dvh;
+    overflow-x: hidden;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    /* 滚动容器从 .cyber-main 换到了外壳（见上），`scrollIntoView` 的落点
+       要留在固定顶栏（约 62~108px 高）之下，不能顶到屏幕最上沿被它压住。 */
+    scroll-padding-block: 116px 120px;
     position: relative;
     
     background-image: none;
@@ -464,11 +480,13 @@
     z-index: 0;
 }
 .practice-shell .cyber-interface {
-    display: grid;
-    grid-template-rows: 1fr;
-    height: 100vh;
-    height: calc(var(--app-vh) * 100);
-    height: 100dvh;
+    /* 纵向三段流：主内容（flex:1，把底栏顶到底部）+ 底栏（普通流，随内容滚走）。
+       顶栏仍是 fixed，不参与这段流。原先是 `grid-template-rows: 1fr` + 固定一屏高。 */
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+    min-height: calc(var(--app-vh) * 100);
+    min-height: 100dvh;
     padding: 0;
     position: relative;
     z-index: 10;
@@ -1584,11 +1602,13 @@
     align-items: center;
     position: relative;
     padding-top: 54px;
-    padding-bottom: 90px;
+    /* 底栏已改成普通流元素，不再需要为它预留 90px（原值）；只留一点收尾留白 */
+    padding-bottom: 16px;
     padding-left: 40px;
     padding-right: 40px;
-    overflow-y: auto;
-    min-height: 0;
+    /* 自己不再是滚动容器：内容超一屏时由 .practice-shell 整页滚（底栏跟着走）。
+       flex:1 负责「内容不足一屏时把底栏顶到屏幕底部」。 */
+    flex: 1 1 auto;
 }
 .practice-shell .cyber-main::before, .practice-shell .cyber-main::after {
     content: '';
@@ -2063,10 +2083,9 @@
     height: 100%;
 }
 .practice-shell .cyber-footer {
-    position: fixed;
-    bottom: 0;
-    left: 0;
-    right: 0;
+    /* 2026-11：不再 fixed —— 随内容一起滚（用户要求「底部按钮区和内容一样可以
+       上下滚动」）。内容不足一屏时由 .cyber-main 的 flex:1 把它压到屏幕底部。 */
+    position: relative;
     display: flex;
     justify-content: center;
     padding-bottom: 12px;
@@ -6051,6 +6070,70 @@
 .practice-shell .full-sentence-image.has-image img {
     opacity: 1;
 }
+
+/*
+  ── 句图动画（2026-11，用户：「练习页的句图增加动画效果，参考哇学社」）──────
+  参考的是哇学社那种「画面轻轻活过来」的手感，不是弹跳抢注意力：
+    · 入场 `sentence-image-in`：淡入 + 从 96% 放到 100%，同时上浮 6px，
+      0.5s，`both` 保证起始帧生效（图一挂上就是「浮出来」而不是先闪满）；
+    · 呼吸 `sentence-image-float`：入场结束后无限循环，4.6s 里只走 ±3px，
+      慢到几乎察觉不到「在动」，但画面不会显得死板；
+    · 光晕 `sentence-image-glow`：边框投影做一次极淡的青色脉冲，4.5s 一轮，
+      和整页的霓虹语言一致（浅色主题另有一套柔和阴影，见下方 glow-light）。
+
+  为什么挂在容器上也挂在 img 上：容器要跑「入场 + 光晕」（它带 overflow:hidden
+  和边框），img 单独跑「呼吸」—— 两者分开，动画的 transform 才不会互相覆盖。
+  只对有图的块生效（`.has-image`），加载中的转圈保持原样。
+  prefers-reduced-motion 下全关（见文件末尾那条媒体查询）：
+  前庭敏感用户开这个开关，就是明确说「别给我动」。
+*/
+@keyframes sentence-image-in {
+    from {
+        opacity: 0;
+        transform: translateY(6px) scale(0.96);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+@keyframes sentence-image-float {
+    0%, 100% {
+        transform: translateY(0);
+    }
+    50% {
+        transform: translateY(-3px);
+    }
+}
+@keyframes sentence-image-glow {
+    0%, 100% {
+        box-shadow: 0 5px 20px rgba(0, 0, 0, 0.28), 0 0 14px rgba(0, 240, 255, 0.05);
+    }
+    50% {
+        box-shadow: 0 8px 26px rgba(0, 0, 0, 0.34), 0 0 22px rgba(0, 240, 255, 0.16);
+    }
+}
+@keyframes sentence-image-glow-light {
+    0%, 100% {
+        box-shadow: 0 5px 18px rgba(15, 23, 42, 0.1);
+    }
+    50% {
+        box-shadow: 0 9px 26px rgba(15, 23, 42, 0.16);
+    }
+}
+.practice-shell .full-sentence-image.has-image {
+    animation:
+        sentence-image-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) both,
+        sentence-image-glow 4.5s ease-in-out 0.5s infinite;
+}
+.practice-shell .full-sentence-image.has-image img {
+    animation: sentence-image-float 4.6s ease-in-out 0.5s infinite;
+}
+.practice-shell[data-theme="light"] .full-sentence-image.has-image {
+    animation:
+        sentence-image-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) both,
+        sentence-image-glow-light 4.5s ease-in-out 0.5s infinite;
+}
 .practice-shell .full-sentence-image.is-loading::after {
     content: '';
     position: absolute;
@@ -7183,7 +7266,8 @@
     padding-bottom: max(5px, env(safe-area-inset-bottom, 0px));
 }
 .practice-shell.toolbar-compact .cyber-main {
-    padding-bottom: 66px;
+    /* 底栏已是普通流元素，这里不再为它留出 66px 的固定高度占位 */
+    padding-bottom: 10px;
 }
 .practice-shell.toolbar-compact .control-dock {
     padding: 5px 10px;

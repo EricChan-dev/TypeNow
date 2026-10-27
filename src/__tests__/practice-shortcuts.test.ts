@@ -60,7 +60,8 @@ describe("practice-shortcuts", () => {
  it("默认表里 play/answer/favorite 的默认键位", () => {
  // 这是产品的初始手感，改这里等于改用户默认手感。
     expect(DEFAULT_SHORTCUTS.play).toMatchObject({ key: "p", ctrl: true, shift: false, alt: false })
-    expect(DEFAULT_SHORTCUTS.answer).toMatchObject({ key: "a", ctrl: true, shift: false, alt: false })
+    // 2026-11：改单键 ↑（原 ⌘+A 与浏览器全选同键），无任何修饰键
+    expect(DEFAULT_SHORTCUTS.answer).toMatchObject({ key: "ArrowUp", ctrl: false, shift: false, alt: false })
     expect(DEFAULT_SHORTCUTS.favorite).toMatchObject({ key: "u", ctrl: true, shift: false, alt: false })
     expect(DEFAULT_SHORTCUTS.prevSent).toMatchObject({ key: "ArrowLeft", ctrl: true })
     expect(DEFAULT_SHORTCUTS.nextSent).toMatchObject({ key: "ArrowRight", ctrl: true })
@@ -111,7 +112,23 @@ describe("practice-shortcuts", () => {
 
   it("mergeShortcuts 对损坏输入不抛异常，全部回默认", () => {
     expect(mergeShortcuts("not an object").play.key).toBe("p")
-    expect(mergeShortcuts(null).answer.key).toBe("a")
+    expect(mergeShortcuts(null).answer.key).toBe("ArrowUp")
+  })
+
+  it("老存储里那份旧默认（⌘+A）视同没改过，跟随新默认 ↑", () => {
+    // 老用户点过「恢复默认」会把当年的整份默认存进 localStorage，
+    // 那不是定制：升级后必须自动变成单键 ↑，否则按 ↑ 没反应。
+    const legacy = mergeShortcuts({
+      answer: { key: "a", ctrl: true, shift: false, alt: false },
+    })
+    expect(legacy.answer.key).toBe("ArrowUp")
+    expect(legacy.answer.ctrl).toBe(false)
+    // 真改过的自定义值不能被旧默认的判定误伤
+    const custom = mergeShortcuts({
+      answer: { key: "b", ctrl: true, shift: true, alt: false },
+    })
+    expect(custom.answer.key).toBe("b")
+    expect(custom.answer.shift).toBe(true)
   })
 
   it("保存/读取走同一个键，且不落 label", () => {

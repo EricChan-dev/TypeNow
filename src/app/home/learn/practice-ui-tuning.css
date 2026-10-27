@@ -573,18 +573,14 @@
       内容区：一屏放不下就上下滚，且**默认停在最上方**（滚动位置由组件在
       换句后归零，见 DictationPractice 的 mainRef effect；聚焦一律
       preventScroll —— 2026-11 用户要求软键盘弹出后页面不许动）。
-      · `padding-bottom` 必须比固定底栏高：底栏（频谱条 + 按钮 + 安全区）在触屏上
-        约 108~130px，原先的 90px 会让最后一行输入槽被底栏压住（滚动到底也看不全）；
-      · `scroll-padding-block` 只服务残余的程序化 scrollIntoView（聚焦已不滚），
-        留着让「真的需要滚」时停在顶栏之下，而不是顶到屏幕最上沿被固定顶栏遮住；
-      · `overscroll-behavior: contain`：滚到尽头不再把整个页面带着弹一下。
-      （指法键盘现在是内容区的普通子元素，不再需要额外预留高度。）
+      · 2026-11 起滚动容器是 `.practice-shell` 整页（底栏改普通流、跟着滚走），
+        主区不再自己滚，所以滚动相关的几条（overscroll / -webkit-overflow-scrolling /
+        scroll-padding-block）搬到外壳上，见 practice.css 的 `.practice-shell`；
+      · `padding-bottom` 也不再需要比底栏高（原先要 140px 是因为底栏 fixed 在
+        下面压住最后一行输入槽）—— 只留安全区，避免和底栏贴死。
     */
     .practice-shell .cyber-main {
-        padding-bottom: calc(140px + env(safe-area-inset-bottom, 0px));
-        overscroll-behavior: contain;
-        -webkit-overflow-scrolling: touch;
-        scroll-padding-block: 116px 120px;
+        padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px));
     }
 }
 
@@ -1311,6 +1307,10 @@
 
 /* 系统开了「减少动态效果」：只留淡入，不做位移与缩放 */
 @media (prefers-reduced-motion: reduce) {
+    /* 2026-11 句图动画（入场 / 呼吸 / 光晕）整套关掉 —— 容器上的两条也要一起关，
+       只关 img 会把「光晕脉冲」留下，仍然在动。 */
+    .practice-shell .full-sentence-image.has-image,
+    .practice-shell[data-theme="light"] .full-sentence-image.has-image,
     .practice-shell .full-sentence-image.has-image img,
     .practice-shell .fragment-word-image.has-image img {
         animation: none;
