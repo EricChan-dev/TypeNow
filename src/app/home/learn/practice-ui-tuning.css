@@ -1161,8 +1161,17 @@
   字形也不吃指针事件。字号不覆盖 —— 沿用 `.component-meaning` 的 0.85rem，
   翻译到达时行高与宽度都不变，那一行不会跳。
 */
-.practice-shell .component-meaning.pending {
+.practice-shell .component-meaning.pending,
+.practice-shell .component-meaning.explain-tip {
     visibility: hidden;
+}
+
+/*
+  成分块带 `title` 时（语法说明挪到悬浮层，见 StructuredAnswerView）：光标提示
+  这里「停一下有解释」。只对真正带说明的成分生效，没 `title` 的不变。
+*/
+.practice-shell .answer-component[title] {
+    cursor: help;
 }
 
 /* ── 说明栏 ────────────────────────────────────────────────────────────── */

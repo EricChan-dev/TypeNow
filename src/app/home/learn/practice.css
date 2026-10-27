@@ -6262,15 +6262,16 @@
 /*
   ── 句图动画（2026-11，用户：「练习页的句图增加动画效果，参考哇学社」）──────
   参考的是哇学社那种「画面轻轻活过来」的手感，不是弹跳抢注意力：
-    · 入场 `sentence-image-in`：淡入 + 从 96% 放到 100%，同时上浮 6px，
-      0.5s，`both` 保证起始帧生效（图一挂上就是「浮出来」而不是先闪满）；
-    · 呼吸 `sentence-image-float`：入场结束后无限循环，4.6s 里只走 ±3px，
-      慢到几乎察觉不到「在动」，但画面不会显得死板；
+    · 入场 `sentence-image-in`：淡入 + 从 92% 放到 100%，同时上浮 10px，
+      0.6s，`both` 保证起始帧生效（图一挂上就是「浮出来」而不是先闪满）；
+    · 推镜 `sentence-image-kenburns`：入场结束后无限来回，12s 从 100% 推到
+      105%（`alternate` 再退回来）。第一版是 ±3px / 4.6s 的呼吸，太细，
+      用户复测直接说「还是没有动画」—— 幅度必须看得出在动；
     · 光晕 `sentence-image-glow`：边框投影做一次极淡的青色脉冲，4.5s 一轮，
       和整页的霓虹语言一致（浅色主题另有一套柔和阴影，见下方 glow-light）。
 
   为什么挂在容器上也挂在 img 上：容器要跑「入场 + 光晕」（它带 overflow:hidden
-  和边框），img 单独跑「呼吸」—— 两者分开，动画的 transform 才不会互相覆盖。
+  和边框），img 单独跑「推镜」—— 两者分开，动画的 transform 才不会互相覆盖。
   只对有图的块生效（`.has-image`），加载中的转圈保持原样。
   prefers-reduced-motion 下全关（见文件末尾那条媒体查询）：
   前庭敏感用户开这个开关，就是明确说「别给我动」。
@@ -6278,19 +6279,26 @@
 @keyframes sentence-image-in {
     from {
         opacity: 0;
-        transform: translateY(6px) scale(0.96);
+        transform: translateY(10px) scale(0.92);
     }
     to {
         opacity: 1;
         transform: translateY(0) scale(1);
     }
 }
-@keyframes sentence-image-float {
-    0%, 100% {
-        transform: translateY(0);
+/*
+  2026-11 第二版（第一版只有 ±3px 上下呼吸，用户复测「还是没有动画」）：
+  起伏改得很小、周期很长时，肉眼几乎看不出来，等于没加。这一版换成慢推镜：
+  12 秒里画面从 100% 放到 105%，`alternate` 再放回去 —— 像纪录片镜头缓缓推近，
+  幅度够看出「在动」，又不会打断打字。只在图片上跑，容器只管入场和光晕，
+  两处 transform 不打架。
+*/
+@keyframes sentence-image-kenburns {
+    from {
+        transform: scale(1) translateY(0);
     }
-    50% {
-        transform: translateY(-3px);
+    to {
+        transform: scale(1.05) translateY(-2px);
     }
 }
 @keyframes sentence-image-glow {
@@ -6311,11 +6319,11 @@
 }
 .practice-shell .full-sentence-image.has-image {
     animation:
-        sentence-image-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) both,
-        sentence-image-glow 4.5s ease-in-out 0.5s infinite;
+        sentence-image-in 0.6s cubic-bezier(0.22, 1, 0.36, 1) both,
+        sentence-image-glow 4.5s ease-in-out 0.6s infinite;
 }
 .practice-shell .full-sentence-image.has-image img {
-    animation: sentence-image-float 4.6s ease-in-out 0.5s infinite;
+    animation: sentence-image-kenburns 12s ease-in-out 0.6s infinite alternate;
 }
 .practice-shell[data-theme="light"] .full-sentence-image.has-image {
     animation:

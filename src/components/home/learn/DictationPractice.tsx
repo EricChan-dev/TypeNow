@@ -246,11 +246,18 @@ type Status = "input" | "review" | "complete"
  * `.has-image` 才淡入；直接加上会先露出一块渐变底，加载失败时更明显。
  * 出错就整块卸载，不留空框。
  *
- * 2026-11 加动画（用户要求「句图增加动画效果，参考哇学社」）：淡入+轻微放大
- * 的入场，接一段很慢的上下呼吸（`sentence-image-in` / `sentence-image-float`，
- * 见 practice.css）。**容器上挂 `key={url}`** 是为了换句时整块重挂载 ——
- * 不重挂载的话 CSS 动画只播一次，第二句开始就是一张静止图；顺带让 `status`
- * 回到 loading，新图仍然走「加载好再淡入」，不会闪出空框。
+ * 2026-11 加动画（用户要求「句图增加动画效果，参考哇学社」）：淡入+轻微放大的
+ * 入场，接一段很慢的呼吸/推镜（`sentence-image-in` / `sentence-image-float` /
+ * `sentence-image-kenburns`，见 practice.css）。
+ *
+ * **`key` 必须由调用方给**（三个渲染点写的是
+ * `<FullSentenceImage key={sentenceImageUrl ?? "no-image"} …>`）。
+ * 2026-11 第一版把 `key={url}` 写在这个组件内部的那个 div 上 —— 那是组件
+ * 唯一根节点，React 的 key 只在**同一个父级的兄弟之间**参与比对，单根子元素
+ * 的 key 变了也不会重挂载。结果是：status 永远是 `ok`、`has-image` 一直在，
+ * CSS 入场动画只在第一句播过一次，之后每句都是静止图（用户复测：「句图还是
+ * 没有动画」）。交给父级 key 才会真的换句重挂载 —— `status` 回到 loading、
+ * 新图仍然走「加载好再淡入」，动画每句都重播，也不会闪出空框。
  */
 function FullSentenceImage({ url }: { url: string | null }) {
   const [status, setStatus] = useState<"loading" | "ok" | "error">("loading")
@@ -975,6 +982,44 @@ export function DictationPractice({
       viewForSentence?.sid === sentenceId && viewForSentence.view === "word"
     setViewForSentence({ sid: sentenceId, view: currentWord ? "structure" : "word" })
   }, [sentenceId, viewForSentence])
+
+  /**
+   * 成分翻译**预取**（2026-11 用户：「句子完成后，翻译还是会闪一下啊」）。
+   *
+   * 为什么会有那一下：上面那个 effect 只在「这一句已经要显示了」时才 POST
+   * `/api/sentences/[id]/structure-translations`，服务端先查库、缺了还要当场
+   * 生成 —— 回来通常是 0.5–3s。占位从「空着」变成「有字」，用户看到的就是
+   * 闪一下（此前用 `hideGuesses` 把猜测和语法说明都按住，只解决了「先错后对」，
+   * 没解决「先空后有」）。
+   *
+   * 修法是提前 2 句请求：服务端会把结果写回 `sentence_structure[].translation`，
+   * 等用户真的翻到那一句（主组件的 sentences 数组），这一次请求就是纯 DB 命中，几十毫秒到位 —— 复习屏
+   * 首帧就有译文，不存在「空 → 有」的闪烁。
+   *
+   * 为什么只提前 2 句、不是整节课：每句缺翻译都可能触发一次 LLM 生成，整节课
+   * 预取等于开局打一串付费请求；2 句 ≈ 用户在当前句停留 20–40 秒，足够结算。
+   * `prefetchedSids` 记住已发过的句子 id，快速连点「下一句」也不会重复打。
+   * 失败一律静默：预取只是提速，真缺了还有原来的按需请求兜底。
+   */
+  const prefetchedSidsRef = useRef<Set<string>>(new Set())
+  useEffect(() => {
+    if (!structurePreferred) return
+    const ahead = sentences.slice(currentIndex + 1, currentIndex + 3)
+    for (const next of ahead) {
+      const sid = next?.id
+      if (!sid || prefetchedSidsRef.current.has(sid)) continue
+      const raw = next.sentenceStructure
+      // 没结构数据 / 已经有全量翻译 → 不值得请求（后者连 DB 都不用查）
+      if (!Array.isArray(raw) || raw.length === 0) continue
+      if (raw.every((c) => (c.translation ?? "").trim() !== "")) continue
+      prefetchedSidsRef.current.add(sid)
+      fetch(`/api/sentences/${sid}/structure-translations`, { method: "POST" }).catch(() => {
+        // 预取失败不记账（下次切到这句时按需请求还会再试一次）
+        prefetchedSidsRef.current.delete(sid)
+      })
+    }
+    // sentences 整体变化（加载/扩写）或换句时才重算
+  }, [sentences, currentIndex, structurePreferred])
 
  /** 本句的输入槽定义 —— 由英文分词推导，与 words 数组同源。 */
   const tokens = useMemo(
@@ -4091,7 +4136,7 @@ export function DictationPractice({
               自带 `align-items:center`（生成 CSS `:3900`），不会串听写样式。
             */
             <>
-              <FullSentenceImage url={sentenceImageUrl} />
+              <FullSentenceImage key={sentenceImageUrl ?? "no-image"} url={sentenceImageUrl} />
               <div className="mission-prompt-wrapper">
                 <div className="prompt-border-left" />
                 <div className="chinese-prompt">
@@ -4148,7 +4193,7 @@ export function DictationPractice({
               不进复习屏（打字练的是连续击键的节奏）。
             */
             <>
-              <FullSentenceImage url={sentenceImageUrl} />
+              <FullSentenceImage key={sentenceImageUrl ?? "no-image"} url={sentenceImageUrl} />
               <div className="mission-prompt-wrapper">
                 <div className="prompt-border-left" />
                 <div className="chinese-prompt">
@@ -4291,7 +4336,7 @@ export function DictationPractice({
                 </div>
               ) : (
                 <>
-                  <FullSentenceImage url={sentenceImageUrl} />
+                  <FullSentenceImage key={sentenceImageUrl ?? "no-image"} url={sentenceImageUrl} />
                   <div className="mission-prompt-wrapper">
                     <div className="prompt-border-left" />
                     <div className="chinese-prompt">
@@ -5616,6 +5661,7 @@ function ReviewScreen({
     }
     // needsAiFetch 已覆盖 sentenceStructure / structurePreferred 的变化
   }, [structureSid, needsAiFetch, aiZhState])
+
 
   const structure = useDeferredValue(
     buildStructuredAnswer(sentence, "us", false, aiStructureZh, { hideGuesses }),

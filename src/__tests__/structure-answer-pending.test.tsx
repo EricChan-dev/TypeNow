@@ -74,16 +74,22 @@ describe("StructuredAnswerView：成分翻译在途时的占位", () => {
       <StructuredAnswerView answer={pendingAnswer} pendingTranslations />,
     )
     expect(out).toContain("component-meaning pending")
-    expect(out).not.toContain("这是介词短语")
+    // 只断言「不作为可见文字渲染」——说明现在挂在 title 属性上
+    expect(out).not.toMatch(/>[^<]*这是介词短语/)
     expect(out).not.toContain("fallback-explain")
     // 占位是 aria-hidden 的：读屏不该念一个空行
     expect(out).toMatch(/class="component-meaning pending" aria-hidden="true"/)
   })
 
-  it("没有在途标记时仍然回落到语法说明（接口失败的那条路）", () => {
+  it("没有在途标记时也不内联显示语法说明，说明只进 title 悬浮层", () => {
+    // 2026-11 用户：「解释（这是一个介词…）放到悬浮展示就行，不要展示出来」。
     const out = html(<StructuredAnswerView answer={pendingAnswer} />)
-    expect(out).toContain("这是介词短语，表示地点，作状语")
-    expect(out).toContain("component-meaning fallback-explain")
+    expect(out).not.toContain(">这是介词短语")
+    expect(out).not.toContain("fallback-explain")
+    // 说明仍然在：挂到成分块的 title 上，鼠标停上去由浏览器浮层显示
+    expect(out).toContain('title="这是介词短语，表示地点，作状语"')
+    // 该格只留一行看不见的占位，不再显示说明文字
+    expect(out).toContain("component-meaning explain-tip")
     expect(out).not.toContain("component-meaning pending")
   })
 
@@ -106,7 +112,8 @@ describe("StructuredAnswerView：成分翻译在途时的占位", () => {
       <StructuredAnswerView answer={settledAnswer} pendingTranslations={false} />,
     )
     expect(out).toContain("在图书馆")
-    expect(out).not.toContain("这是介词短语")
+    // 只断言「不作为可见文字渲染」——说明现在挂在 title 属性上
+    expect(out).not.toMatch(/>[^<]*这是介词短语/)
     expect(out).not.toContain("component-meaning pending")
   })
 

@@ -126,6 +126,7 @@ function Part({
         className={`answer-component ${componentClass}${contraction}${highlightClass}${pickedClass}`
           .replace(/\s+/g, " ")
           .trim()}
+        {...(part.explanation ? { title: part.explanation } : {})}
         {...highlight}
         {...pickProps}
       >
@@ -164,7 +165,17 @@ function Part({
             {"\u00a0"}
           </span>
         ) : part.explanation ? (
-          <span className="component-meaning fallback-explain">{part.explanation}</span>
+          /*
+            没有译文、也不在途：**这一格不再回落到语法说明**。2026-11 用户原话：
+            「不能不要展示 ai 的那个解释吗，解释（这是一个介词。。。。），这种放到
+            悬浮展示就行不要展示出来啊」—— 说明只留在成分块的 `title` 上（鼠标停
+            上去由浏览器浮层显示），触摸端靠下方说明栏（点一下成分）看同一段文字。
+            这里只留一行 `explain-tip` 占位撑住高度，与 `pending` 同一套隐藏规则，
+            但类名分开：`pending` 是「马上会来字」，`explain-tip` 是「本来就没有」。
+          */
+          <span className="component-meaning explain-tip" aria-hidden="true">
+            {"\u00a0"}
+          </span>
         ) : null}
       </span>
     )
