@@ -101,6 +101,11 @@ export function StoreClient({
   subtitle = "精选分级阅读、中小学同步、应试考试与实用英语课程，找到适合你的那一门",
   initialCategoryKey = "all",
   initialSubCategoryKey = null,
+  // /home/vocab（单词仓库）传 true：那页只呈现「背单词」下的词汇书，
+  // 分类由页面钉死，不给切换入口 —— 顶上的两级筛选栏是对着「整个广场」
+  // 设计的，摆在一个已经锁定的子集上只会让人以为能切走（切走就离开了
+  // 单词仓库本身），所以整块不渲染。
+  hideFilterBar = false,
 }: {
   /** hero 大标题；预筛视图传「单词仓库」 */
   title?: string
@@ -109,6 +114,8 @@ export function StoreClient({
   initialCategoryKey?: string
   /** 初始选中的子分类 key；默认不选 */
   initialSubCategoryKey?: string | null
+  /** 不渲染顶部的两级分类筛选栏（分类由调用方钉死时用） */
+  hideFilterBar?: boolean
 } = {}) {
   const [searchQuery, setSearchQuery] = useState("")
   const [activeMainTab, setActiveMainTab] = useState(initialCategoryKey)
@@ -221,6 +228,9 @@ export function StoreClient({
    * 不取消就会用旧搜索词的结果覆盖新的。
    */
   useEffect(() => {
+    // 分类栏不渲染时，这份「各分类命中数」没有任何消费者 —— 白跑一次
+    // /api/courses/counts（每次搜索词变化都跑）没有意义。
+    if (hideFilterBar) return
     const controller = new AbortController()
     const timer = setTimeout(() => {
       const params = new URLSearchParams()
@@ -245,7 +255,7 @@ export function StoreClient({
       clearTimeout(timer)
       controller.abort()
     }
-  }, [searchQuery])
+  }, [searchQuery, hideFilterBar])
 
   // Load next page (infinite scroll)
   const loadMore = useCallback(() => {
@@ -348,15 +358,17 @@ export function StoreClient({
       </div>
 
  {/* ── 两级筛选标签（.fixedTab > .courseTab）── */}
-      <div className="maxWidth">
-        <CourseTabs
-          activeMainTab={activeMainTab}
-          activeSubTab={activeSubTab}
-          onMainTabChange={setActiveMainTab}
-          onSubTabChange={setActiveSubTab}
-          facets={facets}
-        />
-      </div>
+      {!hideFilterBar && (
+        <div className="maxWidth">
+          <CourseTabs
+            activeMainTab={activeMainTab}
+            activeSubTab={activeSubTab}
+            onMainTabChange={setActiveMainTab}
+            onSubTabChange={setActiveSubTab}
+            facets={facets}
+          />
+        </div>
+      )}
 
  {/* ── 卡片网格（.TypeList）── */}
       <div className="maxWidth">

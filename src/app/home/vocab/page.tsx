@@ -8,11 +8,18 @@ import "../store/store-stacking.css"
 /**
  * 单词仓库 —— 课程广场的「背单词」预筛视图（2026-10-27）。
  *
- * 侧边栏「单词仓库」入口直达这里：复用 StoreClient 整个货架（搜索/排序/
- * 两级筛选/卡片网格），只把初始分类钉在 背单词→中小学词汇（PEP 3-6 年级
- * 8 本单词书在这里，按最热门排最前），标签仍可自由切换到其他分类。
- * 样式与 /home/store 同源（scripts/extract-store-market-css.py 生成），
- * 请勿手改。
+ * 复用 StoreClient 的卡片网格、搜索与排序，但**把分类整个钉死在「背单词」**：
+ *
+ *   1. `initialCategoryKey="vocabulary"` 且不再钉子分类 —— 用户要求「只显示
+ *      背单词下的内容」。此前钉的是 `school_vocab`（中小学词汇，38 本），
+ *      结果考试词表（exam_vocab 56 本）、基础词汇（basic_vocab 15 本）与
+ *      实用词汇（practical_vocab 9 本）在单词仓库里根本见不到，而它们的
+ *      内容同样是词汇书。放宽到一级分类后这 118 本都在。
+ *   2. `hideFilterBar`：顶上的两级筛选栏是为「整个广场」设计的。分类已经由
+ *      本页钉死，留着它既切不走（切走就不是单词仓库了）又占掉首屏一大块，
+ *      用户明确要求去掉。搜索与排序不受影响，仍在。
+ *
+ * 样式与 /home/store 同源（scripts/extract-store-market-css.py 生成），请勿手改。
  */
 export const metadata: Metadata = {
   title: `单词仓库 - ${BRAND.nameZh}`,
@@ -22,9 +29,9 @@ export default function VocabPage() {
   return (
     <StoreClient
       title="单词仓库"
-      subtitle="教材同步词汇书，单词、音标、例句齐全，听写与跟读一脉打通"
+      subtitle="教材同步、考试词表与实用词汇，单词、音标、例句齐全，听写与跟读一脉打通"
       initialCategoryKey="vocabulary"
-      initialSubCategoryKey="school_vocab"
+      hideFilterBar
     />
   )
 }
