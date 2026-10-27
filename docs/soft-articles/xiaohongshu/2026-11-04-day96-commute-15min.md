@@ -1,7 +1,7 @@
 ---
 platform: 小红书
 title: 通勤路上想，坐下来才敲
-target: 上班族碎片时间
+target: 上班族通勤与午休时间
 audience: 25–35 岁通勤上班族
 brand_mentions: 1
 status: 待发
