@@ -1407,7 +1407,7 @@ export function DictationPractice({
 
     2026-10 用户曾要求去掉（「答完一课时的音效先去掉」），因为老站那套 2.3s 的
     `finish` 音收尾太急、听感廉价。这次用户要求「结束的音效重新做一版、要 3-5s
-    好听的」，于是换成钢片琴上行（public/sfx/lesson-finish.mp3，本地合成、版权
+    好听的」，于是换成拇指琴五声（public/sfx/lesson-finish.mp3，本地合成、版权
     干净），并在这里挂回来。
 
     为什么延迟 650ms：完成页出现的同时最后一句的 0.6s 短音还在响，两段叠在一起
