@@ -97,3 +97,32 @@
 59 张，1440×960，WebP q82，合计 1.2MB（单张 13–72KB）。上线仍走
 `cover_url → /images/courses/<id>.webp → upload-covers-oss.ts --apply`，
 改库前备份在 `db-backup/cover-urls-before-movies-*.json`。
+
+---
+
+# 第三批：实用英语其余 7 个子类（2026-11，186 门）
+
+补齐了实用英语整类（电影与故事已在上一批完成）。这批新增 4 个款式，按子类固定映射：
+
+| 子类 | 款式 |
+|---|---|
+| 日常口语 / 听力口语 / 无子类（96 门） | `oral` 对话气泡 + 声波（3 种排布按 index 轮换：右堆叠 / 左镜像 / 居中） |
+| 商务职场（20 门） | `work` 文件夹 + 网格底 |
+| 旅行英语（10 门） | `travel` 登机牌（BOARDING PASS + 撕口 + 孔位） |
+| 语法词汇（23 门） | `word` 词卡堆叠（5 组词/音标预设轮换，避免 20 多张一模一样的卡面） |
+| 经典教材（37 门） | `credits` 片尾字幕式衬线排版 |
+
+## 又一个踩坑：SQL 里的 `<>` 会漏掉 NULL
+
+`WHERE sub_category_key <> 'movies_stories'` 对 `sub_category_key IS NULL` 的行**恒为不成立**
+（三值逻辑），于是第一批只导出 160 门、漏了 26 门无子类的课。
+正确写法：`(sub_category_key IS NULL OR sub_category_key <> 'movies_stories')`。
+
+## 另一个坑：软删除的课也吃掉了本地路径
+
+这批改库时把 13 门**已软删除**（`deleted_at` 有值）的课一起改成了 `/images/...`，
+而 `upload-covers-oss.ts` 只处理 `deleted_at IS NULL`，导致这 13 行卡在本地路径上
+（线上文件不存在 → 卡片落到渐变兜底）。已按改前备份把它们恢复原样。
+**教训**：批次 SQL 要么带上 `deleted_at IS NULL`，要么事后核对「本地路径残留数 = 0」。
+
+出品：186 张从选课到上线，最终 173 门在架课换新（13 门已删除，保持原状）。
