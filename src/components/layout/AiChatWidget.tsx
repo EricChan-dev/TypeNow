@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation"
 import { X, Send, Loader2, Gem, RotateCcw, ChevronUp } from "lucide-react"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
-import { MimiCat } from "./MimiCat"
+import { MIMI_ASSET_V, MimiCat } from "./MimiCat"
 import { isImmersivePracticeRoute } from "@/lib/immersive-route"
 import { subscribeOpenAiChat } from "@/lib/ai-chat"
 import {
@@ -340,7 +340,7 @@ export function AiChatWidget() {
             style={{ background: "linear-gradient(135deg, #7c3aed, #a855f7)" }}
           >
             <div className="flex items-center gap-2 min-w-0">
-              <img src="/mimi/mimi-sleep-static.png" alt="" className="h-6 w-auto" />
+              <img src={`/mimi/mimi-sleep-static.png${MIMI_ASSET_V}`} alt="" className="h-6 w-auto" />
               <span className="text-sm font-semibold text-white">AI小咪</span>
               {quota ? (
                 <span
@@ -382,7 +382,7 @@ export function AiChatWidget() {
           <div className="flex-1 overflow-y-auto p-3 space-y-3">
             {messages.length === 0 && (
               <div className="flex flex-col items-center text-center text-muted-foreground/60 text-sm gap-3 pt-4">
-                <img src="/mimi/mimi-sleep-static.png" alt="" className="h-14 w-auto opacity-70" />
+                <img src={`/mimi/mimi-sleep-static.png${MIMI_ASSET_V}`} alt="" className="h-14 w-auto opacity-70" />
                 <div>
                   <p>你好！我是AI小咪，{BRAND.nameZh}的学习助手</p>
                   <p className="text-xs mt-1">英语问题、网站用法、会员与额度，都可以问我</p>
