@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Button, Card, Descriptions, Space, Spin, Table, Tag, Typography, message } from "antd"
 import { useParams } from "next/navigation"
 import Link from "next/link"
@@ -58,27 +58,73 @@ const EVENT_COLORS: Record<string, string> = {
  *
  * firstEventAt / lastEventAt 是判断"注册完就没来过"最快的两个数：
  * 两者都为空 = 注册后一次都没上报过。
+ *
+ * ⚠️ 2026-11 修的两个坑（用户原话：「我主要看不到 27 日的埋点，我想要点进来后
+ * 他的埋点都能看到，可以分页」）：
+ *   1. **不能靠「点行」筛选**：表格原来是 `onRow.onClick → setEventFilter`，
+ *      鼠标随手点一行就把整张表过滤成那一个事件类型。而 register_success /
+ *      login_success / paywall_shown 这三种只在注册当天出现过 —— 点到它们，
+ *      页面上就只剩那一天，看起来像「他的埋点丢了」。现在筛选只由事件标签上
+ *      那个明确的「只看」触发。
+ *   2. **分页必须在服务端做**：原来固定 `pageSize=30` 且表格自己在客户端分页，
+ *      接口只给最新 30 条 —— 翻页翻不出第 31 条以后的东西。现在页码/页长都进
+ *      请求参数，total 用接口返回的真值。
  */
 export default function UserShow() {
   const params = useParams()
   const id = params?.id as string
   const [eventFilter, setEventFilter] = useState<string>("")
+  // 服务端分页：页码与页长都进请求参数（接口的 pageSize 上限是 100，见 lib/pagination）
+  const [eventPage, setEventPage] = useState(1)
+  const [eventPageSize, setEventPageSize] = useState(30)
   const [partnerBusy, setPartnerBusy] = useState(false)
 
   // 两个接口各自取数（原本是 effect 里手动 fetch + 同步 setLoading，
   // 那会多一轮渲染，也被 lint 的 set-state-in-effect 规则拦住）
-  const { data: userData, loading } = useAdminFetch<{ data: Record<string, unknown> | null }>(
+  const { data: userData, loading, refetch: refetchUser } = useAdminFetch<{ data: Record<string, unknown> | null }>(
     id ? `/api/admin/users/${id}` : null,
   )
-  const { data: eventData } = useAdminFetch<{ data: EventRow[] }>(
+  const { data: eventData, refetch: refetchEvents } = useAdminFetch<{
+    data: EventRow[]
+    total: number
+  }>(
     id
-      ? `/api/admin/users/${id}/events?pageSize=30${eventFilter ? `&event=${encodeURIComponent(eventFilter)}` : ""}`
+      ? `/api/admin/users/${id}/events?page=${eventPage}&pageSize=${eventPageSize}${
+          eventFilter ? `&event=${encodeURIComponent(eventFilter)}` : ""
+        }`
       : null,
   )
 
   const record = userData?.data ?? null
   const stats = (record?.stats ?? null) as UserStats | null
   const events = eventData?.data ?? []
+  const eventsTotal = eventData?.total ?? 0
+
+  /*
+    切回这个标签页就把两个接口都重取一次。
+
+    为什么需要：后台常开一整天，而这一页只在挂载 / 筛选变化时取数，没有轮询。
+    2026-11 的误判正是这么来的 —— 昨天开着的标签，今天回来看还是昨天的埋点。
+
+    用 ref 存最新的 refetch：hook 每次渲染都返回新的箭头函数，直接写进 deps 会
+    让这个监听在每次渲染时拆装一遍（无害但没必要）。
+  */
+  const refetchAllRef = useRef<() => void>(() => {})
+  // 只在 effect 里写 ref（渲染期写 ref 会被 react-hooks/refs 拦下）
+  useEffect(() => {
+    refetchAllRef.current = () => {
+      refetchUser()
+      refetchEvents()
+    }
+  }, [refetchUser, refetchEvents])
+
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") refetchAllRef.current()
+    }
+    document.addEventListener("visibilitychange", onVisibility)
+    return () => document.removeEventListener("visibilitychange", onVisibility)
+  }, [])
 
   /**
    * 改推广资格（免费开通通道的出口，2026-10-24）。
@@ -122,16 +168,37 @@ export default function UserShow() {
       title: "事件",
       dataIndex: "eventType",
       key: "eventType",
-      width: 130,
+      width: 190,
       render: (t: string) => (
-        <Tag color={EVENT_COLORS[t] ?? "default"}>{eventLabel(t)}</Tag>
+        <Space size={4}>
+          <Tag color={EVENT_COLORS[t] ?? "default"}>{eventLabel(t)}</Tag>
+          {/*
+            筛选**只能**从这里触发（不能点整行）：点一下就只剩这一类事件，
+            而「注册 / 登录 / 付费墙」这几类只在注册当天有 —— 用户点到它们后
+            会以为后面的埋点丢了（2026-11 就是这么被误判的）。
+          */}
+          {eventFilter === t ? null : (
+            <a
+              style={{ fontSize: 12 }}
+              title={`只看「${eventLabel(t)}」`}
+              onClick={() => {
+                setEventFilter(t)
+                setEventPage(1)
+              }}
+            >
+              只看
+            </a>
+          )}
+        </Space>
       ),
     },
     {
       title: "页面",
       dataIndex: "pageUrl",
       key: "pageUrl",
-      width: 200,
+      // 收窄 + 省略：原来它是自适应宽度，`scroll: x max-content` 会把「时间」列
+      // 挤出可视区（要横向滚动才看得到日期）—— 而看这一页的目的就是看时间。
+      width: 240,
       ellipsis: true,
       render: (u: string | null) => u || "—",
     },
@@ -139,6 +206,7 @@ export default function UserShow() {
       title: "属性",
       dataIndex: "properties",
       key: "properties",
+      width: 420,
       ellipsis: true,
       render: (p: Record<string, unknown> | null) => {
         if (!p || Object.keys(p).length === 0) return <Text type="secondary">—</Text>
@@ -151,6 +219,8 @@ export default function UserShow() {
       dataIndex: "createdAt",
       key: "createdAt",
       width: 170,
+      // 右固定：窄屏横向滚动时时间列不跟着跑出去
+      fixed: "right" as const,
       render: (d: string) => (d ? formatAdminTime(d) : "—"),
     },
   ]
@@ -258,11 +328,39 @@ export default function UserShow() {
 
       {/* 埋点时间线 */}
       <Card
-        title={`埋点记录${eventFilter ? ` · 仅「${eventLabel(eventFilter)}」` : ""}`}
+        title={
+          <Space size={8}>
+            <span>埋点记录</span>
+            {/*
+              条数用**接口返回的 total**（当前筛选下的真值），不是 stats.eventCount
+              （那是全量）—— 筛选时两个数不一样，标题写全量会让人以为筛选没生效。
+              数据还没回来时退回全量，避免闪一下「共 0 条」。
+            */}
+            <Text type="secondary" style={{ fontSize: 12, fontWeight: 400 }}>
+              共 {eventsTotal || stats?.eventCount || 0} 条
+              {eventFilter ? ` · 仅「${eventLabel(eventFilter)}」` : ""}
+            </Text>
+          </Space>
+        }
         extra={
-          eventFilter ? (
-            <a onClick={() => setEventFilter("")}>清除筛选</a>
-          ) : null
+          <Space size={12}>
+            {eventFilter ? (
+              <a
+                onClick={() => {
+                  setEventFilter("")
+                  setEventPage(1)
+                }}
+              >
+                清除筛选
+              </a>
+            ) : null}
+            {/*
+              手动刷新：这页只在挂载时取一次数，标签开一整天不刷新看到的就是
+              昨天的快照（2026-11 误判「看不到今天的埋点」的另一半原因）。
+              下面还有一个「切回标签自动刷新」，这个是显式兜底。
+            */}
+            <a onClick={refetchEvents}>刷新</a>
+          </Space>
         }
       >
         <Table
@@ -270,12 +368,19 @@ export default function UserShow() {
           dataSource={events}
           rowKey="id"
           size="small"
-          pagination={{ pageSize: 30 }}
-          locale={{ emptyText: "该用户还没有埋点记录" }}
-          onRow={(r) => ({
-            onClick: () => setEventFilter(r.eventType),
-            style: { cursor: "pointer" },
-          })}
+          /* 服务端分页：total 用接口的真值，页码/页长变化都重新请求 */
+          pagination={{
+            current: eventPage,
+            pageSize: eventPageSize,
+            total: eventsTotal,
+            showSizeChanger: true,
+            pageSizeOptions: [20, 30, 50, 100],
+            onChange: (p: number, ps: number) => {
+              setEventPage(ps !== eventPageSize ? 1 : p)
+              setEventPageSize(ps)
+            },
+          }}
+          locale={{ emptyText: eventFilter ? "该事件没有记录" : "该用户还没有埋点记录" }}
           scroll={{ x: "max-content" }}
         />
       </Card>
