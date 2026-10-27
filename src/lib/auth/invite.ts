@@ -4,7 +4,6 @@ import { eq, sql } from "drizzle-orm"
 import { toShanghaiDateStr } from "@/lib/practice-stats"
 import {
   purchaseReward,
-  isWithinAttributionWindow,
   INVITE_REGISTER_DAYS,
   INVITE_REGISTER_INVITER_DAYS,
 } from "@/lib/invite-rules"
@@ -23,8 +22,8 @@ import { pushNotice } from "@/lib/notices"
  *           被邀请人的天数由注册流程直接写入（见 lib/trial 的 trialGrantFields），
  *           邀请人的天数在本函数里用 extendProDays 发放；本函数同时负责记账
  *           （供「已邀请 N 人」统计）与幂等。
- *   首购档：**只有邀请人**得天数（2026-11 起被邀请人不再叠送），仅首次购买有效，
- *           建立关系后 30 天内有效。
+ *   首购档：**只有邀请人**得天数（2026-11 起被邀请人不再叠送），仅首次购买有效；
+ *           邀请关系终身有效（2026-11 取消 30 天窗口），好友何时首购都发。
  *
  * 「邀请人不发天数」曾是 2026-09-29 的反刷立场（否则「拉一批小号」就能刷天数）；
  * 2026-10-21 用户在知悉后仍决定每人送 1 天 —— 力度压到很低（1 天/人），决策归属用户。
@@ -121,7 +120,7 @@ export async function awardInviteRegister(inviterId: string, inviteeId: string):
     userId: inviterId,
     kind: "invite_registered",
     title: "有好友通过你的邀请链接注册了",
-    body: `对方已获得 ${INVITE_REGISTER_DAYS} 天体验会员。若 TA 在 90 天内付费，你可获得佣金（需开通合伙人版）。`,
+    body: `对方已获得 ${INVITE_REGISTER_DAYS} 天体验会员。邀请关系终身有效：TA 之后任何时候付费，你都能获得佣金（需开通合伙人版）。`,
     link: "/home/partner",
   })
 }
@@ -147,14 +146,14 @@ export async function awardInvitePurchase(inviteeId: string, plan: string): Prom
   if (!reward) return
 
   const [invitee] = await db
-    .select({ referredBy: users.referredBy, createdAt: users.createdAt })
+    .select({ referredBy: users.referredBy })
     .from(users)
     .where(eq(users.id, inviteeId))
     .limit(1)
 
   if (!invitee?.referredBy) return
-  // 建立邀请关系后 30 天内完成首购才有效
-  if (!isWithinAttributionWindow(invitee.createdAt)) return
+  // 2026-11：邀请关系终身有效，不再判断「注册后多少天内首购」。
+  // 唯一的约束回到「这一单是不是首购」（由 purchaseReward 与 task_logs 唯一键保证）。
 
   const inviterId = invitee.referredBy
 

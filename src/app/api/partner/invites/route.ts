@@ -3,8 +3,7 @@ import { db } from "@/lib/db"
 import { partnerCommissions, practiceRecords, users } from "@/lib/db/schema"
 import { getSession } from "@/lib/auth/session"
 import { parsePagination } from "@/lib/pagination"
-import { ATTRIBUTION_WINDOW_DAYS, ATTRIBUTION_WINDOW_MS, daysLeftInWindow } from "@/lib/partner-rules"
-import { eq, and, ne, desc, count, inArray, notInArray, gt } from "drizzle-orm"
+import { eq, and, ne, desc, count, inArray } from "drizzle-orm"
 
 /**
  * 「我邀请的人」明细列表。
@@ -19,9 +18,9 @@ import { eq, and, ne, desc, count, inArray, notInArray, gt } from "drizzle-orm"
  *     注册来源归因显示「登录后零练习」是最主要的流失形态（见 docs/TODO.md），
  *     推广员本人去问一句「你试了吗」比平台发任何通知都有效。
  *
- *   · `daysLeft` / `expired` —— **唯一的紧迫性来源**。归因窗口是注册后 90 天，
- *     过了这个点这个人再付款也**不产生佣金**。没有这个倒计时，推广员只能盲发；
- *     有了它，他会知道该在这周内跟进谁。数值取自 lib/partner-rules（与佣金链路同源）。
+ *   · `paid` —— 已付费与否。2026-11 取消归因窗口（终身绑定）后，**不再有**
+ *     `daysLeft` / `expired`：好友什么时候付款都算你的业绩，列表里也就没有
+ *     倒计时的意义了。以前那两个字段是为了制造紧迫感，现在紧迫感本身不存在。
  *
  *   · `paid` 的判定口径与 dashboard 的 `paidCount` **完全一致**
  *     （非 clawed_back 的 first 佣金），否则列表说 3 人未付费、统计说付费 2 人，
@@ -110,57 +109,27 @@ export async function GET(request: Request) {
     for (const p of practiced) if (p.userId) practicedIds.add(p.userId)
   }
 
-  // 待跟进里「还赶得上」的那批：未付费 **且** 归因窗口未过期。
-  // 单独查一次 —— 既不能用 total - paidCount 推（里面混着已过期的人），
-  // 也不能用本页数据算（本页只有 20 条，算出来是页内数）。
-  // 窗口边界用 gt() 而不是手写 sql 拼列引用，理由同上。
-  const cutoff = new Date(Date.now() - ATTRIBUTION_WINDOW_MS)
-  const [pendingRow] = await db
-    .select({ n: count() })
-    .from(users)
-    .where(
-      and(
-        eq(users.referredBy, session.userId),
-        gt(users.createdAt, cutoff),
-        notInArray(
-          users.id,
-          db
-            .select({ id: partnerCommissions.referredUserId })
-            .from(partnerCommissions)
-            .where(paidFirstCommissionWhere(session.userId)),
-        ),
-      ),
-    )
-
-  const now = Date.now()
-  const data = rows.map((r) => {
-    const paid = paidIds.has(r.userId)
-    const daysLeft = r.registeredAt ? daysLeftInWindow(r.registeredAt, now) : 0
-    return {
-      userId: r.userId,
-      // 与 commissions 路由同口径脱敏：推广员要能认出朋友，不需要完整号码
-      phone: r.phone ? r.phone.replace(/(\d{3})\d{4}(\d{4})/, "$1****$2") : null,
-      name: r.name,
-      registeredAt: r.registeredAt,
-      practiced: practicedIds.has(r.userId),
-      paid,
-      // 已付费的人不需要倒计时（钱已经记上了）
-      daysLeft: paid ? null : daysLeft,
-      expired: paid ? false : daysLeft < 0,
-    }
-  })
+  const data = rows.map((r) => ({
+    userId: r.userId,
+    // 与 commissions 路由同口径脱敏：推广员要能认出朋友，不需要完整号码
+    phone: r.phone ? r.phone.replace(/(\d{3})\d{4}(\d{4})/, "$1****$2") : null,
+    name: r.name,
+    registeredAt: r.registeredAt,
+    practiced: practicedIds.has(r.userId),
+    // 已付费 = 有一笔未被扣回的 first 佣金；退款扣回后不该继续算已付费。
+    paid: paidIds.has(r.userId),
+  }))
 
   return NextResponse.json({
     data,
     page,
     pageSize,
     total,
-    attributionWindowDays: ATTRIBUTION_WINDOW_DAYS,
     summary: {
       total,
       paidCount: paidIds.size,
+      // 未付费的都值得跟进：没有窗口，也就没有「晚了就不算业绩」的那批人。
       pendingCount: total - paidIds.size,
-      pendingInWindow: Number(pendingRow?.n ?? 0),
     },
   })
 }

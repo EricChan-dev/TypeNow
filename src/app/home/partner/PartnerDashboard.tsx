@@ -9,7 +9,7 @@ import { PaymentSuccessModal } from "@/components/payment/PaymentSuccessModal"
 import { BRAND } from "@/lib/brand"
 import { pickInvitePosterBackground } from "@/lib/invite-poster"
 import {
-  ATTRIBUTION_WINDOW_DAYS,
+  ATTRIBUTION_LABEL,
   COMMISSION_RATE,
   COMMISSION_SETTLEMENT_LABEL,
   COMMISSION_TYPE_LABELS,
@@ -85,17 +85,13 @@ interface Invite {
   registeredAt: string
   practiced: boolean
   paid: boolean
-  /** 归因窗口剩余天数；已付费的人为 null */
-  daysLeft: number | null
-  expired: boolean
 }
 
 interface InviteSummary {
   total: number
   paidCount: number
+  /** 未付费人数。2026-11 取消归因窗口后，这批人「随时跟进都算业绩」。 */
   pendingCount: number
-  /** 未付费**且**归因窗口还没过期 —— 现在值得花时间跟进的那批 */
-  pendingInWindow: number
 }
 
 /**
@@ -107,8 +103,6 @@ interface InviteSummary {
  */
 const PLATFORM_ORDER: PromotionPlatform[] = ["微信", "小红书", "抖音"]
 
-/** 归因窗口的中文标签。数值来自 lib/partner-rules，这里只负责显示。 */
-const ATTRIBUTION_WINDOW_LABEL = `${ATTRIBUTION_WINDOW_DAYS} 天`
 
 
 export default function PartnerDashboard() {
@@ -432,7 +426,8 @@ export default function PartnerDashboard() {
                 </button>
                 <div className="text-xs text-muted-foreground/70 text-center">邀请码：{data.inviteCode}</div>
                 <div className="text-xs text-muted-foreground/60 text-center leading-relaxed">
-                  被推荐人注册后 {ATTRIBUTION_WINDOW_LABEL} 内付款：推荐畅学版，首单拿订单实付金额的{" "}
+                  邀请关系{ATTRIBUTION_LABEL}：好友之后任何时候付款都算你的业绩 ——
+                  推荐畅学版，首单拿订单实付金额的{" "}
                   {commissionPercent(COMMISSION_RATE.subscription.first)}、续签拿{" "}
                   {commissionPercent(COMMISSION_RATE.subscription.renewal)}；推荐合伙人版，固定拿{" "}
                   {commissionPercent(COMMISSION_RATE.partner.first)}。
@@ -632,17 +627,13 @@ export default function PartnerDashboard() {
                   <div className="grid grid-cols-3 gap-2">
                     <MiniStat label="邀请注册" value={inviteSummary?.total ?? data.referredCount} />
                     <MiniStat label="已付费" value={inviteSummary?.paidCount ?? data.paidCount} accent />
-                    <MiniStat
-                      label="待跟进"
-                      value={inviteSummary?.pendingInWindow ?? 0}
-                      hint="还赶得上"
-                    />
+                    <MiniStat label="未付费" value={inviteSummary?.pendingCount ?? 0} hint="随时可跟进" />
                   </div>
 
-                  {inviteSummary && inviteSummary.pendingInWindow > 0 && (
+                  {inviteSummary && inviteSummary.pendingCount > 0 && (
                     <p className="text-xs text-muted-foreground/70 leading-relaxed">
-                      这 {inviteSummary.pendingInWindow} 位好友还没付费、而且归因窗口还没过 ——
-                      现在跟进正是时候。窗口一过，他再付款你也不会拿到佣金。
+                      这 {inviteSummary.pendingCount} 位好友还没付费。邀请关系终身有效 ——
+                      他们以后任何时候购买，佣金都算你的，不存在「过期」。
                     </p>
                   )}
 
@@ -660,10 +651,8 @@ export default function PartnerDashboard() {
                             </span>
                             {v.paid ? (
                               <span className="text-[11px] text-emerald-400">已付费</span>
-                            ) : v.expired ? (
-                              <span className="text-[11px] text-muted-foreground/50">窗口已过</span>
                             ) : (
-                              <span className="text-[11px] text-amber-400">还剩 {v.daysLeft} 天</span>
+                              <span className="text-[11px] text-amber-400">未付费</span>
                             )}
                           </div>
                           <div className="flex items-center gap-2 text-[11px] text-muted-foreground/60">
@@ -679,7 +668,7 @@ export default function PartnerDashboard() {
                   <p className="text-xs text-muted-foreground/50 text-center mt-2 leading-relaxed">
                     邀请好友注册并购买会员，即可获得佣金。畅学版首单 {commissionPercent(COMMISSION_RATE.subscription.first)} /
                     续签 {commissionPercent(COMMISSION_RATE.subscription.renewal)}，合伙人版固定{" "}
-                    {commissionPercent(COMMISSION_RATE.partner.first)} · 归因窗口 {ATTRIBUTION_WINDOW_LABEL} ·
+                    {commissionPercent(COMMISSION_RATE.partner.first)} · 邀请关系{ATTRIBUTION_LABEL} ·{" "}
                     {COMMISSION_SETTLEMENT_LABEL}
                   </p>
                 </div>

@@ -18,7 +18,7 @@ import { db } from "@/lib/db"
 import { users } from "@/lib/db/schema"
 import { eq } from "drizzle-orm"
 import {
-  ATTRIBUTION_WINDOW_DAYS,
+  ATTRIBUTION_LABEL,
   COMMISSION_RATE,
   COMMISSION_SETTLEMENT_LABEL,
   COMMISSION_SETTLEMENT_NOTE,
@@ -87,8 +87,8 @@ export default async function WithdrawGuidePage() {
       title: "好友通过你的链接付费，佣金入账",
       body: (
         <>
-          被推荐人注册后 <b>{ATTRIBUTION_WINDOW_DAYS} 天</b>内付款才计入你的佣金。
-          超出这个窗口再付款，不会有佣金，也不会有任何提醒 —— 这是归因窗口，不是拖欠。
+          邀请关系<b>{ATTRIBUTION_LABEL}</b>：好友之后任何时候付款都计入你的佣金，
+          没有窗口、也不会「过期作废」。
         </>
       ),
       note: (
@@ -292,7 +292,7 @@ export default async function WithdrawGuidePage() {
         {/* 四个关键数字：被问到最多的就是这四个 */}
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
           {[
-            { label: "归因窗口", value: `${ATTRIBUTION_WINDOW_DAYS} 天`, icon: Timer },
+            { label: "归因", value: ATTRIBUTION_LABEL, icon: Timer },
             { label: "出款", value: COMMISSION_SETTLEMENT_LABEL, icon: Zap },
             { label: "单笔上限", value: fmtFen(limits.maxFen), icon: Wallet },
             { label: "单日上限", value: fmtFen(limits.dailyMaxFen), icon: Wallet },

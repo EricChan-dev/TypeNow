@@ -276,7 +276,7 @@ export const PROMOTER_BENEFITS: readonly Benefit[] = [
   {
     id: "promoter-commission-first",
     label: `畅学版首单佣金 ${commissionPercent(COMMISSION_RATE.subscription.first)}`,
-    claim: "90 天归因窗口内，被推荐人购买畅学版（月/季/年）的首单按实际成交金额计佣",
+    claim: "邀请关系终身有效，被推荐人购买畅学版（月/季/年）的首单按实际成交金额计佣",
     gate: { kind: "promoter" },
   },
   {

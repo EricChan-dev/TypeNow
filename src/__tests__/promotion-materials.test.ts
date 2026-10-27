@@ -29,17 +29,13 @@ import {
   type PromotionPlatform,
 } from "@/lib/promotion-materials"
 import {
-  ATTRIBUTION_WINDOW_DAYS,
-  ATTRIBUTION_WINDOW_MS,
+  ATTRIBUTION_LABEL,
   COMMISSION_COOLING_DAYS,
   MIN_WITHDRAW_FEN,
   WITHDRAW_CHANNEL_MIN_FEN,
   WITHDRAW_MIN_FEN,
-  attributionDeadline,
   commissionInitialStatus,
-  daysLeftInWindow,
   fmtFen,
-  isWithinAttributionWindow,
   withdrawProgress,
 } from "@/lib/partner-rules"
 
@@ -178,9 +174,9 @@ describe("骨架不能退化回成品话术", () => {
 })
 
 describe("推广规则数值（lib/partner-rules）", () => {
-  it("归因窗口 90 天、冷静期 0 天（当日可提）、提现零门槛（2026-11 用户决策）", () => {
-    expect(ATTRIBUTION_WINDOW_DAYS).toBe(90)
-    expect(ATTRIBUTION_WINDOW_MS).toBe(90 * 24 * 60 * 60 * 1000)
+  it("归因终身有效、冷静期 0 天（当日可提）、提现零门槛（2026-11 用户决策）", () => {
+    // 2026-11：取消 90 天归因窗口，邀请关系终身有效 —— 对外口径统一取这个标签
+    expect(ATTRIBUTION_LABEL).toBe("终身有效")
     // 2026-11：7 → 0，取消冷静期，佣金当日入账、当日可提、即日结
     expect(COMMISSION_COOLING_DAYS).toBe(0)
     // 零门槛：平台层面不再设最低提现金额
@@ -196,25 +192,6 @@ describe("推广规则数值（lib/partner-rules）", () => {
     expect(commissionInitialStatus()).toBe("available")
     // 兜底分支仍在：将来若要恢复冷静期，只改常数就够
     expect(commissionInitialStatus(7)).toBe("cooling")
-  })
-
-  it("daysLeftInWindow：还剩半天要说「今天截止」，不能说 0 天", () => {
-    const registered = new Date(Date.now() - (ATTRIBUTION_WINDOW_MS - 12 * 60 * 60 * 1000))
-    expect(daysLeftInWindow(registered)).toBe(1)
-  })
-
-  it("daysLeftInWindow：已过期返回负数（界面据此显示「窗口已过」）", () => {
-    const registered = new Date(Date.now() - (ATTRIBUTION_WINDOW_MS + 24 * 60 * 60 * 1000))
-    expect(daysLeftInWindow(registered)).toBeLessThan(0)
-  })
-
-  it("attributionDeadline 与 isWithinAttributionWindow 边界一致", () => {
-    const registered = new Date("2026-01-01T00:00:00Z")
-    const deadline = attributionDeadline(registered)
-    // 恰好在截止时刻：仍在窗口内（判定用 `>`，不是 `>=`）
-    expect(isWithinAttributionWindow(registered, deadline.getTime())).toBe(true)
-    // 超过 1 毫秒：窗口外
-    expect(isWithinAttributionWindow(registered, deadline.getTime() + 1)).toBe(false)
   })
 
   it("withdrawProgress：零门槛下余额达通道下限就能提，差多少要算准", () => {
@@ -247,9 +224,10 @@ describe("推广规则数值（lib/partner-rules）", () => {
 
   it("**源码断言**：佣金链路与提现路由都从 partner-rules 取数，不再各写一份字面量", () => {
     const sub = read("src/lib/subscription.ts")
-    // 归因窗口不能再出现裸的 90 天字面量
+    // 2026-11：归因窗口取消 —— 佣金链路不许再出现任何窗口常量/天数判定
     expect(sub).not.toContain("90 * 24 * 60 * 60 * 1000")
-    expect(sub).toContain("ATTRIBUTION_WINDOW_MS")
+    expect(sub).not.toContain("ATTRIBUTION_WINDOW")
+    expect(sub).not.toMatch(/createdAt\)\.getTime\(\)\s*-?\s*orderTime/)
     // 冷静期不能再出现裸的 15 天字面量
     expect(sub).not.toContain("15 * 24 * 60 * 60 * 1000")
     expect(sub).toContain("COMMISSION_COOLING_DAYS")

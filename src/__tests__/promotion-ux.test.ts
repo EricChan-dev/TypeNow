@@ -297,7 +297,7 @@ describe("提现步骤引导（静态页）", () => {
   it("数字全部取自 lib/partner-rules 与 lib/payout/config，禁止手写", () => {
     // 这一页的存在意义就是解释「为什么提不出来」；数字手写一次漂移就没可信度了。
     for (const sym of [
-      "ATTRIBUTION_WINDOW_DAYS",
+      "ATTRIBUTION_LABEL",
       "COMMISSION_SETTLEMENT_LABEL",
       "COMMISSION_SETTLEMENT_NOTE",
       "commissionPercent",
@@ -309,7 +309,8 @@ describe("提现步骤引导（静态页）", () => {
     expect(guide).toContain("withdrawLimits()")
     // 佣金比例经 commissionPercent 渲染，正文里不许出现硬编码百分比
     expect(guide).not.toMatch(/\d+%/)
-    // 归因窗口不许写死天数；2026-11 取消冷静期后也不该再出现「冷静期 N 天」
+    // 2026-11 取消归因窗口：不许再出现「N 天」的窗口口径，也不许再出现「冷静期 N 天」
+    expect(guide).not.toMatch(/\d+\s*天归因/)
     expect(guide).not.toMatch(/冷静期\s*\d+\s*天/)
   })
 

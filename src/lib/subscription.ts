@@ -20,11 +20,11 @@ import { findPlan } from "@/lib/pricing"
 import { planDurationDays, type PlanKey } from "@/lib/pricing"
 import type { UpgradeBasis } from "@/lib/membership-upgrade"
 import { renewalBaseDate, laterDate } from "@/lib/subscription-dates"
-// 归因窗口 / 结算节奏 / 佣金比例是对**推广员的对外承诺**（推广中心会显示倒计时与
-// 「还差多少可提现」），所以数值只在 lib/partner-rules 定义一次。
-// 这里若与 UI 各写一份，一漂移就会出现"看板说还有 30 天、佣金却不触发"。
+// 结算节奏 / 佣金比例是对**推广员的对外承诺**（推广中心会显示「还差多少可提现」），
+// 所以数值只在 lib/partner-rules 定义一次。
+// 这里若与 UI 各写一份，一漂移就会出现"看板说这样、实际那样"。
+// 注：归因窗口已于 2026-11 取消（终身绑定），这里不再有「注册后 N 天内」的判定。
 import {
-  ATTRIBUTION_WINDOW_MS,
   COMMISSION_COOLING_DAYS,
   COMMISSION_SETTLEMENT_NOTE,
   COMMISSION_TYPE_LABELS,
@@ -144,7 +144,6 @@ async function triggerCommission(
   const [buyer] = await db
     .select({
       referredBy: users.referredBy,
-      createdAt: users.createdAt,
       phone: users.phone,
       wechatOpenid: users.wechatOpenid,
     })
@@ -154,19 +153,10 @@ async function triggerCommission(
 
   if (!buyer?.referredBy) return
 
-  // Only trigger commission if buyer registered within the attribution window
-  // (90 天，见 lib/partner-rules —— 推广中心会按同一个数显示倒计时).
-  // Use the order timestamp (not Date.now()) so delayed payment notifications don't skip commission.
-  let orderTime = Date.now()
-  if (orderId) {
-    const [order] = await db
-      .select({ createdAt: paymentOrdersTable.createdAt })
-      .from(paymentOrdersTable)
-      .where(eq(paymentOrdersTable.id, orderId))
-      .limit(1)
-    if (order?.createdAt) orderTime = new Date(order.createdAt).getTime()
-  }
-  if (!buyer.createdAt || orderTime - new Date(buyer.createdAt).getTime() > ATTRIBUTION_WINDOW_MS) return
+  // 2026-11 用户决策：归因窗口取消（终身绑定）—— 只要注册时带有邀请关系，
+  // 之后**任何时候**付款都产生佣金，这里不再比较注册时间与订单时间。
+  // 历史注释保留结论：判定该用订单时间而不是回调到达时间；没有窗口之后
+  // 这个区别自然消失，也就不再需要多查一次 orders 表。
 
   // ── 推广资格在 2026-10-10 重新绑定到合伙人版（⚠️ 未经律师复核）──────────────
   //

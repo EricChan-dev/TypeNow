@@ -188,7 +188,7 @@ export const SITE_KNOWLEDGE: readonly KnowledgeEntry[] = [
     keywords: ["邀请", "好友", "分享", "奖励", "推广", "佣金"],
     body:
       `好友通过你的邀请链接注册，会直接获得 ${INVITE_REGISTER_DAYS} 天体验会员（与主动领取的 ${TRIAL_DAYS} 天相同，只是注册时自动到账，不用再点领取）。\n` +
-      `好友在建立邀请关系后 30 天内首次购买会员，**只有你**获得会员天数奖励（月/季卡 ${purchaseReward("monthly")?.inviterDays} 天、年卡 ${purchaseReward("yearly")?.inviterDays} 天）；被邀请人不再额外赠送天数。\n` +
+      `好友首次购买会员时，**只有你**获得会员天数奖励（月/季卡 ${purchaseReward("monthly")?.inviterDays} 天、年卡 ${purchaseReward("yearly")?.inviterDays} 天）；被邀请人不再额外赠送天数。邀请关系终身有效，好友什么时候首购都发。\n` +
       "「推广中心」里的合伙人分佣是另一套：现金佣金，需要合伙人版。",
     actions: [{ id: "home-invite", label: "去首页生成邀请海报", href: "/home" }],
   },

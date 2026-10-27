@@ -3,7 +3,7 @@
  *
  * 这里看住三件容易在改动中被无声破坏的事：
  *   1. 受邀注册的天数 与 首购奖励 是两档不同的规则，不能互相串；
- *   2. 30 天归因窗口的**边界**（第 30 天当天仍算有效）；
+ *   2. **没有归因窗口**：2026-11 起邀请关系终身有效，任何「N 天内」的判定都不许回来；
  *   3. partner（终身会员）不参与天数制。
  *
  * 数值沿革：
@@ -11,16 +11,17 @@
  *     原值一次年卡首购就送出 50 天会员，会让「拉人」比「卖课」更划算。
  *   - 2026-11 用户决策：注册 5→3（= 普通注册的 TRIAL_DAYS，不再因走邀请链接多拿），
  *     首购**只有邀请人**得天数（3 / 7），被邀请人不再叠送。
+ *   - 2026-11 用户决策：取消 30 天归因窗口，邀请关系终身有效。
  *
  * 断言尽量引用常量，避免下次调数值时漏改。
  */
 import { describe, it, expect } from "vitest"
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
 import {
   INVITE_REGISTER_DAYS,
   INVITE_REGISTER_INVITER_DAYS,
-  INVITE_ATTRIBUTION_DAYS,
   purchaseReward,
-  isWithinAttributionWindow,
   inviteTrialExpiryFrom,
 } from "@/lib/invite-rules"
 import { TRIAL_DAYS } from "@/lib/trial-days"
@@ -28,9 +29,8 @@ import { TRIAL_DAYS } from "@/lib/trial-days"
 const DAY_MS = 24 * 60 * 60 * 1000
 
 describe("常量", () => {
-  it("受邀注册 3 天、归因窗口 30 天", () => {
+  it("受邀注册 3 天；窗口常量已删除（2026-11 取消 30 天归因窗口）", () => {
     expect(INVITE_REGISTER_DAYS).toBe(3)
-    expect(INVITE_ATTRIBUTION_DAYS).toBe(30)
   })
 
   it("受邀注册与主动领取**同额** —— 走邀请链接不再多拿天数", () => {
@@ -83,34 +83,17 @@ describe("purchaseReward", () => {
   })
 })
 
-describe("isWithinAttributionWindow", () => {
-  const now = new Date("2026-09-26T12:00:00.000Z")
-
-  it("刚注册就在窗口内", () => {
-    expect(isWithinAttributionWindow(new Date(now.getTime() - 1000), now)).toBe(true)
-  })
-
-  it("边界：正好第 30 天仍算有效", () => {
-    expect(isWithinAttributionWindow(new Date(now.getTime() - 30 * DAY_MS), now)).toBe(true)
-  })
-
-  it("边界：超出 1 毫秒即失效", () => {
-    expect(isWithinAttributionWindow(new Date(now.getTime() - 30 * DAY_MS - 1), now)).toBe(false)
-  })
-
-  it("远超窗口则失效", () => {
-    expect(isWithinAttributionWindow(new Date(now.getTime() - 365 * DAY_MS), now)).toBe(false)
-  })
-
-  it("注册时间为空 → 放行（宁可发奖励，也不静默吞掉用户权益）", () => {
-    expect(isWithinAttributionWindow(null, now)).toBe(true)
-    expect(isWithinAttributionWindow(undefined, now)).toBe(true)
-  })
-
-  it("自定义窗口天数生效", () => {
-    const tenDaysAgo = new Date(now.getTime() - 10 * DAY_MS)
-    expect(isWithinAttributionWindow(tenDaysAgo, now, 7)).toBe(false)
-    expect(isWithinAttributionWindow(tenDaysAgo, now, 14)).toBe(true)
+describe("归因窗口已取消（邀请关系终身有效）", () => {
+  it("**源码断言**：首购发放不再按注册时间卡窗口", () => {
+    const rules = readFileSync(join(process.cwd(), "src/lib/invite-rules.ts"), "utf8")
+    const award = readFileSync(join(process.cwd(), "src/lib/auth/invite.ts"), "utf8")
+    // 常量与判定函数都不能再存在 —— 留着就会有人再接回去
+    expect(rules).not.toContain("INVITE_ATTRIBUTION_DAYS")
+    expect(rules).not.toContain("isWithinAttributionWindow")
+    expect(award).not.toContain("isWithinAttributionWindow")
+    // 也不许换个写法重新按天数判断（createdAt 已不在 select 里）
+    expect(award).not.toMatch(/createAt|createdAt/)
+    expect(award).not.toMatch(/30\s*\*\s*24\s*\*\s*60\s*\*\s*60\s*\*\s*1000/)
   })
 })
 

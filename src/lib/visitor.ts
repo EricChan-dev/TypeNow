@@ -27,7 +27,7 @@
 /** cookie 名。带 typ_ 前缀与其它 cookie 区分开 */
 export const VISITOR_COOKIE = "typ_vid"
 
-/** 一年。visitor 是"这台浏览器是谁"，比归因窗口（90 天）长是应该的 */
+/** 一年。visitor 是"这台浏览器是谁"的稳定标识，比归因链路上的任何 cookie 都长是应该的 */
 export const VISITOR_MAX_AGE_DAYS = 365
 
 /** analytics_events.visitor_id 的列宽（见 lib/db/schema.ts） */

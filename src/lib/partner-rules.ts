@@ -2,7 +2,7 @@
  * 推广规则的**数值单一来源**。
  *
  * 为什么要把这几个数字抽出来：它们不只是内部参数，而是**对推广员的对外承诺** ——
- * 推广中心会显示「这位好友还有 30 天归因窗口」「还差 ¥35.5 可提现」。
+ * 推广中心会显示「这位好友还没付费」「还差 ¥35.5 可提现」。
  *
  * 如果 UI 和佣金链路各写一份，两边一漂移就会出现最伤人的那种故障：
  * **看板说还有 30 天、推广员据此去催单，但佣金代码判断已过期、一分钱不写。**
@@ -16,10 +16,19 @@
  *   · `src/app/(public)/pricing/page.tsx` 与 `PricingFAQ.tsx`（对外口径）
  */
 
-/** 归因窗口：被推荐人**注册后** 90 天内付款才产生佣金（刻意保守）。 */
-export const ATTRIBUTION_WINDOW_DAYS = 90
-
-export const ATTRIBUTION_WINDOW_MS = ATTRIBUTION_WINDOW_DAYS * 24 * 60 * 60 * 1000
+/**
+ * 归因窗口：**已取消，改为终身绑定**（2026-11 用户决策）。
+ *
+ * 历史口径是被推荐人**注册后 90 天内**付款才产生佣金。用户要求「去掉 90 天锁定期，
+ * 邀请后终身有效绑定和分红」，所以现在：邀请关系一旦建立（`users.referred_by`），
+ * 被推荐人之后任何时候付款都产生佣金 —— 没有窗口、没有倒计时、没有过期。
+ *
+ * 落点有三处，改口径时必须一起看：
+ *   · `lib/subscription.ts` 的 `triggerCommission()`：不再读注册时间；
+ *   · `app/api/partner/invites/route.ts`：不再返回 `daysLeft` / `expired`；
+ *   · 推广中心 / 协议 / 素材文案：统一用下面的 `ATTRIBUTION_LABEL`。
+ */
+export const ATTRIBUTION_LABEL = "终身有效"
 
 /**
  * 佣金冷静期：成交后多少天佣金才从 `cooling` 转为可提现。
@@ -132,36 +141,6 @@ export type CommissionType = "first" | "renewal"
 export const COMMISSION_TYPE_LABELS: Record<CommissionType, string> = {
   first: "首次购买",
   renewal: "续费",
-}
-
-/**
- * 归因截止时间：注册时间 + 90 天。被推荐人必须在这个时刻**之前**付款。
- *
- * 注意佣金判定用的是**订单时间**而不是付款回调到达的时间
- * （见 subscription.ts：延迟到达的支付通知不该吃掉佣金）。
- * 所以界面上的倒计时按注册时间算，与实际判定口径一致。
- */
-export function attributionDeadline(registeredAt: Date | string): Date {
-  return new Date(new Date(registeredAt).getTime() + ATTRIBUTION_WINDOW_MS)
-}
-
-/**
- * 归因窗口还剩几天（向下取整）。已过期返回负数。
- *
- * 用 `Math.ceil` 而不是 floor：还剩 0.5 天时应该说「今天截止」，
- * 说「还剩 0 天」会让人以为已经没戏了而放弃。
- */
-export function daysLeftInWindow(registeredAt: Date | string, now: number = Date.now()): number {
-  const ms = attributionDeadline(registeredAt).getTime() - now
-  return Math.ceil(ms / (24 * 60 * 60 * 1000))
-}
-
-/** 这笔订单是否还在归因窗口内。orderTime 传订单时间（不是 Date.now）。 */
-export function isWithinAttributionWindow(
-  registeredAt: Date | string,
-  orderTime: number,
-): boolean {
-  return orderTime - new Date(registeredAt).getTime() <= ATTRIBUTION_WINDOW_MS
 }
 
 /**

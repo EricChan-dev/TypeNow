@@ -25,7 +25,7 @@ import {
   Zap,
 } from "lucide-react"
 import {
-  ATTRIBUTION_WINDOW_DAYS,
+  ATTRIBUTION_LABEL,
   COMMISSION_RATE,
   COMMISSION_SETTLEMENT_LABEL,
   WITHDRAW_MIN_FEN,
@@ -219,7 +219,7 @@ const faqs = [
   },
   {
     q: "什么时候能提现？有门槛吗？",
-    a: `被推荐人在注册后 ${ATTRIBUTION_WINDOW_DAYS} 天归因窗口内付款才产生佣金。佣金当日入账、当日即可提现，没有冷静期和冻结；**提现不设门槛**，入账后就能提到微信零钱（受微信单笔转账最低 ${fmtFen(WITHDRAW_MIN_FEN)} 的限制）。`,
+    a: `邀请关系${ATTRIBUTION_LABEL}：好友之后任何时候付费都产生佣金，没有 90 天窗口、也不会过期。佣金当日入账、当日即可提现，没有冷静期和冻结；**提现不设门槛**，入账后就能提到微信零钱（受微信单笔转账最低 ${fmtFen(WITHDRAW_MIN_FEN)} 的限制）。`,
   },
   {
     q: "成为合伙人后能直接用产品吗？",
@@ -565,7 +565,7 @@ export default function PartnerJoin({ alreadyPartner = false }: { alreadyPartner
                         畅学首单 {FIRST_PCT} · 续签 {RENEW_PCT} · 合伙人版 {PARTNER_PCT}
                       </strong>
                       <span className="cta-feat-desc">
-                        被推荐人注册后 {ATTRIBUTION_WINDOW_DAYS} 天内付款即产生佣金，按实际成交金额计算；
+                        邀请关系{ATTRIBUTION_LABEL}，好友之后任何时候付款都按实际成交金额计佣；
                         后续续费同样计佣。仅单级推广。
                       </span>
                     </div>

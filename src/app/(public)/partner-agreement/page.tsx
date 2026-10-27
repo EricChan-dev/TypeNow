@@ -114,8 +114,9 @@ export default function PartnerAgreementPage() {
             一位用户只能被一位推广方绑定，先到先得，归因关系一经确立不可修改。
           </li>
           <li>
-            <strong>90 天归因窗口：</strong>佣金仅在被邀请用户<strong>注册后 90 天内</strong>完成付款时触发。
-            90 天后的付款属于用户自由付费行为，不再与推广方产生佣金关系。
+            <strong>归因有效期（终身）：</strong>邀请关系一经确立<strong>终身有效</strong>，
+            不设归因窗口或期限。被邀请用户此后任何时候完成付款，均与推广方产生佣金关系；
+            唯一的前提是他确实是通过您的专属链接注册、且归因记录未被平台依法撤销。
           </li>
           <li>
             <strong>禁止行为：</strong>您不得通过以下方式推广，否则平台有权撤销相关佣金并封禁账号：
@@ -135,9 +136,9 @@ export default function PartnerAgreementPage() {
           <li>
             <strong>佣金比例：</strong>（按被邀请用户实际购买的产品分档，数值以平台系统结算为准）
             <ul className="list-disc pl-5 mt-2 space-y-1">
-              <li>被邀请用户购买<strong>畅学版</strong>（月度/季度/年度订阅）：注册后 <strong>90 天内</strong>的首单，佣金为订单实付金额的 <strong>{commissionPercent(COMMISSION_RATE.subscription.first)}</strong>；此后的<strong>续签</strong>，佣金为订单实付金额的 <strong>{commissionPercent(COMMISSION_RATE.subscription.renewal)}</strong>；</li>
+              <li>被邀请用户购买<strong>畅学版</strong>（月度/季度/年度订阅）：<strong>首单</strong>佣金为订单实付金额的 <strong>{commissionPercent(COMMISSION_RATE.subscription.first)}</strong>；此后的<strong>续签</strong>，佣金为订单实付金额的 <strong>{commissionPercent(COMMISSION_RATE.subscription.renewal)}</strong>；</li>
               <li>被邀请用户购买<strong>合伙人版</strong>（终身买断、无续签）：佣金固定为订单实付金额的 <strong>{commissionPercent(COMMISSION_RATE.partner.first)}</strong>；</li>
-              <li>90 天归因窗口外的付款（含续费）：<strong>不产生佣金</strong>；</li>
+              <li>未被您邀请的用户（无归因记录）的付款：<strong>不产生佣金</strong>；</li>
               <li>您本人购买的任何套餐不产生自我佣金。</li>
             </ul>
           </li>

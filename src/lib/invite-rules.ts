@@ -11,7 +11,7 @@
  *   - 好友注册：好友获得体验会员（与主动领取**同额**，只是注册时自动到账）
  *   - 好友首购：**只有邀请者**获得会员时长奖励，年卡更多
  *   - 仅首次购买有效，续费不触发
- *   - 好友需在建立邀请关系后 30 天内完成首次购买
+ *   - 邀请关系**终身有效**（2026-11 取消 30 天窗口）：好友什么时候首购都发奖励
  *   - 奖励无上限
  *
  * **数值口径**：
@@ -49,9 +49,6 @@ export const INVITE_REGISTER_DAYS = TRIAL_DAYS
  */
 export const INVITE_REGISTER_INVITER_DAYS: number = 0
 
-/** 建立邀请关系后，多久内完成首购才发奖励。 */
-export const INVITE_ATTRIBUTION_DAYS = 30
-
 const DAY_MS = 24 * 60 * 60 * 1000
 
 /** 可触发邀请首购奖励的套餐。partner（合伙人版）不参与天数制，见 purchaseReward。 */
@@ -88,19 +85,17 @@ export function purchaseReward(plan: string): InvitePurchaseReward | null {
 }
 
 /**
- * 是否仍在归因窗口内（默认 30 天）。
+ * 归因窗口：**已取消**（2026-11 用户决策，与佣金口径保持一致）。
  *
- * registeredAt 为空时返回 true：schema 里 created_at 是 NOT NULL，真出现 null 说明
- * 是异常数据，此时宁可发奖励也不要静默吞掉用户的权益。窗口按毫秒严格比较。
+ * 历史规则是「建立邀请关系后 30 天内完成首购才发奖励」，超时不发。
+ * 用户要求「邀请后终身有效绑定」，天数制跟着一起放开：邀请关系一旦建立
+ * （`users.referred_by`），好友什么时候首购都给邀请人发奖励。
+ *
+ * 因此这里不再导出任何「是否还在窗口内」的判定函数：删掉比留一个恒 true 的
+ * 空壳更安全 —— 空壳会诱人再把它接回某处，而类型层面已经没有这个名字可用。
+ * 首购奖励的唯一判定现在是「有邀请关系 + 该单是首购」。
+ * （原先的窗口常量与判定函数已删除，单测里用源码断言锁住「不许回来」。）
  */
-export function isWithinAttributionWindow(
-  registeredAt: Date | null | undefined,
-  now: Date = new Date(),
-  days: number = INVITE_ATTRIBUTION_DAYS,
-): boolean {
-  if (!registeredAt) return true
-  return now.getTime() - new Date(registeredAt).getTime() <= days * DAY_MS
-}
 
 /** 受邀注册时被邀请人的体验会员到期时间。 */
 export function inviteTrialExpiryFrom(now: number = Date.now()): Date {

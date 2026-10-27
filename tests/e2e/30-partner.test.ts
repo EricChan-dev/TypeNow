@@ -327,8 +327,9 @@ describe("提现记录 /api/partner/withdrawals", () => {
  * 但**不能让他做任何事** —— 他不知道该跟进谁。所以这里守三件事：
  *
  *   1. `practiced` —— 注册了但一句都没练的人，是最该被提醒的那批
- *   2. `daysLeft` / `expired` —— **唯一的紧迫性来源**：归因窗口 90 天，
- *      过了这个点这个人再付款也不产生佣金
+ *   2. **没有倒计时**（2026-11）：归因窗口取消、邀请关系终身有效，
+ *      所以 `daysLeft` / `expired` / `attributionWindowDays` 必须**不再出现**，
+ *      否则推广员会以为「再不跟进就作废」，那是最直接的误导
  *   3. `paid` 的口径必须与看板的 `paidCount` **完全一致**，
  *      否则列表说 3 人未付费、统计说付费 2 人，推广员会先怀疑平台克扣
  */
@@ -342,18 +343,14 @@ describe("待跟进邀请记录 /api/partner/invites", () => {
     registeredAt: string
     practiced: boolean
     paid: boolean
-    daysLeft: number | null
-    expired: boolean
   }
   interface InviteBody {
     data: InviteRow[]
     total: number
-    attributionWindowDays: number
     summary: {
       total: number
       paidCount: number
       pendingCount: number
-      pendingInWindow: number
     }
   }
 
@@ -377,20 +374,17 @@ describe("待跟进邀请记录 /api/partner/invites", () => {
     expect(JSON.stringify(res.body)).not.toContain("13999998888")
   })
 
-  it("带齐三件事：是否练过 · 归因窗口剩余天数 · 是否已付费", async () => {
+  it("带齐两件事：是否练过 · 是否已付费（没有倒计时）", async () => {
     const before = await ApiClient.asUser(FIXTURE.userPartner).get<InviteBody>(BASE)
 
-    // 注册时间刻意取「10 天半之前」而不是整整 10 天：
-    // MySQL 的 DATETIME 没有小数秒，写入时会**四舍五入**（不是截断），
-    // 所以"恰好 10 天"会让剩余天数在 80/81 之间跳。取半天可以避开这个边界，
-    // 见 db-datetime 相关单测。剩余 79.5 天 → ceil 得到 80。
     const fresh = await insertUser({
       referredBy: FIXTURE.userPartner,
       createdAt: new Date(Date.now() - (10 * DAY + 12 * 3600 * 1000)),
     })
     await insertPractice(fresh, FIXTURE.sentA1Plain)
 
-    // 100 天前注册 → 窗口已过（他再付款也不会产生佣金）
+    // 100 天前注册的人：取消窗口后他与新注册的人没有区别 —— 都值得跟进。
+    // 专门留这条，是为了防止有人把「过期」那套判定悄悄加回来。
     const stale = await insertUser({
       referredBy: FIXTURE.userPartner,
       createdAt: new Date(Date.now() - 100 * DAY),
@@ -405,7 +399,11 @@ describe("待跟进邀请记录 /api/partner/invites", () => {
 
     const after = await ApiClient.asUser(FIXTURE.userPartner).get<InviteBody>(BASE)
     expect(after.status).toBe(200)
-    expect(after.body.attributionWindowDays).toBe(90)
+    // 窗口字段整体下线：留着任何一个，前端就会拿它做倒计时
+    const raw = JSON.stringify(after.body)
+    expect(raw).not.toContain("daysLeft")
+    expect(raw).not.toContain("attributionWindowDays")
+    expect(raw).not.toContain("pendingInWindow")
 
     const byId = new Map(after.body.data.map((r) => [r.userId, r]))
 
@@ -413,27 +411,21 @@ describe("待跟进邀请记录 /api/partner/invites", () => {
     expect(f, "新邀请的人应当出现在列表里").toBeTruthy()
     expect(f!.practiced).toBe(true)
     expect(f!.paid).toBe(false)
-    expect(f!.expired).toBe(false)
-    expect(f!.daysLeft).toBe(80)
 
+    // 100 天前注册的人和新注册的人一样：没有「过期」这个概念
     const s = byId.get(stale)
     expect(s).toBeTruthy()
     expect(s!.practiced).toBe(false)
-    expect(s!.expired).toBe(true)
-    expect(s!.daysLeft).toBeLessThan(0)
+    expect(s!.paid).toBe(false)
 
-    // 已付费的人不再显示倒计时（钱已经记上了，倒计时只会造成困惑）
     const p = byId.get(payer)
     expect(p).toBeTruthy()
     expect(p!.paid).toBe(true)
-    expect(p!.daysLeft).toBeNull()
 
     // summary 必须是增量，而不是拍脑袋的绝对值
     expect(after.body.summary.total).toBe(before.body.summary.total + 3)
     expect(after.body.summary.paidCount).toBe(before.body.summary.paidCount + 1)
     expect(after.body.summary.pendingCount).toBe(after.body.summary.total - after.body.summary.paidCount)
-    // 新增的 3 人里只有 fresh 是"未付费且窗口未过"
-    expect(after.body.summary.pendingInWindow).toBe(before.body.summary.pendingInWindow + 1)
   })
 
   it("列表口径与看板一致：**已扣回的 first 佣金不算已付费**", async () => {

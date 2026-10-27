@@ -161,7 +161,7 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
       },
       {
         title: `佣金 ${commissionPercent(COMMISSION_RATE.subscription.first)} / ${commissionPercent(COMMISSION_RATE.subscription.renewal)} / ${commissionPercent(COMMISSION_RATE.partner.first)}`,
-        detail: `按被推荐人购买的产品分档：畅学版首单 ${commissionPercent(COMMISSION_RATE.subscription.first)}、续签 ${commissionPercent(COMMISSION_RATE.subscription.renewal)}；合伙人版固定 ${commissionPercent(COMMISSION_RATE.partner.first)}，90 天归因窗口内有效。`,
+        detail: `按被推荐人购买的产品分档：畅学版首单 ${commissionPercent(COMMISSION_RATE.subscription.first)}、续签 ${commissionPercent(COMMISSION_RATE.subscription.renewal)}；合伙人版固定 ${commissionPercent(COMMISSION_RATE.partner.first)}。邀请关系终身有效，没有归因窗口。`,
       },
       {
         title: "全额提现",
