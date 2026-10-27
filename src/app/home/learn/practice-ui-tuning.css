@@ -1269,3 +1269,53 @@
     }
 }
 
+
+/* ══════════════════════════════════════════════════════════════════════════
+   句图/词图入场动画（2026-11，用户要求「图片出现要有动画，学哇学社」）
+
+   practice.css 里 img 只有 `opacity 0 → .has-image 时 1` 的 0.2s 淡入，
+   图是「啪」地出现、没有分量。这里叠一层「略微放大 + 轻微上浮 + 淡入」：
+   transform 从 scale(1.04) translateY(8px) 收回到原位，配一条减速曲线，
+   观感是图从画面里"推"出来。
+
+   为什么靠 .has-image 的类切换驱动：类只在 onLoad 之后加，动画正好从
+   图片真正可画的时刻开始，不会先动一下再等字节。
+   ⚠️ practice.css 是生成物不能手改，所以动画落在这份手写覆盖层里。
+   ══════════════════════════════════════════════════════════════════════════ */
+
+@keyframes practice-image-enter {
+    from {
+        opacity: 0;
+        transform: scale(1.045) translateY(8px);
+    }
+    to {
+        opacity: 1;
+        transform: scale(1) translateY(0);
+    }
+}
+
+/* 特异性 (0,3,1) 高于 practice.css 的 `.practice-shell .full-sentence-image img`
+   (0,2,1)，不受两份样式表的加载顺序影响。 */
+.practice-shell .full-sentence-image.has-image img,
+.practice-shell .fragment-word-image.has-image img {
+    opacity: 1;
+    animation: practice-image-enter 0.52s cubic-bezier(0.16, 1, 0.3, 1) both;
+    will-change: transform, opacity;
+}
+
+/* 图还在下载时的转圈（practice.css 有，但只在 is-loading 时出现）—— 让它淡一点，
+   免得和入场动画抢注意力 */
+.practice-shell .full-sentence-image.is-loading::after {
+    opacity: 0.7;
+}
+
+/* 系统开了「减少动态效果」：只留淡入，不做位移与缩放 */
+@media (prefers-reduced-motion: reduce) {
+    .practice-shell .full-sentence-image.has-image img,
+    .practice-shell .fragment-word-image.has-image img {
+        animation: none;
+        opacity: 1;
+        transform: none;
+        will-change: auto;
+    }
+}

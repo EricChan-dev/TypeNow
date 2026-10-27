@@ -105,6 +105,7 @@ import {
   playError,
   playTyping,
   playSentenceComplete,
+  playLessonFinish,
   primeSfxAudio,
 } from "@/lib/sfx"
 import { fireSuccessBurst, startCompletionFireworks, resetConfetti } from "@/lib/confetti"
@@ -702,6 +703,16 @@ export function DictationPractice({
   /** 未受控输入框的「权威值」，防 IME 绕过 preventDefault 造成双字符。 */
   const kdValueRef = useRef<Map<number, string>>(new Map())
   const pausedRef = useRef(false)
+  /**
+   * 上一拍的暂停态（只为「恢复」这一瞬间服务）。
+   *
+   * 恢复后要把光标还给输入框，但那个 effect 的依赖里有 `slots`/`focusedSlot`
+   * ——每敲一个字符都会变，不加这道闸就会在用户主动点播放键、点设置图标时
+   * 把焦点抢回来（手机上表现为键盘反复弹起）。所以只在 true→false 这一拍动手。
+   */
+  const wasPausedRef = useRef(false)
+  /** 课时完成音只放一次（完成页因任何原因重渲染 / 二次进入 effect 时不再叠音）。 */
+  const finishSfxPlayedRef = useRef(false)
   const autoNextRef = useRef(false)
   const successPlayRef = useRef(DEFAULT_SUCCESS_PLAY)
   /**
@@ -1151,8 +1162,14 @@ export function DictationPractice({
      * `${sentenceId}:${status}` 的话，这一句的**第一个片段**聚焦过一次之后，
      * 后面每个片段都会被 `focusedKeyRef` 判成「已经抢过焦点」直接 return ——
      * 表现就是「拆句重组后每段都不聚焦，得先点一下输入框」。
+     *
+     * 但「片段身份」不能只有序号：拼图最后一步是「合并成整句」（phase 从
+     * `single` 翻到 `merged`），合并态的段落表是**从 0 重新数**的，于是
+     * `f0` 会和刚才 single 态的第 0 段撞车 —— 凭证判成「已抢过焦点」，
+     * 合并后那一段就没人聚焦（用户报「拆句重组最后一步要手动点一下」）。
+     * 所以 key 里再带上阶段：`f0:merged` 与 `f0:single` 是两回事。
      */
-    const stage = inFragmentPractice ? `f${fragmentIndex}` : "full"
+    const stage = inFragmentPractice ? `f${fragmentIndex}:${fragmentPhase}` : "full"
     const key = `${sentenceId}:${status}:${stage}`
     if (focusedKeyRef.current === key) return
     const first = slots.findIndex((slot) => !slot.readonly)
@@ -1190,7 +1207,7 @@ export function DictationPractice({
     el.focus({ preventScroll: true })
     // 光标落在末尾：残留的选区会让人以为整个词要先删掉再打。
     el.setSelectionRange(el.value.length, el.value.length)
-  }, [sentenceId, status, slots, inFragmentPractice, fragmentIndex])
+  }, [sentenceId, status, slots, inFragmentPractice, fragmentIndex, fragmentPhase])
 
   const currentFragment = inFragmentPractice
     ? (activeFragmentList?.[fragmentIndex] ?? null)
@@ -1257,14 +1274,16 @@ export function DictationPractice({
   useEffect(() => {
     if (status !== "input" || !sentenceId || !inFragmentPractice) return
     if (hasEditableSlot) return
-    const key = `${sentenceId}:${status}:f${fragmentIndex}`
+    // key 与聚焦 effect 同口径（含 phase）：合并态的第 0 段与 single 态的第 0 段
+    // 是两段不同的内容，不加 phase 会被判成「这段已经自动过」而卡住。
+    const key = `${sentenceId}:${status}:f${fragmentIndex}:${fragmentPhase}`
     if (autoDoneKeyRef.current === key) return
     autoDoneKeyRef.current = key
     const timer = window.setTimeout(() => {
       void checkAnswerRef.current?.()
     }, 400)
     return () => window.clearTimeout(timer)
-  }, [status, sentenceId, inFragmentPractice, fragmentIndex, hasEditableSlot])
+  }, [status, sentenceId, inFragmentPractice, fragmentIndex, fragmentPhase, hasEditableSlot])
 
   /** 与自动播放同一口径（见建槽 effect 里的 `text`）：片段朗读片段，整句朗读整句。 */
   useEffect(() => {
@@ -1384,14 +1403,26 @@ export function DictationPractice({
   }, [lessonId])
 
   /*
-    课时完成音效：**已去掉**（2026-10 用户要求）。
+    课时完成音效（2026-11 恢复，换成新版 3.6s 长音）。
 
-    原来完成页出现时会延迟 650ms 放一段长音（与最后一句的短音错开）。
-    用户要求去掉：「答完一课时的音效先去掉」。
-    句子级音效（答对 0.6s 短音）与错误音保留 —— 那是逐句反馈，不是课程结束的
-    仪式感。将来要恢复：从 lib/sfx 的 playLessonComplete 在这里挂一个
-    `status === "complete"` 的 effect 即可（记得带「只放一次」的 ref）。
+    2026-10 用户曾要求去掉（「答完一课时的音效先去掉」），因为老站那套 2.3s 的
+    `finish` 音收尾太急、听感廉价。这次用户要求「结束的音效重新做一版、要 3-5s
+    好听的」，于是换成钢片琴上行（public/sfx/lesson-finish.mp3，本地合成、版权
+    干净），并在这里挂回来。
+
+    为什么延迟 650ms：完成页出现的同时最后一句的 0.6s 短音还在响，两段叠在一起
+    是一片糊音；错开之后先「叮」完再放结束乐，听感是「答对 → 这一课结束了」。
+
+    为什么用 `finishSfxPlayedRef` 而不是把播放写进 `finishOrPaywall`：完成态有
+    4 条互不相干的入口（见该函数注释），在每条入口各写一次迟早漏；挂在这个
+    `status` 上，只要真正进了完成页就只响一次，重渲染也不会重复。
   */
+  useEffect(() => {
+    if (status !== "complete" || finishSfxPlayedRef.current) return
+    finishSfxPlayedRef.current = true
+    const timer = window.setTimeout(() => playLessonFinish(), 650)
+    return () => window.clearTimeout(timer)
+  }, [status])
 
   // 沉浸模式落到壳元素上（不写 document.body：壳内的选择器才命中它）
   useEffect(() => {
@@ -1635,6 +1666,67 @@ export function DictationPractice({
       window.removeEventListener("blur", handleBlur)
       unbindResume()
       if (inactivityTimer) window.clearInterval(inactivityTimer)
+    }
+  }, [])
+
+  /**
+   * 暂停恢复后把光标还给输入框。
+   *
+   * 为什么非要多一条 effect：暂停（切后台 / 窗口失焦 / 2 分钟无操作）只改
+   * `paused`，句号、状态、slots 一个都没变 —— 上面那条自动聚焦 effect 的
+   * 凭证 key 不变，不会再抢一次焦点。而恢复动作是「点任意处」或「按任意键」：
+   * 点空白处时焦点落在 body（按键又只挂在输入框上），从别的窗口切回来时
+   * 输入框也可能已经被系统摘掉焦点 —— 两种都得让用户先手点一下格子，
+   * 正是用户报的「暂停回来要手动点击」。
+   *
+   * 优先回到用户原来那格（`focusedSlot`，它不可用时退回第一个可编辑槽），
+   * 且照旧 `preventScroll` —— 键盘弹起来但不许带着页面滚（用户明示可接受遮挡）。
+   */
+  useEffect(() => {
+    // 只在「暂停 → 恢复」这一拍动手：`paused` 之外槽位/焦点格也会变（每敲一个
+    // 字符 slots 都换），若不加这道闸，用户点播放键、点设置图标这类「主动让输入框
+    // 失焦」的操作会被立刻抢回焦点 —— 手机上等于键盘反复弹起。
+    const wasPaused = wasPausedRef.current
+    wasPausedRef.current = paused
+    if (!wasPaused || paused) return
+    if (status !== "input" || !sentenceId) return
+    const active = document.activeElement
+    if (active instanceof HTMLInputElement && active.classList.contains("word-input")) return
+    const preferred =
+      focusedSlot !== null && slots[focusedSlot] && !slots[focusedSlot].readonly
+        ? focusedSlot
+        : slots.findIndex((slot) => !slot.readonly)
+    if (preferred < 0) return
+    const el = inputsRef.current[preferred]
+    if (!el) return
+    el.focus({ preventScroll: true })
+    el.setSelectionRange(el.value.length, el.value.length)
+    setFocusedSlot(preferred)
+  }, [paused, status, sentenceId, slots, focusedSlot])
+
+  /**
+   * 手机/平板：软键盘弹起时不许把页面顶上去（2026-11 用户要求）。
+   *
+   * 聚焦本身已经全部 `preventScroll`，但 iOS Safari / 微信内置浏览器在**软键盘
+   * 要腾地方**时仍会自己滚一次文档 —— 那是系统行为，`preventScroll` 拦不住。
+   * 练习壳是 `position: relative; height: 100dvh; overflow: hidden`，文档本身
+   * 没有可滚动的高度，所以这里只要把窗口滚动归零，就等于把「键盘把页面推上去」
+   * 那一下抖掉；用户明确接受「输入格被键盘遮挡」。
+   *
+   * 只听 visualViewport（键盘引起的变化只会出现在它上面）：无脑重置
+   * `window.scrollTo` 在不支持的浏览器上是空操作，桌面端滚动位置本来就是 0。
+   */
+  useEffect(() => {
+    const vv = window.visualViewport
+    if (!vv) return
+    const keepPageStill = () => {
+      if (window.scrollY !== 0 || window.scrollX !== 0) window.scrollTo(0, 0)
+    }
+    vv.addEventListener("scroll", keepPageStill)
+    vv.addEventListener("resize", keepPageStill)
+    return () => {
+      vv.removeEventListener("scroll", keepPageStill)
+      vv.removeEventListener("resize", keepPageStill)
     }
   }, [])
 

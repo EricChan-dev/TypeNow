@@ -283,3 +283,18 @@ export function playSentenceComplete(): void {
 export function playLessonComplete(): void {
   playSoundFile("/sfx/lesson-complete.mp3", 0.75)
 }
+
+/**
+ * 整课完成的新音（2026-11，约 3.6s 的钢片琴上行）。
+ *
+ * 为什么另开一个入口、而不是把 playLessonComplete 的文件路径改掉：
+ *   1. 旧资源是老站那套 2.3s 的 `finish` 音，用户嫌不够好听；但资源与入口
+ *      留着无妨（单测钉着它），要换的只是「练习页真的会响的那一个」；
+ *   2. 两代音共存时排错最省事：听到旧的 2.3s，就说明调用点没换干净。
+ *
+ * 音源是本地合成的，版权干净（生成脚本 docs/waxueshe-compare/gen-sfx.mjs），
+ * 响度按 -13 LUFS 归一，与句子短音（sentence-success）不打架。
+ */
+export function playLessonFinish(): void {
+  playSoundFile("/sfx/lesson-finish.mp3", 0.7)
+}

@@ -1,0 +1,104 @@
+/**
+ * 练习页 2026-11 四件事的源码锁（用户 m02841 报的第 1/2/3/4 条）。
+ *
+ * 这个仓库的练习页测试走「源码断言」路线（vitest 是 node 环境，没有 jsdom），
+ * 因为这几条都是**装配性**约束：写漏一个依赖、少一个 phase、少一层 CSS，
+ * 单跑逻辑都过，只有真机上才看得出来。锁在源码层面成本最低。
+ *
+ *   1. 拆句重组 / 暂停恢复后光标必须自己回到输入框；
+ *   2. 句图出现要有入场动画（且尊重 prefers-reduced-motion）；
+ *   3. 软键盘弹起不许把页面顶上去；
+ *   4. 课时完成音换成新版 3-5s 长音，且只放一次。
+ */
+import { describe, it, expect } from "vitest"
+import fs from "node:fs"
+import path from "node:path"
+
+const read = (p: string) => fs.readFileSync(path.join(process.cwd(), p), "utf8")
+const PRACTICE = "src/components/home/learn/DictationPractice.tsx"
+const TUNING = "src/app/home/learn/practice-ui-tuning.css"
+
+describe("聚焦 · 拆句重组合并态", () => {
+  const src = read(PRACTICE)
+
+  it("聚焦凭证的 key 带上 fragmentPhase（合并态与 single 态的 f0 不能撞车）", () => {
+    expect(src).toContain("`f${fragmentIndex}:${fragmentPhase}`")
+    // 两条用同一口径的 effect 都要带上（聚焦 + 无可输入槽自动过）
+    expect((src.match(/f\$\{fragmentIndex\}:\$\{fragmentPhase\}/g) ?? []).length).toBeGreaterThanOrEqual(2)
+  })
+
+  it("聚焦 effect 的依赖里必须有 fragmentPhase", () => {
+    expect(src).toMatch(/\}, \[sentenceId, status, slots, inFragmentPractice, fragmentIndex, fragmentPhase\]\)/)
+  })
+})
+
+describe("聚焦 · 暂停恢复", () => {
+  const src = read(PRACTICE)
+
+  it("有 wasPausedRef 闸门：只在 暂停→恢复 这一拍动手", () => {
+    expect(src).toContain("wasPausedRef")
+    expect(src).toContain("if (!wasPaused || paused) return")
+  })
+
+  it("恢复后抢回焦点，但仍用 preventScroll（键盘可以弹，页面不许滚）", () => {
+    const block = src.slice(src.indexOf("if (!wasPaused || paused) return"), src.indexOf("if (!wasPaused || paused) return") + 900)
+    expect(block).toContain("el.focus({ preventScroll: true })")
+    expect(block).toContain("setFocusedSlot(preferred)")
+  })
+})
+
+describe("图片入场动画", () => {
+  const css = read(TUNING)
+
+  it("动画落在手写覆盖层（practice.css 是生成物，不能手改）", () => {
+    expect(css).toContain("@keyframes practice-image-enter")
+    expect(css).toMatch(/\.practice-shell \.full-sentence-image\.has-image img/)
+  })
+
+  it("靠 .has-image 驱动（图片真正可画时才动，不是空框先动一下）", () => {
+    expect(css).toContain(".has-image img")
+    expect(css).toContain("animation: practice-image-enter")
+  })
+
+  it("系统开了「减少动态效果」时只淡入、不做位移缩放", () => {
+    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]{0,400}animation: none/)
+  })
+
+  it("不碰 practice.css（生成物）", () => {
+    const generated = read("src/app/home/learn/practice.css")
+    expect(generated).toContain("自动生成")
+    expect(generated).not.toContain("practice-image-enter")
+  })
+})
+
+describe("软键盘不许顶起页面", () => {
+  const src = read(PRACTICE)
+
+  it("有 visualViewport 滚动归零的兜底（系统 native reveal 拦不住，只能纠回来）", () => {
+    expect(src).toContain("keepPageStill")
+    expect(src).toContain('vv.addEventListener("scroll", keepPageStill)')
+    expect(src).toContain("window.scrollTo(0, 0)")
+  })
+})
+
+describe("课时完成音效", () => {
+  const src = read(PRACTICE)
+  const sfx = read("src/lib/sfx.ts")
+
+  it("新版入口指向新资源，旧的两代音都还在（排错靠它们区分）", () => {
+    expect(sfx).toContain("export function playLessonFinish")
+    expect(sfx).toContain('playSoundFile("/sfx/lesson-finish.mp3"')
+    expect(sfx).toContain('playSoundFile("/sfx/lesson-complete.mp3"')
+    expect(fs.statSync(path.join(process.cwd(), "public/sfx/lesson-finish.mp3")).size).toBeGreaterThan(10_000)
+  })
+
+  it("练习页在完成态挂回来，且只放一次", () => {
+    expect(src).toContain("playLessonFinish")
+    expect(src).toContain("finishSfxPlayedRef")
+    expect(src).toContain('if (status !== "complete" || finishSfxPlayedRef.current) return')
+  })
+
+  it("延迟 650ms：不与最后一句的短音叠成一片糊音", () => {
+    expect(src).toMatch(/window\.setTimeout\(\(\) => playLessonFinish\(\), 650\)/)
+  })
+})
