@@ -13,21 +13,19 @@ interface Props {
    * `.content.on` 的参考版式），但**取码请求不应该在电话 tab 上就发出去** ——
    * 那会白白消耗公众号二维码配额，还会把「获取二维码失败」直接甩到刚进页面
    * 的用户眼前。所以由父组件把激活状态传进来，只有轮到微信 tab 才真正取码。
+   *
+   * 它同时是**自动 OAuth 的总开关**：微信内置浏览器里，面板一激活就把人整页
+   * 跳去公众号授权（见下方 effect）。没绑手机号的账号在轮询里收到 needsBind
+   * 后，本组件自己把整页跳去 /bind-phone —— 那是 2026-11 的服务端硬闸
+   * （第一屏写「微信登录成功」，绑完回原本要去的 /home 地址）。这里曾经是
+   * `onNeedsBind?: (nextPath: string) => void`，由父组件就地弹可跳过的弹窗
+   * （2026-10-26 软引导，拦不住人），硬闸改造后回调删除，绑定只剩
+   * /bind-phone 一个入口。
    */
   active?: boolean
-  /**
-   * 扫码登录成功、但这个微信账号还没绑手机号时调用。
-   *
-   * 父组件据此把用户切到「验证码登录」tab 完成绑定（见 LoginForm 的 bindMode）——
-   * 用户已经在这个页面上了，没必要整页跳回 /login 再重新挂载一次。
-   *
-   * 参数是**本来要去的** /home 地址（含 login_success 等 query），绑定成功后
-   * 仍然跳过去，这样「微信登录成功」的提示与新人引导都不会丢。
-   */
-  onNeedsBind?: (nextPath: string) => void
 }
 
-export function WeChatQRCode({ active = true, onNeedsBind }: Props) {
+export function WeChatQRCode({ active = true }: Props) {
   const [qrImageUrl, setQrImageUrl] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -46,17 +44,6 @@ export function WeChatQRCode({ active = true, onNeedsBind }: Props) {
 
   const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const mountedRef = useRef(true)
-  /**
-   * 最新一次的 onNeedsBind。
-   *
-   * 轮询是在 setInterval 里跑很久的闭包，而 onNeedsBind 是父组件每次渲染都会
-   * 新建的函数引用 —— 直接闭包进来会捕获住旧引用；放进依赖数组又会让
-   * setInterval 被反复重建、打乱 2s 轮询节拍。用 ref 每次渲染同步一次最省事。
-   */
-  const onNeedsBindRef = useRef(onNeedsBind)
-  useEffect(() => {
-    onNeedsBindRef.current = onNeedsBind
-  }, [onNeedsBind])
 
   /**
    * 过期只在**每张码**上打一次点。
@@ -100,14 +87,22 @@ export function WeChatQRCode({ active = true, onNeedsBind }: Props) {
         if (data.success) {
           stopPolling()
           setLoggedIn(true)
-          // 本来要去的地址。带着它跳，绑完手机号后仍能落到 /home 并看到
+          // 本来要去的地址。带着它跳：绑完手机号后仍能落到 /home 并看到
           // 「微信登录成功」与新人引导（参数由 oa-check 决定，别在这里重造）。
           const next =
             "/home?login_success=wechat" + (data.isNewUser ? "&new_user=1" : "")
           if (data.needsBind) {
-            // 微信账号没绑手机号：不跳 /home（那边会把我们弹回来），
-            // 就在这个页面切到「验证码登录」tab 完成绑定。
-            onNeedsBindRef.current?.(next)
+            /**
+             * 微信账号没绑手机号：**直接去 /bind-phone**（2026-11 硬闸）。
+             *
+             * 这里曾经是 `onNeedsBindRef.current?.(next)` —— 由父组件在那个页面上
+             * 就地弹出可跳过的绑定弹窗（2026-10-26 的软引导）。软引导拦不住人，
+             * 现在改成硬闸：整页跳过去，`next` 原样带走，绑完直接落回 /home。
+             *
+             * 不再走父组件的回调：绑定只有一个入口（/bind-phone），
+             * 多留一条"在本页弹窗"的路，两边的判定迟早会不一致。
+             */
+            window.location.href = `/bind-phone?next=${encodeURIComponent(next)}`
             return
           }
           setTimeout(() => {
@@ -126,9 +121,9 @@ export function WeChatQRCode({ active = true, onNeedsBind }: Props) {
         // Network error — try again next interval
       }
     }, 2000)
-    // 这里刻意不依赖 onNeedsBind（父组件每次渲染都给新引用，放进来会让
-    // setInterval 被反复重建、打乱 2s 轮询节拍）；改用 onNeedsBindRef 取最新值。
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // startPolling 只依赖 stopPolling（useCallback 稳定引用）：轮询节拍不能被
+    // 父组件的重渲染打断。这个 effect 里已经不再引用父组件传来的回调
+    // （绑定跳转已改为本组件自己整页跳 /bind-phone），所以依赖是完整的。
   }, [stopPolling])
 
   const fetchQrCode = useCallback(async () => {

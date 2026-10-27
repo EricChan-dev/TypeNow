@@ -7,6 +7,8 @@ import { LoginBanner } from "@/components/auth/LoginBanner"
 import { LoginSupportLinks } from "@/components/auth/LoginSupportLinks"
 import { BRAND, brandLockupWithEn } from "@/lib/brand"
 import { getUser } from "@/app/actions/auth"
+import { isDevBypassSession } from "@/lib/auth/session"
+import { bindGatePath, needsPhoneBinding, safeNextPath } from "@/lib/phone-gate"
 
 /**
  * 登录页。
@@ -21,26 +23,6 @@ import { getUser } from "@/app/actions/auth"
  *
  * 左栏轮播在 LoginBanner 里（客户端组件，3s 自动切换）。
  */
-/**
- * 会话探测：是否已登录（**不**再看手机号 —— 2026-10-26 绑定改软引导）。
- *
- * 原先这里会问 phone-gate 的绑定判定：未绑手机号的已登录用户留在登录页。后果在生产
- * 数据里看得很清楚 —— 用户已经登录了（扫码那步建了会话），却还看到一张
- * 手机号+验证码表单，于是顺手又"注册"了一遍，一次扫码产出两个账号。
- * 现在只要登录了就送 /home，绑定由进站后的软弹窗承接。
- *
- * 注意这里**不能直接调 redirect()**：redirect 靠抛 NEXT_REDIRECT 实现跳转，
- * 一旦被本函数的 try/catch 吞掉，跳转就会静默失效（首轮探针实测踩过：
- * 已登录访问 /login 仍然 200 渲染表单）。所以这里只做判断，抛错交给页面顶层。
- */
-async function hasUsableSession(): Promise<boolean> {
-  try {
-    return !!(await getUser())
-  } catch {
-    // 会话探测失败（如 DB 不可用）：按未登录处理，正常渲染登录页。
-    return false
-  }
-}
 
 /**
  * 触屏主设备判定（服务端）。
@@ -57,21 +39,77 @@ function isTouchPrimaryUserAgent(ua: string): boolean {
   return /Android|iPhone|iPad|iPod|Mobile|HarmonyOS|OpenHarmony/i.test(ua)
 }
 
+/**
+ * 微信内置浏览器判定（服务端）。
+ *
+ * 用户 m03849 第二条：「微信内打开的话可以微信登录，微信自动登录后也要填手机号
+ * 作为硬闸」。此前 `touchOnly` 一视同仁地把所有手机都当成"只有验证码一条路"，
+ * 于是在微信里打开也只能收短信 —— 而微信内恰恰**不需要扫码**：公众号 OAuth
+ * 一跳就回来了，比收验证码快得多。所以两个判定必须拆开：
+ *
+ *   · 微信内置浏览器 → 微信 tab + 自动 OAuth（不用扫码，一跳即回）
+ *   · 其它手机/平板    → 只有验证码登录（扫码在手机上反而更麻烦）
+ *
+ * 判据就是 MicroMessenger，与 lib/device 的 isWechatBrowser() 同一份正则
+ * （那份是运行时的，服务端这里必须先按 UA 定死首帧）。
+ */
+function isWechatInApp(ua: string): boolean {
+  return /MicroMessenger/i.test(ua)
+}
+
+/** 已登录 → 返回用户；未登录或探测失败 → null。 */
+async function currentUserOrNull() {
+  try {
+    return await getUser()
+  } catch {
+    // 会话探测失败（如 DB 不可用）：按未登录处理，正常渲染登录页。
+    return null
+  }
+}
+
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ bind?: string }>
+  searchParams: Promise<{ bind?: string; next?: string; error?: string }>
 }) {
-  const { bind } = await searchParams
+  const { bind, next: rawNext, error } = await searchParams
   const ua = (await headers()).get("user-agent") ?? ""
-  const touchOnly = isTouchPrimaryUserAgent(ua)
-  // 触屏只有验证码一条路；桌面默认微信扫码（一扫即登录）。绑定流由 LoginForm
-  // 内部强制 phone，不在这里分叉。
-  const initialTab = touchOnly ? "phone" : "wechat"
-  // ?bind=1 是**遗留**的绑定流入口（2026-10-26 之前，回调与 /home 的门禁会把
-  // 未绑手机号的用户送到这里；现在绑定改成软引导，正常路径不再产生这个参数，
-  // 但早年分发出去的链接还带着它）。仍然放行渲染，给这些链接一个能用的落点。
-  if (bind !== "1" && (await hasUsableSession())) redirect("/home")
+  const wechatInApp = isWechatInApp(ua)
+  /**
+   * 触屏"只有验证码一条路"的设备。
+   *
+   * 微信内置浏览器被**排除在外**（用户 m03849）：那里微信 OAuth 一跳即回，
+   * 比收短信快，且不需要扫码。排除之后微信内会渲染微信 tab 并自动 OAuth。
+   */
+  const touchOnly = !wechatInApp && isTouchPrimaryUserAgent(ua)
+
+  // 遗留绑定链接：2026-10-26 之前发出去的 /login?bind=1 仍在流传。绑定现在由
+  // 独立的 /bind-phone 页承担（服务端硬闸），这里把它们转过去，不再让登录页
+  // 兼任绑定表单 —— 否则「扫码成功却看到又一张登录表单」的老问题会回来。
+  if (bind === "1") redirect(bindGatePath(safeNextPath(rawNext)))
+
+  const user = await currentUserOrNull()
+  if (user) {
+    const devBypass = await isDevBypassSession()
+    // 已登录但没手机号 → 硬闸送去绑定页（页面第一屏写「微信登录成功」）。
+    // 绝不能像 2026-10-24 那样把人丢回登录表单：生产数据里用户会在那一步
+    // 改用手机号重新注册，一次扫码产出两个账号。
+    if (needsPhoneBinding({ phone: user.phone, devBypass })) {
+      redirect(bindGatePath(safeNextPath(rawNext)))
+    }
+    redirect("/home")
+  }
+
+  /**
+   * 首帧的登录方式。
+   *
+   * 微信内默认微信（自动 OAuth）；但**带 error 参数时退回验证码**：
+   * 微信面板一激活就自动跳授权，若回调又带 error 回到本页，会形成
+   * 「跳走 → 回来 → 再跳走」的死循环。用户此时需要的是另一条路。
+   */
+  const initialTab: "wechat" | "phone" =
+    wechatInApp && !error ? "wechat" : touchOnly ? "phone" : "wechat"
+
   return (
     <div className="login-ref">
       <div className="login">
@@ -79,15 +117,15 @@ export default async function LoginPage({
           <LoginBanner />
 
           <div className="main_box">
- {/* 品牌锁定标。验收版式放的是一张 338×80 的整块位图（图标+品牌名
+            {/* 品牌锁定标。验收版式放的是一张 338×80 的整块位图（图标+品牌名
                 烘焙在同一张图里），我们的图标 public/brand/icon.png 是单图形，
                 所以用「图标+真实文字」，与落地页顶栏同一种处理。 */}
             <h3>
               {/* m00858：源图紧裁为横版（1.494），高 40 → 宽 60，属性比=实际比。 */}
               <Image src="/brand/icon.png" alt="" aria-hidden width={60} height={40} />
- {/* 验收版式这一块是 338×80 的整块 logo 位图 —— 图标与品牌名烘焙在同一张
+              {/* 验收版式这一块是 338×80 的整块 logo 位图 —— 图标与品牌名烘焙在同一张
                   位图里，用的就是站酷快乐体（字形 IoU 0.907，见 globals.css 的
- @font-face 注释）。所以这里排同一款字体，真实文字部分即同一观感；
+                  @font-face 注释）。所以这里排同一款字体，真实文字部分即同一观感；
                   font-brand 自带 400 字重锁定（该字体只有 Regular）。 */}
               <span className="font-brand">{BRAND.lockup}</span>
             </h3>
@@ -101,7 +139,11 @@ export default async function LoginPage({
                 </div>
               }
             >
-              <LoginForm initialTab={initialTab} touchOnly={touchOnly} />
+              <LoginForm
+                initialTab={initialTab}
+                touchOnly={touchOnly}
+                autoWechatOAuth={wechatInApp && !error}
+              />
             </Suspense>
 
             <div className="logincopyright">

@@ -7,13 +7,13 @@
  * 改成 TrialPromoBanner 常驻横幅；2026-11 用户要求恢复弹窗（横幅仍在，两者并存：
  * 弹窗管「第一次进站的高触达」，横幅管「之后逛着逛着还能看到」）。
  *
- * 三个让位/去重规则，缺一都会变成骚扰：
+ * 两个让位/去重规则，缺一都会变成骚扰：
  *   · 每个浏览器会话最多弹一次 —— sessionStorage（沿用旧弹窗的 key，语义相同）；
- *   · 扫码后带 ?bind_prompt=1 进站时，这一轮先让绑定手机号的软引导弹 ——
- *     由 home/page.tsx 在服务端决定不挂本组件（URL 参数在客户端改写之前就能读到，
- *     没有竞态）；
  *   · AvatarGate（首次登录选头像的强制遮罩）在场时先等它收场 —— 新用户第一次
  *     进站两个全屏遮罩相撞最难看，listen 到 AvatarGate 的收场事件再弹。
+ *
+ * 2026-11 删掉了原先的第三条（「扫码后带 ?bind_prompt=1 进站这一轮先让绑定引导」）：
+ * 手机号改成 /bind-phone 硬闸后，没绑的人根本到不了 /home，两个弹窗不可能相遇。
  *
  * 领取流程与 TrialClaimButton 完全同源（POST /api/trial/claim → markTrialClaimed →
  * router.refresh），弹窗只多一个「关闭要打点」：没有 shown/dismissed 这一对，
@@ -98,8 +98,7 @@ export function TrialWelcomeModal() {
         if (timer) window.clearTimeout(timer)
       }
     }
-    // 下一拍再弹：首帧先画完页面（与 BindPromptGate 同一套舞步，也避开
-    // set-state-in-effect lint）
+    // 下一拍再弹：首帧先画完页面（也避开 set-state-in-effect lint）
     const t = window.setTimeout(openNow, 0)
     return () => window.clearTimeout(t)
   }, [status])

@@ -36,9 +36,9 @@ export function needsPhoneBinding(input: {
 /**
  * 未绑定手机号的微信账号，被送去登录页完成绑定时用的路径。
  *
- * 复用登录页的「验证码登录」tab —— 用户在那里本来就要输手机号 + 验证码，
- * 不必再学一套只有绑定时才出现的 UI。`bind=1` 是给登录页的开关（改用
- * /api/auth/bind/phone、锁定到电话 tab、打一句"微信登录成功"的说明）。
+ * **遗留**：2026-11 绑手机号改成独立页硬闸后，正常流程不再产生这个路径，
+ * 只剩早年分发出去的 `/login?bind=1` 链接，登录页会把它们转到 `bindGatePath`。
+ * 函数保留是因为仍有测试与文档引用它，删掉只会让历史链接的含义失去一处注解。
  *
  * `next` 是绑定成功后的回跳目标，必须 encodeURIComponent 包一层：它自己
  * 通常就带 query（如 /home?login_success=wechat&new_user=1），不编码会让
@@ -48,6 +48,36 @@ export function loginBindPath(next?: string): string {
   const params = new URLSearchParams({ bind: "1" })
   if (next) params.set("next", next)
   return `/login?${params.toString()}`
+}
+
+/**
+ * 未绑手机号的账号被**硬闸**挡下时，送去绑定页的路径（2026-11）。
+ *
+ * 为什么是独立页、不是登录页、也不是弹窗 —— 这三个方案都试过：
+ *   · 登录页（`loginBindPath`，2026-10-24）—— 用户扫完码看到又一张手机号表单，
+ *     没有"扫码成功"的确定感，于是 1~4 分钟内重新注册，一次扫码两个账号；
+ *   · 弹窗（2026-10-26）—— 拦不住任何东西，/home 内容照样进响应，关掉遮罩就能用，
+ *     JS 失效时等于没有闸；
+ *   · 独立页 —— 服务端 redirect 真拦得住，且页面第一屏就能写「微信登录成功」，
+ *     把当年失败的那个条件单独修掉。
+ */
+export function bindGatePath(next?: string): string {
+  const params = new URLSearchParams()
+  if (next) params.set("next", next)
+  const qs = params.toString()
+  return qs ? `/bind-phone?${qs}` : "/bind-phone"
+}
+
+/**
+ * 只允许站内路径作为回跳目标。
+ *
+ * `next` 来自 query string，是用户可控输入；直接交给 router.push / redirect
+ * 就是开放重定向（`//evil.com` 这类 protocol-relative 写法最容易被漏掉）。
+ */
+export function safeNextPath(next: string | null | undefined, fallback = "/home"): string {
+  const v = (next ?? "").trim()
+  if (!v.startsWith("/") || v.startsWith("//")) return fallback
+  return v
 }
 
 export type BindCollisionVerdict =

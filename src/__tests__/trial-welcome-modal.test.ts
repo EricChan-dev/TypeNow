@@ -5,7 +5,9 @@
  * 「登录到主页后，先展示体验会员领取的弹窗，不强制，要美观一些」。
  * 这个文件守四件事：
  *   · 只挂 /home 这一层，不进练习页（layout 不挂）；
- *   · 扫码后 ?bind_prompt=1 的那一轮让位给绑定手机号软引导；
+ *   · 不需要给绑定弹窗让位 —— 手机号已是硬闸（/bind-phone），没绑的人在 layout
+ *     就被 redirect 走，走不到这里（bind-prompt-soft.test.ts 已由
+ *     bind-phone-hard-gate.test.ts 接替）；
  *   · 不强制：能关（X / 暂不 / 遮罩），且展示与关闭都打点（量得出转化率）；
  *   · 首次登录的 AvatarGate（强制选头像）在场时先等它收场，两个遮罩不相撞。
  */
@@ -14,6 +16,10 @@ import fs from "node:fs"
 import path from "node:path"
 
 const read = (p: string) => fs.readFileSync(path.join(process.cwd(), p), "utf8")
+/** 断言"不含有"之前先剥注释 —— 沿革注释里会提到旧方案的名字。 */
+function stripComments(src: string): string {
+  return src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1")
+}
 
 describe("体验会员首屏弹窗", () => {
   it("只挂在 /home 页面层，layout 不挂（练习页不被营销弹窗打断）", () => {
@@ -23,10 +29,11 @@ describe("体验会员首屏弹窗", () => {
     expect(layout).not.toContain("TrialWelcomeModal")
   })
 
-  it("扫码进站（?bind_prompt=1）那一轮让位给绑定软引导", () => {
-    const page = read("src/app/home/page.tsx")
-    expect(page).toContain('bind_prompt === "1"')
-    expect(page).toContain("!bindPromptRound &&")
+  it("不再有 ?bind_prompt=1 让位分支（硬闸在 layout 拦人，这里恒渲染）", () => {
+    const page = stripComments(read("src/app/home/page.tsx"))
+    expect(page).not.toContain("bind_prompt")
+    expect(page).not.toContain("bindPromptRound")
+    expect(page).toContain("<TrialWelcomeModal />")
   })
 
   it("每会话最多一次（sessionStorage 去重，沿用旧弹窗语义）", () => {

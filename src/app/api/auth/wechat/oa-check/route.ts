@@ -97,7 +97,10 @@ export async function GET(request: NextRequest) {
     if (user) {
       await createSession(user.id)
       loggedInUserId = user.id
-      // 没绑手机号 → 让前端把我送去登录页绑定，而不是进 /home 后被弹窗拦
+      // 没绑手机号 → 硬闸：前端（WeChatQRCode）看到 needsBind 会把整页跳去
+      // /bind-phone 绑定，第一屏写「微信登录成功」。沿革：2026-10-24 曾 302 回
+      // /login?bind=1，用户以为没登上、改用手机号重新注册（一次扫码两个号）；
+      // 2026-10-26 改成可跳过的软引导，拦不住东西；2026-11 定为硬闸。
       needsBind = needsPhoneBinding({ phone: user.phone })
       // 扫码链是**两步**：关注事件先建号（只有微信侧 scene，没有 IP/UA），
       // 这里再用浏览器侧的请求头补齐。判据是 signup_source 里有没有 ip，
@@ -162,7 +165,8 @@ export async function GET(request: NextRequest) {
         visitorId: visitorIdFromRequest(request),
       })
 
-      // 兜底建号同样没有手机号 —— 不在这里置位，用户会进 /home 再被 layout 弹回来
+      // 兜底建的号同样没有手机号 —— 硬闸一视同仁：needsBind 让前端送 /bind-phone，
+      // 绑完才放行进 /home（与主路径同一道闸，不给兜底号开后门）。
       needsBind = true
     }
   }

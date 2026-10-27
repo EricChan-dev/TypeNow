@@ -75,6 +75,28 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(new URL("/login", request.url))
   }
 
+  /**
+   * 手机号硬闸（2026-11 用户决定）。
+   *
+   * 为什么闸在这里而不是只闸在 /home/layout：layout 只覆盖 /home/*，而 entrance
+   * 还有 /practice、/profile、/strengthen、/share 这些兄弟路径 —— 它们不在
+   * home 的 layout 下面，只拦 layout 等于留了四道侧门。
+   *
+   * 为什么闸在 proxy 而不是各页自己判：proxy 已经在这次请求里查过 users（`phone`
+   * 那列本来就在 select 里），再判一次不产生额外查询；而每个页面各写一遍
+   * `needsPhoneBinding` 迟早会漏一个。
+   *
+   * 只拦**页面**、不拦 API：练习数据的上报接口在绑定前本来就不会被调用（页面进
+   * 不去），而且接口层拦会在 e2e 与既有单测里造出一批和本次改动无关的失败。
+   * 页面进不去，数据写不进来 —— 闸要的是这个效果。
+   */
+  if (isProtected && sessionUser && !(sessionUser.phone ?? "").trim()) {
+    const bindUrl = new URL("/bind-phone", request.url)
+    // 带上本来要去的地方（含 query）：绑完直接落回去，不必再点一次。
+    bindUrl.searchParams.set("next", pathname + request.nextUrl.search)
+    return NextResponse.redirect(bindUrl)
+  }
+
   if (isAdminRoute) {
     // 带上回跳目标：登录后能直接回到用户本来想去的页面。
     // 不带的话（原先就是）从 /admin/analytics 被踢去登录，登完只能落在主页，

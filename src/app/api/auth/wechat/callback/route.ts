@@ -274,20 +274,23 @@ async function upsertWeChatUser(
   }
 
   /**
-   * 没绑手机号 → 直接进站，用**弹窗软引导**（2026-10-26 改）。
+   * 没绑手机号 → **硬闸**送 /bind-phone（2026-11 用户决定，取代 10-26 的软引导）。
    *
-   * 这里原先会把用户送去 `/login?bind=1`（硬拦截），结果是扫码/授权成功之后
-   * 人被丢回登录页：既没有"登录成功"的确定感，又在新页面上看到一张手机号表单。
-   * 生产数据里，扫码用户就是在这一步停下来，然后**用手机号重新注册了一个号**
-   * —— 一次扫码产出两个账号。
+   * 三次沿革都留在这条注释里，因为它被改过三次、每次都有明确的数据理由：
+   *   1. 2026-10-24 送 `/login?bind=1`：人扫完码被丢回登录页，看到又一张手机号
+   *      表单，没有"已经登上"的确定感 → 生产数据里两个扫码用户当场改用手机号
+   *      重新注册，一次扫码产出两个账号（9eec663a→6b07d5f7、d7447ecb→b19074cc）。
+   *   2. 2026-10-26 改成软引导（`?bind_prompt=1` + 可跳过弹窗）：拦不住东西。
+   *   3. 现在：独立页 /bind-phone，第一屏就写「微信登录成功」，页面只有一件事可做。
    *
-   * 现在：进站正常用，/home 上的 BindPromptGate 弹一次可以「暂不绑定」的引导。
-   *
-   * 注意 `bind_prompt=1` 只是**提示语**，不是准入条件：即便这个参数丢了，
-   * BindPromptGate 也会按「已登录且没有手机号」自己判断要不要弹。
+   * 关键点：`next` 带着完整的 /home 地址（含 login_success / new_user / follow_oa），
+   * 绑完直接落回去 —— 「登录成功」的反馈与新人引导不会因为中间插了一步而丢掉。
+   * 这正是第 1 版失败的地方：它把人送去了一个**没有这些参数**的登录页。
    */
   if (needsPhoneBinding({ phone: user.phone })) {
-    homeUrl.searchParams.set("bind_prompt", "1")
+    const bindUrl = new URL("/bind-phone", siteOrigin(request))
+    bindUrl.searchParams.set("next", homeUrl.pathname + homeUrl.search)
+    return NextResponse.redirect(bindUrl)
   }
 
   return NextResponse.redirect(homeUrl)

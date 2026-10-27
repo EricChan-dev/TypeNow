@@ -11,6 +11,8 @@ import {
   decideBindCollision,
   needsPhoneBinding,
   loginBindPath,
+  bindGatePath,
+  safeNextPath,
   inheritReferral,
   isDevWechatOpenid,
 } from "@/lib/phone-gate"
@@ -38,14 +40,58 @@ describe("needsPhoneBinding", () => {
     expect(needsPhoneBinding({ phone: null, devBypass: true })).toBe(false)
   })
 
-  it("拦截方式不含「独立落地页」语义：不再有 PHONE_BIND_PATH 这种'目的地'路径", () => {
-    // 这条断言是给未来的人看的：曾经用 redirect 到一个独立绑定页，
-    // 结果是「正在看的课/句都被拽走，绑完还得自己找回来」。
-    // 后来改成全局弹窗（盖在 home/layout 上），再后来改成登录校验——
-    // 现在是送去登录页的「验证码登录」tab（loginBindPath），
-    // 复用用户本来就会用的表单，而不是一个只有绑定才出现的界面。
-    // 所以这里钉的是：不要再冒出一个「绑定专用落地路径」。
+  it("拦截方式收敛在 bindGatePath：独立页 /bind-phone 硬闸（2026-11）", () => {
+    // 沿革：独立落地页（最早）→ 登录页绑定 tab（loginBindPath，2026-10-24，
+    // 一次扫码两个账号）→ 可跳过弹窗（2026-10-26，拦不住东西）→ 独立页硬闸。
+    // 独立页两个失败条件都修掉了：服务端 redirect 真拦得住、第一屏写
+    // 「微信登录成功」给足确定感。这里钉住：入口函数是 bindGatePath，
+    // 且 next 必须过 safeNextPath 站内校验。
     expect(Object.keys(mod)).not.toContain("PHONE_BIND_PATH")
+    expect(Object.keys(mod)).toContain("bindGatePath")
+    expect(Object.keys(mod)).toContain("safeNextPath")
+  })
+})
+
+describe("bindGatePath", () => {
+  it("不带 next 时是裸 /bind-phone", () => {
+    expect(bindGatePath()).toBe("/bind-phone")
+  })
+
+  it("带 next 时编码后挂上（绑完回到本来要去的地方）", () => {
+    const p = bindGatePath("/home?login_success=wechat&new_user=1")
+    expect(p.startsWith("/bind-phone?next=")).toBe(true)
+    expect(decodeURIComponent(p.split("next=")[1])).toBe(
+      "/home?login_success=wechat&new_user=1",
+    )
+  })
+
+  it("空字符串 next 不产生参数（避免 ?next= 空壳）", () => {
+    expect(bindGatePath("")).toBe("/bind-phone")
+  })
+})
+
+describe("safeNextPath", () => {
+  it("站内路径原样返回（含 query）", () => {
+    expect(safeNextPath("/practice?id=1")).toBe("/practice?id=1")
+    expect(safeNextPath("/home?login_success=wechat")).toBe("/home?login_success=wechat")
+  })
+
+  it("空 / 缺省 → fallback（默认 /home）", () => {
+    expect(safeNextPath(null)).toBe("/home")
+    expect(safeNextPath(undefined)).toBe("/home")
+    expect(safeNextPath("")).toBe("/home")
+    expect(safeNextPath("   ")).toBe("/home")
+  })
+
+  it("外链与协议相对路径一律拒绝（开放重定向）", () => {
+    expect(safeNextPath("https://evil.com")).toBe("/home")
+    expect(safeNextPath("http://evil.com/x")).toBe("/home")
+    expect(safeNextPath("//evil.com")).toBe("/home")
+    expect(safeNextPath("javascript:alert(1)")).toBe("/home")
+  })
+
+  it("fallback 可自定义", () => {
+    expect(safeNextPath("//evil.com", "/practice")).toBe("/practice")
   })
 })
 

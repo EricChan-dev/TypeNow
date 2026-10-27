@@ -5,35 +5,13 @@ import { useRouter, useSearchParams } from "next/navigation"
 import Link from "next/link"
 import { Check, Loader2 } from "lucide-react"
 import { toast } from "sonner"
-import { track, trackLoginSuccess } from "@/lib/analytics"
-import { signOutAction } from "@/app/actions/auth"
+import { trackLoginSuccess } from "@/lib/analytics"
 import QRCode from "qrcode"
 import { WeChatQRCode } from "@/components/auth/WeChatQRCode"
-import { WeChatBindModal } from "@/components/auth/WeChatBindModal"
 import { ContactModal } from "@/components/auth/ContactModal"
 import SmsSlider from "@/components/auth/SmsSlider"
 
 type LoginTab = "wechat" | "phone"
-
-/**
- * 绑定手机号模式（`/login?bind=1`）的文案。
- *
- * 微信登录建号时拿不到手机号，而手机号是唯一能把「微信注册的号」与「手机号注册的号」
- * 认成同一个人的凭据 —— 所以微信登录后必须补上（见 lib/phone-gate 的长说明）。
- *
- * 这里刻意**让登录页的「验证码登录」tab 直接承担绑定**，而不是再造一个只有
- * 绑定时才出现的 UI（用户 m03647 要的也是"登录校验"而不是全局弹窗）。
- * 用户在这个 tab 上本来就要输手机号 + 验证码，操作完全一样，不必再学一套只有
- * 绑定时才出现的 UI（用户 m03647 要的也是"登录校验"而不是全局弹窗）。
- *
- * 差别只有三处：请求打到 /api/auth/bind/phone（绑到当前账号，而不是登录/注册）、
- * 按钮文案、以及不再允许切回微信 tab（切过去只会重新扫码，绕不出绑定）。
- */
-const BIND_COPY = {
-  tabLocked: true,
-  submit: "绑定并继续",
-  hint: "微信登录成功。请绑定手机号，之后用微信或手机号都能进同一个账号。",
-} as const
 
 /**
  * 同意协议（**一条就够**）。
@@ -47,7 +25,9 @@ const BIND_COPY = {
  *   再把同样的意思在勾选框里复述一遍，只是多占一行版式，**不会**多一层法律效果。
  *   让条文只存在于它该在的地方（政策正文），而不是散落在 UI 文案里。
  *
- * 语义仍是**拦截**：不勾不能提交（`bindMode` 除外 —— 绑定手机号不是注册）。
+ * 语义是**恒拦截**：不勾不能提交。（沿革：绑定模式曾经豁免这条 —— 那是
+ * /login?bind=1 时代的事，绑定页已迁往 /bind-phone 独立承担，登录表单里
+ * 不再有"绑定"这个分支，豁免随之作废。）
  */
 function ConsentControl({
   checked,
@@ -94,6 +74,7 @@ const ERROR_MESSAGES: Record<string, string> = {
 export function LoginForm({
   initialTab = "phone",
   touchOnly = false,
+  autoWechatOAuth = false,
 }: {
   /**
    * 首屏登录方式。由**服务端**按 UA 判定后传入（见 app/login/page.tsx）：
@@ -101,52 +82,38 @@ export function LoginForm({
    * 再跳成微信二维码 —— 用户反馈的「先只有验证码、然后才出现微信 tab」就是它。
    */
   initialTab?: LoginTab
-  /** 触屏主设备：只保留验证码登录（不渲染微信 tab 与二维码面板） */
+  /** 触屏主设备（微信内置浏览器除外）：只保留验证码登录（不渲染微信 tab 与二维码面板） */
   touchOnly?: boolean
+  /**
+   * 微信内置浏览器自动 OAuth（用户 m03849 第二条）。
+   *
+   * 服务端判定 UA 是 MicroMessenger 且本次不带 error 参数时传 true。此时：
+   *   · 整条 tab bar 不渲染 —— 二维码面板一激活就会自动跳公众号 OAuth
+   *     （见 WeChatQRCode 的 active 守卫 effect），再给两个 tab 只会诱导用户
+   *     在跳转前一瞬切走、与在途的授权跳转打架；
+   *   · 两个面板底部各留一条**文字逃生口**（「用手机号登录」/「用微信登录」），
+   *     授权失败或用户不想授权时仍能换路，不会卡死。
+   *
+   * 带 error 参数时服务端会传 false 且 initialTab="phone"：授权失败回来的用户
+   * 需要看到完整的双 tab，而不是再次被自动踢去授权（那就是老用户反馈的
+   * 「登录页一直在刷新」死循环）。
+   */
+  autoWechatOAuth?: boolean
 } = {}) {
   const router = useRouter()
   const searchParams = useSearchParams()
 
   /**
-   * 默认登录方式按设备区分。
-   *
-   * 微信扫码登录的优势场景是**桌面**——手机一扫即完成。但在手机上，"扫码登录"
-   * 反而更麻烦（保存二维码 → 打开微信 → 扫一扫 → 从相册选），短信才是顺手的路径。
-   * 而我们的用户绝大多数来自微信、以手机为主，所以「一律默认扫码」会伤到主要人群。
-   *
-   * SSR 阶段不知道设备形态，因此初值仍是 phone（不会 hydration 报错），
-   * 挂载后若判定为桌面再切到微信；用户手动点过 tab 就不再覆盖他的选择。
-   */
-  /**
-   * 绑定手机号模式。
-   *
-   * 两个入口都会落到这里：
-   *   · 服务端跳转 —— 微信回调发现这个账号没手机号，直接 302 到 /login?bind=1
-   *     （见 api/auth/wechat/callback），此时 `bind` 在 URL 上；
-   *   · 就地切换 —— 用户在**本页**扫码，oa-check 轮询回来说 needsBind，
-   *     WeChatQRCode 回调 onNeedsBind 把状态置起来（不必整页跳一次 /login）。
-   *
-   * 用 state 而不是只读 searchParams，就是因为第二条路径 URL 上并没有 bind。
-   * 初值从 URL 取，保证服务端跳转这一路首帧就已是绑定模式（不会闪一下微信 tab）。
-   *
-   * 2026-10-26：扫码不再进入 bindMode（改弹窗，见 onNeedsBind），setter 已删；
-   * bindMode 只剩 /login?bind=1 遗留链接这一条入口，因此只读。
-   */
-  const [bindMode] = useState(
-    () => searchParams.get("bind") === "1",
-  )
-
-  /**
    * 当前登录方式。初值来自服务端（按 UA 判定），**首帧就是终态** ——
    * 不再有「挂载后 matchMedia 再切一次」的闪烁。
+   *
+   * 沿革：这里曾有 bindMode（/login?bind=1 把本页的验证码 tab 当绑定表单用）。
+   * 2026-11 硬闸改造后绑定只剩 /bind-phone 一个入口，遗留链接由登录页服务端
+   * 302 过去（见 app/login/page.tsx 的 bind === "1" 分支），本组件不再有
+   * 绑定分支 —— 也因此删掉了可跳过的 WeChatBindModal（软引导拦不住人）。
    */
   const [activeTab, setActiveTab] = useState<LoginTab>(initialTab)
-  /**
-   * 绑定模式下强制停在「验证码登录」：那是用户唯一的出路。
-   * 用派生值而不是 effect 里 setState —— effect 改状态会多一帧、
-   * 且会触发 react-hooks/set-state-in-effect。
-   */
-  const shownTab: LoginTab = bindMode ? "phone" : activeTab
+  const shownTab: LoginTab = activeTab
 
   const [phone, setPhone] = useState("")
   const [code, setCode] = useState("")
@@ -187,21 +154,11 @@ export function LoginForm({
       ? rawRedirect
       : "/home"
 
-  /**
-   * 绑定成功后要去的地址（**遗留** `/login?bind=1` 流）。
-   *
-   * 优先级：URL 上的 ?next=（服务端跳转时把原本要去的地址带了过来）> redirect > /home。
-   * 扫码那一路已经不走 bindMode 了（改成弹窗，见 bindModalNext），这里只剩
-   * 遗留链接会用到。
-   *
-   * `next` 与 `redirect` 同样来自 query string、同样必须做站内校验，理由见上面。
-   */
-  const [bindModalOpen, setBindModalOpen] = useState(false)
-  const [bindModalNext, setBindModalNext] = useState<string | null>(null)
+  /** URL 上的 ?next=（同样必须做站内校验，理由同上）；现在只有遗留链接会带。 */
   const rawNext = searchParams.get("next")
   const nextFromUrl =
     rawNext && rawNext.startsWith("/") && !rawNext.startsWith("//") ? rawNext : null
-  const afterBind = nextFromUrl ?? redirectTo
+  const afterLogin = nextFromUrl ?? redirectTo
 
   const isDevEnv = process.env.NODE_ENV === "development"
 
@@ -219,8 +176,14 @@ export function LoginForm({
       // Switch to WeChat tab so user sees the QR code to retry.
       // 手机端只有验证码登录，没有微信 tab 可切 —— 触屏判定来自服务端下发的
       // touchOnly（这里不再是"state 还没落定"的问题，首帧就是终态）。
+      //
+      // ⚠️ autoWechatOAuth（微信内置浏览器）下**绝不**自动切回微信 tab：
+      // 那里 initialTab 已被服务端定为 phone（带 error 才会这样传），若这里再
+      // 切回微信，面板激活 → 自动 OAuth → 又失败 → 又带 error 回来……正是
+      // 「登录页一直在刷新」的死循环。想重试由用户点「用微信登录」逃生口。
       if (
         !touchOnly &&
+        !autoWechatOAuth &&
         [
           "code_expired",
           "code_used",
@@ -233,7 +196,7 @@ export function LoginForm({
       const message = ERROR_MESSAGES[errorParam] || "登录失败，请重试"
       toast.error(message)
     }
-  }, [searchParams, touchOnly])
+  }, [searchParams, touchOnly, autoWechatOAuth])
 
   /**
    * 发短信改由 SmsSlider 触发：拖动滑块对齐拼图 → 服务端判分（答案只存库）
@@ -251,22 +214,16 @@ export function LoginForm({
       return
     }
     if (!consentOk) {
-      // 绑定手机号不是注册行为（账号已存在），不重复要求声明。
-      if (!bindMode) {
-        toast.error("请先勾选同意用户协议与隐私政策")
-        return
-      }
+      toast.error("请先勾选同意用户协议与隐私政策")
+      return
     }
 
     setLoading(true)
     try {
-      // 绑定模式打 /api/auth/bind/phone：它把手机号绑到**当前已登录的微信账号**上，
-      // 并处理"这个手机号已经有账号"的撞号（把微信身份转过去、切换会话）。
-      // 普通登录打 /api/auth/verify-code：按手机号找号或注册新号。
-      // 两者校验与限流口径一致，但语义完全不同 —— 打错了要么凭空多一个账号，
-      // 要么把用户登进另一个号。
-      const endpoint = bindMode ? "/api/auth/bind/phone" : "/api/auth/verify-code"
-      const res = await fetch(endpoint, {
+      // /api/auth/verify-code：按手机号找号或注册新号。
+      // 绑定已有账号是另一条语义（/api/auth/bind/phone，绑到当前已登录的
+      // 微信身份上），只在 /bind-phone 页使用 —— 登录页不再兼任绑定表单。
+      const res = await fetch("/api/auth/verify-code", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -280,29 +237,20 @@ export function LoginForm({
       const data = await res.json()
 
       if (!res.ok) {
-        toast.error(data.error || (bindMode ? "绑定失败" : "验证码错误"))
+        toast.error(data.error || "验证码错误")
         return
       }
 
-      if (bindMode) {
-        // switched=true：手机号原本就有账号，已把微信身份转过去并换了会话 ——
-        // 用户接下来用的是那个"带历史记录"的账号，而不是刚才的空壳账号
-        track("bind_completed", { source: "login_page", switched: Boolean(data.switched) })
-        toast.success(
-          data.switched ? "已登录你的手机号账号，并把微信绑定到它上面" : "手机号绑定成功",
-        )
-      } else {
-        trackLoginSuccess("phone")
-        toast.success("登录成功")
-      }
-      router.push(afterBind)
+      trackLoginSuccess("phone")
+      toast.success("登录成功")
+      router.push(afterLogin)
       router.refresh()
     } catch {
-      toast.error(bindMode ? "绑定失败，请重试" : "登录失败，请重试")
+      toast.error("登录失败，请重试")
     } finally {
       setLoading(false)
     }
-  }, [phone, code, router, afterBind, bindMode, consentOk])
+  }, [phone, code, router, afterLogin, consentOk])
 
   const pickTab = (tab: LoginTab) => {
     setActiveTab(tab)
@@ -315,8 +263,9 @@ export function LoginForm({
  注意：「验证码登录」就是我们的 phone tab，默认选中项由上面的
  设备判定逻辑决定（不是恒为验证码）—— 那是业务逻辑，保留我们的。
  触屏主设备（touchOnly）整条 tab 都不渲染：只有一种登录方式时
- 不需要 selector。 */}
-      {!touchOnly && !bindMode && (
+ 不需要 selector。autoWechatOAuth（微信内置浏览器）同样不渲染：
+ 二维码面板会自动跳 OAuth，见 autoWechatOAuth 的 prop 注释。 */}
+      {!touchOnly && !autoWechatOAuth && (
         <div className="logintab" role="tablist" aria-label="登录方式">
         <button
           type="button"
@@ -336,57 +285,11 @@ export function LoginForm({
           aria-controls="login-panel-wechat"
           className={shownTab === "wechat" ? "on" : undefined}
           aria-selected={shownTab === "wechat"}
-          // 绑定模式下禁止切回微信 tab：切过去只会看到二维码，再扫一次也还是
-          // 这个没手机号的账号，绕不出绑定。用 disabled 而不是隐藏，
-          // 版式一致。样式在 login.css 的 [disabled] 规则里。
-          disabled={bindMode}
-          title={bindMode ? "请先绑定手机号" : undefined}
           onClick={() => pickTab("wechat")}
         >
           微信登录
         </button>
         </div>
-      )}
-
-      {/* 绑定模式的说明。放在 tab 下方、表单上方 —— 用户是被**遗留链接**带进来的
-          （/login?bind=1），不解释一句会不知道自己为什么在填手机号。 */}
-      {bindMode && (
-        <>
-          <p className="support-tip" style={{ marginBottom: 8 }}>
-            {BIND_COPY.hint}
-          </p>
-          {/* 逃生口。
-              绑定的前提是当前有微信会话（用户是"已登录"状态），而微信 tab
-              又被锁住 —— 万一扫错了微信号，不给出口就会卡死在这里。
-              登出后回落地页，用户可以用正确的微信号重新登录。 */}
-          <p className="support-tip" style={{ marginBottom: 16 }}>
-            <button
-              type="button"
-              onClick={async () => {
-                try {
-                  await signOutAction()
-                } catch {
-                  /* 失败也照样回首页 */
-                }
-                window.location.href = "/"
-              }}
-            >
-              不是我的微信号？退出登录
-            </button>
-            {/* 软引导出口（2026-10-26）：绑定不再强制，直接进站也能用，
-                之后可在 /home/settings 的「账号安全」里补绑。 */}
-            <button
-              type="button"
-              onClick={() => {
-                track("bind_skipped", { source: "login_page" })
-                router.push(afterBind)
-                router.refresh()
-              }}
-            >
-              暂不绑定，直接进入
-            </button>
-          </p>
-        </>
       )}
 
       <div className="loginContent">
@@ -412,9 +315,7 @@ export function LoginForm({
               <label>
                 手机号码
                 <small className="phone-auto-register-tip">
-                  {bindMode
-                    ? "用于把微信账号与手机号绑定"
-                    : "未注册的手机号登录将自动注册"}
+                  未注册的手机号登录将自动注册
                 </small>
               </label>
               <span>+86</span>
@@ -438,6 +339,13 @@ export function LoginForm({
               <button type="button" onClick={() => setContactOpen(true)}>
                 请联系客服
               </button>
+              {/* 微信内置浏览器的逃生口（对侧）：autoWechatOAuth 下没有 tab bar，
+                  用户从「用手机号登录」过来之后，靠这条回微信面板。 */}
+              {autoWechatOAuth && (
+                <button type="button" onClick={() => pickTab("wechat")}>
+                  用微信登录
+                </button>
+              )}
             </div>
 
             {/* 验证码行。右侧按钮就是「获取验证码」：点击 → 图形验证码**弹窗**
@@ -465,7 +373,7 @@ export function LoginForm({
               className="login"
               onClick={handleLogin}
               // 未勾选协议同意时禁用：这是同意唯一能生效的方式。
-              disabled={loading || (!bindMode && !consentOk)}
+              disabled={loading || !consentOk}
             >
               {loading && (
                 <Loader2
@@ -473,7 +381,7 @@ export function LoginForm({
                   className="mr-2 inline-block h-4 w-4 animate-spin align-[-2px]"
                 />
               )}
-              {bindMode ? BIND_COPY.submit : "立即登录"}
+              立即登录
             </button>
           </div>
 
@@ -484,8 +392,15 @@ export function LoginForm({
 
         {/* ── WeChat (微信登录) ──
             触屏主设备不挂载（连 WeChatQRCode 的 oa-check 轮询一起卸载）：
-            手机端只有验证码登录一条路，二维码没有存在的场景。 */}
-        {!touchOnly && !bindMode && (
+            手机端只有验证码登录一条路，二维码没有存在的场景。
+            —— 微信内置浏览器是唯一的例外（touchOnly 在服务端就把它排除了）：
+            那里不需要扫码，面板一激活就自动跳公众号 OAuth（m03849 第二条）。
+
+            硬闸沿革：扫码/授权成功但账号没手机号时，oa-check 会把本组件整页
+            跳去 /bind-phone（服务端硬闸 + 第一屏写「微信登录成功」）。这里曾经
+            就地弹可跳过的 WeChatBindModal（2026-10-26 软引导），拦不住人，
+            2026-11 起删除，绑定只剩 /bind-phone 一个入口。 */}
+        {!touchOnly && (
         <div
           role="tabpanel"
           id="login-panel-wechat"
@@ -493,34 +408,23 @@ export function LoginForm({
           hidden={shownTab !== "wechat"}
           className={shownTab === "wechat" ? "content code on" : "content code"}
         >
-          <WeChatQRCode
-            active={shownTab === "wechat"}
-            onNeedsBind={(next) => {
-              // 扫码成功但账号没绑手机号：就地弹绑定弹窗（2026-10-26 改）。
-              //
-              // 原先是切到验证码 tab（setBindMode(true)），用户刚看到「登录成功」
-              // 就被换成另一张表单，生产数据里他们直接用手机号重新注册了第二个号。
-              // 弹窗里写清楚「微信登录成功」，绑定/跳过都是明确的一步。
-              // next 是本来要去的 /home 地址（带 login_success 与新人引导），
-              // 弹窗里无论绑定还是跳过都落到它。
-              setBindModalNext(next)
-              setBindModalOpen(true)
-            }}
-          />
+          <WeChatQRCode active={shownTab === "wechat"} />
+          {/* autoWechatOAuth 的逃生口：tab bar 已隐藏，授权失败/不想授权时
+              从这里换到验证码登录。对侧逃生口见 phone 面板里那条「用微信登录」。 */}
+          {autoWechatOAuth && (
+            <p className="support-tip" style={{ textAlign: "center", marginTop: 12 }}>
+              授权遇到问题？
+              <button type="button" onClick={() => pickTab("phone")}>
+                用手机号登录
+              </button>
+            </p>
+          )}
           <ConsentControl checked={consentOk} onToggle={() => setConsentOk((v) => !v)} />
         </div>
         )}
       </div>
 
       <ContactModal open={contactOpen} onClose={() => setContactOpen(false)} />
-
-      {/* 扫码成功后的绑定弹窗（软引导，可跳过）。next 是 oa-check 本来要跳的
-          /home 地址 —— 无论绑定还是跳过都落到它，「微信登录成功」的提示不丢。 */}
-      <WeChatBindModal
-        open={bindModalOpen}
-        onClose={() => setBindModalOpen(false)}
-        afterBindPath={bindModalNext ?? afterBind}
-      />
 
       {/* ── Dev Mode QR Login ── */}
       {isDevEnv && (

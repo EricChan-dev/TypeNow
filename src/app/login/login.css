@@ -440,19 +440,6 @@
   background: rgb(248 250 252);
 }
 
-/* 绑定模式下「微信登录」被锁住（见 LoginForm 的 bindMode）：切过去只会看到
-   二维码，再扫一次仍是这个没手机号的账号，绕不出绑定。
-   必须写在 :hover 之后 —— 两者特异性相同（类+伪类），靠顺序覆盖，
-   否则鼠标划过去仍然变深色、看起来还能点。 */
-.login-ref .main_box .logintab button:disabled {
-  cursor: not-allowed;
-  opacity: 0.45;
-}
-.login-ref .main_box .logintab button:disabled:hover {
-  color: #94a3b8;
-  background: transparent;
-}
-
 .login-ref .main_box .logintab button:after {
   display: block;
   content: "";

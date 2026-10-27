@@ -654,8 +654,9 @@ function WeChatLoginBanner() {
       url.searchParams.delete("login_success")
       url.searchParams.delete("new_user")
       url.searchParams.delete("follow_oa")
-      // bind_prompt 由 BindPromptGate 自己消费并清掉；这里兜一次底，
-      // 避免用户在引导弹窗出现前就刷新导致参数一直挂在 URL 上。
+      // bind_prompt 是 2026-10-26 软引导时代的参数，2026-11 改成 /bind-phone 硬闸后
+      // 服务端不再产生它。这里仍在清：那个版本发出去的链接可能还带着参数在流传，
+      // 留着它只会让人以为站里还有一套绑定弹窗。
       url.searchParams.delete("bind_prompt")
       window.history.replaceState({}, "", url.toString())
     }
@@ -673,9 +674,8 @@ function WeChatLoginBanner() {
   // WelcomeTrialModal（新用户弹窗领体验会员，2026-10-21 按用户要求删掉：领取引导
   // 改由顶部 TrialPromoBanner 全站常驻承接，不再用弹窗打断）。
   //
-  // 2026-10-26 起绑定改为软引导，未绑手机号的用户也会正常走到这里 ——
-  // 进站那一次的引导由 layout 挂的 BindPromptGate 承接（只弹一次、可跳过），
-  // 这里不放常驻横幅：想补绑的人随时能从 /home/settings 的「账号安全」进。
+  // 手机号绑定同理不放常驻横幅：2026-11 起它是硬闸 —— 没绑的人进不了 /home
+  // （见 proxy.ts 与 home/layout.tsx 的 redirect），这里不需要提醒谁去绑。
   return null
 }
 

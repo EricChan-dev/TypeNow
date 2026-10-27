@@ -24,7 +24,7 @@ import { getActiveSubscription } from "@/lib/subscription"
 import { HomeShell } from "@/components/home/HomeShell"
 import { ExpiryWarningModal } from "@/components/home/ExpiryWarningModal"
 import { AvatarGate } from "@/components/home/AvatarGate"
-import { BindPromptGate } from "@/components/home/BindPromptGate"
+import { needsPhoneBinding } from "@/lib/phone-gate"
 import { CHECK_IN_GOAL_DEFAULT, clampCheckInGoal } from "@/lib/coins"
 import { buildBootScript } from "@/lib/site-theme"
 
@@ -40,21 +40,26 @@ export default async function HomeLayout({
     redirect("/login")
   }
 
-  // 手机号绑定从「硬拦截」改成「软引导」（2026-10-26 用户决定）。
+  // 手机号绑定：**硬闸**（2026-11 用户决定，取代 2026-10-26 的可跳过软引导）。
   //
-  // 原先这里会把没绑手机号的用户硬送回登录页的绑定表单（/login?bind=1）：微信扫码/授权登录
-  // 成功后，人被丢回登录页看又一张手机号表单 —— 生产数据里，两个扫码用户都是
-  // 在这一步停下来，改用手机号**重新注册**，一次扫码产出两个账号
-  // （9eec663a→6b07d5f7、d7447ecb→b19074cc）。
+  // 沿革，三次都不是随手改的：
+  //   1. 2026-10-24 硬拦截到 `/login?bind=1` —— 微信扫码/授权成功后，人被丢回
+  //      登录页看又一张手机号表单，没有"已经登上"的确定感。生产数据里两个扫码
+  //      用户都在这一步停下来改用手机号**重新注册**，一次扫码产出两个账号
+  //      （9eec663a→6b07d5f7、d7447ecb→b19074cc）。
+  //   2. 2026-10-26 改成软引导（本文件挂 BindPromptGate，弹窗可「暂不绑定」）——
+  //      拦不住东西，/home 内容照样渲染进响应，关掉遮罩就能用。
+  //   3. 现在（2026-11）：独立页 /bind-phone 硬闸。第一屏就写「微信登录成功」，
+  //      把第 1 次失败的那个条件单独修掉；服务端 redirect 保证真拦得住。
   //
-  // 现在绑定不再强制：未绑手机号的用户正常进站使用，需要绑定时由
-  // BindPromptGate 弹一次可跳过的引导（OAuth 回调带 ?bind_prompt=1 时触发；
-  // 扫码登录那一路在登录页就地弹窗，见 components/auth/WeChatBindModal）。
-  // 补绑入口永远在 /home/settings 的「账号安全」里。
-  //
-  // dev 旁路会话（本地开发夹具）没有手机号，也不该被引导打断。
+  // proxy.ts 里还有一道同样的判定（覆盖 /practice、/profile、/strengthen、/share
+  // 这些不在本 layout 下的路径）。两层都留：proxy 保证任何入口都进不来，
+  // 这里保证即便是绕过 proxy 的渲染路径（比如 RSC 直连）也拿不到站内数据。
+  // dev 旁路会话（本地开发夹具）没有手机号，也不该被拦。
   const devBypass = await isDevBypassSession()
-  const bindPromptNeeded = !!user && !user.phone && !devBypass
+  if (dbReady && user && needsPhoneBinding({ phone: user.phone, devBypass })) {
+    redirect("/bind-phone?next=/home")
+  }
 
   let memberTier: "trial" | "monthly" | "yearly" | "partner" | "free" = "free"
   if (user) {
@@ -113,11 +118,9 @@ export default async function HomeLayout({
         />
       )}
       {/* 首次登录（还没有头像）先强制选一个默认猫咪头像；选过/微信已带头像的不挂载。
-          组件内部成功后 router.refresh()，服务端重取用户后此遮罩自然消失。 */}
+          组件内部成功后 router.refresh()，服务端重取用户后此遮罩自然消失。
+          注：手机号没绑的人根本走不到这里 —— 上面的 redirect 已经把请求送走了。 */}
       {serverUser && !serverUser.avatar && <AvatarGate />}
-      {/* 手机号绑定软引导（可跳过）。enabled 在服务端算好（已登录 && 没有手机号 &&
-          非 dev 旁路）；弹不弹还取决于 URL 上有没有 bind_prompt=1（见 BindPromptGate）。 */}
-      <BindPromptGate enabled={bindPromptNeeded} />
     </>
   )
 }

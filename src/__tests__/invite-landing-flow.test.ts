@@ -10,10 +10,15 @@
  *      现在由服务端按 UA 决定 initialTab / touchOnly，首帧即终态。
  *   ② WeChatQRCode 的自动 OAuth 不看 active、也不看是否绑定流程 → 登录页一挂载
  *      就往授权跳，回调回来又挂载、又跳（死循环）。现在三处都拦住了：
- *      touchOnly 不挂载、bindMode 不渲染、effect 里再判 active。
+ *      touchOnly 不挂载、effect 里再判 active、微信内置浏览器带 error 时
+ *      服务端就把 initialTab 定成 phone（autoWechatOAuth 关）。
  *
  * 产品形态也变了：/ref/<code> 只写 cookie 再 302 回**正常首页**，由首页弹窗
  * 说明「谁邀请、送几天」。
+ *
+ * 2026-11 硬闸补充：绑定分支（bindMode）已从 LoginForm 删除，/login?bind=1 由
+ * 登录页服务端转到 /bind-phone；微信内置浏览器恢复微信登录（autoWechatOAuth，
+ * 自动 OAuth + 双向文字逃生口）。见 bind-phone-hard-gate.test.ts。
  */
 import { describe, it, expect } from "vitest"
 import fs from "node:fs"
@@ -85,9 +90,12 @@ describe("登录页：首帧即终态（不再闪 tab）", () => {
   const page = stripComments(read("src/app/login/page.tsx"))
   const form = stripComments(read("src/components/auth/LoginForm.tsx"))
 
-  it("服务端按 UA 判定触屏，并下发 initialTab / touchOnly", () => {
+  it("服务端按 UA 判定触屏，并下发 initialTab / touchOnly / autoWechatOAuth", () => {
     expect(page).toContain("isTouchPrimaryUserAgent")
-    expect(page).toContain("<LoginForm initialTab={initialTab} touchOnly={touchOnly} />")
+    expect(page).toContain("isWechatInApp")
+    // 微信内置浏览器不算 touchOnly（那里微信 OAuth 一跳即回，m03849 第二条）
+    expect(page).toContain("const touchOnly = !wechatInApp && isTouchPrimaryUserAgent(ua)")
+    expect(page).toMatch(/<LoginForm\s+initialTab=\{initialTab\}\s+touchOnly=\{touchOnly\}\s+autoWechatOAuth=\{wechatInApp && !error\}\s+\/>/)
   })
 
   it("LoginForm 用 props 初始化，不再在 effect 里切 tab", () => {
@@ -96,9 +104,18 @@ describe("登录页：首帧即终态（不再闪 tab）", () => {
     expect(form).not.toContain("(hover: none) and (pointer: coarse)")
   })
 
-  it("绑定模式强制停在验证码 tab，且不渲染微信面板（否则又被踢去授权）", () => {
-    expect(form).toMatch(/const shownTab: LoginTab = bindMode \? "phone" : activeTab/)
-    expect(form).toMatch(/\{!touchOnly && !bindMode && \(/)
+  it("微信内置浏览器：tab bar 隐藏、自动 OAuth，双向文字逃生口在场", () => {
+    // autoWechatOAuth 下没有 tab bar —— 二维码面板一激活就自动跳授权，
+    // 两个 tab 只会诱导用户在跳转前一瞬切走、与在途授权打架。
+    expect(form).toMatch(/\{!touchOnly && !autoWechatOAuth && \(/)
+    expect(form).toContain("用手机号登录")
+    expect(form).toContain("用微信登录")
+  })
+
+  it("带 ?error= 回来时绝不自动切回微信面板（「登录页一直在刷新」死循环）", () => {
+    // 服务端此时已把 initialTab 定成 phone；effect 里若再切回 wechat，
+    // 面板激活 → 自动 OAuth → 又失败 → 死循环。
+    expect(form).toMatch(/!touchOnly &&\s+!autoWechatOAuth &&/)
   })
 })
 
