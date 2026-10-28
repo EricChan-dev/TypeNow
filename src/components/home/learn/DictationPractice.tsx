@@ -2452,7 +2452,15 @@ export function DictationPractice({
    */
   const handleInput = useCallback((index: number, e: React.FormEvent<HTMLInputElement>) => {
     const el = e.currentTarget
-    const authoritative = kdValueRef.current.get(index)
+    /*
+      触屏（软键盘/输入法通道）下**跳过权威值闸门**。
+
+      那个闸门是为「物理键盘 preventDefault 之后浏览器又替我们插一遍」设计的，
+      而触屏上 keydown 全是 keyCode 229 / Unidentified（输入法接管），根本走不到
+      keydown 的追加分支，也就没有「回声」可言；留着它只会把 IME 上屏的文本
+      改回旧值（真机日志：input value="ab" 之后格子内容不变）。
+    */
+    const authoritative = coarsePointer ? undefined : kdValueRef.current.get(index)
     if (authoritative !== undefined) {
       /*
         这个闸门只该挡「刚敲下那个键，浏览器又替我们插了一遍」的回声 ——
@@ -2468,9 +2476,25 @@ export function DictationPractice({
         return
       }
     }
-    // 输入法组词中：value 是拼音，不是答案。不动 state，等 compositionend。
-    // （不 setState 就不会触发重渲染，DOM 里的组词文本得以保留，输入法不会被打断。）
-    if (imeComposingRef.current) return
+    /*
+      === 组词中也要认文本（2026-11，真机日志驱动）===
+
+      原来这里 `if (imeComposingRef.current) return`：组词中一律不动 state，
+      等 compositionend 再上屏。但安卓平板的实测日志是这样：
+
+        proxy keydown key="Unidentified" composing=true  keyCode=229
+        proxy input  value="ab"
+        proxy keydown key="Unidentified" composing=false keyCode=229
+        proxy input  value="ac"
+
+      也就是说：**所有 keydown 都是 keyCode 229（输入法接管），而 compositionend
+      根本不会来**。按旧逻辑文本被永久丢弃 —— 软键盘打不进；此时物理键盘也走同一个
+      输入法通道（同样 229），于是一起哑掉。
+
+      现在改成：组词中也把「框里的文本」同步进格子。赋值采用**整体覆盖**而不是追加，
+      所以 input 事件重复触发是幂等的，不会出现双字符；真正的中文上屏仍然由下面
+      的 CJK 分支清空并提示。
+    */
     // 没有 keydown 记录 = 输入法直接改 value（软键盘走这条）
     const raw = el.value
     /*
@@ -2511,7 +2535,8 @@ export function DictationPractice({
     */
     sfxTyping()
     setSlotValue(index, raw)
-  }, [focusSlot, isLastEditableSlot, setSlotValue])
+    // coarsePointer 用于「触屏跳过权威值闸门」：它决定要不要读 kdValueRef
+  }, [focusSlot, isLastEditableSlot, setSlotValue, coarsePointer])
 
   // ── 判题 ───────────────────────────────────────────────────────────────────
   const checkAnswer = useCallback(async () => {
