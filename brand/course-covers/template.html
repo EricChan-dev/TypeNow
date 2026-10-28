@@ -1,0 +1,189 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<style>
+  @font-face{font-family:"Brand";src:url("../../public/fonts/typenow-brand.woff2") format("woff2");font-display:block}
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{background:#000;font-family:"PingFang SC",-apple-system,sans-serif}
+  .grid{display:grid;grid-template-columns:1440px 1440px}
+  .cv{position:relative;width:1440px;height:960px;overflow:hidden;color:#fff}
+  .ph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+  .ph .scrim{position:absolute;inset:0;background:linear-gradient(180deg,rgba(6,10,16,.10) 0%,rgba(6,10,16,.42) 44%,rgba(6,10,16,.90) 100%)}
+  .yt{font-family:"Yuanti SC","Hiragino Sans GB",sans-serif}
+  .kt{font-family:"Kaiti SC","STKaiti",serif}
+  .hw{font-family:"HanziPen SC","Hannotate SC",cursive}
+  .st{font-family:"Songti SC","STSong",serif}
+  .hb{font-family:"PingFang SC",sans-serif}
+
+  /* 1 生活场景常用简单表达 */
+  .c1 .sticker{position:absolute;left:98px;top:92px;background:#fff;color:#111;font-size:32px;font-weight:700;padding:10px 26px;transform:rotate(-6deg);letter-spacing:.06em}
+  .c1 .t{position:absolute;left:98px;bottom:120px;font-size:132px;line-height:1.08;font-weight:900;letter-spacing:-.01em}
+  .c1 .t .y{color:#FFD84A}
+  .c1 .rule{position:absolute;left:100px;bottom:96px;width:180px;height:8px;background:#fff}
+
+  /* 2 零基础英语生活常用表达 */
+  .c2 .t{position:absolute;left:96px;right:96px;bottom:150px;font-size:126px;line-height:1.16;font-weight:700}
+  .c2 .mark{background:#FFE27A;color:#20180c;padding:0 20px;box-decoration-break:clone}
+  .c2 .en{position:absolute;left:110px;bottom:96px;font-family:"Hannotate SC",cursive;font-size:52px;color:rgba(255,255,255,.82)}
+  .c2 .seal{position:absolute;right:110px;top:96px;width:170px;height:170px;border:6px solid #E0492F;border-radius:50%;display:grid;place-items:center;color:#E0492F;font-size:40px;font-weight:800;line-height:1.1;text-align:center;transform:rotate(9deg);font-family:"Kaiti SC",serif}
+
+  /* 3 少儿英语启蒙300句（圆弧） */
+  .c3 svg.arc{position:absolute;inset:0;width:1440px;height:960px}
+  .c3 svg.arc text{font-family:"Yuanti SC",sans-serif;font-size:104px;font-weight:900;fill:#fff;letter-spacing:.04em}
+  .c3 .num{position:absolute;left:0;right:0;bottom:150px;text-align:center;font-size:300px;line-height:1;font-weight:900;font-family:"Yuanti SC",sans-serif;
+    background:linear-gradient(180deg,#FFE27A,#FF9A3C);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .c3 .num small{font-size:88px;-webkit-text-fill-color:#fff;color:#fff;letter-spacing:.1em}
+  .c3 .k{position:absolute;left:0;right:0;bottom:92px;text-align:center;font-size:34px;letter-spacing:.4em;color:rgba(255,255,255,.7)}
+
+  /* 4 幼儿英语启蒙100句（手写彩色） */
+  .c4 .t{position:absolute;left:100px;bottom:130px;font-family:"HanziPen SC",cursive;font-size:140px;line-height:1.12;font-weight:500}
+  .c4 .t .p{color:#FF8FB1}.c4 .t .y{color:#FFD84A}
+  .c4 .badge{position:absolute;right:110px;top:110px;width:250px;height:250px;border-radius:50%;border:4px dashed rgba(255,255,255,.6);display:grid;place-items:center;
+    font-family:"Yuanti SC",sans-serif;font-size:96px;font-weight:900;color:#fff;transform:rotate(-8deg)}
+  .c4 .badge span{font-size:38px;font-weight:700;margin-left:6px}
+
+  /* 5 零基础学英语（动物/星期/水果）渐变字 */
+  .c5 .t{position:absolute;left:96px;right:96px;bottom:160px;font-family:"Yuanti SC",sans-serif;font-size:124px;line-height:1.14;font-weight:900;
+    background:linear-gradient(92deg,#FFD84A,#FF8A5B 45%,#FF6FA5);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .c5 .sub{position:absolute;left:100px;bottom:104px;font-size:44px;color:rgba(255,255,255,.86);letter-spacing:.02em}
+  .c5 .sub i{display:inline-block;width:18px;height:18px;border-radius:50%;margin:0 16px;vertical-align:middle}
+  .c5 .sub i.a{background:#FFD84A}.c5 .sub i.b{background:#FF8A5B}.c5 .sub i.c{background:#FF6FA5}
+
+  /* 6 26个英文字母（描边彩色） */
+  .c6 .abc{position:absolute;left:96px;top:120px;font-family:"Yuanti SC",sans-serif;font-size:210px;font-weight:900;letter-spacing:.04em;
+    -webkit-text-stroke:6px #fff;color:transparent}
+  .c6 .abc b{color:#FFD84A;-webkit-text-stroke:0}
+  .c6 .t{position:absolute;left:96px;bottom:130px;font-size:126px;font-weight:800;line-height:1.1}
+  .c6 .en{position:absolute;left:100px;bottom:96px;font-size:34px;letter-spacing:.3em;color:rgba(255,255,255,.7)}
+
+  /* 7 小菜自学英语（竖排 + 印章） */
+  .c7 .v{position:absolute;right:96px;top:104px;writing-mode:vertical-rl;font-family:"Kaiti SC",serif;font-size:102px;line-height:1.22;font-weight:700;letter-spacing:.05em}
+  .c7 .seal{position:absolute;right:230px;bottom:150px;width:120px;height:120px;background:#C8402C;color:#fff;display:grid;place-items:center;font-family:"Kaiti SC",serif;font-size:52px;line-height:1.05;text-align:center;transform:rotate(4deg)}
+  .c7 .k{position:absolute;left:98px;bottom:120px;font-size:34px;letter-spacing:.26em;color:rgba(255,255,255,.72)}
+
+  /* 8 零基础自学核心短句200句（渐变大数字 + 描边斜切） */
+  .c8{background:#101a24}
+  .c8 .lines{position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.05) 1px,transparent 1px);background-size:100% 96px}
+  .c8 .pill{position:absolute;left:96px;top:96px;font-size:34px;letter-spacing:.14em;color:#8EE0B4;border:2px solid rgba(142,224,180,.5);border-radius:999px;padding:10px 28px}
+  .c8 .t{position:absolute;left:96px;bottom:300px;font-size:120px;line-height:1.14;font-weight:900;color:#F2F8F5}
+  .c8 .num{position:absolute;right:56px;bottom:-120px;font-family:"Yuanti SC",sans-serif;font-size:640px;line-height:1;font-weight:900;letter-spacing:-.06em;
+    background:linear-gradient(180deg,rgba(142,224,180,.55),rgba(142,224,180,.05));-webkit-background-clip:text;background-clip:text;color:transparent;
+    -webkit-text-stroke:3px rgba(142,224,180,.5)}
+  .c8 .en{position:absolute;left:100px;bottom:150px;font-size:36px;letter-spacing:.26em;color:rgba(242,248,245,.5)}
+
+  /* 9 星荣英语笔记（纸 + 手写 + 荧光笔 + 打勾） */
+  .c9{background:#FCF7EA;color:#241F19}
+  .c9 .ruleline{position:absolute;inset:0;background-image:repeating-linear-gradient(180deg,transparent 0 95px,rgba(38,33,26,.08) 95px 96px)}
+  .c9 .file{position:absolute;top:74px;right:84px;font-size:32px;letter-spacing:.2em;color:#B0A085}
+  .c9 .t{position:absolute;left:96px;top:250px;font-family:"HanziPen SC",cursive;font-size:150px;line-height:1.1;font-weight:500}
+  .c9 .t .hl{background:linear-gradient(180deg,transparent 52%,#FFE27A 52%)}
+  .c9 .check{position:absolute;left:100px;bottom:150px;font-family:"Hannotate SC",cursive;font-size:56px;color:#2F7D5B}
+  
+
+  /* 10 星荣零基础学英语（书封 · 衬线 + 竖排小字） */
+  .c10{background:#1B2A38}
+  .c10 .band{position:absolute;left:0;top:0;width:90px;height:100%;background:#E0614B}
+  .c10 .frame{position:absolute;left:190px;top:110px;right:110px;bottom:110px;border:2px solid rgba(255,255,255,.22);padding:70px 66px}
+  .c10 .vsmall{position:absolute;right:56px;top:150px;writing-mode:vertical-rl;font-size:30px;letter-spacing:.5em;color:rgba(255,255,255,.45)}
+  .c10 .k{font-size:32px;letter-spacing:.3em;color:#E0B48F}
+  .c10 .t{font-family:"Songti SC",serif;font-size:140px;line-height:1.14;font-weight:700;margin-top:40px}
+  .c10 .rule{width:120px;height:3px;background:#E0B48F;margin:36px 0 22px}
+  .c10 .en{font-size:30px;letter-spacing:.26em;color:rgba(255,255,255,.5)}
+
+  /* 11 BBC 音标入门（渐变音标 + 弧线） */
+  .c11{background:#0E1512}
+  .c11 .ipas{position:absolute;left:96px;top:130px;display:flex;gap:44px;font-family:Georgia,serif;font-size:150px;line-height:1;
+    background:linear-gradient(92deg,#9FF0C6,#7FD8FF);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .c11 .k{position:absolute;left:100px;bottom:330px;font-size:36px;letter-spacing:.24em;color:#9FF0C6}
+  .c11 .t{position:absolute;left:96px;bottom:180px;font-size:130px;font-weight:800;line-height:1.1}
+  .c11 .en{position:absolute;right:100px;bottom:96px;font-size:30px;letter-spacing:.2em;color:rgba(255,255,255,.42)}
+
+  /* 12 人人学音标（彩色音标网格 + 圆环） */
+  .c12{background:#191225}
+  .c12 .cells{position:absolute;inset:0;display:grid;grid-template-columns:repeat(4,1fr);grid-auto-rows:320px;opacity:.85}
+  .c12 .cells span{display:flex;align-items:center;justify-content:center;font-family:Georgia,serif;font-size:150px;font-weight:600}
+  .c12 .ring{position:absolute;left:50%;top:50%;width:760px;height:760px;transform:translate(-50%,-50%);border-radius:50%;background:rgba(20,14,32,.82);border:3px solid rgba(255,255,255,.14);display:grid;place-items:center;text-align:center}
+  .c12 .ring .t{font-family:"Yuanti SC",sans-serif;font-size:132px;font-weight:900;line-height:1.1}
+  .c12 .ring .en{margin-top:22px;font-size:30px;letter-spacing:.3em;color:rgba(255,255,255,.5)}
+
+  /* 13 赖世雄美语从头学（书封 + 竖排书名 + 印章） */
+  .c13{background:#22301F}
+  .c13 .band{position:absolute;left:0;top:0;width:90px;height:100%;background:#D8B74A}
+  .c13 .v{position:absolute;right:130px;top:84px;writing-mode:vertical-rl;font-family:"Songti SC",serif;font-size:98px;line-height:1.16;font-weight:700;letter-spacing:.04em}
+  .c13 .seal{position:absolute;right:330px;bottom:140px;width:150px;height:150px;border:5px solid #D8B74A;color:#D8B74A;display:grid;place-items:center;font-family:"Kaiti SC",serif;font-size:44px;line-height:1.15;text-align:center;transform:rotate(-5deg)}
+  .c13 .k{position:absolute;left:170px;bottom:140px;font-size:32px;letter-spacing:.3em;color:rgba(255,255,255,.45)}
+
+  /* 14 wow（渐变圆体 + 环形小字） */
+  .c14{background:#F4F1E8;color:#141414}
+  .c14 svg.ringtext{position:absolute;inset:0;width:1440px;height:960px}
+  .c14 svg.ringtext text{font-size:34px;letter-spacing:.34em;fill:#5F5A4C;font-family:"PingFang SC",sans-serif}
+  .c14 .word{position:absolute;left:0;right:0;top:44%;transform:translateY(-50%);text-align:center;font-family:"Yuanti SC",sans-serif;font-size:520px;line-height:1;font-weight:900;letter-spacing:-.02em;
+    background:linear-gradient(96deg,#FF7A59,#E0492F 45%,#7B4CE0);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .c14 .sub{position:absolute;left:0;right:0;bottom:96px;text-align:center;font-size:38px;letter-spacing:.42em;color:#8A8474}
+</style></head><body>
+<div class="grid">
+
+  <div class="cv ph c1"><img src="https://images.pexels.com/photos/36765286/pexels-photo-36765286.jpeg?auto=compress&cs=tinysrgb&w=1600"><div class="scrim"></div>
+    <div class="sticker">零基础 · 生活</div>
+    <div class="t">生活场景<br><span class="y">常用简单表达</span></div><div class="rule"></div></div>
+
+  <div class="cv ph c2"><img src="https://images.pexels.com/photos/36729735/pexels-photo-36729735.jpeg?auto=compress&cs=tinysrgb&w=1600"><div class="scrim"></div>
+    <div class="seal">开口<br>就说</div>
+    <div class="t"><span class="mark">零基础</span>英语<br>生活常用表达</div>
+    <div class="en">start speaking today</div></div>
+
+  <div class="cv ph c3"><img src="https://images.pexels.com/photos/8422132/pexels-photo-8422132.jpeg?auto=compress&cs=tinysrgb&w=1600"><div class="scrim" style="background:linear-gradient(180deg,rgba(6,10,16,.30) 0%,rgba(6,10,16,.30) 30%,rgba(6,10,16,.92) 78%)"></div>
+    <svg class="arc" viewBox="0 0 1440 960"><path id="a3" d="M 200 660 A 560 560 0 0 1 1240 660" fill="none"/>
+      <text><textPath href="#a3" startOffset="50%" text-anchor="middle">少儿英语启蒙</textPath></text></svg>
+    <div class="num">300<small>句</small></div><div class="k">KIDS STARTER · A1</div></div>
+
+  <div class="cv ph c4"><img src="https://images.pexels.com/photos/8923081/pexels-photo-8923081.jpeg?auto=compress&cs=tinysrgb&w=1600" style="object-position:50% 40%"><div class="scrim"></div>
+    <div class="badge">100<span>句</span></div>
+    <div class="t"><span class="y">幼儿</span>英语<br><span class="p">启蒙一百句</span></div></div>
+
+  <div class="cv ph c5"><img src="https://images.pexels.com/photos/30176144/pexels-photo-30176144.jpeg?auto=compress&cs=tinysrgb&w=1600"><div class="scrim"></div>
+    <div class="t">零基础学英语</div>
+    <div class="sub">动物<i class="a"></i>星期<i class="b"></i>水果</div></div>
+
+  <div class="cv ph c6"><img src="https://images.pexels.com/photos/6482218/pexels-photo-6482218.jpeg?auto=compress&cs=tinysrgb&w=1600"><div class="scrim"></div>
+    <div class="abc">A B <b>C</b></div>
+    <div class="t">26个<br>英文字母</div><div class="en">THE VERY FIRST STEP</div></div>
+
+  <div class="cv ph c7"><img src="https://images.pexels.com/photos/4145190/pexels-photo-4145190.jpeg?auto=compress&cs=tinysrgb&w=1600"><div class="scrim"></div>
+    <div class="v">小菜自学英语</div>
+    <div class="seal">自学<br>零基础</div>
+    <div class="k">SELF TAUGHT</div></div>
+
+  <div class="cv c8"><div class="lines"></div><span class="pill">零基础 · 短句</span>
+    <div class="t">零基础自学<br>核心短句</div>
+    <div class="en">CORE SENTENCES · 200</div><div class="num">200</div></div>
+
+  <div class="cv c9"><div class="ruleline"></div><div class="file">NOTEBOOK · 01</div>
+    <div class="t">星荣英语笔记<br><span class="hl">零基础学英语</span></div>
+    <div class="check">✓ 每天 10 分钟，从 0 开始</div></div>
+
+  <div class="cv c10"><div class="band"></div><div class="vsmall">NEW EDITION</div>
+    <div class="frame"><div class="k">START FROM ZERO</div>
+      <div class="t">星荣零基础<br>学英语</div>
+      <div class="rule"></div><div class="en">A FRESH BEGINNING</div></div></div>
+
+  <div class="cv c11">
+    <div class="ipas">iː ɪ æ θ</div>
+    <div class="k">PHONETICS · 入门</div>
+    <div class="t">零基础音标入门</div><div class="en">BBC · 48 PHONEMES</div></div>
+
+  <div class="cv c12">
+    <div class="cells">
+      <span style="color:#FF8FB1">eɪ</span><span style="color:#8EE0B4">aɪ</span><span style="color:#FFD84A">ɔɪ</span><span style="color:#7FD8FF">əʊ</span>
+      <span style="color:#C9A7FF">p</span><span style="color:#FFB27A">b</span><span style="color:#8EE0B4">t</span><span style="color:#FF8FB1">d</span></div>
+    <div class="ring"><div><div class="t">人人学音标</div><div class="en">READ THE SOUNDS</div></div></div></div>
+
+  <div class="cv c13"><div class="band"></div>
+    <div class="v">赖世雄美语从头学</div>
+    <div class="seal">入门<br>篇</div>
+    <div class="k">AMERICAN ENGLISH</div></div>
+
+  <div class="cv c14">
+    <svg class="ringtext" viewBox="0 0 1440 960"><path id="c14p" d="M 720 720 m -330 0 a 330 330 0 1 1 660 0 a 330 330 0 1 1 -660 0" fill="none"/>
+      <text><textPath href="#c14p" startOffset="0">WOW · 零基础 · 从这里开始 · WOW · START HERE · </textPath></text></svg>
+    <div class="word">wow</div><div class="sub">零基础 · 从这里开始</div></div>
+</div>
+</body></html>
