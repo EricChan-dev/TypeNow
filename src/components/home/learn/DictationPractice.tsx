@@ -817,6 +817,15 @@ export function DictationPractice({
     e.preventDefault()
     focusedSlotRef.current = index
     setFocusedSlot(index)
+    /*
+      点了格子 = 用户要用手/软键盘输入。
+
+      必须清掉这一格的 `kdValueRef`「权威值」：它是给物理键盘挡「IME 把同一个键
+      又插一遍」用的，但输入法/软键盘上屏走的是 onChange，`handleInput` 一看到
+      权威值还在，就会把 DOM 值**改回旧值并 return** —— 表现是软键盘打什么都
+      不进去（2026-11 用户实测：物理键盘打了 ab 之后点格子，软键盘彻底失灵）。
+    */
+    kdValueRef.current.delete(index)
     const el = proxyRef.current
     if (el) {
       el.focus({ preventScroll: true })
@@ -1004,6 +1013,26 @@ export function DictationPractice({
   loopCountRef.current = loopCount
   confettiRef.current = confetti
   /**
+   * 解析「此刻该往哪一格写」。
+   *
+   * `focusedSlotRef` 在换句、判题、槽位重建之后可能指向已不存在的格（或只读格），
+   * 那时原来的 `?? 0` 会把按键送进一个不存在的 index —— `handleKeyDown` 里
+   * `if (!slot) return` 一挡，**所有按键静默失效**（用户看到的就是「键盘打不进
+   * 字了」，而且物理/软键盘一起失效）。所以这里统一兜底到第一个可输入槽。
+   */
+  const currentEditableIndex = useCallback((): number => {
+    const list = slotsRef.current
+    const current = focusedSlotRef.current
+    if (current !== null && list[current] && !list[current].readonly) return current
+    const first = list.findIndex((slot) => !slot.readonly)
+    if (first >= 0) {
+      focusedSlotRef.current = first
+      setFocusedSlot(first)
+    }
+    return first
+  }, [])
+
+  /**
    * === 硬件键盘模式：从 document 收键 ===
    *
    * 该模式下不聚焦任何元素（原因见 `noFocusTypingRef`），所以 keydown 不会落到
@@ -1024,11 +1053,7 @@ export function DictationPractice({
       const target = e.target as HTMLElement | null
       // 设置弹窗里的输入框、文本框等：别人的输入，不拦
       if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return
-      const list = slotsRef.current
-      let index = focusedSlotRef.current
-      if (index === null || !list[index] || list[index].readonly) {
-        index = list.findIndex((slot) => !slot.readonly)
-      }
+      const index = currentEditableIndex()
       if (index < 0) return
       const el = proxyRef.current
       if (!el) return
@@ -1050,7 +1075,7 @@ export function DictationPractice({
     }
     document.addEventListener("keydown", onKeyDown, true)
     return () => document.removeEventListener("keydown", onKeyDown, true)
-  }, [noFocusTyping, status])
+  }, [noFocusTyping, status, currentEditableIndex])
 
   showChineseRef.current = showChinese
   timerRef.current = timer
@@ -2407,8 +2432,19 @@ export function DictationPractice({
     const el = e.currentTarget
     const authoritative = kdValueRef.current.get(index)
     if (authoritative !== undefined) {
-      if (el.value !== authoritative) el.value = authoritative
-      return
+      /*
+        这个闸门只该挡「刚敲下那个键，浏览器又替我们插了一遍」的回声 ——
+        特征是 DOM 值比权威值正好多 1 个字符。
+
+        多出 2 个及以上，说明是输入法/软键盘上屏（一次提交一串），必须放行、
+        并把权威值丢掉；否则整段输入被改回去，用户看到的就是「软键盘打不进去」。
+      */
+      if (el.value.length - authoritative.length > 1) {
+        kdValueRef.current.delete(index)
+      } else {
+        if (el.value !== authoritative) el.value = authoritative
+        return
+      }
     }
     // 输入法组词中：value 是拼音，不是答案。不动 state，等 compositionend。
     // （不 setState 就不会触发重渲染，DOM 里的组词文本得以保留，输入法不会被打断。）
@@ -4303,7 +4339,14 @@ export function DictationPractice({
             if (!Number.isFinite(idx) || !slotsRef.current[idx]?.readonly) return
             if (!focusNearestEditable(idx)) void checkAnswerRef.current?.()
           }}
-          onCompositionStart={() => { imeComposingRef.current = true }}
+          onCompositionStart={() => {
+            imeComposingRef.current = true
+            /*
+              输入法开始组词：它接下来会自己改 value 并在 compositionend 上屏。
+              这期间「物理键盘权威值」不再适用，留着会把上屏内容改回去。
+            */
+            kdValueRef.current.clear()
+          }}
           onCompositionEnd={(e) => {
             imeComposingRef.current = false
             // 上屏的是中文 → 说明用的还是中文输入法：清掉刚打进去的内容并提示。
@@ -4354,8 +4397,8 @@ export function DictationPractice({
               opacity: 0,
               pointerEvents: "none",
             }}
-            onKeyDown={(e) => handleKeyDown(focusedSlotRef.current ?? 0, e)}
-            onChange={(e) => handleInput(focusedSlotRef.current ?? 0, e)}
+            onKeyDown={(e) => handleKeyDown(currentEditableIndex(), e)}
+            onChange={(e) => handleInput(currentEditableIndex(), e)}
           />
           {/*
             === Layer 2.4: 触屏设备提示（PC 优先）===
