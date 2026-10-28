@@ -286,19 +286,37 @@ const faqs = [
 export default function PartnerJoin({ alreadyPartner = false }: { alreadyPartner?: boolean }) {
   return (
     <div className="partner-wrap">
-        {/* 已是合伙人（从「合伙人招募」进来）：不重复展示购买入口，给直达工作台的回路 */}
+        {/* 已是合伙人（从「合伙人招募」进来）：不重复展示购买入口，给直达工作台的回路。
+            2026-11 用户反馈：原来那条 emerald 细横幅「很不明显，颜色或布局不太对」——
+            根因是文案色用了暗色主题的 emerald-200（浅绿字），落在本页**白底**上几乎看不清。
+            现改成金色身份卡：Crown 徽标 + 加粗标题 + 合伙人版 pill + 醒目的金色 CTA，
+            与 TierBadge 的「合伙人版=金色」品牌语义一致。移动端纵向堆叠、按钮保持可点。 */}
         {alreadyPartner && (
-          <div className="flex items-center gap-3 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 mx-4 mt-4">
-            <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-400" aria-hidden />
-            <p className="text-sm leading-relaxed text-emerald-200/90">
-              你已经是合伙人 —— 推广素材、佣金与提现都在「推广中心」。本页是计划介绍，供回顾规则。
-            </p>
-            <Link
-              href="/home/partner"
-              className="ml-auto shrink-0 rounded-xl bg-emerald-400 px-4 py-2 text-sm font-medium text-black hover:bg-emerald-300 transition-colors whitespace-nowrap"
-            >
-              前往推广中心
-            </Link>
+          <div className="mx-4 mt-4 rounded-2xl border border-amber-300/70 bg-gradient-to-r from-amber-50 via-amber-50/60 to-white px-5 py-4 shadow-[0_2px_12px_rgba(245,158,11,0.15)]">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+              <div className="flex items-start gap-3">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-400/20 ring-1 ring-amber-400/40">
+                  <Crown className="h-5 w-5 text-amber-500" aria-hidden />
+                </span>
+                <div>
+                  <p className="flex flex-wrap items-center gap-2 text-[15px] font-semibold text-slate-900">
+                    你已经是合伙人
+                    <span className="rounded-full bg-amber-400 px-2 py-0.5 text-[11px] font-bold text-amber-950">
+                      合伙人版
+                    </span>
+                  </p>
+                  <p className="mt-0.5 text-sm leading-relaxed text-slate-500">
+                    推广素材、佣金与提现都在「推广中心」。本页是计划介绍，供回顾规则。
+                  </p>
+                </div>
+              </div>
+              <Link
+                href="/home/partner"
+                className="shrink-0 rounded-xl bg-gradient-to-b from-amber-400 to-amber-500 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:from-amber-300 hover:to-amber-400 sm:ml-auto whitespace-nowrap"
+              >
+                前往推广中心 →
+              </Link>
+            </div>
           </div>
         )}
         {/* ── Hero ─────────────────────────────────────────────────────────── */}
