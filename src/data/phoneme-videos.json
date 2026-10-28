@@ -1,0 +1,266 @@
+{
+  "version": 1,
+  "generatedAt": "2026-10-28T10:39:39.950Z",
+  "videos": [
+    {
+      "ipa": "iː",
+      "slug": "i-long",
+      "file": "i-long.a635fce3.mp4",
+      "poster": "i-long.a635fce3.jpg",
+      "durationSec": 123.3,
+      "bytes": 17074131,
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "ipa": "ɪ",
+      "slug": "i-short",
+      "file": "i-short.026a615f.mp4",
+      "poster": "i-short.026a615f.jpg",
+      "durationSec": 117.4,
+      "bytes": 9754918,
+      "width": 852,
+      "height": 480
+    },
+    {
+      "ipa": "e",
+      "slug": "e",
+      "file": "e.a72ecb3b.mp4",
+      "poster": "e.a72ecb3b.jpg",
+      "durationSec": 109,
+      "bytes": 8883589,
+      "width": 852,
+      "height": 480
+    },
+    {
+      "ipa": "æ",
+      "slug": "ae",
+      "file": "ae.22d38420.mp4",
+      "poster": "ae.22d38420.jpg",
+      "durationSec": 44.7,
+      "bytes": 3438439,
+      "width": 852,
+      "height": 480
+    },
+    {
+      "ipa": "ɜː",
+      "slug": "er-long",
+      "file": "er-long.8c7c262d.mp4",
+      "poster": "er-long.8c7c262d.jpg",
+      "durationSec": 52.4,
+      "bytes": 4129756,
+      "width": 852,
+      "height": 480
+    },
+    {
+      "ipa": "ə",
+      "slug": "schwa",
+      "file": "schwa.75c5ae72.mp4",
+      "poster": "schwa.75c5ae72.jpg",
+      "durationSec": 239.7,
+      "bytes": 15516113,
+      "width": 852,
+      "height": 480
+    },
+    {
+      "ipa": "ʌ",
+      "slug": "u-wedge",
+      "file": "u-wedge.1c95852d.mp4",
+      "poster": "u-wedge.1c95852d.jpg",
+      "durationSec": 109.2,
+      "bytes": 8598570,
+      "width": 852,
+      "height": 480
+    },
+    {
+      "ipa": "ɔː",
+      "slug": "o-long",
+      "file": "o-long.8fa89a3a.mp4",
+      "poster": "o-long.8fa89a3a.jpg",
+      "durationSec": 50.7,
+      "bytes": 3968636,
+      "width": 852,
+      "height": 480
+    },
+    {
+      "ipa": "ɒ",
+      "slug": "o-short",
+      "file": "o-short.95b43a56.mp4",
+      "poster": "o-short.95b43a56.jpg",
+      "durationSec": 37.9,
+      "bytes": 3109994,
+      "width": 852,
+      "height": 480
+    },
+    {
+      "ipa": "ɑː",
+      "slug": "a-long",
+      "file": "a-long.439d3a9f.mp4",
+      "poster": "a-long.439d3a9f.jpg",
+      "durationSec": 40.5,
+      "bytes": 3150237,
+      "width": 852,
+      "height": 480
+    },
+    {
+      "ipa": "ʊ",
+      "slug": "u-short",
+      "file": "u-short.f2f4ebb8.mp4",
+      "poster": "u-short.f2f4ebb8.jpg",
+      "durationSec": 39.8,
+      "bytes": 3024774,
+      "width": 852,
+      "height": 480
+    },
+    {
+      "ipa": "uː",
+      "slug": "u-long",
+      "file": "u-long.18e832f9.mp4",
+      "poster": "u-long.18e832f9.jpg",
+      "durationSec": 51.4,
+      "bytes": 3749991,
+      "width": 852,
+      "height": 480
+    },
+    {
+      "ipa": "eɪ",
+      "slug": "ei",
+      "file": "ei.c3a446d8.mp4",
+      "poster": "ei.c3a446d8.jpg",
+      "durationSec": 98.2,
+      "bytes": 8749217,
+      "width": 852,
+      "height": 480
+    },
+    {
+      "ipa": "aɪ",
+      "slug": "ai",
+      "file": "ai.2bfc4f29.mp4",
+      "poster": "ai.2bfc4f29.jpg",
+      "durationSec": 58.9,
+      "bytes": 4679812,
+      "width": 852,
+      "height": 480
+    },
+    {
+      "ipa": "ɔɪ",
+      "slug": "oi",
+      "file": "oi.bba2032b.mp4",
+      "poster": "oi.bba2032b.jpg",
+      "durationSec": 52.9,
+      "bytes": 4067902,
+      "width": 852,
+      "height": 480
+    },
+    {
+      "ipa": "aʊ",
+      "slug": "au",
+      "file": "au.1c03e6a7.mp4",
+      "poster": "au.1c03e6a7.jpg",
+      "durationSec": 135.4,
+      "bytes": 10838560,
+      "width": 852,
+      "height": 480
+    },
+    {
+      "ipa": "əʊ",
+      "slug": "ou",
+      "file": "ou.d763d07d.mp4",
+      "poster": "ou.d763d07d.jpg",
+      "durationSec": 110.8,
+      "bytes": 8815230,
+      "width": 852,
+      "height": 480
+    },
+    {
+      "ipa": "ɪə",
+      "slug": "ia",
+      "file": "ia.c826caa7.mp4",
+      "poster": "ia.c826caa7.jpg",
+      "durationSec": 65.8,
+      "bytes": 5348351,
+      "width": 852,
+      "height": 480
+    },
+    {
+      "ipa": "eə",
+      "slug": "ea",
+      "file": "ea.259c3c5f.mp4",
+      "poster": "ea.259c3c5f.jpg",
+      "durationSec": 102.6,
+      "bytes": 8482309,
+      "width": 852,
+      "height": 480
+    },
+    {
+      "ipa": "ʊə",
+      "slug": "ua",
+      "file": "ua.fa5c34d4.mp4",
+      "poster": "ua.fa5c34d4.jpg",
+      "durationSec": 51.9,
+      "bytes": 3970418,
+      "width": 852,
+      "height": 480
+    },
+    {
+      "ipa": "p",
+      "slug": "p",
+      "file": "p.ec3b0ded.mp4",
+      "poster": "p.ec3b0ded.jpg",
+      "durationSec": 132.1,
+      "bytes": 11477204,
+      "width": 852,
+      "height": 480
+    },
+    {
+      "ipa": "t",
+      "slug": "t",
+      "file": "t.c50c28a3.mp4",
+      "poster": "t.c50c28a3.jpg",
+      "durationSec": 126.7,
+      "bytes": 11920716,
+      "width": 852,
+      "height": 480
+    },
+    {
+      "ipa": "k",
+      "slug": "k",
+      "file": "k.e7b4dc16.mp4",
+      "poster": "k.e7b4dc16.jpg",
+      "durationSec": 114.7,
+      "bytes": 10914087,
+      "width": 852,
+      "height": 480
+    },
+    {
+      "ipa": "f",
+      "slug": "f",
+      "file": "f.c71b173c.mp4",
+      "poster": "f.c71b173c.jpg",
+      "durationSec": 89.7,
+      "bytes": 8095891,
+      "width": 852,
+      "height": 480
+    },
+    {
+      "ipa": "θ",
+      "slug": "th-voiceless",
+      "file": "th-voiceless.55008306.mp4",
+      "poster": "th-voiceless.55008306.jpg",
+      "durationSec": 70.1,
+      "bytes": 6123778,
+      "width": 852,
+      "height": 480
+    },
+    {
+      "ipa": "tʃ",
+      "slug": "ch",
+      "file": "ch.b40ec117.mp4",
+      "poster": "ch.b40ec117.jpg",
+      "durationSec": 101.9,
+      "bytes": 8850506,
+      "width": 852,
+      "height": 480
+    }
+  ]
+}

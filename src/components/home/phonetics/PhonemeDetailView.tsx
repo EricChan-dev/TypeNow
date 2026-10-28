@@ -11,10 +11,12 @@
  * 第一期内容（`tip` / `examples`）和第二期字段混排：缺第二期字段时整块隐藏，
  * 不会出现「这个音标没有口型图」的空窗。
  */
+import { useState } from "react"
 import { ArrowLeft, ExternalLink, Play, TriangleAlert, Volume2 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { MANNER_LABELS, PLACE_LABELS, VOWEL_POS_LABELS } from "@/lib/phonetics-view"
 import type { PhonemeEntry } from "@/lib/phonetics-view"
+import { formatDuration, videoOf } from "@/lib/phoneme-videos"
 import { MouthDiagram } from "./MouthDiagram"
 
 /** 第三方 3D 口型动画（爱荷华大学 Sounds of Speech）。版权内容，站内只外链不缓存。 */
@@ -38,6 +40,10 @@ export function PhonemeDetailView({
   mastery: number
 }) {
   const { phoneme, detail } = entry
+  // 视频是分批补齐的（英式素材缺 ts/dz/tr/dr），没有就整块不渲染。
+  const video = videoOf(phoneme.ipa)
+  // CDN 上文件被删/改名时不要留一个黑框，直接收起这一块。
+  const [videoBroken, setVideoBroken] = useState(false)
 
   return (
     <div className="space-y-4">
@@ -148,6 +154,29 @@ export function PhonemeDetailView({
               [{detail.glide[0]}] 重读、[{detail.glide[1]}] 轻读，中间不能断开。
             </p>
           )}
+        </section>
+      )}
+
+      {/* ②.5 教学视频 */}
+      {video && !videoBroken && (
+        <section className="rounded-xl border border-border bg-card p-4">
+          <div className="flex items-baseline justify-between gap-2">
+            <h2 className="text-sm font-semibold text-foreground">看老师怎么发</h2>
+            <span className="text-[11px] text-foreground/35">{formatDuration(video.durationSec)}</span>
+          </div>
+          {/* preload="none"：48 个视频合计上百 MB，进详情页就预取会把流量打爆 */}
+          <video
+            className="mt-2 w-full rounded-lg bg-black/40"
+            src={video.url}
+            poster={video.posterUrl}
+            controls
+            playsInline
+            preload="none"
+            onError={() => setVideoBroken(true)}
+          />
+          <p className="mt-1.5 text-[11px] leading-relaxed text-foreground/40">
+            先看嘴型再开口。跟读用下面的例词，一个词听三遍比自己念十遍有用。
+          </p>
         </section>
       )}
 

@@ -181,3 +181,6 @@ db/waxueshe-textbook-tree.json
 
 # 临时脚本
 tmp-*.mjs
+
+# 音标视频：转码产物只上传 OSS，不进仓库（200MB+）
+/public/media/phonetics/
