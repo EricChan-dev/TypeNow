@@ -70,6 +70,11 @@ describe("视频清单", () => {
       expect(v.poster).toBe(v.file.replace(/\.mp4$/, ".jpg"))
       expect(v.durationSec).toBeGreaterThan(0)
       expect(v.bytes).toBeGreaterThan(0)
+      // 讲义是可选的，但有就必须是同一 slug 的哈希命名 PDF。
+      if (v.handout) {
+        expect(v.handout).toMatch(/^[a-z0-9-]+\.[0-9a-f]{8}\.pdf$/)
+        expect(v.handout.split(".")[0]).toBe(v.slug)
+      }
     }
   })
 

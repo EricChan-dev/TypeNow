@@ -12,11 +12,11 @@
  * 不会出现「这个音标没有口型图」的空窗。
  */
 import { useState } from "react"
-import { ArrowLeft, ExternalLink, Play, TriangleAlert, Volume2 } from "lucide-react"
+import { ArrowLeft, ExternalLink, FileText, Play, TriangleAlert, Volume2 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { MANNER_LABELS, PLACE_LABELS, VOWEL_POS_LABELS } from "@/lib/phonetics-view"
 import type { PhonemeEntry } from "@/lib/phonetics-view"
-import { formatDuration, videoOf } from "@/lib/phoneme-videos"
+import { formatDuration, handoutOf, videoOf } from "@/lib/phoneme-videos"
 import { MouthDiagram } from "./MouthDiagram"
 
 /** 第三方 3D 口型动画（爱荷华大学 Sounds of Speech）。版权内容，站内只外链不缓存。 */
@@ -42,8 +42,11 @@ export function PhonemeDetailView({
   const { phoneme, detail } = entry
   // 视频是分批补齐的（英式素材缺 ts/dz/tr/dr），没有就整块不渲染。
   const video = videoOf(phoneme.ipa)
+  // 讲义和视频是两条独立的可用性，可能只有其一。
+  const handout = handoutOf(phoneme.ipa)
   // CDN 上文件被删/改名时不要留一个黑框，直接收起这一块。
   const [videoBroken, setVideoBroken] = useState(false)
+  const showVideo = Boolean(video) && !videoBroken
 
   return (
     <div className="space-y-4">
@@ -157,26 +160,50 @@ export function PhonemeDetailView({
         </section>
       )}
 
-      {/* ②.5 教学视频 */}
-      {video && !videoBroken && (
+      {/* ②.5 教学视频 + 配套讲义 */}
+      {(showVideo || handout) && (
         <section className="rounded-xl border border-border bg-card p-4">
           <div className="flex items-baseline justify-between gap-2">
             <h2 className="text-sm font-semibold text-foreground">看老师怎么发</h2>
-            <span className="text-[11px] text-foreground/35">{formatDuration(video.durationSec)}</span>
+            {showVideo && video && (
+              <span className="text-[11px] text-foreground/35">{formatDuration(video.durationSec)}</span>
+            )}
           </div>
-          {/* preload="none"：48 个视频合计上百 MB，进详情页就预取会把流量打爆 */}
-          <video
-            className="mt-2 w-full rounded-lg bg-black/40"
-            src={video.url}
-            poster={video.posterUrl}
-            controls
-            playsInline
-            preload="none"
-            onError={() => setVideoBroken(true)}
-          />
-          <p className="mt-1.5 text-[11px] leading-relaxed text-foreground/40">
-            先看嘴型再开口。跟读用下面的例词，一个词听三遍比自己念十遍有用。
-          </p>
+
+          {showVideo && video && (
+            <>
+              {/* preload="none"：44 个视频合计 360MB，进详情页就预取会把流量打爆 */}
+              <video
+                className="mt-2 w-full rounded-lg bg-black/40"
+                src={video.url}
+                poster={video.posterUrl}
+                controls
+                playsInline
+                preload="none"
+                onError={() => setVideoBroken(true)}
+              />
+              <p className="mt-1.5 text-[11px] leading-relaxed text-foreground/40">
+                先看嘴型再开口。跟读用下面的例词，一个词听三遍比自己念十遍有用。
+              </p>
+            </>
+          )}
+
+          {handout && (
+            <a
+              href={handout}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-lg border border-border bg-background/60 px-2.5 py-1.5",
+                "text-xs text-foreground/75 transition-colors hover:border-sky-400/40 hover:text-sky-400",
+                showVideo && "mt-3",
+              )}
+            >
+              <FileText className="h-3.5 w-3.5" />
+              配套讲义（PDF）
+              <ExternalLink className="h-3 w-3 opacity-50" />
+            </a>
+          )}
         </section>
       )}
 

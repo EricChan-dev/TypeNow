@@ -45,6 +45,7 @@ const CONTENT_TYPES: Record<string, string> = {
   ".jpg": "image/jpeg",
   ".jpeg": "image/jpeg",
   ".webp": "image/webp",
+  ".pdf": "application/pdf",
 }
 
 const akId = process.env.ALIYUN_ACCESS_KEY_ID?.trim()
@@ -89,6 +90,7 @@ interface ManifestRecord {
   file: string
   poster: string
   bytes: number
+  handout?: string
 }
 
 interface Job {
@@ -111,7 +113,8 @@ async function main() {
   const jobs: Job[] = []
   const missingLocal: string[] = []
   for (const v of videos) {
-    for (const name of [v.file, v.poster]) {
+    // 讲义是可选的：清单里没有就跳过，不当作缺失。
+    for (const name of [v.file, v.poster, ...(v.handout ? [v.handout] : [])]) {
       const localPath = join(mediaDir, name)
       if (!existsSync(localPath)) {
         missingLocal.push(name)
@@ -123,7 +126,10 @@ async function main() {
 
   const totalBytes = jobs.reduce((s, j) => s + j.bytes, 0)
   console.log(`\n☁️  OSS 音标视频上传 ${APPLY ? "(APPLY)" : "(DRY 预览)"}`)
-  console.log(`  清单 ${videos.length} 个音标 → ${jobs.length} 个对象（视频 + 封面）`)
+  const handoutCount = videos.filter((v) => v.handout).length
+  console.log(
+    `  清单 ${videos.length} 个音标 → ${jobs.length} 个对象（视频 + 封面${handoutCount ? ` + ${handoutCount} 份讲义` : ""}）`,
+  )
   console.log(`  预计上传 ${(totalBytes / 1048576).toFixed(1)} MB → 桶 ${BUCKET} 前缀 ${PREFIX}/`)
   if (missingLocal.length) {
     console.log(`  ⚠ 本地缺 ${missingLocal.length} 个文件（清单与磁盘不一致，先重跑 ingest）：`)

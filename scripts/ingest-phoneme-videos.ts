@@ -61,6 +61,8 @@ interface VideoRecord {
   bytes: number
   width: number
   height: number
+  /** 配套讲义 PDF 的文件名（带内容哈希）。BBC 原版 worksheet，`null`/缺省表示没有。 */
+  handout?: string
 }
 
 /** 读 mp4 的时长与分辨率。失败返回 null，调用方跳过该文件。 */
@@ -114,6 +116,8 @@ function main() {
 
   /** ipa → 源文件。同名音标取第一个，重复的记下来。 */
   const sourceOf = new Map<string, string>()
+  /** ipa → 序号（01–44）。讲义按序号配对，见下方 PDF 段落。 */
+  const numberByIpa = new Map<string, string>()
   const unknown: string[] = []
   const duplicated: string[] = []
   for (const f of files.sort()) {
@@ -131,6 +135,8 @@ function main() {
       continue
     }
     sourceOf.set(bracket, join(SRC, f))
+    const num = f.match(/^(\d+)/)?.[1]
+    if (num) numberByIpa.set(bracket, num)
   }
 
   const records: VideoRecord[] = []
@@ -207,6 +213,31 @@ function main() {
     })
   }
 
+  // ── 配套讲义（PDF）─────────────────────────────────────────────────────
+  //
+  // 讲义文件名用的是 ASCII 记音（`[i]` 其实是 ɪ、`[i..]` 才是 iː），跟视频的真 IPA
+  // 对不上，所以**按序号配对**（01–44 两套编号完全一致），不去解析方括号内容。
+  // PDF 不用转码，只算内容哈希后原样拷贝，属于纯静态分发。
+  const pdfByNumber = new Map<string, string>()
+  for (const f of readdirSync(SRC).filter((x) => extname(x).toLowerCase() === ".pdf").sort()) {
+    const n = f.match(/^(\d+)/)?.[1]
+    if (n) pdfByNumber.set(n, join(SRC, f))
+  }
+  let handoutCount = 0
+  let reusedHandout = 0
+  for (const r of records) {
+    const n = numberByIpa.get(r.ipa)
+    const src = n ? pdfByNumber.get(n) : undefined
+    if (!src) continue
+    const buf = readFileSync(src)
+    const hash = createHash("sha256").update(buf).digest("hex").slice(0, 8)
+    const name = `${r.slug}.${hash}.pdf`
+    if (existsSync(join(OUT_DIR, name))) reusedHandout++
+    else writeFileSync(join(OUT_DIR, name), buf)
+    r.handout = name
+    handoutCount++
+  }
+
   records.sort((a, b) => PHONEME_IPA_ORDER.indexOf(a.ipa) - PHONEME_IPA_ORDER.indexOf(b.ipa))
 
   const totalBytes = records.reduce((s, r) => s + r.bytes, 0)
@@ -222,6 +253,7 @@ function main() {
   console.log(`  写入清单：${records.length} 条 → ${MANIFEST_PATH.replace(ROOT + "/", "")}`)
   console.log(`  这次新转码 ${records.length - skippedExisting} 条，复用已有 ${skippedExisting} 条`)
   console.log(`  合计 ${(totalBytes / 1048576).toFixed(1)} MB / ${Math.round(totalSec / 60)} 分钟`)
+  console.log(`  配套讲义 ${handoutCount} 份（新拷贝 ${handoutCount - reusedHandout}，已存在 ${reusedHandout}）`)
 
   if (duplicated.length) {
     console.log(`\n⚠ 重复音标（只取第一个）`)

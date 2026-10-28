@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-10-28T11:09:14.350Z",
+  "generatedAt": "2026-10-28T11:55:26.198Z",
   "videos": [
     {
       "ipa": "iː",
@@ -10,7 +10,8 @@
       "durationSec": 123.3,
       "bytes": 17074131,
       "width": 1280,
-      "height": 720
+      "height": 720,
+      "handout": "i-long.869a5d01.pdf"
     },
     {
       "ipa": "ɪ",
@@ -20,7 +21,8 @@
       "durationSec": 117.4,
       "bytes": 9754918,
       "width": 852,
-      "height": 480
+      "height": 480,
+      "handout": "i-short.fa3a5c12.pdf"
     },
     {
       "ipa": "e",
@@ -30,7 +32,8 @@
       "durationSec": 109,
       "bytes": 8883589,
       "width": 852,
-      "height": 480
+      "height": 480,
+      "handout": "e.c4982e91.pdf"
     },
     {
       "ipa": "æ",
@@ -40,7 +43,8 @@
       "durationSec": 44.7,
       "bytes": 3438439,
       "width": 852,
-      "height": 480
+      "height": 480,
+      "handout": "ae.51f1421f.pdf"
     },
     {
       "ipa": "ɜː",
@@ -50,7 +54,8 @@
       "durationSec": 52.4,
       "bytes": 4129756,
       "width": 852,
-      "height": 480
+      "height": 480,
+      "handout": "er-long.4c973567.pdf"
     },
     {
       "ipa": "ə",
@@ -60,7 +65,8 @@
       "durationSec": 239.7,
       "bytes": 15516113,
       "width": 852,
-      "height": 480
+      "height": 480,
+      "handout": "schwa.0e9d2988.pdf"
     },
     {
       "ipa": "ʌ",
@@ -70,7 +76,8 @@
       "durationSec": 109.2,
       "bytes": 8598570,
       "width": 852,
-      "height": 480
+      "height": 480,
+      "handout": "u-wedge.a697de24.pdf"
     },
     {
       "ipa": "ɔː",
@@ -80,7 +87,8 @@
       "durationSec": 50.7,
       "bytes": 3968636,
       "width": 852,
-      "height": 480
+      "height": 480,
+      "handout": "o-long.b32fd729.pdf"
     },
     {
       "ipa": "ɒ",
@@ -90,7 +98,8 @@
       "durationSec": 37.9,
       "bytes": 3109994,
       "width": 852,
-      "height": 480
+      "height": 480,
+      "handout": "o-short.0a6837b7.pdf"
     },
     {
       "ipa": "ɑː",
@@ -100,7 +109,8 @@
       "durationSec": 40.5,
       "bytes": 3150237,
       "width": 852,
-      "height": 480
+      "height": 480,
+      "handout": "a-long.2fc03c3e.pdf"
     },
     {
       "ipa": "ʊ",
@@ -110,7 +120,8 @@
       "durationSec": 39.8,
       "bytes": 3024774,
       "width": 852,
-      "height": 480
+      "height": 480,
+      "handout": "u-short.7d065c2d.pdf"
     },
     {
       "ipa": "uː",
@@ -120,7 +131,8 @@
       "durationSec": 51.4,
       "bytes": 3749991,
       "width": 852,
-      "height": 480
+      "height": 480,
+      "handout": "u-long.b8f98148.pdf"
     },
     {
       "ipa": "eɪ",
@@ -130,7 +142,8 @@
       "durationSec": 98.2,
       "bytes": 8749217,
       "width": 852,
-      "height": 480
+      "height": 480,
+      "handout": "ei.43bd9e02.pdf"
     },
     {
       "ipa": "aɪ",
@@ -140,7 +153,8 @@
       "durationSec": 58.9,
       "bytes": 4679812,
       "width": 852,
-      "height": 480
+      "height": 480,
+      "handout": "ai.c9d2ae64.pdf"
     },
     {
       "ipa": "ɔɪ",
@@ -150,7 +164,8 @@
       "durationSec": 52.9,
       "bytes": 4067902,
       "width": 852,
-      "height": 480
+      "height": 480,
+      "handout": "oi.dc1e807f.pdf"
     },
     {
       "ipa": "aʊ",
@@ -160,7 +175,8 @@
       "durationSec": 135.4,
       "bytes": 10838560,
       "width": 852,
-      "height": 480
+      "height": 480,
+      "handout": "au.059a6759.pdf"
     },
     {
       "ipa": "əʊ",
@@ -170,7 +186,8 @@
       "durationSec": 110.8,
       "bytes": 8815230,
       "width": 852,
-      "height": 480
+      "height": 480,
+      "handout": "ou.f85b1445.pdf"
     },
     {
       "ipa": "ɪə",
@@ -180,7 +197,8 @@
       "durationSec": 65.8,
       "bytes": 5348351,
       "width": 852,
-      "height": 480
+      "height": 480,
+      "handout": "ia.6a428cc9.pdf"
     },
     {
       "ipa": "eə",
@@ -190,7 +208,8 @@
       "durationSec": 102.6,
       "bytes": 8482309,
       "width": 852,
-      "height": 480
+      "height": 480,
+      "handout": "ea.352bcc48.pdf"
     },
     {
       "ipa": "ʊə",
@@ -200,7 +219,8 @@
       "durationSec": 51.9,
       "bytes": 3970418,
       "width": 852,
-      "height": 480
+      "height": 480,
+      "handout": "ua.b820832d.pdf"
     },
     {
       "ipa": "p",
@@ -210,7 +230,8 @@
       "durationSec": 132.1,
       "bytes": 11477204,
       "width": 852,
-      "height": 480
+      "height": 480,
+      "handout": "p.ca5e19be.pdf"
     },
     {
       "ipa": "b",
@@ -220,7 +241,8 @@
       "durationSec": 129.1,
       "bytes": 11796047,
       "width": 852,
-      "height": 480
+      "height": 480,
+      "handout": "b.0821c514.pdf"
     },
     {
       "ipa": "t",
@@ -230,7 +252,8 @@
       "durationSec": 126.7,
       "bytes": 11920716,
       "width": 852,
-      "height": 480
+      "height": 480,
+      "handout": "t.0458db35.pdf"
     },
     {
       "ipa": "d",
@@ -240,7 +263,8 @@
       "durationSec": 121.8,
       "bytes": 10754140,
       "width": 852,
-      "height": 480
+      "height": 480,
+      "handout": "d.694b1524.pdf"
     },
     {
       "ipa": "k",
@@ -250,7 +274,8 @@
       "durationSec": 114.7,
       "bytes": 10914087,
       "width": 852,
-      "height": 480
+      "height": 480,
+      "handout": "k.fb2eff5e.pdf"
     },
     {
       "ipa": "g",
@@ -260,7 +285,8 @@
       "durationSec": 102.9,
       "bytes": 9125767,
       "width": 852,
-      "height": 480
+      "height": 480,
+      "handout": "g.94cea019.pdf"
     },
     {
       "ipa": "f",
@@ -270,7 +296,8 @@
       "durationSec": 89.7,
       "bytes": 8095891,
       "width": 852,
-      "height": 480
+      "height": 480,
+      "handout": "f.efc1bafa.pdf"
     },
     {
       "ipa": "v",
@@ -280,7 +307,8 @@
       "durationSec": 185.2,
       "bytes": 17291119,
       "width": 852,
-      "height": 480
+      "height": 480,
+      "handout": "v.37630f9a.pdf"
     },
     {
       "ipa": "s",
@@ -290,7 +318,8 @@
       "durationSec": 89.4,
       "bytes": 7730480,
       "width": 852,
-      "height": 480
+      "height": 480,
+      "handout": "s.6c720199.pdf"
     },
     {
       "ipa": "z",
@@ -300,7 +329,8 @@
       "durationSec": 92.7,
       "bytes": 7754135,
       "width": 852,
-      "height": 480
+      "height": 480,
+      "handout": "z.6a9ee9c3.pdf"
     },
     {
       "ipa": "θ",
@@ -310,7 +340,8 @@
       "durationSec": 70.1,
       "bytes": 6123778,
       "width": 852,
-      "height": 480
+      "height": 480,
+      "handout": "th-voiceless.59310850.pdf"
     },
     {
       "ipa": "ð",
@@ -320,7 +351,8 @@
       "durationSec": 68.2,
       "bytes": 5893883,
       "width": 852,
-      "height": 480
+      "height": 480,
+      "handout": "th-voiced.2545f5a5.pdf"
     },
     {
       "ipa": "ʃ",
@@ -330,7 +362,8 @@
       "durationSec": 154.2,
       "bytes": 13611184,
       "width": 852,
-      "height": 480
+      "height": 480,
+      "handout": "sh.d4292615.pdf"
     },
     {
       "ipa": "ʒ",
@@ -340,7 +373,8 @@
       "durationSec": 39.8,
       "bytes": 3388398,
       "width": 852,
-      "height": 480
+      "height": 480,
+      "handout": "zh.3b2af56f.pdf"
     },
     {
       "ipa": "h",
@@ -350,7 +384,8 @@
       "durationSec": 63.6,
       "bytes": 6134953,
       "width": 852,
-      "height": 480
+      "height": 480,
+      "handout": "h.4d80d252.pdf"
     },
     {
       "ipa": "tʃ",
@@ -360,7 +395,8 @@
       "durationSec": 101.9,
       "bytes": 8850506,
       "width": 852,
-      "height": 480
+      "height": 480,
+      "handout": "ch.74f317bb.pdf"
     },
     {
       "ipa": "dʒ",
@@ -370,7 +406,8 @@
       "durationSec": 102.2,
       "bytes": 8938315,
       "width": 852,
-      "height": 480
+      "height": 480,
+      "handout": "j.142d12f1.pdf"
     },
     {
       "ipa": "l",
@@ -380,7 +417,8 @@
       "durationSec": 210.6,
       "bytes": 18325654,
       "width": 852,
-      "height": 480
+      "height": 480,
+      "handout": "l.13189e9e.pdf"
     },
     {
       "ipa": "r",
@@ -390,7 +428,8 @@
       "durationSec": 202,
       "bytes": 17093426,
       "width": 852,
-      "height": 480
+      "height": 480,
+      "handout": "r.479045eb.pdf"
     },
     {
       "ipa": "m",
@@ -400,7 +439,8 @@
       "durationSec": 114,
       "bytes": 9185061,
       "width": 852,
-      "height": 480
+      "height": 480,
+      "handout": "m.b8f95cbc.pdf"
     },
     {
       "ipa": "n",
@@ -410,7 +450,8 @@
       "durationSec": 121.6,
       "bytes": 11108630,
       "width": 852,
-      "height": 480
+      "height": 480,
+      "handout": "n.0510f692.pdf"
     },
     {
       "ipa": "ŋ",
@@ -420,7 +461,8 @@
       "durationSec": 125.5,
       "bytes": 11448902,
       "width": 852,
-      "height": 480
+      "height": 480,
+      "handout": "ng.49dfbf0f.pdf"
     },
     {
       "ipa": "j",
@@ -430,7 +472,8 @@
       "durationSec": 48,
       "bytes": 4137115,
       "width": 852,
-      "height": 480
+      "height": 480,
+      "handout": "y.fe27edb8.pdf"
     },
     {
       "ipa": "w",
@@ -440,7 +483,8 @@
       "durationSec": 117.8,
       "bytes": 9923313,
       "width": 852,
-      "height": 480
+      "height": 480,
+      "handout": "w.2a92095a.pdf"
     }
   ]
 }

@@ -47,6 +47,8 @@ export interface PhonemeVideoRecord {
   bytes: number
   width: number
   height: number
+  /** 配套讲义 PDF 的文件名（带内容哈希），如 `"i-long.9c1f0a2b.pdf"`；缺省表示没有。 */
+  handout?: string
 }
 
 /** 前端要用的形态：文件名已经拼成可直接放进 `<video src>` 的绝对地址。 */
@@ -59,6 +61,16 @@ export interface PhonemeVideo {
 }
 
 const manifest = manifestRaw as unknown as PhonemeVideoManifest
+
+/**
+ * 讲义与视频是两条独立的可用性：某个音可能只有讲义没有视频（补录期），
+ * 也可能只有视频没有讲义。所以不挂在 `PhonemeVideo` 上，单独一张表。
+ */
+const HANDOUT_BY_IPA = new Map<string, string>(
+  manifest.videos
+    .filter((v): v is PhonemeVideoRecord & { handout: string } => Boolean(v.handout))
+    .map((v) => [v.ipa, `${PHONETICS_MEDIA_BASE}/${v.handout}`]),
+)
 
 const BY_IPA = new Map<string, PhonemeVideo>(
   manifest.videos.map((v) => [
@@ -88,6 +100,14 @@ export function videoOf(ipa: string): PhonemeVideo | null {
 export function hasVideo(ipa: string): boolean {
   return BY_IPA.has(ipa)
 }
+
+/** 取某音标的配套讲义 PDF 地址；没有就返回 `null`。 */
+export function handoutOf(ipa: string): string | null {
+  return HANDOUT_BY_IPA.get(ipa) ?? null
+}
+
+/** 有多少个音标带讲义。 */
+export const PHONEME_HANDOUT_COUNT = HANDOUT_BY_IPA.size
 
 /** 秒数 → `1:57` 形式，用于播放器下方的时长标注。 */
 export function formatDuration(sec: number): string {
