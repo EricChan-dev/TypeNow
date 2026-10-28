@@ -161,3 +161,75 @@ export function dismissDesktopNotice(): void {
   }
   notify()
 }
+
+// ── 系统软键盘：粗指针（触屏）判定 ─────────────────────────────────────────
+//
+// 与上面的 `isTouchPrimaryDevice` 是**两个问题**，不要合并成一个：
+//
+//   · `isTouchPrimaryDevice` 问的是「要不要弹提示」，条件必须 coarse + noHover
+//     —— 接了鼠标/触控板的平板已经像 PC，提示纯属打扰；
+//   · 这里问的是「系统会不会把软键盘抬起来」，只看 `(pointer: coarse)`。
+//     只要主指针是手指，iOS/Android 就会在输入框获得焦点时抬软键盘，
+//     **哪怕同时连着蓝牙/磁吸物理键盘**（iPadOS 对第三方蓝牙键盘尤其如此）。
+//
+// 2026-11 用户反馈：平板接物理键盘后，一进练习页软键盘照样自动弹起，把句子区
+// 顶掉一半。根因是练习页为了「进来就能直接打字」会 `focus()` 第一个输入格，
+// 而那个 `<input inputmode="latin">` 显式要求了拉丁软键盘。
+//
+// 修法：触屏设备首帧渲染成 `inputmode="none"`（聚焦但不抬键盘，物理键盘的
+// keydown 照常进输入框、照常被 handleKeyDown 接管），用户**手指点输入框**时
+// 才切成 `latin` 把软键盘叫出来。
+
+/** 此刻是否粗指针（触屏）—— 只在客户端 effect / 事件里用，别在渲染期裸读。 */
+export function isCoarsePointerNow(): boolean {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false
+  return window.matchMedia("(pointer: coarse)").matches
+}
+
+/**
+ * 听写输入格该用哪个 `inputmode`。
+ *
+ * - 触屏且用户还没点过输入格 → `none`：聚焦不抬软键盘，物理键盘照常打；
+ * - 其余（桌面 / 用户点过）→ `latin`：原来的行为，手机上弹拉丁键盘而不是本地语言键盘。
+ *
+ * 抽成纯函数是为了能单测：这条判定的错误代价很高（触屏用户打不了字，
+ * 或者平板用户一进页面就被键盘顶掉半屏），但组件本身在 node 环境下测不了。
+ */
+export function resolveWordInputMode(input: {
+  coarsePointer: boolean
+  softKeyboardWanted: boolean
+}): "none" | "latin" {
+  return input.coarsePointer && !input.softKeyboardWanted ? "none" : "latin"
+}
+
+const coarseListeners = new Set<() => void>()
+
+/** 订阅指针形态变化（平板插拔键鼠时 Chrome 会切换）。 */
+export function subscribeCoarsePointer(listener: () => void): () => void {
+  const cleanups: Array<() => void> = []
+
+  if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
+    const mq = window.matchMedia("(pointer: coarse)")
+    mq.addEventListener("change", listener)
+    cleanups.push(() => mq.removeEventListener("change", listener))
+  }
+
+  coarseListeners.add(listener)
+  cleanups.push(() => {
+    coarseListeners.delete(listener)
+  })
+
+  return () => {
+    for (const cleanup of cleanups) cleanup()
+  }
+}
+
+/** 客户端快照：返回布尔字面量，值不变时引用天然相等。 */
+export function getCoarsePointerSnapshot(): boolean {
+  return isCoarsePointerNow()
+}
+
+/** 服务端/首屏快照：恒 false，保证 SSR 输出与客户端首帧一致。 */
+export function getCoarsePointerServerSnapshot(): boolean {
+  return false
+}

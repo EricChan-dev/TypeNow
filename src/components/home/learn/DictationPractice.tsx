@@ -129,9 +129,13 @@ import {
 } from "@/lib/analytics"
 import {
   dismissDesktopNotice,
+  getCoarsePointerServerSnapshot,
+  getCoarsePointerSnapshot,
   getDesktopNoticeServerSnapshot,
   getDesktopNoticeSnapshot,
   isTouchPrimaryNow,
+  resolveWordInputMode,
+  subscribeCoarsePointer,
   subscribeDesktopNotice,
 } from "@/lib/desktop-only"
 import { InlineSpeakingBar } from "@/components/home/learn/InlineSpeakingBar"
@@ -687,6 +691,72 @@ export function DictationPractice({
   /** `.cyber-main`（内容滚动容器）——换句时要把滚动位置归零，见下方 effect。 */
   const mainRef = useRef<HTMLElement | null>(null)
   const inputsRef = useRef<Array<HTMLInputElement | null>>([])
+
+  /**
+   * === 平板接物理键盘时别弹软键盘 ===
+   *
+   * 2026-11 用户反馈：平板插上物理键盘后，一进练习页系统软键盘仍然自动弹起，
+   * 把句子区顶掉一半。
+   *
+   * 链路是：下面那个「进来就能直接打字」的 effect 会 `focus()` 第一个输入格，
+   * 而输入格写着 `inputmode="latin"` —— 这等于**明确要求系统抬出拉丁软键盘**，
+   * 物理键盘连着也拦不住（iOS/Android 都按 inputmode 抬）。
+   *
+   * 解法不是不聚焦（不聚焦物理键盘就打不了字），而是换 inputmode：
+   *   · 触屏设备首帧用 `none` —— 照样聚焦、照样接收物理键盘 keydown，但系统不抬键盘；
+   *   · 用户手指点了输入格 → 切成 `latin`，想要软键盘的人点一下照样出来。
+   * 桌面（细指针）一直是 `latin`，行为不变。
+   *
+   * 判定只看 `(pointer: coarse)`，与上面的触屏提示是两个口径，
+   * 原因见 `lib/desktop-only.ts` 里 `isCoarsePointerNow` 的注释。
+   */
+  const coarsePointer = useSyncExternalStore(
+    subscribeCoarsePointer,
+    getCoarsePointerSnapshot,
+    getCoarsePointerServerSnapshot,
+  )
+  /** 用户是否已经（用手指）要过软键盘。点过一次之后本页一律 latin。 */
+  const [softKeyboardWanted, setSoftKeyboardWanted] = useState(false)
+  /** 点输入格那一刻先记住序号：inputmode 要等下一次渲染才生效，得再聚焦一次。 */
+  const pendingSoftKeyboardRef = useRef<number | null>(null)
+  const wordInputMode = resolveWordInputMode({ coarsePointer, softKeyboardWanted })
+
+  /**
+   * `inputmode` 从 none 换成 latin 之后，**浏览器不会主动再弹键盘** ——
+   * 键盘是在「聚焦那一刻」按当时的 inputmode 决定的。所以换完必须 blur +
+   * 重新 focus 一次，否则用户点了输入格却什么都不发生。
+   *
+   * 用 rAF 而不是直接调：React 得先把新属性刷到 DOM 上，下一帧再聚焦才读到
+   * `latin`。
+   */
+  useEffect(() => {
+    if (!softKeyboardWanted) return
+    const index = pendingSoftKeyboardRef.current
+    pendingSoftKeyboardRef.current = null
+    if (index === null) return
+    const el = inputsRef.current[index]
+    if (!el) return
+    el.blur()
+    const raf = window.requestAnimationFrame(() => {
+      el.focus({ preventScroll: true })
+      el.setSelectionRange(el.value.length, el.value.length)
+    })
+    return () => window.cancelAnimationFrame(raf)
+  }, [softKeyboardWanted])
+
+  /**
+   * 手指点输入格：把软键盘叫出来。
+   *
+   * 挂在 `onPointerDown` 而不是 `onClick`：pointerdown 早于浏览器的默认聚焦，
+   * 这样「切成 latin → 重新聚焦」能在同一次手势里完成，键盘才会真的抬起来
+   * （手势过期后 iOS 会拒绝起键盘）。
+   */
+  const requestSoftKeyboard = useCallback((index: number) => {
+    if (!coarsePointer || softKeyboardWanted) return
+    pendingSoftKeyboardRef.current = index
+    setSoftKeyboardWanted(true)
+  }, [coarsePointer, softKeyboardWanted])
+
   const slotsRef = useRef<SlotInput[]>([])
   /**
    * `slots` 里装的是**哪一句**的槽位 —— 由「初始化当前句的输入槽」那个 effect
@@ -4369,10 +4439,11 @@ export function DictationPractice({
                             spellCheck={false}
                             lang="en"
                             enterKeyHint="done"
-                            inputMode={"latin" as unknown as "text"}
+                            inputMode={wordInputMode as unknown as "text"}
                             readOnly={slot.readonly}
                             value={slot.value}
                             style={{ width: `${slotWidths[i] ?? baseWidths[i] ?? 80}px` }}
+                            onPointerDown={() => requestSoftKeyboard(i)}
                             onChange={(e) => handleInput(i, e)}
                             onKeyDown={(e) => handleKeyDown(i, e)}
                             onFocus={(e) => {
@@ -4479,10 +4550,11 @@ export function DictationPractice({
                          * 「Invalid DOM property `inputmode`. Did you mean `inputMode`?」。
                          * 两者输出的 DOM 属性都是 `inputmode="latin"`。
                          */
-                        inputMode={"latin" as unknown as "text"}
+                        inputMode={wordInputMode as unknown as "text"}
                         readOnly={slot.readonly}
                         value={slot.value}
                         style={{ width: `${slotWidths[i] ?? baseWidths[i] ?? 100}px` }}
+                        onPointerDown={() => requestSoftKeyboard(i)}
                         onChange={(e) => handleInput(i, e)}
                         onKeyDown={(e) => handleKeyDown(i, e)}
                         onFocus={(e) => {

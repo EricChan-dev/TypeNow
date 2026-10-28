@@ -40,6 +40,21 @@ const COVER_DIR = path.join(process.cwd(), "public", "images", "courses")
  */
 const hasCoverDir = fs.existsSync(COVER_DIR)
 
+/**
+ * 目录里有两类文件（槽位主题图 `<cat>__<sub>__vN.webp`、逐课图 `<uuid>.webp`），
+ * 而**只有前者能证明本机跑过槽位变体流水线**。
+ *
+ * 2026-11 补：目录本身不再等价于「跑过流水线」。逐课封面（教材同步 158 张、
+ * 零基础/实用英语那几批）也会 `mkdir -p` 造出这个目录，此时槽位图一张都没有；
+ * 若仍按 `hasCoverDir` 去断言「声明了就必须存在」，会在这种机器上整批报 132 个
+ * 不存在 —— 报的不是真问题（该批图由 OSS 提供，从来没进过 Git）。
+ *
+ * 所以判定收窄为「目录里有槽位图」：一张都没有 = 本机没跑过该流水线，跳过；
+ * 跑了但只生成了一部分 = 仍是错误（这正是这条测试要抓的静默回退色块）。
+ */
+const hasVariantFiles =
+  hasCoverDir && fs.readdirSync(COVER_DIR).some((f) => /__v\d+\.webp$/.test(f))
+
 /** 每个槽位声明的文件列表 */
 function declaredFiles(): { slug: string; files: string[] }[] {
   return COVER_THEME_SLOTS.map((slot) => {
@@ -57,7 +72,7 @@ describe("public/images/courses · 声明的变体张数必须与文件一致", 
     expect(zero, `这些槽位一张变体都没声明：${zero.join(", ")}`).toEqual([])
   })
 
-  it.skipIf(!hasCoverDir)("声明了文件就真的存在，且体积正常（≥1KB）", () => {
+  it.skipIf(!hasVariantFiles)("声明了文件就真的存在，且体积正常（≥1KB）", () => {
     const missing: string[] = []
     const tooSmall: string[] = []
     for (const { files } of declaredFiles()) {
@@ -105,7 +120,7 @@ describe("public/images/courses · 声明的变体张数必须与文件一致", 
     expect(perCourse.length).toBeGreaterThan(100)
   })
 
-  it.skipIf(!hasCoverDir)("抽查多变体槽位：同槽位的各变体文件不应大小全同（防文件名串位）", () => {
+  it.skipIf(!hasVariantFiles)("抽查多变体槽位：同槽位的各变体文件不应大小全同（防文件名串位）", () => {
     const suspicious: string[] = []
     for (const { slug, files } of declaredFiles().filter((d) => d.files.length > 1).slice(0, 8)) {
       const sizes = files.map((f) => fs.statSync(path.join(COVER_DIR, f)).size)
