@@ -760,6 +760,35 @@ export function DictationPractice({
   const noFocusTyping = coarsePointer && !softKeyboardWanted
 
   /**
+   * === 键盘诊断面板（地址加 `?kbd=1` 打开）===
+   *
+   * 背景：平板上的「软键盘/物理键盘切换」问题在一个看不到真机的环境里改了五轮，
+   * 每轮都只能靠猜（iOS 还是 Android、输入法走不走 composition、焦点有没有
+   * 落上……）。与其继续猜，不如把页面的真实状态摊给用户看：焦点元素、
+   * inputmode、当前格、最近若干条键盘事件。
+   *
+   * 只在带 `?kbd` 时渲染，正常访问零影响；也不上报任何数据。
+   */
+  const [kbdDebugOn, setKbdDebugOn] = useState(false)
+  const [kbdDebugLines, setKbdDebugLines] = useState<string[]>([])
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      try {
+        setKbdDebugOn(new URLSearchParams(window.location.search).has("kbd"))
+      } catch {
+        /* ignore */
+      }
+    }, 0)
+    return () => window.clearTimeout(timer)
+  }, [])
+  const pushKbdDebug = useCallback((line: string) => {
+    const stamp = new Date().toISOString().slice(11, 23)
+    // inputmode 在事件回调里读（渲染期读 ref 会被 lint 判违规）
+    const mode = proxyRef.current?.getAttribute("inputmode") ?? "-"
+    setKbdDebugLines((prev) => [...prev.slice(-7), `${stamp} [im=${mode}] ${line}`])
+  }, [])
+
+  /**
    * 把「硬件键盘模式」同步进 ref（供 event 回调与更早声明的 effect 读取）。
    *
    * 用 effect 而不是渲染期赋值：渲染期写 ref 会被 lint 判成
@@ -1045,6 +1074,7 @@ export function DictationPractice({
       const target = e.target as HTMLElement | null
       // 设置弹窗里的输入框、文本框等：别人的输入，不拦
       if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return
+      if (kbdDebugOn) pushKbdDebug(`doc keydown key=${JSON.stringify(e.key)} composing=${String(e.isComposing)}`)
       const index = currentEditableIndex()
       if (index < 0) return
       const el = proxyRef.current
@@ -1067,7 +1097,7 @@ export function DictationPractice({
     }
     document.addEventListener("keydown", onKeyDown, true)
     return () => document.removeEventListener("keydown", onKeyDown, true)
-  }, [noFocusTyping, status, currentEditableIndex])
+  }, [noFocusTyping, status, currentEditableIndex, kbdDebugOn, pushKbdDebug])
 
   showChineseRef.current = showChinese
   timerRef.current = timer
@@ -4401,8 +4431,17 @@ export function DictationPractice({
               opacity: 0,
               pointerEvents: "none",
             }}
-            onKeyDown={(e) => handleKeyDown(currentEditableIndex(), e)}
-            onChange={(e) => handleInput(currentEditableIndex(), e)}
+            onKeyDown={(e) => {
+              if (kbdDebugOn) pushKbdDebug(`proxy keydown key=${JSON.stringify(e.key)} code=${e.code} composing=${String(e.nativeEvent.isComposing)} keyCode=${e.nativeEvent.keyCode}`)
+              handleKeyDown(currentEditableIndex(), e)
+            }}
+            onChange={(e) => {
+              if (kbdDebugOn) pushKbdDebug(`proxy input value=${JSON.stringify(e.currentTarget.value)}`)
+              handleInput(currentEditableIndex(), e)
+            }}
+            onCompositionStart={() => { if (kbdDebugOn) pushKbdDebug("proxy compositionstart") }}
+            onCompositionEnd={(e) => { if (kbdDebugOn) pushKbdDebug(`proxy compositionend data=${JSON.stringify(e.nativeEvent.data ?? "")}`) }}
+            onFocus={() => { if (kbdDebugOn) pushKbdDebug("proxy focus") }}
             /*
               软键盘收起（失焦）= 用户又要用物理键盘。
 
@@ -4413,6 +4452,32 @@ export function DictationPractice({
               if (coarsePointer) setSoftKeyboardWanted(false)
             }}
           />
+          {kbdDebugOn ? (
+            <div
+              style={{
+                position: "fixed",
+                left: 8,
+                bottom: 8,
+                zIndex: 9999,
+                maxWidth: "min(92vw, 780px)",
+                maxHeight: "42vh",
+                overflow: "auto",
+                background: "rgba(0,0,0,.86)",
+                color: "#7dffb0",
+                border: "1px solid #2d6b4a",
+                borderRadius: 6,
+                padding: "6px 8px",
+                font: "11px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace",
+                whiteSpace: "pre-wrap",
+                pointerEvents: "auto",
+              }}
+            >
+              <div style={{ color: "#ffd84a", marginBottom: 4 }}>
+                {`slot=${focusedSlot ?? "-"} noFocus=${String(noFocusTyping)} softKb=${String(softKeyboardWanted)} coarse=${String(coarsePointer)}`}
+              </div>
+              {kbdDebugLines.length === 0 ? <div>（等按键…）</div> : kbdDebugLines.map((line, i) => <div key={i}>{line}</div>)}
+            </div>
+          ) : null}
           {/*
             === Layer 2.4: 触屏设备提示（PC 优先）===
 
