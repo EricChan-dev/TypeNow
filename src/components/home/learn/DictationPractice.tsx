@@ -77,7 +77,15 @@ import {
   setSfxEnabled,
   subscribeSfxEnabled,
 } from "@/lib/sfx"
-import { type PracticeMode } from "@/lib/practice-mode"
+import { PRACTICE_MODE_LABELS, type PracticeMode } from "@/lib/practice-mode"
+import { FeedbackModal } from "@/components/home/FeedbackModal"
+// 意见反馈的上下文登记（2026-11 用户要求：反馈自动带上当前练习内容）。
+// 弹窗在壳层、句子在深层子组件，走单例读取而不是 props 穿透 —— 见模块注释。
+import {
+  buildPracticeFeedbackSuffix,
+  getPracticeFeedbackContext,
+  setPracticeFeedbackContext,
+} from "@/components/home/learn/practice-feedback-context"
 import { ModeSwitcher } from "./ModeSwitcher"
 import { FingeringGuide } from "./FingeringGuide"
 import { FingeringPractice } from "./FingeringPractice"
@@ -541,6 +549,10 @@ export function DictationPractice({
   // 模式下拉与切换确认弹窗的状态都随组件移进 `ModeSwitcher` 了，
   // 这里不再持有 `modeMenuOpen` / `pendingMode`。
   const [settingsOpen, setSettingsOpen] = useState(false)
+  /** 意见反馈弹窗（2026-11 用户要求：练习页随时可反馈，自动附带当前练习内容）。 */
+  const [feedbackOpen, setFeedbackOpen] = useState(false)
+  /** 打开弹窗那一刻固化的上下文后缀 —— 之后继续换句不影响已打开的弹窗。 */
+  const [feedbackSuffix, setFeedbackSuffix] = useState("")
   const [showHint, setShowHint] = useState(false)
   /**
    * 底部「已加入错题本」通知。
@@ -1792,6 +1804,23 @@ export function DictationPractice({
       vv.removeEventListener("resize", keepPageStill)
     }
   }, [])
+
+  /**
+   * 意见反馈上下文登记（2026-11 用户要求）：练习页的反馈要带上「当前练到哪」，
+   * 否则用户口头描述问题我们没法复现。课程 / 课时名、模式、当前英文句在这里
+   * 统一写进模块级单例（practice-feedback-context.ts），打开反馈弹窗那一刻取走。
+   * 外壳四种模式共用 —— 在壳层登记一次即全覆盖，深层模式组件无需各自接线。
+   * 依赖用 `sentence?.english`（字符串）而不是 sentence 对象：句对象每句都是
+   * 新引用，只有内容变化才值得重登记。
+   */
+  useEffect(() => {
+    setPracticeFeedbackContext({
+      course: courseTitle || undefined,
+      lesson: lessonTitle || undefined,
+      mode: PRACTICE_MODE_LABELS[mode],
+      sentence: sentence?.english || undefined,
+    })
+  }, [courseTitle, lessonTitle, mode, sentence?.english])
 
   // 这里**故意不写** `lesson_<id>_mode`。
   //
@@ -3622,6 +3651,25 @@ export function DictationPractice({
                   {themeStyle === "dark" ? "深色" : "浅色"}
                 </span>
               </button>
+              {/*
+                意见反馈（2026-11 用户要求）：练习过程中随时能反馈，弹窗自动附带
+                当前的课程 / 课时 / 模式 / 句子 —— 用户不用自己描述「练到哪了」。
+                放在设置左侧，与全屏键同款 header-icon-btn 样式（图标 + 文字标签）。
+                上下文在**点开那一刻**从单例固化进 state：弹窗开着时继续换句，
+                弹窗里带走的仍是用户看到的这句，不会中途漂移。
+              */}
+              <button
+                type="button"
+                className="header-icon-btn"
+                title="意见反馈"
+                onClick={() => {
+                  setFeedbackSuffix(buildPracticeFeedbackSuffix(getPracticeFeedbackContext()))
+                  setFeedbackOpen(true)
+                }}
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /><line x1="12" y1="7" x2="12" y2="13" /><line x1="9" y1="10" x2="15" y2="10" /></svg>
+                <span className="header-icon-btn-label">反馈</span>
+              </button>
               <div className="settings-wrapper">
                 <div
                   className="settings-trigger-btn"
@@ -5280,6 +5328,13 @@ export function DictationPractice({
           </div>
         </div>
       </div>
+      {/* 意见反馈弹窗（2026-11 用户要求）：fixed 蒙层挂在壳层根节点，四种模式都可用；
+          context 为空（上下文尚未登记，如加载失败屏）时按无附带渲染，行为与其它入口一致。 */}
+      <FeedbackModal
+        open={feedbackOpen}
+        onClose={() => setFeedbackOpen(false)}
+        context={feedbackSuffix || undefined}
+      />
     </div>
   )
 }
