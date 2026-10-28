@@ -1,0 +1,183 @@
+/**
+ * 活动格高亮（2026-11，代理输入框改造的配套样式）。
+ *
+ * 背景：练习页原来的「我正在哪一格」完全由 CSS 的 `:focus` 驱动 ——
+ * `practice.css` 里 `.word-input:focus` / `.word-input-wrapper:focus-within`
+ * / `:has(.word-input:focus)` 三族规则负责边框、霓虹角、下划线变色。
+ *
+ * 但 2026-11 为了压住平板物理键盘下的软键盘，可见格子改成了 readOnly 展示层，
+ * 焦点只落在 1px 的 `.word-input-proxy` 上（见 DictationPractice 的 proxyRef
+ * 注释）。可见格子再也不会是 `:focus`，那三族规则全部失效 —— 用户反馈的
+ * 「定位不到输入框了」就是这个：光标在打字，但屏幕上没有任何一格被高亮。
+ *
+ * 这里把「`:focus` 时该长什么样」原样改挂到 `.typing` 上。`.typing` 一直是
+ * 组件里既有的活动格标记（`focusedSlot === i`），改造前只是 DOM 状态、没有样式，
+ * 现在它成了唯一的视觉锚点。
+ *
+ * 为什么单独开文件而不是写进 `practice-ui-tuning.css`：
+ *   · `practice.css` 是 `scripts/extract-practice-css.py` 的生成物，不能手改；
+ *   · `practice-ui-tuning.css` 当时有其他人未提交的改动，往里写会把两份工作
+ *     混进同一个文件。等那边合并后可以把它并进 tuning 层。
+ *
+ * 规则与原 `:focus` 版本逐条对应（深色/浅色 × 盒子/下划线 × 正常/答对/答错），
+ * 只把选择器里的 `:focus` 换成 `.typing`。改 `practice.css` 的焦点样式时记得
+ * 同步这里，否则键盘用户和触屏用户看到的活动格会不一致。
+ */
+
+/* ── 深色 · 盒子输入 ─────────────────────────────────────────────────────── */
+.practice-shell .word-input.typing {
+    border-color: #4a5568;
+    background: rgba(0, 240, 255, 0.08);
+    box-shadow: inset 0 0 15px rgba(0, 0, 0, 0.5);
+}
+
+.practice-shell .word-input-wrapper:has(.word-input.typing)::before,
+.practice-shell .word-input-wrapper:has(.word-input.typing)::after {
+    border-color: var(--neon-cyan);
+    filter: drop-shadow(0 0 4px var(--neon-cyan));
+}
+
+.practice-shell .word-input.correct.typing {
+    background: rgba(0, 255, 157, 0.2);
+    box-shadow: inset 0 0 25px rgba(0, 255, 100, 0.12);
+    color: #00ff9d;
+}
+
+.practice-shell .word-input-wrapper:has(.correct.typing)::before,
+.practice-shell .word-input-wrapper:has(.correct.typing)::after {
+    border-color: var(--neon-green);
+    filter: drop-shadow(0 0 6px var(--neon-green));
+}
+
+.practice-shell .word-input.incorrect.typing {
+    background: rgba(255, 60, 60, 0.22);
+    box-shadow: inset 0 0 25px rgba(255, 0, 0, 0.15), 0 0 12px rgba(255, 60, 60, 0.4);
+    color: #ff4040;
+    border-color: #ff4040;
+}
+
+.practice-shell .word-input-wrapper:has(.incorrect.typing)::before,
+.practice-shell .word-input-wrapper:has(.incorrect.typing)::after {
+    border-color: var(--neon-red);
+    filter: drop-shadow(0 0 6px var(--neon-red));
+}
+
+/* ── 深色 · 下划线输入 ───────────────────────────────────────────────────── */
+.practice-shell .input-style-underline .word-input.typing {
+    border-bottom-color: var(--neon-cyan) !important;
+    box-shadow: none !important;
+    background: transparent !important;
+}
+
+.practice-shell .input-style-underline .word-input.correct.typing {
+    border: 2px solid rgba(0, 255, 157, 0.35) !important;
+    border-bottom: 5px solid #00ff9d !important;
+    border-radius: 6px !important;
+    box-shadow:
+        0 6px 20px -3px rgba(0, 255, 157, 0.5),
+        0 0 30px rgba(0, 255, 157, 0.15),
+        inset 0 0 12px rgba(0, 255, 157, 0.08) !important;
+    background: rgba(0, 255, 157, 0.12) !important;
+    color: #00ff9d;
+}
+
+.practice-shell .input-style-underline .word-input.incorrect.typing {
+    border: 2px solid rgba(255, 64, 64, 0.35) !important;
+    border-bottom: 5px solid #ff4040 !important;
+    border-radius: 6px !important;
+    box-shadow:
+        0 6px 20px -3px rgba(255, 60, 60, 0.5),
+        0 0 30px rgba(255, 60, 60, 0.15),
+        inset 0 0 12px rgba(255, 60, 60, 0.08) !important;
+    background: rgba(255, 60, 60, 0.12) !important;
+    color: #ff4040;
+}
+
+/* ── 浅色 · 盒子输入 ─────────────────────────────────────────────────────── */
+.practice-shell[data-theme="light"] .word-input.typing {
+    background: rgba(100, 140, 200, 0.08);
+    border-color: #cbd5e1 !important;
+    box-shadow: none;
+}
+
+.practice-shell[data-theme="light"] .word-input-wrapper:has(.word-input.typing)::before,
+.practice-shell[data-theme="light"] .word-input-wrapper:has(.word-input.typing)::after {
+    border-color: #0284c7;
+    opacity: 1;
+    filter: drop-shadow(0 0 4px rgba(2, 132, 199, 0.4));
+}
+
+.practice-shell[data-theme="light"] .word-input.correct.typing {
+    background: rgba(34, 197, 94, 0.28) !important;
+    border-color: #15803d !important;
+    color: #0d6e2d !important;
+    box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.2) !important;
+}
+
+.practice-shell[data-theme="light"] .word-input-wrapper:has(.correct.typing)::before,
+.practice-shell[data-theme="light"] .word-input-wrapper:has(.correct.typing)::after {
+    border-color: #16a34a !important;
+    opacity: 1;
+    filter: drop-shadow(0 0 5px rgba(22, 163, 74, 0.5));
+}
+
+.practice-shell[data-theme="light"] .word-input.incorrect.typing {
+    background: rgba(239, 68, 68, 0.25) !important;
+    border-color: #dc2626 !important;
+    color: #b91c1c !important;
+    box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.15) !important;
+}
+
+.practice-shell[data-theme="light"] .word-input-wrapper:has(.incorrect.typing)::before,
+.practice-shell[data-theme="light"] .word-input-wrapper:has(.incorrect.typing)::after {
+    border-color: #dc2626 !important;
+    opacity: 1;
+    filter: drop-shadow(0 0 4px rgba(220, 38, 38, 0.4));
+}
+
+/* ── 浅色 · 下划线输入 ───────────────────────────────────────────────────── */
+.practice-shell[data-theme="light"] .input-style-underline .word-input.typing {
+    border-bottom-color: #0ea5e9 !important;
+    box-shadow: none !important;
+    background: transparent !important;
+}
+
+.practice-shell[data-theme="light"] .input-style-underline .word-input.correct.typing {
+    border: 2px solid rgba(22, 163, 74, 0.3) !important;
+    border-bottom: 5px solid #16a34a !important;
+    border-radius: 6px !important;
+    box-shadow:
+        0 6px 18px -3px rgba(22, 163, 74, 0.4),
+        0 0 24px rgba(22, 163, 74, 0.1),
+        inset 0 0 10px rgba(22, 163, 74, 0.06) !important;
+    background: rgba(22, 163, 74, 0.1) !important;
+}
+
+.practice-shell[data-theme="light"] .input-style-underline .word-input.incorrect.typing {
+    border: 2px solid rgba(220, 38, 38, 0.3) !important;
+    border-bottom: 5px solid #dc2626 !important;
+    border-radius: 6px !important;
+    box-shadow:
+        0 6px 18px -3px rgba(220, 38, 38, 0.4),
+        0 0 24px rgba(220, 38, 38, 0.1),
+        inset 0 0 10px rgba(220, 38, 38, 0.06) !important;
+    background: rgba(220, 38, 38, 0.1) !important;
+}
+
+/**
+ * 插入点：readOnly 的输入框不画光标，光靠边框还不够"我在这一格里"。
+ *
+ * 用 wrapper 的 `::after` 画一个跟随内容的闪烁竖线做不到（伪元素进不去 input 内），
+ * 所以这里退一步：给活动格加一层很轻的呼吸光，视觉上始终有东西在动。
+ * `prefers-reduced-motion` 下关掉，别影响对动效敏感的用户。
+ */
+@media (prefers-reduced-motion: no-preference) {
+    .practice-shell .word-input.typing {
+        animation: practice-active-slot-breathe 1.6s ease-in-out infinite;
+    }
+}
+
+@keyframes practice-active-slot-breathe {
+    0%, 100% { filter: brightness(1); }
+    50% { filter: brightness(1.18); }
+}

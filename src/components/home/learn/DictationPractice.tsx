@@ -711,6 +711,18 @@ export function DictationPractice({
    * 能靠闭包拿到 `i` —— 必须有一个能读到「此刻是第几格」的 ref。
    */
   const focusedSlotRef = useRef<number | null>(null)
+  /**
+   * 「此刻是硬件键盘模式吗」的 ref 版（= 触屏且用户还没要软键盘）。
+   *
+   * 该模式下**不聚焦任何元素**：代理框也不聚焦。有些设备/输入法（iOS 蓝牙键盘、
+   * 部分 Android 中文 IME）只要检测到"有可编辑元素处于焦点、用户开始打字"，
+   * 就会补弹软键盘，`inputmode="none"` 也压不住 —— 用户两次复测都撞在这一条上。
+   * 没有焦点元素就没有输入法会话，这是唯一确定断得干净的做法。
+   *
+   * 按键因此从 `document` 的 keydown 进来，再转派给代理框上的 `handleKeyDown`
+   * （见下方 effect），逐键语义与聚焦时完全一致。
+   */
+  const noFocusTypingRef = useRef(false)
 
   /**
    * === 平板接物理键盘时别弹软键盘 ===
@@ -740,6 +752,20 @@ export function DictationPractice({
   /** 点输入格那一刻先记住序号：inputmode 要等下一次渲染才生效，得再聚焦一次。 */
   const pendingSoftKeyboardRef = useRef<number | null>(null)
   const wordInputMode = resolveWordInputMode({ coarsePointer, softKeyboardWanted })
+  /** 硬件键盘模式：键盘不该出现，连焦点都不给（见 `noFocusTypingRef`）。 */
+  const noFocusTyping = wordInputMode === "none"
+
+  /**
+   * 把「硬件键盘模式」同步进 ref（供 event 回调与更早声明的 effect 读取）。
+   *
+   * 用 effect 而不是渲染期赋值：渲染期写 ref 会被 lint 判成
+   * 「Cannot access refs during render / This value cannot be modified」。
+   * 本 effect 声明在聚焦 effect 之前，react 按声明顺序执行，所以聚焦那一步
+   * 读到的已经是本次渲染的值。
+   */
+  useEffect(() => {
+    noFocusTypingRef.current = noFocusTyping
+  }, [noFocusTyping])
 
   /**
    * `inputmode` 从 none 换成 latin 之后，**浏览器不会主动再弹键盘** ——
@@ -977,6 +1003,55 @@ export function DictationPractice({
   successPlayRef.current = successPlayCount
   loopCountRef.current = loopCount
   confettiRef.current = confetti
+  /**
+   * === 硬件键盘模式：从 document 收键 ===
+   *
+   * 该模式下不聚焦任何元素（原因见 `noFocusTypingRef`），所以 keydown 不会落到
+   * 代理框上，得在 document 上接一层，再把事件**克隆派发**到代理框 —— 这样
+   * 现成的 `handleKeyDown`（追加/退格/空格跳格/回车判题/Tab 分支）原样复用，
+   * 不必为"无焦点"再写一套逐键逻辑。
+   *
+   * 只在这一个模式下挂：桌面端焦点就在代理框上，再挂一层会双触发。
+   */
+  useEffect(() => {
+    if (!noFocusTyping) return
+    if (status !== "input") return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.isComposing || e.key === "Process") return
+      // Esc 是「关弹窗」的通用键：转发进去会被 handleKeyDown 的兜底分支拦掉，
+      // 用户就再也关不掉设置/反馈弹窗了。
+      if (e.key === "Escape") return
+      const target = e.target as HTMLElement | null
+      // 设置弹窗里的输入框、文本框等：别人的输入，不拦
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return
+      const list = slotsRef.current
+      let index = focusedSlotRef.current
+      if (index === null || !list[index] || list[index].readonly) {
+        index = list.findIndex((slot) => !slot.readonly)
+      }
+      if (index < 0) return
+      const el = proxyRef.current
+      if (!el) return
+      focusedSlotRef.current = index
+      const clone = new KeyboardEvent("keydown", {
+        key: e.key,
+        code: e.code,
+        bubbles: true,
+        cancelable: true,
+        ctrlKey: e.ctrlKey,
+        metaKey: e.metaKey,
+        shiftKey: e.shiftKey,
+        altKey: e.altKey,
+      })
+      el.dispatchEvent(clone)
+      // handleKeyDown 里 preventDefault 过的键（空格/方向键/字母…）在这里同步拦掉，
+      // 否则页面会跟着滚动（空格滚动是最明显的那个）。
+      if (clone.defaultPrevented) e.preventDefault()
+    }
+    document.addEventListener("keydown", onKeyDown, true)
+    return () => document.removeEventListener("keydown", onKeyDown, true)
+  }, [noFocusTyping, status])
+
   showChineseRef.current = showChinese
   timerRef.current = timer
   favoriteBusyRef.current = favoriteBusy
@@ -1402,6 +1477,14 @@ export function DictationPractice({
     */
     focusedSlotRef.current = first
     setFocusedSlot(first)
+    /*
+      硬件键盘模式（触屏 + 没要软键盘）：连代理框都不聚焦。
+
+      「不聚焦可见格子」还不够 —— 用户第二次复测时，代理框已经 inputmode=none，
+      敲一个字键盘照样起来。那类输入法认的不是 inputmode，而是「有可编辑元素
+      处于编辑态」。所以这一模式下焦点留空，按键从 document 监听进。
+    */
+    if (noFocusTypingRef.current) return
     const active = document.activeElement
     if (active === el) return
     // preventScroll（2026-11，用户明确要求）：聚焦/软键盘弹出**不许**带着页面滚，
@@ -2047,6 +2130,8 @@ export function DictationPractice({
     // 只移下标 + 把焦点交给代理框（可见格子是 readOnly 展示层，不能聚焦）
     focusedSlotRef.current = i
     setFocusedSlot(i)
+    // 硬件键盘模式：不聚焦（见 noFocusTypingRef 注释），只挪光标
+    if (noFocusTypingRef.current) return
     const el = proxyRef.current
     if (el) {
       if (document.activeElement !== el) el.focus({ preventScroll: true })
@@ -2114,6 +2199,8 @@ export function DictationPractice({
       if (!el) return false
       focusedSlotRef.current = i
       setFocusedSlot(i)
+      // 硬件键盘模式：不聚焦任何元素，只挪光标
+      if (noFocusTypingRef.current) return true
       if (document.activeElement !== el) el.focus({ preventScroll: true })
       el.setSelectionRange(el.value.length, el.value.length)
       return true
