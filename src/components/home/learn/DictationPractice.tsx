@@ -134,7 +134,6 @@ import {
   getDesktopNoticeServerSnapshot,
   getDesktopNoticeSnapshot,
   isTouchPrimaryNow,
-  resolveWordInputMode,
   subscribeCoarsePointer,
   subscribeDesktopNotice,
 } from "@/lib/desktop-only"
@@ -749,11 +748,16 @@ export function DictationPractice({
   )
   /** 用户是否已经（用手指）要过软键盘。点过一次之后本页一律 latin。 */
   const [softKeyboardWanted, setSoftKeyboardWanted] = useState(false)
-  /** 点输入格那一刻先记住序号：inputmode 要等下一次渲染才生效，得再聚焦一次。 */
-  const pendingSoftKeyboardRef = useRef<number | null>(null)
-  const wordInputMode = resolveWordInputMode({ coarsePointer, softKeyboardWanted })
-  /** 硬件键盘模式：键盘不该出现，连焦点都不给（见 `noFocusTypingRef`）。 */
-  const noFocusTyping = wordInputMode === "none"
+  /**
+   * 硬件键盘模式：键盘不该出现，连焦点都不给（见 `noFocusTypingRef`）。
+   *
+   * 这里不再用 `inputmode` 来表达这个状态 —— 代理框恒定 latin，只有**手指点了
+   * 格子**才会聚焦它（聚焦发生在手势里，键盘该出来）。触屏上「不聚焦」本身就是
+   * 不弹键盘的保证，比 inputmode 切换可靠：后者要 blur + 重新 focus 才生效，
+   * 而那次 rAF 聚焦不在用户手势里，iOS 可能直接不给键盘、还顺手把焦点弄丢，
+   * 于是软键盘和物理键盘一起失灵（2026-11 用户复测）。
+   */
+  const noFocusTyping = coarsePointer && !softKeyboardWanted
 
   /**
    * 把「硬件键盘模式」同步进 ref（供 event 回调与更早声明的 effect 读取）。
@@ -768,39 +772,14 @@ export function DictationPractice({
   }, [noFocusTyping])
 
   /**
-   * `inputmode` 从 none 换成 latin 之后，**浏览器不会主动再弹键盘** ——
-   * 键盘是在「聚焦那一刻」按当时的 inputmode 决定的。所以换完必须 blur +
-   * 重新 focus 一次，否则用户点了输入格却什么都不发生。
+   * 进入「软键盘模式」（触屏专用）。
    *
-   * 用 rAF 而不是直接调：React 得先把新属性刷到 DOM 上，下一帧再聚焦才读到
-   * `latin`。
+   * 只翻状态，不碰焦点：聚焦必须由调用方在**手势里同步**做。放在 rAF / effect
+   * 里再聚焦，Android 与 iOS 都可能不给键盘，还会把已经拿到的焦点弄丢 —
+   * 那就是「软键盘没打进去、物理键盘也失灵」。
    */
-  useEffect(() => {
-    if (!softKeyboardWanted) return
-    const index = pendingSoftKeyboardRef.current
-    pendingSoftKeyboardRef.current = null
-    if (index === null) return
-    const el = proxyRef.current
-    if (!el) return
-    focusedSlotRef.current = index
-    el.blur()
-    const raf = window.requestAnimationFrame(() => {
-      el.focus({ preventScroll: true })
-      el.setSelectionRange(el.value.length, el.value.length)
-    })
-    return () => window.cancelAnimationFrame(raf)
-  }, [softKeyboardWanted])
-
-  /**
-   * 手指点输入格：把软键盘叫出来。
-   *
-   * 挂在 `onPointerDown` 而不是 `onClick`：pointerdown 早于浏览器的默认聚焦，
-   * 这样「切成 latin → 重新聚焦」能在同一次手势里完成，键盘才会真的抬起来
-   * （手势过期后 iOS 会拒绝起键盘）。
-   */
-  const requestSoftKeyboard = useCallback((index: number) => {
+  const requestSoftKeyboard = useCallback(() => {
     if (!coarsePointer || softKeyboardWanted) return
-    pendingSoftKeyboardRef.current = index
     setSoftKeyboardWanted(true)
   }, [coarsePointer, softKeyboardWanted])
 
@@ -814,9 +793,22 @@ export function DictationPractice({
    * 手机（触屏）上顺带请求软键盘：点了格子就是想打字。
    */
   const selectSlot = useCallback((index: number, e: React.PointerEvent<HTMLInputElement>) => {
+    /*
+      点格子 = 要打字。**必须在这个手势里同步聚焦**：软键盘只在「用户手势内的
+      focus()」时才被允许弹出，晚一拍（rAF / effect）Android 就不给键盘，
+      而且那时焦点也已经丢了 —— 软键盘、物理键盘一起失灵。
+
+      焦点在代理框（不聚焦可见格子），所以键盘由代理框的 inputmode 决定。
+    */
     e.preventDefault()
     focusedSlotRef.current = index
     setFocusedSlot(index)
+    const proxy = proxyRef.current
+    if (proxy) {
+      proxy.focus({ preventScroll: true })
+      proxy.setSelectionRange(proxy.value.length, proxy.value.length)
+    }
+    kdValueRef.current.delete(index)
     /*
       点了格子 = 用户要用手/软键盘输入。
 
@@ -831,7 +823,7 @@ export function DictationPractice({
       el.focus({ preventScroll: true })
       el.setSelectionRange(el.value.length, el.value.length)
     }
-    requestSoftKeyboard(index)
+    requestSoftKeyboard()
   }, [requestSoftKeyboard])
 
   const slotsRef = useRef<SlotInput[]>([])
@@ -4349,15 +4341,27 @@ export function DictationPractice({
           }}
           onCompositionEnd={(e) => {
             imeComposingRef.current = false
-            // 上屏的是中文 → 说明用的还是中文输入法：清掉刚打进去的内容并提示。
-            if (!CJK_RE.test(e.nativeEvent.data ?? "")) return
-            const el = document.activeElement as HTMLInputElement | null
-            const idx = Number(el?.dataset?.index)
-            if (el && el.classList.contains("word-input") && Number.isFinite(idx)) {
-              el.value = ""
-              setSlotValue(idx, "")
+            kdValueRef.current.clear()
+            const data = e.nativeEvent.data ?? ""
+            const proxy = proxyRef.current
+            const idx = currentEditableIndex()
+            // 上屏的是中文 → 用的还是中文输入法：清掉刚打进去的内容并提示。
+            if (CJK_RE.test(data)) {
+              if (proxy) proxy.value = ""
+              if (idx >= 0) setSlotValue(idx, "")
+              showImeHintOnce()
+              return
             }
-            showImeHintOnce()
+            /*
+              Android 的输入法（Gboard / 搜狗 / 百度）**即使英文键盘也走组合输入**：
+              组词期间 `handleInput` 因为 `imeComposingRef` 直接 return，只在
+              compositionend 这一刻才有结果。这里把上屏的拉丁文本写进当前格，
+              否则就是用户看到的「软键盘打不进去」。
+            */
+            if (idx < 0) return
+            const cleaned = (proxy?.value ?? data).replace(/\s+/g, "")
+            setSlotValue(idx, cleaned)
+            sfxTyping()
           }}
         >
           {/*
@@ -4379,7 +4383,7 @@ export function DictationPractice({
             aria-label="打字输入"
             type="text"
             lang="en"
-            inputMode={wordInputMode as unknown as "text"}
+            inputMode={"latin" as unknown as "text"}
             autoComplete="off"
             autoCorrect="off"
             autoCapitalize="off"
@@ -4399,6 +4403,15 @@ export function DictationPractice({
             }}
             onKeyDown={(e) => handleKeyDown(currentEditableIndex(), e)}
             onChange={(e) => handleInput(currentEditableIndex(), e)}
+            /*
+              软键盘收起（失焦）= 用户又要用物理键盘。
+
+              不退回「无焦点模式」的话，document 监听会因为 softKeyboardWanted=true
+              一直不挂回来，而焦点又已经没了 —— 「软键盘收起后物理键盘也打不进」。
+            */
+            onBlur={() => {
+              if (coarsePointer) setSoftKeyboardWanted(false)
+            }}
           />
           {/*
             === Layer 2.4: 触屏设备提示（PC 优先）===
