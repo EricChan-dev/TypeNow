@@ -691,6 +691,26 @@ export function DictationPractice({
   /** `.cyber-main`（内容滚动容器）——换句时要把滚动位置归零，见下方 effect。 */
   const mainRef = useRef<HTMLElement | null>(null)
   const inputsRef = useRef<Array<HTMLInputElement | null>>([])
+  /**
+   * 隐藏的「打字代理输入框」—— 全页唯一会被聚焦的输入元素。
+   *
+   * 2026-11 用户第二次反馈后的重构（对齐哇学社）：把「按键来源」和「文字展示」
+   * 拆开。可见的逐词格子改成 `readOnly` + `tabIndex={-1}`（纯展示、点不出来），
+   * 焦点永远在这么一个 1×1、`inputmode="none"` 的代理框上。
+   *
+   * 这样系统里**没有任何可见可编辑元素处于编辑态**，输入法就没有理由抬软键盘
+   * ——只改 `inputmode` 压不住「有框在编辑 + 用户开始打字」这种补弹。
+   *
+   * 手指点格子时把它切成 `latin` 并聚焦，软键盘才出来（手机路径）。
+   */
+  const proxyRef = useRef<HTMLInputElement | null>(null)
+  /**
+   * 当前光标所在的槽位下标（`focusedSlot` 的 ref 版）。
+   *
+   * 代理框上的 `onKeyDown` / `onChange` 是**单实例**的，不像原来每个格子各挂一份
+   * 能靠闭包拿到 `i` —— 必须有一个能读到「此刻是第几格」的 ref。
+   */
+  const focusedSlotRef = useRef<number | null>(null)
 
   /**
    * === 平板接物理键盘时别弹软键盘 ===
@@ -734,8 +754,9 @@ export function DictationPractice({
     const index = pendingSoftKeyboardRef.current
     pendingSoftKeyboardRef.current = null
     if (index === null) return
-    const el = inputsRef.current[index]
+    const el = proxyRef.current
     if (!el) return
+    focusedSlotRef.current = index
     el.blur()
     const raf = window.requestAnimationFrame(() => {
       el.focus({ preventScroll: true })
@@ -756,6 +777,27 @@ export function DictationPractice({
     pendingSoftKeyboardRef.current = index
     setSoftKeyboardWanted(true)
   }, [coarsePointer, softKeyboardWanted])
+
+  /**
+   * 点某一格：把「光标」移过去，并把焦点交给代理框。
+   *
+   * `preventDefault()` 是必须的 —— 可见格子虽然 `readOnly`，仍然是可聚焦的
+   * `<input>`，不拦的话浏览器会先把焦点给它，iOS/Android 就又有机会抬键盘。
+   * 拦住之后焦点只会落在代理框上，键盘弹不弹只由 `inputMode` 决定。
+   *
+   * 手机（触屏）上顺带请求软键盘：点了格子就是想打字。
+   */
+  const selectSlot = useCallback((index: number, e: React.PointerEvent<HTMLInputElement>) => {
+    e.preventDefault()
+    focusedSlotRef.current = index
+    setFocusedSlot(index)
+    const el = proxyRef.current
+    if (el) {
+      el.focus({ preventScroll: true })
+      el.setSelectionRange(el.value.length, el.value.length)
+    }
+    requestSoftKeyboard(index)
+  }, [requestSoftKeyboard])
 
   const slotsRef = useRef<SlotInput[]>([])
   /**
@@ -1348,12 +1390,20 @@ export function DictationPractice({
       }
       return
     }
-    const el = inputsRef.current[first]
+    const el = proxyRef.current
     if (!el) return
     focusedKeyRef.current = key
+    /*
+      光标落到第一个可输入槽：只移「我们的下标」，再把焦点给代理框。
+
+      可见格子现在是 readOnly 的展示层（见 `proxyRef` 注释），所以这里不再
+      聚焦格子 —— 一聚焦可见输入框，iOS/Android 就有理由重新抬软键盘
+      （用户第二次反馈的「打一个字键盘又起来」就是这么来的）。
+    */
+    focusedSlotRef.current = first
+    setFocusedSlot(first)
     const active = document.activeElement
-    const alreadyHere = active instanceof HTMLInputElement && active.classList.contains("word-input")
-    if (alreadyHere) return
+    if (active === el) return
     // preventScroll（2026-11，用户明确要求）：聚焦/软键盘弹出**不许**带着页面滚，
     // 被键盘挡住是明示可接受的 —— 旧版这里聚焦后先「拉回顶部再往下滚露出输入格」，
     // 两段滚动叠在一起，看起来就是页面自己在动。现在一律不让浏览器滚。
@@ -1843,15 +1893,15 @@ export function DictationPractice({
     wasPausedRef.current = paused
     if (!wasPaused || paused) return
     if (status !== "input" || !sentenceId) return
-    const active = document.activeElement
-    if (active instanceof HTMLInputElement && active.classList.contains("word-input")) return
     const preferred =
       focusedSlot !== null && slots[focusedSlot] && !slots[focusedSlot].readonly
         ? focusedSlot
         : slots.findIndex((slot) => !slot.readonly)
     if (preferred < 0) return
-    const el = inputsRef.current[preferred]
+    // 恢复后把焦点还给代理框（可见格子是展示层，聚焦它会把软键盘又抬起来）
+    const el = proxyRef.current
     if (!el) return
+    focusedSlotRef.current = preferred
     el.focus({ preventScroll: true })
     el.setSelectionRange(el.value.length, el.value.length)
     setFocusedSlot(preferred)
@@ -1994,8 +2044,14 @@ export function DictationPractice({
       while (i >= 0 && list[i].readonly) i -= 1
       if (i < 0) return
     }
-    const el = inputsRef.current[i]
-    if (el) { el.focus({ preventScroll: true }); el.setSelectionRange(el.value.length, el.value.length) }
+    // 只移下标 + 把焦点交给代理框（可见格子是 readOnly 展示层，不能聚焦）
+    focusedSlotRef.current = i
+    setFocusedSlot(i)
+    const el = proxyRef.current
+    if (el) {
+      if (document.activeElement !== el) el.focus({ preventScroll: true })
+      el.setSelectionRange(el.value.length, el.value.length)
+    }
   }, [])
 
   /**
@@ -2052,32 +2108,40 @@ export function DictationPractice({
    */
   const focusNearestEditable = useCallback((from: number, dir: 1 | -1 = 1): boolean => {
     const list = slotsRef.current
-    for (let i = from + dir; i >= 0 && i < list.length; i += dir) {
-      if (list[i]?.readonly) continue
-      const el = inputsRef.current[i]
+    /** 只移下标并把焦点交给代理框：可见格子是 readOnly 展示层，不能聚焦。 */
+    const moveTo = (i: number): boolean => {
+      const el = proxyRef.current
       if (!el) return false
-      el.focus({ preventScroll: true })
+      focusedSlotRef.current = i
+      setFocusedSlot(i)
+      if (document.activeElement !== el) el.focus({ preventScroll: true })
       el.setSelectionRange(el.value.length, el.value.length)
       return true
+    }
+    for (let i = from + dir; i >= 0 && i < list.length; i += dir) {
+      if (list[i]?.readonly) continue
+      return moveTo(i)
     }
     if (dir === -1) return false
     for (let i = from - 1; i >= 0; i--) {
       if (list[i]?.readonly) continue
-      const el = inputsRef.current[i]
-      if (!el) return false
-      el.focus({ preventScroll: true })
-      el.setSelectionRange(el.value.length, el.value.length)
-      return true
+      return moveTo(i)
     }
     return false
   }, [])
 
   const handleKeyDown = useCallback(
     (index: number, e: React.KeyboardEvent<HTMLInputElement>) => {
-      const el = e.currentTarget
       const list = slotsRef.current
       const slot = list[index]
       if (!slot) return
+      /*
+        取值一律走 `slot.value`（state），不读 `e.currentTarget.value`。
+
+        2026-11 的代理框改造后，事件来源是那个 1×1 隐藏框，它的 value 只是
+        「当前格的镜像」；读 state 才是干净的单一事实源（可见格子本来就是受控
+        的，两者在改造前等价）。
+      */
       if (slot.readonly) {
         /*
           焦点落在只读槽（人名/数字这类预设词）上时，**不能什么都不做**。
@@ -2114,7 +2178,7 @@ export function DictationPractice({
         !e.metaKey
       ) {
         e.preventDefault()
-        const next = el.value + e.key
+        const next = slot.value + e.key
         kdValueRef.current.set(index, next)
         setSlotValue(index, next)
         sfxTyping()
@@ -2139,8 +2203,8 @@ export function DictationPractice({
             return n
           })
         }
-        if (el.value.length > 0) {
-          const next = el.value.slice(0, -1)
+        if (slot.value.length > 0) {
+          const next = slot.value.slice(0, -1)
           kdValueRef.current.set(index, next)
           setSlotValue(index, next)
           sfxTyping()
@@ -2207,13 +2271,14 @@ export function DictationPractice({
 
       /*
         Tab：整句练习里**保持原生行为**（跳到下一个可聚焦元素），拆句重组里
- 原逻辑把它并入「跳下一格」（把
-        `' ' || 'ArrowRight' || 'Tab'` 一起判的）。
-        哪个分支渲染了这个 input 从 id 就能看出来 —— `fragment-word-N` 是拆句重组，
-        `word-N` 是整句。用 DOM 判据免掉了第二个「同步镜像」ref。
+        并入「跳下一格」（原逻辑把 `' ' || 'ArrowRight' || 'Tab'` 一起判）。
+
+        判据从 DOM id 换成了 `inFragmentRef`：代理框改造后所有按键都来自同一个
+        隐藏框，`el.id` 不再能区分「哪个渲染位」（原判据是 `fragment-word-N` /
+        `word-N` 前缀）。`inFragmentRef` 由渲染期同步写入，与 id 前缀同源。
       */
       if (e.key === "Tab") {
-        if (el.id.startsWith("fragment-word-")) {
+        if (inFragmentRef.current) {
           e.preventDefault()
           sfxTyping()
           focusSlot(index, 1)
@@ -2399,7 +2464,10 @@ export function DictationPractice({
         // 置为 `result-message error show`（听写模式文案为空，靠 CSS 着色）。
         setResultMessage("error")
         if (firstWrongIndex >= 0) {
-          const el = inputsRef.current[firstWrongIndex]
+          // 答错回到第一处错格：只移下标，焦点仍留在代理框
+          focusedSlotRef.current = firstWrongIndex
+          setFocusedSlot(firstWrongIndex)
+          const el = proxyRef.current
           if (el) { el.focus({ preventScroll: true }); el.setSelectionRange(el.value.length, el.value.length) }
         }
       }
@@ -2474,7 +2542,10 @@ export function DictationPractice({
         sfxError()
         setFragmentResult("error")
         if (firstWrongIndex >= 0) {
-          const el = inputsRef.current[firstWrongIndex]
+          // 答错回到第一处错格：只移下标，焦点仍留在代理框
+          focusedSlotRef.current = firstWrongIndex
+          setFocusedSlot(firstWrongIndex)
+          const el = proxyRef.current
           if (el) { el.focus({ preventScroll: true }); el.setSelectionRange(el.value.length, el.value.length) }
         }
       }
@@ -4160,6 +4231,46 @@ export function DictationPractice({
           }}
         >
           {/*
+            === 打字代理输入框（全页唯一聚焦的输入元素）===
+
+            对齐哇学社的做法：可见的逐词格子是 readOnly 展示层，真正的按键从
+            这个 1×1、`inputmode="none"` 的隐藏框进。系统里没有「正在编辑的
+            可见输入框」，输入法就不会在开始打字时补弹软键盘。
+
+            · `value` 镜像当前格：软键盘/输入法走 onChange 时 `handleInput`
+              读到的就是这一格应有的文本（与改造前读可见格子等价）；
+            · `tabIndex={-1}`：不进 Tab 序，只由代码聚焦；
+            · `inputMode` 随 `softKeyboardWanted` 切：手机点格子后变 latin，
+              键盘才出来。
+          */}
+          <input
+            ref={proxyRef}
+            className="word-input-proxy"
+            aria-label="打字输入"
+            type="text"
+            lang="en"
+            inputMode={wordInputMode as unknown as "text"}
+            autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="off"
+            spellCheck={false}
+            tabIndex={-1}
+            value={focusedSlot !== null ? (slots[focusedSlot]?.value ?? "") : ""}
+            style={{
+              position: "fixed",
+              left: 0,
+              bottom: 0,
+              width: 1,
+              height: 1,
+              padding: 0,
+              border: 0,
+              opacity: 0,
+              pointerEvents: "none",
+            }}
+            onKeyDown={(e) => handleKeyDown(focusedSlotRef.current ?? 0, e)}
+            onChange={(e) => handleInput(focusedSlotRef.current ?? 0, e)}
+          />
+          {/*
             === Layer 2.4: 触屏设备提示（PC 优先）===
 
  位置放在 `main` 的第一子节点而不是 `header` 里：顶栏是
@@ -4439,26 +4550,12 @@ export function DictationPractice({
                             spellCheck={false}
                             lang="en"
                             enterKeyHint="done"
-                            inputMode={wordInputMode as unknown as "text"}
-                            readOnly={slot.readonly}
+                            inputMode="none"
+                            readOnly
+                            tabIndex={-1}
                             value={slot.value}
                             style={{ width: `${slotWidths[i] ?? baseWidths[i] ?? 80}px` }}
-                            onPointerDown={() => requestSoftKeyboard(i)}
-                            onChange={(e) => handleInput(i, e)}
-                            onKeyDown={(e) => handleKeyDown(i, e)}
-                            onFocus={(e) => {
-                              setFocusedSlot(i)
-                              const w = dynamicInputWidth(
-                                e.currentTarget.value,
-                                baseWidths[i] ?? 80,
-                                token,
-                                true,
-                              )
-                              e.currentTarget.style.width = `${w}px`
-                            }}
-                            onBlur={() => {
-                              setFocusedSlot((cur) => (cur === i ? null : cur))
-                            }}
+                            onPointerDown={(e) => selectSlot(i, e)}
                           />
                           {/*
  拆句重组**没有**单词发音按钮 ——
@@ -4550,29 +4647,12 @@ export function DictationPractice({
                          * 「Invalid DOM property `inputmode`. Did you mean `inputMode`?」。
                          * 两者输出的 DOM 属性都是 `inputmode="latin"`。
                          */
-                        inputMode={wordInputMode as unknown as "text"}
-                        readOnly={slot.readonly}
+                        inputMode="none"
+                        readOnly
+                        tabIndex={-1}
                         value={slot.value}
                         style={{ width: `${slotWidths[i] ?? baseWidths[i] ?? 100}px` }}
-                        onPointerDown={() => requestSoftKeyboard(i)}
-                        onChange={(e) => handleInput(i, e)}
-                        onKeyDown={(e) => handleKeyDown(i, e)}
-                        onFocus={(e) => {
- // focus 时打 `typing`
-                          setFocusedSlot(i)
-                          // 聚焦时按当前值重算一次宽度（个性化变更后可能不准了）
-                          const w = dynamicInputWidth(
-                            e.currentTarget.value,
-                            baseWidths[i] ?? 100,
-                            token,
-                            window.innerWidth <= 1024,
-                          )
-                          e.currentTarget.style.width = `${w}px`
-                        }}
-                        onBlur={() => {
- // blur 时摘掉 `typing`
-                          setFocusedSlot((cur) => (cur === i ? null : cur))
-                        }}
+                        onPointerDown={(e) => selectSlot(i, e)}
                       />
                       <button
                         type="button"

@@ -47,7 +47,14 @@ describe("练习页：进入时自动聚焦第一个输入格", () => {
   it("聚焦前跳过只读槽，且只在输入态聚焦", () => {
     expect(code).toMatch(/status !== "input" \|\| !sentenceId/)
     expect(code).toMatch(/findIndex\(\(slot\) => !slot\.readonly\)/)
-    expect(code).toMatch(/inputsRef\.current\[first\]/)
+    /*
+      2026-11 代理框改造后，焦点不再给可见格子（`inputsRef.current[first]`），
+      而是给那个 1×1 隐藏框（`proxyRef.current`），并把「第几格」写进
+      `focusedSlotRef` / `focusedSlot`。断言的意图不变：**跳到第一个可输入槽**。
+    */
+    expect(code).toMatch(/const el = proxyRef\.current/)
+    expect(code).toMatch(/focusedSlotRef\.current = first/)
+    expect(code).toMatch(/setFocusedSlot\(first\)/)
   })
 })
 
