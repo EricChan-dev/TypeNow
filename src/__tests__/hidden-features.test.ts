@@ -122,19 +122,35 @@ describe("侧边栏排布（2026-10-26 收起笔记本与排行榜后：5 组，
     }
   })
 
-  it("④ 查与记组：先查（词 / 知识库）再存（单词本）；音标 / 16 时态 / 笔记本不设导航入口", () => {
+  it("④ 查与记组：先查（词 / 知识库）再存（单词本）；16 时态 / 笔记本不设导航入口", () => {
     // 2026-10-21 用户要求：音标与 16 时态只从知识库进（知识库 phonetics/tenses
     // 频道本来就是跳转）；2026-10-26：笔记本同批收起。三者路由都保留，
     // 直接访问 URL 仍可用（见 nav-groups.ts 顶部说明）。
+    // 2026-11：音标已恢复导航入口，但落在 ② 课程组、改名叫「趣学音标」，
+    // 不在本组 —— 本组键序仍是这三项，别动。
     const lookup = NAV_GROUPS.find((g) => g.some((i) => i.key === "/home/dictionary"))
     expect(lookup?.map((i) => i.key)).toEqual([
       "/home/dictionary",
       "/home/knowledge",
       "/home/wordbook",
     ])
-    expect(items.map((i) => i.key)).not.toContain("/home/phonetics")
     expect(items.map((i) => i.key)).not.toContain("/home/tenses")
     expect(items.map((i) => i.key)).not.toContain("/home/notes")
+  })
+
+  it("② 课程组：我的课程 / 课程广场 / 单词仓库 / 教材同步 / 趣学音标", () => {
+    // 2026-11 用户要求：音标以「趣学音标」和这四个并列，归在"学什么 / 去哪找"。
+    // 排最后：不打断前四项既有的浏览顺序。
+    const course = NAV_GROUPS.find((g) => g.some((i) => i.key === "/home/courses"))
+    expect(course?.map((i) => i.key)).toEqual([
+      "/home/courses",
+      "/home/store",
+      "/home/vocab",
+      "/home/textbook",
+      "/home/phonetics",
+    ])
+    // 导航标签是可改文案，但页面标题与它必须一致（侧边栏点进去不能对不上）
+    expect(course?.find((i) => i.key === "/home/phonetics")?.label).toBe("趣学音标")
   })
 
   it("首页单独成组且排第一（每天的第一落点）", () => {

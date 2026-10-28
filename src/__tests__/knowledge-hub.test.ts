@@ -225,10 +225,12 @@ describe("生成脚本只产草稿", () => {
 })
 
 describe("导航与迁移", () => {
-  it("知识库在④ 查与记组；音标 / 16 时态不设导航入口（只从知识库频道进）", () => {
+  it("知识库在④ 查与记组；16 时态不设导航入口（只从知识库频道进）", () => {
     const items = NAV_GROUPS.flat().map((i) => i.key)
     expect(items).toContain("/home/knowledge")
-    expect(items).not.toContain("/home/phonetics")
+    // 2026-11：音标恢复导航入口（② 课程组「趣学音标」），但知识库的 phonetics
+    // 频道仍跳同一页，两个入口并存。16 时态仍只从知识库进。
+    expect(items).toContain("/home/phonetics")
     expect(items).not.toContain("/home/tenses")
   })
 

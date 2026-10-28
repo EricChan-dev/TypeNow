@@ -2,7 +2,7 @@ import {
   LayoutDashboard, BookOpen, ShoppingBag, GraduationCap,
   BookText, BookMarked, BookA, Search,
   Crown, TrendingUp, UserPlus,
-  ListChecks, Library,
+  ListChecks, Library, AudioLines,
 } from "lucide-react"
 
 /**
@@ -91,6 +91,22 @@ import {
  * 卡片），只把初始分类钉在 vocabulary/school_vocab，标签仍可自由切换
  * （见 src/app/home/vocab/page.tsx）。放②课程组（"去哪找"的货架之一），
  * 不放④查与记 —— 那组的键序被 hidden-features.test.ts 钉死，别动。
+ *
+ * ── 2026-11：音标以「趣学音标」回到导航（② 课程组）──────────────────────
+ *
+ * 2026-10-21 曾把 `/home/phonetics` 从侧边栏摘掉、只留知识库跳转（理由见上面
+ * 那一段）。现在恢复，且换了位置和名字：
+ *
+ *   · 位置从「④ 查与记」挪到「② 课程」—— 用户要求它和「我的课程 / 课程广场 /
+ *     单词仓库 / 教材同步」并列。语义上也更准：音标是认词的前置能力，属于
+ *     "学什么"，不属于"查什么"。
+ *   · 组内排最后：它是这一组的"新形态"，不打断前四项既有的浏览顺序。
+ *   · 名字改「趣学音标」：产品要把它做成可练可测的形态（见
+ *     docs/phonetics-completion-plan-2026-11.md），不只是符号表。
+ *   · 图标 AudioLines 从顶部 import 恢复（摘除时被一起移除了）。
+ *
+ * ⚠️ 与知识库的关系不变：`/home/knowledge` 的 phonetics 频道**仍**跳转到同一页
+ * （见 knowledge/[channel]/page.tsx），两个入口并存，不冲突。
  */
 
 export interface NavItem {
@@ -111,6 +127,13 @@ export const NAV_GROUPS: NavItem[][] = [
     { key: "/home/store", label: "课程广场", icon: ShoppingBag },
     { key: "/home/vocab", label: "单词仓库", icon: BookA },
     { key: "/home/textbook", label: "教材同步", icon: GraduationCap },
+    // 2026-11：音标以「趣学音标」回到导航，落在这一组（"学什么 / 去哪找"）。
+    // 与 2026-10-21「只从知识库进」并不矛盾 —— 那次摘的是"工具型入口不该占
+    // 侧边栏"，这次是产品结构变了：音标要做成可练可测的课程形态，它和
+    // 课程 / 广场 / 词库 / 教材同步并列才说得通（音标是认词的前置）。
+    // 名字用「趣学音标」而非「音标」：对 K12 宝妈，「音标」是学科词、
+    // 「趣学」是体验承诺。
+    { key: "/home/phonetics", label: "趣学音标", icon: AudioLines },
   ],
 
   // ③ 练习：今天做什么、错的怎么补（「指法跟打」仍隐藏，见文件顶部的说明）
