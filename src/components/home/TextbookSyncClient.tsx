@@ -167,6 +167,12 @@ export function TextbookSyncClient() {
           pageSize: String(TEXTBOOK_PAGE_SIZE),
           sortMode: "most_used",
         })
+        // 教材同步的范围 = category_key='school_sync'，必须显式带上：
+        //   · textbook-facets 接口只统计 school_sync（见该路由的 where 条件），
+        //     漏掉本参数时 /api/courses/list 会退回「全部已发布课程」，
+        //     于是标签上的数字与列表对不上、页面上出现课程广场的全部课程
+        //     （2026-10-27 线上反馈「教材同步里所有课程都在」）。
+        params.set("categoryKey", "school_sync")
         if (filters.gradeCode) {
           // 未分级走 stage 参数（list 路由识别后转 isNull(subCategoryKey)），
           // 具体年级直接用 subCategoryKey。
