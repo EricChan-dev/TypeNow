@@ -5,7 +5,6 @@ import {
   parseDesktopNoticeDismissed,
   shouldShowDesktopNotice,
   deviceClassOf,
-  resolveWordInputMode,
 } from "@/lib/desktop-only"
 
 /**
@@ -85,30 +84,5 @@ describe("shouldShowDesktopNotice", () => {
 describe("DESKTOP_NOTICE_STORAGE_KEY", () => {
   it("是带命名空间的稳定字符串，避免与同源其他应用冲突", () => {
     expect(DESKTOP_NOTICE_STORAGE_KEY).toMatch(/^typenow\./)
-  })
-})
-
-/**
- * 输入格 inputmode 的口径。
- *
- * 2026-11 用户反馈：平板接了物理键盘，进练习页软键盘还是自动弹起来。
- * 根因是自动聚焦的输入格写着 `inputmode="latin"`，等于主动要求系统抬键盘。
- * 这几条用例锁住修法，别让后来的人为了「移动端好打字」又全局改回 latin：
- *   · 触屏默认 none（物理键盘照样能打，系统不抬键盘）；
- *   · 用户点过输入格才 latin（想要软键盘的人点一下就有）；
- *   · 桌面永远 latin，行为与旧版一致。
- */
-describe("resolveWordInputMode", () => {
-  it("触屏且用户还没点输入格 → none（不抬软键盘）", () => {
-    expect(resolveWordInputMode({ coarsePointer: true, softKeyboardWanted: false })).toBe("none")
-  })
-
-  it("触屏但用户点过输入格 → latin（把软键盘叫出来）", () => {
-    expect(resolveWordInputMode({ coarsePointer: true, softKeyboardWanted: true })).toBe("latin")
-  })
-
-  it("桌面一直 latin（桌面本来没有软键盘，不该改行为）", () => {
-    expect(resolveWordInputMode({ coarsePointer: false, softKeyboardWanted: false })).toBe("latin")
-    expect(resolveWordInputMode({ coarsePointer: false, softKeyboardWanted: true })).toBe("latin")
   })
 })

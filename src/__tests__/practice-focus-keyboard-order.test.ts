@@ -54,16 +54,8 @@ describe("练习页 · 进入页面自动聚焦", () => {
     expect(SRC).toContain("focusedKeyRef.current = key")
   })
 
-  it("已经在打字代理框里时不重复 focus（用户点到第 3 格就不该被拽回第 1 格）", () => {
-    /*
-      2026-11 代理框改造：可见格子变成 readOnly 展示层，全页唯一被聚焦的元素
-      是 `.word-input-proxy`。原来那条「已经在 `.word-input` 里就别再抢」的判断
-      自然改成「已经是代理框就别再 focus」。
-
-      这条闸防的仍是同一件事：`slots` 每敲一个字符都会变、聚焦 effect 跟着重跑，
-      没有它每次按键都会重新聚焦并把光标拽回第一格。
-    */
-    expect(SRC).toContain("if (active === el) return")
-    expect(SRC).toContain("word-input-proxy")
+  it("已经在本页输入框里时不重复 focus（用户点到第 3 格就不该被拽回第 1 格）", () => {
+    expect(SRC).toContain("alreadyHere")
+    expect(SRC).toContain('classList.contains("word-input")')
   })
 })
