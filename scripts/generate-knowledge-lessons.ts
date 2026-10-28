@@ -109,7 +109,7 @@ interface Draft {
   sections: KnowledgeSection[]
 }
 
-async function generate(channelKey: string, index: number): Promise<Draft> {
+async function generate(channelKey: string, index: number, existingTitles: string[]): Promise<Draft> {
   const channel = findChannel(channelKey)!
   const brief = CHANNEL_BRIEF[channelKey] ?? ""
   const raw = await chat(
@@ -119,7 +119,10 @@ async function generate(channelKey: string, index: number): Promise<Draft> {
         role: "user",
         content: `频道：${channel.name}（${channel.enTitle}）
 本频道选题范围：${brief}
-这是第 ${index + 1} 篇，请换一个和常见篇目不同的角度，避免重复。直接输出 JSON。`,
+这是第 ${index + 1} 篇，请换一个和常见篇目不同的角度，避免重复。直接输出 JSON。
+
+本频道已有篇目（选题必须完全避开这些主题，不许写同一主题换皮文章）：
+${existingTitles.map((t) => `· ${t}`).join("\n")}`,
       },
     ],
     { temperature: 0.8, maxTokens: 2600 }
@@ -189,10 +192,11 @@ async function main() {
 
   for (const channel of targets) {
     const existing = await db
-      .select({ slug: knowledgeLessons.slug })
+      .select({ slug: knowledgeLessons.slug, title: knowledgeLessons.title })
       .from(knowledgeLessons)
       .where(eq(knowledgeLessons.channelKey, channel.key))
     const existingSlugs = new Set(existing.map((r) => r.slug))
+    const existingTitles = existing.map((r) => r.title)
     console.log(`── ${channel.name}（${channel.key}）现有 ${existingSlugs.size} 篇`)
 
     if (!APPLY) {
@@ -207,7 +211,7 @@ async function main() {
       CONC,
       async (i) => {
         try {
-          return { ok: true as const, draft: await generate(channel.key, i) }
+          return { ok: true as const, draft: await generate(channel.key, i, existingTitles) }
         } catch (err) {
           const msg = err instanceof Error ? err.message : String(err)
           console.log(`   ✗ 第 ${i + 1} 次生成失败：${msg}`)
