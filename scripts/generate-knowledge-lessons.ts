@@ -3,7 +3,7 @@
  * 知识库文章批量生成（四个落库频道：核心语法 / 词汇宝典 / 常用句型 / 日常英文）。
  *
  * 用法：
- *   npm run kb:generate                                # 干跑：四个频道各出 12 篇的选题，不调 LLM 不写库
+ *   npm run kb:generate                                # 干跑：连库查已有篇目，打印将新增几篇，不调 LLM 不写库
  *   npm run kb:generate -- --channel=grammar           # 只跑一个频道
  *   npm run kb:generate -- --channel=daily --count=3 --apply   # 真跑 3 篇（小批冒烟）
  *   npm run kb:generate -- --apply --channel=grammar --count=12
@@ -109,7 +109,62 @@ interface Draft {
   sections: KnowledgeSection[]
 }
 
-async function generate(channelKey: string, index: number, existingTitles: string[]): Promise<Draft> {
+/** 两阶段生成的第一阶段产物：先规划互不重叠的选题，再逐题写正文。 */
+interface TopicPlan {
+  title: string
+  slug: string
+  angle: string
+}
+
+const TOPIC_SYSTEM = `你是英语教学编辑的选题策划。输出**严格**的 JSON 对象（不要代码围栏、不要任何解释文字）：
+{"topics":[{"title":"中文标题（不超过 30 字）","slug":"lowercase-english-slug","angle":"这篇切入的具体角度，一句话不超过 40 字"}]}
+
+硬性要求：
+- 每个选题与「已有篇目」主题完全不同：不仅标题不同，核心知识点也不能重叠（不许同主题换皮）。
+- 选题之间也互不重叠；角度要具体到「看完能解决一个什么问题」。
+- slug 只能用 a-z0-9-，全库唯一，长度不超过 60。`
+
+/** 第一阶段：为频道规划 count+3 个互不重叠的新选题（多 3 个备选，正文失败时替补）。 */
+async function planTopics(channelKey: string, count: number, existingTitles: string[]): Promise<TopicPlan[]> {
+  const channel = findChannel(channelKey)!
+  const brief = CHANNEL_BRIEF[channelKey] ?? ""
+  const raw = await chat(
+    [
+      { role: "system", content: TOPIC_SYSTEM },
+      {
+        role: "user",
+        content: `频道：${channel.name}（${channel.enTitle}）
+选题范围：${brief}
+请策划 ${count + 3} 个互不重叠的新选题（多给 3 个备选）。
+
+本频道已有篇目（新选题必须完全避开这些主题，不许同主题换皮）：
+${existingTitles.map((t) => `· ${t}`).join("\n")}
+
+直接输出 JSON。`,
+      },
+    ],
+    { temperature: 0.9, maxTokens: 1800 }
+  )
+
+  const parsed = extractJsonObject(raw) as { topics?: unknown }
+  if (!parsed || !Array.isArray(parsed.topics)) throw new Error("选题规划未返回 topics 数组")
+
+  const seen = new Set<string>()
+  const plans: TopicPlan[] = []
+  for (const item of parsed.topics) {
+    const t = item as Partial<TopicPlan>
+    const title = String(t.title ?? "").trim()
+    const angle = String(t.angle ?? "").trim()
+    const slug = normalizeSlug(String(t.slug ?? "")) || normalizeSlug(title)
+    if (!title || !slug || seen.has(slug)) continue
+    seen.add(slug)
+    plans.push({ title: title.slice(0, 255), slug, angle })
+  }
+  if (plans.length < count) throw new Error(`选题规划只给出 ${plans.length} 个可用选题（需 ${count}）`)
+  return plans
+}
+
+async function generate(channelKey: string, index: number, existingTitles: string[], topic: TopicPlan): Promise<Draft> {
   const channel = findChannel(channelKey)!
   const brief = CHANNEL_BRIEF[channelKey] ?? ""
   const raw = await chat(
@@ -119,9 +174,12 @@ async function generate(channelKey: string, index: number, existingTitles: strin
         role: "user",
         content: `频道：${channel.name}（${channel.enTitle}）
 本频道选题范围：${brief}
-这是第 ${index + 1} 篇，请换一个和常见篇目不同的角度，避免重复。直接输出 JSON。
+本篇选题已定：${topic.title}（slug：${topic.slug}）
+切入角度：${topic.angle}
 
-本频道已有篇目（选题必须完全避开这些主题，不许写同一主题换皮文章）：
+请严格按这个选题写，不要跑题，不要与已有篇目同主题换皮。直接输出 JSON。
+
+本频道已有篇目（仅供避让参考）：
 ${existingTitles.map((t) => `· ${t}`).join("\n")}`,
       },
     ],
@@ -131,10 +189,9 @@ ${existingTitles.map((t) => `· ${t}`).join("\n")}`,
   const parsed = extractJsonObject(raw)
   const draft = parsed as Partial<Draft>
 
-  const title = String(draft.title ?? "").trim()
-  const slug = normalizeSlug(String(draft.slug ?? "")) || normalizeSlug(title)
-  if (!title) throw new Error("模型未返回 title")
-  if (!slug) throw new Error(`slug 为空（title=${title}），模型必须给 a-z0-9- 的 slug`)
+  // 标题与 slug 以选题规划为准（防跑题、防并发撞车），模型只负责正文与摘要。
+  const title = topic.title
+  const slug = topic.slug
 
   const content = validateKnowledgeContent(draft.sections)
   if (!content.ok) throw new Error(`正文未通过校验：${content.error}`)
@@ -200,21 +257,30 @@ async function main() {
     console.log(`── ${channel.name}（${channel.key}）现有 ${existingSlugs.size} 篇`)
 
     if (!APPLY) {
-      console.log(`   [干跑] 将尝试生成 ${COUNT} 篇，已存在的 slug 会被跳过。加 --apply 才真跑。\n`)
+      console.log(`   [干跑] 将尝试生成 ${COUNT} 篇，已存在的 slug 会被跳过。加 --apply 才真跑（先选题规划、再逐题写正文）。\n`)
       continue
     }
 
-    // 多生成一些候选：重复的 slug 会被跳过，留出冗余才凑得够数
-    const attempts = COUNT * 2
+    // 第一阶段：先规划互不重叠的选题（COUNT+3 个备选），再逐题写正文 ——
+    // 并发直写会撞主题（同一频道 20 个并发尝试都挑最"显眼"的新题目）。
+    let plans: TopicPlan[]
+    try {
+      plans = await planTopics(channel.key, COUNT, existingTitles)
+      console.log(`   选题规划：${plans.length} 个候选`)
+    } catch (err) {
+      console.log(`   ✗ 选题规划失败：${err instanceof Error ? err.message : String(err)}`)
+      failed += 1
+      continue
+    }
     const results = await runPool(
-      Array.from({ length: attempts }, (_, i) => i),
+      plans,
       CONC,
-      async (i) => {
+      async (topic, i) => {
         try {
-          return { ok: true as const, draft: await generate(channel.key, i, existingTitles) }
+          return { ok: true as const, draft: await generate(channel.key, i, existingTitles, topic) }
         } catch (err) {
           const msg = err instanceof Error ? err.message : String(err)
-          console.log(`   ✗ 第 ${i + 1} 次生成失败：${msg}`)
+          console.log(`   ✗ 「${topic.title}」生成失败：${msg}`)
           return { ok: false as const, error: msg }
         }
       }
