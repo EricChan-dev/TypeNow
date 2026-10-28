@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-10-28T11:05:43.305Z",
+  "generatedAt": "2026-10-28T11:09:14.350Z",
   "videos": [
     {
       "ipa": "iː",
@@ -409,6 +409,36 @@
       "poster": "n.9d4fe501.jpg",
       "durationSec": 121.6,
       "bytes": 11108630,
+      "width": 852,
+      "height": 480
+    },
+    {
+      "ipa": "ŋ",
+      "slug": "ng",
+      "file": "ng.12de8750.mp4",
+      "poster": "ng.12de8750.jpg",
+      "durationSec": 125.5,
+      "bytes": 11448902,
+      "width": 852,
+      "height": 480
+    },
+    {
+      "ipa": "j",
+      "slug": "y",
+      "file": "y.51f386bf.mp4",
+      "poster": "y.51f386bf.jpg",
+      "durationSec": 48,
+      "bytes": 4137115,
+      "width": 852,
+      "height": 480
+    },
+    {
+      "ipa": "w",
+      "slug": "w",
+      "file": "w.55606b5a.mp4",
+      "poster": "w.55606b5a.jpg",
+      "durationSec": 117.8,
+      "bytes": 9923313,
       "width": 852,
       "height": 480
     }
