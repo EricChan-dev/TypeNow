@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-10-28T10:39:39.950Z",
+  "generatedAt": "2026-10-28T11:05:43.305Z",
   "videos": [
     {
       "ipa": "iː",
@@ -213,12 +213,32 @@
       "height": 480
     },
     {
+      "ipa": "b",
+      "slug": "b",
+      "file": "b.ce12679f.mp4",
+      "poster": "b.ce12679f.jpg",
+      "durationSec": 129.1,
+      "bytes": 11796047,
+      "width": 852,
+      "height": 480
+    },
+    {
       "ipa": "t",
       "slug": "t",
       "file": "t.c50c28a3.mp4",
       "poster": "t.c50c28a3.jpg",
       "durationSec": 126.7,
       "bytes": 11920716,
+      "width": 852,
+      "height": 480
+    },
+    {
+      "ipa": "d",
+      "slug": "d",
+      "file": "d.1a8b59fa.mp4",
+      "poster": "d.1a8b59fa.jpg",
+      "durationSec": 121.8,
+      "bytes": 10754140,
       "width": 852,
       "height": 480
     },
@@ -233,12 +253,52 @@
       "height": 480
     },
     {
+      "ipa": "g",
+      "slug": "g",
+      "file": "g.56703a83.mp4",
+      "poster": "g.56703a83.jpg",
+      "durationSec": 102.9,
+      "bytes": 9125767,
+      "width": 852,
+      "height": 480
+    },
+    {
       "ipa": "f",
       "slug": "f",
       "file": "f.c71b173c.mp4",
       "poster": "f.c71b173c.jpg",
       "durationSec": 89.7,
       "bytes": 8095891,
+      "width": 852,
+      "height": 480
+    },
+    {
+      "ipa": "v",
+      "slug": "v",
+      "file": "v.22dc650c.mp4",
+      "poster": "v.22dc650c.jpg",
+      "durationSec": 185.2,
+      "bytes": 17291119,
+      "width": 852,
+      "height": 480
+    },
+    {
+      "ipa": "s",
+      "slug": "s",
+      "file": "s.9923dd19.mp4",
+      "poster": "s.9923dd19.jpg",
+      "durationSec": 89.4,
+      "bytes": 7730480,
+      "width": 852,
+      "height": 480
+    },
+    {
+      "ipa": "z",
+      "slug": "z",
+      "file": "z.2a49ec0e.mp4",
+      "poster": "z.2a49ec0e.jpg",
+      "durationSec": 92.7,
+      "bytes": 7754135,
       "width": 852,
       "height": 480
     },
@@ -253,12 +313,102 @@
       "height": 480
     },
     {
+      "ipa": "ð",
+      "slug": "th-voiced",
+      "file": "th-voiced.251de0d1.mp4",
+      "poster": "th-voiced.251de0d1.jpg",
+      "durationSec": 68.2,
+      "bytes": 5893883,
+      "width": 852,
+      "height": 480
+    },
+    {
+      "ipa": "ʃ",
+      "slug": "sh",
+      "file": "sh.778a835e.mp4",
+      "poster": "sh.778a835e.jpg",
+      "durationSec": 154.2,
+      "bytes": 13611184,
+      "width": 852,
+      "height": 480
+    },
+    {
+      "ipa": "ʒ",
+      "slug": "zh",
+      "file": "zh.8b0fd0a7.mp4",
+      "poster": "zh.8b0fd0a7.jpg",
+      "durationSec": 39.8,
+      "bytes": 3388398,
+      "width": 852,
+      "height": 480
+    },
+    {
+      "ipa": "h",
+      "slug": "h",
+      "file": "h.3af51032.mp4",
+      "poster": "h.3af51032.jpg",
+      "durationSec": 63.6,
+      "bytes": 6134953,
+      "width": 852,
+      "height": 480
+    },
+    {
       "ipa": "tʃ",
       "slug": "ch",
       "file": "ch.b40ec117.mp4",
       "poster": "ch.b40ec117.jpg",
       "durationSec": 101.9,
       "bytes": 8850506,
+      "width": 852,
+      "height": 480
+    },
+    {
+      "ipa": "dʒ",
+      "slug": "j",
+      "file": "j.22b721d3.mp4",
+      "poster": "j.22b721d3.jpg",
+      "durationSec": 102.2,
+      "bytes": 8938315,
+      "width": 852,
+      "height": 480
+    },
+    {
+      "ipa": "l",
+      "slug": "l",
+      "file": "l.86e4c028.mp4",
+      "poster": "l.86e4c028.jpg",
+      "durationSec": 210.6,
+      "bytes": 18325654,
+      "width": 852,
+      "height": 480
+    },
+    {
+      "ipa": "r",
+      "slug": "r",
+      "file": "r.bfceda30.mp4",
+      "poster": "r.bfceda30.jpg",
+      "durationSec": 202,
+      "bytes": 17093426,
+      "width": 852,
+      "height": 480
+    },
+    {
+      "ipa": "m",
+      "slug": "m",
+      "file": "m.23796e60.mp4",
+      "poster": "m.23796e60.jpg",
+      "durationSec": 114,
+      "bytes": 9185061,
+      "width": 852,
+      "height": 480
+    },
+    {
+      "ipa": "n",
+      "slug": "n",
+      "file": "n.9d4fe501.mp4",
+      "poster": "n.9d4fe501.jpg",
+      "durationSec": 121.6,
+      "bytes": 11108630,
       "width": 852,
       "height": 480
     }
