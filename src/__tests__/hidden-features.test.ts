@@ -138,10 +138,10 @@ describe("侧边栏排布（2026-10-26 收起笔记本与排行榜后：5 组，
     expect(items.map((i) => i.key)).not.toContain("/home/notes")
   })
 
-  it("② 课程组：我的课程 / 课程广场 / 单词营地 / 教材同步 / 趣学音标 / 动画跟练", () => {
+  it("② 课程组：我的课程 / 课程广场 / 单词营地 / 教材同步 / 趣学音标 / 视频跟练", () => {
     // 2026-11 用户要求：音标以「趣学音标」和这四个并列，归在"学什么 / 去哪找"。
     // 排最后：不打断前四项既有的浏览顺序。
-    // 动画跟练（视频课）在同一组的最末尾 —— 见 nav-groups.ts 顶部 2026-11 那段。
+    // 视频跟练（视频课，原名「动画跟练」）在同一组的最末尾 —— 见 nav-groups.ts 顶部 2026-11 那段。
     const course = NAV_GROUPS.find((g) => g.some((i) => i.key === "/home/courses"))
     expect(course?.map((i) => i.key)).toEqual([
       "/home/courses",

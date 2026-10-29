@@ -1071,3 +1071,62 @@ html[data-site-theme="dark"] .practice-shell .anim-tick {
   cursor: default;
   gap: 10px;
 }
+
+/* ─── 沉浸层：练习页占满整个浏览器 ────────────────────────────────────────
+ *
+ * 用户要求（2026-11 原话）：「跟练的练习页是沉浸式的，要像句子练习页一样
+ * 占满浏览器」。句子练习页（/home/learn/*）走的是 `lib/immersive-route.ts`
+ * 那条路 —— 命中路由后 HomeShell 整体不渲染侧边栏。
+ *
+ * 这里**没有跟着改路由表**，而是让练习页自己 `fixed inset-0` 盖上去，理由：
+ *   · 沉浸与否只能由 `?lesson=` 决定，而路由判定拿不到 searchParams；
+ *   · 为这一条 query 去改全局路由判定（HomeShell、proxy 两处），
+ *     一旦判错，侧边栏会在课程详情页突然消失，代价比收益大。
+ * `fixed` 覆盖是自证的：只要这层被渲染出来，它就一定盖住侧栏（z-index 30）。
+ *
+ * 侧栏 z-index 是 30，这里给 200：还要盖住顶栏与移动端抽屉，
+ * 但不越过全局弹窗（会员到期提示、头像引导走 1000+）。
+ */
+.practice-shell.anim-shell {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  overflow: hidden;
+  padding: 0;
+  background: var(--anim-bg);
+  color: var(--anim-text);
+}
+
+/* 有了固定外框，内部就必须自己分配高度：100% 而不是 min-height，
+   否则内容一多整页跟着滚，播放器会滑出视口。 */
+.practice-shell.anim-shell .anim-app {
+  height: 100%;
+  min-height: 0;
+}
+
+/* 打字阶段右侧句子列表与练习区各自滚，不要互相顶。 */
+.practice-shell.anim-shell .anim-panel,
+.practice-shell.anim-shell .anim-drill {
+  min-height: 0;
+}
+
+/* 窄屏（<1024）右栏落到画面下方，此时让整块内容纵向可滚，
+   否则句子列表和输入区会一起被裁掉。 */
+@media (max-width: 1023px) {
+  .practice-shell.anim-shell .anim-body {
+    overflow-y: auto;
+  }
+
+  .practice-shell.anim-shell .anim-material {
+    max-height: 46vh;
+  }
+}
+
+/* 全屏时浏览器已经接管视口，fixed 外壳不能自己再报 100%：
+   高度交给 .anim-main.is-fullscreen（见上方全屏段）。 */
+.practice-shell.anim-shell .anim-main.is-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 210;
+  background: #000;
+}

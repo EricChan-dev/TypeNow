@@ -113,6 +113,15 @@ export interface NavItem {
   key: string
   label: string
   icon: React.ComponentType<{ className?: string }>
+  /**
+   * 标签右侧的小角标（如「新」）。
+   *
+   * 与 `.ref-nav-badge`（错题本待复习数量）分开：那个是**数字**、会变化、
+   * 带 max-width 压缩，语义是"还有多少事没做"；这个是**状态标记**、
+   * 静态、只在功能上新期挂一段时间，语义是"这是新东西"。
+   * 混用会让「新」被塞进数字的样式里，变成一个 12 号字的小方块。
+   */
+  badge?: string
 }
 
 export const NAV_GROUPS: NavItem[][] = [
@@ -134,12 +143,16 @@ export const NAV_GROUPS: NavItem[][] = [
     // 名字用「趣学音标」而非「音标」：对 K12 宝妈，「音标」是学科词、
     // 「趣学」是体验承诺。
     { key: "/home/phonetics", label: "趣学音标", icon: AudioLines },
-    // 2026-11：新增【动画跟练】(/home/animation)。放在② 课程组末尾 ——
+    // 2026-11：新增【视频跟练】(/home/animation)。放在② 课程组末尾 ——
     // 它和「我的课程 / 课程广场」是同一件"学什么"的事，只是载体从文本换成视频。
     // 判断依据不是分类而是 courses.content_type（见
     // src/app/home/animation/page.tsx 顶部注释）：分级阅读底下将来会同时有
     // 纯文本课和动画课，用分类过滤会把两批搅在一起。
-    { key: "/home/animation", label: "动画跟练", icon: Clapperboard },
+    //
+    // 名字从「动画跟练」改成「视频跟练」：内容已经不只是动画 —— 电影片段、
+    // 美剧台词、演讲都会进来（分类见 lib/video-categories.ts），
+    // 叫「动画」会把后面那些课挡在门外。
+    { key: "/home/animation", label: "视频跟练", icon: Clapperboard, badge: "新" },
   ],
 
   // ③ 练习：今天做什么、错的怎么补（「指法跟打」仍隐藏，见文件顶部的说明）

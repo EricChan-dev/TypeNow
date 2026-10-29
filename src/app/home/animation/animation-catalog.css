@@ -1,0 +1,67 @@
+/*
+ * 【视频跟练】货架的加法层。
+ *
+ * 骨架（hero / 提示条 / 分类标签 / 卡片网格）全部来自课程广场的
+ * store-market.css —— 那是生成物，不要在这里重复定义。本文件只补三样东西：
+ *
+ *   1. `.anim-corner-tag` —— 卡片封面左上角的分类角标
+ *      （课程广场的卡片没有这个：那边分类靠上方两级标签表达；
+ *       视频课每张卡的内容形态差别很大（分级动画 / 电影 / 美剧），
+ *       在卡片上直接标出来，扫一眼就能分辨，不用回头读标签）。
+ *   2. 深色主题下分类标签与其数字的对比度。
+ *   3. 卡片封面图缺省态的底色（视频课封面常常还没做，不能是白块）。
+ *
+ * 选择器都收在 `.store-market-page` 下，与骨架同作用域。
+ */
+
+.store-market-page .anim-corner-tag {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 2;
+  pointer-events: none;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 18px;
+  font-weight: 500;
+  color: #fff;
+  background: rgba(17, 24, 39, 0.72);
+  backdrop-filter: blur(4px);
+  white-space: nowrap;
+}
+
+/* 分类标签里的数字：与课程广场同款（.course-count），但视频课的分类
+   数量普遍很小（1~3），字号再小一档也读得清，避免抢标签本身的注意力。 */
+.store-market-page .courseTab p label .course-count {
+  font-size: 11px;
+  margin-left: 4px;
+  opacity: 0.55;
+}
+
+/* 深色：标签底色来自 --calendarP，深色主题下若仍是浅灰会与页面分离，
+   这里把未选中的标签压到半透明白，选中态沿用骨架的黑底白字。 */
+html[data-site-theme="dark"] .store-market-page .courseTab p label:not(.on) {
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.72);
+  box-shadow: none;
+}
+
+html[data-site-theme="dark"] .store-market-page .courseTab p label:not(.on):hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+/* 封面缺省：视频课还没做海报时给一块中性底，图标居中，
+   与课程广场的 .img-placeholder 同一观感但更小一号。 */
+.store-market-page .market-course-card .img .img-placeholder i {
+  color: rgba(17, 24, 39, 0.22);
+}
+
+html[data-site-theme="dark"] .store-market-page .market-course-card .img .img-placeholder {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+html[data-site-theme="dark"] .store-market-page .market-course-card .img .img-placeholder i {
+  color: rgba(255, 255, 255, 0.28);
+}

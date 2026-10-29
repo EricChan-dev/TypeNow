@@ -176,6 +176,7 @@ export function RefSidebar({
                   >
                     <item.icon className="ref-nav-icon" />
                     <span className="ref-nav-label">{item.label}</span>
+                    {item.badge && <span className="ref-nav-new">{item.badge}</span>}
                     {item.key === "/home/review" && dueCount > 0 && (
                       <span className="ref-nav-badge">{dueCount > 99 ? "99+" : dueCount}</span>
                     )}
