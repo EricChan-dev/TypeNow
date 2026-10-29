@@ -134,6 +134,11 @@ import {
   isTouchPrimaryNow,
   subscribeDesktopNotice,
 } from "@/lib/desktop-only"
+import {
+  shouldShowSoftKbConfirm,
+  softKbConfirmBottom,
+  softKeyboardInset,
+} from "@/lib/practice-soft-keyboard"
 import { InlineSpeakingBar } from "@/components/home/learn/InlineSpeakingBar"
 import { SpeakingPractice } from "@/components/home/learn/SpeakingPractice"
 import { PuzzlePractice } from "@/components/home/learn/PuzzlePractice"
@@ -672,6 +677,51 @@ export function DictationPractice({
    * 下一次重渲染会把手改的类名冲掉，状态必须走 React。
    */
   const [focusedSlot, setFocusedSlot] = useState<number | null>(null)
+
+  /**
+   * === 软键盘上的「确认」按钮（2026-10-29 用户要求）===
+   *
+   * pad/手机用软键盘时没有回车可按，打完最后一个词提交不了。所以软键盘弹起时，
+   * 在键盘正上方右侧浮一个「确认」，点它等价于按 Enter。
+   *
+   * 键盘高度只能从 `visualViewport` 读（键盘弹出时可视视口变矮，layout viewport
+   * 不变，两者之差就是键盘高度）。判定与取整都在 `lib/practice-soft-keyboard`，
+   * 那边有单测；这里只负责订阅变化。
+   *
+   * 初值 `{ touch: false, inset: 0 }` 保证 SSR 与客户端首帧一致，不会闪。
+   */
+  const [softKb, setSoftKb] = useState<{ touch: boolean; inset: number }>({
+    touch: false,
+    inset: 0,
+  })
+  useEffect(() => {
+    const vv = typeof window !== "undefined" ? window.visualViewport : null
+    if (!vv) return
+    const mq = window.matchMedia("(pointer: coarse)")
+    const apply = () => {
+      const inset = softKeyboardInset({
+        innerHeight: window.innerHeight,
+        visualViewportHeight: vv.height,
+        visualViewportOffsetTop: vv.offsetTop,
+      })
+      setSoftKb((prev) =>
+        prev.touch === mq.matches && Math.abs(prev.inset - inset) <= 4
+          ? prev
+          : { touch: mq.matches, inset },
+      )
+    }
+    // 首帧不进 effect 同步 setState（会触发级联渲染）：放到下一帧
+    const raf = window.requestAnimationFrame(apply)
+    vv.addEventListener("resize", apply)
+    vv.addEventListener("scroll", apply)
+    mq.addEventListener?.("change", apply)
+    return () => {
+      window.cancelAnimationFrame(raf)
+      vv.removeEventListener("resize", apply)
+      vv.removeEventListener("scroll", apply)
+      mq.removeEventListener?.("change", apply)
+    }
+  }, [])
   /**
    * 是否正在用输入法组词（拼音还没上屏）。
    *
@@ -4581,6 +4631,60 @@ export function DictationPractice({
           {fingeringEnabled && mode === "dictation" && status === "input" && (
             <FingeringGuide nextChar={fingeringNextChar} errorKey={fingeringErrorKey} />
           )}
+
+          {/*
+            === 软键盘上的「确认」（只在触屏 + 软键盘弹起时）===
+
+            pad/手机的软键盘没有"回车提交"这个习惯：用户打完最后一个词，屏幕上
+            只有系统键盘，按不到 Enter。这里在键盘**正上方右侧**浮一个「确认」，
+            点它等价于按 Enter（走同一个 checkAnswerRef）。
+
+            · `onPointerDown` 里 preventDefault：不让按钮抢走输入框焦点，
+              否则键盘会先收起来、按钮跟着移位，点空；
+            · 位置由 `visualViewport` 算出的键盘高度决定（`softKbConfirmBottom`），
+              键盘一收起 inset 归 0，按钮自动消失，不需要额外开关；
+            · 桌面（细指针）永远不渲染 —— 桌面有回车键，多一个按钮反而挡视线。
+          */}
+          {shouldShowSoftKbConfirm({
+            touchPrimary: softKb.touch,
+            keyboardInset: softKb.inset,
+            hasFocusedSlot: focusedSlot !== null,
+            acceptingInput: status === "input",
+          }) ? (
+            <button
+              type="button"
+              className="soft-kb-confirm"
+              aria-label="确认提交"
+              onPointerDown={(e) => e.preventDefault()}
+              onClick={() => {
+                void checkAnswerRef.current?.()
+              }}
+              style={{
+                position: "fixed",
+                right: 16,
+                bottom: softKbConfirmBottom(softKb.inset),
+                zIndex: 60,
+                height: 44,
+                minWidth: 116,
+                padding: "0 20px",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 8,
+                borderRadius: 999,
+                border: "1px solid rgba(0, 240, 255, 0.45)",
+                background: "rgba(0, 240, 255, 0.92)",
+                color: "#04161b",
+                fontSize: 15,
+                fontWeight: 700,
+                letterSpacing: "0.04em",
+                boxShadow: "0 8px 24px rgba(0, 240, 255, 0.32)",
+                cursor: "pointer",
+              }}
+            >
+              ✓ 确认
+            </button>
+          ) : null}
         </main>
 
         {/*
