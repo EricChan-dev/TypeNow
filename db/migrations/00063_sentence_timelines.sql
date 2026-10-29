@@ -23,6 +23,16 @@
 -- 回滚：
 --   DROP TABLE sentence_timelines;
 
+-- 排序规则必须与 `sentences` 一致（utf8mb4_unicode_ci），**不能**用 MySQL 8 的
+-- 默认值 utf8mb4_0900_ai_ci。2026-10-29 线上踩过：两表规则不同，读句子的接口把
+-- 时间轴 LEFT JOIN 上去时直接报
+--   Illegal mix of collations (utf8mb4_0900_ai_ci,IMPLICIT) and
+--   (utf8mb4_unicode_ci,IMPLICIT) for operation '='
+-- 于是整个跟练页 500（/api/courses/sentences 500），而导入、写入全部正常
+-- —— 错误只发生在 JOIN 的比较上。线上已执行：
+--   ALTER TABLE sentence_timelines
+--     CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS `sentence_timelines` (
   `sentence_id` VARCHAR(36) NOT NULL
     COMMENT '与 sentences.id 一一对应；主键即约束：一句只能有一条时间轴',
@@ -35,5 +45,5 @@ CREATE TABLE IF NOT EXISTS `sentence_timelines` (
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`sentence_id`),
   KEY `idx_sentence_timelines_lesson` (`lesson_id`, `start_ms`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='动画跟练：句级时间轴（只存视频课的句子）';
