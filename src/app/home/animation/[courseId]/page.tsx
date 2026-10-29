@@ -1,14 +1,14 @@
 import Link from "next/link"
-import { and, asc, eq } from "drizzle-orm"
-import { Clapperboard, Clock, Film } from "lucide-react"
+import { and, asc, eq, sql } from "drizzle-orm"
+import { ChevronLeft, Clapperboard, Clock, Film, ListOrdered } from "lucide-react"
 import { db } from "@/lib/db"
-import { courses, lessons } from "@/lib/db/schema"
+import { courses, lessons, sentences } from "@/lib/db/schema"
 import { aliveCourse, aliveLesson } from "@/lib/soft-delete"
 import { videoCategoryLabel, videoCategoryOf } from "@/lib/video-categories"
 import { parseVideoMode } from "@/lib/video-practice-mode"
 import { AnimationPractice } from "@/components/home/animation/AnimationPractice"
 import {
-  EpisodeStartList,
+  EpisodeStartButton,
   StartPracticeButton,
 } from "@/components/home/animation/VideoModeEntry"
 // 路径注意：`practice.css` / `practice-fonts.css` 住在 `src/app/home/learn/`，
@@ -17,6 +17,7 @@ import {
 // animation-practice.css 是本页的加法层，必须排在它之后。
 import "../../learn/practice.css"
 import "../../learn/practice-fonts.css"
+import "../../courses/course-detail.css"
 import "../animation-practice.css"
 
 export const dynamic = "force-dynamic"
@@ -25,8 +26,17 @@ export const dynamic = "force-dynamic"
  * 【视频跟练】课程详情 + 练习页。
  *
  * 两种形态共用一个路由，靠 `?lesson=` 区分：
- *   · 不带 lesson → 这门课的**详情页**（封面 + 简介 + 分集列表）
+ *   · 不带 lesson → 这门课的**详情页**（封面 + 简介 + 课程目录）
  *   · 带 lesson   → 视频跟练界面（全屏沉浸，见 lib/immersive-route.ts）
+ *
+ * 为什么详情页长这样：
+ *   用户 2026-11 的要求是「ui 类似句子课程的详情页」。句子课详情
+ *   （components/home/courses/CourseDetailClient.tsx）的视觉语言是
+ *   `.detailname`（左封面 460px + 右标题/元信息/主按钮）+ `.lesson-list-section`
+ *   （编号方块 + 标题 + 两行简介 + 「N 句」+ 行尾按钮）。这里**直接复用那份
+ *   course-detail.css**，而不是在 Tailwind 里仿一遍 —— 仿出来的第二天就会漂移。
+ *   代价是要一并接受它的 `min-width: 1140px`（PC 优先），这与练习页的键盘优先
+ *   定位是一致的。
  *
  * 为什么不复用 `home/learn/[courseId]` 加一个 mode：
  *   那边是四模式共用一套 `practice_sessions.mode` 枚举（dictation/puzzle/
@@ -103,91 +113,145 @@ export default async function AnimationCoursePage({
   const firstReady = ready[0]
   const category = videoCategoryLabel(videoCategoryOf(course.subCategoryKey))
 
-  return (
-    <div className="mx-auto w-full max-w-5xl px-6 py-8">
-      <Link
-        href="/home/animation"
-        className="text-xs text-muted-foreground transition-colors hover:text-foreground"
-      >
-        ← 视频跟练
-      </Link>
+  // 每集多少句：课程目录右栏要显示「N 句」，与句子课详情页同构。
+  // 用一次 group by 拿全，不按课循环查（N+1）。
+  // sentences 上没有 courseId（它挂 lessonId），所以按 courseId 过滤要 join 一次。
+  const sentenceCounts = new Map<string, number>()
+  if (rows.length > 0) {
+    const counts = await db
+      .select({ lessonId: sentences.lessonId, total: sql<number>`count(*)` })
+      .from(sentences)
+      .innerJoin(lessons, eq(lessons.id, sentences.lessonId))
+      .where(eq(lessons.courseId, courseId))
+      .groupBy(sentences.lessonId)
+    for (const c of counts) {
+      // lessonId 在 schema 里可空（历史数据有挂空课的句子），空值直接跳过：
+      // 它不可能对上任何一集，收进 Map 只会让类型变宽。
+      if (c.lessonId) sentenceCounts.set(c.lessonId, Number(c.total))
+    }
+  }
 
-      {/* ── Hero：封面 + 简介 + 开始按钮 ── */}
-      <div className="mt-4 grid gap-6 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] md:items-start">
-        <div className="overflow-hidden rounded-xl border border-border/60 bg-muted">
-          <div className="aspect-video">
+  return (
+    <div className="course-detail">
+      <div className="maxWidth">
+        <div className="location">
+          {/* `.back` 是 28×28 的方形图标位（宽度写死在 course-detail.css 里），
+              文字不能塞进它里面，否则会被挤成两行 —— 标签要放到紧邻的 h2 里，
+              和句子课详情页的返回条同构。 */}
+          <div className="back">
+            <Link href="/home/animation" aria-label="返回视频跟练">
+              <i>
+                <ChevronLeft size={20} />
+              </i>
+            </Link>
+          </div>
+          <h2>
+            <Link href="/home/animation" style={{ color: "inherit", textDecoration: "none" }}>
+              <span style={{ paddingTop: 0 }}>视频跟练</span>
+            </Link>
+          </h2>
+        </div>
+
+        {/* ── Hero：封面 + 标题 + 元信息 + 开始按钮 ── */}
+        <div className="detailname">
+          <div className="img">
             {course.coverUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={course.coverUrl} alt="" className="h-full w-full object-cover" />
+              <img src={course.coverUrl} alt="" />
             ) : (
-              <div className="flex h-full w-full items-center justify-center text-muted-foreground/40">
+              <div className="anim-cover-empty">
                 <Clapperboard size={40} />
               </div>
             )}
           </div>
+          <div className="text">
+            <h2>{course.title}</h2>
+            <div className="course-meta-line">
+              <span className="anim-meta">{category}</span>
+              <span className="anim-meta">
+                <Film size={12} /> {ready.length} 集
+              </span>
+              {totalMs > 0 && (
+                <span className="anim-meta">
+                  <Clock size={12} /> {Math.round(totalMs / 60000)} 分钟
+                </span>
+              )}
+            </div>
+            {course.description ? <p className="anim-lead">{course.description}</p> : null}
+            <div className="course-actions">
+              {firstReady ? (
+                <StartPracticeButton
+                  courseId={courseId}
+                  lessonId={firstReady.id}
+                  label={ready.length === rows.length ? "开始跟练" : "开始跟练（第 1 集）"}
+                />
+              ) : (
+                <p className="anim-lead">这门课还没有导入视频，暂时不能跟练。</p>
+              )}
+            </div>
+          </div>
         </div>
 
-        <div className="min-w-0">
-          <h1 className="text-2xl font-semibold tracking-tight">{course.title}</h1>
-          {course.description ? (
-            <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-              {course.description}
-            </p>
-          ) : null}
-
-          <div className="mt-4 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-            <span className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-1">
-              <Film size={12} />
-              {category}
-            </span>
-            <span className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-1">
-              <Clapperboard size={12} />
-              {ready.length} 集
-            </span>
-            {totalMs > 0 && (
-              <span className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-1">
-                <Clock size={12} />
-                {Math.round(totalMs / 60000)} 分钟
-              </span>
-            )}
+        {/* ── 课程目录 ── */}
+        <div className="lesson-list-section">
+          <div className="section-header">
+            <h3>
+              <i>
+                <ListOrdered size={22} />
+              </i>
+              课程目录
+            </h3>
+            <div className="header-right">
+              <span className="lesson-count">共 {rows.length} 课节</span>
+            </div>
           </div>
 
-          {firstReady ? (
-            <StartPracticeButton
-              courseId={courseId}
-              lessonId={firstReady.id}
-              label={ready.length === rows.length ? "开始跟练" : "开始跟练（第 1 集）"}
-            />
+          {rows.length === 0 ? (
+            <p className="anim-lead">这门课还没有课时。</p>
           ) : (
-            <p className="mt-5 text-xs text-muted-foreground">
-              这门课还没有导入视频，暂时不能跟练。
-            </p>
+            <ul className="lesson-list">
+              {rows.map((l, idx) => (
+                <li className="lesson-item-wrapper" key={l.id}>
+                  <div className="lesson-item">
+                    <div className="lesson-number">{String(idx + 1).padStart(2, "0")}</div>
+                    <div className="lesson-content">
+                      <span className="lesson-title">{l.title}</span>
+                      {l.summary ? <p className="lesson-description">{l.summary}</p> : null}
+                    </div>
+                    <div className="lesson-right">
+                      <span className="sentence-count">{sentenceCounts.get(l.id) ?? 0} 句</span>
+                      {l.durationMs ? (
+                        <span className="last-practice-time">
+                          <i>
+                            <Clock size={12} />
+                          </i>
+                          {formatDuration(l.durationMs)}
+                        </span>
+                      ) : null}
+                    </div>
+                    <div className="lesson-actions">
+                      <EpisodeStartButton
+                        courseId={courseId}
+                        lessonId={l.id}
+                        disabled={!l.mediaUrl}
+                        label={l.mediaUrl ? "开始" : "未导入"}
+                      />
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ul>
           )}
         </div>
       </div>
-
-      {/* ── 分集列表 ── */}
-      <h2 className="mt-10 mb-3 text-sm font-medium text-muted-foreground">分集</h2>
-      {rows.length === 0 ? (
-        <p className="rounded-xl border border-border/60 bg-muted/30 px-4 py-6 text-sm text-muted-foreground">
-          这门课还没有课时。
-        </p>
-      ) : (
-        <EpisodeStartList
-          courseId={courseId}
-          episodes={rows.map((l) => ({
-            id: l.id,
-            title: l.title,
-            summary: l.summary,
-            durationMs: l.durationMs,
-            // 没有媒体地址的课时不给入口：点进去只会看到一片黑，
-            // 用户会以为是播放器坏了，而不是「这集还没导入视频」。
-            playable: Boolean(l.mediaUrl),
-          }))}
-        />
-      )}
     </div>
   )
+}
+
+/** 「5:36」这种课长；与练习页控制条上的时间格式一致。 */
+function formatDuration(ms: number): string {
+  const total = Math.max(0, Math.floor(ms / 1000))
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`
 }
 
 function Notice({ text }: { text: string }) {

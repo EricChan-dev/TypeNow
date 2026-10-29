@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useState } from "react"
+import { useCallback, useState, type CSSProperties, type ReactNode } from "react"
 import { useRouter } from "next/navigation"
 import { Eye, Headphones, Keyboard, Mic, Play, type LucideIcon } from "lucide-react"
 import { ModePicker, type ModeOption } from "@/components/home/learn/ModePicker"
@@ -31,6 +31,21 @@ const MODE_ICONS: Record<VideoPracticeMode, LucideIcon> = {
   c2e: Keyboard,
   dictation: Headphones,
   shadowing: Mic,
+}
+
+/**
+ * 图标包一层 `<i>`：课程目录那套 CSS 的 `i` 规则（字号/颜色）落在包装上，
+ * svg 的尺寸由 `size` 自己给，所以包装只负责对齐。
+ */
+const iconWrap: CSSProperties = {
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+  textIndent: 0,
+}
+
+function Icon({ children }: { children: ReactNode }) {
+  return <i style={iconWrap}>{children}</i>
 }
 
 const MODE_OPTIONS: readonly ModeOption[] = VIDEO_PRACTICE_MODES.map((m) => ({
@@ -88,9 +103,51 @@ export function StartPracticeButton({
       <button
         type="button"
         onClick={() => open(lessonId)}
-        className="mt-5 inline-flex items-center gap-2 rounded-lg bg-foreground px-4 py-2 text-sm font-medium text-background transition-opacity hover:opacity-90"
+        // 样式走句子课详情页那一套（.course-detail .detailname .course-actions），
+        // 所以这里不带任何 Tailwind 类 —— 两页的主按钮必须长得一样。
+        className="course-primary-action"
       >
-        <Play size={14} />
+        <Icon>
+          <Play size={14} />
+        </Icon>
+        {label}
+      </button>
+      {picker}
+    </>
+  )
+}
+
+/**
+ * 分集行右侧那颗「开始」按钮。
+ *
+ * 为什么单独拆出来：详情页现在复用句子课的课程目录样式（`.lesson-item` 那一套），
+ * 行内布局由 CSS 决定，整行不能再是一个大 `<button>`（按钮套按钮是非法嵌套）。
+ * 所以入口收敛成行尾的一颗小按钮，弹窗仍然共用 `useVideoModeLaunch` 那一个实例。
+ */
+export function EpisodeStartButton({
+  courseId,
+  lessonId,
+  disabled,
+  label = "开始",
+}: {
+  courseId: string
+  lessonId: string
+  disabled?: boolean
+  label?: string
+}) {
+  const { open, picker } = useVideoModeLaunch(courseId)
+  return (
+    <>
+      <button
+        type="button"
+        className="btn-start"
+        disabled={disabled}
+        title={disabled ? "这一集还没有导入视频" : undefined}
+        onClick={() => open(lessonId)}
+      >
+        <Icon>
+          <Play size={14} />
+        </Icon>
         {label}
       </button>
       {picker}

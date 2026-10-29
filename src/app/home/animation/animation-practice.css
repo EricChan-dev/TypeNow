@@ -1233,3 +1233,71 @@ html[data-site-theme="dark"] .practice-shell .anim-tick {
   z-index: 210;
   background: #000;
 }
+
+/* ── 详情页（复用 course-detail.css 之后补的两个缺口）──────────────────────
+   句子课详情页的封面图来自 1440×960 的 WebP，`width:100%` 自然撑开；
+   视频课的封面是从视频帧截的 16:9，没有封面时得有个占位盒，否则 `.img`
+   塌成 0 高，右侧文字会顶到页面顶部。
+   `.anim-lead` 是课程简介段落 —— course-detail.css 里没有「一段正文」的角色，
+   它原来只在 `.ai-intro-section` 内部存在。 */
+.course-detail .detailname .img .anim-cover-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 16 / 9;
+  width: 100%;
+  border-radius: 10px;
+  background: #f1f5f9;
+  color: #cbd5e1;
+}
+
+.course-detail .anim-lead {
+  margin: 12px 0 0;
+  font-size: 13px;
+  line-height: 1.8;
+  color: #64748b;
+}
+
+/* 元信息里的图标：`.course-tag` 是 inline-block，svg 默认 baseline 对齐会往上翘 */
+.course-detail .course-meta-line .course-tag svg {
+  vertical-align: -2px;
+  margin-right: 4px;
+}
+
+/* 分集行的「N 句」与时长同排时不要被标题挤掉 */
+.course-detail .lesson-right .last-practice-time i {
+  display: inline-flex;
+  align-items: center;
+  font-style: normal;
+}
+
+/* 元信息胶囊不许折行：`.course-meta-line` 是 flex 容器，胶囊在剩余宽度紧张时
+   会被压成两行（「动画卡通」断成「动画/卡通」），视频课的标签比句子课短，
+   没有理由忍这个断行。 */
+.course-detail .course-meta-line .course-tag,
+.course-detail .lesson-right .sentence-count,
+.course-detail .lesson-right .last-practice-time {
+  white-space: nowrap;
+  /* nowrap 只挡住「换行」，挡不住「被 flex 压窄」——`.course-tag` 在
+     `.course-meta-line` 里是 flex item，默认 flex-shrink:1，剩余空间不足时
+     宽度被压到比内容还小，标签就竖着排了（「1 集」上下两行）。 */
+  flex: 0 0 auto;
+}
+
+/* 视频课详情页的元信息胶囊。
+   不复用 `.course-tag`：那个类挂在句子课那份「抽取生成物」样式里，
+   它的 `display:inline-block` 在 `.course-meta-line`（font-size:0 的 flex 容器）
+   里会被压成两行 —— 视频课的标签更短，没必要为此和生成物打架。 */
+.course-detail .anim-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+  white-space: nowrap;
+  font-size: 12px;
+  line-height: 1;
+  color: #8591a3;
+  background: #f1f5f9;
+  border-radius: 6px;
+  padding: 6px 10px;
+}
