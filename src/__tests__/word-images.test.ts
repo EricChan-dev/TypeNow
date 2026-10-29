@@ -38,4 +38,13 @@ describe("getWordImage", () => {
       expect(getWordImage(word)).toMatch(/^\/images\/words\/[a-z'-]+\.webp$/)
     }
   })
+
+  // 2026-10 复用哇学社词图后新增的一批走 CDN（OSS words/ 前缀），不走本地 public。
+  it("复用词图走 CDN，且与本地批次不冲突", () => {
+    expect(getWordImage("cat")).toBe("https://cdn.typenow.cn/words/cat.webp")
+    expect(getWordImage("Cat")).toBe("https://cdn.typenow.cn/words/cat.webp")
+    expect(getWordImage("mooncakes")).toBe("https://cdn.typenow.cn/words/mooncakes.webp")
+    // 两批同名词以本地为准，避免同一张图有两个来源
+    expect(getWordImage("bag")).toBe("/images/words/bag.webp")
+  })
 })
