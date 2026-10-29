@@ -18,6 +18,9 @@ import {
 import "../../learn/practice.css"
 import "../../learn/practice-fonts.css"
 import "../../courses/course-detail.css"
+// 模式选择弹窗（`.msm-*`）的样式住在这里。少这一行的话 `ModePicker` 会照常
+// 挂载到 body 上，但没有任何样式 —— 看起来就是「点按钮没反应」。
+import "../../courses/mode-select-modal.css"
 import "../animation-practice.css"
 
 export const dynamic = "force-dynamic"

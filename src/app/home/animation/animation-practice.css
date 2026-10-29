@@ -1072,6 +1072,62 @@
   color: var(--anim-text-faint);
 }
 
+/* ─── 过渡页（加载中） ────────────────────────────────────────────────── */
+
+/* 垂直居中而不靠 padding 撑高度：`.anim-app` 是 flex 列，这里用 flex:1
+   吃满剩余高度，窗口多高都落在正中。 */
+.practice-shell .anim-loading {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  padding: 40px 24px;
+}
+
+.practice-shell .anim-loading-logo {
+  width: 88px;
+  height: 88px;
+  object-fit: contain;
+  animation: anim-loading-breathe 2.4s ease-in-out infinite;
+}
+
+.practice-shell .anim-loading-bar {
+  width: 260px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--anim-line);
+  overflow: hidden;
+}
+
+.practice-shell .anim-loading-bar > i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #60a5fa, #a855f7);
+  transition: width 0.24s ease-out;
+}
+
+.practice-shell .anim-loading-tip {
+  font-size: 13px;
+  color: var(--anim-text-faint);
+  letter-spacing: 0.2px;
+}
+
+@keyframes anim-loading-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.92;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 1;
+  }
+}
+
 /* ─── 全屏：整个播放区（视频 + 控制卡）进全屏 ─────────────────────────── */
 
 .practice-shell .anim-main.is-fullscreen {

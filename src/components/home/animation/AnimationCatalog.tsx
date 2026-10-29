@@ -191,8 +191,12 @@ export function AnimationCatalog({ courses, counts }: AnimationCatalogProps) {
                     {c.coverUrl ? (
                       // 封面是外链/CLOUDFRONT 上的 webp，走裸 img：next/image 需要预先
                       // 在 config 里登记 remotePatterns，后台换一次域名就会整页报错。
+                      //
+                      // `loaded` 不能省：货架那份 CSS 里 `img` 默认 `opacity: 0`，
+                      // 靠课程广场的懒加载脚本补 `.loaded` 才显形。这个页面没有那套
+                      // 脚本，少这个类名就是「有封面但一片空白」——列表页看起来像没封面。
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img src={c.coverUrl} alt="" />
+                      <img src={c.coverUrl} alt="" className="loaded" />
                     ) : (
                       <div className="img-placeholder">
                         <i>
