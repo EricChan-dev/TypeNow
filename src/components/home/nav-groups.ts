@@ -2,7 +2,7 @@ import {
   LayoutDashboard, BookOpen, ShoppingBag, GraduationCap,
   BookText, BookMarked, BookA, Search,
   Crown, TrendingUp, UserPlus,
-  ListChecks, Library, AudioLines, Clapperboard,
+  Library, AudioLines, Clapperboard,
 } from "lucide-react"
 
 /**
@@ -84,7 +84,7 @@ import {
  *     [{ key: "/home/leaderboard", label: "排行榜", icon: Trophy }]
  * hidden-features.test.ts 已同步改为锁定"导航里没有、路由还在"。
  *
- * ── 2026-10-27：新增「单词营地」入口 ─────────────────────────────────────
+ * ── 2026-10-27：新增「单词课」入口 ─────────────────────────────────────
  *
  * PEP 3-6 年级 8 本单词课入库后，用户要求侧边栏加直达入口。/home/vocab 是
  * 课程广场的「背单词」预筛视图：复用 StoreClient 整个货架（搜索/排序/筛选/
@@ -98,7 +98,7 @@ import {
  * 那一段）。现在恢复，且换了位置和名字：
  *
  *   · 位置从「④ 查与记」挪到「② 课程」—— 用户要求它和「我的课程 / 课程广场 /
- *     单词营地 / 教材同步」并列。语义上也更准：音标是认词的前置能力，属于
+ *     单词课 / 教材同步」并列。语义上也更准：音标是认词的前置能力，属于
  *     "学什么"，不属于"查什么"。
  *   · 组内排最后：它是这一组的"新形态"，不打断前四项既有的浏览顺序。
  *   · 名字改「趣学音标」：产品要把它做成可练可测的形态（见
@@ -107,6 +107,19 @@ import {
  *
  * ⚠️ 与知识库的关系不变：`/home/knowledge` 的 phonetics 频道**仍**跳转到同一页
  * （见 knowledge/[channel]/page.tsx），两个入口并存，不冲突。
+ *
+ * ── 2026-11：学习计划下架 / 单词课改名 / 单词本并入复习组 ────────────────
+ *
+ * 用户要求三件事一起改：
+ *   · 「学习计划」下架 —— ④ 练习组摘掉入口，路由与页面原样保留
+ *     （/home/study-plan 仍可直达，首页空态入口也不受影响）。
+ *     要恢复的话，把 { key: "/home/study-plan", label: "学习计划", icon: ListChecks }
+ *     加回③组，并把 ListChecks 补回顶部 import。
+ *   · 「单词营地」改名为「单词课」—— 用户觉得"营地"容易被家长读成要报名的社群营；
+ *     这一页本就是 118 本词汇课的货架，叫「单词课」直说是什么。URL 仍是
+ *     /home/vocab（不动已发链接）。
+ *   · 「单词本」从④ 查与记挪到③，和「错题本」并排 —— 一句错题、一个生词，
+ *     都是"回头补的东西"，放一起才顺手。④ 组因此只剩「查单词 / 知识库」。
  */
 
 export interface NavItem {
@@ -129,12 +142,12 @@ export const NAV_GROUPS: NavItem[][] = [
   [{ key: "/home", label: "首页", icon: LayoutDashboard }],
 
   // ② 课程：学什么、去哪找、怎么对上教材 —— 解决"我该练哪一课"
-  //   「单词营地」(/home/vocab) 是广场的背单词预筛视图（2026-10-27 新增），
+  //   「单词课」(/home/vocab) 是广场的背单词预筛视图（2026-10-27 新增），
   //   排在课程广场后面：同一个货架，钉好分类直接进。
   [
     { key: "/home/courses", label: "我的课程", icon: BookOpen },
     { key: "/home/store", label: "课程广场", icon: ShoppingBag },
-    { key: "/home/vocab", label: "单词营地", icon: BookA },
+    { key: "/home/vocab", label: "单词课", icon: BookA },
     { key: "/home/textbook", label: "教材同步", icon: GraduationCap },
     // 2026-11：音标以「趣学音标」回到导航，落在这一组（"学什么 / 去哪找"）。
     // 与 2026-10-21「只从知识库进」并不矛盾 —— 那次摘的是"工具型入口不该占
@@ -155,19 +168,21 @@ export const NAV_GROUPS: NavItem[][] = [
     { key: "/home/animation", label: "视频跟练", icon: Clapperboard, badge: "新" },
   ],
 
-  // ③ 练习：今天做什么、错的怎么补（「指法跟打」仍隐藏，见文件顶部的说明）
+  // ③ 复习：错过的怎么补。「错题本」是句子错题，「单词本」是生词本 ——
+  //   两者都是"回头补的东西"，2026-11 按用户要求并到同一组（单词本原在④）。
+  //   原在此组的「学习计划」已下架（见文件顶部 2026-11 说明），「指法跟打」
+  //   仍隐藏。
   [
     { key: "/home/review", label: "错题本", icon: BookMarked },
-    { key: "/home/study-plan", label: "学习计划", icon: ListChecks },
+    { key: "/home/wordbook", label: "单词本", icon: BookText },
   ],
 
-  // ④ 查与记：遇到不会的先查（知识库 / 词），查完存下来（单词本）。
+  // ④ 查与记：遇到不会的先查（知识库 / 词）。
   //   音标 / 16 时态（2026-10-21）与笔记本（2026-10-26）已从导航摘除，
   //   路由都保留，URL 直达仍可用 —— 恢复方式见文件顶部说明。
   [
     { key: "/home/dictionary", label: "查单词", icon: Search },
     { key: "/home/knowledge", label: "知识库", icon: Library },
-    { key: "/home/wordbook", label: "单词本", icon: BookText },
   ],
 
   // ⑤ 账户与增长：低频，放最后

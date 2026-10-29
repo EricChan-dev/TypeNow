@@ -240,7 +240,7 @@ export function CourseDetailClient({
   courseId: string
   /**
    * 用户是从哪个列表页点进来的（`?from=`，见 `@/lib/course-origin`）。
-   * 商城详情同样有「从单词营地点进来」的路径，返回条不能一律回课程广场。
+   * 商城详情同样有「从单词课点进来」的路径，返回条不能一律回课程广场。
    */
   from?: string | string[] | null
 }) {

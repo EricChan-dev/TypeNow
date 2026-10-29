@@ -50,10 +50,13 @@ describe("侧边栏隐藏的入口：动态广场 / 指法跟打 / 笔记本 / �
     expect(sidebar).not.toContain("笔记本")
   })
 
-  it("学习计划已恢复，练习组里能看到它", () => {
-    // 2026-10-21：学习计划三块内容补齐后重新放开入口（见 nav-groups.ts 顶部说明）
-    expect(sidebar).toContain('key: "/home/study-plan"')
-    expect(sidebar).toContain("学习计划")
+  it("学习计划已下架（2026-11），导航里不再出现它，但路由还在", () => {
+    // 2026-10-21 曾恢复过一次；2026-11 用户要求下架。按"隐藏 ≠ 删除"惯例，
+    // 只摘导航项 —— /home/study-plan 的路由、页面、数据一律原样保留。
+    // 恢复方式见 nav-groups.ts 顶部 2026-11 那段。
+    expect(sidebar).not.toContain('key: "/home/study-plan"')
+    expect(sidebar).not.toContain("学习计划")
+    expect(has("src/app/home/study-plan/page.tsx")).toBe(true)
   })
 
   it("恢复说明留在注释里（以后要加回来能找到怎么加）", () => {
@@ -122,23 +125,22 @@ describe("侧边栏排布（2026-10-26 收起笔记本与排行榜后：5 组，
     }
   })
 
-  it("④ 查与记组：先查（词 / 知识库）再存（单词本）；16 时态 / 笔记本不设导航入口", () => {
+  it("④ 查与记组：只剩查（词 / 知识库）；单词本已并入③复习组", () => {
     // 2026-10-21 用户要求：音标与 16 时态只从知识库进（知识库 phonetics/tenses
     // 频道本来就是跳转）；2026-10-26：笔记本同批收起。三者路由都保留，
     // 直接访问 URL 仍可用（见 nav-groups.ts 顶部说明）。
     // 2026-11：音标已恢复导航入口，但落在 ② 课程组、改名叫「趣学音标」，
-    // 不在本组 —— 本组键序仍是这三项，别动。
+    // 不在本组；同月「单词本」按用户要求挪到③和错题本并排，本组因此只剩两项。
     const lookup = NAV_GROUPS.find((g) => g.some((i) => i.key === "/home/dictionary"))
     expect(lookup?.map((i) => i.key)).toEqual([
       "/home/dictionary",
       "/home/knowledge",
-      "/home/wordbook",
     ])
     expect(items.map((i) => i.key)).not.toContain("/home/tenses")
     expect(items.map((i) => i.key)).not.toContain("/home/notes")
   })
 
-  it("② 课程组：我的课程 / 课程广场 / 单词营地 / 教材同步 / 趣学音标 / 视频跟练", () => {
+  it("② 课程组：我的课程 / 课程广场 / 单词课 / 教材同步 / 趣学音标 / 视频跟练", () => {
     // 2026-11 用户要求：音标以「趣学音标」和这四个并列，归在"学什么 / 去哪找"。
     // 排最后：不打断前四项既有的浏览顺序。
     // 视频跟练（视频课，原名「动画跟练」）在同一组的最末尾 —— 见 nav-groups.ts 顶部 2026-11 那段。
@@ -159,9 +161,11 @@ describe("侧边栏排布（2026-10-26 收起笔记本与排行榜后：5 组，
     expect(NAV_GROUPS[0].map((i) => i.key)).toEqual(["/home"])
   })
 
-  it("「练习」组是错题本 + 学习计划（指法跟打仍隐藏）", () => {
+  it("「复习」组是错题本 + 单词本（学习计划已下架、指法跟打仍隐藏）", () => {
+    // 2026-11 用户要求：「错题本和单词本放一块」。一句错题、一个生词，
+    // 都是回头补的东西，所以在同一组；单词本原本在④ 查与记。
     const practice = NAV_GROUPS.find((g) => g.some((i) => i.key === "/home/review"))
-    expect(practice?.map((i) => i.key)).toEqual(["/home/review", "/home/study-plan"])
+    expect(practice?.map((i) => i.key)).toEqual(["/home/review", "/home/wordbook"])
   })
 
   it("排行榜已隐藏：不属于任何组；「账户与增长」仍是最后一组", () => {
