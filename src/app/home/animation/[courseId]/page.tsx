@@ -74,13 +74,11 @@ export default async function AnimationCoursePage({
       // `.practice-shell` 是练习页骨架的作用域根：逐词输入、主题变量、
       // 中文字幕隐藏等全部挂在它下面。没有这层，输入格会变成无样式裸 input。
       <div className="practice-shell">
-        <div className="anim-topbar">
-          <Link href={`/home/animation/${courseId}`} className="anim-back">
-            ← {course.title}
-          </Link>
-          <span className="anim-course-title">{lesson.title}</span>
-        </div>
-        <AnimationPractice courseId={courseId} lessonId={lessonId} />
+        <AnimationPractice
+          courseId={courseId}
+          lessonId={lessonId}
+          courseTitle={course.title}
+        />
       </div>
     )
   }

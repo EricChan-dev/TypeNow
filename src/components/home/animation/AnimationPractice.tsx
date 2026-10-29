@@ -34,6 +34,7 @@
  * 都没有原生对应物，所以整条控制栏自绘。
  */
 
+import Link from "next/link"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 /** 接口下发的句子（只列本组件用到的字段）。 */
@@ -84,11 +85,41 @@ interface SubtitleFlags {
 
 const PUNCT_ONLY = /^[^A-Za-z0-9'’\-]+$/
 
+/**
+ * 空格规则：英文排版不是「每个词一个空格」。
+ *
+ * 句子是按词切好下发的，逐词拼回去时若一律补空格，就会出现
+ * `Chapter 1 : The Monkey`、`time , a rock` 这种脏排版 —— 句乐部那边是
+ * 直接输出原文，标点紧贴前词。所以只在这两处补：
+ *   · 下一个词是标点 → 不补（标点黏在前词右边）
+ *   · 当前词是左括号 / 左引号 → 不补（`"Find out` 而不是 `" Find out`）
+ */
+const NO_SPACE_BEFORE = /^[,.;:!?%)\]}"”’…]+$/
+const NO_SPACE_AFTER = /^[(\[{““‘]+$/
+
+function needsSpace(current: string, next: string | null | undefined): boolean {
+  if (!next) return false
+  if (NO_SPACE_BEFORE.test(next)) return false
+  if (NO_SPACE_AFTER.test(current)) return false
+  return true
+}
+
 /** 六档变速：0.5 起步（启蒙动画语速对初学者仍偏快），2 倍封顶（再快听不清音素）。 */
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2] as const
 
 /** 三档复读：1 = 不复读，2 = 每句两遍，3 = 每句三遍。 */
 const REPEATS = [1, 2, 3] as const
+
+/** 快捷键说明（顶栏 ⌨ 弹出来的那一屏）。 */
+const KEYS: Array<[string, string]> = [
+  ["空格", "播放 / 暂停"],
+  ["←", "上一句"],
+  ["→", "下一句"],
+  ["R", "重播本句"],
+  ["F", "全屏"],
+  ["M", "静音"],
+  ["Esc", "关掉浮层"],
+]
 
 const DEFAULT_SUBS: SubtitleFlags = {
   en: true,
@@ -103,6 +134,15 @@ function fmtTime(ms: number): string {
   const m = Math.floor(total / 60)
   const s = total % 60
   return `${m}:${String(s).padStart(2, "0")}`
+}
+
+/**
+ * 输入格宽度按词长给：`a` 不该和 `beginning` 一样宽。
+ * 上限 14ch 是给 `characteristically` 这种长词留的余量，再多就该换行了。
+ */
+function wordWidth(word: string): string {
+  const chars = Array.from(word).length
+  return `${Math.min(14, Math.max(3, chars)) + 1.5}ch`
 }
 
 /** 去掉标点前后残留的比较用形式：大小写与首尾标点都不该影响判分。 */
@@ -121,14 +161,20 @@ function phoneticText(value: PracticeWord["phonetic"]): string {
 export function AnimationPractice({
   courseId,
   lessonId,
+  courseTitle,
 }: {
   courseId: string
   lessonId: string
+  /** 课程名，用于顶栏返回按钮；缺省时只显示课时名 */
+  courseTitle?: string
 }) {
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const stageRef = useRef<HTMLDivElement | null>(null)
+  /** 全屏的目标是「视频 + 控制条」这一整块，而不是只有画面 —— 句乐部全屏时
+   *  控制条还在（静止 2.5 秒才淡出），只把 video 推进全屏就没有控制条了。 */
+  const mainRef = useRef<HTMLDivElement | null>(null)
   const inputRefs = useRef<Array<HTMLInputElement | null>>([])
-  const itemRefs = useRef<Array<HTMLButtonElement | null>>([])
+  const itemRefs = useRef<Array<HTMLElement | null>>([])
   /** 本句已经播了几遍。放 ref 而不是 state：它在 timeupdate（每 250ms 一次）
    *  里读写，用 state 会拿到旧值，导致复读次数算错。 */
   const playCountRef = useRef(0)
@@ -161,8 +207,8 @@ export function AnimationPractice({
   const [muted, setMuted] = useState(false)
   const [fullscreen, setFullscreen] = useState(false)
   const [controlsVisible, setControlsVisible] = useState(true)
-  /** 打开中的下拉菜单：'speed' | 'repeat' | 'subs' | null */
-  const [menu, setMenu] = useState<null | "speed" | "repeat" | "subs">(null)
+  /** 打开中的下拉菜单：'speed' | 'repeat' | 'subs' | 'keys' | null */
+  const [menu, setMenu] = useState<null | "speed" | "repeat" | "subs" | "keys">(null)
   /** 点词弹出的释义卡；anchor 是相对 stage 的像素坐标。 */
   const [popover, setPopover] = useState<null | {
     word: string
@@ -355,12 +401,12 @@ export function AnimationPractice({
 
   // ─── 全屏 ───────────────────────────────────────────────────────────────
   const toggleFullscreen = useCallback(() => {
-    const stage = stageRef.current
-    if (!stage) return
+    const target = mainRef.current
+    if (!target) return
     if (document.fullscreenElement) {
       void document.exitFullscreen()
     } else {
-      void stage.requestFullscreen?.().catch(() => {
+      void target.requestFullscreen?.().catch(() => {
         // 某些浏览器/嵌入环境禁止全屏，静默忽略
       })
     }
@@ -409,6 +455,9 @@ export function AnimationPractice({
       } else if (e.key === "r" || e.key === "R") {
         e.preventDefault()
         replaySentence()
+      } else if (e.key === "m" || e.key === "M") {
+        e.preventDefault()
+        setMuted((v) => !v)
       } else if (e.key === "Escape") {
         setPopover(null)
         setMenu(null)
@@ -502,11 +551,9 @@ export function AnimationPractice({
     [commitWord],
   )
 
-  // ─── 点字幕里的词：停下来查义 ───────────────────────────────────────────
-  const openWordCard = useCallback(
-    (tokenIndex: number, event: React.MouseEvent<HTMLSpanElement>) => {
-      const token = tokens[tokenIndex]
-      const word = token?.word
+  // ─── 点词：停下来查义 ───────────────────────────────────────────────────
+  const showWordCard = useCallback(
+    (word: PracticeWord | null, event: React.MouseEvent<HTMLElement>) => {
       // 标点没有词义可查，不弹卡
       if (!word || PUNCT_ONLY.test(word.english)) return
       const video = videoRef.current
@@ -515,19 +562,29 @@ export function AnimationPractice({
         setPlaying(false)
         setPhase("typing")
       }
-      const stage = stageRef.current
-      const rect = stage?.getBoundingClientRect()
+      const rect = stageRef.current?.getBoundingClientRect()
       const box = event.currentTarget.getBoundingClientRect()
+      // 卡片是 translate(-50%,-100%)，锚点太靠边会溢出画面：横向夹到 110px 内。
+      // 从右栏句子列表点词时锚点本来就在画面外，不夹的话卡片会跑到屏幕外面。
+      const rawX = rect ? box.left - rect.left + box.width / 2 : 0
+      const x = rect ? Math.min(Math.max(rawX, 110), Math.max(110, rect.width - 110)) : 0
       setPopover({
         word: word.english,
         phonetic: phoneticText(word.phonetic),
         pos: word.pos ?? "",
         definition: word.chinese ?? "",
-        x: rect ? box.left - rect.left + box.width / 2 : 0,
+        x,
         y: rect ? box.top - rect.top : 0,
       })
     },
-    [tokens],
+    [],
+  )
+
+  const openWordCard = useCallback(
+    (tokenIndex: number, event: React.MouseEvent<HTMLElement>) => {
+      showWordCard(tokens[tokenIndex]?.word ?? null, event)
+    },
+    [tokens, showWordCard],
   )
 
   // ─── 断点续看 ───────────────────────────────────────────────────────────
@@ -577,7 +634,7 @@ export function AnimationPractice({
   // ─── 渲染 ───────────────────────────────────────────────────────────────
   if (loading) {
     return (
-      <div className="anim-root">
+      <div className="anim-app">
         <div className="anim-hint">正在载入视频课…</div>
       </div>
     )
@@ -585,7 +642,7 @@ export function AnimationPractice({
 
   if (loadError) {
     return (
-      <div className="anim-root">
+      <div className="anim-app">
         <div className="anim-hint">{loadError}</div>
       </div>
     )
@@ -593,7 +650,7 @@ export function AnimationPractice({
 
   if (!lesson || sentences.length === 0) {
     return (
-      <div className="anim-root">
+      <div className="anim-app">
         <div className="anim-hint">
           这一课还没有可跟练的视频或句子。请确认已在后台导入该集的媒体与时间轴。
         </div>
@@ -608,361 +665,532 @@ export function AnimationPractice({
   /** 任何字幕层开着才需要字幕容器 */
   const anySub = subs.en || subs.zh || subs.phonetic || subs.pos || subs.definition
 
+  /** 句子列表里的词：有词表就用词表（可以点词查义），没有就按空格切。 */
+  const rowParts = (s: PracticeSentence) =>
+    s.words?.length
+      ? s.words.map((w) => ({ text: w.english, word: w as PracticeWord | null }))
+      : s.english
+          .split(/\s+/)
+          .filter(Boolean)
+          .map((text) => ({ text, word: null as PracticeWord | null }))
+
+  const title = lesson.title || courseTitle || "动画跟练"
+
   return (
-    <div className="anim-root">
-      <div className="anim-main">
-        {/* 视频 + 自绘控制条 + 字幕层 */}
+    <div className="anim-app">
+      {/* 顶栏：64px。返回 + 课时名 + 快捷键/字幕/全屏 */}
+      <header className="anim-header">
+        <div className="anim-header-left">
+          <Link
+            href={`/home/animation/${courseId}`}
+            className="anim-header-back"
+            aria-label="返回课时列表"
+          >
+            ←
+          </Link>
+          <div className="anim-header-title">{title}</div>
+        </div>
+        <div className="anim-header-actions">
+          <button
+            className="anim-hbtn"
+            title="快捷键"
+            onClick={() => setMenu((m) => (m === "keys" ? null : "keys"))}
+          >
+            ⌨
+          </button>
+          <button
+            className="anim-hbtn"
+            title="字幕设置"
+            onClick={() => setMenu((m) => (m === "subs" ? null : "subs"))}
+          >
+            ⚙
+          </button>
+          <button className="anim-hbtn" title="全屏（F）" onClick={toggleFullscreen}>
+            {fullscreen ? "⤡" : "⛶"}
+          </button>
+          {menu === "keys" && (
+            <div className="anim-menu is-header" onClick={(e) => e.stopPropagation()}>
+              <div className="anim-menu-title">快捷键</div>
+              {KEYS.map(([key, label]) => (
+                <div className="anim-menu-item" key={key}>
+                  <span className="anim-kbd">{key}</span>
+                  {label}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </header>
+
+      <div className="anim-body">
+        {/* 左：视频 + 控制卡 + 练习区 */}
         <div
           className={
-            "anim-stage" +
+            "anim-main" +
             (fullscreen ? " is-fullscreen" : "") +
-            (fullscreen && !controlsVisible ? " controls-hidden" : "")
+            (fullscreen && !controlsVisible ? " controls-hidden" : "") +
+            // 进入打字阶段后画面要让位：句子输入区占了小半屏，
+            // 视频不缩下去就被挤出视口（见 .anim-main.is-typing 的 CSS）。
+            (phase === "typing" || phase === "finished" ? " is-typing" : "")
           }
-          ref={stageRef}
+          ref={mainRef}
           onMouseMove={bumpControls}
-          onClick={() => {
-            // 点画面空白处 = 播放/暂停（YouTube 的心智模型），点在控件上不算
-            setMenu(null)
-            if (popover) {
-              setPopover(null)
-              return
-            }
-            togglePlay()
-          }}
         >
-          <video
-            ref={videoRef}
-            src={lesson.mediaUrl ?? undefined}
-            poster={lesson.posterUrl ?? undefined}
-            preload="metadata"
-            playsInline
-            onTimeUpdate={handleTimeUpdate}
-            onEnded={() => {
-              setPlaying(false)
-              setPhase("finished")
-            }}
-            onPause={() => setPlaying(false)}
-            onPlay={() => setPlaying(true)}
-          />
-
-          {/* 字幕层：五个开关各自独立，点词弹卡。
-              整层不吃指针事件，只有词本身吃 —— 否则点空白处点不到视频。 */}
-          {current && anySub && (
-            <div className="anim-caption" onClick={(e) => e.stopPropagation()}>
-              <div className="anim-caption-line anim-caption-en">
-                {tokens.map((t, i) => {
-                  const word = t.word
-                  const showPhonetic = subs.phonetic && (word?.phonetic ?? null)
-                  const showPos = subs.pos && word?.pos
-                  const showDef = subs.definition && word?.chinese
-                  return (
-                    <span
-                      key={`${current.id}-w${i}`}
-                      className={
-                        "anim-caption-word" +
-                        (solved[i] ? " is-done" : "") +
-                        (i === cursor && phase === "typing" ? " is-current" : "") +
-                        (word && !PUNCT_ONLY.test(t.text) ? " is-clickable" : "")
-                      }
-                      onClick={(e) => {
-                        if (!word || PUNCT_ONLY.test(t.text)) return
-                        openWordCard(i, e)
-                      }}
-                    >
-                      {showPhonetic && (
-                        <span className="anim-word-phonetic">{phoneticText(word!.phonetic)}</span>
-                      )}
-                      <span className="anim-word-text">{t.text}</span>
-                      {showPos && <span className="anim-word-pos">{word!.pos}</span>}
-                      {showDef && <span className="anim-word-def">{word!.chinese}</span>}
-                    </span>
-                  )
-                })}
-                {!subs.en && <span className="anim-caption-ghost">字幕已关闭</span>}
-              </div>
-              {subs.zh && <div className="anim-caption-line anim-caption-zh">{current.chinese}</div>}
-            </div>
-          )}
-
-          {/* 词卡 */}
-          {popover && (
+          <div className="anim-material" ref={stageRef}>
+            {/* 模糊动态背景：句乐部用 canvas 抓当前帧，我们只能用封面图近似。
+                没有封面图时这层是纯黑，视觉上和视频卡融为一体。 */}
             <div
-              className="anim-wordcard"
-              style={{ left: popover.x, top: popover.y }}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="anim-wordcard-head">
-                <strong>{popover.word}</strong>
-                {popover.phonetic && <span className="anim-wordcard-ph">{popover.phonetic}</span>}
-                {popover.pos && <span className="anim-wordcard-pos">{popover.pos}</span>}
-              </div>
-              {popover.definition && <div className="anim-wordcard-def">{popover.definition}</div>}
-              <button className="anim-wordcard-close" onClick={() => setPopover(null)}>
-                知道了
-              </button>
-            </div>
-          )}
-
-          {/* 控制条 */}
-          <div className="anim-bar" onClick={(e) => e.stopPropagation()}>
-            <button className="anim-btn" onClick={() => seekToSentence(Math.max(0, index - 1))} title="上一句（←）">
-              ⏮
-            </button>
-            <button className="anim-btn anim-btn-play" onClick={togglePlay} title="播放 / 暂停（空格）">
-              {playing ? "⏸" : "▶"}
-            </button>
-            <button
-              className="anim-btn"
-              onClick={() => seekToSentence(Math.min(sentences.length - 1, index + 1))}
-              title="下一句（→）"
-            >
-              ⏭
-            </button>
-            <button className="anim-btn" onClick={replaySentence} title="重播本句（R）">
-              ↻
-            </button>
-
-            <span className="anim-counter">
-              {index + 1} / {sentences.length}
-            </span>
-
-            <div
-              className="anim-track"
-              onClick={(e) => {
-                // 拖动到任意位置：换算成该位置所属的句子，而不是裸 seek ——
-                // 裸 seek 会让「当前句」指向一句已经播过的句子，输入区与画面对不上。
-                const rect = e.currentTarget.getBoundingClientRect()
-                const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width))
-                const at = totalMs * ratio
-                const target = sentences.findIndex((s) => (s.endMs ?? 0) >= at)
-                seekToSentence(target === -1 ? sentences.length - 1 : target)
-              }}
-            >
-              <div className="anim-track-rail" />
-              <div className="anim-track-fill" style={{ width: `${progress}%` }} />
-              {sentences.map((s, i) => {
-                const left = totalMs > 0 ? ((s.startMs ?? 0) / totalMs) * 100 : 0
-                return (
-                  <div
-                    key={s.id}
-                    className={
-                      "anim-tick" + (i === index ? " is-current" : done.has(i) ? " is-done" : "")
-                    }
-                    style={{ left: `${left}%` }}
-                  />
-                )
-              })}
-            </div>
-
-            <span className="anim-time">
-              {fmtTime(positionMs)} / {fmtTime(totalMs)}
-            </span>
-
-            <button
-              className="anim-btn anim-btn-text"
-              aria-pressed={subs.en || subs.zh || subs.phonetic || subs.pos || subs.definition}
-              onClick={() => setMenu((m) => (m === "subs" ? null : "subs"))}
-              title="字幕设置"
-            >
-              字幕
-            </button>
-
-            <button
-              className="anim-btn anim-btn-text"
-              onClick={() => setMenu((m) => (m === "speed" ? null : "speed"))}
-              title="播放速度"
-            >
-              {speed}×
-            </button>
-
-            <button
-              className="anim-btn anim-btn-text"
-              onClick={() => setMenu((m) => (m === "repeat" ? null : "repeat"))}
-              title="句子复读"
-            >
-              {repeat === 1 ? "不复读" : `${repeat} 遍`}
-            </button>
-
-            <button
-              className="anim-btn"
-              onClick={() => setMuted((v) => !v)}
-              title={muted ? "取消静音" : "静音"}
-            >
-              {muted || volume === 0 ? "🔇" : "🔊"}
-            </button>
-            <input
-              className="anim-volume"
-              type="range"
-              min={0}
-              max={1}
-              step={0.05}
-              value={muted ? 0 : volume}
-              onChange={(e) => {
-                const v = Number(e.target.value)
-                setVolume(v)
-                setMuted(v === 0)
-              }}
-              title="音量"
+              className="anim-ambient"
+              style={
+                lesson.posterUrl ? { backgroundImage: `url(${lesson.posterUrl})` } : undefined
+              }
             />
+            <div className="anim-shade" />
 
-            <button className="anim-btn" onClick={toggleFullscreen} title="全屏（F）">
-              {fullscreen ? "⤢" : "⛶"}
-            </button>
-          </div>
+            <div
+              className="anim-stage"
+              onClick={() => {
+                setMenu(null)
+                if (popover) {
+                  setPopover(null)
+                  return
+                }
+                togglePlay()
+              }}
+            >
+              <video
+                ref={videoRef}
+                src={lesson.mediaUrl ?? undefined}
+                poster={lesson.posterUrl ?? undefined}
+                preload="metadata"
+                playsInline
+                onTimeUpdate={handleTimeUpdate}
+                onEnded={() => {
+                  setPlaying(false)
+                  setPhase("finished")
+                }}
+                onPause={() => setPlaying(false)}
+                onPlay={() => setPlaying(true)}
+              />
 
-          {/* 控制条上方的浮层菜单 */}
-          {menu && (
-            <div className="anim-menu" onClick={(e) => e.stopPropagation()}>
-              {menu === "speed" && (
-                <>
-                  <div className="anim-menu-title">播放速度</div>
-                  {SPEEDS.map((s) => (
-                    <button
-                      key={s}
-                      className={"anim-menu-item" + (s === speed ? " is-active" : "")}
-                      onClick={() => {
-                        setSpeed(s)
-                        setMenu(null)
-                      }}
-                    >
-                      {s}×
-                    </button>
-                  ))}
-                </>
-              )}
-              {menu === "repeat" && (
-                <>
-                  <div className="anim-menu-title">句子复读</div>
-                  {REPEATS.map((r) => (
-                    <button
-                      key={r}
-                      className={"anim-menu-item" + (r === repeat ? " is-active" : "")}
-                      onClick={() => {
-                        setRepeat(r)
-                        playCountRef.current = 0
-                        setMenu(null)
-                      }}
-                    >
-                      {r === 1 ? "不复读" : `每句 ${r} 遍`}
-                    </button>
-                  ))}
-                </>
-              )}
-              {menu === "subs" && (
-                <>
-                  <div className="anim-menu-title">字幕</div>
-                  {(
-                    [
-                      ["en", "英文原文"],
-                      ["zh", "中文翻译"],
-                      ["phonetic", "音标"],
-                      ["pos", "词性"],
-                      ["definition", "词义"],
-                    ] as Array<[keyof SubtitleFlags, string]>
-                  ).map(([key, label]) => (
-                    <button
-                      key={key}
-                      className={"anim-menu-item" + (subs[key] ? " is-active" : "")}
-                      onClick={() => setSubs((s) => ({ ...s, [key]: !s[key] }))}
-                    >
-                      <span className="anim-menu-check">{subs[key] ? "✓" : ""}</span>
-                      {label}
-                    </button>
-                  ))}
-                </>
-              )}
-            </div>
-          )}
-        </div>
-
-        {/* 练习区 */}
-        <div className="anim-drill">
-          <div className="anim-sentence-index">
-            第 {index + 1} / {sentences.length} 句
-            {phase === "finished" && " · 全课完成 🎉"}
-          </div>
-
-          {phase !== "typing" ? (
-            <div className="anim-hint">
-              {phase === "playing" ? "正在播放这一句…播完就停，然后把它敲出来" : "按空格开始播放"}
-            </div>
-          ) : (
-            <>
-              <div className="chinese-prompt">{current?.chinese}</div>
-              <div className="input-slots-container">
-                {tokens.map((t, i) =>
-                  t.typeable ? (
-                    <span
-                      className={"word-input-wrapper" + (solved[i] ? " solved" : "")}
-                      key={`${current?.id}-in${i}`}
-                    >
-                      <input
-                        ref={(el) => {
-                          inputRefs.current[i] = el
-                        }}
-                        className={"word-input" + (solved[i] ? " correct" : "")}
-                        value={drafts[i] ?? ""}
-                        readOnly={solved[i]}
-                        autoComplete="off"
-                        autoCapitalize="off"
-                        spellCheck={false}
-                        onChange={(e) => {
-                          if (solved[i]) return
-                          const next = [...drafts]
-                          next[i] = e.target.value
-                          setDrafts(next)
-                        }}
-                        onKeyDown={handleInputKeyDown(i)}
-                      />
-                    </span>
-                  ) : (
-                    // 标点不要求输入，但要在句子里占位 —— 否则「敲出来的句子」
-                    // 和「屏幕上的句子」形对不上，用户会以为自己漏打了。
-                    <span className="slot-punct" key={`${current?.id}-p${i}`}>
-                      {t.text}
-                    </span>
-                  ),
-                )}
-              </div>
-
-              {result && (
-                <div className={`anim-result is-${result.tone}`}>
-                  {result.text}
-                  {solvedAll && <span className="anim-hint"> · {current?.english}</span>}
+              {/* 字幕层：五个开关各自独立，点词弹卡。
+                  整层不吃指针事件，只有词本身吃 —— 否则点空白处点不到视频。 */}
+              {current && anySub && (
+                <div className="anim-caption" onClick={(e) => e.stopPropagation()}>
+                  {subs.en && (
+                    <div className="anim-caption-line anim-caption-en">
+                      {tokens.map((t, i) => {
+                        const word = t.word
+                        const showPhonetic = subs.phonetic && word?.phonetic
+                        const showPos = subs.pos && word?.pos
+                        const showDef = subs.definition && word?.chinese
+                        return (
+                          <span
+                            key={`${current.id}-w${i}`}
+                            className={
+                              "anim-caption-word" +
+                              (solved[i] ? " is-done" : "") +
+                              (i === cursor && phase === "typing" ? " is-current" : "") +
+                              (word && !PUNCT_ONLY.test(t.text) ? " is-clickable" : "") +
+                              // 字幕是 flex + gap 排的，标点与左引号要把那个 gap 抵消掉，
+                              // 否则会渲染成「time , a rock」
+                              (NO_SPACE_BEFORE.test(t.text) ? " is-tight-left" : "") +
+                              (NO_SPACE_AFTER.test(t.text) ? " is-tight-right" : "")
+                            }
+                            onClick={(e) => {
+                              if (!word || PUNCT_ONLY.test(t.text)) return
+                              openWordCard(i, e)
+                            }}
+                          >
+                            {showPhonetic && (
+                              <span className="anim-word-phonetic">
+                                {phoneticText(word!.phonetic)}
+                              </span>
+                            )}
+                            <span className="anim-word-text">{t.text}</span>
+                            {showPos && <span className="anim-word-pos">{word!.pos}</span>}
+                            {showDef && <span className="anim-word-def">{word!.chinese}</span>}
+                          </span>
+                        )
+                      })}
+                    </div>
+                  )}
+                  {subs.zh && (
+                    <div className="anim-caption-line anim-caption-zh">{current.chinese}</div>
+                  )}
                 </div>
               )}
-            </>
-          )}
-        </div>
-      </div>
+            </div>
 
-      {/* 句子列表 */}
-      <div className="anim-list">
-        <div className="anim-list-title">
-          <span>{lesson.title}</span>
-          <span>
-            {done.size}/{sentences.length}
-          </span>
+            {/* 中央播放钮：只在「还没开始 / 播放中暂停」时出现。
+                打字阶段不出现 —— 那时画面被按钮盖住会看不清要抄的句子。 */}
+            {!playing && phase !== "typing" && (
+              <button className="anim-bigplay" onClick={togglePlay} aria-label="播放">
+                <span>▶</span>
+              </button>
+            )}
+
+            {/* 词卡 */}
+            {popover && (
+              <div
+                className="anim-wordcard"
+                style={{ left: popover.x, top: popover.y }}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="anim-wordcard-head">
+                  <strong>{popover.word}</strong>
+                  {popover.phonetic && <span className="anim-wordcard-ph">{popover.phonetic}</span>}
+                  {popover.pos && <span className="anim-wordcard-pos">{popover.pos}</span>}
+                </div>
+                {popover.definition && <div className="anim-wordcard-def">{popover.definition}</div>}
+                <button className="anim-wordcard-close" onClick={() => setPopover(null)}>
+                  知道了
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* 控制卡：视频下方独立一张卡（不是浮在画面上 —— 全屏时它是靠
+              静止淡出隐藏的，浮在画面上的话淡出后就没法调进度了） */}
+          <div className="anim-controls" onClick={(e) => e.stopPropagation()}>
+            <div className="anim-progress-row">
+              <div
+                className="anim-track"
+                onClick={(e) => {
+                  // 拖动到任意位置：换算成该位置所属的句子，而不是裸 seek ——
+                  // 裸 seek 会让「当前句」指向一句已经播过的句子，输入区与画面对不上。
+                  const rect = e.currentTarget.getBoundingClientRect()
+                  const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width))
+                  const at = totalMs * ratio
+                  const target = sentences.findIndex((s) => (s.endMs ?? 0) >= at)
+                  seekToSentence(target === -1 ? sentences.length - 1 : target)
+                }}
+              >
+                <div className="anim-track-rail" />
+                <div className="anim-track-fill" style={{ width: `${progress}%` }} />
+                {sentences.map((s, i) => {
+                  const left = totalMs > 0 ? ((s.startMs ?? 0) / totalMs) * 100 : 0
+                  return (
+                    <div
+                      key={s.id}
+                      className={
+                        "anim-tick" + (i === index ? " is-current" : done.has(i) ? " is-done" : "")
+                      }
+                      style={{ left: `${left}%` }}
+                    />
+                  )
+                })}
+                <div className="anim-thumb" style={{ left: `${progress}%` }} />
+              </div>
+            </div>
+
+            <div className="anim-ctrl-row">
+              <div className="anim-ctrl-left">
+                <button
+                  className="anim-cbtn anim-cbtn-play"
+                  onClick={togglePlay}
+                  title="播放 / 暂停（空格）"
+                >
+                  {playing ? "⏸" : "▶"}
+                </button>
+                <button
+                  className="anim-cbtn"
+                  onClick={() => seekToSentence(Math.max(0, index - 1))}
+                  title="上一句（←）"
+                >
+                  ⏮
+                </button>
+                <button
+                  className="anim-cbtn"
+                  onClick={() => seekToSentence(Math.min(sentences.length - 1, index + 1))}
+                  title="下一句（→）"
+                >
+                  ⏭
+                </button>
+                <button className="anim-cbtn" onClick={replaySentence} title="重播本句（R）">
+                  ↻
+                </button>
+
+                <div className="anim-volwrap">
+                  <button
+                    className="anim-cbtn"
+                    onClick={() => setMuted((v) => !v)}
+                    title={muted ? "取消静音（M）" : "静音（M）"}
+                  >
+                    {muted || volume === 0 ? "🔇" : "🔊"}
+                  </button>
+                  <div className="anim-vol">
+                    <input
+                      type="range"
+                      min={0}
+                      max={1}
+                      step={0.05}
+                      value={muted ? 0 : volume}
+                      onChange={(e) => {
+                        const v = Number(e.target.value)
+                        setVolume(v)
+                        setMuted(v === 0)
+                      }}
+                      title="音量"
+                      aria-label="音量"
+                    />
+                  </div>
+                </div>
+
+                <span className="anim-time">
+                  {fmtTime(positionMs)} / {fmtTime(totalMs)}
+                </span>
+              </div>
+
+              <div className="anim-ctrl-right">
+                <span className="anim-counter" title="当前句 / 总句数">
+                  {index + 1} / {sentences.length}
+                </span>
+                <button
+                  className="anim-cbtn anim-cbtn-text"
+                  onClick={() => setMenu((m) => (m === "speed" ? null : "speed"))}
+                  title="播放速度"
+                >
+                  {speed}×
+                </button>
+                <span className="anim-sep" />
+                <button
+                  className="anim-cbtn anim-cbtn-text"
+                  onClick={() => setMenu((m) => (m === "repeat" ? null : "repeat"))}
+                  title="句子复读"
+                >
+                  {repeat === 1 ? "不复读" : `${repeat} 遍`}
+                </button>
+                <button
+                  className="anim-cbtn"
+                  aria-pressed={anySub}
+                  onClick={() => setMenu((m) => (m === "subs" ? null : "subs"))}
+                  title="字幕"
+                >
+                  字
+                </button>
+                <button
+                  className="anim-cbtn"
+                  onClick={() => setMenu((m) => (m === "keys" ? null : "keys"))}
+                  title="更多"
+                >
+                  ⋯
+                </button>
+                <button className="anim-cbtn" onClick={toggleFullscreen} title="全屏（F）">
+                  {fullscreen ? "⤡" : "⛶"}
+                </button>
+              </div>
+            </div>
+
+            {/* 浮层菜单：贴在控制卡上沿 */}
+            {menu && menu !== "keys" && (
+              <div className="anim-menu" onClick={(e) => e.stopPropagation()}>
+                {menu === "speed" && (
+                  <>
+                    <div className="anim-menu-title">播放速度</div>
+                    {SPEEDS.map((s) => (
+                      <button
+                        key={s}
+                        className={"anim-menu-item" + (s === speed ? " is-active" : "")}
+                        onClick={() => {
+                          setSpeed(s)
+                          setMenu(null)
+                        }}
+                      >
+                        <span className="anim-menu-check">{s === speed ? "✓" : ""}</span>
+                        {s}×
+                      </button>
+                    ))}
+                  </>
+                )}
+                {menu === "repeat" && (
+                  <>
+                    <div className="anim-menu-title">句子复读</div>
+                    {REPEATS.map((r) => (
+                      <button
+                        key={r}
+                        className={"anim-menu-item" + (r === repeat ? " is-active" : "")}
+                        onClick={() => {
+                          setRepeat(r)
+                          playCountRef.current = 0
+                          setMenu(null)
+                        }}
+                      >
+                        <span className="anim-menu-check">{r === repeat ? "✓" : ""}</span>
+                        {r === 1 ? "不复读" : `每句 ${r} 遍`}
+                      </button>
+                    ))}
+                  </>
+                )}
+                {menu === "subs" && (
+                  <>
+                    <div className="anim-menu-title">字幕</div>
+                    {(
+                      [
+                        ["en", "英文原文"],
+                        ["zh", "中文翻译"],
+                        ["phonetic", "音标"],
+                        ["pos", "词性"],
+                        ["definition", "词义"],
+                      ] as Array<[keyof SubtitleFlags, string]>
+                    ).map(([key, label]) => (
+                      <button
+                        key={key}
+                        className={"anim-menu-item" + (subs[key] ? " is-active" : "")}
+                        onClick={() => setSubs((s) => ({ ...s, [key]: !s[key] }))}
+                      >
+                        <span className="anim-menu-check">{subs[key] ? "✓" : ""}</span>
+                        {label}
+                      </button>
+                    ))}
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* 练习区：常驻，保证高度稳定（打字区忽隐忽现会让视频跳一下） */}
+          <div className="anim-drill">
+            <div className="anim-drill-head">
+              <span className="anim-drill-index">
+                第 {index + 1} / {sentences.length} 句
+              </span>
+              {result && (
+                <span className={`anim-drill-result is-${result.tone}`}>
+                  {result.text}
+                  {solvedAll && <span className="anim-drill-hint"> · {current?.english}</span>}
+                </span>
+              )}
+            </div>
+
+            {phase === "typing" || phase === "finished" ? (
+              <>
+                <div className="anim-drill-prompt">{current?.chinese}</div>
+                <div className="anim-drill-slots">
+                  {tokens.map((t, i) =>
+                    t.typeable ? (
+                      <span
+                        className={"word-input-wrapper" + (solved[i] ? " solved" : "")}
+                        key={`${current?.id}-in${i}`}
+                      >
+                        <input
+                          ref={(el) => {
+                            inputRefs.current[i] = el
+                          }}
+                          className={"word-input" + (solved[i] ? " correct" : "")}
+                          value={drafts[i] ?? ""}
+                          style={{ width: wordWidth(t.text) }}
+                          readOnly={solved[i]}
+                          autoComplete="off"
+                          autoCapitalize="off"
+                          spellCheck={false}
+                          onChange={(e) => {
+                            if (solved[i]) return
+                            const next = [...drafts]
+                            next[i] = e.target.value
+                            setDrafts(next)
+                          }}
+                          onKeyDown={handleInputKeyDown(i)}
+                        />
+                      </span>
+                    ) : (
+                      // 标点不要求输入，但要在句子里占位 —— 否则「敲出来的句子」
+                      // 和「屏幕上的句子」形对不上，用户会以为自己漏打了。
+                      <span className="slot-punct" key={`${current?.id}-p${i}`}>
+                        {t.text}
+                      </span>
+                    ),
+                  )}
+                </div>
+                {phase === "finished" && (
+                  <div className="anim-drill-hint">
+                    全课练完了 🎉 可以点右栏任意一句重练那一句。
+                  </div>
+                )}
+              </>
+            ) : (
+              <div className="anim-drill-hint">
+                {phase === "playing"
+                  ? "正在播放这一句…播完就停，然后把它敲出来"
+                  : "按空格开始播放；也可以点右栏任意一句直接跳过去"}
+              </div>
+            )}
+          </div>
         </div>
-        {sentences.map((s, i) => (
-          <button
-            key={s.id}
-            ref={(el) => {
-              itemRefs.current[i] = el
-            }}
-            className={
-              "anim-item" + (i === index ? " is-current" : "") + (done.has(i) ? " is-done" : "")
-            }
-            onClick={() => seekToSentence(i)}
-          >
-            <span className="anim-item-time">{fmtTime(s.startMs ?? 0)}</span>
-            <span>
-              <span className="anim-item-en">{s.english}</span>
-              <br />
-              <span className="anim-item-zh">{s.chinese}</span>
-            </span>
-          </button>
-        ))}
+
+        {/* 右栏：句子列表 */}
+        <aside className="anim-panel">
+          <div className="anim-panel-head">
+            <span className="anim-panel-title">句子列表</span>
+            <div className="anim-panel-actions">
+              <button
+                className="anim-cbtn"
+                title="字幕设置"
+                onClick={() => setMenu((m) => (m === "subs" ? null : "subs"))}
+              >
+                ⚙
+              </button>
+              <button
+                className="anim-cbtn"
+                title="回到当前句"
+                onClick={() => seekToSentence(index)}
+              >
+                ◎
+              </button>
+            </div>
+          </div>
+          <div className="anim-panel-list">
+            {sentences.map((s, i) => {
+              const parts = rowParts(s)
+              return (
+                <div
+                  key={s.id}
+                  ref={(el) => {
+                    itemRefs.current[i] = el
+                  }}
+                  className={
+                    "anim-row" +
+                    (i === index ? " is-current" : "") +
+                    (done.has(i) ? " is-done" : "")
+                  }
+                  onClick={() => seekToSentence(i)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault()
+                      seekToSentence(i)
+                    }
+                  }}
+                >
+                  <span className="anim-row-time">{fmtTime(s.startMs ?? 0)}</span>
+                  <div className="anim-row-body">
+                    <p className="anim-row-en">
+                      {parts.map((t, k) => (
+                        <span
+                          key={`${s.id}-${k}`}
+                          className={t.word ? "anim-word" : undefined}
+                          onClick={
+                            t.word
+                              ? (e) => {
+                                  e.stopPropagation()
+                                  showWordCard(t.word, e)
+                                }
+                              : undefined
+                          }
+                        >
+                          {t.text}
+                          {needsSpace(t.text, parts[k + 1]?.text) ? " " : ""}
+                        </span>
+                      ))}
+                    </p>
+                    {subs.zh && s.chinese && <p className="anim-row-zh">{s.chinese}</p>}
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </aside>
       </div>
     </div>
   )

@@ -1,678 +1,1073 @@
-/**
- * 动画跟练练习页的独有样式。
+/* ============================================================================
+ * 动画跟练 · 加法层（挂在 .practice-shell 下）
  *
- * 为什么单独一份，而不是写进 practice.css：
- *   `practice.css` 是 `scripts/extract-practice-css.py` 从参考站抽取的**生成物**，
- *   文件头明确禁止手改，改动会在下次重抽时被覆盖。所以视频相关的样式全部落在
- *   这里，跟 `practice-ui-tuning.css` 同一套约定：手写、只加不改。
+ * 这一层的取值不是设计出来的，是**从句乐部练习页的 DOM 里量出来的**：
+ * 用户在 2026-10-29 存了整页 HTML（watching-shell-desktop 那一套），
+ * 里面的 Tailwind 原子类就是规格 —— 本文件把它们翻成普通 CSS：
  *
- * 为什么还要用 `.practice-shell` 前缀：
- *   练习页的骨架（顶栏 / 底栏 / 逐词输入 / 主题变量）全在 `.practice-shell`
- *   作用域下。本文件挂在同一个壳里，继承那套设计令牌（--surface / --line /
- *   --text / --accent 等），所以这里**不重复定义颜色**，只用变量 —— 否则
- *   切浅色主题时视频区会一块深一块浅。
+ *   外壳       h-16 顶栏（64px）+ 内容区，内容区 px-2 pt-2 pb-2 / lg:px-6 lg:pt-3 lg:pb-4
+ *   视频卡     rounded-lg(8px)、overflow-hidden、relative；底下一层模糊动态背景
+ *             （scale-110 + blur-3xl + opacity-50），再压一层 from-black/50 via-black/40
+ *             to-black/55 的渐变；<video> 是 object-contain
+ *   控制卡     视频下方 mt-2 的独立卡片（不是浮在画面上）：rounded-lg、1px 边框、白底/#1a1a1a
+ *             进度行 mx-2 mt-1.5，刻度线 w-px（每句一根），填充与滑块是 purple-500
+ *             按钮行 h-10：左组 = 播放/上一句/下一句/重播/音量/时间，
+ *                          右组 = 计数片 / 倍速 / 复读 / 字幕 / 更多 / 全屏
+ *   右栏       360px（lg:w-[360px]），白底卡片，标题行 px-4 py-3，
+ *             列表行 mx-2 my-1 rounded-xl border-2 px-3.5 py-3，时间 w-10，英文 text-sm，中文 mt-1 text-xs
  *
- * 布局：
- *   桌面端 = 左侧「视频 + 练习」 + 右侧句子列表（320px 固定）
- *   移动端 = 单列，句子列表折叠成底部抽屉
- */
+ * 配色（句乐部的 token）：强调色 purple-500 #a855f7 / hover #9333ea，
+ * 正文 #111827，次要 #374151，弱化 #9ca3af，浅底 #f9fafb，卡片 #ffffff，暗色卡片 #1a1a1a。
+ * ========================================================================= */
 
-.practice-shell .anim-root {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
-  width: 100%;
-  max-width: 1440px;
-  margin: 0 auto;
-  padding: 16px 20px 24px;
-  box-sizing: border-box;
+.practice-shell {
+  --anim-accent: #a855f7;
+  --anim-accent-strong: #9333ea;
+  --anim-bg: #f9fafb;
+  --anim-card: #ffffff;
+  --anim-line: #e5e7eb;
+  --anim-text: #111827;
+  --anim-text-mid: #374151;
+  --anim-text-faint: #9ca3af;
+  --anim-chip: #f3f4f6;
+  --anim-row-hover: #f3f4f6;
 }
 
-/* 跟练页自己的顶栏（返回 + 集名）。
-   为什么不复用 practice.css 的 .cyber-header：那个是 fixed 定位、三段式
-   布局的一部分，视频页没有「底栏常驻」的需求，套上去要额外抵消 padding。 */
-.practice-shell .anim-topbar {
+/* practice.css 的霓虹底纹在视频页很脏，盖掉 */
+.practice-shell:has(.anim-app)::before {
+  display: none;
+}
+
+/* ─── 外壳 ────────────────────────────────────────────────────────────── */
+
+.practice-shell .anim-app {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  background: var(--anim-bg);
+  color: var(--anim-text);
+  font-family: 'Inter', 'Noto Sans SC', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+.practice-shell .anim-header {
   display: flex;
   align-items: center;
-  gap: 12px;
-  max-width: 1440px;
-  margin: 0 auto;
-  padding: 12px 20px 0;
-  box-sizing: border-box;
-  font-size: 13px;
+  justify-content: space-between;
+  gap: 16px;
+  height: 64px;
+  flex: none;
+  padding: 12px 24px;
+  border-bottom: 1px solid var(--anim-line);
+  background: var(--anim-card);
 }
 
-.practice-shell .anim-back {
-  color: var(--muted, rgba(232, 233, 238, 0.62));
-  text-decoration: none;
-  white-space: nowrap;
-}
-
-.practice-shell .anim-back:hover {
-  color: var(--text, #e8e9ee);
-}
-
-.practice-shell .anim-course-title {
+.practice-shell .anim-header-left {
+  display: flex;
+  align-items: center;
+  gap: 16px;
   min-width: 0;
+  flex: 1;
+}
+
+.practice-shell .anim-header-back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--anim-text-mid);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  text-decoration: none;
+  transition: background-color 0.15s ease;
+}
+
+.practice-shell .anim-header-back:hover {
+  background: var(--anim-chip);
+}
+
+.practice-shell .anim-header-title {
+  min-width: 0;
+  flex: 1;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--text, #e8e9ee);
+  font-size: 18px;
   font-weight: 500;
+  color: var(--anim-text);
 }
 
-@media (min-width: 1180px) {
-  .practice-shell .anim-root {
-    grid-template-columns: minmax(0, 1fr) 340px;
-    align-items: start;
+.practice-shell .anim-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+
+.practice-shell .anim-hbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--anim-text-mid);
+  font-size: 17px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.practice-shell .anim-hbtn:hover {
+  background: var(--anim-chip);
+  color: var(--anim-text);
+}
+
+/* ─── 主体两栏 ────────────────────────────────────────────────────────── */
+
+.practice-shell .anim-body {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 8px;
+}
+
+@media (min-width: 1024px) {
+  .practice-shell .anim-body {
+    padding: 12px 24px 16px;
   }
 }
 
 .practice-shell .anim-main {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 8px;
+  flex: 1 1 auto;
   min-width: 0;
+  min-height: 0;
 }
 
-/* ── 视频区 ────────────────────────────────────────────────────────────── */
+/* ─── 视频卡 ──────────────────────────────────────────────────────────── */
+
+.practice-shell .anim-material {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  aspect-ratio: 16 / 9;
+  max-height: 58vh;
+  overflow: hidden;
+  border-radius: 8px;
+  background: #000;
+}
+
+/* 打字阶段：练习区要占一块地方，画面按比例让出来。
+   不让的话 `1000px` 高的视口里输入框会被挤到屏幕外。 */
+.practice-shell .anim-main.is-typing .anim-material {
+  max-height: 44vh;
+}
+
+.practice-shell .anim-ambient {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  transform: scale(1.1);
+  opacity: 0.5;
+  filter: blur(48px);
+  background: #111 center / cover no-repeat;
+  pointer-events: none;
+}
+
+.practice-shell .anim-shade {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0.4), rgba(0, 0, 0, 0.55));
+}
 
 .practice-shell .anim-stage {
   position: relative;
+  z-index: 2;
   width: 100%;
-  /* 16:9。用 aspect-ratio 而不是 padding-top 百分比：后者在 flex 列里
-     会参与高度计算，导致下方练习区被挤到首屏外。 */
-  aspect-ratio: 16 / 9;
-  background: #000;
-  border-radius: 14px;
-  overflow: hidden;
-  box-shadow: 0 18px 44px -22px rgba(0, 0, 0, 0.75);
+  height: 100%;
+  cursor: pointer;
 }
 
 .practice-shell .anim-stage video {
+  display: block;
   width: 100%;
   height: 100%;
-  display: block;
   object-fit: contain;
-  background: #000;
+  background: transparent;
 }
 
-/* 字幕：压在画面底部，半透明黑底保证任何画面上都可读。
-   点击穿透到 video 上会误触播放，所以字幕层本身不吃指针事件。 */
-.practice-shell .anim-caption {
+.practice-shell .anim-bigplay {
   position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 44px;
+  inset: 0;
+  z-index: 3;
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  padding: 0 24px;
-  pointer-events: none;
-  text-align: center;
-}
-
-.practice-shell .anim-caption-line {
-  max-width: 92%;
-  padding: 4px 12px;
-  border-radius: 8px;
-  background: rgba(0, 0, 0, 0.62);
-  backdrop-filter: blur(6px);
-  line-height: 1.45;
-  text-wrap: balance;
-}
-
-.practice-shell .anim-caption-en {
-  font-size: 19px;
-  font-weight: 600;
-  color: #fff;
-  letter-spacing: 0.1px;
-}
-
-/* 当前正在敲的那个词高亮 —— 视频里的语音和下方的输入格靠这个对上号 */
-.practice-shell .anim-caption-word.is-current {
-  color: #ffd76a;
-  text-decoration: underline;
-  text-underline-offset: 4px;
-}
-
-.practice-shell .anim-caption-word.is-done {
-  color: #7ee2a8;
-}
-
-.practice-shell .anim-caption-zh {
-  font-size: 14px;
-  color: rgba(255, 255, 255, 0.86);
-}
-
-/* ── 播放控制条（自绘，不用原生 controls）────────────────────────────────
-   原生 controls 在 Chrome 里高度约 40px、且在 ::part() 上无法定制句子标记点；
-   句子级拖动是这个功能的核心交互，必须自己画。 */
-.practice-shell .anim-bar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 12px;
-  border-radius: 12px;
-  background: var(--surface, #17181c);
-  border: 1px solid var(--line, rgba(255, 255, 255, 0.08));
-}
-
-.practice-shell .anim-btn {
-  flex: none;
-  display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--text, #e8e9ee);
+  border: 0;
+  background: rgba(0, 0, 0, 0.15);
   cursor: pointer;
-  font-size: 13px;
-  line-height: 1;
-  transition: background 0.15s ease;
+  transition: opacity 0.2s ease;
 }
 
-.practice-shell .anim-btn:hover {
-  background: rgba(255, 255, 255, 0.08);
-}
-
-.practice-shell .anim-btn[aria-pressed="true"] {
-  background: rgba(255, 255, 255, 0.14);
-}
-
-/* 进度条：轨道 + 已播 + 句子刻度点。
-   刻度点用 absolute 定位而非 flex —— 它们的位置是时间百分比，不是等分。 */
-.practice-shell .anim-track {
-  position: relative;
-  flex: 1 1 auto;
-  height: 22px;
+.practice-shell .anim-bigplay span {
   display: flex;
   align-items: center;
-  cursor: pointer;
-  min-width: 60px;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.4);
+  color: #fff;
+  font-size: 26px;
+  line-height: 1;
+  padding-left: 4px;
+  backdrop-filter: blur(4px);
 }
 
-.practice-shell .anim-track-rail {
+/* ─── 字幕层 ──────────────────────────────────────────────────────────── */
+
+.practice-shell .anim-caption {
   position: absolute;
   left: 0;
   right: 0;
-  height: 4px;
-  border-radius: 2px;
-  background: rgba(255, 255, 255, 0.16);
-}
-
-.practice-shell .anim-track-fill {
-  position: absolute;
-  left: 0;
-  height: 4px;
-  border-radius: 2px;
-  background: var(--accent, #6ea8fe);
-}
-
-/* 每句一个刻度点：用户能直接看到「这一集被切成几句、现在在第几句」。
-   宽度固定 2px，用 transform 居中到时间点，避免不同宽度导致对齐漂移。 */
-.practice-shell .anim-tick {
-  position: absolute;
-  top: 50%;
-  width: 2px;
-  height: 8px;
-  margin-left: -1px;
-  border-radius: 1px;
-  background: rgba(255, 255, 255, 0.34);
-  transform: translateY(-50%);
-  pointer-events: none;
-}
-
-.practice-shell .anim-tick.is-done {
-  background: rgba(110, 168, 254, 0.55);
-}
-
-.practice-shell .anim-tick.is-current {
-  background: #ffd76a;
-  height: 12px;
-}
-
-.practice-shell .anim-time {
-  flex: none;
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  color: var(--muted, rgba(232, 233, 238, 0.62));
-  min-width: 84px;
-  text-align: right;
-}
-
-/* ── 练习区 ────────────────────────────────────────────────────────────── */
-
-.practice-shell .anim-drill {
+  bottom: 0;
+  z-index: 4;
+  padding: 0 5% 18px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 16px 18px 18px;
-  border-radius: 12px;
-  background: var(--surface, #17181c);
-  border: 1px solid var(--line, rgba(255, 255, 255, 0.08));
-}
-
-/* 视频还没放到那句时，练习区是空的 —— 显示引导而不是一片空白 */
-.practice-shell .anim-hint {
-  font-size: 13px;
-  color: var(--muted, rgba(232, 233, 238, 0.62));
-  text-align: center;
-  padding: 10px 0;
-}
-
-.practice-shell .anim-sentence-index {
-  font-size: 12px;
-  color: var(--muted, rgba(232, 233, 238, 0.62));
-  font-variant-numeric: tabular-nums;
-}
-
-/* 判分反馈。
-   不复用 practice.css 的 `.result-message`：那三档（perfect / good / keep）
-   是嵌在 `.fragment-practice-container` 里的，光有 `.result-message` 命中不了，
-   只能自己定义这一份，避免「看起来能复用、实际没样式」。 */
-.practice-shell .anim-result {
-  font-size: 14px;
-  font-weight: 600;
-  text-align: center;
-  padding: 4px 0;
-}
-
-.practice-shell .anim-result.is-perfect {
-  color: #7ee2a8;
-}
-
-.practice-shell .anim-result.is-good {
-  color: #8fc3ff;
-}
-
-.practice-shell .anim-result.is-keep {
-  color: #ffd76a;
-}
-
-.practice-shell .anim-result .anim-hint {
-  display: inline;
-  padding: 0;
-  font-weight: 400;
-  color: var(--muted, rgba(232, 233, 238, 0.62));
-}
-
-/* ── 句子列表 ──────────────────────────────────────────────────────────── */
-
-.practice-shell .anim-list {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  max-height: calc(100vh - 190px);
-  overflow-y: auto;
-  padding: 8px;
-  border-radius: 12px;
-  background: var(--surface, #17181c);
-  border: 1px solid var(--line, rgba(255, 255, 255, 0.08));
-  overscroll-behavior: contain;
-}
-
-@media (max-width: 1179px) {
-  .practice-shell .anim-list {
-    max-height: 42vh;
-  }
-}
-
-.practice-shell .anim-list-title {
-  display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 2px 6px 6px;
-  font-size: 12px;
-  color: var(--muted, rgba(232, 233, 238, 0.62));
-}
-
-.practice-shell .anim-item {
-  display: grid;
-  grid-template-columns: 46px minmax(0, 1fr);
-  gap: 6px 8px;
-  padding: 7px 8px;
-  border-radius: 8px;
-  border: 1px solid transparent;
-  background: transparent;
-  text-align: left;
-  cursor: pointer;
-  color: inherit;
-  font: inherit;
-}
-
-.practice-shell .anim-item:hover {
-  background: rgba(255, 255, 255, 0.05);
-}
-
-.practice-shell .anim-item.is-current {
-  background: rgba(110, 168, 254, 0.14);
-  border-color: rgba(110, 168, 254, 0.42);
-}
-
-.practice-shell .anim-item.is-done .anim-item-en {
-  color: var(--muted, rgba(232, 233, 238, 0.62));
-}
-
-.practice-shell .anim-item-time {
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-  color: var(--muted, rgba(232, 233, 238, 0.55));
-  padding-top: 2px;
-}
-
-.practice-shell .anim-item-en {
-  font-size: 13px;
-  line-height: 1.4;
-  color: var(--text, #e8e9ee);
-  word-break: break-word;
-}
-
-.practice-shell .anim-item-zh {
-  font-size: 12px;
-  line-height: 1.4;
-  color: var(--muted, rgba(232, 233, 238, 0.62));
-  word-break: break-word;
-}
-
-/* ══════════════════════════════════════════════════════════════════════════
-   播放器改版：控制条压在画面上 + 五层字幕 + 词卡
-   ══════════════════════════════════════════════════════════════════════════
-
-   为什么控制条从「视频下方一条独立横栏」改成「压在画面底部」：
-   句乐部的播放器是沉浸式的 —— 全屏时下方那条横栏会消失，控制权必须在画面
-   里。压在底部还能让光标停在画面上时不用移开视线找按钮。 */
-
-.practice-shell .anim-stage {
-  cursor: pointer;
-}
-
-/* 字幕抬高到控制条之上。控制条常态高 44px，全屏时 52px。 */
-.practice-shell .anim-caption {
-  bottom: 72px;
-  transition: bottom 0.2s ease;
-}
-
-.practice-shell .anim-stage.is-fullscreen .anim-caption {
-  bottom: 96px;
-}
-
-.practice-shell .anim-stage.controls-hidden .anim-caption {
-  bottom: 32px;
+  gap: 6px;
+  pointer-events: none;
+  background: linear-gradient(180deg, transparent, rgba(0, 0, 0, 0.55));
 }
 
 .practice-shell .anim-caption-line {
+  max-width: 100%;
+  text-align: center;
   pointer-events: auto;
 }
 
-.practice-shell .anim-caption-ghost {
-  font-size: 13px;
-  opacity: 0.55;
-  letter-spacing: 0.02em;
-}
-
-/* ── 五层字幕的横向排布 ──────────────────────────────────────────────────
-   每个词是一列：音标在上、单词居中、词性/词义在下。用 inline-flex 竖排
-   而不是行内换行，保证同一句里各词的音标基线一致。 */
 .practice-shell .anim-caption-en {
   display: flex;
   flex-wrap: wrap;
+  align-items: flex-end;
   justify-content: center;
-  align-items: flex-start;
-  gap: 0 2px;
+  gap: 2px 8px;
+  font-size: 26px;
+  line-height: 1.35;
+  font-weight: 600;
+  color: #fff;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.6);
+}
+
+.practice-shell .anim-caption-zh {
+  font-size: 15px;
+  line-height: 1.5;
+  color: rgba(255, 255, 255, 0.82);
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.6);
+}
+
+.practice-shell .anim-caption-ghost {
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.55);
 }
 
 .practice-shell .anim-caption-word {
   display: inline-flex;
   flex-direction: column;
   align-items: center;
-  padding: 2px 3px;
-  border-radius: 6px;
-  line-height: 1.28;
-  white-space: pre;
-  transition: background 0.12s ease;
+  border-radius: 4px;
+  transition: color 0.15s ease, background-color 0.15s ease;
 }
 
 .practice-shell .anim-caption-word.is-clickable {
   cursor: pointer;
 }
 
-.practice-shell .anim-caption-word.is-clickable:hover {
-  background: rgba(255, 255, 255, 0.14);
+/* 字幕行是 flex + gap: 2px 8px 排的，标点要和前一个词黏在一起，
+   所以用负 margin 把那一格 gap 抵消掉（见 .anim-caption-en 的 gap）。 */
+.practice-shell .anim-caption-word.is-tight-left {
+  margin-left: -8px;
 }
 
-.practice-shell .anim-word-phonetic {
-  font-size: 11px;
-  font-weight: 400;
-  color: #9ee7c3;
-  letter-spacing: 0.02em;
+.practice-shell .anim-caption-word.is-tight-right {
+  margin-right: -8px;
+}
+
+.practice-shell .anim-caption-word.is-clickable:hover {
+  background: rgba(168, 85, 247, 0.28);
+  color: #fff;
+}
+
+.practice-shell .anim-caption-word.is-current {
+  background: rgba(168, 85, 247, 0.4);
+  box-shadow: inset 0 -2px 0 var(--anim-accent);
+}
+
+.practice-shell .anim-caption-word.is-done {
+  color: #6ee7b7;
 }
 
 .practice-shell .anim-word-text {
-  font-size: 19px;
+  white-space: pre;
+}
+
+.practice-shell .anim-word-phonetic {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.2;
+  color: rgba(255, 255, 255, 0.62);
+  white-space: nowrap;
 }
 
 .practice-shell .anim-word-pos {
+  display: block;
   font-size: 10px;
-  font-weight: 400;
-  color: #ffcf7a;
-  font-style: italic;
+  font-weight: 500;
+  line-height: 1.3;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--anim-accent);
 }
 
 .practice-shell .anim-word-def {
-  font-size: 11px;
+  display: none;
+  font-size: 12px;
   font-weight: 400;
-  color: rgba(255, 255, 255, 0.78);
+  line-height: 1.3;
+  color: rgba(255, 255, 255, 0.72);
+  white-space: nowrap;
 }
 
-/* ── 词卡 ────────────────────────────────────────────────────────────────── */
+.practice-shell .anim-caption-word.is-current .anim-word-def,
+.practice-shell .anim-caption-word.is-clickable:hover .anim-word-def {
+  display: block;
+}
+
+/* ─── 词卡 ────────────────────────────────────────────────────────────── */
 
 .practice-shell .anim-wordcard {
   position: absolute;
-  z-index: 6;
-  min-width: 168px;
-  max-width: 260px;
+  z-index: 30;
+  transform: translate(-50%, -100%);
+  min-width: 200px;
+  max-width: 300px;
   padding: 12px 14px;
+  border: 1px solid var(--anim-line);
   border-radius: 12px;
-  background: rgba(18, 19, 24, 0.96);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  box-shadow: 0 18px 40px -16px rgba(0, 0, 0, 0.85);
-  color: #fff;
-  /* 卡片锚在词的中线上，往上弹，避免挡住这句字幕本身 */
-  transform: translate(-50%, calc(-100% - 10px));
+  background: var(--anim-card);
+  box-shadow: 0 18px 44px rgba(15, 23, 42, 0.28);
+  color: var(--anim-text);
 }
 
 .practice-shell .anim-wordcard-head {
   display: flex;
   align-items: baseline;
+  gap: 8px;
   flex-wrap: wrap;
-  gap: 6px;
 }
 
 .practice-shell .anim-wordcard-head strong {
-  font-size: 17px;
+  font-size: 18px;
   font-weight: 600;
 }
 
 .practice-shell .anim-wordcard-ph {
-  font-size: 12px;
-  color: #9ee7c3;
+  font-size: 13px;
+  color: var(--anim-text-faint);
 }
 
 .practice-shell .anim-wordcard-pos {
+  border-radius: 4px;
+  padding: 1px 6px;
+  background: rgba(168, 85, 247, 0.12);
   font-size: 11px;
-  color: #ffcf7a;
-  font-style: italic;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--anim-accent-strong);
 }
 
 .practice-shell .anim-wordcard-def {
-  margin-top: 6px;
-  font-size: 13px;
-  line-height: 1.5;
-  color: rgba(255, 255, 255, 0.88);
+  margin-top: 8px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--anim-text-mid);
 }
 
 .practice-shell .anim-wordcard-close {
-  margin-top: 10px;
-  padding: 4px 10px;
-  border-radius: 7px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  background: rgba(255, 255, 255, 0.06);
-  color: rgba(255, 255, 255, 0.86);
+  margin-top: 12px;
+  border: 1px solid var(--anim-line);
+  border-radius: 8px;
+  padding: 5px 12px;
+  background: var(--anim-card);
   font-size: 12px;
+  color: var(--anim-text-mid);
   cursor: pointer;
 }
 
 .practice-shell .anim-wordcard-close:hover {
-  background: rgba(255, 255, 255, 0.12);
+  background: var(--anim-chip);
 }
 
-/* ── 控制条压在画面底部 ──────────────────────────────────────────────────── */
+/* ─── 控制卡（视频下方，独立一张卡） ──────────────────────────────────── */
 
-.practice-shell .anim-stage .anim-bar {
+.practice-shell .anim-controls {
+  position: relative;
+  flex: none;
+  margin-top: 8px;
+  border: 1px solid var(--anim-line);
+  border-radius: 8px;
+  background: var(--anim-card);
+}
+
+@media (min-width: 768px) {
+  .practice-shell .anim-controls {
+    border-radius: 12px;
+  }
+}
+
+.practice-shell .anim-progress-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 8px 0;
+}
+
+@media (min-width: 1024px) {
+  .practice-shell .anim-progress-row {
+    margin: 8px 12px 0;
+  }
+}
+
+.practice-shell .anim-track {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 18px;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.practice-shell .anim-track-rail {
+  position: absolute;
+  inset: 50% 0 auto;
+  height: 4px;
+  transform: translateY(-50%);
+  border-radius: 999px;
+  background: var(--anim-line);
+  transition: transform 0.15s ease;
+}
+
+.practice-shell .anim-track:hover .anim-track-rail {
+  transform: translateY(-50%) scaleY(1.5);
+}
+
+.practice-shell .anim-track-fill {
   position: absolute;
   left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 4;
-  gap: 6px;
-  padding: 10px 12px 8px;
-  border-radius: 0;
-  border: 0;
-  background: linear-gradient(
-    to top,
-    rgba(0, 0, 0, 0.82) 0%,
-    rgba(0, 0, 0, 0.55) 55%,
-    rgba(0, 0, 0, 0) 100%
-  );
-  transition: opacity 0.25s ease, transform 0.25s ease;
+  top: 50%;
+  height: 4px;
+  transform: translateY(-50%);
+  border-radius: 999px;
+  background: var(--anim-accent);
+  transition: transform 0.15s ease;
 }
 
-/* 全屏 + 鼠标静止：控制条整体淡出，画面干净看动画 */
-.practice-shell .anim-stage.controls-hidden .anim-bar {
-  opacity: 0;
-  transform: translateY(8px);
+.practice-shell .anim-track:hover .anim-track-fill {
+  transform: translateY(-50%) scaleY(1.5);
+}
+
+.practice-shell .anim-tick {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  width: 1px;
+  background: rgba(17, 24, 39, 0.18);
   pointer-events: none;
 }
 
-.practice-shell .anim-stage .anim-btn {
-  color: #f2f3f7;
+.practice-shell .anim-tick.is-done {
+  background: rgba(168, 85, 247, 0.35);
 }
 
-.practice-shell .anim-stage .anim-btn:hover {
-  background: rgba(255, 255, 255, 0.16);
+.practice-shell .anim-tick.is-current {
+  background: var(--anim-accent);
+  width: 2px;
 }
 
-.practice-shell .anim-btn-play {
-  width: 38px;
-  height: 38px;
-  font-size: 15px;
-  background: rgba(255, 255, 255, 0.12);
+.practice-shell .anim-thumb {
+  position: absolute;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  margin-left: -6px;
+  transform: translateY(-50%);
+  border-radius: 999px;
+  background: var(--anim-accent);
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.3);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.15s ease;
 }
 
-.practice-shell .anim-btn-text {
-  width: auto;
-  min-width: 40px;
+.practice-shell .anim-track:hover .anim-thumb {
+  opacity: 1;
+}
+
+/* 按钮行 */
+.practice-shell .anim-ctrl-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 40px;
+  padding: 0 6px;
+}
+
+@media (min-width: 1024px) {
+  .practice-shell .anim-ctrl-row {
+    padding: 0 12px;
+  }
+}
+
+.practice-shell .anim-ctrl-left,
+.practice-shell .anim-ctrl-right {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  min-width: 0;
+}
+
+@media (min-width: 1024px) {
+  .practice-shell .anim-ctrl-right {
+    gap: 4px;
+  }
+}
+
+.practice-shell .anim-cbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  min-width: 32px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--anim-text-mid);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.practice-shell .anim-cbtn:hover {
+  background: var(--anim-chip);
+  color: var(--anim-text);
+}
+
+.practice-shell .anim-cbtn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.practice-shell .anim-cbtn[aria-pressed="true"] {
+  color: var(--anim-accent-strong);
+}
+
+.practice-shell .anim-cbtn-play {
+  min-width: 36px;
+  font-size: 18px;
+}
+
+.practice-shell .anim-cbtn-text {
   padding: 0 8px;
-  font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 
-.practice-shell .anim-counter {
-  flex: none;
-  padding: 0 4px;
+.practice-shell .anim-time {
+  margin-left: 4px;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
-  color: rgba(255, 255, 255, 0.82);
+  color: var(--anim-text-faint);
   white-space: nowrap;
 }
 
-.practice-shell .anim-stage .anim-time {
-  min-width: 78px;
-  color: rgba(255, 255, 255, 0.72);
+.practice-shell .anim-counter {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  margin-right: 4px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: var(--anim-chip);
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--anim-text-faint);
+  white-space: nowrap;
 }
 
-.practice-shell .anim-volume {
-  flex: none;
-  width: 64px;
-  height: 4px;
-  accent-color: #6ea8fe;
+.practice-shell .anim-sep {
+  width: 1px;
+  height: 16px;
+  margin: 0 2px;
+  background: var(--anim-line);
+}
+
+.practice-shell .anim-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--anim-chip);
+  box-shadow: inset 0 0 0 1px var(--anim-line);
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--anim-text-faint);
+}
+
+/* 音量：句乐部是 hover 出竖向滑杆 */
+.practice-shell .anim-volwrap {
+  position: relative;
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  .practice-shell .anim-volwrap {
+    display: block;
+  }
+}
+
+.practice-shell .anim-vol {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  z-index: 20;
+  margin-bottom: 8px;
+  transform: translateX(-50%);
+  padding: 10px;
+  border: 1px solid var(--anim-line);
+  border-radius: 8px;
+  background: var(--anim-card);
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.18);
+  display: none;
+}
+
+.practice-shell .anim-volwrap:hover .anim-vol,
+.practice-shell .anim-volwrap:focus-within .anim-vol {
+  display: block;
+}
+
+.practice-shell .anim-vol input[type="range"] {
+  width: 18px;
+  height: 90px;
+  writing-mode: vertical-lr;
+  direction: rtl;
+  appearance: slider-vertical;
+  accent-color: var(--anim-accent);
   cursor: pointer;
 }
 
-@media (max-width: 900px) {
-  .practice-shell .anim-volume {
-    display: none;
-  }
-  .practice-shell .anim-stage .anim-time {
-    display: none;
-  }
-}
-
-/* ── 变速 / 复读 / 字幕 三个浮层菜单 ─────────────────────────────────────── */
-
+/* 下拉菜单（倍速/复读/字幕） */
 .practice-shell .anim-menu {
   position: absolute;
-  right: 12px;
-  bottom: 56px;
-  z-index: 5;
-  min-width: 132px;
+  right: 8px;
+  bottom: 52px;
+  z-index: 40;
+  min-width: 168px;
   padding: 6px;
-  border-radius: 10px;
-  background: rgba(18, 19, 24, 0.97);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  box-shadow: 0 16px 36px -14px rgba(0, 0, 0, 0.85);
+  border: 1px solid var(--anim-line);
+  border-radius: 12px;
+  background: var(--anim-card);
+  box-shadow: 0 18px 44px rgba(15, 23, 42, 0.2);
 }
 
 .practice-shell .anim-menu-title {
-  padding: 4px 8px 6px;
+  padding: 6px 8px;
   font-size: 11px;
-  color: rgba(255, 255, 255, 0.5);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--anim-text-faint);
 }
 
 .practice-shell .anim-menu-item {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   width: 100%;
   padding: 7px 8px;
   border: 0;
-  border-radius: 7px;
+  border-radius: 8px;
   background: transparent;
-  color: rgba(255, 255, 255, 0.9);
   font-size: 13px;
+  color: var(--anim-text-mid);
   text-align: left;
   cursor: pointer;
 }
 
 .practice-shell .anim-menu-item:hover {
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--anim-chip);
 }
 
 .practice-shell .anim-menu-item.is-active {
-  color: #8fc3ff;
+  color: var(--anim-accent-strong);
+  font-weight: 600;
 }
 
 .practice-shell .anim-menu-check {
-  display: inline-block;
   width: 12px;
-  color: #8fc3ff;
+  color: var(--anim-accent);
 }
 
-/* ── 全屏 ────────────────────────────────────────────────────────────────── */
+/* ─── 打字区（只在 typing 阶段出现） ──────────────────────────────────── */
 
-.practice-shell .anim-stage:fullscreen {
-  width: 100vw;
-  height: 100vh;
-  aspect-ratio: auto;
-  border-radius: 0;
+.practice-shell .anim-drill {
+  flex: none;
+  padding: 12px 14px;
+  border: 1px solid var(--anim-line);
+  border-radius: 8px;
+  background: var(--anim-card);
+}
+
+@media (min-width: 1024px) {
+  .practice-shell .anim-drill {
+    border-radius: 12px;
+    padding: 14px 18px;
+  }
+}
+
+.practice-shell .anim-drill-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.practice-shell .anim-drill-index {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--anim-text-faint);
+}
+
+.practice-shell .anim-drill-prompt {
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--anim-text-mid);
+}
+
+.practice-shell .anim-drill-slots {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+/* practice.css 里的 .word-input-wrapper 在听写页是等宽平分的（flex: 1），
+   搬到这里会把 8 个词的输入框拉成 8 个一样宽的大方块 —— 视频课的句子
+   远比听写页长，必须按词长自适应，否则一行放不下、看着也像一排空卡。
+   宽度由组件按词长内联给（见 wordWidth()）。 */
+.practice-shell .anim-drill .word-input-wrapper {
+  flex: 0 0 auto;
+}
+
+.practice-shell .anim-drill .word-input {
+  width: auto;
+  min-width: 56px;
+  height: 34px;
+  padding: 0 8px;
+  border: 1px solid var(--anim-line);
+  border-radius: 8px;
+  background: #fff;
+  font-family: inherit;
+  font-size: 15px;
+  color: var(--anim-text);
+  text-align: center;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.practice-shell .anim-drill .word-input:focus {
+  border-color: var(--anim-accent);
+  box-shadow: 0 0 0 3px rgba(168, 85, 247, 0.16);
+}
+
+.practice-shell .anim-drill .word-input.correct {
+  border-color: #34d399;
+  background: #ecfdf5;
+  color: #047857;
+}
+
+.practice-shell .anim-drill .slot-punct {
+  padding-bottom: 8px;
+  font-size: 15px;
+  color: var(--anim-text-faint);
+}
+
+.practice-shell .anim-drill-hint {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--anim-text-faint);
+}
+
+.practice-shell .anim-drill-result {
+  margin-top: 8px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.practice-shell .anim-drill-result.is-perfect {
+  color: #059669;
+}
+
+.practice-shell .anim-drill-result.is-good {
+  color: var(--anim-accent-strong);
+}
+
+.practice-shell .anim-drill-result.is-keep {
+  color: #d97706;
+}
+
+/* ─── 右栏句子列表 ────────────────────────────────────────────────────── */
+
+.practice-shell .anim-panel {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  width: 360px;
+  max-width: 360px;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--anim-line);
+  border-radius: 12px;
+  background: var(--anim-card);
+}
+
+.practice-shell .anim-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex: none;
+  padding: 12px 16px;
+}
+
+.practice-shell .anim-panel-title {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--anim-text);
+}
+
+.practice-shell .anim-panel-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.practice-shell .anim-panel-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  border-top: 1px solid var(--anim-line);
+  padding-bottom: 8px;
+}
+
+.practice-shell .anim-row {
+  display: flex;
+  gap: 12px;
+  width: calc(100% - 16px);
+  margin: 4px 8px;
+  padding: 12px 14px;
+  border: 2px solid transparent;
+  border-radius: 12px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.practice-shell .anim-row:hover {
+  background: var(--anim-row-hover);
+}
+
+.practice-shell .anim-row.is-current {
+  border-color: rgba(168, 85, 247, 0.55);
+  background: rgba(168, 85, 247, 0.06);
+}
+
+.practice-shell .anim-row-time {
+  width: 40px;
+  flex: none;
+  padding-top: 2px;
+  text-align: right;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--anim-text-faint);
+}
+
+.practice-shell .anim-row-body {
+  min-width: 0;
+  flex: 1;
+}
+
+.practice-shell .anim-row-en {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.625;
+  color: var(--anim-text-mid);
+}
+
+.practice-shell .anim-row.is-done .anim-row-en {
+  color: #059669;
+}
+
+.practice-shell .anim-word {
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.practice-shell .anim-word:hover {
+  color: var(--anim-accent-strong);
+}
+
+.practice-shell .anim-row-zh {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--anim-text-faint);
+}
+
+/* ─── 加载/空态 ───────────────────────────────────────────────────────── */
+
+.practice-shell .anim-hint {
+  padding: 48px 24px;
+  text-align: center;
+  font-size: 14px;
+  color: var(--anim-text-faint);
+}
+
+/* ─── 全屏：整个播放区（视频 + 控制卡）进全屏 ─────────────────────────── */
+
+.practice-shell .anim-main.is-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  padding: 0;
+  gap: 0;
   background: #000;
 }
 
-.practice-shell .anim-stage:fullscreen video {
-  object-fit: contain;
+.practice-shell .anim-main.is-fullscreen .anim-material {
+  max-height: none;
+  aspect-ratio: auto;
+  border-radius: 0;
+  flex: 1 1 auto;
+}
+
+.practice-shell .anim-main.is-fullscreen .anim-controls {
+  margin-top: 0;
+  border-radius: 0;
+  border-left: 0;
+  border-right: 0;
+  border-bottom: 0;
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+.practice-shell .anim-main.is-fullscreen.controls-hidden {
+  cursor: none;
+}
+
+.practice-shell .anim-main.is-fullscreen.controls-hidden .anim-controls {
+  opacity: 0;
+  transform: translateY(100%);
+  pointer-events: none;
+}
+
+/* ─── 暗色 ────────────────────────────────────────────────────────────── */
+
+html[data-site-theme="dark"] .practice-shell {
+  --anim-bg: #0f0f0f;
+  --anim-card: #1a1a1a;
+  --anim-line: rgba(255, 255, 255, 0.06);
+  --anim-text: #ffffff;
+  --anim-text-mid: #d1d5db;
+  --anim-text-faint: #9ca3af;
+  --anim-chip: rgba(255, 255, 255, 0.06);
+  --anim-row-hover: rgba(255, 255, 255, 0.04);
+}
+
+html[data-site-theme="dark"] .practice-shell .anim-drill .word-input {
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--anim-text);
+}
+
+html[data-site-theme="dark"] .practice-shell .anim-tick {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+/* ─── 窄屏：右栏落到下面 ──────────────────────────────────────────────── */
+
+@media (max-width: 1023px) {
+  .practice-shell .anim-body {
+    flex-direction: column;
+    padding: 8px;
+  }
+
+  .practice-shell .anim-panel {
+    width: auto;
+    max-width: none;
+    max-height: 42vh;
+  }
+
+  .practice-shell .anim-material {
+    max-height: none;
+  }
+
+  .practice-shell .anim-caption-en {
+    font-size: 18px;
+  }
+
+  .practice-shell .anim-header {
+    height: 56px;
+    padding: 8px 12px;
+  }
+
+  .practice-shell .anim-header-title {
+    font-size: 15px;
+  }
+}
+
+/* 顶栏里的浮层（快捷键）：向下展开，不是向上 */
+.practice-shell .anim-menu.is-header {
+  top: calc(100% + 6px);
+  right: 0;
+  bottom: auto;
+}
+
+.practice-shell .anim-menu.is-header .anim-menu-item {
+  cursor: default;
+  gap: 10px;
 }
