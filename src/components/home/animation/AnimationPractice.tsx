@@ -641,6 +641,22 @@ export function AnimationPractice({
     [index, sentences.length, seekToSentence],
   )
 
+  /* 句乐部 dock 里那三个键：提交 / 显示答案 / 播放声音。
+   * 我们的输入是每词一个格子，敲完最后一格会自动结算，但句乐部允许敲到一半
+   * 主动提交 —— 所以「提交」要能随时把当前内容判一遍。 */
+  const submitAnswer = useCallback(() => {
+    const mistakes = tokens.reduce((n, t, i) => {
+      if (!t.typeable) return n
+      return normalizeWord(drafts[i] ?? "") === normalizeWord(t.text) ? n : n + 1
+    }, 0)
+    finishSentence(mistakes)
+  }, [tokens, drafts, finishSentence])
+
+  const revealAnswer = useCallback(() => {
+    setDrafts(tokens.map((t) => (t.typeable ? t.text : "")))
+    setResult({ text: "已显示答案", tone: "good" })
+  }, [tokens])
+
   const commitWord = useCallback(
     (at: number, raw: string) => {
       const expected = tokens[at]
@@ -1045,19 +1061,35 @@ export function AnimationPractice({
                   <span className={`anim-drill-result is-${result.tone}`}>{result.text}</span>
                 )}
                 <span className="anim-drill-spacer" />
-                {/* 听写模式画面上没有任何原文，全靠这两个按钮重听 —— 不能要求
-                    用户去记快捷键，所以固定露出。 */}
-                <button className="anim-cbtn anim-cbtn-text" onClick={replaySentence} title="重听本句（R）">
-                  ↻ 重听
-                </button>
-                <button
-                  className="anim-cbtn anim-cbtn-text"
-                  onClick={() => seekToSentence(Math.min(sentences.length - 1, index + 1))}
-                  disabled={index >= sentences.length - 1}
-                  title="下一句（→）"
-                >
-                  下一句 →
-                </button>
+                {typingMode ? (
+                  /* 句乐部中译英/听写的 dock 右侧固定这三个键。听写画面上没有原文，
+                     「播放声音」就是唯一的线索来源，所以不能藏进快捷键。 */
+                  <>
+                    <button className="anim-cbtn anim-cbtn-text" onClick={submitAnswer} title="提交（Enter）">
+                      提交
+                    </button>
+                    <button className="anim-cbtn anim-cbtn-text" onClick={revealAnswer} title="显示答案（⌃ ;）">
+                      显示答案
+                    </button>
+                    <button className="anim-cbtn anim-cbtn-text" onClick={replaySentence} title="播放声音">
+                      ♪ 播放声音
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button className="anim-cbtn anim-cbtn-text" onClick={replaySentence} title="重听本句（R）">
+                      ↻ 重听
+                    </button>
+                    <button
+                      className="anim-cbtn anim-cbtn-text"
+                      onClick={() => seekToSentence(Math.min(sentences.length - 1, index + 1))}
+                      disabled={index >= sentences.length - 1}
+                      title="下一句（→）"
+                    >
+                      下一句 →
+                    </button>
+                  </>
+                )}
               </div>
 
               {typingMode ? (
@@ -1135,17 +1167,27 @@ export function AnimationPractice({
                   <div className="anim-drill-prompt">{current?.english}</div>
                   {current?.chinese && <div className="anim-drill-sub">{current.chinese}</div>}
                   <div className="anim-shadow-actions">
+                    {/* 句乐部是「按住说话」，不是点一下开始、再点一下结束 —— 按住
+                        的手感更接近对讲机，也让「什么时候在录」这件事没有歧义。 */}
                     <button
                       type="button"
                       className={"anim-mic" + (recState === "recording" ? " is-rec" : "")}
-                      onClick={() => void toggleRecord()}
+                      onPointerDown={() => {
+                        if (recState === "idle") void toggleRecord()
+                      }}
+                      onPointerUp={() => {
+                        if (recState === "recording") void toggleRecord()
+                      }}
+                      onPointerLeave={() => {
+                        if (recState === "recording") void toggleRecord()
+                      }}
                       disabled={recState === "working"}
                     >
                       {recState === "recording"
-                        ? "■ 停止并评分"
+                        ? "松开结束"
                         : recState === "working"
                           ? "评分中…"
-                          : "🎙 点一下，跟着读"}
+                          : "🎙 按住说话 · Space"}
                     </button>
                     {shadowResult && (
                       <span
@@ -1282,6 +1324,16 @@ export function AnimationPractice({
                   {fmtTime(positionMs)} / {fmtTime(totalMs)}
                 </span>
               </div>
+
+              {typingMode && (
+                <div className="anim-hints">
+                  <kbd className="anim-kbd">Enter</kbd>
+                  <span className="anim-hint-label">提交</span>
+                  <kbd className="anim-kbd">⌃</kbd>
+                  <kbd className="anim-kbd">;</kbd>
+                  <span className="anim-hint-label">显示答案</span>
+                </div>
+              )}
 
               <div className="anim-ctrl-right">
                 <span className="anim-counter" title="当前句 / 总句数">
