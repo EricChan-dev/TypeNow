@@ -28,18 +28,30 @@ const TUNING = "src/app/home/learn/practice-ui-tuning.css"
 describe("配图：换片段必须重挂载，动画才会每次重播", () => {
   const src = read(PRACTICE)
 
-  it("唯一渲染点由父级传 key（组件内部那个 key 不参与比对）", () => {
-    const hits = src.match(/<PracticeImage key=\{fragmentImageUrl\} url=\{fragmentImageUrl\} \/>/g)
+  it("整句阶段两个渲染点都带父级 key", () => {
+    const hits = src.match(
+      /<PracticeImage key=\{sentenceStageImage\.url\} image=\{sentenceStageImage\} \/>/g,
+    )
+    expect(hits).toHaveLength(2)
+  })
+
+  it("拆句重组渲染点带父级 key，并用 compact 槽位", () => {
+    const hits = src.match(
+      /<PracticeImage key=\{fragmentStageImage\.url\} image=\{fragmentStageImage\} compact \/>/g,
+    )
     expect(hits).toHaveLength(1)
   })
 
-  it("渲染点绝不会单传 url 而不带 key", () => {
-    expect(src).not.toMatch(/<PracticeImage url=\{/)
+  it("渲染点绝不会不带 key", () => {
+    const sites = src.match(/<PracticeImage /g) ?? []
+    const keyed = src.match(/<PracticeImage key=/g) ?? []
+    expect(sites).toHaveLength(3)
+    expect(keyed).toHaveLength(3)
   })
 
-  it("整句阶段的句图渲染点已全部下线（2026-11：图属于短语，不属于整句）", () => {
+  it("两成回退：先句图后词图，判定逻辑在纯函数里（组件只负责画）", () => {
+    expect(src).toContain("resolvePracticeImage(")
     expect(src).not.toContain("FullSentenceImage key=")
-    expect(src).not.toContain("getSentenceImage(")
   })
 })
 
