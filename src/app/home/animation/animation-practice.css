@@ -1606,3 +1606,15 @@ html[data-site-theme="dark"] .practice-shell .anim-tick {
     display: block;
   }
 }
+
+/* 句乐部只有「观看模式」有右侧句子列表；中译英/听写/跟读是全宽沉浸版。
+   这三类模式下把列表藏掉，主区吃满宽度。 */
+.practice-shell .anim-body.is-immersive .anim-panel {
+  display: none;
+}
+
+.practice-shell .anim-body.is-immersive .anim-main {
+  flex: 1 1 100%;
+  max-width: none;
+  margin: 0 auto;
+}

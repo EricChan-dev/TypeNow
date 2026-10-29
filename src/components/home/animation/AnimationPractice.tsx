@@ -906,7 +906,7 @@ export function AnimationPractice({
         </div>
       </header>
 
-      <div className="anim-body">
+      <div className={"anim-body" + (isWatch ? " is-watch" : " is-immersive")}>
         {/* 左：视频 + 控制卡 + 练习区 */}
         <div
           className={
