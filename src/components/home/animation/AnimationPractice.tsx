@@ -36,6 +36,12 @@
 
 import Link from "next/link"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { blobToEvaluateWavBase64, pickMimeType, requestEvaluate } from "@/lib/recorder"
+import {
+  VIDEO_MODE_LABELS,
+  modeUsesTyping,
+  type VideoPracticeMode,
+} from "@/lib/video-practice-mode"
 
 /** 接口下发的句子（只列本组件用到的字段）。 */
 interface PracticeWord {
@@ -69,8 +75,10 @@ type Phase =
   | "idle"
   /** 正在播这一句 */
   | "playing"
-  /** 这一句播完了，等用户敲 */
+  /** 这一句播完了，等用户敲（中译英 / 听写） */
   | "typing"
+  /** 这一句播完了，等用户跟读（跟读模式） */
+  | "shadowing"
   /** 全课练完 */
   | "finished"
 
@@ -162,12 +170,26 @@ export function AnimationPractice({
   courseId,
   lessonId,
   courseTitle,
+  mode,
 }: {
   courseId: string
   lessonId: string
   /** 课程名，用于顶栏返回按钮；缺省时只显示课时名 */
   courseTitle?: string
+  /** 这次练哪种模式，由详情页的模式选择框决定，见 lib/video-practice-mode。 */
+  mode: VideoPracticeMode
 }) {
+  /** 中译英 / 听写要走逐词输入；观看与跟读不走。 */
+  const typingMode = modeUsesTyping(mode)
+  /** 观看模式是**连续播放**：不按句停，停下来只因为用户自己按了暂停。 */
+  const isWatch = mode === "watch"
+  const isShadow = mode === "shadowing"
+  /**
+   * 画面上那层字幕给不给看。
+   * 只有「看」和「跟读」需要原文：中译英的英文是答案，听写的原文是答案，
+   * 提前显示就等于把题目答案印在卷面上。
+   */
+  const captionAllowed = isWatch || isShadow
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const stageRef = useRef<HTMLDivElement | null>(null)
   /** 全屏的目标是「视频 + 控制条」这一整块，而不是只有画面 —— 句乐部全屏时
@@ -221,6 +243,12 @@ export function AnimationPractice({
 
   /** 已练完（敲过）的句子下标集合 —— 句子列表里用来置灰。 */
   const [done, setDone] = useState<Set<number>>(new Set())
+
+  /** 跟读模式的录音机状态：待录 → 录中 → 评分中。 */
+  const [recState, setRecState] = useState<"idle" | "recording" | "working">("idle")
+  /** 跟读评分结果。`score < 0` 表示没评成（无权限 / 服务异常），文案已备好。 */
+  const [shadowResult, setShadowResult] = useState<null | { score: number; comment: string }>(null)
+  const recorderRef = useRef<MediaRecorder | null>(null)
 
   const current = sentences[index] as PracticeSentence | undefined
 
@@ -286,6 +314,9 @@ export function AnimationPractice({
     setSolved(tokens.map((t) => !t.typeable))
     setMistakes(0)
     setResult(null)
+    // 换句就清掉上一句的跟读结果，否则新句子下面挂着旧分数，像是已经读过。
+    setShadowResult(null)
+    setRecState("idle")
     playCountRef.current = 0
     // 光标落到第一个需要输入的词上
     const firstTypeable = tokens.findIndex((t) => t.typeable)
@@ -328,13 +359,29 @@ export function AnimationPractice({
         video.currentTime = (current.startMs ?? 0) / 1000
         return
       }
-      // 停在这一句的**段尾**，而不是继续播。这是「边看边敲」成立的前提：
-      // 画面与你要敲的句子永远对得上。
+
+      // 观看模式：**不停**。它的产品语义就是「连续看完、磨语感」，
+      // 按句停会让你在每句话的缝里等一次点击，一集看下来像在打点。
+      // 这里只把句子指针往前推（右栏高亮与进度刻度靠它），画面继续播。
+      if (isWatch) {
+        playCountRef.current = 0
+        if (index < sentences.length - 1) {
+          setIndex(index + 1)
+          return
+        }
+        video.pause()
+        setPlaying(false)
+        setPhase("finished")
+        return
+      }
+
+      // 其余三种模式都要停在段尾：这是「边看边练」成立的前提 ——
+      // 画面与你要处理的那句永远对得上。
       video.pause()
       setPlaying(false)
-      setPhase("typing")
+      setPhase(isShadow ? "shadowing" : "typing")
     }
-  }, [current, phase, repeat])
+  }, [current, phase, repeat, isWatch, isShadow, index, sentences.length])
 
   // ─── 播放控制 ───────────────────────────────────────────────────────────
   const startPlayback = useCallback(() => {
@@ -399,7 +446,80 @@ export function AnimationPractice({
     startPlayback()
   }, [current, startPlayback])
 
-  // ─── 全屏 ───────────────────────────────────────────────────────────────
+  // ─── 跟读：录一段 → 有道评测 → 出分 ─────────────────────────────────────
+  /**
+   * 提交录音去评分。
+   *
+   * 复用文本课那套：`lib/recorder` 的 `blobToEvaluateWavBase64` 转 wav →
+   * `requestEvaluate` 打 `/api/youdao/evaluate`（额度、扣钻、落库都在那个路由里）。
+   * `sentenceId` 传本句 id —— 路由只认它来决定分数挂在哪个练习项上，而且会
+   * 按 `baseSentenceId(id) === id` 校验，视频课的句子 id 是裸 uuid，正好合法。
+   */
+  const submitRecording = useCallback(
+    async (blob: Blob, sentence: PracticeSentence) => {
+      setRecState("working")
+      try {
+        const wav = await blobToEvaluateWavBase64(blob)
+        const controller = new AbortController()
+        const outcome = await requestEvaluate(wav, sentence.english, sentence.id, controller.signal)
+        if (outcome.ok) {
+          const data = outcome.data as { score?: number | null; comment?: string | null }
+          const score = typeof data.score === "number" ? Math.round(data.score) : -1
+          setShadowResult({ score, comment: data.comment ?? "" })
+          if (score >= 0) setDone((prev) => new Set(prev).add(sentences.indexOf(sentence)))
+        } else {
+          setShadowResult({ score: -1, comment: "评分服务暂时不可用，可以直接下一句" })
+        }
+      } catch {
+        setShadowResult({ score: -1, comment: "录音处理失败，请再试一次" })
+      } finally {
+        setRecState("idle")
+      }
+    },
+    [sentences],
+  )
+
+  const toggleRecord = useCallback(async () => {
+    if (recState === "working" || !current) return
+    // 正在录 → 停止（onstop 里走评分）
+    if (recState === "recording") {
+      recorderRef.current?.stop()
+      return
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      const mime = pickMimeType()
+      const rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined)
+      const chunks: Blob[] = []
+      const target = current
+      rec.ondataavailable = (e) => {
+        if (e.data.size > 0) chunks.push(e.data)
+      }
+      rec.onstop = () => {
+        stream.getTracks().forEach((t) => t.stop())
+        recorderRef.current = null
+        void submitRecording(new Blob(chunks, { type: mime ?? "audio/webm" }), target)
+      }
+      recorderRef.current = rec
+      rec.start()
+      setShadowResult(null)
+      setRecState("recording")
+    } catch {
+      setShadowResult({
+        score: -1,
+        comment: "拿不到麦克风权限：在地址栏允许麦克风后再点一次",
+      })
+    }
+  }, [recState, current, submitRecording])
+
+  // 组件卸载时把麦克风关掉，否则录音指示灯会一直亮着
+  useEffect(() => {
+    return () => {
+      recorderRef.current?.stream.getTracks().forEach((t) => t.stop())
+    }
+  }, [])
+
+
   const toggleFullscreen = useCallback(() => {
     const target = mainRef.current
     if (!target) return
@@ -663,7 +783,13 @@ export function AnimationPractice({
   const solvedAll = tokens.length > 0 && tokens.every((t, i) => !t.typeable || solved[i])
 
   /** 任何字幕层开着才需要字幕容器 */
-  const anySub = subs.en || subs.zh || subs.phonetic || subs.pos || subs.definition
+  /**
+   * 任何字幕层开着才需要字幕容器。
+   * 但中译英 / 听写模式下一概不给（`captionAllowed === false`）——
+   * 那两种模式的英文就是答案，画面上提前放出来等于送分。
+   */
+  const anySub =
+    captionAllowed && (subs.en || subs.zh || subs.phonetic || subs.pos || subs.definition)
 
   /** 句子列表里的词：有词表就用词表（可以点词查义），没有就按空格切。 */
   const rowParts = (s: PracticeSentence) =>
@@ -731,7 +857,13 @@ export function AnimationPractice({
             (fullscreen && !controlsVisible ? " controls-hidden" : "") +
             // 进入打字阶段后画面要让位：句子输入区占了小半屏，
             // 视频不缩下去就被挤出视口（见 .anim-main.is-typing 的 CSS）。
-            (phase === "typing" || phase === "finished" ? " is-typing" : "")
+            // 进入练习阶段后画面要让位：句子输入区占了小半屏，
+            // 视频不缩下去就被挤出视口（见 .anim-main.is-typing 的 CSS）。
+            // 跟读模式的练习区同样是常驻的，所以也走这一条。
+            ((typingMode && (phase === "typing" || phase === "finished")) ||
+            (isShadow && phase !== "idle")
+              ? " is-typing"
+              : "")
           }
           ref={mainRef}
           onMouseMove={bumpControls}
@@ -849,6 +981,134 @@ export function AnimationPractice({
               </div>
             )}
           </div>
+
+          {/* 练习区：按句乐部的顺序放在**画幅下方、进度条上方** ——
+              画面 → 提示/输入 → 分段进度条。观看模式没有练习区，整块省掉。 */}
+          {!isWatch && (
+            <div className="anim-drill">
+              <div className="anim-drill-head">
+                <span className="anim-drill-index">
+                  第 {index + 1} / {sentences.length} 句
+                </span>
+                <span className="anim-drill-mode">{VIDEO_MODE_LABELS[mode]}</span>
+                {result && (
+                  <span className={`anim-drill-result is-${result.tone}`}>{result.text}</span>
+                )}
+                <span className="anim-drill-spacer" />
+                {/* 听写模式画面上没有任何原文，全靠这两个按钮重听 —— 不能要求
+                    用户去记快捷键，所以固定露出。 */}
+                <button className="anim-cbtn anim-cbtn-text" onClick={replaySentence} title="重听本句（R）">
+                  ↻ 重听
+                </button>
+                <button
+                  className="anim-cbtn anim-cbtn-text"
+                  onClick={() => seekToSentence(Math.min(sentences.length - 1, index + 1))}
+                  disabled={index >= sentences.length - 1}
+                  title="下一句（→）"
+                >
+                  下一句 →
+                </button>
+              </div>
+
+              {typingMode ? (
+                phase === "typing" || phase === "finished" ? (
+                  <>
+                    {/* 中译英给中文提示；听写一个字都不给 */}
+                    {mode === "c2e" && <div className="anim-drill-prompt">{current?.chinese}</div>}
+                    <div className="anim-drill-slots">
+                      {tokens.map((t, i) =>
+                        t.typeable ? (
+                          <span
+                            className={"word-input-wrapper" + (solved[i] ? " solved" : "")}
+                            key={`${current?.id}-in${i}`}
+                          >
+                            <input
+                              ref={(el) => {
+                                inputRefs.current[i] = el
+                              }}
+                              className={"word-input" + (solved[i] ? " correct" : "")}
+                              value={drafts[i] ?? ""}
+                              style={{ width: wordWidth(t.text) }}
+                              readOnly={solved[i]}
+                              autoComplete="off"
+                              autoCapitalize="off"
+                              spellCheck={false}
+                              onChange={(e) => {
+                                if (solved[i]) return
+                                const next = [...drafts]
+                                next[i] = e.target.value
+                                setDrafts(next)
+                              }}
+                              onKeyDown={handleInputKeyDown(i)}
+                            />
+                          </span>
+                        ) : (
+                          // 标点不要求输入，但要在句子里占位 —— 否则「敲出来的句子」
+                          // 和「屏幕上的句子」形对不上，用户会以为自己漏打了。
+                          <span className="slot-punct" key={`${current?.id}-p${i}`}>
+                            {t.text}
+                          </span>
+                        ),
+                      )}
+                    </div>
+                    {phase === "finished" && (
+                      <div className="anim-drill-hint">
+                        全课练完了 🎉 可以点右栏任意一句重练那一句。
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <div className="anim-drill-hint">
+                    {phase === "playing"
+                      ? "正在播放这一句…播完就停，然后把它敲出来"
+                      : "按空格开始播放；也可以点右栏任意一句直接跳过去"}
+                  </div>
+                )
+              ) : (
+                /* 跟读：原文摆出来跟着念，念完出分 */
+                <div className="anim-drill-shadow">
+                  <div className="anim-drill-prompt">{current?.english}</div>
+                  {current?.chinese && <div className="anim-drill-sub">{current.chinese}</div>}
+                  <div className="anim-shadow-actions">
+                    <button
+                      type="button"
+                      className={"anim-mic" + (recState === "recording" ? " is-rec" : "")}
+                      onClick={() => void toggleRecord()}
+                      disabled={recState === "working"}
+                    >
+                      {recState === "recording"
+                        ? "■ 停止并评分"
+                        : recState === "working"
+                          ? "评分中…"
+                          : "🎙 点一下，跟着读"}
+                    </button>
+                    {shadowResult && (
+                      <span
+                        className={
+                          "anim-shadow-score" +
+                          (shadowResult.score < 0
+                            ? " is-error"
+                            : shadowResult.score >= 80
+                              ? " is-good"
+                              : " is-mid")
+                        }
+                      >
+                        {shadowResult.score >= 0 ? `${shadowResult.score} 分` : "未评分"}
+                        {shadowResult.comment ? ` · ${shadowResult.comment}` : ""}
+                      </span>
+                    )}
+                  </div>
+                  <div className="anim-drill-hint">
+                    {phase === "shadowing"
+                      ? "这一句播完了，跟着读一遍试试"
+                      : phase === "playing"
+                        ? "正在播放这一句…播完就可以跟读"
+                        : "按空格播放这一句，播完就可以跟读"}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
 
           {/* 控制卡：视频下方独立一张卡（不是浮在画面上 —— 全屏时它是靠
               静止淡出隐藏的，浮在画面上的话淡出后就没法调进度了） */}
@@ -1049,73 +1309,7 @@ export function AnimationPractice({
             )}
           </div>
 
-          {/* 练习区：常驻，保证高度稳定（打字区忽隐忽现会让视频跳一下） */}
-          <div className="anim-drill">
-            <div className="anim-drill-head">
-              <span className="anim-drill-index">
-                第 {index + 1} / {sentences.length} 句
-              </span>
-              {result && (
-                <span className={`anim-drill-result is-${result.tone}`}>
-                  {result.text}
-                  {solvedAll && <span className="anim-drill-hint"> · {current?.english}</span>}
-                </span>
-              )}
-            </div>
-
-            {phase === "typing" || phase === "finished" ? (
-              <>
-                <div className="anim-drill-prompt">{current?.chinese}</div>
-                <div className="anim-drill-slots">
-                  {tokens.map((t, i) =>
-                    t.typeable ? (
-                      <span
-                        className={"word-input-wrapper" + (solved[i] ? " solved" : "")}
-                        key={`${current?.id}-in${i}`}
-                      >
-                        <input
-                          ref={(el) => {
-                            inputRefs.current[i] = el
-                          }}
-                          className={"word-input" + (solved[i] ? " correct" : "")}
-                          value={drafts[i] ?? ""}
-                          style={{ width: wordWidth(t.text) }}
-                          readOnly={solved[i]}
-                          autoComplete="off"
-                          autoCapitalize="off"
-                          spellCheck={false}
-                          onChange={(e) => {
-                            if (solved[i]) return
-                            const next = [...drafts]
-                            next[i] = e.target.value
-                            setDrafts(next)
-                          }}
-                          onKeyDown={handleInputKeyDown(i)}
-                        />
-                      </span>
-                    ) : (
-                      // 标点不要求输入，但要在句子里占位 —— 否则「敲出来的句子」
-                      // 和「屏幕上的句子」形对不上，用户会以为自己漏打了。
-                      <span className="slot-punct" key={`${current?.id}-p${i}`}>
-                        {t.text}
-                      </span>
-                    ),
-                  )}
-                </div>
-                {phase === "finished" && (
-                  <div className="anim-drill-hint">
-                    全课练完了 🎉 可以点右栏任意一句重练那一句。
-                  </div>
-                )}
-              </>
-            ) : (
-              <div className="anim-drill-hint">
-                {phase === "playing"
-                  ? "正在播放这一句…播完就停，然后把它敲出来"
-                  : "按空格开始播放；也可以点右栏任意一句直接跳过去"}
-              </div>
-            )}
-          </div>
+          {/* 练习区已上移到进度条上方（见本文件 .anim-drill 那段） */}
         </div>
 
         {/* 右栏：句子列表 */}

@@ -1,11 +1,16 @@
 import Link from "next/link"
 import { and, asc, eq } from "drizzle-orm"
-import { Clapperboard, Play, Clock, Film } from "lucide-react"
+import { Clapperboard, Clock, Film } from "lucide-react"
 import { db } from "@/lib/db"
 import { courses, lessons } from "@/lib/db/schema"
 import { aliveCourse, aliveLesson } from "@/lib/soft-delete"
 import { videoCategoryLabel, videoCategoryOf } from "@/lib/video-categories"
+import { parseVideoMode } from "@/lib/video-practice-mode"
 import { AnimationPractice } from "@/components/home/animation/AnimationPractice"
+import {
+  EpisodeStartList,
+  StartPracticeButton,
+} from "@/components/home/animation/VideoModeEntry"
 // 路径注意：`practice.css` / `practice-fonts.css` 住在 `src/app/home/learn/`，
 // 不是 `src/app/home/animation/`。本文件在 `[courseId]/` 里，所以是上两级。
 // 引入顺序有语义：practice.css 是骨架（生成物，禁止手改），
@@ -34,10 +39,10 @@ export default async function AnimationCoursePage({
   searchParams,
 }: {
   params: Promise<{ courseId: string }>
-  searchParams: Promise<{ lesson?: string }>
+  searchParams: Promise<{ lesson?: string; mode?: string }>
 }) {
   const { courseId } = await params
-  const { lesson: lessonId } = await searchParams
+  const { lesson: lessonId, mode: modeParam } = await searchParams
 
   if (!db) {
     return <Notice text="数据库未配置。" />
@@ -80,9 +85,13 @@ export default async function AnimationCoursePage({
     return (
       <div className="practice-shell anim-shell">
         <AnimationPractice
+          // 换模式要整体重挂：模式决定「这一页有几个阶段」（观看没有输入阶段，
+          // 跟读有录音阶段），在旧实例上就地改状态会留下一半的状态机。
+          key={parseVideoMode(modeParam)}
           courseId={courseId}
           lessonId={lessonId}
           courseTitle={course.title}
+          mode={parseVideoMode(modeParam)}
         />
       </div>
     )
@@ -144,13 +153,11 @@ export default async function AnimationCoursePage({
           </div>
 
           {firstReady ? (
-            <Link
-              href={`/home/animation/${courseId}?lesson=${firstReady.id}`}
-              className="mt-5 inline-flex items-center gap-2 rounded-lg bg-foreground px-4 py-2 text-sm font-medium text-background transition-opacity hover:opacity-90"
-            >
-              <Play size={14} />
-              {ready.length === rows.length ? "开始跟练" : "开始跟练（第 1 集）"}
-            </Link>
+            <StartPracticeButton
+              courseId={courseId}
+              lessonId={firstReady.id}
+              label={ready.length === rows.length ? "开始跟练" : "开始跟练（第 1 集）"}
+            />
           ) : (
             <p className="mt-5 text-xs text-muted-foreground">
               这门课还没有导入视频，暂时不能跟练。
@@ -166,57 +173,18 @@ export default async function AnimationCoursePage({
           这门课还没有课时。
         </p>
       ) : (
-        <ol className="overflow-hidden rounded-xl border border-border/60">
-          {rows.map((l, i) => {
+        <EpisodeStartList
+          courseId={courseId}
+          episodes={rows.map((l) => ({
+            id: l.id,
+            title: l.title,
+            summary: l.summary,
+            durationMs: l.durationMs,
             // 没有媒体地址的课时不给入口：点进去只会看到一片黑，
             // 用户会以为是播放器坏了，而不是「这集还没导入视频」。
-            const playable = Boolean(l.mediaUrl)
-            const inner = (
-              <>
-                <span className="w-8 shrink-0 text-xs tabular-nums text-muted-foreground">
-                  {String(i + 1).padStart(2, "0")}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm">{l.title}</span>
-                  {l.summary ? (
-                    <span className="mt-0.5 block truncate text-xs text-muted-foreground">
-                      {l.summary}
-                    </span>
-                  ) : null}
-                </span>
-                <span className="shrink-0 text-xs text-muted-foreground">
-                  {playable && l.durationMs
-                    ? `${Math.round(l.durationMs / 60000)} 分钟`
-                    : playable
-                      ? "开始"
-                      : "未导入"}
-                </span>
-                {playable && (
-                  <Play
-                    size={14}
-                    className="shrink-0 text-muted-foreground/40 transition-colors group-hover:text-foreground"
-                  />
-                )}
-              </>
-            )
-            return (
-              <li key={l.id} className="border-b border-border/60 last:border-b-0">
-                {playable ? (
-                  <Link
-                    href={`/home/animation/${courseId}?lesson=${l.id}`}
-                    className="group flex items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/40"
-                  >
-                    {inner}
-                  </Link>
-                ) : (
-                  <div className="flex cursor-not-allowed items-center gap-3 px-4 py-3 opacity-50">
-                    {inner}
-                  </div>
-                )}
-              </li>
-            )
-          })}
-        </ol>
+            playable: Boolean(l.mediaUrl),
+          }))}
+        />
       )}
     </div>
   )

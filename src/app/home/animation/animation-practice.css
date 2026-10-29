@@ -851,6 +851,109 @@
   color: #d97706;
 }
 
+/* 模式名（中译英 / 听写 / 跟读）：低调的小胶囊，让人知道自己现在在哪个模式里 */
+.practice-shell .anim-drill-mode {
+  flex: none;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--anim-chip);
+  font-size: 11px;
+  color: var(--anim-text-mid);
+}
+
+/* 把「重听 / 下一句」推到右端：头部左侧是编号和模式名 */
+.practice-shell .anim-drill-spacer {
+  flex: 1;
+}
+
+.practice-shell .anim-drill-head .anim-cbtn[disabled] {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* 跟读模式：原文 + 中文 + 麦克风按钮 + 分数 */
+.practice-shell .anim-drill-shadow {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.practice-shell .anim-drill-sub {
+  font-size: 12.5px;
+  color: var(--anim-text-faint);
+}
+
+.practice-shell .anim-shadow-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.practice-shell .anim-mic {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 14px;
+  border: 1px solid var(--anim-line);
+  border-radius: 999px;
+  background: var(--anim-card);
+  font-size: 13px;
+  color: var(--anim-text-mid);
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    color 0.15s ease,
+    background 0.15s ease;
+}
+
+.practice-shell .anim-mic:hover {
+  border-color: var(--anim-accent);
+  color: var(--anim-accent-strong);
+}
+
+/* 录的时候要一眼看出来在录 —— 红光呼吸 */
+.practice-shell .anim-mic.is-rec {
+  border-color: #ef4444;
+  color: #ef4444;
+  animation: anim-mic-rec 1.2s ease-in-out infinite;
+}
+
+.practice-shell .anim-mic[disabled] {
+  opacity: 0.6;
+  cursor: default;
+}
+
+@keyframes anim-mic-rec {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgb(239 68 68 / 0.35);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgb(239 68 68 / 0);
+  }
+}
+
+.practice-shell .anim-shadow-score {
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--anim-text-mid);
+}
+
+.practice-shell .anim-shadow-score.is-good {
+  color: #059669;
+}
+
+.practice-shell .anim-shadow-score.is-mid {
+  color: #d97706;
+}
+
+.practice-shell .anim-shadow-score.is-error {
+  color: var(--anim-text-faint);
+}
+
 /* ─── 右栏句子列表 ────────────────────────────────────────────────────── */
 
 .practice-shell .anim-panel {
