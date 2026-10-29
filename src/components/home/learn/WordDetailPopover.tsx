@@ -7,6 +7,7 @@ import { Volume2, BookmarkPlus, BookmarkCheck, ChevronDown, ChevronUp, Loader2 }
 import { toast } from "sonner"
 import { groupSensesByPos, mergeChineseGlosses, wrapPhonetic, type DictSense } from "@/lib/dict-display"
 import { PhoneticSymbols } from "@/components/home/phonetics/PhoneticSymbols"
+import { PhoneticZoom } from "@/components/home/phonetics/PhoneticZoom"
 
 interface DictResult {
   word: string
@@ -363,6 +364,12 @@ export function WordDetailPopover({ word, sentenceId, contextZh, children }: Pro
                         英 <PhoneticSymbols text={wrapPhonetic(data.phoneticUk, "slash")} size="xs" accent="uk" />
                       </span>
                     )}
+                    {/* 12px 的音素在手机上点不准，给一个放大的门（见 PhoneticZoom） */}
+                    <PhoneticZoom
+                      word={data?.word ?? normalized}
+                      phoneticUs={data?.phonetic}
+                      phoneticUk={data?.phoneticUk}
+                    />
                   </div>
                 )}
               </div>

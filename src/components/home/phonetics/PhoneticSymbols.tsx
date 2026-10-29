@@ -132,7 +132,7 @@ export function PhoneticSymbols({
               e.stopPropagation()
               play(key, token.raw, ipa)
             }}
-            className={`rounded px-0.5 transition-colors ${
+            className={`inline-flex items-center justify-center rounded px-1 min-h-[1.9em] transition-colors ${
               phoneme ? "cursor-pointer hover:bg-sky-500/15" : "cursor-default"
             } ${isActive ? "bg-sky-500/25 text-sky-600 dark:text-sky-300" : ""}`}
           >

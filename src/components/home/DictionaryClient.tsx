@@ -9,6 +9,7 @@ import { toast } from "sonner"
 import { globalSpeak } from "@/lib/hooks/useTTSSettings"
 import { groupSensesByPos, mergeChineseGlosses, wrapPhonetic, type DictSense } from "@/lib/dict-display"
 import { PhoneticSymbols } from "@/components/home/phonetics/PhoneticSymbols"
+import { PhoneticZoom } from "@/components/home/phonetics/PhoneticZoom"
 import { cn } from "@/lib/utils"
 
 interface DictResult {
@@ -355,6 +356,8 @@ export function DictionaryClient() {
                       </span>
                     </div>
                   )}
+                  {/* 11px 的音素点不准，给一个放大的门（见 PhoneticZoom） */}
+                  <PhoneticZoom word={data?.word ?? ""} phoneticUs={data?.phonetic} phoneticUk={data?.phoneticUk} />
                 </div>
               </div>
               <button

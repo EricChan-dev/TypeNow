@@ -7,6 +7,7 @@ import { WordDetailPopover } from "./WordDetailPopover"
 import { wrapPhonetic } from "@/lib/dict-display"
 import { getPosColor } from "@/lib/pos-color"
 import { PhoneticSymbols } from "@/components/home/phonetics/PhoneticSymbols"
+import { PhoneticZoom } from "@/components/home/phonetics/PhoneticZoom"
 
 /**
  * 展示用的音标。
@@ -33,6 +34,18 @@ function phoneticAlt(phonetic: Word["phonetic"]): string | null {
   if (!phonetic.us || phonetic.us === phonetic.uk) return null
   // hover 提示里的美式音标同样包斜杠，保持与主显示一致
   return wrapPhonetic(phonetic.us, "slash")
+}
+
+/** 取美式原文（放大弹层要分口音列出来，所以不能只给拼好的显示串） */
+function rawUs(phonetic: Word["phonetic"]): string | null {
+  if (!phonetic) return null
+  return typeof phonetic === "string" ? phonetic : phonetic.us ?? null
+}
+
+/** 取英式原文；字符串形态没有独立英式，交给调用方回落 */
+function rawUk(phonetic: Word["phonetic"]): string | null {
+  if (!phonetic || typeof phonetic === "string") return null
+  return phonetic.uk ?? null
 }
 
 interface CompletedSentenceProps {
@@ -85,7 +98,19 @@ export function CompletedSentence({ words, small, sentenceId, showPhonetics = tr
                   没音标时保留那个空格 —— 这一列塌了整行字会上下跳（见上方注释）。 */}
               {(() => {
                 const p = phoneticDisplay(word.phonetic)
-                return p.trim() ? <PhoneticSymbols text={p} size={small ? "xs" : "md"} /> : p
+                if (!p.trim()) return p
+                return (
+                  <span className="inline-flex items-center gap-0.5">
+                    <PhoneticSymbols text={p} size={small ? "xs" : "md"} />
+                    {/* 11–16px 的音素在手机上点不准，旁边给一个「音标放大」入口：
+                        24px 音素 + 名字 + 大点击区，见 PhoneticZoom */}
+                    <PhoneticZoom
+                      word={word.english}
+                      phoneticUs={rawUs(word.phonetic)}
+                      phoneticUk={rawUk(word.phonetic)}
+                    />
+                  </span>
+                )
               })()}
             </span>
 
