@@ -1689,3 +1689,19 @@ html[data-site-theme="dark"] .practice-shell .anim-tick {
   color: #fff;
   font-size: 26px;
 }
+
+/* 念到哪个词，底色扫到哪（词级匀速，按句内时间线性分配）。
+   用半透明紫而不是实色块：底下是视频画面，实色会像贴了膏药。 */
+.practice-shell .anim-dock-word.is-spoken,
+.practice-shell .anim-dock-word.is-speaking {
+  border-radius: 6px;
+  transition: background-color 0.18s linear;
+}
+
+.practice-shell .anim-dock-word.is-spoken {
+  background-color: rgba(168, 85, 247, 0.18);
+}
+
+.practice-shell .anim-dock-word.is-speaking {
+  background-color: rgba(168, 85, 247, 0.34);
+}

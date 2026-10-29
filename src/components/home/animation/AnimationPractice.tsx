@@ -765,6 +765,17 @@ export function AnimationPractice({
     [tokens, showWordCard],
   )
 
+  /* 逐词跟随进度：按句内时间线性分配（词级音频时间没入库，也不打算重跑
+     转写——重跑会改断句，连带弄坏练习记录）。匀速虽然不精确，但作为「这句
+     正在被念」的提示足够了，而且永远不会出现某个词乱跳。 */
+  const segProgress = current
+    ? Math.min(
+        1,
+        Math.max(0, (positionMs - (current.startMs ?? 0)) / Math.max(1, (current.endMs ?? 0) - (current.startMs ?? 0))),
+      )
+    : 0
+  const spokenIndex = tokens.length > 0 ? Math.floor(segProgress * tokens.length) : -1
+
   /* 句乐部的「完成态」：一句的词全填上了，词槽就换成完成视图 —— 音标 / 词 /
      词性·释义，和观看模式那一套完全一样。这里不另存 state，直接从 drafts 与
      solved 推：点了「显示答案」会先把正确词写进 drafts，于是自然也算完成。 */
@@ -1069,7 +1080,11 @@ export function AnimationPractice({
                     return (
                       <span
                         key={`${current?.id}-d${i}`}
-                        className={"anim-dock-word" + (punct ? " is-punct" : "")}
+                        className={
+                          "anim-dock-word" +
+                          (punct ? " is-punct" : "") +
+                          (i < spokenIndex ? " is-spoken" : i === spokenIndex ? " is-speaking" : "")
+                        }
                         onClick={word ? (e) => openWordCard(i, e) : undefined}
                       >
                         <span className="anim-dock-ph">
