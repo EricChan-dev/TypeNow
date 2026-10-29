@@ -11,6 +11,7 @@ import {
   resolveCourseCover,
   type CategoryTheme,
 } from "@/lib/course-cover"
+import { courseDetailHref, storeDetailHref, type CourseOriginKey } from "@/lib/course-origin"
 
 export interface CourseCardStats {
   lessonCount: number
@@ -31,6 +32,11 @@ interface CourseCardProps {
   stats?: CourseCardStats
   /** 叠在封面右上角的小徽章（「我的课程」用来显示「3天前学过」） */
   cornerBadge?: React.ReactNode
+  /**
+   * 本卡片所在的列表页（`/home/vocab`、`/home/store` …），详情页据此决定
+   * 返回条回到哪一页。不传就不带 `from`，详情页落回默认的课程列表。
+   */
+  from?: CourseOriginKey
 }
 
 function formatLearnerCount(n: number): string {
@@ -173,6 +179,7 @@ export function CourseCard({
   variant = "discover",
   stats,
   cornerBadge,
+  from,
 }: CourseCardProps) {
   const cover = resolveCourseCover(course)
   const categoryLabel = getCategoryLabel(course.categoryKey, course.subCategoryKey)
@@ -191,7 +198,8 @@ export function CourseCard({
    * （/home/courses/[id]）—— 那条路径才有「继续学习」按钮。商城详情是「获取」
    * 视角，对已获取的课没有练习入口，用户会卡在那里找不到开始的地方。
    */
-  const href = isMine || course.owned ? `/home/courses/${course.id}` : `/home/store/${course.id}`
+  const href =
+    isMine || course.owned ? courseDetailHref(course.id, from) : storeDetailHref(course.id, from)
   const progressPct =
     stats && stats.lessonCount > 0
       ? Math.min(100, Math.round((stats.completedLessons / stats.lessonCount) * 100))

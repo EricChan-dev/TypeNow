@@ -17,6 +17,7 @@ import type { StoreFacets } from "@/lib/store-facets"
 import { ErrorBoundary } from "@/components/shared/ErrorBoundary"
 import { CourseTabs } from "./CourseTabs"
 import { CourseCard } from "./CourseCard"
+import type { CourseOriginKey } from "@/lib/course-origin"
 
 const PAGE_SIZE = 20
 
@@ -95,19 +96,22 @@ function SortMenu({
 }
 
 export function StoreClient({
-  // /home/vocab（单词仓库）复用整个广场货架：只换标题文案、把初始分类
+  // /home/vocab（单词营地）复用整个广场货架：只换标题文案、把初始分类
   // 钉在背单词上，搜索/排序/筛选/卡片行为与 /home/store 完全一致。
   title = "课程广场",
   subtitle = "精选分级阅读、中小学同步、应试考试与实用英语课程，找到适合你的那一门",
   initialCategoryKey = "all",
   initialSubCategoryKey = null,
-  // /home/vocab（单词仓库）传 true：那页只呈现「背单词」下的词汇书，
+  // /home/vocab（单词营地）传 true：那页只呈现「背单词」下的词汇书，
   // 分类由页面钉死，不给切换入口 —— 顶上的两级筛选栏是对着「整个广场」
   // 设计的，摆在一个已经锁定的子集上只会让人以为能切走（切走就离开了
-  // 单词仓库本身），所以整块不渲染。
+  // 单词营地本身），所以整块不渲染。
   hideFilterBar = false,
+  // 本页路径，随卡片链接带给详情页，决定详情页「返回」回到哪一页。
+  // /home/vocab 与 /home/store 复用同一个组件，所以只能由调用方给。
+  from = "store",
 }: {
-  /** hero 大标题；预筛视图传「单词仓库」 */
+  /** hero 大标题；预筛视图传「单词营地」 */
   title?: string
   subtitle?: string
   /** 初始选中的一级分类 key；默认全部分类 */
@@ -116,6 +120,8 @@ export function StoreClient({
   initialSubCategoryKey?: string | null
   /** 不渲染顶部的两级分类筛选栏（分类由调用方钉死时用） */
   hideFilterBar?: boolean
+  /** 本列表页在课程来源表里的 key（见 @/lib/course-origin） */
+  from?: CourseOriginKey
 } = {}) {
   const [searchQuery, setSearchQuery] = useState("")
   const [activeMainTab, setActiveMainTab] = useState(initialCategoryKey)
@@ -403,7 +409,7 @@ export function StoreClient({
             <>
               <ul>
                 {courses.map((course) => (
-                  <CourseCard key={course.id} course={course} />
+                  <CourseCard key={course.id} course={course} from={from} />
                 ))}
               </ul>
 

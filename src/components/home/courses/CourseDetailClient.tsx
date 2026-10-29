@@ -25,6 +25,7 @@ import {
   XCircle,
 } from "lucide-react"
 import { getCategoryLabel, resolveCourseCover } from "@/lib/course-cover"
+import { resolveCourseOrigin } from "@/lib/course-origin"
 import { trackCourseOpen } from "@/lib/analytics"
 import { FREE_PRACTICE_MINUTES_PER_DAY } from "@/lib/free-time"
 import { modeStorageKey, resolvePracticeMode, type PracticeMode } from "@/lib/practice-mode"
@@ -149,8 +150,19 @@ export function formatRelativeTime(iso: string): string {
   return new Date(t).toLocaleDateString("zh-CN")
 }
 
-export function CourseDetailClient({ courseId }: { courseId: string }) {
+export function CourseDetailClient({
+  courseId,
+  from,
+}: {
+  courseId: string
+  /**
+   * 用户是从哪个列表页点进来的（`?from=`，见 `@/lib/course-origin`）。
+   * 决定返回条回到哪一页：从单词营地来就回单词营地，不要一律扔回课程列表。
+   */
+  from?: string | string[] | null
+}) {
   const router = useRouter()
+  const backTo = resolveCourseOrigin(from)
   const [data, setData] = useState<DetailData | null>(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
@@ -319,11 +331,11 @@ export function CourseDetailClient({ courseId }: { courseId: string }) {
               {notFound ? "课程未找到或已下架" : "课程详情加载失败"}
             </p>
             <Link
-              href="/home/courses"
+              href={backTo.href}
               style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 14, color: "#2C5AF4" }}
             >
               <ChevronLeft size={16} />
-              返回课程列表
+              {backTo.label}
             </Link>
           </div>
         </div>
@@ -345,15 +357,15 @@ export function CourseDetailClient({ courseId }: { courseId: string }) {
  {/* ── 返回条（.location）── */}
         <div className="location">
           <div className="back">
-            <Link href="/home/courses" aria-label="返回课程列表">
+            <Link href={backTo.href} aria-label={backTo.label}>
               <Icon>
                 <ChevronLeft size={20} />
               </Icon>
             </Link>
           </div>
           <h2>
-            <Link href="/home/courses" style={{ color: "inherit", textDecoration: "none" }}>
-              <span style={{ paddingTop: 0 }}>返回课程列表</span>
+            <Link href={backTo.href} style={{ color: "inherit", textDecoration: "none" }}>
+              <span style={{ paddingTop: 0 }}>{backTo.label}</span>
             </Link>
           </h2>
         </div>

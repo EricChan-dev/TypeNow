@@ -27,14 +27,18 @@ describe("已加入的课程：列表卡片直连学习详情", () => {
 
   it("课程卡：owned 时走 /home/courses，否则仍走商城详情", () => {
     const src = stripComments(read("src/components/home/store/CourseCard.tsx"))
-    expect(src).toMatch(/isMine \|\| course\.owned \? `\/home\/courses\/\$\{course\.id\}`/)
-    expect(src).toMatch(/`\/home\/store\/\$\{course\.id\}`/)
+    // 链接改由 @/lib/course-origin 拼（会追加 ?from=），详情页的返回条据此
+    // 回到用户真正来的那一页；这里断言「owned 走学习详情、否则走商城详情」不变。
+    expect(src).toMatch(/isMine \|\| course\.owned \? courseDetailHref\(course\.id, from\)/)
+    expect(src).toMatch(/storeDetailHref\(course\.id, from\)/)
   })
 
   it("教材同步卡：owned 时直接进学习详情", () => {
     const src = stripComments(read("src/components/home/TextbookSyncClient.tsx"))
     expect(src).toMatch(/course\.owned/)
-    expect(src).toMatch(/`\/home\/courses\/\$\{course\.id\}`/)
+    // 两种去向都带 from=textbook：详情页返回时回教材同步，而不是扔回课程列表
+    expect(src).toMatch(/courseDetailHref\(course\.id, "textbook"\)/)
+    expect(src).toMatch(/withCourseOrigin\(`\/home\/store\/\$\{course\.id\}\?source=textbook-sync`, "textbook"\)/)
   })
 
   it("Course 类型带 owned 字段（列表接口唯一来源）", () => {

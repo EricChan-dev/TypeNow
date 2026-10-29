@@ -3,17 +3,17 @@ import fs from "node:fs"
 import path from "node:path"
 
 /**
- * 单词仓库（/home/vocab）的呈现口径。
+ * 单词营地（/home/vocab）的呈现口径。
  *
- * 用户原话（2026-10-27）：「单词仓库只显示背单词下的内容，不要上面那个筛选栏」。
+ * 用户原话（2026-10-27）：「单词营地只显示背单词下的内容，不要上面那个筛选栏」。
  * 拆成两条契约，各锁一处：
  *
  *   1. **只显示背单词下的内容** —— 分类钉死在一级分类 `vocabulary`，且**不能**
  *      再钉子分类。此前钉的是 `school_vocab`（中小学词汇 38 本），导致同样属于
  *      背单词的考试词表（exam_vocab 56 本）、基础词汇（basic_vocab 15 本）、
- *      实用词汇（practical_vocab 9 本）在单词仓库里压根见不到。
+ *      实用词汇（practical_vocab 9 本）在单词营地里压根见不到。
  *   2. **不要筛选栏** —— 分类由页面本身钉死，顶上的两级分类栏放在这里既切不走
- *      （切走就不是单词仓库了）又白占首屏，整块不渲染。
+ *      （切走就不是单词营地了）又白占首屏，整块不渲染。
  *
  * 组件依赖 DOM（fetch / IntersectionObserver），node 环境跑不起来，沿用仓库
  * 既有做法：用源码文本断言锁住这两处接线，免得后续重构静默改回去。
@@ -21,7 +21,7 @@ import path from "node:path"
 const ROOT = process.cwd()
 const read = (p: string) => fs.readFileSync(path.join(ROOT, p), "utf8")
 
-describe("单词仓库只呈现背单词下的内容", () => {
+describe("单词营地只呈现背单词下的内容", () => {
   it("页面把一级分类钉在 vocabulary，并且不再钉子分类", () => {
     const page = read("src/app/home/vocab/page.tsx")
     expect(page).toContain('initialCategoryKey="vocabulary"')

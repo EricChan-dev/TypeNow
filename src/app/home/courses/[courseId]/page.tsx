@@ -16,9 +16,12 @@ import { CourseDetailClient } from "@/components/home/courses/CourseDetailClient
  */
 export default async function MyCourseDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ courseId: string }>
+  searchParams: Promise<{ from?: string | string[] }>
 }) {
   const { courseId } = await params
-  return <CourseDetailClient courseId={courseId} />
+  const { from } = await searchParams
+  return <CourseDetailClient courseId={courseId} from={from} />
 }

@@ -409,6 +409,7 @@ export function MyCoursesClient() {
                     key={course.id}
                     course={course}
                     variant="mine"
+                    from="my-courses"
                     stats={course.stats}
                     cornerBadge={
                       course.lastStudiedAt ? (

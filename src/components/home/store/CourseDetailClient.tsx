@@ -71,6 +71,7 @@ import {
   X,
 } from "lucide-react"
 import { getCategoryLabel, resolveCourseCover } from "@/lib/course-cover"
+import { parseCourseOrigin, resolveCourseOrigin, courseDetailHref } from "@/lib/course-origin"
 import { trackCourseOpen } from "@/lib/analytics"
 import type { GrammarPoint, LessonComplexity } from "@/lib/course-ai"
 
@@ -232,8 +233,19 @@ function AiSection({
   )
 }
 
-export function CourseDetailClient({ courseId }: { courseId: string }) {
+export function CourseDetailClient({
+  courseId,
+  from,
+}: {
+  courseId: string
+  /**
+   * 用户是从哪个列表页点进来的（`?from=`，见 `@/lib/course-origin`）。
+   * 商城详情同样有「从单词营地点进来」的路径，返回条不能一律回课程广场。
+   */
+  from?: string | string[] | null
+}) {
   const router = useRouter()
+  const backTo = resolveCourseOrigin(from)
   const [data, setData] = useState<DetailData | null>(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
@@ -419,8 +431,8 @@ export function CourseDetailClient({ courseId }: { courseId: string }) {
           <div style={{ padding: "80px 0", textAlign: "center", color: "#94a3b8", fontSize: 14 }}>
             <p>{notFound ? "课程不存在或已下架" : "加载失败"}</p>
             {notFound ? (
-              <Link href="/home/store" style={{ color: "#2C5AF4" }}>
-                返回课程广场
+              <Link href={backTo.href} style={{ color: "#2C5AF4" }}>
+                {backTo.label}
               </Link>
             ) : (
               <button
@@ -476,14 +488,14 @@ export function CourseDetailClient({ courseId }: { courseId: string }) {
       <div className="maxWidth">
  {/* 返回条 + 面包屑：返回箭头与首层面包屑都指向课程市场列表 */}
         <div className="location">
-          <Link href="/home/store" className="back" aria-label="返回课程广场">
+          <Link href={backTo.href} className="back" aria-label={backTo.label}>
             <Icon>
               <ChevronLeft size={17} />
             </Icon>
           </Link>
           <nav className="breadcrumb">
-            <Link href="/home/store" className="breadcrumb-item">
-              课程广场
+            <Link href={backTo.href} className="breadcrumb-item">
+              {backTo.name}
             </Link>
             <span className="breadcrumb-separator">
               <Icon>
@@ -784,7 +796,7 @@ export function CourseDetailClient({ courseId }: { courseId: string }) {
               <button
                 type="button"
                 className="btn-go-study"
-                onClick={() => router.push(`/home/courses/${courseId}`)}
+                onClick={() => router.push(courseDetailHref(courseId, parseCourseOrigin(from)))}
               >
                 <Icon>
                   <PlayCircle size={18} />

@@ -25,6 +25,7 @@ import {
   type LucideIcon,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { courseDetailHref, withCourseOrigin } from "@/lib/course-origin"
 import type { Course } from "@/types/course"
 import { GRADE_LABELS, UNGRADED_STAGE_KEY, versionLabel } from "@/lib/textbook-taxonomy"
 import {
@@ -476,9 +477,11 @@ export function TextbookSyncClient() {
                   onClick={() =>
                     router.push(
                       // 已加入我的课程 → 学习详情（有「继续学习」）；否则去商城详情走获取流程
+                      // 两种情况都带上 from=textbook：详情页的返回条据此回到教材同步，
+                      // 而不是把用户扔回她没去过的课程列表。
                       course.owned
-                        ? `/home/courses/${course.id}`
-                        : `/home/store/${course.id}?source=textbook-sync`,
+                        ? courseDetailHref(course.id, "textbook")
+                        : withCourseOrigin(`/home/store/${course.id}?source=textbook-sync`, "textbook"),
                     )
                   }
                 >
