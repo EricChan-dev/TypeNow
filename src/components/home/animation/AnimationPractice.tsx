@@ -1164,9 +1164,10 @@ export function AnimationPractice({
                       {/* 整句就这一个输入框，肉眼看不见但一直聚焦；手机上不会
                           因为「每跳一格换一个 input」而反复弹键盘把画面顶走。 */}
                       <input
+                        key={cursor}
                         ref={typeRef}
                         className="anim-type-input"
-                        value={drafts[cursor] ?? ""}
+                        defaultValue={drafts[cursor] ?? ""}
                         autoComplete="off"
                         autoCapitalize="off"
                         autoCorrect="off"
