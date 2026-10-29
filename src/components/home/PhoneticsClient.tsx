@@ -283,27 +283,6 @@ export function PhoneticsClient() {
           {tab === "mouth" && <MouthView {...viewProps} />}
           {tab === "stage" && <StageView onOpen={openDetail} masteryOfIpa={(ipa) => masteryOf(progress[ipa])} />}
         </div>
-
-        {/* 底部：外链视频 */}
-        <div className="rounded-xl border border-border bg-card px-4 py-3">
-          <div className="flex items-start gap-2">
-            <span className="mt-0.5 text-[11px] text-foreground/45">视频</span>
-            <div className="min-w-0 flex-1">
-              <p className="text-[11px] leading-relaxed text-foreground/60">
-                真人发音口型视频在爱荷华大学 Sounds of Speech（英文界面，免费）。它的页面不能直接定位到
-                某一个音，进去后在音标表里找你正在学的那个。
-              </p>
-              <a
-                href="https://soundsofspeech.uiowa.edu/main/english"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mt-1.5 inline-block text-[11px] font-medium text-sky-400 hover:underline"
-              >
-                打开 Sounds of Speech →
-              </a>
-            </div>
-          </div>
-        </div>
       </div>
     </div>
   )

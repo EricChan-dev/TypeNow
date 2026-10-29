@@ -5,8 +5,7 @@
  *
  * 结构顺序是照着「家长打开这一页想干什么」排的：
  *   ① 先听（右上角口音切换 + 连播）→ ② 看嘴怎么动（口型图）→ ③ 它属于哪一类（分类标签）
- *   → ④ 它长什么样（拼写形式 + 例词）→ ⑤ 我最可能错在哪（常见错误）→ ⑥ 练一下（对立对 + 练习入口）
- *   → ⑦ 想看真人 3D 口型再出去（外链）。
+ *   → ④ 它长什么样（拼写形式 + 例词）→ ⑤ 我最可能错在哪（常见错误）→ ⑥ 练一下（对立对 + 练习入口）。
  *
  * 第一期内容（`tip` / `examples`）和第二期字段混排：缺第二期字段时整块隐藏，
  * 不会出现「这个音标没有口型图」的空窗。
@@ -18,9 +17,6 @@ import { MANNER_LABELS, PLACE_LABELS, VOWEL_POS_LABELS } from "@/lib/phonetics-v
 import type { PhonemeEntry } from "@/lib/phonetics-view"
 import { formatDuration, handoutOf, videoOf } from "@/lib/phoneme-videos"
 import { MouthDiagram } from "./MouthDiagram"
-
-/** 第三方 3D 口型动画（爱荷华大学 Sounds of Speech）。版权内容，站内只外链不缓存。 */
-export const SOUNDS_OF_SPEECH_URL = "https://soundsofspeech.uiowa.edu/main/english"
 
 export function PhonemeDetailView({
   entry,
@@ -319,27 +315,6 @@ export function PhonemeDetailView({
           </button>
         </section>
       )}
-
-      {/* ⑦ 外链视频 */}
-      <section className="rounded-xl border border-border bg-card p-4">
-        <h2 className="text-sm font-semibold text-foreground">想看真人 3D 口型</h2>
-        <p className="mt-1 text-[11px] leading-relaxed text-foreground/50">
-          爱荷华大学 Sounds of Speech 是公认最权威的发音口型库，每个音素都有 MRI 与真人录像。
-          它是第三方版权内容，本站不缓存、不分发，只做外链。
-        </p>
-        <a
-          href={SOUNDS_OF_SPEECH_URL}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-[11px] text-foreground/70 transition-colors hover:border-sky-400/50 hover:text-sky-400"
-        >
-          打开 Sounds of Speech
-          <ExternalLink className="h-3 w-3" />
-        </a>
-        <p className="mt-1.5 text-[10px] leading-relaxed text-foreground/35">
-          进去后在音素表里找到 <b className="text-foreground/60">{phoneme.ipa}</b> 这个符号，点开就是它的口型动画。
-        </p>
-      </section>
     </div>
   )
 }
