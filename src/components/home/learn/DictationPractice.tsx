@@ -136,8 +136,7 @@ import {
 } from "@/lib/desktop-only"
 import {
   shouldShowSoftKbConfirm,
-  softKbConfirmBottom,
-  softKeyboardInset,
+  softKbConfirmTop,
 } from "@/lib/practice-soft-keyboard"
 import { InlineSpeakingBar } from "@/components/home/learn/InlineSpeakingBar"
 import { SpeakingPractice } from "@/components/home/learn/SpeakingPractice"
@@ -681,47 +680,59 @@ export function DictationPractice({
   /**
    * === 软键盘上的「确认」按钮（2026-10-29 用户要求）===
    *
-   * pad/手机用软键盘时没有回车可按，打完最后一个词提交不了。所以软键盘弹起时，
-   * 在键盘正上方右侧浮一个「确认」，点它等价于按 Enter。
+   * pad/手机用软键盘时没有回车可按，打完最后一个词提交不了（底部工具栏被键盘
+   * 盖住）。触屏上聚焦格子时，在输入行下方右侧浮一个「确认」，等价于按 Enter。
    *
-   * 键盘高度只能从 `visualViewport` 读（键盘弹出时可视视口变矮，layout viewport
-   * 不变，两者之差就是键盘高度）。判定与取整都在 `lib/practice-soft-keyboard`，
-   * 那边有单测；这里只负责订阅变化。
-   *
-   * 初值 `{ touch: false, inset: 0 }` 保证 SSR 与客户端首帧一致，不会闪。
+   * **位置锚定输入行，不用键盘高度**：第一版用 `innerHeight - visualViewport.height`
+   * 算键盘高度，安卓上两种 interactive-widget 模式下这个值可能为 0，
+   * 结果按钮根本不出现（用户实测）。浏览器本来就会把输入行滚进可视区域，
+   * 所以贴着输入行放，键盘怎么开都看得见。
    */
-  const [softKb, setSoftKb] = useState<{ touch: boolean; inset: number }>({
+  const [softKbUi, setSoftKbUi] = useState<{ touch: boolean; top: number }>({
     touch: false,
-    inset: 0,
+    top: 0,
   })
   useEffect(() => {
-    const vv = typeof window !== "undefined" ? window.visualViewport : null
-    if (!vv) return
-    const mq = window.matchMedia("(pointer: coarse)")
-    const apply = () => {
-      const inset = softKeyboardInset({
-        innerHeight: window.innerHeight,
-        visualViewportHeight: vv.height,
-        visualViewportOffsetTop: vv.offsetTop,
+    /**
+     * 量一次位置：锚点 = 当前格的底边；可视区底边优先用 visualViewport
+     * （键盘弹出时它才是"真正能看到的那块"），拿不到就退回 innerHeight。
+     */
+    const measure = () => {
+      const active = focusedSlot !== null ? inputsRef.current[focusedSlot] : null
+      const rect = (active ?? mainRef.current)?.getBoundingClientRect()
+      if (!rect) return
+      const vv = window.visualViewport
+      // 可视区上下边：键盘弹起时 visualViewport 才是"真正能看到的那块"；
+      // 它可能被顶起（offsetTop>0），也可能压根没缩（某些安卓 WebView），
+      // 所以再和 innerHeight 取交集，保证夹取范围永远落在屏幕内。
+      const viewportTop = vv ? Math.max(0, vv.offsetTop) : 0
+      const viewportBottom = Math.min(vv ? vv.offsetTop + vv.height : window.innerHeight, window.innerHeight)
+      const top = softKbConfirmTop({
+        anchorTop: rect.top,
+        anchorBottom: rect.bottom,
+        viewportTop,
+        viewportBottom,
       })
-      setSoftKb((prev) =>
-        prev.touch === mq.matches && Math.abs(prev.inset - inset) <= 4
-          ? prev
-          : { touch: mq.matches, inset },
-      )
+      const touch = window.matchMedia("(pointer: coarse)").matches
+      setSoftKbUi((prev) => (prev.touch === touch && Math.abs(prev.top - top) <= 2 ? prev : { touch, top }))
     }
-    // 首帧不进 effect 同步 setState（会触发级联渲染）：放到下一帧
-    const raf = window.requestAnimationFrame(apply)
-    vv.addEventListener("resize", apply)
-    vv.addEventListener("scroll", apply)
-    mq.addEventListener?.("change", apply)
+    const raf = window.requestAnimationFrame(measure)
+    const vv = window.visualViewport
+    vv?.addEventListener("resize", measure)
+    vv?.addEventListener("scroll", measure)
+    window.addEventListener("resize", measure)
+    window.addEventListener("orientationchange", measure)
     return () => {
       window.cancelAnimationFrame(raf)
-      vv.removeEventListener("resize", apply)
-      vv.removeEventListener("scroll", apply)
-      mq.removeEventListener?.("change", apply)
+      vv?.removeEventListener("resize", measure)
+      vv?.removeEventListener("scroll", measure)
+      window.removeEventListener("resize", measure)
+      window.removeEventListener("orientationchange", measure)
     }
-  }, [])
+    // focusedSlot 变化（点格子/跳格/换句）要重新量，否则按钮停在上一个位置；
+    // 宽度变化会让输入行高度/位置微调，也带上
+  }, [focusedSlot, slotWidths, status])
+
   /**
    * 是否正在用输入法组词（拼音还没上屏）。
    *
@@ -4646,8 +4657,7 @@ export function DictationPractice({
             · 桌面（细指针）永远不渲染 —— 桌面有回车键，多一个按钮反而挡视线。
           */}
           {shouldShowSoftKbConfirm({
-            touchPrimary: softKb.touch,
-            keyboardInset: softKb.inset,
+            touchPrimary: softKbUi.touch,
             hasFocusedSlot: focusedSlot !== null,
             acceptingInput: status === "input",
           }) ? (
@@ -4662,7 +4672,7 @@ export function DictationPractice({
               style={{
                 position: "fixed",
                 right: 16,
-                bottom: softKbConfirmBottom(softKb.inset),
+                top: softKbUi.top,
                 zIndex: 60,
                 height: 44,
                 minWidth: 116,
