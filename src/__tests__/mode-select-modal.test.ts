@@ -16,6 +16,9 @@ import path from "node:path"
 
 const ROOT = process.cwd()
 const MODAL = "src/components/home/learn/ModeSelectModal.tsx"
+// 画的部分已抽到 ModePicker（视频跟练共用一个框），所以「取消/ESC/遮罩/portal」
+// 这些壳层断言要看那份文件；ModeSelectModal 只剩「四模式 + 跳 learn 页」的职责。
+const PICKER = "src/components/home/learn/ModePicker.tsx"
 const DETAIL = "src/components/home/courses/CourseDetailClient.tsx"
 const read = (f: string) => fs.readFileSync(path.join(ROOT, f), "utf8")
 function stripComments(src: string): string {
@@ -24,6 +27,7 @@ function stripComments(src: string): string {
 
 describe("进入学习前的模式选择弹窗", () => {
   const code = stripComments(read(MODAL))
+  const picker = stripComments(read(PICKER))
 
   it("五张模式卡与 practice-mode 词汇表一一对应", () => {
     // 模式取值必须走统一收口的 PRACTICE_MODES，不能本地再抄一份数组
@@ -36,8 +40,8 @@ describe("进入学习前的模式选择弹窗", () => {
   })
 
   it("取消 / 开始练习 两个按钮都在", () => {
-    expect(code).toContain("取消")
-    expect(code).toContain("开始练习")
+    expect(picker).toContain("取消")
+    expect(picker).toContain("开始练习")
   })
 
   it("开始练习带 mode 参数跳转练习页", () => {
@@ -45,13 +49,13 @@ describe("进入学习前的模式选择弹窗", () => {
   })
 
   it("ESC 与点遮罩都能关闭，关闭接口统一走 onClose", () => {
-    expect(code).toMatch(/"Escape"/)
-    expect(code).toMatch(/if \(e\.target === e\.currentTarget\) onClose\(\)/)
+    expect(picker).toMatch(/"Escape"/)
+    expect(picker).toMatch(/if \(e\.target === e\.currentTarget\) onClose\(\)/)
   })
 
   it("portal 到 body：详情页外层有定位容器，遮罩必须盖满视口", () => {
-    expect(code).toMatch(/createPortal\(/)
-    expect(code).toMatch(/,\s*document\.body/)
+    expect(picker).toMatch(/createPortal\(/)
+    expect(picker).toMatch(/,\s*document\.body/)
   })
 
   it("课程详情页点课节先弹弹窗，不再直接跳练习页", () => {
@@ -72,10 +76,11 @@ describe("进入学习前的模式选择弹窗", () => {
 
 describe("只保留极简清单（2026-11 用户决策）", () => {
   const code = stripComments(read(MODAL))
+  const picker = stripComments(read(PICKER))
   const css = read("src/app/home/courses/mode-select-modal.css")
 
   it("弹窗只用 msm--mini 一套皮肤，其余四套与切换舱都不再存在", () => {
-    expect(code).toContain("msm--mini")
+    expect(picker).toContain("msm--mini")
     for (const gone of ["GallerySkin", "SheetSkin", "NeonSkin", "BentoSkin", "SKINS", "SKIN_VIEWS"]) {
       expect(code).not.toContain(gone)
     }
@@ -96,14 +101,15 @@ describe("只保留极简清单（2026-11 用户决策）", () => {
 
   it("极简清单不依赖任何模式图片（零图片，开合最快）", () => {
     expect(code).not.toContain("/mode-cards/")
+    expect(picker).not.toContain("/mode-cards/")
     expect(css).not.toContain("/mode-cards/")
     // 模式图标走 lucide 的色块，不接 jpg 底图
-    expect(code).toContain("msm-m-ico")
+    expect(picker).toContain("msm-m-ico")
     expect(css).toContain(".msm-m-ico--dictation")
   })
 
   it("ESC 关闭仍在，neon 的数字键快选随皮肤一起删除", () => {
-    expect(code).toMatch(/"Escape"/)
+    expect(picker).toMatch(/"Escape"/)
     expect(code).not.toContain("Number(e.key)")
   })
 
