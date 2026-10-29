@@ -6,6 +6,7 @@ import type { Word, Phonetic } from "@/types"
 import { WordDetailPopover } from "./WordDetailPopover"
 import { wrapPhonetic } from "@/lib/dict-display"
 import { getPosColor } from "@/lib/pos-color"
+import { PhoneticSymbols } from "@/components/home/phonetics/PhoneticSymbols"
 
 /**
  * 展示用的音标。
@@ -80,7 +81,12 @@ export function CompletedSentence({ words, small, sentenceId, showPhonetics = tr
               className={`${phoneticClass} text-foreground/45 font-mono leading-none${showPhonetics ? "" : " invisible"}`}
               title={phoneticAlt(word.phonetic) ? `美式: ${phoneticAlt(word.phonetic)}` : undefined}
             >
-              {phoneticDisplay(word.phonetic)}
+              {/* 音素逐格可点：点 `ʊ` 只发 ʊ 的例词，见 PhoneticSymbols。
+                  没音标时保留那个空格 —— 这一列塌了整行字会上下跳（见上方注释）。 */}
+              {(() => {
+                const p = phoneticDisplay(word.phonetic)
+                return p.trim() ? <PhoneticSymbols text={p} size={small ? "xs" : "md"} /> : p
+              })()}
             </span>
 
             {/* Word chip */}

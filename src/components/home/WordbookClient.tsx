@@ -5,6 +5,7 @@ import { BookText, Loader2, Trash2, Volume2, ChevronDown, ChevronRight } from "l
 import { toast } from "sonner"
 import { fetchTtsAudio } from "@/lib/tts-client"
 import { mergeChineseGlosses } from "@/lib/dict-display"
+import { PhoneticSymbols } from "@/components/home/phonetics/PhoneticSymbols"
 
 interface WordbookRow {
   id: string
@@ -200,10 +201,18 @@ export function WordbookClient() {
                     </span>
 
                     {(row.phonetic || row.phoneticUk) && (
-                      <span className="text-[12px] text-foreground/50 font-mono">
-                        {row.phonetic && <>美 {row.phonetic}</>}
-                        {row.phonetic && row.phoneticUk && <span className="mx-1.5 opacity-50">·</span>}
-                        {row.phoneticUk && <>英 {row.phoneticUk}</>}
+                      <span className="text-[12px] text-foreground/50 font-mono inline-flex items-center gap-1.5 flex-wrap">
+                        {row.phonetic && (
+                          <span className="inline-flex items-center gap-1">
+                            美 <PhoneticSymbols text={row.phonetic} size="xs" accent="us" />
+                          </span>
+                        )}
+                        {row.phonetic && row.phoneticUk && <span className="opacity-50">·</span>}
+                        {row.phoneticUk && (
+                          <span className="inline-flex items-center gap-1">
+                            英 <PhoneticSymbols text={row.phoneticUk} size="xs" accent="uk" />
+                          </span>
+                        )}
                       </span>
                     )}
 

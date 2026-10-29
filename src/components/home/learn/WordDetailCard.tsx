@@ -44,6 +44,7 @@ import { toast } from "sonner"
 import { ChevronRight, FileText, Layers, Link2, ListTree, Quote, Repeat2, SearchX, Star, Volume2 } from "lucide-react"
 import { globalSpeak } from "@/lib/hooks/useTTSSettings"
 import { distinctPosTexts, groupSensesByPos, mergeChineseGlosses, wrapPhonetic, type DictSense } from "@/lib/dict-display"
+import { PhoneticSymbols } from "@/components/home/phonetics/PhoneticSymbols"
 import { track } from "@/lib/analytics"
 
 interface DictForm {
@@ -602,7 +603,8 @@ export function WordDetailCard({
  // 音标优先取美式，缺失时回落到英式。
                         // 本仓没有口音偏好项，固定取这套默认。
                         const p = wrapPhonetic(data.phonetic || data.phoneticUk, "slash")
-                        return p ? p : ""
+                        // 音素逐格可点（点 `ʊ` 只发 ʊ 的例词），见 PhoneticSymbols
+                        return p ? <PhoneticSymbols text={p} size="xs" accent={data.phonetic ? "us" : "uk"} /> : ""
                       })()}
                     </span>
                   </div>
@@ -734,23 +736,18 @@ export function WordDetailCard({
               <div className="word-modal-info">
                 <div className="word-modal-word">{modalData.word}</div>
                 <div className="word-modal-phonetic">
-                  {/* 美式在前；英式与美式不同才另起一个，都可点朗读。 */}
+                  {/* 美式在前；英式与美式不同才另起一个。
+                      这里是「音标放大」视图：每个音素单独可点（点 `ʊ` 只发 ʊ 的例词），
+                      并在符号下标注它的名字 —— 放大了还认不出是哪个音，放大就没意义。
+                      整词的发音仍走右上角喇叭，不跟单音抢点击。 */}
                   {modalData.phonetic ? (
-                    <span
-                      className="clickable-phonetic"
-                      title="点击播放美式发音"
-                      onClick={() => speak(modalData.word)}
-                    >
-                      🇺🇸 {wrapPhonetic(modalData.phonetic, "slash")}
+                    <span className="clickable-phonetic inline-flex items-start gap-1">
+                      🇺🇸 <PhoneticSymbols text={wrapPhonetic(modalData.phonetic, "slash")} size="sm" accent="us" showLabels />
                     </span>
                   ) : null}
                   {modalData.phoneticUk && modalData.phoneticUk !== modalData.phonetic ? (
-                    <span
-                      className="clickable-phonetic"
-                      title="点击播放英式发音"
-                      onClick={() => speak(modalData.word)}
-                    >
-                      🇬🇧 {wrapPhonetic(modalData.phoneticUk, "slash")}
+                    <span className="clickable-phonetic inline-flex items-start gap-1">
+                      🇬🇧 <PhoneticSymbols text={wrapPhonetic(modalData.phoneticUk, "slash")} size="sm" accent="uk" showLabels />
                     </span>
                   ) : null}
                 </div>

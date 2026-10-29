@@ -8,6 +8,7 @@ import {
 import { toast } from "sonner"
 import { globalSpeak } from "@/lib/hooks/useTTSSettings"
 import { groupSensesByPos, mergeChineseGlosses, wrapPhonetic, type DictSense } from "@/lib/dict-display"
+import { PhoneticSymbols } from "@/components/home/phonetics/PhoneticSymbols"
 import { cn } from "@/lib/utils"
 
 interface DictResult {
@@ -315,35 +316,44 @@ export function DictionaryClient() {
               <div className="space-y-2 min-w-0">
                 <h2 className="text-3xl font-bold text-foreground break-words">{data.word}</h2>
                 <div className="flex items-center gap-4 flex-wrap">
+                  {/* 喇叭管整词，音标逐格管单音 —— 刻意分成两个元素：
+                      把可点的音标塞进 button 里会变成嵌套 button，
+                      而且点音标会顺带播整词，用户听到的就不是他点的那个符号了。 */}
                   {phoneticUs && (
-                    <button
-                      type="button"
-                      onClick={() => speak("us")}
-                      disabled={speaking !== null}
-                      className="group flex items-center gap-1.5 text-[13px] text-foreground/55 hover:text-sky-300 transition-colors disabled:opacity-50"
-                    >
-                      <span className="w-6 h-6 rounded-full bg-foreground/5 group-hover:bg-sky-500/15 flex items-center justify-center transition-colors">
+                    <div className="flex items-center gap-1.5 text-[13px] text-foreground/55">
+                      <button
+                        type="button"
+                        onClick={() => speak("us")}
+                        disabled={speaking !== null}
+                        title="播放美式发音"
+                        className="group w-6 h-6 rounded-full bg-foreground/5 hover:bg-sky-500/15 flex items-center justify-center transition-colors disabled:opacity-50"
+                      >
                         {speaking === "us"
                           ? <Loader2 className="h-3 w-3 animate-spin" />
                           : <Volume2 className="h-3 w-3" />}
+                      </button>
+                      <span className="inline-flex items-center gap-1">
+                        美 <PhoneticSymbols text={phoneticUs} size="xs" accent="us" />
                       </span>
-                      美 {phoneticUs}
-                    </button>
+                    </div>
                   )}
                   {phoneticUk && (
-                    <button
-                      type="button"
-                      onClick={() => speak("uk")}
-                      disabled={speaking !== null}
-                      className="group flex items-center gap-1.5 text-[13px] text-foreground/55 hover:text-sky-300 transition-colors disabled:opacity-50"
-                    >
-                      <span className="w-6 h-6 rounded-full bg-foreground/5 group-hover:bg-sky-500/15 flex items-center justify-center transition-colors">
+                    <div className="flex items-center gap-1.5 text-[13px] text-foreground/55">
+                      <button
+                        type="button"
+                        onClick={() => speak("uk")}
+                        disabled={speaking !== null}
+                        title="播放英式发音"
+                        className="group w-6 h-6 rounded-full bg-foreground/5 hover:bg-sky-500/15 flex items-center justify-center transition-colors disabled:opacity-50"
+                      >
                         {speaking === "uk"
                           ? <Loader2 className="h-3 w-3 animate-spin" />
                           : <Volume2 className="h-3 w-3" />}
+                      </button>
+                      <span className="inline-flex items-center gap-1">
+                        英 <PhoneticSymbols text={phoneticUk} size="xs" accent="uk" />
                       </span>
-                      英 {phoneticUk}
-                    </button>
+                    </div>
                   )}
                 </div>
               </div>

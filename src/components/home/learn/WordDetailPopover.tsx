@@ -6,6 +6,7 @@ import { globalSpeak } from "@/lib/hooks/useTTSSettings"
 import { Volume2, BookmarkPlus, BookmarkCheck, ChevronDown, ChevronUp, Loader2 } from "lucide-react"
 import { toast } from "sonner"
 import { groupSensesByPos, mergeChineseGlosses, wrapPhonetic, type DictSense } from "@/lib/dict-display"
+import { PhoneticSymbols } from "@/components/home/phonetics/PhoneticSymbols"
 
 interface DictResult {
   word: string
@@ -352,8 +353,16 @@ export function WordDetailPopover({ word, sentenceId, contextZh, children }: Pro
                 <span className="text-2xl font-bold">{data?.word ?? normalized}</span>
                 {(data?.phonetic || data?.phoneticUk) && (
                   <div className="flex flex-wrap items-center gap-2 text-[12px] text-muted-foreground font-mono">
-                    {data.phonetic && <span>美 {wrapPhonetic(data.phonetic, "slash")}</span>}
-                    {data.phoneticUk && <span>英 {wrapPhonetic(data.phoneticUk, "slash")}</span>}
+                    {data.phonetic && (
+                      <span className="inline-flex items-center gap-1">
+                        美 <PhoneticSymbols text={wrapPhonetic(data.phonetic, "slash")} size="xs" accent="us" />
+                      </span>
+                    )}
+                    {data.phoneticUk && (
+                      <span className="inline-flex items-center gap-1">
+                        英 <PhoneticSymbols text={wrapPhonetic(data.phoneticUk, "slash")} size="xs" accent="uk" />
+                      </span>
+                    )}
                   </div>
                 )}
               </div>
