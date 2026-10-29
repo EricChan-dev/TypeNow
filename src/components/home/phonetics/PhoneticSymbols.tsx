@@ -2,16 +2,19 @@
 
 import { useCallback, useEffect, useRef, useState } from "react"
 import { globalSpeak } from "@/lib/hooks/useTTSSettings"
+import { phonemeAudioUrl, playPhonemeAudio, stopPhonemeAudio } from "@/lib/phoneme-audio"
 import { phonemeFor, splitPhonetic } from "@/lib/phonetic-split"
 
 /**
  * 可点的音标串：每个音素单独一格，点一下发那个音。
  *
- * ── 为什么点出来的是一整个例词，而不是"单音" ──────────────────────
- * 我们没有 48 个音素的独立音频（有道 TTS 念一个 `ʃ` 只会念成字母，比不念更糟），
- * 所以点音素时播的是这个音素的**首个例词**（`ʃ` → sheep）—— 这也是 48 音标页
- * 一直以来的口径（"点开听示例词"）。例词会跟着提示条显示出来，用户不会以为
- * 自己听到的是孤立单音。
+ * ── 播的到底是什么（2026-11 变了口径）────────────────────────────
+ * 以前播的是**例词**：`ʃ` → sheep。那时没有单音素材，而有道 TTS 念一个 `ʃ`
+ * 只会念成字母音（实测返回 1.9KB 的近空音频），比不念更误导。
+ *
+ * 现在有 48 条自录单音（`src/lib/phoneme-audio.ts`），所以**优先播那个音本身**，
+ * 提示条显示「清辅音 · 单音」。只有该音素缺音频时才回落成播例词，并在提示条里
+ * 写明「例 sheep」—— 两种情况的提示条不同，用户不会误以为听到的是孤立单音。
  *
  * ── 为什么点击要 stopPropagation ────────────────────────────────
  * 这四处宿主里，音标串都嵌在"整块可点"的容器内（练习页词卡整块点开词条弹层、
@@ -63,28 +66,43 @@ export function PhoneticSymbols({
   useEffect(() => {
     return () => {
       if (timer.current) clearTimeout(timer.current)
+      // 组件被卸载（关弹层、换词条）时把正在响的单音掐掉，否则声音会留在真空里
+      stopPhonemeAudio()
     }
   }, [])
 
   const play = useCallback(
-    (key: string, raw: string, ipa: string) => {
+    (key: string, _raw: string, ipa: string) => {
       const phoneme = phonemeFor(ipa)
-      const example = phoneme?.examples?.[0]
-      if (!phoneme || !example) return
+      if (!phoneme) return
 
       // 清掉上一条计时器，否则连点几个音素时前一个的定时器会把新的高亮抹掉
       if (timer.current) clearTimeout(timer.current)
       setActiveKey(key)
-      setHint({ key, label: `${phoneme.name} · 例 ${example.word}` })
       timer.current = setTimeout(() => {
         setActiveKey(null)
         setHint(null)
       }, HINT_MS)
 
-      void globalSpeak(example.word, {
-        youdaoVoice: accent === "us" ? "youyating" : "youxiaoying",
-        count: 1,
-      })
+      /** 兜底路径：没有单音素材，或素材加载失败时，播这个音素的首个例词。 */
+      const speakExample = () => {
+        const example = phoneme.examples?.[0]
+        if (!example) return
+        setHint({ key, label: `${phoneme.name} · 例 ${example.word}` })
+        void globalSpeak(example.word, {
+          youdaoVoice: accent === "us" ? "youyating" : "youxiaoying",
+          count: 1,
+        })
+      }
+
+      const audioUrl = phonemeAudioUrl(ipa)
+      if (audioUrl) {
+        // 提示条先按"单音"显示；若加载失败会由 speakExample 改写成"例 xxx"。
+        setHint({ key, label: `${phoneme.name} · 单音` })
+        playPhonemeAudio(audioUrl, speakExample)
+      } else {
+        speakExample()
+      }
     },
     [accent],
   )

@@ -42,6 +42,7 @@ const CONCURRENCY = 4
 
 const CONTENT_TYPES: Record<string, string> = {
   ".mp4": "video/mp4",
+  ".m4a": "audio/mp4",
   ".jpg": "image/jpeg",
   ".jpeg": "image/jpeg",
   ".webp": "image/webp",
@@ -93,6 +94,13 @@ interface ManifestRecord {
   handout?: string
 }
 
+interface AudioRecord {
+  ipa: string
+  slug: string
+  file: string
+  bytes: number
+}
+
 interface Job {
   key: string
   localPath: string
@@ -104,8 +112,14 @@ async function main() {
   const manifest = JSON.parse(readFileSync(manifestPath, "utf-8")) as { videos: ManifestRecord[] }
   const videos = manifest.videos ?? []
 
-  if (videos.length === 0) {
-    console.error("✗ 清单是空的：先跑 `npx tsx scripts/ingest-phoneme-videos.ts`")
+  // 单音音频是独立的第二条清单（48 条自录，与 44 条视频不同源），缺失也不影响视频上传。
+  const audioManifestPath = join(ROOT, "src", "data", "phoneme-audios.json")
+  const audios: AudioRecord[] = existsSync(audioManifestPath)
+    ? ((JSON.parse(readFileSync(audioManifestPath, "utf-8")) as { audios: AudioRecord[] }).audios ?? [])
+    : []
+
+  if (videos.length === 0 && audios.length === 0) {
+    console.error("✗ 两份清单都是空的：先跑 ingest-phoneme-videos.ts / ingest-phoneme-audio.ts")
     process.exit(1)
   }
 
@@ -123,12 +137,22 @@ async function main() {
       jobs.push({ key: `${PREFIX}/${name}`, localPath, bytes: statSync(localPath).size })
     }
   }
+  // 音频进 `phonetics/audio/` 子前缀：与视频同名不同目录，避免两类文件混在一个扁平空间里。
+  const audioDir = join(mediaDir, "audio")
+  for (const a of audios) {
+    const localPath = join(audioDir, a.file)
+    if (!existsSync(localPath)) {
+      missingLocal.push(a.file)
+      continue
+    }
+    jobs.push({ key: `${PREFIX}/audio/${a.file}`, localPath, bytes: statSync(localPath).size })
+  }
 
   const totalBytes = jobs.reduce((s, j) => s + j.bytes, 0)
-  console.log(`\n☁️  OSS 音标视频上传 ${APPLY ? "(APPLY)" : "(DRY 预览)"}`)
+  console.log(`\n☁️  OSS 音标素材上传 ${APPLY ? "(APPLY)" : "(DRY 预览)"}`)
   const handoutCount = videos.filter((v) => v.handout).length
   console.log(
-    `  清单 ${videos.length} 个音标 → ${jobs.length} 个对象（视频 + 封面${handoutCount ? ` + ${handoutCount} 份讲义` : ""}）`,
+    `  清单 ${videos.length} 个音标 → ${jobs.length} 个对象（视频 + 封面${handoutCount ? ` + ${handoutCount} 份讲义` : ""}${audios.length ? ` + ${audios.length} 条单音` : ""}）`,
   )
   console.log(`  预计上传 ${(totalBytes / 1048576).toFixed(1)} MB → 桶 ${BUCKET} 前缀 ${PREFIX}/`)
   if (missingLocal.length) {

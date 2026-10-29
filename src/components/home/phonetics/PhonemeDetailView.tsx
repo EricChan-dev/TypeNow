@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils"
 import { MANNER_LABELS, PLACE_LABELS, VOWEL_POS_LABELS } from "@/lib/phonetics-view"
 import type { PhonemeEntry } from "@/lib/phonetics-view"
 import { formatDuration, handoutOf, videoOf } from "@/lib/phoneme-videos"
+import { phonemeAudioUrl, playPhonemeAudio } from "@/lib/phoneme-audio"
 import { MouthDiagram } from "./MouthDiagram"
 
 export function PhonemeDetailView({
@@ -40,6 +41,8 @@ export function PhonemeDetailView({
   const video = videoOf(phoneme.ipa)
   // 讲义和视频是两条独立的可用性，可能只有其一。
   const handout = handoutOf(phoneme.ipa)
+  // 孤立单音录音（48 条自录）。缺这一条时不显示「听单音」按钮，而不是显示一个死按钮。
+  const audioUrl = phonemeAudioUrl(phoneme.ipa)
   // CDN 上文件被删/改名时不要留一个黑框，直接收起这一块。
   const [videoBroken, setVideoBroken] = useState(false)
   const showVideo = Boolean(video) && !videoBroken
@@ -106,6 +109,16 @@ export function PhonemeDetailView({
             <Play className="h-3.5 w-3.5" />
             练这个音
           </button>
+          {audioUrl && (
+            <button
+              type="button"
+              onClick={() => playPhonemeAudio(audioUrl)}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-foreground/5 px-3 py-1.5 text-xs font-medium text-foreground/70 transition-colors hover:bg-foreground/10 hover:text-foreground"
+            >
+              <Volume2 className="h-3.5 w-3.5" />
+              听单音
+            </button>
+          )}
           {mastery > 0 && (
             <span className="inline-flex items-center rounded-lg bg-background/70 px-2.5 py-1.5 text-[11px] text-foreground/50">
               掌握度 {mastery}%

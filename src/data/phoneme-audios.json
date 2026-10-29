@@ -1,0 +1,342 @@
+{
+  "version": 1,
+  "generatedAt": "2026-10-29T09:06:05.791Z",
+  "audios": [
+    {
+      "ipa": "iː",
+      "slug": "i-long",
+      "file": "i-long.f1838642.m4a",
+      "durationSec": 0.77,
+      "bytes": 9700
+    },
+    {
+      "ipa": "ɪ",
+      "slug": "i-short",
+      "file": "i-short.3d03914e.m4a",
+      "durationSec": 0.17,
+      "bytes": 2307
+    },
+    {
+      "ipa": "e",
+      "slug": "e",
+      "file": "e.a3ec1890.m4a",
+      "durationSec": 0.23,
+      "bytes": 3128
+    },
+    {
+      "ipa": "æ",
+      "slug": "ae",
+      "file": "ae.ee5f435c.m4a",
+      "durationSec": 0.23,
+      "bytes": 3266
+    },
+    {
+      "ipa": "ɜː",
+      "slug": "er-long",
+      "file": "er-long.a51b6838.m4a",
+      "durationSec": 0.82,
+      "bytes": 10527
+    },
+    {
+      "ipa": "ə",
+      "slug": "schwa",
+      "file": "schwa.1ff3a924.m4a",
+      "durationSec": 0.33,
+      "bytes": 4410
+    },
+    {
+      "ipa": "ʌ",
+      "slug": "u-wedge",
+      "file": "u-wedge.323ec6df.m4a",
+      "durationSec": 0.28,
+      "bytes": 3783
+    },
+    {
+      "ipa": "ɔː",
+      "slug": "o-long",
+      "file": "o-long.8e41369a.m4a",
+      "durationSec": 0.97,
+      "bytes": 12276
+    },
+    {
+      "ipa": "ɒ",
+      "slug": "o-short",
+      "file": "o-short.09de68bd.m4a",
+      "durationSec": 0.29,
+      "bytes": 4113
+    },
+    {
+      "ipa": "ɑː",
+      "slug": "a-long",
+      "file": "a-long.743640f4.m4a",
+      "durationSec": 0.8,
+      "bytes": 10316
+    },
+    {
+      "ipa": "ʊ",
+      "slug": "u-short",
+      "file": "u-short.3f670c20.m4a",
+      "durationSec": 0.27,
+      "bytes": 3572
+    },
+    {
+      "ipa": "uː",
+      "slug": "u-long",
+      "file": "u-long.eda12ba4.m4a",
+      "durationSec": 0.79,
+      "bytes": 10002
+    },
+    {
+      "ipa": "eɪ",
+      "slug": "ei",
+      "file": "ei.39381c04.m4a",
+      "durationSec": 0.95,
+      "bytes": 11993
+    },
+    {
+      "ipa": "aɪ",
+      "slug": "ai",
+      "file": "ai.2842c62e.m4a",
+      "durationSec": 0.9,
+      "bytes": 11381
+    },
+    {
+      "ipa": "ɔɪ",
+      "slug": "oi",
+      "file": "oi.75049955.m4a",
+      "durationSec": 0.8,
+      "bytes": 10165
+    },
+    {
+      "ipa": "aʊ",
+      "slug": "au",
+      "file": "au.5853a81e.m4a",
+      "durationSec": 0.69,
+      "bytes": 8784
+    },
+    {
+      "ipa": "əʊ",
+      "slug": "ou",
+      "file": "ou.462658f4.m4a",
+      "durationSec": 0.73,
+      "bytes": 9216
+    },
+    {
+      "ipa": "ɪə",
+      "slug": "ia",
+      "file": "ia.7335cbdf.m4a",
+      "durationSec": 0.48,
+      "bytes": 6185
+    },
+    {
+      "ipa": "eə",
+      "slug": "ea",
+      "file": "ea.42fede13.m4a",
+      "durationSec": 0.55,
+      "bytes": 7068
+    },
+    {
+      "ipa": "ʊə",
+      "slug": "ua",
+      "file": "ua.9918de91.m4a",
+      "durationSec": 0.47,
+      "bytes": 6150
+    },
+    {
+      "ipa": "p",
+      "slug": "p",
+      "file": "p.adb99db4.m4a",
+      "durationSec": 0.14,
+      "bytes": 2092
+    },
+    {
+      "ipa": "b",
+      "slug": "b",
+      "file": "b.07439fd4.m4a",
+      "durationSec": 0.38,
+      "bytes": 5017
+    },
+    {
+      "ipa": "t",
+      "slug": "t",
+      "file": "t.4f484e9c.m4a",
+      "durationSec": 0.13,
+      "bytes": 2034
+    },
+    {
+      "ipa": "d",
+      "slug": "d",
+      "file": "d.eb7614a3.m4a",
+      "durationSec": 0.38,
+      "bytes": 4983
+    },
+    {
+      "ipa": "k",
+      "slug": "k",
+      "file": "k.f0f84418.m4a",
+      "durationSec": 0.17,
+      "bytes": 2409
+    },
+    {
+      "ipa": "g",
+      "slug": "g",
+      "file": "g.e3f2975b.m4a",
+      "durationSec": 0.35,
+      "bytes": 4632
+    },
+    {
+      "ipa": "f",
+      "slug": "f",
+      "file": "f.bd54d342.m4a",
+      "durationSec": 0.23,
+      "bytes": 3210
+    },
+    {
+      "ipa": "v",
+      "slug": "v",
+      "file": "v.88594f9e.m4a",
+      "durationSec": 0.46,
+      "bytes": 6086
+    },
+    {
+      "ipa": "s",
+      "slug": "s",
+      "file": "s.aa2a9e80.m4a",
+      "durationSec": 0.51,
+      "bytes": 6711
+    },
+    {
+      "ipa": "z",
+      "slug": "z",
+      "file": "z.e6a0d156.m4a",
+      "durationSec": 0.51,
+      "bytes": 6614
+    },
+    {
+      "ipa": "θ",
+      "slug": "th-voiceless",
+      "file": "th-voiceless.0ddac74e.m4a",
+      "durationSec": 0.34,
+      "bytes": 4502
+    },
+    {
+      "ipa": "ð",
+      "slug": "th-voiced",
+      "file": "th-voiced.7ed1ed9f.m4a",
+      "durationSec": 0.38,
+      "bytes": 5057
+    },
+    {
+      "ipa": "ʃ",
+      "slug": "sh",
+      "file": "sh.fc18f8d0.m4a",
+      "durationSec": 0.49,
+      "bytes": 6363
+    },
+    {
+      "ipa": "ʒ",
+      "slug": "zh",
+      "file": "zh.29b1afc5.m4a",
+      "durationSec": 0.39,
+      "bytes": 5110
+    },
+    {
+      "ipa": "h",
+      "slug": "h",
+      "file": "h.87442eb2.m4a",
+      "durationSec": 0.18,
+      "bytes": 2689
+    },
+    {
+      "ipa": "r",
+      "slug": "r",
+      "file": "r.caeee777.m4a",
+      "durationSec": 0.34,
+      "bytes": 4647
+    },
+    {
+      "ipa": "ts",
+      "slug": "ts",
+      "file": "ts.74df1ed2.m4a",
+      "durationSec": 0.23,
+      "bytes": 3271
+    },
+    {
+      "ipa": "dz",
+      "slug": "dz",
+      "file": "dz.3610d261.m4a",
+      "durationSec": 0.38,
+      "bytes": 5084
+    },
+    {
+      "ipa": "tr",
+      "slug": "tr",
+      "file": "tr.8d30ffe1.m4a",
+      "durationSec": 0.32,
+      "bytes": 4465
+    },
+    {
+      "ipa": "dr",
+      "slug": "dr",
+      "file": "dr.5032a7f1.m4a",
+      "durationSec": 0.34,
+      "bytes": 4685
+    },
+    {
+      "ipa": "tʃ",
+      "slug": "ch",
+      "file": "ch.18523d4a.m4a",
+      "durationSec": 0.23,
+      "bytes": 3264
+    },
+    {
+      "ipa": "dʒ",
+      "slug": "j",
+      "file": "j.e3284c1c.m4a",
+      "durationSec": 0.38,
+      "bytes": 5038
+    },
+    {
+      "ipa": "m",
+      "slug": "m",
+      "file": "m.d5e27ee0.m4a",
+      "durationSec": 0.75,
+      "bytes": 9520
+    },
+    {
+      "ipa": "n",
+      "slug": "n",
+      "file": "n.e904a813.m4a",
+      "durationSec": 0.69,
+      "bytes": 8868
+    },
+    {
+      "ipa": "ŋ",
+      "slug": "ng",
+      "file": "ng.ce40e4f3.m4a",
+      "durationSec": 0.82,
+      "bytes": 10530
+    },
+    {
+      "ipa": "l",
+      "slug": "l",
+      "file": "l.9782ef8d.m4a",
+      "durationSec": 0.63,
+      "bytes": 8101
+    },
+    {
+      "ipa": "j",
+      "slug": "y",
+      "file": "y.ada218b3.m4a",
+      "durationSec": 0.4,
+      "bytes": 5291
+    },
+    {
+      "ipa": "w",
+      "slug": "w",
+      "file": "w.e10781f9.m4a",
+      "durationSec": 0.34,
+      "bytes": 4460
+    }
+  ]
+}
