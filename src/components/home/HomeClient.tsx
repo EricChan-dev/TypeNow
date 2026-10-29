@@ -19,7 +19,7 @@ import { ArchivePanel } from "@/components/home/ArchiveClient"
 import { StarterCard } from "@/components/home/StarterCard"
 import { CheckInRulesModal } from "@/components/home/CheckInRulesModal"
 import { GlobalSettingsModal } from "@/components/home/GlobalSettingsModal"
-import { PaymentSuccessModal } from "@/components/payment/PaymentSuccessModal"
+import { PaymentSuccessReceipt } from "@/components/payment/PaymentReceipt"
 import { FeedbackModal } from "@/components/home/FeedbackModal"
 import { AddToDesktopModal } from "@/components/home/AddToDesktopModal"
 import { MembershipInfoModal } from "@/components/home/MembershipInfoModal"
@@ -932,7 +932,7 @@ export function HomeClient() {
 
           {/* ── Payment success modal ── */}
           <Suspense fallback={null}>
-            <PaymentSuccessModal />
+            <PaymentSuccessReceipt />
           </Suspense>
 
  {/* ══ 以下区块顺序 / 几何 / 色值遵循整页版式 ══ */}

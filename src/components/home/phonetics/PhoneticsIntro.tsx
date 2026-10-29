@@ -13,7 +13,7 @@ import { ArrowRight, BookOpen, Ear, Mic, Sparkles, TriangleAlert } from "lucide-
 
 const CHAIN = [
   { step: "音标", desc: "看见符号能读出来" },
-  { step: "单词营地", desc: "读得出就记得住" },
+  { step: "单词课", desc: "读得出就记得住" },
   { step: "连词成句", desc: "记得住才连得起来" },
   { step: "打字默写", desc: "连得起来才写得对" },
 ]
@@ -84,7 +84,7 @@ export function PhoneticsIntro({ onStart }: { onStart: () => void }) {
           ))}
         </div>
         <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
-          单词营地、连词成句、打字默写都已经上线，只有最上游的音标是空的。补上它，链条才闭合。
+          单词课、连词成句、打字默写都已经上线，只有最上游的音标是空的。补上它，链条才闭合。
         </p>
       </section>
 

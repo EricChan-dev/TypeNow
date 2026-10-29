@@ -2,7 +2,7 @@
  * 课程详情的「返回」去向 —— 从哪儿进来，就回哪儿去。
  *
  * 背景：两个详情页（我的课程详情 `/home/courses/[id]`、课程广场详情
- * `/home/store/[id]`）的返回条都写死成各自的列表首页。于是从「单词营地」
+ * `/home/store/[id]`）的返回条都写死成各自的列表首页。于是从「单词课」
  * 「教材同步」点进课程的妈妈，一按返回就被扔回一个她没去过的列表，
  * 得自己重新找一遍——返回按钮第一次点错之后，用户会开始怀疑它。
  *
@@ -26,14 +26,14 @@ export interface CourseOriginTarget {
   href: string
   /** 返回条上显示的文字。要能一眼看出「回到刚才那一页」，别写成「返回」 */
   label: string
-  /** 这一页自己的名字，给面包屑首层用（面包屑上写「单词营地」，不写「返回单词营地」） */
+  /** 这一页自己的名字，给面包屑首层用（面包屑上写「单词课」，不写「返回单词课」） */
   name: string
 }
 
 export const COURSE_ORIGINS: Record<CourseOriginKey, CourseOriginTarget> = {
   "my-courses": { href: "/home/courses", label: "返回我的课程", name: "我的课程" },
   store: { href: "/home/store", label: "返回课程广场", name: "课程广场" },
-  vocab: { href: "/home/vocab", label: "返回单词营地", name: "单词营地" },
+  vocab: { href: "/home/vocab", label: "返回单词课", name: "单词课" },
   textbook: { href: "/home/textbook", label: "返回教材同步", name: "教材同步" },
 }
 

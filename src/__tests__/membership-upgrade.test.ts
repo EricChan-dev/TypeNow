@@ -232,10 +232,12 @@ describe("P2 · 抵扣额度由服务端页面算出并展示", () => {
     expect(page).toContain("partnerCreditFen={partnerCreditFen}")
   })
 
-  it("付款弹窗把「原价 / 已抵扣」摊开写清楚", () => {
-    const modal = read("src/components/payment/CheckoutModal.tsx")
-    expect(modal).toContain("已抵扣")
-    expect(modal).toContain("credit_amount")
+  it("收银台把「原价 / 已抵扣」摊开写清楚", () => {
+    // 2026-11：付款弹窗（CheckoutModal）已被收银台整页取代，断言跟着搬到新组件上
+    // —— 抵扣金额必须由服务端 create-order 返回后摊开显示，前端不得自己算一遍。
+    const cashier = read("src/app/home/checkout/CheckoutClient.tsx")
+    expect(cashier).toContain("已抵扣")
+    expect(cashier).toContain("credit_amount")
   })
 })
 

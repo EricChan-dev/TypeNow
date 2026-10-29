@@ -43,8 +43,8 @@ describe("resolveCourseOrigin", () => {
   it("已知来源给出对应 href 与文案", () => {
     expect(resolveCourseOrigin("vocab")).toEqual({
       href: "/home/vocab",
-      label: "返回单词营地",
-      name: "单词营地",
+      label: "返回单词课",
+      name: "单词课",
     })
     expect(resolveCourseOrigin("my-courses").href).toBe("/home/courses")
     expect(resolveCourseOrigin("textbook").href).toBe("/home/textbook")

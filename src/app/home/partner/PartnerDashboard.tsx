@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 import QRCode from "qrcode"
 import { ChevronRight, ArrowLeft, AlertTriangle } from "lucide-react"
-import { PaymentSuccessModal } from "@/components/payment/PaymentSuccessModal"
+import { PaymentSuccessReceipt } from "@/components/payment/PaymentReceipt"
 import { BRAND } from "@/lib/brand"
 import { pickInvitePosterBackground } from "@/lib/invite-poster"
 import {
@@ -679,7 +679,7 @@ export default function PartnerDashboard() {
       )}
 
       <Suspense fallback={null}>
-        <PaymentSuccessModal />
+        <PaymentSuccessReceipt />
       </Suspense>
     </div>
   )

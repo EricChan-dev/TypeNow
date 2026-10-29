@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import Link from "next/link"
+import { useRouter } from "next/navigation"
 import {
   BookOpen,
   Check,
@@ -14,7 +15,6 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react"
-import { CheckoutModal } from "@/components/payment/CheckoutModal"
 import { PartnerCheckoutButton } from "./PartnerCheckoutButton"
 import {
   findPlan,
@@ -152,7 +152,7 @@ export function MembershipPlans({
   // 默认落在**月卡**（2026-10 产品决定）：¥29 是用户决策成本最低的入口，
   // 年卡（日均最低）作为可选档位留在 Tab 里，不再抢占默认位。
   const [tierKey, setTierKey] = useState<PlanKey>("monthly")
-  const [checkoutPlan, setCheckoutPlan] = useState<PlanKey | null>(null)
+  const router = useRouter()
 
   const tier = findPlan(tierKey) ?? PRO_TIERS[PRO_TIERS.length - 1]
   const tierParts = yuanParts(tier.firstAmount)
@@ -190,7 +190,10 @@ export function MembershipPlans({
 
   function handleProCheckout() {
     trackSubscribeClick(tierKey, "membership")
-    setCheckoutPlan(tierKey)
+    // 2026-11：下单从弹窗改为进收银台整页（/home/checkout?plan=…）。
+    // 弹窗在手机端把二维码挤到 200px 见方，且误点遮罩就关掉，单号与倒计时
+    // 全丢；整页可刷新、可回退、可被客服复现。档位仍由 lib/pricing 白名单校验。
+    router.push(`/home/checkout?plan=${tierKey}`)
   }
 
   return (
@@ -404,16 +407,6 @@ export function MembershipPlans({
         </div>
       </div>
 
-      {checkoutPlan && (
-        <CheckoutModal
-          plan={checkoutPlan}
-          onClose={() => setCheckoutPlan(null)}
-          onSuccess={() => {
-            setCheckoutPlan(null)
-            window.location.assign(`/home/membership?payment_success=${checkoutPlan}`)
-          }}
-        />
-      )}
     </>
   )
 }

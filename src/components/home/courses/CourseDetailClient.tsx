@@ -157,7 +157,7 @@ export function CourseDetailClient({
   courseId: string
   /**
    * 用户是从哪个列表页点进来的（`?from=`，见 `@/lib/course-origin`）。
-   * 决定返回条回到哪一页：从单词营地来就回单词营地，不要一律扔回课程列表。
+   * 决定返回条回到哪一页：从单词课来就回单词课，不要一律扔回课程列表。
    */
   from?: string | string[] | null
 }) {
