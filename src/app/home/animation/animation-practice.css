@@ -1618,3 +1618,74 @@ html[data-site-theme="dark"] .practice-shell .anim-tick {
   max-width: none;
   margin: 0 auto;
 }
+
+/* ─── 沉浸模式（中译英 / 听写 / 跟读）的句子区，按句乐部做成深色板 ─────────
+   句乐部这三种模式没有白色卡片：句子直接长在深色背景上，是「一条白色下划线
+   长句」，当前词紫色下划线，敲出来的字就是白色正文 —— 不是一排方格子。 */
+.practice-shell .anim-body.is-immersive .anim-drill {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 16px;
+  min-height: 260px;
+  padding: 30px 24px;
+  border: 0;
+  border-radius: 12px;
+  background: #0b0b0f;
+  color: #fff;
+}
+
+.practice-shell .anim-body.is-immersive .anim-drill-prompt {
+  text-align: center;
+  font-size: 21px;
+  font-weight: 500;
+  color: #fff;
+}
+
+.practice-shell .anim-body.is-immersive .anim-drill-slots {
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.practice-shell .anim-body.is-immersive .anim-slot {
+  min-height: 48px;
+  padding: 0 2px 6px;
+  border-radius: 0;
+  border-bottom: 2px solid rgba(255, 255, 255, 0.28);
+  background: none;
+  font-size: 34px;
+  line-height: 1.1;
+  color: #fff;
+}
+
+.practice-shell .anim-body.is-immersive .anim-slot.is-active {
+  border-bottom-color: #a855f7;
+  background: none;
+}
+
+.practice-shell .anim-body.is-immersive .anim-slot.is-solved {
+  border-bottom-color: rgba(255, 255, 255, 0.4);
+  color: #fff;
+}
+
+.practice-shell .anim-body.is-immersive .slot-punct {
+  font-size: 34px;
+  color: #fff;
+}
+
+.practice-shell .anim-body.is-immersive .anim-drill-hint {
+  text-align: center;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+/* 口语：句乐部是一个大紫色麦克风 + 「按住说话 (Space)」 */
+.practice-shell .anim-body.is-immersive .anim-mic {
+  width: 76px;
+  height: 76px;
+  margin: 8px auto 0;
+  border-radius: 50%;
+  background: #a855f7;
+  color: #fff;
+  font-size: 26px;
+}
