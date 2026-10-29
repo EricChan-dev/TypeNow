@@ -1555,17 +1555,18 @@ html[data-site-theme="dark"] .practice-shell .anim-tick {
   color: #16a34a;
 }
 
-/* 肉眼看不见，但一直聚焦 —— 手机上它是唯一的软键盘入口 */
+/* 铺满整个词槽区域的透明 input（句乐部就是这么干的）：手指点哪儿都是点它，
+   iOS 才会把软键盘弹出来 —— 1px 的隐藏 input 在 iOS 上经常唤不起键盘。 */
 .practice-shell .anim-type-input {
   position: absolute;
-  left: 0;
-  top: 0;
-  width: 1px;
-  height: 1px;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   padding: 0;
   border: 0;
   opacity: 0;
-  pointer-events: none;
+  z-index: 2;
+  cursor: text;
 }
 
 /* 跟读「按住说话」：手指按住时不要让浏览器去做选中/滚动 */
