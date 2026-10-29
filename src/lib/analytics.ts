@@ -5,8 +5,10 @@ import {
   VISITOR_MAX_AGE_DAYS,
   newVisitorId,
   parseVisitorId,
+  visitorCookieDomain,
 } from "@/lib/visitor"
 import { deviceClassOf, type DeviceClass } from "@/lib/desktop-only"
+import { DEV_TRACK_FLAG, shouldSkipTracking } from "@/lib/analytics-guard"
 
 let sessionId = ""
 let visitorId: string | null = null
@@ -57,7 +59,15 @@ function getVisitorId(): string | null {
     const maxAge = VISITOR_MAX_AGE_DAYS * 24 * 60 * 60
     // SameSite=Lax：从外部链接（含微信）跳进来时要能读到同一个 visitor
     // 不加 Secure：本地 http 调试也要能写上（生产是 https，加上会让 e2e 失效）
-    document.cookie = `${VISITOR_COOKIE}=${created}; path=/; max-age=${maxAge}; SameSite=Lax`
+    //
+    // Domain 必须挂到父域：nginx 让 typenow.cn 与 www.typenow.cn 同时服务同一份
+    // 应用（server_name typenow.cn www.typenow.cn），而 host-only cookie 在这两个
+    // host 上是**两份**，同一个人来回跳两次就变成两个 visitor_id —— 独立访客数被
+    // 放大、转化率分母失真。2026-10-29 复盘时正是从这里查出「一人 19 个访客」。
+    // 非本站域（本机/内网）返回 null，保持 host-only，不在别人的域上撒 cookie。
+    const domain = visitorCookieDomain(window.location.hostname)
+    const domainAttr = domain ? `; Domain=${domain}` : ""
+    document.cookie = `${VISITOR_COOKIE}=${created}; path=/${domainAttr}; max-age=${maxAge}; SameSite=Lax`
     // 只有确认写得进去才认这个值；写不进去下次再试，而不是让内存与 cookie 长期不一致
     visitorId = parseVisitorId(readCookie(VISITOR_COOKIE))
     return visitorId
@@ -90,11 +100,37 @@ function currentDeviceClass(): DeviceClass {
   }
 }
 
+/**
+ * 本地调试时是否显式允许上报（见 lib/analytics-guard 的 DEV_TRACK_FLAG）。
+ *
+ * 读 localStorage 失败（隐私模式、被策略禁用）一律当作"没打开"：
+ * 这时候宁可本地看不到埋点，也不要把脏数据放进生产库。
+ */
+function hasDevTrackFlag(): boolean {
+  try {
+    return window.localStorage.getItem(DEV_TRACK_FLAG) === "1"
+  } catch {
+    return false
+  }
+}
+
 export function track(
   event: string,
   properties?: Record<string, unknown>
 ): void {
   if (typeof window === "undefined") return
+
+  // 内部机器（本机 / 内网 / dev 子域）一律不报 —— 见 lib/analytics-guard。
+  //
+  // 起因：2026-10-29 复盘当日数据时发现，一条 `page_view` 的 referrer 是
+  // `http://localhost:3000/home` —— 本地开发环境把埋点打进了生产库，
+  // 与 admin 账号一起占了当天事件量的一半以上。报表里的「今日活跃」因此
+  // 长期偏高，却与真实用户无关。
+  //
+  // 本地确实要看埋点时，在控制台执行：
+  //   localStorage.setItem("typ_track_dev", "1")
+  // 刻意做成默认关闭 + 显式打开：忘记关掉的开关，默认允许等于没有闸。
+  if (shouldSkipTracking(window.location.hostname, hasDevTrackFlag())) return
 
   try {
     fetch("/api/analytics/track", {
@@ -175,6 +211,35 @@ export function trackCourseOpen(courseId: string) {
 /** 进入练习页（开始练某一课时）。 */
 export function trackLessonStart(courseId: string, lessonId: string) {
   track("lesson_start", { courseId, lessonId })
+}
+
+/**
+ * 离开练习页（见 lib/analytics-events 的 lesson_exit）。
+ *
+ * 这是「进了练习却没练完」那段空白的唯一补丁：没有它，`lesson_start` 与
+ * `practice_complete` 之间什么都看不见 —— 2026-10-29 当天 38 次进入、0 次练完，
+ * 却分不清是"点进来就退"还是"练到第 3 句退"。
+ *
+ * `progress` 是**已完成句数**（不是当前下标），`total` 是这节课的句数。
+ * 用完成句数而不是下标，是为了让「一句没练就退」明确落在 0：
+ * 下标对第一句也是 0，两者混在一起就分不出来了。
+ */
+export function trackLessonExit(input: {
+  courseId: string
+  lessonId: string
+  mode: string
+  /** 已完成句数 */
+  progress: number
+  /** 本课总句数 */
+  total: number
+  /** 当前停在第几句（1 基；一句没练时为 0） */
+  index: number
+  /** 是否练完了整节课 */
+  completed: boolean
+  /** 在本次练习页停留的毫秒数 */
+  durationMs: number
+}) {
+  track("lesson_exit", { ...input })
 }
 
 /** 付费墙出现（非会员免费时长用完）。reason 区分触发场景。 */

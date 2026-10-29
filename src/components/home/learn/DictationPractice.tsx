@@ -120,6 +120,7 @@ import { fireSuccessBurst, startCompletionFireworks, resetConfetti } from "@/lib
 import { toast } from "sonner"
 import {
   track,
+  trackLessonExit,
   trackLessonStart,
   trackPracticeComplete,
   trackPaywallShown,
@@ -1623,6 +1624,46 @@ export function DictationPractice({
 
   // 卸载时清掉隐藏测量节点，避免多次进出练习页在 DOM 里累积
   useEffect(() => () => disposeMeasureElements(), [])
+
+  /**
+   * 离开练习页时上报一次进度（见 lib/analytics 的 trackLessonExit）。
+   *
+   * 为什么必须有这条事件：`lesson_start` 与 `practice_complete` 之间此前**没有
+   * 任何中间态**，于是「点进课时就退」和「练到第 3 句退」在数据上完全一样。
+   * 2026-10-29 复盘当天数据：38 次进入练习、0 次练完 —— 却没法回答卡在哪一步。
+   *
+   * 为什么进度一律从 ref 读：卸载时的清理函数只能看到**首次渲染闭包**里的
+   * state 值（那时是 0 句），直接引用 completed / currentIndex 报上去永远是 0。
+   * 这几个 ref 本来就是为跨回调同步而维护的（见上方 currentIndexRef 等）。
+   *
+   * 一句都没加载出来时不报（total===0）：403 免费时长用尽、加载失败、还在
+   * loading —— 那不属于"离开练习"，补一条 progress=0 只会把分母做大。
+   */
+  useEffect(() => {
+    // 起点取在 effect 体内，而不是 useRef(Date.now())：后者只在**首次挂载**
+    // 时赋值，切换 mode 触发 effect 重跑时会沿用最初的时间戳，durationMs 被
+    // 一路放大（跨模式切几次就成了几小时）。这里每次跑都重新取，才是这一次
+    // 练习的真实停留时长。
+    const enteredAt = Date.now()
+    return () => {
+      const total = sentencesRef.current.length
+      if (total === 0) return
+      // 已完成句数：completedRef 是 Set<number>（句子下标），size 即完成数。
+      // 用它而不是 currentIndex，是因为「跳过」的句子不计入完成 —— 而
+      // 「一句没练就退」必须明确落在 progress=0 上，才能和其他情况区分开。
+      const progress = completedRef.current.size
+      trackLessonExit({
+        courseId,
+        lessonId,
+        mode,
+        progress,
+        total,
+        index: progress > 0 ? Math.min(currentIndexRef.current + 1, total) : 0,
+        completed: statusRef.current === "complete",
+        durationMs: Date.now() - enteredAt,
+      })
+    }
+  }, [courseId, lessonId, mode])
 
   // ── 取句 + 恢复进度（复用既有数据层） ────────────────────────────────────────
   useEffect(() => {

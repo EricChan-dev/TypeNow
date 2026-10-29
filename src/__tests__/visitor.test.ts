@@ -9,9 +9,11 @@ import {
   VISITOR_COOKIE,
   VISITOR_MAX_AGE_DAYS,
   VISITOR_ID_MAX_LENGTH,
+  SHARED_COOKIE_APEX,
   newVisitorId,
   isVisitorId,
   parseVisitorId,
+  visitorCookieDomain,
 } from "@/lib/visitor"
 
 describe("visitor id 常量", () => {
@@ -87,5 +89,54 @@ describe("parseVisitorId", () => {
   it("带 % 转义痕迹的值不被接受（handler 不做 decode，避免多一条抛错路径）", () => {
     expect(parseVisitorId("%zz")).toBeNull()
     expect(parseVisitorId("3f2504e0-4f89-41d3-9a0c-0305e82c3301%20")).toBeNull()
+  })
+})
+
+/**
+ * cookie 该挂哪个 Domain —— 2026-10-29 复盘的核心修复。
+ *
+ * 症状：同一个 admin 账号 7 天里对应 **85 个 visitor_id**。
+ * 根因：nginx 的 `server_name typenow.cn www.typenow.cn;` 让两个 host
+ * 服务同一份应用，而 typ_vid 是 host-only，浏览器对 apex 与 www 各存一份 ——
+ * 同一个人从 www 进、再从 apex 进，就是两个"独立访客"。
+ *
+ * 所以这里盯两件事：本站域必须挂到父域 **且两种写法返回同一个值**
+ * （否则等于没修），非本站域必须返回 null（绝不在别人的域上撒 cookie）。
+ */
+describe("visitorCookieDomain", () => {
+  it("apex 与 www 返回同一个父域（否则两个 host 仍是两份 cookie）", () => {
+    expect(visitorCookieDomain("typenow.cn")).toBe(SHARED_COOKIE_APEX)
+    expect(visitorCookieDomain("www.typenow.cn")).toBe(SHARED_COOKIE_APEX)
+    expect(visitorCookieDomain("www.typenow.cn")).toBe(visitorCookieDomain("typenow.cn"))
+  })
+
+  it("其它子域也共用（未来加 m. / app. 不必再改这里）", () => {
+    expect(visitorCookieDomain("m.typenow.cn")).toBe(SHARED_COOKIE_APEX)
+    expect(visitorCookieDomain("staging.typenow.cn")).toBe(SHARED_COOKIE_APEX)
+  })
+
+  it("本机 / 内网不设 Domain（设了也没意义，localhost 挂不了父域）", () => {
+    expect(visitorCookieDomain("localhost")).toBeNull()
+    expect(visitorCookieDomain("127.0.0.1")).toBeNull()
+    expect(visitorCookieDomain("192.168.1.10")).toBeNull()
+  })
+
+  it("别人的域一律 null —— 绝不在他人站点的父域上撒 cookie", () => {
+    expect(visitorCookieDomain("evil.com")).toBeNull()
+    expect(visitorCookieDomain("typenow.com")).toBeNull()
+    // 后缀伪装：必须按 `.typenow.cn` 判，不能用 includes/startsWith
+    expect(visitorCookieDomain("typenow.cn.evil.com")).toBeNull()
+    expect(visitorCookieDomain("nottpenow.cn")).toBeNull()
+    expect(visitorCookieDomain("eviltypenow.cn")).toBeNull()
+  })
+
+  it("大小写与首尾空白归一（location.hostname 理论上已是小写，但不该依赖这点）", () => {
+    expect(visitorCookieDomain("WWW.TypeNow.CN")).toBe(SHARED_COOKIE_APEX)
+    expect(visitorCookieDomain("  typenow.cn  ")).toBe(SHARED_COOKIE_APEX)
+  })
+
+  it("空值返回 null（拿不到 host 时保持 host-only，不抛错）", () => {
+    expect(visitorCookieDomain("")).toBeNull()
+    expect(visitorCookieDomain("   ")).toBeNull()
   })
 })

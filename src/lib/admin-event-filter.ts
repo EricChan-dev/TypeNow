@@ -16,6 +16,11 @@ import {
   type EventCategory,
 } from "@/lib/analytics-events"
 import { DEFAULT_RANGE, parseRangeQuery, resolveRange, type StatsRange } from "@/lib/admin-range"
+import {
+  internalScopeWhere,
+  parseInternalScope,
+  type InternalScope,
+} from "@/lib/analytics-internal"
 
 export interface EventFilter {
   /** 精确事件名。非白名单值一律丢弃。 */
@@ -32,6 +37,14 @@ export interface EventFilter {
    *   registered —— user_id IS NOT NULL
    */
   identity: "all" | "anonymous" | "registered"
+  /**
+   * 内部流量口径（见 lib/analytics-internal）。
+   *
+   * 默认 hide：admin 账号与 dev 渠道的测试号不算进业务数字。
+   * 2026-10-29 复盘时，当天 168 条事件里 89 条来自一个 admin 账号 ——
+   * 「今日活跃」有一半是自己人，这类数字不修正就没法用来做决策。
+   */
+  internal: InternalScope
   /** 页面路径包含匹配。 */
   pageUrl: string | null
   /** 关键词：同时匹配事件名、页面路径与 properties 原文。 */
@@ -72,6 +85,7 @@ export function parseEventFilter(searchParams: URLSearchParams): EventFilter {
     identity: (IDENTITY_VALUES as readonly string[]).includes(searchParams.get("identity") ?? "")
       ? (searchParams.get("identity") as EventIdentity)
       : "all",
+    internal: parseInternalScope(searchParams),
     pageUrl: clip(searchParams.get("pageUrl"), 200),
     q: clip(searchParams.get("q"), 100),
     range: window.range,
@@ -125,6 +139,13 @@ export function buildEventWhere(filter: EventFilter): SQL | undefined {
   } else if (filter.identity === "registered") {
     parts.push(isNotNull(analyticsEvents.userId))
   }
+
+  // 内部流量口径（默认 hide，见 lib/analytics-internal）。
+  // 即使显式指定了某个 userId 也照常应用：想看内部账号的轨迹时，正是要
+  // 把 internal 一起切到 all/only，否则"点进 admin 的详情"会看到空表，
+  // 看起来像数据丢了。
+  const internalWhere = internalScopeWhere(filter.internal)
+  if (internalWhere) parts.push(internalWhere)
 
   if (filter.pageUrl) {
     parts.push(like(analyticsEvents.pageUrl, `%${escapeLike(filter.pageUrl)}%`))

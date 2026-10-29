@@ -13,6 +13,7 @@ import {
 } from "@/lib/db/schema"
 import { requireAdmin } from "@/lib/admin-auth"
 import { DEFAULT_RANGE, parseRangeQuery, resolveRange } from "@/lib/admin-range"
+import { internalScopeWhere, parseInternalScope } from "@/lib/analytics-internal"
 import { getCachedCount, STATS_KEYS } from "@/lib/stats-cache"
 import { userFeedback } from "@/lib/db/schema"
 import { OPEN_FEEDBACK_STATUSES } from "@/lib/feedback"
@@ -63,6 +64,22 @@ export async function GET(request: Request) {
   const dayExpr = (col: unknown) => sql<string>`DATE(${col})`
   const trendSince = from ?? new Date(Date.now() - 90 * 86400_000)
 
+  /**
+   * 埋点口径：默认隐藏内部流量（见 lib/analytics-internal）。
+   *
+   * 仪表盘上的「埋点数 / 独立访客 / 未登录占比」是给人看业务体量的，
+   * 而 2026-10-29 当天 168 条事件里有 89 条来自一个 admin 账号 —— 不排除的话
+   * 这张卡片有一半是"自己人今天又点了几下"。
+   *
+   * 界面上的切换只在「事件明细」页（admin/events）提供，因为那是唯一需要
+   * 逐条自查原始事件的地方；仪表盘与漏斗只做业务口径，不提供「含内部流量」
+   * 的开关 —— 想看全量时直接在 URL 上带 `?internal=all`。
+   */
+  const internalScope = parseInternalScope(searchParams)
+  const internalWhere = internalScopeWhere(internalScope)
+  /** 时间窗 + 内部流量口径，供三处埋点查询共用 */
+  const eventWhere = () => and(since(analyticsEvents), internalWhere)
+
   const [
     newUsers,
     activeRow,
@@ -109,7 +126,7 @@ export async function GET(request: Request) {
     db
       .select({ n: sql<number>`COUNT(*)` })
       .from(analyticsEvents)
-      .where(since(analyticsEvents))
+      .where(eventWhere())
       .then((r) => Number(r[0]?.n ?? 0)),
 
     // 独立访客 + 未登录占比（随 range 变化）。
@@ -126,7 +143,7 @@ export async function GET(request: Request) {
         events: sql<number>`COUNT(*)`,
       })
       .from(analyticsEvents)
-      .where(since(analyticsEvents))
+      .where(eventWhere())
       .then((r) => ({
         visitors: Number(r[0]?.visitors ?? 0),
         anonymous: Number(r[0]?.anonymous ?? 0),
@@ -199,7 +216,10 @@ export async function GET(request: Request) {
     db
       .select({ date: dayExpr(analyticsEvents.createdAt), n: sql<number>`COUNT(*)` })
       .from(analyticsEvents)
-      .where(gte(analyticsEvents.createdAt, trendSince))
+      // 趋势图必须和上面的「埋点数」用同一口径：一边排掉内部流量、另一边不排，
+      // 图上的柱子加起来就和卡片上的总数对不上，而且每一天都会多出 admin
+      // 自己点的那几十下 —— 图看着"天天有量"，其实是自己人。
+      .where(and(gte(analyticsEvents.createdAt, trendSince), internalWhere))
       .groupBy(dayExpr(analyticsEvents.createdAt))
       .then((rows) => rows.map((r) => ({ date: r.date, n: Number(r.n) }))),
 

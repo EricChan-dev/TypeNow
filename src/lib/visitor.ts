@@ -61,3 +61,37 @@ export function isVisitorId(value: unknown): value is string {
 export function parseVisitorId(raw: string | null | undefined): string | null {
   return isVisitorId(raw) ? raw : null
 }
+
+/**
+ * 本站允许共享 visitor 的注册域。
+ *
+ * 为什么必须写死而不是"取 eTLD+1"：`document.cookie` 带 Domain 时若写成公共后缀
+ * （github.io、com.cn 这类）会被浏览器直接拒绝，写错成别人的父域还可能造成越权
+ * 共享。本站只在 typenow.cn 上跑，写死最安全；换域名时这里会明显报错而不是静默
+ * 降级（降级的表现就是"同一人被算成多个访客"，正是这次要修的问题）。
+ */
+export const SHARED_COOKIE_APEX = "typenow.cn"
+
+/**
+ * visitor cookie 该挂在哪个 Domain 上。
+ *
+ * 起因（2026-10-29 复盘）：nginx 里 `server_name typenow.cn www.typenow.cn;`
+ * 让同一份应用同时服务**两个 host**，而 cookie 之前是 host-only 的 ——
+ * 浏览器对 apex 与 www 各存一份，同一个人从 www 进、再从 apex 进，就变成
+ * 两个 visitor_id。报表上「独立访客」被直接放大，转化率的分母随之失真。
+ * 修法是把 cookie 挂到 `typenow.cn` 这个父域上，apex 与所有子域共用一份。
+ *
+ * 返回 null 表示"不设 Domain"（host-only）：
+ *   · 本机 / 内网调试 —— 设了也没意义，而且 localhost 无法挂父域
+ *   · 非本站域名 —— 绝不在别人的域上撒 cookie
+ *
+ * @param hostname `location.hostname`（不带端口、不带协议）
+ */
+export function visitorCookieDomain(hostname: string): string | null {
+  const host = (hostname || "").trim().toLowerCase()
+  if (!host) return null
+  if (host === SHARED_COOKIE_APEX) return SHARED_COOKIE_APEX
+  // 只挂自家子域（含 www / dev / 未来的任何子域），且不能是 typenow.cn.evil.com
+  if (host.endsWith(`.${SHARED_COOKIE_APEX}`)) return SHARED_COOKIE_APEX
+  return null
+}

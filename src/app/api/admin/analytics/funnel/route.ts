@@ -11,6 +11,7 @@ import { requireAdmin } from "@/lib/admin-auth"
 import { activeSubscriptionSql } from "@/lib/subscription"
 import { FUNNEL_STEPS } from "@/lib/analytics-events"
 import { DEFAULT_RANGE, parseRangeQuery, resolveRange } from "@/lib/admin-range"
+import { internalScopeWhere, internalUsersWhere, parseInternalScope } from "@/lib/analytics-internal"
 import { signupChannelLabel } from "@/lib/signup-source"
 import { eq, and, gte, lte, inArray, sql, type SQL } from "drizzle-orm"
 
@@ -57,6 +58,11 @@ export async function GET(request: Request) {
 
   // cohort：该时间段注册的用户 id 子查询；range=all 时即全体。
   // 自定义区间的上界也要带上，否则"9/1~9/10"会把 9/11 之后注册的人也算进来
+  //
+  // 内部账号（admin / dev 测试号）在这里就要排掉（见 lib/analytics-internal）：
+  // 漏斗是同期群口径，圈人那一步不过滤，"新注册用户"里就混着自己人 ——
+  // 而他们不会练完、也不会付费，于是每一步转化率都被等比例稀释。
+  const internalScope = parseInternalScope(searchParams)
   const cohortIds = (from || to
     ? db
         .select({ id: users.id })
@@ -65,9 +71,13 @@ export async function GET(request: Request) {
           and(
             from ? gte(users.createdAt, from) : undefined,
             to ? lte(users.createdAt, to) : undefined,
+            internalUsersWhere(internalScope),
           ),
         )
-    : db.select({ id: users.id }).from(users))
+    : db
+        .select({ id: users.id })
+        .from(users)
+        .where(internalUsersWhere(internalScope)))
 
   /**
    * 访客身份表达式。visitor_id 是 2026-09-28 才加的列（见 db/migrations/00024），
@@ -92,6 +102,9 @@ export async function GET(request: Request) {
       hasUser: sql<number>`MAX(${analyticsEvents.userId} IS NOT NULL)`.as("has_user"),
     })
     .from(analyticsEvents)
+    // 内部流量在这里就要排掉：visitor_agg 决定「新访客数 / 其中已归属账号数」，
+    // 让 admin 的匿名浏览混进来，会把获客段的分母撑大、转化率压低
+    .where(internalScopeWhere(internalScope))
     .groupBy(visitorKey)
     .as("visitor_agg")
 
@@ -110,12 +123,16 @@ export async function GET(request: Request) {
       .select({ n: sql<number>`COUNT(*)` })
       .from(users)
       .where(
+        // 必须与上面 cohortIds 的口径**逐字一致**（同一组 where）：这里算分母、
+        // 那里圈人，任一边漏了内部流量过滤，漏斗就会以「某一步 > 100%」的形式
+        // 裂开。两者的差异只允许出现在"要不要带上时间窗"上
         from || to
           ? and(
               from ? gte(users.createdAt, from) : undefined,
               to ? lte(users.createdAt, to) : undefined,
+              internalUsersWhere(internalScope),
             )
-          : undefined,
+          : internalUsersWhere(internalScope),
       )
       .then((r) => Number(r[0]?.n ?? 0)),
 
@@ -162,7 +179,7 @@ export async function GET(request: Request) {
         users: sql<number>`COUNT(DISTINCT ${analyticsEvents.userId})`,
       })
       .from(analyticsEvents)
-      .where(inArray(analyticsEvents.userId, cohortIds))
+      .where(and(inArray(analyticsEvents.userId, cohortIds), internalScopeWhere(internalScope)))
       .groupBy(analyticsEvents.eventType),
 
     // 近 14 天趋势（全站，不按 cohort）
@@ -173,7 +190,12 @@ export async function GET(request: Request) {
         users: sql<number>`COUNT(DISTINCT ${analyticsEvents.userId})`,
       })
       .from(analyticsEvents)
-      .where(sql`${analyticsEvents.createdAt} >= DATE_SUB(CURDATE(), INTERVAL 14 DAY)`)
+      .where(
+        and(
+          sql`${analyticsEvents.createdAt} >= DATE_SUB(CURDATE(), INTERVAL 14 DAY)`,
+          internalScopeWhere(internalScope),
+        ),
+      )
       .groupBy(sql`DATE(${analyticsEvents.createdAt})`)
       .orderBy(sql`DATE(${analyticsEvents.createdAt})`),
 
@@ -183,7 +205,7 @@ export async function GET(request: Request) {
         count: sql<number>`COUNT(*)`,
       })
       .from(analyticsEvents)
-      .where(eq(analyticsEvents.eventType, "page_view"))
+      .where(and(eq(analyticsEvents.eventType, "page_view"), internalScopeWhere(internalScope)))
       .groupBy(sql`COALESCE(NULLIF(${analyticsEvents.pageUrl}, ''), '(未知)')`)
       .orderBy(sql`COUNT(*) DESC`)
       .limit(10),

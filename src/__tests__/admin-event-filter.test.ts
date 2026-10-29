@@ -128,8 +128,19 @@ describe("buildEventWhere", () => {
   }
 
   it("没有任何条件时返回 undefined（drizzle 视为不加 WHERE）", () => {
-    expect(buildEventWhere(parseEventFilter(params({ range: "all" })))).toBeUndefined()
-    expect(render(params({ range: "all" }))).toBeNull()
+    // 必须显式带 internal=all：默认口径是 hide（见 lib/analytics-internal），
+    // 那本身就会拼出一个内部流量条件 —— 这是 2026-10-29 复盘后的有意变化，
+    // 不是"无条件"时该有的样子。
+    expect(
+      buildEventWhere(parseEventFilter(params({ range: "all", internal: "all" }))),
+    ).toBeUndefined()
+    expect(render(params({ range: "all", internal: "all" }))).toBeNull()
+  })
+
+  it("默认口径会排除内部流量（不带参数也不等于不过滤）", () => {
+    const q = render(params({ range: "all" }))!
+    expect(q.sql).toContain("users")
+    expect(q.sql).toMatch(/IS NULL/i)
   })
 
   it("指定事件时生成 event_type 条件", () => {
@@ -184,8 +195,9 @@ describe("buildEventWhere", () => {
     const quarter = new Date(render(params({ range: "quarter" }))!.params[0] as string).getTime()
     expect(month).toBeLessThan(week)
     expect(quarter).toBeLessThan(month)
-    // range=all 不加任何条件（render 对 undefined 返回 null）
-    expect(render(params({ range: "all" }))).toBeNull()
+    // range=all 不加时间条件（render 对 undefined 返回 null）。
+    // 同样要带 internal=all，否则默认口径会留下一个内部流量条件
+    expect(render(params({ range: "all", internal: "all" }))).toBeNull()
   })
 
   it("关键词同时匹配页面、事件名、访客与 properties（JSON 列要 CAST 后比较）", () => {

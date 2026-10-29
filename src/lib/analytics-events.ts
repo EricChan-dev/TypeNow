@@ -31,6 +31,18 @@ export const ALLOWED_EVENTS = [
   // 学习
   "course_open",
   "lesson_start",
+  /**
+   * 离开练习页（2026-10 补）。
+   *
+   * 加它的直接原因：复盘 10-29 数据时发现 `lesson_start` 38 次、
+   * `practice_complete` 0 次 —— 中间**没有任何中间态**，于是「点进课时就退」
+   * 与「练到第 3 句退」在数据上完全一样，没法定位到底卡在哪一步。
+   * 这条事件带上「练到第几句 / 共几句 / 是否练完」，把那段空白补上。
+   *
+   * 为什么不在 lesson_start 里带时长：页面关闭/切后台/路由跳转都可能结束
+   * 一次练习，只有"卸载那一刻"才知道真实进度，而那时已无法修改之前的事件。
+   */
+  "lesson_exit",
   // 新用户首跳（2026-11 补，随首页 starter 卡上线）：lesson_start 老用户也发，
   // 混在一起就算不出「看到推荐卡的人有多少真的开始」。
   "starter_start",
@@ -190,6 +202,16 @@ export const EVENT_META: Record<AnalyticsEvent, EventMeta> = {
     category: "learning",
     description: "打开某个课时的练习页。与 course_open 的差值是「看了课但没点进去练」。",
     props: ["courseId", "lessonId"],
+  },
+  lesson_exit: {
+    label: "离开练习",
+    category: "learning",
+    description:
+      "离开练习页时上报一次，带「练到第几句 / 共几句 / 是否练完」。与 lesson_start 配对，" +
+      "才能把「进了练习却没练完」拆成「一句没练就退了」和「练到第 3 句退了」——" +
+      "没有这条事件时，两种情况的埋点完全一样（2026-10-29 复盘时 38 次进入、0 次练完，" +
+      "却无法定位断点）。completed=true 且 progress=total 表示这节课练完了。",
+    props: ["courseId", "lessonId", "mode", "progress", "total", "index", "completed", "durationMs"],
   },
   starter_start: {
     label: "开始第一课",

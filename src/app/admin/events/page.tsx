@@ -21,6 +21,11 @@ import {
   eventsByCategory,
 } from "@/lib/analytics-events"
 import { RANGE_OPTIONS, DEFAULT_RANGE, rangeLabel, type StatsRange } from "@/lib/admin-range"
+import {
+  INTERNAL_SCOPES,
+  INTERNAL_SCOPE_LABELS,
+  type InternalScope,
+} from "@/lib/analytics-internal-scope"
 import { AdminRangePicker } from "@/components/admin/AdminRangePicker"
 import { eventDetailUrl } from "@/lib/admin-links"
 import { useAdminFetch } from "@/lib/admin-fetch"
@@ -113,6 +118,13 @@ function EventsExplorer() {
   const event = searchParams.get("event") ?? ""
   const category = searchParams.get("category") ?? ""
   const identity = searchParams.get("identity") ?? "all"
+  // 内部流量口径（见 lib/analytics-internal-scope）：缺省 hide，与接口默认一致
+  const internalParam = searchParams.get("internal")
+  const internal: InternalScope = (INTERNAL_SCOPES as readonly string[]).includes(
+    internalParam ?? "",
+  )
+    ? (internalParam as InternalScope)
+    : "hide"
   const pageUrl = searchParams.get("pageUrl") ?? ""
   const q = searchParams.get("q") ?? ""
   const userId = searchParams.get("userId") ?? ""
@@ -133,12 +145,15 @@ function EventsExplorer() {
     if (event) p.set("event", event)
     if (category) p.set("category", category)
     if (identity !== "all") p.set("identity", identity)
+    // hide 是接口默认值，写不写等价 —— 但必须显式传 all/only，
+    // 否则切到「含内部流量」后接口仍按 hide 过滤，界面选了却不起作用
+    if (internal !== "hide") p.set("internal", internal)
     if (pageUrl) p.set("pageUrl", pageUrl)
     if (q) p.set("q", q)
     if (userId) p.set("userId", userId)
     p.set("range", range)
     return p.toString()
-  }, [event, category, identity, pageUrl, q, userId, range])
+  }, [event, category, identity, internal, pageUrl, q, userId, range])
 
   const listQuery = useMemo(() => {
     const p = new URLSearchParams(filterQuery)
@@ -275,8 +290,12 @@ function EventsExplorer() {
     },
   ]
 
-  // 有筛选时给一个"清空"的出口；没有出口的话用户只能手动删 URL
-  const hasFilter = Boolean(event || category || pageUrl || q || userId || identity !== "all")
+  // 有筛选时给一个"清空"的出口；没有出口的话用户只能手动删 URL。
+  // internal 也算筛选：切到「仅内部流量」后清空按钮若不出现，
+  // 页面会停在"只有自己人"的状态，看起来像真实业务归零。
+  const hasFilter = Boolean(
+    event || category || pageUrl || q || userId || identity !== "all" || internal !== "hide",
+  )
 
   return (
     <div>
@@ -353,6 +372,25 @@ function EventsExplorer() {
                 { label: "仅登录", value: "registered" },
               ]}
             />
+          </Col>
+          <Col xs={12} md={4} lg={3}>
+            {/*
+              内部流量口径（见 lib/analytics-internal-scope）。
+              默认 hide：当天 168 条事件里 89 条来自一个 admin 账号，
+              不排除的话「今日活跃」一半是自己人 —— 这张表的第一用途是看真实业务，
+              自查时显式切到「含内部流量」即可。
+            */}
+            <Tooltip title="admin 账号与 dev 渠道测试号算内部流量；默认不显示">
+              <Select
+                style={{ width: "100%" }}
+                value={internal}
+                onChange={(v) => setParam({ internal: v === "hide" ? null : v })}
+                options={INTERNAL_SCOPES.map((s) => ({
+                  label: INTERNAL_SCOPE_LABELS[s],
+                  value: s,
+                }))}
+              />
+            </Tooltip>
           </Col>
           <Col xs={24} md={8} lg={5}>
             <Input

@@ -5,6 +5,7 @@ import { getSession } from "@/lib/auth/session"
 import { checkRateLimit, getClientIP } from "@/lib/rate-limit"
 import { isAllowedEvent } from "@/lib/analytics-events"
 import { parseVisitorId } from "@/lib/visitor"
+import { hostnameOf, isInternalHostname } from "@/lib/analytics-guard"
 
 // 埋点事件白名单来自 src/lib/analytics-events（与前端 helper、后台漏斗报表共用
 // 同一份清单），防止任何人向 analytics_events 灌入任意 event_type。
@@ -18,6 +19,16 @@ const MAX_PAGE_URL_LENGTH = 512
 const MAX_SESSION_ID_LENGTH = 64
 
 export async function POST(request: Request) {
+  // 内部机器（本机 / 内网 / dev 子域）从**服务端**再拦一道，见 lib/analytics-guard。
+  //
+  // 客户端 lib/analytics.ts 已经拦过一次，这里是冗余的第二道：用户浏览器里可能
+  // 还缓存着旧版 JS（旧版没有那道闸），而"本地开发往生产库写埋点"这件事
+  // 一旦发生就会污染当天全部报表，代价远大于这一次 Host 判断。
+  // 生产环境 Host 是 typenow.cn，不会命中。
+  if (isInternalHostname(hostnameOf(request.headers.get("host")))) {
+    return NextResponse.json({ ok: true, skipped: "internal-host" })
+  }
+
   // 埋点保留匿名（未登录页面的 page_view 是转化漏斗的一部分，
   // 强制登录会丢失匿名数据），因此按 IP 限流以阻止灌库。
   const ip = getClientIP(request)
