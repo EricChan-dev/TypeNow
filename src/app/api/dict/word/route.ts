@@ -9,6 +9,7 @@ import { AI_ZH_KEY, readAiChinese } from "@/lib/dict-chinese"
 // 再导出：单测（word-detail-detail.test.ts）从这里拿，别改调用点。
 export { readAiChinese }
 import { getWordImage } from "@/lib/word-images"
+import { fetchYoudaoDict, isYoudaoDictEnabled } from "@/lib/dict-youdao"
 
 type RawSense = {
   definition?: string
@@ -440,6 +441,32 @@ export async function GET(request: NextRequest) {
       inWordbook: !!inBook,
       cached: true,
     })
+  }
+
+  /**
+   * 有道词典优先（默认关闭，见 `src/lib/dict-youdao.ts` 文件头）。
+   *
+   * 两条硬约束决定了这段的所有写法：
+   *   · 服务没开通就返回 `errorCode=110`，所以**没开开关时连这次请求都不发**；
+   *   · 有道条款「严禁缓存返回数据」—— 这里**故意不写 `word_dictionary_cache`**。
+   *     一旦把结果落库，既是违约，也会让"这份中文到底谁给的"永远无法追溯。
+   *
+   * 取不到（未配置 / 未开通 / 超时 / 不是词）就静默落到下面的 Wiktionary 主上游，
+   * 用户侧只会感知到"这次中文薄一点"，不会看到错误。
+   */
+  if (isYoudaoDictEnabled()) {
+    const youdao = await fetchYoudaoDict(word)
+    if (youdao.ok) {
+      return NextResponse.json({
+        word,
+        ...youdao.data,
+        aiTranslations: [],
+        imageUrl: getWordImage(word),
+        inWordbook: !!inBook,
+        cached: false,
+        source: "youdao",
+      })
+    }
   }
 
   const result = await fetchFreeDictionary(word)
