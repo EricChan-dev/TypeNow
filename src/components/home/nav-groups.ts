@@ -2,7 +2,7 @@ import {
   LayoutDashboard, BookOpen, ShoppingBag, GraduationCap,
   BookText, BookMarked, BookA, Search,
   Crown, TrendingUp, UserPlus,
-  ListChecks, Library, AudioLines,
+  ListChecks, Library, AudioLines, Clapperboard,
 } from "lucide-react"
 
 /**
@@ -134,6 +134,12 @@ export const NAV_GROUPS: NavItem[][] = [
     // 名字用「趣学音标」而非「音标」：对 K12 宝妈，「音标」是学科词、
     // 「趣学」是体验承诺。
     { key: "/home/phonetics", label: "趣学音标", icon: AudioLines },
+    // 2026-11：新增【动画跟练】(/home/animation)。放在② 课程组末尾 ——
+    // 它和「我的课程 / 课程广场」是同一件"学什么"的事，只是载体从文本换成视频。
+    // 判断依据不是分类而是 courses.content_type（见
+    // src/app/home/animation/page.tsx 顶部注释）：分级阅读底下将来会同时有
+    // 纯文本课和动画课，用分类过滤会把两批搅在一起。
+    { key: "/home/animation", label: "动画跟练", icon: Clapperboard },
   ],
 
   // ③ 练习：今天做什么、错的怎么补（「指法跟打」仍隐藏，见文件顶部的说明）

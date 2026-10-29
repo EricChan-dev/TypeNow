@@ -1,0 +1,323 @@
+/**
+ * 「拿一个视频文件生成一节动画跟练课」用到的外部能力：
+ *   · 阿里云 OSS 上传（对象存储 + CDN）
+ *   · DashScope 语音转写（paraformer-v2）
+ *   · DashScope 文本模型（句乐部之外的自有素材没有原文，要靠它清洗/翻译）
+ *   · ffmpeg 抽音轨与静音检测
+ *
+ * 为什么抽出来放 lib：导入一集是「转码 → 上传 → 转写 → 清洗 → 对齐」五步流水线，
+ * 真正跑起来时这些会被调用很多次（108 集就是一个循环）。放在 lib 里，
+ * `build-course-from-video.ts` 只负责业务编排。
+ */
+
+import crypto from "node:crypto"
+import { readFileSync } from "node:fs"
+import { spawnSync } from "node:child_process"
+import { join } from "node:path"
+
+// ─── 环境 ─────────────────────────────────────────────────────────────────────
+
+export interface PipelineEnv {
+  ALIYUN_ACCESS_KEY_ID: string
+  ALIYUN_ACCESS_KEY_SECRET: string
+  DASHSCOPE_API_KEY: string
+  /** CDN 域名（默认 cdn.typenow.cn）。上传后拼出的公开 URL 用它。 */
+  CDN_BASE?: string
+}
+
+/**
+ * 读 .env.local。之所以自己 parse 而不是用 dotenv：
+ * 这个脚本要在 `npx tsx` 下裸跑、也可能被别的脚本 import，少一个隐式副作用。
+ * 注意只取 `KEY=VALUE` 形态，`#` 开头与空行跳过，与仓库其它脚本一致。
+ */
+export function loadEnv(): PipelineEnv {
+  const path = join(process.cwd(), ".env.local")
+  const env: Record<string, string> = {}
+  for (const line of readFileSync(path, "utf8").split("\n")) {
+    if (!line.includes("=") || line.trim().startsWith("#")) continue
+    const i = line.indexOf("=")
+    env[line.slice(0, i).trim()] = line.slice(i + 1).trim().replace(/^["']|["']$/g, "")
+  }
+  const need = ["ALIYUN_ACCESS_KEY_ID", "ALIYUN_ACCESS_KEY_SECRET", "DASHSCOPE_API_KEY"]
+  const missing = need.filter((k) => !env[k])
+  if (missing.length) throw new Error(`.env.local 缺少：${missing.join(", ")}`)
+  return env as unknown as PipelineEnv
+}
+
+// ─── OSS ──────────────────────────────────────────────────────────────────────
+
+const OSS_BUCKET = "typenow-covers"
+const OSS_REGION = "cn-hangzhou"
+const OSS_HOST = `${OSS_BUCKET}.oss-${OSS_REGION}.aliyuncs.com`
+
+/**
+ * OSS V1 签名。两个坑都实测踩过：
+ *   1. `CanonicalizedResource` **必须含桶名**（`/桶名/key`），即使请求发往
+ *      `桶名.oss-cn-hangzhou.aliyuncs.com`。不含桶名会 403 SignatureDoesNotMatch
+ *      —— 网上不少示例写的是不含，那是错的。
+ *   2. 该桶禁用了路径风格（报 SecondLevelDomainForbidden），只能用三级域名。
+ * 所以这里固定虚拟主机风格 + 含桶名的 resource。
+ */
+/**
+ * 网络抖动兜底。
+ *
+ * 实测本机到阿里云偶发 `UND_ERR_CONNECT_TIMEOUT`（undici 的 connect timeout
+ * 是 10 秒，抖一下就到）。这类失败会伪装成「上传/转写失败」，重试一次就好，
+ * 所以除签名错误（4xx）之外一律重试。签名是成功后才处理的，重试不会重复扣费。
+ */
+async function retry<T>(label: string, fn: () => Promise<T>, attempts = 4): Promise<T> {
+  let last: unknown
+  for (let i = 1; i <= attempts; i++) {
+    try {
+      return await fn()
+    } catch (e) {
+      last = e
+      const msg = e instanceof Error ? e.message : String(e)
+      // 4xx 是参数/权限问题，重试无用，直接抛。
+      if (/失败 (4\d\d)/.test(msg)) throw e
+      console.warn(`  ⚠️ ${label} 第 ${i}/${attempts} 次失败：${msg}`)
+      if (i < attempts) await new Promise((r) => setTimeout(r, 1500 * i))
+    }
+  }
+  throw last
+}
+
+function ossSign(secret: string, verb: string, contentType: string, date: string, resource: string) {
+  const stringToSign = `${verb}\n\n${contentType}\n${date}\n${resource}`
+  return crypto.createHmac("sha1", secret).update(stringToSign).digest("base64")
+}
+
+export async function ossPut(
+  env: PipelineEnv,
+  key: string,
+  filePath: string,
+  contentType: string,
+): Promise<string> {
+  const body = readFileSync(filePath)
+  // Date 与签名每 15 分钟就会失效，所以放进重试闭包里重新生成。
+  await retry(`OSS PUT ${key}`, async () => {
+    const date = new Date().toUTCString()
+    const signature = ossSign(env.ALIYUN_ACCESS_KEY_SECRET, "PUT", contentType, date, `/${OSS_BUCKET}/${key}`)
+    const res = await fetch(`https://${OSS_HOST}/${key}`, {
+      method: "PUT",
+      headers: {
+        Date: date,
+        Authorization: `OSS ${env.ALIYUN_ACCESS_KEY_ID}:${signature}`,
+        "Content-Type": contentType,
+        "Content-Length": String(body.length),
+      },
+      body,
+    })
+    if (!res.ok) throw new Error(`OSS PUT ${key} 失败 ${res.status}: ${(await res.text()).slice(0, 300)}`)
+  })
+  return `https://${env.CDN_BASE ?? "cdn.typenow.cn"}/${key}`
+}
+
+export async function ossDelete(env: PipelineEnv, key: string): Promise<void> {
+  await retry(`OSS DELETE ${key}`, async () => {
+    const date = new Date().toUTCString()
+    const resource = `/${OSS_BUCKET}/${key}`
+    const signature = ossSign(env.ALIYUN_ACCESS_KEY_SECRET, "DELETE", "", date, resource)
+    const res = await fetch(`https://${OSS_HOST}/${key}`, {
+      method: "DELETE",
+      headers: { Date: date, Authorization: `OSS ${env.ALIYUN_ACCESS_KEY_ID}:${signature}` },
+    })
+    // 404 说明目标本来就不在，对调用方是成功。
+    if (!res.ok && res.status !== 404) throw new Error(`OSS DELETE ${key} 失败 ${res.status}`)
+  })
+}
+
+// ─── ffmpeg ───────────────────────────────────────────────────────────────────
+
+function run(cmd: string, args: string[]): string {
+  const r = spawnSync(cmd, args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 })
+  if (r.status !== 0) {
+    throw new Error(`${cmd} 失败(${r.status}): ${(r.stderr ?? "").slice(-800)}`)
+  }
+  return `${r.stdout ?? ""}${r.stderr ?? ""}`
+}
+
+/** 媒体时长（毫秒）。用 ffprobe 而不是播放器上报：导入时还没有任何客户端。 */
+export function probeDurationMs(file: string): number {
+  const out = run("ffprobe", [
+    "-v", "error",
+    "-show_entries", "format=duration",
+    "-of", "default=noprint_wrappers=1:nokey=1",
+    file,
+  ])
+  const sec = Number.parseFloat(out.trim())
+  if (!Number.isFinite(sec)) throw new Error(`读不到时长: ${out.slice(0, 200)}`)
+  return Math.round(sec * 1000)
+}
+
+/**
+ * 转成浏览器一定能播的形态：H.264 + AAC + faststart。
+ *
+ * 这步不能省。用户给的素材常见两种「看着是 mp4、其实浏览器放不了」：
+ *   · mpeg4 (MPEG-4 Part 2) —— 实测《小猪佩奇》S101 就是，`ffprobe` 显示
+ *     codec_name=mpeg4，Chrome/Safari 都只黑屏不报错；
+ *   · H.265/HEVC —— 与句乐部只收 H.264 的理由相同。
+ * `+faststart` 把 moov 挪到文件头，否则必须整段下载完才能开播。
+ */
+export function transcodeToH264(input: string, output: string, scale = "1280:720"): void {
+  run("ffmpeg", [
+    "-y", "-hide_banner", "-loglevel", "error",
+    "-i", input,
+    "-c:v", "libx264", "-preset", "medium", "-crf", "22",
+    "-profile:v", "high", "-level", "4.0", "-pix_fmt", "yuv420p",
+    "-vf", `scale=${scale}`,
+    "-c:a", "aac", "-b:a", "128k", "-ac", "2",
+    "-movflags", "+faststart",
+    output,
+  ])
+}
+
+/** 抽 16k 单声道 mp3：转写只需要语音，压到 1/8 大小，上传和识别都快。 */
+export function extractAudio(video: string, output: string): void {
+  run("ffmpeg", [
+    "-y", "-hide_banner", "-loglevel", "error",
+    "-i", video, "-vn", "-ac", "1", "-ar", "16000",
+    "-c:a", "libmp3lame", "-b:a", "64k",
+    output,
+  ])
+}
+
+export interface SpeechInterval {
+  /** 毫秒 */
+  start: number
+  end: number
+}
+
+/**
+ * 静音检测 → 说话区间。
+ *
+ * 为什么要自己算一遍而不直接用转写给的起止：paraformer 对英文给的是**整段**
+ * 级别的时间，实测出现过 12.5 秒一段（内容其实是三句话）。静音点是真实声学
+ * 边界，用它把长段切碎，比信任模型的分句靠谱。
+ *
+ * 参数取 -32dB / 0.45s：动画片配音底噪低、句间有明确停顿；再短会把词间停顿
+ * 也当成句子边界。
+ */
+export function detectSpeechIntervals(audio: string, noiseDb = -32, minSilenceSec = 0.45): SpeechInterval[] {
+  const out = run("ffmpeg", [
+    "-hide_banner", "-nostats",
+    "-i", audio,
+    "-af", `silencedetect=noise=${noiseDb}dB:d=${minSilenceSec}`,
+    "-f", "null", "-",
+  ])
+  const silences: Array<{ start: number; end?: number }> = []
+  for (const line of out.split("\n")) {
+    const s = line.match(/silence_start:\s*(-?[\d.]+)/)
+    if (s) silences.push({ start: Number.parseFloat(s[1]) })
+    const e = line.match(/silence_end:\s*([\d.]+)/)
+    if (e && silences.length) silences[silences.length - 1].end = Number.parseFloat(e[1])
+  }
+  const total = probeDurationMs(audio) / 1000
+  const intervals: SpeechInterval[] = []
+  let cursor = 0
+  for (const s of silences) {
+    if (s.start > cursor + 0.05) intervals.push({ start: Math.round(cursor * 1000), end: Math.round(s.start * 1000) })
+    cursor = s.end ?? total
+  }
+  if (total > cursor + 0.05) intervals.push({ start: Math.round(cursor * 1000), end: Math.round(total * 1000) })
+  return intervals.filter((i) => i.end - i.start > 120)
+}
+
+// ─── DashScope ────────────────────────────────────────────────────────────────
+
+const DS_BASE = "https://dashscope.aliyuncs.com/api/v1"
+
+export interface AsrWord {
+  begin_time: number
+  end_time: number
+  text: string
+  punctuation?: string
+}
+export interface AsrSentence {
+  begin_time: number
+  end_time: number
+  text: string
+  words?: AsrWord[]
+}
+export interface AsrTranscript {
+  sentences: AsrSentence[]
+}
+
+/**
+ * 录音文件转写（异步任务）。返回逐句结果，含 begin_time/end_time（毫秒）。
+ *
+ * ⚠️ 实测 paraformer-v2 对英文的**词级时间是均匀铺的**（每个词恰好 429ms），
+ * 不能直接拿来切句；句子级时间基本可信。所以下游一律用「静音边界 + 句级时间」
+ * 做对齐，不用 words。
+ */
+export async function transcribe(env: PipelineEnv, audioUrl: string, model = "paraformer-v2"): Promise<AsrTranscript> {
+  const submit = await retry("转写提交", () =>
+    fetch(`${DS_BASE}/services/audio/asr/transcription`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${env.DASHSCOPE_API_KEY}`,
+        "Content-Type": "application/json",
+        "X-DashScope-Async": "enable",
+      },
+      body: JSON.stringify({
+        model,
+        input: { file_urls: [audioUrl] },
+        parameters: { language_hints: ["en"], channel_id: [0] },
+      }),
+    }),
+  )
+  const submitted = (await submit.json()) as { output?: { task_id?: string }; message?: string }
+  const taskId = submitted.output?.task_id
+  if (!taskId) throw new Error(`转写提交失败: ${JSON.stringify(submitted).slice(0, 400)}`)
+
+  const started = Date.now()
+  for (;;) {
+    await new Promise((r) => setTimeout(r, 5000))
+    const res = await retry(`转写轮询 ${taskId}`, () =>
+      fetch(`${DS_BASE}/tasks/${taskId}`, {
+        headers: { Authorization: `Bearer ${env.DASHSCOPE_API_KEY}` },
+      }),
+    )
+    const json = (await res.json()) as {
+      output?: { task_status?: string; results?: Array<{ transcription_url?: string }> }
+    }
+    const status = json.output?.task_status
+    if (status === "SUCCEEDED") {
+      const url = json.output?.results?.[0]?.transcription_url
+      if (!url) throw new Error("转写成功但没有 transcription_url")
+      const body = await retry("转写结果下载", async () => (await fetch(url)).text())
+      const parsed = JSON.parse(body) as { transcripts?: AsrTranscript[] }
+      const transcript = parsed.transcripts?.[0]
+      if (!transcript) throw new Error("转写结果里没有 transcripts[0]")
+      return transcript
+    }
+    if (status === "FAILED" || status === "CANCELED") {
+      throw new Error(`转写任务 ${status}: ${JSON.stringify(json).slice(0, 400)}`)
+    }
+    if (Date.now() - started > 15 * 60 * 1000) throw new Error("转写轮询超时")
+  }
+}
+
+/** 调 DashScope 的文本模型（OpenAI 兼容模式）。 */
+export async function chat(env: PipelineEnv, prompt: string, model = "qwen-plus", system?: string): Promise<string> {
+  const messages: Array<{ role: string; content: string }> = []
+  if (system) messages.push({ role: "system", content: system })
+  messages.push({ role: "user", content: prompt })
+  const res = await retry(`文本模型 ${model}`, () =>
+    fetch(`${DS_BASE.replace("/api/v1", "")}/compatible-mode/v1/chat/completions`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${env.DASHSCOPE_API_KEY}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ model, messages, temperature: 0.1 }),
+    }),
+  )
+  const json = (await res.json()) as {
+    choices?: Array<{ message?: { content?: string } }>
+    error?: { message?: string }
+  }
+  const content = json.choices?.[0]?.message?.content
+  if (!content) throw new Error(`文本模型失败: ${JSON.stringify(json).slice(0, 400)}`)
+  return content
+}

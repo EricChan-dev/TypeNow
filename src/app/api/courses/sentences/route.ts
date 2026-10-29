@@ -1,7 +1,14 @@
 import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
 import { aliveCourse, aliveLesson, aliveSentence } from "@/lib/soft-delete"
-import { courses, lessons, sentences, users, pronunciationScores } from "@/lib/db/schema"
+import {
+  courses,
+  lessons,
+  sentences,
+  users,
+  pronunciationScores,
+  sentenceTimelines,
+} from "@/lib/db/schema"
 import { and, eq, asc, getTableColumns, type SQL } from "drizzle-orm"
 import { getSession } from "@/lib/auth/session"
 import { checkAndExpirePro } from "@/lib/subscription"
@@ -18,6 +25,10 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url)
     const lessonId = searchParams.get("lessonId")
     if (!lessonId) return NextResponse.json({ error: "缺少 lessonId 参数" }, { status: 400 })
+    // 顺序模式（opt-in）：`order=sequence` 跳过下方的课时内混排。
+    // 视频跟练的数据单位是句子，而句子的顺序**就是时间轴**——打乱等于让
+    // 播放器播第 3 句时练习区显示第 41 句。文本课默认行为不变（仍是混排）。
+    const sequential = searchParams.get("order") === "sequence"
     if (!db) return NextResponse.json({ sentences: [] })
 
     // 会员校验：句子正文就是付费内容本身。此前这里只校验登录，页面层
@@ -72,6 +83,10 @@ export async function GET(request: Request) {
       database
         .select({
           ...getTableColumns(sentences),
+          // 视频课的句级时间轴来自旁表（不是 sentences 的列，原因见 schema 里
+          // sentenceTimelines 的注释）。文本课 LEFT JOIN 不到 → 两个字段是 null。
+          startMs: sentenceTimelines.startMs,
+          endMs: sentenceTimelines.endMs,
           pronunciationScore: pronunciationScores.score,
           pronunciationAccuracy: pronunciationScores.accuracy,
           pronunciationFluency: pronunciationScores.fluency,
@@ -89,6 +104,7 @@ export async function GET(request: Request) {
             eq(pronunciationScores.userId, session.userId),
           ),
         )
+        .leftJoin(sentenceTimelines, eq(sentenceTimelines.sentenceId, sentences.id))
         .where(and(eq(sentences.lessonId, lessonId), aliveSentence, where))
         .orderBy(asc(sentences.sortOrder))
 
@@ -113,7 +129,11 @@ export async function GET(request: Request) {
     //   · 洗牌后全序列对会员与非会员一致（免费限制在时间维度，不动内容），
     //     升级会员前后题目顺序不变，已练位置依旧有效。
     //   · 只动这一个练习队列接口 —— 查单词/洞察等其他读句子的路径不受影响。
-    data = shuffledBySeed(data, practiceOrderSeed(session.userId, lessonId))
+    // 唯一的例外是 `order=sequence`（视频跟练）：它的题序必须是时间轴顺序，
+    // 混排会让画面与练习区指向不同的句子，见上方 sequential 的注释。
+    if (!sequential) {
+      data = shuffledBySeed(data, practiceOrderSeed(session.userId, lessonId))
+    }
 
     // words 一律以 english 的分词为骨架重建：库里导入的 words 普遍缺标点，
     // 直接下发会让练习页那行的标点与翻译对不上（线上 40% 的句子如此）。

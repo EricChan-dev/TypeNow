@@ -208,6 +208,20 @@ export const courses = mysqlTable("courses", {
   coverUrl: mediumtext("cover_url"),
   source: mysqlEnum("source", ["official", "user"]).notNull().default("official"),
   sourceName: varchar("source_name", { length: 100 }).notNull().default("官方"),
+  /**
+   * 课程的内容载体：文本（默认可达既有全部课程）/ 视频。
+   *
+   * 为什么只区分到「视频」这一个值，而不是再加 audio：
+   *   音频课在数据层与视频课**完全同构**（都是一个媒体文件 + 逐句时间轴），
+   *   差异只在播放器 UI 与文件 MIME。等真的做音频时，把它并进来改一个枚举值
+   *   即可，现在先加一个用不上的值只会让本列语义变虚。
+   *
+   * 视频课的课程本体（tab 里的「动画跟练」）由 `categoryKey = 'animation'`
+   * 与普通课程隔离，见 lib/animation-course.ts。已有的 49 门分级阅读课
+   * 默认落到 'text'，行为不变 —— 这也是本列能安全加到线上表的原因：
+   * 全部是带默认值的 ADD COLUMN，不重写任何既有行。
+   */
+  contentType: mysqlEnum("content_type", ["text", "video"]).notNull().default("text"),
   sourceAvatar: text("source_avatar"),
   categoryKey: varchar("category_key", { length: 100 }),
   subCategoryKey: varchar("sub_category_key", { length: 100 }),
@@ -256,6 +270,23 @@ export const lessons = mysqlTable(
     title: varchar("title", { length: 255 }).notNull(),
     summary: text("summary"),
     sortOrder: int("sort_order").notNull().default(0),
+    /**
+     * ─── 视频课专有（contentType = 'video' 时才有值）──────────────────────
+     *
+     * 媒体挂在 **lesson** 而不是 course 上：一门视频课 = 一门课多集，
+     * 每集一个独立视频文件（《西游记》108 集各一个 mp4）。挂在 course 上
+     * 就只能一集一个课程，课程列表会被 108 个条目刷屏，且「课程进度」
+     * 这种以 course 为单位的统计会失去意义。
+     *
+     * `mediaUrl` 允许相对路径（/media/xxx.mp4，同域静态）或绝对 URL
+     * （CDN）。**不做格式校验**：编解码兼容性（只收 H.264+AAC）在导入
+     * 脚本里用 ffprobe 前置拦截，不该在每次读页面时校验一遍。
+     */
+    mediaUrl: mediumtext("media_url"),
+    /** 竖屏/未开始播放时的封面帧；为空则播放器黑底。 */
+    posterUrl: mediumtext("poster_url"),
+    /** 视频总时长（毫秒）。用于进度条与「断点续看」的上界校验。 */
+    durationMs: int("duration_ms"),
     createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
     /** 软删除标记，语义见 courses.deletedAt / deletedBatch。NULL = 正常。 */
     deletedAt: datetime("deleted_at", { fsp: 3 }),
@@ -390,6 +421,48 @@ export const sentences = mysqlTable(
     // 不选课时时按"最近添加"浏览用的顺序（唯一在全局意义上有效的顺序）
     index("idx_sentences_created_at").on(t.createdAt),
   ]
+)
+
+// ─── Sentence Timelines（动画跟练用的句级时间轴）────────────────────────────────
+/**
+ * 一句话在所属 lesson 媒体里的时间轴（毫秒，左闭右开）。
+ *
+ * ── 为什么单独一张表，而不是给 sentences 加 start_ms/end_ms ──────────────────
+ *
+ * 这是被生产环境逼出来的决定，不是设计偏好。最初就是往 `sentences` 上
+ * ADD COLUMN，结果：
+ *   · `sentences` 上有 FULLTEXT 索引（`search_text` 生成列），InnoDB 因此
+ *     **不支持** ALGORITHM=INSTANT（报 `InnoDB presently supports one FULLTEXT
+ *     index creation at a time`），也不支持 ALGORITHM=INPLACE，只能 COPY；
+ *   · COPY 是「拷进临时表再换名」，期间**整表锁写**。`sentences` 当时
+ *     54 万行 / 2.6 GB，拷了 9 分钟没完，把整条写链路堵在 metadata lock 上，
+ *     最后只能 KILL。
+ * 单独建一张新表就是 CREATE TABLE：秒级完成、零锁风险，而且时间轴本来
+ * 只有视频课的句子才有（文本课一行都不占）。
+ *
+ * ── 为什么不在 sentence_id 上建外键 ──────────────────────────────────────────
+ * 句子的删除是**整课硬删再灌**（见 scripts/import-animation-course.ts），
+ * 有外键时删句子会连带删时间轴、顺序稍错就撞约束失败；而且线上历史数据的
+ * `sentences.lesson_id` 存在指向已软删课时的脏行，加外键会直接建不上。
+ * 所以两边靠导入脚本保证一致 —— 删句子时同批删时间轴。
+ *
+ * 本表**只**给视频课的行；读句子的接口用 LEFT JOIN，文本课拿到的
+ * startMs/endMs 为 null（不是 0：0 是合法时间点，会让第一句在文本课上
+ * 被判成「从 0 开始播」）。
+ */
+export const sentenceTimelines = mysqlTable(
+  "sentence_timelines",
+  {
+    /** 与 sentences.id 一一对应。主键即约束：一句只能有一条时间轴。 */
+    sentenceId: varchar("sentence_id", { length: 36 }).primaryKey(),
+    /** 冗余 lesson_id：按课取整条时间轴是最常见的查询（播放器一次要整课），
+        没有它就退化成「先查句子再回查时间轴」的两段式。 */
+    lessonId: varchar("lesson_id", { length: 36 }).notNull(),
+    startMs: int("start_ms").notNull(),
+    endMs: int("end_ms").notNull(),
+    createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [index("idx_sentence_timelines_lesson").on(t.lessonId, t.startMs)]
 )
 
 // ─── Practice Records ─────────────────────────────────────────────────────────

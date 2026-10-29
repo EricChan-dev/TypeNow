@@ -1,0 +1,380 @@
+/**
+ * 动画跟练练习页的独有样式。
+ *
+ * 为什么单独一份，而不是写进 practice.css：
+ *   `practice.css` 是 `scripts/extract-practice-css.py` 从参考站抽取的**生成物**，
+ *   文件头明确禁止手改，改动会在下次重抽时被覆盖。所以视频相关的样式全部落在
+ *   这里，跟 `practice-ui-tuning.css` 同一套约定：手写、只加不改。
+ *
+ * 为什么还要用 `.practice-shell` 前缀：
+ *   练习页的骨架（顶栏 / 底栏 / 逐词输入 / 主题变量）全在 `.practice-shell`
+ *   作用域下。本文件挂在同一个壳里，继承那套设计令牌（--surface / --line /
+ *   --text / --accent 等），所以这里**不重复定义颜色**，只用变量 —— 否则
+ *   切浅色主题时视频区会一块深一块浅。
+ *
+ * 布局：
+ *   桌面端 = 左侧「视频 + 练习」 + 右侧句子列表（320px 固定）
+ *   移动端 = 单列，句子列表折叠成底部抽屉
+ */
+
+.practice-shell .anim-root {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  width: 100%;
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 16px 20px 24px;
+  box-sizing: border-box;
+}
+
+/* 跟练页自己的顶栏（返回 + 集名）。
+   为什么不复用 practice.css 的 .cyber-header：那个是 fixed 定位、三段式
+   布局的一部分，视频页没有「底栏常驻」的需求，套上去要额外抵消 padding。 */
+.practice-shell .anim-topbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 12px 20px 0;
+  box-sizing: border-box;
+  font-size: 13px;
+}
+
+.practice-shell .anim-back {
+  color: var(--muted, rgba(232, 233, 238, 0.62));
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.practice-shell .anim-back:hover {
+  color: var(--text, #e8e9ee);
+}
+
+.practice-shell .anim-course-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text, #e8e9ee);
+  font-weight: 500;
+}
+
+@media (min-width: 1180px) {
+  .practice-shell .anim-root {
+    grid-template-columns: minmax(0, 1fr) 340px;
+    align-items: start;
+  }
+}
+
+.practice-shell .anim-main {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+/* ── 视频区 ────────────────────────────────────────────────────────────── */
+
+.practice-shell .anim-stage {
+  position: relative;
+  width: 100%;
+  /* 16:9。用 aspect-ratio 而不是 padding-top 百分比：后者在 flex 列里
+     会参与高度计算，导致下方练习区被挤到首屏外。 */
+  aspect-ratio: 16 / 9;
+  background: #000;
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 18px 44px -22px rgba(0, 0, 0, 0.75);
+}
+
+.practice-shell .anim-stage video {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: contain;
+  background: #000;
+}
+
+/* 字幕：压在画面底部，半透明黑底保证任何画面上都可读。
+   点击穿透到 video 上会误触播放，所以字幕层本身不吃指针事件。 */
+.practice-shell .anim-caption {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 44px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 0 24px;
+  pointer-events: none;
+  text-align: center;
+}
+
+.practice-shell .anim-caption-line {
+  max-width: 92%;
+  padding: 4px 12px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.62);
+  backdrop-filter: blur(6px);
+  line-height: 1.45;
+  text-wrap: balance;
+}
+
+.practice-shell .anim-caption-en {
+  font-size: 19px;
+  font-weight: 600;
+  color: #fff;
+  letter-spacing: 0.1px;
+}
+
+/* 当前正在敲的那个词高亮 —— 视频里的语音和下方的输入格靠这个对上号 */
+.practice-shell .anim-caption-word.is-current {
+  color: #ffd76a;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.practice-shell .anim-caption-word.is-done {
+  color: #7ee2a8;
+}
+
+.practice-shell .anim-caption-zh {
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.86);
+}
+
+/* ── 播放控制条（自绘，不用原生 controls）────────────────────────────────
+   原生 controls 在 Chrome 里高度约 40px、且在 ::part() 上无法定制句子标记点；
+   句子级拖动是这个功能的核心交互，必须自己画。 */
+.practice-shell .anim-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--surface, #17181c);
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.08));
+}
+
+.practice-shell .anim-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text, #e8e9ee);
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 1;
+  transition: background 0.15s ease;
+}
+
+.practice-shell .anim-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.practice-shell .anim-btn[aria-pressed="true"] {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+/* 进度条：轨道 + 已播 + 句子刻度点。
+   刻度点用 absolute 定位而非 flex —— 它们的位置是时间百分比，不是等分。 */
+.practice-shell .anim-track {
+  position: relative;
+  flex: 1 1 auto;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  min-width: 60px;
+}
+
+.practice-shell .anim-track-rail {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.practice-shell .anim-track-fill {
+  position: absolute;
+  left: 0;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--accent, #6ea8fe);
+}
+
+/* 每句一个刻度点：用户能直接看到「这一集被切成几句、现在在第几句」。
+   宽度固定 2px，用 transform 居中到时间点，避免不同宽度导致对齐漂移。 */
+.practice-shell .anim-tick {
+  position: absolute;
+  top: 50%;
+  width: 2px;
+  height: 8px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: rgba(255, 255, 255, 0.34);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.practice-shell .anim-tick.is-done {
+  background: rgba(110, 168, 254, 0.55);
+}
+
+.practice-shell .anim-tick.is-current {
+  background: #ffd76a;
+  height: 12px;
+}
+
+.practice-shell .anim-time {
+  flex: none;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted, rgba(232, 233, 238, 0.62));
+  min-width: 84px;
+  text-align: right;
+}
+
+/* ── 练习区 ────────────────────────────────────────────────────────────── */
+
+.practice-shell .anim-drill {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 18px 18px;
+  border-radius: 12px;
+  background: var(--surface, #17181c);
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.08));
+}
+
+/* 视频还没放到那句时，练习区是空的 —— 显示引导而不是一片空白 */
+.practice-shell .anim-hint {
+  font-size: 13px;
+  color: var(--muted, rgba(232, 233, 238, 0.62));
+  text-align: center;
+  padding: 10px 0;
+}
+
+.practice-shell .anim-sentence-index {
+  font-size: 12px;
+  color: var(--muted, rgba(232, 233, 238, 0.62));
+  font-variant-numeric: tabular-nums;
+}
+
+/* 判分反馈。
+   不复用 practice.css 的 `.result-message`：那三档（perfect / good / keep）
+   是嵌在 `.fragment-practice-container` 里的，光有 `.result-message` 命中不了，
+   只能自己定义这一份，避免「看起来能复用、实际没样式」。 */
+.practice-shell .anim-result {
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center;
+  padding: 4px 0;
+}
+
+.practice-shell .anim-result.is-perfect {
+  color: #7ee2a8;
+}
+
+.practice-shell .anim-result.is-good {
+  color: #8fc3ff;
+}
+
+.practice-shell .anim-result.is-keep {
+  color: #ffd76a;
+}
+
+.practice-shell .anim-result .anim-hint {
+  display: inline;
+  padding: 0;
+  font-weight: 400;
+  color: var(--muted, rgba(232, 233, 238, 0.62));
+}
+
+/* ── 句子列表 ──────────────────────────────────────────────────────────── */
+
+.practice-shell .anim-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: calc(100vh - 190px);
+  overflow-y: auto;
+  padding: 8px;
+  border-radius: 12px;
+  background: var(--surface, #17181c);
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.08));
+  overscroll-behavior: contain;
+}
+
+@media (max-width: 1179px) {
+  .practice-shell .anim-list {
+    max-height: 42vh;
+  }
+}
+
+.practice-shell .anim-list-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 6px 6px;
+  font-size: 12px;
+  color: var(--muted, rgba(232, 233, 238, 0.62));
+}
+
+.practice-shell .anim-item {
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1fr);
+  gap: 6px 8px;
+  padding: 7px 8px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+}
+
+.practice-shell .anim-item:hover {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.practice-shell .anim-item.is-current {
+  background: rgba(110, 168, 254, 0.14);
+  border-color: rgba(110, 168, 254, 0.42);
+}
+
+.practice-shell .anim-item.is-done .anim-item-en {
+  color: var(--muted, rgba(232, 233, 238, 0.62));
+}
+
+.practice-shell .anim-item-time {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted, rgba(232, 233, 238, 0.55));
+  padding-top: 2px;
+}
+
+.practice-shell .anim-item-en {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--text, #e8e9ee);
+  word-break: break-word;
+}
+
+.practice-shell .anim-item-zh {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--muted, rgba(232, 233, 238, 0.62));
+  word-break: break-word;
+}
