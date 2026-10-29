@@ -378,3 +378,301 @@
   color: var(--muted, rgba(232, 233, 238, 0.62));
   word-break: break-word;
 }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   播放器改版：控制条压在画面上 + 五层字幕 + 词卡
+   ══════════════════════════════════════════════════════════════════════════
+
+   为什么控制条从「视频下方一条独立横栏」改成「压在画面底部」：
+   句乐部的播放器是沉浸式的 —— 全屏时下方那条横栏会消失，控制权必须在画面
+   里。压在底部还能让光标停在画面上时不用移开视线找按钮。 */
+
+.practice-shell .anim-stage {
+  cursor: pointer;
+}
+
+/* 字幕抬高到控制条之上。控制条常态高 44px，全屏时 52px。 */
+.practice-shell .anim-caption {
+  bottom: 72px;
+  transition: bottom 0.2s ease;
+}
+
+.practice-shell .anim-stage.is-fullscreen .anim-caption {
+  bottom: 96px;
+}
+
+.practice-shell .anim-stage.controls-hidden .anim-caption {
+  bottom: 32px;
+}
+
+.practice-shell .anim-caption-line {
+  pointer-events: auto;
+}
+
+.practice-shell .anim-caption-ghost {
+  font-size: 13px;
+  opacity: 0.55;
+  letter-spacing: 0.02em;
+}
+
+/* ── 五层字幕的横向排布 ──────────────────────────────────────────────────
+   每个词是一列：音标在上、单词居中、词性/词义在下。用 inline-flex 竖排
+   而不是行内换行，保证同一句里各词的音标基线一致。 */
+.practice-shell .anim-caption-en {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 0 2px;
+}
+
+.practice-shell .anim-caption-word {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 2px 3px;
+  border-radius: 6px;
+  line-height: 1.28;
+  white-space: pre;
+  transition: background 0.12s ease;
+}
+
+.practice-shell .anim-caption-word.is-clickable {
+  cursor: pointer;
+}
+
+.practice-shell .anim-caption-word.is-clickable:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.practice-shell .anim-word-phonetic {
+  font-size: 11px;
+  font-weight: 400;
+  color: #9ee7c3;
+  letter-spacing: 0.02em;
+}
+
+.practice-shell .anim-word-text {
+  font-size: 19px;
+}
+
+.practice-shell .anim-word-pos {
+  font-size: 10px;
+  font-weight: 400;
+  color: #ffcf7a;
+  font-style: italic;
+}
+
+.practice-shell .anim-word-def {
+  font-size: 11px;
+  font-weight: 400;
+  color: rgba(255, 255, 255, 0.78);
+}
+
+/* ── 词卡 ────────────────────────────────────────────────────────────────── */
+
+.practice-shell .anim-wordcard {
+  position: absolute;
+  z-index: 6;
+  min-width: 168px;
+  max-width: 260px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(18, 19, 24, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 18px 40px -16px rgba(0, 0, 0, 0.85);
+  color: #fff;
+  /* 卡片锚在词的中线上，往上弹，避免挡住这句字幕本身 */
+  transform: translate(-50%, calc(-100% - 10px));
+}
+
+.practice-shell .anim-wordcard-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.practice-shell .anim-wordcard-head strong {
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.practice-shell .anim-wordcard-ph {
+  font-size: 12px;
+  color: #9ee7c3;
+}
+
+.practice-shell .anim-wordcard-pos {
+  font-size: 11px;
+  color: #ffcf7a;
+  font-style: italic;
+}
+
+.practice-shell .anim-wordcard-def {
+  margin-top: 6px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: rgba(255, 255, 255, 0.88);
+}
+
+.practice-shell .anim-wordcard-close {
+  margin-top: 10px;
+  padding: 4px 10px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.86);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.practice-shell .anim-wordcard-close:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+/* ── 控制条压在画面底部 ──────────────────────────────────────────────────── */
+
+.practice-shell .anim-stage .anim-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 4;
+  gap: 6px;
+  padding: 10px 12px 8px;
+  border-radius: 0;
+  border: 0;
+  background: linear-gradient(
+    to top,
+    rgba(0, 0, 0, 0.82) 0%,
+    rgba(0, 0, 0, 0.55) 55%,
+    rgba(0, 0, 0, 0) 100%
+  );
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+/* 全屏 + 鼠标静止：控制条整体淡出，画面干净看动画 */
+.practice-shell .anim-stage.controls-hidden .anim-bar {
+  opacity: 0;
+  transform: translateY(8px);
+  pointer-events: none;
+}
+
+.practice-shell .anim-stage .anim-btn {
+  color: #f2f3f7;
+}
+
+.practice-shell .anim-stage .anim-btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.practice-shell .anim-btn-play {
+  width: 38px;
+  height: 38px;
+  font-size: 15px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.practice-shell .anim-btn-text {
+  width: auto;
+  min-width: 40px;
+  padding: 0 8px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.practice-shell .anim-counter {
+  flex: none;
+  padding: 0 4px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: rgba(255, 255, 255, 0.82);
+  white-space: nowrap;
+}
+
+.practice-shell .anim-stage .anim-time {
+  min-width: 78px;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.practice-shell .anim-volume {
+  flex: none;
+  width: 64px;
+  height: 4px;
+  accent-color: #6ea8fe;
+  cursor: pointer;
+}
+
+@media (max-width: 900px) {
+  .practice-shell .anim-volume {
+    display: none;
+  }
+  .practice-shell .anim-stage .anim-time {
+    display: none;
+  }
+}
+
+/* ── 变速 / 复读 / 字幕 三个浮层菜单 ─────────────────────────────────────── */
+
+.practice-shell .anim-menu {
+  position: absolute;
+  right: 12px;
+  bottom: 56px;
+  z-index: 5;
+  min-width: 132px;
+  padding: 6px;
+  border-radius: 10px;
+  background: rgba(18, 19, 24, 0.97);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 16px 36px -14px rgba(0, 0, 0, 0.85);
+}
+
+.practice-shell .anim-menu-title {
+  padding: 4px 8px 6px;
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.5);
+}
+
+.practice-shell .anim-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.9);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.practice-shell .anim-menu-item:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.practice-shell .anim-menu-item.is-active {
+  color: #8fc3ff;
+}
+
+.practice-shell .anim-menu-check {
+  display: inline-block;
+  width: 12px;
+  color: #8fc3ff;
+}
+
+/* ── 全屏 ────────────────────────────────────────────────────────────────── */
+
+.practice-shell .anim-stage:fullscreen {
+  width: 100vw;
+  height: 100vh;
+  aspect-ratio: auto;
+  border-radius: 0;
+  background: #000;
+}
+
+.practice-shell .anim-stage:fullscreen video {
+  object-fit: contain;
+}

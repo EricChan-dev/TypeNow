@@ -392,9 +392,10 @@ async function enrich(
       "要求：",
       "1. `zh`：口语化中文，不要翻译腔。",
       "2. `words`：句中每个词一条，`english` 原词形，`chinese` 结合语境的中文释义，`pos` 词性缩写（n./v./adj./adv./pron./prep./conj./det./interj.）。",
+      "3. `phonetic`：该词的英式音标，用斜杠包裹（如 /ˈpɛpə/）；虚词也给，实在拿不准就留空字符串 —— 不要编，留空比编错好。",
       "",
       "只输出 JSON 数组，行数必须与输入一致，不要解释、不要代码块：",
-      '[{"zh":"...","words":[{"english":"...","chinese":"...","pos":"..."}]}]',
+      '[{"zh":"...","words":[{"english":"...","chinese":"...","pos":"...","phonetic":"/.../"}]}]',
       "",
       "台词：",
       ...batch.map((l, j) => `${j + 1}. ${l}`),
@@ -413,7 +414,9 @@ async function enrich(
                 english: String(w.english ?? "").trim(),
                 chinese: w.chinese ? String(w.chinese).trim() : null,
                 pos: String(w.pos ?? "").trim(),
-                phonetic: null,
+                // 音标是「五字幕开关」里的一层，缺了整个开关就是空壳，
+                // 所以让模型一并给；它拿不准时会留空，前端按空处理。
+                phonetic: w.phonetic ? String(w.phonetic).trim() : null,
               }))
               .filter((w) => w.english)
           : [],
