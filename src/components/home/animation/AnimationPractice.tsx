@@ -704,6 +704,13 @@ export function AnimationPractice({
         commitWord(cursor, drafts[cursor] ?? "")
         return
       }
+      if (e.key === "ArrowUp") {
+        // 句乐部的「按向上按钮展示答案」。方向键全局被上/下一句占用的是 ←/→，
+        // ↑ 空着，正好给它。
+        e.preventDefault()
+        revealAnswer()
+        return
+      }
       if (e.key === "Backspace" && !(drafts[cursor] ?? "")) {
         // 当前词还是空的：退格回上一个能敲的词，清掉它接着改
         const prev = tokens.reduce(
@@ -719,7 +726,7 @@ export function AnimationPractice({
         }
       }
     },
-    [cursor, drafts, tokens, solved, commitWord],
+    [cursor, drafts, tokens, solved, commitWord, revealAnswer],
   )
 
   // ─── 点词：停下来查义 ───────────────────────────────────────────────────
@@ -757,6 +764,16 @@ export function AnimationPractice({
     },
     [tokens, showWordCard],
   )
+
+  /* 句乐部的「完成态」：一句的词全填上了，词槽就换成完成视图 —— 音标 / 词 /
+     词性·释义，和观看模式那一套完全一样。这里不另存 state，直接从 drafts 与
+     solved 推：点了「显示答案」会先把正确词写进 drafts，于是自然也算完成。 */
+  const allFilled =
+    tokens.length > 0 &&
+    tokens.every(
+      (t, i) => !t.typeable || solved[i] || normalizeWord(drafts[i] ?? "") === normalizeWord(t.text),
+    )
+  const showBand = Boolean(current) && (isWatch || (typingMode && started && allFilled))
 
   // ─── 断点续看 ───────────────────────────────────────────────────────────
   const STORAGE_KEY = `anim_pos_${lessonId}`
@@ -1043,17 +1060,17 @@ export function AnimationPractice({
           {/* 观看模式：逐词字幕带（对齐句乐部 watching 的 subtitle-dock）——
               一个词一列：音标 / 词 / 中文释义 / 词性，整句中文另起一行。
               和练习区同一位置：画幅下方、进度条上方。 */}
-          {isWatch ? (
-            current && anySub ? (
-              <div className="anim-dock">
+          {showBand ? (
+            <div className="anim-dock">
                 <div className="anim-dock-words">
                   {tokens.map((t, i) => {
                     const word = t.word
                     const punct = PUNCT_ONLY.test(t.text)
                     return (
                       <span
-                        key={`${current.id}-d${i}`}
+                        key={`${current?.id}-d${i}`}
                         className={"anim-dock-word" + (punct ? " is-punct" : "")}
+                        onClick={word ? (e) => openWordCard(i, e) : undefined}
                       >
                         <span className="anim-dock-ph">
                           {subs.phonetic && word ? phoneticText(word.phonetic) : ""}
@@ -1069,9 +1086,13 @@ export function AnimationPractice({
                     )
                   })}
                 </div>
-                {subs.zh && <div className="anim-dock-zh">{current.chinese}</div>}
+                <div className="anim-dock-zh">
+                  {subs.zh && <span>{current?.chinese}</span>}
+                  <button className="anim-cbtn anim-cbtn-text" onClick={replaySentence} title="再听一遍">
+                    🔊
+                  </button>
+                </div>
               </div>
-            ) : null
           ) : (
             <div className="anim-drill">
               <div className="anim-drill-head">
