@@ -75,7 +75,7 @@
   border-bottom: 1px solid var(--lv2-line);
 }
 .landing-v2 .nav-in { height: 70px; display: flex; align-items: center; justify-content: space-between; }
-.landing-v2 .nav-links { display: flex; gap: 30px; font-size: 14px; font-weight: 500; color: var(--lv2-ink-2); }
+.landing-v2 .nav-links { display: flex; gap: 26px; font-size: 14px; font-weight: 500; color: var(--lv2-ink-2); }
 .landing-v2 .nav-links a { transition: color .16s; }
 .landing-v2 .nav-links a:hover { color: var(--lv2-wviolet); }
 .landing-v2 .nav-act { display: flex; align-items: center; gap: 14px; }
@@ -268,25 +268,26 @@
 .landing-v2 .mini .bar { height: 4px; border-radius: 999px; background: #23232e; margin-top: 7px; overflow: hidden; }
 .landing-v2 .mini .bar i { display: block; height: 100%; border-radius: 999px; background: var(--lv2-wviolet); }
 
-/* ═══ 三种玩法 ═══════════════════════════════════════════════════════ */
-.landing-v2 .features { display: grid; gap: 18px; }
-.landing-v2 .feature {
-  display: grid; grid-template-columns: 1fr 1.1fr; gap: 0;
+/* ═══ 四种练法 ═══════════════════════════════════════════════════════
+   2026-11 从「三行大 feature」改成「2×2 卡片」：模式从 3 种变 4 种，
+   四行 1fr/1.1fr 的横条会把这一段拉到 1300px 以上，页面重心全被它吃掉。
+   小样放在卡片顶部、文案在下 —— 视线的起点仍然是界面，不是文字。 */
+.landing-v2 .features { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.landing-v2 .mode-card {
+  display: flex; flex-direction: column;
   border: 1px solid var(--lv2-line); border-radius: var(--lv2-r-lg);
   overflow: hidden; background: #fff;
 }
-.landing-v2 .feature-txt { padding: 30px 32px; display: flex; flex-direction: column; justify-content: center; }
-.landing-v2 .feature-shot {
-  background: var(--lv2-page-2); border-left: 1px solid var(--lv2-line);
-  padding: 18px; display: grid; place-items: center;
+.landing-v2 .mode-card .shot {
+  background: var(--lv2-page-2); border-bottom: 1px solid var(--lv2-line);
+  padding: 18px; display: grid; place-items: center; min-height: 176px;
 }
-.landing-v2 .feature.rev .feature-txt { order: 2; }
-.landing-v2 .feature.rev .feature-shot { order: 1; border-left: 0; border-right: 1px solid var(--lv2-line); }
-.landing-v2 .feature .pill {
+.landing-v2 .mode-card .txt { padding: 22px 24px 24px; }
+.landing-v2 .mode-card .pill {
   display: inline-flex; align-self: flex-start; font-size: 11.5px; font-weight: 700;
   padding: 4px 10px; border-radius: 999px; margin-bottom: 12px;
 }
-.landing-v2 .feature p { color: var(--lv2-ink-2); font-size: 14px; margin: 8px 0 0; }
+.landing-v2 .mode-card p { color: var(--lv2-ink-2); font-size: 14px; line-height: 1.7; margin: 8px 0 0; }
 
 /* 三块小界面 */
 .landing-v2 .shotbox {
@@ -307,6 +308,25 @@
 .landing-v2 .wave { display: flex; align-items: flex-end; gap: 3px; height: 34px; margin-top: 10px; }
 .landing-v2 .wave i { width: 4px; border-radius: 2px; background: #2f2f3d; display: block; }
 .landing-v2 .wave i.on { background: var(--lv2-emerald); }
+
+/* 听写小样：播放键 + 波形 + 时长挤在一行里 */
+.landing-v2 .audio-line { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.landing-v2 .play {
+  width: 26px; height: 26px; flex: none; border-radius: 50%;
+  background: var(--lv2-wviolet); color: #fff;
+  display: grid; place-items: center; font-size: 9px;
+}
+.landing-v2 .wave.sm { height: 24px; margin: 0; flex: 1; }
+.landing-v2 .dur { font-family: var(--lv2-mono); font-size: 10.5px; color: #6f6f82; }
+
+/* 学习小样的词卡：音标、词性、释义各占一行，和站内 WordDetailPopover 同一套信息 */
+.landing-v2 .wordcard {
+  background: #12121a; border: 1px solid #23232e; border-radius: 10px; padding: 10px 11px;
+}
+.landing-v2 .wordcard b { font-size: 13px; }
+.landing-v2 .wordcard .ipa { font-family: var(--lv2-mono); font-size: 10.5px; color: #8f8fa0; margin-left: 6px; }
+.landing-v2 .wordcard .pos { display: block; font-size: 11px; color: #9f9fb0; margin-top: 5px; }
+.landing-v2 .dep { font-family: var(--lv2-mono); font-size: 10.5px; color: #6f6f82; margin-top: 9px; line-height: 1.5; }
 
 /* ═══ 课程库 ═════════════════════════════════════════════════════════
    这一块的任务是"拿出证据"：上面首屏的注解只说"课程库够全"，这里用实测数字
@@ -347,6 +367,123 @@
 .landing-v2 .course-card .note {
   margin: 13px 0 0; font-size: 12.5px; line-height: 1.65; color: var(--lv2-ink-3);
 }
+/* 数字的口径声明：对外报规模就必须说清「怎么数的」，否则和隔壁的「百万语料」没法比 */
+.landing-v2 .stat-note { margin: 14px 0 0; font-size: 12px; color: var(--lv2-ink-3); }
+
+/* ═══ 视频跟练 ═══════════════════════════════════════════════════════ */
+.landing-v2 .video-grid {
+  display: grid; grid-template-columns: 0.88fr 1.12fr; gap: 44px; align-items: center;
+}
+.landing-v2 .video-txt .h2 { margin: 16px 0 12px; }
+.landing-v2 .vsteps { list-style: none; margin: 26px 0 0; padding: 0; display: grid; gap: 16px; }
+.landing-v2 .vsteps li { display: grid; grid-template-columns: 26px 1fr; gap: 12px; align-items: start; }
+.landing-v2 .vsteps .n {
+  width: 26px; height: 26px; border-radius: 50%;
+  background: #fff; border: 1px solid var(--lv2-line);
+  display: grid; place-items: center;
+  font-family: var(--lv2-mono); font-size: 11px; font-weight: 700; color: var(--lv2-wviolet);
+}
+.landing-v2 .vsteps b { display: block; font-size: 14.5px; }
+.landing-v2 .vsteps span { display: block; font-size: 13px; color: var(--lv2-ink-2); line-height: 1.65; margin-top: 2px; }
+
+.landing-v2 .player {
+  border-radius: 16px; overflow: hidden;
+  background: var(--lv2-win); border: 1px solid var(--lv2-win-line);
+  box-shadow: var(--lv2-sh-win); color: var(--lv2-win-ink);
+}
+/* 没有真实封面：用一层深紫径向渐变压住画面区，别放空灰块 */
+.landing-v2 .player .screen {
+  position: relative; aspect-ratio: 16 / 9; padding: 16px 18px;
+  display: flex; align-items: flex-end;
+  background: radial-gradient(120% 130% at 72% 18%, #2b2350 0%, #16161f 52%, #0b0b11 100%);
+}
+.landing-v2 .player .badge {
+  position: absolute; top: 14px; left: 14px;
+  font-family: var(--lv2-mono); font-size: 10px; letter-spacing: .06em;
+  color: #c9c4ff; background: rgb(124 92 255 / 0.18);
+  border: 1px solid rgb(124 92 255 / 0.35); border-radius: 999px; padding: 3px 9px;
+}
+.landing-v2 .player .subs { width: 100%; }
+.landing-v2 .player .cn { display: block; font-size: 13.5px; color: #e7e7ef; margin-bottom: 3px; }
+.landing-v2 .player .en {
+  display: block; font-family: var(--lv2-mono); font-size: 12.5px; color: #a9a9b8; letter-spacing: .01em;
+}
+.landing-v2 .player .en i { display: inline-block; width: 52px; border-bottom: 1.5px solid #4b4b60; margin: 0 4px -3px; }
+.landing-v2 .player .ctrl { padding: 12px 16px 14px; background: #101017; border-top: 1px solid var(--lv2-win-line); }
+.landing-v2 .player .prog { height: 4px; border-radius: 999px; background: #23232e; overflow: hidden; }
+.landing-v2 .player .prog i { display: block; height: 100%; border-radius: 999px; background: var(--lv2-wviolet); }
+.landing-v2 .ctrl-row {
+  display: flex; justify-content: space-between; margin-top: 8px;
+  font-family: var(--lv2-mono); font-size: 10.5px; color: #6f6f82;
+}
+.landing-v2 .vchips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.landing-v2 .vchips span {
+  font-size: 11.5px; color: #9f9fb0;
+  border: 1px solid #2a2a38; border-radius: 999px; padding: 4px 10px;
+}
+.landing-v2 .vchips .on { background: var(--lv2-wviolet); border-color: var(--lv2-wviolet); color: #fff; }
+
+/* ═══ 学习工具（音标 / 查词 / 知识库） ═══════════════════════════════ */
+.landing-v2 .tools { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.landing-v2 .tool {
+  border: 1px solid var(--lv2-line); border-radius: var(--lv2-r-lg);
+  background: #fff; padding: 22px 24px 24px;
+  display: flex; flex-direction: column;
+}
+.landing-v2 .tool .art { height: 76px; display: flex; align-items: center; gap: 8px; margin-bottom: 16px; }
+.landing-v2 .ipa-chip {
+  font-family: var(--lv2-mono); font-size: 14px;
+  padding: 6px 10px; border-radius: 8px;
+  background: var(--lv2-page-2); border: 1px solid var(--lv2-line); color: var(--lv2-ink-2);
+}
+.landing-v2 .ipa-chip.on { background: var(--lv2-wviolet); border-color: var(--lv2-wviolet); color: #fff; }
+.landing-v2 .dict-mini {
+  border: 1px solid var(--lv2-line); border-radius: 10px;
+  padding: 9px 12px; background: var(--lv2-page-2);
+}
+.landing-v2 .dict-mini b { font-size: 17px; letter-spacing: -0.02em; }
+.landing-v2 .dict-mini em { font-family: var(--lv2-mono); font-size: 11.5px; font-style: normal; color: var(--lv2-ink-3); margin-left: 6px; }
+.landing-v2 .dict-mini span { display: block; font-size: 12px; color: var(--lv2-ink-2); margin-top: 3px; }
+.landing-v2 .kb-chip {
+  font-size: 11.5px; color: var(--lv2-ink-2);
+  background: var(--lv2-page-2); border: 1px solid var(--lv2-line);
+  border-radius: 999px; padding: 3px 9px;
+}
+.landing-v2 .tool .h3 { margin-bottom: 8px; }
+.landing-v2 .tool p { margin: 0; font-size: 13px; line-height: 1.75; color: var(--lv2-ink-2); }
+
+/* ═══ 学习闭环 ═══════════════════════════════════════════════════════ */
+.landing-v2 .loop {
+  display: grid; grid-template-columns: repeat(4, 1fr);
+  border: 1px solid var(--lv2-line); border-radius: var(--lv2-r-lg);
+  background: #fff; overflow: hidden;
+}
+.landing-v2 .loop > div { padding: 24px; border-right: 1px solid var(--lv2-line); }
+.landing-v2 .loop > div:last-child { border-right: 0; }
+.landing-v2 .loop .k {
+  font-family: var(--lv2-mono); font-size: 10.5px; letter-spacing: .12em; color: var(--lv2-wviolet);
+}
+.landing-v2 .loop b { display: block; font-size: 15px; margin: 9px 0 6px; }
+.landing-v2 .loop p { margin: 0; font-size: 12.5px; line-height: 1.7; color: var(--lv2-ink-2); }
+.landing-v2 .loop-note { margin: 14px 0 0; font-size: 12.5px; color: var(--lv2-ink-3); }
+
+/* ═══ 适合谁 ═════════════════════════════════════════════════════════ */
+.landing-v2 .who { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.landing-v2 .who-card {
+  border: 1px solid var(--lv2-line); border-radius: var(--lv2-r-lg);
+  background: #fff; padding: 22px 24px;
+}
+.landing-v2 .who-card b { font-size: 16px; }
+.landing-v2 .who-card .q { margin: 8px 0 10px; font-size: 13px; color: var(--lv2-ink-3); line-height: 1.65; }
+.landing-v2 .who-card .a { margin: 0; font-size: 13.5px; line-height: 1.75; color: var(--lv2-ink-2); }
+
+/* ═══ FAQ ════════════════════════════════════════════════════════════
+   刻意做成「全部可见」的两列问答，而不是手风琴：这一块的另一半任务是给
+   FAQPage 结构化数据当可见内容（JSON-LD 必须和页面上能读到的一致）。 */
+.landing-v2 .faq { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 40px; }
+.landing-v2 .faq-item { padding: 20px 0; border-top: 1px solid var(--lv2-line); }
+.landing-v2 .faq-item dt { font-size: 14.5px; font-weight: 700; margin-bottom: 7px; }
+.landing-v2 .faq-item dd { margin: 0; font-size: 13.5px; line-height: 1.8; color: var(--lv2-ink-2); }
 
 /* ═══ 对比条 ═════════════════════════════════════════════════════════ */
 .landing-v2 .compare {
@@ -383,18 +520,32 @@
 .landing-v2 .logo.sm .name { font-size: 19px; }
 
 /* ═══ 响应式 ═════════════════════════════════════════════════════════ */
+/* 981~1120 这一段：两栏还站着，但右边窗口只剩 500 出头，拼图句子行的最后一个
+   空槽会被挤到第二行、孤零零一条虚线。侧边栏从 168 收到 140（「今日练习」仍放得下），
+   把宽度让给练习区，句子行就能待在一行里。 */
+@media (max-width: 1120px) {
+  .landing-v2 .win-body { grid-template-columns: 140px 1fr; }
+  .landing-v2 .sb { padding: 14px 8px; }
+}
+
 @media (max-width: 980px) {
   .landing-v2 .hero-grid,
-  .landing-v2 .feature,
+  .landing-v2 .features,
+  .landing-v2 .video-grid,
+  .landing-v2 .tools,
+  .landing-v2 .who,
+  .landing-v2 .faq,
   .landing-v2 .compare,
   .landing-v2 .annot,
   .landing-v2 .end { grid-template-columns: 1fr; }
-  .landing-v2 .feature.rev .feature-txt { order: 0; }
-  .landing-v2 .feature .feature-shot { border: 0; border-top: 1px solid var(--lv2-line); }
   .landing-v2 .course-stats { grid-template-columns: repeat(2, 1fr); }
   .landing-v2 .course-stats > div:nth-child(2n) { border-right: 0; }
   .landing-v2 .course-stats > div:nth-child(-n + 2) { border-bottom: 1px solid var(--lv2-line); }
   .landing-v2 .courses { grid-template-columns: 1fr; }
+  /* 四步闭环在窄屏改成两列（一列太长、四列每格不足 90px） */
+  .landing-v2 .loop { grid-template-columns: repeat(2, 1fr); }
+  .landing-v2 .loop > div:nth-child(2n) { border-right: 0; }
+  .landing-v2 .loop > div:nth-child(-n + 2) { border-bottom: 1px solid var(--lv2-line); }
   /* 三张数据卡在手机上每格只剩 ~90px，"WPM 打字速度"会被折成两行 —— 缩一号字 */
   .landing-v2 .mini span { font-size: 10px; }
   .landing-v2 .compare > div { border-right: 0; border-bottom: 1px solid var(--lv2-line); }
