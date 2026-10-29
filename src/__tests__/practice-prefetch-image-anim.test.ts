@@ -25,16 +25,21 @@ const STRUCT = "src/components/home/learn/StructuredAnswerView.tsx"
 const CSS = "src/app/home/learn/practice.css"
 const TUNING = "src/app/home/learn/practice-ui-tuning.css"
 
-describe("句图：换句必须重挂载，动画才会每句重播", () => {
+describe("配图：换片段必须重挂载，动画才会每次重播", () => {
   const src = read(PRACTICE)
 
-  it("三个渲染点都由父级传 key（组件内部那个 key 不参与比对）", () => {
-    const hits = src.match(/<FullSentenceImage key=\{sentenceImageUrl \?\? "no-image"\} url=\{sentenceImageUrl\} \/>/g)
-    expect(hits).toHaveLength(3)
+  it("唯一渲染点由父级传 key（组件内部那个 key 不参与比对）", () => {
+    const hits = src.match(/<PracticeImage key=\{fragmentImageUrl\} url=\{fragmentImageUrl\} \/>/g)
+    expect(hits).toHaveLength(1)
   })
 
-  it("渲染点不再单传 url 而不带 key", () => {
-    expect(src).not.toMatch(/<FullSentenceImage url=\{sentenceImageUrl\} \/>/)
+  it("渲染点绝不会单传 url 而不带 key", () => {
+    expect(src).not.toMatch(/<PracticeImage url=\{/)
+  })
+
+  it("整句阶段的句图渲染点已全部下线（2026-11：图属于短语，不属于整句）", () => {
+    expect(src).not.toContain("FullSentenceImage key=")
+    expect(src).not.toContain("getSentenceImage(")
   })
 })
 
@@ -79,10 +84,13 @@ describe("成分翻译预取：提前 2 句", () => {
     expect(src).toContain('raw.every((c) => (c.translation ?? "").trim() !== "")')
   })
 
-  it("句图与音频仍然只预载下一句（大文件不铺开）", () => {
+  it("音频仍然只预载下一句（大文件不铺开）", () => {
     expect(src).toMatch(/const next = sentences\[currentIndex \+ 1\]/)
-    // 句图预载 URL 取的就只有下一句
-    expect(src).toContain("return getSentenceImage(next.english, availableSentenceImages)")
+  })
+
+  it("句图预载器已随整句配图一起下线", () => {
+    expect(src).not.toContain("SentenceImagePreloader")
+    expect(src).not.toContain("nextSentenceImageUrl")
   })
 })
 

@@ -5,8 +5,7 @@ import type { ReactNode } from "react"
 import Image from "next/image"
 import type { Sentence } from "@/types"
 import { MISTAKE_THRESHOLD_FOR_REVIEW } from "@/lib/review-rules"
-import { getSentenceImage, lessonImagesEnabled } from "@/lib/sentence-images"
-import { useSentenceImageIndex } from "@/lib/sentence-images-store"
+import { getFragmentImage } from "@/lib/fragment-image"
 import {
   buildSlotHints,
   dictationTokens,
@@ -251,10 +250,15 @@ function showImeHintOnce() {
 type Status = "input" | "review" | "complete"
 
 /**
- * 整句配图（练习中显示在题目上方）。
+ * 练习页配图（拆句重组时显示在题目上方）。
  *
- * 样式是 practice.css 里早就抽好的 `.full-sentence-image`（480px 宽、16:9、
- * contain、带转圈）：这套 CSS 来自原产品，一直没有数据源所以从来没渲染过。
+ * 2026-11 之前它叫 `FullSentenceImage`、渲染的是整句图；用户定了新逻辑
+ * 「图属于短语，不属于整句」之后，改由片段挑词取词图（`lib/fragment-image`），
+ * 组件本身只是换了个名字 —— 渲染与动画完全不关心图是哪来的。
+ *
+ * 样式用 practice.css 里早就抽好的 `.fragment-word-image`（300×170、16:9、
+ * cover、带圆角）：这套 CSS 来自原产品的 `#fragmentWordImage`，一直没有数据源
+ * 所以从来没渲染过，现在正好被词图填上。
  *
  * 为什么等 onLoad 才加 `has-image`：CSS 里 img 默认 `opacity: 0`，只有
  * `.has-image` 才淡入；直接加上会先露出一块渐变底，加载失败时更明显。
@@ -264,8 +268,8 @@ type Status = "input" | "review" | "complete"
  * 入场，接一段很慢的呼吸/推镜（`sentence-image-in` / `sentence-image-float` /
  * `sentence-image-kenburns`，见 practice.css）。
  *
- * **`key` 必须由调用方给**（三个渲染点写的是
- * `<FullSentenceImage key={sentenceImageUrl ?? "no-image"} …>`）。
+ * **`key` 必须由调用方给**（渲染点写的是
+ * `<PracticeImage key={fragmentImageUrl ?? "no-image"} …>`）。
  * 2026-11 第一版把 `key={url}` 写在这个组件内部的那个 div 上 —— 那是组件
  * 唯一根节点，React 的 key 只在**同一个父级的兄弟之间**参与比对，单根子元素
  * 的 key 变了也不会重挂载。结果是：status 永远是 `ok`、`has-image` 一直在，
@@ -273,64 +277,33 @@ type Status = "input" | "review" | "complete"
  * 没有动画」）。交给父级 key 才会真的换句重挂载 —— `status` 回到 loading、
  * 新图仍然走「加载好再淡入」，动画每句都重播，也不会闪出空框。
  */
-function FullSentenceImage({ url }: { url: string | null }) {
+function PracticeImage({ url }: { url: string | null }) {
   const [status, setStatus] = useState<"loading" | "ok" | "error">("loading")
   if (!url || status === "error") return null
   return (
-    <div key={url} className={`full-sentence-image${status === "ok" ? " has-image" : " is-loading"}`}>
-      {/* fill 需要定位父级：.full-sentence-image 本身就是 position: relative */}
+    <div key={url} className={`fragment-word-image${status === "ok" ? " has-image" : " is-loading"}`}>
+      {/*
+        用 `.fragment-word-image` 而不是原来的 `.full-sentence-image`：这套样式
+        来自原产品的 `#fragmentWordImage`，本来就是给拆句重组阶段的短语图准备的
+        —— 300×170、16:9 正好等于词图的 960×540、`flex` 居中、下边距 14px。
+        句图那套 `.full-sentence-image` 是按整句页排版调的（min(420px,72vw,32vh)、
+        上边距 -8px），塞进 `.fragment-practice-container` 的 flex 列里会偏大。
+
+        `fill` 需要定位父级：`.fragment-word-image` 不是 position:relative，
+        所以这里用 `width/height` 100% 的普通布局，交给 CSS 的 `overflow:hidden`
+        兜住圆角。
+      */}
       <Image
         key={url}
         src={url}
         alt=""
-        fill
-        sizes="(max-width: 560px) 88vw, 480px"
+        width={960}
+        height={540}
+        sizes="300px"
         draggable={false}
         onLoad={() => setStatus("ok")}
         onError={() => setStatus("error")}
       />
-    </div>
-  )
-}
-
-/**
- * 下一句配图的预载器（练习页「图片最好预先缓存」）。
- *
- * ── 为什么不复用 FullSentenceImage ─────────────────────────────────────────
- * 那个组件等 onLoad 才淡入、出错整块卸载，是为「正在展示」设计的；预载器要
- * 的恰恰相反 —— 图片**永远不显示**，只让浏览器提前把字节拉回来。
- *
- * ── 为什么必须用 next/image 且参数逐字一致 ────────────────────────────────
- * FullSentenceImage 走 `next/image` 优化器，真实请求的是
- * `/_next/image?url=…&w=…&q=…`，不是 CDN 原始地址。预热 CDN 原始地址对
- * 浏览器毫无用处（那是另一个 URL），而优化器的 `w` 由 `sizes` 表达式按
- * **视口**解析、与容器实际宽度无关 —— 所以只要 `sizes` 与真实渲染**完全相同**
- * （`"(max-width: 560px) 88vw, 480px"`），这里发起的请求就和用户翻到下一句时
- * 的那条是同一个 URL，直接命中缓存。改了 FullSentenceImage 的 sizes 而不同步
- * 这里，预热就静默失效 —— 两处必须一起改。
- *
- * `priority` 的作用：next/image 默认 `loading="lazy"`，离屏/零面积容器很可能
- * 根本不触发下载；priority 会改为 eager 并注入 preload link，正是我们要的。
- * 容器用 1×1 而不是 0×0：零面积元素在个别浏览器里会被跳过取图，1px 不可见
- * 但面积非零，取图行为与正常元素完全一致。
- *
- * 内联样式而非 practice.css：那是生成文件（scripts/extract-practice-css.py），
- * 不为预载器这种私有细节往生成器里加规则。
- */
-function SentenceImagePreloader({ url }: { url: string }) {
-  return (
-    <div
-      aria-hidden
-      style={{
-        position: "fixed",
-        width: 1,
-        height: 1,
-        overflow: "hidden",
-        opacity: 0,
-        pointerEvents: "none",
-      }}
-    >
-      <Image src={url} alt="" fill priority sizes="(max-width: 560px) 88vw, 480px" />
     </div>
   )
 }
@@ -938,61 +911,6 @@ export function DictationPractice({
   const sentence = sentences[currentIndex] ?? null
 
   /**
-   * 整句配图（练习中显示）。数据来自 lib/sentence-images 的静态清单，
-   * 按归一化英文命中；没有图的句子返回 null，整块不渲染。
-   */
-  /**
-   * 句图目录清单（文件名集合）。首次订阅时拉一次 `/api/sentence-images`。
-   *
-   * 句图用**约定式命名**：文件名 = 句子归一化后的哈希（见 lib/sentence-images）。
-   * 生成好的图丢进 `public/images/sentences/` 就生效，不用改代码、不用重新构建 ——
-   * 这里拿到的就是「目录里现在有哪些文件」。
-   */
-  const availableSentenceImages = useSentenceImageIndex()
-
-  /**
-   * 整句配图。
-   *
-   * 2026-10-24 两处调整：
-   *   1. **接上「显示句子图片」开关**。此前三个渲染点只读 `sentenceImageUrl`、
-   *      不读 `sentenceImage` 状态，开关是死的 —— 有数据就永远显示、关不掉，
-   *      而它的 hint 还写着"关闭可节省空间和流量"。
-   *   2. **数据源改成目录清单**。原来是硬编码的 10 句静态清单，每加一批图都要
-   *      改代码；现在按约定命名查目录，素材到位就出图。目录为空时返回 null，
-   *      整块不渲染（不留占位框）。
-   *
-   * 2026-10-26 加**课时级门控**：句图按句匹配落地，覆盖天然稀疏，用户反馈
-   * 「有的句子有图有的句子没图，还不如没有」——碎图比没图难看。课时内覆盖率
-   * 不足门槛（SENTENCE_IMAGE_LESSON_MIN_COVERAGE）时整课不出图，够门槛才全开。
-   */
-  const lessonImagesOn = useMemo(
-    () =>
-      sentenceImage &&
-      lessonImagesEnabled(
-        sentences.map((s) => s.english),
-        availableSentenceImages,
-      ),
-    [sentences, availableSentenceImages, sentenceImage],
-  )
-
-  const sentenceImageUrl = useMemo(() => {
-    if (!lessonImagesOn) return null
-    return getSentenceImage(sentence?.english, availableSentenceImages)
-  }, [sentence?.english, availableSentenceImages, lessonImagesOn])
-
-  /**
-   * 下一句的配图 URL，喂给 SentenceImagePreloader 预热。
-   * 门控与 `sentenceImageUrl` 同口径（课时级开关 + 目录清单），否则会把
-   * 「这节课根本不会显示的图」也预热一遍，白耗流量。
-   */
-  const nextSentenceImageUrl = useMemo(() => {
-    if (!lessonImagesOn) return null
-    const next = sentences[currentIndex + 1]
-    if (!next?.english) return null
-    return getSentenceImage(next.english, availableSentenceImages)
-  }, [lessonImagesOn, sentences, currentIndex, availableSentenceImages])
-
-  /**
    * 句子级语法解析懒生成（决议：练习路径逐句按需，~3s 后台补，不阻塞出题）。
    *
    * 新课的句子 sentence_structure 全空（老数据 75% 有）；结构视图只在练习里
@@ -1381,6 +1299,35 @@ export function DictationPractice({
   const fragmentTokens = useMemo(
     () => (currentFragment ? dictationTokens(currentFragment.text) : []),
     [currentFragment],
+  )
+
+  /**
+   * 短语配图（只在拆句重组阶段出现）。
+   *
+   * 2026-11 用户定的产品逻辑：**图属于短语，不属于整句**。
+   *
+   *   · 拆句重组时屏幕上是「in the morning」这样一个短语 —— 这时该给图，
+   *     图解释的正是这个短语；
+   *   · 整句时屏幕上是整句话，语义由上下文定，一张图既画不全也容易误导
+   *     （`He is going to school tomorrow` 画什么都是半对）。
+   *
+   * 所以整句阶段的三个 `<FullSentenceImage>` 渲染点已全部下线，改成这里按
+   * **短语里最靠右的那个有图实词**取词图，选择规则见 `lib/fragment-image`。
+   *
+   * 顺带下线了两样东西：
+   *   1. `/api/sentence-images` 清单订阅（`useSentenceImageIndex`）—— 句图不再
+   *      显示，那一万多个文件名一次请求就白拉了；
+   *   2. 课时级门控 `lessonImagesEnabled` —— 那门槛是治「整句碎图」的（同课里
+   *      有的句子有图有的没有，看着像坏了）。短语图按词命中，同一个词在哪句都
+   *      长一样，碎不碎取决于这节课的词有没有图，那是客观分布，不需要拿门槛去
+   *      藏 —— 藏了等于白接一万张词图。
+   *
+   * 开关沿用设置里的 `sentenceImage`（state 名和 localStorage key 都没改，
+   * 老用户的偏好不丢，只是 UI 文案改成了「显示短语配图」）。
+   */
+  const fragmentImageUrl = useMemo(
+    () => (sentenceImage && currentFragment ? getFragmentImage(currentFragment.text) : null),
+    [sentenceImage, currentFragment],
   )
 
   /**
@@ -3651,12 +3598,6 @@ export function DictationPractice({
         shellRef.current = el
       }}
     >
-      {/*
-        下一句配图预载器（1×1、不可见）：只负责让浏览器提前拉图，
-        不占布局也不可见。放在壳层最外层而不是某个视图分支里 ——
-        预热与「当前处于哪种练习视图」无关。
-      */}
-      {nextSentenceImageUrl ? <SentenceImagePreloader url={nextSentenceImageUrl} /> : null}
       <div
         className="cyber-interface"
         ref={interfaceRef}
@@ -4356,7 +4297,6 @@ export function DictationPractice({
               自带 `align-items:center`（生成 CSS `:3900`），不会串听写样式。
             */
             <>
-              <FullSentenceImage key={sentenceImageUrl ?? "no-image"} url={sentenceImageUrl} />
               <div className="mission-prompt-wrapper">
                 <div className="prompt-border-left" />
                 <div className="chinese-prompt">
@@ -4413,7 +4353,6 @@ export function DictationPractice({
               不进复习屏（打字练的是连续击键的节奏）。
             */
             <>
-              <FullSentenceImage key={sentenceImageUrl ?? "no-image"} url={sentenceImageUrl} />
               <div className="mission-prompt-wrapper">
                 <div className="prompt-border-left" />
                 <div className="chinese-prompt">
@@ -4470,12 +4409,20 @@ export function DictationPractice({
                   </div>
 
                   {/*
- 这里原本还有 `#fragmentWordImage`（`loadFragmentWordImage`
-                    调 `GET /api/searchWord/image`）。我们没有这个
-                    接口（`grep -rln image src/app/api/` 零命中），所以**整块不渲染**
- —— 取不到图时也把容器 `container.remove()`，语义一致；
-                    渲染一个空容器反而会多出 24px 上边距和一块占位。
+ 短语配图（2026-11 起）。
+
+                    原产品这里挂的是 `#fragmentWordImage`：`loadFragmentWordImage`
+                    调 `GET /api/searchWord/image` 按片段取图。那个接口我们没有，
+                    所以以前整块不渲染。现在改成查**本地词图清单**（`lib/word-images`，
+                    本地 50 + CDN 一万多个词），零网络请求、零接口依赖 —— 挑词规则
+                    见 `lib/fragment-image`（从右往左取第一个有图的实词）。
+
+                    没有对应词图时整块不渲染：不留占位灰块（这条是 WordDetailCard
+                    早先删掉 16:9 灰块时定下的规矩）。
                   */}
+                  {fragmentImageUrl ? (
+                    <PracticeImage key={fragmentImageUrl} url={fragmentImageUrl} />
+                  ) : null}
 
                   <div
                     className={`input-container${slotPhonetics ? " show-slot-phonetics" : ""}`}
@@ -4556,7 +4503,6 @@ export function DictationPractice({
                 </div>
               ) : (
                 <>
-                  <FullSentenceImage key={sentenceImageUrl ?? "no-image"} url={sentenceImageUrl} />
                   <div className="mission-prompt-wrapper">
                     <div className="prompt-border-left" />
                     <div className="chinese-prompt">
@@ -5425,25 +5371,20 @@ export function DictationPractice({
             />
 
             {/*
-              听写整句配图开关。**开关在、渲染器永远不会触发** —— 但这不是缺陷，
- 对「我们有的数据」而言，不渲染就是正确行为：
+              短语配图开关。
 
- `canDisplayFullSentenceImage` 的门禁要求
-              `getSentenceImageStatus(sentence) === 3 && !!getSentenceImageName(sentence)`，
-              而 `imageGenStatus` / `imageName` 在 `sentences` 表里**不存在**
-              （39 张表里没有任何图片列；`courses.cover_url` 是课程封面，不是句子配图），
-              也没有 `PracticeConfig.sentenceImageBaseUrl` 这个地址前缀。
-              所以即使把 `renderFullSentenceImage` 逐字搬过来，
-              取 `imageName` 恒为空串 → 第一道 `return` 就出去了，DOM 里同样没有
-              `#fullSentenceImage`。开关的默认值也是两边一致（`=== 'on'` ⇒ 默认关）。
+              2026-11 从「显示句子图片（部分课程支持）」改名而来：图从整句挪到了
+              拆句重组阶段，控制的是 `fragmentImageUrl`。`sentenceImage` 这个 state
+              名和它落盘的 key **故意没改** —— 改了就得多写一段迁移，而它语义没变
+              （用户要不要在练习页看配图），老用户的偏好直接沿用。
 
- 因此这里保留的是**行为正确的控件**，而不是一个待实现的空缺：
-              等哪天有了句图数据源，只需补 `canDisplayFullSentenceImage` +
-              `renderFullSentenceImage` 两段，开关不必再改。
+              上头那段「开关在、渲染器永远不会触发」的历史注释随之作废：
+              那个年代句图要靠 `sentences.image_name` 字段，表里根本没这列；
+              现在图来自 `lib/word-images` 的静态清单，不需要任何数据库字段。
             */}
             <MoreSettingsRow
-              label="显示句子图片（部分课程支持）"
-              hint="开启后在听写整句练习时显示配图，关闭可节省空间和流量"
+              label="显示短语配图"
+              hint="开启后在拆句重组练习时显示短语配图，关闭可节省空间和流量"
               control={
                 <MoreSettingsToggle
                   id="sentenceImageToggle"
@@ -5451,7 +5392,7 @@ export function DictationPractice({
                   onChange={(next) => {
                     setSentenceImage(next)
                     saveSentenceImage(next)
-                    toast.info(next ? "已开启听写整句配图" : "已关闭听写整句配图", { duration: 2000 })
+                    toast.info(next ? "已开启短语配图" : "已关闭短语配图", { duration: 2000 })
                   }}
                 />
               }
