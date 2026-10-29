@@ -1,0 +1,76 @@
+/**
+ * 练习页过渡页（加载中）—— 文本课与视频课共用。
+ *
+ * 为什么单独一份 CSS 而不是塞进 practice.css：那份是脚本抽取的生成物，禁止手改。
+ * 也不放进 animation-practice.css：文本课不引那份文件。
+ *
+ * 颜色刻意用 `currentColor` + 低透明度，而不是写死灰：文本课练习壳是暗色
+ * （`[data-theme="dark"]`），视频课是浅色，同一份样式要两边都不失真。
+ */
+
+.pl-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  /* 掉到 60vh 也不会贴顶：两种壳里都是「整页居中」的观感 */
+  min-height: 60vh;
+  padding: 40px 24px;
+  color: inherit;
+}
+
+.pl-loading-logo {
+  width: 88px;
+  height: 88px;
+  object-fit: contain;
+  animation: pl-loading-breathe 2.4s ease-in-out infinite;
+}
+
+.pl-loading-bar {
+  width: 260px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.28);
+  overflow: hidden;
+}
+
+/* 文本课练习壳是暗色（`[data-theme="dark"]`），猫的深蓝描边贴在暗底上会糊成一块，
+ * 只剩两个眼睛可见。这里给它一块浅色底板 —— 不用 `filter: invert()`，那会把
+ * 描边的蓝色一起反成脏黄，也丢掉书本的青色。 */
+[data-theme="dark"] .pl-loading-logo {
+  width: 104px;
+  height: 104px;
+  padding: 10px;
+  box-sizing: border-box;
+  background: #fff;
+  border-radius: 24px;
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.35);
+}
+
+/* 走 `i` 而不是 div：与站内图标容器的写法一致，且这一层没有其它 i 规则竞争 */
+.pl-loading-bar > i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #60a5fa, #a855f7);
+  transition: width 0.24s ease-out;
+}
+
+.pl-loading-tip {
+  font-size: 13px;
+  letter-spacing: 0.2px;
+  opacity: 0.65;
+}
+
+@keyframes pl-loading-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.92;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 1;
+  }
+}

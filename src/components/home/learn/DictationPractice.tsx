@@ -148,6 +148,7 @@ import { SentenceExplainPanel } from "@/components/home/learn/SentenceExplainPan
 import { StructuredAnswerView } from "@/components/home/learn/StructuredAnswerView"
 import { AnnotatedSentence } from "@/components/home/learn/AnnotatedSentence"
 import { FreeTimePaywallModal } from "@/components/home/learn/FreeTimePaywallModal"
+import { PracticeLoading } from "@/components/home/learn/PracticeLoading"
 import { buildStructuredAnswer } from "@/lib/structured-answer"
 import { fragmentsForSentence, mergedFragmentGroups } from "@/lib/fragment-practice"
 import { BRAND } from "@/lib/brand"
@@ -3569,7 +3570,25 @@ export function DictationPractice({
 
   // ── 渲染 ────────────────────────────────────────────────────────────────────
   if (loadState === "loading") {
-    return <CenteredNotice title="正在加载课程内容…" />
+    // 过渡页与视频跟练共用同一个组件（见 PracticeLoading）：logo + 进度条 +
+    // 轮播文案。外壳沿用 `CenteredNotice` 那一套，否则 `.practice-shell` 的
+    // 暗色背景与字体不生效，过渡页会是一块白底。
+    return (
+      <div className="practice-shell" data-theme="dark">
+        <div className="cyber-interface">
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              height: "100dvh",
+            }}
+          >
+            <PracticeLoading />
+          </div>
+        </div>
+      </div>
+    )
   }
   if (loadState === "exhausted") {
     // 非会员免费时长已用完（进页时就是 0）：没有可练的内容，直接给付费引导。

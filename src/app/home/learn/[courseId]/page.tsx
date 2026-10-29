@@ -19,6 +19,8 @@ import "../fingering-practice.css"
 // 练习页 UI 微调覆盖层（三层顶栏 / 常显快捷键底栏 / 标题渐变色），手写族：
 // 选择器同特异性，**必须排在 practice.css 之后**，后加载者才生效。
 import "../practice-ui-tuning.css"
+// 过渡页样式（手写族）：文本课与视频跟练共用同一个加载组件。
+import "../practice-loading.css"
 
 export default async function LearnPage({
   params,

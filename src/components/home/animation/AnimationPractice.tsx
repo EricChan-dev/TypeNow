@@ -42,7 +42,7 @@ import {
   modeUsesTyping,
   type VideoPracticeMode,
 } from "@/lib/video-practice-mode"
-import { VideoLoading } from "./VideoLoading"
+import { PracticeLoading } from "@/components/home/learn/PracticeLoading"
 
 /** 接口下发的句子（只列本组件用到的字段）。 */
 interface PracticeWord {
@@ -756,7 +756,7 @@ export function AnimationPractice({
   if (loading) {
     return (
       <div className="anim-app">
-        <VideoLoading />
+        <PracticeLoading />
       </div>
     )
   }
