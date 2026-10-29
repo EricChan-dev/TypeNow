@@ -115,8 +115,15 @@ describe("linearizeChunks — 层级累积型 chunks 的线性化", () => {
     expect(linearizeChunks(REAL_TILE.chunks, "")).toBeNull()
   })
 
-  it("铺不满（`are` 无片段覆盖）返回 null —— 该句退化成整句听写", () => {
-    expect(linearizeChunks(CUMULATIVE_GAP, GAP_SENTENCE)).toBeNull()
+  it("`are` 没有片段覆盖时跳过这个虚词，仍然能拆（不再整句退化）", () => {
+    const got = linearizeChunks(CUMULATIVE_GAP, GAP_SENTENCE)!
+    expect(got.map((f) => f.text)).toEqual([
+      "Our relationships with others",
+      "the single most important factor in our well-being",
+    ])
+    // 两段之间就是被跳过的 `are`
+    expect(got[0].end).toBe(4)
+    expect(got[1].start).toBe(5)
   })
 
   it("铺不满（数据有缺口）返回 null —— 实测样例 `Daddy's number?`", () => {
@@ -144,7 +151,7 @@ describe("linearizeChunks — 层级累积型 chunks 的线性化", () => {
     expect(got!.map((f) => f.text)).toEqual(["the first half", "and the second half"])
   })
 
-  it("优先取片段数最多的分解（练得最细）", () => {
+  it("同层级候选里取片段数最少的分解（少过几关）", () => {
     const chunks = [
       { order: 1, text: "a b c d", chinese: "整" },
       { order: 2, text: "a b", chinese: "前" },
@@ -152,6 +159,41 @@ describe("linearizeChunks — 层级累积型 chunks 的线性化", () => {
     ]
     const got = linearizeChunks(chunks, "a b c d")!
     expect(got.map((f) => f.text)).toEqual(["a b", "c d"])
+  })
+
+  it("整句候选被排除后，两段大短语胜过四段原子片段", () => {
+    const chunks = [
+      { order: 1, text: "What did Jenny do last Sunday ?", chinese: "整句" },
+      { order: 2, text: "What did", chinese: "什么" },
+      { order: 3, text: "Jenny", chinese: "珍妮" },
+      { order: 4, text: "do", chinese: "做" },
+      { order: 5, text: "last Sunday ?", chinese: "上周日" },
+      { order: 6, text: "What did Jenny", chinese: "珍妮做了什么" },
+      { order: 7, text: "Jenny do", chinese: "珍妮做" },
+      { order: 8, text: "do last Sunday ?", chinese: "上周日做" },
+    ]
+    const got = linearizeChunks(chunks, "What did Jenny do last Sunday?")!
+    expect(got.map((f) => f.text)).toEqual(["What did Jenny", "do last Sunday ?"])
+  })
+
+  it("纯虚词的候选不单独成段（`is` 被跳过而不是练一遍）", () => {
+    const chunks = [
+      { order: 1, text: "Li Wei", chinese: "李伟" },
+      { order: 2, text: "is", chinese: "是" },
+      { order: 3, text: "my friend", chinese: "我的朋友" },
+    ]
+    const got = linearizeChunks(chunks, "Li Wei is my friend")!
+    expect(got.map((f) => f.text)).toEqual(["Li Wei", "my friend"])
+    expect(got.map((f) => f.text)).not.toContain("is")
+  })
+
+  it("实词一个都不能漏 —— 有实词没被覆盖时返回 null", () => {
+    // 三段的中间夹一个没有任何候选覆盖的实词 `banana`
+    const chunks = [
+      { order: 1, text: "I eat", chinese: "我吃" },
+      { order: 2, text: "every day", chinese: "每天" },
+    ]
+    expect(linearizeChunks(chunks, "I eat a banana every day")).toBeNull()
   })
 
   it("同长度候选里 order 小者胜出", () => {
@@ -317,13 +359,17 @@ describe("fragmentsForSentence — Sentence 封装", () => {
     ])
   })
 
-  it("chunks 铺不满时返回 null（走整句听写）", () => {
+  it("chunks 铺不满时跳过虚词照样能拆（不再整句退化）", () => {
     const got = fragmentsForSentence({
       ...base,
       english: GAP_SENTENCE,
       chunks: CUMULATIVE_GAP,
     })
-    expect(got).toBeNull()
+    expect(got).not.toBeNull()
+    expect(got!.map((f) => f.text)).toEqual([
+      "Our relationships with others",
+      "the single most important factor in our well-being",
+    ])
   })
 })
 
@@ -389,6 +435,19 @@ describe("mergedFragmentGroups — 相邻 3 段合并档", () => {
     expect(input).toEqual(snapshot)
   })
 
+  it("带下标的片段遇到断口（中间跳了词）另起一组，不拼出原句里没有的文本", () => {
+    const withPos = [
+      { text: "I get up", meaning: "我起床", component: "chunk", start: 0, end: 3 },
+      // 3→4 之间跳过了 `early`
+      { text: "at six", meaning: "六点", component: "chunk", start: 4, end: 6 },
+      { text: "in the morning", meaning: "早上", component: "chunk", start: 6, end: 9 },
+      { text: "every day", meaning: "每天", component: "chunk", start: 9, end: 11 },
+    ]
+    const got = mergedFragmentGroups(withPos)!
+    // 3→5 之间跳过了 `early`，所以「I get up」单独成组，后面三段落一组
+    expect(got.map((g) => g.text)).toEqual(["I get up", "at six in the morning every day"])
+  })
+
   it("与 linearizeChunks 串起来：4 段线性化结果能生成合并档", () => {
     const linear = linearizeChunks(
       [
@@ -440,10 +499,9 @@ describe("整段都是预设只读槽的片段会被剔除", () => {
     ],
   } as never
 
-  it("人名预设开着：人名片段被剔除", () => {
+  it("人名预设开着：只剩「my friend」一段可用 → 退化整句听写（返回 null）", () => {
     const frags = fragmentsForSentence(sentence, { namePreset: true })
-    expect(frags).not.toBeNull()
-    expect(frags!.map((f) => f.text)).not.toContain("Li Wei")
+    expect(frags).toBeNull()
   })
 
   it("人名预设关掉：人名要自己敲，片段保留", () => {

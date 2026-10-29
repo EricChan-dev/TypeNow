@@ -2,21 +2,31 @@
  * 拆句重组（fragment practice）的数据层 —— 把库里 `sentences.chunks` 裁成
  * 一串「可以按顺序逐段听写」的片段。
  *
- * 为什么不直接按数组顺序取片段：只有**线性互斥**的分段（数组里每一项都是
- * 句子的一截，按数组顺序拼起来正好等于原句）才吃得上数组顺序。
+ * ## 产品规则（2026-11 定稿）
  *
- * 我们的 `chunks` 是**层级累积**型：数组里同时含短片段、由短片段组合出的
- * 长片段、甚至整句本身，还常常不按顺序。实测 6000 条带 chunks 的句子：
- * **0%** 能按数组顺序拼回原句。照抄会让用户把整句听写七八遍
+ * 去掉衔接词、虚词，只留要练的主要短语（主谓宾这种）。所以片段之间**允许留空**
+ * —— 被跳过的是 `is`、`do you`、`or` 这类用户敲起来没意义的词，它们不单独成段。
+ *
+ * ## 为什么不能直接按数组顺序取片段
+ *
+ * 只有**线性互斥**的分段（数组里每一项都是句子的一截，按数组顺序拼起来正好等于
+ * 原句）才吃得上数组顺序。我们的 `chunks` 是**层级累积**型：数组里同时含短片段、
+ * 由短片段组合出的长片段、甚至整句本身，还常常不按顺序。实测 6000 条带 chunks
+ * 的句子：**0%** 能按数组顺序拼回原句。照抄会让用户把整句听写七八遍
  * （样例：`Our relationships / with others / Our relationships with others /
  * the single most important factor / … / <整句>`）。
  *
- * 所以这里做一次「线性化」：把 chunks 当作**候选片段集合**，在原句词序列上
- * 用动态规划求一个**不重叠、恰好铺满、片段数最多**的组合。实测 6000 条：
- * 数组顺序贪心能线性化出 ≥2 段的占 52.8%，本 DP 实现占 **83.7%**。
- * 铺不满的（数据本身有缺口，如 `Do you remember Daddy's number?` 只标了
- * 宾语 `Daddy's number?`）返回 null，该句退化成整句听写 ——
- * 没有有效片段就跳过拆句重组。
+ * ## 算法
+ *
+ * 把 chunks 当作**候选片段集合**，在原句词序列上跑一个允许跳词的加权 DP
+ * （细节见 `linearizeChunks` 的注释）：
+ * - 跳过虚词几乎免费 → 实现「去掉衔接词」；
+ * - 跳过实词几乎不可能 → 实词一个不漏；
+ * - 每多一段付费 → 少拆，用户少过几关；
+ * - 纯虚词片段额外付费 → `[is]` 不单独成段。
+ *
+ * 改版前要求「恰好铺满」，实测 16.3% 的句子因为数据里漏标一两个虚词就整句退化；
+ * 改版后这些句子照样能拆，同时纯虚词片段占比从 13.5% 降到接近 0。
  *
  * 纯净模块：无 React、无 DOM、无 DB，可直接单测。
  */
@@ -40,6 +50,10 @@ export interface PracticeFragment {
    * 硬编码 `'chunk'`：不读数据里的成分字段，成分名一律取这个常量。
    */
   component: string
+  /** 在原句词序列里的起点下标（0 基，闭区间）。只有 `linearizeChunks` 会填。 */
+  start?: number
+  /** 终点下标（开区间）。`start`/`end` 用来判断两个片段在原句里是否相邻。 */
+  end?: number
 }
 
 /** 纯数字/标点片段（如日期、编号）不构成可练内容，直接剔除。 */
@@ -160,19 +174,61 @@ function finalizeFragments(
   return byNumber.length > 0 ? byNumber : fragments
 }
 
+/** 多一个片段就多过一关：片段数本身要付费，别把一句话拆得太碎。 */
+const FRAGMENT_COST = 3
+/** 跳过虚词的代价（几乎免费）—— 「去掉衔接词」就是靠这一项实现的。 */
+const SKIP_FUNCTION_COST = 1
+/** 跳过实词的代价：高到 DP 只在实在没候选覆盖时才跳过。 */
+const SKIP_CONTENT_COST = 1000
+/** 整段都是虚词的片段额外付费：这种片段用户敲起来没有意义。 */
+const PURE_FUNCTION_FRAGMENT_COST = 5
+/** 超过这个长度的片段开始按词加价，避免又把整句粘成一大坨。 */
+const LONG_FRAGMENT_TOKENS = 8
+const LONG_FRAGMENT_COST_PER_TOKEN = 0.5
+/** 片段至少盖住原句这么多词，否则不值得拆（直接整句听写更干脆）。 */
+const MIN_COVERAGE = 0.4
+
 /**
- * 把 chunks 线性化成可逐段听写的片段数组。
+ * 一个候选片段单独作为一关的代价。
+ *
+ * 三项：基础关卡成本、纯虚词惩罚、过长惩罚。实词多少**不**直接加分 ——
+ * 否则 DP 会偏好「一大坨」，那是我们要避免的方向。
+ */
+function fragmentCost(segTokens: string[]): number {
+  const content = segTokens.filter((t) => !FRAGMENT_STOP_WORDS.has(t)).length
+  const pure = content === 0 ? PURE_FUNCTION_FRAGMENT_COST : 0
+  const long =
+    segTokens.length > LONG_FRAGMENT_TOKENS
+      ? (segTokens.length - LONG_FRAGMENT_TOKENS) * LONG_FRAGMENT_COST_PER_TOKEN
+      : 0
+  return FRAGMENT_COST + pure + long
+}
+
+/**
+ * 把 chunks 拆成可逐段听写的片段数组。
+ *
+ * ## 2026-11 改版：从「铺满式切分」改成「留空式挑重点」
+ *
+ * 旧实现要求片段**恰好铺满整句**（一个词都不能漏），于是大量句子（实测 16.3%）
+ * 因为数据里某一两个虚词没有片段覆盖而整句退化成整句听写；而能铺满的那些，
+ * 又是把层级累积的 chunks 拆到原子层，出来一堆 `[is]` `[do you]` `[or]`
+ * 这种纯虚词片段（实测占 13.5%）。
+ *
+ * 现在的规则是产品口径：**去掉衔接词、虚词，只留要练的主要短语**。
+ * 用一个允许「跳词」的加权 DP：
+ * - 跳过虚词几乎免费（`SKIP_FUNCTION_COST`）—— 这正是「去掉衔接词」；
+ * - 跳过实词几乎不可能（`SKIP_CONTENT_COST`）—— 实词一个都不能丢；
+ * - 每多一个片段付 `FRAGMENT_COST` —— 少拆，用户少过几关；
+ * - 纯虚词片段额外付费 —— `[is]`、`[do you]` 不单独成段。
+ *
+ * 名字（人名/地名）不靠这里剔除：它们在片段里是**预设只读槽**，用户不用敲，
+ * 留着反而保留了完整语境。整段都是名字的片段由 `fragmentsForSentence` 剔掉。
  *
  * @param chunks  `sentences.chunks`（数组或 JSON 字符串）
- * @param sentence 原句（`sentences.english`），铺满比对的目标
+ * @param sentence 原句（`sentences.english`），候选片段的比对目标
  * @param personNameTokens 人名 token 集（没有 NER 时传空集）
- * @returns 至少 2 个片段且恰好铺满原句时返回片段数组；否则返回 null
- *          （该句不做拆句重组，直接整句听写）
- *
- * 边界：
- * - 解不出候选 / 原句为空 / 铺不满 → null
- * - 只能铺出 **1** 段 → null。此时片段必然铺满原句、等于整句，
- *   与「单片段去非词字符后等于原句」的整句跳过判据等价。
+ * @returns 至少 2 段、实词全覆盖、覆盖率 ≥ `MIN_COVERAGE` 时返回片段数组；
+ *          否则返回 null（该句不做拆句重组，直接整句听写）
  */
 export function linearizeChunks(
   chunks: unknown,
@@ -184,6 +240,8 @@ export function linearizeChunks(
 
   const target = words(sentence)
   if (target.length === 0) return null
+  const n = target.length
+  const targetKey = target.join(" ")
 
  // 这里**按 order 升序**遍历，让同长度的候选里「序号更小者」优先 ——
   // 因为我们的数组是层级累积的，低 order 更接近原子片段。
@@ -193,52 +251,122 @@ export function linearizeChunks(
     .sort((a, b) => (a.c.order !== b.c.order ? a.c.order - b.c.order : a.index - b.index))
     .map((x) => x.c)
 
-  const segs = ordered.map((c) => words(c.text))
-  const n = target.length
+  interface Placement {
+    start: number
+    len: number
+    seg: number
+    cost: number
+  }
 
-  // best[pos] = 恰好覆盖 target[0..pos) 所需的最多片段数；-1 表示不可达
-  const best = new Array<number>(n + 1).fill(-1)
-  const from = new Array<{ pos: number; seg: number } | null>(n + 1).fill(null)
-  best[0] = 0
+  // 候选片段在原句上的所有落点（同一片段可能出现在句子的不同位置）
+  const byStart = new Map<number, Placement[]>()
+  ordered.forEach((c, seg) => {
+    const segTokens = words(c.text)
+    const len = segTokens.length
+    if (len === 0 || len > n) return
+    const key = segTokens.join(" ")
+    // 整句本身不算「片段」：它就是紧随其后的整句听写，拆句重组取它下面的层级
+    if (key === targetKey) return
+    const cost = fragmentCost(segTokens)
+    for (let start = 0; start + len <= n; start++) {
+      if (target.slice(start, start + len).join(" ") !== key) continue
+      const list = byStart.get(start)
+      const p: Placement = { start, len, seg, cost }
+      if (list) list.push(p)
+      else byStart.set(start, [p])
+    }
+  })
+
+  const INF = Number.POSITIVE_INFINITY
+  /**
+   * `dp[pos][k]` = 处理完 `target[0..pos)` 的最小总代价。
+   *
+   * `k` 是「已经放下的片段数」压缩成 0 / 1 / 2（2 表示 ≥2 段）。
+   *
+   * 为什么要带片段数：我们要求**至少 2 段**（1 段就等于整句听写，不算拆句），
+   * 但纯按代价最小化，最优解常常是「把开头的 `Do you` 丢掉、只留一个短语」，
+   * 拼出 1 段后被判 null，整句白白退化（实测 9.6% 的句子会这样丢）。
+   * 带上 k 就能在「至少 2 段」的约束下重新求最优。
+   */
+  const dp = Array.from({ length: n + 1 }, () => [INF, INF, INF])
+  const step: Array<Array<{ p: Placement | null; prevK: number } | null>> = Array.from(
+    { length: n + 1 },
+    () => [null, null, null],
+  )
+  dp[0][0] = 0
+
+  /** 放一个片段后片段数加一，封顶在 2（「≥2」）。 */
+  const bump = (k: number) => (k < 2 ? k + 1 : 2)
 
   for (let pos = 0; pos < n; pos++) {
-    if (best[pos] < 0) continue
-    for (let k = 0; k < ordered.length; k++) {
-      const seg = segs[k]
-      if (seg.length === 0) continue
-      const end = pos + seg.length
-      if (end > n) continue
-      if (target.slice(pos, end).join(" ") !== seg.join(" ")) continue
-      if (best[end] < best[pos] + 1) {
-        best[end] = best[pos] + 1
-        from[end] = { pos, seg: k }
+    for (let k = 0; k < 3; k++) {
+      const base = dp[pos][k]
+      if (base === INF) continue
+      // ① 跳过这个词（虚词几乎免费，实词几乎禁止）
+      const skip =
+        base + (FRAGMENT_STOP_WORDS.has(target[pos]) ? SKIP_FUNCTION_COST : SKIP_CONTENT_COST)
+      if (skip < dp[pos + 1][k]) {
+        dp[pos + 1][k] = skip
+        step[pos + 1][k] = { p: null, prevK: k }
+      }
+      // ② 在这里放一个候选片段
+      for (const p of byStart.get(pos) ?? []) {
+        const end = pos + p.len
+        const nextK = bump(k)
+        const cost = base + p.cost
+        if (cost < dp[end][nextK]) {
+          dp[end][nextK] = cost
+          step[end][nextK] = { p, prevK: k }
+        }
       }
     }
   }
 
-  if (best[n] < 0) return null
+  if (dp[n][2] === INF) return null
 
   const picked: PracticeFragment[] = []
   let cur = n
+  let k = 2
   while (cur > 0) {
-    const step = from[cur]
-    if (!step) return null
-    picked.unshift(ordered[step.seg])
-    cur = step.pos
+    const st = step[cur][k]
+    if (!st) return null
+    if (st.p) {
+      picked.unshift({ ...ordered[st.p.seg], start: st.p.start, end: cur })
+      cur = st.p.start
+    } else {
+      cur -= 1
+    }
+    k = st.prevK
   }
 
+  // 只剩一段就不叫「拆句」了：与整句练习重复，也没有分段的节奏
   if (picked.length <= 1) return null
+
+  // 实词必须全被覆盖 —— 少一个实词都是漏练
+  const covered = new Array<boolean>(n).fill(false)
+  for (const frag of picked) {
+    for (let i = frag.start ?? 0; i < (frag.end ?? 0); i++) covered[i] = true
+  }
+  const uncoveredContent = target.filter((t, i) => !covered[i] && !FRAGMENT_STOP_WORDS.has(t)).length
+  if (uncoveredContent > 0) return null
+  const coverage = covered.filter(Boolean).length / n
+  if (coverage < MIN_COVERAGE) return null
+
   return finalizeFragments(picked, personNameTokens)
 }
 
 /**
- * 「相邻 3 段合并档」：把线性化后的片段按**顺序**每 3 段拼成一组
- * （余数并入最后一组），作为单段练习与整句练习之间的过渡档。
+ * 「相邻 3 段合并档」：把线性化后的片段每 3 段拼成一组（余数并入最后一组），
+ * 作为单段练习与整句练习之间的过渡档。
  *
  * 练习阶梯：逐段听写全部通过 → 按合并档再听写一遍（更大的语块、更接近
  * 真实语流）→ 回整句。合并是纯计算（文本拼接），零 DB / 零 LLM。
  *
- * @returns 合并后的片段数组；片段数不足以组成**两**组（<4 段）时返回 null
+ * **只合并原句里相邻的片段**：改版后片段之间允许有被跳过的虚词（留空），
+ * 把 `[in the morning]` 和 `[I go to school]` 直接拼成一句会造出原句里
+ * 根本不存在的文本，听写和朗读都会对不上。遇到断口就另起一组。
+ *
+ * @returns 合并后的片段数组；凑不出**两**组时返回 null
  *          —— 只有一组时该组拼接恰好等于整句，会与紧随其后的整句练习重复。
  */
 export function mergedFragmentGroups(
@@ -247,18 +375,37 @@ export function mergedFragmentGroups(
 ): PracticeFragment[] | null {
   const n = fragments.length
   if (n < groupSize + 1) return null
-  const groups: Array<[string, string]> = []
-  for (let i = 0; i < n; i += groupSize) {
-    const slice = fragments.slice(i, i + groupSize)
-    groups.push([
-      slice.map((f) => f.text).join(" "),
-      slice
-        .map((f) => f.meaning.trim())
-        .filter(Boolean)
-        .join("；"),
-    ])
+
+  const groups: PracticeFragment[] = []
+  let buf: PracticeFragment[] = []
+  const flush = () => {
+    if (buf.length === 0) return
+    const text = buf.map((f) => f.text).join(" ")
+    const meaning = buf
+      .map((f) => f.meaning.trim())
+      .filter(Boolean)
+      .join("；")
+    const head = buf[0]
+    const tail = buf[buf.length - 1]
+    groups.push({ text, meaning, component: "chunk", start: head.start, end: tail.end })
+    buf = []
   }
-  return groups.map(([text, meaning]) => ({ text, meaning, component: "chunk" }))
+
+  for (let i = 0; i < n; i++) {
+    const cur = fragments[i]
+    const prev = buf[buf.length - 1]
+    // 相邻性：两个片段都有下标时要求首尾相接；缺下标（测试构造的数据）按相邻处理
+    const adjacent =
+      !prev ||
+      prev.end === undefined ||
+      cur.start === undefined ||
+      prev.end === cur.start
+    if (buf.length >= groupSize || !adjacent) flush()
+    buf.push(cur)
+  }
+  flush()
+
+  return groups.length >= 2 ? groups : null
 }
 
 /** `Sentence` 上的便捷封装：一次拿到候选片段（含人名 token 收集）。 */
