@@ -1280,6 +1280,24 @@ export function DictationPractice({
     }
     const el = inputsRef.current[first]
     if (!el) return
+    /*
+      触屏设备**不自动抢焦点**（2026-10-29，最小改动版）。
+
+      背景：平板接了物理键盘时，进页面这次程序化 `focus()` 会让系统把软键盘抬
+      起来，把句子区顶掉一半。前面试过换 inputmode、换隐藏输入框、改按键来源，
+      副作用都太大（空格语义变了、输入法上屏被吞），已全部回退。
+
+      这里只做一件事：**不抢焦点**。其余一行没动 ——
+        · 用户手指点格子照旧聚焦、照旧弹键盘、照旧能打；
+        · 键盘事件仍挂在输入框自己的 onKeyDown 上，空格/回车/退格语义完全不变；
+        · 桌面（细指针）保持原样，进页面就能直接打字。
+      代价只有一个：平板上要先点一下格子才开始打字。
+    */
+    const coarsePointerAtMount =
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(pointer: coarse)").matches
+    if (coarsePointerAtMount) return
     focusedKeyRef.current = key
     const active = document.activeElement
     const alreadyHere = active instanceof HTMLInputElement && active.classList.contains("word-input")
