@@ -198,7 +198,9 @@ export function AnimationPractice({
   /** 全屏的目标是「视频 + 控制条」这一整块，而不是只有画面 —— 句乐部全屏时
    *  控制条还在（静止 2.5 秒才淡出），只把 video 推进全屏就没有控制条了。 */
   const mainRef = useRef<HTMLDivElement | null>(null)
-  const inputRefs = useRef<Array<HTMLInputElement | null>>([])
+  /* 句乐部是「整句一个透明 input」接键盘输入，词槽只负责显示。
+   * 每词一个 input 在手机上每跳一格就重新弹一次键盘，画面会被顶掉。 */
+  const typeRef = useRef<HTMLInputElement | null>(null)
   const itemRefs = useRef<Array<HTMLElement | null>>([])
   /** 本句已经播了几遍。放 ref 而不是 state：它在 timeupdate（每 250ms 一次）
    *  里读写，用 state 会拿到旧值，导致复读次数算错。 */
@@ -246,6 +248,8 @@ export function AnimationPractice({
 
   /** 已练完（敲过）的句子下标集合 —— 句子列表里用来置灰。 */
   const [done, setDone] = useState<Set<number>>(new Set())
+  /* 手机上句子列表不占页面，收成抽屉：点右上角「句」才拉出来 */
+  const [panelOpen, setPanelOpen] = useState(false)
 
   /** 打字类模式先停在「准备好了吗？点我开始」——句乐部也这样开局：
    *  一进来就自动播、输入框已经在闪，用户还没反应过来。 */
@@ -334,10 +338,10 @@ export function AnimationPractice({
     setCursor(firstTypeable === -1 ? 0 : firstTypeable)
   }, [index, current, tokens])
 
-  // ─── 光标跟随：输入框永远是「当前该敲的那个」在聚焦 ─────────────────────
+  // ─── 光标跟随：那唯一的输入框始终聚焦，敲哪个词由 cursor 决定 ───────────
   useEffect(() => {
     if (phase !== "typing") return
-    const el = inputRefs.current[cursor]
+    const el = typeRef.current
     if (el && document.activeElement !== el) el.focus()
   }, [cursor, phase, index])
 
@@ -693,18 +697,29 @@ export function AnimationPractice({
     [tokens, solved, mistakes, finishSentence],
   )
 
-  const handleInputKeyDown = useCallback(
-    (at: number) => (e: React.KeyboardEvent<HTMLInputElement>) => {
+  const handleTypeKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLInputElement>) => {
       if (e.key === " " || e.key === "Enter") {
         e.preventDefault()
-        commitWord(at, e.currentTarget.value)
-      } else if (e.key === "Backspace" && e.currentTarget.value === "" && at > 0) {
-        // 空输入框上退格 = 回到上一个词继续改
-        e.preventDefault()
-        setCursor((c) => Math.max(0, c - 1))
+        commitWord(cursor, drafts[cursor] ?? "")
+        return
+      }
+      if (e.key === "Backspace" && !(drafts[cursor] ?? "")) {
+        // 当前词还是空的：退格回上一个能敲的词，清掉它接着改
+        const prev = tokens.reduce(
+          (found, t, i) => (i < cursor && t.typeable && !solved[i] ? i : found),
+          -1,
+        )
+        if (prev >= 0) {
+          e.preventDefault()
+          const next = [...drafts]
+          next[prev] = ""
+          setDrafts(next)
+          setCursor(prev)
+        }
       }
     },
-    [commitWord],
+    [cursor, drafts, tokens, solved, commitWord],
   )
 
   // ─── 点词：停下来查义 ───────────────────────────────────────────────────
@@ -853,6 +868,13 @@ export function AnimationPractice({
           <div className="anim-header-title">{title}</div>
         </div>
         <div className="anim-header-actions">
+          <button
+            className="anim-hbtn anim-panel-toggle"
+            title="句子列表"
+            onClick={() => setPanelOpen((v) => !v)}
+          >
+            ☰
+          </button>
           <button
             className="anim-hbtn"
             title="快捷键"
@@ -1116,28 +1138,20 @@ export function AnimationPractice({
                       {tokens.map((t, i) =>
                         t.typeable ? (
                           <span
-                            className={"word-input-wrapper" + (solved[i] ? " solved" : "")}
+                            className={
+                              "anim-slot" +
+                              (solved[i] ? " is-solved" : "") +
+                              (i === cursor && !solved[i] ? " is-active" : "")
+                            }
                             key={`${current?.id}-in${i}`}
+                            style={{ minWidth: wordWidth(t.text) }}
+                            onClick={() => {
+                              if (solved[i]) return
+                              setCursor(i)
+                              typeRef.current?.focus()
+                            }}
                           >
-                            <input
-                              ref={(el) => {
-                                inputRefs.current[i] = el
-                              }}
-                              className={"word-input" + (solved[i] ? " correct" : "")}
-                              value={drafts[i] ?? ""}
-                              style={{ width: wordWidth(t.text) }}
-                              readOnly={solved[i]}
-                              autoComplete="off"
-                              autoCapitalize="off"
-                              spellCheck={false}
-                              onChange={(e) => {
-                                if (solved[i]) return
-                                const next = [...drafts]
-                                next[i] = e.target.value
-                                setDrafts(next)
-                              }}
-                              onKeyDown={handleInputKeyDown(i)}
-                            />
+                            {drafts[i] ?? ""}
                           </span>
                         ) : (
                           // 标点不要求输入，但要在句子里占位 —— 否则「敲出来的句子」
@@ -1147,6 +1161,25 @@ export function AnimationPractice({
                           </span>
                         ),
                       )}
+                      {/* 整句就这一个输入框，肉眼看不见但一直聚焦；手机上不会
+                          因为「每跳一格换一个 input」而反复弹键盘把画面顶走。 */}
+                      <input
+                        ref={typeRef}
+                        className="anim-type-input"
+                        value={drafts[cursor] ?? ""}
+                        autoComplete="off"
+                        autoCapitalize="off"
+                        autoCorrect="off"
+                        spellCheck={false}
+                        aria-label="输入单词"
+                        onChange={(e) => {
+                          if (solved[cursor]) return
+                          const next = [...drafts]
+                          next[cursor] = e.target.value
+                          setDrafts(next)
+                        }}
+                        onKeyDown={handleTypeKeyDown}
+                      />
                     </div>
                     {phase === "finished" && (
                       <div className="anim-drill-hint">
@@ -1446,7 +1479,7 @@ export function AnimationPractice({
         </div>
 
         {/* 右栏：句子列表 */}
-        <aside className="anim-panel">
+        <aside className={"anim-panel" + (panelOpen ? " is-open" : "")}>
           <div className="anim-panel-head">
             <span className="anim-panel-title">句子列表</span>
             <div className="anim-panel-actions">

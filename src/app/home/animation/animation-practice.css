@@ -1524,3 +1524,84 @@ html[data-site-theme="dark"] .practice-shell .anim-tick {
     padding: 10px 12px;
   }
 }
+
+/* ─── 词槽（单输入框方案：槽位只显示，键盘输入走一个隐藏 input）─────────── */
+.practice-shell .anim-drill-slots {
+  position: relative;
+}
+
+.practice-shell .anim-slot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 34px;
+  padding: 0 4px 2px;
+  border-bottom: 2px solid #cbd5e1;
+  font-size: 20px;
+  line-height: 1.25;
+  color: #4f46e5;
+  white-space: pre;
+  cursor: text;
+  transition: border-color 0.12s ease, background 0.12s ease;
+}
+
+.practice-shell .anim-slot.is-active {
+  border-bottom-color: #6366f1;
+  background: rgba(99, 102, 241, 0.08);
+}
+
+.practice-shell .anim-slot.is-solved {
+  border-bottom-color: #86efac;
+  color: #16a34a;
+}
+
+/* 肉眼看不见，但一直聚焦 —— 手机上它是唯一的软键盘入口 */
+.practice-shell .anim-type-input {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* 跟读「按住说话」：手指按住时不要让浏览器去做选中/滚动 */
+.practice-shell .anim-mic {
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* ─── 手机：句子列表收成抽屉 ──────────────────────────────────────────────
+   1023px 以下原来是把列表整块堆在练习区下面（占 42vh），画幅和练习区被压得
+   很矮。句乐部移动端是点按钮才拉出来的抽屉。 */
+.practice-shell .anim-panel-toggle {
+  display: none;
+}
+
+@media (max-width: 1023px) {
+  .practice-shell .anim-panel-toggle {
+    display: inline-flex;
+  }
+
+  .practice-shell .anim-panel {
+    display: none;
+    position: fixed;
+    inset: 56px 0 0 0;
+    z-index: 205;
+    width: auto;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    border-radius: 0;
+    box-shadow: -12px 0 40px rgba(15, 23, 42, 0.18);
+  }
+
+  .practice-shell .anim-panel.is-open {
+    display: block;
+  }
+}
