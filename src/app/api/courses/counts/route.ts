@@ -5,7 +5,7 @@ import { aliveCourse } from "@/lib/soft-delete"
 import { eq, and, sql } from "drizzle-orm"
 import { COURSE_CATEGORIES } from "@/types/course"
 import { buildStoreFacets, type StoreFacets } from "@/lib/store-facets"
-import { courseSearchCondition } from "@/lib/course-query"
+import { courseSearchCondition, textCourseOnly } from "@/lib/course-query"
 
 /**
  * 课程广场的筛选面：总课程数 + 每个分类 / 子分类的课程数。
@@ -51,7 +51,8 @@ export async function GET(request: Request) {
     }
 
     // 与列表接口同一条搜索条件（同一函数产出，不重复实现转义）
-    const conditions = [eq(courses.isPublished, 1), aliveCourse]
+    // 视频课不进普通货架，计数必须同步排除，否则「标签写 2、点进去 0」
+    const conditions = [eq(courses.isPublished, 1), aliveCourse, textCourseOnly()]
     const searchCondition = courseSearchCondition(search)
     if (searchCondition) conditions.push(searchCondition)
 

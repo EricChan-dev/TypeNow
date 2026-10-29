@@ -8,7 +8,7 @@ import type { SortMode } from "@/types/course"
 import { gradesOfStage, isUngradedStage } from "@/lib/textbook-taxonomy"
 // 搜索条件与 /api/courses/counts 共用唯一实现 —— 两边必须逐字一致，
 // 否则标签上的数字会和点进去看到的列表对不上（见 lib/course-query.ts）。
-import { courseSearchCondition } from "@/lib/course-query"
+import { courseSearchCondition, textCourseOnly } from "@/lib/course-query"
 
 /** 把查询串转成整数；解析失败或非有限值一律回退默认，避免 NaN 进 SQL。 */
 function toInt(raw: string | null, fallback: number): number {
@@ -37,7 +37,8 @@ export async function GET(request: Request) {
     const textbookVersion = searchParams.get("textbookVersion")
 
     // 软删除的课程对学习者不可见（见 lib/soft-delete）
-    const conditions = [eq(courses.isPublished, 1), aliveCourse]
+    // 视频课只从 /home/animation 进，不进普通货架（见 lib/course-query 的 textCourseOnly）
+    const conditions = [eq(courses.isPublished, 1), aliveCourse, textCourseOnly()]
     if (categoryKey && categoryKey !== "all") conditions.push(eq(courses.categoryKey, categoryKey))
     if (subCategoryKey) {
       conditions.push(eq(courses.subCategoryKey, subCategoryKey))

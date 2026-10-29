@@ -14,7 +14,7 @@
  */
 
 import { courses } from "@/lib/db/schema"
-import { like } from "drizzle-orm"
+import { like, ne } from "drizzle-orm"
 
 /**
  * 转义 LIKE 通配符。
@@ -37,4 +37,19 @@ export function courseSearchCondition(search: string | null | undefined) {
   const needle = search?.trim()
   if (!needle) return undefined
   return like(courses.title, `%${escapeLike(needle)}%`)
+}
+
+/**
+ * 视频课（动画跟练）不进普通课程货架。
+ *
+ * 判定依据是 `courses.content_type`，**不是分类** —— 见
+ * `src/app/home/animation/page.tsx` 顶部注释：分级阅读底下将来会同时有纯文本课
+ * 和动画课，按分类过滤会误伤。视频课的唯一入口是 `/home/animation`，
+ * 混进课程广场 / 我的课程 / 首页推荐，会出现「点进去是动画跟练页、
+ * 而不是普通练习页」的错位，也把课程数虚增了。
+ *
+ * 各处必须都带上它，口径才一致（列表、计数、我的课程、首页推荐）。
+ */
+export function textCourseOnly() {
+  return ne(courses.contentType, "video")
 }

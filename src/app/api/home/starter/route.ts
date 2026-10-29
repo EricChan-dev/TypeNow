@@ -4,6 +4,7 @@ import { db } from "@/lib/db"
 import { courses } from "@/lib/db/schema"
 import { aliveCourse } from "@/lib/soft-delete"
 import { and, desc, eq, sql } from "drizzle-orm"
+import { textCourseOnly } from "@/lib/course-query"
 import {
   pickStarterCourse,
   STARTER_CATEGORY,
@@ -55,7 +56,7 @@ async function fetchTier(extra: ReturnType<typeof eq>[]): Promise<StarterCourse[
       )`,
     })
     .from(courses)
-    .where(and(eq(courses.isPublished, 1), aliveCourse, ...extra))
+    .where(and(eq(courses.isPublished, 1), aliveCourse, textCourseOnly(), ...extra))
     // 与 /api/courses/list 的 most_used 同口径（desc(createdAt) 破平局），
     // 否则「学习人数最多」在多门课都为 0 时等于随机。
     .orderBy(desc(courses.learnerCount), desc(courses.createdAt))

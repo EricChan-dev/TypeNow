@@ -12,6 +12,7 @@ import { getSession } from "@/lib/auth/session"
 import { aliveCourse, aliveLesson, aliveSentence } from "@/lib/soft-delete"
 import { and, eq, gte, inArray, sql } from "drizzle-orm"
 import { buildStoreFacets } from "@/lib/store-facets"
+import { textCourseOnly } from "@/lib/course-query"
 import { COURSE_CATEGORIES } from "@/types/course"
 import { shanghaiDayStart, toShanghaiDateStr } from "@/lib/practice-stats"
 
@@ -144,7 +145,15 @@ export async function GET(request: Request) {
         .from(courses)
         // 刻意**不带** search 条件：全量行是 facets / summary 的口径基准，
         // 搜索在 JS 里按 title 过滤（courseSearchCondition 只是 title 的 LIKE）。
-        .where(and(inArray(courses.id, ids), eq(courses.isPublished, 1), aliveCourse)),
+        .where(
+          and(
+            inArray(courses.id, ids),
+            eq(courses.isPublished, 1),
+            aliveCourse,
+            // 视频课只从 /home/animation 进，不进「我的课程」货架
+            textCourseOnly(),
+          ),
+        ),
 
       // aliveLesson 不能省：软删除模块顶部写明「所有读这三张表的地方都必须带上
       // 对应的 aliveXxx 谓词」，否则已下架的课时会被算进「N 课」里
