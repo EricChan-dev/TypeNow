@@ -1480,3 +1480,47 @@ html[data-site-theme="dark"] .practice-shell .anim-tick {
 .practice-shell .anim-hint-label {
   margin-right: 6px;
 }
+
+/* ─── 手机窄屏（≤767px）─────────────────────────────────────────────────
+   桌面那一行控制条是「按钮 + 学习时长 + 连击 + 音量 + kbd 提示 + 计数器 +
+   倍速 + 字幕 + ⋯ + 全屏」，390px 宽根本放不下：上一版在手机上 kbd 提示会
+   直接压在「学习时长」上面（截图 /tmp/mob-c2e.png）。手机上也没有 ⌃; 这种键，
+   kbd 提示纯占地方；dock 头部的「提交 / 显示答案 / 播放声音」被挤成竖排
+   （「提 交」），也得一起修。 */
+@media (max-width: 767px) {
+  .practice-shell .anim-hints {
+    display: none;
+  }
+
+  .practice-shell .anim-ctrl-row {
+    flex-wrap: wrap;
+    height: auto;
+    row-gap: 6px;
+    padding: 6px;
+  }
+
+  .practice-shell .anim-ctrl-left {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+
+  .practice-shell .anim-drill-head {
+    flex-wrap: wrap;
+    row-gap: 6px;
+    margin-bottom: 6px;
+  }
+
+  .practice-shell .anim-drill-head .anim-cbtn,
+  .practice-shell .anim-drill-mode {
+    white-space: nowrap;
+  }
+
+  .practice-shell .anim-stat {
+    margin-left: 0;
+    padding: 0 4px;
+  }
+
+  .practice-shell .anim-drill {
+    padding: 10px 12px;
+  }
+}
