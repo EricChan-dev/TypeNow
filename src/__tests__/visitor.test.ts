@@ -14,6 +14,7 @@ import {
   isVisitorId,
   parseVisitorId,
   visitorCookieDomain,
+  needsHostOnlyCleanup,
 } from "@/lib/visitor"
 
 describe("visitor id 常量", () => {
@@ -138,5 +139,53 @@ describe("visitorCookieDomain", () => {
   it("空值返回 null（拿不到 host 时保持 host-only，不抛错）", () => {
     expect(visitorCookieDomain("")).toBeNull()
     expect(visitorCookieDomain("   ")).toBeNull()
+  })
+})
+
+/**
+ * 迁移期的删除判断 —— 这里错一步的后果比"没修"更糟。
+ *
+ * 背景：父域 cookie 只在**新建**时写。10-29 之前已经拿过 cookie 的人，浏览器里
+ * 存的是 host-only 那份，不重写的话这次修复对他们最长还要一年才生效。
+ * 所以现在每次进站都会把同名的值重写一遍（值不变，只是补上 Domain），
+ * 并在**子域**上顺手删掉旧的 host-only 那份。
+ *
+ * 关键在于「只在子域删」：
+ *   · www.typenow.cn 上，host-only 的 domain 是 www.typenow.cn，与父域
+ *     typenow.cn 是两个 key，两份能并存，必须删旧的；
+ *   · typenow.cn 上，host-only 的 domain 就是 typenow.cn，与 Domain=typenow.cn
+ *     是**同一个 key** —— 再"删一次 host-only"会把刚写好的那份删掉，
+ *     用户下次进来变成新访客。这个错误在报表上表现为"独立访客数暴涨"，
+ *     而且看起来像功能有效（终于每人不重复了），极难发现是删错了。
+ */
+describe("needsHostOnlyCleanup", () => {
+  it("apex 上绝不清理（会把刚写好的父域 cookie 删掉）", () => {
+    expect(needsHostOnlyCleanup("typenow.cn")).toBe(false)
+  })
+
+  it("子域上要清理（旧的 host-only 那份与父域并存，读哪份不确定）", () => {
+    expect(needsHostOnlyCleanup("www.typenow.cn")).toBe(true)
+    expect(needsHostOnlyCleanup("m.typenow.cn")).toBe(true)
+    expect(needsHostOnlyCleanup("WWW.TypeNow.CN")).toBe(true)
+  })
+
+  it("非本站域不清理（那些地方本来就不设 Domain，没有迁移问题）", () => {
+    expect(needsHostOnlyCleanup("localhost")).toBe(false)
+    expect(needsHostOnlyCleanup("127.0.0.1")).toBe(false)
+    expect(needsHostOnlyCleanup("evil.com")).toBe(false)
+    expect(needsHostOnlyCleanup("typenow.cn.evil.com")).toBe(false)
+  })
+
+  it("空值不清理（拿不到 host 时什么都不做最安全）", () => {
+    expect(needsHostOnlyCleanup("")).toBe(false)
+    expect(needsHostOnlyCleanup("   ")).toBe(false)
+  })
+
+  it("与 visitorCookieDomain 互补：要么写父域，要么两者都不做", () => {
+    // 不变量：会被清理的地方，一定也是要挂父域的地方。
+    // 若哪天有人改了其中一个，这条会先红
+    for (const h of ["typenow.cn", "www.typenow.cn", "m.typenow.cn", "localhost", "evil.com"]) {
+      if (needsHostOnlyCleanup(h)) expect(visitorCookieDomain(h)).toBe(SHARED_COOKIE_APEX)
+    }
   })
 })

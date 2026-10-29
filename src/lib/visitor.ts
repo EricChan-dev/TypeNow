@@ -95,3 +95,22 @@ export function visitorCookieDomain(hostname: string): string | null {
   if (host.endsWith(`.${SHARED_COOKIE_APEX}`)) return SHARED_COOKIE_APEX
   return null
 }
+
+/**
+ * 迁移时要不要顺手删掉旧的 host-only cookie —— **只在子域上删**。
+ *
+ * 这个区分不是洁癖，是因为在 apex 上删会把唯一一份也删掉：
+ *
+ *   · 在 `www.typenow.cn` 上，host-only 那份的 domain 是 `www.typenow.cn`，
+ *     与父域的 `typenow.cn` 是**两个 key**，两份能并存 —— 必须删掉旧的，
+ *     否则读哪一份取决于浏览器，等于没修。
+ *   · 在 `typenow.cn` 上，host-only 的 domain 就是 `typenow.cn`，与
+ *     `Domain=typenow.cn` 是**同一个 key**：带 Domain 的写入本身就会覆盖旧值，
+ *     再补一次"删除 host-only"（不带 Domain）反而会把刚写好的那份删掉，
+ *     用户下次进来就成了新访客 —— 比"一人两个 id"严重得多。
+ */
+export function needsHostOnlyCleanup(hostname: string): boolean {
+  const host = (hostname || "").trim().toLowerCase()
+  if (!host || host === SHARED_COOKIE_APEX) return false
+  return host.endsWith(`.${SHARED_COOKIE_APEX}`)
+}

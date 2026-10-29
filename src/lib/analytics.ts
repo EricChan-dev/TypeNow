@@ -3,6 +3,7 @@
 import {
   VISITOR_COOKIE,
   VISITOR_MAX_AGE_DAYS,
+  needsHostOnlyCleanup,
   newVisitorId,
   parseVisitorId,
   visitorCookieDomain,
@@ -35,6 +36,35 @@ function readCookie(name: string): string | null {
 }
 
 /**
+ * 把 visitor id 写进 cookie，并按需要清掉同名的 host-only 旧值。
+ *
+ * SameSite=Lax：从外部链接（含微信）跳进来时要能读到同一个 visitor。
+ * 不加 Secure：本地 http 调试也要能写上（生产是 https，加上会让 e2e 失效）。
+ *
+ * Domain 必须挂到父域：nginx 让 typenow.cn 与 www.typenow.cn 同时服务同一份
+ * 应用（server_name typenow.cn www.typenow.cn），而 host-only cookie 在这两个
+ * host 上是**两份**，同一个人来回跳两次就变成两个 visitor_id —— 独立访客数被
+ * 放大、转化率分母失真。2026-10-29 复盘时正是从这里查出「一人 19 个访客」。
+ * 非本站域（本机/内网）返回 null，保持 host-only，不在别人的域上撒 cookie。
+ *
+ * 顺序很要紧：**先写父域，再删子域的 host-only 那份**。反过来的话两次写之间
+ * 任何一次读取都可能读到旧值。删除只在子域上做，理由见
+ * lib/visitor 的 needsHostOnlyCleanup —— 在 apex 上删会把刚写的删掉。
+ */
+function writeVisitorCookie(value: string): void {
+  const maxAge = VISITOR_MAX_AGE_DAYS * 24 * 60 * 60
+  const hostname = window.location.hostname
+  const domain = visitorCookieDomain(hostname)
+  const domainAttr = domain ? `; Domain=${domain}` : ""
+  document.cookie = `${VISITOR_COOKIE}=${value}; path=/${domainAttr}; max-age=${maxAge}; SameSite=Lax`
+  if (needsHostOnlyCleanup(hostname)) {
+    // 同一路径、不带 Domain = 删掉 host-only 那一份。不删的话两处并存的
+    // 那份旧 cookie 会继续被读到，等于这次迁移对它没生效。
+    document.cookie = `${VISITOR_COOKIE}=; path=/; max-age=0; SameSite=Lax`
+  }
+}
+
+/**
  * 拿到（必要时创建）本浏览器的长期 visitor id。
  *
  * 为什么要有它、以及为什么不能用 sessionId 代替：见 lib/visitor.ts 文件头。
@@ -52,22 +82,16 @@ function getVisitorId(): string | null {
     const existing = parseVisitorId(readCookie(VISITOR_COOKIE))
     if (existing) {
       visitorId = existing
+      // 已存在值的也要**重写一次**，否则父域迁移只对"新访客"生效：
+      // 10-29 之前拿过 cookie 的人会一直带着 host-only 的那一份，
+      // 一人多 id 的问题对他们最多再持续一年。
+      // 值不变（还是同一个 visitor id），所以重写不会把老访客变成新访客。
+      writeVisitorCookie(existing)
       return visitorId
     }
 
     const created = newVisitorId()
-    const maxAge = VISITOR_MAX_AGE_DAYS * 24 * 60 * 60
-    // SameSite=Lax：从外部链接（含微信）跳进来时要能读到同一个 visitor
-    // 不加 Secure：本地 http 调试也要能写上（生产是 https，加上会让 e2e 失效）
-    //
-    // Domain 必须挂到父域：nginx 让 typenow.cn 与 www.typenow.cn 同时服务同一份
-    // 应用（server_name typenow.cn www.typenow.cn），而 host-only cookie 在这两个
-    // host 上是**两份**，同一个人来回跳两次就变成两个 visitor_id —— 独立访客数被
-    // 放大、转化率分母失真。2026-10-29 复盘时正是从这里查出「一人 19 个访客」。
-    // 非本站域（本机/内网）返回 null，保持 host-only，不在别人的域上撒 cookie。
-    const domain = visitorCookieDomain(window.location.hostname)
-    const domainAttr = domain ? `; Domain=${domain}` : ""
-    document.cookie = `${VISITOR_COOKIE}=${created}; path=/${domainAttr}; max-age=${maxAge}; SameSite=Lax`
+    writeVisitorCookie(created)
     // 只有确认写得进去才认这个值；写不进去下次再试，而不是让内存与 cookie 长期不一致
     visitorId = parseVisitorId(readCookie(VISITOR_COOKIE))
     return visitorId
