@@ -131,11 +131,13 @@ const KEYS: Array<[string, string]> = [
 ]
 
 const DEFAULT_SUBS: SubtitleFlags = {
+  // 句乐部观看模式默认全开（音标 / 词性 / 释义都在）。磨语感时这些就是主要信息，
+  // 藏起来等于只剩一行英文字幕。用户手动关掉的开关仍走 localStorage。
   en: true,
   zh: true,
-  phonetic: false,
-  pos: false,
-  definition: false,
+  phonetic: true,
+  pos: true,
+  definition: true,
 }
 
 function fmtTime(ms: number): string {
@@ -244,6 +246,14 @@ export function AnimationPractice({
 
   /** 已练完（敲过）的句子下标集合 —— 句子列表里用来置灰。 */
   const [done, setDone] = useState<Set<number>>(new Set())
+
+  /** 打字类模式先停在「准备好了吗？点我开始」——句乐部也这样开局：
+   *  一进来就自动播、输入框已经在闪，用户还没反应过来。 */
+  const [started, setStarted] = useState(false)
+  /** 底部「学习时长」；只在开始后计时，暂停也算在用。 */
+  const [elapsedMs, setElapsedMs] = useState(0)
+  /** 底部「连击积分」：连续几句零失误。 */
+  const [combo, setCombo] = useState(0)
 
   /** 跟读模式的录音机状态：待录 → 录中 → 评分中。 */
   const [recState, setRecState] = useState<"idle" | "recording" | "working">("idle")
@@ -601,11 +611,20 @@ export function AnimationPractice({
   }, [index])
 
   // ─── 逐词输入 ───────────────────────────────────────────────────────────
+  // 学习时长：开始后才走，离开页面自然停（这个页面的时长只用于当场显示）。
+  useEffect(() => {
+    if (!started) return
+    const timer = window.setInterval(() => setElapsedMs((v) => v + 1000), 1000)
+    return () => window.clearInterval(timer)
+  }, [started])
+
   const finishSentence = useCallback(
     (mistakeCount: number) => {
       const tone = mistakeCount === 0 ? "perfect" : mistakeCount <= 2 ? "good" : "keep"
       const text = mistakeCount === 0 ? "Perfect" : mistakeCount <= 2 ? "Good" : "Keep trying"
       setResult({ text, tone })
+      // 连击积分：零失误才累加，敲错就清零（和句乐部那句「连击积分」一致）。
+      setCombo((c) => (mistakeCount === 0 ? c + 1 : 0))
       setPhase("typing")
       setDone((prev) => new Set(prev).add(index))
       // 敲完后自动播下一句。留 800ms 让人看见结果 —— 和文本课练习页的
@@ -908,7 +927,7 @@ export function AnimationPractice({
 
               {/* 字幕层：五个开关各自独立，点词弹卡。
                   整层不吃指针事件，只有词本身吃 —— 否则点空白处点不到视频。 */}
-              {current && anySub && (
+              {current && anySub && isShadow && (
                 <div className="anim-caption" onClick={(e) => e.stopPropagation()}>
                   {subs.en && (
                     <div className="anim-caption-line anim-caption-en">
@@ -983,9 +1002,39 @@ export function AnimationPractice({
             )}
           </div>
 
-          {/* 练习区：按句乐部的顺序放在**画幅下方、进度条上方** ——
-              画面 → 提示/输入 → 分段进度条。观看模式没有练习区，整块省掉。 */}
-          {!isWatch && (
+          {/* 观看模式：逐词字幕带（对齐句乐部 watching 的 subtitle-dock）——
+              一个词一列：音标 / 词 / 中文释义 / 词性，整句中文另起一行。
+              和练习区同一位置：画幅下方、进度条上方。 */}
+          {isWatch ? (
+            current && anySub ? (
+              <div className="anim-dock">
+                <div className="anim-dock-words">
+                  {tokens.map((t, i) => {
+                    const word = t.word
+                    const punct = PUNCT_ONLY.test(t.text)
+                    return (
+                      <span
+                        key={`${current.id}-d${i}`}
+                        className={"anim-dock-word" + (punct ? " is-punct" : "")}
+                      >
+                        <span className="anim-dock-ph">
+                          {subs.phonetic && word ? phoneticText(word.phonetic) : ""}
+                        </span>
+                        <span className="anim-dock-en">{t.text}</span>
+                        <span className="anim-dock-gloss">
+                          {subs.definition && word ? word.chinese ?? "" : ""}
+                        </span>
+                        <span className="anim-dock-pos">
+                          {subs.pos && word ? word.pos ?? "" : ""}
+                        </span>
+                      </span>
+                    )
+                  })}
+                </div>
+                {subs.zh && <div className="anim-dock-zh">{current.chinese}</div>}
+              </div>
+            ) : null
+          ) : (
             <div className="anim-drill">
               <div className="anim-drill-head">
                 <span className="anim-drill-index">
@@ -1012,7 +1061,22 @@ export function AnimationPractice({
               </div>
 
               {typingMode ? (
-                phase === "typing" || phase === "finished" ? (
+                !started ? (
+                  /* 句乐部的开局：先一句「准备好了吗？点我开始」，点了才开播。
+                     没有这一步，一进来视频已经在响、输入框已经在闪，很突然。 */
+                  <div className="anim-drill-start">
+                    <button
+                      className="anim-start-btn"
+                      onClick={() => {
+                        setStarted(true)
+                        startPlayback()
+                      }}
+                    >
+                      准备好了吗？ 点我开始
+                      <span className="anim-start-sub">按空格键 / 回车键开始游戏</span>
+                    </button>
+                  </div>
+                ) : phase === "typing" || phase === "finished" ? (
                   <>
                     {/* 中译英给中文提示；听写一个字都不给 */}
                     {mode === "c2e" && <div className="anim-drill-prompt">{current?.chinese}</div>}
@@ -1147,13 +1211,17 @@ export function AnimationPractice({
 
             <div className="anim-ctrl-row">
               <div className="anim-ctrl-left">
-                <button
-                  className="anim-cbtn anim-cbtn-play"
-                  onClick={togglePlay}
-                  title="播放 / 暂停（空格）"
-                >
-                  {playing ? "⏸" : "▶"}
-                </button>
+                {/* 句乐部听写/中译英的控制条上没有播放键 —— 这几步由「听 → 敲 →
+                    下一句」自动推进，留个播放键只会让人误以为要手动点。 */}
+                {!typingMode && (
+                  <button
+                    className="anim-cbtn anim-cbtn-play"
+                    onClick={togglePlay}
+                    title="播放 / 暂停（空格）"
+                  >
+                    {playing ? "⏸" : "▶"}
+                  </button>
+                )}
                 <button
                   className="anim-cbtn"
                   onClick={() => seekToSentence(Math.max(0, index - 1))}
@@ -1171,6 +1239,18 @@ export function AnimationPractice({
                 <button className="anim-cbtn" onClick={replaySentence} title="重播本句（R）">
                   ↻
                 </button>
+
+                {typingMode && (
+                  <>
+                    <span className="anim-stat">
+                      <span className="anim-stat-label">学习时长</span>
+                      <span className="anim-stat-value">{fmtTime(elapsedMs)}</span>
+                    </span>
+                    <span className="anim-stat anim-stat-combo" title="连击积分：连对几句">
+                      {combo}
+                    </span>
+                  </>
+                )}
 
                 <div className="anim-volwrap">
                   <button

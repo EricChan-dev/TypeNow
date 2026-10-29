@@ -1301,3 +1301,151 @@ html[data-site-theme="dark"] .practice-shell .anim-tick {
   border-radius: 6px;
   padding: 6px 10px;
 }
+
+/* ─── 观看模式：逐词字幕带（对齐句乐部 watching 的 subtitle-dock） ─────────
+   句乐部的字幕不是一行英文，而是「一个词一列」：音标在上、词居中、中文释义、
+   词性，整句中文压在最后一行。这样磨语感时能顺带认音标和词性。
+   底色取深色贴画面，与 .anim-material 的黑底连成一块。 */
+
+.practice-shell .anim-dock {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin-top: 6px;
+  padding: 10px 16px 8px;
+  border-radius: 10px;
+  background: #0b0b0f;
+  color: #fff;
+}
+
+.practice-shell .anim-dock-words {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px 10px;
+  max-width: 100%;
+}
+
+.practice-shell .anim-dock-word {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+}
+
+/* 音标行恒定占位（没有音标也留 14px），否则有音标和没音标的词会上下错位 */
+.practice-shell .anim-dock-ph {
+  min-height: 14px;
+  font-size: 11px;
+  line-height: 14px;
+  letter-spacing: 0.06em;
+  color: rgba(255, 255, 255, 0.55);
+  white-space: nowrap;
+}
+
+.practice-shell .anim-dock-en {
+  font-size: 22px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: #fff;
+}
+
+.practice-shell .anim-dock-word.is-punct .anim-dock-en {
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.practice-shell .anim-dock-gloss {
+  min-height: 0;
+  margin-top: 2px;
+  max-width: 5.5em;
+  font-size: 11px;
+  line-height: 1.35;
+  text-align: center;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.practice-shell .anim-dock-pos {
+  margin-top: 2px;
+  font-size: 10px;
+  color: rgba(255, 255, 255, 0.5);
+  white-space: nowrap;
+}
+
+.practice-shell .anim-dock-zh {
+  width: 100%;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  text-align: center;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+@media (max-width: 900px) {
+  .practice-shell .anim-dock-en {
+    font-size: 18px;
+  }
+}
+
+/* ─── 打字类模式（听写 / 中译英）：开局按钮 + 底部统计 ─────────────────── */
+
+.practice-shell .anim-drill-start {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px 0 10px;
+}
+
+.practice-shell .anim-start-btn {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 12px 26px;
+  border: 0;
+  border-radius: 12px;
+  background: #1f2937;
+  color: #fff;
+  font-size: 17px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.12s ease, background 0.12s ease;
+}
+
+.practice-shell .anim-start-btn:hover {
+  background: #111827;
+  transform: translateY(-1px);
+}
+
+.practice-shell .anim-start-sub {
+  font-size: 12px;
+  font-weight: 400;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.practice-shell .anim-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 8px;
+  padding: 0 8px;
+  font-size: 12px;
+  color: #64748b;
+  white-space: nowrap;
+}
+
+.practice-shell .anim-stat-value {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: #334155;
+}
+
+.practice-shell .anim-stat-combo {
+  font-size: 14px;
+  font-weight: 700;
+  color: #b45309;
+  font-variant-numeric: tabular-nums;
+}
