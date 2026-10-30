@@ -13,6 +13,7 @@
 import crypto from "node:crypto"
 import { readFileSync } from "node:fs"
 import { spawnSync } from "node:child_process"
+import https from "node:https"
 import { join } from "node:path"
 
 // ─── 环境 ─────────────────────────────────────────────────────────────────────
@@ -65,21 +66,83 @@ const OSS_HOST = `${OSS_BUCKET}.oss-${OSS_REGION}.aliyuncs.com`
  * 是 10 秒，抖一下就到）。这类失败会伪装成「上传/转写失败」，重试一次就好，
  * 所以除签名错误（4xx）之外一律重试。签名是成功后才处理的，重试不会重复扣费。
  */
-async function retry<T>(label: string, fn: () => Promise<T>, attempts = 4): Promise<T> {
+/**
+ * undici 抛的所有网络错误 message 都只有一句 `fetch failed`，真正的原因
+ * （ENOTFOUND / UND_ERR_CONNECT_TIMEOUT / ECONNRESET / UND_ERR_HEADERS_TIMEOUT）
+ * 藏在 `e.cause` 里。不打出来就永远分不清是 DNS、超时还是被服务端掐断，
+ * 这一整轮批量导入的排查就是被这句空话拖慢的。
+ */
+function errorDetail(e: unknown): string {
+  const base = e instanceof Error ? e.message : String(e)
+  const seen = new Set<unknown>()
+  const parts = [base]
+  let cur: unknown = (e as { cause?: unknown })?.cause
+  while (cur && !seen.has(cur) && parts.length < 4) {
+    seen.add(cur)
+    const c = cur as { message?: string; code?: string }
+    const bit = [c.code, c.message].filter(Boolean).join(" ")
+    if (bit) parts.push(bit)
+    cur = (cur as { cause?: unknown })?.cause
+  }
+  return parts.join(" ← ")
+}
+
+async function retry<T>(label: string, fn: () => Promise<T>, attempts = 6): Promise<T> {
   let last: unknown
   for (let i = 1; i <= attempts; i++) {
     try {
       return await fn()
     } catch (e) {
       last = e
-      const msg = e instanceof Error ? e.message : String(e)
+      const msg = errorDetail(e)
       // 4xx 是参数/权限问题，重试无用，直接抛。
       if (/失败 (4\d\d)/.test(msg)) throw e
       console.warn(`  ⚠️ ${label} 第 ${i}/${attempts} 次失败：${msg}`)
-      if (i < attempts) await new Promise((r) => setTimeout(r, 1500 * i))
+      // 大文件上传失败多半是连接被掐，退避久一点再试，别一秒一次撞墙。
+      if (i < attempts) await new Promise((r) => setTimeout(r, 3000 * i))
     }
   }
   throw last
+}
+
+/**
+ * 一个自己控超时的 HTTPS 请求，返回 { status, text }。
+ *
+ * 为什么不用 `fetch`（undici）：undici 的 **connect timeout 写死 10 秒**，
+ * 只能通过自定义 Agent/dispatcher 改，而 Next 运行时里没有可用的 undici 包。
+ * 实测本机到阿里云杭州 TLS 握手在 0.2s–14s 之间大幅抖动（`curl` 平均 1–2s，
+ * 但明显有长尾），10 秒的上限意味着**正常链路也会被误判成失败** —— 这一轮
+ * 批量导入里几十次 `fetch failed` 全是 `UND_ERR_CONNECT_TIMEOUT`，重试 6 次
+ * 也照样挂，就是卡在这个写死的 10 秒上。
+ *
+ * 换 node:https 后超时由我们自己定（默认 120 秒，上传给 10 分钟），
+ * 而且连接错误能拿到真正的 code（ECONNRESET / ETIMEDOUT / ENOTFOUND），
+ * 不再只有一句 `fetch failed`。
+ */
+function httpsText(
+  url: string,
+  options: {
+    method?: string
+    headers?: Record<string, string>
+    body?: string | Buffer
+    /** 整个请求（含建连）的上限，毫秒 */
+    timeoutMs?: number
+  } = {},
+): Promise<{ status: number; text: string }> {
+  const { method = "GET", headers = {}, body, timeoutMs = 120_000 } = options
+  return new Promise((resolve, reject) => {
+    const req = https.request(url, { method, headers, timeout: timeoutMs }, (res) => {
+      const chunks: Buffer[] = []
+      res.on("data", (c: Buffer) => chunks.push(c))
+      res.on("end", () => resolve({ status: res.statusCode ?? 0, text: Buffer.concat(chunks).toString("utf8") }))
+      res.on("error", reject)
+    })
+    req.on("timeout", () => {
+      req.destroy(new Error(`请求超时 ${timeoutMs}ms: ${method} ${url}`))
+    })
+    req.on("error", reject)
+    req.end(body)
+  })
 }
 
 function ossSign(secret: string, verb: string, contentType: string, date: string, resource: string) {
@@ -98,7 +161,7 @@ export async function ossPut(
   await retry(`OSS PUT ${key}`, async () => {
     const date = new Date().toUTCString()
     const signature = ossSign(env.ALIYUN_ACCESS_KEY_SECRET, "PUT", contentType, date, `/${OSS_BUCKET}/${key}`)
-    const res = await fetch(`https://${OSS_HOST}/${key}`, {
+    const res = await httpsText(`https://${OSS_HOST}/${key}`, {
       method: "PUT",
       headers: {
         Date: date,
@@ -107,8 +170,12 @@ export async function ossPut(
         "Content-Length": String(body.length),
       },
       body,
+      // Bear 一集 24 分钟、转码后 120-160M，给它 10 分钟。
+      timeoutMs: 600_000,
     })
-    if (!res.ok) throw new Error(`OSS PUT ${key} 失败 ${res.status}: ${(await res.text()).slice(0, 300)}`)
+    if (res.status < 200 || res.status >= 300) {
+      throw new Error(`OSS PUT ${key} 失败 ${res.status}: ${res.text.slice(0, 300)}`)
+    }
   })
   return `https://${env.CDN_BASE ?? "cdn.typenow.cn"}/${key}`
 }
@@ -118,12 +185,12 @@ export async function ossDelete(env: PipelineEnv, key: string): Promise<void> {
     const date = new Date().toUTCString()
     const resource = `/${OSS_BUCKET}/${key}`
     const signature = ossSign(env.ALIYUN_ACCESS_KEY_SECRET, "DELETE", "", date, resource)
-    const res = await fetch(`https://${OSS_HOST}/${key}`, {
+    const res = await httpsText(`https://${OSS_HOST}/${key}`, {
       method: "DELETE",
       headers: { Date: date, Authorization: `OSS ${env.ALIYUN_ACCESS_KEY_ID}:${signature}` },
     })
     // 404 说明目标本来就不在，对调用方是成功。
-    if (!res.ok && res.status !== 404) throw new Error(`OSS DELETE ${key} 失败 ${res.status}`)
+    if (res.status >= 300 && res.status !== 404) throw new Error(`OSS DELETE ${key} 失败 ${res.status}`)
   })
 }
 
@@ -159,13 +226,31 @@ export function probeDurationMs(file: string): number {
  *   · H.265/HEVC —— 与句乐部只收 H.264 的理由相同。
  * `+faststart` 把 moov 挪到文件头，否则必须整段下载完才能开播。
  */
-export function transcodeToH264(input: string, output: string, scale = "1280:720"): void {
+export function transcodeToH264(
+  input: string,
+  output: string,
+  scale = "1280:720",
+  crf = "22",
+  // 批量导入时同一台机器要并行跑好几路 ffmpeg，每路默认开满 8 线程会把
+  // load 顶到 48（实测），CPU 抢成一片反而处处慢、连接还容易被掐。
+  // 用 THREADS 环境变量限住单路线程数，并行才真正并行得起来。
+  threads = process.env.THREADS ?? "4",
+): void {
   run("ffmpeg", [
     "-y", "-hide_banner", "-loglevel", "error",
+    // 素材里有坏包（实测 Peppa S3E01 的 AAC 音轨 scalefactor bands 越界，
+    // 解码错误率 0.9985 > 默认上限 0.667 就整条转码失败）。
+    // 这些开关让 ffmpeg 丢掉坏帧继续走，别为几帧坏数据废掉整集。
+    "-err_detect", "ignore_err", "-fflags", "+discardcorrupt",
+    "-max_error_rate", "1.0",
     "-i", input,
-    "-c:v", "libx264", "-preset", "medium", "-crf", "22",
+    // preset：medium→veryfast 实测同一集 13.4s→8.5s，体积 7.9M→7.8M
+    // （crf 23 下 1080p→720p 几乎不涨），批量导入没有理由用 medium。
+    "-c:v", "libx264", "-preset", "veryfast", "-crf", crf, "-threads", threads,
     "-profile:v", "high", "-level", "4.0", "-pix_fmt", "yuv420p",
-    "-vf", `scale=${scale}`,
+    // 等比缩放 + 补边：佩奇是 16:9，1280:720 正好铺满；Little Bear 是 512x384 的
+    // 4:3，直接 scale=1280:720 会把人拉横，这里改成等比缩放再补黑边。
+    "-vf", `scale=${scale}:force_original_aspect_ratio=decrease,pad=${scale}:(ow-iw)/2:(oh-ih)/2`,
     "-c:a", "aac", "-b:a", "128k", "-ac", "2",
     "-movflags", "+faststart",
     output,
@@ -176,6 +261,8 @@ export function transcodeToH264(input: string, output: string, scale = "1280:720
 export function extractAudio(video: string, output: string): void {
   run("ffmpeg", [
     "-y", "-hide_banner", "-loglevel", "error",
+    "-err_detect", "ignore_err", "-fflags", "+discardcorrupt",
+    "-max_error_rate", "1.0",
     "-i", video, "-vn", "-ac", "1", "-ar", "16000",
     "-c:a", "libmp3lame", "-b:a", "64k",
     output,
@@ -252,7 +339,7 @@ export interface AsrTranscript {
  */
 export async function transcribe(env: PipelineEnv, audioUrl: string, model = "paraformer-v2"): Promise<AsrTranscript> {
   const submit = await retry("转写提交", () =>
-    fetch(`${DS_BASE}/services/audio/asr/transcription`, {
+    httpsText(`${DS_BASE}/services/audio/asr/transcription`, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${env.DASHSCOPE_API_KEY}`,
@@ -266,33 +353,33 @@ export async function transcribe(env: PipelineEnv, audioUrl: string, model = "pa
       }),
     }),
   )
-  const submitted = (await submit.json()) as { output?: { task_id?: string }; message?: string }
+  const submitted = JSON.parse(submit.text) as { output?: { task_id?: string }; message?: string }
   const taskId = submitted.output?.task_id
-  if (!taskId) throw new Error(`转写提交失败: ${JSON.stringify(submitted).slice(0, 400)}`)
+  if (!taskId) throw new Error(`转写提交失败: ${submit.text.slice(0, 400)}`)
 
   const started = Date.now()
   for (;;) {
     await new Promise((r) => setTimeout(r, 5000))
     const res = await retry(`转写轮询 ${taskId}`, () =>
-      fetch(`${DS_BASE}/tasks/${taskId}`, {
+      httpsText(`${DS_BASE}/tasks/${taskId}`, {
         headers: { Authorization: `Bearer ${env.DASHSCOPE_API_KEY}` },
       }),
     )
-    const json = (await res.json()) as {
+    const json = JSON.parse(res.text) as {
       output?: { task_status?: string; results?: Array<{ transcription_url?: string }> }
     }
     const status = json.output?.task_status
     if (status === "SUCCEEDED") {
       const url = json.output?.results?.[0]?.transcription_url
       if (!url) throw new Error("转写成功但没有 transcription_url")
-      const body = await retry("转写结果下载", async () => (await fetch(url)).text())
+      const body = await retry("转写结果下载", async () => (await httpsText(url)).text)
       const parsed = JSON.parse(body) as { transcripts?: AsrTranscript[] }
       const transcript = parsed.transcripts?.[0]
       if (!transcript) throw new Error("转写结果里没有 transcripts[0]")
       return transcript
     }
     if (status === "FAILED" || status === "CANCELED") {
-      throw new Error(`转写任务 ${status}: ${JSON.stringify(json).slice(0, 400)}`)
+      throw new Error(`转写任务 ${status}: ${res.text.slice(0, 400)}`)
     }
     if (Date.now() - started > 15 * 60 * 1000) throw new Error("转写轮询超时")
   }
@@ -304,7 +391,7 @@ export async function chat(env: PipelineEnv, prompt: string, model = "qwen-plus"
   if (system) messages.push({ role: "system", content: system })
   messages.push({ role: "user", content: prompt })
   const res = await retry(`文本模型 ${model}`, () =>
-    fetch(`${DS_BASE.replace("/api/v1", "")}/compatible-mode/v1/chat/completions`, {
+    httpsText(`${DS_BASE.replace("/api/v1", "")}/compatible-mode/v1/chat/completions`, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${env.DASHSCOPE_API_KEY}`,
@@ -313,11 +400,11 @@ export async function chat(env: PipelineEnv, prompt: string, model = "qwen-plus"
       body: JSON.stringify({ model, messages, temperature: 0.1 }),
     }),
   )
-  const json = (await res.json()) as {
+  const json = JSON.parse(res.text) as {
     choices?: Array<{ message?: { content?: string } }>
     error?: { message?: string }
   }
   const content = json.choices?.[0]?.message?.content
-  if (!content) throw new Error(`文本模型失败: ${JSON.stringify(json).slice(0, 400)}`)
+  if (!content) throw new Error(`文本模型失败: ${res.text.slice(0, 400)}`)
   return content
 }
