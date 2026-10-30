@@ -359,70 +359,16 @@
   display: block;
 }
 
-/* ─── 词卡 ────────────────────────────────────────────────────────────── */
+/* ─── 点词查词 ────────────────────────────────────────────────────────── */
 
-.practice-shell .anim-wordcard {
-  position: absolute;
-  z-index: 30;
-  transform: translate(-50%, -100%);
-  min-width: 200px;
-  max-width: 300px;
-  padding: 12px 14px;
-  border: 1px solid var(--anim-line);
-  border-radius: 12px;
-  background: var(--anim-card);
-  box-shadow: 0 18px 44px rgba(15, 23, 42, 0.28);
-  color: var(--anim-text);
-}
-
-.practice-shell .anim-wordcard-head {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.practice-shell .anim-wordcard-head strong {
-  font-size: 18px;
-  font-weight: 600;
-}
-
-.practice-shell .anim-wordcard-ph {
-  font-size: 13px;
-  color: var(--anim-text-faint);
-}
-
-.practice-shell .anim-wordcard-pos {
-  border-radius: 4px;
-  padding: 1px 6px;
-  background: rgba(168, 85, 247, 0.12);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--anim-accent-strong);
-}
-
-.practice-shell .anim-wordcard-def {
-  margin-top: 8px;
-  font-size: 14px;
-  line-height: 1.6;
-  color: var(--anim-text-mid);
-}
-
-.practice-shell .anim-wordcard-close {
-  margin-top: 12px;
-  border: 1px solid var(--anim-line);
-  border-radius: 8px;
-  padding: 5px 12px;
-  background: var(--anim-card);
-  font-size: 12px;
-  color: var(--anim-text-mid);
-  cursor: pointer;
-}
-
-.practice-shell .anim-wordcard-close:hover {
-  background: var(--anim-chip);
+/* 点词复用练习页那张 WordDetailCard（它认得 .clickable-word + data-word），
+   这里只借它的 cursor：练习页的虚线下划线与绿光对字幕来说是第二层装饰，
+   跟上面 .anim-caption-word.is-clickable 自己的悬停样式叠在一起会打架。 */
+.practice-shell .anim-caption-word.clickable-word,
+.practice-shell .anim-dock-word.clickable-word,
+.practice-shell .anim-word.clickable-word {
+  border-bottom: 0;
+  text-shadow: none;
 }
 
 /* ─── 控制卡（视频下方，独立一张卡） ──────────────────────────────────── */
@@ -1534,6 +1480,10 @@ html[data-site-theme="dark"] .practice-shell .anim-tick {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  position: relative;
+  /* 盖在透明 input 之上：不这样，点任何一个词都会被 input 吃掉，
+     只把隐形光标挪到末尾，用户点第二个空词永远点不进去。 */
+  z-index: 3;
   min-height: 34px;
   padding: 0 4px 2px;
   border-bottom: 2px solid #cbd5e1;
@@ -1543,6 +1493,41 @@ html[data-site-theme="dark"] .practice-shell .anim-tick {
   white-space: pre;
   cursor: text;
   transition: border-color 0.12s ease, background 0.12s ease;
+}
+
+/* 自绘光标：整句只有一个 opacity:0 的 input，原生光标看不见，
+   ←/→ 在线内挪动时屏幕上没有任何反馈，所以在活动词里自己画一条竖线。 */
+.practice-shell .anim-caret {
+  display: inline-block;
+  width: 2px;
+  height: 1.1em;
+  margin: 0 0.5px;
+  vertical-align: text-bottom;
+  background: #4f46e5;
+  opacity: 0;
+  transition: opacity 0.1s ease;
+}
+
+.practice-shell .anim-caret.is-on {
+  opacity: 1;
+  animation: anim-caret-blink 1s step-end infinite;
+}
+
+@keyframes anim-caret-blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .practice-shell .anim-caret.is-on {
+    animation: none;
+  }
 }
 
 .practice-shell .anim-slot.is-active {

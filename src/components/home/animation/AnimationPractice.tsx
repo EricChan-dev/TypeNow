@@ -43,6 +43,7 @@ import {
   type VideoPracticeMode,
 } from "@/lib/video-practice-mode"
 import { PracticeLoading } from "@/components/home/learn/PracticeLoading"
+import { WordDetailCard } from "@/components/home/learn/WordDetailCard"
 
 /** 接口下发的句子（只列本组件用到的字段）。 */
 interface PracticeWord {
@@ -223,6 +224,11 @@ export function AnimationPractice({
   const [solved, setSolved] = useState<boolean[]>([])
   /** 当前应该聚焦的词下标。 */
   const [cursor, setCursor] = useState(0)
+  /** 光标落在当前词的**第几个字符之间**（0 = 词首）。
+   *  整句只有一个透明 input，原生光标是看不见的 —— 所以词槽里要自己画一条竖线，
+   *  否则 ←/→ 挪了位置，屏幕上一点反馈都没有。 */
+  const [caretAt, setCaretAt] = useState(0)
+  const [inputFocused, setInputFocused] = useState(false)
   /** 本句敲错的次数，用于定档 Perfect / Good / Keep trying。 */
   const [mistakes, setMistakes] = useState(0)
   const [result, setResult] = useState<null | { text: string; tone: string }>(null)
@@ -236,15 +242,11 @@ export function AnimationPractice({
   const [controlsVisible, setControlsVisible] = useState(true)
   /** 打开中的下拉菜单：'speed' | 'repeat' | 'subs' | 'keys' | null */
   const [menu, setMenu] = useState<null | "speed" | "repeat" | "subs" | "keys">(null)
-  /** 点词弹出的释义卡；anchor 是相对 stage 的像素坐标。 */
-  const [popover, setPopover] = useState<null | {
-    word: string
-    phonetic: string
-    pos: string
-    definition: string
-    x: number
-    y: number
-  }>(null)
+  /** 「显示答案」是否把本句切成完成态（只读字幕带）。
+   *  单独一个开关，而不是像以前那样把正确词直接写进 drafts ——
+   *  写进 drafts 会让整句立刻被判成"填完了"，输入区换成只读带，
+   *  用户就再也切不回输入模式（2026-11 用户报的 bug）。 */
+  const [revealed, setRevealed] = useState(false)
 
   /** 已练完（敲过）的句子下标集合 —— 句子列表里用来置灰。 */
   const [done, setDone] = useState<Set<number>>(new Set())
@@ -283,6 +285,17 @@ export function AnimationPractice({
       .filter(Boolean)
       .map((text) => ({ text, typeable: !PUNCT_ONLY.test(text), word: null }))
   }, [current])
+
+  /** 交给练习页那张词卡的「本句词表」：有这一份，卡片里「本句中的意思」
+      用的是这句话自己的中文，而不是词典里排第一的那个义项。 */
+  const contextWords = useMemo(
+    () =>
+      tokens
+        .map((t) => t.word)
+        .filter((w): w is PracticeWord => Boolean(w))
+        .map((w) => ({ english: w.english, chinese: w.chinese ?? null, definition: null })),
+    [tokens],
+  )
 
   // ─── 载入数据 ───────────────────────────────────────────────────────────
   useEffect(() => {
@@ -336,20 +349,16 @@ export function AnimationPractice({
     // 光标落到第一个需要输入的词上
     const firstTypeable = tokens.findIndex((t) => t.typeable)
     setCursor(firstTypeable === -1 ? 0 : firstTypeable)
+    setCaretAt(0)
   }, [index, current, tokens])
 
   // ─── 光标跟随：那唯一的输入框始终聚焦，敲哪个词由 cursor 决定 ───────────
-  // 换词时**手动**清空输入框再聚焦。之前是给 input 挂 key={cursor} 让它重挂，
-  // 重挂等于换了一个 DOM 节点：焦点回到 body，第二个词敲下去没有任何反应。
-  const lastCursorRef = useRef<number | null>(null)
+  // 输入框现在是受控的（value 直接取 drafts[cursor]），换词时它自己就换成新词的
+  // 草稿了；再手动写 el.value 反而会和 React 的受控值打架，所以这里只按回焦点。
   useEffect(() => {
     if (phase !== "typing") return
     const el = typeRef.current
     if (!el) return
-    if (lastCursorRef.current !== cursor) {
-      el.value = drafts[cursor] ?? ""
-      lastCursorRef.current = cursor
-    }
     if (document.activeElement !== el) el.focus()
   }, [cursor, phase, index, drafts])
 
@@ -429,7 +438,8 @@ export function AnimationPractice({
       setPositionMs(target.startMs)
       setIndex(nextIndex)
       playCountRef.current = 0
-      setPopover(null)
+      // 换句就收起「显示答案」的只读态：那是上一句的答案，带到下一句会看串。
+      setRevealed(false)
       if (autoplay) {
         startPlayback()
       } else {
@@ -609,7 +619,6 @@ export function AnimationPractice({
         e.preventDefault()
         setMuted((v) => !v)
       } else if (e.key === "Escape") {
-        setPopover(null)
         setMenu(null)
       } else if (e.key === "ArrowRight") {
         e.preventDefault()
@@ -671,10 +680,28 @@ export function AnimationPractice({
     finishSentence(mistakes)
   }, [tokens, drafts, finishSentence])
 
+  /* 「显示答案」只把本句切成完成态（下面的只读字幕带），**不往 drafts 里写正确词**。
+     写了就等于整句已经"填完"，输入区被只读带顶掉，用户既没法再自己敲、
+     也切不回输入模式 —— 2026-11 用户报的就是这个。 */
   const revealAnswer = useCallback(() => {
-    setDrafts(tokens.map((t) => (t.typeable ? t.text : "")))
+    setRevealed(true)
     setResult({ text: "已显示答案", tone: "good" })
-  }, [tokens])
+  }, [])
+
+  /** 「回到输入」：收起画面上的答案，恢复逐词输入。drafts 里保留用户自己敲的内容。 */
+  const backToInput = useCallback(() => {
+    setRevealed(false)
+    // 视频可能还在播（phase 不在 typing），那样回来只有一句提示、没有输入格。
+    // 和中途点词查义一样，这里直接把局面切回输入态 —— 用户点的就是「我要自己敲」。
+    setPhase("typing")
+    window.setTimeout(() => typeRef.current?.focus(), 0)
+  }, [])
+
+  /** 答案现在是盖在画面上的一层，所以「显示答案」是可逆开关：再点一次就收起来。 */
+  const toggleReveal = useCallback(() => {
+    if (revealed) backToInput()
+    else revealAnswer()
+  }, [revealed, revealAnswer, backToInput])
 
   const commitWord = useCallback(
     (at: number, raw: string) => {
@@ -707,6 +734,7 @@ export function AnimationPractice({
         finishSentence(mistakes)
       } else {
         setCursor(remaining)
+        setCaretAt(0)
       }
     },
     [tokens, solved, mistakes, finishSentence],
@@ -723,7 +751,7 @@ export function AnimationPractice({
         // 句乐部的「按向上按钮展示答案」。方向键全局被上/下一句占用的是 ←/→，
         // ↑ 空着，正好给它。
         e.preventDefault()
-        revealAnswer()
+        toggleReveal()
         return
       }
       if (e.key === "Backspace" && !(drafts[cursor] ?? "")) {
@@ -738,47 +766,26 @@ export function AnimationPractice({
           next[prev] = ""
           setDrafts(next)
           setCursor(prev)
+          setCaretAt(0)
         }
       }
     },
-    [cursor, drafts, tokens, solved, commitWord, revealAnswer],
+    [cursor, drafts, tokens, solved, commitWord, toggleReveal],
   )
 
   // ─── 点词：停下来查义 ───────────────────────────────────────────────────
-  const showWordCard = useCallback(
-    (word: PracticeWord | null, event: React.MouseEvent<HTMLElement>) => {
-      // 标点没有词义可查，不弹卡
-      if (!word || PUNCT_ONLY.test(word.english)) return
-      const video = videoRef.current
-      if (video && !video.paused) {
-        video.pause()
-        setPlaying(false)
-        setPhase("typing")
-      }
-      const rect = stageRef.current?.getBoundingClientRect()
-      const box = event.currentTarget.getBoundingClientRect()
-      // 卡片是 translate(-50%,-100%)，锚点太靠边会溢出画面：横向夹到 110px 内。
-      // 从右栏句子列表点词时锚点本来就在画面外，不夹的话卡片会跑到屏幕外面。
-      const rawX = rect ? box.left - rect.left + box.width / 2 : 0
-      const x = rect ? Math.min(Math.max(rawX, 110), Math.max(110, rect.width - 110)) : 0
-      setPopover({
-        word: word.english,
-        phonetic: phoneticText(word.phonetic),
-        pos: word.pos ?? "",
-        definition: word.chinese ?? "",
-        x,
-        y: rect ? box.top - rect.top : 0,
-      })
-    },
-    [],
-  )
-
-  const openWordCard = useCallback(
-    (tokenIndex: number, event: React.MouseEvent<HTMLElement>) => {
-      showWordCard(tokens[tokenIndex]?.word ?? null, event)
-    },
-    [tokens, showWordCard],
-  )
+  /* 词卡用的是练习页那张 `WordDetailCard`，它靠一个全局 click 监听
+     `.clickable-word` 来打开 —— 所以光标/字幕带上的词只要挂上
+     `clickable-word` + `data-word`，就复用了同一套卡片、同一个 /api/dict/word
+     数据源、同一个「加入单词本」。这里只补一件事：点词时把视频停下来。 */
+  const pauseForWordCard = useCallback(() => {
+    const video = videoRef.current
+    if (video && !video.paused) {
+      video.pause()
+      setPlaying(false)
+      if (typingMode) setPhase("typing")
+    }
+  }, [typingMode])
 
   /* 逐词跟随进度：按句内时间线性分配（词级音频时间没入库，也不打算重跑
      转写——重跑会改断句，连带弄坏练习记录）。匀速虽然不精确，但作为「这句
@@ -791,15 +798,17 @@ export function AnimationPractice({
     : 0
   const spokenIndex = tokens.length > 0 ? Math.floor(segProgress * tokens.length) : -1
 
-  /* 句乐部的「完成态」：一句的词全填上了，词槽就换成完成视图 —— 音标 / 词 /
-     词性·释义，和观看模式那一套完全一样。这里不另存 state，直接从 drafts 与
-     solved 推：点了「显示答案」会先把正确词写进 drafts，于是自然也算完成。 */
-  const allFilled =
-    tokens.length > 0 &&
-    tokens.every(
-      (t, i) => !t.typeable || solved[i] || normalizeWord(drafts[i] ?? "") === normalizeWord(t.text),
-    )
-  const showBand = Boolean(current) && (isWatch || (typingMode && started && allFilled))
+  /* 句乐部的「完成态」：**所有可敲的词都判定正确**，词槽才换成完成视图 ——
+     音标 / 词 / 词性·释义，和观看模式那一套完全一样。
+     这里必须只看 solved，不能看 drafts：2026-11 实测，按「草稿恰好写对」也算
+     完成的话，最后一个词敲完最后一个字母、还没按空格结算，练习区就被只读
+     字幕带顶掉 —— 用户既没法回车提交，也没法回去补敲，手感就是「输入框没了」。
+     现在改成敲完最后一格由 commitWord 自己结算（`remaining === -1` → finishSentence）。 */
+  const solvedAll = tokens.length > 0 && tokens.every((t, i) => !t.typeable || solved[i])
+  /* 「显示答案」不再换掉练习区（2026-11 用户指定，对齐句乐部）：答案以字幕
+     形式盖在画面上，下方输入格不动、草稿还在，可以对着画面核对完继续敲。
+     所以 `revealed` 不进 showBand —— 只有句乐部那种「自己敲完了」才切成完成态。 */
+  const showBand = Boolean(current) && (isWatch || (typingMode && started && solvedAll))
 
   // ─── 断点续看 ───────────────────────────────────────────────────────────
   const STORAGE_KEY = `anim_pos_${lessonId}`
@@ -874,7 +883,6 @@ export function AnimationPractice({
 
   const totalMs = lesson.durationMs ?? sentences[sentences.length - 1].endMs ?? 0
   const progress = totalMs > 0 ? Math.min(100, (positionMs / totalMs) * 100) : 0
-  const solvedAll = tokens.length > 0 && tokens.every((t, i) => !t.typeable || solved[i])
 
   /** 任何字幕层开着才需要字幕容器 */
   /**
@@ -882,6 +890,13 @@ export function AnimationPractice({
    * 但中译英 / 听写模式下一概不给（`captionAllowed === false`）——
    * 那两种模式的英文就是答案，画面上提前放出来等于送分。
    */
+  /**
+   * 「显示答案」时盖在画面上的那层英文。
+   * 中译英 / 听写模式平时不给字幕（`captionAllowed === false`），但用户主动点了
+   * 显示答案就该看见 —— 这一层只受 `revealed` 控制，不受字幕开关与模式限制。
+   */
+  const revealCaption = typingMode && revealed && Boolean(current)
+
   const anySub =
     captionAllowed && (subs.en || subs.zh || subs.phonetic || subs.pos || subs.definition)
 
@@ -982,12 +997,10 @@ export function AnimationPractice({
 
             <div
               className="anim-stage"
-              onClick={() => {
+              onClick={(e) => {
                 setMenu(null)
-                if (popover) {
-                  setPopover(null)
-                  return
-                }
+                // 点字幕上的词是在查词，不该同时被当成「播放 / 暂停」手势。
+                if ((e.target as HTMLElement).closest(".anim-caption")) return
                 togglePlay()
               }}
             >
@@ -1008,15 +1021,19 @@ export function AnimationPractice({
 
               {/* 字幕层：五个开关各自独立，点词弹卡。
                   整层不吃指针事件，只有词本身吃 —— 否则点空白处点不到视频。 */}
-              {current && anySub && isShadow && (
-                <div className="anim-caption" onClick={(e) => e.stopPropagation()}>
-                  {subs.en && (
+              {current && (revealCaption || (anySub && isShadow)) && (
+                <div className="anim-caption">
+                  {(subs.en || revealCaption) && (
                     <div className="anim-caption-line anim-caption-en">
                       {tokens.map((t, i) => {
                         const word = t.word
-                        const showPhonetic = subs.phonetic && word?.phonetic
-                        const showPos = subs.pos && word?.pos
-                        const showDef = subs.definition && word?.chinese
+                        // 「显示答案」盖在画面上的是答案本身 —— 这一层不该顺带把
+                        // 音标/词性/释义全摊开，否则一行字幕被注解散成四层，句子反而看不清。
+                        // 跟读模式下这些仍是各自开关控制，照旧。
+                        const plainReveal = revealCaption
+                        const showPhonetic = !plainReveal && subs.phonetic && word?.phonetic
+                        const showPos = !plainReveal && subs.pos && word?.pos
+                        const showDef = !plainReveal && subs.definition && word?.chinese
                         return (
                           <span
                             key={`${current.id}-w${i}`}
@@ -1024,15 +1041,16 @@ export function AnimationPractice({
                               "anim-caption-word" +
                               (solved[i] ? " is-done" : "") +
                               (i === cursor && phase === "typing" ? " is-current" : "") +
-                              (word && !PUNCT_ONLY.test(t.text) ? " is-clickable" : "") +
+                              (word && !PUNCT_ONLY.test(t.text) ? " is-clickable clickable-word" : "") +
                               // 字幕是 flex + gap 排的，标点与左引号要把那个 gap 抵消掉，
                               // 否则会渲染成「time , a rock」
                               (NO_SPACE_BEFORE.test(t.text) ? " is-tight-left" : "") +
                               (NO_SPACE_AFTER.test(t.text) ? " is-tight-right" : "")
                             }
-                            onClick={(e) => {
+                            data-word={word?.english ?? undefined}
+                            onClick={() => {
                               if (!word || PUNCT_ONLY.test(t.text)) return
-                              openWordCard(i, e)
+                              pauseForWordCard()
                             }}
                           >
                             {showPhonetic && (
@@ -1063,24 +1081,8 @@ export function AnimationPractice({
               </button>
             )}
 
-            {/* 词卡 */}
-            {popover && (
-              <div
-                className="anim-wordcard"
-                style={{ left: popover.x, top: popover.y }}
-                onClick={(e) => e.stopPropagation()}
-              >
-                <div className="anim-wordcard-head">
-                  <strong>{popover.word}</strong>
-                  {popover.phonetic && <span className="anim-wordcard-ph">{popover.phonetic}</span>}
-                  {popover.pos && <span className="anim-wordcard-pos">{popover.pos}</span>}
-                </div>
-                {popover.definition && <div className="anim-wordcard-def">{popover.definition}</div>}
-                <button className="anim-wordcard-close" onClick={() => setPopover(null)}>
-                  知道了
-                </button>
-              </div>
-            )}
+            {/* 词卡由练习页那张 `WordDetailCard` 统一接管（见文件末尾的挂载点），
+                这里只留播放器自己的浮层与播放钮。 */}
           </div>
 
           {/* 观看模式：逐词字幕带（对齐句乐部 watching 的 subtitle-dock）——
@@ -1098,9 +1100,11 @@ export function AnimationPractice({
                         className={
                           "anim-dock-word" +
                           (punct ? " is-punct" : "") +
+                          (word && !punct ? " clickable-word" : "") +
                           (i < spokenIndex ? " is-spoken" : i === spokenIndex ? " is-speaking" : "")
                         }
-                        onClick={word ? (e) => openWordCard(i, e) : undefined}
+                        data-word={word?.english ?? undefined}
+                        onClick={word ? () => pauseForWordCard() : undefined}
                       >
                         <span className="anim-dock-ph">
                           {subs.phonetic && word ? phoneticText(word.phonetic) : ""}
@@ -1141,8 +1145,13 @@ export function AnimationPractice({
                     <button className="anim-cbtn anim-cbtn-text" onClick={submitAnswer} title="提交（Enter）">
                       提交
                     </button>
-                    <button className="anim-cbtn anim-cbtn-text" onClick={revealAnswer} title="显示答案（⌃ ;）">
-                      显示答案
+                    <button
+                      className="anim-cbtn anim-cbtn-text"
+                      onClick={toggleReveal}
+                      aria-pressed={revealed}
+                      title={revealed ? "收起画面上的答案，接着自己敲（↑ 键）" : "把答案盖在画面上（↑ 键）"}
+                    >
+                      {revealed ? "隐藏答案" : "显示答案"}
                     </button>
                     <button className="anim-cbtn anim-cbtn-text" onClick={replaySentence} title="播放声音">
                       ♪ 播放声音
@@ -1197,12 +1206,26 @@ export function AnimationPractice({
                             key={`${current?.id}-in${i}`}
                             style={{ minWidth: wordWidth(t.text) }}
                             onClick={() => {
-                              if (solved[i]) return
-                              setCursor(i)
+                              if (!solved[i]) {
+                                setCursor(i)
+                                setCaretAt((drafts[i] ?? "").length)
+                              }
+                              // 词槽现在盖在 input 上面，点它会先让 input 失焦；
+                              // 已解决的词也把焦点按回去，否则点一下屏幕就敲不进字了。
                               typeRef.current?.focus()
                             }}
                           >
-                            {drafts[i] ?? ""}
+                            {/* 活动词里自己画光标：整句只有一个透明 input，原生光标
+                                看不见，←/→ 挪了位置屏幕上也没反应。 */}
+                            {i === cursor && !solved[i] ? (
+                              <>
+                                {(drafts[i] ?? "").slice(0, caretAt)}
+                                <span className={"anim-caret" + (inputFocused ? " is-on" : "")} />
+                                {(drafts[i] ?? "").slice(caretAt)}
+                              </>
+                            ) : (
+                              (drafts[i] ?? "")
+                            )}
                           </span>
                         ) : (
                           // 标点不要求输入，但要在句子里占位 —— 否则「敲出来的句子」
@@ -1213,22 +1236,35 @@ export function AnimationPractice({
                         ),
                       )}
                       {/* 整句就这一个输入框，肉眼看不见但一直聚焦；手机上不会
-                          因为「每跳一格换一个 input」而反复弹键盘把画面顶走。 */}
+                          因为「每跳一格换一个 input」而反复弹键盘把画面顶走。
+                          value 必须跟着 cursor 走 —— 否则切到下一个词时 DOM 里
+                          还留着上一个词的字母，新词开头顶着残字，永远判不对。 */}
                       <input
                         ref={typeRef}
                         className="anim-type-input"
-                        defaultValue=""
+                        value={drafts[cursor] ?? ""}
                         autoComplete="off"
                         autoCapitalize="off"
                         autoCorrect="off"
                         spellCheck={false}
                         aria-label="输入单词"
                         onChange={(e) => {
-                          if (solved[cursor]) return
+                          // cursor 停在已解决的词上时把输入落到下一个未解决的词，
+                          // 而不是静默丢弃（原来直接 return，手感就是「打不进去」）。
+                          const at = solved[cursor]
+                            ? tokens.findIndex((x, j) => x.typeable && !solved[j])
+                            : cursor
+                          if (at < 0) return
+                          if (at !== cursor) setCursor(at)
                           const next = [...drafts]
-                          next[cursor] = e.target.value
+                          next[at] = e.target.value
                           setDrafts(next)
+                          setCaretAt(e.target.selectionStart ?? e.target.value.length)
                         }}
+                        onFocus={() => setInputFocused(true)}
+                        onBlur={() => setInputFocused(false)}
+                        onSelect={(e) => setCaretAt(e.currentTarget.selectionStart ?? 0)}
+                        onKeyUp={(e) => setCaretAt(e.currentTarget.selectionStart ?? 0)}
                         onKeyDown={handleTypeKeyDown}
                       />
                     </div>
@@ -1585,12 +1621,14 @@ export function AnimationPractice({
                       {parts.map((t, k) => (
                         <span
                           key={`${s.id}-${k}`}
-                          className={t.word ? "anim-word" : undefined}
+                          className={t.word ? "anim-word clickable-word" : undefined}
+                          data-word={t.word?.english ?? undefined}
                           onClick={
                             t.word
                               ? (e) => {
+                                  // 点词只查词，不能顺手把播放跳到这一句（行本身可点）
                                   e.stopPropagation()
-                                  showWordCard(t.word, e)
+                                  pauseForWordCard()
                                 }
                               : undefined
                           }
@@ -1608,6 +1646,10 @@ export function AnimationPractice({
           </div>
         </aside>
       </div>
+
+      {/* 点字幕 / 词带 / 右栏句子里的任意单词，弹的就是练习页那张词卡：
+          它自己挂在 .practice-shell 上、自己监听 .clickable-word 的点击，这里只把它渲染出来。 */}
+      <WordDetailCard sentenceId={current?.id} words={contextWords} />
     </div>
   )
 }

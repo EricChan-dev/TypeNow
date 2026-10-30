@@ -35,7 +35,7 @@
  */
 
 import { existsSync, mkdirSync, writeFileSync } from "node:fs"
-import { basename, extname, join } from "node:path"
+import { basename, extname, join, dirname } from "node:path"
 import { tmpdir } from "node:os"
 import {
   type SpeechInterval,
@@ -494,7 +494,10 @@ async function main() {
   console.log(`▶ ${args.title}`)
 
   // 1. 转码
+  // slug 带系列前缀（peppa/s1e01、bear/s1e01），中间那层目录必须自己建，
+  // 否则 ffmpeg 报 "Error opening output ... No such file or directory"(254)。
   const mp4 = join(work, `${args.slug}.mp4`)
+  mkdirSync(dirname(mp4), { recursive: true })
   console.log("  转码 H.264 …")
   transcodeToH264(args.video, mp4, args.scale)
   const durationMs = probeDurationMs(mp4)
