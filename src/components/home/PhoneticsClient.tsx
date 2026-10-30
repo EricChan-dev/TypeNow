@@ -3,9 +3,12 @@
 /**
  * 趣学音标 —— 壳组件。
  *
- * 一个音标库，六种看法，一条闭环：
- *   速览（是什么）→ 图标（联想）→ 分类（在哪一格）→ 单词（长什么样）
- *   → 口型（嘴怎么动）→ 六天（按什么顺序学）→ 详情（全都在这一页）→ 练习（会不会）
+ * 一个音标库，三种看法，一条闭环：
+ *   速览（图 + 符号 + 一个例词）→ 分类（在哪一格、嘴怎么动）→ 单词（长什么样）
+ *   → 详情（全都在这一页）→ 练习（会不会）
+ *
+ * 2026-11 第三次改版（用户要求）：速览吸收「图标」、分类吸收「口型」、「六天」删掉。
+ * 视图从六个收到三个之后，每一种都回答一个明确的问题，而不是六种「换皮速览」。
  *
  * 为什么做成「一套数据、多视图」而不是六个页面：
  *   六个页面就变成了六份内容要各自维护，而家长的真实动作是「在这个音上
@@ -26,18 +29,14 @@ import { toast } from "sonner"
 import {
   AudioLines,
   BookOpen,
-  CalendarDays,
   HelpCircle,
   Layers,
   LayoutGrid,
   RotateCcw,
-  Smile,
-  Sparkles,
   Target,
 } from "lucide-react"
 import { globalSpeak } from "@/lib/hooks/useTTSSettings"
 import { PHONEME_ENTRIES, entryOf } from "@/lib/phonetics-view"
-import { STAGE_LABELS, groupDetailsByStage } from "@/lib/phonetics-detail"
 import {
   getProgressSnapshot,
   getServerProgressSnapshot,
@@ -49,12 +48,12 @@ import {
   summarize,
 } from "@/lib/phonetics-progress"
 import { PhoneticsIntro } from "./phonetics/PhoneticsIntro"
-import { ClassicView, ClassifyView, IconView, MouthView, WordView } from "./phonetics/PhonemeViews"
+import { ClassifyView, OverviewView, WordView } from "./phonetics/PhonemeViews"
 import { PhonemeDetailView } from "./phonetics/PhonemeDetailView"
 import { PhoneticsPractice } from "./phonetics/PhoneticsPractice"
 
 type Accent = "us" | "uk"
-type Tab = "classic" | "icon" | "classify" | "word" | "mouth" | "stage"
+type Tab = "overview" | "classify" | "word"
 type Mode = "list" | "detail" | "intro" | "practice"
 
 const youdaoVoiceOf = (accent: Accent) => (accent === "us" ? "youyating" : "youxiaoying")
@@ -65,17 +64,14 @@ const CONSONANT_TOTAL = TOTAL - VOWEL_TOTAL
 const ALL_IPAS = PHONEME_ENTRIES.map((e) => e.phoneme.ipa)
 
 const TABS: { key: Tab; label: string; hint: string; icon: typeof LayoutGrid }[] = [
-  { key: "classic", label: "速览", hint: "48 个音标一览，点开就能听", icon: LayoutGrid },
-  { key: "icon", label: "图标", hint: "每个音配一个形象，先记住长相", icon: Sparkles },
-  { key: "classify", label: "分类", hint: "元音看舌位，辅音看发音方式", icon: Layers },
+  { key: "overview", label: "速览", hint: "48 个音标一张卡：口型图 + 符号 + 一个例词", icon: LayoutGrid },
+  { key: "classify", label: "分类", hint: "按舌位与发音方式排，卡里带口型图和唇舌声说明", icon: Layers },
   { key: "word", label: "单词", hint: "每个音都出现在哪些词里", icon: BookOpen },
-  { key: "mouth", label: "口型", hint: "嘴唇、舌头、声带怎么配合", icon: Smile },
-  { key: "stage", label: "六天", hint: "按天分组，一天一组不贪多", icon: CalendarDays },
 ]
 
 export function PhoneticsClient() {
   const [mode, setMode] = useState<Mode>("list")
-  const [tab, setTab] = useState<Tab>("classic")
+  const [tab, setTab] = useState<Tab>("overview")
   const [accent, setAccent] = useState<Accent>("us")
   const [activeIpa, setActiveIpa] = useState<string | null>(null)
   // 进度在 localStorage 里，用 useSyncExternalStore 读：
@@ -261,62 +257,9 @@ export function PhoneticsClient() {
       </nav>
       <p className="ph-hint">{activeTab.hint}</p>
 
-      {tab === "classic" && <ClassicView {...viewProps} />}
-      {tab === "icon" && <IconView {...viewProps} />}
+      {tab === "overview" && <OverviewView {...viewProps} />}
       {tab === "classify" && <ClassifyView {...viewProps} />}
       {tab === "word" && <WordView {...viewProps} />}
-      {tab === "mouth" && <MouthView {...viewProps} />}
-      {tab === "stage" && (
-        <StageView onOpen={openDetail} masteryOfIpa={(ipa) => masteryOf(progress[ipa])} />
-      )}
-    </div>
-  )
-}
-
-/** 六天视图：按学习顺序分组，首页那张表是「按语音学分类」，这张是「按怎么学」 */
-function StageView({
-  onOpen,
-  masteryOfIpa,
-}: {
-  onOpen: (ipa: string) => void
-  masteryOfIpa: (ipa: string) => number
-}) {
-  const groups = groupDetailsByStage()
-  return (
-    <div>
-      <p className="ph-section-hint">
-        一天一组，每组 15–20 分钟。前三天是元音（决定听起来像不像），后三天是辅音（决定清不清楚）。
-        不用按顺序死磕，但别一天学完 48 个 —— 那不是学习，是游览。
-      </p>
-      {groups.map((group) => (
-        <section key={group.stage} className="ph-section">
-          <div className="ph-section-head">
-            <h3>{STAGE_LABELS[group.stage as 1 | 2 | 3 | 4 | 5 | 6]}</h3>
-            <b>{group.ipas.length} 个</b>
-          </div>
-          <div className="ph-grid">
-            {group.ipas.map((ipa) => {
-              const entry = entryOf(ipa)
-              const mastery = masteryOfIpa(ipa)
-              return (
-                <button
-                  key={ipa}
-                  type="button"
-                  className="ph-cell"
-                  style={{ position: "relative" }}
-                  onClick={() => onOpen(ipa)}
-                >
-                  <b>{ipa}</b>
-                  <span>{entry?.phoneme.name}</span>
-                  {mastery > 0 && (
-                    <i className={`ph-dot${mastery >= 60 ? " is-ok" : ""}`} aria-hidden />
-                  )}
-                </button>
-              )
-            })}
-          </div>
-        </section>
-      ))}
     </div>
   )
 }

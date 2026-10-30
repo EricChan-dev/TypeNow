@@ -1,23 +1,24 @@
 "use client"
 
 /**
- * 音标总览的五种看法。五个视图共用同一份数据（`phonetics-view.ts`），
- * 差别只在「按什么排序 / 露出哪些字段」，不是五套数据。
+ * 音标总览的三种看法。三个视图共用同一份数据（`phonetics-view.ts`），
+ * 差别只在「按什么排序 / 露出哪些字段」，不是三套数据。
  *
- *   速览   —— 先看全貌，建立「一共 48 个」的印象，点一下能听；
- *   图标   —— 用 emoji + 例词绑住音，解决「记不住符号」；
- *   分类   —— 按发音方式和部位排，解决「48 个孤立记不住」；
- *   单词   —— 每个音标的高频词，解决「知道符号但读不出词」；
- *   口型   —— 侧视剖面图，解决「听不出差别，因为嘴没动对」。
+ *   速览   —— 一个音标一张卡：口型图 + 大号音标符号 + 助记名 + 一个例词；
+ *   分类   —— 按舌位 / 发音方式 / 清浊排，每张卡里带口型图和唇·舌·声三行；
+ *   单词   —— 每个音标的高频词，解决「知道符号但读不出词」。
  *
  * 所有视图都只管排版，不做判断 —— 分类名、分组顺序全部来自 `phonetics-view.ts`，
- * 这样加一个音标只需要改数据，不用动五个组件。
+ * 这样加一个音标只需要改数据，不用动组件。
  *
- * 2026-11 改版：整份换成 `.ph-*` 语义类（src/app/home/phonetics/phonetics.css）。
- * 原来用的是 Tailwind 工具类（text-[10px] / sky-400），而站内其它页没有这两个尺度，
- * 这正是用户说的「和网站其它页面不搭」。同时补了两处内容：
- *   速览格子第三行直接给一个例词（原来只有助记名，看了也不知道词长什么样）；
- *   单词视图的例词带词图（`getWordImage`，命中 CDN 清单才有，没图就不占位）。
+ * 2026-11 第二次改版（用户要求）：
+ *   · 「速览」吸收原来的「图标」视图（emoji 那一份本来只是速览的另一种长相），
+ *     合并后音标字符和口型图占最大权重，助记名退成一行小字；
+ *   · 「分类」吸收原来的「口型」视图 —— 分类是骨架，口型信息和口型图塞进卡片里；
+ *   · 「六天」删掉（进度本来就在 localStorage，按天分组没人真按天学）。
+ *
+ * 口型图来自用户提供的《CC English 音标表》PDF（`src/lib/phoneme-mouth-images.ts`），
+ * 图里自带「请记住：字母组合」和两条 ★ 发音说明，所以卡片里不用再配文字描述。
  */
 import Image from "next/image"
 import { Volume2 } from "lucide-react"
@@ -34,30 +35,37 @@ import {
   vowelAt,
   type PhonemeEntry,
 } from "@/lib/phonetics-view"
+import { phonemeMouthImage } from "@/lib/phoneme-mouth-images"
 import { getWordImage } from "@/lib/word-images"
-import { MouthDiagram } from "./MouthDiagram"
 
 export interface ViewProps {
   onOpen: (ipa: string) => void
   onSpeak: (word: string) => void
 }
 
-/** 小音标按钮：音标符号 + 助记名，各处复用 */
-function IpaChip({
+/** 口型图：本地静态资源，走 next/image 的 unoptimized（48 张 webp，不划算过优化器） */
+function MouthShot({
   ipa,
-  label,
-  onOpen,
+  className = "",
+  width = 490,
+  height = 203,
 }: {
   ipa: string
-  label?: string
-  onOpen: (ipa: string) => void
+  className?: string
+  width?: number
+  height?: number
 }) {
-  const entry = entryOf(ipa)
+  const src = phonemeMouthImage(ipa)
+  if (!src) return null
   return (
-    <button type="button" className="ph-chip" onClick={() => onOpen(ipa)}>
-      <b>{ipa}</b>
-      <span>{label || (entry?.phoneme.name ?? "")}</span>
-    </button>
+    <Image
+      src={src}
+      alt={`${ipa} 的口型图`}
+      width={width}
+      height={height}
+      unoptimized
+      className={className}
+    />
   )
 }
 
@@ -73,9 +81,9 @@ function GroupHeading({ title, hint, count }: { title: string; hint?: string; co
   )
 }
 
-/* ─────────────────────────── ① 速览 ─────────────────────────── */
+/* ─────────────────────── ① 速览（原速览 + 原图标） ─────────────────────── */
 
-export function ClassicView({ onOpen }: ViewProps) {
+export function OverviewView({ onOpen, onSpeak }: ViewProps) {
   return (
     <div>
       {(["vowel", "diphthong", "consonant"] as const).map((type) => {
@@ -83,68 +91,41 @@ export function ClassicView({ onOpen }: ViewProps) {
         return (
           <section key={type} className="ph-section">
             <GroupHeading title={TYPE_LABELS[type]} count={items.length} />
-            <div className="ph-grid">
-              {items.map(({ phoneme }) => (
-                <button
-                  key={phoneme.ipa}
-                  type="button"
-                  className="ph-cell"
-                  onClick={() => onOpen(phoneme.ipa)}
-                >
-                  <b>{phoneme.ipa}</b>
-                  <span>
-                    {phoneme.name}（{phoneme.mnemonic}）
-                  </span>
-                  {phoneme.examples[0] && (
-                    <em className="ph-cell-word">{phoneme.examples[0].word}</em>
-                  )}
-                </button>
-              ))}
-            </div>
-          </section>
-        )
-      })}
-    </div>
-  )
-}
-
-/* ─────────────────────────── ② 图标 ─────────────────────────── */
-
-export function IconView({ onOpen, onSpeak }: ViewProps) {
-  return (
-    <div>
-      {(["vowel", "diphthong", "consonant"] as const).map((type) => {
-        const items = PHONEME_ENTRIES.filter((e) => e.type === type)
-        return (
-          <section key={type} className="ph-section">
-            <GroupHeading title={TYPE_LABELS[type]} count={items.length} />
-            <div className="ph-icon-grid">
+            <div className="ph-ov-grid">
               {items.map(({ phoneme, detail }) => {
                 const first = phoneme.examples[0]
                 return (
-                  <div key={phoneme.ipa} className="ph-icon-card">
+                  <div key={phoneme.ipa} className="ph-ov-card">
                     <button
                       type="button"
-                      className="ph-icon-head"
+                      className="ph-ov-main"
                       onClick={() => onOpen(phoneme.ipa)}
                     >
-                      <span className="ph-emoji" aria-hidden>
-                        {detail?.emoji ?? "🔤"}
-                      </span>
-                      <span className="ph-icon-txt">
-                        <b>{phoneme.ipa}</b>
-                        <span>{phoneme.name}</span>
-                      </span>
+                      <MouthShot ipa={phoneme.ipa} className="ph-ov-img" />
+                      <span className="ph-ov-ipa">{phoneme.ipa}</span>
                     </button>
-                    {first && (
-                      <button type="button" className="ph-wordchip" onClick={() => onSpeak(first.word)}>
-                        <span className="ph-wordchip-txt">
-                          <b>{first.word}</b>
-                          <span>{first.zh}</span>
-                        </span>
-                        <Volume2 size={14} className="ph-wordchip-ico" />
+                    <div className="ph-ov-body">
+                      <button
+                        type="button"
+                        className="ph-ov-name"
+                        onClick={() => onOpen(phoneme.ipa)}
+                      >
+                        {detail?.emoji && <em aria-hidden>{detail.emoji}</em>}
+                        {phoneme.name}
+                        <span>（{phoneme.mnemonic}）</span>
                       </button>
-                    )}
+                      {first && (
+                        <button
+                          type="button"
+                          className="ph-ov-word"
+                          onClick={() => onSpeak(first.word)}
+                          title={first.zh}
+                        >
+                          {first.word}
+                          <Volume2 size={13} />
+                        </button>
+                      )}
+                    </div>
                   </div>
                 )
               })}
@@ -156,7 +137,47 @@ export function IconView({ onOpen, onSpeak }: ViewProps) {
   )
 }
 
-/* ─────────────────────────── ③ 分类 ─────────────────────────── */
+/* ─────────────────────── ② 分类（原分类 + 原口型） ─────────────────────── */
+
+/** 分类卡：口型图 + 音标 + 唇 / 舌 / 声三行，一把说清「这个音怎么发」 */
+function ClassCard({ entry, onOpen }: { entry: PhonemeEntry; onOpen: (ipa: string) => void }) {
+  const { phoneme, detail } = entry
+  return (
+    <div className="ph-cls-card">
+      <button type="button" className="ph-cls-head" onClick={() => onOpen(phoneme.ipa)}>
+        <span className="ph-cls-ipa">{phoneme.ipa}</span>
+        <span className="ph-cls-name">
+          {phoneme.name}
+          {detail && <em aria-hidden>{detail.emoji}</em>}
+        </span>
+      </button>
+      <button type="button" className="ph-cls-figure" onClick={() => onOpen(phoneme.ipa)}>
+        <MouthShot ipa={phoneme.ipa} className="ph-cls-img" width={300} height={124} />
+      </button>
+      {detail && (
+        <dl className="ph-cls-lines">
+          <dt>唇</dt>
+          <dd>{detail.mouthText.lips}</dd>
+          <dt>舌</dt>
+          <dd>{detail.mouthText.tongue}</dd>
+          <dt>声</dt>
+          <dd>{detail.mouthText.voice}</dd>
+        </dl>
+      )}
+    </div>
+  )
+}
+
+function ClassCardGrid({ ipas, onOpen }: { ipas: string[]; onOpen: (ipa: string) => void }) {
+  return (
+    <div className="ph-cls-grid">
+      {ipas.map((ipa) => {
+        const entry = entryOf(ipa)
+        return entry ? <ClassCard key={ipa} entry={entry} onOpen={onOpen} /> : null
+      })}
+    </div>
+  )
+}
 
 export function ClassifyView({ onOpen }: ViewProps) {
   return (
@@ -172,11 +193,7 @@ export function ClassifyView({ onOpen }: ViewProps) {
               <b>{g.ipas.length} 个</b>
             </div>
             <p className="ph-group-hint">{g.hint}</p>
-            <div className="ph-chips">
-              {g.ipas.map((ipa) => (
-                <IpaChip key={ipa} ipa={ipa} label="" onOpen={onOpen} />
-              ))}
-            </div>
+            <ClassCardGrid ipas={g.ipas} onOpen={onOpen} />
           </div>
         ))}
       </section>
@@ -195,11 +212,7 @@ export function ClassifyView({ onOpen }: ViewProps) {
               <b>{g.ipas.length} 个</b>
             </div>
             <p className="ph-group-hint">{g.hint}</p>
-            <div className="ph-chips">
-              {g.ipas.map((ipa) => (
-                <IpaChip key={ipa} ipa={ipa} label="" onOpen={onOpen} />
-              ))}
-            </div>
+            <ClassCardGrid ipas={g.ipas} onOpen={onOpen} />
           </div>
         ))}
       </section>
@@ -261,11 +274,7 @@ export function ClassifyView({ onOpen }: ViewProps) {
               {g.manner === "affricate" && <em>国内教材单列，英式 44 音标不含</em>}
             </div>
             <p className="ph-group-hint">{g.hint}</p>
-            <div className="ph-chips">
-              {g.ipas.map((ipa) => (
-                <IpaChip key={ipa} ipa={ipa} label="" onOpen={onOpen} />
-              ))}
-            </div>
+            <ClassCardGrid ipas={g.ipas} onOpen={onOpen} />
           </div>
         ))}
       </section>
@@ -296,7 +305,7 @@ export function ClassifyView({ onOpen }: ViewProps) {
   )
 }
 
-/* ─────────────────────────── ④ 单词 ─────────────────────────── */
+/* ─────────────────────────── ③ 单词 ─────────────────────────── */
 
 export function WordView({ onOpen, onSpeak }: ViewProps) {
   return (
@@ -347,62 +356,6 @@ export function WordView({ onOpen, onSpeak }: ViewProps) {
           </div>
         ))}
       </div>
-    </div>
-  )
-}
-
-/* ─────────────────────────── ⑤ 口型 ─────────────────────────── */
-
-function MouthCard({ entry, onOpen }: { entry: PhonemeEntry; onOpen: (ipa: string) => void }) {
-  const { phoneme, detail } = entry
-  if (!detail) return null
-  return (
-    <div className="ph-mouth-card">
-      <div className="ph-mouth-head">
-        <button type="button" onClick={() => onOpen(phoneme.ipa)}>
-          {phoneme.ipa}
-        </button>
-        <span>
-          {phoneme.name} · {phoneme.mnemonic}
-        </span>
-        <em aria-hidden>{detail.emoji}</em>
-      </div>
-      <div className="ph-mouth-figure">
-        <MouthDiagram mouth={detail.mouth} size={150} />
-      </div>
-      <dl className="ph-mouth-dl">
-        <dt>唇</dt>
-        <dd>{detail.mouthText.lips}</dd>
-        <dt>舌</dt>
-        <dd>{detail.mouthText.tongue}</dd>
-        <dt>声</dt>
-        <dd>{detail.mouthText.voice}</dd>
-      </dl>
-    </div>
-  )
-}
-
-export function MouthView({ onOpen }: ViewProps) {
-  return (
-    <div>
-      <div className="ph-legend">
-        剖面图是示意图，不是照片：右边是嘴唇，中间那条弧线是硬腭，下面鼓起来的是舌头，左边两条竖线是声带。
-        <strong>声带旁边有波纹 = 浊音（声带振动）；</strong>
-        虚线是气流方向 —— 鼻音往上走，其余往右出去。
-      </div>
-      {(["vowel", "diphthong", "consonant"] as const).map((type) => {
-        const items = PHONEME_ENTRIES.filter((e) => e.type === type)
-        return (
-          <section key={type} className="ph-section">
-            <GroupHeading title={TYPE_LABELS[type]} count={items.length} />
-            <div className="ph-mouth-grid">
-              {items.map((entry) => (
-                <MouthCard key={entry.phoneme.ipa} entry={entry} onOpen={onOpen} />
-              ))}
-            </div>
-          </section>
-        )
-      })}
     </div>
   )
 }

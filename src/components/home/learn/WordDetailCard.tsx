@@ -41,7 +41,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import Image from "next/image"
 import { createPortal } from "react-dom"
 import { toast } from "sonner"
-import { ChevronRight, FileText, Layers, Link2, ListTree, Quote, Repeat2, SearchX, Star, Volume2 } from "lucide-react"
+import { ChevronRight, FileText, Layers, ListTree, Quote, Repeat2, SearchX, Star, Volume2 } from "lucide-react"
 import { globalSpeak } from "@/lib/hooks/useTTSSettings"
 import { distinctPosTexts, groupSensesByPos, mergeChineseGlosses, wrapPhonetic, type DictSense } from "@/lib/dict-display"
 import { PhoneticSymbols } from "@/components/home/phonetics/PhoneticSymbols"
@@ -604,7 +604,7 @@ export function WordDetailCard({
                         // 本仓没有口音偏好项，固定取这套默认。
                         const p = wrapPhonetic(data.phonetic || data.phoneticUk, "slash")
                         // 音素逐格可点（点 `ʊ` 只发 ʊ 的例词），见 PhoneticSymbols
-                        return p ? <PhoneticSymbols text={p} size="md" accent={data.phonetic ? "us" : "uk"} persist /> : ""
+                        return p ? <PhoneticSymbols text={p} size="xl" accent={data.phonetic ? "us" : "uk"} persist /> : ""
                       })()}
                     </span>
                   </div>
@@ -930,22 +930,6 @@ export function WordDetailCard({
                       </span>
                     ))}
                   </div>
-                </div>
-              )}
-
-              {/* 出处：Wiktionary 是 CC BY-SA，给出链接既是溯源也是署名 */}
-              {modalData.sourceUrl && (
-                <div className="word-modal-section">
-                  <a
-                    className="word-modal-section-title"
-                    href={modalData.sourceUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    style={{ textDecoration: "none" }}
-                  >
-                    <Link2 size={18} strokeWidth={2} style={{ marginRight: 8, opacity: 0.8 }} />
-                    查看 Wiktionary 原词条
-                  </a>
                 </div>
               )}
             </div>

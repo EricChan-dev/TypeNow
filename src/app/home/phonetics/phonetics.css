@@ -1569,3 +1569,369 @@ html[data-site-theme="dark"] .ph-opt.is-ok { background: rgba(16, 185, 129, 0.12
   .ph-pair-row { grid-template-columns: 1fr auto 1fr; }
   .ph-pair-row em.ph-place { display: none; }
 }
+
+/* ══ 2026-11 第四次改版：速览吸收图标、分类吸收口型、整体放大两号 ══════════
+   用户原话：
+     · 速览和图标 tab 合并，都叫速览，卡片内容重新组织，音标字符和音标图片占比最大；
+     · 口型和分类 tab 合并，以分类布局为主，口型信息和 PDF 的口型图放进卡片；
+     · 六天 tab 删掉；配套讲义 PDF 删掉；
+     · 音标页详情页、列表页整体字号和元素都大两号。
+   口型图来自讲义 PDF（public/phonetics/mouth/*.webp），图里自带字母组合与发音说明。
+   ───────────────────────────────────────────────────────────────────────── */
+
+/* ── 速览卡：口型图在上、大号符号居中，助记名与例词退成底部一行 ── */
+.ph-ov-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.ph-ov-card {
+  display: flex;
+  flex-direction: column;
+  background: var(--ph-card);
+  border: 1px solid var(--ph-line);
+  border-radius: var(--ph-radius);
+  box-shadow: var(--ph-shadow);
+  overflow: hidden;
+}
+
+.ph-ov-main {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 12px 12px 4px;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.ph-ov-img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 8px;
+  background: #fff;
+  transition: transform 0.18s ease;
+}
+
+.ph-ov-card:hover .ph-ov-img { transform: scale(1.015); }
+
+.ph-ov-ipa {
+  font-size: 34px;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: 0.5px;
+  color: var(--ph-ink);
+}
+
+.ph-ov-body {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 14px 14px;
+}
+
+.ph-ov-name {
+  display: block;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 15px;
+  color: var(--ph-ink-2);
+  cursor: pointer;
+  text-align: left;
+}
+
+.ph-ov-name em { font-style: normal; font-size: 16px; }
+
+.ph-ov-name span {
+  font-size: 13px;
+  color: var(--ph-ink-4);
+}
+
+.ph-ov-word {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ph-accent-weak);
+  color: var(--ph-accent-deep);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.ph-ov-word:hover { background: var(--ph-accent-line); }
+
+/* ── 分类卡：分类是骨架，口型图与唇/舌/声塞进卡片 ── */
+.ph-cls-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 12px;
+}
+
+.ph-cls-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px 12px;
+  background: var(--ph-card);
+  border: 1px solid var(--ph-line-soft);
+  border-radius: 10px;
+}
+
+.ph-cls-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.ph-cls-ipa {
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--ph-ink);
+}
+
+.ph-cls-name {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--ph-ink-3);
+}
+
+.ph-cls-name em { font-style: normal; }
+
+.ph-cls-figure {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 1px solid var(--ph-line-soft);
+  border-radius: 8px;
+  background: #fff;
+  overflow: hidden;
+  cursor: zoom-in;
+}
+
+.ph-cls-img { display: block; width: 100%; height: auto; }
+
+.ph-cls-lines {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 3px 8px;
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--ph-ink-2);
+}
+
+.ph-cls-lines dt { font-weight: 600; color: var(--ph-accent-deep); }
+.ph-cls-lines dd { margin: 0; }
+
+/* ── 详情页：口型截图与视频横排占满一行，窄屏一行一个 ── */
+.ph-media-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  align-items: start;
+  margin-bottom: 14px;
+}
+
+.ph-media-row.is-single { grid-template-columns: 1fr; }
+
+.ph-shot { margin: 0; }
+
+.ph-shot-btn {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 1px solid var(--ph-line);
+  border-radius: 10px;
+  background: #fff;
+  overflow: hidden;
+  cursor: zoom-in;
+}
+
+.ph-shot-img { display: block; width: 100%; height: auto; }
+
+.ph-shot-tip {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(17, 24, 39, 0.72);
+  color: #fff;
+  font-size: 12px;
+}
+
+.ph-shot-video { display: flex; flex-direction: column; gap: 8px; }
+
+.ph-shot-video .ph-video {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  height: auto;
+  border-radius: 10px;
+  background: #000;
+  object-fit: contain;
+}
+
+/* 放大层 */
+.ph-zoom {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(8, 10, 16, 0.82);
+  cursor: zoom-out;
+}
+
+.ph-zoom-img {
+  width: auto;
+  height: auto;
+  max-width: min(1400px, 96vw);
+  max-height: 88vh;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.ph-zoom-close {
+  position: absolute;
+  top: 18px;
+  right: 22px;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+/* ── 整体放大两号（列表页 + 详情页）─────────────────────────────────────
+   只覆盖字号与少量内距，配色和结构不动。数值按「大两号」取：
+   12 → 14、13 → 15、15 → 18、22 → 28、52 → 62，量与卡片一起涨。
+   放在文件末尾是为了压过前面的原始定义；新写的组件样式在它上面，
+   所以这里不带 .ph-ov-* / .ph-cls-*，避免把刚定的新件又盖回去。
+   ──────────────────────────────────────────────────────────────────── */
+.ph-page { font-size: 15px; }
+
+.ph-title { font-size: 28px; }
+.ph-title-count { font-size: 15px; }
+.ph-sub { font-size: 15px; line-height: 1.65; }
+.ph-btn { font-size: 15px; }
+.ph-stat span { font-size: 13.5px; }
+.ph-stat b { font-size: 28px; }
+.ph-stat b em { font-size: 15px; }
+.ph-reset { font-size: 13.5px; }
+.ph-empty-note { font-size: 15px; }
+.ph-tab { font-size: 15px; padding: 8px 16px; }
+.ph-hint { font-size: 14px; }
+
+.ph-section-head h3 { font-size: 19px; }
+.ph-section-head b { font-size: 13.5px; }
+.ph-section-hint { font-size: 14.5px; }
+
+.ph-group-title { font-size: 15px; }
+.ph-group-title span { font-size: 13.5px; }
+.ph-group-hint { font-size: 14px; }
+
+.ph-cell b { font-size: 30px; }
+.ph-cell span { font-size: 13.5px; }
+
+.ph-chip b { font-size: 18px; }
+.ph-chip span { font-size: 12.5px; }
+.ph-table th, .ph-table td { font-size: 14px; }
+.ph-table .ph-vowel-cell { font-size: 17px; }
+.ph-pair-row button { font-size: 17px; }
+.ph-pair-row button em { font-size: 12.5px; }
+.ph-pair-row em.ph-place { font-size: 13.5px; }
+
+.ph-word-card-head button { font-size: 20px; }
+.ph-word-card-head span { font-size: 14px; }
+.ph-word-card-head em { font-size: 13px; }
+.ph-word-card li b { font-size: 15px; }
+.ph-word-card li span { font-size: 13px; }
+
+.ph-hero-ipa { font-size: 62px; }
+.ph-hero-name { font-size: 16px; }
+.ph-tag { font-size: 13px; }
+.ph-seg button { font-size: 14px; }
+.ph-lead { font-size: 16px; line-height: 1.7; }
+.ph-act { font-size: 14px; }
+.ph-back { font-size: 15px; }
+
+.ph-block h2 { font-size: 18px; }
+.ph-block h2 span { font-size: 13.5px; }
+.ph-block-note { font-size: 14.5px; }
+.ph-mouth-lines { font-size: 14.5px; }
+.ph-glide { font-size: 14.5px; }
+.ph-patterns span { font-size: 14.5px; }
+.ph-word-row b { font-size: 16px; }
+.ph-word-row span { font-size: 13.5px; }
+.ph-warn p { font-size: 15px; }
+.ph-warn ul { font-size: 14.5px; }
+.ph-pair-line button b { font-size: 16px; }
+.ph-pair-line button span { font-size: 13px; }
+.ph-syl button { font-size: 16px; }
+
+.ph-quiz h2 { font-size: 20px; }
+.ph-quiz-tip { font-size: 14.5px; }
+.ph-quiz-prompt { font-size: 17px; }
+.ph-opt { font-size: 16px; }
+.ph-explain { font-size: 15px; }
+.ph-opt-txt b { font-size: 16px; }
+.ph-opt-txt em { font-size: 13.5px; }
+
+.ph-intro h2 { font-size: 18px; }
+.ph-intro p { font-size: 15px; }
+.ph-intro ul { font-size: 14.5px; }
+.ph-chain b { font-size: 15px; }
+.ph-chain span { font-size: 13.5px; }
+.ph-myth p { font-size: 14.5px; }
+.ph-cta { font-size: 16px; }
+
+/* 窄屏：速览两列、分类一列、媒体行改成一行一个 */
+@media (max-width: 1100px) {
+  .ph-ov-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 980px) {
+  .ph-media-row { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 620px) {
+  .ph-ov-grid { grid-template-columns: 1fr; }
+  .ph-ov-ipa { font-size: 30px; }
+  .ph-hero-ipa { font-size: 44px; }
+  .ph-title { font-size: 22px; }
+}

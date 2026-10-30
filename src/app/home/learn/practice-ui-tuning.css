@@ -1459,19 +1459,32 @@
    三件事分别落在两处，别在这条规则里塞 font-size：
      · 独立一行 —— `.word-card-title-group` 本来就是 flex-wrap，给音标
        flex-basis 100% 它自己占满一行，词头那行只剩单词与喇叭键；
-     · 字号 —— 由 WordDetailCard 传的 `PhoneticSymbols size`（xs 11px → md 16px）
+     · 字号 —— 由 WordDetailCard 传的 `PhoneticSymbols size`（md 16px → xl 32px）
        决定；这里再写 font-size 会把旁边宿主（词本/查词/回顾屏）的同名类一起改掉；
      · 选中态 —— PhoneticSymbols 的 `persist` 让点过的音素一直亮着（点下一个才换），
        配色换回练习页的青绿体系：默认的 text-sky-600 在深色底上几乎看不见，
        而练习页用的是 data-theme 不是 .dark 类，`dark:` 那半截也吃不到。
+
+   2026-11 第二次调整：用户要「更大一倍 + 居中」。字号翻倍是 xl（32px），
+   居中是这条规则 + 下面那条 `> span`：外层撑满一行并让内容水平居中，
+   内层（PhoneticSymbols 自己的 inline-flex 根）也要 justify-content:center，
+   否则 flex 行会从左侧起排，整串音标还是贴在左边。
    ────────────────────────────────────────────────────────────────────── */
 .practice-shell .word-card-title-group .word-card-phonetic {
     flex: 1 0 100%;
-    margin-top: 2px;
-    line-height: 1.9;
+    margin-top: 8px;
+    line-height: 1.45;
     letter-spacing: 0.2px;
     /* 音标按惯例是正体：斜体是原样式在 11px 时的效果，放大后会显得字在飘 */
     font-style: normal;
+    display: flex;
+    justify-content: center;
+}
+
+/* 内层是 PhoneticSymbols 的根（inline-flex）：不居中它，整串会贴左 */
+.practice-shell .word-card-title-group .word-card-phonetic > span {
+    width: 100%;
+    justify-content: center;
 }
 
 .practice-shell .word-card-phonetic .phonetic-symbol.is-active {

@@ -4,10 +4,14 @@
  * 单音详情 —— 一个音标的全部内容都在这一页，不再分屏。
  *
  * 结构顺序是照着「家长打开这一页想干什么」排的（2026-11 按讲义《音标学练》重排）：
- *   ① 先听（口音切换 + 单音录音 + 连播）→ ② 看嘴怎么动（口型剖面图 + 唇/舌/声三行）
- *   → ③ 看老师怎么发（视频 + 讲义）→ ④ 它长什么样（常见拼写形式）
- *   → ⑤ 例词（带词图，可连播）→ ⑥ 拼一拼（先听单音、再听词）→ ⑦ 我最可能错在哪
- *   → ⑧ 练一下（最小对立对 + 练习入口）。
+ *   ① 先听（口音切换 + 单音录音 + 连播）→ ② 口型与示范（讲义口型截图 + 示范视频横排，
+ *   图可点击放大，下面接唇/舌/声三行）→ ③ 它长什么样（常见拼写形式）
+ *   → ④ 例词（带词图，可连播）→ ⑤ 拼一拼（先听单音、再听词）→ ⑥ 我最可能错在哪
+ *   → ⑦ 练一下（最小对立对 + 练习入口）。
+ *
+ * 2026-11：口型图从自绘 SVG（MouthDiagram）换成讲义 PDF 里的原始截图 ——
+ * 那张图里同时印着口腔剖面、字母组合和两条 ★ 发音说明，比只画一个剖面信息量大。
+ * 「配套讲义 PDF」的下载入口同时删掉：这正是同一份讲义，页面里已经把它拆开用完了。
  *
  * 第一期内容（`tip` / `examples`）和第二期字段混排：缺第二期字段时整块隐藏，
  * 不会出现「这个音标没有口型图」的空窗。
@@ -17,15 +21,15 @@
  *   所以这里改成诚实的两个真实动作：先播这个音的单独录音，再播它在词里的读法
  *   —— 效果等价（听出「音」和「词」的关系），且素材是真的（48 条 m4a + TTS）。
  */
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import Image from "next/image"
-import { ArrowLeft, ExternalLink, FileText, Play, TriangleAlert, Volume2 } from "lucide-react"
+import { ArrowLeft, Maximize2, Play, TriangleAlert, Volume2 } from "lucide-react"
 import { MANNER_LABELS, PLACE_LABELS, VOWEL_POS_LABELS } from "@/lib/phonetics-view"
 import type { PhonemeEntry } from "@/lib/phonetics-view"
-import { formatDuration, handoutOf, videoOf } from "@/lib/phoneme-videos"
+import { formatDuration, videoOf } from "@/lib/phoneme-videos"
 import { phonemeAudioUrl, playPhonemeAudio } from "@/lib/phoneme-audio"
+import { phonemeMouthImage } from "@/lib/phoneme-mouth-images"
 import { getWordImage } from "@/lib/word-images"
-import { MouthDiagram } from "./MouthDiagram"
 
 export function PhonemeDetailView({
   entry,
@@ -47,13 +51,24 @@ export function PhonemeDetailView({
   const { phoneme, detail } = entry
   // 视频是分批补齐的（英式素材缺 ts/dz/tr/dr），没有就整块不渲染。
   const video = videoOf(phoneme.ipa)
-  // 讲义和视频是两条独立的可用性，可能只有其一。
-  const handout = handoutOf(phoneme.ipa)
+  // 讲义口型截图（48 张都有；取不到就不渲染这一格）
+  const mouthSrc = phonemeMouthImage(phoneme.ipa)
   // 孤立单音录音（48 条自录）。缺这一条时不显示「听单音」按钮，而不是显示一个死按钮。
   const audioUrl = phonemeAudioUrl(phoneme.ipa)
   // CDN 上文件被删/改名时不要留一个黑框，直接收起这一块。
   const [videoBroken, setVideoBroken] = useState(false)
   const showVideo = Boolean(video) && !videoBroken
+  // 口型截图放大：讲义的图里字很小，靠放大才读得清「请记住」那一栏
+  const [zoom, setZoom] = useState(false)
+
+  useEffect(() => {
+    if (!zoom) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setZoom(false)
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [zoom])
 
   /** 拼一拼：先放这个音的单独录音，再放它在词里的读法。 */
   const drill = (word: string) => {
@@ -130,70 +145,85 @@ export function PhonemeDetailView({
         </div>
       </div>
 
-      {/* ② 发音要领：口型图 + 唇 / 舌 / 声 */}
-      {detail && (
-        <section className="ph-block">
-          <h2>怎么发这个音</h2>
-          <div className="ph-mouth-row">
-            <MouthDiagram mouth={detail.mouth} size={190} />
-            <dl className="ph-mouth-lines">
-              <i style={{ background: "var(--ph-accent)" }} aria-hidden />
-              <p>
-                <b>唇　</b>
-                {detail.mouthText.lips}
-              </p>
-              <i style={{ background: "var(--ph-ok)" }} aria-hidden />
-              <p>
-                <b>舌　</b>
-                {detail.mouthText.tongue}
-              </p>
-              <i style={{ background: "var(--ph-warn)" }} aria-hidden />
-              <p>
-                <b>声　</b>
-                {detail.mouthText.voice}
-              </p>
-            </dl>
-          </div>
-          {detail.glide && (
-            <p className="ph-glide">
-              双元音公式：由 <b>[{detail.glide[0]}]</b> 和 <b>[{detail.glide[1]}]</b>{" "}
-              两个单音组成，[{detail.glide[0]}] 重读、[{detail.glide[1]}] 轻读，中间不能断开。
-            </p>
-          )}
-        </section>
-      )}
-
-      {/* ③ 视频 + 讲义 */}
-      {(showVideo || handout) && (
+      {/* ② 口型截图 + 示范视频：横排占满一行；窄屏换行，一行一个 */}
+      {(mouthSrc || showVideo) && (
         <section className="ph-block">
           <h2>
-            看老师怎么发
+            口型与示范
             {showVideo && video && <span>{formatDuration(video.durationSec)}</span>}
           </h2>
-          {showVideo && video && (
-            <>
-              {/* preload="none"：44 个视频合计 360MB，进详情页就预取会把流量打爆 */}
-              <video
-                className="ph-video"
-                src={video.url}
-                poster={video.posterUrl}
-                controls
-                playsInline
-                preload="none"
-                onError={() => setVideoBroken(true)}
-              />
-              <p className="ph-block-note">
-                先看嘴型再开口。跟读用下面的例词，一个词听三遍比自己念十遍有用。
-              </p>
-            </>
-          )}
-          {handout && (
-            <a className="ph-link" href={handout} target="_blank" rel="noopener noreferrer">
-              <FileText size={14} />
-              配套讲义（PDF）
-              <ExternalLink size={12} style={{ opacity: 0.5 }} />
-            </a>
-          )}
+          <div className={`ph-media-row${mouthSrc && showVideo ? "" : " is-single"}`}>
+            {mouthSrc && (
+              <div className="ph-shot-col">
+                <figure className="ph-shot">
+                <button
+                  type="button"
+                  className="ph-shot-btn"
+                  onClick={() => setZoom(true)}
+                  title="点击放大"
+                >
+                  <Image
+                    src={mouthSrc}
+                    alt={`${phoneme.ipa} 的口腔剖面与发音要领`}
+                    width={981}
+                    height={407}
+                    unoptimized
+                    className="ph-shot-img"
+                  />
+                    <span className="ph-shot-tip">
+                      <Maximize2 size={13} />
+                      点击放大
+                    </span>
+                  </button>
+                </figure>
+
+                {/* 唇 / 舌 / 声 三行放在口型图下面：截图里已经印着「发音要领」，
+                    这里只把三条要点抽成可扫读的短句，并让左栏高度和右边的视频对齐 */}
+                {detail && (
+                  <div className="ph-mouth-lines">
+                    <i style={{ background: "var(--ph-accent)" }} aria-hidden />
+                    <p>
+                      <b>唇　</b>
+                      {detail.mouthText.lips}
+                    </p>
+                    <i style={{ background: "var(--ph-ok)" }} aria-hidden />
+                    <p>
+                      <b>舌　</b>
+                      {detail.mouthText.tongue}
+                    </p>
+                    <i style={{ background: "var(--ph-warn)" }} aria-hidden />
+                    <p>
+                      <b>声　</b>
+                      {detail.mouthText.voice}
+                    </p>
+                  </div>
+                )}
+
+                {detail?.glide && (
+                  <p className="ph-glide">
+                    双元音公式：由 <b>[{detail.glide[0]}]</b> 和 <b>[{detail.glide[1]}]</b>{" "}
+                    两个单音组成，[{detail.glide[0]}] 重读、[{detail.glide[1]}] 轻读，中间不能断开。
+                  </p>
+                )}
+              </div>
+            )}
+            {showVideo && video && (
+              <div className="ph-shot-video">
+                {/* preload="none"：44 个视频合计 360MB，进详情页就预取会把流量打爆 */}
+                <video
+                  className="ph-video"
+                  src={video.url}
+                  poster={video.posterUrl}
+                  controls
+                  playsInline
+                  preload="none"
+                  onError={() => setVideoBroken(true)}
+                />
+                <p className="ph-block-note">先看嘴型再开口。跟读用下面的例词，一个词听三遍比自己念十遍有用。</p>
+              </div>
+            )}
+          </div>
+
         </section>
       )}
 
@@ -310,10 +340,39 @@ export function PhonemeDetailView({
           </button>
         </section>
       )}
+
+      {/* 口型截图放大层：点背景或 Esc 关闭 */}
+      {zoom && mouthSrc && (
+        <div
+          className="ph-zoom"
+          role="dialog"
+          aria-modal="true"
+          aria-label="口型图放大"
+          onClick={() => setZoom(false)}
+        >
+          <Image
+            src={mouthSrc}
+            alt={`${phoneme.ipa} 的口腔剖面与发音要领`}
+            width={1962}
+            height={814}
+            unoptimized
+            className="ph-zoom-img"
+          />
+          <button
+            type="button"
+            className="ph-zoom-close"
+            onClick={() => setZoom(false)}
+            aria-label="关闭"
+          >
+            ×
+          </button>
+        </div>
+      )}
     </div>
   )
 }
 
+/** 分类小标签：发音方式 / 部位 / 舌位 / 清浊，详情页头部那一排 */
 function ClassTags({ entry }: { entry: PhonemeEntry }) {
   const { detail } = entry
   if (!detail) return null
@@ -332,3 +391,4 @@ function ClassTags({ entry }: { entry: PhonemeEntry }) {
     </>
   )
 }
+

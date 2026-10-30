@@ -21,7 +21,7 @@ import { phonemeFor, splitPhonetic } from "@/lib/phonetic-split"
  * 查词结果整块可点）。不拦住冒泡的话，点音标会顺带把弹层也打开。
  */
 
-export type PhoneticSize = "xs" | "sm" | "md" | "lg"
+export type PhoneticSize = "xs" | "sm" | "md" | "lg" | "xl"
 
 export interface PhoneticSymbolsProps {
   /** 原始音标串，带不带 `/ /`、`[ ]` 都行 */
@@ -48,6 +48,8 @@ const SIZE_CLASS: Record<PhoneticSize, string> = {
   sm: "text-sm",
   md: "text-base",
   lg: "text-2xl",
+  /** 练习页单词卡片专用：音标是那一屏的「主标题」，要压过词头 */
+  xl: "text-[32px]",
 }
 
 const LABEL_CLASS: Record<PhoneticSize, string> = {
@@ -55,6 +57,7 @@ const LABEL_CLASS: Record<PhoneticSize, string> = {
   sm: "text-[9px]",
   md: "text-[10px]",
   lg: "text-[11px]",
+  xl: "text-[13px]",
 }
 
 /** 提示条存活时长：够看清「例 bee」，又不至于赖在屏幕上 */
