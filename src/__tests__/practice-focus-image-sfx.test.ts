@@ -51,13 +51,19 @@ describe("图片入场动画", () => {
   const css = read(TUNING)
 
   it("动画落在手写覆盖层（practice.css 是生成物，不能手改）", () => {
-    expect(css).toContain("@keyframes practice-image-enter")
-    expect(css).toMatch(/\.practice-shell \.full-sentence-image\.has-image img/)
+    expect(css).toContain("@keyframes practice-image-pop")
+    expect(css).toMatch(/\.practice-shell \.full-sentence-image img/)
   })
 
-  it("靠 .has-image 驱动（图片真正可画时才动，不是空框先动一下）", () => {
-    expect(css).toContain(".has-image img")
-    expect(css).toContain("animation: practice-image-enter")
+  it("抖动带明显回弹（用户：「图片出现抖动一下」）", () => {
+    expect(css).toContain("animation: practice-image-pop")
+    expect(css).toMatch(/45% \{[\s\S]{0,80}scale\(1\.06\) rotate\(1\.2deg\)/)
+    expect(css).toMatch(/0% \{[\s\S]{0,80}scale\(0\.86\) rotate\(-1\.8deg\)/)
+  })
+
+  it("不靠 .has-image 驱动 —— 预取之后 onLoad 时机不稳，挂状态类会永远不触发", () => {
+    expect(css).toContain(".practice-shell .full-sentence-image img,")
+    expect(css).not.toMatch(/animation: practice-image-(enter|pop) 0\.\d+s[\s\S]{0,40}\n\}/)
   })
 
   it("系统开了「减少动态效果」时只淡入、不做位移缩放", () => {
@@ -67,7 +73,7 @@ describe("图片入场动画", () => {
   it("不碰 practice.css（生成物）", () => {
     const generated = read("src/app/home/learn/practice.css")
     expect(generated).toContain("自动生成")
-    expect(generated).not.toContain("practice-image-enter")
+    expect(generated).not.toContain("practice-image-pop")
   })
 })
 

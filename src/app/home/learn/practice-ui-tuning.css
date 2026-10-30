@@ -1361,36 +1361,74 @@
 
 
 /* ══════════════════════════════════════════════════════════════════════════
-   句图/词图入场动画（2026-11，用户要求「图片出现要有动画，学哇学社」）
+   句图/词图入场动画（2026-11，用户要求「图片出现要抖动一下，学哇学社」）
 
-   practice.css 里 img 只有 `opacity 0 → .has-image 时 1` 的 0.2s 淡入，
-   图是「啪」地出现、没有分量。这里叠一层「略微放大 + 轻微上浮 + 淡入」：
-   transform 从 scale(1.04) translateY(8px) 收回到原位，配一条减速曲线，
-   观感是图从画面里"推"出来。
+   第一版做的是「放大一点点 + 上浮 + 淡入」（0.52s，scale 1.045 → 1）。
+   用户复测的原话是「现在还是没有啊 …… 图片出现抖动一下」—— 那种收尾式的
+   轻推太像「加载完成」，不像「图跳出来」。这一版改成**带回弹的抖动**：
 
-   为什么靠 .has-image 的类切换驱动：类只在 onLoad 之后加，动画正好从
-   图片真正可画的时刻开始，不会先动一下再等字节。
+     0%   缩小到 86%、往左歪 1.8°，不可见
+     45%  冲到 106%、往右歪 1.2°，完全可见      ← 主体动作，肉眼一定看得到
+     62%  收回到 97.5%、回左边 0.8°              ← 第一下回弹
+     78%  再涨到 102%、回右边 0.4°               ← 第二下回弹，幅度递减
+     100% 落回 100%，摆正
+
+   三个要点，改之前先读：
+     · **不靠 `.has-image` 驱动**。类只在 onLoad 之后才加，而图片现在是被
+       整课预取喂到嘴边的，onLoad 时机很不稳定（缓存命中时可能在 hydration
+       之前就跑完了），动画就永远不触发 —— 上一版「看不到动画」很可能就是
+       栽在这里。img 只在真有图时才渲染，所以直接挂在 img 上更稳。
+     · img 无条件 `opacity: 1`：顺带把「万一 onLoad 没派发、图永远藏在
+       opacity: 0 后面」这个死角也堵上了（配合 animation 的 both 填充）。
+     · 容器上只留光晕。practice.css 给容器挂了 `sentence-image-in`（缩放上浮），
+       和 img 的回弹叠在一起会互相打架，这里用同特异性覆盖掉。
    ⚠️ practice.css 是生成物不能手改，所以动画落在这份手写覆盖层里。
    ══════════════════════════════════════════════════════════════════════════ */
 
-@keyframes practice-image-enter {
-    from {
+@keyframes practice-image-pop {
+    0% {
         opacity: 0;
-        transform: scale(1.045) translateY(8px);
+        transform: scale(0.86) rotate(-1.8deg);
     }
-    to {
+    45% {
         opacity: 1;
-        transform: scale(1) translateY(0);
+        transform: scale(1.06) rotate(1.2deg);
+    }
+    62% {
+        transform: scale(0.975) rotate(-0.8deg);
+    }
+    78% {
+        transform: scale(1.02) rotate(0.4deg);
+    }
+    100% {
+        opacity: 1;
+        transform: scale(1) rotate(0deg);
     }
 }
 
-/* 特异性 (0,3,1) 高于 practice.css 的 `.practice-shell .full-sentence-image img`
-   (0,2,1)，不受两份样式表的加载顺序影响。 */
+/* 四条选择器都要写，别以为两条就够：
+   · 不带 `.has-image` 的两条 (0,2,1) 用来兜住「onLoad 没派发、状态类上不去」的死角；
+   · 带 `.has-image` 的两条 (0,3,1) 用来**压过** practice.css 里同特异性的
+     `sentence-image-kenburns 12s`（那份是生成物，改不了，只能在后加载的这层打平手
+     靠顺序取胜）。少了它，慢推镜会盖掉回弹抖动 —— 这正是「上一版看不到动画」的
+     第二个嫌疑点。 */
+.practice-shell .full-sentence-image img,
 .practice-shell .full-sentence-image.has-image img,
+.practice-shell .fragment-word-image img,
 .practice-shell .fragment-word-image.has-image img {
     opacity: 1;
-    animation: practice-image-enter 0.52s cubic-bezier(0.16, 1, 0.3, 1) both;
+    animation: practice-image-pop 0.62s cubic-bezier(0.22, 1, 0.36, 1) both;
     will-change: transform, opacity;
+}
+
+/* 容器：只留光晕脉冲，位移缩放交给 img。
+   (0,3,0)，与 practice.css 的 `.practice-shell .full-sentence-image.has-image` 同特异性，
+   本文件后加载 ⇒ 覆盖掉那边的入场动画。 */
+.practice-shell .full-sentence-image.has-image {
+    animation: sentence-image-glow 4.5s ease-in-out 0.6s infinite;
+}
+.practice-shell[data-theme="light"] .full-sentence-image.has-image {
+    animation: sentence-image-glow-light 4.5s ease-in-out 0.6s infinite;
 }
 
 /* 图还在下载时的转圈（practice.css 有，但只在 is-loading 时出现）—— 让它淡一点，
@@ -1405,11 +1443,46 @@
        只关 img 会把「光晕脉冲」留下，仍然在动。 */
     .practice-shell .full-sentence-image.has-image,
     .practice-shell[data-theme="light"] .full-sentence-image.has-image,
-    .practice-shell .full-sentence-image.has-image img,
-    .practice-shell .fragment-word-image.has-image img {
+    .practice-shell .full-sentence-image img,
+    .practice-shell .fragment-word-image img {
         animation: none;
         opacity: 1;
         transform: none;
         will-change: auto;
     }
+}
+
+/* ── 单词卡片：音标独立成行 + 放大 + 点过的音素保持选中（2026-11）──────────
+   用户原话：「句子练习页，单词卡片，音标部分要单独一行显示，字号再大一些，
+   每点击一个音标发音，这个音标就是被选中状态」。
+
+   三件事分别落在两处，别在这条规则里塞 font-size：
+     · 独立一行 —— `.word-card-title-group` 本来就是 flex-wrap，给音标
+       flex-basis 100% 它自己占满一行，词头那行只剩单词与喇叭键；
+     · 字号 —— 由 WordDetailCard 传的 `PhoneticSymbols size`（xs 11px → md 16px）
+       决定；这里再写 font-size 会把旁边宿主（词本/查词/回顾屏）的同名类一起改掉；
+     · 选中态 —— PhoneticSymbols 的 `persist` 让点过的音素一直亮着（点下一个才换），
+       配色换回练习页的青绿体系：默认的 text-sky-600 在深色底上几乎看不见，
+       而练习页用的是 data-theme 不是 .dark 类，`dark:` 那半截也吃不到。
+   ────────────────────────────────────────────────────────────────────── */
+.practice-shell .word-card-title-group .word-card-phonetic {
+    flex: 1 0 100%;
+    margin-top: 2px;
+    line-height: 1.9;
+    letter-spacing: 0.2px;
+    /* 音标按惯例是正体：斜体是原样式在 11px 时的效果，放大后会显得字在飘 */
+    font-style: normal;
+}
+
+.practice-shell .word-card-phonetic .phonetic-symbol.is-active {
+    background: rgba(0, 255, 136, 0.16);
+    color: var(--neon-green);
+    box-shadow: inset 0 0 0 1px rgba(0, 255, 136, 0.45);
+}
+
+/* 浅色主题：青绿在浅底上偏白，换深一档的绿与更实的描边 */
+.practice-shell[data-theme="light"] .word-card-phonetic .phonetic-symbol.is-active {
+    background: rgba(0, 168, 92, 0.14);
+    color: #0b7a45;
+    box-shadow: inset 0 0 0 1px rgba(0, 168, 92, 0.45);
 }

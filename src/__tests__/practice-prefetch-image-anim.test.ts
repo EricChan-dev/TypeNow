@@ -55,25 +55,30 @@ describe("配图：换片段必须重挂载，动画才会每次重播", () => {
   })
 })
 
-describe("句图动画：幅度要看得出来", () => {
+describe("句图动画：出场要抖一下", () => {
   const css = read(CSS)
+  const tuning = read(TUNING)
 
-  it("推镜 keyframes 存在，且用的是 12s alternate 而不是 ±3px 呼吸", () => {
-    expect(css).toContain("@keyframes sentence-image-kenburns")
-    expect(css).toMatch(/sentence-image-kenburns 12s ease-in-out [\d.]+s infinite alternate/)
-    expect(css).toMatch(/scale\(1\.05\)/)
-    // 第一版那套「几乎察觉不到」的呼吸不该再挂在 img 上
-    expect(css).not.toMatch(/\.full-sentence-image\.has-image img \{\s*animation: sentence-image-float/)
+  it("抖动 keyframes 在覆盖层（practice.css 是生成物）", () => {
+    expect(css).not.toContain("@keyframes practice-image-pop")
+    expect(tuning).toContain("@keyframes practice-image-pop")
   })
 
-  it("入场幅度也放大了（从 92% 放到 100%）", () => {
-    expect(css).toMatch(/@keyframes sentence-image-in \{\s*from \{\s*opacity: 0;\s*transform: translateY\(10px\) scale\(0\.92\);/)
+  it("幅度看得出来：86% 起跳 → 106% 过冲 → 回弹两次收尾", () => {
+    expect(tuning).toMatch(/@keyframes practice-image-pop \{[\s\S]{0,600}scale\(0\.86\) rotate\(-1\.8deg\)/)
+    expect(tuning).toContain("scale(1.06) rotate(1.2deg)")
+    expect(tuning).toContain("scale(0.975) rotate(-0.8deg)")
+    expect(tuning).toMatch(/animation: practice-image-pop 0\.62s/)
+  })
+
+  it("句图与短语词图共用同一套出场", () => {
+    expect(tuning).toMatch(/\{\s*opacity: 1;\s*animation: practice-image-pop/)
+    expect(tuning).toContain(".practice-shell .fragment-word-image img")
   })
 
   it("减弱动态效果时仍然整套关闭", () => {
-    const tuning = read(TUNING)
     expect(tuning).toMatch(/prefers-reduced-motion: reduce/)
-    expect(tuning).toMatch(/\.full-sentence-image\.has-image[\s\S]{0,200}animation: none/)
+    expect(tuning).toMatch(/\.practice-shell \.full-sentence-image\.has-image[\s\S]{0,240}animation: none/)
   })
 })
 
