@@ -129,7 +129,7 @@ async function main() {
   try {
     // ── 课程 ──────────────────────────────────────────────────────────────
     const [existingCourse] = await db
-      .select({ id: courses.id })
+      .select({ id: courses.id, coverUrl: courses.coverUrl })
       .from(courses)
       .where(and(eq(courses.title, payload.course.title), eq(courses.categoryKey, categoryKey)))
       .limit(1)
@@ -141,7 +141,15 @@ async function main() {
         .update(courses)
         .set({
           description: payload.course.description ?? null,
-          coverUrl: payload.course.coverUrl ?? null,
+          /**
+           * 封面只在 JSON 里带了才覆盖。
+           *
+           * 队列是一条一条导入的：同一门课的第 2…52 集每次都会再跑一遍这段
+           * update，而 build 出的 JSON 里根本没有 coverUrl（封面是另外用
+           * scripts/upload-covers-oss.ts 写到 OSS 上的），于是 `?? null` 会把
+           * 已经回填好的 CDN 地址一次次抹成 null —— 实测整季的封面会凭空消失。
+           */
+          coverUrl: payload.course.coverUrl ?? existingCourse.coverUrl ?? null,
           contentType: "video",
           subCategoryKey: payload.course.subCategoryKey ?? null,
           isPublished: 1,
