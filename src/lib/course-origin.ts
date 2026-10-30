@@ -108,3 +108,17 @@ export function storeDetailHref(
 ): string {
   return withCourseOrigin(`/home/store/${courseId}`, origin)
 }
+
+/**
+ * 视频跟练课的学习详情链接。
+ *
+ * 视频课的练习入口和句子课完全不同：进度单位是**秒**而不是句序下标，
+ * 所以它有自己的路由 `/home/animation/[courseId]`，不能落到 `/home/courses/[id]`
+ * （那边是句子课练习详情，进去没有视频播放器，用户会卡住）。
+ *
+ * 刻意**不在**这里拼 `from=`：视频详情页的返回条固定回视频目录
+ * （详情页只认 `?lesson=` / `?mode=` 两个参数），拼上去只会变成死参数。
+ */
+export function videoCourseHref(courseId: string): string {
+  return `/home/animation/${courseId}`
+}

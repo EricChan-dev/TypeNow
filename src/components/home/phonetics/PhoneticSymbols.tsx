@@ -32,6 +32,15 @@ export interface PhoneticSymbolsProps {
   /** 放大视图用：每个音素下面标出它的名字（长元音、清辅音…） */
   showLabels?: boolean
   className?: string
+  /**
+   * 点过的音素保持选中（点下一个才换），默认跟随提示条一起在 HINT_MS 后消失。
+   *
+   * 为什么要这个开关：提示条（「清辅音 · 单音」）是**一次性的播报**，看完就该走；
+   * 选中态是**状态**，回答的是"我刚点的是哪个音"。练习页单词卡片把音标放大成
+   * 独立一行后，一排符号长得像，1.8 秒闪一下就没了，用户回头找不到自己点的是谁。
+   * 别的宿主（词本、查词、回顾屏）沿用短闪，避免留下一个不知道从哪来的高亮。
+   */
+  persist?: boolean
 }
 
 const SIZE_CLASS: Record<PhoneticSize, string> = {
@@ -57,6 +66,7 @@ export function PhoneticSymbols({
   accent = "us",
   showLabels = false,
   className = "",
+  persist = false,
 }: PhoneticSymbolsProps) {
   const tokens = splitPhonetic(text)
   const [activeKey, setActiveKey] = useState<string | null>(null)
@@ -80,7 +90,9 @@ export function PhoneticSymbols({
       if (timer.current) clearTimeout(timer.current)
       setActiveKey(key)
       timer.current = setTimeout(() => {
-        setActiveKey(null)
+        // 选中态是"我刚点的是哪个音"，persist 时留着（点下一个才换）；
+        // 提示条是一次性播报，两种模式都让它走。
+        if (!persist) setActiveKey(null)
         setHint(null)
       }, HINT_MS)
 
@@ -104,7 +116,7 @@ export function PhoneticSymbols({
         speakExample()
       }
     },
-    [accent],
+    [accent, persist],
   )
 
   if (!tokens.length) return null
@@ -150,9 +162,9 @@ export function PhoneticSymbols({
               e.stopPropagation()
               play(key, token.raw, ipa)
             }}
-            className={`inline-flex items-center justify-center rounded px-1 min-h-[1.9em] transition-colors ${
+            className={`phonetic-symbol inline-flex items-center justify-center rounded px-1 min-h-[1.9em] transition-colors ${
               phoneme ? "cursor-pointer hover:bg-sky-500/15" : "cursor-default"
-            } ${isActive ? "bg-sky-500/25 text-sky-600 dark:text-sky-300" : ""}`}
+            } ${isActive ? "is-active bg-sky-500/25 text-sky-600 dark:text-sky-300" : ""}`}
           >
             <span className="flex flex-col items-center leading-none">
               <span>{token.raw}</span>

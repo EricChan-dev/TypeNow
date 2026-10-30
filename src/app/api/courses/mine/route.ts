@@ -12,7 +12,6 @@ import { getSession } from "@/lib/auth/session"
 import { aliveCourse, aliveLesson, aliveSentence } from "@/lib/soft-delete"
 import { and, eq, gte, inArray, sql } from "drizzle-orm"
 import { buildStoreFacets } from "@/lib/store-facets"
-import { textCourseOnly } from "@/lib/course-query"
 import { COURSE_CATEGORIES } from "@/types/course"
 import { shanghaiDayStart, toShanghaiDateStr } from "@/lib/practice-stats"
 
@@ -140,6 +139,7 @@ export async function GET(request: Request) {
           textbookVersion: courses.textbookVersion,
           learnerCount: courses.learnerCount,
           isPublished: courses.isPublished,
+          contentType: courses.contentType,
           createdAt: courses.createdAt,
         })
         .from(courses)
@@ -150,8 +150,10 @@ export async function GET(request: Request) {
             inArray(courses.id, ids),
             eq(courses.isPublished, 1),
             aliveCourse,
-            // 视频课只从 /home/animation 进，不进「我的课程」货架
-            textCourseOnly(),
+            // 这里**刻意不**加 textCourseOnly()：2026-11 用户要求「视频课和正常课程
+            // 一样，也可以出现在我的课程里」。视频课只在这条私人列表里出现，
+            // 课程广场 / 首页推荐 / 教材同步仍然排除它（那边是「挑课」货架）。
+            // 客户端按 contentType 决定点击去哪：video → /home/animation/[id]。
           ),
         ),
 

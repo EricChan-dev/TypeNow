@@ -12,7 +12,7 @@ import { join, dirname } from "path"
 import { fileURLToPath } from "url"
 import { drizzle } from "drizzle-orm/mysql2"
 import mysql from "mysql2/promise"
-import { isNull, eq, or, sql, like, and } from "drizzle-orm"
+import { isNull, eq, or, sql, like, and, inArray, desc } from "drizzle-orm"
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = dirname(__filename)
@@ -99,27 +99,63 @@ async function main(): Promise<void> {
   // 直接跑是一整天的 LLM 调用 —— 所以补数据一律带范围跑。
   const scope = process.argv[2]?.trim() || null
 
+  // --top=N：按 learner_count 取热度前 N 门已发布课程（与 analyze-structure /
+  // analyze-chunks 同一口径），用于「Top 50 / Top 100」这类分级补齐。
+  // 与 scope 互斥：给了 --top 就当没给标题子串，避免两个范围叠加出一个空集。
+  const topArg = process.argv.find((a) => a.startsWith("--top="))
+  const topN = topArg ? Number(topArg.split("=")[1]) : 0
+  const titleScope = topN > 0 ? null : scope
+  let topCourseIds: string[] | null = null
+  if (topN > 0) {
+    const rows = await db
+      .select({ id: courses.id })
+      .from(courses)
+      .where(and(isNull(courses.deletedAt), eq(courses.isPublished, 1)))
+      .orderBy(desc(courses.learnerCount), courses.id)
+      .limit(topN)
+    topCourseIds = rows.map((r) => r.id)
+  }
+
   // 待补 = words IS NULL **或空数组**。空数组是课本同步批量导入留下的
   // （导入管线没跑逐词分析），原来的 isNull 条件永远跳过它们 —— 而复习屏
   // 正是拿这批句子在裸奔（用户反馈 m22433：练完没有词性/音标/释义）。
+  const pendingWhere = or(
+    isNull(sentences.words),
+    sql`JSON_LENGTH(${sentences.words}) = 0`
+  )
   const pendingQuery = db
     .select({ id: sentences.id, english: sentences.english, chinese: sentences.chinese })
     .from(sentences)
-  const pending = scope
-    ? await pendingQuery
-        .innerJoin(lessons, eq(sentences.lessonId, lessons.id))
-        .innerJoin(courses, eq(lessons.courseId, courses.id))
-        .where(
-          and(
-            or(isNull(sentences.words), sql`JSON_LENGTH(${sentences.words}) = 0`),
-            like(courses.title, `%${scope}%`)
-          )
-        )
-    : await pendingQuery.where(
-        or(isNull(sentences.words), sql`JSON_LENGTH(${sentences.words}) = 0`)
+  // ⚠️ 三种范围（全库 / 标题子串 / --top=N）都必须 join lessons/courses：
+  // 软删的句子（线上 4 万条）和软删的课/课时混进来就是白花模型调用；
+  // 更要紧的是**下架课**（is_published = 0）——用户根本看不到，给它们补音标
+  // 是纯烧钱的死数据。线上实测（2026-10-29）下架课占全库待补量的四成。
+  // 所以不再走「全库就不 join」的快捷分支，省两次 join 换 41% 的浪费不值得。
+  const pending = await pendingQuery
+    .innerJoin(lessons, eq(sentences.lessonId, lessons.id))
+    .innerJoin(courses, eq(lessons.courseId, courses.id))
+    .where(
+      and(
+        pendingWhere,
+        isNull(sentences.deletedAt),
+        isNull(lessons.deletedAt),
+        isNull(courses.deletedAt),
+        eq(courses.isPublished, 1),
+        titleScope ? like(courses.title, `%${titleScope}%`) : undefined,
+        topCourseIds ? inArray(courses.id, topCourseIds) : undefined
       )
+    )
 
   console.log(`\n📖 Analyze Words Script`)
+  console.log(
+    `   Scope: ${
+      topN > 0
+        ? `Top ${topN} 课（按 learner_count，共 ${topCourseIds?.length ?? 0} 门）`
+        : titleScope
+          ? `标题含「${titleScope}」`
+          : "全库（仅已发布课程）"
+    }`
+  )
   console.log(`   Pending (no words): ${pending.length}`)
   console.log(`   Concurrency: ${CONCURRENCY}`)
   console.log(`   Estimated time: ~${Math.ceil(pending.length / CONCURRENCY * 8 / 60)} minutes\n`)

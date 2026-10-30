@@ -16,6 +16,13 @@ interface CourseTabsProps {
    * 不能让它的加载失败影响「筛选」这个主功能。
    */
   facets: StoreFacets | null
+  /**
+   * 课型标签（与分类正交的一条轴，见 types/course 的 COURSE_TYPE_FILTERS）。
+   *
+   * 默认空数组 = 不显示课型标签 —— 「我的课程」那种按分类看自己课的地方
+   * 不该混进这条轴；课程广场传进来才有「视频课」。
+   */
+  typeFilters?: readonly { key: string; label: string }[]
 }
 
 /**
@@ -69,6 +76,7 @@ export function CourseTabs({
   onMainTabChange,
   onSubTabChange,
   facets,
+  typeFilters = [],
 }: CourseTabsProps) {
   const mainTabsRef = useRef<HTMLParagraphElement>(null)
   const subTabsRef = useRef<HTMLSpanElement>(null)
@@ -89,6 +97,27 @@ export function CourseTabs({
     return n === undefined || Number.isNaN(n) ? undefined : n
   }
 
+  // ── 课型标签（「视频课」，以后还有「音频课」）─────────────────────────────
+  // 角标取自 facets.byType（与分类的 facets.categories 是两条正交的切法）。
+  // 取不到就返回 undefined —— 标签照常可点，只是暂时没有数字，
+  // 和分类角标「取不到不影响筛选」是同一个取舍。
+  const typeKeys = new Set(typeFilters.map((t) => t.key))
+  const typeCount = (key: string): number | undefined => {
+    const n = facets?.byType?.[key]
+    return n === undefined ? undefined : n
+  }
+
+  // 一排标签混两条轴：全部课程 → 视频课（课型）→ 各分类。
+  // 课型插在「全部课程」之后：只想看视频课的人不必扫完六个分类才找到它。
+  // 互斥选中仍由同一条 activeMainTab 保证 —— 点任一分类即退出课型筛选。
+  const mainTabs = [
+    ...COURSE_CATEGORIES.filter((c) => c.key === "all"),
+    ...typeFilters,
+    ...COURSE_CATEGORIES.filter((c) => c.key !== "all"),
+  ]
+  const countForTab = (key: string) =>
+    typeKeys.has(key) ? typeCount(key) : countOf(mainCounts, key)
+
   // Reset sub-tab when main tab changes
   const handleMainTabChange = (key: string) => {
     onMainTabChange(key)
@@ -104,14 +133,14 @@ export function CourseTabs({
               这里不放 Tailwind 工具类 —— 桌面上不该有滚动容器，而
               `overflow-x: auto` 会把 overflow-y 也算成 auto，凭空造出裁剪上下文。 */}
           <p ref={mainTabsRef}>
-            {COURSE_CATEGORIES.map((cat) => (
+            {mainTabs.map((tab) => (
               <label
-                key={cat.key}
-                {...tapHandlers(() => handleMainTabChange(cat.key))}
-                className={activeMainTab === cat.key ? "on" : undefined}
+                key={tab.key}
+                {...tapHandlers(() => handleMainTabChange(tab.key))}
+                className={activeMainTab === tab.key ? "on" : undefined}
               >
-                {cat.label}
-                <CountBadge count={countOf(mainCounts, cat.key)} />
+                {tab.label}
+                <CountBadge count={countForTab(tab.key)} />
               </label>
             ))}
           </p>

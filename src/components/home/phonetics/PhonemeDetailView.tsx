@@ -3,20 +3,28 @@
 /**
  * 单音详情 —— 一个音标的全部内容都在这一页，不再分屏。
  *
- * 结构顺序是照着「家长打开这一页想干什么」排的：
- *   ① 先听（右上角口音切换 + 连播）→ ② 看嘴怎么动（口型图）→ ③ 它属于哪一类（分类标签）
- *   → ④ 它长什么样（拼写形式 + 例词）→ ⑤ 我最可能错在哪（常见错误）→ ⑥ 练一下（对立对 + 练习入口）。
+ * 结构顺序是照着「家长打开这一页想干什么」排的（2026-11 按讲义《音标学练》重排）：
+ *   ① 先听（口音切换 + 单音录音 + 连播）→ ② 看嘴怎么动（口型剖面图 + 唇/舌/声三行）
+ *   → ③ 看老师怎么发（视频 + 讲义）→ ④ 它长什么样（常见拼写形式）
+ *   → ⑤ 例词（带词图，可连播）→ ⑥ 拼一拼（先听单音、再听词）→ ⑦ 我最可能错在哪
+ *   → ⑧ 练一下（最小对立对 + 练习入口）。
  *
  * 第一期内容（`tip` / `examples`）和第二期字段混排：缺第二期字段时整块隐藏，
  * 不会出现「这个音标没有口型图」的空窗。
+ *
+ * 关于「拼一拼」为什么不是讲义里那种纯音标串（[kɑ:] [stɑ:t]）：
+ *   那种串需要有「单词 → 音标」的词典，仓库里没有这份数据，硬写就是编造。
+ *   所以这里改成诚实的两个真实动作：先播这个音的单独录音，再播它在词里的读法
+ *   —— 效果等价（听出「音」和「词」的关系），且素材是真的（48 条 m4a + TTS）。
  */
 import { useState } from "react"
+import Image from "next/image"
 import { ArrowLeft, ExternalLink, FileText, Play, TriangleAlert, Volume2 } from "lucide-react"
-import { cn } from "@/lib/utils"
 import { MANNER_LABELS, PLACE_LABELS, VOWEL_POS_LABELS } from "@/lib/phonetics-view"
 import type { PhonemeEntry } from "@/lib/phonetics-view"
 import { formatDuration, handoutOf, videoOf } from "@/lib/phoneme-videos"
 import { phonemeAudioUrl, playPhonemeAudio } from "@/lib/phoneme-audio"
+import { getWordImage } from "@/lib/word-images"
 import { MouthDiagram } from "./MouthDiagram"
 
 export function PhonemeDetailView({
@@ -47,143 +55,126 @@ export function PhonemeDetailView({
   const [videoBroken, setVideoBroken] = useState(false)
   const showVideo = Boolean(video) && !videoBroken
 
+  /** 拼一拼：先放这个音的单独录音，再放它在词里的读法。 */
+  const drill = (word: string) => {
+    if (audioUrl) {
+      playPhonemeAudio(audioUrl, () => onSpeak(word))
+      window.setTimeout(() => onSpeak(word), 700)
+    } else {
+      onSpeak(word)
+    }
+  }
+
   return (
-    <div className="space-y-4">
-      <button
-        type="button"
-        onClick={onBack}
-        className="inline-flex items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground"
-      >
-        <ArrowLeft className="h-4 w-4" />
+    <div>
+      <button type="button" className="ph-back" onClick={onBack}>
+        <ArrowLeft size={15} />
         返回音标表
       </button>
 
-      {/* ① 头部 */}
-      <div className="rounded-xl border border-border bg-card p-5">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <div className="flex items-baseline gap-2.5">
-              <span className="text-4xl font-bold leading-none text-foreground">{phoneme.ipa}</span>
-              {detail && (
-                <span className="text-2xl leading-none" aria-hidden>
-                  {detail.emoji}
-                </span>
-              )}
-            </div>
-            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-              <span className="text-sm text-foreground/70">
-                {phoneme.name}（{phoneme.mnemonic}）
-              </span>
-              {detail && <ClassTags entry={entry} />}
-            </div>
+      {/* ① 头部：符号 + 名字 + 分类 + 口音切换 + 三个动作 */}
+      <div className="ph-hero">
+        <div className="ph-hero-ipa">{phoneme.ipa}</div>
+        <div className="ph-hero-body">
+          <div className="ph-hero-name">
+            {phoneme.name}（{phoneme.mnemonic}）
+            {detail && <em aria-hidden>{detail.emoji}</em>}
+            {detail && <ClassTags entry={entry} />}
+            <span className="ph-seg" role="group" aria-label="口音切换">
+              {(["us", "uk"] as const).map((a) => (
+                <button
+                  key={a}
+                  type="button"
+                  className={accent === a ? "on" : undefined}
+                  onClick={() => onAccentChange(a)}
+                >
+                  {a === "us" ? "美音" : "英音"}
+                </button>
+              ))}
+            </span>
           </div>
-          <div
-            className="flex shrink-0 overflow-hidden rounded-lg border border-border"
-            role="group"
-            aria-label="口音切换"
-          >
-            {(["us", "uk"] as const).map((a) => (
+
+          <p className="ph-lead">{phoneme.tip}</p>
+
+          <div className="ph-acts">
+            <button type="button" className="ph-act" onClick={() => onPractice(phoneme.ipa)}>
+              <Play size={14} />
+              练这个音
+            </button>
+            {audioUrl && (
               <button
-                key={a}
                 type="button"
-                onClick={() => onAccentChange(a)}
-                className={cn(
-                  "px-2.5 py-1 text-xs transition-colors",
-                  accent === a ? "bg-sky-400/15 text-sky-400" : "text-muted-foreground hover:text-foreground"
-                )}
+                className="ph-act is-ghost"
+                onClick={() => playPhonemeAudio(audioUrl, () => onSpeak(phoneme.examples[0].word))}
               >
-                {a === "us" ? "美音" : "英音"}
+                <Volume2 size={14} />
+                听单音
               </button>
-            ))}
-          </div>
-        </div>
-
-        <p className="mt-3 text-sm leading-relaxed text-foreground/70">{phoneme.tip}</p>
-
-        <div className="mt-3 flex flex-wrap gap-1.5">
-          <button
-            type="button"
-            onClick={() => onPractice(phoneme.ipa)}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-sky-400/10 px-3 py-1.5 text-xs font-medium text-sky-400 transition-colors hover:bg-sky-400/20"
-          >
-            <Play className="h-3.5 w-3.5" />
-            练这个音
-          </button>
-          {audioUrl && (
+            )}
             <button
               type="button"
-              onClick={() => playPhonemeAudio(audioUrl)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-foreground/5 px-3 py-1.5 text-xs font-medium text-foreground/70 transition-colors hover:bg-foreground/10 hover:text-foreground"
+              className="ph-act is-ghost"
+              onClick={() => {
+                for (const [i, { word }] of phoneme.examples.entries()) {
+                  window.setTimeout(() => onSpeak(word), i * 900)
+                }
+              }}
             >
-              <Volume2 className="h-3.5 w-3.5" />
-              听单音
+              <Volume2 size={14} />
+              连播例词
             </button>
-          )}
-          {mastery > 0 && (
-            <span className="inline-flex items-center rounded-lg bg-background/70 px-2.5 py-1.5 text-[11px] text-foreground/50">
-              掌握度 {mastery}%
-            </span>
-          )}
+            {mastery > 0 && (
+              <span className="ph-act is-plain">掌握度 {mastery}%</span>
+            )}
+          </div>
         </div>
       </div>
 
-      {/* ② 口型 */}
+      {/* ② 发音要领：口型图 + 唇 / 舌 / 声 */}
       {detail && (
-        <section className="rounded-xl border border-border bg-card p-4">
-          <h2 className="text-sm font-semibold text-foreground">怎么发这个音</h2>
-          <div className="mt-2 flex flex-col gap-3 sm:flex-row sm:items-center">
-            <div className="flex justify-center sm:justify-start">
-              <MouthDiagram mouth={detail.mouth} size={170} />
-            </div>
-            <dl className="flex-1 space-y-2 text-xs leading-relaxed">
-              <div className="flex gap-2">
-                <dt className="w-1 shrink-0 rounded bg-sky-400/60" aria-hidden />
-                <dd>
-                  <span className="text-foreground/40">唇　</span>
-                  <span className="text-foreground/75">{detail.mouthText.lips}</span>
-                </dd>
-              </div>
-              <div className="flex gap-2">
-                <dt className="w-1 shrink-0 rounded bg-emerald-400/60" aria-hidden />
-                <dd>
-                  <span className="text-foreground/40">舌　</span>
-                  <span className="text-foreground/75">{detail.mouthText.tongue}</span>
-                </dd>
-              </div>
-              <div className="flex gap-2">
-                <dt className="w-1 shrink-0 rounded bg-amber-400/60" aria-hidden />
-                <dd>
-                  <span className="text-foreground/40">声　</span>
-                  <span className="text-foreground/75">{detail.mouthText.voice}</span>
-                </dd>
-              </div>
+        <section className="ph-block">
+          <h2>怎么发这个音</h2>
+          <div className="ph-mouth-row">
+            <MouthDiagram mouth={detail.mouth} size={190} />
+            <dl className="ph-mouth-lines">
+              <i style={{ background: "var(--ph-accent)" }} aria-hidden />
+              <p>
+                <b>唇　</b>
+                {detail.mouthText.lips}
+              </p>
+              <i style={{ background: "var(--ph-ok)" }} aria-hidden />
+              <p>
+                <b>舌　</b>
+                {detail.mouthText.tongue}
+              </p>
+              <i style={{ background: "var(--ph-warn)" }} aria-hidden />
+              <p>
+                <b>声　</b>
+                {detail.mouthText.voice}
+              </p>
             </dl>
           </div>
           {detail.glide && (
-            <p className="mt-3 rounded-lg bg-background/60 px-2.5 py-1.5 text-[11px] leading-relaxed text-foreground/60">
-              双元音公式：由 <b className="text-sky-400">[{detail.glide[0]}]</b> 和{" "}
-              <b className="text-sky-400">[{detail.glide[1]}]</b> 两个单音组成，
-              [{detail.glide[0]}] 重读、[{detail.glide[1]}] 轻读，中间不能断开。
+            <p className="ph-glide">
+              双元音公式：由 <b>[{detail.glide[0]}]</b> 和 <b>[{detail.glide[1]}]</b>{" "}
+              两个单音组成，[{detail.glide[0]}] 重读、[{detail.glide[1]}] 轻读，中间不能断开。
             </p>
           )}
         </section>
       )}
 
-      {/* ②.5 教学视频 + 配套讲义 */}
+      {/* ③ 视频 + 讲义 */}
       {(showVideo || handout) && (
-        <section className="rounded-xl border border-border bg-card p-4">
-          <div className="flex items-baseline justify-between gap-2">
-            <h2 className="text-sm font-semibold text-foreground">看老师怎么发</h2>
-            {showVideo && video && (
-              <span className="text-[11px] text-foreground/35">{formatDuration(video.durationSec)}</span>
-            )}
-          </div>
-
+        <section className="ph-block">
+          <h2>
+            看老师怎么发
+            {showVideo && video && <span>{formatDuration(video.durationSec)}</span>}
+          </h2>
           {showVideo && video && (
             <>
               {/* preload="none"：44 个视频合计 360MB，进详情页就预取会把流量打爆 */}
               <video
-                className="mt-2 w-full rounded-lg bg-black/40"
+                className="ph-video"
                 src={video.url}
                 poster={video.posterUrl}
                 controls
@@ -191,139 +182,130 @@ export function PhonemeDetailView({
                 preload="none"
                 onError={() => setVideoBroken(true)}
               />
-              <p className="mt-1.5 text-[11px] leading-relaxed text-foreground/40">
+              <p className="ph-block-note">
                 先看嘴型再开口。跟读用下面的例词，一个词听三遍比自己念十遍有用。
               </p>
             </>
           )}
-
           {handout && (
-            <a
-              href={handout}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={cn(
-                "inline-flex items-center gap-1.5 rounded-lg border border-border bg-background/60 px-2.5 py-1.5",
-                "text-xs text-foreground/75 transition-colors hover:border-sky-400/40 hover:text-sky-400",
-                showVideo && "mt-3",
-              )}
-            >
-              <FileText className="h-3.5 w-3.5" />
+            <a className="ph-link" href={handout} target="_blank" rel="noopener noreferrer">
+              <FileText size={14} />
               配套讲义（PDF）
-              <ExternalLink className="h-3 w-3 opacity-50" />
+              <ExternalLink size={12} style={{ opacity: 0.5 }} />
             </a>
           )}
         </section>
       )}
 
-      {/* ③ 拼写形式 */}
+      {/* ④ 常见拼写形式 */}
       {detail && detail.letterPatterns.length > 0 && (
-        <section className="rounded-xl border border-border bg-card p-4">
-          <h2 className="text-sm font-semibold text-foreground">常见拼写形式</h2>
-          <p className="mt-1 text-[11px] leading-relaxed text-foreground/40">
+        <section className="ph-block">
+          <h2>常见拼写形式</h2>
+          <p className="ph-block-note">
             同一个音有这么多写法，所以「按字母猜读音」一定会错 —— 这就是要学音标的原因。
           </p>
-          <div className="mt-2 flex flex-wrap gap-1.5">
+          <div className="ph-patterns">
             {detail.letterPatterns.map((p) => (
-              <span
-                key={p}
-                className="rounded-md bg-background/70 px-2 py-1 font-mono text-[11px] text-foreground/70"
-              >
-                {p}
-              </span>
+              <span key={p}>{p}</span>
             ))}
           </div>
         </section>
       )}
 
-      {/* ④ 例词 */}
-      <section className="rounded-xl border border-border bg-card p-4">
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-semibold text-foreground">高频例词</h2>
-          <button
-            type="button"
-            onClick={() => {
-              for (const [i, { word }] of phoneme.examples.entries()) {
-                window.setTimeout(() => onSpeak(word), i * 900)
-              }
-            }}
-            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] text-sky-400 transition-colors hover:bg-sky-400/10"
-          >
-            <Volume2 className="h-3 w-3" />
-            连播
-          </button>
-        </div>
-        <ul className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-          {phoneme.examples.map(({ word, zh }) => (
-            <li key={word}>
-              <button
-                type="button"
-                onClick={() => onSpeak(word)}
-                className="flex w-full items-center gap-2 rounded-lg bg-background/60 px-2.5 py-1.5 text-left transition-colors hover:bg-sky-400/10"
-              >
-                <Volume2 className="h-3 w-3 shrink-0 text-sky-400/70" />
-                <span className="text-xs font-medium text-foreground/85">{word}</span>
-                <span className="text-[10px] text-foreground/35">{zh}</span>
+      {/* ⑤ 例词（带词图） */}
+      <section className="ph-block">
+        <h2>
+          高频例词
+          <span>点词朗读</span>
+        </h2>
+        <div className="ph-words">
+          {phoneme.examples.map(({ word, zh }) => {
+            const img = getWordImage(word)
+            return (
+              <button key={word} type="button" className="ph-word-row" onClick={() => onSpeak(word)}>
+                {/* 同单词视图：有图才渲染，CDN 缺文件时收起来不留灰块。 */}
+                {img && (
+                  <Image
+                    src={img}
+                    alt=""
+                    width={44}
+                    height={30}
+                    unoptimized
+                    className="ph-word-thumb"
+                    onError={(e) => {
+                      e.currentTarget.style.display = "none"
+                    }}
+                  />
+                )}
+                <b>{word}</b>
+                <span>{zh}</span>
               </button>
-            </li>
-          ))}
-        </ul>
+            )
+          })}
+        </div>
       </section>
 
-      {/* ⑤ 常见错误 / 为什么难 */}
-      {detail && (
-        <section className="rounded-xl border border-amber-400/25 bg-amber-400/5 p-4">
-          <div className="flex items-center gap-1.5">
-            <TriangleAlert className="h-3.5 w-3.5 text-amber-400" />
-            <h2 className="text-sm font-semibold text-foreground">最容易错在哪</h2>
+      {/* ⑥ 拼一拼：先听单音，再听它在词里怎么念 */}
+      {audioUrl && (
+        <section className="ph-block">
+          <h2>
+            拼一拼
+            <span>音 + 词</span>
+          </h2>
+          <p className="ph-block-note">
+            点一个词，先播这个音的单独录音，再播它在词里的读法 —— 听出「音」和「词」的对应。
+          </p>
+          <div className="ph-syl">
+            {phoneme.examples.map(({ word }) => (
+              <button key={word} type="button" onClick={() => drill(word)}>
+                <Volume2 size={13} />
+                {word}
+              </button>
+            ))}
           </div>
-          <p className="mt-1.5 text-xs leading-relaxed text-foreground/70">{detail.whyHard}</p>
-          <ul className="mt-2 space-y-1">
+        </section>
+      )}
+
+      {/* ⑦ 常见错误 */}
+      {detail && (
+        <section className="ph-warn">
+          <h2>
+            <TriangleAlert size={15} />
+            最容易错在哪
+          </h2>
+          <p>{detail.whyHard}</p>
+          <ul>
             {detail.commonErrors.map((e) => (
-              <li key={e} className="flex gap-1.5 text-[11px] leading-relaxed text-foreground/65">
-                <span className="shrink-0 text-amber-400">·</span>
-                {e}
-              </li>
+              <li key={e}>{e}</li>
             ))}
           </ul>
         </section>
       )}
 
-      {/* ⑥ 最小对立对 */}
+      {/* ⑧ 最小对立对 */}
       {detail && detail.minimalPairs.length > 0 && (
-        <section className="rounded-xl border border-border bg-card p-4">
-          <h2 className="text-sm font-semibold text-foreground">最小对立对</h2>
-          <p className="mt-1 text-[11px] leading-relaxed text-foreground/40">
+        <section className="ph-block">
+          <h2>最小对立对</h2>
+          <p className="ph-block-note">
             两个词只差这一个音。能把它们听出来、读出来，这个音才算真的会了。
           </p>
-          <ul className="mt-2 space-y-1.5">
+          <div className="ph-pairs">
             {detail.minimalPairs.map((pair) => (
-              <li key={pair.word} className="grid grid-cols-[1fr_auto_1fr] items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => onSpeak(pair.word)}
-                  className="rounded-lg bg-sky-400/10 px-2 py-1.5 text-left transition-colors hover:bg-sky-400/20"
-                >
-                  <span className="block text-xs font-medium text-foreground/85">{pair.word}</span>
-                  <span className="block text-[10px] text-foreground/35">{pair.zh}</span>
+              <div key={pair.word} className="ph-pair-line">
+                <button type="button" onClick={() => onSpeak(pair.word)}>
+                  <b>{pair.word}</b>
+                  <span>{pair.zh}</span>
                 </button>
-                <span className="text-[10px] text-foreground/25">vs</span>
-                <button
-                  type="button"
-                  onClick={() => onSpeak(pair.against)}
-                  className="rounded-lg bg-background/70 px-2 py-1.5 text-left transition-colors hover:bg-sky-400/10"
-                >
-                  <span className="block text-xs font-medium text-foreground/85">{pair.against}</span>
-                  <span className="block text-[10px] text-foreground/35">{pair.againstZh}</span>
+                <i>vs</i>
+                <button type="button" onClick={() => onSpeak(pair.against)}>
+                  <b>{pair.against}</b>
+                  <span>{pair.againstZh}</span>
                 </button>
-              </li>
+              </div>
             ))}
-          </ul>
-          <button
-            type="button"
-            onClick={() => onPractice(phoneme.ipa)}
-            className="mt-2.5 inline-flex items-center gap-1 rounded-lg bg-sky-400 px-2.5 py-1.5 text-[11px] font-medium text-white transition-opacity hover:opacity-90"
-          >
+          </div>
+          <button type="button" className="ph-act" style={{ marginTop: 12 }} onClick={() => onPractice(phoneme.ipa)}>
+            <Play size={14} />
             用这组词做听辨
           </button>
         </section>
@@ -341,14 +323,12 @@ function ClassTags({ entry }: { entry: PhonemeEntry }) {
   if (detail.vowelPos) tags.push(VOWEL_POS_LABELS[detail.vowelPos])
   if (detail.manner && !detail.mouth.nasal) tags.push(detail.voiced ? "浊音" : "清音")
   return (
-    <span className="flex flex-wrap items-center gap-1">
+    <>
       {tags.map((t) => (
-        <span key={t} className="rounded bg-background/70 px-1.5 py-0.5 text-[10px] text-foreground/45">
+        <span key={t} className="ph-tag">
           {t}
         </span>
       ))}
-    </span>
+    </>
   )
 }
-
-

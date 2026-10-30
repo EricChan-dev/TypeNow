@@ -25,6 +25,11 @@ import type { CourseCategory } from "@/types/course"
 export interface StoreFacetRow {
   categoryKey: string | null
   subCategoryKey: string | null
+  /**
+   * 课程载体（courses.content_type）。可选：只关心分类的调用方（以及单测）
+   * 不传就按 `text` 算 —— 那些行的语义本来就是普通句子课。
+   */
+  contentType?: string | null
   count: number
 }
 
@@ -50,6 +55,14 @@ export interface StoreFacets {
   uncategorized: number
   /** 按 COURSE_CATEGORIES 声明顺序，**不含** key="all" 那一项。 */
   categories: StoreMainFacet[]
+  /**
+   * 课型 → 课程数（实测形如 `{ text: 729, video: 2 }`）。
+   *
+   * 与分类轴**正交**：一门课既进「全部课程」也进「视频课」标签，所以它被
+   * 两种切法各数一次，但 `total` 仍然只是各行的总和 —— 这里不会重复计数。
+   * 筛选栏用它在「视频课」标签上加角标（见 types/course 的 COURSE_TYPE_FILTERS）。
+   */
+  byType: Record<string, number>
 }
 
 /**
@@ -70,6 +83,8 @@ export function buildStoreFacets(
   const byCategory = new Map<string, number>()
   // "category/sub" → 该子分类课程数
   const bySub = new Map<string, number>()
+  // 课型 key → 课程数（与分类正交的另一条切法，见 StoreFacets.byType）
+  const byType = new Map<string, number>()
 
   for (const row of rows) {
     const n = Number(row.count) || 0
@@ -77,6 +92,10 @@ export function buildStoreFacets(
     total += n
     const cat = norm(row.categoryKey)
     const sub = norm(row.subCategoryKey)
+    // 课型：没传就按 text 算（老调用方与单测的行本来就是普通句子课）。
+    // 放在分类判断之前 —— 没有分类的课也得算进课型，否则「视频课 2」会少一门。
+    const type = row.contentType && row.contentType.length > 0 ? row.contentType : "text"
+    byType.set(type, (byType.get(type) ?? 0) + n)
     if (cat) {
       byCategory.set(cat, (byCategory.get(cat) ?? 0) + n)
       // 只统计属于已知分类的子分类，避免拼错分类时数字串到别的标签下
@@ -113,5 +132,6 @@ export function buildStoreFacets(
     categorized,
     uncategorized: total - categorized,
     categories: result,
+    byType: Object.fromEntries(byType),
   }
 }

@@ -5,7 +5,7 @@ import { aliveCourse } from "@/lib/soft-delete"
 import { eq, and, sql } from "drizzle-orm"
 import { COURSE_CATEGORIES } from "@/types/course"
 import { buildStoreFacets, type StoreFacets } from "@/lib/store-facets"
-import { courseSearchCondition, textCourseOnly } from "@/lib/course-query"
+import { courseSearchCondition } from "@/lib/course-query"
 
 /**
  * 课程广场的筛选面：总课程数 + 每个分类 / 子分类的课程数。
@@ -51,8 +51,9 @@ export async function GET(request: Request) {
     }
 
     // 与列表接口同一条搜索条件（同一函数产出，不重复实现转义）
-    // 视频课不进普通货架，计数必须同步排除，否则「标签写 2、点进去 0」
-    const conditions = [eq(courses.isPublished, 1), aliveCourse, textCourseOnly()]
+    // 视频课**不再排除**（与列表同步放开）：广场里它既算进「全部课程」，
+    // 也要给「视频课」那个标签一个数字。少了这一行，标签会写 2、点进去 0。
+    const conditions = [eq(courses.isPublished, 1), aliveCourse]
     const searchCondition = courseSearchCondition(search)
     if (searchCondition) conditions.push(searchCondition)
 
@@ -60,11 +61,13 @@ export async function GET(request: Request) {
       .select({
         categoryKey: courses.categoryKey,
         subCategoryKey: courses.subCategoryKey,
+        // 课型进 GROUP BY，才能在筛选面上算出「视频课 2」这类数字
+        contentType: courses.contentType,
         count: sql<number>`count(*)`,
       })
       .from(courses)
       .where(and(...conditions))
-      .groupBy(courses.categoryKey, courses.subCategoryKey)
+      .groupBy(courses.categoryKey, courses.subCategoryKey, courses.contentType)
 
     return NextResponse.json(
       buildStoreFacets(

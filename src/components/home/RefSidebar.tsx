@@ -110,8 +110,7 @@ export function RefSidebar({
         aria-label="主导航"
       >
  {/* Logo —— 折叠态不换 small 图形：让 /brand/icon.png 随侧边栏宽度缩放即可，
-          不必准备两张图。
-          字标在折叠态隐藏（文字会被 is-collapsed 规则连同导航标签一起收起）。 */}
+          不必准备两张图。字标已去掉（见下方注释），折叠/展开只影响导航标签。 */}
       {/* m00545-1：滚动区把 logo + 抽屉开关 + 导航包在一起 ——
           此前只有 .ref-nav 自己 overflow-y:auto，logo 是 flex:0 0 auto
           钉在顶部、永远不跟着滚，用户要求 logo 随侧边栏一起滑动。
@@ -119,9 +118,12 @@ export function RefSidebar({
           仍留在容器外，保持钉底（与改动前行为一致）。 */}
       <div className="ref-scroll">
       <div className="ref-logo">
-        {/* 与落地页同款结构（m00699）：icon.png 原比例 + font-brand 字标。
-            gap 10px；侧栏 200px（m00826）内容宽 168px，60+10+64≈134 放得下。 */}
-        <Link href="/home" style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
+        {/* 2026-11 用户要求：侧栏顶部 logo 区**只留猫标，不要「喵学社」字标** ——
+            侧栏本来就窄（200px，内容宽 168px），减掉 64px 字标之后图标成为唯一
+            视觉锚点，也更像"工具"而不是"带品牌名的网页"。
+            字标移除后品牌名只剩图片 alt 一个出口：链接的可访问名靠它，
+            读屏用户仍然听到「喵学社」，别改成 alt=""。 */}
+        <Link href="/home" style={{ display: "inline-flex", alignItems: "center" }}>
           {/* 侧边栏 logo 在首屏内，且是 Next 判定出的 LCP 元素。默认 lazy
               会让它晚一步才请求，既拖慢 LCP 也会触发
               「Image ... detected as the Largest Contentful Paint (LCP)」警告，
@@ -132,17 +134,6 @@ export function RefSidebar({
               m01319：用户要求整个 logo 缩小 1/3 → 盒高 40、宽 60 = 40×1.5，
               比例不变。 */}
           <Image src="/brand/icon.png" alt={BRAND.nameZh} width={60} height={40} loading="eager" />
-          {/* 字标与落地页同款排版：leading-none + tracking-tight（站酷快乐体）。
-              字号固定在 22px 落地页档 —— m00784 用户纠正：连着两轮「大点」
-              只该放大图标，字标不跟着涨。颜色沿用侧栏主题变量，不硬编码。 */}
-          {!collapsed && (
-            <span
-              className="whitespace-nowrap font-brand text-[22px] leading-none tracking-tight"
-              style={{ color: "var(--ref-bodyT)" }}
-            >
-              {BRAND.lockup}
-            </span>
-          )}
         </Link>
       </div>
 

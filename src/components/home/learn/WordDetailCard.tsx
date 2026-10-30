@@ -604,7 +604,7 @@ export function WordDetailCard({
                         // 本仓没有口音偏好项，固定取这套默认。
                         const p = wrapPhonetic(data.phonetic || data.phoneticUk, "slash")
                         // 音素逐格可点（点 `ʊ` 只发 ʊ 的例词），见 PhoneticSymbols
-                        return p ? <PhoneticSymbols text={p} size="xs" accent={data.phonetic ? "us" : "uk"} /> : ""
+                        return p ? <PhoneticSymbols text={p} size="md" accent={data.phonetic ? "us" : "uk"} persist /> : ""
                       })()}
                     </span>
                   </div>

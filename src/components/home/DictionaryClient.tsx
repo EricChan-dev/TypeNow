@@ -300,84 +300,91 @@ export function DictionaryClient() {
           </div>
         ) : data ? (
           <div className="rounded-2xl border border-border bg-card/60 p-5 sm:p-6 space-y-5">
-            {/* 词图：贴卡片顶边，负 margin 抵消 p-5/p-6 的内边距 */}
-            {data.imageUrl && (
-              <div className="relative -mx-5 -mt-5 sm:-mx-6 sm:-mt-6 aspect-[16/9] overflow-hidden rounded-t-2xl bg-foreground/5">
-                <Image
-                  src={data.imageUrl}
-                  alt={data.word}
-                  fill
-                  sizes="(max-width: 768px) 100vw, 720px"
-                  className="object-cover"
-                />
-              </div>
-            )}
-            {/* 词头：单词 + 美/英音标（各带朗读）+ 单词本收藏 */}
-            <div className="flex items-start justify-between gap-4 flex-wrap">
-              <div className="space-y-2 min-w-0">
-                <h2 className="text-3xl font-bold text-foreground break-words">{data.word}</h2>
-                <div className="flex items-center gap-4 flex-wrap">
-                  {/* 喇叭管整词，音标逐格管单音 —— 刻意分成两个元素：
-                      把可点的音标塞进 button 里会变成嵌套 button，
-                      而且点音标会顺带播整词，用户听到的就不是他点的那个符号了。 */}
-                  {phoneticUs && (
-                    <div className="flex items-center gap-1.5 text-[13px] text-foreground/55">
-                      <button
-                        type="button"
-                        onClick={() => speak("us")}
-                        disabled={speaking !== null}
-                        title="播放美式发音"
-                        className="group w-6 h-6 rounded-full bg-foreground/5 hover:bg-sky-500/15 flex items-center justify-center transition-colors disabled:opacity-50"
-                      >
-                        {speaking === "us"
-                          ? <Loader2 className="h-3 w-3 animate-spin" />
-                          : <Volume2 className="h-3 w-3" />}
-                      </button>
-                      <span className="inline-flex items-center gap-1">
-                        美 <PhoneticSymbols text={phoneticUs} size="xs" accent="us" />
-                      </span>
-                    </div>
-                  )}
-                  {phoneticUk && (
-                    <div className="flex items-center gap-1.5 text-[13px] text-foreground/55">
-                      <button
-                        type="button"
-                        onClick={() => speak("uk")}
-                        disabled={speaking !== null}
-                        title="播放英式发音"
-                        className="group w-6 h-6 rounded-full bg-foreground/5 hover:bg-sky-500/15 flex items-center justify-center transition-colors disabled:opacity-50"
-                      >
-                        {speaking === "uk"
-                          ? <Loader2 className="h-3 w-3 animate-spin" />
-                          : <Volume2 className="h-3 w-3" />}
-                      </button>
-                      <span className="inline-flex items-center gap-1">
-                        英 <PhoneticSymbols text={phoneticUk} size="xs" accent="uk" />
-                      </span>
-                    </div>
-                  )}
-                  {/* 11px 的音素点不准，给一个放大的门（见 PhoneticZoom） */}
-                  <PhoneticZoom word={data?.word ?? ""} phoneticUs={data?.phonetic} phoneticUk={data?.phoneticUk} />
+            {/* 词头：左边单词 + 美/英音标 + 单词本，右边词图。
+                词图原来是贴卡片顶边的整幅 16:9（720×405），比释义还抢眼；
+                2026-11 缩到右栏 280 宽以内 —— 图是辅助记忆，不该压过单词本身。 */}
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:gap-6">
+              <div className="flex min-w-0 flex-1 items-start justify-between gap-4">
+                <div className="space-y-2 min-w-0">
+                  <h2 className="text-3xl font-bold text-foreground break-words">{data.word}</h2>
+                  <div className="flex items-center gap-4 flex-wrap">
+                    {/* 喇叭管整词，音标逐格管单音 —— 刻意分成两个元素：
+                        把可点的音标塞进 button 里会变成嵌套 button，
+                        而且点音标会顺带播整词，用户听到的就不是他点的那个符号了。 */}
+                    {phoneticUs && (
+                      <div className="flex items-center gap-1.5 text-[13px] text-foreground/55">
+                        <button
+                          type="button"
+                          onClick={() => speak("us")}
+                          disabled={speaking !== null}
+                          title="播放美式发音"
+                          className="group w-6 h-6 rounded-full bg-foreground/5 hover:bg-sky-500/15 flex items-center justify-center transition-colors disabled:opacity-50"
+                        >
+                          {speaking === "us"
+                            ? <Loader2 className="h-3 w-3 animate-spin" />
+                            : <Volume2 className="h-3 w-3" />}
+                        </button>
+                        <span className="inline-flex items-center gap-1">
+                          美 <PhoneticSymbols text={phoneticUs} size="xs" accent="us" />
+                        </span>
+                      </div>
+                    )}
+                    {phoneticUk && (
+                      <div className="flex items-center gap-1.5 text-[13px] text-foreground/55">
+                        <button
+                          type="button"
+                          onClick={() => speak("uk")}
+                          disabled={speaking !== null}
+                          title="播放英式发音"
+                          className="group w-6 h-6 rounded-full bg-foreground/5 hover:bg-sky-500/15 flex items-center justify-center transition-colors disabled:opacity-50"
+                        >
+                          {speaking === "uk"
+                            ? <Loader2 className="h-3 w-3 animate-spin" />
+                            : <Volume2 className="h-3 w-3" />}
+                        </button>
+                        <span className="inline-flex items-center gap-1">
+                          英 <PhoneticSymbols text={phoneticUk} size="xs" accent="uk" />
+                        </span>
+                      </div>
+                    )}
+                    {/* 11px 的音素点不准，给一个放大的门（见 PhoneticZoom） */}
+                    <PhoneticZoom word={data?.word ?? ""} phoneticUs={data?.phonetic} phoneticUk={data?.phoneticUk} />
+                  </div>
                 </div>
+                <button
+                  type="button"
+                  onClick={toggleBookmark}
+                  disabled={busyBookmark}
+                  className={cn(
+                    "shrink-0 h-8 px-3 rounded-lg text-[12px] font-medium flex items-center gap-1.5 transition-colors disabled:opacity-50",
+                    data.inWordbook
+                      ? "bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25"
+                      : "bg-foreground/5 text-foreground/60 hover:bg-foreground/10"
+                  )}
+                >
+                  {busyBookmark
+                    ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    : data.inWordbook
+                      ? <BookmarkCheck className="h-3.5 w-3.5" />
+                      : <BookmarkPlus className="h-3.5 w-3.5" />}
+                  {data.inWordbook ? "已在单词本" : "加入单词本"}
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={toggleBookmark}
-                disabled={busyBookmark}
-                className={cn(
-                  "shrink-0 h-8 px-3 rounded-lg text-[12px] font-medium flex items-center gap-1.5 transition-colors disabled:opacity-50",
-                  data.inWordbook
-                    ? "bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25"
-                    : "bg-foreground/5 text-foreground/60 hover:bg-foreground/10"
-                )}
-              >
-                {busyBookmark
-                  ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  : data.inWordbook
-                    ? <BookmarkCheck className="h-3.5 w-3.5" />
-                    : <BookmarkPlus className="h-3.5 w-3.5" />}
-                {data.inWordbook ? "已在单词本" : "加入单词本"}
-              </button>
+              {data.imageUrl && (
+                <div className="relative aspect-[16/9] w-full shrink-0 overflow-hidden rounded-xl bg-foreground/5 sm:w-[46%] sm:max-w-[280px]">
+                  <Image
+                    src={data.imageUrl}
+                    alt={data.word}
+                    fill
+                    /* 直连 CDN 原图（960×540 WebP，20~40KB，边缘已缓存），不过 next/image 优化器：
+                       词图是「查完才出现」的二段内容，优化器要多一次往返（dev 下新宽度首次命中尤其慢），
+                       而宽度还得落进 deviceSizes/imageSizes 白名单，改一版尺寸就可能取不到图。 */
+                    unoptimized
+                    sizes="(max-width: 640px) 100vw, 280px"
+                    className="object-cover"
+                  />
+                </div>
+              )}
             </div>
 
             {/*

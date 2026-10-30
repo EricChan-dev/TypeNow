@@ -12,7 +12,7 @@ import {
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import type { Course, SortMode } from "@/types/course"
-import { SORT_OPTIONS } from "@/types/course"
+import { SORT_OPTIONS, COURSE_TYPE_FILTERS, isCourseTypeFilter } from "@/types/course"
 import type { StoreFacets } from "@/lib/store-facets"
 import { ErrorBoundary } from "@/components/shared/ErrorBoundary"
 import { CourseTabs } from "./CourseTabs"
@@ -149,7 +149,11 @@ export function StoreClient({
       const params = new URLSearchParams()
       params.set("current", String(p))
       params.set("pageSize", String(PAGE_SIZE))
-      if (activeMainTab !== "all") params.set("categoryKey", activeMainTab)
+      // 两条筛选轴分派：课型（「视频课」）走 contentType，分类走 categoryKey。
+      // 同一条 activeMainTab 状态、点哪个亮哪个，所以两者天然互斥 ——
+      // 选「视频课」时不该再叠加分类条件，否则会查成空集。
+      if (isCourseTypeFilter(activeMainTab)) params.set("contentType", activeMainTab)
+      else if (activeMainTab !== "all") params.set("categoryKey", activeMainTab)
       if (activeSubTab) params.set("subCategoryKey", activeSubTab)
       if (searchQuery.trim()) params.set("search", searchQuery.trim())
       params.set("sortMode", sortMode)
@@ -372,6 +376,8 @@ export function StoreClient({
             onMainTabChange={setActiveMainTab}
             onSubTabChange={setActiveSubTab}
             facets={facets}
+            // 「视频课」标签由这张表驱动，以后加「音频课」只需改 types/course
+            typeFilters={COURSE_TYPE_FILTERS}
           />
         </div>
       )}

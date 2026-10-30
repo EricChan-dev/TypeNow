@@ -111,7 +111,7 @@ function parseChunks(raw: string, english: string): ChunkPart[] | null {
 }
 
 async function main(): Promise<void> {
-  let topCourseIds: number[] | null = null
+  let topCourseIds: string[] | null = null
   if (TOP > 0) {
     const rows = await db
       .select({ id: courses.id })
@@ -126,6 +126,11 @@ async function main(): Promise<void> {
     isNull(sentences.deletedAt),
     isNull(lessons.deletedAt),
     isNull(courses.deletedAt),
+    /**
+     * 只补**已发布课程**：下架课用户看不到，给它们生成 chunks 是纯烧钱。
+     * 线上实测（2026-10-29）下架课占了待补量的四成，全库模式不筛等于白扔钱。
+     */
+    eq(courses.isPublished, 1),
     or(sql`${sentences.chunks} IS NULL`, sql`JSON_LENGTH(${sentences.chunks}) = 0`),
     scope ? like(courses.title, `%${scope}%`) : undefined,
     topCourseIds ? inArray(courses.id, topCourseIds) : undefined,
@@ -151,7 +156,7 @@ async function main(): Promise<void> {
     .limit(LIMIT > 0 ? LIMIT : 1000000)
 
   const list = LIMIT > 0 ? targets.slice(0, LIMIT) : targets
-  const scopeLabel = scope ? `标题含「${scope}」` : TOP > 0 ? `Top ${TOP} 课（共 ${topCourseIds?.length ?? 0} 门）` : "全库"
+  const scopeLabel = scope ? `标题含「${scope}」` : TOP > 0 ? `Top ${TOP} 课（共 ${topCourseIds?.length ?? 0} 门）` : "全库（仅已发布课程）"
   console.log(`\n🧩 chunks 回填 ${APPLY ? "(APPLY)" : "(DRY 预览)"} · ${scopeLabel}`)
   console.log(`   缺 chunks 句子共 ${Number(total)}；本次处理 ${list.length}，并发 ${CONC}，LLM ${activeProvider()}\n`)
 

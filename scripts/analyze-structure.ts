@@ -81,9 +81,21 @@ function extractJsonArray(raw: string): string {
   return raw
 }
 
-/** 归一比较：小写、只留字母数字与撇号 —— 与 dictationTokens 的口径对齐。 */
+/**
+ * 归一比较：小写、只留字母数字与撇号 —— 与 dictationTokens 的口径对齐。
+ *
+ * ⚠️ 必须先把弯撇号折成直撇号再抹字符：`dictationTokens` 走 `normalizeQuotes`，
+ * 它把 `’`(U+2019) 折成 `'` 并保留；而 `[^a-z0-9']` 会把 `’` **直接删掉**。
+ * 模型照原句回写 `Don’t` 时，旧实现得到 `dont`，期望侧是 `don't`，比较必然不等，
+ * 整句成分全部被丢弃 → 该句计为失败且保持 NULL。
+ * 线上实测（2026-10-30）：含弯撇号的 4,680 句失败率 0.66%，直撇号 417,334 句仅 0.0026%，
+ * 250 倍差距全部来自这一处口径不一致。
+ */
 function norm(s: string): string {
-  return s.toLowerCase().replace(/[^a-z0-9']/g, "")
+  return s
+    .toLowerCase()
+    .replace(/[\u2018\u2019\u201B\u2032]/g, "'")
+    .replace(/[^a-z0-9']/g, "")
 }
 
 /** 校验并修复一个句子的一批成分；返回通过校验的部分。 */
@@ -181,7 +193,7 @@ async function main(): Promise<void> {
   )
   // --top=N：按 learner_count 取热度前 N 门已发布课程，只跑这些课里的句子。
   // 文档的「Top 50 / Top 100」成本分档就是这条口径（课程标题 LIKE 表达不了）。
-  let topCourseIds: number[] | null = null
+  let topCourseIds: string[] | null = null
   if (topN > 0) {
     const rows = await db
       .select({ id: courses.id })
@@ -195,21 +207,30 @@ async function main(): Promise<void> {
   const pendingQuery = db
     .select({ id: sentences.id, english: sentences.english, chinese: sentences.chinese })
     .from(sentences)
-  const pendingBase = scope || topCourseIds
-    ? pendingQuery
-        .innerJoin(lessons, eq(sentences.lessonId, lessons.id))
-        .innerJoin(courses, eq(lessons.courseId, courses.id))
-        .where(
-          and(
-            pendingWhere,
-            isNull(sentences.deletedAt),
-            isNull(lessons.deletedAt),
-            isNull(courses.deletedAt),
-            scope ? like(courses.title, `%${scope}%`) : undefined,
-            topCourseIds ? inArray(courses.id, topCourseIds) : undefined
-          )
-        )
-    : pendingQuery.where(and(pendingWhere, isNull(sentences.deletedAt)))
+  /**
+   * 待补句子**只在「已发布课程」范围内捞取**（is_published = 1）。
+   *
+   * 为什么必须过滤：下架课用户根本看不到，给它们生成结构是纯烧钱的死数据。
+   * 线上实测（2026-10-29）全库待补 279,733 句里，下架课占 **114,309 句（41%）** ——
+   * 也就是说「全库」模式有一小半开销花在没人能看见的句子上。
+   *
+   * 代价是三种范围（全库 / 标题子串 / --top=N）现在都必须 join 到 courses，
+   * 不能再走「全库就不 join」的快捷分支 —— 省掉两次 join 换来 41% 的浪费不值得。
+   */
+  const pendingBase = pendingQuery
+    .innerJoin(lessons, eq(sentences.lessonId, lessons.id))
+    .innerJoin(courses, eq(lessons.courseId, courses.id))
+    .where(
+      and(
+        pendingWhere,
+        isNull(sentences.deletedAt),
+        isNull(lessons.deletedAt),
+        isNull(courses.deletedAt),
+        eq(courses.isPublished, 1),
+        scope ? like(courses.title, `%${scope}%`) : undefined,
+        topCourseIds ? inArray(courses.id, topCourseIds) : undefined
+      )
+    )
   let pending = await pendingBase
 
   // 没有可分词（空串 / 纯标点）的句子生成不出成分：**过滤掉而不是写空数组**。
@@ -222,7 +243,7 @@ async function main(): Promise<void> {
   if (limit && pending.length > limit) pending = pending.slice(0, limit)
 
   console.log(`\n📖 Analyze Structure Script${dry ? " (DRY)" : ""}`)
-  console.log(`   Scope: ${scope ? `标题含「${scope}」` : topN > 0 ? `Top ${topN} 课（按 learner_count，共 ${topCourseIds?.length ?? 0} 门）` : "全库"}`)
+  console.log(`   Scope: ${scope ? `标题含「${scope}」` : topN > 0 ? `Top ${topN} 课（按 learner_count，共 ${topCourseIds?.length ?? 0} 门）` : "全库（仅已发布课程）"}`)
   console.log(`   Pending (no structure): ${pending.length}` + (tokenless > 0 ? `（另跳过 ${tokenless} 条无分词句子）` : ""))
   console.log(`   Concurrency: ${CONCURRENCY}`)
   console.log(`   LLM: ${activeProvider()}`)

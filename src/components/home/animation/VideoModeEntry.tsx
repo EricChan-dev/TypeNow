@@ -57,6 +57,27 @@ const MODE_OPTIONS: readonly ModeOption[] = VIDEO_PRACTICE_MODES.map((m) => ({
 }))
 
 /**
+ * 进跟练 = 这门课已经是「我的课」。
+ *
+ * 句子课那条线不用这么做：练一句就会写 practice_sessions，「我的课程」按
+ * `已获取 ∪ 已练习过` 自然就把它带进来了。视频课的进度单位是秒、练习不落库，
+ * 它永远不会因为「练过」进列表 —— 于是在入口补这一笔「已获取」，
+ * 保证两边的用户体验一致（用户 2026-11 要求：视频课和正常课程一样）。
+ *
+ * 三个入口（Hero 主按钮、分集行、分集列表）共用这个 hook，所以放在这里一网打尽。
+ * 必须 `keepalive`：请求发出后立刻 router.push，普通 fetch 会随页面卸载被取消。
+ * 失败静默：加不进课程库不该挡住跟练本身（详情页那颗按钮还能手动补）。
+ */
+function acquireSilently(courseId: string) {
+  void fetch("/api/user/acquired-courses", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ courseId }),
+    keepalive: true,
+  }).catch(() => {})
+}
+
+/**
  * 选中模式后跳转。
  * `lessonId` 用 state 记着「用户点的是哪一集」，而不是挂在按钮的闭包上 ——
  * 分集列表用一次弹窗服务 N 条，闭包里带 id 要渲染 N 个弹窗。
@@ -78,6 +99,7 @@ function useVideoModeLaunch(courseId: string) {
       onConfirm={(key) => {
         const lessonId = pending.lessonId
         setPending(null)
+        acquireSilently(courseId)
         router.push(videoPracticeHref(courseId, lessonId, key as VideoPracticeMode))
       }}
       onClose={() => setPending(null)}

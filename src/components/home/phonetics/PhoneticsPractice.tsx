@@ -13,6 +13,9 @@
  *
  * 三种题都落在同一个 `PhonemeEntry.minimalPairs` 上，题库不会短于 40 对，
  * 而且每答一题都能准确归因到某一个音标（用于掌握度），不会「练完了不知道哪儿弱」。
+ *
+ * 样式：2026-11 换 `.ph-*` 手写样式表（`src/app/home/phonetics/phonetics.css`），
+ * 与站内其它页同一套容器宽度/字号/主色，不再用 Tailwind 工具类。
  */
 import { useCallback, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
@@ -228,69 +231,49 @@ export function PhoneticsPractice({
   /* ── 开始页 ── */
   if (phase === "idle") {
     return (
-      <div className="space-y-4">
-        <button
-          type="button"
-          onClick={onBack}
-          className="inline-flex items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground"
-        >
-          <ArrowLeft className="h-4 w-4" />
+      <div className="ph-quiz">
+        <button type="button" onClick={onBack} className="ph-back">
+          <ArrowLeft />
           返回音标表
         </button>
 
-        <div className="rounded-xl border border-border bg-card p-5">
-          <h2 className="text-sm font-semibold text-foreground">音标听辨练习</h2>
-          <p className="mt-2 text-sm leading-relaxed text-foreground/70">
-            一轮 10 题，三种题型轮流出。全部基于「最小对立对」——
-            两个词只差一个音，比如 ship / sheep。能把它们分开，这个音才算真的会了。
-          </p>
-          <ul className="mt-2.5 space-y-1 text-[11px] leading-relaxed text-foreground/50">
-            <li>· 听音选词：先放出读音，再选词</li>
-            <li>· 看音选词：给一个音标，挑出含它的单词</li>
-            <li>· 看词选音：给一个单词，选出它含的关键音</li>
-          </ul>
+        <h2>音标听辨练习</h2>
+        <p className="ph-quiz-tip">
+          一轮 10 题，三种题型轮流出。全部基于「最小对立对」——
+          两个词只差一个音，比如 ship / sheep。能把它们分开，这个音才算真的会了。
+        </p>
+        <ul className="ph-quiz-kinds">
+          <li>听音选词：先放出读音，再选词</li>
+          <li>看音选词：给一个音标，挑出含它的单词</li>
+          <li>看词选音：给一个单词，选出它含的关键音</li>
+        </ul>
 
-          <div className="mt-4">
-            <div className="text-[11px] text-foreground/45">练习范围</div>
-            <div className="mt-1.5 flex flex-wrap gap-1.5">
+        <div className="ph-field">
+          <span className="ph-field-label">练习范围</span>
+          <div className="ph-scope">
+            <button
+              type="button"
+              onClick={() => setScope([])}
+              className={cn("ph-chip", scope.length === 0 && "is-on")}
+            >
+              全部 {QUIZ_POOL.length} 个音标
+            </button>
+            {focusIpa && (
               <button
                 type="button"
-                onClick={() => setScope([])}
-                className={cn(
-                  "rounded-lg border px-2.5 py-1 text-[11px] transition-colors",
-                  scope.length === 0
-                    ? "border-sky-400/50 bg-sky-400/10 text-sky-400"
-                    : "border-border text-foreground/60 hover:text-foreground"
-                )}
+                onClick={() => setScope([focusIpa])}
+                className={cn("ph-chip", scope.length === 1 && scope[0] === focusIpa && "is-on")}
               >
-                全部 {QUIZ_POOL.length} 个音标
+                只练 /{focusIpa}/
               </button>
-              {focusIpa && (
-                <button
-                  type="button"
-                  onClick={() => setScope([focusIpa])}
-                  className={cn(
-                    "rounded-lg border px-2.5 py-1 text-[11px] transition-colors",
-                    scope.length === 1 && scope[0] === focusIpa
-                      ? "border-sky-400/50 bg-sky-400/10 text-sky-400"
-                      : "border-border text-foreground/60 hover:text-foreground"
-                  )}
-                >
-                  只练 /{focusIpa}/
-                </button>
-              )}
-            </div>
+            )}
           </div>
-
-          <button
-            type="button"
-            onClick={start}
-            className="mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-sky-400 px-4 py-2.5 text-sm font-medium text-white transition-opacity hover:opacity-90"
-          >
-            <Play className="h-4 w-4" />
-            开始一轮
-          </button>
         </div>
+
+        <button type="button" onClick={start} className="ph-cta">
+          <Play />
+          开始一轮
+        </button>
       </div>
     )
   }
@@ -298,68 +281,52 @@ export function PhoneticsPractice({
   /* ── 结果页 ── */
   if (phase === "done") {
     return (
-      <div className="space-y-4">
-        <div className="rounded-xl border border-border bg-card p-5 text-center">
-          <div className="text-[11px] text-foreground/40">本轮正确率</div>
-          <div
-            className={cn(
-              "mt-1 text-4xl font-bold",
-              summary.accuracy >= 80
-                ? "text-emerald-400"
-                : summary.accuracy >= 60
-                  ? "text-sky-400"
-                  : "text-amber-400"
-            )}
-          >
-            {summary.accuracy}%
-          </div>
-          <div className="mt-1 text-[11px] text-foreground/40">
-            {correctCount} / {summary.total} 题
-          </div>
-          <p className="mx-auto mt-3 max-w-sm text-xs leading-relaxed text-foreground/60">
-            {summary.accuracy >= 80
-              ? "这些对立对你已经能分开了。下一轮可以只练没做过的音标。"
-              : summary.accuracy >= 60
-                ? "大体能分开，但还有几个会混。下面列出来的音标建议回去看一眼口型再练一轮。"
-                : "现在混得比较多，先别急着加量 —— 回到「口型」视图把错的那几个对着镜子做一遍，再回来练。"}
-          </p>
+      <div className="ph-quiz is-center">
+        <span className="ph-quiz-label">本轮正确率</span>
+        <div
+          className={cn(
+            "ph-score",
+            summary.accuracy >= 80 ? "is-ok" : summary.accuracy >= 60 ? "" : "is-warn"
+          )}
+        >
+          {summary.accuracy}%
         </div>
+        <span className="ph-quiz-label">
+          {correctCount} / {summary.total} 题
+        </span>
+        <p className="ph-quiz-verdict">
+          {summary.accuracy >= 80
+            ? "这些对立对你已经能分开了。下一轮可以只练没做过的音标。"
+            : summary.accuracy >= 60
+              ? "大体能分开，但还有几个会混。下面列出来的音标建议回去看一眼口型再练一轮。"
+              : "现在混得比较多，先别急着加量 —— 回到「口型」视图把错的那几个对着镜子做一遍，再回来练。"}
+        </p>
 
         {wrongIpas.length > 0 && (
-          <div className="rounded-xl border border-amber-400/25 bg-amber-400/5 p-4">
-            <h3 className="text-sm font-semibold text-foreground">这一轮混掉的音标</h3>
-            <div className="mt-2 flex flex-wrap gap-1.5">
+          <div className="ph-wrongs">
+            <h3>这一轮混掉的音标</h3>
+            <div className="ph-chips">
               {wrongIpas.map((ipa) => (
                 <button
                   key={ipa}
                   type="button"
                   onClick={() => onOpenPhoneme(ipa)}
-                  className="rounded-lg bg-background/70 px-2 py-1 text-sm font-semibold text-amber-400 transition-colors hover:bg-amber-400/10"
+                  className="ph-wrong-chip"
                 >
                   {ipa}
-                  <span className="ml-1 text-[10px] font-normal text-foreground/40">
-                    {entryOf(ipa)?.phoneme.name}
-                  </span>
+                  <em>{entryOf(ipa)?.phoneme.name}</em>
                 </button>
               ))}
             </div>
           </div>
         )}
 
-        <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={start}
-            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-sky-400 px-4 py-2.5 text-sm font-medium text-white transition-opacity hover:opacity-90"
-          >
-            <RotateCcw className="h-4 w-4" />
+        <div className="ph-quiz-actions">
+          <button type="button" onClick={start} className="ph-cta">
+            <RotateCcw />
             再来一轮
           </button>
-          <button
-            type="button"
-            onClick={onBack}
-            className="flex-1 rounded-xl border border-border px-4 py-2.5 text-sm text-foreground/70 transition-colors hover:text-foreground"
-          >
+          <button type="button" onClick={onBack} className="ph-btn">
             返回音标表
           </button>
         </div>
@@ -372,95 +339,71 @@ export function PhoneticsPractice({
   const isLast = idx === queue.length - 1
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center gap-2">
-        <button
-          type="button"
-          onClick={onBack}
-          className="inline-flex items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground"
-        >
-          <ArrowLeft className="h-4 w-4" />
+    <div className="ph-quiz">
+      <div className="ph-quiz-bar">
+        <button type="button" onClick={onBack} className="ph-back">
+          <ArrowLeft />
           退出
         </button>
-        <span className="ml-auto text-[11px] text-foreground/40">
+        <span className="ph-quiz-count">
           {idx + 1} / {queue.length}
         </span>
       </div>
 
-      <div className="h-1 overflow-hidden rounded-full bg-border">
-        <div
-          className="h-full rounded-full bg-sky-400 transition-all duration-300"
-          style={{ width: `${((idx + (picked !== null ? 1 : 0)) / queue.length) * 100}%` }}
-        />
+      <div className="ph-progress">
+        <i style={{ width: `${((idx + (picked !== null ? 1 : 0)) / queue.length) * 100}%` }} />
       </div>
 
-      <div className="rounded-xl border border-border bg-card p-5">
-        <div className="flex items-center gap-1.5">
-          <span className="rounded bg-sky-400/10 px-1.5 py-0.5 text-[10px] text-sky-400">
-            {KIND_LABEL[current.kind]}
-          </span>
-          <span className="text-[10px] text-foreground/30">/{current.ipa}/</span>
-        </div>
+      <div className="ph-quiz-head">
+        <span className="ph-quiz-kind">{KIND_LABEL[current.kind]}</span>
+        <span className="ph-quiz-ipa">/{current.ipa}/</span>
+      </div>
 
-        <p className="mt-2.5 text-sm font-medium leading-relaxed text-foreground">{current.prompt}</p>
+      <p className="ph-quiz-prompt">{current.prompt}</p>
 
-        {current.speakWord && (
-          <button
-            type="button"
-            onClick={() => void speak(current.speakWord!)}
-            className="mt-2.5 inline-flex items-center gap-1.5 rounded-lg bg-sky-400/10 px-3 py-1.5 text-xs font-medium text-sky-400 transition-colors hover:bg-sky-400/20"
-          >
-            <Volume2 className="h-3.5 w-3.5" />
-            再听一遍
-          </button>
-        )}
+      {current.speakWord && (
+        <button type="button" onClick={() => void speak(current.speakWord!)} className="ph-replay">
+          <Volume2 />
+          再听一遍
+        </button>
+      )}
 
-        <div className="mt-3 space-y-1.5">
-          {current.options.map((option, i) => {
-            const isPicked = picked === i
-            const reveal = picked !== null
-            return (
-              <button
-                key={`${option.label}-${i}`}
-                type="button"
-                disabled={reveal}
-                onClick={() => choose(i)}
-                className={cn(
-                  "flex w-full items-center gap-2 rounded-lg border px-3 py-2.5 text-left transition-colors",
-                  !reveal && "border-border hover:border-sky-400/50 hover:bg-sky-400/5",
-                  reveal && option.correct && "border-emerald-400/50 bg-emerald-400/10",
-                  reveal && isPicked && !option.correct && "border-destructive/50 bg-destructive/10",
-                  reveal && !option.correct && !isPicked && "border-border opacity-50"
-                )}
-              >
-                <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-medium text-foreground">{option.label}</span>
-                  {option.sub && (
-                    <span className="block text-[10px] text-foreground/40">{option.sub}</span>
-                  )}
-                </span>
-                {reveal && option.correct && <Check className="h-4 w-4 shrink-0 text-emerald-400" />}
-                {reveal && isPicked && !option.correct && (
-                  <X className="h-4 w-4 shrink-0 text-destructive" />
-                )}
-              </button>
-            )
-          })}
-        </div>
-
-        {picked !== null && (
-          <div className="mt-3 rounded-lg bg-background/70 px-3 py-2">
-            <p className="text-[11px] leading-relaxed text-foreground/60">{current.explain}</p>
+      <div className="ph-opts">
+        {current.options.map((option, i) => {
+          const isPicked = picked === i
+          const reveal = picked !== null
+          return (
             <button
+              key={`${option.label}-${i}`}
               type="button"
-              onClick={next}
-              className="mt-2 w-full rounded-lg bg-sky-400 px-3 py-2 text-xs font-medium text-white transition-opacity hover:opacity-90"
+              disabled={reveal}
+              onClick={() => choose(i)}
+              className={cn(
+                "ph-opt",
+                reveal && option.correct && "is-ok",
+                reveal && isPicked && !option.correct && "is-bad",
+                reveal && !option.correct && !isPicked && "is-dim"
+              )}
             >
-              {isLast ? "看结果" : "下一题"}
+              <span className="ph-opt-txt">
+                <b>{option.label}</b>
+                {option.sub && <em>{option.sub}</em>}
+              </span>
+              {reveal && option.correct && <Check />}
+              {reveal && isPicked && !option.correct && <X />}
             </button>
-          </div>
-        )}
+          )
+        })}
       </div>
+
+      {picked !== null && (
+        <div className="ph-explain">
+          <p>{current.explain}</p>
+          <button type="button" onClick={next} className="ph-cta">
+            {isLast ? "看结果" : "下一题"}
+          </button>
+        </div>
+      )}
     </div>
   )
 }

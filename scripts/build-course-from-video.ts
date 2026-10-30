@@ -240,17 +240,34 @@ async function fixEnglish(
       "待修正：",
       ...batch.map((l, j) => `${j + 1}. ${l.text}`),
     ].join("\n")
-    const arr = parseJsonArray(await chat(env, prompt, "qwen-plus"))
-    if (arr.length !== batch.length) {
-      throw new Error(`修正第 ${i / BATCH + 1} 批返回 ${arr.length} 条，期望 ${batch.length}`)
+    let arr: unknown[] = []
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        arr = parseJsonArray(await chat(env, prompt, "qwen-plus"))
+        if (arr.length === batch.length) break
+        console.log(`\n  ! 修正第 ${i / BATCH + 1} 批返回 ${arr.length}/${batch.length} 条，第 ${attempt} 次重试`)
+      } catch (err) {
+        arr = []
+        console.log(
+          `\n  ! 修正第 ${i / BATCH + 1} 批 JSON 不完整（${String((err as Error).message).slice(0, 50)}），第 ${attempt} 次重试`,
+        )
+      }
     }
-    for (let j = 0; j < arr.length; j++) {
+    // 对不齐时**回退到原始转写**：没修的那一行保留 ASR 原文。
+    // 之前这里是直接抛错，于是「转码上传转写全成功」的一集整集作废
+    // （实测 ep06/ep08/ep10 都死在这一行）。
+    if (arr.length !== batch.length) {
+      console.log(`\n  ! 修正第 ${i / BATCH + 1} 批三次未对齐，对不上的行保留原文`)
+    }
+    for (let j = 0; j < batch.length; j++) {
       // 模型偶尔会把字符串包成 {en:"..."}，两种都收。
       const item = arr[j]
       out.push(
         typeof item === "string"
           ? item.trim()
-          : String((item as Record<string, unknown>).en ?? batch[j].text).trim(),
+          : item && typeof item === "object"
+            ? String((item as Record<string, unknown>).en ?? batch[j].text).trim()
+            : batch[j].text.trim(),
       )
     }
     process.stdout.write(`  修正 ${Math.min(i + BATCH, lines.length)}/${lines.length}\r`)

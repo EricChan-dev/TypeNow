@@ -53,7 +53,10 @@ export const VIDEO_CATEGORIES: VideoCategory[] = [
 export const FALLBACK_CATEGORY = "other"
 
 export function videoCategoryOf(subCategoryKey: string | null | undefined): string {
-  const raw = (subCategoryKey ?? "").toLowerCase()
+  // 先剥掉首尾下划线：生产库里真有 `_peppa_pig_` 这种早期导入留下的脏值，
+  // 不剥的话 `startsWith` 一个别名都匹配不上，卡片上会印成「视频跟练 · 其他」
+  // （课程广场放开视频课后这张卡是能看到的，见 CourseCard 的封面标签）。
+  const raw = (subCategoryKey ?? "").toLowerCase().replace(/^_+|_+$/g, "")
   if (!raw) return FALLBACK_CATEGORY
   for (const cat of VIDEO_CATEGORIES) {
     if (cat.aliases.some((alias) => raw === alias || raw.startsWith(alias))) return cat.key

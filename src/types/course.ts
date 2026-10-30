@@ -24,6 +24,18 @@ export interface Course {
   description?: string | null
   isPublished: number
   /**
+   * 课程载体：`text` 普通句子课 / `video` 视频跟练课。
+   *
+   * 2026-11 起「我的课程」也收视频课（用户要求：视频课和正常课程一样），
+   * 卡片必须靠这一列决定点击去哪 —— 视频课的学习详情是 `/home/animation/[id]`，
+   * 不是 `/home/courses/[id]`（后者是句子课的练习详情，进去没有视频入口）。
+   *
+   * 2026-11 起课程广场也收（用户要求：广场是所有课程，加一个「视频课」选项）——
+   * 见 COURSE_TYPE_FILTERS。首页推荐（/api/home/starter）仍按 `textCourseOnly()`
+   * 排除，那里要的是「今天练哪门句子课」，视频课插进去会点错入口。
+   */
+  contentType?: "text" | "video"
+  /**
    * 是否已在「我的课程」里（已获取 ∪ 练习过）。
    * 只有 `/api/courses/list` 会带；卡片据此决定点击去商城详情还是学习详情。
    */
@@ -132,6 +144,37 @@ export const COURSE_CATEGORIES: CourseCategory[] = [
     ],
   },
 ]
+
+/**
+ * 课型筛选 —— 与「分类」正交的另一条轴（课程广场第一排标签里跟分类并排出现）。
+ *
+ * 为什么不能把「视频课」做成一个分类：一门分级阅读课既可能是纯文本课，
+ * 也可能是动画跟练课，载体由 `courses.content_type` 决定，和 category_key
+ * 完全是两件事（见 src/app/home/animation/page.tsx 顶部注释：分级阅读底下
+ * 将来会同时有纯文本课和动画课，按分类过滤会误伤）。所以这里是一条独立轴，
+ * 列表接口用 `?contentType=` 过滤，不叫 categoryKey。
+ *
+ * **以后加「音频课」只需要动两处**：① `src/lib/db/schema.ts` 的
+ * `content_type` enum 先加 `"audio"`（enum 改值要跑迁移）；② 下面数组加一项。
+ * 筛选栏标签、计数角标、列表/计数接口的过滤全是按这张表驱动的，前端零改动。
+ */
+export const COURSE_TYPE_FILTERS = [
+  { key: "video", label: "视频课" },
+  // { key: "audio", label: "音频课" },  ← 有音频课内容、并且 enum 加了 audio 之后放开
+] as const
+
+/** 课型筛选的 key（目前只有 video）。 */
+export type CourseTypeFilterKey = (typeof COURSE_TYPE_FILTERS)[number]["key"]
+
+/**
+ * 判断一个筛选 key 属于「课型」轴还是「分类」轴。
+ *
+ * 筛选栏复用同一条 `activeMainTab` 状态（用户视角就一排标签，点哪个亮哪个），
+ * 所以请求参数得靠这个函数分派：课型 → `?contentType=`，分类 → `?categoryKey=`。
+ */
+export function isCourseTypeFilter(key: string): key is CourseTypeFilterKey {
+  return COURSE_TYPE_FILTERS.some((t) => t.key === key)
+}
 
 export interface SentenceKnowledge {
   chineseExplanation: string

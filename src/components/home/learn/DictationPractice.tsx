@@ -4898,7 +4898,8 @@ export function DictationPractice({
                   style={{ display: mode === "speaking" || mode === "learning" ? "none" : "flex" }}
                   onClick={() => setShowHint((v) => !v)}
                 >
-                  <span className="dock-ico"><IconEye /></span>
+                  {/* 显示答案恒为上箭头：这个按钮点开的答案浮层从底栏往上翻 */}
+                  <span className="dock-ico"><IconArrowUp /></span>
                   <span className="dock-label">显示答案</span>
  {/* 用这个 span 存文案给 JS 读，自身恒为 display:none */}
                   {/* 常显键位提示（practice-ui-tuning.css）。下面的隐藏 .kbd 是旧 JS
@@ -4923,7 +4924,10 @@ export function DictationPractice({
                     aria-pressed={learningAnswerHidden}
                     onClick={() => setLearningAnswerHidden((v) => !v)}
                   >
-                    <span className="dock-ico"><IconEye /></span>
+                    {/* 箭头跟文案一致：显示答案 ↑、隐藏答案 ↓ */}
+                    <span className="dock-ico">
+                      {learningAnswerHidden ? <IconArrowUp /> : <IconArrowDown />}
+                    </span>
                     <span className="dock-label">
                       {learningAnswerHidden ? "显示答案" : "隐藏答案"}
                     </span>
@@ -5777,12 +5781,26 @@ function IconChevronRight() {
 function IconChevronLeft() {
   return <SvgIcon size={14}><path d="M15 18l-6-6 6-6" /></SvgIcon>
 }
-/** 显示答案：眼睛。底栏按钮的图标只在窄屏/触屏出现（桌面只留文字+键位）。 */
-function IconEye() {
+/**
+ * 显示答案：上箭头。2026-11 用户要求「显示答案上箭头，隐藏答案下箭头」——
+ * 底栏贴在页面最下方，答案是从底栏往上翻开的，箭头指翻开的方向；
+ * 顺带和快捷键对齐（显示答案的键就是 ↑，见 src/lib/practice-shortcuts.ts）。
+ * 底栏按钮的图标只在窄屏/触屏出现（桌面只留文字+键位）。
+ */
+function IconArrowUp() {
   return (
     <SvgIcon size={14}>
-      <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z" />
-      <circle cx="12" cy="12" r="3" />
+      <path d="M12 19V5" />
+      <path d="M5 12l7-7 7 7" />
+    </SvgIcon>
+  )
+}
+/** 隐藏答案：下箭头。已摊开的答案收回去，与上箭头互为一对。 */
+function IconArrowDown() {
+  return (
+    <SvgIcon size={14}>
+      <path d="M12 5v14" />
+      <path d="M19 12l-7 7-7-7" />
     </SvgIcon>
   )
 }

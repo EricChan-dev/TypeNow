@@ -7,6 +7,7 @@ import { aliveCourse, aliveLesson } from "@/lib/soft-delete"
 import { videoCategoryLabel, videoCategoryOf } from "@/lib/video-categories"
 import { parseVideoMode } from "@/lib/video-practice-mode"
 import { AnimationPractice } from "@/components/home/animation/AnimationPractice"
+import { AcquireCourseButton } from "@/components/home/animation/AcquireCourseButton"
 import {
   EpisodeStartButton,
   StartPracticeButton,
@@ -193,6 +194,12 @@ export default async function AnimationCoursePage({
               ) : (
                 <p className="anim-lead">这门课还没有导入视频，暂时不能跟练。</p>
               )}
+              {/*
+                视频课的练习不落库（进度单位是秒，只读不写），所以「练过」不会
+                把它带进「我的课程」。这颗按钮就是它唯一的入口：
+                加入后和句子课一样出现在列表里，卡片会跳回本页。
+              */}
+              <AcquireCourseButton courseId={courseId} />
             </div>
           </div>
         </div>

@@ -5,10 +5,11 @@ import { aliveCourse } from "@/lib/soft-delete"
 import { getSession } from "@/lib/auth/session"
 import { eq, and, sql, desc, asc, inArray, isNull, type SQL } from "drizzle-orm"
 import type { SortMode } from "@/types/course"
+import { isCourseTypeFilter } from "@/types/course"
 import { gradesOfStage, isUngradedStage } from "@/lib/textbook-taxonomy"
 // 搜索条件与 /api/courses/counts 共用唯一实现 —— 两边必须逐字一致，
 // 否则标签上的数字会和点进去看到的列表对不上（见 lib/course-query.ts）。
-import { courseSearchCondition, textCourseOnly } from "@/lib/course-query"
+import { courseSearchCondition } from "@/lib/course-query"
 
 /** 把查询串转成整数；解析失败或非有限值一律回退默认，避免 NaN 进 SQL。 */
 function toInt(raw: string | null, fallback: number): number {
@@ -35,10 +36,18 @@ export async function GET(request: Request) {
     // 年级本身复用既有的 subCategoryKey（具体某个年级时用它更精确）。
     const stage = searchParams.get("stage")
     const textbookVersion = searchParams.get("textbookVersion")
+    // ── 课型轴（见 types/course 的 COURSE_TYPE_FILTERS）──────────────────────
+    //   `?contentType=video` → 只要视频课。与 categoryKey 互斥使用：前端只有一条
+    //   activeMainTab 状态（一排标签里点哪个亮哪个），所以两者不会同时生效。
+    //   白名单校验：不是已知课型就当没传，避免拼错的参数把过滤悄悄吞掉。
+    const contentTypeRaw = searchParams.get("contentType")
+    const contentType = contentTypeRaw && isCourseTypeFilter(contentTypeRaw) ? contentTypeRaw : null
 
     // 软删除的课程对学习者不可见（见 lib/soft-delete）
-    // 视频课只从 /home/animation 进，不进普通货架（见 lib/course-query 的 textCourseOnly）
-    const conditions = [eq(courses.isPublished, 1), aliveCourse, textCourseOnly()]
+    // 视频课在这里**不再排除**：课程广场就是「所有课程」（2026-11 用户要求）。
+    // 视频课既出现在「全部课程」里，也能用 `?contentType=video` 单独筛出来。
+    const conditions = [eq(courses.isPublished, 1), aliveCourse]
+    if (contentType) conditions.push(eq(courses.contentType, contentType))
     if (categoryKey && categoryKey !== "all") conditions.push(eq(courses.categoryKey, categoryKey))
     if (subCategoryKey) {
       conditions.push(eq(courses.subCategoryKey, subCategoryKey))
@@ -97,6 +106,9 @@ export async function GET(request: Request) {
           categoryKey: courses.categoryKey,
           subCategoryKey: courses.subCategoryKey,
           textbookVersion: courses.textbookVersion,
+          // 卡片靠它决定点击去哪：video → /home/animation/[id]，text → 商城/学习详情。
+          // 广场放开视频课后这一列**必须**返回，否则视频课会被链到句子课详情页。
+          contentType: courses.contentType,
           learnerCount: courses.learnerCount,
           isPublished: courses.isPublished,
           createdAt: courses.createdAt,

@@ -12,22 +12,29 @@
  *
  * 所有视图都只管排版，不做判断 —— 分类名、分组顺序全部来自 `phonetics-view.ts`，
  * 这样加一个音标只需要改数据，不用动五个组件。
+ *
+ * 2026-11 改版：整份换成 `.ph-*` 语义类（src/app/home/phonetics/phonetics.css）。
+ * 原来用的是 Tailwind 工具类（text-[10px] / sky-400），而站内其它页没有这两个尺度，
+ * 这正是用户说的「和网站其它页面不搭」。同时补了两处内容：
+ *   速览格子第三行直接给一个例词（原来只有助记名，看了也不知道词长什么样）；
+ *   单词视图的例词带词图（`getWordImage`，命中 CDN 清单才有，没图就不占位）。
  */
+import Image from "next/image"
 import { Volume2 } from "lucide-react"
-import { cn } from "@/lib/utils"
 import type { PhonemeDetail } from "@/lib/phonetics-detail"
 import {
   MANNER_GROUPS,
   PLACE_LABELS,
   PHONEME_ENTRIES,
   TYPE_LABELS,
-  VOICING_PAIRS,
   VOWEL_GRID_ROWS,
   VOWEL_POS_GROUPS,
+  VOICING_PAIRS,
   entryOf,
   vowelAt,
   type PhonemeEntry,
 } from "@/lib/phonetics-view"
+import { getWordImage } from "@/lib/word-images"
 import { MouthDiagram } from "./MouthDiagram"
 
 export interface ViewProps {
@@ -40,42 +47,29 @@ function IpaChip({
   ipa,
   label,
   onOpen,
-  className,
 }: {
   ipa: string
   label?: string
   onOpen: (ipa: string) => void
-  className?: string
 }) {
   const entry = entryOf(ipa)
   return (
-    <button
-      type="button"
-      onClick={() => onOpen(ipa)}
-      className={cn(
-        "group rounded-lg border border-border bg-card px-2 py-1.5 text-center transition-colors hover:border-sky-400/50 hover:bg-sky-400/5",
-        className
-      )}
-    >
-      <span className="block text-base font-semibold leading-tight text-foreground">{ipa}</span>
-      {label !== undefined && (
-        <span className="mt-0.5 block truncate text-[10px] text-muted-foreground">
-          {label || (entry?.phoneme.name ?? "")}
-        </span>
-      )}
+    <button type="button" className="ph-chip" onClick={() => onOpen(ipa)}>
+      <b>{ipa}</b>
+      <span>{label || (entry?.phoneme.name ?? "")}</span>
     </button>
   )
 }
 
 function GroupHeading({ title, hint, count }: { title: string; hint?: string; count?: number }) {
   return (
-    <div className="mb-2">
-      <div className="flex items-baseline gap-1.5">
-        <h3 className="text-sm font-medium text-foreground/70">{title}</h3>
-        {count !== undefined && <span className="text-[11px] text-foreground/35">{count} 个</span>}
+    <>
+      <div className="ph-section-head">
+        <h3>{title}</h3>
+        {count !== undefined && <b>{count} 个</b>}
       </div>
-      {hint && <p className="mt-0.5 text-[11px] leading-relaxed text-foreground/40">{hint}</p>}
-    </div>
+      {hint && <p className="ph-section-hint">{hint}</p>}
+    </>
   )
 }
 
@@ -83,24 +77,27 @@ function GroupHeading({ title, hint, count }: { title: string; hint?: string; co
 
 export function ClassicView({ onOpen }: ViewProps) {
   return (
-    <div className="space-y-5">
+    <div>
       {(["vowel", "diphthong", "consonant"] as const).map((type) => {
         const items = PHONEME_ENTRIES.filter((e) => e.type === type)
         return (
-          <section key={type}>
+          <section key={type} className="ph-section">
             <GroupHeading title={TYPE_LABELS[type]} count={items.length} />
-            <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-6">
+            <div className="ph-grid">
               {items.map(({ phoneme }) => (
                 <button
                   key={phoneme.ipa}
                   type="button"
+                  className="ph-cell"
                   onClick={() => onOpen(phoneme.ipa)}
-                  className="rounded-xl border border-border bg-card px-2 py-3 text-center transition-colors hover:border-sky-400/50 hover:bg-sky-400/5"
                 >
-                  <span className="block text-xl font-semibold text-foreground">{phoneme.ipa}</span>
-                  <span className="mt-1 block truncate text-[11px] text-muted-foreground">
+                  <b>{phoneme.ipa}</b>
+                  <span>
                     {phoneme.name}（{phoneme.mnemonic}）
                   </span>
+                  {phoneme.examples[0] && (
+                    <em className="ph-cell-word">{phoneme.examples[0].word}</em>
+                  )}
                 </button>
               ))}
             </div>
@@ -115,54 +112,37 @@ export function ClassicView({ onOpen }: ViewProps) {
 
 export function IconView({ onOpen, onSpeak }: ViewProps) {
   return (
-    <div className="space-y-5">
+    <div>
       {(["vowel", "diphthong", "consonant"] as const).map((type) => {
         const items = PHONEME_ENTRIES.filter((e) => e.type === type)
         return (
-          <section key={type}>
+          <section key={type} className="ph-section">
             <GroupHeading title={TYPE_LABELS[type]} count={items.length} />
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4">
+            <div className="ph-icon-grid">
               {items.map(({ phoneme, detail }) => {
                 const first = phoneme.examples[0]
                 return (
-                  <div
-                    key={phoneme.ipa}
-                    className="rounded-xl border border-border bg-card p-2.5 transition-colors hover:border-sky-400/40"
-                  >
+                  <div key={phoneme.ipa} className="ph-icon-card">
                     <button
                       type="button"
+                      className="ph-icon-head"
                       onClick={() => onOpen(phoneme.ipa)}
-                      className="flex w-full items-center gap-2 text-left"
                     >
-                      <span
-                        className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-sky-400/10 text-lg
-                          transition-transform duration-300 group-hover:scale-110 hover:rotate-6"
-                        aria-hidden
-                      >
+                      <span className="ph-emoji" aria-hidden>
                         {detail?.emoji ?? "🔤"}
                       </span>
-                      <span className="min-w-0">
-                        <span className="block text-base font-semibold leading-tight text-foreground">
-                          {phoneme.ipa}
-                        </span>
-                        <span className="block truncate text-[10px] text-muted-foreground">
-                          {phoneme.name}
-                        </span>
+                      <span className="ph-icon-txt">
+                        <b>{phoneme.ipa}</b>
+                        <span>{phoneme.name}</span>
                       </span>
                     </button>
                     {first && (
-                      <button
-                        type="button"
-                        onClick={() => onSpeak(first.word)}
-                        className="mt-2 flex w-full items-center justify-between gap-1 rounded-lg bg-background/60 px-2 py-1 text-left transition-colors hover:bg-sky-400/10"
-                      >
-                        <span className="min-w-0">
-                          <span className="block truncate text-[11px] font-medium text-foreground/80">
-                            {first.word}
-                          </span>
-                          <span className="block truncate text-[10px] text-muted-foreground">{first.zh}</span>
+                      <button type="button" className="ph-wordchip" onClick={() => onSpeak(first.word)}>
+                        <span className="ph-wordchip-txt">
+                          <b>{first.word}</b>
+                          <span>{first.zh}</span>
                         </span>
-                        <Volume2 className="h-3 w-3 shrink-0 text-sky-400" />
+                        <Volume2 size={14} className="ph-wordchip-ico" />
                       </button>
                     )}
                   </div>
@@ -180,84 +160,83 @@ export function IconView({ onOpen, onSpeak }: ViewProps) {
 
 export function ClassifyView({ onOpen }: ViewProps) {
   return (
-    <div className="space-y-5">
-      <section>
+    <div>
+      <section className="ph-section">
         <GroupHeading title="元音 · 按舌位前后" hint="舌头最高点在哪个位置，决定了这个音的性质。" />
-        <div className="space-y-2">
-          {VOWEL_POS_GROUPS.filter((g) => g.vowelPos === "front" || g.vowelPos === "central" || g.vowelPos === "back").map(
-            (g) => (
-              <div key={g.vowelPos} className="rounded-xl border border-border bg-card p-2.5">
-                <div className="flex items-baseline gap-1.5">
-                  <span className="text-xs font-medium text-foreground/70">{g.label}</span>
-                  <span className="text-[10px] text-foreground/35">{g.ipas.length} 个</span>
-                </div>
-                <p className="mt-0.5 text-[10px] leading-relaxed text-foreground/40">{g.hint}</p>
-                <div className="mt-1.5 grid grid-cols-6 gap-1.5">
-                  {g.ipas.map((ipa) => (
-                    <IpaChip key={ipa} ipa={ipa} label="" onOpen={onOpen} />
-                  ))}
-                </div>
-              </div>
-            )
-          )}
-        </div>
-      </section>
-
-      <section>
-        <GroupHeading title="元音 · 按口形变化" hint="双元音是把两个单元音连起来读，前重后轻。" />
-        <div className="space-y-2">
-          {VOWEL_POS_GROUPS.filter((g) => g.vowelPos === "closing" || g.vowelPos === "centring").map((g) => (
-            <div key={g.vowelPos} className="rounded-xl border border-border bg-card p-2.5">
-              <div className="flex items-baseline gap-1.5">
-                <span className="text-xs font-medium text-foreground/70">{g.label}</span>
-                <span className="text-[10px] text-foreground/35">{g.ipas.length} 个</span>
-              </div>
-              <p className="mt-0.5 text-[10px] leading-relaxed text-foreground/40">{g.hint}</p>
-              <div className="mt-1.5 grid grid-cols-5 gap-1.5">
-                {g.ipas.map((ipa) => (
-                  <IpaChip key={ipa} ipa={ipa} label="" onOpen={onOpen} />
-                ))}
-              </div>
+        {VOWEL_POS_GROUPS.filter(
+          (g) => g.vowelPos === "front" || g.vowelPos === "central" || g.vowelPos === "back"
+        ).map((g) => (
+          <div key={g.vowelPos} className="ph-group-card">
+            <div className="ph-group-title">
+              {g.label}
+              <b>{g.ipas.length} 个</b>
             </div>
-          ))}
-        </div>
+            <p className="ph-group-hint">{g.hint}</p>
+            <div className="ph-chips">
+              {g.ipas.map((ipa) => (
+                <IpaChip key={ipa} ipa={ipa} label="" onOpen={onOpen} />
+              ))}
+            </div>
+          </div>
+        ))}
       </section>
 
-      <section>
+      <section className="ph-section">
+        <GroupHeading
+          title="元音 · 按口形变化"
+          hint="双元音是把两个单元音连起来读，前重后轻。"
+        />
+        {VOWEL_POS_GROUPS.filter(
+          (g) => g.vowelPos === "closing" || g.vowelPos === "centring"
+        ).map((g) => (
+          <div key={g.vowelPos} className="ph-group-card">
+            <div className="ph-group-title">
+              {g.label}
+              <b>{g.ipas.length} 个</b>
+            </div>
+            <p className="ph-group-hint">{g.hint}</p>
+            <div className="ph-chips">
+              {g.ipas.map((ipa) => (
+                <IpaChip key={ipa} ipa={ipa} label="" onOpen={onOpen} />
+              ))}
+            </div>
+          </div>
+        ))}
+      </section>
+
+      <section className="ph-section">
         <GroupHeading
           title="元音 · 舌位表"
-          hint="横向是舌头前后，纵向是舌头高低。这是语音学最经典的二维表，也是竞品小程序的「经典版」用过的排法。"
+          hint="横向是舌头前后，纵向是舌头高低。同一格里的音听起来最像，也最容易混。"
         />
-        <div className="overflow-x-auto rounded-xl border border-border bg-card p-2.5">
-          <table className="w-full min-w-[300px] border-collapse text-center">
+        <div className="ph-table-wrap">
+          <table className="ph-table">
             <thead>
               <tr>
-                <th className="p-1 text-[10px] font-normal text-foreground/35">高低 \ 前后</th>
-                {(["front", "central", "back"] as const).map((p) => (
-                  <th key={p} className="p-1 text-[10px] font-medium text-foreground/60">
-                    {p === "front" ? "前" : p === "central" ? "中" : "后"}
-                  </th>
-                ))}
+                <th>高低 \ 前后</th>
+                <th>前</th>
+                <th>中</th>
+                <th>后</th>
               </tr>
             </thead>
             <tbody>
               {VOWEL_GRID_ROWS.map((row) => (
                 <tr key={row.height}>
-                  <td className="p-1 text-[10px] text-foreground/40">{row.label}</td>
+                  <td>{row.label}</td>
                   {(["front", "central", "back"] as const).map((pos) => {
                     const ipa = vowelAt(row.height, pos)
                     return (
-                      <td key={pos} className="p-0.5">
+                      <td key={pos}>
                         {ipa ? (
                           <button
                             type="button"
+                            className="ph-vowel-cell"
                             onClick={() => onOpen(ipa)}
-                            className="w-full rounded bg-sky-400/10 py-1 text-xs font-semibold text-sky-400 transition-colors hover:bg-sky-400/20"
                           >
                             {ipa}
                           </button>
                         ) : (
-                          <span className="block py-1 text-[10px] text-foreground/15">—</span>
+                          <span className="ph-vowel-empty">—</span>
                         )}
                       </td>
                     )
@@ -269,77 +248,48 @@ export function ClassifyView({ onOpen }: ViewProps) {
         </div>
       </section>
 
-      <section>
-        <GroupHeading title="辅音 · 按发音方式" hint="气是怎么出来的：堵住炸开、挤着摩擦、还是从鼻子走。" />
-        <div className="space-y-2">
-          {MANNER_GROUPS.map((g) => (
-            <div key={g.manner} className="rounded-xl border border-border bg-card p-2.5">
-              <div className="flex items-baseline gap-1.5">
-                <span className="text-xs font-medium text-foreground/70">{g.label}</span>
-                <span className="text-[10px] text-foreground/35">{g.ipas.length} 个</span>
-                {g.manner === "affricate" && (
-                  <span className="text-[10px] text-amber-400/80">国内教材单列，英式 44 音标不含</span>
-                )}
-              </div>
-              <p className="mt-0.5 text-[10px] leading-relaxed text-foreground/40">{g.hint}</p>
-              <div className="mt-1.5 grid grid-cols-6 gap-1.5">
-                {g.ipas.map((ipa) => (
-                  <IpaChip key={ipa} ipa={ipa} label="" onOpen={onOpen} />
-                ))}
-              </div>
+      <section className="ph-section">
+        <GroupHeading
+          title="辅音 · 按发音方式"
+          hint="气是怎么出来的：堵住炸开、挤着摩擦、还是从鼻子走。"
+        />
+        {MANNER_GROUPS.map((g) => (
+          <div key={g.manner} className="ph-group-card">
+            <div className="ph-group-title">
+              {g.label}
+              <b>{g.ipas.length} 个</b>
+              {g.manner === "affricate" && <em>国内教材单列，英式 44 音标不含</em>}
             </div>
-          ))}
-        </div>
+            <p className="ph-group-hint">{g.hint}</p>
+            <div className="ph-chips">
+              {g.ipas.map((ipa) => (
+                <IpaChip key={ipa} ipa={ipa} label="" onOpen={onOpen} />
+              ))}
+            </div>
+          </div>
+        ))}
       </section>
 
-      <section>
+      <section className="ph-section">
         <GroupHeading
           title="辅音 · 清浊成对"
           hint="左边声带不振动，右边振动。这一列记住，词尾 -s / -ed 的读音规则就不用背了。"
         />
-        <div className="overflow-hidden rounded-xl border border-border bg-card">
-          <div className="grid grid-cols-[1fr_auto_1fr_auto] items-center gap-y-0">
-            {VOICING_PAIRS.map((pair, i) => (
-              <div key={pair.voiceless} className="contents">
-                <div
-                  className={cn(
-                    "px-2 py-1.5 text-center",
-                    i > 0 && "border-t border-border/60"
-                  )}
-                >
-                  <button
-                    type="button"
-                    onClick={() => onOpen(pair.voiceless)}
-                    className="text-sm font-semibold text-foreground hover:text-sky-400"
-                  >
-                    {pair.voiceless}
-                  </button>
-                  <span className="ml-1 text-[10px] text-foreground/35">清</span>
-                </div>
-                <div className={cn("px-1 py-1.5 text-[10px] text-foreground/25", i > 0 && "border-t border-border/60")}>
-                  ↔
-                </div>
-                <div className={cn("px-2 py-1.5 text-center", i > 0 && "border-t border-border/60")}>
-                  <button
-                    type="button"
-                    onClick={() => onOpen(pair.voiced)}
-                    className="text-sm font-semibold text-sky-400 hover:opacity-80"
-                  >
-                    {pair.voiced}
-                  </button>
-                  <span className="ml-1 text-[10px] text-foreground/35">浊</span>
-                </div>
-                <div
-                  className={cn(
-                    "px-2 py-1.5 text-[10px] text-foreground/30",
-                    i > 0 && "border-t border-border/60"
-                  )}
-                >
-                  {PLACE_LABELS[pair.place]}
-                </div>
-              </div>
-            ))}
-          </div>
+        <div className="ph-pair-table">
+          {VOICING_PAIRS.map((pair) => (
+            <div key={pair.voiceless} className="ph-pair-row">
+              <button type="button" onClick={() => onOpen(pair.voiceless)}>
+                {pair.voiceless}
+                <em>清</em>
+              </button>
+              <i>↔</i>
+              <button type="button" className="is-voiced" onClick={() => onOpen(pair.voiced)}>
+                {pair.voiced}
+                <em>浊</em>
+              </button>
+              <em className="ph-place">{PLACE_LABELS[pair.place]}</em>
+            </div>
+          ))}
         </div>
       </section>
     </div>
@@ -350,43 +300,53 @@ export function ClassifyView({ onOpen }: ViewProps) {
 
 export function WordView({ onOpen, onSpeak }: ViewProps) {
   return (
-    <div className="space-y-3">
-      <p className="text-[11px] leading-relaxed text-foreground/40">
-        每个音标下面列的是高频例词，点单词直接朗读。整行读完还读不顺，就进详情页看口型。
+    <div>
+      <p className="ph-section-hint">
+        每个音标下面列的是高频例词，点单词直接朗读；点音标进详情页，看它的口型、常见拼写和最小对立对。
       </p>
-      {PHONEME_ENTRIES.map(({ phoneme, detail }) => (
-        <div key={phoneme.ipa} className="rounded-xl border border-border bg-card p-3">
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => onOpen(phoneme.ipa)}
-              className="shrink-0 rounded-lg bg-sky-400/10 px-2 py-1 text-base font-semibold text-sky-400 transition-colors hover:bg-sky-400/20"
-            >
-              {phoneme.ipa}
-            </button>
-            <span className="text-xs text-foreground/60">{phoneme.name}</span>
-            {detail && (
-              <span className="ml-auto shrink-0 text-[10px] text-foreground/30">
-                {detail.letterPatterns.length} 种拼写
-              </span>
-            )}
-          </div>
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            {phoneme.examples.map(({ word, zh }) => (
-              <button
-                key={word}
-                type="button"
-                onClick={() => onSpeak(word)}
-                className="inline-flex items-baseline gap-1 rounded-md bg-background/70 px-1.5 py-1 transition-colors hover:bg-sky-400/10"
-                title={zh}
-              >
-                <span className="text-xs font-medium text-foreground/80">{word}</span>
-                <span className="text-[10px] text-foreground/35">{zh}</span>
+      <div className="ph-word-list">
+        {PHONEME_ENTRIES.map(({ phoneme, detail }) => (
+          <div key={phoneme.ipa} className="ph-word-card">
+            <div className="ph-word-card-head">
+              <button type="button" className="ph-word-ipa" onClick={() => onOpen(phoneme.ipa)}>
+                {phoneme.ipa}
               </button>
-            ))}
+              <span className="ph-word-name">{phoneme.name}</span>
+              {detail && <em>{detail.letterPatterns.length} 种拼写</em>}
+            </div>
+            <ul>
+              {phoneme.examples.map(({ word, zh }) => {
+                const img = getWordImage(word)
+                return (
+                  <li key={word}>
+                    <button type="button" onClick={() => onSpeak(word)} title={zh}>
+                      {/* 词图：一图一义但并非每个词都有（CDN 清单里没有就返回 null）。
+                          有图才渲染；CDN 上偶尔缺文件，onError 直接收起来，
+                          不留一个灰块 —— 空占位比没有图更难看（词卡里定过这条）。
+                          unoptimized：48 张卡一次最多 288 张小图，走优化器会打爆服务端。 */}
+                      {img && (
+                        <Image
+                          src={img}
+                          alt=""
+                          width={44}
+                          height={29}
+                          unoptimized
+                          className="ph-word-thumb"
+                          onError={(e) => {
+                            e.currentTarget.style.display = "none"
+                          }}
+                        />
+                      )}
+                      <b>{word}</b>
+                      <span>{zh}</span>
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
           </div>
-        </div>
-      ))}
+        ))}
+      </div>
     </div>
   )
 }
@@ -397,36 +357,26 @@ function MouthCard({ entry, onOpen }: { entry: PhonemeEntry; onOpen: (ipa: strin
   const { phoneme, detail } = entry
   if (!detail) return null
   return (
-    <div className="rounded-xl border border-border bg-card p-3">
-      <div className="flex items-start gap-2">
-        <button
-          type="button"
-          onClick={() => onOpen(phoneme.ipa)}
-          className="shrink-0 text-xl font-semibold text-foreground transition-colors hover:text-sky-400"
-        >
+    <div className="ph-mouth-card">
+      <div className="ph-mouth-head">
+        <button type="button" onClick={() => onOpen(phoneme.ipa)}>
           {phoneme.ipa}
         </button>
-        <span className="mt-1 flex-1 text-[11px] text-foreground/50">{phoneme.name}</span>
-        <span className="shrink-0 text-lg" aria-hidden>
-          {detail.emoji}
+        <span>
+          {phoneme.name} · {phoneme.mnemonic}
         </span>
+        <em aria-hidden>{detail.emoji}</em>
       </div>
-      <div className="mt-1 flex justify-center">
+      <div className="ph-mouth-figure">
         <MouthDiagram mouth={detail.mouth} size={150} />
       </div>
-      <dl className="mt-1 space-y-1 text-[11px] leading-relaxed">
-        <div className="flex gap-1.5">
-          <dt className="shrink-0 text-foreground/35">唇</dt>
-          <dd className="text-foreground/65">{detail.mouthText.lips}</dd>
-        </div>
-        <div className="flex gap-1.5">
-          <dt className="shrink-0 text-foreground/35">舌</dt>
-          <dd className="text-foreground/65">{detail.mouthText.tongue}</dd>
-        </div>
-        <div className="flex gap-1.5">
-          <dt className="shrink-0 text-foreground/35">声</dt>
-          <dd className="text-foreground/65">{detail.mouthText.voice}</dd>
-        </div>
+      <dl className="ph-mouth-dl">
+        <dt>唇</dt>
+        <dd>{detail.mouthText.lips}</dd>
+        <dt>舌</dt>
+        <dd>{detail.mouthText.tongue}</dd>
+        <dt>声</dt>
+        <dd>{detail.mouthText.voice}</dd>
       </dl>
     </div>
   )
@@ -434,20 +384,18 @@ function MouthCard({ entry, onOpen }: { entry: PhonemeEntry; onOpen: (ipa: strin
 
 export function MouthView({ onOpen }: ViewProps) {
   return (
-    <div className="space-y-5">
-      <div className="rounded-xl border border-amber-400/25 bg-amber-400/5 p-3">
-        <p className="text-[11px] leading-relaxed text-foreground/65">
-          剖面图是示意图，不是照片：右边是嘴唇，中间那条弧线是硬腭，下面鼓起来的是舌头，
-          左边两条竖线是声带。<strong className="text-foreground/85">声带旁边有波纹 = 浊音（声带振动）；</strong>
-          虚线是气流方向 —— 鼻音往上走，其余往右出去。
-        </p>
+    <div>
+      <div className="ph-legend">
+        剖面图是示意图，不是照片：右边是嘴唇，中间那条弧线是硬腭，下面鼓起来的是舌头，左边两条竖线是声带。
+        <strong>声带旁边有波纹 = 浊音（声带振动）；</strong>
+        虚线是气流方向 —— 鼻音往上走，其余往右出去。
       </div>
       {(["vowel", "diphthong", "consonant"] as const).map((type) => {
         const items = PHONEME_ENTRIES.filter((e) => e.type === type)
         return (
-          <section key={type}>
+          <section key={type} className="ph-section">
             <GroupHeading title={TYPE_LABELS[type]} count={items.length} />
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <div className="ph-mouth-grid">
               {items.map((entry) => (
                 <MouthCard key={entry.phoneme.ipa} entry={entry} onOpen={onOpen} />
               ))}

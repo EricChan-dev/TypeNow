@@ -1,6 +1,7 @@
 import type { Course } from "@/types/course"
 import { COURSE_CATEGORIES } from "@/types/course"
 import { COVER_VARIANTS_PER_THEME } from "@/lib/course-cover-themes"
+import { videoCategoryLabel, videoCategoryOf } from "@/lib/video-categories"
 
 /**
  * 分类配色。
@@ -56,6 +57,17 @@ export function getCategoryLabel(
   subCategoryKey: string | null,
 ): string {
   if (!categoryKey) return "综合"
+  /**
+   * 视频跟练课：`category_key` 固定是 `"animation"`，它不是 COURSE_CATEGORIES 里的
+   * 分类（视频课靠 `content_type` 区分，不靠分类 —— 见 video-categories.ts 顶部）。
+   * 子分类才承载内容形态（little_fox / peppa_pig / …）。
+   *
+   * 2026-11 视频课进了「我的课程」，卡片封面上直接印裸 key `animation` 太糙，
+   * 这里翻成「视频跟练 · 分级动画」这种一级分类名。
+   */
+  if (categoryKey === "animation") {
+    return `视频跟练 · ${videoCategoryLabel(videoCategoryOf(subCategoryKey))}`
+  }
   const main = COURSE_CATEGORIES.find((c) => c.key === categoryKey)
   if (!main) return categoryKey
   if (!subCategoryKey) return main.label

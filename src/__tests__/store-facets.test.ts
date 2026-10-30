@@ -170,3 +170,39 @@ describe("buildStoreFacets 与真实分类表对齐", () => {
     expect(f.categories.find((c) => c.key === "exam_prep")?.count).toBe(4)
   })
 })
+
+describe("buildStoreFacets 课型轴（视频课，日后还有音频课）", () => {
+  it("byType 单独聚合课型，同时不改变分类口径与总数", () => {
+    const f = buildStoreFacets(
+      [
+        { categoryKey: "graded_reading", subCategoryKey: "raz", contentType: "text", count: 7 },
+        { categoryKey: "animation", subCategoryKey: "little_fox", contentType: "video", count: 2 },
+      ],
+      CATS,
+    )
+
+    // 课型是与分类正交的另一种切法：total 仍是各行之和，不会被重复计数
+    expect(f.total).toBe(9)
+    expect(f.byType).toEqual({ text: 7, video: 2 })
+    // animation 不在 CATS 里 → 视频课落在「未分类」，仍不摊派给任何分类标签
+    expect(f.categorized).toBe(7)
+    expect(f.uncategorized).toBe(2)
+    // 「总数 = 各分类之和 + 未分类」恒等式照样成立
+    expect(f.categories.reduce((s, c) => s + c.count, 0) + f.uncategorized).toBe(f.total)
+  })
+
+  it("没传 contentType 的行按 text 计（老调用方与既有断言不受影响）", () => {
+    const f = buildStoreFacets([row("exam_prep", "cet_4_6", 3)], CATS)
+    expect(f.byType).toEqual({ text: 3 })
+  })
+
+  it("没有分类的视频课也要算进 byType.video", () => {
+    const f = buildStoreFacets(
+      [{ categoryKey: null, subCategoryKey: null, contentType: "video", count: 2 }],
+      CATS,
+    )
+
+    expect(f.byType.video).toBe(2)
+    expect(f.uncategorized).toBe(2)
+  })
+})

@@ -1407,7 +1407,7 @@ html[data-site-theme="dark"] .practice-shell .anim-tick {
   padding: 12px 26px;
   border: 0;
   border-radius: 12px;
-  background: #1f2937;
+  background: var(--anim-accent);
   color: #fff;
   font-size: 17px;
   font-weight: 600;
@@ -1416,7 +1416,7 @@ html[data-site-theme="dark"] .practice-shell .anim-tick {
 }
 
 .practice-shell .anim-start-btn:hover {
-  background: #111827;
+  background: var(--anim-accent-strong);
   transform: translateY(-1px);
 }
 
