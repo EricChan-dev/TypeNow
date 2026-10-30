@@ -276,7 +276,13 @@
   text-overflow: ellipsis;
 }
 
-/* 徽标（待复习数量）：红底白字小胶囊，压在标签尾部。 */
+/*
+ * 徽标（待复习数量）：蓝紫渐变胶囊，压在标签尾部。
+ *
+ * 2026-11 用户要求与下面的「新」角标互换配色：红给「新」，蓝紫给待复习数量。
+ * 这跟原先的取舍相反（原注释说红色在侧边栏里等于「有作业没做」），保留记录以免
+ * 后来的人以为是写错又改回去。
+ */
 .home-ref-shell .ref-nav-badge {
   flex-shrink: 0;
   font-size: 11px;
@@ -284,16 +290,15 @@
   line-height: 1;
   padding: 2px 5px;
   border-radius: 999px;
-  background: #f20d0d;
+  background: linear-gradient(135deg, #7c5cff, #4f7cff);
   color: #fff;
 }
 
 /*
  * 「新」角标（静态状态标记，见 NavItem.badge 的注释）。
  *
- * 与上面的数量徽标刻意不同色：红色在这个侧边栏里已经等于「有作业没做」，
- * 用它标「新功能」会让用户以为课程有欠账。蓝紫是本站的行动色（--accent），
- * 语义是「去看一眼」，不带催促感。
+ * 颜色：纯红 #f20d0d —— 2026-11 与待复习数量徽标互换（用户要求），
+ * 现在红色表示「这是新东西」，蓝紫留给「有东西等着复习」。
  * 不用圆形胶囊而是方角小标签：里面只有一个汉字，圆胶囊会显得鼓。
  */
 .home-ref-shell .ref-nav-new {
@@ -304,7 +309,7 @@
   line-height: 1;
   padding: 3px 4px;
   border-radius: 4px;
-  background: linear-gradient(135deg, #7c5cff, #4f7cff);
+  background: #f20d0d;
   color: #fff;
   letter-spacing: 0.02em;
 }

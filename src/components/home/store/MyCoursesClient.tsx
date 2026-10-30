@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from "react"
 import Link from "next/link"
 import { Check, ChevronDown, CircleX, Search, SearchX, ShoppingBag } from "lucide-react"
 import type { Course } from "@/types/course"
+import { COURSE_TYPE_FILTERS, isCourseTypeFilter } from "@/types/course"
 import { cn } from "@/lib/utils"
 import type { StoreFacets } from "@/lib/store-facets"
 import { CourseTabs } from "./CourseTabs"
@@ -232,7 +233,9 @@ export function MyCoursesClient() {
     setLoadError(false)
     const params = new URLSearchParams({ current: String(current), pageSize: String(PAGE_SIZE) })
     if (search) params.set("search", search)
-    if (activeMainTab !== "all") params.set("categoryKey", activeMainTab)
+    // 课型（视频课）与分类是同一条筛选栏上的两种轴，别把 video 当 categoryKey 发出去
+    if (isCourseTypeFilter(activeMainTab)) params.set("contentType", activeMainTab)
+    else if (activeMainTab !== "all") params.set("categoryKey", activeMainTab)
     if (activeSubTab) params.set("subCategoryKey", activeSubTab)
     params.set("sortMode", sortMode)
     fetch(`/api/courses/mine?${params.toString()}`, { signal: controller.signal })
@@ -371,6 +374,7 @@ export function MyCoursesClient() {
           onMainTabChange={onMainTabChange}
           onSubTabChange={onSubTabChange}
           facets={facets}
+          typeFilters={COURSE_TYPE_FILTERS}
         />
       </div>
 

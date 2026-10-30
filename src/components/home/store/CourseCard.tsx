@@ -205,8 +205,8 @@ export function CourseCard({
    *
    * 视频跟练课是例外（2026-11）：它的学习详情在 `/home/animation/[id]`，
    * 句子课那条 `/home/courses/[id]` 里没有播放器，点进去等于迷路。
-   * 视频课目前只会出现在「我的课程」（广场/推荐仍按 textCourseOnly 排除），
-   * 所以这个分支只看 contentType，不再区分 mine / owned。
+   * 只看 contentType，不区分 mine / owned / discover —— 广场（discover）里
+   * 也会出现视频课了（筛选项「视频课」，见 COURSE_TYPE_FILTERS）。
    */
   const href =
     course.contentType === "video"

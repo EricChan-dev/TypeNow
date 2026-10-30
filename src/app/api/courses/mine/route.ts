@@ -69,6 +69,9 @@ export async function GET(request: Request) {
   const search = searchParams.get("search")?.trim() ?? ""
   const categoryKey = searchParams.get("categoryKey")?.trim() ?? ""
   const subCategoryKey = searchParams.get("subCategoryKey")?.trim() ?? ""
+  // contentType：课型（video / text，见 COURSE_TYPE_FILTERS）。与分类正交的另一条轴，
+  // 「我的课程」也要能单独筛出视频课 —— 广场那边同名同义。
+  const contentType = searchParams.get("contentType")?.trim() ?? ""
   const sortMode = searchParams.get("sortMode")?.trim() ?? "smart"
 
   /**
@@ -256,7 +259,12 @@ export async function GET(request: Request) {
   // ── facets：当前搜索词下、用户自己的课程在各分类的分布 ────────────────────
   // 每门课一行 count=1，交给 buildStoreFacets 装配（聚合/未分类/恒等式都在那边）。
   const facets = buildStoreFacets(
-    searchRows.map((c) => ({ categoryKey: c.categoryKey, subCategoryKey: c.subCategoryKey, count: 1 })),
+    searchRows.map((c) => ({
+      categoryKey: c.categoryKey,
+      subCategoryKey: c.subCategoryKey,
+      count: 1,
+      contentType: c.contentType,
+    })),
     COURSE_CATEGORIES,
   )
 
@@ -264,6 +272,8 @@ export async function GET(request: Request) {
   let listRows = searchRows
   if (categoryKey) listRows = listRows.filter((c) => c.categoryKey === categoryKey)
   if (subCategoryKey) listRows = listRows.filter((c) => c.subCategoryKey === subCategoryKey)
+  // 课型筛选：与分类正交，单独一条（和广场的 ?contentType= 一致）
+  if (contentType) listRows = listRows.filter((c) => (c.contentType ?? "text") === contentType)
 
   // ── 排序 ─────────────────────────────────────────────────────────────────
   // 「学完」= 有课时且完成课时数 ≥ 总课时(0 课时的课永远算未学完,不沉底);
