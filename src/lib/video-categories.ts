@@ -41,7 +41,10 @@ export interface VideoCategory {
  */
 export const VIDEO_CATEGORIES: VideoCategory[] = [
   { key: "graded", label: "分级阅读", aliases: ["little_fox", "littlefox", "lf_", "oxford", "raz", "heinemann", "graded"] },
-  { key: "cartoon", label: "动画卡通", aliases: ["peppa", "bluey", "cartoon", "animation"] },
+  // little_bear / bear：小熊（Little Bear）是老牌动画剧集，不是 Little Fox 的
+  // 分级读物，所以归「动画卡通」。这两个别名是必需的：导入脚本按课程标题生成
+  // subCategoryKey，中文标题会被压成 `_little_bear_`，认不出来就掉进「其他」。
+  { key: "cartoon", label: "动画卡通", aliases: ["peppa", "bluey", "little_bear", "bear", "cartoon", "animation"] },
   { key: "movie", label: "电影片段", aliases: ["movie", "film", "cinema"] },
   { key: "series", label: "美剧台词", aliases: ["tv_series", "sitcom", "series", "drama", "friends"] },
   { key: "nursery", label: "儿歌启蒙", aliases: ["nursery", "rhyme", "kids", "starter"] },
