@@ -28,11 +28,11 @@ const TUNING = "src/app/home/learn/practice-ui-tuning.css"
 describe("配图：换片段必须重挂载，动画才会每次重播", () => {
   const src = read(PRACTICE)
 
-  it("整句阶段两个渲染点都带父级 key", () => {
+  it("整句阶段三个渲染点（拼图 / 学习 / 纯整句听写）都带父级 key", () => {
     const hits = src.match(
       /<PracticeImage key=\{sentenceStageImage\.url\} image=\{sentenceStageImage\} \/>/g,
     )
-    expect(hits).toHaveLength(2)
+    expect(hits).toHaveLength(3)
   })
 
   it("拆句重组渲染点带父级 key，并用 compact 槽位", () => {
@@ -45,8 +45,8 @@ describe("配图：换片段必须重挂载，动画才会每次重播", () => {
   it("渲染点绝不会不带 key", () => {
     const sites = src.match(/<PracticeImage /g) ?? []
     const keyed = src.match(/<PracticeImage key=/g) ?? []
-    expect(sites).toHaveLength(3)
-    expect(keyed).toHaveLength(3)
+    expect(sites).toHaveLength(4)
+    expect(keyed).toHaveLength(4)
   })
 
   it("两成回退：先句图后词图，判定逻辑在纯函数里（组件只负责画）", () => {

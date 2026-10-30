@@ -4529,6 +4529,18 @@ export function DictationPractice({
                 </div>
               ) : (
                 <>
+                  {/*
+                    整句听写的配图（2026-11 用户反馈「关掉拆句重组，一句都没图」）。
+
+                    这里原本漏了渲染点：上一版把 `PracticeImage` 只挂在了拼图、
+                    学习和拆句重组三处，**纯整句听写这条分支一个都没有** ——
+                    于是关掉「拆句重组」开关的人永远看不到图，而这恰恰是默认
+                    路径。判定仍是 `lib/practice-image`：有句图用句图，没句图
+                    用词图，都没有就不渲染。
+                  */}
+                  {sentenceStageImage ? (
+                    <PracticeImage key={sentenceStageImage.url} image={sentenceStageImage} />
+                  ) : null}
                   <div className="mission-prompt-wrapper">
                     <div className="prompt-border-left" />
                     <div className="chinese-prompt">
