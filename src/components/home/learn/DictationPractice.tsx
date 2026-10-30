@@ -1366,30 +1366,40 @@ export function DictationPractice({
   /**
    * 整课配图预取（2026-11 用户要求）。
    *
-   * 依赖里**没有** `currentIndex`：预取是「进课就把这一课拉一遍」，跟练到第几句
-   * 无关。把它写进依赖会在每句切换时取消重来，等于每次都从第一句重新下一次。
+   * 队列**从当前的 `currentIndex` 起排**：按进度直接进第 5 句时，第 5 句的图排
+   * 队首，第 1~4 句的图排到最后。不能写成「固定从第一句开始」——那样恢复进度
+   * 后最该先到的几张反而在队尾。
+   *
+   * 依赖里带 `currentIndex` 是有意的：换句时重排一次队，让下一句的图插到队首。
+   * 重排不会重复下载 —— 已 settle 的地址记在 `prefetchedRef` 里，重排时直接滤掉。
    *
    * `availableSentenceImages` 是异步到的（先空集合、后全量清单），所以这个 effect
    * 会跑两轮：第一轮只有词图，第二轮句图也进来。重复的那几张命中浏览器缓存，
    * 不发请求。
    */
-  const prefetchUrls = useMemo(
+  const prefetchedRef = useRef<Set<string>>(new Set())
+
+  const prefetchOrder = useMemo(
     () =>
       sentenceImage && sentences.length > 0
         ? practiceImageUrls(
             sentences.map((s) => s.english),
             availableSentenceImages,
+            { startIndex: currentIndex },
           )
         : [],
-    [sentenceImage, sentences, availableSentenceImages],
+    [sentenceImage, sentences, availableSentenceImages, currentIndex],
   )
 
   useEffect(() => {
-    if (prefetchUrls.length === 0) return
+    const pending = prefetchOrder.filter((url) => !prefetchedRef.current.has(url))
+    if (pending.length === 0) return
     if (!shouldPrefetchImages()) return
-    const handle = prefetchImageSequence(prefetchUrls)
+    const handle = prefetchImageSequence(pending, {
+      onSettled: (url) => prefetchedRef.current.add(url),
+    })
     return () => handle.cancel()
-  }, [prefetchUrls])
+  }, [prefetchOrder])
 
   /**
    * 本回合「要敲的词」。

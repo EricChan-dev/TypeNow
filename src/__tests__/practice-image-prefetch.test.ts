@@ -51,6 +51,31 @@ describe("practiceImageUrls：整课预取清单", () => {
     expect(urls.every((u) => u.length > 0)).toBe(true)
   })
 
+  it("从 currentIndex 起排：恢复进度到第 3 句时，第 3 句的图排队首，前面的补到队尾", () => {
+    const lesson = ["It is black.", "It is a boat.", "It is a cat.", "It is a bag."]
+    const urls = practiceImageUrls(lesson, new Set<string>(), { startIndex: 2 })
+    expect(urls.map((u) => u.split("/").pop())).toEqual([
+      "cat.webp",
+      "bag.webp",
+      "black.webp",
+      "boat.webp",
+    ])
+    // 不传 startIndex 就是老老实实从头排。
+    const fromTop = practiceImageUrls(lesson, new Set<string>())
+    expect(fromTop.map((u) => u.split("/").pop())).toEqual([
+      "black.webp",
+      "boat.webp",
+      "cat.webp",
+      "bag.webp",
+    ])
+  })
+
+  it("startIndex 越界会被钳制，不会返回空数组", () => {
+    const lesson = ["It is black.", "It is a boat."]
+    expect(practiceImageUrls(lesson, new Set<string>(), { startIndex: 99 })).toHaveLength(2)
+    expect(practiceImageUrls(lesson, new Set<string>(), { startIndex: -5 })[0]).toMatch(/black/)
+  })
+
   it("一行句子都没有时返回空数组（effect 据此完全不启动）", () => {
     expect(practiceImageUrls([], new Set<string>())).toEqual([])
   })

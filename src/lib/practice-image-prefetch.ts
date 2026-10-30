@@ -5,9 +5,9 @@
  * 第 1 张存完立刻存第 2 张，而不是「练到这句才去拿这句的图」。理由很直白：
  * 练到某句才请求，网络抖一下就是一个空白块，而配图恰恰是那句的唯一提示。
  *
- * 为什么按**句子顺序**而不是按「当前句往后」：顺序就是学生待会儿真正走的路，
- * 浏览器缓存是 immut'able 的（OSS 上传时就带了 max-age 一年），预取错了顺序
- * 也只是白拿几张，不会脏缓存。
+ * 起点是**当前这句**，不是第一句（2026-11 用户追问：按进度直接进第 5 句时，
+ * 还从第 1 句开始缓存就不对了）。所以队列从 `currentIndex` 起向前排到课尾，
+ * 再回头补前面那几句 —— 学生接下来的路径永远是队头。
  *
  * 为什么串行（同一时刻只有一张在飞）：配图是**锦上添花**，不能跟当前这句的
  * 音频、判定接口抢带宽。串行 + 空闲调度（见 `prefetchImageSequence`）能保证
@@ -31,10 +31,16 @@ import { resolvePracticeImage } from "@/lib/practice-image"
 export function practiceImageUrls(
   sentences: readonly (string | null | undefined)[],
   available: ReadonlySet<string>,
+  options: { startIndex?: number } = {},
 ): string[] {
+  const total = sentences.length
+  const start = total > 0 ? Math.min(Math.max(options.startIndex ?? 0, 0), total - 1) : 0
   const seen = new Set<string>()
   const urls: string[] = []
-  for (const english of sentences) {
+  // 从 start 绕一圈回到 start 前一位：恢复进度到第 5 句时，第 5 句的图排在最前，
+  // 第 1~4 句的图排到最后（它们已经被练过了，但缓存留着不亏，回头复习就是瞬时）。
+  for (let i = 0; i < total; i += 1) {
+    const english = sentences[(start + i) % total]
     const image = resolvePracticeImage(english, null, available)
     if (!image) continue
     if (seen.has(image.url)) continue
@@ -64,7 +70,10 @@ interface NetworkInformationLike {
  * 失败不重试、不报错：某张图取不到就是取不到，页面该显示时 `onError`
  * 会把整块卸载（不留空框），预取层没必要再喊一遍。
  */
-export function prefetchImageSequence(urls: readonly string[]): ImagePrefetchHandle {
+export function prefetchImageSequence(
+  urls: readonly string[],
+  options: { onSettled?: (url: string) => void } = {},
+): ImagePrefetchHandle {
   let cancelled = false
   let current: HTMLImageElement | null = null
 
@@ -88,6 +97,8 @@ export function prefetchImageSequence(urls: readonly string[]): ImagePrefetchHan
       el.onload = null
       el.onerror = null
       current = null
+      // 成功失败都算「settle」：失败的那张不重试，但也别让上层反复把它排进队。
+      options.onSettled?.(urls[index])
       schedule(() => step(index + 1))
     }
     el.onload = settle
