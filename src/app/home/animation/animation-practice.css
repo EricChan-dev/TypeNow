@@ -1823,3 +1823,90 @@ html[data-site-theme="dark"] .course-detail .detailname .course-actions .anim-ac
   gap: 0;
   margin-top: 12px;
 }
+
+/* ─── 主题统一：把照句乐部做的深色板换回我们自己的浅色 ─────────────────────
+   句乐部是深色播放器，我们是浅色站点（白卡片 + #2C5AF4 主色）。之前为了 1:1
+   复刻把句子区做成了 #0b0b0f 黑底，放进站里像嵌了别人的页面。
+   这里统一到：白卡 + 1px 边框 + 深灰文字，选中态用主蓝。 */
+
+.practice-shell {
+  --anim-accent: #2c5af4;
+  --anim-accent-strong: #1d4ed8;
+}
+
+/* 观看模式的逐词字幕带 */
+.practice-shell .anim-dock {
+  background: var(--anim-card);
+  border: 1px solid var(--anim-line);
+  color: var(--anim-text);
+}
+
+.practice-shell .anim-dock-ph {
+  color: var(--anim-text-faint);
+}
+
+.practice-shell .anim-dock-en {
+  color: var(--anim-text);
+}
+
+.practice-shell .anim-dock-gloss {
+  color: var(--anim-text-mid);
+}
+
+.practice-shell .anim-dock-pos {
+  color: var(--anim-text-faint);
+}
+
+.practice-shell .anim-dock-zh {
+  border-top-color: var(--anim-line);
+  color: var(--anim-text-mid);
+}
+
+/* 念到哪个词：半透明主蓝，白底上不刺眼 */
+.practice-shell .anim-dock-word.is-spoken,
+.practice-shell .anim-dock-word.is-speaking {
+  background: rgba(44, 90, 244, 0.1);
+}
+
+.practice-shell .anim-dock-word.is-speaking {
+  background: rgba(44, 90, 244, 0.18);
+}
+
+/* 沉浸模式（中译英 / 听写 / 跟读）的句子区 */
+.practice-shell .anim-body.is-immersive .anim-drill {
+  background: var(--anim-card);
+  border: 1px solid var(--anim-line);
+  color: var(--anim-text);
+}
+
+.practice-shell .anim-body.is-immersive .anim-drill-prompt {
+  color: var(--anim-text);
+}
+
+.practice-shell .anim-body.is-immersive .anim-slot {
+  border-bottom: 2px solid #cbd5e1;
+  color: var(--anim-text);
+}
+
+.practice-shell .anim-body.is-immersive .anim-slot.is-active {
+  border-bottom-color: var(--anim-accent);
+}
+
+.practice-shell .anim-body.is-immersive .anim-slot.is-solved {
+  border-bottom-color: #94a3b8;
+  color: var(--anim-text);
+}
+
+.practice-shell .anim-body.is-immersive .slot-punct {
+  color: var(--anim-text);
+}
+
+.practice-shell .anim-body.is-immersive .anim-drill-hint {
+  color: var(--anim-text-faint);
+}
+
+/* 跟读的麦克风：主蓝渐变，和我们按钮同一套色 */
+.practice-shell .anim-body.is-immersive .anim-mic {
+  background: linear-gradient(180deg, #3b6cf6, #2c5af4);
+  color: #fff;
+}
