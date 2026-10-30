@@ -1,12 +1,13 @@
 import Link from "next/link"
 import { and, asc, eq, sql } from "drizzle-orm"
-import { ChevronLeft, Clapperboard, Clock, Film, ListOrdered } from "lucide-react"
+import { BarChart3, BookOpen, ChevronLeft, Clapperboard, Clock, Film, ListOrdered, Timer } from "lucide-react"
 import { db } from "@/lib/db"
 import { courses, lessons, sentences } from "@/lib/db/schema"
 import { aliveCourse, aliveLesson } from "@/lib/soft-delete"
 import { videoCategoryLabel, videoCategoryOf } from "@/lib/video-categories"
 import { parseVideoMode } from "@/lib/video-practice-mode"
 import { AnimationPractice } from "@/components/home/animation/AnimationPractice"
+import { AnimationCourseIntro } from "@/components/home/animation/AnimationCourseIntro"
 import { AcquireCourseButton } from "@/components/home/animation/AcquireCourseButton"
 import {
   EpisodeStartButton,
@@ -119,7 +120,6 @@ export default async function AnimationCoursePage({
   const firstReady = ready[0]
   const category = videoCategoryLabel(videoCategoryOf(course.subCategoryKey))
 
-  // 每集多少句：课程目录右栏要显示「N 句」，与句子课详情页同构。
   // 用一次 group by 拿全，不按课循环查（N+1）。
   // sentences 上没有 courseId（它挂 lessonId），所以按 courseId 过滤要 join 一次。
   const sentenceCounts = new Map<string, number>()
@@ -136,6 +136,9 @@ export default async function AnimationCoursePage({
       if (c.lessonId) sentenceCounts.set(c.lessonId, Number(c.total))
     }
   }
+
+  // 课程概览要的「总句子数」：就是上面那份 Map 的合计，不额外查库。
+  const totalSentences = [...sentenceCounts.values()].reduce((sum, n) => sum + n, 0)
 
   return (
     <div className="course-detail">
@@ -200,6 +203,72 @@ export default async function AnimationCoursePage({
                 加入后和句子课一样出现在列表里，卡片会跳回本页。
               */}
               <AcquireCourseButton courseId={courseId} />
+            </div>
+          </div>
+        </div>
+
+        {/* ── 课程简介（与句子课详情页同构，共用 .ai-intro-section）── */}
+        <AnimationCourseIntro courseId={courseId} />
+
+        {/* ── 课程概览（对应句子课详情页的「学习统计」四卡位）──
+            句子课那四张卡是**用户维度**的（练习次数/完成句子/错题数/学习时长），
+            视频课的跟练进度不落库（`AnimationPractice` 只读不写），拿不到这些数，
+            硬填 0 等于造数据。这里改成**课程维度**的静态事实：集数、总句数、
+            总时长、平均每集长度——同一套 `.stats-cards` 网格，版式不塌，
+            而每个数字都能从本页已有的查询里算出来。 */}
+        <div className="study-stats-section">
+          <h5>
+            <i>
+              <BarChart3 size={20} />
+            </i>
+            课程概览
+          </h5>
+          <div className="stats-cards">
+            <div className="stat-card">
+              <div className="stat-icon practice">
+                <i>
+                  <Film size={22} />
+                </i>
+              </div>
+              <div className="stat-info">
+                <span className="stat-value">{ready.length}</span>
+                <span className="stat-label">可跟练集数</span>
+              </div>
+            </div>
+            <div className="stat-card">
+              <div className="stat-icon sentences">
+                <i>
+                  <BookOpen size={22} />
+                </i>
+              </div>
+              <div className="stat-info">
+                <span className="stat-value">{totalSentences}</span>
+                <span className="stat-label">总句子数</span>
+              </div>
+            </div>
+            <div className="stat-card">
+              <div className="stat-icon time">
+                <i>
+                  <Clock size={22} />
+                </i>
+              </div>
+              <div className="stat-info">
+                <span className="stat-value">{Math.round(totalMs / 60000)} 分钟</span>
+                <span className="stat-label">视频总时长</span>
+              </div>
+            </div>
+            <div className="stat-card">
+              <div className="stat-icon mistakes">
+                <i>
+                  <Timer size={22} />
+                </i>
+              </div>
+              <div className="stat-info">
+                <span className="stat-value">
+                  {ready.length > 0 ? formatDuration(Math.round(totalMs / ready.length)) : "—"}
+                </span>
+                <span className="stat-label">平均每集</span>
+              </div>
             </div>
           </div>
         </div>

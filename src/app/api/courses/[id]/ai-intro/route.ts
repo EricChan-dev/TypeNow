@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
 import { courseAiMeta, courses, lessons, sentences } from "@/lib/db/schema"
-import { and, asc, eq, inArray } from "drizzle-orm"
+import { and, asc, eq, inArray, sql } from "drizzle-orm"
 import { withAiQuota } from "@/lib/ai-quota"
 import { aliveCourse, aliveLesson, aliveSentence } from "@/lib/soft-delete"
 import { isDuplicateKeyError } from "@/lib/db/duplicate-key"
@@ -57,6 +57,14 @@ async function handleGet(
       .orderBy(asc(lessons.sortOrder))
       .limit(MAX_INTRO_LESSON_TITLES)
 
+    // 课时总数要**单独查**：上面那条被 MAX_INTRO_LESSON_TITLES 截过，
+    // 拿它的 length 当总数，模型就会把 52 集的课写成「30 个片段」。
+    const [countRow] = await db
+      .select({ total: sql<number>`count(*)` })
+      .from(lessons)
+      .where(and(eq(lessons.courseId, id), aliveLesson))
+    const totalLessons = Number(countRow?.total ?? lessonRows.length)
+
     let sampleSentences: string[] = []
     if (lessonRows.length > 0) {
       // 样本取自前 10 个课节：一次 inArray 查回来，再按**课程内课节顺序**
@@ -85,6 +93,7 @@ async function handleGet(
       description: course.description,
       lessonTitles: lessonRows.map((l) => l.title),
       sampleSentences,
+      totalLessons,
     })
     const raw = await llmCall({
       systemPrompt: prompt.systemPrompt,

@@ -162,7 +162,9 @@ const INTRO_SYSTEM_PROMPT = `你是一名专业的英语课程策划。根据给
 要求：
 - 中文，200-350 字，分成 2-4 个自然段（用换行分隔，不要用序号或小标题）；
 - 说清这门课适合谁、能学到什么、内容是怎么组织的、学完大概到什么水平；
-- 口吻亲切务实，不夸大宣传，不出现「本课程」以外的站名或品牌名。`
+- 口吻亲切务实，不夸大宣传，不出现「本课程」以外的站名或品牌名；
+- 课节数量只能引用用户消息里「课节列表（共 N 课节）」的 N，**不要数你看到的条目数**：
+  长课程只列出前若干个课节标题，数条目会把 52 集的课写成「30 个片段」。`
 
 /** 课程简介的提示词。 */
 export function buildIntroPrompt(course: {
@@ -170,15 +172,28 @@ export function buildIntroPrompt(course: {
   description?: string | null
   lessonTitles: string[]
   sampleSentences: string[]
+  /**
+   * 这门课**实际**有多少课节。
+   *
+   * 为什么不能省：lessonTitles 被 MAX_INTRO_LESSON_TITLES 截过，模型看到 30 条
+   * 就会把「52 集的佩奇第一季」写成「30 个经典片段、学完 30 课节」。数量是
+   * 事实信息，不能让它从枚举条目里推。
+   */
+  totalLessons?: number
 }): { systemPrompt: string; userMessage: string } {
   const lessons = course.lessonTitles.slice(0, MAX_INTRO_LESSON_TITLES).map((t, i) => `${i + 1}. ${t}`)
   const samples = course.sampleSentences.slice(0, MAX_INTRO_SAMPLE_SENTENCES).map((s) => `- ${s}`)
+  const total = course.totalLessons ?? course.lessonTitles.length
+  const listHeader =
+    total > lessons.length
+      ? `课节列表（共 ${total} 课节，下面只列出前 ${lessons.length} 个）：`
+      : `课节列表（共 ${total} 课节）：`
   return {
     systemPrompt: INTRO_SYSTEM_PROMPT,
     userMessage: [
       `课程标题：${course.title}`,
       course.description ? `课程短描述：${course.description}` : null,
-      `课节列表：\n${lessons.join("\n")}`,
+      `${listHeader}\n${lessons.join("\n")}`,
       `内容样本（来自课节句子）：\n${samples.join("\n")}`,
     ]
       .filter(Boolean)
