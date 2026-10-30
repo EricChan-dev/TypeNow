@@ -383,10 +383,17 @@ async function enrich(
   sentences: string[],
 ): Promise<Array<{ zh: string; words: WordDetail[] }>> {
   const BATCH = 12
-  const out: Array<{ zh: string; words: WordDetail[] }> = []
+  // 三路并发：一批 12 句要三十多秒（每句还要出逐词的音标/词性/释义），
+  // 串行跑 8 批就是五分钟。这些请求彼此无状态、也不依赖顺序，所以并发 3 路
+  // 能把一集从七分钟压到两分半 —— 结果按批次下标回填，输出顺序不变。
+  const CONCURRENCY = 3
+  const batches: string[][] = []
   for (let i = 0; i < sentences.length; i += BATCH) {
-    const batch = sentences.slice(i, i + BATCH)
-    const prompt = [
+    batches.push(sentences.slice(i, i + BATCH))
+  }
+
+  const buildPrompt = (batch: string[]) =>
+    [
       "下面是一集英文动画的台词，每行一句。为每行输出中文翻译和词表。",
       "",
       "要求：",
@@ -400,13 +407,34 @@ async function enrich(
       "台词：",
       ...batch.map((l, j) => `${j + 1}. ${l}`),
     ].join("\n")
-    const arr = parseJsonArray(await chat(env, prompt, "qwen-plus"))
-    if (arr.length !== batch.length) {
-      throw new Error(`翻译第 ${i / BATCH + 1} 批返回 ${arr.length} 条，期望 ${batch.length}`)
+
+  const results: Array<Array<{ zh: string; words: WordDetail[] }>> = batches.map(() => [])
+  let cursor = 0
+  let done = 0
+
+  const runBatch = async (batch: string[], bi: number) => {
+    const prompt = buildPrompt(batch)
+    let arr: unknown[] = []
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        arr = parseJsonArray(await chat(env, prompt, "qwen-plus"))
+        if (arr.length === batch.length) break
+        console.log(`\n  ! 翻译第 ${bi + 1} 批返回 ${arr.length}/${batch.length} 条，第 ${attempt} 次重试`)
+      } catch (err) {
+        // 模型偶尔会把 JSON 截断在半句上。不是数据问题，重发通常就完整。
+        arr = []
+        console.log(
+          `\n  ! 翻译第 ${bi + 1} 批 JSON 不完整（${String((err as Error).message).slice(0, 50)}），第 ${attempt} 次重试`,
+        )
+      }
     }
-    for (const item of arr) {
+    if (arr.length !== batch.length) {
+      console.log(`\n  ! 翻译第 ${bi + 1} 批三次未对齐，按位置补齐空行`)
+      arr = batch.map((_, j) => arr[j] ?? { zh: "", words: [] })
+    }
+    results[bi] = arr.map((item) => {
       const rec = item as Record<string, unknown>
-      out.push({
+      return {
         zh: String(rec.zh ?? "").trim(),
         words: Array.isArray(rec.words)
           ? (rec.words as Array<Record<string, unknown>>)
@@ -420,12 +448,22 @@ async function enrich(
               }))
               .filter((w) => w.english)
           : [],
-      })
-    }
-    process.stdout.write(`  翻译 ${Math.min(i + BATCH, sentences.length)}/${sentences.length}\r`)
+      }
+    })
+    done += batch.length
+    process.stdout.write(`  翻译 ${done}/${sentences.length}\r`)
   }
+
+  const worker = async () => {
+    for (;;) {
+      const bi = cursor++
+      if (bi >= batches.length) return
+      await runBatch(batches[bi], bi)
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, batches.length) }, () => worker()))
   process.stdout.write("\n")
-  return out
+  return results.flat()
 }
 
 // ─── 主流程 ───────────────────────────────────────────────────────────────────

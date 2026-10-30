@@ -339,11 +339,19 @@ export function AnimationPractice({
   }, [index, current, tokens])
 
   // ─── 光标跟随：那唯一的输入框始终聚焦，敲哪个词由 cursor 决定 ───────────
+  // 换词时**手动**清空输入框再聚焦。之前是给 input 挂 key={cursor} 让它重挂，
+  // 重挂等于换了一个 DOM 节点：焦点回到 body，第二个词敲下去没有任何反应。
+  const lastCursorRef = useRef<number | null>(null)
   useEffect(() => {
     if (phase !== "typing") return
     const el = typeRef.current
-    if (el && document.activeElement !== el) el.focus()
-  }, [cursor, phase, index])
+    if (!el) return
+    if (lastCursorRef.current !== cursor) {
+      el.value = drafts[cursor] ?? ""
+      lastCursorRef.current = cursor
+    }
+    if (document.activeElement !== el) el.focus()
+  }, [cursor, phase, index, drafts])
 
   // ─── 视频属性同步 ───────────────────────────────────────────────────────
   useEffect(() => {
@@ -701,7 +709,7 @@ export function AnimationPractice({
     (e: React.KeyboardEvent<HTMLInputElement>) => {
       if (e.key === " " || e.key === "Enter") {
         e.preventDefault()
-        commitWord(cursor, drafts[cursor] ?? "")
+        commitWord(cursor, typeRef.current?.value ?? drafts[cursor] ?? "")
         return
       }
       if (e.key === "ArrowUp") {
@@ -1200,10 +1208,9 @@ export function AnimationPractice({
                       {/* 整句就这一个输入框，肉眼看不见但一直聚焦；手机上不会
                           因为「每跳一格换一个 input」而反复弹键盘把画面顶走。 */}
                       <input
-                        key={cursor}
                         ref={typeRef}
                         className="anim-type-input"
-                        defaultValue={drafts[cursor] ?? ""}
+                        defaultValue=""
                         autoComplete="off"
                         autoCapitalize="off"
                         autoCorrect="off"
