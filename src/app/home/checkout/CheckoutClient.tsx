@@ -3,14 +3,14 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import QRCode from "qrcode"
-import { ArrowLeft, Clock, ShieldCheck, Sparkles } from "lucide-react"
+import { ArrowLeft, Check, Clock, Copy, ShieldCheck, Sparkles } from "lucide-react"
 import { trackSubscribeSuccess } from "@/lib/analytics"
+import { findPlan, formatYuan, planProductName, type PlanKey } from "@/lib/pricing"
 import {
-  findPlan,
-  formatYuan,
-  planPriceNote,
-  type PlanKey,
-} from "@/lib/pricing"
+  LIFETIME_BENEFITS,
+  PRO_BENEFITS,
+  PROMOTER_BENEFITS,
+} from "@/lib/membership-benefits"
 import { PaymentReceipt, type PaymentReceiptData } from "@/components/payment/PaymentReceipt"
 
 /**
@@ -41,6 +41,19 @@ interface OrderInfo {
 const COUNTDOWN_SECONDS = 7200 // 2 小时，对齐后端过期时间
 const POLL_INTERVAL_MS = 3000
 
+/**
+ * 本单包含的权益。
+ *
+ * 文案一律取自 `lib/membership-benefits`（权益的唯一事实源），不在这里另写一份 ——
+ * 收银台是用户付款前的**最后一道承诺**，也正是最容易被临时改文案的地方。
+ * 价格页就因为各处各写一份，出现过「7 条卖点里 4 条是代码里不存在的功能」。
+ */
+function benefitsFor(plan: PlanKey): { id: string; label: string; claim: string }[] {
+  // 合伙人版是另一条产品线：终身买断 + 推广分佣，不能套畅学版的额度表
+  const list = plan === "partner" ? [...LIFETIME_BENEFITS, ...PROMOTER_BENEFITS] : PRO_BENEFITS
+  return list.map((b) => ({ id: b.id, label: b.label, claim: b.claim }))
+}
+
 export function CheckoutClient({ plan }: { plan: PlanKey }) {
   const spec = findPlan(plan)
   const [step, setStep] = useState<Step>("loading")
@@ -50,6 +63,8 @@ export function CheckoutClient({ plan }: { plan: PlanKey }) {
   const [countdown, setCountdown] = useState(COUNTDOWN_SECONDS)
   const [errorMsg, setErrorMsg] = useState("")
   const [receipt, setReceipt] = useState<PaymentReceiptData | null>(null)
+  /** 单号复制成功的短暂反馈；失败时保持 false（单号本身可选可读，不算功能缺失） */
+  const [copied, setCopied] = useState(false)
 
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const countdownRef = useRef<ReturnType<typeof setInterval> | null>(null)
@@ -212,9 +227,26 @@ export function CheckoutClient({ plan }: { plan: PlanKey }) {
   const mins = Math.floor((countdown % 3600) / 60)
   const secs = countdown % 60
   const backHref = plan === "partner" ? "/home/partner" : "/home/membership"
+  const validityText = spec?.lifetime
+    ? "终身有效 · 一次买断"
+    : `${spec?.months ?? 1} 个月（${spec?.durationDays ?? 30} 天）`
+  const benefits = benefitsFor(plan)
+
+  // 复制单号：客服工单、对账都要用，手抄 24 位商户单号很容易错一位。
+  // clipboard 在非安全上下文（http）下不可用，失败就静默 —— 单号本身仍可选择。
+  const copyOrderNo = async () => {
+    if (!order?.out_trade_no) return
+    try {
+      await navigator.clipboard.writeText(order.out_trade_no)
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 1600)
+    } catch {
+      /* 保持静默，不弹任何东西打断支付流程 */
+    }
+  }
 
   return (
-    <div className="mx-auto w-full max-w-4xl px-4 py-6 sm:py-10">
+    <div className="mx-auto w-full max-w-5xl px-4 py-6 sm:py-10">
       <Link
         href={backHref}
         className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
@@ -228,7 +260,7 @@ export function CheckoutClient({ plan }: { plan: PlanKey }) {
         <p className="mt-1 text-sm text-muted-foreground">
           {receipt
             ? "已完成支付，下面是这笔订单的凭证"
-            : "订单已生成，扫码支付后自动开通，无需手动确认"}
+            : "订单已生成，用微信支付后自动开通，无需手动确认"}
         </p>
       </header>
 
@@ -240,60 +272,138 @@ export function CheckoutClient({ plan }: { plan: PlanKey }) {
           </p>
         </div>
       ) : (
-        <div className="mt-6 grid gap-4 md:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="mt-6 grid gap-4 md:grid-cols-[minmax(0,1fr)_360px]">
           {/* 左：订单信息 */}
           <section className="order-2 rounded-2xl border border-border bg-card p-5 md:order-1">
-            <h2 className="text-sm font-semibold text-card-foreground">订单信息</h2>
-            <dl className="mt-4 space-y-3 text-sm">
-              <div className="flex items-baseline justify-between gap-4">
-                <dt className="text-muted-foreground">商品</dt>
-                <dd className="text-right font-medium text-card-foreground">
-                  {spec?.label ?? "会员"}
-                </dd>
-              </div>
-              <div className="flex items-baseline justify-between gap-4">
-                <dt className="text-muted-foreground">有效期</dt>
-                <dd className="text-right text-card-foreground">
-                  {spec?.lifetime
-                    ? "终身有效"
-                    : `${spec?.months ?? 1} 个月（${spec?.durationDays ?? 30} 天）`}
-                </dd>
-              </div>
-              {spec?.tagline ? (
-                <div className="flex items-baseline justify-between gap-4">
-                  <dt className="text-muted-foreground">说明</dt>
-                  <dd className="text-right text-muted-foreground">{spec.tagline}</dd>
-                </div>
-              ) : null}
-            </dl>
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-sm font-semibold text-card-foreground">订单信息</h2>
+              <span className="rounded-full bg-amber-400/15 px-2.5 py-0.5 text-[11px] font-semibold text-amber-600">
+                待支付
+              </span>
+            </div>
 
-            <div className="mt-5 border-t border-border pt-4">
-              <div className="flex items-end justify-between gap-4">
-                <span className="text-sm text-muted-foreground">应付金额</span>
+            {/* 商品 + 金额：付款前用户最想确认的就这两件事，单独占一块高亮区，
+                不混在 dl 的键值对里（原来的「商品/有效期/说明」三行读起来像后台表单） */}
+            <div className="mt-4 rounded-xl border border-border bg-muted/40 p-4">
+              <p className="text-base font-bold text-card-foreground">{planProductName(plan)}</p>
+              {/* 副标题放「这一档适合谁」而不是时长 —— 时长下面 dl 里还有一行，
+                  同一句话写两遍会让整块看起来像没填完的模板 */}
+              {spec?.tagline ? (
+                <p className="mt-1 text-xs text-muted-foreground">{spec.tagline}</p>
+              ) : null}
+              <div className="mt-3 flex items-end justify-between gap-4">
+                <span className="text-xs text-muted-foreground">应付金额</span>
                 <span className="text-2xl font-extrabold tabular-nums text-card-foreground">
                   {formatYuan(amountFen)}
                 </span>
               </div>
+              {/* 升级抵扣时把「原价 / 抵扣」摊开，否则用户不知道 699 和 1970 是怎么算出来的。
+                  没有抵扣就**什么都不写** —— 原来这里回落成「续费同价 ¥29/月」，
+                  在一个待支付订单上谈续费，既误导又干扰对账。 */}
               {order?.credit_amount ? (
                 <p className="mt-1 text-right text-xs text-muted-foreground">
                   原价 {formatYuan(order.original_amount ?? 0)} · 已抵扣{" "}
                   {formatYuan(order.credit_amount)}
                 </p>
-              ) : planPriceNote(plan) ? (
-                <p className="mt-1 text-right text-xs text-muted-foreground">
-                  {planPriceNote(plan)}
-                </p>
               ) : null}
             </div>
+
+            <dl className="mt-4 space-y-3 text-sm">
+              {/* 单号：付款前就给出来，用户截屏/报客服都有据可查；
+                  支付完成后 PaymentReceipt 会再展示一次同一串单号 */}
+              <div className="flex items-baseline justify-between gap-4">
+                <dt className="shrink-0 text-muted-foreground">订单号</dt>
+                <dd className="flex min-w-0 items-center gap-1.5">
+                  <span className="truncate font-mono text-xs text-card-foreground">
+                    {order?.out_trade_no ?? "生成中…"}
+                  </span>
+                  {order?.out_trade_no ? (
+                    <button
+                      type="button"
+                      onClick={() => void copyOrderNo()}
+                      className="shrink-0 rounded-md p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                      aria-label="复制订单号"
+                      title={copied ? "已复制" : "复制订单号"}
+                    >
+                      {copied ? (
+                        <Check className="h-3.5 w-3.5 text-success" />
+                      ) : (
+                        <Copy className="h-3.5 w-3.5" />
+                      )}
+                    </button>
+                  ) : null}
+                </dd>
+              </div>
+              <div className="flex items-baseline justify-between gap-4">
+                <dt className="text-muted-foreground">支付方式</dt>
+                <dd className="flex items-center gap-1.5 text-right text-card-foreground">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#07C160]" aria-hidden />
+                  微信支付
+                </dd>
+              </div>
+              <div className="flex items-baseline justify-between gap-4">
+                <dt className="text-muted-foreground">有效期</dt>
+                <dd className="text-right text-card-foreground">{validityText}</dd>
+              </div>
+              <div className="flex items-baseline justify-between gap-4">
+                <dt className="text-muted-foreground">开通方式</dt>
+                <dd className="text-right text-card-foreground">
+                  {spec?.lifetime ? "支付后立即生效，永久有效" : "支付成功后自动开通，无需手动确认"}
+                </dd>
+              </div>
+            </dl>
+
+            {/* 权益：把「这 29 块买到什么」摊开在付款按钮旁边。
+                文案全部来自 lib/membership-benefits，改额度只改那一处。 */}
+            <div className="mt-5 border-t border-border pt-4">
+              <p className="text-sm font-semibold text-card-foreground">本单包含</p>
+              <ul className="mt-3 space-y-2.5">
+                {benefits.map((b) => (
+                  <li key={b.id} className="flex items-start gap-2">
+                    <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" aria-hidden />
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-card-foreground">{b.label}</p>
+                      <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
+                        {b.claim}
+                      </p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <p className="mt-4 text-[11px] leading-relaxed text-muted-foreground">
+              虚拟商品，开通后即时生效。付款即表示同意
+              <Link href="/terms" className="mx-0.5 text-primary hover:underline">
+                用户协议
+              </Link>
+              。
+            </p>
           </section>
 
           {/* 右：支付 */}
           <section className="order-1 flex flex-col items-center rounded-2xl border border-border bg-card p-5 md:order-2">
-            <h2 className="self-start text-sm font-semibold text-card-foreground">
-              {paymentChannel === "jsapi" && step !== "loading"
-                ? "微信支付"
-                : "扫码支付"}
-            </h2>
+            {/* 通道要等到服务端返回 payment_channel 才确定，所以 loading 阶段只能给通用标题；
+                文案里出现「微信」不是装饰 —— 用户要能确认自己是在用微信付钱，
+                尤其 H5 通道会整页跳走，跳之前必须让人放心 */}
+            <div className="flex w-full items-start justify-between gap-2">
+              <div className="min-w-0">
+                <h2 className="text-sm font-semibold text-card-foreground">
+                  {paymentChannel === "jsapi" && step !== "loading" ? "微信内支付" : "微信扫码支付"}
+                </h2>
+                {step === "ready" && (
+                  <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
+                    {paymentChannel === "jsapi"
+                      ? "已调起微信收银台，请在微信内确认付款"
+                      : "打开微信「扫一扫」，扫描二维码完成付款"}
+                  </p>
+                )}
+              </div>
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#07C160]/10 px-2 py-0.5 text-[11px] font-semibold text-[#07C160]">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#07C160]" aria-hidden />
+                微信支付
+              </span>
+            </div>
 
             <div className="mt-4 flex min-h-[240px] w-full items-center justify-center">
               {step === "loading" && (
@@ -374,14 +484,16 @@ export function CheckoutClient({ plan }: { plan: PlanKey }) {
             {step === "ready" && (
               <p className="mt-4 flex items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
                 <Clock className="h-3 w-3" />
-                二维码有效期 {hrs > 0 ? `${hrs}:` : ""}
+                {/* 说「订单」而不是「二维码」：微信内支付根本没有二维码，
+                    过期重来会重新下单，用户得知道是这个订单号失效了 */}
+                订单有效期 {hrs > 0 ? `${hrs}:` : ""}
                 {String(mins).padStart(2, "0")}:{String(secs).padStart(2, "0")}
               </p>
             )}
 
             <p className="mt-3 flex items-start gap-1.5 text-[11px] leading-relaxed text-muted-foreground">
               <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-              支付成功后自动开通，可在设置中管理订阅
+              由微信支付完成收款，支付成功后自动开通，无需手动确认
             </p>
           </section>
         </div>

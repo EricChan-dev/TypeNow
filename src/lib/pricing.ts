@@ -184,6 +184,24 @@ export function memberTierLabel(tier: string): string {
   return findPlan(tier)?.label ?? tier
 }
 
+/**
+ * **商品名**（对外的完整叫法）。
+ *
+ * 为什么不能直接用 `label`：`label`（月度会员 / 年度会员）是**档位简称**，
+ * 用在卡片标题、tab、下拉里是对的；但订单、收银台、支付凭证、客服对账需要的
+ * 是完整商品名 —— 同一个商品在凭证上被叫成「月度会员」和「畅学版月度会员」，
+ * 客服对单时要多问一句"是哪个"，用户也分不清自己买的是哪一档。
+ *
+ * 拼接而不是逐档写死：`畅学版` + `月度会员` → `畅学版月度会员`，加档时自动跟上
+ * （同理，改档位名只改 PLANS 一处）。合伙人版是终身买断，不带"畅学版"前缀 ——
+ * 它是另一条产品线，硬套会变成「畅学版合伙人版」这种自相矛盾的名字。
+ */
+export function planProductName(key: string): string {
+  const plan = findPlan(key)
+  if (!plan) return "会员"
+  return plan.lifetime ? plan.label : `畅学版${plan.label}`
+}
+
 /** 全部档位 key，供校验入参用。 */
 export const PLAN_KEYS: readonly PlanKey[] = PLANS.map((p) => p.key)
 
