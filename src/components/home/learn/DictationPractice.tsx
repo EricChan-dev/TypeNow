@@ -6,6 +6,7 @@ import Image from "next/image"
 import type { Sentence } from "@/types"
 import { MISTAKE_THRESHOLD_FOR_REVIEW } from "@/lib/review-rules"
 import { resolvePracticeImage } from "@/lib/practice-image"
+import { practiceImageUrls, prefetchImageSequence, shouldPrefetchImages } from "@/lib/practice-image-prefetch"
 import type { ResolvedPracticeImage } from "@/lib/practice-image"
 import { useSentenceImageIndex } from "@/lib/sentence-images-store"
 import {
@@ -300,6 +301,14 @@ function PracticeImage({ image, compact = false }: { image: ResolvedPracticeImag
           width={960}
           height={540}
           sizes="300px"
+          /*
+            **必须 unoptimized**：整课预取（`lib/practice-image-prefetch`）拿的是
+            CDN 上的原始地址；如果这里还走 `/_next/image?url=…&w=…` 改写，浏览器
+            缓存键就不是同一个 URL —— 预取全白干，练到那句照样要等一次服务端往返。
+            图本身已经是 960×540 的 webp（词图 20~40KB、句图 ~100KB），
+            OSS 上传时就带了 immutable，直连比过一遍优化器更快。
+          */
+          unoptimized
           draggable={false}
           onLoad={() => setStatus("ok")}
           onError={() => setStatus("error")}
@@ -312,6 +321,8 @@ function PracticeImage({ image, compact = false }: { image: ResolvedPracticeImag
           alt=""
           fill
           sizes="(max-width: 560px) 88vw, 480px"
+          /* 同 compact 分支：不预取就白费，见上面的说明。 */
+          unoptimized
           draggable={false}
           onLoad={() => setStatus("ok")}
           onError={() => setStatus("error")}
@@ -1325,9 +1336,11 @@ export function DictationPractice({
    * 顺带说明两件**故意不做**的事：
    *   1. 不恢复课时级门控 `lessonImagesEnabled`。那门槛是治「整句碎图」的（同课里
    *      有的句子有图有的没有，看着像坏了）；现在没句图就退词图，根本不碎。
-   *   2. 不恢复句图预载器（那个 1×1 的隐藏预载组件）。它要预热的是「下一句显示的那张图」，
-   *      而下一句显示哪张得先算完两层回退；句图命中率又只有 4.4%，预热多半预热
-   *      到一张不会用上的图。词图本身是 CDN 上 20~40KB 的 webp，浏览器缓存够快。
+   *   2. 不恢复那个 1×1 的隐藏预载组件。它预热的是「下一句显示的那张图」——
+   *      一次只预取一张，练到哪算到哪，网络一抖就是空白块。现在改成**整课预取**
+   *      （见下面的 `prefetchUrls` effect 与 `lib/practice-image-prefetch`）：
+   *      进课就把这一课所有会用到的图按句子顺序串行拉一遍，当前这句的图永远
+   *      排在队首，剩下的一张接一张在空闲时补完。
    *
    * 开关沿用设置里的 `sentenceImage`（state 名与 localStorage key 都没改，老用户
    * 偏好不丢，UI 文案是「显示配图」）。
@@ -1349,6 +1362,34 @@ export function DictationPractice({
         : null,
     [sentenceImage, sentence?.english, currentFragment?.text, availableSentenceImages],
   )
+
+  /**
+   * 整课配图预取（2026-11 用户要求）。
+   *
+   * 依赖里**没有** `currentIndex`：预取是「进课就把这一课拉一遍」，跟练到第几句
+   * 无关。把它写进依赖会在每句切换时取消重来，等于每次都从第一句重新下一次。
+   *
+   * `availableSentenceImages` 是异步到的（先空集合、后全量清单），所以这个 effect
+   * 会跑两轮：第一轮只有词图，第二轮句图也进来。重复的那几张命中浏览器缓存，
+   * 不发请求。
+   */
+  const prefetchUrls = useMemo(
+    () =>
+      sentenceImage && sentences.length > 0
+        ? practiceImageUrls(
+            sentences.map((s) => s.english),
+            availableSentenceImages,
+          )
+        : [],
+    [sentenceImage, sentences, availableSentenceImages],
+  )
+
+  useEffect(() => {
+    if (prefetchUrls.length === 0) return
+    if (!shouldPrefetchImages()) return
+    const handle = prefetchImageSequence(prefetchUrls)
+    return () => handle.cancel()
+  }, [prefetchUrls])
 
   /**
    * 本回合「要敲的词」。

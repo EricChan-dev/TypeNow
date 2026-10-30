@@ -1,0 +1,123 @@
+/**
+ * 练习页配图的**整课预取**。
+ *
+ * 用户的诉求（2026-11）：进入一节课就把这一课会用到的图**按顺序**缓存掉，
+ * 第 1 张存完立刻存第 2 张，而不是「练到这句才去拿这句的图」。理由很直白：
+ * 练到某句才请求，网络抖一下就是一个空白块，而配图恰恰是那句的唯一提示。
+ *
+ * 为什么按**句子顺序**而不是按「当前句往后」：顺序就是学生待会儿真正走的路，
+ * 浏览器缓存是 immut'able 的（OSS 上传时就带了 max-age 一年），预取错了顺序
+ * 也只是白拿几张，不会脏缓存。
+ *
+ * 为什么串行（同一时刻只有一张在飞）：配图是**锦上添花**，不能跟当前这句的
+ * 音频、判定接口抢带宽。串行 + 空闲调度（见 `prefetchImageSequence`）能保证
+ * 「现在正在练的这张」永远排在队首。
+ *
+ * 这一层把「要拿哪些图」做成纯函数，方便单测；真正发请求的部分单独一个
+ * 函数，并且可以随时取消（换课 / 关开关 / 卸载）。
+ */
+
+import { resolvePracticeImage } from "@/lib/practice-image"
+
+/**
+ * 一节课要预取的图地址，**按句子顺序、已去重**。
+ *
+ * 去重很关键：词图是按单词命名的，一课两百句里同一个 `book.webp` 可能出现
+ * 十几次；不去重会白白发起十几次重复请求（虽然有缓存，仍要走一遍解码）。
+ *
+ * 判定与页面上的显示**同源**（`resolvePracticeImage`），所以永远不会出现
+ * 「预取了但显示的是另一张」——两张图各回各家的那种错位最难查。
+ */
+export function practiceImageUrls(
+  sentences: readonly (string | null | undefined)[],
+  available: ReadonlySet<string>,
+): string[] {
+  const seen = new Set<string>()
+  const urls: string[] = []
+  for (const english of sentences) {
+    const image = resolvePracticeImage(english, null, available)
+    if (!image) continue
+    if (seen.has(image.url)) continue
+    seen.add(image.url)
+    urls.push(image.url)
+  }
+  return urls
+}
+
+/** 预取句柄：换课/关开关时调 `cancel()`，让还没发的那几张不再发。 */
+export interface ImagePrefetchHandle {
+  cancel(): void
+}
+
+/** `navigator.connection` 的类型在 lib.dom 里还是实验性的，这里自己收窄。 */
+interface NetworkInformationLike {
+  saveData?: boolean
+  effectiveType?: string
+}
+
+/**
+ * 串行预取一组图片地址：一张 settle（成功或失败）后立刻排下一张。
+ *
+ * 调度用 `requestIdleCallback`（有就用），让浏览器先干完当前帧的活 ——
+ * 用户明确说过「空闲就缓存就行」。没有这个 API 的浏览器退回 `setTimeout 0`。
+ *
+ * 失败不重试、不报错：某张图取不到就是取不到，页面该显示时 `onError`
+ * 会把整块卸载（不留空框），预取层没必要再喊一遍。
+ */
+export function prefetchImageSequence(urls: readonly string[]): ImagePrefetchHandle {
+  let cancelled = false
+  let current: HTMLImageElement | null = null
+
+  const schedule = (fn: () => void) => {
+    if (cancelled) return
+    if (typeof window !== "undefined" && typeof window.requestIdleCallback === "function") {
+      window.requestIdleCallback(fn, { timeout: 1200 })
+    } else {
+      setTimeout(fn, 0)
+    }
+  }
+
+  const step = (index: number) => {
+    if (cancelled || index >= urls.length) return
+    const el = new Image()
+    current = el
+    // 低优先级：不跟当前这句的图/音频抢带宽。
+    el.fetchPriority = "low"
+    el.decoding = "async"
+    const settle = () => {
+      el.onload = null
+      el.onerror = null
+      current = null
+      schedule(() => step(index + 1))
+    }
+    el.onload = settle
+    el.onerror = settle
+    el.src = urls[index]
+  }
+
+  schedule(() => step(0))
+
+  return {
+    cancel() {
+      cancelled = true
+      if (current) {
+        // 断掉在飞的那张，别让它继续占带宽。
+        current.onload = null
+        current.onerror = null
+        current.src = ""
+        current = null
+      }
+    },
+  }
+}
+
+/** 省流量模式下不预取（用户自己开了省流量，就别替他下几十张图）。 */
+export function shouldPrefetchImages(): boolean {
+  if (typeof navigator === "undefined") return false
+  const conn = (navigator as Navigator & { connection?: NetworkInformationLike }).connection
+  if (!conn) return true
+  if (conn.saveData) return false
+  const type = conn.effectiveType ?? ""
+  // 2g / slow-2g 下预取只会拖慢当前这句。
+  return !/(^|-)2g$/.test(type)
+}
