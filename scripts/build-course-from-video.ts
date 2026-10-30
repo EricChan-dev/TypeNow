@@ -48,6 +48,7 @@ import {
   ossPut,
   ossDelete,
   transcribe,
+  transcribeLocal,
   chat,
 } from "./lib/media-pipeline"
 
@@ -551,17 +552,25 @@ async function main() {
   // 3. 抽音轨 + 转写
   const mp3 = join(work, `${args.slug}.mp3`)
   extractAudio(mp4, mp3)
-  const audioKey = `animation/_asr/${args.slug}.mp3`
-  const audioUrl = args.skipUpload
-    ? `https://cdn.typenow.cn/${audioKey}`
-    : await ossPut(env, audioKey, mp3, "audio/mpeg")
-  console.log("  转写中 …")
+  // ASR_BACKEND=dashscope 可以切回百炼；默认本机 Whisper，不依赖账号余额，
+  // 也就省掉「音轨传 OSS → 转完再删」这一步。
+  const useLocalAsr = (process.env.ASR_BACKEND ?? "whisper") === "whisper"
   let transcript: AsrTranscript
-  try {
-    transcript = await transcribe(env, audioUrl)
-  } finally {
-    // 音轨只是中间产物，转写完就删；视频本身留在 CDN。
-    if (!args.skipUpload) await ossDelete(env, audioKey)
+  if (useLocalAsr) {
+    console.log("  转写中（本机 Whisper）…")
+    transcript = transcribeLocal(mp3)
+  } else {
+    const audioKey = `animation/_asr/${args.slug}.mp3`
+    const audioUrl = args.skipUpload
+      ? `https://cdn.typenow.cn/${audioKey}`
+      : await ossPut(env, audioKey, mp3, "audio/mpeg")
+    console.log("  转写中 …")
+    try {
+      transcript = await transcribe(env, audioUrl)
+    } finally {
+      // 音轨只是中间产物，转写完就删；视频本身留在 CDN。
+      if (!args.skipUpload) await ossDelete(env, audioKey)
+    }
   }
   console.log(`  转写得到 ${transcript.sentences.length} 段`)
 

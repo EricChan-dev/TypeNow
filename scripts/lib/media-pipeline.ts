@@ -14,16 +14,25 @@ import crypto from "node:crypto"
 import { readFileSync } from "node:fs"
 import { spawnSync } from "node:child_process"
 import https from "node:https"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
+import { fileURLToPath } from "node:url"
 
 // ─── 环境 ─────────────────────────────────────────────────────────────────────
 
 export interface PipelineEnv {
   ALIYUN_ACCESS_KEY_ID: string
   ALIYUN_ACCESS_KEY_SECRET: string
-  DASHSCOPE_API_KEY: string
+  /** 走 DashScope 转写 / 通义文本时才需要；本机 Whisper + 自建路由时可以为空。 */
+  DASHSCOPE_API_KEY?: string
   /** CDN 域名（默认 cdn.typenow.cn）。上传后拼出的公开 URL 用它。 */
   CDN_BASE?: string
+  /**
+   * 自建 LLM 路由（与站点 `src/lib/llm.ts` 同一套环境变量）。
+   * 三件套齐全时 `chat()` 走它，不再花 DashScope 的文本额度。
+   */
+  CUSTOM_LLM_BASE_URL?: string
+  CUSTOM_LLM_API_KEY?: string
+  CUSTOM_LLM_MODEL?: string
 }
 
 /**
@@ -39,7 +48,9 @@ export function loadEnv(): PipelineEnv {
     const i = line.indexOf("=")
     env[line.slice(0, i).trim()] = line.slice(i + 1).trim().replace(/^["']|["']$/g, "")
   }
-  const need = ["ALIYUN_ACCESS_KEY_ID", "ALIYUN_ACCESS_KEY_SECRET", "DASHSCOPE_API_KEY"]
+  // 只有 OSS 是硬性的：转写可以换本机 Whisper，文本可以走自建路由，
+  // 但视频总得传上 CDN。DASHSCOPE_API_KEY 缺失时由各调用点自己报错。
+  const need = ["ALIYUN_ACCESS_KEY_ID", "ALIYUN_ACCESS_KEY_SECRET"]
   const missing = need.filter((k) => !env[k])
   if (missing.length) throw new Error(`.env.local 缺少：${missing.join(", ")}`)
   return env as unknown as PipelineEnv
@@ -385,19 +396,79 @@ export async function transcribe(env: PipelineEnv, audioUrl: string, model = "pa
   }
 }
 
-/** 调 DashScope 的文本模型（OpenAI 兼容模式）。 */
+/**
+ * 本机 Whisper 转写（mlx-whisper），不依赖任何账号余额。
+ *
+ * 为什么加这条路径：百炼欠费后 `transcribe` 报 `Arrearage`，整条流水线停在
+ * 转写这一步，而转码、上传 CDN 都还是好的。本机推理把这一步变成离线操作。
+ *
+ * 与 DashScope 那版的差别：
+ *   · 直接吃本机音频文件，不需要先把音轨传上 OSS（少一次上传 + 一次删除）；
+ *   · whisper 给的是 segment 边界，句级时间质量够用 —— 下游 `detectSpeechIntervals`
+ *     还要用静音边界重算，本来就不信 ASR 的边界。
+ *
+ * 模型与解释器可用环境变量覆盖：ASR_PYTHON / ASR_WHISPER_MODEL。
+ */
+export function transcribeLocal(audioPath: string): AsrTranscript {
+  const python = process.env.ASR_PYTHON?.trim() || "python3"
+  const model = process.env.ASR_WHISPER_MODEL?.trim() || "mlx-community/whisper-large-v3-turbo"
+  const script = join(dirname(fileURLToPath(import.meta.url)), "..", "asr-whisper.py")
+  const started = Date.now()
+  const r = spawnSync(python, [script, audioPath, model], {
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+    timeout: 30 * 60 * 1000,
+  })
+  if (r.status !== 0) {
+    throw new Error(`本机转写失败(${r.status} ${python}): ${(r.stderr ?? "").slice(-800)}`)
+  }
+  let parsed: AsrTranscript
+  try {
+    parsed = JSON.parse(r.stdout ?? "") as AsrTranscript
+  } catch {
+    throw new Error(`本机转写输出不是 JSON: ${(r.stdout ?? "").slice(0, 300)}`)
+  }
+  if (!parsed.sentences?.length) throw new Error("本机转写没有结果（音频是静音？）")
+  console.log(
+    `  本机转写 ${parsed.sentences.length} 段，用时 ${((Date.now() - started) / 1000).toFixed(1)}s`,
+  )
+  return parsed
+}
+
+/**
+ * 调文本模型（OpenAI 兼容模式）。
+ *
+ * 默认仍打 DashScope 的 compatible-mode；但 `.env.local` 里配了自建路由
+ * （CUSTOM_LLM_BASE_URL / _API_KEY / _MODEL，与站点 `src/lib/llm.ts` 同一套）
+ * 就走自建路由 —— 百炼欠费时翻译和课时简介不该跟着一起停。
+ * 路由的模型名与 DashScope 不同，所以走路由时强制用 CUSTOM_LLM_MODEL，
+ * 调用方传进来的 model 只在回落 DashScope 时生效。
+ */
 export async function chat(env: PipelineEnv, prompt: string, model = "qwen-plus", system?: string): Promise<string> {
   const messages: Array<{ role: string; content: string }> = []
   if (system) messages.push({ role: "system", content: system })
   messages.push({ role: "user", content: prompt })
-  const res = await retry(`文本模型 ${model}`, () =>
-    httpsText(`${DS_BASE.replace("/api/v1", "")}/compatible-mode/v1/chat/completions`, {
+
+  const baseUrl = env.CUSTOM_LLM_BASE_URL?.trim()
+  const customKey = env.CUSTOM_LLM_API_KEY?.trim()
+  const customModel = env.CUSTOM_LLM_MODEL?.trim()
+  const useCustom = Boolean(baseUrl && customKey && customModel)
+
+  const url = useCustom
+    ? `${baseUrl!.replace(/\/+$/, "")}/chat/completions`
+    : `${DS_BASE.replace("/api/v1", "")}/compatible-mode/v1/chat/completions`
+  const apiKey = useCustom ? customKey! : env.DASHSCOPE_API_KEY
+  const actualModel = useCustom ? customModel! : model
+  if (!apiKey) throw new Error("文本模型缺少 API Key（DASHSCOPE_API_KEY 或 CUSTOM_LLM_API_KEY）")
+
+  const res = await retry(`文本模型 ${actualModel}`, () =>
+    httpsText(url, {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${env.DASHSCOPE_API_KEY}`,
+        Authorization: `Bearer ${apiKey}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({ model, messages, temperature: 0.1 }),
+      body: JSON.stringify({ model: actualModel, messages, temperature: 0.1 }),
     }),
   )
   const json = JSON.parse(res.text) as {
