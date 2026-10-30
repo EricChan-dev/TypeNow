@@ -78,6 +78,26 @@ function countWords(english: string): number {
   return english.split(/\s+/).filter(Boolean).length
 }
 
+/**
+ * 从 media_url 里抠出「季 + 集」当排序号。
+ *
+ * 本仓库的媒体对象名统一是 `animation/<系列>/s<季>e<集>-<短名>.mp4` 或
+ * `animation/<系列>/s<季>e<集>.mp4`（见 build-course-from-video.ts 的 --slug）。
+ * 同一门课就是同一季，所以用 `季 * 100 + 集` 排序既单调又跨季可比 —— 将来
+ * 真把两季塞进一门课也不会串。
+ *
+ * 抠不出来（比如《美猴王》那种 `journey-west-s1e01.mp4` 之外的命名）就退回
+ * 数组下标，宁可顺序不准也不能让导入失败。
+ */
+function sortOrderFromMediaUrl(mediaUrl: string | undefined, fallback: number): number {
+  const m = /s(\d{1,2})e(\d{1,3})/i.exec(mediaUrl ?? "")
+  if (!m) return fallback
+  const season = Number(m[1])
+  const episode = Number(m[2])
+  if (!Number.isFinite(season) || !Number.isFinite(episode)) return fallback
+  return season * 100 + episode
+}
+
 async function main() {
   const args = process.argv.slice(2)
   const file = args.find((a) => !a.startsWith("--"))
@@ -147,6 +167,15 @@ async function main() {
 
     // ── 课集 ──────────────────────────────────────────────────────────────
     for (const [index, lesson] of payload.lessons.entries()) {
+      /**
+       * 排序号取自 media_url 里的集号（`…/peppa/s1e07-xxx.mp4`）。
+       *
+       * 原先写的是 `index + 1`，但这条流水线**一个 JSON 只有一集**
+       * （build-course-from-video.ts 每集单独产出一个文件），于是整季 52 集
+       * 全是 sortOrder = 1 —— 详情页 `orderBy(asc(sortOrder))` 拿到的是
+       * 全等的键，目录顺序就退化成 MySQL 的返回顺序，重灌一次还会变。
+       */
+      const sortOrder = sortOrderFromMediaUrl(lesson.mediaUrl, index + 1)
       const [existingLesson] = await db
         .select({ id: lessons.id })
         .from(lessons)
@@ -163,7 +192,7 @@ async function main() {
             mediaUrl: lesson.mediaUrl,
             posterUrl: lesson.posterUrl ?? null,
             durationMs: lesson.durationMs,
-            sortOrder: index + 1,
+            sortOrder,
           })
           .where(eq(lessons.id, lessonId))
       } else {
@@ -176,7 +205,7 @@ async function main() {
           mediaUrl: lesson.mediaUrl,
           posterUrl: lesson.posterUrl ?? null,
           durationMs: lesson.durationMs,
-          sortOrder: index + 1,
+          sortOrder,
         })
       }
 

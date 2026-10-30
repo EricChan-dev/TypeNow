@@ -483,6 +483,44 @@ async function enrich(
   return results.flat()
 }
 
+/**
+ * 用台词写一句剧情简介，填进 `lessons.summary`（详情页课时列表的副标题）。
+ *
+ * 原先这里直接写课程名，于是整季 52 集的副标题都是「小猪佩奇（Peppa Pig）第一季」——
+ * 等于没有简介，还白占两行。台词本来就在手上（英文定稿 + 中文已翻），顺手让模型
+ * 概括一句几乎不增加成本。
+ *
+ * 失败不影响导入：拿不到就回退课程名，宁可副标题难看也不能让整集作废。
+ */
+async function summarizeEpisode(
+  env: ReturnType<typeof loadEnv>,
+  course: string,
+  title: string,
+  pairs: Array<{ en: string; zh: string }>,
+): Promise<string> {
+  const lines = pairs
+    .slice(0, 30)
+    .map((p, i) => `${i + 1}. ${p.en}\n   ${p.zh}`)
+    .join("\n")
+  const prompt = [
+    `下面是一集英文动画的台词（中英对照）。课程：${course}；本集标题：${title}。`,
+    "",
+    "请用 1–2 句中文概括这一集的剧情，写成一门课的课时简介。要求：",
+    "1. 以「本集」开头，40–80 个汉字，一句话说完，不要分点。",
+    "2. 只写剧情，不评价、不写学习目标、不提「台词」「视频」「动画」这些介质词。",
+    "3. 不要剧透结局的最后反转，写到「孩子们一起…」这种程度即可。",
+    "4. 直接输出这句话本身，不要引号、不要标题、不要解释。",
+    "",
+    "台词：",
+    lines,
+  ].join("\n")
+  const text = (await chat(env, prompt, "qwen-plus"))
+    .trim()
+    .replace(/^["“「']|["”」']$/g, "")
+    .replace(/\s+/g, "")
+  return text.slice(0, 120)
+}
+
 // ─── 主流程 ───────────────────────────────────────────────────────────────────
 
 async function main() {
@@ -572,6 +610,21 @@ async function main() {
     if (cur.endMs <= cur.startMs) cur.endMs = cur.startMs + 300
   }
 
+  // 9. 课时简介
+  let summary = args.course
+  try {
+    const generated = await summarizeEpisode(
+      env,
+      args.course,
+      args.title,
+      lines.map((l, i) => ({ en: l.text, zh: details[i].zh })),
+    )
+    if (generated.length >= 20) summary = generated
+    else console.log(`   ⚠ 简介过短，回退课程名：${generated}`)
+  } catch (e) {
+    console.log(`   ⚠ 简介生成失败，回退课程名：${e instanceof Error ? e.message : e}`)
+  }
+
   const out = {
     course: {
       title: args.course,
@@ -582,7 +635,7 @@ async function main() {
     lessons: [
       {
         title: args.title,
-        summary: args.course,
+        summary,
         mediaUrl,
         durationMs,
         sentences,
@@ -592,6 +645,7 @@ async function main() {
 
   writeFileSync(args.out, JSON.stringify(out, null, 1))
   console.log(`✅ ${sentences.length} 句 / ${(durationMs / 1000).toFixed(1)}s → ${args.out}`)
+  console.log(`   简介：${summary}`)
   console.log(`   下一步：DATABASE_URL=... npx tsx scripts/import-animation-course.ts ${args.out}`)
 }
 
