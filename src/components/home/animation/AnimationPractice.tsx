@@ -491,7 +491,14 @@ export function AnimationPractice({
           setShadowResult({ score, comment: data.comment ?? "" })
           if (score >= 0) setDone((prev) => new Set(prev).add(sentences.indexOf(sentence)))
         } else {
-          setShadowResult({ score: -1, comment: "评分服务暂时不可用，可以直接下一句" })
+          // 路由已经区分了「额度用完 / 服务未配置 / 超时」，之前一律吞成
+          // 「服务暂时不可用」，连额度用完的人都以为是系统坏了。
+          const payload = outcome.payload as { error?: string; code?: string } | null
+          const reason =
+            payload?.code === "quota_exhausted"
+              ? "今天的评测次数用完了，可以直接下一句"
+              : (payload?.error ?? "评分服务暂时不可用，可以直接下一句")
+          setShadowResult({ score: -1, comment: reason })
         }
       } catch {
         setShadowResult({ score: -1, comment: "录音处理失败，请再试一次" })
@@ -1260,12 +1267,17 @@ export function AnimationPractice({
                       }}
                       disabled={recState === "working"}
                     >
+                      <span className="anim-mic-icon" aria-hidden>
+                        🎙
+                      </span>
+                    </button>
+                    <div className="anim-mic-label">
                       {recState === "recording"
                         ? "松开结束"
                         : recState === "working"
                           ? "评分中…"
-                          : "🎙 按住说话 · Space"}
-                    </button>
+                          : "按住说话 · Space"}
+                    </div>
                     {shadowResult && (
                       <span
                         className={

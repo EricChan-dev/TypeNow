@@ -1705,3 +1705,121 @@ html[data-site-theme="dark"] .practice-shell .anim-tick {
 .practice-shell .anim-dock-word.is-speaking {
   background-color: rgba(168, 85, 247, 0.34);
 }
+
+/* ============================================================================
+ * 视频课详情页 · 「加入我的课程库」开关
+ *
+ * 2026-11 用户要求「视频课和正常课程一样，也可以出现在我的课程里」。
+ * 视频课的练习不落库，没法靠「练过」进列表，只能靠「已获取」，
+ * 所以在 `.course-actions` 里补一颗次级按钮（主按钮仍是「开始跟练」）。
+ *
+ * 尺寸不用写：`.course-detail .detailname .course-actions button` 已经给了
+ * height 46 / font-size 15 / font-weight 600 / min-width 168，这里只补
+ * 颜色、边框和圆角。写成次级（白底灰边）是为了不跟主按钮抢注意力 ——
+ * 「加入课程库」是附加动作，用户来这页要的是「开始跟练」。
+ *
+ * 本文件在页面里排在 course-detail.css 之后，同权重下后写的生效。
+ * ========================================================================= */
+.course-detail .detailname .course-actions .anim-acquire {
+  flex: 0 0 auto;
+  padding: 0 20px;
+  color: #374151;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 24px;
+  cursor: pointer;
+  transition: color 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.course-detail .detailname .course-actions .anim-acquire:hover:not(:disabled) {
+  color: #6244e0;
+  border-color: #c7bbff;
+  background: #f7f5ff;
+}
+
+/* 已加入态：绿系（与「已加入课程库」在商城详情页的语义一致），再点一次是移除 */
+.course-detail .detailname .course-actions .anim-acquire.on {
+  color: #047857;
+  border-color: #b6e6d4;
+  background: #f0fdf7;
+}
+
+.course-detail .detailname .course-actions .anim-acquire.on:hover:not(:disabled) {
+  color: #b91c1c;
+  border-color: #fecaca;
+  background: #fef2f2;
+}
+
+.course-detail .detailname .course-actions .anim-acquire:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* `.course-actions` 的字号是 0（消 inline-block 空白），提示文字要自己给字号 */
+.course-detail .detailname .course-actions .anim-acquire-note {
+  font-size: 13px;
+  font-weight: 400;
+  color: #ef4444;
+}
+
+html[data-site-theme="dark"] .course-detail .detailname .course-actions .anim-acquire {
+  color: #e5e7eb;
+  background: transparent;
+  border-color: #374151;
+}
+
+html[data-site-theme="dark"] .course-detail .detailname .course-actions .anim-acquire.on {
+  color: #6ee7b7;
+  border-color: #14532d;
+  background: rgba(16, 185, 129, 0.12);
+}
+
+/* 麦克风：按钮只管圆形图标，文案单独一行在下面。
+ * 之前把「按住说话 · Space」塞进按钮里，圆钮宽度不够，文字被压成竖排，
+ * 还会盖住上下的句型与提示。 */
+.practice-shell .anim-mic {
+  width: 76px;
+  height: 76px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(180deg, #a855f7, #7c3aed);
+  color: #fff;
+  box-shadow: 0 8px 22px rgba(124, 58, 237, 0.35);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.practice-shell .anim-mic.is-rec {
+  border: 0;
+  color: #fff;
+  background: linear-gradient(180deg, #f43f5e, #be123c);
+  box-shadow: 0 8px 22px rgba(190, 18, 60, 0.4);
+}
+
+.practice-shell .anim-mic-icon {
+  font-size: 28px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.practice-shell .anim-mic-label {
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--anim-text-mid);
+  white-space: nowrap;
+  text-align: center;
+}
+
+.practice-shell .anim-shadow-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+  margin-top: 12px;
+}
