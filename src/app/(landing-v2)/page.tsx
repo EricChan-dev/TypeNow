@@ -370,8 +370,8 @@ export default function LandingV2Page() {
           </nav>
           <div className="nav-act">
             {/* 登录入口也按登录态分流：已登录 → /home，未登录 → /login（AuthLink 默认值）。 */}
-            <AuthLink className="link-quiet">登录</AuthLink>
-            <AuthLink className="btn btn-dark btn-sm">免费开始</AuthLink>
+            <AuthLink className="link-quiet" cta="landing_nav_login">登录</AuthLink>
+            <AuthLink className="btn btn-dark btn-sm" cta="landing_nav_cta">免费开始</AuthLink>
           </div>
         </div>
       </header>
@@ -394,7 +394,7 @@ export default function LandingV2Page() {
                   —— 从看懂，到写得出。
                 </p>
                 <div className="hero-act">
-                  <AuthLink className="btn btn-dark btn-lg">免费开始学习 →</AuthLink>
+                  <AuthLink className="btn btn-dark btn-lg" cta="landing_hero_cta">免费开始学习 →</AuthLink>
                   <a className="btn btn-lg" href="#features">
                     看看怎么练
                   </a>
@@ -747,7 +747,7 @@ export default function LandingV2Page() {
                   <span className="eyebrow">✓ 电脑练句子，手机看课复习</span>
                 </div>
               </div>
-              <AuthLink className="btn btn-dark btn-lg">立即免费体验 →</AuthLink>
+              <AuthLink className="btn btn-dark btn-lg" cta="landing_footer_cta">立即免费体验 →</AuthLink>
             </div>
           </div>
         </section>

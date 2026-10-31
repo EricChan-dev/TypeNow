@@ -15,6 +15,17 @@ export const ALLOWED_EVENTS = [
   // 流量
   "page_view",
   "click",
+  /**
+   * 落地页/引导 CTA 的点击（2026-11 补）。
+   *
+   * 加它的直接原因：复盘近 14 天漏斗，`page_view` 492 UV、`course_open` 只有
+   * 20 UV —— 中间这一段**一个数都没有**。落地页上四个 CTA 都是同一个
+   * `AuthLink`，点没点、点了哪个、未登录还是已登录，全都看不见，
+   * 于是「没人注册」到底是没兴趣还是按钮没被看见，无法回答。
+   */
+  "cta_click",
+  /** 登录页曝光（2026-11 补）。CTA 点击与 login_success 之间的落点。 */
+  "login_view",
   // 账号
   "login_success",
   "register_success",
@@ -190,6 +201,18 @@ export const EVENT_META: Record<AnalyticsEvent, EventMeta> = {
     description:
       "在绑定引导里成功绑上手机号（以服务端绑定接口成功为准）。与 bind_prompt_shown 的比值就是引导转化率；与 bind_skipped 一起看才能判断软引导值不值得保留。",
     props: ["source"],
+  },
+  cta_click: {
+    label: "点击 CTA",
+    category: "traffic",
+    description: "落地页/引导页的行动按钮被点击。用来量「看到了但没点」这一层流失。",
+    props: ["cta", "target", "authed"],
+  },
+  login_view: {
+    label: "打开登录页",
+    category: "account",
+    description: "登录页曝光。与 cta_click、login_success 串起来看登录漏斗。",
+    props: ["from"],
   },
   course_open: {
     label: "打开课程",

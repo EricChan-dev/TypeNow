@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation"
 import Link from "next/link"
 import { Check, Loader2 } from "lucide-react"
 import { toast } from "sonner"
-import { trackLoginSuccess } from "@/lib/analytics"
+import { trackLoginSuccess, trackLoginView } from "@/lib/analytics"
 import QRCode from "qrcode"
 import { WeChatQRCode } from "@/components/auth/WeChatQRCode"
 import { ContactModal } from "@/components/auth/ContactModal"
@@ -161,6 +161,19 @@ export function LoginForm({
   const afterLogin = nextFromUrl ?? redirectTo
 
   const isDevEnv = process.env.NODE_ENV === "development"
+
+  /**
+   * 登录页曝光（2026-11 补）。
+   *
+   * 漏斗缺口的中间一环：`cta_click`（点了 CTA）与 `login_success`（真登录）
+   * 之间原本什么都没有，于是「点进来了但没登」与「压根没点进来」分不开。
+   * `from` 取 URL 上的来源标识，没有就留空。
+   */
+  useEffect(() => {
+    trackLoginView(searchParams.get("from") ?? undefined)
+    // 只在挂载时报一次：searchParams 变化（切换 tab）不该重复计曝光
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   // Generate dev login QR code
   useEffect(() => {
