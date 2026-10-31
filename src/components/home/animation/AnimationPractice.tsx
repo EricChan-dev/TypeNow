@@ -993,20 +993,50 @@ export function AnimationPractice({
   )
 
   /** 输入框受控值：只写草稿，判题在空格/回车时做（与练习页一致）。 */
-  const handleSlotChange = useCallback((at: number, value: string) => {
-    setDrafts((prev) => {
-      const next = [...prev]
-      next[at] = value
-      return next
-    })
-    // 一改动就把这一格的红框清掉：红框表达的是「刚才那次判题错了」，不是永久烙印
-    setWrong((prev) => {
-      if (!prev[at]) return prev
-      const next = [...prev]
-      next[at] = false
-      return next
-    })
-  }, [])
+  const handleSlotChange = useCallback(
+    (at: number, value: string) => {
+      /*
+        手机/平板的软键盘：空格**不会**以 `keydown` 的形式到达（被输入法当组词
+        分隔吃掉了），而是直接把一个 U+0020 塞进 input 的 value。于是原来的实现
+        只是把空格写进草稿 —— 用户看到的就是「按空格切不到下一个词」（2026-11
+        平板/手机反馈）。
+
+        这里按句子练习页 `handleInput` 同一口径兜底：value 里出现任何空白，
+        就把空白抹掉，并**当作一次提交**（中间的词跳到下一个，最后一个词触发
+        整句结算）。所有空白一起抹，IME 的 nbsp、自动补的尾随空格都算。
+      */
+      if (/\s/.test(value)) {
+        const cleaned = value.replace(/\s+/g, "")
+        setDrafts((prev) => {
+          const next = [...prev]
+          next[at] = cleaned
+          return next
+        })
+        setWrong((prev) => {
+          if (!prev[at]) return prev
+          const next = [...prev]
+          next[at] = false
+          return next
+        })
+        commitWord(at, cleaned)
+        return
+      }
+
+      setDrafts((prev) => {
+        const next = [...prev]
+        next[at] = value
+        return next
+      })
+      // 一改动就把这一格的红框清掉：红框表达的是「刚才那次判题错了」，不是永久烙印
+      setWrong((prev) => {
+        if (!prev[at]) return prev
+        const next = [...prev]
+        next[at] = false
+        return next
+      })
+    },
+    [commitWord],
+  )
 
   // 软键盘「确认」的位置：跟着聚焦格与 visualViewport 走（与句子练习页同一套算法）
   useEffect(() => {
