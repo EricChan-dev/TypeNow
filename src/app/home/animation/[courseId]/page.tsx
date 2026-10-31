@@ -23,6 +23,8 @@ import "../../learn/practice-fonts.css"
 // 的「44px 单行岛」，三层挤成一行、标题被压扁（2026-11 实测）。
 // 它必须排在 practice.css 之后、animation-practice.css 之前。
 import "../../learn/practice-ui-tuning.css"
+// 与句子练习页共用同一个「常见问题」弹窗样式
+import "../../learn/practice-faq.css"
 import "../../courses/course-detail.css"
 // 模式选择弹窗（`.msm-*`）的样式住在这里。少这一行的话 `ModePicker` 会照常
 // 挂载到 body 上，但没有任何样式 —— 看起来就是「点按钮没反应」。

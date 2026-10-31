@@ -1,5 +1,6 @@
 "use client"
 
+import { PracticeFaqButton } from "@/components/home/learn/PracticeFaq"
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import type { ReactNode } from "react"
 import type { Sentence } from "@/types"
@@ -3842,6 +3843,12 @@ export function DictationPractice({
                 上下文在**点开那一刻**从单例固化进 state：弹窗开着时继续换句，
                 弹窗里带走的仍是用户看到的这句，不会中途漂移。
               */}
+              {/*
+                常见问题（2026-11 用户要求）：设备侧的问题（实体键盘还弹软键盘、
+                输入法吃掉空格、全屏退不出去…）用户不知道去哪改，页内自解释一次，
+                比反馈里来回问省事。放在「反馈」左侧，同一套 header-icon-btn 样式。
+              */}
+              <PracticeFaqButton />
               <button
                 type="button"
                 className="header-icon-btn"

@@ -52,6 +52,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { sentenceIndexAt } from "@/lib/sentence-timeline"
 import { shouldShowSoftKbConfirm, softKbConfirmTop } from "@/lib/practice-soft-keyboard"
+import { PracticeFaqButton } from "@/components/home/learn/PracticeFaq"
 import { playError, playSentenceComplete } from "@/lib/sfx"
 import {
   configureMeasureHost,
@@ -1375,6 +1376,8 @@ export function AnimationPractice({
               >
                 ⌨
               </button>
+              {/* 常见问题：与句子练习页同一个组件、同一份文案（设备侧问题自解释） */}
+              <PracticeFaqButton />
               {/*
                 全屏做成 switch，与文本课同一个组件样式（`role="switch"` +
                 `.header-fingering-switch`）：两处按钮长得一样，用户不用重新学。
