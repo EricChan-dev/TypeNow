@@ -89,7 +89,7 @@ import {
 } from "@/components/home/learn/practice-feedback-context"
 import { ModeSwitcher } from "./ModeSwitcher"
 import { FingeringPractice } from "./FingeringPractice"
-// 练习页键盘（2026-11 起）：默认是「磨砂玻璃」，用户可在「更多设置 → 键盘风格」
+// 练习页键盘（2026-11 起）：默认是「分区·海军蓝」，用户可在「设置 → 键盘风格」
 // 里换皮肤。它原本是 `.fg-*` 那块键盘的副本 —— 用户先要求「复制一套做新风格」，
 // 后来决定直接换掉默认外观，所以这里渲染的是副本；原来那个 `FingeringGuide`
 // 组件与 `fingering-practice.css` 原样留在仓库里（指法练习模式仍在用同一套样式），
@@ -102,7 +102,6 @@ import {
   pkbSkinMeta,
   setPkbSkin,
   subscribePkbSkin,
-  type PracticeKeyboardSkin,
 } from "@/lib/practice-keyboard-skin"
 import {
   DEFAULT_SHORTCUTS,
@@ -411,7 +410,7 @@ export function DictationPractice({
    * 几套。皮肤只影响视觉，不参与任何输入与判题。
    *
    * 为什么用 `useSyncExternalStore` 而不是 useState + effect：风格开关在
-   * 「更多设置」模态框里、键盘本体在内容区，两处必须读同一个值（与 sfx 开关
+   * 设置面板里（一级）、键盘本体在内容区，两处必须读同一个值（与 sfx 开关
    * 同一套理由）。服务端快照恒为 `DEFAULT_PKB_SKIN`（磨砂玻璃），所以 SSR
    * 与客户端首帧画的是同一块键盘 —— 不会出现「先画一套、再跳成另一套」的闪烁。
    */
@@ -541,7 +540,7 @@ export function DictationPractice({
    */
   const [resultMessage, setResultMessage] = useState<"" | "error">("")
   /** 设置面板里展开的卡片下拉（显示风格 / 发音偏好 / 自动播放次数） */
-  const [openDropdown, setOpenDropdown] = useState<"voice" | "loop" | null>(null)
+  const [openDropdown, setOpenDropdown] = useState<"voice" | "loop" | "skin" | null>(null)
   /** 个性化设置模态框 */
   const [personalizationOpen, setPersonalizationOpen] = useState(false)
   /**
@@ -3952,6 +3951,26 @@ export function DictationPractice({
                         icon={<IconSpeaker />}
                         onClick={() => setSfxEnabled(!sfxEnabled)}
                       />
+                      {/*
+                        键盘风格（2026-11 用户要求从「更多设置」提到一级）：
+                        换皮肤是高频审美操作，藏在二级弹窗里要多点两下、还看不到
+                        当前选的是哪套 —— 一级面板每行都带「当前值」，正好。
+                        选项文案取自 `PKB_SKIN_LIST`，不要在这里另写中文（与
+                        /keyboard-lab 预览页共用同一份）。
+                      */}
+                      <InfoCard
+                        id="keyboardSkinCard"
+                        title="练习页键盘的外观风格（只影响视觉，不参与判题）"
+                        label="键盘风格"
+                        value={pkbSkinMeta(keyboardSkin).label}
+                        valueId="keyboardSkinDisplay"
+                        status="cyan"
+                        icon={<IconKeyboard />}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          setOpenDropdown((v) => (v === "skin" ? null : "skin"))
+                        }}
+                      />
                       <InfoCard
                         id="loopCard"
                         title="句子练习时英文语音自动播放的次数"
@@ -4141,6 +4160,29 @@ export function DictationPractice({
                             ))}
                           </>
                         )}
+                      </div>
+
+                      <div
+                        className={`card-dropdown custom-scrollbar${openDropdown === "skin" ? " active" : ""}`}
+                        id="skinCardDropdown"
+                      >
+                        {PKB_SKIN_LIST.map((skin) => (
+                          <button
+                            key={skin.id}
+                            type="button"
+                            className={`card-opt-btn skin-opt${keyboardSkin === skin.id ? " active" : ""}`}
+                            data-skin={skin.id}
+                            title={skin.hint}
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              setPkbSkin(skin.id)
+                              setOpenDropdown(null)
+                              toast.info(`已切换为${skin.label}`, { duration: 2000 })
+                            }}
+                          >
+                            {skin.label}
+                          </button>
+                        ))}
                       </div>
 
                       <div className={`card-dropdown${openDropdown === "loop" ? " active" : ""}`} id="loopCardDropdown">
@@ -5705,49 +5747,6 @@ export function DictationPractice({
                     <option value="compact">紧凑</option>
                   </select>
                 </label>
-              }
-            />
-
-            {/*
-              键盘风格（2026-11）：这里只做「换外观」，不动任何输入/判题逻辑 ——
-              两种键盘接收同一份 `nextChar` / `errorKey`。
-
-              选项文案直接取自 `PKB_SKIN_LIST`，不要在这里另写一份中文字面量：
-              预览页（/keyboard-lab）与这里必须显示同一套名字，两处各写一次
-              迟早出现「设置里叫糖果、预览页叫粉色」这种对不上的情况。
-            */}
-            <MoreSettingsRow
-              label="键盘风格"
-              hint="指法键盘的外观；默认磨砂玻璃，输入与判题逻辑完全一致"
-              control={
-                <div className="more-settings-stack">
-                  <label className="more-settings-native-select-wrap" htmlFor="keyboardSkinSelect">
-                    <select
-                      className="more-settings-native-select"
-                      id="keyboardSkinSelect"
-                      aria-label="键盘风格"
-                      value={keyboardSkin}
-                      onChange={(e) => {
-                        const next = e.target.value as PracticeKeyboardSkin
-                        setPkbSkin(next)
-                        toast.info(`已切换为${pkbSkinMeta(next).label}`, { duration: 2000 })
-                      }}
-                    >
-                      {PKB_SKIN_LIST.map((skin) => (
-                        <option key={skin.id} value={skin.id}>
-                          {skin.label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  {/* 预览页只在开发态存在（page.tsx 里 notFound 挡掉生产），所以链接
-                      也只在这一态渲染 —— 否则线上点进去是 404。 */}
-                  {process.env.NODE_ENV !== "production" ? (
-                    <a className="more-settings-row-link" href="/keyboard-lab">
-                      预览全部风格 →
-                    </a>
-                  ) : null}
-                </div>
               }
             />
 

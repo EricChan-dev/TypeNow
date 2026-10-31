@@ -12,15 +12,15 @@ import {
  * 键盘皮肤偏好。
  *
  * 这组用例守两条产品约束：
- *   1. **默认是磨砂玻璃**（2026-11 用户拍板：经典键盘换成磨砂玻璃）。改默认值
+ *   1. **默认是「分区·海军蓝」**（2026-11 用户改口，此前是磨砂玻璃）。改默认值
  *      等于让所有没选过皮肤的用户下次进练习页看到另一块键盘，所以必须被测试锁住。
  *   2. **下架的皮肤不许漏到 CSS**。第一版的 `classic / neon / keycap / paper /
  *      line` 已经从清单里删掉，但老用户的 localStorage 里还留着这些值 ——
  *      直接交给 `data-skin` 会匹配不到任何规则，用户看到的是一块裸键盘。
  */
 describe("键盘皮肤默认值", () => {
-  it("默认是 frost（磨砂玻璃）", () => {
-    expect(DEFAULT_PKB_SKIN).toBe("frost")
+  it("默认是 zones（分区·海军蓝）", () => {
+    expect(DEFAULT_PKB_SKIN).toBe("zones")
   })
 
   it("默认皮肤排在选项第一位", () => {
@@ -45,8 +45,8 @@ describe("键盘皮肤默认值", () => {
 
   it("清单顺序固定（默认在最前，其后是分区色、键膜，最后两套造型款）", () => {
     expect(PKB_SKIN_LIST.map((s) => s.id)).toEqual([
-      "frost",
       "zones",
+      "frost",
       "zones-soft",
       "zones-glow",
       "keymap",
@@ -78,13 +78,13 @@ describe("normalizePkbSkin", () => {
   })
 
   it("未设置（null）回落到默认值", () => {
-    expect(normalizePkbSkin(null)).toBe("frost")
-    expect(normalizePkbSkin(undefined)).toBe("frost")
+    expect(normalizePkbSkin(null)).toBe(DEFAULT_PKB_SKIN)
+    expect(normalizePkbSkin(undefined)).toBe(DEFAULT_PKB_SKIN)
   })
 
   it("已下架的皮肤迁移到默认值（老用户不会看到裸键盘）", () => {
     for (const retired of Object.keys(RETIRED_PKB_SKINS)) {
-      expect(normalizePkbSkin(retired)).toBe("frost")
+      expect(normalizePkbSkin(retired)).toBe(DEFAULT_PKB_SKIN)
       expect(isPkbSkin(retired)).toBe(false)
     }
     // 两轮下架的 id 都在迁移表里，漏一个就是一块裸键盘
@@ -92,15 +92,15 @@ describe("normalizePkbSkin", () => {
       "classic", "neon", "keycap", "paper", "line",
       "rainbow", "jelly", "holo", "macaron", "sakura",
     ]) {
-      expect(RETIRED_PKB_SKINS[retired]).toBe("frost")
+      expect(RETIRED_PKB_SKINS[retired]).toBe(DEFAULT_PKB_SKIN)
     }
   })
 
   it("脏数据回落到默认值", () => {
-    expect(normalizePkbSkin("")).toBe("frost")
-    expect(normalizePkbSkin("removed-skin")).toBe("frost")
-    expect(normalizePkbSkin("FROST")).toBe("frost")
-    expect(normalizePkbSkin(" frost ")).toBe("frost")
+    expect(normalizePkbSkin("")).toBe(DEFAULT_PKB_SKIN)
+    expect(normalizePkbSkin("removed-skin")).toBe(DEFAULT_PKB_SKIN)
+    expect(normalizePkbSkin("ZONES")).toBe(DEFAULT_PKB_SKIN)
+    expect(normalizePkbSkin(" zones ")).toBe(DEFAULT_PKB_SKIN)
   })
 
   it("isPkbSkin 与 normalize 口径一致", () => {

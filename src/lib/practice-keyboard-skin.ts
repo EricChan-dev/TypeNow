@@ -49,9 +49,10 @@ export interface PracticeKeyboardSkinMeta {
 /**
  * 顺序 = 设置里下拉的顺序。
  *
- * `frost` 排第一：它是默认值，也是「最不打扰」的那一套 —— 长时间练习的首选。
+ * `zones` 排第一：它是默认值（2026-11 改），按手指分区上色，最接近指法示意图。
  * 其后是两条同源的产品线：
- *   · `zones*`  —— 按手指分区上色（深/浅/霓虹三种画法）；
+ *   · `frost`   —— 「最不打扰」的磨砂玻璃，长时间练习的备选；
+ *   · `zones*`  —— 剩下的分区画法（奶油 / 霓虹）；
  *   · `keymap*` —— 同一套分区色，再加键帽上那行「小指/无名/中指/食指」铭文
  *                   （参考指法键盘膜：色记位置、字记手指）。
  * 最后是两套更造型化的：馒头（浅色圆润）、糖果（深色粉紫）。
@@ -62,16 +63,16 @@ export interface PracticeKeyboardSkinMeta {
  */
 export const PKB_SKIN_LIST: readonly PracticeKeyboardSkinMeta[] = [
   {
-    id: "frost",
-    label: "磨砂玻璃",
-    hint: "半透明毛玻璃底 + 内高光键帽，高亮键带品牌蓝光晕；跟随深/浅主题",
-    tone: "auto",
-  },
-  {
     id: "zones",
     label: "分区·海军蓝",
     hint: "按手指覆盖区上色：同一根手指管的键一个颜色，功能键统一浅灰；最接近指法示意图",
     tone: "dark",
+  },
+  {
+    id: "frost",
+    label: "磨砂玻璃",
+    hint: "半透明毛玻璃底 + 内高光键帽，高亮键带品牌蓝光晕；跟随深/浅主题",
+    tone: "auto",
   },
   {
     id: "zones-soft",
@@ -119,8 +120,15 @@ export const PKB_SKIN_LIST: readonly PracticeKeyboardSkinMeta[] = [
 
 const SKIN_IDS: ReadonlySet<string> = new Set(PKB_SKIN_LIST.map((s) => s.id))
 
-/** 默认风格 —— 用户没选过时看到的那一套。 */
-export const DEFAULT_PKB_SKIN: PracticeKeyboardSkin = "frost"
+/**
+ * 默认风格 —— 用户没选过时看到的那一套。
+ *
+ * 2026-11 用户改口：默认从「磨砂玻璃」换成「分区·海军蓝」（按手指分区上色，
+ * 最接近指法示意图）。上一轮把磨砂玻璃定为默认是"最不打扰"，这一轮的理由是
+ * **照着颜色就能找到手** —— 练习页的主力用户是还在学指法的人，分区色是功能，
+ * 不是装饰。`frost` 没下架，老用户选过就还是它。
+ */
+export const DEFAULT_PKB_SKIN: PracticeKeyboardSkin = "zones"
 
 /** localStorage 键名。与站内其它练习偏好同一命名风格（`typenow.practice.*`）。 */
 export const PKB_SKIN_STORAGE_KEY = "typenow.practice.keyboardSkin"
@@ -128,22 +136,23 @@ export const PKB_SKIN_STORAGE_KEY = "typenow.practice.keyboardSkin"
 /**
  * 已下架的皮肤 id → 迁移目标。
  *
- * 两轮下架，全部落到默认皮肤（`frost`）：
+ * 两轮下架，全部落到默认皮肤（现在是 `zones`；跟着 `DEFAULT_PKB_SKIN` 走，
+ * 换默认值时这里不会漏）：
  *   · 第一轮：`classic`（原键盘哨兵）、`neon / keycap / paper / line`；
  *   · 第二轮：`rainbow / jelly / holo / macaron / sakura`。
  * 用户只是丢掉一个审美偏好，不会丢掉键盘 —— 这比"字面尊重旧值"重要。
  */
 export const RETIRED_PKB_SKINS: Readonly<Record<string, PracticeKeyboardSkin>> = {
-  classic: "frost",
-  neon: "frost",
-  keycap: "frost",
-  paper: "frost",
-  line: "frost",
-  rainbow: "frost",
-  jelly: "frost",
-  holo: "frost",
-  macaron: "frost",
-  sakura: "frost",
+  classic: DEFAULT_PKB_SKIN,
+  neon: DEFAULT_PKB_SKIN,
+  keycap: DEFAULT_PKB_SKIN,
+  paper: DEFAULT_PKB_SKIN,
+  line: DEFAULT_PKB_SKIN,
+  rainbow: DEFAULT_PKB_SKIN,
+  jelly: DEFAULT_PKB_SKIN,
+  holo: DEFAULT_PKB_SKIN,
+  macaron: DEFAULT_PKB_SKIN,
+  sakura: DEFAULT_PKB_SKIN,
 }
 
 /** 是否是一个当前可用的风格 id。 */

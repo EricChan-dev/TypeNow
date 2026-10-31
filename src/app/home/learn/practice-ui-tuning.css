@@ -1566,3 +1566,13 @@
 .practice-shell .answer-reveal-panel .word-unit {
     gap: 1px;
 }
+
+/* ─── 「键盘风格」下拉：9 项要能一次看全 ────────────────────────────────────
+ * 骨架里的 `.card-dropdown` 是 `max-height: 280px`（为「音色 / 循环次数」那种
+ * 5 项左右的小列表定的）。键盘风格有 9 项、每项 36px，280 只露 7 项多一点 ——
+ * 最后两项（馒头 / 糖果）要滚一下才看得见，不滚直接点会点到下面的卡片。
+ * 这里单独放宽；上限压到视口内，避免顶栏浮层超出屏幕。
+ */
+.practice-shell #skinCardDropdown {
+    max-height: min(420px, calc(100dvh - 120px));
+}

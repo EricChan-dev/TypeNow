@@ -752,11 +752,13 @@
 .pk-root[data-skin="keymap-night"] .pk-key[data-finger="rr"] { --pk-key-bg: #61579f; }
 .pk-root[data-skin="keymap-night"] .pk-key[data-finger="rp"] { --pk-key-bg: #8a5293; }
 
-/* ══ 设置项：「更多设置 → 键盘风格」右侧那一列 ═══════════════════════════════
+/* ══ 设置项里和键盘风格成对出现的两块小样式 ═══════════════════════════════
  *
- * 这一条严格说不属于键盘本体，但它和键盘皮肤是同一件事的两半（选风格的地方），
- * 放在这里而不是 practice.css：后者是 `scripts/extract-practice-css.py` 的生成物，
- * 文件头明写「请勿手改」，手写规则塞进去下一次重新生成就没了。
+ * 2026-11 键盘风格从「更多设置」提到设置面板一级（下拉列表）后，
+ * `.more-settings-stack` / `.more-settings-row-link` 暂时**没有使用者**了
+ * （它们原本给「预览全部风格 →」那条开发态链接用）。保留是因为那段链接随时可能
+ * 跟着皮肤数量再回来；放在这里而不是 practice.css：后者是生成物，手写规则
+ * 塞进去下一次重新生成就没了。
  */
 .practice-shell .more-settings-stack {
   flex: 0 0 auto;
