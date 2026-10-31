@@ -19,7 +19,8 @@ from faster_whisper import WhisperModel
 wav = sys.argv[1]
 size = sys.argv[2] if len(sys.argv) > 2 else os.environ.get("ASR_MODEL", "small.en")
 
-model = WhisperModel(size, device="cpu", compute_type="int8")
+threads = int(os.environ.get("ASR_THREADS", "4"))
+model = WhisperModel(size, device="cpu", compute_type="int8", cpu_threads=threads)
 segments, info = model.transcribe(
     wav,
     language="en",

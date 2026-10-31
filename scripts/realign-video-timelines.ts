@@ -55,6 +55,8 @@ const ASR_PY = val("--asr-python", process.env.ASR_PYTHON ?? "/tmp/asr39/bin/pyt
 const MODEL = val("--model", process.env.ASR_MODEL ?? "small.en") ?? "small.en"
 const MIN_MATCH = Number(val("--min-match", "0.6"))
 const VERBOSE = has("--verbose")
+/** 已对齐过的课时也重算（换匹配器/换插值策略后需要复算一遍）。 */
+const FORCE = has("--force")
 /** 写库门槛：命中率低于它就不动这一课（宁缺毋滥，报告里会列出来）。 */
 const MIN_APPLY = Number(val("--min-apply", "0.7"))
 const TMP = "/tmp/realign"
@@ -165,7 +167,7 @@ async function main() {
 
   for (const cand of sharded) {
     const { lesson_id, media_url, title, course } = cand
-    if (fs.existsSync(path.join(TMP, `${lesson_id}.done`))) {
+    if (!FORCE && fs.existsSync(path.join(TMP, `${lesson_id}.done`))) {
       console.log(`--- ${course} / ${title} --- 跳过（已对齐过）`)
       continue
     }
@@ -201,7 +203,7 @@ async function main() {
           maxBuffer: 64 * 1024 * 1024,
           // stderr 单独吞掉：faster-whisper 对音乐段会打 matmul 数值警告，刷屏但无害
           stdio: ["ignore", "pipe", "pipe"],
-          env: { ...process.env, HF_HOME: "/tmp/hf", HF_ENDPOINT: "https://hf-mirror.com" },
+          env: { ...process.env, HF_HOME: "/tmp/hf", HF_ENDPOINT: "https://hf-mirror.com", ASR_THREADS: process.env.ASR_THREADS ?? "4" },
         })
         fs.writeFileSync(asrFile, out.toString(), "utf8")
       } catch (e) {
@@ -426,17 +428,33 @@ async function main() {
         cursorEnd = end
         continue
       }
-      // 往后找最近的命中，作为这段插值的右边界
+      /*
+        往后找最近的命中，作为这段插值的右边界。
+
+        插值**按词数比例**分配，不是平均分。平均分会让连续几个短句挤在同一秒
+        （实测 The Diner 的 #8/#9 都落在 29.0s），而台词长度和占用时长本来
+        正相关；按词数分至少保证长句拿到更长的时间片。
+      */
       let j = i + 1
       while (j < matched.length && !matched[j]) j++
       const nextStart = j < matched.length && matched[j] ? matched[j]!.start : Math.round(asr.duration * 1000)
-      const slots = Math.max(1, j - i)
-      const span = Math.max(200 * slots, nextStart - cursorEnd)
-      const slot = Math.max(200, Math.floor(span / slots))
-      const start = cursorEnd
-      const end = Math.min(nextStart, start + slot - (slot > 400 ? 60 : 0))
-      nextTimes.push({ row: rows[i], start, end: Math.max(start + 200, end) })
-      cursorEnd = Math.max(start + 200, end)
+
+      // 这一段连续未命中的句子（i..j-1）按词数比例切分 [cursorEnd, nextStart]
+      const runRows = rows.slice(i, j)
+      const runWeights = runRows.map((r) => Math.max(1, words(r.english).length))
+      const weightSum = runWeights.reduce((a, b) => a + b, 0)
+      const span = Math.max(300 * runRows.length, nextStart - cursorEnd)
+      let acc = cursorEnd
+      for (let k = 0; k < runRows.length; k++) {
+        const dur = Math.max(300, Math.round((span * runWeights[k]) / weightSum))
+        const start = acc
+        const end = Math.min(nextStart, start + dur)
+        nextTimes.push({ row: runRows[k], start, end: Math.max(start + 200, end) })
+        acc = Math.max(start + 200, end)
+      }
+      cursorEnd = acc
+      i = j - 1
+      continue
     }
 
     // 5) 单调性修正（ASR 偶尔回退）
