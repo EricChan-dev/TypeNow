@@ -255,6 +255,33 @@ export function planAmount(key: string, isFirstPurchase: boolean): number | null
   return isFirstPurchase ? plan.firstAmount : plan.standardAmount
 }
 
+/**
+ * 某档位**允许真实收费**的金额集合（分）。
+ *
+ * 为什么需要它：`planAmount()` 是纯计算，一旦定价口径被改错（历史上真发生过：
+ * 终身档走了通用分支，老用户升级被报成 **¥1970.01**，线上库因此留下两条
+ * amount=197001 的订单），计算出来的数字会**直接送去微信下单** —— 用户扫码
+ * 就把钱付了，代码里没有任何一道闸。
+ *
+ * 所以下单前用它再校验一次：金额必须是该档位「首购价 / 标准价 / 现价」之一。
+ * 不在集合里就拒绝下单并打日志，宁可少一笔成交，也不按错误价格收钱。
+ *
+ * 未知档位返回空数组（调用方据此拒绝）。
+ */
+export function allowedAmountsForPlan(key: string): number[] {
+  const plan = findPlan(key)
+  if (!plan) return []
+  // 终身档只有现价一个真实收费点；standardAmount 是划线锚点，不是收费价。
+  if (plan.lifetime) return [plan.firstAmount]
+  // 订阅档：首购价与标准价都可能收到（老用户续费走 standardAmount）。
+  return [...new Set([plan.firstAmount, plan.standardAmount])].filter((n) => n > 0)
+}
+
+/** 金额是否是该档位的合法收费点。见 allowedAmountsForPlan 的说明。 */
+export function isAllowedChargeAmount(key: string, amountInCents: number): boolean {
+  return allowedAmountsForPlan(key).includes(amountInCents)
+}
+
 /** 划线价与现价的差额（分），用于「立省 ¥X」文案。订阅档用 listAmount，终身档用 standardAmount。 */
 export function planDiscount(key: string): number {
   const plan = findPlan(key)

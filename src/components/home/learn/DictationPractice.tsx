@@ -1601,7 +1601,11 @@ export function DictationPractice({
     // 一路放大（跨模式切几次就成了几小时）。这里每次跑都重新取，才是这一次
     // 练习的真实停留时长。
     const enteredAt = Date.now()
-    return () => {
+    /** 一次进入只上报一次：卸载与 pagehide 都会触发，不去重会把「离开」翻倍。 */
+    let reported = false
+    const report = () => {
+      if (reported) return
+      reported = true
       const total = sentencesRef.current.length
       if (total === 0) return
       // 已完成句数：completedRef 是 Set<number>（句子下标），size 即完成数。
@@ -1618,6 +1622,30 @@ export function DictationPractice({
         completed: statusRef.current === "complete",
         durationMs: Date.now() - enteredAt,
       })
+    }
+
+    /*
+      为什么光有卸载清理不够（2026-11 实测）：
+
+      近 14 天 `lesson_start` 751 次、`lesson_exit` **只有 3 次** —— 不是因为
+      用户从不离开，而是因为**大多数离开方式根本不触发 React 卸载**：
+      关标签页、关浏览器、手机点返回离开站点，页面是被直接销毁的，清理函数
+      不会执行。只有站内路由跳转（点「退出」、切模式整页跳）才会跑清理。
+
+      `pagehide` 是这些场景里唯一可靠的钩子（页面进出 bfcache 也会触发），
+      配合 `track()` 里已经开着的 `fetch(..., { keepalive: true })`，
+      请求能在页面销毁后继续送达。
+
+      **不用 visibilitychange**：切到别的 App/标签再切回来也会触发 hidden，
+      那不是「离开练习」，按它上报会把一次练习拆成很多次（分母虚高）。
+      宁可少报「切后台」这一种，也不要把正常练习切碎。
+    */
+    const onPageHide = () => report()
+    window.addEventListener("pagehide", onPageHide)
+
+    return () => {
+      window.removeEventListener("pagehide", onPageHide)
+      report()
     }
   }, [courseId, lessonId, mode])
 

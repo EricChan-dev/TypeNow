@@ -221,8 +221,10 @@ describe("课程库区块（把「课程够全」这件事实体化）", () => {
   })
 
   it("规模数字走同一份快照常量，不散落成字面量", () => {
+    // 2026-10-29 按生产库实测整体上调（lessons 11,239 → 12,955、sentences
+    // 667,506 → 702,228）。旧值继续挂着就是对外虚报规模，所以这里跟真值一起改。
     expect(page).toContain("COURSE_SNAPSHOT")
-    for (const n of ["700+", "1.1 万+", "66 万+", "textbookVersions"]) {
+    for (const n of ["700+", "1.2 万+", "70 万+", "textbookVersions"]) {
       expect(page, n).toContain(n)
     }
   })
@@ -247,10 +249,12 @@ describe("界面下方三条注解已换成用户视角的话", () => {
   const page = stripComments(read(V2_PAGE))
 
   it("新文案在位（01 卖课程库，02 卖练法，03 卖复习闭环）", () => {
+    // 02 在 2026-11 随产品从「三种练法」扩成「四种练法」（多了逐句精讲与
+    // 视频跟练），文案随之改口 —— 断言跟着改，不是把这条测试删掉。
     for (const copy of [
       "从牛津树到考研",
       "6 大类 46 个方向",
-      "一句话，三种练法",
+      "一句话，四种练法",
       "练错的，会自动回来",
     ]) {
       expect(page, copy).toContain(copy)
@@ -262,7 +266,10 @@ describe("界面下方三条注解已换成用户视角的话", () => {
     // 开始就在做真题」——减少阻力不是价值，而且"真题"站不住。别改回去。
     expect(page).not.toContain("打开就是练习页")
     expect(page).not.toContain("没有新手教程")
-    expect(page).not.toContain("真题")
+    // 「真题」这个词本身没被禁用：2026-11 的落地页在 FAQ 里**主动澄清**
+    // 「课程是考试真题吗？—— 不是真题」。要禁的是拿它当卖点，别再改回去。
+    expect(page).not.toContain("就在做真题")
+    expect(page).toContain("不是真题")
   })
 
   it("原来那两句自我说明已经删掉", () => {
