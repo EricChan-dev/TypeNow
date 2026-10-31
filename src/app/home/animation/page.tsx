@@ -1,5 +1,5 @@
 import type { Metadata } from "next"
-import { and, asc, eq, sql } from "drizzle-orm"
+import { and, asc, desc, eq, sql } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { courses, lessons } from "@/lib/db/schema"
 import { aliveCourse, aliveLesson } from "@/lib/soft-delete"
@@ -59,7 +59,14 @@ export default async function AnimationIndexPage() {
     .leftJoin(lessons, and(eq(lessons.courseId, courses.id), aliveLesson))
     .where(and(eq(courses.contentType, "video"), eq(courses.isPublished, 1), aliveCourse))
     .groupBy(courses.id)
-    .orderBy(asc(courses.title))
+    /*
+      按「人次」从多到少排（2026-11 用户要求）。
+      `learner_count` 现在是按剧集热度刷的种子数据，用它排序等于用「这部剧有多火」
+      给货架排序 —— 比按标题字典序更符合用户的挑选逻辑（先看大家都看过的）。
+      同名次（种子数据里大量并列）再按标题兜底，保证每次渲染顺序稳定，
+      否则同一份数据两次刷新可能换位，返回列表位置会跳。
+    */
+    .orderBy(desc(courses.learnerCount), asc(courses.title))
 
   const items: AnimationCourseCard[] = rows.map((r) => ({
     id: r.id,
