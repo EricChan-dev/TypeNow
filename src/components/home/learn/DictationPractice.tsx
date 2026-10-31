@@ -154,6 +154,7 @@ import { buildStructuredAnswer } from "@/lib/structured-answer"
 import { fragmentsForSentence, mergedFragmentGroups } from "@/lib/fragment-practice"
 import { BRAND } from "@/lib/brand"
 import { TRIAL_DAYS } from "@/lib/trial-days"
+import { PLANS, formatYuan } from "@/lib/pricing"
 import {
   FREE_PRACTICE_MINUTES_PER_DAY,
   FREE_TIME_BEAT_SECONDS,
@@ -3438,6 +3439,24 @@ export function DictationPractice({
     if (await claimTrial()) window.location.reload()
   }, [claimTrial])
 
+  /**
+   * 设置面板里「会员与体验」卡片的副标题。
+   *
+   * 用户侧的依据（2026-11）：小咪近 30 天首问 9/11 条都在问「怎么领 3 天体验 /
+   * 免费能练多少 / 月卡多少钱」。练习页是沉浸路由，全站那条 TrialPromoBanner
+   * 会被 `isImmersivePracticeRoute` 直接排掉（避免盖住题目），于是**正在练的人
+   * 反而一个入口都看不到** —— 只能练到时长耗尽、撞上付费墙才知道有体验会员。
+   * 这张卡补的就是这个缺口：不挡题面，藏在齿轮里，但一直可点。
+   *
+   * 价格从 `lib/pricing` 取，不写字面量。
+   */
+  const membershipCardValue = trialAvailable
+    ? `可领 ${TRIAL_DAYS} 天体验`
+    : (() => {
+        const monthly = PLANS.find((p) => p.key === "monthly")
+        return monthly ? `${formatYuan(monthly.firstAmount)}/月起` : "查看会员"
+      })()
+
   // ── 派生显示值 ──────────────────────────────────────────────────────────────
   // 抬头分母就是本课真实句数：服务端对所有人下发**全量**句子，免费档的限制
   // 在时长而不是句数（lib/free-time），不存在「下发的比实际少」的口径差。
@@ -3989,6 +4008,31 @@ export function DictationPractice({
                         }}
                       />
                     </div>
+
+                    {/*
+                      「会员与体验」——练习页是沉浸路由，全站横幅被排掉了，
+                      这里是在练习现场唯一能看见体验/价格的常驻入口。
+                      有体验资格时点一下直接领（领完整页重载，权益立刻生效）；
+                      否则去会员页看完整档位。不放在顶部是因为它会挡题面。
+                    */}
+                    <InfoCard
+                      id="membershipCard"
+                      title="会员与体验：免费额度、3 天体验、价格"
+                      label="会员与体验"
+                      value={membershipCardValue}
+                      valueId="membershipDisplay"
+                      status={trialAvailable ? "ok" : "cyan"}
+                      icon={<IconMore />}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        if (trialAvailable) {
+                          void claimTrialAndReload()
+                          return
+                        }
+                        // 跨产品线跳转用整页导航（与付费墙的 <a> 同口径）
+                        window.location.assign("/home/membership")
+                      }}
+                    />
 
                     {/*
  卡片下拉。`.dropdowns-container` 铺满面板并

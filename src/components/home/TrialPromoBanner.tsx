@@ -6,6 +6,8 @@ import { usePathname } from "next/navigation"
 import { isImmersivePracticeRoute } from "@/lib/immersive-route"
 import { formatTrialCountdown, trialBannerState } from "@/lib/trial-banner"
 import { TRIAL_DAYS } from "@/lib/trial-days"
+import { FREE_PRACTICE_MINUTES_PER_DAY } from "@/lib/free-time"
+import { PLANS, formatYuan } from "@/lib/pricing"
 import { TrialClaimButton } from "@/components/home/TrialClaimButton"
 
 /**
@@ -74,6 +76,22 @@ export function TrialPromoBanner({
             */}
             🎁<span className="hidden sm:inline"> 新用户福利 ·</span> 免费领 {TRIAL_DAYS}{" "}
             天体验会员，不限时长、全站随便练
+            {/*
+              「免费多少 / 多少钱」压在次要位置（≥lg 才显示）。
+
+              依据：小咪近 30 天首问里 9/11 条都在问这两件事 —— 用户不是不关心，
+              是页面上找不到。这里不新增横幅（横幅越矮越好，它压在每一页顶上），
+              只用一条 muted 文字挂在后面；窄屏隐藏，避免把整条挤成两行。
+              价格从 lib/pricing 取，不写字面量。
+            */}
+            <span className="hidden lg:inline text-xs font-normal text-muted-foreground">
+              （免费档每天 {FREE_PRACTICE_MINUTES_PER_DAY} 分钟 · 月卡{" "}
+              {(() => {
+                const monthly = PLANS.find((p) => p.key === "monthly")
+                return monthly ? formatYuan(monthly.firstAmount) : "详见会员页"
+              })()}
+              起）
+            </span>
           </span>
           <TrialClaimButton
             className="rounded-lg bg-accent text-primary-foreground hover:bg-accent/90 text-xs px-3 py-1 font-semibold transition-colors disabled:opacity-60 shrink-0"
