@@ -1,5 +1,6 @@
 import { Suspense } from "react"
 import Link from "next/link"
+import Image from "next/image"
 import type { Metadata } from "next"
 import { AuthLink } from "@/components/layout/AuthLink"
 import { ScrollToSection } from "@/components/layout/ScrollToSection"
@@ -53,6 +54,46 @@ import { SITE_URL, faqJsonLd, type FaqItem } from "@/lib/seo"
  * 3. 四种练法四块小界面（ModeShot）和首屏的 AppWindow 必须保持同一套深色语言，
  *    否则会看起来是几个不同产品的拼盘。
  */
+
+/**
+ * 落地页「真实界面」四张截图（2026-11 用户提供）。
+ *
+ * `public/landing/shots/*.webp` 都是从产品实际界面截的，不是画的 ——
+ * 文件名对应能力：learning（学习模式/成分解析）、puzzle（拼图）、
+ * fingering（指法键盘）、video（视频跟练的答案浮层）。
+ *
+ * ⚠️ 换图时同步改 `height`：Next/Image 要按真实比例占位，否则加载前后会跳版。
+ */
+const SHOTS = [
+  {
+    src: "/landing/shots/learning.webp",
+    title: "学习模式 · 一句话拆到词根",
+    desc: "成分、音标、词性、中文同时给出，语法说明就在句子下面。",
+    alt: "学习模式截图：一句话按谓语、宾语补足语、宾语分色标注，每个词带音标、词性与中文释义",
+    height: 779,
+  },
+  {
+    src: "/landing/shots/puzzle.webp",
+    title: "拼图模式 · 先摆对语序",
+    desc: "点词块把句子拼出来，顺序不对会当场标出来。",
+    alt: "拼图模式截图：中文题干与配图在上，下方是打乱顺序的 let's / open / the / window 词块",
+    height: 695,
+  },
+  {
+    src: "/landing/shots/fingering.webp",
+    title: "指法键盘 · 顺手练盲打",
+    desc: "该用哪根手指按哪个键，键盘上直接高亮，打字速度跟着上来。",
+    alt: "指法练习截图：英文句子下方是虚拟键盘与双手指法提示，正在输入 it's morning",
+    height: 727,
+  },
+  {
+    src: "/landing/shots/video.webp",
+    title: "视频跟练 · 台词逐词精练",
+    desc: "动画暂停在台词上，答案浮在画面底部，每句都能单独重听。",
+    alt: "视频跟练截图：小猪佩奇画面下方浮着逐词答案条（Sorry George it's only mud）与中文翻译",
+    height: 695,
+  },
+] as const
 
 export const metadata: Metadata = {
   title: BRAND.tabTitle,
@@ -577,6 +618,53 @@ export default function LandingV2Page() {
                   </article>
                 )
               })}
+            </div>
+          </div>
+        </section>
+
+        {/* ── 真实界面（截图） ─────────────────────────────────────
+            为什么放这一块：上面的四练法、视频跟练都是 HTML/CSS 复刻的小样，
+            看着精致但有个天然弱点 —— 用户会当成「宣传图」。这里直接摆产品里
+            的真实截图，用「没有加滤镜」这句话把可信度补回来。
+
+            图片都压到了 1200px 宽 / 20KB 上下（webp q82）：四张加起来不到 100KB，
+            比一张未压缩的 png 截图还小；放在第二屏之后 lazy 加载，不影响 LCP。
+        */}
+        <section className="sec" id="shots" style={{ paddingTop: 0 }}>
+          <div className="wrap">
+            <div className="sec-head">
+              <span className="eyebrow">真实界面</span>
+              <h2 className="h2">上面那些不是示意图</h2>
+              <p className="lede">
+                四张都是产品里的原界面，没有加滤镜、没有替换文案 ——
+                注册进去看到的就是这个样子。
+              </p>
+            </div>
+
+            <div className="shots">
+              {SHOTS.map((s) => (
+                <figure className="shot-card" key={s.src}>
+                  <div className="shot-frame">
+                    <div className="shot-bar" aria-hidden>
+                      <i />
+                      <i />
+                      <i />
+                    </div>
+                    <Image
+                      src={s.src}
+                      alt={s.alt}
+                      width={1200}
+                      height={s.height}
+                      sizes="(max-width: 760px) 92vw, (max-width: 1100px) 46vw, 560px"
+                      loading="lazy"
+                    />
+                  </div>
+                  <figcaption>
+                    <b>{s.title}</b>
+                    <span>{s.desc}</span>
+                  </figcaption>
+                </figure>
+              ))}
             </div>
           </div>
         </section>
