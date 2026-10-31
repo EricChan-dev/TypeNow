@@ -362,6 +362,10 @@ function MembershipCard({
  /** 今日 AI 口语评测次数 —— 额度单位是「调用次数」而非「分钟配额」 */
   pronunciationToday,
   onOpenMemberInfo,
+  streak,
+  checkedIn,
+  checkingIn,
+  onCheckIn,
 }: {
   me: MeData | null
   todaySentences: number
@@ -369,6 +373,12 @@ function MembershipCard({
   pronunciationToday: number
   /** ⑥ 会员点皇冠时回调 HomeClient 打开会员信息弹窗（状态在父组件） */
   onOpenMemberInfo: () => void
+  /** 连续打卡天数：手机端把「今日打卡」并进这张卡（见 .membership-mobile-* 的注释） */
+  streak: number
+  checkedIn: boolean
+  checkingIn: boolean
+  /** 签到动作，状态在 HomeClient（同一个 loading / 已签到口径） */
+  onCheckIn: () => void
 }) {
   const tier: MemberTier = me?.member_tier ?? "free"
   const isVip = tier !== "free"
@@ -437,6 +447,53 @@ function MembershipCard({
               <span className="benefit-value">{pronunciationToday}</span>
             </div>
           </div>
+        </div>
+
+        {/*
+          手机端专用：把「今日打卡」整张卡并进来（2026-11 用户选定的方案 1）。
+          桌面端不渲染这两块（CSS 里 `display:none`，只在 ≤768px 打开）——
+          桌面版式是另一套已经稳定的几何，不跟着动。
+        */}
+        <div className="membership-mobile-stats">
+          <div className="mms-item">
+            <span className="mms-label">今日练习(句)</span>
+            <span className="mms-value">
+              {todaySentences}
+              <small> / {checkInGoal}</small>
+            </span>
+            <div className="mms-track">
+              <i style={{ width: `${quotaPercent}%` }} />
+            </div>
+          </div>
+          <div className="mms-item">
+            <span className="mms-label">AI 口语评测</span>
+            <span className="mms-value">{pronunciationToday}</span>
+          </div>
+          <div className="mms-item">
+            <span className="mms-label">连续打卡</span>
+            <span className="mms-value">
+              {streak}
+              <small> 天</small>
+            </span>
+          </div>
+        </div>
+
+        <div className="membership-mobile-checkin">
+          <span className="mmc-hint">
+            {checkedIn
+              ? "今日已签到，明天再来"
+              : todaySentences >= checkInGoal
+                ? `已练够 ${checkInGoal} 句，可以签到了`
+                : `还差 ${Math.max(0, checkInGoal - todaySentences)} 句可签到`}
+          </span>
+          <button
+            type="button"
+            className={cn("mmc-btn", checkedIn && "done")}
+            onClick={onCheckIn}
+            disabled={checkedIn || checkingIn}
+          >
+            {checkingIn ? "签到中…" : checkedIn ? "✓ 已签到" : "签到打卡"}
+          </button>
         </div>
 
         {/* 右侧：快捷功能 */}
@@ -968,13 +1025,17 @@ export function HomeClient() {
               checkInGoal={checkInGoal}
               pronunciationToday={pronunciationToday}
               onOpenMemberInfo={() => setMemberInfoOpen(true)}
+              streak={streak}
+              checkedIn={checkedIn}
+              checkingIn={checkingIn}
+              onCheckIn={handleCheckIn}
             />
           </div>
 
  {/* 3+8. 今日打卡 + 每日任务并排（两者均为我方业务；
  用白底卡几何，1:1 分栏） */}
           <div className="ref-checkin-row">
-          <div className="ref-bgwhite anim-card">
+          <div className="ref-bgwhite anim-card checkin-card">
             <div className="ref-title">
               <h2>今日打卡</h2>
               <div className="textRight">

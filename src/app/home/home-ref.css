@@ -1871,3 +1871,250 @@
     justify-content: space-between;
   }
 }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   手机端首页：方案 1「三块数字」（2026-11 用户从三版设计里选定）
+   ──────────────────────────────────────────────────────────────────────────
+   目标：一屏里能同时看到「我在哪（会员/额度）+ 今天练了多少 + 能做什么」。
+   现状 390px 首屏里，客户服务卡就占了 150px、会员卡 340px、独立打卡卡 240px，
+   滚到「分享给好友」要 752px。
+
+   做法（只在 ≤768px 生效，桌面版式一处不动）：
+     1. 客户服务压成一行：图标 26 → 说明文字隐藏 → 右侧两个小胶囊；
+     2. 会员卡：头像/徽章收小，四个快捷图标挪到右上角，数字改成三块并排；
+     3. 「今日打卡」整张卡并进会员卡（数字块 + 一行签到），独立卡片隐藏。
+   实测：到「分享给好友」752px → 约 360px。
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/* 三块数字与签到行只在手机出现；桌面保持原来的两项权益布局 */
+.home-ref .membership-mobile-stats,
+.home-ref .membership-mobile-checkin {
+  display: none;
+}
+
+@media screen and (max-width: 768px) {
+  /* ── 1. 客户服务与支持：一行 ── */
+  .home-ref .cs-banner-compact {
+    display: flex;
+    /* 覆盖 1726 行那条 `flex-direction: column`（它把标题和按钮拆成两行）：
+       手机上要的是「图标 + 标题 ……… 两个小按钮」一整行。 */
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 10px;
+    margin-bottom: 12px;
+    border-radius: 12px;
+  }
+
+  .home-ref .cs-left {
+    flex: 1 1 auto;
+    min-width: 0;
+    gap: 8px;
+    align-items: center;
+  }
+
+  .home-ref .cs-icon-wrapper {
+    width: 26px;
+    height: 26px;
+    border-radius: 8px;
+    flex: none;
+  }
+
+  .home-ref .cs-icon-wrapper svg {
+    width: 14px;
+    height: 14px;
+  }
+
+  .home-ref .cs-text h3 {
+    font-size: 12.5px;
+    line-height: 1.2;
+    /* 一行排下：否则 `.cs-right` 的 100% 宽会把标题挤成一列竖排字 */
+    white-space: nowrap;
+  }
+
+  /* 说明文字整段去掉：这一行只剩「在哪找客服」，不需要再解释一遍 */
+  .home-ref .cs-text p {
+    display: none;
+  }
+
+  .home-ref .cs-right {
+    /* 覆盖 1732 行那条 `width: 100%`：那一条是「上下两行」版式的规则，
+       一行版式里它会把标题挤到没有宽度。 */
+    width: auto;
+    flex: none;
+    gap: 6px;
+    justify-content: flex-end;
+  }
+
+  .home-ref .cs-btn {
+    height: 26px;
+    padding: 0 9px;
+    font-size: 10.5px;
+    border-radius: 8px;
+    gap: 4px;
+  }
+
+  .home-ref .cs-btn svg {
+    width: 12px;
+    height: 12px;
+  }
+
+  /* ── 2. 会员卡：紧凑 + 右上角图标 + 三块数字 ── */
+  .home-ref .membership-status-card {
+    padding: 12px;
+    border-radius: 16px;
+    position: relative;
+  }
+
+  .home-ref .user-avatar-wrapper {
+    width: 38px;
+    height: 38px;
+  }
+
+  .home-ref .user-name {
+    font-size: 15px;
+  }
+
+  .home-ref .badge-text {
+    font-size: 10px;
+    padding: 1px 6px;
+  }
+
+  /* 四个快捷入口挪到卡片右上角：原来它们单占一行 44px 高 */
+  .home-ref .membership-status-card .quick-actions-compact {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    gap: 4px;
+    margin: 0;
+  }
+
+  .home-ref .membership-status-card .quick-actions-compact .action-icon {
+    width: 26px;
+    height: 26px;
+    border-radius: 8px;
+  }
+
+  .home-ref .membership-status-card .quick-actions-compact .action-icon svg {
+    width: 14px;
+    height: 14px;
+  }
+
+  /* 桌面那两项权益（大图标 + 数字）在手机上换成下面的三块 */
+  .home-ref .membership-status-card .benefits-compact {
+    display: none;
+  }
+
+  .home-ref .membership-mobile-stats {
+    display: flex;
+    gap: 8px;
+    margin-top: 10px;
+  }
+
+  .home-ref .membership-mobile-stats .mms-item {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 7px 9px;
+    border-radius: 11px;
+    /* 半透明白而不是浅灰：这张卡右上有一块暖色渐变（vip 底色），
+       纯灰块压在渐变上会一块灰一块米，看着像没对齐。 */
+    background: rgba(255, 255, 255, 0.72);
+    box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.05);
+  }
+
+  .home-ref .mms-label {
+    display: block;
+    font-size: 10.5px;
+    font-weight: 600;
+    color: var(--home-ink-4);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .home-ref .mms-value {
+    display: block;
+    font-size: 19px;
+    font-weight: 850;
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+    color: var(--home-ink);
+  }
+
+  .home-ref .mms-value small {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--home-ink-5);
+  }
+
+  .home-ref .mms-track {
+    height: 4px;
+    margin-top: 5px;
+    border-radius: 3px;
+    background: rgba(15, 23, 42, 0.08);
+    overflow: hidden;
+  }
+
+  .home-ref .mms-track i {
+    display: block;
+    height: 100%;
+    border-radius: 3px;
+    background: #3b82f6;
+    transition: width 0.5s ease;
+  }
+
+  /* 签到行：原来是一张 240px 高的独立卡 */
+  .home-ref .membership-mobile-checkin {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 9px;
+  }
+
+  .home-ref .mmc-hint {
+    font-size: 10.5px;
+    color: var(--home-ink-5);
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .home-ref .mmc-btn {
+    margin-left: auto;
+    flex: none;
+    height: 28px;
+    padding: 0 12px;
+    border-radius: 9px;
+    border: 1px solid #6d28d9;
+    background: linear-gradient(135deg, #7c3aed, #a855f7);
+    color: #fff;
+    font-size: 11.5px;
+    font-weight: 700;
+  }
+
+  .home-ref .mmc-btn.done {
+    border-color: #a5f3fc;
+    background: #dcfdf4;
+    color: #0f766e;
+  }
+
+  .home-ref .mmc-btn:disabled {
+    cursor: default;
+  }
+
+  /* ── 3. 独立「今日打卡」卡在手机上不再渲染 ── */
+  .home-ref .checkin-card {
+    display: none;
+  }
+
+  /* 打卡卡隐藏后，这一行只剩分享卡，让它占满整行 */
+  .home-ref .ref-checkin-row {
+    flex-wrap: wrap;
+  }
+
+  .home-ref .ref-checkin-row > * {
+    flex: 1 1 100%;
+  }
+}

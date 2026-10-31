@@ -612,17 +612,36 @@ export function AnimationPractice({
   // 跟读的录音 / 评测 / 错误文案全部由 `SpeakingPractice` 自己负责
   // （与练习页口语模式同一份实现），这里不再持有 MediaRecorder。
 
+  /**
+   * 退出「影院模式」。三条路都要走通，因为移动端没有 Esc：
+   *   1. 真的进了 Fullscreen API → 退出去；
+   *   2. 浏览器不支持/被拒（iOS Safari 对非 video 元素压根没有 requestFullscreen）
+   *      → 只退 CSS 那套 `is-fullscreen`；
+   *   3. 无论哪种，都把控制条亮回来。
+   */
+  const exitCinema = useCallback(() => {
+    if (document.fullscreenElement) {
+      void document.exitFullscreen().catch(() => {})
+    }
+    setFullscreen(false)
+    setControlsVisible(true)
+  }, [])
+
   const toggleFullscreen = useCallback(() => {
     const target = mainRef.current
     if (!target) return
-    if (document.fullscreenElement) {
-      void document.exitFullscreen()
-    } else {
-      void target.requestFullscreen?.().catch(() => {
-        // 某些浏览器/嵌入环境禁止全屏，静默忽略
-      })
+    if (document.fullscreenElement || fullscreen) {
+      exitCinema()
+      return
     }
-  }, [])
+    // 先乐观置位：iOS Safari 上 `requestFullscreen` 不存在，若只靠
+    // `fullscreenchange` 事件驱动，按钮会「点了没反应」。
+    setFullscreen(true)
+    setControlsVisible(true)
+    void target.requestFullscreen?.().catch(() => {
+      // 被拒也保留 CSS 影院模式：画面照样铺满，右上角的退出键照样能退。
+    })
+  }, [fullscreen, exitCinema])
 
   useEffect(() => {
     function onChange() {
@@ -1417,6 +1436,26 @@ export function AnimationPractice({
           ref={mainRef}
           onMouseMove={bumpControls}
         >
+          {/*
+            影院模式的常驻退出键（2026-11 用户报「口语模式全屏后切不回非全屏」）。
+            手机没有 Esc，底部控制条又可能被口语评分弹层/长内容盖住，所以出口放在
+            右上角固定位置。
+            **必须挂在 `.anim-main` 内部**：真进了 Fullscreen API 之后，浏览器只渲染
+            全屏元素及其子树，挂在外面的按钮连画都不画（第一版就这么错了一次，
+            实测 elementFromPoint 命中不到它）。
+          */}
+          {fullscreen ? (
+            <button
+              type="button"
+              className="anim-exit-cinema"
+              onClick={exitCinema}
+              aria-label="退出全屏"
+              title="退出全屏"
+            >
+              ✕
+            </button>
+          ) : null}
+
           <div
             className={"anim-material" + (lesson.posterUrl ? " has-poster" : "")}
             ref={stageRef}
@@ -1859,7 +1898,7 @@ export function AnimationPractice({
                   字
                 </button>
                 <button
-                  className="anim-cbtn"
+                  className="anim-cbtn anim-more-btn"
                   data-menu-trigger
                   onClick={() => setMenu((m) => (m === "keys" ? null : "keys"))}
                   title="更多"

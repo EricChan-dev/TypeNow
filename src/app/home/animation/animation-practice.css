@@ -1643,3 +1643,47 @@ html[data-site-theme="dark"] .course-detail .detailname .course-actions .anim-ac
     opacity: 1;
   }
 }
+
+/* ─── 影院模式的常驻退出键（移动端唯一出口）──────────────────────────────
+ *
+ * 手机没有 Esc；口语模式的评分弹层、长内容都可能把底部控制条盖住，于是
+ * 「全屏之后切不回去」（用户 2026-11 报的问题）。这颗键固定右上角、z 最高，
+ * 在 `.anim-main` 内部，任何浮层都挡不住。
+ */
+.practice-shell .anim-exit-cinema {
+  position: fixed;
+  top: max(12px, env(safe-area-inset-top));
+  right: max(12px, env(safe-area-inset-right));
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+  background: rgba(12, 14, 20, 0.72);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  color: #fff;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.practice-shell .anim-exit-cinema:hover {
+  background: rgba(12, 14, 20, 0.9);
+}
+
+/* 触屏设备上不提供“快捷键”相关入口：
+ *  · 顶栏 ⌨ 按钮 —— 手机上根本没有物理键盘；
+ *  · 控制条「⋯」—— 它的内容就是同一份快捷键清单。
+ * 用 `(hover: none) and (pointer: coarse)` 而不是宽度断点：手机横屏宽度会
+ * 超过 767px，按宽度隐藏会在横屏时漏出来（用户 2026-11 报的就是这个）。
+ */
+@media (hover: none) and (pointer: coarse) {
+  .practice-shell .anim-app > .cyber-header .anim-header-keys,
+  .practice-shell .anim-more-btn {
+    display: none !important;
+  }
+}
