@@ -48,8 +48,11 @@ const APPLY = has("--apply")
 const ONLY_SYNTHETIC = has("--synthetic")
 const LIMIT = Number(val("--limit", "0")) || 0
 const LESSON = val("--lesson")
-const ASR_PY = val("--asr-python", process.env.ASR_PYTHON ?? "/tmp/asr39/bin/python")
-const MODEL = val("--model", process.env.ASR_MODEL ?? "small.en")
+/** 分片：把候选课时按 `index % stride == offset` 切开，多进程并行跑。 */
+const STRIDE = Number(val("--stride", "1")) || 1
+const OFFSET = Number(val("--offset", "0")) || 0
+const ASR_PY = val("--asr-python", process.env.ASR_PYTHON ?? "/tmp/asr39/bin/python") ?? "/tmp/asr39/bin/python"
+const MODEL = val("--model", process.env.ASR_MODEL ?? "small.en") ?? "small.en"
 const MIN_MATCH = Number(val("--min-match", "0.6"))
 const VERBOSE = has("--verbose")
 /** 写库门槛：命中率低于它就不动这一课（宁缺毋滥，报告里会列出来）。 */
@@ -94,6 +97,8 @@ interface AsrSeg {
   start: number
   end: number
   text: string
+  /** 词级时间（ASR 探针会给；缺失时按整段兜底） */
+  words?: Array<{ w: string; s: number; e: number }>
 }
 
 interface Row {
@@ -141,8 +146,9 @@ async function main() {
     return
   }
 
+  const sharded = STRIDE > 1 ? candidates.filter((_, i) => i % STRIDE === OFFSET) : candidates
   console.log(`=== 时间轴重对齐 ${APPLY ? "(APPLY 写库)" : "(演练)"} ===`)
-  console.log(`目标课时 ${candidates.length} 个；模型 ${MODEL}；阈值 ${MIN_MATCH}\n`)
+  console.log(`候选 ${candidates.length} 个 → 本片 ${sharded.length} 个（stride ${STRIDE} / offset ${OFFSET}）；模型 ${MODEL}；阈值 ${MIN_MATCH}\n`)
 
   const report: Array<Record<string, unknown>> = []
   fs.mkdirSync(path.join(ROOT, "db-backup"), { recursive: true })
@@ -157,7 +163,7 @@ async function main() {
   let applied = 0
   const writes: Array<{ sentence_id: string; start_ms: number; end_ms: number; old_start: number | null; old_end: number | null }> = []
 
-  for (const cand of candidates) {
+  for (const cand of sharded) {
     const { lesson_id, media_url, title, course } = cand
     if (fs.existsSync(path.join(TMP, `${lesson_id}.done`))) {
       console.log(`--- ${course} / ${title} --- 跳过（已对齐过）`)
@@ -257,57 +263,99 @@ async function main() {
       命中率从 5% 变成 1%，更糟。带着片头垃圾的课时**跳过并列进报告**，
       由人决定怎么处理，比自动猜一个会毁掉时间码的偏移安全。
     */
-    const NEAR = 14
-    let p = 0
-    const matched: Array<{ row: Row; start: number; end: number; score: number } | null> = []
-    for (const row of rows) {
-      const target = words(row.english)
-      let best = scan(p, target, NEAR)
-      /*
-        段级回退（hybrid）。
+    /*
+      匹配策略：**逐句独立匹配 + 最长递增子序列（LIS）保序**。
 
-        词级扫描要求「目标词的绝大部分能在 14 词窗口内按序找到」，遇到
-        ASR 把一句拆成两段、中间插了别的词，或该句只被部分识别时就会失配。
-        实测佩奇若干集命中率只有 41% / 63% —— 不是时间轴错，是匹配太严。
-        所以词级不达标时，再在后续 25 段里找**文本最像的一段**（相似度 ≥0.5），
-        用整段边界兜住；仍不行才走插值。
-      */
-      if (best.hitIdx.length === 0 || best.cover < MIN_MATCH) {
-        let segBest = { seg: -1, score: 0 }
-        for (let k = 0; k < 25 && p + k < asr.segments.length; k++) {
-          const sc = similarity(row.english, asr.segments[p + k].text)
-          if (sc > segBest.score) segBest = { seg: p + k, score: sc }
-        }
-        if (segBest.seg >= 0 && segBest.score >= 0.5) {
-          const seg = asr.segments[segBest.seg]
-          const start = Math.round(seg.start * 1000)
-          const end = Math.max(start + 200, Math.round(seg.end * 1000))
-          matched.push({ row, start, end, score: segBest.score })
-          // 指针移到该段最后一个词之后，保持单调
-          let np = p
-          for (let i = p; i < asrWords.length; i++) {
-            if (asrWords[i].s <= seg.end + 0.001) np = i + 1
-            else break
-          }
-          p = Math.max(p, np)
-          continue
-        }
+      贪心顺序匹配（从指针往后找）在两类情况下会连锁失配：
+        · 短句（"No."/"Oh."）在任一窗口都能撞到同形词，把指针偷到错误位置；
+        · ASR 把某句拆开或并进别的段，指针也跟着错。
+      实测佩奇约一半课时因此掉到 22%–63%。
+
+      改成：每句独立在**全片**找最像的一段（带长度惩罚，避免一句话抢了
+      覆盖多句的长段），再用 LIS 取「位置单调递增」的最大子集 —— 顺序不对的
+      匹配自动被丢掉，不会污染后面。丢掉的句子走插值（在相邻命中之间等分）。
+    */
+    const segWordSets = asr.segments.map((seg) => new Set(words(seg.text)))
+    const segWordCounts = asr.segments.map((seg) => words(seg.text).length)
+
+    type Cand = { i: number; j: number; score: number }
+    const cands: Cand[] = []
+    for (let i = 0; i < rows.length; i++) {
+      const tw = words(rows[i].english)
+      if (tw.length === 0) continue
+      const tset = new Set(tw)
+      let best: Cand | null = null
+      for (let j = 0; j < asr.segments.length; j++) {
+        // 长度惩罚：段里词数远超句子词数时，重合率再高也不可信（长段覆盖多句）
+        if (segWordCounts[j] > tw.length * 4 + 8) continue
+        const sw = segWordSets[j]
+        if (sw.size === 0) continue
+        let hit = 0
+        for (const w of tset) if (sw.has(w)) hit += 1
+        const score = hit / tw.length
+        if (score >= 0.6 && (!best || score > best.score)) best = { i, j, score }
       }
-      /*
-        试过给短句加「实词门」（要求命中里至少有一个长度 >= 4 的词）来挡住
-        "No." / "Oh." 这类伪命中，但实测反而更差（41% → 36%）：ASR 的分词和
-        库里不一致（"motorhome" vs "motor home"），实词判据会误伤真句子。
-        伪命中的处理留给逐句人工抽查，不再自动加规则。
-      */
-      if (best.hitIdx.length > 0 && best.cover >= MIN_MATCH) {
-        const first = asrWords[best.hitIdx[0]]
-        const last = asrWords[best.hitIdx[best.hitIdx.length - 1]]
-        matched.push({ row, start: Math.round(first.s * 1000), end: Math.round(last.e * 1000), score: best.cover })
-        p = best.hitIdx[best.hitIdx.length - 1] + 1
-      } else {
-        matched.push(null)
+      if (best) cands.push(best)
+    }
+
+    // LIS：在段下标上求最长**非降**子序列（O(n log n) + 回溯）
+    cands.sort((a, b) => a.i - b.i)
+    const tails: number[] = []
+    const tailIdx: number[] = []
+    const prev = new Array<number>(cands.length).fill(-1)
+    for (let k = 0; k < cands.length; k++) {
+      const j = cands[k].j
+      let lo = 0
+      let hi = tails.length
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1
+        // 非降（<=）：ASR 常把两三句并进同一段，若要求严格递增，
+        // 同段里的第二、三句会被整批丢掉（实测 S6E22 从 87% 掉到 71%）。
+        if (tails[mid] <= j) lo = mid + 1
+        else hi = mid
+      }
+      if (lo > 0) prev[k] = tailIdx[lo - 1]
+      tails[lo] = j
+      tailIdx[lo] = k
+    }
+    const keep = new Set<number>()
+    if (tailIdx.length > 0) {
+      let k = tailIdx[tailIdx.length - 1]
+      while (k >= 0) {
+        keep.add(k)
+        k = prev[k]
       }
     }
+
+    const chosen = cands.filter((_, k) => keep.has(k))
+    const matched: Array<{ row: Row; start: number; end: number; score: number } | null> = rows.map(() => null)
+    for (const c of chosen) {
+      // 用段边界；若段里确实能找到这句话的首末词，再收到词级边界
+      const seg = asr.segments[c.j]
+      let start = Math.round(seg.start * 1000)
+      let end = Math.max(start + 200, Math.round(seg.end * 1000))
+      const tw = words(rows[c.i].english)
+      if (tw.length > 0) {
+        const idxs: number[] = []
+        let w = 0
+        for (let k = 0; k < tw.length; k++) {
+          while (w < normAsr.length && normAsr[w] !== tw[k]) w += 1
+          if (w >= normAsr.length) break
+          idxs.push(w)
+          w += 1
+        }
+        if (idxs.length === tw.length) {
+          const a = asrWords[idxs[0]]
+          const b = asrWords[idxs[idxs.length - 1]]
+          if (a.s >= seg.start - 0.05 && b.e <= seg.end + 0.05) {
+            start = Math.round(a.s * 1000)
+            end = Math.max(start + 200, Math.round(b.e * 1000))
+          }
+        }
+      }
+      matched[c.i] = { row: rows[c.i], start, end, score: c.score }
+    }
+
     const hit = matched.filter(Boolean).length
     const rate = hit / rows.length
 
