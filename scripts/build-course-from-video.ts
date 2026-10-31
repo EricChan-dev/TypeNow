@@ -193,7 +193,8 @@ interface WordDetail {
   english: string
   chinese: string | null
   pos: string
-  phonetic: null
+  /** 音标：模型拿不准时留 null，前端按空处理（不是「一定是 null」） */
+  phonetic: string | null
 }
 
 function parseJsonArray(text: string): Array<unknown> {
@@ -289,12 +290,26 @@ function endsSentence(text: string): boolean {
  *      （「Can we…」+「go out?」→「Can we go out?」）。
  * 拆句：一段里如果有多句、或一句超过 11 个词，在标点处切开，时长按字符占比分。
  */
-function mergeAndSplit(lines: Line[], fixed: string[], maxWords = 11, maxMergeWords = 16): Line[] {
+export function mergeAndSplit(lines: Line[], fixed: string[], maxWords = 11, maxMergeWords = 16, gapToleranceMs = 400): Line[] {
   const merged: Line[] = []
   let cur: Line | null = null
 
   for (let i = 0; i < lines.length; i++) {
     const text = fixed[i] || lines[i].text
+    /*
+      跨静音不合并（2026-11 修）。
+
+      原来只要前一段没有句末标点就无条件把下一段接上，于是「前一句说完 → 停两秒
+      → 后一句」也被并成一句，时间轴再从首到尾按字符数铺满 —— 静音被吸收进时长，
+      相邻句变成 `start == 上句 end`，整集的时间码越往后越偏（实测 20 秒就偏 6.9 秒）。
+
+      现在：两段之间的空隙超过 gapToleranceMs 就当成真实停顿，先收掉当前句，
+      从下一段重新开始。合并只在「换气切断」这种短空隙里发生（那才是原意）。
+    */
+    if (cur && lines[i].startMs - cur.endMs > gapToleranceMs) {
+      merged.push(cur)
+      cur = null
+    }
     if (!cur) cur = { text, startMs: lines[i].startMs, endMs: lines[i].endMs }
     else cur = { text: `${cur.text} ${text}`, startMs: cur.startMs, endMs: lines[i].endMs }
 
@@ -595,7 +610,14 @@ async function main() {
   console.log(`   下一步：DATABASE_URL=... npx tsx scripts/import-animation-course.ts ${args.out}`)
 }
 
-main().catch((e) => {
-  console.error("❌", e instanceof Error ? e.message : e)
-  process.exit(1)
-})
+/*
+  只有被直接执行时才跑 main()。
+  否则 `import { mergeAndSplit }` 会顺手跑完整条流水线（还会 process.exit(1)），
+  测试里表现为「process.exit unexpectedly called」。
+*/
+if (process.argv[1]?.includes("build-course-from-video")) {
+  main().catch((e) => {
+    console.error("❌", e instanceof Error ? e.message : e)
+    process.exit(1)
+  })
+}
