@@ -81,7 +81,13 @@ describe("接线：观看模式不再用「+1」推进", () => {
   it("引用了按时间查表的纯函数", () => {
     expect(src).toContain('from "@/lib/sentence-timeline"')
     expect(src).toContain("sentenceIndexAt(ms, sentences)")
-    expect(src).toContain("isPastLastSentence(ms, sentences)")
+  })
+
+  it("观看模式不再在最后一句结尾处掐断播放（2026-11 用户反馈）", () => {
+    // 旧写法是 `isPastLastSentence(ms, sentences)` → pause()：最后一句 4:30 说完就停，
+    // 后面 40 秒片尾被当成「练完了」切掉。现在只有视频自己播到 ended 才算结束。
+    expect(src).not.toContain("isPastLastSentence(ms, sentences)")
+    expect(src).toContain("onEnded")
   })
 
   it("观看模式分支里没有 setIndex(index + 1)", () => {

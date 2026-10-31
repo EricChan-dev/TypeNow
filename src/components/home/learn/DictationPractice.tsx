@@ -88,8 +88,22 @@ import {
   setPracticeFeedbackContext,
 } from "@/components/home/learn/practice-feedback-context"
 import { ModeSwitcher } from "./ModeSwitcher"
-import { FingeringGuide } from "./FingeringGuide"
 import { FingeringPractice } from "./FingeringPractice"
+// 练习页键盘（2026-11 起）：默认是「磨砂玻璃」，用户可在「更多设置 → 键盘风格」
+// 里换皮肤。它原本是 `.fg-*` 那块键盘的副本 —— 用户先要求「复制一套做新风格」，
+// 后来决定直接换掉默认外观，所以这里渲染的是副本；原来那个 `FingeringGuide`
+// 组件与 `fingering-practice.css` 原样留在仓库里（指法练习模式仍在用同一套样式），
+// 只是练习页不再有入口。
+import { PracticeKeyboard } from "./PracticeKeyboard"
+import {
+  getPkbSkinServerSnapshot,
+  getPkbSkinSnapshot,
+  PKB_SKIN_LIST,
+  pkbSkinMeta,
+  setPkbSkin,
+  subscribePkbSkin,
+  type PracticeKeyboardSkin,
+} from "@/lib/practice-keyboard-skin"
 import {
   DEFAULT_SHORTCUTS,
   VISIBLE_SHORTCUT_IDS,
@@ -148,6 +162,8 @@ import { WordDetailCard } from "@/components/home/learn/WordDetailCard"
 import { SentenceExplainPanel } from "@/components/home/learn/SentenceExplainPanel"
 import { StructuredAnswerView } from "@/components/home/learn/StructuredAnswerView"
 import { AnnotatedSentence } from "@/components/home/learn/AnnotatedSentence"
+import { ExitPracticeModal } from "@/components/home/learn/ExitPracticeModal"
+import { armAutoFullscreen } from "@/lib/practice-auto-fullscreen"
 import { FreeTimePaywallModal } from "@/components/home/learn/FreeTimePaywallModal"
 import { PracticeLoading } from "@/components/home/learn/PracticeLoading"
 import { buildStructuredAnswer } from "@/lib/structured-answer"
@@ -390,6 +406,20 @@ export function DictationPractice({
    */
   const [fingeringEnabled, setFingeringEnabled] = useState(true)
   const [fingeringErrorKey, setFingeringErrorKey] = useState<string | null>(null)
+  /**
+   * 键盘风格（2026-11）：默认 `"frost"`（磨砂玻璃），可选糖果 / 彩虹 / 馒头等
+   * 几套。皮肤只影响视觉，不参与任何输入与判题。
+   *
+   * 为什么用 `useSyncExternalStore` 而不是 useState + effect：风格开关在
+   * 「更多设置」模态框里、键盘本体在内容区，两处必须读同一个值（与 sfx 开关
+   * 同一套理由）。服务端快照恒为 `DEFAULT_PKB_SKIN`（磨砂玻璃），所以 SSR
+   * 与客户端首帧画的是同一块键盘 —— 不会出现「先画一套、再跳成另一套」的闪烁。
+   */
+  const keyboardSkin = useSyncExternalStore(
+    subscribePkbSkin,
+    getPkbSkinSnapshot,
+    getPkbSkinServerSnapshot,
+  )
   /** `#fragmentResultMessage` 的状态：答错是 `error` + 「请再试一次」。 */
   const [fragmentResult, setFragmentResult] = useState<"" | "error">("")
   const [loopCount, setLoopCount] = useState(1)
@@ -472,6 +502,24 @@ export function DictationPractice({
   // 模式下拉与切换确认弹窗的状态都随组件移进 `ModeSwitcher` 了，
   // 这里不再持有 `modeMenuOpen` / `pendingMode`。
   const [settingsOpen, setSettingsOpen] = useState(false)
+  /**
+   * 「退出」不再是直接跳转（2026-11 用户要求）：
+   * 点退出先弹一个四选一的去处（首页 / 课程详情 / 上一课 / 下一课）。
+   * 练习页是全屏状态机，误触退出的代价是丢掉敲了一半的句子。
+   */
+  const [exitOpen, setExitOpen] = useState(false)
+
+  /**
+   * 进入练习页自动全屏（2026-11 用户要求）。
+   *
+   * 浏览器不允许「页面一加载就全屏」（requestFullscreen 必须由用户手势触发），
+   * 所以这里：先真试一次，失败就等用户在本页的第一次点击/按键补上；
+   * 用户自己按 Esc 退出后，本次会话不再自动进。细节见 lib/practice-auto-fullscreen。
+   */
+  useEffect(() => {
+    if (loadState !== "ready") return
+    return armAutoFullscreen()
+  }, [loadState])
   /** 意见反馈弹窗（2026-11 用户要求：练习页随时可反馈，自动附带当前练习内容）。 */
   const [feedbackOpen, setFeedbackOpen] = useState(false)
   /** 打开弹窗那一刻固化的上下文后缀 —— 之后继续换句不影响已打开的弹窗。 */
@@ -3705,8 +3753,8 @@ export function DictationPractice({
             <button
               type="button"
               className="btn-abort"
-              title="退出练习"
-              onClick={goBack}
+              title="退出练习（可选择回首页 / 课程详情 / 上下课）"
+              onClick={() => setExitOpen(true)}
             >
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><polyline points="16 17 21 12 16 7" /><line x1="21" y1="12" x2="9" y2="12" /></svg>
               <span className="btn-abort-text">退出</span>
@@ -4792,7 +4840,13 @@ export function DictationPractice({
             键盘留着既没用又挡视线。
           */}
           {fingeringEnabled && mode === "dictation" && status === "input" && (
-            <FingeringGuide nextChar={fingeringNextChar} errorKey={fingeringErrorKey} />
+            // 键盘风格只影响视觉：`nextChar` / `errorKey` 的语义与原来那块键盘
+            // 完全一致（同一套 lib/fingering 换算），换皮肤不动任何输入/判题逻辑。
+            <PracticeKeyboard
+              skin={keyboardSkin}
+              nextChar={fingeringNextChar}
+              errorKey={fingeringErrorKey}
+            />
           )}
 
           {/*
@@ -5202,6 +5256,20 @@ export function DictationPractice({
           </div>
         )}
       </div>
+
+      {/*
+        退出确认弹窗（2026-11 用户要求）：点顶栏「退出」先弹四选一 ——
+        首页 / 课程详情 / 上一课 / 下一课。组件自己拉课时列表算前后课，
+        当前模式原样带过去（换课不换练法）。
+      */}
+      <ExitPracticeModal
+        open={exitOpen}
+        onClose={() => setExitOpen(false)}
+        courseId={courseId}
+        lessonId={lessonId}
+        kind="sentence"
+        mode={mode}
+      />
 
       {/*
  快捷键设置弹窗。
@@ -5637,6 +5705,49 @@ export function DictationPractice({
                     <option value="compact">紧凑</option>
                   </select>
                 </label>
+              }
+            />
+
+            {/*
+              键盘风格（2026-11）：这里只做「换外观」，不动任何输入/判题逻辑 ——
+              两种键盘接收同一份 `nextChar` / `errorKey`。
+
+              选项文案直接取自 `PKB_SKIN_LIST`，不要在这里另写一份中文字面量：
+              预览页（/keyboard-lab）与这里必须显示同一套名字，两处各写一次
+              迟早出现「设置里叫糖果、预览页叫粉色」这种对不上的情况。
+            */}
+            <MoreSettingsRow
+              label="键盘风格"
+              hint="指法键盘的外观；默认磨砂玻璃，输入与判题逻辑完全一致"
+              control={
+                <div className="more-settings-stack">
+                  <label className="more-settings-native-select-wrap" htmlFor="keyboardSkinSelect">
+                    <select
+                      className="more-settings-native-select"
+                      id="keyboardSkinSelect"
+                      aria-label="键盘风格"
+                      value={keyboardSkin}
+                      onChange={(e) => {
+                        const next = e.target.value as PracticeKeyboardSkin
+                        setPkbSkin(next)
+                        toast.info(`已切换为${pkbSkinMeta(next).label}`, { duration: 2000 })
+                      }}
+                    >
+                      {PKB_SKIN_LIST.map((skin) => (
+                        <option key={skin.id} value={skin.id}>
+                          {skin.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {/* 预览页只在开发态存在（page.tsx 里 notFound 挡掉生产），所以链接
+                      也只在这一态渲染 —— 否则线上点进去是 404。 */}
+                  {process.env.NODE_ENV !== "production" ? (
+                    <a className="more-settings-row-link" href="/keyboard-lab">
+                      预览全部风格 →
+                    </a>
+                  ) : null}
+                </div>
               }
             />
 
@@ -6204,6 +6315,8 @@ function ReviewScreen({
         挂载点必须在本组件内，以便拿到当前句的 id 去收藏。
       */}
       <WordDetailCard sentenceId={sentence?.id} words={sentence?.words} />
+
+
 
       {(freeTime || trialAvailable) && (
         <div

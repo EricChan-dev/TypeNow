@@ -127,6 +127,63 @@ export const PROPER_NAME_POS = ["person_name", "name"] as const
 export const PERSON_NAME_POS = ["PROPN_PERSON", "人名", "person_name", "name"] as const
 
 /**
+ * 「明确不可能是人名」的词性。
+ *
+ * 只挡住**非名词类**的词性：形容词 / 动词 / 副词 / 介词 / 限定词 / 代词 / 助动词 /
+ * 连词 / 数词 / 感叹词。名词（`NOUN`/`名词`/`n.`）故意**不在**这张表里 ——
+ * 名字被标注成「名词」是线上很常见的事（`George` 在人物列表里就是名词），
+ * 挡掉它会把 george/emily/lucy 这些正经人名全部打回「要用户手打」。
+ *
+ * 为什么需要这道闸：`person-names.ts` 是**快照**，判定依据是生成那一刻
+ * 「它在别的句子里被标成人名的次数」。语料一长，某个词的真实用法就可能翻盘
+ * —— `big` 就是这么进来的：`Big Ben`、课文里一条叫 Big 的狗贡献了 9 次人名证据，
+ * 而它作为形容词出现了 7000 多次。命中人名表但本句词性写着 `ADJ` 时必须一票否决，
+ * 否则「形容词 big」会被当成名字直接填好（2026-11 用户报的就是这个）。
+ */
+const NON_NAME_POS = new Set([
+  "ADJ",
+  "形容词",
+  "adj.",
+  "adj",
+  "ADV",
+  "副词",
+  "adv.",
+  "adv",
+  "VERB",
+  "动词",
+  "v.",
+  "verb",
+  "ADP",
+  "介词",
+  "prep.",
+  "PREP",
+  "DET",
+  "限定词",
+  "det.",
+  "PRON",
+  "代词",
+  "pron.",
+  "AUX",
+  "助动词",
+  "aux.",
+  "modal",
+  "CCONJ",
+  "SCONJ",
+  "连词",
+  "并列连词",
+  "从属连词",
+  "conj.",
+  "NUM",
+  "数词",
+  "num.",
+  "PART",
+  "助词",
+  "INTJ",
+  "感叹词",
+  "interj.",
+])
+
+/**
  * 人名键的清洗规则：去标点（含连字符，**不含撇号**）。
  * 拆句重组的片段过滤用它做 token 匹配，`buildSlotHints` 的人名集也用它。
  */
@@ -270,9 +327,21 @@ function nameAndPosFromWords(words?: Word[] | null): {
  * 三条排除：句首词（大写是句首规定动作，不是人名）、`I`/`I'm`（人称代词，
  * 该练）、不含字母的词（数字已经由 `isAutoFilledToken` 处理）。
  */
-function looksLikeMidSentenceName(word: string, surface: string, index: number): boolean {
+function looksLikeMidSentenceName(
+  word: string,
+  surface: string,
+  index: number,
+  prefix = "",
+): boolean {
   if (index === 0) return false
-  if (word === "i" || word.startsWith("i'")) return false
+  // 单字母：`U.S.` 会被切成 U / S，`J.K.` 切成 J / K —— 大写是缩写的规定动作
+  if (word.length < 2) return false
+  // 缩写：`It's` / `Let's` / `I'll`，大写来自句首或引号后，不是人名
+  if (word.includes("'")) return false
+  // 全大写：`HO HO HO`、刷库时重复的 `LOVE LOVE` —— 大写是修辞，不是人名
+  if (/^[A-Z]{2,}$/.test(surface)) return false
+  // 引号/冒号后面的词是「新的一句话」的开头：`… said: "It's good to share"`
+  if (/["“”'‘’:]/.test(prefix)) return false
   if (!/[a-z]/.test(word)) return false
   return /^[A-Z]/.test(surface)
 }
@@ -307,8 +376,9 @@ export function buildSlotHints(text: string, words?: Word[] | null): PracticeSlo
     const pos = posByWord.get(key) ?? ""
     const isName =
       names.has(key) ||
-      isKnownPersonName(key) ||
-      (!isKnownPos(pos) && looksLikeMidSentenceName(token.word, token.surface, index))
+      // 词性明确是普通词（形容词/动词/副词…）时，人名表一票否决 —— 见 NON_NAME_POS
+      (!NON_NAME_POS.has(pos) && isKnownPersonName(key)) ||
+      (!isKnownPos(pos) && looksLikeMidSentenceName(token.word, token.surface, index, token.prefix))
     return { prefix: token.prefix, suffix: token.suffix, isName }
   })
 }

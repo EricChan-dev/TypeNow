@@ -9,9 +9,14 @@ import { useEffect, useState } from "react"
  * 真实网络下这段空白在 1~3 秒。原先一边是一行「正在加载课程内容…」、
  * 一边是「正在载入视频课…」，白屏一片，像是点坏了。
  *
- * 三个刻意的决定：
- *   1. logo 用 `/brand/icon-180.png`（趴着看书的猫），**不带「喵学社」字标** ——
- *      这是用户明确要求的；
+ * 2026-11 用户反馈「加载组件太小气，要大一些、效果强一些」，所以这一版：
+ *   · logo 放大到 132px，外面套一圈**旋转的渐变光环**（不是静态边框）；
+ *   · 进度条加宽到 340px / 6px，走一条会流动的高饱和渐变，并且带外发光；
+ *   · 加一行标题「正在准备这一课」，与下方轮播的提示句分成两层
+ *     （原来只有一行小字，在整屏空白里几乎没有存在感）。
+ *
+ * 三个沿用的决定：
+ *   1. logo 用 `/brand/icon-180.png`（趴着看书的猫），**不带「喵学社」字标**；
  *   2. 进度条不是真实进度 —— 内容是**一次性**返回的，没有中间刻度可报。做成
  *      「越接近 92% 越慢」的渐近曲线，只表达「还在动」，不谎报百分比；
  *   3. 文案按时间轮播，比一句静止的「加载中」更让人愿意等。
@@ -44,11 +49,18 @@ export function PracticeLoading({ tip }: { tip?: string }) {
 
   return (
     <div className="pl-loading" role="status" aria-live="polite">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img className="pl-loading-logo" src="/brand/icon-180.png" alt="" width={88} height={88} />
+      <div className="pl-loading-badge">
+        <span className="pl-loading-halo" aria-hidden="true" />
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img className="pl-loading-logo" src="/brand/icon-180.png" alt="" width={132} height={132} />
+      </div>
+
+      <div className="pl-loading-title">正在准备这一课</div>
+
       <div className="pl-loading-bar">
         <i style={{ width: `${progress}%` }} />
       </div>
+
       <div className="pl-loading-tip">{tip ?? TIPS[tipIndex]}</div>
     </div>
   )

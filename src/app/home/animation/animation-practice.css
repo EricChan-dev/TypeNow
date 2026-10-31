@@ -21,16 +21,48 @@
  * ========================================================================= */
 
 .practice-shell {
-  --anim-accent: #a855f7;
-  --anim-accent-strong: #9333ea;
+  /*
+    主色 = 我们自己的品牌蓝，不是句乐部的紫（#a855f7）。
+    深色档用亮一档的 #4b87ff：同一个蓝压在 #0b0d12 上，2C5AF4 会发闷、白字
+    也压不住；浅色档仍用品牌正蓝 #2c5af4。
+  */
+  --anim-accent: #4b87ff;
+  --anim-accent-strong: #7aa7ff;
+  /*
+    默认 **深色**（2026-11 用户要求「视频课练习页也有全屏、主题切换按钮，
+    默认深色」）。
+
+    此前这里是浅色值、深色靠 `html[data-site-theme="dark"]` 覆盖 —— 那是
+    「跟随站点主题」的口径，和句子练习页正好相反：文本课用 `practice_theme`
+    这个**练习页自己的**偏好，默认深色、切浅色不影响侧边栏。视频课现在与它对齐：
+    缺省即深色，浅色由 `.practice-shell[data-theme="light"]` 覆盖（值就是
+    原来这套浅色值，逐像素不变）。
+  */
+  --anim-bg: #0b0d12;
+  --anim-card: #16181f;
+  --anim-line: rgba(255, 255, 255, 0.08);
+  --anim-text: #e8ecf4;
+  --anim-text-mid: #b6bfd0;
+  --anim-text-faint: #7f8b9e;
+  --anim-chip: rgba(255, 255, 255, 0.06);
+  --anim-row-hover: rgba(255, 255, 255, 0.04);
+  /* 进度条上的句子刻度：主题相关的中性线 */
+  --anim-tick: rgba(255, 255, 255, 0.16);
+}
+
+/* 浅色：切换按钮（顶栏 `data-theme`）落到这里才生效 */
+.practice-shell[data-theme="light"] {
+  --anim-accent: #2c5af4;
+  --anim-accent-strong: #1d4ed8;
   --anim-bg: #f9fafb;
   --anim-card: #ffffff;
   --anim-line: #e5e7eb;
   --anim-text: #111827;
   --anim-text-mid: #374151;
-  --anim-text-faint: #9ca3af;
+  --anim-text-faint: #6b7280;
   --anim-chip: #f3f4f6;
   --anim-row-hover: #f3f4f6;
+  --anim-tick: rgba(17, 24, 39, 0.18);
 }
 
 /* practice.css 的霓虹底纹在视频页很脏，盖掉 */
@@ -49,85 +81,45 @@
   font-family: 'Inter', 'Noto Sans SC', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
 
-.practice-shell .anim-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  height: 64px;
+/* ─── 顶栏：直接复用文本课的 .cyber-header ────────────────────────────────
+ *
+ * 这一页不再自己画顶栏。`.cyber-header` / `.header-top` / `.header-progress` /
+ * `.header-meta` / `.btn-abort` / `.header-icon-btn` / `.header-fingering-switch`
+ * 全部来自 `app/home/learn/practice.css` + `practice-ui-tuning.css`（本页已经
+ * import 了这两个文件），所以左边「退出 / 课程 > 课节」、右边按钮区、进度条和
+ * 时间行与句子练习页逐像素同源 —— 用户要求「顶部导航栏要和句子课练习页一致」。
+ *
+ * 这里只改三件与布局有关的事，不动视觉：
+ *   1. `position: fixed` → 静态行：视频页的外壳本身是 `position: fixed;
+ *      inset: 0` 的沉浸层，顶栏再固定一次只会重复定位，还会盖住播放器。
+ *   2. 去掉 `::before` 的「让位遮罩」：那层是给「内容从固定顶栏底下滚过去」用的，
+ *      本页根本没有滚动的内容穿过顶栏，而它一旦失去固定定位就会以整个外壳为
+ *      包含块，铺满页面。
+ *   3. 高度自适应：三层（标题 / 进度 / 时间）本来就是这个高度。
+ */
+.practice-shell .anim-app > .cyber-header {
+  position: relative;
+  top: auto;
+  left: auto;
+  right: auto;
   flex: none;
-  padding: 12px 24px;
-  border-bottom: 1px solid var(--anim-line);
-  background: var(--anim-card);
+  z-index: 20;
 }
 
-.practice-shell .anim-header-left {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  min-width: 0;
-  flex: 1;
+.practice-shell .anim-app > .cyber-header::before {
+  display: none;
 }
 
-.practice-shell .anim-header-back {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
+/* 顶栏右侧的模式名：与练习区头部的小胶囊同款，让「现在在哪个模式」常驻可见 */
+.practice-shell .anim-header-mode {
   flex: none;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--anim-text-mid);
-  font-size: 18px;
-  line-height: 1;
-  cursor: pointer;
-  text-decoration: none;
-  transition: background-color 0.15s ease;
-}
-
-.practice-shell .anim-header-back:hover {
+  padding: 2px 8px;
+  border-radius: 999px;
   background: var(--anim-chip);
-}
-
-.practice-shell .anim-header-title {
-  min-width: 0;
-  flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--anim-text-mid);
   white-space: nowrap;
-  font-size: 18px;
-  font-weight: 500;
-  color: var(--anim-text);
-}
-
-.practice-shell .anim-header-actions {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  flex: none;
-}
-
-.practice-shell .anim-hbtn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--anim-text-mid);
-  font-size: 17px;
-  line-height: 1;
-  cursor: pointer;
-  transition: background-color 0.15s ease, color 0.15s ease;
-}
-
-.practice-shell .anim-hbtn:hover {
-  background: var(--anim-chip);
-  color: var(--anim-text);
 }
 
 /* ─── 主体两栏 ────────────────────────────────────────────────────────── */
@@ -158,23 +150,54 @@
 
 /* ─── 视频卡 ──────────────────────────────────────────────────────────── */
 
+/*
+  画幅盒子。
+
+  2026-11 用户反馈「视频有黑边，尽量去掉，尽量和主题色一致」。
+  黑边不是视频自带的（片子是 16:9），是**盒子被拉变形**造成的：
+  以前这里是 `flex: 1 1 auto` + `aspect-ratio: 16/9`，grow 把盒子撑成 1.9:1，
+  16:9 的画面只能上下留黑 —— 而盒子的底色恰好是 `#000`，于是看到两条黑边。
+
+  改法三条，一起才成立：
+    1. 不再 grow（`flex: 0 1 auto`），盒子高度由 `aspect-ratio` 决定，
+       拿不到多余空间也就不会变形；
+    2. 比例用 `--anim-video-ratio`（组件按 `videoWidth/videoHeight` 写进来，
+       兜底 16/9）—— 遇到 4:3 的老片源也不会留边；
+    3. 宽高**同时**夹在可用空间内：`max-width: calc(高度上限 × 比例)`。
+       只夹高度的话，高度被夹住、宽度还是满宽，又回到黑边。
+    盒子居中（`margin: auto`），剩余空间交还给页面主题底色。
+*/
+.practice-shell .anim-main {
+  /* 画幅高度上限：默认 58vh；打字阶段要给输入区让位，降到 44vh。
+     比例由组件在 loadedmetadata 时覆盖（见 AnimationPractice）。 */
+  --anim-video-max-h: 58vh;
+  --anim-video-ratio: 1.7778;
+}
+
 .practice-shell .anim-material {
   position: relative;
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   min-height: 0;
-  aspect-ratio: 16 / 9;
-  max-height: 58vh;
+  width: 100%;
+  max-width: calc(var(--anim-video-max-h) * var(--anim-video-ratio));
+  max-height: var(--anim-video-max-h);
+  aspect-ratio: var(--anim-video-ratio);
+  margin: auto;
   overflow: hidden;
   border-radius: 8px;
-  background: #000;
+  /* 与页面同色：万一某一帧比例对不上，留边也是「背景」，不是黑框 */
+  background: var(--anim-bg);
 }
 
 /* 打字阶段：练习区要占一块地方，画面按比例让出来。
    不让的话 `1000px` 高的视口里输入框会被挤到屏幕外。 */
-.practice-shell .anim-main.is-typing .anim-material {
-  max-height: 44vh;
+.practice-shell .anim-main.is-typing {
+  --anim-video-max-h: 44vh;
 }
 
+/* 模糊动态背景：句乐部用 canvas 抓当前帧，我们只有封面图（视频课目前 379 集
+   全都没有 poster），没有图时**不铺任何底色** —— 铺 #111 就等于给画幅加了一圈
+   近黑色的框，正是用户说的「黑边」。 */
 .practice-shell .anim-ambient {
   position: absolute;
   inset: 0;
@@ -182,16 +205,23 @@
   transform: scale(1.1);
   opacity: 0.5;
   filter: blur(48px);
-  background: #111 center / cover no-repeat;
+  background: transparent center / cover no-repeat;
   pointer-events: none;
 }
 
+/* 压暗层只对「有封面图」的画幅生效：没有图时它压的是透明层，除了变暗没别的
+   作用，反而会把上方 `.anim-material` 的主题底色重新压成黑色。 */
 .practice-shell .anim-shade {
   position: absolute;
   inset: 0;
   z-index: 1;
   pointer-events: none;
   background: linear-gradient(180deg, rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0.4), rgba(0, 0, 0, 0.55));
+  display: none;
+}
+
+.practice-shell .anim-material.has-poster .anim-shade {
+  display: block;
 }
 
 .practice-shell .anim-stage {
@@ -236,139 +266,6 @@
   line-height: 1;
   padding-left: 4px;
   backdrop-filter: blur(4px);
-}
-
-/* ─── 字幕层 ──────────────────────────────────────────────────────────── */
-
-.practice-shell .anim-caption {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 4;
-  padding: 0 5% 18px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  pointer-events: none;
-  background: linear-gradient(180deg, transparent, rgba(0, 0, 0, 0.55));
-}
-
-.practice-shell .anim-caption-line {
-  max-width: 100%;
-  text-align: center;
-  pointer-events: auto;
-}
-
-.practice-shell .anim-caption-en {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: center;
-  gap: 2px 8px;
-  font-size: 26px;
-  line-height: 1.35;
-  font-weight: 600;
-  color: #fff;
-  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.6);
-}
-
-.practice-shell .anim-caption-zh {
-  font-size: 15px;
-  line-height: 1.5;
-  color: rgba(255, 255, 255, 0.82);
-  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.6);
-}
-
-.practice-shell .anim-caption-ghost {
-  font-size: 14px;
-  color: rgba(255, 255, 255, 0.55);
-}
-
-.practice-shell .anim-caption-word {
-  display: inline-flex;
-  flex-direction: column;
-  align-items: center;
-  border-radius: 4px;
-  transition: color 0.15s ease, background-color 0.15s ease;
-}
-
-.practice-shell .anim-caption-word.is-clickable {
-  cursor: pointer;
-}
-
-/* 字幕行是 flex + gap: 2px 8px 排的，标点要和前一个词黏在一起，
-   所以用负 margin 把那一格 gap 抵消掉（见 .anim-caption-en 的 gap）。 */
-.practice-shell .anim-caption-word.is-tight-left {
-  margin-left: -8px;
-}
-
-.practice-shell .anim-caption-word.is-tight-right {
-  margin-right: -8px;
-}
-
-.practice-shell .anim-caption-word.is-clickable:hover {
-  background: rgba(168, 85, 247, 0.28);
-  color: #fff;
-}
-
-.practice-shell .anim-caption-word.is-current {
-  background: rgba(168, 85, 247, 0.4);
-  box-shadow: inset 0 -2px 0 var(--anim-accent);
-}
-
-.practice-shell .anim-caption-word.is-done {
-  color: #6ee7b7;
-}
-
-.practice-shell .anim-word-text {
-  white-space: pre;
-}
-
-.practice-shell .anim-word-phonetic {
-  display: block;
-  font-size: 12px;
-  font-weight: 400;
-  line-height: 1.2;
-  color: rgba(255, 255, 255, 0.62);
-  white-space: nowrap;
-}
-
-.practice-shell .anim-word-pos {
-  display: block;
-  font-size: 10px;
-  font-weight: 500;
-  line-height: 1.3;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--anim-accent);
-}
-
-.practice-shell .anim-word-def {
-  display: none;
-  font-size: 12px;
-  font-weight: 400;
-  line-height: 1.3;
-  color: rgba(255, 255, 255, 0.72);
-  white-space: nowrap;
-}
-
-.practice-shell .anim-caption-word.is-current .anim-word-def,
-.practice-shell .anim-caption-word.is-clickable:hover .anim-word-def {
-  display: block;
-}
-
-/* ─── 点词查词 ────────────────────────────────────────────────────────── */
-
-/* 点词复用练习页那张 WordDetailCard（它认得 .clickable-word + data-word），
-   这里只借它的 cursor：练习页的虚线下划线与绿光对字幕来说是第二层装饰，
-   跟上面 .anim-caption-word.is-clickable 自己的悬停样式叠在一起会打架。 */
-.practice-shell .anim-caption-word.clickable-word,
-.practice-shell .anim-dock-word.clickable-word,
-.practice-shell .anim-word.clickable-word {
-  border-bottom: 0;
-  text-shadow: none;
 }
 
 /* ─── 控制卡（视频下方，独立一张卡） ──────────────────────────────────── */
@@ -444,12 +341,12 @@
   top: 0;
   height: 100%;
   width: 1px;
-  background: rgba(17, 24, 39, 0.18);
+  background: var(--anim-tick);
   pointer-events: none;
 }
 
 .practice-shell .anim-tick.is-done {
-  background: rgba(168, 85, 247, 0.35);
+  background: color-mix(in srgb, var(--anim-accent) 55%, transparent);
 }
 
 .practice-shell .anim-tick.is-current {
@@ -724,12 +621,19 @@
   color: var(--anim-text-mid);
 }
 
+/* 输入区：DOM 用的是练习页那套 `.input-container / .word-input-wrapper /
+   input.word-input`（见 AnimationPractice）。`.input-container` 的布局规则在
+   practice.css 里只挂在 `.fragment-practice-container` 下（拆句重组那一屏），
+   所以这里要自己给容器：居中、可换行、行距 12px —— 与练习页整句输入区一致。 */
 .practice-shell .anim-drill-slots {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 6px;
-  margin-top: 10px;
+  justify-content: center;
+  align-items: center;
+  /* 与练习页 `.input-slots-container` 同口径：gap 20px、限宽 1100px */
+  gap: 16px 20px;
+  max-width: 1100px;
+  margin: 12px auto 0;
 }
 
 /* practice.css 里的 .word-input-wrapper 在听写页是等宽平分的（flex: 1），
@@ -740,38 +644,9 @@
   flex: 0 0 auto;
 }
 
-.practice-shell .anim-drill .word-input {
-  width: auto;
-  min-width: 56px;
-  height: 34px;
-  padding: 0 8px;
-  border: 1px solid var(--anim-line);
-  border-radius: 8px;
-  background: #fff;
-  font-family: inherit;
-  font-size: 15px;
-  color: var(--anim-text);
-  text-align: center;
-  outline: none;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
-}
-
-.practice-shell .anim-drill .word-input:focus {
-  border-color: var(--anim-accent);
-  box-shadow: 0 0 0 3px rgba(168, 85, 247, 0.16);
-}
-
-.practice-shell .anim-drill .word-input.correct {
-  border-color: #34d399;
-  background: #ecfdf5;
-  color: #047857;
-}
-
-.practice-shell .anim-drill .slot-punct {
-  padding-bottom: 8px;
-  font-size: 15px;
-  color: var(--anim-text-faint);
-}
+/* 输入框**不再做任何尺寸覆盖**：`input.word-input` 的全部视觉（2.4rem 字号、
+  64px 最小高度、深色内阴影、聚焦光晕、正确态绿框）都由 practice.css 提供，
+   与句子练习页逐像素同源。此前这里压成了 40px 高的小框，看着就像另一套东西。 */
 
 .practice-shell .anim-drill-hint {
   margin-top: 8px;
@@ -815,89 +690,6 @@
 .practice-shell .anim-drill-head .anim-cbtn[disabled] {
   opacity: 0.4;
   cursor: default;
-}
-
-/* 跟读模式：原文 + 中文 + 麦克风按钮 + 分数 */
-.practice-shell .anim-drill-shadow {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.practice-shell .anim-drill-sub {
-  font-size: 12.5px;
-  color: var(--anim-text-faint);
-}
-
-.practice-shell .anim-shadow-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-  margin-top: 6px;
-}
-
-.practice-shell .anim-mic {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 34px;
-  padding: 0 14px;
-  border: 1px solid var(--anim-line);
-  border-radius: 999px;
-  background: var(--anim-card);
-  font-size: 13px;
-  color: var(--anim-text-mid);
-  cursor: pointer;
-  transition:
-    border-color 0.15s ease,
-    color 0.15s ease,
-    background 0.15s ease;
-}
-
-.practice-shell .anim-mic:hover {
-  border-color: var(--anim-accent);
-  color: var(--anim-accent-strong);
-}
-
-/* 录的时候要一眼看出来在录 —— 红光呼吸 */
-.practice-shell .anim-mic.is-rec {
-  border-color: #ef4444;
-  color: #ef4444;
-  animation: anim-mic-rec 1.2s ease-in-out infinite;
-}
-
-.practice-shell .anim-mic[disabled] {
-  opacity: 0.6;
-  cursor: default;
-}
-
-@keyframes anim-mic-rec {
-  0%,
-  100% {
-    box-shadow: 0 0 0 0 rgb(239 68 68 / 0.35);
-  }
-  50% {
-    box-shadow: 0 0 0 6px rgb(239 68 68 / 0);
-  }
-}
-
-.practice-shell .anim-shadow-score {
-  font-size: 12.5px;
-  font-variant-numeric: tabular-nums;
-  color: var(--anim-text-mid);
-}
-
-.practice-shell .anim-shadow-score.is-good {
-  color: #059669;
-}
-
-.practice-shell .anim-shadow-score.is-mid {
-  color: #d97706;
-}
-
-.practice-shell .anim-shadow-score.is-error {
-  color: var(--anim-text-faint);
 }
 
 /* ─── 右栏句子列表 ────────────────────────────────────────────────────── */
@@ -962,9 +754,12 @@
   background: var(--anim-row-hover);
 }
 
+/* 当前句高亮：品牌蓝，不再是句乐部那个紫（2026-11 用户点名「句子列表的主题色
+   还是句乐部的，换成我们的」）。左缘再加一条 3px 实色条 —— 只靠 2px 描边在
+   一串中文里不够跳。 */
 .practice-shell .anim-row.is-current {
-  border-color: rgba(168, 85, 247, 0.55);
-  background: rgba(168, 85, 247, 0.06);
+  border-color: color-mix(in srgb, var(--anim-accent) 60%, transparent);
+  background: color-mix(in srgb, var(--anim-accent) 10%, transparent);
 }
 
 .practice-shell .anim-row-time {
@@ -993,15 +788,6 @@
   color: #059669;
 }
 
-.practice-shell .anim-word {
-  cursor: pointer;
-  transition: color 0.15s ease;
-}
-
-.practice-shell .anim-word:hover {
-  color: var(--anim-accent-strong);
-}
-
 .practice-shell .anim-row-zh {
   margin: 4px 0 0;
   font-size: 12px;
@@ -1026,11 +812,13 @@
   z-index: 9999;
   padding: 0;
   gap: 0;
-  background: #000;
+  --anim-video-max-h: 100vh;
+  background: var(--anim-bg);
 }
 
 .practice-shell .anim-main.is-fullscreen .anim-material {
   max-height: none;
+  max-width: none;
   aspect-ratio: auto;
   border-radius: 0;
   flex: 1 1 auto;
@@ -1057,25 +845,9 @@
 
 /* ─── 暗色 ────────────────────────────────────────────────────────────── */
 
-html[data-site-theme="dark"] .practice-shell {
-  --anim-bg: #0f0f0f;
-  --anim-card: #1a1a1a;
-  --anim-line: rgba(255, 255, 255, 0.06);
-  --anim-text: #ffffff;
-  --anim-text-mid: #d1d5db;
-  --anim-text-faint: #9ca3af;
-  --anim-chip: rgba(255, 255, 255, 0.06);
-  --anim-row-hover: rgba(255, 255, 255, 0.04);
-}
-
-html[data-site-theme="dark"] .practice-shell .anim-drill .word-input {
-  background: rgba(255, 255, 255, 0.04);
-  color: var(--anim-text);
-}
-
-html[data-site-theme="dark"] .practice-shell .anim-tick {
-  background: rgba(255, 255, 255, 0.1);
-}
+/* 深色不再是「站点主题」的派生状态：视频课有自己那份 `practice_theme`
+   （默认深色），见文件顶部。原先这里有一组 `html[data-site-theme="dark"]`
+   覆盖 —— 保留它们会让「站点浅色 + 练习页深色」永远无法同时成立。 */
 
 /* ─── 窄屏：右栏落到下面 ──────────────────────────────────────────────── */
 
@@ -1095,17 +867,14 @@ html[data-site-theme="dark"] .practice-shell .anim-tick {
     max-height: none;
   }
 
-  .practice-shell .anim-caption-en {
-    font-size: 18px;
+  /* 窄屏顶栏：文本课的 `.cyber-header` 已经按 14px 内距自适应，这里只把
+     「课程名 > 课节」收紧一点，避免两层标题在 390px 宽上折行 */
+  .practice-shell .header-course-info .course-name {
+    max-width: 120px;
   }
 
-  .practice-shell .anim-header {
-    height: 56px;
-    padding: 8px 12px;
-  }
-
-  .practice-shell .anim-header-title {
-    font-size: 15px;
+  .practice-shell .header-course-info .unit-name {
+    max-width: 150px;
   }
 }
 
@@ -1177,7 +946,7 @@ html[data-site-theme="dark"] .practice-shell .anim-tick {
   position: fixed;
   inset: 0;
   z-index: 210;
-  background: #000;
+  background: var(--anim-bg);
 }
 
 /* ── 详情页（复用 course-detail.css 之后补的两个缺口）──────────────────────
@@ -1248,92 +1017,92 @@ html[data-site-theme="dark"] .practice-shell .anim-tick {
   padding: 6px 10px;
 }
 
-/* ─── 观看模式：逐词字幕带（对齐句乐部 watching 的 subtitle-dock） ─────────
-   句乐部的字幕不是一行英文，而是「一个词一列」：音标在上、词居中、中文释义、
-   词性，整句中文压在最后一行。这样磨语感时能顺带认音标和词性。
-   底色取深色贴画面，与 .anim-material 的黑底连成一块。 */
+/* ─── 完成态带（观看模式的正文 / 其它模式的「看答案」）─────────────────────
+ *
+ * 2026-11 用户要求：这一段要**复用句子练习页的完成态**，不再自己画一套逐词字幕带。
+ * 所以 DOM 那边直接挂 `AnnotatedSentence`（听写页回顾屏同一个组件），这里只做两件事：
+ *
+ *   1. 把整屏回顾屏的字号缩下来。那套字号（词 2.18rem、chip .82rem）是按
+ *      「一屏只有一句话」写的，塞进画幅下面 120px 的带子里会顶掉视频。
+ *      缩放走组件自带的 `--dictation-review-font-scale`（文本课的「设置 → 字号」
+ *      也是这个变量），所以不用逐条改 font-size，也不会和组件漂移。
+ *   2. 按「字幕」菜单的开关隐藏对应层。文本课那边音标/中文是全局偏好，
+ *      这里是看片时的临时开关，所以用 `is-no-*` 类就地覆盖。
+ *
+ * 顺带删掉了原先的逐词进度底色（`.anim-dock-word.is-spoken / .is-speaking`）：
+ * 词级时间没有入库，那是按句首句尾均摊估出来的，用户的原话是「很不准确」。
+ */
 
-.practice-shell .anim-dock {
+.practice-shell .anim-band {
   display: flex;
+  flex: none;
   flex-direction: column;
-  align-items: center;
-  gap: 4px;
+  gap: 2px;
+  max-height: 36vh;
+  overflow-y: auto;
   margin-top: 6px;
-  padding: 10px 16px 8px;
+  padding: 2px 14px 6px;
+  border: 1px solid var(--anim-line);
   border-radius: 10px;
-  background: #0b0b0f;
-  color: #fff;
+  background: var(--anim-card);
+  color: var(--anim-text);
+  --dictation-review-font-scale: 0.7;
 }
 
-.practice-shell .anim-dock-words {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: center;
-  gap: 2px 10px;
-  max-width: 100%;
+/* 组件的上下留白是给整屏用的：上面 40px 是中文 chip 的悬停位，下面 20px 是
+   词性行。带子里把这两处收紧到刚好放得下。 */
+.practice-shell .anim-band .annotated-sentence {
+  margin-top: 0;
 }
 
-.practice-shell .anim-dock-word {
+.practice-shell .anim-band .sentence-line {
+  gap: 26px 14px;
+  padding-top: 24px;
+  padding-bottom: 2px;
+  margin-bottom: 0;
+}
+
+.practice-shell .anim-band .word-text {
+  padding-bottom: 4px;
+  margin-bottom: 2px;
+}
+
+.practice-shell .anim-band.is-no-phonetic .word-phonetic,
+.practice-shell .anim-band.is-no-phonetic .phonetic-placeholder {
+  display: none;
+}
+
+.practice-shell .anim-band.is-no-pos .word-pos-label {
+  display: none;
+}
+
+.practice-shell .anim-band.is-no-def .word-annotation {
+  display: none;
+}
+
+/* 带子底部：整句中文 + 「再听一遍」。中文在左，按钮贴右 —— 与画幅下方的
+   控制条同一条视觉基线，不额外抢注意力。 */
+.practice-shell .anim-band-foot {
   display: flex;
-  flex-direction: column;
   align-items: center;
+  gap: 12px;
+  min-height: 26px;
+  padding-top: 4px;
+  border-top: 1px solid var(--anim-line);
+}
+
+.practice-shell .anim-band-zh {
+  flex: 1 1 auto;
   min-width: 0;
+  font-size: 12.5px;
+  letter-spacing: 0.05em;
+  color: var(--anim-text-mid);
 }
 
-/* 音标行恒定占位（没有音标也留 14px），否则有音标和没音标的词会上下错位 */
-.practice-shell .anim-dock-ph {
-  min-height: 14px;
-  font-size: 11px;
-  line-height: 14px;
-  letter-spacing: 0.06em;
-  color: rgba(255, 255, 255, 0.55);
-  white-space: nowrap;
-}
-
-.practice-shell .anim-dock-en {
-  font-size: 22px;
-  font-weight: 500;
-  line-height: 1.3;
-  color: #fff;
-}
-
-.practice-shell .anim-dock-word.is-punct .anim-dock-en {
-  color: rgba(255, 255, 255, 0.9);
-}
-
-.practice-shell .anim-dock-gloss {
-  min-height: 0;
-  margin-top: 2px;
-  max-width: 5.5em;
-  font-size: 11px;
-  line-height: 1.35;
-  text-align: center;
-  color: rgba(255, 255, 255, 0.7);
-}
-
-.practice-shell .anim-dock-pos {
-  margin-top: 2px;
-  font-size: 10px;
-  color: rgba(255, 255, 255, 0.5);
-  white-space: nowrap;
-}
-
-.practice-shell .anim-dock-zh {
-  width: 100%;
-  margin-top: 6px;
-  padding-top: 6px;
-  border-top: 1px solid rgba(255, 255, 255, 0.12);
-  text-align: center;
-  font-size: 12px;
-  letter-spacing: 0.08em;
-  color: rgba(255, 255, 255, 0.8);
-}
-
-@media (max-width: 900px) {
-  .practice-shell .anim-dock-en {
-    font-size: 18px;
-  }
+.practice-shell .anim-band-replay {
+  flex: none;
+  color: var(--anim-accent);
+  font-weight: 600;
 }
 
 /* ─── 打字类模式（听写 / 中译英）：开局按钮 + 底部统计 ─────────────────── */
@@ -1379,14 +1148,14 @@ html[data-site-theme="dark"] .practice-shell .anim-tick {
   margin-left: 8px;
   padding: 0 8px;
   font-size: 12px;
-  color: #64748b;
+  color: var(--anim-text-faint);
   white-space: nowrap;
 }
 
 .practice-shell .anim-stat-value {
   font-variant-numeric: tabular-nums;
   font-weight: 600;
-  color: #334155;
+  color: var(--anim-text);
 }
 
 .practice-shell .anim-stat-combo {
@@ -1403,7 +1172,7 @@ html[data-site-theme="dark"] .practice-shell .anim-tick {
   gap: 5px;
   margin: 0 auto 0 12px;
   font-size: 12px;
-  color: #94a3b8;
+  color: var(--anim-text-faint);
   white-space: nowrap;
 }
 
@@ -1414,13 +1183,13 @@ html[data-site-theme="dark"] .practice-shell .anim-tick {
   min-width: 20px;
   height: 20px;
   padding: 0 5px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--anim-line);
   border-bottom-width: 2px;
   border-radius: 5px;
-  background: #f8fafc;
+  background: var(--anim-chip);
   font-family: inherit;
   font-size: 11px;
-  color: #475569;
+  color: var(--anim-text-mid);
 }
 
 .practice-shell .anim-hint-label {
@@ -1434,6 +1203,26 @@ html[data-site-theme="dark"] .practice-shell .anim-tick {
    kbd 提示纯占地方；dock 头部的「提交 / 显示答案 / 播放声音」被挤成竖排
    （「提 交」），也得一起修。 */
 @media (max-width: 767px) {
+  /* 手机上顶栏放不下「课程名 > 课节名」两段：课程名整段隐掉（用户是从这门课
+     点进来的，不需要再被提醒一次），把宽度全留给课节名，否则会截成「Mud…」。 */
+  .practice-shell .anim-app > .cyber-header .header-course-info .course-name,
+  .practice-shell .anim-app > .cyber-header .header-course-info .course-sep {
+    display: none;
+  }
+
+  .practice-shell .anim-app > .cyber-header .header-course-info .unit-name {
+    max-width: none;
+  }
+
+  /* 手机上顶栏横向只有 390px：先让出「这一次怎么练」的信息，再让装饰。
+     · 快捷键按钮：手机没有 ⌨，这个入口纯占位；
+     · 模式胶囊：同一屏的句子列表和控制条已经能看出在哪个模式，
+       而且切模式要回详情页，它不是本页的操作。 */
+  .practice-shell .anim-app > .cyber-header .anim-header-keys,
+  .practice-shell .anim-app > .cyber-header .anim-header-mode {
+    display: none;
+  }
+
   .practice-shell .anim-hints {
     display: none;
   }
@@ -1469,97 +1258,32 @@ html[data-site-theme="dark"] .practice-shell .anim-tick {
   .practice-shell .anim-drill {
     padding: 10px 12px;
   }
-}
 
-/* ─── 词槽（单输入框方案：槽位只显示，键盘输入走一个隐藏 input）─────────── */
-.practice-shell .anim-drill-slots {
-  position: relative;
-}
-
-.practice-shell .anim-slot {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  position: relative;
-  /* 盖在透明 input 之上：不这样，点任何一个词都会被 input 吃掉，
-     只把隐形光标挪到末尾，用户点第二个空词永远点不进去。 */
-  z-index: 3;
-  min-height: 34px;
-  padding: 0 4px 2px;
-  border-bottom: 2px solid #cbd5e1;
-  font-size: 20px;
-  line-height: 1.25;
-  color: #4f46e5;
-  white-space: pre;
-  cursor: text;
-  transition: border-color 0.12s ease, background 0.12s ease;
-}
-
-/* 自绘光标：整句只有一个 opacity:0 的 input，原生光标看不见，
-   ←/→ 在线内挪动时屏幕上没有任何反馈，所以在活动词里自己画一条竖线。 */
-.practice-shell .anim-caret {
-  display: inline-block;
-  width: 2px;
-  height: 1.1em;
-  margin: 0 0.5px;
-  vertical-align: text-bottom;
-  background: #4f46e5;
-  opacity: 0;
-  transition: opacity 0.1s ease;
-}
-
-.practice-shell .anim-caret.is-on {
-  opacity: 1;
-  animation: anim-caret-blink 1s step-end infinite;
-}
-
-@keyframes anim-caret-blink {
-  0%,
-  100% {
-    opacity: 1;
+  /* ── 手机竖屏的两处「死白」────────────────────────────────────────────
+     390×844 实测：画幅 374×210（16:9 宽度受限），但 `.anim-material` 是
+     `margin: auto` 垂直居中，于是上下各空出 ~85px；练习区又被 `min-height:260`
+     + `justify-content:center` 撑开，句子短的时候中间留一大块空地。
+     两者叠起来，一屏里有近三分之一是空白。手机上改成「画幅贴顶 + 练习区按内容
+     高度」，空出来的位置还给人看视频。 */
+  .practice-shell .anim-material {
+    margin: 0 auto;
   }
 
-  50% {
-    opacity: 0;
-  }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .practice-shell .anim-caret.is-on {
-    animation: none;
-  }
-}
+/* ─── 逐词输入框（复用练习页组件后的局部适配）───────────────────────────────
+ *
+ * 2026-11 用户要求「中译英 / 听写也复用句子练习页的组件」，于是输入区换成了
+ * `.input-container > .word-input-wrapper > input.word-input` 这套（practice.css
+ * 提供全部视觉）。旧的「整句一个透明 input + 自绘光标 + .anim-slot 词槽」方案
+ * 随之删除 —— 那套是为了绕开手机上每跳一格弹一次键盘的问题，代价是自己实现
+ * 光标、判题、聚焦，和练习页的手感永远对不齐。
+ */
 
-.practice-shell .anim-slot.is-active {
-  border-bottom-color: #6366f1;
-  background: rgba(99, 102, 241, 0.08);
-}
-
-.practice-shell .anim-slot.is-solved {
-  border-bottom-color: #86efac;
-  color: #16a34a;
-}
-
-/* 铺满整个词槽区域的透明 input（句乐部就是这么干的）：手指点哪儿都是点它，
-   iOS 才会把软键盘弹出来 —— 1px 的隐藏 input 在 iOS 上经常唤不起键盘。 */
-.practice-shell .anim-type-input {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  padding: 0;
-  border: 0;
-  opacity: 0;
-  z-index: 2;
-  cursor: text;
-}
-
-/* 跟读「按住说话」：手指按住时不要让浏览器去做选中/滚动 */
-.practice-shell .anim-mic {
-  touch-action: none;
-  -webkit-user-select: none;
-  user-select: none;
-  -webkit-touch-callout: none;
+/* 宽度：练习页是等宽平分（`.word-input` 的 width 由 JS 按内容给），视频课的句子
+   更长，这里交给组件按词长内联给（见 wordWidth()），wrapper 不参与伸缩。 */
+.practice-shell .anim-drill .word-input-wrapper {
+  flex: 0 0 auto;
 }
 
 /* ─── 手机：句子列表收成抽屉 ──────────────────────────────────────────────
@@ -1633,63 +1357,14 @@ html[data-site-theme="dark"] .practice-shell .anim-tick {
   gap: 10px;
 }
 
-.practice-shell .anim-body.is-immersive .anim-slot {
-  min-height: 48px;
-  padding: 0 2px 6px;
-  border-radius: 0;
-  border-bottom: 2px solid rgba(255, 255, 255, 0.28);
-  background: none;
-  font-size: 34px;
-  line-height: 1.1;
-  color: #fff;
-}
-
-.practice-shell .anim-body.is-immersive .anim-slot.is-active {
-  border-bottom-color: #a855f7;
-  background: none;
-}
-
-.practice-shell .anim-body.is-immersive .anim-slot.is-solved {
-  border-bottom-color: rgba(255, 255, 255, 0.4);
-  color: #fff;
-}
-
-.practice-shell .anim-body.is-immersive .slot-punct {
-  font-size: 34px;
-  color: #fff;
-}
-
 .practice-shell .anim-body.is-immersive .anim-drill-hint {
   text-align: center;
   color: rgba(255, 255, 255, 0.55);
 }
 
-/* 口语：句乐部是一个大紫色麦克风 + 「按住说话 (Space)」 */
-.practice-shell .anim-body.is-immersive .anim-mic {
-  width: 76px;
-  height: 76px;
-  margin: 8px auto 0;
-  border-radius: 50%;
-  background: #a855f7;
-  color: #fff;
-  font-size: 26px;
-}
-
-/* 念到哪个词，底色扫到哪（词级匀速，按句内时间线性分配）。
-   用半透明紫而不是实色块：底下是视频画面，实色会像贴了膏药。 */
-.practice-shell .anim-dock-word.is-spoken,
-.practice-shell .anim-dock-word.is-speaking {
-  border-radius: 6px;
-  transition: background-color 0.18s linear;
-}
-
-.practice-shell .anim-dock-word.is-spoken {
-  background-color: rgba(168, 85, 247, 0.18);
-}
-
-.practice-shell .anim-dock-word.is-speaking {
-  background-color: rgba(168, 85, 247, 0.34);
-}
+/* 逐词进度底色（.anim-dock-word.is-spoken / .is-speaking）已删除：
+   2026-11 用户要求去掉，理由是「很不准确」—— 词级时间没有入库，那层底色是
+   按句首/句尾均摊估出来的，和画面里真人念到哪个词对不上。 */
 
 /* ============================================================================
  * 视频课详情页 · 「加入我的课程库」开关
@@ -1759,103 +1434,17 @@ html[data-site-theme="dark"] .course-detail .detailname .course-actions .anim-ac
   background: rgba(16, 185, 129, 0.12);
 }
 
-/* 麦克风：按钮只管圆形图标，文案单独一行在下面。
- * 之前把「按住说话 · Space」塞进按钮里，圆钮宽度不够，文字被压成竖排，
- * 还会盖住上下的句型与提示。 */
-.practice-shell .anim-mic {
-  width: 76px;
-  height: 76px;
-  padding: 0;
-  border: 0;
-  border-radius: 999px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: linear-gradient(180deg, #a855f7, #7c3aed);
-  color: #fff;
-  box-shadow: 0 8px 22px rgba(124, 58, 237, 0.35);
-  touch-action: none;
-  user-select: none;
-  -webkit-user-select: none;
-  -webkit-touch-callout: none;
-}
-
-.practice-shell .anim-mic.is-rec {
-  border: 0;
-  color: #fff;
-  background: linear-gradient(180deg, #f43f5e, #be123c);
-  box-shadow: 0 8px 22px rgba(190, 18, 60, 0.4);
-}
-
-.practice-shell .anim-mic-icon {
-  font-size: 28px;
-  line-height: 1;
-  white-space: nowrap;
-}
-
-.practice-shell .anim-mic-label {
-  margin-top: 10px;
-  font-size: 12px;
-  color: var(--anim-text-mid);
-  white-space: nowrap;
-  text-align: center;
-}
-
-.practice-shell .anim-shadow-actions {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0;
-  margin-top: 12px;
-}
-
-/* ─── 主题统一：把照句乐部做的深色板换回我们自己的浅色 ─────────────────────
-   句乐部是深色播放器，我们是浅色站点（白卡片 + #2C5AF4 主色）。之前为了 1:1
-   复刻把句子区做成了 #0b0b0f 黑底，放进站里像嵌了别人的页面。
-   这里统一到：白卡 + 1px 边框 + 深灰文字，选中态用主蓝。 */
-
-.practice-shell {
-  --anim-accent: #2c5af4;
-  --anim-accent-strong: #1d4ed8;
-}
-
-/* 观看模式的逐词字幕带 */
-.practice-shell .anim-dock {
-  background: var(--anim-card);
-  border: 1px solid var(--anim-line);
-  color: var(--anim-text);
-}
-
-.practice-shell .anim-dock-ph {
-  color: var(--anim-text-faint);
-}
-
-.practice-shell .anim-dock-en {
-  color: var(--anim-text);
-}
-
-.practice-shell .anim-dock-gloss {
-  color: var(--anim-text-mid);
-}
-
-.practice-shell .anim-dock-pos {
-  color: var(--anim-text-faint);
-}
-
-.practice-shell .anim-dock-zh {
-  border-top-color: var(--anim-line);
-  color: var(--anim-text-mid);
-}
-
-/* 念到哪个词：半透明主蓝，白底上不刺眼 */
-.practice-shell .anim-dock-word.is-spoken,
-.practice-shell .anim-dock-word.is-speaking {
-  background: rgba(44, 90, 244, 0.1);
-}
-
-.practice-shell .anim-dock-word.is-speaking {
-  background: rgba(44, 90, 244, 0.18);
-}
+/* ─── 主题统一：把照句乐部做的那套换回我们自己的 ─────────────────────────────
+ *
+ * 句乐部是深色播放器 + 紫色强调。我们既不用它的紫、也不跟它的深色板：
+ *   · 强调色统一走 `--anim-accent`（品牌蓝 #4b87ff / 浅色下 #2c5af4）；
+ *   · 句子区、控制卡、右栏一律 `var(--anim-card)` + 1px `var(--anim-line)`，
+ *     深色默认、浅色由顶栏那个开关切（`[data-theme="light"]`，见文件顶部）。
+ *
+ * 这一节原先写的是「白卡 + #2c5af4 + 白底」—— 那是「默认浅色」时期的结论；
+ * 2026-11 用户要求视频课默认深色之后，这里只保留**与主题无关**的那部分
+ * （主色、沉浸区底板），具体色值交给变量。
+ */
 
 /* 沉浸模式（中译英 / 听写 / 跟读）的句子区 */
 .practice-shell .anim-body.is-immersive .anim-drill {
@@ -1868,30 +1457,73 @@ html[data-site-theme="dark"] .course-detail .detailname .course-actions .anim-ac
   color: var(--anim-text);
 }
 
-.practice-shell .anim-body.is-immersive .anim-slot {
-  border-bottom: 2px solid #cbd5e1;
-  color: var(--anim-text);
-}
-
-.practice-shell .anim-body.is-immersive .anim-slot.is-active {
-  border-bottom-color: var(--anim-accent);
-}
-
-.practice-shell .anim-body.is-immersive .anim-slot.is-solved {
-  border-bottom-color: #94a3b8;
-  color: var(--anim-text);
-}
-
-.practice-shell .anim-body.is-immersive .slot-punct {
-  color: var(--anim-text);
-}
-
 .practice-shell .anim-body.is-immersive .anim-drill-hint {
   color: var(--anim-text-faint);
 }
 
-/* 跟读的麦克风：主蓝渐变，和我们按钮同一套色 */
-.practice-shell .anim-body.is-immersive .anim-mic {
-  background: linear-gradient(180deg, #3b6cf6, #2c5af4);
+/* ─── 手机竖屏：练习区不要在下面留一大块空地 ────────────────────────────────
+ *
+ * 390×844 实测：`.anim-drill` 的基准规则是 `min-height: 260px` + `justify-content:
+ * center`（桌面「上方有画幅、下面还有控制条」时居中好看），到手机上句子短的时候
+ * 会撑出 100~150px 的空白，一屏三分之一是空的。
+ *
+ * 这条必须写在**文件末尾**：同特异性的基础规则在 1341 / 1457 行，写在上面那条
+ * @media 里会被它们盖掉（踩过一次）。
+ */
+@media (max-width: 767px) {
+  /* 主区可以在自己内部滚：句子长的时候（7 个词排成 3 行）练习卡会比可用高度高，
+     以前是被 flex 压扁 → 卡片里的提示行溢出、被底部控制条盖住 9px（实测 390×844）。
+     改成「卡片保持内容高度 + 主区滚动」，控制条永远压在下面不动。 */
+  .practice-shell .anim-main {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .practice-shell .anim-body.is-immersive .anim-drill {
+    flex: 0 0 auto;
+    min-height: 0;
+    justify-content: flex-start;
+    gap: 10px;
+    padding: 14px 12px;
+  }
+}
+
+/* ─── 软键盘上的「✓ 提交」（只在触屏出现，见 AnimationPractice）─────────────
+ *
+ * 位置由 `visualViewport` 算出来写进 inline style 的 `top`（与句子练习页
+ * `lib/practice-soft-keyboard` 同一套），这里只管长相：44px 高、右侧浮起、
+ * 品牌蓝底 + 外发光，保证在深色页面和视频画面上都看得见。
+ */
+.practice-shell .anim-soft-confirm {
+  position: fixed;
+  right: 16px;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 44px;
+  min-width: 116px;
+  padding: 0 20px;
+  border: 1px solid color-mix(in srgb, var(--anim-accent) 60%, transparent);
+  border-radius: 999px;
+  background: var(--anim-accent);
   color: #fff;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--anim-accent) 40%, transparent);
+  cursor: pointer;
+  animation: anim-soft-confirm-in 0.16s ease;
+}
+
+@keyframes anim-soft-confirm-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }

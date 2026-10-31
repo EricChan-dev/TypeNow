@@ -1,0 +1,307 @@
+/*
+ * keyboard-lab.css —— 键盘风格预览页（/keyboard-lab，开发态专用）的样式。
+ *
+ * 只作用于本路由：全部规则收敛在 `.pk-lab` 之下。
+ * 键盘本体不在这里画 —— 那是 practice-keyboard.css / fingering-practice.css 的事，
+ * 本文件只负责「卡片、控件、舞台」这三样容器。
+ */
+
+.pk-lab {
+  --lab-bg: #06070b;
+  --lab-fg: rgba(255, 255, 255, 0.92);
+  --lab-muted: rgba(255, 255, 255, 0.58);
+  --lab-line: rgba(255, 255, 255, 0.1);
+  --lab-card: rgba(255, 255, 255, 0.035);
+  --lab-stage: #0b0d13;
+  --lab-accent: #2563eb;
+  --lab-accent-ink: #60a5fa;
+
+  min-height: 100dvh;
+  background:
+    radial-gradient(1200px 600px at 50% -10%, rgba(37, 99, 235, 0.16), transparent 70%),
+    var(--lab-bg);
+  color: var(--lab-fg);
+  padding: 40px 24px 96px;
+  box-sizing: border-box;
+}
+
+.pk-lab-head {
+  max-width: 1080px;
+  margin: 0 auto 28px;
+}
+.pk-lab-kicker {
+  font-size: 12px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--lab-accent-ink);
+  margin: 0 0 10px;
+}
+.pk-lab-head h1 {
+  font-size: 30px;
+  line-height: 1.2;
+  font-weight: 700;
+  margin: 0 0 12px;
+}
+.pk-lab-lead {
+  font-size: 14px;
+  line-height: 1.75;
+  color: var(--lab-muted);
+  margin: 0 0 8px;
+  max-width: 860px;
+}
+.pk-lab-note {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.42);
+  margin: 0;
+}
+.pk-lab-note code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+/* ── 控件条 ─────────────────────────────────────────────────────────────── */
+.pk-lab-controls {
+  max-width: 1080px;
+  margin: 0 auto 14px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 22px;
+  align-items: center;
+  padding: 14px 16px;
+  border: 1px solid var(--lab-line);
+  border-radius: 14px;
+  background: var(--lab-card);
+}
+.pk-lab-control {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.pk-lab-control-wide {
+  flex-wrap: wrap;
+}
+.pk-lab-control-label {
+  font-size: 12px;
+  color: var(--lab-muted);
+  white-space: nowrap;
+}
+.pk-lab-seg {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--lab-line);
+}
+.pk-lab-seg-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--lab-muted);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 5px 12px;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+.pk-lab-seg-btn[data-on="true"] {
+  background: var(--lab-accent);
+  color: #fff;
+}
+.pk-lab-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.pk-lab-chip {
+  appearance: none;
+  border: 1px solid var(--lab-line);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--lab-fg);
+  font-size: 12px;
+  font-weight: 600;
+  min-width: 34px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: border-color 0.12s ease, background-color 0.12s ease;
+}
+.pk-lab-chip:hover {
+  border-color: rgba(96, 165, 250, 0.55);
+}
+.pk-lab-chip[data-on="true"] {
+  border-color: var(--lab-accent-ink);
+  background: rgba(37, 99, 235, 0.24);
+  color: #fff;
+}
+.pk-lab-chip-ghost {
+  color: var(--lab-muted);
+}
+.pk-lab-input {
+  width: 46px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid var(--lab-line);
+  background: rgba(0, 0, 0, 0.35);
+  color: var(--lab-fg);
+  font-size: 13px;
+  text-align: center;
+}
+.pk-lab-readout {
+  max-width: 1080px;
+  margin: 0 auto 22px;
+  font-size: 12px;
+  color: var(--lab-muted);
+  padding-left: 2px;
+}
+.pk-lab-readout strong {
+  color: var(--lab-fg);
+  font-weight: 600;
+}
+
+/* ── 卡片网格 ───────────────────────────────────────────────────────────── */
+/* 单列、**不缩放**。
+ *
+ * 试过 3 列卡片 + `transform: scale(0.62)`，两个问题：
+ *   1. 键盘原宽 777px，缩到卡片里必然被裁掉右边一截（正是最需要看的部分）；
+ *   2. 手图定位公式读 `getBoundingClientRect()`（视觉像素），祖先一缩放，
+ *      手图就会按「缩放比²」变大并偏移 —— 而第 1 张卡用的是**现有键盘组件**
+ *      本身，它没有那条缩放归一，于是「标准答案」自己先歪了，比较就没意义。
+ * 所以这里让每块键盘按**练习页真实尺寸**画，宁可页面长一点。 */
+.pk-lab-grid {
+  max-width: 900px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 18px;
+}
+.pk-lab-card {
+  border: 1px solid var(--lab-line);
+  border-radius: 16px;
+  background: var(--lab-card);
+  padding: 16px 14px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  overflow: hidden;
+}
+.pk-lab-card[data-current="true"] {
+  border-color: rgba(96, 165, 250, 0.65);
+  box-shadow: 0 0 0 1px rgba(96, 165, 250, 0.25);
+}
+.pk-lab-card-head {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+.pk-lab-card-head h2 {
+  font-size: 15px;
+  font-weight: 700;
+  margin: 0 0 4px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pk-lab-card-head p {
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--lab-muted);
+  margin: 0;
+}
+.pk-lab-tag {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  color: var(--lab-accent-ink);
+  background: rgba(37, 99, 235, 0.16);
+  border: 1px solid rgba(96, 165, 250, 0.35);
+}
+.pk-lab-tone {
+  flex: 0 0 auto;
+  font-size: 10px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--lab-line);
+  color: var(--lab-muted);
+  white-space: nowrap;
+}
+
+/* 舞台：一块中性的深色/浅色底，让每种皮肤在自己的场地上被看。
+   横向会被裁掉一部分 —— 键盘原宽 777px，卡片里放不下，缩放到 0.62
+   既能看到整体，又不会挤成一团（真实练习页的缩放由 media query 负责）。 */
+.pk-lab-stage {
+  position: relative;
+  border-radius: 12px;
+  padding: 10px 12px 4px;
+  background: var(--lab-stage);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  display: flex;
+  justify-content: center;
+  /* 不裁切：手图本来就画到键盘之外（指尖压在键帽上方），裁掉会看不全。 */
+  overflow: visible;
+}
+.pk-lab-stage[data-theme="light"] {
+  background: #eef2f7;
+  border-color: rgba(15, 23, 42, 0.08);
+}
+.pk-lab-stage .pk-root,
+.pk-lab-stage .fingering-guide {
+  /* 舞台里不需要练习页那段 28px 的上留白 */
+  margin-top: 0 !important;
+}
+
+.pk-lab-card-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: auto;
+}
+.pk-lab-apply {
+  appearance: none;
+  border: 1px solid rgba(96, 165, 250, 0.5);
+  background: rgba(37, 99, 235, 0.18);
+  color: #dbeafe;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+.pk-lab-apply:hover {
+  background: rgba(37, 99, 235, 0.32);
+}
+.pk-lab-apply[data-on="true"] {
+  border-color: rgba(96, 165, 250, 0.35);
+  background: transparent;
+  color: var(--lab-accent-ink);
+  cursor: default;
+}
+.pk-lab-foot-note {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.4);
+}
+
+@media (max-width: 720px) {
+  .pk-lab {
+    padding: 28px 14px 72px;
+  }
+  .pk-lab-head h1 {
+    font-size: 24px;
+  }
+  .pk-lab-stage {
+    /* 窄屏放不下 777px 的键盘：给横向滚动，而不是缩放（缩放会让手图错位，
+       见上面 grid 的注释）。 */
+    overflow-x: auto;
+    justify-content: flex-start;
+  }
+}

@@ -27,6 +27,21 @@
  * 的内容整个换掉」的命令式写法，视频需要的是常驻的播放器 + 变化的练习区，
  * 塞进去会把两边都改脏。
  *
+ * 但**能复用的都复用了**（2026-11 用户要求的「别自己再画一套」）：
+ *   · 顶栏     —— `.cyber-header` 三层结构，与文本课逐像素同源（见下方 header 处）；
+ *   · 完成态   —— `AnnotatedSentence`（听写页回顾屏那个组件），观看模式的正文、
+ *                 中译英/听写的「显示答案」都挂它；
+ *   · 明暗     —— 同一个 `practice_theme` 偏好、同一个 `data-theme` 机制，默认深色；
+ *   · 词卡     —— `WordDetailCard` 与练习页共用（靠 `.clickable-word` 全局点击）。
+ *
+ * ── 2026-11 用户反馈轮的结论（免得以后又被改回去）────────────────────────
+ *
+ *   1. 句内「念到第几个词」的透明底色**删掉**：词级时间没有入库，那层底色是按
+ *      句首/句尾均摊估出来的，用户的原话是「很不准确」。
+ *   2. 观看模式播到**片尾**才停，不是最后一句说完就停（片尾还有 40 秒）。
+ *   3. 人离开页面（切标签 / 关页面）就暂停；暂停时必须出现中央播放图标。
+ *   4. 右栏句子列表只负责「跳句」，点单词不再弹词卡（整行点哪儿都该跳）。
+ *
  * ── 播放器为什么要自己画控制条 ──────────────────────────────────────────
  *
  * 原生 controls 的进度条上无法挂「句子刻度点」，而句子级定位是这个功能的
@@ -34,25 +49,38 @@
  * 都没有原生对应物，所以整条控制栏自绘。
  */
 
-import Link from "next/link"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { blobToEvaluateWavBase64, pickMimeType, requestEvaluate } from "@/lib/recorder"
-import { isPastLastSentence, sentenceIndexAt, spokenWordIndex } from "@/lib/sentence-timeline"
+import { sentenceIndexAt } from "@/lib/sentence-timeline"
+import { shouldShowSoftKbConfirm, softKbConfirmTop } from "@/lib/practice-soft-keyboard"
+import { armAutoFullscreen } from "@/lib/practice-auto-fullscreen"
+import {
+  configureMeasureHost,
+  disposeMeasureElements,
+  dynamicInputWidth,
+  invalidateMeasureCache,
+  measureWordInputWidth,
+} from "@/lib/dictation-measure"
+import {
+  applyPersonalization,
+  loadDictationInputSettings,
+  loadThemeStyle,
+  saveThemeStyle,
+  type ThemeStyle,
+} from "@/lib/practice-prefs"
 import {
   VIDEO_MODE_LABELS,
   modeUsesTyping,
   type VideoPracticeMode,
 } from "@/lib/video-practice-mode"
+import { AnnotatedSentence } from "@/components/home/learn/AnnotatedSentence"
+import { SpeakingPractice } from "@/components/home/learn/SpeakingPractice"
+import { ExitPracticeModal } from "@/components/home/learn/ExitPracticeModal"
 import { PracticeLoading } from "@/components/home/learn/PracticeLoading"
 import { WordDetailCard } from "@/components/home/learn/WordDetailCard"
+import type { Sentence, Word } from "@/types"
 
 /** 接口下发的句子（只列本组件用到的字段）。 */
-interface PracticeWord {
-  english: string
-  chinese?: string | null
-  phonetic?: string | { uk?: string; us?: string } | null
-  pos?: string
-}
+type PracticeWord = Word
 
 interface PracticeSentence {
   id: string
@@ -124,6 +152,9 @@ const REPEATS = [1, 2, 3] as const
 /** 快捷键说明（顶栏 ⌨ 弹出来的那一屏）。 */
 const KEYS: Array<[string, string]> = [
   ["空格", "播放 / 暂停"],
+  ["Enter", "提交"],
+  ["↑", "显示 / 隐藏答案"],
+  ["⌘P", "再听一遍"],
   ["←", "上一句"],
   ["→", "下一句"],
   ["R", "重播本句"],
@@ -149,26 +180,9 @@ function fmtTime(ms: number): string {
   return `${m}:${String(s).padStart(2, "0")}`
 }
 
-/**
- * 输入格宽度按词长给：`a` 不该和 `beginning` 一样宽。
- * 上限 14ch 是给 `characteristically` 这种长词留的余量，再多就该换行了。
- */
-function wordWidth(word: string): string {
-  const chars = Array.from(word).length
-  return `${Math.min(14, Math.max(3, chars)) + 1.5}ch`
-}
-
 /** 去掉标点前后残留的比较用形式：大小写与首尾标点都不该影响判分。 */
 function normalizeWord(text: string): string {
   return text.toLowerCase().replace(/^[^\w'’\-]+|[^\w'’\-]+$/g, "")
-}
-
-/** 词的音标既可能是字符串，也可能是 {uk,us} 两套；统一取一套显示。 */
-function phoneticText(value: PracticeWord["phonetic"]): string {
-  if (!value) return ""
-  if (typeof value === "string") return value.trim()
-  if (typeof value === "object") return (value.uk || value.us || "").trim()
-  return ""
 }
 
 export function AnimationPractice({
@@ -189,20 +203,15 @@ export function AnimationPractice({
   /** 观看模式是**连续播放**：不按句停，停下来只因为用户自己按了暂停。 */
   const isWatch = mode === "watch"
   const isShadow = mode === "shadowing"
-  /**
-   * 画面上那层字幕给不给看。
-   * 只有「看」和「跟读」需要原文：中译英的英文是答案，听写的原文是答案，
-   * 提前显示就等于把题目答案印在卷面上。
-   */
-  const captionAllowed = isWatch || isShadow
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const stageRef = useRef<HTMLDivElement | null>(null)
   /** 全屏的目标是「视频 + 控制条」这一整块，而不是只有画面 —— 句乐部全屏时
    *  控制条还在（静止 2.5 秒才淡出），只把 video 推进全屏就没有控制条了。 */
   const mainRef = useRef<HTMLDivElement | null>(null)
-  /* 句乐部是「整句一个透明 input」接键盘输入，词槽只负责显示。
-   * 每词一个 input 在手机上每跳一格就重新弹一次键盘，画面会被顶掉。 */
-  const typeRef = useRef<HTMLInputElement | null>(null)
+  /* 逐词输入框（与练习页同一套 `input.word-input`）：
+     每个可敲的词一个 → 判题、聚焦、Tab 顺序都由浏览器负责，
+     不用再自己维护「唯一透明 input + 光标位置」那套状态机。 */
+  const slotRefs = useRef<Array<HTMLInputElement | null>>([])
   const itemRefs = useRef<Array<HTMLElement | null>>([])
   /** 本句已经播了几遍。放 ref 而不是 state：它在 timeupdate（每 250ms 一次）
    *  里读写，用 state 会拿到旧值，导致复读次数算错。 */
@@ -225,11 +234,6 @@ export function AnimationPractice({
   const [solved, setSolved] = useState<boolean[]>([])
   /** 当前应该聚焦的词下标。 */
   const [cursor, setCursor] = useState(0)
-  /** 光标落在当前词的**第几个字符之间**（0 = 词首）。
-   *  整句只有一个透明 input，原生光标是看不见的 —— 所以词槽里要自己画一条竖线，
-   *  否则 ←/→ 挪了位置，屏幕上一点反馈都没有。 */
-  const [caretAt, setCaretAt] = useState(0)
-  const [inputFocused, setInputFocused] = useState(false)
   /** 本句敲错的次数，用于定档 Perfect / Good / Keep trying。 */
   const [mistakes, setMistakes] = useState(0)
   const [result, setResult] = useState<null | { text: string; tone: string }>(null)
@@ -241,6 +245,37 @@ export function AnimationPractice({
   const [muted, setMuted] = useState(false)
   const [fullscreen, setFullscreen] = useState(false)
   const [controlsVisible, setControlsVisible] = useState(true)
+  /**
+   * 练习页明暗。**和句子练习页共用同一个偏好**（`practice_theme`，默认深色）：
+   * 视频课不是另一套皮肤，用户在这里切过浅色，回到文本课也不该又变黑。
+   * 值挂在下面那层 `.practice-shell` 的 `data-theme` 上（与文本课同构），
+   * 所以 `practice.css` 里所有 `[data-theme="light"]` 覆盖都能直接用。
+   */
+  const [themeStyle, setThemeStyle] = useState<ThemeStyle>("dark")
+  /** 「退出」弹窗：四选一（首页 / 课程详情 / 上一课 / 下一课），见 ExitPracticeModal */
+  const [exitOpen, setExitOpen] = useState(false)
+
+  /**
+   * 进入练习页自动全屏（2026-11 用户要求）。
+   * 与句子练习页同一份实现：先真试一次，不行就等第一次手势补上；用户主动退出后
+   * 本次会话不再自动进（见 lib/practice-auto-fullscreen）。
+   */
+  useEffect(() => {
+    if (loading || !lesson) return
+    return armAutoFullscreen()
+  }, [loading, lesson])
+  /**
+   * 软键盘上的「✓ 确认」——与句子练习页同一套（`lib/practice-soft-keyboard`）。
+   *
+   * 为什么视频课也需要：手机上点词格会弹出系统键盘，键盘把练习区整个盖住，
+   * 顶部那排「提交」点不到，而软键盘又没有桌面那样的回车习惯。句子练习页早就
+   * 有这颗浮动按钮（`DictationPractice` 里的 `.soft-kb-confirm`），视频课此前没有，
+   * 结果就是「打完一句提交不了」。
+   */
+  const [slotFocus, setSlotFocus] = useState<number | null>(null)
+  const focusedSlotElRef = useRef<HTMLInputElement | null>(null)
+  const [softKb, setSoftKb] = useState<{ touch: boolean; top: number }>({ touch: false, top: 0 })
+
   /** 打开中的下拉菜单：'speed' | 'repeat' | 'subs' | 'keys' | null */
   const [menu, setMenu] = useState<null | "speed" | "repeat" | "subs" | "keys">(null)
   /** 「显示答案」是否把本句切成完成态（只读字幕带）。
@@ -262,12 +297,6 @@ export function AnimationPractice({
   /** 底部「连击积分」：连续几句零失误。 */
   const [combo, setCombo] = useState(0)
 
-  /** 跟读模式的录音机状态：待录 → 录中 → 评分中。 */
-  const [recState, setRecState] = useState<"idle" | "recording" | "working">("idle")
-  /** 跟读评分结果。`score < 0` 表示没评成（无权限 / 服务异常），文案已备好。 */
-  const [shadowResult, setShadowResult] = useState<null | { score: number; comment: string }>(null)
-  const recorderRef = useRef<MediaRecorder | null>(null)
-
   const current = sentences[index] as PracticeSentence | undefined
 
   /** 当前句的词表：标点自成一项，且不要求输入。 */
@@ -286,6 +315,56 @@ export function AnimationPractice({
       .filter(Boolean)
       .map((text) => ({ text, typeable: !PUNCT_ONLY.test(text), word: null }))
   }, [current])
+
+  /**
+   * 标点挂到「相邻的那个输入框」上 —— 与练习页同一套 DOM：
+   * 练习页的 `.slot-punct` 是 `position: absolute`，分别用
+   * `.slot-punct-prefix`（贴在框左）/ `.slot-punct-suffix`（贴在框右）
+   * 锚在 `.word-input-wrapper` 里，而不是在流里占一个格子。
+   *
+   * 下标与 `tokens` **一一对应**（不是「第几个可输入词」）：本组件的
+   * `drafts` / `solved` / `cursor` 全部以 token 下标为准，渲染时只跳过标点，
+   * 这样三套下标不会互相错位。
+   *   · 词后的标点 → 前一个词的 suffix（`mud,` 的逗号跟 `mud` 走）
+   *   · 句首标点（引号等）→ 后一个词的 prefix
+   */
+  const punctHints = useMemo(() => {
+    const hints: Array<{ prefix: string; suffix: string }> = tokens.map(() => ({
+      prefix: "",
+      suffix: "",
+    }))
+    let leading = ""
+    let last = -1
+    tokens.forEach((t, i) => {
+      if (t.typeable) {
+        hints[i].prefix = leading
+        leading = ""
+        last = i
+      } else if (last >= 0) {
+        hints[last].suffix += t.text
+      } else {
+        leading += t.text
+      }
+    })
+    // 整句没有一个可输入词时，把标点留在最后一个 hint 上，不至于丢字
+    if (last === -1 && leading && hints.length > 0) hints[hints.length - 1].suffix = leading
+    return hints
+  }, [tokens])
+
+  /**
+   * 每个输入框的**基准宽度**：与句子练习页同一套测量（`measureWordInputWidth`）。
+   *
+   * 不能拿 `ch` 估：练习页的宽度是「这段文字的真实像素宽 + 按字号缩放的余量
+   * （0.18/0.10/0.45/0.35 那几个 magic number，见 lib/dictation-measure）」，
+   * 估出来的框会整体偏宽，一行七八个词就排不下、看着也和练习页不像。
+   *
+   * 宿主在挂载后的那个 effect 里已经配好（此时 `tokens` 还是空的），
+   * 等句子到位再量，量到的就是最终字体/样式。
+   */
+  const baseWidths = useMemo(
+    () => tokens.map((t) => measureWordInputWidth(t.text)),
+    [tokens],
+  )
 
   /** 交给练习页那张词卡的「本句词表」：有这一份，卡片里「本句中的意思」
       用的是这句话自己的中文，而不是词典里排第一的那个义项。 */
@@ -343,25 +422,23 @@ export function AnimationPractice({
     setSolved(tokens.map((t) => !t.typeable))
     setMistakes(0)
     setResult(null)
-    // 换句就清掉上一句的跟读结果，否则新句子下面挂着旧分数，像是已经读过。
-    setShadowResult(null)
-    setRecState("idle")
     playCountRef.current = 0
     // 光标落到第一个需要输入的词上
     const firstTypeable = tokens.findIndex((t) => t.typeable)
     setCursor(firstTypeable === -1 ? 0 : firstTypeable)
-    setCaretAt(0)
+    slotRefs.current = []
   }, [index, current, tokens])
 
-  // ─── 光标跟随：那唯一的输入框始终聚焦，敲哪个词由 cursor 决定 ───────────
-  // 输入框现在是受控的（value 直接取 drafts[cursor]），换词时它自己就换成新词的
-  // 草稿了；再手动写 el.value 反而会和 React 的受控值打架，所以这里只按回焦点。
+  // ─── 焦点：进入 typing 或换句时，落到第一个还没敲对的词 ──────────────────
+  // 逐词输入框各自持有焦点，所以**不能**跟着每次击键重设焦点（那等于每敲一个字
+  // 就抢一次光标）。只在阶段切换 / 换句时落一次。
   useEffect(() => {
     if (phase !== "typing") return
-    const el = typeRef.current
-    if (!el) return
-    if (document.activeElement !== el) el.focus()
-  }, [cursor, phase, index, drafts])
+    const at = tokens.findIndex((t, i) => t.typeable && !solved[i])
+    const el = slotRefs.current[at === -1 ? 0 : at] ?? slotRefs.current.find(Boolean) ?? null
+    el?.focus()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, index])
 
   // ─── 视频属性同步 ───────────────────────────────────────────────────────
   useEffect(() => {
@@ -383,7 +460,12 @@ export function AnimationPractice({
     if (!video || !current || current.endMs == null) return
     const ms = video.currentTime * 1000
     setPositionMs(ms)
-    if (phase !== "playing") return
+    /*
+      观看模式的指针推进**不看 phase**：连续播放时「播到哪一句」只由视频当前
+      时间决定。挂在 phase 上会漏掉非本组件按钮触发的播放（原生媒体键、
+      `video.play()`、自动续播……），那时 phase 还停在 idle，字幕就再也不动了。
+      暂停时 timeupdate 本来就不触发，这里不会误推。
+    */
 
     /*
       观看模式：**指针按视频当前时间查表**，不是「到句尾就 +1」。
@@ -400,12 +482,17 @@ export function AnimationPractice({
       一致（那边一直是 `sentences.findIndex(s => s.endMs >= at)`）。
     */
     if (isWatch) {
-      if (isPastLastSentence(ms, sentences)) {
-        video.pause()
-        setPlaying(false)
-        setPhase("finished")
-        return
-      }
+      /*
+        观看模式播到**片尾**才停，不是最后一句说完就停。
+
+        2026-11 用户反馈：「it's only mud 之后就停止不再播放，但后面一直到 5:11」。
+        原因是这里原先有 `isPastLastSentence(ms) → pause()`：最后一句 4:30 说完，
+        后面 40 秒的片尾（打扫、笑声、片尾曲）被判成「练完了」直接掐掉 ——
+        观看模式本来就是「看完这一集」，提前结束等于把片子剪短了。
+
+        现在只做一件事：按时间查表定位当前句。最后一句之后的静音里下标停在
+        最后一句（字幕停留，符合字幕惯例），视频自己播到 `onEnded` 进 finished。
+      */
       const target = sentenceIndexAt(ms, sentences)
       if (target !== index) {
         playCountRef.current = 0
@@ -413,6 +500,8 @@ export function AnimationPractice({
       }
       return
     }
+
+    if (phase !== "playing") return
 
     if (ms >= current.endMs) {
       // 复读：这一句还没播够遍数就回到段首重来。句乐部的「每句 2/3 遍」
@@ -472,7 +561,10 @@ export function AnimationPractice({
     if (video.paused) {
       // 已经在本句段尾（敲完了但还没进入下一句）时，按播放应该从头重播本句，
       // 否则会立刻又触发段尾暂停，看起来像「按了没反应」。
-      if (current.endMs != null && video.currentTime * 1000 >= current.endMs) {
+      //
+      // 只对**打字类模式**回退到段首：观看模式是连续播放，用户暂停在句子中间，
+      // 再按播放就该从那里继续；回退到段首等于「按一下倒退十几秒」。
+      if (typingMode && current.endMs != null && video.currentTime * 1000 >= current.endMs) {
         video.currentTime = (current.startMs ?? 0) / 1000
         playCountRef.current = 0
       }
@@ -481,10 +573,13 @@ export function AnimationPractice({
       video.pause()
       setPlaying(false)
       // 手动暂停不算「段播完」，所以要区分：暂停后仍然可以敲（用户可能想
-      // 只看不听、或者倒回去看）。这里统一进 typing，把控制权交给用户。
-      setPhase("typing")
+      // 只看不听、或者倒回去看）。
+      // 只有打字类模式进 typing —— 那一阶段会画输入格、画面缩到 44vh；观看和
+      // 跟读暂停时进 idle，否则画面会莫名其妙缩一截，而且观看模式的字幕定位
+      // （handleTimeUpdate 只在 playing 时推进）会从此停住。
+      setPhase(typingMode ? "typing" : "idle")
     }
-  }, [current, startPlayback])
+  }, [current, startPlayback, typingMode])
 
   /** 重播本句（不影响复读计数，语义是「我没听清，再来一遍」）。 */
   const replaySentence = useCallback(() => {
@@ -495,86 +590,8 @@ export function AnimationPractice({
     startPlayback()
   }, [current, startPlayback])
 
-  // ─── 跟读：录一段 → 有道评测 → 出分 ─────────────────────────────────────
-  /**
-   * 提交录音去评分。
-   *
-   * 复用文本课那套：`lib/recorder` 的 `blobToEvaluateWavBase64` 转 wav →
-   * `requestEvaluate` 打 `/api/youdao/evaluate`（额度、扣钻、落库都在那个路由里）。
-   * `sentenceId` 传本句 id —— 路由只认它来决定分数挂在哪个练习项上，而且会
-   * 按 `baseSentenceId(id) === id` 校验，视频课的句子 id 是裸 uuid，正好合法。
-   */
-  const submitRecording = useCallback(
-    async (blob: Blob, sentence: PracticeSentence) => {
-      setRecState("working")
-      try {
-        const wav = await blobToEvaluateWavBase64(blob)
-        const controller = new AbortController()
-        const outcome = await requestEvaluate(wav, sentence.english, sentence.id, controller.signal)
-        if (outcome.ok) {
-          const data = outcome.data as { score?: number | null; comment?: string | null }
-          const score = typeof data.score === "number" ? Math.round(data.score) : -1
-          setShadowResult({ score, comment: data.comment ?? "" })
-          if (score >= 0) setDone((prev) => new Set(prev).add(sentences.indexOf(sentence)))
-        } else {
-          // 路由已经区分了「额度用完 / 服务未配置 / 超时」，之前一律吞成
-          // 「服务暂时不可用」，连额度用完的人都以为是系统坏了。
-          const payload = outcome.payload as { error?: string; code?: string } | null
-          const reason =
-            payload?.code === "quota_exhausted"
-              ? "今天的评测次数用完了，可以直接下一句"
-              : (payload?.error ?? "评分服务暂时不可用，可以直接下一句")
-          setShadowResult({ score: -1, comment: reason })
-        }
-      } catch {
-        setShadowResult({ score: -1, comment: "录音处理失败，请再试一次" })
-      } finally {
-        setRecState("idle")
-      }
-    },
-    [sentences],
-  )
-
-  const toggleRecord = useCallback(async () => {
-    if (recState === "working" || !current) return
-    // 正在录 → 停止（onstop 里走评分）
-    if (recState === "recording") {
-      recorderRef.current?.stop()
-      return
-    }
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
-      const mime = pickMimeType()
-      const rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined)
-      const chunks: Blob[] = []
-      const target = current
-      rec.ondataavailable = (e) => {
-        if (e.data.size > 0) chunks.push(e.data)
-      }
-      rec.onstop = () => {
-        stream.getTracks().forEach((t) => t.stop())
-        recorderRef.current = null
-        void submitRecording(new Blob(chunks, { type: mime ?? "audio/webm" }), target)
-      }
-      recorderRef.current = rec
-      rec.start()
-      setShadowResult(null)
-      setRecState("recording")
-    } catch {
-      setShadowResult({
-        score: -1,
-        comment: "拿不到麦克风权限：在地址栏允许麦克风后再点一次",
-      })
-    }
-  }, [recState, current, submitRecording])
-
-  // 组件卸载时把麦克风关掉，否则录音指示灯会一直亮着
-  useEffect(() => {
-    return () => {
-      recorderRef.current?.stream.getTracks().forEach((t) => t.stop())
-    }
-  }, [])
-
+  // 跟读的录音 / 评测 / 错误文案全部由 `SpeakingPractice` 自己负责
+  // （与练习页口语模式同一份实现），这里不再持有 MediaRecorder。
 
   const toggleFullscreen = useCallback(() => {
     const target = mainRef.current
@@ -598,14 +615,27 @@ export function AnimationPractice({
     return () => document.removeEventListener("fullscreenchange", onChange)
   }, [])
 
+  /** 练习页明暗：写回与文本课共用的 `practice_theme`，两个练习页同步生效。 */
+  const toggleTheme = useCallback(() => {
+    const next: ThemeStyle = themeStyle === "dark" ? "light" : "dark"
+    setThemeStyle(next)
+    saveThemeStyle(next)
+  }, [themeStyle])
+
   // 全屏下鼠标静止 2.5 秒就把控制条收起来 —— 否则悬在画面上挡字幕。
+  //
+  // 但**只在观看模式收**：打字/跟读模式的控制条上有「提交 / 再听一遍 / 进度条」，
+  // 那不是「看电影时的浮层」，收起来等于把操作藏了。2026-11 加了「进页面自动
+  // 全屏」之后这条更关键 —— 整页一直在全屏态，鼠标一停 2.5 秒控制条就消失。
   const bumpControls = useCallback(() => {
     setControlsVisible(true)
     if (hideTimerRef.current) window.clearTimeout(hideTimerRef.current)
     hideTimerRef.current = window.setTimeout(() => {
-      if (document.fullscreenElement) setControlsVisible(false)
+      if (!document.fullscreenElement) return
+      if (typingMode || isShadow) return
+      setControlsVisible(false)
     }, 2500)
-  }, [])
+  }, [typingMode, isShadow])
 
   useEffect(() => {
     return () => {
@@ -613,40 +643,29 @@ export function AnimationPractice({
     }
   }, [])
 
-  // ─── 键盘：空格播放/暂停、左右切句、F 全屏 ──────────────────────────────
+  // ─── 人离开就暂停（2026-11 用户要求）─────────────────────────────────────
+  /* 「退出浏览器要暂停」：视频课是「看到哪算哪」，人不在时继续播等于把进度偷偷
+     推走 —— 回来已经错过好几句，还必须自己往回拖。两个事件都要挂：
+       · `pagehide`：关标签页、前进/后退、移动端切走（比 unload 可靠，且不阻止 bfcache）
+       · `visibilitychange`：切到别的标签页 / 锁屏 / 最小化窗口
+     只暂停，不自动恢复：回来按一下播放即可，不会出现「切回来突然开始响」。 */
   useEffect(() => {
-    function onKeyDown(e: KeyboardEvent) {
-      const target = e.target as HTMLElement | null
-      const inInput = target?.tagName === "INPUT" || target?.tagName === "TEXTAREA"
-      if (inInput) return
-
-      if (e.key === " ") {
-        e.preventDefault()
-        togglePlay()
-        return
-      }
-      if (e.key === "f" || e.key === "F") {
-        e.preventDefault()
-        toggleFullscreen()
-      } else if (e.key === "r" || e.key === "R") {
-        e.preventDefault()
-        replaySentence()
-      } else if (e.key === "m" || e.key === "M") {
-        e.preventDefault()
-        setMuted((v) => !v)
-      } else if (e.key === "Escape") {
-        setMenu(null)
-      } else if (e.key === "ArrowRight") {
-        e.preventDefault()
-        if (index < sentences.length - 1) seekToSentence(index + 1)
-      } else if (e.key === "ArrowLeft") {
-        e.preventDefault()
-        if (index > 0) seekToSentence(index - 1)
-      }
+    const pauseOnLeave = () => {
+      const el = videoRef.current
+      if (el && !el.paused) el.pause()
+      setPlaying(false)
+      if (!typingMode) setPhase("idle")
     }
-    window.addEventListener("keydown", onKeyDown)
-    return () => window.removeEventListener("keydown", onKeyDown)
-  }, [togglePlay, index, sentences.length, seekToSentence, toggleFullscreen, replaySentence])
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") pauseOnLeave()
+    }
+    document.addEventListener("visibilitychange", onVisibility)
+    window.addEventListener("pagehide", pauseOnLeave)
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility)
+      window.removeEventListener("pagehide", pauseOnLeave)
+    }
+  }, [typingMode])
 
   // ─── 句子列表跟随当前句 ─────────────────────────────────────────────────
   useEffect(() => {
@@ -710,14 +729,101 @@ export function AnimationPractice({
     // 视频可能还在播（phase 不在 typing），那样回来只有一句提示、没有输入格。
     // 和中途点词查义一样，这里直接把局面切回输入态 —— 用户点的就是「我要自己敲」。
     setPhase("typing")
-    window.setTimeout(() => typeRef.current?.focus(), 0)
-  }, [])
+    window.setTimeout(() => {
+      const at = tokens.findIndex((t, i) => t.typeable && !solved[i])
+      slotRefs.current[at === -1 ? 0 : at]?.focus()
+    }, 0)
+  }, [tokens, solved])
 
   /** 答案现在是盖在画面上的一层，所以「显示答案」是可逆开关：再点一次就收起来。 */
   const toggleReveal = useCallback(() => {
     if (revealed) backToInput()
     else revealAnswer()
   }, [revealed, revealAnswer, backToInput])
+
+  // ─── 键盘：空格播放/暂停、左右切句、F 全屏 ──────────────────────────────
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      const target = e.target as HTMLElement | null
+      const inInput = target?.tagName === "INPUT" || target?.tagName === "TEXTAREA"
+
+      // ⌘P = 再听一遍。放在 inInput 判断**之前**：它是浏览器级快捷键（默认打印），
+      // 用户在词格里敲字时按也应该重听，而不是什么都不发生。
+      if ((e.metaKey || e.ctrlKey) && (e.key === "p" || e.key === "P")) {
+        e.preventDefault()
+        // 记下当前焦点：⌘P 是浏览器级快捷键，Chrome 处理时会先把焦点挪到 body，
+        // 而「再听一遍」不该打断正在敲的那个词 —— 稍后把焦点还回去。
+        const active = document.activeElement as HTMLElement | null
+        replaySentence()
+        if (active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA")) {
+          // 60ms：Chrome 处理 ⌘P 的默认动作是异步的，下一帧还焦点会被它再冲掉一次。
+          window.setTimeout(() => active.focus(), 60)
+        }
+        return
+      }
+
+      if (inInput) return
+
+      /*
+        三个 dock 键的快捷键（2026-11 用户要求）：Enter 提交 / ↑ 显示答案 /
+        ⌘P 再听一遍 —— 与句子练习页 dock 上那组提示同口径。
+
+        注意「输入框里」的 Enter / ↑ 不归这里管：本函数开头就把 INPUT 上的事件
+        放走了，词格里的回车是「提交这一格」，↑ 是「看答案」，语义不同。
+      */
+      if (e.key === "Enter") {
+        if (!typingMode) return
+        e.preventDefault()
+        submitAnswer()
+        return
+      }
+      if (e.key === "ArrowUp") {
+        if (!typingMode) return
+        e.preventDefault()
+        toggleReveal()
+        return
+      }
+      if (e.key === " ") {
+        // 跟读模式的空格属于「按住说话」——交给 `SpeakingPractice` 自己处理，
+        // 否则会一边录音一边把视频播起来（两套 document 级监听）。
+        if (isShadow) return
+        e.preventDefault()
+        togglePlay()
+        return
+      }
+      if (e.key === "f" || e.key === "F") {
+        e.preventDefault()
+        toggleFullscreen()
+      } else if (e.key === "r" || e.key === "R") {
+        e.preventDefault()
+        replaySentence()
+      } else if (e.key === "m" || e.key === "M") {
+        e.preventDefault()
+        setMuted((v) => !v)
+      } else if (e.key === "Escape") {
+        setMenu(null)
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault()
+        if (index < sentences.length - 1) seekToSentence(index + 1)
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault()
+        if (index > 0) seekToSentence(index - 1)
+      }
+    }
+    window.addEventListener("keydown", onKeyDown)
+    return () => window.removeEventListener("keydown", onKeyDown)
+  }, [
+    togglePlay,
+    index,
+    sentences.length,
+    seekToSentence,
+    toggleFullscreen,
+    replaySentence,
+    isShadow,
+    typingMode,
+    submitAnswer,
+    toggleReveal,
+  ])
 
   const commitWord = useCallback(
     (at: number, raw: string) => {
@@ -750,30 +856,34 @@ export function AnimationPractice({
         finishSentence(mistakes)
       } else {
         setCursor(remaining)
-        setCaretAt(0)
+        slotRefs.current[remaining]?.focus()
+        slotRefs.current[remaining]?.select()
       }
     },
     [tokens, solved, mistakes, finishSentence],
   )
 
-  const handleTypeKeyDown = useCallback(
-    (e: React.KeyboardEvent<HTMLInputElement>) => {
+  /**
+   * 每个词输入框的键盘处理（与练习页的 `handleKeyDown` 同口径）：
+   * 空格 / 回车 = 提交这一格并跳到下一个没敲对的词。
+   */
+  const handleSlotKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLInputElement>, at: number) => {
       if (e.key === " " || e.key === "Enter") {
         e.preventDefault()
-        commitWord(cursor, typeRef.current?.value ?? drafts[cursor] ?? "")
+        commitWord(at, drafts[at] ?? "")
         return
       }
       if (e.key === "ArrowUp") {
-        // 句乐部的「按向上按钮展示答案」。方向键全局被上/下一句占用的是 ←/→，
-        // ↑ 空着，正好给它。
+        // 「按向上展示答案」。←/→ 被全局的上/下一句占用，↑ 空着，正好给它。
         e.preventDefault()
         toggleReveal()
         return
       }
-      if (e.key === "Backspace" && !(drafts[cursor] ?? "")) {
-        // 当前词还是空的：退格回上一个能敲的词，清掉它接着改
+      if (e.key === "Backspace" && !(drafts[at] ?? "")) {
+        // 当前词还是空的：退格回上一个还能改的词，清掉它接着改
         const prev = tokens.reduce(
-          (found, t, i) => (i < cursor && t.typeable && !solved[i] ? i : found),
+          (found, t, i) => (i < at && t.typeable && !solved[i] ? i : found),
           -1,
         )
         if (prev >= 0) {
@@ -782,12 +892,57 @@ export function AnimationPractice({
           next[prev] = ""
           setDrafts(next)
           setCursor(prev)
-          setCaretAt(0)
+          slotRefs.current[prev]?.focus()
         }
       }
     },
-    [cursor, drafts, tokens, solved, commitWord, toggleReveal],
+    [drafts, tokens, solved, commitWord, toggleReveal],
   )
+
+  /** 输入框受控值：只写草稿，判题在空格/回车时做（与练习页一致）。 */
+  const handleSlotChange = useCallback((at: number, value: string) => {
+    setDrafts((prev) => {
+      const next = [...prev]
+      next[at] = value
+      return next
+    })
+  }, [])
+
+  // 软键盘「确认」的位置：跟着聚焦格与 visualViewport 走（与句子练习页同一套算法）
+  useEffect(() => {
+    if (!typingMode) return
+    const measure = () => {
+      const el = focusedSlotElRef.current
+      const vv = window.visualViewport
+      const viewportTop = vv ? Math.max(0, vv.offsetTop) : 0
+      const viewportBottom = Math.min(
+        vv ? vv.offsetTop + vv.height : window.innerHeight,
+        window.innerHeight,
+      )
+      const rect = el?.getBoundingClientRect()
+      const touch = window.matchMedia("(pointer: coarse)").matches
+      const top = softKbConfirmTop({
+        anchorTop: rect?.top ?? viewportBottom,
+        anchorBottom: rect?.bottom ?? viewportBottom,
+        viewportTop,
+        viewportBottom,
+      })
+      setSoftKb((prev) =>
+        prev.touch === touch && Math.abs(prev.top - top) <= 2 ? prev : { touch, top },
+      )
+    }
+    const raf = window.requestAnimationFrame(measure)
+    const vv = window.visualViewport
+    vv?.addEventListener("resize", measure)
+    vv?.addEventListener("scroll", measure)
+    window.addEventListener("resize", measure)
+    return () => {
+      window.cancelAnimationFrame(raf)
+      vv?.removeEventListener("resize", measure)
+      vv?.removeEventListener("scroll", measure)
+      window.removeEventListener("resize", measure)
+    }
+  }, [slotFocus, typingMode, phase, index])
 
   // ─── 点词：停下来查义 ───────────────────────────────────────────────────
   /* 词卡用的是练习页那张 `WordDetailCard`，它靠一个全局 click 监听
@@ -803,16 +958,11 @@ export function AnimationPractice({
     }
   }, [typingMode])
 
-  /* 逐词跟随进度：词级音频时间没有入库（`sentence_timelines` 只有句级
-     start/end），也不打算重跑转写 —— 重跑会改断句，连带弄坏练习记录。
-     所以只能估，但**不能直接用整句窗口均分**：实测有 280 句（69 个课时）
-     每词被摊到 2 秒以上，最坏 33 秒/词（窗口是把整段场景当成一句台词），
-     匀速摊开就是「字幕一个词一个词慢慢爬」，和画面里早已说完的对话对不上。
-     现在交给 `spokenWordIndex`：每词时长夹在 [150ms, 1200ms]，极端窗口里
-     词提前念完并停在最后一个词上（见 lib/sentence-timeline 的说明）。 */
-  const spokenIndex = current
-    ? spokenWordIndex(current.startMs, current.endMs, tokens.length, positionMs)
-    : -1
+  /* 句内「念到第几个词」的底色高亮已经删掉（2026-11 用户要求：「句内的进度透明
+     底色很不准确」）。原来是 `spokenWordIndex` 按句首句尾均摊估算的 —— 词级时间
+     没有入库，而句级窗口里常含大段静音/音效，估出来的位置和真人嘴型对不上，
+     看着像字幕在乱跳。现在这一块交给「句子级的真实时间轴」：整句随说话切换，
+     句内不再假装知道念到哪个词。 */
 
   /* 句乐部的「完成态」：**所有可敲的词都判定正确**，词槽才换成完成视图 ——
      音标 / 词 / 词性·释义，和观看模式那一套完全一样。
@@ -821,10 +971,20 @@ export function AnimationPractice({
      字幕带顶掉 —— 用户既没法回车提交，也没法回去补敲，手感就是「输入框没了」。
      现在改成敲完最后一格由 commitWord 自己结算（`remaining === -1` → finishSentence）。 */
   const solvedAll = tokens.length > 0 && tokens.every((t, i) => !t.typeable || solved[i])
-  /* 「显示答案」不再换掉练习区（2026-11 用户指定，对齐句乐部）：答案以字幕
-     形式盖在画面上，下方输入格不动、草稿还在，可以对着画面核对完继续敲。
-     所以 `revealed` 不进 showBand —— 只有句乐部那种「自己敲完了」才切成完成态。 */
-  const showBand = Boolean(current) && (isWatch || (typingMode && started && solvedAll))
+  /*
+    什么时候显示「完成态」那条带（`.anim-band`）。
+
+    2026-11 用户要求：观看模式的句子、以及其它模式里的「查看答案」，都要**复用
+    句子练习页的完成态组件**（`AnnotatedSentence`），别再自己画一套逐词字幕带。
+    于是三个场景共用它：
+      · 观看模式           —— 一直显示（它就是这一句的正文）
+      · 打字类模式敲完一句 —— 显示（原来那种「切成只读带」的完成态）
+      · 打字类模式看答案   —— 显示，**且不换掉输入格**：`revealed` 只是往下面多
+        加一条带，草稿与光标都还在，可以对着答案继续敲（2026-11 那次「输入框
+        没了」的回归就是把它写进 drafts 造成的，见 revealAnswer 的注释）。
+  */
+  const showBand =
+    Boolean(current) && (isWatch || (typingMode && (revealed || (started && solvedAll))))
 
   // ─── 断点续看 ───────────────────────────────────────────────────────────
   const STORAGE_KEY = `anim_pos_${lessonId}`
@@ -848,8 +1008,30 @@ export function AnimationPractice({
     window.localStorage.setItem(STORAGE_KEY, String(index))
   }, [index, sentences.length, STORAGE_KEY])
 
-  // 字幕开关、变速、复读都是「看片偏好」，跨句保持、跨访问保持
+  // 输入框个性化：字体 / 字号 / 样式（下划线 or 方框）与句子练习页共用同一份偏好。
+  //
+  // 为什么必须调 `applyPersonalization`：练习页的输入框样式不是写死的 ——
+  // 默认是 `.input-style-underline`（透明底 + 3px 底线），只有用户选了「方框」
+  // 才用 `.word-input` 自带的那套深色圆角框。那个**类必须挂在壳内部的元素上**
+  // （选择器是 `.practice-shell .input-style-underline …`），所以挂到 `.anim-app`。
+  // 少了这一步，视频课的输入框会退回套用基础样式 —— 看起来就是「和练习页不一样」。
   useEffect(() => {
+    const el = appRef.current
+    if (!el) return
+    applyPersonalization(el, loadDictationInputSettings())
+    // 输入框宽度不是 CSS 算的，是量出来的（见 lib/dictation-measure）：
+    // 同一个「探针」必须挂在这个带 `.input-style-underline` 的宿主里，
+    // 否则量不到本页的字体变量与横线内边距，宽度会整体偏小/偏大。
+    configureMeasureHost(el)
+    invalidateMeasureCache()
+    return () => disposeMeasureElements()
+  }, [])
+
+  // 看片偏好：明暗（与句子练习页共用一个键）、字幕开关、变速。
+  // 一律在 mount 后从 localStorage 读，不在 render 里读 —— 服务端没有
+  // localStorage，写在 render 会让首帧在深/浅之间抖动（hydration mismatch）。
+  useEffect(() => {
+    setThemeStyle(loadThemeStyle())
     try {
       const raw = window.localStorage.getItem(SUBS_KEY)
       if (raw) setSubs({ ...DEFAULT_SUBS, ...(JSON.parse(raw) as Partial<SubtitleFlags>) })
@@ -871,50 +1053,56 @@ export function AnimationPractice({
   }, [subs, speed, SUBS_KEY, RATE_KEY])
 
   // ─── 渲染 ───────────────────────────────────────────────────────────────
-  if (loading) {
-    return (
-      <div className="anim-app">
-        <PracticeLoading />
+  /**
+   * 外壳。**本组件自己渲染 `.practice-shell`**（而不是由页面文件里的 wrapper
+   * 提供），因为明暗开关要写在这一层的 `data-theme` 上 —— 与
+   * `DictationPractice` 同构：`data-theme="light"` 才出现浅色覆盖，缺省即深色，
+   * 服务端首帧也是深色，浅色用户刷新时不会先闪一帧黑。
+   *
+   * `.anim-shell` 是这一页的沉浸层（`position: fixed; inset: 0`），见
+   * animation-practice.css 顶部「沉浸层」段。
+   */
+  const appRef = useRef<HTMLDivElement | null>(null)
+
+  const shell = (children: React.ReactNode) => (
+    <div
+      className="practice-shell anim-shell"
+      data-theme={themeStyle === "light" ? "light" : undefined}
+    >
+      <div className="anim-app" ref={appRef}>
+        {children}
       </div>
-    )
+    </div>
+  )
+
+  if (loading) {
+    return shell(<PracticeLoading />)
   }
 
   if (loadError) {
-    return (
-      <div className="anim-app">
-        <div className="anim-hint">{loadError}</div>
-      </div>
-    )
+    return shell(<div className="anim-hint">{loadError}</div>)
   }
 
   if (!lesson || sentences.length === 0) {
-    return (
-      <div className="anim-app">
-        <div className="anim-hint">
-          这一课还没有可跟练的视频或句子。请确认已在后台导入该集的媒体与时间轴。
-        </div>
-      </div>
+    return shell(
+      <div className="anim-hint">
+        这一课还没有可跟练的视频或句子。请确认已在后台导入该集的媒体与时间轴。
+      </div>,
     )
   }
 
   const totalMs = lesson.durationMs ?? sentences[sentences.length - 1].endMs ?? 0
   const progress = totalMs > 0 ? Math.min(100, (positionMs / totalMs) * 100) : 0
 
-  /** 任何字幕层开着才需要字幕容器 */
   /**
-   * 任何字幕层开着才需要字幕容器。
-   * 但中译英 / 听写模式下一概不给（`captionAllowed === false`）——
-   * 那两种模式的英文就是答案，画面上提前放出来等于送分。
+   * 画面上的字幕层已经整个删掉了。
+   *
+   * 原先它承担三件事：观看模式的正文、中译英/听写的「显示答案」、跟读的原文。
+   * 现在三件都有更合适的落点：
+   *   · 观看模式与「显示答案」→ 画面下方的完成态带（`AnnotatedSentence`，与练习页同源）
+   *   · 跟读 → `SpeakingPractice` 自己就带句子 + 逐词注释
+   * 留着它只会把同一句话在画面上再压一遍，还挡住画面。
    */
-  /**
-   * 「显示答案」时盖在画面上的那层英文。
-   * 中译英 / 听写模式平时不给字幕（`captionAllowed === false`），但用户主动点了
-   * 显示答案就该看见 —— 这一层只受 `revealed` 控制，不受字幕开关与模式限制。
-   */
-  const revealCaption = typingMode && revealed && Boolean(current)
-
-  const anySub =
-    captionAllowed && (subs.en || subs.zh || subs.phonetic || subs.pos || subs.definition)
 
   /** 句子列表里的词：有词表就用词表（可以点词查义），没有就按空格切。 */
   const rowParts = (s: PracticeSentence) =>
@@ -925,58 +1113,160 @@ export function AnimationPractice({
           .filter(Boolean)
           .map((text) => ({ text, word: null as PracticeWord | null }))
 
-  const title = lesson.title || courseTitle || "动画跟练"
+  /** 完成态带认的是 `Sentence` 形状，这里把接口下发的视频句子投影过去。
+      它只读 `english / chinese / words` 三个字段（见 lib/annotated-sentence）。 */
+  const annotatedSentence: Sentence = {
+    id: current?.id ?? "",
+    english: current?.english ?? "",
+    chinese: current?.chinese ?? "",
+    words_count: current?.words?.length ?? 0,
+    category: "",
+    difficulty: 1,
+    tags: [],
+    words: current?.words ?? null,
+  }
 
-  return (
-    <div className="anim-app">
-      {/* 顶栏：64px。返回 + 课时名 + 快捷键/字幕/全屏 */}
-      <header className="anim-header">
-        <div className="anim-header-left">
-          <Link
-            href={`/home/animation/${courseId}`}
-            className="anim-header-back"
-            aria-label="返回课时列表"
-          >
-            ←
-          </Link>
-          <div className="anim-header-title">{title}</div>
-        </div>
-        <div className="anim-header-actions">
-          <button
-            className="anim-hbtn anim-panel-toggle"
-            title="句子列表"
-            onClick={() => setPanelOpen((v) => !v)}
-          >
-            ☰
-          </button>
-          <button
-            className="anim-hbtn"
-            title="快捷键"
-            onClick={() => setMenu((m) => (m === "keys" ? null : "keys"))}
-          >
-            ⌨
-          </button>
-          <button
-            className="anim-hbtn"
-            title="字幕设置"
-            onClick={() => setMenu((m) => (m === "subs" ? null : "subs"))}
-          >
-            ⚙
-          </button>
-          <button className="anim-hbtn" title="全屏（F）" onClick={toggleFullscreen}>
-            {fullscreen ? "⤡" : "⛶"}
-          </button>
-          {menu === "keys" && (
-            <div className="anim-menu is-header" onClick={(e) => e.stopPropagation()}>
-              <div className="anim-menu-title">快捷键</div>
-              {KEYS.map(([key, label]) => (
-                <div className="anim-menu-item" key={key}>
-                  <span className="anim-kbd">{key}</span>
-                  {label}
-                </div>
-              ))}
+  return shell(
+    <>
+      {/*
+        顶栏。类名不是自己起的一套，而是**直接复用句子练习页那套**
+        （`DictationPractice` 的 `.cyber-header` + 三层 `.header-top` /
+        `.header-progress` / `.header-meta`，样式在 practice.css 与
+        practice-ui-tuning.css 里）——2026-11 用户要求「视频课练习页顶部导航栏，
+        包括标题栏、右侧按钮区，都要和句子课练习页一致」。
+
+        这样做还白捡了两件事：
+          · 浅色主题的所有覆盖（`.practice-shell[data-theme="light"] .cyber-header`
+            等）自动生效，不用再抄一份；
+          · 左侧「退出」与「课程 > 课节」的字号、间距和文本课永远同源。
+        唯一的局部改动是位置：`.cyber-header` 原本是 `position: fixed`（文本课
+        靠它盖在滚动内容上），这里由 animation-practice.css 改成静态行 ——
+        视频页的外壳本身就是 fixed 的，套一层固定定位只会重复。
+      */}
+      <header className="cyber-header">
+        <div className="header-top">
+          <div className="header-left">
+            <button
+              type="button"
+              className="btn-abort"
+              title="退出练习（可选择回首页 / 课程详情 / 上下课）"
+              onClick={() => setExitOpen(true)}
+            >
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+              >
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                <polyline points="16 17 21 12 16 7" />
+                <line x1="21" y1="12" x2="9" y2="12" />
+              </svg>
+              <span className="btn-abort-text">退出</span>
+            </button>
+            <div className="header-course-info">
+              <span className="course-name">{courseTitle || "视频跟练"}</span>
+              <span className="course-sep">&gt;</span>
+              <span className="unit-name">{lesson.title}</span>
             </div>
-          )}
+          </div>
+
+          <div className="header-right">
+            <span className="anim-header-mode">{VIDEO_MODE_LABELS[mode]}</span>
+            <div className="header-divider" />
+            <div className="header-controls">
+              <button
+                type="button"
+                className="header-icon-btn anim-panel-toggle"
+                title="句子列表"
+                onClick={() => setPanelOpen((v) => !v)}
+              >
+                ☰
+              </button>
+              <button
+                type="button"
+                className="header-icon-btn anim-header-keys"
+                title="快捷键"
+                onClick={() => setMenu((m) => (m === "keys" ? null : "keys"))}
+              >
+                ⌨
+              </button>
+              {/*
+                全屏做成 switch，与文本课同一个组件样式（`role="switch"` +
+                `.header-fingering-switch`）：两处按钮长得一样，用户不用重新学。
+              */}
+              <button
+                type="button"
+                className="header-fingering-switch"
+                role="switch"
+                aria-checked={fullscreen}
+                data-on={fullscreen}
+                aria-label={fullscreen ? "退出全屏" : "进入全屏"}
+                title={fullscreen ? "退出全屏（F）" : "进入全屏（F）"}
+                onClick={toggleFullscreen}
+              >
+                <span className="header-fingering-switch-track" aria-hidden="true">
+                  <span className="header-fingering-switch-thumb" />
+                </span>
+                <span className="header-fingering-switch-label">全屏</span>
+              </button>
+              {/*
+                主题开关（2026-11 用户要求「视频课练习页也有全屏、主题切换按钮，
+                默认深色」）。值存在文本课那个 `practice_theme` 键上 —— 两个练习页
+                共用一份偏好，而不是各存一份。
+              */}
+              <button
+                type="button"
+                className="header-fingering-switch"
+                role="switch"
+                aria-checked={themeStyle === "dark"}
+                data-on={themeStyle === "dark"}
+                aria-label={`练习页主题：${themeStyle === "dark" ? "深色" : "浅色"}`}
+                title={themeStyle === "dark" ? "切换到浅色" : "切换到深色（默认）"}
+                onClick={toggleTheme}
+              >
+                <span className="header-fingering-switch-track" aria-hidden="true">
+                  <span className="header-fingering-switch-thumb" />
+                </span>
+                <span className="header-fingering-switch-label">
+                  {themeStyle === "dark" ? "深色" : "浅色"}
+                </span>
+              </button>
+            </div>
+            {menu === "keys" && (
+              <div className="anim-menu is-header" onClick={(e) => e.stopPropagation()}>
+                <div className="anim-menu-title">快捷键</div>
+                {KEYS.map(([key, label]) => (
+                  <div className="anim-menu-item" key={key}>
+                    <span className="anim-kbd">{key}</span>
+                    {label}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* 第二层：整课进度（视频位置 / 总时长），与文本课的课时进度条同一位置 */}
+        <div className="header-progress">
+          <div className="header-progress-fill" style={{ width: `${progress}%` }} />
+        </div>
+
+        {/* 第三层：进度数字。与文本课同一套 `.header-stats` 结构 ——
+            左「用时」（这里是播放位置 / 总时长），右「第几句 / 共几句」。 */}
+        <div className="header-meta">
+          <div className="header-stats">
+            <span className="mono-text" title="播放位置 / 本集时长">
+              {fmtTime(positionMs)} / {fmtTime(totalMs)}
+            </span>
+            <span className="counter" title="当前句 / 总句数">
+              {index + 1}
+              <span className="counter-separator">/</span>
+              {sentences.length} 句
+            </span>
+          </div>
         </div>
       </header>
 
@@ -1000,9 +1290,13 @@ export function AnimationPractice({
           ref={mainRef}
           onMouseMove={bumpControls}
         >
-          <div className="anim-material" ref={stageRef}>
+          <div
+            className={"anim-material" + (lesson.posterUrl ? " has-poster" : "")}
+            ref={stageRef}
+          >
             {/* 模糊动态背景：句乐部用 canvas 抓当前帧，我们只能用封面图近似。
-                没有封面图时这层是纯黑，视觉上和视频卡融为一体。 */}
+                视频课目前（379 集）**全都没有 poster**，所以这层平时是透明的，
+                画幅留边看到的是 `.anim-material` 的主题底色 —— 不再是黑边。 */}
             <div
               className="anim-ambient"
               style={
@@ -1015,8 +1309,8 @@ export function AnimationPractice({
               className="anim-stage"
               onClick={(e) => {
                 setMenu(null)
-                // 点字幕上的词是在查词，不该同时被当成「播放 / 暂停」手势。
-                if ((e.target as HTMLElement).closest(".anim-caption")) return
+                // 点完成态带/词卡上的词是在查词，不该同时被当成「播放 / 暂停」手势。
+                if ((e.target as HTMLElement).closest(".clickable-word")) return
                 togglePlay()
               }}
             >
@@ -1027,6 +1321,20 @@ export function AnimationPractice({
                 preload="metadata"
                 playsInline
                 onTimeUpdate={handleTimeUpdate}
+                /*
+                  画幅比例跟着**片源**走，而不是写死 16/9：库里既有 16:9 的佩奇，
+                  也有 4:3 的老片源；写死比例就会在另一边上留边（2026-11 用户
+                  反馈的「黑边」）。CSS 用这个变量同时算 max-width / max-height。
+                */
+                onLoadedMetadata={(e) => {
+                  const el = e.currentTarget
+                  if (el.videoWidth > 0 && el.videoHeight > 0) {
+                    mainRef.current?.style.setProperty(
+                      "--anim-video-ratio",
+                      (el.videoWidth / el.videoHeight).toFixed(4),
+                    )
+                  }
+                }}
                 onEnded={() => {
                   setPlaying(false)
                   setPhase("finished")
@@ -1035,62 +1343,14 @@ export function AnimationPractice({
                 onPlay={() => setPlaying(true)}
               />
 
-              {/* 字幕层：五个开关各自独立，点词弹卡。
-                  整层不吃指针事件，只有词本身吃 —— 否则点空白处点不到视频。 */}
-              {current && (revealCaption || (anySub && isShadow)) && (
-                <div className="anim-caption">
-                  {(subs.en || revealCaption) && (
-                    <div className="anim-caption-line anim-caption-en">
-                      {tokens.map((t, i) => {
-                        const word = t.word
-                        // 「显示答案」盖在画面上的是答案本身 —— 这一层不该顺带把
-                        // 音标/词性/释义全摊开，否则一行字幕被注解散成四层，句子反而看不清。
-                        // 跟读模式下这些仍是各自开关控制，照旧。
-                        const plainReveal = revealCaption
-                        const showPhonetic = !plainReveal && subs.phonetic && word?.phonetic
-                        const showPos = !plainReveal && subs.pos && word?.pos
-                        const showDef = !plainReveal && subs.definition && word?.chinese
-                        return (
-                          <span
-                            key={`${current.id}-w${i}`}
-                            className={
-                              "anim-caption-word" +
-                              (solved[i] ? " is-done" : "") +
-                              (i === cursor && phase === "typing" ? " is-current" : "") +
-                              (word && !PUNCT_ONLY.test(t.text) ? " is-clickable clickable-word" : "") +
-                              // 字幕是 flex + gap 排的，标点与左引号要把那个 gap 抵消掉，
-                              // 否则会渲染成「time , a rock」
-                              (NO_SPACE_BEFORE.test(t.text) ? " is-tight-left" : "") +
-                              (NO_SPACE_AFTER.test(t.text) ? " is-tight-right" : "")
-                            }
-                            data-word={word?.english ?? undefined}
-                            onClick={() => {
-                              if (!word || PUNCT_ONLY.test(t.text)) return
-                              pauseForWordCard()
-                            }}
-                          >
-                            {showPhonetic && (
-                              <span className="anim-word-phonetic">
-                                {phoneticText(word!.phonetic)}
-                              </span>
-                            )}
-                            <span className="anim-word-text">{t.text}</span>
-                            {showPos && <span className="anim-word-pos">{word!.pos}</span>}
-                            {showDef && <span className="anim-word-def">{word!.chinese}</span>}
-                          </span>
-                        )
-                      })}
-                    </div>
-                  )}
-                  {subs.zh && (
-                    <div className="anim-caption-line anim-caption-zh">{current.chinese}</div>
-                  )}
-                </div>
-              )}
             </div>
 
-            {/* 中央播放钮：只在「还没开始 / 播放中暂停」时出现。
-                打字阶段不出现 —— 那时画面被按钮盖住会看不清要抄的句子。 */}
+            {/* 中央播放钮：只要处于暂停态就出现（2026-11 用户要求「动画暂停要显示
+                播放图标」）。唯一例外是打字阶段 —— 那时画面被按钮盖住会看不清
+                要抄的句子，而暂停是段尾的自动行为、不是用户点的。
+
+                观看模式暂停后 `phase` 是 idle（见 togglePlay），所以这里能出现；
+                此前暂停会把 phase 写成 typing，于是「暂停了却没有任何图标」。 */}
             {!playing && phase !== "typing" && (
               <button className="anim-bigplay" onClick={togglePlay} aria-label="播放">
                 <span>▶</span>
@@ -1101,49 +1361,9 @@ export function AnimationPractice({
                 这里只留播放器自己的浮层与播放钮。 */}
           </div>
 
-          {/* 观看模式：逐词字幕带（对齐句乐部 watching 的 subtitle-dock）——
-              一个词一列：音标 / 词 / 中文释义 / 词性，整句中文另起一行。
-              和练习区同一位置：画幅下方、进度条上方。 */}
-          {showBand ? (
-            <div className="anim-dock">
-                <div className="anim-dock-words">
-                  {tokens.map((t, i) => {
-                    const word = t.word
-                    const punct = PUNCT_ONLY.test(t.text)
-                    return (
-                      <span
-                        key={`${current?.id}-d${i}`}
-                        className={
-                          "anim-dock-word" +
-                          (punct ? " is-punct" : "") +
-                          (word && !punct ? " clickable-word" : "") +
-                          (i < spokenIndex ? " is-spoken" : i === spokenIndex ? " is-speaking" : "")
-                        }
-                        data-word={word?.english ?? undefined}
-                        onClick={word ? () => pauseForWordCard() : undefined}
-                      >
-                        <span className="anim-dock-ph">
-                          {subs.phonetic && word ? phoneticText(word.phonetic) : ""}
-                        </span>
-                        <span className="anim-dock-en">{t.text}</span>
-                        <span className="anim-dock-gloss">
-                          {subs.definition && word ? word.chinese ?? "" : ""}
-                        </span>
-                        <span className="anim-dock-pos">
-                          {subs.pos && word ? word.pos ?? "" : ""}
-                        </span>
-                      </span>
-                    )
-                  })}
-                </div>
-                <div className="anim-dock-zh">
-                  {subs.zh && <span>{current?.chinese}</span>}
-                  <button className="anim-cbtn anim-cbtn-text" onClick={replaySentence} title="再听一遍">
-                    🔊
-                  </button>
-                </div>
-              </div>
-          ) : (
+          {/* 练习区（中译英 / 听写 / 跟读）。观看模式没有练习区，正文全在下面的
+              完成态带里。 */}
+          {!isWatch && (
             <div className="anim-drill">
               <div className="anim-drill-head">
                 <span className="anim-drill-index">
@@ -1165,18 +1385,26 @@ export function AnimationPractice({
                       className="anim-cbtn anim-cbtn-text"
                       onClick={toggleReveal}
                       aria-pressed={revealed}
-                      title={revealed ? "收起画面上的答案，接着自己敲（↑ 键）" : "把答案盖在画面上（↑ 键）"}
+                      title={revealed ? "收起答案，接着自己敲（↑）" : "显示答案（↑）"}
                     >
                       {revealed ? "隐藏答案" : "显示答案"}
                     </button>
-                    <button className="anim-cbtn anim-cbtn-text" onClick={replaySentence} title="播放声音">
-                      ♪ 播放声音
+                    <button
+                      className="anim-cbtn anim-cbtn-text"
+                      onClick={replaySentence}
+                      title="从本句开头重播（⌘P）"
+                    >
+                      再听一遍
                     </button>
                   </>
                 ) : (
                   <>
-                    <button className="anim-cbtn anim-cbtn-text" onClick={replaySentence} title="重听本句（R）">
-                      ↻ 重听
+                    <button
+                      className="anim-cbtn anim-cbtn-text"
+                      onClick={replaySentence}
+                      title="从本句开头重播（⌘P）"
+                    >
+                      再听一遍
                     </button>
                     <button
                       className="anim-cbtn anim-cbtn-text"
@@ -1206,155 +1434,179 @@ export function AnimationPractice({
                       <span className="anim-start-sub">按空格键 / 回车键开始游戏</span>
                     </button>
                   </div>
-                ) : phase === "typing" || phase === "finished" ? (
+                ) : (
                   <>
                     {/* 中译英给中文提示；听写一个字都不给 */}
                     {mode === "c2e" && <div className="anim-drill-prompt">{current?.chinese}</div>}
-                    <div className="anim-drill-slots">
-                      {tokens.map((t, i) =>
-                        t.typeable ? (
-                          <span
-                            className={
-                              "anim-slot" +
-                              (solved[i] ? " is-solved" : "") +
-                              (i === cursor && !solved[i] ? " is-active" : "")
-                            }
-                            key={`${current?.id}-in${i}`}
-                            style={{ minWidth: wordWidth(t.text) }}
-                            onClick={() => {
-                              if (!solved[i]) {
-                                setCursor(i)
-                                setCaretAt((drafts[i] ?? "").length)
+                    {/*
+                      输入区**直接用练习页那一套组件标记**（2026-11 用户要求
+                      「中译英/听写也要复用句子练习页的组件」）：
+                        `.input-container`（换行栅格）
+                        `.word-input-wrapper`（每词一格）
+                        `input.word-input`（真·输入框，逐词判题）
+                        `.slot-punct`（不参与判题的标点）
+                      这些类都在 practice.css 里，本页已经 import，所以字号、边框、
+                      聚焦光晕、正确/错误态与文本课**同一份**，不再自己造 `.anim-slot`。
+                    */}
+                    <div className="input-container anim-drill-slots">
+                      {tokens.map((t, i) => {
+                        if (!t.typeable) return null
+                        const hint = punctHints[i]
+                        return (
+                          <div className="word-input-wrapper" key={`${current?.id}-in${i}`}>
+                            {/* 标点与练习页同构：绝对定位贴在输入框左右，不占格子 */}
+                            {hint?.prefix ? (
+                              <span className="slot-punct slot-punct-prefix" aria-hidden="true">
+                                {hint.prefix}
+                              </span>
+                            ) : null}
+                            <input
+                              ref={(el) => {
+                                slotRefs.current[i] = el
+                              }}
+                              className={
+                                "word-input" +
+                                (solved[i] ? " correct" : "") +
+                                (i === cursor && !solved[i] ? " typing" : "")
                               }
-                              // 词槽现在盖在 input 上面，点它会先让 input 失焦；
-                              // 已解决的词也把焦点按回去，否则点一下屏幕就敲不进字了。
-                              typeRef.current?.focus()
-                            }}
-                          >
-                            {/* 活动词里自己画光标：整句只有一个透明 input，原生光标
-                                看不见，←/→ 挪了位置屏幕上也没反应。 */}
-                            {i === cursor && !solved[i] ? (
-                              <>
-                                {(drafts[i] ?? "").slice(0, caretAt)}
-                                <span className={"anim-caret" + (inputFocused ? " is-on" : "")} />
-                                {(drafts[i] ?? "").slice(caretAt)}
-                              </>
-                            ) : (
-                              (drafts[i] ?? "")
-                            )}
-                          </span>
-                        ) : (
-                          // 标点不要求输入，但要在句子里占位 —— 否则「敲出来的句子」
-                          // 和「屏幕上的句子」形对不上，用户会以为自己漏打了。
-                          <span className="slot-punct" key={`${current?.id}-p${i}`}>
-                            {t.text}
-                          </span>
-                        ),
-                      )}
-                      {/* 整句就这一个输入框，肉眼看不见但一直聚焦；手机上不会
-                          因为「每跳一格换一个 input」而反复弹键盘把画面顶走。
-                          value 必须跟着 cursor 走 —— 否则切到下一个词时 DOM 里
-                          还留着上一个词的字母，新词开头顶着残字，永远判不对。 */}
-                      <input
-                        ref={typeRef}
-                        className="anim-type-input"
-                        value={drafts[cursor] ?? ""}
-                        autoComplete="off"
-                        autoCapitalize="off"
-                        autoCorrect="off"
-                        spellCheck={false}
-                        aria-label="输入单词"
-                        onChange={(e) => {
-                          // cursor 停在已解决的词上时把输入落到下一个未解决的词，
-                          // 而不是静默丢弃（原来直接 return，手感就是「打不进去」）。
-                          const at = solved[cursor]
-                            ? tokens.findIndex((x, j) => x.typeable && !solved[j])
-                            : cursor
-                          if (at < 0) return
-                          if (at !== cursor) setCursor(at)
-                          const next = [...drafts]
-                          next[at] = e.target.value
-                          setDrafts(next)
-                          setCaretAt(e.target.selectionStart ?? e.target.value.length)
-                        }}
-                        onFocus={() => setInputFocused(true)}
-                        onBlur={() => setInputFocused(false)}
-                        onSelect={(e) => setCaretAt(e.currentTarget.selectionStart ?? 0)}
-                        onKeyUp={(e) => setCaretAt(e.currentTarget.selectionStart ?? 0)}
-                        onKeyDown={handleTypeKeyDown}
-                      />
+                              style={{
+                                // 与练习页同一个公式：打字超出原词长时按内容放宽，
+                                // 删回原词长时收回基准宽。
+                                width: `${dynamicInputWidth(drafts[i] ?? "", baseWidths[i] ?? 100, t.text)}px`,
+                              }}
+                              value={drafts[i] ?? ""}
+                              autoComplete="off"
+                              autoCapitalize="off"
+                              autoCorrect="off"
+                              spellCheck={false}
+                              lang="en"
+                              enterKeyHint="done"
+                              aria-label={`第 ${i + 1} 个词`}
+                              onChange={(e) => handleSlotChange(i, e.target.value)}
+                              onKeyDown={(e) => handleSlotKeyDown(e, i)}
+                              onFocus={(e) => {
+                                setCursor(i)
+                                setSlotFocus(i)
+                                focusedSlotElRef.current = e.currentTarget
+                              }}
+                              onBlur={() => {
+                                setSlotFocus(null)
+                                focusedSlotElRef.current = null
+                              }}
+                            />
+                            {hint?.suffix ? (
+                              <span className="slot-punct slot-punct-suffix" aria-hidden="true">
+                                {hint.suffix}
+                              </span>
+                            ) : null}
+                          </div>
+                        )
+                      })}
                     </div>
+                    {/*
+                      输入格**不随播放隐藏**（2026-11 用户要求加「再听一遍」快捷键时暴露的）：
+                      原先 phase 一进 playing 就把输入区换成一句提示，于是按 ⌘P 重听时
+                      正在敲的那一格会整个被卸载 —— 焦点丢失、光标也没了。
+                      句子练习页的听写是「音频在放、格子一直在」，这里对齐它：
+                      播放中只多一行提示，格子与草稿都留着，可以边听边敲。
+                    */}
+                    {phase === "playing" && (
+                      <div className="anim-drill-hint">
+                        正在播放这一句…播完就停，可以边听边敲
+                      </div>
+                    )}
                     {phase === "finished" && (
                       <div className="anim-drill-hint">
                         全课练完了 🎉 可以点右栏任意一句重练那一句。
                       </div>
                     )}
                   </>
-                ) : (
-                  <div className="anim-drill-hint">
-                    {phase === "playing"
-                      ? "正在播放这一句…播完就停，然后把它敲出来"
-                      : "按空格开始播放；也可以点右栏任意一句直接跳过去"}
-                  </div>
                 )
               ) : (
-                /* 跟读：原文摆出来跟着念，念完出分 */
+                /*
+                  跟读 = **直接复用句子练习页的口语模式组件**（2026-11 用户要求）。
+                  `SpeakingPractice` 是听写页 `mode === "speaking"` 时挂的那个组件：
+                  句子逐词音标、按住说话、频谱、有道评测、分数卡、次数限制全在里面，
+                  视频课这边只需要把「当前句」和「读完怎么走」两张回调接上。
+                  之前这套是自己写的（MediaRecorder + 一个紫圆麦克风），
+                  和练习页的口语模式是两套 UI、两套错误文案 —— 已删除。
+                */
                 <div className="anim-drill-shadow">
-                  <div className="anim-drill-prompt">{current?.english}</div>
-                  {current?.chinese && <div className="anim-drill-sub">{current.chinese}</div>}
-                  <div className="anim-shadow-actions">
-                    {/* 句乐部是「按住说话」，不是点一下开始、再点一下结束 —— 按住
-                        的手感更接近对讲机，也让「什么时候在录」这件事没有歧义。 */}
-                    <button
-                      type="button"
-                      className={"anim-mic" + (recState === "recording" ? " is-rec" : "")}
-                      onPointerDown={() => {
-                        if (recState === "idle") void toggleRecord()
-                      }}
-                      onPointerUp={() => {
-                        if (recState === "recording") void toggleRecord()
-                      }}
-                      onPointerLeave={() => {
-                        if (recState === "recording") void toggleRecord()
-                      }}
-                      disabled={recState === "working"}
-                    >
-                      <span className="anim-mic-icon" aria-hidden>
-                        🎙
-                      </span>
-                    </button>
-                    <div className="anim-mic-label">
-                      {recState === "recording"
-                        ? "松开结束"
-                        : recState === "working"
-                          ? "评分中…"
-                          : "按住说话 · Space"}
-                    </div>
-                    {shadowResult && (
-                      <span
-                        className={
-                          "anim-shadow-score" +
-                          (shadowResult.score < 0
-                            ? " is-error"
-                            : shadowResult.score >= 80
-                              ? " is-good"
-                              : " is-mid")
-                        }
-                      >
-                        {shadowResult.score >= 0 ? `${shadowResult.score} 分` : "未评分"}
-                        {shadowResult.comment ? ` · ${shadowResult.comment}` : ""}
-                      </span>
-                    )}
-                  </div>
+                  <SpeakingPractice
+                    text={current?.english ?? ""}
+                    translation={current?.chinese ?? ""}
+                    sentenceId={current?.id ?? ""}
+                    sentenceWords={current?.words}
+                    showPhonetics={subs.phonetic}
+                    onResult={(score) => {
+                      // 阈值口径与练习页一致：≥70 记「这句完成」，<70 只是评了分、不记完成
+                      if (score >= 70) setDone((prev) => new Set(prev).add(index))
+                    }}
+                    onAdvance={() => {
+                      if (index < sentences.length - 1) seekToSentence(index + 1, true)
+                      else setPhase("finished")
+                    }}
+                  />
                   <div className="anim-drill-hint">
                     {phase === "shadowing"
-                      ? "这一句播完了，跟着读一遍试试"
+                      ? "这一句播完了，按住说话跟着读一遍"
                       : phase === "playing"
                         ? "正在播放这一句…播完就可以跟读"
                         : "按空格播放这一句，播完就可以跟读"}
                   </div>
                 </div>
               )}
+            </div>
+          )}
+
+          {/*
+            完成态带（2026-11 用户要求：观看模式的句子、其它模式的「看答案」都要
+            **复用句子练习页的完成态**）。
+
+            直接挂 `AnnotatedSentence` —— 就是听写页回顾屏那个组件：音标在词上方、
+            词块按词性着色、中文释义浮在词上、可点词查义（.clickable-word 由全局
+            WordDetailCard 接管）。所以这里只管排布，不再自己拼一套逐词字幕带。
+
+            两处刻意的差异：
+              · `--dictation-review-font-scale` 调小（见 CSS）：那套字号是按整屏
+                回顾屏写的，塞进画幅下面的带子里会顶掉视频；
+              · 附加的 `is-no-*` 类只负责按「字幕」菜单隐藏对应层（音标/词性/释义），
+                不动组件本身 —— 文本课那边这些是全局偏好，而这里是看片时的临时开关。
+          */}
+          {showBand && current && (
+            <div
+              className={
+                "anim-band" +
+                (subs.phonetic ? "" : " is-no-phonetic") +
+                (subs.pos ? "" : " is-no-pos") +
+                (subs.definition ? "" : " is-no-def")
+              }
+            >
+              {subs.en && (
+                // 点带子里的词要弹词卡（`.clickable-word` 由全局 WordDetailCard 接管），
+                // 顺手把视频停下 —— 不然卡片刚打开，画面还在往下滚。
+                <div
+                  className="anim-band-sentence"
+                  onClick={(e) => {
+                    if ((e.target as HTMLElement).closest(".clickable-word")) pauseForWordCard()
+                  }}
+                >
+                  <AnnotatedSentence sentence={annotatedSentence} />
+                </div>
+              )}
+              <div className="anim-band-foot">
+                <span className="anim-band-zh">{subs.zh ? current.chinese : ""}</span>
+                {/* 「再听一遍」用文字而不是喇叭图标（2026-11 用户指定）：播放控制
+                    里已经有一个 🔊，同一个动作出现两个图标，哪个是「重听」全靠猜。 */}
+                <button
+                  type="button"
+                  className="anim-cbtn anim-cbtn-text anim-band-replay"
+                  onClick={replaySentence}
+                  title="从本句开头重播（⌘P）"
+                >
+                  再听一遍
+                </button>
+              </div>
             </div>
           )}
 
@@ -1470,9 +1722,10 @@ export function AnimationPractice({
                 <div className="anim-hints">
                   <kbd className="anim-kbd">Enter</kbd>
                   <span className="anim-hint-label">提交</span>
-                  <kbd className="anim-kbd">⌃</kbd>
-                  <kbd className="anim-kbd">;</kbd>
+                  <kbd className="anim-kbd">↑</kbd>
                   <span className="anim-hint-label">显示答案</span>
+                  <kbd className="anim-kbd">⌘P</kbd>
+                  <span className="anim-hint-label">再听一遍</span>
                 </div>
               )}
 
@@ -1497,7 +1750,9 @@ export function AnimationPractice({
                 </button>
                 <button
                   className="anim-cbtn"
-                  aria-pressed={anySub}
+                  aria-pressed={
+                    subs.en || subs.zh || subs.phonetic || subs.pos || subs.definition
+                  }
                   onClick={() => setMenu((m) => (m === "subs" ? null : "subs"))}
                   title="字幕"
                 >
@@ -1633,22 +1888,16 @@ export function AnimationPractice({
                 >
                   <span className="anim-row-time">{fmtTime(s.startMs ?? 0)}</span>
                   <div className="anim-row-body">
+                    {/*
+                      右栏的单词**不做成查词入口**（2026-11 用户要求）。
+                      这一栏的职责是「跳句」：整行是一个按钮，点哪儿都该跳过去。
+                      之前每个词还挂着 `.clickable-word`，点词会弹词卡、同时要
+                      `stopPropagation` 才不误触跳句 —— 结果整行一半面积点下去没反应。
+                      查词的入口留在完成态带和画面上（那里才是精读的地方）。
+                    */}
                     <p className="anim-row-en">
                       {parts.map((t, k) => (
-                        <span
-                          key={`${s.id}-${k}`}
-                          className={t.word ? "anim-word clickable-word" : undefined}
-                          data-word={t.word?.english ?? undefined}
-                          onClick={
-                            t.word
-                              ? (e) => {
-                                  // 点词只查词，不能顺手把播放跳到这一句（行本身可点）
-                                  e.stopPropagation()
-                                  pauseForWordCard()
-                                }
-                              : undefined
-                          }
-                        >
+                        <span key={`${s.id}-${k}`}>
                           {t.text}
                           {needsSpace(t.text, parts[k + 1]?.text) ? " " : ""}
                         </span>
@@ -1663,9 +1912,44 @@ export function AnimationPractice({
         </aside>
       </div>
 
-      {/* 点字幕 / 词带 / 右栏句子里的任意单词，弹的就是练习页那张词卡：
+      {/* 点画面字幕 / 完成态带里的任意单词，弹的就是练习页那张词卡：
           它自己挂在 .practice-shell 上、自己监听 .clickable-word 的点击，这里只把它渲染出来。 */}
       <WordDetailCard sentenceId={current?.id} words={contextWords} />
-    </div>
+
+      {/*
+        软键盘上的「✓ 确认」：与句子练习页的 `.soft-kb-confirm` 同款。
+        只在「触屏 + 有聚焦格 + 正在敲门」时出现，点它等价于按 Enter / 点「提交」。
+        `onPointerDown` 里 preventDefault 是为了不抢走输入框焦点 —— 否则键盘先收起、
+        按钮跟着移位，点空。
+      */}
+      {shouldShowSoftKbConfirm({
+        touchPrimary: softKb.touch,
+        hasFocusedSlot: slotFocus !== null,
+        // 不限于「已停下的 typing 阶段」：播放中输入格也还在（可以边听边敲），
+        // 这时同样需要一颗提交按钮 —— 键盘盖住练习区的时候，顶部那排点得到才怪。
+        acceptingInput: typingMode && phase !== "idle",
+      }) ? (
+        <button
+          type="button"
+          className="anim-soft-confirm"
+          aria-label="提交"
+          style={{ top: softKb.top }}
+          onPointerDown={(e) => e.preventDefault()}
+          onClick={() => submitAnswer()}
+        >
+          ✓ 提交
+        </button>
+      ) : null}
+
+      {/* 退出确认弹窗：与句子练习页同一个组件、同一套去处 */}
+      <ExitPracticeModal
+        open={exitOpen}
+        onClose={() => setExitOpen(false)}
+        courseId={courseId}
+        lessonId={lessonId}
+        kind="video"
+        mode={mode}
+      />
+    </>,
   )
 }

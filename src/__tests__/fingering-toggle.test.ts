@@ -31,8 +31,10 @@ describe("学习/听写指法键盘接线", () => {
   const source = read("src/components/home/learn/DictationPractice.tsx")
 
   it("听写挂内嵌键盘；学习模式恢复为原指法练习（可关键盘）", () => {
-    // 听写：输入框下方挂 FingeringGuide（只搬键盘，不搬打字行）
-    expect(source).toContain("<FingeringGuide")
+    // 听写：输入框下方挂 PracticeKeyboard（2026-11 起；它最早是 FingeringGuide
+    // 的副本，用户随后拍板把默认外观换成它。FingeringGuide 组件与 `.fg-*`
+    // 样式仍原样保留，只是练习页不再渲染）
+    expect(source).toContain("<PracticeKeyboard")
     // 学习：2026-10-23 用户决定恢复原「指法练习」界面，并改名为学习模式
     expect(source).toContain("<FingeringPractice")
     expect(source).toContain("handleFingeringResult")
@@ -113,7 +115,7 @@ describe("键盘只在输入态显示", () => {
     const practice = read("src/components/home/learn/DictationPractice.tsx")
     const mainStart = practice.indexOf("<main")
     const mainEnd = practice.indexOf("</main>")
-    const guide = practice.indexOf("<FingeringGuide")
+    const guide = practice.indexOf("<PracticeKeyboard")
     const footerStart = practice.indexOf('<footer className="cyber-footer">')
     expect(mainStart).toBeGreaterThan(-1)
     expect(mainEnd).toBeGreaterThan(mainStart)
@@ -123,7 +125,7 @@ describe("键盘只在输入态显示", () => {
     if (footerStart > -1) {
       const footerEnd = practice.indexOf("</footer>", footerStart)
       const inFooter = practice.slice(footerStart, footerEnd)
-      expect(inFooter).not.toContain("<FingeringGuide")
+      expect(inFooter).not.toContain("<PracticeKeyboard")
     }
   })
 })

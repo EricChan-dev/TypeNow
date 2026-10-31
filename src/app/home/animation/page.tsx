@@ -48,6 +48,9 @@ export default async function AnimationIndexPage() {
       description: courses.description,
       coverUrl: courses.coverUrl,
       subCategoryKey: courses.subCategoryKey,
+      // 练习人数：货架卡片上展示。视频课的真实人数还是 0/个位数（2026-11 才上线），
+      // 线上这份是按剧集热度刷的种子数据，见 scripts/seed-video-learner-counts.ts。
+      learnerCount: courses.learnerCount,
       lessonCount: sql<number>`count(${lessons.id})`.as("lesson_count"),
       // 总时长用 sum：没有时长的课时（未导入视频）会贡献 0，不影响其它集
       totalDurationMs: sql<number>`coalesce(sum(${lessons.durationMs}), 0)`.as("total_duration"),
@@ -67,6 +70,7 @@ export default async function AnimationIndexPage() {
     categoryKey: videoCategoryOf(r.subCategoryKey),
     lessonCount: Number(r.lessonCount) || 0,
     totalDurationMs: Number(r.totalDurationMs) || 0,
+    learnerCount: Number(r.learnerCount) || 0,
   }))
 
   const counts: Record<string, number> = {}

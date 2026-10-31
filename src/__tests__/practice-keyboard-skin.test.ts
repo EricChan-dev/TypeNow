@@ -1,0 +1,119 @@
+import { describe, it, expect } from "vitest"
+import {
+  DEFAULT_PKB_SKIN,
+  PKB_SKIN_LIST,
+  RETIRED_PKB_SKINS,
+  isPkbSkin,
+  normalizePkbSkin,
+  pkbSkinMeta,
+} from "@/lib/practice-keyboard-skin"
+
+/**
+ * 键盘皮肤偏好。
+ *
+ * 这组用例守两条产品约束：
+ *   1. **默认是磨砂玻璃**（2026-11 用户拍板：经典键盘换成磨砂玻璃）。改默认值
+ *      等于让所有没选过皮肤的用户下次进练习页看到另一块键盘，所以必须被测试锁住。
+ *   2. **下架的皮肤不许漏到 CSS**。第一版的 `classic / neon / keycap / paper /
+ *      line` 已经从清单里删掉，但老用户的 localStorage 里还留着这些值 ——
+ *      直接交给 `data-skin` 会匹配不到任何规则，用户看到的是一块裸键盘。
+ */
+describe("键盘皮肤默认值", () => {
+  it("默认是 frost（磨砂玻璃）", () => {
+    expect(DEFAULT_PKB_SKIN).toBe("frost")
+  })
+
+  it("默认皮肤排在选项第一位", () => {
+    expect(PKB_SKIN_LIST[0].id).toBe(DEFAULT_PKB_SKIN)
+  })
+
+  it("用户挑出来的馒头与糖果都在清单里", () => {
+    expect(PKB_SKIN_LIST.some((s) => s.id === "mantou")).toBe(true)
+    expect(PKB_SKIN_LIST.some((s) => s.id === "candy")).toBe(true)
+  })
+
+  it("两批被下掉的皮肤都不再出现在清单里", () => {
+    // 第一批：原键盘 + 首轮实验
+    for (const retired of ["classic", "neon", "keycap", "paper", "line"]) {
+      expect(PKB_SKIN_LIST.some((s) => s.id === (retired as string))).toBe(false)
+    }
+    // 第二批：2026-11 第二轮实验里没被留下的那几套
+    for (const retired of ["rainbow", "jelly", "holo", "macaron", "sakura"]) {
+      expect(PKB_SKIN_LIST.some((s) => s.id === (retired as string))).toBe(false)
+    }
+  })
+
+  it("清单顺序固定（默认在最前，其后是分区色、键膜，最后两套造型款）", () => {
+    expect(PKB_SKIN_LIST.map((s) => s.id)).toEqual([
+      "frost",
+      "zones",
+      "zones-soft",
+      "zones-glow",
+      "keymap",
+      "keymap-cream",
+      "keymap-night",
+      "mantou",
+      "candy",
+    ])
+  })
+
+  it("选项 id 唯一", () => {
+    const ids = PKB_SKIN_LIST.map((s) => s.id)
+    expect(new Set(ids).size).toBe(ids.length)
+  })
+
+  it("每个选项都有非空的中文名与说明（设置项与预览页共用）", () => {
+    for (const skin of PKB_SKIN_LIST) {
+      expect(skin.label.trim().length).toBeGreaterThan(0)
+      expect(skin.hint.trim().length).toBeGreaterThan(0)
+    }
+  })
+})
+
+describe("normalizePkbSkin", () => {
+  it("合法值原样返回", () => {
+    for (const skin of PKB_SKIN_LIST) {
+      expect(normalizePkbSkin(skin.id)).toBe(skin.id)
+    }
+  })
+
+  it("未设置（null）回落到默认值", () => {
+    expect(normalizePkbSkin(null)).toBe("frost")
+    expect(normalizePkbSkin(undefined)).toBe("frost")
+  })
+
+  it("已下架的皮肤迁移到默认值（老用户不会看到裸键盘）", () => {
+    for (const retired of Object.keys(RETIRED_PKB_SKINS)) {
+      expect(normalizePkbSkin(retired)).toBe("frost")
+      expect(isPkbSkin(retired)).toBe(false)
+    }
+    // 两轮下架的 id 都在迁移表里，漏一个就是一块裸键盘
+    for (const retired of [
+      "classic", "neon", "keycap", "paper", "line",
+      "rainbow", "jelly", "holo", "macaron", "sakura",
+    ]) {
+      expect(RETIRED_PKB_SKINS[retired]).toBe("frost")
+    }
+  })
+
+  it("脏数据回落到默认值", () => {
+    expect(normalizePkbSkin("")).toBe("frost")
+    expect(normalizePkbSkin("removed-skin")).toBe("frost")
+    expect(normalizePkbSkin("FROST")).toBe("frost")
+    expect(normalizePkbSkin(" frost ")).toBe("frost")
+  })
+
+  it("isPkbSkin 与 normalize 口径一致", () => {
+    expect(isPkbSkin("mantou")).toBe(true)
+    expect(isPkbSkin("nope")).toBe(false)
+    expect(isPkbSkin(null)).toBe(false)
+    expect(isPkbSkin(42)).toBe(false)
+  })
+})
+
+describe("pkbSkinMeta", () => {
+  it("能取到对应元信息", () => {
+    expect(pkbSkinMeta("mantou").label).toBe("馒头键盘")
+    expect(pkbSkinMeta("frost").id).toBe("frost")
+  })
+})

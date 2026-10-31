@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react"
 import Link from "next/link"
-import { Search, CircleX, Clapperboard, Sparkles, SearchX } from "lucide-react"
+import { Search, CircleX, Clapperboard, Sparkles, SearchX, Users } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { VIDEO_CATEGORIES, videoCategoryLabel } from "@/lib/video-categories"
 
@@ -17,12 +17,21 @@ export interface AnimationCourseCard {
   lessonCount: number
   /** 总时长（毫秒），0 表示课时都没填时长 */
   totalDurationMs: number
+  /** 练习人数（`courses.learner_count`） */
+  learnerCount: number
 }
 
 interface AnimationCatalogProps {
   courses: AnimationCourseCard[]
   /** 各分类的课程数（含 other），由服务端算好 */
   counts: Record<string, number>
+}
+
+/** 与课程广场 `CourseCard` 的 `formatLearnerCount` 同口径（1.2k / 1.3万）。 */
+function formatLearnerCount(n: number): string {
+  if (n >= 10000) return `${(n / 10000).toFixed(1)}万`
+  if (n >= 1000) return `${(n / 1000).toFixed(1)}k`
+  return String(n)
 }
 
 function formatDuration(ms: number): string {
@@ -79,7 +88,7 @@ export function AnimationCatalog({ courses, counts }: AnimationCatalogProps) {
   ].filter((t) => t.key === "all" || t.count > 0)
 
   return (
-    <div className="store-market-page">
+    <div className="store-market-page anim-catalog">
       <div className="maxWidth">
         {/* ── Hero：标题 + 副标题 + 搜索框（.market-hero-section）── */}
         <div className="market-hero-section">
@@ -209,7 +218,14 @@ export function AnimationCatalog({ courses, counts }: AnimationCatalogProps) {
                   <div className="market-card-info">
                     <h6 title={c.title}>{c.title}</h6>
                     <div className="market-card-footer">
+                      {/*
+                        练习人数放第一位：它是「这门课值不值得点」最直接的信号，
+                        集数/时长是内容量。两个都用 `·` 分隔，与课程广场同一套排版。
+                      */}
                       <span className="count">
+                        <Users size={12} />
+                        {formatLearnerCount(c.learnerCount)} 人练过
+                        <span className="mx-0.5">·</span>
                         <Clapperboard size={12} />
                         {c.lessonCount} 集
                         {formatDuration(c.totalDurationMs) ? (

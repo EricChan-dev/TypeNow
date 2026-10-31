@@ -1511,3 +1511,58 @@
     color: #0b7a45;
     box-shadow: inset 0 0 0 1px rgba(0, 168, 92, 0.45);
 }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   答案浮层（「显示答案」）字号减半 —— 2026-11 用户要求
+   ──────────────────────────────────────────────────────────────────────────
+   浮层里那句英文原来按复习屏的规格排（`.word-text` 2.18rem ≈ 35px），
+   在 1440 宽的屏上正好铺满一整行、压住底下的键盘图，用户的原话是「字体太大了，
+   缩小为二分之一」。
+
+   只缩**正文**：词块、音标、词性、中文都是注释层，跟着减半会掉到 6–7px
+   不可读，所以它们按 0.8 左右收一档（视觉层级不变，字仍然认得出）。
+   行距/内距也一并收：原值是按 35px 的词算的，词变小之后
+   76px 的行间距会留下一条空带。
+
+   选择器放在这里而不是 practice.css：那份是抽取生成物，不能手改；
+   同特异性下本文件后加载，带 `.answer-reveal-panel` 的这三段特异性更高。
+   ══════════════════════════════════════════════════════════════════════════ */
+
+.practice-shell .answer-reveal-panel .word-text,
+.practice-shell .answer-reveal-panel .sentence-plain {
+    /* 2.18rem × 0.5 ≈ 1.09rem（35px → 17px） */
+    font-size: calc(2.18rem * var(--dictation-review-font-scale, 1) * 0.5);
+}
+
+.practice-shell .answer-reveal-panel .word-text {
+    padding: 0 2px 4px;
+    margin-bottom: 2px;
+}
+
+.practice-shell .answer-reveal-panel .word-phonetic {
+    font-size: calc(0.78rem * var(--dictation-review-font-scale, 1) * 0.78);
+}
+
+.practice-shell .answer-reveal-panel .word-translation {
+    font-size: calc(0.82rem * var(--dictation-review-font-scale, 1) * 0.78);
+}
+
+.practice-shell .answer-reveal-panel .word-pos-label {
+    font-size: calc(0.66rem * var(--dictation-review-font-scale, 1) * 0.85);
+}
+
+/* 行距/内距：按缩小后的词高重排。padding-top 要给中文 chip 留出悬停位。 */
+.practice-shell .answer-reveal-panel .sentence-line {
+    gap: 40px 14px;
+    padding-top: 28px;
+    padding-bottom: 6px;
+    margin-bottom: 6px;
+}
+
+.practice-shell .answer-reveal-panel .word-chip {
+    padding: 3px 9px;
+}
+
+.practice-shell .answer-reveal-panel .word-unit {
+    gap: 1px;
+}

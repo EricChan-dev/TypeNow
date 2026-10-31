@@ -16,11 +16,20 @@ import "../mode-switcher.css"
 // 指法练习（打字教练）的样式同理单独一份：手写族，不是抽取产物
 // （practice.css 是生成物不能手改），选择器收敛在 `.practice-shell` 下。
 import "../fingering-practice.css"
+// 新版（多风格）键盘的样式：`.pk-*` 一族，与上面的 `.fg-*` 零共享。
+//
+// 只有用户在「更多设置 → 键盘风格」里选了 classic 之外的值时才会渲染出来，
+// 但 CSS 是按路由整体下发的静态资源，所以这里无条件引入（gzip 后约 2KB）。
+// 不引的后果是「选了皮肤却渲染成一块没有样式的裸键盘」—— 那种故障只在切换
+// 风格之后才出现，很难在开发时被撞见。
+import "../practice-keyboard.css"
 // 练习页 UI 微调覆盖层（三层顶栏 / 常显快捷键底栏 / 标题渐变色），手写族：
 // 选择器同特异性，**必须排在 practice.css 之后**，后加载者才生效。
 import "../practice-ui-tuning.css"
 // 过渡页样式（手写族）：文本课与视频跟练共用同一个加载组件。
 import "../practice-loading.css"
+// 练习页「退出」弹窗（两个练习页共用，手写族）
+import "../exit-practice-modal.css"
 
 export default async function LearnPage({
   params,

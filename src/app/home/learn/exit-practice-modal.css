@@ -1,0 +1,186 @@
+/* 练习页「退出」弹窗（ExitPracticeModal.tsx）的手写样式。
+ *
+ * 手写而不是塞进 practice.css：那份是 scripts/extract-practice-css.py 的生成物，
+ * 不能手改。选择器收敛在 `.xpm-` 前缀下，只由句子课与视频课两个练习页引入。
+ *
+ * 配色走局部变量，**跟着练习页自己的 `data-theme` 走**：
+ *   · 两个练习页默认都是深色，`[data-theme="light"]` 才切浅色；
+ *   · 弹窗被传送到 `.practice-shell` 里（不是 body），所以这两套覆盖都能命中。
+ * 若将来有页面把弹窗挂到 body，会退回这里的深色默认值 —— 不会变成透明块。
+ */
+
+.xpm-overlay {
+  --xpm-bg: #171a22;
+  --xpm-ink: #e8ecf4;
+  --xpm-muted: #8b95a3;
+  --xpm-line: rgba(255, 255, 255, 0.1);
+  --xpm-row: rgba(255, 255, 255, 0.045);
+  --xpm-row-hover: rgba(255, 255, 255, 0.08);
+  --xpm-accent: #4b87ff;
+
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(4, 6, 10, 0.62);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  animation: xpm-fade 0.14s ease;
+}
+
+.practice-shell[data-theme="light"] .xpm-overlay {
+  --xpm-bg: #ffffff;
+  --xpm-ink: #0f172a;
+  --xpm-muted: #64748b;
+  --xpm-line: #e2e8f0;
+  --xpm-row: #f8fafc;
+  --xpm-row-hover: #eef2f9;
+  --xpm-accent: #2c5af4;
+  background: rgba(15, 23, 42, 0.42);
+}
+
+@keyframes xpm-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.xpm-dialog {
+  width: min(430px, 100%);
+  padding: 16px 16px 12px;
+  border: 1px solid var(--xpm-line);
+  border-radius: 16px;
+  background: var(--xpm-bg);
+  color: var(--xpm-ink);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45);
+  animation: xpm-pop 0.18s cubic-bezier(0.22, 1.2, 0.4, 1);
+}
+
+@keyframes xpm-pop {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.xpm-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 2px 12px;
+}
+
+.xpm-title {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.xpm-close {
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--xpm-row);
+  color: var(--xpm-muted);
+  font-size: 12px;
+  cursor: pointer;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.xpm-close:hover {
+  color: var(--xpm-ink);
+  background: var(--xpm-row-hover);
+}
+
+.xpm-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.xpm-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: var(--xpm-row);
+  color: var(--xpm-ink);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+}
+
+.xpm-item:hover:not(:disabled) {
+  background: var(--xpm-row-hover);
+  border-color: color-mix(in srgb, var(--xpm-accent) 45%, transparent);
+  transform: translateY(-1px);
+}
+
+.xpm-item:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+
+.xpm-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--xpm-accent) 16%, transparent);
+  color: var(--xpm-accent);
+}
+
+.xpm-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.xpm-main b {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.xpm-sub {
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--xpm-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.xpm-foot {
+  margin: 10px 2px 0;
+  font-size: 11px;
+  color: var(--xpm-muted);
+  text-align: center;
+}
+
+@media (max-width: 480px) {
+  .xpm-overlay {
+    padding: 16px;
+  }
+
+  .xpm-dialog {
+    padding: 14px 14px 10px;
+  }
+}
