@@ -1506,6 +1506,27 @@ export function AnimationPractice({
                       (el.videoWidth / el.videoHeight).toFixed(4),
                     )
                   }
+                  /*
+                    首帧：`preload="metadata"` 下浏览器只拿到时长/尺寸，**不解码画面**，
+                    所以新用户第一次进来是一块黑屏（2026-11 用户反馈）。
+                    往后挪一点触发一次 seek，浏览器会解码并画出那一帧。
+
+                    为什么是 1s 而不是 0.04s：实测这批剧集前 0.5s 是黑场淡入
+                    （0.04 / 0.3 秒取到的画面仍然是黑的，1s 才是片头标题卡）。
+                    取 1s 得到的才是用户认知里的「封面帧」；代价是首次播放从 1s 起，
+                    对 5 分钟的剧集可以忽略。
+
+                    不自动播放；有断点续看存档时，下面那个 effect 会再 seek 到存档位置，
+                    这次封面 seek 就被覆盖掉。
+                  */
+                  if (el.currentTime < 0.01) {
+                    try {
+                      const cover = Math.min(1, Math.max(0, (el.duration || 2) - 0.1))
+                      el.currentTime = cover
+                    } catch {
+                      /* 某些 WebView 在 metadata 阶段拒绝 seek，黑屏就黑屏，不抛 */
+                    }
+                  }
                 }}
                 onEnded={() => {
                   setPlaying(false)
