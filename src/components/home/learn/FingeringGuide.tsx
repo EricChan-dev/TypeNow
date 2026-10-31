@@ -17,7 +17,8 @@ import { KEYBOARD_ROWS, type KeyCap } from "@/lib/fingering"
  *   · 不注册 window keydown，不计分、不推进句子 —— 输入行为由学习/听写外壳
  *     各自负责（听写是 `<input>`，学习根本没有输入框）。
  *
- * 高亮语义与原实现一致：下一键 `fg-key-active`（紫 #7e79f7）、
+ * 高亮语义与原实现一致：下一键 `fg-key-active`（主题色 `--fg-accent`，
+ * 2026-11 起是站内品牌蓝；此前是哇学社的紫 #7e79f7）、
  * 错键 `fg-key-error`（红 #ef4444）。
  */
 

@@ -510,3 +510,64 @@ describe("整段都是预设只读槽的片段会被剔除", () => {
     expect(frags!.map((f) => f.text)).toContain("Li Wei")
   })
 })
+
+/**
+ * 切点均衡（2026-11 用户反馈）。
+ *
+ * 原话：「拆句重组打开后……第三句不应该是 it is not important for me 吗」。
+ * 用户实际看到的是把 `It is` 单独切出来、后面接一大坨 `not important for me`。
+ *
+ * 根因不在数据：这句的 chunks 里同时存在 `It is not important` 和 `not important for me`
+ * 两种合并块，于是「2 词 + 4 词」和「4 词 + 2 词」两种切法的 token 代价**完全相同**，
+ * 由遍历顺序（chunk 序号小的优先 = 原子片段优先）裁决 —— 系统性地切出
+ * 「小头 + 大尾」，最难看的时候是一个 `you` 单独成一关。
+ *
+ * 修法：代价相同时再比「最长那一段的字符数」，越小越好（打字负担按字符算）。
+ * 下面两条用库里的真实 chunks 锁住结果。
+ */
+describe("linearizeChunks — 代价相同时按字符数均衡切点", () => {
+  /** 真实数据（星荣·第1课 #93）。 */
+  const REAL_IT_IS = {
+    english: "It is not important for me",
+    chunks: [
+      { order: 0, text: "It is" },
+      { order: 1, text: "not important" },
+      { order: 2, text: "for me" },
+      { order: 3, text: "It is not important" },
+      { order: 4, text: "not important for me" },
+      { order: 5, text: "It is not important for me" },
+    ],
+  }
+
+  /** 真实数据（星荣·第四课 #25）：旧算法把它切成 `you` / `don't like to do it`。 */
+  const REAL_YOU = {
+    english: "you don't like to do it",
+    chunks: [
+      { order: 1, text: "you" },
+      { order: 2, text: "don't like" },
+      { order: 3, text: "to do it" },
+      { order: 4, text: "you don't like" },
+      { order: 5, text: "don't like to do it" },
+      { order: 6, text: "you don't like to do it" },
+    ],
+  }
+
+  it("It is not important for me → 切成「It is not important」/「for me」", () => {
+    const got = linearizeChunks(REAL_IT_IS.chunks, REAL_IT_IS.english)!
+    expect(got.map((f) => f.text)).toEqual(["It is not important", "for me"])
+  })
+
+  it("不会再把单个 you 切成一整关", () => {
+    const got = linearizeChunks(REAL_YOU.chunks, REAL_YOU.english)!
+    expect(got.map((f) => f.text)).toEqual(["you don't like", "to do it"])
+    // 保守不变量：任何一段都不该只有一个词（这句有更好的切法时）
+    for (const f of got) expect(f.text.trim().split(/\s+/).length).toBeGreaterThan(1)
+  })
+
+  it("最长段的字符数不超过「原子优先」那种切法（均衡判据生效）", () => {
+    const got = linearizeChunks(REAL_IT_IS.chunks, REAL_IT_IS.english)!
+    const maxChars = Math.max(...got.map((f) => f.text.length))
+    // 旧切法 `not important for me` 是 20 字符；新切法最长 18（`It is not important`）
+    expect(maxChars).toBeLessThan(20)
+  })
+})

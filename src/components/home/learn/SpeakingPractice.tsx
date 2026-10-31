@@ -41,6 +41,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
 import { UpgradeCta } from "@/components/home/UpgradeCta"
+import { PracticeImage } from "@/components/home/learn/PracticeImage"
+import type { ResolvedPracticeImage } from "@/lib/practice-image"
 import { stopSpeaking } from "@/lib/hooks/useTTSSettings"
 import { buildWordPhoneticMap, phoneticForToken } from "@/lib/slot-phonetics"
 import type { Word } from "@/types"
@@ -140,6 +142,7 @@ export function SpeakingPractice({
   sentenceId,
   sentenceWords,
   showPhonetics = false,
+  image = null,
   onResult,
   onAdvance,
 }: {
@@ -153,6 +156,16 @@ export function SpeakingPractice({
   sentenceWords?: Word[] | null
   /** 是否在英文每个词下方显示音标（缺音标的词留白）。 */
   showPhonetics?: boolean
+  /**
+   * 本句配图（2026-11 用户要求「口语模式也可以选是否展示配图」）。
+   *
+   * **由父组件决定要不要给**：开关是设置里那条 `sentenceImage`，与听写共用同一个
+   * 偏好；这里只管画，不读 localStorage —— 偏好读写集中在 DictationPractice
+   * 一处，两个模式才不会各存一份、各说各话。
+   *
+   * null / 不传 = 不显示（没有可用图时父组件也是给 null）。
+   */
+  image?: ResolvedPracticeImage | null
   /**
    * 评测成功回调。分数阈值（≥70 记完成 / ≥80 成功音效）由父组件判定 ——
    * 那两个阈值牵动的是进度上报与用户偏好（彩蛋开关），不属于本组件的职责。
@@ -687,9 +700,25 @@ export function SpeakingPractice({
             <span className="speaking-sentence-text">{text}</span>
           )}
         </div>
- {/* 有翻译才渲染这一行。 */}
+  {/* 有翻译才渲染这一行。 */}
         {translation ? <div className="speaking-translation fade-in">{translation}</div> : null}
       </div>
+
+      {/*
+        本句配图（2026-11 用户要求「口语模式也可以选是否展示配图」）。
+
+        位置在句子区**下方**：与听写 / 学习 / 拼图 / 拆句重组四个分支统一成
+        「英文 → 中文 → 图」（用户在 2026-11 明确要求「统一把中文放到图片上方」）。
+        别把它挪到 `speaking-sentence-wrapper` 里面 —— 那个 wrapper 带居中布局，
+        图塞进去会和逐词音标、评分着色抢同一块垂直空间。
+
+        `compact` 槽位（300×170）：口语下面还有声波图与评分卡，大图会把交互区
+        挤出首屏；听写那边没有这层东西，才用 full-sentence-image。
+
+        `key` 绑 URL：换句必须重挂载，入场动画才会每句重播（同 PracticeImage
+        内部注释里的 key 说明）。
+      */}
+      {image ? <PracticeImage key={image.url} image={image} compact /> : null}
 
       {/*
         交互区：三个子块**必须同时在 DOM 里**，可见性靠行内 `display` 翻转。

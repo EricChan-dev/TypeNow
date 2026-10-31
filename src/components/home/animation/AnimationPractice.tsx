@@ -37,6 +37,7 @@
 import Link from "next/link"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { blobToEvaluateWavBase64, pickMimeType, requestEvaluate } from "@/lib/recorder"
+import { isPastLastSentence, sentenceIndexAt } from "@/lib/sentence-timeline"
 import {
   VIDEO_MODE_LABELS,
   modeUsesTyping,
@@ -380,30 +381,45 @@ export function AnimationPractice({
   const handleTimeUpdate = useCallback(() => {
     const video = videoRef.current
     if (!video || !current || current.endMs == null) return
-    setPositionMs(video.currentTime * 1000)
+    const ms = video.currentTime * 1000
+    setPositionMs(ms)
     if (phase !== "playing") return
 
-    if (video.currentTime * 1000 >= current.endMs) {
+    /*
+      观看模式：**指针按视频当前时间查表**，不是「到句尾就 +1」。
+
+      原来的写法是「`ms >= current.endMs` 就让下标 +1」，但句中之间大量是静音
+      （实测「The Monkey」77 句里 72 个间隔 > 300ms、最大 11.7 秒）。结果是
+      **静音一开始字幕就切到下一句**：字幕比声音提前一整个空隙，平均约 1.5 秒，
+      最长十秒以上；而 +1 是纯顺序推进，跨过一句就永久差一句，再也回不来。
+      用户反馈的原话是「句子进度和实际动画里的进度不一致，字母和动画里的说话
+      时间对不上」—— 说的就是这一段。
+
+      改成按时间定位后，字幕停留到下一句真的开口才换，且每次 timeupdate 都
+      重新校准（拖进度条、复读回到句首、跳句都能自愈）。口径与下面的进度条
+      一致（那边一直是 `sentences.findIndex(s => s.endMs >= at)`）。
+    */
+    if (isWatch) {
+      if (isPastLastSentence(ms, sentences)) {
+        video.pause()
+        setPlaying(false)
+        setPhase("finished")
+        return
+      }
+      const target = sentenceIndexAt(ms, sentences)
+      if (target !== index) {
+        playCountRef.current = 0
+        setIndex(target)
+      }
+      return
+    }
+
+    if (ms >= current.endMs) {
       // 复读：这一句还没播够遍数就回到段首重来。句乐部的「每句 2/3 遍」
       // 就是这个语义 —— 同一句连听几遍再敲，而不是整段循环。
       if (playCountRef.current + 1 < repeat) {
         playCountRef.current += 1
         video.currentTime = (current.startMs ?? 0) / 1000
-        return
-      }
-
-      // 观看模式：**不停**。它的产品语义就是「连续看完、磨语感」，
-      // 按句停会让你在每句话的缝里等一次点击，一集看下来像在打点。
-      // 这里只把句子指针往前推（右栏高亮与进度刻度靠它），画面继续播。
-      if (isWatch) {
-        playCountRef.current = 0
-        if (index < sentences.length - 1) {
-          setIndex(index + 1)
-          return
-        }
-        video.pause()
-        setPlaying(false)
-        setPhase("finished")
         return
       }
 
@@ -413,7 +429,7 @@ export function AnimationPractice({
       setPlaying(false)
       setPhase(isShadow ? "shadowing" : "typing")
     }
-  }, [current, phase, repeat, isWatch, isShadow, index, sentences.length])
+  }, [current, phase, repeat, isWatch, isShadow, index, sentences])
 
   // ─── 播放控制 ───────────────────────────────────────────────────────────
   const startPlayback = useCallback(() => {

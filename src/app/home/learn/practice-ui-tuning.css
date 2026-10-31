@@ -1367,11 +1367,20 @@
    用户复测的原话是「现在还是没有啊 …… 图片出现抖动一下」—— 那种收尾式的
    轻推太像「加载完成」，不像「图跳出来」。这一版改成**带回弹的抖动**：
 
-     0%   缩小到 86%、往左歪 1.8°，不可见
-     45%  冲到 106%、往右歪 1.2°，完全可见      ← 主体动作，肉眼一定看得到
-     62%  收回到 97.5%、回左边 0.8°              ← 第一下回弹
-     78%  再涨到 102%、回右边 0.4°               ← 第二下回弹，幅度递减
+     0%   缩到 62%、往左歪 6°，不可见
+     32%  冲到 118%、往右歪 3.2°，完全可见      ← 主体动作，肉眼一定看得到
+     52%  收回到 92%、回左边 2.4°                ← 第一下回弹
+     70%  再涨到 108%、回右边 1.4°               ← 第二下回弹，幅度递减
+     85%  收到 97%、回左边 0.6°                  ← 第三次小回摆，落定更「弹」
      100% 落回 100%，摆正
+
+   ── 2026-11 第二次加大（用户原话：「效果要更大一些，抖动更明显，缩放也更明显」）──
+   上一版的 86%→106%→97.5% 实机上仍偏「温和」：图占屏宽一大半，6% 的过冲换算成
+   像素只有十几 px，动态范围被大尺寸稀释了。这次起跳压到 62%、过冲抬到 118%
+   （相对幅度约 1.9 倍），旋转 -6°/+3.2°（约 2.6 倍），并多插一帧小回摆；时长同时
+   从 0.62s 放到 0.82s —— 幅度加大后还按原速跑会像「抽搐」而不是「弹出来」。
+   ⚠️ 改这些数值必须同步改 `practice-prefetch-image-anim.test.ts` 与
+   `practice-focus-image-sfx.test.ts` 里写死的断言。
 
    三个要点，改之前先读：
      · **不靠 `.has-image` 驱动**。类只在 onLoad 之后才加，而图片现在是被
@@ -1388,17 +1397,20 @@
 @keyframes practice-image-pop {
     0% {
         opacity: 0;
-        transform: scale(0.86) rotate(-1.8deg);
+        transform: scale(0.62) rotate(-6deg);
     }
-    45% {
+    32% {
         opacity: 1;
-        transform: scale(1.06) rotate(1.2deg);
+        transform: scale(1.18) rotate(3.2deg);
     }
-    62% {
-        transform: scale(0.975) rotate(-0.8deg);
+    52% {
+        transform: scale(0.92) rotate(-2.4deg);
     }
-    78% {
-        transform: scale(1.02) rotate(0.4deg);
+    70% {
+        transform: scale(1.08) rotate(1.4deg);
+    }
+    85% {
+        transform: scale(0.97) rotate(-0.6deg);
     }
     100% {
         opacity: 1;
@@ -1417,7 +1429,7 @@
 .practice-shell .fragment-word-image img,
 .practice-shell .fragment-word-image.has-image img {
     opacity: 1;
-    animation: practice-image-pop 0.62s cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: practice-image-pop 0.82s cubic-bezier(0.22, 1, 0.36, 1) both;
     will-change: transform, opacity;
 }
 
@@ -1425,10 +1437,10 @@
    (0,3,0)，与 practice.css 的 `.practice-shell .full-sentence-image.has-image` 同特异性，
    本文件后加载 ⇒ 覆盖掉那边的入场动画。 */
 .practice-shell .full-sentence-image.has-image {
-    animation: sentence-image-glow 4.5s ease-in-out 0.6s infinite;
+    animation: sentence-image-glow 4.5s ease-in-out 0.82s infinite;
 }
 .practice-shell[data-theme="light"] .full-sentence-image.has-image {
-    animation: sentence-image-glow-light 4.5s ease-in-out 0.6s infinite;
+    animation: sentence-image-glow-light 4.5s ease-in-out 0.82s infinite;
 }
 
 /* 图还在下载时的转圈（practice.css 有，但只在 is-loading 时出现）—— 让它淡一点，

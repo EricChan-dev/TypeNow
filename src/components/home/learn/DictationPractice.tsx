@@ -2,13 +2,12 @@
 
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import type { ReactNode } from "react"
-import Image from "next/image"
 import type { Sentence } from "@/types"
 import { MISTAKE_THRESHOLD_FOR_REVIEW } from "@/lib/review-rules"
 import { resolvePracticeImage } from "@/lib/practice-image"
 import { practiceImageUrls, prefetchImageSequence, shouldPrefetchImages } from "@/lib/practice-image-prefetch"
-import type { ResolvedPracticeImage } from "@/lib/practice-image"
 import { useSentenceImageIndex } from "@/lib/sentence-images-store"
+import { PracticeImage } from "@/components/home/learn/PracticeImage"
 import {
   buildSlotHints,
   dictationTokens,
@@ -251,86 +250,6 @@ function showImeHintOnce() {
 }
 
 type Status = "input" | "review" | "complete"
-
-/**
- * 练习页配图。
- *
- * 2026-11 用户把规则定成「**有句图显示句图，没句图显示词图，都没有就不显示**」，
- * 所以这个组件不再关心图是哪一层来的 —— 挑图逻辑全在 `lib/practice-image`，
- * 这里只负责「把给定 URL 画出来 + 加载状态 + 入场动画」。
- *
- * 两种排版槽位（与图源无关，只跟页面位置有关）：
- *   · `compact=false`：整句听写/复习屏上方，用 practice.css 的
- *     `.full-sentence-image`（min(420px,72vw,32vh)、contain、带转圈）；
- *   · `compact=true`：拆句重组屏上方，用原产品 `#fragmentWordImage` 的
- *     `.fragment-word-image`（300×170、cover、flex 居中）。
- *
- * 为什么等 onLoad 才加 `has-image`：CSS 里 img 默认 `opacity: 0`，只有
- * `.has-image` 才淡入；直接加上会先露出一块渐变底，加载失败时更明显。
- * 出错就整块卸载，不留空框。
- *
- * 动画（用户要求「句图增加动画效果，参考哇学社」）：淡入+轻微放大的入场，
- * 接一段很慢的呼吸/推镜（`practice-image-enter` / `sentence-image-*`，
- * 见 practice.css 与 practice-ui-tuning.css，两个槽位都已覆盖含
- * `prefers-reduced-motion`）。
- *
- * **`key` 必须由调用方给**（三个渲染点都写成了 `PracticeImage key={…}`）。
- * 2026-11 第一版把 `key={url}` 写在组件
- * 内部那个 div 上 —— 那是唯一根节点，React 的 key 只在**同一父级的兄弟之间**
- * 参与比对，单根子元素的 key 变了也不会重挂载。结果是 status 永远是 `ok`、
- * `has-image` 一直在，入场动画只在第一句播过一次，之后每句都是静止图（用户
- * 复测：「句图还是没有动画」）。交给父级 key 才会真的换句重挂载。
- */
-function PracticeImage({ image, compact = false }: { image: ResolvedPracticeImage; compact?: boolean }) {
-  const [status, setStatus] = useState<"loading" | "ok" | "error">("loading")
-  if (status === "error") return null
-  const slot = compact ? "fragment-word-image" : "full-sentence-image"
-  return (
-    <div
-      key={image.url}
-      className={`${slot}${status === "ok" ? " has-image" : " is-loading"}`}
-      data-image-kind={image.kind}
-    >
-      {compact ? (
-        /* `.fragment-word-image` 不是 position:relative，不能用 fill，
-           交给 CSS 的 100%×100% + overflow:hidden 兜住圆角 */
-        <Image
-          key={image.url}
-          src={image.url}
-          alt=""
-          width={960}
-          height={540}
-          sizes="300px"
-          /*
-            **必须 unoptimized**：整课预取（`lib/practice-image-prefetch`）拿的是
-            CDN 上的原始地址；如果这里还走 `/_next/image?url=…&w=…` 改写，浏览器
-            缓存键就不是同一个 URL —— 预取全白干，练到那句照样要等一次服务端往返。
-            图本身已经是 960×540 的 webp（词图 20~40KB、句图 ~100KB），
-            OSS 上传时就带了 immutable，直连比过一遍优化器更快。
-          */
-          unoptimized
-          draggable={false}
-          onLoad={() => setStatus("ok")}
-          onError={() => setStatus("error")}
-        />
-      ) : (
-        /* fill 需要定位父级：.full-sentence-image 自带 position: relative */
-        <Image
-          key={image.url}
-          src={image.url}
-          alt=""
-          fill
-          sizes="(max-width: 560px) 88vw, 480px"
-          /* 同 compact 分支：不预取就白费，见上面的说明。 */
-          unoptimized
-          draggable={false}
-          onLoad={() => setStatus("ok")}
-          onError={() => setStatus("error")}
-        />
-      )}
-    </div>
-  )
-}
 
 interface SlotInput {
   value: string
@@ -1318,6 +1237,24 @@ export function DictationPractice({
   const currentFragment = inFragmentPractice
     ? (activeFragmentList?.[fragmentIndex] ?? null)
     : null
+
+  /**
+   * 「当前片段」伪装成一句话，专供答案浮层的单词视图（`AnnotatedSentence`）。
+   *
+   * 为什么只换 `english`、`words` 原样保留：`buildAnnotation` 是按顺序在
+   * english 里查找每个词的（游标只前进），落在片段之外的词自然找不到、直接跳过，
+   * 不需要先按片段裁剪词表 —— 裁剪反而要重算音标队列的下标。
+   *
+   * `useMemo` 的依赖带 `sentence`：换句时 `words` 会变，片段文本可能恰好相同
+   * （比如两句都以 "I am" 开头），只依赖文本会拿到上一句的词表。
+   */
+  const fragmentSentence = useMemo(
+    () =>
+      sentence
+        ? { ...sentence, english: currentFragment?.text ?? sentence.english }
+        : null,
+    [sentence, currentFragment],
+  )
 
   /** 片段的分词（与整句同口径，标点已被抹掉，用户不需要敲标点）。 */
   const fragmentTokens = useMemo(
@@ -2375,8 +2312,22 @@ export function DictationPractice({
   // ── 判题 ───────────────────────────────────────────────────────────────────
   const checkAnswer = useCallback(async () => {
     if (submittingRef.current) return
-    submittingRef.current = true
     const list = slotsRef.current
+    /*
+      空槽位守卫（2026-11）。
+
+      `slotsRef.current` 在首帧是 `[]`，而下面 `list.map(...)` 对空数组不会把
+      `allCorrect` 置 false —— 于是「一句都没渲染出来」时按 Enter 会被判**全对**，
+      直接记进度并推进到下一句。用户看到的就是「这一句没出现就跳到下一句」。
+
+      实测触发窗口是「切句/切阶段的那一帧」：拆句重组练完最后一段时，
+      `startFullSentencePractice()` 先把 `inFragmentPractice` 翻成 false，
+      真正重建整句槽位的是另一个 effect（下一次渲染才跑）。这中间若来一次
+      Enter（键盘长按、连点确认、或用户手快），就会走到这里。
+      宁可丢掉这一次按键，也不能把没渲染的句子当成答对。
+    */
+    if (list.length === 0) return
+    submittingRef.current = true
     try {
       const wrong: Array<{ expected: string; input: string; position: number }> = []
       let firstWrongIndex = -1
@@ -2496,6 +2447,9 @@ export function DictationPractice({
     // 只可能在拆句重组态下被调用（`checkAnswerRef` 的发布处已按 inFragmentPractice 择一），
     // 这里只是给 TS 把 `fragments` 收窄成非 null。
     if (!fragments || submittingRef.current) return
+    // 空槽位守卫，理由同 `checkAnswer` 里那段：空数组会让 allCorrect 恒真，
+    // 把「还没渲染出这一段的输入格」判成全对，直接推进关卡。
+    if (slotsRef.current.length === 0) return
     submittingRef.current = true
     try {
       const list = slotsRef.current
@@ -4346,6 +4300,17 @@ export function DictationPractice({
               sentenceId={sentence?.id ?? ""}
               sentenceWords={sentence?.words}
               showPhonetics={slotPhonetics}
+              /*
+                配图：2026-11 用户要求「口语模式也可以选是否展示配图」。
+                开关沿用设置里那条 `sentenceImage`（与听写共用同一个偏好，
+                不另开一个键 —— 用户的心智是「我练的时候要不要看图」，
+                不是「听写要不要看、口语要不要看」两套）。
+
+                图交给 SpeakingPractice 内部渲染，因为它自己画英文句和中文
+                译文；只有画在它里面，才能保证「中文在上、图在下」这条
+                统一顺序（见该组件的 `image` prop）。
+              */
+              image={sentenceImage ? sentenceStageImage : null}
               onResult={handleSpeakingScore}
               onAdvance={handleSpeakingAdvance}
             />
@@ -4368,15 +4333,23 @@ export function DictationPractice({
               自带 `align-items:center`（生成 CSS `:3900`），不会串听写样式。
             */
             <>
-              {sentenceStageImage ? (
-                <PracticeImage key={sentenceStageImage.url} image={sentenceStageImage} />
-              ) : null}
+              {/*
+                顺序：**中文提示在上、配图在下**（2026-11 用户要求统一）。
+
+                此前各分支说法不一致 —— 拼图 / 学习 / 整句听写把图放在中文
+                **上方**，只有拆句重组是中文在上、图在下。而「拆句重组」是全局
+                开关，于是用户在不同课程里看到两种排法，看起来像随课程变化的 bug。
+                现在四个分支一律「中文 → 图 → 输入区」。
+              */}
               <div className="mission-prompt-wrapper">
                 <div className="prompt-border-left" />
                 <div className="chinese-prompt">
                   {sentence?.chinese || "（无中文翻译）"}
                 </div>
               </div>
+              {sentenceStageImage ? (
+                <PracticeImage key={sentenceStageImage.url} image={sentenceStageImage} />
+              ) : null}
 
               <div className="input-slots-container" id="inputContainer">
                 {/*
@@ -4427,15 +4400,23 @@ export function DictationPractice({
               不进复习屏（打字练的是连续击键的节奏）。
             */
             <>
-              {sentenceStageImage ? (
-                <PracticeImage key={sentenceStageImage.url} image={sentenceStageImage} />
-              ) : null}
+              {/*
+                顺序：**中文提示在上、配图在下**（2026-11 用户要求统一）。
+
+                此前各分支说法不一致 —— 拼图 / 学习 / 整句听写把图放在中文
+                **上方**，只有拆句重组是中文在上、图在下。而「拆句重组」是全局
+                开关，于是用户在不同课程里看到两种排法，看起来像随课程变化的 bug。
+                现在四个分支一律「中文 → 图 → 输入区」。
+              */}
               <div className="mission-prompt-wrapper">
                 <div className="prompt-border-left" />
                 <div className="chinese-prompt">
                   {sentence?.chinese || "（无中文翻译）"}
                 </div>
               </div>
+              {sentenceStageImage ? (
+                <PracticeImage key={sentenceStageImage.url} image={sentenceStageImage} />
+              ) : null}
 
               <div className="input-slots-container" id="inputContainer">
                 {/*
@@ -4580,6 +4561,13 @@ export function DictationPractice({
                 </div>
               ) : (
                 <>
+                  <div className="mission-prompt-wrapper">
+                    <div className="prompt-border-left" />
+                    <div className="chinese-prompt">
+                      {sentence?.chinese || "（无中文翻译）"}
+                    </div>
+                  </div>
+
                   {/*
                     整句听写的配图（2026-11 用户反馈「关掉拆句重组，一句都没图」）。
 
@@ -4588,16 +4576,13 @@ export function DictationPractice({
                     于是关掉「拆句重组」开关的人永远看不到图，而这恰恰是默认
                     路径。判定仍是 `lib/practice-image`：有句图用句图，没句图
                     用词图，都没有就不渲染。
+
+                    位置在**中文提示下方**：2026-11 统一了四个分支的顺序
+                    （此前这条与拼图/学习都是图在上，只有拆句重组是中在上）。
                   */}
                   {sentenceStageImage ? (
                     <PracticeImage key={sentenceStageImage.url} image={sentenceStageImage} />
                   ) : null}
-                  <div className="mission-prompt-wrapper">
-                    <div className="prompt-border-left" />
-                    <div className="chinese-prompt">
-                      {sentence?.chinese || "（无中文翻译）"}
-                    </div>
-                  </div>
 
                   {/*
                     指法键盘**放在输入框下方**（用户明确要求）：眼睛与手的视线
@@ -5086,17 +5071,25 @@ export function DictationPractice({
         >
           <div id="sentenceHintContent">
             {/*
- 拆句重组的 hint **完全短路**：`showSentenceHint`
-              在进入结构化渲染前先判断
-              `isInFragmentPractice`，命中就只塞
-              `<span class="answer-text-plain">{fragment.text}</span>`
-              然后 `return` —— 既没有 `.structured-answer`，也**没有页脚**
-              （页脚是 `_renderSentenceHintWithCurrentData` 才追加的），
-              所以拆句重组态下连 `Switch to Text` 按钮和快捷键提示都不出现。
+              拆句重组态：答案浮层只显示**当前片段**（不剧透后面几段），
+              但 2026-11 起改成和整句一样走 `AnnotatedSentence` ——
+              用户反馈「有的课程点显示答案就是一个素句子，什么都没有」。
+
+              原来这里是一行 `<span className="answer-text-plain">{片段}</span>`，
+              刻意短路掉所有注音与词性着色。问题在于「显示答案」的用处正是
+              「这段英文怎么写、每个词怎么读」，只给一串裸文本等于没给；
+              而且拆句重组是全局开关，于是同一句在有 chunks 的课里是素的、
+              在没 chunks 的课里（44% 的句子没有可用 chunks，进不了拆句）
+              却是完整标注的 —— 用户看到的就是「有的课程正常、有的课程是素句子」。
+
+              做法：把片段文本伪装成「一句话」交给同一个组件。`buildAnnotation`
+              用游标按顺序在 english 里找每个词，找不到就跳过（宁缺勿错位），
+              所以传整句的词表也安全 —— 落在片段里的词会被标注，其余自动略过。
+              这样片段也带音标、词性色、中文与可点查词，和整句视图完全一致。
             */}
             {inFragmentPractice && currentFragment ? (
               <div style={{ padding: "20px 10px", textAlign: "center" }}>
-                <span className="answer-text-plain">{currentFragment.text}</span>
+                <AnnotatedSentence sentence={fragmentSentence} />
               </div>
             ) : (
               <div style={{ padding: "12px 10px" }}>

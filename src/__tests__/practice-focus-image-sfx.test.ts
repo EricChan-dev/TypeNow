@@ -55,10 +55,10 @@ describe("图片入场动画", () => {
     expect(css).toMatch(/\.practice-shell \.full-sentence-image img/)
   })
 
-  it("抖动带明显回弹（用户：「图片出现抖动一下」）", () => {
+  it("抖动带明显回弹（用户：「图片出现抖动一下」→「效果要更大一些」）", () => {
     expect(css).toContain("animation: practice-image-pop")
-    expect(css).toMatch(/45% \{[\s\S]{0,80}scale\(1\.06\) rotate\(1\.2deg\)/)
-    expect(css).toMatch(/0% \{[\s\S]{0,80}scale\(0\.86\) rotate\(-1\.8deg\)/)
+    expect(css).toMatch(/32% \{[\s\S]{0,80}scale\(1\.18\) rotate\(3\.2deg\)/)
+    expect(css).toMatch(/0% \{[\s\S]{0,80}scale\(0\.62\) rotate\(-6deg\)/)
   })
 
   it("不靠 .has-image 驱动 —— 预取之后 onLoad 时机不稳，挂状态类会永远不触发", () => {
