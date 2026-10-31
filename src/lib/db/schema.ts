@@ -268,6 +268,14 @@ export const lessons = mysqlTable(
     id: varchar("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
     courseId: varchar("course_id", { length: 36 }).notNull(),
     title: varchar("title", { length: 255 }).notNull(),
+    /**
+     * 课时中文标题（00064）。
+     *
+     * 视频课的 `title` 是英文剧集名（`Muddy Puddles`），详情页要「中英文标题」
+     * 就得有第二行；源站没有中文名，由 `scripts/backfill-lesson-title-zh.ts`
+     * 翻译后落库。文本课的 title 本来就是中文，这里是 NULL（页面据此只渲染一行）。
+     */
+    titleZh: varchar("title_zh", { length: 255 }),
     summary: text("summary"),
     sortOrder: int("sort_order").notNull().default(0),
     /**

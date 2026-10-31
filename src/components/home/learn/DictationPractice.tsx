@@ -4457,6 +4457,8 @@ export function DictationPractice({
               `main` 里的一个分支，不是另起一个满屏组件。
             */
             <SpeakingPractice
+              // 同视频课：换句重挂，避免「下一句还显示上一句的评分/逐词结果」
+              key={sentence?.id ?? currentIndex}
               text={sentence?.english ?? ""}
               translation={sentence?.chinese ?? ""}
               sentenceId={sentence?.id ?? ""}

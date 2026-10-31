@@ -1527,3 +1527,119 @@ html[data-site-theme="dark"] .course-detail .detailname .course-actions .anim-ac
     transform: translateY(0);
   }
 }
+
+/* ─── 视频课详情页：课时中英文标题 ──────────────────────────────────────────
+ *
+ * `.lesson-title` 是 course-detail.css 的（生成物之外的共享样式），这里只加
+ * 中文副标题那一小段：比英文小一档、颜色淡、前置一个间隔点。用 `inline` 而不是
+ * `block`：52 集一屏能看到的条数不该因为多一行中文就减半（用户要的是「中英文
+ * 标题」，不是「两倍高度的列表」）。
+ */
+.course-detail .lesson-title-zh {
+  margin-left: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color94a3b8);
+}
+
+.course-detail .lesson-title-zh::before {
+  content: "·";
+  margin-right: 8px;
+  opacity: 0.55;
+}
+
+/* ─── 完成态带：中文居中 + 打字类的「显示答案」浮层 ───────────────────────── */
+
+/* 中文整句居中（用户 2026-11：原来左对齐，看着像说明文字而不是答案）。
+   按钮改成绝对定位贴右，中文才能在**整条带子**里真正居中，而不是在
+   「按钮左边的剩余宽度」里居中。 */
+.practice-shell .anim-band-foot {
+  position: relative;
+  justify-content: center;
+}
+
+.practice-shell .anim-band-zh {
+  flex: 0 1 auto;
+  text-align: center;
+}
+
+.practice-shell .anim-band-replay {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+/* 打字类模式的「显示答案」：盖在视频画面最下方的半透明浮层。
+   底色用自下而上的渐变（不是纯色块）：纯色会把画面切掉一条，渐变看起来
+   像「字幕压暗」，画面还看得见。 */
+.practice-shell .anim-band.is-overlay {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 4;
+  max-height: 72%;
+  margin: 0;
+  padding: 26px 16px 10px;
+  border: 0;
+  border-radius: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(6, 8, 12, 0) 0%,
+    rgba(6, 8, 12, 0.72) 22%,
+    rgba(6, 8, 12, 0.9) 100%
+  );
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+}
+
+/* 浮层里的字本来就在深色渐变上，词块/音标的颜色不用再压 */
+.practice-shell .anim-band.is-overlay .sentence-line {
+  padding-top: 22px;
+}
+
+.practice-shell .anim-band.is-overlay .anim-band-foot {
+  border-top-color: rgba(255, 255, 255, 0.16);
+}
+
+/* ─── 口语模式的评分弹层（`feedbackMode="modal"`）──────────────────────────
+ *
+ * 视频课的练习区很矮，评分卡原地展开会把句子和频谱挤成一团（用户 2026-11）。
+ * 这里只把**壳**改成居中弹层 + 遮罩；分数环、逐词分、评语全部还是
+ * SpeakingPractice 里那一套（与句子练习页同一份逻辑，不另写）。
+ *
+ * 用 `position: fixed` 而不是绝对定位：它要盖住整页（含视频），
+ * 且不参与 `.anim-drill` 的高度计算 —— 挤不挤得动别人，是这次要解决的问题本身。
+ */
+.practice-shell .speaking-feedback-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  background: rgba(4, 6, 10, 0.62);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+  animation: anim-band-fade 0.16s ease;
+}
+
+.practice-shell .speaking-feedback-card.is-modal {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  z-index: 121;
+  width: min(420px, calc(100vw - 40px));
+  max-height: min(86vh, 640px);
+  overflow-y: auto;
+  transform: translate(-50%, -50%);
+  margin: 0;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.5);
+}
+
+@keyframes anim-band-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}

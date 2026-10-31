@@ -89,6 +89,9 @@ export default async function AnimationCoursePage({
     .select({
       id: lessons.id,
       title: lessons.title,
+      // 视频课的剧集名是英文（`Muddy Puddles`），中文名由 00064 的 title_zh 提供；
+      // 详情页要「中英文标题」，缺中文时只渲染英文一行。
+      titleZh: lessons.titleZh,
       summary: lessons.summary,
       mediaUrl: lessons.mediaUrl,
       durationMs: lessons.durationMs,
@@ -233,7 +236,14 @@ export default async function AnimationCoursePage({
                   <div className="lesson-item">
                     <div className="lesson-number">{String(idx + 1).padStart(2, "0")}</div>
                     <div className="lesson-content">
-                      <span className="lesson-title">{l.title}</span>
+                      <span className="lesson-title">
+                        {l.title}
+                        {/* 「Hello, Everybody」+「大家好」：中文名紧跟英文名，同一行
+                            左侧对齐（用户要求「课时显示中英文标题」）。用 span 而不是
+                            另起一行，是为了不把每集的高度撑成两倍 —— 52 集一屏能看到
+                            的条数直接减半。 */}
+                        {l.titleZh ? <span className="lesson-title-zh">{l.titleZh}</span> : null}
+                      </span>
                       {l.summary ? <p className="lesson-description">{l.summary}</p> : null}
                     </div>
                     <div className="lesson-right">

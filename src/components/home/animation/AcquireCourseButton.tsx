@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { Check, Plus } from "lucide-react"
+import { Plus, Trash2 } from "lucide-react"
 
 /**
  * 视频跟练课详情页的「加入我的课程库」开关。
@@ -45,8 +45,9 @@ export function AcquireCourseButton({ courseId }: { courseId: string }) {
 
   const toggle = async () => {
     if (busy || acquired === null) return
+    // 2026-11 用户要求与句子课详情页一致：已加入时就直接是「移除课程」，
+    // 点一下即移除（那边也没有二次确认，见 CourseDetailClient 的 btn-unenroll）。
     const wantAcquire = !acquired
-    if (!wantAcquire && !window.confirm("确定要把这门课从「我的课程」里移除吗？")) return
     setBusy(true)
     setNotice("")
     try {
@@ -71,21 +72,44 @@ export function AcquireCourseButton({ courseId }: { courseId: string }) {
 
   if (acquired === null) return null
 
+  // 已加入 → 直接给「移除课程」，样式/文案与句子课详情页的 `.btn-unenroll` 对齐
+  // （两个详情页共用 course-detail.css，用同一个类名才不会两套观感）。
+  if (acquired) {
+    return (
+      <>
+        <button
+          type="button"
+          className="btn-unenroll"
+          onClick={toggle}
+          disabled={busy}
+          aria-pressed
+          title="从「我的课程」里移除这门课"
+        >
+          <i style={{ display: "inline-flex", alignItems: "center", justifyContent: "center" }}>
+            <Trash2 size={16} />
+          </i>
+          {busy ? "处理中…" : "移除课程"}
+        </button>
+        {notice ? <span className="anim-acquire-note">{notice}</span> : null}
+      </>
+    )
+  }
+
   return (
     <>
       <button
         type="button"
-        className={`anim-acquire${acquired ? " on" : ""}`}
+        className="anim-acquire"
         onClick={toggle}
         disabled={busy}
-        aria-pressed={acquired}
-        title={acquired ? "点击从「我的课程」移除" : "加入后可以在「我的课程」里找到它"}
+        aria-pressed={false}
+        title="加入后可以在「我的课程」里找到它"
       >
         {/* 与 StartPracticeButton 同一套图标包装：`.course-actions button i` 的对齐规则落在 i 上 */}
         <i style={{ display: "inline-flex", alignItems: "center", justifyContent: "center" }}>
-          {acquired ? <Check size={14} /> : <Plus size={14} />}
+          <Plus size={14} />
         </i>
-        {busy ? "处理中…" : acquired ? "已加入我的课程库" : "加入我的课程库"}
+        {busy ? "处理中…" : "加入我的课程库"}
       </button>
       {notice ? <span className="anim-acquire-note">{notice}</span> : null}
     </>

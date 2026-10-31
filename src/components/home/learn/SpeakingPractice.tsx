@@ -145,6 +145,7 @@ export function SpeakingPractice({
   image = null,
   onResult,
   onAdvance,
+  feedbackMode = "inline",
 }: {
  /** 当前句英文原文。 */
   text: string
@@ -173,6 +174,14 @@ export function SpeakingPractice({
   onResult: (score: number) => void
  /** Enter 切下一句。 */
   onAdvance: () => void
+  /**
+   * 评分卡怎么摆：
+   *   · `inline`（默认）—— 就地在句子下方展开，文本课练习页用的就是这个；
+   *   · `modal`  —— 居中弹层 + 遮罩。视频课的练习区只有画面下方一条，评分卡
+   *     原地展开会把句子和频谱挤成一团（用户 2026-11 反馈「内容挤压太厉害」）。
+   * 逻辑完全一样，只是壳不同 —— 所以是同一个组件上的一个开关，不是两套实现。
+   */
+  feedbackMode?: "inline" | "modal"
 }) {
   /** 逐词音标查表（按归一化词形；标点/大小写不影响）。 */
   const wordPhonetics = useMemo(() => buildWordPhoneticMap(sentenceWords), [sentenceWords])
@@ -226,6 +235,14 @@ export function SpeakingPractice({
   useEffect(() => {
     statusRef.current = status
   }, [status])
+
+  /*
+    换句时「上一句的评分还在」的问题（用户 2026-11 实测：切到下一句，画面上
+    还是上一句的词和分数）**不在这里用 effect 清**：
+    父组件给本组件挂了 `key={sentenceId}`，换句即重挂，所有状态天然归零。
+    写成 effect 反而会踩 `react-hooks/set-state-in-effect`（在 effect 里同步
+    setState 会引发级联渲染），而且「重挂」比「手动清五个 state」更难漏。
+  */
 
   // ── 额度查询（只读，不消费） ────────────────────────────────────────────────
   const refreshLimit = useCallback(async (force: boolean): Promise<LimitState | null> => {
@@ -744,9 +761,21 @@ export function SpeakingPractice({
           </div>
         </div>
 
-        {/* 2. 评测结果卡片 */}
+        {/* 2. 评测结果卡片（`feedbackMode="modal"` 时撑成居中弹层，见上方的说明） */}
+        {feedbackMode === "modal" && result ? (
+          <div
+            className="speaking-feedback-backdrop"
+            onClick={() => {
+              // 点遮罩 = 收起结果卡，回到「可以重录」的状态；不推进句子，
+              // 免得用户只是想看一眼分数却被切走。
+              setResult(null)
+              setWords(null)
+              setBarScores(null)
+            }}
+          />
+        ) : null}
         <div
-          className="speaking-feedback-card"
+          className={"speaking-feedback-card" + (feedbackMode === "modal" ? " is-modal" : "")}
           id="speakingFeedbackCard"
           style={{ display: result ? "flex" : "none" }}
         >
