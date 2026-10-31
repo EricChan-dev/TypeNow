@@ -89,3 +89,57 @@ describe("接线：观看模式不再用「+1」推进", () => {
     expect(src).not.toContain("setIndex(index + 1)")
   })
 })
+
+/**
+ * 句内逐词高亮（2026-11）。
+ *
+ * 词级时间没有入库，只能估。原先按「整句窗口 / 词数」匀速摊 —— 在架视频课里有
+ * 280 句（69 个课时）被摊到 2 秒/词以上，最坏 33 秒/词（窗口把整段场景当成
+ * 一句台词），表现就是字幕一个词一个词慢慢爬、和画面里早已说完的对话对不上。
+ */
+import { spokenWordIndex } from "@/lib/sentence-timeline"
+
+describe("spokenWordIndex：句内逐词", () => {
+  it("正常句（600ms/词）与匀速等价", () => {
+    // 10 个词、6 秒 → 每词 600ms
+    expect(spokenWordIndex(0, 6000, 10, 0)).toBe(0)
+    expect(spokenWordIndex(0, 6000, 10, 599)).toBe(0)
+    expect(spokenWordIndex(0, 6000, 10, 600)).toBe(1)
+    expect(spokenWordIndex(0, 6000, 10, 5999)).toBe(9)
+  })
+
+  it("极端窗口（136 秒 / 4 词）不再按 34 秒/词慢爬", () => {
+    // 夹到 1200ms 上限：2.4 秒念完，之后停在最后一个词
+    expect(spokenWordIndex(0, 136000, 4, 1000)).toBe(0)
+    expect(spokenWordIndex(0, 136000, 4, 1300)).toBe(1)
+    expect(spokenWordIndex(0, 136000, 4, 2500)).toBe(2)
+    // 3 秒后扫完，后面几十秒都停在最后一个词（而不是继续爬）
+    expect(spokenWordIndex(0, 136000, 4, 4000)).toBe(3)
+    expect(spokenWordIndex(0, 136000, 4, 120000)).toBe(3)
+  })
+
+  it("句首之前返回 -1（还没开始念）", () => {
+    expect(spokenWordIndex(5000, 9000, 4, 4500)).toBe(-1)
+    expect(spokenWordIndex(5000, 9000, 4, 5000)).toBe(0)
+  })
+
+  it("词数上限：永不越过最后一个词", () => {
+    expect(spokenWordIndex(0, 2000, 3, 999999)).toBe(2)
+  })
+
+  it("词数 <= 0 返回 -1（不猜）", () => {
+    expect(spokenWordIndex(0, 1000, 0, 500)).toBe(-1)
+    expect(spokenWordIndex(0, 1000, -3, 500)).toBe(-1)
+  })
+
+  it("时间缺失时退化：start 缺省 0，end 缺省等于 start", () => {
+    expect(spokenWordIndex(null, null, 2, 0)).toBe(0)
+    expect(spokenWordIndex(undefined, undefined, 2, 10)).toBe(0)
+  })
+
+  it("极短窗口（200ms / 5 词）不会把步长压到 0", () => {
+    // 40ms/词被抬到 150ms 下限：不会出现除以 0、也不会所有词同时亮
+    const idx = [0, 160, 320].map((ms) => spokenWordIndex(0, 200, 5, ms))
+    expect(idx).toEqual([0, 1, 2])
+  })
+})
