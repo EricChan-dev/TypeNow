@@ -56,7 +56,7 @@ const MODEL = val("--model", process.env.ASR_MODEL ?? "small.en") ?? "small.en"
 const MIN_MATCH = Number(val("--min-match", "0.6"))
 const VERBOSE = has("--verbose")
 /** 写库门槛：命中率低于它就不动这一课（宁缺毋滥，报告里会列出来）。 */
-const MIN_APPLY = Number(val("--min-apply", "0.75"))
+const MIN_APPLY = Number(val("--min-apply", "0.7"))
 const TMP = "/tmp/realign"
 
 function loadDatabaseUrl(): string {
@@ -275,6 +275,50 @@ async function main() {
       覆盖多句的长段），再用 LIS 取「位置单调递增」的最大子集 —— 顺序不对的
       匹配自动被丢掉，不会污染后面。丢掉的句子走插值（在相邻命中之间等分）。
     */
+    /*
+      两种匹配器各跑一遍，取命中多的那个。
+
+      它们互补（同一批音频实测）：
+        · 贪心顺序匹配：干净课时更准（S6E22 87%），但被短句偷指针后会连锁失配
+          （The Diner 41%）；
+        · LIS 保序匹配：对失配更鲁棒（The Diner 73%），但同段多句时略吃亏（82%）。
+      取优比调参稳：不用再猜哪个更好。
+    */
+    const matchGreedy = (): Array<{ row: Row; start: number; end: number; score: number } | null> => {
+      const NEAR = 14
+      const out: Array<{ row: Row; start: number; end: number; score: number } | null> = []
+      let p = 0
+      for (const row of rows) {
+        const target = words(row.english)
+        const hitIdx: number[] = []
+        let i = p
+        for (const tw of target) {
+          let found = -1
+          for (let k = 0; k < NEAR && i + k < normAsr.length; k++) {
+            if (normAsr[i + k] === tw) {
+              found = i + k
+              break
+            }
+          }
+          if (found >= 0) {
+            hitIdx.push(found)
+            i = found + 1
+          }
+        }
+        const cover = target.length > 0 ? hitIdx.length / target.length : 0
+        if (hitIdx.length > 0 && cover >= MIN_MATCH) {
+          const first = asrWords[hitIdx[0]]
+          const last = asrWords[hitIdx[hitIdx.length - 1]]
+          out.push({ row, start: Math.round(first.s * 1000), end: Math.max(Math.round(first.s * 1000) + 200, Math.round(last.e * 1000)), score: cover })
+          p = hitIdx[hitIdx.length - 1] + 1
+        } else {
+          out.push(null)
+        }
+      }
+      return out
+    }
+
+    const matchLis = (): Array<{ row: Row; start: number; end: number; score: number } | null> => {
     const segWordSets = asr.segments.map((seg) => new Set(words(seg.text)))
     const segWordCounts = asr.segments.map((seg) => words(seg.text).length)
 
@@ -355,7 +399,13 @@ async function main() {
       }
       matched[c.i] = { row: rows[c.i], start, end, score: c.score }
     }
+      return matched
+    }
 
+    const greedy = matchGreedy()
+    const lis = matchLis()
+    const count = (a: Array<unknown | null>) => a.filter(Boolean).length
+    const matched = count(greedy) >= count(lis) ? greedy : lis
     const hit = matched.filter(Boolean).length
     const rate = hit / rows.length
 
