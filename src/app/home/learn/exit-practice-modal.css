@@ -184,3 +184,27 @@
     padding: 14px 14px 10px;
   }
 }
+
+/* ─── 安卓/小米平板：视频会盖住弹窗（2026-11 用户实测）────────────────────
+ *
+ * 弹窗是 portal 到 `.practice-shell` 里的 `position: fixed` 层，z-index 1200。
+ * 但在小米平板上，`<video>` 被系统提到独立的硬件视频层，那一层不参与
+ * z-index 排序，于是弹窗被画面盖住（桌面 Chrome 复现不出来）。
+ *
+ * 两条措施：
+ *   1. 把 z-index 抬到影院模式的 9999 之上 —— 全屏态里开弹窗也不会被压；
+ *   2. 自己建合成层（translateZ + isolation），让遮罩/卡片拿到独立平面。
+ * 视频课另外还会在弹窗期间把画面藏起来（`.anim-app.exit-modal-open`），
+ * 那条是设备无关的兜底。
+ */
+
+.xpm-overlay {
+  z-index: 10050;
+  transform: translateZ(0);
+  will-change: opacity;
+  isolation: isolate;
+}
+
+.xpm-dialog {
+  isolation: isolate;
+}

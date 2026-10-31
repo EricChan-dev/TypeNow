@@ -1169,7 +1169,13 @@ export function AnimationPractice({
       className="practice-shell anim-shell"
       data-theme={themeStyle === "light" ? "light" : undefined}
     >
-      <div className="anim-app" ref={appRef}>
+      {/*
+        `exit-modal-open`：退出弹窗打开时把视频藏起来（见 animation-practice.css）。
+        小米平板（MIUI 浏览器 / 部分 Android WebView）会把 <video> 提升成
+        系统级视频层，那个层**不受 z-index 约束** —— 弹窗会被画面整个盖住。
+        与其和设备的合成器搏斗，不如在弹窗期间让画面不可见（用户此刻也不会看片）。
+      */}
+      <div className={"anim-app" + (exitOpen ? " exit-modal-open" : "")} ref={appRef}>
         {children}
       </div>
     </div>

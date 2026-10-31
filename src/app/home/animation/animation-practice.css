@@ -1687,3 +1687,45 @@ html[data-site-theme="dark"] .course-detail .detailname .course-actions .anim-ac
     display: none !important;
   }
 }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   安卓/小米平板：<video> 会盖住 DOM 浮层（2026-11 用户实测）
+   ──────────────────────────────────────────────────────────────────────────
+   现象：小米平板上，视频课里「退出」弹窗、以及「显示答案」的浮层都被画面盖住。
+   桌面 Chrome 复现不出来（两种尺寸下 elementFromPoint 都命中浮层本身）。
+
+   根因是设备的视频合成：Android 浏览器常把 <video> 提到独立的硬件层，
+   那一层**不参与页面的 z-index 排序**，于是任何普通定位元素都会被它压住。
+
+   三条措施（按可靠性从高到低）：
+     1. 退出弹窗打开时**直接藏掉视频**（`.anim-app.exit-modal-open`）——
+        用户此刻在看弹窗，画面本来也不该可见。这是唯一不依赖合成器行为的办法；
+     2. 给浮层自己建合成层（`transform: translateZ(0)` + `isolation: isolate`），
+        让它在合成器里拿到独立平面，绝大多数机型据此就能压住视频；
+     3. `.anim-material` 加 `isolation: isolate`，把视频关进自己的层叠上下文里，
+        避免它和页面其它层直接竞争。
+   ══════════════════════════════════════════════════════════════════════════ */
+
+.practice-shell .anim-material {
+  isolation: isolate;
+}
+
+/* 弹窗打开期间：视频不可见（不是 `display:none` —— 那会让 <video> 重新加载/丢进度）。
+   只在触屏设备上藏：桌面 Chrome 的层叠本来是好的，没必要把画面变黑。 */
+@media (hover: none) and (pointer: coarse) {
+  .practice-shell .anim-app.exit-modal-open .anim-stage video {
+    visibility: hidden;
+  }
+}
+
+/* 显示答案的浮层：抬到控制条之上，并单独建合成层 */
+.practice-shell .anim-band.is-overlay {
+  z-index: 30;
+  transform: translateZ(0);
+  will-change: transform;
+  isolation: isolate;
+  /* 去掉 backdrop-filter：部分机型的 WebView 在「滤镜 + 视频」同时出现时会
+     把浮层排到视频层下面。渐变底色已经足够遮住画面。 */
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
