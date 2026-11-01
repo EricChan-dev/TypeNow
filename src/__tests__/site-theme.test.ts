@@ -83,11 +83,38 @@ describe("深色层的接线", () => {
     expect(tuningIdx).toBeGreaterThan(darkIdx)
   })
 
-  it("首屏脚本挂在 /home 而不是根 layout", () => {
-    // 放根 layout 会让落地页/后台也带上这个属性，而那边没有深色样式
-    expect(layout).toContain("buildBootScript()")
+  /**
+   * 2026-11 口径反转：脚本从 /home 的 layout 上移到**根 layout**。
+   *
+   * 原来的理由（放根 layout 会让落地页/后台也带上 `data-site-theme`）只是
+   * 「样式洁癖」—— 那些页面没引 site-theme-dark.css，属性无人消费。
+   * 但挂在 /home 有个真问题：应用内跳到 /home 会在客户端渲染这一层，
+   * React 19 会报 "Encountered a script tag while rendering React component"，
+   * 且该脚本在客户端渲染路径上**不保证执行** —— 首屏防闪时灵时不灵。
+   *
+   * 所以这里锁的是新契约：根 layout 有、/home 没有。别再改回去了，
+   * 除非有人能给出「既能执行又不警告」的等价方案。
+   */
+  it("首屏脚本挂在根 layout，而不是 /home 的 layout", () => {
     const rootLayout = read("src/app/layout.tsx")
-    expect(rootLayout).not.toContain("buildBootScript")
+    expect(rootLayout).toContain("buildBootScript()")
+    expect(layout).not.toContain("buildBootScript()")
+  })
+
+  it("首屏脚本走 next/script 的 beforeInteractive，不用裸 <script>", () => {
+    /*
+      这一条锁的是本地控制台那条报错（2026-11）：
+        Encountered a script tag while rendering React component.
+        Scripts inside React components are never executed when rendering
+        on the client.
+      裸 <script> 写在 layout 里，SSR 期就会触发 React 的这条警告，开发态还会
+      被 replay 到浏览器；挪到根 layout 也一样报。next/script + beforeInteractive
+      由 Next 自己注入 head，不经过 React 的元素创建路径。
+    */
+    const rootLayout = read("src/app/layout.tsx")
+    expect(rootLayout).toContain('strategy="beforeInteractive"')
+    // 只盯真正的 JSX 标签（注释里会提到 `<script>`，不能一概而论）
+    expect(rootLayout).not.toMatch(/<script\s+dangerouslySetInnerHTML/)
   })
 })
 
