@@ -11,6 +11,7 @@ import {
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { NAV_GROUPS } from "@/components/home/nav-groups"
+import { canUseStudio } from "@/lib/studio-tier"
 import { BRAND } from "@/lib/brand"
 import type { MemberTier } from "@/lib/pricing"
 import { TierBadge, TierAvatarCrown, tierBadgeInfo } from "@/components/home/TierBadge"
@@ -148,7 +149,12 @@ export function RefSidebar({
       </button>
 
       <nav className="ref-nav">
-        {NAV_GROUPS.map((group, gi) => (
+        {/* 会员专属入口（目前只有「课程孵化间」）按档位过滤：
+            口径在 lib/studio-tier.canUseStudio，与页面/接口共用同一份，
+            避免出现「侧栏看得见、点进去 403」。 */}
+        {NAV_GROUPS.map((group) =>
+          group.filter((item) => !item.membersOnly || canUseStudio(tier)),
+        ).map((group, gi) => (
           <ul key={gi}>
             {group.map((item) => {
               // 前缀匹配必须带边界（key + "/"）：否则 /home/partner-recruit
