@@ -465,11 +465,11 @@ export default function LandingV2Page() {
             {/*
               真实截图条（2026-11 整合）：原来单独占一整段（#shots），标题、
               lede、四张大图带说明 —— 和上面的四练法讲的是同一件事，页面因此
-              又长又重复。现在缩成一行缩略图，只承担「这些是真的，不是画的」
-              这一个职责，说明文字一律删掉（要解释的上面已经解释了）。
+              又长又重复。现在缩成一行缩略图，说明文字一律删掉（要解释的上面
+              已经解释了）；2026-11 用户又要求去掉「真界面 · 没有加滤镜」那行
+              小字，所以这里**只剩图和四个模式名**，不再有引导语。
             */}
             <div className="shot-strip">
-              <span className="shot-strip-k">真界面 · 没有加滤镜</span>
               <div className="shot-strip-row">
                 {SHOTS.map((s) => (
                   <figure key={s.src}>
