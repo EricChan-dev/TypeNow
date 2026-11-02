@@ -15,6 +15,11 @@
 
 import { createHash } from "node:crypto"
 import { wordCount } from "@/lib/studio-review"
+import {
+  normalizeSentenceKey,
+  REPAIR_BATCH_SIZE,
+  type RepairResult,
+} from "@/lib/studio-repair"
 import { llmCall } from "@/lib/llm"
 
 // 档位口径在 lib/studio-tier 里（客户端侧栏也要用，不能 import 这个服务端模块）
@@ -162,6 +167,74 @@ export function extractStudioSentences(raw: string): StudioSentence[] {
  * 每个分片一次调用，与后台解析一致；不做并发 —— 素材通常只有几片，
  * 并发对总耗时帮助有限，却更容易触发上游限流。
  */
+/**
+ * 批量修复用的提示词（2026-11，设计稿 §7）。
+ *
+ * 与解析提示词的差别只有一点：**句子是给定的，模型不许增删**。
+ * 解析时模型可以从素材里自由挑句，修复时它必须原样返回同一批 index ——
+ * 否则一次"补音标"就会把用户的句子结构改掉（少一句、多一句都算内容事故）。
+ */
+export const STUDIO_REPAIR_SYSTEM_PROMPT = `你是英语课程编辑，负责修一批**已经存在的**句子。
+输入是一个 JSON 数组，每项 { "index": 数字, "english": "英文句子" }。
+请为每句返回：
+{
+  "index": 原样返回,
+  "english": 原样返回，一个字都不要改,
+  "chinese": "准确的中文翻译",
+  "words": [
+    { "english": "单词", "chinese": "中文", "phonetic": "/音标/", "pos": "词性" }
+  ]
+}
+规则：
+- 必须为输入的**每一句**都返回一条，index 不许增删改；
+- english 必须与输入逐字相同；
+- words 按该句英文的出现顺序逐词给出，标点不单列成词；
+- 词性取值：动词/名词/代词/形容词/副词/介词/连词/助动词/冠词/数词/感叹词；
+- 只输出 JSON 数组，不要解释或 markdown 标记。`
+
+/**
+ * 对给定句子重跑"翻译 + 词析"（批量修复的核心）。
+ *
+ * 分批（每批 `REPAIR_BATCH_SIZE` 句）而不是一次全发：一次 30 句的 JSON 输出
+ * 很容易被 max_tokens 截断，截断后整批解析失败 —— 用户会看到"点了没反应"。
+ * 分批的代价是多几次调用，但每次都能独立成功。
+ */
+export async function repairStudioSentences(
+  items: Array<{ index: number; english: string }>,
+  opts: { feature?: string; userId?: string | null } = {},
+): Promise<{ results: RepairResult[]; llmCalls: number }> {
+  const results: RepairResult[] = []
+  let calls = 0
+  for (let start = 0; start < items.length; start += REPAIR_BATCH_SIZE) {
+    const batch = items.slice(start, start + REPAIR_BATCH_SIZE)
+    if (batch.length === 0) continue
+    const raw = await llmCall({
+      systemPrompt: STUDIO_REPAIR_SYSTEM_PROMPT,
+      userMessage: JSON.stringify(batch),
+      temperature: 0.2,
+      feature: opts.feature ?? "studio_repair",
+      userId: opts.userId ?? null,
+    })
+    calls += 1
+    // 模型偶尔会漏掉某一项：按 english 反查回填 index，避免整批错位
+    const byEnglish = new Map(batch.map((b) => [normalizeSentenceKey(b.english), b.index]))
+    for (const item of extractStudioSentences(raw) as unknown as Array<{
+      english?: string
+      chinese?: string
+      words?: StudioWord[]
+      index?: number
+    }>) {
+      const idx =
+        typeof item.index === "number"
+          ? item.index
+          : byEnglish.get(normalizeSentenceKey(item.english ?? ""))
+      if (typeof idx !== "number") continue
+      results.push({ index: idx, chinese: item.chinese, words: item.words })
+    }
+  }
+  return { results, llmCalls: calls }
+}
+
 export async function parseStudioMaterial(
   text: string,
   opts: { feature?: string; userId?: string | null } = {},

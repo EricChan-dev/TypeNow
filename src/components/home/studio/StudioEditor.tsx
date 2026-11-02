@@ -3,6 +3,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { nextIssueIndex, reviewMark, reviewProgress } from "@/lib/studio-review"
+import {
+  REPAIR_BATCH_SIZE,
+  repairStats,
+  type RepairSentence,
+} from "@/lib/studio-repair"
 
 /**
  * 课程孵化间 · 审校台。
@@ -90,6 +95,10 @@ export function StudioEditor({ id }: { id: string }) {
   const [confirmed, setConfirmed] = useState<ReadonlySet<number>>(new Set())
   /** 当前光标所在行（-1 = 不在任何句子上）。供「下一处待修」决定从哪里找起。 */
   const [activeRow, setActiveRow] = useState<number | null>(null)
+  /** 正在跑的批量修复（null = 空闲）。用于禁用按钮 + 显示进度文案。 */
+  const [repairing, setRepairing] = useState<"dictionary" | "ai" | null>(null)
+  /** 花钱的修复要先确认：弹窗里写清将调用几次 AI。 */
+  const [confirmRepair, setConfirmRepair] = useState<"gaps" | "all" | null>(null)
   /** 英文输入框的 ref 数组，供键盘流跳转聚焦。 */
   const enRefs = useRef<Array<HTMLTextAreaElement | null>>([])
 
@@ -136,6 +145,51 @@ export function StudioEditor({ id }: { id: string }) {
       return { ...prev, sentences: next }
     })
   }
+
+  /**
+   * 跑一次批量修复（`dictionary` 免费 / `ai` 花钱）。
+   *
+   * 服务端会直接写库并回传新的句子数组，所以这里不需要再调保存 ——
+   * 让"修复"和"保存"变成同一次事务，避免用户修完忘了存。
+   */
+  const runRepair = useCallback(
+    async (action: "dictionary" | "ai", scope?: "gaps" | "all") => {
+      setRepairing(action)
+      setError(null)
+      setMessage(null)
+      try {
+        const res = await fetch(`/api/studio/projects/${id}/repair`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ action, scope }),
+        })
+        const data = (await res.json()) as {
+          error?: string
+          sentences?: RepairSentence[]
+          message?: string
+          cached?: number
+          llmCalls?: number
+        }
+        if (!res.ok) {
+          setError(data.error ?? "修复失败")
+          return
+        }
+        if (data.sentences) {
+          // 服务端是唯一真值：整份替换，避免本地与服务端各算一份
+          setProject((prev) => (prev ? { ...prev, sentences: data.sentences! } : prev))
+          // 确认状态按旧下标保留会让标记错位；修完一律重来
+          setConfirmed(new Set())
+        }
+        if (data.message) setMessage(data.message)
+      } catch {
+        setError("网络异常，请重试")
+      } finally {
+        setRepairing(null)
+        setConfirmRepair(null)
+      }
+    },
+    [id],
+  )
 
   /** 把光标放到第 i 句的英文框，并滚到可视区中间（键盘流全靠它）。 */
   const focusSentence = useCallback((i: number) => {
@@ -256,6 +310,7 @@ export function StudioEditor({ id }: { id: string }) {
   }
 
   const progress = reviewProgress(project.sentences, confirmed)
+  const stats = repairStats(project.sentences as RepairSentence[])
 
   return (
     <div className="studio">
@@ -291,6 +346,85 @@ export function StudioEditor({ id }: { id: string }) {
           <kbd>⌘S</kbd> 保存
         </span>
       </div>
+
+      {/*
+        批量修复工具栏（设计稿 §7）。
+        「补音标·词性」是免费查库，点了就干；「AI 补齐」「重译全部」要花钱，
+        所以走确认弹窗并把预估调用次数写清楚 —— 一次误点就是几十次 LLM。
+      */}
+      {!locked && (
+        <div className="studio-card studio-repair-bar">
+          <span className="studio-repair-title">批量修复</span>
+          <button
+            type="button"
+            className="studio-btn is-small"
+            disabled={repairing !== null || stats.missingPhonetic + stats.missingPos === 0}
+            onClick={() => void runRepair("dictionary")}
+          >
+            {repairing === "dictionary"
+              ? "补全中…"
+              : `补音标·词性（缺 ${stats.missingPhonetic + stats.missingPos}）`}
+          </button>
+          <button
+            type="button"
+            className="studio-btn is-small"
+            disabled={repairing !== null || stats.sentencesWithGaps === 0}
+            onClick={() => setConfirmRepair("gaps")}
+          >
+            AI 补齐词表（{stats.sentencesWithGaps} 句）
+          </button>
+          <button
+            type="button"
+            className="studio-btn is-small"
+            disabled={repairing !== null}
+            onClick={() => setConfirmRepair("all")}
+          >
+            重译全部（{stats.sentences} 句）
+          </button>
+          {repairing === "ai" && <span className="studio-hint" style={{ marginLeft: 0 }}>AI 修复中…</span>}
+        </div>
+      )}
+
+      {/* 花钱前的确认：写清调用次数与上限，而不是一句"确定吗" */}
+      {confirmRepair && (
+        <div className="studio-card studio-repair-confirm">
+          <b>{confirmRepair === "gaps" ? "AI 补齐词表" : "重译全部"}</b>
+          <span>
+            将对 {confirmRepair === "gaps" ? stats.sentencesWithGaps : stats.sentences} 句重跑「中文翻译 + 逐词音标/词性」。
+            同句缓存会先查官方课，命中不计费；单次最多处理{" "}
+            {Math.min(
+              confirmRepair === "gaps" ? stats.sentencesWithGaps : stats.sentences,
+              30,
+            )}{" "}
+            句，约{" "}
+            {Math.max(
+              1,
+              Math.ceil(
+                Math.min(
+                  confirmRepair === "gaps" ? stats.sentencesWithGaps : stats.sentences,
+                  30,
+                ) / REPAIR_BATCH_SIZE,
+              ),
+            )}{" "}
+            次 AI 调用。
+          </span>
+          <button
+            type="button"
+            className="studio-btn is-primary is-small"
+            disabled={repairing !== null}
+            onClick={() => void runRepair("ai", confirmRepair)}
+          >
+            确认执行
+          </button>
+          <button
+            type="button"
+            className="studio-btn is-small"
+            onClick={() => setConfirmRepair(null)}
+          >
+            取消
+          </button>
+        </div>
+      )}
 
       {project.status === "rejected" && project.reviewNote && (
         <div className="studio-card" style={{ borderColor: "#e11d48", padding: "10px 12px" }}>

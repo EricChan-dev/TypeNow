@@ -1,0 +1,286 @@
+import { NextResponse } from "next/server"
+import { and, eq, inArray, isNull } from "drizzle-orm"
+import { db } from "@/lib/db"
+import { incubatorProjects, sentences as officialSentences, wordDictionaryCache } from "@/lib/db/schema"
+import type { StudioSentenceDraft } from "@/lib/db/schema"
+import { hasStudioAccess } from "@/lib/studio-auth"
+import { repairStudioSentences } from "@/lib/studio"
+import {
+  applyDictionaryFill,
+  mergeRepairResults,
+  normalizeSentenceKey,
+  normalizeWordKey,
+  pickRepairIndexes,
+  repairStats,
+  REPAIR_MAX_SENTENCES,
+  type DictEntry,
+  type RepairResult,
+  type RepairScope,
+  type RepairSentence,
+} from "@/lib/studio-repair"
+
+/**
+ * 孵化间：批量修复（设计稿 §7 / 2026-11）。
+ *
+ * 两种动作，成本边界完全不同，所以分成两个 action 而不是一个"智能修复"：
+ *
+ *   dictionary —— 只查 `word_dictionary_cache`，**0 次 LLM**，即时返回；
+ *   ai         —— 对选中的句子重跑「翻译 + 词析」，走 LLM，有硬上限。
+ *
+ * 三条成本闸：
+ *   1. 单次最多 `REPAIR_MAX_SENTENCES` 句（超出的返回 remaining，让用户自己再点）；
+ *   2. 先查官方 75 万句的同句缓存，命中即 0 成本；
+ *   3. 调用的 feature 固定为 `studio_repair`，成本看板能单独看这一项。
+ *
+ * 只允许 `draft` / `rejected`：审核中改内容会让审核员看到的东西和提交时不一致，
+ * 已上架则必须走"新建项目"（与 PATCH 同一口径）。
+ */
+export const runtime = "nodejs"
+export const dynamic = "force-dynamic"
+
+interface RepairBody {
+  action?: "dictionary" | "ai"
+  scope?: RepairScope
+}
+
+/** 词库里的词性是中英混用的源数据（"noun"/"verb"），统一下来给中文课程用。 */
+const POS_EN_TO_ZH: Record<string, string> = {
+  noun: "名词",
+  verb: "动词",
+  adjective: "形容词",
+  adverb: "副词",
+  pronoun: "代词",
+  preposition: "介词",
+  conjunction: "连词",
+  numeral: "数词",
+  article: "冠词",
+  interjection: "感叹词",
+  determiner: "限定词",
+  auxiliary: "助动词",
+}
+
+function toRepairSentences(raw: unknown): RepairSentence[] {
+  const list = Array.isArray(raw) ? (raw as StudioSentenceDraft[]) : []
+  return list.map((s) => ({
+    english: String(s.english ?? ""),
+    chinese: String(s.chinese ?? ""),
+    difficulty: Number(s.difficulty) || 1,
+    words: Array.isArray(s.words)
+      ? s.words.map((w) => ({
+          english: String(w.english ?? ""),
+          chinese: String(w.chinese ?? ""),
+          phonetic: String(w.phonetic ?? ""),
+          pos: String(w.pos ?? ""),
+        }))
+      : [],
+  }))
+}
+
+export async function POST(request: Request, ctx: { params: Promise<{ id: string }> }) {
+  const access = await hasStudioAccess()
+  if (!access) return NextResponse.json({ error: "无权限" }, { status: 403 })
+  if (!db) return NextResponse.json({ error: "DB not configured" }, { status: 500 })
+
+  const { id } = await ctx.params
+  const [row] = await db
+    .select()
+    .from(incubatorProjects)
+    .where(and(eq(incubatorProjects.id, id), eq(incubatorProjects.ownerId, access.userId)))
+    .limit(1)
+  if (!row) return NextResponse.json({ error: "项目不存在" }, { status: 404 })
+  if (row.status !== "draft" && row.status !== "rejected") {
+    return NextResponse.json({ error: "该项目当前不可编辑" }, { status: 409 })
+  }
+
+  const body = (await request.json().catch(() => ({}))) as RepairBody
+  const action = body.action
+  if (action !== "dictionary" && action !== "ai") {
+    return NextResponse.json({ error: "action 必须是 dictionary 或 ai" }, { status: 400 })
+  }
+
+  const before = toRepairSentences(row.sentencesJson)
+  if (before.length === 0) {
+    return NextResponse.json({ error: "草稿里还没有句子" }, { status: 422 })
+  }
+
+  // ── 免费的：查词库补音标 / 词性 ───────────────────────────────────────
+  if (action === "dictionary") {
+    const stats = repairStats(before)
+    if (stats.missingPhonetic === 0 && stats.missingPos === 0) {
+      return NextResponse.json({
+        ok: true,
+        sentences: before,
+        filledPhonetic: 0,
+        filledPos: 0,
+        missing: 0,
+        message: "词表已经完整，没有需要补的",
+      })
+    }
+
+    // 只查真正缺的词（去重后一次 IN 查询，避免按句循环打库）
+    const wanted = new Set<string>()
+    for (const s of before) {
+      for (const w of s.words) {
+        if (!w.phonetic || !w.pos) {
+          const key = normalizeWordKey(w.english)
+          if (key) wanted.add(key)
+        }
+      }
+    }
+    const keys = [...wanted].slice(0, 500)
+    const dict: Record<string, DictEntry> = {}
+    if (keys.length > 0) {
+      const rows = await db
+        .select({
+          word: wordDictionaryCache.word,
+          phonetic: wordDictionaryCache.phonetic,
+          phoneticUk: wordDictionaryCache.phoneticUk,
+          pos: wordDictionaryCache.pos,
+        })
+        .from(wordDictionaryCache)
+        .where(inArray(wordDictionaryCache.word, keys))
+      for (const r of rows) {
+        const rawPos = Array.isArray(r.pos) && r.pos.length > 0 ? r.pos[0]?.pos ?? "" : ""
+        dict[normalizeWordKey(r.word)] = {
+          phonetic: (r.phonetic || r.phoneticUk || "").trim() || undefined,
+          pos: POS_EN_TO_ZH[rawPos.toLowerCase()] ?? undefined,
+        }
+      }
+    }
+
+    const filled = applyDictionaryFill(before, dict)
+    const afterStats = repairStats(filled.sentences)
+    const missing = afterStats.missingPhonetic + afterStats.missingPos
+
+    await db
+      .update(incubatorProjects)
+      .set({
+        sentencesJson: filled.sentences as unknown as StudioSentenceDraft[],
+        status: row.status === "rejected" ? "draft" : row.status,
+      })
+      .where(eq(incubatorProjects.id, id))
+
+    return NextResponse.json({
+      ok: true,
+      sentences: filled.sentences,
+      filledPhonetic: filled.filledPhonetic,
+      filledPos: filled.filledPos,
+      missing,
+      message:
+        filled.filledPhonetic + filled.filledPos > 0
+          ? `已补 ${filled.filledPhonetic} 个音标、${filled.filledPos} 个词性`
+          : "词库里没有这些词，可以用「AI 补齐」",
+    })
+  }
+
+  // ── 花钱的：AI 重跑翻译 + 词析 ─────────────────────────────────────────
+  const scope: RepairScope = body.scope === "all" || body.scope === "issues" ? body.scope : "gaps"
+  const { indexes, remaining } = pickRepairIndexes(before, scope)
+  if (indexes.length === 0) {
+    return NextResponse.json({
+      ok: true,
+      sentences: before,
+      changed: 0,
+      cached: 0,
+      llmCalls: 0,
+      remaining: 0,
+      message: "没有需要修的句子",
+    })
+  }
+
+  /*
+    先查同句缓存：官方 75 万句里重复率不低，命中一句就省一次调用。
+    只做**原文精确匹配**（大小写/标点差异不命中）—— 把归一化匹配下推到 SQL 需要
+    额外的生成列与索引，属于另一件事；这里的下限已经能覆盖"同一批句子被反复导入"。
+  */
+  const results: RepairResult[] = []
+  const cachedByIndex = new Map<number, RepairResult>()
+  const rawList = indexes.map((i) => before[i].english.trim())
+  const cachedRows = await db
+    .select({
+      english: officialSentences.english,
+      chinese: officialSentences.chinese,
+      words: officialSentences.words,
+    })
+    .from(officialSentences)
+    .where(
+      and(
+        inArray(officialSentences.english, rawList),
+        isNull(officialSentences.deletedAt),
+      ),
+    )
+    .limit(rawList.length * 2)
+
+  if (cachedRows.length > 0) {
+    const byKey = new Map<string, (typeof cachedRows)[number]>()
+    for (const r of cachedRows) {
+      const key = normalizeSentenceKey(r.english)
+      if (!byKey.has(key)) byKey.set(key, r)
+    }
+    for (const i of indexes) {
+      const hit = byKey.get(normalizeSentenceKey(before[i].english))
+      if (!hit) continue
+      const words = Array.isArray(hit.words)
+        ? (hit.words as Array<Record<string, unknown>>).map((w) => ({
+            english: String(w.english ?? ""),
+            chinese: String(w.chinese ?? ""),
+            phonetic: String(w.phonetic ?? ""),
+            pos: String(w.pos ?? ""),
+          }))
+        : []
+      const result: RepairResult = { index: i, chinese: hit.chinese ?? "", words }
+      cachedByIndex.set(i, result)
+      results.push(result)
+    }
+  }
+
+  const needAi = indexes.filter((i) => !cachedByIndex.has(i))
+  let llmCalls = 0
+  if (needAi.length > 0) {
+    try {
+      const out = await repairStudioSentences(
+        needAi.map((i) => ({ index: i, english: before[i].english.trim() })),
+        { feature: "studio_repair", userId: access.userId },
+      )
+      llmCalls = out.llmCalls
+      // 只收我们主动请求过的 index：模型若自作主张多返回，直接丢掉
+      const allowed = new Set(needAi)
+      results.push(...out.results.filter((r) => allowed.has(r.index)))
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "AI 修复失败"
+      const unconfigured = /not configured/i.test(msg)
+      return NextResponse.json(
+        { error: unconfigured ? "AI 服务未配置，补音标/词性仍可用" : msg, code: unconfigured ? "unconfigured" : undefined },
+        { status: unconfigured ? 503 : 502 },
+      )
+    }
+  }
+
+  const merged = mergeRepairResults(before, results)
+
+  await db
+    .update(incubatorProjects)
+    .set({
+      sentencesJson: merged.sentences as unknown as StudioSentenceDraft[],
+      status: row.status === "rejected" ? "draft" : row.status,
+      // 累计调用次数：项目页显示"AI 调用 N 次"，成本可追溯
+      llmCalls: (row.llmCalls ?? 0) + llmCalls,
+    })
+    .where(eq(incubatorProjects.id, id))
+
+  return NextResponse.json({
+    ok: true,
+    sentences: merged.sentences,
+    changed: merged.changed,
+    cached: cachedByIndex.size,
+    llmCalls,
+    remaining,
+    max: REPAIR_MAX_SENTENCES,
+    message:
+      merged.changed > 0
+        ? `已修复 ${merged.changed} 句（缓存命中 ${cachedByIndex.size} 句，AI 调用 ${llmCalls} 次）${
+            remaining > 0 ? `，还有 ${remaining} 句未处理，可再点一次` : ""
+          }`
+        : "没有产生改动",
+  })
+}
