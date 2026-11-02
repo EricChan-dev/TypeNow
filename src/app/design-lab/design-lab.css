@@ -1,0 +1,2018 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   /home 改版样式提案（2026-11）—— 只被 /design-lab 这一页加载
+   ───────────────────────────────────────────────────────────────────────────
+   两套作用域：
+
+   · `.dlab[data-v="a|b|c"]` —— 三套方向各自一组令牌（底色/卡片/圆角/阴影/
+     强调色）。换方案就是换这组令牌，所以三套的差异是"设计语言"级别的，
+     不是换几个颜色。
+   · `.dlab .xxx` —— 组件样式。三套共用的零件（卡片、进度条、环形、SVG 折线）
+     写一次；各自独有的块用 `.xxx-a / .xxx-b / .xxx-c` 后缀隔开，避免互相污染。
+
+   约定：不写 `!important`，不依赖全局样式（站内 :root 是浅色主题，但 /home
+   自带一套 `--home-*` 令牌；本页两者都不用，全部自带，改版搬进 /home 时
+   再把令牌对齐到 home-tokens.css）。
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.dlab {
+  /* ── 方案 A：陪伴式（暖奶油 + 珊瑚 + 薄荷）────────────────────────────────
+     给宝妈的第一感受应该是"被照顾"，不是"被考核"：底色偏奶油、卡片近乎白、
+     圆角大（20px 以上）、阴影很淡且偏暖。强调色不用正红（像促销）也不用紫
+     （像儿童教育广告），用珊瑚 #ff7a59 —— 暖、但克制。 */
+  --bg: #fdf6ef;
+  --bg-2: #fff9f4;
+  --card: #fffefc;
+  --ink: #2f2a26;
+  --ink-2: #6b615a;
+  --ink-3: #9a8f86;
+  --line: #f0e5da;
+  --accent: #ff7a59;
+  --accent-ink: #b53f22;
+  --accent-soft: #fff0ea;
+  --track: #f4ebe3;
+  --ringTrack: #f6ece3;
+  --ok: #2fb49a;
+  --warn: #f5b942;
+  --r: 22px;
+  --r-sm: 14px;
+  --sh: 0 10px 30px -22px rgb(120 80 50 / 0.5);
+
+  --sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC",
+    "Microsoft YaHei", "Segoe UI", sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  display: block;
+  min-height: 100dvh;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 14px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ── 方案 B：报告式（白 + 靛蓝，密度高、色彩少）────────────────────────────
+   家长会上那张成绩单：白纸、细线、等宽数字。圆角收到 12px，阴影几乎不用，
+   信息靠"对齐 + 留白"拉开层次，而不是靠卡片浮起来。数字用 mono，方便纵向
+   比对（这是报表的语言）。 */
+.dlab[data-v="b"] {
+  --bg: #f6f7fb;
+  --bg-2: #ffffff;
+  --card: #ffffff;
+  --ink: #101828;
+  --ink-2: #5b667a;
+  --ink-3: #8e99ab;
+  --line: #e6e9f0;
+  --accent: #3b6efd;
+  --accent-ink: #2148b8;
+  --accent-soft: #eef3ff;
+  --track: #eef1f7;
+  --ringTrack: #eef1f7;
+  --ok: #12b76a;
+  --warn: #f79009;
+  --r: 12px;
+  --r-sm: 8px;
+  --sh: 0 1px 2px rgb(16 24 40 / 0.04);
+}
+
+/* ── 方案 C：闯关式（紫 + 琥珀 + 深色侧栏）─────────────────────────────────
+   游戏化的核心不是"更花"，而是"进度可见 + 奖励即时"：深色侧栏把等级/金币
+   做成常驻仪表，内容区用大片浅紫承托关卡地图，强调色只给"当前这一关"。 */
+.dlab[data-v="c"] {
+  --bg: #f4f1ff;
+  --bg-2: #ffffff;
+  --card: #ffffff;
+  --ink: #1b1330;
+  --ink-2: #5b5170;
+  --ink-3: #948cad;
+  --line: #e8e2f8;
+  --accent: #7c3cff;
+  --accent-ink: #5a1fd6;
+  --accent-soft: #f1eaff;
+  --track: #eae4f8;
+  --ringTrack: #eae4f8;
+  --ok: #22c55e;
+  --warn: #ffb020;
+  --r: 18px;
+  --r-sm: 12px;
+  --sh: 0 12px 30px -24px rgb(70 30 160 / 0.55);
+}
+
+.dlab * {
+  box-sizing: border-box;
+}
+
+.dlab h1,
+.dlab h2,
+.dlab h3,
+.dlab h4,
+.dlab p {
+  margin: 0;
+}
+
+.dlab a {
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.dlab button {
+  font-family: inherit;
+  cursor: pointer;
+  border: 0;
+  background: none;
+  color: inherit;
+}
+
+.dlab .muted {
+  color: var(--ink-2);
+}
+
+.dlab .card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  box-shadow: var(--sh);
+}
+
+/* 共用：进度条 / 环形 / 勾选 / 折线 */
+.dlab .bar {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--track);
+  overflow: hidden;
+}
+
+.dlab .bar i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+}
+
+.dlab .bar i.b {
+  background: var(--accent);
+}
+
+.dlab .ring {
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.dlab .ring-in {
+  width: calc(100% - 20px);
+  height: calc(100% - 20px);
+  border-radius: 50%;
+  background: var(--card);
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  line-height: 1.15;
+}
+
+.dlab .ring-in b {
+  font-size: 34px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.dlab .ring-in span {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.dlab .chk {
+  width: 18px;
+  height: 18px;
+  border-radius: 6px;
+  border: 1.5px solid var(--line);
+  display: inline-grid;
+  place-items: center;
+  font-size: 12px;
+  color: #fff;
+  flex: none;
+}
+
+.dlab .chk.on {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.dlab .spark {
+  width: 100%;
+  height: 150px;
+  display: block;
+  margin: 6px 0 2px;
+}
+
+.dlab .spark-line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.dlab .spark-prev {
+  fill: none;
+  stroke: var(--ink-3);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 5;
+  vector-effect: non-scaling-stroke;
+}
+
+.dlab .spark-dot {
+  fill: var(--accent);
+}
+
+/* 共用：页头小标签 */
+.dlab .date-chip {
+  font-size: 12.5px;
+  color: var(--ink-2);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 6px 12px;
+  white-space: nowrap;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   A · 陪伴式
+   ═══════════════════════════════════════════════════════════════════════ */
+
+.dlab .shell-a {
+  display: flex;
+  gap: 26px;
+  padding: 22px;
+  width: 100%;
+  align-items: flex-start;
+}
+
+.dlab .sl-a {
+  width: 236px;
+  flex: none;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  box-shadow: 0 18px 40px -32px rgb(120 80 50 / 0.55);
+  padding: 18px 16px 16px;
+  position: sticky;
+  top: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.dlab .sl-brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 4px;
+}
+
+.dlab .sl-brand img {
+  height: 30px;
+  width: auto;
+}
+
+.dlab .sl-name {
+  font-family: "TypeNow Brand", var(--sans);
+  font-size: 19px;
+  letter-spacing: 0.02em;
+}
+
+/* 孩子卡：把"为谁练"摆在导航之前 —— 宝妈打开 app 的第一眼应该是孩子 */
+.dlab .kid-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--accent-soft);
+  border-radius: 16px;
+  padding: 10px 12px;
+}
+
+.dlab .kid-card img {
+  height: 42px;
+  width: auto;
+  margin: -6px -4px -8px -6px;
+}
+
+.dlab .kid-card b {
+  display: block;
+  font-size: 14.5px;
+}
+
+.dlab .kid-card span {
+  font-size: 11.5px;
+  color: var(--accent-ink);
+}
+
+.dlab .sl-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+}
+
+.dlab .sl-a .sl-nav a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 11px;
+  border-radius: 11px;
+  font-size: 13.5px;
+  color: var(--ink-2);
+}
+
+.dlab .sl-a .sl-nav a:hover {
+  background: var(--bg-2);
+  color: var(--ink);
+}
+
+.dlab .sl-a .sl-nav a.on {
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+  box-shadow: 0 8px 18px -12px var(--accent);
+}
+
+.dlab .sl-a .sl-nav a .dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.35;
+}
+
+.dlab .sl-a .sl-nav a.on .dot {
+  opacity: 1;
+}
+
+/* 分组标题：这一套允许出现（B/C 不出现）—— 宝妈不是天天来的重度用户，
+   「每天 / 补一补 / 更多」这种口语化的分组比纯图标列表更好找东西 */
+.dlab .sl-grp {
+  font-size: 11px;
+  color: var(--ink-3);
+  padding: 12px 11px 5px;
+  letter-spacing: 0.04em;
+}
+
+.dlab .goal-card {
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.dlab .goal-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.dlab .goal-top b {
+  font-size: 17px;
+  color: var(--ink);
+}
+
+.dlab .goal-top em {
+  font-style: normal;
+  font-size: 11.5px;
+  color: var(--ink-3);
+  font-weight: 500;
+}
+
+.dlab .goal-foot {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--ink-3);
+}
+
+.dlab .mn-a {
+  flex: 1;
+  min-width: 0;
+  max-width: 1020px;
+  padding: 6px 6px 40px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.dlab .greet {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 6px 4px 2px;
+}
+
+.dlab .greet h1 {
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dlab .greet .wave {
+  font-size: 22px;
+}
+
+.dlab .greet p {
+  margin-top: 6px;
+  color: var(--ink-2);
+  font-size: 13.5px;
+}
+
+/* 首屏主卡：左环 / 中行动号召 / 右下猫的一句话 */
+.dlab .hero-a {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 24px;
+  align-items: center;
+  padding: 24px;
+  background: linear-gradient(135deg, #fffefc 0%, #fff7f1 100%);
+  border-radius: 26px;
+}
+
+.dlab .hero-ring {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.dlab .hero-ring .ring-in b {
+  font-size: 38px;
+}
+
+.dlab .ring-cap {
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+
+.dlab .hero-main h2 {
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.dlab .hero-main h2 em {
+  font-style: normal;
+  color: var(--accent);
+}
+
+.dlab .hero-sub {
+  margin-top: 6px;
+  color: var(--ink-2);
+  font-size: 13.5px;
+  max-width: 40em;
+}
+
+.dlab .hero-act {
+  display: flex;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.dlab .btn-a {
+  background: var(--accent);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+  padding: 12px 22px;
+  border-radius: 13px;
+  box-shadow: 0 14px 26px -16px var(--accent);
+}
+
+.dlab .btn-ghost {
+  border: 1px solid var(--line);
+  background: var(--card);
+  padding: 12px 18px;
+  border-radius: 13px;
+  font-size: 13.5px;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+.dlab .chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.dlab .chip {
+  font-size: 12px;
+  color: var(--ink-2);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 5px 11px;
+}
+
+/* 猫的气泡：故意不是"客服"，而是"陪练的伙伴"——放右下、语气口语化 */
+.dlab .cat-bubble {
+  align-self: end;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 150px;
+}
+
+.dlab .cat-bubble img {
+  width: 128px;
+  height: auto;
+  margin-bottom: -6px;
+}
+
+.dlab .cat-bubble p {
+  font-size: 11.5px;
+  color: var(--ink-2);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 6px 9px;
+  text-align: center;
+  line-height: 1.5;
+}
+
+.dlab .sec-title {
+  font-size: 15px;
+  font-weight: 700;
+  margin: 2px 0 10px 2px;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.dlab .sec-title span {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--ink-3);
+}
+
+.dlab .week-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.dlab .stat-a {
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.dlab .stat-a .lbl {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.dlab .stat-a b {
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.dlab .stat-a b em {
+  font-style: normal;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ink-3);
+  margin-left: 4px;
+}
+
+.dlab .delta {
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+
+.dlab .delta.up {
+  color: var(--ok);
+}
+
+.dlab .bottom-a {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr;
+  gap: 14px;
+}
+
+.dlab .course-a {
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dlab .course-a .tag {
+  align-self: flex-start;
+  font-size: 11px;
+  color: var(--accent-ink);
+  background: var(--accent-soft);
+  border-radius: 999px;
+  padding: 3px 9px;
+}
+
+.dlab .course-a h4 {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.dlab .course-a .bar {
+  margin: 4px 0 10px;
+}
+
+.dlab .btn-line {
+  align-self: flex-start;
+  border: 1px solid var(--accent);
+  color: var(--accent-ink);
+  border-radius: 11px;
+  padding: 8px 14px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.dlab .fix-a {
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.dlab .fix-a h4 {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink-2);
+}
+
+.dlab .fix-row {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: baseline;
+  gap: 8px;
+  padding: 9px 11px;
+  border-radius: 12px;
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+}
+
+.dlab .fix-row b {
+  font-size: 19px;
+  font-weight: 800;
+  color: var(--accent-ink);
+}
+
+.dlab .fix-row span {
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+
+.dlab .fix-row i {
+  font-style: normal;
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   B · 报告式
+   ═══════════════════════════════════════════════════════════════════════ */
+
+.dlab .shell-b {
+  display: flex;
+  width: 100%;
+  min-height: 100dvh;
+}
+
+.dlab .sl-b {
+  width: 216px;
+  flex: none;
+  background: var(--card);
+  border-right: 1px solid var(--line);
+  padding: 20px 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  position: sticky;
+  top: 0;
+  height: 100dvh;
+}
+
+.dlab .sl-b .sl-brand {
+  padding: 0 6px 4px;
+}
+
+.dlab .sl-b .sl-nav {
+  gap: 1px;
+}
+
+.dlab .sl-b .sl-nav a {
+  padding: 8px 10px;
+  border-radius: 7px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.dlab .sl-b .sl-nav a:hover {
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.dlab .sl-b .sl-nav a.on {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+.dlab .sl-b .sl-nav hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 8px 10px;
+}
+
+.dlab .member-strip {
+  margin-top: auto;
+  background: var(--accent-soft);
+  border-radius: var(--r-sm);
+  padding: 11px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.dlab .ms-tag {
+  font-size: 10.5px;
+  color: var(--accent-ink);
+  letter-spacing: 0.04em;
+}
+
+.dlab .member-strip b {
+  font-size: 13px;
+}
+
+.dlab .member-strip a {
+  font-size: 11.5px;
+  color: var(--accent-ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.dlab .mn-b {
+  flex: 1;
+  min-width: 0;
+  max-width: 1140px;
+  padding: 26px 30px 44px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.dlab .rep-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.dlab .rep-head h1 {
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.dlab .rep-head p {
+  margin-top: 4px;
+  font-size: 12.5px;
+  color: var(--ink-2);
+  font-family: var(--mono);
+}
+
+.dlab .rep-act {
+  display: flex;
+  gap: 8px;
+}
+
+.dlab .btn-ghost-b {
+  border: 1px solid var(--line);
+  background: var(--card);
+  border-radius: var(--r-sm);
+  padding: 8px 13px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.dlab .btn-solid-b {
+  background: var(--accent);
+  color: #fff;
+  border-radius: var(--r-sm);
+  padding: 8px 15px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* 结论条：这一套的灵魂——宝妈没耐心读图，先给一句人话结论 */
+.dlab .conclusion {
+  background: var(--accent-soft);
+  border: 1px solid #d9e4ff;
+  border-radius: var(--r-sm);
+  padding: 13px 16px;
+  font-size: 14px;
+  color: var(--ink);
+}
+
+.dlab .conclusion b {
+  font-weight: 700;
+}
+
+.dlab .concl-note {
+  display: block;
+  margin-top: 4px;
+  font-size: 12.5px;
+  color: var(--accent-ink);
+}
+
+.dlab .metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  box-shadow: var(--sh);
+}
+
+.dlab .metric {
+  padding: 15px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  border-right: 1px solid var(--line);
+}
+
+.dlab .metric:last-child {
+  border-right: 0;
+}
+
+.dlab .m-lbl {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.dlab .m-val {
+  font-family: var(--mono);
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+
+.dlab .m-val em {
+  font-style: normal;
+  font-family: var(--sans);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-3);
+  margin-left: 4px;
+}
+
+.dlab .m-delta {
+  font-size: 11.5px;
+  color: var(--ink-3);
+  font-family: var(--mono);
+}
+
+.dlab .m-delta.up {
+  color: var(--ok);
+}
+
+.dlab .rep-grid {
+  display: grid;
+  grid-template-columns: 1.5fr 1fr;
+  gap: 16px;
+}
+
+.dlab .chart-b,
+.dlab .rings-b,
+.dlab .table-b {
+  padding: 16px 18px 14px;
+}
+
+.dlab .card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.dlab .card-head h4 {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.dlab .head-note {
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+
+.dlab .legend {
+  display: flex;
+  gap: 12px;
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+
+.dlab .detail-legend i,
+.dlab .legend span::before {
+  content: "";
+  display: inline-block;
+  width: 14px;
+  height: 2px;
+  margin-right: 5px;
+  vertical-align: 3px;
+  border-radius: 2px;
+}
+
+.dlab .lg-on::before {
+  background: var(--accent);
+}
+
+.dlab .lg-off::before {
+  background: var(--ink-3);
+}
+
+.dlab .axis {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--ink-3);
+  padding: 0 2px;
+}
+
+.dlab .rings-b {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.dlab .ring-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.dlab .ring-row:first-of-type {
+  border-top: 0;
+}
+
+.dlab .rings-b .ring-in b {
+  font-size: 22px;
+}
+
+.dlab .rings-b .ring-in span {
+  font-size: 10.5px;
+}
+
+.dlab .ring-txt b {
+  font-size: 13.5px;
+}
+
+.dlab .ring-txt p {
+  font-size: 12px;
+  color: var(--ink-2);
+  margin: 2px 0 4px;
+}
+
+.dlab .ring-txt a {
+  font-size: 12px;
+  color: var(--accent-ink);
+}
+
+.dlab .table-b .trow {
+  display: grid;
+  grid-template-columns: 1fr 220px 54px;
+  align-items: center;
+  gap: 14px;
+  padding: 9px 0;
+  border-top: 1px solid var(--line);
+}
+
+.dlab .trow:first-of-type {
+  border-top: 0;
+}
+
+.dlab .tn {
+  font-size: 13px;
+}
+
+.dlab .tv {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--ink-2);
+  text-align: right;
+}
+
+.dlab .advice {
+  font-size: 12.5px;
+  color: var(--ink-2);
+  background: var(--card);
+  border: 1px dashed var(--line);
+  border-radius: var(--r-sm);
+  padding: 12px 15px;
+  line-height: 1.75;
+}
+
+.dlab .advice b {
+  color: var(--ink);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   C · 闯关式
+   ═══════════════════════════════════════════════════════════════════════ */
+
+.dlab .shell-c {
+  display: flex;
+  width: 100%;
+  min-height: 100dvh;
+}
+
+.dlab .sl-c {
+  width: 232px;
+  flex: none;
+  background: #170f2b;
+  color: #efe9ff;
+  padding: 20px 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  position: sticky;
+  top: 0;
+  height: 100dvh;
+}
+
+.dlab .sl-c .sl-name {
+  color: #fff;
+}
+
+.dlab .sl-c .sl-nav {
+  gap: 2px;
+}
+
+.dlab .sl-c .sl-nav a {
+  padding: 9px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  color: rgb(239 233 255 / 0.66);
+}
+
+.dlab .sl-c .sl-nav a:hover {
+  background: rgb(255 255 255 / 0.06);
+  color: #fff;
+}
+
+.dlab .sl-c .sl-nav a.on {
+  background: linear-gradient(135deg, #8b4bff, #6d29f0);
+  color: #fff;
+  font-weight: 600;
+  box-shadow: 0 0 22px -6px rgb(139 75 255 / 0.8);
+}
+
+/* 等级/金币/星星：游戏化的"电量条"，必须常驻且醒目 */
+.dlab .lv-tiles {
+  margin-top: auto;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 7px;
+}
+
+.dlab .lv-tiles > div {
+  background: rgb(255 255 255 / 0.07);
+  border: 1px solid rgb(255 255 255 / 0.09);
+  border-radius: 11px;
+  padding: 8px 6px;
+  text-align: center;
+}
+
+.dlab .lv-tiles b {
+  display: block;
+  font-size: 14px;
+  color: #fff;
+}
+
+.dlab .lv-tiles span {
+  font-size: 10px;
+  color: rgb(239 233 255 / 0.55);
+}
+
+.dlab .mn-c {
+  flex: 1;
+  min-width: 0;
+  max-width: 1100px;
+  padding: 22px 26px 44px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.dlab .top-c {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.dlab .top-c h1 {
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.dlab .tc-sub {
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+
+.dlab .tc-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dlab .pill-fire,
+.dlab .pill-coin {
+  font-size: 12.5px;
+  font-weight: 700;
+  padding: 6px 12px;
+  border-radius: 999px;
+}
+
+.dlab .pill-fire {
+  background: #fff1e2;
+  color: #c2571a;
+}
+
+.dlab .pill-coin {
+  background: #fff8e1;
+  color: #97650a;
+}
+
+.dlab .tc-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid #fff;
+  box-shadow: 0 4px 12px -6px rgb(70 30 160 / 0.6);
+}
+
+/* 关卡地图：横向节点 + 虚线路径，当前关发光 */
+.dlab .map-c {
+  position: relative;
+  background: linear-gradient(120deg, #efe7ff 0%, #f7f3ff 60%, #fff 100%);
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  padding: 22px 24px 20px;
+  overflow: hidden;
+}
+
+.dlab .map-nodes {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  /* 右侧留出猫的位置：不留的话猫会压在最后一个节点的文字上
+     （第一版截图就是这个毛病） */
+  padding: 6px 108px 0 6px;
+}
+
+.dlab .map-line {
+  position: absolute;
+  left: 46px;
+  /* 右侧同样要让开猫的位置（节点行 padding-right:108），否则虚线会从
+     第 14 关后面继续往右伸出去 */
+  right: 118px;
+  top: 52px;
+  height: 0;
+  border-top: 3px dashed #d7c8f7;
+}
+
+.dlab .node {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  z-index: 1;
+}
+
+.dlab .node span {
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+
+.dlab .node-ball {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 15px;
+  font-weight: 800;
+  background: #fff;
+  border: 2px solid #e3d8fb;
+  color: var(--ink-3);
+}
+
+.dlab .node.done .node-ball {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.dlab .node.now .node-ball {
+  width: 64px;
+  height: 64px;
+  background: #fff;
+  border: 3px solid var(--accent);
+  color: var(--accent-ink);
+  box-shadow: 0 0 0 7px rgb(124 60 255 / 0.12), 0 12px 22px -12px rgb(124 60 255 / 0.7);
+}
+
+.dlab .node.now span {
+  color: var(--accent-ink);
+  font-weight: 700;
+}
+
+.dlab .node.lock .node-ball {
+  font-size: 16px;
+}
+
+.dlab .map-cat {
+  position: absolute;
+  right: 6px;
+  bottom: -2px;
+  width: 96px;
+  opacity: 0.95;
+  pointer-events: none;
+}
+
+.dlab .map-cta {
+  margin-top: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 14px 16px;
+  position: relative;
+  z-index: 2;
+}
+
+.dlab .map-cta b {
+  font-size: 15px;
+}
+
+.dlab .map-cta p {
+  font-size: 12.5px;
+  color: var(--ink-2);
+  margin-top: 2px;
+}
+
+.dlab .btn-c {
+  background: var(--accent);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+  padding: 12px 20px;
+  border-radius: 13px;
+  white-space: nowrap;
+  box-shadow: 0 16px 28px -16px rgb(124 60 255 / 0.85);
+}
+
+.dlab .grid-c {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 14px;
+}
+
+.dlab .task-c {
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.dlab .task-c h4 {
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dlab .task-c h4 span {
+  font-size: 11px;
+  font-family: var(--mono);
+  color: var(--accent-ink);
+  background: var(--accent-soft);
+  border-radius: 999px;
+  padding: 1px 8px;
+}
+
+.dlab .task-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13.5px;
+  padding: 9px 11px;
+  border-radius: 11px;
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+}
+
+.dlab .task-row em {
+  margin-left: auto;
+  font-style: normal;
+  font-size: 11.5px;
+  font-family: var(--mono);
+  color: #97650a;
+}
+
+.dlab .streak-c {
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: linear-gradient(150deg, #fff6e8, #fffdf7);
+}
+
+.dlab .flame {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.dlab .flame b {
+  font-size: 34px;
+  font-weight: 800;
+  color: #e2580f;
+  letter-spacing: -0.02em;
+}
+
+.dlab .flame span {
+  font-size: 12.5px;
+  color: #a35a1e;
+}
+
+.dlab .streak-c p {
+  font-size: 12.5px;
+  color: #8a5a2a;
+}
+
+.dlab .week-dots {
+  display: flex;
+  gap: 7px;
+  margin-top: 2px;
+}
+
+.dlab .week-dots i {
+  width: 22px;
+  height: 8px;
+  border-radius: 999px;
+  background: #f2e4cf;
+}
+
+.dlab .week-dots i.on {
+  background: #ff9f43;
+}
+
+.dlab .badge-c {
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.dlab .badge-c h4 {
+  font-size: 14px;
+}
+
+.dlab .badges {
+  display: flex;
+  gap: 10px;
+}
+
+.dlab .bd {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 19px;
+  background: var(--bg-2);
+  border: 1px dashed var(--line);
+  filter: grayscale(1);
+  opacity: 0.45;
+}
+
+.dlab .bd.on {
+  background: #fff6e8;
+  border: 1px solid #ffd8a8;
+  filter: none;
+  opacity: 1;
+}
+
+.dlab .revive-c {
+  padding: 16px 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  background: linear-gradient(140deg, #f3ecff, #fff);
+}
+
+.dlab .revive-c h4 {
+  font-size: 14px;
+}
+
+.dlab .revive-c p {
+  font-size: 12.5px;
+  color: var(--ink-2);
+  margin-top: 2px;
+}
+
+.dlab .btn-line-c {
+  border: 1px solid var(--accent);
+  color: var(--accent-ink);
+  border-radius: 11px;
+  padding: 9px 14px;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   移动端：三套都收成「单列 + 底部 tab」—— 宝妈多半先在手机上看一眼
+   ═══════════════════════════════════════════════════════════════════════ */
+
+.dlab .mbar {
+  display: none;
+}
+
+@media (max-width: 1040px) {
+  .dlab .shell-a {
+    padding: 14px;
+    gap: 14px;
+  }
+
+  .dlab .sl-a,
+  .dlab .sl-b,
+  .dlab .sl-c {
+    display: none;
+  }
+
+  .dlab .mn-a,
+  .dlab .mn-b,
+  .dlab .mn-c {
+    padding: 10px 4px 78px;
+    max-width: none;
+  }
+
+  .dlab .mbar {
+    display: flex;
+    position: fixed;
+    left: 10px;
+    right: 10px;
+    bottom: 10px;
+    z-index: 30;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    box-shadow: 0 18px 40px -24px rgb(16 24 40 / 0.45);
+    padding: 7px 6px;
+    justify-content: space-around;
+  }
+
+  .dlab .mbar a {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    font-size: 10.5px;
+    color: var(--ink-3);
+    padding: 4px 10px;
+    border-radius: 12px;
+  }
+
+  .dlab .mbar a i {
+    width: 18px;
+    height: 18px;
+    border-radius: 6px;
+    background: var(--track);
+  }
+
+  .dlab .mbar a.on {
+    color: var(--accent-ink);
+    font-weight: 700;
+  }
+
+  .dlab .mbar a.on i {
+    background: var(--accent);
+  }
+
+  /* 首屏主卡：手机上一环一行，猫收进角落 */
+  .dlab .hero-a {
+    grid-template-columns: 1fr;
+    gap: 16px;
+    padding: 18px;
+    text-align: left;
+  }
+
+  .dlab .hero-ring {
+    flex-direction: row;
+    gap: 14px;
+    align-items: center;
+  }
+
+  .dlab .cat-bubble {
+    display: none;
+  }
+
+  /* 三张数据卡在手机上仍然一行三列：堆成三行的话垂直方向多出 400px，
+     而且卡片里只有一个数字，空得很（见第一版手机截图） */
+  .dlab .week-cards {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .dlab .stat-a {
+    padding: 11px 12px;
+  }
+
+  .dlab .stat-a b {
+    font-size: 20px;
+  }
+
+  .dlab .stat-a b em {
+    font-size: 10.5px;
+    margin-left: 2px;
+  }
+
+  .dlab .stat-a .lbl,
+  .dlab .stat-a .delta {
+    font-size: 10.5px;
+    line-height: 1.45;
+  }
+
+  .dlab .bottom-a,
+  .dlab .rep-grid,
+  .dlab .grid-c,
+  .dlab .metrics {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* B 的四个指标在手机上排 2×2：排成一列要占掉 760px，
+     而且每个格子里只有一个数字，非常空 */
+  .dlab .metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .dlab .metric {
+    padding: 12px 14px;
+    border-right: 1px solid var(--line);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .dlab .metric:nth-child(2n) {
+    border-right: 0;
+  }
+
+  .dlab .metric:nth-last-child(-n + 2) {
+    border-bottom: 0;
+  }
+
+  .dlab .m-val {
+    font-size: 22px;
+  }
+
+  .dlab .greet,
+  .dlab .rep-head,
+  .dlab .top-c {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .dlab .greet h1 {
+    font-size: 22px;
+  }
+
+  .dlab .table-b .trow {
+    grid-template-columns: 1fr 90px 42px;
+    gap: 10px;
+  }
+
+  .dlab .map-line {
+    display: none;
+  }
+
+  .dlab .map-nodes {
+    gap: 4px;
+  }
+
+  .dlab .node-ball {
+    width: 42px;
+    height: 42px;
+    font-size: 13px;
+  }
+
+  .dlab .node.now .node-ball {
+    width: 50px;
+    height: 50px;
+  }
+
+  .dlab .map-cat {
+    display: none;
+  }
+
+  .dlab .map-cat {
+    width: 92px;
+  }
+
+  .dlab .map-cta {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .dlab .btn-c,
+  .dlab .btn-a {
+    width: 100%;
+  }
+}
+
+/* 顶部说明条（原先是浮动切换器，会压住右侧卡片）*/
+.dlab .dlab-top {
+  position: sticky;
+  top: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 9px 18px;
+  background: rgb(23 15 43 / 0.96);
+  color: #fff;
+  backdrop-filter: blur(8px);
+}
+
+.dlab .sw-info {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+
+.dlab .sw-info b {
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.dlab .sw-info span {
+  font-size: 11.5px;
+  color: rgb(255 255 255 / 0.62);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dlab .sw-btns {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.dlab .sw-btns button {
+  font-size: 11.5px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  color: rgb(255 255 255 / 0.72);
+  white-space: nowrap;
+}
+
+.dlab .sw-btns button:hover {
+  background: rgb(255 255 255 / 0.1);
+  color: #fff;
+}
+
+.dlab .sw-btns button.on {
+  background: #fff;
+  color: #1b1330;
+  font-weight: 700;
+}
+
+/* 两组方案的分隔：左侧 I–M 对准 K12，右侧 A–H 早期对照（更淡） */
+.dlab .sw-split {
+  align-self: center;
+  font-size: 10.5px;
+  color: rgb(255 255 255 / 0.38);
+  padding: 0 6px;
+  border-left: 1px solid rgb(255 255 255 / 0.16);
+  margin-left: 4px;
+  white-space: nowrap;
+}
+
+.dlab .sw-btns button.sw-early {
+  color: rgb(255 255 255 / 0.5);
+  font-size: 11px;
+}
+
+@media (max-width: 720px) {
+  .dlab .dlab-top {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    padding: 8px 12px;
+  }
+
+  .dlab .sw-info span {
+    display: none;
+  }
+
+  /* 八个方案在手机上横滑一行，不折行 —— 折成三行会吃掉首屏 */
+  .dlab .sw-btns {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    justify-content: flex-start;
+    width: 100%;
+    padding-bottom: 2px;
+    scrollbar-width: none;
+  }
+
+  .dlab .sw-btns::-webkit-scrollbar {
+    display: none;
+  }
+
+  .dlab .sw-btns button {
+    padding: 5px 10px;
+    font-size: 11.5px;
+    flex: none;
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   各方案底部补充块（2026-11 第二轮：三套首屏都很短，页面下半截是空的，
+   补一块"回顾/证据"内容 —— 也更接近真实首页的信息量）
+   ═══════════════════════════════════════════════════════════════════════ */
+
+/* A：这周打卡 */
+.dlab .cal-a {
+  padding: 16px 20px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.dlab .cal-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.dlab .cal-head h4 {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.dlab .cal-head span {
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+
+.dlab .cal-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.dlab .cal-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 9px 0 7px;
+  border-radius: 13px;
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+}
+
+.dlab .cal-day i {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-style: normal;
+  font-size: 12px;
+  color: #fff;
+  background: var(--track);
+}
+
+.dlab .cal-day span {
+  font-size: 11px;
+  color: var(--ink-3);
+}
+
+.dlab .cal-day.on i {
+  background: var(--accent);
+}
+
+.dlab .cal-day.today {
+  border-color: var(--accent);
+  border-style: dashed;
+}
+
+.dlab .cal-note {
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+/* B：本周打卡格 + 最近练过的句子 */
+.dlab .rep-bottom {
+  display: grid;
+  grid-template-columns: 0.85fr 1.5fr;
+  gap: 16px;
+}
+
+.dlab .cal-b,
+.dlab .recent-b {
+  padding: 16px 18px 14px;
+}
+
+.dlab .heat {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  padding: 4px 0 2px;
+}
+
+.dlab .heat-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+}
+
+.dlab .heat-cell i {
+  width: 100%;
+  max-width: 44px;
+  height: 30px;
+  border-radius: 6px;
+  background: var(--track);
+}
+
+.dlab .heat-cell i.on {
+  background: var(--accent);
+}
+
+.dlab .heat-cell span {
+  font-size: 10.5px;
+  color: var(--ink-3);
+}
+
+.dlab .srow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 0;
+  border-top: 1px solid var(--line);
+}
+
+.dlab .srow:first-of-type {
+  border-top: 0;
+}
+
+.dlab .srow b {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.dlab .srow p {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--ink-2);
+  margin-top: 2px;
+}
+
+.dlab .stag {
+  flex: none;
+  font-size: 11px;
+  border-radius: 6px;
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  color: var(--ink-2);
+}
+
+.dlab .stag.ok {
+  background: #ecfdf3;
+  border-color: #bbf7d0;
+  color: #067647;
+}
+
+.dlab .stag.no {
+  background: #fff6ed;
+  border-color: #fed7aa;
+  color: #b54708;
+}
+
+/* C：每日宝箱 + 最近通关 */
+.dlab .chest-c {
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dlab .chest-c h4 {
+  font-size: 14px;
+}
+
+.dlab .chest-c p {
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+
+.dlab .chest-note {
+  font-size: 11px;
+  font-family: var(--mono);
+  color: var(--ink-3);
+}
+
+.dlab .recent-c {
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dlab .recent-c h4 {
+  font-size: 14px;
+  margin-bottom: 2px;
+}
+
+.dlab .rrow {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: baseline;
+  gap: 10px;
+  padding: 7px 0;
+  border-top: 1px solid var(--line);
+  font-size: 12.5px;
+}
+
+.dlab .rrow b {
+  font-weight: 600;
+}
+
+.dlab .rrow span {
+  color: var(--ink-3);
+  font-size: 11.5px;
+}
+
+.dlab .rrow em {
+  font-style: normal;
+  font-family: var(--mono);
+  color: #97650a;
+  font-size: 12px;
+}
+
+@media (max-width: 1040px) {
+  .dlab .rep-bottom {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .dlab .map-nodes {
+    padding-right: 6px;
+  }
+
+  .dlab .cal-days,
+  .dlab .heat {
+    gap: 5px;
+  }
+}

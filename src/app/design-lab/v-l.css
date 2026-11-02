@@ -1,0 +1,382 @@
+/* ═══ L · 贴纸手账 ════════════════════════════════════════════════════════
+   米黄纸 + 虚点网格 + 便签 + 红章。手写体（楷体）只用于标题/批注，
+   正文保持黑体 —— 全篇手写低龄孩子也读不动。 */
+
+.dlab[data-v="l"] {
+  --bg: #fdf8ee;
+  --card: #fffdf7;
+  --ink: #3a332a;
+  --ink-2: #6d6152;
+  --ink-3: #a2957f;
+  --line: #e8ddc9;
+  --accent: #e0663f;
+  --accent-soft: #fdf0e9;
+  --track: #efe6d3;
+  --red: #d4483b;
+  --r: 18px;
+  --r-sm: 12px;
+  --hand: "Kaiti SC", "STKaiti", "KaiTi", "Songti SC", serif;
+}
+
+.dlab .l-shell {
+  display: flex;
+  min-height: calc(100dvh - 44px);
+  background: var(--bg);
+  /* 纸的虚点：很低调，但一铺上就有"本子"的感觉 */
+  background-image: radial-gradient(#e6dbc6 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+
+.dlab .l-side {
+  width: 190px;
+  flex: none;
+  padding: 18px 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  border-right: 1px dashed var(--line);
+  position: sticky;
+  top: 44px;
+  height: calc(100dvh - 44px);
+  background: rgb(253 248 238 / 0.9);
+}
+
+.dlab .l-brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 6px;
+}
+
+.dlab .l-brand img {
+  height: 28px;
+  width: auto;
+}
+
+.dlab .l-brand span {
+  font-family: "TypeNow Brand", var(--sans);
+  font-size: 18px;
+}
+
+.dlab .l-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+}
+
+.dlab .l-nav a {
+  padding: 8px 11px;
+  border-radius: 10px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.dlab .l-nav a:hover {
+  background: var(--card);
+}
+
+.dlab .l-nav a.on {
+  background: var(--card);
+  color: var(--accent);
+  font-weight: 700;
+  border: 1px dashed var(--accent);
+}
+
+.dlab .l-today {
+  border: 1px dashed var(--line);
+  border-radius: var(--r-sm);
+  padding: 10px 12px;
+  background: var(--card);
+}
+
+.dlab .l-today span {
+  font-size: 11px;
+  color: var(--ink-3);
+}
+
+.dlab .l-today b {
+  display: block;
+  font-size: 17px;
+  margin-bottom: 6px;
+}
+
+.dlab .l-today .bar {
+  height: 7px;
+}
+
+.dlab .l-main {
+  flex: 1;
+  min-width: 0;
+  max-width: 860px;
+  padding: 24px 26px 50px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.dlab .l-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.dlab .l-head h1 {
+  font-family: var(--hand);
+  font-size: 32px;
+  font-weight: 400;
+  letter-spacing: 0.02em;
+}
+
+.dlab .l-head p {
+  margin-top: 4px;
+  font-size: 12.5px;
+  color: var(--ink-3);
+}
+
+/* 红章 */
+.dlab .l-stamp {
+  width: 86px;
+  height: 86px;
+  flex: none;
+  border: 2.5px solid var(--red);
+  border-radius: 50%;
+  color: var(--red);
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  font-size: 11px;
+  line-height: 1.2;
+  transform: rotate(-9deg);
+  opacity: 0.86;
+}
+
+.dlab .l-stamp b {
+  font-size: 26px;
+  font-family: var(--hand);
+  font-weight: 400;
+}
+
+/* 纸张块 */
+.dlab .l-paper {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  padding: 18px 20px;
+  box-shadow: 0 12px 26px -26px rgb(120 90 50 / 0.9);
+}
+
+.dlab .l-paper h2 {
+  font-family: var(--hand);
+  font-size: 21px;
+  font-weight: 400;
+  margin-bottom: 12px;
+}
+
+/* 贴纸墙 */
+.dlab .l-sticker-grid {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.dlab .l-stk {
+  aspect-ratio: 1;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 22px;
+  background: var(--track);
+  filter: grayscale(1);
+  opacity: 0.42;
+}
+
+.dlab .l-stk.on {
+  background: #fff;
+  border: 1px dashed var(--line);
+  filter: none;
+  opacity: 1;
+}
+
+.dlab .l-note {
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+/* 三张便签 */
+.dlab .l-tasks {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.dlab .l-note-card {
+  position: relative;
+  background: #fff9e8;
+  border: 1px solid #f0e3bd;
+  border-radius: 4px;
+  padding: 20px 16px 16px;
+  transform: rotate(-0.8deg);
+  box-shadow: 0 12px 22px -22px rgb(120 90 30 / 0.9);
+}
+
+.dlab .l-note-card:nth-child(2) {
+  background: #eef8f1;
+  border-color: #d5e9da;
+  transform: rotate(0.7deg);
+}
+
+.dlab .l-note-card:nth-child(3) {
+  background: #f2f1ff;
+  border-color: #dedcf5;
+  transform: rotate(-0.4deg);
+}
+
+.dlab .l-tape {
+  position: absolute;
+  top: -8px;
+  left: 50%;
+  transform: translateX(-50%) rotate(-2deg);
+  width: 54px;
+  height: 16px;
+  background: rgb(255 255 255 / 0.8);
+  border: 1px solid #e9e1cf;
+}
+
+.dlab .l-note-card b {
+  display: block;
+  font-family: var(--hand);
+  font-size: 19px;
+  font-weight: 400;
+}
+
+.dlab .l-note-card em {
+  display: block;
+  font-style: normal;
+  font-size: 11.5px;
+  color: var(--ink-3);
+  margin-top: 3px;
+}
+
+.dlab .l-note-card i {
+  display: inline-grid;
+  place-items: center;
+  margin-top: 12px;
+  font-style: normal;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent);
+  border: 1px dashed var(--accent);
+  border-radius: 999px;
+  padding: 4px 12px;
+}
+
+.dlab .l-note-card.done i {
+  color: #2f9e5f;
+  border-color: #2f9e5f;
+}
+
+/* 句子本 */
+.dlab .l-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 0;
+  border-top: 1px dashed var(--line);
+}
+
+.dlab .l-line:first-of-type {
+  border-top: 0;
+}
+
+.dlab .l-zh {
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.dlab .l-en {
+  font-family: var(--hand);
+  font-size: 19px;
+  margin-top: 2px;
+}
+
+/* 红笔批改 */
+.dlab .l-mark {
+  font-family: var(--hand);
+  font-size: 26px;
+  line-height: 1;
+  transform: rotate(-8deg);
+}
+
+.dlab .l-mark.ok {
+  color: #2f9e5f;
+}
+
+.dlab .l-mark.no {
+  color: var(--red);
+}
+
+.dlab .l-teacher {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--line);
+  font-size: 12.5px;
+  line-height: 1.8;
+  color: var(--red);
+  opacity: 0.85;
+}
+
+/* 底部提示 */
+.dlab .l-tip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--card);
+  border: 1px dashed var(--line);
+  border-radius: var(--r-sm);
+  padding: 12px 15px;
+}
+
+.dlab .l-tip p {
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+
+@media (max-width: 1040px) {
+  .dlab .l-side {
+    display: none;
+  }
+
+  .dlab .l-main {
+    padding: 16px 14px 96px;
+  }
+
+  .dlab .l-head h1 {
+    font-size: 26px;
+  }
+
+  .dlab .l-stamp {
+    width: 66px;
+    height: 66px;
+    font-size: 10px;
+  }
+
+  .dlab .l-stamp b {
+    font-size: 20px;
+  }
+
+  .dlab .l-sticker-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .dlab .l-tasks {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .dlab .l-note-card {
+    transform: none;
+  }
+}

@@ -1,0 +1,448 @@
+/* ═══ F · 小班课 ══════════════════════════════════════════════════════════
+   天蓝 + 鹅黄，圆角偏小、卡片带边框，整体像一张贴在教室墙上的课表。
+   侧栏是"我的班级"，底部常驻猫老师；首屏是今日课表而不是进度环。 */
+
+.dlab[data-v="f"] {
+  --bg: #eef4fb;
+  --card: #ffffff;
+  --ink: #17283a;
+  --ink-2: #55687c;
+  --ink-3: #8fa1b3;
+  --line: #dbe6f2;
+  --accent: #2f7ad6;
+  --accent-soft: #e6f0fd;
+  --track: #e3ebf5;
+  --warn: #e8833a;
+  --butter: #fff6d6;
+  --r: 14px;
+  --r-sm: 10px;
+}
+
+.dlab .f-shell {
+  display: flex;
+  min-height: calc(100dvh - 44px);
+}
+
+.dlab .f-side {
+  width: 218px;
+  flex: none;
+  background: var(--card);
+  border-right: 1px solid var(--line);
+  padding: 18px 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  position: sticky;
+  top: 44px;
+  height: calc(100dvh - 44px);
+}
+
+.dlab .f-brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.dlab .f-brand img {
+  height: 28px;
+  width: auto;
+}
+
+.dlab .f-brand span {
+  font-family: "TypeNow Brand", var(--sans);
+  font-size: 18px;
+}
+
+.dlab .f-class-name {
+  font-size: 11.5px;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-radius: 999px;
+  padding: 5px 11px;
+  align-self: flex-start;
+}
+
+.dlab .f-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+}
+
+.dlab .f-nav a {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 10px;
+  border-radius: var(--r-sm);
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.dlab .f-nav a:hover {
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.dlab .f-nav a.on {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.dlab .f-nav a em {
+  margin-left: auto;
+  font-style: normal;
+  font-size: 10.5px;
+  background: var(--warn);
+  color: #fff;
+  border-radius: 999px;
+  padding: 1px 6px;
+}
+
+.dlab .f-teacher {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+
+.dlab .f-teacher img {
+  width: 46px;
+  height: auto;
+  margin: -8px -6px -10px -8px;
+}
+
+.dlab .f-teacher b {
+  display: block;
+  font-size: 13px;
+}
+
+.dlab .f-teacher span {
+  font-size: 11px;
+  color: var(--ink-3);
+}
+
+.dlab .f-main {
+  flex: 1;
+  min-width: 0;
+  max-width: 1000px;
+  padding: 26px 28px 46px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.dlab .f-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.dlab .f-head h1 {
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.dlab .f-head p {
+  margin-top: 5px;
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+
+.dlab .f-badge {
+  font-size: 11.5px;
+  font-family: var(--mono);
+  color: var(--ink-2);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 5px 11px;
+  white-space: nowrap;
+}
+
+/* 课表 */
+.dlab .f-schedule {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  overflow: hidden;
+}
+
+.dlab .f-class {
+  display: grid;
+  grid-template-columns: 64px 1fr auto;
+  align-items: center;
+  gap: 14px;
+  padding: 15px 18px;
+  border-top: 1px solid var(--line);
+}
+
+.dlab .f-class:first-child {
+  border-top: 0;
+}
+
+.dlab .f-class.now {
+  background: #f7fbff;
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.dlab .f-class.done {
+  opacity: 0.72;
+}
+
+.dlab .f-time {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.dlab .f-class.now .f-time {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.dlab .f-class-main b {
+  display: block;
+  font-size: 15px;
+}
+
+.dlab .f-class-main em {
+  font-style: normal;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.dlab .f-go {
+  background: var(--accent);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: var(--r-sm);
+  padding: 9px 18px;
+}
+
+.dlab .f-done {
+  font-size: 12px;
+  color: #1f9d6b;
+  background: #e9f8f0;
+  border-radius: 999px;
+  padding: 4px 10px;
+}
+
+.dlab .f-lock {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.dlab .f-row {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  gap: 16px;
+}
+
+/* 老师评语便签 */
+.dlab .f-note {
+  position: relative;
+  align-self: start;
+  background: var(--butter);
+  border: 1px solid #f2e2b0;
+  border-radius: var(--r-sm);
+  padding: 20px 22px 16px;
+  transform: rotate(-0.35deg);
+  box-shadow: 0 12px 24px -22px rgb(120 90 20 / 0.7);
+}
+
+.dlab .f-note-pin {
+  position: absolute;
+  top: -6px;
+  left: 26px;
+  width: 44px;
+  height: 12px;
+  background: rgb(255 255 255 / 0.75);
+  border: 1px solid #eeddb0;
+  transform: rotate(-3deg);
+}
+
+.dlab .f-note p {
+  font-size: 14px;
+  line-height: 1.95;
+  color: #4a3a12;
+}
+
+.dlab .f-note-sign {
+  margin-top: 10px;
+  font-size: 12px;
+  color: #8a7333;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.dlab .f-note-sign span {
+  font-size: 11px;
+  background: rgb(255 255 255 / 0.7);
+  border-radius: 999px;
+  padding: 2px 9px;
+  color: #7a6526;
+}
+
+/* 作业本 */
+.dlab .f-hw,
+.dlab .f-report,
+.dlab .f-feed {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  padding: 16px 18px;
+}
+
+.dlab .f-hw h2,
+.dlab .f-report h2,
+.dlab .f-feed h2 {
+  font-size: 14px;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+
+.dlab .f-hw-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+
+.dlab .f-hw-row b {
+  display: block;
+  font-size: 13px;
+}
+
+.dlab .f-hw-row em {
+  font-style: normal;
+  font-size: 11.5px;
+  color: var(--ink-3);
+  font-family: var(--mono);
+}
+
+.dlab .f-late {
+  font-size: 11px;
+  color: #b8541f;
+  background: #fdeee2;
+  border-radius: 999px;
+  padding: 3px 9px;
+}
+
+.dlab .f-ok {
+  font-size: 11px;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-radius: 999px;
+  padding: 3px 9px;
+}
+
+.dlab .f-hw-more {
+  display: inline-block;
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--accent);
+}
+
+/* 成绩单 */
+.dlab .f-report {
+  align-self: start;
+}
+
+.dlab .f-report-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  padding: 10px 0 4px;
+}
+
+.dlab .f-report-grid > div {
+  text-align: center;
+  background: var(--bg);
+  border-radius: var(--r-sm);
+  padding: 10px 4px;
+}
+
+.dlab .f-report-grid b {
+  display: block;
+  font-size: 20px;
+  font-family: var(--mono);
+  letter-spacing: -0.02em;
+}
+
+.dlab .f-report-grid span {
+  font-size: 10.5px;
+  color: var(--ink-3);
+}
+
+.dlab .f-comment {
+  margin-top: 10px;
+  font-size: 12.5px;
+  line-height: 1.8;
+  color: var(--ink-2);
+}
+
+/* 班级小报 */
+.dlab .f-feed ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.dlab .f-feed li {
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+  font-size: 12.5px;
+  color: var(--ink-2);
+  line-height: 1.7;
+}
+
+.dlab .f-feed li b {
+  color: var(--ink);
+}
+
+.dlab .f-feed li span {
+  display: block;
+  font-size: 11px;
+  color: var(--ink-3);
+}
+
+@media (max-width: 1040px) {
+  .dlab .f-side {
+    display: none;
+  }
+
+  .dlab .f-main {
+    padding: 16px 14px 96px;
+  }
+
+  .dlab .f-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .dlab .f-class {
+    grid-template-columns: 52px 1fr auto;
+    gap: 10px;
+    padding: 13px 14px;
+  }
+
+  .dlab .f-note {
+    transform: none;
+  }
+
+  .dlab .f-report {
+  align-self: start;
+}
+
+.dlab .f-report-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
