@@ -23,13 +23,16 @@ import { renewalBaseDate, laterDate } from "@/lib/subscription-dates"
 // 结算节奏 / 佣金比例是对**推广员的对外承诺**（推广中心会显示「还差多少可提现」），
 // 所以数值只在 lib/partner-rules 定义一次。
 // 这里若与 UI 各写一份，一漂移就会出现"看板说这样、实际那样"。
-// 注：归因窗口已于 2026-11 取消（终身绑定），这里不再有「注册后 N 天内」的判定。
+// 归因窗口（90 天，2026-11-02 恢复）的判定在下方的 `isFirst` 分支里，数值只从那里取。
 import {
+  ATTRIBUTION_WINDOW_DAYS,
   COMMISSION_COOLING_DAYS,
   COMMISSION_SETTLEMENT_NOTE,
   COMMISSION_TYPE_LABELS,
+  attributionDaysLeft,
   commissionInitialStatus,
   commissionRateFor,
+  isWithinAttributionWindow,
 } from "@/lib/partner-rules"
 
 /**
@@ -146,6 +149,10 @@ async function triggerCommission(
       referredBy: users.referredBy,
       phone: users.phone,
       wechatOpenid: users.wechatOpenid,
+      // 归因窗口按「绑定时间 → 首次付费时间」判定（见 lib/partner-rules）。
+      // 注册时自动归因的两者同刻；补绑的按 referredAt 起算，否则老用户绑完就过期。
+      createdAt: users.createdAt,
+      referredAt: users.referredAt,
     })
     .from(users)
     .where(eq(users.id, userId))
@@ -153,10 +160,8 @@ async function triggerCommission(
 
   if (!buyer?.referredBy) return
 
-  // 2026-11 用户决策：归因窗口取消（终身绑定）—— 只要注册时带有邀请关系，
-  // 之后**任何时候**付款都产生佣金，这里不再比较注册时间与订单时间。
-  // 历史注释保留结论：判定该用订单时间而不是回调到达时间；没有窗口之后
-  // 这个区别自然消失，也就不再需要多查一次 orders 表。
+  // 2026-11-02 用户决策：恢复 90 天归因窗口（此前 2026-11 曾改为终身绑定）。
+  // 窗口只在下面的 `isFirst` 分支里判定，语义与边界见 lib/partner-rules 文件头。
 
   // ── 推广资格在 2026-10-10 重新绑定到合伙人版（⚠️ 未经律师复核）──────────────
   //
@@ -230,6 +235,40 @@ async function triggerCommission(
     )
 
   const isFirst = Number(cnt) === 0
+
+  /**
+   * ── 归因窗口（2026-11-02）─────────────────────────────────────────────────
+   *
+   * 只有**首次绑定**受 90 天窗口约束：上面那个 count 已经能区分两种情况 ——
+   *   · `isFirst === true` → 这笔付款负责「建立绑定」，必须落在窗口内；
+   *   · `isFirst === false` → 关系早已绑定过，**续费不再重新判窗口**，
+   *     否则注册后第 30 天买、第 400 天续费就不给推广员计佣，等于把
+   *     别人养起来的客户摘走（语义说明见 lib/partner-rules）。
+   *
+   * 用**订单支付时间**而不是回调到达时间：微信回调会重试，可能隔几小时才到，
+   * 在第 90 天边界上按 `new Date()` 判会随机丢掉一笔本该支付的佣金。
+   *
+   * `ATTRIBUTION_GRANDFATHER_CUTOFF` 之前注册的老用户由
+   * `isWithinAttributionWindow` 内部判为豁免（恒 true），不需要在这里分叉。
+   */
+  if (isFirst) {
+    const [order] = await db
+      .select({ paidAt: paymentOrdersTable.paidAt })
+      .from(paymentOrdersTable)
+      .where(eq(paymentOrdersTable.id, orderId))
+      .limit(1)
+    const paidAt = order?.paidAt ? new Date(order.paidAt) : new Date()
+
+    if (!isWithinAttributionWindow(buyer.createdAt, paidAt, buyer.referredAt)) {
+      const remaining = attributionDaysLeft(buyer.createdAt, new Date(), buyer.referredAt)
+      console.log(
+        `[commission] 超出 ${ATTRIBUTION_WINDOW_DAYS} 天归因窗口，未生成佣金: ` +
+          `referredUserId=${userId} orderId=${orderId} registered=${String(buyer.createdAt)} remaining=${remaining}`,
+      )
+      return
+    }
+  }
+
   // 佣金比例按**成交产品**分档：畅学版首单 60% / 续签 40%，合伙人版固定 50%
   // （数值唯一来源 lib/partner-rules；推广中心的展示也取同一处，见 partner-rules 头注释）。
   const rate = commissionRateFor(plan, isFirst)

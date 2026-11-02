@@ -1,18 +1,26 @@
 import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
 import { paymentOrders, users } from "@/lib/db/schema"
-import { and, eq, sql } from "drizzle-orm"
+import { and, count, eq, sql } from "drizzle-orm"
 import { getSession } from "@/lib/auth/session"
 import {
   createH5Order,
   createJsapiOrder,
   createNativeOrder,
   generateOutTradeNo,
-  getPlanAmount,
   getPlanDescription,
   wechatPayAppId,
 } from "@/lib/wechat-pay"
-import { isPlanKey, LIFETIME_PLAN_KEY, formatYuan, isAllowedChargeAmount, allowedAmountsForPlan } from "@/lib/pricing"
+import {
+  PARTNER_PROMO,
+  allowedAmountsForPlan,
+  expectedChargeFen,
+  formatYuan,
+  isAllowedChargeAmount,
+  isPlanKey,
+  LIFETIME_PLAN_KEY,
+  partnerPromoApplies,
+} from "@/lib/pricing"
 import { UPGRADE_CREDIT_ENABLED, quotePurchase } from "@/lib/membership-upgrade"
 import { getUpgradeBasis } from "@/lib/subscription"
 import { expireStaleOrders } from "@/lib/expiry-sweep"
@@ -87,8 +95,32 @@ export async function POST(request: Request) {
       .limit(1)
     const isFirstPurchase = !paidBefore
 
-    const standardAmount = getPlanAmount(plan, isFirstPurchase)
-    if (standardAmount === null) {
+    // ── 合伙人版「前 50 名 ¥499」促销（2026-11-02）────────────────────────
+    //
+    // 名额按**已付款**订单数计算：挂着 pending 的未付款单**不占名额**（用户明确
+    // 要求）。因此这里统计的是 `status = 'paid'`，不是"所有下单"。
+    //
+    // 允许**超卖**：两个用户同时下单时都可能读到"已售 49"、都以 ¥499 成交。
+    // 用户明确接受这个误差 —— 促销价本身是让利，超卖只意味着少赚。要精确计名额
+    // 得 `SELECT ... FOR UPDATE` 锁计数行，为 1-2 单引入锁不值得（见 lib/pricing）。
+    //
+    // 只对 partner 查这一次 count：其他档位不参与促销，不值得多一次全表扫。
+    let promoApplies = false
+    if (plan === LIFETIME_PLAN_KEY) {
+      const [sold] = await db
+        .select({ n: count() })
+        .from(paymentOrders)
+        .where(and(eq(paymentOrders.plan, LIFETIME_PLAN_KEY), eq(paymentOrders.status, "paid")))
+      promoApplies = partnerPromoApplies(Number(sold?.n ?? 0))
+    }
+
+    /**
+     * 期望金额从 `lib/pricing` 的 `expectedChargeFen` 取，**不再**复用
+     * `getPlanAmount`：促销价是随已售数量变化的**动态**价，而 `getPlanAmount`
+     * 只认识档位、不认识促销状态。下面还有一道 `amount === expectedFen` 的闸。
+     */
+    const expectedFen = expectedChargeFen(plan, { isFirstPurchase, promoApplies })
+    if (expectedFen === null) {
       return NextResponse.json({ error: "无效的订阅方案" }, { status: 400 })
     }
 
@@ -100,7 +132,7 @@ export async function POST(request: Request) {
     // `credit_amount`，前端不参与任何计算。
     const quote = quotePurchase({
       targetPlan: plan,
-      baseFen: standardAmount,
+      baseFen: expectedFen,
       // 抵扣开关见 lib/membership-upgrade 的 UPGRADE_CREDIT_ENABLED（2026-11 关闭）：
       // 传 null 时 quotePurchase 不打折，实付 = 现价。
       current:
@@ -117,16 +149,30 @@ export async function POST(request: Request) {
     const amount = isTestMode ? 1 : quote.payableFen
 
     /*
-      金额白名单（2026-11）。
+      两道金额闸（2026-11-02 起）。
 
       `amount` 是服务端算出来的，但「服务端算的」不等于「算对了」—— 历史上
       终身档误走通用定价分支，老用户升级被报成 ¥1970.01，那笔金额**直接进了
       微信下单**，库里因此留下两条 amount=197001 的订单（都是过期未付，万幸）。
-      金额一旦交给微信，用户扫码就真付了，这里必须有一道闸。
+      金额一旦交给微信，用户扫码就真付了，这里必须有闸。
 
-      允许集合见 lib/pricing 的 allowedAmountsForPlan：订阅档是「首购价 / 标准价」，
-      终身档只有现价（划线价不是收费价）。development 下的 1 分钱测试价单独放行。
+      ① **主闸：必须等于服务端期望值**。引入「前 50 名 ¥499」后，价格不再是
+         档位的固定属性（还取决于已售数量），静态白名单拦不住"谁都付 499"，
+         所以第一道闸是精确相等 —— 期望值只由本请求里的服务端状态算出来。
+      ② **兜底：仍要走档位白名单**。防的是 `expectedChargeFen` 自己算错
+         （与历史上那个 197001 同类的事故）：金额必须落在该档位已知的合法
+         收费点里，允许集合见 lib/pricing 的 `allowedAmountsForPlan`。
+      development 下的 1 分钱测试价单独放行。
     */
+    if (amount !== 1 && amount !== expectedFen) {
+      console.error(
+        `[payment/create-order] 金额与期望值不符: plan=${plan} amount=${amount} expected=${expectedFen} promo=${promoApplies} user=${session.userId}`,
+      )
+      return NextResponse.json(
+        { error: "订单金额异常，已中止下单，请联系客服", code: "AMOUNT_NOT_ALLOWED" },
+        { status: 500 },
+      )
+    }
     if (amount !== 1 && !isAllowedChargeAmount(plan, amount)) {
       console.error(
         `[payment/create-order] 拒绝异常金额: plan=${plan} amount=${amount} 允许=${allowedAmountsForPlan(plan).join("/")} user=${session.userId}`,
@@ -136,12 +182,18 @@ export async function POST(request: Request) {
         { status: 500 },
       )
     }
-    // 账单商品名里带上抵扣金额：用户对账时能看到「为什么比标价便宜」，
-    // 不然只会看到他付的钱和卡面价格对不上。
-    const description =
-      quote.creditFen > 0
-        ? `${getPlanDescription(plan)}（已抵扣 ${formatYuan(quote.creditFen)}）`
-        : getPlanDescription(plan)
+
+    /**
+     * 账单商品名。带上抵扣金额与促销名，用户对账时能看到「为什么比标价便宜」——
+     * 否则只会看到他付的钱和卡面价格对不上。
+     */
+    const descriptionSuffix = [
+      promoApplies ? `前 ${PARTNER_PROMO.firstN} 名特惠` : "",
+      quote.creditFen > 0 ? `已抵扣 ${formatYuan(quote.creditFen)}` : "",
+    ].filter(Boolean)
+    const description = descriptionSuffix.length
+      ? `${getPlanDescription(plan)}（${descriptionSuffix.join(" · ")}）`
+      : getPlanDescription(plan)
 
     // 微信内优先 JSAPI，但只能使用与支付 appid 明确一致的 openid；
     // 历史账号可能来自开放平台扫码，不能冒险把它拿去支付。
@@ -219,6 +271,9 @@ export async function POST(request: Request) {
       original_amount: quote.originalFen,
       // 前端据此显示「首期优惠」还是「标准价」，避免用户以为被多收了钱。
       is_first_purchase: isFirstPurchase,
+      // 是否命中「前 50 名 ¥499」促销。收银台据此显示促销标签，
+      // 否则用户看到卡片 ¥499、订单 ¥699（或反过来）会以为是 bug。
+      partner_promo_applies: promoApplies,
       payment_channel: paymentChannel,
       h5_url,
       jsapi_payment,

@@ -179,6 +179,9 @@ db/waxueshe-textbook-tree.json
 # 后台上传的封面/图片是运行时数据，同样不入库。
 /public/uploads/
 
+# 用户上传的审核材料（推广申请截图等）：不进版本库，也不进 public
+/.private-uploads/
+
 # 临时脚本
 tmp-*.mjs
 

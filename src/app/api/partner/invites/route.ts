@@ -4,6 +4,7 @@ import { partnerCommissions, practiceRecords, users } from "@/lib/db/schema"
 import { getSession } from "@/lib/auth/session"
 import { parsePagination } from "@/lib/pagination"
 import { eq, and, ne, desc, count, inArray } from "drizzle-orm"
+import { attributionDaysLeft, isWithinAttributionWindow } from "@/lib/partner-rules"
 
 /**
  * 「我邀请的人」明细列表。
@@ -18,9 +19,12 @@ import { eq, and, ne, desc, count, inArray } from "drizzle-orm"
  *     注册来源归因显示「登录后零练习」是最主要的流失形态（见 docs/TODO.md），
  *     推广员本人去问一句「你试了吗」比平台发任何通知都有效。
  *
- *   · `paid` —— 已付费与否。2026-11 取消归因窗口（终身绑定）后，**不再有**
- *     `daysLeft` / `expired`：好友什么时候付款都算你的业绩，列表里也就没有
- *     倒计时的意义了。以前那两个字段是为了制造紧迫感，现在紧迫感本身不存在。
+ *   · `paid` / `daysLeft` / `expired` —— 已付费与否 + 归因窗口倒计时。
+ *     2026-11-02 恢复了 90 天窗口（见 lib/partner-rules），所以倒计时回来了，
+ *     但**只在"还没付费"时有意义**：一旦付费，关系即正式绑定，此后续费长期有效，
+ *     这时 `daysLeft` 返回 null、`expired` 恒为 false。
+ *     `daysLeft === null` + 未付费 = 存量豁免关系（部署前注册的老好友），
+ *     界面对它要显示"长期有效"，不能显示成"剩余 0 天"。
  *
  *   · `paid` 的判定口径与 dashboard 的 `paidCount` **完全一致**
  *     （非 clawed_back 的 first 佣金），否则列表说 3 人未付费、统计说付费 2 人，
@@ -91,6 +95,8 @@ export async function GET(request: Request) {
       phone: users.phone,
       name: users.name,
       registeredAt: users.createdAt,
+      // 补绑的关系窗口从绑定时刻起算（见 lib/partner-rules 的 attributionWindowStart）
+      boundAt: users.referredAt,
     })
     .from(users)
     .where(eq(users.referredBy, session.userId))
@@ -109,16 +115,31 @@ export async function GET(request: Request) {
     for (const p of practiced) if (p.userId) practicedIds.add(p.userId)
   }
 
-  const data = rows.map((r) => ({
-    userId: r.userId,
-    // 与 commissions 路由同口径脱敏：推广员要能认出朋友，不需要完整号码
-    phone: r.phone ? r.phone.replace(/(\d{3})\d{4}(\d{4})/, "$1****$2") : null,
-    name: r.name,
-    registeredAt: r.registeredAt,
-    practiced: practicedIds.has(r.userId),
-    // 已付费 = 有一笔未被扣回的 first 佣金；退款扣回后不该继续算已付费。
-    paid: paidIds.has(r.userId),
-  }))
+  const now = new Date()
+  const data = rows.map((r) => {
+    const paid = paidIds.has(r.userId)
+    // 已付费 = 关系已正式绑定，窗口不再适用；未付费才需要倒计时。
+    const daysLeft = paid ? null : attributionDaysLeft(r.registeredAt, now, r.boundAt)
+    return {
+      userId: r.userId,
+      // 与 commissions 路由同口径脱敏：推广员要能认出朋友，不需要完整号码
+      phone: r.phone ? r.phone.replace(/(\d{3})\d{4}(\d{4})/, "$1****$2") : null,
+      name: r.name,
+      registeredAt: r.registeredAt,
+      practiced: practicedIds.has(r.userId),
+      // 已付费 = 有一笔未被扣回的 first 佣金；退款扣回后不该继续算已付费。
+      paid,
+      /**
+       * 归因窗口倒计时（天）。`null` = 不设期限：
+       *   · 已付费（绑定已完成），或
+       *   · 存量豁免关系（部署前注册，按终身有效）。
+       * 界面据此区分「还剩 N 天」/「已过期」/「长期有效」三种文案。
+       */
+      daysLeft,
+      // 未付费且窗口已关：这位好友之后再付款也不会产生佣金。
+      expired: !paid && !isWithinAttributionWindow(r.registeredAt, now, r.boundAt),
+    }
+  })
 
   return NextResponse.json({
     data,
@@ -128,7 +149,8 @@ export async function GET(request: Request) {
     summary: {
       total,
       paidCount: paidIds.size,
-      // 未付费的都值得跟进：没有窗口，也就没有「晚了就不算业绩」的那批人。
+      // 未付费的都值得跟进，但**优先级不同**：窗口内的还能催单，
+      // 窗口已过的催了也不产生佣金（`expired` 为 true 的那批）。
       pendingCount: total - paidIds.size,
     },
   })

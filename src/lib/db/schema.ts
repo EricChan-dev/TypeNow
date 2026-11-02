@@ -59,6 +59,27 @@ export const users = mysqlTable(
     role: mysqlEnum("role", ["user", "admin"]).notNull().default("user"),
     inviteCode: varchar("invite_code", { length: 12 }).unique(),
     referredBy: varchar("referred_by", { length: 36 }),
+    /**
+     * 邀请关系**正式绑定**的时刻（null = 从未绑定）。
+     *
+     * 为什么不能只看 `created_at`：2026-11-02 起支持「注册后补绑」——
+     * 没有上级的用户可以在设置里填一次邀请码。补绑时注册时间可能是半年前，
+     * 若仍按注册时间算 90 天窗口，这个功能对老用户等于没做（绑完立刻判过期）。
+     * 所以窗口起点 = `referred_at ?? created_at`（见 lib/partner-rules）。
+     *
+     * 存量数据全是 NULL：它们都是「注册时自动归因」的关系，窗口按 created_at 算，
+     * 与新增列之前的行为完全一致，不需要回填。
+     *
+     * ⚠️ 迁移 00067 必须**先于代码部署**执行：本列一进 schema，
+     * `triggerCommission`、注册链路、`/api/auth/me` 都会 select 它，
+     * 列不存在会直接报错（注册与佣金是全站最不能坏的两条路）。
+     */
+    referredAt: datetime("referred_at"),
+    /**
+     * ⚠️ 历史遗留列：**没有任何功能读写它**（全仓只有注销流程把它置 null、
+     * 以及一条测试断言它是 null）。语义从未定义，不要拿它当"绑定锁"用 ——
+     * 绑定时间请看上面的 `referredAt`。留着是为了避免一次无收益的删列迁移。
+     */
     referralLockedUntil: datetime("referral_locked_until"),
     isPartner: tinyint("is_partner").notNull().default(0),
     partnerAgreedAt: datetime("partner_agreed_at"),

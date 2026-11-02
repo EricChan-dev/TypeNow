@@ -159,6 +159,9 @@ export async function POST(request: NextRequest) {
       phone,
       name: defaultName,
       referredBy,
+      // 绑定时刻：注册时自动归因，与 createdAt 同刻。
+      // 之后若用户走「补绑」入口，这个时间戳会被改写成补绑那一刻（见 /api/invite/bind）。
+      referredAt: referredBy ? new Date() : null,
       inviteCode: generateInviteCode(),
       signupChannel: signup.signupChannel,
       signupSource: { ...(signup.signupSource ?? {}), ...guardian } as never,

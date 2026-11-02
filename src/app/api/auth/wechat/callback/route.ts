@@ -223,6 +223,8 @@ async function upsertWeChatUser(
       name: wechatUser.nickname || `微信用户${Math.floor(1000 + Math.random() * 9000)}`,
       avatar: wechatUser.headimgurl,
       referredBy,
+      // 绑定时刻：注册时自动归因，与 createdAt 同刻（补绑见 /api/invite/bind）。
+      referredAt: referredBy ? new Date() : null,
       wechatAccessToken: tokenData.access_token,
       wechatRefreshToken: encrypt(tokenData.refresh_token),
       wechatTokenExpiresAt: tokenExpiresAt,

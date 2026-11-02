@@ -56,6 +56,9 @@ export function anonymizedProfile(): {
   wechatTokenExpiresAt: null
   inviteCode: null
   referredBy: null
+  // 绑定时刻必须与 referred_by 一起清：只清 id 会留下一个"没有关系却有绑定时间"
+  // 的孤儿时间戳，之后任何按 referredAt 算窗口的逻辑都会拿它当真实数据。
+  referredAt: null
   referralLockedUntil: null
   signupSource: null
   isPro: number
@@ -81,6 +84,7 @@ export function anonymizedProfile(): {
     // ── 关系与归因 ──
     inviteCode: null,
     referredBy: null,
+    referredAt: null,
     referralLockedUntil: null,
     // signup_source 含 IP / UA / referrer，属于个人信息；渠道标签（signupChannel）
     // 只是"从哪个入口来"的分类，不含任何可识别信息，保留用于渠道统计。

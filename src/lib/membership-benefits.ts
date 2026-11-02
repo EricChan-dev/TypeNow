@@ -42,7 +42,12 @@
  */
 
 import { FREE_PRACTICE_MINUTES_PER_DAY } from "@/lib/free-time"
-import { COMMISSION_RATE, commissionPercent } from "@/lib/partner-rules"
+import {
+  ATTRIBUTION_LABEL,
+  ATTRIBUTION_WINDOW_DAYS,
+  COMMISSION_RATE,
+  commissionPercent,
+} from "@/lib/partner-rules"
 import { COINS_PER_MEMBER_DAY, MAX_MEMBER_DAYS_PER_MONTH } from "@/lib/coins"
 import { findPlan, formatYuan, type PlanKey } from "@/lib/pricing"
 
@@ -276,7 +281,7 @@ export const PROMOTER_BENEFITS: readonly Benefit[] = [
   {
     id: "promoter-commission-first",
     label: `畅学版首单佣金 ${commissionPercent(COMMISSION_RATE.subscription.first)}`,
-    claim: "邀请关系终身有效，被推荐人购买畅学版（月/季/年）的首单按实际成交金额计佣",
+    claim: `邀请关系${ATTRIBUTION_LABEL}：被推荐人注册后 ${ATTRIBUTION_WINDOW_DAYS} 天内购买畅学版（月/季/年）并按实际成交金额计佣`,
     gate: { kind: "promoter" },
   },
   {
@@ -324,23 +329,26 @@ export const NOT_APPLICABLE = "-"
  *
  * 单价一律取自 `lib/pricing`，不在这里另写一份数字。
  *
- * 标签**分档措辞**，因为两类的「第二个价格」性质不同（2026-10-21 起）：
- *   - 月/季/年卡：首购与续费同价 → 标「续费同价」，并把划线「原价」锚点一并展示
- *     （原价只是展示锚点、不对应真实收费，见 lib/pricing 文件头）；
- *   - 终身卡：没有续费这回事，老用户（已有付费记录的人）再买才付 standardAmount
- *     → 标「老用户」。
+ * 标签**分档措辞**，因为两类卡的「第二个价格」性质不同：
+ *   - 月/季/年卡：首购与续费同价 → 标「续费同价」，并展示划线原价（listAmount）；
+ *   - 终身卡：没有续费这回事 → 标「原价」，指向划线锚点。
  *
- * 终身档的 standardAmount 仍是**真实会被收取**的价格 —— 那是「非虚构原价」的
- * 免责依据。把终身档也写「续费」会是一句假话。
+ * ⚠️ 2026-11-02 起**四种卡的划线价都是纯展示锚点**（`standardAmount` 已改为
+ * 与 `firstAmount` 同值），因此不再有「老用户价」这种说法 —— 任何人买合伙人版
+ * 都是 ¥699。此前这里写「老用户 ¥1999」描述的是一个**已经不存在的收费规则**
+ * （2026-11 就因此出过「老用户升级被报 ¥1999」的事故），留着只会被当成真的。
+ * 风险与决策留痕见 lib/pricing 文件头。
  */
 function priceCell(key: PlanKey, unit: string): string {
   const plan = findPlan(key)
   if (!plan) return NOT_APPLICABLE
+  // 划线价一律取 listAmount；只有它没设时才回落到 standardAmount（当前两者
+  // 对订阅档同值，回落分支实际不会被走到，留作加档时的兜底）。
+  const listFen = plan.listAmount ?? plan.standardAmount
+  const anchor = listFen > plan.firstAmount ? ` · 划线原价 ${formatYuan(listFen)}` : ""
   if (plan.lifetime) {
-    return `${formatYuan(plan.firstAmount)} 终身（老用户 ${formatYuan(plan.standardAmount)}）`
+    return `${formatYuan(plan.firstAmount)} 终身${anchor}`
   }
-  // 订阅档已无划线原价（2026-11），只在真有锚点时才提「原价」
-  const anchor = plan.listAmount ? ` · 原价 ${formatYuan(plan.listAmount)}` : ""
   return `${formatYuan(plan.firstAmount)}${unit}（续费同价${anchor}）`
 }
 

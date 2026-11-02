@@ -16,6 +16,7 @@ import { BindWeChatQRCode } from "@/components/auth/BindWeChatQRCode"
 import SmsSlider from "@/components/auth/SmsSlider"
 import { DELETION_CONFIRM_PHRASE, isConfirmPhraseValid } from "@/lib/account-deletion"
 import { DEFAULT_AVATARS } from "@/lib/avatars"
+import { ReferralBindCard } from "@/components/home/ReferralBindCard"
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -696,6 +697,15 @@ export function SettingsClient({ initialUser }: { initialUser: InitialUser }) {
               </Link>
             </>
           )}
+        </SectionCard>
+
+        {/*
+          邀请关系（补绑入口，2026-11-02）。
+          独立成卡而不是塞进「账号安全」：它不是安全设置，也不会因为泄露造成风险，
+          放在会员信息后面符合"我的身份/归属"这一组。已绑定时组件自己渲染成只读。
+        */}
+        <SectionCard title="邀请关系">
+          <ReferralBindCard />
         </SectionCard>
 
         {/* 消息通知退订 —— privacy §2.1 与 terms §9 承诺的开关 */}

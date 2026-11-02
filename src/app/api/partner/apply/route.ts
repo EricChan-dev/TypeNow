@@ -4,6 +4,15 @@ import { userFeedback, users } from "@/lib/db/schema"
 import { eq } from "drizzle-orm"
 import { getSession } from "@/lib/auth/session"
 import { checkRateLimit } from "@/lib/rate-limit"
+import { sniffImageType } from "@/lib/image-sniff"
+import {
+  PARTNER_APPLY_IMAGE_MAX_BYTES,
+  PARTNER_APPLY_IMAGE_MAX_COUNT,
+  PARTNER_APPLY_NOTE_MAX,
+  PARTNER_APPLY_NOTE_MIN,
+  partnerApplyFileUrl,
+  savePartnerApplyImage,
+} from "@/lib/partner-apply-files"
 
 /**
  * 「申请免费开通推广权益」。
@@ -17,11 +26,25 @@ import { checkRateLimit } from "@/lib/rate-limit"
  * 只要「不交钱也能拿到资格」成立，费用就不再是取得资格的对价，而是会员
  * （真实内容权益）的对价。所以这个接口不是装饰，它是这条合规逻辑的支点。
  *
+ * ── 2026-11-02 变更：从「一键申请」改成「提交材料」 ─────────────────────────
+ *
+ * 原来 `POST` 空 body 就完成申请，后台只看到一行"用户申请免费获得推广权益"，
+ * 运营没有任何判断依据，实际上只能全批或全拒。现在要求：
+ *   · `note`（必填）说明**推广意愿与推广能力**；
+ *   · `images`（选填，≤3 张）社群 / 账号 / 作品截图。
+ *
+ * ⚠️ 这里**不收集教师证、在职证明一类的证件**。教师档（免费 + 70% 佣金）
+ * 已于 2026-11-02 明确取消；证件类敏感个人信息一旦落库，个保法要求的单独同意、
+ * 加密存储、保存期限与删除机制全都要建，工程量远大于改佣金比例，且泄露即事故。
+ * 若将来确要收集，必须先补这条链路，不要在这个接口里顺手加个字段。
+ *
  * ── 实现取舍 ────────────────────────────────────────────────────────────────
  *
  * · 不新建表：开通量极低（人工审核），复用 `user_feedback` 就能进现有的后台
  *   反馈列表，运营按 `source='partner-apply'` 筛选处理。加一张表要手写迁移、
  *   在生产库执行一次 DDL，为一个低频入口不值得。
+ * · 附件本体落 `.private-uploads/`（不进 public），后台经 admin 鉴权路由查看，
+ *   理由见 lib/partner-apply-files 文件头。
  * · 审核后由运营在后台把 `users.is_partner` 置 1（接口见 admin/users/[id]）。
  * · 限流 2 次/小时：防止有人反复提交把后台刷满。
  */
@@ -53,19 +76,119 @@ export async function POST(request: Request) {
     )
   }
 
-  // 备注可选。截断到 300 字：后台列表要能一眼看完，也避免把 request body 当存储用。
-  const body = (await request.json().catch(() => null)) as { note?: unknown } | null
-  const note = typeof body?.note === "string" ? body.note.trim().slice(0, 300) : ""
+  /**
+   * 先看 Content-Length 再读 body。
+   *
+   * `formData()` 会把整个 multipart 体读进内存，读完再检查 `file.size` 已经晚了
+   * （同一个坑见 api/admin/upload/image 的注释）。头部可能缺失（chunked）或被
+   * 谎报，所以下面解析完的真实大小检查仍然保留 —— 两道缺一不可。
+   */
+  const declared = Number(request.headers.get("content-length") ?? "")
+  const bodyBudget =
+    PARTNER_APPLY_IMAGE_MAX_BYTES * PARTNER_APPLY_IMAGE_MAX_COUNT + 256 * 1024
+  if (Number.isFinite(declared) && declared > bodyBudget) {
+    return NextResponse.json(
+      {
+        error: `附件总大小超出上限（最多 ${PARTNER_APPLY_IMAGE_MAX_COUNT} 张、每张 2MB）`,
+      },
+      { status: 413 },
+    )
+  }
+
+  let form: FormData
+  try {
+    form = await request.formData()
+  } catch {
+    return NextResponse.json({ error: "请求格式不正确（需要表单提交）" }, { status: 400 })
+  }
+
+  // ── 文字说明 ──────────────────────────────────────────────────────────────
+  const noteRaw = form.get("note")
+  const note = typeof noteRaw === "string" ? noteRaw.trim() : ""
+  if (note.length < PARTNER_APPLY_NOTE_MIN) {
+    return NextResponse.json(
+      {
+        error: `请先用不少于 ${PARTNER_APPLY_NOTE_MIN} 个字说明你的推广意愿与推广能力（例如打算在哪里推广、大概能触达多少人）`,
+        code: "note_too_short",
+      },
+      { status: 400 },
+    )
+  }
+  if (note.length > PARTNER_APPLY_NOTE_MAX) {
+    return NextResponse.json(
+      { error: `说明不能超过 ${PARTNER_APPLY_NOTE_MAX} 字` },
+      { status: 400 },
+    )
+  }
+
+  // ── 附件：先全部校验，再统一落盘 ──────────────────────────────────────────
+  //
+  // 两段式是有意的：校验阶段任何一张不合格就整单 400，不会出现
+  // 「前两张已经写进磁盘、第三张失败」的半成品（那些文件没有任何引用）。
+  const files = form
+    .getAll("images")
+    .filter((f): f is File => f instanceof File && f.size > 0)
+  if (files.length > PARTNER_APPLY_IMAGE_MAX_COUNT) {
+    return NextResponse.json(
+      { error: `最多上传 ${PARTNER_APPLY_IMAGE_MAX_COUNT} 张截图` },
+      { status: 400 },
+    )
+  }
+
+  const validated: Array<{ buffer: Buffer; mime: string }> = []
+  for (const file of files) {
+    if (file.size > PARTNER_APPLY_IMAGE_MAX_BYTES) {
+      return NextResponse.json({ error: "单张图片不能超过 2MB" }, { status: 400 })
+    }
+    const buffer = Buffer.from(await file.arrayBuffer())
+    // 客户端声明的 file.type 不可信，按文件头判断真实格式。
+    const mime = sniffImageType(buffer)
+    if (!mime) {
+      return NextResponse.json(
+        { error: "附件仅支持 JPEG / PNG / WebP / GIF 图片" },
+        { status: 400 },
+      )
+    }
+    validated.push({ buffer, mime })
+  }
+
+  const savedNames: string[] = []
+  for (const item of validated) {
+    try {
+      savedNames.push(await savePartnerApplyImage(item.buffer, item.mime))
+    } catch (err) {
+      // 落盘失败不阻断申请：文字说明已经足够运营判断。
+      // 但必须留日志 —— 用户以为附件传上去了，后台却看不到。
+      console.error("[partner/apply] 附件落盘失败:", err)
+    }
+  }
+
+  /**
+   * 写进 `content` 的正文。
+   *
+   * 后台反馈详情是纯文本渲染（admin/feedback 的 Paragraph），附件以
+   * **单独一行的 URL** 给出，那里的 linkify 会把它们渲染成可点链接。
+   */
+  const attachmentLines = savedNames.map(
+    (name, i) => `附件${i + 1}：${partnerApplyFileUrl(name)}`,
+  )
+  const content = [
+    "【合伙人免费开通申请】用户申请免费获得推广权益（不购买会员）。",
+    "",
+    "【推广意愿与推广能力】",
+    note,
+    ...(attachmentLines.length
+      ? ["", `【附件 ${attachmentLines.length} 张】`, ...attachmentLines]
+      : []),
+  ].join("\n")
 
   await db.insert(userFeedback).values({
     userId: session.userId,
     category: "other",
-    content:
-      "【合伙人免费开通申请】用户申请免费获得推广权益（不购买会员）。" +
-      (note ? `\n申请说明：${note}` : ""),
+    content,
     source: "partner-apply",
     via: "user",
   })
 
-  return NextResponse.json({ ok: true })
+  return NextResponse.json({ ok: true, attachments: savedNames.length })
 }

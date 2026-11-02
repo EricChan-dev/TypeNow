@@ -1,7 +1,11 @@
 import type { Metadata } from "next"
 import { BRAND, brandLockupWithEn } from "@/lib/brand"
 import { PLANS, formatYuan } from "@/lib/pricing"
-import { COMMISSION_RATE, commissionPercent } from "@/lib/partner-rules"
+import {
+  ATTRIBUTION_WINDOW_DAYS,
+  COMMISSION_RATE,
+  commissionPercent,
+} from "@/lib/partner-rules"
 
 /** 合伙人版现价（唯一来源 lib/pricing）。协议正文必须跟着它变，不能手写金额。 */
 const partnerPlan = PLANS.find((p) => p.key === "partner")
@@ -114,9 +118,19 @@ export default function PartnerAgreementPage() {
             一位用户只能被一位推广方绑定，先到先得，归因关系一经确立不可修改。
           </li>
           <li>
-            <strong>归因有效期（终身）：</strong>邀请关系一经确立<strong>终身有效</strong>，
-            不设归因窗口或期限。被邀请用户此后任何时候完成付款，均与推广方产生佣金关系；
-            唯一的前提是他确实是通过您的专属链接注册、且归因记录未被平台依法撤销。
+            <strong>归因有效期（{ATTRIBUTION_WINDOW_DAYS} 天）：</strong>
+            被邀请用户通过您的专属链接注册后，需在 <strong>{ATTRIBUTION_WINDOW_DAYS} 天内完成首次付款</strong>，
+            邀请关系才<strong>正式绑定</strong>；一旦绑定，该用户此后的续费仍按本协议计佣，不再受期限限制。
+            超过 {ATTRIBUTION_WINDOW_DAYS} 天仍未付费的，视为未建立合作关系，其后续付款不产生佣金。
+            <br />
+            本协议生效日之前已经建立的邀请关系，按<strong>原「终身有效」条款继续履行</strong>，不适用上述期限，
+            平台不追溯变更。
+            <br />
+            <strong>补绑：</strong>注册时未绑定邀请码的用户，可在登录后于「个人设置 → 邀请关系」或
+            首页个人中心内<strong>自行补填一次</strong>邀请码（平台不强制、不影响任何学习权益）。
+            补绑成功的，关系自<strong>绑定之日</strong>起算，适用同样的 {ATTRIBUTION_WINDOW_DAYS} 天期限；
+            一经绑定<strong>不可更改、不可撤销</strong>。补绑本身不发放任何会员权益或体验时长，
+            仅用于确立归因关系。
           </li>
           <li>
             <strong>禁止行为：</strong>您不得通过以下方式推广，否则平台有权撤销相关佣金并封禁账号：
@@ -150,7 +164,7 @@ export default function PartnerAgreementPage() {
             <ul className="list-disc pl-5 mt-2 space-y-1">
               <li><strong>不设最低提现门槛</strong>：佣金入账后即可申请提现，无需攒到固定金额；</li>
               <li>受微信「商家转账到零钱」通道限制，<strong>单笔最低 ¥0.10</strong>；可提现余额低于该金额时，累计达到后即可提取；</li>
-              <li><strong>单笔与单日限额</strong>：受支付通道限制，单笔最多可提金额与每人单日累计可提金额均有上限（当前分别为 ¥200 / ¥200，以推广中心页面实时展示为准）。超出部分可在次日或通道提额后继续提取；单笔佣金金额本身超过上限的，平台将在完成提额后统一结算；</li>
+              <li><strong>单笔与单日限额</strong>：受支付通道限制，单笔转账上限为 ¥200、每人单日累计可提上限为 ¥2,000（以推广中心页面实时展示为准）。单笔提现金额超过 ¥200 时，系统会自动拆分为多笔转账单，您需要在微信内逐笔确认收款；单日额度用尽的部分可在次日继续提取；</li>
               <li><strong>当日结算</strong>：额度内的提现由系统自动审核，并在提交当日发起微信转账；超过自动审核额度或触发风控的单子转人工审核，仍在当日处理。到账时间以微信收款确认为准；因支付通道原因延迟的，最长不超过 3 个工作日。发起转账前您可联系客服撤回申请；</li>
               <li>提现通道为<strong>微信商家转账</strong>，转账至您绑定的微信账号零钱；</li>
               <li>您可在微信中自行将零钱提现至银行卡，平台不介入银行卡信息；</li>
@@ -168,7 +182,8 @@ export default function PartnerAgreementPage() {
           <li>
             <strong>加入方式（二选一）：</strong>
             ① 开通<strong>合伙人版</strong>会员（现价 {partnerPrice}，终身有效），推广资格随该版本附赠；
-            ② 不购买会员，在推广中心页面内<strong>申请免费开通</strong>，经人工审核通过后获得同样的推广资格。
+            ② 不购买会员，在推广中心页面内<strong>申请免费开通</strong>：需提交推广意愿与推广能力的说明材料
+            （文字说明，以及社群/账号/作品等截图，格式与大小以申请页为准），经人工审核通过后获得同样的推广资格。
             两种方式取得的推广权益<strong>完全一致</strong>，均不另行收取推广服务费。
             推广资格是合伙人版的附赠项，可以单独放弃，放弃后不影响任何学习权益。
           </li>

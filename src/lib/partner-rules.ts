@@ -17,18 +17,159 @@
  */
 
 /**
- * 归因窗口：**已取消，改为终身绑定**（2026-11 用户决策）。
+ * 归因窗口：被推荐人**注册后 90 天内完成首次付费**，邀请关系才算正式绑定。
  *
- * 历史口径是被推荐人**注册后 90 天内**付款才产生佣金。用户要求「去掉 90 天锁定期，
- * 邀请后终身有效绑定和分红」，所以现在：邀请关系一旦建立（`users.referred_by`），
- * 被推荐人之后任何时候付款都产生佣金 —— 没有窗口、没有倒计时、没有过期。
+ * ⚠️ 这是 2026-11-02 的**决策回退**：2026-11 曾取消窗口改为「终身绑定」，
+ * 当时的原话是「去掉 90 天锁定期，邀请后终身有效绑定和分红」。现在恢复 90 天，
+ * 用户明确要求「90 天内付费才算正式绑定」。
  *
- * 落点有三处，改口径时必须一起看：
- *   · `lib/subscription.ts` 的 `triggerCommission()`：不再读注册时间；
- *   · `app/api/partner/invites/route.ts`：不再返回 `daysLeft` / `expired`；
- *   · 推广中心 / 协议 / 素材文案：统一用下面的 `ATTRIBUTION_LABEL`。
+ * ── 语义（改代码前先读懂，这里有两种完全不同的做法）──────────────────────
+ *
+ * 本实现是**「绑定窗口」**而不是「逐笔窗口」：
+ *
+ *   · 首付落在窗口内 → 关系**正式绑定**，此后该被推荐人的**续费也一直计佣**；
+ *   · 首付落在窗口外（或永不付费）→ 关系不成立，**任何**付款都不产生佣金。
+ *
+ * 为什么不按「每一笔付款都重新判窗口」：那样一个注册后第 30 天买年的忠实用户，
+ * 到第 400 天续费时就不再给推广员计佣 —— 推广员会认为自己"养了客户却被摘走"，
+ * 是最伤信任的那种规则。用户原话也是「才算正式绑定」，绑定是一次性事件。
+ *
+ * 判定落点：`lib/subscription.ts` 的 `triggerCommission()`
+ *   · 该被推荐人**已有**未扣回的佣金 → 说明早已绑定 → 不再判窗口（续费放行）；
+ *   · 还没有 → 首付，必须落在窗口内。
+ * 幂等与「首单/续签」复用同一个 count 查询，没有额外开销，也不需要新列。
+ *
+ * ── 存量豁免（必须保留，否则构成对既有承诺的违约）─────────────────────────
+ *
+ * 部署前已经建立的邀请关系按**终身有效**处理（见 `ATTRIBUTION_GRANDFATHER_CUTOFF`）。
+ * 理由：协议、推广中心、推送文案此前都写着「终身有效」，一刀切会让老推广员
+ * 突然失去后续佣金。豁免的判定键是**被推荐人的注册时间**——
+ * `users.referred_by` 没有单独的结合时间戳，注册时间就是最早可能的绑定时刻。
+ *
+ * ── 落点（改口径时必须一起看）──────────────────────────────────────────────
+ *
+ *   · `lib/subscription.ts` 的 `triggerCommission()`：窗口判定的唯一执行点；
+ *   · `app/api/partner/invites/route.ts`：返回每个好友的倒计时 `daysLeft` / `expired`；
+ *   · 推广中心 / 协议 / 素材 / site-knowledge / product-features：统一用
+ *     `ATTRIBUTION_LABEL`，不要各写一份「90 天」。
  */
-export const ATTRIBUTION_LABEL = "终身有效"
+
+/** 归因窗口长度（天）：被推荐人注册后多少天内首付才算绑定。 */
+export const ATTRIBUTION_WINDOW_DAYS = 90
+
+/**
+ * 存量豁免截止日：被推荐人**注册时间早于**此刻的关系，一律按终身有效处理。
+ *
+ * ⚠️ 改成部署日。写成带时区的字面量而不是 `"2026-11-02"`：后者在 JS 里按
+ * UTC 解析，而本项目面向国内用户（UTC+8），差 8 小时就会把当天凌晨注册的
+ * 用户错划到"新规则"里。
+ *
+ * 这个日期**只增不改**：往后调会让一批已过期的关系复活（多发佣金），
+ * 往前调会让一批已绑定的关系失效（违约）。
+ */
+export const ATTRIBUTION_GRANDFATHER_CUTOFF = new Date("2026-11-02T00:00:00+08:00")
+
+/**
+ * 该被推荐人是否**豁免**窗口（存量关系，按终身有效处理）。
+ *
+ * 注册时间读不出来（脏数据 / 测试桩）时按**豁免**处理：少收一笔佣金的
+ * 后果，比对一个老推广员违约轻得多。
+ */
+export function isAttributionGrandfathered(registeredAt: Date | string | null | undefined): boolean {
+  if (!registeredAt) return true
+  const at = registeredAt instanceof Date ? registeredAt : new Date(registeredAt)
+  if (Number.isNaN(at.getTime())) return true
+  return at.getTime() < ATTRIBUTION_GRANDFATHER_CUTOFF.getTime()
+}
+
+/**
+ * 归因窗口的**起算时刻**。
+ *
+ * 优先用 `referredAt`（绑定时刻），没有才回落到 `createdAt`（注册时刻）：
+ *
+ *   · 注册时自动归因 → 两者几乎是同一时刻，结果相同；
+ *   · **注册后补绑**（2026-11-02 新增入口）→ 注册时间可能已经很早，
+ *     按注册算等于"绑完立刻过期"。所以必须按绑定时间起算。
+ *
+ * 返回 `null` 表示**不设截止**（存量豁免关系）—— 调用方必须把 null 当作
+ * "永不过期"，不要当成"无数据"。
+ */
+export function attributionWindowStart(
+  registeredAt: Date | string | null | undefined,
+  boundAt?: Date | string | null,
+): Date | null {
+  if (isAttributionGrandfathered(registeredAt)) return null
+  return toDate(boundAt) ?? toDate(registeredAt)
+}
+
+/** 宽松的日期归一：无效输入返回 null，交给调用方走兜底分支。 */
+function toDate(value: Date | string | null | undefined): Date | null {
+  if (!value) return null
+  const at = value instanceof Date ? value : new Date(value)
+  return Number.isNaN(at.getTime()) ? null : at
+}
+
+/**
+ * 归因截止时刻。
+ *
+ * `boundAt` 传用户表里的 `referred_at`（补绑时刻）。省略时按注册时间算，
+ * 与引入该参数之前的行为完全一致。
+ */
+export function attributionDeadline(
+  registeredAt: Date | string | null | undefined,
+  boundAt?: Date | string | null,
+): Date | null {
+  const start = attributionWindowStart(registeredAt, boundAt)
+  if (!start) return null
+  return new Date(start.getTime() + ATTRIBUTION_WINDOW_DAYS * 24 * 60 * 60 * 1000)
+}
+
+/**
+ * 这笔付款是否落在归因窗口内（即能否让邀请关系正式绑定 / 继续计佣）。
+ *
+ * **上下界都要卡**，只卡上界是不够的：
+ *
+ *   · 上界（起算 + 90 天）：超期不再绑定，这是"90 天窗口"的本体。
+ *   · 下界（起算时刻）：付款必须发生在关系建立**之后**。
+ *
+ * 下界不是防御性冗余，它堵的是一个真实漏洞：补绑用户的关系建立在 `referred_at`，
+ * 而 `activateSubscription` 在合伙人开通时会**追溯扫描**名下的历史订单补记佣金
+ * （`grantPartnerAccess`）。没有下界的话，一个用户 3 月买过年卡、8 月才补绑，
+ * 邀请人 9 月开通合伙人时，那笔 3 月的订单会被当成"绑定后的首单"发 60% 佣金 ——
+ * 钱付给了一个当时还不存在的关系。
+ *
+ * 边界取**闭区间**：恰好第 90 天付费算在窗口内。少算一天会让推广员在第 90 天
+ * 的成交白丢，多算一天只是平台少赚一天的钱。
+ */
+export function isWithinAttributionWindow(
+  registeredAt: Date | string | null | undefined,
+  paidAt: Date = new Date(),
+  boundAt?: Date | string | null,
+): boolean {
+  const start = attributionWindowStart(registeredAt, boundAt)
+  // null = 存量豁免关系，不设任何期限
+  if (!start) return true
+  const paid = paidAt.getTime()
+  if (paid < start.getTime()) return false
+  return paid <= start.getTime() + ATTRIBUTION_WINDOW_DAYS * 24 * 60 * 60 * 1000
+}
+
+/**
+ * 窗口还剩几天（用于推广中心的倒计时）。已过期返回 0，豁免关系返回 `null`
+ * （表示"不设期限"，界面要显示成"长期有效"而不是"剩余 0 天"）。
+ */
+export function attributionDaysLeft(
+  registeredAt: Date | string | null | undefined,
+  now: Date = new Date(),
+  boundAt?: Date | string | null,
+): number | null {
+  const deadline = attributionDeadline(registeredAt, boundAt)
+  if (!deadline) return null
+  const ms = deadline.getTime() - now.getTime()
+  return ms <= 0 ? 0 : Math.ceil(ms / (24 * 60 * 60 * 1000))
+}
+
+export const ATTRIBUTION_LABEL = `${ATTRIBUTION_WINDOW_DAYS} 天内首付即绑定`
 
 /**
  * 佣金冷静期：成交后多少天佣金才从 `cooling` 转为可提现。

@@ -34,6 +34,7 @@ import { INVITE_REGISTER_DAYS } from "@/lib/invite-rules"
 import { BRAND } from "@/lib/brand"
 import type { MemberTier } from "@/lib/pricing"
 import { memberTierLabel } from "@/lib/pricing"
+import { ReferralBindCard } from "@/components/home/ReferralBindCard"
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -1133,6 +1134,14 @@ export function HomeClient() {
  {/* 分享给好友（原「每日任务」按需求精简：只保留复制专属链接这一个动作；
  分享不发金币 —— 2026-10-21 用户决策，复制链接就是复制链接） */}
           <ShareCard avatar={me?.avatar ?? null} name={me?.name ?? null} />
+
+          {/*
+            补绑邀请码（2026-11-02）。放在这里而不是分享卡里面：
+            分享卡是"我有码、我给别人"的场景，这块是"别人给过我码"，
+            两者的用户意图相反，混在一起会让人以为要把自己的码填进去。
+            组件在已绑定时自己渲染成只读，未绑定时才出现输入框。
+          */}
+          <ReferralBindCard className="mt-4 pt-4 border-t border-border/60" />
           </div>
 
           {/* 5. 学习数据四格 + 千小时进度 */}
