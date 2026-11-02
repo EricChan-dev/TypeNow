@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
+import { track } from "@/lib/analytics"
 import {
   STUDIO_RIGHTS_BASES,
   STUDIO_RIGHTS_LABELS,
@@ -110,11 +111,24 @@ export function StudioClient({ tier }: { tier: string }) {
           body: JSON.stringify({ title, text, rightsBasis, rightsClaimed }),
         })
       }
-      const data = (await res.json()) as { id?: string; error?: string; cacheHit?: boolean }
+      const data = (await res.json()) as {
+        id?: string
+        error?: string
+        cacheHit?: boolean
+        sentenceCount?: number
+        llmCalls?: number
+      }
       if (!res.ok || !data.id) {
         setError(data.error ?? "解析失败，请稍后重试")
         return
       }
+      // 漏斗起点：创建成功才上报（失败不算一次孵化）
+      track("studio_created", {
+        sentences: data.sentenceCount ?? null,
+        cacheHit: data.cacheHit ?? false,
+        llmCalls: data.llmCalls ?? 0,
+        rightsBasis,
+      })
       router.push(`/home/studio/${data.id}`)
     } catch {
       setError("网络异常，请重试")

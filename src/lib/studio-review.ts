@@ -20,7 +20,39 @@ export interface ReviewSentenceLike {
 }
 
 const CJK = /[\u4e00-\u9fa5]/
-const LATIN = /[a-zA-Z]/
+
+/**
+ * 中文译文里**允许**出现的拉丁片段（2026-11 修）。
+ *
+ * 原来的判定是"中文里出现任何拉丁字母 → 中英互串"，于是
+ * 「由 AI 补上的句子。」「用 iPhone 拍的」这类正常译文被判红，
+ * 整门课永远过不了发布关卡。
+ *
+ * 允许两类，都只影响**中文侧**的检查（英文侧查中文的规则不变）：
+ *   1. 2–6 个字母的**全大写**缩写（AI / OK / APP / USB / GDP …）——
+ *      正常中文写作里就长这样，且不会掩盖"半句没翻"（那种漏译是整段小写英文）；
+ *   2. 少数大小写混写的品牌/产品名，大写规则覆盖不到，只能显式列举。
+ *
+ * 刻意**不**放行小写单词：`我喜欢 apples` 这种才是真正的漏译，必须继续判红。
+ */
+const ALLOWED_LATIN_TOKENS =
+  /\b(?:iPhone|iPad|iPod|iOS|macOS|Windows|Excel|Word|PowerPoint|WiFi|YouTube|TikTok|WeChat)\b/g
+const UPPER_ABBR = /\b[A-Z]{2,6}\b/g
+
+/** 去掉"允许的拉丁片段"，剩下的文本里若还有字母就是真的互串。 */
+export function stripAllowedLatin(text: string): string {
+  return text.replace(ALLOWED_LATIN_TOKENS, " ").replace(UPPER_ABBR, " ")
+}
+
+/**
+ * 中文译文里是否**残留**了不该有的英文。
+ *
+ * 这是「中英互串」判定的唯一实现：审校台的状态点与发布关卡共用它，
+ * 两边若各写一份，会出现"台面绿、提交红"这种最伤人的不一致。
+ */
+export function chineseHasLeakedEnglish(chinese: string): boolean {
+  return /[a-zA-Z]/.test(stripAllowedLatin(chinese))
+}
 
 /** 英文词数（按空白切；与关卡口径一致）。 */
 export function wordCount(english: string): number {
@@ -38,7 +70,7 @@ export function reviewIssue(s: ReviewSentenceLike): "bad" | "warn" | null {
   const chinese = s.chinese.trim()
   if (!english || !chinese) return "bad"
   if (CJK.test(english)) return "bad"
-  if (LATIN.test(chinese)) return "bad"
+  if (chineseHasLeakedEnglish(chinese)) return "bad"
   const words = wordCount(english)
   if (words < 3 || words > 40) return "warn"
   return null

@@ -14,7 +14,7 @@
  */
 
 import { createHash } from "node:crypto"
-import { wordCount } from "@/lib/studio-review"
+import { chineseHasLeakedEnglish, wordCount } from "@/lib/studio-review"
 import {
   normalizeSentenceKey,
   REPAIR_BATCH_SIZE,
@@ -297,8 +297,8 @@ export function checkStudioDraft(sentences: StudioSentence[]): StudioCheckItem[]
   )
   const totalWords = sentences.reduce((n, s) => n + s.words.length, 0)
   const cjk = /[\u4e00-\u9fa5]/
-  const latin = /[a-zA-Z]/
-  const cnWithEnglish = sentences.filter((s) => latin.test(s.chinese)).length
+  // 「中英互串」的唯一实现（放行 AI/OK/iPhone 这类缩写，见 lib/studio-review）
+  const cnWithEnglish = sentences.filter((s) => chineseHasLeakedEnglish(s.chinese)).length
   const enWithChinese = sentences.filter((s) => cjk.test(s.english)).length
   const tooShort = sentences.filter((s) => wordCount(s.english) < 3).length
   const tooLong = sentences.filter((s) => wordCount(s.english) > 40).length

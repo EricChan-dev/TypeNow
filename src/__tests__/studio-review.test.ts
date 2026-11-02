@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest"
 import {
+  chineseHasLeakedEnglish,
+  stripAllowedLatin,
   firstIssueIndex,
   nextIssueIndex,
   reviewIssue,
@@ -101,5 +103,56 @@ describe("reviewProgress", () => {
   it("一句都没确认时全是未处理", () => {
     const p = reviewProgress([ok(1), ok(2)], new Set())
     expect(p).toEqual({ total: 2, confirmed: 0, issues: 0, untouched: 2 })
+  })
+})
+
+/**
+ * 「中英互串」的缩写白名单（2026-11 修）。
+ *
+ * 原来的规则是"中文里出现任何拉丁字母就判红"，结果「由 AI 补上的句子。」这种
+ * 正常译文永远过不了关卡。这里把放行范围钉死：只放全大写 2–6 字母缩写
+ * 与少数品牌名，**小写单词仍然算漏译** —— 否则把规则放太松，
+ * 「我喜欢 apples」这种真漏译就会被一起放过去。
+ */
+describe("中文里的拉丁片段", () => {
+  it("全大写缩写放行（AI / OK / APP / USB / GDP）", () => {
+    for (const zh of ["由 AI 补上的句子。", "OK，就这么办。", "打开 APP 就能用。", "插上 USB 再试。", "GDP 增长很快。"]) {
+      expect(chineseHasLeakedEnglish(zh)).toBe(false)
+    }
+  })
+
+  it("品牌/产品名放行（大小写混写，大写规则覆盖不到）", () => {
+    expect(chineseHasLeakedEnglish("用 iPhone 拍的。")).toBe(false)
+    expect(chineseHasLeakedEnglish("在 Excel 里打开。")).toBe(false)
+    expect(chineseHasLeakedEnglish("通过 WeChat 扫码。")).toBe(false)
+  })
+
+  it("小写英文单词仍然判为漏译", () => {
+    expect(chineseHasLeakedEnglish("我喜欢 apples。")).toBe(true)
+    expect(chineseHasLeakedEnglish("这句 I don't know。")).toBe(true)
+  })
+
+  it("夹在中文里不带空格也能识别", () => {
+    expect(chineseHasLeakedEnglish("用AI帮忙")).toBe(false)
+    expect(chineseHasLeakedEnglish("用app帮忙")).toBe(true)
+  })
+
+  it("纯中文不受影响", () => {
+    expect(chineseHasLeakedEnglish("图书馆每个工作日九点关门。")).toBe(false)
+    expect(chineseHasLeakedEnglish("")).toBe(false)
+  })
+
+  it("stripAllowedLatin 只删放行片段，其余原样保留", () => {
+    expect(stripAllowedLatin("用 AI 和 iPhone 学 english")).toBe("用   和   学 english")
+  })
+})
+
+describe("reviewIssue 与白名单的配合", () => {
+  it("中文里有 AI 不算硬伤（此前会被判红，整门课过不了关）", () => {
+    expect(reviewIssue({ english: "This sentence was fixed by AI.", chinese: "由 AI 补上的句子。" })).toBeNull()
+  })
+
+  it("中文里有小写英文仍然算硬伤", () => {
+    expect(reviewIssue({ english: "I like apples.", chinese: "我喜欢 apples。" })).toBe("bad")
   })
 })

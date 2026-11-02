@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
+import { track } from "@/lib/analytics"
 import { nextIssueIndex, reviewMark, reviewProgress } from "@/lib/studio-review"
 import {
   REPAIR_BATCH_SIZE,
@@ -102,6 +103,17 @@ export function StudioEditor({ id }: { id: string }) {
   /** 英文输入框的 ref 数组，供键盘流跳转聚焦。 */
   const enRefs = useRef<Array<HTMLTextAreaElement | null>>([])
 
+  /*
+    审校速度采集（设计稿 §11 的「≤15 秒/句」）。
+    这是唯一必须靠前端埋点的指标：时长只有页面知道。
+    三个值都用 ref：它们只在**离开页面那一下**读一次，用 state 会白白触发重渲染。
+  */
+  const openedAtRef = useRef(0)
+  const editsRef = useRef(0)
+  const submittedRef = useRef(false)
+  /** 句子总数（离开时上报用；不读 DOM，也不在渲染期写 ref）。 */
+  const sentenceCountRef = useRef(0)
+
   /**
    * 取项目详情。
    *
@@ -130,6 +142,35 @@ export function StudioEditor({ id }: { id: string }) {
     void load()
   }, [load])
 
+  /** 记下打开时刻与句子数（`Date.now()` 不能写在渲染期，React 编译器会报"渲染期调副作用"）。 */
+  useEffect(() => {
+    openedAtRef.current = Date.now()
+    // 只在挂载时校准起点；后续句子数变化由下面那个 effect 同步
+  }, [])
+  useEffect(() => {
+    sentenceCountRef.current = project?.sentences.length ?? 0
+  }, [project])
+
+  /*
+    离开审校台时上报一次「审校速度」。
+    只在真正编辑过的情况下上报 —— 打开看一眼就退出的记录会把平均值拉向好，
+    那种"速度"没有意义。
+  */
+  const exitTrackedRef = useRef(false)
+  useEffect(() => {
+    return () => {
+      if (exitTrackedRef.current) return
+      exitTrackedRef.current = true
+      if (editsRef.current === 0) return
+      track("studio_review_exit", {
+        sentences: sentenceCountRef.current,
+        edits: editsRef.current,
+        durationMs: Date.now() - openedAtRef.current,
+        submitted: submittedRef.current,
+      })
+    }
+  }, [])
+
   const locked = project?.status === "review" || project?.status === "approved"
 
   const editable = useMemo(
@@ -138,6 +179,7 @@ export function StudioEditor({ id }: { id: string }) {
   )
 
   function patchSentence(index: number, patch: Partial<StudioSentence>) {
+    editsRef.current += 1
     setProject((prev) => {
       if (!prev) return prev
       const next = [...prev.sentences]
@@ -167,8 +209,11 @@ export function StudioEditor({ id }: { id: string }) {
           error?: string
           sentences?: RepairSentence[]
           message?: string
+          changed?: number
           cached?: number
           llmCalls?: number
+          filledPhonetic?: number
+          filledPos?: number
         }
         if (!res.ok) {
           setError(data.error ?? "修复失败")
@@ -181,6 +226,13 @@ export function StudioEditor({ id }: { id: string }) {
           setConfirmed(new Set())
         }
         if (data.message) setMessage(data.message)
+        track("studio_repair", {
+          action,
+          scope: scope ?? null,
+          changed: data.changed ?? data.filledPhonetic ?? 0,
+          cached: data.cached ?? 0,
+          llmCalls: data.llmCalls ?? 0,
+        })
       } catch {
         setError("网络异常，请重试")
       } finally {
@@ -294,6 +346,12 @@ export function StudioEditor({ id }: { id: string }) {
         if (data.checks) setChecks(data.checks)
         return
       }
+      submittedRef.current = true
+      track("studio_submitted", {
+        sentences: project?.sentences.length ?? null,
+        edits: editsRef.current,
+        durationMs: Date.now() - openedAtRef.current,
+      })
       setMessage("已提交审核，通过后会出现在课程库里")
       router.refresh()
       await load()
