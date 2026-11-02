@@ -7,6 +7,7 @@ import { hasStudioAccess, getStudioAccess } from "@/lib/studio-auth"
 import { extractTextFromFile } from "@/lib/file-parser"
 import {
   STUDIO_MAX_CHARS,
+  validateStudioRights,
   normalizeStudioText,
   parseStudioMaterial,
   studioTextHash,
@@ -71,11 +72,16 @@ export async function POST(request: Request) {
   let rawText = ""
   let sourceType: "text" | "file" = "text"
   let sourceName: string | null = null
+  // 版权声明（设计稿 §9.1）：两个形态都要读，且必须是显式勾选。
+  let rightsBasis: unknown = undefined
+  let rightsClaimed: unknown = undefined
 
   try {
     if (contentType.includes("multipart/form-data")) {
       const form = await request.formData()
       title = String(form.get("title") ?? "").trim()
+      rightsBasis = form.get("rightsBasis")
+      rightsClaimed = form.get("rightsClaimed") === "true"
       const file = form.get("file")
       if (!(file instanceof File)) {
         return NextResponse.json({ error: "没有收到文件" }, { status: 400 })
@@ -88,13 +94,31 @@ export async function POST(request: Request) {
       rawText = await extractTextFromFile(file)
       if (!title) title = file.name.replace(/\.[^.]+$/, "")
     } else {
-      const body = (await request.json()) as { title?: string; text?: string }
+      const body = (await request.json()) as {
+        title?: string
+        text?: string
+        rightsBasis?: string
+        rightsClaimed?: boolean
+      }
       title = String(body.title ?? "").trim()
       rawText = String(body.text ?? "")
+      rightsBasis = body.rightsBasis
+      rightsClaimed = body.rightsClaimed === true
     }
   } catch (err) {
     const msg = err instanceof Error ? err.message : "读取素材失败"
     return NextResponse.json({ error: msg }, { status: 400 })
+  }
+
+  /*
+    版权闸门放在**最前面**（读完输入、还没 normalize / 还没调 LLM）。
+    理由有两层：
+      · 合规：没有声明就不该产生任何解析产物，否则等于先入库再补手续；
+      · 成本：一次解析是 LLM 调用，先校验可以省掉无意义的 token。
+  */
+  const rightsError = validateStudioRights({ rightsBasis, rightsClaimed })
+  if (rightsError) {
+    return NextResponse.json({ error: rightsError, code: "rights_required" }, { status: 400 })
   }
 
   rawText = normalizeStudioText(rawText)
@@ -167,6 +191,8 @@ export async function POST(request: Request) {
       title,
       sourceType,
       sourceName,
+      rightsBasis: rightsBasis as "self" | "licensed" | "public-domain",
+      rightsClaimedAt: new Date(),
       textHash: hash,
       rawText,
       sentencesJson: sentences,

@@ -27,7 +27,14 @@ export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
 
 interface ReviewBody {
-  action?: "approve" | "reject"
+  /**
+   * `approve` 通过并上架 / `reject` 驳回 / `takedown` 下架已上架的课。
+   *
+   * 下架是 2026-11 补的（设计稿 §9.3「下架通道」）：投稿课一旦上线就进了课程库，
+   * 事后发现版权问题必须能一键撤下，而不是去改数据库。下架**不删项目行**，
+   * 只把课程下架 + 项目转 `archived`，留审计痕迹。
+   */
+  action?: "approve" | "reject" | "takedown"
   note?: string
 }
 
@@ -40,8 +47,11 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
   const body = (await request.json().catch(() => ({}))) as ReviewBody
   const action = body.action
   const note = (body.note ?? "").trim().slice(0, 500)
-  if (action !== "approve" && action !== "reject") {
-    return NextResponse.json({ error: "action 必须是 approve 或 reject" }, { status: 400 })
+  if (action !== "approve" && action !== "reject" && action !== "takedown") {
+    return NextResponse.json(
+      { error: "action 必须是 approve、reject 或 takedown" },
+      { status: 400 },
+    )
   }
 
   const [project] = await db
@@ -50,12 +60,61 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
     .where(eq(incubatorProjects.id, id))
     .limit(1)
   if (!project) return NextResponse.json({ error: "项目不存在" }, { status: 404 })
-  if (project.status === "approved") {
+  if (project.status === "approved" && action !== "takedown") {
     return NextResponse.json({ error: "该项目已通过审核" }, { status: 409 })
   }
   const draft = (project.sentencesJson ?? []) as StudioSentenceDraft[]
   if (action === "approve" && draft.length === 0) {
     return NextResponse.json({ error: "草稿里没有句子，不能通过" }, { status: 422 })
+  }
+
+  /*
+    ── 下架：把已上架的课撤下来 ────────────────────────────────────────────
+    两道前提：项目必须已通过审核、且确实记着 courseId（没有它就没有课可下架）。
+
+    动作与 doc §9.3 一致：课程 `is_published=0` + `deleted_at` 软删。
+    两个都要：只置 0 会被后台「课程管理」的发布开关一键重新上架；
+    只软删则视频/首页若漏判 deleted_at 还会露出来。项目侧保留整行，
+    记下谁、什么时候、为什么下架。
+  */
+  if (action === "takedown") {
+    if (project.status !== "approved" || !project.courseId) {
+      return NextResponse.json({ error: "只有已上架的投稿课可以下架" }, { status: 409 })
+    }
+    const reason = note || "版权或内容问题，经复核下架"
+
+    await db
+      .update(courses)
+      .set({ isPublished: 0, deletedAt: new Date() })
+      .where(eq(courses.id, project.courseId))
+
+    await db
+      .update(incubatorProjects)
+      .set({
+        status: "archived",
+        takenDownAt: new Date(),
+        takedownReason: reason,
+        reviewerId: auth.userId,
+      })
+      .where(eq(incubatorProjects.id, id))
+
+    /*
+      课程数、句子数的缓存都要失效。
+      下架是软删（`deleted_at`），而仪表盘计数是 `is_published=1 AND deleted_at IS NULL`
+      的口径 —— 不失效就会在 TTL 内继续显示一门已经撤下的课。
+    */
+    await invalidateCachedCount(STATS_KEYS.totalCourses)
+    await invalidateCachedCount(STATS_KEYS.totalSentences)
+
+    await logAdminAction(auth, {
+      action: "takedown",
+      targetType: "studio_project",
+      targetId: id,
+      targetLabel: project.title,
+      detail: { courseId: project.courseId, reason, rightsBasis: project.rightsBasis },
+    }, request)
+
+    return NextResponse.json({ ok: true, status: "archived" })
   }
 
   if (action === "reject") {

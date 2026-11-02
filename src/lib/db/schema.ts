@@ -719,11 +719,25 @@ export const incubatorProjects = mysqlTable(
     title: varchar("title", { length: 255 }).notNull(),
     sourceType: mysqlEnum("source_type", ["text", "file"]).notNull().default("text"),
     sourceName: varchar("source_name", { length: 255 }),
+    /**
+     * 建项目时声明的版权依据（设计稿 §9.1，2026-11）。
+     *
+     * `self` 自制 / `licensed` 已获授权 / `public-domain` 公版。
+     * 与 `rightsClaimedAt` 成对存在：只记"选了哪种"而不记"什么时候选的"，
+     * 事后追责时说不清是谁、在哪一刻认的账。迁移见 00066。
+     */
+    rightsBasis: mysqlEnum("rights_basis", ["self", "licensed", "public-domain"]),
+    rightsClaimedAt: datetime("rights_claimed_at"),
     textHash: char("text_hash", { length: 64 }),
     rawText: mediumtext("raw_text"),
     sentencesJson: json("sentences_json").$type<StudioSentenceDraft[]>(),
     sentenceCount: int("sentence_count").notNull().default(0),
-    status: mysqlEnum("status", ["draft", "review", "approved", "rejected", "failed"])
+    /**
+     * `archived` = 已下架（2026-11，设计稿 §9.3）。
+     *
+     * 下架**不删行**：当初是谁、按什么版权依据过审的，必须留在库里可查。
+     */
+    status: mysqlEnum("status", ["draft", "review", "approved", "rejected", "failed", "archived"])
       .notNull()
       .default("draft"),
     cacheHit: tinyint("cache_hit").notNull().default(0),
@@ -733,6 +747,9 @@ export const incubatorProjects = mysqlTable(
     reviewerId: varchar("reviewer_id", { length: 36 }),
     reviewedAt: datetime("reviewed_at"),
     courseId: varchar("course_id", { length: 36 }),
+    /** 下架时间与原因（审计用；`status='archived'` 时才有值）。 */
+    takenDownAt: datetime("taken_down_at"),
+    takedownReason: varchar("takedown_reason", { length: 255 }),
     createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
     // `ON UPDATE CURRENT_TIMESTAMP` 在 drizzle 里用 $onUpdateFn 表达（onUpdateNow 是 PG 侧 API）
     updatedAt: datetime("updated_at")

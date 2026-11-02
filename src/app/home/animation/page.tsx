@@ -3,6 +3,7 @@ import { and, asc, desc, eq, sql } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { courses, lessons } from "@/lib/db/schema"
 import { aliveCourse, aliveLesson } from "@/lib/soft-delete"
+import { officialCourseOnly } from "@/lib/course-query"
 import { FALLBACK_CATEGORY, videoCategoryOf } from "@/lib/video-categories"
 import { AnimationCatalog, type AnimationCourseCard } from "@/components/home/animation/AnimationCatalog"
 import { BRAND } from "@/lib/brand"
@@ -57,7 +58,19 @@ export default async function AnimationIndexPage() {
     })
     .from(courses)
     .leftJoin(lessons, and(eq(lessons.courseId, courses.id), aliveLesson))
-    .where(and(eq(courses.contentType, "video"), eq(courses.isPublished, 1), aliveCourse))
+    /*
+      会员投稿课不上公开货架（2026-11，孵化间上线时补）。
+      货架是"被外部发现"的入口之一，而投稿课的版权我们没核过 ——
+      设计稿 §9.2 明确要求它不参与这里的自然排序。
+    */
+    .where(
+      and(
+        eq(courses.contentType, "video"),
+        eq(courses.isPublished, 1),
+        aliveCourse,
+        officialCourseOnly(),
+      ),
+    )
     .groupBy(courses.id)
     /*
       按「人次」从多到少排（2026-11 用户要求）。

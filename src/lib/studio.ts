@@ -20,6 +20,19 @@ import { llmCall } from "@/lib/llm"
 export { canUseStudio } from "@/lib/studio-tier"
 
 /** 单次分析的字数与分片上限（与后台「教材解析」同口径，防一次请求打出上百次付费调用）。 */
+/**
+ * 版权声明的常量与校验**不在本文件**：这里 import 了 `node:crypto` 与 LLM，
+ * 客户端组件（建项目表单）不能碰。权威实现在 `lib/studio-rights.ts`，
+ * 这里只做服务端侧的重导出，让调用方不必记两个路径。
+ */
+export {
+  STUDIO_RIGHTS_BASES,
+  STUDIO_RIGHTS_LABELS,
+  isStudioRightsBasis,
+  validateStudioRights,
+  type StudioRightsBasis,
+} from "@/lib/studio-rights"
+
 export const STUDIO_MAX_CHARS = 45_000
 export const STUDIO_MAX_CHUNKS = 15
 const CHUNK_CHARS = 3_000

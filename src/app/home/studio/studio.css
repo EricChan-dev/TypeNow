@@ -275,6 +275,85 @@ html[data-site-theme="dark"] .studio {
   border-top: 1px solid var(--s-line);
 }
 
+
+/* ── 版权声明（设计稿 §9.1）────────────────────────────────────────────────
+ *
+ * 为什么不做成一行小字：这一格是**法律责任声明**，必须被看见、被主动点过。
+ * 所以给它独立一块底色、和素材输入区分开，勾选框用默认样式（浏览器原生勾选框
+ * 在用户眼里比自绘的 "开关" 更像"我在同意某事"）。
+ */
+.studio-rights {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--s-line);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--s-fill) 70%, transparent);
+}
+
+.studio-rights-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.studio-rights-head b {
+  font-size: 13.5px;
+  color: var(--s-ink);
+}
+
+.studio-rights-head span {
+  font-size: 12px;
+  color: var(--s-muted);
+}
+
+.studio-rights-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.studio-rights-label {
+  font-size: 12.5px;
+  color: var(--s-muted);
+  white-space: nowrap;
+}
+
+.studio-select {
+  min-width: 160px;
+  border: 1px solid var(--s-line);
+  border-radius: 8px;
+  background: var(--s-bg);
+  color: var(--s-ink);
+  padding: 7px 9px;
+  font-size: 13px;
+  outline: none;
+}
+
+.studio-select:focus {
+  border-color: var(--s-primary);
+}
+
+.studio-rights-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--s-muted);
+  cursor: pointer;
+}
+
+.studio-rights-check input {
+  margin-top: 2px;
+  flex: 0 0 auto;
+  width: 15px;
+  height: 15px;
+  accent-color: var(--s-primary);
+  cursor: pointer;
+}
+
 @media (max-width: 720px) {
   .studio-list-head,
   .studio-list-row {

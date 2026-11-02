@@ -7,6 +7,8 @@
  *   · 关卡阈值写错 → 质量差的课能上架。
  */
 import { describe, it, expect } from "vitest"
+import fs from "node:fs"
+import path from "node:path"
 import { canUseStudio } from "@/lib/studio-tier"
 import {
   checkStudioDraft,
@@ -18,6 +20,12 @@ import {
   studioTextHash,
   type StudioSentence,
 } from "@/lib/studio"
+import {
+  STUDIO_RIGHTS_BASES,
+  STUDIO_RIGHTS_LABELS,
+  isStudioRightsBasis,
+  validateStudioRights,
+} from "@/lib/studio-rights"
 
 function makeSentence(n: number, withWords = true): StudioSentence {
   return {
@@ -124,5 +132,100 @@ describe("质量关卡", () => {
     const list = Array.from({ length: 12 }, (_, i) => makeSentence(i + 1))
     list[0].chinese = "This is 没翻译的中文"
     expect(checkStudioDraft(list).find((c) => c.id === "leak")?.ok).toBe(false)
+  })
+})
+
+/**
+ * 版权声明闸门（设计稿 §9.1）。
+ *
+ * 这条闸门一旦漏，整套版权设计就是摆设：不勾选也能建项目，等于我们替用户
+ * 承认了他没承认过的事。所以单独测，且测的是**精确语义**（`=== true`），
+ * 不是"字段有值就行"。
+ */
+describe("validateStudioRights", () => {
+  it("缺勾选一律拒绝 —— 只给依据不算声明", () => {
+    expect(validateStudioRights({ rightsBasis: "self" })).toBe("请先勾选版权声明")
+    expect(validateStudioRights({ rightsBasis: "self", rightsClaimed: false })).toBe(
+      "请先勾选版权声明",
+    )
+  })
+
+  it("勾选了但没选依据 → 拒绝", () => {
+    expect(validateStudioRights({ rightsClaimed: true })).toBe("请选择版权依据")
+    expect(validateStudioRights({ rightsClaimed: true, rightsBasis: "" })).toBe("请选择版权依据")
+  })
+
+  it("只认显式 true：on / 1 / true 这些表单常见值都不算勾过", () => {
+    for (const fake of ["on", "true", "1", 1, "yes", {}]) {
+      expect(validateStudioRights({ rightsBasis: "self", rightsClaimed: fake })).toBe(
+        "请先勾选版权声明",
+      )
+    }
+  })
+
+  it("三种合法依据 + 显式勾选 → 放行", () => {
+    for (const basis of STUDIO_RIGHTS_BASES) {
+      expect(validateStudioRights({ rightsBasis: basis, rightsClaimed: true })).toBeUndefined()
+    }
+  })
+
+  it("未知依据被拒（不能把任意字符串写进枚举列）", () => {
+    expect(validateStudioRights({ rightsBasis: "borrowed", rightsClaimed: true })).toBe(
+      "请选择版权依据",
+    )
+    expect(isStudioRightsBasis("borrowed")).toBe(false)
+    expect(isStudioRightsBasis("licensed")).toBe(true)
+  })
+
+  it("文案与枚举一一对应，没有漏文案的选项", () => {
+    for (const basis of STUDIO_RIGHTS_BASES) {
+      expect(STUDIO_RIGHTS_LABELS[basis].trim().length).toBeGreaterThan(0)
+    }
+  })
+})
+
+/**
+ * 合规相关的源码级守卫（node 环境没有 DOM/DB，只能断源码）。
+ *
+ * 这几条对应设计稿 §9 的三件事，任何一条被"顺手重构"掉都会静默失去保护，
+ * 而它们的失效在功能上看不出来 —— 正是最该被测试盯住的那类改动。
+ */
+describe("§9 合规实现未丢失", () => {
+  const root = process.cwd()
+  const read = (f: string) => fs.readFileSync(path.join(root, f), "utf8")
+
+  it("建项目接口在调 LLM 之前就卡版权声明", () => {
+    const src = read("src/app/api/studio/projects/route.ts")
+    const gate = src.indexOf("validateStudioRights")
+    // 解析入口（LLM）必须在闸门之后，否则等于先解析再补手续
+    const parse = src.indexOf("parseStudioMaterial")
+    expect(gate).toBeGreaterThan(-1)
+    expect(parse).toBeGreaterThan(-1)
+    expect(gate).toBeLessThan(parse)
+    expect(src).toContain("rights_required")
+    // 落库要留下声明痕迹
+    expect(src).toContain("rightsClaimedAt")
+  })
+
+  it("投稿课不进视频货架（source='user' 被排除）", () => {
+    expect(read("src/app/home/animation/page.tsx")).toContain("officialCourseOnly()")
+  })
+
+  it("课程详情页 noindex，sitemap 里没有 /home 课程 URL", () => {
+    expect(read("src/app/home/courses/[courseId]/page.tsx")).toContain("index: false")
+    const sitemap = read("src/app/sitemap.ts")
+    expect(sitemap).not.toContain("/home/courses")
+    // 兜底：sitemap 里任何 /home 前缀的 URL 都不该出现
+    expect(sitemap).not.toMatch(/SITE_URL}\/home/)
+  })
+
+  it("后台能一键下架：课程下架 + 项目转 archived + 留审计", () => {
+    const src = read("src/app/api/admin/studio/[id]/review/route.ts")
+    expect(src).toContain('"takedown"')
+    expect(src).toContain("isPublished: 0")
+    expect(src).toContain("deletedAt: new Date()")
+    expect(src).toContain('status: "archived"')
+    expect(src).toContain("takenDownAt")
+    expect(src).toContain('action: "takedown"')
   })
 })

@@ -29,6 +29,10 @@ export async function GET(request: Request) {
       sourceName: incubatorProjects.sourceName,
       reviewNote: incubatorProjects.reviewNote,
       courseId: incubatorProjects.courseId,
+      // 版权声明与下架痕迹：审核员要能一眼看到作者认的什么账（设计稿 §9）
+      rightsBasis: incubatorProjects.rightsBasis,
+      takenDownAt: incubatorProjects.takenDownAt,
+      takedownReason: incubatorProjects.takedownReason,
       llmCalls: incubatorProjects.llmCalls,
       cacheHit: incubatorProjects.cacheHit,
       createdAt: incubatorProjects.createdAt,

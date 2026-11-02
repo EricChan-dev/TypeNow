@@ -3,6 +3,11 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
+import {
+  STUDIO_RIGHTS_BASES,
+  STUDIO_RIGHTS_LABELS,
+  type StudioRightsBasis,
+} from "@/lib/studio-rights"
 
 /**
  * 课程孵化间 · 工作台（列表 + 新建）。
@@ -43,6 +48,9 @@ export function StudioClient({ tier }: { tier: string }) {
   const [title, setTitle] = useState("")
   const [text, setText] = useState("")
   const [file, setFile] = useState<File | null>(null)
+  /* 版权声明（设计稿 §9.1）：默认空，必须**主动**选依据 + 主动勾选。 */
+  const [rightsBasis, setRightsBasis] = useState<StudioRightsBasis | "">("")
+  const [rightsClaimed, setRightsClaimed] = useState(false)
   const [busy, setBusy] = useState(false)
   const [step, setStep] = useState("")
   const [error, setError] = useState<string | null>(null)
@@ -65,6 +73,15 @@ export function StudioClient({ tier }: { tier: string }) {
 
   async function start() {
     setError(null)
+    // 版权闸门与服务端同一口径（服务端还会再校验一次，前端这层只是即时反馈）
+    if (!rightsBasis) {
+      setError("请先选择版权依据")
+      return
+    }
+    if (!rightsClaimed) {
+      setError("请先勾选版权声明")
+      return
+    }
     if (tab === "text" && text.trim().length < 40) {
       setError("素材太短了，至少贴一段完整的话进来")
       return
@@ -80,6 +97,8 @@ export function StudioClient({ tier }: { tier: string }) {
       if (tab === "file" && file) {
         const form = new FormData()
         form.append("title", title)
+        form.append("rightsBasis", rightsBasis)
+        form.append("rightsClaimed", "true")
         form.append("file", file)
         setStep("正在解析文档…")
         res = await fetch("/api/studio/projects", { method: "POST", body: form })
@@ -88,7 +107,7 @@ export function StudioClient({ tier }: { tier: string }) {
         res = await fetch("/api/studio/projects", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ title, text }),
+          body: JSON.stringify({ title, text, rightsBasis, rightsClaimed }),
         })
       }
       const data = (await res.json()) as { id?: string; error?: string; cacheHit?: boolean }
@@ -168,6 +187,54 @@ export function StudioClient({ tier }: { tier: string }) {
             />
           </div>
         )}
+
+        {/*
+          版权声明（设计稿 §9.1）。三选一 + 一句必须主动点的声明：
+          `select` 而不是默认选中某一项 —— "默认已选"会让用户在没有意识的情况下
+          替自己背书，这一格必须是被看见、被点过的。
+        */}
+        <div className="studio-rights">
+          <div className="studio-rights-head">
+            <b>素材版权</b>
+            <span>必须确认后才能开始孵化</span>
+          </div>
+          <div className="studio-rights-row">
+            <label htmlFor="studioRightsBasis" className="studio-rights-label">
+              依据
+            </label>
+            <select
+              id="studioRightsBasis"
+              className="studio-select"
+              value={rightsBasis}
+              onChange={(e) => {
+                setRightsBasis(e.target.value as StudioRightsBasis | "")
+                // 选了就把上一次的版权报错清掉：否则勾完仍挂着「请先勾选」，
+                // 用户会以为没生效。
+                setError(null)
+              }}
+            >
+              <option value="">请选择…</option>
+              {STUDIO_RIGHTS_BASES.map((basis) => (
+                <option key={basis} value={basis}>
+                  {STUDIO_RIGHTS_LABELS[basis]}
+                </option>
+              ))}
+            </select>
+          </div>
+          <label className="studio-rights-check">
+            <input
+              type="checkbox"
+              checked={rightsClaimed}
+              onChange={(e) => {
+                setRightsClaimed(e.target.checked)
+                setError(null)
+              }}
+            />
+            <span>
+              我确认我拥有该素材的版权，或已取得权利人授权；如涉及侵权，由我承担全部责任。
+            </span>
+          </label>
+        </div>
 
         {error && <p className="studio-error">{error}</p>}
 
