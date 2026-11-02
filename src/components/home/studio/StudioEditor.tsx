@@ -10,6 +10,7 @@ import {
   type RepairSentence,
 } from "@/lib/studio-repair"
 import { planMerges, planSplits } from "@/lib/studio-split"
+import { budgetState, usageSummary, type StudioUsage } from "@/lib/studio-cost"
 
 /**
  * 课程孵化间 · 审校台。
@@ -101,6 +102,11 @@ export function StudioEditor({ id }: { id: string }) {
   const [repairing, setRepairing] = useState<"dictionary" | "ai" | "split" | "merge" | null>(null)
   /** 花钱的修复要先确认：弹窗里写清将调用几次 AI。 */
   const [confirmRepair, setConfirmRepair] = useState<"gaps" | "all" | null>(null)
+  /** 本课累计 AI 用量与预算（来自项目详情；修完一次由响应刷新）。 */
+  const [usage, setUsage] = useState<StudioUsage>({ calls: 0, tokensIn: 0, tokensOut: 0 })
+  const [tokenBudget, setTokenBudget] = useState(0)
+  /** 服务端判「超预算」后置位：再点一次才带 force 继续（设计稿 §6 的人工确认）。 */
+  const [budgetBlocked, setBudgetBlocked] = useState(false)
   /** 英文输入框的 ref 数组，供键盘流跳转聚焦。 */
   const enRefs = useRef<Array<HTMLTextAreaElement | null>>([])
 
@@ -126,11 +132,18 @@ export function StudioEditor({ id }: { id: string }) {
     return fetch(`/api/studio/projects/${id}`)
       .then(async (res) => {
         if (!res.ok) throw new Error("项目不存在或无权访问")
-        return (await res.json()) as { project: ProjectDetail; ready: boolean }
+        return (await res.json()) as {
+          project: ProjectDetail
+          ready: boolean
+          usage?: StudioUsage
+          budget?: number
+        }
       })
       .then((data) => {
         setProject(data.project)
         setReady(data.ready)
+        if (data.usage) setUsage(data.usage)
+        if (data.budget) setTokenBudget(data.budget)
         setLoading(false)
       })
       .catch(() => {
@@ -196,7 +209,7 @@ export function StudioEditor({ id }: { id: string }) {
    * 让"修复"和"保存"变成同一次事务，避免用户修完忘了存。
    */
   const runRepair = useCallback(
-    async (action: "dictionary" | "ai" | "split" | "merge", scope?: "gaps" | "all") => {
+    async (action: "dictionary" | "ai" | "split" | "merge", scope?: "gaps" | "all", force = false) => {
       setRepairing(action)
       setError(null)
       setMessage(null)
@@ -204,10 +217,13 @@ export function StudioEditor({ id }: { id: string }) {
         const res = await fetch(`/api/studio/projects/${id}/repair`, {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ action, scope }),
+          body: JSON.stringify({ action, scope, force }),
         })
         const data = (await res.json()) as {
           error?: string
+          code?: string
+          usage?: StudioUsage
+          budget?: number
           sentences?: RepairSentence[]
           message?: string
           changed?: number
@@ -219,8 +235,15 @@ export function StudioEditor({ id }: { id: string }) {
         }
         if (!res.ok) {
           setError(data.error ?? "修复失败")
+          // 超预算：置位后工具栏出现「仍然继续」，用户再点一次才真的花
+          if (data.code === "budget_exceeded") setBudgetBlocked(true)
+          if (data.usage) setUsage(data.usage)
+          if (data.budget) setTokenBudget(data.budget)
           return
         }
+        if (data.usage) setUsage(data.usage)
+        if (data.budget) setTokenBudget(data.budget)
+        setBudgetBlocked(false)
         if (data.sentences) {
           // 服务端是唯一真值：整份替换，避免本地与服务端各算一份
           setProject((prev) => (prev ? { ...prev, sentences: data.sentences! } : prev))
@@ -389,6 +412,15 @@ export function StudioEditor({ id }: { id: string }) {
           {project.sentences.length} 句
           {project.cacheHit ? " · 命中素材缓存" : project.llmCalls ? ` · AI 调用 ${project.llmCalls} 次` : ""}
         </span>
+        {/*
+          成本可见：token 用量与预算线（设计稿 §6「每个项目有 token 预算上限」）。
+          到 80% 变黄、超了变红 —— 让用户在点 AI 之前就知道还能花多少。
+        */}
+        {tokenBudget > 0 && (
+          <span className="studio-usage" data-state={budgetState(usage.tokensIn + usage.tokensOut, tokenBudget)}>
+            {usageSummary(usage, tokenBudget)}
+          </span>
+        )}
       </div>
 
       {/*
@@ -463,6 +495,17 @@ export function StudioEditor({ id }: { id: string }) {
             重译全部（{stats.sentences} 句）
           </button>
           {repairing === "ai" && <span className="studio-hint" style={{ marginLeft: 0 }}>AI 修复中…</span>}
+          {budgetBlocked && (
+            <button
+              type="button"
+              className="studio-btn is-small is-danger"
+              disabled={repairing !== null}
+              onClick={() => void runRepair("ai", confirmRepair ?? "gaps", true)}
+              title="本课 AI 预算已用尽，继续会产生超出预算的费用"
+            >
+              仍然继续（超预算）
+            </button>
+          )}
         </div>
       )}
 

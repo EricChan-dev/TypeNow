@@ -4,6 +4,7 @@ import { desc, eq, and, inArray } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { incubatorProjects } from "@/lib/db/schema"
 import { hasStudioAccess, getStudioAccess } from "@/lib/studio-auth"
+import { finishJob, startJob, studioTokenBudget, usageAccumulator } from "@/lib/studio-jobs"
 import { extractTextFromFile } from "@/lib/file-parser"
 import {
   STUDIO_MAX_CHARS,
@@ -166,12 +167,18 @@ export async function POST(request: Request) {
   const cacheHit = sentences !== null
   let llmCalls = 0
   let errorMsg: string | null = null
+  /*
+    记账（设计稿 §5/§6）：解析发生在项目行落库之前，所以这里先把 token 累计在内存，
+    插入项目拿到 id 之后再补一行 `incubator_jobs`。顺序不能反 —— project_id 是外键语义。
+  */
+  const usage = usageAccumulator()
 
   if (!sentences) {
     try {
       const parsed = await parseStudioMaterial(rawText, {
         feature: "studio_parse",
         userId: access.userId,
+        onUsage: usage.onUsage,
       })
       sentences = parsed.sentences
       llmCalls = parsed.llmCalls
@@ -202,10 +209,18 @@ export async function POST(request: Request) {
       llmCalls,
     })
 
+  // 解析这一步的流水（命中缓存时 calls/tokens 都是 0，也会留一行：便于看出"这次没花钱"）
+  if (!cacheHit) {
+    const jobId = await startJob(id, "parse")
+    await finishJob(jobId, usage.result)
+  }
+
   return NextResponse.json({
     id,
     sentenceCount: sentences.length,
     cacheHit,
     llmCalls,
+    usage: usage.result,
+    tokenBudget: studioTokenBudget(),
   })
 }

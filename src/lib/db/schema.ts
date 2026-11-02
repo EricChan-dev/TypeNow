@@ -785,6 +785,38 @@ export const incubatorProjects = mysqlTable(
   ],
 )
 
+/**
+ * 孵化间的按步记账（2026-11，设计稿 §5/§6）。
+ *
+ * 每行 = 一次"步骤执行"。与 `incubatorProjects.llmCalls` 的分工：
+ * 那一列是项目级的展示计数，本表是审计流水（哪一步、几次调用、多少 token、
+ * 失败原因、重试了几次）。预算闸（超预算需人工确认）就是按本表求和算的。
+ *
+ * 迁移：db/migrations/00068_incubator_jobs.sql。
+ */
+export const incubatorJobs = mysqlTable(
+  "incubator_jobs",
+  {
+    id: varchar("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
+    projectId: varchar("project_id", { length: 36 }).notNull(),
+    step: mysqlEnum("step", ["parse", "repair", "transcribe", "align", "publish"]).notNull(),
+    status: mysqlEnum("status", ["running", "ok", "failed"]).notNull().default("running"),
+    llmCalls: int("llm_calls").notNull().default(0),
+    tokensIn: int("tokens_in").notNull().default(0),
+    tokensOut: int("tokens_out").notNull().default(0),
+    /** 提示词缓存命中的 token（DeepSeek 计价更低，单独记才看得出"缓存有没有起作用"）。 */
+    cachedTokens: int("cached_tokens").notNull().default(0),
+    error: varchar("error", { length: 500 }),
+    startedAt: datetime("started_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    finishedAt: datetime("finished_at"),
+  },
+  (t) => [
+    index("idx_job_project").on(t.projectId, t.startedAt),
+    index("idx_job_step").on(t.step, t.startedAt),
+    index("idx_job_status").on(t.projectId, t.status),
+  ],
+)
+
 /** 草稿句的形状（与 lib/studio.ts 的 StudioSentence 一致，两处改要同步）。 */
 export interface StudioSentenceDraft {
   english: string

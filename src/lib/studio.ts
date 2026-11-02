@@ -201,7 +201,11 @@ export const STUDIO_REPAIR_SYSTEM_PROMPT = `你是英语课程编辑，负责修
  */
 export async function repairStudioSentences(
   items: Array<{ index: number; english: string }>,
-  opts: { feature?: string; userId?: string | null } = {},
+  opts: {
+    feature?: string
+    userId?: string | null
+    onUsage?: (usage: { promptTokens: number; completionTokens: number; cachedTokens: number }) => void
+  } = {},
 ): Promise<{ results: RepairResult[]; llmCalls: number }> {
   const results: RepairResult[] = []
   let calls = 0
@@ -214,6 +218,7 @@ export async function repairStudioSentences(
       temperature: 0.2,
       feature: opts.feature ?? "studio_repair",
       userId: opts.userId ?? null,
+      onUsage: opts.onUsage,
     })
     calls += 1
     // 模型偶尔会漏掉某一项：按 english 反查回填 index，避免整批错位
@@ -237,7 +242,12 @@ export async function repairStudioSentences(
 
 export async function parseStudioMaterial(
   text: string,
-  opts: { feature?: string; userId?: string | null } = {},
+  opts: {
+    feature?: string
+    userId?: string | null
+    /** 逐次调用的 token 用量（孵化间记账用；不传则不计） */
+    onUsage?: (usage: { promptTokens: number; completionTokens: number; cachedTokens: number }) => void
+  } = {},
 ): Promise<{ sentences: StudioSentence[]; llmCalls: number }> {
   const chunks = chunkStudioText(text)
   if (chunks.length === 0) throw new Error("没有可解析的文本")
@@ -254,6 +264,7 @@ export async function parseStudioMaterial(
       temperature: 0.2,
       feature: opts.feature ?? "studio_parse",
       userId: opts.userId ?? null,
+      onUsage: opts.onUsage,
     })
     calls += 1
     all.push(...extractStudioSentences(raw))

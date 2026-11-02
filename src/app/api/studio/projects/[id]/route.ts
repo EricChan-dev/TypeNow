@@ -3,6 +3,7 @@ import { eq, and } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { incubatorProjects } from "@/lib/db/schema"
 import { hasStudioAccess } from "@/lib/studio-auth"
+import { projectBudget } from "@/lib/studio-jobs"
 import type { StudioSentenceDraft } from "@/lib/db/schema"
 import { dedupeSentences, isStudioDraftReady, type StudioSentence } from "@/lib/studio"
 
@@ -34,7 +35,13 @@ export async function GET(_request: Request, ctx: { params: Promise<{ id: string
   const row = await loadOwned(id, access.userId)
   if (!row) return NextResponse.json({ error: "项目不存在" }, { status: 404 })
 
+  // 用量与预算随详情一起下发：审校台要先看到"这课还能花多少"再决定点不点 AI
+  const { usage, budget, state } = await projectBudget(row.id)
+
   return NextResponse.json({
+    usage,
+    budget,
+    budgetState: state,
     project: {
       id: row.id,
       title: row.title,

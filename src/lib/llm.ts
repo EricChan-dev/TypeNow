@@ -27,6 +27,16 @@ interface LLMCallOptions {
   feature?: string
   /** 触发用户（脚本/管理端操作可空）；仅用于成本归因，不做权限判断 */
   userId?: string | null
+  /**
+   * 拿到本次调用的 token 用量（可选回调）。
+   *
+   * 为什么用回调而不是改返回值：`llmCall` 有十几个调用点，改返回类型等于全部
+   * 要跟着改；而只有孵化间的 `incubator_jobs` 需要逐次记账。回调既能满足它，
+   * 也不碰任何现有调用方的签名。
+   *
+   * 失败的调用不会触发（没有 usage 可报）。
+   */
+  onUsage?: (usage: { promptTokens: number; completionTokens: number; cachedTokens: number }) => void
 }
 
 export interface LlmEndpoint {
@@ -114,7 +124,19 @@ export async function llmCall(options: LLMCallOptions): Promise<string> {
   }
 
   const data = await res.json()
-  track(true, undefined, extractLlmUsage(data))
+  const usage = extractLlmUsage(data)
+  track(true, undefined, usage)
+  if (options.onUsage) {
+    try {
+      options.onUsage({
+        promptTokens: usage?.prompt_tokens ?? 0,
+        completionTokens: usage?.completion_tokens ?? 0,
+        cachedTokens: usage?.prompt_cache_hit_tokens ?? 0,
+      })
+    } catch {
+      // 记账回调出问题不能影响主流程：拿到正文才是调用方的第一诉求
+    }
+  }
   return data.choices[0].message.content
 }
 

@@ -4,6 +4,14 @@ import { db } from "@/lib/db"
 import { incubatorProjects, sentences as officialSentences, wordDictionaryCache } from "@/lib/db/schema"
 import type { StudioSentenceDraft } from "@/lib/db/schema"
 import { hasStudioAccess } from "@/lib/studio-auth"
+import {
+  finishJob,
+  projectBudget,
+  startJob,
+  studioTokenBudget,
+  usageAccumulator,
+} from "@/lib/studio-jobs"
+import { needsBudgetConfirm } from "@/lib/studio-cost"
 import { repairStudioSentences } from "@/lib/studio"
 import {
   applyMerge,
@@ -54,6 +62,11 @@ interface RepairBody {
    */
   action?: "dictionary" | "ai" | "split" | "merge"
   scope?: RepairScope
+  /**
+   * 超预算后的**二次确认**（设计稿 §6「超了必须人工确认才能继续」）。
+   * 前端在收到 409 `budget_exceeded` 后，让用户再点一次并带上它。
+   */
+  force?: boolean
 }
 
 /** 词库里的词性是中英混用的源数据（"noun"/"verb"），统一下来给中文课程用。 */
@@ -306,12 +319,35 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
   }
 
   const needAi = indexes.filter((i) => !cachedByIndex.has(i))
-  let llmCalls = 0
+
+  /*
+    预算闸（设计稿 §6）：先把「已经花了多少」算出来，再决定这次要不要问人。
+    只挡花钱的动作 —— 查词库/拆句/合句不花 token，拿预算挡它们只会让人困惑。
+  */
   if (needAi.length > 0) {
+    const { usage, budget, state } = await projectBudget(id)
+    if (needsBudgetConfirm("ai", state) && body.force !== true) {
+      return NextResponse.json(
+        {
+          error: `本课 AI 预算已用尽（${usage.tokensIn + usage.tokensOut} / ${budget} tokens），确认后仍可继续`,
+          code: "budget_exceeded",
+          usage,
+          budget,
+        },
+        { status: 409 },
+      )
+    }
+  }
+
+  let llmCalls = 0
+  const usageAcc = usageAccumulator()
+  let jobId: string | null = null
+  if (needAi.length > 0) {
+    jobId = await startJob(id, "repair")
     try {
       const out = await repairStudioSentences(
         needAi.map((i) => ({ index: i, english: before[i].english.trim() })),
-        { feature: "studio_repair", userId: access.userId },
+        { feature: "studio_repair", userId: access.userId, onUsage: usageAcc.onUsage },
       )
       llmCalls = out.llmCalls
       // 只收我们主动请求过的 index：模型若自作主张多返回，直接丢掉
@@ -319,12 +355,14 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
       results.push(...out.results.filter((r) => allowed.has(r.index)))
     } catch (err) {
       const msg = err instanceof Error ? err.message : "AI 修复失败"
+      await finishJob(jobId, { ...usageAcc.result, error: msg })
       const unconfigured = /not configured/i.test(msg)
       return NextResponse.json(
         { error: unconfigured ? "AI 服务未配置，补音标/词性仍可用" : msg, code: unconfigured ? "unconfigured" : undefined },
         { status: unconfigured ? 503 : 502 },
       )
     }
+    await finishJob(jobId, usageAcc.result)
   }
 
   const merged = mergeRepairResults(before, results)
@@ -339,6 +377,8 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
     })
     .where(eq(incubatorProjects.id, id))
 
+  const after = await projectBudget(id)
+
   return NextResponse.json({
     ok: true,
     sentences: merged.sentences,
@@ -347,6 +387,8 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
     llmCalls,
     remaining,
     max: REPAIR_MAX_SENTENCES,
+    usage: after.usage,
+    budget: studioTokenBudget(),
     message:
       merged.changed > 0
         ? `已修复 ${merged.changed} 句（缓存命中 ${cachedByIndex.size} 句，AI 调用 ${llmCalls} 次）${

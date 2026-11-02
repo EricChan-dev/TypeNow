@@ -439,6 +439,36 @@ html[data-site-theme="dark"] .studio {
 }
 
 
+/* 成本条：token 用量 / 预算 */
+.studio-usage {
+  margin-left: auto;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  color: var(--s-muted);
+  border: 1px solid var(--s-line);
+  white-space: nowrap;
+}
+
+.studio-usage[data-state="near"] {
+  color: #92400e;
+  border-color: #fcd34d;
+  background: color-mix(in srgb, #fef3c7 55%, transparent);
+}
+
+.studio-usage[data-state="exceeded"] {
+  color: #9f1239;
+  border-color: #fda4af;
+  background: color-mix(in srgb, #ffe4e6 60%, transparent);
+}
+
+/* 超预算时那一个按钮用更重的红色，避免和普通危险操作混在一起 */
+.studio-btn.is-danger {
+  border-color: #fda4af;
+  color: #9f1239;
+  background: color-mix(in srgb, #ffe4e6 70%, transparent);
+}
+
 /* ── 批量修复工具栏（设计稿 §7）──────────────────────────────────────────── */
 
 .studio-repair-bar {
