@@ -269,25 +269,34 @@
 .landing-v2 .mini .bar i { display: block; height: 100%; border-radius: 999px; background: var(--lv2-wviolet); }
 
 /* ═══ 四种练法 ═══════════════════════════════════════════════════════
-   2026-11 从「三行大 feature」改成「2×2 卡片」：模式从 3 种变 4 种，
-   四行 1fr/1.1fr 的横条会把这一段拉到 1300px 以上，页面重心全被它吃掉。
-   小样放在卡片顶部、文案在下 —— 视线的起点仍然是界面，不是文字。 */
-.landing-v2 .features { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+   2026-11：从「2×2 纯文字卡 + 下方一条截图条」改成「一行四张图文卡」。
+   用户的要求是「突出四种练法的图片及描述，版块再缩减一点」，而原来图和
+   模式名分在两处，用户得自己把图对上名字。现在一张卡 = 一张真实界面截图
+   + 模式名 + 一句描述，四张一排，下面的截图条删掉 —— 图和描述咬在一起，
+   整段还矮了约 180px（实测 1440 宽：912 → 729px；原来 2 行文字卡 ≈ 300px
+   + 截图条 ≈ 215px）。
+   图在卡顶：视线的起点仍然是界面，不是文字（和 2×2 时期同一条理由）。 */
+.landing-v2 .features { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; }
 .landing-v2 .mode-card {
   display: flex; flex-direction: column;
   border: 1px solid var(--lv2-line); border-radius: var(--lv2-r-lg);
   overflow: hidden; background: #fff;
 }
-.landing-v2 .mode-card .shot {
-  background: var(--lv2-page-2); border-bottom: 1px solid var(--lv2-line);
-  padding: 18px; display: grid; place-items: center; min-height: 176px;
+/* 四张原图比例不一（1.54~1.72），统一按 16/10 裁切，行里高矮才齐。
+   cover 裁掉的边只有 3~4%（按原图比例横向或纵向），而句子、词块、键盘都在
+   画面中间，裁不到。卡片不加 hover 抬升：它们不是链接，抬起来像能点。 */
+.landing-v2 .mode-card .shot { background: #0b0d12; border-bottom: 1px solid var(--lv2-line); }
+.landing-v2 .mode-card .shot img {
+  display: block; width: 100%; height: auto;
+  aspect-ratio: 16 / 10; object-fit: cover; object-position: center;
 }
-.landing-v2 .mode-card .txt { padding: 22px 24px 24px; }
+.landing-v2 .mode-card .txt { padding: 18px 18px 20px; display: flex; flex-direction: column; }
 .landing-v2 .mode-card .pill {
-  display: inline-flex; align-self: flex-start; font-size: 11.5px; font-weight: 700;
-  padding: 4px 10px; border-radius: 999px; margin-bottom: 12px;
+  display: inline-flex; align-self: flex-start; font-size: 11px; font-weight: 700;
+  padding: 4px 9px; border-radius: 999px; margin-bottom: 10px;
 }
-.landing-v2 .mode-card p { color: var(--lv2-ink-2); font-size: 14px; line-height: 1.7; margin: 8px 0 0; }
+.landing-v2 .mode-card h3.h3 { font-size: 16px; }
+.landing-v2 .mode-card p { color: var(--lv2-ink-2); font-size: 13.5px; line-height: 1.65; margin: 8px 0 0; }
 
 /* 三块小界面 */
 .landing-v2 .shotbox {
@@ -455,8 +464,9 @@
 }
 
 @media (max-width: 980px) {
+  /* .features 不在这里收成一列：四张练法卡有自己的一套断点
+     （1000 以下两列，不再收一列），见文件末尾 */
   .landing-v2 .hero-grid,
-  .landing-v2 .features,
   .landing-v2 .video-grid,
   .landing-v2 .tools,
   .landing-v2 .who,
@@ -478,75 +488,53 @@
 }
 
 /* ══════════════════════════════════════════════════════════════════════════
-   2026-11 首页整合后新增/保留的三块
+   2026-11 首页整合后新增/保留的几块
    ──────────────────────────────────────────────────────────────────────────
-   · .shot-strip  —— 真实截图条（原 #shots 整段压缩成一行四张）
-   · .vpills      —— 视频跟练的四条链路，一排 chips 代替原来的四条列表
-   · .video-shot  —— 视频跟练的截图（取代原 HTML 播放器小样）
-   · .loop-mini   —— 学习闭环并进「配套设施」后的一行小卡
+   · .vpanel     —— 视频跟练的四条链路（原先是 video.webp 大图；那张图
+                    让给了口语卡，见 page.tsx 顶部「真实界面四张截图」注释）
+   · .loop-mini  —— 学习闭环并进「配套设施」后的一行小卡
    ══════════════════════════════════════════════════════════════════════════ */
 
-.landing-v2 .shot-strip {
-  margin-top: 30px;
-}
-
-.landing-v2 .shot-strip-row {
+/* 四条链路做成 2×2 小卡而不是一排 chips：chips 在宽屏右侧会显得空，
+   编号 + 名称的小卡有一点"课程表"的分量，也正好填掉原来那张大图的位置。 */
+.landing-v2 .vpanel {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px;
-}
-
-.landing-v2 .shot-strip-row figure {
-  margin: 0;
-}
-
-/* 统一 1200:700 的「屏幕」比例 + contain：四张原始比例不同，
-   各按自身比例排会一行里高矮不齐；多出的部分落在深色底上，几乎看不出留边。 */
-.landing-v2 .shot-strip-row img {
-  display: block;
-  width: 100%;
-  height: auto;
-  aspect-ratio: 1200 / 700;
-  object-fit: contain;
-  border-radius: 10px;
-  border: 1px solid rgba(15, 23, 42, 0.12);
-  background: #0b0d12;
-}
-
-.landing-v2 .shot-strip-row figcaption {
-  margin-top: 6px;
-  font-size: 12px;
-  color: var(--lv2-ink-2);
-}
-
-.landing-v2 .vpills {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 18px;
-}
-
-.landing-v2 .vpills span {
-  padding: 5px 11px;
-  border-radius: 999px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding: 14px;
   border: 1px solid var(--lv2-line);
+  border-radius: var(--lv2-r-lg);
   background: #fff;
-  font-size: 12.5px;
-  color: var(--lv2-ink-2);
 }
 
-.landing-v2 .video-shot {
-  margin: 0;
+.landing-v2 .vpanel-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 13px 14px;
+  border-radius: 11px;
+  background: var(--lv2-page-2);
 }
 
-.landing-v2 .video-shot img {
-  display: block;
-  width: 100%;
-  height: auto;
-  border-radius: 14px;
-  border: 1px solid rgba(15, 23, 42, 0.12);
-  box-shadow: 0 18px 44px -18px rgba(15, 23, 42, 0.35);
-  background: #0b0d12;
+.landing-v2 .vpanel-row i {
+  font-family: var(--lv2-mono);
+  font-style: normal;
+  font-size: 11px;
+  color: var(--lv2-ink-3);
+}
+
+.landing-v2 .vpanel-row b {
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+/* 角标靠右：一列里四个名称长短不一，靠右对齐读起来像一张清单 */
+.landing-v2 .vpanel-row em {
+  margin-left: auto;
+  font-style: normal;
+  font-size: 11.5px;
+  color: var(--lv2-ink-3);
+  white-space: nowrap;
 }
 
 .landing-v2 .loop-mini {
@@ -576,9 +564,46 @@
   color: var(--lv2-ink-2);
 }
 
-@media (max-width: 760px) {
-  .landing-v2 .shot-strip-row {
+/* 四张练法卡：宽屏一排四个 → 窄屏两列。
+   两列的断点放在 1000（再窄下去卡内描述会被挤成五六行）；680 以下**不再收成
+   一列** —— 实测 390px 宽时一列要 1849px，比改版前（1316px）还长，正好和
+   "板块缩减"相反。两列和改版前那条截图条在手机上的排法一致（也是两列），
+   图照样看得清，整段回到 800px 出头。 */
+@media (max-width: 1000px) {
+  .landing-v2 .features {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 680px) {
+  .landing-v2 .features {
+    gap: 12px;
+  }
+
+  .landing-v2 .mode-card .txt {
+    padding: 12px 12px 14px;
+  }
+
+  .landing-v2 .mode-card .pill {
+    font-size: 10px;
+    padding: 3px 7px;
+    margin-bottom: 8px;
+  }
+
+  .landing-v2 .mode-card h3.h3 {
+    font-size: 14.5px;
+  }
+
+  .landing-v2 .mode-card p {
+    font-size: 12.5px;
+    line-height: 1.6;
+    margin-top: 6px;
+  }
+}
+
+@media (max-width: 760px) {
+  .landing-v2 .vpanel {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .landing-v2 .loop-mini {
@@ -586,36 +611,8 @@
   }
 }
 
-/* 去掉了卡内的界面小样（2026-11 整合）：
-   四张卡原来各带一块 HTML 复刻的小界面，2×2 排下来接近 700px —— 而它们下面
-   紧接着就是真实截图条，等于同一件事画了两遍。现在卡片只留「pill + 名称 + 一句
-   话」，视觉交给截图条；卡片本身也不再是竖长的图+文，改成紧凑的文本块。 */
-.landing-v2 .mode-card.is-text {
-  display: block;
-  padding: 20px 22px;
-}
-
-.landing-v2 .mode-card.is-text .txt {
-  padding: 0;
-}
-
-.landing-v2 .mode-card.is-text h3.h3 {
-  margin: 10px 0 6px;
-}
-
-.landing-v2 .mode-card.is-text p {
-  margin: 0;
-  font-size: 13.5px;
-  line-height: 1.7;
-}
-
-/* 手机端：四张练法卡改成整宽堆叠后，卡内边距（20/22）显得空，按整宽再收一档；
-   段落间距也从 62 收到 52 —— 8 段下来能省 200 多像素，且不觉得挤。 */
+/* 手机端：段落间距从 62 收到 52 —— 8 段下来能省 200 多像素，且不觉得挤。 */
 @media (max-width: 760px) {
-  .landing-v2 .mode-card.is-text {
-    padding: 16px 18px;
-  }
-
   .landing-v2 .sec {
     padding: 52px 0;
   }
