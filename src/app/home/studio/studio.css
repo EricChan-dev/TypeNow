@@ -354,6 +354,90 @@ html[data-site-theme="dark"] .studio {
   cursor: pointer;
 }
 
+
+/* ── 审校台：进度条 + 逐句状态点 + 快捷键提示（设计稿 §7）─────────────────── */
+
+.studio-review-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+}
+
+.studio-review-progress {
+  font-size: 13px;
+  color: var(--s-muted);
+}
+
+.studio-review-progress b {
+  color: var(--s-ink);
+  font-size: 15px;
+}
+
+.studio-review-badge {
+  margin-left: 8px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  color: #92400e;
+  background: #fef3c7;
+  border: 1px solid #fcd34d;
+}
+
+.studio-keys {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 11.5px;
+  color: var(--s-muted);
+}
+
+.studio-keys kbd {
+  display: inline-block;
+  margin-right: 4px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--s-line);
+  background: var(--s-bg);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  color: var(--s-ink);
+}
+
+/* 状态点：灰=没看过 / 绿=已确认 / 黄=句长异常 / 红=空或少译 */
+.studio-mark {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: #cbd5e1;
+  vertical-align: middle;
+}
+
+.studio-mark[data-mark="ok"] { background: #10b981; }
+.studio-mark[data-mark="warn"] { background: #f59e0b; }
+.studio-mark[data-mark="bad"] { background: #ef4444; }
+
+/* 行底色只给"有问题"的：整片淡色会让本来就密的列表更难扫 */
+.studio-list-row[data-mark="bad"] {
+  background: color-mix(in srgb, #ef4444 5%, transparent);
+}
+
+.studio-list-row[data-mark="warn"] {
+  background: color-mix(in srgb, #f59e0b 6%, transparent);
+}
+
+/* 当前行：键盘流跳转后要一眼看出光标在哪 */
+.studio-list-row:focus-within {
+  outline: 2px solid color-mix(in srgb, var(--s-primary) 45%, transparent);
+  outline-offset: -2px;
+  border-radius: 8px;
+}
+
 @media (max-width: 720px) {
   .studio-list-head,
   .studio-list-row {

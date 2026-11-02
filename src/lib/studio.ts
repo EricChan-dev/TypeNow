@@ -14,6 +14,7 @@
  */
 
 import { createHash } from "node:crypto"
+import { wordCount } from "@/lib/studio-review"
 import { llmCall } from "@/lib/llm"
 
 // 档位口径在 lib/studio-tier 里（客户端侧栏也要用，不能 import 这个服务端模块）
@@ -25,6 +26,7 @@ export { canUseStudio } from "@/lib/studio-tier"
  * 客户端组件（建项目表单）不能碰。权威实现在 `lib/studio-rights.ts`，
  * 这里只做服务端侧的重导出，让调用方不必记两个路径。
  */
+export { wordCount } from "@/lib/studio-review"
 export {
   STUDIO_RIGHTS_BASES,
   STUDIO_RIGHTS_LABELS,
@@ -225,8 +227,8 @@ export function checkStudioDraft(sentences: StudioSentence[]): StudioCheckItem[]
   const latin = /[a-zA-Z]/
   const cnWithEnglish = sentences.filter((s) => latin.test(s.chinese)).length
   const enWithChinese = sentences.filter((s) => cjk.test(s.english)).length
-  const tooShort = sentences.filter((s) => s.english.split(/\s+/).filter(Boolean).length < 3).length
-  const tooLong = sentences.filter((s) => s.english.split(/\s+/).filter(Boolean).length > 40).length
+  const tooShort = sentences.filter((s) => wordCount(s.english) < 3).length
+  const tooLong = sentences.filter((s) => wordCount(s.english) > 40).length
 
   return [
     {

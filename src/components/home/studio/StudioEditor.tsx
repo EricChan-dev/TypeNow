@@ -1,7 +1,8 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
+import { nextIssueIndex, reviewMark, reviewProgress } from "@/lib/studio-review"
 
 /**
  * 课程孵化间 · 审校台。
@@ -14,6 +15,18 @@ import { useRouter } from "next/navigation"
  *   ① 质量关卡（发布前全绿才能提交）—— 放在顶部，不藏在弹窗里；
  *   ② 驳回原因（如果有）—— 用户回来第一眼要知道改什么；
  *   ③ 当前状态 —— 审核中/已上架时整个编辑区锁住，避免"改了但没生效"的误解。
+ *
+ * ── 键盘流（2026-11，设计稿 §7）────────────────────────────────────────────
+ *
+ * 审校的速度瓶颈不是"改字"而是"移动光标"，所以：
+ *   Enter          确认本句（标绿）并跳到下一句英文框
+ *   Shift+Enter    回到上一句
+ *   ⌘/Ctrl+Enter  跳到下一句「黄/红」（跳过已确认的）
+ *   ⌘/Ctrl+S      保存
+ *   Esc            离开输入框，回到列表
+ *
+ * 每句左侧有状态点：灰=没看过 / 绿=已确认 / 黄=句长异常 / 红=空或少译。
+ * 状态判定在 `lib/studio-review.ts`（与发布关卡同源，可单测）。
  */
 
 interface StudioWord {
@@ -67,6 +80,18 @@ export function StudioEditor({ id }: { id: string }) {
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  /**
+   * 已按 Enter 确认过的句子下标。
+   *
+   * **只存在会话里、不落库**：它是"我审到哪了"的临时书签，不是内容状态。
+   * 落库会让"确认"变成一个持久语义（谁来算数？重新打开还算不算？），
+   * 而设计稿只要求它帮人快速扫完这一遍。
+   */
+  const [confirmed, setConfirmed] = useState<ReadonlySet<number>>(new Set())
+  /** 当前光标所在行（-1 = 不在任何句子上）。供「下一处待修」决定从哪里找起。 */
+  const [activeRow, setActiveRow] = useState<number | null>(null)
+  /** 英文输入框的 ref 数组，供键盘流跳转聚焦。 */
+  const enRefs = useRef<Array<HTMLTextAreaElement | null>>([])
 
   /**
    * 取项目详情。
@@ -112,7 +137,22 @@ export function StudioEditor({ id }: { id: string }) {
     })
   }
 
-  async function save(): Promise<boolean> {
+  /** 把光标放到第 i 句的英文框，并滚到可视区中间（键盘流全靠它）。 */
+  const focusSentence = useCallback((i: number) => {
+    const el = enRefs.current[i]
+    if (!el) return
+    el.focus()
+    el.scrollIntoView({ block: "center", behavior: "smooth" })
+  }, [])
+
+  /**
+   * 保存草稿。
+   *
+   * 必须是 `useCallback`：键盘流（⌘S）也调它，不 memo 的话
+   * `onSentenceKeyDown` 的依赖每帧都变 —— 等于每次输入都重建一遍回调，
+   * lint 也会报 `save makes dependencies change on every render`。
+   */
+  const save = useCallback(async (): Promise<boolean> => {
     if (!project) return false
     setSaving(true)
     setError(null)
@@ -136,7 +176,58 @@ export function StudioEditor({ id }: { id: string }) {
     } finally {
       setSaving(false)
     }
-  }
+  }, [id, project])
+
+  /** 标记确认（只对有硬伤的句子拒绝标记 —— 有问题的句子不该被"确认"掉）。 */
+  const confirmSentence = useCallback((i: number) => {
+    setConfirmed((prev) => {
+      const next = new Set(prev)
+      next.add(i)
+      return next
+    })
+  }, [])
+
+  /**
+   * 逐句的键盘处理。
+   *
+   * `Enter` 必须 preventDefault：textarea 里回车默认是换行，不拦住就变成
+   * 「敲一句英文，框里多一行空行」—— 而句子在库里是按单行存的。
+   */
+  const onSentenceKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLTextAreaElement>, i: number) => {
+      const mod = e.metaKey || e.ctrlKey
+      if (mod && (e.key === "s" || e.key === "S")) {
+        e.preventDefault()
+        void save()
+        return
+      }
+      if (e.key === "Escape") {
+        e.preventDefault()
+        e.currentTarget.blur()
+        return
+      }
+      if (e.key !== "Enter" || e.shiftKey) {
+        if (e.key === "Enter" && e.shiftKey) {
+          // Shift+Enter 回上一句；也拦住默认换行，保持"框里只有一句"
+          e.preventDefault()
+          if (i > 0) focusSentence(i - 1)
+        }
+        return
+      }
+      e.preventDefault()
+      if (mod) {
+        // ⌘Enter：先确认本句，再跳到下一处待修
+        confirmSentence(i)
+        const next = nextIssueIndex(editable, i)
+        if (next !== null) focusSentence(next)
+        else setMessage("后面没有待修的句子了")
+        return
+      }
+      confirmSentence(i)
+      if (i + 1 < editable.length) focusSentence(i + 1)
+    },
+    [editable, confirmSentence, focusSentence, save],
+  )
 
   async function submit() {
     if (!(await save())) return
@@ -164,6 +255,8 @@ export function StudioEditor({ id }: { id: string }) {
     return <div className="studio studio-error">{error}</div>
   }
 
+  const progress = reviewProgress(project.sentences, confirmed)
+
   return (
     <div className="studio">
       <div className="studio-row" style={{ marginBottom: 14 }}>
@@ -177,6 +270,25 @@ export function StudioEditor({ id }: { id: string }) {
         <span className="studio-hint" style={{ marginLeft: 0 }}>
           {project.sentences.length} 句
           {project.cacheHit ? " · 命中素材缓存" : project.llmCalls ? ` · AI 调用 ${project.llmCalls} 次` : ""}
+        </span>
+      </div>
+
+      {/*
+        进度与快捷键提示。放在质量关卡**上面**：审校时眼睛盯的是句子列表，
+        这两块是"抬头一眼"的信息，不该占列表空间。
+      */}
+      <div className="studio-card studio-review-bar">
+        <span className="studio-review-progress">
+          已确认 <b>{progress.confirmed}</b> / {progress.total} 句
+          {progress.issues > 0 && (
+            <span className="studio-review-badge">{progress.issues} 句待修</span>
+          )}
+        </span>
+        <span className="studio-keys">
+          <kbd>Enter</kbd> 确认并下一句
+          <kbd>⇧Enter</kbd> 上一句
+          <kbd>⌘Enter</kbd> 下一处待修
+          <kbd>⌘S</kbd> 保存
         </span>
       </div>
 
@@ -220,27 +332,42 @@ export function StudioEditor({ id }: { id: string }) {
           <span>中文</span>
         </div>
         <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
-          {editable.map((s, i) => (
-            <li key={i} className="studio-list-row">
-              <span className="idx">{i + 1}</span>
-              <textarea
-                value={s.english}
-                disabled={locked}
-                onChange={(e) => patchSentence(i, { english: e.target.value })}
-                rows={2}
-                className="studio-textarea"
-                style={{ minHeight: 52 }}
-              />
-              <textarea
-                value={s.chinese}
-                disabled={locked}
-                onChange={(e) => patchSentence(i, { chinese: e.target.value })}
-                rows={2}
-                className="studio-textarea"
-                style={{ minHeight: 52 }}
-              />
-            </li>
-          ))}
+          {editable.map((s, i) => {
+            const mark = reviewMark(s, confirmed.has(i))
+            return (
+              <li key={i} className="studio-list-row" data-mark={mark}>
+                <span className="idx">
+                  <i className="studio-mark" data-mark={mark} aria-hidden="true" />
+                  {i + 1}
+                </span>
+                <textarea
+                  ref={(el) => {
+                    enRefs.current[i] = el
+                  }}
+                  value={s.english}
+                  disabled={locked}
+                  onChange={(e) => patchSentence(i, { english: e.target.value })}
+                  onKeyDown={(e) => onSentenceKeyDown(e, i)}
+                  onFocus={() => setActiveRow(i)}
+                  rows={2}
+                  className="studio-textarea"
+                  style={{ minHeight: 52 }}
+                  aria-label={`第 ${i + 1} 句英文`}
+                />
+                <textarea
+                  value={s.chinese}
+                  disabled={locked}
+                  onChange={(e) => patchSentence(i, { chinese: e.target.value })}
+                  onKeyDown={(e) => onSentenceKeyDown(e, i)}
+                  onFocus={() => setActiveRow(i)}
+                  rows={2}
+                  className="studio-textarea"
+                  style={{ minHeight: 52 }}
+                  aria-label={`第 ${i + 1} 句中文`}
+                />
+              </li>
+            )
+          })}
         </ul>
       </div>
 
@@ -256,6 +383,24 @@ export function StudioEditor({ id }: { id: string }) {
             className="studio-btn"
           >
             保存
+          </button>
+          <button
+            type="button"
+            disabled={saving || progress.issues === 0}
+            onClick={() => {
+              // 从"当前行"往后找；没有当前行就从第一句开始
+              const from = activeRow === null ? -1 : activeRow
+              const next = nextIssueIndex(editable, from)
+              if (next === null) {
+                setMessage("后面没有待修的句子了")
+                return
+              }
+              focusSentence(next)
+            }}
+            className="studio-btn"
+            title="跳到下一句标记为黄/红的句子"
+          >
+            下一处待修{progress.issues > 0 ? `（${progress.issues}）` : ""}
           </button>
           <button
             type="button"
