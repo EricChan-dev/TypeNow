@@ -9,6 +9,7 @@ import {
   repairStats,
   type RepairSentence,
 } from "@/lib/studio-repair"
+import { planMerges, planSplits } from "@/lib/studio-split"
 
 /**
  * 课程孵化间 · 审校台。
@@ -97,7 +98,7 @@ export function StudioEditor({ id }: { id: string }) {
   /** 当前光标所在行（-1 = 不在任何句子上）。供「下一处待修」决定从哪里找起。 */
   const [activeRow, setActiveRow] = useState<number | null>(null)
   /** 正在跑的批量修复（null = 空闲）。用于禁用按钮 + 显示进度文案。 */
-  const [repairing, setRepairing] = useState<"dictionary" | "ai" | null>(null)
+  const [repairing, setRepairing] = useState<"dictionary" | "ai" | "split" | "merge" | null>(null)
   /** 花钱的修复要先确认：弹窗里写清将调用几次 AI。 */
   const [confirmRepair, setConfirmRepair] = useState<"gaps" | "all" | null>(null)
   /** 英文输入框的 ref 数组，供键盘流跳转聚焦。 */
@@ -195,7 +196,7 @@ export function StudioEditor({ id }: { id: string }) {
    * 让"修复"和"保存"变成同一次事务，避免用户修完忘了存。
    */
   const runRepair = useCallback(
-    async (action: "dictionary" | "ai", scope?: "gaps" | "all") => {
+    async (action: "dictionary" | "ai" | "split" | "merge", scope?: "gaps" | "all") => {
       setRepairing(action)
       setError(null)
       setMessage(null)
@@ -214,6 +215,7 @@ export function StudioEditor({ id }: { id: string }) {
           llmCalls?: number
           filledPhonetic?: number
           filledPos?: number
+          emptyChinese?: number
         }
         if (!res.ok) {
           setError(data.error ?? "修复失败")
@@ -369,6 +371,9 @@ export function StudioEditor({ id }: { id: string }) {
 
   const progress = reviewProgress(project.sentences, confirmed)
   const stats = repairStats(project.sentences as RepairSentence[])
+  // 结构修复的可执行数量：来自纯规则，和服务端 planSplits/planMerges 同一实现
+  const splitCount = planSplits(project.sentences as RepairSentence[]).length
+  const mergeCount = planMerges(project.sentences as RepairSentence[]).length
 
   return (
     <div className="studio">
@@ -422,6 +427,24 @@ export function StudioEditor({ id }: { id: string }) {
             {repairing === "dictionary"
               ? "补全中…"
               : `补音标·词性（缺 ${stats.missingPhonetic + stats.missingPos}）`}
+          </button>
+          <button
+            type="button"
+            className="studio-btn is-small"
+            disabled={repairing !== null || splitCount === 0}
+            onClick={() => void runRepair("split")}
+            title="按分号/冒号/破折号或「逗号 + 连词」切分超过 25 词的长句"
+          >
+            {repairing === "split" ? "拆分中…" : `拆分长句（${splitCount}）`}
+          </button>
+          <button
+            type="button"
+            className="studio-btn is-small"
+            disabled={repairing !== null || mergeCount === 0}
+            onClick={() => void runRepair("merge")}
+            title="把没有句末标点的碎片与下一句合并（转写被硬切开的典型形态）"
+          >
+            {repairing === "merge" ? "合并中…" : `合并碎句（${mergeCount}）`}
           </button>
           <button
             type="button"

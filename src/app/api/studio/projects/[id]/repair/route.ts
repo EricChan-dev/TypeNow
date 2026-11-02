@@ -6,6 +6,13 @@ import type { StudioSentenceDraft } from "@/lib/db/schema"
 import { hasStudioAccess } from "@/lib/studio-auth"
 import { repairStudioSentences } from "@/lib/studio"
 import {
+  applyMerge,
+  applySplit,
+  planMerges,
+  planSplits,
+  SPLIT_LONGER_THAN,
+} from "@/lib/studio-split"
+import {
   applyDictionaryFill,
   mergeRepairResults,
   normalizeSentenceKey,
@@ -39,7 +46,13 @@ export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
 
 interface RepairBody {
-  action?: "dictionary" | "ai"
+  /**
+   * dictionary  补音标/词性（查词库，0 成本）
+   * ai          重跑翻译 + 词析（LLM）
+   * split       拆分长句（规则，0 成本）
+   * merge       合并碎句（规则，0 成本）
+   */
+  action?: "dictionary" | "ai" | "split" | "merge"
   scope?: RepairScope
 }
 
@@ -94,13 +107,71 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
 
   const body = (await request.json().catch(() => ({}))) as RepairBody
   const action = body.action
-  if (action !== "dictionary" && action !== "ai") {
-    return NextResponse.json({ error: "action 必须是 dictionary 或 ai" }, { status: 400 })
+  if (action !== "dictionary" && action !== "ai" && action !== "split" && action !== "merge") {
+    return NextResponse.json(
+      { error: "action 必须是 dictionary、ai、split 或 merge" },
+      { status: 400 },
+    )
   }
 
   const before = toRepairSentences(row.sentencesJson)
   if (before.length === 0) {
     return NextResponse.json({ error: "草稿里还没有句子" }, { status: 422 })
+  }
+
+  // ── 免费的：结构修复（拆长句 / 合碎句，纯规则）────────────────────────
+  if (action === "split" || action === "merge") {
+    // 两个动作的计划形状不同（split 是"一句切成几段"、merge 是"哪两句并"），
+    // 分开算、分开应用；下面只共用"写库 + 回包"那段。
+    const splitPlans = action === "split" ? planSplits(before) : []
+    const mergePlans = action === "merge" ? planMerges(before) : []
+    const planCount = action === "split" ? splitPlans.length : mergePlans.length
+    if (planCount === 0) {
+      return NextResponse.json({
+        ok: true,
+        sentences: before,
+        changed: 0,
+        message:
+          action === "split"
+            ? `没有超过 ${SPLIT_LONGER_THAN} 词且能按标点拆开的长句`
+            : "没有可以合并的碎片（碎片指没有句末标点的半句）",
+      })
+    }
+
+    /*
+      两个动作都直接写库并回传整份句子：
+      · 拆分后半句中文为空，紧接着就该跑「AI 补齐」，所以不能让用户再手动保存；
+      · 合并会减少句数，sentenceCount 必须同步。
+    */
+    // 拆分会留下空中文（后半句无法机械对齐），合并不会 —— 结果形状在这里统一
+    const applied =
+      action === "split"
+        ? applySplit(before, splitPlans)
+        : { ...applyMerge(before, mergePlans), emptyChinese: 0 }
+    const emptyChinese = applied.emptyChinese
+
+    await db
+      .update(incubatorProjects)
+      .set({
+        sentencesJson: applied.sentences as unknown as StudioSentenceDraft[],
+        sentenceCount: applied.sentences.length,
+        status: row.status === "rejected" ? "draft" : row.status,
+      })
+      .where(eq(incubatorProjects.id, id))
+
+    return NextResponse.json({
+      ok: true,
+      sentences: applied.sentences,
+      changed: applied.changed,
+      emptyChinese,
+      sentenceCount: applied.sentences.length,
+      message:
+        action === "split"
+          ? `已拆分 ${applied.changed} 句，新增 ${applied.sentences.length - before.length} 句${
+              emptyChinese > 0 ? `；其中 ${emptyChinese} 句缺少中文，建议点「AI 补齐词表」` : ""
+            }`
+          : `已合并 ${applied.changed} 处碎片，现在共 ${applied.sentences.length} 句`,
+    })
   }
 
   // ── 免费的：查词库补音标 / 词性 ───────────────────────────────────────

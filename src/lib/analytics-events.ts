@@ -170,7 +170,8 @@ export const EVENT_META: Record<AnalyticsEvent, EventMeta> = {
     label: "孵化间·批量修复",
     category: "learning",
     description:
-      "审校台跑了一次批量修复。action=dictionary 是免费查词库，action=ai 花 LLM；" +
+      "审校台跑了一次批量修复。action：dictionary/查词库、split/拆长句、merge/合碎句（这三个免费），" +
+      "ai/重跑翻译词析（花 LLM）；" +
       "cached / llmCalls 用来核对「先缓存后模型」有没有真的省下调用。",
     props: ["action", "scope", "changed", "cached", "llmCalls"],
   },
