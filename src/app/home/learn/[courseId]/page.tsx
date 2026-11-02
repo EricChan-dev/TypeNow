@@ -1,5 +1,4 @@
 import { PracticeModeGate } from "@/components/home/learn/PracticeModeGate"
-import { OrientationHint } from "@/components/home/learn/OrientationHint"
 // 相对本文件上一级：CSS 落在 `src/app/home/learn/`（与 route 目录同级，
 // 不是路由段内部），所以用 `../`。写成 `./` 会让 Turbopack 去找
 // `[courseId]/practice.css` 并报 Module not found。
@@ -16,11 +15,22 @@ import "../mode-switcher.css"
 // 指法练习（打字教练）的样式同理单独一份：手写族，不是抽取产物
 // （practice.css 是生成物不能手改），选择器收敛在 `.practice-shell` 下。
 import "../fingering-practice.css"
+// 新版（多风格）键盘的样式：`.pk-*` 一族，与上面的 `.fg-*` 零共享。
+//
+// 多风格键盘默认就渲染（默认皮肤「分区·海军蓝」，见 lib/practice-keyboard-skin），
+// CSS 也是按路由整体下发的静态资源，所以这里无条件引入（gzip 后约 2KB）。
+// 不引的后果是「皮肤对不上、渲染成一块没有样式的裸键盘」—— 那种故障只在切换
+// 风格之后才出现，很难在开发时被撞见。
+import "../practice-keyboard.css"
 // 练习页 UI 微调覆盖层（三层顶栏 / 常显快捷键底栏 / 标题渐变色），手写族：
 // 选择器同特异性，**必须排在 practice.css 之后**，后加载者才生效。
 import "../practice-ui-tuning.css"
+// 练习页「常见问题」弹窗（PracticeFaq.tsx 的样式；手写，不进 practice.css）
+import "../practice-faq.css"
 // 过渡页样式（手写族）：文本课与视频跟练共用同一个加载组件。
 import "../practice-loading.css"
+// 练习页「退出」弹窗（两个练习页共用，手写族）
+import "../exit-practice-modal.css"
 
 export default async function LearnPage({
   params,
@@ -59,12 +69,8 @@ export default async function LearnPage({
   // 全局引入不会污染其它页面。
   // 只传数据，不传组件/函数：RSC 的序列化边界只能过可序列化的值。
   // 两个实现由 PracticeModeGate 自己 import（它是客户端组件）。
-  // OrientationHint（2026-10-21）：手机/pad 竖屏进练习时提示转横屏 ——
-  // 五种模式共用一套外壳，提示层在页面级挂一次即可全覆盖。
-  return (
-    <>
-      <PracticeModeGate urlMode={mode} lessonId={lessonId} courseId={courseId} />
-      <OrientationHint />
-    </>
-  )
+  // 2026-11 用户要求：**练习页不再提示/推向横屏**（`OrientationHint` 已摘掉）。
+  // 视频课本来就没挂它，句子课这次一起去掉 —— 竖屏能不能练，交给版面自己解决，
+  // 而不是弹一层「建议横屏」把用户拦在门口。
+  return <PracticeModeGate urlMode={mode} lessonId={lessonId} courseId={courseId} />
 }

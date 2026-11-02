@@ -277,9 +277,8 @@ export function linearizeChunks(
     }
   })
 
-  const INF = Number.POSITIVE_INFINITY
   /**
-   * `dp[pos][k]` = 处理完 `target[0..pos)` 的最小总代价。
+   * `dp[pos][k]` = 处理完 `target[0..pos)` 的最优状态。
    *
    * `k` 是「已经放下的片段数」压缩成 0 / 1 / 2（2 表示 ≥2 段）。
    *
@@ -287,42 +286,74 @@ export function linearizeChunks(
    * 但纯按代价最小化，最优解常常是「把开头的 `Do you` 丢掉、只留一个短语」，
    * 拼出 1 段后被判 null，整句白白退化（实测 9.6% 的句子会这样丢）。
    * 带上 k 就能在「至少 2 段」的约束下重新求最优。
+   *
+   * ── 为什么状态里还要带 `maxChars`（2026-11 加）────────────────────────────
+   * 只按 `cost` 比大小的话，很多句子会出现**代价完全相同的两种切法**，
+   * 例如 `It is not important for me`：
+   *     · `It is`(2 词) + `not important for me`(4 词)
+   *     · `It is not important`(4 词) + `for me`(2 词)
+   * 两边的片段数、虚词、超长惩罚全都一样，于是由遍历顺序（chunk 序号小的先）
+   * 裁决 —— 而「序号小」恰好是**原子片段**，结果系统性地切成「小头 + 大尾」：
+   *     `you don't like to do it` → `you` / `don't like to do it`
+   *     `you have to help me`     → `you` / `have to help me`
+   * 一个词单独成一关，用户看到的是「拆句重组怎么只让我打个 you」。
+   *
+   * 用户实际抱怨的就是这一类（原话：「打开拆句重组后……第二句变成
+   * it is not important」）。所以代价相同时，再比**最长那一段的字符数**，
+   * 越小越好 —— 打字负担是按字符算的，这样切出来的各段长度更接近，
+   * 上面两个例子都会切成 `It is not important` / `for me`、
+   * `you don't like` / `to do it` 这种更像「一口气」的分法。
    */
-  const dp = Array.from({ length: n + 1 }, () => [INF, INF, INF])
+  interface DpState {
+    cost: number
+    /** 已选片段里最长那段的字符数（打字负担的均衡指标）。 */
+    maxChars: number
+  }
+  const better = (a: DpState, b: DpState | null): boolean =>
+    b === null || a.cost < b.cost || (a.cost === b.cost && a.maxChars < b.maxChars)
+
+  const dp: Array<Array<DpState | null>> = Array.from({ length: n + 1 }, () => [null, null, null])
   const step: Array<Array<{ p: Placement | null; prevK: number } | null>> = Array.from(
     { length: n + 1 },
     () => [null, null, null],
   )
-  dp[0][0] = 0
+  dp[0][0] = { cost: 0, maxChars: 0 }
 
   /** 放一个片段后片段数加一，封顶在 2（「≥2」）。 */
   const bump = (k: number) => (k < 2 ? k + 1 : 2)
 
+  /** 片段 `[from, to)` 的字符数（含词间空格，与实际要敲的长度同口径）。 */
+  const charsOf = (from: number, to: number) => target.slice(from, to).join(" ").length
+
   for (let pos = 0; pos < n; pos++) {
     for (let k = 0; k < 3; k++) {
       const base = dp[pos][k]
-      if (base === INF) continue
+      if (!base) continue
       // ① 跳过这个词（虚词几乎免费，实词几乎禁止）
       const skip =
-        base + (FRAGMENT_STOP_WORDS.has(target[pos]) ? SKIP_FUNCTION_COST : SKIP_CONTENT_COST)
-      if (skip < dp[pos + 1][k]) {
-        dp[pos + 1][k] = skip
+        base.cost + (FRAGMENT_STOP_WORDS.has(target[pos]) ? SKIP_FUNCTION_COST : SKIP_CONTENT_COST)
+      const skipped: DpState = { cost: skip, maxChars: base.maxChars }
+      if (better(skipped, dp[pos + 1][k])) {
+        dp[pos + 1][k] = skipped
         step[pos + 1][k] = { p: null, prevK: k }
       }
       // ② 在这里放一个候选片段
       for (const p of byStart.get(pos) ?? []) {
         const end = pos + p.len
         const nextK = bump(k)
-        const cost = base + p.cost
-        if (cost < dp[end][nextK]) {
-          dp[end][nextK] = cost
+        const placed: DpState = {
+          cost: base.cost + p.cost,
+          maxChars: Math.max(base.maxChars, charsOf(pos, end)),
+        }
+        if (better(placed, dp[end][nextK])) {
+          dp[end][nextK] = placed
           step[end][nextK] = { p, prevK: k }
         }
       }
     }
   }
 
-  if (dp[n][2] === INF) return null
+  if (!dp[n][2]) return null
 
   const picked: PracticeFragment[] = []
   let cur = n

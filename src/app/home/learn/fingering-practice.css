@@ -11,16 +11,47 @@
  * 实测 index-CQ_9k09F.css（data-v-1d7d942b 键盘 / data-v-7334eaf8 打字行），
  * 其 html 根字号固定 16px，px = rem×16 —— 键帽 40 高 / k1 40 / k2 72 /
  * k3 80 / k4 104 / k5 空格 425.14，键帽与键盘底 rgba(0,0,0,.102)、暗色主题
- * 换 rgba(255,255,255,.102)，下一键 #7e79f7、打错的键 #ef4444，打字行
- * 40px/700、光标 #4162ff 3.43px 高 1s step-end 闪烁、打对 #00f0ff、
- * 打错 #ff0055 原地保持、未打 opc6（opacity .6）。手部 SVG 的几何
+ * 换 rgba(255,255,255,.102)，打错的键 #ef4444，打字行
+ * 40px/700、3.43px 高 1s step-end 闪烁、打错 #ff0055 原地保持、
+ * 未打 opc6（opacity .6）。手部 SVG 的几何
  * （宽 = 键盘宽×1.3、scaleX(1.24)）由 FingeringPractice 按哇学社公式
  * 运行时定位，这里只负责裁剪容器与配色。
+ *
+ * ── 2026-11：主题色改成站内品牌蓝（用户要求）─────────────────────────────
+ * 原话：「指法键盘的主题色修改为和我们项目整体的主题色一致的颜色」。
+ *
+ * 复刻哇学社时把它的**强调色**也一起搬了过来 —— 下一键紫 #7e79f7、光标
+ * #4162ff、打对霓虹青 #00f0ff。这三个色和站内是两套语言：`globals.css` 里
+ * `--primary: #2563eb`（注释明写「品牌主色已固定为浅蓝，主题色就是这个浅蓝」），
+ * 而键盘在近黑底（#020204）上发着紫光，看着像另一个产品的嵌件。
+ *
+ * 现在收敛成两个变量，下面所有强调色只准引用它们，不要再写字面量：
+ *   --fg-accent      实心块（键帽高亮 / 光标）—— 直接用品牌蓝本身
+ *   --fg-accent-ink  深色底上的文字与细线 —— 同色相提亮一档（#60a5fa），
+ *                    因为 #2563eb 压在与近黑底上作文字只有约 3:1，够但偏闷；
+ *                    浅色主题仍回到品牌蓝本身
+ * 打错的键保持红（#ef4444）：那是**语义色**（错了），不是主题色，跟着品牌蓝
+ * 走会让「错」失去颜色信号。
+ *
+ * 副作用：`.practice-shell` 上的自定义属性会继承给子元素，所以这两个变量
+ * 只在这里定义一次，键盘与打字行共用。
  *
  * 姿势 SVG 是 vkeyboardhand 的 hand.svg（MIT，public/fingering/hand.svg），
  * 注入时已剥掉它内置的 <style>，.st0~.st5 的配色规则在下方 `.fg-hands`
  * 作用域内重写 —— 深浅主题各一份。依赖 color-mix()（Chrome 111+）。
  */
+
+/* ── 主题色变量：唯一来源，下面只准引用，不要再写字面量 ────────────────────── */
+.practice-shell {
+    /* 品牌蓝（globals.css 的 --primary）。键帽高亮与光标是实心块，直接用。 */
+    --fg-accent: #2563eb;
+    /* 深色底（#020204）上的文字与细线：同色相提亮一档，否则 3:1 偏闷。 */
+    --fg-accent-ink: #60a5fa;
+}
+.practice-shell[data-theme="light"] {
+    /* 浅色底（#e2e8f0）上不需要提亮，回到品牌蓝本身。 */
+    --fg-accent-ink: #2563eb;
+}
 
 /* ── 容器：落在外壳的 #inputContainer（flex 行）里，必须占满整行 ────────────── */
 .practice-shell .fingering-practice {
@@ -125,16 +156,18 @@
 }
 .practice-shell .fg-linegap { background: transparent; }
 .practice-shell .fg-cursor {
-    background: #4162ff;
+    background: var(--fg-accent);
     animation: fg-cursor-blink 1s step-end infinite;
 }
 @keyframes fg-cursor-blink {
     0%, 50% { opacity: 1; }
     50.01%, 100% { opacity: 0; }
 }
-/* 字符状态（哇学社 gameHighLight / red / opc6）：打对青色、打错原地红、
-   未打（含当前待打与全部空格标点）压暗 60%。 */
-.practice-shell .fg-char-hit { color: #00f0ff; }
+/* 字符状态（哇学社 gameHighLight / red / opc6）：打对用主题色、打错原地红、
+   未打（含当前待打与全部空格标点）压暗 60%。
+   打对的颜色从霓虹青换成主题色是 2026-11 用户要求的一部分：打字行与键帽高亮
+   现在是同一个蓝，视觉上「我打对了」与「键盘指的是这一键」是同一套语言。 */
+.practice-shell .fg-char-hit { color: var(--fg-accent-ink); }
 .practice-shell .fg-char-miss { color: #ff0055; }
 .practice-shell .fg-char-future { opacity: 0.6; }
 
@@ -186,15 +219,16 @@
     color: rgba(255, 255, 255, 0.9);
     line-height: 1;
 }
-/* 状态色与哇学社同值同优先级：下一键紫 #7e79f7 / 打错的键红 #ef4444，
-   都用 !important 压过 .key 底色（.keyActive / .keyError 语义）。 */
-.practice-shell .fg-key.fg-key-active { background: #7e79f7 !important; }
+/* 状态色与底色同优先级，都用 !important 压过 .key 的底色（.keyActive / .keyError
+   语义）。下一键用主题色（2026-11 起；此前是哇学社的紫 #7e79f7），
+   打错的键保持语义红 —— 红是「错了」的信号，不该跟着品牌色走。 */
+.practice-shell .fg-key.fg-key-active { background: var(--fg-accent) !important; }
 .practice-shell .fg-key.fg-key-error { background: #ef4444 !important; }
 .practice-shell .fg-key.fg-key-active .fg-key-char,
 .practice-shell .fg-key.fg-key-error .fg-key-char { color: #fff; }
 
 /* 浅色键帽底色必须排在 fg-key-active/error 之前：
-   两边特异性同为 (0,3,0)，浅色块若放在状态规则之后会把紫/红高亮盖掉。
+   两边特异性同为 (0,3,0)，浅色块若放在状态规则之后会把主题色/红高亮盖掉。
    浅色值就是哇学社默认主题（非 .dark）的 rgba(0,0,0,.102)。 */
 .practice-shell[data-theme="light"] .fg-keyboard,
 .practice-shell[data-theme="light"] .fg-key { background: #0000001a; }
@@ -220,7 +254,7 @@
 }
 /* hand.svg 内置 <style> 已在注入时剥掉，这里按我们的主题重写 .st0~.st5：
  * st1 手掌填充 / st2 手轮廓线 / st4 指甲等小件 / st5 手指击键高亮线
- *（st5 用 --neon-cyan，主题切换自动跟随）。 */
+ *（st5 用 --fg-accent-ink：2026-11 起跟站内主题色，不再用 --neon-cyan）。 */
 .practice-shell .fg-hands .st0 { display: none; }
 .practice-shell .fg-hands .st1 { fill: #e0e1e2; opacity: 0.33; }
 .practice-shell .fg-hands .st2 { fill: none; stroke: #808285; stroke-width: 2; stroke-miterlimit: 10; }
@@ -228,7 +262,7 @@
 .practice-shell .fg-hands .st4 { fill: #aeb0b2; }
 .practice-shell .fg-hands .st5 {
     fill: none;
-    stroke: var(--neon-cyan, #00f0ff);
+    stroke: var(--fg-accent-ink);
     stroke-width: 3;
     stroke-linecap: round;
     stroke-miterlimit: 10;
@@ -254,11 +288,12 @@
 }
 .practice-shell .fingering-guide .fg-kb-outer { margin-bottom: 0; }
 
-/* ── 打字行浅色主题（键帽浅色规则之后、状态规则已带 !important，安全）────── */
+/* ── 打字行浅色主题（键帽浅色规则之后、状态规则已带 !important，安全）──────
+ * 打对色与光标**不用再在这里覆盖**：它们走 `--fg-accent-ink` / `--fg-accent`，
+ * 浅色值已经在顶部变量块里定好了。留一份字面量只会多一处会漂的副本。
+ * 这里只剩「压暗的红」——浅底上 #ff0055 太刺，换成深一号的红。 */
 .practice-shell[data-theme="light"] .fg-line { color: rgba(15, 23, 42, 0.9); }
-.practice-shell[data-theme="light"] .fg-char-hit { color: #0891b2; }
 .practice-shell[data-theme="light"] .fg-char-miss { color: #e11d48; }
-.practice-shell[data-theme="light"] .fg-cursor { background: #2563eb; }
 
 /* ── 小屏：整块键盘等比缩放（键帽定宽 777px，缩放比容器塞不下时兜底）──────── */
 @media (max-width: 820px) {

@@ -17,6 +17,12 @@
  *
  * 这样 sam/tom/lily/sarah 进表，may/will/mark/day/china/english/beijing 不进。
  *
+ * ⚠️ 表是**快照**，会和语料漂移：`big` 就是这样进来的（`Big Ben`、课文里一条叫
+ * Big 的狗贡献了 9 次人证，当时普通词性占比没超线）。所以 `buildSlotHints`
+ * 在查表前加了一道 `NON_NAME_POS` 否决：本句词性是形容词/动词/副词等**非名词类**
+ * 时，人名表不生效。表的陈旧由那道闸兜底，不必为了一个词重新生成整张表
+ * （重新生成会连带丢掉 60 多个真名字 —— 它们被标成「名词」，旧口径算作普通词）。
+ *
  * 用法（需要 .env.local 里的 DATABASE_URL，只读）：
  *   node scripts/build-person-names.mjs
  *

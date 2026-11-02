@@ -375,53 +375,6 @@
   display: grid; grid-template-columns: 0.88fr 1.12fr; gap: 44px; align-items: center;
 }
 .landing-v2 .video-txt .h2 { margin: 16px 0 12px; }
-.landing-v2 .vsteps { list-style: none; margin: 26px 0 0; padding: 0; display: grid; gap: 16px; }
-.landing-v2 .vsteps li { display: grid; grid-template-columns: 26px 1fr; gap: 12px; align-items: start; }
-.landing-v2 .vsteps .n {
-  width: 26px; height: 26px; border-radius: 50%;
-  background: #fff; border: 1px solid var(--lv2-line);
-  display: grid; place-items: center;
-  font-family: var(--lv2-mono); font-size: 11px; font-weight: 700; color: var(--lv2-wviolet);
-}
-.landing-v2 .vsteps b { display: block; font-size: 14.5px; }
-.landing-v2 .vsteps span { display: block; font-size: 13px; color: var(--lv2-ink-2); line-height: 1.65; margin-top: 2px; }
-
-.landing-v2 .player {
-  border-radius: 16px; overflow: hidden;
-  background: var(--lv2-win); border: 1px solid var(--lv2-win-line);
-  box-shadow: var(--lv2-sh-win); color: var(--lv2-win-ink);
-}
-/* 没有真实封面：用一层深紫径向渐变压住画面区，别放空灰块 */
-.landing-v2 .player .screen {
-  position: relative; aspect-ratio: 16 / 9; padding: 16px 18px;
-  display: flex; align-items: flex-end;
-  background: radial-gradient(120% 130% at 72% 18%, #2b2350 0%, #16161f 52%, #0b0b11 100%);
-}
-.landing-v2 .player .badge {
-  position: absolute; top: 14px; left: 14px;
-  font-family: var(--lv2-mono); font-size: 10px; letter-spacing: .06em;
-  color: #c9c4ff; background: rgb(124 92 255 / 0.18);
-  border: 1px solid rgb(124 92 255 / 0.35); border-radius: 999px; padding: 3px 9px;
-}
-.landing-v2 .player .subs { width: 100%; }
-.landing-v2 .player .cn { display: block; font-size: 13.5px; color: #e7e7ef; margin-bottom: 3px; }
-.landing-v2 .player .en {
-  display: block; font-family: var(--lv2-mono); font-size: 12.5px; color: #a9a9b8; letter-spacing: .01em;
-}
-.landing-v2 .player .en i { display: inline-block; width: 52px; border-bottom: 1.5px solid #4b4b60; margin: 0 4px -3px; }
-.landing-v2 .player .ctrl { padding: 12px 16px 14px; background: #101017; border-top: 1px solid var(--lv2-win-line); }
-.landing-v2 .player .prog { height: 4px; border-radius: 999px; background: #23232e; overflow: hidden; }
-.landing-v2 .player .prog i { display: block; height: 100%; border-radius: 999px; background: var(--lv2-wviolet); }
-.landing-v2 .ctrl-row {
-  display: flex; justify-content: space-between; margin-top: 8px;
-  font-family: var(--lv2-mono); font-size: 10.5px; color: #6f6f82;
-}
-.landing-v2 .vchips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-.landing-v2 .vchips span {
-  font-size: 11.5px; color: #9f9fb0;
-  border: 1px solid #2a2a38; border-radius: 999px; padding: 4px 10px;
-}
-.landing-v2 .vchips .on { background: var(--lv2-wviolet); border-color: var(--lv2-wviolet); color: #fff; }
 
 /* ═══ 学习工具（音标 / 查词 / 知识库） ═══════════════════════════════ */
 .landing-v2 .tools { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
@@ -453,18 +406,6 @@
 .landing-v2 .tool p { margin: 0; font-size: 13px; line-height: 1.75; color: var(--lv2-ink-2); }
 
 /* ═══ 学习闭环 ═══════════════════════════════════════════════════════ */
-.landing-v2 .loop {
-  display: grid; grid-template-columns: repeat(4, 1fr);
-  border: 1px solid var(--lv2-line); border-radius: var(--lv2-r-lg);
-  background: #fff; overflow: hidden;
-}
-.landing-v2 .loop > div { padding: 24px; border-right: 1px solid var(--lv2-line); }
-.landing-v2 .loop > div:last-child { border-right: 0; }
-.landing-v2 .loop .k {
-  font-family: var(--lv2-mono); font-size: 10.5px; letter-spacing: .12em; color: var(--lv2-wviolet);
-}
-.landing-v2 .loop b { display: block; font-size: 15px; margin: 9px 0 6px; }
-.landing-v2 .loop p { margin: 0; font-size: 12.5px; line-height: 1.7; color: var(--lv2-ink-2); }
 .landing-v2 .loop-note { margin: 14px 0 0; font-size: 12.5px; color: var(--lv2-ink-3); }
 
 /* ═══ 适合谁 ═════════════════════════════════════════════════════════ */
@@ -486,21 +427,6 @@
 .landing-v2 .faq-item dd { margin: 0; font-size: 13.5px; line-height: 1.8; color: var(--lv2-ink-2); }
 
 /* ═══ 对比条 ═════════════════════════════════════════════════════════ */
-.landing-v2 .compare {
-  display: grid; grid-template-columns: repeat(3, 1fr);
-  border: 1px solid var(--lv2-line); border-radius: var(--lv2-r-lg);
-  overflow: hidden; background: #fff;
-}
-.landing-v2 .compare > div { padding: 26px; border-right: 1px solid var(--lv2-line); }
-.landing-v2 .compare > div:last-child { border-right: 0; }
-.landing-v2 .compare .hd {
-  font-size: 12px; font-weight: 700; color: var(--lv2-ink-3);
-  letter-spacing: .04em; margin: 0 0 10px;
-}
-.landing-v2 .compare .us { background: #f7f5ff; }
-.landing-v2 .compare .us .hd { color: var(--lv2-wviolet); }
-.landing-v2 .compare ul { margin: 0; padding-left: 18px; font-size: 13.5px; color: var(--lv2-ink-2); line-height: 1.9; }
-.landing-v2 .compare .us ul { color: var(--lv2-ink); }
 
 /* ═══ 结尾 CTA ═══════════════════════════════════════════════════════ */
 .landing-v2 .end {
@@ -535,25 +461,162 @@
   .landing-v2 .tools,
   .landing-v2 .who,
   .landing-v2 .faq,
-  .landing-v2 .compare,
   .landing-v2 .annot,
   .landing-v2 .end { grid-template-columns: 1fr; }
   .landing-v2 .course-stats { grid-template-columns: repeat(2, 1fr); }
   .landing-v2 .course-stats > div:nth-child(2n) { border-right: 0; }
   .landing-v2 .course-stats > div:nth-child(-n + 2) { border-bottom: 1px solid var(--lv2-line); }
   .landing-v2 .courses { grid-template-columns: 1fr; }
-  /* 四步闭环在窄屏改成两列（一列太长、四列每格不足 90px） */
-  .landing-v2 .loop { grid-template-columns: repeat(2, 1fr); }
-  .landing-v2 .loop > div:nth-child(2n) { border-right: 0; }
-  .landing-v2 .loop > div:nth-child(-n + 2) { border-bottom: 1px solid var(--lv2-line); }
   /* 三张数据卡在手机上每格只剩 ~90px，"WPM 打字速度"会被折成两行 —— 缩一号字 */
   .landing-v2 .mini span { font-size: 10px; }
-  .landing-v2 .compare > div { border-right: 0; border-bottom: 1px solid var(--lv2-line); }
-  .landing-v2 .compare > div:last-child { border-bottom: 0; }
   /* 手机竖屏放不下侧边栏：直接隐藏，只留练习区（复刻稿也是这么处理的） */
   .landing-v2 .win-body { grid-template-columns: 1fr; }
   .landing-v2 .sb { display: none; }
   .landing-v2 .nav-links { display: none; }
   .landing-v2 .sec { padding: 62px 0; }
   .landing-v2 .end { padding: 30px 24px; }
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   2026-11 首页整合后新增/保留的三块
+   ──────────────────────────────────────────────────────────────────────────
+   · .shot-strip  —— 真实截图条（原 #shots 整段压缩成一行四张）
+   · .vpills      —— 视频跟练的四条链路，一排 chips 代替原来的四条列表
+   · .video-shot  —— 视频跟练的截图（取代原 HTML 播放器小样）
+   · .loop-mini   —— 学习闭环并进「配套设施」后的一行小卡
+   ══════════════════════════════════════════════════════════════════════════ */
+
+.landing-v2 .shot-strip {
+  margin-top: 30px;
+}
+
+.landing-v2 .shot-strip-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.landing-v2 .shot-strip-row figure {
+  margin: 0;
+}
+
+/* 统一 1200:700 的「屏幕」比例 + contain：四张原始比例不同，
+   各按自身比例排会一行里高矮不齐；多出的部分落在深色底上，几乎看不出留边。 */
+.landing-v2 .shot-strip-row img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1200 / 700;
+  object-fit: contain;
+  border-radius: 10px;
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  background: #0b0d12;
+}
+
+.landing-v2 .shot-strip-row figcaption {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--lv2-ink-2);
+}
+
+.landing-v2 .vpills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+.landing-v2 .vpills span {
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--lv2-line);
+  background: #fff;
+  font-size: 12.5px;
+  color: var(--lv2-ink-2);
+}
+
+.landing-v2 .video-shot {
+  margin: 0;
+}
+
+.landing-v2 .video-shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 14px;
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  box-shadow: 0 18px 44px -18px rgba(15, 23, 42, 0.35);
+  background: #0b0d12;
+}
+
+.landing-v2 .loop-mini {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 22px;
+}
+
+.landing-v2 .loop-mini > div {
+  padding: 16px 18px;
+  border: 1px solid var(--lv2-line);
+  border-radius: 12px;
+  background: #fff;
+}
+
+.landing-v2 .loop-mini b {
+  display: block;
+  font-size: 14px;
+}
+
+.landing-v2 .loop-mini span {
+  display: block;
+  margin-top: 4px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--lv2-ink-2);
+}
+
+@media (max-width: 760px) {
+  .landing-v2 .shot-strip-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .landing-v2 .loop-mini {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* 去掉了卡内的界面小样（2026-11 整合）：
+   四张卡原来各带一块 HTML 复刻的小界面，2×2 排下来接近 700px —— 而它们下面
+   紧接着就是真实截图条，等于同一件事画了两遍。现在卡片只留「pill + 名称 + 一句
+   话」，视觉交给截图条；卡片本身也不再是竖长的图+文，改成紧凑的文本块。 */
+.landing-v2 .mode-card.is-text {
+  display: block;
+  padding: 20px 22px;
+}
+
+.landing-v2 .mode-card.is-text .txt {
+  padding: 0;
+}
+
+.landing-v2 .mode-card.is-text h3.h3 {
+  margin: 10px 0 6px;
+}
+
+.landing-v2 .mode-card.is-text p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.7;
+}
+
+/* 手机端：四张练法卡改成整宽堆叠后，卡内边距（20/22）显得空，按整宽再收一档；
+   段落间距也从 62 收到 52 —— 8 段下来能省 200 多像素，且不觉得挤。 */
+@media (max-width: 760px) {
+  .landing-v2 .mode-card.is-text {
+    padding: 16px 18px;
+  }
+
+  .landing-v2 .sec {
+    padding: 52px 0;
+  }
 }

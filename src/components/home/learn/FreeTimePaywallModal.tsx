@@ -2,6 +2,7 @@
 
 import { useEffect } from "react"
 import { TRIAL_DAYS } from "@/lib/trial-days"
+import { PLANS, formatYuan } from "@/lib/pricing"
 import { FREE_PRACTICE_MINUTES_PER_DAY } from "@/lib/free-time"
 
 /**
@@ -51,6 +52,16 @@ export function FreeTimePaywallModal({
 
   if (!open) return null
 
+  /**
+   * 价格从 lib/pricing 取，不在文案里写死。
+   *
+   * 用户反馈（2026-11）：小咪被反复问「月卡多少钱 / 免费能练多少 / 怎么领体验」——
+   * 说明这些信息在**决策那一刻**没出现在眼前。付费墙正是那个时刻：时长刚用完、
+   * 意愿最高，但它原来只说了免费额度，一句价格都没有，用户只能跳出去问。
+   */
+  const monthly = PLANS.find((p) => p.key === "monthly")
+  const lifetime = PLANS.find((p) => p.lifetime)
+
   return (
     <div
       className="custom-modal-overlay"
@@ -61,7 +72,15 @@ export function FreeTimePaywallModal({
       <div className="custom-modal" role="dialog" aria-modal="true" aria-label="今日免费时长已用完">
         <div className="custom-modal-title">今日免费时长已用完</div>
         <div className="custom-modal-message">
-          {`免费档每天可练 ${FREE_PRACTICE_MINUTES_PER_DAY} 分钟，全站课程完整可用，次日自动重置。\n开通会员即可不限时长畅练。`}
+          {[
+            `免费档每天可练 ${FREE_PRACTICE_MINUTES_PER_DAY} 分钟，全站课程完整可用，次日自动重置。`,
+            "开通会员即可不限时长畅练。",
+            monthly && lifetime
+              ? `月卡 ${formatYuan(monthly.firstAmount)} 起，也可以 ${formatYuan(lifetime.firstAmount)} 一次买断（合伙人版，终身）。`
+              : "",
+          ]
+            .filter(Boolean)
+            .join("\n")}
         </div>
         <div
           className="custom-modal-buttons"

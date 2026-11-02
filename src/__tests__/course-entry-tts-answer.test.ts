@@ -29,7 +29,11 @@ describe("已加入的课程：列表卡片直连学习详情", () => {
     const src = stripComments(read("src/components/home/store/CourseCard.tsx"))
     // 链接改由 @/lib/course-origin 拼（会追加 ?from=），详情页的返回条据此
     // 回到用户真正来的那一页；这里断言「owned 走学习详情、否则走商城详情」不变。
-    expect(src).toMatch(/isMine \|\| course\.owned \? courseDetailHref\(course\.id, from\)/)
+    // 2026-11 起多了一层「视频课例外」：视频课的学习详情在 /home/animation/[id]，
+    // 句子课那条 /home/courses/[id] 里没有播放器，点进去等于迷路。所以这里不再
+    // 是二元三目，而是「视频 → 动画页 / 已拥有 → 学习详情 / 否则 → 商城详情」。
+    expect(src).toMatch(/course\.contentType === "video"\s*\?\s*videoCourseHref\(course\.id\)/)
+    expect(src).toMatch(/isMine \|\| course\.owned\s*\?\s*courseDetailHref\(course\.id, from\)/)
     expect(src).toMatch(/storeDetailHref\(course\.id, from\)/)
   })
 

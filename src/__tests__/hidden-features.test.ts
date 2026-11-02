@@ -117,8 +117,10 @@ describe("侧边栏排布（2026-10-26 收起笔记本与排行榜后：5 组，
     // 知识库入口，同时明确保留音标与 16 时态，三者并存正好是 6 项。
     // 这条约束的本意是「别把互不相干的东西堆成 8 项一坨」，6 仍在可控范围；
     // 若哪天再往上加，先想清楚它该不该单独成组，而不是继续抬这个数字。
-    // 组数随批次浮动：5 → 6（批次 E 排行榜独立成组）→ 5（2026-10-26 再次收起）。
-    expect(NAV_GROUPS.length).toBe(5)
+    // 组数随批次浮动：5 → 6（批次 E 排行榜独立成组）→ 5（2026-10-26 再次收起）
+    // → 6（2026-11 课程孵化间独立成组：它是"造课"，与"找课"方向相反，
+    //    塞进课程组会让那组变成 7 项，超过这里的上限）。
+    expect(NAV_GROUPS.length).toBe(6)
     for (const group of NAV_GROUPS) {
       expect(group.length).toBeGreaterThanOrEqual(1)
       expect(group.length).toBeLessThanOrEqual(6)

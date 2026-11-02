@@ -65,3 +65,29 @@ html[data-site-theme="dark"] .store-market-page .market-course-card .img .img-pl
 html[data-site-theme="dark"] .store-market-page .market-course-card .img .img-placeholder i {
   color: rgba(255, 255, 255, 0.28);
 }
+
+/* ─── 卡片：去掉悬停的「上浮 + 投影」─────────────────────────────────────────
+ *
+ * 2026-11 用户要求「卡片的阴影黑幕效果去掉」。
+ * 骨架（store-market.css，生成物）里给 `.TypeList li:hover` 挂了
+ * `translateY(-5px) + box-shadow: 0 2px 5px rgba(0,0,0,.1)` —— 一整屏卡片同时
+ * 悬停时像浮起一块块带黑影的板子，与视频课封面的深色画面叠在一起更显脏。
+ * 这里只在本页（`.anim-catalog`）关掉，课程广场保持原样。
+ */
+.store-market-page.anim-catalog .TypeList li:hover,
+.store-market-page.anim-catalog .TypeList li.market-course-card:hover {
+  transform: none;
+  box-shadow: none;
+}
+
+/* 卡片本身也不要投影：只留圆角 + 底色，边界靠底色对比表达 */
+.store-market-page.anim-catalog .TypeList li {
+  box-shadow: none;
+}
+
+/* 人数 + 集数 + 时长一行放不下时允许换行（12 集 · 5 小时 · 2136 人练过会顶到边） */
+.store-market-page.anim-catalog .TypeList li.market-course-card .market-card-footer .count {
+  flex-wrap: wrap;
+  white-space: normal;
+  row-gap: 2px;
+}

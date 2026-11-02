@@ -26,7 +26,6 @@ import { ExpiryWarningModal } from "@/components/home/ExpiryWarningModal"
 import { AvatarGate } from "@/components/home/AvatarGate"
 import { needsPhoneBinding } from "@/lib/phone-gate"
 import { CHECK_IN_GOAL_DEFAULT, clampCheckInGoal } from "@/lib/coins"
-import { buildBootScript } from "@/lib/site-theme"
 
 export default async function HomeLayout({
   children,
@@ -98,18 +97,10 @@ export default async function HomeLayout({
   // `body.flex.flex-col` 参与进来，把 100dvh 撑成 100% + 兄弟节点高度。
   return (
     <>
-      {/* 站内主题首屏防闪。
-          纯 localStorage 读取要等 React 挂载（HomeShell 的 effect），会先画一帧
-          浅色再翻黑 —— 深色用户每次进站都被闪一下。
-          这段脚本在**解析到这里时就同步执行**，早于下面 HomeShell 的任何内容绘制，
-          所以属性在首帧之前就位。
-          为什么不放根 layout：那段属性只在 /home 有样式意义（site-theme-dark.css
-          只在本 layout 引入），放根上会让落地页/后台也带上一个无人消费的属性。
-          `suppressHydrationWarning` 不需要：这里只写 <html> 的属性，不参与 React 树。 */}
-      <script
-        // 内容是 buildBootScript() 生成的固定字符串（无用户输入），可安全内联
-        dangerouslySetInnerHTML={{ __html: buildBootScript() }}
-      />
+      {/* 站内主题首屏防闪的那段脚本已上移到 app/layout.tsx（2026-11）：
+          挂在这里时，应用内跳到 /home 会在客户端渲染这一层，React 19 会报
+          "Encountered a script tag while rendering React component"，且脚本
+          在客户端渲染路径上不保证执行。详见根 layout 里的注释。 */}
       <HomeShell serverUser={serverUser}>{children}</HomeShell>
       {serverUser && (
         <ExpiryWarningModal

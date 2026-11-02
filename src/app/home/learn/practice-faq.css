@@ -1,0 +1,151 @@
+/**
+ * 练习页「常见问题」弹窗（PracticeFaq.tsx）的样式。
+ *
+ * 手写而不是塞进 practice.css：那份是 scripts/extract-practice-css.py 的生成物。
+ * 选择器全部收敛在 `.pfaq-` 前缀下，只由两个练习页引入。
+ *
+ * 配色跟练习页自己的 `data-theme` 走（弹窗 portal 进 `.practice-shell`，
+ * 所以 `[data-theme="light"]` 的覆盖能命中；深色是默认值）。
+ */
+
+.pfaq-q-mark {
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.pfaq-overlay {
+  --pfaq-bg: #171a22;
+  --pfaq-ink: #e8ecf4;
+  --pfaq-muted: #93a0b4;
+  --pfaq-line: rgba(255, 255, 255, 0.1);
+  --pfaq-accent: #4b87ff;
+
+  position: fixed;
+  inset: 0;
+  z-index: 10060;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(4, 6, 10, 0.62);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  /* 与退出弹窗同样的合成层处理：安卓/小米平板会把 <video> 提到独立硬件层，
+     那一层不参与 z-index 排序，普通定位元素会被它压住（见 animation-practice.css
+     里 2026-11 那段说明）。这里自带一个平面，避免 FAQ 在视频课里被画面盖住。 */
+  transform: translateZ(0);
+  will-change: opacity;
+  isolation: isolate;
+}
+
+.practice-shell[data-theme="light"] .pfaq-overlay {
+  --pfaq-bg: #ffffff;
+  --pfaq-ink: #0f172a;
+  --pfaq-muted: #64748b;
+  --pfaq-line: #e6ebf3;
+  --pfaq-accent: #2c5af4;
+  background: rgba(15, 23, 42, 0.42);
+}
+
+.pfaq-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(560px, 100%);
+  max-height: min(78vh, 720px);
+  overflow: hidden;
+  border: 1px solid var(--pfaq-line);
+  border-radius: 16px;
+  background: var(--pfaq-bg);
+  color: var(--pfaq-ink);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45);
+}
+
+.pfaq-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px 12px;
+  border-bottom: 1px solid var(--pfaq-line);
+}
+
+.pfaq-title {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.pfaq-close {
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.14);
+  color: var(--pfaq-muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.pfaq-close:hover {
+  color: var(--pfaq-ink);
+}
+
+.pfaq-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 6px 16px 14px;
+}
+
+.pfaq-group {
+  padding-top: 10px;
+}
+
+.pfaq-group-title {
+  margin: 8px 0 6px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--pfaq-accent);
+}
+
+.pfaq-item {
+  padding: 9px 0;
+  border-top: 1px solid var(--pfaq-line);
+}
+
+.pfaq-item:first-of-type {
+  border-top: 0;
+}
+
+.pfaq-q {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.pfaq-a {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--pfaq-muted);
+}
+
+.pfaq-foot {
+  padding: 10px 16px 12px;
+  border-top: 1px solid var(--pfaq-line);
+  font-size: 11.5px;
+  color: var(--pfaq-muted);
+}
+
+@media (max-width: 480px) {
+  .pfaq-overlay {
+    padding: 12px;
+    align-items: flex-end;
+  }
+
+  .pfaq-dialog {
+    max-height: 82vh;
+    border-radius: 16px 16px 14px 14px;
+  }
+}

@@ -41,6 +41,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
 import { UpgradeCta } from "@/components/home/UpgradeCta"
+import { PracticeImage } from "@/components/home/learn/PracticeImage"
+import type { ResolvedPracticeImage } from "@/lib/practice-image"
 import { stopSpeaking } from "@/lib/hooks/useTTSSettings"
 import { buildWordPhoneticMap, phoneticForToken } from "@/lib/slot-phonetics"
 import type { Word } from "@/types"
@@ -140,8 +142,10 @@ export function SpeakingPractice({
   sentenceId,
   sentenceWords,
   showPhonetics = false,
+  image = null,
   onResult,
   onAdvance,
+  feedbackMode = "inline",
 }: {
  /** 当前句英文原文。 */
   text: string
@@ -154,12 +158,30 @@ export function SpeakingPractice({
   /** 是否在英文每个词下方显示音标（缺音标的词留白）。 */
   showPhonetics?: boolean
   /**
+   * 本句配图（2026-11 用户要求「口语模式也可以选是否展示配图」）。
+   *
+   * **由父组件决定要不要给**：开关是设置里那条 `sentenceImage`，与听写共用同一个
+   * 偏好；这里只管画，不读 localStorage —— 偏好读写集中在 DictationPractice
+   * 一处，两个模式才不会各存一份、各说各话。
+   *
+   * null / 不传 = 不显示（没有可用图时父组件也是给 null）。
+   */
+  image?: ResolvedPracticeImage | null
+  /**
    * 评测成功回调。分数阈值（≥70 记完成 / ≥80 成功音效）由父组件判定 ——
    * 那两个阈值牵动的是进度上报与用户偏好（彩蛋开关），不属于本组件的职责。
    */
   onResult: (score: number) => void
  /** Enter 切下一句。 */
   onAdvance: () => void
+  /**
+   * 评分卡怎么摆：
+   *   · `inline`（默认）—— 就地在句子下方展开，文本课练习页用的就是这个；
+   *   · `modal`  —— 居中弹层 + 遮罩。视频课的练习区只有画面下方一条，评分卡
+   *     原地展开会把句子和频谱挤成一团（用户 2026-11 反馈「内容挤压太厉害」）。
+   * 逻辑完全一样，只是壳不同 —— 所以是同一个组件上的一个开关，不是两套实现。
+   */
+  feedbackMode?: "inline" | "modal"
 }) {
   /** 逐词音标查表（按归一化词形；标点/大小写不影响）。 */
   const wordPhonetics = useMemo(() => buildWordPhoneticMap(sentenceWords), [sentenceWords])
@@ -213,6 +235,14 @@ export function SpeakingPractice({
   useEffect(() => {
     statusRef.current = status
   }, [status])
+
+  /*
+    换句时「上一句的评分还在」的问题（用户 2026-11 实测：切到下一句，画面上
+    还是上一句的词和分数）**不在这里用 effect 清**：
+    父组件给本组件挂了 `key={sentenceId}`，换句即重挂，所有状态天然归零。
+    写成 effect 反而会踩 `react-hooks/set-state-in-effect`（在 effect 里同步
+    setState 会引发级联渲染），而且「重挂」比「手动清五个 state」更难漏。
+  */
 
   // ── 额度查询（只读，不消费） ────────────────────────────────────────────────
   const refreshLimit = useCallback(async (force: boolean): Promise<LimitState | null> => {
@@ -687,9 +717,25 @@ export function SpeakingPractice({
             <span className="speaking-sentence-text">{text}</span>
           )}
         </div>
- {/* 有翻译才渲染这一行。 */}
+  {/* 有翻译才渲染这一行。 */}
         {translation ? <div className="speaking-translation fade-in">{translation}</div> : null}
       </div>
+
+      {/*
+        本句配图（2026-11 用户要求「口语模式也可以选是否展示配图」）。
+
+        位置在句子区**下方**：与听写 / 学习 / 拼图 / 拆句重组四个分支统一成
+        「英文 → 中文 → 图」（用户在 2026-11 明确要求「统一把中文放到图片上方」）。
+        别把它挪到 `speaking-sentence-wrapper` 里面 —— 那个 wrapper 带居中布局，
+        图塞进去会和逐词音标、评分着色抢同一块垂直空间。
+
+        `compact` 槽位（300×170）：口语下面还有声波图与评分卡，大图会把交互区
+        挤出首屏；听写那边没有这层东西，才用 full-sentence-image。
+
+        `key` 绑 URL：换句必须重挂载，入场动画才会每句重播（同 PracticeImage
+        内部注释里的 key 说明）。
+      */}
+      {image ? <PracticeImage key={image.url} image={image} compact /> : null}
 
       {/*
         交互区：三个子块**必须同时在 DOM 里**，可见性靠行内 `display` 翻转。
@@ -715,9 +761,21 @@ export function SpeakingPractice({
           </div>
         </div>
 
-        {/* 2. 评测结果卡片 */}
+        {/* 2. 评测结果卡片（`feedbackMode="modal"` 时撑成居中弹层，见上方的说明） */}
+        {feedbackMode === "modal" && result ? (
+          <div
+            className="speaking-feedback-backdrop"
+            onClick={() => {
+              // 点遮罩 = 收起结果卡，回到「可以重录」的状态；不推进句子，
+              // 免得用户只是想看一眼分数却被切走。
+              setResult(null)
+              setWords(null)
+              setBarScores(null)
+            }}
+          />
+        ) : null}
         <div
-          className="speaking-feedback-card"
+          className={"speaking-feedback-card" + (feedbackMode === "modal" ? " is-modal" : "")}
           id="speakingFeedbackCard"
           style={{ display: result ? "flex" : "none" }}
         >

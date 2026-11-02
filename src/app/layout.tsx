@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next"
+import Script from "next/script"
 import { Inter, Geist_Mono } from "next/font/google"
 import { Toaster } from "sonner"
 import { AiChatWidget } from "@/components/layout/AiChatWidget"
@@ -6,6 +7,7 @@ import { DeploySkewGuard } from "@/components/layout/DeploySkewGuard"
 import { ClientErrorReporter } from "@/components/layout/ClientErrorReporter"
 import { PageViewTracker } from "@/components/analytics/PageViewTracker"
 import { BRAND } from "@/lib/brand"
+import { buildBootScript } from "@/lib/site-theme"
 import "./globals.css"
 
 const inter = Inter({
@@ -55,8 +57,38 @@ export default function RootLayout({
     <html
       lang="zh-CN"
       className={`${inter.variable} ${geistMono.variable} h-full antialiased`}
+      /*
+        主题防闪脚本会在 hydration 之前给 <html> 写 `data-site-theme`，
+        服务端渲染的 HTML 上没有这个属性 → React 会对每个页面报一条
+        "tree hydrated but some attributes ... didn't match"（本地开发可见，
+        生产会被吞掉但审查工具仍在报）。这一条是 React 官方为「主题脚本」
+        预留的逃生口：跳过 <html> 的属性比对，其余节点仍正常校验。
+      */
+      suppressHydrationWarning
     >
       <body className="min-h-full flex flex-col">
+        {/*
+          站内主题首屏防闪：在浏览器解析到这段时就同步执行，早于任何内容绘制。
+          纯 localStorage 读取要等 React 挂载（HomeShell 的 effect），会先画一帧
+          浅色再翻黑 —— 深色用户每次进站都被闪一下。
+
+          **为什么用 `next/script` 而不是裸 `<script>`**（2026-11）：
+          裸 `<script>` 直接写在组件里，React 19 会报
+          "Encountered a script tag while rendering React component.
+          Scripts inside React components are never executed when rendering
+          on the client."（先是在 /home 的 layout 报，挪到根 layout 照样报 ——
+          报的是 SSR 期那条，开发态还会被 replay 到浏览器控制台）。
+          `next/script` + `beforeInteractive` 是官方为此准备的通路：由 Next
+          自己注入初始 HTML 的 head，不经过 React 的元素创建路径，因此既不警告、
+          也保证在任何 hydrate 之前执行。它**只能放在根 layout**，正好也挡住了
+          以后有人把它挪回 /home 的念头。
+
+          代价：落地页/后台也会带上这个 `data-*` 属性。那些页面没引
+          site-theme-dark.css，属性无人消费，无副作用（比"防闪偶尔失效"划算）。
+        */}
+        <Script id="site-theme-boot" strategy="beforeInteractive">
+          {buildBootScript()}
+        </Script>
         {/* 品牌字体预热。
          *
          * 品牌名出现在每个页面的顶栏，属首屏关键路径，但字体是在解析到 globals.css

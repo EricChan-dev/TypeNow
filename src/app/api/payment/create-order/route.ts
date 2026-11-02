@@ -12,7 +12,7 @@ import {
   getPlanDescription,
   wechatPayAppId,
 } from "@/lib/wechat-pay"
-import { isPlanKey, LIFETIME_PLAN_KEY, formatYuan } from "@/lib/pricing"
+import { isPlanKey, LIFETIME_PLAN_KEY, formatYuan, isAllowedChargeAmount, allowedAmountsForPlan } from "@/lib/pricing"
 import { UPGRADE_CREDIT_ENABLED, quotePurchase } from "@/lib/membership-upgrade"
 import { getUpgradeBasis } from "@/lib/subscription"
 import { expireStaleOrders } from "@/lib/expiry-sweep"
@@ -115,6 +115,27 @@ export async function POST(request: Request) {
     // （库里那两条 amount=1 的 paid 订单就是这么来的）。
     const isTestMode = process.env.NODE_ENV === "development"
     const amount = isTestMode ? 1 : quote.payableFen
+
+    /*
+      金额白名单（2026-11）。
+
+      `amount` 是服务端算出来的，但「服务端算的」不等于「算对了」—— 历史上
+      终身档误走通用定价分支，老用户升级被报成 ¥1970.01，那笔金额**直接进了
+      微信下单**，库里因此留下两条 amount=197001 的订单（都是过期未付，万幸）。
+      金额一旦交给微信，用户扫码就真付了，这里必须有一道闸。
+
+      允许集合见 lib/pricing 的 allowedAmountsForPlan：订阅档是「首购价 / 标准价」，
+      终身档只有现价（划线价不是收费价）。development 下的 1 分钱测试价单独放行。
+    */
+    if (amount !== 1 && !isAllowedChargeAmount(plan, amount)) {
+      console.error(
+        `[payment/create-order] 拒绝异常金额: plan=${plan} amount=${amount} 允许=${allowedAmountsForPlan(plan).join("/")} user=${session.userId}`,
+      )
+      return NextResponse.json(
+        { error: "订单金额异常，已中止下单，请联系客服", code: "AMOUNT_NOT_ALLOWED" },
+        { status: 500 },
+      )
+    }
     // 账单商品名里带上抵扣金额：用户对账时能看到「为什么比标价便宜」，
     // 不然只会看到他付的钱和卡面价格对不上。
     const description =

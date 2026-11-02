@@ -91,6 +91,33 @@ describe("人名默认填好（线上 PROPN 漏判修复）", () => {
     expect(nameSlots(text, words)).toEqual([])
   })
 
+  it("人名表里混进了普通形容词时，按本句词性一票否决（big）", () => {
+    // 单词课的 `big`：pos 就是 ADJ。人名表里确实有 big（Big Ben / 那条叫 Big 的狗），
+    // 但这一句它是形容词 —— 必须留给用户自己敲。
+    const words = [word("big", "ADJ")]
+    expect(nameSlots("big", words)).toEqual([])
+    // 同一句里名词/形容词混排时也只挡掉那一个词
+    const sentence = "My cousin has a big dog."
+    const mixed = [
+      word("My", "PRON"),
+      word("cousin", "NOUN"),
+      word("has", "VERB"),
+      word("a", "DET"),
+      word("big", "形容词"),
+      word("dog", "NOUN"),
+    ]
+    expect(nameSlots(sentence, mixed)).toEqual([])
+    // 但「Big」被标成 PROPN_PERSON 时（Big Ben 那种专名）仍然算人名
+    expect(nameSlots("Big Ben is a famous clock.", [
+      word("Big", "PROPN_PERSON"),
+      word("Ben", "PROPN_PERSON"),
+      word("is", "AUX"),
+      word("a", "DET"),
+      word("famous", "ADJ"),
+      word("clock", "NOUN"),
+    ])).toEqual(["big", "ben"])
+  })
+
   it("没有词性数据时：词表命中 / 句中大写都能兜住", () => {
     // words 为 null 的句子（线上教材新课常见）
     // 句中大写 + 词性未知 → 兜底规则命中

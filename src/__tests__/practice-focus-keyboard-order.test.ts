@@ -25,7 +25,9 @@ const SRC = fs.readFileSync(
 describe("练习页 · 键盘在输入框下方", () => {
   it("听写分支的键盘渲染在 #inputContainer 之后", () => {
     const inputIdx = SRC.lastIndexOf('id="inputContainer"')
-    const kbIdx = SRC.lastIndexOf("<FingeringGuide")
+    // 2026-11 起听写分支渲染的是 PracticeKeyboard（原 FingeringGuide 的副本，
+    // 用户要求把默认外观换成它）。位置约束不变：必须在输入框下方。
+    const kbIdx = SRC.lastIndexOf("<PracticeKeyboard")
     expect(inputIdx).toBeGreaterThan(-1)
     expect(kbIdx).toBeGreaterThan(inputIdx)
   })

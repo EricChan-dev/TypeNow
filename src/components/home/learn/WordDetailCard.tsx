@@ -41,7 +41,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import Image from "next/image"
 import { createPortal } from "react-dom"
 import { toast } from "sonner"
-import { ChevronRight, FileText, Layers, ListTree, Quote, Repeat2, SearchX, Star, Volume2 } from "lucide-react"
+import { ChevronRight, FileText, Layers, Link2, ListTree, Quote, Repeat2, SearchX, Star, Volume2 } from "lucide-react"
 import { globalSpeak } from "@/lib/hooks/useTTSSettings"
 import { distinctPosTexts, groupSensesByPos, mergeChineseGlosses, wrapPhonetic, type DictSense } from "@/lib/dict-display"
 import { PhoneticSymbols } from "@/components/home/phonetics/PhoneticSymbols"
@@ -930,6 +930,29 @@ export function WordDetailCard({
                       </span>
                     ))}
                   </div>
+                </div>
+              )}
+
+              {/*
+                出处 / 署名。
+
+                这不是可选的装饰：上游是 freedictionaryapi（Wiktionary 派生），
+                内容是 **CC BY-SA** —— 给出原词条链接既是溯源也是署名义务。
+                2026-11 的 `4fd1bf8`（一次与词典无关的音标改动）把这块连着删了，
+                测试 `word-detail-detail` 立刻变红。别为了「界面干净」再删一次。
+              */}
+              {modalData.sourceUrl && (
+                <div className="word-modal-section">
+                  <a
+                    className="word-modal-section-title"
+                    href={modalData.sourceUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{ textDecoration: "none" }}
+                  >
+                    <Link2 size={18} strokeWidth={2} style={{ marginRight: 8, opacity: 0.8 }} />
+                    查看 Wiktionary 原词条
+                  </a>
                 </div>
               )}
             </div>

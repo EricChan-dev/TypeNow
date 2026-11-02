@@ -176,6 +176,24 @@ export function track(
   }
 }
 
+/**
+ * 点击引导 CTA（落地页/首页的行动按钮）。
+ *
+ * @param cta    位置标识，例如 landing_hero / landing_nav / landing_footer。
+ *               **必须是稳定字符串**：它是报表的分组键，别塞文案进去（文案会改）。
+ * @param target 点击后去的页面（`/login` 或 `/home`），用来区分「未登录被引导」
+ *               与「已登录直接进站」。
+ * @param authed 点击时是否处于登录态。
+ */
+export function trackCtaClick(cta: string, target: string, authed: boolean): void {
+  track("cta_click", { cta, target, authed })
+}
+
+/** 登录页曝光。`from` 是来源标识（可选），用来区分「从落地页来」与直接访问。 */
+export function trackLoginView(from?: string): void {
+  track("login_view", { from: from ?? "" })
+}
+
 export function trackPageView(): void {
   track("page_view", {
     referrer: typeof document !== "undefined" ? document.referrer : "",

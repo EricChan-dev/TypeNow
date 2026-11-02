@@ -1,0 +1,790 @@
+/*
+ * practice-keyboard.css —— 练习页键盘的样式（多风格）。
+ *
+ * 与 fingering-practice.css 的分工，先说清楚，免得以后有人把两套揉回去：
+ *
+ *   · fingering-practice.css 里的 `.fg-*` 是**原来那块**键盘（指法练习 +
+ *     内嵌提示）的样式，一个字节都没有改，也不允许在这里被覆盖；
+ *   · 本文件只服务 `.pk-*`（`PracticeKeyboard`）—— 选择器作用域互不相交；
+ *   · 键帽尺寸（40 / 72 / 80 / 104 / 425.14、每帽 padding 5.714286、键盘 padding
+ *     8.571429）与原键盘**必须一致**：手部 SVG 的定位公式按键盘实测宽度算，
+ *     两侧数值一旦分叉，手图就会飘到键帽之外。
+ *
+ * ── 皮肤怎么加 ───────────────────────────────────────────────────────────────
+ *
+ * 先把「结构」与「长相」拆开：BASE 段只用 `--pk-*` 变量画结构，任何颜色/圆角/
+ * 阴影/位移都不写字面量。每套皮肤（SKIN 段）只做一件事 —— 覆写这批变量，
+ * 再加最多两三条装饰规则。所以：
+ *
+ *   · 要加一套新皮肤，照抄一个 `--pk-*` 变量块改值即可，不用碰结构；
+ *   · 一套皮肤**必须自己给全**键帽底色/字色，否则会落到 BASE 的兜底值 ——
+ *     兜底值是给「变量漏写」留的保险，不是一套皮肤。
+ *
+ * 逐键上色不需要额外 DOM：组件给每个键帽挂了三个纯数字变量 `--pk-i`（行主序
+ * 序号）/ `--pk-r`（行）/ `--pk-c`（列），皮肤里直接
+ * `hsl(calc(var(--pk-i) * 4.7) …)` 就能算出彩虹。
+ * **注意不要用 nth-child**：每行键数是 13/14 交叉的，换行处会错位。
+ *
+ * 「按手指分区」上色走另一条路：组件给每个键帽挂了 `data-finger`（值取自
+ * `lib/fingering.KEY_FINGER_MAP`），皮肤里 8 条 `[data-finger="lp"]` 规则
+ * 就是 8 个指法区。功能键没有这个属性，落到皮肤给的功能键配色（灰/白）。
+ *
+ * 键帽上那行「小指 / 无名 / 中指 / 食指」是常驻 DOM 的 `.pk-key-finger`，
+ * 默认 `display:none`，只有 `[data-skin^="keymap"]` 打开。
+ *
+ * ── 皮肤一览（顺序与设置下拉一致）───────────────────────────────────────────
+ *
+ *   frost        磨砂玻璃     跟随主题   ← 默认
+ *   zones        分区·海军蓝  固定深色   按手指分区上色（参考指法示意图）
+ *   zones-soft   分区·奶油    固定浅色   同分区逻辑，粉彩版
+ *   zones-glow   分区·霓虹    固定深色   同分区逻辑，键帽自发光
+ *   keymap       键膜·薄荷    固定浅色   分区色 + 键帽印「小指/无名/中指/食指」
+ *   keymap-cream 键膜·奶油    固定浅色   同上，暖色
+ *   keymap-night 键膜·暗夜    固定深色   同上，深底荧光
+ *   mantou       馒头键盘     固定浅色   圆滚滚软键帽
+ *   candy        糖果         固定深色   大圆角粉紫
+ *
+ * 固定色调不是偷懒：糖果在浅底上不成立，馒头在近黑底上也不成立。
+ *
+ * 逐键上色的能力（`--pk-i` / `--pk-r` / `--pk-c`）保留着，虽然现在三套皮肤都
+ * 用不到 —— 组件侧那三个变量的成本是零，删了以后再想加彩虹/果冻就得连组件
+ * 一起改。要再加逐键上色的皮肤，照 `hsl(calc(var(--pk-i) * 4.7) 88% 62%)` 写。
+ *
+ * 高亮语义（别在这里重新发明）：
+ *   · `is-active` 下一键（以及跨手原则下该按的那一侧 Shift）
+ *   · `is-error`  答错时的正确起键（红）
+ * 红是**语义色**，任何皮肤都不许改色相 —— 那会让「错了」失去信号。
+ */
+
+/* ══ BASE：结构 + 变量兜底 ═══════════════════════════════════════════════════ */
+
+.pk-root {
+  --pk-accent: #2563eb;
+  --pk-accent-ink: #60a5fa;
+  --pk-error: #ef4444;
+
+  /* 键盘底座 */
+  --pk-kb-bg: #ffffff1a;
+  --pk-kb-border: 0 solid transparent;
+  --pk-kb-radius: 17.142857px;
+  --pk-kb-shadow: none;
+  --pk-kb-filter: none;
+
+  /* 键帽 */
+  --pk-key-bg: #ffffff1a;
+  --pk-key-fg: rgba(255, 255, 255, 0.9);
+  --pk-key-border: 0 solid transparent;
+  --pk-key-radius: 5.71px;
+  --pk-key-shadow: none;
+  --pk-key-text-shadow: none;
+  --pk-key-transform: none;
+  --pk-key-bg-size: auto;
+  --pk-key-bg-position: 0 0;
+
+  /* 下一键 */
+  --pk-active-bg: var(--pk-accent);
+  --pk-active-fg: #fff;
+  --pk-active-border: 0 solid transparent;
+  --pk-active-shadow: none;
+  --pk-active-transform: none;
+  --pk-active-animation: none;
+  --pk-active-text-shadow: none;
+
+  /* 打错的键 */
+  --pk-error-bg: #ef4444;
+  --pk-error-fg: #fff;
+  --pk-error-border: 0 solid transparent;
+  --pk-error-shadow: none;
+  --pk-error-animation: none;
+
+  /* 双手姿势图（hand.svg 的 .st0~.st5） */
+  --pk-hand-fill: #e0e1e2;
+  --pk-hand-fill-opacity: 0.33;
+  --pk-hand-stroke: #808285;
+  --pk-hand-detail: #aeb0b2;
+  --pk-hand-accent: var(--pk-accent-ink);
+  --pk-hand-opacity: 1;
+
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+/* 练习页里的落位：与原来那块键盘同一段呼吸（28px 上留白 / 10px 下留白）。 */
+.practice-shell .pk-root {
+  margin: 28px auto 10px;
+}
+.practice-shell .pk-root .pk-kb-outer {
+  margin-bottom: 0;
+}
+
+.pk-kb-outer {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  margin-bottom: 17.142857px;
+}
+
+.pk-kb-area {
+  position: relative;
+  flex: 0 0 auto;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.pk-hands {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+  overflow: hidden;
+  opacity: var(--pk-hand-opacity);
+  animation: pk-hands-in 0.3s ease both;
+}
+@keyframes pk-hands-in {
+  from { opacity: 0; }
+  to { opacity: var(--pk-hand-opacity); }
+}
+
+.pk-kb {
+  /* border-box：有的皮肤给底座加了 1px 边框。默认 content-box 会让整键宽度
+     从 777 变成 779 —— 手图按键盘实测宽度定位，2px 误差会让指尖慢慢偏出键帽。 */
+  box-sizing: border-box;
+  background: var(--pk-kb-bg);
+  border: var(--pk-kb-border);
+  border-radius: var(--pk-kb-radius);
+  box-shadow: var(--pk-kb-shadow);
+  -webkit-backdrop-filter: var(--pk-kb-filter);
+  backdrop-filter: var(--pk-kb-filter);
+  padding: 8.571429px;
+  display: flex;
+  flex-direction: column;
+  /* 入场只做快速淡入：组件按句重挂，长动画每句重放会显得闪。 */
+  animation: pk-kb-in 0.3s ease both;
+}
+@keyframes pk-kb-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
+.pk-row { display: flex; justify-content: space-between; }
+.pk-keyitem { padding: 5.714286px; }
+
+.pk-key {
+  height: 40px;
+  box-sizing: border-box;
+  border-radius: var(--pk-key-radius);
+  background: var(--pk-key-bg);
+  background-size: var(--pk-key-bg-size);
+  background-position: var(--pk-key-bg-position);
+  color: var(--pk-key-fg);
+  border: var(--pk-key-border);
+  box-shadow: var(--pk-key-shadow);
+  text-shadow: var(--pk-key-text-shadow);
+  transform: var(--pk-key-transform);
+  transition:
+    background-color 0.12s ease,
+    color 0.12s ease,
+    box-shadow 0.16s ease,
+    transform 0.1s ease,
+    border-color 0.12s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 600;
+}
+
+.pk-key-char {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1;
+  color: inherit;
+}
+
+/* 指法铭文（「小指 / 无名 / 中指 / 食指 / 大拇指」）。
+   默认 display:none —— 只有键膜那一族（`data-skin^="keymap"`）打开它。
+   常驻 DOM 的代价是每个键多一个 0 高度 span，收益是切皮肤时结构不变。 */
+.pk-key-finger {
+  display: none;
+  font-size: 9px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  opacity: var(--pk-key-finger-opacity, 0.68);
+  white-space: nowrap;
+}
+
+/* 状态规则放在底色规则之后：`is-active` / `is-error` 必须压过皮肤给的键帽底色。
+   逐键上色的皮肤把颜色写进 `--pk-key-bg`（同元素、同一条声明），所以这里
+   正常声明背景就能盖住它 —— 不需要 !important。 */
+.pk-key.is-active {
+  background: var(--pk-active-bg);
+  background-size: var(--pk-active-bg-size, auto);
+  color: var(--pk-active-fg);
+  border: var(--pk-active-border);
+  box-shadow: var(--pk-active-shadow);
+  text-shadow: var(--pk-active-text-shadow);
+  transform: var(--pk-active-transform);
+  animation: var(--pk-active-animation);
+}
+/* 红排在蓝之后：同一键既是「下一键」又刚被打错时，红色优先（错误比提示更急）。 */
+.pk-key.is-error {
+  background: var(--pk-error-bg);
+  color: var(--pk-error-fg);
+  border: var(--pk-error-border);
+  box-shadow: var(--pk-error-shadow);
+  text-shadow: none;
+  animation: var(--pk-error-animation);
+}
+
+/* hand.svg 自带 <style> 已在注入时剥掉，这里按皮肤变量重写 .st0~.st5：
+   st1 手掌填充 / st2 轮廓线 / st4 指甲等小件 / st5 击键高亮线。 */
+.pk-hands .st0 { display: none; }
+.pk-hands .st1 { fill: var(--pk-hand-fill); opacity: var(--pk-hand-fill-opacity); }
+.pk-hands .st2 {
+  fill: none;
+  stroke: var(--pk-hand-stroke);
+  stroke-width: 2;
+  stroke-miterlimit: 10;
+}
+.pk-hands .st3 { opacity: 0.5; }
+.pk-hands .st4 { fill: var(--pk-hand-detail); }
+.pk-hands .st5 {
+  fill: none;
+  stroke: var(--pk-hand-accent);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-miterlimit: 10;
+}
+
+/* 小屏等比缩放：键帽是定宽（整键 777px），容器塞不下时整块缩。
+   margin-bottom 的负值 = 高度 ×(1−缩放比)，把那截空白收掉（与原键盘同值）。 */
+@media (max-width: 820px) {
+  .pk-kb-area {
+    transform: scale(0.85);
+    transform-origin: top center;
+    margin-bottom: -41px;
+  }
+}
+@media (max-width: 640px) {
+  .pk-kb-area {
+    transform: scale(0.65);
+    margin-bottom: -96px;
+  }
+}
+@media (max-width: 460px) {
+  .pk-kb-area {
+    transform: scale(0.5);
+    margin-bottom: -137px;
+  }
+}
+
+/* ══ SKIN: frost —— 磨砂玻璃（默认，跟随主题）══════════════════════════════ */
+
+.pk-root[data-skin="frost"] {
+  --pk-kb-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.035));
+  --pk-kb-border: 1px solid rgba(255, 255, 255, 0.14);
+  --pk-kb-radius: 20px;
+  --pk-kb-shadow:
+    0 24px 48px -28px rgba(0, 0, 0, 0.9),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  --pk-kb-filter: blur(16px) saturate(1.15);
+
+  --pk-key-bg: rgba(255, 255, 255, 0.085);
+  --pk-key-fg: rgba(255, 255, 255, 0.9);
+  --pk-key-border: 1px solid rgba(255, 255, 255, 0.1);
+  --pk-key-radius: 10px;
+  --pk-key-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 1px 2px rgba(0, 0, 0, 0.35);
+
+  --pk-active-bg: linear-gradient(180deg, #3b82f6, #2563eb);
+  --pk-active-border: 1px solid rgba(147, 197, 253, 0.75);
+  --pk-active-shadow:
+    0 0 0 1px rgba(96, 165, 250, 0.45),
+    0 8px 20px -8px rgba(37, 99, 235, 0.95),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+
+  --pk-error-bg: linear-gradient(180deg, #f87171, #ef4444);
+  --pk-error-border: 1px solid rgba(252, 165, 165, 0.8);
+  --pk-error-shadow:
+    0 0 0 1px rgba(248, 113, 113, 0.4),
+    0 8px 20px -8px rgba(239, 68, 68, 0.9);
+
+  --pk-hand-fill: #e2e8f0;
+  --pk-hand-fill-opacity: 0.26;
+  --pk-hand-stroke: #94a3b8;
+  --pk-hand-detail: #cbd5e1;
+  --pk-hand-accent: #60a5fa;
+}
+/* 浅色主题：玻璃要落在浅底上，键帽改为白瓷片。 */
+.practice-shell[data-theme="light"] .pk-root[data-skin="frost"] {
+  --pk-kb-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.9), rgba(241, 245, 249, 0.72));
+  --pk-kb-border: 1px solid rgba(15, 23, 42, 0.08);
+  --pk-kb-shadow:
+    0 24px 44px -30px rgba(15, 23, 42, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --pk-key-bg: linear-gradient(180deg, #ffffff, #f1f5f9);
+  --pk-key-fg: rgba(15, 23, 42, 0.82);
+  --pk-key-border: 1px solid rgba(15, 23, 42, 0.08);
+  --pk-key-shadow:
+    inset 0 1px 0 #fff,
+    0 1px 2px rgba(15, 23, 42, 0.12);
+  --pk-hand-fill: #64748b;
+  --pk-hand-fill-opacity: 0.26;
+  --pk-hand-stroke: #94a3b8;
+  --pk-hand-detail: #94a3b8;
+  --pk-hand-accent: #2563eb;
+}
+
+/* ══ SKIN: mantou —— 馒头键盘（固定浅色，圆滚滚）═══════════════════════════ */
+
+.pk-root[data-skin="mantou"] {
+  --pk-kb-bg: linear-gradient(180deg, #f6ead6, #e9d8bd);
+  --pk-kb-border: 1px solid #e3cfae;
+  --pk-kb-radius: 26px;
+  --pk-kb-shadow:
+    0 22px 40px -26px rgba(150, 110, 60, 0.55),
+    inset 0 2px 0 rgba(255, 255, 255, 0.8);
+
+  /* 全圆角 + 软阴影 = 馒头：顶面亮、底部有一圈「发面」的软肋。
+     方键键帽因此变成圆包，空格那条 425px 的会变成一根长馒头。 */
+  --pk-key-radius: 999px;
+  --pk-key-bg: radial-gradient(circle at 50% 22%, #fffdf8 0%, #f7ecd9 62%, #efe1c8 100%);
+  --pk-key-fg: #8a6a45;
+  --pk-key-border: 0 solid transparent;
+  --pk-key-shadow:
+    0 5px 9px -5px rgba(160, 118, 62, 0.55),
+    inset 0 -4px 7px rgba(196, 154, 100, 0.22),
+    inset 0 3px 5px #fff;
+
+  --pk-active-bg: radial-gradient(circle at 50% 20%, #ffe3b0 0%, #f8b96b 70%, #f0a750 100%);
+  --pk-active-fg: #6d3f06;
+  --pk-active-shadow:
+    0 3px 6px -3px rgba(160, 100, 30, 0.6),
+    inset 0 -3px 6px rgba(214, 143, 56, 0.3),
+    inset 0 3px 5px rgba(255, 255, 255, 0.9);
+  --pk-active-transform: translateY(2px);
+
+  --pk-error-bg: radial-gradient(circle at 50% 20%, #fca5a5, #dc2626);
+  --pk-error-fg: #fff;
+  --pk-error-shadow:
+    0 3px 6px -3px rgba(127, 29, 29, 0.6),
+    inset 0 2px 4px rgba(255, 255, 255, 0.45);
+
+  --pk-hand-fill: #a1794c;
+  --pk-hand-fill-opacity: 0.18;
+  --pk-hand-stroke: #b3895c;
+  --pk-hand-detail: #a1794c;
+  --pk-hand-accent: #b45309;
+  --pk-hand-opacity: 0.75;
+}
+
+/* ══ SKIN: candy —— 糖果（固定深色/彩色底座）════════════════════════════════ */
+
+.pk-root[data-skin="candy"] {
+  --pk-kb-bg: linear-gradient(160deg, #ffd9ec, #e9d5ff 55%, #cfe4ff);
+  --pk-kb-border: 1px solid rgba(255, 255, 255, 0.75);
+  --pk-kb-radius: 26px;
+  --pk-kb-shadow:
+    0 20px 40px -24px rgba(219, 39, 119, 0.55),
+    inset 0 2px 0 rgba(255, 255, 255, 0.9);
+
+  --pk-key-bg: rgba(255, 255, 255, 0.92);
+  --pk-key-fg: #7c3f63;
+  --pk-key-border: 0 solid transparent;
+  --pk-key-radius: 16px;
+  --pk-key-shadow:
+    0 3px 0 rgba(219, 39, 119, 0.18),
+    inset 0 1px 0 #fff;
+
+  /* 下一键走**紫**：糖果底本身就是粉紫渐变，再用粉色高亮会和「打错的键」
+     （红，语义色不许改色相）糊成一片。紫在这一底上同样「甜」，且与红分得开。 */
+  --pk-active-bg: linear-gradient(180deg, #c084fc, #8b5cf6);
+  --pk-active-fg: #fff;
+  --pk-active-border: 0 solid transparent;
+  --pk-active-shadow:
+    0 4px 0 rgba(109, 40, 217, 0.55),
+    0 8px 18px -8px rgba(139, 92, 246, 0.85),
+    inset 0 1px 0 rgba(255, 255, 255, 0.4);
+  /* 弹一下就好，不做常驻循环 —— 常驻动效在长时间练习里会变成干扰。 */
+  --pk-active-animation: pk-candy-pop 0.42s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+
+  --pk-error-bg: linear-gradient(180deg, #f87171, #dc2626);
+  --pk-error-fg: #fff;
+  --pk-error-border: 0 solid transparent;
+  --pk-error-shadow:
+    0 4px 0 rgba(127, 29, 29, 0.55),
+    0 8px 18px -8px rgba(220, 38, 38, 0.8);
+
+  --pk-hand-fill: #f9a8d4;
+  --pk-hand-fill-opacity: 0.42;
+  --pk-hand-stroke: #db2777;
+  --pk-hand-detail: #f472b6;
+  --pk-hand-accent: #be185d;
+  --pk-hand-opacity: 0.6;
+}
+@keyframes pk-candy-pop {
+  0% { transform: scale(0.9); }
+  60% { transform: scale(1.06); }
+  100% { transform: scale(1); }
+}
+
+/* ══ SKIN 家族: zones —— 按「手指覆盖区」上色（参考指法分区示意图）══════════
+ *
+ * 配色依据只有一条：`data-finger`（组件按 lib/fingering.KEY_FINGER_MAP 算出来）。
+ * 同一根手指管的键 = 同一个颜色，所以「这一片该用哪根手指」是直接看出来的，
+ * 不用记键位表。
+ *
+ * 默认给所有键**功能键**的配色（浅灰底 + 深蓝字），再由 8 条 `[data-finger=…]`
+ * 规则盖掉字母区；拇指（空格）刻意**不**上分区色 —— 它独占底部一整条 425px，
+ * 上色会把视线从字母区拽走（参考图里空格也是灰的）。
+ *
+ * 三套是同一套分区逻辑的三种画法：
+ *   zones      海军蓝底 + 高饱和分区色（最接近参考图）
+ *   zones-soft 奶油底 + 粉彩分区色（白天/浅色主题）
+ *   zones-glow 近黑底 + 霓虹分区色（夜间，键帽自己发光）
+ */
+
+/* ── zones：海军蓝 ─────────────────────────────────────────────────────────── */
+.pk-root[data-skin="zones"] {
+  --pk-kb-bg: linear-gradient(180deg, #16406d, #0f3358);
+  --pk-kb-border: 1px solid rgba(255, 255, 255, 0.12);
+  --pk-kb-radius: 18px;
+  --pk-kb-shadow:
+    0 24px 44px -28px rgba(3, 20, 40, 0.95),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+
+  /* 功能键（Tab / Caps / Shift / Ctrl / 空格）：浅灰底 + 深蓝字 */
+  --pk-key-radius: 8px;
+  --pk-key-bg: #c9d3de;
+  --pk-key-fg: #17385a;
+  --pk-key-border: 0 solid transparent;
+  --pk-key-shadow: 0 2px 0 rgba(6, 27, 48, 0.4);
+
+  /* 高亮键反白：一片彩色里只有它是白底，谁都看得见 */
+  --pk-active-bg: #fff;
+  --pk-active-fg: #0f3358;
+  --pk-active-border: 0 solid transparent;
+  --pk-active-shadow:
+    0 0 0 2px #fff,
+    0 0 22px rgba(255, 255, 255, 0.6);
+
+  --pk-error-bg: #ef4444;
+  --pk-error-fg: #fff;
+  --pk-error-shadow:
+    0 0 0 2px rgba(254, 202, 202, 0.9),
+    0 0 20px rgba(239, 68, 68, 0.65);
+
+  --pk-hand-fill: #dbe6f2;
+  --pk-hand-fill-opacity: 0.2;
+  --pk-hand-stroke: #93b4d6;
+  --pk-hand-detail: #c3d6ea;
+  --pk-hand-accent: #fff;
+  --pk-hand-opacity: 0.85;
+}
+/* 8 个手指区。黄/浅色上用深蓝字，其余用白字（对比度）。 */
+.pk-root[data-skin="zones"] .pk-key[data-finger="lp"] { --pk-key-bg: #f2545b; --pk-key-fg: #fff; }
+.pk-root[data-skin="zones"] .pk-key[data-finger="lr"] { --pk-key-bg: #ff9f43; --pk-key-fg: #fff; }
+.pk-root[data-skin="zones"] .pk-key[data-finger="lm"] { --pk-key-bg: #ffd23f; --pk-key-fg: #4a3305; }
+.pk-root[data-skin="zones"] .pk-key[data-finger="li"] { --pk-key-bg: #34c47c; --pk-key-fg: #fff; }
+.pk-root[data-skin="zones"] .pk-key[data-finger="ri"] { --pk-key-bg: #2bb3e8; --pk-key-fg: #fff; }
+.pk-root[data-skin="zones"] .pk-key[data-finger="rm"] { --pk-key-bg: #4f7cf7; --pk-key-fg: #fff; }
+.pk-root[data-skin="zones"] .pk-key[data-finger="rr"] { --pk-key-bg: #a855f7; --pk-key-fg: #fff; }
+.pk-root[data-skin="zones"] .pk-key[data-finger="rp"] { --pk-key-bg: #ec4899; --pk-key-fg: #fff; }
+
+/* ── zones-soft：奶油 ──────────────────────────────────────────────────────── */
+.pk-root[data-skin="zones-soft"] {
+  --pk-kb-bg: linear-gradient(180deg, #f7f3ec, #ece6da);
+  --pk-kb-border: 1px solid #ded6c7;
+  --pk-kb-radius: 20px;
+  --pk-kb-shadow:
+    0 22px 40px -28px rgba(120, 100, 70, 0.5),
+    inset 0 2px 0 #fff;
+
+  --pk-key-radius: 10px;
+  --pk-key-bg: #fffdf8;
+  --pk-key-fg: #7c7466;
+  --pk-key-border: 1px solid #e6ddcd;
+  --pk-key-shadow: 0 2px 0 rgba(180, 165, 140, 0.4);
+
+  --pk-active-bg: #2f3a56;
+  --pk-active-fg: #fff;
+  --pk-active-border: 1px solid #2f3a56;
+  --pk-active-shadow: 0 4px 10px -4px rgba(47, 58, 86, 0.7);
+
+  --pk-error-bg: #e11d48;
+  --pk-error-fg: #fff;
+  --pk-error-border: 1px solid #be123c;
+  --pk-error-shadow: 0 3px 8px -4px rgba(225, 29, 72, 0.6);
+
+  --pk-hand-fill: #8a7f6d;
+  --pk-hand-fill-opacity: 0.2;
+  --pk-hand-stroke: #a99e8b;
+  --pk-hand-detail: #a99e8b;
+  --pk-hand-accent: #2f3a56;
+  --pk-hand-opacity: 0.8;
+}
+/* 粉彩分区：全部用深蓝灰字，浅底上对比度一致。 */
+.pk-root[data-skin="zones-soft"] .pk-key[data-finger] { --pk-key-fg: #2f3a56; --pk-key-border: 0 solid transparent; }
+.pk-root[data-skin="zones-soft"] .pk-key[data-finger="lp"] { --pk-key-bg: #ffb3b8; }
+.pk-root[data-skin="zones-soft"] .pk-key[data-finger="lr"] { --pk-key-bg: #ffd3a8; }
+.pk-root[data-skin="zones-soft"] .pk-key[data-finger="lm"] { --pk-key-bg: #ffeba8; }
+.pk-root[data-skin="zones-soft"] .pk-key[data-finger="li"] { --pk-key-bg: #b8e6bd; }
+.pk-root[data-skin="zones-soft"] .pk-key[data-finger="ri"] { --pk-key-bg: #aee0ee; }
+.pk-root[data-skin="zones-soft"] .pk-key[data-finger="rm"] { --pk-key-bg: #bccbff; }
+.pk-root[data-skin="zones-soft"] .pk-key[data-finger="rr"] { --pk-key-bg: #d9bdf7; }
+.pk-root[data-skin="zones-soft"] .pk-key[data-finger="rp"] { --pk-key-bg: #f7bad8; }
+
+/* ── zones-glow：霓虹 ──────────────────────────────────────────────────────── */
+.pk-root[data-skin="zones-glow"] {
+  --pk-kb-bg:
+    radial-gradient(circle at 50% 0%, rgba(56, 189, 248, 0.12), transparent 62%),
+    linear-gradient(180deg, #0b0f18, #05070d);
+  --pk-kb-border: 1px solid rgba(148, 163, 184, 0.2);
+  --pk-kb-radius: 18px;
+  --pk-kb-shadow:
+    0 26px 50px -30px #000,
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+
+  --pk-key-radius: 8px;
+  --pk-key-bg: #1b2230;
+  --pk-key-fg: #8ea2bb;
+  --pk-key-border: 1px solid rgba(148, 163, 184, 0.18);
+  --pk-key-shadow: none;
+
+  --pk-active-bg: #fff;
+  --pk-active-fg: #0a0f18;
+  --pk-active-border: 1px solid #fff;
+  --pk-active-shadow:
+    0 0 0 2px rgba(255, 255, 255, 0.85),
+    0 0 26px rgba(255, 255, 255, 0.55);
+
+  --pk-error-bg: #f43f5e;
+  --pk-error-fg: #fff;
+  --pk-error-border: 1px solid #fecdd3;
+  --pk-error-shadow: 0 0 22px rgba(244, 63, 94, 0.7);
+
+  --pk-hand-fill: #64748b;
+  --pk-hand-fill-opacity: 0.2;
+  --pk-hand-stroke: #475569;
+  --pk-hand-detail: #64748b;
+  --pk-hand-accent: #e2e8f0;
+  --pk-hand-opacity: 0.7;
+}
+/* 霓虹分区：键帽自己发光（box-shadow 的亮边 = 发光），字用白。 */
+.pk-root[data-skin="zones-glow"] .pk-key[data-finger] {
+  --pk-key-fg: #fff;
+  --pk-key-text-shadow: 0 0 10px currentColor;
+}
+.pk-root[data-skin="zones-glow"] .pk-key[data-finger="lp"] { --pk-key-bg: #e11d48; --pk-key-shadow: 0 0 0 1px rgba(244, 63, 94, 0.5), 0 0 20px rgba(244, 63, 94, 0.45); }
+.pk-root[data-skin="zones-glow"] .pk-key[data-finger="lr"] { --pk-key-bg: #ea580c; --pk-key-shadow: 0 0 0 1px rgba(251, 146, 60, 0.5), 0 0 20px rgba(251, 146, 60, 0.45); }
+.pk-root[data-skin="zones-glow"] .pk-key[data-finger="lm"] { --pk-key-bg: #ca8a04; --pk-key-shadow: 0 0 0 1px rgba(250, 204, 21, 0.5), 0 0 20px rgba(250, 204, 21, 0.4); }
+.pk-root[data-skin="zones-glow"] .pk-key[data-finger="li"] { --pk-key-bg: #059669; --pk-key-shadow: 0 0 0 1px rgba(52, 211, 153, 0.5), 0 0 20px rgba(52, 211, 153, 0.45); }
+.pk-root[data-skin="zones-glow"] .pk-key[data-finger="ri"] { --pk-key-bg: #0284c7; --pk-key-shadow: 0 0 0 1px rgba(56, 189, 248, 0.5), 0 0 20px rgba(56, 189, 248, 0.45); }
+.pk-root[data-skin="zones-glow"] .pk-key[data-finger="rm"] { --pk-key-bg: #4f46e5; --pk-key-shadow: 0 0 0 1px rgba(129, 140, 248, 0.5), 0 0 20px rgba(129, 140, 248, 0.45); }
+.pk-root[data-skin="zones-glow"] .pk-key[data-finger="rr"] { --pk-key-bg: #7e22ce; --pk-key-shadow: 0 0 0 1px rgba(192, 132, 252, 0.5), 0 0 20px rgba(192, 132, 252, 0.45); }
+.pk-root[data-skin="zones-glow"] .pk-key[data-finger="rp"] { --pk-key-bg: #be185d; --pk-key-shadow: 0 0 0 1px rgba(244, 114, 182, 0.5), 0 0 20px rgba(244, 114, 182, 0.45); }
+
+/* ══ SKIN 家族: keymap —— 键盘膜（分区色 + 键帽上印指法铭文）════════════════
+ *
+ * 参考「指法练习打字键盘膜」：每个键既有分区色，又在小字里写清这根手指叫
+ * 什么（小指 / 无名 / 中指 / 食指，空格是「大拇指」）。
+ *
+ * 与 zones 家族的唯一区别是「显示铭文 + 低饱和粉彩」：分区逻辑、`data-finger`
+ * 依据完全一样。想给 zones 那三套也打开铭文，把下面这行的选择器扩成
+ * `[data-skin^="zones"]` 即可 —— 不需要改组件。
+ *
+ * 字要靠得住，所以：字母键 15px + 铭文 9px 竖排；铭文用当前字色 68% 透明度，
+ * 不抢字母的注意力。
+ */
+.pk-root[data-skin^="keymap"] .pk-key {
+  flex-direction: column;
+  gap: 2px;
+}
+.pk-root[data-skin^="keymap"] .pk-key-char {
+  font-size: 15px;
+}
+.pk-root[data-skin^="keymap"] .pk-key-finger {
+  display: block;
+}
+
+/* ── keymap：薄荷（最接近参考的键膜）──────────────────────────────────────── */
+.pk-root[data-skin="keymap"] {
+  --pk-kb-bg: linear-gradient(180deg, #d3ece1, #bfe0d1);
+  --pk-kb-border: 1px solid rgba(255, 255, 255, 0.85);
+  --pk-kb-radius: 16px;
+  --pk-kb-shadow:
+    0 22px 40px -26px rgba(38, 90, 74, 0.5),
+    inset 0 2px 0 rgba(255, 255, 255, 0.9);
+
+  /* 功能键：比键帽底色再淡一档，字用灰绿 */
+  --pk-key-radius: 7px;
+  --pk-key-bg: #eaf4f0;
+  --pk-key-fg: #6b7f79;
+  --pk-key-border: 1px solid rgba(255, 255, 255, 0.7);
+  --pk-key-shadow: 0 1px 0 rgba(120, 160, 145, 0.28);
+
+  /* 高亮键：深墨绿 + 白字。粉彩底上最稳的反白方案 */
+  --pk-active-bg: #35544b;
+  --pk-active-fg: #fff;
+  --pk-active-border: 1px solid #35544b;
+  --pk-active-shadow: 0 4px 12px -4px rgba(53, 84, 75, 0.75);
+
+  --pk-error-bg: #e0455a;
+  --pk-error-fg: #fff;
+  --pk-error-border: 1px solid #c62d42;
+  --pk-error-shadow: 0 3px 10px -4px rgba(224, 69, 90, 0.7);
+
+  --pk-hand-fill: #56756a;
+  --pk-hand-fill-opacity: 0.2;
+  --pk-hand-stroke: #7d9a90;
+  --pk-hand-detail: #93aca3;
+  --pk-hand-accent: #35544b;
+  --pk-hand-opacity: 0.8;
+}
+.pk-root[data-skin="keymap"] .pk-key[data-finger] {
+  --pk-key-fg: #3d4a52;
+  --pk-key-border: 1px solid rgba(255, 255, 255, 0.8);
+}
+.pk-root[data-skin="keymap"] .pk-key[data-finger="lp"] { --pk-key-bg: #f7c1d3; }
+.pk-root[data-skin="keymap"] .pk-key[data-finger="lr"] { --pk-key-bg: #f9d3c4; }
+.pk-root[data-skin="keymap"] .pk-key[data-finger="lm"] { --pk-key-bg: #f7e8a8; }
+.pk-root[data-skin="keymap"] .pk-key[data-finger="li"] { --pk-key-bg: #cfe8ae; }
+.pk-root[data-skin="keymap"] .pk-key[data-finger="ri"] { --pk-key-bg: #a9dcc6; }
+.pk-root[data-skin="keymap"] .pk-key[data-finger="rm"] { --pk-key-bg: #b7d7ee; }
+.pk-root[data-skin="keymap"] .pk-key[data-finger="rr"] { --pk-key-bg: #c6c9ec; }
+.pk-root[data-skin="keymap"] .pk-key[data-finger="rp"] { --pk-key-bg: #dcc4ea; }
+
+/* ── keymap-cream：奶油（暖色版键膜）──────────────────────────────────────── */
+.pk-root[data-skin="keymap-cream"] {
+  --pk-kb-bg: linear-gradient(180deg, #faf3e8, #f0e5d4);
+  --pk-kb-border: 1px solid #e5d9c5;
+  --pk-kb-radius: 16px;
+  --pk-kb-shadow:
+    0 22px 40px -28px rgba(130, 105, 70, 0.45),
+    inset 0 2px 0 #fff;
+
+  --pk-key-radius: 7px;
+  --pk-key-bg: #fffaf1;
+  --pk-key-fg: #9c9184;
+  --pk-key-border: 1px solid #ece1cf;
+  --pk-key-shadow: 0 1px 0 rgba(190, 172, 140, 0.32);
+
+  --pk-active-bg: #4a4038;
+  --pk-active-fg: #fff;
+  --pk-active-border: 1px solid #4a4038;
+  --pk-active-shadow: 0 4px 12px -4px rgba(74, 64, 56, 0.7);
+
+  --pk-error-bg: #dc2626;
+  --pk-error-fg: #fff;
+  --pk-error-border: 1px solid #b91c1c;
+  --pk-error-shadow: 0 3px 10px -4px rgba(220, 38, 38, 0.65);
+
+  --pk-hand-fill: #8a7a66;
+  --pk-hand-fill-opacity: 0.2;
+  --pk-hand-stroke: #ab9c88;
+  --pk-hand-detail: #ab9c88;
+  --pk-hand-accent: #4a4038;
+  --pk-hand-opacity: 0.8;
+}
+.pk-root[data-skin="keymap-cream"] .pk-key[data-finger] {
+  --pk-key-fg: #5b5048;
+  --pk-key-border: 1px solid rgba(255, 255, 255, 0.9);
+}
+.pk-root[data-skin="keymap-cream"] .pk-key[data-finger="lp"] { --pk-key-bg: #f6c9c2; }
+.pk-root[data-skin="keymap-cream"] .pk-key[data-finger="lr"] { --pk-key-bg: #f8d8b8; }
+.pk-root[data-skin="keymap-cream"] .pk-key[data-finger="lm"] { --pk-key-bg: #f6e3a3; }
+.pk-root[data-skin="keymap-cream"] .pk-key[data-finger="li"] { --pk-key-bg: #d6e6ae; }
+.pk-root[data-skin="keymap-cream"] .pk-key[data-finger="ri"] { --pk-key-bg: #bfe3cd; }
+.pk-root[data-skin="keymap-cream"] .pk-key[data-finger="rm"] { --pk-key-bg: #bcd8ea; }
+.pk-root[data-skin="keymap-cream"] .pk-key[data-finger="rr"] { --pk-key-bg: #cbc8e8; }
+.pk-root[data-skin="keymap-cream"] .pk-key[data-finger="rp"] { --pk-key-bg: #e2c6e6; }
+
+/* ── keymap-night：暗夜（深底 + 荧光键膜，铭文发光）──────────────────────── */
+.pk-root[data-skin="keymap-night"] {
+  --pk-kb-bg:
+    radial-gradient(circle at 50% 0%, rgba(56, 189, 248, 0.1), transparent 62%),
+    linear-gradient(180deg, #131b26, #0a0f16);
+  --pk-kb-border: 1px solid rgba(148, 163, 184, 0.18);
+  --pk-kb-radius: 16px;
+  --pk-kb-shadow:
+    0 26px 50px -30px #000,
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+
+  --pk-key-radius: 7px;
+  --pk-key-bg: #232d3a;
+  --pk-key-fg: #8ea0b5;
+  --pk-key-border: 1px solid rgba(148, 163, 184, 0.16);
+  --pk-key-shadow: none;
+
+  --pk-active-bg: #fff;
+  --pk-active-fg: #0a0f16;
+  --pk-active-border: 1px solid #fff;
+  --pk-active-shadow:
+    0 0 0 2px rgba(255, 255, 255, 0.85),
+    0 0 24px rgba(255, 255, 255, 0.5);
+
+  --pk-error-bg: #f43f5e;
+  --pk-error-fg: #fff;
+  --pk-error-border: 1px solid #fecdd3;
+  --pk-error-shadow: 0 0 20px rgba(244, 63, 94, 0.6);
+
+  --pk-hand-fill: #64748b;
+  --pk-hand-fill-opacity: 0.18;
+  --pk-hand-stroke: #475569;
+  --pk-hand-detail: #64748b;
+  --pk-hand-accent: #e2e8f0;
+  --pk-hand-opacity: 0.7;
+}
+.pk-root[data-skin="keymap-night"] .pk-key[data-finger] {
+  --pk-key-fg: #fff;
+  --pk-key-border: 1px solid rgba(255, 255, 255, 0.22);
+  --pk-key-finger-opacity: 0.8;
+}
+.pk-root[data-skin="keymap-night"] .pk-key[data-finger="lp"] { --pk-key-bg: #c2476b; }
+.pk-root[data-skin="keymap-night"] .pk-key[data-finger="lr"] { --pk-key-bg: #c2703c; }
+.pk-root[data-skin="keymap-night"] .pk-key[data-finger="lm"] { --pk-key-bg: #b78f2a; }
+.pk-root[data-skin="keymap-night"] .pk-key[data-finger="li"] { --pk-key-bg: #4a8f57; }
+.pk-root[data-skin="keymap-night"] .pk-key[data-finger="ri"] { --pk-key-bg: #2f8c86; }
+.pk-root[data-skin="keymap-night"] .pk-key[data-finger="rm"] { --pk-key-bg: #3f6aa4; }
+.pk-root[data-skin="keymap-night"] .pk-key[data-finger="rr"] { --pk-key-bg: #61579f; }
+.pk-root[data-skin="keymap-night"] .pk-key[data-finger="rp"] { --pk-key-bg: #8a5293; }
+
+/* ══ 设置项里和键盘风格成对出现的两块小样式 ═══════════════════════════════
+ *
+ * 2026-11 键盘风格从「更多设置」提到设置面板一级（下拉列表）后，
+ * `.more-settings-stack` / `.more-settings-row-link` 暂时**没有使用者**了
+ * （它们原本给「预览全部风格 →」那条开发态链接用）。保留是因为那段链接随时可能
+ * 跟着皮肤数量再回来；放在这里而不是 practice.css：后者是生成物，手写规则
+ * 塞进去下一次重新生成就没了。
+ */
+.practice-shell .more-settings-stack {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+.practice-shell .more-settings-row-link {
+  font-size: 0.72rem;
+  color: var(--fg-accent-ink, #60a5fa);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.practice-shell .more-settings-row-link:hover {
+  text-decoration: underline;
+}
+
+/* ══ 无障碍：系统要求减少动态效果时，关掉呼吸/弹跳/流动/入场 ═══════════════ */
+@media (prefers-reduced-motion: reduce) {
+  .pk-kb,
+  .pk-hands,
+  .pk-key,
+  .pk-key.is-active,
+  .pk-key.is-error {
+    animation: none !important;
+    transition: none !important;
+  }
+}

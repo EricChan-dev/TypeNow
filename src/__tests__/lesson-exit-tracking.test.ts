@@ -69,7 +69,11 @@ describe("练习页的调用点", () => {
    */
   function exitBlock(): string {
     const idx = src.indexOf("trackLessonExit({")
-    return src.slice(Math.max(0, idx - 1200), idx + 700)
+    // 窗口放宽到 3000：2026-11 起这段多了「为什么要挂 pagehide」的注释，
+    // 原来的 1200 字符已经切不到 `return () => {`，断言会误报成「没有清理函数」。
+    // 尾部长一点（+2500）：pagehide 的注册与去重守卫写在 report() 之后，
+    // 只取 +700 会切不到它们，断言会把「有 pagehide」误判成没有。
+    return src.slice(Math.max(0, idx - 3000), idx + 2500)
   }
 
   it("从 lib/analytics 引入 trackLessonExit 并调用", () => {
@@ -81,6 +85,27 @@ describe("练习页的调用点", () => {
     // 关闭标签页、切后台、路由跳转都可能结束一次练习，
     // 只有卸载那一刻才知道真实进度
     expect(exitBlock()).toContain("return () => {")
+  })
+
+  it("同时挂 pagehide —— 关标签页/关浏览器不会触发 React 卸载", () => {
+    // 2026-11 实测：近 14 天 lesson_start 751 次、lesson_exit 只有 3 次。
+    // 原因就是只挂了卸载清理：站外离开（关标签、手机返回）页面直接被销毁，
+    // 清理函数不执行。pagehide 是这些场景里唯一可靠的钩子。
+    const block = exitBlock()
+    expect(block).toContain('window.addEventListener("pagehide"')
+    expect(block).toContain('window.removeEventListener("pagehide"')
+  })
+
+  it("两个触发点共用同一份上报，且有一次性去重（不重复计数）", () => {
+    const block = exitBlock()
+    // 上报逻辑必须收在一个 report() 里，被 pagehide 与卸载共同调用
+    expect(block).toMatch(/const report = \(\) => \{/)
+    expect(block).toContain("if (reported) return")
+    expect(block).toContain("reported = true")
+  })
+
+  it("不按 visibilitychange 上报（切 App 不等于离开，会把一次练习拆成多次）", () => {
+    expect(exitBlock()).not.toContain('addEventListener("visibilitychange"')
   })
 
   it("进度从 ref 读，不读 state（卸载闭包里 state 会停在初值 0）", () => {

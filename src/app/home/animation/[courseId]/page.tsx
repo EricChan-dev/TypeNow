@@ -3,7 +3,7 @@ import { and, asc, eq, sql } from "drizzle-orm"
 import { BarChart3, BookOpen, ChevronLeft, Clapperboard, Clock, Film, ListOrdered, Timer } from "lucide-react"
 import { db } from "@/lib/db"
 import { courses, lessons, sentences } from "@/lib/db/schema"
-import { aliveCourse, aliveLesson } from "@/lib/soft-delete"
+import { aliveCourse, aliveLesson, aliveSentence } from "@/lib/soft-delete"
 import { videoCategoryLabel, videoCategoryOf } from "@/lib/video-categories"
 import { parseVideoMode } from "@/lib/video-practice-mode"
 import { AnimationPractice } from "@/components/home/animation/AnimationPractice"
@@ -19,6 +19,13 @@ import {
 // animation-practice.css 是本页的加法层，必须排在它之后。
 import "../../learn/practice.css"
 import "../../learn/practice-fonts.css"
+// 顶栏三层（`.header-top` / `.header-progress` / `.header-meta`）的布局规则全在
+// practice-ui-tuning.css 里 —— 少这一行，复用的 `.cyber-header` 会退回 practice.css
+// 的「44px 单行岛」，三层挤成一行、标题被压扁（2026-11 实测）。
+// 它必须排在 practice.css 之后、animation-practice.css 之前。
+import "../../learn/practice-ui-tuning.css"
+// 与句子练习页共用同一个「常见问题」弹窗样式
+import "../../learn/practice-faq.css"
 import "../../courses/course-detail.css"
 // 模式选择弹窗（`.msm-*`）的样式住在这里。少这一行的话 `ModePicker` 会照常
 // 挂载到 body 上，但没有任何样式 —— 看起来就是「点按钮没反应」。
@@ -26,6 +33,8 @@ import "../../courses/mode-select-modal.css"
 // 过渡页样式与文本课共用同一份，避免两处各写一套 loading 样式。
 import "../../learn/practice-loading.css"
 import "../animation-practice.css"
+// 练习页「退出」弹窗（两个练习页共用，手写族）
+import "../../learn/exit-practice-modal.css"
 
 export const dynamic = "force-dynamic"
 
@@ -83,6 +92,9 @@ export default async function AnimationCoursePage({
     .select({
       id: lessons.id,
       title: lessons.title,
+      // 视频课的剧集名是英文（`Muddy Puddles`），中文名由 00064 的 title_zh 提供；
+      // 详情页要「中英文标题」，缺中文时只渲染英文一行。
+      titleZh: lessons.titleZh,
       summary: lessons.summary,
       mediaUrl: lessons.mediaUrl,
       durationMs: lessons.durationMs,
@@ -96,21 +108,18 @@ export default async function AnimationCoursePage({
   if (lessonId) {
     const lesson = rows.find((l) => l.id === lessonId)
     if (!lesson) return <Notice text="课时不存在。" />
-    // `.anim-shell` 是这一页的沉浸层：拔掉练习骨架的圆角/外边距，
-    // 让播放器直接吃满视口（见 animation-practice.css 顶部）。
-    // `.practice-shell` 仍然要留 —— 逐词输入、主题变量全都挂在它下面。
+    // `.practice-shell.anim-shell`（沉浸外壳 + 练习页主题）由 AnimationPractice
+    // **自己渲染**：明暗开关要写在那层元素的 `data-theme` 上，而这个文件是
+    // 服务端组件，拿不到客户端的偏好。这里只负责把数据传下去。
+    // `key` 仍按模式：换模式要整体重挂（模式决定这一页有几个阶段）。
     return (
-      <div className="practice-shell anim-shell">
-        <AnimationPractice
-          // 换模式要整体重挂：模式决定「这一页有几个阶段」（观看没有输入阶段，
-          // 跟读有录音阶段），在旧实例上就地改状态会留下一半的状态机。
-          key={parseVideoMode(modeParam)}
-          courseId={courseId}
-          lessonId={lessonId}
-          courseTitle={course.title}
-          mode={parseVideoMode(modeParam)}
-        />
-      </div>
+      <AnimationPractice
+        key={parseVideoMode(modeParam)}
+        courseId={courseId}
+        lessonId={lessonId}
+        courseTitle={course.title}
+        mode={parseVideoMode(modeParam)}
+      />
     )
   }
 
@@ -128,7 +137,9 @@ export default async function AnimationCoursePage({
       .select({ lessonId: sentences.lessonId, total: sql<number>`count(*)` })
       .from(sentences)
       .innerJoin(lessons, eq(lessons.id, sentences.lessonId))
-      .where(eq(lessons.courseId, courseId))
+      // 必须带 `aliveSentence`：Muddy Puddles 有 11 行是软删的重复导入，
+      // 不过滤就会把「54 句」写在目录上，而实际能播的只有 43 句。
+      .where(and(eq(lessons.courseId, courseId), aliveSentence))
       .groupBy(sentences.lessonId)
     for (const c of counts) {
       // lessonId 在 schema 里可空（历史数据有挂空课的句子），空值直接跳过：
@@ -296,7 +307,14 @@ export default async function AnimationCoursePage({
                   <div className="lesson-item">
                     <div className="lesson-number">{String(idx + 1).padStart(2, "0")}</div>
                     <div className="lesson-content">
-                      <span className="lesson-title">{l.title}</span>
+                      <span className="lesson-title">
+                        {l.title}
+                        {/* 「Hello, Everybody」+「大家好」：中文名紧跟英文名，同一行
+                            左侧对齐（用户要求「课时显示中英文标题」）。用 span 而不是
+                            另起一行，是为了不把每集的高度撑成两倍 —— 52 集一屏能看到
+                            的条数直接减半。 */}
+                        {l.titleZh ? <span className="lesson-title-zh">{l.titleZh}</span> : null}
+                      </span>
                       {l.summary ? <p className="lesson-description">{l.summary}</p> : null}
                     </div>
                     <div className="lesson-right">

@@ -1,5 +1,6 @@
 import type { IResourceItem } from "@refinedev/core"
 import {
+  AuditOutlined,
   DashboardOutlined, UserOutlined, FileTextOutlined, DollarOutlined,
   CrownOutlined, BarChartOutlined, BookOutlined, UnorderedListOutlined,
   UploadOutlined, LineChartOutlined, ThunderboltOutlined, MessageOutlined,
@@ -52,6 +53,17 @@ export const resources: IResourceItem[] = [
     create: "/admin/courses/new",
     edit: "/admin/courses/:id/edit",
     meta: { label: "课程管理", icon: <BookOutlined />, parent: "content" },
+  },
+  {
+    /**
+     * 课程审核管理（孵化间投稿课）。
+     *
+     * 放在「内容管理」组里、紧跟课程管理：它审的就是即将进课程库的东西，
+     * 审核员从课程列表往上/下一眼就能看到待审队列，不用记第二个菜单名。
+     */
+    name: "studio",
+    list: "/admin/studio",
+    meta: { label: "课程审核", icon: <AuditOutlined />, parent: "content" },
   },
   {
     name: "lessons",

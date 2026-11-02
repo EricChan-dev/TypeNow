@@ -10,6 +10,7 @@ import {
   json,
   mysqlEnum,
   decimal,
+  char,
   index,
   uniqueIndex,
 } from "drizzle-orm/mysql-core"
@@ -268,6 +269,14 @@ export const lessons = mysqlTable(
     id: varchar("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
     courseId: varchar("course_id", { length: 36 }).notNull(),
     title: varchar("title", { length: 255 }).notNull(),
+    /**
+     * 课时中文标题（00064）。
+     *
+     * 视频课的 `title` 是英文剧集名（`Muddy Puddles`），详情页要「中英文标题」
+     * 就得有第二行；源站没有中文名，由 `scripts/backfill-lesson-title-zh.ts`
+     * 翻译后落库。文本课的 title 本来就是中文，这里是 NULL（页面据此只渲染一行）。
+     */
+    titleZh: varchar("title_zh", { length: 255 }),
     summary: text("summary"),
     sortOrder: int("sort_order").notNull().default(0),
     /**
@@ -690,6 +699,62 @@ export const analyticsEvents = mysqlTable(
 )
 
 // ─── Sentence Knowledge Cache ─────────────────────────────────────────────────
+/**
+ * 课程孵化间（AI 创课坊）：会员自助建课的草稿 + 审核流。
+ *
+ * 与 `courses/lessons/sentences` 的关系是「草稿 → 正式」：本表只在审核通过后
+ * 往正式表写一次（见 api/admin/studio/[id]/review）。为什么草稿不直接进正式表：
+ *   ① 草稿质量不可控，混进主表后所有 `is_published=1` 的查询都不再安全；
+ *   ② 驳回不该在正式表留垃圾；
+ *   ③ 素材版权未确认前，库里就不该有它。
+ *
+ * `textHash` 是素材指纹，同一份素材二次提交可复用 `sentencesJson`（省整轮 LLM 调用）。
+ * 迁移：db/migrations/00065_incubator_projects.sql。
+ */
+export const incubatorProjects = mysqlTable(
+  "incubator_projects",
+  {
+    id: varchar("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
+    ownerId: varchar("owner_id", { length: 36 }).notNull(),
+    title: varchar("title", { length: 255 }).notNull(),
+    sourceType: mysqlEnum("source_type", ["text", "file"]).notNull().default("text"),
+    sourceName: varchar("source_name", { length: 255 }),
+    textHash: char("text_hash", { length: 64 }),
+    rawText: mediumtext("raw_text"),
+    sentencesJson: json("sentences_json").$type<StudioSentenceDraft[]>(),
+    sentenceCount: int("sentence_count").notNull().default(0),
+    status: mysqlEnum("status", ["draft", "review", "approved", "rejected", "failed"])
+      .notNull()
+      .default("draft"),
+    cacheHit: tinyint("cache_hit").notNull().default(0),
+    llmCalls: int("llm_calls").notNull().default(0),
+    errorMsg: text("error_msg"),
+    reviewNote: text("review_note"),
+    reviewerId: varchar("reviewer_id", { length: 36 }),
+    reviewedAt: datetime("reviewed_at"),
+    courseId: varchar("course_id", { length: 36 }),
+    createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    // `ON UPDATE CURRENT_TIMESTAMP` 在 drizzle 里用 $onUpdateFn 表达（onUpdateNow 是 PG 侧 API）
+    updatedAt: datetime("updated_at")
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`)
+      .$onUpdateFn(() => new Date()),
+  },
+  (t) => [
+    index("idx_incubator_owner").on(t.ownerId, t.createdAt),
+    index("idx_incubator_status").on(t.status, t.createdAt),
+    index("idx_incubator_hash").on(t.textHash),
+  ],
+)
+
+/** 草稿句的形状（与 lib/studio.ts 的 StudioSentence 一致，两处改要同步）。 */
+export interface StudioSentenceDraft {
+  english: string
+  chinese: string
+  difficulty: number
+  words: Array<{ english: string; chinese: string; phonetic: string; pos: string }>
+}
+
 export const sentenceKnowledge = mysqlTable(
   "sentence_knowledge",
   {

@@ -64,11 +64,15 @@ describe("句图动画：出场要抖一下", () => {
     expect(tuning).toContain("@keyframes practice-image-pop")
   })
 
-  it("幅度看得出来：86% 起跳 → 106% 过冲 → 回弹两次收尾", () => {
-    expect(tuning).toMatch(/@keyframes practice-image-pop \{[\s\S]{0,600}scale\(0\.86\) rotate\(-1\.8deg\)/)
-    expect(tuning).toContain("scale(1.06) rotate(1.2deg)")
-    expect(tuning).toContain("scale(0.975) rotate(-0.8deg)")
-    expect(tuning).toMatch(/animation: practice-image-pop 0\.62s/)
+  it("幅度要够大：62% 起跳 → 118% 过冲 → 三次回摆收尾", () => {
+    // 2026-11 第二次加大（用户：「效果要更大一些，抖动更明显，缩放也更明显」）。
+    // 这些数字是刻意写死的：动画全靠关键帧，没有任何运行时逻辑，改坏了没人会发现。
+    expect(tuning).toMatch(/@keyframes practice-image-pop \{[\s\S]{0,600}scale\(0\.62\) rotate\(-6deg\)/)
+    expect(tuning).toContain("scale(1.18) rotate(3.2deg)")
+    expect(tuning).toContain("scale(0.92) rotate(-2.4deg)")
+    expect(tuning).toContain("scale(1.08) rotate(1.4deg)")
+    expect(tuning).toContain("scale(0.97) rotate(-0.6deg)")
+    expect(tuning).toMatch(/animation: practice-image-pop 0\.82s/)
   })
 
   it("句图与短语词图共用同一套出场", () => {
@@ -132,5 +136,65 @@ describe("语法说明只做悬浮提示，不再内联", () => {
   it("点选后的说明栏仍然保留（触摸端的唯一入口）", () => {
     expect(struct).toContain("structure-explain-bar")
     expect(struct).toContain('pickedPart.explanation || "本成分暂无语法说明"')
+  })
+})
+
+describe("配图顺序与口语开关（2026-11 用户三条反馈的后两条）", () => {
+  const src = read(PRACTICE)
+  const speaking = read("src/components/home/learn/SpeakingPractice.tsx")
+  const image = read("src/components/home/learn/PracticeImage.tsx")
+
+  it("四个分支一律「中文在上、图在下」", () => {
+    // 曾经：拼图 / 学习 / 整句听写把图放在中文**上方**，只有拆句重组是中文在上。
+    // 「拆句重组」是全局开关，于是用户在不同课程里看到两种排法，误以为是 bug。
+    // 锁法：在每个 `<PracticeImage …sentenceStageImage…` 之前，最近的
+    // `mission-prompt-wrapper` 必须比它更早出现 —— 用出现顺序断言。
+    const promptAt = (from: number) => src.lastIndexOf("mission-prompt-wrapper", from)
+    const imageIdx: number[] = []
+    let i = src.indexOf("<PracticeImage key={sentenceStageImage.url}")
+    while (i !== -1) {
+      imageIdx.push(i)
+      i = src.indexOf("<PracticeImage key={sentenceStageImage.url}", i + 1)
+    }
+    // 拼图 / 学习 / 整句听写三处（拆句重组用的是 fragmentStageImage，另算）
+    expect(imageIdx).toHaveLength(3)
+    for (const at of imageIdx) {
+      expect(promptAt(at)).toBeGreaterThan(-1)
+      // 图必须排在中文提示块之后
+      expect(promptAt(at)).toBeLessThan(at)
+    }
+
+    // 拆句重组分支：中文 → 图 → 输入容器
+    const fragPrompt = src.indexOf('<div className="chinese-prompt">', src.indexOf("inFragmentPractice && currentFragment"))
+    const fragImage = src.indexOf("<PracticeImage key={fragmentStageImage.url}")
+    const fragInput = src.indexOf('id="fragmentInputContainer"')
+    expect(fragPrompt).toBeGreaterThan(-1)
+    expect(fragPrompt).toBeLessThan(fragImage)
+    expect(fragImage).toBeLessThan(fragInput)
+  })
+
+  it("口语模式：配图受设置里的 sentenceImage 开关控制，且复用同一个偏好", () => {
+    // 不新开 localStorage 键 —— 用户心智是「练的时候要不要看图」，
+    // 不是听写/口语各一套。父组件已经读好偏好，这里只透传。
+    expect(src).toContain("image={sentenceImage ? sentenceStageImage : null}")
+  })
+
+  it("口语模式：图由 SpeakingPractice 自己画在译文下方", () => {
+    expect(speaking).toContain("speaking-translation")
+    const translationAt = speaking.indexOf('className="speaking-translation fade-in"')
+    const imageAt = speaking.indexOf("<PracticeImage key={image.url}")
+    expect(translationAt).toBeGreaterThan(-1)
+    expect(imageAt).toBeGreaterThan(-1)
+    // 「中文在图片上方」在口语里同样成立
+    expect(translationAt).toBeLessThan(imageAt)
+    // 口语用 compact 槽位（下面还有声波图与评分卡）
+    expect(speaking).toContain("<PracticeImage key={image.url} image={image} compact />")
+  })
+
+  it("配图组件已独立成模块（两处共用，避免循环 import）", () => {
+    expect(image).toContain("export function PracticeImage")
+    // 听写侧只剩 import，不再有本地定义
+    expect(src).not.toContain("function PracticeImage(")
+    expect(src).toContain('from "@/components/home/learn/PracticeImage"')
   })
 })

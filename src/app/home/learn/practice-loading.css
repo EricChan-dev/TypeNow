@@ -4,8 +4,15 @@
  * 为什么单独一份 CSS 而不是塞进 practice.css：那份是脚本抽取的生成物，禁止手改。
  * 也不放进 animation-practice.css：文本课不引那份文件。
  *
- * 颜色刻意用 `currentColor` + 低透明度，而不是写死灰：文本课练习壳是暗色
- * （`[data-theme="dark"]`），视频课是浅色，同一份样式要两边都不失真。
+ * 2026-11 用户反馈「太小气，要大一些、效果强一些」，这一版重写：
+ *   · logo 132px + 一圈 3px 的**旋转渐变光环**（conic-gradient + mask 挖空），
+ *     光环是唯一「一直在动」的强视觉信号，比呼吸缩放更容易被看见；
+ *   · 标题 18px/700、提示句 13px，两层信息（原来只有一行小字）；
+ *   · 进度条 340×6、流动渐变 + 外发光，宽度按 0.24s 缓动追。
+ *
+ * 颜色不写死主题相关的值：两页的底色可能是深是浅，光环/进度条都用品牌色
+ * （蓝 → 紫 → 青），在黑白底上都立得住；logo 永远垫一块白底板 —— 猫的描边是
+ * 深蓝，直接压在深色页面上会糊成一块。
  */
 
 .pl-loading {
@@ -13,39 +20,135 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 18px;
-  /* 掉到 60vh 也不会贴顶：两种壳里都是「整页居中」的观感 */
-  min-height: 60vh;
-  padding: 40px 24px;
+  gap: 22px;
+  /* 两页都是整屏空白的场景：给足高度，让这组东西落在视觉中心 */
+  min-height: 72vh;
+  padding: 48px 24px;
   color: inherit;
+  animation: pl-loading-in 0.35s ease both;
+}
+
+@keyframes pl-loading-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ─── 徽标 + 旋转光环 ───────────────────────────────────────────────────── */
+
+.pl-loading-badge {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 188px;
+  height: 188px;
+}
+
+/* 光环：一圈 conic 渐变，用 radial mask 挖掉中间，只留 3px 的环 */
+.pl-loading-halo {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 0deg,
+    rgba(96, 165, 250, 0) 0deg,
+    rgba(96, 165, 250, 0.15) 70deg,
+    #60a5fa 150deg,
+    #a855f7 210deg,
+    #22d3ee 290deg,
+    rgba(34, 211, 238, 0) 360deg
+  );
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
+  animation: pl-loading-spin 2.4s linear infinite;
+  filter: drop-shadow(0 0 10px rgba(96, 165, 250, 0.35));
+}
+
+/* 光环里面的柔光：跟着心跳一样呼吸，让「它在转」这件事更明显 */
+.pl-loading-badge::after {
+  content: "";
+  position: absolute;
+  inset: 12px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(96, 165, 250, 0.22), transparent 68%);
+  animation: pl-loading-glow 2.4s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes pl-loading-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@keyframes pl-loading-glow {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: scale(0.94);
+  }
+  50% {
+    opacity: 0.85;
+    transform: scale(1.04);
+  }
 }
 
 .pl-loading-logo {
-  width: 88px;
-  height: 88px;
+  position: relative;
+  width: 124px;
+  height: 124px;
+  padding: 12px;
+  box-sizing: border-box;
   object-fit: contain;
+  background: #fff;
+  border-radius: 32px;
+  box-shadow:
+    0 10px 30px rgba(15, 23, 42, 0.28),
+    inset 0 0 0 1px rgba(15, 23, 42, 0.06);
   animation: pl-loading-breathe 2.4s ease-in-out infinite;
 }
 
-.pl-loading-bar {
-  width: 260px;
-  height: 4px;
-  border-radius: 999px;
-  background: rgba(148, 163, 184, 0.28);
-  overflow: hidden;
+@keyframes pl-loading-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.04);
+  }
 }
 
-/* 文本课练习壳是暗色（`[data-theme="dark"]`），猫的深蓝描边贴在暗底上会糊成一块，
- * 只剩两个眼睛可见。这里给它一块浅色底板 —— 不用 `filter: invert()`，那会把
- * 描边的蓝色一起反成脏黄，也丢掉书本的青色。 */
-[data-theme="dark"] .pl-loading-logo {
-  width: 104px;
-  height: 104px;
-  padding: 10px;
-  box-sizing: border-box;
-  background: #fff;
-  border-radius: 24px;
-  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.35);
+/* ─── 文案 ─────────────────────────────────────────────────────────────── */
+
+.pl-loading-title {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.pl-loading-tip {
+  font-size: 13px;
+  letter-spacing: 0.3px;
+  opacity: 0.62;
+  min-height: 18px;
+}
+
+/* ─── 进度条 ───────────────────────────────────────────────────────────── */
+
+.pl-loading-bar {
+  position: relative;
+  width: 340px;
+  max-width: 72vw;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.26);
+  overflow: hidden;
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.18);
 }
 
 /* 走 `i` 而不是 div：与站内图标容器的写法一致，且这一层没有其它 i 规则竞争 */
@@ -53,24 +156,54 @@
   display: block;
   height: 100%;
   border-radius: 999px;
-  background: linear-gradient(90deg, #60a5fa, #a855f7);
+  background: linear-gradient(90deg, #60a5fa, #a855f7 55%, #22d3ee);
+  background-size: 180% 100%;
+  box-shadow: 0 0 14px rgba(96, 165, 250, 0.55);
   transition: width 0.24s ease-out;
+  animation: pl-loading-flow 2.2s linear infinite;
 }
 
-.pl-loading-tip {
-  font-size: 13px;
-  letter-spacing: 0.2px;
-  opacity: 0.65;
-}
-
-@keyframes pl-loading-breathe {
-  0%,
-  100% {
-    transform: scale(1);
-    opacity: 0.92;
+@keyframes pl-loading-flow {
+  to {
+    background-position: 180% 0;
   }
-  50% {
-    transform: scale(1.06);
-    opacity: 1;
+}
+
+/* 尊重「减少动态效果」：只留静态光环与填充，别转、别闪 */
+@media (prefers-reduced-motion: reduce) {
+  .pl-loading,
+  .pl-loading-halo,
+  .pl-loading-logo,
+  .pl-loading-badge::after,
+  .pl-loading-bar > i {
+    animation: none;
+  }
+}
+
+/* 窄屏：整体缩一档，避免 188px 的徽标压满 390px 的可视宽度 */
+@media (max-width: 480px) {
+  .pl-loading {
+    gap: 18px;
+    min-height: 66vh;
+    padding: 32px 18px;
+  }
+
+  .pl-loading-badge {
+    width: 152px;
+    height: 152px;
+  }
+
+  .pl-loading-logo {
+    width: 104px;
+    height: 104px;
+    border-radius: 26px;
+  }
+
+  .pl-loading-title {
+    font-size: 16px;
+  }
+
+  .pl-loading-bar {
+    width: 260px;
   }
 }

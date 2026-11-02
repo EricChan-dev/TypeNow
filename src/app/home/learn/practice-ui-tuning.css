@@ -1367,11 +1367,20 @@
    用户复测的原话是「现在还是没有啊 …… 图片出现抖动一下」—— 那种收尾式的
    轻推太像「加载完成」，不像「图跳出来」。这一版改成**带回弹的抖动**：
 
-     0%   缩小到 86%、往左歪 1.8°，不可见
-     45%  冲到 106%、往右歪 1.2°，完全可见      ← 主体动作，肉眼一定看得到
-     62%  收回到 97.5%、回左边 0.8°              ← 第一下回弹
-     78%  再涨到 102%、回右边 0.4°               ← 第二下回弹，幅度递减
+     0%   缩到 62%、往左歪 6°，不可见
+     32%  冲到 118%、往右歪 3.2°，完全可见      ← 主体动作，肉眼一定看得到
+     52%  收回到 92%、回左边 2.4°                ← 第一下回弹
+     70%  再涨到 108%、回右边 1.4°               ← 第二下回弹，幅度递减
+     85%  收到 97%、回左边 0.6°                  ← 第三次小回摆，落定更「弹」
      100% 落回 100%，摆正
+
+   ── 2026-11 第二次加大（用户原话：「效果要更大一些，抖动更明显，缩放也更明显」）──
+   上一版的 86%→106%→97.5% 实机上仍偏「温和」：图占屏宽一大半，6% 的过冲换算成
+   像素只有十几 px，动态范围被大尺寸稀释了。这次起跳压到 62%、过冲抬到 118%
+   （相对幅度约 1.9 倍），旋转 -6°/+3.2°（约 2.6 倍），并多插一帧小回摆；时长同时
+   从 0.62s 放到 0.82s —— 幅度加大后还按原速跑会像「抽搐」而不是「弹出来」。
+   ⚠️ 改这些数值必须同步改 `practice-prefetch-image-anim.test.ts` 与
+   `practice-focus-image-sfx.test.ts` 里写死的断言。
 
    三个要点，改之前先读：
      · **不靠 `.has-image` 驱动**。类只在 onLoad 之后才加，而图片现在是被
@@ -1388,17 +1397,20 @@
 @keyframes practice-image-pop {
     0% {
         opacity: 0;
-        transform: scale(0.86) rotate(-1.8deg);
+        transform: scale(0.62) rotate(-6deg);
     }
-    45% {
+    32% {
         opacity: 1;
-        transform: scale(1.06) rotate(1.2deg);
+        transform: scale(1.18) rotate(3.2deg);
     }
-    62% {
-        transform: scale(0.975) rotate(-0.8deg);
+    52% {
+        transform: scale(0.92) rotate(-2.4deg);
     }
-    78% {
-        transform: scale(1.02) rotate(0.4deg);
+    70% {
+        transform: scale(1.08) rotate(1.4deg);
+    }
+    85% {
+        transform: scale(0.97) rotate(-0.6deg);
     }
     100% {
         opacity: 1;
@@ -1417,7 +1429,7 @@
 .practice-shell .fragment-word-image img,
 .practice-shell .fragment-word-image.has-image img {
     opacity: 1;
-    animation: practice-image-pop 0.62s cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: practice-image-pop 0.82s cubic-bezier(0.22, 1, 0.36, 1) both;
     will-change: transform, opacity;
 }
 
@@ -1425,10 +1437,10 @@
    (0,3,0)，与 practice.css 的 `.practice-shell .full-sentence-image.has-image` 同特异性，
    本文件后加载 ⇒ 覆盖掉那边的入场动画。 */
 .practice-shell .full-sentence-image.has-image {
-    animation: sentence-image-glow 4.5s ease-in-out 0.6s infinite;
+    animation: sentence-image-glow 4.5s ease-in-out 0.82s infinite;
 }
 .practice-shell[data-theme="light"] .full-sentence-image.has-image {
-    animation: sentence-image-glow-light 4.5s ease-in-out 0.6s infinite;
+    animation: sentence-image-glow-light 4.5s ease-in-out 0.82s infinite;
 }
 
 /* 图还在下载时的转圈（practice.css 有，但只在 is-loading 时出现）—— 让它淡一点，
@@ -1498,4 +1510,69 @@
     background: rgba(0, 168, 92, 0.14);
     color: #0b7a45;
     box-shadow: inset 0 0 0 1px rgba(0, 168, 92, 0.45);
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   答案浮层（「显示答案」）字号减半 —— 2026-11 用户要求
+   ──────────────────────────────────────────────────────────────────────────
+   浮层里那句英文原来按复习屏的规格排（`.word-text` 2.18rem ≈ 35px），
+   在 1440 宽的屏上正好铺满一整行、压住底下的键盘图，用户的原话是「字体太大了，
+   缩小为二分之一」。
+
+   只缩**正文**：词块、音标、词性、中文都是注释层，跟着减半会掉到 6–7px
+   不可读，所以它们按 0.8 左右收一档（视觉层级不变，字仍然认得出）。
+   行距/内距也一并收：原值是按 35px 的词算的，词变小之后
+   76px 的行间距会留下一条空带。
+
+   选择器放在这里而不是 practice.css：那份是抽取生成物，不能手改；
+   同特异性下本文件后加载，带 `.answer-reveal-panel` 的这三段特异性更高。
+   ══════════════════════════════════════════════════════════════════════════ */
+
+.practice-shell .answer-reveal-panel .word-text,
+.practice-shell .answer-reveal-panel .sentence-plain {
+    /* 2.18rem × 0.5 ≈ 1.09rem（35px → 17px） */
+    font-size: calc(2.18rem * var(--dictation-review-font-scale, 1) * 0.5);
+}
+
+.practice-shell .answer-reveal-panel .word-text {
+    padding: 0 2px 4px;
+    margin-bottom: 2px;
+}
+
+.practice-shell .answer-reveal-panel .word-phonetic {
+    font-size: calc(0.78rem * var(--dictation-review-font-scale, 1) * 0.78);
+}
+
+.practice-shell .answer-reveal-panel .word-translation {
+    font-size: calc(0.82rem * var(--dictation-review-font-scale, 1) * 0.78);
+}
+
+.practice-shell .answer-reveal-panel .word-pos-label {
+    font-size: calc(0.66rem * var(--dictation-review-font-scale, 1) * 0.85);
+}
+
+/* 行距/内距：按缩小后的词高重排。padding-top 要给中文 chip 留出悬停位。 */
+.practice-shell .answer-reveal-panel .sentence-line {
+    gap: 40px 14px;
+    padding-top: 28px;
+    padding-bottom: 6px;
+    margin-bottom: 6px;
+}
+
+.practice-shell .answer-reveal-panel .word-chip {
+    padding: 3px 9px;
+}
+
+.practice-shell .answer-reveal-panel .word-unit {
+    gap: 1px;
+}
+
+/* ─── 「键盘风格」下拉：9 项要能一次看全 ────────────────────────────────────
+ * 骨架里的 `.card-dropdown` 是 `max-height: 280px`（为「音色 / 循环次数」那种
+ * 5 项左右的小列表定的）。键盘风格有 9 项、每项 36px，280 只露 7 项多一点 ——
+ * 最后两项（馒头 / 糖果）要滚一下才看得见，不滚直接点会点到下面的卡片。
+ * 这里单独放宽；上限压到视口内，避免顶栏浮层超出屏幕。
+ */
+.practice-shell #skinCardDropdown {
+    max-height: min(420px, calc(100dvh - 120px));
 }

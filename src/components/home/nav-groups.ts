@@ -2,7 +2,7 @@ import {
   LayoutDashboard, BookOpen, ShoppingBag, GraduationCap,
   BookText, BookMarked, BookA, Search,
   Crown, TrendingUp, UserPlus,
-  Library, AudioLines, Clapperboard,
+  Library, AudioLines, Clapperboard, Sparkles,
 } from "lucide-react"
 
 /**
@@ -135,6 +135,13 @@ export interface NavItem {
    * 混用会让「新」被塞进数字的样式里，变成一个 12 号字的小方块。
    */
   badge?: string
+  /**
+   * 只对会员显示（不含免费与体验会员）。
+   *
+   * 目前只有「课程孵化间」用它。渲染层（RefSidebar）按档位过滤 —— 不在这里写死
+   * 具体档位：档位口径在 `lib/studio-tier.ts`，导航只声明"这是会员功能"。
+   */
+  membersOnly?: boolean
 }
 
 export const NAV_GROUPS: NavItem[][] = [
@@ -172,6 +179,14 @@ export const NAV_GROUPS: NavItem[][] = [
     // 「趣学」是体验承诺。
     { key: "/home/phonetics", label: "趣学音标", icon: AudioLines },
   ],
+
+  // ②★ 孵化：会员自助建课（2026-11）。
+  //    单独成组而不是塞进「课程」组，两个理由：
+  //      · 方向相反 —— 上面那组是"找课来练"，这里是"造课给别人练"；
+  //      · 课程组已经有 6 项（单测的上限就是 6），再塞就成了一坨。
+  //    `membersOnly` 标记由 RefSidebar 按 canUseStudio(tier) 过滤（免费与体验会员不显示），
+  //    页面与接口各自还有一道校验。
+  [{ key: "/home/studio", label: "课程孵化间", icon: Sparkles, membersOnly: true }],
 
   // ③ 复习：错过的怎么补。「错题本」是句子错题，「单词本」是生词本 ——
   //   两者都是"回头补的东西"，2026-11 按用户要求并到同一组（单词本原在④）。

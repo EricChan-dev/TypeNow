@@ -91,9 +91,19 @@ const NBSP = "C2A0"
 const hasBytes = (col: string, hexes: string[]) =>
   "(" + hexes.map((h) => `HEX(CAST(${col} AS CHAR)) LIKE '%${h}%'`).join(" OR ") + ")"
 
+/**
+ * 「用户真正能读到」的句子口径：课程在架且未软删、课时未软删、句子未软删。
+ * （句子的软删谓词挂在 lessons 的 JOIN ON 里：本片段只被用在 FROM 与可选
+ *  WHERE 之间，直接写 WHERE 会和调用方已有的 WHERE 撞车。）
+ *
+ * 2026-11 修口径：原来只筛了 `c.is_published = 1`，漏了两条软删谓词，
+ * 于是**已软删的课时及其句子被算进「可达」**——体检报告因此报出
+ * 「空课时 5,497 占 36.9%、用户点进去无内容」这个假警报（实测按正确口径
+ * 是 0 条）。所有读路径都带 aliveCourse / aliveLesson，体检必须同口径。
+ */
 const REACH_JOIN = `
-    JOIN lessons l ON l.id = s.lesson_id
-    JOIN courses c ON c.id = l.course_id AND c.is_published = 1`
+    JOIN lessons l ON l.id = s.lesson_id AND l.deleted_at IS NULL AND s.deleted_at IS NULL
+    JOIN courses c ON c.id = l.course_id AND c.is_published = 1 AND c.deleted_at IS NULL`
 
 // ─── 主流程 ──────────────────────────────────────────────────────────────────
 
@@ -115,10 +125,13 @@ async function main() {
   const base = await one<Record<string, unknown>>(`
     SELECT
       (SELECT COUNT(*) FROM courses) c,
-      (SELECT COUNT(*) FROM courses WHERE is_published = 1) pc,
+      /* 已发布课程：必须再排除软删 —— 否则「上线 767 门」里混着 24 门已删的，
+         与课程广场、课程详情、我的课程的口径都不一致（2026-11 修）。 */
+      (SELECT COUNT(*) FROM courses WHERE is_published = 1 AND deleted_at IS NULL) pc,
       (SELECT COUNT(*) FROM lessons) l,
       (SELECT COUNT(*) FROM lessons l
-         JOIN courses c ON c.id = l.course_id AND c.is_published = 1) pl,
+         JOIN courses c ON c.id = l.course_id AND c.is_published = 1 AND c.deleted_at IS NULL
+         WHERE l.deleted_at IS NULL) pl,
       (SELECT COUNT(*) FROM sentences) s,
       (SELECT COUNT(*) FROM sentences s ${REACH_JOIN}) ps,
       (SELECT COUNT(*) FROM sentences s ${REACH_JOIN}
@@ -198,15 +211,15 @@ async function main() {
         LEFT JOIN sentences s ON s.lesson_id = l.id
         WHERE s.id IS NULL) AS all_empty,
       (SELECT COUNT(*) FROM lessons l
-        JOIN courses c ON c.id = l.course_id AND c.is_published = 1
-        LEFT JOIN sentences s ON s.lesson_id = l.id
-        WHERE s.id IS NULL) AS pub_empty`)
+        JOIN courses c ON c.id = l.course_id AND c.is_published = 1 AND c.deleted_at IS NULL
+        LEFT JOIN sentences s ON s.lesson_id = l.id AND s.deleted_at IS NULL
+        WHERE l.deleted_at IS NULL AND s.id IS NULL) AS pub_empty`)
   add(
     "空课时（没有任何句子）",
     n(emptyLesson, "all_empty"),
     n(emptyLesson, "pub_empty"),
     "必修",
-    "用户点进去无内容",
+    "用户点进去无内容。全库口径含已软删课时（清理后就该为空），可达口径已排除软删",
     PL,
   )
 
@@ -466,7 +479,13 @@ async function main() {
   const COV_SELECT = `
       COUNT(*) AS total,
       SUM(COALESCE(JSON_LENGTH(s.words), 0) > 0) AS words,
+      /* 释义口径：组件取值是「definition || chinese」（见 WordDetailCard /
+         CompletedSentence / structured-answer 三处），只数 definition 会得到
+         0% 并误判成「点词详情是空壳」。这里按真实回落链统计。
+         注意：本段处在一个模板字符串里，注释里不能出现反引号。 */
       SUM(JSON_CONTAINS_PATH(s.words, 'one', '$[*].definition') = 1) AS definition,
+      SUM(JSON_CONTAINS_PATH(s.words, 'one', '$[*].definition') = 1
+          OR JSON_CONTAINS_PATH(s.words, 'one', '$[*].chinese') = 1) AS gloss,
       SUM(COALESCE(JSON_LENGTH(s.chunks), 0) > 0) AS chunks,
       SUM(s.dependency_analysis IS NOT NULL) AS dep_present,
       SUM(s.dependency_analysis IS NOT NULL
@@ -499,11 +518,11 @@ async function main() {
     COV_REACH,
   )
   add(
-    "逐词释义 words[].definition（点词详情释义）",
-    n(covAll, "definition"),
-    n(covR, "definition"),
-    "重要",
-    "实测为 0：点词详情拿不到中文释义，该功能目前是空壳",
+    "逐词释义（definition 或 chinese，取到即能显示）",
+    n(covAll, "gloss"),
+    n(covR, "gloss"),
+    "低",
+    "组件取值是 definition || chinese；单看 definition 是 0%，但 chinese 全覆盖，功能可用",
     COV_REACH,
   )
   add(

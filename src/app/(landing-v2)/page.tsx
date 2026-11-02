@@ -1,11 +1,11 @@
 import { Suspense } from "react"
 import Link from "next/link"
+import Image from "next/image"
 import type { Metadata } from "next"
 import { AuthLink } from "@/components/layout/AuthLink"
 import { ScrollToSection } from "@/components/layout/ScrollToSection"
 import { InviteWelcomeModal } from "@/components/landing-v2/InviteWelcomeModal"
 import { AppWindow } from "@/components/landing-v2/AppWindow"
-import { ModeShot } from "@/components/landing-v2/ModeShot"
 import { BRAND, brandLockupWithEn } from "@/lib/brand"
 import { COURSE_CATEGORIES } from "@/types/course"
 import { FREE_PRACTICE_MINUTES_PER_DAY } from "@/lib/free-time"
@@ -53,6 +53,42 @@ import { SITE_URL, faqJsonLd, type FaqItem } from "@/lib/seo"
  * 3. 四种练法四块小界面（ModeShot）和首屏的 AppWindow 必须保持同一套深色语言，
  *    否则会看起来是几个不同产品的拼盘。
  */
+
+/**
+ * 落地页「真实界面」四张截图（2026-11 用户提供）。
+ *
+ * `public/landing/shots/*.webp` 都是从产品实际界面截的，不是画的 ——
+ * 文件名对应能力：learning（学习模式/成分解析）、puzzle（拼图）、
+ * fingering（指法键盘）、video（视频跟练的答案浮层）。
+ *
+ * ⚠️ 换图时同步改 `height`：Next/Image 要按真实比例占位，否则加载前后会跳版。
+ */
+const SHOTS = [
+  {
+    src: "/landing/shots/learning.webp",
+    short: "学习模式",
+    alt: "学习模式截图：一句话按谓语、宾语补足语、宾语分色标注，每个词带音标、词性与中文释义",
+    height: 779,
+  },
+  {
+    src: "/landing/shots/puzzle.webp",
+    short: "拼图模式",
+    alt: "拼图模式截图：中文题干与配图在上，下方是打乱顺序的 let's / open / the / window 词块",
+    height: 695,
+  },
+  {
+    src: "/landing/shots/fingering.webp",
+    short: "指法键盘",
+    alt: "指法练习截图：英文句子下方是虚拟键盘与双手指法提示，正在输入 it's morning",
+    height: 727,
+  },
+  {
+    src: "/landing/shots/video.webp",
+    short: "视频跟练",
+    alt: "视频跟练截图：小猪佩奇画面下方浮着逐词答案条（Sorry George it's only mud）与中文翻译",
+    height: 695,
+  },
+] as const
 
 export const metadata: Metadata = {
   title: BRAND.tabTitle,
@@ -170,61 +206,55 @@ const COURSE_SNAPSHOT = {
  */
 const PRACTICE_CARDS: {
   mode: PracticeMode
-  kind: "puzzle" | "learning" | "dictation" | "speaking"
   pill: string
   pillStyle: { background: string; color: string }
   desc: string
 }[] = [
   {
     mode: "puzzle",
-    kind: "puzzle",
     pill: "理语序 · 像搭积木",
     pillStyle: { background: "#fef3c7", color: "#b45309" },
-    desc: "把打乱的词块点成正确语序 —— 先看见句子的骨架，再谈语法规则。选不出顺序的时候，说明这句还没真懂。",
+    desc: "把打乱的词块点成正确语序 —— 先看见句子的骨架，再谈语法规则。",
   },
   {
     mode: "learning",
-    kind: "learning",
     pill: "精讲 · 词汇与语法",
     pillStyle: { background: "#ede9fe", color: "#6244e0" },
-    desc: "逐句拆开词汇、音标与句子结构，看懂了再动手写。长难句卡住、背完词还是组不成句的时候走这条。",
+    desc: "逐句拆开词汇、音标与句子结构，看懂了再动手写。长难句卡住时走这条。",
   },
   {
     mode: "dictation",
-    kind: "dictation",
     pill: "磨耳朵 · 全键盘听写",
     pillStyle: { background: "#e0f2fe", color: "#0369a1" },
-    desc: "只放声音、不给英文，听完把整句敲出来。拼写过不去的词，耳朵先替你记住 —— 这是「听懂」和「听见」的差距。",
+    desc: "只放声音、不给英文，听完把整句敲出来 —— 这是「听懂」和「听见」的差距。",
   },
   {
     mode: "speaking",
-    kind: "speaking",
     pill: "开口 · 实时纠错",
     pillStyle: { background: "#d1fae5", color: "#047857" },
-    desc: "跟读整句，AI 从发音与语调上给反馈 —— 哪里读错、哪个音没到位，直接指出来。",
+    desc: "跟读整句，AI 从发音与语调上给反馈：哪里读错、哪个音没到位。",
   },
 ]
 
 /**
- * 视频跟练的四条链路。
+ * 视频跟练的四条链路 —— **只保留顺序与名称**。
  *
- * key 与名称取 `VIDEO_MODE_LABELS`（lib/video-practice-mode.ts），描述用落地页
- * 自己的短句 —— 产品里的 `VIDEO_MODE_DESCS` 是操作说明（「给出中文和每个单词的
- * 下划线…」），放落地页太长。改链路时记得两边一起看。
+ * 2026-11 整合：原来每條都带一句描述，四条摞起来占掉大半屏，而上面的四练法
+ * 已经把「同一句话四种练法」讲透了，这里再逐条解释就是重复。现在只作一排
+ * chips 使用，名称仍取 `VIDEO_MODE_LABELS`（lib/video-practice-mode.ts）。
  */
-const VIDEO_STEPS: { mode: VideoPracticeMode; desc: string }[] = [
-  { mode: "watch", desc: "先看一遍，不要求输入 —— 把语气、连读和情节先看进来。" },
-  { mode: "c2e", desc: "给出中文和逐词下划线，把英文台词敲出来。" },
-  { mode: "dictation", desc: "只放这一句的声音，写完再核对。" },
-  { mode: "shadowing", desc: "跟着读一遍，AI 从发音和语调给分。" },
-]
+const VIDEO_MODES: VideoPracticeMode[] = ["watch", "c2e", "dictation", "shadowing"]
 
-/** 学习闭环的四步（对应错题本 / 单词本 / 打卡金币这几套机制） */
+/**
+ * 配套设施里的「闭环」一行（错题本 / 单词本 / 打卡）。
+ *
+ * 2026-11 整合：原来是独立一段「学习闭环」，四个带序号的大块 + 说明文字；
+ * 现在并进辅助设施里，只剩一行小卡 —— 每张卡一个名字 + 一句话，扫一眼就够。
+ */
 const LOOP_STEPS = [
-  { k: "01", title: "练", desc: "四种练法任选，同一课时的进度按模式各存一份。" },
-  { k: "02", title: "判", desc: "逐词判对错，错在哪个词、哪个位置当场标出来。" },
-  { k: "03", title: "复", desc: "错句进错题本，按遗忘曲线排下次复习；生词收进单词本。" },
-  { k: "04", title: "记", desc: "打卡、金币、连对与正确率，按周看趋势。" },
+  { k: "review", title: "错题本", short: "错句按遗忘曲线排队，复习到稳再移出" },
+  { k: "wordbook", title: "单词本", short: "生词顺手收进来，单独回练" },
+  { k: "checkin", title: "打卡与金币", short: "连对、正确率与趋势，按周看" },
 ]
 
 /** 「适合谁」—— 四类人 + 他们真实的卡点，比罗列功能更接近用户的自我识别 */
@@ -281,28 +311,6 @@ const FAQ: FaqItem[] = [
   {
     q: "练错的句子会一直留着吗？",
     a: "错句进错题本，按遗忘曲线排下次复习时间，连着复习到稳定后自动移出队列；生词可以单独收进单词本回练。",
-  },
-]
-
-const COMPARE = [
-  {
-    head: "只背单词",
-    items: ["认识词，组不成句", "拼写靠选择题蒙", "复习计划自己排"],
-    us: false,
-  },
-  {
-    head: "只看语法课",
-    items: ["规则背得下，开口说不出", "没有机会真的写一遍", "学完不知道练哪里"],
-    us: false,
-  },
-  {
-    head: BRAND.nameZh,
-    items: [
-      "从句子出发，词法语法一起练",
-      "听写 / 拼图 / 精讲 / 跟读，四种输入都要过",
-      "错句自动进错题本，按遗忘曲线排",
-    ],
-    us: true,
   },
 ]
 
@@ -370,8 +378,8 @@ export default function LandingV2Page() {
           </nav>
           <div className="nav-act">
             {/* 登录入口也按登录态分流：已登录 → /home，未登录 → /login（AuthLink 默认值）。 */}
-            <AuthLink className="link-quiet">登录</AuthLink>
-            <AuthLink className="btn btn-dark btn-sm">免费开始</AuthLink>
+            <AuthLink className="link-quiet" cta="landing_nav_login">登录</AuthLink>
+            <AuthLink className="btn btn-dark btn-sm" cta="landing_nav_cta">免费开始</AuthLink>
           </div>
         </div>
       </header>
@@ -394,7 +402,7 @@ export default function LandingV2Page() {
                   —— 从看懂，到写得出。
                 </p>
                 <div className="hero-act">
-                  <AuthLink className="btn btn-dark btn-lg">免费开始学习 →</AuthLink>
+                  <AuthLink className="btn btn-dark btn-lg" cta="landing_hero_cta">免费开始学习 →</AuthLink>
                   <a className="btn btn-lg" href="#features">
                     看看怎么练
                   </a>
@@ -442,10 +450,7 @@ export default function LandingV2Page() {
 
             <div className="features">
               {PRACTICE_CARDS.map((m) => (
-                <article key={m.mode} className="mode-card">
-                  <div className="shot">
-                    <ModeShot kind={m.kind} />
-                  </div>
+                <article key={m.mode} className="mode-card is-text">
                   <div className="txt">
                     <span className="pill" style={m.pillStyle}>
                       {m.pill}
@@ -456,61 +461,67 @@ export default function LandingV2Page() {
                 </article>
               ))}
             </div>
+
+            {/*
+              真实截图条（2026-11 整合）：原来单独占一整段（#shots），标题、
+              lede、四张大图带说明 —— 和上面的四练法讲的是同一件事，页面因此
+              又长又重复。现在缩成一行缩略图，说明文字一律删掉（要解释的上面
+              已经解释了）；2026-11 用户又要求去掉「真界面 · 没有加滤镜」那行
+              小字，所以这里**只剩图和四个模式名**，不再有引导语。
+            */}
+            <div className="shot-strip">
+              <div className="shot-strip-row">
+                {SHOTS.map((s) => (
+                  <figure key={s.src}>
+                    <Image
+                      src={s.src}
+                      alt={s.alt}
+                      width={1200}
+                      height={s.height}
+                      sizes="(max-width: 760px) 44vw, 270px"
+                      loading="lazy"
+                    />
+                    <figcaption>{s.short}</figcaption>
+                  </figure>
+                ))}
+              </div>
+            </div>
           </div>
         </section>
 
-        {/* ── 视频跟练 ───────────────────────────────────────────── */}
+        {/* ── 视频跟练 ─────────────────────────────────────────────
+            2026-11 整合：原来这里把「观看 / 中译英 / 听写 / 跟读」四条链路
+            逐条列了一遍，播放器小样底下又用 chips 列了一遍 —— 加上上面的四练法，
+            等于同一套玩法讲了三遍。现在只留一句「四种练法再过一遍」+ 一排 chips，
+            视觉换成真实截图（比 HTML 小样更像证据，也少了一段绝对定位的标记）。
+        */}
         <section className="sec" id="video" style={{ paddingTop: 0 }}>
           <div className="wrap">
             <div className="video-grid">
               <div className="video-txt">
-                <span className="eyebrow">视频跟练 · 新</span>
+                <span className="eyebrow">视频跟练</span>
                 <h2 className="h2">看一集动画，把台词练成自己的</h2>
                 <p className="lede">
                   分级动画、美剧台词、电影片段、名著简写 —— 一集只有几分钟。看完不算完，
                   同一句台词还能切成四种练法再过一遍。
                 </p>
-                <ol className="vsteps">
-                  {VIDEO_STEPS.map((v, i) => (
-                    <li key={v.mode}>
-                      <span className="n">{i + 1}</span>
-                      <div>
-                        <b>{VIDEO_MODE_LABELS[v.mode]}</b>
-                        <span>{v.desc}</span>
-                      </div>
-                    </li>
+                <div className="vpills">
+                  {VIDEO_MODES.map((m) => (
+                    <span key={m}>{VIDEO_MODE_LABELS[m]}</span>
                   ))}
-                </ol>
+                </div>
               </div>
 
-              {/* 播放器小样：只有 HTML/CSS，不放真实视频（首屏 LCP 优先，也不用假封面） */}
-              <div className="player" aria-hidden>
-                <div className="screen">
-                  <span className="badge">分级动画 · 第 1 季</span>
-                  <div className="subs">
-                    <span className="cn">我们得先找到地图。</span>
-                    <span className="en">
-                      We <i /> to find the <i /> first.
-                    </span>
-                  </div>
-                </div>
-                <div className="ctrl">
-                  <div className="prog">
-                    <i style={{ width: "38%" }} />
-                  </div>
-                  <div className="ctrl-row">
-                    <span>0:12 / 2:35</span>
-                    <span>中译英模式</span>
-                  </div>
-                  <div className="vchips">
-                    {VIDEO_STEPS.map((v, i) => (
-                      <span key={v.mode} className={i === 1 ? "on" : undefined}>
-                        {VIDEO_MODE_LABELS[v.mode]}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              </div>
+              <figure className="video-shot">
+                <Image
+                  src="/landing/shots/video.webp"
+                  alt="视频跟练截图：动画暂停在台词上，画面底部浮着逐词答案与中文翻译"
+                  width={1200}
+                  height={695}
+                  sizes="(max-width: 760px) 92vw, 520px"
+                  loading="lazy"
+                />
+              </figure>
             </div>
           </div>
         </section>
@@ -584,11 +595,17 @@ export default function LandingV2Page() {
         {/* ── 学习工具：音标 / 查词 / 知识库 ──────────────────────── */}
         <section className="sec" id="tools" style={{ paddingTop: 0 }}>
           <div className="wrap">
+            {/*
+              2026-11 整合：原来是「学习工具」和「学习闭环」两段，各占一屏 ——
+              前者讲音标/查词/知识库，后者讲练/判/复/记。两段都是"练句子之外的
+              配套设施"，合成一段、两行小卡，页面直接短一屏。
+            */}
             <div className="sec-head">
-              <span className="eyebrow">学习工具</span>
-              <h2 className="h2">练句子之外，卡住的地方也配齐了</h2>
+              <span className="eyebrow">配套设施</span>
+              <h2 className="h2">卡住的地方配齐了，练过的也留得下</h2>
               <p className="lede">
-                发音不准、单词不认识、语法没底 —— 这三种「练不下去」的原因，站内各有一个专门的地方。
+                发音不准、单词不认识、语法没底 —— 各有一个专门的地方；练错的句子进错题本、
+                生词进单词本、每天打卡攒金币。
               </p>
             </div>
 
@@ -638,26 +655,13 @@ export default function LandingV2Page() {
                 </p>
               </article>
             </div>
-          </div>
-        </section>
 
-        {/* ── 学习闭环 ───────────────────────────────────────────── */}
-        <section className="sec" id="loop" style={{ paddingTop: 0 }}>
-          <div className="wrap">
-            <div className="sec-head">
-              <span className="eyebrow">学习闭环</span>
-              <h2 className="h2">练完的每一句，都会留下痕迹</h2>
-              <p className="lede">
-                不是练完就散：错句进错题本、生词进单词本、每天打卡攒金币 —— 练过什么、还差什么，看得见。
-              </p>
-            </div>
-
-            <div className="loop">
+            {/* 闭环：一行小卡，不再是独立一段 */}
+            <div className="loop-mini">
               {LOOP_STEPS.map((s) => (
                 <div key={s.k}>
-                  <span className="k">{s.k}</span>
                   <b>{s.title}</b>
-                  <p>{s.desc}</p>
+                  <span>{s.short}</span>
                 </div>
               ))}
             </div>
@@ -672,7 +676,9 @@ export default function LandingV2Page() {
           <div className="wrap">
             <div className="sec-head">
               <span className="eyebrow">适合谁</span>
-              <h2 className="h2">如果你正好卡在这四步之一</h2>
+              {/* 原来写「卡在这四步之一」—— 那说的是已被合并掉的"练/判/复/记"四步，
+                  现在这四张卡是四类人，标题跟着改成"卡点"，别让读者去找那四步。 */}
+              <h2 className="h2">四种卡点，总有一个是你</h2>
             </div>
             <div className="who">
               {WHO.map((w) => (
@@ -681,27 +687,6 @@ export default function LandingV2Page() {
                   <p className="q">「{w.q}」</p>
                   <p className="a">{w.a}</p>
                 </article>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        {/* ── 对比条 ─────────────────────────────────────────────── */}
-        <section className="sec" id="why" style={{ paddingTop: 0 }}>
-          <div className="wrap">
-            <div className="sec-head">
-              <h2 className="h2">为什么不是又一个背单词 App</h2>
-            </div>
-            <div className="compare">
-              {COMPARE.map((c) => (
-                <div key={c.head} className={c.us ? "us" : undefined}>
-                  <p className="hd">{c.head}</p>
-                  <ul>
-                    {c.items.map((item) => (
-                      <li key={item}>{item}</li>
-                    ))}
-                  </ul>
-                </div>
               ))}
             </div>
           </div>
@@ -747,7 +732,7 @@ export default function LandingV2Page() {
                   <span className="eyebrow">✓ 电脑练句子，手机看课复习</span>
                 </div>
               </div>
-              <AuthLink className="btn btn-dark btn-lg">立即免费体验 →</AuthLink>
+              <AuthLink className="btn btn-dark btn-lg" cta="landing_footer_cta">立即免费体验 →</AuthLink>
             </div>
           </div>
         </section>

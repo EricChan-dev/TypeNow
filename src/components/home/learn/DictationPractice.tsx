@@ -1,14 +1,14 @@
 "use client"
 
+import { PracticeFaqButton } from "@/components/home/learn/PracticeFaq"
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import type { ReactNode } from "react"
-import Image from "next/image"
 import type { Sentence } from "@/types"
 import { MISTAKE_THRESHOLD_FOR_REVIEW } from "@/lib/review-rules"
 import { resolvePracticeImage } from "@/lib/practice-image"
 import { practiceImageUrls, prefetchImageSequence, shouldPrefetchImages } from "@/lib/practice-image-prefetch"
-import type { ResolvedPracticeImage } from "@/lib/practice-image"
 import { useSentenceImageIndex } from "@/lib/sentence-images-store"
+import { PracticeImage } from "@/components/home/learn/PracticeImage"
 import {
   buildSlotHints,
   dictationTokens,
@@ -89,8 +89,21 @@ import {
   setPracticeFeedbackContext,
 } from "@/components/home/learn/practice-feedback-context"
 import { ModeSwitcher } from "./ModeSwitcher"
-import { FingeringGuide } from "./FingeringGuide"
 import { FingeringPractice } from "./FingeringPractice"
+// 练习页键盘（2026-11 起）：默认是「分区·海军蓝」，用户可在「设置 → 键盘风格」
+// 里换皮肤。它原本是 `.fg-*` 那块键盘的副本 —— 用户先要求「复制一套做新风格」，
+// 后来决定直接换掉默认外观，所以这里渲染的是副本；原来那个 `FingeringGuide`
+// 组件与 `fingering-practice.css` 原样留在仓库里（指法练习模式仍在用同一套样式），
+// 只是练习页不再有入口。
+import { PracticeKeyboard } from "./PracticeKeyboard"
+import {
+  getPkbSkinServerSnapshot,
+  getPkbSkinSnapshot,
+  PKB_SKIN_LIST,
+  pkbSkinMeta,
+  setPkbSkin,
+  subscribePkbSkin,
+} from "@/lib/practice-keyboard-skin"
 import {
   DEFAULT_SHORTCUTS,
   VISIBLE_SHORTCUT_IDS,
@@ -149,12 +162,15 @@ import { WordDetailCard } from "@/components/home/learn/WordDetailCard"
 import { SentenceExplainPanel } from "@/components/home/learn/SentenceExplainPanel"
 import { StructuredAnswerView } from "@/components/home/learn/StructuredAnswerView"
 import { AnnotatedSentence } from "@/components/home/learn/AnnotatedSentence"
+import { ExitPracticeModal } from "@/components/home/learn/ExitPracticeModal"
+import { armAutoFullscreen } from "@/lib/practice-auto-fullscreen"
 import { FreeTimePaywallModal } from "@/components/home/learn/FreeTimePaywallModal"
 import { PracticeLoading } from "@/components/home/learn/PracticeLoading"
 import { buildStructuredAnswer } from "@/lib/structured-answer"
 import { fragmentsForSentence, mergedFragmentGroups } from "@/lib/fragment-practice"
 import { BRAND } from "@/lib/brand"
 import { TRIAL_DAYS } from "@/lib/trial-days"
+import { PLANS, formatYuan } from "@/lib/pricing"
 import {
   FREE_PRACTICE_MINUTES_PER_DAY,
   FREE_TIME_BEAT_SECONDS,
@@ -251,86 +267,6 @@ function showImeHintOnce() {
 }
 
 type Status = "input" | "review" | "complete"
-
-/**
- * 练习页配图。
- *
- * 2026-11 用户把规则定成「**有句图显示句图，没句图显示词图，都没有就不显示**」，
- * 所以这个组件不再关心图是哪一层来的 —— 挑图逻辑全在 `lib/practice-image`，
- * 这里只负责「把给定 URL 画出来 + 加载状态 + 入场动画」。
- *
- * 两种排版槽位（与图源无关，只跟页面位置有关）：
- *   · `compact=false`：整句听写/复习屏上方，用 practice.css 的
- *     `.full-sentence-image`（min(420px,72vw,32vh)、contain、带转圈）；
- *   · `compact=true`：拆句重组屏上方，用原产品 `#fragmentWordImage` 的
- *     `.fragment-word-image`（300×170、cover、flex 居中）。
- *
- * 为什么等 onLoad 才加 `has-image`：CSS 里 img 默认 `opacity: 0`，只有
- * `.has-image` 才淡入；直接加上会先露出一块渐变底，加载失败时更明显。
- * 出错就整块卸载，不留空框。
- *
- * 动画（用户要求「句图增加动画效果，参考哇学社」）：淡入+轻微放大的入场，
- * 接一段很慢的呼吸/推镜（`practice-image-enter` / `sentence-image-*`，
- * 见 practice.css 与 practice-ui-tuning.css，两个槽位都已覆盖含
- * `prefers-reduced-motion`）。
- *
- * **`key` 必须由调用方给**（三个渲染点都写成了 `PracticeImage key={…}`）。
- * 2026-11 第一版把 `key={url}` 写在组件
- * 内部那个 div 上 —— 那是唯一根节点，React 的 key 只在**同一父级的兄弟之间**
- * 参与比对，单根子元素的 key 变了也不会重挂载。结果是 status 永远是 `ok`、
- * `has-image` 一直在，入场动画只在第一句播过一次，之后每句都是静止图（用户
- * 复测：「句图还是没有动画」）。交给父级 key 才会真的换句重挂载。
- */
-function PracticeImage({ image, compact = false }: { image: ResolvedPracticeImage; compact?: boolean }) {
-  const [status, setStatus] = useState<"loading" | "ok" | "error">("loading")
-  if (status === "error") return null
-  const slot = compact ? "fragment-word-image" : "full-sentence-image"
-  return (
-    <div
-      key={image.url}
-      className={`${slot}${status === "ok" ? " has-image" : " is-loading"}`}
-      data-image-kind={image.kind}
-    >
-      {compact ? (
-        /* `.fragment-word-image` 不是 position:relative，不能用 fill，
-           交给 CSS 的 100%×100% + overflow:hidden 兜住圆角 */
-        <Image
-          key={image.url}
-          src={image.url}
-          alt=""
-          width={960}
-          height={540}
-          sizes="300px"
-          /*
-            **必须 unoptimized**：整课预取（`lib/practice-image-prefetch`）拿的是
-            CDN 上的原始地址；如果这里还走 `/_next/image?url=…&w=…` 改写，浏览器
-            缓存键就不是同一个 URL —— 预取全白干，练到那句照样要等一次服务端往返。
-            图本身已经是 960×540 的 webp（词图 20~40KB、句图 ~100KB），
-            OSS 上传时就带了 immutable，直连比过一遍优化器更快。
-          */
-          unoptimized
-          draggable={false}
-          onLoad={() => setStatus("ok")}
-          onError={() => setStatus("error")}
-        />
-      ) : (
-        /* fill 需要定位父级：.full-sentence-image 自带 position: relative */
-        <Image
-          key={image.url}
-          src={image.url}
-          alt=""
-          fill
-          sizes="(max-width: 560px) 88vw, 480px"
-          /* 同 compact 分支：不预取就白费，见上面的说明。 */
-          unoptimized
-          draggable={false}
-          onLoad={() => setStatus("ok")}
-          onError={() => setStatus("error")}
-        />
-      )}
-    </div>
-  )
-}
 
 interface SlotInput {
   value: string
@@ -470,6 +406,20 @@ export function DictationPractice({
    */
   const [fingeringEnabled, setFingeringEnabled] = useState(true)
   const [fingeringErrorKey, setFingeringErrorKey] = useState<string | null>(null)
+  /**
+   * 键盘风格（2026-11）：默认 `"frost"`（磨砂玻璃），可选糖果 / 彩虹 / 馒头等
+   * 几套。皮肤只影响视觉，不参与任何输入与判题。
+   *
+   * 为什么用 `useSyncExternalStore` 而不是 useState + effect：风格开关在
+   * 设置面板里（一级）、键盘本体在内容区，两处必须读同一个值（与 sfx 开关
+   * 同一套理由）。服务端快照恒为 `DEFAULT_PKB_SKIN`（磨砂玻璃），所以 SSR
+   * 与客户端首帧画的是同一块键盘 —— 不会出现「先画一套、再跳成另一套」的闪烁。
+   */
+  const keyboardSkin = useSyncExternalStore(
+    subscribePkbSkin,
+    getPkbSkinSnapshot,
+    getPkbSkinServerSnapshot,
+  )
   /** `#fragmentResultMessage` 的状态：答错是 `error` + 「请再试一次」。 */
   const [fragmentResult, setFragmentResult] = useState<"" | "error">("")
   const [loopCount, setLoopCount] = useState(1)
@@ -552,6 +502,24 @@ export function DictationPractice({
   // 模式下拉与切换确认弹窗的状态都随组件移进 `ModeSwitcher` 了，
   // 这里不再持有 `modeMenuOpen` / `pendingMode`。
   const [settingsOpen, setSettingsOpen] = useState(false)
+  /**
+   * 「退出」不再是直接跳转（2026-11 用户要求）：
+   * 点退出先弹一个四选一的去处（首页 / 课程详情 / 上一课 / 下一课）。
+   * 练习页是全屏状态机，误触退出的代价是丢掉敲了一半的句子。
+   */
+  const [exitOpen, setExitOpen] = useState(false)
+
+  /**
+   * 进入练习页自动全屏（2026-11 用户要求）。
+   *
+   * 浏览器不允许「页面一加载就全屏」（requestFullscreen 必须由用户手势触发），
+   * 所以这里：先真试一次，失败就等用户在本页的第一次点击/按键补上；
+   * 用户自己按 Esc 退出后，本次会话不再自动进。细节见 lib/practice-auto-fullscreen。
+   */
+  useEffect(() => {
+    if (loadState !== "ready") return
+    return armAutoFullscreen()
+  }, [loadState])
   /** 意见反馈弹窗（2026-11 用户要求：练习页随时可反馈，自动附带当前练习内容）。 */
   const [feedbackOpen, setFeedbackOpen] = useState(false)
   /** 打开弹窗那一刻固化的上下文后缀 —— 之后继续换句不影响已打开的弹窗。 */
@@ -573,7 +541,7 @@ export function DictationPractice({
    */
   const [resultMessage, setResultMessage] = useState<"" | "error">("")
   /** 设置面板里展开的卡片下拉（显示风格 / 发音偏好 / 自动播放次数） */
-  const [openDropdown, setOpenDropdown] = useState<"voice" | "loop" | null>(null)
+  const [openDropdown, setOpenDropdown] = useState<"voice" | "loop" | "skin" | null>(null)
   /** 个性化设置模态框 */
   const [personalizationOpen, setPersonalizationOpen] = useState(false)
   /**
@@ -1319,6 +1287,24 @@ export function DictationPractice({
     ? (activeFragmentList?.[fragmentIndex] ?? null)
     : null
 
+  /**
+   * 「当前片段」伪装成一句话，专供答案浮层的单词视图（`AnnotatedSentence`）。
+   *
+   * 为什么只换 `english`、`words` 原样保留：`buildAnnotation` 是按顺序在
+   * english 里查找每个词的（游标只前进），落在片段之外的词自然找不到、直接跳过，
+   * 不需要先按片段裁剪词表 —— 裁剪反而要重算音标队列的下标。
+   *
+   * `useMemo` 的依赖带 `sentence`：换句时 `words` 会变，片段文本可能恰好相同
+   * （比如两句都以 "I am" 开头），只依赖文本会拿到上一句的词表。
+   */
+  const fragmentSentence = useMemo(
+    () =>
+      sentence
+        ? { ...sentence, english: currentFragment?.text ?? sentence.english }
+        : null,
+    [sentence, currentFragment],
+  )
+
   /** 片段的分词（与整句同口径，标点已被抹掉，用户不需要敲标点）。 */
   const fragmentTokens = useMemo(
     () => (currentFragment ? dictationTokens(currentFragment.text) : []),
@@ -1664,7 +1650,11 @@ export function DictationPractice({
     // 一路放大（跨模式切几次就成了几小时）。这里每次跑都重新取，才是这一次
     // 练习的真实停留时长。
     const enteredAt = Date.now()
-    return () => {
+    /** 一次进入只上报一次：卸载与 pagehide 都会触发，不去重会把「离开」翻倍。 */
+    let reported = false
+    const report = () => {
+      if (reported) return
+      reported = true
       const total = sentencesRef.current.length
       if (total === 0) return
       // 已完成句数：completedRef 是 Set<number>（句子下标），size 即完成数。
@@ -1681,6 +1671,30 @@ export function DictationPractice({
         completed: statusRef.current === "complete",
         durationMs: Date.now() - enteredAt,
       })
+    }
+
+    /*
+      为什么光有卸载清理不够（2026-11 实测）：
+
+      近 14 天 `lesson_start` 751 次、`lesson_exit` **只有 3 次** —— 不是因为
+      用户从不离开，而是因为**大多数离开方式根本不触发 React 卸载**：
+      关标签页、关浏览器、手机点返回离开站点，页面是被直接销毁的，清理函数
+      不会执行。只有站内路由跳转（点「退出」、切模式整页跳）才会跑清理。
+
+      `pagehide` 是这些场景里唯一可靠的钩子（页面进出 bfcache 也会触发），
+      配合 `track()` 里已经开着的 `fetch(..., { keepalive: true })`，
+      请求能在页面销毁后继续送达。
+
+      **不用 visibilitychange**：切到别的 App/标签再切回来也会触发 hidden，
+      那不是「离开练习」，按它上报会把一次练习拆成很多次（分母虚高）。
+      宁可少报「切后台」这一种，也不要把正常练习切碎。
+    */
+    const onPageHide = () => report()
+    window.addEventListener("pagehide", onPageHide)
+
+    return () => {
+      window.removeEventListener("pagehide", onPageHide)
+      report()
     }
   }, [courseId, lessonId, mode])
 
@@ -2375,8 +2389,22 @@ export function DictationPractice({
   // ── 判题 ───────────────────────────────────────────────────────────────────
   const checkAnswer = useCallback(async () => {
     if (submittingRef.current) return
-    submittingRef.current = true
     const list = slotsRef.current
+    /*
+      空槽位守卫（2026-11）。
+
+      `slotsRef.current` 在首帧是 `[]`，而下面 `list.map(...)` 对空数组不会把
+      `allCorrect` 置 false —— 于是「一句都没渲染出来」时按 Enter 会被判**全对**，
+      直接记进度并推进到下一句。用户看到的就是「这一句没出现就跳到下一句」。
+
+      实测触发窗口是「切句/切阶段的那一帧」：拆句重组练完最后一段时，
+      `startFullSentencePractice()` 先把 `inFragmentPractice` 翻成 false，
+      真正重建整句槽位的是另一个 effect（下一次渲染才跑）。这中间若来一次
+      Enter（键盘长按、连点确认、或用户手快），就会走到这里。
+      宁可丢掉这一次按键，也不能把没渲染的句子当成答对。
+    */
+    if (list.length === 0) return
+    submittingRef.current = true
     try {
       const wrong: Array<{ expected: string; input: string; position: number }> = []
       let firstWrongIndex = -1
@@ -2496,6 +2524,9 @@ export function DictationPractice({
     // 只可能在拆句重组态下被调用（`checkAnswerRef` 的发布处已按 inFragmentPractice 择一），
     // 这里只是给 TS 把 `fragments` 收窄成非 null。
     if (!fragments || submittingRef.current) return
+    // 空槽位守卫，理由同 `checkAnswer` 里那段：空数组会让 allCorrect 恒真，
+    // 把「还没渲染出这一段的输入格」判成全对，直接推进关卡。
+    if (slotsRef.current.length === 0) return
     submittingRef.current = true
     try {
       const list = slotsRef.current
@@ -3456,6 +3487,24 @@ export function DictationPractice({
     if (await claimTrial()) window.location.reload()
   }, [claimTrial])
 
+  /**
+   * 设置面板里「会员与体验」卡片的副标题。
+   *
+   * 用户侧的依据（2026-11）：小咪近 30 天首问 9/11 条都在问「怎么领 3 天体验 /
+   * 免费能练多少 / 月卡多少钱」。练习页是沉浸路由，全站那条 TrialPromoBanner
+   * 会被 `isImmersivePracticeRoute` 直接排掉（避免盖住题目），于是**正在练的人
+   * 反而一个入口都看不到** —— 只能练到时长耗尽、撞上付费墙才知道有体验会员。
+   * 这张卡补的就是这个缺口：不挡题面，藏在齿轮里，但一直可点。
+   *
+   * 价格从 `lib/pricing` 取，不写字面量。
+   */
+  const membershipCardValue = trialAvailable
+    ? `可领 ${TRIAL_DAYS} 天体验`
+    : (() => {
+        const monthly = PLANS.find((p) => p.key === "monthly")
+        return monthly ? `${formatYuan(monthly.firstAmount)}/月起` : "查看会员"
+      })()
+
   // ── 派生显示值 ──────────────────────────────────────────────────────────────
   // 抬头分母就是本课真实句数：服务端对所有人下发**全量**句子，免费档的限制
   // 在时长而不是句数（lib/free-time），不存在「下发的比实际少」的口径差。
@@ -3704,8 +3753,8 @@ export function DictationPractice({
             <button
               type="button"
               className="btn-abort"
-              title="退出练习"
-              onClick={goBack}
+              title="退出练习（可选择回首页 / 课程详情 / 上下课）"
+              onClick={() => setExitOpen(true)}
             >
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><polyline points="16 17 21 12 16 7" /><line x1="21" y1="12" x2="9" y2="12" /></svg>
               <span className="btn-abort-text">退出</span>
@@ -3794,6 +3843,12 @@ export function DictationPractice({
                 上下文在**点开那一刻**从单例固化进 state：弹窗开着时继续换句，
                 弹窗里带走的仍是用户看到的这句，不会中途漂移。
               */}
+              {/*
+                常见问题（2026-11 用户要求）：设备侧的问题（实体键盘还弹软键盘、
+                输入法吃掉空格、全屏退不出去…）用户不知道去哪改，页内自解释一次，
+                比反馈里来回问省事。放在「反馈」左侧，同一套 header-icon-btn 样式。
+              */}
+              <PracticeFaqButton />
               <button
                 type="button"
                 className="header-icon-btn"
@@ -3903,6 +3958,26 @@ export function DictationPractice({
                         icon={<IconSpeaker />}
                         onClick={() => setSfxEnabled(!sfxEnabled)}
                       />
+                      {/*
+                        键盘风格（2026-11 用户要求从「更多设置」提到一级）：
+                        换皮肤是高频审美操作，藏在二级弹窗里要多点两下、还看不到
+                        当前选的是哪套 —— 一级面板每行都带「当前值」，正好。
+                        选项文案取自 `PKB_SKIN_LIST`，不要在这里另写中文（与
+                        /keyboard-lab 预览页共用同一份）。
+                      */}
+                      <InfoCard
+                        id="keyboardSkinCard"
+                        title="练习页键盘的外观风格（只影响视觉，不参与判题）"
+                        label="键盘风格"
+                        value={pkbSkinMeta(keyboardSkin).label}
+                        valueId="keyboardSkinDisplay"
+                        status="cyan"
+                        icon={<IconKeyboard />}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          setOpenDropdown((v) => (v === "skin" ? null : "skin"))
+                        }}
+                      />
                       <InfoCard
                         id="loopCard"
                         title="句子练习时英文语音自动播放的次数"
@@ -4009,6 +4084,31 @@ export function DictationPractice({
                     </div>
 
                     {/*
+                      「会员与体验」——练习页是沉浸路由，全站横幅被排掉了，
+                      这里是在练习现场唯一能看见体验/价格的常驻入口。
+                      有体验资格时点一下直接领（领完整页重载，权益立刻生效）；
+                      否则去会员页看完整档位。不放在顶部是因为它会挡题面。
+                    */}
+                    <InfoCard
+                      id="membershipCard"
+                      title="会员与体验：免费额度、3 天体验、价格"
+                      label="会员与体验"
+                      value={membershipCardValue}
+                      valueId="membershipDisplay"
+                      status={trialAvailable ? "ok" : "cyan"}
+                      icon={<IconMore />}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        if (trialAvailable) {
+                          void claimTrialAndReload()
+                          return
+                        }
+                        // 跨产品线跳转用整页导航（与付费墙的 <a> 同口径）
+                        window.location.assign("/home/membership")
+                      }}
+                    />
+
+                    {/*
  卡片下拉。`.dropdowns-container` 铺满面板并
                       `pointer-events:none` 让点击穿透，真正可点的 `.card-dropdown`
                       再单独 `pointer-events:auto` —— 这两条都在移植的 CSS 里。
@@ -4067,6 +4167,29 @@ export function DictationPractice({
                             ))}
                           </>
                         )}
+                      </div>
+
+                      <div
+                        className={`card-dropdown custom-scrollbar${openDropdown === "skin" ? " active" : ""}`}
+                        id="skinCardDropdown"
+                      >
+                        {PKB_SKIN_LIST.map((skin) => (
+                          <button
+                            key={skin.id}
+                            type="button"
+                            className={`card-opt-btn skin-opt${keyboardSkin === skin.id ? " active" : ""}`}
+                            data-skin={skin.id}
+                            title={skin.hint}
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              setPkbSkin(skin.id)
+                              setOpenDropdown(null)
+                              toast.info(`已切换为${skin.label}`, { duration: 2000 })
+                            }}
+                          >
+                            {skin.label}
+                          </button>
+                        ))}
                       </div>
 
                       <div className={`card-dropdown${openDropdown === "loop" ? " active" : ""}`} id="loopCardDropdown">
@@ -4341,11 +4464,24 @@ export function DictationPractice({
               `main` 里的一个分支，不是另起一个满屏组件。
             */
             <SpeakingPractice
+              // 同视频课：换句重挂，避免「下一句还显示上一句的评分/逐词结果」
+              key={sentence?.id ?? currentIndex}
               text={sentence?.english ?? ""}
               translation={sentence?.chinese ?? ""}
               sentenceId={sentence?.id ?? ""}
               sentenceWords={sentence?.words}
               showPhonetics={slotPhonetics}
+              /*
+                配图：2026-11 用户要求「口语模式也可以选是否展示配图」。
+                开关沿用设置里那条 `sentenceImage`（与听写共用同一个偏好，
+                不另开一个键 —— 用户的心智是「我练的时候要不要看图」，
+                不是「听写要不要看、口语要不要看」两套）。
+
+                图交给 SpeakingPractice 内部渲染，因为它自己画英文句和中文
+                译文；只有画在它里面，才能保证「中文在上、图在下」这条
+                统一顺序（见该组件的 `image` prop）。
+              */
+              image={sentenceImage ? sentenceStageImage : null}
               onResult={handleSpeakingScore}
               onAdvance={handleSpeakingAdvance}
             />
@@ -4368,15 +4504,23 @@ export function DictationPractice({
               自带 `align-items:center`（生成 CSS `:3900`），不会串听写样式。
             */
             <>
-              {sentenceStageImage ? (
-                <PracticeImage key={sentenceStageImage.url} image={sentenceStageImage} />
-              ) : null}
+              {/*
+                顺序：**中文提示在上、配图在下**（2026-11 用户要求统一）。
+
+                此前各分支说法不一致 —— 拼图 / 学习 / 整句听写把图放在中文
+                **上方**，只有拆句重组是中文在上、图在下。而「拆句重组」是全局
+                开关，于是用户在不同课程里看到两种排法，看起来像随课程变化的 bug。
+                现在四个分支一律「中文 → 图 → 输入区」。
+              */}
               <div className="mission-prompt-wrapper">
                 <div className="prompt-border-left" />
                 <div className="chinese-prompt">
                   {sentence?.chinese || "（无中文翻译）"}
                 </div>
               </div>
+              {sentenceStageImage ? (
+                <PracticeImage key={sentenceStageImage.url} image={sentenceStageImage} />
+              ) : null}
 
               <div className="input-slots-container" id="inputContainer">
                 {/*
@@ -4427,15 +4571,23 @@ export function DictationPractice({
               不进复习屏（打字练的是连续击键的节奏）。
             */
             <>
-              {sentenceStageImage ? (
-                <PracticeImage key={sentenceStageImage.url} image={sentenceStageImage} />
-              ) : null}
+              {/*
+                顺序：**中文提示在上、配图在下**（2026-11 用户要求统一）。
+
+                此前各分支说法不一致 —— 拼图 / 学习 / 整句听写把图放在中文
+                **上方**，只有拆句重组是中文在上、图在下。而「拆句重组」是全局
+                开关，于是用户在不同课程里看到两种排法，看起来像随课程变化的 bug。
+                现在四个分支一律「中文 → 图 → 输入区」。
+              */}
               <div className="mission-prompt-wrapper">
                 <div className="prompt-border-left" />
                 <div className="chinese-prompt">
                   {sentence?.chinese || "（无中文翻译）"}
                 </div>
               </div>
+              {sentenceStageImage ? (
+                <PracticeImage key={sentenceStageImage.url} image={sentenceStageImage} />
+              ) : null}
 
               <div className="input-slots-container" id="inputContainer">
                 {/*
@@ -4580,6 +4732,13 @@ export function DictationPractice({
                 </div>
               ) : (
                 <>
+                  <div className="mission-prompt-wrapper">
+                    <div className="prompt-border-left" />
+                    <div className="chinese-prompt">
+                      {sentence?.chinese || "（无中文翻译）"}
+                    </div>
+                  </div>
+
                   {/*
                     整句听写的配图（2026-11 用户反馈「关掉拆句重组，一句都没图」）。
 
@@ -4588,16 +4747,13 @@ export function DictationPractice({
                     于是关掉「拆句重组」开关的人永远看不到图，而这恰恰是默认
                     路径。判定仍是 `lib/practice-image`：有句图用句图，没句图
                     用词图，都没有就不渲染。
+
+                    位置在**中文提示下方**：2026-11 统一了四个分支的顺序
+                    （此前这条与拼图/学习都是图在上，只有拆句重组是中在上）。
                   */}
                   {sentenceStageImage ? (
                     <PracticeImage key={sentenceStageImage.url} image={sentenceStageImage} />
                   ) : null}
-                  <div className="mission-prompt-wrapper">
-                    <div className="prompt-border-left" />
-                    <div className="chinese-prompt">
-                      {sentence?.chinese || "（无中文翻译）"}
-                    </div>
-                  </div>
 
                   {/*
                     指法键盘**放在输入框下方**（用户明确要求）：眼睛与手的视线
@@ -4735,7 +4891,13 @@ export function DictationPractice({
             键盘留着既没用又挡视线。
           */}
           {fingeringEnabled && mode === "dictation" && status === "input" && (
-            <FingeringGuide nextChar={fingeringNextChar} errorKey={fingeringErrorKey} />
+            // 键盘风格只影响视觉：`nextChar` / `errorKey` 的语义与原来那块键盘
+            // 完全一致（同一套 lib/fingering 换算），换皮肤不动任何输入/判题逻辑。
+            <PracticeKeyboard
+              skin={keyboardSkin}
+              nextChar={fingeringNextChar}
+              errorKey={fingeringErrorKey}
+            />
           )}
 
           {/*
@@ -5086,17 +5248,25 @@ export function DictationPractice({
         >
           <div id="sentenceHintContent">
             {/*
- 拆句重组的 hint **完全短路**：`showSentenceHint`
-              在进入结构化渲染前先判断
-              `isInFragmentPractice`，命中就只塞
-              `<span class="answer-text-plain">{fragment.text}</span>`
-              然后 `return` —— 既没有 `.structured-answer`，也**没有页脚**
-              （页脚是 `_renderSentenceHintWithCurrentData` 才追加的），
-              所以拆句重组态下连 `Switch to Text` 按钮和快捷键提示都不出现。
+              拆句重组态：答案浮层只显示**当前片段**（不剧透后面几段），
+              但 2026-11 起改成和整句一样走 `AnnotatedSentence` ——
+              用户反馈「有的课程点显示答案就是一个素句子，什么都没有」。
+
+              原来这里是一行 `<span className="answer-text-plain">{片段}</span>`，
+              刻意短路掉所有注音与词性着色。问题在于「显示答案」的用处正是
+              「这段英文怎么写、每个词怎么读」，只给一串裸文本等于没给；
+              而且拆句重组是全局开关，于是同一句在有 chunks 的课里是素的、
+              在没 chunks 的课里（44% 的句子没有可用 chunks，进不了拆句）
+              却是完整标注的 —— 用户看到的就是「有的课程正常、有的课程是素句子」。
+
+              做法：把片段文本伪装成「一句话」交给同一个组件。`buildAnnotation`
+              用游标按顺序在 english 里找每个词，找不到就跳过（宁缺勿错位），
+              所以传整句的词表也安全 —— 落在片段里的词会被标注，其余自动略过。
+              这样片段也带音标、词性色、中文与可点查词，和整句视图完全一致。
             */}
             {inFragmentPractice && currentFragment ? (
               <div style={{ padding: "20px 10px", textAlign: "center" }}>
-                <span className="answer-text-plain">{currentFragment.text}</span>
+                <AnnotatedSentence sentence={fragmentSentence} />
               </div>
             ) : (
               <div style={{ padding: "12px 10px" }}>
@@ -5137,6 +5307,20 @@ export function DictationPractice({
           </div>
         )}
       </div>
+
+      {/*
+        退出确认弹窗（2026-11 用户要求）：点顶栏「退出」先弹四选一 ——
+        首页 / 课程详情 / 上一课 / 下一课。组件自己拉课时列表算前后课，
+        当前模式原样带过去（换课不换练法）。
+      */}
+      <ExitPracticeModal
+        open={exitOpen}
+        onClose={() => setExitOpen(false)}
+        courseId={courseId}
+        lessonId={lessonId}
+        kind="sentence"
+        mode={mode}
+      />
 
       {/*
  快捷键设置弹窗。
@@ -6139,6 +6323,8 @@ function ReviewScreen({
         挂载点必须在本组件内，以便拿到当前句的 id 去收藏。
       */}
       <WordDetailCard sentenceId={sentence?.id} words={sentence?.words} />
+
+
 
       {(freeTime || trialAvailable) && (
         <div
