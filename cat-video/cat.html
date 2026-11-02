@@ -1,0 +1,976 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>奶牛猫 · 60s 透明背景动画</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: #12111a;
+    font: 13px/1.5 -apple-system, "PingFang SC", "Helvetica Neue", Arial, sans-serif;
+    color: #d9d5e6;
+    display: grid; place-items: center; overflow: hidden;
+  }
+  .wrap {
+    position: relative; width: min(96vw, 1280px); aspect-ratio: 16 / 9;
+    border-radius: 14px; overflow: hidden;
+    box-shadow: 0 30px 80px rgba(0,0,0,.55);
+    background-color: #1b1a24;
+    background-image:
+      linear-gradient(45deg, #2a2836 25%, transparent 25%, transparent 75%, #2a2836 75%),
+      linear-gradient(45deg, #2a2836 25%, transparent 25%, transparent 75%, #2a2836 75%);
+    background-size: 32px 32px; background-position: 0 0, 16px 16px;
+  }
+  .wrap.on-light { background-color: #f2ece1; }
+  .wrap.on-light {
+    background-image:
+      linear-gradient(45deg, #e2d9c9 25%, transparent 25%, transparent 75%, #e2d9c9 75%),
+      linear-gradient(45deg, #e2d9c9 25%, transparent 25%, transparent 75%, #e2d9c9 75%);
+  }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .ui {
+    position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 18px 16px;
+    display: flex; align-items: center; gap: 14px;
+    background: linear-gradient(to top, rgba(8,7,12,.82), rgba(8,7,12,0));
+    transition: opacity .25s;
+  }
+  .ui.hide { opacity: 0; pointer-events: none; }
+  button {
+    all: unset; cursor: pointer; width: 34px; height: 34px; border-radius: 50%;
+    display: grid; place-items: center; background: rgba(255,255,255,.14);
+    color: #fff; font-size: 13px; flex: none;
+  }
+  button:hover { background: rgba(255,255,255,.24); }
+  button.ghost { width: auto; height: 28px; border-radius: 14px; padding: 0 12px; font-size: 12px; }
+  .bar { position: relative; flex: 1; height: 6px; border-radius: 3px; background: rgba(255,255,255,.18); cursor: pointer; }
+  .bar .fill { position: absolute; inset: 0 auto 0 0; width: 0%; border-radius: 3px; background: #ffcf7a; }
+  .time { font-variant-numeric: tabular-nums; opacity: .8; min-width: 78px; text-align: right; }
+  .tag {
+    position: absolute; top: 12px; left: 14px; font-size: 11px; letter-spacing: .08em;
+    text-transform: uppercase; opacity: .5;
+  }
+</style>
+</head>
+<body>
+<div class="wrap" id="wrap">
+  <canvas id="stage" width="1280" height="720"></canvas>
+  <div class="tag">tuxedo cat · alpha · 60s</div>
+  <div class="ui" id="ui">
+    <button id="play" title="播放 / 暂停">❚❚</button>
+    <div class="bar" id="bar"><div class="fill" id="fill"></div></div>
+    <div class="time" id="time">0.00 / 60.00</div>
+    <button class="ghost" id="bg">浅背景</button>
+  </div>
+</div>
+
+<script>
+/* ============================================================================
+   奶牛猫 · 60 秒动画（透明背景，1280×720）
+     0 – 30s   卧着打呼噜（呼吸 / Zzz / 尾巴时不时抽一下赶蝴蝶）
+     30 – 37s  醒来 → 伸懒腰（前爪前伸、抬臀、打哈欠）
+     37 – 60s  端坐，东张西望（眨眼、耳朵转动、蝴蝶凑到鼻尖）
+   渲染是纯函数 render(t)，t∈[0,60]；页面里用 rAF 播放，导出时逐帧调用。
+   ========================================================================== */
+
+const W = 1280, H = 720;
+const YSHIFT = -60;            // 整体上移，让主体在画面里居中
+const cv = document.getElementById("stage");
+const ctx = cv.getContext("2d");
+
+/* ---------- 数学 ---------- */
+const TAU = Math.PI * 2;
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const lerp = (a, b, t) => a + (b - a) * t;
+const mix = lerp;
+const smooth = (t) => t * t * (3 - 2 * t);
+const sstep = (e0, e1, x) => smooth(clamp((x - e0) / (e1 - e0), 0, 1));
+const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+
+/* ---------- 曲线 ---------- */
+function splinePath(pts, closed = false) {
+  const p = new Path2D(), n = pts.length;
+  const g = (i) => (closed ? pts[(i + n) % n] : pts[clamp(i, 0, n - 1)]);
+  p.moveTo(g(0)[0], g(0)[1]);
+  const segs = closed ? n : n - 1;
+  for (let i = 0; i < segs; i++) {
+    const p0 = g(i - 1), p1 = g(i), p2 = g(i + 1), p3 = g(i + 2);
+    p.bezierCurveTo(
+      p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6,
+      p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6,
+      p2[0], p2[1]
+    );
+  }
+  if (closed) p.closePath();
+  return p;
+}
+
+// 管状身体：一条脊线 + 若干处粗细，生成圆润的闭合轮廓（两端半圆封口）
+function tubePath(spine, widths) {
+  const ss = sampleSpline(spine, 18), n = ss.length;
+  const wOf = (i) => {
+    const t = i / (n - 1), k = t * (widths.length - 1);
+    const a = Math.floor(k), b = Math.min(widths.length - 1, a + 1);
+    return lerp(widths[a], widths[b], k - a) / 2;
+  };
+  const tanAt = (i) => {
+    const a = ss[Math.max(0, i - 1)], b = ss[Math.min(n - 1, i + 1)];
+    let dx = b[0] - a[0], dy = b[1] - a[1];
+    const l = Math.hypot(dx, dy) || 1;
+    return [dx / l, dy / l];
+  };
+  const nrmAt = (i) => { const t = tanAt(i); return [-t[1], t[0]]; };
+
+  const L = [], R = [];
+  for (let i = 0; i < n; i++) {
+    const t = tanAt(i), w = wOf(i), nm = [-t[1], t[0]];
+    L.push([ss[i][0] + nm[0] * w, ss[i][1] + nm[1] * w]);
+    R.push([ss[i][0] - nm[0] * w, ss[i][1] - nm[1] * w]);
+  }
+  // 半圆封口：从 L 一侧绕过端点再回到 R 一侧
+  const cap = (c, t, nm, w, K = 10) =>
+    Array.from({ length: K + 1 }, (_, k) => {
+      const a = (Math.PI * k) / K;
+      return [
+        c[0] + (nm[0] * Math.cos(a) + t[0] * Math.sin(a)) * w,
+        c[1] + (nm[1] * Math.cos(a) + t[1] * Math.sin(a)) * w,
+      ];
+    });
+
+  const tEnd = tanAt(n - 1), tStart = tanAt(0);
+  const pts = [
+    ...L,
+    ...cap(ss[n - 1], tEnd, nrmAt(n - 1), wOf(n - 1)),
+    ...R.slice().reverse(),
+    ...cap(ss[0], [-tStart[0], -tStart[1]], nrmAt(0), wOf(0)).reverse(),
+  ];
+  const path = new Path2D();
+  path.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i++) path.lineTo(pts[i][0], pts[i][1]);
+  path.closePath();
+  return path;
+}
+
+function sampleSpline(pts, steps = 14) {
+  const out = [], n = pts.length;
+  const g = (i) => pts[clamp(i, 0, n - 1)];
+  for (let i = 0; i < n - 1; i++) {
+    const p0 = g(i - 1), p1 = g(i), p2 = g(i + 1), p3 = g(i + 2);
+    const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6];
+    const c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
+    for (let k = 0; k < steps; k++) {
+      const t = k / steps, u = 1 - t;
+      out.push([
+        u * u * u * p1[0] + 3 * u * u * t * c1[0] + 3 * u * t * t * c2[0] + t * t * t * p2[0],
+        u * u * u * p1[1] + 3 * u * u * t * c1[1] + 3 * u * t * t * c2[1] + t * t * t * p2[1],
+      ]);
+    }
+  }
+  out.push(pts[n - 1].slice());
+  return out;
+}
+
+// 按采样点画变宽描边（两端圆头）
+function taperSamples(s, w0, w1, color) {
+  if (s.length < 2) return;
+  const L = [], R = [];
+  for (let i = 0; i < s.length; i++) {
+    const a = s[Math.max(0, i - 1)], b = s[Math.min(s.length - 1, i + 1)];
+    let dx = b[0] - a[0], dy = b[1] - a[1];
+    const len = Math.hypot(dx, dy) || 1;
+    dx /= len; dy /= len;
+    const w = lerp(w0, w1, i / (s.length - 1)) / 2;
+    L.push([s[i][0] - dy * w, s[i][1] + dx * w]);
+    R.push([s[i][0] + dy * w, s[i][1] - dx * w]);
+  }
+  ctx.beginPath();
+  ctx.moveTo(L[0][0], L[0][1]);
+  for (let i = 1; i < L.length; i++) ctx.lineTo(L[i][0], L[i][1]);
+  for (let i = R.length - 1; i >= 0; i--) ctx.lineTo(R[i][0], R[i][1]);
+  ctx.closePath();
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.beginPath(); ctx.arc(s[0][0], s[0][1], w0 / 2, 0, TAU); ctx.fill();
+  ctx.beginPath(); ctx.arc(s[s.length - 1][0], s[s.length - 1][1], w1 / 2, 0, TAU); ctx.fill();
+}
+
+/* ---------- 关键姿势 ---------- */
+/* 面朝右的侧 3/4 视角，地面 y≈600，字段名统一以便插值。 */
+const POSE = {
+  lying: {
+    spine: [[450, 522], [556, 504], [656, 506], [748, 520]],
+    w: [152, 154, 144, 126],
+    bib: [[744, 514], [800, 544], [806, 582], [762, 592], [730, 564], [724, 522]],
+    patch: [[556, 552], [620, 528], [700, 534], [722, 562], [706, 584], [640, 594], [576, 584]],
+    head: { x: 776, y: 462, r: 82, rot: 0.02 },
+    frontNear: [[748, 536], [796, 570], [838, 588]],
+    frontFar: [[734, 528], [780, 560], [820, 580]],
+    hindNear: [[504, 536], [458, 574], [526, 590]],
+    hindFar: [[484, 530], [440, 568], [498, 586]],
+    tail: [[452, 516], [406, 556], [418, 594], [498, 600], [596, 596]],
+    shadow: { cx: 600, cy: 592, rx: 290, ry: 34 },
+  },
+  stretch: {
+    spine: [[480, 440], [592, 464], [692, 506], [754, 546]],
+    w: [150, 142, 126, 110],
+    bib: [[748, 546], [784, 570], [772, 594], [726, 596], [714, 566], [728, 542]],
+    patch: [[610, 528], [686, 546], [728, 566], [714, 592], [644, 594], [598, 560]],
+    head: { x: 818, y: 522, r: 78, rot: 0.12 },
+    frontNear: [[746, 552], [800, 578], [866, 594]],
+    frontFar: [[734, 546], [786, 570], [840, 586]],
+    hindNear: [[498, 462], [494, 530], [518, 594]],
+    hindFar: [[474, 458], [470, 524], [494, 588]],
+    tail: [[458, 430], [414, 372], [400, 306], [426, 266], [468, 256]],
+    shadow: { cx: 620, cy: 592, rx: 296, ry: 34 },
+  },
+  rise: {
+    spine: [[500, 500], [590, 486], [668, 478], [720, 486]],
+    w: [140, 142, 128, 112],
+    bib: [[700, 466], [738, 498], [732, 536], [692, 540], [676, 506], [686, 472]],
+    patch: [[576, 518], [646, 512], [706, 520], [710, 552], [646, 560], [580, 550]],
+    head: { x: 772, y: 424, r: 78, rot: 0.02 },
+    frontNear: [[726, 494], [734, 540], [740, 584]],
+    frontFar: [[700, 490], [708, 534], [714, 580]],
+    hindNear: [[524, 520], [512, 570], [568, 586]],
+    hindFar: [[502, 516], [490, 564], [544, 580]],
+    tail: [[492, 530], [440, 566], [478, 594], [556, 596], [612, 590]],
+    shadow: { cx: 600, cy: 588, rx: 250, ry: 30 },
+  },
+  sit: {
+    spine: [[512, 524], [514, 462], [542, 418], [604, 404]],
+    w: [146, 148, 130, 108],
+    bib: [[624, 404], [660, 448], [654, 518], [612, 522], [598, 462], [606, 408]],
+    patch: [[586, 486], [624, 506], [628, 552], [594, 556], [578, 520]],
+    head: { x: 676, y: 350, r: 78, rot: -0.02 },
+    frontNear: [[640, 466], [648, 540], [652, 594]],
+    frontFar: [[608, 462], [614, 534], [618, 590]],
+    hindNear: [[522, 532], [506, 586], [572, 596]],
+    hindFar: [[500, 528], [486, 580], [546, 590]],
+    tail: [[486, 548], [434, 588], [472, 612], [558, 614], [618, 608]],
+    shadow: { cx: 552, cy: 594, rx: 224, ry: 30 },
+  },
+};
+
+function blendPose(a, b, t) {
+  const out = {};
+  for (const k in a) {
+    const va = a[k], vb = b[k];
+    if (Array.isArray(va)) {
+      const n = Math.max(va.length, vb.length);
+      const isPts = Array.isArray(va[0]);
+      out[k] = Array.from({ length: n }, (_, i) => {
+        const pa = va[Math.min(i, va.length - 1)], pb = vb[Math.min(i, vb.length - 1)];
+        return isPts ? [mix(pa[0], pb[0], t), mix(pa[1], pb[1], t)] : mix(pa, pb, t);
+      });
+    } else if (va && typeof va === "object") out[k] = blendPose(va, vb, t);
+    else out[k] = mix(va, vb, t);
+  }
+  return out;
+}
+
+/* ---------- 时间轴 ---------- */
+function timeline(t) {
+  const toStretch = sstep(30.9, 33.1, t);
+  const toRise = sstep(34.4, 35.6, t);
+  const toSit = sstep(35.9, 37.7, t);
+  let pose = blendPose(POSE.lying, POSE.stretch, toStretch);
+  pose = blendPose(pose, POSE.rise, toRise);
+  pose = blendPose(pose, POSE.sit, toSit);
+
+  const asleep = 1 - sstep(30.4, 31.3, t);
+
+  // 呼吸（4.2s 一次）
+  const breath = Math.sin((t / 4.2) * TAU - 0.6);
+  const breathAmt = asleep * 1 + (1 - asleep) * 0.4;
+
+  // 伸懒腰时打哈欠
+  const yawn = sstep(31.4, 32.5, t) * (1 - sstep(33.3, 34.2, t));
+
+  // 尾巴：慢摆 + 抽打
+  const swats = [7.4, 15.6, 23.2];
+  let swat = 0, swatPhase = 0;
+  for (const s0 of swats) {
+    const d = t - s0;
+    if (d < 0 || d > 1.1) continue;
+    const k = d < 0.16 ? smooth(d / 0.16) : 1 - easeInOut(clamp((d - 0.16) / 0.9, 0, 1));
+    swat = Math.max(swat, k);
+    swatPhase = d;
+  }
+  const tailIdle = Math.sin(t * 1.15) * 0.55 + Math.sin(t * 0.61 + 1.2) * 0.45;
+  const tailWag = tailIdle * lerp(1, 0.4, toSit) + swat * 1.2;
+
+  const tap = (s) => {
+    const d = t - s;
+    if (d < 0 || d > 0.5) return 0;
+    return Math.sin((d / 0.5) * Math.PI) * (d < 0.12 ? 1 : 0.45);
+  };
+  const tipTap = toSit * (tap(46.2) * 0.6 + tap(52.4) * 0.8 + tap(57.6) * 0.6);
+
+  // 耳朵
+  const twitch = (s, amp = 1) => {
+    const d = t - s;
+    if (d < 0 || d > 0.42) return 0;
+    return Math.sin((d / 0.42) * TAU * 1.6) * Math.exp(-d * 5) * amp;
+  };
+  const ear =
+    twitch(4.6, 0.8) + twitch(11.9, 0.7) + twitch(18.4, 0.9) +
+    twitch(26.3, 0.6) + twitch(43.2, 0.9) + twitch(51.2, 0.8) + twitch(57.2, 0.7);
+
+  // 眨眼
+  const blinks = [32.2, 39.6, 47.0, 49.9, 55.6, 59.0];
+  let blink = 1;
+  for (const b0 of blinks) {
+    const d = t - b0;
+    if (d < 0 || d > 0.3) continue;
+    blink = Math.min(blink, 1 - Math.sin((d / 0.3) * Math.PI) * 0.95);
+  }
+
+  const eyeOpen = clamp(sstep(30.5, 31.7, t) * (1 - yawn * 0.8), 0, 1) * blink;
+  const eyesShut = asleep > 0.5 ? 1 : 0;
+
+  // 东张西望
+  let look = 0, tilt = 0, gazeY = 0;
+  const seq = [
+    [38.4, 42.2, -1.0, -0.02],
+    [42.6, 45.9, 1.0, 0.05],
+    [46.3, 48.9, 0.5, -0.24],
+    [50.4, 53.4, -0.8, 0.0],
+    [57.0, 59.6, 0.85, -0.12],
+  ];
+  for (const [a, b, lk, tl] of seq) {
+    if (t < a || t > b) continue;
+    const w = Math.min(sstep(a, a + 0.55, t), 1 - sstep(b - 0.5, b, t));
+    look = mix(look, lk, w);
+    tilt = mix(tilt, tl, w);
+  }
+  const noseFocus = sstep(53.6, 54.4, t) * (1 - sstep(56.4, 57.0, t));
+  if (noseFocus > 0.001) {
+    look = mix(look, 0.1, noseFocus);
+    tilt = mix(tilt, 0.08, noseFocus);
+    gazeY = -0.2 * noseFocus;
+  }
+  look *= toSit;
+  tilt *= toSit;
+  gazeY *= toSit;
+
+  const bob = Math.sin((t / 4.2) * TAU) * 1.5 * breathAmt;
+
+  return {
+    pose, breath, breathAmt, yawn, asleep, eyeOpen, eyesShut,
+    tailWag, tipTap, swat, swatPhase, ear, look, tilt, gazeY, bob, toSit,
+  };
+}
+
+/* ---------- 蝴蝶 ---------- */
+const BFS = [
+  { c: [646, 546], ax: 24, ay: 14, fx: 0.31, fy: 0.47, ph: 0.0, hue: "coral", startleAt: [7.5, 15.7, 23.3] },
+  { c: [368, 356], ax: 62, ay: 36, fx: 0.23, fy: 0.37, ph: 1.7, hue: "sky" },
+  { c: [716, 452], ax: 34, ay: 20, fx: 0.29, fy: 0.43, ph: 3.1, hue: "gold", approachAt: [53.8, 56.6] },
+];
+
+function bfPos(t, b) {
+  let x = b.c[0] + Math.sin(t * b.fx + b.ph) * b.ax + Math.sin(t * 0.63 + b.ph * 2) * b.ax * 0.35;
+  let y = b.c[1] + Math.cos(t * b.fy + b.ph) * b.ay + Math.sin(t * 0.91 + b.ph) * b.ay * 0.3;
+  if (b.startleAt) {
+    let k = 0;
+    for (const s0 of b.startleAt) {
+      const d = t - s0;
+      if (d < 0 || d > 3.2) continue;
+      k = Math.max(k, Math.exp(-d * 1.15) * (1 - Math.exp(-d * 14)));
+    }
+    x += k * 135; y -= k * 125;
+  }
+  if (b.approachAt) {
+    const [a0, a1] = b.approachAt;
+    const w = sstep(a0, a0 + 0.9, t) * (1 - sstep(a1, a1 + 0.7, t));
+    x = mix(x, 706 + Math.sin(t * 3.1) * 7, w);
+    y = mix(y, 408 + Math.cos(t * 2.7) * 6, w);
+  }
+  return { x, y };
+}
+
+const BF_COLORS = {
+  coral: ["#ff9d7a", "#ffcaa8", "#c8563c"],
+  sky: ["#9ec6f5", "#d3e6ff", "#4b6fa8"],
+  gold: ["#ffd98a", "#fff0c2", "#b98428"],
+};
+
+function drawButterfly(x, y, scale, t, hue, alpha = 1) {
+  const [c1, c2, c3] = BF_COLORS[hue];
+  const flap = Math.sin(t * 19 + x * 0.05);
+  const sx = 0.5 + Math.abs(flap) * 0.5;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.globalAlpha = alpha;
+  // 飞行时翅膀投下的淡影
+  ctx.fillStyle = "rgba(90,70,80,.07)";
+  ctx.beginPath(); ctx.ellipse(6, 26, scale * 1.1, scale * 0.5, 0, 0, TAU); ctx.fill();
+  ctx.scale(sx * scale, scale);
+  for (const s of [-1, 1]) {
+    ctx.save(); ctx.scale(s, 1);
+    const g = ctx.createLinearGradient(0, -1, 1, 1);
+    g.addColorStop(0, c2); g.addColorStop(0.5, c1); g.addColorStop(1, c3);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(0, -0.12);
+    ctx.bezierCurveTo(0.55, -1.35, 1.65, -1.05, 1.45, -0.22);
+    ctx.bezierCurveTo(1.32, 0.3, 0.55, 0.26, 0, 0.04);
+    ctx.closePath(); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(0, 0.14);
+    ctx.bezierCurveTo(0.6, 0.16, 1.12, 0.5, 0.9, 1.02);
+    ctx.bezierCurveTo(0.62, 1.34, 0.16, 0.8, 0, 0.38);
+    ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+  ctx.fillStyle = "#3d3240";
+  ctx.beginPath(); ctx.ellipse(0, 0.16, 0.11, 0.64, 0, 0, TAU); ctx.fill();
+  ctx.beginPath(); ctx.arc(0, -0.52, 0.15, 0, TAU); ctx.fill();
+  ctx.strokeStyle = "#3d3240"; ctx.lineWidth = 0.085; ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(0, -0.6); ctx.quadraticCurveTo(-0.42, -1.08, -0.76, -1.2);
+  ctx.moveTo(0, -0.6); ctx.quadraticCurveTo(0.42, -1.08, 0.76, -1.2);
+  ctx.stroke();
+  ctx.restore();
+  ctx.globalAlpha = 1;
+}
+
+/* ---------- 配色 ---------- */
+const INK = "#2b2a37";        // 黑色部分（比纯黑亮一点，深色背景上也能看出轮廓）
+const INK_FAR = "#1d1c28";    // 远侧肢体
+const INK_TOP = "#3b3a4a";
+const WHITE = "#f8f4ec";
+const WHITE_SHADE = "#e3dac9";
+const PINK = "#e59aa4";
+const PINK_DEEP = "#c26f7c";
+
+/* ---------- 绘制：影子 ---------- */
+function drawShadow(s, squash) {
+  const g = ctx.createRadialGradient(s.cx, s.cy, 0, s.cx, s.cy, s.rx);
+  g.addColorStop(0, "rgba(46,34,40,0.22)");
+  g.addColorStop(0.5, "rgba(46,34,40,0.10)");
+  g.addColorStop(1, "rgba(46,34,40,0)");
+  ctx.save();
+  ctx.translate(s.cx, s.cy);
+  ctx.scale(1, (s.ry / s.rx) * (1 + squash * 0.05));
+  ctx.translate(-s.cx, -s.cy);
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(s.cx, s.cy, s.rx, 0, TAU); ctx.fill();
+  ctx.restore();
+}
+
+/* ---------- 绘制：腿（带白袜子） ---------- */
+function drawLeg(pts, w0, w1, color, sock, sockFrom = 0.55, cast = 0, thigh = 0) {
+  const s = sampleSpline(pts, 12);
+  if (cast) {
+    taperSamples(s, w0 + cast, w1 + cast, "rgba(20,16,26,.20)");
+  }
+  // 大腿团块：后腿从身体里"长出来"的那个圆
+  if (thigh) {
+    const a = pts[0], b = pts[1];
+    const ang = Math.atan2(b[1] - a[1], b[0] - a[0]) + Math.PI / 2;
+    ctx.save();
+    ctx.translate(a[0], a[1]);
+    ctx.rotate(ang);
+    ctx.fillStyle = color === INK ? "#252432" : "#191823";
+    ctx.beginPath(); ctx.ellipse(0, 0, w0 * 0.8, thigh, 0, 0, TAU); ctx.fill();
+    ctx.restore();
+  }
+  const k = Math.max(1, Math.round((s.length - 1) * sockFrom));
+  const wk = lerp(w0, w1, k / (s.length - 1));
+  if (sock) {
+    taperSamples(s.slice(0, k + 1), w0, wk, color);
+    taperSamples(s.slice(k), wk, w1, sock);
+    // 袜口的小毛边
+    const q = s[k];
+    ctx.fillStyle = sock;
+    ctx.beginPath(); ctx.arc(q[0], q[1], wk * 0.52, 0, TAU); ctx.fill();
+  } else {
+    taperSamples(s, w0, w1, color);
+  }
+  // 爪
+  const end = pts[pts.length - 1], prev = pts[pts.length - 2];
+  const ang = Math.atan2(end[1] - prev[1], end[0] - prev[0]);
+  ctx.save();
+  ctx.translate(end[0], end[1]);
+  ctx.rotate(ang);
+  ctx.fillStyle = sock || color;
+  ctx.beginPath(); ctx.ellipse(w1 * 0.22, 0, w1 * 0.72, w1 * 0.42, 0, 0, TAU); ctx.fill();
+  ctx.restore();
+}
+
+/* ---------- 绘制：身体 ---------- */
+function drawBody(p, m) {
+  const br = m.breath * m.breathAmt;
+
+  // 远侧两条腿
+  drawLeg(p.hindFar, 46, 28, INK_FAR, WHITE_SHADE, 0.9, 0, 52);
+  drawLeg(p.frontFar, 34, 26, INK_FAR, WHITE_SHADE, 0.68);
+
+  // 呼吸：脊线整体微微起伏
+  const spine = p.spine.map((q, i) => [q[0], q[1] - br * (i === 0 ? 1.2 : 2.4)]);
+  const bodyP = tubePath(spine, p.w);
+
+  // 轮廓厚度（深色底）
+  ctx.save();
+  ctx.translate(0, 3.5);
+  ctx.fillStyle = INK_FAR;
+  ctx.fill(bodyP);
+  ctx.restore();
+
+  // 主体
+  const top = Math.min(...p.spine.map((q) => q[1])) - p.w[0] / 2;
+  const bot = Math.max(...p.spine.map((q) => q[1])) + p.w[0] / 2;
+  const g = ctx.createLinearGradient(0, top, 0, bot);
+  g.addColorStop(0, INK_TOP);
+  g.addColorStop(0.4, INK);
+  g.addColorStop(1, "#232230");
+  ctx.fillStyle = g;
+  ctx.fill(bodyP);
+
+  ctx.save();
+  ctx.clip(bodyP);
+
+  // 背脊高光
+  ctx.strokeStyle = "rgba(255,255,255,.10)";
+  ctx.lineWidth = 13; ctx.lineCap = "round";
+  ctx.stroke(splinePath([spine[0], spine[1], spine[2], spine[3]]));
+
+  // 侧腹白斑（奶牛猫的白肚皮）
+  if (p.patch) {
+    const pt = p.patch.map((q) => [q[0], q[1] - br * 0.9]);
+    ctx.fillStyle = WHITE;
+    ctx.fill(splinePath(pt, true));
+    ctx.save();
+    ctx.clip(splinePath(pt, true));
+    ctx.fillStyle = "rgba(196,180,162,.22)";
+    ctx.beginPath(); ctx.ellipse(pt[0][0], pt[0][1] + 52, 130, 16, 0, 0, TAU); ctx.fill();
+    ctx.restore();
+  }
+
+  // 白胸
+  const bib = p.bib.map((q) => [q[0], q[1] - br * 1.1]);
+  ctx.fillStyle = WHITE;
+  ctx.fill(splinePath(bib, true));
+  ctx.save();
+  ctx.clip(splinePath(bib, true));
+  ctx.fillStyle = "rgba(196,180,162,.28)";
+  ctx.beginPath(); ctx.ellipse(bib[0][0], bib[3][1] - 4, 90, 16, 0, 0, TAU); ctx.fill();
+  ctx.restore();
+
+  ctx.restore();
+
+  // 脖子：填掉身体与头之间的空隙，避免"头悬空"
+  const h = p.head, last = spine[3];
+  const nk = [(last[0] + h.x) / 2 + 2, (last[1] + h.y) / 2 - 8];
+  ctx.fillStyle = INK;
+  ctx.beginPath();
+  ctx.ellipse(nk[0], nk[1], h.r * 0.95, h.r * 0.82, -0.12, 0, TAU);
+  ctx.fill();
+}
+
+/* ---------- 绘制：尾巴 ---------- */
+function drawTail(p, m) {
+  const n = p.tail.length;
+  let pts = p.tail.map((q, i) => {
+    const w = i / (n - 1);
+    return [q[0], q[1] - m.tailWag * 30 * w * w + m.tipTap * 30 * w * w];
+  });
+  const s = m.swat;
+  if (s > 0.001) {
+    pts = pts.map((q, i) => {
+      const w = (i - 1) / (n - 2);
+      if (i < 2) return q;
+      return [q[0] - 14 * s * w, q[1] - 90 * s * w * w];
+    });
+  }
+  // 地面软影
+  taperSamples(sampleSpline(pts.map((q) => [q[0], q[1] + 7]), 12), 20, 11, "rgba(46,34,40,.13)");
+  const tailS = sampleSpline(pts, 12);
+  taperSamples(tailS, 23, 13, "rgba(22,19,30,.28)");
+  taperSamples(tailS, 21, 11, INK);
+
+  const end = pts[n - 1], prev = pts[n - 2];
+  const ang = Math.atan2(end[1] - prev[1], end[0] - prev[0]);
+  ctx.save();
+  ctx.translate(end[0], end[1]);
+  ctx.rotate(ang);
+  ctx.fillStyle = WHITE;
+  ctx.beginPath(); ctx.ellipse(-5, 0, 13, 6.4, 0, 0, TAU); ctx.fill();
+  ctx.restore();
+}
+
+/* ---------- 绘制：头 ---------- */
+function drawEar(bx, by, rot, size, color, inner) {
+  ctx.save();
+  ctx.translate(bx, by);
+  ctx.rotate(rot);
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(-size * 0.46, size * 0.18);
+  ctx.quadraticCurveTo(-size * 0.30, -size * 0.62, -size * 0.05, -size * 0.88);
+  ctx.quadraticCurveTo(size * 0.23, -size * 0.50, size * 0.44, size * 0.16);
+  ctx.quadraticCurveTo(0, size * 0.36, -size * 0.46, size * 0.18);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = inner;
+  ctx.beginPath();
+  ctx.moveTo(-size * 0.25, size * 0.06);
+  ctx.quadraticCurveTo(-size * 0.15, -size * 0.42, -size * 0.03, -size * 0.62);
+  ctx.quadraticCurveTo(size * 0.14, -size * 0.36, size * 0.25, size * 0.04);
+  ctx.quadraticCurveTo(0, size * 0.2, -size * 0.25, size * 0.06);
+  ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+
+function drawEye(x, y, r, m, far) {
+  ctx.save();
+  ctx.translate(x, y);
+
+  if (m.eyesShut > 0.5) {
+    ctx.strokeStyle = "#111019";
+    ctx.lineWidth = 5; ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.95, r * 0.2);
+    ctx.quadraticCurveTo(0, -r * 0.9, r * 0.95, r * 0.2);
+    ctx.stroke();
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.95, r * 0.2); ctx.lineTo(-r * 1.2, r * 0.05);
+    ctx.moveTo(r * 0.95, r * 0.2); ctx.lineTo(r * 1.2, r * 0.05);
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
+
+  const open = m.eyeOpen;
+  if (open < 0.26) {
+    ctx.strokeStyle = "#111019";
+    ctx.lineWidth = 4.6; ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.9, 0);
+    ctx.quadraticCurveTo(0, r * 0.7, r * 0.9, 0);
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
+
+  // 眼线
+  ctx.fillStyle = "#100f18";
+  ctx.beginPath();
+  ctx.ellipse(0, 0, r * 1.14, r * (1.16 * open), 0, 0, TAU);
+  ctx.fill();
+  // 虹膜
+  const ig = ctx.createLinearGradient(0, -r, 0, r);
+  ig.addColorStop(0, far ? "#e0b652" : "#f8d268");
+  ig.addColorStop(0.6, far ? "#cf9130" : "#e8a83a");
+  ig.addColorStop(1, "#a96e18");
+  ctx.fillStyle = ig;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, r * 0.95, r * (1.0 * open), 0, 0, TAU);
+  ctx.fill();
+  // 瞳孔
+  const px = clamp(m.look, -1, 1) * r * 0.28;
+  const py = clamp(m.gazeY ?? 0, -1, 1) * r * 0.28;
+  ctx.fillStyle = "#0e0d15";
+  ctx.beginPath();
+  ctx.ellipse(px, py, r * 0.4, r * clamp(0.9 * open, 0.18, 1), 0, 0, TAU);
+  ctx.fill();
+  // 高光
+  if (open > 0.45) {
+  ctx.fillStyle = "rgba(255,255,255,.95)";
+  ctx.beginPath(); ctx.arc(px - r * 0.2, py - r * 0.32, r * 0.19, 0, TAU); ctx.fill();
+  ctx.fillStyle = "rgba(255,255,255,.5)";
+  ctx.beginPath(); ctx.arc(px + r * 0.26, py + r * 0.26, r * 0.1, 0, TAU); ctx.fill();
+  }
+
+  // 眨眼：上眼皮压下来
+  if (open < 0.99) {
+    ctx.fillStyle = far ? INK_FAR : INK;
+    ctx.beginPath();
+    ctx.ellipse(0, -r * (1.06 + (1 - open) * 1.7), r * 1.3, r * 2.0, 0, 0, TAU);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawHead(p, m) {
+  const h = p.head, r = h.r;
+  const rot = h.rot + m.tilt * 0.85 - m.yawn * 0.26;
+  ctx.save();
+  ctx.translate(h.x + m.look * 5, h.y + m.bob);
+  ctx.rotate(rot);
+
+  // 耳朵
+  drawEar(-r * 0.46, -r * 0.54, -0.42 + m.ear * 0.26, r * 0.86, INK_FAR, "#8a5560");
+  drawEar(r * 0.22, -r * 0.60, 0.20 + m.ear * 0.42, r * 0.96, INK, PINK);
+
+  // 头（含两颊绒毛）
+  ctx.fillStyle = INK;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, r * 0.97, r * 0.90, 0, 0, TAU);
+  ctx.fill();
+  ctx.beginPath(); ctx.arc(-r * 0.5, r * 0.3, r * 0.42, 0, TAU); ctx.fill();
+  ctx.beginPath(); ctx.arc(r * 0.44, r * 0.3, r * 0.40, 0, TAU); ctx.fill();
+  // 头顶微光
+  ctx.strokeStyle = "rgba(255,255,255,.07)";
+  ctx.lineWidth = 9;
+  ctx.beginPath(); ctx.arc(0, 0, r * 0.92, -2.5, -0.9); ctx.stroke();
+
+  // 下巴到喉咙的白
+  ctx.fillStyle = WHITE;
+  ctx.beginPath(); ctx.ellipse(r * 0.1, r * 0.66, r * 0.6, r * 0.28, 0.05, 0, TAU); ctx.fill();
+
+  // 五官整体随视线偏移
+  ctx.save();
+  ctx.translate(m.look * r * 0.12, 0);
+
+  // 白口鼻
+  ctx.fillStyle = WHITE;
+  ctx.beginPath(); ctx.ellipse(r * 0.32, r * 0.33, r * 0.38, r * 0.24, -0.05, 0, TAU); ctx.fill();
+
+  // 眼睛
+  const eyeR = r * 0.2;
+  drawEye(-r * 0.06, -r * 0.12, eyeR * 0.95, m, true);
+  drawEye(r * 0.38, -r * 0.1, eyeR, m, false);
+
+  // 鼻子
+  ctx.fillStyle = PINK_DEEP;
+  ctx.beginPath();
+  ctx.moveTo(r * 0.34, r * 0.16);
+  ctx.lineTo(r * 0.5, r * 0.16);
+  ctx.quadraticCurveTo(r * 0.42, r * 0.31, r * 0.34, r * 0.16);
+  ctx.closePath(); ctx.fill();
+
+  // 嘴 / 哈欠
+  const mo = clamp(m.yawn, 0, 1);
+  if (mo > 0.03) {
+    const cy = r * 0.42 + mo * r * 0.1;
+    ctx.fillStyle = "#5a2230";
+    ctx.beginPath();
+    ctx.ellipse(r * 0.40, cy, r * 0.24, r * 0.09 + mo * r * 0.26, 0.02, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = "#d5798a";
+    ctx.beginPath();
+    ctx.ellipse(r * 0.40, cy + r * 0.04 + mo * r * 0.15, r * 0.14, 0.03 * r + mo * r * 0.09, 0.02, 0, TAU);
+    ctx.fill();
+    // 小尖牙
+    ctx.fillStyle = "#fffdf8";
+    ctx.beginPath();
+    ctx.moveTo(r * 0.28, cy - r * 0.06);
+    ctx.lineTo(r * 0.33, cy + r * 0.05);
+    ctx.lineTo(r * 0.38, cy - r * 0.07);
+    ctx.closePath(); ctx.fill();
+  } else {
+    ctx.strokeStyle = "#15141c";
+    ctx.lineWidth = 2.2; ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(r * 0.42, r * 0.29);
+    ctx.quadraticCurveTo(r * 0.34, r * 0.40, r * 0.25, r * 0.34);
+    ctx.moveTo(r * 0.42, r * 0.29);
+    ctx.quadraticCurveTo(r * 0.50, r * 0.40, r * 0.57, r * 0.33);
+    ctx.stroke();
+  }
+
+  // 胡须
+  ctx.strokeStyle = "rgba(255,255,255,.9)";
+  ctx.lineWidth = 1.8; ctx.lineCap = "round";
+  const tw = m.swat * 0.05 * Math.sin(m.swatPhase * 18) + m.ear * 0.02;
+  for (let i = 0; i < 3; i++) {
+    for (const s of [-1, 1]) {
+      const L = r * (0.92 - i * 0.05);
+      const x0 = r * 0.40 + (s > 0 ? r * 0.04 : -r * 0.16);
+      const y0 = r * 0.30 + i * 4.5;
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.quadraticCurveTo(
+        x0 + s * L * 0.6, y0 - 8 + i * 5 + tw * 20,
+        x0 + s * L, y0 - 12 + i * 9 + tw * 40 + Math.sin(i + s) * 2
+      );
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+  ctx.restore();
+}
+
+/* ---------- Zzz 与呼噜 ---------- */
+function drawZzz(t, m, p) {
+  if (m.asleep < 0.12) return;
+  const h = p.head;
+  const bx = h.x + 54, by = h.y - h.r * 0.92;
+  for (let i = 0; i < 3; i++) {
+    const period = 3.6;
+    const ph = ((t + i * period * 0.42) % period) / period;
+    const a = m.asleep * (ph < 0.12 ? ph / 0.12 : 1 - (ph - 0.12) / 0.88);
+    const alpha = clamp(a, 0, 1) * 0.95;
+    if (alpha < 0.02) continue;
+    const x = bx + Math.sin(ph * 5.2 + i) * 20 + ph * 30;
+    const y = by - ph * 105 - i * 3;
+    const s = 0.7 + ph * 0.5;
+    const ch = i === 1 ? "Z" : "z";
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(Math.sin(ph * 3 + i * 1.7) * 0.12);
+    ctx.scale(s, s);
+    ctx.globalAlpha = alpha;
+    ctx.font = "700 33px 'Trebuchet MS', 'Helvetica Neue', Arial, sans-serif";
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.lineWidth = 7; ctx.strokeStyle = "rgba(40,34,50,.5)";
+    ctx.strokeText(ch, 0, 0);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillText(ch, 0, 0);
+    ctx.restore();
+  }
+  ctx.globalAlpha = 1;
+}
+
+// 睡着时鼻子边的小气流
+function drawSnorePuff(t, m, p) {
+  if (m.asleep < 0.3) return;
+  const h = p.head;
+  const ph = (t / 4.2) % 1;
+  const a = Math.max(0, Math.sin(ph * Math.PI)) * m.asleep * 0.45;
+  if (a < 0.03) return;
+  ctx.save();
+  ctx.translate(h.x + 46, h.y + 28);
+  ctx.strokeStyle = `rgba(255,255,255,${a})`;
+  ctx.lineWidth = 2.4; ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.quadraticCurveTo(10 + ph * 8, 4, 16 + ph * 16, 0);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/* ---------- 主渲染 ---------- */
+function render(t) {
+  t = clamp(t, 0, 60);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  ctx.translate(0, YSHIFT);
+
+  const m = timeline(t);
+  const p = m.pose;
+
+  // 远处的两只蝴蝶（会被猫身挡住）
+  for (let i = 1; i < BFS.length; i++) {
+    const pos = bfPos(t, BFS[i]);
+    drawButterfly(pos.x, pos.y, 21, t + i * 0.7, BFS[i].hue, 0.95);
+  }
+
+  drawShadow(p.shadow, m.breath * m.breathAmt);
+  drawBody(p, m);
+  drawTail(p, m);
+  drawLeg(p.hindNear, 50, 30, INK, WHITE, 0.88, 8, 56);
+  drawLeg(p.frontNear, 37, 28, INK, WHITE, 0.62, 10);
+  drawHead(p, m);
+  drawSnorePuff(t, m, p);
+  drawZzz(t, m, p);
+
+  // 尾巴边那只最后画
+  const pos0 = bfPos(t, BFS[0]);
+  drawButterfly(pos0.x, pos0.y, 22, t, BFS[0].hue, 1);
+}
+
+/* ---------- 播放控制 ---------- */
+const params = new URLSearchParams(location.search);
+const CLEAN = params.get("clean") === "1";
+const MODE = params.get("mode") || "play";
+const DURATION = 60;
+
+const uiEl = document.getElementById("ui");
+const playBtn = document.getElementById("play");
+const fillEl = document.getElementById("fill");
+const timeEl = document.getElementById("time");
+const barEl = document.getElementById("bar");
+const wrapEl = document.getElementById("wrap");
+
+let clock = 0, playing = true, last = performance.now();
+
+function tick(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  if (playing) {
+    clock += dt;
+    if (clock > DURATION) clock = 0;
+  }
+  render(clock);
+  fillEl.style.width = (clock / DURATION) * 100 + "%";
+  timeEl.textContent = clock.toFixed(2) + " / 60.00";
+  requestAnimationFrame(tick);
+}
+
+playBtn.addEventListener("click", () => {
+  playing = !playing;
+  playBtn.textContent = playing ? "❚❚" : "▶";
+});
+barEl.addEventListener("click", (e) => {
+  const r = barEl.getBoundingClientRect();
+  clock = clamp((e.clientX - r.left) / r.width, 0, 1) * DURATION;
+});
+let isLightBg = false;
+document.getElementById("bg").addEventListener("click", (e) => {
+  isLightBg = !isLightBg;
+  wrapEl.classList.toggle("on-light", isLightBg);
+  e.currentTarget.textContent = isLightBg ? "深背景" : "浅背景";
+});
+window.addEventListener("keydown", (e) => {
+  if (e.code === "Space") { e.preventDefault(); playing = !playing; playBtn.textContent = playing ? "❚❚" : "▶"; }
+  if (e.code === "ArrowRight") clock = clamp(clock + 1, 0, DURATION);
+  if (e.code === "ArrowLeft") clock = clamp(clock - 1, 0, DURATION);
+});
+if (CLEAN) {
+  uiEl.classList.add("hide");
+  document.querySelector(".tag").style.display = "none";
+}
+
+window.__render = render;
+window.__ready = true;
+
+/* ---------- 采集模式（tools/render.mjs 驱动） ---------- */
+if (MODE === "preview" || MODE === "frames") {
+  uiEl.classList.add("hide");
+  const tag = document.querySelector(".tag");
+  if (tag) tag.style.display = "none";
+  const post = (u, b) => fetch(u, { method: "POST", body: b });
+  window.onerror = (msg, src, line) => post("/log", `ERR ${msg} @${line}`);
+
+  const grab = (name) =>
+    new Promise((resolve) => {
+      cv.toBlob(async (blob) => {
+        await post("/frame?name=" + name, blob);
+        resolve();
+      }, "image/png");
+    });
+
+  window.addEventListener("load", async () => {
+    await new Promise((r) => setTimeout(r, 200));
+    try {
+      if (MODE === "preview") {
+        for (const t of (params.get("times") || "0").split(",").map(Number)) {
+          render(t);
+          await grab(`t${t.toFixed(1)}.png`);
+        }
+      } else {
+        const fps = +params.get("fps") || 30;
+        const from = +params.get("from") || 0;
+        const to = +params.get("to") || Math.round(DURATION * fps);
+        for (let f = from; f < to; f++) {
+          render(f / fps);
+          await grab(`f${String(f).padStart(5, "0")}.png`);
+        }
+      }
+      await post("/done", "ok");
+    } catch (e) {
+      await post("/log", "ERR " + e.message);
+      await post("/done", "err");
+    }
+  });
+} else {
+  requestAnimationFrame(tick);
+}
+</script>
+</body>
+</html>

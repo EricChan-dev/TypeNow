@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>奶牛猫 · 60s · 透明背景（alpha WebM）</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    background: #0d0c13;
+    color: #e7e3f0;
+    font: 14px/1.6 -apple-system, "PingFang SC", "Helvetica Neue", Arial, sans-serif;
+    display: flex; flex-direction: column; align-items: center;
+    padding: 28px 20px 40px;
+    gap: 18px;
+  }
+  h1 { font-size: 15px; font-weight: 600; letter-spacing: .02em; margin: 0; opacity: .9; }
+  h1 span { opacity: .45; font-weight: 400; }
+
+  .stage {
+    position: relative;
+    width: min(94vw, 1180px);
+    aspect-ratio: 16 / 9;
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow: 0 24px 70px rgba(0,0,0,.55), inset 0 0 0 1px rgba(255,255,255,.07);
+    background-color: #1b1a24;
+  }
+  /* 背景 1：棋盘格 */
+  .stage[data-bg="checker"] {
+    background-image:
+      linear-gradient(45deg, #2b2938 25%, transparent 25%, transparent 75%, #2b2938 75%),
+      linear-gradient(45deg, #2b2938 25%, transparent 25%, transparent 75%, #2b2938 75%);
+    background-size: 36px 36px;
+    background-position: 0 0, 18px 18px;
+  }
+  .stage[data-bg="cream"] { background: radial-gradient(120% 120% at 70% 15%, #fff6e8 0%, #f0e0c8 45%, #dcc4a4 100%); }
+  .stage[data-bg="night"] { background: radial-gradient(120% 120% at 25% 20%, #2b3556 0%, #17203a 55%, #0b1020 100%); }
+  .stage[data-bg="grass"] {
+    background:
+      radial-gradient(90% 60% at 50% 0%, #d9f0c8 0%, #b7dd9c 45%, transparent 70%),
+      linear-gradient(to bottom, #c9e8b0 0%, #a9d68f 55%, #78ac63 100%);
+  }
+  .stage[data-bg="photo"] { background-size: cover; background-position: center; background-color: #222; }
+
+  video {
+    position: absolute; inset: 0;
+    width: 100%; height: 100%;
+    display: block; object-fit: contain;
+    /* 关键：容器背景会透出来，视频本身不铺底 */
+    background: transparent;
+  }
+
+  .bar {
+    width: min(94vw, 1180px);
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    padding: 10px 12px;
+    background: rgba(255,255,255,.045);
+    border: 1px solid rgba(255,255,255,.08);
+    border-radius: 14px;
+  }
+  button, label.btn {
+    all: unset; cursor: pointer;
+    height: 32px; padding: 0 13px; border-radius: 9px;
+    display: inline-flex; align-items: center; gap: 6px;
+    background: rgba(255,255,255,.09); color: #efe9f7; font-size: 13px;
+    transition: background .15s, color .15s;
+    white-space: nowrap;
+  }
+  button:hover, label.btn:hover { background: rgba(255,255,255,.17); }
+  button.on { background: #f0c069; color: #231b0a; font-weight: 600; }
+  .spacer { flex: 1; }
+  .meta { font-size: 12px; opacity: .55; font-variant-numeric: tabular-nums; }
+  .group { display: flex; gap: 6px; align-items: center; }
+  .group .lbl { font-size: 12px; opacity: .5; margin-right: 2px; }
+  a { color: #f0c069; text-decoration: none; border-bottom: 1px solid rgba(240,192,105,.35); }
+  a:hover { border-bottom-color: #f0c069; }
+  .hint { font-size: 12.5px; opacity: .5; max-width: 1180px; width: min(94vw, 1180px); line-height: 1.7; }
+  input[type=file] { display: none; }
+</style>
+</head>
+<body>
+  <h1>奶牛猫 · 60 秒 <span>／ 1280×720 · 30fps · VP9 alpha WebM</span></h1>
+
+  <div class="stage" id="stage" data-bg="checker">
+    <video id="v" src="tuxedo-cat-60s-alpha.webm" muted loop playsinline preload="auto"></video>
+  </div>
+
+  <div class="bar">
+    <button id="play" class="on">▶ 播放</button>
+    <div class="group">
+      <span class="lbl">背景</span>
+      <button data-bg="checker" class="on">棋盘</button>
+      <button data-bg="cream">米色</button>
+      <button data-bg="night">深夜</button>
+      <button data-bg="grass">草地</button>
+      <label class="btn">换成我的图…<input type="file" id="file" accept="image/*" /></label>
+    </div>
+    <div class="spacer"></div>
+    <span class="meta" id="meta">00:00 / 01:00</span>
+    <a href="tuxedo-cat-60s-alpha.webm" download>下载视频</a>
+  </div>
+
+  <p class="hint">
+    画面是真·透明通道（不是抠像），所以换任何背景都不会有白边。
+    Chrome / Edge / Firefox 原生支持 VP9 alpha；Safari 不支持 WebM 透明，若要进剪辑软件或 Safari，用
+    <a href="cat.html">实时画布版</a> 或让我导出 ProRes 4444 / HEVC-alpha。
+  </p>
+
+<script>
+const v = document.getElementById('v');
+const stage = document.getElementById('stage');
+const playBtn = document.getElementById('play');
+const meta = document.getElementById('meta');
+
+/* 浏览器可能拦截带声音的自动播放：先静音播，用户一点就开声音 */
+v.muted = false;
+v.play().catch(() => { v.muted = true; v.play().catch(() => {}); });
+
+function syncPlayUI() {
+  const playing = !v.paused;
+  playBtn.textContent = playing ? "❚❚ 暂停" : "▶ 播放";
+  playBtn.classList.toggle("on", playing);
+}
+playBtn.addEventListener("click", () => {
+  if (v.paused) { v.muted = false; v.play(); } else v.pause();
+});
+v.addEventListener("play", syncPlayUI);
+v.addEventListener("pause", syncPlayUI);
+
+v.addEventListener("timeupdate", () => {
+  const f = (n) => String(Math.floor(n)).padStart(2, "0");
+  meta.textContent = `${f(v.currentTime)} / 01:00`;
+});
+
+document.querySelectorAll('[data-bg]').forEach((b) => {
+  if (b.tagName !== 'BUTTON') return;
+  b.addEventListener('click', () => {
+    document.querySelectorAll('[data-bg]').forEach((x) => x.tagName === 'BUTTON' && x.classList.remove('on'));
+    b.classList.add('on');
+    stage.dataset.bg = b.dataset.bg;
+    stage.style.backgroundImage = '';
+  });
+});
+
+document.getElementById('file').addEventListener('change', (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  const url = URL.createObjectURL(file);
+  stage.dataset.bg = 'photo';
+  stage.style.backgroundImage = `url(${url})`;
+  document.querySelectorAll('button[data-bg]').forEach((x) => x.classList.remove('on'));
+});
+</script>
+</body>
+</html>

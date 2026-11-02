@@ -1,0 +1,10 @@
+# 这个目录是独立交付物（60s 透明背景猫动画），只把「源」入库存档：
+#   README.md / index.html / cat.html / poster.png
+# 渲染产物留在本地 —— 主交付 webm（6.7MB）+ 音轨 mp3（1MB）+ out/ 渲染图（14MB）
+# 进了 git 就永远是历史体积，改一次再提交一次会翻倍。
+out/
+build/
+*.webm
+*.mp3
+preview-cover.png
+.DS_Store

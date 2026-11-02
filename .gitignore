@@ -187,3 +187,6 @@ tmp-*.mjs
 
 # 音标视频：转码产物只上传 OSS，不进仓库（200MB+）
 /public/media/phonetics/
+
+# 个人材料（补贴申报表等）：不属于代码仓，锁文件也不该进库
+/deliverables/
