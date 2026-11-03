@@ -1,4 +1,4 @@
-import { HomeClientA } from "@/components/home/HomeClientA"
+import { HomeClient } from "@/components/home/HomeClient"
 import { TrialWelcomeModal } from "@/components/home/TrialWelcomeModal"
 
 /**
@@ -11,16 +11,11 @@ import { TrialWelcomeModal } from "@/components/home/TrialWelcomeModal"
  * /home 的 layout 里就被 redirect 去 /bind-phone，压根走不到这里。原先那个
  * 「先让绑定引导、把体验会员弹窗让出去」的分支随之删掉 —— 两个弹窗不可能
  * 同时出现，硬闸在前。
- *
- * 2026-11 首页改版：奶油贴纸版（HomeClientA）转正，旧版 HomeClient.tsx 与
- * 开发期的 HomeClientSwitch / SkinSwitcher 一并下线。旧版文件暂时保留，
- * 仅因为 src/__tests__/membership-benefits.test.ts 会读源码断言「体验会员」
- * 文案；它已不再被任何路由引用。
  */
 export default function HomePage() {
   return (
     <>
-      <HomeClientA />
+      <HomeClient />
       <TrialWelcomeModal />
     </>
   )

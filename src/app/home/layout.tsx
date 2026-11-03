@@ -8,23 +8,12 @@
 //                       .container-fuild / .sidebar-wrapper / .main-wrapper / .mainBox
 import "./home-ref.css"
 import "./home-shell.css"
-// 奶油贴纸皮肤层（2026-11 正式版）：把外框 + 侧边栏 + 底栏的观感换成奶油贴纸，
-// 颜色全部走 --cr-* 令牌。
-// 位置很关键 —— 必须在 home-shell.css 之后（覆写它的观感规则），
-// 又必须在 site-theme-dark.css 之前：深色下由后者以更高特异性把颜色拉回原主题，
-// 而 home-cream.css 里的圆角/贴纸投影等形状属性仍然生效（一套布局两种配色）。
-import "./home-cream.css"
 // 站内深色主题层（生成物，见 scripts/build-site-theme-dark.py）。
-// 必须排在 home-ref/home-shell/home-cream 之后：它是纯增量覆盖，靠
-// `html[data-site-theme="dark"]` 前缀的特异性压过浅色规则；顺序放在前面会让
-// 个别同特异性规则反被浅色覆盖。
+// 必须排在 home-ref/home-shell 之后：它是纯增量覆盖，靠 `html[data-site-theme="dark"]`
+// 前缀的特异性压过浅色规则；顺序放在前面会让个别同特异性规则反被浅色覆盖。
 import "./site-theme-dark.css"
 import "./home-tokens.css"
 import "./theme-switch.css"
-// 首页内容区（HomeClientA / HomeClientAParts1 / HomeClientAParts2 的 .ha-* / .hac-* 类）。
-// 选择器全部以 .ha-root 或 .ha-* 前缀限定，不外溢到站内其它页面。
-import "./home-a.css"
-import "./home-a-parts.css"
 // 移动端密度层：必须排在最后（同特异性时后加载者生效），只含 @media (≤768px) 的收紧规则
 import "./mobile-tuning.css"
 
