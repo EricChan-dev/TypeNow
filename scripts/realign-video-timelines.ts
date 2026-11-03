@@ -52,7 +52,22 @@ const LESSON = val("--lesson")
 const STRIDE = Number(val("--stride", "1")) || 1
 const OFFSET = Number(val("--offset", "0")) || 0
 const ASR_PY = val("--asr-python", process.env.ASR_PYTHON ?? "/tmp/asr39/bin/python") ?? "/tmp/asr39/bin/python"
+/**
+ * ASR 探针脚本，默认 faster-whisper 那份。拉不动 HuggingFace 模型时，可以换成
+ * `scripts/lib/asr_words_mlx.py`（MLX 后端，输出字段完全一致），配合 --asr-python
+ * 指向装了 mlx-whisper 的解释器。
+ */
+const ASR_PROBE = path.resolve(
+  ROOT,
+  val("--asr-probe", process.env.ASR_PROBE ?? "scripts/lib/asr_words.py") ?? "scripts/lib/asr_words.py",
+)
 const MODEL = val("--model", process.env.ASR_MODEL ?? "small.en") ?? "small.en"
+/**
+ * 候选门槛：相邻句「首尾相接」的比例。默认 0.95 只挑最极端的拼接型；
+ * 实测 contig 0.8 左右的课时用独立校验脚本只能到 44.6%，所以补时间轴时
+ * 可以放到 0（全部），靠 min-apply 的命中率兜底。
+ */
+const MIN_CONTIG = Number(val("--min-contig", "0.95"))
 const MIN_MATCH = Number(val("--min-match", "0.6"))
 const VERBOSE = has("--verbose")
 /** 已对齐过的课时也重算（换匹配器/换插值策略后需要复算一遍）。 */
@@ -136,7 +151,7 @@ async function main() {
           JOIN courses c ON c.id=l.course_id AND c.is_published=1 AND c.deleted_at IS NULL
           WHERE t.prev_end IS NOT NULL AND l.media_url IS NOT NULL
           GROUP BY l.id
-        ) x WHERE contig >= 0.95
+        ) x WHERE contig >= ${MIN_CONTIG}
         ORDER BY course, title
         ${LIMIT > 0 ? `LIMIT ${LIMIT}` : ""}
         `,
@@ -199,7 +214,7 @@ async function main() {
     const asrFile = path.join(TMP, `${lesson_id}.asr.json`)
     if (!fs.existsSync(asrFile)) {
       try {
-        const out = execFileSync(ASR_PY, [path.join(ROOT, "scripts/lib/asr_words.py"), wav, MODEL], {
+        const out = execFileSync(ASR_PY, [ASR_PROBE, wav, MODEL], {
           maxBuffer: 64 * 1024 * 1024,
           // stderr 单独吞掉：faster-whisper 对音乐段会打 matmul 数值警告，刷屏但无害
           stdio: ["ignore", "pipe", "pipe"],
