@@ -215,6 +215,13 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
         categoryKey: course.categoryKey,
         subCategoryKey: course.subCategoryKey,
         textbookVersion: course.textbookVersion,
+        /*
+          来源（official / user）。前端据此在会员投稿课上给出「举报侵权」入口
+          （设计稿 §9.3）：投稿课的版权由作者声明，平台未核 —— 必须有下架通道的入口。
+          官方课不显示，免得给正常课程挂一条"侵权"暗示。
+        */
+        source: course.source,
+        sourceName: course.sourceName,
       },
       stats: {
         practiceCount,

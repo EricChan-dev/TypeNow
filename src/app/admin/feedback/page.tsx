@@ -69,6 +69,47 @@ function fmtTime(v: string | null): string {
  * useTable（它是自建的图表/统计页风格），所以直接用 URL 无关的本地 state，
  * 由 useAdminFetch 按 key 派生 loading。
  */
+/**
+ * 反馈正文渲染。
+ *
+ * 默认就是纯文本（`whiteSpace: pre-wrap` 保留换行）。唯一的特殊处理是**附件行**：
+ * 「免费开通推广权益」的申请材料（社群/账号截图）落在 `.private-uploads/`，
+ * 后台只能通过鉴权接口查看（见 api/admin/partner-apply-file），
+ * 所以正文里存的是 `/api/admin/partner-apply-file/<hash>.jpg` 这种地址，
+ * 这里把它渲染成「查看图片」链接，运营才点得动。
+ *
+ * 只认 `附件N：<地址>` 这一种形状，不做通用 URL 识别 —— 反馈正文来自用户输入，
+ * 把任意"看起来像链接"的文本渲染成可点元素是在给钓鱼铺路。
+ */
+function FeedbackBody({ text }: { text: string }) {
+  const lines = text.split("\n")
+  return (
+    <Paragraph style={{ marginBottom: 0, whiteSpace: "pre-wrap" }}>
+      {lines.map((line, index) => {
+        const prefix = index > 0 ? "\n" : ""
+        const m = /^(附件\d+：)(\S+)$/.exec(line)
+        if (!m) {
+          return (
+            <span key={index}>
+              {prefix}
+              {line}
+            </span>
+          )
+        }
+        return (
+          <span key={index}>
+            {prefix}
+            {m[1]}
+            <a href={m[2]} target="_blank" rel="noreferrer noopener">
+              查看图片
+            </a>
+          </span>
+        )
+      })}
+    </Paragraph>
+  )
+}
+
 export default function FeedbackPage() {
   const { message, modal } = App.useApp()
 
@@ -401,9 +442,7 @@ export default function FeedbackPage() {
             </Space>
 
             <Card size="small" styles={{ body: { padding: 12 } }}>
-              <Paragraph style={{ marginBottom: 0, whiteSpace: "pre-wrap" }}>
-                {detail.content}
-              </Paragraph>
+              <FeedbackBody text={detail.content} />
             </Card>
 
             <Space size={6}>

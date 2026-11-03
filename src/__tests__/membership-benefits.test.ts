@@ -257,16 +257,23 @@ describe("COMPARISON_ROWS · 对比表", () => {
     }
   })
 
-  it("价格行必须同时写出首期价与标准价（原价不写出来就是虚构原价）", () => {
+  it("价格行必须同时写出实收价与划线原价", () => {
     const price = COMPARISON_ROWS.find((r) => r.feature === "价格")
     expect(price).toBeDefined()
-    // 三档订阅写「续费」，终身档没有续费这回事，写「老用户」——
-    // 把终身档也标成续费会是一句假话。
+    // 三档订阅写「续费」，并挂出划线原价（2026-11-02 起重新挂回）。
     for (const key of ["monthly", "quarterly", "yearly"] as const) {
       expect(price?.[key]).toContain("续费")
+      expect(price?.[key]).toContain("划线原价")
     }
-    expect(price?.lifetime).toContain("老用户")
+    // 终身档没有续费这回事，只写「划线原价」；把终身档标成续费会是一句假话。
+    expect(price?.lifetime).toContain("划线原价")
     expect(price?.lifetime).not.toContain("续费")
+    /**
+     * 「老用户 ¥1999」这句话必须消失：2026-11-02 起 `standardAmount` 与现价同值，
+     * 任何人（包括买过会员的老用户）买合伙人版都是 ¥699，再写"老用户"就是
+     * 描述一个不存在的收费规则 —— 2026-11 这正是线上事故（老用户被报 ¥1999）的成因。
+     */
+    expect(price?.lifetime).not.toContain("老用户")
   })
 })
 

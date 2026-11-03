@@ -65,6 +65,21 @@ export const ALLOWED_EVENTS = [
   "fragment_used",
   "word_card_opened",
   "explain_requested",
+  /**
+   * 课程孵化间漏斗（2026-11 补，随批量修复上线）。
+   *
+   * 为什么只补这四条：设计稿 §11 的四个指标里，
+   *   · 孵化成功率（发布/创建）= 库里的 status 分布，查表就有；
+   *   · 单课 AI 成本 = ai_usage 里 feature=studio_* 的汇总，已有；
+   *   · 发布后 7 日完课率 = practice_sessions 按课程算，已有；
+   *   **只有"审校速度"拿不到** —— 那是人在页面上花的时间，数据库看不见。
+   * 所以 `studio_review_exit` 带 durationMs / edits / submitted，
+   * 用来算 §11 的「≤15 秒/句」这条线到底达不达标。
+   */
+  "studio_created",
+  "studio_repair",
+  "studio_submitted",
+  "studio_review_exit",
   // 触屏设备上的练习页提示（练习页 PC 优先，见 lib/desktop-only）
   "touch_notice_shown",
   "touch_notice_dismissed",
@@ -142,6 +157,39 @@ export const EVENT_META: Record<AnalyticsEvent, EventMeta> = {
     category: "traffic",
     description: "关键按钮点击。properties.element 是被点元素的标识。",
     props: ["element"],
+  },
+  studio_created: {
+    label: "孵化间·建项目",
+    category: "learning",
+    description:
+      "会员在课程孵化间粘贴/上传素材并解析成功。是「孵化成功率 = 发布/创建」的分母，" +
+      "cacheHit 为真说明这次解析 0 成本。",
+    props: ["sentences", "cacheHit", "llmCalls", "rightsBasis"],
+  },
+  studio_repair: {
+    label: "孵化间·批量修复",
+    category: "learning",
+    description:
+      "审校台跑了一次批量修复。action：dictionary/查词库、split/拆长句、merge/合碎句（这三个免费），" +
+      "ai/重跑翻译词析（花 LLM）；" +
+      "cached / llmCalls 用来核对「先缓存后模型」有没有真的省下调用。",
+    props: ["action", "scope", "changed", "cached", "llmCalls"],
+  },
+  studio_submitted: {
+    label: "孵化间·提交审核",
+    category: "learning",
+    description:
+      "草稿通过质量关卡并提交审核。与 studio_created 一起构成孵化漏斗的第二段" +
+      "（建项目 → 提交 → 审核通过）。",
+    props: ["sentences", "edits", "durationMs"],
+  },
+  studio_review_exit: {
+    label: "孵化间·离开审校台",
+    category: "learning",
+    description:
+      "离开审校台时上报一次（只在真正编辑过时）。durationMs / sentences 就是设计稿" +
+      "§11 的「审校速度」，目标 ≤15 秒/句；submitted 区分「改完提交」与「改一半走了」。",
+    props: ["sentences", "edits", "durationMs", "submitted"],
   },
   login_success: {
     label: "登录成功",

@@ -59,6 +59,27 @@ export const users = mysqlTable(
     role: mysqlEnum("role", ["user", "admin"]).notNull().default("user"),
     inviteCode: varchar("invite_code", { length: 12 }).unique(),
     referredBy: varchar("referred_by", { length: 36 }),
+    /**
+     * 邀请关系**正式绑定**的时刻（null = 从未绑定）。
+     *
+     * 为什么不能只看 `created_at`：2026-11-02 起支持「注册后补绑」——
+     * 没有上级的用户可以在设置里填一次邀请码。补绑时注册时间可能是半年前，
+     * 若仍按注册时间算 90 天窗口，这个功能对老用户等于没做（绑完立刻判过期）。
+     * 所以窗口起点 = `referred_at ?? created_at`（见 lib/partner-rules）。
+     *
+     * 存量数据全是 NULL：它们都是「注册时自动归因」的关系，窗口按 created_at 算，
+     * 与新增列之前的行为完全一致，不需要回填。
+     *
+     * ⚠️ 迁移 00067 必须**先于代码部署**执行：本列一进 schema，
+     * `triggerCommission`、注册链路、`/api/auth/me` 都会 select 它，
+     * 列不存在会直接报错（注册与佣金是全站最不能坏的两条路）。
+     */
+    referredAt: datetime("referred_at"),
+    /**
+     * ⚠️ 历史遗留列：**没有任何功能读写它**（全仓只有注销流程把它置 null、
+     * 以及一条测试断言它是 null）。语义从未定义，不要拿它当"绑定锁"用 ——
+     * 绑定时间请看上面的 `referredAt`。留着是为了避免一次无收益的删列迁移。
+     */
     referralLockedUntil: datetime("referral_locked_until"),
     isPartner: tinyint("is_partner").notNull().default(0),
     partnerAgreedAt: datetime("partner_agreed_at"),
@@ -719,11 +740,25 @@ export const incubatorProjects = mysqlTable(
     title: varchar("title", { length: 255 }).notNull(),
     sourceType: mysqlEnum("source_type", ["text", "file"]).notNull().default("text"),
     sourceName: varchar("source_name", { length: 255 }),
+    /**
+     * 建项目时声明的版权依据（设计稿 §9.1，2026-11）。
+     *
+     * `self` 自制 / `licensed` 已获授权 / `public-domain` 公版。
+     * 与 `rightsClaimedAt` 成对存在：只记"选了哪种"而不记"什么时候选的"，
+     * 事后追责时说不清是谁、在哪一刻认的账。迁移见 00066。
+     */
+    rightsBasis: mysqlEnum("rights_basis", ["self", "licensed", "public-domain"]),
+    rightsClaimedAt: datetime("rights_claimed_at"),
     textHash: char("text_hash", { length: 64 }),
     rawText: mediumtext("raw_text"),
     sentencesJson: json("sentences_json").$type<StudioSentenceDraft[]>(),
     sentenceCount: int("sentence_count").notNull().default(0),
-    status: mysqlEnum("status", ["draft", "review", "approved", "rejected", "failed"])
+    /**
+     * `archived` = 已下架（2026-11，设计稿 §9.3）。
+     *
+     * 下架**不删行**：当初是谁、按什么版权依据过审的，必须留在库里可查。
+     */
+    status: mysqlEnum("status", ["draft", "review", "approved", "rejected", "failed", "archived"])
       .notNull()
       .default("draft"),
     cacheHit: tinyint("cache_hit").notNull().default(0),
@@ -733,6 +768,9 @@ export const incubatorProjects = mysqlTable(
     reviewerId: varchar("reviewer_id", { length: 36 }),
     reviewedAt: datetime("reviewed_at"),
     courseId: varchar("course_id", { length: 36 }),
+    /** 下架时间与原因（审计用；`status='archived'` 时才有值）。 */
+    takenDownAt: datetime("taken_down_at"),
+    takedownReason: varchar("takedown_reason", { length: 255 }),
     createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
     // `ON UPDATE CURRENT_TIMESTAMP` 在 drizzle 里用 $onUpdateFn 表达（onUpdateNow 是 PG 侧 API）
     updatedAt: datetime("updated_at")
@@ -744,6 +782,38 @@ export const incubatorProjects = mysqlTable(
     index("idx_incubator_owner").on(t.ownerId, t.createdAt),
     index("idx_incubator_status").on(t.status, t.createdAt),
     index("idx_incubator_hash").on(t.textHash),
+  ],
+)
+
+/**
+ * 孵化间的按步记账（2026-11，设计稿 §5/§6）。
+ *
+ * 每行 = 一次"步骤执行"。与 `incubatorProjects.llmCalls` 的分工：
+ * 那一列是项目级的展示计数，本表是审计流水（哪一步、几次调用、多少 token、
+ * 失败原因、重试了几次）。预算闸（超预算需人工确认）就是按本表求和算的。
+ *
+ * 迁移：db/migrations/00068_incubator_jobs.sql。
+ */
+export const incubatorJobs = mysqlTable(
+  "incubator_jobs",
+  {
+    id: varchar("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
+    projectId: varchar("project_id", { length: 36 }).notNull(),
+    step: mysqlEnum("step", ["parse", "repair", "transcribe", "align", "publish"]).notNull(),
+    status: mysqlEnum("status", ["running", "ok", "failed"]).notNull().default("running"),
+    llmCalls: int("llm_calls").notNull().default(0),
+    tokensIn: int("tokens_in").notNull().default(0),
+    tokensOut: int("tokens_out").notNull().default(0),
+    /** 提示词缓存命中的 token（DeepSeek 计价更低，单独记才看得出"缓存有没有起作用"）。 */
+    cachedTokens: int("cached_tokens").notNull().default(0),
+    error: varchar("error", { length: 500 }),
+    startedAt: datetime("started_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    finishedAt: datetime("finished_at"),
+  },
+  (t) => [
+    index("idx_job_project").on(t.projectId, t.startedAt),
+    index("idx_job_step").on(t.step, t.startedAt),
+    index("idx_job_status").on(t.projectId, t.status),
   ],
 )
 

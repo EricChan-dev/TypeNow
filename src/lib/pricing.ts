@@ -1,24 +1,37 @@
 /**
  * 定价的唯一事实源（纯函数，无数据库依赖）。
  *
- * ── 定价模型（2026-10-21 起）─────────────────────────────────────────────────
+ * ── 定价模型（2026-11-02 起）────────────────────────────────────────────────
  *
  * 订阅三档（月/季/年）**首购与续费同价**：29 / 79 / 199 元，两者都落在
  * firstAmount = standardAmount 上 —— planAmount() 不需要任何特判，
  * 实扣金额自动与展示一致（「全站显示与实际扣款一致」的不变量保住了）。
  *
- * 卡面上的「原价」改由 `listAmount` 承担，它只是**展示锚点**（划线价），
- * 不再对应任何真实收费 —— 这构成《明码标价和禁止价格欺诈规定》第十九条的
- * 「虚构原价」风险，是 2026-10-21 用户在知悉该风险后的明确决策，决策归属用户。
- * 若后续要合规收紧，删掉 listAmount 即回到「原价＝真实续费价」的旧模型。
+ * 卡面上的「原价」由 `listAmount` 承担，它只是**展示锚点**（划线价），
+ * 不对应任何真实收费：月 39 / 季 99 / 年 299，合伙人版 999。
+ * 这构成《明码标价和禁止价格欺诈规定》第十九条的「虚构原价」风险 ——
+ * 是用户在知悉该风险后的明确决策（2026-10-21 首次，2026-11-02 再次确认
+ * 「就按划线价保留」），决策归属用户，留痕于此。
  *
- * **2026-11 变更：订阅三档的 listAmount 已删除**（原 39 / 109 / 299）。
- * 理由：这两档的首购与续费本来就同价（29 / 79 / 199），卡片上再挂一个
- * 「原价 ￥39」等于告诉用户"以后续费要按 39"，与实际收费矛盾，也踩虚构原价的
- * 红线。现在订阅档没有划线价、没有「立省」，只有一个真实价格。
- * 合伙人版仍保留 standardAmount（¥1999）作展示锚点 —— 那是一处遗留风险，见下。
+ * 当前状态与历史（读代码前先看这三行，避免被下面的注释绕晕）：
  *
- * 终身档（合伙人版）不参与本次调整：standardAmount（¥1999）仍是老用户
+ *   · **2026-11-02（现在）**：订阅三档挂回 listAmount 39/99/299，合伙人划线
+ *     999、实收 699。实收价一律不变 —— 续费仍是 29/79/199。
+ *   · 2026-11 上一版：删掉订阅三档 listAmount。理由是首购续费同价时挂「原价 39」
+ *     会让人以为续费要按 39 收，且 39/109/299 从未真实成交过。**该结论仍然成立**，
+ *     这次只是产品选择覆盖了它。
+ *   · 2026-10-21：划线价从 `standardAmount` 拆到 `listAmount`，让"原价"不再
+ *     参与真实收费。
+ *
+ * 恢复后两个问题同时回来了：
+ *   1. 卡片写「原价 ¥39 · 续费同价 ¥29」，续费实际还是 29，与划线价矛盾；
+ *   2. 39 / 99 / 299 / 999 四个划线价都**没有真实成交记录**。
+ *
+ * 合规出路只有一条（本次**未采纳**，用户明确不接受续费涨价）：把
+ * `standardAmount` 提到划线价、让老用户续费真按原价付，那时划线价才是真原价。
+ * 当前 `standardAmount` 与 `firstAmount` 同值，所以划线价纯属展示锚点。
+ * 若要合规收紧：删掉四个 `listAmount` 即可 —— `planPriceNote`、对比表与
+ * 「立省」文案会自动不再提「原价」，不需要改其他文件。
  * 真实会支付的价格，维持「原价＝真实成交价」的合规口径。
  *
  * ── 档位 key 与历史包袱 ──────────────────────────────────────────────────────
@@ -45,21 +58,21 @@ export interface PlanSpec {
   /** 用户可见的档位名 */
   label: string
   /**
-   * 原价（分）。
+   * 标准价（分）。
    *
-   * 2026-10-21 起订阅档与 firstAmount 相同（首购续费同价，见文件头）；
-   * 终身档维持「老用户真实续付价」的旧语义。
+   * 订阅三档：**与 firstAmount 同值**（首购续费同价，见文件头）—— 划线原价
+   * 不放在这里，改由下面的 `listAmount` 单独承担，避免"老用户续费被要原价"。
+   * 合伙人版：与 firstAmount 同值（¥699），¥999 是划线锚点，见 `listAmount` 的说明。
    */
   standardAmount: number
   /** 现价（分）。订阅档＝standardAmount；终身档＝新用户首期价。 */
   firstAmount: number
   /**
    * 划线展示用的「原价」锚点（分），可选。
-   * ⚠️ 2026-11 起订阅三档已不再设置（首购续费同价，挂锚点会自相矛盾）。
    *
-   * 它**不对应任何真实收费**（首购与续费都收 firstAmount），只是卡面上的
-   * 划线价 —— 合规风险与决策记录见文件头。终身档不设此字段，
-   * 划线价继续用 standardAmount（那是真实会收取的价格）。
+   * ⚠️ 2026-11-02 起订阅三档重新设置（39 / 99 / 299）。它**不对应任何真实收费**
+   * （首购与续费都收 firstAmount），只是卡面上的划线价 —— 虚构原价风险与
+   * 决策记录见文件头。删掉本字段，全站划线价与「立省」会自动消失。
    */
   listAmount?: number
   /** 有效期（自然月数），仅用于展示与单位后缀。终身档为 null。 */
@@ -88,17 +101,19 @@ export interface PlanSpec {
 export const LIFETIME_DURATION_DAYS = 365 * 99
 
 /**
- * 四档定价。订阅三档**首购与续费同价** ＝ 29 / 79 / 199 元，合伙人版现价 **699** 元。
- * 订阅三档不再有划线原价（39 / 109 / 299 已于 2026-11 删除，见文件头）。
+ * 四档定价。订阅三档**首购与续费同价** ＝ 29 / 79 / 199 元，划线原价
+ * 39 / 99 / 299 元（2026-11-02 重新挂回，不对应真实收费，见文件头）。
+ * 合伙人版现价 **699** 元、划线原价 **999** 元。
  *
  * ⚠️ **2026-10-10 变更（未经律师复核，决策方已书面承担风险）**
  *
- * 终身档对齐现行版本：现价 ¥699、原价 ¥1999（此前为 499 / 699）。
+ * 终身档对齐现行版本：现价 ¥699、划线原价 ¥999（历史值 499/699 → 699/1999 → 699/999）。
  * 这两项改动各自命中一条既有的合规/价格结论，**均未经过外部法律复核**：
  *
- *  1. 原价 ¥1999 目前**没有任何真实成交记录**。本文件头把「原价」定义为
- *     真实会收取的价格，若 1999 从未成交过，则构成《明码标价和禁止价格欺诈
- * 规定》第十九条的「虚构原价」。
+ *  1. 划线原价 ¥999（以及订阅三档的 39 / 99 / 299）**没有真实成交记录**。
+ *     本文件头把「原价」定义为真实会收取的价格，而当前 standardAmount
+ *     与 firstAmount 同值，划线价纯属展示锚点 —— 构成《明码标价和禁止价格欺诈
+ * 规定》第十九条的「虚构原价」风险。
  *  2. 付费档重新附赠推广佣金资格，命中《禁止传销条例》第七条(二)「变相入门费」。
  *     详见 lib/membership-benefits.ts 与 docs/distribution-compliance.md §五 红线 1。
  *
@@ -111,6 +126,7 @@ export const PLANS: readonly PlanSpec[] = [
     label: "月度会员",
     standardAmount: 2900,
     firstAmount: 2900,
+    listAmount: 3900,
     months: 1,
     durationDays: 30,
     lifetime: false,
@@ -121,6 +137,7 @@ export const PLANS: readonly PlanSpec[] = [
     label: "季度会员",
     standardAmount: 7900,
     firstAmount: 7900,
+    listAmount: 9900,
     months: 3,
     durationDays: 90,
     lifetime: false,
@@ -131,6 +148,7 @@ export const PLANS: readonly PlanSpec[] = [
     label: "年度会员",
     standardAmount: 19900,
     firstAmount: 19900,
+    listAmount: 29900,
     months: 12,
     durationDays: 365,
     lifetime: false,
@@ -139,14 +157,72 @@ export const PLANS: readonly PlanSpec[] = [
   {
     key: "partner",
     label: "合伙人版",
-    standardAmount: 199900,
+    // 与 firstAmount 同值：终身档任何情况下都按现价收。¥999 只在 listAmount 里
+    // 当划线锚点 —— 此前把它写成 199900 是把「原价」和「实收」缠在一起，
+    // 2026-11 因此出过「老用户升级被报 ¥1999」的事故。
+    standardAmount: 69900,
     firstAmount: 69900,
+    listAmount: 99900,
     months: null,
     durationDays: null,
     lifetime: true,
     tagline: "终身畅享 + 推广分佣",
   },
 ]
+
+/**
+ * 合伙人版「前 N 名」促销价。
+ *
+ * 口径（2026-11-02 用户决策）：
+ *   · 名额按**已付款**的合伙人版订单数计算 —— 未付款/已过期的订单不占名额
+ *     （只有 `payment_orders.status = 'paid'` 才计入，见 api/payment/create-order）；
+ *   · 允许**超卖**：两个用户同时下单时都读到"已售 49"、都能按 ¥499 成交。
+ *     用户明确接受这个误差 —— 促销价本身是让利，超卖只意味着少赚，不值得为
+ *     1-2 单引入分布式锁。要精确计名额得 `SELECT ... FOR UPDATE` 锁计数行。
+ *   · 下单时报价、付款时已售罄：按订单金额履约（微信侧金额已定死，改不了）。
+ *
+ * ⚠️ 这两个数字是**对外承诺**（价格页会写「前 50 名 ¥499」），且必须真实可查：
+ * 名额用尽后要真的回到 ¥699，否则就是虚假促销。
+ */
+export const PARTNER_PROMO = {
+  /** 名额数（按已付款订单计） */
+  firstN: 50,
+  /** 促销价（分） */
+  amountFen: 49900,
+} as const
+
+/** 还剩多少名额（已售罄返回 0）。 */
+export function partnerPromoRemaining(paidPartnerOrderCount: number): number {
+  const sold = Number.isFinite(paidPartnerOrderCount)
+    ? Math.max(0, Math.floor(paidPartnerOrderCount))
+    : 0
+  return Math.max(0, PARTNER_PROMO.firstN - sold)
+}
+
+/** 当前能否享受促销价。名额用尽即 false，此后一律回到现价。 */
+export function partnerPromoApplies(paidPartnerOrderCount: number): boolean {
+  return partnerPromoRemaining(paidPartnerOrderCount) > 0
+}
+
+/**
+ * 服务端**唯一**的期望金额。
+ *
+ * 为什么必须单独抽出来：`create-order` 原来只有「金额必须落在该档位的合法
+ * 价格集合里」这一道**静态**闸。促销价是随已售数量变化的**动态**价 ——
+ * 静态集合一旦包含 ¥499，就对所有人永久生效（谁都能付 499）。
+ *
+ * 所以下单路由比对的是本函数算出的单一期望值，`allowedAmountsForPlan`
+ * 退居兜底（防这个函数自己算错）。
+ */
+export function expectedChargeFen(
+  key: string,
+  opts: { isFirstPurchase: boolean; promoApplies?: boolean },
+): number | null {
+  const plan = findPlan(key)
+  if (!plan) return null
+  if (plan.lifetime) return opts.promoApplies ? PARTNER_PROMO.amountFen : plan.firstAmount
+  return planAmount(key, opts.isFirstPurchase)
+}
 
 /**
  * 开通某档会员要加的天数。
@@ -244,9 +320,9 @@ export function planAmount(key: string, isFirstPurchase: boolean): number | null
   /**
    * 终身档不参与「首购 / 非首购」定价。
    *
-   * 它的 `standardAmount`（¥1999）是**划线原价锚点**，从来不是真实收费：
-   * 文件头记着「原价 1999 没有任何真实成交记录」。如果按 `isFirstPurchase` 走
-   * 通用分支，已经买过会员的老用户升级时就会被要 ¥1999 —— 2026-11 线上真实
+   * 它的划线锚点现在在 `listAmount`（¥999），`standardAmount` 已与现价同值。
+   * 如果按 `isFirstPurchase` 走通用分支去取 `standardAmount`/`listAmount`，
+   * 已经买过会员的老用户升级时就会被要 ¥999 —— 2026-11 线上真实
    * 发生了（用户看到「应付 ¥1970.01 / 抵扣 ¥28.99」）。
    *
    * 所以终身档一律按现价 `firstAmount`（¥699）收。
@@ -271,8 +347,8 @@ export function planAmount(key: string, isFirstPurchase: boolean): number | null
 export function allowedAmountsForPlan(key: string): number[] {
   const plan = findPlan(key)
   if (!plan) return []
-  // 终身档只有现价一个真实收费点；standardAmount 是划线锚点，不是收费价。
-  if (plan.lifetime) return [plan.firstAmount]
+  // 终身档：现价与促销价都可能收到（listAmount 只是划线锚点，不参与收费）。
+  if (plan.lifetime) return [plan.firstAmount, PARTNER_PROMO.amountFen]
   // 订阅档：首购价与标准价都可能收到（老用户续费走 standardAmount）。
   return [...new Set([plan.firstAmount, plan.standardAmount])].filter((n) => n > 0)
 }
@@ -282,7 +358,7 @@ export function isAllowedChargeAmount(key: string, amountInCents: number): boole
   return allowedAmountsForPlan(key).includes(amountInCents)
 }
 
-/** 划线价与现价的差额（分），用于「立省 ¥X」文案。订阅档用 listAmount，终身档用 standardAmount。 */
+/** 划线价与现价的差额（分），用于「立省 ¥X」文案。四个档位都取 listAmount（划线锚点）。 */
 export function planDiscount(key: string): number {
   const plan = findPlan(key)
   if (!plan) return 0

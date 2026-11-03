@@ -10,6 +10,7 @@ import { BRAND } from "@/lib/brand"
 import { pickInvitePosterBackground } from "@/lib/invite-poster"
 import {
   ATTRIBUTION_LABEL,
+  ATTRIBUTION_WINDOW_DAYS,
   COMMISSION_RATE,
   COMMISSION_SETTLEMENT_LABEL,
   COMMISSION_TYPE_LABELS,
@@ -426,7 +427,8 @@ export default function PartnerDashboard() {
                 </button>
                 <div className="text-xs text-muted-foreground/70 text-center">邀请码：{data.inviteCode}</div>
                 <div className="text-xs text-muted-foreground/60 text-center leading-relaxed">
-                  邀请关系{ATTRIBUTION_LABEL}：好友之后任何时候付款都算你的业绩 ——
+                  邀请关系{ATTRIBUTION_LABEL}：好友注册后 {ATTRIBUTION_WINDOW_DAYS} 天内首次付款即正式绑定，
+                  续费继续算你的业绩 ——
                   推荐畅学版，首单拿订单实付金额的{" "}
                   {commissionPercent(COMMISSION_RATE.subscription.first)}、续签拿{" "}
                   {commissionPercent(COMMISSION_RATE.subscription.renewal)}；推荐合伙人版，固定拿{" "}
@@ -632,8 +634,9 @@ export default function PartnerDashboard() {
 
                   {inviteSummary && inviteSummary.pendingCount > 0 && (
                     <p className="text-xs text-muted-foreground/70 leading-relaxed">
-                      这 {inviteSummary.pendingCount} 位好友还没付费。邀请关系终身有效 ——
-                      他们以后任何时候购买，佣金都算你的，不存在「过期」。
+                      这 {inviteSummary.pendingCount} 位好友还没付费。
+                      其中仍在上表倒计时内的，{ATTRIBUTION_WINDOW_DAYS} 天内完成首次付款你就有佣金；
+                      已过期限的不再产生佣金（部署前注册的老好友按终身有效处理）。
                     </p>
                   )}
 

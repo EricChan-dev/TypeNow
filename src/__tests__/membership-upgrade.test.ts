@@ -261,8 +261,11 @@ describe("合伙人版定价：任何人都是 ¥699", () => {
     expect(planAmount("yearly", false)).toBe(19900)
   })
 
-  it("划线原价仍然是 ¥1999（只用于展示锚点，不参与收费）", () => {
-    expect(findPlan("partner")?.standardAmount).toBe(199900)
+  it("划线原价是 ¥999，且只是展示锚点（standardAmount 已与现价同值）", () => {
+    // 2026-11-02：划线锚点从 standardAmount 移回 listAmount。把锚点放在
+    // standardAmount 上正是「老用户被迫按原价付」的成因，这次一并拆开了。
+    expect(findPlan("partner")?.listAmount).toBe(99900)
+    expect(findPlan("partner")?.standardAmount).toBe(69900)
   })
 })
 
@@ -305,17 +308,25 @@ describe("升级抵扣已关闭（2026-11 产品决策）", () => {
 })
 
 /**
- * 2026-11：畅学版（月/季/年）首购与续费同价，且不再挂划线原价。
+ * 2026-11-02：畅学版**首购与续费同价**，但**重新挂上划线原价**（39 / 99 / 299）。
  *
- * 需求原话：「畅学版也都维持 29、79、199 的价格，不要续费就原价了」。
- * 之前代码里价格本身已经同价，但卡片上挂着「原价 ￥39 / 立省 ￥10」，
- * 与「续费同价」自相矛盾，用户看到会以为续费要按 39 收。
+ * 这一组断言在 2026-11 时是反的：当时删掉了 `listAmount`，理由是「首购续费同价
+ * 时挂原价 39，会让用户以为续费要按 39 收」，且 39/109/299 从未真实成交过。
+ *
+ * 现在产品决策覆盖了那条结论（用户：「不接受续费涨价，就这样，不去掉划线价」），
+ * 所以这里锁的是**当前事实**：
+ *   · 实收价没变（首购＝续费＝29/79/199），划线价纯属展示锚点；
+ *   · `standardAmount` 仍然等于 `firstAmount` —— **这一条不能破**，
+ *     它保证「任何人续费都不会被按划线价收」；
+ *   · 合规风险（虚构原价）已在 `lib/pricing` 文件头留痕，决策归属用户。
+ *
+ * 若将来要合规收紧，把 `listAmount` 删掉即可，届时把下面两组断言改回"无划线价"。
  */
-describe("畅学版定价：首购与续费同价，无划线原价", () => {
-  const TIERS: Array<[string, number]> = [
-    ["monthly", 2900],
-    ["quarterly", 7900],
-    ["yearly", 19900],
+describe("畅学版定价：首购与续费同价，但挂了划线原价（2026-11-02 决策）", () => {
+  const TIERS: Array<[string, number, number]> = [
+    ["monthly", 2900, 3900],
+    ["quarterly", 7900, 9900],
+    ["yearly", 19900, 29900],
   ]
 
   it.each(TIERS)("%s：首购与续费都是同一口价", (key, fen) => {
@@ -323,19 +334,28 @@ describe("畅学版定价：首购与续费同价，无划线原价", () => {
     expect(planAmount(key, false)).toBe(fen)
   })
 
-  it.each(TIERS)("%s：没有划线原价，因此也没有「立省」", (key) => {
-    expect(findPlan(key)?.listAmount).toBeUndefined()
-    expect(planDiscount(key)).toBe(0)
+  it.each(TIERS)("%s：standardAmount 必须等于 firstAmount（否则续费会被按原价收）", (key, fen) => {
+    const plan = findPlan(key)
+    expect(plan?.standardAmount).toBe(fen)
+    expect(plan?.firstAmount).toBe(fen)
   })
 
-  it.each(TIERS)("%s：说明文案不再出现「原价」", (key) => {
-    expect(planPriceNote(key)).not.toContain("原价")
+  it.each(TIERS)("%s：划线原价是展示锚点，「立省」由它算出", (key, _fen, listFen) => {
+    const plan = findPlan(key)
+    expect(plan?.listAmount).toBe(listFen)
+    expect(planDiscount(key)).toBe(listFen - plan!.firstAmount)
+  })
+
+  it.each(TIERS)("%s：说明文案同时写出划线原价与「续费同价」", (key) => {
+    expect(planPriceNote(key)).toContain("原价")
     expect(planPriceNote(key)).toContain("续费同价")
   })
 
-  it("合伙人版仍保留 ¥1999 锚点（本次未动，属遗留风险）", () => {
-    expect(findPlan("partner")?.listAmount).toBeUndefined()
-    // 终身档用 standardAmount 当锚点
-    expect(planDiscount("partner")).toBe(199900 - 69900)
+  it("合伙人版：划线 ¥999、实收 ¥699，且现价对所有人一致", () => {
+    expect(findPlan("partner")?.listAmount).toBe(99900)
+    expect(planDiscount("partner")).toBe(99900 - 69900)
+    // 划线价不参与收费：任何买法都是 699
+    expect(planAmount("partner", true)).toBe(69900)
+    expect(planAmount("partner", false)).toBe(69900)
   })
 })

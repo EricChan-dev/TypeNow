@@ -949,6 +949,7 @@ CREATE TABLE `users` (
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `invite_code` varchar(12) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `referred_by` varchar(36) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `referred_at` datetime DEFAULT NULL,
   `referral_locked_until` datetime DEFAULT NULL,
   `is_partner` tinyint NOT NULL DEFAULT '0',
   `partner_agreed_at` datetime DEFAULT NULL,

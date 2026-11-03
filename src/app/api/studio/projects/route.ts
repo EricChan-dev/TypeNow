@@ -4,9 +4,11 @@ import { desc, eq, and, inArray } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { incubatorProjects } from "@/lib/db/schema"
 import { hasStudioAccess, getStudioAccess } from "@/lib/studio-auth"
+import { finishJob, startJob, studioTokenBudget, usageAccumulator } from "@/lib/studio-jobs"
 import { extractTextFromFile } from "@/lib/file-parser"
 import {
   STUDIO_MAX_CHARS,
+  validateStudioRights,
   normalizeStudioText,
   parseStudioMaterial,
   studioTextHash,
@@ -71,11 +73,16 @@ export async function POST(request: Request) {
   let rawText = ""
   let sourceType: "text" | "file" = "text"
   let sourceName: string | null = null
+  // 版权声明（设计稿 §9.1）：两个形态都要读，且必须是显式勾选。
+  let rightsBasis: unknown = undefined
+  let rightsClaimed: unknown = undefined
 
   try {
     if (contentType.includes("multipart/form-data")) {
       const form = await request.formData()
       title = String(form.get("title") ?? "").trim()
+      rightsBasis = form.get("rightsBasis")
+      rightsClaimed = form.get("rightsClaimed") === "true"
       const file = form.get("file")
       if (!(file instanceof File)) {
         return NextResponse.json({ error: "没有收到文件" }, { status: 400 })
@@ -88,13 +95,31 @@ export async function POST(request: Request) {
       rawText = await extractTextFromFile(file)
       if (!title) title = file.name.replace(/\.[^.]+$/, "")
     } else {
-      const body = (await request.json()) as { title?: string; text?: string }
+      const body = (await request.json()) as {
+        title?: string
+        text?: string
+        rightsBasis?: string
+        rightsClaimed?: boolean
+      }
       title = String(body.title ?? "").trim()
       rawText = String(body.text ?? "")
+      rightsBasis = body.rightsBasis
+      rightsClaimed = body.rightsClaimed === true
     }
   } catch (err) {
     const msg = err instanceof Error ? err.message : "读取素材失败"
     return NextResponse.json({ error: msg }, { status: 400 })
+  }
+
+  /*
+    版权闸门放在**最前面**（读完输入、还没 normalize / 还没调 LLM）。
+    理由有两层：
+      · 合规：没有声明就不该产生任何解析产物，否则等于先入库再补手续；
+      · 成本：一次解析是 LLM 调用，先校验可以省掉无意义的 token。
+  */
+  const rightsError = validateStudioRights({ rightsBasis, rightsClaimed })
+  if (rightsError) {
+    return NextResponse.json({ error: rightsError, code: "rights_required" }, { status: 400 })
   }
 
   rawText = normalizeStudioText(rawText)
@@ -142,12 +167,18 @@ export async function POST(request: Request) {
   const cacheHit = sentences !== null
   let llmCalls = 0
   let errorMsg: string | null = null
+  /*
+    记账（设计稿 §5/§6）：解析发生在项目行落库之前，所以这里先把 token 累计在内存，
+    插入项目拿到 id 之后再补一行 `incubator_jobs`。顺序不能反 —— project_id 是外键语义。
+  */
+  const usage = usageAccumulator()
 
   if (!sentences) {
     try {
       const parsed = await parseStudioMaterial(rawText, {
         feature: "studio_parse",
         userId: access.userId,
+        onUsage: usage.onUsage,
       })
       sentences = parsed.sentences
       llmCalls = parsed.llmCalls
@@ -167,6 +198,8 @@ export async function POST(request: Request) {
       title,
       sourceType,
       sourceName,
+      rightsBasis: rightsBasis as "self" | "licensed" | "public-domain",
+      rightsClaimedAt: new Date(),
       textHash: hash,
       rawText,
       sentencesJson: sentences,
@@ -176,10 +209,18 @@ export async function POST(request: Request) {
       llmCalls,
     })
 
+  // 解析这一步的流水（命中缓存时 calls/tokens 都是 0，也会留一行：便于看出"这次没花钱"）
+  if (!cacheHit) {
+    const jobId = await startJob(id, "parse")
+    await finishJob(jobId, usage.result)
+  }
+
   return NextResponse.json({
     id,
     sentenceCount: sentences.length,
     cacheHit,
     llmCalls,
+    usage: usage.result,
+    tokenBudget: studioTokenBudget(),
   })
 }

@@ -1,7 +1,16 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
+import { track } from "@/lib/analytics"
+import { nextIssueIndex, reviewMark, reviewProgress } from "@/lib/studio-review"
+import {
+  REPAIR_BATCH_SIZE,
+  repairStats,
+  type RepairSentence,
+} from "@/lib/studio-repair"
+import { planMerges, planSplits } from "@/lib/studio-split"
+import { budgetState, usageSummary, type StudioUsage } from "@/lib/studio-cost"
 
 /**
  * 课程孵化间 · 审校台。
@@ -14,6 +23,18 @@ import { useRouter } from "next/navigation"
  *   ① 质量关卡（发布前全绿才能提交）—— 放在顶部，不藏在弹窗里；
  *   ② 驳回原因（如果有）—— 用户回来第一眼要知道改什么；
  *   ③ 当前状态 —— 审核中/已上架时整个编辑区锁住，避免"改了但没生效"的误解。
+ *
+ * ── 键盘流（2026-11，设计稿 §7）────────────────────────────────────────────
+ *
+ * 审校的速度瓶颈不是"改字"而是"移动光标"，所以：
+ *   Enter          确认本句（标绿）并跳到下一句英文框
+ *   Shift+Enter    回到上一句
+ *   ⌘/Ctrl+Enter  跳到下一句「黄/红」（跳过已确认的）
+ *   ⌘/Ctrl+S      保存
+ *   Esc            离开输入框，回到列表
+ *
+ * 每句左侧有状态点：灰=没看过 / 绿=已确认 / 黄=句长异常 / 红=空或少译。
+ * 状态判定在 `lib/studio-review.ts`（与发布关卡同源，可单测）。
  */
 
 interface StudioWord {
@@ -67,6 +88,38 @@ export function StudioEditor({ id }: { id: string }) {
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  /**
+   * 已按 Enter 确认过的句子下标。
+   *
+   * **只存在会话里、不落库**：它是"我审到哪了"的临时书签，不是内容状态。
+   * 落库会让"确认"变成一个持久语义（谁来算数？重新打开还算不算？），
+   * 而设计稿只要求它帮人快速扫完这一遍。
+   */
+  const [confirmed, setConfirmed] = useState<ReadonlySet<number>>(new Set())
+  /** 当前光标所在行（-1 = 不在任何句子上）。供「下一处待修」决定从哪里找起。 */
+  const [activeRow, setActiveRow] = useState<number | null>(null)
+  /** 正在跑的批量修复（null = 空闲）。用于禁用按钮 + 显示进度文案。 */
+  const [repairing, setRepairing] = useState<"dictionary" | "ai" | "split" | "merge" | null>(null)
+  /** 花钱的修复要先确认：弹窗里写清将调用几次 AI。 */
+  const [confirmRepair, setConfirmRepair] = useState<"gaps" | "all" | null>(null)
+  /** 本课累计 AI 用量与预算（来自项目详情；修完一次由响应刷新）。 */
+  const [usage, setUsage] = useState<StudioUsage>({ calls: 0, tokensIn: 0, tokensOut: 0 })
+  const [tokenBudget, setTokenBudget] = useState(0)
+  /** 服务端判「超预算」后置位：再点一次才带 force 继续（设计稿 §6 的人工确认）。 */
+  const [budgetBlocked, setBudgetBlocked] = useState(false)
+  /** 英文输入框的 ref 数组，供键盘流跳转聚焦。 */
+  const enRefs = useRef<Array<HTMLTextAreaElement | null>>([])
+
+  /*
+    审校速度采集（设计稿 §11 的「≤15 秒/句」）。
+    这是唯一必须靠前端埋点的指标：时长只有页面知道。
+    三个值都用 ref：它们只在**离开页面那一下**读一次，用 state 会白白触发重渲染。
+  */
+  const openedAtRef = useRef(0)
+  const editsRef = useRef(0)
+  const submittedRef = useRef(false)
+  /** 句子总数（离开时上报用；不读 DOM，也不在渲染期写 ref）。 */
+  const sentenceCountRef = useRef(0)
 
   /**
    * 取项目详情。
@@ -79,11 +132,18 @@ export function StudioEditor({ id }: { id: string }) {
     return fetch(`/api/studio/projects/${id}`)
       .then(async (res) => {
         if (!res.ok) throw new Error("项目不存在或无权访问")
-        return (await res.json()) as { project: ProjectDetail; ready: boolean }
+        return (await res.json()) as {
+          project: ProjectDetail
+          ready: boolean
+          usage?: StudioUsage
+          budget?: number
+        }
       })
       .then((data) => {
         setProject(data.project)
         setReady(data.ready)
+        if (data.usage) setUsage(data.usage)
+        if (data.budget) setTokenBudget(data.budget)
         setLoading(false)
       })
       .catch(() => {
@@ -96,6 +156,35 @@ export function StudioEditor({ id }: { id: string }) {
     void load()
   }, [load])
 
+  /** 记下打开时刻与句子数（`Date.now()` 不能写在渲染期，React 编译器会报"渲染期调副作用"）。 */
+  useEffect(() => {
+    openedAtRef.current = Date.now()
+    // 只在挂载时校准起点；后续句子数变化由下面那个 effect 同步
+  }, [])
+  useEffect(() => {
+    sentenceCountRef.current = project?.sentences.length ?? 0
+  }, [project])
+
+  /*
+    离开审校台时上报一次「审校速度」。
+    只在真正编辑过的情况下上报 —— 打开看一眼就退出的记录会把平均值拉向好，
+    那种"速度"没有意义。
+  */
+  const exitTrackedRef = useRef(false)
+  useEffect(() => {
+    return () => {
+      if (exitTrackedRef.current) return
+      exitTrackedRef.current = true
+      if (editsRef.current === 0) return
+      track("studio_review_exit", {
+        sentences: sentenceCountRef.current,
+        edits: editsRef.current,
+        durationMs: Date.now() - openedAtRef.current,
+        submitted: submittedRef.current,
+      })
+    }
+  }, [])
+
   const locked = project?.status === "review" || project?.status === "approved"
 
   const editable = useMemo(
@@ -104,6 +193,7 @@ export function StudioEditor({ id }: { id: string }) {
   )
 
   function patchSentence(index: number, patch: Partial<StudioSentence>) {
+    editsRef.current += 1
     setProject((prev) => {
       if (!prev) return prev
       const next = [...prev.sentences]
@@ -112,7 +202,88 @@ export function StudioEditor({ id }: { id: string }) {
     })
   }
 
-  async function save(): Promise<boolean> {
+  /**
+   * 跑一次批量修复（`dictionary` 免费 / `ai` 花钱）。
+   *
+   * 服务端会直接写库并回传新的句子数组，所以这里不需要再调保存 ——
+   * 让"修复"和"保存"变成同一次事务，避免用户修完忘了存。
+   */
+  const runRepair = useCallback(
+    async (action: "dictionary" | "ai" | "split" | "merge", scope?: "gaps" | "all", force = false) => {
+      setRepairing(action)
+      setError(null)
+      setMessage(null)
+      try {
+        const res = await fetch(`/api/studio/projects/${id}/repair`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ action, scope, force }),
+        })
+        const data = (await res.json()) as {
+          error?: string
+          code?: string
+          usage?: StudioUsage
+          budget?: number
+          sentences?: RepairSentence[]
+          message?: string
+          changed?: number
+          cached?: number
+          llmCalls?: number
+          filledPhonetic?: number
+          filledPos?: number
+          emptyChinese?: number
+        }
+        if (!res.ok) {
+          setError(data.error ?? "修复失败")
+          // 超预算：置位后工具栏出现「仍然继续」，用户再点一次才真的花
+          if (data.code === "budget_exceeded") setBudgetBlocked(true)
+          if (data.usage) setUsage(data.usage)
+          if (data.budget) setTokenBudget(data.budget)
+          return
+        }
+        if (data.usage) setUsage(data.usage)
+        if (data.budget) setTokenBudget(data.budget)
+        setBudgetBlocked(false)
+        if (data.sentences) {
+          // 服务端是唯一真值：整份替换，避免本地与服务端各算一份
+          setProject((prev) => (prev ? { ...prev, sentences: data.sentences! } : prev))
+          // 确认状态按旧下标保留会让标记错位；修完一律重来
+          setConfirmed(new Set())
+        }
+        if (data.message) setMessage(data.message)
+        track("studio_repair", {
+          action,
+          scope: scope ?? null,
+          changed: data.changed ?? data.filledPhonetic ?? 0,
+          cached: data.cached ?? 0,
+          llmCalls: data.llmCalls ?? 0,
+        })
+      } catch {
+        setError("网络异常，请重试")
+      } finally {
+        setRepairing(null)
+        setConfirmRepair(null)
+      }
+    },
+    [id],
+  )
+
+  /** 把光标放到第 i 句的英文框，并滚到可视区中间（键盘流全靠它）。 */
+  const focusSentence = useCallback((i: number) => {
+    const el = enRefs.current[i]
+    if (!el) return
+    el.focus()
+    el.scrollIntoView({ block: "center", behavior: "smooth" })
+  }, [])
+
+  /**
+   * 保存草稿。
+   *
+   * 必须是 `useCallback`：键盘流（⌘S）也调它，不 memo 的话
+   * `onSentenceKeyDown` 的依赖每帧都变 —— 等于每次输入都重建一遍回调，
+   * lint 也会报 `save makes dependencies change on every render`。
+   */
+  const save = useCallback(async (): Promise<boolean> => {
     if (!project) return false
     setSaving(true)
     setError(null)
@@ -136,7 +307,58 @@ export function StudioEditor({ id }: { id: string }) {
     } finally {
       setSaving(false)
     }
-  }
+  }, [id, project])
+
+  /** 标记确认（只对有硬伤的句子拒绝标记 —— 有问题的句子不该被"确认"掉）。 */
+  const confirmSentence = useCallback((i: number) => {
+    setConfirmed((prev) => {
+      const next = new Set(prev)
+      next.add(i)
+      return next
+    })
+  }, [])
+
+  /**
+   * 逐句的键盘处理。
+   *
+   * `Enter` 必须 preventDefault：textarea 里回车默认是换行，不拦住就变成
+   * 「敲一句英文，框里多一行空行」—— 而句子在库里是按单行存的。
+   */
+  const onSentenceKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLTextAreaElement>, i: number) => {
+      const mod = e.metaKey || e.ctrlKey
+      if (mod && (e.key === "s" || e.key === "S")) {
+        e.preventDefault()
+        void save()
+        return
+      }
+      if (e.key === "Escape") {
+        e.preventDefault()
+        e.currentTarget.blur()
+        return
+      }
+      if (e.key !== "Enter" || e.shiftKey) {
+        if (e.key === "Enter" && e.shiftKey) {
+          // Shift+Enter 回上一句；也拦住默认换行，保持"框里只有一句"
+          e.preventDefault()
+          if (i > 0) focusSentence(i - 1)
+        }
+        return
+      }
+      e.preventDefault()
+      if (mod) {
+        // ⌘Enter：先确认本句，再跳到下一处待修
+        confirmSentence(i)
+        const next = nextIssueIndex(editable, i)
+        if (next !== null) focusSentence(next)
+        else setMessage("后面没有待修的句子了")
+        return
+      }
+      confirmSentence(i)
+      if (i + 1 < editable.length) focusSentence(i + 1)
+    },
+    [editable, confirmSentence, focusSentence, save],
+  )
 
   async function submit() {
     if (!(await save())) return
@@ -149,6 +371,12 @@ export function StudioEditor({ id }: { id: string }) {
         if (data.checks) setChecks(data.checks)
         return
       }
+      submittedRef.current = true
+      track("studio_submitted", {
+        sentences: project?.sentences.length ?? null,
+        edits: editsRef.current,
+        durationMs: Date.now() - openedAtRef.current,
+      })
       setMessage("已提交审核，通过后会出现在课程库里")
       router.refresh()
       await load()
@@ -164,6 +392,12 @@ export function StudioEditor({ id }: { id: string }) {
     return <div className="studio studio-error">{error}</div>
   }
 
+  const progress = reviewProgress(project.sentences, confirmed)
+  const stats = repairStats(project.sentences as RepairSentence[])
+  // 结构修复的可执行数量：来自纯规则，和服务端 planSplits/planMerges 同一实现
+  const splitCount = planSplits(project.sentences as RepairSentence[]).length
+  const mergeCount = planMerges(project.sentences as RepairSentence[]).length
+
   return (
     <div className="studio">
       <div className="studio-row" style={{ marginBottom: 14 }}>
@@ -178,7 +412,143 @@ export function StudioEditor({ id }: { id: string }) {
           {project.sentences.length} 句
           {project.cacheHit ? " · 命中素材缓存" : project.llmCalls ? ` · AI 调用 ${project.llmCalls} 次` : ""}
         </span>
+        {/*
+          成本可见：token 用量与预算线（设计稿 §6「每个项目有 token 预算上限」）。
+          到 80% 变黄、超了变红 —— 让用户在点 AI 之前就知道还能花多少。
+        */}
+        {tokenBudget > 0 && (
+          <span className="studio-usage" data-state={budgetState(usage.tokensIn + usage.tokensOut, tokenBudget)}>
+            {usageSummary(usage, tokenBudget)}
+          </span>
+        )}
       </div>
+
+      {/*
+        进度与快捷键提示。放在质量关卡**上面**：审校时眼睛盯的是句子列表，
+        这两块是"抬头一眼"的信息，不该占列表空间。
+      */}
+      <div className="studio-card studio-review-bar">
+        <span className="studio-review-progress">
+          已确认 <b>{progress.confirmed}</b> / {progress.total} 句
+          {progress.issues > 0 && (
+            <span className="studio-review-badge">{progress.issues} 句待修</span>
+          )}
+        </span>
+        <span className="studio-keys">
+          <kbd>Enter</kbd> 确认并下一句
+          <kbd>⇧Enter</kbd> 上一句
+          <kbd>⌘Enter</kbd> 下一处待修
+          <kbd>⌘S</kbd> 保存
+        </span>
+      </div>
+
+      {/*
+        批量修复工具栏（设计稿 §7）。
+        「补音标·词性」是免费查库，点了就干；「AI 补齐」「重译全部」要花钱，
+        所以走确认弹窗并把预估调用次数写清楚 —— 一次误点就是几十次 LLM。
+      */}
+      {!locked && (
+        <div className="studio-card studio-repair-bar">
+          <span className="studio-repair-title">批量修复</span>
+          <button
+            type="button"
+            className="studio-btn is-small"
+            disabled={repairing !== null || stats.missingPhonetic + stats.missingPos === 0}
+            onClick={() => void runRepair("dictionary")}
+          >
+            {repairing === "dictionary"
+              ? "补全中…"
+              : `补音标·词性（缺 ${stats.missingPhonetic + stats.missingPos}）`}
+          </button>
+          <button
+            type="button"
+            className="studio-btn is-small"
+            disabled={repairing !== null || splitCount === 0}
+            onClick={() => void runRepair("split")}
+            title="按分号/冒号/破折号或「逗号 + 连词」切分超过 25 词的长句"
+          >
+            {repairing === "split" ? "拆分中…" : `拆分长句（${splitCount}）`}
+          </button>
+          <button
+            type="button"
+            className="studio-btn is-small"
+            disabled={repairing !== null || mergeCount === 0}
+            onClick={() => void runRepair("merge")}
+            title="把没有句末标点的碎片与下一句合并（转写被硬切开的典型形态）"
+          >
+            {repairing === "merge" ? "合并中…" : `合并碎句（${mergeCount}）`}
+          </button>
+          <button
+            type="button"
+            className="studio-btn is-small"
+            disabled={repairing !== null || stats.sentencesWithGaps === 0}
+            onClick={() => setConfirmRepair("gaps")}
+          >
+            AI 补齐词表（{stats.sentencesWithGaps} 句）
+          </button>
+          <button
+            type="button"
+            className="studio-btn is-small"
+            disabled={repairing !== null}
+            onClick={() => setConfirmRepair("all")}
+          >
+            重译全部（{stats.sentences} 句）
+          </button>
+          {repairing === "ai" && <span className="studio-hint" style={{ marginLeft: 0 }}>AI 修复中…</span>}
+          {budgetBlocked && (
+            <button
+              type="button"
+              className="studio-btn is-small is-danger"
+              disabled={repairing !== null}
+              onClick={() => void runRepair("ai", confirmRepair ?? "gaps", true)}
+              title="本课 AI 预算已用尽，继续会产生超出预算的费用"
+            >
+              仍然继续（超预算）
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* 花钱前的确认：写清调用次数与上限，而不是一句"确定吗" */}
+      {confirmRepair && (
+        <div className="studio-card studio-repair-confirm">
+          <b>{confirmRepair === "gaps" ? "AI 补齐词表" : "重译全部"}</b>
+          <span>
+            将对 {confirmRepair === "gaps" ? stats.sentencesWithGaps : stats.sentences} 句重跑「中文翻译 + 逐词音标/词性」。
+            同句缓存会先查官方课，命中不计费；单次最多处理{" "}
+            {Math.min(
+              confirmRepair === "gaps" ? stats.sentencesWithGaps : stats.sentences,
+              30,
+            )}{" "}
+            句，约{" "}
+            {Math.max(
+              1,
+              Math.ceil(
+                Math.min(
+                  confirmRepair === "gaps" ? stats.sentencesWithGaps : stats.sentences,
+                  30,
+                ) / REPAIR_BATCH_SIZE,
+              ),
+            )}{" "}
+            次 AI 调用。
+          </span>
+          <button
+            type="button"
+            className="studio-btn is-primary is-small"
+            disabled={repairing !== null}
+            onClick={() => void runRepair("ai", confirmRepair)}
+          >
+            确认执行
+          </button>
+          <button
+            type="button"
+            className="studio-btn is-small"
+            onClick={() => setConfirmRepair(null)}
+          >
+            取消
+          </button>
+        </div>
+      )}
 
       {project.status === "rejected" && project.reviewNote && (
         <div className="studio-card" style={{ borderColor: "#e11d48", padding: "10px 12px" }}>
@@ -220,27 +590,42 @@ export function StudioEditor({ id }: { id: string }) {
           <span>中文</span>
         </div>
         <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
-          {editable.map((s, i) => (
-            <li key={i} className="studio-list-row">
-              <span className="idx">{i + 1}</span>
-              <textarea
-                value={s.english}
-                disabled={locked}
-                onChange={(e) => patchSentence(i, { english: e.target.value })}
-                rows={2}
-                className="studio-textarea"
-                style={{ minHeight: 52 }}
-              />
-              <textarea
-                value={s.chinese}
-                disabled={locked}
-                onChange={(e) => patchSentence(i, { chinese: e.target.value })}
-                rows={2}
-                className="studio-textarea"
-                style={{ minHeight: 52 }}
-              />
-            </li>
-          ))}
+          {editable.map((s, i) => {
+            const mark = reviewMark(s, confirmed.has(i))
+            return (
+              <li key={i} className="studio-list-row" data-mark={mark}>
+                <span className="idx">
+                  <i className="studio-mark" data-mark={mark} aria-hidden="true" />
+                  {i + 1}
+                </span>
+                <textarea
+                  ref={(el) => {
+                    enRefs.current[i] = el
+                  }}
+                  value={s.english}
+                  disabled={locked}
+                  onChange={(e) => patchSentence(i, { english: e.target.value })}
+                  onKeyDown={(e) => onSentenceKeyDown(e, i)}
+                  onFocus={() => setActiveRow(i)}
+                  rows={2}
+                  className="studio-textarea"
+                  style={{ minHeight: 52 }}
+                  aria-label={`第 ${i + 1} 句英文`}
+                />
+                <textarea
+                  value={s.chinese}
+                  disabled={locked}
+                  onChange={(e) => patchSentence(i, { chinese: e.target.value })}
+                  onKeyDown={(e) => onSentenceKeyDown(e, i)}
+                  onFocus={() => setActiveRow(i)}
+                  rows={2}
+                  className="studio-textarea"
+                  style={{ minHeight: 52 }}
+                  aria-label={`第 ${i + 1} 句中文`}
+                />
+              </li>
+            )
+          })}
         </ul>
       </div>
 
@@ -256,6 +641,24 @@ export function StudioEditor({ id }: { id: string }) {
             className="studio-btn"
           >
             保存
+          </button>
+          <button
+            type="button"
+            disabled={saving || progress.issues === 0}
+            onClick={() => {
+              // 从"当前行"往后找；没有当前行就从第一句开始
+              const from = activeRow === null ? -1 : activeRow
+              const next = nextIssueIndex(editable, from)
+              if (next === null) {
+                setMessage("后面没有待修的句子了")
+                return
+              }
+              focusSentence(next)
+            }}
+            className="studio-btn"
+            title="跳到下一句标记为黄/红的句子"
+          >
+            下一处待修{progress.issues > 0 ? `（${progress.issues}）` : ""}
           </button>
           <button
             type="button"

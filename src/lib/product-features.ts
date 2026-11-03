@@ -19,7 +19,12 @@
 // 数字一律从事实源取（免费时长 lib/free-time、佣金 lib/partner-rules），
 // 本文件不出现写死的额度或比例 —— 那正是这里要防的「第三份副本漂移」。
 import { FREE_PRACTICE_MINUTES_PER_DAY } from "@/lib/free-time"
-import { COMMISSION_RATE, commissionPercent } from "@/lib/partner-rules"
+import {
+  ATTRIBUTION_LABEL,
+  ATTRIBUTION_WINDOW_DAYS,
+  COMMISSION_RATE,
+  commissionPercent,
+} from "@/lib/partner-rules"
 
 export interface FeatureItem {
   title: string
@@ -161,7 +166,7 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
       },
       {
         title: `佣金 ${commissionPercent(COMMISSION_RATE.subscription.first)} / ${commissionPercent(COMMISSION_RATE.subscription.renewal)} / ${commissionPercent(COMMISSION_RATE.partner.first)}`,
-        detail: `按被推荐人购买的产品分档：畅学版首单 ${commissionPercent(COMMISSION_RATE.subscription.first)}、续签 ${commissionPercent(COMMISSION_RATE.subscription.renewal)}；合伙人版固定 ${commissionPercent(COMMISSION_RATE.partner.first)}。邀请关系终身有效，没有归因窗口。`,
+        detail: `按被推荐人购买的产品分档：畅学版首单 ${commissionPercent(COMMISSION_RATE.subscription.first)}、续签 ${commissionPercent(COMMISSION_RATE.subscription.renewal)}；合伙人版固定 ${commissionPercent(COMMISSION_RATE.partner.first)}。邀请关系${ATTRIBUTION_LABEL}：被推荐人注册后 ${ATTRIBUTION_WINDOW_DAYS} 天内首付即正式绑定，此后续费一直计佣。`,
       },
       {
         title: "全额提现",

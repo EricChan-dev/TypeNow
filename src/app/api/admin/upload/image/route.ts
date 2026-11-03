@@ -3,6 +3,7 @@ import { createHash } from "crypto"
 import { mkdir, writeFile } from "fs/promises"
 import path from "path"
 import { requireAdmin } from "@/lib/admin-auth"
+import { sniffImageType } from "@/lib/image-sniff"
 
 const MAX_SIZE = 1 * 1024 * 1024 // 1MB
 const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"]
@@ -81,28 +82,4 @@ const EXT_BY_TYPE: Record<string, string> = {
   "image/png": "png",
   "image/webp": "webp",
   "image/gif": "gif",
-}
-
-/**
- * 魔数 sniff：用文件头字节判断真实图片格式，不信任客户端声明的 file.type ——
- * 声明可以是任何东西，文件头骗不了人。
- */
-function sniffImageType(buf: Buffer): string | null {
-  if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
-    return "image/jpeg"
-  }
-  if (buf.length >= 8 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) {
-    return "image/png"
-  }
-  if (buf.length >= 4 && buf[0] === 0x47 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x38) {
-    return "image/gif"
-  }
-  if (
-    buf.length >= 12 &&
-    buf.toString("ascii", 0, 4) === "RIFF" &&
-    buf.toString("ascii", 8, 12) === "WEBP"
-  ) {
-    return "image/webp"
-  }
-  return null
 }

@@ -21,9 +21,12 @@ const { Title, Text } = Typography
 interface StudioRow {
   id: string
   title: string
-  status: "draft" | "review" | "approved" | "rejected" | "failed"
+  status: "draft" | "review" | "approved" | "rejected" | "failed" | "archived"
   sentenceCount: number
   sourceName: string | null
+  rightsBasis: "self" | "licensed" | "public-domain" | null
+  takenDownAt: string | null
+  takedownReason: string | null
   reviewNote: string | null
   courseId: string | null
   llmCalls: number
@@ -40,6 +43,20 @@ const STATUS_META: Record<StudioRow["status"], { label: string; color: string }>
   approved: { label: "已上架", color: "green" },
   rejected: { label: "已驳回", color: "red" },
   failed: { label: "解析失败", color: "red" },
+  // 下架：保留项目行与当时的审核痕迹，只把课程撤下来（设计稿 §9.3）
+  archived: { label: "已下架", color: "default" },
+}
+
+/**
+ * 版权依据的展示文案。
+ *
+ * 与用户端表单共用同一份口径 —— 后台这里直接从 lib 引，不另抄一遍中文：
+ * 一旦两处叫法不同，审核员就无法判断「作者勾的那个选项」到底对应哪一条。
+ */
+const RIGHTS_TEXT: Record<NonNullable<StudioRow["rightsBasis"]>, string> = {
+  self: "自制素材",
+  licensed: "已获授权",
+  "public-domain": "公版 / 教材原文",
 }
 
 export default function AdminStudioPage() {
@@ -48,10 +65,12 @@ export default function AdminStudioPage() {
   const { data, loading, refetch } = useAdminFetch<{ projects: StudioRow[] }>(url)
   const [acting, setActing] = useState<string | null>(null)
   const [rejecting, setRejecting] = useState<StudioRow | null>(null)
+  /** 下架弹窗的目标行（与驳回分开：两个动作的文案、按钮颜色、后果都不同） */
+  const [takedownRow, setTakedownRow] = useState<StudioRow | null>(null)
   const [note, setNote] = useState("")
 
   const review = useCallback(
-    async (row: StudioRow, action: "approve" | "reject", reason = "") => {
+    async (row: StudioRow, action: "approve" | "reject" | "takedown", reason = "") => {
       setActing(row.id)
       try {
         const res = await fetch(`/api/admin/studio/${row.id}/review`, {
@@ -64,7 +83,9 @@ export default function AdminStudioPage() {
           message.error(body.error ?? "操作失败")
           return
         }
-        message.success(action === "approve" ? "已通过并上架" : "已驳回")
+        message.success(
+          action === "approve" ? "已通过并上架" : action === "reject" ? "已驳回" : "已下架",
+        )
         setRejecting(null)
         setNote("")
         refetch()
@@ -95,6 +116,7 @@ export default function AdminStudioPage() {
             { key: "review", label: "待审核" },
             { key: "approved", label: "已上架" },
             { key: "rejected", label: "已驳回" },
+            { key: "archived", label: "已下架" },
             { key: "draft", label: "草稿（作者未提交）" },
             { key: "", label: "全部" },
           ].map((f) => (
@@ -147,6 +169,23 @@ export default function AdminStudioPage() {
                 ),
               },
               {
+                title: "版权依据",
+                dataIndex: "rightsBasis",
+                width: 130,
+                render: (v: StudioRow["rightsBasis"]) =>
+                  v ? (
+                    <Tag color={v === "licensed" ? "blue" : v === "self" ? "cyan" : "default"}>
+                      {RIGHTS_TEXT[v]}
+                    </Tag>
+                  ) : (
+                    // 老数据（00066 之前建的项目）没有这一列，如实显示「未声明」，
+                    // 不要拿默认值糊过去 —— 那会让审核员误以为作者声明过。
+                    <Text type="warning" style={{ fontSize: 12 }}>
+                      未声明
+                    </Text>
+                  ),
+              },
+              {
                 title: "状态",
                 dataIndex: "status",
                 width: 110,
@@ -195,6 +234,19 @@ export default function AdminStudioPage() {
                         驳回
                       </Button>
                     )}
+                    {row.status === "approved" && row.courseId && (
+                      <Button
+                        danger
+                        size="small"
+                        loading={acting === row.id}
+                        onClick={() => {
+                          setTakedownRow(row)
+                          setNote("")
+                        }}
+                      >
+                        下架
+                      </Button>
+                    )}
                     {row.courseId && (
                       <Tooltip title="已上架的课程 id">
                         <Text type="secondary" style={{ fontSize: 12 }}>
@@ -209,6 +261,27 @@ export default function AdminStudioPage() {
           />
         </Card>
       </Space>
+
+      <Modal
+        open={takedownRow !== null}
+        title={`下架「${takedownRow?.title ?? ""}」`}
+        okText="确认下架"
+        okButtonProps={{ danger: true, loading: acting === takedownRow?.id }}
+        onOk={() => takedownRow && void review(takedownRow, "takedown", note)}
+        onCancel={() => setTakedownRow(null)}
+      >
+        <Space direction="vertical" size={8} style={{ width: "100%" }}>
+          <Text type="secondary" style={{ fontSize: 12 }}>
+            课程会立刻从课程库撤下（软删，可恢复）；项目与审核记录保留，状态转为「已下架」。
+          </Text>
+          <Input.TextArea
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            rows={3}
+            placeholder="写清下架原因（例如：权利人投诉；素材为他人作品）"
+          />
+        </Space>
+      </Modal>
 
       <Modal
         open={rejecting !== null}

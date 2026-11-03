@@ -26,6 +26,7 @@ import {
 } from "lucide-react"
 import {
   ATTRIBUTION_LABEL,
+  ATTRIBUTION_WINDOW_DAYS,
   COMMISSION_RATE,
   COMMISSION_SETTLEMENT_LABEL,
   WITHDRAW_MIN_FEN,
@@ -45,7 +46,11 @@ const RENEW_PCT = commissionPercent(COMMISSION_RATE.subscription.renewal)
 const PARTNER_PCT = commissionPercent(COMMISSION_RATE.partner.first)
 
 const priceText = partnerPlan ? formatYuan(partnerPlan.firstAmount) : "¥699"
-const standardText = partnerPlan ? formatYuan(partnerPlan.standardAmount) : "¥1999"
+// 划线原价取 listAmount（¥999）。standardAmount 现在与现价同值，
+// 拿它当"标准价"会渲染成「标准价 ¥699」，等于没有划线。
+const standardText = partnerPlan
+  ? formatYuan(partnerPlan.listAmount ?? partnerPlan.standardAmount)
+  : "¥999"
 
 /** Hero 三枚胶囊（hero-badge 行）。只写我们真实有的东西。 */
 const heroBadges = [
@@ -219,7 +224,7 @@ const faqs = [
   },
   {
     q: "什么时候能提现？有门槛吗？",
-    a: `邀请关系${ATTRIBUTION_LABEL}：好友之后任何时候付费都产生佣金，没有 90 天窗口、也不会过期。佣金当日入账、当日即可提现，没有冷静期和冻结；**提现不设门槛**，入账后就能提到微信零钱（受微信单笔转账最低 ${fmtFen(WITHDRAW_MIN_FEN)} 的限制）。`,
+    a: `邀请关系${ATTRIBUTION_LABEL}：好友在注册后 ${ATTRIBUTION_WINDOW_DAYS} 天内完成首次付款，关系就正式绑定，此后的续费一直计佣；超过这个期限仍未付费，则不再产生佣金（部署前已建立的老关系按终身有效处理，不受影响）。佣金当日入账、当日即可提现，没有冷静期和冻结；**提现不设门槛**，入账后就能提到微信零钱（受微信单笔转账最低 ${fmtFen(WITHDRAW_MIN_FEN)} 的限制）。`,
   },
   {
     q: "成为合伙人后能直接用产品吗？",
@@ -583,8 +588,8 @@ export default function PartnerJoin({ alreadyPartner = false }: { alreadyPartner
                         畅学首单 {FIRST_PCT} · 续签 {RENEW_PCT} · 合伙人版 {PARTNER_PCT}
                       </strong>
                       <span className="cta-feat-desc">
-                        邀请关系{ATTRIBUTION_LABEL}，好友之后任何时候付款都按实际成交金额计佣；
-                        后续续费同样计佣。仅单级推广。
+                        邀请关系{ATTRIBUTION_LABEL}：好友注册后 {ATTRIBUTION_WINDOW_DAYS} 天内首次付款即正式绑定，
+                        此后按实际成交金额计佣、续费同样计佣。仅单级推广。
                       </span>
                     </div>
                   </div>

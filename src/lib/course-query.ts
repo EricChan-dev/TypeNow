@@ -63,3 +63,22 @@ export function courseSearchCondition(search: string | null | undefined) {
 export function textCourseOnly() {
   return ne(courses.contentType, "video")
 }
+
+/**
+ * 会员投稿课（`source='user'`）不进**公开发现路径**。
+ *
+ * 2026-11 随「课程孵化间」上线（docs/incubator-design-2026-11.md §9.2）：
+ * 用户上传的素材版权未经平台核实，把它推进公开货架/搜索，等于用他人的内容
+ * 给自家做 SEO 与留存 —— 出事时第一责任人是我们，不是投稿人。
+ *
+ * 目前只用在视频货架的查询上（`/home/animation` 的课程序）。**没有**加进
+ * 课程广场与列表接口：设计稿的口径是「发布即进课程库」，投稿课通过审核后
+ * 本来就该在库里可选；要隐藏的是"被搜索引擎与外部发现"的路径
+ * （sitemap / 货架排序 / 结构化数据），不是站内用户主动浏览。
+ *
+ * 如果哪天真要把投稿课从广场也摘掉，在这里加条件即可 —— 但要想清楚
+ * 「发布到课程库」这句产品承诺还成不成立。
+ */
+export function officialCourseOnly() {
+  return ne(courses.source, "user")
+}

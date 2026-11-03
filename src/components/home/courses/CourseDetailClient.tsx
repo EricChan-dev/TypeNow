@@ -28,6 +28,7 @@ import { getCategoryLabel, resolveCourseCover } from "@/lib/course-cover"
 import { resolveCourseOrigin } from "@/lib/course-origin"
 import { trackCourseOpen } from "@/lib/analytics"
 import { FREE_PRACTICE_MINUTES_PER_DAY } from "@/lib/free-time"
+import { FeedbackModal } from "@/components/home/FeedbackModal"
 import { modeStorageKey, resolvePracticeMode, type PracticeMode } from "@/lib/practice-mode"
 import { ModeSelectModal } from "@/components/home/learn/ModeSelectModal"
 import { UpgradeCta } from "@/components/home/UpgradeCta"
@@ -82,6 +83,9 @@ interface DetailData {
     categoryKey: string | null
     subCategoryKey: string | null
     textbookVersion: string | null
+    /** 课程来源：官方 / 会员投稿（投稿课才展示「举报侵权」）。 */
+    source?: "official" | "user"
+    sourceName?: string
   }
   stats: {
     practiceCount: number
@@ -167,6 +171,8 @@ export function CourseDetailClient({
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
   const [notFound, setNotFound] = useState(false)
+  /** 「举报侵权」弹窗（仅会员投稿课）：复用全局反馈通道，主题写成侵权举报。 */
+  const [reportOpen, setReportOpen] = useState(false)
   // 封面兜底：cover_url 可能是外链或后台上传的 base64，加载失败退回渐变色卡
   //（与 store/CourseDetailClient、CourseCard 的同一处兜底对应）。
   const [coverFailed, setCoverFailed] = useState(false)
@@ -803,6 +809,42 @@ export function CourseDetailClient({
           </div>
         </div>
       </div>
+      {/*
+        会员投稿课的「举报侵权」入口（设计稿 §9.3）。
+        只在 `source === 'user'` 时出现：官方课的版权由我们自己负责，给它挂一条
+        "侵权"暗示既没必要也误导。点击复用全局反馈弹窗，主题前缀写明是侵权举报，
+        这样后台在反馈列表里一眼能筛出来。
+      */}
+      {course.source === "user" && (
+        <div className="maxWidth">
+          <p style={{ margin: "8px 0 40px", fontSize: 12, color: "#94a3b8", textAlign: "center" }}>
+            本课为会员投稿，内容经人工审核。
+            {" "}
+            <button
+              type="button"
+              onClick={() => setReportOpen(true)}
+              style={{
+                border: 0,
+                background: "none",
+                padding: 0,
+                color: "#2C5AF4",
+                fontSize: 12,
+                cursor: "pointer",
+                textDecoration: "underline",
+              }}
+            >
+              发现侵权，举报本课
+            </button>
+          </p>
+        </div>
+      )}
+
+      <FeedbackModal
+        open={reportOpen}
+        onClose={() => setReportOpen(false)}
+        context={`【侵权举报】课程《${course.title}》（id=${course.id}，来源：会员投稿）`}
+      />
+
       {modePick && (
         <ModeSelectModal
           courseId={courseId}

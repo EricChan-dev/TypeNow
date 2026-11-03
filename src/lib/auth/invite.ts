@@ -7,6 +7,7 @@ import {
   INVITE_REGISTER_DAYS,
   INVITE_REGISTER_INVITER_DAYS,
 } from "@/lib/invite-rules"
+import { ATTRIBUTION_LABEL, ATTRIBUTION_WINDOW_DAYS } from "@/lib/partner-rules"
 import { isDuplicateKeyError } from "@/lib/db/duplicate-key"
 import { pushNotice } from "@/lib/notices"
 
@@ -23,7 +24,11 @@ import { pushNotice } from "@/lib/notices"
  *           邀请人的天数在本函数里用 extendProDays 发放；本函数同时负责记账
  *           （供「已邀请 N 人」统计）与幂等。
  *   首购档：**只有邀请人**得天数（2026-11 起被邀请人不再叠送），仅首次购买有效；
- *           邀请关系终身有效（2026-11 取消 30 天窗口），好友何时首购都发。
+ *           邀请关系**终身有效**（2026-11 取消 30 天窗口），好友何时首购都发。
+ *           ⚠️ 注意这里是**天数制**：2026-11-02 现金佣金那一侧恢复了 90 天窗口
+ *           （见 lib/partner-rules），但天数制**未同步**，仍按终身有效发放。
+ *           两者口径不一致是有意留的待决项，不要因为"看起来不一致"就随手改掉 ——
+ *           改这里会直接影响已发出的会员天数。
  *
  * 「邀请人不发天数」曾是 2026-09-29 的反刷立场（否则「拉一批小号」就能刷天数）；
  * 2026-10-21 用户在知悉后仍决定每人送 1 天 —— 力度压到很低（1 天/人），决策归属用户。
@@ -120,7 +125,7 @@ export async function awardInviteRegister(inviterId: string, inviteeId: string):
     userId: inviterId,
     kind: "invite_registered",
     title: "有好友通过你的邀请链接注册了",
-    body: `对方已获得 ${INVITE_REGISTER_DAYS} 天体验会员。邀请关系终身有效：TA 之后任何时候付费，你都能获得佣金（需开通合伙人版）。`,
+    body: `对方已获得 ${INVITE_REGISTER_DAYS} 天体验会员。邀请关系${ATTRIBUTION_LABEL}：TA 在注册后 ${ATTRIBUTION_WINDOW_DAYS} 天内首次付费即正式绑定，此后续费你都能获得佣金（需开通合伙人版）。`,
     link: "/home/partner",
   })
 }
