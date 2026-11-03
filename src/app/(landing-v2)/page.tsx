@@ -10,7 +10,7 @@ import { BRAND, brandLockupWithEn } from "@/lib/brand"
 import { COURSE_CATEGORIES } from "@/types/course"
 import { FREE_PRACTICE_MINUTES_PER_DAY } from "@/lib/free-time"
 import { PRACTICE_MODE_LABELS, type PracticeMode } from "@/lib/practice-mode"
-import { VIDEO_MODE_LABELS, VIDEO_MODE_TAGS, type VideoPracticeMode } from "@/lib/video-practice-mode"
+import { VIDEO_MODE_LABELS, type VideoPracticeMode } from "@/lib/video-practice-mode"
 import { SITE_URL, faqJsonLd, type FaqItem } from "@/lib/seo"
 
 /**
@@ -59,21 +59,36 @@ import { SITE_URL, faqJsonLd, type FaqItem } from "@/lib/seo"
  *
  * `public/landing/shots/*.webp` 都是从产品实际界面截的，不是画的 ——
  * 文件名对应能力：learning（学习模式/成分解析）、puzzle（拼图）、
- * fingering（打字键盘 + 指法提示）、video（视频跟练的答案浮层）。
+ * fingering（指法键盘）、video（视频跟练的答案浮层）。
  *
  * ⚠️ 换图时同步改 `height`：Next/Image 要按真实比例占位，否则加载前后会跳版。
- *
- * 2026-11（本次）图片并回四张练法卡：此前截图被单独排在一条 `.shot-strip` 里，
- * 和上面的文字卡讲同一件事、却分在两处，用户要自己把「图」和「模式名」对上。
- * 现在一张卡就是「一张图 + 一个模式 + 一句描述」，图和描述终于咬在一起，
- * 独立的截图条随之删掉（这一段因此短了约 200px）。
- *
- * 一个遗留的缺口：产品里**没有口语模式的界面截图**（口语是练习页底部弹出的
- * 评估层，没有独立一屏）。用户 2026-11 拍板：口语卡先借用视频跟练那张 ——
- * 它至少是「跟着台词开口」的画面。为此下面「视频跟练」段不再重复放同一张图
- * （换成四条链路的 2×2 小卡），页面上同一张图不会出现两次。
- * 将来补到口语截图时，把 speaking 的 shot 换掉、再把 video.webp 放回 #video 段即可。
  */
+const SHOTS = [
+  {
+    src: "/landing/shots/learning.webp",
+    short: "学习模式",
+    alt: "学习模式截图：一句话按谓语、宾语补足语、宾语分色标注，每个词带音标、词性与中文释义",
+    height: 779,
+  },
+  {
+    src: "/landing/shots/puzzle.webp",
+    short: "拼图模式",
+    alt: "拼图模式截图：中文题干与配图在上，下方是打乱顺序的 let's / open / the / window 词块",
+    height: 695,
+  },
+  {
+    src: "/landing/shots/fingering.webp",
+    short: "指法键盘",
+    alt: "指法练习截图：英文句子下方是虚拟键盘与双手指法提示，正在输入 it's morning",
+    height: 727,
+  },
+  {
+    src: "/landing/shots/video.webp",
+    short: "视频跟练",
+    alt: "视频跟练截图：小猪佩奇画面下方浮着逐词答案条（Sorry George it's only mud）与中文翻译",
+    height: 695,
+  },
+] as const
 
 export const metadata: Metadata = {
   title: BRAND.tabTitle,
@@ -188,62 +203,36 @@ const COURSE_SNAPSHOT = {
  *
  * 顺序：拼图 → 学习 → 听写 → 口语。产品里的 `MODE_TAGS` 把听写标成「新手推荐」，
  * 但落地页的第一块要负责"让人看懂这是在学句子"，所以先摆「理语序」和「精讲」。
- *
- * 每张卡带一张真实界面截图（2026-11 用户要求「突出四种模式的图片及描述」）。
- * `shot.height` 是原图真实高度，只用于 Next/Image 的比例占位（卡片里按 16/10
- * 裁切显示，见 landing-v2.css 的 .mode-card .shot img）。
  */
 const PRACTICE_CARDS: {
   mode: PracticeMode
   pill: string
   pillStyle: { background: string; color: string }
   desc: string
-  shot: { src: string; alt: string; height: number }
 }[] = [
   {
     mode: "puzzle",
     pill: "理语序 · 像搭积木",
     pillStyle: { background: "#fef3c7", color: "#b45309" },
     desc: "把打乱的词块点成正确语序 —— 先看见句子的骨架，再谈语法规则。",
-    shot: {
-      src: "/landing/shots/puzzle.webp",
-      alt: "拼图模式截图：中文题干与配图在上，下方是打乱顺序的 let's / open / the / window 词块",
-      height: 695,
-    },
   },
   {
     mode: "learning",
     pill: "精讲 · 词汇与语法",
     pillStyle: { background: "#ede9fe", color: "#6244e0" },
     desc: "逐句拆开词汇、音标与句子结构，看懂了再动手写。长难句卡住时走这条。",
-    shot: {
-      src: "/landing/shots/learning.webp",
-      alt: "学习模式截图：一句话按谓语、宾语补足语、宾语分色标注，每个词带音标、词性与中文释义",
-      height: 779,
-    },
   },
   {
     mode: "dictation",
     pill: "磨耳朵 · 全键盘听写",
     pillStyle: { background: "#e0f2fe", color: "#0369a1" },
     desc: "只放声音、不给英文，听完把整句敲出来 —— 这是「听懂」和「听见」的差距。",
-    shot: {
-      src: "/landing/shots/fingering.webp",
-      alt: "听写模式截图：中文题干下方是正在输入的英文句子，再下面是虚拟键盘与双手指法提示",
-      height: 727,
-    },
   },
   {
     mode: "speaking",
     pill: "开口 · 实时纠错",
     pillStyle: { background: "#d1fae5", color: "#047857" },
     desc: "跟读整句，AI 从发音与语调上给反馈：哪里读错、哪个音没到位。",
-    // 借用视频跟练的画面（产品暂无口语模式独立截图，原因见文件顶部「真实界面四张截图」那段）
-    shot: {
-      src: "/landing/shots/video.webp",
-      alt: "跟读画面截图：动画台词上方逐词标注，下方浮着整句答案与中文翻译",
-      height: 695,
-    },
   },
 ]
 
@@ -461,18 +450,7 @@ export default function LandingV2Page() {
 
             <div className="features">
               {PRACTICE_CARDS.map((m) => (
-                <article key={m.mode} className="mode-card">
-                  {/* 图在卡顶：扫一眼先看到界面，再读到「这是什么模式」 */}
-                  <div className="shot">
-                    <Image
-                      src={m.shot.src}
-                      alt={m.shot.alt}
-                      width={1200}
-                      height={m.shot.height}
-                      sizes="(max-width: 1000px) 46vw, 270px"
-                      loading="lazy"
-                    />
-                  </div>
+                <article key={m.mode} className="mode-card is-text">
                   <div className="txt">
                     <span className="pill" style={m.pillStyle}>
                       {m.pill}
@@ -483,15 +461,39 @@ export default function LandingV2Page() {
                 </article>
               ))}
             </div>
+
+            {/*
+              真实截图条（2026-11 整合）：原来单独占一整段（#shots），标题、
+              lede、四张大图带说明 —— 和上面的四练法讲的是同一件事，页面因此
+              又长又重复。现在缩成一行缩略图，说明文字一律删掉（要解释的上面
+              已经解释了）；2026-11 用户又要求去掉「真界面 · 没有加滤镜」那行
+              小字，所以这里**只剩图和四个模式名**，不再有引导语。
+            */}
+            <div className="shot-strip">
+              <div className="shot-strip-row">
+                {SHOTS.map((s) => (
+                  <figure key={s.src}>
+                    <Image
+                      src={s.src}
+                      alt={s.alt}
+                      width={1200}
+                      height={s.height}
+                      sizes="(max-width: 760px) 44vw, 270px"
+                      loading="lazy"
+                    />
+                    <figcaption>{s.short}</figcaption>
+                  </figure>
+                ))}
+              </div>
+            </div>
           </div>
         </section>
 
         {/* ── 视频跟练 ─────────────────────────────────────────────
             2026-11 整合：原来这里把「观看 / 中译英 / 听写 / 跟读」四条链路
             逐条列了一遍，播放器小样底下又用 chips 列了一遍 —— 加上上面的四练法，
-            等于同一套玩法讲了三遍。现在只留一句「四种练法再过一遍」+ 一格链路小卡。
-            2026-11（本次）：那一格的大截图让给了口语卡，这里改成 01~04 的编号小卡
-            （见下面 vpanel 的注释）。
+            等于同一套玩法讲了三遍。现在只留一句「四种练法再过一遍」+ 一排 chips，
+            视觉换成真实截图（比 HTML 小样更像证据，也少了一段绝对定位的标记）。
         */}
         <section className="sec" id="video" style={{ paddingTop: 0 }}>
           <div className="wrap">
@@ -503,25 +505,23 @@ export default function LandingV2Page() {
                   分级动画、美剧台词、电影片段、名著简写 —— 一集只有几分钟。看完不算完，
                   同一句台词还能切成四种练法再过一遍。
                 </p>
+                <div className="vpills">
+                  {VIDEO_MODES.map((m) => (
+                    <span key={m}>{VIDEO_MODE_LABELS[m]}</span>
+                  ))}
+                </div>
               </div>
 
-              {/*
-               2026-11（本次）：这一格原来是 video.webp 大图。那张图现在被口语卡
-               借走了（产品没有口语截图，见文件顶部的截图注释），同一张图在页面上
-               出现两次会显得敷衍，所以这里换成四条链路本身 —— 2×2 的编号小卡，
-               名称与角标都取 lib/video-practice-mode.ts，既是内容也是视觉锚点，
-               整段比原来那张 520px 宽的图还矮一截。
-              */}
-              <div className="vpanel" aria-label="视频跟练的四种练法">
-                {VIDEO_MODES.map((m, i) => (
-                  <div className="vpanel-row" key={m}>
-                    <i aria-hidden>{String(i + 1).padStart(2, "0")}</i>
-                    <b>{VIDEO_MODE_LABELS[m]}</b>
-                    {/* 角标取产品里的 VIDEO_MODE_TAGS，不在这里另写一套说法 */}
-                    <em>{VIDEO_MODE_TAGS[m]}</em>
-                  </div>
-                ))}
-              </div>
+              <figure className="video-shot">
+                <Image
+                  src="/landing/shots/video.webp"
+                  alt="视频跟练截图：动画暂停在台词上，画面底部浮着逐词答案与中文翻译"
+                  width={1200}
+                  height={695}
+                  sizes="(max-width: 760px) 92vw, 520px"
+                  loading="lazy"
+                />
+              </figure>
             </div>
           </div>
         </section>
