@@ -34,7 +34,7 @@ import { INVITE_REGISTER_DAYS } from "@/lib/invite-rules"
 import { BRAND } from "@/lib/brand"
 import type { MemberTier } from "@/lib/pricing"
 import { memberTierLabel } from "@/lib/pricing"
-import { ReferralBindCard } from "@/components/home/ReferralBindCard"
+import { ReferralBindTrigger } from "@/components/home/ReferralBindTrigger"
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -1139,9 +1139,10 @@ export function HomeClient() {
             补绑邀请码（2026-11-02）。放在这里而不是分享卡里面：
             分享卡是"我有码、我给别人"的场景，这块是"别人给过我码"，
             两者的用户意图相反，混在一起会让人以为要把自己的码填进去。
-            组件在已绑定时自己渲染成只读，未绑定时才出现输入框。
+            组件在已绑定时自己渲染成只读，未绑定时是一行入口，点开才在弹窗里填写
+            （2026-11 用户要求：不再用整块表单占掉打卡区的篇幅）。
           */}
-          <ReferralBindCard className="mt-4 pt-4 border-t border-border/60" />
+          <ReferralBindTrigger className="mt-3" />
           </div>
 
           {/* 5. 学习数据四格 + 千小时进度 */}

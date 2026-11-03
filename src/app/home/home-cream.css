@@ -1,0 +1,368 @@
+/* ════════════════════════════════════════════════════════════════════════════
+ * 奶油贴纸主题层（2026-11）
+ *
+ * 用户要求（原话要点）：「浅色模式为奶油风格，深色模式仍是原主题色；
+ * 布局、交互都可以动，要和设计稿靠近，移动端和 PC 都做兼容」。
+ *
+ * 落地方式 —— 一套布局、两套配色：
+ *   · 本文件只声明**令牌**（--cr-*）+ 外壳/侧边栏/底栏的形状与配色；
+ *   · 浅色块给出设计稿「套A 奶油橙贴纸」的色值；
+ *   · `html[data-site-theme="dark"]` 里的同名令牌改回**站内原有深色**的值
+ *     （复用 site-theme-dark.css 的 --st-* 与 home-tokens.css 的 --home-ink-*），
+ *     并把贴纸的实体投影/粗描边降级掉 —— 深色模式因此"还是原来那个主题"。
+ *
+ * 为什么深色令牌要写两处：
+ *   site-theme-dark.css 是**生成物**（scripts/build-site-theme-dark.py），只认
+ *   它 SOURCES 里列出的样式表、且只做"浅色 hex → 深色令牌"的机械映射。
+ *   .ha-* / .hac-* 这些新类不在它的映射表里，所以深色必须由本文件自己兜住。
+ *   反过来说：本文件里所有颜色都**必须**走 --cr-* 令牌，直接写 hex 就会在
+ *   深色模式下露出一块奶油色。
+ *
+ * 与 site-theme-dark.css 的关系：
+ *   本文件排在 home-shell.css 之后、site-theme-dark.css 之前 —— 深色模式下
+ *   后者靠 (0,2,1) 的特异性压过这里的 (0,2,0)，侧边栏/底栏的颜色回到原主题；
+ *   这里声明的 border-radius / box-shadow 等形状属性则继续生效（形状是设计，
+ *   颜色才是主题）。
+ * ════════════════════════════════════════════════════════════════════════════ */
+
+/* ── 令牌：浅色（设计稿 theme-lab.html 的 [data-skin="a"]）────────────────── */
+
+.home-ref-shell {
+  --cr-bg: #fff7ec; /* 页面底 —— 奶油 */
+  --cr-bg-2: #fff1dc; /* 次级底 / 进度槽 */
+  --cr-panel: #ffffff; /* 卡片底 */
+  --cr-panel-2: #fffbf4; /* 卡片内嵌块 */
+  --cr-ink: #4a3728; /* 主文字（可可棕） */
+  --cr-ink-2: #9a8471; /* 说明文字 */
+  --cr-ink-3: #b9a794; /* 更弱 */
+  --cr-line: #ffe3c2; /* 描边 */
+  --cr-line-2: #ffefda; /* 更淡的分隔线 */
+  --cr-accent: #ff9f1c; /* 主强调（奶油橙） */
+  --cr-accent-2: #ff6b6b; /* 次强调（珊瑚红） */
+  --cr-accent-ink: #ffffff;
+  --cr-badge: #ffc93c; /* 徽标黄 */
+  --cr-badge-ink: #7a4b00;
+  --cr-mint: #4ecdc4; /* 薄荷绿 */
+  --cr-mint-ink: #0c5c56;
+  --cr-ok: #10b981;
+  --cr-danger: #ff6b6b;
+  --cr-track: #fff1dc;
+  --cr-cell: #fff6e8; /* 日历未打卡格 */
+
+  /* 贴纸的实体感 —— 关键视觉语言：2px 描边 + 向下偏移的实心投影 */
+  --cr-shadow: 0 4px 0 rgba(255, 159, 28, 0.22);
+  --cr-shadow-sm: 0 3px 0 rgba(255, 159, 28, 0.16);
+  --cr-shadow-btn: 0 3px 0 rgba(0, 0, 0, 0.1);
+  --cr-radius: 20px;
+  --cr-radius-sm: 14px;
+  --cr-radius-xs: 10px;
+  --cr-border: 2px solid var(--cr-line);
+  --cr-hero: linear-gradient(135deg, #ff9f1c, #ff6b6b);
+}
+
+/* ── 令牌：深色（= 站内原有深色，不是另做一套）──────────────────────────── */
+
+html[data-site-theme="dark"] .home-ref-shell {
+  --cr-bg: #1f252e; /* 原 --ref-mainBox #f1f4fd 的深色对应（--st-surface-2） */
+  --cr-bg-2: #252c37;
+  --cr-panel: #181e26; /* 原白卡（--st-surface） */
+  --cr-panel-2: #1f252e;
+  --cr-ink: #e6eaf0;
+  --cr-ink-2: #9aa4b2;
+  --cr-ink-3: #7d8794;
+  --cr-line: #2b323d;
+  --cr-line-2: #232a33;
+  --cr-accent: #2f6fd0; /* 原主题蓝（--accent #1e40af 在深底上提亮一档） */
+  --cr-accent-2: #4b83d6;
+  --cr-accent-ink: #ffffff;
+  --cr-badge: #252c37;
+  --cr-badge-ink: #e6eaf0;
+  --cr-mint: #2dd4bf;
+  --cr-mint-ink: #0b3f3b;
+  --cr-ok: #34d399;
+  --cr-danger: #f87171;
+  --cr-track: #2b323d;
+  --cr-cell: #252c37;
+
+  /* 深色不做贴纸实体感：偏移实心投影在深底上会变成一块脏边 */
+  --cr-shadow: none;
+  --cr-shadow-sm: none;
+  --cr-shadow-btn: none;
+  --cr-radius: 14px;
+  --cr-radius-sm: 12px;
+  --cr-radius-xs: 8px;
+  --cr-border: 1px solid var(--cr-line);
+  --cr-hero: linear-gradient(135deg, #1e3a6b, #22304a);
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+ * 外壳
+ * ════════════════════════════════════════════════════════════════════════════ */
+
+/* 整站底色换成奶油（浅色）—— 内容区其它页面的卡片仍是白底，靠这层米色打底
+   与侧边栏连成一体；深色下 --cr-bg 就是原来的页面底色。 */
+.home-ref-shell {
+  background: var(--cr-bg);
+}
+
+.home-ref-shell .ref-main {
+  background: transparent;
+}
+
+/* 沉浸式练习页不参与奶油化：那一套是深色练习壳，自己的主题由 app_theme 管 */
+.home-ref-shell.is-immersive {
+  background: transparent;
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+ * 侧边栏
+ * ════════════════════════════════════════════════════════════════════════════ */
+
+.home-ref-shell .ref-sidebar {
+  background: var(--cr-panel);
+  border-right: var(--cr-border);
+  box-shadow: var(--cr-shadow);
+}
+
+/* Logo 区：给猫标一块奶油底圆角贴纸，成为侧栏第一视觉锚点 */
+.home-ref-shell .ref-logo {
+  justify-content: center;
+  padding: 14px 10px 10px;
+}
+
+.home-ref-shell .ref-logo a {
+  padding: 6px 10px;
+  border-radius: var(--cr-radius-sm);
+  background: var(--cr-bg-2);
+  border: var(--cr-border);
+  box-shadow: var(--cr-shadow-sm);
+}
+
+/* ── 分组标题（RefSidebar 里新增的 .ref-nav-group-title）────────────────── */
+
+.home-ref-shell .ref-nav-group {
+  margin: 2px 0 6px;
+}
+
+.home-ref-shell .ref-nav-group-title {
+  margin: 12px 8px 6px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--cr-ink-3);
+  text-transform: uppercase;
+}
+
+.home-ref-shell .ref-nav-group:first-child .ref-nav-group-title {
+  margin-top: 2px;
+}
+
+/* 折叠态：标题收成一条短横线，保留"分组"的视觉节奏又不占宽度 */
+.home-ref-shell .ref-sidebar.is-collapsed .ref-nav-group-title {
+  margin: 10px auto 8px;
+  width: 18px;
+  height: 3px;
+  border-radius: 99px;
+  background: var(--cr-line);
+  color: transparent;
+  overflow: hidden;
+  text-indent: -999px;
+}
+
+/* ── 导航项：胶囊贴纸 ───────────────────────────────────────────────────── */
+
+.home-ref-shell .ref-nav ul {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.home-ref-shell .ref-nav-item {
+  border-radius: var(--cr-radius-sm);
+  border: 2px solid transparent;
+  color: var(--cr-ink-2);
+  font-weight: 600;
+  transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease,
+    transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.home-ref-shell .ref-nav-item:hover {
+  background: var(--cr-bg-2);
+  border-color: var(--cr-line);
+  color: var(--cr-ink);
+}
+
+/* 选中态：奶油橙填充 + 白字 + 实体投影 —— 设计稿里"当前在哪"最扎眼的一处 */
+.home-ref-shell .ref-nav-item.is-active,
+.home-ref-shell .ref-nav li.is-active > .ref-nav-item {
+  background: var(--cr-accent);
+  border-color: var(--cr-accent);
+  color: var(--cr-accent-ink);
+  box-shadow: var(--cr-shadow-btn);
+}
+
+.home-ref-shell .ref-nav-item.is-active .ref-nav-icon,
+.home-ref-shell .ref-nav-item.is-active .ref-nav-label {
+  color: var(--cr-accent-ink);
+}
+
+.home-ref-shell .ref-nav-item.is-active .ref-nav-new,
+.home-ref-shell .ref-nav-item.is-active .ref-nav-badge {
+  background: var(--cr-accent-ink);
+  color: var(--cr-accent);
+  border-color: var(--cr-accent-ink);
+}
+
+/* 「新」角标 = 小贴纸；数字角标（待复习数）= 珊瑚红胶囊 */
+.home-ref-shell .ref-nav-new {
+  border-radius: 99px;
+  padding: 0 6px;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 16px;
+  background: var(--cr-badge);
+  color: var(--cr-badge-ink);
+  border: 1px solid var(--cr-line);
+}
+
+.home-ref-shell .ref-nav-badge {
+  border-radius: 99px;
+  font-size: 10px;
+  font-weight: 800;
+  background: var(--cr-accent-2);
+  color: #fff;
+  border: none;
+}
+
+/* ── 底部账号区 ─────────────────────────────────────────────────────────── */
+
+.home-ref-shell .ref-userinfo {
+  margin: 6px 8px 10px;
+  border-radius: var(--cr-radius-sm);
+  border: var(--cr-border);
+  background: var(--cr-bg-2);
+  padding: 6px;
+}
+
+.home-ref-shell .ref-userinfo-trigger {
+  border-radius: var(--cr-radius-xs);
+}
+
+.home-ref-shell .ref-userinfo-trigger:hover {
+  background: var(--cr-panel);
+}
+
+.home-ref-shell .ref-userinfo-name {
+  color: var(--cr-ink);
+  font-weight: 800;
+}
+
+.home-ref-shell .ref-userinfo-coins {
+  color: var(--cr-ink-2);
+}
+
+.home-ref-shell .ref-userbox {
+  border-radius: var(--cr-radius-sm);
+  border: var(--cr-border);
+  background: var(--cr-panel);
+  box-shadow: var(--cr-shadow);
+  overflow: hidden;
+}
+
+.home-ref-shell .ref-userbox-actions a,
+.home-ref-shell .ref-userbox-actions button {
+  border-radius: var(--cr-radius-xs);
+  color: var(--cr-ink);
+}
+
+.home-ref-shell .ref-userbox-actions a:hover,
+.home-ref-shell .ref-userbox-actions button:hover {
+  background: var(--cr-bg-2);
+}
+
+/* 抽屉遮罩：奶油化后底色偏浅，遮罩要更实一点才看得出层次 */
+.home-ref-shell .ref-drawer-backdrop {
+  background: rgba(74, 55, 40, 0.42);
+}
+
+/* 悬浮折叠钮 */
+.home-ref-shell .ref-display-switch {
+  border-radius: 99px;
+  border: var(--cr-border);
+  background: var(--cr-panel);
+  color: var(--cr-ink-2);
+  box-shadow: var(--cr-shadow-sm);
+}
+
+.home-ref-shell .ref-display-switch:hover {
+  background: var(--cr-bg-2);
+  color: var(--cr-ink);
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+ * 手机底栏
+ * ════════════════════════════════════════════════════════════════════════════ */
+
+.mobile-tabbar {
+  background: var(--cr-panel, #fff);
+  border-top: var(--cr-border, 2px solid #ffe3c2);
+  box-shadow: 0 -4px 0 rgba(255, 159, 28, 0.12);
+}
+
+.mobile-tabbar-item {
+  border-radius: var(--cr-radius-xs, 10px);
+  color: var(--cr-ink-2, #9a8471);
+  font-weight: 600;
+}
+
+.mobile-tabbar-item.is-active {
+  color: var(--cr-accent, #ff9f1c);
+}
+
+.mobile-tabbar-badge {
+  background: var(--cr-accent-2, #ff6b6b);
+  color: #fff;
+  border-radius: 99px;
+  font-weight: 800;
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+ * 通用贴纸原语（首页各区块复用）
+ * ════════════════════════════════════════════════════════════════════════════ */
+
+.ha-card,
+.hac-card {
+  background: var(--cr-panel);
+  border: var(--cr-border);
+  border-radius: var(--cr-radius);
+  box-shadow: var(--cr-shadow);
+}
+
+.ha-btn,
+.hac-btn {
+  border-radius: var(--cr-radius-xs);
+  border: var(--cr-border);
+  background: var(--cr-panel);
+  color: var(--cr-ink);
+  font-weight: 700;
+  box-shadow: var(--cr-shadow-btn);
+  transition: transform 0.12s ease, box-shadow 0.12s ease, background 0.16s ease;
+}
+
+.ha-btn:active,
+.hac-btn:active {
+  transform: translateY(2px);
+  box-shadow: none;
+}
+
+.ha-btn--solid {
+  background: var(--cr-accent);
+  border-color: var(--cr-accent);
+  color: var(--cr-accent-ink);
+}
+
+.ha-btn--mint {
+  background: var(--cr-mint);
+  border-color: var(--cr-mint);
+  color: #fff;
+}

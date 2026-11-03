@@ -10,7 +10,7 @@ import {
   PanelLeftClose, PanelLeft, Menu,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { NAV_GROUPS } from "@/components/home/nav-groups"
+import { NAV_GROUPS, NAV_GROUP_TITLES } from "@/components/home/nav-groups"
 import { canUseStudio } from "@/lib/studio-tier"
 import { BRAND } from "@/lib/brand"
 import type { MemberTier } from "@/lib/pricing"
@@ -154,8 +154,15 @@ export function RefSidebar({
             避免出现「侧栏看得见、点进去 403」。 */}
         {NAV_GROUPS.map((group) =>
           group.filter((item) => !item.membersOnly || canUseStudio(tier)),
-        ).map((group, gi) => (
-          <ul key={gi}>
+        ).map((group, gi) => {
+          // 过滤后空组（非会员看不到「课程孵化间」）连标题一起不渲染
+          if (group.length === 0) return null
+          return (
+          <div key={gi} className="ref-nav-group">
+            {NAV_GROUP_TITLES[gi] ? (
+              <p className="ref-nav-group-title">{NAV_GROUP_TITLES[gi]}</p>
+            ) : null}
+            <ul>
             {group.map((item) => {
               // 前缀匹配必须带边界（key + "/"）：否则 /home/partner-recruit
               // 会让「推广中心」(/home/partner) 也一起高亮。
@@ -181,8 +188,10 @@ export function RefSidebar({
                 </li>
               )
             })}
-          </ul>
-        ))}
+            </ul>
+          </div>
+          )
+        })}
       </nav>
       </div>
       {/* ↑ .ref-scroll 结束：logo + 抽屉开关 + 导航一起滚，下方通知与账号区钉底 */}

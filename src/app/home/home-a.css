@@ -1,0 +1,998 @@
+/* ════════════════════════════════════════════════════════════════════════════
+ * 奶油贴纸版首页（2026-11 正式版）
+ *
+ * 作用域 .ha-root（src/components/home/HomeClientA.tsx）。
+ * 所有色值走 home-cream.css 的 --cr-* 令牌 —— 浅色奶油、深色原主题色。
+ * 区块内部样式（.hac-*）在 home-a-parts.css。
+ *
+ * 版式（对齐设计稿 design/home-style-proposals/theme-lab.html 套A）：
+ *   顶栏（头像 + 问候 + 连续天数/钻石 chip）
+ *   → Hero「开始今日训练」（渐变贴纸 + 进度 + CTA）
+ *   → 会员条（档位 + 到期 + 签到手势）
+ *   → 并排（今日打卡 / 每日任务）
+ *   → 八宫格入口（仅手机 —— PC 有侧边栏，不重复）
+ *   → 最近课程三卡 → 学习数据四格 → 学习日历（月历）
+ *   → 练习趋势 + 错题统计（宽屏并排）
+ *   → 右栏：单词本 / 分享邀请 / 客服支持
+ * ════════════════════════════════════════════════════════════════════════════ */
+
+.ha-root {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 22px 22px 40px;
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB",
+    "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif;
+  color: var(--cr-ink);
+}
+
+@media (max-width: 768px) {
+  .ha-root {
+    padding: 14px 14px 88px; /* 底部给 mobile tabbar 让位 */
+  }
+}
+
+/* ── 错误条 ─────────────────────────────────────────────────────────────── */
+
+.ha-error {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  border-radius: var(--cr-radius-sm);
+  border: 2px solid var(--cr-accent-2);
+  background: var(--cr-panel);
+  color: var(--cr-ink);
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: var(--cr-shadow-sm);
+}
+
+.ha-error button {
+  margin-left: auto;
+  padding: 6px 14px;
+  border-radius: var(--cr-radius-xs);
+  border: 2px solid var(--cr-accent-2);
+  background: var(--cr-accent-2);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+/* ── 顶栏：头像 + 问候 + 两个 chip ──────────────────────────────────────── */
+
+.ha-topbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.ha-avatar {
+  flex: 0 0 auto;
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background: var(--cr-bg-2);
+  border: 2px solid var(--cr-line);
+  box-shadow: var(--cr-shadow-sm);
+  font-size: 20px;
+  font-weight: 900;
+  color: var(--cr-accent);
+}
+
+.ha-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.ha-topbar-text {
+  min-width: 0;
+}
+
+.ha-topbar-text h1 {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.25;
+  font-weight: 900;
+  color: var(--cr-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ha-topbar-text p {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  color: var(--cr-ink-2);
+}
+
+.ha-chips {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.ha-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 12px;
+  border-radius: 99px;
+  border: 2px solid var(--cr-line);
+  background: var(--cr-panel);
+  color: var(--cr-ink);
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+  box-shadow: var(--cr-shadow-sm);
+}
+
+.ha-chip--warm {
+  background: var(--cr-badge);
+  border-color: var(--cr-badge);
+  color: var(--cr-badge-ink);
+}
+
+.ha-chip--mint {
+  background: var(--cr-mint);
+  border-color: var(--cr-mint);
+  color: #fff;
+}
+
+@media (max-width: 560px) {
+  .ha-chips {
+    width: 100%;
+    margin-left: 0;
+    justify-content: flex-start;
+    order: 3;
+  }
+  .ha-topbar {
+    flex-wrap: wrap;
+  }
+}
+
+/* ── Hero：开始今日训练 ─────────────────────────────────────────────────── */
+
+.ha-hero {
+  position: relative;
+  overflow: hidden;
+  margin-bottom: 14px;
+  padding: 18px 18px 16px;
+  border-radius: var(--cr-radius);
+  background: var(--cr-hero);
+  color: #fff;
+  box-shadow: var(--cr-shadow);
+}
+
+/* 右上角一颗半透明气泡 —— 贴纸卡片的"手绘感" */
+.ha-hero::after {
+  content: "";
+  position: absolute;
+  right: -34px;
+  top: -34px;
+  width: 130px;
+  height: 130px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.16);
+  pointer-events: none;
+}
+
+.ha-hero-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.22);
+  border: 1.5px solid rgba(255, 255, 255, 0.5);
+  font-size: 11.5px;
+  font-weight: 800;
+}
+
+.ha-hero h2 {
+  margin: 10px 0 4px;
+  font-size: 21px;
+  font-weight: 900;
+  letter-spacing: -0.01em;
+}
+
+.ha-hero p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  opacity: 0.94;
+}
+
+.ha-hero-track {
+  height: 8px;
+  margin: 13px 0 13px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.3);
+  overflow: hidden;
+}
+
+.ha-hero-fill {
+  height: 100%;
+  border-radius: 99px;
+  background: #fff;
+  transition: width 0.45s ease;
+}
+
+.ha-hero-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 18px;
+  border-radius: 12px;
+  border: none;
+  background: #fff;
+  color: var(--cr-accent);
+  font-size: 13.5px;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.14);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.ha-hero-cta:active {
+  transform: translateY(2px);
+  box-shadow: none;
+}
+
+/* ── 会员条 ─────────────────────────────────────────────────────────────── */
+
+.ha-member {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  border-radius: var(--cr-radius-sm);
+  border: var(--cr-border);
+  background: var(--cr-panel);
+  box-shadow: var(--cr-shadow-sm);
+}
+
+.ha-member-crown {
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  background: var(--cr-badge);
+  color: var(--cr-badge-ink);
+  border: 2px solid var(--cr-line);
+}
+
+.ha-member-text {
+  min-width: 0;
+}
+
+.ha-member-text b {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 900;
+  color: var(--cr-ink);
+}
+
+.ha-member-text p {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--cr-ink-2);
+}
+
+.ha-member-action {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  border-radius: 99px;
+  border: 2px solid var(--cr-accent);
+  background: var(--cr-accent);
+  color: var(--cr-accent-ink);
+  font-size: 12.5px;
+  font-weight: 900;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: var(--cr-shadow-btn);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.ha-member-action:active {
+  transform: translateY(2px);
+  box-shadow: none;
+}
+
+.ha-member-action.is-done,
+.ha-member-action:disabled {
+  background: var(--cr-bg-2);
+  border-color: var(--cr-line);
+  color: var(--cr-ink-2);
+  box-shadow: none;
+  cursor: default;
+}
+
+/* ── 主网格 ─────────────────────────────────────────────────────────────── */
+
+.ha-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 16px;
+  align-items: start;
+}
+
+.ha-col-main,
+.ha-col-side {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+@media (max-width: 1023px) {
+  .ha-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ── 卡片与卡头 ─────────────────────────────────────────────────────────── */
+
+.ha-card {
+  padding: 16px;
+}
+
+.ha-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.ha-title h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 900;
+  color: var(--cr-ink);
+}
+
+.ha-mini-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 10px;
+  border-radius: 99px;
+  border: 2px solid var(--cr-line);
+  background: var(--cr-panel);
+  color: var(--cr-ink-2);
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+
+.ha-mini-btn:hover {
+  background: var(--cr-bg-2);
+  color: var(--cr-ink);
+}
+
+.ha-mini-ico {
+  width: 13px;
+  height: 13px;
+}
+
+/* ── 并排两块（今日打卡 / 每日任务）────────────────────────────────────── */
+
+.ha-duo {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+.ha-duo-full {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 720px) {
+  .ha-duo {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* 今日打卡 */
+.ha-ci {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.ha-ci-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ha-ci-flame {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  background: var(--cr-bg-2);
+  border: 2px solid var(--cr-line);
+  color: var(--cr-accent);
+}
+
+.ha-ci-label {
+  margin: 0;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--cr-ink-2);
+}
+
+.ha-ci-numrow {
+  display: flex;
+  align-items: baseline;
+  gap: 3px;
+}
+
+.ha-ci-num {
+  font-size: 32px;
+  line-height: 1;
+  font-weight: 900;
+  color: var(--cr-accent);
+}
+
+.ha-ci-unit {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--cr-ink-2);
+}
+
+.ha-ci-mid {
+  flex: 1 1 160px;
+  min-width: 120px;
+}
+
+.ha-ci-goalrow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.ha-ci-goal {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--cr-ink);
+}
+
+.ha-ci-remain {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--cr-accent-2);
+}
+
+.ha-track {
+  height: 9px;
+  border-radius: 99px;
+  background: var(--cr-track);
+  border: 1px solid var(--cr-line);
+  overflow: hidden;
+}
+
+.ha-track-fill {
+  height: 100%;
+  border-radius: 99px;
+  background: var(--cr-mint);
+  transition: width 0.45s ease;
+}
+
+.ha-track-fill.is-done {
+  background: var(--cr-ok);
+}
+
+.ha-ci-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 16px;
+  border-radius: 99px;
+  border: 2px solid var(--cr-accent);
+  background: var(--cr-accent);
+  color: var(--cr-accent-ink);
+  font-size: 12.5px;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: var(--cr-shadow-btn);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.ha-ci-btn:active {
+  transform: translateY(2px);
+  box-shadow: none;
+}
+
+.ha-ci-btn.is-done,
+.ha-ci-btn:disabled {
+  background: var(--cr-bg-2);
+  border-color: var(--cr-line);
+  color: var(--cr-ink-2);
+  box-shadow: none;
+  cursor: default;
+}
+
+/* 每日任务清单 */
+.ha-task {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 0;
+  border-bottom: 1px dashed var(--cr-line);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--cr-ink);
+}
+
+.ha-task:last-child {
+  border-bottom: none;
+}
+
+.ha-task-dot {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  border-radius: 7px;
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--cr-line);
+  background: var(--cr-cell);
+  color: var(--cr-ok);
+  font-size: 11px;
+  font-weight: 900;
+}
+
+.ha-task.is-done .ha-task-dot {
+  background: var(--cr-ok);
+  border-color: var(--cr-ok);
+  color: #fff;
+}
+
+.ha-task-txt {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ha-task-num {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--cr-ink-2);
+}
+
+/* ── 八宫格入口（手机专属）────────────────────────────────────────────── */
+
+.ha-entries-wrap {
+  display: none;
+}
+
+@media (max-width: 1023px) {
+  .ha-entries-wrap {
+    display: block;
+  }
+}
+
+.ha-entries {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.ha-entry {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 4px;
+  border-radius: var(--cr-radius-sm);
+  border: var(--cr-border);
+  background: var(--cr-panel);
+  box-shadow: var(--cr-shadow-sm);
+  color: var(--cr-ink);
+  font-size: 11.5px;
+  font-weight: 800;
+  text-align: center;
+  text-decoration: none;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.ha-entry:active {
+  transform: translateY(2px);
+  box-shadow: none;
+}
+
+.ha-entry-ico {
+  width: 34px;
+  height: 34px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  background: var(--cr-bg-2);
+  border: 1px solid var(--cr-line);
+  color: var(--cr-accent);
+}
+
+.ha-entry-ico svg {
+  width: 17px;
+  height: 17px;
+}
+
+.ha-entry-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+/* ── 最近课程三卡 ───────────────────────────────────────────────────────── */
+
+.ha-courses {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ha-course {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px;
+  border-radius: var(--cr-radius-sm);
+  border: var(--cr-border);
+  background: var(--cr-panel-2);
+}
+
+.ha-course-cover {
+  flex: 0 0 auto;
+  width: 50px;
+  height: 50px;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  font-size: 23px;
+  background: var(--cr-bg-2);
+  border: 1px solid var(--cr-line);
+}
+
+.ha-course-body {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.ha-course-body b {
+  display: block;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--cr-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ha-course-body p {
+  margin: 2px 0 6px;
+  font-size: 11.5px;
+  color: var(--cr-ink-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ha-course-prog {
+  height: 6px;
+  border-radius: 99px;
+  background: var(--cr-track);
+  overflow: hidden;
+}
+
+.ha-course-fill {
+  height: 100%;
+  border-radius: 99px;
+  background: var(--cr-mint);
+}
+
+.ha-course-pct {
+  flex: 0 0 auto;
+  font-size: 12px;
+  font-weight: 900;
+  color: var(--cr-accent);
+}
+
+.ha-empty {
+  padding: 18px 8px;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--cr-ink-2);
+}
+
+.ha-empty a {
+  color: var(--cr-accent);
+  font-weight: 800;
+  text-decoration: none;
+}
+
+/* ── 学习数据四格 ───────────────────────────────────────────────────────── */
+
+.ha-parame ul {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ha-parame li {
+  padding: 10px 8px;
+  border-radius: var(--cr-radius-sm);
+  border: var(--cr-border);
+  background: var(--cr-bg-2);
+  text-align: center;
+}
+
+.ha-parame li span {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--cr-ink-2);
+  line-height: 1.35;
+  min-height: 30px;
+}
+
+.ha-parame li p {
+  margin: 4px 0 0;
+}
+
+.ha-parame li b {
+  font-size: 20px;
+  font-weight: 900;
+  color: var(--cr-ink);
+}
+
+@media (max-width: 640px) {
+  .ha-parame ul {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* 千小时 */
+.ha-hours {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: var(--cr-radius-sm);
+  border: var(--cr-border);
+  background: var(--cr-panel-2);
+}
+
+.ha-hours-title {
+  font-size: 12.5px;
+  font-weight: 800;
+  line-height: 1.5;
+  color: var(--cr-ink);
+}
+
+.ha-hours-hl {
+  color: var(--cr-accent);
+}
+
+.ha-hours-sub {
+  margin-top: 4px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--cr-ink-2);
+}
+
+.ha-hours-right {
+  margin-left: auto;
+  min-width: 120px;
+  text-align: right;
+}
+
+.ha-hours-num {
+  font-size: 22px;
+  font-weight: 900;
+  color: var(--cr-accent);
+}
+
+.ha-hours-num em {
+  font-size: 12px;
+  font-style: normal;
+}
+
+.ha-hours-bar {
+  height: 6px;
+  margin: 6px 0 4px;
+  border-radius: 99px;
+  background: var(--cr-track);
+  overflow: hidden;
+}
+
+.ha-hours-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  background: var(--cr-accent);
+}
+
+.ha-hours-label {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--cr-ink-2);
+}
+
+.ha-hours-cur {
+  color: var(--cr-ink);
+  font-weight: 800;
+}
+
+@media (max-width: 640px) {
+  .ha-hours {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .ha-hours-right {
+    margin-left: 0;
+    text-align: left;
+  }
+}
+
+/* ── 学习日历（月历）────────────────────────────────────────────────────── */
+
+.ha-cal-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ha-cal-sum {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--cr-accent);
+}
+
+.ha-cal-dow {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.ha-cal-dow span {
+  text-align: center;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: var(--cr-ink-3);
+}
+
+.ha-cal-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.ha-cal-d {
+  aspect-ratio: 1 / 1;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  border: 1.5px solid var(--cr-line-2);
+  background: var(--cr-cell);
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--cr-ink-2);
+}
+
+.ha-cal-d.is-empty {
+  background: transparent;
+  border-color: transparent;
+}
+
+.ha-cal-d.is-on {
+  background: var(--cr-badge);
+  border-color: var(--cr-badge);
+  color: var(--cr-badge-ink);
+  box-shadow: var(--cr-shadow-sm);
+}
+
+.ha-cal-d.is-today {
+  outline: 2.5px solid var(--cr-accent);
+  outline-offset: 1px;
+}
+
+.ha-cal-legend {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--cr-ink-2);
+}
+
+.ha-cal-legend i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 4px;
+  margin-right: 4px;
+  vertical-align: -1px;
+}
+
+/* ── 趋势 + 错题 并排 ───────────────────────────────────────────────────── */
+
+.ha-row73 {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  gap: 14px;
+}
+
+@media (max-width: 900px) {
+  .ha-row73 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.ha-trend {
+  width: 100%;
+}
+
+/* ── 页脚 ───────────────────────────────────────────────────────────────── */
+
+.ha-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 20px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--cr-line);
+  font-size: 11.5px;
+  color: var(--cr-ink-2);
+}
+
+.ha-footer-links {
+  display: flex;
+  gap: 14px;
+}
+
+.ha-footer-links a {
+  color: var(--cr-ink-2);
+  text-decoration: none;
+  font-weight: 700;
+}
+
+.ha-footer-links a:hover {
+  color: var(--cr-accent);
+}
