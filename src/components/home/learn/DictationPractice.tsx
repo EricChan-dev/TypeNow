@@ -756,6 +756,20 @@ export function DictationPractice({
   const wordSpeakEpochRef = useRef(0)
   /** 未受控输入框的「权威值」，防 IME 绕过 preventDefault 造成双字符。 */
   const kdValueRef = useRef<Map<number, string>>(new Map())
+  /**
+   * 触屏设备（`pointer: coarse`）。**只用于 `handleInput` 里的权威值闸门**。
+   *
+   * 用 ref 而不是 state：它在一个挂载期 effect 里量一次就固定，之后再变也不会
+   * （也不可能）影响已经绑好的回调，放进 `handleInput` 的依赖数组只会多一次
+   * 无意义的重建。
+   *
+   * 为什么需要它：`kdValueRef` 那个闸门是为「物理键盘 preventDefault 之后浏览器
+   * 又替我们插一遍」设计的。而安卓/鸿蒙的输入法会把**所有** keydown 都接走
+   * （真机日志：`key="Unidentified" keyCode=229 composing=true`），页面根本走不到
+   * keydown 的追加分支，也就不存在「回声」；闸门留着只会把输入法上屏的文本改回
+   * 旧值，表现就是「软键盘打不进字」。
+   */
+  const coarsePointerRef = useRef(false)
   const pausedRef = useRef(false)
   /**
    * 上一拍的暂停态（只为「恢复」这一瞬间服务）。
@@ -1192,6 +1206,20 @@ export function DictationPractice({
       shell.style.height = ""
       shell.style.minHeight = ""
     }
+  }, [])
+
+  /**
+   * 量一次「是不是触屏」，供 `handleInput` 判断要不要走权威值闸门。
+   *
+   * 只在挂载时量：`pointer: coarse` 在运行中不会变（用户不会边练边换设备），
+   * 挂监听反而要在 `matchMedia` 上多挂一层 addEventListener。
+   * 用 ref 不触发重渲染 —— 它只影响一次回调里的分支，跟画面无关。
+   */
+  useEffect(() => {
+    coarsePointerRef.current =
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(pointer: coarse)").matches
   }, [])
 
   /**
@@ -2336,14 +2364,24 @@ export function DictationPractice({
    */
   const handleInput = useCallback((index: number, e: React.FormEvent<HTMLInputElement>) => {
     const el = e.currentTarget
-    const authoritative = kdValueRef.current.get(index)
+    /*
+      === 闸门 1：权威值（2026-11 修「手机打不进字」）===
+
+      触屏上直接跳过。理由（真机日志，见 commit 8df16b4）：
+
+        keydown key="Unidentified" composing=true  keyCode=229
+        input   value="ab"
+
+      安卓/鸿蒙输入法把**所有**按键都接走了，keydown 拿不到具体字母，
+      页面走不到下面 `handleKeyDown` 的追加分支，`kdValueRef` 在触屏上
+      永远是空的 —— 闸门本来就拦不到东西，只会在「先接过物理键盘」的
+      混合设备上把输入法上屏的文本改回旧值。
+    */
+    const authoritative = coarsePointerRef.current ? undefined : kdValueRef.current.get(index)
     if (authoritative !== undefined) {
       if (el.value !== authoritative) el.value = authoritative
       return
     }
-    // 输入法组词中：value 是拼音，不是答案。不动 state，等 compositionend。
-    // （不 setState 就不会触发重渲染，DOM 里的组词文本得以保留，输入法不会被打断。）
-    if (imeComposingRef.current) return
     // 没有 keydown 记录 = 输入法直接改 value（软键盘走这条）
     const raw = el.value
     /*
@@ -2355,6 +2393,41 @@ export function DictationPractice({
       setSlotValue(index, "")
       showImeHintOnce()
       return
+    }
+    /*
+      === 闸门 2：组词中也要认文本（2026-11 修「手机打不进字」）===
+
+      以前这里是 `if (imeComposingRef.current) return`：组词期间一律不动
+      state，等 `compositionend` 再上屏。但安卓的实测链路是
+      「所有 keydown 都是 keyCode 229，而 compositionend 未必会来」——
+      文本就此被永久丢弃。
+
+      丢弃的后果比「没反应」更糟：输入框是受控组件（`value={slot.value}`），
+      而本页每秒有一次计时器重渲染，于是**刚打进去的字母一秒内被 React 抹掉**，
+      用户看到的就是「打字打不进去 / 字自己消失」。
+
+      现在改成：组词期间也把框里的文本同步进格子（整体覆盖、幂等，
+      input 事件重复触发不会叠成双字符）。但**只同步文本**，不在这里做
+      跳词 / 提交 —— 空格和回车仍然只由下面那两段（以及
+      `handleKeyDown`）决定，语义一个字没改。
+    */
+    if (imeComposingRef.current) {
+      const composing = raw.replace(/\s+/g, "")
+      if (composing !== raw) el.value = composing
+      if (composing) {
+        sfxTyping()
+        setSlotValue(index, composing)
+      }
+      /*
+        「出现了空白」就当这个词已经上屏，不再等 compositionend。
+
+        安卓的部分输入法不补发 compositionend（真机日志里只有 229 的 keydown
+        和 input），如果这里一律 return，`imeComposingRef` 会一直是 true，
+        后面那个空格分支永远进不去 —— 用户看到的是「词打进去了，但空格不跳词」。
+        输入法提交一个词后紧跟一个空格，这本身就是「这个词结束了」的信号。
+      */
+      if (composing === raw) return
+      imeComposingRef.current = false
     }
     /*
       空格：软键盘会把一个真实的空格插进 value。语义必须和物理键盘一致 ——
@@ -4352,8 +4425,27 @@ export function DictationPractice({
           onCompositionStart={() => { imeComposingRef.current = true }}
           onCompositionEnd={(e) => {
             imeComposingRef.current = false
+            const data = e.nativeEvent.data ?? ""
+            /*
+              拉丁字母上屏（2026-11 修「手机打不进字」）。
+
+              英文软键盘同样走组合输入：组词期间 `input` 事件里的 value 是
+              **半成品**（自动更正/联想还没定），最终文本在 `compositionend`
+              这一刻才定下来。有些输入法这一次**不再补发 input**，所以在收尾
+              这里再同步一次 —— 覆盖式赋值、幂等，重复同步不会叠字符。
+              走 `input` 收到过的那条路已经同步过了，这里等于补一次保险。
+            */
+            if (!CJK_RE.test(data)) {
+              const target = e.target
+              if (!(target instanceof HTMLInputElement) || !target.classList.contains("word-input")) return
+              const idx = Number(target.dataset.index)
+              if (!Number.isFinite(idx)) return
+              const committed = target.value.replace(/\s+/g, "")
+              if (committed !== target.value) target.value = committed
+              if (slotsRef.current[idx]?.value !== committed) setSlotValue(idx, committed)
+              return
+            }
             // 上屏的是中文 → 说明用的还是中文输入法：清掉刚打进去的内容并提示。
-            if (!CJK_RE.test(e.nativeEvent.data ?? "")) return
             const el = document.activeElement as HTMLInputElement | null
             const idx = Number(el?.dataset?.index)
             if (el && el.classList.contains("word-input") && Number.isFinite(idx)) {
