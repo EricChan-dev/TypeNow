@@ -10,6 +10,7 @@ import { AI_ZH_KEY, readAiChinese } from "@/lib/dict-chinese"
 export { readAiChinese }
 import { getWordImage } from "@/lib/word-images"
 import { fetchYoudaoDict, isYoudaoDictEnabled } from "@/lib/dict-youdao"
+import { lookupEcdict } from "@/lib/ecdict"
 
 type RawSense = {
   definition?: string
@@ -337,6 +338,39 @@ async function fetchFreeDictionary(word: string) {
   }
 }
 
+
+/**
+ * 挂上 ECDICT 的本地补强数据（`db/seed/ecdict-words.tsv`，MIT）。
+ *
+ * ── 为什么是"只加不改"──────────────────────────────────────────────────
+ * 上游（Wiktionary）给的东西里有几样 ECDICT 给不了：英文义项分层、例句、
+ * 同反义词、地区读音、CC BY-SA 出处。这些一旦被 ECDICT 覆盖就是**信息减少**。
+ * 所以这里只在**上游空缺**时补音标（`payload.phonetic ?? ec.phonetic`），
+ * 其余全部挂到独立的 `ecdict` 字段上，由界面决定怎么呈现。
+ *
+ * ── 为什么音标只在空缺时补 ─────────────────────────────────────────────
+ * 上游区分英美两套（`phonetic` / `phoneticUk`），ECDICT 只有一套且不分口音。
+ * 覆写会把"这是美音"这个信息弄丢，而详情页是把 🇺🇸 / 🇬🇧 分开渲染的。
+ */
+function attachEcdict(word: string, payload: Record<string, unknown>) {
+  const ec = lookupEcdict(word)
+  const base = { ...payload, ecdict: null as unknown }
+  if (!ec) return base
+  return {
+    ...payload,
+    phonetic: (payload.phonetic as string | null | undefined) ?? ec.phonetic,
+    ecdict: {
+      zh: ec.zh,
+      tagLabels: ec.tagLabels,
+      collins: ec.collins,
+      oxford: ec.oxford,
+      rank: ec.rank,
+      forms: ec.forms,
+      source: ec.source,
+    },
+  }
+}
+
 export async function GET(request: NextRequest) {
   const session = await getSession()
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
@@ -432,7 +466,7 @@ export async function GET(request: NextRequest) {
         .catch(() => {})
     }
 
-    return NextResponse.json({
+    return NextResponse.json(attachEcdict(word, {
       word,
       ...merged,
       aiTranslations,
@@ -440,7 +474,7 @@ export async function GET(request: NextRequest) {
       imageUrl: getWordImage(word),
       inWordbook: !!inBook,
       cached: true,
-    })
+    }))
   }
 
   /**
@@ -457,7 +491,7 @@ export async function GET(request: NextRequest) {
   if (isYoudaoDictEnabled()) {
     const youdao = await fetchYoudaoDict(word)
     if (youdao.ok) {
-      return NextResponse.json({
+      return NextResponse.json(attachEcdict(word, {
         word,
         ...youdao.data,
         aiTranslations: [],
@@ -465,7 +499,7 @@ export async function GET(request: NextRequest) {
         inWordbook: !!inBook,
         cached: false,
         source: "youdao",
-      })
+      }))
     }
   }
 
@@ -507,7 +541,7 @@ export async function GET(request: NextRequest) {
     },
   })
 
-  return NextResponse.json({
+  return NextResponse.json(attachEcdict(word, {
     word,
     phonetic: parsed.phonetic,
     phoneticUk: parsed.phoneticUk,
@@ -523,5 +557,5 @@ export async function GET(request: NextRequest) {
     imageUrl: getWordImage(word),
     inWordbook: !!inBook,
     cached: false,
-  })
+  }))
 }

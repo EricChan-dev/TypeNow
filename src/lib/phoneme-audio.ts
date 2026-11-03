@@ -107,3 +107,38 @@ export function playPhonemeAudio(url: string, onFail?: () => void): void {
     onFail?.()
   }
 }
+
+/**
+ * 播一段单音并**等它播完**，返回是否真的播出声音。
+ *
+ * 与 `playPhonemeAudio` 的分工：那个是"点了就响"的一次性操作，这个给**拼读**
+ * 用——拼读要把 n → aʊ 一个个接起来，必须知道上一段什么时候结束，否则会叠在一起。
+ *
+ * 为什么复用同一个 `current`：拼读进行到一半时用户跑去点别的音素或换词，
+ * 靠 `stopPhonemeAudio()` 就能把正在播的那段掐掉，等待方也会因为 `pause`
+ * 立刻拿到 false 退出循环。各用一套变量就拦不住了。
+ */
+export function playPhonemeAudioAsync(url: string): Promise<boolean> {
+  if (typeof Audio === "undefined") return Promise.resolve(false)
+  try {
+    stopPhonemeAudio()
+    const audio = new Audio(url)
+    current = audio
+    return new Promise<boolean>((resolve) => {
+      // 三个出口都要收：正常播完 / 被 stopPhonemeAudio 掐掉（pause）/ 加载失败
+      let settled = false
+      const done = (ok: boolean) => {
+        if (settled) return
+        settled = true
+        if (current === audio) current = null
+        resolve(ok)
+      }
+      audio.addEventListener("ended", () => done(true))
+      audio.addEventListener("pause", () => done(false))
+      audio.addEventListener("error", () => done(false))
+      audio.play().catch(() => done(false))
+    })
+  } catch {
+    return Promise.resolve(false)
+  }
+}

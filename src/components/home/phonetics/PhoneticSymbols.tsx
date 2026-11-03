@@ -1,8 +1,9 @@
 "use client"
 
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { globalSpeak } from "@/lib/hooks/useTTSSettings"
 import { phonemeAudioUrl, playPhonemeAudio, stopPhonemeAudio } from "@/lib/phoneme-audio"
+import { analyzeBlend, playBlend, stopBlend } from "@/lib/phoneme-blend"
 import { phonemeFor, splitPhonetic } from "@/lib/phonetic-split"
 
 /**
@@ -41,6 +42,14 @@ export interface PhoneticSymbolsProps {
    * 别的宿主（词本、查词、回顾屏）沿用短闪，避免留下一个不知道从哪来的高亮。
    */
   persist?: boolean
+  /**
+   * 传了单词原文就渲染「拼读」小按钮：逐音 → 整词，见 `lib/phoneme-blend`。
+   *
+   * 为什么显式传而不是从 `text` 反推词：音标串里没有词形（`naʊ` 对应 now 还是
+   * knowledge 的某个音，无从知道），而第三段要念的正是那个词。
+   * 不传就等于关掉拼读——音标详情页那种"只是看符号"的场景不需要它。
+   */
+  blendWord?: string
 }
 
 const SIZE_CLASS: Record<PhoneticSize, string> = {
@@ -70,19 +79,57 @@ export function PhoneticSymbols({
   showLabels = false,
   className = "",
   persist = false,
+  blendWord,
 }: PhoneticSymbolsProps) {
   const tokens = splitPhonetic(text)
   const [activeKey, setActiveKey] = useState<string | null>(null)
   const [hint, setHint] = useState<{ key: string; label: string } | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
+  /**
+   * 拼读计划。`null` = 这段音标拼不了（多音节 / 缺素材 / 少于两个音），
+   * 此时**不渲染按钮**——摆一个点了没用的按钮比没有更糟。
+   */
+  const blendPlan = useMemo(
+    () => (blendWord ? analyzeBlend(text) : null),
+    [blendWord, text],
+  )
+  /** 正在拼读到第几步；`steps.length` = 正在念整词；`null` = 没在拼读 */
+  const [blendStep, setBlendStep] = useState<number | null>(null)
+
   useEffect(() => {
     return () => {
       if (timer.current) clearTimeout(timer.current)
       // 组件被卸载（关弹层、换词条）时把正在响的单音掐掉，否则声音会留在真空里
       stopPhonemeAudio()
+      // 拼读是一条长序列，光停单音拦不住后面的整词
+      stopBlend()
     }
   }, [])
+
+  const runBlend = useCallback(() => {
+    if (!blendPlan || !blendWord) return
+    // 再点一次 = 取消，避免"想停停不下来"
+    if (blendStep !== null) {
+      stopBlend()
+      setBlendStep(null)
+      return
+    }
+    if (timer.current) clearTimeout(timer.current)
+    setHint(null)
+    setActiveKey(null)
+    void playBlend(blendPlan, {
+      word: blendWord,
+      accent,
+      onStep: (index) => setBlendStep(index),
+    })
+  }, [accent, blendPlan, blendStep, blendWord])
+
+  /** 拼读正在念的那个音素，落在 `tokens` 的哪个下标上 */
+  const blendTokenIndex =
+    blendPlan && blendStep !== null && blendStep < blendPlan.steps.length
+      ? blendPlan.steps[blendStep]?.tokenIndex ?? null
+      : null
 
   const play = useCallback(
     (key: string, _raw: string, ipa: string) => {
@@ -148,7 +195,7 @@ export function PhoneticSymbols({
 
         const ipa = token.ipa ?? token.raw
         const phoneme = phonemeFor(ipa)
-        const isActive = activeKey === key
+        const isActive = activeKey === key || i === blendTokenIndex
 
         return (
           <button
@@ -178,6 +225,30 @@ export function PhoneticSymbols({
           </button>
         )
       })}
+
+      {blendPlan && blendWord ? (
+        <button
+          type="button"
+          onClick={(e) => {
+            // 同音素按钮：宿主整块可点，别让拼读顺带打开词条弹层
+            e.stopPropagation()
+            runBlend()
+          }}
+          aria-label={`拼读 ${blendWord}：${blendPlan.steps.map((s) => s.ipa).join(" → ")} → ${blendWord}`}
+          title={`逐音拼读：${blendPlan.steps.map((s) => s.ipa).join(" → ")} → ${blendWord}`}
+          className={`ml-1 shrink-0 self-center rounded-full border px-1.5 py-px font-sans text-[10px] leading-tight transition-colors ${
+            blendStep !== null
+              ? "border-sky-500/60 bg-sky-500/20 text-sky-600 dark:text-sky-300"
+              : "border-border/70 text-muted-foreground hover:border-sky-500/50 hover:text-sky-600 dark:hover:text-sky-300"
+          }`}
+        >
+          {blendStep === null
+            ? "拼读"
+            : blendStep >= blendPlan.steps.length
+              ? "整词…"
+              : "拼读…"}
+        </button>
+      ) : null}
 
       {hint ? (
         <span className="pointer-events-none absolute bottom-full left-1/2 z-30 mb-1 -translate-x-1/2 whitespace-nowrap rounded bg-foreground/90 px-1.5 py-0.5 font-sans text-[10px] text-background shadow">

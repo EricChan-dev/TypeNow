@@ -282,17 +282,30 @@ describe("词典源没中文时用 AI 补一份（按词缓存）", () => {
     expect(popover).toContain("mergeChineseGlosses(data?.translations, data?.aiTranslations")
   })
 
-  it("小卡片补充了例句/近义词/其余释义（2026-11「简介太少了」）", () => {
+  it("小卡片按 2026-11 分层：只留音标/中文/变位/考纲，例句与近义下沉详情", () => {
     const card = stripComments(read("src/components/home/learn/WordDetailCard.tsx"))
     // 其余释义逐条成行，不再用「；」挤一行
     expect(card).toContain("word-card-gloss-item")
-    // 例句（英文必有，中文可空）
-    expect(card).toContain("word-card-example-en")
-    expect(card).toContain("cardExample")
-    // 近义胶囊，且排掉与词条本身同形的条目（nose 的同义词表里就有 nose）
-    expect(card).toContain("word-card-chip")
-    expect(card).toMatch(/s\.trim\(\)\.toLowerCase\(\) !== cardWord/)
-    // 中文释义合并口径与悬浮卡/词典页一致
+
+    // 变位 + 考纲/词频上了卡片（ECDICT 侧的数据）
+    expect(card).toContain("data?.ecdict?.forms")
+    expect(card).toContain("cardForms")
+    expect(card).toContain("cardBadges")
+
+    // 例句与近义必须**不在**卡片层：前者练习页里有上下文，后者信息密度低，
+    // 挤在 300px 浮层里会把卡片撑到盖住它指向的那个词
+    expect(card).not.toContain("cardExample")
+    expect(card).not.toContain("word-card-example-en")
+    expect(card).not.toContain("cardSynonyms")
+    expect(card).not.toContain("word-card-syn")
+
+    // 但它们要还在详情里，否则是"下沉"变成了"删掉"
+    expect(card).toContain("modalExamples")
+    expect(card).toContain("modalSynonyms")
+    expect(card).toContain("word-modal-sentence")
+
+    // 中文：ECDICT 整组优先；没有 ECDICT 词条时回落到 AI + 上游合并（老口径）
+    expect(card).toContain("const ecdictZh = data?.ecdict?.zh ?? []")
     expect(card).toContain("mergeChineseGlosses(translations, data?.aiTranslations")
   })
 

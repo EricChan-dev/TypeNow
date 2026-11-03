@@ -75,6 +75,21 @@ interface DictResult {
   imageUrl?: string | null
   inWordbook?: boolean
   cached?: boolean
+  /**
+   * ECDICT 本地补强（`/api/dict/word` 的 `ecdict` 字段，见我 `lib/ecdict`）。
+   *
+   * 与上游字段**不合并**：上游负责英文义项/例句/同反义，这里只负责中文分组、
+   * 考纲、柯林斯、词频、变位。两边的音标也不混（上游分英美）。
+   */
+  ecdict?: {
+    zh: string[]
+    tagLabels: string[]
+    collins: number | null
+    oxford: boolean
+    rank: number | null
+    forms: { label: string; word: string }[]
+    source: string
+  } | null
 }
 
 /**
@@ -506,7 +521,15 @@ export function WordDetailCard({
    * 口径与悬浮卡/词典页统一走 `mergeChineseGlosses` —— 同一份数据在三个入口
    * 显示成三种顺序，用户会以为是三个功能。
    */
-  const dictGlosses = mergeChineseGlosses(translations, data?.aiTranslations, 5)
+  /**
+   * ECDICT 的中文是按词性分组的一整行（`n. 手臂, 袖子`），比上游那堆零散直译
+   * 完整得多，也比 AI 现补的更稳定。有它就整组替换，不去做"两边拼一拼"——
+   * 同一屏里混两个来源的释义，读起来会像两个人各说一半。
+   */
+  const ecdictZh = data?.ecdict?.zh ?? []
+  const dictGlosses = ecdictZh.length > 0
+    ? ecdictZh
+    : mergeChineseGlosses(translations, data?.aiTranslations, 5)
   /** 卡片正文那一行：本句中文优先，其次词典/ai 的第一条。 */
   const mainGloss = contextGloss || dictGlosses[0] || ""
   /**
@@ -521,18 +544,22 @@ export function WordDetailCard({
     .filter((t) => !!t && stripPosPrefix(t) !== mainKey)
     .slice(0, CARD_TRANSLATIONS)
   /**
-   * 小卡片补充内容（2026-11 用户反馈「点击后的简介太少了」）。
+   * 卡片分层（2026-11 定）：卡片只回答「这个词是什么」——
+   * 音标、中文释义、变位、考纲/词频。「这个词怎么用」的内容（例句、近义反义、
+   * 英文原释义、其他读音）一律下沉到详情弹窗。
    *
-   * 原来只有「本句 + 一行词典释义」，用户想知道这个词还怎么用就没处看了，
-   * 只能点「更多」进弹窗。这里补三样**信息密度最高**的：例句、近义词、以及
-   * 词典释义的其余几条；更细的（词形变化/地区读音/全部义项）仍然留给弹窗。
+   * 这么分的原因：卡片是 300px 的浮层，塞进例句之后高度会盖住它指向的那个词，
+   * 而例句用户在有上下文的练习页里本来就看得见。
    */
-  const cardExample = (data?.examples ?? []).find((ex) => (ex?.en ?? "").trim() !== "") ?? null
-  // 近义词里常常混着词条本身（nose 的同义词表里就有 nose），排掉
-  const cardWord = (data?.word ?? "").trim().toLowerCase()
-  const cardSynonyms = (data?.synonyms ?? [])
-    .filter((s) => !!s && s.trim().toLowerCase() !== cardWord)
-    .slice(0, 4)
+  const cardForms = (data?.ecdict?.forms ?? []).slice(0, 3)
+  const cardBadges = (() => {
+    const ec = data?.ecdict
+    if (!ec) return null
+    const tags = ec.tagLabels ?? []
+    const stars = ec.collins && ec.collins > 0 ? "★".repeat(Math.min(5, ec.collins)) : ""
+    if (tags.length === 0 && !stars && !ec.oxford && !ec.rank) return null
+    return { tags, stars, oxford: ec.oxford, rank: ec.rank }
+  })()
   // 「查到了」的判据要带上"本句中文"：有些词词典里既没中文也没有 pos 数据，
   // 但本句词表里有中文，这时不该显示「未找到该单词」。
   const found =
@@ -603,8 +630,18 @@ export function WordDetailCard({
  // 音标优先取美式，缺失时回落到英式。
                         // 本仓没有口音偏好项，固定取这套默认。
                         const p = wrapPhonetic(data.phonetic || data.phoneticUk, "slash")
-                        // 音素逐格可点（点 `ʊ` 只发 ʊ 的例词），见 PhoneticSymbols
-                        return p ? <PhoneticSymbols text={p} size="xl" accent={data.phonetic ? "us" : "uk"} persist /> : ""
+                        // 音素逐格可点（点 `ʊ` 发的是 ʊ 这个音本身），见 PhoneticSymbols。
+                        // `blendWord` 让卡片多一个「拼读」按钮：n → aʊ → now，
+                        // 只对单音节词出现（见 lib/phoneme-blend 的放行条件）。
+                        return p ? (
+                          <PhoneticSymbols
+                            text={p}
+                            size="xl"
+                            accent={data.phonetic ? "us" : "uk"}
+                            persist
+                            blendWord={data.word}
+                          />
+                        ) : ""
                       })()}
                     </span>
                   </div>
@@ -650,28 +687,42 @@ export function WordDetailCard({
                   </div>
                 )}
 
-                {/* 例句：中文有就一起给，没有就只给英文（样例数据里 zh 常为空） */}
-                {cardExample && (
-                  <div className="word-card-example">
-                    <span className="word-card-pos">例句</span>
-                    <span className="word-card-example-body">
-                      <span className="word-card-example-en">{cardExample.en}</span>
-                      {cardExample.zh ? (
-                        <span className="word-card-example-zh">{cardExample.zh}</span>
-                      ) : null}
+                {/* 变位：ECDICT 的 exchange。放卡片是因为它直接服务
+                    「换个形式还认不认得」——比例句更贴"这个词是什么"。 */}
+                {cardForms.length > 0 && (
+                  <div className="word-card-forms">
+                    <span className="word-card-pos">变位</span>
+                    <span className="word-card-chip-list">
+                      {cardForms.map((f) => (
+                        <span className="word-card-chip" key={`${f.label}-${f.word}`} title={f.label}>
+                          {f.word}
+                        </span>
+                      ))}
                     </span>
                   </div>
                 )}
 
-                {/* 近义词：给 4 个足够点开「这个词还能怎么说」的念头 */}
-                {cardSynonyms.length > 0 && (
-                  <div className="word-card-syn">
-                    <span className="word-card-pos">近义</span>
-                    <span className="word-card-chip-list">
-                      {cardSynonyms.map((syn) => (
-                        <span className="word-card-chip" key={syn}>{syn}</span>
-                      ))}
-                    </span>
+                {/* 考纲 / 词频。家长最先问的就是「这个词考不考」，所以给到卡片上。 */}
+                {cardBadges && (
+                  <div className="word-card-badges">
+                    {cardBadges.tags.map((t) => (
+                      <span className="word-card-badge is-exam" key={t}>
+                        {t}
+                      </span>
+                    ))}
+                    {cardBadges.stars ? (
+                      <span className="word-card-badge is-stars" title="柯林斯星级">
+                        {cardBadges.stars}
+                      </span>
+                    ) : null}
+                    {cardBadges.oxford ? (
+                      <span className="word-card-badge">牛津3000</span>
+                    ) : null}
+                    {cardBadges.rank ? (
+                      <span className="word-card-badge is-rank" title="词频序号">
+                        #{cardBadges.rank}
+                      </span>
+                    ) : null}
                   </div>
                 )}
                 <div className="word-card-actions">
@@ -784,6 +835,29 @@ export function WordDetailCard({
                     </div>
                   ) : null}
                 </div>
+                {/* 考纲 / 柯林斯 / 词频：与卡片同一套样式（同属 .practice-shell 作用域）。
+                    详情里也放一份，是因为从"查词页"直接进详情的用户没经过卡片。 */}
+                {modalData.ecdict && (
+                  <div className="word-card-badges">
+                    {(modalData.ecdict.tagLabels ?? []).map((t) => (
+                      <span className="word-modal-badge is-exam" key={t}>
+                        {t}
+                      </span>
+                    ))}
+                    {modalData.ecdict.collins ? (
+                      <span className="word-modal-badge is-stars" title="柯林斯星级">
+                        {"★".repeat(Math.min(5, modalData.ecdict.collins))}
+                      </span>
+                    ) : null}
+                    {modalData.ecdict.oxford ? <span className="word-modal-badge">牛津3000</span> : null}
+                    {modalData.ecdict.rank ? (
+                      <span className="word-modal-badge is-rank" title="词频序号">
+                        #{modalData.ecdict.rank}
+                      </span>
+                    ) : null}
+                  </div>
+                )}
+
                 {/* 词形变化：上游 forms 有（复数/过去式/过去分词…），以前整块被丢掉 */}
                 {modalForms.length > 0 && (
                   <div className="word-modal-forms">
@@ -953,6 +1027,11 @@ export function WordDetailCard({
                     <Link2 size={18} strokeWidth={2} style={{ marginRight: 8, opacity: 0.8 }} />
                     查看 Wiktionary 原词条
                   </a>
+                  {modalData.ecdict ? (
+                    <div style={{ fontSize: 11, opacity: 0.45, marginTop: 4, paddingLeft: 26 }}>
+                      中文释义 / 考纲 / 词频 / 变位：ECDICT（MIT）
+                    </div>
+                  ) : null}
                 </div>
               )}
             </div>

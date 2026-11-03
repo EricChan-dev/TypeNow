@@ -951,6 +951,52 @@
     color: rgba(255, 255, 255, 0.45);
 }
 
+/* 变位行：与近义词同一行的视觉节奏（2026-11 卡片分层后近义词下沉详情，
+   这一行顶替了它的位置） */
+.practice-shell .word-card-forms {
+    margin-top: 6px;
+    font-size: 0.9rem;
+    color: rgba(255, 255, 255, 0.6);
+    line-height: 1.45;
+}
+
+/* 考纲 / 柯林斯 / 牛津3000 / 词频：比释义再轻一档，是"参考信息"不是"正文" */
+.practice-shell .word-card-badges {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    margin-top: 6px;
+    font-size: 0.78rem;
+    line-height: 1.4;
+}
+
+.practice-shell .word-card-badge {
+    display: inline-block;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.06);
+    color: rgba(255, 255, 255, 0.55);
+}
+
+/* 考纲标签是这张卡上家长最先找的信息，给一点主色把它从灰堆里拎出来 */
+.practice-shell .word-card-badge.is-exam {
+    background: rgba(56, 189, 248, 0.16);
+    color: rgb(125, 211, 252);
+}
+
+.practice-shell .word-card-badge.is-stars {
+    background: none;
+    padding: 0;
+    color: rgb(251, 191, 36);
+    letter-spacing: -0.5px;
+}
+
+.practice-shell .word-card-badge.is-rank {
+    background: none;
+    padding: 0;
+}
+
 /* 近义词小胶囊：一行放 4 个，超了换行（flex-wrap） */
 .practice-shell .word-card-chip-list {
     display: inline-flex;
@@ -986,6 +1032,68 @@
 .practice-shell[data-theme="light"] .word-card-chip {
     background: rgba(15, 23, 42, 0.06);
     color: #475569;
+}
+
+.practice-shell[data-theme="light"] .word-card-forms {
+    color: #64748b;
+}
+
+.practice-shell[data-theme="light"] .word-card-badge {
+    background: rgba(15, 23, 42, 0.05);
+    color: #64748b;
+}
+
+.practice-shell[data-theme="light"] .word-card-badge.is-exam {
+    background: rgba(2, 132, 199, 0.12);
+    color: #0369a1;
+}
+
+.practice-shell[data-theme="light"] .word-card-badge.is-stars {
+    background: none;
+    color: #d97706;
+}
+
+/* 详情弹窗里的考纲/词频：与卡片同款 pill，但字号略大一点（弹窗里不挤） */
+.practice-shell .word-modal-badge {
+    display: inline-block;
+    padding: 0 7px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.06);
+    color: rgba(255, 255, 255, 0.55);
+    font-size: 0.8rem;
+    line-height: 1.6;
+}
+
+.practice-shell .word-modal-badge.is-exam {
+    background: rgba(56, 189, 248, 0.16);
+    color: rgb(125, 211, 252);
+}
+
+.practice-shell .word-modal-badge.is-stars {
+    background: none;
+    padding: 0;
+    color: rgb(251, 191, 36);
+    letter-spacing: -0.5px;
+}
+
+.practice-shell .word-modal-badge.is-rank {
+    background: none;
+    padding: 0;
+}
+
+.practice-shell[data-theme="light"] .word-modal-badge {
+    background: rgba(15, 23, 42, 0.05);
+    color: #64748b;
+}
+
+.practice-shell[data-theme="light"] .word-modal-badge.is-exam {
+    background: rgba(2, 132, 199, 0.12);
+    color: #0369a1;
+}
+
+.practice-shell[data-theme="light"] .word-modal-badge.is-stars {
+    background: none;
+    color: #d97706;
 }
 
 /* 内容变多后，窄屏/横屏矮窗口里卡片可能超出视口：给它一个上限并允许内部滚动 */
