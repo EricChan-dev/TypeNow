@@ -732,3 +732,153 @@
     height: 16px;
     flex-shrink: 0;
 }
+
+/* =========================================
+   2026-11 布局与文案调整（沿用原有蓝白风格，只改节奏与信息位置）
+   ── Hero 改两栏：左文案 + 右报价卡，价格不必滚到底才看见
+   ── 「为什么」两卡并排，减少纵向空档
+   ── 各区块补一行副标题，承担原来堆在正文里的解释性文字
+   ── 桌面端权益价格盒跟随滚动
+   ========================================= */
+
+.home-ref-shell .hero-banner .content.hero-inner {
+    display: grid;
+    grid-template-columns: minmax(0, 1.08fr) minmax(300px, .92fr);
+    gap: clamp(24px, 4vw, 56px);
+    align-items: center;
+    max-width: 1120px;
+    text-align: left;
+}
+.home-ref-shell .hero-copy .hero-label { margin-bottom: 20px; }
+.home-ref-shell .hero-banner .hero-copy h1 { font-size: 46px; margin-bottom: 18px; }
+.home-ref-shell .hero-lead {
+    font-size: 17px;
+    line-height: 1.85;
+    color: #475569;
+    margin: 0;
+}
+.home-ref-shell .hero-copy .hero-badges {
+    justify-content: flex-start;
+    gap: 12px;
+    margin-top: 26px;
+}
+.home-ref-shell .hero-copy .hero-badge { padding: 9px 16px; font-size: 14px; }
+.home-ref-shell .hero-copy h1 { word-break: keep-all; }
+
+.home-ref-shell .hero-offer {
+    background: #fff;
+    border: 1px solid #f5d68f;
+    border-radius: 22px;
+    padding: 26px 24px;
+    box-shadow: 0 24px 50px -34px rgba(15, 23, 42, .5);
+}
+.home-ref-shell .hero-offer-kicker {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    font-weight: 800;
+    letter-spacing: .04em;
+    color: #b45309;
+    background: #fef3c7;
+    border-radius: 999px;
+    padding: 5px 12px;
+}
+.home-ref-shell .hero-offer-kicker svg { width: 14px; height: 14px; }
+.home-ref-shell .hero-offer-price {
+    margin-top: 14px;
+    font-size: 52px;
+    font-weight: 850;
+    color: #0f172a;
+    line-height: 1;
+    letter-spacing: -1px;
+}
+.home-ref-shell .hero-offer-price span { font-size: .5em; vertical-align: super; margin-right: 2px; }
+.home-ref-shell .hero-offer-sub { margin-top: 6px; font-size: 13px; color: #94a3b8; }
+.home-ref-shell .hero-offer-list {
+    margin: 16px 0 0;
+    padding: 0;
+    list-style: none;
+    display: grid;
+    gap: 8px;
+}
+.home-ref-shell .hero-offer-list li {
+    position: relative;
+    padding-left: 18px;
+    font-size: 13.5px;
+    line-height: 1.6;
+    color: #475569;
+}
+.home-ref-shell .hero-offer-list li::before {
+    content: '';
+    position: absolute;
+    left: 2px;
+    top: 8px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #f59e0b;
+}
+.home-ref-shell .hero-offer-btn {
+    display: flex;
+    width: 100%;
+    justify-content: center;
+    margin-top: 18px;
+    padding: 14px 18px;
+    border: 0;
+    border-radius: 12px;
+    cursor: pointer;
+    background: linear-gradient(135deg, #f59e0b, #d97706);
+    color: #fff;
+    font-size: 15px;
+    font-weight: 700;
+    box-shadow: 0 10px 22px -12px rgba(217, 119, 6, .9);
+}
+.home-ref-shell .hero-offer-btn:hover { filter: brightness(1.04); }
+.home-ref-shell .hero-offer-note {
+    margin-top: 10px;
+    font-size: 12px;
+    color: #94a3b8;
+    text-align: center;
+}
+
+/* 区块副标题 */
+.home-ref-shell .story-sub {
+    max-width: 44em;
+    margin: -12px auto 28px;
+    text-align: center;
+    font-size: 15px;
+    line-height: 1.8;
+    color: #64748b;
+}
+
+/* 「为什么」两卡并排 */
+.home-ref-shell .flow-cards {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+}
+
+/* 桌面端价格盒跟随滚动，读权益时价格与按钮始终在视野里 */
+@media (min-width: 981px) {
+    .home-ref-shell .cta-price-box {
+        position: sticky;
+        top: 24px;
+        align-self: start;
+    }
+}
+
+@media (max-width: 980px) {
+    .home-ref-shell .hero-banner .content.hero-inner {
+        grid-template-columns: 1fr;
+        text-align: center;
+    }
+    .home-ref-shell .hero-copy .hero-badges { justify-content: center; }
+    .home-ref-shell .hero-copy h1 { font-size: 32px; }
+    .home-ref-shell .hero-offer {
+        max-width: 420px;
+        margin: 6px auto 0;
+        text-align: left;
+    }
+    .home-ref-shell .flow-cards { grid-template-columns: 1fr; }
+}

@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation"
 import {
   BookOpen,
   Check,
-  ChevronRight,
   Clock,
   Flame,
   Gem,

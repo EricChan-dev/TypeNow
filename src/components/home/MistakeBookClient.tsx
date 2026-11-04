@@ -2,6 +2,24 @@
 
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
+import {
+  BookMarked,
+  BookOpen,
+  CalendarCheck,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
+  Clock,
+  Lightbulb,
+  Medal,
+  Play,
+  Search,
+  Trash2,
+  X,
+  Layers,
+} from "lucide-react"
 
 /**
  * 错题本（复习本）。
@@ -352,7 +370,7 @@ export function MistakeBookClient() {
 
   const onCardsMouseDown = (e: React.MouseEvent) => {
  // 点在卡片上不进入拖拽（保证点击选课），只在空白处拖动
-    if ((e.target as HTMLElement).closest(".course-card")) return
+    if ((e.target as HTMLElement).closest(".mb-course")) return
     dragRef.current = { startX: e.clientX, scrollLeft: cardsRef.current?.scrollLeft ?? 0 }
     setDragging(true)
   }
@@ -378,11 +396,6 @@ export function MistakeBookClient() {
     })
   }
 
-  const onTitClick = (e: React.MouseEvent, key: string) => {
-    if ((e.target as HTMLElement).closest(".action-btn, .item-checkbox")) return
-    toggleExpanded(key)
-  }
-
   // ── 派生数值 ────────────────────────────────────────────────────────────
   const totalMistakes = courses.reduce((sum, c) => sum + c.mistakeCount, 0)
   const totalDueReview = courses.reduce((sum, c) => sum + c.dueReviewCount, 0)
@@ -402,442 +415,393 @@ export function MistakeBookClient() {
     setPage(n)
   }
 
-  const hideCoverImage = (e: React.SyntheticEvent<HTMLImageElement>) => {
- // onerror：隐藏破图并让容器显示兜底图标
-    e.currentTarget.style.display = "none"
-    e.currentTarget.parentElement?.classList.add("no-image")
-  }
-
-  const renderCardStats = (mistakeCount: number, dueReviewCount: number) => (
-    <div className="card-stats">
-      <span>
-        <i className="ri-file-list-line" />
-        {mistakeCount}题
-      </span>
-      {dueReviewCount > 0 && (
-        <span className="due-review">
-          <i className="ri-refresh-line" />
-          {dueReviewCount}待复习
-        </span>
-      )}
-    </div>
-  )
-
-  const renderHero = (it: BookItem) => {
-    const isFavorite = it.kind !== "mistake"
-    const badgeClass = it.kind === "word" ? " type-fav-word" : it.kind === "sentence" ? " type-fav-sentence" : ""
-    const badgeLabel = isFavorite ? TYPE_MAP[it.kind] : "错题"
-    if (it.kind === "word") {
-      return (
-        <>
-          <div className="word-hero-row">
-            <span className={`error-badge${badgeClass}`}>{badgeLabel}</span>
-            <span className="hero-word">{it.word || it.english}</span>
-          </div>
-          <div className="context-row">
-            <span className="context-sentence">{it.english}</span>
-          </div>
-        </>
-      )
-    }
-    return (
-      <div className="sentence-hero-row">
-        <span className={`error-badge${badgeClass}`}>{badgeLabel}</span>
-        <span className="hero-sentence">{it.english}</span>
-      </div>
-    )
-  }
-
   return (
     <div className="mainBox">
-      <div>
-        <div className="maxWidth mistake-book-content">
-          <div className="mistake-dashboard">
-            {/* 左卡：收录总数 + 开始复习 */}
-            <div className="dashboard-card primary-card">
-              <div className="header-tools">
-                <button className="clear-btn" onClick={clearAllMistakes}>
-                  <i className="ri-delete-bin-line" />
-                  清空
-                </button>
-              </div>
-              <div className="stats-header">
-                <h4>
-                  <i className="ri-book-marked-line" />
-                  错题本
-                  <span className="today-badge">
-                    今日 +<span>{stats.todayNew}</span>
-                  </span>
-                </h4>
-              </div>
-              <div className="main-metric">
-                <span className="big-num">{totalAll}</span>
-                <label>当前收录总数</label>
-              </div>
-              <button className="dashboard-review-btn" onClick={startReview}>
-                <i className="ri-play-circle-fill" />
-                <span>开始智能复习</span>
-                {stats.dueToday > 0 && <span className="badge">{stats.dueToday}</span>}
-              </button>
-              <div className="review-hint">
-                <i className="ri-lightbulb-flash-line" />
-                <span>复习计划根据艾宾浩斯记忆曲线自动安排</span>
-              </div>
+      <div className="maxWidth mb-page">
+        {/* ── 概览 ───────────────────────────────────────────────────────── */}
+        <section className="mb-overview">
+          <div className="mb-ov-info">
+            <div className="mb-ov-title">
+              <BookMarked className="mb-ov-icon" aria-hidden="true" />
+              <span>错题本</span>
+              {stats.todayNew > 0 && <em className="mb-ov-new">今日新增 {stats.todayNew}</em>}
             </div>
-            {/* 右卡：今日/明日/掌握率 + 类型分布条 */}
-            <div className="dashboard-card analysis-card">
-              <div className="analysis-simple-grid">
-                <div className="simple-stat-block">
-                  <label>
-                    <i className="ri-calendar-check-line" />
-                    今日需复习
-                  </label>
-                  <div className="stat-main-value highlight">
-                    <span className="animate-num">{stats.dueToday}</span>
-                    <small>词条</small>
-                  </div>
-                  <div className="stat-sub-row">
-                    <span>
-                      明日: <b>{stats.dueTomorrow}</b>
-                    </span>
-                  </div>
-                </div>
-                <div className="simple-stat-block bordered-left">
-                  <label>
-                    <i className="ri-medal-line" />
-                    已掌握
-                  </label>
-                  <div className="stat-main-value">
-                    <span>{stats.mastered}</span>
-                  </div>
-                  <div className="stat-sub-row">
-                    <span>
-                      掌握率: <b>{stats.masteryRate}%</b>
-                    </span>
-                  </div>
-                </div>
-                <div className="simple-stat-block distribution-block">
-                  <div className="stat-group-row">
-                    <div className="stat-group-item">
-                      <b>{source.mistake}</b>
-                      <label>
-                        <i className="dot grammar" />
-                        错题
-                      </label>
-                    </div>
-                    <div className="stat-group-item">
-                      <b>{source.sentence}</b>
-                      <label>
-                        <i className="dot vocab" />
-                        收藏句子
-                      </label>
-                    </div>
-                    <div className="stat-group-item">
-                      <b>{source.word}</b>
-                      <label>
-                        <i className="dot spelling" />
-                        收藏单词
-                      </label>
-                    </div>
-                  </div>
-                  <div className="dist-bar-container">
-                    <div className="dist-bar bar-grammar" style={{ width: pct(source.mistake) }} title="错题" />
-                    <div className="dist-bar bar-vocab" style={{ width: pct(source.sentence) }} title="收藏句子" />
-                    <div className="dist-bar bar-spelling" style={{ width: pct(source.word) }} title="收藏单词" />
-                  </div>
-                </div>
-              </div>
+            <div className="mb-ov-total">
+              <b>{totalAll}</b>
+              <span>条收录</span>
             </div>
-          </div>
-
-          {/* 课程卡横滚区 */}
-          <div className="course-cards-section">
-            <button
-              className="scroll-arrow scroll-left"
-              style={{ display: canScrollLeft ? "flex" : "none" }}
-              onClick={() => scrollCards(-1)}
-            >
-              <i className="ri-arrow-left-s-line" />
-            </button>
-            <div
-              className={`course-cards-container${dragging ? " dragging" : ""}`}
-              ref={cardsRef}
-              onScroll={updateScrollArrows}
-              onMouseDown={onCardsMouseDown}
-              onMouseMove={onCardsMouseMove}
-              onMouseUp={endDrag}
-              onMouseLeave={endDrag}
-            >
-              <div className={`course-card${courseId === "" ? " active" : ""}`} onClick={() => selectCourse("")}>
-                <div className="card-cover all-courses">
-                  <i className="ri-book-shelf-line" />
-                </div>
-                <div className="card-info">
-                  <div className="card-name">全部课程</div>
-                  {renderCardStats(totalMistakes, totalDueReview)}
-                </div>
+            <div className="mb-dist">
+              <div className="mb-dist-track">
+                <i className="is-mistake" style={{ width: pct(source.mistake) }} />
+                <i className="is-sentence" style={{ width: pct(source.sentence) }} />
+                <i className="is-word" style={{ width: pct(source.word) }} />
               </div>
-              {courses.map((c) => (
-                <div
-                  key={c.courseId}
-                  className={`course-card${courseId === c.courseId ? " active" : ""}`}
-                  onClick={() => selectCourse(c.courseId)}
-                >
-                  <div className={`card-cover${c.coverUrl ? "" : " no-image"}`}>
-                    {c.coverUrl ? (
- // eslint-disable-next-line @next/next/no-img-element -- 需要 onerror 兜底
-                      <img src={c.coverUrl} alt={c.courseName} onError={hideCoverImage} />
-                    ) : (
-                      <i className="ri-book-2-line" />
-                    )}
-                  </div>
-                  <div className="card-info">
-                    <div className="card-name" title={c.courseName}>
-                      {c.courseName}
-                    </div>
-                    {renderCardStats(c.mistakeCount, c.dueReviewCount)}
-                  </div>
-                </div>
-              ))}
-            </div>
-            <button
-              className="scroll-arrow scroll-right"
-              style={{ display: canScrollRight ? "flex" : "none" }}
-              onClick={() => scrollCards(1)}
-            >
-              <i className="ri-arrow-right-s-line" />
-            </button>
-          </div>
-
-          {/* 课节签（仅选课程后出现） */}
-          {courseId && (
-            <div className="lesson-filter-section">
-              <div className="lesson-tabs">
-                <span className={`lesson-tab${lessonId === "" ? " active" : ""}`} onClick={() => selectLesson("")}>
-                  全部课节
+              <div className="mb-dist-legend">
+                <span>
+                  <i className="is-mistake" />
+                  错题 {source.mistake}
                 </span>
-                {lessons.map((l) => (
-                  <span
-                    key={l.lessonId}
-                    className={`lesson-tab${lessonId === l.lessonId ? " active" : ""}`}
-                    onClick={() => selectLesson(l.lessonId)}
-                  >
-                    <span className="lesson-name">{l.lessonName}</span>
-                    <span className="lesson-badge">{l.mistakeCount}题</span>
-                    {l.dueReviewCount > 0 && <span className="lesson-badge due">{l.dueReviewCount}待复习</span>}
-                  </span>
-                ))}
+                <span>
+                  <i className="is-sentence" />
+                  句子 {source.sentence}
+                </span>
+                <span>
+                  <i className="is-word" />
+                  单词 {source.word}
+                </span>
               </div>
             </div>
-          )}
+          </div>
 
-          {/* 筛选行 + 批量工具栏 */}
-          <div className="secondBox">
-            <div className="filter-row">
-              <div className="source_tab">
-                {SOURCE_TABS.map((t) => (
-                  <em
-                    key={t.val || "all"}
-                    className={sourceType === t.val ? "on" : ""}
-                    data-val={t.val}
-                    onClick={() => selectSource(t.val)}
-                  >
-                    {t.label}
-                  </em>
-                ))}
-              </div>
-              <div className="filter-right">
-                <div className="count">
-                  共{totalCount}条{countSuffix}
-                </div>
-                <button className="filter-clear-btn" onClick={clearAllMistakes} title="清空当前范围的记录">
-                  <i className="ri-delete-bin-line" /> 清空
-                </button>
-                <div className="searchInp">
-                  <p>
-                    <i className="ri-search-line" />
-                    <input
-                      type="text"
-                      placeholder="搜索题目"
-                      value={inputValue}
-                      onChange={(e) => setInputValue(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" && e.nativeEvent.isComposing !== true) submitSearch()
-                      }}
-                    />
-                    <i
-                      className={`ri-close-circle-fill search-clear${inputValue ? " on" : ""}`}
-                      onClick={clearSearch}
-                    />
-                  </p>
-                </div>
-              </div>
-            </div>
-            <div className="batch-toolbar">
-              <label className="select-all-label">
-                <input
-                  type="checkbox"
-                  checked={allSelected}
-                  onChange={(e) => toggleSelectAll(e.target.checked)}
-                />
-                <span>全选本页</span>
+          <div className="mb-ov-stats">
+            <div className="mb-stat">
+              <label>
+                <CalendarCheck aria-hidden="true" />
+                今日需复习
               </label>
-              <span className="selected-count">
-                已选 <b>{selected.size}</b> 项
+              <b className={stats.dueToday > 0 ? "is-due" : ""}>{stats.dueToday}</b>
+              <span>明日 {stats.dueTomorrow}</span>
+            </div>
+            <div className="mb-stat">
+              <label>
+                <Medal aria-hidden="true" />
+                已掌握
+              </label>
+              <b>{stats.mastered}</b>
+              <span>掌握率 {stats.masteryRate}%</span>
+            </div>
+          </div>
+
+          <div className="mb-ov-actions">
+            <button className="mb-primary" onClick={startReview}>
+              <Play aria-hidden="true" />
+              开始智能复习
+              {stats.dueToday > 0 && <b>{stats.dueToday}</b>}
+            </button>
+            <button className="mb-danger-ghost" onClick={clearAllMistakes}>
+              <Trash2 aria-hidden="true" />
+              清空
+            </button>
+            <p className="mb-hint">
+              <Lightbulb aria-hidden="true" />
+              复习计划按艾宾浩斯记忆曲线自动安排
+            </p>
+          </div>
+        </section>
+
+        {/* ── 课程筛选 ───────────────────────────────────────────────────── */}
+        <div className="mb-courses">
+          <button
+            className="mb-course-arrow is-left"
+            style={{ display: canScrollLeft ? "grid" : "none" }}
+            onClick={() => scrollCards(-1)}
+            aria-label="向左"
+          >
+            <ChevronLeft aria-hidden="true" />
+          </button>
+          <div
+            className={`mb-course-row${dragging ? " is-dragging" : ""}`}
+            ref={cardsRef}
+            onScroll={updateScrollArrows}
+            onMouseDown={onCardsMouseDown}
+            onMouseMove={onCardsMouseMove}
+            onMouseUp={endDrag}
+            onMouseLeave={endDrag}
+          >
+            <button
+              className={`mb-course${courseId === "" ? " is-on" : ""}`}
+              onClick={() => selectCourse("")}
+            >
+              <span className="mb-course-txt">
+                <span className="mb-course-name">全部课程</span>
+                <span className="mb-course-meta">
+                  <span className="mb-course-num">{totalMistakes}</span>
+                  {totalDueReview > 0 && (
+                    <span className="mb-course-due">{totalDueReview} 待复习</span>
+                  )}
+                </span>
               </span>
-              <div className="batch-actions">
-                <button className="batch-del-btn" disabled={selected.size === 0} onClick={batchDeleteSelected}>
-                  <i className="ri-delete-bin-line" /> 删除选中
+              <span className="mb-course-cover mb-course-cover--all" aria-hidden>
+                <Layers />
+              </span>
+            </button>
+            {courses.map((c) => (
+              <button
+                key={c.courseId}
+                className={`mb-course${courseId === c.courseId ? " is-on" : ""}`}
+                onClick={() => selectCourse(c.courseId)}
+                title={c.courseName}
+              >
+                <span className="mb-course-txt">
+                  <span className="mb-course-name">{c.courseName}</span>
+                  <span className="mb-course-meta">
+                    <span className="mb-course-num">{c.mistakeCount}</span>
+                    {c.dueReviewCount > 0 && (
+                      <span className="mb-course-due">{c.dueReviewCount} 待复习</span>
+                    )}
+                  </span>
+                </span>
+                {c.coverUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img className="mb-course-cover" src={c.coverUrl} alt="" loading="lazy" />
+                ) : (
+                  <span className="mb-course-cover mb-course-cover--empty" aria-hidden>
+                    {c.courseName.slice(0, 1)}
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
+          <button
+            className="mb-course-arrow is-right"
+            style={{ display: canScrollRight ? "grid" : "none" }}
+            onClick={() => scrollCards(1)}
+            aria-label="向右"
+          >
+            <ChevronRight aria-hidden="true" />
+          </button>
+        </div>
+
+        {/* 课节签（选中课程后出现） */}
+        {courseId && (
+          <div className="mb-lessons">
+            <button
+              className={`mb-lesson${lessonId === "" ? " is-on" : ""}`}
+              onClick={() => selectLesson("")}
+            >
+              全部课节
+            </button>
+            {lessons.map((l) => (
+              <button
+                key={l.lessonId}
+                className={`mb-lesson${lessonId === l.lessonId ? " is-on" : ""}`}
+                onClick={() => selectLesson(l.lessonId)}
+              >
+                {l.lessonName}
+                <b>{l.mistakeCount}</b>
+              </button>
+            ))}
+          </div>
+        )}
+
+        {/* ── 工具条 ─────────────────────────────────────────────────────── */}
+        <div className="mb-toolbar">
+          <div className="mb-tabs">
+            {SOURCE_TABS.map((t) => {
+              const num =
+                t.val === "mistake"
+                  ? source.mistake
+                  : t.val === "sentence"
+                    ? source.sentence
+                    : t.val === "word"
+                      ? source.word
+                      : totalAll
+              return (
+                <button
+                  key={t.val || "all"}
+                  className={`mb-tab${sourceType === t.val ? " is-on" : ""}`}
+                  onClick={() => selectSource(t.val)}
+                >
+                  {t.label}
+                  <b>{num}</b>
+                </button>
+              )
+            })}
+          </div>
+          <div className="mb-search">
+            <Search aria-hidden="true" />
+            <input
+              type="text"
+              placeholder="搜索句子或单词"
+              value={inputValue}
+              onChange={(e) => setInputValue(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && e.nativeEvent.isComposing !== true) submitSearch()
+              }}
+            />
+            {inputValue && (
+              <button className="mb-search-clear" onClick={clearSearch} aria-label="清空搜索">
+                <X aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* ── 列表 ───────────────────────────────────────────────────────── */}
+        <div className="mb-list">
+          <div className="mb-listhead">
+            <label className="mb-checkall">
+              <input
+                type="checkbox"
+                checked={allSelected}
+                onChange={(e) => toggleSelectAll(e.target.checked)}
+              />
+              <span>全选本页</span>
+            </label>
+            <span className="mb-count">
+              共 {totalCount} 条{countSuffix}
+            </span>
+            {selected.size > 0 && (
+              <div className="mb-batch">
+                <span>
+                  已选 <b>{selected.size}</b> 项
+                </span>
+                <button className="mb-batch-del" onClick={batchDeleteSelected}>
+                  <Trash2 aria-hidden="true" />
+                  删除
+                </button>
+                <button className="mb-batch-cancel" onClick={() => setSelected(new Set())}>
+                  取消
                 </button>
               </div>
-            </div>
+            )}
           </div>
 
-          <div className="mistakeList">
-            <ul className="mistakesUI">
-              {items.map((it) => {
-                const ck = itemKeyOf(it)
-                const isExpanded = expanded.has(ck)
-                const isFavorite = it.kind !== "mistake"
-                return (
-                  <li
-                    key={ck}
-                    className={`${isFavorite ? "favorite-item " : ""}${it.kind === "word" ? "type-word" : "type-sentence"} compact-item${isExpanded ? " on" : ""}`}
-                  >
-                    <div className="tit" onClick={(e) => onTitClick(e, ck)}>
-                      <div className="type-indicator" />
-                      <div className="item-checkbox">
-                        <input
-                          type="checkbox"
-                          className="row-checkbox"
-                          checked={selected.has(ck)}
-                          onChange={() => toggleSelected(it)}
-                          onClick={(e) => e.stopPropagation()}
-                        />
-                      </div>
-                      <div className="item-main">
-                        {renderHero(it)}
-                        <div className="item-meta">
-                          {it.courseTitle && (
-                            <span className="meta-tag">
-                              <i className="ri-book-read-line" />
-                              {it.courseTitle}
-                            </span>
-                          )}
-                          {it.courseTitle && it.lessonTitle && <span className="meta-sep">/</span>}
-                          {it.lessonTitle && <span className="meta-tag">{it.lessonTitle}</span>}
-                          {(it.courseTitle || it.lessonTitle) && <span className="meta-sep">/</span>}
-                          <span className="meta-time">{fmtTime(it.ts)}</span>
-                        </div>
-                      </div>
-                      <div className="item-actions">
-                        {!isFavorite && (
-                          <a
-                            className="action-btn ai-btn"
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              toggleExpanded(ck)
-                            }}
-                          >
-                            <i className="ri-file-list-line" /> 详情
-                          </a>
+          <ul className="mb-rows">
+            {items.map((it) => {
+              const ck = itemKeyOf(it)
+              const isOpen = expanded.has(ck)
+              const isFavorite = it.kind !== "mistake"
+              return (
+                <li
+                  key={ck}
+                  className={`mb-row is-${it.kind}${isOpen ? " is-open" : ""}${selected.has(ck) ? " is-sel" : ""}`}
+                >
+                  <div className="mb-row-main" onClick={() => toggleExpanded(ck)}>
+                    <input
+                      type="checkbox"
+                      className="mb-row-check"
+                      checked={selected.has(ck)}
+                      onChange={() => toggleSelected(it)}
+                      onClick={(e) => e.stopPropagation()}
+                    />
+                    <span className={`mb-tag is-${it.kind}`}>
+                      {it.kind === "mistake" ? "错题" : TYPE_MAP[it.kind]}
+                    </span>
+                    <div className="mb-row-body">
+                      {it.kind === "word" ? (
+                        <>
+                          <span className="mb-row-word">{it.word || it.english}</span>
+                          <span className="mb-row-ctx">{it.english}</span>
+                        </>
+                      ) : (
+                        <span className="mb-row-sentence">{it.english}</span>
+                      )}
+                      <div className="mb-row-meta">
+                        {it.courseTitle && (
+                          <span>
+                            <BookOpen aria-hidden="true" />
+                            {it.courseTitle}
+                          </span>
                         )}
-                        <a
-                          className="action-btn del-btn"
-                          title={isFavorite ? "取消收藏" : "删除"}
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            deleteOne(it)
-                          }}
-                        >
-                          <i className="ri-delete-bin-line" />
-                        </a>
+                        {it.lessonTitle && <span>{it.lessonTitle}</span>}
+                        <span>
+                          <Clock aria-hidden="true" />
+                          {fmtTime(it.ts)}
+                        </span>
                       </div>
                     </div>
-                    <div className="detail" style={{ display: isExpanded ? "block" : "none" }}>
-                      <div className="detail-content">
-                        <div className="translation-block">
-                          <span className="detail-label">译</span>
-                          <span className="detail-text">{it.chinese || "No translation available"}</span>
-                        </div>
-                        {!isFavorite && (
-                          <div className="mistake-meta-row">
-                            <span className="meta-text">错误次数 {it.reviewCount}</span>
-                          </div>
-                        )}
-                        {!isFavorite && it.userWrong && (
-                          <div className="diff-container">
-                            <div className="diff-chip">
-                              <span className="val-wrong">{it.userWrong}</span>
-                              <i className="ri-arrow-right-s-line arrow" />
-                              <span className="val-correct">{it.english}</span>
-                            </div>
-                          </div>
-                        )}
-                      </div>
+                    <div className="mb-row-actions">
+                      <button className="mb-row-toggle" aria-expanded={isOpen}>
+                        {isOpen ? "收起" : "详情"}
+                        <ChevronDown className={isOpen ? "is-up" : ""} aria-hidden="true" />
+                      </button>
+                      <button
+                        className="mb-row-del"
+                        title={isFavorite ? "取消收藏" : "删除"}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          deleteOne(it)
+                        }}
+                      >
+                        <Trash2 aria-hidden="true" />
+                      </button>
                     </div>
-                  </li>
-                )
-              })}
-            </ul>
-            <div className={`noneMistake${totalCount === 0 ? " on" : ""}`}>
-              <i className="ri-filter-line" />
-              <label className="no-text">{emptyText}</label>
-            </div>
-          </div>
+                  </div>
+                  {isOpen && (
+                    <div className="mb-detail">
+                      <div className="mb-detail-tr">
+                        <span className="mb-detail-label">译</span>
+                        <p>{it.chinese || "暂无译文"}</p>
+                      </div>
+                      {!isFavorite && (
+                        <div className="mb-detail-row">
+                          <span>错误次数</span>
+                          <b>{it.reviewCount}</b>
+                        </div>
+                      )}
+                      {!isFavorite && it.userWrong && (
+                        <div className="mb-diff">
+                          <span className="is-wrong">{it.userWrong}</span>
+                          <ChevronRight aria-hidden="true" />
+                          <span className="is-right">{it.english}</span>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
 
-          {totalCount > 0 && (
-            <div className="pages">
-              <a onClick={() => goPage(1)}>
-                <i className="ri-arrow-left-double-line" />
-              </a>
-              {page > 1 ? (
-                <a className="perv" onClick={() => goPage(page - 1)}>
-                  <i className="ri-arrow-left-s-line" />
-                </a>
-              ) : (
-                <a style={{ cursor: "not-allowed" }}>
-                  <i className="ri-arrow-left-s-line" />
-                </a>
-              )}
-              {winStart > 1 && (
-                <a>
-                  <span>...</span>
-                </a>
-              )}
-              {pageNumbers.map((n) =>
-                n === page ? (
-                  <a key={n} className="on">
-                    <span>{n}</span>
-                  </a>
-                ) : (
-                  <a key={n} className={`btnPage${n}`} onClick={() => goPage(n)}>
-                    <span>{n}</span>
-                  </a>
-                ),
-              )}
-              {winEnd < lastPage && (
-                <a>
-                  <span>...</span>
-                </a>
-              )}
-              {page < lastPage ? (
-                <a className="next" onClick={() => goPage(page + 1)}>
-                  <i className="ri-arrow-right-s-line" />
-                </a>
-              ) : (
-                <a style={{ cursor: "not-allowed" }}>
-                  <i className="ri-arrow-right-s-line" />
-                </a>
-              )}
-              <a onClick={() => goPage(lastPage)}>
-                <i className="ri-arrow-right-double-line" />
-              </a>
+          {totalCount === 0 && (
+            <div className="mb-empty">
+              <BookOpen aria-hidden="true" />
+              <p>{emptyText || "暂无记录"}</p>
+              <span>做完练习后，答错的句子会自动收进这里</span>
             </div>
           )}
         </div>
+
+        {/* ── 分页 ───────────────────────────────────────────────────────── */}
+        {totalCount > 0 && (
+          <div className="mb-pager">
+            <button className="mb-pg-btn" disabled={page === 1} onClick={() => goPage(1)} aria-label="首页">
+              <ChevronsLeft aria-hidden="true" />
+            </button>
+            <button
+              className="mb-pg-btn"
+              disabled={page === 1}
+              onClick={() => goPage(page - 1)}
+              aria-label="上一页"
+            >
+              <ChevronLeft aria-hidden="true" />
+            </button>
+            {winStart > 1 && <span className="mb-pg-gap">…</span>}
+            {pageNumbers.map((n) => (
+              <button
+                key={n}
+                className={`mb-pg-btn${n === page ? " is-on" : ""}`}
+                onClick={() => goPage(n)}
+              >
+                {n}
+              </button>
+            ))}
+            {winEnd < lastPage && <span className="mb-pg-gap">…</span>}
+            <button
+              className="mb-pg-btn"
+              disabled={page === lastPage}
+              onClick={() => goPage(page + 1)}
+              aria-label="下一页"
+            >
+              <ChevronRight aria-hidden="true" />
+            </button>
+            <button
+              className="mb-pg-btn"
+              disabled={page === lastPage}
+              onClick={() => goPage(lastPage)}
+              aria-label="末页"
+            >
+              <ChevronsRight aria-hidden="true" />
+            </button>
+            <span className="mb-pg-info">
+              第 {page} / {lastPage} 页
+            </span>
+          </div>
+        )}
       </div>
- {/* 自定义确认弹窗（Promise 语义；遮罩点击 = 取消） */}
+
+      {/* 自定义确认弹窗（Promise 语义；遮罩点击 = 取消） */}
       {confirmState && (
         <div
           className="mb-modal-overlay"
@@ -846,7 +810,7 @@ export function MistakeBookClient() {
             setConfirmState(null)
           }}
         >
-          <div className="mb-modal">
+          <div className="mb-modal" onClick={(e) => e.stopPropagation()}>
             <div className="mb-modal-title">{confirmState.title}</div>
             <div className="mb-modal-msg">{confirmState.msg}</div>
             <div className="mb-modal-btns">

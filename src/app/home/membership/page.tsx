@@ -7,7 +7,6 @@ import { db } from "@/lib/db"
 import { paymentOrders } from "@/lib/db/schema"
 import { and, count, eq } from "drizzle-orm"
 import { UPGRADE_CREDIT_ENABLED, quotePurchase } from "@/lib/membership-upgrade"
-import { BRAND } from "@/lib/brand"
 import { COMPARISON_NOTE, COMPARISON_ROWS, NOT_APPLICABLE } from "@/lib/membership-benefits"
 import { MembershipHistory } from "./MembershipHistory"
 import { MembershipPlans } from "./MembershipPlans"
@@ -136,11 +135,15 @@ export default async function MembershipPage() {
       <div className="maxWidth">
         {/* ── Hero ─────────────────────────────────────────────────────────── */}
         <section className="upgrade-hero">
-          <div className="title upgrade-title-block">
+          <div className="upgrade-title-block">
             <h2>
-              解锁 <b className="brand-text-gradient">{BRAND.nameZh}</b> 全部潜力
+              坚持这件事，值得<em>一次性投资</em>
             </h2>
           </div>
+          <p className="upgrade-lead">
+            中译英打字练习。免费版每天 30 分钟，够你把一段话练完；需要更长时间与更多额度时再升级
+            —— 四档的学习权益完全一致，差别只在时长与价格。
+          </p>
  {/* 我们没有时长限制，三枚胶囊改为三条真实的差异点（内容门禁 / 额度 / 终身）。 */}
           <div className="hero-highlights">
             <span>免费版每天可练 30 分钟</span>

@@ -317,7 +317,7 @@ export default function PartnerJoin({ alreadyPartner = false }: { alreadyPartner
               </div>
               <Link
                 href="/home/partner"
-                className="shrink-0 rounded-xl bg-gradient-to-b from-amber-400 to-amber-500 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:from-amber-300 hover:to-amber-400 sm:ml-auto whitespace-nowrap"
+                className="shrink-0 rounded-xl bg-amber-500 bg-gradient-to-b from-amber-400 to-amber-500 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:from-amber-300 hover:to-amber-400 sm:ml-auto whitespace-nowrap"
               >
                 前往推广中心 →
               </Link>
@@ -326,33 +326,50 @@ export default function PartnerJoin({ alreadyPartner = false }: { alreadyPartner
         )}
         {/* ── Hero ─────────────────────────────────────────────────────────── */}
         <div className="hero-banner">
-          <div className="content">
-            <span className="hero-label">
-              <Diamond />
-              知识变现 · 合伙人计划
-            </span>
-            <h1>
-              成为 <span>{BRAND.nameZh}</span> 合作伙伴
-            </h1>
-            <p>
-              {BRAND.tagline}。在这里，你的每一次练习记录、每一次真实分享，
-              都能按实际成交转化为看得见的回报。
-            </p>
-            <div className="hero-badges">
-              {heroBadges.map((b) => (
-                <div key={b.text} className="hero-badge">
-                  <b.icon />
-                  {b.text}
-                </div>
-              ))}
-            </div>
-            {!alreadyPartner && (
-              <div className="hero-actions">
-                <PartnerCheckoutButton className="btn-hero">
-                  <Zap />
-                  立即开通合伙人版
-                </PartnerCheckoutButton>
+          <div className="content hero-inner">
+            <div className="hero-copy">
+              <span className="hero-label">
+                <Diamond />
+                知识变现 · 合伙人计划
+              </span>
+              <h1>
+                成为 <span>{BRAND.nameZh}</span> 合作伙伴
+              </h1>
+              <p className="hero-lead">
+                把英语练到能用的人，分享起来才有底气。合伙人版包含畅学版全部学习权益，
+                一次买断、终身有效；推广能力随卡附赠，佣金按真实成交结算。
+              </p>
+              <div className="hero-badges">
+                {heroBadges.map((b) => (
+                  <div key={b.text} className="hero-badge">
+                    <b.icon />
+                    {b.text}
+                  </div>
+                ))}
               </div>
+            </div>
+
+            {!alreadyPartner && (
+              <aside className="hero-offer">
+                <span className="hero-offer-kicker">
+                  <Crown />
+                  合伙人版
+                </span>
+                <div className="hero-offer-price">
+                  <span>¥</span>
+                  {priceText.replace("¥", "")}
+                </div>
+                <p className="hero-offer-sub">/ 终身权益 + 推广资格</p>
+                <ul className="hero-offer-list">
+                  <li>含畅学版全部学习权益，不再续费</li>
+                  <li>专属邀请链接、二维码与分享海报</li>
+                  <li>按实际成交金额计佣，{COMMISSION_SETTLEMENT_LABEL}</li>
+                </ul>
+                <PartnerCheckoutButton className="hero-offer-btn">
+                  马上加入
+                </PartnerCheckoutButton>
+                <p className="hero-offer-note">标准价 {standardText}，首期优惠价以实际成交为准</p>
+              </aside>
             )}
           </div>
         </div>
@@ -360,6 +377,9 @@ export default function PartnerJoin({ alreadyPartner = false }: { alreadyPartner
         {/* ── 为什么值得分享 ───────────────────────────────────────────────── */}
         <div className="story-section">
           <h2 className="story-title">为什么分享学习工具是件顺理成章的事？</h2>
+          <p className="story-sub">
+            你不需要说服谁，只需要把自己正在用的东西说清楚 —— 需求本来就在那里。
+          </p>
           <div className="flow-cards">
             {whyCards.map((c) => (
               <div key={c.title} className="flow-card">
@@ -438,6 +458,7 @@ export default function PartnerJoin({ alreadyPartner = false }: { alreadyPartner
         {/* ── 渠道矩阵 ─────────────────────────────────────────────────────── */}
         <div className="story-section">
           <h2 className="story-title">不同平台，不同的分享方式</h2>
+          <p className="story-sub">同一段练习记录，在不同平台上会有不同长度的生命力。</p>
           <div className="channel-grid">
             {channels.map((c) => (
               <div key={c.title} className={`channel-box ${c.variant}`}>
@@ -462,6 +483,7 @@ export default function PartnerJoin({ alreadyPartner = false }: { alreadyPartner
         {/* ── 分享场景（不含收益数字）───────────────────────────────────────── */}
         <div className="story-section">
           <h2 className="story-title">大家通常在什么场景下分享？</h2>
+          <p className="story-sub">不设人物画像与收益数字，只描述分享发生的真实场景。</p>
           <div className="social-proof-grid">
             {shareScenes.map((s) => (
               <div key={s.name} className="testm-card hover-up">
@@ -542,6 +564,7 @@ export default function PartnerJoin({ alreadyPartner = false }: { alreadyPartner
         {/* ── 三步流程 ─────────────────────────────────────────────────────── */}
         <div className="story-section">
           <h2 className="story-title">只需 3 步，开启推广之旅</h2>
+          <p className="story-sub">从生成链接到佣金入账，全程在推广中心里完成。</p>
           <div className="steps-row">
             <div className="step-line" />
             {steps.map((s) => (

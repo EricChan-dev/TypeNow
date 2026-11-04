@@ -17,9 +17,9 @@ interface SubRecord {
 // 学习权益 + 推广权益，⚠️ 未经律师复核，见 docs/membership-alignment-risk-2026-10.md）。
 
 const STATUS_LABELS: Record<string, { label: string; className: string }> = {
-  active: { label: "生效中", className: "text-green-600" },
-  expired: { label: "已到期", className: "text-muted-foreground" },
-  cancelled: { label: "已取消", className: "text-red-500" },
+  active: { label: "生效中", className: "is-active" },
+  expired: { label: "已到期", className: "is-expired" },
+  cancelled: { label: "已取消", className: "is-cancelled" },
 }
 
 function formatDate(iso: string): string {
@@ -42,30 +42,28 @@ export function MembershipHistory() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-8 text-muted-foreground">
-        <Loader2 className="h-4 w-4 animate-spin mr-2" />
-        <span className="text-sm">加载中…</span>
+      <div className="mh-loading">
+        <Loader2 className="h-4 w-4 animate-spin" />
+        <span>加载中…</span>
       </div>
     )
   }
 
   if (rows.length === 0) {
-    return <p className="text-sm text-muted-foreground text-center py-6">暂无订阅记录</p>
+    return <p className="mh-empty">暂无订阅记录</p>
   }
 
   return (
-    <div className="divide-y divide-border">
+    <div className="mh-list">
       {rows.map((row) => {
-        const status = STATUS_LABELS[row.status] ?? { label: row.status, className: "text-muted-foreground" }
+        const status = STATUS_LABELS[row.status] ?? { label: row.status, className: "is-expired" }
         return (
-          <div key={row.id} className="flex items-center justify-between py-3 first:pt-0 last:pb-0">
-            <div>
-              <p className="text-sm font-medium text-foreground">{memberTierLabel(row.plan)}</p>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                {formatDate(row.startsAt)} → {row.expiresAt ? formatDate(row.expiresAt) : "永久"}
-              </p>
-            </div>
-            <span className={`text-xs font-semibold ${status.className}`}>{status.label}</span>
+          <div key={row.id} className="mh-row">
+            <span className="mh-plan">{memberTierLabel(row.plan)}</span>
+            <span className="mh-range">
+              {formatDate(row.startsAt)} → {row.expiresAt ? formatDate(row.expiresAt) : "永久"}
+            </span>
+            <span className={`mh-status ${status.className}`}>{status.label}</span>
           </div>
         )
       })}

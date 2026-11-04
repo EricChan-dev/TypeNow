@@ -1,1047 +1,799 @@
-/* 会员权益页样式。
- *
- * 沿用登录页（src/app/login/login.css）与首页内容区（src/app/home/home-ref.css）
- * 的先例：只处理**表现层**，全部规则挂在本页根节点
- * `.membership-upgrade-page` 下，不污染站内其它页面。
- *
- * ── 作用域为什么是 .home-ref-shell 而不是 .home-ref ──────────────────────────
- * 会员页在 `HomeShell` 的 `<div class="home-ref-shell">` 之内，**不在**
- * `.home-ref` 之内（见 components/home/HomeShell.tsx）。所以这里用外壳作前缀。
- *
- * ── 约定（同 home-ref.css）─────────────────────────────────────────────
- * 1. 字号/行高/内边距/圆角/阴影/色值全部保留**原值**，不做「优化」。
- * 2. remixicon 字体图标（`<i class="ri-*">`）在本项目统一换成 lucide
- *    组件，所以字体图标的 font-size/color 规则改写成 `svg` 的宽高/颜色。
- * 3. 深色模式（`:root[themes="dark"]`）一律不搬 —— 我们 2026-10 已删掉整套
- *    `.dark` 令牌（见 globals.css）。只保留浅色值。
- * 4. `.maxWidth` 的 `min-width:1140px`（强制横向滚动）不搬。我们内容区
- *    更窄，保留 `max-width` 但**不保留 min-width**，否则必然溢出。
- * 5. 新版区块的配色/间距原本散在内联 style 属性上，实现时把这些内联值
- *    收敛到本文件，DOM 只留 class。
- * 6. 色值里的 `var(--bodyT)` / `var(--color394659)` 等令牌，
- *    对应本项目 home-ref.css 的 `--ref-bodyT` / `--ref-color*`。
- */
+/* 会员中心 · 定价页（2026-11 改版：白卡 + 蓝紫渐变）
+   只负责表现层。价格、额度、佣金比例全部来自 lib/pricing / lib/membership-benefits /
+   lib/partner-rules，本文件不写死任何数字。 */
 
-.home-ref-shell .membership-upgrade-page {
-  padding-top: 18px;
+.membership-upgrade-page {
+  --mu-blue: #2563eb;
+  --mu-violet: #4f46e5;
+  --mu-ink: #0f172a;
+  --mu-ink-2: #475569;
+  --mu-muted: #64748b;
+  --mu-line: #e6ecf7;
+  --mu-line-2: #eef2f9;
+  --mu-card: #ffffff;
+  --mu-gold: #b45309;
+  --mu-gold-soft: #fffaf0;
+  --mu-gold-line: #f2cd8b;
 
- /* 行高复位。本项目引入 Tailwind preflight 时带进了
-     `html, :host { line-height: 1.5 }` —— 1.5 × 16px = 24px 会顺着继承链
- 抬高本页所有「未显式声明行高」的元素，导致整体比目标版式高一档：
-       · .plan-card-head h3 label  我们 36px → 参考 33px
-       · .plan-card-head           我们 67px → 参考 64px
-       · 整页                      我们 2862px → 参考 2845px
- 在页面根节点复位成 normal，回到无 preflight 时的继承环境；已显式声明行高的
-     规则（`p label` 38px、`label span` 1.4、服务卡 p 1.75 等）不受影响。 */
-  line-height: normal;
-}
-
-.home-ref-shell .membership-upgrade-page > .maxWidth {
-  min-width: 0;
   width: 100%;
-  max-width: 1140px;
-  margin: 0 auto;
-  box-sizing: border-box;
-  overflow-wrap: anywhere;
+  color: var(--mu-ink);
+  font-size: 14px;
+  line-height: 1.7;
+  -webkit-font-smoothing: antialiased;
 }
 
-/* ══ Hero ══════════════════════════════════════════════════════════════════ */
+.membership-upgrade-page .maxWidth {
+  width: 100%;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 0 4px 40px;
+}
 
-.home-ref-shell .upgrade-hero {
+/* ── 顶部 ─────────────────────────────────────────────────────────────── */
+
+.upgrade-hero {
   text-align: center;
-  padding: 12px 0 4px;
+  padding: 6px 0 26px;
 }
 
-.home-ref-shell .upgrade-title-block h2 {
-  max-width: 860px;
-  margin: 0 auto;
-  font-size: 40px;
-  line-height: 1.3;
-  font-weight: 700;
-  color: var(--ref-bodyT);
+.upgrade-title-block h2 {
+  margin: 0;
+  font-size: clamp(24px, 3.1vw, 38px);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  text-wrap: balance;
 }
 
-/* 「喵学社」三个字用渐变字。
-   注意 -webkit-text-fill-color 必须写在渐变之后，且不能被子元素继承出问题。 */
-.home-ref-shell .brand-text-gradient {
-  background: -webkit-linear-gradient(left, #2d63e7, #5047e1);
+.upgrade-title-block h2 em,
+.upgrade-title-block .brand-text-gradient {
+  font-style: normal;
+  background: linear-gradient(120deg, #2d63e7, #5047e1);
   -webkit-background-clip: text;
   background-clip: text;
-  -webkit-text-fill-color: transparent;
+  color: transparent;
 }
 
-.home-ref-shell .hero-highlights {
+.upgrade-lead {
+  max-width: 44em;
+  margin: 12px auto 0;
+  font-size: 13.5px;
+  line-height: 1.85;
+  color: var(--mu-muted);
+}
+
+.hero-highlights {
   display: flex;
-  justify-content: center;
-  gap: 12px;
   flex-wrap: wrap;
-  margin-top: 18px;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 16px;
 }
 
-.home-ref-shell .hero-highlights span {
+.hero-highlights span {
+  padding: 5px 12px;
+  border: 1px solid var(--mu-line);
+  background: var(--mu-card);
+  border-radius: 999px;
+  font-size: 12px;
+  color: var(--mu-ink-2);
+}
+
+.hero-status {
+  margin: 12px 0 0;
+  font-size: 12.5px;
+  color: var(--mu-muted);
+}
+
+.hero-trial-cta {
+  margin-top: 14px;
+}
+
+.trial-claim-btn,
+.trial-claim-link {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 40px;
-  padding: 0 18px;
-  border-radius: 999px;
-  background: #ffffff;
-  box-shadow: 0 10px 24px rgba(15, 23, 41, 0.06);
-  color: #3b475b;
-  font-size: 14px;
-  font-weight: 600;
+  gap: 6px;
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 10px;
+  border: 1px solid var(--mu-line);
+  background: var(--mu-card);
+  color: var(--mu-blue);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
 }
 
-/* 当前身份摘要。把身份压成 hero 下方一行，
- 颜色用次级灰（--ref-color64748b）。 */
-.home-ref-shell .hero-status {
-  margin: 14px auto 0;
-  color: var(--ref-color64748b);
-  font-size: 14px;
-  line-height: 1.6;
+.trial-claim-link {
+  width: 100%;
+  margin-top: 12px;
 }
 
-/* ══ 三张套餐卡 ════════════════════════════════════════════════════════════ */
+/* ── 三张套餐卡 ───────────────────────────────────────────────────────── */
 
-.home-ref-shell .membership-upgrade-page .introduce.simple-upgrade-page {
-  padding-top: 8px;
-}
-
-.home-ref-shell .version.membership-plan-grid {
+.membership-plan-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
-  gap: 24px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
   align-items: stretch;
-  margin: 40px 0;
 }
 
-.home-ref-shell .membership-plan-grid > div {
-  min-width: 0;
-  width: auto;
-  margin: 0;
-  box-sizing: border-box;
-}
-
-/* ── 免费版卡（.version .basic）────────────────────────────────────────── */
-
-.home-ref-shell .version .basic {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.98), rgba(248, 250, 252, 0.98));
-  box-shadow: 0 10px 28px rgba(15, 23, 41, 0.06);
-  border: 1px solid rgba(148, 163, 184, 0.14);
-  border-radius: 22px;
-  padding: 26px 24px 24px;
+.membership-plan-grid > .free-plan-card,
+.membership-plan-grid > .pro-plan-card,
+.membership-plan-grid > .partner-plan-card {
   display: flex;
   flex-direction: column;
-  transition: all 0.2s linear;
+  padding: 18px;
+  border: 1px solid var(--mu-line);
+  border-radius: 18px;
+  background: var(--mu-card);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
 }
 
-/* ── 付费卡（.version .Pro）────────────────────────────────────────────── */
-
-.home-ref-shell .version .Pro {
-  background: #ffffff;
-  box-shadow: 0 10px 28px rgba(15, 23, 41, 0.06);
-  border: 1px solid rgba(148, 163, 184, 0.14);
-  border-radius: 22px;
-  padding: 32px 24px 26px;
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  transition: all 0.2s linear;
+.membership-plan-grid > .free-plan-card {
+  background: linear-gradient(180deg, #fbfcff, #f5f7fc);
 }
 
-.home-ref-shell .version .basic:hover,
-.home-ref-shell .version .Pro:hover {
-  transform: translateY(-4px);
-  box-shadow: 0px 3px 8px 0px rgba(0, 0, 0, 0.1);
+.membership-plan-grid > .pro-plan-card {
+  border-color: #cfd9ef;
+  box-shadow: 0 14px 34px -24px rgba(37, 99, 235, 0.85);
 }
 
-/* 合伙人版：暖金渐变底 + 金边 */
-.home-ref-shell .partner-plan-card {
-  background: linear-gradient(135deg, #fffcf0 0%, #ffffff 100%) !important;
-  border: 2px solid rgba(245, 158, 11, 0.25) !important;
+.membership-plan-grid > .partner-plan-card {
+  background: var(--mu-gold-soft);
+  border-color: var(--mu-gold-line);
 }
 
-.home-ref-shell .partner-plan-card .plan-card-head h3 label {
-  color: #92400e !important;
-}
-
-/* ── 卡头 ──────────────────────────────────────────────────────────────── */
-
-.home-ref-shell .plan-card-head {
+.plan-card-head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
+  gap: 10px;
 }
 
-.home-ref-shell .plan-card-head h3 {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
-  font-size: inherit;
-  font-weight: inherit;
-}
-
-.home-ref-shell .plan-card-head h3 label {
-  color: var(--ref-bodyT);
-  font-size: 24px;
+.plan-card-head h3 {
+  margin: 0;
+  font-size: 17px;
   font-weight: 800;
-  letter-spacing: 0.5px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  white-space: normal;
+  letter-spacing: -0.01em;
 }
 
-.home-ref-shell .plan-card-head h3 label svg {
-  width: 22px;
-  height: 22px;
-  color: #fabe3a;
-}
-
-.home-ref-shell .partner-plan-card .plan-card-head h3 label svg {
-  color: #d97706;
-}
-
-.home-ref-shell .plan-card-head h3 small {
-  display: block;
-  color: #64748b;
-  font-size: 15px;
-  font-weight: 500;
-  margin-top: 2px;
-  line-height: 1.5;
-}
-
-/* 卡头右上角小胶囊（畅学版「推荐」） */
-.home-ref-shell .plan-tone {
+.plan-card-head h3 label {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  min-height: 28px;
-  padding: 0 12px;
-  border-radius: 999px;
+  gap: 4px;
+}
+
+.plan-card-head h3 svg {
+  width: 14px;
+  height: 14px;
+  color: var(--mu-blue);
+}
+
+.partner-plan-card .plan-card-head h3 svg {
+  color: var(--mu-gold);
+}
+
+.plan-card-head h3 small {
+  display: block;
+  margin-top: 3px;
   font-size: 12px;
+  font-weight: 400;
+  color: var(--mu-muted);
+}
+
+.plan-tone {
+  flex: 0 0 auto;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.02em;
   white-space: nowrap;
 }
 
-.home-ref-shell .plan-tone-hot {
-  background: rgba(245, 158, 11, 0.15);
-  color: #d97706;
+.plan-tone-current {
+  background: #eef2f9;
+  color: var(--mu-muted);
 }
 
-.home-ref-shell .plan-tone-current {
-  background: rgba(148, 163, 184, 0.14);
-  color: #66748b;
+.plan-tone-hot {
+  background: #fff3e2;
+  color: #b45309;
 }
 
-/* ── 月/季/年切换 Tab ──────────────────────────────────────────────────── */
+/* 月/季/年切换 */
 
-.home-ref-shell .plan-duration-tabs {
+.plan-duration-tabs {
   display: flex;
-  gap: 6px;
-  padding: 5px;
-  background: rgba(15, 23, 41, 0.05);
-  border-radius: 14px;
-  margin: 12px 0 4px;
-  flex-wrap: wrap;
-}
-
-.home-ref-shell .plan-duration-tabs .plan-tab {
-  flex: 1 1 48px;
-  min-width: 0;
-  border: none;
-  background: transparent;
-  color: #64748b;
-  font-size: 14px;
-  font-weight: 600;
-  padding: 10px 4px;
+  gap: 4px;
+  margin-top: 14px;
+  padding: 4px;
   border-radius: 10px;
-  cursor: pointer;
-  transition: all 0.2s ease;
-  overflow-wrap: anywhere;
+  background: #f1f4fb;
 }
 
-.home-ref-shell .plan-duration-tabs .plan-tab:hover {
-  color: var(--ref-bodyT);
-  background: rgba(15, 23, 41, 0.04);
-}
-
-.home-ref-shell .plan-duration-tabs .plan-tab.active {
-  background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
-  color: #ffffff;
-  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.25);
-}
-
-/* 免费版/合伙人版没有档位，「月卡」占位条整条隐藏。
-   保留占位是为了让三张卡的价格区块从同一条水平线开始。 */
-.home-ref-shell .plan-duration-tabs.is-placeholder {
-  opacity: 0;
-  pointer-events: none;
+.plan-duration-tabs.is-placeholder {
   visibility: hidden;
 }
 
-/* ── 价格区块 ──────────────────────────────────────────────────────────── */
-
-/* 价格区上下各留一档间距即可。`min-height: 160px` 是早期为了「三张卡 CTA 对齐」
-   加的固定高度，但三张卡的价格区结构完全一致（划线价 / 大号金额 / 小胶囊），
-   自然高度本来就能对齐 —— 固定 160px 只会在金额下方留出约 44px 的死空白。 */
-.home-ref-shell .marketing-price-block {
-  margin: 8px 0 6px;
-  box-sizing: border-box;
+.plan-tab {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 28px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--mu-muted);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.12s, color 0.12s;
 }
 
-.home-ref-shell .pro-price-savings {
+.plan-tab.active {
+  background: #fff;
+  color: var(--mu-ink);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.14);
+}
+
+/* 价格 */
+
+.marketing-price-block {
+  margin-top: 12px;
+}
+
+.pro-price-savings {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-height: 20px;
+  font-size: 12px;
+  color: var(--mu-muted);
+}
+
+.original-price {
+  text-decoration: line-through;
+  color: #94a3b8;
+}
+
+.saving-badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #fff3e2;
+  color: #b45309;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.pro-price-wrapper {
+  display: flex;
+  align-items: baseline;
+  gap: 1px;
+  margin-top: 2px;
+}
+
+.pro-price-currency {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.pro-price-value {
+  font-size: clamp(28px, 2.9vw, 36px);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.pro-duration-label {
+  margin-left: 3px;
+  font-size: 12px;
+  color: var(--mu-muted);
+}
+
+.pro-daily-price {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: fit-content;
+  margin-top: 6px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #f0fdf4;
+  color: #15803d;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.pro-daily-price svg {
+  width: 12px;
+  height: 12px;
+}
+
+.free-lifetime-badge,
+.partner-lifetime-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: fit-content;
+  margin-top: 8px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.free-lifetime-badge {
+  background: #eef6ff;
+  color: #1d4ed8;
+}
+
+.partner-lifetime-badge {
+  background: #fff7e6;
+  border: 1px solid var(--mu-gold-line);
+  color: var(--mu-gold);
+}
+
+.free-lifetime-badge svg,
+.partner-lifetime-badge svg {
+  width: 12px;
+  height: 12px;
+}
+
+/* 下单按钮 */
+
+.plan-cta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  height: 44px;
+  margin-top: 14px;
+  padding: 0 12px;
+  border: 1px solid var(--mu-line);
+  border-radius: 12px;
+  background: var(--mu-card);
+  color: var(--mu-ink-2);
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  transition: transform 0.12s, box-shadow 0.12s, filter 0.12s;
+}
+
+.plan-cta:active {
+  transform: translateY(1px);
+}
+
+.pro-plan-card .plan-cta {
+  border-color: transparent;
+  background: linear-gradient(135deg, #2563eb, #4f46e5);
+  color: #fff;
+  box-shadow: 0 10px 22px -14px rgba(37, 99, 235, 0.95);
+}
+
+.partner-plan-card .plan-cta {
+  border-color: transparent;
+  background: linear-gradient(135deg, #f59e0b, #d97706);
+  color: #fff;
+  box-shadow: 0 10px 22px -14px rgba(217, 119, 6, 0.95);
+}
+
+.plan-cta.is-disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+/* 权益清单（三张卡共用，逐行对齐） */
+
+.membership-plan-grid > div > p {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  margin: 14px 0 0;
+}
+
+.membership-plan-grid > div > p label {
+  display: flex;
+  gap: 7px;
+  align-items: flex-start;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--mu-ink-2);
+}
+
+.membership-plan-grid > div > p label svg {
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+  margin-top: 2px;
+  color: var(--mu-blue);
+}
+
+.membership-plan-grid > div > p label.ai {
+  color: #b45309;
+}
+
+.membership-plan-grid > div > p label.ai svg {
+  color: #d97706;
+}
+
+.membership-plan-grid > div > p label.underline {
+  color: #94a3b8;
+  text-decoration: line-through;
+}
+
+.membership-plan-grid > div > p label.underline svg {
+  color: #cbd5e1;
+}
+
+/* 推广权益说明（附赠项，不是购买理由） */
+
+.partner-commission-box {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px dashed var(--mu-gold-line);
+  border-radius: 12px;
+  background: #fff;
+}
+
+.pcb-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--mu-gold);
+}
+
+.pcb-title svg {
+  width: 12px;
+  height: 12px;
+}
+
+.pcb-note {
+  margin: 6px 0 0;
+  font-size: 11.5px;
+  line-height: 1.75;
+  color: var(--mu-muted);
+}
+
+.pcb-note a {
+  color: var(--mu-blue);
+  text-decoration: underline;
+}
+
+/* ── 感谢语 ───────────────────────────────────────────────────────────── */
+
+.gratitude-msg-box {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 18px;
+  padding: 10px 16px;
+  border-radius: 12px;
+  background: #f2f7ff;
+  color: #3b5bab;
+  font-size: 12.5px;
+  text-align: center;
+}
+
+.gratitude-msg-box svg {
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+}
+
+/* ── 详细权益对比 ─────────────────────────────────────────────────────── */
+
+.function.compact-comparison {
+  margin-top: 26px;
+}
+
+.function.compact-comparison > h3,
+.service-promise-title h3,
+.membership-history-card h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.upgrade-comparison-scroll {
+  margin-top: 12px;
+  overflow-x: auto;
+  border: 1px solid var(--mu-line);
+  border-radius: 14px;
+  background: var(--mu-card);
+}
+
+.upgrade-comparison-scroll .inner {
+  min-width: 640px;
+}
+
+.head.three-col-head,
+.body.three-col-body p {
+  display: grid;
+  grid-template-columns: 1.15fr repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  align-items: center;
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--mu-line-2);
+}
+
+.head.three-col-head {
+  background: #fbfcfe;
+  border-bottom: 1px solid var(--mu-line);
+  font-size: 12px;
+  color: var(--mu-muted);
+}
+
+.head.three-col-head b {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--mu-ink-2);
+}
+
+.body.three-col-body p:last-child {
+  border-bottom: 0;
+}
+
+.body.three-col-body p label strong {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--mu-ink);
+}
+
+.body.three-col-body p span {
+  font-size: 12.5px;
+  color: var(--mu-ink-2);
+}
+
+.body.three-col-body p b {
+  font-weight: 600;
+}
+
+.tc-text-muted {
+  color: #cbd5e1;
+}
+
+.tc-badge-pill.highlight {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #fff3e2;
+  color: #b45309;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.comparison-note {
+  margin: 10px 2px 0;
+  font-size: 12px;
+  line-height: 1.8;
+  color: var(--mu-muted);
+}
+
+/* ── 服务承诺 ─────────────────────────────────────────────────────────── */
+
+.service-promise-title {
+  margin: 26px 0 12px;
+}
+
+.upgrade-service-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.upgrade-svc-card {
+  padding: 14px 16px;
+  border: 1px solid var(--mu-line);
+  border-radius: 14px;
+  background: var(--mu-card);
+}
+
+.upgrade-svc-card > div {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-bottom: 8px;
-  flex-wrap: wrap;
-  max-width: 100%;
-  box-sizing: border-box;
 }
 
-.home-ref-shell .pro-price-savings .original-price {
-  font-size: 14px;
- /* original-price 的色值取实测：两处 <del> 的计算色
-     都是 rgb(148,163,184) = #94a3b8（`strong del` 变体在本页 DOM 里
-     永远不匹配 —— <del> 的父级是 `.pro-price-savings`，不是 <strong>）。 */
-  color: #94a3b8;
-  font-weight: 500;
-  text-decoration-thickness: 2px;
+.upgrade-svc-card > div > span {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  background: #eef4ff;
+  color: var(--mu-blue);
 }
 
-.home-ref-shell .saving-badge {
+.upgrade-svc-card > div > span svg {
+  width: 15px;
+  height: 15px;
+}
+
+.upgrade-svc-card strong {
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.upgrade-svc-card p {
+  margin: 8px 0 0;
   font-size: 12px;
-  padding: 2px 8px;
-  border-radius: 4px;
-  font-weight: 600;
-  background: rgba(245, 158, 11, 0.1);
-  color: #d97706;
-  border: 1px solid rgba(245, 158, 11, 0.2);
+  line-height: 1.85;
+  color: var(--mu-muted);
 }
 
-.home-ref-shell .pro-price-wrapper {
+/* ── 订阅记录 ─────────────────────────────────────────────────────────── */
+
+.membership-history-card {
+  margin-top: 26px;
+  padding: 16px 18px;
+  border: 1px solid var(--mu-line);
+  border-radius: 16px;
+  background: var(--mu-card);
+}
+
+.mh-list {
   display: flex;
-  align-items: baseline;
-  line-height: 1;
-  flex-wrap: wrap;
-  max-width: 100%;
-  box-sizing: border-box;
-  color: var(--ref-bodyT);
-}
-
-.home-ref-shell .pro-price-wrapper > span {
-  min-width: 0;
-}
-
-.home-ref-shell .pro-price-currency {
-  font-size: 24px;
-  font-weight: 600;
-  margin-right: 2px;
-}
-
-.home-ref-shell .pro-price-value {
-  font-size: 46px;
-  font-weight: 800;
-}
-
-.home-ref-shell .pro-duration-label {
-  font-size: 16px;
-  color: #8795a9;
-  margin-left: 6px;
-}
-
-/* 底部小胶囊：免费版 / 畅学版（每日均价）/ 合伙人版 */
-.home-ref-shell .free-lifetime-badge,
-.home-ref-shell .pro-daily-price,
-.home-ref-shell .partner-lifetime-badge {
-  font-size: 13px;
+  flex-direction: column;
   margin-top: 10px;
-  font-weight: 500;
-  display: inline-flex;
-  align-items: center;
-  padding: 5px 10px;
-  border-radius: 6px;
-  flex-wrap: wrap;
-  max-width: 100%;
-  box-sizing: border-box;
 }
 
-.home-ref-shell .free-lifetime-badge {
-  background: rgba(100, 116, 139, 0.08);
+.mh-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 0;
+  border-top: 1px dashed var(--mu-line);
+}
+
+.mh-row:first-child {
+  border-top: 0;
+}
+
+.mh-plan {
+  flex: 0 0 auto;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.mh-range {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--mu-muted);
+}
+
+.mh-status {
+  flex: 0 0 auto;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.mh-status.is-active {
+  background: #ecfdf3;
+  color: #15803d;
+}
+
+.mh-status.is-expired {
+  background: #f1f5f9;
   color: #64748b;
 }
 
-.home-ref-shell .pro-daily-price {
-  color: #059669;
-  background: rgba(16, 185, 129, 0.1);
+.mh-status.is-cancelled {
+  background: #fef2f2;
+  color: #b91c1c;
 }
 
-.home-ref-shell .partner-lifetime-badge {
-  color: #d97706;
-  background: rgba(245, 158, 11, 0.1);
-}
-
-.home-ref-shell .free-lifetime-badge svg,
-.home-ref-shell .pro-daily-price svg,
-.home-ref-shell .partner-lifetime-badge svg {
-  width: 14px;
-  height: 14px;
-  margin-right: 4px;
-  flex-shrink: 0;
-}
-
-/* ── 卡片 CTA ──────────────────────────────────────────────────────────── */
-
-/* ⚠️ 这里的选择器**故意不写标签**（不能写成 `a.plan-cta` / `button.plan-cta`）。
-   同一个 .plan-cta 有三种宿主：<a>（免费版去首页）、<button>（下单）、
- <span>（「当前方案」，不可点击）。若用标签限定选择器，<span> 状态就一条几何
-   规则都匹配不到，会塌成一行 24px 高的裸文字，且整列 CTA 对不齐。 */
-
-.home-ref-shell .version .basic .plan-cta {
-  display: block;
-  border: 1px solid rgba(148, 163, 184, 0.22);
-  border-radius: 12px;
-  box-shadow: 0px 8px 20px rgba(148, 163, 184, 0.08);
-  text-align: center;
-  line-height: 56px;
-  font-size: 17px;
-  font-weight: 600;
-  color: #66748b;
-  margin: 18px 0 20px;
-  /* 用 #f8fafc 系而不是纯白：深色主题的生成器把 #ffffff 映射成 --st-surface
-     （比卡片底 --st-surface-2 更暗），免费卡会出现"按钮比卡片还暗"的凹陷感。
-     改成与卡片渐变终点同色，深色下按钮与卡片同面、靠边框区分 ——
-     和浅色模式"白底 + 描边"的观感一致。 */
-  background: rgba(248, 250, 252, 0.7);
-  cursor: pointer;
-}
-
-.home-ref-shell .version .Pro .plan-cta {
-  display: block;
-  width: 100%;
-  border: none;
-  border-radius: 12px;
-  box-shadow: 0 14px 30px rgba(45, 99, 231, 0.22);
-  text-align: center;
-  line-height: 56px;
-  font-size: 18px;
-  font-weight: 700;
-  color: #fff;
-  margin: 18px 0 20px;
-  background: linear-gradient(to right, #2a64e7, #5048e2);
-  cursor: pointer;
-  transition: all 0.2s linear;
-}
-
-.home-ref-shell .partner-plan-card .plan-cta {
-  background: linear-gradient(135deg, #f59e0b, #d97706) !important;
-  box-shadow: 0 14px 30px rgba(245, 158, 11, 0.28) !important;
-}
-
-.home-ref-shell .version .Pro .plan-cta:hover {
-  background: linear-gradient(to right, #1555e4, #2e24df);
-}
-
-.home-ref-shell .partner-plan-card .plan-cta:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 8px 25px rgba(245, 158, 11, 0.35) !important;
-  color: #fff;
-}
-
-.home-ref-shell .partner-plan-card a.plan-cta:hover {
-  background: linear-gradient(135deg, #f59e0b, #d97706) !important;
-}
-
-/* 合伙人（终身档）看畅学版卡时，这个位置是「已含畅学版全部权益」的静态条，
-   **不是按钮**：再买任何时长档都拿不到新权益，服务端也会 409。
-   多挂一级 .is-disabled 是为了压过上面 .Pro .plan-cta 的蓝色渐变（否则看起来
-   仍然像个能点的按钮），并顺手按住 hover —— 那条 :hover 与本规则同为 5 个类，
-   靠书写顺序取胜，所以必须留在它后面。 */
-.home-ref-shell .version .Pro .plan-cta.is-disabled,
-.home-ref-shell .version .Pro .plan-cta.is-disabled:hover {
-  background: rgba(148, 163, 184, 0.14);
-  box-shadow: none;
-  color: #66748b;
-  cursor: default;
-}
-
-/* ── 权益清单（逐行严格等高，三张卡条目必须横向对齐）────────────────────── */
-
-.home-ref-shell .version .basic p,
-.home-ref-shell .version .Pro p {
+.mh-empty,
+.mh-loading {
   display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-top: 24px;
-  margin-bottom: 0;
-}
-
-.home-ref-shell .version p label {
-  display: flex;
-  align-items: center;
-  height: 38px;
-  min-height: 38px;
-  max-height: 38px;
-  line-height: 38px;
-  padding: 0;
-  margin: 0;
-  gap: 10px;
-  box-sizing: border-box;
-}
-
-.home-ref-shell .version p label svg {
-  flex-shrink: 0;
-  width: 24px;
-  height: 24px;
-  display: inline-flex;
   align-items: center;
   justify-content: center;
-}
-
-.home-ref-shell .version .basic p label svg {
-  color: #96a4b8;
-}
-
-.home-ref-shell .version .Pro p label svg {
-  color: #3b82f6;
-}
-
-/* 「AI 额度」类条目：暖黄高亮。 */
-.home-ref-shell .version .Pro p label.ai svg {
-  color: #d97706;
-}
-
-.home-ref-shell .version .Pro p label.ai span {
-  color: #b45309;
-}
-
-/* 「无推广返利权限」：划线 + 灰色关闭图标。 */
-.home-ref-shell .version p label.underline span {
-  text-decoration: line-through;
-  color: #96a4b8;
-}
-
-.home-ref-shell .version .basic p label.underline svg,
-.home-ref-shell .version .Pro p label.underline svg {
-  color: #96a4b8;
-}
-
-.home-ref-shell .version p label span {
-  min-width: 0;
-  margin-left: 0;
-  line-height: 1.4;
-  font-size: 16px;
-  font-weight: 400;
-  color: #394659;
-}
-
-/* ── 合伙人版分佣小卡 ──────────────────────────────────────────────────── */
-
-.home-ref-shell .partner-commission-box {
-  margin-top: 8px;
-  padding: 12px 14px;
-  background: linear-gradient(135deg, rgba(245, 158, 11, 0.08) 0%, rgba(217, 119, 6, 0.04) 100%);
-  border: 1px solid rgba(245, 158, 11, 0.25);
-  border-radius: 12px;
-  box-sizing: border-box;
-  transition: all 0.3s ease;
-}
-
-.home-ref-shell .partner-commission-box:hover {
-  border-color: rgba(245, 158, 11, 0.45);
-  box-shadow: 0 4px 14px rgba(245, 158, 11, 0.12);
-}
-
-.home-ref-shell .pcb-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 8px;
-  padding-bottom: 6px;
-  border-bottom: 1px dashed rgba(245, 158, 11, 0.22);
-}
-
-.home-ref-shell .pcb-title {
-  display: flex;
-  align-items: center;
   gap: 6px;
-  font-size: 13px;
-  font-weight: 700;
-  color: #92400e;
-}
-
-.home-ref-shell .pcb-title svg {
-  width: 15px;
-  height: 15px;
-  color: #d97706;
-}
-
-.home-ref-shell .pcb-badge {
-  font-size: 11px;
-  font-weight: 600;
-  padding: 2px 8px;
-  border-radius: 20px;
-  background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
-  color: #fff;
-  letter-spacing: 0.5px;
-}
-
-.home-ref-shell .pcb-body {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.home-ref-shell .pcb-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+  padding: 22px 0;
+  color: var(--mu-muted);
   font-size: 12.5px;
-  line-height: 1.4;
 }
 
-.home-ref-shell .pcb-row-target {
-  color: #78350f;
-  font-weight: 500;
-  display: flex;
-  align-items: center;
-  gap: 3px;
-}
+/* ── 响应式 ───────────────────────────────────────────────────────────── */
 
-.home-ref-shell .pcb-row-target svg {
-  color: #d97706;
-  width: 13px;
-  height: 13px;
-  flex-shrink: 0;
-}
-
-.home-ref-shell .pcb-row-rate {
-  color: #92400e;
-  font-weight: 500;
-}
-
-.home-ref-shell .pcb-row-rate b {
-  color: #b45309;
-  font-size: 13.5px;
-  font-weight: 700;
-  margin: 0 1px;
-}
-
-/* ══ 感谢语 ═══════════════════════════════════════════════════════════════ */
-
-.home-ref-shell .gratitude-msg-box {
-  text-align: center;
-  margin: 30px auto 40px;
-  padding: 16px 24px;
-  border-radius: 12px;
- /* ⚠️ 目标宽度 600px 指**内容盒**（原始版式不设
-     border-box，元素的 content 就是 600，加上左右 padding 24×2 与
-     1px 边框，实测总宽 650）。Tailwind preflight 把全局盒模型改成了
-     border-box，若照抄 600 就只能得到 550 的内容宽度 —— 刚好比那句
-     感谢语的 566.1px 单行宽度少 16px，文案会被迫折成两行。
- 显式声明 content-box 才能复现 600px 内容宽度。 */
-  box-sizing: content-box;
-  max-width: 600px;
-  background: rgba(59, 130, 246, 0.05);
-  border: 1px solid rgba(59, 130, 246, 0.1);
-}
-
-.home-ref-shell .gratitude-msg-box svg {
-  /* ⚠️ display 必须写。Tailwind preflight 有 `img, svg, video, ... { display: block }`
- （node_modules/tailwindcss/preflight.css:217）。这里若不显式改回行内，lucide 图标会独占一行，
-     把感谢语挤到第二行去。vertical-align:middle 只有在行内元素上才有意义。 */
-  display: inline-block;
-  vertical-align: middle;
-  margin-right: 6px;
-  width: 18px;
-  height: 18px;
-  color: #3b82f6;
-}
-
-.home-ref-shell .gratitude-msg-box span {
-  font-size: 15px;
-  font-weight: 500;
-  color: #475569;
-}
-
-/* ══ 详细权益对比 ═════════════════════════════════════════════════════════ */
-
-.home-ref-shell .function.compact-comparison {
-  width: 100%;
-  background: var(--ref-bgwhite);
-  box-shadow: 0px 0px 3px 0px rgba(0, 0, 0, 0.1);
-  border-radius: 20px;
-  margin-top: 12px;
-}
-
-.home-ref-shell .compact-comparison h3 {
-  font-weight: 550;
-  padding: 20px 22px;
-  font-size: 18px;
-  color: var(--ref-bodyT);
-}
-
-.home-ref-shell .upgrade-comparison-scroll {
-  max-width: 100%;
-  overflow-x: auto;
-  border-radius: 0 0 20px 20px;
-}
-
-.home-ref-shell .compact-comparison .inner {
-  min-width: 720px;
-}
-
-/* 表头与每一行共用同一条 4 列网格 —— 这是「列能对齐」的唯一原因，
-   用 <table> 做不到单元格内换行后仍逐行等高。 */
-.home-ref-shell .compact-comparison .head,
-.home-ref-shell .compact-comparison .body p {
-  display: grid !important;
-  grid-template-columns: minmax(130px, 1.25fr) repeat(3, minmax(140px, 1fr)) !important;
-  align-items: center !important;
-  gap: 8px !important;
-  padding: 12px 20px !important;
-  min-height: 60px !important;
-  height: auto !important;
-  line-height: 1.5 !important;
-  box-sizing: border-box !important;
-}
-
-.home-ref-shell .compact-comparison .head {
-  background: #ffffff;
-  border-top: 1px solid #f2f6f9;
-}
-
-.home-ref-shell .compact-comparison .body p {
-  border-top: 1px solid #f2f6f9;
-  transition: background-color 0.2s ease;
-  margin: 0;
-}
-
-.home-ref-shell .compact-comparison .body p:hover {
-  background-color: #e8f2ff !important;
-}
-
-.home-ref-shell .compact-comparison .head > label,
-.home-ref-shell .compact-comparison .body p > label {
-  width: auto !important;
-  min-width: 0 !important;
-  min-height: 36px !important;
-  display: flex !important;
-  align-items: center !important;
-  line-height: 1.4 !important;
-}
-
-.home-ref-shell .compact-comparison .head > label small {
-  color: #7f8c9f;
-}
-
-.home-ref-shell .compact-comparison .body p > label strong {
-  font-weight: 550;
-  font-size: 16px;
-  color: var(--ref-bodyT);
-}
-
-.home-ref-shell .compact-comparison .head > span,
-.home-ref-shell .compact-comparison .body p > span {
-  width: auto !important;
-  min-width: 0 !important;
-  min-height: 36px !important;
-  display: flex !important;
-  flex-direction: column !important;
-  align-items: center !important;
-  justify-content: center !important;
-  text-align: center !important;
-  line-height: 1.4 !important;
-  padding: 4px 6px !important;
-  box-sizing: border-box !important;
-}
-
-.home-ref-shell .compact-comparison .head > span b {
-  font-size: 17px;
-  font-weight: 700;
-}
-
-/* 三列配色：免费灰 / 畅学蓝 / 合伙人金（配色值收敛成 class，不再散在 DOM 内联 style）。 */
-.home-ref-shell .compact-comparison .col-free b {
-  color: #475569;
-  font-weight: 550;
-  font-size: 15px;
-  letter-spacing: 1px;
-}
-
-.home-ref-shell .compact-comparison .col-pro b {
-  color: #1555e4;
-  font-weight: 550;
-  font-size: 15px;
-  letter-spacing: 1px;
-}
-
-.home-ref-shell .compact-comparison .col-partner b {
-  color: #f59e0b;
-  font-weight: 550;
-  font-size: 15px;
-  letter-spacing: 1px;
-}
-
-.home-ref-shell .compact-comparison .cell-unit {
-  font-size: 12px;
-  color: #8795a9;
-  margin-left: 2px;
-  font-weight: normal;
-}
-
-/* ✓ / ✗ 图标单元格 */
-.home-ref-shell .compact-comparison .cell-icon svg {
-  width: 19px;
-  height: 19px;
-}
-
-.home-ref-shell .compact-comparison .cell-icon.is-yes svg {
-  color: #10b981;
-}
-
-.home-ref-shell .compact-comparison .cell-icon.is-no svg {
-  color: #ef4444;
-}
-
-/* 推广返利特权行：前两列是灰色破折号，第四列是两枚金色胶囊。 */
-.home-ref-shell .compact-comparison .table-commission-cell {
-  grid-column: 4 !important;
-  display: flex !important;
-  flex-direction: column !important;
-  align-items: center !important;
-  justify-content: center !important;
-  gap: 6px !important;
-  width: 100% !important;
-  max-width: 250px !important;
-  margin: 2px auto !important;
-  padding: 2px !important;
-  box-sizing: border-box !important;
-}
-
-.home-ref-shell .tc-badge-pill {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  background: rgba(245, 158, 11, 0.08);
-  border: 1px solid rgba(245, 158, 11, 0.22);
-  border-radius: 8px;
-  padding: 5px 10px;
-  font-size: 12px;
-  line-height: 1.35;
-  box-sizing: border-box;
-  transition: all 0.2s ease;
-  width: 100%;
-}
-
-.home-ref-shell .tc-badge-pill.highlight {
-  background: linear-gradient(135deg, rgba(245, 158, 11, 0.14) 0%, rgba(217, 119, 6, 0.07) 100%);
-  border-color: rgba(245, 158, 11, 0.32);
-}
-
-.home-ref-shell .tc-badge-label {
-  font-weight: 600;
-  color: #78350f;
-  margin-right: 6px;
-  white-space: nowrap;
-}
-
-.home-ref-shell .tc-badge-data {
-  color: #92400e;
-  white-space: nowrap;
-  font-size: 12px;
-}
-
-.home-ref-shell .tc-badge-data b {
-  color: #d97706 !important;
-  font-weight: 700;
-  font-size: 13px;
-  margin: 0 1px;
-}
-
-.home-ref-shell .tc-text-muted {
-  color: #94a3b8;
-  font-size: 14px;
-}
-
-.home-ref-shell .comparison-note {
-  padding: 12px 22px 18px;
-  font-size: 12px;
-  line-height: 1.7;
-  color: #7a889c;
-}
-
-/* ══ 服务承诺 ═════════════════════════════════════════════════════════════ */
-
-.home-ref-shell .service-promise-title {
-  margin-top: 34px;
-}
-
-.home-ref-shell .service-promise-title h3 {
-  font-size: 18px;
-  font-weight: 550;
-  color: var(--ref-bodyT);
-  position: relative;
-  padding-bottom: 10px;
-}
-
-.home-ref-shell .service-promise-title h3 span {
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  width: 46px;
-  height: 3px;
-  border-radius: 2px;
-  background: linear-gradient(135deg, #2d63e7 0%, #5047e1 100%);
-}
-
-.home-ref-shell .upgrade-service-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr));
-  gap: 24px;
-  margin-top: 18px;
-}
-
-.home-ref-shell .upgrade-svc-card {
-  min-width: 0;
-  box-sizing: border-box;
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 16px;
-  padding: 24px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.02);
-  transition: all 0.3s;
-}
-
-.home-ref-shell .upgrade-svc-card:hover {
-  transform: translateY(-3px);
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.05);
-  border-color: #cbd5e1;
-}
-
-.home-ref-shell .upgrade-svc-card > div {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.home-ref-shell .upgrade-svc-card > div > span {
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 38px;
-  height: 38px;
-  border-radius: 10px;
-  background: #eef4ff;
-}
-
-.home-ref-shell .upgrade-svc-card > div > span svg {
-  width: 20px;
-  height: 20px;
-  color: #3f83f4;
-}
-
-.home-ref-shell .upgrade-svc-card strong {
-  font-weight: 600;
-  font-size: 16px;
-  color: var(--ref-bodyT);
-}
-
-.home-ref-shell .upgrade-svc-card p {
-  margin-top: 12px;
-  color: #7a889c;
-  font-size: 14px;
-  line-height: 1.75;
-}
-
-/* ══ 订阅记录 ═════════════════════════════════════════════════════════════ */
-
-.home-ref-shell .membership-history-card {
-  margin-top: 34px;
-  background: var(--ref-bgwhite);
-  box-shadow: 0px 0px 3px 0px rgba(0, 0, 0, 0.1);
-  border-radius: 20px;
-  padding: 22px;
-}
-
-.home-ref-shell .membership-history-card h3 {
-  font-size: 18px;
-  font-weight: 550;
-  color: var(--ref-bodyT);
-  margin-bottom: 12px;
-}
-
-/* ══ 响应式 ═══════════════════════════════════════════════════════════════ */
-
-@media screen and (max-width: 900px) {
-  .home-ref-shell .upgrade-title-block h2 {
-    font-size: 30px;
-  }
-
-  .home-ref-shell .version.membership-plan-grid {
+@media (max-width: 1100px) {
+  .membership-plan-grid {
     grid-template-columns: 1fr;
   }
+
+  .plan-duration-tabs.is-placeholder {
+    display: none;
+  }
 }
 
-/* ── 体验会员领取入口（hero + 免费版卡内）──────────────────────────────── */
+@media (max-width: 760px) {
+  .upgrade-service-grid {
+    grid-template-columns: 1fr;
+  }
 
-/* hero 状态行下方的一枚按钮。会员页是「想付费的人」最集中的地方，
-   免费体验入口放这里，让还在犹豫的人先零成本用 3 天。 */
-.home-ref-shell .hero-trial-cta {
-  display: flex;
-  justify-content: center;
-  margin-top: 10px;
+  .upgrade-hero {
+    padding-bottom: 20px;
+  }
+
+  .upgrade-lead {
+    font-size: 13px;
+  }
 }
 
-.home-ref-shell .trial-claim-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 20px;
-  border-radius: 999px;
-  border: 1px solid rgba(245, 158, 11, 0.35);
-  background: rgba(245, 158, 11, 0.12);
-  color: #b45309;
-  font-size: 14px;
-  font-weight: 700;
-  cursor: pointer;
-  transition: background-color 0.2s ease, transform 0.2s ease;
+@media (max-width: 560px) {
+  .upgrade-title-block h2 {
+    font-size: 23px;
+  }
+
+  .membership-plan-grid > .free-plan-card,
+  .membership-plan-grid > .pro-plan-card,
+  .membership-plan-grid > .partner-plan-card {
+    padding: 16px;
+  }
+
+  .mh-row {
+    flex-wrap: wrap;
+  }
+
+  .mh-range {
+    order: 3;
+    width: 100%;
+  }
 }
 
-.home-ref-shell .trial-claim-btn:hover {
-  background: rgba(245, 158, 11, 0.22);
-  transform: translateY(-1px);
+/* ── 深色 ─────────────────────────────────────────────────────────────── */
+
+html[data-site-theme="dark"] .membership-upgrade-page {
+  --mu-ink: #e6eaf0;
+  --mu-ink-2: #b9c2cf;
+  --mu-muted: #8b95a5;
+  --mu-line: #2b323d;
+  --mu-line-2: #242a33;
+  --mu-card: #181e26;
+  --mu-gold: #e0a24a;
+  --mu-gold-soft: #221d15;
+  --mu-gold-line: #4a3a22;
 }
 
-.home-ref-shell .trial-claim-btn:disabled {
-  opacity: 0.6;
-  cursor: default;
-  transform: none;
+html[data-site-theme="dark"] .membership-upgrade-page .free-plan-card {
+  background: #1b212a;
 }
 
-/* 免费版卡内的软入口：紧跟 CTA，字号小一档，不抢「立即开始」的视觉权重。 */
-.home-ref-shell .trial-claim-link {
-  display: block;
-  width: 100%;
-  margin: 12px 0 0;
-  padding: 0;
-  border: none;
-  background: none;
-  color: #b45309;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  text-decoration: underline;
-  text-underline-offset: 3px;
+html[data-site-theme="dark"] .membership-upgrade-page .hero-highlights span,
+html[data-site-theme="dark"] .membership-upgrade-page .partner-commission-box {
+  background: #1b212a;
 }
 
-.home-ref-shell .trial-claim-link:hover {
-  color: #92400e;
+html[data-site-theme="dark"] .membership-upgrade-page .plan-duration-tabs {
+  background: #202631;
+}
+
+html[data-site-theme="dark"] .membership-upgrade-page .plan-tab.active,
+html[data-site-theme="dark"] .membership-upgrade-page .head.three-col-head {
+  background: #232a35;
+}
+
+html[data-site-theme="dark"] .membership-upgrade-page .gratitude-msg-box {
+  background: #1c2430;
+  color: #a8bcdb;
+}
+
+html[data-site-theme="dark"] .membership-upgrade-page .upgrade-svc-card > div > span {
+  background: #1e2632;
+}
+
+html[data-site-theme="dark"] .membership-upgrade-page .pro-plan-card {
+  box-shadow: none;
 }

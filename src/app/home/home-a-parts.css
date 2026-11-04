@@ -411,10 +411,10 @@
 /* ── 错题统计 ──────────────────────────────────────────────────────────── */
 
 .hac-mistake {
-  /* 和左侧「练习趋势」同排：撑满行高，内部三段分布，避免卡片下半截留白 */
+  /* 内容按自身高度排布。早先为和左侧「练习趋势」等高写了 height:100%，
+     结果三段进度被 justify-content: space-between 撑开，行间出现大片空白。 */
   display: flex;
   flex-direction: column;
-  height: 100%;
   padding: 16px;
   border-radius: var(--cr-radius);
   border: var(--cr-border);
@@ -450,9 +450,7 @@
 
 .hac-mistake-rows {
   display: flex;
-  flex: 1 1 auto;
   flex-direction: column;
-  justify-content: space-between;
   gap: 10px;
 }
 
@@ -508,8 +506,7 @@
 
 .hac-mistake-go {
   width: 100%;
-  margin-top: auto;
-  padding-top: 12px;
+  margin-top: 16px;
 }
 
 /* ── 学习日历（月历）───────────────────────────────────────────────────── */

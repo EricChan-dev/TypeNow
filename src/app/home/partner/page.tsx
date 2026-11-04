@@ -6,7 +6,7 @@ import { redirect } from "next/navigation"
 import Link from "next/link"
 import { ArrowLeft } from "lucide-react"
 import PartnerDashboard from "./PartnerDashboard"
-import PartnerJoin from "./PartnerJoin"
+import PartnerGate from "./PartnerGate"
 
 // 合伙人招募页的版式样式。与会员页同样的做法：
 // 全部规则挂在 `.home-ref-shell` 作用域下，不会波及站内其它页面。
@@ -54,7 +54,7 @@ export default async function PartnerPage() {
           返回会员中心
         </Link>
       </div>
-      {isPartner ? <PartnerDashboard /> : <PartnerJoin />}
+      {isPartner ? <PartnerDashboard /> : <PartnerGate />}
     </>
   )
 }
