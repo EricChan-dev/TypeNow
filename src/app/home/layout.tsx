@@ -8,6 +8,13 @@
 //                       .container-fuild / .sidebar-wrapper / .main-wrapper / .mainBox
 import "./home-ref.css"
 import "./home-shell.css"
+// 首页 V1 焦点版（2026-11）：令牌层 + 版式 + 区块。
+// · home-a-tokens.css —— .ha-root 作用域的 --cr-* 令牌（浅色蓝白 / 深色沿用原主题色）
+// · home-a.css        —— 版式（顶栏 / Hero / 会员条 / 双卡 / 入口 / 课程 / 数据 / 日历）
+// · home-a-parts.css  —— 区块内部（单词本 / 客服 / 错题 / 会员卡 / 邀请弹窗）
+import "./home-a-tokens.css"
+import "./home-a.css"
+import "./home-a-parts.css"
 // 站内深色主题层（生成物，见 scripts/build-site-theme-dark.py）。
 // 必须排在 home-ref/home-shell 之后：它是纯增量覆盖，靠 `html[data-site-theme="dark"]`
 // 前缀的特异性压过浅色规则；顺序放在前面会让个别同特异性规则反被浅色覆盖。

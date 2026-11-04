@@ -1,0 +1,1164 @@
+/* ════════════════════════════════════════════════════════════════════════════
+ * 奶油贴纸版首页（2026-11 正式版）
+ *
+ * 作用域 .ha-root（src/components/home/HomeClientA.tsx）。
+ * 所有色值走 home-a-tokens.css 的 --cr-* 令牌 —— 浅色蓝白、深色原主题色。
+ * 区块内部样式（.hac-*）在 home-a-parts.css。
+ *
+ * 版式（对齐设计稿 design/home-style-proposals/theme-lab.html 套A）：
+ *   顶栏（头像 + 问候 + 连续天数/钻石 chip）
+ *   → Hero「开始今日训练」（渐变贴纸 + 进度 + CTA）
+ *   → 会员条（档位 + 到期 + 签到手势）
+ *   → 并排（今日打卡 / 每日任务）
+ *   → 八宫格入口（仅手机 —— PC 有侧边栏，不重复）
+ *   → 最近课程三卡 → 学习数据四格 → 学习日历（月历）
+ *   → 练习趋势 + 错题统计（宽屏并排）
+ *   → 右栏：单词本 / 分享邀请 / 客服支持
+ * ════════════════════════════════════════════════════════════════════════════ */
+
+.ha-root {
+  /* 宽度自适应：内容区随窗口长，只在超宽屏（≥1680 可视宽度）收一下，
+     避免宽屏下两侧出现大片空白。左右内边距也跟着视口轻微伸缩。 */
+  width: 100%;
+  max-width: 1680px;
+  margin: 0 auto;
+  padding: 22px clamp(16px, 2.4vw, 40px) 40px;
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB",
+    "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif;
+  color: var(--cr-ink);
+}
+
+/* 布局容器（2026-11 宽度自适应改造）。
+   ⚠️ 内容区宽度 ≠ 视口宽度：桌面侧边栏吃掉约 220px（折叠后约 60px），
+   所以「几栏 / 卡片是否并排」这类决定必须跟**内容宽度**走，不能跟视口走：
+   用 @media 的话，视口 1024 时内容只剩 804px，两栏判定仍然成立，主列被压到
+   490px，卡片挤成一条 —— 这正是「窗口宽度一变就不好看」的机制。
+   这里改用容器查询（container query），按实际内容宽度断点，侧边栏折叠/展开
+   也会跟着自动适配。
+
+   ⚠️ container-type 会建立 layout containment，成为 fixed 后代的包含块，
+   所以容器只能放在内容层 `.ha-content` 上，不能放 `.ha-root` ——
+   footer 之后的那些 Modal（及 .ha-root 里的收据弹层）必须留在容器外。 */
+.ha-content {
+  container-type: inline-size;
+  container-name: hac;
+}
+
+@media (max-width: 768px) {
+  .ha-root {
+    padding: 14px 14px 88px; /* 底部给 mobile tabbar 让位 */
+  }
+}
+
+/* ── 错误条 ─────────────────────────────────────────────────────────────── */
+
+.ha-error {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  border-radius: var(--cr-radius-sm);
+  border: var(--cr-border);
+  background: var(--cr-panel);
+  color: var(--cr-ink);
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: var(--cr-shadow-sm);
+}
+
+.ha-error button {
+  margin-left: auto;
+  padding: 6px 14px;
+  border-radius: var(--cr-radius-xs);
+  border: var(--cr-border);
+  background: var(--cr-accent-2);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+/* ── 顶栏：头像 + 问候 + 两个 chip ──────────────────────────────────────── */
+
+.ha-topbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+  /* 头像菜单从顶栏向下展开，会盖到 Hero / 打卡卡上。
+     顶栏必须是层叠上下文且高于内容（内容卡都是 z-index:auto）：
+     45 是刻意选的 —— 弹窗体系用 50，顶栏菜单要低于它。 */
+  position: relative;
+  z-index: 45;
+}
+
+.ha-avatar {
+  flex: 0 0 auto;
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background: var(--cr-bg-2);
+  border: var(--cr-border);
+  box-shadow: var(--cr-shadow-sm);
+  font-size: 20px;
+  font-weight: 900;
+  color: var(--cr-accent);
+}
+
+.ha-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* 用户信息块：头像 + 问候 + ▾，整块是一个按钮（点开账户菜单）。
+   做成按钮而不是几个 div，是因为 2026-11 起会员/设置/客服/退出都收在它下面，
+   用户信息就是这些动作的入口。 */
+.ha-id-wrap {
+  /* 刻意不设 position：账户菜单要贴顶栏右边缘展开（right:0 相对 .ha-topbar），
+     所以包含块必须是顶栏本身，而不是这一块。 */
+  min-width: 0;
+}
+
+.ha-id {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 4px 10px 4px 4px;
+  margin: -4px 0 -4px -4px;
+  border: 0;
+  border-radius: var(--cr-radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.16s ease;
+}
+
+.ha-id:hover {
+  background: var(--cr-bg-2);
+}
+
+.ha-topbar-text {
+  display: block;
+  min-width: 0;
+}
+
+.ha-id-name {
+  display: block;
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.25;
+  font-weight: 900;
+  color: var(--cr-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ha-id-sub {
+  display: block;
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  color: var(--cr-ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ha-id-caret {
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+  color: var(--cr-ink-3);
+}
+
+/* 账户菜单：会员权益/升级、设置、客服、安装、退出，全部挂在这里。
+   对齐方式：右边缘贴住顶栏右边缘（而不是头像左下角展开）——
+   头像在最左边，左对齐时菜单会横着伸到页面中间压住 Hero。 */
+.ha-user-menu {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  left: auto;
+  z-index: 40;
+  width: min(272px, calc(100vw - 32px));
+  /* 窗口矮的时候菜单不能顶出视口，内部滚动 */
+  max-height: min(70vh, 460px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 8px;
+  border-radius: var(--cr-radius-sm);
+  background: var(--cr-panel);
+  border: var(--cr-border);
+  /* 之前只有一层淡投影：菜单压在白卡、白色 CTA 按钮上时边界完全糊在一起，
+     看起来像"被下面的按钮压住"。第一层发丝内描边专门解决白压白的分界。 */
+  box-shadow:
+    0 0 0 1px rgba(15, 23, 42, 0.07),
+    0 22px 48px -20px rgba(15, 23, 42, 0.45),
+    0 2px 8px rgba(15, 23, 42, 0.08);
+}
+
+.ha-menu-head {
+  padding: 8px 10px 10px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--cr-line-2);
+}
+
+.ha-menu-head b {
+  display: block;
+  font-size: 13px;
+  font-weight: 900;
+  color: var(--cr-ink);
+}
+
+.ha-menu-head span {
+  display: block;
+  margin-top: 3px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--cr-ink-3);
+}
+
+.ha-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--cr-ink-2);
+  font-size: 13px;
+  font-weight: 700;
+  font-family: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+
+.ha-menu-item:hover {
+  background: var(--cr-bg-2);
+  color: var(--cr-ink);
+}
+
+.ha-menu-item svg {
+  flex: 0 0 auto;
+  width: 15px;
+  height: 15px;
+}
+
+.ha-menu-item--vip {
+  color: var(--cr-accent);
+}
+
+.ha-menu-item--vip:hover {
+  background: var(--cr-badge);
+  color: var(--cr-badge-ink);
+}
+
+.ha-menu-item--danger {
+  color: #d64545;
+}
+
+.ha-menu-item--danger:hover {
+  background: rgba(214, 69, 69, 0.1);
+  color: #c03434;
+}
+
+.ha-menu-sep {
+  height: 1px;
+  margin: 6px 6px;
+  background: var(--cr-line-2);
+}
+
+.ha-chips {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.ha-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 12px;
+  border-radius: 99px;
+  border: var(--cr-border);
+  background: var(--cr-panel);
+  color: var(--cr-ink);
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+  box-shadow: var(--cr-shadow-sm);
+}
+
+.ha-chip--warm {
+  background: var(--cr-badge);
+  border-color: var(--cr-badge);
+  color: var(--cr-badge-ink);
+}
+
+.ha-chip--mint {
+  background: var(--cr-mint);
+  border-color: var(--cr-mint);
+  color: #fff;
+}
+
+/* ── 顶栏入口：邀请码 ────────────────────────────────────────────────────
+ *
+ * 2026-11 起首页的账户动作（会员权益/升级、设置、客服、安装、退出）
+ * 全部收进 .ha-user-menu（点头像打开），顶栏只留「邀请码」这一个主动作按钮。
+ */
+
+.ha-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+.ha-ico-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 34px;
+  padding: 0 9px;
+  border-radius: var(--cr-radius-xs);
+  border: var(--cr-border);
+  background: var(--cr-panel);
+  color: var(--cr-ink-2);
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: var(--cr-btn-3d);
+  transition: color 0.16s, border-color 0.16s, background 0.16s,
+    transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.ha-ico-btn:active {
+  transform: translateY(2px);
+  box-shadow: none;
+}
+
+.ha-ico-btn:hover {
+  color: var(--cr-accent);
+  border-color: var(--cr-accent);
+}
+
+.ha-ico-btn--invite {
+  background: var(--cr-accent);
+  border-color: var(--cr-accent);
+  color: var(--cr-accent-ink);
+  box-shadow: var(--cr-btn-3d);
+}
+
+.ha-ico-btn--invite:hover {
+  color: var(--cr-accent-ink);
+  filter: brightness(1.05);
+}
+
+@container hac (max-width: 560px) {
+  /* 手机顶栏重排：原来「问候 / 邀请码 / 金币」各占一行，中间留下两片空白。
+     改成两行 —— 第一行头像+问候，第二行金币/天数靠左、邀请码靠右。 */
+  .ha-topbar {
+    flex-wrap: wrap;
+    row-gap: 10px;
+  }
+  .ha-id-wrap {
+    /* 手机上顶栏是两行：菜单若等整条顶栏展开，会往下多占一行的高度，
+       正好压到 Hero 的白色 CTA。所以这一档恢复包含块 = 头像行（整行宽，
+       right:0 依然贴顶栏右边缘），菜单紧贴第一行下方展开。 */
+    position: relative;
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+  .ha-chips {
+    order: 0;
+    flex: 1 1 auto;
+    width: auto;
+    margin-left: 0;
+    justify-content: flex-start;
+    flex-wrap: nowrap;
+  }
+  .ha-topbar-text {
+    max-width: 52vw;
+  }
+  .ha-id-name {
+    font-size: 17px;
+  }
+  .ha-avatar {
+    width: 44px;
+    height: 44px;
+    border-radius: 13px;
+    font-size: 17px;
+  }
+  /* 手机上菜单展开后原来有 300px 高，正好压到 Hero 的白色 CTA 按钮上，
+     白压白看着像"被按钮盖住"。收紧行高/内边距，让它收在 CTA 上方。 */
+  .ha-user-menu {
+    width: min(248px, calc(100vw - 32px));
+    padding: 6px;
+  }
+  /* 顶栏刚上方就是头像和问候语，菜单里再放一遍名字/版本纯属重复，
+     而且正是这块把菜单顶到了 Hero 的白色 CTA 上。手机端直接省掉。 */
+  .ha-menu-head {
+    display: none;
+  }
+  .ha-menu-head span {
+    font-size: 11px;
+    line-height: 1.4;
+  }
+  .ha-menu-item {
+    padding: 7px 10px;
+  }
+  .ha-menu-sep {
+    margin: 4px 6px;
+  }
+  .ha-topbar-actions {
+    order: 1;
+    margin-left: auto;
+    flex: 0 0 auto;
+  }
+  .ha-ico-btn {
+    height: 32px;
+    padding: 0 8px;
+  }
+  /* 窄屏：CTA 换行后拉满整行，不在按钮右边留半行空白 */
+  .ha-hero-cta {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+/* ── Hero：开始今日训练 ─────────────────────────────────────────────────── */
+
+.ha-hero {
+  position: relative;
+  overflow: hidden;
+  margin-bottom: 14px;
+  padding: 18px 18px 16px;
+  border-radius: var(--cr-radius);
+  background: var(--cr-hero);
+  color: #fff;
+  box-shadow: var(--cr-shadow);
+  /* 宽屏时文字在左、CTA 靠右，铺满整行而不是全挤在左边；
+     窄屏自动折成两行（.ha-hero-main 有最小宽度兜底）。 */
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 22px;
+}
+
+.ha-hero-main {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+/* 右上角一颗半透明气泡 —— 贴纸卡片的"手绘感" */
+.ha-hero::after {
+  content: "";
+  position: absolute;
+  right: -34px;
+  top: -34px;
+  width: 130px;
+  height: 130px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.16);
+  pointer-events: none;
+}
+
+.ha-hero-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.22);
+  border: 1.5px solid rgba(255, 255, 255, 0.5);
+  font-size: 11.5px;
+  font-weight: 800;
+}
+
+.ha-hero h2 {
+  margin: 10px 0 4px;
+  font-size: 21px;
+  font-weight: 900;
+  letter-spacing: -0.01em;
+}
+
+.ha-hero p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  opacity: 0.94;
+}
+
+.ha-hero-track {
+  height: 8px;
+  margin: 13px 0 13px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.3);
+  overflow: hidden;
+}
+
+.ha-hero-fill {
+  height: 100%;
+  border-radius: 99px;
+  background: #fff;
+  transition: width 0.45s ease;
+}
+
+.ha-hero-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  padding: 9px 18px;
+  border-radius: 12px;
+  border: none;
+  background: #fff;
+  color: var(--cr-accent);
+  font-size: 13.5px;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.14);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.ha-hero-cta:active {
+  transform: translateY(2px);
+  box-shadow: none;
+}
+
+/* ── 主网格 ─────────────────────────────────────────────────────────────── */
+
+.ha-grid {
+  display: grid;
+  /* 右栏宽按**内容宽度**伸缩（28% 是相对 .ha-content 的宽度，不是视口）：
+     窄桌面 300px，宽屏最多 400px，主列吃掉剩下的宽度。 */
+  grid-template-columns: minmax(0, 1fr) clamp(300px, 28%, 400px);
+  gap: clamp(14px, 1.2vw, 20px);
+  /* 两栏各自自然堆叠：同排卡片靠 grid 的 stretch 等高，
+     不把余量摊到间距里（那样会在模块之间出现一片片的空）。 */
+  align-items: start;
+}
+
+.ha-col-main,
+.ha-col-side {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+/* 单列时把两栏拆开（display: contents），所有卡片变成 .ha-grid 的直接子项，
+   再用 order 还原移动端顺序 —— 课程与日历在 DOM 里位于右栏，必须靠 order
+   摆回「课程在八宫格后、日历在学习数据后」。 */
+@container hac (max-width: 880px) {
+  .ha-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    /* 单栏是 flex column，这里的 align-items 管的是**横向**（交叉轴）。
+       基础规则里的 align-items: start（栅格里让卡片互不等高）搬到 flex column
+       就变成了「宽度按内容收缩」：手机上卡片只剩 218px 宽、右侧一大片空白，
+       内容更宽的卡（最近学习）还会反向溢出到屏幕外。单栏必须显式 stretch：
+       宽度撑满容器，高度不受影响（交叉轴是横向）。 */
+    align-items: stretch;
+  }
+
+  .ha-col-main,
+  .ha-col-side {
+    display: contents;
+  }
+
+  .ha-card-starter { order: 0; }
+  .ha-duo { order: 1; }
+  .ha-entries-wrap { order: 2; }
+  .ha-side-recent { order: 3; }
+  .ha-card-stats { order: 4; }
+  .ha-card-cal { order: 5; }
+  .ha-row73 { order: 6; }
+}
+
+/* ── 卡片与卡头 ─────────────────────────────────────────────────────────── */
+
+.ha-card {
+  /* 卡片本体：白底 + 细边 + 圆角 + 浅投影。
+     从 54e9c3f 恢复 home-a.css 时这张「卡面」规则原本写在 home-cream.css 里，
+     这次没有一起恢复，导致今日打卡/每日任务/学习数据/练习趋势几块没有背景。 */
+  padding: 16px;
+  border-radius: var(--cr-radius);
+  border: var(--cr-border);
+  background: var(--cr-panel);
+  box-shadow: var(--cr-shadow);
+}
+
+.ha-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.ha-title h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 900;
+  color: var(--cr-ink);
+}
+
+.ha-mini-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 10px;
+  border-radius: 99px;
+  border: var(--cr-border);
+  background: var(--cr-panel);
+  color: var(--cr-ink-2);
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: var(--cr-btn-3d);
+  transition: background 0.16s ease, color 0.16s ease,
+    transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.ha-mini-btn:active {
+  transform: translateY(2px);
+  box-shadow: none;
+}
+
+.ha-mini-btn:hover {
+  background: var(--cr-bg-2);
+  color: var(--cr-ink);
+}
+
+.ha-mini-ico {
+  width: 13px;
+  height: 13px;
+}
+
+/* ── 并排两块（今日打卡 / 每日任务）────────────────────────────────────── */
+
+.ha-duo {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+.ha-duo-full {
+  grid-column: 1 / -1;
+}
+
+/* 并排两张卡等高（grid 默认 stretch）。打卡卡去掉进度条后内容变少，
+   让中间块吃掉剩余高度、按钮钉在底部，卡片内部就不会留一块空。 */
+.ha-duo > .ha-card {
+  display: flex;
+  flex-direction: column;
+}
+
+.ha-ci-card .ha-ci {
+  flex: 1 1 auto;
+  align-items: center;
+}
+
+.ha-ci-card .ha-ci-btn {
+  margin-top: auto;
+}
+
+@container hac (max-width: 700px) {
+  .ha-duo {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* 今日打卡 */
+.ha-ci {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.ha-ci-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ha-ci-flame {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  background: var(--cr-bg-2);
+  border: var(--cr-border);
+  color: var(--cr-accent);
+}
+
+.ha-ci-label {
+  margin: 0;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--cr-ink-2);
+}
+
+.ha-ci-numrow {
+  display: flex;
+  align-items: baseline;
+  gap: 3px;
+}
+
+.ha-ci-num {
+  font-size: 32px;
+  line-height: 1;
+  font-weight: 900;
+  color: var(--cr-accent);
+}
+
+.ha-ci-unit {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--cr-ink-2);
+}
+
+/* 今日 N/M 句与进度条只在 Hero 出现一次（2026-11 去重），
+   打卡卡里原来的 .ha-ci-mid / .ha-track 一组样式随 DOM 一起删掉了。 */
+
+.ha-ci-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 16px;
+  border-radius: 99px;
+  border: var(--cr-border);
+  background: var(--cr-accent);
+  color: var(--cr-accent-ink);
+  font-size: 12.5px;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: var(--cr-btn-3d);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.ha-ci-btn:active {
+  transform: translateY(2px);
+  box-shadow: none;
+}
+
+.ha-ci-btn.is-done,
+.ha-ci-btn:disabled {
+  background: var(--cr-bg-2);
+  border-color: var(--cr-line);
+  color: var(--cr-ink-2);
+  box-shadow: none;
+  cursor: default;
+}
+
+/* 每日任务清单 */
+.ha-task {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 0;
+  border-bottom: 1px dashed var(--cr-line);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--cr-ink);
+}
+
+.ha-task:last-child {
+  border-bottom: none;
+}
+
+.ha-task-dot {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  border-radius: 7px;
+  display: grid;
+  place-items: center;
+  border: var(--cr-border);
+  background: var(--cr-cell);
+  color: var(--cr-ok);
+  font-size: 11px;
+  font-weight: 900;
+}
+
+.ha-task.is-done .ha-task-dot {
+  background: var(--cr-ok);
+  border-color: var(--cr-ok);
+  color: #fff;
+}
+
+.ha-task-txt {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ha-task-num {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--cr-ink-2);
+}
+
+/* ── 八宫格入口（手机专属）────────────────────────────────────────────── */
+
+.ha-entries-wrap {
+  display: none;
+}
+
+@container hac (max-width: 880px) {
+  .ha-entries-wrap {
+    display: block;
+  }
+}
+
+.ha-entries {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.ha-entry {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 4px;
+  border-radius: var(--cr-radius-sm);
+  border: var(--cr-border);
+  background: var(--cr-panel);
+  box-shadow: var(--cr-shadow-sm);
+  color: var(--cr-ink);
+  font-size: 11.5px;
+  font-weight: 800;
+  text-align: center;
+  text-decoration: none;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.ha-entry:active {
+  transform: translateY(2px);
+  box-shadow: none;
+}
+
+.ha-entry-ico {
+  width: 34px;
+  height: 34px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  background: var(--cr-bg-2);
+  border: 1px solid var(--cr-line);
+  color: var(--cr-accent);
+}
+
+.ha-entry-ico svg {
+  width: 17px;
+  height: 17px;
+}
+
+.ha-entry-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+/* ── 学习数据四格 ───────────────────────────────────────────────────────── */
+
+.ha-parame ul {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ha-parame li {
+  padding: 10px 8px;
+  border-radius: var(--cr-radius-sm);
+  border: var(--cr-border);
+  background: var(--cr-bg-2);
+  text-align: center;
+}
+
+.ha-parame li span {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--cr-ink-2);
+  line-height: 1.35;
+  min-height: 30px;
+}
+
+.ha-parame li p {
+  margin: 4px 0 0;
+}
+
+.ha-parame li b {
+  font-size: 20px;
+  font-weight: 900;
+  color: var(--cr-ink);
+}
+
+@container hac (max-width: 560px) {
+  .ha-parame ul {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* 千小时 */
+.ha-hours {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: var(--cr-radius-sm);
+  border: var(--cr-border);
+  background: var(--cr-panel-2);
+}
+
+.ha-hours-title {
+  font-size: 12.5px;
+  font-weight: 800;
+  line-height: 1.5;
+  color: var(--cr-ink);
+}
+
+.ha-hours-hl {
+  color: var(--cr-accent);
+}
+
+.ha-hours-sub {
+  margin-top: 4px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--cr-ink-2);
+}
+
+.ha-hours-right {
+  margin-left: auto;
+  min-width: 120px;
+  text-align: right;
+}
+
+.ha-hours-num {
+  font-size: 22px;
+  font-weight: 900;
+  color: var(--cr-accent);
+}
+
+.ha-hours-num em {
+  font-size: 12px;
+  font-style: normal;
+}
+
+.ha-hours-bar {
+  height: 6px;
+  margin: 6px 0 4px;
+  border-radius: 99px;
+  background: var(--cr-track);
+  overflow: hidden;
+}
+
+.ha-hours-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  background: var(--cr-accent);
+}
+
+.ha-hours-label {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--cr-ink-2);
+}
+
+.ha-hours-cur {
+  color: var(--cr-ink);
+  font-weight: 800;
+}
+
+@container hac (max-width: 560px) {
+  .ha-hours {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .ha-hours-right {
+    margin-left: 0;
+    text-align: left;
+  }
+}
+
+/* ── 学习日历（月历）────────────────────────────────────────────────────── */
+
+.ha-cal-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ha-cal-sum {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--cr-accent);
+}
+
+.ha-cal-dow {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.ha-cal-dow span {
+  text-align: center;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: var(--cr-ink-3);
+}
+
+.ha-cal-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.ha-cal-d {
+  aspect-ratio: 1 / 1;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  border: 1.5px solid var(--cr-line-2);
+  background: var(--cr-cell);
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--cr-ink-2);
+}
+
+.ha-cal-d.is-empty {
+  background: transparent;
+  border-color: transparent;
+}
+
+.ha-cal-d.is-on {
+  background: var(--cr-badge);
+  border-color: var(--cr-badge);
+  color: var(--cr-badge-ink);
+  box-shadow: var(--cr-shadow-sm);
+}
+
+.ha-cal-d.is-today {
+  outline: 2.5px solid var(--cr-accent);
+  outline-offset: 1px;
+}
+
+.ha-cal-legend {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--cr-ink-2);
+}
+
+.ha-cal-legend i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 4px;
+  margin-right: 4px;
+  vertical-align: -1px;
+}
+
+/* ── 趋势 + 错题 并排 ───────────────────────────────────────────────────── */
+
+.ha-row73 {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  gap: 14px;
+}
+
+@container hac (max-width: 1000px) {
+  .ha-row73 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.ha-trend {
+  width: 100%;
+}
+
+/* ── 页脚 ───────────────────────────────────────────────────────────────── */
+
+.ha-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 20px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--cr-line);
+  font-size: 11.5px;
+  color: var(--cr-ink-2);
+}
+
+.ha-footer-links {
+  display: flex;
+  gap: 14px;
+}
+
+.ha-footer-links a {
+  color: var(--cr-ink-2);
+  text-decoration: none;
+  font-weight: 700;
+}
+
+.ha-footer-links a:hover {
+  color: var(--cr-accent);
+}
+
+/* ── 补齐：千小时文案 / 页脚版权 / 课程卡修饰 ────────────────────────────── */
+
+.ha-hours-txt {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.ha-hours-total {
+  color: var(--cr-ink-3);
+  font-weight: 600;
+}
+
+.ha-footer-copy {
+  color: var(--cr-ink-3);
+}
+

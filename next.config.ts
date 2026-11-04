@@ -35,6 +35,23 @@ const securityHeaders = [
 ]
 
 const nextConfig: NextConfig = {
+  /**
+   * 开发环境允许的来源（2026-11 修）。
+   *
+   * Next 16 会拦截「跨来源访问 dev 资源」的请求，dev 日志里是这一行：
+   *   ⚠ Blocked cross-origin request to Next.js dev resource /_next/webpack-hmr from "127.0.0.1"
+   *
+   * 被拦掉的是 HMR 的 WebSocket 和部分 dev chunk。后果不是「热更新失效」这么轻：
+   * 客户端拿不到 HMR 运行时，页面会永远停在 SSR 的「加载中…」，或者直接抛
+   *   Module [project]/src/app/actions/data:xxxx was instantiated because it was
+   *   required from module src/components/home/UserMenu.tsx, but the module factory
+   *   is not available
+   * —— 也就是那种「看着像 stale chunk」的 Turbopack 报错。用 127.0.0.1 打开
+   * 而 dev server 认定的同源是 localhost 时，刷新一次炸一次。
+   *
+   * 这里把本地常用来源都登记上；该配置只影响 dev，生产构建忽略它。
+   */
+  allowedDevOrigins: ["localhost", "127.0.0.1", "10.100.89.135"],
   // 构建产物目录。默认 .next；部署脚本会把它指到一个暂存目录，构建成功后再
   // 原子替换掉 .next（见 deploy.sh）。直接就地构建时，一旦构建中途失败，
   // 线上 .next 会留下残缺产物，而旧进程仍在服务，用户请求尚未加载的 chunk 即 404。
@@ -87,10 +104,26 @@ const nextConfig: NextConfig = {
        * `_next/image` 刻意**不**匹配第 3 条：图片优化接口有自己的缓存头，
        * 用 must-revalidate 覆盖它会让每次看图都回源。
        */
-      {
-        source: "/_next/static/:path*",
-        headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
-      },
+      /**
+       * ⚠️ 只在生产环境发 immutable（2026-11 修）。
+       * 开发环境的 chunk 路径**不带内容哈希**（`/_next/static/chunks/src_....js`
+       * 这类名字在重建时会被复用），浏览器一旦按 immutable 缓存，重建后还在跑
+       * 上一版 chunk，就会炸出 "Module ... was instantiated because it was
+       * required from module ... but the module factory is not available"
+       * （Turbopack 版 stale chunk）。Next 自己也会对这条规则警告
+       * "Setting a custom Cache-Control header can break Next.js development
+       * behavior"。生产构建的文件名带内容哈希，immutable 才是对的。
+       */
+      ...(process.env.NODE_ENV === "production"
+        ? [
+            {
+              source: "/_next/static/:path*",
+              headers: [
+                { key: "Cache-Control", value: "public, max-age=31536000, immutable" },
+              ],
+            },
+          ]
+        : []),
       {
         source: "/api/:path*",
         headers: [

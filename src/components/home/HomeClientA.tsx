@@ -1,0 +1,619 @@
+"use client"
+
+/**
+ * 首页（2026-11 版）。
+ *
+ * · 逻辑层（state / fetch / 签到 / 弹窗 / 动画）逐行拷贝自 HomeClient.tsx，
+ *   功能零变化；展示层为 .ha-* / .hac-* 类 +
+ *   src/app/home/home-a.css + home-a-parts.css + home-a-tokens.css。
+ * · 区块组件来自 HomeClientAParts1/2（同为逻辑照搬、展示重写）。
+ * · 版式：顶栏（头像菜单 + 邀请码）→ Hero「开始今日训练」→ 并排（今日打卡/每日任务）
+ *   → 八宫格入口（仅手机）→ 学习数据 → 练习趋势 + 错题
+ *   → 右栏（单词本 / 最近课程 / 学习日历）。
+ * · 去重口径（2026-11）：
+ *   - 今日进度只在 Hero 出现一次（打卡卡只留连续天数 + 签到按钮，不再复述 N/M 句）；
+ *   - 会员权益/升级/设置/客服/安装/退出统一收进顶栏「用户菜单」（UserMenu.tsx），
+ *     原来常驻的「会员条」整块删除，错题复习也不再在会员条里出现第二次。
+ * · 颜色全部走 --cr-* 令牌，深色覆写在 home-a-tokens.css 里。
+ */
+
+import { useState, useEffect, useLayoutEffect, useRef, useCallback, Suspense } from "react"
+import Link from "next/link"
+import { useRouter } from "next/navigation"
+import { animate, stagger } from "animejs"
+import {
+  CalendarDays, Check, ChevronRight, Flame, Gift, HelpCircle, Loader2, Plus,
+} from "lucide-react"
+import { toast } from "sonner"
+import { cn } from "@/lib/utils"
+import { ArchivePanel } from "@/components/home/ArchiveClient"
+import { StarterCard } from "@/components/home/StarterCard"
+import { CheckInRulesModal } from "@/components/home/CheckInRulesModal"
+import { GlobalSettingsModal } from "@/components/home/GlobalSettingsModal"
+import { PaymentSuccessReceipt } from "@/components/payment/PaymentReceipt"
+import { FeedbackModal } from "@/components/home/FeedbackModal"
+import { AddToDesktopModal } from "@/components/home/AddToDesktopModal"
+import { MembershipInfoModal } from "@/components/home/MembershipInfoModal"
+import { UserMenu } from "@/components/home/UserMenu"
+import { PracticeTrendChart } from "@/components/home/PracticeTrendChart"
+import { InviteCenterModal } from "@/components/home/InviteCenterModal"
+import { NAV_GROUPS } from "@/components/home/nav-groups"
+import { toShanghaiDateStr } from "@/lib/practice-stats"
+import { CHECK_IN_GOAL_DEFAULT } from "@/lib/coins"
+import { BRAND } from "@/lib/brand"
+import {
+  MistakeStatsA, StudyCalendarA, WeChatLoginBannerA,
+} from "@/components/home/HomeClientAParts1"
+import { RecentStudyA } from "@/components/home/HomeClientAParts2"
+import { THOUSAND_HOURS, fixed, type MeData, type StatsData } from "@/components/home/home-a-utils"
+
+// 时段问候（纯展示）。
+function greetingText(): string {
+  const h = new Date().getHours()
+  if (h < 6) return "夜深了"
+  if (h < 12) return "早上好"
+  if (h < 14) return "中午好"
+  if (h < 18) return "下午好"
+  return "晚上好"
+}
+
+/**
+ * 手机端八宫格入口：直接取侧边栏的「课程」组 + 「复习」组，
+ * 共 8 项（我的课程/课程广场/教材同步/视频跟练/单词课/趣学音标/错题本/单词本），
+ * 与设计稿一致，也不再多维护一份入口清单。
+ */
+const MOBILE_ENTRIES = [...NAV_GROUPS[1], ...NAV_GROUPS[3]].filter((i) => !i.membersOnly)
+
+export function HomeClientA() {
+  // 顶部切换栏已移除，activeTab 恒为 "today"：档案面板保留挂载但暂时没有入口。
+  const [activeTab] = useState<"today" | "archive">("today")
+  const router = useRouter()
+  const [stats, setStats] = useState<StatsData | null>(null)
+  const [me, setMe] = useState<MeData | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [fetchError, setFetchError] = useState(false)
+  const [checkingIn, setCheckingIn] = useState(false)
+  const [checkedIn, setCheckedIn] = useState(false)
+  const [streak, setStreak] = useState(0)
+  const [todaySentences, setTodaySentences] = useState(0)
+  const [checkInGoal, setCheckInGoal] = useState(CHECK_IN_GOAL_DEFAULT)
+  const [checkInRulesOpen, setCheckInRulesOpen] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [feedbackOpen, setFeedbackOpen] = useState(false)
+  const [installOpen, setInstallOpen] = useState(false)
+  const [memberInfoOpen, setMemberInfoOpen] = useState(false)
+  /**
+   * 邀请码入口（顶栏唯一动作按钮）→ 邀请中心弹窗。
+   * 海报与邀请记录都在弹窗内部，不再单独开一份状态（2026-11 去重）。
+   */
+  const [inviteOpen, setInviteOpen] = useState(false)
+  /** 今日 AI 口语评测次数（真实计数，来自 pronunciation_scores）——每日任务第 2 项用 */
+  const [pronunciationToday, setPronunciationToday] = useState(0)
+
+  const checkInBtnRef = useRef<HTMLButtonElement>(null)
+  const streakRef = useRef<HTMLSpanElement>(null)
+  const pageRef = useRef<HTMLDivElement>(null)
+
+  const fetchStats = useCallback(async () => {
+    setFetchError(false)
+    try {
+      const res = await fetch("/api/home/stats")
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      const d: StatsData = await res.json()
+      setStats(d)
+      setCheckedIn(d.checkedInToday)
+      setStreak(d.streakDays)
+      setTodaySentences(d.todaySentences ?? 0)
+      setCheckInGoal(d.checkInGoal ?? CHECK_IN_GOAL_DEFAULT)
+      setPronunciationToday(d.pronunciationToday ?? 0)
+    } catch (e) {
+      console.error(e)
+      setStats(null)
+      setFetchError(true)
+    }
+  }, [])
+
+  // 会员信息（头像 / 档位 / 试用资格）：没有全局 user context，只能自己拉。
+  const fetchMe = useCallback(async () => {
+    try {
+      const res = await fetch("/api/auth/me")
+      if (!res.ok) return
+      const d = await res.json()
+      if (d?.user) setMe(d.user)
+    } catch {
+      /* 会员卡降级为「普通用户」即可，不打扰用户 */
+    }
+  }, [])
+
+  useEffect(() => {
+    // 首屏拉数据。放进微任务再跑：fetchStats 一进来就 setFetchError(false)，
+    // 直接在 effect 体里同步调用会被 react-hooks/set-state-in-effect 判为级联渲染。
+    let alive = true
+    void Promise.resolve().then(() => {
+      if (!alive) return
+      return Promise.all([fetchStats(), fetchMe()]).finally(() => {
+        if (alive) setLoading(false)
+      })
+    })
+    return () => { alive = false }
+  }, [fetchStats, fetchMe])
+
+  // Refresh data when user returns to the page (visibility change or focus)
+  // Debounced to avoid duplicate calls from rapid focus+visibility events
+  useEffect(() => {
+    let lastRefresh = 0
+    const refresh = () => {
+      const now = Date.now()
+      if (now - lastRefresh < 5000) return // 5s debounce
+      lastRefresh = now
+      fetchStats()
+    }
+    document.addEventListener("visibilitychange", refresh)
+    window.addEventListener("focus", refresh)
+    return () => {
+      document.removeEventListener("visibilitychange", refresh)
+      window.removeEventListener("focus", refresh)
+    }
+  }, [fetchStats])
+
+  // Animation — useLayoutEffect to set invisible BEFORE paint, then animate in
+  useLayoutEffect(() => {
+    if (!stats || !pageRef.current) return
+    const cards = Array.from(pageRef.current.querySelectorAll(".anim-card") as NodeListOf<HTMLElement>)
+    cards.forEach((c) => { c.style.opacity = "0"; c.style.transform = "translateY(24px)" })
+    requestAnimationFrame(() => {
+      animate(cards, {
+        translateY: [24, 0],
+        opacity: [0, 1],
+        duration: 550,
+        delay: stagger(70, { start: 100 }),
+        ease: "out(3)",
+      })
+    })
+  }, [stats])
+
+  const handleCheckIn = useCallback(async () => {
+    if (checkedIn || checkingIn) return
+    if (todaySentences < checkInGoal) {
+      setCheckInRulesOpen(true)
+      return
+    }
+    setCheckingIn(true)
+    try {
+      const res = await fetch("/api/home/check-in", { method: "POST" })
+      const data = await res.json()
+      if (res.status === 403 && data.error === "need_more_diamonds") {
+        const remaining = (data.checkInGoal ?? checkInGoal) - (data.todaySentences ?? todaySentences)
+        toast.error(`还差 ${remaining} 句才能签到`)
+        return
+      }
+      if (data.success) {
+        setCheckedIn(true)
+        setStreak(data.streakDays)
+
+        // 把金币塞回 me，让字体动画期间侧栏的余额就是新值，不用等刷新回来。
+        if (typeof data.totalCoins === "number") {
+          setMe((prev) => (prev ? { ...prev, coins: data.totalCoins } : prev))
+        }
+
+        if (checkInBtnRef.current) {
+          animate(checkInBtnRef.current, {
+            scale: [1, 1.18, 0.94, 1.06, 1],
+            duration: 550,
+            ease: "out(2)",
+          })
+        }
+        if (streakRef.current) {
+          animate(streakRef.current, {
+            scale: [1, 1.45, 0.9, 1.1, 1],
+            duration: 700,
+            ease: "out(2)",
+          })
+        }
+
+        toast.success(
+          data.coinsEarned > 0
+            ? `签到成功，连续 ${data.streakDays} 天 · 金币 +${data.coinsEarned}`
+            : `签到成功，连续 ${data.streakDays} 天`
+        )
+
+        // 侧栏头像区/底栏的金币数字来自服务端 layout 算好的 serverUser，
+        // React 组件里改 me 影响不到它，必须 router.refresh()。
+        router.refresh()
+      } else {
+        toast.error(data.error || "签到失败，请稍后重试")
+      }
+    } finally {
+      setCheckingIn(false)
+    }
+  }, [checkedIn, checkingIn, todaySentences, checkInGoal, router])
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-full">
+        <div className="flex flex-col items-center gap-3">
+          <Loader2 className="h-6 w-6 animate-spin" style={{ color: "var(--cr-accent)" }} />
+          <p className="text-sm" style={{ color: "var(--cr-ink-2)" }}>加载中…</p>
+        </div>
+      </div>
+    )
+  }
+
+  const totalDurationHours = stats?.totalDurationHours ?? 0
+  const hoursPercent = Math.min(100, (totalDurationHours / THOUSAND_HOURS) * 100)
+
+  const todayMinutes = (stats?.heatmapDuration?.[toShanghaiDateStr()] ?? 0) / 60
+
+  /** 本周练习总句数 —— 学习数据四格用它，避免与 Hero 的今日进度重复 */
+  const weekSentences = (stats?.weekly ?? []).reduce((s, d) => s + (d.count ?? 0), 0)
+
+  // ── Hero / 每日任务 用到的派生值（纯展示，无新请求）─────────────────────
+  const lastStudied = stats?.lastStudied ?? null
+  const remainSentences = Math.max(0, checkInGoal - todaySentences)
+  const todayPercent = checkInGoal > 0 ? Math.min(100, (todaySentences / checkInGoal) * 100) : 0
+  const pendingReviews = stats?.pendingReviews ?? 0
+  const heroHref = lastStudied
+    ? `/home/learn/${lastStudied.courseId}?lesson=${lastStudied.lessonId}`
+    : "/home/store"
+
+  /** 每日任务：全部来自真实计数，不编造 */
+  const dailyTasks = [
+    {
+      done: checkedIn,
+      txt: "完成每日签到",
+      num: checkedIn ? "已打卡" : "待打卡",
+    },
+    {
+      // 「跟读 N 句」原来放这里，与 Hero 的今日 N/M 句完全同义（2026-11 去重）。
+      // 换成 AI 口语评测次数：它原来只出现在已删除的会员条里，删卡后没入口了。
+      done: pronunciationToday >= 1,
+      txt: "做 1 次 AI 口语评测",
+      num: pronunciationToday > 0 ? `已完成 ${pronunciationToday} 次` : "待完成",
+    },
+    {
+      done: pendingReviews === 0,
+      txt: "清理待复习错题",
+      num: pendingReviews === 0 ? "已清空" : `${pendingReviews} 道`,
+    },
+  ]
+
+  return (
+    <div ref={pageRef} className="h-full overflow-y-auto scrollbar-none">
+      <div className="ha-root">
+
+        {/* 内容层 = 容器查询的容器（见 home-a.css 的 .ha-content）。
+            为什么单独一层：container-type 会建立 layout containment、成为
+            fixed 后代的包含块，而页面里的收藏成功收据等弹层就是 fixed；
+           弹窗都渲染在文件末尾、这一层外面，圈进来会把它们定位搞坏。 */}
+        <div className="ha-content">
+
+        <div className={cn(activeTab === "today" ? "block" : "hidden")}>
+
+          {/* ── Error banner ── */}
+          {fetchError && (
+            <div className="ha-error anim-card">
+              <span>数据加载失败</span>
+              <button type="button" onClick={fetchStats}>点击重试</button>
+            </div>
+          )}
+
+          {/* ── WeChat login feedback ── */}
+          <Suspense fallback={null}>
+            <WeChatLoginBannerA />
+          </Suspense>
+
+          {/* ── Payment success modal ── */}
+          <Suspense fallback={null}>
+            <PaymentSuccessReceipt />
+          </Suspense>
+
+          {/*
+            顶栏（2026-11 去重口径）：
+            左 = 头像 + 问候 + ▾ → 点开「账户菜单」（会员权益/设置/客服/安装/退出），
+            中 = 连续天数 / 钻石，
+            右 = 「邀请码」入口（点开 InviteCenterModal：我的码 / 海报 / 记录 / 填码 / 规则）。
+            账户类动作不再散落在页面中部，也不再各占一个顶栏图标。
+          */}
+          <div className="ha-topbar anim-card">
+            <UserMenu
+              me={me}
+              greeting={greetingText()}
+              onOpenMemberInfo={() => setMemberInfoOpen(true)}
+              onOpenSettings={() => setSettingsOpen(true)}
+              onOpenFeedback={() => setFeedbackOpen(true)}
+              onOpenInstall={() => setInstallOpen(true)}
+            />
+            <div className="ha-chips">
+              <span className="ha-chip ha-chip--warm">
+                <Flame className="h-3.5 w-3.5" />
+                {streak} 天
+              </span>
+              <span className="ha-chip ha-chip--mint">💎 {me?.diamonds ?? 0}</span>
+            </div>
+            <div className="ha-topbar-actions">
+              <button
+                type="button"
+                className="ha-ico-btn ha-ico-btn--invite"
+                onClick={() => setInviteOpen(true)}
+                aria-label="邀请码"
+                title="邀请码"
+              >
+                <Gift className="h-4 w-4" />
+                <span>邀请码</span>
+              </button>
+            </div>
+          </div>
+
+          {/* ── Hero：开始今日训练（今日进度全页只在这里出现一次）── */}
+          <div className="ha-hero anim-card">
+            <div className="ha-hero-main">
+              <span className="ha-hero-badge">🎯 今日 {todaySentences}/{checkInGoal} 句</span>
+              <h2>{lastStudied ? "继续今日训练" : "开始今日训练"}</h2>
+              <p>
+                {lastStudied
+                  ? `${lastStudied.courseTitle} · ${lastStudied.lessonTitle}`
+                  : "还没有练习记录，先挑一门合适的课程"}
+                {lastStudied && remainSentences > 0 ? ` · 还差 ${remainSentences} 句通关` : ""}
+              </p>
+              <div className="ha-hero-track">
+                <div className="ha-hero-fill" style={{ width: `${todayPercent}%` }} />
+              </div>
+            </div>
+            <Link href={heroHref} className="ha-hero-cta">
+              {lastStudied ? "继续训练" : "去挑课程"}
+              <ChevronRight className="h-4 w-4" />
+            </Link>
+          </div>
+
+          {/*
+            原来这里有常驻的「会员条」（会员指标 + 会员信息/设置/错题复习/退出 四个按钮），
+            其中今日练习句数、错题复习、设置、退出都与页面其他位置重复。
+            2026-11 起整块删除：账户类动作全部收进顶栏的 UserMenu，
+            今日进度只在 Hero 出现一次。
+          */}
+
+          <div className="ha-grid">
+            <div className="ha-col-main">
+
+              {/*
+                零练习新用户的「开始第一课」主卡片 —— 必须排在最前。
+                判定用 totalSentences === 0（服务端已返回，不额外请求）；
+                数据还没到时（stats 为 null）不渲染，避免首屏闪一下再消失。
+              */}
+              {!!stats && (stats.totalSentences ?? 0) === 0 && (
+                <div className="anim-card ha-card-starter">
+                  <StarterCard />
+                </div>
+              )}
+
+              {/* ── 并排：今日打卡 / 每日任务 ── */}
+              <div className="ha-duo">
+                <div className="ha-card anim-card ha-ci-card">
+                  <div className="ha-title">
+                    <h2>● 今日打卡</h2>
+                    <button type="button" className="ha-mini-btn" onClick={() => setCheckInRulesOpen(true)}>
+                      <HelpCircle className="ha-mini-ico" />
+                      签到规则
+                    </button>
+                  </div>
+
+                  <div className="ha-ci">
+                    <div className="ha-ci-left">
+                      <div className="ha-ci-flame"><Flame className="h-6 w-6" /></div>
+                      <div>
+                        <p className="ha-ci-label">连续打卡</p>
+                        <div className="ha-ci-numrow">
+                          <span ref={streakRef} className="ha-ci-num">{streak}</span>
+                          <span className="ha-ci-unit">天</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* 今日 N/M 句的进度只在 Hero 出现（2026-11 去重），
+                      这里只在按钮上说明「还差几句才能签」。 */}
+                  <button
+                    ref={checkInBtnRef}
+                    onClick={handleCheckIn}
+                    disabled={checkedIn || checkingIn}
+                    aria-label={
+                      checkedIn ? "已签到" :
+                      remainSentences > 0 ? `还需练 ${remainSentences} 句` :
+                      "签到打卡"
+                    }
+                    className={cn("ha-ci-btn", checkedIn && "is-done")}
+                    style={{ width: "100%" }}
+                  >
+                    {checkingIn ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : checkedIn ? (
+                      <Check className="h-4 w-4" />
+                    ) : (
+                      <CalendarDays className="h-4 w-4" />
+                    )}
+                    {checkedIn
+                      ? "已签到"
+                      : remainSentences > 0
+                        ? `还差 ${remainSentences} 句可签到`
+                        : "签到 +1"}
+                  </button>
+                </div>
+
+                <div className="ha-card anim-card">
+                  <div className="ha-title">
+                    <h2>● 每日任务</h2>
+                    <span className="ha-mini-btn" style={{ cursor: "default" }}>
+                      {dailyTasks.filter((t) => t.done).length}/{dailyTasks.length}
+                    </span>
+                  </div>
+                  <div>
+                    {dailyTasks.map((t) => (
+                      <div key={t.txt} className={cn("ha-task", t.done && "is-done")}>
+                        <span className="ha-task-dot">{t.done ? "✓" : ""}</span>
+                        <span className="ha-task-txt">{t.txt}</span>
+                        <span className="ha-task-num">{t.num}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* ── 八宫格入口（仅手机 —— PC 有侧边栏，不重复）── */}
+              <div className="ha-entries-wrap anim-card">
+                <div className="ha-entries">
+                  {MOBILE_ENTRIES.map((item) => {
+                    const Icon = item.icon
+                    return (
+                      <Link key={item.key} href={item.key} className="ha-entry">
+                        <span className="ha-entry-ico"><Icon /></span>
+                        <span className="ha-entry-label">{item.label}</span>
+                      </Link>
+                    )
+                  })}
+                </div>
+              </div>
+
+              {/* ── 学习数据四格 + 千小时进度 ── */}
+              <div className="ha-card anim-card ha-card-stats">
+                <div className="ha-title">
+                  <h2>● 学习数据</h2>
+                  <Link href="/home/store" className="ha-mini-btn">
+                    <Plus className="ha-mini-ico" />
+                    添加课程
+                  </Link>
+                </div>
+
+                <div className="ha-parame">
+                  <ul>
+                    <li>
+                      <span>今日练习时长(分钟)</span>
+                      <p><b>{fixed(todayMinutes)}</b></p>
+                    </li>
+                    <li>
+                      <span>本周练习(句)</span>
+                      <p><b>{weekSentences}</b></p>
+                    </li>
+                    <li>
+                      <span>累计练习(句)</span>
+                      <p><b>{stats?.totalSentences ?? 0}</b></p>
+                    </li>
+                    <li>
+                      <span>连续天数(天)</span>
+                      <p><b>{streak}</b></p>
+                    </li>
+                  </ul>
+                </div>
+
+                <div className="ha-hours">
+                  <div className="ha-hours-txt">
+                    <div className="ha-hours-title">
+                      不积跬步，无以至千里；<br />达成你的<span className="ha-hours-hl">一千小时定律</span>
+                    </div>
+                    <div className="ha-hours-sub">英语不存在速成，一千小时高质量的输入输出，就是普通人的破局之道</div>
+                  </div>
+                  <div className="ha-hours-right">
+                    <div className="ha-hours-num">{fixed(hoursPercent)}<em>%</em></div>
+                    <div className="ha-hours-bar"><i style={{ width: `${fixed(hoursPercent)}%` }} /></div>
+                    <div className="ha-hours-label">
+                      <span className="ha-hours-cur">{fixed(totalDurationHours, 1)}H</span>
+                      <span className="ha-hours-total">/{THOUSAND_HOURS}H COMPLETED</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* ── 练习趋势（ECharts）+ 错题统计 ── */}
+              <div className="ha-row73">
+                <div className="ha-card anim-card">
+                  <div className="ha-title">
+                    <h2>● 练习趋势</h2>
+                  </div>
+                  <div className="ha-trend">
+                    <PracticeTrendChart data={stats?.weekly ?? []} height={300} />
+                  </div>
+                </div>
+                {/* .hac-mistake 自带卡面，外层只留动画钩子 */}
+                <div className="anim-card">
+                  <MistakeStatsA stats={stats ?? {
+                    streakDays: 0, todayCount: 0, checkedInToday: false,
+                    heatmap: {}, heatmapDuration: {}, lastStudied: null,
+                    recentPractices: [], checkInDatesThisMonth: [],
+                    todaySentences: 0, checkInGoal, weekly: [], pendingReviews: 0,
+                  }} />
+                </div>
+              </div>
+
+            </div>
+
+            {/* 右栏：最近学习 / 学习日历
+                （PC 竖排；移动端顺序靠 CSS order 还原：最近学习在八宫格之后、
+                 日历在学习数据之后 —— 见 home-a.css 的 ≤1023 块）
+                「分享邀请」「绑定邀请码」两块不再常驻 —— 按 2026-11 口径收进
+                顶栏的「邀请码」入口，点开是 InviteCenterModal。 */}
+            <div className="ha-col-side">
+              {/* .hac-recent 自带卡面（背景/边框/圆角），外层不再套 .ha-card，避免双层面板 */}
+              <div className="anim-card ha-side-recent">
+                <RecentStudyA
+                  recentPractices={stats?.recentPractices ?? []}
+                  lastStudied={stats?.lastStudied ?? null}
+                  pendingReviews={stats?.pendingReviews ?? 0}
+                />
+              </div>
+
+              <div className="anim-card ha-card-cal">
+                <StudyCalendarA
+                  heatmap={stats?.heatmap ?? {}}
+                  heatmapDuration={stats?.heatmapDuration ?? {}}
+                  streakDays={streak}
+                />
+              </div>
+              {/* 客服/安装入口已并入顶栏账户菜单，不再单独占一张卡 */}
+            </div>
+          </div>
+
+          {/* ── 页脚 ── */}
+          <div className="ha-footer">
+            <span className="ha-footer-copy">
+              © {new Date().getFullYear()} {BRAND.nameZh}. All Rights Reserved.
+            </span>
+            <div className="ha-footer-links">
+              <Link href="/terms">用户协议</Link>
+              <Link href="/privacy">隐私政策</Link>
+              <Link href="/children-privacy">儿童隐私保护</Link>
+            </div>
+          </div>
+        </div>
+
+        <div className={cn(activeTab === "archive" ? "block" : "hidden")}>
+          <ArchivePanel />
+        </div>
+
+        </div>
+
+      </div>
+
+      <CheckInRulesModal
+        open={checkInRulesOpen}
+        onClose={() => setCheckInRulesOpen(false)}
+        todaySentences={todaySentences}
+        checkInGoal={checkInGoal}
+        onOpenSettings={() => setSettingsOpen(true)}
+      />
+      <GlobalSettingsModal
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        initialGoal={checkInGoal}
+        onSaved={(g) => setCheckInGoal(g)}
+      />
+      <FeedbackModal open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
+      <AddToDesktopModal open={installOpen} onClose={() => setInstallOpen(false)} />
+      <MembershipInfoModal open={memberInfoOpen} onClose={() => setMemberInfoOpen(false)} />
+      <InviteCenterModal
+        open={inviteOpen}
+        onClose={() => setInviteOpen(false)}
+        avatar={me?.avatar ?? null}
+        name={me?.name ?? null}
+      />
+    </div>
+  )
+}

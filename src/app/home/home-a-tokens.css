@@ -1,0 +1,87 @@
+/* ════════════════════════════════════════════════════════════════════════════
+ * V1 焦点版首页 · 令牌层（2026-11）
+ *
+ * 作用域：.ha-root（src/components/home/HomeClientA.tsx）。
+ * 版式与组件样式在 home-a.css / home-a-parts.css，那两份文件里**没有硬编码色值**，
+ * 全部取这里的 --cr-* 令牌 —— 所以「换皮」只需要换这一个文件。
+ *
+ * 设计取向（对齐 design-lab/home 的 V1）：
+ *   · 浅色＝蓝白：页面底浅蓝灰、白卡、1px 淡描边、极轻投影，强调色用站内主蓝。
+ *   · 深色＝沿用原主题色（--st-* 的那套灰蓝底/浅字），不跟着变蓝。
+ *   · 圆角一档到底（18 / 14 / 10），不再有奶油贴纸的粗描边和硬投影。
+ * ════════════════════════════════════════════════════════════════════════════ */
+
+.ha-root {
+  /* 底色 */
+  --cr-bg: #f1f4fd; /* 页面底（原 --ref-mainBox） */
+  --cr-bg-2: #eef2fa; /* 次级底 / 进度槽 */
+  --cr-panel: #ffffff; /* 卡片底（原 --ref-bodyBg） */
+  --cr-panel-2: #f7f9fe; /* 卡片内嵌块 */
+
+  /* 文字 */
+  --cr-ink: #0f172a; /* 主文字 */
+  --cr-ink-2: #64748b; /* 说明文字 */
+  --cr-ink-3: #94a3b8; /* 更弱 */
+
+  /* 线 */
+  --cr-line: #e6ecf7; /* 描边 */
+  --cr-line-2: #eff3fa; /* 更淡的分隔线 */
+
+  /* 强调 */
+  --cr-accent: #2563eb; /* 主强调（站内主蓝） */
+  --cr-accent-2: #3b82f6; /* 次强调 */
+  --cr-accent-ink: #ffffff;
+  --cr-badge: #dbeafe; /* 徽标底 */
+  --cr-badge-ink: #1d4ed8; /* 徽标字 */
+  --cr-mint: #14b8a6; /* 薄荷（“已达标”类状态） */
+  --cr-mint-ink: #0f766e;
+  --cr-ok: #10b981;
+  --cr-danger: #ef4444;
+  --cr-track: #eef2fa; /* 进度槽 */
+  --cr-cell: #f6f9ff; /* 日历未打卡格 */
+
+  /* 形状与投影 */
+  --cr-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 10px 28px -18px rgba(15, 23, 42, 0.18);
+  --cr-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+  --cr-shadow-btn: 0 4px 12px -6px rgba(37, 99, 235, 0.5);
+  /* 3D 按键：底部一层实体投影，按下时位移 + 投影收回（"回弹"感） */
+  --cr-btn-3d: 0 2px 0 rgba(15, 23, 42, 0.16);
+  --cr-radius: 18px;
+  --cr-radius-sm: 14px;
+  --cr-radius-xs: 10px;
+  --cr-border: 1px solid var(--cr-line);
+  --cr-hero: linear-gradient(135deg, #2563eb, #3b82f6);
+}
+
+/* 深色：沿用原主题色（--st-*），不参与「蓝白」这套浅色取向 */
+html[data-site-theme="dark"] .ha-root {
+  --cr-bg: #1f252e;
+  --cr-bg-2: #252c37;
+  --cr-panel: #181e26;
+  --cr-panel-2: #1f252e;
+  --cr-ink: #e6eaf0;
+  --cr-ink-2: #9aa4b2;
+  --cr-ink-3: #7d8794;
+  --cr-line: #2b323d;
+  --cr-line-2: #232a33;
+  --cr-accent: #2f6fd0;
+  --cr-accent-2: #4b83d6;
+  --cr-accent-ink: #ffffff;
+  --cr-badge: #252c37;
+  --cr-badge-ink: #e6eaf0;
+  --cr-mint: #2dd4bf;
+  --cr-mint-ink: #0b3f3b;
+  --cr-ok: #34d399;
+  --cr-danger: #f87171;
+  --cr-track: #2b323d;
+  --cr-cell: #252c37;
+  --cr-shadow: none;
+  --cr-shadow-sm: none;
+  --cr-shadow-btn: none;
+  --cr-btn-3d: 0 2px 0 rgba(0, 0, 0, 0.55);
+  --cr-radius: 14px;
+  --cr-radius-sm: 12px;
+  --cr-radius-xs: 8px;
+  --cr-border: 1px solid var(--cr-line);
+  --cr-hero: linear-gradient(135deg, #1e3a6b, #22304a);
+}
