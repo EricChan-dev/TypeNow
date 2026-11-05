@@ -1,0 +1,99 @@
+/* 方案一 · 聊天室：只放「聊天室」独有的骨架，通用件全在 ai-talk.css */
+
+.chat-stage {
+  background:
+    radial-gradient(120% 60% at 50% 0%, #eef2ff 0%, transparent 60%),
+    var(--at-bg);
+}
+
+.chat-body {
+  padding: 14px 14px calc(14px + env(safe-area-inset-bottom));
+}
+
+.chat-inner {
+  width: min(100%, 680px);
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.chat-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.chat-mini {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 999px;
+  border: 1px solid var(--at-line);
+  background: #fff;
+  font-size: 11px;
+  line-height: 1;
+  color: var(--at-ink-2);
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.12s ease;
+}
+
+.chat-mini:hover {
+  border-color: var(--at-primary);
+  color: var(--at-primary);
+}
+
+.chat-mini:active {
+  transform: scale(0.94);
+}
+
+.chat-resume {
+  border-left: 3px solid var(--at-primary);
+}
+
+.chat-error {
+  border-left: 3px solid var(--at-bad);
+}
+
+/* 消息间距：用户消息靠右、AI 靠左，靠对齐本身区分身份，不再加分隔线 */
+.chat-inner .at-msg + .at-msg {
+  margin-top: -2px;
+}
+
+/* 输入区在聊天室里比别的方案高一点：多行时自增 */
+.chat-stage .at-composer textarea {
+  min-height: 40px;
+  max-height: 108px;
+  line-height: 1.45;
+  field-sizing: content;
+}
+
+@media (max-width: 480px) {
+  .chat-inner {
+    gap: 10px;
+  }
+  .chat-stage .at-bubble {
+    font-size: 14.5px;
+  }
+}
+
+/*
+ * 桌面端：顶栏和输入条要跟消息列对齐，否则返回键贴在屏幕最左、
+ * 消息却在中间 680px 里，看起来像两套东西拼在一起。
+ */
+@media (min-width: 900px) {
+  .chat-stage .at-topbar,
+  .chat-stage .at-dock {
+    padding-left: max(14px, calc((100% - 680px) / 2));
+    padding-right: max(14px, calc((100% - 680px) / 2));
+  }
+  .chat-stage .at-dock {
+    border-top: 1px solid var(--at-line);
+    background: rgba(255, 255, 255, 0.72);
+    backdrop-filter: blur(10px);
+  }
+}

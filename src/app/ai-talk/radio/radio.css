@@ -1,0 +1,470 @@
+/* 方案四 · 播客电台：暗色、音频优先、逐词高亮 */
+
+.radio-stage {
+  background:
+    radial-gradient(120% 65% at 50% 0%, #1d2340 0%, transparent 62%),
+    linear-gradient(180deg, #10142a 0%, #080a14 100%);
+  color: #eaedf7;
+}
+
+.radio-top {
+  align-items: flex-start;
+  padding-top: max(14px, env(safe-area-inset-top));
+}
+
+.radio-back,
+.radio-icon {
+  color: #eaedf7;
+  background: rgba(255, 255, 255, 0.07);
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+.radio-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.07);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.radio-name {
+  font-size: 14.5px;
+  font-weight: 700;
+}
+
+.radio-sub {
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: rgba(234, 237, 247, 0.5);
+}
+
+/* 播放列表 */
+
+.radio-playlist {
+  max-height: 42vh;
+  overflow-y: auto;
+  margin: 0 14px 6px;
+  padding: 8px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  display: grid;
+  gap: 2px;
+}
+
+.radio-pl-row {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  padding: 8px 8px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.radio-pl-row:hover {
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.radio-pl-no {
+  font-variant-numeric: tabular-nums;
+  font-size: 10.5px;
+  color: rgba(234, 237, 247, 0.35);
+}
+
+.radio-pl-text {
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: rgba(234, 237, 247, 0.8);
+}
+
+.radio-pl-play {
+  font-size: 9px;
+  color: rgba(234, 237, 247, 0.4);
+}
+
+/* 主体 */
+
+.radio-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 16px;
+  padding: 6px 18px;
+  overflow-y: auto;
+}
+
+.radio-wave {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  height: 54px;
+}
+
+.radio-wave i {
+  display: block;
+  width: 3px;
+  height: 12px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #7f9bff, #4f6bff);
+  opacity: 0.55;
+}
+
+.radio-wave.is-playing i {
+  animation: radio-bounce 0.7s ease-in-out infinite;
+  opacity: 1;
+}
+
+@keyframes radio-bounce {
+  0%,
+  100% {
+    height: 10px;
+  }
+  50% {
+    height: 40px;
+  }
+}
+
+.radio-caption {
+  display: grid;
+  gap: 10px;
+  text-align: center;
+}
+
+.radio-line {
+  margin: 0;
+  font-size: clamp(19px, 5.6vw, 27px);
+  line-height: 1.5;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  color: rgba(234, 237, 247, 0.42);
+  transition: color 0.15s ease;
+}
+
+.radio-word {
+  cursor: pointer;
+  transition: color 0.14s ease, background 0.14s ease;
+  border-radius: 5px;
+}
+
+.radio-word[data-past="true"] {
+  color: rgba(234, 237, 247, 0.95);
+}
+
+.radio-word[data-on="true"] {
+  color: #fff;
+  background: rgba(79, 107, 255, 0.35);
+  box-shadow: 0 0 0 3px rgba(79, 107, 255, 0.18);
+}
+
+.radio-trans {
+  margin: 0;
+  font-size: clamp(12.5px, 3.4vw, 14.5px);
+  line-height: 1.6;
+  color: rgba(234, 237, 247, 0.46);
+}
+
+.radio-fix {
+  margin: 0 auto;
+  padding: 7px 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  font-size: 12px;
+  color: rgba(234, 237, 247, 0.72);
+}
+
+/* 控制条 */
+
+.radio-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 2px;
+}
+
+.radio-ctrl {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  border: 0;
+  background: linear-gradient(150deg, #7f9bff, #4f6bff);
+  color: #08101f;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 10px 26px -12px rgba(79, 107, 255, 0.9);
+  transition: transform 0.12s ease;
+}
+
+.radio-ctrl:active {
+  transform: scale(0.94);
+}
+
+.radio-ctrl-sm {
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(234, 237, 247, 0.8);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.radio-count {
+  font-size: 11.5px;
+  color: rgba(234, 237, 247, 0.4);
+}
+
+.radio-you {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  padding: 8px 11px;
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 12.5px;
+  color: rgba(234, 237, 247, 0.7);
+}
+
+.radio-you b {
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  color: #7f9bff;
+  flex-shrink: 0;
+}
+
+.radio-loading {
+  text-align: center;
+  font-size: 12px;
+  color: rgba(234, 237, 247, 0.4);
+  animation: at-blink 1.2s infinite;
+}
+
+.radio-err {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: rgba(232, 69, 90, 0.14);
+  border: 1px solid rgba(232, 69, 90, 0.28);
+  font-size: 12.5px;
+  color: #ffc9d0;
+}
+
+/* 开场 */
+
+.radio-intro {
+  text-align: center;
+  padding: 10px 6px;
+}
+
+.radio-art {
+  position: relative;
+  width: 108px;
+  height: 108px;
+  margin: 0 auto 12px;
+  border-radius: 26px;
+  background: linear-gradient(150deg, rgba(127, 155, 255, 0.28), rgba(255, 138, 61, 0.16));
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  display: grid;
+  place-items: center;
+  font-size: 42px;
+  overflow: hidden;
+}
+
+.radio-art i {
+  position: absolute;
+  bottom: -14px;
+  width: 60%;
+  height: 42px;
+  border-radius: 50%;
+  background: rgba(127, 155, 255, 0.16);
+  filter: blur(8px);
+}
+
+.radio-art i:nth-of-type(2) {
+  bottom: -22px;
+  width: 80%;
+  opacity: 0.6;
+}
+
+.radio-art i:nth-of-type(3) {
+  bottom: -30px;
+  width: 100%;
+  opacity: 0.4;
+}
+
+.radio-intro-title {
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.radio-intro-brief {
+  margin: 7px auto 0;
+  max-width: 44ch;
+  font-size: 13px;
+  line-height: 1.6;
+  color: rgba(234, 237, 247, 0.55);
+}
+
+.radio-freq {
+  display: inline-flex;
+  gap: 7px;
+  margin-top: 12px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: rgba(234, 237, 247, 0.6);
+}
+
+/* 底部 */
+
+.radio-dock {
+  padding: 8px 14px calc(12px + env(safe-area-inset-bottom));
+  display: grid;
+  gap: 8px;
+}
+
+.radio-input {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 6px 6px 6px 12px;
+  border-radius: 15px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.radio-input textarea {
+  flex: 1 1 auto;
+  border: 0;
+  background: transparent;
+  color: #eaedf7;
+  font-size: 14px;
+  line-height: 1.45;
+  min-height: 28px;
+  max-height: 92px;
+  padding: 5px 0;
+  resize: none;
+  outline: none;
+  field-sizing: content;
+}
+
+.radio-input textarea::placeholder {
+  color: rgba(234, 237, 247, 0.32);
+}
+
+.radio-send {
+  flex-shrink: 0;
+  padding: 8px 13px;
+  border-radius: 11px;
+  border: 0;
+  background: #7f9bff;
+  color: #08101f;
+  font-size: 12.5px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.radio-send:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.radio-foot {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+}
+
+.radio-foot-btn {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: transparent;
+  color: rgba(234, 237, 247, 0.5);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.radio-foot-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .radio-wave.is-playing i {
+    animation: none;
+    height: 22px;
+  }
+}
+
+/* 桌面端：字幕居中一列，波形和控制在同一条轴线上 */
+@media (min-width: 900px) {
+  .radio-top,
+  .radio-playlist,
+  .radio-body,
+  .radio-dock {
+    padding-left: max(18px, calc((100% - 720px) / 2));
+    padding-right: max(18px, calc((100% - 720px) / 2));
+  }
+  .radio-playlist {
+    margin-left: max(18px, calc((100% - 720px) / 2));
+    margin-right: max(18px, calc((100% - 720px) / 2));
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+  .radio-line {
+    font-size: clamp(24px, 2.4vw, 34px);
+  }
+}
+
+/*
+ * 通用件是浅色的（.at-dock / .at-topbar / .at-suggest 都吃 --at-card 白底）。
+ * 电台是深色舞台，必须整条盖掉，否则底栏会变成一条白色横条压在暗背景上。
+ */
+.radio-stage .at-topbar {
+  background: transparent;
+  backdrop-filter: none;
+  border-bottom-color: rgba(255, 255, 255, 0.07);
+}
+
+.radio-stage .at-dock {
+  background: rgba(9, 12, 24, 0.88);
+  border-top-color: rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.radio-stage .at-suggest {
+  background: rgba(255, 255, 255, 0.07);
+  border-color: rgba(255, 255, 255, 0.13);
+  color: rgba(234, 237, 247, 0.86);
+}
+
+.radio-stage .at-suggest:active {
+  border-color: #7f9bff;
+}
+
+/* 没在播放时也别暗到看不清：这是「读」的底色，高亮才是播放态 */
+.radio-line {
+  color: rgba(234, 237, 247, 0.58);
+}

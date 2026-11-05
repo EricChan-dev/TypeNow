@@ -1,0 +1,898 @@
+/* ═══════════════════════════════════════════════════════════════════════
+   AI 口语对练 —— 共享设计系统
+   ───────────────────────────────────────────────────────────────────────
+   五个方案（chat / theater / voice / mission / focus）共用这里的 token 与
+   基础件，各自的「不同」写在 ai-talk-<variant>.css 里。约束：
+   · 只用 CSS 变量取色，不在组件里写死 hex —— 后面要接站点主题时只改这一层；
+   · 尺寸以 390 宽为基准手调，不是「写完再看」：手机是这个功能的主战场；
+   · 动效最多 220ms、只动 transform/opacity，低端机掉帧时也不会卡输入框。
+   ═══════════════════════════════════════════════════════════════════════ */
+
+.at-root {
+  --at-bg: #f4f6fb;
+  --at-bg-soft: #eef1f8;
+  --at-card: #ffffff;
+  --at-card-2: #f8f9fd;
+  --at-ink: #131a2e;
+  --at-ink-2: #4d5673;
+  --at-ink-3: #8a93ab;
+  --at-primary: #4f6bff;
+  --at-primary-soft: #e8ecff;
+  --at-primary-ink: #ffffff;
+  --at-accent: #ff8a3d;
+  --at-accent-soft: #fff1e6;
+  --at-good: #16a06a;
+  --at-good-soft: #e5f7ef;
+  --at-bad: #e8455a;
+  --at-bad-soft: #ffecee;
+  --at-line: rgba(19, 26, 46, 0.08);
+  --at-line-strong: rgba(19, 26, 46, 0.14);
+  --at-shadow-sm: 0 1px 2px rgba(19, 26, 46, 0.05);
+  --at-shadow: 0 8px 24px rgba(19, 26, 46, 0.08);
+  --at-shadow-lg: 0 18px 48px rgba(19, 26, 46, 0.14);
+  --at-radius: 20px;
+  --at-radius-sm: 14px;
+  --at-radius-lg: 28px;
+
+  min-height: 100dvh;
+  background: var(--at-bg);
+  color: var(--at-ink);
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei",
+    "Segoe UI", Roboto, sans-serif;
+  font-size: 15px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+.at-root *,
+.at-root *::before,
+.at-root *::after {
+  box-sizing: border-box;
+}
+
+/*
+ * 用 :where() 把特异性压到 0,0,1。
+ * 之前写 `.at-root button { font: inherit }`（0,1,1），会盖掉后面 `.stage-line`
+ * 这类只带一个类的规则——实测舞台台词本该 40px，实际被压回 15px。
+ * 压到 0,0,1 之后，任何带类的按钮样式都能正常生效。
+ */
+:where(.at-root) button {
+  font-family: inherit;
+  font-size: 14px;
+  color: inherit;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.at-root input,
+.at-root textarea {
+  font: inherit;
+  color: inherit;
+}
+
+.at-root ::selection {
+  background: var(--at-primary-soft);
+}
+
+/* ── 画布 ─────────────────────────────────────────────────────────────── */
+
+.at-page {
+  width: 100%;
+  max-width: 920px;
+  margin: 0 auto;
+  padding: 20px 16px 40px;
+  padding-bottom: max(40px, env(safe-area-inset-bottom));
+}
+
+/* 全屏沉浸式方案（voice / focus / theater）用的骨架：
+   顶栏固定、主体吃掉剩余高度、底部操作区吸底。 */
+.at-stage {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+.at-stage-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.at-dock {
+  flex-shrink: 0;
+  padding: 10px 16px max(14px, env(safe-area-inset-bottom));
+  background: var(--at-card);
+  border-top: 1px solid var(--at-line);
+}
+
+/* ── 顶栏 ─────────────────────────────────────────────────────────────── */
+
+.at-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 56px;
+  padding: max(8px, env(safe-area-inset-top)) 12px 8px;
+  background: color-mix(in srgb, var(--at-bg) 86%, transparent);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--at-line);
+}
+
+/* 名字在上、音色/场景在下：之前是 row，手机上「小美」和副标题会挤成一团 */
+.at-topbar-title {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  min-width: 0;
+  font-weight: 700;
+  font-size: 15px;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.at-topbar-title small {
+  display: block;
+  max-width: 100%;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--at-ink-3);
+  letter-spacing: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 顶栏头像别抢位置：34px 刚好和标题两行等高 */
+.at-topbar .at-avatar {
+  width: 34px;
+  height: 34px;
+  font-size: 17px;
+  flex-shrink: 0;
+}
+
+.at-topbar-spacer {
+  flex: 1;
+}
+
+.at-back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 12px;
+  background: var(--at-card);
+  box-shadow: var(--at-shadow-sm);
+  border: 1px solid var(--at-line);
+  font-size: 16px;
+  color: var(--at-ink-2);
+  flex-shrink: 0;
+}
+
+.at-back:active {
+  transform: scale(0.94);
+}
+
+/* ── 卡片 ─────────────────────────────────────────────────────────────── */
+
+.at-card {
+  background: var(--at-card);
+  border: 1px solid var(--at-line);
+  border-radius: var(--at-radius);
+  box-shadow: var(--at-shadow-sm);
+}
+
+.at-card-pad {
+  padding: 16px;
+}
+
+.at-section-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 22px 0 10px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--at-ink-2);
+  letter-spacing: 0.02em;
+}
+
+.at-section-title span {
+  font-weight: 500;
+  color: var(--at-ink-3);
+  letter-spacing: 0;
+  font-size: 12px;
+}
+
+/* ── 按钮 ─────────────────────────────────────────────────────────────── */
+
+.at-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 44px;
+  padding: 0 18px;
+  border-radius: 14px;
+  font-size: 15px;
+  font-weight: 600;
+  background: var(--at-card);
+  border: 1px solid var(--at-line-strong);
+  color: var(--at-ink);
+  transition: transform 0.14s ease, opacity 0.14s ease, background 0.14s ease;
+}
+
+.at-btn:active {
+  transform: scale(0.97);
+}
+
+.at-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.at-btn-primary {
+  background: var(--at-primary);
+  border-color: transparent;
+  color: var(--at-primary-ink);
+  box-shadow: 0 8px 20px rgba(79, 107, 255, 0.28);
+}
+
+.at-btn-ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--at-ink-2);
+}
+
+.at-btn-block {
+  width: 100%;
+}
+
+.at-btn-sm {
+  height: 34px;
+  padding: 0 12px;
+  font-size: 13px;
+  border-radius: 11px;
+}
+
+/* ── 徽标 / 胶囊 ──────────────────────────────────────────────────────── */
+
+.at-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--at-bg-soft);
+  color: var(--at-ink-2);
+  white-space: nowrap;
+}
+
+.at-chip-primary {
+  background: var(--at-primary-soft);
+  color: var(--at-primary);
+}
+
+.at-chip-good {
+  background: var(--at-good-soft);
+  color: var(--at-good);
+}
+
+.at-chip-accent {
+  background: var(--at-accent-soft);
+  color: #c25c14;
+}
+
+/* ── 头像 ─────────────────────────────────────────────────────────────── */
+
+.at-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: var(--at-primary-soft);
+  font-size: 20px;
+  flex-shrink: 0;
+  border: 1px solid rgba(79, 107, 255, 0.14);
+}
+
+.at-avatar-lg {
+  width: 64px;
+  height: 64px;
+  font-size: 32px;
+}
+
+.at-avatar-sm {
+  width: 30px;
+  height: 30px;
+  font-size: 16px;
+}
+
+/* ── 气泡（chat / mission 用） ────────────────────────────────────────── */
+
+.at-msg {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 14px;
+  align-items: flex-end;
+  animation: at-in 0.2s ease both;
+}
+
+.at-msg-user {
+  justify-content: flex-end;
+}
+
+.at-bubble {
+  max-width: min(78%, 560px);
+  padding: 11px 14px;
+  border-radius: 18px;
+  font-size: 15px;
+  line-height: 1.45;
+  word-break: break-word;
+  white-space: pre-wrap;
+}
+
+.at-bubble-ai {
+  background: var(--at-card);
+  border: 1px solid var(--at-line);
+  border-bottom-left-radius: 6px;
+  box-shadow: var(--at-shadow-sm);
+}
+
+.at-bubble-user {
+  background: var(--at-primary);
+  color: var(--at-primary-ink);
+  border-bottom-right-radius: 6px;
+  box-shadow: 0 6px 16px rgba(79, 107, 255, 0.24);
+}
+
+.at-trans {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--at-line);
+  font-size: 12.5px;
+  color: var(--at-ink-3);
+  line-height: 1.5;
+}
+
+/* ── 提示块（纠错 / 小贴士） ──────────────────────────────────────────── */
+
+.at-note {
+  margin-top: 8px;
+  padding: 9px 11px;
+  border-radius: 12px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  background: var(--at-accent-soft);
+  color: #8a4a12;
+}
+
+.at-note-bad {
+  background: var(--at-bad-soft);
+  color: #a12c3b;
+}
+
+.at-note strong {
+  font-weight: 700;
+}
+
+/* ── 建议句（点一下就发送） ───────────────────────────────────────────── */
+
+.at-suggest-row {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 2px 0 6px;
+  scrollbar-width: none;
+}
+
+.at-suggest-row::-webkit-scrollbar {
+  display: none;
+}
+
+.at-suggest {
+  flex: 0 0 auto;
+  max-width: 260px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--at-line-strong);
+  background: var(--at-card);
+  font-size: 13px;
+  color: var(--at-ink);
+  text-align: left;
+  line-height: 1.4;
+  transition: transform 0.14s ease, border-color 0.14s ease;
+}
+
+.at-suggest:active {
+  transform: scale(0.97);
+  border-color: var(--at-primary);
+}
+
+/* ── 输入区 ───────────────────────────────────────────────────────────── */
+
+.at-composer {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 8px;
+  border-radius: 18px;
+  background: var(--at-card);
+  border: 1px solid var(--at-line-strong);
+  box-shadow: var(--at-shadow-sm);
+}
+
+.at-composer textarea {
+  flex: 1;
+  min-height: 28px;
+  max-height: 110px;
+  padding: 6px 8px;
+  border: 0;
+  outline: none;
+  resize: none;
+  background: transparent;
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+.at-composer textarea::placeholder {
+  color: var(--at-ink-3);
+}
+
+.at-send {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: var(--at-primary);
+  color: var(--at-primary-ink);
+  flex-shrink: 0;
+  font-size: 17px;
+  transition: transform 0.14s ease, opacity 0.14s ease;
+}
+
+.at-send:disabled {
+  opacity: 0.4;
+}
+
+.at-send:active:not(:disabled) {
+  transform: scale(0.92);
+}
+
+/* ── 骨架 / 思考中 ───────────────────────────────────────────────────── */
+
+.at-thinking {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  padding: 12px 14px;
+  border-radius: 18px;
+  border-bottom-left-radius: 6px;
+  background: var(--at-card);
+  border: 1px solid var(--at-line);
+}
+
+.at-thinking i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--at-ink-3);
+  animation: at-blink 1.1s infinite ease-in-out;
+}
+
+.at-thinking i:nth-child(2) {
+  animation-delay: 0.16s;
+}
+.at-thinking i:nth-child(3) {
+  animation-delay: 0.32s;
+}
+
+/* ── 目标清单 ─────────────────────────────────────────────────────────── */
+
+.at-goals {
+  display: grid;
+  gap: 6px;
+}
+
+.at-goal {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--at-ink-2);
+}
+
+.at-goal-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 17px;
+  height: 17px;
+  margin-top: 1px;
+  border-radius: 50%;
+  border: 1.5px solid var(--at-line-strong);
+  font-size: 10px;
+  color: transparent;
+  flex-shrink: 0;
+  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+.at-goal-done .at-goal-dot {
+  background: var(--at-good);
+  border-color: var(--at-good);
+  color: #fff;
+}
+
+.at-goal-done {
+  color: var(--at-ink-3);
+  text-decoration: line-through;
+  text-decoration-color: var(--at-line-strong);
+}
+
+/* ── 弹层 / 面板 ──────────────────────────────────────────────────────── */
+
+.at-sheet-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgba(15, 20, 36, 0.45);
+  backdrop-filter: blur(3px);
+  animation: at-fade 0.16s ease both;
+}
+
+.at-sheet {
+  width: 100%;
+  max-width: 560px;
+  max-height: 88dvh;
+  overflow-y: auto;
+  padding: 18px 18px max(20px, env(safe-area-inset-bottom));
+  border-radius: 24px 24px 0 0;
+  background: var(--at-card);
+  animation: at-up 0.22s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+
+@media (min-width: 720px) {
+  .at-sheet-mask {
+    align-items: center;
+  }
+  .at-sheet {
+    border-radius: 24px;
+    animation: at-fade 0.16s ease both;
+  }
+}
+
+.at-sheet-title {
+  font-size: 17px;
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+
+.at-sheet-sub {
+  font-size: 13px;
+  color: var(--at-ink-3);
+  margin-bottom: 14px;
+}
+
+/* ── 选择器（助教 / 主题 / 难度 / 目的） ──────────────────────────────── */
+
+.at-option-grid {
+  display: grid;
+  gap: 8px;
+}
+
+.at-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 12px;
+  border-radius: var(--at-radius-sm);
+  border: 1.5px solid var(--at-line);
+  background: var(--at-card);
+  text-align: left;
+  transition: border-color 0.16s ease, background 0.16s ease, transform 0.16s ease;
+}
+
+.at-option:active {
+  transform: scale(0.985);
+}
+
+.at-option[data-active="true"] {
+  border-color: var(--at-primary);
+  background: linear-gradient(180deg, #f7f8ff, #fff);
+  box-shadow: 0 0 0 3px rgba(79, 107, 255, 0.1);
+}
+
+.at-option-main {
+  min-width: 0;
+  flex: 1;
+}
+
+.at-option-name {
+  font-size: 14px;
+  font-weight: 650;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.at-option-desc {
+  font-size: 12px;
+  color: var(--at-ink-3);
+  line-height: 1.4;
+  margin-top: 2px;
+}
+
+/* ── 分数环 ───────────────────────────────────────────────────────────── */
+
+.at-ring {
+  --at-ring-pct: 0;
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 116px;
+  height: 116px;
+  border-radius: 50%;
+  background: conic-gradient(var(--at-primary) calc(var(--at-ring-pct) * 1%), var(--at-bg-soft) 0);
+}
+
+.at-ring::after {
+  content: "";
+  position: absolute;
+  inset: 9px;
+  border-radius: 50%;
+  background: var(--at-card);
+}
+
+.at-ring-value {
+  position: relative;
+  z-index: 1;
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.at-ring-value small {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--at-ink-3);
+  margin-left: 1px;
+}
+
+/* ── 动画 ─────────────────────────────────────────────────────────────── */
+
+@keyframes at-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes at-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes at-up {
+  from {
+    transform: translateY(18px);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+@keyframes at-blink {
+  0%,
+  80%,
+  100% {
+    opacity: 0.3;
+    transform: translateY(0);
+  }
+  40% {
+    opacity: 1;
+    transform: translateY(-2px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .at-root *,
+  .at-root *::before,
+  .at-root *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ── 通用小件 ─────────────────────────────────────────────────────────── */
+
+.at-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.at-col {
+  display: flex;
+  flex-direction: column;
+}
+
+.at-grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.at-muted {
+  color: var(--at-ink-3);
+}
+
+.at-tiny {
+  font-size: 12px;
+}
+
+.at-bold {
+  font-weight: 700;
+}
+
+.at-center {
+  text-align: center;
+}
+
+.at-empty {
+  display: grid;
+  place-items: center;
+  gap: 6px;
+  padding: 40px 16px;
+  color: var(--at-ink-3);
+  font-size: 13px;
+  text-align: center;
+}
+
+.at-scroll-x {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  scrollbar-width: none;
+}
+
+.at-scroll-x::-webkit-scrollbar {
+  display: none;
+}
+
+/* ── 结算清单 ─────────────────────────────────────────────────────────── */
+
+.at-summary-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.at-summary-list li {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--at-ink-2);
+}
+
+.at-dot-good,
+.at-dot-warn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  border-radius: 50%;
+  font-size: 10px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.at-dot-good {
+  background: var(--at-good-soft);
+  color: var(--at-good);
+}
+
+.at-dot-warn {
+  background: var(--at-accent-soft);
+  color: #c25c14;
+}
+
+/* ── 场景卡（进场景前的准备页） ──────────────────────────────────────── */
+
+.at-scene {
+  position: relative;
+  overflow: hidden;
+  padding: 18px;
+  border-radius: var(--at-radius-lg);
+  background: linear-gradient(145deg, #eef2ff 0%, #ffffff 55%, #fff6ef 100%);
+  border: 1px solid rgba(79, 107, 255, 0.12);
+}
+
+.at-scene-icon {
+  font-size: 34px;
+  line-height: 1;
+  margin-bottom: 8px;
+}
+
+.at-scene-title {
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.at-scene-brief {
+  margin-top: 6px;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--at-ink-2);
+}
+
+.at-phrase-row {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.at-phrase {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 9px 11px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(79, 107, 255, 0.1);
+  font-size: 13px;
+}
+
+.at-phrase b {
+  font-weight: 600;
+}
+
+.at-phrase span {
+  font-size: 11.5px;
+  color: var(--at-ink-3);
+}
+
+/* 小贴士：和「纠错」区分开——纠错是蓝色加强，贴士是暖色提示，不是错误 */
+.at-note-tip {
+  background: #fff8ed;
+  border-left: 2px solid #f0a34a;
+  color: #8a5316;
+}
