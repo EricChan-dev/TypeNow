@@ -60,6 +60,26 @@ export async function proxy(request: NextRequest) {
     }
   }
 
+  /**
+   * AI 口语对练（/ai-talk）先留设计、不上线（2026-11 用户决定）。
+   *
+   * 代码与六套方案全部保留在仓库里，只是把公网入口关掉：
+   *   · 页面 /ai-talk、/ai-talk/* 与接口 /api/ai-talk/* 在生产上直接 404；
+   *   · 本地 `npm run dev` 不受影响，选型、演示照常；
+   *   · 以后要在生产上预览，在服务器 .env.local 里加 `AI_TALK_PREVIEW=1`
+   *     再部署一次即可（这个值在构建时被内联，改完必须重新 build）。
+   *
+   * 为什么闸在 proxy 而不是各页自己判：一共 7 个页面 + 2 个接口，
+   * 逐个写迟早漏一个；接口漏了更糟 —— 那是不登录也能烧模型额度的口子。
+   */
+  const isAiTalk =
+    pathname === "/ai-talk" ||
+    pathname.startsWith("/ai-talk/") ||
+    pathname.startsWith("/api/ai-talk/")
+  if (isAiTalk && process.env.NODE_ENV === "production" && process.env.AI_TALK_PREVIEW !== "1") {
+    return new NextResponse("Not Found", { status: 404 })
+  }
+
   // Dev mode: allow all
   if (process.env.NODE_ENV === "development") return NextResponse.next()
 
