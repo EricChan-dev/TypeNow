@@ -23,6 +23,8 @@ import "./home-tokens.css"
 import "./theme-switch.css"
 // 移动端密度层：必须排在最后（同特异性时后加载者生效），只含 @media (≤768px) 的收紧规则
 import "./mobile-tuning.css"
+// 移动端整体密度（zoom 0.92）必须最后加载
+import "./mobile-density.css"
 
 import { redirect } from "next/navigation"
 import { getUser, isDbConfigured } from "@/app/actions/auth"
