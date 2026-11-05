@@ -87,10 +87,18 @@ describe("顶栏 / 底栏按钮风格", () => {
     // 「必须改回 inline」的旧契约反转成「保持隐藏」。
     expect(css).toMatch(/@media \(max-width: 720px\)[\s\S]*?\.practice-shell \.dock-label\s*\{\s*display:\s*none/)
     const tuning = read("src/app/home/learn/practice-ui-tuning.css")
-    expect(tuning).toMatch(/@media \(max-width: 720px\)[\s\S]*?\.practice-shell \.dock-label\s*\{\s*display:\s*none/)
+    // 2026-11 平板反馈后断点改了两处，别再写回 720px：
+    //   · 口径从「只按宽度」改成「触屏 + 宽度」——鼠标用户把窗口收窄时
+    //     仍然有文字，否则桌面上点一个光秃秃的对勾没人知道那是「提交」；
+    //   · 宽度从 720 提到 900 —— 竖握的平板（768/834）也得按手机形态走。
+    expect(tuning).toMatch(
+      /@media \(hover: none\) and \(pointer: coarse\) and \(max-width: 900px\)[\s\S]*?\.practice-shell \.dock-label\s*\{\s*display:\s*none/,
+    )
     // 图标必须由 JSX 提供并在窄屏放开，否则按钮里空无一物
     expect(practice).toContain('className="dock-ico"')
-    expect(tuning).toMatch(/@media \(max-width: 720px\)[\s\S]*?\.practice-shell \.dock-ico\s*\{\s*display:\s*inline-flex/)
+    expect(tuning).toMatch(
+      /@media \(hover: none\) and \(pointer: coarse\) and \(max-width: 900px\)[\s\S]*?\.dock-btn[\s\S]*?\.dock-ico/,
+    )
     expect(tuning).toMatch(/@media \(hover: none\) and \(pointer: coarse\)[\s\S]*?\.practice-shell \.dock-ico\s*\{\s*display:\s*inline-flex/)
   })
 
@@ -169,7 +177,10 @@ describe("三层顶栏 + 常显快捷键（practice-ui-tuning 覆盖层）", () 
 
   it("触屏 / 窄屏自动收起键位芯片（触屏没有键盘，键位提示是噪音）", () => {
     expect(tuning).toMatch(/@media \(hover: none\) and \(pointer: coarse\)[\s\S]*?\.practice-shell \.dock-kbd\s*\{\s*display:\s*none/)
-    expect(tuning).toMatch(/@media \(max-width: 720px\)[\s\S]*?\.practice-shell \.dock-kbd\s*\{\s*display:\s*none/)
+    // 键位芯片只跟「有没有物理键盘」有关，与宽度无关 —— 鼠标窄窗仍要显示
+    expect(tuning).toMatch(
+      /@media \(hover: none\) and \(pointer: coarse\)[\s\S]*?\.practice-shell \.dock-kbd\s*\{\s*display:\s*none/,
+    )
   })
 
   it("顶栏变高后主内容 / 答案浮层同步下移（布局联动）", () => {

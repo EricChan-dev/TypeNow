@@ -124,18 +124,28 @@ describe("触屏提示事件与 device 维度", () => {
     expect(src).not.toContain('window.innerWidth <')
   })
 
-  it("练习页的提示接线完整：出现报一次、关闭也报一次", () => {
-    // 指向重写版练习外壳。以前指向 LearnClient，但它在 PracticeModeGate 里
-    // 已经不可达（四种模式全部分发到 DictationPractice），触屏提示随 B4
-    // 移植进了 DictationPractice —— 断言必须跟着走，否则测的是死代码。
+  it("练习页触屏提示：界面已下线，埋点函数保留待重接", () => {
+    // 2026-11 用户要求去掉练习页的「正在触屏设备上练习」提示条 —— 手机上每次
+    // 进练习页都先看到一句解释，属于噪音。提示条连同它的两条埋点一起从
+    // DictationPractice 里摘掉了。
+    //
+    // 这里锁两个方向，避免以后一边删一边回：
+    //   · 界面里不能再出现这两个调用（否则就是提示条又长回来了）；
+    //   · lib/analytics 里的函数先别删 —— 事件字典里还有条目，
+    //     以后要是换形态（比如嵌到设置里）可以直接接上，不必重发版本。
     const src = fs.readFileSync(
       path.join(process.cwd(), "src/components/home/learn/DictationPractice.tsx"),
       "utf8",
     )
-    expect(src).toContain("trackTouchNoticeShown()")
-    expect(src).toContain("trackTouchNoticeDismissed()")
-    // 每次挂载只报一次，否则 showDesktopNotice 随 (hover:none) 变化会重复计数
-    expect(src).toContain("touchNoticeTrackedRef")
+    expect(src).not.toContain("trackTouchNoticeShown()")
+    expect(src).not.toContain("trackTouchNoticeDismissed()")
+
+    const analytics = fs.readFileSync(
+      path.join(process.cwd(), "src/lib/analytics.ts"),
+      "utf8",
+    )
+    expect(analytics).toContain("export function trackTouchNoticeShown")
+    expect(analytics).toContain("export function trackTouchNoticeDismissed")
   })
 })
 

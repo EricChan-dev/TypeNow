@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 /**
  * 方案选择页。
  *
- * 五套方案共用同一套引擎（useAiTalk + /api/ai-talk/*），差别只在「怎么组织一轮对话」：
+ * 六套方案共用同一套引擎（useAiTalk + /api/ai-talk/*），差别只在「怎么组织一轮对话」：
  * 聊天室靠滚动，剧场靠三幕，闯关靠关卡，电台靠耳朵，专注靠目标清单。
  * 放在同一个入口下，是想让用户在 30 秒内看懂差异，而不是读五段说明。
  */
@@ -66,6 +66,16 @@ const VARIANTS = [
     tags: ["双栏", "目标实时打勾", "桌面优先"],
     flow: ["看目标", "开口说", "目标亮起来"],
   },
+  {
+    href: "/ai-talk/voice",
+    icon: "🎙",
+    name: "语音对练",
+    sub: "助教说完，话筒自动递给你",
+    pitch:
+      "一圈会呼吸的话筒，主视觉只回答一个问题：现在轮到谁。助教说完自动开听，你说完自动发出去，全程不用碰键盘。浏览器不支持语音识别时，底下有输入框兜底。",
+    tags: ["自动开听", "实时字幕", "可完全免手"],
+    flow: ["点开始", "助教开口", "你说完它接"],
+  },
 ] as const
 
 export default function AiTalkHomePage() {
@@ -73,7 +83,7 @@ export default function AiTalkHomePage() {
     <div className="at-root att-home">
       {/*
         /ai-talk 在 /home 之外（沉浸式页面不进侧栏），所以自己留一条回首页的路。
-        没接进侧边栏是有意的：五套方案还在选型阶段，等定下来再从导航开正式入口，
+        没接进侧边栏是有意的：六套方案还在选型阶段，等定下来再从导航开正式入口，
         否则首页八宫格会变成九项，跟刚调好的排版打架。
       */}
       <nav className="att-nav">
@@ -86,13 +96,13 @@ export default function AiTalkHomePage() {
       <header className="att-hero">
         <div className="att-hero-badge">AI 口语对练</div>
         <h1>
-          四个维度，五套玩法
+          四个维度，六套玩法
           <br />
           挑一套顺手的开口
         </h1>
         <p>
           助教决定谁在跟你说话、什么音色；主题决定场景；难度决定 AI 说多难；目的决定它重点练你什么。
-          五套方案的配置是同一份，换个入口不丢设置。
+          六套方案的配置是同一份，换个入口不丢设置。
         </p>
         <div className="att-hero-stats">
           <span>
