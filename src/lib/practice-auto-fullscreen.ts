@@ -1,5 +1,7 @@
 "use client"
 
+import { isTouchPrimaryDevice } from "@/lib/desktop-only"
+
 /**
  * 进入练习页（句子课 / 视频课）自动全屏。
  *
@@ -20,6 +22,14 @@
  *
  * 另外三个跳过条件：浏览器不支持（`fullscreenEnabled === false`，iOS Safari 的
  * iPhone 就是）、已经在全屏里、页面被嵌在 iframe 里（没给 allow 会一直失败）。
+ *
+ * ── 2026-11 起：**手机端不再自动全屏** ──────────────────────────────────────
+ *
+ * 用户原话：「练习页手机端进去不默认全屏」。这里不是"手机做不到所以跳过"，
+ * 而是产品上明确不要 —— 手机上全屏会藏起地址栏和标签栏，退出/切走反而变麻烦，
+ * 而练习页本身是 100dvh 的满高滚动容器，全屏并不会多出可用高度。
+ * 桌面保留：那里全屏是为了减少干扰，代价小得多。
+ * 判定见 `shouldSkipAutoFullscreen` 里的 `isTouchPrimaryNow()`。
  */
 
 /** 用户主动退出全屏后写 sessionStorage：只对**这个标签页会话**生效。 */
@@ -37,10 +47,41 @@ async function requestFullscreenOnce(): Promise<boolean> {
   }
 }
 
+/**
+ * 现在处于「触摸优先」设备上吗？
+ *
+ * 复用 lib/desktop-only 的 isTouchPrimaryDevice，与练习页的触屏判定、
+ * 埋点的 device 维度**同一个口径**。三处各写一套判定的后果是实打见的：
+ * 会出现「埋点说你是手机、提示条说你是桌面、全屏逻辑又判成第三种」。
+ *
+ * 拿不到 matchMedia 时返回 false（当作桌面，保持原有的自动全屏行为）——
+ * 这里刻意不选保守方向：判定失败就关掉功能，等于在老浏览器上悄悄改行为，
+ * 而这条逻辑只在「已支持 fullscreen API 的浏览器」里才会走到。
+ */
+function isTouchPrimaryNow(): boolean {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false
+  try {
+    return isTouchPrimaryDevice({
+      coarsePointer: window.matchMedia("(pointer: coarse)").matches,
+      noHover: window.matchMedia("(hover: none)").matches,
+    })
+  } catch {
+    return false
+  }
+}
+
 /** 现在就应该跳过自动全屏吗？ */
 export function shouldSkipAutoFullscreen(): boolean {
   if (typeof document === "undefined") return true
   if (typeof window === "undefined") return true
+  // 2026-11 用户要求（原话）：「练习页手机端进去不默认全屏」。
+  //
+  // 放在最前面：手机上是**主动不要**这个功能，不是"做不到"。
+  // 之前手机上会尽力去进全屏（安卓 Chrome 上确实成功），但用户明确嫌烦 ——
+  // 进练习页地址栏消失、退出/切标签变麻烦，而练习页本身已经是 100dvh 的
+  // 满高滚动容器（见 practice-ui-tuning.css「0. 外壳」），全屏并不额外多出
+  // 可用高度。桌面保留自动全屏：那里全屏是"减少干扰"，收益和代价都不同。
+  if (isTouchPrimaryNow()) return true
   if (document.fullscreenElement) return true
   if (!document.fullscreenEnabled) return true
   // 嵌在 iframe 里：没有 allow="fullscreen" 时 requestFullscreen 必然被拒，

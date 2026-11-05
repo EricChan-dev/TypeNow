@@ -473,6 +473,10 @@ export function DictationPractice({
    * 浏览器不允许「页面一加载就全屏」（requestFullscreen 必须由用户手势触发），
    * 所以这里：先真试一次，失败就等用户在本页的第一次点击/按键补上；
    * 用户自己按 Esc 退出后，本次会话不再自动进。细节见 lib/practice-auto-fullscreen。
+   *
+   * **手机端不自动全屏**（2026-11 用户要求，原话「练习页手机端进去不默认全屏」）：
+   * 触屏设备上 shouldSkipAutoFullscreen 直接返回 true，armAutoFullscreen 变成
+   * 空操作，连手势监听都不挂。桌面保持原行为。
    */
   useEffect(() => {
     if (loadState !== "ready") return
@@ -4449,6 +4453,7 @@ export function DictationPractice({
               onClaimTrial={claimTrial}
               structurePreferred={structurePreferred}
               onToggleLearningStructure={toggleLearningStructure}
+              onNext={goNext}
             />
           ) : mode === "speaking" ? (
             /*
@@ -6060,13 +6065,23 @@ function IconClose() {
  */
 function ReviewScreen({
   sentence, nextSentence, currentIndex, total, showNextPreview, autoNext, freeTime, trialAvailable, onClaimTrial,
-  structurePreferred, onToggleLearningStructure,
+  structurePreferred, onToggleLearningStructure, onNext,
   variant = "review",
 }: {
   sentence: Sentence | null
   nextSentence: Sentence | null
   currentIndex: number
   total: number
+  /**
+   * 点「下一句预览」里的 Enter 徽标时推进下一句（2026-11 用户要求
+   * 「所有端的【即将练习 2/22】后的 Enter 要可以点击」）。
+   *
+   * 为什么必须传进来而不是在组件内自己跳：换句的状态全在父组件的
+   * `goNext` 里（防抖闸门、付费墙、最后一句进完成屏都在那儿）。这里再写一份
+   * 就是第二条推进路径 —— 两条路径各自维护，迟早出现「键盘能跳、点不能跳」
+   * 或者「点了跳两句」。徽标只负责发出"用户想推进"这一个意图。
+   */
+  onNext?: () => void
   /** 「更多设置」→「下一句预览」；关掉后复习界面不显示底部下一句提示
  * （默认开）。 */
   showNextPreview: boolean
@@ -6378,8 +6393,27 @@ function ReviewScreen({
                 ? (nextSentence.chinese || "（无中文翻译）")
                 : "下一句数据准备中..."}
             </div>
-            <span
+            {/*
+              徽标本身可点（2026-11 用户要求：「所有端的【即将练习 2/22】后的
+              Enter 要可以点击」）。
+
+              为什么它以前只是 <span>：那时它是纯提示，告诉用户"这里有个 ↵ 可以按"。
+              但触屏设备没有 Enter 键 —— 手机上这枚徽标是**唯一**看得见"可以进入
+              下一句"的入口，却不能点，等于在手机上给了一个按不动的指示。
+              改成 <button> 之后三端一致：能看到的就能点。
+
+              `type="button"` 是必须的：练习页可能嵌在表单结构里，默认 submit
+              会顺带触发表单提交。
+
+              `disabled={!nextSentence}` 对应旧 `title` 里「下一句数据准备中，
+              暂不可跳转」那句 —— 文案与行为必须一致，否则点了没反应看起来像坏了。
+              也要挡 `!onNext`：没有推进回调时（理论上不该出现）不要渲染成可点。
+            */}
+            <button
+              type="button"
               className="nsp-enter-hint"
+              onClick={onNext}
+              disabled={!nextSentence || !onNext}
               title={
                 nextSentence
                   ? "按 Enter 进入下一句（已准备就绪）"
@@ -6395,7 +6429,7 @@ function ReviewScreen({
                   光一个 ↵ 认不出是哪个键，补上键名。`.nsp-enter-hint` 本身就是
                   一枚小徽标（border + padding），键名直接放进它里面。 */}
               Enter <span aria-hidden="true">↵</span>
-            </span>
+            </button>
           </div>
         </div>
       )}

@@ -24,11 +24,23 @@ export const SOFT_KB_CONFIRM_GAP = 12
 /**
  * 按钮顶边位置（px，`position: fixed` 坐标）。
  *
- * **优先放在输入行上方**：输入行一定是可见的（浏览器会把聚焦的输入滚进可视区），
- * 它上方必然也在键盘之上；放下方则可能正好落进键盘盖住的区域 —— 那就是第一版
- * 「按钮存在但看不见」的原因之一。
+ * ── 2026-11 用户反馈（原话）：「提交按钮太高太靠上了，要在键盘上方」─────────
  *
- * 上方放不下（输入行贴着顶栏 / 横屏很矮）时退回下方，并统一夹进可视区。
+ * 第一版**优先锚定输入行**（`anchorTop - height - gap`）。当时的理由是
+ * 「输入行一定可见，它上方必然在键盘之上」，听起来稳妥，但真机上是个反复
+ * 出现的错位：软键盘弹起时浏览器会把聚焦的输入行滚进可视区，而**滚到哪儿
+ * 由浏览器决定** —— 常见结果是把输入行顶到可视区上沿附近（锚点 anchorTop
+ * 很小）。于是"输入行上方"就变成了屏幕顶部，按钮离键盘隔了大半屏，
+ * 拇指够不到，得先抬手。
+ *
+ * 现在改成**贴着键盘上沿**：键盘弹起时 `viewportBottom` 就是键盘的上边缘
+ * （见文件头：visualViewport 变矮后的下边），
+ * `viewportBottom - height - gap` 就是键盘正上方那一格。这也正是用户要的位置
+ * ——按钮落在拇指自然停留的区域。
+ *
+ * 唯一的例外：这个位置如果会**盖住正在输入的那一行**，就退回输入行上方。
+ * 不是保守，是因为盖住输入的代价更大：光标和正在打的字被挡住，用户不知道
+ * 自己打到哪了。两个目标冲突时，先保"能看见自己在打什么"。
  */
 export function softKbConfirmTop(input: {
   /** 当前输入行的上/下边（视口坐标） */
@@ -46,11 +58,19 @@ export function softKbConfirmTop(input: {
 
   const minTop = input.viewportTop + gap
   const maxTop = input.viewportBottom - height - gap
-  const above = input.anchorTop - height - gap
-  const below = input.anchorBottom + gap
+  // 可视区比按钮还矮（横屏 + 键盘 + 极小的 Viewport）：已经无处可放，
+  // 贴着可视区上沿，至少还在屏幕里。
+  if (maxTop < minTop) return Math.round(minTop)
 
-  if (above >= minTop) return Math.round(Math.min(above, maxTop))
-  return Math.round(Math.max(minTop, Math.min(below, maxTop)))
+  // 目标：键盘正上方
+  const nearKeyboard = maxTop
+  const coversRow =
+    nearKeyboard < input.anchorBottom && nearKeyboard + height > input.anchorTop
+  if (!coversRow) return Math.round(nearKeyboard)
+
+  // 会盖住输入行 → 退到输入行上方，仍夹在可视区内
+  const above = input.anchorTop - height - gap
+  return Math.round(Math.max(minTop, Math.min(above, maxTop)))
 }
 
 /**

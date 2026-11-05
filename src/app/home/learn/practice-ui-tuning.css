@@ -1909,3 +1909,107 @@
     font-family: var(--font-body);
     font-size: 0.68rem;
 }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   4. 手机端：把两侧留白让给内容 + 下一句预览的 Enter 徽标可点
+   ──────────────────────────────────────────────────────────────────────────
+   用户要求（2026-11，原话）：
+     ·「手机端练习页的字体要再小一点，尽量每行能容纳更多内容，手机端两侧的
+        margin 变小；内容区就会大点」
+     ·「所有端的【即将练习 2/22】后的 Enter 要可以点击」
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/* ── 4a. Enter 徽标从 <span> 变成 <button> 之后的重置 + 可点反馈 ─────────────
+   徽标原本是纯提示（"这里有个 ↵ 可以按"），现在能点了 —— 因为触屏上没有
+   实体 Enter 键，这枚徽标是手机上唯一看得见"可以进入下一句"的入口，
+   能看见却不能点等于给了个按不动的指示。
+
+   浏览器给 <button> 的默认外观（灰底、系统字体、光标、点按高亮）会把它长得
+   像个表单按钮，这里把默认项抹掉，正常样式仍由 practice.css 的
+   `.nsp-enter-hint` 决定。`font: inherit` 单独给：button 不继承字体，
+   漏了它徽标会从 0.7rem 掉回 13.33px 的 Arial，突然大一圈。 */
+.practice-shell .nsp-enter-hint {
+    appearance: none;
+    -webkit-appearance: none;
+    background: transparent;
+    font: inherit;
+    font-size: 0.7rem;
+    line-height: 1;
+    cursor: pointer;
+    /* 触屏点按不要冒系统高亮块 */
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+}
+
+/* 可点就要有反馈，不能让用户点下去才知道点到了 */
+.practice-shell .nsp-enter-hint:not(:disabled):hover {
+    color: #22c55e;
+    border-color: rgba(34, 197, 94, 0.7);
+}
+
+.practice-shell .nsp-enter-hint:not(:disabled):active {
+    transform: scale(0.96);
+}
+
+/* 下一句数据还没回来：保持"不可点"的视觉，不假装能点 */
+.practice-shell .nsp-enter-hint:disabled {
+    cursor: default;
+}
+
+/* 键盘用户要看见焦点；鼠标用户不需要，用 :focus-visible 区分 */
+.practice-shell .nsp-enter-hint:focus-visible {
+    outline: 2px solid #00f0ff;
+    outline-offset: 2px;
+}
+
+/* ── 4b. 手机端：两侧留白收窄 + 内容字号降一档 ──────────────────────────────
+   两侧各 40px 在 390px 宽的屏上吃掉整宽的 20%，中文提示块还要再缩进 24px，
+   于是长句一行只放得下两三个词、句子被拉成一竖条。这里把侧距压到 14px
+   （提示块缩进 8px），横向给正文多让出约 60px —— 这才是"每行容纳更多内容"
+   的主要来源。
+
+   字号只降一档（2.2rem → 1.9rem）而不是跟着侧距一起大砍：中文提示降到
+   1.6rem 以下就开始难认，靠缩字号换宽度是得不偿失的。
+
+   档位按 `--dictation-review-font-scale` 保留：用户在「个性化」里调过的
+   字号仍然生效，这里只是把基准值降一级，不覆盖用户设置。
+
+   限定 max-width: 900px 与文件上半部分「手机 / 平板」的分档口径一致 ——
+   平板横向空间本来够，不该跟着缩。 */
+@media (hover: none) and (pointer: coarse) and (max-width: 900px) {
+    .practice-shell .cyber-main {
+        padding-left: 14px;
+        padding-right: 14px;
+    }
+
+    .practice-shell .mission-prompt-wrapper {
+        padding-left: 8px;
+    }
+
+    .practice-shell .chinese-prompt {
+        font-size: 1.9rem;
+        padding-right: 8px;
+    }
+
+    /* 复习屏的整句 / 单词：同一套缩放变量，用户字号设置继续生效 */
+    .practice-shell .sentence-plain {
+        font-size: calc(1.9rem * var(--dictation-review-font-scale, 1));
+    }
+
+    .practice-shell .word-text {
+        font-size: calc(1.88rem * var(--dictation-review-font-scale, 1));
+    }
+
+    .practice-shell .fragment-hint {
+        font-size: 1.55rem;
+        margin-bottom: 20px;
+    }
+
+    /* 下一句预览：两侧收一点，但保留边距 —— 贴死屏幕边缘反而显得挤，
+       而且 Enter 徽标需要右侧留白才点得准 */
+    .practice-shell .next-sentence-preview {
+        max-width: 96%;
+        gap: 10px;
+        padding: 6px 10px;
+    }
+}
