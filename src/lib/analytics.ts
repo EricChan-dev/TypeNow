@@ -8,7 +8,13 @@ import {
   parseVisitorId,
   visitorCookieDomain,
 } from "@/lib/visitor"
-import { deviceClassOf, type DeviceClass } from "@/lib/desktop-only"
+import {
+  deviceClassOf,
+  orientationOf,
+  PORTRAIT_MEDIA_QUERY,
+  type DeviceClass,
+  type Orientation,
+} from "@/lib/desktop-only"
 import { DEV_TRACK_FLAG, shouldSkipTracking } from "@/lib/analytics-guard"
 
 let sessionId = ""
@@ -125,6 +131,28 @@ function currentDeviceClass(): DeviceClass {
 }
 
 /**
+ * 当前屏幕方向，与 device 一样自动挂在**每个**事件上。
+ *
+ * 加这个维度的直接原因：练习页按宽屏设计（见 OrientationHint），竖屏手机上
+ * 打字区被压得很窄。没有这个维度时，「手机用户练不下去」到底是①手机这个
+ * 设备不适合打字，还是②竖屏排不下，在数据上完全同形 —— 而这两件事的修法
+ * 完全不同（前者要重设计交互，后者只要重排布局）。有了它才能量化
+ * 「竖屏布局做完能救回多少人」，否则这次改动的收益永远说不清。
+ *
+ * 媒体查询串复用 desktop-only 的 PORTRAIT_MEDIA_QUERY：OrientationHint 判
+ * 「要不要提示转横屏」用的是同一个串，两处必须同源，否则报表与提示会互相
+ * 矛盾。同样只读这一瞬间的值，不订阅（订阅是给渲染用的）。
+ */
+function currentOrientation(): Orientation {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return "unknown"
+  try {
+    return orientationOf(window.matchMedia(PORTRAIT_MEDIA_QUERY).matches)
+  } catch {
+    return "unknown"
+  }
+}
+
+/**
  * 本地调试时是否显式允许上报（见 lib/analytics-guard 的 DEV_TRACK_FLAG）。
  *
  * 读 localStorage 失败（隐私模式、被策略禁用）一律当作"没打开"：
@@ -162,9 +190,13 @@ export function track(
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         event,
-        // device 放在最后：它是维度，不允许调用点覆盖成别的值，
+        // device / orientation 放在最后：它们是维度，不允许调用点覆盖成别的值，
         // 否则同一份报表里会混进两种口径。
-        properties: { ...(properties || {}), device: currentDeviceClass() },
+        properties: {
+          ...(properties || {}),
+          device: currentDeviceClass(),
+          orientation: currentOrientation(),
+        },
         pageUrl: window.location.pathname,
         sessionId: getSessionId(),
         visitorId: getVisitorId(),

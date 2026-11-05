@@ -113,14 +113,31 @@ describe("触屏提示事件与 device 维度", () => {
     }
   })
 
-  it("track() 给**每个**事件自动挂上 device，且不允许调用点覆盖", () => {
+  it("track() 给**每个**事件自动挂上 device 与 orientation，且不允许调用点覆盖", () => {
     const src = fs.readFileSync(path.join(process.cwd(), "src/lib/analytics.ts"), "utf8")
-    // 放在展开之后 = 调用点传的同名值会被覆盖：device 是维度，必须只有一个口径
-    expect(src).toMatch(/properties:\s*\{\s*\.\.\.\(properties \|\| \{\}\),\s*device: currentDeviceClass\(\)\s*\}/)
+    // 放在展开之后 = 调用点传的同名值会被覆盖：维度必须只有一个口径。
+    //
+    // 这里按**位置**断言而不是按格式匹配：维度还会继续加（orientation 就是
+    // 刚加的第二个），把正则写死成一行会让每次加维度都得改测试 —— 而测试要锁
+    // 的是「维度在展开之后」，不是「维度长在一行里」。
+    const spreadAt = src.indexOf("...(properties || {})")
+    expect(spreadAt).toBeGreaterThan(-1)
+
+    for (const dimension of ["device: currentDeviceClass()", "orientation: currentOrientation()"]) {
+      const at = src.indexOf(dimension)
+      expect(at, `${dimension} 必须挂在 properties 上`).toBeGreaterThan(-1)
+      expect(at, `${dimension} 必须在展开之后，否则调用点能覆盖它`).toBeGreaterThan(spreadAt)
+      // 与展开点同处一个对象字面量内：中间隔了别的语句说明挂错了地方
+      expect(at - spreadAt).toBeLessThan(200)
+    }
+
     // 判定必须复用 desktop-only 的那一套，否则会出现
     // 「提示条说你是手机、埋点说你是桌面」
     expect(src).toContain('from "@/lib/desktop-only"')
     expect(src).toContain("deviceClassOf(")
+    // orientation 也必须同源，且复用同一个媒体查询串（见 PORTRAIT_MEDIA_QUERY）
+    expect(src).toContain("orientationOf(")
+    expect(src).toContain("PORTRAIT_MEDIA_QUERY")
     expect(src).not.toContain('window.innerWidth <')
   })
 

@@ -1,7 +1,9 @@
 import { describe, it, expect } from "vitest"
 import {
   DESKTOP_NOTICE_STORAGE_KEY,
+  PORTRAIT_MEDIA_QUERY,
   isTouchPrimaryDevice,
+  orientationOf,
   parseDesktopNoticeDismissed,
   shouldShowDesktopNotice,
   deviceClassOf,
@@ -84,5 +86,31 @@ describe("shouldShowDesktopNotice", () => {
 describe("DESKTOP_NOTICE_STORAGE_KEY", () => {
   it("是带命名空间的稳定字符串，避免与同源其他应用冲突", () => {
     expect(DESKTOP_NOTICE_STORAGE_KEY).toMatch(/^typenow\./)
+  })
+})
+
+describe("orientationOf（埋点用的方向维度）", () => {
+  it("竖屏与横屏分别落到两个值上", () => {
+    expect(orientationOf(true)).toBe("portrait")
+    expect(orientationOf(false)).toBe("landscape")
+  })
+
+  it("拿不到 matchMedia 时是 unknown，**不能**默认成 landscape", () => {
+    // 默认成 landscape 会让竖屏手机混进横屏那一桶，把「竖屏转化率」的分母
+    // 污染成「横屏 + 竖屏」，而这正是要用这个维度决策的东西。
+    expect(orientationOf(null)).toBe("unknown")
+  })
+
+  it("与 device 是**正交**维度：同一台手机横竖屏切换时 device 不变", () => {
+    // 若 orientation 混进 device，把手机转成横屏就会被判成「设备变了」，
+    // 漏斗里凭空多出一段断裂。这里锁住两个维度互不依赖。
+    expect(orientationOf(true)).not.toBe(deviceClassOf({ coarsePointer: true, noHover: true }))
+    expect(orientationOf(false)).not.toBe(deviceClassOf({ coarsePointer: true, noHover: true }))
+  })
+})
+
+describe("PORTRAIT_MEDIA_QUERY（提示与埋点的单一来源）", () => {
+  it("锁定为竖屏查询串", () => {
+    expect(PORTRAIT_MEDIA_QUERY).toBe("(orientation: portrait)")
   })
 })

@@ -60,6 +60,35 @@ export function deviceClassOf(
   return isTouchPrimaryDevice(input) ? "touch" : "desktop"
 }
 
+/**
+ * 屏幕方向，作为**独立维度**挂在每个事件的 properties 上（与 device 并列）。
+ *
+ * 为什么不并进 DeviceClass：两者回答的是不同问题。device 是「什么输入设备」，
+ * orientation 是「当时那块屏是竖的还是横的」。练习页按宽屏设计（见
+ * OrientationHint 的注释），所以「手机用户练不下去」有两种完全不同的原因 ——
+ * 设备本身不适合打字，还是竖屏排不下打字区。只有 device=touch 一个维度时，
+ * 这两个原因在数据上完全同形，无法区分；加了这个维度才能回答
+ * 「把竖屏布局做好了，到底能救回多少人」。
+ *
+ * 与 DeviceClass 一样保留 `unknown`：拿不到 matchMedia 时若强行算成
+ * landscape，会让「竖屏转化率」的分母被污染，据此得出的结论是错的。
+ */
+export type Orientation = "portrait" | "landscape" | "unknown"
+
+/**
+ * 判定方向的媒体查询字符串 —— **单一来源**。
+ *
+ * OrientationHint（练习页横屏提示）与埋点必须问同一个问题。两处各写一份
+ * 字符串，改一处忘另一处就会出现「提示说你是竖屏、埋点说你是横屏」，
+ * 而这正是 device 维度当初收进本模块要避免的同类问题。
+ */
+export const PORTRAIT_MEDIA_QUERY = "(orientation: portrait)"
+
+export function orientationOf(portrait: boolean | null): Orientation {
+  if (portrait === null) return "unknown"
+  return portrait ? "portrait" : "landscape"
+}
+
 /** 读取「用户关闭过提示」的持久化标记。只认 "1"，其他一律视为未关闭。 */
 export function parseDesktopNoticeDismissed(raw: string | null): boolean {
   return raw === "1"

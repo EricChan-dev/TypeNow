@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import { PORTRAIT_MEDIA_QUERY } from "@/lib/desktop-only"
 import "./orientation-hint.css"
 
 const DISMISS_KEY = "orientation-hint-dismissed"
@@ -36,7 +37,7 @@ export function OrientationHint() {
       /* 隐私模式读不到就当作没关过 */
     }
 
-    const mq = window.matchMedia("(orientation: portrait)")
+    const mq = window.matchMedia(PORTRAIT_MEDIA_QUERY)
     const sync = () => setVisible(mq.matches)
     sync()
     mq.addEventListener("change", sync)
