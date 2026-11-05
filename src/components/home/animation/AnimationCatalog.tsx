@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react"
 import Link from "next/link"
-import { Search, CircleX, Clapperboard, Sparkles, SearchX, Users } from "lucide-react"
+import { Search, CircleX, Clapperboard, Sparkles, SearchX, Flame } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { VIDEO_CATEGORIES, videoCategoryLabel } from "@/lib/video-categories"
 
@@ -222,9 +222,9 @@ export function AnimationCatalog({ courses, counts }: AnimationCatalogProps) {
                         练习人数放第一位：它是「这门课值不值得点」最直接的信号，
                         集数/时长是内容量。两个都用 `·` 分隔，与课程广场同一套排版。
                       */}
-                      <span className="count">
-                        <Users size={12} />
-                        {formatLearnerCount(c.learnerCount)} 人练过
+                      <span className="count" title="热度">
+                        <Flame size={12} className="text-[#f97316]" />
+                        {formatLearnerCount(c.learnerCount)}
                         <span className="mx-0.5">·</span>
                         <Clapperboard size={12} />
                         {c.lessonCount} 集

@@ -1,10 +1,12 @@
 "use client"
 
 import { useState, useEffect, useRef, useCallback } from "react"
+import Link from "next/link"
 import {
   Search,
   CircleX,
   ChevronDown,
+  ChevronRight,
   Check,
   SearchX,
   Loader2,
@@ -361,7 +363,15 @@ export function StoreClient({
               {searching ? ` · 正在搜索「${searchQuery.trim()}」` : " · 选一门开始你的英语学习"}
             </span>
           </div>
-          <div className="tip-right">
+          <div className="tip-right flex items-center gap-3">
+            {/* 想练的课文不在库里？把入口指向课程孵化间（会员投稿自己的课文） */}
+            <Link
+              href="/home/studio"
+              className="inline-flex items-center gap-1 whitespace-nowrap text-[13px] font-semibold text-slate-500 underline decoration-slate-300 underline-offset-4 transition-colors hover:text-[var(--accent,#2563eb)]"
+            >
+              想要更多课程？
+              <ChevronRight size={14} aria-hidden="true" />
+            </Link>
             <SortMenu sortMode={sortMode} onSortChange={setSortMode} />
           </div>
         </div>

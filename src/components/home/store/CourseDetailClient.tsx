@@ -63,11 +63,11 @@ import {
   ChevronLeft,
   ChevronRight,
   FileText,
+  Flame,
   ListOrdered,
   PlayCircle,
   Plus,
   Quote,
-  Users,
   X,
 } from "lucide-react"
 import { getCategoryLabel, resolveCourseCover } from "@/lib/course-cover"
@@ -564,12 +564,11 @@ export function CourseDetailClient({
                 图标配色由 CSS 的 .stat-item:nth-child 规则给，元素顺序变了
                 配色随之前移——这是 CSS 原样，不是 bug。 */}
             <div className="course-stats">
-              <div className="stat-item">
+              <div className="stat-item" title="热度">
                 <Icon>
-                  <Users size={18} />
+                  <Flame size={18} className="text-[#f97316]" />
                 </Icon>
                 <span className="stat-value">{learnerCount}</span>
-                <span className="stat-label">人在学</span>
               </div>
               <div className="stat-item">
                 <Icon>

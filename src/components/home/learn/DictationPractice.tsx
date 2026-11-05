@@ -139,17 +139,9 @@ import {
   trackLessonStart,
   trackPracticeComplete,
   trackPaywallShown,
-  trackTouchNoticeDismissed,
-  trackTouchNoticeShown,
   trackTrialClaimed,
 } from "@/lib/analytics"
-import {
-  dismissDesktopNotice,
-  getDesktopNoticeServerSnapshot,
-  getDesktopNoticeSnapshot,
-  isTouchPrimaryNow,
-  subscribeDesktopNotice,
-} from "@/lib/desktop-only"
+import { isTouchPrimaryNow } from "@/lib/desktop-only"
 import {
   shouldShowSoftKbConfirm,
   softKbConfirmTop,
@@ -452,40 +444,6 @@ export function DictationPractice({
    * 只有这条订阅流才反映真实状态。
    */
   const speaking = useSyncExternalStore(subscribeSpeaking, isSpeaking, () => false)
-
-  /**
-   * === Layer 2.4: 触屏设备提示（PC 优先）===
-   *
-   * 只提示不拦截：平板上接了外接键盘的用户照样能正常练习，硬拦会把本来
-   * 能用的场景一并挡掉。判定与持久化都在 `src/lib/desktop-only.ts`，
-   * 那里记着这条产品决策的完整来龙去脉（练习页输入完全依赖 keydown，
-   * 软键盘能否吐出可用的 keydown 取决于各家输入法，实测不可靠；所以
-   * 退守 PC 优先，改为如实告知用户换电脑）。
-   *
-   * 与 sfx 开关同样用订阅式读值而不是在 effect 里 setState：服务端不知道
-   * 设备形态，先渲染提示条再撤掉会闪一下；订阅还能在用户平板上插上鼠标/
-   * 键盘时（`(hover: none)` 变 false）自动收起提示。
-   */
-  const showDesktopNotice = useSyncExternalStore(
-    subscribeDesktopNotice,
-    getDesktopNoticeSnapshot,
-    getDesktopNoticeServerSnapshot,
-  )
-
-  /**
-   * 触屏提示出现时上报一次。
-   *
-   * 每次挂载只报一次是必须的：`showDesktopNotice` 会随 `(hover: none)` 变化
-   * （平板插上/拔掉键盘），跟着它报会在同一次访问里重复计数，于是「触屏用户
-   * 有多少」这个分母直接被放大。
-   */
-  const touchNoticeTrackedRef = useRef(false)
-  useEffect(() => {
-    if (showDesktopNotice && !touchNoticeTrackedRef.current) {
-      touchNoticeTrackedRef.current = true
-      trackTouchNoticeShown()
-    }
-  }, [showDesktopNotice])
 
   /**
    * 音效解锁：在挂载时就挂好「第一次手势 → 建/恢复 AudioContext」的监听。
@@ -4468,62 +4426,6 @@ export function DictationPractice({
             「自动生成 —— 请勿手改」，手写类会在下次重新生成时被抹掉。
             这里取壳上已有的 `--neon-yellow` 变量，保证深浅三种主题下都不跑偏。
           */}
-          {showDesktopNotice && (
-            <div
-              style={{
-                flexShrink: 0,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                marginBottom: 10,
-              }}
-            >
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 10,
-                  padding: "6px 12px",
-                  borderRadius: 999,
-                  border: "1px solid rgba(255, 204, 0, 0.25)",
-                  background: "rgba(255, 204, 0, 0.06)",
-                  fontSize: 12,
-                  color: "rgba(255, 255, 255, 0.7)",
-                }}
-              >
-                <span style={{ color: "var(--neon-yellow)", flexShrink: 0, display: "flex" }}>
-                  <IconKeyboard />
-                </span>
-                {/*
-                  2026-10-24 改口径：输入框是真实 input，软键盘可打，所以不能说
-                  「需要物理键盘」。提示保留，但只说真话：手感差异 + 横屏建议。
-                */}
-                <span>触屏可直接输入，建议横屏；外接键盘手感更好</span>
-                <button
-                  type="button"
-                  aria-label="关闭"
-                  onClick={() => {
-                    // 关掉≠开始练习：它只说明这条提示打扰到了人。
-                    // 之后有没有 practice_complete 才是「移动端是不是劝退」的答案。
-                    trackTouchNoticeDismissed()
-                    dismissDesktopNotice()
-                  }}
-                  style={{
-                    border: 0,
-                    background: "transparent",
-                    cursor: "pointer",
-                    color: "rgba(255, 255, 255, 0.35)",
-                    fontSize: 14,
-                    lineHeight: 1,
-                    padding: 0,
-                  }}
-                >
-                  ✕
-                </button>
-              </div>
-            </div>
-          )}
-
           {status === "complete" ? (
             <CompletionScreen
               sentenceCount={sentences.length}
@@ -5152,9 +5054,13 @@ export function DictationPractice({
                   style={{ display: mode === "speaking" || mode === "learning" ? "none" : "flex" }}
                   onClick={() => setShowHint((v) => !v)}
                 >
-                  {/* 显示答案恒为上箭头：这个按钮点开的答案浮层从底栏往上翻 */}
-                  <span className="dock-ico"><IconArrowUp /></span>
-                  <span className="dock-label">显示答案</span>
+                  {/* 箭头跟着状态走（2026-11 用户要求）：未展开＝上箭头「显示答案」，
+                      展开后＝下箭头「隐藏答案」—— 浮层是从底栏往上翻的，
+                      箭头方向就是浮层将要移动的方向。 */}
+                  <span className="dock-ico">
+                    {showHint ? <IconArrowDown /> : <IconArrowUp />}
+                  </span>
+                  <span className="dock-label">{showHint ? "隐藏答案" : "显示答案"}</span>
  {/* 用这个 span 存文案给 JS 读，自身恒为 display:none */}
                   {/* 常显键位提示（practice-ui-tuning.css）。下面的隐藏 .kbd 是旧 JS
                       读文案用的，保持 display:none 原样，别合并。 */}
@@ -5357,11 +5263,11 @@ export function DictationPractice({
               这样片段也带音标、词性色、中文与可点查词，和整句视图完全一致。
             */}
             {inFragmentPractice && currentFragment ? (
-              <div style={{ padding: "20px 10px", textAlign: "center" }}>
+              <div style={{ padding: "6px 10px", textAlign: "center" }}>
                 <AnnotatedSentence sentence={fragmentSentence} />
               </div>
             ) : (
-              <div style={{ padding: "12px 10px" }}>
+              <div style={{ padding: "4px 10px" }}>
                 {/*
                   2026-11：这里短暂改过「语法结构视图」（StructuredAnswerView），
                   用户用下来要求**改回单词形式** —— 边打边看答案时想看的是

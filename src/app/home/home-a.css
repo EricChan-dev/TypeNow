@@ -282,6 +282,7 @@
 }
 
 .ha-chips {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -315,6 +316,106 @@
   background: var(--cr-mint);
   border-color: var(--cr-mint);
   color: #fff;
+}
+
+/* 金币是准现金（1000 金币 = 1 天会员），用暖金；钻石沿用主色薄荷。 */
+.ha-chip--gold {
+  background: #fef3c7;
+  border-color: #fde68a;
+  color: #92400e;
+}
+
+/* 三枚胶囊现在都是按钮：点开「我的资产」详情 */
+.ha-chips button.ha-chip {
+  cursor: pointer;
+  font-family: inherit;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.16s ease;
+}
+
+.ha-chips button.ha-chip:hover {
+  filter: brightness(1.05);
+}
+
+.ha-chips button.ha-chip:active {
+  transform: translateY(1px);
+  box-shadow: none;
+}
+
+/* 「我的资产」弹层：金币 / 钻石 / 连续打卡各一条，说明用途与兑换口径 */
+.ha-assets {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 60;
+  width: min(340px, calc(100vw - 32px));
+  padding: 12px 14px 14px;
+  border-radius: var(--cr-radius);
+  border: var(--cr-border);
+  background: var(--cr-panel);
+  box-shadow: 0 24px 56px -24px rgba(15, 23, 42, 0.45);
+  text-align: left;
+}
+
+.ha-assets-row {
+  display: flex;
+  gap: 10px;
+  padding: 9px 0;
+}
+
+.ha-assets-row + .ha-assets-row {
+  border-top: 1px dashed var(--cr-line);
+}
+
+.ha-assets-ico {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+}
+
+.ha-assets-ico--gold { background: #fef3c7; color: #b45309; }
+.ha-assets-ico--mint { background: var(--cr-mint); color: #fff; }
+.ha-assets-ico--warm { background: #ffe4e6; color: #e11d48; }
+
+.ha-assets b {
+  display: block;
+  font-size: 13px;
+  font-weight: 900;
+  color: var(--cr-ink);
+}
+
+.ha-assets p {
+  margin: 2px 0 0;
+  font-size: 11.5px;
+  line-height: 1.65;
+  color: var(--cr-ink-2);
+}
+
+/* 这一条现在是个 <button>（打开金币规则弹层），所以要显式清掉按钮默认的
+   background / border / padding —— 只留一条虚线分隔。 */
+.ha-assets-link {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  margin-top: 6px;
+  padding: 10px 0 0;
+  border: 0;
+  border-top: 1px dashed var(--cr-line);
+  background: transparent;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--cr-accent);
+  text-align: left;
+  cursor: pointer;
+}
+
+.ha-assets-link:hover {
+  color: color-mix(in srgb, var(--cr-accent) 78%, #000);
 }
 
 /* ── 顶栏入口：邀请码 ────────────────────────────────────────────────────
@@ -393,6 +494,13 @@
     margin-left: 0;
     justify-content: flex-start;
     flex-wrap: nowrap;
+  }
+
+  /* 手机上胶囊靠左排，弹层再右对齐就会整块跑到屏幕外 —— 改成左对齐，
+     宽度已经被 min() 收到视口内，所以左边贴住胶囊就不会溢出。 */
+  .ha-assets {
+    right: auto;
+    left: 0;
   }
   .ha-topbar-text {
     max-width: 52vw;
@@ -586,7 +694,7 @@
   }
 
   .ha-card-starter { order: 0; }
-  .ha-duo { order: 1; }
+  .ha-today-row { order: 1; }
   .ha-entries-wrap { order: 2; }
   .ha-side-recent { order: 3; }
   .ha-card-stats { order: 4; }
@@ -654,122 +762,133 @@
   height: 13px;
 }
 
-/* ── 并排两块（今日打卡 / 每日任务）────────────────────────────────────── */
+/* ── 今日训练：进度 + 签到 + 继续训练 合成一张卡（2026-11 合并）─────────────
+   原来 Hero（今日 N/M 句 + 继续训练）和「今日打卡」卡各占一块，说的却是同一
+   件事 —— 今天练了多少句。现在合并：上半进度与 CTA，下沿一条白色分隔线放签到，
+   右边并排每日任务。 */
 
-.ha-duo {
+.ha-today-row {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 14px;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: clamp(14px, 1.2vw, 20px);
+  margin-bottom: clamp(14px, 1.2vw, 20px);
+  align-items: stretch;
 }
 
-.ha-duo-full {
-  grid-column: 1 / -1;
-}
-
-/* 并排两张卡等高（grid 默认 stretch）。打卡卡去掉进度条后内容变少，
-   让中间块吃掉剩余高度、按钮钉在底部，卡片内部就不会留一块空。 */
-.ha-duo > .ha-card {
+/* 两张卡同排等高，卡片内部自己吃掉余量 */
+.ha-today-row > .ha-card {
   display: flex;
   flex-direction: column;
 }
 
-.ha-ci-card .ha-ci {
-  flex: 1 1 auto;
-  align-items: center;
+.ha-today-row .ha-hero {
+  margin-bottom: 0;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
 }
 
-.ha-ci-card .ha-ci-btn {
-  margin-top: auto;
-}
-
-@container hac (max-width: 700px) {
-  .ha-duo {
-    grid-template-columns: 1fr;
-  }
-}
-
-/* 今日打卡 */
-.ha-ci {
+.ha-hero-top {
   display: flex;
-  align-items: center;
-  gap: 14px;
   flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 22px;
 }
 
-.ha-ci-left {
+.ha-hero-top .ha-hero-main {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+/* 签到条：贴在 Hero 下沿，和上面的进度用一条淡白线分层 */
+.ha-hero-checkin {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
-  gap: 10px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.22);
 }
 
-.ha-ci-flame {
-  width: 44px;
-  height: 44px;
-  border-radius: 14px;
-  display: grid;
+.ha-hero-streak {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.ha-hero-flame {
+  display: inline-grid;
   place-items: center;
-  background: var(--cr-bg-2);
-  border: var(--cr-border);
-  color: var(--cr-accent);
+  width: 26px;
+  height: 26px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.22);
 }
 
-.ha-ci-label {
-  margin: 0;
+.ha-hero-streak-txt b {
+  font-size: 17px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+
+.ha-hero-rules {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 5px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.82);
   font-size: 11.5px;
   font-weight: 700;
-  color: var(--cr-ink-2);
+  cursor: pointer;
 }
 
-.ha-ci-numrow {
-  display: flex;
-  align-items: baseline;
-  gap: 3px;
+.ha-hero-rules:hover {
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
 }
 
-.ha-ci-num {
-  font-size: 32px;
-  line-height: 1;
-  font-weight: 900;
-  color: var(--cr-accent);
-}
-
-.ha-ci-unit {
-  font-size: 12px;
-  font-weight: 800;
-  color: var(--cr-ink-2);
-}
-
-/* 今日 N/M 句与进度条只在 Hero 出现一次（2026-11 去重），
-   打卡卡里原来的 .ha-ci-mid / .ha-track 一组样式随 DOM 一起删掉了。 */
-
-.ha-ci-btn {
+.ha-hero-checkin-btn {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 9px 16px;
-  border-radius: 99px;
-  border: var(--cr-border);
-  background: var(--cr-accent);
-  color: var(--cr-accent-ink);
+  padding: 8px 14px;
+  border: none;
+  border-radius: 11px;
+  background: #fff;
+  color: var(--cr-accent);
   font-size: 12.5px;
   font-weight: 900;
   cursor: pointer;
-  box-shadow: var(--cr-btn-3d);
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.14);
   transition: transform 0.12s ease, box-shadow 0.12s ease;
 }
 
-.ha-ci-btn:active {
+.ha-hero-checkin-btn:active {
   transform: translateY(2px);
   box-shadow: none;
 }
 
-.ha-ci-btn.is-done,
-.ha-ci-btn:disabled {
-  background: var(--cr-bg-2);
-  border-color: var(--cr-line);
-  color: var(--cr-ink-2);
+.ha-hero-checkin-btn.is-done,
+.ha-hero-checkin-btn:disabled {
+  background: rgba(255, 255, 255, 0.3);
+  color: #fff;
   box-shadow: none;
   cursor: default;
+}
+
+@container hac (max-width: 900px) {
+  .ha-today-row {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* 每日任务清单 */

@@ -22,7 +22,7 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { animate, stagger } from "animejs"
 import {
-  CalendarDays, Check, ChevronRight, Flame, Gift, HelpCircle, Loader2, Plus,
+  CalendarDays, Check, ChevronRight, Coins, Flame, Gem, Gift, HelpCircle, Loader2, Plus,
 } from "lucide-react"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
@@ -37,9 +37,11 @@ import { MembershipInfoModal } from "@/components/home/MembershipInfoModal"
 import { UserMenu } from "@/components/home/UserMenu"
 import { PracticeTrendChart } from "@/components/home/PracticeTrendChart"
 import { InviteCenterModal } from "@/components/home/InviteCenterModal"
+import { CoinRulesModal } from "@/components/home/CoinRulesModal"
 import { NAV_GROUPS } from "@/components/home/nav-groups"
 import { toShanghaiDateStr } from "@/lib/practice-stats"
-import { CHECK_IN_GOAL_DEFAULT } from "@/lib/coins"
+import { CHECK_IN_GOAL_DEFAULT, COINS_PER_MEMBER_DAY, MAX_MEMBER_DAYS_PER_MONTH } from "@/lib/coins"
+import { AI_OVERAGE_DIAMOND_COST, MEMBER_DAILY_DIAMONDS } from "@/lib/membership-benefits"
 import { BRAND } from "@/lib/brand"
 import {
   MistakeStatsA, StudyCalendarA, WeChatLoginBannerA,
@@ -87,8 +89,30 @@ export function HomeClientA() {
    * 海报与邀请记录都在弹窗内部，不再单独开一份状态（2026-11 去重）。
    */
   const [inviteOpen, setInviteOpen] = useState(false)
+  /** 顶栏「金币 / 钻石 / 连续天数」详情弹层（点击任意一枚打开） */
+  const [assetsOpen, setAssetsOpen] = useState(false)
+  const [coinRulesOpen, setCoinRulesOpen] = useState(false)
+  const assetsRef = useRef<HTMLDivElement>(null)
   /** 今日 AI 口语评测次数（真实计数，来自 pronunciation_scores）——每日任务第 2 项用 */
   const [pronunciationToday, setPronunciationToday] = useState(0)
+
+  useEffect(() => {
+    if (!assetsOpen) return
+    const onDown = (e: MouseEvent | TouchEvent) => {
+      if (!assetsRef.current?.contains(e.target as Node)) setAssetsOpen(false)
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setAssetsOpen(false)
+    }
+    document.addEventListener("mousedown", onDown)
+    document.addEventListener("touchstart", onDown)
+    document.addEventListener("keydown", onKey)
+    return () => {
+      document.removeEventListener("mousedown", onDown)
+      document.removeEventListener("touchstart", onDown)
+      document.removeEventListener("keydown", onKey)
+    }
+  }, [assetsOpen])
 
   const checkInBtnRef = useRef<HTMLButtonElement>(null)
   const streakRef = useRef<HTMLSpanElement>(null)
@@ -264,10 +288,11 @@ export function HomeClientA() {
       num: checkedIn ? "已打卡" : "待打卡",
     },
     {
-      // 「跟读 N 句」原来放这里，与 Hero 的今日 N/M 句完全同义（2026-11 去重）。
-      // 换成 AI 口语评测次数：它原来只出现在已删除的会员条里，删卡后没入口了。
+      // 计数来自 pronunciation_scores 的今日行数（跟读评测每次写一条）。
+      // 文案用「跟读 1 句练发音」而不是「AI 口语评测」：练习页里这个模式的
+      // 名字叫「开口神器」，叫「评测」对不上号，用户不知道去哪儿做。
       done: pronunciationToday >= 1,
-      txt: "做 1 次 AI 口语评测",
+      txt: "跟读 1 句练发音",
       num: pronunciationToday > 0 ? `已完成 ${pronunciationToday} 次` : "待完成",
     },
     {
@@ -323,12 +348,87 @@ export function HomeClientA() {
               onOpenFeedback={() => setFeedbackOpen(true)}
               onOpenInstall={() => setInstallOpen(true)}
             />
-            <div className="ha-chips">
-              <span className="ha-chip ha-chip--warm">
+            <div className="ha-chips" ref={assetsRef}>
+              <button
+                type="button"
+                className="ha-chip ha-chip--warm"
+                onClick={() => setAssetsOpen((v) => !v)}
+                aria-expanded={assetsOpen}
+                title="连续打卡天数 · 点击查看金币与钻石"
+              >
                 <Flame className="h-3.5 w-3.5" />
                 {streak} 天
-              </span>
-              <span className="ha-chip ha-chip--mint">💎 {me?.diamonds ?? 0}</span>
+              </button>
+              <button
+                type="button"
+                className="ha-chip ha-chip--gold"
+                onClick={() => setAssetsOpen((v) => !v)}
+                aria-expanded={assetsOpen}
+                title="金币 · 点击查看用途与兑换"
+              >
+                <Coins className="h-3.5 w-3.5" />
+                {me?.coins ?? 0}
+              </button>
+              <button
+                type="button"
+                className="ha-chip ha-chip--mint"
+                onClick={() => setAssetsOpen((v) => !v)}
+                aria-expanded={assetsOpen}
+                title="钻石 · 点击查看用途"
+              >
+                <Gem className="h-3.5 w-3.5" />
+                {me?.diamonds ?? 0}
+              </button>
+
+              {assetsOpen && (
+                <div className="ha-assets" role="dialog" aria-label="我的资产">
+                  <div className="ha-assets-row">
+                    <span className="ha-assets-ico ha-assets-ico--gold">
+                      <Coins className="h-4 w-4" />
+                    </span>
+                    <div>
+                      <b>金币 {me?.coins ?? 0}</b>
+                      <p>
+                        练习、打卡、完成任务获得，不用花钱买。
+                        规则上 {COINS_PER_MEMBER_DAY} 金币 = 1 天会员（每人每月最多{" "}
+                        {MAX_MEMBER_DAYS_PER_MONTH} 天），兑换入口尚未开放。
+                      </p>
+                    </div>
+                  </div>
+                  <div className="ha-assets-row">
+                    <span className="ha-assets-ico ha-assets-ico--mint">
+                      <Gem className="h-4 w-4" />
+                    </span>
+                    <div>
+                      <b>钻石 {me?.diamonds ?? 0}</b>
+                      <p>
+                        AI 口语评测、AI 助手超出每日额度后使用，每次 {AI_OVERAGE_DIAMOND_COST} 颗；
+                        会员每天赠送 {MEMBER_DAILY_DIAMONDS} 颗。
+                      </p>
+                    </div>
+                  </div>
+                  <div className="ha-assets-row">
+                    <span className="ha-assets-ico ha-assets-ico--warm">
+                      <Flame className="h-4 w-4" />
+                    </span>
+                    <div>
+                      <b>连续打卡 {streak} 天</b>
+                      <p>每天练满 {checkInGoal} 句即可签到，断签后从 1 重新计算。</p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="ha-assets-link"
+                    onClick={() => {
+                      setAssetsOpen(false)
+                      setCoinRulesOpen(true)
+                    }}
+                  >
+                    怎么看金币怎么赚（金币规则）
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
             </div>
             <div className="ha-topbar-actions">
               <button
@@ -344,25 +444,94 @@ export function HomeClientA() {
             </div>
           </div>
 
-          {/* ── Hero：开始今日训练（今日进度全页只在这里出现一次）── */}
-          <div className="ha-hero anim-card">
-            <div className="ha-hero-main">
-              <span className="ha-hero-badge">🎯 今日 {todaySentences}/{checkInGoal} 句</span>
-              <h2>{lastStudied ? "继续今日训练" : "开始今日训练"}</h2>
-              <p>
-                {lastStudied
-                  ? `${lastStudied.courseTitle} · ${lastStudied.lessonTitle}`
-                  : "还没有练习记录，先挑一门合适的课程"}
-                {lastStudied && remainSentences > 0 ? ` · 还差 ${remainSentences} 句通关` : ""}
-              </p>
-              <div className="ha-hero-track">
-                <div className="ha-hero-fill" style={{ width: `${todayPercent}%` }} />
+          {/*
+            今日训练：原来 Hero（今日 N/M 句 + 继续训练）和「今日打卡」卡是两块，
+            但说的都是「今天练了多少句」—— 合成一张卡：上面是进度与继续训练，
+            下沿一条分隔线放签到。每日任务紧挨着并排。
+          */}
+          <div className="ha-today-row">
+            <div className="ha-hero anim-card">
+              <div className="ha-hero-top">
+                <div className="ha-hero-main">
+                  <span className="ha-hero-badge">🎯 今日 {todaySentences}/{checkInGoal} 句</span>
+                  <h2>{lastStudied ? "继续今日训练" : "开始今日训练"}</h2>
+                  <p>
+                    {lastStudied
+                      ? `${lastStudied.courseTitle} · ${lastStudied.lessonTitle}`
+                      : "还没有练习记录，先挑一门合适的课程"}
+                    {lastStudied && remainSentences > 0 ? ` · 还差 ${remainSentences} 句通关` : ""}
+                  </p>
+                  <div className="ha-hero-track">
+                    <div className="ha-hero-fill" style={{ width: `${todayPercent}%` }} />
+                  </div>
+                </div>
+                <Link href={heroHref} className="ha-hero-cta">
+                  {lastStudied ? "继续训练" : "去挑课程"}
+                  <ChevronRight className="h-4 w-4" />
+                </Link>
+              </div>
+
+              <div className="ha-hero-checkin">
+                <div className="ha-hero-streak">
+                  <span className="ha-hero-flame"><Flame className="h-4 w-4" /></span>
+                  <span className="ha-hero-streak-txt">
+                    连续 <b ref={streakRef}>{streak}</b> 天
+                  </span>
+                  <button
+                    type="button"
+                    className="ha-hero-rules"
+                    onClick={() => setCheckInRulesOpen(true)}
+                  >
+                    <HelpCircle className="h-3.5 w-3.5" />
+                    签到规则
+                  </button>
+                </div>
+
+                <button
+                  ref={checkInBtnRef}
+                  onClick={handleCheckIn}
+                  disabled={checkedIn || checkingIn}
+                  aria-label={
+                    checkedIn ? "已签到" :
+                    remainSentences > 0 ? `还需练 ${remainSentences} 句` :
+                    "签到打卡"
+                  }
+                  className={cn("ha-hero-checkin-btn", checkedIn && "is-done")}
+                >
+                  {checkingIn ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : checkedIn ? (
+                    <Check className="h-4 w-4" />
+                  ) : (
+                    <CalendarDays className="h-4 w-4" />
+                  )}
+                  {checkedIn
+                    ? "已签到"
+                    : remainSentences > 0
+                      ? `还差 ${remainSentences} 句可签到`
+                      : "签到 +1"}
+                </button>
               </div>
             </div>
-            <Link href={heroHref} className="ha-hero-cta">
-              {lastStudied ? "继续训练" : "去挑课程"}
-              <ChevronRight className="h-4 w-4" />
-            </Link>
+
+            {/* ── 每日任务（与今日训练同排）── */}
+            <div className="ha-card anim-card ha-tasks-card">
+              <div className="ha-title">
+                <h2>● 每日任务</h2>
+                <span className="ha-mini-btn" style={{ cursor: "default" }}>
+                  {dailyTasks.filter((t) => t.done).length}/{dailyTasks.length}
+                </span>
+              </div>
+              <div>
+                {dailyTasks.map((t) => (
+                  <div key={t.txt} className={cn("ha-task", t.done && "is-done")}>
+                    <span className="ha-task-dot">{t.done ? "✓" : ""}</span>
+                    <span className="ha-task-txt">{t.txt}</span>
+                    <span className="ha-task-num">{t.num}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
           </div>
 
           {/*
@@ -385,78 +554,6 @@ export function HomeClientA() {
                   <StarterCard />
                 </div>
               )}
-
-              {/* ── 并排：今日打卡 / 每日任务 ── */}
-              <div className="ha-duo">
-                <div className="ha-card anim-card ha-ci-card">
-                  <div className="ha-title">
-                    <h2>● 今日打卡</h2>
-                    <button type="button" className="ha-mini-btn" onClick={() => setCheckInRulesOpen(true)}>
-                      <HelpCircle className="ha-mini-ico" />
-                      签到规则
-                    </button>
-                  </div>
-
-                  <div className="ha-ci">
-                    <div className="ha-ci-left">
-                      <div className="ha-ci-flame"><Flame className="h-6 w-6" /></div>
-                      <div>
-                        <p className="ha-ci-label">连续打卡</p>
-                        <div className="ha-ci-numrow">
-                          <span ref={streakRef} className="ha-ci-num">{streak}</span>
-                          <span className="ha-ci-unit">天</span>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* 今日 N/M 句的进度只在 Hero 出现（2026-11 去重），
-                      这里只在按钮上说明「还差几句才能签」。 */}
-                  <button
-                    ref={checkInBtnRef}
-                    onClick={handleCheckIn}
-                    disabled={checkedIn || checkingIn}
-                    aria-label={
-                      checkedIn ? "已签到" :
-                      remainSentences > 0 ? `还需练 ${remainSentences} 句` :
-                      "签到打卡"
-                    }
-                    className={cn("ha-ci-btn", checkedIn && "is-done")}
-                    style={{ width: "100%" }}
-                  >
-                    {checkingIn ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : checkedIn ? (
-                      <Check className="h-4 w-4" />
-                    ) : (
-                      <CalendarDays className="h-4 w-4" />
-                    )}
-                    {checkedIn
-                      ? "已签到"
-                      : remainSentences > 0
-                        ? `还差 ${remainSentences} 句可签到`
-                        : "签到 +1"}
-                  </button>
-                </div>
-
-                <div className="ha-card anim-card">
-                  <div className="ha-title">
-                    <h2>● 每日任务</h2>
-                    <span className="ha-mini-btn" style={{ cursor: "default" }}>
-                      {dailyTasks.filter((t) => t.done).length}/{dailyTasks.length}
-                    </span>
-                  </div>
-                  <div>
-                    {dailyTasks.map((t) => (
-                      <div key={t.txt} className={cn("ha-task", t.done && "is-done")}>
-                        <span className="ha-task-dot">{t.done ? "✓" : ""}</span>
-                        <span className="ha-task-txt">{t.txt}</span>
-                        <span className="ha-task-num">{t.num}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
 
               {/* ── 八宫格入口（仅手机 —— PC 有侧边栏，不重复）── */}
               <div className="ha-entries-wrap anim-card">
@@ -529,7 +626,7 @@ export function HomeClientA() {
                     <h2>● 练习趋势</h2>
                   </div>
                   <div className="ha-trend">
-                    <PracticeTrendChart data={stats?.weekly ?? []} height={300} />
+                    <PracticeTrendChart data={stats?.weekly ?? []} height={220} />
                   </div>
                 </div>
                 {/* .hac-mistake 自带卡面，外层只留动画钩子 */}
@@ -590,8 +687,6 @@ export function HomeClientA() {
 
         </div>
 
-      </div>
-
       <CheckInRulesModal
         open={checkInRulesOpen}
         onClose={() => setCheckInRulesOpen(false)}
@@ -608,12 +703,14 @@ export function HomeClientA() {
       <FeedbackModal open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
       <AddToDesktopModal open={installOpen} onClose={() => setInstallOpen(false)} />
       <MembershipInfoModal open={memberInfoOpen} onClose={() => setMemberInfoOpen(false)} />
+      <CoinRulesModal open={coinRulesOpen} onClose={() => setCoinRulesOpen(false)} />
       <InviteCenterModal
         open={inviteOpen}
         onClose={() => setInviteOpen(false)}
         avatar={me?.avatar ?? null}
         name={me?.name ?? null}
       />
+      </div>
     </div>
   )
 }

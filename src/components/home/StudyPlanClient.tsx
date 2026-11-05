@@ -20,6 +20,7 @@ import {
   Check,
   ChevronRight,
   Eraser,
+  Flame,
   GraduationCap,
   Loader2,
   RefreshCw,
@@ -293,7 +294,10 @@ function CoursePicker({ onCreated }: { onCreated: () => void }) {
                 >
                   <span className="min-w-0">
                     <span className="block truncate text-sm font-medium text-foreground">{c.title}</span>
-                    <span className="text-xs text-muted-foreground">{c.learnerCount} 人在学</span>
+                    <span className="flex items-center gap-1 text-xs text-muted-foreground" title="热度">
+                      <Flame className="h-3 w-3 text-[#f97316]" aria-hidden="true" />
+                      {c.learnerCount}
+                    </span>
                   </span>
                   {creating === c.id ? (
                     <Loader2 className="h-4 w-4 shrink-0 animate-spin text-muted-foreground" />

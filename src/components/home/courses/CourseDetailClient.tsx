@@ -13,6 +13,7 @@ import {
   Clock,
   Crown,
   FileText,
+  Flame,
   History,
   Info,
   ListOrdered,
@@ -21,7 +22,6 @@ import {
   Quote,
   Sparkles,
   Trash2,
-  Users,
   XCircle,
 } from "lucide-react"
 import { getCategoryLabel, resolveCourseCover } from "@/lib/course-cover"
@@ -425,11 +425,11 @@ export function CourseDetailClient({
               </h2>
               <div className="course-meta-line">
                 {/* 难度标签刻意不渲染：库里没有真实的难度数据（见文件头差异 2） */}
-                <span className="enroll-count">
+                <span className="enroll-count" title="热度">
                   <Icon>
-                    <Users size={14} />
+                    <Flame size={14} className="text-[#f97316]" />
                   </Icon>
-                  {course.learnerCount ?? 0} 人在学
+                  {course.learnerCount ?? 0}
                 </span>
               </div>
               <div className="rate">

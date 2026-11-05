@@ -12,6 +12,7 @@ import {
   ChevronsRight,
   CircleX,
   FileText,
+  Flame,
   GraduationCap,
   History,
   // 别名避开 jsx-a11y/alt-text：lucide 的 <Image> 组件名会被当成图片元素
@@ -20,7 +21,6 @@ import {
   ListVideo,
   RefreshCw,
   Search,
-  Users,
   X,
   type LucideIcon,
 } from "lucide-react"
@@ -514,9 +514,9 @@ export function TextbookSyncClient() {
                     </h6>
                     <div className="card-meta-row">
                       <div className="meta-left">
-                        <span className="meta-item">
-                          <Icon as={Users} size={13} />
-                          {course.learnerCount}人加入
+                        <span className="meta-item" title="热度">
+                          <Icon as={Flame} size={13} className="!text-[#f97316]" />
+                          {course.learnerCount}
                         </span>
                         {(course.lessonCount ?? 0) > 0 && (
                           <>

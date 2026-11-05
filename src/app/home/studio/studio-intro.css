@@ -1,0 +1,338 @@
+/* ════════════════════════════════════════════════════════════════════════════
+ * 课程孵化间 · 介绍页（/home/studio）
+ *
+ * 作用域：.si-page（src/app/home/studio/page.tsx）。
+ * 颜色一律取 globals.css 的主题令牌（--card / --border / --foreground /
+ * --muted-foreground / --primary）—— 深色主题在 site-theme-dark.css 里换的就是
+ * 这几个变量，所以这一页不用再写一套 dark 规则。
+ *
+ * 工作台自己的样式在 studio.css，两者互不覆盖：这里全部 .si-* 前缀。
+ * ════════════════════════════════════════════════════════════════════════════ */
+
+.si-page {
+  width: 100%;
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 28px 4px 64px;
+  color: var(--foreground);
+}
+
+/* ── Hero ─────────────────────────────────────────────────────────────────── */
+
+.si-hero {
+  position: relative;
+  overflow: hidden;
+  padding: 34px 34px 30px;
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  background:
+    radial-gradient(120% 140% at 100% 0%, rgba(37, 99, 235, 0.1), transparent 58%),
+    radial-gradient(90% 120% at 0% 100%, rgba(124, 58, 237, 0.08), transparent 60%),
+    var(--card);
+}
+
+.si-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border-radius: 99px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--primary) 8%, transparent);
+  color: var(--primary);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.si-h1 {
+  margin: 16px 0 0;
+  font-size: clamp(26px, 3.2vw, 38px);
+  line-height: 1.24;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.si-mark {
+  color: var(--primary);
+}
+
+.si-lead {
+  max-width: 660px;
+  margin: 12px 0 0;
+  font-size: 14px;
+  line-height: 1.85;
+  color: var(--muted-foreground);
+}
+
+.si-cta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 22px;
+}
+
+.si-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 11px 20px;
+  border-radius: 12px;
+  font-size: 13.5px;
+  font-weight: 800;
+  text-decoration: none;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, background 0.16s ease;
+}
+
+.si-btn--primary {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  box-shadow: 0 8px 20px -10px color-mix(in srgb, var(--primary) 70%, transparent);
+}
+
+.si-btn--primary:hover {
+  background: color-mix(in srgb, var(--primary) 88%, #000);
+}
+
+.si-btn--primary:active {
+  transform: translateY(2px);
+  box-shadow: none;
+}
+
+.si-btn--ghost {
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--foreground);
+}
+
+.si-btn--ghost:hover {
+  background: var(--muted);
+}
+
+.si-hero-note {
+  margin: 14px 0 0;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+
+/* ── 通用段落标题 ─────────────────────────────────────────────────────────── */
+
+.si-section {
+  margin-top: 34px;
+}
+
+.si-section-head {
+  margin-bottom: 16px;
+}
+
+.si-h2 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 900;
+  letter-spacing: -0.01em;
+}
+
+.si-sub {
+  margin: 6px 0 0;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--muted-foreground);
+}
+
+/* ── 四步流程 ─────────────────────────────────────────────────────────────── */
+
+.si-steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.si-step {
+  position: relative;
+  padding: 16px 16px 18px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--card);
+}
+
+.si-step-n {
+  position: absolute;
+  top: 14px;
+  right: 16px;
+  font-size: 12px;
+  font-weight: 900;
+  color: color-mix(in srgb, var(--primary) 55%, transparent);
+  letter-spacing: 0.04em;
+}
+
+.si-step-ico {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--primary) 10%, transparent);
+  color: var(--primary);
+}
+
+.si-step b {
+  display: block;
+  margin-top: 11px;
+  font-size: 14px;
+  font-weight: 900;
+}
+
+.si-step p {
+  margin: 5px 0 0;
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--muted-foreground);
+}
+
+/* ── 能孵化什么 ───────────────────────────────────────────────────────────── */
+
+.si-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.si-card {
+  display: flex;
+  flex-direction: column;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--card);
+}
+
+.si-card-ico {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  background: var(--muted);
+  color: var(--primary);
+}
+
+.si-card b {
+  margin-top: 12px;
+  font-size: 14px;
+  font-weight: 900;
+}
+
+.si-card p {
+  margin: 5px 0 0;
+  font-size: 12.5px;
+  line-height: 1.75;
+  color: var(--muted-foreground);
+}
+
+/* ── 为什么值得 ───────────────────────────────────────────────────────────── */
+
+.si-reasons {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.si-reasons li {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 13px 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--card);
+  font-size: 13px;
+  line-height: 1.75;
+  color: var(--foreground);
+}
+
+.si-reasons svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--primary);
+}
+
+/* ── 权限条 ───────────────────────────────────────────────────────────────── */
+
+.si-gate {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-top: 30px;
+  padding: 18px 20px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--primary) 5%, var(--card));
+}
+
+.si-gate b {
+  font-size: 14px;
+  font-weight: 900;
+}
+
+.si-gate p {
+  margin: 5px 0 0;
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--muted-foreground);
+}
+
+/* ── 底部 CTA ─────────────────────────────────────────────────────────────── */
+
+.si-foot {
+  margin-top: 34px;
+  padding: 30px 24px;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: var(--card);
+  text-align: center;
+}
+
+.si-foot .si-sub {
+  margin-bottom: 18px;
+}
+
+/* ── 窄屏 ─────────────────────────────────────────────────────────────────── */
+
+@media (max-width: 900px) {
+  .si-steps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .si-page {
+    padding: 18px 0 48px;
+  }
+
+  .si-hero {
+    padding: 24px 20px 22px;
+    border-radius: 18px;
+  }
+
+  .si-steps,
+  .si-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .si-cta-row .si-btn {
+    flex: 1 1 100%;
+  }
+
+  .si-foot {
+    padding: 24px 18px;
+  }
+}

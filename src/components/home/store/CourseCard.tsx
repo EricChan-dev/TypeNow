@@ -3,7 +3,7 @@
 import { useCallback, useState } from "react"
 import Link from "next/link"
 import Image from "next/image"
-import { Users, ListVideo, ImageIcon } from "lucide-react"
+import { Flame, ListVideo, ImageIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import type { Course } from "@/types/course"
 import {
@@ -294,9 +294,9 @@ export function CourseCard({
           </>
         ) : (
           <div className="market-card-footer">
-            <span className="count">
-              <Users size={12} />
-              {formatLearnerCount(course.learnerCount)}人加入
+            <span className="count" title="热度">
+              <Flame size={12} className="text-[#f97316]" />
+              {formatLearnerCount(course.learnerCount)}
               {(course.lessonCount ?? 0) > 0 && (
                 <>
                   <span className="mx-0.5">·</span>
