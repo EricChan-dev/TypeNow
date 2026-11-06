@@ -118,3 +118,9 @@ systemctl restart nginx      # 组成员变更必须重启 worker 才生效
 
 验证：`sudo -u nginx test -r /home/admin/TypeNow/.next/static/chunks/<任意文件>` 应为可读，
 再 `curl -sk --resolve miaoxueshe.cn:443:127.0.0.1 https://miaoxueshe.cn/_next/static/chunks/<文件>` 应为 200。
+
+**坑三：rsync 排除规则没锚定根目录，把 `public/brand/` 一起排掉了。**
+发布脚本里原本写 `--exclude='brand'`（想排除仓库根的 108M `brand/` 素材），
+但 rsync 的模式不带前导斜杠会在**任意层级**匹配，于是 `public/brand/icon.png`、`icon-180.png`
+也被排除，浏览器控制台报 `GET /brand/icon.png 404`。
+修法是所有根目录级排除都加前导斜杠：`--exclude='/brand'`、`--exclude='/docs'`、`--exclude='/marketing-*'`、`--exclude='/.tmp-*'`。

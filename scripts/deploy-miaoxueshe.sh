@@ -38,8 +38,8 @@ say "同步源码到 $HOST:$APP_DIR"
 rsync -az --delete-after \
   --exclude='.git' --exclude='node_modules' --exclude='.next' \
   --exclude='.next-staging' --exclude='.next-*' \
-  --exclude='docs' --exclude='marketing-*' --exclude='.tmp-*' \
-  --exclude='brand' --exclude='.covers-build' --exclude='db-backup' \
+  --exclude='/docs' --exclude='/marketing-*' --exclude='/.tmp-*' \
+  --exclude='/brand' --exclude='.covers-build' --exclude='db-backup' \
   --exclude='.codegraph' --exclude='public/media' \
   --exclude='.env.local' --exclude='.env.*.local' --exclude='.env.production' \
   -e "ssh -o StrictHostKeyChecking=no" \
@@ -68,16 +68,25 @@ REMOTE
 
 say "线上冒烟检查"
 host=$(printf '%s' "$SITE" | sed -E 's#https?://([^/]+).*#\1#')
-ip="${TYPENOW_DEPLOY_IP:-${HOST##*@}}"
-code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "$SITE/" 2>/dev/null) || true
-code=${code:-000}
-if [ "$code" = "000" ]; then
-  # 刚加的 DNS 记录常被本机 resolver 负缓存，这里用 --resolve 直连实例复测
-  echo "  本机解析 $host 失败，改用 --resolve $ip 复测"
-  code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 --resolve "$host:443:$ip" "$SITE/" 2>/dev/null) || true
-  code=${code:-000}
+
+# 1) 服务器侧自检（权威判定）：验证 nginx vhost + 应用进程真的在对外服务
+remote_code=$(ssh -o StrictHostKeyChecking=no "$HOST" \
+  "curl -sk -o /dev/null -w '%{http_code}' --max-time 10 --resolve $host:443:127.0.0.1 $SITE/" 2>/dev/null) || true
+remote_code=${remote_code:-000}
+echo "  服务器本机 $SITE/ -> $remote_code"
+[ "$remote_code" = "200" ] || {
+  echo "服务器本机访问未返回 200：检查 nginx -t、静态资源权限、pm2 logs typenow" >&2
+  exit 1
+}
+
+# 2) 本机公网侧检查（尽力而为）：本机 DNS 负缓存、公司网络策略都可能让这里假失败，
+#    所以只报告，不作为发布失败依据。
+public_code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "$SITE/" 2>/dev/null) || true
+public_code=${public_code:-000}
+if [ "$public_code" = "200" ]; then
+  echo "  本机公网 $SITE/ -> 200"
+else
+  echo "  本机公网 $SITE/ -> ${public_code}（本机网络不通不代表线上故障，已由服务器侧判定）"
 fi
-echo "  $SITE/ -> $code"
-[ "$code" = "200" ] || { echo "站点未返回 200，请检查 pm2 logs typenow" >&2; exit 1; }
 
 say "发布完成（回滚：服务器上 mv .next .next-bad && mv .next-prev .next && pm2 restart typenow）"
