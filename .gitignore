@@ -190,3 +190,9 @@ tmp-*.mjs
 
 # 个人材料（补贴申报表等）：不属于代码仓，锁文件也不该进库
 /deliverables/
+
+# 本地临时产物（预览图、海报、dev 日志等）
+.tmp-*
+
+# 营销动效工程（1G+ 素材与 node_modules，本地保留）
+/marketing-motion/
