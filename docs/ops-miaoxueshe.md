@@ -246,3 +246,66 @@ systemctl restart nginx      # 组成员变更必须重启 worker 才生效
 
 **遗留**：新主体没有通知类/金额类模板，`ALIYUN_SMS_NOTIFY_TEMPLATE_CODE`、
 `ALIYUN_SMS_MONEY_TEMPLATE_CODE` 仍为空 —— 会员到期提醒等会走「未配置」分支（不报错，但不发）。要用得去新主体再申请模板。
+
+---
+
+## 12. 内容数据迁移：暂缓，正式对客后再做（2026-11-07 决定）
+
+**决策**：暂不迁移。等新站全链路跑通、正式对客之后，再把老库（`typenow`，3652MB）合并过来。
+在正式对客之前不做任何写入老数据的动作。
+
+### 12.1 为什么「晚点迁」是安全的
+
+两个前提让这件事远没有想象中危险：
+
+1. **主键是 UUID 字符串，不是自增整数**（例：`users.id = ff8707ba-4c8b-44d2-9411-7e226004efbb`，
+   `sentences.id` 同样是 UUID；只有 `analytics_events`、`client_error_reports` 用自增）。
+   所以旧行可以带着原 UUID 原样插入新库，**不存在自增撞号**，也不需要预留 id 段。
+2. **体量几乎全是只读内容，用户/交易数据极小**：
+
+| 类别 | 表（行数） | 体积 |
+| --- | --- | --- |
+| 内容/参考 | `sentences` 544,178、`sentence_timelines` 47,037、`lessons` 25,881、`tts_cache` 3,631、`courses` 1,125、`knowledge_lessons` 51、`course_ai_meta` 63、`sentence_knowledge` 16 | ≈ 3.6GB |
+| 用户/交易 | `users` **84**、`payment_orders` **19**、`subscriptions` 7、`coin_logs` 3,183、`diamond_logs` 960、`practice_records` 5,473、`practice_sessions` 139、`sessions` 92、`user_course_progress` 89、`user_acquired_courses` 74、`analytics_events` 13,553 | < 20MB |
+
+换句话说：3.4GB 是可以随时原样复制的句子库，真正需要「合并」的只有几十个用户和几千条练习记录。
+
+### 12.2 两阶段做法（对客之后执行）
+
+**A. 内容/参考表 —— 无冲突，可随时做**
+
+`sentences`、`sentence_timelines`、`lessons`、`courses`、`knowledge_lessons`、`course_ai_meta`、
+`sentence_knowledge`、`tts_cache`、`word_dictionary_cache`。
+按 UUID 幂等写入（`INSERT … ON DUPLICATE KEY UPDATE` 或先 `REPLACE`），老机只在读模式下 dump：
+
+```bash
+# 老机（root@typenow.cn）→ 新机，逐表导，避免 3.5G 一次性走网络
+mysqldump -u<u> -p<p> --single-transaction --quick --no-create-info \
+  --hex-blob typenow sentences | gzip -c | \
+  ssh admin@121.41.207.136 'gunzip | sudo mysql typenow'
+```
+
+**B. 用户/交易表 —— 分钟级，最后做（分叉点）**
+
+`users`、`payment_orders`、`subscriptions`、`coin_logs`、`diamond_logs`、`practice_records`、
+`practice_sessions`、`sessions`、`user_course_progress`、`user_acquired_courses`、`notifications`、
+`user_notices`、`check_ins`、`study_plans`、`study_plan_words`、`study_plan_answers`、`user_notes`、
+`sentence_favorites`、`wordbook_items`、`review_queue`、`pronunciation_scores`、`free_time_usage`。
+同样按 UUID upsert。**A 必须早于 B**：`practice_records.sentence_id → sentences.id`。
+
+### 12.3 必须注意的五件事
+
+1. **`site_config`（4 行）不要整表覆盖** —— 新站已经改过配置，逐条人工比对后再决定取哪边。
+2. **重复实体**：同一个课程/知识点在两边各有一份会产生重复；同一手机号在老站和新站各注册一次会是两个
+   账号（UUID 不同、不冲突但语义重复）。迁移前先按业务键（`users.phone`、`courses.slug`）比对两端清单。
+3. **`users.wechat_openid` 绑的是旧公众号 appid**（`wxd599f4523c59e4f5`）。继续用同一个公众号则无影响；
+   将来换新主体公众号，这批人需要重新授权（账号与数据本身保留）。
+4. **老站还在实时写**：迁移完成的时刻就是数据分叉点，必须在文档里记下确切时间；此后老站只读或下线。
+5. **磁盘**：新机 40G 盘当前用 11G，落 3.7G 后约 15G，够；但备份另存，不要和库放同一块盘。
+
+### 12.4 迁移前必备 / 回滚
+
+- 新库先全量备份到 `/home/admin/backup/`（`mysqldump --single-transaction` + gzip），并校验可解压。
+- 先干跑到临时库 `typenow_import`，核对 `count(*)`（`sentences` 应为 544,178）与 UUID 去重数一致、
+  `practice_records.sentence_id` 无悬空引用（`LEFT JOIN … IS NULL` 计数为 0），再对正式库执行。
+- 回滚：保留迁移前的 `typenow_bak_<日期>` 库，异常时改 `DATABASE_URL` 指回去并 `pm2 restart typenow`。
