@@ -26,8 +26,9 @@
 import { toShanghaiDateStr } from "@/lib/practice-stats"
 
 // 客服消息是纯文本，没有模板消息的 url 字段；把落地页写进正文，用户才能点。
-const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL ?? process.env.SITE_URL ?? "https://typenow.cn").replace(/\/$/, "")
+// 站点域名的唯一来源是 src/lib/site.ts，别在这里再读一遍环境变量。
 import { BRAND } from "@/lib/brand"
+import { SITE_URL } from "@/lib/site"
 
 // ─── 类型 ────────────────────────────────────────────────────────────────────
 

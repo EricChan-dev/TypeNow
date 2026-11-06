@@ -7,6 +7,7 @@ import { toast } from "sonner"
 import { BRAND } from "@/lib/brand"
 import { INVITE_REGISTER_DAYS } from "@/lib/invite-rules"
 import { INVITE_POSTER, buildInvitePosterSvg, posterFileName } from "@/lib/invite-poster"
+import { SITE_URL } from "@/lib/site"
 
 /**
  * 「邀请好友」海报弹窗。
@@ -61,7 +62,7 @@ export function SharePosterModal({
   const posterSvg = useMemo(
     () =>
       buildInvitePosterSvg({
-        link: link || "https://typenow.cn",
+        link: link || SITE_URL,
         avatarSrc: avatar,
         iconSrc: "/brand/icon.png",
         inviterName: name,
@@ -105,7 +106,7 @@ export function SharePosterModal({
         toDataUrl(background),
       ])
       const svg = buildInvitePosterSvg({
-        link: link || "https://typenow.cn",
+        link: link || SITE_URL,
         avatarSrc: avatarData,
         iconSrc: iconData,
         inviterName: name,

@@ -91,7 +91,8 @@ describe("新落地页是一套独立实现", () => {
     const page = read(V2_PAGE)
     expect(page).toContain("<AppWindow />")
     const win = read("src/components/landing-v2/AppWindow.tsx")
-    expect(win).toContain("typenow.cn/home/learn")
+    // 地址栏文案跟随 NEXT_PUBLIC_SITE_URL（src/lib/site.ts），不再写死域名
+    expect(win).toContain("{SITE_HOST}/home/learn")
     // 词块/交互已下沉到 PuzzleDemo，外壳保持服务端组件
     expect(win).toContain("<PuzzleDemo />")
     // 三块玩法小界面同样复用同一套深色语言

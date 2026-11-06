@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 import { BRAND, brandLockupWithEn } from "@/lib/brand"
+import { SITE_HOST } from "@/lib/site"
 
 export const metadata: Metadata = {
   title: `隐私政策 - ${BRAND.nameZh}`,
@@ -127,7 +128,7 @@ export default function PrivacyPage() {
           </li>
           <li><strong>撤回同意：</strong>您可以通过退出登录或停止使用服务来撤回对信息收集的同意。</li>
           <li><strong>投诉：</strong>如您认为我们处理信息的方式侵犯了您的权益，您可以向相关监管部门投诉。</li>
-          <li>如需行使上述权利，可通过应用内「设置 → 账号安全」自助注销，或通过 typenow.cn 上的联系方式与我们联系，我们将在 15 个工作日内回复。</li>
+          <li>如需行使上述权利，可通过应用内「设置 → 账号安全」自助注销，或通过 {SITE_HOST} 上的联系方式与我们联系，我们将在 15 个工作日内回复。</li>
         </ul>
 
         <h2 className="text-lg font-semibold mt-8 mb-3">6. Cookie 及同类技术</h2>
@@ -164,7 +165,7 @@ export default function PrivacyPage() {
         <h2 className="text-lg font-semibold mt-8 mb-3">9. 联系我们</h2>
         <p>如果您对本隐私政策或个人信息处理有任何疑问、意见或投诉，请通过以下方式联系我们：</p>
         <ul className="list-disc pl-5 space-y-2">
-          <li>网站：typenow.cn</li>
+          <li>网站：{SITE_HOST}</li>
           <li>我们将在收到您的请求后 15 个工作日内予以回复。</li>
         </ul>
 

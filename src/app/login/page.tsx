@@ -9,6 +9,7 @@ import { BRAND, brandLockupWithEn } from "@/lib/brand"
 import { getUser } from "@/app/actions/auth"
 import { isDevBypassSession } from "@/lib/auth/session"
 import { bindGatePath, needsPhoneBinding, safeNextPath } from "@/lib/phone-gate"
+import { ICP_BEIAN } from "@/lib/site"
 
 /**
  * 登录页。
@@ -160,9 +161,11 @@ export default async function LoginPage({
 
       <div className="loginBottom">
         © 2026 <span className="font-brand">{brandLockupWithEn()}</span> &nbsp;·&nbsp;
-        <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">
-          晋ICP备2026006473号
-        </a>
+        {ICP_BEIAN && (
+          <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">
+            {ICP_BEIAN}
+          </a>
+        )}
       </div>
     </div>
   )

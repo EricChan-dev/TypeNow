@@ -1,6 +1,7 @@
 import type { MetadataRoute } from "next"
 import { SCENES } from "@/types"
 import { GUIDES } from "@/lib/guide-content"
+import { SITE_URL } from "@/lib/site"
 
 /**
  * sitemap.xml（Next App Router 的约定文件，自动挂在 /sitemap.xml）。
@@ -18,12 +19,12 @@ import { GUIDES } from "@/lib/guide-content"
  */
 
 /**
- * 站点规范域名。这里刻意写死而不是读环境变量：
- * sitemap 必须始终输出**生产域名的绝对 URL**，否则在本地或预发环境渲染时会生成
- * 指向 localhost 的 <loc>，被爬虫取到就是无效条目。仓库里其它需要绝对地址的地方
- * （微信支付回调、测试夹具）也都是直接写 typenow.cn。
+ * 站点规范域名来自 src/lib/site（NEXT_PUBLIC_SITE_URL，兜底 typenow.cn）。
+ *
+ * 仍然**不读请求的 Host**：sitemap 必须始终输出生产域名的绝对 URL，否则本地或
+ * 预发渲染时会生成指向 localhost 的 <loc>，被爬虫取到就是无效条目。区别只是
+ * "生产域名"从写死变成了可配置 —— 换域名时不需要再改代码。
  */
-const SITE_URL = "https://typenow.cn"
 
 export default function sitemap(): MetadataRoute.Sitemap {
   /**

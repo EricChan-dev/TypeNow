@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next"
+import { siteUrl } from "@/lib/site"
 
 /**
  * robots.txt（Next App Router 的约定文件，自动挂在 /robots.txt）。
@@ -52,6 +53,6 @@ export default function robots(): MetadataRoute.Robots {
     // 此前这一行是刻意留空的：当时没有 sitemap.xml，指一个 404 的地址给爬虫
     // 还不如不指。现在 sitemap 已由 src/app/sitemap.ts 生成，补上它，
     // 爬虫就能直接发现全部公开页，不必靠外链慢慢爬（新站几乎没有外链，这是当前的瓶颈）。
-    sitemap: "https://typenow.cn/sitemap.xml",
+    sitemap: siteUrl("/sitemap.xml"),
   }
 }

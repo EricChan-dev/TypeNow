@@ -25,7 +25,7 @@ cd "$(dirname "$0")/.."
 say() { printf '\n\033[1;36m▸ %s\033[0m\n' "$*"; }
 
 if [ "${1:-}" != "--no-build" ]; then
-  say "本地构建（TYPENOW_DIST_DIR=$STAGING）"
+  say "本地构建（TYPENOW_DIST_DIR=${STAGING}）"
   TYPENOW_DIST_DIR="$STAGING" pnpm exec next build
 fi
 
