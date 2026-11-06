@@ -203,5 +203,46 @@ systemctl restart nginx      # 组成员变更必须重启 worker 才生效
 - `src/data/phoneme-audios.json` 里 48 个 `.m4a` 在旧桶和旧 CDN 上都 **404**
   （不是迁移丢的）。这 48 个音频要么补传，要么确认前端有 TTS 兜底。
 - 旧主体仍在为 `cdn.typenow.cn` 付 CDN 流量费，切换完成后可以停掉。
-- `src/app/api/auth/send-sms/route.ts:145` 用的仍是旧主体 AK（`ALIYUN_ACCESS_KEY_ID`），
-  短信签名资质也在旧主体，换主体时要一起改。
+- 短信已于 2026-11-07 切到新主体，见第 11.2 节（本条原记录的旧主体 AK 问题已解决）。
+
+---
+
+## 11. 新旧主体资产归属（2026-11-07 盘点）
+
+两个阿里云账号、两套主体，**新站（miaoxueshe.cn）跑在新主体上，但仍有一批资产挂在旧主体**。
+下面这张表是判断「某个功能坏了该去哪个后台查」的第一依据。
+
+### 11.1 归属表
+
+| 资源 | 主体 | 现状 | 待办 |
+| --- | --- | --- | --- |
+| ECS `i-bp14a121gsl72wr4vimj`（121.41.207.136） | 新 | 线上服务，已上 swap/MySQL/nginx/pm2 | — |
+| 域名 `miaoxueshe.cn` + alidns | 新 | A 记录指向新机，证书 2027-02-04 | **ICP 备案未做**（大陆 ECS 强制） |
+| OSS 桶 `miaoxueshe-covers` | 新 | 私有桶，32,227 对象 / 2.13GB | 对外必须走 CDN 私有回源 |
+| CDN `cdn.miaoxueshe.cn` | 新 | 账号已开通 CDN，域名未建 | 卡备案（第 10.3 节） |
+| 短信签名「北京喵学科技」+ 模板 `SMS_339370190` | 新 | **已切生产并实测发送成功** | 通知类/金额类模板尚未申请 |
+| OSS 桶 `typenow-covers` + `cdn.typenow.cn` | 旧 | 仍在外提供服务（旧站与新站都还在用） | 备案 + CDN 建好后切换，旧桶留冷备 |
+| 域名 `typenow.cn` + 其备案 | 旧 | 旧站仍在线 | 保留（已发出去的推广链接/二维码指着它） |
+| ECS 116.62.228.244（`root@typenow.cn`） | 旧 | 跑 typenow.cn 老版本 | 内容迁移完成后可下线 |
+| 微信公众号 `wxd599f4523c59e4f5` | 旧 | 微信内登录 + 模板消息 | **要在公众号后台把 `miaoxueshe.cn` 加进「网页授权域名」**，否则新站微信登录报 redirect_uri 错 |
+| 微信开放平台 `wxd663bd3d07ae0eb5` | 旧 | 扫码登录（旧站） | 新站 env 里 `WECHAT_APP_ID` 为空 = 扫码登录未启用；启用需授权回调域 |
+| 微信支付商户号 `1112221005` | 旧 | 旧站启用；新站 env 为空 | **支付未切**。换主体收款要走「商户号绑定主体变更」或新申请 |
+| 阿里云百炼 `DASHSCOPE_API_KEY` | 待确认 | 新站已配置 | 确认是哪个主体下的 key，额度/账单跟着主体走 |
+| 旧主体 RAM AK `LTAI5tAcQ9…` | 旧 | 已从新站 env 移除（只留 `_ID2` 后缀那对） | 旧站还要用就保留，否则可禁用 |
+
+### 11.2 短信切换记录（2026-11-07）
+
+旧主体：签名「喵学社 / 太原森遥网络 / 太原市尖草坪区森遥网络」，模板 `SMS_333966718`（验证码）、
+`SMS_506090103`（码上英语）、`SMS_512530543`（码上英语通知）。
+
+新主体：签名「北京喵学科技」已过审（「喵学科技」被驳回：签名必须是企业全称/简称且唯一对应）、
+模板 `SMS_339370190`「您的验证码为：${code}，请勿泄露于他人！」已过审。
+
+改动（`/home/admin/typenow.env`，原文件已备份为 `typenow.env.bak.-<时间戳>`）：
+`ALIYUN_ACCESS_KEY_ID/SECRET` → 新主体 AK，新增 `ALIYUN_SMS_SIGN_NAME=北京喵学科技`、
+`ALIYUN_SMS_TEMPLATE_CODE=SMS_339370190`。`pm2 restart typenow --update-env` 生效（服务端 env 是运行时读取，无需重新 build）。
+
+验证：`dysmsapi SendSms`（新 AK + 新签名 + 新模板）返回 `Code=OK`、`BizId=465111993955638231^0`。
+
+**遗留**：新主体没有通知类/金额类模板，`ALIYUN_SMS_NOTIFY_TEMPLATE_CODE`、
+`ALIYUN_SMS_MONEY_TEMPLATE_CODE` 仍为空 —— 会员到期提醒等会走「未配置」分支（不报错，但不发）。要用得去新主体再申请模板。
