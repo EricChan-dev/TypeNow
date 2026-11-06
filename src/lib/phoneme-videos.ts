@@ -22,10 +22,11 @@
  */
 
 import manifestRaw from "@/data/phoneme-videos.json"
+import { cdnUrl } from "./cdn"
 
 /** 视频与封面图的 CDN 前缀（OSS `typenow-covers` 桶 `phonetics/` 前缀，经 cdn.typenow.cn）。 */
 export const PHONETICS_MEDIA_BASE =
-  process.env.NEXT_PUBLIC_PHONETICS_MEDIA_BASE ?? "https://cdn.typenow.cn/phonetics"
+  process.env.NEXT_PUBLIC_PHONETICS_MEDIA_BASE ?? cdnUrl("phonetics")
 
 /** 清单文件的结构。手写在代码里，是因为 JSON 导入的推断类型会随内容漂移。 */
 export interface PhonemeVideoManifest {

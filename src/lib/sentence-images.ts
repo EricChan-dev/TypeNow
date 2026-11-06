@@ -36,7 +36,9 @@
  * `docs/waxueshe-compare/oss-upload-sentences.mjs` 传图并生成
  * `public/sentence-image-manifest.json`（清单文件随仓库部署）。
  */
-export const SENTENCE_IMAGE_BASE = "https://cdn.typenow.cn/sentences"
+import { cdnUrl } from "./cdn"
+
+export const SENTENCE_IMAGE_BASE = cdnUrl("sentences")
 
 /** 支持的扩展名，按优先级排列（同一句有多种格式时取最靠前的）。 */
 export const SENTENCE_IMAGE_EXTS = ["webp", "jpg", "png"] as const
