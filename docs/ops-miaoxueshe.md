@@ -312,3 +312,74 @@ mysqldump -u<u> -p<p> --single-transaction --quick --no-create-info \
 - 先干跑到临时库 `typenow_import`，核对 `count(*)`（`sentences` 应为 544,178）与 UUID 去重数一致、
   `practice_records.sentence_id` 无悬空引用（`LEFT JOIN … IS NULL` 计数为 0），再对正式库执行。
 - 回滚：保留迁移前的 `typenow_bak_<日期>` 库，异常时改 `DATABASE_URL` 指回去并 `pm2 restart typenow`。
+
+## 13. 企业微信「微信客服」接入（2026-11-07 写完代码，待真实账号）
+
+代码已经上线，但**生产 env 里没有 `WECOM_*`**，所以对外是 fail-closed：回调一律 503
+`wecom kf not configured`，后台「客服工作台」显示未配置。填入账号信息 + `pm2 restart` 即通。
+
+### 13.1 链路
+
+```
+用户在微信里发消息
+  → 企业微信 kf_msg_or_event 事件 POST 到 /api/wecom/kf/callback
+  → 路由验签解密后**立刻回 success**（企业微信要求 5s 内响应）
+  → next/server 的 after() 里拉 kf/sync_msg（cursor 增量）
+  → 按 msgid 去重落库 wecom_kf_messages
+  → 命中关键词就用 send_msg 自动应答（客服侧菜单 msgmenu 或文本）
+  → 后台 /admin/support 里人工接着聊（也是走 send_msg）
+```
+
+- 回调地址：`https://miaoxueshe.cn/api/wecom/kf/callback`
+- 企业微信「可信企业 IP」：`121.41.207.136`
+
+### 13.2 需要的配置（五个值，缺任一即视为未配置）
+
+| env | 来源 |
+| --- | --- |
+| `WECOM_CORP_ID` | 企业微信「我的企业 → 企业信息 → 企业ID」 |
+| `WECOM_KF_SECRET` | 「微信客服 → 客服账号 → API 接收消息」里的 Secret |
+| `WECOM_KF_TOKEN` | 同上，回调 Token（自定义随机串） |
+| `WECOM_KF_ENCODING_AES_KEY` | 同上，43 位 EncodingAESKey |
+| `WECOM_KF_OPEN_KFID` | 客服账号 id，`wk` 开头（可选；只有一个客服账号时建议填） |
+
+写入 `/home/admin/typenow.env` 后 `pm2 restart typenow --update-env`。**不需要重新 build**——
+这五个键只在服务端读，没有 `NEXT_PUBLIC_` 前缀。
+
+### 13.3 建表
+
+`db/migrations/00069_wecom_kf.sql` 已在生产库执行过（2026-11-07），两张表：
+
+- `wecom_kf_messages`：会话流水，`msgid` 唯一索引做幂等（`sync_msg` 会重复吐同一条）。
+- `wecom_kf_state`：每个客服账号的 `next_cursor`。**必须持久化**，丢了游标会从最新开始拉，
+  中间消息永久丢失。
+
+新环境手工执行：`mysql -u typenow -p typenow < db/migrations/00069_wecom_kf.sql`。
+
+### 13.4 自动应答规则（`src/lib/wecom-kf-auto-reply.ts`，纯函数、无状态）
+
+首条消息回客服菜单（5 个可点项），之后按关键词命中顺序：人工/客服/投诉 → 退款/退费 →
+价格/会员 → 登录/验证码 → 发音/评测/麦克风 → 课程 → 学习路径；都没命中回兜底话术，
+**同一用户 10 分钟内只兜底一次**（否则会变成刷屏机器人）。用户回「菜单」「在吗」「你好」随时重出菜单。
+
+改话术只动这一个文件，有 11 个用例覆盖（`src/__tests__/wecom-kf-auto-reply.test.ts`）。
+
+### 13.5 三个坑（都实际踩过）
+
+1. **`kf/*` 接口的 `access_token` 必须放 query**，放 body 会 `40001 invalid credential`。
+2. **`external_userid` ≠ `users.wechat_openid`**：微信客服给的是客服体系的外部联系人 id，
+   和公众号 openid 不是一套。要关联用户得走开放平台 unionid，眼下不做强行关联，
+   人工对话里靠用户报手机号/订单号认人。
+3. **回调必须秒回**：`sync_msg` + 发送可能超过 5 秒，所以消息处理放在 `after()`，
+   路由对任何事件都直接回 `success`（只有验签失败才 403）。
+
+### 13.6 上线后自检
+
+```bash
+# 未配置时应当是 503（不是 500，也不是 200）
+curl -s -o /dev/null -w "%{http_code}\n" \
+  "https://miaoxueshe.cn/api/wecom/kf/callback?msg_signature=x&timestamp=1&nonce=n&echostr=abc"
+# 配好后在企业微信后台点「保存」回调，应当直接通过 URL 校验
+```
+
+后台验证：用管理员账号打开 `/admin/support`，列表为空时页面会直接显示回调地址与缺失的 env 名字。

@@ -6,7 +6,7 @@ import {
   UploadOutlined, LineChartOutlined, ThunderboltOutlined, MessageOutlined,
   SafetyCertificateOutlined, CommentOutlined, PieChartOutlined, ReadOutlined,
   FundOutlined, FolderOutlined, TeamOutlined, WalletOutlined,
-  RobotOutlined, SettingOutlined, MobileOutlined,
+  RobotOutlined, SettingOutlined, MobileOutlined, CustomerServiceOutlined,
 } from "@ant-design/icons"
 
 /**
@@ -115,6 +115,12 @@ export const resources: IResourceItem[] = [
     name: "feedback",
     list: "/admin/feedback",
     meta: { label: "反馈管理", icon: <MessageOutlined />, parent: "people" },
+  },
+  {
+    // 微信客服（企业微信 kf）的会话工作台：消息由回调拉取落库，这里只做收取与回复
+    name: "wecom-kf",
+    list: "/admin/support",
+    meta: { label: "客服工作台", icon: <CustomerServiceOutlined />, parent: "people" },
   },
 
   /* ── 分组：钱 ───────────────────────────────────────────────────────── */

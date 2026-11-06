@@ -36,6 +36,12 @@ export default function PrivacyPage() {
           <li><strong>微信账号信息：</strong>当您通过微信扫码登录时，我们会获取您的微信 OpenID 和头像昵称等基本信息。</li>
           <li><strong>用户反馈：</strong>当您联系客服或提交反馈时，我们会收集您主动提供的文字、图片等内容。</li>
           <li>
+            <strong>客服沟通记录：</strong>当您通过微信「客服」入口与我们沟通时，企业微信会转来您的消息
+            （文字、图片、语音等）以及平台分配的外部联系人标识，我们会把这些沟通记录保存在自己的数据库中，
+            用于回复咨询、处理退款与后续纠纷核对。沟通记录不会用于广告投放，也不会对外公开；
+            您可以在对话框里直接要求我们删除当次沟通记录。
+          </li>
+          <li>
             <strong>AI 对话内容：</strong>当您使用「AI 私教」提问时，您的问题与 AI 的回答会被记录，
             用于回答质量评估、故障排查与滥用防护。这部分内容仅在后台由管理员为上述目的查看，
             不会公开展示或用于广告投放。
@@ -53,6 +59,7 @@ export default function PrivacyPage() {
         <h3 className="text-base font-medium mt-6 mb-2">1.3 第三方服务收集的信息</h3>
         <ul className="list-disc pl-5 space-y-2">
           <li><strong>微信开放平台：</strong>使用微信扫码登录时，微信会按其隐私政策处理相关数据。</li>
+          <li><strong>企业微信（微信客服）：</strong>通过微信客服联系我们时，消息由企业微信转交并按腾讯的隐私政策处理。</li>
           <li><strong>阿里云短信：</strong>发送手机验证码时，我们会向阿里云短信服务提供您的手机号。</li>
         </ul>
 
