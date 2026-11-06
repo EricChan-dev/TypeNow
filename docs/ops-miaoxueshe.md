@@ -124,3 +124,84 @@ systemctl restart nginx      # 组成员变更必须重启 worker 才生效
 但 rsync 的模式不带前导斜杠会在**任意层级**匹配，于是 `public/brand/icon.png`、`icon-180.png`
 也被排除，浏览器控制台报 `GET /brand/icon.png 404`。
 修法是所有根目录级排除都加前导斜杠：`--exclude='/brand'`、`--exclude='/docs'`、`--exclude='/marketing-*'`、`--exclude='/.tmp-*'`。
+
+## 10. 媒体资源迁移：旧主体 → 新主体（2026-11-07）
+
+站点主体（账号 `1338393862757328`）和媒体资源主体原本是分开的：素材存在**旧主体**
+账号 `1022612789250166` 的 OSS 桶 `typenow-covers`，对外经 `cdn.typenow.cn`（也在旧主体）。
+本次把素材整体迁到新主体。
+
+### 10.1 现状
+
+| 项 | 旧主体 | 新主体 |
+| --- | --- | --- |
+| OSS 桶 | `typenow-covers`（公共读） | `miaoxueshe-covers`（私有，cn-hangzhou） |
+| 对象数 / 体量 | 32,275（含 48 个源站本就缺失的 m4a） | **32,227 / 2,127 MB** |
+| CDN | `cdn.typenow.cn` 在线 | **未建**（卡在备案，见 10.3） |
+
+前缀分布：`sentences/` 21,644 个 1.32GB、`words/` 10,451 个 427MB、`phonetics/` 132 个 382MB。
+抽样按 `Content-Length` 与源对象逐一比对，字节数一致。
+
+### 10.2 迁移怎么做的（复现要点）
+
+- 旧桶虽然有公共读，但**没有列举权限**（RAM 用户 `power-application-user` 对旧桶无 OSS 授权，
+  `ListObjects` 返回空、`GetObject` 403）。所以对象清单是从仓库里反推的：
+  `src/lib/word-image-keys.ts`（词）、`public/sentence-image-manifest.json`（句）、
+  `src/data/phoneme-videos.json` + `phoneme-audios.json`（音标视频/封面/讲义/音频）。
+- 拷贝走**跨账号 CopyObject**，不经过本地带宽：新主体 AK 发起 `PUT /目标Key`，
+  头 `x-oss-copy-source: /typenow-covers/<key>`。阿里云在 cn-hangzhou 机房内部直接拷，
+  实测约 **73 obj/s**，32,275 个对象 573 秒跑完。
+- **踩过的坑**：
+  1. `x-oss-copy-source` 必须是 `/源桶/源Key` 形式。写成完整 URL
+     （`https://...aliyuncs.com/key`）会报
+     `InvalidArgument: Copy Source must mention the source bucket and key`。
+  2. 新账号被阿里云新策略限制：`x-oss-object-acl: public-read` 报
+     `AccessDenied: Put public object acl is not allowed`；桶级 `PutBucketAcl` 和
+     `PutBucketPolicy` 同样被拒（`Put public bucket acl/policy is not allowed`）。
+     **新桶只能保持私有**，对外一律走 CDN 私有回源（域名配置函数 `oss_auth`）。
+- 迁移脚本是一次性工具，留在本机 `/tmp/ali/`（`migrate_oss.py` + `oss.py`），未入仓库。
+
+### 10.3 CDN 为什么没建：备案
+
+`AddCdnDomain` 调用细节（`Sources` 必须是 JSON 数组字符串，纯域名会报
+`InvalidSources.Malformed`）：
+
+```json
+[{"content":"miaoxueshe-covers.oss-cn-hangzhou.aliyuncs.com","type":"oss","port":443,"priority":"20","weight":"10"}]
+```
+
+结果：
+
+- `Scope=domestic` → `DomainNotRegistration`：**`miaoxueshe.cn` 没有 ICP 备案**。
+- `Scope=overseas/global` → `DomainOwnerVerifyFail`：海外节点要求域名归属校验。
+
+即：大陆 CDN 强制校验备案，绕不过去。**站点本身跑在大陆 ECS 上同样需要备案**，
+未备案有被拦截的风险，这是比 CDN 更该优先处理的事。
+
+### 10.4 备案下来后怎么切（约 1 分钟）
+
+1. 建 CDN 域名（`Sources` 用上面的 JSON；`Scope=domestic`）：
+   ```bash
+   AddCdnDomain DomainName=cdn.miaoxueshe.cn CdnType=web Scope=domestic \
+     SourceType=oss Sources='[{"content":"miaoxueshe-covers.oss-cn-hangzhou.aliyuncs.com","type":"oss","port":443}]'
+   ```
+2. 开私有桶回源：`SetCdnDomainConfig` 函数 `oss_auth`（新桶私有，必须开）。
+3. `DescribeUserDomains` 拿 CNAME，在 alidns 加 `cdn.miaoxueshe.cn` 的 CNAME 记录。
+4. 配 HTTPS：证书用阿里云免费 DV（`cas` 申请，DNS 方式校验，域名在同一个 alidns 里可以自动加 TXT）。
+5. 配缓存：文件名带内容哈希 → `Cache-Control: public, max-age=31536000, immutable`。
+6. 改线上环境变量并重新发布：
+   ```bash
+   ssh admin@121.41.207.136 'sed -i "s|^NEXT_PUBLIC_CDN_BASE=.*|NEXT_PUBLIC_CDN_BASE=https://cdn.miaoxueshe.cn|" /home/admin/typenow.env'
+   bash scripts/deploy-miaoxueshe.sh          # 会带上新 env 重新构建
+   ```
+   注意 `NEXT_PUBLIC_*` 是**构建时内联**的，改了必须重新 build，`pm2 restart` 不够。
+7. 验证：`curl -I https://cdn.miaoxueshe.cn/words/cat.webp` 应 200 + `image/webp`。
+   全绿后再考虑停用旧 `cdn.typenow.cn`（旧桶本身可保留作冷备）。
+
+### 10.5 已知遗留
+
+- `src/data/phoneme-audios.json` 里 48 个 `.m4a` 在旧桶和旧 CDN 上都 **404**
+  （不是迁移丢的）。这 48 个音频要么补传，要么确认前端有 TTS 兜底。
+- 旧主体仍在为 `cdn.typenow.cn` 付 CDN 流量费，切换完成后可以停掉。
+- `src/app/api/auth/send-sms/route.ts:145` 用的仍是旧主体 AK（`ALIYUN_ACCESS_KEY_ID`），
+  短信签名资质也在旧主体，换主体时要一起改。
