@@ -1,0 +1,468 @@
+/**
+ * 编辑杂志风 · 共用视觉层（会员中心 / 合伙人招募 共用）
+ *
+ * 方向：纸感底 + 墨色字 + 一抹朱红，用细线与留白分区，不用卡片堆叠、
+ * 不用渐变、不用投影。层级靠字号、字重、字距与分隔线建立。
+ *
+ * 所有尺寸都以 `.lsh-frame` 的容器宽度为准，断点用 @container page。
+ */
+
+.ed {
+  --paper: #f6f2ea;
+  --paper-2: #fffdf8;
+  --paper-3: #efe9dd;
+  --ink: #17140f;
+  --ink-2: #3a342b;
+  --muted: #6d6558;
+  --faint: #948a79;
+  --line: #e2dac9;
+  --line-2: #cdc2ab;
+  --accent: #c0441b;
+  --accent-2: #a53a15;
+  --accent-soft: #f7e7df;
+  --gold: #8d6a22;
+  --gold-soft: #f6efdd;
+
+  position: relative;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 15px;
+  line-height: 1.7;
+  letter-spacing: 0.01em;
+  font-feature-settings: "tnum";
+}
+
+.ed *,
+.ed *::before,
+.ed *::after {
+  box-sizing: border-box;
+}
+
+/* 纸纹：极淡的横向细线，避免大面积纯色发空 */
+.ed::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: repeating-linear-gradient(180deg, rgba(23, 20, 15, 0.028) 0 1px, transparent 1px 4px);
+  pointer-events: none;
+}
+
+.ed-inner {
+  position: relative;
+  padding: 46px 56px 56px;
+}
+
+/* ── 眉标 / 标题 ─────────────────────────────────────────── */
+
+.ed-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.ed-eyebrow::before {
+  content: "";
+  width: 26px;
+  height: 1px;
+  background: var(--accent);
+}
+
+.ed-h1 {
+  margin: 16px 0 0;
+  font-size: clamp(34px, 4.8cqw, 58px);
+  line-height: 1.08;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  color: var(--ink);
+}
+
+.ed-h1 em {
+  font-style: normal;
+  color: var(--accent);
+  box-shadow: inset 0 -0.16em 0 var(--accent-soft);
+}
+
+.ed-lead {
+  max-width: 42em;
+  margin: 18px 0 0;
+  font-size: clamp(14px, 1.15cqw, 17px);
+  line-height: 1.85;
+  color: var(--ink-2);
+}
+
+.ed-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  margin-top: 20px;
+}
+
+.ed-pills span {
+  padding: 5px 12px;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  font-size: 12px;
+  color: var(--muted);
+  letter-spacing: 0.01em;
+  background: transparent;
+}
+
+.ed-status {
+  margin-top: 14px;
+  font-size: 12.5px;
+  color: var(--faint);
+  letter-spacing: 0.04em;
+}
+
+.ed-status b {
+  color: var(--ink-2);
+  font-weight: 700;
+}
+
+/* ── 区块 ───────────────────────────────────────────────── */
+
+.ed-sec {
+  padding-top: 34px;
+  margin-top: 34px;
+  border-top: 1px solid var(--line);
+}
+
+/* 紧跟大标题的第一节：不要第二条分隔线 */
+.ed-sec--flush {
+  padding-top: 28px;
+  margin-top: 0;
+  border-top: 0;
+}
+
+.ed-sec-head {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.ed-num {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.ed-h2 {
+  margin: 0;
+  font-size: clamp(20px, 1.9cqw, 26px);
+  font-weight: 800;
+  letter-spacing: -0.015em;
+  color: var(--ink);
+}
+
+.ed-sub {
+  width: 100%;
+  margin: 10px 0 0;
+  font-size: 13.5px;
+  line-height: 1.85;
+  color: var(--muted);
+  max-width: 60em;
+}
+
+/* ── 按钮 ───────────────────────────────────────────────── */
+
+.ed-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 22px;
+  border: 1px solid var(--ink);
+  border-radius: 2px;
+  background: var(--ink);
+  color: var(--paper-2);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  transition: transform 0.12s ease, background 0.12s ease;
+}
+
+.ed-btn:hover {
+  background: var(--ink-2);
+}
+
+.ed-btn:active {
+  transform: translateY(1px);
+}
+
+.ed-btn--accent {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.ed-btn--accent:hover {
+  background: var(--accent-2);
+}
+
+.ed-btn--ghost {
+  background: transparent;
+  border-color: var(--line-2);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.ed-btn--ghost:hover {
+  background: var(--paper-3);
+}
+
+.ed-btn--wide {
+  width: 100%;
+}
+
+/* ── 价格 ───────────────────────────────────────────────── */
+
+.ed-price {
+  display: flex;
+  align-items: baseline;
+  gap: 3px;
+  font-size: clamp(38px, 4.2cqw, 56px);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: var(--ink);
+}
+
+.ed-price i {
+  font-style: normal;
+  font-size: 0.4em;
+  font-weight: 700;
+  transform: translateY(-0.28em);
+  color: var(--ink-2);
+}
+
+.ed-price b {
+  font-size: 1em;
+  line-height: 1;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.ed-price em {
+  font-style: normal;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+  letter-spacing: 0;
+  margin-left: 6px;
+}
+
+.ed-price--sm {
+  font-size: clamp(28px, 2.6cqw, 36px);
+}
+
+.ed-price--sm b {
+  font-size: 1em;
+}
+
+.ed-strike {
+  font-size: 12px;
+  color: var(--faint);
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+
+.ed-tagline {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 2px;
+  background: var(--accent-soft);
+  color: var(--accent-2);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+/* ── 清单 ───────────────────────────────────────────────── */
+
+.ed-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ed-list li {
+  display: flex;
+  gap: 9px;
+  align-items: flex-start;
+  padding: 7px 0;
+  border-bottom: 1px dotted var(--line);
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--ink-2);
+}
+
+.ed-list li:last-child {
+  border-bottom: 0;
+}
+
+.ed-list i {
+  flex: 0 0 auto;
+  margin-top: 1px;
+  font-style: normal;
+  font-size: 11px;
+  color: var(--accent);
+  width: 12px;
+}
+
+.ed-list li.is-off {
+  color: var(--faint);
+}
+
+.ed-list li.is-off i {
+  color: var(--line-2);
+}
+
+.ed-list li.is-hot {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* ── 表格 ───────────────────────────────────────────────── */
+
+.ed-table-wrap {
+  margin-top: 22px;
+}
+
+.ed-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.ed-table thead th {
+  padding: 0 14px 10px;
+  text-align: left;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--faint);
+  border-bottom: 1px solid var(--ink);
+  white-space: nowrap;
+}
+
+.ed-table tbody th,
+.ed-table tbody td {
+  padding: 11px 14px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--line);
+  font-weight: 400;
+  color: var(--ink-2);
+}
+
+.ed-table tbody th {
+  font-weight: 700;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.ed-table tbody tr:last-child th,
+.ed-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.ed-table td.is-hot {
+  color: var(--accent-2);
+  font-weight: 700;
+}
+
+/* ── 静注 ───────────────────────────────────────────────── */
+
+.ed-note {
+  margin: 14px 0 0;
+  font-size: 12.5px;
+  line-height: 1.8;
+  color: var(--muted);
+}
+
+.ed-quote {
+  margin: 0;
+  padding: 18px 22px;
+  border-left: 2px solid var(--accent);
+  background: var(--paper-2);
+  font-size: 13.5px;
+  line-height: 1.85;
+  color: var(--ink-2);
+}
+
+/* ── 窄屏 ───────────────────────────────────────────────── */
+
+@container page (max-width: 900px) {
+  .ed-inner {
+    padding: 34px 30px 40px;
+  }
+}
+
+@container page (max-width: 560px) {
+  .ed-inner {
+    padding: 26px 18px 34px;
+  }
+
+  .ed-h1 {
+    font-size: clamp(28px, 8.4cqw, 38px);
+  }
+
+  .ed-sec {
+    padding-top: 26px;
+    margin-top: 26px;
+  }
+
+  /* 表格塌成一行一卡，靠 data-label 补表头 */
+  .ed-table thead {
+    display: none;
+  }
+
+  .ed-table,
+  .ed-table tbody {
+    display: block;
+    width: 100%;
+  }
+
+  .ed-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px 8px;
+    width: 100%;
+    min-width: 0;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .ed-table tbody th {
+    grid-column: 1 / -1;
+    padding: 0 0 4px;
+    border-bottom: 0;
+    font-size: 12px;
+  }
+
+  .ed-table tbody td {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    padding: 0;
+    border-bottom: 0;
+    font-size: 12px;
+    overflow-wrap: anywhere;
+  }
+
+  .ed-table tbody td::before {
+    content: attr(data-label);
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    color: var(--faint);
+    font-weight: 600;
+  }
+}
