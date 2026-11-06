@@ -1,6 +1,6 @@
 #!/bin/bash
 # ─────────────────────────────────────────────────────────────
-# 把本机构建的生产产物发布到 miaoxueshe.com（2C2G ECS）。
+# 把本机构建的生产产物发布到 miaoxueshe.cn（2C2G ECS）。
 #
 # 为什么是「本地构建 + 推送」而不是「服务器构建」：
 #   2C2G 机器上 `next build` 峰值 2.6GB，叠加 MySQL(≈500MB)+Node(≈250MB)
@@ -17,7 +17,7 @@ set -euo pipefail
 
 HOST="${TYPENOW_DEPLOY_HOST:-admin@121.41.207.136}"
 APP_DIR="${TYPENOW_APP_DIR:-/home/admin/TypeNow}"
-SITE="${TYPENOW_SITE:-https://miaoxueshe.com}"
+SITE="${TYPENOW_SITE:-https://miaoxueshe.cn}"
 STAGING=".next-staging"
 
 cd "$(dirname "$0")/.."
@@ -67,7 +67,16 @@ pm2 list --no-color | grep typenow || true
 REMOTE
 
 say "线上冒烟检查"
-code=$(curl -s -o /dev/null -w '%{http_code}' "$SITE/" || echo 000)
+host=$(printf '%s' "$SITE" | sed -E 's#https?://([^/]+).*#\1#')
+ip="${TYPENOW_DEPLOY_IP:-${HOST##*@}}"
+code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "$SITE/" 2>/dev/null) || true
+code=${code:-000}
+if [ "$code" = "000" ]; then
+  # 刚加的 DNS 记录常被本机 resolver 负缓存，这里用 --resolve 直连实例复测
+  echo "  本机解析 $host 失败，改用 --resolve $ip 复测"
+  code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 --resolve "$host:443:$ip" "$SITE/" 2>/dev/null) || true
+  code=${code:-000}
+fi
 echo "  $SITE/ -> $code"
 [ "$code" = "200" ] || { echo "站点未返回 200，请检查 pm2 logs typenow" >&2; exit 1; }
 
