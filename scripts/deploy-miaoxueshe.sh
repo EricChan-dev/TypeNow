@@ -53,6 +53,10 @@ say "服务器侧切换 + 重启 pm2"
 ssh -o StrictHostKeyChecking=no "$HOST" bash -s <<REMOTE
 set -euo pipefail
 cd "$APP_DIR"
+# 环境变量真实文件放在应用目录之外（$APP_DIR 会被 rsync --delete 扫过，
+# 2026-11-06 就把 .env.production 删掉过一次），这里只维护软链并校验。
+[ -r /home/admin/typenow.env ] || { echo "缺少 /home/admin/typenow.env（生产环境变量）" >&2; exit 1; }
+ln -sfn ../typenow.env .env.production
 # 保留上一版，便于回滚：mv .next .next-prev
 rm -rf .next-prev && [ -d .next ] && mv .next .next-prev || true
 mv .next-new .next
