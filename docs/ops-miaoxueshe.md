@@ -136,10 +136,11 @@ systemctl restart nginx      # 组成员变更必须重启 worker 才生效
 | 项 | 旧主体 | 新主体 |
 | --- | --- | --- |
 | OSS 桶 | `typenow-covers`（公共读） | `miaoxueshe-covers`（私有，cn-hangzhou） |
-| 对象数 / 体量 | 32,275（含 48 个源站本就缺失的 m4a） | **32,227 / 2,127 MB** |
+| 对象数 / 体量 | 32,275 | **32,275 / 2,127 MB** |
 | CDN | `cdn.typenow.cn` 在线 | **未建**（卡在备案，见 10.3） |
 
-前缀分布：`sentences/` 21,644 个 1.32GB、`words/` 10,451 个 427MB、`phonetics/` 132 个 382MB。
+前缀分布：`sentences/` 21,644 个 1.32GB、`words/` 10,451 个 427MB、`phonetics/` 180 个 382MB
+（其中 132 个视频/海报/讲义 + 48 个音频，音频在 `phonetics/audio/` 下）。
 抽样按 `Content-Length` 与源对象逐一比对，字节数一致。
 
 ### 10.2 迁移怎么做的（复现要点）
@@ -200,8 +201,10 @@ systemctl restart nginx      # 组成员变更必须重启 worker 才生效
 
 ### 10.5 已知遗留
 
-- `src/data/phoneme-audios.json` 里 48 个 `.m4a` 在旧桶和旧 CDN 上都 **404**
-  （不是迁移丢的）。这 48 个音频要么补传，要么确认前端有 TTS 兜底。
+- ~~48 个 `.m4a` 源站缺失~~ —— **误报，已于 2026-11-07 纠正并补齐**：音频真实 key 是
+  `phonetics/audio/<file>.m4a`（`src/lib/phoneme-audio.ts:56` 拼的是
+  `${PHONETICS_MEDIA_BASE}/audio/${file}`），首轮迁移把 key 拼成 `phonetics/<file>.m4a`
+  才全部 404。补迁后新桶 `phonetics/` 共 180 个对象，48 个音频逐个 HEAD 200。
 - 旧主体仍在为 `cdn.typenow.cn` 付 CDN 流量费，切换完成后可以停掉。
 - 短信已于 2026-11-07 切到新主体，见第 11.2 节（本条原记录的旧主体 AK 问题已解决）。
 
