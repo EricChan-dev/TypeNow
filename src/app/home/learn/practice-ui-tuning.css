@@ -1962,17 +1962,15 @@
     outline-offset: 2px;
 }
 
-/* ── 4b. 手机端：两侧留白收窄 + 内容字号降一档 ──────────────────────────────
+/* ── 4b. 手机端：两侧留白收窄 ───────────────────────────────────────────────
    两侧各 40px 在 390px 宽的屏上吃掉整宽的 20%，中文提示块还要再缩进 24px，
    于是长句一行只放得下两三个词、句子被拉成一竖条。这里把侧距压到 14px
    （提示块缩进 8px），横向给正文多让出约 60px —— 这才是"每行容纳更多内容"
    的主要来源。
 
-   字号只降一档（2.2rem → 1.9rem）而不是跟着侧距一起大砍：中文提示降到
-   1.6rem 以下就开始难认，靠缩字号换宽度是得不偿失的。
-
-   档位按 `--dictation-review-font-scale` 保留：用户在「个性化」里调过的
-   字号仍然生效，这里只是把基准值降一级，不覆盖用户设置。
+   注意：**这里已经不降字号了**。第一版顺手把 2.2rem 降到 1.9rem，用户复测
+   （2026-11，附截图）回的是「排版还是太小」—— 说明靠缩字号换宽度是反的：
+   宽度已经由侧距让出来了，字号该回原位。所以下面只有间距，没有 font-size。
 
    限定 max-width: 900px 与文件上半部分「手机 / 平板」的分档口径一致 ——
    平板横向空间本来够，不该跟着缩。 */
@@ -1986,30 +1984,375 @@
         padding-left: 8px;
     }
 
-    .practice-shell .chinese-prompt {
-        font-size: 1.9rem;
-        padding-right: 8px;
-    }
-
-    /* 复习屏的整句 / 单词：同一套缩放变量，用户字号设置继续生效 */
-    .practice-shell .sentence-plain {
-        font-size: calc(1.9rem * var(--dictation-review-font-scale, 1));
-    }
-
-    .practice-shell .word-text {
-        font-size: calc(1.88rem * var(--dictation-review-font-scale, 1));
-    }
-
-    .practice-shell .fragment-hint {
-        font-size: 1.55rem;
-        margin-bottom: 20px;
-    }
-
     /* 下一句预览：两侧收一点，但保留边距 —— 贴死屏幕边缘反而显得挤，
        而且 Enter 徽标需要右侧留白才点得准 */
     .practice-shell .next-sentence-preview {
         max-width: 96%;
         gap: 10px;
         padding: 6px 10px;
+    }
+}
+
+/* ── 4c. 手机竖屏：把上下两块空白收回来，内容用满宽度 ─────────────────────
+   2026-11 用户反馈（原话，附两张 iPhone 截图）：「手机排版还是太小，容纳
+   内容太少，然后有空白的地方」。
+
+   先用 `scripts/probe-mobile-layout.mjs`（系统 Chrome + 原生 CDP，量
+   getBoundingClientRect，不是读 CSS 猜的）在 390×844 设备模拟下量，改动前：
+
+     shell 776 高／.cyber-main 685 高／.cyber-footer 92 高
+     中文提示 top=163（距顶栏底 62px）
+     配图 248×140      ← 被 32vh 卡死（776×0.32=248），只占屏宽 64%
+     输入区 385→456
+     输入区底 → 底栏顶 = 229px 纯空白
+     ── 内容块总高 292px，一屏 776px 里近一半是空的
+
+   改完同一把尺子量：配图 327×184（占屏宽 84%）、内容块 332px、
+   上方空白 116px、下方空白 136px（合计 252，比原来少 36%）。
+
+   两块空白各有来源，都不是「padding 没调好」：
+
+   ① 229px 那块是 `.cyber-main::after { flex: 3 0 0px }`（本文件 4 段之前，约
+      584 行）造的。那条规则本意是「软键盘弹起时把内容压到上半屏，别被键盘
+      切掉」，但它挂在**设备**媒体查询上，不是挂在「键盘开着」上 —— 于是键盘
+      没弹的时候，75% 的剩余高度也被扔到内容下方。这里默认改成 1:1（上下
+      均分，读起来是「居中」而不是「沉底」），只有真有格子被聚焦（此时键盘
+      必然弹起）才切回 3 份。
+
+   ② 图片被 `32vh` 卡住：`width: min(420px, 72vw, 32vh)` 里那个 32vh 本是给
+      「矮窗口」兜底的，可竖屏时 vh 很大，结果图反而变窄。竖屏该由**宽度**
+      驱动。判据用 `orientation: portrait` 而不是屏宽：横屏手机（844×390）vh
+      很小，把图撑到 100% 宽会占掉半屏高，那才是 32vh 想防的情况；而 iPad
+      竖屏（768×1024）与手机同病 —— 图 328px 只占屏宽 43%，4 段前那条 1:3
+      的规则也在，底下同样一大块空白。用「竖屏」一个判据把两者一起修，
+      横屏一律不动。
+
+   字号一律不动（见 4b 的说明）：上一轮把 2.2rem 降到 1.9rem，用户回的是
+   「还是太小」。宽度是靠 4b 收侧距让出来的，空白是靠这里的布局收的，
+   都不该拿字号去换。
+   ─────────────────────────────────────────────────────────────────────── */
+@media (hover: none) and (pointer: coarse) and (orientation: portrait) {
+    /* ② 配图：宽度驱动，占满内容区（390 屏约 353×199） */
+    .practice-shell .full-sentence-image {
+        width: min(100%, 420px);
+        /* 极矮屏（分屏、横屏手机）兜底：别让图把输入区顶出可视区。
+           34vh：字号压小之后图不该再抢竖向空间，一屏里「提示 + 图 + 输入」
+           要能同时看见 */
+        max-height: 34vh;
+        margin-bottom: 12px;
+    }
+
+    /* ① 上下空白均分：内容垂直居中，而不是全堆在下面 */
+    .practice-shell .cyber-main::before,
+    .practice-shell .cyber-main::after {
+        flex: 1 0 0px;
+    }
+
+    /* 内容撑满一屏时（长句要 6 行格子）空占位被压到 0，而 .cyber-main 的
+       padding-top 只有 90px、定宽顶栏底缘在 101px —— 提示会钻到顶栏底下 10px
+       （360×780 长句实测 -10）。留一个下限就够，不影响居中的那些屏。 */
+    .practice-shell .cyber-main::before {
+        min-height: 14px;
+    }
+
+    /* 有格子聚焦 = 软键盘已经/即将弹起：把上方空占位压到最小，内容从顶栏下
+       开始排（提示 114~160、图 172~357、输入区 371~446），剩余高度整块留给
+       键盘。比原来的 1:3 更狠 —— 目的不是「居中偏上」，而是「输入行尽可能
+       高」，键盘才盖不到它。
+
+       留 24px 而不是 0：.cyber-main 的 padding-top 在手机上是 90px，而顶栏
+       是 fixed、底缘在 101px —— 压到 0 时提示会钻到顶栏底下 11px（量的 focus
+       态是 -11px，截图里「防御」的顶部被切掉）。24px 是给「顶栏高度随标题
+       换行/安全区变化」留的余量。 */
+    .practice-shell:has(.word-input:focus) .cyber-main::before {
+        flex: 0 0 24px;
+    }
+
+    /* 提示与图之间的间距收一点 */
+    .practice-shell .mission-prompt-wrapper {
+        margin-bottom: 14px;
+    }
+
+    /* 输入槽是手机上真正要点的东西，上下内距够热区即可（原 14px 8px 12px） */
+    .practice-shell .input-style-underline .word-input {
+        padding: 8px 6px 10px !important;
+    }
+
+    /* 「下划线」输入样式在手机上几乎看不见：practice.css:1876 把背景改成
+       transparent、只剩 3px 下边框，黑底上就成了一条灰线 —— 截图里整页看着像
+       「一个词 + 一张图 + 一条线」，用户会觉得页面空、也不知道该点哪。
+       只补一层极淡的面（不是改成方框样式，用户选的样式仍然保留），
+       触屏未聚焦时也能看出这里是个可点的槽。 */
+    .practice-shell .input-style-underline .word-input {
+        background: rgba(255, 255, 255, 0.05) !important;
+        border-radius: 8px !important;
+    }
+
+    .practice-shell .input-style-underline .word-input:focus {
+        background: rgba(0, 240, 255, 0.07) !important;
+    }
+}
+
+/* ── 4d. 手机竖屏：整体字号与排版压小一档，一屏容纳更多内容 ───────────────
+   2026-11 用户第二次反馈（原话）：「字体和排版要变小，容纳更多内容，手机端的
+   适配要更好，听不懂吗」。
+
+   教训先写在这：4b 里把降字号撤掉是判反了 —— 用户上一轮说的「还是太小」指的
+   是**一屏装下的内容太少**（长句被撑成五六行），不是字太小。原始需求（第一版
+   第 2 条）一直是「字体再小一点，每行容纳更多内容」。所以这里按原始需求做，
+   不再自作主张回滚。
+
+   比例统一取 0.72~0.75，且都写成 calc(基准 * 系数) 而不是硬编码绝对值：
+   `--dictation-input-font-size` / `--dictation-review-font-scale` 是用户在
+   「更多设置」里能调的，直接写死会让设置项在手机上失效。
+
+   量尺（390×844）改前 → 改后：
+     中文提示 35.2 → 26.4px      输入槽字号 38.4 → 27.6px、高 75 → 50px
+     sentence-plain 35.2 → 27.2px  word-text 34.9 → 26.9px
+     输入槽间距 20 → 12px         图 184 → 149 高（max-height 34vh）
+   ─────────────────────────────────────────────────────────────────────── */
+@media (hover: none) and (pointer: coarse) and (orientation: portrait) {
+    .practice-shell .chinese-prompt {
+        font-size: 1.55rem;
+        line-height: 1.35;
+        padding-right: 12px;
+    }
+
+    .practice-shell .sentence-plain {
+        font-size: calc(1.7rem * var(--dictation-review-font-scale, 1));
+    }
+
+    .practice-shell .word-text {
+        font-size: calc(1.68rem * var(--dictation-review-font-scale, 1));
+        margin-bottom: 5px;
+    }
+
+    .practice-shell .fragment-hint {
+        font-size: 1.35rem;
+        margin-bottom: 18px;
+    }
+
+    .practice-shell .word-input {
+        font-size: calc(var(--dictation-input-font-size, 2.4rem) * 0.66);
+        /* 横向内距才是长句换行的主因：基础样式 12px 16px 16px 16px，一个格子
+           两侧就吃掉 32px，17 个格子光内距就 544px。手机上收到 6px。 */
+        padding: 8px 6px 10px;
+        min-height: 46px;
+        border-radius: 10px;
+    }
+
+    .practice-shell .preview-input {
+        font-size: calc(var(--dictation-input-font-size, 2.4rem) * 0.66);
+        padding: 8px 6px 10px;
+        min-height: 46px;
+    }
+
+    .practice-shell .input-slots-container {
+        gap: 8px 10px;
+    }
+
+    /* 词多的长句本来就会挂 .compact（1.9rem / 48px），这里再压一档 */
+    .practice-shell .input-slots-container.compact {
+        gap: 10px;
+    }
+
+    .practice-shell .input-slots-container.compact .word-input {
+        font-size: calc(1.9rem * 0.66);
+        min-height: 38px;
+        padding: 6px 5px;
+    }
+
+    .practice-shell .slot-phonetic {
+        font-size: 13px;
+    }
+
+    /* 长句（≥9 个格子，听写模式由 DictationPractice 打上 .slots-many）：
+       格子要 5~6 行才放得下，配图再占 184px 就会把「确认」所在的底栏顶出屏幕。
+       这时图让位：收到 64% 宽（约 209×118），提示也再小一档。
+       短句（1~8 格）不受影响，图仍是 327×184。 */
+    .practice-shell:has(.input-slots-container.slots-many) .full-sentence-image {
+        width: min(64%, 420px);
+        margin-bottom: 10px;
+    }
+
+    .practice-shell:has(.input-slots-container.slots-many) .chinese-prompt {
+        font-size: 1.45rem;
+    }
+
+    .practice-shell:has(.input-slots-container.slots-many) .mission-prompt-wrapper {
+        margin-bottom: 10px;
+    }
+}
+
+
+/* 4e 复习屏（完成态）手机竖屏：整块横向溢出。
+   根因不是结构视图本身要那么宽，而是 `.cyber-main` 是 align-items:center 的 flex 列，
+   而 practice.css:2627 在 ≤768 把 `.learning-container` 设成 `width: auto` ——
+   它作为 flex item 变成 shrink-to-fit，被内部结构视图的 max-content 顶到 578px（视口 390），
+   于是句子、音标、成分标签全被切在屏幕右侧，垂直方向也被撑到 996px（底栏掉到 1170）。
+   修法是让它撑满可用宽度，内容再自己换行。 */
+@media (hover: none) and (pointer: coarse) and (orientation: portrait) {
+    .practice-shell .learning-container {
+        width: 100%;
+        max-width: 100%;
+        align-self: stretch;
+        margin: 6px auto 0;
+        padding: 0 12px;
+    }
+
+    .practice-shell .learning-chinese {
+        width: 100%;
+        font-size: 1.45rem;
+        line-height: 1.45;
+    }
+
+    .practice-shell .structure-view-wrapper {
+        width: 100%;
+        margin-top: 8px;
+        padding: 0;
+    }
+
+    .practice-shell .structured-answer-with-explain,
+    .practice-shell .structured-answer {
+        width: 100%;
+        max-width: 100%;
+        gap: 6px 4px;
+    }
+
+    .practice-shell .sentence-line {
+        gap: 14px 10px;
+        padding-top: 10px;
+        padding-bottom: 6px;
+    }
+
+    .practice-shell .answer-component {
+        min-width: 0;
+        max-width: 100%;
+    }
+
+    .practice-shell .grammar-info {
+        margin-top: 10px;
+    }
+
+    /* 成分块内部：`.component-text` 是 `white-space: nowrap`（practice.css:3056），
+       长成分（"the rapid advancement of technology"）因此整块不换行，横向撑破屏幕。
+       允许在词之间折行，但每个词自己不拆开；音标与释义跟着块走。 */
+    .practice-shell .structure-view-wrapper .component-text {
+        white-space: normal;
+        overflow-wrap: break-word;
+    }
+
+    .practice-shell .structure-view-wrapper .clickable-word {
+        white-space: nowrap;
+    }
+
+    /* 「即将练习」预览行同样只会往右长，手机上要能折行。 */
+    .practice-shell .next-sentence-preview {
+        flex-wrap: wrap;
+        max-width: 100%;
+        row-gap: 4px;
+    }
+
+    .practice-shell .nsp-content {
+        flex-wrap: wrap;
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+}
+
+/* 4f 复习屏字号：实测 390 竖屏下 `.component-text` 是 32px、中文提示 23.2px、音标 14px，
+   一屏只放得下 2~3 个成分，用户反馈「还是太大」。这里按 0.55 左右整体压一档：
+   成分 32 → 17px、标签 13 → 10px、音标 14 → 10.5px、释义 16 → 11.5px、中文 23.2 → 17px。
+   用 px 而不是 rem：这些是复习屏的固定排版，不跟「输入字号」设置走。 */
+@media (hover: none) and (pointer: coarse) and (orientation: portrait) {
+    .practice-shell .learning-chinese {
+        font-size: 17px;
+        line-height: 1.4;
+    }
+
+    .practice-shell .structure-view-wrapper .component-text,
+    .practice-shell .structure-view-wrapper .answer-terminal-punctuation {
+        font-size: 17px !important;
+        line-height: 1.3;
+    }
+
+    .practice-shell .structure-view-wrapper .component-label {
+        font-size: 10px;
+        padding: 1px 6px;
+        min-height: 0;
+    }
+
+    .practice-shell .structure-view-wrapper .component-phonetics {
+        font-size: 10.5px;
+        margin-top: 2px;
+    }
+
+    .practice-shell .structure-view-wrapper .component-meaning {
+        font-size: 11.5px;
+        margin-top: 1px;
+    }
+
+    .practice-shell .structure-view-wrapper .clickable-word {
+        line-height: 1.25;
+    }
+
+    .practice-shell .grammar-info {
+        font-size: 11px;
+        margin-top: 8px;
+        padding: 6px 10px;
+    }
+
+    .practice-shell .word-text {
+        font-size: 30px;
+    }
+
+    .practice-shell .sentence-plain {
+        font-size: 19px;
+    }
+
+    /* 标签/释义有更具体的选择器，不加 !important 压不下去（实测仍 13px / 16px）。 */
+    .practice-shell .structure-view-wrapper .component-label {
+        font-size: 10px !important;
+        padding: 0 5px !important;
+        min-height: 15px !important;
+        line-height: 15px !important;
+        border-radius: 4px !important;
+    }
+
+    .practice-shell .structure-view-wrapper .component-meaning {
+        font-size: 11.5px !important;
+        line-height: 1.2 !important;
+    }
+
+    .practice-shell .structure-view-wrapper .component-phonetics {
+        font-size: 10px !important;
+        line-height: 1.2 !important;
+    }
+
+    .practice-shell .structure-view-wrapper .component-text {
+        line-height: 1.2 !important;
+    }
+
+    .practice-shell .learning-chinese {
+        font-size: 15px !important;
+    }
+
+    /* 语法说明占位框、口语评估、开通会员：三块固定 UI 在手机上一共吃掉 ~150px */
+    .practice-shell .grammar-info {
+        font-size: 10.5px !important;
+        padding: 5px 9px !important;
+        margin-top: 6px !important;
+        line-height: 1.35 !important;
+    }
+
+    .practice-shell .speaking-bar,
+    .practice-shell .inline-speaking-bar,
+    .practice-shell .speak-entry-btn {
+        font-size: 12px !important;
+    }
+
+    .practice-shell .nsp-label,
+    .practice-shell .nsp-content {
+        font-size: 12px !important;
     }
 }

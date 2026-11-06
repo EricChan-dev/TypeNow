@@ -4761,7 +4761,11 @@ export function DictationPractice({
                     `#inputContainer` 之后渲染，不在这里。
                   */}
                   <div
-                    className={`input-slots-container${slotPhonetics ? " show-slot-phonetics" : ""}`}
+                    /* slots-many：格子多（长句）时给 CSS 一个信号，手机竖屏据此把
+                       配图与提示再压小一档 —— 17 个格子的句子在 390×844 上要占
+                       6 行，图还占 184px 就会把底栏顶出屏幕（量过：footer 721→813，
+                       视口只有 776）。CSS 数不出子元素个数，所以由这里标记。 */
+                    className={`input-slots-container${slotPhonetics ? " show-slot-phonetics" : ""}${tokens.length >= 9 ? " slots-many" : ""}`}
                     id="inputContainer"
                   >
                      {tokens.map((token, i) => {
