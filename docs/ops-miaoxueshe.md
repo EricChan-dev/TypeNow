@@ -93,3 +93,28 @@ Gitee webhook 无法触发构建，所以 webhook 不承担发布职责；发布
 - [ ] 老机器上的 crontab 任务（lifecycle-scan 10:00/19:00、order-sweep 每小时 :17、payout-batch 每小时 :07）尚未搬到本机
 - [ ] 域名绑定类环境变量切到 miaoxueshe.cn
 - [ ] 备案状态确认
+
+## 9. 静态资源 404/403 的两个坑（2026-11-06 实际踩过）
+
+nginx 配置版本在仓库 `docs/deploy/nginx-miaoxueshe.cn.conf`，改完记得回写。
+
+**坑一：`alias` 不能配 `try_files $uri =404`。**
+`location /_next/static/ { alias /home/admin/TypeNow/.next/static/; try_files $uri =404; }`
+里 try_files 会把 `$uri` 再拼一次，实际去找
+`/home/admin/TypeNow/.next/static/_next/static/chunks/xxx.css`，于是**全部 404**。
+alias 段只保留 alias 本身即可（`root` + `try_files` 的组合没有这个问题）。
+
+**坑二：nginx worker 读不到 `home` 目录。**
+worker 以 `nginx` 用户运行，而 `/home/admin` 默认 `drwx------ admin:admin`，
+worker 连目录都进不去，静态文件一律 403/404（HTML 走反代所以首页看着正常，只有 css/js/字体挂）。
+
+一次性修复（已执行）：
+
+```bash
+usermod -aG admin nginx      # 让 worker 属于 admin 组
+chmod 750 /home/admin        # 组可进入 + 可读
+systemctl restart nginx      # 组成员变更必须重启 worker 才生效
+```
+
+验证：`sudo -u nginx test -r /home/admin/TypeNow/.next/static/chunks/<任意文件>` 应为可读，
+再 `curl -sk --resolve miaoxueshe.cn:443:127.0.0.1 https://miaoxueshe.cn/_next/static/chunks/<文件>` 应为 200。
