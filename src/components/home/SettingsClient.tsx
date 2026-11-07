@@ -177,6 +177,12 @@ export function SettingsClient({ initialUser }: { initialUser: InitialUser }) {
   // Bind flow state
   const searchParams = useSearchParams()
   const [showPhoneBind, setShowPhoneBind] = useState(false)
+  /**
+   * 当前手机号用本地状态渲染，而不是直接读 initialUser.phone：
+   * 换绑成功后页面上要立刻显示新号码，而 initialUser 是服务端下发的不可变快照，
+   * 只靠 router.refresh() 会有一两秒的旧值窗口（用户会以为没换成）。
+   */
+  const [boundPhone, setBoundPhone] = useState<string | null>(initialUser.phone ?? null)
   const [showWechatBind, setShowWechatBind] = useState(false)
   const [phoneValue, setPhoneValue] = useState("")
   const [codeValue, setCodeValue] = useState("")
@@ -351,8 +357,12 @@ export function SettingsClient({ initialUser }: { initialUser: InitialUser }) {
     }
     setBinding(true)
     setBindConflict(null)
+    // 已绑定过 → 走换绑接口。**不能**复用 bind/phone：那条路由在撞号时会做
+    // 「把微信身份转移到手机号账号、清空当前账号」的账号切换，对已有数据的老
+    // 用户是破坏性的。换绑只需要改自己这一行 phone。
+    const endpoint = boundPhone ? "/api/auth/change-phone" : "/api/auth/bind/phone"
     try {
-      const res = await fetch("/api/auth/bind/phone", {
+      const res = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ phone: phoneValue, code: codeValue }),
@@ -367,14 +377,20 @@ export function SettingsClient({ initialUser }: { initialUser: InitialUser }) {
         }
         throw new Error(data.error ?? "绑定失败")
       }
-      toast.success("手机号绑定成功")
+      // 两种模式都要立刻更新本地号码：boundPhone 是 useState，router.refresh()
+      // 只会换掉服务端下发的 props，不会重置已有 state，不手动设就会停在旧值/未绑定。
+      toast.success(boundPhone ? "手机号已更换，请用新号码登录" : "手机号绑定成功")
+      setBoundPhone(phoneValue)
+      setShowPhoneBind(false)
+      setPhoneValue("")
+      setCodeValue("")
       setTimeout(() => router.refresh(), 800)
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "绑定失败，请重试")
     } finally {
       setBinding(false)
     }
-  }, [phoneValue, codeValue])
+  }, [phoneValue, codeValue, boundPhone, router])
 
   const tier = initialUser.memberTier
   const tierStyle = TIER_STYLE[tier]
@@ -534,13 +550,25 @@ export function SettingsClient({ initialUser }: { initialUser: InitialUser }) {
               </div>
               <div>
                 <p className="text-[11px] text-muted-foreground">手机号</p>
-                <p className="text-sm text-foreground/70 font-medium mt-0.5">{maskPhone(initialUser.phone)}</p>
+                <p className="text-sm text-foreground/70 font-medium mt-0.5">{maskPhone(boundPhone)}</p>
               </div>
             </div>
-            {initialUser.phone ? (
-              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full border bg-emerald-500/10 border-emerald-500/20 text-emerald-400">
-                已绑定
-              </span>
+            {boundPhone ? (
+              <div className="flex items-center gap-2">
+                {/* 窄屏只留「更换」：手机号 + 徽标 + 按钮三件套在 358px 里会挤成一坨 */}
+                <span className="hidden sm:inline-block text-[10px] font-semibold px-2 py-0.5 rounded-full border bg-emerald-500/10 border-emerald-500/20 text-emerald-400">
+                  已绑定
+                </span>
+                <button
+                  onClick={() => {
+                    setShowPhoneBind(!showPhoneBind)
+                    setBindConflict(null)
+                  }}
+                  className="text-[11px] font-medium text-brand hover:text-brand/80 transition-colors"
+                >
+                  {showPhoneBind ? "取消" : "更换"}
+                </button>
+              </div>
             ) : (
               <button
                 onClick={() => setShowPhoneBind(!showPhoneBind)}
@@ -555,13 +583,19 @@ export function SettingsClient({ initialUser }: { initialUser: InitialUser }) {
           {/* Phone bind form (expandable) */}
           {showPhoneBind && (
             <div className="space-y-3 pt-1 pb-2">
+              {boundPhone && (
+                <p className="text-[11px] leading-relaxed text-muted-foreground">
+                  更换后<strong className="text-foreground/80">原手机号立即不能再登录</strong>，
+                  请用新号码登录。学习记录、会员权益与分销关系都不受影响。
+                </p>
+              )}
               <div className="flex items-center gap-2">
                 <span className="text-xs text-muted-foreground shrink-0">+86</span>
                 <input
                   value={phoneValue}
                   onChange={(e) => setPhoneValue(e.target.value.replace(/\D/g, ""))}
                   maxLength={11}
-                  placeholder="输入手机号"
+                  placeholder={boundPhone ? "输入新手机号" : "输入手机号"}
                   className="flex-1 bg-muted border border-border rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/40 focus:outline-none focus:border-brand/50 transition-all"
                 />
               </div>
@@ -594,7 +628,7 @@ export function SettingsClient({ initialUser }: { initialUser: InitialUser }) {
                 }}
               >
                 {binding ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
-                确认绑定
+                {boundPhone ? "确认更换" : "确认绑定"}
               </button>
 
               {bindConflict && (

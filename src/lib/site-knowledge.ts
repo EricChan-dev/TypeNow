@@ -116,7 +116,7 @@ export const SITE_KNOWLEDGE: readonly KnowledgeEntry[] = [
     keywords: ["价格", "多少钱", "月卡", "季卡", "年卡", "合伙人", "收费", "费用", "299", "199"],
     body:
       [priceLine("monthly"), priceLine("quarterly"), priceLine("yearly"), priceLine("partner")].join("\n") +
-      "\n首期优惠仅限新用户首次购买；续费按「续费价」收取，不是划线价。价格为人民币。",
+      "\n当前为推广期价格，首购与续费同价；划线价只用于价格对比，不参与实际收费。价格为人民币。",
     actions: [{ id: "membership", label: "去开通会员", href: "/home/membership" }],
   },
   {
@@ -179,8 +179,10 @@ export const SITE_KNOWLEDGE: readonly KnowledgeEntry[] = [
     title: "绑定或更换手机号",
     keywords: ["手机号", "绑定", "换号", "解绑", "微信登录", "账号"],
     body:
-      "微信登录后建议在「设置 → 账号」里绑定手机号，绑定后用微信或手机号都能进同一个账号。\n" +
-      "需要更换手机号或解绑时，请在首页底部「客户服务与支持 → 建议反馈」提交，注明原手机号与诉求，由人工处理。",
+      "微信登录后建议在「我的 → 账户设置 → 账号安全」里绑定手机号，绑定后用微信或手机号都能进同一个账号。\n" +
+      "换绑电话也在这里：手机号右侧点「更换」，收新号码的验证码即可，换完原手机号立即不能再登录，" +
+      "学习记录、会员权益、分销关系都不受影响。\n" +
+      "解绑和账号合并需要人工核对，请走首页底部「客户服务与支持 → 建议反馈」。",
   },
   {
     id: "invite",

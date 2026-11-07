@@ -1,5 +1,6 @@
 import crypto from "crypto"
 import { OA_SCENE_TTL_MS } from "@/lib/oa-qr"
+import { decryptWeChatMessage, verifyWeChatSignature } from "@/lib/wechat-crypto"
 
 export type WechatFlowType = "open" | "oa"
 
@@ -597,37 +598,17 @@ function pkcs7Pad(buf: Buffer, blockSize = 32): Buffer {
   return Buffer.concat([buf, pad])
 }
 
-function pkcs7Unpad(buf: Buffer): Buffer {
-  const padLen = buf[buf.length - 1]
-  if (padLen < 1 || padLen > 32) return buf
-  return buf.subarray(0, buf.length - padLen)
-}
-
 /**
- * Decrypt a WeChat OA event push message.
- * Returns the decrypted XML string and the appId embedded in the ciphertext.
+ * 公众号回调的加解密与签名校验 —— 实现搬到了 `lib/wechat-crypto`，
+ * 与微信客服共用一份（两处各写一遍，错一个字节就只有线上收不到消息）。
+ * 这里保留原来的导出名，调用方（api/wechat/oa/event）不用动。
  */
 export function decryptOAMessage(
   encrypted: string,
   encodingAESKey: string,
 ): { xml: string; appId: string } {
-  // Decode AES key (43-char base64 → 32-byte key)
-  const aesKey = Buffer.from(encodingAESKey + "=", "base64")
-
-  const ciphertext = Buffer.from(encrypted, "base64")
-  const decipher = crypto.createDecipheriv("aes-256-cbc", aesKey, aesKey.subarray(0, 16))
-  decipher.setAutoPadding(false)
-
-  const decrypted = pkcs7Unpad(
-    Buffer.concat([decipher.update(ciphertext), decipher.final()])
-  )
-
-  // Format: random(16) + msg_len(4) + content + appId
-  const contentLen = decrypted.readUInt32BE(16)
-  const content = decrypted.subarray(20, 20 + contentLen).toString("utf-8")
-  const appId = decrypted.subarray(20 + contentLen).toString("utf-8")
-
-  return { xml: content, appId }
+  const { content, receiveId } = decryptWeChatMessage(encrypted, encodingAESKey)
+  return { xml: content, appId: receiveId }
 }
 
 /**
@@ -640,7 +621,5 @@ export function verifyOASignature(
   encrypted: string,
   signature: string,
 ): boolean {
-  const sorted = [token, timestamp, nonce, encrypted].sort().join("")
-  const hash = crypto.createHash("sha1").update(sorted).digest("hex")
-  return hash === signature
+  return verifyWeChatSignature(token, timestamp, nonce, encrypted, signature)
 }
