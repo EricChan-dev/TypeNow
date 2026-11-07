@@ -207,6 +207,12 @@ export async function POST(request: Request) {
         { status: 400 },
       )
     }
+    if (alipayReady && resolvedChannel === "wechat") {
+      return NextResponse.json(
+        { error: "当前仅支持支付宝支付，请在浏览器中打开后重试", code: "CHANNEL_NOT_AVAILABLE" },
+        { status: 400 },
+      )
+    }
     if (resolvedChannel === "alipay" && !alipayReady) {
       return NextResponse.json(
         { error: "支付宝支付暂未开通，请使用微信支付", code: "ALIPAY_UNCONFIGURED" },

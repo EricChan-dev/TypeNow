@@ -60,6 +60,11 @@ export default async function PartnerWithdrawPage() {
           </Link>
         </div>
         <div className="text-xl font-bold sm:text-2xl">申请提现</div>
+        {/* 2026-11-07 起支付宝订单的佣金在付款成功时就已分账到账（partner-settle），
+            余额里只剩历史（微信）订单的佣金。不写这句，合伙人会以为系统漏发了。 */}
+        <p className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs leading-relaxed text-muted-foreground">
+          支付宝订单的佣金已自动到账，不需要提现；这里只处理历史（微信）订单留下的余额。
+        </p>
         <WithdrawClient />
       </div>
     </div>

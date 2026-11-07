@@ -399,7 +399,13 @@ export default function PartnerDashboard({
           <StatCard
             label="可提现余额"
             value={fmt(data.debt > 0 ? Math.max(0, data.available - progress.offsetFen) : data.available)}
-            sub={data.debt > 0 ? `另有 ${fmt(data.debt)} 退款回扣待抵扣` : `${COMMISSION_SETTLEMENT_LABEL} · 点击提现`}
+            sub={
+              data.debt > 0
+                ? `另有 ${fmt(data.debt)} 退款回扣待抵扣`
+                : data.available > 0
+                  ? "仅历史（微信）订单的佣金需要提现 · 点击提现"
+                  : "支付宝订单佣金已自动到账"
+            }
             accent
             onClick={() => router.push("/home/partner/withdraw")}
             clickable

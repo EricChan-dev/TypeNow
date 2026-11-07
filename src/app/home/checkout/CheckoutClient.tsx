@@ -29,7 +29,7 @@ import { PaymentReceipt, type PaymentReceiptData } from "@/components/payment/Pa
  *     前端算一遍必然漂移。
  */
 
-type Step = "choose" | "loading" | "ready" | "paid" | "expired" | "error"
+type Step = "choose" | "blocked" | "loading" | "ready" | "paid" | "expired" | "error"
 
 interface OrderInfo {
   out_trade_no: string
@@ -200,9 +200,18 @@ export function CheckoutClient({ plan }: { plan: PlanKey }) {
         const res = await fetch("/api/payment/channels")
         const data = (await res.json()) as {
           channels?: { id: "wechat" | "alipay"; label: string; hint: string }[]
+          blocked?: "wechat_inapp"
         }
         const list = data.channels ?? []
         if (list.length === 0) {
+          // 微信内置浏览器里没有可用渠道（支付宝被 webview 屏蔽）
+          // —— 这时下单只会换来 400，直接给「去浏览器打开」的指引。
+          if (data.blocked === "wechat_inapp") {
+            // 徽标跟着实际支持的渠道走，别在「只支持支付宝」的页面上挂着微信标
+            setProvider("alipay")
+            setStep("blocked")
+            return
+          }
           void createOrder()
           return
         }
@@ -462,6 +471,24 @@ export function CheckoutClient({ plan }: { plan: PlanKey }) {
             </div>
 
             <div className="mt-4 flex min-h-[240px] w-full items-center justify-center">
+              {step === "blocked" && (
+                <div className="w-full max-w-sm rounded-xl border border-border bg-card p-5 text-center">
+                  <p className="text-sm font-semibold text-card-foreground">请到浏览器里完成支付</p>
+                  <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+                    微信里打不开支付宝收银台。点右上角「···」，选「在浏览器打开」，再回到这里付款即可。
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void navigator.clipboard?.writeText(window.location.href)
+                    }}
+                    className="mt-4 w-full rounded-lg border border-border px-4 py-2 text-sm font-medium transition-colors hover:border-primary hover:text-primary"
+                  >
+                    复制本页链接
+                  </button>
+                </div>
+              )}
+
               {step === "choose" && (
                 <div className="w-full max-w-xs space-y-2">
                   <p className="mb-3 text-center text-xs text-muted-foreground">
