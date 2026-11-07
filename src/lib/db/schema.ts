@@ -82,6 +82,17 @@ export const users = mysqlTable(
      */
     referralLockedUntil: datetime("referral_locked_until"),
     isPartner: tinyint("is_partner").notNull().default(0),
+    /**
+     * 合伙人等级：standard（普通）/ senior（高级）。
+     *
+     * 只影响**分佣比例**，不改变「有没有推广资格」（那是 is_partner）：
+     *   · standard：畅学版首单 60% / 续签 40%，合伙人版 50%（lib/partner-rules 的基准值）；
+     *   · senior：畅学版同上，合伙人版 60%。
+     *
+     * 高级在用户端**不展示**（推广中心、协议、素材都只写普通比例），
+     * 只在后台审批/升级与 triggerCommission 里读取。见 db/migrations/00069。
+     */
+    partnerTier: mysqlEnum("partner_tier", ["standard", "senior"]).notNull().default("standard"),
     partnerAgreedAt: datetime("partner_agreed_at"),
     /**
      * 退订主动触达的时间；**非 NULL = 已退订**。

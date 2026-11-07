@@ -6,6 +6,7 @@ import { memberTierLabel } from "@/lib/pricing"
 import { Alert, Button, Input, Modal, Space, Table, Tag, Tooltip, message } from "antd"
 import Link from "next/link"
 import DrilldownBanner from "@/components/admin/DrilldownBanner"
+import { PartnerApprovalSection } from "@/components/admin/PartnerApprovalSection"
 import { drilldownBadges, withFilter, withoutDrilldown } from "@/lib/admin-drilldown"
 import { formatAdminTime } from "@/lib/admin-time"
 import { AdminRangePicker } from "@/components/admin/AdminRangePicker"
@@ -89,6 +90,8 @@ export default function SubscriptionsList() {
   return (
     <>
       {contextHolder}
+      <PartnerApprovalSection />
+
       <List>
       <DrilldownBanner
         badges={drilldownBadges(filters as never)}
@@ -255,3 +258,4 @@ export default function SubscriptionsList() {
     </>
   )
 }
+

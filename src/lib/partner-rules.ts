@@ -254,21 +254,66 @@ export const WITHDRAW_MIN_FEN = Math.max(MIN_WITHDRAW_FEN, WITHDRAW_CHANNEL_MIN_
 export const COMMISSION_RATE = {
   /** 畅学版（月/季/年订阅）：首单 60%、续签 40% */
   subscription: { first: 0.6, renewal: 0.4 },
-  /** 合伙人版（终身买断、无续签）：固定 50% */
+  /** 合伙人版（终身买断、无续签）：固定 50% —— 普通合伙人的基准 */
   partner: { first: 0.5, renewal: 0.5 },
 } as const
 
 export type CommissionTier = keyof typeof COMMISSION_RATE
+
+/**
+ * 合伙人等级。**只在后台与分佣计算里使用**，用户端不展示（用户 2026-11 明确）。
+ *
+ * 为什么等级不并进 CommissionTier：档位描述「成交的是什么产品」，
+ * 等级描述「推广员是谁」。同一笔合伙人版订单，普通合伙人拿 50%、高级拿 60%，
+ * 用档位承载等级会让 `commissionTierOf(plan)` 依赖推广员，签名会一路传染。
+ */
+export type PartnerTier = "standard" | "senior"
+
+export const PARTNER_TIER_LABELS: Record<PartnerTier, string> = {
+  standard: "普通合伙人",
+  senior: "高级合伙人",
+}
+
+/**
+ * 高级合伙人的分佣：**只改合伙人版**，畅学版沿用基准值（用户原话
+ * 「高级合伙人的合伙人分销比例为 60%，畅学版分销比例和普通合伙人一致」）。
+ *
+ * 合伙人版是终身买断、没有真正的续费，所以 first / renewal 同值；
+ * 仍然写成两段是为了和 COMMISSION_RATE 的结构保持一致，避免调用方分叉。
+ */
+export const SENIOR_PARTNER_COMMISSION_RATE = { first: 0.6, renewal: 0.6 } as const
 
 /** 订单的 plan → 佣金档位（除合伙人版终身买断外，都按畅学版订阅计）。 */
 export function commissionTierOf(plan: string): CommissionTier {
   return plan === "partner" ? "partner" : "subscription"
 }
 
-/** 一笔订单的佣金比例：档位由成交产品决定，「首单/续签」只对畅学版产生差值。 */
-export function commissionRateFor(plan: string, isFirst: boolean): number {
+/**
+ * 一笔订单的佣金比例。
+ *
+ * @param partnerTier 推广员的等级；缺省按 standard（存量数据与所有旧调用点）。
+ *   等级只影响合伙人版：高级 60%，普通 50%。畅学版两者一致。
+ */
+export function commissionRateFor(
+  plan: string,
+  isFirst: boolean,
+  partnerTier: PartnerTier = "standard",
+): number {
   const tier = COMMISSION_RATE[commissionTierOf(plan)]
+  if (partnerTier === "senior" && tier === COMMISSION_RATE.partner) {
+    return isFirst ? SENIOR_PARTNER_COMMISSION_RATE.first : SENIOR_PARTNER_COMMISSION_RATE.renewal
+  }
   return isFirst ? tier.first : tier.renewal
+}
+
+/**
+ * 后台展示用：某个等级下「合伙人版」的分佣比例。
+ * 审批弹窗要写清「选高级会发生什么」，不要在前端拼字符串。
+ */
+export function partnerPlanPercent(tier: PartnerTier): string {
+  return commissionPercent(
+    tier === "senior" ? SENIOR_PARTNER_COMMISSION_RATE.first : COMMISSION_RATE.partner.first,
+  )
 }
 
 /** 佣金比例的展示口径（整数百分比）。对外文案一律经它取数，禁止手写「60%」。 */

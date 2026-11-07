@@ -183,6 +183,8 @@ async function triggerCommission(
     .select({
       id: users.id,
       isPartner: users.isPartner,
+      // 高级合伙人的合伙人版分佣 60%（普通 50%）；畅学版两者一致。见 lib/partner-rules。
+      partnerTier: users.partnerTier,
       phone: users.phone,
       wechatOpenid: users.wechatOpenid,
     })
@@ -269,9 +271,9 @@ async function triggerCommission(
     }
   }
 
-  // 佣金比例按**成交产品**分档：畅学版首单 60% / 续签 40%，合伙人版固定 50%
+  // 佣金比例按**成交产品**分档：畅学版首单 60% / 续签 40%，合伙人版普通 50% / 高级 60%
   // （数值唯一来源 lib/partner-rules；推广中心的展示也取同一处，见 partner-rules 头注释）。
-  const rate = commissionRateFor(plan, isFirst)
+  const rate = commissionRateFor(plan, isFirst, partner.partnerTier)
   const commissionAmount = Math.floor(orderAmount * rate)
   /**
    * 2026-11：冷静期取消（COMMISSION_COOLING_DAYS = 0），新佣金入账即 `available`，
