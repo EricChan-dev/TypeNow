@@ -22,6 +22,13 @@
 }
 
 @theme inline {
+  /* 品牌色工具类：bg-brand / text-brand / border-brand / ring-brand / from-brand …
+   * 带透明度修饰也能用（bg-brand/15 编译成 color-mix(… var(--brand) 15% …)）。
+   * 这四个名字是站内唯一的品牌强调色入口，不要再写 #2563eb 之类的字面量。 */
+  --color-brand: var(--brand);
+  --color-brand-strong: var(--brand-strong);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-border: var(--brand-border);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-primary: var(--primary);
@@ -80,31 +87,48 @@
  * 切换按钮全部删除。原来用 `dark:` 前缀写的类已清理，`[.dark_&]:` 的 logo
  * 换色变体也一并去掉 —— 站内只剩浅色一套。 */
 :root {
+  /* ── 品牌强调色的唯一来源 ────────────────────────────────────────────────
+   * 站内要品牌色，只引用这四个（或 Tailwind 的 brand-* 工具类），不要再写
+   * #2563eb / #1d4ed8 / #7c5cff 之类的字面量 —— 这正是之前「落地页紫、应用内蓝」
+   * 分裂的根源。改品牌色只需要动这一处。
+   *
+   * --brand        主色（按钮、链接、选中态、进度）
+   * --brand-strong 按下/悬停的深一档
+   * --brand-soft   浅底（标签、提示条）
+   * --brand-border 浅底描边
+   */
+  --brand: #2563eb;
+  --brand-strong: #1d4ed8;
+  --brand-soft: #eff5ff;
+  --brand-border: #bfdbfe;
+
   --background: #ffffff;
   --foreground: #0f172a;
-  --primary: #2563eb;
+  --primary: var(--brand);
   --primary-foreground: #ffffff;
   --muted: #f8fafc;
   --muted-foreground: #64748b;
   --border: #e2e8f0;
   --card: #ffffff;
   --card-foreground: #0f172a;
-  --accent: #1e40af;
+  --accent: var(--brand-strong);
   --success: #22c55e;
   --warning: #f59e0b;
   /* Surface tokens for theme-aware cards */
   --surface: rgba(0,0,0,0.03);
   --surface-alt: rgba(0,0,0,0.025);
   --surface-border: #d1d5db;
-  --surface-violet: #f5f3ff;
-  --surface-violet-border: #c4b5fd;
+  /* 名字里的 violet 是历史命名，值已统一到品牌蓝 */
+  --surface-violet: var(--brand-soft);
+  --surface-violet-border: var(--brand-border);
   --surface-divider: #e5e7eb;
   /* Heatmap tokens */
   --heat-empty: rgba(0,0,0,0.07);
-  --heat-low: #ddd6fe;
-  --heat-mid: #c4b5fd;
-  --heat-high: #a78bfa;
-  --heat-max: #7c3aed;
+  /* 学习热力图：由品牌蓝调出四级深浅，改 --brand 即整体换色 */
+  --heat-low: color-mix(in oklab, var(--brand) 16%, #ffffff);
+  --heat-mid: color-mix(in oklab, var(--brand) 34%, #ffffff);
+  --heat-high: color-mix(in oklab, var(--brand) 62%, #ffffff);
+  --heat-max: var(--brand);
   --heat-cell-text: rgba(0,0,0,0.80);
   --heat-cell-text-empty: rgba(0,0,0,0.35);
   --bar-empty: rgba(0,0,0,0.08);
@@ -114,15 +138,15 @@
   --stat-3-bg: #ecfeff; --stat-3-border: #cffafe; --stat-3-icon-bg: #f0feff;
   /* Calendar tokens */
   --cal-today-bg: #0e7490; --cal-today-text: #ffffff;
-  --cal-checkin-bg: #ede9fe; --cal-checkin-text: #7c3aed;
+  --cal-checkin-bg: var(--brand-soft); --cal-checkin-text: var(--brand);
   /* Greeting banner tokens */
-  --banner-bg: linear-gradient(135deg, #f0eeff 0%, #e9e3ff 50%, #eef2ff 100%);
-  --banner-border: #c4b5fd;
-  --banner-title: #1e1b4b;
-  --banner-subtitle: rgba(109,40,217,0.55);
-  --banner-pill-today-bg: rgba(124,58,237,0.08);
-  --banner-pill-today-border: #ddd6fe;
-  --banner-pill-today-text: #5b21b6;
+  --banner-bg: linear-gradient(135deg, #f2f7ff 0%, #e9f1ff 50%, #f1f6ff 100%);
+  --banner-border: var(--brand-border);
+  --banner-title: #0f2a5c;
+  --banner-subtitle: rgba(37, 99, 235, 0.55);
+  --banner-pill-today-bg: rgba(37, 99, 235, 0.08);
+  --banner-pill-today-border: var(--brand-border);
+  --banner-pill-today-text: var(--brand-strong);
   --banner-pill-streak-bg: rgba(245,158,11,0.08);
   --banner-pill-streak-border: #fde68a;
   --banner-pill-streak-text: #92400e;

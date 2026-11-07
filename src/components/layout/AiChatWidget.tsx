@@ -337,7 +337,7 @@ export function AiChatWidget() {
           {/* Header */}
           <div
             className="flex items-center justify-between px-4 py-3 shrink-0"
-            style={{ background: "linear-gradient(135deg, #7c3aed, #a855f7)" }}
+            style={{ background: "linear-gradient(135deg, var(--brand-strong), var(--brand))" }}
           >
             <div className="flex items-center gap-2 min-w-0">
               <img src={`/mimi/mimi-sleep-static.png${MIMI_ASSET_V}`} alt="" className="h-6 w-auto" />
@@ -424,7 +424,7 @@ export function AiChatWidget() {
                       ? "text-white rounded-br-sm"
                       : "bg-muted text-foreground rounded-bl-sm"
                   )}
-                  style={msg.role === "user" ? { background: "linear-gradient(135deg, #7c3aed, #a855f7)" } : undefined}
+                  style={msg.role === "user" ? { background: "linear-gradient(135deg, var(--brand-strong), var(--brand))" } : undefined}
                 >
                   {msg.content}
                   {msg.role === "assistant" && msg.actions?.length ? (
@@ -488,7 +488,7 @@ export function AiChatWidget() {
               disabled={sending || !input.trim()}
               aria-label="发送"
               className="shrink-0 flex items-center justify-center w-8 h-8 rounded-lg text-white transition-opacity hover:opacity-90 disabled:opacity-40"
-              style={{ background: "linear-gradient(135deg, #7c3aed, #a855f7)" }}
+              style={{ background: "linear-gradient(135deg, var(--brand-strong), var(--brand))" }}
             >
               <Send className="h-3.5 w-3.5" />
             </button>

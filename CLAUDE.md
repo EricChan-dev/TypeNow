@@ -117,6 +117,12 @@ Tailwind v4 uses `@theme inline` in `globals.css` to map CSS variables to utilit
 
 Semantic color classes to use: `text-foreground`, `text-muted-foreground`, `bg-card`, `bg-muted`, `border-border`, `text-primary`, `bg-accent`.
 
+**品牌强调色只有一个来源**：`globals.css` 里的 `--brand` / `--brand-strong` / `--brand-soft` /
+`--brand-border`（`--primary`、`--accent` 都引用它们）。组件里用 Tailwind 的
+`bg-brand` / `text-brand` / `border-brand` / `ring-brand`（可带 `/15` 这类透明度），
+**不要再写 `#2563eb`、`#7c5cff`、`violet-*` 这类字面量或色板类** —— 之前就是这里分裂成
+「落地页紫、应用内蓝」的。真正的语义色板（词性、时态分类、会员等级徽章、练习页霓虹）不在此列。
+
 ### Routing & Navigation
 
 - In-page scrolling: `scrollIntoView({ behavior: "smooth" })` or `window.scrollTo({ top: 0 })`

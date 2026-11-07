@@ -95,7 +95,7 @@ function GoalForm({
           style={{ borderBottom: "1px solid var(--border)" }}
         >
           <h2 className="flex items-center gap-2 text-[16px] font-bold text-foreground">
-            <Target className="h-4 w-4 text-violet-400" />
+            <Target className="h-4 w-4 text-brand" />
             打卡设置
           </h2>
           <button
@@ -119,7 +119,7 @@ function GoalForm({
             <div className="flex flex-col gap-3">
               <div className="flex items-center justify-between">
                 <span className="text-sm text-muted-foreground">目标值</span>
-                <span className="text-2xl font-black text-violet-400">
+                <span className="text-2xl font-black text-brand">
                   {goalText.trim() === "" ? "—" : goalText} 句
                 </span>
               </div>
@@ -136,7 +136,7 @@ function GoalForm({
                       onClick={() => setGoalText(String(p.value))}
                       className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
                         active
-                          ? "bg-violet-500/15 text-violet-400 ring-1 ring-violet-500/40"
+                          ? "bg-brand/15 text-brand ring-1 ring-brand/40"
                           : "text-muted-foreground hover:text-foreground"
                       }`}
                       style={{ border: "1px solid var(--border)" }}
@@ -155,7 +155,7 @@ function GoalForm({
                 aria-label="每日打卡目标（练习句数）"
                 value={goalText}
                 onChange={(e) => setGoalText(e.target.value)}
-                className="w-full rounded-lg bg-transparent px-3 py-2 text-sm text-foreground outline-none focus:ring-1 focus:ring-violet-500/50"
+                className="w-full rounded-lg bg-transparent px-3 py-2 text-sm text-foreground outline-none focus:ring-1 focus:ring-brand/50"
                 style={{ border: "1px solid var(--border)" }}
               />
 
@@ -178,7 +178,7 @@ function GoalForm({
               onClick={saveGoal}
               disabled={saving}
               className="w-full py-3 rounded-xl text-sm font-semibold text-white transition-opacity disabled:opacity-50"
-              style={{ background: "linear-gradient(135deg, #7c3aed, #a855f7)" }}
+              style={{ background: "linear-gradient(135deg, var(--brand-strong), var(--brand))" }}
             >
               {saving ? "保存中…" : "保存设置"}
             </button>

@@ -102,10 +102,16 @@ const VALID_ROLES = ["user", "admin"] as const
 const MAX_LEVEL = 1000
 
 /**
- * 修改用户的角色 / 会员状态 / 等级。
+ * 修改用户的角色 / 会员状态 / 等级 / 推广资格。
  *
- * ⚠️ 这个接口前端**没有入口**（用户详情页是只读的），所以它只能被手工构造的请求调用。
- * 正因为没人会顺手发现它出问题，校验必须写在服务端、而且要挡得住**自锁与提权**：
+ * 调用方：后台用户详情页的「免费开通推广资格」按钮（PATCH，只传 isPartner）。
+ * 其余字段（role / isPro / level）目前仍没有界面入口，只能手工构造请求。
+ *
+ * ⚠️ 正因为大部分字段没有入口、不会有人顺手发现它坏掉，校验必须写在服务端，
+ * 而且要挡得住**自锁与提权**：
+ *
+ *   0. 方法名必须是 PATCH：按钮发的是 PATCH，这个路由一度只导出 PUT，
+ *      生产上直接 405，推广资格一直开不了（2026-11 修复，PUT 保留为别名）。
  *
  *   1. 逐字段校验类型与范围。原先只校验了 role，`isPro` / `level` 是任意值直写 ——
  *      `isPro: 999`、`level: "abc"` 都能落库，之后所有读 isPro 的地方
@@ -124,7 +130,7 @@ const MAX_LEVEL = 1000
  *      （想送一个月，结果写成了永久），所以要求：把 isPro 置 1 时必须给出
  *      proExpires（想永久就显式传一个很远的日期，让意图写在请求里）。
  */
-export async function PUT(request: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireAdmin()
   if (auth instanceof NextResponse) return auth
   if (!db) return NextResponse.json({ error: "DB not configured" }, { status: 500 })
@@ -309,4 +315,19 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
     ...safeRow
   } = row
   return NextResponse.json({ data: safeRow })
+}
+
+/**
+ * PUT 保留为同一套实现的别名。
+ *
+ * 后台「免费开通推广资格 / 取消推广资格」按钮发的是 **PATCH**
+ * （`src/app/admin/users/[id]/page.tsx` 的 togglePartner），而这个路由此前只导出了
+ * `PUT` —— 生产上点按钮直接 405 Method Not Allowed，推广资格开不了、也取消不了。
+ *
+ * 这里的更新语义本来就是「只写请求里给了的字段」（role / isPro / level /
+ * proExpires / isPartner 各自可选），所以 PATCH 才是对的名字；PUT 留着是为了
+ * 不打断可能存在的旧调用（手工 curl、脚本）。两者共用同一份校验与审计。
+ */
+export async function PUT(request: Request, ctx: { params: Promise<{ id: string }> }) {
+  return PATCH(request, ctx)
 }

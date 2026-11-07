@@ -3,6 +3,7 @@ import Link from "next/link"
 import { Puzzle, Keyboard, Mic } from "lucide-react"
 import { AuthLink } from "@/components/layout/AuthLink"
 import { ScrollToSection } from "@/components/layout/ScrollToSection"
+import { ContactLink } from "@/components/auth/ContactLink"
 import { PuzzleDemoCard } from "@/components/home/PuzzleDemoCard"
 import { BRAND, brandLockupWithEn } from "@/lib/brand"
 import { FREE_PRACTICE_MINUTES_PER_DAY } from "@/lib/free-time"
@@ -399,8 +400,12 @@ export default function LandingPage() {
               </span>
             </div>
 
-            {/* 条款与链接 */}
-            <div className="flex items-center gap-6 text-xs text-slate-500">
+            {/* 条款与链接。加了「联系客服」之后窄屏会挤爆一行（5 项 + 备案号
+                在 375px 下超出 ~50px），所以改成可换行、行内居中。 */}
+            <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs text-slate-500">
+              <ContactLink className="hover:text-blue-600 transition-colors">
+                联系客服
+              </ContactLink>
               <Link href="/terms" className="hover:text-blue-600 transition-colors">
                 用户协议
               </Link>

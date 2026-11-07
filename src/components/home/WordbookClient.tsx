@@ -265,7 +265,7 @@ export function WordbookClient() {
                             {row.pos.slice(0, 8).map((p, i) => (
                               <div key={i} className="flex gap-2 text-[12px]">
                                 {p.pos && (
-                                  <span className="shrink-0 px-1.5 py-0.5 rounded bg-violet-500/15 text-violet-300 font-mono text-[10px] uppercase">
+                                  <span className="shrink-0 px-1.5 py-0.5 rounded bg-brand/15 text-brand font-mono text-[10px] uppercase">
                                     {p.pos}
                                   </span>
                                 )}

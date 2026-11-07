@@ -2356,3 +2356,1108 @@
         font-size: 12px !important;
     }
 }
+
+/* ============================================================================
+   练习页弹窗统一语言（2026-11）
+
+   背景：语音评分弹窗 / 设置面板 / 二级弹窗原本各自长成一样：
+   - 评分弹窗的「流畅度 / 完整度」进度条在 TSX 里写死成靛蓝、紫色渐变，
+     与霓虹青主题相冲；弹窗本身没有标题，✕ 是个 32px 灰圆；
+   - 设置面板里的 InfoCard 还是 4px 圆角的 #0d0d12 小方块（上一代控制台），
+     比周围 12/14/16 的面板矮一档，且 14 张卡平铺、无分区、无标题；
+   - 二级弹窗的 kbd 和「修改/取消/完成」是纯白底黑字，在深色霓虹界面里最刺眼。
+
+   这里把这些表面统一到练习页自己的语言上：近黑面板 + 扫描线纹理 +
+   青色细描边 + 斜切角（clip-path）+ Orbitron 小字眉 + Rajdhani 数字。
+   刻意只用「一个强调色」——青；分数色只出现在环形分数与等级上。
+
+   注意：`.settings-dropdown-panel` 不加 clip-path。它的 `.dropdowns-container`
+   是 100% 覆盖层，下拉框会溢出面板边界，裁角会把下拉裁掉。
+   ========================================================================= */
+
+.practice-shell {
+    --dlg-surface:
+        linear-gradient(180deg, rgba(10, 12, 16, 0.97), rgba(5, 7, 10, 0.99)),
+        repeating-linear-gradient(0deg, transparent 0 2px, rgba(0, 240, 255, 0.022) 3px);
+    --dlg-line: rgba(0, 240, 255, 0.16);
+    --dlg-line-soft: rgba(255, 255, 255, 0.06);
+    --dlg-text: #eaf3fb;
+    --dlg-muted: #8298ad;
+    --dlg-eyebrow: rgba(0, 240, 255, 0.62);
+    --dlg-chamfer: 16px;
+}
+
+/* ── 1. 弹窗壳 ───────────────────────────────────────────────────────────── */
+
+.practice-shell .isp-modal,
+.practice-shell .personalization-modal-content,
+.practice-shell .shortcut-modal-content {
+    padding: 0;
+    background: var(--dlg-surface);
+    border: 1px solid var(--dlg-line);
+    border-radius: 0;
+    clip-path: polygon(
+        var(--dlg-chamfer) 0,
+        100% 0,
+        100% calc(100% - var(--dlg-chamfer)),
+        calc(100% - var(--dlg-chamfer)) 100%,
+        0 100%,
+        0 var(--dlg-chamfer)
+    );
+    /* clip-path 会把 box-shadow 一起裁掉，所以投影改用 drop-shadow */
+    box-shadow: none;
+    filter:
+        drop-shadow(0 26px 70px rgba(0, 0, 0, 0.92))
+        drop-shadow(0 0 34px rgba(0, 240, 255, 0.10));
+}
+
+.practice-shell .isp-modal {
+    max-width: 520px;
+    padding: 0;
+    width: min(520px, 92vw);
+}
+
+/* 弹窗统一头部：小字眉 + 标题 + 右侧关闭 */
+.practice-shell .isp-head,
+.practice-shell .personalization-modal-header,
+.practice-shell .shortcut-modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 13px 18px 11px;
+    background: linear-gradient(180deg, rgba(0, 240, 255, 0.05), transparent);
+    border-bottom: 1px solid var(--dlg-line-soft);
+}
+
+.practice-shell .isp-head-l {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    min-width: 0;
+}
+
+.practice-shell .isp-eyebrow,
+.practice-shell .dlg-eyebrow {
+    font-family: var(--font-header);
+    font-size: 0.58rem;
+    letter-spacing: 0.24em;
+    text-transform: uppercase;
+    color: var(--dlg-eyebrow);
+    white-space: nowrap;
+}
+
+.practice-shell .isp-title,
+.practice-shell .personalization-modal-header h3,
+.practice-shell .shortcut-modal-header h3 {
+    margin: 0;
+    font-family: var(--font-body);
+    font-size: 0.98rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    color: var(--dlg-text);
+}
+
+/* 关闭按钮：方形细描边，hover 才亮青 */
+.practice-shell .isp-close-btn,
+.practice-shell .personalization-close-btn,
+.practice-shell .shortcut-close-btn {
+    position: static;
+    flex: none;
+    width: 28px;
+    height: 28px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 5px;
+    color: #8598ad;
+    cursor: pointer;
+    transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+}
+
+.practice-shell .isp-close-btn:hover,
+.practice-shell .personalization-close-btn:hover,
+.practice-shell .shortcut-close-btn:hover {
+    color: var(--neon-cyan);
+    border-color: rgba(0, 240, 255, 0.45);
+    background: rgba(0, 240, 255, 0.08);
+}
+
+.practice-shell .isp-close-btn svg {
+    width: 13px;
+    height: 13px;
+    display: block;
+}
+
+/* ── 2. 语音评分 ─────────────────────────────────────────────────────────── */
+
+/* 题面：细左侧青条，把「原句」和「分数」两块分开 */
+.practice-shell .isp-sentence {
+    margin: 14px 18px 0;
+    padding: 10px 14px;
+    justify-content: flex-start;
+    gap: 12px;
+    font-size: 1.12rem;
+    font-weight: 600;
+    line-height: 1.5;
+    color: var(--dlg-text);
+    background: rgba(0, 240, 255, 0.035);
+    border-left: 2px solid rgba(0, 240, 255, 0.4);
+    border-radius: 0 6px 6px 0;
+}
+
+/* 「原音」是次级操作：幽灵胶囊，不跟主按钮抢 */
+.practice-shell .isp-sentence .isp-retry-btn {
+    height: 24px;
+    padding: 0 9px;
+    gap: 5px;
+    font-size: 0.7rem;
+    color: #9fe6f2;
+    background: transparent;
+    border: 1px solid rgba(0, 240, 255, 0.25);
+    border-radius: 999px;
+}
+
+.practice-shell .isp-sentence .isp-retry-btn:hover {
+    background: rgba(0, 240, 255, 0.1);
+    border-color: rgba(0, 240, 255, 0.5);
+    color: #d8fbff;
+}
+
+.practice-shell .isp-recording-area {
+    padding: 22px 18px 26px;
+}
+
+.practice-shell .isp-result-area {
+    padding: 16px 18px 18px;
+}
+
+/* 分数区：大环 + 右侧等级/评语，做成一块记分牌 */
+.practice-shell .isp-result-header {
+    display: grid;
+    grid-template-columns: 104px 1fr;
+    align-items: center;
+    gap: 18px;
+    padding: 0 0 16px;
+}
+
+.practice-shell .isp-score-ring {
+    width: 104px;
+    height: 104px;
+    position: relative;
+}
+
+.practice-shell .isp-score-ring .circle-bg {
+    stroke: rgba(255, 255, 255, 0.07);
+    stroke-width: 2.2;
+}
+
+.practice-shell .isp-score-ring .circle {
+    stroke-width: 2.2;
+}
+
+.practice-shell .isp-score-num {
+    font-family: var(--font-tech);
+    font-size: 2.15rem;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    line-height: 1;
+}
+
+.practice-shell .isp-result-level {
+    font-family: var(--font-header);
+    font-size: 0.74rem;
+    font-weight: 700;
+    letter-spacing: 0.26em;
+    text-transform: uppercase;
+}
+
+.practice-shell .isp-result-msg {
+    margin-top: 6px;
+    font-size: 0.82rem;
+    line-height: 1.55;
+    color: var(--dlg-muted);
+}
+
+/* 三项指标：竖排小标题 → 大数字 → 3px 进度条，横排三格，靠发丝线分隔 */
+.practice-shell .isp-metrics {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0;
+    padding: 0;
+    margin: 0 0 14px;
+    border-top: 1px solid var(--dlg-line-soft);
+    border-bottom: 1px solid var(--dlg-line-soft);
+}
+
+.practice-shell .isp-metric-item {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 11px 14px 12px;
+    border-left: 1px solid var(--dlg-line-soft);
+}
+
+.practice-shell .isp-metric-item:first-child {
+    border-left: 0;
+    padding-left: 0;
+}
+
+.practice-shell .isp-metric-label {
+    order: 1;
+    font-size: 0.64rem;
+    letter-spacing: 0.14em;
+    color: #71869c;
+}
+
+.practice-shell .isp-metric-value {
+    order: 2;
+    width: auto !important;
+    text-align: left;
+    font-family: var(--font-tech);
+    font-size: 1.42rem;
+    font-weight: 600;
+    line-height: 1;
+    color: var(--dlg-text);
+}
+
+.practice-shell .isp-metric-bar {
+    order: 3;
+    /* 基础样式是 flex:1 + flex-basis:0，在纵向 flex 容器里会把高度压成 0 */
+    flex: none !important;
+    width: 100%;
+    height: 4px;
+    margin-top: 3px;
+    border-radius: 2px;
+    background: rgba(255, 255, 255, 0.1);
+    overflow: hidden;
+}
+
+.practice-shell .isp-metric-fill {
+    height: 100%;
+    border-radius: 2px;
+    background: linear-gradient(90deg, rgba(0, 240, 255, 0.45), var(--neon-cyan));
+    box-shadow: 0 0 10px rgba(0, 240, 255, 0.55);
+    transition: width 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* 逐词评分：practice.css:5380 那套是「词 + 绝对定位的分数徽章 + 24px 下边距」，
+   徽章底色用的是 Tailwind 的 #16a34a / #d97706 / #dc2626，和霓虹色系不是一套；
+   24px 下边距还会把 8 个词挤成两行。这里改成单行 chip：词 + 分数并排。 */
+.practice-shell .isp-modal .isp-words .speaking-word {
+    display: inline-flex !important;
+    flex-direction: row;
+    align-items: baseline;
+    gap: 4px;
+    margin: 0 !important;
+    padding: 0;
+    border-radius: 0;
+    background: none;
+    border: 0;
+    font-size: 0.94rem !important;
+    line-height: 1.8 !important;
+}
+
+.practice-shell .isp-modal .isp-words {
+    display: flex !important;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 2px 7px !important;
+    margin-bottom: 0 !important;
+    /* 基础样式没有内缩，词条会顶到弹窗边缘，和上面的题面条错开；
+       这里给一点点内缩，既不撞边也不至于挤成两行 */
+    padding: 0 12px 2px !important;
+}
+
+.practice-shell .isp-modal .isp-words .speaking-word .word-text {
+    font-size: 0.92rem !important;
+}
+
+.practice-shell .isp-modal .isp-words .speaking-word .word-score {
+    position: static !important;
+    top: auto !important;
+    padding: 0 !important;
+    border-radius: 0 !important;
+    background: none !important;
+    box-shadow: none !important;
+    font-family: var(--font-tech);
+    font-size: 0.64rem !important;
+    font-weight: 600;
+    color: currentColor !important;
+    opacity: 0.7;
+}
+
+.practice-shell .isp-modal .isp-words .speaking-word.correct .word-score {
+    background: none !important;
+    color: var(--score-excellent) !important;
+}
+
+.practice-shell .isp-modal .isp-words .speaking-word.warning .word-score {
+    background: none !important;
+    color: var(--score-fair) !important;
+}
+
+.practice-shell .isp-modal .isp-words .speaking-word.error .word-score {
+    background: none !important;
+    color: var(--score-poor) !important;
+}
+
+.practice-shell .isp-modal .isp-words .speaking-word.missing .word-score {
+    background: none !important;
+    color: #94a3b8 !important;
+}
+
+/* 主操作：青底黑字 + 斜切角（沿用 celebration-button 的形制） */
+.practice-shell .isp-action-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--dlg-line-soft);
+}
+
+.practice-shell .isp-action-bar .isp-retry-btn {
+    height: 34px;
+    padding: 0 18px;
+    gap: 7px;
+    background: var(--neon-cyan);
+    border: none;
+    color: #04080c;
+    font-weight: 700;
+    font-size: 0.84rem;
+    border-radius: 0;
+    clip-path: polygon(9px 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%, 0 9px);
+    box-shadow: 0 0 24px -6px rgba(0, 240, 255, 0.75);
+}
+
+.practice-shell .isp-action-bar .isp-retry-btn:hover {
+    background: #fff;
+    box-shadow: 0 0 30px rgba(0, 240, 255, 0.55);
+}
+
+.practice-shell .isp-shortcuts-hint {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 0.7rem;
+    color: #6f8399;
+}
+
+.practice-shell .isp-shortcuts-hint kbd {
+    display: inline-block;
+    min-width: 20px;
+    padding: 1px 5px;
+    margin-right: 4px;
+    font-family: var(--font-tech);
+    font-size: 0.68rem;
+    font-weight: 600;
+    text-align: center;
+    color: #93e9f7;
+    background: rgba(0, 240, 255, 0.07);
+    border: 1px solid rgba(0, 240, 255, 0.22);
+    border-radius: 3px;
+    box-shadow: none;
+}
+
+/* 额度用尽卡也跟着换壳 */
+.practice-shell .isp-limit-exhausted-card {
+    background: rgba(255, 255, 255, 0.02);
+    border: 1px solid var(--dlg-line-soft);
+    border-radius: 8px;
+    padding: 22px 18px;
+}
+
+/* ── 3. 设置一级面板 ─────────────────────────────────────────────────────── */
+
+.practice-shell .settings-dropdown-panel {
+    width: 468px;
+    /* 14 张卡 + 3 个分区标题能顶到 640px 高，1366×768 的笔记本会被截掉下半截 */
+    max-height: min(78vh, 700px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 0 12px 12px;
+    background: var(--dlg-surface);
+    border: 1px solid var(--dlg-line);
+    border-radius: 12px;
+    box-shadow:
+        0 24px 60px -12px rgba(0, 0, 0, 0.95),
+        0 0 40px -22px rgba(0, 240, 255, 0.5);
+}
+
+/* 顶部青线：面板没有标题时整块像一块无名输入框，加条亮线定住上边界 */
+.practice-shell .settings-dropdown-panel::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 14px;
+    right: 14px;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(0, 240, 255, 0.55), transparent);
+}
+
+.practice-shell .settings-panel-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 12px 2px 10px;
+    margin-bottom: 8px;
+    border-bottom: 1px solid var(--dlg-line-soft);
+}
+
+.practice-shell .settings-panel-head .dlg-eyebrow,
+.practice-shell .settings-panel-head .isp-eyebrow {
+    font-size: 0.56rem;
+    letter-spacing: 0.22em;
+}
+
+.practice-shell .settings-panel-title {
+    font-size: 0.86rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    color: var(--dlg-text);
+}
+
+/* 分区标题：占满两列，右侧拖一条渐隐发丝线 */
+.practice-shell .settings-section-title {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 8px 0 0;
+    font-size: 0.6rem;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: #64788e;
+}
+
+.practice-shell .settings-section-title:first-child {
+    margin-top: 0;
+}
+
+.practice-shell .settings-section-title::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: linear-gradient(90deg, rgba(255, 255, 255, 0.08), transparent);
+}
+
+/* 卡片：从 4px 方角灰块 → 8px 微圆角 + hover 青描边 */
+.practice-shell .settings-dropdown-panel .info-card,
+.practice-shell .info-card {
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.022);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    padding: 8px 10px;
+    transition: background 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
+}
+
+.practice-shell .info-card.interactive:hover {
+    background: rgba(0, 240, 255, 0.05);
+    border-color: rgba(0, 240, 255, 0.32);
+    transform: translateY(-1px);
+}
+
+.practice-shell .settings-dropdown-panel .ic-label {
+    font-size: 0.66rem;
+    letter-spacing: 0.05em;
+    color: #7b8da3 !important;
+}
+
+.practice-shell .settings-dropdown-panel .ic-value {
+    font-family: var(--font-tech);
+    font-size: 0.94rem;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+}
+
+.practice-shell .info-card .ic-icon {
+    opacity: 0.45;
+    transition: opacity 0.16s ease, color 0.16s ease;
+}
+
+.practice-shell .info-card.interactive:hover .ic-icon {
+    opacity: 1;
+    color: var(--neon-cyan);
+}
+
+/* 主题行：整行一块，和卡片同一套描边，但底色更青一点，强调"全局开关" */
+.practice-shell .settings-dropdown-panel .settings-theme-row {
+    grid-column: 1 / -1;
+    border-radius: 8px;
+    background: rgba(0, 240, 255, 0.045);
+    border: 1px solid rgba(0, 240, 255, 0.18);
+    padding: 8px 10px;
+}
+
+/* 下拉：青色描边 + 选中态左侧亮条 */
+.practice-shell .card-dropdown {
+    border-radius: 8px;
+    background: #080b10;
+    border: 1px solid rgba(0, 240, 255, 0.26);
+    padding: 5px;
+    box-shadow: 0 18px 44px -10px #000, 0 0 24px -12px rgba(0, 240, 255, 0.6);
+}
+
+.practice-shell .card-opt-btn {
+    border-radius: 5px;
+    border-left: 2px solid transparent;
+    color: #c3d2e2;
+    font-size: 0.82rem;
+    padding: 7px 10px;
+}
+
+.practice-shell .card-opt-btn:hover {
+    background: rgba(0, 240, 255, 0.08);
+    color: #e6f7ff;
+}
+
+.practice-shell .card-opt-btn.active {
+    background: rgba(0, 240, 255, 0.1);
+    border-left-color: var(--neon-cyan);
+    color: #9ff2ff;
+}
+
+/* ── 4. 二级弹窗（个性化 / 更多设置 / 快捷键） ───────────────────────────── */
+
+.practice-shell .personalization-modal-content,
+.practice-shell .shortcut-modal-content {
+    width: min(500px, 92vw);
+    max-height: 86vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.practice-shell .personalization-modal-body,
+.practice-shell .shortcut-modal-body {
+    padding: 16px 18px 18px;
+    gap: 16px;
+    overflow-y: auto;
+}
+
+.practice-shell .personalization-section {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.practice-shell .personalization-label {
+    font-size: 0.68rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #71869c;
+}
+
+.practice-shell .personalization-modal-footer,
+.practice-shell .shortcut-modal-footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 12px 18px 14px;
+    border-top: 1px solid var(--dlg-line-soft);
+    background: rgba(0, 0, 0, 0.35);
+}
+
+/* 次级按钮：幽灵；主按钮：青底黑字斜切 */
+.practice-shell .personalization-reset-btn,
+.practice-shell .shortcut-record-btn {
+    height: 32px;
+    padding: 0 14px;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 5px;
+    color: #b6c6d8;
+    font-size: 0.8rem;
+    cursor: pointer;
+    transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+}
+
+.practice-shell .personalization-reset-btn:hover,
+.practice-shell .shortcut-record-btn:hover {
+    color: #e6f7ff;
+    border-color: rgba(0, 240, 255, 0.4);
+    background: rgba(0, 240, 255, 0.07);
+}
+
+.practice-shell .personalization-apply-btn,
+.practice-shell .shortcut-done-btn {
+    height: 32px;
+    padding: 0 18px;
+    background: var(--neon-cyan);
+    border: none;
+    border-radius: 0;
+    color: #04080c;
+    font-size: 0.8rem;
+    font-weight: 700;
+    cursor: pointer;
+    clip-path: polygon(9px 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%, 0 9px);
+    box-shadow: 0 0 20px -8px rgba(0, 240, 255, 0.8);
+}
+
+.practice-shell .personalization-apply-btn:hover,
+.practice-shell .shortcut-done-btn:hover {
+    background: #fff;
+}
+
+/* 字体/样式选项：选中 = 青描边 + 淡青底，未选 = 透明细边 */
+.practice-shell .font-option-btn,
+.practice-shell .input-style-btn {
+    min-height: 38px;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.025);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    color: #b9c8d9;
+    transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.practice-shell .font-option-btn:hover,
+.practice-shell .input-style-btn:hover {
+    border-color: rgba(0, 240, 255, 0.3);
+    color: #e6f7ff;
+}
+
+.practice-shell .font-option-btn.active,
+.practice-shell .input-style-btn.active {
+    background: rgba(0, 240, 255, 0.09);
+    border-color: rgba(0, 240, 255, 0.55);
+    color: #9ff2ff;
+    box-shadow: inset 0 0 18px -8px rgba(0, 240, 255, 0.7);
+}
+
+.practice-shell .font-size-slider {
+    height: 4px;
+    border-radius: 2px;
+    background: rgba(255, 255, 255, 0.1);
+}
+
+.practice-shell .font-size-slider::-webkit-slider-thumb {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--neon-cyan);
+    border: 2px solid #04080c;
+    box-shadow: 0 0 12px rgba(0, 240, 255, 0.8);
+}
+
+.practice-shell .font-size-value {
+    font-family: var(--font-tech);
+    font-size: 1.05rem;
+    font-weight: 600;
+    color: var(--neon-cyan);
+}
+
+/* 预览框：内凹面板 + 淡网格，让"方框/横线"的差别看得清 */
+.practice-shell .personalization-preview {
+    /* 预览区居中：原来的 wrapper 是 inline-block + 固定 180px 输入框，
+       贴在左边、右边空一大片，看着像没排完版 */
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 118px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    background:
+        linear-gradient(rgba(6, 9, 13, 0.9), rgba(6, 9, 13, 0.9)),
+        repeating-linear-gradient(0deg, transparent 0 11px, rgba(0, 240, 255, 0.05) 12px);
+    padding: 14px;
+}
+
+/* 四角小方括号原本挂在 .preview-input-wrapper 上（#7e8da5 冷灰），
+   但 wrapper 的宽度不等于输入框宽度，右下角那个括号会飘到输入框外面。
+   改成挂在预览区本身，四角框住整块预览，输入框也能真正居中。 */
+.practice-shell .personalization-preview .preview-input-wrapper::before,
+.practice-shell .personalization-preview .preview-input-wrapper::after {
+    display: none !important;
+}
+
+.practice-shell .personalization-preview {
+    position: relative;
+}
+
+.practice-shell .personalization-preview .preview-input-wrapper {
+    display: block;
+    width: max-content;
+    margin: 0 auto;
+}
+
+.practice-shell .personalization-preview::before,
+.practice-shell .personalization-preview::after {
+    content: '';
+    position: absolute;
+    width: 14px;
+    height: 14px;
+    pointer-events: none;
+    border-style: solid;
+    border-color: rgba(0, 240, 255, 0.45);
+}
+
+.practice-shell .personalization-preview::before {
+    top: 6px;
+    left: 6px;
+    border-width: 1px 0 0 1px;
+}
+
+.practice-shell .personalization-preview::after {
+    right: 6px;
+    bottom: 6px;
+    border-width: 0 1px 1px 0;
+}
+
+.practice-shell .personalization-preview .preview-input {
+    /* 基础规则把宽度写死 180px，并且 .input-style-box 用 !important 抢了边框色，
+       这里必须用同等特异性 + !important 才盖得住 */
+    /* 不能用百分比：wrapper 是 inline-block 的 shrink-to-fit，
+       百分比宽度会反过来撑大 wrapper，输入框就偏到左边去了 */
+    width: 320px !important;
+    max-width: 100% !important;
+    text-align: center;
+    background: rgba(0, 0, 0, 0.35) !important;
+    border: 1px solid rgba(0, 240, 255, 0.32) !important;
+    border-radius: 8px !important;
+    color: var(--dlg-text);
+    box-shadow: inset 0 0 26px -14px rgba(0, 240, 255, 0.9) !important;
+}
+
+/* 更多设置：行 + 胶囊状态按钮（和一级面板的开关视觉对齐，不再用文字按钮） */
+.practice-shell .more-settings-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--dlg-line-soft);
+}
+
+.practice-shell .more-settings-row:last-child {
+    border-bottom: 0;
+}
+
+.practice-shell .more-settings-row-label {
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: var(--dlg-text);
+}
+
+.practice-shell .more-settings-row-hint {
+    margin-top: 3px;
+    font-size: 0.74rem;
+    line-height: 1.5;
+    color: #7e93a8;
+}
+
+.practice-shell .more-settings-toggle-btn {
+    flex: none;
+    min-width: 62px;
+    height: 26px;
+    padding: 0 12px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.13);
+    background: rgba(255, 255, 255, 0.03);
+    color: #8496ab;
+    font-size: 0.7rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.practice-shell .more-settings-toggle-btn[data-on="true"] {
+    background: rgba(0, 240, 255, 0.14);
+    border-color: rgba(0, 240, 255, 0.48);
+    color: #8ff0ff;
+    box-shadow: inset 0 0 14px -4px rgba(0, 240, 255, 0.55);
+}
+
+.practice-shell .more-settings-native-select {
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 5px;
+    color: #cfdcea;
+    padding: 5px 9px;
+    font-size: 0.8rem;
+}
+
+/* 快捷键：kbd 从白底黑字改回暗底青字 */
+.practice-shell .shortcut-modal-hint {
+    padding: 0 18px 10px;
+    font-size: 0.72rem;
+    color: #75899e;
+}
+
+.practice-shell .shortcut-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 12px;
+    border-radius: 7px;
+    background: rgba(255, 255, 255, 0.022);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.practice-shell .shortcut-row.recording {
+    background: rgba(0, 240, 255, 0.07);
+    border-color: rgba(0, 240, 255, 0.45);
+}
+
+.practice-shell .shortcut-label {
+    flex: 1;
+    font-size: 0.86rem;
+    color: var(--dlg-text);
+}
+
+.practice-shell .shortcut-key-display kbd {
+    min-width: 26px;
+    padding: 2px 7px;
+    background: rgba(0, 240, 255, 0.08);
+    border: 1px solid rgba(0, 240, 255, 0.28);
+    border-radius: 4px;
+    color: #94ecf9;
+    font-family: var(--font-tech);
+    font-size: 0.78rem;
+    font-weight: 600;
+    box-shadow: none;
+}
+
+.practice-shell .shortcut-recording-text {
+    color: #8ff0ff;
+    font-size: 0.78rem;
+}
+
+/* ── 5. 浅色练习页 ───────────────────────────────────────────────────────── */
+
+.practice-shell[data-theme="light"] {
+    --dlg-surface:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.98), rgba(248, 250, 252, 0.99)),
+        repeating-linear-gradient(0deg, transparent 0 2px, rgba(12, 74, 110, 0.02) 3px);
+    --dlg-line: rgba(12, 74, 110, 0.2);
+    --dlg-line-soft: rgba(15, 23, 42, 0.08);
+    --dlg-text: #0f172a;
+    --dlg-muted: #5b6b7f;
+    --dlg-eyebrow: rgba(12, 74, 110, 0.7);
+}
+
+.practice-shell[data-theme="light"] .isp-modal,
+.practice-shell[data-theme="light"] .personalization-modal-content,
+.practice-shell[data-theme="light"] .shortcut-modal-content,
+.practice-shell[data-theme="light"] .settings-dropdown-panel {
+    box-shadow: 0 24px 60px -18px rgba(15, 23, 42, 0.28);
+    filter: none;
+}
+
+.practice-shell[data-theme="light"] .isp-head,
+.practice-shell[data-theme="light"] .peronalization-modal-header,
+.practice-shell[data-theme="light"] .personalization-modal-header,
+.practice-shell[data-theme="light"] .shortcut-modal-header {
+    background: linear-gradient(180deg, rgba(12, 74, 110, 0.05), transparent);
+}
+
+.practice-shell[data-theme="light"] .isp-sentence {
+    background: rgba(12, 74, 110, 0.05);
+    border-left-color: var(--neon-cyan);
+}
+
+.practice-shell[data-theme="light"] .isp-metric-bar {
+    background: rgba(15, 23, 42, 0.1);
+}
+
+.practice-shell[data-theme="light"] .isp-words .speaking-word,
+.practice-shell[data-theme="light"] .shortcut-row {
+    background: rgba(15, 23, 42, 0.03);
+    border-color: rgba(15, 23, 42, 0.08);
+}
+
+.practice-shell[data-theme="light"] .settings-dropdown-panel .info-card,
+.practice-shell[data-theme="light"] .info-card {
+    background: #fff;
+    border-color: rgba(15, 23, 42, 0.09);
+}
+
+.practice-shell[data-theme="light"] .settings-dropdown-panel .ic-label {
+    color: #64748b !important;
+}
+
+.practice-shell[data-theme="light"] .card-dropdown {
+    background: #fff;
+    border-color: rgba(12, 74, 110, 0.22);
+}
+
+.practice-shell[data-theme="light"] .card-opt-btn {
+    color: #334155;
+}
+
+.practice-shell[data-theme="light"] .personalization-preview {
+    background:
+        linear-gradient(rgba(248, 250, 252, 0.95), rgba(248, 250, 252, 0.95)),
+        repeating-linear-gradient(0deg, transparent 0 11px, rgba(12, 74, 110, 0.05) 12px);
+    border-color: rgba(15, 23, 42, 0.09);
+}
+
+.practice-shell[data-theme="light"] .preview-input {
+    background: #fff;
+    color: #0f172a;
+}
+
+.practice-shell[data-theme="light"] .personalization-modal-footer,
+.practice-shell[data-theme="light"] .shortcut-modal-footer {
+    background: #f8fafc;
+}
+
+.practice-shell[data-theme="light"] .personalization-reset-btn,
+.practice-shell[data-theme="light"] .shortcut-record-btn {
+    background: #fff;
+    border-color: rgba(15, 23, 42, 0.14);
+    color: #334155;
+}
+
+.practice-shell[data-theme="light"] .font-option-btn,
+.practice-shell[data-theme="light"] .input-style-btn {
+    background: #fff;
+    border-color: rgba(15, 23, 42, 0.1);
+    color: #475569;
+}
+
+.practice-shell[data-theme="light"] .personalization-label {
+    color: #64748b;
+}
+
+/* 浅色下主按钮是深青底白字：--neon-cyan 在浅色主题等于 #0c4a6e，
+   直接沿用「青底黑字」会变成深底近黑字，几乎不可读 */
+.practice-shell[data-theme="light"] .isp-action-bar .isp-retry-btn,
+.practice-shell[data-theme="light"] .personalization-apply-btn,
+.practice-shell[data-theme="light"] .shortcut-done-btn {
+    background: #0c4a6e;
+    color: #fff;
+    box-shadow: 0 6px 18px -10px rgba(12, 74, 110, 0.8);
+}
+
+.practice-shell[data-theme="light"] .isp-action-bar .isp-retry-btn:hover,
+.practice-shell[data-theme="light"] .personalization-apply-btn:hover,
+.practice-shell[data-theme="light"] .shortcut-done-btn:hover {
+    background: #155e75;
+}
+
+.practice-shell[data-theme="light"] .isp-shortcuts-hint kbd,
+.practice-shell[data-theme="light"] .shortcut-key-display kbd {
+    background: rgba(12, 74, 110, 0.06);
+    border-color: rgba(12, 74, 110, 0.28);
+    color: #0c4a6e;
+}
+
+.practice-shell[data-theme="light"] .isp-close-btn,
+.practice-shell[data-theme="light"] .personalization-close-btn,
+.practice-shell[data-theme="light"] .shortcut-close-btn {
+    background: #fff;
+    border-color: rgba(15, 23, 42, 0.14);
+    color: #475569;
+}
+
+.practice-shell[data-theme="light"] .isp-metric-bar {
+    background: #e2e8f0;
+}
+
+.practice-shell[data-theme="light"] .isp-metric-fill {
+    background: linear-gradient(90deg, rgba(12, 74, 110, 0.5), #0c4a6e);
+    box-shadow: none;
+}
+
+.practice-shell[data-theme="light"] .settings-dropdown-panel .settings-theme-row {
+    background: rgba(12, 74, 110, 0.035);
+    border-color: rgba(12, 74, 110, 0.16);
+}
+
+.practice-shell[data-theme="light"] .settings-section-title {
+    color: #64748b;
+}
+
+.practice-shell[data-theme="light"] .more-settings-toggle-btn {
+    background: #fff;
+    border-color: rgba(15, 23, 42, 0.14);
+    color: #475569;
+}
+
+.practice-shell[data-theme="light"] .more-settings-toggle-btn[data-on="true"] {
+    background: rgba(12, 74, 110, 0.1);
+    border-color: rgba(12, 74, 110, 0.4);
+    color: #0c4a6e;
+}
+
+/* ── 6. 手机 ─────────────────────────────────────────────────────────────── */
+
+@media (max-width: 640px) {
+    .practice-shell .isp-head,
+    .practice-shell .personalization-modal-header,
+    .practice-shell .shortcut-modal-header {
+        padding: 11px 14px 9px;
+    }
+
+    .practice-shell .isp-eyebrow {
+        display: none;
+    }
+
+    .practice-shell .isp-sentence {
+        margin: 10px 14px 0;
+        padding: 8px 11px;
+        font-size: 1rem;
+    }
+
+    .practice-shell .isp-result-area {
+        padding: 12px 14px 14px;
+    }
+
+    .practice-shell .isp-result-header {
+        grid-template-columns: 78px 1fr;
+        gap: 14px;
+        padding-bottom: 12px;
+    }
+
+    .practice-shell .isp-score-ring {
+        width: 78px;
+        height: 78px;
+    }
+
+    .practice-shell .isp-score-num {
+        font-size: 1.6rem;
+    }
+
+    .practice-shell .isp-metric-item {
+        padding: 9px 10px 10px;
+    }
+
+    .practice-shell .isp-metric-value {
+        font-size: 1.2rem;
+    }
+
+    .practice-shell .isp-action-bar {
+        flex-wrap: wrap;
+    }
+
+    .practice-shell .isp-shortcuts-hint {
+        display: none;
+    }
+
+    .practice-shell .settings-dropdown-panel {
+        width: min(468px, calc(100vw - 24px));
+    }
+
+    .practice-shell .personalization-modal-body,
+    .practice-shell .shortcut-modal-body {
+        padding: 12px 14px 14px;
+    }
+
+    .practice-shell .personalization-modal-footer,
+    .practice-shell .shortcut-modal-footer {
+        /* 底部留够斜切角的高度，不然整宽主按钮的右下角会被 clip-path 切掉 */
+        padding: 10px 14px 18px;
+    }
+
+    /* 小屏（SE 667px）上二级弹窗会超出视口，给内容区滚动 */
+    .practice-shell .personalization-modal-content,
+    .practice-shell .shortcut-modal-content {
+        max-height: 88vh;
+        overflow-y: auto;
+    }
+}

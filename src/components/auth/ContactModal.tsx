@@ -1,8 +1,9 @@
 "use client"
 
-import { useEffect } from "react"
+import { useEffect, useState } from "react"
 import Image from "next/image"
 import { X, MessageCircle } from "lucide-react"
+import { cn } from "@/lib/utils"
 import { BRAND } from "@/lib/brand"
 
 interface Props {
@@ -11,34 +12,76 @@ interface Props {
 }
 
 /**
- * 联系我们（客服入口）。
+ * 「联系我们」二维码弹窗（客服 / 公众号两个通道）。
  *
- * 背景：全站此前**没有任何可用的客服入口** —— 登录页那句「请联系客服」指向
- * `/privacy#contact`，而隐私政策页第 9 节「联系我们」并没有 `id="contact"`，
- * 所以点下去只是把用户丢到政策页顶部，等于死链（页脚也刻意没放客服二维码，
- * 见 components/layout/Footer.tsx 的注释）。
+ * ── 历史 ────────────────────────────────────────────────────────────────────
+ * 全站此前**没有任何可用的客服入口**：登录页那句「请联系客服」指向
+ * `/privacy#contact`，而隐私政策第 9 节没有 `id="contact"`，点下去只是把用户
+ * 丢到政策页顶部，等于死链。第一版弹窗只有 `/wechat-oa.jpeg` 一张公众号码，
+ * 注释里写明了「标签要诚实」——不把公众号伪装成客服专线。
  *
- * 本次按用户要求补上真实的联系路径：弹窗里放公众号二维码。
+ * 2026-11 拿到企业微信「微信客服」的官方二维码（`/wechat-kf.png`，从后台导出的
+ * 客服卡片裁掉了标题与绿底，只留方形码 + 安静区，见 git 记录），这份弹窗才
+ * 第一次有了**真正的客服入口**：扫码后直接进会话，客户不用加好友。
  *
- * 关于「为什么放的是公众号码而不是客服个人码」：手上**只有**这一张
- * `/wechat-oa.jpeg`（258×258，即页脚「关注我们」用的那张）。用户这次明确说
- * 「提供一个公众号或客服二维码」，所以放公众号码是被许可的；关键是**标签要诚实**
- * —— 这里写清楚它是公众号，并说明关注后如何在公众号里留言，不把它伪装成
- * 「客服专线」。等拿到真正的客服二维码，再加一格即可（本组件已按可扩展写）。
+ * ── 为什么是「页签 + 一张码」而不是两张码上下排 ──────────────────────────────
+ * 两张 200px 的码竖排会把弹窗顶到 600px 以上，手机上要滚动才能看全，而滚动区里
+ * 的二维码很容易被截一半——截一半的码扫不出来，比没有更糟。改成两个页签后
+ * 任何时候都只有一张码，尺寸足够（200px），弹窗高度稳定。
+ *
+ * 公众号仍然保留：账号注销、金币/会员异常这些事一直是从公众号留言处理的，
+ * 不能因为上了客服就把老通道删掉。
+ */
+type Channel = "kf" | "oa"
+
+const CHANNELS: Record<
+  Channel,
+  { src: string; alt: string; title: string; desc: string }
+> = {
+  kf: {
+    src: "/wechat-kf.png",
+    alt: "微信客服二维码",
+    title: "微信扫码，直接和客服对话",
+    desc: "企业微信客服，扫完就能发消息，不用加好友。",
+  },
+  oa: {
+    src: "/wechat-oa.jpeg",
+    alt: `${BRAND.lockup}公众号二维码`,
+    title: `关注「${BRAND.lockup}」公众号`,
+    desc: "关注后在公众号里直接留言，账号注销、金币与会员异常也从这里处理。",
+  },
+}
+
+const TABS: { value: Channel; label: string }[] = [
+  { value: "kf", label: "微信客服" },
+  { value: "oa", label: "公众号" },
+]
+
+/**
+ * 关闭时不渲染内部面板、打开时重新挂载 —— 页签状态因此每次打开都回到「客服」。
+ * 早先的写法是 `useEffect(() => { if (open) setChannel("kf") })`，会被
+ * `react-hooks/set-state-in-effect` 判错（在 effect 里同步 setState 会多渲染一轮），
+ * 而 remount 天然把 state 复位，既省一次渲染也不用再写复位逻辑。
  */
 export function ContactModal({ open, onClose }: Props) {
+  if (!open) return null
+  return <ContactDialog onClose={onClose} />
+}
+
+function ContactDialog({ onClose }: { onClose: () => void }) {
+  const [channel, setChannel] = useState<Channel>("kf")
+
   // Esc 关闭。站内其它弹窗（CoinRulesModal 等）只支持点关闭按钮，
   // 这个弹窗会从登录页这个高频路径打开，顺手补上键盘退出。
   useEffect(() => {
-    if (!open) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose()
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
-  }, [open, onClose])
+  }, [onClose])
 
-  if (!open) return null
+  const active = CHANNELS[channel]
 
   return (
     <div
@@ -49,7 +92,7 @@ export function ContactModal({ open, onClose }: Props) {
       onClick={onClose}
     >
       <div
-        className="relative w-full max-w-[360px] rounded-2xl overflow-hidden shadow-2xl"
+        className="relative w-full max-w-[360px] max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-2xl shadow-2xl"
         style={{ background: "var(--card)", border: "1px solid var(--border)" }}
         onClick={(e) => e.stopPropagation()}
       >
@@ -80,23 +123,56 @@ export function ContactModal({ open, onClose }: Props) {
           </p>
         </div>
 
-        <div className="flex flex-col items-center px-6 pb-6 gap-3">
+        {/* 通道页签：客服优先（默认），公众号次之 */}
+        <div
+          role="tablist"
+          aria-label="联系方式"
+          className="mx-6 mb-4 grid grid-cols-2 gap-1 rounded-xl bg-muted p-1"
+        >
+          {TABS.map((tab) => (
+            <button
+              key={tab.value}
+              id={`contact-tab-${tab.value}`}
+              type="button"
+              role="tab"
+              aria-selected={channel === tab.value}
+              aria-controls="contact-qr-panel"
+              onClick={() => setChannel(tab.value)}
+              className={cn(
+                "rounded-lg py-1.5 text-[13px] font-medium transition-colors",
+                channel === tab.value
+                  ? "bg-card text-foreground shadow-sm"
+                  : "text-muted-foreground hover:text-foreground"
+              )}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+
+        <div
+          id="contact-qr-panel"
+          role="tabpanel"
+          aria-labelledby={`contact-tab-${channel}`}
+          className="flex flex-col items-center px-6 pb-6 gap-3"
+        >
           <div className="rounded-xl border border-border overflow-hidden bg-white p-2">
+            {/* 二维码走原图：next/image 按 srcset 选档，200px 显示在 dpr2 下要 400px，
+                会取到 640 档把 452px 的原图放大，模块边缘发虚、影响识别。 */}
             <Image
-              src="/wechat-oa.jpeg"
-              alt={`${BRAND.lockup}公众号二维码`}
+              src={active.src}
+              alt={active.alt}
               width={200}
               height={200}
+              unoptimized
               className="block h-[200px] w-[200px] object-contain"
             />
           </div>
           <p className="text-[13px] font-medium text-foreground/80 text-center">
-            微信扫码关注「{BRAND.lockup}」公众号
+            {active.title}
           </p>
           <p className="text-[12px] text-muted-foreground text-center leading-relaxed">
-            关注后直接在公众号里发消息描述你的问题，我们会尽快回复。
-            <br />
-            账号注销、金币与会员异常也从这里处理。
+            {active.desc}
           </p>
         </div>
       </div>

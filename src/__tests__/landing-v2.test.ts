@@ -194,7 +194,7 @@ describe("首屏文案与转化路径", () => {
   it("H1 从 BRAND.slogan 派生（在全角逗号处断行、后半句染色）", () => {
     expect(page).toContain('BRAND.slogan.split("，")')
     expect(page).toContain("HERO_LINE_2")
-    expect(page).toContain('className="violet"')
+    expect(page).toContain('className="accent"')
   })
 
   it("三处主 CTA 走 AuthLink（登录态分流），不是裸 Link", () => {

@@ -740,9 +740,23 @@ export function InlineSpeakingBar({
         }}
       >
         <div className="isp-modal">
-          <button className="isp-close-btn" onClick={close} aria-label="关闭">
-            ✕
-          </button>
+          {/*
+            弹窗头：左边「小字眉 + 中文标题」沿用练习页 HUD 的写法
+            （大写 Orbitron 小字 + 中文标题），右边关闭按钮换成线性图标。
+            以前只有一个 32px 的灰圆 ✕ 浮在角上，既没有标题也没有层级，
+            和练习页其它面板（.celebration-container 那套）不像一家人。
+          */}
+          <div className="isp-head">
+            <div className="isp-head-l">
+              <span className="isp-eyebrow">Speech Score</span>
+              <span className="isp-title">语音评分</span>
+            </div>
+            <button className="isp-close-btn" onClick={close} aria-label="关闭">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" aria-hidden="true">
+                <path d="M18 6 6 18M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
           {/*
             句子 + 常驻的「原音」按钮。
             放在句子这一行、而不是评分区：评分区要出了结果才渲染，
@@ -918,20 +932,23 @@ export function InlineSpeakingBar({
                 </div>
 
                 <div className="isp-metrics">
+                  {/*
+                    三项指标的颜色不再逐条内联：以前准确度是蓝、流畅度是靛、
+                    完整度是紫，三条不同色系硬塞在同一张卡里，紫色那两条和练习页
+                    的霓虹青完全不相干。现在统一交给 .isp-metric-fill 的青色渐变，
+                    深浅主题各自覆盖（见 practice-ui-tuning.css）。
+                  */}
                   {[
-                    { label: "准确度", value: result.accuracy, grad: "linear-gradient(90deg, #38bdf8, #0ea5e9)" },
-                    { label: "流畅度", value: result.fluency, grad: "linear-gradient(90deg, #818cf8, #6366f1)" },
-                    { label: "完整度", value: result.integrity, grad: "linear-gradient(90deg, #c084fc, #a855f7)" },
+                    { label: "准确度", value: result.accuracy },
+                    { label: "流畅度", value: result.fluency },
+                    { label: "完整度", value: result.integrity },
                   ].map((m) => (
                     <div className="isp-metric-item" key={m.label}>
                       <div className="isp-metric-label">{m.label}</div>
-                      <div className="isp-metric-bar">
-                        <div
-                          className="isp-metric-fill"
-                          style={{ width: `${m.value ?? 0}%`, background: m.grad }}
-                        />
-                      </div>
                       <div className="isp-metric-value">{m.value === null ? "—" : Math.round(m.value)}</div>
+                      <div className="isp-metric-bar">
+                        <div className="isp-metric-fill" style={{ width: `${m.value ?? 0}%` }} />
+                      </div>
                     </div>
                   ))}
                 </div>

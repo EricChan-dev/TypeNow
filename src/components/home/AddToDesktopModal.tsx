@@ -211,7 +211,7 @@ export function AddToDesktopModal({
                   onClick={nativeInstall}
                   disabled={installing}
                   className="w-full py-2.5 rounded-xl text-sm font-semibold text-white transition-opacity hover:opacity-90 active:scale-95 disabled:opacity-50"
-                  style={{ background: "linear-gradient(135deg, #7c3aed, #a855f7)" }}
+                  style={{ background: "linear-gradient(135deg, var(--brand-strong), var(--brand))" }}
                 >
                   {installing ? "正在安装…" : "一键添加（推荐）"}
                 </button>

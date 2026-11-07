@@ -448,7 +448,7 @@ export function WordDetailPopover({ word, sentenceId, contextZh, children }: Pro
                       <div className="flex flex-col gap-2 max-h-52 overflow-y-auto pr-1">
                         {posGroups.map((g) => (
                           <div key={g.pos || "none"} className="flex flex-col gap-0.5">
-                            <span className="self-start shrink-0 px-2 py-0.5 rounded bg-violet-500/20 text-violet-200 text-[11px] font-semibold">
+                            <span className="self-start shrink-0 px-2 py-0.5 rounded bg-brand/20 text-brand-strong text-[11px] font-semibold">
                               {g.text}
                             </span>
                             {g.meanings.map((m, i) => (
@@ -522,7 +522,7 @@ export function WordDetailPopover({ word, sentenceId, contextZh, children }: Pro
               className={`w-full py-2 rounded-lg text-sm font-semibold flex items-center justify-center gap-2 transition-colors ${
                 data?.inWordbook
                   ? "bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25"
-                  : "bg-violet-500/85 text-white hover:bg-violet-500"
+                  : "bg-brand/85 text-white hover:bg-brand"
               } disabled:opacity-50`}
             >
               {busyBookmark ? (

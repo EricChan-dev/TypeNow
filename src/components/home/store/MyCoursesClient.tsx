@@ -66,15 +66,15 @@ function StatCard({
   title?: string
   value: string | number
   /** 数字的颜色倾向；缺省用前景色 */
-  tone?: "emerald" | "sky" | "violet" | "amber"
+  tone?: "emerald" | "sky" | "brand" | "amber"
 }) {
   const toneClass =
     tone === "emerald"
       ? "text-emerald-600 dark:text-emerald-400"
       : tone === "sky"
         ? "text-sky-600 dark:text-sky-400"
-        : tone === "violet"
-          ? "text-violet-600 dark:text-violet-400"
+        : tone === "brand"
+          ? "text-brand-strong dark:text-brand"
           : tone === "amber"
             ? "text-amber-600 dark:text-amber-400"
             : "text-foreground"
@@ -349,7 +349,7 @@ export function MyCoursesClient() {
             <StatCard label="总课节数" value={summary.totalLessons} />
             <StatCard label="已完成" title="已完成课节" value={summary.completedLessons} tone="emerald" />
             <StatCard label="学习中" title="学习中课程" value={summary.activeCourses} tone="sky" />
-            <StatCard label="今日课程" title="今日练习课程" value={summary.todayCourses} tone="violet" />
+            <StatCard label="今日课程" title="今日练习课程" value={summary.todayCourses} tone="brand" />
             <StatCard label="今日时长" value={humanizeSeconds(summary.todaySeconds)} tone="amber" />
           </div>
         )}

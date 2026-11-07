@@ -505,8 +505,9 @@ html[data-site-theme="dark"] {{
   --surface-alt: rgba(255, 255, 255, 0.03);
   --surface-border: #3a424f;
   --surface-divider: #2b323d;
-  --surface-violet: #221b3a;
-  --surface-violet-border: #4c3d78;
+  /* 名字里的 violet 是历史命名，值已并入品牌蓝 */
+  --surface-violet: #16233a;
+  --surface-violet-border: #2b4a78;
 
   /* 热力图：浅色档在深色底上会刺眼，整体压低。 */
   --heat-empty: rgba(255, 255, 255, 0.07);
@@ -518,14 +519,14 @@ html[data-site-theme="dark"] {{
   --stat-1-bg: #2a1721; --stat-1-border: #43263a; --stat-1-icon-bg: #331b28;
   --stat-2-bg: #2a2113; --stat-2-border: #43331d; --stat-2-icon-bg: #332818;
   --stat-3-bg: #12272b; --stat-3-border: #1d3d43; --stat-3-icon-bg: #16302f;
-  --cal-checkin-bg: #2a2244; --cal-checkin-text: #c4b5fd;
-  --banner-bg: linear-gradient(135deg, #1e1a33 0%, #201a38 50%, #1a1d33 100%);
-  --banner-border: #4c3d78;
+  --cal-checkin-bg: #16233a; --cal-checkin-text: #93c5fd;
+  --banner-bg: linear-gradient(135deg, #141c33 0%, #16203a 50%, #141d33 100%);
+  --banner-border: #2b4a78;
   --banner-title: #e6e3f5;
-  --banner-subtitle: rgba(196, 181, 253, 0.62);
-  --banner-pill-today-bg: rgba(124, 58, 237, 0.22);
-  --banner-pill-today-border: #4c3d78;
-  --banner-pill-today-text: #c4b5fd;
+  --banner-subtitle: rgba(147, 197, 253, 0.62);
+  --banner-pill-today-bg: rgba(37, 99, 235, 0.22);
+  --banner-pill-today-border: #2b4a78;
+  --banner-pill-today-text: #93c5fd;
   --banner-pill-streak-bg: rgba(245, 158, 11, 0.16);
   --banner-pill-streak-border: #6b4a17;
   --banner-pill-streak-text: #fcd34d;

@@ -81,8 +81,8 @@ export function FeedbackModal({ open, onClose, context }: FeedbackModalProps) {
         </button>
 
         <div className="flex items-center gap-3 mb-5">
-          <div className="flex items-center justify-center w-9 h-9 rounded-xl bg-violet-500/15">
-            <MessageSquarePlus className="h-5 w-5 text-violet-500" />
+          <div className="flex items-center justify-center w-9 h-9 rounded-xl bg-brand/15">
+            <MessageSquarePlus className="h-5 w-5 text-brand" />
           </div>
           <h2 className="text-base font-semibold text-foreground">问题反馈</h2>
         </div>
@@ -96,7 +96,7 @@ export function FeedbackModal({ open, onClose, context }: FeedbackModalProps) {
               className={cn(
                 "px-3 py-1.5 rounded-full text-xs font-medium transition-colors border",
                 category === c.value
-                  ? "bg-violet-500/20 text-violet-500 border-violet-500/40"
+                  ? "bg-brand/20 text-brand border-brand/40"
                   : "bg-muted text-muted-foreground border-transparent hover:border-border"
               )}
             >
@@ -122,7 +122,7 @@ export function FeedbackModal({ open, onClose, context }: FeedbackModalProps) {
           value={content}
           onChange={(e) => setContent(e.target.value.slice(0, remaining))}
           placeholder="请描述您的问题或建议，我们会认真阅读每一条反馈…"
-          className="w-full h-32 resize-none rounded-xl bg-muted border border-border px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:ring-1 focus:ring-violet-500/50 transition"
+          className="w-full h-32 resize-none rounded-xl bg-muted border border-border px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:ring-1 focus:ring-brand/50 transition"
         />
         <p className="text-xs text-muted-foreground/50 text-right mt-1">
           {content.length + contextLen}/500
@@ -132,7 +132,7 @@ export function FeedbackModal({ open, onClose, context }: FeedbackModalProps) {
           onClick={handleSubmit}
           disabled={submitting || !content.trim()}
           className="mt-4 w-full py-2.5 rounded-xl text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-40"
-          style={{ background: "linear-gradient(135deg, #7c3aed, #a855f7)" }}
+          style={{ background: "linear-gradient(135deg, var(--brand-strong), var(--brand))" }}
         >
           {submitting ? "提交中…" : "提交反馈"}
         </button>

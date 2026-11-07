@@ -78,7 +78,7 @@ export function BindWeChatQRCode() {
           href="/api/auth/wechat/callback?code=dev_mock&state=bind_dev_mock"
           className={cn(
             "px-6 py-2.5 rounded-xl text-sm font-medium text-white transition-all",
-            "bg-violet-500/20 border border-violet-500/30 hover:bg-violet-500/30",
+            "bg-brand/20 border border-brand/30 hover:bg-brand/30",
           )}
         >
           开发模式绑定微信

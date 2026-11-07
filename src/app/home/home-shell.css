@@ -290,7 +290,7 @@
   line-height: 1;
   padding: 2px 5px;
   border-radius: 999px;
-  background: linear-gradient(135deg, #7c5cff, #4f7cff);
+  background: linear-gradient(135deg, var(--brand-strong), var(--brand));
   color: #fff;
 }
 

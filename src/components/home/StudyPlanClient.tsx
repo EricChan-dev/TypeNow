@@ -561,7 +561,7 @@ function OverviewTab({
       title: "自由练习",
       desc: "按范围、数量和顺序练习",
       icon: Shuffle,
-      iconCls: "border border-[#ede9fe] bg-[#f5f3ff] text-[#7c3aed]",
+      iconCls: "border border-brand-border bg-brand-soft text-brand",
       enabled: stats.touchedWords > 0,
       emptyHint: "先学几个词再来",
       onClick: onOpenFree,
@@ -1179,7 +1179,7 @@ function RecordTab() {
           icon={<Target className="h-4 w-4" />}
           label="正确率"
           value={data.summary.accuracy === null ? "--" : `${Math.round(data.summary.accuracy * 100)}%`}
-          cls="bg-violet-50 text-violet-600"
+          cls="bg-brand-soft text-brand-strong"
         />
       </div>
 
@@ -1376,7 +1376,7 @@ function DictationSession({ state, onExit }: { state: SessionState; onExit: () =
         ? "text-amber-400"
         : data.mode === "wrong"
           ? "text-rose-400"
-          : "text-violet-400"
+          : "text-brand"
 
   return (
     <div className="h-full overflow-y-auto scrollbar-none">

@@ -3429,6 +3429,45 @@ export function DictationPractice({
   }, [openDropdown])
 
   /**
+   * 卡片下拉的定位。
+   *
+   * `.card-dropdown` 在 CSS 里是 `position:absolute` 却**没有 top/left**
+   * （这两个坐标原本写死在参考页的行内 style 上，抽取 CSS 时没被带过来），
+   * 于是它按「静态位置」落在 `.dropdowns-container` 的原点 —— 也就是设置
+   * 面板的左上角，打开时正好盖住刚加的面板标题。
+   *
+   * 打开时按触发卡片的实际位置算一次就行：下拉和卡片在同一个滚动容器里，
+   * 一起滚，相对位置不会跑。
+   */
+  useEffect(() => {
+    if (!openDropdown) return
+    const target: Record<string, [string, string]> = {
+      voice: ["voiceCard", "voiceCardDropdown"],
+      skin: ["keyboardSkinCard", "skinCardDropdown"],
+      loop: ["loopCard", "loopCardDropdown"],
+    }
+    const ids = target[openDropdown]
+    if (!ids) return
+    const card = document.getElementById(ids[0])
+    const dropdown = document.getElementById(ids[1])
+    const container = dropdown?.parentElement
+    if (!card || !dropdown || !container) return
+    const c = card.getBoundingClientRect()
+    const d = container.getBoundingClientRect()
+    dropdown.style.top = `${Math.round(c.bottom - d.top + 6)}px`
+    if (openDropdown === "loop") {
+      // 左列：左边缘对齐卡片，别推出面板右边
+      dropdown.style.left = `${Math.max(0, Math.min(c.left - d.left, d.width - 248))}px`
+      dropdown.style.right = "auto"
+    } else {
+      // 右列：右边缘对齐卡片，否则 200~240 宽的下拉会顶出面板
+      dropdown.style.left = "auto"
+      dropdown.style.right = `${Math.max(0, Math.round(d.right - c.right))}px`
+    }
+    dropdown.style.minWidth = `${Math.round(c.width)}px`
+  }, [openDropdown])
+
+  /**
    * 齿轮下拉（含「更多设置」入口）点外面收起。
    *
    * 以前只有按钮能切换它 —— 用户点空白处面板不动，观感就是「关不掉」。
@@ -3916,7 +3955,18 @@ export function DictationPractice({
                   `show`）。条件渲染会让基础规则永远生效 —— 面板压根不显示。
                 */}
                 <div className={`settings-dropdown-panel${settingsOpen ? " show" : ""}`} id="settingsPanel">
+                  {/*
+                    面板以前没有任何标题：14 张卡两列平铺，用户打开只看到一片格子，
+                    不知道这是「练习设置」、也没有分区。头 + 三个分区标题只加 DOM，
+                    不加包裹层 —— `.info-cards-stack` 是 2 列 grid，
+                    分区标题用 `grid-column: 1 / -1` 占满整行即可。
+                  */}
+                  <div className="settings-panel-head">
+                    <span className="settings-panel-title">练习设置</span>
+                    <span className="isp-eyebrow">Practice Settings</span>
+                  </div>
                   <div className="info-cards-stack">
+                      <div className="settings-section-title">界面与声音</div>
                       {/*
                         练习页明暗：**放回设置里**（2026-11 用户要求）。
 
@@ -4013,6 +4063,7 @@ export function DictationPractice({
                           setOpenDropdown((v) => (v === "skin" ? null : "skin"))
                         }}
                       />
+                      <div className="settings-section-title">练习与输入</div>
                       <InfoCard
                         id="loopCard"
                         title="句子练习时英文语音自动播放的次数"
@@ -4076,6 +4127,7 @@ export function DictationPractice({
                         icon={<IconChevronRight />}
                         onClick={toggleAutoNext}
                       />
+                      <div className="settings-section-title">更多</div>
                       <InfoCard
                         id="personalizationCard"
                         title="自定义听写输入框的字体和字号"
@@ -5346,7 +5398,10 @@ export function DictationPractice({
       >
         <div className="shortcut-modal-content">
           <div className="shortcut-modal-header">
-            <h3>⌨️ 快捷键设置</h3>
+            <div className="isp-head-l">
+              <span className="isp-eyebrow">Shortcuts</span>
+              <h3>快捷键设置</h3>
+            </div>
             <button type="button" className="shortcut-close-btn" id="shortcutCloseBtn"
               aria-label="关闭" onClick={() => setShortcutModalOpen(false)}>✕</button>
           </div>
@@ -5451,7 +5506,10 @@ export function DictationPractice({
         onClick={(e) => { if (e.target === e.currentTarget) closePersonalization() }}>
         <div className="personalization-modal-content">
           <div className="personalization-modal-header">
-            <h3>个性化设置</h3>
+            <div className="isp-head-l">
+              <span className="isp-eyebrow">Input Style</span>
+              <h3>个性化设置</h3>
+            </div>
             <button type="button" className="personalization-close-btn" id="closePersonalizationModal"
               aria-label="关闭" onClick={closePersonalization}>
               <IconClose />
@@ -5597,7 +5655,10 @@ export function DictationPractice({
         }}>
         <div className="personalization-modal-content">
           <div className="personalization-modal-header">
-            <h3>更多设置</h3>
+            <div className="isp-head-l">
+              <span className="isp-eyebrow">Details</span>
+              <h3>更多设置</h3>
+            </div>
             <button type="button" className="personalization-close-btn" id="closeMoreSettingsModal"
               aria-label="关闭" onClick={() => setMoreSettingsOpen(false)}>
               <IconClose />

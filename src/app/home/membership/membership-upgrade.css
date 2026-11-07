@@ -4,7 +4,8 @@
 
 .membership-upgrade-page {
   --mu-blue: #2563eb;
-  --mu-violet: #4f46e5;
+  /* 历史命名，值已并入品牌蓝 */
+  --mu-violet: var(--brand-strong);
   --mu-ink: #0f172a;
   --mu-ink-2: #475569;
   --mu-muted: #64748b;

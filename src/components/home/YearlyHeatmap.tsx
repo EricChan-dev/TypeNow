@@ -6,9 +6,9 @@ import { toShanghaiDateStr } from "@/lib/practice-stats"
 
 function getHeatColor(count: number): string {
   if (count === 0) return "var(--heat-empty)"
-  if (count <= 10) return "var(--heat-low, rgba(124,58,237,0.30))"
-  if (count <= 50) return "var(--heat-mid, rgba(124,58,237,0.52))"
-  if (count <= 100) return "var(--heat-high, rgba(139,92,246,0.75))"
+  if (count <= 10) return "var(--heat-low, color-mix(in oklab, var(--brand) 30%, transparent))"
+  if (count <= 50) return "var(--heat-mid, color-mix(in oklab, var(--brand) 52%, transparent))"
+  if (count <= 100) return "var(--heat-high, color-mix(in oklab, var(--brand) 75%, transparent))"
   return "var(--heat-max, rgba(167,139,250,0.95))"
 }
 

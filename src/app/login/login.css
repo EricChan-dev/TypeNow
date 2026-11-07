@@ -70,7 +70,7 @@
 .login-ref .loginBanner {
   width: 43%;
   padding: 60px 56px;
-  background: linear-gradient(to bottom right, #2563eb, #4338ca);
+  background: linear-gradient(to bottom right, var(--brand), color-mix(in oklab, var(--brand) 62%, #101a3a));
   display: flex;
   flex-direction: column;
 }

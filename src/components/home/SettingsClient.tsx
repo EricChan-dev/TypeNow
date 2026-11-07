@@ -400,7 +400,7 @@ export function SettingsClient({ initialUser }: { initialUser: InitialUser }) {
               onClick={() => fileInputRef.current?.click()}
               className="relative group shrink-0"
             >
-              <div className="w-20 h-20 rounded-full overflow-hidden border-2 border-border ring-4 ring-violet-500/15">
+              <div className="w-20 h-20 rounded-full overflow-hidden border-2 border-border ring-4 ring-brand/15">
                 {currentAvatar ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
@@ -409,7 +409,7 @@ export function SettingsClient({ initialUser }: { initialUser: InitialUser }) {
                     className="w-full h-full object-cover"
                   />
                 ) : (
-                  <div className="w-full h-full bg-violet-500/20 flex items-center justify-center text-2xl font-bold text-violet-300">
+                  <div className="w-full h-full bg-brand/20 flex items-center justify-center text-2xl font-bold text-brand">
                     {(displayName || "U")[0].toUpperCase()}
                   </div>
                 )}
@@ -420,7 +420,7 @@ export function SettingsClient({ initialUser }: { initialUser: InitialUser }) {
               </div>
               {/* Preview indicator */}
               {avatarPreview && (
-                <div className="absolute -bottom-0.5 -right-0.5 w-6 h-6 rounded-full bg-violet-500 border-2 border-background flex items-center justify-center">
+                <div className="absolute -bottom-0.5 -right-0.5 w-6 h-6 rounded-full bg-brand border-2 border-background flex items-center justify-center">
                   <Sparkles className="h-3 w-3 text-white" />
                 </div>
               )}
@@ -462,8 +462,8 @@ export function SettingsClient({ initialUser }: { initialUser: InitialUser }) {
                       className={cn(
                         "rounded-full overflow-hidden transition-all active:scale-95",
                         active
-                          ? "ring-2 ring-violet-500 ring-offset-2 ring-offset-background"
-                          : "ring-1 ring-border hover:ring-violet-400/60"
+                          ? "ring-2 ring-brand ring-offset-2 ring-offset-background"
+                          : "ring-1 ring-border hover:ring-brand/60"
                       )}
                     >
                       {/* 站内自产 SVG 静态资源，直接 <img> 渲染 */}
@@ -491,7 +491,7 @@ export function SettingsClient({ initialUser }: { initialUser: InitialUser }) {
               onChange={(e) => setName(e.target.value)}
               maxLength={50}
               placeholder="输入昵称"
-              className="w-full bg-muted border border-border rounded-xl px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground/40 focus:outline-none focus:border-violet-500/50 focus:ring-1 focus:ring-violet-500/30 transition-all"
+              className="w-full bg-muted border border-border rounded-xl px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground/40 focus:outline-none focus:border-brand/50 focus:ring-1 focus:ring-brand/30 transition-all"
             />
           </div>
 
@@ -509,8 +509,8 @@ export function SettingsClient({ initialUser }: { initialUser: InitialUser }) {
             style={
               hasChanges
                 ? {
-                    background: "linear-gradient(135deg, #7c3aed, #a855f7)",
-                    boxShadow: "0 0 20px rgba(124,58,237,0.3)",
+                    background: "linear-gradient(135deg, var(--brand-strong), var(--brand))",
+                    boxShadow: "0 0 20px color-mix(in oklab, var(--brand) 30%, transparent)",
                   }
                 : { background: "var(--muted)", border: "1px solid var(--border)" }
             }
@@ -544,7 +544,7 @@ export function SettingsClient({ initialUser }: { initialUser: InitialUser }) {
             ) : (
               <button
                 onClick={() => setShowPhoneBind(!showPhoneBind)}
-                className="flex items-center gap-1 text-[11px] font-medium text-violet-400 hover:text-violet-300 transition-colors"
+                className="flex items-center gap-1 text-[11px] font-medium text-brand hover:text-brand transition-colors"
               >
                 <Plus className="h-3 w-3" />
                 绑定手机号
@@ -562,7 +562,7 @@ export function SettingsClient({ initialUser }: { initialUser: InitialUser }) {
                   onChange={(e) => setPhoneValue(e.target.value.replace(/\D/g, ""))}
                   maxLength={11}
                   placeholder="输入手机号"
-                  className="flex-1 bg-muted border border-border rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/40 focus:outline-none focus:border-violet-500/50 transition-all"
+                  className="flex-1 bg-muted border border-border rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/40 focus:outline-none focus:border-brand/50 transition-all"
                 />
               </div>
               <div className="flex items-center gap-2">
@@ -571,7 +571,7 @@ export function SettingsClient({ initialUser }: { initialUser: InitialUser }) {
                   onChange={(e) => setCodeValue(e.target.value.replace(/\D/g, ""))}
                   maxLength={6}
                   placeholder="验证码"
-                  className="flex-1 bg-muted border border-border rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/40 focus:outline-none focus:border-violet-500/50 transition-all"
+                  className="flex-1 bg-muted border border-border rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/40 focus:outline-none focus:border-brand/50 transition-all"
                 />
                 {/* 「获取验证码」就在验证码输入框右侧：点击 → 图形验证码**弹窗** →
                     服务端判分通过才发短信；60s 冷却由组件内部管理。替换原阿里云
@@ -581,7 +581,7 @@ export function SettingsClient({ initialUser }: { initialUser: InitialUser }) {
                   phone={phoneValue}
                   tone="dark"
                   id="settings-sms-slider"
-                  triggerClassName="shrink-0 rounded-lg border border-border bg-muted px-3 py-2 text-sm font-medium text-violet-300 transition-all hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50"
+                  triggerClassName="shrink-0 rounded-lg border border-border bg-muted px-3 py-2 text-sm font-medium text-brand transition-all hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50"
                 />
               </div>
               <button
@@ -589,8 +589,8 @@ export function SettingsClient({ initialUser }: { initialUser: InitialUser }) {
                 disabled={binding}
                 className="w-full py-2.5 rounded-xl text-sm font-semibold text-white flex items-center justify-center gap-2 transition-all"
                 style={{
-                  background: "linear-gradient(135deg, #7c3aed, #a855f7)",
-                  boxShadow: "0 0 16px rgba(124,58,237,0.25)",
+                  background: "linear-gradient(135deg, var(--brand-strong), var(--brand))",
+                  boxShadow: "0 0 16px color-mix(in oklab, var(--brand) 25%, transparent)",
                 }}
               >
                 {binding ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
@@ -687,13 +687,13 @@ export function SettingsClient({ initialUser }: { initialUser: InitialUser }) {
               <div className="h-px bg-border" />
               <Link
                 href="/home/membership"
-                className="flex items-center justify-between w-full rounded-xl bg-violet-500/10 border border-violet-500/20 px-4 py-3 hover:bg-violet-500/15 transition-colors"
+                className="flex items-center justify-between w-full rounded-xl bg-brand/10 border border-brand/20 px-4 py-3 hover:bg-brand/15 transition-colors"
               >
                 <div className="flex items-center gap-2.5">
-                  <Crown className="h-4 w-4 text-violet-400" />
-                  <span className="text-sm font-medium text-violet-300">升级会员，解锁全部课程</span>
+                  <Crown className="h-4 w-4 text-brand" />
+                  <span className="text-sm font-medium text-brand">升级会员，解锁全部课程</span>
                 </div>
-                <ChevronRight className="h-4 w-4 text-violet-400/60" />
+                <ChevronRight className="h-4 w-4 text-brand/60" />
               </Link>
             </>
           )}

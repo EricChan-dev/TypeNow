@@ -132,7 +132,7 @@ export function MembershipInfoModal({
           <div className="flex items-center gap-3">
             <div
               className="flex items-center justify-center w-11 h-11 rounded-xl shrink-0"
-              style={{ background: "linear-gradient(135deg, #7c3aed, #a855f7)" }}
+              style={{ background: "linear-gradient(135deg, var(--brand-strong), var(--brand))" }}
             >
               <Crown className="h-5 w-5 text-white" />
             </div>
@@ -176,7 +176,7 @@ export function MembershipInfoModal({
               <Link
                 href="/home/membership"
                 className="block w-full py-2.5 rounded-xl text-sm font-semibold text-center text-white transition-opacity hover:opacity-90 active:scale-[0.98]"
-                style={{ background: "linear-gradient(135deg, #7c3aed, #a855f7)" }}
+                style={{ background: "linear-gradient(135deg, var(--brand-strong), var(--brand))" }}
               >
                 {ctaText}
               </Link>

@@ -942,7 +942,7 @@ export function HomeClient() {
     return (
       <div className="flex items-center justify-center h-full">
         <div className="flex flex-col items-center gap-3">
-          <Loader2 className="h-6 w-6 text-violet-400 animate-spin" />
+          <Loader2 className="h-6 w-6 text-brand animate-spin" />
           <p className="text-muted-foreground text-sm">加载中…</p>
         </div>
       </div>
@@ -1089,7 +1089,7 @@ export function HomeClient() {
                       width: `${Math.min(100, checkInGoal > 0 ? (todaySentences / checkInGoal) * 100 : 0)}%`,
                       background: todaySentences >= checkInGoal
                         ? "linear-gradient(90deg, #22c55e, #16a34a)"
-                        : "linear-gradient(90deg, #7c3aed, #a855f7)",
+                        : "linear-gradient(90deg, var(--brand-strong), var(--brand))",
                     }}
                   />
                 </div>
@@ -1116,7 +1116,7 @@ export function HomeClient() {
                   ? undefined
                   : !checkedIn && todaySentences < checkInGoal
                   ? { background: "var(--muted)", borderColor: "var(--border)", color: "var(--muted-foreground)" }
-                  : { background: "linear-gradient(135deg, #7c3aed, #a855f7)", border: "1px solid #6d28d9", boxShadow: "0 0 18px #7c3aed50" }
+                  : { background: "linear-gradient(135deg, var(--brand-strong), var(--brand))", border: "1px solid var(--brand-strong)", boxShadow: "0 0 18px color-mix(in oklab, var(--brand) 31%, transparent)" }
                 }
               >
                 {checkingIn ? (

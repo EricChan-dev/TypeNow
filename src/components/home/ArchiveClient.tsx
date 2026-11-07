@@ -95,8 +95,8 @@ function TrendChart({ data, period }: { data: { date: string; count: number }[];
       >
         <defs>
           <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#7c3aed" stopOpacity="0.45" />
-            <stop offset="100%" stopColor="#7c3aed" stopOpacity="0.02" />
+            <stop offset="0%" stopColor="var(--brand)" stopOpacity="0.45" />
+            <stop offset="100%" stopColor="var(--brand)" stopOpacity="0.02" />
           </linearGradient>
         </defs>
         <path d={areaPath} fill={`url(#${gradId})`} />
@@ -236,7 +236,7 @@ export function ArchivePanel() {
                 className={cn(
                   "px-3 py-1.5 rounded-lg text-[12px] font-semibold transition-all duration-200",
                   period === value
-                    ? "bg-violet-600 text-white shadow-sm"
+                    ? "bg-brand-strong text-white shadow-sm"
                     : "text-muted-foreground hover:text-foreground"
                 )}
               >
@@ -256,7 +256,7 @@ export function ArchivePanel() {
         ) : loading && !stats ? (
           <div className="flex items-center justify-center py-24">
             <div className="flex flex-col items-center gap-3">
-              <Loader2 className="h-6 w-6 text-violet-400 animate-spin" />
+              <Loader2 className="h-6 w-6 text-brand animate-spin" />
               <p className="text-foreground/30 text-sm">加载中…</p>
             </div>
           </div>
@@ -264,19 +264,19 @@ export function ArchivePanel() {
           <>
             {loading && (
               <div className="flex justify-center -mb-2">
-                <Loader2 className="h-4 w-4 text-violet-400 animate-spin" />
+                <Loader2 className="h-4 w-4 text-brand animate-spin" />
               </div>
             )}
             {/* Unified stats grid */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <CompactStat label="学习天数" value={learningDays} unit="天" icon={CalendarDays} color="#7c3aed" />
+              <CompactStat label="学习天数" value={learningDays} unit="天" icon={CalendarDays} color="var(--brand)" />
               <CompactStat label="练习句数" value={totalSentences} unit="句" icon={BookOpen} color="#3b82f6" />
               <CompactStat label="连续打卡" value={streakDays} unit="天" icon={Flame} color="#f59e0b" />
               <CompactStat label="练习课程" value={completedCourses} unit="门" icon={Trophy} color="#10b981" />
               <CompactStat label="最高分" value={stats.bestScore ?? "—"} unit={stats.bestScore != null ? "分" : undefined} icon={Zap} color="#ec4899" />
               <CompactStat label="平均分" value={stats.avgScore ?? "—"} unit={stats.avgScore != null ? "分" : undefined} icon={Target} color="#06b6d4" />
               <CompactStat label="累计错误" value={stats.totalMistakes} unit="次" icon={BarChart2} color="#f97316" />
-              <CompactStat label="单日最多" value={maxDailySentences} unit="句" icon={TrendingUp} color="#8b5cf6" />
+              <CompactStat label="单日最多" value={maxDailySentences} unit="句" icon={TrendingUp} color="var(--brand)" />
             </div>
 
             {/* Trend + Heatmap side by side */}
@@ -286,7 +286,7 @@ export function ArchivePanel() {
                 style={{ background: "var(--surface-alt)", border: "1px solid var(--surface-border)" }}
               >
                 <div className="flex items-center gap-2 mb-4">
-                  <TrendingUp className="h-4 w-4 text-violet-400" />
+                  <TrendingUp className="h-4 w-4 text-brand" />
                   <h3 className="text-sm font-semibold text-foreground/70">练习趋势</h3>
                 </div>
                 <TrendChart data={stats.trend} period={period} />

@@ -38,7 +38,7 @@ function getInputWords(words: Word[]): Word[] {
 
 const GRADE_OPTIONS: { label: string; desc: string; grade: number; color: string }[] = [
   { label: "再次巩固", desc: "答错/不确定", grade: 2, color: "border-red-500/40 text-red-400 hover:bg-red-500/10" },
-  { label: "记住了", desc: "正确但费力", grade: 4, color: "border-violet-500/40 text-violet-400 hover:bg-violet-500/10" },
+  { label: "记住了", desc: "正确但费力", grade: 4, color: "border-brand/40 text-brand hover:bg-brand/10" },
   { label: "很熟练", desc: "轻松正确", grade: 5, color: "border-emerald-500/40 text-emerald-400 hover:bg-emerald-500/10" },
 ]
 
@@ -391,7 +391,7 @@ export function ReviewClient({ courseId, lessonId }: { courseId?: string; lesson
       {/* Header */}
       <div className="shrink-0 flex items-center justify-between px-5 py-3 border-b" style={{ borderColor: "var(--surface-border)" }}>
         <div className="flex items-center gap-3">
-          <BookOpen className="h-4 w-4 text-violet-400" />
+          <BookOpen className="h-4 w-4 text-brand" />
           <span className="text-sm font-semibold text-foreground/70">复习模式</span>
         </div>
         <div className="flex items-center gap-4">
@@ -408,7 +408,7 @@ export function ReviewClient({ courseId, lessonId }: { courseId?: string; lesson
       {/* Progress bar */}
       <div className="h-0.5 bg-foreground/[0.06]">
         <div
-          className="h-full bg-violet-500 transition-all duration-500"
+          className="h-full bg-brand transition-all duration-500"
           style={{ width: `${progressPercent}%` }}
         />
       </div>

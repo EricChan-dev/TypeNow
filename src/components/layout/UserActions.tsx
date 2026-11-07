@@ -41,8 +41,8 @@ const TIER_CONFIG: Record<MemberTier, TierConfig> = {
   },
   yearly: {
     label: "年度会员",
-    className: "bg-violet-500/20 text-violet-500 border border-violet-400/60",
-    avatarRing: "ring-2 ring-offset-2 ring-violet-500 ring-offset-background",
+    className: "bg-brand/20 text-brand border border-brand/60",
+    avatarRing: "ring-2 ring-offset-2 ring-brand ring-offset-background",
   },
   partner: {
     // 语义＝「合伙人版」：终身学习权益 + 推广权益。

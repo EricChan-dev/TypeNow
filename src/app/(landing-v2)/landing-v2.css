@@ -29,7 +29,7 @@
   --lv2-win-2: #15151d;
   --lv2-win-line: #23232e;
   --lv2-win-ink: #ececf2;
-  --lv2-wviolet: #7c5cff;
+  --lv2-accent: var(--brand);
   --lv2-emerald: #34d399;
   --lv2-amber: #f5b942;
 
@@ -77,7 +77,7 @@
 .landing-v2 .nav-in { height: 70px; display: flex; align-items: center; justify-content: space-between; }
 .landing-v2 .nav-links { display: flex; gap: 26px; font-size: 14px; font-weight: 500; color: var(--lv2-ink-2); }
 .landing-v2 .nav-links a { transition: color .16s; }
-.landing-v2 .nav-links a:hover { color: var(--lv2-wviolet); }
+.landing-v2 .nav-links a:hover { color: var(--lv2-accent); }
 .landing-v2 .nav-act { display: flex; align-items: center; gap: 14px; }
 
 /* ── 按钮 ─────────────────────────────────────────────────────────── */
@@ -95,7 +95,7 @@
 .landing-v2 .btn-lg { height: 54px; padding: 0 26px; font-size: 15.5px; border-radius: 12px; }
 .landing-v2 .btn-sm { height: 38px; padding: 0 15px; font-size: 13.5px; }
 .landing-v2 .link-quiet { font-size: 14px; font-weight: 600; color: var(--lv2-ink-2); }
-.landing-v2 .link-quiet:hover { color: var(--lv2-wviolet); }
+.landing-v2 .link-quiet:hover { color: var(--lv2-accent); }
 
 /* ── 文字层级 ─────────────────────────────────────────────────────── */
 .landing-v2 .eyebrow {
@@ -114,7 +114,7 @@
 }
 .landing-v2 .h3 { font-size: 17px; font-weight: 700; margin: 0; }
 .landing-v2 .lede { font-size: 16.5px; line-height: 1.75; color: var(--lv2-ink-2); margin: 0; }
-.landing-v2 .violet { color: var(--lv2-wviolet); }
+.landing-v2 .accent { color: var(--lv2-accent); }
 .landing-v2 .sec-head { max-width: 660px; margin: 0 auto 46px; text-align: center; }
 .landing-v2 .sec-head .h2 { margin: 16px 0 12px; }
 
@@ -138,7 +138,7 @@
 .landing-v2 .annot b { display: block; font-size: 14px; margin-bottom: 5px; }
 .landing-v2 .annot p { margin: 0; font-size: 13px; color: var(--lv2-ink-2); line-height: 1.7; }
 .landing-v2 .annot .n {
-  font-family: var(--lv2-mono); font-size: 10.5px; color: var(--lv2-wviolet);
+  font-family: var(--lv2-mono); font-size: 10.5px; color: var(--lv2-accent);
   letter-spacing: .1em;
 }
 
@@ -195,7 +195,7 @@
   border-radius: 8px; background: #1a1a24; border: 1px solid #2a2a38;
   font-size: 12.5px; color: #d6d6e0;
 }
-.landing-v2 .word.on { background: var(--lv2-wviolet); border-color: var(--lv2-wviolet); color: #fff; }
+.landing-v2 .word.on { background: var(--lv2-accent); border-color: var(--lv2-accent); color: #fff; }
 .landing-v2 .slot {
   height: 30px; border-radius: 8px; background: #16161f; border: 1px dashed #2f2f3d;
 }
@@ -214,7 +214,7 @@
 .landing-v2 button.word:hover { background: #242433; border-color: #3d3d4f; transform: translateY(-1px); }
 .landing-v2 button.word:active { transform: translateY(0); }
 .landing-v2 button.word.on:hover { background: #8b6dff; border-color: #8b6dff; }
-.landing-v2 button.word:focus-visible { outline: 2px solid var(--lv2-wviolet); outline-offset: 2px; }
+.landing-v2 button.word:focus-visible { outline: 2px solid var(--lv2-accent); outline-offset: 2px; }
 /* 已锁定的前缀词块不可点，别给手型光标 */
 .landing-v2 .word.on.locked { cursor: default; }
 /* 判错时逐块标出位置对不对：绿=这一位是对的，红=这一位错了。
@@ -256,7 +256,7 @@
 .landing-v2 .type-line .ok { color: var(--lv2-emerald); }
 .landing-v2 .type-line .hintk { margin-left: auto; font-size: 10px; color: #4e4e5d; }
 .landing-v2 .caret {
-  width: 2px; height: 15px; background: var(--lv2-wviolet);
+  width: 2px; height: 15px; background: var(--lv2-accent);
   display: inline-block; animation: lv2blink 1.1s steps(1) infinite;
 }
 @keyframes lv2blink { 50% { opacity: 0; } }
@@ -266,7 +266,7 @@
 .landing-v2 .mini b { display: block; font-size: 15px; font-weight: 700; }
 .landing-v2 .mini span { font-size: 10.5px; color: #6f6f82; }
 .landing-v2 .mini .bar { height: 4px; border-radius: 999px; background: #23232e; margin-top: 7px; overflow: hidden; }
-.landing-v2 .mini .bar i { display: block; height: 100%; border-radius: 999px; background: var(--lv2-wviolet); }
+.landing-v2 .mini .bar i { display: block; height: 100%; border-radius: 999px; background: var(--lv2-accent); }
 
 /* ═══ 四种练法 ═══════════════════════════════════════════════════════
    2026-11 从「三行大 feature」改成「2×2 卡片」：模式从 3 种变 4 种，
@@ -304,7 +304,7 @@
   width: 24px; height: 24px; border-radius: 5px; background: #1a1a24; border: 1px solid #2a2a38;
   display: grid; place-items: center; font-family: var(--lv2-mono); font-size: 10px; color: #b9b9c6;
 }
-.landing-v2 .key.act { background: var(--lv2-wviolet); border-color: var(--lv2-wviolet); color: #fff; }
+.landing-v2 .key.act { background: var(--lv2-accent); border-color: var(--lv2-accent); color: #fff; }
 .landing-v2 .wave { display: flex; align-items: flex-end; gap: 3px; height: 34px; margin-top: 10px; }
 .landing-v2 .wave i { width: 4px; border-radius: 2px; background: #2f2f3d; display: block; }
 .landing-v2 .wave i.on { background: var(--lv2-emerald); }
@@ -313,7 +313,7 @@
 .landing-v2 .audio-line { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
 .landing-v2 .play {
   width: 26px; height: 26px; flex: none; border-radius: 50%;
-  background: var(--lv2-wviolet); color: #fff;
+  background: var(--lv2-accent); color: #fff;
   display: grid; place-items: center; font-size: 9px;
 }
 .landing-v2 .wave.sm { height: 24px; margin: 0; flex: 1; }
@@ -389,7 +389,7 @@
   padding: 6px 10px; border-radius: 8px;
   background: var(--lv2-page-2); border: 1px solid var(--lv2-line); color: var(--lv2-ink-2);
 }
-.landing-v2 .ipa-chip.on { background: var(--lv2-wviolet); border-color: var(--lv2-wviolet); color: #fff; }
+.landing-v2 .ipa-chip.on { background: var(--lv2-accent); border-color: var(--lv2-accent); color: #fff; }
 .landing-v2 .dict-mini {
   border: 1px solid var(--lv2-line); border-radius: 10px;
   padding: 9px 12px; background: var(--lv2-page-2);
@@ -440,7 +440,11 @@
 .landing-v2 .foot { border-top: 1px solid var(--lv2-line); padding: 38px 0 30px; font-size: 12.5px; color: var(--lv2-ink-3); }
 .landing-v2 .foot-in { display: flex; flex-wrap: wrap; gap: 20px; align-items: center; justify-content: space-between; }
 .landing-v2 .foot-links { display: flex; flex-wrap: wrap; gap: 20px; }
-.landing-v2 .foot-links a:hover { color: var(--lv2-wviolet); }
+.landing-v2 .foot-links a:hover { color: var(--lv2-accent); }
+/* 「联系客服」是 <button>（就地在弹窗里出二维码，不跳转）。preflight 已复位字体与
+   底色，这里只补悬停色，保证和旁边的链接看起来是同一类东西。 */
+.landing-v2 .foot-links button { cursor: pointer; }
+.landing-v2 .foot-links button:hover { color: var(--lv2-accent); }
 .landing-v2 .copyright { text-align: center; margin: 22px 0 0; font-size: 11.5px; }
 .landing-v2 .logo.sm img { height: 32px; }
 .landing-v2 .logo.sm .name { font-size: 19px; }

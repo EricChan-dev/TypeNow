@@ -416,7 +416,7 @@ export function DictionaryClient() {
                   {posGroups.map((g, i) => (
                     <div key={i} className="flex gap-2.5 text-[13px]">
                       {/* 不加 uppercase：那会把 `adj.` 变成 `ADJ.`，词典体缩写必须小写 */}
-                      <span className="shrink-0 px-1.5 py-0.5 h-fit rounded bg-violet-500/15 text-violet-300 font-mono text-[10px]">
+                      <span className="shrink-0 px-1.5 py-0.5 h-fit rounded bg-brand/15 text-brand font-mono text-[10px]">
                         {g.text}
                       </span>
                       <div className="space-y-1 min-w-0">

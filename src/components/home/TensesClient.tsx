@@ -29,7 +29,7 @@ export function TensesClient() {
     <div className="h-full overflow-y-auto scrollbar-none">
       <div className="w-full max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-16 space-y-6">
         <div className="flex items-center gap-2.5">
-          <CalendarClock className="h-5 w-5 text-violet-400" />
+          <CalendarClock className="h-5 w-5 text-brand" />
           <h1 className="text-lg font-bold text-foreground/80">16 时态</h1>
           <span className="text-xs text-foreground/40">
             {TENSES.length} 个时态 · 时间 × 体 · 点开看构成与例句
@@ -48,13 +48,13 @@ export function TensesClient() {
                   key={t.id}
                   type="button"
                   onClick={() => setSelected(t)}
-                  className="rounded-xl border border-border bg-card px-2 py-3 text-center transition-colors hover:border-violet-400/50 hover:bg-violet-400/5"
+                  className="rounded-xl border border-border bg-card px-2 py-3 text-center transition-colors hover:border-brand/50 hover:bg-brand/5"
                 >
                   <span className="block text-sm font-semibold text-foreground">{t.name}</span>
                   <span className="mt-1 block truncate text-[11px] text-muted-foreground">
                     {t.enName}
                   </span>
-                  <span className="mt-0.5 block truncate text-[11px] text-violet-400/70">
+                  <span className="mt-0.5 block truncate text-[11px] text-brand/70">
                     {ASPECT_LABELS[t.aspect]}
                   </span>
                 </button>
@@ -115,7 +115,7 @@ function TenseDetail({ tense, onBack }: { tense: TenseInfo; onBack: () => void }
             {tense.markers.map((m) => (
               <span
                 key={m}
-                className="rounded-full bg-violet-400/10 px-2.5 py-0.5 text-[11px] text-violet-400"
+                className="rounded-full bg-brand/10 px-2.5 py-0.5 text-[11px] text-brand"
               >
                 {m}
               </span>
@@ -133,7 +133,7 @@ function TenseDetail({ tense, onBack }: { tense: TenseInfo; onBack: () => void }
                 type="button"
                 onClick={() => speak(en)}
                 aria-label={`播放 ${en}`}
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-violet-400/10 text-violet-400 transition-colors hover:bg-violet-400/20"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand/10 text-brand transition-colors hover:bg-brand/20"
               >
                 <Volume2 className="h-4 w-4" />
               </button>

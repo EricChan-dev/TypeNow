@@ -116,7 +116,7 @@ export function InviteWelcomeModal() {
             // eslint-disable-next-line @next/next/no-img-element
             <img src={avatar} alt="" className="h-16 w-16 rounded-full object-cover ring-2 ring-border" />
           ) : (
-            <div className="flex h-16 w-16 items-center justify-center rounded-full bg-gradient-to-br from-violet-500 to-cyan-400 text-xl font-bold text-white">
+            <div className="flex h-16 w-16 items-center justify-center rounded-full bg-gradient-to-br from-brand to-cyan-400 text-xl font-bold text-white">
               {displayName.slice(0, 1)}
             </div>
           )}
@@ -137,7 +137,7 @@ export function InviteWelcomeModal() {
             router.push("/login")
           }}
           className="mt-4 flex w-full items-center justify-center gap-1.5 rounded-xl py-3 text-sm font-semibold text-white transition-opacity hover:opacity-90"
-          style={{ background: "linear-gradient(135deg, #7c3aed, #3b82f6)" }}
+          style={{ background: "linear-gradient(135deg, var(--brand-strong), var(--brand))" }}
         >
           <Gift className="h-4 w-4" />
           立即注册领取

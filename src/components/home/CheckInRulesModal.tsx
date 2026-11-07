@@ -42,7 +42,7 @@ export function CheckInRulesModal({ open, onClose, todaySentences, checkInGoal, 
         <div className="flex flex-col items-center px-6 pt-8 pb-5 gap-2">
           <div
             className="w-14 h-14 rounded-full flex items-center justify-center text-2xl mb-1"
-            style={{ background: done ? "rgba(34,197,94,0.15)" : "rgba(124,58,237,0.15)" }}
+            style={{ background: done ? "rgba(34,197,94,0.15)" : "color-mix(in oklab, var(--brand) 15%, transparent)" }}
           >
             {done ? "✅" : "📅"}
           </div>
@@ -57,7 +57,7 @@ export function CheckInRulesModal({ open, onClose, todaySentences, checkInGoal, 
           <div className="flex items-center justify-between mb-2 text-sm">
             <span className="text-muted-foreground">今日进度</span>
             <span className="font-bold">
-              <span className={done ? "text-emerald-400" : "text-violet-400"}>{todaySentences}</span>
+              <span className={done ? "text-emerald-400" : "text-brand"}>{todaySentences}</span>
               <span className="text-muted-foreground"> / {checkInGoal} 句</span>
             </span>
           </div>
@@ -68,7 +68,7 @@ export function CheckInRulesModal({ open, onClose, todaySentences, checkInGoal, 
                 width: `${progress}%`,
                 background: done
                   ? "linear-gradient(90deg, #22c55e, #16a34a)"
-                  : "linear-gradient(90deg, #7c3aed, #a855f7)",
+                  : "linear-gradient(90deg, var(--brand-strong), var(--brand))",
               }}
             />
           </div>
@@ -105,7 +105,7 @@ export function CheckInRulesModal({ open, onClose, todaySentences, checkInGoal, 
           </button>
           <button
             onClick={() => { onClose(); onOpenSettings() }}
-            className="py-4 text-sm font-bold text-violet-400 hover:bg-violet-500/10 transition-colors"
+            className="py-4 text-sm font-bold text-brand hover:bg-brand/10 transition-colors"
           >
             修改目标
           </button>

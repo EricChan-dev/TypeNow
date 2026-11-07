@@ -4,6 +4,7 @@ import Image from "next/image"
 import type { Metadata } from "next"
 import { AuthLink } from "@/components/layout/AuthLink"
 import { ScrollToSection } from "@/components/layout/ScrollToSection"
+import { ContactLink } from "@/components/auth/ContactLink"
 import { InviteWelcomeModal } from "@/components/landing-v2/InviteWelcomeModal"
 import { AppWindow } from "@/components/landing-v2/AppWindow"
 import { BRAND, brandLockupWithEn } from "@/lib/brand"
@@ -395,7 +396,7 @@ export default function LandingV2Page() {
                   {HERO_LINE_1}
                   {HERO_LINE_2 ? "，" : ""}
                   <br />
-                  <span className="violet">{HERO_LINE_2}</span>
+                  <span className="accent">{HERO_LINE_2}</span>
                 </h1>
                 <p className="lede">
                   看一句中文，把它写成英文。听写、拼图、逐句精讲、开口跟读四种练法，配上 700+ 门课程与视频跟练
@@ -753,6 +754,11 @@ export default function LandingV2Page() {
               <Link href="/releases">更新日志</Link>
               <Link href="/guides/translation-practice">中译英怎么练</Link>
               <Link href="/scenes/daily">日常口语句集</Link>
+            </nav>
+            {/* 客服入口放页脚而不是悬浮球：落地页首屏要干净（LCP），悬浮球会压住
+                报价与 CTA；而真正想找人问的访客本来就会扫到页脚。 */}
+            <nav className="foot-links" aria-label="联系我们">
+              <ContactLink>联系客服</ContactLink>
             </nav>
             <nav className="foot-links" aria-label="协议与备案">
               <Link href="/terms">用户协议</Link>

@@ -64,7 +64,7 @@
         letter-spacing: -0.5px;
     }
     .home-ref-shell .hero-banner h1 span {
-        background: linear-gradient(120deg, #2563eb, #8b5cf6);
+        background: linear-gradient(120deg, var(--brand), var(--brand-strong));
         -webkit-background-clip: text;
         -webkit-text-fill-color: transparent;
     }

@@ -40,10 +40,22 @@ const companyLinks = [
  * 改版前「公众号」与「客服」两个格子指向**同一张图**（/wechat-oa.jpeg）——
  * 扫「客服」实际得到的是公众号，是一个会误导用户的假入口。
  *
- * 现在改成数据驱动：**只渲染确实有独立图片的入口**。缺图片的入口宁可不放，
- * 也不拿另一张图顶上 —— 拿到客服二维码后在这里加一行即可。
+ * 那个坑的解法是「只渲染确实有独立图片的入口，缺图宁可不放」。2026-11 企业微信
+ * 认证开通后拿到了真正的客服码，这条约束才解除：
+ *
+ *   · `/wechat-kf.png` —— 企业微信「微信客服」后台导出的客服卡片，裁掉了
+ *     卡片上的标题文字与绿色底栏，只留 378×378 的方形码 + 4 个模块的安静区。
+ *     **不要**直接把 700×908 的原始卡片塞进 100px 的格子：`object-cover` 会把
+ *     标题和绿底一起裁成半截，码本身也会被压小、扫不出来。
+ *   · 顺序把「客服」放前面：它是这里唯一**能直接解决问题**的入口，公众号更多是
+ *     内容与通知。
+ *
+ * 换码时只改这个数组，别在 JSX 里加分支。
  */
-const QR_CODES = [{ src: "/wechat-oa.jpeg", label: "公众号" }]
+const QR_CODES = [
+  { src: "/wechat-kf.png", label: "微信客服" },
+  { src: "/wechat-oa.jpeg", label: "公众号" },
+]
 
 export function Footer() {
   return (
@@ -109,18 +121,25 @@ export function Footer() {
             ))}
           </div>
 
-          {/* 关注我们（12 栏网格：品牌 3 + 产品 2 + 学习内容 2 + 公司 2 + 这里 3） */}
+          {/* 联系我们（12 栏网格：品牌 3 + 产品 2 + 学习内容 2 + 公司 2 + 这里 3）
+              标题原为「关注我们」——现在这列主位是客服码，不是「关注」，改名更诚实。
+              两张码并排的宽度约束：lg 断点下这一栏只有 ~222px（grid 12 × gap-8，
+              lg 用 px-5 而不是 xl 的 px-20），96×2 + gap-4 = 208 刚够。再放大就会
+              顶到「公司」那一栏，别把尺寸调回去。 */}
           <div className="col-span-2 lg:col-span-3 flex flex-col gap-3">
-            <h4 className="text-sm font-bold text-foreground mb-1">关注我们</h4>
-            <div className="flex gap-6">
+            <h4 className="text-sm font-bold text-foreground mb-1">联系我们</h4>
+            <div className="flex flex-wrap gap-4">
               {QR_CODES.map((qr) => (
                 <div key={qr.label} className="flex flex-col items-center gap-2">
-                  <div className="w-[100px] h-[100px] rounded-xl bg-card border border-border overflow-hidden">
+                  <div className="w-[96px] h-[96px] rounded-xl bg-card border border-border overflow-hidden">
+                    {/* 二维码不交给图片优化器：缩放重采样会让模块边缘发虚，
+                        96px 的原图只有十几 KB，省这点流量不值当。 */}
                     <Image
                       src={qr.src}
                       alt={`${qr.label}二维码`}
-                      width={100}
-                      height={100}
+                      width={96}
+                      height={96}
+                      unoptimized
                       className="w-full h-full object-cover"
                     />
                   </div>

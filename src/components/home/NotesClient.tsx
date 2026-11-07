@@ -185,7 +185,7 @@ export function NotesClient() {
               <button
                 onClick={createNote}
                 disabled={busyCreate}
-                className="w-full flex items-center justify-center gap-1.5 py-2 rounded-lg bg-violet-500/85 hover:bg-violet-500 text-white text-sm font-semibold disabled:opacity-50 transition-colors"
+                className="w-full flex items-center justify-center gap-1.5 py-2 rounded-lg bg-brand/85 hover:bg-brand text-white text-sm font-semibold disabled:opacity-50 transition-colors"
               >
                 {busyCreate ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
                 新建笔记
@@ -254,7 +254,7 @@ export function NotesClient() {
                 <button
                   onClick={createNote}
                   disabled={busyCreate}
-                  className="px-4 py-1.5 rounded-lg bg-violet-500/85 hover:bg-violet-500 text-white text-sm font-semibold disabled:opacity-50"
+                  className="px-4 py-1.5 rounded-lg bg-brand/85 hover:bg-brand text-white text-sm font-semibold disabled:opacity-50"
                 >
                   新建笔记
                 </button>

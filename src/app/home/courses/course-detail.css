@@ -652,7 +652,7 @@
         gap: 8px;
     }
 .course-detail .ai-intro-section h5 i {
-            color: #8b5cf6;
+            color: var(--brand);
             font-size: 20px;
         }
 .course-detail .ai-intro-section p {

@@ -10,7 +10,7 @@
  * 本文件是**纯增量**覆盖，不参与浅色渲染：属性的语义是"深色才成立"，
  * 浅色时属性根本不存在，下面每一条规则都不匹配，浅色逐字节不变。
  *
- * 共 301 个规则块，来自 12 个样式表。
+ * 共 310 个规则块，来自 12 个样式表。
  */
 
 /* ── 一、壳令牌重映射 ─────────────────────────────────────────────────────
@@ -91,8 +91,9 @@ html[data-site-theme="dark"] {
   --surface-alt: rgba(255, 255, 255, 0.03);
   --surface-border: #3a424f;
   --surface-divider: #2b323d;
-  --surface-violet: #221b3a;
-  --surface-violet-border: #4c3d78;
+  /* 名字里的 violet 是历史命名，值已并入品牌蓝 */
+  --surface-violet: #16233a;
+  --surface-violet-border: #2b4a78;
 
   /* 热力图：浅色档在深色底上会刺眼，整体压低。 */
   --heat-empty: rgba(255, 255, 255, 0.07);
@@ -104,14 +105,14 @@ html[data-site-theme="dark"] {
   --stat-1-bg: #2a1721; --stat-1-border: #43263a; --stat-1-icon-bg: #331b28;
   --stat-2-bg: #2a2113; --stat-2-border: #43331d; --stat-2-icon-bg: #332818;
   --stat-3-bg: #12272b; --stat-3-border: #1d3d43; --stat-3-icon-bg: #16302f;
-  --cal-checkin-bg: #2a2244; --cal-checkin-text: #c4b5fd;
-  --banner-bg: linear-gradient(135deg, #1e1a33 0%, #201a38 50%, #1a1d33 100%);
-  --banner-border: #4c3d78;
+  --cal-checkin-bg: #16233a; --cal-checkin-text: #93c5fd;
+  --banner-bg: linear-gradient(135deg, #141c33 0%, #16203a 50%, #141d33 100%);
+  --banner-border: #2b4a78;
   --banner-title: #e6e3f5;
-  --banner-subtitle: rgba(196, 181, 253, 0.62);
-  --banner-pill-today-bg: rgba(124, 58, 237, 0.22);
-  --banner-pill-today-border: #4c3d78;
-  --banner-pill-today-text: #c4b5fd;
+  --banner-subtitle: rgba(147, 197, 253, 0.62);
+  --banner-pill-today-bg: rgba(37, 99, 235, 0.22);
+  --banner-pill-today-border: #2b4a78;
+  --banner-pill-today-text: #93c5fd;
   --banner-pill-streak-bg: rgba(245, 158, 11, 0.16);
   --banner-pill-streak-border: #6b4a17;
   --banner-pill-streak-text: #fcd34d;
@@ -217,6 +218,14 @@ html[data-site-theme="dark"] .home-ref .vocab-stats .vocab-stats-grid .stat-item
 
 html[data-site-theme="dark"] .home-ref .progress3 .pg p {
   background: var(--st-surface-2);
+}
+
+html[data-site-theme="dark"] .home-ref .membership-mobile-stats .mms-item {
+  background: var(--st-surface);
+}
+
+html[data-site-theme="dark"] .home-ref .mmc-btn.done {
+  background: rgba(220, 253, 244, 0.18);
 }
 
 /* ── home-shell.css ── */
@@ -1058,98 +1067,113 @@ html[data-site-theme="dark"] .home-ref-shell .partner-back-link:hover {
   color: var(--st-text);
 }
 
+html[data-site-theme="dark"] .home-ref-shell .hero-lead {
+  color: var(--st-text-2);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .hero-offer {
+  background: var(--st-surface);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .hero-offer-kicker {
+  background: rgba(254, 243, 199, 0.18);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .hero-offer-price {
+  color: var(--st-text);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .hero-offer-sub {
+  color: var(--st-text-3);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .hero-offer-list li {
+  color: var(--st-text-2);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .hero-offer-note {
+  color: var(--st-text-3);
+}
+
+html[data-site-theme="dark"] .home-ref-shell .story-sub {
+  color: var(--st-text-3);
+}
+
 /* ── membership/membership-upgrade.css ── */
-html[data-site-theme="dark"] .home-ref-shell .hero-highlights span {
-  background: var(--st-surface);
-}
-
-html[data-site-theme="dark"] .home-ref-shell .version .basic {
+html[data-site-theme="dark"] .membership-plan-grid > .free-plan-card {
   background: var(--st-surface-2);
 }
 
-html[data-site-theme="dark"] .home-ref-shell .version .Pro {
-  background: var(--st-surface);
-}
-
-html[data-site-theme="dark"] .home-ref-shell .partner-plan-card {
-  background: var(--st-surface-2) !important;
-}
-
-html[data-site-theme="dark"] .home-ref-shell .plan-card-head h3 small {
-  color: var(--st-text-3);
-}
-
-html[data-site-theme="dark"] .home-ref-shell .plan-tone-current {
-  color: var(--st-text-3);
-}
-
-html[data-site-theme="dark"] .home-ref-shell .plan-duration-tabs .plan-tab {
-  color: var(--st-text-3);
-}
-
-html[data-site-theme="dark"] .home-ref-shell .pro-price-savings .original-price {
-  color: var(--st-text-3);
-}
-
-html[data-site-theme="dark"] .home-ref-shell .pro-duration-label {
-  color: var(--st-text-3);
-}
-
-html[data-site-theme="dark"] .home-ref-shell .free-lifetime-badge {
-  color: var(--st-text-3);
-}
-
-html[data-site-theme="dark"] .home-ref-shell .version .basic .plan-cta {
-  color: var(--st-text-3);
+html[data-site-theme="dark"] .plan-tone-current {
   background: var(--st-surface-2);
 }
 
-html[data-site-theme="dark"] .home-ref-shell .version .Pro .plan-cta.is-disabled, html[data-site-theme="dark"] .home-ref-shell .version .Pro .plan-cta.is-disabled:hover {
-  color: var(--st-text-3);
+html[data-site-theme="dark"] .plan-tone-hot {
+  background: rgba(255, 243, 226, 0.18);
 }
 
-html[data-site-theme="dark"] .home-ref-shell .version .basic p label svg {
-  color: var(--st-text-3);
+html[data-site-theme="dark"] .plan-duration-tabs {
+  background: var(--st-surface-2);
 }
 
-html[data-site-theme="dark"] .home-ref-shell .version p label.underline span {
-  color: var(--st-text-3);
-}
-
-html[data-site-theme="dark"] .home-ref-shell .version .basic p label.underline svg, html[data-site-theme="dark"] .home-ref-shell .version .Pro p label.underline svg {
-  color: var(--st-text-3);
-}
-
-html[data-site-theme="dark"] .home-ref-shell .gratitude-msg-box span {
-  color: var(--st-text-2);
-}
-
-html[data-site-theme="dark"] .home-ref-shell .compact-comparison .head {
+html[data-site-theme="dark"] .plan-tab.active {
   background: var(--st-surface);
 }
 
-html[data-site-theme="dark"] .home-ref-shell .compact-comparison .body p:hover {
-  background-color: var(--st-surface-2) !important;
-}
-
-html[data-site-theme="dark"] .home-ref-shell .compact-comparison .col-free b {
-  color: var(--st-text-2);
-}
-
-html[data-site-theme="dark"] .home-ref-shell .compact-comparison .cell-unit {
+html[data-site-theme="dark"] .original-price {
   color: var(--st-text-3);
 }
 
-html[data-site-theme="dark"] .home-ref-shell .tc-text-muted {
+html[data-site-theme="dark"] .saving-badge {
+  background: rgba(255, 243, 226, 0.18);
+}
+
+html[data-site-theme="dark"] .pro-daily-price {
+  background: var(--st-surface-2);
+}
+
+html[data-site-theme="dark"] .free-lifetime-badge {
+  background: var(--st-surface-2);
+}
+
+html[data-site-theme="dark"] .partner-lifetime-badge {
+  background: var(--st-surface-2);
+}
+
+html[data-site-theme="dark"] .membership-plan-grid > div > p label.underline {
   color: var(--st-text-3);
 }
 
-html[data-site-theme="dark"] .home-ref-shell .upgrade-svc-card {
+html[data-site-theme="dark"] .partner-commission-box {
   background: var(--st-surface);
-  border: 1px solid var(--st-border);
 }
 
-html[data-site-theme="dark"] .home-ref-shell .upgrade-svc-card > div > span {
+html[data-site-theme="dark"] .gratitude-msg-box {
+  background: var(--st-surface-2);
+}
+
+html[data-site-theme="dark"] .head.three-col-head {
+  background: var(--st-surface-2);
+}
+
+html[data-site-theme="dark"] .tc-badge-pill.highlight {
+  background: rgba(255, 243, 226, 0.18);
+}
+
+html[data-site-theme="dark"] .upgrade-svc-card > div > span {
+  background: var(--st-surface-2);
+}
+
+html[data-site-theme="dark"] .mh-status.is-active {
+  background: var(--st-surface-2);
+}
+
+html[data-site-theme="dark"] .mh-status.is-expired {
+  background: var(--st-surface-2);
+  color: var(--st-text-3);
+}
+
+html[data-site-theme="dark"] .mh-status.is-cancelled {
   background: var(--st-surface-2);
 }
 
@@ -1325,6 +1349,18 @@ html[data-site-theme="dark"] .msm-m-ico--fingering {
   background: var(--st-surface-2);
 }
 
+html[data-site-theme="dark"] .msm-m-ico--watch {
+  background: var(--st-surface-2);
+}
+
+html[data-site-theme="dark"] .msm-m-ico--c2e {
+  background: var(--st-surface-2);
+}
+
+html[data-site-theme="dark"] .msm-m-ico--shadowing {
+  background: var(--st-surface-2);
+}
+
 html[data-site-theme="dark"] .msm-m-info i {
   background: var(--st-surface-2);
 }
@@ -1407,10 +1443,10 @@ html[data-site-theme="dark"] .bg-\[\#ecfdf5\] { background-color: var(--st-surfa
 html[data-site-theme="dark"] .bg-\[\#eef3ff\] { background-color: var(--st-surface-2); }
 html[data-site-theme="dark"] .bg-\[\#eff6ff\] { background-color: var(--st-surface-2); }
 html[data-site-theme="dark"] .bg-\[\#f1f5f9\] { background-color: var(--st-surface-2); }
-html[data-site-theme="dark"] .bg-\[\#f5f3ff\] { background-color: var(--st-surface-2); }
 html[data-site-theme="dark"] .bg-\[\#f6f8fb\] { background-color: var(--st-surface-2); }
 html[data-site-theme="dark"] .bg-\[\#f8fafc\] { background-color: var(--st-surface-2); }
 html[data-site-theme="dark"] .bg-\[\#fafbfc\] { background-color: var(--st-surface-2); }
+html[data-site-theme="dark"] .bg-\[\#fbfcfe\] { background-color: var(--st-surface-2); }
 html[data-site-theme="dark"] .bg-\[\#fff1f2\] { background-color: var(--st-surface-2); }
 html[data-site-theme="dark"] .bg-\[\#fff7ed\] { background-color: var(--st-surface-2); }
 html[data-site-theme="dark"] .bg-\[\#fffbeb\] { background-color: var(--st-surface-2); }
@@ -1424,12 +1460,12 @@ html[data-site-theme="dark"] .bg-white { background-color: var(--st-surface); }
 html[data-site-theme="dark"] .bg-zinc-100 { background-color: var(--st-surface-2); }
 html[data-site-theme="dark"] .bg-zinc-50 { background-color: var(--st-surface-2); }
 html[data-site-theme="dark"] .border-\[\#a7f3d0\] { border-color: var(--st-border); }
+html[data-site-theme="dark"] .border-\[\#d7e2f5\] { border-color: var(--st-border); }
 html[data-site-theme="dark"] .border-\[\#dbe2ec\] { border-color: var(--st-border); }
 html[data-site-theme="dark"] .border-\[\#dbeafe\] { border-color: var(--st-border); }
 html[data-site-theme="dark"] .border-\[\#e0e7ff\] { border-color: var(--st-border); }
 html[data-site-theme="dark"] .border-\[\#e5eaf1\] { border-color: var(--st-border); }
 html[data-site-theme="dark"] .border-\[\#e5eaf3\] { border-color: var(--st-border); }
-html[data-site-theme="dark"] .border-\[\#ede9fe\] { border-color: var(--st-border); }
 html[data-site-theme="dark"] .border-\[\#edf1f5\] { border-color: var(--st-border); }
 html[data-site-theme="dark"] .border-\[\#edf2f7\] { border-color: var(--st-border); }
 html[data-site-theme="dark"] .border-\[\#eef1f6\] { border-color: var(--st-border); }

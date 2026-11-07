@@ -233,11 +233,11 @@
   background: rgba(59, 130, 246, 0.18);
 }
 
-/* m01380：建议反馈（客户服务与支持第三键）——紫罗兰基调与 FeedbackModal 的
-   品牌色一致（弹窗图标/提交按钮同为 violet 系），三键各占一个色相区分动作。 */
+/* m01380：建议反馈（客户服务与支持第三键）——与 FeedbackModal 的品牌蓝一致
+   （弹窗图标/提交按钮同色）。三键各占一个色相区分动作，所以另外两键保留各自的色。 */
 .home-ref .feedback-btn {
-  background: rgba(139, 92, 246, 0.1);
-  color: #7c3aed;
+  background: color-mix(in oklab, var(--brand) 10%, transparent);
+  color: var(--brand);
 }
 
 .home-ref .feedback-btn:hover {
@@ -2087,8 +2087,8 @@
     height: 28px;
     padding: 0 12px;
     border-radius: 9px;
-    border: 1px solid #6d28d9;
-    background: linear-gradient(135deg, #7c3aed, #a855f7);
+    border: 1px solid var(--brand-strong);
+    background: linear-gradient(135deg, var(--brand-strong), var(--brand));
     color: #fff;
     font-size: 11.5px;
     font-weight: 700;
