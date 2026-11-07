@@ -7,6 +7,7 @@ import Link from "next/link"
 import { ArrowLeft } from "lucide-react"
 import PartnerDashboard from "./PartnerDashboard"
 import PartnerGate from "./PartnerGate"
+import type { PartnerTier } from "@/lib/partner-rules"
 
 // 合伙人招募页的版式样式。与会员页同样的做法：
 // 全部规则挂在 `.home-ref-shell` 作用域下，不会波及站内其它页面。
@@ -33,13 +34,15 @@ export default async function PartnerPage() {
   if (!session) redirect("/login")
 
   let isPartner = false
+  let partnerTier: PartnerTier = "standard"
   if (db) {
     const [user] = await db
-      .select({ isPartner: users.isPartner })
+      .select({ isPartner: users.isPartner, partnerTier: users.partnerTier })
       .from(users)
       .where(eq(users.id, session.userId))
       .limit(1)
     isPartner = !!user?.isPartner
+    partnerTier = (user?.partnerTier as PartnerTier | undefined) ?? "standard"
   }
 
   return (
@@ -54,7 +57,7 @@ export default async function PartnerPage() {
           返回会员中心
         </Link>
       </div>
-      {isPartner ? <PartnerDashboard /> : <PartnerGate />}
+      {isPartner ? <PartnerDashboard partnerTier={partnerTier} /> : <PartnerGate />}
     </>
   )
 }

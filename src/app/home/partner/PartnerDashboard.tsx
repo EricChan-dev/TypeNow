@@ -15,6 +15,8 @@ import {
   COMMISSION_SETTLEMENT_LABEL,
   COMMISSION_TYPE_LABELS,
   commissionPercent,
+  partnerPlanPercent,
+  type PartnerTier,
   fmtFen as fmt,
   withdrawProgress,
 } from "@/lib/partner-rules"
@@ -106,7 +108,17 @@ const PLATFORM_ORDER: PromotionPlatform[] = ["微信", "小红书", "抖音"]
 
 
 
-export default function PartnerDashboard() {
+export default function PartnerDashboard({
+  partnerTier = "standard",
+}: {
+  /**
+   * 合伙人等级只影响「合伙人版」这一档的佣金比例（普通 50% / 高级 60%）。
+   * 等级本身对用户不可见，所以页面上不出现「高级合伙人」字样 ——
+   * 只让当事人看到自己实际能拿的比例，其他人打开看到的仍是 50%。
+   */
+  partnerTier?: PartnerTier
+}) {
+  const partnerPct = partnerPlanPercent(partnerTier)
   const router = useRouter()
   const [data, setData] = useState<DashboardData | null>(null)
   const [commissions, setCommissions] = useState<Commission[]>([])
@@ -432,7 +444,7 @@ export default function PartnerDashboard() {
                   推荐畅学版，首单拿订单实付金额的{" "}
                   {commissionPercent(COMMISSION_RATE.subscription.first)}、续签拿{" "}
                   {commissionPercent(COMMISSION_RATE.subscription.renewal)}；推荐合伙人版，固定拿{" "}
-                  {commissionPercent(COMMISSION_RATE.partner.first)}。
+                  {partnerPct}。
                 </div>
               </div>
             )}
@@ -671,7 +683,7 @@ export default function PartnerDashboard() {
                   <p className="text-xs text-muted-foreground/50 text-center mt-2 leading-relaxed">
                     邀请好友注册并购买会员，即可获得佣金。畅学版首单 {commissionPercent(COMMISSION_RATE.subscription.first)} /
                     续签 {commissionPercent(COMMISSION_RATE.subscription.renewal)}，合伙人版固定{" "}
-                    {commissionPercent(COMMISSION_RATE.partner.first)} · 邀请关系{ATTRIBUTION_LABEL} ·{" "}
+                    {partnerPct} · 邀请关系{ATTRIBUTION_LABEL} ·{" "}
                     {COMMISSION_SETTLEMENT_LABEL}
                   </p>
                 </div>

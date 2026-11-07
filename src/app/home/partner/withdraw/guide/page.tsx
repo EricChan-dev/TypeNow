@@ -25,6 +25,8 @@ import {
   WITHDRAW_MIN_FEN,
   commissionPercent,
   fmtFen,
+  partnerPlanPercent,
+  type PartnerTier,
 } from "@/lib/partner-rules"
 import { withdrawLimits } from "@/lib/payout/config"
 
@@ -63,17 +65,22 @@ export default async function WithdrawGuidePage() {
   if (!session) redirect("/login")
 
   let isPartner = false
+  let partnerTier: PartnerTier = "standard"
   if (db) {
     const [user] = await db
-      .select({ isPartner: users.isPartner })
+      .select({ isPartner: users.isPartner, partnerTier: users.partnerTier })
       .from(users)
       .where(eq(users.id, session.userId))
       .limit(1)
     isPartner = !!user?.isPartner
+    partnerTier = (user?.partnerTier as PartnerTier | undefined) ?? "standard"
   }
   if (!isPartner) redirect("/home/partner")
 
   const limits = withdrawLimits()
+  // 合伙人版这一档的佣金：普通 50%、高级 60%。这里只显示数字，
+  // 不出现「高级合伙人」字样 —— 等级对用户不可见。
+  const partnerPct = partnerPlanPercent(partnerTier)
 
   /** 流程的七步。文案只陈述代码里真实存在的环节（见 api/partner/withdraw）。 */
   const steps: {
@@ -93,10 +100,10 @@ export default async function WithdrawGuidePage() {
       ),
       note: (
         <>
-          比例只由<strong>成交的产品</strong>决定，与你自己是什么会员无关：畅学版首单{" "}
+          比例只由<strong>成交的产品</strong>决定：畅学版首单{" "}
           {commissionPercent(COMMISSION_RATE.subscription.first)}、续签{" "}
           {commissionPercent(COMMISSION_RATE.subscription.renewal)}；合伙人版固定{" "}
-          {commissionPercent(COMMISSION_RATE.partner.first)}。
+          {partnerPct}。
         </>
       ),
     },
