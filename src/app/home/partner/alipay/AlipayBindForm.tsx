@@ -1,0 +1,155 @@
+"use client"
+
+import { useEffect, useState } from "react"
+import Link from "next/link"
+import { ArrowLeft, CheckCircle2, Wallet } from "lucide-react"
+
+/**
+ * 合伙人收款支付宝绑定。
+ *
+ * 「绑定」做两件事，缺一不可：
+ *   1. 存下账号 + 实名（本地）；
+ *   2. 支付宝侧建立分账关系（royalty.relation.bind）—— 没绑关系的话，
+ *      第一笔分账会直接失败，而那时用户已经以为「当场到账」了。
+ *
+ * 支付宝商户号还没下来时（alipay_ready=false），表单照常可提交：
+ * 账号先存着，等商户号配好后，下一笔分账会自动补绑关系。
+ */
+
+interface Status {
+  bound: boolean
+  account: string | null
+  realName: string | null
+  bound_at: string | null
+  relation_bound: boolean
+  alipay_ready: boolean
+}
+
+export function AlipayBindForm() {
+  const [status, setStatus] = useState<Status | null>(null)
+  const [account, setAccount] = useState("")
+  const [realName, setRealName] = useState("")
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState("")
+  const [done, setDone] = useState(false)
+
+  const load = async () => {
+    const res = await fetch("/api/partner/alipay", { cache: "no-store" })
+    const data = await res.json()
+    if (res.ok) setStatus(data)
+  }
+
+  useEffect(() => {
+    void load()
+  }, [])
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setSaving(true)
+    setError("")
+    try {
+      const res = await fetch("/api/partner/alipay", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ account, realName }),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error ?? "保存失败")
+      setDone(true)
+      await load()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "保存失败")
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="alipay-bind-page">
+      <Link href="/home/partner" className="partner-back-link">
+        <ArrowLeft aria-hidden="true" />
+        返回推广中心
+      </Link>
+
+      <header className="alipay-bind-head">
+        <span className="alipay-bind-icon">
+          <Wallet aria-hidden="true" />
+        </span>
+        <div>
+          <h1>收款支付宝</h1>
+          <p>绑定后，支付宝付款的订单佣金会当场打到这个账户，不用再等提现。</p>
+        </div>
+      </header>
+
+      {status?.bound && (
+        <section className="alipay-bind-card">
+          <div className="alipay-bind-line">
+            <CheckCircle2 aria-hidden="true" />
+            <span>已绑定 {status.account}</span>
+          </div>
+          <div className="alipay-bind-line muted">
+            <span>实名：{status.realName}</span>
+            <span>
+              分账关系：
+              {status.relation_bound ? "已建立" : status.alipay_ready ? "待建立（下一笔自动重试）" : "等支付宝商户号开通后自动建立"}
+            </span>
+          </div>
+          <button
+            type="button"
+            className="alipay-bind-link"
+            onClick={() => {
+              setStatus({ ...status, bound: false })
+              setAccount("")
+              setRealName("")
+            }}
+          >
+            换一个账户
+          </button>
+        </section>
+      )}
+
+      {(!status?.bound || done) && (
+        <form className="alipay-bind-card" onSubmit={submit}>
+          <label className="alipay-bind-label" htmlFor="alipay-account">
+            支付宝账号
+            <span>手机号或邮箱，必须与实名一致</span>
+          </label>
+          <input
+            id="alipay-account"
+            className="alipay-bind-input"
+            value={account}
+            onChange={(e) => setAccount(e.target.value)}
+            placeholder="例如 138****0000 或 name@example.com"
+            autoComplete="off"
+            required
+          />
+
+          <label className="alipay-bind-label" htmlFor="alipay-name">
+            真实姓名
+            <span>与支付宝账户的实名完全相同，否则分账会失败</span>
+          </label>
+          <input
+            id="alipay-name"
+            className="alipay-bind-input"
+            value={realName}
+            onChange={(e) => setRealName(e.target.value)}
+            placeholder="例如 张三"
+            autoComplete="off"
+            required
+          />
+
+          {error && <p className="alipay-bind-error">{error}</p>}
+          {done && !error && <p className="alipay-bind-ok">已保存，之后的佣金会打到这个账户。</p>}
+
+          <button type="submit" className="alipay-bind-submit" disabled={saving}>
+            {saving ? "保存中…" : "保存并绑定"}
+          </button>
+
+          <p className="alipay-bind-note">
+            只用于接收推广佣金。平台不会从这个账户扣款；解绑或换号请先联系客服。
+          </p>
+        </form>
+      )}
+    </div>
+  )
+}

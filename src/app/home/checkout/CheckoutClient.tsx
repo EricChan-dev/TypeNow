@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import QRCode from "qrcode"
-import { ArrowLeft, Check, Clock, Copy, ShieldCheck, Sparkles } from "lucide-react"
+import { ArrowLeft, Check, ChevronRight, Clock, Copy, ShieldCheck, Sparkles } from "lucide-react"
 import { trackSubscribeSuccess } from "@/lib/analytics"
 import { findPlan, formatYuan, planProductName, type PlanKey } from "@/lib/pricing"
 import {
@@ -29,7 +29,7 @@ import { PaymentReceipt, type PaymentReceiptData } from "@/components/payment/Pa
  *     前端算一遍必然漂移。
  */
 
-type Step = "loading" | "ready" | "paid" | "expired" | "error"
+type Step = "choose" | "loading" | "ready" | "paid" | "expired" | "error"
 
 interface OrderInfo {
   out_trade_no: string
@@ -56,8 +56,13 @@ function benefitsFor(plan: PlanKey): { id: string; label: string; claim: string 
 
 export function CheckoutClient({ plan }: { plan: PlanKey }) {
   const spec = findPlan(plan)
-  const [step, setStep] = useState<Step>("loading")
-  const [paymentChannel, setPaymentChannel] = useState<"native" | "jsapi" | "h5">("native")
+  const [step, setStep] = useState<Step>("choose")
+  const [paymentChannel, setPaymentChannel] = useState<"native" | "jsapi" | "h5" | "alipay_wap" | "alipay_page">("native")
+  const [provider, setProvider] = useState<"wechat" | "alipay">("wechat")
+  /** 服务端按 UA + 配置给出的可用渠道；未到达前不渲染任何支付区块 */
+  const [channels, setChannels] = useState<{ id: "wechat" | "alipay"; label: string; hint: string }[]>([])
+  /** 已选渠道。单渠道时自动选定并直接下单，不给用户制造无意义的选择 */
+  const [selected, setSelected] = useState<"wechat" | "alipay" | null>(null)
   const [qrDataUrl, setQrDataUrl] = useState("")
   const [order, setOrder] = useState<OrderInfo | null>(null)
   const [countdown, setCountdown] = useState(COUNTDOWN_SECONDS)
@@ -81,19 +86,26 @@ export function CheckoutClient({ plan }: { plan: PlanKey }) {
     }
   }, [])
 
-  const createOrder = useCallback(async () => {
+  const createOrder = useCallback(async (channel?: "wechat" | "alipay") => {
     setStep("loading")
     setErrorMsg("")
     try {
       const res = await fetch("/api/payment/create-order", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ plan }),
+        body: JSON.stringify({ plan, channel }),
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error || "创建订单失败")
 
       setPaymentChannel(data.payment_channel ?? "native")
+      setProvider(data.provider === "alipay" ? "alipay" : "wechat")
+
+      // 支付宝：拿 pay_url 整页跳走（wap 会唤起 App，page 是电脑网页收银台）
+      if (data.provider === "alipay" && data.pay_url) {
+        window.location.assign(data.pay_url)
+        return
+      }
 
       if (data.payment_channel === "h5" && data.h5_url) {
         // 手机浏览器拿不到 JSAPI，后端直接给 H5 收银台地址，整页跳过去
@@ -173,11 +185,39 @@ export function CheckoutClient({ plan }: { plan: PlanKey }) {
     }
   }, [plan])
 
-  // 进页面即下单（只一次，见 startedRef 的说明）
+  /**
+   * 进页面先问「能怎么付」，再决定要不要让用户选。
+   *
+   * 这一步不能省：渠道可用性取决于 UA（微信内没有支付宝）和运行时配置
+   * （支付宝商户号还没下来），两者都只有服务端知道。单渠道时直接下单，
+   * 避免为了一个按钮点两次。
+   */
   useEffect(() => {
     if (startedRef.current) return
     startedRef.current = true
-    void createOrder()
+    void (async () => {
+      try {
+        const res = await fetch("/api/payment/channels")
+        const data = (await res.json()) as {
+          channels?: { id: "wechat" | "alipay"; label: string; hint: string }[]
+        }
+        const list = data.channels ?? []
+        if (list.length === 0) {
+          void createOrder()
+          return
+        }
+        setChannels(list)
+        if (list.length === 1) {
+          setSelected(list[0].id)
+          void createOrder(list[0].id)
+        } else {
+          setStep("choose")
+        }
+      } catch {
+        // 渠道接口挂了不该把用户挡在门外：按历史行为走微信
+        void createOrder()
+      }
+    })()
   }, [createOrder])
 
   // 订单就绪后开始倒计时 + 轮询支付结果
@@ -337,8 +377,11 @@ export function CheckoutClient({ plan }: { plan: PlanKey }) {
               <div className="flex items-baseline justify-between gap-4">
                 <dt className="text-muted-foreground">支付方式</dt>
                 <dd className="flex items-center gap-1.5 text-right text-card-foreground">
-                  <span className="h-1.5 w-1.5 rounded-full bg-[#07C160]" aria-hidden />
-                  微信支付
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${provider === "alipay" ? "bg-[#1677FF]" : "bg-[#07C160]"}`}
+                    aria-hidden
+                  />
+                  {provider === "alipay" ? "支付宝" : "微信支付"}
                 </dd>
               </div>
               <div className="flex items-baseline justify-between gap-4">
@@ -389,23 +432,63 @@ export function CheckoutClient({ plan }: { plan: PlanKey }) {
             <div className="flex w-full items-start justify-between gap-2">
               <div className="min-w-0">
                 <h2 className="text-sm font-semibold text-card-foreground">
-                  {paymentChannel === "jsapi" && step !== "loading" ? "微信内支付" : "微信扫码支付"}
+                  {provider === "alipay"
+                    ? "支付宝支付"
+                    : paymentChannel === "jsapi" && step !== "loading"
+                      ? "微信内支付"
+                      : "微信扫码支付"}
                 </h2>
                 {step === "ready" && (
                   <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
-                    {paymentChannel === "jsapi"
-                      ? "已调起微信收银台，请在微信内确认付款"
-                      : "打开微信「扫一扫」，扫描二维码完成付款"}
+                    {provider === "alipay"
+                      ? "已跳转支付宝收银台，请在新页面完成付款"
+                      : paymentChannel === "jsapi"
+                        ? "已调起微信收银台，请在微信内确认付款"
+                        : "打开微信「扫一扫」，扫描二维码完成付款"}
                   </p>
                 )}
               </div>
-              <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#07C160]/10 px-2 py-0.5 text-[11px] font-semibold text-[#07C160]">
-                <span className="h-1.5 w-1.5 rounded-full bg-[#07C160]" aria-hidden />
-                微信支付
-              </span>
+              {provider === "alipay" ? (
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#1677FF]/10 px-2 py-0.5 text-[11px] font-semibold text-[#1677FF]">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#1677FF]" aria-hidden />
+                  支付宝
+                </span>
+              ) : (
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#07C160]/10 px-2 py-0.5 text-[11px] font-semibold text-[#07C160]">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#07C160]" aria-hidden />
+                  微信支付
+                </span>
+              )}
             </div>
 
             <div className="mt-4 flex min-h-[240px] w-full items-center justify-center">
+              {step === "choose" && (
+                <div className="w-full max-w-xs space-y-2">
+                  <p className="mb-3 text-center text-xs text-muted-foreground">
+                    请选择支付方式
+                  </p>
+                  {channels.map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => {
+                        setSelected(c.id)
+                        void createOrder(c.id)
+                      }}
+                      className="flex w-full items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3 text-left transition-colors hover:border-primary hover:bg-muted/40"
+                    >
+                      <span className="flex flex-col">
+                        <span className="text-sm font-semibold text-card-foreground">
+                          {c.label}
+                        </span>
+                        <span className="text-[11px] text-muted-foreground">{c.hint}</span>
+                      </span>
+                      <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+                    </button>
+                  ))}
+                </div>
+              )}
+
               {step === "loading" && (
                 <div className="flex h-[240px] w-[240px] animate-pulse items-center justify-center rounded-xl bg-muted">
                   <Sparkles className="h-8 w-8 animate-spin text-muted-foreground" />
@@ -441,7 +524,7 @@ export function CheckoutClient({ plan }: { plan: PlanKey }) {
                       type="button"
                       onClick={() => {
                         setErrorMsg("")
-                        void createOrder()
+                        void createOrder(selected ?? undefined)
                       }}
                       className="mt-1 rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground"
                     >
@@ -457,7 +540,7 @@ export function CheckoutClient({ plan }: { plan: PlanKey }) {
                   <span className="text-sm text-muted-foreground">二维码已过期</span>
                   <button
                     type="button"
-                    onClick={() => void createOrder()}
+                    onClick={() => void createOrder(selected ?? undefined)}
                     className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
                   >
                     重新获取
@@ -472,7 +555,7 @@ export function CheckoutClient({ plan }: { plan: PlanKey }) {
                   </span>
                   <button
                     type="button"
-                    onClick={() => void createOrder()}
+                    onClick={() => void createOrder(selected ?? undefined)}
                     className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
                   >
                     重试
@@ -493,7 +576,13 @@ export function CheckoutClient({ plan }: { plan: PlanKey }) {
 
             <p className="mt-3 flex items-start gap-1.5 text-[11px] leading-relaxed text-muted-foreground">
               <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-              由微信支付完成收款，支付成功后自动开通，无需手动确认
+              {provider === "alipay" ? "由支付宝完成收款" : "由微信支付完成收款"}，支付成功后自动开通，无需手动确认
+            </p>
+
+            {/* 用户要求（2026-11）：虚拟商品不支持退款必须在购买页最下方写清楚，
+                有争议引导到客服。放在这里而不是仅条款页 —— 条款页没人看。 */}
+            <p className="mt-1.5 text-[11px] leading-relaxed text-muted-foreground/80">
+              虚拟商品，开通后不支持退款；如有争议请联系客服协商处理。
             </p>
           </section>
         </div>

@@ -314,6 +314,14 @@
 }
 
 .free-lifetime-badge,
+.membership-refund-note {
+  margin: 10px 0 18px;
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--mu-ink-3);
+  text-align: center;
+}
+
 /* 推广期 + 限量席位（2026-11-07 取代「前 50 名 ¥499」）。
    一眼要能看见「推广期」三个字，所以用实心品牌色胶囊而不是描边小字；
    席位数字用正文色，避免和 ¥699 抢注意力。 */

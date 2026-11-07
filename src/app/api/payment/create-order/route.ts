@@ -20,6 +20,12 @@ import {
   LIFETIME_PLAN_KEY,
 } from "@/lib/pricing"
 import { UPGRADE_CREDIT_ENABLED, quotePurchase } from "@/lib/membership-upgrade"
+import {
+  AlipayNotConfiguredError,
+  createPagePayUrl,
+  createWapPayUrl,
+  isAlipayConfigured,
+} from "@/lib/alipay"
 import { getUpgradeBasis } from "@/lib/subscription"
 import { expireStaleOrders } from "@/lib/expiry-sweep"
 
@@ -42,7 +48,11 @@ export async function POST(request: Request) {
       console.error("[payment/create-order] 清理超时订单失败（不影响下单）:", e)
     })
 
-    const { plan } = await request.json()
+    const { plan, channel } = (await request.json()) as {
+      plan: string
+      /** 支付渠道。缺省沿用历史行为（微信），旧客户端不受影响。 */
+      channel?: "wechat" | "alipay"
+    }
     const userAgent = request.headers.get("user-agent") ?? ""
     const isWechatBrowser = /MicroMessenger/i.test(userAgent)
     const isMobileBrowser = /Android|iPhone|iPad|iPod|Mobile/i.test(userAgent)
@@ -177,6 +187,65 @@ export async function POST(request: Request) {
     // 历史账号可能来自开放平台扫码，不能冒险把它拿去支付。
     // （payer 已在上面「重复购买守卫」处读取，这里只做渠道判断。）
     const canUseJsapi = isWechatBrowser && !!payer?.wechatOpenid && payer.wechatOpenidAppId === wechatPayAppId()
+
+    /**
+     * 渠道可用性（服务端说了算，前端的选择器只是按它渲染）：
+     *
+     *   · 微信内（MicroMessenger）：只能微信支付 —— 支付宝在微信 webview 里
+     *     是被屏蔽的，放出来等于给用户一个打不开的按钮。
+     *   · 手机浏览器（非微信）：支付宝 wap 优先。微信 H5 支付个体工商户开不出来，
+     *     给二维码又没法扫自己屏幕，所以这里**不再**回落 Native。
+     *   · 桌面浏览器：两边都给（微信 Native 扫码 / 支付宝电脑网站支付）。
+     *
+     * 支付宝未配置时不要把它列进去，否则用户点了会拿到 503。
+     */
+    const alipayReady = isAlipayConfigured()
+    let resolvedChannel: "wechat" | "alipay" = channel === "alipay" ? "alipay" : "wechat"
+    if (isWechatBrowser && resolvedChannel === "alipay") {
+      return NextResponse.json(
+        { error: "微信内无法使用支付宝，请改用微信支付或到浏览器打开", code: "CHANNEL_NOT_AVAILABLE" },
+        { status: 400 },
+      )
+    }
+    if (resolvedChannel === "alipay" && !alipayReady) {
+      return NextResponse.json(
+        { error: "支付宝支付暂未开通，请使用微信支付", code: "ALIPAY_UNCONFIGURED" },
+        { status: 503 },
+      )
+    }
+    if (resolvedChannel === "alipay") {
+      const payUrl = isMobileBrowser
+        ? createWapPayUrl({ outTradeNo, amountFen: amount, subject: description })
+        : createPagePayUrl({ outTradeNo, amountFen: amount, subject: description })
+
+      await db.insert(paymentOrders).values({
+        userId: session.userId,
+        plan,
+        amount,
+        outTradeNo,
+        provider: "alipay",
+        paymentChannel: isMobileBrowser ? "alipay_wap" : "alipay_page",
+        payUrl,
+        status: "pending",
+        expiresAt: sql`DATE_ADD(NOW(), INTERVAL 2 HOUR)`,
+      })
+
+      return NextResponse.json({
+        provider: "alipay",
+        pay_url: payUrl,
+        out_trade_no: outTradeNo,
+        amount,
+        plan,
+        code_url: null,
+        h5_url: null,
+        jsapi_payment: null,
+        credit_amount: quote.creditFen,
+        original_amount: quote.originalFen,
+        is_first_purchase: isFirstPurchase,
+        payment_channel: isMobileBrowser ? "alipay_wap" : "alipay_page",
+      })
+    }
+
     let paymentChannel: "native" | "jsapi" | "h5" = "native"
     let code_url: string | null = null
     let h5_url: string | null = null
@@ -249,11 +318,18 @@ export async function POST(request: Request) {
       original_amount: quote.originalFen,
       // 前端据此显示「首期优惠」还是「标准价」，避免用户以为被多收了钱。
       is_first_purchase: isFirstPurchase,
+      provider: "wechat",
       payment_channel: paymentChannel,
       h5_url,
       jsapi_payment,
     })
   } catch (err) {
+    if (err instanceof AlipayNotConfiguredError) {
+      return NextResponse.json(
+        { error: "支付宝支付暂未开通，请使用微信支付", code: "ALIPAY_UNCONFIGURED" },
+        { status: 503 },
+      )
+    }
     console.error("Create order error:", err)
     return NextResponse.json({ error: "创建订单失败，请稍后重试" }, { status: 500 })
   }

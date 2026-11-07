@@ -35,14 +35,20 @@ export default async function PartnerPage() {
 
   let isPartner = false
   let partnerTier: PartnerTier = "standard"
+  let alipayBound = false
   if (db) {
     const [user] = await db
-      .select({ isPartner: users.isPartner, partnerTier: users.partnerTier })
+      .select({
+        isPartner: users.isPartner,
+        partnerTier: users.partnerTier,
+        alipayAccount: users.alipayAccount,
+      })
       .from(users)
       .where(eq(users.id, session.userId))
       .limit(1)
     isPartner = !!user?.isPartner
     partnerTier = (user?.partnerTier as PartnerTier | undefined) ?? "standard"
+    alipayBound = !!user?.alipayAccount
   }
 
   return (
@@ -57,6 +63,14 @@ export default async function PartnerPage() {
           返回会员中心
         </Link>
       </div>
+      {/* 没绑收款支付宝时给一条显眼的入口：支付宝付款的订单佣金是「当场到账」的，
+          不绑就只能留在余额里等提现 —— 用户不知道这一层，就会以为平台压钱。 */}
+      {isPartner && !alipayBound && (
+        <Link href="/home/partner/alipay" className="partner-back-link" style={{ marginBottom: 12 }}>
+          <span aria-hidden="true">💰</span>
+          还没绑定收款支付宝 —— 绑定后佣金可当场到账，去绑定
+        </Link>
+      )}
       {isPartner ? <PartnerDashboard partnerTier={partnerTier} /> : <PartnerGate />}
     </>
   )

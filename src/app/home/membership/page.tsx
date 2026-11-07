@@ -155,6 +155,13 @@ export default async function MembershipPage() {
             partnerSeatsSold={partnerSeats}
           />
 
+          {/* 虚拟商品不支持退款 —— 用户要求写在购买页最下方。
+              条款页（/terms）里本来就有，但没人会在付款前翻条款；
+              这里用一行小字说清「买了不退、有争议找客服」，比事后扯皮便宜。 */}
+          <p className="membership-refund-note">
+            会员与合伙人版均为虚拟商品，开通后不支持退款；如有争议请联系客服协商处理。
+          </p>
+
           {/* ── 感谢语 ──────────────────────────────────────────────────────── */}
           <div className="gratitude-msg-box">
             <Gem />

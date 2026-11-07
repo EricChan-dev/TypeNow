@@ -95,6 +95,21 @@ export const users = mysqlTable(
     partnerTier: mysqlEnum("partner_tier", ["standard", "senior"]).notNull().default("standard"),
     partnerAgreedAt: datetime("partner_agreed_at"),
     /**
+     * 合伙人的支付宝收款账户（分账用）。
+     *
+     * 2026-11 起佣金改「支付当场分账」，钱直接进合伙人支付宝，所以开户前必须
+     * 先绑账户：`alipay_account` 是账号（手机号/邮箱），`alipay_real_name` 是
+     * 实名姓名（支付宝分账要求与收款账户实名一致，否则 settle 会被拒）。
+     *
+     * `alipay_relation_bound` 记录**分账关系**是否已在支付宝侧绑定成功
+     * （alipay.trade.royalty.relation.bind）。只填了账号不等于能收款 ——
+     * 关系没绑定时 settle 会报错，所以要把两者分开，后台能看出卡在哪一步。
+     */
+    alipayAccount: varchar("alipay_account", { length: 100 }),
+    alipayRealName: varchar("alipay_real_name", { length: 32 }),
+    alipayBoundAt: datetime("alipay_bound_at"),
+    alipayRelationBound: tinyint("alipay_relation_bound").notNull().default(0),
+    /**
      * 退订主动触达的时间；**非 NULL = 已退订**。
      *
      * 用时间戳而不是 tinyint 标志位：合规场景下「何时退订的」比「是否退订」更有用
@@ -645,7 +660,26 @@ export const paymentOrders = mysqlTable(
     outTradeNo: varchar("out_trade_no", { length: 64 }).notNull().unique(),
     transactionId: varchar("transaction_id", { length: 64 }),
     codeUrl: text("code_url"),
-    paymentChannel: mysqlEnum("payment_channel", ["native", "jsapi", "h5"]).notNull().default("native"),
+    /**
+     * 支付渠道细分：微信的 native/jsapi/h5，以及支付宝的 wap(手机网站)/page(电脑网站)。
+     *
+     * 为什么不复用 `provider` 一列：微信内部还要区分「扫码/JSAPI/H5」，这些差异
+     * 直接影响前端怎么把付款界面交出去（二维码 / 调起 / 跳转），合成一个值会让
+     * 每个读取点都得再判断一次。
+     */
+    paymentChannel: mysqlEnum("payment_channel", [
+      "native",
+      "jsapi",
+      "h5",
+      "alipay_wap",
+      "alipay_page",
+    ])
+      .notNull()
+      .default("native"),
+    /** 支付服务商：wechat / alipay。回调路由按它分派，历史数据默认 wechat。 */
+    provider: varchar("provider", { length: 16 }).notNull().default("wechat"),
+    /** 支付宝返回的跳转地址（wap/page 都是 GET 网关 URL，前端 location.href 即可）。 */
+    payUrl: text("pay_url"),
     h5Url: text("h5_url"),
     payerOpenid: varchar("payer_openid", { length: 100 }),
     status: mysqlEnum("status", ["pending", "paid", "expired", "cancelled"])
@@ -879,10 +913,27 @@ export const partnerCommissions = mysqlTable(
     commissionType: mysqlEnum("commission_type", ["first", "renewal"]).notNull(),
     // 2026-11 取消佣金冷静期：新行默认即可提现。`cooling` 仅保留给历史数据，
     // 迁移 00054 会把存量 cooling 行转成 available 并改掉列默认值。
-    status: mysqlEnum("status", ["cooling", "available", "withdrawn", "clawed_back", "redeemed"])
+    status: mysqlEnum("status", [
+      "cooling",
+      "available",
+      "withdrawn",
+      "clawed_back",
+      "redeemed",
+      /**
+       * settled = 支付当场已通过支付宝分账打给合伙人。
+       *
+       * 与 `withdrawn` 区分开：withdrawn 是「走提现审核后由平台转账」，
+       * settled 是「钱根本没进平台账户，支付宝直接拆走」。对账、退款、
+       * 后台统计都要能区分这两条路径，所以不能复用同一个状态。
+       */
+      "settled",
+    ])
       .notNull()
       .default("available"),
     availableAt: datetime("available_at").notNull(),
+    /** 支付宝分账单号（alipay.trade.order.settle 的 out_request_no，幂等键）。 */
+    settleNo: varchar("settle_no", { length: 64 }),
+    settledAt: datetime("settled_at"),
     createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   },
   (t) => [

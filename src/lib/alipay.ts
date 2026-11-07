@@ -1,0 +1,311 @@
+import crypto from "node:crypto"
+
+/**
+ * 支付宝开放平台（网关 v2，RSA2）。
+ *
+ * 为什么不用官方 SDK：这个项目只用到 4 个接口（wap/page 下单、notify 验签、
+ * 查询、分账 + 分账关系绑定），而 SDK 会带进一堆 CJS/ESM 兼容问题。
+ * 签名规则本身只有十几行，自己写反而更可控 —— 也更容易在测试里造报文。
+ *
+ * 三个必须钉死的细节（踩过就不会再踩）：
+ *   1. 待签名串是**未 urlencode** 的 `k=v&k=v`，按 key 的字典序排；
+ *      `sign` 与 `sign_type` **都不参与**签名。URL 里的值才做 encode。
+ *   2. 金额一律是「元」的字符串，两位小数；本项目内部全用「分」，转换只在这一层。
+ *   3. notify 的验签用的是**支付宝公钥**（不是应用公钥），且必须先按同样规则
+ *      重排再验 —— 直接把收到的 query 串拿去验会 100% 失败。
+ *
+ * ⚠️ 当前状态：ALIPAY_* 全为空（商户号还没下来），所有函数在未配置时抛
+ *    `AlipayNotConfiguredError`，调用方负责降级（不改变现有微信链路）。
+ */
+
+export class AlipayNotConfiguredError extends Error {
+  constructor(message = "支付宝未配置") {
+    super(message)
+    this.name = "AlipayNotConfiguredError"
+  }
+}
+
+export interface AlipayConfig {
+  appId: string
+  privateKey: string
+  alipayPublicKey: string
+  gateway: string
+  notifyUrl: string
+  returnUrl: string
+  /** 可选的收款方 PID 校验：notify 里 seller_id 不一致时拒绝。 */
+  sellerId?: string
+}
+
+const DEFAULT_GATEWAY = "https://openapi.alipay.com/gateway.do"
+
+/** 把环境变量里的密钥补成 PEM。控制台复制出来的通常只有 base64 主体。 */
+function toPem(raw: string, kind: "PRIVATE" | "PUBLIC"): string {
+  const trimmed = raw.trim().replace(/\\n/g, "\n")
+  if (trimmed.includes("-----BEGIN")) return trimmed
+  const body = trimmed.replace(/\s+/g, "")
+  const header = kind === "PRIVATE" ? "PRIVATE KEY" : "PUBLIC KEY"
+  const lines = body.match(/.{1,64}/g)?.join("\n") ?? body
+  return `-----BEGIN ${header}-----\n${lines}\n-----END ${header}-----\n`
+}
+
+export function getAlipayConfig(): AlipayConfig | null {
+  const appId = process.env.ALIPAY_APP_ID?.trim()
+  const privateKey = process.env.ALIPAY_PRIVATE_KEY?.trim()
+  const alipayPublicKey = process.env.ALIPAY_PUBLIC_KEY?.trim()
+  if (!appId || !privateKey || !alipayPublicKey) return null
+
+  const site = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") || "https://typenow.cn"
+  return {
+    appId,
+    privateKey: toPem(privateKey, "PRIVATE"),
+    alipayPublicKey: toPem(alipayPublicKey, "PUBLIC"),
+    gateway: process.env.ALIPAY_GATEWAY?.trim() || DEFAULT_GATEWAY,
+    notifyUrl: process.env.ALIPAY_NOTIFY_URL?.trim() || `${site}/api/payment/alipay/notify`,
+    returnUrl: process.env.ALIPAY_RETURN_URL?.trim() || `${site}/home/membership`,
+    sellerId: process.env.ALIPAY_SELLER_ID?.trim() || undefined,
+  }
+}
+
+export function isAlipayConfigured(): boolean {
+  return getAlipayConfig() !== null
+}
+
+function requireConfig(): AlipayConfig {
+  const config = getAlipayConfig()
+  if (!config) throw new AlipayNotConfiguredError()
+  return config
+}
+
+/**
+ * 待签名串：按 key 字典序拼接 `k=v`，跳过空值与 sign/sign_type。
+ *
+ * 注意**不能**在这里做 urlencode：支付宝签名的是原始值，URL 编码只发生在
+ * 最终拼 query 的时候。这两步一旦混在一起，会出现「本地验签通过、线上 400」。
+ */
+export function buildSignContent(params: Record<string, string>): string {
+  return Object.keys(params)
+    .filter((k) => k !== "sign" && k !== "sign_type" && params[k] !== undefined && params[k] !== "")
+    .sort()
+    .map((k) => `${k}=${params[k]}`)
+    .join("&")
+}
+
+export function rsa2Sign(content: string, privateKey: string): string {
+  const signer = crypto.createSign("RSA-SHA256")
+  signer.update(content, "utf8")
+  return signer.sign(privateKey, "base64")
+}
+
+export function rsa2Verify(content: string, signature: string, publicKey: string): boolean {
+  try {
+    const verifier = crypto.createVerify("RSA-SHA256")
+    verifier.update(content, "utf8")
+    return verifier.verify(publicKey, signature, "base64")
+  } catch {
+    return false
+  }
+}
+
+/** 分 → 支付宝要求的「元」字符串（两位小数）。 */
+export function fenToYuan(fen: number): string {
+  if (!Number.isInteger(fen) || fen < 0) throw new Error(`金额非法: ${fen}`)
+  return (fen / 100).toFixed(2)
+}
+
+interface GatewayParams {
+  method: string
+  bizContent: Record<string, unknown>
+  /** 同步跳回地址（wap/page 支付用），不传则用配置里的默认值。 */
+  returnUrl?: string
+  notifyUrl?: string
+}
+
+/** 组装一个可直接 302 过去的网关 URL（GET 方式足够，page/wap 都支持）。 */
+export function buildGatewayUrl({ method, bizContent, returnUrl, notifyUrl }: GatewayParams): string {
+  const config = requireConfig()
+  const params: Record<string, string> = {
+    app_id: config.appId,
+    method,
+    format: "JSON",
+    charset: "utf-8",
+    sign_type: "RSA2",
+    timestamp: new Date().toISOString().replace("T", " ").slice(0, 19),
+    version: "1.0",
+    notify_url: notifyUrl ?? config.notifyUrl,
+    return_url: returnUrl ?? config.returnUrl,
+    biz_content: JSON.stringify(bizContent),
+  }
+  const sign = rsa2Sign(buildSignContent(params), config.privateKey)
+  const query = Object.entries({ ...params, sign })
+    .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`)
+    .join("&")
+  return `${config.gateway}?${query}`
+}
+
+interface PrecreateInput {
+  outTradeNo: string
+  amountFen: number
+  subject: string
+  /** 商品描述，账单上会显示；缺省用 subject。 */
+  body?: string
+  returnUrl?: string
+  /** 支付超时（分钟），默认 120 与微信侧一致。 */
+  timeoutMinutes?: number
+}
+
+function commonBiz(input: PrecreateInput) {
+  return {
+    out_trade_no: input.outTradeNo,
+    total_amount: fenToYuan(input.amountFen),
+    subject: input.subject,
+    body: input.body ?? input.subject,
+    product_code: "QUICK_WAP_WAY",
+    timeout_express: `${input.timeoutMinutes ?? 120}m`,
+  }
+}
+
+/** 手机浏览器：手机网站支付（H5 收银台）。 */
+export function createWapPayUrl(input: PrecreateInput): string {
+  const biz = { ...commonBiz(input), product_code: "QUICK_WAP_WAY" }
+  return buildGatewayUrl({ method: "alipay.trade.wap.pay", bizContent: biz, returnUrl: input.returnUrl })
+}
+
+/** 桌面浏览器：电脑网站支付。 */
+export function createPagePayUrl(input: PrecreateInput): string {
+  const biz = { ...commonBiz(input), product_code: "FAST_INSTANT_TRADE_PAY" }
+  return buildGatewayUrl({ method: "alipay.trade.page.pay", bizContent: biz, returnUrl: input.returnUrl })
+}
+
+/**
+ * 普通公钥模式下的 notify / return 验签。
+ *
+ * 支付宝回调是 form-urlencoded，`sign` 与 `sign_type` 不在签名串里；
+ * 其余字段必须**原样**参与（包括中文，不要再 decode）。
+ */
+export function verifyAlipayNotify(params: Record<string, string>): boolean {
+  const config = getAlipayConfig()
+  if (!config) return false
+  const sign = params.sign
+  if (!sign) return false
+  const content = buildSignContent(params)
+  return rsa2Verify(content, sign, config.alipayPublicKey)
+}
+
+interface ApiResponse {
+  code: string
+  msg: string
+  subCode?: string
+  subMsg?: string
+  raw: Record<string, unknown>
+}
+
+/**
+ * 同步调用网关（查询 / 分账 / 关系绑定）。
+ *
+ * 返回值只保留「成功与否 + 支付宝原始错误」，调用方不要依赖别的字段 ——
+ * 各接口的响应结构不一样，硬猜字段会在联调时踩空。
+ */
+export async function callAlipayApi(
+  method: string,
+  bizContent: Record<string, unknown>,
+): Promise<ApiResponse> {
+  const config = requireConfig()
+  const params: Record<string, string> = {
+    app_id: config.appId,
+    method,
+    format: "JSON",
+    charset: "utf-8",
+    sign_type: "RSA2",
+    timestamp: new Date().toISOString().replace("T", " ").slice(0, 19),
+    version: "1.0",
+    biz_content: JSON.stringify(bizContent),
+  }
+  const sign = rsa2Sign(buildSignContent(params), config.privateKey)
+  const body = new URLSearchParams({ ...params, sign }).toString()
+
+  const res = await fetch(config.gateway, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded;charset=utf-8" },
+    body,
+  })
+  const text = await res.text()
+
+  let payload: Record<string, unknown> = {}
+  try {
+    payload = JSON.parse(text) as Record<string, unknown>
+  } catch {
+    return { code: "PARSE_ERROR", msg: text.slice(0, 200), raw: {} }
+  }
+
+  // 响应体形如 { "alipay_trade_query_response": { code, msg, ... }, "sign": "..." }
+  const nodeKey = Object.keys(payload).find((k) => k.endsWith("_response"))
+  const node = (nodeKey ? payload[nodeKey] : {}) as Record<string, unknown>
+  return {
+    code: String(node.code ?? "UNKNOWN"),
+    msg: String(node.msg ?? ""),
+    subCode: node.sub_code ? String(node.sub_code) : undefined,
+    subMsg: node.sub_msg ? String(node.sub_msg) : undefined,
+    raw: payload,
+  }
+}
+
+export async function queryAlipayTrade(outTradeNo: string): Promise<ApiResponse> {
+  return callAlipayApi("alipay.trade.query", { out_trade_no: outTradeNo })
+}
+
+export interface RoyaltyReceiver {
+  /** 支付宝登录号（手机号/邮箱）或 userId；本项目统一用登录号。 */
+  account: string
+  /** 实名姓名，必须与支付宝账户一致。 */
+  name: string
+  amountFen: number
+  desc?: string
+}
+
+/**
+ * 分账（支付成功后把钱直接拆给合伙人）。
+ *
+ * `out_request_no` 必须是**幂等键**：同一笔交易用同一个号重复调用，支付宝
+ * 只会成功一次，这是防重复打款的第一道闸（第二道是本地 commission 状态）。
+ *
+ * ⚠️ 字段名（royalty_parameters / trans_in_type / trans_in）以官方文档为准，
+ *    首次联调时若报参数错误，先核对这里，不要改上游调用点。
+ */
+export async function settleAlipayOrder(params: {
+  outTradeNo: string
+  outRequestNo: string
+  receivers: RoyaltyReceiver[]
+}): Promise<ApiResponse> {
+  return callAlipayApi("alipay.trade.order.settle", {
+    out_request_no: params.outRequestNo,
+    trade_no: params.outTradeNo,
+    royalty_parameters: params.receivers.map((r) => ({
+      royalty_type: "transfer",
+      trans_in_type: "loginName",
+      trans_in: r.account,
+      amount: fenToYuan(r.amountFen),
+      desc: r.desc ?? "推广佣金",
+    })),
+  })
+}
+
+/**
+ * 绑定分账关系：必须在第一次分账**之前**完成，否则 settle 会报
+ * 「分账方关系不存在」。绑一次即可，之后重复调用是幂等的（返回已存在）。
+ */
+export async function bindAlipayRoyaltyRelation(params: {
+  outRequestNo: string
+  account: string
+  name: string
+  memo?: string
+}): Promise<ApiResponse> {
+  return callAlipayApi("alipay.trade.royalty.relation.bind", {
+    out_request_no: params.outRequestNo,
+    royalty_entity: {
+      type: "loginName",
+      account: params.account,
+      name: params.name,
+      memo: params.memo ?? "喵学社推广佣金",
+    },
+  })
+}
