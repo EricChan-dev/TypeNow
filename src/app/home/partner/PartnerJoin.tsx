@@ -33,7 +33,7 @@ import {
   commissionPercent,
   fmtFen,
 } from "@/lib/partner-rules"
-import { findPlan, formatYuan } from "@/lib/pricing"
+import { findPlan, formatYuan, PARTNER_SEATS } from "@/lib/pricing"
 import { BRAND } from "@/lib/brand"
 import { PartnerCheckoutButton } from "../membership/PartnerCheckoutButton"
 import { FreePartnerApply } from "./FreePartnerApply"
@@ -288,7 +288,14 @@ const faqs = [
  * alreadyPartner=true（招募页传入，服务端查 is_partner）时：隐藏三处购买 CTA，
  * 顶部给一条「你已是合伙人 → 推广中心」的回路，避免重复下单 ¥699。
  */
-export default function PartnerJoin({ alreadyPartner = false }: { alreadyPartner?: boolean }) {
+export default function PartnerJoin({
+  alreadyPartner = false,
+  seatsSold = 0,
+}: {
+  alreadyPartner?: boolean
+  /** 推广期已售席位（服务端算好传入，口径见 lib/partner-seats） */
+  seatsSold?: number
+}) {
   return (
     <div className="partner-wrap">
         {/* 已是合伙人（从「合伙人招募」进来）：不重复展示购买入口，给直达工作台的回路。
@@ -360,6 +367,14 @@ export default function PartnerJoin({ alreadyPartner = false }: { alreadyPartner
                   {priceText.replace("¥", "")}
                 </div>
                 <p className="hero-offer-sub">/ 终身权益 + 推广资格</p>
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <span className="rounded-full bg-gradient-to-br from-[var(--brand)] to-[var(--brand-strong)] px-2.5 py-1 text-[12px] font-bold tracking-wide text-white">
+                    推广期
+                  </span>
+                  <span className="text-[12.5px] font-semibold text-foreground/70">
+                    限量 {PARTNER_SEATS.total} 席 · 已售 {seatsSold} 席
+                  </span>
+                </div>
                 <ul className="hero-offer-list">
                   <li>含畅学版全部学习权益，不再续费</li>
                   <li>专属邀请链接、二维码与分享海报</li>

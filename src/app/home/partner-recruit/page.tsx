@@ -6,6 +6,8 @@ import { redirect } from "next/navigation"
 import Link from "next/link"
 import { ArrowLeft } from "lucide-react"
 import PartnerJoin from "../partner/PartnerJoin"
+import { getPartnerSeatsSold } from "@/lib/partner-seats"
+import { partnerSeatsSold } from "@/lib/pricing"
 
 // 招募页版式与推广中心同一套作用域样式（规则挂在 .home-ref-shell 下，不外溢其它页面）
 import "../partner/partner-recruit.css"
@@ -35,6 +37,8 @@ export default async function PartnerRecruitPage() {
     isPartner = !!user?.isPartner
   }
 
+  const seatsSold = isPartner ? partnerSeatsSold(0) : await getPartnerSeatsSold()
+
   return (
     <>
       {/* 返回条：本页可从侧边栏任意页面进入，给一条回首页的明确回路 */}
@@ -44,7 +48,7 @@ export default async function PartnerRecruitPage() {
           返回首页
         </Link>
       </div>
-      <PartnerJoin alreadyPartner={isPartner} />
+      <PartnerJoin alreadyPartner={isPartner} seatsSold={seatsSold} />
     </>
   )
 }

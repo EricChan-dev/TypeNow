@@ -3,7 +3,6 @@ import fs from "node:fs"
 import path from "node:path"
 import {
   PLANS,
-  PARTNER_PROMO,
   allowedAmountsForPlan,
   isAllowedChargeAmount,
   planAmount,
@@ -28,23 +27,24 @@ describe("allowedAmountsForPlan", () => {
     )
   })
 
-  it("终身档可收现价与促销价，划线原价 ¥999 不是收费点", () => {
+  it("终身档只剩现价一个收费点，划线原价 ¥999 与已下线的 ¥499 都不是", () => {
     const partner = PLANS.find((p) => p.key === "partner")!
     expect(partner.lifetime).toBe(true)
     /**
-     * 2026-11-02：加入「前 50 名 ¥499」后，终身档有两个合法收费点。
+     * 2026-11-07：取消「前 50 名 ¥499」促销，终身档回到单一收费点。
      *
-     * ⚠️ 集合里出现 499 **不等于**谁都能付 499：`create-order` 的第一道闸是
-     * 「金额必须等于服务端算出的期望值」（`expectedChargeFen`），这个集合只做兜底。
-     * 只靠这个静态集合会漏成"人人都付 499"。
+     * ⚠️ 这个集合只是**兜底**：`create-order` 的第一道闸是「金额必须等于服务端
+     * 算出的期望值」（`expectedChargeFen`）。集合仍要尽量窄 —— 每多一个数
+     * 就多一次"按错价成交"的机会。
      */
-    expect(allowedAmountsForPlan("partner")).toEqual([partner.firstAmount, PARTNER_PROMO.amountFen])
+    expect(allowedAmountsForPlan("partner")).toEqual([partner.firstAmount])
     // 1970.01 这个真实事故金额必须被拒
     expect(isAllowedChargeAmount("partner", 197001)).toBe(false)
     // 划线原价（¥999）是展示锚点，任何时候都不能成为收费价
     expect(isAllowedChargeAmount("partner", partner.listAmount!)).toBe(false)
     expect(isAllowedChargeAmount("partner", partner.firstAmount)).toBe(true)
-    expect(isAllowedChargeAmount("partner", PARTNER_PROMO.amountFen)).toBe(true)
+    // 499 已下线，不能再被当成合法收费点
+    expect(isAllowedChargeAmount("partner", 49900)).toBe(false)
   })
 
   it("未知档位返回空集合（调用方据此拒绝，而不是回落到默认价）", () => {

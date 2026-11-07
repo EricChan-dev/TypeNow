@@ -171,56 +171,55 @@ export const PLANS: readonly PlanSpec[] = [
 ]
 
 /**
- * 合伙人版「前 N 名」促销价。
+ * 合伙人版推广期席位（2026-11-07 用户决策）。
  *
- * 口径（2026-11-02 用户决策）：
- *   · 名额按**已付款**的合伙人版订单数计算 —— 未付款/已过期的订单不占名额
- *     （只有 `payment_orders.status = 'paid'` 才计入，见 api/payment/create-order）；
- *   · 允许**超卖**：两个用户同时下单时都读到"已售 49"、都能按 ¥499 成交。
- *     用户明确接受这个误差 —— 促销价本身是让利，超卖只意味着少赚，不值得为
- *     1-2 单引入分布式锁。要精确计名额得 `SELECT ... FOR UPDATE` 锁计数行。
- *   · 下单时报价、付款时已售罄：按订单金额履约（微信侧金额已定死，改不了）。
+ * 取消「前 50 名 ¥499」促销：**一律 ¥699**（划线 ¥999）。改为「推广期 +
+ * 限量 500 席」的稀缺展示：已售 = 387 打底 + 本文件上线后新增的合伙人。
  *
- * ⚠️ 这两个数字是**对外承诺**（价格页会写「前 50 名 ¥499」），且必须真实可查：
- * 名额用尽后要真的回到 ¥699，否则就是虚假促销。
+ * 为什么用 baseline 而不是直接数 `is_partner = 1`：存量合伙人早就存在，
+ * 直接数会让对外口径从 388 起跳、和「现在 387 席」对不上。只有
+ * `partner_agreed_at >= baseline` 的才算「上线后的新增」。
+ *
+ * 满 500 后按用户决策要**涨价**（具体涨幅待定），在定价改好之前这里只做
+ * 展示层收敛：剩余席位归零后不再显示「还剩 N 席」，**不拦单**。
  */
-export const PARTNER_PROMO = {
-  /** 名额数（按已付款订单计） */
-  firstN: 50,
-  /** 促销价（分） */
-  amountFen: 49900,
+export const PARTNER_SEATS = {
+  /** 推广期席位上限 */
+  total: 500,
+  /** 对外口径的基线（上线时已售） */
+  base: 387,
+  /** 只有这个时间之后开通的合伙人才计入增量 */
+  baseline: "2026-11-07T00:00:00+08:00",
 } as const
 
-/** 还剩多少名额（已售罄返回 0）。 */
-export function partnerPromoRemaining(paidPartnerOrderCount: number): number {
-  const sold = Number.isFinite(paidPartnerOrderCount)
-    ? Math.max(0, Math.floor(paidPartnerOrderCount))
-    : 0
-  return Math.max(0, PARTNER_PROMO.firstN - sold)
+/** 已售席位 = 基线 + 上线后新增（封顶 total）。 */
+export function partnerSeatsSold(newPartners: number): number {
+  const n = Number.isFinite(newPartners) ? Math.max(0, Math.floor(newPartners)) : 0
+  return Math.min(PARTNER_SEATS.total, PARTNER_SEATS.base + n)
 }
 
-/** 当前能否享受促销价。名额用尽即 false，此后一律回到现价。 */
-export function partnerPromoApplies(paidPartnerOrderCount: number): boolean {
-  return partnerPromoRemaining(paidPartnerOrderCount) > 0
+/** 剩余席位（售罄返回 0）。 */
+export function partnerSeatsRemaining(newPartners: number): number {
+  return Math.max(0, PARTNER_SEATS.total - partnerSeatsSold(newPartners))
 }
 
 /**
  * 服务端**唯一**的期望金额。
  *
  * 为什么必须单独抽出来：`create-order` 原来只有「金额必须落在该档位的合法
- * 价格集合里」这一道**静态**闸。促销价是随已售数量变化的**动态**价 ——
- * 静态集合一旦包含 ¥499，就对所有人永久生效（谁都能付 499）。
+ * 价格集合里」这一道**静态**闸。静态集合只能证明「这是个曾经合法的价格」，
+ * 证明不了「这一单该收多少」——价格表里只要同时存在首购价、划线价、历史促销价，
+ * 它就会放行任何一个。
  *
  * 所以下单路由比对的是本函数算出的单一期望值，`allowedAmountsForPlan`
  * 退居兜底（防这个函数自己算错）。
  */
 export function expectedChargeFen(
   key: string,
-  opts: { isFirstPurchase: boolean; promoApplies?: boolean },
+  opts: { isFirstPurchase: boolean },
 ): number | null {
   const plan = findPlan(key)
   if (!plan) return null
-  if (plan.lifetime) return opts.promoApplies ? PARTNER_PROMO.amountFen : plan.firstAmount
   return planAmount(key, opts.isFirstPurchase)
 }
 
@@ -347,8 +346,8 @@ export function planAmount(key: string, isFirstPurchase: boolean): number | null
 export function allowedAmountsForPlan(key: string): number[] {
   const plan = findPlan(key)
   if (!plan) return []
-  // 终身档：现价与促销价都可能收到（listAmount 只是划线锚点，不参与收费）。
-  if (plan.lifetime) return [plan.firstAmount, PARTNER_PROMO.amountFen]
+  // 终身档：只有现价一个收费点（listAmount 只是划线锚点，不参与收费）。
+  if (plan.lifetime) return [plan.firstAmount]
   // 订阅档：首购价与标准价都可能收到（老用户续费走 standardAmount）。
   return [...new Set([plan.firstAmount, plan.standardAmount])].filter((n) => n > 0)
 }

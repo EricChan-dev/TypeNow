@@ -2,10 +2,8 @@ import { redirect } from "next/navigation"
 import { BookOpen, Gem, ShieldCheck, Zap } from "lucide-react"
 import { getUser } from "@/app/actions/auth"
 import { getActiveSubscription, getUpgradeBasis } from "@/lib/subscription"
-import { PARTNER_PROMO, findPlan, memberTierLabel, type MemberTier } from "@/lib/pricing"
-import { db } from "@/lib/db"
-import { paymentOrders } from "@/lib/db/schema"
-import { and, count, eq } from "drizzle-orm"
+import { findPlan, memberTierLabel, partnerSeatsSold, type MemberTier } from "@/lib/pricing"
+import { getPartnerSeatsSold } from "@/lib/partner-seats"
 import { UPGRADE_CREDIT_ENABLED, quotePurchase } from "@/lib/membership-upgrade"
 import { COMPARISON_NOTE, COMPARISON_ROWS, NOT_APPLICABLE } from "@/lib/membership-benefits"
 import { MembershipHistory } from "./MembershipHistory"
@@ -104,24 +102,8 @@ export default async function MembershipPage() {
           .creditFen
       : 0
 
- /**
-   * 已售出的合伙人版名额（「前 50 名 ¥499」用的计数）。
-   *
-   * 口径必须与 `create-order` **完全一致**：只数已付款订单（`status='paid'`），
-   * 未付款的 pending 单不占名额。两边口径一旦漂移，就会出现「卡片说还剩 3 名、
-   * 下单却按 ¥699 收」这种最伤人的不一致。
-   *
-   * 已经是合伙人的用户看不到这个促销位，不必再多查一次。
-   */
-  let partnerPromoSold = 0
-  // `PARTNER_PROMO.firstN === 0` 表示促销下线（名额已用尽/活动结束），不再查库。
-  if (db && !isPartner && PARTNER_PROMO.firstN > 0) {
-    const [sold] = await db
-      .select({ n: count() })
-      .from(paymentOrders)
-      .where(and(eq(paymentOrders.plan, "partner"), eq(paymentOrders.status, "paid")))
-    partnerPromoSold = Number(sold?.n ?? 0)
-  }
+ /** 推广期已售席位：口径与招募页共用 `getPartnerSeatsSold()`。 */
+  const partnerSeats = isPartner ? partnerSeatsSold(0) : await getPartnerSeatsSold()
  // 「价格」行在 `COMPARISON_ROWS` 里按价格页的历史顺序排在最后；这里把它调到
   // 对比表的**第一行**渲染。只调整顺序，不另写一份数字 —— 曾经额外补过一行价格，
   // 结果是同一个表格里出现两遍价格。
@@ -170,7 +152,7 @@ export default async function MembershipPage() {
             isPartner={isPartner}
             trialAvailable={trialAvailable}
             partnerCreditFen={partnerCreditFen}
-            partnerPromoSold={partnerPromoSold}
+            partnerSeatsSold={partnerSeats}
           />
 
           {/* ── 感谢语 ──────────────────────────────────────────────────────── */}

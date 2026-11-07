@@ -18,8 +18,8 @@ import { PartnerCheckoutButton } from "./PartnerCheckoutButton"
 import {
   findPlan,
   planPeriodSuffix,
-  PARTNER_PROMO,
-  partnerPromoRemaining,
+  PARTNER_SEATS,
+  partnerSeatsRemaining,
   PLANS,
   formatYuan,
   isOnPaidSubscription,
@@ -137,19 +137,19 @@ export function MembershipPlans({
   isPartner,
   trialAvailable,
   partnerCreditFen = 0,
-  partnerPromoSold = 0,
+  partnerSeatsSold = 0,
 }: {
   memberTier: string
   isPartner: boolean
   /** 还能领体验会员（非会员 + 从未领过）→ 免费版卡里多一条「先免费试 3 天」 */
   trialAvailable: boolean
   /**
-   * 已售出的合伙人版名额（已付款订单数），由服务端查出后传入。
+   * 推广期已售席位，服务端算好后传入（387 打底 + 上线后新增合伙人）。
    *
-   * 页面只负责**显示**「前 50 名还剩 N 名」；真正判定能不能按 ¥499 成交的是
-   * `create-order` 里重新查的那一次 count —— 前端数字被篡改也只影响文案。
+   * 只做展示 —— 成交价恒为 ¥699，与席位多少无关；满 500 后仅隐藏「还剩」，
+   * 不拦单（涨价方案待定，见 lib/pricing 的 PARTNER_SEATS）。
    */
-  partnerPromoSold?: number
+  partnerSeatsSold?: number
   /**
    * 升级到合伙人版时能抵扣的金额（分），由服务端算好传进来。
    *
@@ -351,7 +351,7 @@ export function MembershipPlans({
               // 划线价取 listAmount（¥999）。standardAmount 现在是「真实收费价」，
               // 与 firstAmount 同值 —— 拿它当划线价会渲染成「原价 ￥699、现价 ￥699」。
               const standard = yuanParts(partner.listAmount ?? partner.standardAmount)
-              const promoRemaining = partnerPromoRemaining(partnerPromoSold)
+              const seatsRemaining = partnerSeatsRemaining(partnerSeatsSold)
               return (
                 <>
                   <div className="pro-price-savings">
@@ -363,15 +363,16 @@ export function MembershipPlans({
                     <span className="pro-duration-label">/终身</span>
                   </div>
                   {/*
-                    前 N 名特惠。名额用尽后**必须真的消失**，否则就是虚假促销
-                    （名额口径与判定见 lib/pricing 的 PARTNER_PROMO）。
-                    这里只做展示，实际成交价由 create-order 重新算。
+                    推广期 + 限量席位（2026-11-07 取代「前 50 名 ¥499」）。
+                    数字随真实新增合伙人增长，满 500 后只隐藏「还剩」，
+                    价格不变（涨价方案待定，见 lib/pricing 的 PARTNER_SEATS）。
                   */}
-                  {promoRemaining > 0 && (
-                    <div className="pro-price-savings">
-                      <span>
-                        前 {PARTNER_PROMO.firstN} 名 {formatYuan(PARTNER_PROMO.amountFen)}（还剩{" "}
-                        {promoRemaining} 名）
+                  {!isPartner && (
+                    <div className="partner-promo-badge">
+                      <span className="partner-promo-tag">推广期</span>
+                      <span className="partner-promo-seats">
+                        限量 {PARTNER_SEATS.total} 席 · 已售 {partnerSeatsSold} 席
+                        {seatsRemaining > 0 && <em>（还剩 {seatsRemaining} 席）</em>}
                       </span>
                     </div>
                   )}

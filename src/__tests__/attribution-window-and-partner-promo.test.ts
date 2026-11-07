@@ -11,11 +11,11 @@ import {
   isWithinAttributionWindow,
 } from "@/lib/partner-rules"
 import {
-  PARTNER_PROMO,
+  PARTNER_SEATS,
   allowedAmountsForPlan,
   expectedChargeFen,
-  partnerPromoApplies,
-  partnerPromoRemaining,
+  partnerSeatsRemaining,
+  partnerSeatsSold,
 } from "@/lib/pricing"
 
 /**
@@ -107,40 +107,22 @@ describe("归因窗口（90 天）", () => {
   })
 })
 
-describe("合伙人版「前 50 名 ¥499」促销定价", () => {
-  it("名额与价格常量", () => {
-    expect(PARTNER_PROMO.firstN).toBe(50)
-    expect(PARTNER_PROMO.amountFen).toBe(49900)
-  })
-
-  it("已售 0 / 49 名仍可享促销，50 名起恢复原价", () => {
-    expect(partnerPromoApplies(0)).toBe(true)
-    expect(partnerPromoApplies(49)).toBe(true)
-    expect(partnerPromoApplies(50)).toBe(false)
-    // 超卖容忍：即使已有 51 单（并发导致），也不再给促销价
-    expect(partnerPromoApplies(51)).toBe(false)
-  })
-
-  it("剩余名额不会算成负数", () => {
-    expect(partnerPromoRemaining(0)).toBe(50)
-    expect(partnerPromoRemaining(49)).toBe(1)
-    expect(partnerPromoRemaining(50)).toBe(0)
-    expect(partnerPromoRemaining(999)).toBe(0)
-    expect(partnerPromoRemaining(Number.NaN)).toBe(50)
-  })
-
-  it("expectedChargeFen 是唯一期望金额：促销命中 ¥499，否则 ¥699", () => {
-    expect(expectedChargeFen("partner", { isFirstPurchase: true, promoApplies: true })).toBe(49900)
-    expect(expectedChargeFen("partner", { isFirstPurchase: false, promoApplies: true })).toBe(49900)
-    expect(expectedChargeFen("partner", { isFirstPurchase: true, promoApplies: false })).toBe(69900)
-    // 促销参数缺失时按原价，绝不默认给折扣
+describe("合伙人版定价与推广期席位（2026-11-07 取消 ¥499 促销）", () => {
+  it("合伙人版只有一个收费点：¥699", () => {
     expect(expectedChargeFen("partner", { isFirstPurchase: true })).toBe(69900)
+    expect(expectedChargeFen("partner", { isFirstPurchase: false })).toBe(69900)
+    expect(allowedAmountsForPlan("partner")).toEqual([69900])
   })
 
-  it("订阅三档不受促销影响（首购续费同价）", () => {
-    expect(expectedChargeFen("monthly", { isFirstPurchase: true, promoApplies: true })).toBe(2900)
-    expect(expectedChargeFen("quarterly", { isFirstPurchase: false, promoApplies: true })).toBe(7900)
-    expect(expectedChargeFen("yearly", { isFirstPurchase: true, promoApplies: true })).toBe(19900)
+  it("¥499 已下线：既不在期望金额里，也不在白名单里", () => {
+    expect(expectedChargeFen("partner", { isFirstPurchase: true })).not.toBe(49900)
+    expect(allowedAmountsForPlan("partner")).not.toContain(49900)
+  })
+
+  it("订阅三档不受影响（首购续费同价）", () => {
+    expect(expectedChargeFen("monthly", { isFirstPurchase: true })).toBe(2900)
+    expect(expectedChargeFen("quarterly", { isFirstPurchase: false })).toBe(7900)
+    expect(expectedChargeFen("yearly", { isFirstPurchase: true })).toBe(19900)
   })
 
   it("未知档位返回 null（调用方据此拒绝，不回落默认价）", () => {
@@ -149,23 +131,38 @@ describe("合伙人版「前 50 名 ¥499」促销定价", () => {
 
   it("期望值永远落在白名单内（自洽性：兜底闸不能把正常订单拦掉）", () => {
     for (const plan of ["monthly", "quarterly", "yearly", "partner"]) {
-      for (const promo of [true, false]) {
-        for (const first of [true, false]) {
-          const amount = expectedChargeFen(plan, { isFirstPurchase: first, promoApplies: promo })
-          expect(amount).not.toBeNull()
-          expect(allowedAmountsForPlan(plan)).toContain(amount)
-        }
+      for (const first of [true, false]) {
+        const amount = expectedChargeFen(plan, { isFirstPurchase: first })
+        expect(amount).not.toBeNull()
+        expect(allowedAmountsForPlan(plan)).toContain(amount)
       }
     }
   })
 
   it("划线原价（¥999 / ¥39 / ¥99 / ¥299）永远不是收费点", () => {
     for (const plan of ["monthly", "quarterly", "yearly", "partner"]) {
-      for (const promo of [true, false]) {
-        const amount = expectedChargeFen(plan, { isFirstPurchase: true, promoApplies: promo })!
-        expect([3900, 9900, 29900, 99900]).not.toContain(amount)
-      }
+      const amount = expectedChargeFen(plan, { isFirstPurchase: true })!
+      expect([3900, 9900, 29900, 99900]).not.toContain(amount)
     }
+  })
+
+  it("席位：387 打底，每新增一名 +1，封顶 500", () => {
+    expect(PARTNER_SEATS.base).toBe(387)
+    expect(PARTNER_SEATS.total).toBe(500)
+    expect(partnerSeatsSold(0)).toBe(387)
+    expect(partnerSeatsSold(1)).toBe(388)
+    expect(partnerSeatsSold(113)).toBe(500)
+    // 超卖/脏数据不得算出 501 席
+    expect(partnerSeatsSold(999)).toBe(500)
+    expect(partnerSeatsSold(Number.NaN)).toBe(387)
+    expect(partnerSeatsSold(-5)).toBe(387)
+  })
+
+  it("剩余席位归零后不再为负（满 500 前只影响展示，不拦单）", () => {
+    expect(partnerSeatsRemaining(0)).toBe(113)
+    expect(partnerSeatsRemaining(112)).toBe(1)
+    expect(partnerSeatsRemaining(113)).toBe(0)
+    expect(partnerSeatsRemaining(999)).toBe(0)
   })
 })
 
