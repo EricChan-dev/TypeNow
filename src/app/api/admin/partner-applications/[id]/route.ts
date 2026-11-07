@@ -104,7 +104,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   }
 
   // ── 通过 ────────────────────────────────────────────────────────────────
-  const nextTier: PartnerTier = target.isPartner ? (target.partnerTier ?? tier) : tier
+  // 以**这次选的等级**为准，即使对方已经有资格：弹窗上的选择是运营的显式意图，
+  // 静默保留旧等级会让「批成高级」看起来没生效（界面已提示"只会更新等级"）。
+  const nextTier: PartnerTier = tier
 
   await db
     .update(users)
