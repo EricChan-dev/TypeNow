@@ -10,6 +10,11 @@
  *   · 标题 18px/700、提示句 13px，两层信息（原来只有一行小字）；
  *   · 进度条 340×6、流动渐变 + 外发光，宽度按 0.24s 缓动追。
  *
+ * 2026-11-07（用户：条往下放、更宽更高，并随机给一句中文提示）：
+ *   · 顺序改为 徽标 → 标题 → 提示句 → 进度条，条落到最下方；
+ *   · 条 560×12（窄屏 82vw×10），原来是 340×6，在大屏上细得像分割线；
+ *   · 原来轮播的「正在铺开台词…」换成随机学习技巧，见 lib/practice-loading-quotes。
+ *
  * 颜色不写死主题相关的值：两页的底色可能是深是浅，光环/进度条都用品牌色
  * （蓝 → 紫 → 青），在黑白底上都立得住；logo 永远垫一块白底板 —— 猫的描边是
  * 深蓝，直接压在深色页面上会糊成一块。
@@ -20,7 +25,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 22px;
+  gap: 24px;
   /* 两页都是整屏空白的场景：给足高度，让这组东西落在视觉中心 */
   min-height: 72vh;
   padding: 48px 24px;
@@ -131,20 +136,29 @@
   letter-spacing: 0.04em;
 }
 
-.pl-loading-tip {
-  font-size: 13px;
-  letter-spacing: 0.3px;
-  opacity: 0.62;
-  min-height: 18px;
+.pl-loading-quote {
+  /* 句子是这一屏的「读物」，给到 15px / 1.75；最宽 30em，两行内必收 */
+  max-width: 30em;
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.75;
+  letter-spacing: 0.2px;
+  text-align: center;
+  text-wrap: balance;
+  opacity: 0.72;
+  /* 抽句前后都占两行高度，进度条不会因为文案长短上下跳 */
+  min-height: 3.5em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 /* ─── 进度条 ───────────────────────────────────────────────────────────── */
 
 .pl-loading-bar {
   position: relative;
-  width: 340px;
-  max-width: 72vw;
-  height: 6px;
+  width: min(560px, 88vw);
+  height: 12px;
   border-radius: 999px;
   background: rgba(148, 163, 184, 0.26);
   overflow: hidden;
@@ -158,8 +172,12 @@
   border-radius: 999px;
   background: linear-gradient(90deg, #60a5fa, #a855f7 55%, #22d3ee);
   background-size: 180% 100%;
-  box-shadow: 0 0 14px rgba(96, 165, 250, 0.55);
+  box-shadow:
+    0 0 18px rgba(96, 165, 250, 0.45),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.18);
   transition: width 0.24s ease-out;
+  /* 条变粗后原来的 14px 光晕会糊成一片，改成更贴边的辉光 */
+  background-clip: padding-box;
   animation: pl-loading-flow 2.2s linear infinite;
 }
 
@@ -203,7 +221,14 @@
     font-size: 16px;
   }
 
+  .pl-loading-quote {
+    font-size: 13.5px;
+    line-height: 1.7;
+    max-width: 22em;
+  }
+
   .pl-loading-bar {
-    width: 260px;
+    width: 82vw;
+    height: 10px;
   }
 }
