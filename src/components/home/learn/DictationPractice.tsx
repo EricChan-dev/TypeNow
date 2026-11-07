@@ -90,7 +90,7 @@ import {
 } from "@/components/home/learn/practice-feedback-context"
 import { ModeSwitcher } from "./ModeSwitcher"
 import { FingeringPractice } from "./FingeringPractice"
-// 练习页键盘（2026-11 起）：默认是「分区·海军蓝」，用户可在「设置 → 键盘风格」
+// 练习页键盘（2026-11-07 起）：默认是「分区·奶油」，用户可在「设置 → 键盘风格」
 // 里换皮肤。它原本是 `.fg-*` 那块键盘的副本 —— 用户先要求「复制一套做新风格」，
 // 后来决定直接换掉默认外观，所以这里渲染的是副本；原来那个 `FingeringGuide`
 // 组件与 `fingering-practice.css` 原样留在仓库里（指法练习模式仍在用同一套样式），

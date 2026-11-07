@@ -12,15 +12,20 @@ import {
  * 键盘皮肤偏好。
  *
  * 这组用例守两条产品约束：
- *   1. **默认是「分区·海军蓝」**（2026-11 用户改口，此前是磨砂玻璃）。改默认值
- *      等于让所有没选过皮肤的用户下次进练习页看到另一块键盘，所以必须被测试锁住。
+ *   1. **默认是「分区·奶油」**（2026-11-07 用户改口，此前是海军蓝、再此前磨砂玻璃）。
+ *      改默认值等于让所有没选过皮肤的用户下次进练习页看到另一块键盘，所以必须被测试锁住。
  *   2. **下架的皮肤不许漏到 CSS**。第一版的 `classic / neon / keycap / paper /
  *      line` 已经从清单里删掉，但老用户的 localStorage 里还留着这些值 ——
  *      直接交给 `data-skin` 会匹配不到任何规则，用户看到的是一块裸键盘。
  */
 describe("键盘皮肤默认值", () => {
-  it("默认是 zones（分区·海军蓝）", () => {
-    expect(DEFAULT_PKB_SKIN).toBe("zones")
+  it("默认是 zones-soft（分区·奶油）", () => {
+    expect(DEFAULT_PKB_SKIN).toBe("zones-soft")
+  })
+
+  it("默认皮肤必须是浅色系（tone=light），否则白天看不清", () => {
+    const meta = pkbSkinMeta(DEFAULT_PKB_SKIN)
+    expect(meta?.tone).toBe("light")
   })
 
   it("默认皮肤排在选项第一位", () => {
@@ -45,9 +50,9 @@ describe("键盘皮肤默认值", () => {
 
   it("清单顺序固定（默认在最前，其后是分区色、键膜，最后两套造型款）", () => {
     expect(PKB_SKIN_LIST.map((s) => s.id)).toEqual([
+      "zones-soft",
       "zones",
       "frost",
-      "zones-soft",
       "zones-glow",
       "keymap",
       "keymap-cream",

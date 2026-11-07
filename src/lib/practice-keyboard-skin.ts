@@ -49,7 +49,7 @@ export interface PracticeKeyboardSkinMeta {
 /**
  * 顺序 = 设置里下拉的顺序。
  *
- * `zones` 排第一：它是默认值（2026-11 改），按手指分区上色，最接近指法示意图。
+ * `zones-soft` 排第一：它是默认值（2026-11-07 用户再改口，取「分区·奶油」）。
  * 其后是两条同源的产品线：
  *   · `frost`   —— 「最不打扰」的磨砂玻璃，长时间练习的备选；
  *   · `zones*`  —— 剩下的分区画法（奶油 / 霓虹）；
@@ -63,6 +63,12 @@ export interface PracticeKeyboardSkinMeta {
  */
 export const PKB_SKIN_LIST: readonly PracticeKeyboardSkinMeta[] = [
   {
+    id: "zones-soft",
+    label: "分区·奶油",
+    hint: "同一套分区配色换成粉彩，浅底深字；白天和浅色主题里不刺眼",
+    tone: "light",
+  },
+  {
     id: "zones",
     label: "分区·海军蓝",
     hint: "按手指覆盖区上色：同一根手指管的键一个颜色，功能键统一浅灰；最接近指法示意图",
@@ -73,12 +79,6 @@ export const PKB_SKIN_LIST: readonly PracticeKeyboardSkinMeta[] = [
     label: "磨砂玻璃",
     hint: "半透明毛玻璃底 + 内高光键帽，高亮键带品牌蓝光晕；跟随深/浅主题",
     tone: "auto",
-  },
-  {
-    id: "zones-soft",
-    label: "分区·奶油",
-    hint: "同一套分区配色换成粉彩，浅底深字；白天和浅色主题里不刺眼",
-    tone: "light",
   },
   {
     id: "zones-glow",
@@ -123,12 +123,14 @@ const SKIN_IDS: ReadonlySet<string> = new Set(PKB_SKIN_LIST.map((s) => s.id))
 /**
  * 默认风格 —— 用户没选过时看到的那一套。
  *
- * 2026-11 用户改口：默认从「磨砂玻璃」换成「分区·海军蓝」（按手指分区上色，
- * 最接近指法示意图）。上一轮把磨砂玻璃定为默认是"最不打扰"，这一轮的理由是
- * **照着颜色就能找到手** —— 练习页的主力用户是还在学指法的人，分区色是功能，
- * 不是装饰。`frost` 没下架，老用户选过就还是它。
+ * 沿革：磨砂玻璃 → 分区·海军蓝（2026-11）→ **分区·奶油**（2026-11-07 用户改口）。
+ *
+ * 这次的理由是练习页默认主题是深色、但白天的用户仍然占多数：海军蓝在强光下的
+ * 深底深字对比度偏低，奶油版是同一套 `data-finger` 分区逻辑，只换配色（浅底深字），
+ * 既能照着颜色找手，又不至于在白天显得压抑。分区色是功能，不是装饰 —— 所以
+ * 换的是配色，不是画法。
  */
-export const DEFAULT_PKB_SKIN: PracticeKeyboardSkin = "zones"
+export const DEFAULT_PKB_SKIN: PracticeKeyboardSkin = "zones-soft"
 
 /** localStorage 键名。与站内其它练习偏好同一命名风格（`typenow.practice.*`）。 */
 export const PKB_SKIN_STORAGE_KEY = "typenow.practice.keyboardSkin"
@@ -136,7 +138,7 @@ export const PKB_SKIN_STORAGE_KEY = "typenow.practice.keyboardSkin"
 /**
  * 已下架的皮肤 id → 迁移目标。
  *
- * 两轮下架，全部落到默认皮肤（现在是 `zones`；跟着 `DEFAULT_PKB_SKIN` 走，
+ * 两轮下架，全部落到默认皮肤（现在是 `zones-soft`；跟着 `DEFAULT_PKB_SKIN` 走，
  * 换默认值时这里不会漏）：
  *   · 第一轮：`classic`（原键盘哨兵）、`neon / keycap / paper / line`；
  *   · 第二轮：`rainbow / jelly / holo / macaron / sakura`。

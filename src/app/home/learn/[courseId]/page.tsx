@@ -17,7 +17,7 @@ import "../mode-switcher.css"
 import "../fingering-practice.css"
 // 新版（多风格）键盘的样式：`.pk-*` 一族，与上面的 `.fg-*` 零共享。
 //
-// 多风格键盘默认就渲染（默认皮肤「分区·海军蓝」，见 lib/practice-keyboard-skin），
+// 多风格键盘默认就渲染（默认皮肤「分区·奶油」，见 lib/practice-keyboard-skin），
 // CSS 也是按路由整体下发的静态资源，所以这里无条件引入（gzip 后约 2KB）。
 // 不引的后果是「皮肤对不上、渲染成一块没有样式的裸键盘」—— 那种故障只在切换
 // 风格之后才出现，很难在开发时被撞见。
