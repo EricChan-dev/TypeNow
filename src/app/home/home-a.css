@@ -472,6 +472,84 @@
   filter: brightness(1.05);
 }
 
+/* ── 顶栏「联系我们」：hover 弹出客服二维码 ────────────────────────────────
+   hover 浮层用纯 CSS 驱动（:hover / :focus-within），不进 React state：
+   浮层只做展示，没必要为它重渲染；键盘 Tab 到按钮时也能打开。
+   触屏没有 hover，浮层在 @media (hover: none) 里直接隐藏，点击走大图弹窗。 */
+.ha-contact {
+  position: relative;
+}
+
+.ha-contact-pop {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  z-index: 60;
+  width: 196px;
+  padding: 10px;
+  border-radius: 14px;
+  background: var(--cr-panel);
+  border: var(--cr-border);
+  box-shadow: 0 20px 44px -20px rgba(15, 23, 42, 0.45);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-6px);
+  pointer-events: none;
+  transition: opacity 0.16s ease, transform 0.16s ease, visibility 0.16s;
+}
+
+/* 弹窗打开时把浮层收掉：浮层 z-index 比弹窗高，会浮在遮罩上面 */
+.ha-contact[data-open="true"] .ha-contact-pop {
+  display: none;
+}
+
+.ha-contact:hover .ha-contact-pop,
+.ha-contact:focus-within .ha-contact-pop {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  pointer-events: auto;
+}
+
+.ha-contact-pop-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--cr-ink);
+  text-align: center;
+  cursor: zoom-in;
+}
+
+.ha-contact-pop-inner b {
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.ha-contact-pop-inner span {
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--cr-ink-3);
+}
+
+.ha-contact-pop-inner em {
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 700;
+  color: var(--cr-accent);
+}
+
+@media (hover: none) {
+  .ha-contact-pop {
+    display: none;
+  }
+}
+
+
 @container hac (max-width: 560px) {
   /* 手机顶栏重排：原来「问候 / 邀请码 / 金币」各占一行，中间留下两片空白。
      改成两行 —— 第一行头像+问候，第二行金币/天数靠左、邀请码靠右。 */
@@ -543,6 +621,11 @@
   .ha-ico-btn {
     height: 32px;
     padding: 0 8px;
+  }
+  /* 窄屏顶栏已经排了头像/三枚资产 chip/邀请码，再放「联系我们」四个字会挤断，
+     只留图标（aria-label 与 title 都还在） */
+  .ha-contact-label {
+    display: none;
   }
   /* 窄屏：CTA 换行后拉满整行，不在按钮右边留半行空白 */
   .ha-hero-cta {

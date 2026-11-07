@@ -196,26 +196,38 @@ describe("开关挂在头像上方", () => {
  * 回归：会员页「免费版」卡在深色下必须被覆盖。
  *
  * 用户反馈过「深色模式下会员页的免费版没有适配」。根因不在 CSS 写法，而在
- * 生成器：它只从渐变里提取 `#hex` 停止点，而这张卡写的是
+ * 生成器：它只从渐变里提取 `#hex` 停止点，而这张卡当时写的是
  * `linear-gradient(180deg, rgba(255,255,255,.98), rgba(248,250,252,.98))`
  * —— 一个 hex 都没有，于是整条规则被跳过，卡底在深色下仍是白色渐层。
  * 同一处 CTA 的 `rgba(255,255,255,.7)` 也被漏掉。
+ *
+ * 2026-11 会员页重画后结构变了：卡从 `.version .basic` 变成
+ * `.membership-plan-grid > .free-plan-card`，CTA 改走 `--mu-*` 令牌（深色段
+ * 里整体改写，不再需要生成器补丁）。断言跟着现在的结构走，但守的还是同一件事：
+ * 深色下这张卡不能留白底。
  */
 describe("会员页免费版卡：深色必须有覆盖", () => {
   const css = read("src/app/home/site-theme-dark.css")
+  const light = read("src/app/home/membership/membership-upgrade.css")
 
   it("卡底：渐变被识别，换成次级面（不能留白）", () => {
-    expect(css).toContain('html[data-site-theme="dark"] .home-ref-shell .version .basic {')
-    const block = css.slice(css.indexOf(".home-ref-shell .version .basic {"))
+    expect(css).toContain(
+      'html[data-site-theme="dark"] .membership-plan-grid > .free-plan-card {'
+    )
+    const block = css.slice(css.indexOf(".membership-plan-grid > .free-plan-card {"))
     expect(block.slice(0, 120)).toContain("var(--st-surface-2)")
   })
 
-  it("卡里的 CTA 按钮：rgba 背景也要换（否则是深底上的白按钮）", () => {
-    const idx = css.indexOf('html[data-site-theme="dark"] .home-ref-shell .version .basic .plan-cta {')
-    expect(idx).toBeGreaterThan(-1)
-    const block = css.slice(idx, idx + 200)
-    expect(block).toContain("background:")
-    expect(block).toContain("var(--st-surface-2)")
+  it("卡里的 CTA 走主题令牌：深色下 --mu-card 被改写，不会变成深底白按钮", () => {
+    const ctaStart = light.indexOf(".plan-cta {")
+    expect(ctaStart).toBeGreaterThan(-1)
+    const cta = light.slice(ctaStart, ctaStart + 460)
+    expect(cta).toContain("var(--mu-card)")
+    expect(cta).toContain("var(--mu-ink-2)")
+
+    const darkStart = light.indexOf('html[data-site-theme="dark"] .membership-upgrade-page {')
+    expect(darkStart).toBeGreaterThan(-1)
+    expect(light.slice(darkStart, darkStart + 420)).toContain("--mu-card: #181e26")
   })
 
   it("生成器能解析 rgba() 停止点（修掉这一类漏色，而不只是这一张卡）", () => {

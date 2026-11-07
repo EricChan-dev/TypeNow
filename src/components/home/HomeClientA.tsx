@@ -35,6 +35,7 @@ import { FeedbackModal } from "@/components/home/FeedbackModal"
 import { AddToDesktopModal } from "@/components/home/AddToDesktopModal"
 import { MembershipInfoModal } from "@/components/home/MembershipInfoModal"
 import { UserMenu } from "@/components/home/UserMenu"
+import { ContactEntry } from "@/components/home/ContactEntry"
 import { PracticeTrendChart } from "@/components/home/PracticeTrendChart"
 import { InviteCenterModal } from "@/components/home/InviteCenterModal"
 import { CoinRulesModal } from "@/components/home/CoinRulesModal"
@@ -431,6 +432,7 @@ export function HomeClientA() {
               )}
             </div>
             <div className="ha-topbar-actions">
+              <ContactEntry />
               <button
                 type="button"
                 className="ha-ico-btn ha-ico-btn--invite"

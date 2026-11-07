@@ -2,13 +2,15 @@
 
 import { useEffect, useState } from "react"
 import Image from "next/image"
-import { X, MessageCircle } from "lucide-react"
+import { X, MessageCircle, Download } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { BRAND } from "@/lib/brand"
 
 interface Props {
   open: boolean
   onClose: () => void
+  /** 从哪个通道打开：页脚的「公众号」码点进来时直接落在公众号页签。 */
+  initialChannel?: ContactChannel
 }
 
 /**
@@ -32,10 +34,10 @@ interface Props {
  * 公众号仍然保留：账号注销、金币/会员异常这些事一直是从公众号留言处理的，
  * 不能因为上了客服就把老通道删掉。
  */
-type Channel = "kf" | "oa"
+export type ContactChannel = "kf" | "oa"
 
 const CHANNELS: Record<
-  Channel,
+  ContactChannel,
   { src: string; alt: string; title: string; desc: string }
 > = {
   kf: {
@@ -52,7 +54,7 @@ const CHANNELS: Record<
   },
 }
 
-const TABS: { value: Channel; label: string }[] = [
+const TABS: { value: ContactChannel; label: string }[] = [
   { value: "kf", label: "微信客服" },
   { value: "oa", label: "公众号" },
 ]
@@ -63,13 +65,19 @@ const TABS: { value: Channel; label: string }[] = [
  * `react-hooks/set-state-in-effect` 判错（在 effect 里同步 setState 会多渲染一轮），
  * 而 remount 天然把 state 复位，既省一次渲染也不用再写复位逻辑。
  */
-export function ContactModal({ open, onClose }: Props) {
+export function ContactModal({ open, onClose, initialChannel }: Props) {
   if (!open) return null
-  return <ContactDialog onClose={onClose} />
+  return <ContactDialog onClose={onClose} initialChannel={initialChannel} />
 }
 
-function ContactDialog({ onClose }: { onClose: () => void }) {
-  const [channel, setChannel] = useState<Channel>("kf")
+function ContactDialog({
+  onClose,
+  initialChannel,
+}: {
+  onClose: () => void
+  initialChannel?: ContactChannel
+}) {
+  const [channel, setChannel] = useState<ContactChannel>(initialChannel ?? "kf")
 
   // Esc 关闭。站内其它弹窗（CoinRulesModal 等）只支持点关闭按钮，
   // 这个弹窗会从登录页这个高频路径打开，顺手补上键盘退出。
@@ -174,6 +182,24 @@ function ContactDialog({ onClose }: { onClose: () => void }) {
           <p className="text-[12px] text-muted-foreground text-center leading-relaxed">
             {active.desc}
           </p>
+
+          {/* 手机上长按图片就能「识别二维码 / 保存图片」，所以这里必须是真实 <img>
+              （上面的 <Image unoptimized> 就是），不能换成背景图。
+              保存按钮给桌面端和没有长按菜单的安卓浏览器兜底；同源图片，
+              download 属性在 iOS Safari 13+ 也生效。 */}
+          <div className="mt-1 flex flex-col items-center gap-1.5">
+            <a
+              href={active.src}
+              download={active.src.split("/").pop()}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-[12px] font-medium text-foreground/75 transition-colors hover:border-[var(--brand)] hover:text-[var(--brand)]"
+            >
+              <Download className="h-3.5 w-3.5" aria-hidden />
+              保存图片
+            </a>
+            <span className="text-[11px] text-muted-foreground">
+              手机上也可以长按二维码识别
+            </span>
+          </div>
         </div>
       </div>
     </div>
