@@ -1,9 +1,11 @@
 /*
  * 口语对练入口。
  *
- * 只做一件事：让「今天和谁聊什么」在 3 秒内看清楚。
- * 视觉只用站内令牌（--brand / --border / --muted-foreground），不引入第二套色板；
- * 「偏小」靠字号、圆角、句子长度和点击区来实现，不靠换皮。
+ * 2026-11 起改成深色练习台：左侧是「和谁、聊什么、怎么开始」，
+ * 右侧是助教与设置，进入页面第一眼就能开口。
+ *
+ * 深色色板只作用在 .talk-dash 内，不影响 /home 其它页面；
+ * 原有的 .kids-* 只保留给 Row / Seg / Toggle 三个控件复用。
  */
 
 .kids {
@@ -665,5 +667,1240 @@
 @media (min-width: 860px) {
   .kids-hero-card {
     min-height: 268px;
+  }
+}
+
+/* ──────────────────────────────────────────────────────────────────────
+ * 2026-11 口语入口重做：参考「左主区 + 右助教栏」的练习台布局。
+ *
+ * 为什么整页换成深色：这一页的核心是「马上开口」，深底能把注意力收到
+ * 中间那张练习卡上；亮色卡片留给设置项，避免整页糊成一块。
+ * 作用域全部收在 .talk-dash 内，不影响 /home 其它页面。
+ * ────────────────────────────────────────────────────────────────────── */
+
+.talk-dash {
+  --td-bg: #0b0a14;
+  --td-panel: rgba(255, 255, 255, 0.045);
+  --td-panel-strong: rgba(255, 255, 255, 0.075);
+  --td-line: rgba(255, 255, 255, 0.09);
+  --td-ink: #f7f4ff;
+  --td-muted: #a9a3bd;
+  --td-accent: #a78bfa;
+  --td-accent-strong: #8b5cf6;
+  position: relative;
+  width: min(100%, 1240px);
+  min-height: calc(100dvh - 40px);
+  margin: 0 auto;
+  padding: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 26px;
+  background:
+    radial-gradient(900px 520px at 12% -8%, rgba(124, 58, 237, 0.3), transparent 62%),
+    radial-gradient(760px 460px at 95% 2%, rgba(37, 99, 235, 0.18), transparent 58%),
+    var(--td-bg);
+  box-shadow: 0 28px 90px rgba(2, 6, 23, 0.28);
+  color: var(--td-ink);
+  overflow: hidden;
+}
+
+.talk-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 4px 2px 18px;
+}
+
+.talk-brand {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+
+.talk-logo {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  flex: none;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 35% 28%, rgba(255, 255, 255, 0.55), transparent 24%),
+    linear-gradient(135deg, #a78bfa, #6d28d9 58%, #2563eb);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.16) inset,
+    0 10px 26px rgba(109, 40, 217, 0.35);
+  color: #fff;
+}
+
+.talk-brand-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.talk-brand-text b {
+  font-size: 15px;
+  font-weight: 750;
+  letter-spacing: 0.01em;
+}
+
+.talk-brand-text span {
+  overflow: hidden;
+  color: var(--td-muted);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.talk-random {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--td-line);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  color: #d8d2e8;
+  font-size: 11.5px;
+  font-weight: 600;
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+
+.talk-random:hover {
+  border-color: rgba(167, 139, 250, 0.55);
+  background: rgba(167, 139, 250, 0.1);
+}
+
+.talk-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 16px;
+  align-items: stretch;
+}
+
+.talk-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* ── 主练习卡 ────────────────────────────────────────────────────────── */
+
+.talk-hero {
+  position: relative;
+  display: grid;
+  grid-template-columns: 224px minmax(0, 1fr);
+  gap: 26px;
+  padding: 26px 26px 24px;
+  border: 1px solid rgba(167, 139, 250, 0.24);
+  border-radius: 22px;
+  background:
+    radial-gradient(460px 300px at 4% 0%, rgba(167, 139, 250, 0.2), transparent 68%),
+    linear-gradient(132deg, rgba(124, 58, 237, 0.2), rgba(15, 23, 42, 0.28) 52%, rgba(37, 99, 235, 0.1));
+  overflow: hidden;
+}
+
+.talk-hero::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+  background-size: 44px 44px;
+  mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0.55), transparent 65%);
+}
+
+.talk-hero-art {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 252px;
+}
+
+.talk-glow {
+  position: absolute;
+  width: 230px;
+  height: 230px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(167, 139, 250, 0.5), rgba(124, 58, 237, 0.08) 55%, transparent 70%);
+  filter: blur(8px);
+}
+
+.talk-portrait.at-avatar-photo,
+.talk-portrait.at-avatar {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 184px;
+  height: 232px;
+  flex: none;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 24px;
+  background: #1a1426;
+  box-shadow:
+    0 24px 50px rgba(2, 6, 23, 0.45),
+    0 0 0 6px rgba(255, 255, 255, 0.045);
+  overflow: hidden;
+}
+
+.talk-portrait img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 16%;
+}
+
+.talk-bubble {
+  position: absolute;
+  top: 2px;
+  right: -6px;
+  z-index: 2;
+  max-width: 150px;
+  padding: 8px 10px;
+  border-radius: 12px 12px 12px 4px;
+  background: rgba(250, 248, 255, 0.96);
+  box-shadow: 0 12px 28px rgba(2, 6, 23, 0.28);
+  color: #2c2142;
+  font-size: 11.5px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+.talk-bubble span {
+  display: block;
+  margin-top: 2px;
+  color: #6d6483;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.talk-hero-copy {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+}
+
+.talk-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0 0 9px;
+  color: #c4b5fd;
+  font-size: 11.5px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+}
+
+.talk-hero-copy h1 {
+  margin: 0 0 10px;
+  color: #fff;
+  font-size: clamp(28px, 3.3vw, 42px);
+  font-weight: 800;
+  letter-spacing: -0.9px;
+  line-height: 1.14;
+}
+
+.talk-hero-copy h1 span {
+  background: linear-gradient(92deg, #c4b5fd 0%, #a78bfa 55%, #93c5fd 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.talk-sub {
+  max-width: 40em;
+  margin: 0 0 18px;
+  color: #b9b3cb;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.talk-topics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.talk-topic {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 11px;
+  border: 1px solid rgba(255, 255, 255, 0.085);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.055);
+  color: var(--td-ink);
+  text-decoration: none;
+  transition: border-color 0.16s ease, background 0.16s ease, transform 0.16s ease;
+}
+
+.talk-topic:hover {
+  border-color: rgba(167, 139, 250, 0.55);
+  background: rgba(167, 139, 250, 0.12);
+  transform: translateY(-2px);
+}
+
+.talk-topic:active {
+  transform: scale(0.985);
+}
+
+.talk-topic-icon {
+  display: grid;
+  place-items: center;
+  width: 31px;
+  height: 31px;
+  border-radius: 10px;
+  background: rgba(167, 139, 250, 0.16);
+  font-size: 16px;
+}
+
+.talk-topic-text {
+  display: block;
+  min-width: 0;
+}
+
+.talk-topic-text b {
+  display: block;
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.talk-topic-text small {
+  display: -webkit-box;
+  overflow: hidden;
+  margin-top: 2px;
+  color: var(--td-muted);
+  font-size: 10px;
+  line-height: 1.35;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.talk-features {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0;
+  margin-top: 16px;
+  padding-top: 13px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.talk-feature {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 0 11px;
+  border-right: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.talk-feature:first-child {
+  padding-left: 0;
+}
+
+.talk-feature:last-child {
+  padding-right: 0;
+  border-right: 0;
+}
+
+.talk-feature-icon {
+  display: grid;
+  place-items: center;
+  width: 29px;
+  height: 29px;
+  flex: none;
+  border-radius: 50%;
+  background: rgba(167, 139, 250, 0.14);
+  color: #c4b5fd;
+}
+
+.talk-feature b {
+  display: block;
+  overflow: hidden;
+  color: #e9e5f5;
+  font-size: 11px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.talk-feature small {
+  display: block;
+  overflow: hidden;
+  margin-top: 1px;
+  color: var(--td-muted);
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── CTA / 自定义场景 ───────────────────────────────────────────────── */
+
+.talk-action {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 13px;
+  padding: 14px 16px;
+  border: 1px solid var(--td-line);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.035);
+}
+
+.talk-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 230px;
+  min-height: 50px;
+  padding: 0 22px;
+  border-radius: 13px;
+  background: linear-gradient(135deg, #a78bfa, #7c3aed 55%, #6d28d9);
+  box-shadow: 0 12px 28px rgba(109, 40, 217, 0.38);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+
+.talk-cta:hover {
+  box-shadow: 0 16px 34px rgba(109, 40, 217, 0.48);
+  transform: translateY(-1px);
+}
+
+.talk-cta:active {
+  transform: scale(0.99);
+}
+
+.talk-action p {
+  max-width: 27em;
+  margin: 0;
+  color: var(--td-muted);
+  font-size: 11px;
+  line-height: 1.65;
+}
+
+.talk-custom {
+  margin-top: 13px;
+  padding: 14px 16px;
+  border: 1px dashed rgba(167, 139, 250, 0.36);
+  border-radius: 18px;
+  background: rgba(167, 139, 250, 0.065);
+}
+
+.talk-custom label {
+  display: block;
+  color: #e9e5f5;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.talk-custom-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.talk-custom-row input {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--td-line);
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.055);
+  color: var(--td-ink);
+  font-size: 12.5px;
+}
+
+.talk-custom-row input::placeholder {
+  color: #7f7894;
+}
+
+.talk-custom-row input:focus {
+  outline: none;
+  border-color: rgba(167, 139, 250, 0.7);
+  box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.16);
+}
+
+.talk-mini-btn {
+  flex: none;
+  height: 40px;
+  padding: 0 13px;
+  border: 1px solid rgba(167, 139, 250, 0.55);
+  border-radius: 11px;
+  background: rgba(167, 139, 250, 0.14);
+  color: #ddd6fe;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.talk-mini-btn:disabled {
+  opacity: 0.42;
+}
+
+.talk-custom p {
+  margin: 8px 0 0;
+  color: var(--td-muted);
+  font-size: 10.5px;
+  line-height: 1.55;
+}
+
+/* ── 右侧栏 ─────────────────────────────────────────────────────────── */
+
+.talk-side {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  min-width: 0;
+}
+
+.talk-panel {
+  padding: 15px;
+  border: 1px solid var(--td-line);
+  border-radius: 19px;
+  background: rgba(255, 255, 255, 0.042);
+}
+
+.talk-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 11px;
+}
+
+.talk-panel-head h2 {
+  margin: 0;
+  color: #f1edff;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.talk-panel-head span {
+  color: var(--td-muted);
+  font-size: 10px;
+}
+
+.talk-panel-head svg {
+  color: #8f87a6;
+}
+
+.talk-tutors {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.talk-tutor {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  padding: 10px 6px 9px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--td-ink);
+  text-align: center;
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+
+.talk-tutor:hover {
+  border-color: rgba(167, 139, 250, 0.42);
+  background: rgba(167, 139, 250, 0.08);
+}
+
+.talk-tutor[data-active="true"] {
+  border-color: rgba(167, 139, 250, 0.9);
+  background: rgba(167, 139, 250, 0.13);
+  box-shadow: 0 0 0 1px rgba(167, 139, 250, 0.35) inset;
+}
+
+.talk-tutor .at-avatar-sm {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  overflow: hidden;
+}
+
+.talk-tutor .at-avatar-sm img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.talk-tutor-text {
+  display: block;
+  min-width: 0;
+  width: 100%;
+}
+
+.talk-tutor-text b {
+  display: block;
+  overflow: hidden;
+  color: #f1edff;
+  font-size: 11px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.talk-tutor-text small {
+  display: block;
+  overflow: hidden;
+  margin-top: 1px;
+  color: var(--td-muted);
+  font-size: 9px;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.talk-check {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #8b5cf6;
+  color: #fff;
+  font-size: 9px;
+  font-weight: 800;
+}
+
+/* 右侧栏里的设置：标签在上、分段在下，窄栏才放得下 */
+
+.talk-settings .kids-row {
+  display: block;
+  padding: 9px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.talk-settings .kids-row:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.talk-settings .kids-row-label b {
+  color: #e9e5f5;
+  font-size: 11.5px;
+  font-weight: 650;
+}
+
+.talk-settings .kids-row-label small {
+  margin-top: 1px;
+  color: var(--td-muted);
+  font-size: 9.5px;
+  line-height: 1.4;
+}
+
+.talk-settings .kids-row-control {
+  margin-top: 6px;
+}
+
+.talk-settings .kids-seg {
+  display: flex;
+  width: 100%;
+  padding: 2px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.talk-settings .kids-seg button {
+  flex: 1;
+  padding: 5px 4px;
+  border-radius: 7px;
+  color: #aaa3bd;
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.talk-settings .kids-seg button[data-active="true"] {
+  background: #f4f1ff;
+  color: #4c1d95;
+  box-shadow: 0 1px 3px rgba(2, 6, 23, 0.25);
+}
+
+.talk-toggles .kids-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.talk-toggles .kids-toggle:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.talk-toggles .kids-toggle-text b {
+  color: #e9e5f5;
+  font-size: 11.5px;
+  font-weight: 650;
+}
+
+.talk-toggles .kids-toggle-text small {
+  margin-top: 1px;
+  color: var(--td-muted);
+  font-size: 9.5px;
+  line-height: 1.4;
+}
+
+.talk-toggles .kids-switch {
+  width: 38px;
+  height: 22px;
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.talk-toggles .kids-switch::after {
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+}
+
+.talk-toggles .kids-switch[data-on="true"] {
+  background: #8b5cf6;
+}
+
+.talk-toggles .kids-switch[data-on="true"]::after {
+  transform: translateX(16px);
+}
+
+/* ── 响应式 ─────────────────────────────────────────────────────────── */
+
+@media (max-width: 1120px) {
+  .talk-layout {
+    grid-template-columns: minmax(0, 1fr) 310px;
+  }
+
+  .talk-hero {
+    grid-template-columns: 190px minmax(0, 1fr);
+    gap: 20px;
+    padding: 22px;
+  }
+
+  .talk-portrait.at-avatar-photo,
+  .talk-portrait.at-avatar {
+    width: 160px;
+    height: 204px;
+  }
+
+  .talk-glow {
+    width: 200px;
+    height: 200px;
+  }
+
+  .talk-feature {
+    padding: 0 8px;
+  }
+
+  .talk-feature small {
+    display: none;
+  }
+}
+
+@media (max-width: 960px) {
+  .talk-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .talk-side {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .talk-panel:first-child {
+    grid-column: 1 / -1;
+  }
+
+  .talk-tutors {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .talk-dash {
+    padding: 14px calc(14px) calc(92px + env(safe-area-inset-bottom));
+    border-radius: 22px;
+  }
+
+  .talk-hero {
+    grid-template-columns: 1fr;
+    gap: 16px;
+    padding: 18px;
+  }
+
+  .talk-hero-art {
+    justify-content: flex-start;
+    min-height: 190px;
+    padding-left: 8px;
+  }
+
+  .talk-portrait.at-avatar-photo,
+  .talk-portrait.at-avatar {
+    width: 142px;
+    height: 180px;
+    border-radius: 20px;
+  }
+
+  .talk-glow {
+    width: 170px;
+    height: 170px;
+    left: 10px;
+  }
+
+  .talk-bubble {
+    top: 4px;
+    right: auto;
+    left: 164px;
+  }
+
+  .talk-hero-copy h1 {
+    font-size: 27px;
+  }
+
+  .talk-sub {
+    font-size: 12.5px;
+  }
+
+  .talk-topics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .talk-features {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 0;
+  }
+
+  .talk-feature {
+    padding: 0 10px;
+  }
+
+  .talk-feature:nth-child(2) {
+    border-right: 0;
+  }
+
+  .talk-feature small {
+    display: block;
+  }
+
+  .talk-action {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .talk-cta {
+    width: 100%;
+  }
+
+  .talk-action p {
+    max-width: none;
+    text-align: center;
+  }
+
+  .talk-side {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .talk-tutors {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .talk-tutor {
+    padding: 8px 4px 7px;
+  }
+
+  .talk-tutor .at-avatar-sm {
+    width: 36px;
+    height: 36px;
+  }
+
+  .talk-tutor-text small {
+    display: none;
+  }
+
+  .talk-custom-row {
+    flex-direction: column;
+  }
+
+  .talk-mini-btn {
+    width: 100%;
+  }
+}
+
+@media (max-width: 460px) {
+  .talk-dash {
+    padding: 11px;
+  }
+
+  .talk-top {
+    align-items: flex-start;
+  }
+
+  .talk-brand-text span {
+    max-width: 190px;
+  }
+
+  .talk-random {
+    padding: 0 9px;
+    font-size: 10.5px;
+  }
+
+  .talk-hero {
+    padding: 15px;
+  }
+
+  .talk-tutors {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .talk-tutor-text small {
+    display: block;
+  }
+
+  .talk-bubble {
+    left: 152px;
+    max-width: 128px;
+    font-size: 10.5px;
+  }
+
+  .talk-portrait.at-avatar-photo,
+  .talk-portrait.at-avatar {
+    width: 132px;
+    height: 168px;
+  }
+
+  .talk-glow {
+    width: 160px;
+    height: 160px;
+  }
+
+  .talk-hero-copy h1 {
+    font-size: 25px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .talk-topic,
+  .talk-tutor,
+  .talk-cta,
+  .talk-random {
+    transition: none;
+  }
+}
+
+@media (min-width: 961px) {
+  /* 桌面把主按钮压到左栏底部，和右侧助教栏收在同一条基线上 */
+  .talk-action {
+    margin-top: auto;
+  }
+}
+
+.talk-outcomes {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  gap: 14px;
+  margin-top: 13px;
+  padding: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.075);
+  border-radius: 18px;
+  background:
+    radial-gradient(420px 220px at 90% 0%, rgba(167, 139, 250, 0.12), transparent 68%),
+    rgba(255, 255, 255, 0.025);
+}
+
+.talk-outcomes-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.talk-outcomes-head b {
+  color: #f1edff;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.talk-outcomes-head span {
+  color: var(--td-muted);
+  font-size: 10.5px;
+}
+
+.talk-outcomes-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.talk-outcome {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.talk-outcome-icon {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-bottom: 1px;
+  border-radius: 9px;
+  background: rgba(167, 139, 250, 0.14);
+  color: #c4b5fd;
+}
+
+.talk-outcome b {
+  color: #e9e5f5;
+  font-size: 11.5px;
+  font-weight: 650;
+}
+
+.talk-outcome small {
+  color: var(--td-muted);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+@media (max-width: 720px) {
+  .talk-outcomes {
+    flex: none;
+    padding: 15px;
+  }
+
+  .talk-outcomes-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .talk-outcome {
+    flex-direction: row;
+    align-items: flex-start;
+    gap: 9px;
+    padding: 10px;
+  }
+
+  .talk-outcome-icon {
+    margin-bottom: 0;
+    flex: none;
+  }
+
+  .talk-outcome b {
+    padding-top: 1px;
+  }
+
+  .talk-outcome small {
+    display: none;
+  }
+}
+
+/* 手机首屏：大图收成小图，并把「开始对话」提到 hero 里，
+ * 否则 390px 宽要先滚过整张练习卡才看得到主按钮。 */
+.talk-cta-inline {
+  display: none;
+}
+
+@media (max-width: 720px) {
+  .talk-hero-art {
+    justify-content: flex-start;
+    min-height: 122px;
+    padding-left: 6px;
+  }
+
+  .talk-portrait.at-avatar-photo,
+  .talk-portrait.at-avatar {
+    width: 94px;
+    height: 116px;
+    border-radius: 17px;
+  }
+
+  .talk-glow {
+    width: 130px;
+    height: 130px;
+    left: 4px;
+  }
+
+  .talk-bubble {
+    top: 2px;
+    left: 112px;
+    max-width: 150px;
+    padding: 7px 9px;
+    font-size: 10.5px;
+  }
+
+  .talk-bubble span {
+    font-size: 10px;
+  }
+
+  .talk-cta-inline {
+    display: inline-flex;
+    width: 100%;
+    min-height: 46px;
+    margin: 4px 0 15px;
+  }
+
+  .talk-action .talk-cta {
+    display: none;
+  }
+
+  .talk-action {
+    padding: 12px 14px;
+  }
+
+  .talk-action p {
+    text-align: left;
+  }
+}
+
+@media (max-width: 460px) {
+  .talk-bubble {
+    left: 108px;
+    max-width: 132px;
+  }
+
+  .talk-portrait.at-avatar-photo,
+  .talk-portrait.at-avatar {
+    width: 88px;
+    height: 108px;
+  }
+
+  .talk-glow {
+    width: 120px;
+    height: 120px;
+  }
+}
+
+/* 平板竖屏：侧栏占掉约 230px 后内容只剩 570 左右，
+ * 两栏 hero 会把四个话题标题压成「咖啡…」，这里改成上下排。 */
+@media (min-width: 721px) and (max-width: 900px) {
+  .talk-hero {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    padding: 20px;
+  }
+
+  .talk-hero-art {
+    justify-content: flex-start;
+    min-height: 172px;
+    padding-left: 8px;
+  }
+
+  .talk-portrait.at-avatar-photo,
+  .talk-portrait.at-avatar {
+    width: 126px;
+    height: 156px;
+    border-radius: 19px;
+  }
+
+  .talk-glow {
+    width: 168px;
+    height: 168px;
+    left: 6px;
+  }
+
+  .talk-bubble {
+    top: 2px;
+    left: 146px;
+    max-width: 160px;
+  }
+
+  .talk-topics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .talk-features {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 0;
+  }
+
+  .talk-feature {
+    padding: 0 10px;
+  }
+
+  .talk-feature:nth-child(2) {
+    border-right: 0;
+  }
+
+  .talk-feature small {
+    display: block;
+  }
+
+  .talk-side {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .talk-tutors {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+/* 侧栏常驻时，1024 视口只剩 760 左右内容宽：右栏 340 会把主栏压到 400，
+ * 所以用容器宽度判断，而不是视口宽度。 */
+.talk-dash {
+  container-type: inline-size;
+  container-name: talk;
+}
+
+@container talk (max-width: 1100px) {
+  .talk-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .talk-side {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .talk-panel:first-child {
+    grid-column: 1 / -1;
+  }
+
+  .talk-tutors {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 721px) and (max-width: 900px) {
+  .talk-cta-inline {
+    display: inline-flex;
+    width: 100%;
+    min-height: 46px;
+    margin: 4px 0 15px;
+  }
+
+  .talk-action .talk-cta {
+    display: none;
   }
 }

@@ -21,7 +21,7 @@ describe("AI 口语入口", () => {
 
   it("首屏文案突出纠音和课程词汇，且不再宣称六个场景", () => {
     const src = read("src/components/home/ai-talk/TalkLauncher.tsx")
-    expect(src).toContain("纠正发音和用词")
+    expect(src).toContain("实时纠正口语")
     expect(src).toContain("课程里学过的词汇")
     expect(src).not.toContain("六个生活场景")
   })

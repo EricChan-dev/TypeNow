@@ -12,6 +12,18 @@
 
 import Link from "next/link"
 import { useSyncExternalStore, useState } from "react"
+import {
+  ArrowRight,
+  AudioLines,
+  BookOpen,
+  Compass,
+  MessagesSquare,
+  Mic,
+  Settings2,
+  Shuffle,
+  Sparkles,
+  Target,
+} from "lucide-react"
 import { PERSONAS, TOPICS } from "@/lib/ai-talk/catalog"
 import type { TalkPersona } from "@/lib/ai-talk/types"
 import type { TalkFocus, TalkOffTopic, TalkReplyLength } from "@/lib/ai-talk/types"
@@ -26,10 +38,35 @@ import {
 import { PersonaAvatar } from "@/components/home/ai-talk/PersonaAvatar"
 import { globalSpeak } from "@/lib/hooks/useTTSSettings"
 
-const SCENE_IDS = ["cafe", "campus", "shopping", "restaurant", "hotel", "hospital"] as const
-const scenes = SCENE_IDS.map((id) => TOPICS.find((t) => t.id === id)).filter(
+const HERO_TOPIC_IDS = ["cafe", "campus", "travel", "interview"] as const
+const heroTopics = HERO_TOPIC_IDS.map((id) => TOPICS.find((t) => t.id === id)).filter(
   (t): t is (typeof TOPICS)[number] => Boolean(t),
 )
+
+const FEATURES = [
+  { icon: MessagesSquare, label: "实时纠错", text: "说错当场改" },
+  { icon: AudioLines, label: "发音反馈", text: "听得出的进步" },
+  { icon: BookOpen, label: "课程词汇", text: "学过的会用上" },
+  { icon: Compass, label: "场景陪练", text: "换场景接着聊" },
+] as const
+
+const OUTCOMES = [
+  {
+    icon: MessagesSquare,
+    title: "说错当场改",
+    text: "发音或用词有问题，AI 会顺着对话纠正，不打断你。",
+  },
+  {
+    icon: BookOpen,
+    title: "把课词用起来",
+    text: "本节学过的词汇，会在后面的问题里再出现一次。",
+  },
+  {
+    icon: Compass,
+    title: "卡住也能接",
+    text: "点「看中文」，小猫会给你一句能照着说的。",
+  },
+] as const
 
 export function TalkLauncher() {
   // 服务端快照固定成默认值，客户端用真实偏好：首帧不 mismatch，也不用在 effect 里补一次
@@ -50,194 +87,254 @@ export function TalkLauncher() {
     window.location.href = `/home/ai-talk/chat?${prefsToQuery(prefs, undefined)}&ctn=${encodeURIComponent(name)}`
   }
 
+  function startRandomScene() {
+    const t = TOPICS[Math.floor(Math.random() * TOPICS.length)]
+    window.location.href = `/home/ai-talk/chat?${prefsToQuery(prefs, t.id)}`
+  }
+
   const persona = PERSONAS.find((p) => p.id === prefs.personaId) ?? PERSONAS[0]
 
   return (
-    <main className="kids">
-      <header className="kids-bar">
-        <Link href="/home" className="kids-back" aria-label="返回首页">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-            <path d="M15 18l-6-6 6-6" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-        </Link>
-        <div className="kids-title">
-          <b>说英语</b>
-          <span>每天 3 分钟，和{persona.name}聊一局</span>
+    <main className="talk-dash">
+      <header className="talk-top">
+        <div className="talk-brand">
+          <span className="talk-logo" aria-hidden>
+            <Sparkles size={18} />
+          </span>
+          <div className="talk-brand-text">
+            <b>AI 口语</b>
+            <span>
+              当前助教：{persona.name} · {persona.voiceLabel}
+            </span>
+          </div>
         </div>
+        <button type="button" className="talk-random" onClick={startRandomScene}>
+          <Shuffle size={15} />
+          随机话题
+        </button>
       </header>
 
-      <section className="kids-hero">
-        <div className="kids-hero-copy">
-          <p className="kids-eyebrow">AI 口语陪练</p>
-          <h1>
-            把学过的词，
-            <br />
-            真正说出来。
-          </h1>
-          <p className="kids-sub">
-            AI 会顺着你的话往下聊，边聊边纠正发音和用词；课程里学过的词汇，也会在对话里反复用起来。听不懂可以点「看中文」，卡住了小猫会给你一句能照着说的。
-          </p>
-          <div className="kids-cta">
-            <Link className="kids-btn kids-btn-primary" href={`/home/ai-talk/chat?${prefsToQuery(prefs, "cafe")}`}>
-              <MicIcon />
-              开始说
+      <div className="talk-layout">
+        <section className="talk-main">
+          <div className="talk-hero">
+            <div className="talk-hero-art">
+              <span className="talk-glow" aria-hidden />
+              <PersonaAvatar persona={persona} size="lg" className="talk-portrait" />
+              <div className="talk-bubble">
+                Hi! I&apos;m {persona.enName}.
+                <span>今天想聊什么？</span>
+              </div>
+            </div>
+
+            <div className="talk-hero-copy">
+              <p className="talk-eyebrow">
+                <Sparkles size={14} />
+                AI 口语陪练
+              </p>
+              <h1>
+                开始今天的<span>口语练习</span>
+              </h1>
+              <p className="talk-sub">
+                选一个话题，或直接和 {persona.name} 自由对话。AI 会实时纠正口语，并把课程里学过的词汇带进对话。
+              </p>
+
+              <Link
+                className="talk-cta talk-cta-inline"
+                href={`/home/ai-talk/chat?${prefsToQuery(prefs, "cafe")}`}
+              >
+                <Mic size={18} />
+                开始对话
+                <ArrowRight size={17} />
+              </Link>
+
+              <div className="talk-topics">
+                {heroTopics.map((t) => (
+                  <Link
+                    key={t.id}
+                    className="talk-topic"
+                    href={`/home/ai-talk/chat?${prefsToQuery(prefs, t.id)}`}
+                  >
+                    <span className="talk-topic-icon" aria-hidden>
+                      {t.icon}
+                    </span>
+                    <span className="talk-topic-text">
+                      <b>{t.name}</b>
+                      <small>{t.goals[0]}</small>
+                    </span>
+                  </Link>
+                ))}
+              </div>
+
+              <div className="talk-features">
+                {FEATURES.map(({ icon: Icon, label, text }) => (
+                  <div className="talk-feature" key={label}>
+                    <span className="talk-feature-icon" aria-hidden>
+                      <Icon size={15} />
+                    </span>
+                    <span>
+                      <b>{label}</b>
+                      <small>{text}</small>
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="talk-custom">
+            <label htmlFor="custom-scene">想练别的？写一个场景</label>
+            <div className="talk-custom-row">
+              <input
+                id="custom-scene"
+                value={customScene}
+                onChange={(e) => setCustomScene(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") startCustomScene()
+                }}
+                placeholder="比如：看牙医、点外卖、生日派对"
+                maxLength={40}
+              />
+              <button
+                type="button"
+                className="talk-mini-btn"
+                onClick={startCustomScene}
+                disabled={!customScene.trim()}
+              >
+                用这个场景
+              </button>
+            </div>
+            <p>她会把自己当成这个场景里的对方，从一句最简单的问话开始。</p>
+          </div>
+
+          <div className="talk-outcomes">
+            <div className="talk-outcomes-head">
+              <b>这一局，练三件事</b>
+              <span>不用准备，开口就行</span>
+            </div>
+            <div className="talk-outcomes-grid">
+              {OUTCOMES.map(({ icon: Icon, title, text }) => (
+                <div className="talk-outcome" key={title}>
+                  <span className="talk-outcome-icon" aria-hidden>
+                    <Icon size={15} />
+                  </span>
+                  <b>{title}</b>
+                  <small>{text}</small>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="talk-action">
+            <Link className="talk-cta" href={`/home/ai-talk/chat?${prefsToQuery(prefs, "cafe")}`}>
+              <Mic size={18} />
+              开启对话
+              <ArrowRight size={17} />
             </Link>
+            <p>说完会自动收尾，不用点「结束」。语音识别结果只用来生成回复，不保存录音。</p>
           </div>
-        </div>
 
-        <div className="kids-hero-card">
-          <div className="kids-bubble">
-            Hi! I&apos;m {persona.enName}.
-            <span>今天想聊什么呀？</span>
-          </div>
-          <PersonaAvatar persona={persona} className="kids-portrait" />
-          <div className="kids-hero-tag">
-            <b>{persona.name}</b>
-            <span>{persona.voiceLabel} · 语速慢</span>
-          </div>
-        </div>
-      </section>
+        </section>
 
-      {/* ── 选老师 ── */}
-      <section className="kids-block">
-        <div className="kids-section-head">
-          <h2>跟谁练</h2>
-          <span>换老师会一起换声音和说话方式</span>
-        </div>
-        <div className="kids-teachers">
-          {PERSONAS.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              className="kids-teacher"
-              data-active={p.id === prefs.personaId}
-              onClick={() => choosePersona(p)}
-              aria-pressed={p.id === prefs.personaId}
-            >
-              <PersonaAvatar persona={p} size="sm" />
-              <span>
-                <b>{p.name}</b>
-                <small>{p.voiceLabel}</small>
-              </span>
-            </button>
-          ))}
-        </div>
-      </section>
+        <aside className="talk-side">
+          <section className="talk-panel">
+            <div className="talk-panel-head">
+              <h2>当前助教</h2>
+              <span>点一下试听</span>
+            </div>
+            <div className="talk-tutors">
+              {PERSONAS.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  className="talk-tutor"
+                  data-active={p.id === prefs.personaId}
+                  onClick={() => choosePersona(p)}
+                  aria-pressed={p.id === prefs.personaId}
+                >
+                  <PersonaAvatar persona={p} size="sm" />
+                  <span className="talk-tutor-text">
+                    <b>{p.name}</b>
+                    <small>{p.voiceLabel}</small>
+                  </span>
+                  {p.id === prefs.personaId && <span className="talk-check" aria-hidden>✓</span>}
+                </button>
+              ))}
+            </div>
+          </section>
 
-      {/* ── 怎么练 ── */}
-      <section className="kids-block">
-        <div className="kids-section-head">
-          <h2>怎么练</h2>
-          <span>设置会记住，下次不用再调</span>
-        </div>
+          <section className="talk-panel">
+            <div className="talk-panel-head">
+              <h2>对话设置</h2>
+              <Settings2 size={15} />
+            </div>
+            <div className="talk-settings">
+              <Row label="她说多长" hint="孩子刚开口，推荐短句">
+                <Seg
+                  value={prefs.replyLength}
+                  onChange={(v) => update({ replyLength: v as TalkReplyLength })}
+                  options={[
+                    ["short", "短句"],
+                    ["normal", "正常"],
+                    ["long", "长一点"],
+                  ]}
+                />
+              </Row>
+              <Row label="这一局盯什么" hint="同一局只盯一件事">
+                <Seg
+                  value={prefs.focus}
+                  onChange={(v) => update({ focus: v as TalkFocus })}
+                  options={[
+                    ["fluency", "敢说"],
+                    ["accuracy", "说对"],
+                    ["pronunciation", "发音"],
+                  ]}
+                />
+              </Row>
+              <Row label="跑题了怎么办" hint="孩子常会突然讲起学校的事">
+                <Seg
+                  value={prefs.offTopic}
+                  onChange={(v) => update({ offTopic: v as TalkOffTopic })}
+                  options={[
+                    ["pull", "拉回来"],
+                    ["follow", "先顺着聊"],
+                  ]}
+                />
+              </Row>
+              <Row label="怎么回答" hint="语音输入需要 Chrome / Edge">
+                <Seg
+                  value={prefs.inputMode}
+                  onChange={(v) => update({ inputMode: v as TalkPrefs["inputMode"] })}
+                  options={[
+                    ["voice", "按住说"],
+                    ["text", "打字"],
+                  ]}
+                />
+              </Row>
+            </div>
+          </section>
 
-        <div className="kids-settings">
-          <Row label="她说多长" hint="孩子刚开口，推荐「短句」">
-            <Seg
-              value={prefs.replyLength}
-              onChange={(v) => update({ replyLength: v as TalkReplyLength })}
-              options={[
-                ["short", "短句"],
-                ["normal", "正常"],
-                ["long", "长一点"],
-              ]}
-            />
-          </Row>
-
-          <Row label="这一局盯什么" hint="同一局里只盯一件事，孩子才不会手忙脚乱">
-            <Seg
-              value={prefs.focus}
-              onChange={(v) => update({ focus: v as TalkFocus })}
-              options={[
-                ["fluency", "敢说"],
-                ["accuracy", "说对"],
-                ["pronunciation", "发音"],
-              ]}
-            />
-          </Row>
-
-          <Row label="跑题了怎么办" hint="孩子常会突然讲起学校的事">
-            <Seg
-              value={prefs.offTopic}
-              onChange={(v) => update({ offTopic: v as TalkOffTopic })}
-              options={[
-                ["pull", "拉回来"],
-                ["follow", "先顺着聊"],
-              ]}
-            />
-          </Row>
-
-          <Row label="怎么回答" hint="语音输入需要 Chrome / Edge；其它浏览器自动切打字">
-            <Seg
-              value={prefs.inputMode}
-              onChange={(v) => update({ inputMode: v as TalkPrefs["inputMode"] })}
-              options={[
-                ["voice", "点按说话"],
-                ["text", "打字"],
-              ]}
-            />
-          </Row>
-
-          <div className="kids-toggles">
-            <Toggle
-              checked={prefs.useCourse}
-              onChange={(v) => update({ useCourse: v })}
-              label="复现本节句型"
-              hint="她会把这一课的重点句型再用一遍，不引入超纲词"
-            />
-            <Toggle
-              checked={prefs.useMistakes}
-              onChange={(v) => update({ useMistakes: v })}
-              label="错过的再考一次"
-              hint="这一局里说错的地方，隔两轮换个问法再问一遍"
-            />
-          </div>
-        </div>
-      </section>
-
-      <section className="kids-scenes">
-        <div className="kids-section-head">
-          <h2>选个场景</h2>
-          <span>点进去就直接开始，不用再选一遍</span>
-        </div>
-        <div className="kids-grid">
-          {scenes.map((t) => (
-            <Link key={t.id} className="kids-scene" href={`/home/ai-talk/chat?${prefsToQuery(prefs, t.id)}`}>
-              <span className="kids-scene-icon" aria-hidden>
-                {t.icon}
-              </span>
-              <b>{t.name}</b>
-              <small>{t.sceneEn}</small>
-              <span className="kids-scene-go">{t.goals[0]}</span>
-            </Link>
-          ))}
-        </div>
-
-        {/* 六个是起点，不是上限：想要别的场景，自己写一个词就行 */}
-        <div className="kids-custom">
-          <label htmlFor="custom-scene">想练别的？写一个场景</label>
-          <div className="kids-custom-row">
-            <input
-              id="custom-scene"
-              value={customScene}
-              onChange={(e) => setCustomScene(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") startCustomScene()
-              }}
-              placeholder="比如：看牙医、点外卖、生日派对"
-              maxLength={40}
-            />
-            <button type="button" className="kids-btn kids-btn-ghost" onClick={startCustomScene} disabled={!customScene.trim()}>
-              用这个场景
-            </button>
-          </div>
-          <p>她会把自己当成这个场景里的对方，从一句最简单的问话开始。</p>
-        </div>
-      </section>
-
-      <p className="kids-foot">
-        说完会自动收尾，不用点「结束」。语音识别的结果只用来生成回复，不会保存录音。
-      </p>
+          <section className="talk-panel">
+            <div className="talk-panel-head">
+              <h2>这一局的目标</h2>
+              <Target size={15} />
+            </div>
+            <div className="talk-toggles">
+              <Toggle
+                checked={prefs.useCourse}
+                onChange={(v) => update({ useCourse: v })}
+                label="复现本节句型"
+                hint="把这一课的重点句型再用一遍，不引入超纲词"
+              />
+              <Toggle
+                checked={prefs.useMistakes}
+                onChange={(v) => update({ useMistakes: v })}
+                label="错过的再考一次"
+                hint="隔两轮换个问法再问一遍"
+              />
+            </div>
+          </section>
+        </aside>
+      </div>
     </main>
   )
 }
@@ -296,14 +393,6 @@ function Toggle({
   )
 }
 
-function MicIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-      <rect x="9" y="3" width="6" height="11" rx="3" />
-      <path d="M5 11a7 7 0 0 0 14 0M12 18v3" strokeLinecap="round" />
-    </svg>
-  )
-}
 
 
 /**
