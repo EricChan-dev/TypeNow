@@ -35,6 +35,7 @@ describe("看词场景的音标只展示不点读", () => {
       "src/components/home/WordbookClient.tsx",
       "src/components/home/learn/WordDetailPopover.tsx",
       "src/components/home/learn/CompletedSentence.tsx",
+      "src/components/home/phonetics/PhoneticZoom.tsx",
     ]
     for (const file of files) {
       const src = read(file)

@@ -7,12 +7,12 @@ import { wrapPhonetic } from "@/lib/dict-display"
 import { PhoneticSymbols } from "./PhoneticSymbols"
 
 /**
- * 「音标放大」—— 把一个词的全部音素铺成大字，逐个点着听。
+ * 「音标放大」—— 把一个词的全部音素铺成大字，方便看清拆解与音素名称。
  *
  * ── 为什么需要它 ────────────────────────────────────────────────
- * 词卡上的音标是 11–16px，符号之间还挤着 `/`、`ː`、重音符，手指根本点不准；
- * 而「不会读 → 记不住 → 默写全错」这条链上，点不准就等于这个功能不存在。
- * 所以单独给一个放大视图：24px 音素 + 每个符号标出名字 + 至少 44px 的点击区。
+ * 词卡上的音标是 11–16px，符号之间还挤着 `/`、`ː`、重音符，看不清；
+ * 所以单独给一个放大视图：24px 音素 + 每个符号标出名字。
+ * 2026-11 起只做展示，不再逐音点读；整词发音走词卡喇叭。
  *
  * ── 为什么是弹层而不是把词卡音标直接调大 ────────────────────────
  * 一句话 6–10 个词，每个词音标都放大，整行会挤成两行且盖住词块本身。
@@ -67,7 +67,7 @@ export function PhoneticZoom({ word, phoneticUs, phoneticUk, className = "", lab
     >
       <div className="w-full sm:max-w-lg rounded-t-2xl sm:rounded-2xl bg-background border border-foreground/10 shadow-2xl">
         <div className="flex items-center justify-between px-5 pt-4">
-          <div className="text-xs text-foreground/45">音标放大 · 点任意音标听它的例词</div>
+          <div className="text-xs text-foreground/45">音标放大 · 音素拆解与名称</div>
           <button
             type="button"
             onClick={() => setOpen(false)}
@@ -84,19 +84,19 @@ export function PhoneticZoom({ word, phoneticUs, phoneticUk, className = "", lab
           {us ? (
             <div className="space-y-1.5">
               <div className="text-[11px] font-semibold text-foreground/40">🇺🇸 美式</div>
-              <PhoneticSymbols text={us} size="lg" accent="us" showLabels />
+              <PhoneticSymbols text={us} size="lg" accent="us" showLabels readOnly />
             </div>
           ) : null}
 
           {uk ? (
             <div className="space-y-1.5">
               <div className="text-[11px] font-semibold text-foreground/40">🇬🇧 英式</div>
-              <PhoneticSymbols text={uk} size="lg" accent="uk" showLabels />
+              <PhoneticSymbols text={uk} size="lg" accent="uk" showLabels readOnly />
             </div>
           ) : null}
 
           <p className="text-[11px] leading-relaxed text-foreground/35">
-            我们没有单独的音素录音，点一个符号播的是它的首个例词（如 ʃ → sheep）。
+            音素名称用于辅助认读；整词发音请用词卡右上角的喇叭。
           </p>
         </div>
       </div>
