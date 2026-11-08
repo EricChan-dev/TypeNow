@@ -109,6 +109,41 @@ export function isAppleTouchDevice(input: {
 }
 
 /**
+ * 软键盘是否已经展开。
+ *
+ * 只比 `visualViewport.height` 与 `window.innerHeight` 的差：iPad Safari 弹键盘时
+ * 只缩可视视口、不改 innerHeight（见 `revealScrollDelta` 的坐标说明）；安卓走
+ * `resizes-visual` 时同理。阈值取 120px，和 DictationPractice 里外壳锁的口径一致 ——
+ * 浏览器工具栏/地址栏造成的几十 px 差不能被误判成键盘。
+ */
+export function isSoftKeyboardOpen(input: {
+  innerHeight: number
+  visualViewportHeight: number
+}): boolean {
+  const { innerHeight, visualViewportHeight } = input
+  if (!Number.isFinite(innerHeight) || !Number.isFinite(visualViewportHeight)) return false
+  if (innerHeight <= 0 || visualViewportHeight <= 0) return false
+  return visualViewportHeight < innerHeight - 120
+}
+
+/**
+ * 换句后要不要自动聚焦输入框。
+ *
+ * 桌面（细指针）一直要；触屏默认不要 —— 程序化 focus 会把 iPad 的软键盘抬起来，
+ * 用户没点格子却弹键盘，页面还会被顶。只有确认「这次练习在用实体键盘」时才
+ * 在触屏上恢复自动聚焦：用户接实体键盘时，进下一句本该直接能打字，不该再点一下。
+ *
+ * 判定来源见 DictationPractice 的 `hardwareKeyboardRef`：软键盘未展开时收到
+ * keydown = 实体键盘；软键盘一展开就降级回 false。
+ */
+export function shouldAutoFocusPracticeInput(input: {
+  touchPrimary: boolean
+  hardwareKeyboard: boolean
+}): boolean {
+  return !input.touchPrimary || input.hardwareKeyboard
+}
+
+/**
  * 让聚焦的输入框完整落在键盘上方，外壳需要向上滚多少 px。
  *
  * 返回正数 = 向上滚（内容上移），负数 = 向下滚；已经可见返回 0。

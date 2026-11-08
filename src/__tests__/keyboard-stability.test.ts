@@ -62,3 +62,29 @@ describe("练习页软键盘稳定性", () => {
     expect(src).toContain("[sentenceId, status, inFragmentPractice, fragmentIndex]")
   })
 })
+
+/**
+ * iPad 实体键盘的自动聚焦（2026-11 用户反馈）：
+ * 「ipad实体键盘练习时，进入下一句没有自动聚焦」。
+ *
+ * 旧逻辑 `if (coarsePointerAtMount) return` 把所有触屏都挡掉了，接实体键盘的
+ * iPad 也在内。现在改成按「这一轮输入是不是实体键盘」决定，屏幕键盘用户仍然
+ * 不会在换句时被自动弹键盘。
+ */
+describe("iPad 实体键盘自动聚焦", () => {
+  const src = read("src/components/home/learn/DictationPractice.tsx")
+
+  it("触屏是否抢焦点交给 shouldAutoFocusPracticeInput，不再 coarse 一刀切", () => {
+    expect(src).toContain("hardwareKeyboardRef")
+    expect(src).toContain("shouldAutoFocusPracticeInput")
+    expect(src).not.toContain("if (coarsePointerAtMount) return")
+  })
+
+  it("实体键盘判定：软键盘未展开时收到 keydown，软键盘一展开就降级", () => {
+    expect(src).toContain("isSoftKeyboardOpen")
+    expect(src).toContain('window.addEventListener("keydown", onKeyDown, true)')
+    expect(src).toContain("hardwareKeyboardRef.current = !softKeyboardOpen()")
+    expect(src).toContain("if (softKeyboardOpen()) hardwareKeyboardRef.current = false")
+    expect(src).toContain('vv?.addEventListener("resize", onViewportResize)')
+  })
+})

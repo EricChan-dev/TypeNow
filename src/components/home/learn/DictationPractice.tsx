@@ -144,7 +144,9 @@ import {
 import { isTouchPrimaryNow } from "@/lib/desktop-only"
 import {
   isAppleTouchDevice,
+  isSoftKeyboardOpen,
   revealScrollDelta,
+  shouldAutoFocusPracticeInput,
   shouldShowSoftKbConfirm,
   softKbConfirmTop,
 } from "@/lib/practice-soft-keyboard"
@@ -734,6 +736,15 @@ export function DictationPractice({
    * 旧值，表现就是「软键盘打不进字」。
    */
   const coarsePointerRef = useRef(false)
+  /**
+   * 「这一轮练习是不是在用实体键盘」——只服务触屏上的自动聚焦（2026-11，iPad 反馈）。
+   *
+   * iPad 接了 Magic Keyboard 后 `(pointer: coarse)` 仍然是 true，旧逻辑一刀切
+   * 「触屏不抢焦点」，于是每进下一句都得再点一下输入框。这里用「软键盘有没有
+   * 展开」来区分输入来源：软键盘没展开却收到 keydown → 实体键盘；软键盘一展开
+   * 立刻降级为 false，屏幕键盘用户保持原来的「不自动抢焦点」。
+   */
+  const hardwareKeyboardRef = useRef(false)
   const pausedRef = useRef(false)
   /**
    * 上一拍的暂停态（只为「恢复」这一瞬间服务）。
@@ -1187,6 +1198,49 @@ export function DictationPractice({
   }, [])
 
   /**
+   * 追踪「实体键盘 / 屏幕键盘」——只给触屏的自动聚焦分支用。
+   *
+   * 为什么必须区分：iPad 接实体键盘时 pointer 仍是 coarse，程序化 focus 本身
+   * 又可能把系统软键盘抬起来。所以不能简单地「触屏也自动聚焦」，只能在确认
+   * 这一轮输入来自实体键盘时恢复自动聚焦。判定办法：
+   *   · keydown 时软键盘**没**展开 → 按键只可能来自实体键盘，记 true；
+   *   · visualViewport 一收缩（软键盘展开）→ 立刻记 false，避免屏幕键盘用户
+   *     在换句时被自动弹出的键盘打扰。
+   * 只对 iPad/iPhone 生效，安卓（小米平板等）保持原有行为不动。
+   */
+  useEffect(() => {
+    if (typeof window === "undefined") return
+    if (
+      !isAppleTouchDevice({
+        userAgent: navigator.userAgent,
+        platform: navigator.platform,
+        maxTouchPoints: navigator.maxTouchPoints,
+      })
+    ) {
+      return
+    }
+    const vv = window.visualViewport
+    const softKeyboardOpen = () =>
+      !!vv &&
+      isSoftKeyboardOpen({
+        innerHeight: window.innerHeight,
+        visualViewportHeight: vv.height,
+      })
+    const onKeyDown = () => {
+      hardwareKeyboardRef.current = !softKeyboardOpen()
+    }
+    const onViewportResize = () => {
+      if (softKeyboardOpen()) hardwareKeyboardRef.current = false
+    }
+    window.addEventListener("keydown", onKeyDown, true)
+    vv?.addEventListener("resize", onViewportResize)
+    return () => {
+      window.removeEventListener("keydown", onKeyDown, true)
+      vv?.removeEventListener("resize", onViewportResize)
+    }
+  }, [])
+
+  /**
    * 进入页面 / 换句后自动把光标放进第一个可输入槽 —— 用户要求「进来就能直接
    * 打字，不用先点一下输入框」。
    *
@@ -1246,23 +1300,30 @@ export function DictationPractice({
     const el = inputsRef.current[first]
     if (!el) return
     /*
-      触屏设备**不自动抢焦点**（2026-10-29，最小改动版）。
+      触屏设备默认**不自动抢焦点**，只有确认在用实体键盘时才抢（2026-11 修正）。
 
-      背景：平板接了物理键盘时，进页面这次程序化 `focus()` 会让系统把软键盘抬
-      起来，把句子区顶掉一半。前面试过换 inputmode、换隐藏输入框、改按键来源，
-      副作用都太大（空格语义变了、输入法上屏被吞），已全部回退。
+      2026-10-29 的背景：平板程序化 `focus()` 会把系统软键盘抬起来，把句子区
+      顶掉一半；于是当时一刀切「触屏不抢焦点」，代价是平板上每句都要先点一下
+      输入框。但 iPad 接了 Magic Keyboard 后 `(pointer: coarse)` 仍然为 true，
+      这条规则把「实体键盘本该直接打字」的场景也挡掉了 —— 用户反馈「进入下一句
+      没有自动聚焦」。
 
-      这里只做一件事：**不抢焦点**。其余一行没动 ——
-        · 用户手指点格子照旧聚焦、照旧弹键盘、照旧能打；
-        · 键盘事件仍挂在输入框自己的 onKeyDown 上，空格/回车/退格语义完全不变；
-        · 桌面（细指针）保持原样，进页面就能直接打字。
-      代价只有一个：平板上要先点一下格子才开始打字。
+      现在交给 `shouldAutoFocusPracticeInput`：桌面永远允许；触屏只在
+      `hardwareKeyboardRef` 为 true（软键盘未展开时收到过 keydown）时允许。
+      屏幕键盘用户换句时仍然不会突然弹出键盘，原来的行为不变。
     */
     const coarsePointerAtMount =
       typeof window !== "undefined" &&
       typeof window.matchMedia === "function" &&
       window.matchMedia("(pointer: coarse)").matches
-    if (coarsePointerAtMount) return
+    if (
+      !shouldAutoFocusPracticeInput({
+        touchPrimary: coarsePointerAtMount,
+        hardwareKeyboard: hardwareKeyboardRef.current,
+      })
+    ) {
+      return
+    }
     focusedKeyRef.current = key
     const active = document.activeElement
     const alreadyHere = active instanceof HTMLInputElement && active.classList.contains("word-input")

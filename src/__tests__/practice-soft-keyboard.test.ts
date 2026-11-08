@@ -3,7 +3,9 @@ import {
   SOFT_KB_CONFIRM_GAP,
   SOFT_KB_CONFIRM_HEIGHT,
   isAppleTouchDevice,
+  isSoftKeyboardOpen,
   revealScrollDelta,
+  shouldAutoFocusPracticeInput,
   shouldShowSoftKbConfirm,
   softKbConfirmTop,
 } from "@/lib/practice-soft-keyboard"
@@ -158,5 +160,55 @@ describe("revealScrollDelta", () => {
     expect(
       revealScrollDelta({ viewportTop: 0, viewportBottom: 500, rectTop: Number.NaN, rectBottom: 0 }),
     ).toBe(0)
+  })
+})
+
+/**
+ * iPad 实体键盘的自动聚焦（2026-11 用户反馈）。
+ *
+ * 触屏原本一律不抢焦点，防的是程序化 focus 把软键盘抬起来；但接了实体键盘的
+ * iPad 也被这条规则挡住，进下一句必须再点一下输入框。这里锁三件事：
+ * 软键盘判定不把浏览器工具栏的几十 px 当键盘；桌面永远自动聚焦；触屏只在
+ * 确认实体键盘时自动聚焦。
+ */
+describe("isSoftKeyboardOpen", () => {
+  it("可视视口没有收缩 → 软键盘没开", () => {
+    expect(isSoftKeyboardOpen({ innerHeight: 1024, visualViewportHeight: 1024 })).toBe(false)
+  })
+
+  it("可视视口收缩超过 120px → 软键盘已开", () => {
+    expect(isSoftKeyboardOpen({ innerHeight: 1024, visualViewportHeight: 700 })).toBe(true)
+    expect(isSoftKeyboardOpen({ innerHeight: 1024, visualViewportHeight: 900 })).toBe(true)
+  })
+
+  it("工具栏造成的 100px 左右的差不算键盘", () => {
+    expect(isSoftKeyboardOpen({ innerHeight: 1024, visualViewportHeight: 920 })).toBe(false)
+  })
+
+  it("拿不到有效高度时不误判", () => {
+    expect(isSoftKeyboardOpen({ innerHeight: 0, visualViewportHeight: 0 })).toBe(false)
+    expect(
+      isSoftKeyboardOpen({ innerHeight: Number.NaN, visualViewportHeight: 700 }),
+    ).toBe(false)
+  })
+})
+
+describe("shouldAutoFocusPracticeInput", () => {
+  it("桌面（细指针）永远自动聚焦", () => {
+    expect(
+      shouldAutoFocusPracticeInput({ touchPrimary: false, hardwareKeyboard: false }),
+    ).toBe(true)
+  })
+
+  it("触屏 + 屏幕键盘 → 不抢焦点（避免换句时突然弹键盘）", () => {
+    expect(
+      shouldAutoFocusPracticeInput({ touchPrimary: true, hardwareKeyboard: false }),
+    ).toBe(false)
+  })
+
+  it("触屏 + 实体键盘 → 自动聚焦（iPad 接键盘时进下一句直接能打字）", () => {
+    expect(
+      shouldAutoFocusPracticeInput({ touchPrimary: true, hardwareKeyboard: true }),
+    ).toBe(true)
   })
 })
