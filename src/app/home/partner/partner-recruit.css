@@ -1431,3 +1431,113 @@
     .home-ref-shell .trust-visual { width: 100%; }
     .home-ref-shell .brand-visual { width: 116px; height: 150px; }
 }
+
+/* =========================================================
+   2026-11 推广页图片化（第二轮）
+   用户要求：699 旁补 999 划线价；用智谱生图给部分模块配图。
+   · 价格：999 用 em 放在现价右侧，line-through；避免再写一行「标准价」。
+   · 趋势卡：家长陪孩子练口语的实拍图做底，文字压底部渐变。
+   · 渠道卡：视频/图文各一张实拍图，插在卡片顶部，不破坏原白卡版式。
+   图片为智谱 glm-image 生成，已转 WebP 存 public/partner/。
+   ========================================================= */
+
+.home-ref-shell .hero-offer-was,
+.home-ref-shell .cta-price-was {
+    display: inline-block;
+    margin-left: 8px;
+    font-size: .42em;
+    font-weight: 700;
+    color: #64748b;
+    text-decoration: line-through;
+    text-decoration-thickness: 1.5px;
+    letter-spacing: 0;
+    vertical-align: middle;
+}
+
+.home-ref-shell .trend-visual {
+    position: relative;
+    width: 320px;
+    min-height: 260px;
+    padding: 0 !important;
+    overflow: hidden;
+    background: #0f172a;
+}
+
+.home-ref-shell .trend-visual-img {
+    object-fit: cover;
+}
+
+.home-ref-shell .trend-visual::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, rgba(6, 10, 20, .04) 18%, rgba(6, 10, 20, .86) 100%);
+    pointer-events: none;
+}
+
+.home-ref-shell .trend-visual-overlay {
+    position: relative;
+    z-index: 1;
+    min-height: 260px;
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+}
+
+.home-ref-shell .trend-visual .trend-tag {
+    align-self: flex-start;
+    margin-bottom: auto;
+    background: rgba(255, 255, 255, .16);
+    border: 1px solid rgba(255, 255, 255, .18);
+    color: #fff;
+    backdrop-filter: blur(8px);
+}
+
+.home-ref-shell .trend-visual-line {
+    margin: 0 0 6px;
+    color: rgba(255, 255, 255, .82);
+}
+
+.home-ref-shell .trend-visual-line.is-strong {
+    margin-bottom: 0;
+    font-size: 14px;
+    color: #fff;
+}
+
+.home-ref-shell .trend-visual-line span {
+    color: #fde68a;
+}
+
+.home-ref-shell .channel-photo {
+    position: relative;
+    aspect-ratio: 16 / 9;
+    margin: 2px 0 16px;
+    border-radius: 14px;
+    overflow: hidden;
+    background: #e2e8f0;
+}
+
+.home-ref-shell .channel-photo img {
+    object-fit: cover;
+    transition: transform .35s ease;
+}
+
+.home-ref-shell .channel-box:hover .channel-photo img {
+    transform: scale(1.03);
+}
+
+@media (max-width: 768px) {
+    .home-ref-shell .trend-visual {
+        width: 100%;
+        min-height: 230px;
+    }
+    .home-ref-shell .trend-visual-overlay {
+        min-height: 230px;
+        padding: 16px;
+    }
+    .home-ref-shell .channel-photo {
+        border-radius: 12px;
+        margin-bottom: 14px;
+    }
+}

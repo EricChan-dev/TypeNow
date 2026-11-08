@@ -110,6 +110,7 @@ const channels = [
     variant: "video" as const,
     badge: "动态展示 · 转化最猛",
     icon: Video,
+    image: "/partner/channel-video.webp",
     title: "抖音 / 快手 / 视频号 / 直播带练",
     desc: "打字练习的过程本身就有画面：从看着中文想半天，到能整句连打下来。录一段屏幕，或者开一场连续打卡的直播，进度是看得见的。",
     tags: ["#沉浸式自律打卡", "#社恐学英语", "#中译英实操"],
@@ -118,6 +119,7 @@ const channels = [
     variant: "social" as const,
     badge: "深度种草 · 长尾效应好",
     icon: FileText,
+    image: "/partner/channel-social.webp",
     title: "小红书 / 公众号 / 朋友圈",
     desc: "图文天然具备留存属性。整理你练过的地道表达、发一张正确率对比图，或写一篇自己怎么把英语「用出来」的心得。这类内容能持续被搜到。",
     tags: ["#英语逆袭日记", "#宝藏APP分享", "#雅思口语备考方案"],
@@ -366,6 +368,7 @@ export default function PartnerJoin({
                 <div className="hero-offer-price">
                   <span>¥</span>
                   {priceText.replace("¥", "")}
+                  <em className="hero-offer-was">{standardText}</em>
                 </div>
                 <p className="hero-offer-sub">/ 终身权益 + 推广资格</p>
                 <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -384,7 +387,7 @@ export default function PartnerJoin({
                 <PartnerCheckoutButton className="hero-offer-btn">
                   马上加入
                 </PartnerCheckoutButton>
-                <p className="hero-offer-note">标准价 {standardText}，首期优惠价以实际成交为准</p>
+                <p className="hero-offer-note">划线价为标准价，首期优惠价以实际成交为准</p>
               </aside>
             )}
           </div>
@@ -458,14 +461,23 @@ export default function PartnerJoin({
                 </p>
               </div>
               <div className="trend-visual">
-                <div className="trend-tag">
-                  <TrendingUp />
-                  为什么它适合被分享
+                <Image
+                  src="/partner/trend-learning.webp"
+                  alt="家长陪孩子用平板练习英语口语"
+                  fill
+                  sizes="(max-width: 980px) 100vw, 320px"
+                  className="trend-visual-img"
+                />
+                <div className="trend-visual-overlay">
+                  <div className="trend-tag">
+                    <TrendingUp />
+                    为什么它适合被分享
+                  </div>
+                  <p className="trend-visual-line">看得见的进度 · 可复制的练习方式</p>
+                  <p className="trend-visual-line is-strong">
+                    分享的是<span>真实使用</span>，而不是话术
+                  </p>
                 </div>
-                <p className="trend-visual-line">看得见的进度 · 可复制的练习方式</p>
-                <p className="trend-visual-line is-strong">
-                  分享的是<span>真实使用</span>，而不是话术
-                </p>
               </div>
             </div>
           </div>
@@ -479,6 +491,9 @@ export default function PartnerJoin({
             {channels.map((c) => (
               <div key={c.title} className={`channel-box ${c.variant}`}>
                 <div className="badge">{c.badge}</div>
+                <div className="channel-photo">
+                  <Image src={c.image} alt="" fill sizes="(max-width: 768px) 100vw, 420px" />
+                </div>
                 <div className="channel-body">
                   <h4>
                     <c.icon />
@@ -666,6 +681,7 @@ export default function PartnerJoin({
                 <div className="cta-price">
                   <span>¥</span>
                   {priceText.replace("¥", "")}
+                  <em className="cta-price-was">{standardText}</em>
                 </div>
                 <p className="cta-price-sub">/ 终身权益 + 推广资格</p>
                 <div className="cta-divider" />
@@ -676,7 +692,7 @@ export default function PartnerJoin({
                 )}
                 <p className="cta-note">
                   <Zap />
-                  标准价 {standardText}，首期优惠价以实际成交为准
+                  划线价为标准价，首期优惠价以实际成交为准
                 </p>
               </div>
             </div>
