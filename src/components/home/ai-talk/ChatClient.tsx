@@ -475,6 +475,15 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
             </div>
           )}
 
+          {/* 只有开场白时右栏还是空的：给一个轻提示，别让一半屏幕空着 */}
+          {visibleMessages.length === 0 && messages.length > 0 && (
+            <div className="chat-history-empty">
+              <div className="chat-history-empty-icon">💬</div>
+              <b>对话记录会出现在这里</b>
+              <span>先听小美说，再按住说话或打字回复</span>
+            </div>
+          )}
+
           {/* 续聊提示 */}
           {saved && messages.length === 0 && (
             <div className="at-card at-card-pad chat-resume">
