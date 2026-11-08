@@ -62,6 +62,18 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
   const [interim, setInterim] = useState("")
   const [voiceErr, setVoiceErr] = useState("")
   const speechRef = useRef<SpeechInputController | null>(null)
+  const micBtnRef = useRef<HTMLButtonElement>(null)
+  // 按住说话：松开后不能立刻发，识别引擎可能还会补一个 final；先攒着，等一小段时间再发。
+  const holdingRef = useRef(false)
+  const releaseRequestedRef = useRef(false)
+  const releaseAtRef = useRef(0)
+  const pendingFinalRef = useRef("")
+  const interimRef = useRef("")
+  const voiceTimerRef = useRef<number | null>(null)
+  // 键盘监听只注册一次，通过 ref 调最新一版回调，避免每次 render 重建监听。
+  const startHoldRef = useRef<() => void>(() => {})
+  const stopHoldRef = useRef<(send: boolean) => void>(() => {})
+  const scheduleFlushRef = useRef<(delay?: number) => void>(() => {})
   // 能力用 useSyncExternalStore 读：服务端 false、客户端真实值，不 flash 也不用在 effect 里 setState
   const voiceReady = useSpeechInputSupported()
   const autoStarted = useRef(false)
@@ -110,19 +122,40 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
   useEffect(() => {
     if (!voiceReady) return
     const ctrl = createSpeechInput({
-      onInterim: (t) => setInterim(t),
+      onInterim: (t) => {
+        interimRef.current = t
+        setInterim(t)
+      },
       onFinal: (t) => {
         setInterim("")
+        interimRef.current = ""
         const text = t.trim()
         if (!text) return
-        stopSpeakRef.current()
-        void sendRef.current(text)
+        pendingFinalRef.current = `${pendingFinalRef.current} ${text}`.trim()
+        // 按住期间先不发；松手后才发，否则连续识别会把一句话拆成好几条消息。
+        if (releaseRequestedRef.current) scheduleFlushRef.current(160)
       },
       onEnd: () => {
         setListening(false)
         setInterim("")
+        // 有些浏览器 stop() 之后才吐 final，给一个很短的缓冲再 flush。
+        if (releaseRequestedRef.current) scheduleFlushRef.current(120)
       },
       onError: (code) => {
+        // 按住时没听到声音不算失败，识别器会自动续上，别把按住状态打断。
+        if (code === "no-speech" && holdingRef.current) {
+          const msg = speechErrorText(code)
+          if (msg) setVoiceErr(msg)
+          return
+        }
+        holdingRef.current = false
+        releaseRequestedRef.current = false
+        pendingFinalRef.current = ""
+        interimRef.current = ""
+        if (voiceTimerRef.current !== null) {
+          window.clearTimeout(voiceTimerRef.current)
+          voiceTimerRef.current = null
+        }
         setListening(false)
         setInterim("")
         const msg = speechErrorText(code)
@@ -139,19 +172,128 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
   // 没有识别引擎时一律走打字，不管偏好里存的是什么
   const mode: "voice" | "text" = voiceReady && inputMode === "voice" ? "voice" : "text"
 
-  function toggleListen() {
-    const ctrl = speechRef.current
-    if (!ctrl) return
-    if (listening) {
-      ctrl.stop()
-      setListening(false)
-      return
-    }
+  function scheduleVoiceFlush(delay = 260) {
+    if (voiceTimerRef.current !== null) window.clearTimeout(voiceTimerRef.current)
+    voiceTimerRef.current = window.setTimeout(() => {
+      voiceTimerRef.current = null
+      if (!releaseRequestedRef.current) return
+      const text = (pendingFinalRef.current || interimRef.current).trim()
+      if (!text) {
+        // 个别浏览器 stop 后 final 会晚到；等满 1.2 秒还没有再提示，避免把半句丢掉。
+        if (Date.now() - releaseAtRef.current < 1200) {
+          scheduleVoiceFlush(240)
+          return
+        }
+        releaseRequestedRef.current = false
+        setVoiceErr("没听到声音，按住空格或按钮再说一次")
+        return
+      }
+      releaseRequestedRef.current = false
+      pendingFinalRef.current = ""
+      interimRef.current = ""
+      setInterim("")
+      setVoiceErr("")
+      stopSpeakRef.current()
+      void sendRef.current(text)
+    }, delay)
+  }
+
+  /** 按下开始听；不发送，等松开。 */
+  function startHoldTalk() {
+    if (mode !== "voice" || !voiceReady) return
+    if (status === "thinking" || setupOpen || summaryOpen) return
+    if (holdingRef.current) return
+    if (!speechRef.current) return
+    holdingRef.current = true
+    releaseRequestedRef.current = false
+    pendingFinalRef.current = ""
+    interimRef.current = ""
     setVoiceErr("")
-    stopSpeak()
-    ctrl.start()
+    setInterim("")
+    stopSpeakRef.current()
+    speechRef.current?.start()
     setListening(true)
   }
+
+  /** 放弃这次按住/等待中的发送（切打字、取消时用）。 */
+  function cancelPendingVoice() {
+    releaseRequestedRef.current = false
+    pendingFinalRef.current = ""
+    interimRef.current = ""
+    if (voiceTimerRef.current !== null) {
+      window.clearTimeout(voiceTimerRef.current)
+      voiceTimerRef.current = null
+    }
+    setInterim("")
+    setListening(false)
+    speechRef.current?.stop()
+  }
+
+  /** 松开：停止识别，等 final 到了再自动发出去。 */
+  function stopHoldTalk(send: boolean) {
+    if (!holdingRef.current) {
+      if (!send) cancelPendingVoice()
+      return
+    }
+    holdingRef.current = false
+    setListening(false)
+    if (!send) {
+      cancelPendingVoice()
+      return
+    }
+    releaseRequestedRef.current = true
+    releaseAtRef.current = Date.now()
+    speechRef.current?.stop()
+    scheduleVoiceFlush(320)
+  }
+
+  // 键盘按住空格说话：按住开始、松开发送。焦点在输入框/其它按钮上时不抢。
+  useEffect(() => {
+    if (mode !== "voice" || !voiceReady) return
+    const isTypingTarget = (target: EventTarget | null) => {
+      const el = target as HTMLElement | null
+      if (!el) return false
+      if (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT") return true
+      if (el.isContentEditable) return true
+      const interactive = el.closest("button, a, [contenteditable='true']")
+      return Boolean(interactive && interactive !== micBtnRef.current)
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.code !== "Space" || e.repeat) return
+      if (isTypingTarget(e.target)) return
+      if (status === "thinking" || setupOpen || summaryOpen) return
+      e.preventDefault()
+      startHoldRef.current()
+    }
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code !== "Space" || !holdingRef.current) return
+      // 不按 target 过滤：按住空格后再点输入框，keyup 会落在输入框上，
+      // 这里必须仍然结束按住状态，否则会一直停在「松开发送」。
+      e.preventDefault()
+      stopHoldRef.current(true)
+    }
+    const onBlur = () => stopHoldRef.current(true)
+    window.addEventListener("keydown", onKeyDown)
+    window.addEventListener("keyup", onKeyUp)
+    window.addEventListener("blur", onBlur)
+    return () => {
+      window.removeEventListener("keydown", onKeyDown)
+      window.removeEventListener("keyup", onKeyUp)
+      window.removeEventListener("blur", onBlur)
+    }
+  }, [mode, voiceReady, status, setupOpen, summaryOpen])
+
+  useEffect(() => {
+    startHoldRef.current = startHoldTalk
+    stopHoldRef.current = stopHoldTalk
+    scheduleFlushRef.current = scheduleVoiceFlush
+  })
+
+  useEffect(() => {
+    return () => {
+      if (voiceTimerRef.current !== null) window.clearTimeout(voiceTimerRef.current)
+    }
+  }, [])
 
   const last = [...messages].reverse().find((m) => m.role === "assistant")
   // 最后一句 AI 已经是大字幕，列表里不再重复；只有一句时干脆不显示列表
@@ -407,15 +549,41 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
             {interim && <p className="chat-voice-interim">“{interim}”</p>}
             {voiceErr && <p className="chat-voice-err">{voiceErr}</p>}
             <button
+              ref={micBtnRef}
+              type="button"
               className={cn("chat-mic", listening && "is-listening")}
-              onClick={toggleListen}
               disabled={status === "thinking" || !voiceReady}
               aria-pressed={listening}
+              aria-label="按住说话，松开自动发送"
+              title="按住说话，松开自动发送；也可以按住空格"
+              onPointerDown={(e) => {
+                if (e.button !== 0) return
+                e.preventDefault()
+                try {
+                  e.currentTarget.setPointerCapture(e.pointerId)
+                } catch {
+                  /* Safari 个别版本不支持捕获，按住仍然可用 */
+                }
+                startHoldTalk()
+              }}
+              onPointerUp={(e) => {
+                e.preventDefault()
+                stopHoldTalk(true)
+              }}
+              onPointerCancel={() => stopHoldTalk(false)}
+              onContextMenu={(e) => e.preventDefault()}
             >
               <span className="chat-mic-dot" aria-hidden />
-              {listening ? "正在听…说完了点一下" : "点一下，说一句"}
+              {listening ? "松开发送" : "按住说话"}
             </button>
-            <button className="chat-mode" onClick={() => { speechRef.current?.stop(); setListening(false); setInputMode("text") }}>
+            <p className="chat-voice-hint">按住按钮或空格说话，松开自动发送</p>
+            <button
+              className="chat-mode"
+              onClick={() => {
+                cancelPendingVoice()
+                setInputMode("text")
+              }}
+            >
               改用打字
             </button>
           </div>
