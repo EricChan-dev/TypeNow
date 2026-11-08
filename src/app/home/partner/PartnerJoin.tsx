@@ -15,12 +15,9 @@ import {
   LifeBuoy,
   Link2,
   MessageSquare,
-  MonitorPlay,
-  QrCode,
   Radio,
   Rocket,
   Send,
-  Sparkles,
   Target,
   TrendingUp,
   UserRound,
@@ -393,61 +390,6 @@ export default function PartnerJoin({
           </div>
         </div>
 
-        {/* ── 真实产品界面 ─────────────────────────────────────────────────
-            用户反馈原页「几乎全是文字」。这里用三张真实练习截图做一条
-            深色展示带：既打断白底长文，也证明推荐的东西真的能每天打开。 */}
-        <section className="showcase-section">
-          <div className="showcase-glow showcase-glow-a" aria-hidden />
-          <div className="showcase-glow showcase-glow-b" aria-hidden />
-          <div className="showcase-inner">
-            <div className="showcase-head">
-              <span className="section-eyebrow"><MonitorPlay />真实产品界面</span>
-              <h2>你推荐的，是一个每天都能打开的练习界面</h2>
-              <p>不是概念图，也不是收益截图。下面是学员每天看到的练习、拼句与指法界面。</p>
-            </div>
-            <div className="showcase-grid">
-              <figure className="showcase-main">
-                <div className="showcase-frame">
-                  <Image
-                    src="/landing/shots/learning.webp"
-                    alt="逐词判分与句子结构可视化练习界面"
-                    width={1200}
-                    height={779}
-                    sizes="(max-width: 768px) 100vw, 720px"
-                  />
-                </div>
-                <figcaption><span>01</span>逐词判分 · 句子结构可视化</figcaption>
-              </figure>
-              <div className="showcase-side">
-                <figure>
-                  <div className="showcase-frame">
-                    <Image
-                      src="/landing/shots/puzzle.webp"
-                      alt="中译英拼句练习界面"
-                      width={1200}
-                      height={695}
-                      sizes="(max-width: 768px) 100vw, 300px"
-                    />
-                  </div>
-                  <figcaption><span>02</span>拼句练习 · 词块重组</figcaption>
-                </figure>
-                <figure>
-                  <div className="showcase-frame">
-                    <Image
-                      src="/landing/shots/fingering.webp"
-                      alt="键盘指法与逐词输入练习界面"
-                      width={1200}
-                      height={727}
-                      sizes="(max-width: 768px) 100vw, 300px"
-                    />
-                  </div>
-                  <figcaption><span>03</span>键位指法 · 盲打肌肉记忆</figcaption>
-                </figure>
-              </div>
-            </div>
-          </div>
-        </section>
-
         {/* ── 为什么值得分享 ───────────────────────────────────────────────── */}
         <div className="story-section">
           <h2 className="story-title">为什么分享学习工具是件顺理成章的事？</h2>
@@ -520,29 +462,7 @@ export default function PartnerJoin({
                   <TrendingUp />
                   为什么它适合被分享
                 </div>
-                <div className="trend-formats">
-                  <div className="trend-format">
-                    <Video />
-                    <div>
-                      <strong>15 秒屏幕录制</strong>
-                      <span>从卡壳到整句敲完</span>
-                    </div>
-                  </div>
-                  <div className="trend-format">
-                    <FileText />
-                    <div>
-                      <strong>图文练习记录</strong>
-                      <span>正确率与表达积累</span>
-                    </div>
-                  </div>
-                  <div className="trend-format">
-                    <Radio />
-                    <div>
-                      <strong>直播带练</strong>
-                      <span>把打卡过程变成内容</span>
-                    </div>
-                  </div>
-                </div>
+                <p className="trend-visual-line">看得见的进度 · 可复制的练习方式</p>
                 <p className="trend-visual-line is-strong">
                   分享的是<span>真实使用</span>，而不是话术
                 </p>
@@ -573,64 +493,6 @@ export default function PartnerJoin({
                 </div>
               </div>
             ))}
-          </div>
-        </div>
-
-        {/* ── 推广素材 ───────────────────────────────────────────────────────
-            纯文字讲「送素材」没有体感，这里直接用三张 CSS 海报示意
-            链接海报、权益海报、二维码海报的实际长相。 */}
-        <div className="story-section materials-section">
-          <div className="materials-head">
-            <div>
-              <span className="section-eyebrow"><Sparkles />随卡附赠的推广素材</span>
-              <h2 className="story-title">不用从零做图，链接、二维码、海报都给你</h2>
-            </div>
-            <p className="story-sub">
-              把练习截图、产品名和你的邀请入口拼在一起，就是一张能直接发出去的海报。
-              下面三种样式在推广中心里都能一键生成。
-            </p>
-          </div>
-          <div className="material-grid">
-            <div className="poster poster-shop">
-              <div className="poster-window">
-                <Image
-                  src="/landing/shots/learning.webp"
-                  alt="喵学社逐词判分练习界面"
-                  width={1200}
-                  height={779}
-                  sizes="(max-width: 768px) 100vw, 360px"
-                />
-              </div>
-              <div className="poster-shop-copy">
-                <strong>把英语练成能用的能力</strong>
-                <span>喵学社 · 中译英打字练习</span>
-              </div>
-              <div className="poster-qr">
-                <QrCode />
-                <span>扫码体验</span>
-              </div>
-            </div>
-            <div className="poster poster-partner">
-              <span className="poster-kicker">合伙人计划</span>
-              <strong>一次买断<br />终身学习</strong>
-              <div className="poster-rule" />
-              <span className="poster-small">专属邀请链接 · {COMMISSION_SETTLEMENT_LABEL}</span>
-              <div className="poster-stamp">PARTNER</div>
-            </div>
-            <div className="poster poster-link">
-              <div className="poster-link-icon"><Link2 /></div>
-              <span className="poster-kicker">你的专属入口</span>
-              <code>typenow.cn/r/你的邀请码</code>
-              <div className="poster-link-foot">
-                <QrCode />
-                <span>链接 / 二维码 / 海报<br />一键生成</span>
-              </div>
-              <QrCode className="poster-link-qr" aria-hidden />
-            </div>
-          </div>
-          <div className="materials-note">
-            <Link2 />
-            <span>所有素材都带你的专属参数，别人从海报或链接进入，都会记在你名下。</span>
           </div>
         </div>
 
@@ -689,13 +551,13 @@ export default function PartnerJoin({
             </div>
             <div className="trust-visual">
               <Image
-                src="/landing/shots/video.webp"
-                alt="视频跟读与逐词对照练习界面"
-                width={1200}
-                height={695}
-                sizes="(max-width: 768px) 100vw, 300px"
+                src="/partner/girl-laptop.jpg"
+                alt="孩子在家用电脑学习英语"
+                width={1600}
+                height={1067}
+                sizes="(max-width: 768px) 100vw, 260px"
               />
-              <span className="trust-visual-caption">视频跟读 · 逐词对照</span>
+              <span className="trust-visual-caption">真实学习场景</span>
             </div>
           </div>
         </div>
@@ -718,11 +580,11 @@ export default function PartnerJoin({
             </div>
             <div className="brand-visual">
               <Image
-                src="/mimi/mimi-awake-static.png"
-                alt="喵学社吉祥物"
-                width={364}
-                height={217}
-                sizes="160px"
+                src="/avatars/personas/anna.jpg"
+                alt="喵学社外教"
+                width={540}
+                height={720}
+                sizes="(max-width: 768px) 130px, 180px"
               />
             </div>
           </div>
