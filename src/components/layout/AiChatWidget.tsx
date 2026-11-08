@@ -79,6 +79,46 @@ function suggestedQuestions(pathname: string | null): string[] {
  */
 const CHAT_PAGE = 8
 
+/** 小咪拖动后的固定位置；只存 left/top，尺寸和 viewport 变化时再 clamp。 */
+const MIMI_POS_KEY = "typenow_mimi_pos"
+
+interface MimiPos {
+  left: number
+  top: number
+}
+
+interface MimiDrag {
+  pointerId: number
+  startX: number
+  startY: number
+  left: number
+  top: number
+  width: number
+  height: number
+  moved: boolean
+}
+
+function clampMimiPos(left: number, top: number, width: number, height: number): MimiPos {
+  const margin = 8
+  return {
+    left: Math.min(Math.max(margin, left), Math.max(margin, window.innerWidth - width - margin)),
+    top: Math.min(Math.max(margin, top), Math.max(margin, window.innerHeight - height - margin)),
+  }
+}
+
+function readMimiPos(): MimiPos | null {
+  try {
+    const raw = localStorage.getItem(MIMI_POS_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as Partial<MimiPos>
+    if (typeof parsed.left !== "number" || typeof parsed.top !== "number") return null
+    if (!Number.isFinite(parsed.left) || !Number.isFinite(parsed.top)) return null
+    return { left: parsed.left, top: parsed.top }
+  } catch {
+    return null
+  }
+}
+
 export function AiChatWidget() {
   const pathname = usePathname()
   const [open, setOpen] = useState(false)
@@ -93,14 +133,112 @@ export function AiChatWidget() {
   const [diamonds, setDiamonds] = useState<number | null>(null)
   const [quota, setQuota] = useState<ChatQuota | null>(null)
   const [showToast, setShowToast] = useState(false)
+  /** null 表示还没拖过，继续用原来的 bottom/right 布局（含手机端避让 tab）。 */
+  const [mimiPos, setMimiPos] = useState<MimiPos | null>(null)
   const router = useRouter()
 
   const bottomRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
+  const mimiRef = useRef<HTMLDivElement>(null)
+  const mimiDragRef = useRef<MimiDrag | null>(null)
+  const mimiLatestRef = useRef<MimiPos | null>(null)
+  const suppressMimiClickRef = useRef(false)
 
   useEffect(() => {
     saveMessages(messages)
   }, [messages])
+
+  // 恢复上次拖到的位置。等首帧渲染完再 setState，顺便按当前屏幕把坐标夹回可见区，
+  // 避免换设备/转屏后小咪停在屏幕外。
+  useEffect(() => {
+    const id = window.requestAnimationFrame(() => {
+      const saved = readMimiPos()
+      if (!saved) return
+      const el = mimiRef.current
+      if (!el) {
+        setMimiPos(saved)
+        return
+      }
+      const rect = el.getBoundingClientRect()
+      setMimiPos(clampMimiPos(saved.left, saved.top, rect.width, rect.height))
+    })
+    return () => window.cancelAnimationFrame(id)
+  }, [])
+
+  // 视口变窄/转屏后，把位置拉回可见区域，避免小咪被甩到屏幕外。
+  useEffect(() => {
+    const onResize = () => {
+      const el = mimiRef.current
+      if (!el) return
+      const rect = el.getBoundingClientRect()
+      setMimiPos((prev) => {
+        if (!prev) return prev
+        const next = clampMimiPos(prev.left, prev.top, rect.width, rect.height)
+        return next.left === prev.left && next.top === prev.top ? prev : next
+      })
+    }
+    window.addEventListener("resize", onResize)
+    window.addEventListener("orientationchange", onResize)
+    return () => {
+      window.removeEventListener("resize", onResize)
+      window.removeEventListener("orientationchange", onResize)
+    }
+  }, [])
+
+  function onMimiPointerDown(e: React.PointerEvent<HTMLDivElement>) {
+    if (e.button !== 0) return
+    const el = mimiRef.current
+    if (!el) return
+    const rect = el.getBoundingClientRect()
+    mimiDragRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      left: rect.left,
+      top: rect.top,
+      width: rect.width,
+      height: rect.height,
+      moved: false,
+    }
+    mimiLatestRef.current = mimiPos
+    // 捕获后，手指移出按钮甚至移出视口也能继续收到 move/up
+    el.setPointerCapture(e.pointerId)
+  }
+
+  function onMimiPointerMove(e: React.PointerEvent<HTMLDivElement>) {
+    const drag = mimiDragRef.current
+    if (!drag || drag.pointerId !== e.pointerId) return
+    const dx = e.clientX - drag.startX
+    const dy = e.clientY - drag.startY
+    // 6px 以内当点击，避免手指轻微抖动被误判成拖动
+    if (!drag.moved && Math.hypot(dx, dy) < 6) return
+    drag.moved = true
+    e.preventDefault()
+    const next = clampMimiPos(drag.left + dx, drag.top + dy, drag.width, drag.height)
+    mimiLatestRef.current = next
+    setMimiPos(next)
+  }
+
+  function onMimiPointerUp(e: React.PointerEvent<HTMLDivElement>) {
+    const drag = mimiDragRef.current
+    if (!drag || drag.pointerId !== e.pointerId) return
+    mimiDragRef.current = null
+    if (drag.moved) {
+      const next = mimiLatestRef.current
+      if (next) {
+        try { localStorage.setItem(MIMI_POS_KEY, JSON.stringify(next)) } catch { /* ignore */ }
+      }
+    } else {
+      setOpen(true)
+    }
+    // 拖动结束浏览器仍会补一个 click；这里 suppresses 掉，避免误开面板。
+    suppressMimiClickRef.current = true
+    window.setTimeout(() => { suppressMimiClickRef.current = false }, 0)
+  }
+
+  function onMimiPointerCancel() {
+    mimiDragRef.current = null
+  }
 
   useEffect(() => {
     fetch("/api/auth/me")
@@ -304,6 +442,19 @@ export function AiChatWidget() {
       {/* Floating button */}
       {!open && (
         <div
+          ref={mimiRef}
+          onPointerDown={onMimiPointerDown}
+          onPointerMove={onMimiPointerMove}
+          onPointerUp={onMimiPointerUp}
+          onPointerCancel={onMimiPointerCancel}
+          onClickCapture={(e) => {
+            if (suppressMimiClickRef.current) {
+              e.preventDefault()
+              e.stopPropagation()
+              suppressMimiClickRef.current = false
+            }
+          }}
+          style={mimiPos ? { left: mimiPos.left, top: mimiPos.top, right: "auto", bottom: "auto", touchAction: "none" } : { touchAction: "none" }}
           className={`fixed bottom-8 right-0 z-40 flex flex-col items-end gap-2${
             // 手机端 home 外框有底部 5-tab 栏（≤768px，z-40 同层），
             // 悬浮猫不抬起来会压在 tab 上。非 home 路由（落地页/登录页）
@@ -313,7 +464,7 @@ export function AiChatWidget() {
         >
           {showToast && (
             <div
-              className="pointer-events-none relative rounded-2xl px-4 py-2.5 shadow-lg"
+              className="pointer-events-none absolute bottom-full right-0 mb-2 rounded-2xl px-4 py-2.5 shadow-lg"
               style={{
                 background: "var(--foreground)",
                 color: "var(--background)",

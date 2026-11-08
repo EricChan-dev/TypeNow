@@ -24,6 +24,7 @@ import {
   type TalkPrefs,
 } from "@/lib/ai-talk/prefs"
 import { PersonaAvatar } from "@/components/home/ai-talk/PersonaAvatar"
+import { globalSpeak } from "@/lib/hooks/useTTSSettings"
 
 const SCENE_IDS = ["cafe", "campus", "shopping", "restaurant", "hotel", "hospital"] as const
 const scenes = SCENE_IDS.map((id) => TOPICS.find((t) => t.id === id)).filter(
@@ -61,20 +62,20 @@ export function TalkLauncher() {
         </Link>
         <div className="kids-title">
           <b>说英语</b>
-          <span>每天 3 分钟，和 {persona.name} 聊一局</span>
+          <span>每天 3 分钟，和{persona.name}聊一局</span>
         </div>
       </header>
 
       <section className="kids-hero">
         <div className="kids-hero-copy">
-          <p className="kids-eyebrow">今天想聊什么？</p>
+          <p className="kids-eyebrow">AI 口语陪练</p>
           <h1>
-            说错也没关系，
+            把学过的词，
             <br />
-            我会等你 3 秒。
+            真正说出来。
           </h1>
           <p className="kids-sub">
-            六个生活场景，每个 5 轮。听不懂可以点「看中文」，卡住了小猫会给你一句能照着说的。
+            AI 会顺着你的话往下聊，边聊边纠正发音和用词；课程里学过的词汇，也会在对话里反复用起来。听不懂可以点「看中文」，卡住了小猫会给你一句能照着说的。
           </p>
           <div className="kids-cta">
             <Link className="kids-btn kids-btn-primary" href={`/home/ai-talk/chat?${prefsToQuery(prefs, "cafe")}`}>
@@ -306,21 +307,17 @@ function MicIcon() {
 
 
 /**
- * 用浏览器自带的 speechSynthesis 念一句试听。
+ * 换老师时念一句试听。
  *
- * 为什么不用有道 TTS：试听要「点一下立刻出声」，走服务端要一次请求 + 一段音频，
- * 而换老师是高频轻动作。音色不如真人，但口音和语速的差别是能听出来的。
+ * 必须和对话里用同一套有道音色（persona.voice），不能退回浏览器 speechSynthesis：
+ * 系统音色只能按 lang 挑「第一个匹配的」，四个助教会全变成同一个声音，
+ * 标签上写的「英式男声 / 美式女声」就完全不成立了。
  */
 function speakSample(persona: TalkPersona) {
-  if (typeof window === "undefined" || !("speechSynthesis" in window)) return
-  const text = persona.sampleLine
-  if (!text) return
-  const synth = window.speechSynthesis
-  synth.cancel()
-  const u = new SpeechSynthesisUtterance(text)
-  u.lang = persona.accent ?? "en-US"
-  u.rate = Math.min(1.15, Math.max(0.75, persona.rate ?? 0.95))
-  const voice = synth.getVoices().find((v) => v.lang.replace("_", "-").startsWith(u.lang))
-  if (voice) u.voice = voice
-  synth.speak(u)
+  if (!persona.sampleLine) return
+  void globalSpeak(persona.sampleLine, {
+    source: "youdao",
+    youdaoVoice: persona.voice,
+    count: 1,
+  })
 }

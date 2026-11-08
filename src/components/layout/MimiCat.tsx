@@ -151,20 +151,17 @@ export function MimiCat({ onActivate }: { onActivate: () => void }) {
     <button
       type="button"
       aria-label="有问题就找AI小咪"
-      title="有问题就找AI小咪"
+      title="点一下找 AI 小咪，按住可拖动"
       onMouseEnter={() => {
         if (phase === "sleep") startOneShot("awake")
       }}
       onFocus={() => {
         if (phase === "sleep") startOneShot("awake")
       }}
-      onPointerDown={() => {
-        onActivate() // 按下即开面板：不依赖抬手位置，快速点击或轻微滑动都不会丢
-      }}
       onClick={() => {
-        onActivate() // 键盘 Enter/Space 走这里；与按下重复触发无副作用
+        onActivate() // 键盘 Enter/Space 走这里；拖动由外层 AiChatWidget 的 pointer 事件接管
       }}
-      className="relative block w-[117px] cursor-pointer border-0 bg-transparent p-0 outline-none sm:w-[139px] sm:-mr-[30px]"
+      className="relative block w-[117px] cursor-grab active:cursor-grabbing border-0 bg-transparent p-0 outline-none sm:w-[139px] sm:-mr-[30px]"
     >
       {/* 睡觉层打底；切去坐立后淡出隐藏（避免和上层叠影），回睡时再淡回来 */}
       <img
