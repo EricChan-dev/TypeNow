@@ -99,6 +99,7 @@ describe("ai-talk · 字典", () => {
       useCourse: true,
       useMistakes: false,
       inputMode: "voice",
+      speed: 1,
       customTopic: null,
     })
     expect(normalizeConfig({ personaId: "james", topicId: "bad" })).toMatchObject({

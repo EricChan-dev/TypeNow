@@ -101,6 +101,7 @@ export function useAiTalk({ variant, initialConfig }: UseAiTalkOptions) {
     useCourse: true,
     useMistakes: false,
     inputMode: "voice",
+    speed: 1,
     ...(initialConfig ?? {}),
   }))
   const [messages, setMessages] = useState<TalkMessage[]>([])
@@ -177,7 +178,9 @@ export function useAiTalk({ variant, initialConfig }: UseAiTalkOptions) {
       stopSpeak()
       // 有道 GET 的文本上限是 512 字符，超出会被服务端拒；这里截断而不是整段丢弃
       const clipped = text.slice(0, 500)
-      const spd = opts?.slow ? 0.62 : persona.rate
+      // 助教人设决定基础语速；设置面板的倍率再乘上去，0.5–3 兜底
+      const speed = Math.min(3, Math.max(0.5, config.speed ?? 1))
+      const spd = opts?.slow ? 0.62 : Math.min(3, Math.max(0.5, persona.rate * speed))
       const url = `/api/youdao/tts?text=${encodeURIComponent(clipped)}&voice=${persona.voice}&spd=${spd}&vol=1`
       const audio = new Audio(url)
       audioRef.current = audio
@@ -202,7 +205,7 @@ export function useAiTalk({ variant, initialConfig }: UseAiTalkOptions) {
         }
       })
     },
-    [persona.rate, persona.voice, stopSpeak],
+    [config.speed, persona.rate, persona.voice, stopSpeak],
   )
 
   useEffect(() => stopSpeak, [stopSpeak])

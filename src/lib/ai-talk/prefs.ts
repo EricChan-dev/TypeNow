@@ -19,11 +19,13 @@ const STORAGE_KEY = "ai-talk:prefs:v1"
 
 export type TalkPrefs = Pick<
   TalkConfig,
-  "personaId" | "replyLength" | "focus" | "offTopic" | "useCourse" | "useMistakes" | "inputMode"
+  "personaId" | "levelId" | "replyLength" | "focus" | "offTopic" | "useCourse" | "useMistakes" | "inputMode" | "speed"
 >
 
 export const DEFAULT_PREFS: TalkPrefs = {
   personaId: "mia",
+  levelId: "a2",
+  speed: 1,
   replyLength: "short",
   focus: "fluency",
   offTopic: "pull",
@@ -76,6 +78,8 @@ export function prefsToQuery(prefs: TalkPrefs, topicId?: string): string {
   const q = new URLSearchParams()
   q.set("p", prefs.personaId)
   if (topicId) q.set("t", topicId)
+  q.set("lv", prefs.levelId)
+  q.set("spd", String(prefs.speed ?? 1))
   q.set("len", prefs.replyLength)
   q.set("focus", prefs.focus)
   q.set("ot", prefs.offTopic)

@@ -11,6 +11,8 @@ type ChatParams = {
   ctn?: string
   p?: string
   t?: string
+  lv?: string
+  spd?: string
   len?: string
   focus?: string
   ot?: string
@@ -34,11 +36,16 @@ export default async function AiTalkChatPage({
 }: {
   searchParams: Promise<ChatParams>
 }) {
-  const { p, t, len, focus, ot, course, mistakes, input, ctn } = await searchParams
+  const { p, t, lv, spd, len, focus, ot, course, mistakes, input, ctn } = await searchParams
   const initialConfig: Partial<TalkConfig> = {}
 
   if (p) initialConfig.personaId = p
   if (t) initialConfig.topicId = t as TalkConfig["topicId"]
+  if (lv) initialConfig.levelId = lv as TalkConfig["levelId"]
+  if (spd) {
+    const n = Number(spd)
+    if (Number.isFinite(n)) initialConfig.speed = Math.min(3, Math.max(0.5, n))
+  }
   if (len) initialConfig.replyLength = len as TalkConfig["replyLength"]
   if (focus) initialConfig.focus = focus as TalkConfig["focus"]
   if (ot) initialConfig.offTopic = ot as TalkConfig["offTopic"]

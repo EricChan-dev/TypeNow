@@ -412,6 +412,11 @@ export function normalizeConfig(raw: unknown) {
     useCourse: c.useCourse !== false,
     useMistakes: c.useMistakes === true,
     inputMode: c.inputMode === "text" ? ("text" as const) : ("voice" as const),
+    // 语速只影响客户端朗读，放 0.5–3 之间兜底，避免旧数据/手改 query 把播放速度拉飞
+    speed:
+      typeof c.speed === "number" && Number.isFinite(c.speed)
+        ? Math.min(3, Math.max(0.5, c.speed))
+        : 1,
     // 自定义场景只留一个名字：长度限制在这里做，下游不用再防
     customTopic:
       typeof (c.customTopic as { name?: unknown } | undefined)?.name === "string" &&

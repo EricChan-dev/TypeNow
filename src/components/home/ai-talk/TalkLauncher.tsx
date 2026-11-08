@@ -11,7 +11,8 @@
  */
 
 import Link from "next/link"
-import { useSyncExternalStore, useState } from "react"
+import { useEffect, useSyncExternalStore, useState } from "react"
+import { createPortal } from "react-dom"
 import {
   ArrowRight,
   AudioLines,
@@ -23,8 +24,9 @@ import {
   Shuffle,
   Sparkles,
   Target,
+  X,
 } from "lucide-react"
-import { PERSONAS, TOPICS } from "@/lib/ai-talk/catalog"
+import { LEVELS, PERSONAS, TOPICS } from "@/lib/ai-talk/catalog"
 import type { TalkPersona } from "@/lib/ai-talk/types"
 import type { TalkFocus, TalkOffTopic, TalkReplyLength } from "@/lib/ai-talk/types"
 import {
@@ -50,6 +52,14 @@ const FEATURES = [
   { icon: Compass, label: "场景陪练", text: "换场景接着聊" },
 ] as const
 
+const SPEEDS = [
+  { value: 0.5, label: "0.5x", hint: "慢速" },
+  { value: 1, label: "1x", hint: "正常" },
+  { value: 1.5, label: "1.5x", hint: "较快" },
+  { value: 2, label: "2x", hint: "快" },
+  { value: 3, label: "3x", hint: "很快" },
+] as const
+
 const OUTCOMES = [
   {
     icon: MessagesSquare,
@@ -73,6 +83,18 @@ export function TalkLauncher() {
   const prefs = useSyncExternalStore(subscribePrefs, getPrefs, getServerPrefs)
   const update = updatePrefs
   const [customScene, setCustomScene] = useState("")
+  const [settingsOpen, setSettingsOpen] = useState(false)
+
+  // 弹窗要盖住 home 底部 tab 栏，必须挂到 body；挂在 .talk-dash 里会被
+  // 页面的层叠上下文截住，手机上「完成」按钮会被 tab 栏压住。
+  useEffect(() => {
+    if (!settingsOpen) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setSettingsOpen(false)
+    }
+    document.addEventListener("keydown", onKeyDown)
+    return () => document.removeEventListener("keydown", onKeyDown)
+  }, [settingsOpen])
 
   // 换老师时念一句她的试听句：四个人各一句、口音不同，
   // 不点开对话也能听出「温柔的美式」和「严谨的英式」差在哪。
@@ -93,6 +115,9 @@ export function TalkLauncher() {
   }
 
   const persona = PERSONAS.find((p) => p.id === prefs.personaId) ?? PERSONAS[0]
+  const level = LEVELS.find((l) => l.id === prefs.levelId) ?? LEVELS[1]
+  const speed = prefs.speed ?? 1
+  const speedText = SPEEDS.find((s) => Math.abs(s.value - speed) < 0.01)?.label ?? `${speed}x`
 
   return (
     <main className="talk-dash">
@@ -265,52 +290,35 @@ export function TalkLauncher() {
           <section className="talk-panel">
             <div className="talk-panel-head">
               <h2>对话设置</h2>
-              <Settings2 size={15} />
+              <button
+                type="button"
+                className="talk-settings-open"
+                onClick={() => setSettingsOpen(true)}
+              >
+                <Settings2 size={14} />
+                调整
+              </button>
             </div>
-            <div className="talk-settings">
-              <Row label="她说多长" hint="孩子刚开口，推荐短句">
-                <Seg
-                  value={prefs.replyLength}
-                  onChange={(v) => update({ replyLength: v as TalkReplyLength })}
-                  options={[
-                    ["short", "短句"],
-                    ["normal", "正常"],
-                    ["long", "长一点"],
-                  ]}
-                />
-              </Row>
-              <Row label="这一局盯什么" hint="同一局只盯一件事">
-                <Seg
-                  value={prefs.focus}
-                  onChange={(v) => update({ focus: v as TalkFocus })}
-                  options={[
-                    ["fluency", "敢说"],
-                    ["accuracy", "说对"],
-                    ["pronunciation", "发音"],
-                  ]}
-                />
-              </Row>
-              <Row label="跑题了怎么办" hint="孩子常会突然讲起学校的事">
-                <Seg
-                  value={prefs.offTopic}
-                  onChange={(v) => update({ offTopic: v as TalkOffTopic })}
-                  options={[
-                    ["pull", "拉回来"],
-                    ["follow", "先顺着聊"],
-                  ]}
-                />
-              </Row>
-              <Row label="怎么回答" hint="语音输入需要 Chrome / Edge">
-                <Seg
-                  value={prefs.inputMode}
-                  onChange={(v) => update({ inputMode: v as TalkPrefs["inputMode"] })}
-                  options={[
-                    ["voice", "按住说"],
-                    ["text", "打字"],
-                  ]}
-                />
-              </Row>
-            </div>
+            <dl className="talk-summary">
+              <div>
+                <dt>语速</dt>
+                <dd>{speedText}</dd>
+              </div>
+              <div>
+                <dt>学习阶段</dt>
+                <dd>{level.name}</dd>
+              </div>
+              <div>
+                <dt>这一局盯</dt>
+                <dd>
+                  {prefs.focus === "fluency" ? "敢说" : prefs.focus === "accuracy" ? "说对" : "发音"}
+                </dd>
+              </div>
+              <div>
+                <dt>回答方式</dt>
+                <dd>{prefs.inputMode === "voice" ? "按住说" : "打字"}</dd>
+              </div>
+            </dl>
           </section>
 
           <section className="talk-panel">
@@ -335,6 +343,156 @@ export function TalkLauncher() {
           </section>
         </aside>
       </div>
+
+      {settingsOpen &&
+        createPortal(
+        <div
+          className="talk-modal-mask"
+          role="dialog"
+          aria-modal="true"
+          aria-label="对话设置"
+          onClick={() => setSettingsOpen(false)}
+        >
+          <div className="talk-modal" onClick={(e) => e.stopPropagation()}>
+            <header className="talk-modal-head">
+              <div>
+                <h2>对话设置</h2>
+                <p>设一次，之后每局都按这个来。</p>
+              </div>
+              <button
+                type="button"
+                className="talk-modal-close"
+                aria-label="关闭"
+                onClick={() => setSettingsOpen(false)}
+              >
+                <X size={18} />
+              </button>
+            </header>
+
+            <div className="talk-modal-body">
+              <section className="talk-modal-section">
+                <h3>语速</h3>
+                <p>调慢一点先听清，调快一点练反应。</p>
+                <div className="talk-speed-grid">
+                  {SPEEDS.map((s) => (
+                    <button
+                      key={s.value}
+                      type="button"
+                      data-active={Math.abs(speed - s.value) < 0.01}
+                      onClick={() => update({ speed: s.value })}
+                    >
+                      <b>{s.label}</b>
+                      <small>{s.hint}</small>
+                    </button>
+                  ))}
+                </div>
+              </section>
+
+              <section className="talk-modal-section">
+                <h3>学习阶段</h3>
+                <p>AI 会按这个阶段控制词汇和句子长度。</p>
+                <div className="talk-level-grid">
+                  {LEVELS.map((l) => (
+                    <button
+                      key={l.id}
+                      type="button"
+                      data-active={prefs.levelId === l.id}
+                      onClick={() => update({ levelId: l.id })}
+                    >
+                      <b>{l.name}</b>
+                      <small>{l.desc}</small>
+                    </button>
+                  ))}
+                </div>
+              </section>
+
+              <section className="talk-modal-section">
+                <h3>对话偏好</h3>
+                <div className="talk-settings">
+                  <Row label="她说多长" hint="孩子刚开口，推荐短句">
+                    <Seg
+                      value={prefs.replyLength}
+                      onChange={(v) => update({ replyLength: v as TalkReplyLength })}
+                      options={[
+                        ["short", "短句"],
+                        ["normal", "正常"],
+                        ["long", "长一点"],
+                      ]}
+                    />
+                  </Row>
+                  <Row label="这一局盯什么" hint="同一局只盯一件事">
+                    <Seg
+                      value={prefs.focus}
+                      onChange={(v) => update({ focus: v as TalkFocus })}
+                      options={[
+                        ["fluency", "敢说"],
+                        ["accuracy", "说对"],
+                        ["pronunciation", "发音"],
+                      ]}
+                    />
+                  </Row>
+                  <Row label="跑题了怎么办" hint="孩子常会突然讲起学校的事">
+                    <Seg
+                      value={prefs.offTopic}
+                      onChange={(v) => update({ offTopic: v as TalkOffTopic })}
+                      options={[
+                        ["pull", "拉回来"],
+                        ["follow", "先顺着聊"],
+                      ]}
+                    />
+                  </Row>
+                  <Row label="怎么回答" hint="语音输入需要 Chrome / Edge">
+                    <Seg
+                      value={prefs.inputMode}
+                      onChange={(v) => update({ inputMode: v as TalkPrefs["inputMode"] })}
+                      options={[
+                        ["voice", "按住说"],
+                        ["text", "打字"],
+                      ]}
+                    />
+                  </Row>
+                </div>
+              </section>
+
+              <section className="talk-modal-section">
+                <h3>这一局的目标</h3>
+                <div className="talk-toggles">
+                  <Toggle
+                    checked={prefs.useCourse}
+                    onChange={(v) => update({ useCourse: v })}
+                    label="复现本节句型"
+                    hint="把这一课的重点句型再用一遍，不引入超纲词"
+                  />
+                  <Toggle
+                    checked={prefs.useMistakes}
+                    onChange={(v) => update({ useMistakes: v })}
+                    label="错过的再考一次"
+                    hint="隔两轮换个问法再问一遍"
+                  />
+                </div>
+              </section>
+
+              <dl className="talk-modal-meta">
+                <div>
+                  <dt>当前话题</dt>
+                  <dd>进对话后选择</dd>
+                </div>
+                <div>
+                  <dt>AI 助教反馈</dt>
+                  <dd>实时纠错 · 发音反馈</dd>
+                </div>
+              </dl>
+            </div>
+
+            <footer className="talk-modal-foot">
+              <button type="button" className="talk-modal-done" onClick={() => setSettingsOpen(false)}>
+                完成
+              </button>
+            </footer>
+          </div>
+        </div>,
+        document.body,
+      )}
     </main>
   )
 }

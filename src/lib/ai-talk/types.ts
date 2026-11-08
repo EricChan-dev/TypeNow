@@ -131,6 +131,8 @@ export interface TalkConfig {
   useMistakes: boolean
   /** 输入方式：默认按住说话，可切成打字（纯 UI 偏好，不进提示词） */
   inputMode: "voice" | "text"
+  /** 语速倍率：0.5–3，1 = 助教默认语速。只影响朗读，不影响提示词 */
+  speed?: number
   /** 用户自定义场景。给了它就不用 topicId 对应的预设 */
   customTopic?: TalkCustomTopic | null
 }
