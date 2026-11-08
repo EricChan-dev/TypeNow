@@ -876,9 +876,423 @@
     .home-ref-shell .hero-copy .hero-badges { justify-content: center; }
     .home-ref-shell .hero-copy h1 { font-size: 32px; }
     .home-ref-shell .hero-offer {
+        /* grid 子项一旦有左右 auto margin 就会收缩成内容宽（实测 212px），
+           必须显式 width:100% 才能吃满 420 的上限。 */
+        width: 100%;
         max-width: 420px;
         margin: 6px auto 0;
         text-align: left;
     }
     .home-ref-shell .flow-cards { grid-template-columns: 1fr; }
+}
+
+/* =========================================================
+   2026-11 视觉密度收敛（全端）。
+
+   用户反馈：「整体排版、字号都太大」。原稿是按落地页的视觉冲击力写的：
+   桌面 h1 46 / 区块标题 32 / 正文 17、区段上下各 50px，手机上仍有 36/24，
+   一屏放不下两组卡片，读起来像海报而不是介绍页。
+
+   这里不改 JSX，只把字号、行高、内边距整体降一档，并让内容在宽屏上居中；
+   断点从原来的 980/768 补到 1080/980/768/480 四档，平板横竖屏都不再直接
+   套桌面尺寸。品牌色、卡片结构、合规文案均未动。
+   ========================================================= */
+.home-ref-shell .partner-wrap {
+    max-width: 1180px;
+    margin: 0 auto;
+    border-radius: 18px;
+}
+.home-ref-shell .hero-banner {
+    padding: 48px clamp(20px, 4vw, 36px) 38px;
+}
+.home-ref-shell .hero-banner .content.hero-inner {
+    max-width: 1040px;
+    gap: clamp(20px, 3vw, 40px);
+}
+.home-ref-shell .hero-label {
+    font-size: 12.5px;
+    padding: 6px 13px;
+    margin-bottom: 16px;
+    letter-spacing: .06em;
+}
+.home-ref-shell .hero-label svg { width: 14px; height: 14px; }
+.home-ref-shell .partner-wrap .hero-banner h1 {
+    font-size: 36px;
+    line-height: 1.32;
+    margin-bottom: 14px;
+    letter-spacing: -.3px;
+}
+/* 必须带 .hero-banner：上面的 `.hero-banner p`（0,2,1）比单独的
+   `.hero-lead`（0,2,0）特异性高，否则这条会被 20px 压回去。 */
+.home-ref-shell .hero-banner .hero-lead {
+    font-size: 15px;
+    line-height: 1.75;
+}
+.home-ref-shell .hero-copy .hero-badges {
+    gap: 9px;
+    margin-top: 18px;
+}
+.home-ref-shell .hero-copy .hero-badge {
+    padding: 7px 12px;
+    font-size: 12.5px;
+}
+.home-ref-shell .hero-copy .hero-badge svg { width: 16px; height: 16px; }
+
+.home-ref-shell .hero-offer {
+    padding: 20px 18px;
+    border-radius: 16px;
+}
+.home-ref-shell .hero-offer-kicker {
+    font-size: 12px;
+    padding: 4px 10px;
+}
+.home-ref-shell .hero-offer-price {
+    margin-top: 10px;
+    font-size: 40px;
+}
+.home-ref-shell .hero-banner .hero-offer-sub {
+    margin-top: 5px;
+    font-size: 12px;
+}
+.home-ref-shell .hero-offer-list { margin-top: 12px; gap: 6px; }
+.home-ref-shell .hero-offer-list li {
+    font-size: 12.5px;
+    line-height: 1.55;
+    padding-left: 15px;
+}
+.home-ref-shell .hero-offer-list li::before { top: 7px; width: 5px; height: 5px; }
+.home-ref-shell .hero-offer-btn {
+    margin-top: 14px;
+    padding: 11px 14px;
+    font-size: 14px;
+    border-radius: 10px;
+}
+.home-ref-shell .hero-banner .hero-offer-note { margin-top: 8px; font-size: 11px; }
+
+.home-ref-shell .story-section {
+    padding: 36px clamp(18px, 4vw, 44px);
+}
+.home-ref-shell .story-title {
+    font-size: 25px;
+    line-height: 1.35;
+    margin-bottom: 20px;
+}
+.home-ref-shell .story-sub {
+    font-size: 13.5px;
+    line-height: 1.7;
+    margin: -8px auto 22px;
+}
+
+.home-ref-shell .flow-cards { gap: 14px; }
+.home-ref-shell .flow-card {
+    gap: 16px;
+    padding: 20px 22px;
+    border-radius: 14px;
+}
+.home-ref-shell .flow-icon {
+    width: 48px;
+    height: 48px;
+    border-radius: 12px;
+}
+.home-ref-shell .flow-icon svg { width: 24px; height: 24px; }
+.home-ref-shell .flow-text h3 { font-size: 17px; margin-bottom: 6px; }
+.home-ref-shell .flow-text p { font-size: 14px; line-height: 1.65; }
+
+.home-ref-shell .audience-block { gap: 28px; }
+.home-ref-shell .aud-left {
+    width: 270px;
+    padding: 24px 20px;
+}
+.home-ref-shell .aud-left h3 { font-size: 22px; margin-bottom: 10px; }
+.home-ref-shell .aud-left p { font-size: 14px; }
+.home-ref-shell .aud-right {
+    gap: 12px;
+    padding: 16px;
+    border-radius: 18px;
+}
+.home-ref-shell .aud-item { padding: 14px; border-radius: 12px; }
+.home-ref-shell .aud-item h4 { font-size: 16px; margin-bottom: 6px; }
+.home-ref-shell .aud-item p { font-size: 13.5px; line-height: 1.55; }
+
+.home-ref-shell .trend-wrapper {
+    padding: 34px clamp(20px, 4vw, 44px);
+    border-radius: 18px;
+}
+.home-ref-shell .trend-block { gap: 28px; }
+.home-ref-shell .trend-text h3 { font-size: 23px; margin-bottom: 14px; line-height: 1.45; }
+.home-ref-shell .trend-text p { font-size: 14.5px; line-height: 1.75; margin-bottom: 14px; }
+.home-ref-shell .trend-tag {
+    font-size: 12px;
+    padding: 5px 12px;
+    margin-bottom: 14px;
+}
+.home-ref-shell .trend-tag svg { width: 14px; height: 14px; }
+.home-ref-shell .trend-visual {
+    width: 320px;
+    padding: 22px;
+    border-radius: 18px;
+}
+.home-ref-shell .trend-visual-line { font-size: 13.5px; line-height: 1.6; }
+
+.home-ref-shell .channel-grid { gap: 18px; }
+.home-ref-shell .channel-box {
+    padding: 28px 22px 22px;
+    border-radius: 18px;
+}
+.home-ref-shell .channel-box .badge {
+    top: -12px;
+    left: 22px;
+    padding: 5px 12px;
+    font-size: 12px;
+}
+.home-ref-shell .channel-body h4 { font-size: 17px; margin-bottom: 8px; }
+.home-ref-shell .channel-body p { font-size: 14px; line-height: 1.7; }
+.home-ref-shell .tag-list { gap: 8px; margin-top: 16px; }
+.home-ref-shell .tag-list span { padding: 5px 10px; font-size: 12px; }
+
+.home-ref-shell .social-proof-grid { gap: 16px; }
+.home-ref-shell .testm-card { padding: 20px; border-radius: 16px; }
+.home-ref-shell .tm-head { gap: 10px; margin-bottom: 14px; }
+.home-ref-shell .tm-avatar { width: 40px; height: 40px; }
+.home-ref-shell .tm-avatar svg { width: 20px; height: 20px; }
+.home-ref-shell .tm-name { font-size: 15px; }
+.home-ref-shell .tm-role { font-size: 12px; }
+.home-ref-shell .tm-desc { font-size: 13.5px; line-height: 1.6; margin-bottom: 14px; }
+.home-ref-shell .tm-scene { padding: 10px; }
+.home-ref-shell .tm-scene span { font-size: 12px; }
+.home-ref-shell .tm-scene strong { font-size: 16px; }
+
+.home-ref-shell .product-trust {
+    padding: 32px;
+    gap: 32px;
+    border-radius: 18px;
+}
+.home-ref-shell .trust-content h3 { font-size: 21px; margin-bottom: 12px; }
+.home-ref-shell .trust-content p { font-size: 14px; line-height: 1.75; margin-bottom: 12px; }
+.home-ref-shell .trust-visual {
+    width: 170px;
+    height: 170px;
+    border-width: 6px;
+}
+.home-ref-shell .trust-visual svg { width: 84px; height: 84px; }
+.home-ref-shell .cta-feat-list { gap: 14px; margin-bottom: 24px; }
+.home-ref-shell .cta-feat-title { font-size: 15px; margin-bottom: 3px; }
+.home-ref-shell .cta-feat-desc { font-size: 13.5px; line-height: 1.6; }
+.home-ref-shell .cta-feat-check svg { width: 17px; height: 17px; }
+
+.home-ref-shell .brand-card {
+    padding: 32px;
+    gap: 32px;
+    border-radius: 18px;
+}
+.home-ref-shell .brand-kicker {
+    padding: 5px 11px;
+    font-size: 12px;
+    margin-bottom: 12px;
+}
+.home-ref-shell .brand-card h3 { font-size: 21px; margin-bottom: 10px; }
+.home-ref-shell .brand-card p { font-size: 14px; line-height: 1.75; }
+.home-ref-shell .brand-visual {
+    width: 160px;
+    height: 160px;
+    border-radius: 18px;
+}
+.home-ref-shell .brand-visual svg { width: 84px; height: 84px; }
+
+.home-ref-shell .steps-row { gap: 20px; }
+.home-ref-shell .step-line { top: 30px; }
+.home-ref-shell .step-badge {
+    width: 60px;
+    height: 60px;
+    margin-bottom: 14px;
+    border-width: 1.5px;
+}
+.home-ref-shell .step-badge svg { width: 24px; height: 24px; }
+.home-ref-shell .step-col h4 { font-size: 16px; margin-bottom: 6px; }
+.home-ref-shell .step-col p { font-size: 13px; line-height: 1.6; }
+
+.home-ref-shell .cta-panel {
+    padding: 32px;
+    border-radius: 18px;
+}
+.home-ref-shell .cta-inner { gap: 32px; }
+.home-ref-shell .cta-h4 { font-size: 18px; margin-bottom: 18px; }
+.home-ref-shell .cta-h4 svg { width: 18px; height: 18px; }
+.home-ref-shell .cta-sub-grid { gap: 10px; }
+.home-ref-shell .cta-sub-card { padding: 14px; border-radius: 10px; }
+.home-ref-shell .cta-sub-title { font-size: 13.5px; margin-bottom: 4px; }
+.home-ref-shell .cta-sub-desc { font-size: 12px; line-height: 1.5; }
+.home-ref-shell .cta-price-box {
+    width: 250px;
+    padding: 28px 22px;
+    border-radius: 16px;
+}
+.home-ref-shell .cta-kicker {
+    font-size: 12px;
+    letter-spacing: 1.2px;
+    margin-bottom: 8px;
+}
+.home-ref-shell .cta-price { font-size: 42px; margin-bottom: 6px; }
+.home-ref-shell .cta-price span { font-size: 20px; }
+.home-ref-shell .cta-price-sub { font-size: 12.5px; margin-bottom: 24px; }
+.home-ref-shell .cta-divider { margin-bottom: 22px; }
+.home-ref-shell .cta-join-btn { padding: 13px 20px; font-size: 15px; }
+.home-ref-shell .cta-note { margin-top: 12px; font-size: 11.5px; }
+
+.home-ref-shell .faq-grid { gap: 14px; }
+.home-ref-shell .faq-card { padding: 18px; border-radius: 14px; }
+.home-ref-shell .faq-q { font-size: 14.5px; margin-bottom: 8px; }
+.home-ref-shell .faq-q svg { width: 17px; height: 17px; }
+.home-ref-shell .faq-a { font-size: 13px; line-height: 1.65; }
+
+.home-ref-shell .rule-list { gap: 5px; }
+.home-ref-shell .rule-list li { font-size: 12px; line-height: 1.65; }
+
+.home-ref-shell .bottom-cta { padding: 44px 20px 36px; }
+.home-ref-shell .btn-massive {
+    padding: 14px 28px;
+    font-size: 17px;
+}
+.home-ref-shell .btn-massive svg { width: 20px; height: 20px; margin-right: 8px; }
+.home-ref-shell .bottom-cta p { margin-top: 14px; font-size: 13px; line-height: 1.7; }
+
+/* 平板：先收一档字号，但保留两栏 Hero 与三列见证卡。 */
+@media (max-width: 1080px) {
+    .home-ref-shell .partner-wrap .hero-banner h1 { font-size: 32px; }
+    .home-ref-shell .hero-banner .content.hero-inner { gap: 24px; }
+    .home-ref-shell .story-section { padding: 32px clamp(18px, 3.5vw, 34px); }
+    .home-ref-shell .story-title { font-size: 22px; }
+    .home-ref-shell .trend-visual { width: 300px; }
+    .home-ref-shell .product-trust { gap: 24px; }
+}
+
+/* 竖屏平板 / 窄桌面：Hero 转单列，文案居中；卡片不再抢横向空间。 */
+@media (max-width: 980px) {
+    .home-ref-shell .hero-banner .content.hero-inner {
+        grid-template-columns: 1fr;
+        text-align: center;
+    }
+    .home-ref-shell .hero-copy .hero-badges { justify-content: center; }
+    .home-ref-shell .hero-banner { padding: 34px 20px 28px; }
+    .home-ref-shell .partner-wrap .hero-banner h1 { font-size: 30px; }
+    .home-ref-shell .hero-offer {
+        max-width: 420px;
+        margin: 4px auto 0;
+        text-align: left;
+    }
+    .home-ref-shell .audience-block { gap: 20px; }
+    .home-ref-shell .aud-left { width: 240px; }
+    .home-ref-shell .cta-inner { gap: 24px; }
+    .home-ref-shell .cta-price-box { width: 230px; }
+}
+
+/* 手机：一屏能完整看到一组卡片；标题不超过 27px。 */
+@media (max-width: 768px) {
+    .home-ref-shell .partner-wrap { border-radius: 14px; }
+    .home-ref-shell .hero-banner { padding: 30px 16px 24px; }
+    .home-ref-shell .hero-banner .content.hero-inner { gap: 18px; }
+    .home-ref-shell .hero-label {
+        padding: 5px 11px;
+        margin-bottom: 12px;
+        font-size: 11.5px;
+    }
+    .home-ref-shell .partner-wrap .hero-banner h1 {
+        font-size: 27px;
+        line-height: 1.35;
+        margin-bottom: 10px;
+    }
+    .home-ref-shell .hero-banner .hero-lead { font-size: 14px; line-height: 1.7; }
+    /* 手机上原来 badges 竖排，两条各占整行，白占一屏；改回自动换行的胶囊。 */
+    .home-ref-shell .hero-copy .hero-badges {
+        flex-direction: row;
+        flex-wrap: wrap;
+        gap: 7px;
+        margin-top: 14px;
+    }
+    .home-ref-shell .hero-copy .hero-badge {
+        width: auto;
+        padding: 6px 10px;
+        font-size: 12px;
+    }
+    .home-ref-shell .hero-offer { width: 100%; max-width: 420px; padding: 16px 14px; }
+    .home-ref-shell .hero-offer-price { font-size: 34px; }
+
+    .home-ref-shell .story-section { padding: 26px 16px; }
+    .home-ref-shell .story-title { font-size: 20px; margin-bottom: 16px; }
+    .home-ref-shell .story-sub { margin: -4px auto 18px; font-size: 13px; }
+
+    .home-ref-shell .flow-card { padding: 16px; gap: 12px; }
+    .home-ref-shell .flow-icon { width: 42px; height: 42px; }
+    .home-ref-shell .flow-text h3 { font-size: 16px; }
+    .home-ref-shell .flow-text p { font-size: 13.5px; }
+
+    .home-ref-shell .audience-block { gap: 14px; }
+    .home-ref-shell .aud-left { width: 100%; padding: 20px 16px; }
+    .home-ref-shell .aud-left h3 { font-size: 20px; }
+    .home-ref-shell .aud-right { padding: 12px; gap: 8px; }
+    .home-ref-shell .aud-item { padding: 12px; }
+    .home-ref-shell .aud-item h4 { font-size: 15px; }
+    .home-ref-shell .aud-item p { font-size: 13px; }
+
+    .home-ref-shell .trend-wrapper { padding: 22px 16px; }
+    .home-ref-shell .trend-text h3 { font-size: 20px; }
+    .home-ref-shell .trend-text p { font-size: 13.5px; }
+    /* 原移动端规则带 !important，需同级覆盖。 */
+    .home-ref-shell .trend-block { gap: 24px !important; }
+    .home-ref-shell .trend-visual { width: 100% !important; padding: 18px 14px !important; }
+
+    .home-ref-shell .channel-grid { gap: 14px; }
+    .home-ref-shell .channel-box { padding: 24px 16px 16px; }
+    .home-ref-shell .channel-box .badge { left: 16px; }
+    .home-ref-shell .channel-body h4 { font-size: 16px; }
+    .home-ref-shell .channel-body p { font-size: 13.5px; }
+
+    .home-ref-shell .social-proof-grid { gap: 12px; }
+    .home-ref-shell .testm-card { padding: 16px; }
+
+    /* 原文件这里留了 45px!important，会压过上面的 26px；一并收敛。 */
+    .home-ref-shell .product-trust-section { padding-top: 26px !important; }
+    .home-ref-shell .product-trust { padding: 24px 16px; gap: 20px; }
+    .home-ref-shell .trust-content h3 { font-size: 19px; }
+    .home-ref-shell .trust-content p { font-size: 13.5px; }
+    .home-ref-shell .trust-visual { width: 130px; height: 130px; }
+    .home-ref-shell .trust-visual svg { width: 64px; height: 64px; }
+
+    .home-ref-shell .brand-card { padding: 24px 16px; gap: 20px; }
+    .home-ref-shell .brand-card h3 { font-size: 19px; }
+    .home-ref-shell .brand-card p { font-size: 13.5px; }
+    .home-ref-shell .brand-visual { width: 120px; height: 120px; }
+    .home-ref-shell .brand-visual svg { width: 64px; height: 64px; }
+
+    .home-ref-shell .steps-row { gap: 24px; }
+    .home-ref-shell .step-badge { width: 54px; height: 54px; }
+    .home-ref-shell .step-col h4 { font-size: 15px; }
+    .home-ref-shell .step-col p { font-size: 12.5px; }
+
+    .home-ref-shell .cta-panel { padding: 22px 16px; }
+    .home-ref-shell .cta-inner { gap: 20px; }
+    .home-ref-shell .cta-h4 { font-size: 17px; }
+    .home-ref-shell .cta-price-box { width: 100%; padding: 22px 16px; }
+    .home-ref-shell .cta-price { font-size: 38px; }
+    .home-ref-shell .cta-join-btn { font-size: 14px; }
+
+    .home-ref-shell .faq-card { padding: 14px; }
+    .home-ref-shell .faq-q { font-size: 13.5px; }
+    .home-ref-shell .faq-a { font-size: 12.5px; }
+
+    .home-ref-shell .bottom-cta { padding: 32px 16px 28px; }
+    .home-ref-shell .btn-massive {
+        width: 100%;
+        padding: 13px 18px;
+        font-size: 15px;
+    }
+    .home-ref-shell .bottom-cta p { font-size: 12.5px; }
+}
+
+@media (max-width: 480px) {
+    .home-ref-shell .partner-wrap .hero-banner h1 { font-size: 24px; }
+    .home-ref-shell .story-section { padding: 22px 14px; }
+    .home-ref-shell .story-title { font-size: 19px; }
+    .home-ref-shell .cta-price { font-size: 34px; }
+    .home-ref-shell .btn-massive { font-size: 14px; }
 }
