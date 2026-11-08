@@ -28,6 +28,8 @@
 #      <distDir>/dev/lock 判定"同目录已有实例"并直接拒绝启动，
 #      换一个 distDir 后两把锁互不相干。
 /.next-e2e/
+# miaoxueshe.cn 本地构建目录（scripts/deploy-miaoxueshe.sh 打包用）。
+/.next-release/
 
 # production
 /build
