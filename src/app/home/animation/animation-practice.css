@@ -1579,24 +1579,52 @@ html[data-site-theme="dark"] .course-detail .detailname .course-actions .anim-ac
   right: 0;
   bottom: 0;
   z-index: 4;
-  max-height: 72%;
+  /* 答案带要完整露出最后一行：72% 只够一行半，第二行最后一个词会被
+     `overflow-y:auto` 藏在带子下方（2026-11 用户反馈「最后一个词显示不出来」）。
+     整块最多占满画幅，内部再用更紧的字号/行距压进两行。 */
+  max-height: 100%;
   margin: 0;
-  padding: 26px 16px 10px;
+  padding: 12px 14px 6px;
+  --dictation-review-font-scale: 0.56;
   border: 0;
   border-radius: 0;
   background: linear-gradient(
     180deg,
-    rgba(6, 8, 12, 0) 0%,
-    rgba(6, 8, 12, 0.72) 22%,
-    rgba(6, 8, 12, 0.9) 100%
+    rgba(6, 8, 12, 0.94) 0%,
+    rgba(6, 8, 12, 0.98) 18%,
+    rgba(6, 8, 12, 0.99) 100%
   );
-  backdrop-filter: blur(2px);
-  -webkit-backdrop-filter: blur(2px);
+  /* 底色必须够实：文末的合成层规则会在部分机型上关掉 backdrop-filter，
+     不能靠模糊压背景；亮色卡通上白字还要靠下面的 text-shadow。 */
 }
 
 /* 浮层里的字本来就在深色渐变上，词块/音标的颜色不用再压 */
 .practice-shell .anim-band.is-overlay .sentence-line {
-  padding-top: 22px;
+  /* 覆盖层的留白按「字幕」而不是「整屏答案」给：上面 12px 给中文 chip 悬停，
+     行距压到 6px，保证两行答案 + 中文脚注能一起放进画幅。 */
+  gap: 6px 12px;
+  padding-top: 6px;
+  padding-bottom: 0;
+  margin-bottom: 0;
+}
+
+.practice-shell .anim-band.is-overlay .word-text {
+  margin-bottom: 2px;
+  padding-bottom: 3px;
+}
+
+/* 答案覆盖在卡通画面上时，亮色皮肤/天空会让白字发虚；补一层暗投影，
+   不改字色也不改底色饱和度。 */
+.practice-shell .anim-band.is-overlay .word-text,
+.practice-shell .anim-band.is-overlay .word-phonetic,
+.practice-shell .anim-band.is-overlay .word-pos-label,
+.practice-shell .anim-band.is-overlay .word-translation,
+.practice-shell .anim-band.is-overlay .anim-band-zh {
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9), 0 0 12px rgba(0, 0, 0, 0.55);
+}
+
+.practice-shell .anim-band.is-overlay .anim-band-foot {
+  padding-top: 2px;
 }
 
 .practice-shell .anim-band.is-overlay .anim-band-foot {
