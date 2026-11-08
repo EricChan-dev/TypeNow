@@ -785,6 +785,36 @@
   .ha-row73 { order: 6; }
 }
 
+/* 平板（560–880）把「学习数据 + 学习日历」并成一行。
+ *
+ * 这一档原来跟手机一样是单列：日历卡撑满整行，7 列格子跟着容器变宽，
+ * 每格 aspect-ratio: 1/1 —— iPad 竖屏内容宽 ~740px 时单格 ~98px、
+ * 整张月历接近 650px 高，用户反馈「占一整行，太高太大」。
+ * 这里不锁死日历宽度（不同 iPad 宽度差别很大），而是让它和左侧的
+ * 学习数据各占一半：格子自然回到 ~40-55px，与桌面右栏里的日历观感一致。
+ * 其余卡片仍横跨两列，手机（<560）继续单列全宽，不动现有手机版式。 */
+@container hac (min-width: 560px) and (max-width: 880px) {
+  .ha-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+
+  .ha-card-starter,
+  .ha-today-row,
+  .ha-entries-wrap,
+  .ha-side-recent,
+  .ha-row73 {
+    grid-column: 1 / -1;
+  }
+
+  /* 只让这两张卡各占一列；order 4/5 保证它们落在同一行。 */
+  .ha-card-stats,
+  .ha-card-cal {
+    grid-column: auto;
+  }
+}
+
 /* ── 卡片与卡头 ─────────────────────────────────────────────────────────── */
 
 .ha-card {

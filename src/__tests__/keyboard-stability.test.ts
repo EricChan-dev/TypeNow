@@ -3,11 +3,12 @@
  *   「句子练习页，如果没有连接物理键盘，软键盘弹出后不要影响页面 —— 可以被遮挡，
  *   页面不要被软键盘影响布局，软键盘弹出后页面不要动。」
  *
- * 三层防线，这个文件各守一层：
+ * 后续（2026-11，iPad 反馈）修正了「页面不要动」的解释：需要**按需**把正在输入
+ * 的格子抬到键盘上方，而不是一味归零。三条约束：
  *   · 全局 viewport 声明 interactive-widget=resizes-visual（键盘只遮挡不挤压布局）；
  *   · 练习组件里所有 focus 一律 preventScroll（聚焦不许带着页面滚）；
- *   · visualViewport 外壳锁兜底（不认 meta 的旧内核把 .practice-shell 钉在弹出前
- *     的高度，键盘收起后解除）。
+ *   · visualViewport 外壳锁兜底旧内核；iPad 再额外做「只补差额」的 reveal，
+ *     已经露出时完全不滚（否则就是用户看到的 100–200ms 上移/回弹闪烁）。
  */
 import { describe, it, expect } from "vitest"
 import fs from "node:fs"
@@ -38,6 +39,22 @@ describe("练习页软键盘稳定性", () => {
     expect(src).toContain("window.visualViewport")
     expect(src).toContain('closest<HTMLElement>(".practice-shell")')
     expect(src).toContain("onVVResize")
+  })
+
+  it("iPad 走按需 reveal：已经露出就不滚，避免输入时上移/回弹闪烁", () => {
+    const src = read("src/components/home/learn/DictationPractice.tsx")
+    expect(src).toContain("isAppleTouchDevice")
+    expect(src).toContain("revealScrollDelta")
+    expect(src).toContain("const revealFocusedInput")
+    expect(src).toContain('vv.addEventListener("resize", onViewportChange)')
+    // iOS 分支（外壳取出之后、reveal 之前）不挂 vv scroll 归零 ——
+    // 那会把系统刚做的 caret reveal 立刻拉回去。
+    const iosBlock = src.slice(
+      src.indexOf("const shell = shellRef.current"),
+      src.indexOf("const revealFocusedInput"),
+    )
+    expect(iosBlock).not.toContain('addEventListener("scroll"')
+    expect((src.match(/vv\.addEventListener\("scroll"/g) ?? []).length).toBe(1)
   })
 
   it("换句归零的滚动保留（那是换句定位，不是键盘/聚焦行为）", () => {

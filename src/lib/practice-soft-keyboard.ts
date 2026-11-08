@@ -87,3 +87,59 @@ export function shouldShowSoftKbConfirm(input: {
 }): boolean {
   return input.touchPrimary && input.hasFocusedSlot && input.acceptingInput
 }
+
+/**
+ * 是不是 iPad / iPhone（含 iPadOS 13+ 的「伪装成 Mac」）。
+ *
+ * 用途只有一个：软键盘把输入框顶出可视区时的兜底策略不同 ——
+ * iPad Safari 只缩 visualViewport、不改 innerHeight，而且系统 caret reveal
+ * 会被 `preventScroll` 和整页高度锁抵消，必须我们主动滚；安卓（小米平板等）
+ * 本来就能把输入行滚到键盘上方，不能额外干预。
+ *
+ * iPadOS 13+ 的 Safari 默认发桌面 UA：platform 是 `MacIntel`，靠
+ * `maxTouchPoints > 1` 与真 Mac 区分（真 Mac 的触控板不是 touch point）。
+ */
+export function isAppleTouchDevice(input: {
+  userAgent: string
+  platform: string
+  maxTouchPoints: number
+}): boolean {
+  if (/iP(hone|ad|od)/i.test(input.userAgent)) return true
+  return input.platform === "MacIntel" && input.maxTouchPoints > 1
+}
+
+/**
+ * 让聚焦的输入框完整落在键盘上方，外壳需要向上滚多少 px。
+ *
+ * 返回正数 = 向上滚（内容上移），负数 = 向下滚；已经可见返回 0。
+ * 上下都留 `margin`，避免输入框贴在可视区边缘（iOS 的光标气泡也会被裁）。
+ *
+ * 坐标口径：`rectTop/rectBottom` 来自 `getBoundingClientRect()`，是**布局视口**
+ * 坐标；`viewportTop/viewportBottom` 必须传 visualViewport 的
+ * `offsetTop / offsetTop + height`（再与 innerHeight 取交集）。键盘弹起时
+ * 后者才是真正看得见的那块，直接用 innerHeight 会算出 0（iPad Safari 的
+ * innerHeight 根本不变）。
+ */
+export function revealScrollDelta(input: {
+  rectTop: number
+  rectBottom: number
+  viewportTop: number
+  viewportBottom: number
+  margin?: number
+}): number {
+  const { rectTop, rectBottom, viewportTop, viewportBottom } = input
+  if (
+    !Number.isFinite(rectTop) ||
+    !Number.isFinite(rectBottom) ||
+    !Number.isFinite(viewportTop) ||
+    !Number.isFinite(viewportBottom)
+  ) {
+    return 0
+  }
+  const margin = input.margin ?? 16
+  const bottomOverflow = rectBottom + margin - viewportBottom
+  if (bottomOverflow > 0.5) return Math.ceil(bottomOverflow)
+  const topOverflow = viewportTop + margin - rectTop
+  if (topOverflow > 0.5) return -Math.ceil(topOverflow)
+  return 0
+}

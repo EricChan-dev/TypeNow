@@ -2,6 +2,8 @@ import { describe, it, expect } from "vitest"
 import {
   SOFT_KB_CONFIRM_GAP,
   SOFT_KB_CONFIRM_HEIGHT,
+  isAppleTouchDevice,
+  revealScrollDelta,
   shouldShowSoftKbConfirm,
   softKbConfirmTop,
 } from "@/lib/practice-soft-keyboard"
@@ -73,5 +75,88 @@ describe("softKbConfirmTop", () => {
 
   it("坐标拿不到（NaN）时退化为 0", () => {
     expect(softKbConfirmTop({ ...viewport, anchorTop: Number.NaN, anchorBottom: Number.NaN })).toBe(0)
+  })
+})
+
+/**
+ * iPad 软键盘遮挡修复（2026-11 用户反馈）：
+ * iPad 上键盘弹出后页面没有整体上移，输入框被盖住；而每次输入又会出现
+ * 100–200ms 的「上移后立刻回弹」。修复策略是「只补差额」——已经露出就不滚，
+ * 所以下面把边界量清楚，避免多滚一像素导致反复抖动。
+ */
+describe("isAppleTouchDevice", () => {
+  it("识别 iPad / iPhone 的原生 UA", () => {
+    expect(
+      isAppleTouchDevice({
+        userAgent: "Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X) AppleWebKit/605.1.15",
+        platform: "iPad",
+        maxTouchPoints: 5,
+      }),
+    ).toBe(true)
+    expect(
+      isAppleTouchDevice({
+        userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)",
+        platform: "iPhone",
+        maxTouchPoints: 5,
+      }),
+    ).toBe(true)
+  })
+
+  it("iPadOS 13+ 的桌面 UA：MacIntel + 多点触控才算 iPad", () => {
+    expect(
+      isAppleTouchDevice({
+        userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+        platform: "MacIntel",
+        maxTouchPoints: 5,
+      }),
+    ).toBe(true)
+    // 真 Mac 的触控板不是 touch point
+    expect(
+      isAppleTouchDevice({
+        userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+        platform: "MacIntel",
+        maxTouchPoints: 0,
+      }),
+    ).toBe(false)
+  })
+
+  it("小米/安卓平板不误判（它们的上移本来就是对的）", () => {
+    expect(
+      isAppleTouchDevice({
+        userAgent: "Mozilla/5.0 (Linux; Android 14; 23046RP50C) AppleWebKit/537.36",
+        platform: "Linux armv8l",
+        maxTouchPoints: 5,
+      }),
+    ).toBe(false)
+  })
+})
+
+describe("revealScrollDelta", () => {
+  const viewport = { viewportTop: 0, viewportBottom: 500 }
+
+  it("输入框已经完整露出 → 不滚（这是去闪烁的关键）", () => {
+    expect(revealScrollDelta({ ...viewport, rectTop: 380, rectBottom: 420 })).toBe(0)
+    // 正好贴到留白边界也不算溢出
+    expect(revealScrollDelta({ ...viewport, rectTop: 380, rectBottom: 484 })).toBe(0)
+  })
+
+  it("被键盘盖住 → 只补「底边 + 留白」超出可视区的那一段", () => {
+    // 输入框 460~520，键盘上沿 500：需要上移 520+16-500=36
+    expect(revealScrollDelta({ ...viewport, rectTop: 460, rectBottom: 520 })).toBe(36)
+  })
+
+  it("键盘把可视区压得很矮时也只补差额，不会按整屏高度滚", () => {
+    const short = { viewportTop: 0, viewportBottom: 300 }
+    expect(revealScrollDelta({ ...short, rectTop: 600, rectBottom: 650 })).toBe(366)
+  })
+
+  it("输入框跑到可视区上方（系统把页面平移了）→ 返回负值，滚回来", () => {
+    expect(revealScrollDelta({ ...viewport, rectTop: 8, rectBottom: 48 })).toBe(-8)
+  })
+
+  it("坐标拿不到时退化为 0，不乱滚", () => {
+    expect(
+      revealScrollDelta({ viewportTop: 0, viewportBottom: 500, rectTop: Number.NaN, rectBottom: 0 }),
+    ).toBe(0)
   })
 })

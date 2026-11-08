@@ -77,13 +77,27 @@ describe("图片入场动画", () => {
   })
 })
 
-describe("软键盘不许顶起页面", () => {
+describe("软键盘把输入框抬到键盘上方（iPad）", () => {
   const src = read(PRACTICE)
 
-  it("有 visualViewport 滚动归零的兜底（系统 native reveal 拦不住，只能纠回来）", () => {
+  it("iPad/iPhone 走按需 reveal，不再在 vv 滚动时无条件归零", () => {
+    expect(src).toContain("isAppleTouchDevice")
+    expect(src).toContain("revealScrollDelta")
+    expect(src).toContain("revealFocusedInput")
+    expect(src).toContain('vv.addEventListener("resize", onViewportChange)')
+    expect(src).toContain('document.addEventListener("focusin", onFocusIn)')
+  })
+
+  it("安卓保留原来的窗口归零兜底（小米平板上移正常，不能改坏）", () => {
     expect(src).toContain("keepPageStill")
     expect(src).toContain('vv.addEventListener("scroll", keepPageStill)')
-    expect(src).toContain("window.scrollTo(0, 0)")
+    // keepPageStill 必须出现在「非 iOS」分支里，且早于 iOS 的 reveal 逻辑。
+    const nonIosBranch = src.indexOf("!isAppleTouchDevice")
+    const keepPageStill = src.indexOf("keepPageStill")
+    const reveal = src.indexOf("const revealFocusedInput")
+    expect(nonIosBranch).toBeGreaterThan(-1)
+    expect(keepPageStill).toBeGreaterThan(nonIosBranch)
+    expect(reveal).toBeGreaterThan(keepPageStill)
   })
 })
 

@@ -143,6 +143,8 @@ import {
 } from "@/lib/analytics"
 import { isTouchPrimaryNow } from "@/lib/desktop-only"
 import {
+  isAppleTouchDevice,
+  revealScrollDelta,
   shouldShowSoftKbConfirm,
   softKbConfirmTop,
 } from "@/lib/practice-soft-keyboard"
@@ -1931,28 +1933,93 @@ export function DictationPractice({
   }, [paused, status, sentenceId, slots, focusedSlot])
 
   /**
-   * 手机/平板：软键盘弹起时不许把页面顶上去（2026-11 用户要求）。
+   * 软键盘弹起时把「正在输入的格子」抬到键盘上方（2026-11，iPad 反馈）。
    *
-   * 聚焦本身已经全部 `preventScroll`，但 iOS Safari / 微信内置浏览器在**软键盘
-   * 要腾地方**时仍会自己滚一次文档 —— 那是系统行为，`preventScroll` 拦不住。
-   * 练习壳是 `position: relative; height: 100dvh; overflow: hidden`，文档本身
-   * 没有可滚动的高度，所以这里只要把窗口滚动归零，就等于把「键盘把页面推上去」
-   * 那一下抖掉；用户明确接受「输入格被键盘遮挡」。
+   * 两件事必须分开看：
+   *   1. iPad Safari 的软键盘只缩 visualViewport、不改 innerHeight，所以上面的
+   *      外壳锁不会触发；系统 caret reveal 又被全局 preventScroll + 整页高度锁
+   *      抵消，结果就是「键盘弹了，输入框还盖在下面」。
+   *   2. 之前这里监听 vv 的 scroll/resize，一有变化就 `window.scrollTo(0, 0)`。
+   *      系统刚把页面/光标揭示动了一点，就被立刻拉回 —— 用户看到的是 100–200ms
+   *      的「先上移再回弹」闪烁。
    *
-   * 只听 visualViewport（键盘引起的变化只会出现在它上面）：无脑重置
-   * `window.scrollTo` 在不支持的浏览器上是空操作，桌面端滚动位置本来就是 0。
+   * 现在只做按需滚动：聚焦或键盘尺寸变化后，量输入框相对 visualViewport 的
+   * 位置，只补「还差多少才能完整露出」这一小段（`behavior: "auto"`，跟键盘
+   * 动画同一帧，不额外制造平滑动画）。已经露出就完全不动 —— 连续输入时不会
+   * 每敲一个字就触发一次上移/回弹。
+   *
+   * 只对 iPad/iPhone 生效：小米等安卓平板本来就能正确上移，保留原来的
+   * 「窗口归零」兜底，不改变已经正常的行为。
    */
   useEffect(() => {
     const vv = window.visualViewport
     if (!vv) return
-    const keepPageStill = () => {
-      if (window.scrollY !== 0 || window.scrollX !== 0) window.scrollTo(0, 0)
+
+    if (
+      !isAppleTouchDevice({
+        userAgent: navigator.userAgent,
+        platform: navigator.platform,
+        maxTouchPoints: navigator.maxTouchPoints,
+      })
+    ) {
+      // 非 iOS：维持原行为（安卓本来就能把输入行滚进可视区）。
+      const keepPageStill = () => {
+        if (window.scrollY !== 0 || window.scrollX !== 0) window.scrollTo(0, 0)
+      }
+      vv.addEventListener("scroll", keepPageStill)
+      vv.addEventListener("resize", keepPageStill)
+      return () => {
+        vv.removeEventListener("scroll", keepPageStill)
+        vv.removeEventListener("resize", keepPageStill)
+      }
     }
-    vv.addEventListener("scroll", keepPageStill)
-    vv.addEventListener("resize", keepPageStill)
+
+    const shell = shellRef.current
+    /** 把当前聚焦的输入框滚进可视区；没聚焦 / 已完整可见时什么也不做。 */
+    const revealFocusedInput = () => {
+      const el = document.activeElement
+      if (!(el instanceof HTMLInputElement) || !el.classList.contains("word-input")) return
+      const rect = el.getBoundingClientRect()
+      const viewportTop = Math.max(0, vv.offsetTop)
+      const viewportBottom = Math.min(vv.offsetTop + vv.height, window.innerHeight)
+      const delta = revealScrollDelta({
+        rectTop: rect.top,
+        rectBottom: rect.bottom,
+        viewportTop,
+        viewportBottom,
+      })
+      if (delta === 0) return
+      if (shell) {
+        const before = shell.scrollTop
+        shell.scrollBy({ top: delta, behavior: "auto" })
+        // 外壳已经滚到顶/底、滚不动时再退到 window（兜底未来外壳不滚的布局）。
+        if (shell.scrollTop !== before) return
+      }
+      window.scrollBy({ top: delta, behavior: "auto" })
+    }
+
+    // 键盘展开是逐帧动画，vv.resize 会连续来很多次；每次只补差额，最终停在
+    // 「输入框完整可见」的最小滚动量上，不会跟着动画一路冲过头。
+    const onViewportChange = () => {
+      requestAnimationFrame(revealFocusedInput)
+    }
+    // focus 先于键盘弹出：先量一次，等键盘动画开始后再由 resize 接手。
+    const onFocusIn = (e: FocusEvent) => {
+      if (!(e.target instanceof HTMLInputElement)) return
+      if (!e.target.classList.contains("word-input")) return
+      requestAnimationFrame(revealFocusedInput)
+      // 个别版本键盘动画结束不再发 resize，补两次尾部校准。
+      window.setTimeout(revealFocusedInput, 320)
+      window.setTimeout(revealFocusedInput, 620)
+    }
+
+    vv.addEventListener("resize", onViewportChange)
+    document.addEventListener("focusin", onFocusIn)
+    window.addEventListener("orientationchange", onViewportChange)
     return () => {
-      vv.removeEventListener("scroll", keepPageStill)
-      vv.removeEventListener("resize", keepPageStill)
+      vv.removeEventListener("resize", onViewportChange)
+      document.removeEventListener("focusin", onFocusIn)
+      window.removeEventListener("orientationchange", onViewportChange)
     }
   }, [])
 
