@@ -2097,6 +2097,53 @@ export function DictationPractice({
      * 空白挂在底栏之后，不会挪动任何已有内容。键盘收起时移除，scrollTop 由
      * 浏览器自动夹回去。
      */
+    let keyboardSpacePoll: number | null = null
+
+    const stopKeyboardSpacePoll = () => {
+      if (keyboardSpacePoll !== null) {
+        window.clearInterval(keyboardSpacePoll)
+        keyboardSpacePoll = null
+      }
+    }
+
+    /**
+     * 删掉底部占位后，滚动位置可能还停在空白里；等一帧让 ::after 的高度先
+     * 真正塌下去，再把 scrollTop 夹回内容范围，否则底部会留下一条空白。
+     */
+    const clearKeyboardScrollSpace = (shell: HTMLElement) => {
+      shell.style.removeProperty("--practice-kb-space")
+      window.requestAnimationFrame(() => {
+        const maxTop = Math.max(0, shell.scrollHeight - shell.clientHeight)
+        if (shell.scrollTop > maxTop) shell.scrollTop = maxTop
+      })
+    }
+
+    /**
+     * iOS 从「键盘上的收起按钮」切回来时，偶尔连最后一帧 resize 都不发；
+     * 只靠事件永远等不到清理。占位存在期间轻量轮询，确认键盘真的收起就删。
+     * 键盘一收起就停，不会长期跑。
+     */
+    const ensureKeyboardSpacePoll = () => {
+      if (keyboardSpacePoll !== null) return
+      keyboardSpacePoll = window.setInterval(() => {
+        const shell = shellRef.current
+        if (!shell || !shell.style.getPropertyValue("--practice-kb-space")) {
+          stopKeyboardSpacePoll()
+          return
+        }
+        if (
+          isSoftKeyboardOpen({
+            innerHeight: window.innerHeight,
+            visualViewportHeight: vv.height,
+          })
+        ) {
+          return
+        }
+        stopKeyboardSpacePoll()
+        clearKeyboardScrollSpace(shell)
+      }, 450)
+    }
+
     const syncKeyboardScrollSpace = (shell: HTMLElement) => {
       if (
         isSoftKeyboardOpen({
@@ -2110,8 +2157,9 @@ export function DictationPractice({
         if (shell.style.getPropertyValue("--practice-kb-space") !== inset) {
           shell.style.setProperty("--practice-kb-space", inset)
         }
+        ensureKeyboardSpacePoll()
       } else if (shell.style.getPropertyValue("--practice-kb-space")) {
-        shell.style.removeProperty("--practice-kb-space")
+        clearKeyboardScrollSpace(shell)
       }
     }
 
@@ -2138,10 +2186,8 @@ export function DictationPractice({
           syncKeyboardScrollSpace(shell)
           return
         }
-        shell.style.removeProperty("--practice-kb-space")
-        // 删掉空白后 scrollHeight 变小，滚动位置可能停在内容之外；夹回可滚范围。
-        const maxTop = Math.max(0, shell.scrollHeight - shell.clientHeight)
-        if (shell.scrollTop > maxTop) shell.scrollTop = maxTop
+        stopKeyboardSpacePoll()
+        clearKeyboardScrollSpace(shell)
       }, 420)
     }
 
@@ -2209,6 +2255,7 @@ export function DictationPractice({
       document.removeEventListener("focusout", onFocusOut)
       window.removeEventListener("orientationchange", onViewportChange)
       if (keyboardHideTimer !== null) window.clearTimeout(keyboardHideTimer)
+      stopKeyboardSpacePoll()
     }
   }, [])
 

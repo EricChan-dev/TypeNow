@@ -73,6 +73,11 @@ describe("练习页软键盘稳定性", () => {
     expect(src).toContain("scheduleKeyboardHideCheck")
     expect(src).toContain('document.addEventListener("focusout", onFocusOut)')
     expect(src).toContain('shell.style.removeProperty("--practice-kb-space")')
+    // 收起键盘偶尔连 resize 都不发；占位存在期间必须轻量轮询兜底。
+    expect(src).toContain("ensureKeyboardSpacePoll")
+    expect(src).toContain("setInterval")
+    expect(src).toContain("450")
+    expect(src).toContain("stopKeyboardSpacePoll")
     // 占位区本身也铺底色，兜住清理前的那一帧。
     const css = read("src/app/home/learn/practice-ui-tuning.css")
     expect(css).toContain("background: var(--bg-deep-space)")
