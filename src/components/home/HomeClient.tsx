@@ -73,6 +73,7 @@ interface StatsData {
   reviewBreakdown?: { mastered: number; almost: number; reviewing: number }
   wordbookCount?: number
   pronunciationToday?: number
+  aiTalkToday?: number
 }
 
 /** `/api/auth/me` 返回的会员信息（无全局 user context，只能自己 fetch）。 */
@@ -360,8 +361,8 @@ function MembershipCard({
   me,
   todaySentences,
   checkInGoal,
- /** 今日 AI 口语评测次数 —— 额度单位是「调用次数」而非「分钟配额」 */
-  pronunciationToday,
+  /** 今日 AI 口语对话局数 —— 一局一行，不是跟读评测次数 */
+  aiTalkToday,
   onOpenMemberInfo,
   streak,
   checkedIn,
@@ -371,7 +372,7 @@ function MembershipCard({
   me: MeData | null
   todaySentences: number
   checkInGoal: number
-  pronunciationToday: number
+  aiTalkToday: number
   /** ⑥ 会员点皇冠时回调 HomeClient 打开会员信息弹窗（状态在父组件） */
   onOpenMemberInfo: () => void
   /** 连续打卡天数：手机端把「今日打卡」并进这张卡（见 .membership-mobile-* 的注释） */
@@ -444,8 +445,8 @@ function MembershipCard({
               <Mic />
             </div>
             <div className="benefit-info">
-              <span className="benefit-label">AI 口语评测</span>
-              <span className="benefit-value">{pronunciationToday}</span>
+              <span className="benefit-label">AI 口语对话</span>
+              <span className="benefit-value">{aiTalkToday}</span>
             </div>
           </div>
         </div>
@@ -467,8 +468,8 @@ function MembershipCard({
             </div>
           </div>
           <div className="mms-item">
-            <span className="mms-label">AI 口语评测</span>
-            <span className="mms-value">{pronunciationToday}</span>
+            <span className="mms-label">AI 口语对话</span>
+            <span className="mms-value">{aiTalkToday}</span>
           </div>
           <div className="mms-item">
             <span className="mms-label">连续打卡</span>
@@ -793,8 +794,8 @@ export function HomeClient() {
   const [feedbackOpen, setFeedbackOpen] = useState(false)
   const [installOpen, setInstallOpen] = useState(false)
   const [memberInfoOpen, setMemberInfoOpen] = useState(false)
-  /** 今日 AI 口语评测次数（真实计数，来自 pronunciation_scores） */
-  const [pronunciationToday, setPronunciationToday] = useState(0)
+  /** 今日 AI 口语对话局数（真实计数，来自 ai_talk_logs） */
+  const [aiTalkToday, setAiTalkToday] = useState(0)
 
   const checkInBtnRef = useRef<HTMLButtonElement>(null)
   const streakRef = useRef<HTMLSpanElement>(null)
@@ -812,7 +813,7 @@ export function HomeClient() {
       setCheckInDatesThisMonth(d.checkInDatesThisMonth ?? [])
       setTodaySentences(d.todaySentences ?? 0)
       setCheckInGoal(d.checkInGoal ?? CHECK_IN_GOAL_DEFAULT)
-      setPronunciationToday(d.pronunciationToday ?? 0)
+      setAiTalkToday(d.aiTalkToday ?? 0)
     } catch (e) {
       console.error(e)
       setStats(null)
@@ -1024,7 +1025,7 @@ export function HomeClient() {
               me={me}
               todaySentences={todaySentences}
               checkInGoal={checkInGoal}
-              pronunciationToday={pronunciationToday}
+              aiTalkToday={aiTalkToday}
               onOpenMemberInfo={() => setMemberInfoOpen(true)}
               streak={streak}
               checkedIn={checkedIn}

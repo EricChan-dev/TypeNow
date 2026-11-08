@@ -2277,3 +2277,32 @@
 .talk-modal-body::-webkit-scrollbar-corner {
   background: transparent;
 }
+
+/* 今日 AI 口语额度：放在顶栏右侧，与「随机话题」同组 */
+.talk-top-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.talk-quota {
+  font-size: 12.5px;
+  line-height: 1;
+  color: var(--td-muted);
+  white-space: nowrap;
+  padding: 7px 10px;
+  border: 1px solid var(--td-line);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.talk-quota.is-empty {
+  color: #fca5a5;
+  border-color: rgba(248, 113, 113, 0.35);
+}
+
+@media (max-width: 720px) {
+  .talk-quota {
+    display: none;
+  }
+}

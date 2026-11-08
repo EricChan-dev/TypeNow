@@ -39,6 +39,8 @@ export interface StatsData {
   reviewBreakdown?: { mastered: number; almost: number; reviewing: number }
   wordbookCount?: number
   pronunciationToday?: number
+  /** 今日 AI 口语对话局数（ai_talk_logs，一局一行） */
+  aiTalkToday?: number
 }
 
 /** `/api/auth/me` 返回的会员信息（无全局 user context，只能自己 fetch）。 */

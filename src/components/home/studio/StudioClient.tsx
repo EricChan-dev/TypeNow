@@ -49,9 +49,11 @@ export function StudioClient({ tier }: { tier: string }) {
   const [title, setTitle] = useState("")
   const [text, setText] = useState("")
   const [file, setFile] = useState<File | null>(null)
-  /* 版权声明（设计稿 §9.1）：默认空，必须**主动**选依据 + 主动勾选。 */
-  const [rightsBasis, setRightsBasis] = useState<StudioRightsBasis | "">("")
-  const [rightsClaimed, setRightsClaimed] = useState(false)
+  /* 版权声明（设计稿 §9.1）。2026-11 用户要求默认「已获授权」并勾选，
+     减少每次建课都要点两下的摩擦；用户仍可改成自制/公版或取消勾选，
+     服务端校验逻辑不变。 */
+  const [rightsBasis, setRightsBasis] = useState<StudioRightsBasis | "">("licensed")
+  const [rightsClaimed, setRightsClaimed] = useState(true)
   const [busy, setBusy] = useState(false)
   const [step, setStep] = useState("")
   const [error, setError] = useState<string | null>(null)

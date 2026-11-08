@@ -25,10 +25,12 @@ import {
   AI_OVERAGE_DIAMOND_COST,
   FREE_AI_ANALYZE_PER_DAY,
   FREE_AI_CHAT_PER_DAY,
+  FREE_AI_TALK_PER_DAY,
   FREE_PRONUNCIATION_PER_DAY,
   MEMBER_DAILY_DIAMONDS,
   PRO_AI_ANALYZE_PER_DAY,
   PRO_AI_CHAT_PER_DAY,
+  PRO_AI_TALK_PER_DAY,
   PRO_PRONUNCIATION_PER_DAY,
 } from "@/lib/membership-benefits"
 import { FREE_PRACTICE_MINUTES_PER_DAY } from "@/lib/free-time"
@@ -129,7 +131,8 @@ export const SITE_KNOWLEDGE: readonly KnowledgeEntry[] = [
     keywords: ["会员权益", "会员有什么", "权益", "好处", "特权", "会员卡", "畅学版"],
     body:
       "会员卡（月/季/年）包含：解锁全部课程完整内容、跟读评分每天 " + PRO_PRONUNCIATION_PER_DAY + " 次、" +
-      `AI 私教助手每天 ${PRO_AI_CHAT_PER_DAY} 次、AI 句子讲解每天 ${PRO_AI_ANALYZE_PER_DAY} 次、` +
+      `AI 私教助手每天 ${PRO_AI_CHAT_PER_DAY} 次、AI 口语对话每天 ${PRO_AI_TALK_PER_DAY} 次、` +
+      `AI 句子讲解每天 ${PRO_AI_ANALYZE_PER_DAY} 次、` +
       `每天赠送 ${MEMBER_DAILY_DIAMONDS} 颗钻石。\n` +
       "合伙人版（终身）包含上述全部学习权益，另加推广分佣资格（推荐会员卡首单 " +
       commissionPercent(COMMISSION_RATE.subscription.first) + " / 续签 " + commissionPercent(COMMISSION_RATE.subscription.renewal) +
@@ -141,7 +144,7 @@ export const SITE_KNOWLEDGE: readonly KnowledgeEntry[] = [
     keywords: ["额度", "次数", "每天几次", "跟读次数", "讲解次数", "提问次数", "用完"],
     body:
       `免费用户：跟读评分每天 ${FREE_PRONUNCIATION_PER_DAY} 次、AI 私教助手每天 ${FREE_AI_CHAT_PER_DAY} 次、` +
-      `AI 句子讲解每天 ${FREE_AI_ANALYZE_PER_DAY} 次。\n` +
+      `AI 口语对话每天 ${FREE_AI_TALK_PER_DAY} 次、AI 句子讲解每天 ${FREE_AI_ANALYZE_PER_DAY} 次。\n` +
       `免费用户额度用完当天就停；会员超出后每次消耗 ${AI_OVERAGE_DIAMOND_COST} 颗钻石继续。\n` +
       "同一天内的次数在 0 点（北京时间）重置。",
   },

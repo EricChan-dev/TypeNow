@@ -1979,6 +1979,36 @@ export const aiChatLogs = mysqlTable(
   ]
 )
 
+/**
+ * AI 口语对练的「一局」记录。
+ *
+ * 为什么按 conversation_id 而不是每条消息落一行：产品口径是「对话次数」，
+ * 一局 5 轮只算一次；按轮次计会把一次练习拆成 5 次，会员权益页写的
+ * 「每天 N 次对话」就对不上。免费/会员额度见 lib/membership-benefits。
+ *
+ * 不存对话原文：这里只做额度计数，聊天内容留在客户端；需要审计时用
+ * ai_chat_logs（站内助手）而不是这张表。
+ *
+ * 唯一键 (user_id, conversation_id) 用于幂等：客户端重试同一局不会重复计数。
+ */
+export const aiTalkLogs = mysqlTable(
+  "ai_talk_logs",
+  {
+    id: varchar("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
+    userId: varchar("user_id", { length: 36 }).notNull(),
+    /** 客户端生成的一局 id（UUID），用于重试去重 */
+    conversationId: varchar("conversation_id", { length: 36 }).notNull(),
+    topicId: varchar("topic_id", { length: 32 }).notNull(),
+    personaId: varchar("persona_id", { length: 32 }).notNull(),
+    levelId: varchar("level_id", { length: 8 }).notNull(),
+    createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [
+    uniqueIndex("uk_ai_talk_user_conversation").on(t.userId, t.conversationId),
+    index("idx_ai_talk_user_created").on(t.userId, t.createdAt),
+  ]
+)
+
 export const aiUsageLog = mysqlTable(
   "ai_usage_log",
   {

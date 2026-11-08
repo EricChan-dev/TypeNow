@@ -94,8 +94,8 @@ export function HomeClientA() {
   const [assetsOpen, setAssetsOpen] = useState(false)
   const [coinRulesOpen, setCoinRulesOpen] = useState(false)
   const assetsRef = useRef<HTMLDivElement>(null)
-  /** 今日 AI 口语评测次数（真实计数，来自 pronunciation_scores）——每日任务第 2 项用 */
-  const [pronunciationToday, setPronunciationToday] = useState(0)
+  /** 今日 AI 口语对话局数（真实计数，来自 ai_talk_logs）——每日任务第 2 项用 */
+  const [aiTalkToday, setAiTalkToday] = useState(0)
 
   useEffect(() => {
     if (!assetsOpen) return
@@ -130,7 +130,7 @@ export function HomeClientA() {
       setStreak(d.streakDays)
       setTodaySentences(d.todaySentences ?? 0)
       setCheckInGoal(d.checkInGoal ?? CHECK_IN_GOAL_DEFAULT)
-      setPronunciationToday(d.pronunciationToday ?? 0)
+      setAiTalkToday(d.aiTalkToday ?? 0)
     } catch (e) {
       console.error(e)
       setStats(null)
@@ -289,12 +289,11 @@ export function HomeClientA() {
       num: checkedIn ? "已打卡" : "待打卡",
     },
     {
-      // 计数来自 pronunciation_scores 的今日行数（跟读评测每次写一条）。
-      // 文案用「跟读 1 句练发音」而不是「AI 口语评测」：练习页里这个模式的
-      // 名字叫「开口神器」，叫「评测」对不上号，用户不知道去哪儿做。
-      done: pronunciationToday >= 1,
-      txt: "跟读 1 句练发音",
-      num: pronunciationToday > 0 ? `已完成 ${pronunciationToday} 次` : "待完成",
+      // 2026-11：产品口径把「AI 评测次数」切到 AI 口语对话，句子跟读评分
+      // 是另一个维度，不再出现在这个每日任务里。
+      done: aiTalkToday >= 1,
+      txt: "和 AI 口语聊 1 局",
+      num: aiTalkToday > 0 ? `今日 ${aiTalkToday} 局` : "待完成",
     },
     {
       done: pendingReviews === 0,
@@ -403,7 +402,7 @@ export function HomeClientA() {
                     <div>
                       <b>钻石 {me?.diamonds ?? 0}</b>
                       <p>
-                        AI 口语评测、AI 助手超出每日额度后使用，每次 {AI_OVERAGE_DIAMOND_COST} 颗；
+                        AI 助手、跟读评分、AI 讲解超出每日额度后使用，每次 {AI_OVERAGE_DIAMOND_COST} 颗；
                         会员每天赠送 {MEMBER_DAILY_DIAMONDS} 颗。
                       </p>
                     </div>

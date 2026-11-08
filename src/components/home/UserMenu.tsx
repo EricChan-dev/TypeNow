@@ -105,8 +105,8 @@ export function UserMenu({
             <b>{name}</b>
             <span>
               {isVip
-                ? `${memberTierLabel(tier)} · 全部课程与 AI 评测已解锁`
-                : "免费版 · 升级后解锁全部课程与 AI 口语评测"}
+                ? `${memberTierLabel(tier)} · 全部课程与 AI 口语对话已解锁`
+                : "免费版 · 升级后解锁全部课程与更多 AI 口语对话"}
             </span>
           </div>
 

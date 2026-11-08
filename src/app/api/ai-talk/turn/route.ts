@@ -11,6 +11,21 @@
  */
 
 import { NextResponse } from "next/server"
+import { eq } from "drizzle-orm"
+import { getSession } from "@/lib/auth/session"
+import { db } from "@/lib/db"
+import { users } from "@/lib/db/schema"
+import { isProActive } from "@/lib/subscription"
+import {
+  FREE_AI_TALK_PER_DAY,
+  PRO_AI_TALK_PER_DAY,
+  aiTalkQuotaExhaustedMessage,
+} from "@/lib/membership-benefits"
+import {
+  getUsedAiTalkToday,
+  hasAiTalkConversation,
+  recordAiTalkConversation,
+} from "@/lib/ai-talk/quota"
 import { llmCall } from "@/lib/llm"
 import { normalizeConfig, getTopic } from "@/lib/ai-talk/catalog"
 import {
@@ -33,6 +48,8 @@ export interface TurnRequestBody {
   userText?: unknown
   /** 当前目标状态（客户端持有，服务端只做回填） */
   goals?: unknown
+  /** 客户端生成的一局 id；用于额度去重与首轮判定 */
+  conversationId?: unknown
 }
 
 function sanitizeMessages(raw: unknown): TalkMessage[] {
@@ -63,6 +80,8 @@ function sanitizeGoals(raw: unknown): TalkGoalState[] {
 }
 
 export async function POST(request: Request) {
+  if (!db) return NextResponse.json({ error: "DB not configured" }, { status: 500 })
+
   let body: TurnRequestBody
   try {
     body = (await request.json()) as TurnRequestBody
@@ -85,6 +104,47 @@ export async function POST(request: Request) {
   const userText = rawUserText.slice(0, MAX_USER_CHARS)
   const isOpening = userText.length === 0
 
+  // 只有「这一局的第一条用户发言」消耗额度；开场白和后续追问都不再计数。
+  // 旧版 /ai-talk 独立页没有登录态，保持可用（不做额度）；/home 下必带 session。
+  const session = await getSession()
+  const userId = session?.userId ?? null
+  const rawConversationId =
+    typeof body.conversationId === "string" ? body.conversationId.trim() : ""
+  const conversationId = /^[0-9a-f-]{16,36}$/i.test(rawConversationId)
+    ? rawConversationId
+    : crypto.randomUUID()
+  const isFirstTurn =
+    !isOpening && userId !== null && !history.some((m) => m.role === "user")
+
+  if (isFirstTurn && userId) {
+    const alreadyCounted = await hasAiTalkConversation(userId, conversationId)
+    if (!alreadyCounted) {
+      const [viewer] = await db
+        .select({
+          isPro: users.isPro,
+          proExpires: users.proExpires,
+          isPartner: users.isPartner,
+          trialClaimedAt: users.trialClaimedAt,
+        })
+        .from(users)
+        .where(eq(users.id, userId))
+        .limit(1)
+      const isPro = isProActive(viewer)
+      const limit = isPro ? PRO_AI_TALK_PER_DAY : FREE_AI_TALK_PER_DAY
+      const used = await getUsedAiTalkToday(userId)
+      if (used >= limit) {
+        return NextResponse.json(
+          {
+            error: "ai_talk_quota",
+            code: "quota_exhausted",
+            message: aiTalkQuotaExhaustedMessage(isPro),
+          },
+          { status: 429 },
+        )
+      }
+    }
+  }
+
   try {
     const raw = await llmCall({
       systemPrompt: buildTurnSystemPrompt(config),
@@ -98,7 +158,19 @@ export async function POST(request: Request) {
     })
 
     const result = parseTurnResult(raw, goals)
-    return NextResponse.json({ ok: true, result, opening: isOpening })
+
+    // 成功后再落额度，失败（LLM 异常）不扣次数；唯一键保证重试同一局不重复。
+    if (isFirstTurn && userId) {
+      await recordAiTalkConversation({
+        userId,
+        conversationId,
+        topicId: config.topicId,
+        personaId: config.personaId,
+        levelId: config.levelId,
+      })
+    }
+
+    return NextResponse.json({ ok: true, result, opening: isOpening, conversationId })
   } catch (e) {
     console.error("[api/ai-talk/turn]", e)
     const upstream = e instanceof Error && e.message.startsWith("LLM API error")

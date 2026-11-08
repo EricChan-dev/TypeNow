@@ -19,3 +19,48 @@
 .store-market-page {
   isolation: isolate;
 }
+
+/* 2026-11 iPad：课程广场的卡片网格被四列撑出横向滚动。
+   生成文件里的 `auto-fill minmax(270px,1fr)` 在 1024–1366 的 iPad 容器里
+   会刚好排出四列；卡片标题是 `-webkit-box`，最小内容宽度会把 1fr 轨道继续撑大，
+   于是整页 scrollWidth > clientWidth，能左右滑。
+   这里只做两件事：卡片/标题允许收缩，以及平板宽度直接限列数，不再赌 auto-fill。 */
+.store-market-page .TypeList,
+.store-market-page .TypeList ul {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.store-market-page .TypeList ul {
+  width: 100%;
+}
+
+.store-market-page .TypeList li {
+  min-width: 0;
+}
+
+.store-market-page .TypeList li.market-course-card .market-card-info,
+.store-market-page .TypeList li.market-course-card .market-card-info h6 {
+  min-width: 0;
+}
+
+/* 长英文课程名可能在 1fr 轨道里留下一个超宽 min-content；允许任意位置断行。 */
+.store-market-page .TypeList li.market-course-card .market-card-info h6 {
+  overflow-wrap: anywhere;
+}
+
+/* iPad 横屏（1024–1366）最多 3 列；竖屏/分屏（≤1100）2 列；手机 1 列。
+   这些是视口断点，不是容器断点；课程广场的内容区在 1366 视口下约 1100px，
+   3 列刚好，4 列会把每张卡压到 270px 以下并触发标题撑宽。 */
+@media (max-width: 1366px) {
+  .home-ref-shell .store-market-page .TypeList ul {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 1100px) {
+  .home-ref-shell .store-market-page .TypeList ul {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+

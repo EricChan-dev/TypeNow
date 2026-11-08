@@ -31,10 +31,12 @@ import { planRank } from "@/lib/membership-upgrade"
 import {
   FREE_AI_ANALYZE_PER_DAY,
   FREE_AI_CHAT_PER_DAY,
+  FREE_AI_TALK_PER_DAY,
   FREE_PRONUNCIATION_PER_DAY,
   MEMBER_DAILY_DIAMONDS,
   PRO_AI_ANALYZE_PER_DAY,
   PRO_AI_CHAT_PER_DAY,
+  PRO_AI_TALK_PER_DAY,
   PRO_PRONUNCIATION_PER_DAY,
 } from "@/lib/membership-benefits"
 import { FREE_PRACTICE_MINUTES_PER_DAY } from "@/lib/free-time"
@@ -68,6 +70,7 @@ const FREE_FEATURES: readonly Feature[] = [
   { Icon: BookOpen, text: "背单词与生词本全面开放" },
   { Icon: Mic, text: `跟读评分每天 ${FREE_PRONUNCIATION_PER_DAY} 次`, tone: "ai" },
   { Icon: Flame, text: `AI 私教助手每天 ${FREE_AI_CHAT_PER_DAY} 次`, tone: "ai" },
+  { Icon: Flame, text: `AI 口语对话每天 ${FREE_AI_TALK_PER_DAY} 次`, tone: "ai" },
   { Icon: Flame, text: `AI 句子讲解每天 ${FREE_AI_ANALYZE_PER_DAY} 次`, tone: "ai" },
   { Icon: X, text: "无推广返利权限", tone: "underline" },
 ]
@@ -78,6 +81,7 @@ const PRO_FEATURES: readonly Feature[] = [
   { Icon: Check, text: "打字练习不限次" },
   { Icon: Check, text: `跟读评分每天 ${PRO_PRONUNCIATION_PER_DAY} 次` },
   { Icon: Flame, text: `AI 私教助手每天 ${PRO_AI_CHAT_PER_DAY} 次`, tone: "ai" },
+  { Icon: Flame, text: `AI 口语对话每天 ${PRO_AI_TALK_PER_DAY} 次`, tone: "ai" },
   { Icon: Flame, text: `AI 句子讲解每天 ${PRO_AI_ANALYZE_PER_DAY} 次`, tone: "ai" },
   { Icon: Gem, text: `会员每天赠送 ${MEMBER_DAILY_DIAMONDS} 颗钻石`, tone: "ai" },
   { Icon: X, text: "无推广返利权限", tone: "underline" },

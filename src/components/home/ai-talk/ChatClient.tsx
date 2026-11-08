@@ -38,6 +38,7 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
     rounds,
     status,
     error,
+    quotaExhausted,
     summary,
     summaryStatus,
     speaking,
@@ -81,6 +82,7 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
   const [setupOpen, setSetupOpen] = useState(false)
   const [summaryOpen, setSummaryOpen] = useState(false)
   const [showTrans, setShowTrans] = useState(true)
+  const [talkQuota, setTalkQuota] = useState<{ used: number; limit: number } | null>(null)
   // 「先听再看」：AI 的英文默认是星号，按句记录哪些已经被点开。
   // 不用 boolean 是因为历史消息需要各自独立揭开，不能点一句全亮。
   const [peekedIds, setPeekedIds] = useState<Set<string>>(() => new Set())
@@ -100,6 +102,21 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
   useEffect(() => {
     if (summaryStatus === "ready" || summaryStatus === "offline") setSummaryOpen(true)
   }, [summaryStatus])
+
+  // 每局第一条消息才会扣额度；rounds 变化后刷新一次，让顶栏数字跟上。
+  useEffect(() => {
+    let cancelled = false
+    fetch("/api/ai-talk/limit")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (cancelled || !data?.ok) return
+        setTalkQuota({ used: Number(data.used ?? 0), limit: Number(data.limit ?? 0) })
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [rounds, status])
 
   // 能力检测放到挂载后：服务端算出来永远是 false，直接读会让首帧闪一下
   // 进来自动开场：家长点「开始说」之后不该再按一次按钮
@@ -205,7 +222,7 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
   /** 按下开始听；不发送，等松开。 */
   function startHoldTalk() {
     if (mode !== "voice" || !voiceReady) return
-    if (status === "thinking" || setupOpen || summaryOpen) return
+    if (status === "thinking" || setupOpen || summaryOpen || quotaExhausted) return
     if (holdingRef.current) return
     if (!speechRef.current) return
     holdingRef.current = true
@@ -329,7 +346,7 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
 
   function submit() {
     const text = draft.trim()
-    if (!text || status === "thinking") return
+    if (!text || status === "thinking" || quotaExhausted) return
     setDraft("")
     stopSpeak()
     void send(text)
@@ -352,7 +369,10 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
         <PersonaAvatar persona={persona} speaking={speaking} />
         <span className="at-topbar-title at-grow">
           {persona.name}
-          <small>{topic.name}</small>
+          <small>
+            {topic.name}
+            {talkQuota ? ` · 今日对话 ${talkQuota.used}/${talkQuota.limit}` : ""}
+          </small>
         </span>
         <button className="at-back" onClick={() => setSetupOpen(true)} aria-label="换助教和场景">
           ⚙
@@ -593,9 +613,11 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
           {status === "error" && error && (
             <div className="at-card at-card-pad chat-error">
               <div style={{ fontSize: 13.5 }}>{error}</div>
-              <button className="at-btn at-btn-sm at-btn-primary" style={{ marginTop: 8 }} onClick={() => void retry()}>
-                重试
-              </button>
+              {!quotaExhausted && (
+                <button className="at-btn at-btn-sm at-btn-primary" style={{ marginTop: 8 }} onClick={() => void retry()}>
+                  重试
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -627,7 +649,7 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
               ref={micBtnRef}
               type="button"
               className={cn("chat-mic", listening && "is-listening")}
-              disabled={status === "thinking" || !voiceReady}
+              disabled={status === "thinking" || !voiceReady || quotaExhausted}
               aria-pressed={listening}
               aria-label="按住说话，松开自动发送"
               title="按住说话，松开自动发送；也可以按住空格"
@@ -669,7 +691,14 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
                 ref={taRef}
                 rows={1}
                 value={draft}
-                placeholder={messages.length === 0 ? "先点上面的按钮开始" : "用英语回一句…"}
+                placeholder={
+                  quotaExhausted
+                    ? "今日 AI 口语对话次数已用完"
+                    : messages.length === 0
+                      ? "先点上面的按钮开始"
+                      : "用英语回一句…"
+                }
+                disabled={quotaExhausted}
                 onChange={(e) => setDraft(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && !e.shiftKey) {
@@ -678,7 +707,7 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
                   }
                 }}
               />
-              <button className="at-send" onClick={submit} disabled={!draft.trim() || status === "thinking"} aria-label="发送">
+              <button className="at-send" onClick={submit} disabled={!draft.trim() || status === "thinking" || quotaExhausted} aria-label="发送">
                 ↑
               </button>
             </div>

@@ -88,6 +88,18 @@ export const FREE_AI_CHAT_PER_DAY = 3
 export const PRO_AI_CHAT_PER_DAY = 20
 
 /**
+ * AI 口语对练的每日对话局数。
+ *
+ * 口径是「一局」而不是「一轮」：一次练习通常 5 轮，按轮计会把权益页的
+ * 「每天 N 次」放大 5 倍，用户看到的次数与实际开口次数对不上。
+ *
+ * 2026-11 新增 AI 口语后，把原来首页/会员页的「AI 评测次数」口径
+ * 切到 AI 口语对话；句子跟读评分仍保留为独立额度（FREE/PRO_PRONUNCIATION）。
+ */
+export const FREE_AI_TALK_PER_DAY = 3
+export const PRO_AI_TALK_PER_DAY = 20
+
+/**
  * 会员每日赠送的钻石。
  *
  * 我们**不**用「每月 1 号发一大笔」：那需要定时任务，而本仓库没有定时任务
@@ -144,6 +156,13 @@ export function pronunciationQuotaExhaustedMessage(isPro: boolean, diamondBalanc
     return `今日评测次数已用完（会员每天 ${PRO_PRONUNCIATION_PER_DAY} 次），可消耗 ${AI_OVERAGE_DIAMOND_COST} 颗钻石继续评测（剩余 ${diamondBalance} 颗）`
   }
   return `今日评测次数已用完（会员每天 ${PRO_PRONUNCIATION_PER_DAY} 次），钻石也不足（每次需 ${AI_OVERAGE_DIAMOND_COST} 颗），请明天再来`
+}
+
+/** AI 口语对练每日额度用尽的提示（ai-talk/turn 429 与 limit 接口共用）。 */
+export function aiTalkQuotaExhaustedMessage(isPro: boolean): string {
+  return isPro
+    ? `今日 AI 口语对话次数已用完（会员每天 ${PRO_AI_TALK_PER_DAY} 次），明天 00:00 后恢复`
+    : `今日免费 AI 口语对话次数已用完（每天 ${FREE_AI_TALK_PER_DAY} 次），开通会员可提升至每天 ${PRO_AI_TALK_PER_DAY} 次`
 }
 
 /** AI 句子讲解每日额度用尽的提示（analyze 路由 429 用）。 */
@@ -206,6 +225,16 @@ export const PRO_BENEFITS: readonly Benefit[] = [
     label: "AI 私教助手",
     claim: `每天 ${PRO_AI_CHAT_PER_DAY} 次免费提问（免费用户每天 ${FREE_AI_CHAT_PER_DAY} 次），超出后消耗钻石`,
     gate: { kind: "quota", freePerDay: FREE_AI_CHAT_PER_DAY, proPerDay: PRO_AI_CHAT_PER_DAY },
+  },
+  {
+    id: "ai-talk",
+    label: "AI 口语对话",
+    claim: `每天 ${PRO_AI_TALK_PER_DAY} 次 AI 口语对话（免费用户每天 ${FREE_AI_TALK_PER_DAY} 次）`,
+    gate: {
+      kind: "quota",
+      freePerDay: FREE_AI_TALK_PER_DAY,
+      proPerDay: PRO_AI_TALK_PER_DAY,
+    },
   },
   {
     id: "ai-analyze",
@@ -396,6 +425,14 @@ export const COMPARISON_ROWS: readonly ComparisonRow[] = [
     quarterly: `每天 ${PRO_AI_CHAT_PER_DAY} 次`,
     yearly: `每天 ${PRO_AI_CHAT_PER_DAY} 次`,
     lifetime: `每天 ${PRO_AI_CHAT_PER_DAY} 次`,
+  },
+  {
+    feature: "AI 口语对话",
+    free: `每天 ${FREE_AI_TALK_PER_DAY} 次`,
+    monthly: `每天 ${PRO_AI_TALK_PER_DAY} 次`,
+    quarterly: `每天 ${PRO_AI_TALK_PER_DAY} 次`,
+    yearly: `每天 ${PRO_AI_TALK_PER_DAY} 次`,
+    lifetime: `每天 ${PRO_AI_TALK_PER_DAY} 次`,
   },
   {
     feature: "AI 句子讲解",

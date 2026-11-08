@@ -12,6 +12,7 @@ import {
   users,
   wordbookItems,
   pronunciationScores,
+  aiTalkLogs,
 } from "@/lib/db/schema"
 import { eq, and, gte, desc, sql, count } from "drizzle-orm"
 import {
@@ -59,6 +60,7 @@ export async function GET() {
     reviewBreakdownResult,
     wordbookCountResult,
     pronunciationTodayResult,
+    aiTalkTodayResult,
   ] = await Promise.all([
     // Total sentences practiced (all time)
     db
@@ -237,7 +239,7 @@ export async function GET() {
       .from(wordbookItems)
       .where(eq(wordbookItems.userId, userId)),
 
-    // 今日 AI 口语评测次数 —— 首页会员卡的第二个指标。
+    // 今日跟读评分次数 —— 与 AI 口语对话分开统计，后者是另一个维度。
     //
  // 为什么按「次数」而不是「分钟」计量：我们的额度单位本来就是 AI 调用
     // 次数（FREE_PRONUNCIATION_PER_DAY=10 / PRO=100，见 lib/membership-benefits.ts），
@@ -253,6 +255,18 @@ export async function GET() {
         and(
           eq(pronunciationScores.userId, userId),
           sql`${pronunciationScores.createdAt} >= ${todayStart}`
+        )
+      ),
+
+    // 今日 AI 口语对话局数 —— 首页每日任务/会员指标用。
+    // 一局一行（ai_talk_logs），不是每条消息一行，口径见 lib/ai-talk/quota。
+    db
+      .select({ cnt: sql<number>`COUNT(*)` })
+      .from(aiTalkLogs)
+      .where(
+        and(
+          eq(aiTalkLogs.userId, userId),
+          sql`DATE(${aiTalkLogs.createdAt}) = ${today}`
         )
       ),
   ])
@@ -303,6 +317,7 @@ export async function GET() {
   }
   const wordbookCount = Number(wordbookCountResult[0]?.cnt ?? 0)
   const pronunciationToday = Number(pronunciationTodayResult[0]?.cnt ?? 0)
+  const aiTalkToday = Number(aiTalkTodayResult[0]?.cnt ?? 0)
 
   // Deduplicate by (courseId, lessonId), keeping the latest
   const seenKey = new Set<string>()
@@ -344,5 +359,6 @@ export async function GET() {
     reviewBreakdown,
     wordbookCount,
     pronunciationToday,
+    aiTalkToday,
   })
 }

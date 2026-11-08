@@ -109,6 +109,8 @@ export function useAiTalk({ variant, initialConfig }: UseAiTalkOptions) {
   const [rounds, setRounds] = useState(0)
   const [status, setStatus] = useState<TalkStatus>("idle")
   const [error, setError] = useState<string | null>(null)
+  const [quotaExhausted, setQuotaExhausted] = useState(false)
+  const [conversationId, setConversationId] = useState<string>(() => crypto.randomUUID())
   const [summary, setSummary] = useState<TalkSummary | null>(null)
   const [summaryStatus, setSummaryStatus] = useState<SummaryStatus>("idle")
   const [speaking, setSpeaking] = useState(false)
@@ -264,11 +266,20 @@ export function useAiTalk({ variant, initialConfig }: UseAiTalkOptions) {
             messages: incoming.messages.slice(-CLIENT_HISTORY),
             userText,
             goals: baseGoals,
+            conversationId,
           }),
         })
+        if (res.status === 429) {
+          const data = (await res.json().catch(() => ({}))) as { message?: string }
+          setQuotaExhausted(true)
+          setStatus("error")
+          setError(data.message || "今日 AI 口语对话次数已用完，明天 00:00 后恢复。")
+          return
+        }
         if (!res.ok) throw new Error(`http_${res.status}`)
         const data = (await res.json()) as { ok?: boolean; result?: TalkTurnResult }
         if (!data.ok || !data.result) throw new Error("bad_payload")
+        setQuotaExhausted(false)
         appendAssistant(data.result)
       } catch {
         // 兜底：开场白用本地句子；用户发言则明确告诉用户没发出去（不能假装 AI 回答了）
@@ -285,7 +296,7 @@ export function useAiTalk({ variant, initialConfig }: UseAiTalkOptions) {
         }
       }
     },
-    [autoSpeak, config, speak, topic.goals],
+    [autoSpeak, config, conversationId, speak, topic.goals],
   )
 
   /** 进入场景：清空上一次的结算态，按需生成开场白 */
@@ -294,6 +305,7 @@ export function useAiTalk({ variant, initialConfig }: UseAiTalkOptions) {
       setSummary(null)
       setSummaryStatus("idle")
       if (opts?.fresh) {
+        setConversationId(crypto.randomUUID())
         setMessages([])
         setGoals(topic.goals.map((label, i) => ({ id: `g${i + 1}`, label, done: false })))
         setRounds(0)
@@ -348,6 +360,8 @@ export function useAiTalk({ variant, initialConfig }: UseAiTalkOptions) {
   }, [config, messages, goals])
 
   const reset = useCallback(() => {
+    setConversationId(crypto.randomUUID())
+    setQuotaExhausted(false)
     seqRef.current++
     stopSpeak()
     setMessages([])
@@ -403,6 +417,7 @@ export function useAiTalk({ variant, initialConfig }: UseAiTalkOptions) {
     rounds,
     status,
     error,
+    quotaExhausted,
     started: messages.length > 0,
     // 结算
     summary,

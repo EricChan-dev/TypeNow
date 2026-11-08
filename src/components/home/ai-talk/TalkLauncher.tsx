@@ -37,6 +37,7 @@ import {
   updatePrefs,
   type TalkPrefs,
 } from "@/lib/ai-talk/prefs"
+import { cn } from "@/lib/utils"
 import { PersonaAvatar } from "@/components/home/ai-talk/PersonaAvatar"
 import { globalSpeak } from "@/lib/hooks/useTTSSettings"
 
@@ -118,6 +119,31 @@ export function TalkLauncher() {
   const level = LEVELS.find((l) => l.id === prefs.levelId) ?? LEVELS[1]
   const speed = prefs.speed ?? 1
   const speedText = SPEEDS.find((s) => Math.abs(s.value - speed) < 0.01)?.label ?? `${speed}x`
+  const [talkQuota, setTalkQuota] = useState<{
+    used: number
+    limit: number
+    remaining: number
+  } | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    fetch("/api/ai-talk/limit")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (cancelled || !data?.ok) return
+        setTalkQuota({
+          used: Number(data.used ?? 0),
+          limit: Number(data.limit ?? 0),
+          remaining: Number(data.remaining ?? 0),
+        })
+      })
+      .catch(() => {
+        // 额度接口失败不阻断入口页，服务端仍会在首轮兜底
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   return (
     <main className="talk-dash">
@@ -133,10 +159,23 @@ export function TalkLauncher() {
             </span>
           </div>
         </div>
-        <button type="button" className="talk-random" onClick={startRandomScene}>
-          <Shuffle size={15} />
-          随机话题
-        </button>
+        <div className="talk-top-right">
+          {talkQuota && (
+            <span
+              className={cn(
+                "talk-quota",
+                talkQuota.remaining === 0 && "is-empty",
+              )}
+              title="每局按第一条发言计数，0 点重置"
+            >
+              今日 AI 口语 {talkQuota.used}/{talkQuota.limit}
+            </span>
+          )}
+          <button type="button" className="talk-random" onClick={startRandomScene}>
+            <Shuffle size={15} />
+            随机话题
+          </button>
+        </div>
       </header>
 
       <div className="talk-layout">
