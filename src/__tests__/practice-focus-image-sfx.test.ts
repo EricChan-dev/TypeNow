@@ -28,7 +28,7 @@ describe("聚焦 · 拆句重组合并态", () => {
   })
 
   it("聚焦 effect 的依赖里必须有 fragmentPhase", () => {
-    expect(src).toMatch(/\}, \[sentenceId, status, slots, inFragmentPractice, fragmentIndex, fragmentPhase\]\)/)
+    expect(src).toMatch(/\}, \[sentenceId, status, slots, inFragmentPractice, fragmentIndex, fragmentPhase, currentIndex\]\)/)
   })
 })
 

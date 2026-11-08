@@ -239,6 +239,15 @@ const sfxChime = () => { const f = playSentenceComplete; if (typeof f === "funct
 const SHOW_AI_EXPLAIN = false
 
 /**
+ * 「继续下一课」是整页跳转，硬件键盘的判定状态带不过去。
+ *
+ * iPad 上如果只是触屏点「继续下一课」，新页面里 `hardwareKeyboardRef` 是空的；
+ * 自动聚焦会误判成「屏幕键盘用户」而不抢焦点。用一次性标记把这次导航的意图
+ * 带过去，只影响下一课的第一句，不改后面换句的逻辑。
+ */
+const NEXT_LESSON_AUTOFOCUS_KEY = "typenow:practice:next-lesson-autofocus"
+
+/**
  * 中日韩字符（含中文标点外的假名/谚文）。用来识别「用户当前是中文输入法」。
  *
  * 网页**没有办法**切换用户系统的输入法 —— 这是浏览器刻意不给的权限
@@ -1322,23 +1331,44 @@ export function DictationPractice({
     const el = inputsRef.current[first]
     if (!el) return
     /*
-      触屏设备默认**不自动抢焦点**，只有确认在用实体键盘时才抢（2026-11 修正）。
+      触屏设备默认**不自动抢焦点**，只有两种例外（2026-11 修正）：
+
+      1. 确认在用实体键盘（`hardwareKeyboardRef`）——iPad 接 Magic Keyboard
+         后 `(pointer: coarse)` 仍为 true，不能一刀切挡掉。
+      2. iPad/iPhone 进入一个课时（`currentIndex === 0`），或从完成屏点
+         「继续下一课」整页跳转过来（一次性 sessionStorage 标记）。这两种
+         场景用户就是要马上开始打，等软键盘弹出来也符合预期；换句/换片段
+         仍只走第 1 条，避免每句都突然抬键盘。
 
       2026-10-29 的背景：平板程序化 `focus()` 会把系统软键盘抬起来，把句子区
-      顶掉一半；于是当时一刀切「触屏不抢焦点」，代价是平板上每句都要先点一下
-      输入框。但 iPad 接了 Magic Keyboard 后 `(pointer: coarse)` 仍然为 true，
-      这条规则把「实体键盘本该直接打字」的场景也挡掉了 —— 用户反馈「进入下一句
-      没有自动聚焦」。
-
-      现在交给 `shouldAutoFocusPracticeInput`：桌面永远允许；触屏只在
-      `hardwareKeyboardRef` 为 true（软键盘未展开时收到过 keydown）时允许。
-      屏幕键盘用户换句时仍然不会突然弹出键盘，原来的行为不变。
+      顶掉一半；现在 reveal 已改成按需把输入框抬到键盘上方，所以课时入口可以
+      恢复聚焦。
     */
     const coarsePointerAtMount =
       typeof window !== "undefined" &&
       typeof window.matchMedia === "function" &&
       window.matchMedia("(pointer: coarse)").matches
+    const appleTouch =
+      typeof window !== "undefined" &&
+      isAppleTouchDevice({
+        userAgent: navigator.userAgent,
+        platform: navigator.platform,
+        maxTouchPoints: navigator.maxTouchPoints,
+      })
+    let enteredNextLesson = false
+    if (appleTouch) {
+      try {
+        if (sessionStorage.getItem(NEXT_LESSON_AUTOFOCUS_KEY) === "1") {
+          sessionStorage.removeItem(NEXT_LESSON_AUTOFOCUS_KEY)
+          enteredNextLesson = true
+        }
+      } catch {
+        // 隐私模式禁用 storage：退化成旧行为，不阻断聚焦判断。
+      }
+    }
+    const allowTouchFocus = appleTouch && (currentIndex === 0 || enteredNextLesson)
     if (
+      !allowTouchFocus &&
       !shouldAutoFocusPracticeInput({
         touchPrimary: coarsePointerAtMount,
         hardwareKeyboard: hardwareKeyboardRef.current,
@@ -1356,7 +1386,7 @@ export function DictationPractice({
     el.focus({ preventScroll: true })
     // 光标落在末尾：残留的选区会让人以为整个词要先删掉再打。
     el.setSelectionRange(el.value.length, el.value.length)
-  }, [sentenceId, status, slots, inFragmentPractice, fragmentIndex, fragmentPhase])
+  }, [sentenceId, status, slots, inFragmentPractice, fragmentIndex, fragmentPhase, currentIndex])
 
   const currentFragment = inFragmentPractice
     ? (activeFragmentList?.[fragmentIndex] ?? null)
@@ -3435,6 +3465,12 @@ export function DictationPractice({
 
   const goNextLesson = useCallback(() => {
     if (!nextLesson) return
+    // 整页跳转后页面状态会清空：用一次性标记把「这是继续下一课」带过去。
+    try {
+      sessionStorage.setItem(NEXT_LESSON_AUTOFOCUS_KEY, "1")
+    } catch {
+      // 隐私模式禁用 storage 时退化成旧行为，不因为存标记失败拦住跳转。
+    }
     window.location.href = `/home/learn/${courseId}?lesson=${nextLesson.id}&mode=${mode}`
   }, [courseId, nextLesson, mode])
 

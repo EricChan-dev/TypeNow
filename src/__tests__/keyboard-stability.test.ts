@@ -91,6 +91,9 @@ describe("练习页软键盘稳定性", () => {
  * 旧逻辑 `if (coarsePointerAtMount) return` 把所有触屏都挡掉了，接实体键盘的
  * iPad 也在内。现在改成按「这一轮输入是不是实体键盘」决定，屏幕键盘用户仍然
  * 不会在换句时被自动弹键盘。
+ *
+ * 2026-11 追加：iPad 进入课时 / 从完成屏点「继续下一课」（整页跳转）时，
+ * 也要在第一句自动聚焦；下一课用一次性 sessionStorage 标记把意图带过跳转。
  */
 describe("iPad 实体键盘自动聚焦", () => {
   const src = read("src/components/home/learn/DictationPractice.tsx")
@@ -107,5 +110,12 @@ describe("iPad 实体键盘自动聚焦", () => {
     expect(src).toContain("hardwareKeyboardRef.current = !softKeyboardOpen()")
     expect(src).toContain("if (softKeyboardOpen()) hardwareKeyboardRef.current = false")
     expect(src).toContain('vv?.addEventListener("resize", onViewportResize)')
+  })
+
+  it("iPad 进入课时或继续下一课，第一句也允许聚焦", () => {
+    expect(src).toContain("NEXT_LESSON_AUTOFOCUS_KEY")
+    expect(src).toContain("sessionStorage.setItem(NEXT_LESSON_AUTOFOCUS_KEY")
+    expect(src).toContain("sessionStorage.removeItem(NEXT_LESSON_AUTOFOCUS_KEY)")
+    expect(src).toContain("appleTouch && (currentIndex === 0 || enteredNextLesson)")
   })
 })
