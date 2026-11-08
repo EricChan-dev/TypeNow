@@ -51,6 +51,19 @@
     min-height: 0;
 }
 
+/*
+   软键盘展开时由 DictationPractice 的 reveal 逻辑写入 --practice-kb-space。
+   练习页通常只有一屏高，键盘又只缩 visualViewport、不缩内容，没有这段空白
+   时 shell.scrollBy() 会被夹住（iPad「上移了但高度不够」的根因）。空白挂在
+   滚动内容末尾，只增加可滚距离，不移动任何已有元素。
+*/
+.practice-shell::after {
+    content: "";
+    display: block;
+    height: var(--practice-kb-space, 0px);
+    pointer-events: none;
+}
+
 /* ── 1a. 顶栏：从单行改成三层（列方向，progress/meta 各占一整行） ─────────── */
 .practice-shell .cyber-header {
     height: auto;

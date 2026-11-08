@@ -2035,9 +2035,41 @@ export function DictationPractice({
       }
     }
 
-    const shell = shellRef.current
+    /**
+     * 键盘展开时给外壳补一段底部可滚空间。
+     *
+     * `.practice-shell` 是整页唯一的滚动容器，但练习页内容通常只有一屏高
+     * （scrollHeight === clientHeight）。iOS 键盘只缩 visualViewport、不改内容
+     * 高度，`scrollBy` 会被直接夹住 —— 用户看到的就是「页面确实上移了，但
+     * 高度不够，输入框还盖着」。补一段和键盘等高的空白后，reveal 才有地方滚；
+     * 空白挂在底栏之后，不会挪动任何已有内容。键盘收起时移除，scrollTop 由
+     * 浏览器自动夹回去。
+     */
+    const syncKeyboardScrollSpace = (shell: HTMLElement) => {
+      if (
+        isSoftKeyboardOpen({
+          innerHeight: window.innerHeight,
+          visualViewportHeight: vv.height,
+        })
+      ) {
+        const inset = `${Math.max(0, window.innerHeight - vv.height) + 32}px`
+        // 键盘顶部的联想条/快捷键栏会反复触发 resize；同值不重写，避免每敲一个
+        // 字都让浏览器重排一次。
+        if (shell.style.getPropertyValue("--practice-kb-space") !== inset) {
+          shell.style.setProperty("--practice-kb-space", inset)
+        }
+      } else if (shell.style.getPropertyValue("--practice-kb-space")) {
+        shell.style.removeProperty("--practice-kb-space")
+      }
+    }
+
     /** 把当前聚焦的输入框滚进可视区；没聚焦 / 已完整可见时什么也不做。 */
     const revealFocusedInput = () => {
+      // 不能在 effect 挂载时缓存 shell：首帧是 loading 屏，真正的外壳要等数据
+      // 回来才挂上，缓存下来会永远是 null，reveal 全部落到滚不动的 window 上。
+      const shell = shellRef.current
+      if (!shell) return
+      syncKeyboardScrollSpace(shell)
       const el = document.activeElement
       if (!(el instanceof HTMLInputElement) || !el.classList.contains("word-input")) return
       const rect = el.getBoundingClientRect()
@@ -2050,12 +2082,12 @@ export function DictationPractice({
         viewportBottom,
       })
       if (delta === 0) return
-      if (shell) {
-        const before = shell.scrollTop
-        shell.scrollBy({ top: delta, behavior: "auto" })
-        // 外壳已经滚到顶/底、滚不动时再退到 window（兜底未来外壳不滚的布局）。
-        if (shell.scrollTop !== before) return
-      }
+      // 读一次 scrollHeight 强制布局，让上面刚写入的 ::after 空白先生效。
+      void shell.scrollHeight
+      const before = shell.scrollTop
+      shell.scrollBy({ top: delta, behavior: "auto" })
+      // 外壳已经滚到顶/底、滚不动时再退到 window（兜底未来外壳不滚的布局）。
+      if (shell.scrollTop !== before) return
       window.scrollBy({ top: delta, behavior: "auto" })
     }
 

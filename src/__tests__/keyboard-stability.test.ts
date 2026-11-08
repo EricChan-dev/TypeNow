@@ -47,14 +47,24 @@ describe("练习页软键盘稳定性", () => {
     expect(src).toContain("revealScrollDelta")
     expect(src).toContain("const revealFocusedInput")
     expect(src).toContain('vv.addEventListener("resize", onViewportChange)')
+    // 首帧是 loading 屏，真正的外壳要等数据回来才挂上；必须在 reveal 内部读
+    // shellRef，不能在 effect 挂载时缓存（否则永远是 null，滚动全部落空）。
+    const revealAt = src.indexOf("const revealFocusedInput")
+    expect(src.indexOf("const shell = shellRef.current", revealAt)).toBeGreaterThan(revealAt)
+    // 练习页通常只有一屏高，必须补可滚空白，否则 scrollBy 会被夹住。
+    expect(src).toContain("syncKeyboardScrollSpace")
+    expect(src).toContain("--practice-kb-space")
     // iOS 分支（外壳取出之后、reveal 之前）不挂 vv scroll 归零 ——
     // 那会把系统刚做的 caret reveal 立刻拉回去。
-    const iosBlock = src.slice(
-      src.indexOf("const shell = shellRef.current"),
-      src.indexOf("const revealFocusedInput"),
-    )
+    const iosBlock = src.slice(src.indexOf("const syncKeyboardScrollSpace"), revealAt)
     expect(iosBlock).not.toContain('addEventListener("scroll"')
     expect((src.match(/vv\.addEventListener\("scroll"/g) ?? []).length).toBe(1)
+  })
+
+  it("滚动空白挂在 practice-shell 的 ::after 上", () => {
+    const css = read("src/app/home/learn/practice-ui-tuning.css")
+    expect(css).toContain(".practice-shell::after")
+    expect(css).toContain("var(--practice-kb-space")
   })
 
   it("换句归零的滚动保留（那是换句定位，不是键盘/聚焦行为）", () => {
