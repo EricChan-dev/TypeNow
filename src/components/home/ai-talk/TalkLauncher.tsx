@@ -355,7 +355,7 @@ export function TalkLauncher() {
               </div>
               <div>
                 <dt>回答方式</dt>
-                <dd>{prefs.inputMode === "voice" ? "按住说" : "打字"}</dd>
+                <dd>{prefs.inputMode === "voice" ? "点击说" : "打字"}</dd>
               </div>
             </dl>
           </section>
@@ -485,7 +485,7 @@ export function TalkLauncher() {
                       value={prefs.inputMode}
                       onChange={(v) => update({ inputMode: v as TalkPrefs["inputMode"] })}
                       options={[
-                        ["voice", "按住说"],
+                        ["voice", "点击说"],
                         ["text", "打字"],
                       ]}
                     />

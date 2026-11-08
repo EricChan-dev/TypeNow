@@ -65,7 +65,7 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
   const [voiceErr, setVoiceErr] = useState("")
   const speechRef = useRef<SpeechInputController | null>(null)
   const micBtnRef = useRef<HTMLButtonElement>(null)
-  // 按住说话：松开后不能立刻发，识别引擎可能还会补一个 final；先攒着，等一小段时间再发。
+  // 点击说话：停止后不能立刻发，识别引擎可能还会补一个 final；先攒着，等一小段时间再发。
   const holdingRef = useRef(false)
   const releaseRequestedRef = useRef(false)
   const releaseAtRef = useRef(0)
@@ -153,7 +153,7 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
         const text = t.trim()
         if (!text) return
         pendingFinalRef.current = `${pendingFinalRef.current} ${text}`.trim()
-        // 按住期间先不发；松手后才发，否则连续识别会把一句话拆成好几条消息。
+        // 点击停止前先不发；否则连续识别会把一句话拆成好几条消息。
         if (releaseRequestedRef.current) scheduleFlushRef.current(160)
       },
       onEnd: () => {
@@ -163,7 +163,7 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
         if (releaseRequestedRef.current) scheduleFlushRef.current(120)
       },
       onError: (code) => {
-        // 按住时没听到声音不算失败，识别器会自动续上，别把按住状态打断。
+        // 识别中没听到声音不算失败，识别器会自动续上，别把监听状态打断。
         if (code === "no-speech" && holdingRef.current) {
           const msg = speechErrorText(code)
           if (msg) setVoiceErr(msg)
@@ -206,7 +206,7 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
           return
         }
         releaseRequestedRef.current = false
-        setVoiceErr("没听到声音，按住空格或按钮再说一次")
+        setVoiceErr("没听到声音，再点一次按钮或空格重新说")
         return
       }
       releaseRequestedRef.current = false
@@ -219,7 +219,7 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
     }, delay)
   }
 
-  /** 按下开始听；不发送，等松开。 */
+  /** 点一下开始听；再点一下停止并发送。 */
   function startHoldTalk() {
     if (mode !== "voice" || !voiceReady) return
     if (status === "thinking" || setupOpen || summaryOpen || quotaExhausted) return
@@ -236,7 +236,7 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
     setListening(true)
   }
 
-  /** 放弃这次按住/等待中的发送（切打字、取消时用）。 */
+  /** 放弃这次监听/等待中的发送（切打字、取消时用）。 */
   function cancelPendingVoice() {
     releaseRequestedRef.current = false
     pendingFinalRef.current = ""
@@ -250,7 +250,7 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
     speechRef.current?.stop()
   }
 
-  /** 松开：停止识别，等 final 到了再自动发出去。 */
+  /** 再点一次：停止识别，等 final 到了再自动发出去。 */
   function stopHoldTalk(send: boolean) {
     if (!holdingRef.current) {
       if (!send) cancelPendingVoice()
@@ -268,7 +268,7 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
     scheduleVoiceFlush(320)
   }
 
-  // 键盘按住空格说话：按住开始、松开发送。焦点在输入框/其它按钮上时不抢。
+  // 键盘空格：按一下开始、再按一下停止并发送。焦点在输入框/其它按钮上时不抢。
   useEffect(() => {
     if (mode !== "voice" || !voiceReady) return
     const isTypingTarget = (target: EventTarget | null) => {
@@ -284,22 +284,16 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
       if (isTypingTarget(e.target)) return
       if (status === "thinking" || setupOpen || summaryOpen) return
       e.preventDefault()
-      startHoldRef.current()
+      if (holdingRef.current) stopHoldRef.current(true)
+      else startHoldRef.current()
     }
-    const onKeyUp = (e: KeyboardEvent) => {
-      if (e.code !== "Space" || !holdingRef.current) return
-      // 不按 target 过滤：按住空格后再点输入框，keyup 会落在输入框上，
-      // 这里必须仍然结束按住状态，否则会一直停在「松开发送」。
-      e.preventDefault()
-      stopHoldRef.current(true)
+    const onBlur = () => {
+      if (holdingRef.current) stopHoldRef.current(true)
     }
-    const onBlur = () => stopHoldRef.current(true)
     window.addEventListener("keydown", onKeyDown)
-    window.addEventListener("keyup", onKeyUp)
     window.addEventListener("blur", onBlur)
     return () => {
       window.removeEventListener("keydown", onKeyDown)
-      window.removeEventListener("keyup", onKeyUp)
       window.removeEventListener("blur", onBlur)
     }
   }, [mode, voiceReady, status, setupOpen, summaryOpen])
@@ -500,7 +494,7 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
             <div className="chat-history-empty">
               <div className="chat-history-empty-icon">💬</div>
               <b>对话记录会出现在这里</b>
-              <span>先听小美说，再按住说话或打字回复</span>
+              <span>先听小美说，再点击说话或打字回复</span>
             </div>
           )}
 
@@ -644,6 +638,7 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
         {mode === "voice" ? (
           <div className="chat-voice">
             {interim && <p className="chat-voice-interim">“{interim}”</p>}
+            {listening && !interim && <p className="chat-voice-interim is-waiting">正在听，请说…</p>}
             {voiceErr && <p className="chat-voice-err">{voiceErr}</p>}
             <button
               ref={micBtnRef}
@@ -651,29 +646,22 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
               className={cn("chat-mic", listening && "is-listening")}
               disabled={status === "thinking" || !voiceReady || quotaExhausted}
               aria-pressed={listening}
-              aria-label="按住说话，松开自动发送"
-              title="按住说话，松开自动发送；也可以按住空格"
-              onPointerDown={(e) => {
-                if (e.button !== 0) return
-                e.preventDefault()
-                try {
-                  e.currentTarget.setPointerCapture(e.pointerId)
-                } catch {
-                  /* Safari 个别版本不支持捕获，按住仍然可用 */
-                }
-                startHoldTalk()
+              aria-label={listening ? "点击停止说话并发送" : "点击开始说话"}
+              title={listening ? "点击停止并发送" : "点击开始说话；也可以按空格"}
+              onClick={() => {
+                if (holdingRef.current) stopHoldTalk(true)
+                else startHoldTalk()
               }}
-              onPointerUp={(e) => {
-                e.preventDefault()
-                stopHoldTalk(true)
-              }}
-              onPointerCancel={() => stopHoldTalk(false)}
               onContextMenu={(e) => e.preventDefault()}
             >
               <span className="chat-mic-dot" aria-hidden />
-              {listening ? "松开发送" : "按住说话"}
+              {listening ? "点击停止" : "点击说话"}
             </button>
-            <p className="chat-voice-hint">按住按钮或空格说话，松开自动发送</p>
+            <p className="chat-voice-hint">
+              {listening
+                ? "正在听，说完再点一次结束并发送"
+                : "点击按钮或空格开始，说错了也没关系"}
+            </p>
             <button
               className="chat-mode"
               onClick={() => {

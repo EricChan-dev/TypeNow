@@ -673,8 +673,8 @@
 /* ──────────────────────────────────────────────────────────────────────
  * 2026-11 口语入口重做：参考「左主区 + 右助教栏」的练习台布局。
  *
- * 为什么整页换成深色：这一页的核心是「马上开口」，深底能把注意力收到
- * 中间那张练习卡上；亮色卡片留给设置项，避免整页糊成一块。
+ * 最初按参考图做了深色；2026-11 用户要求回到站内浅蓝白体系，
+ * 文件末尾「视觉回站点浅色」用同一选择器覆盖色值，结构和字号不动。
  * 作用域全部收在 .talk-dash 内，不影响 /home 其它页面。
  * ────────────────────────────────────────────────────────────────────── */
 
@@ -2305,4 +2305,376 @@
   .talk-quota {
     display: none;
   }
+}
+
+/* ── 2026-11 视觉回站点浅色 ───────────────────────────────────────────
+   深紫练习台是参考图版本，但和站内浅蓝白体系不一致。
+   这里只覆盖色值/边框/阴影，不动结构，保证入口页和 /home 其它页面同一套观感。 */
+.talk-dash {
+  --td-bg: #f8fafc;
+  --td-panel: #ffffff;
+  --td-panel-strong: #ffffff;
+  --td-line: #e2e8f0;
+  --td-ink: #0f172a;
+  --td-muted: #64748b;
+  --td-accent: #2563eb;
+  --td-accent-strong: #1d4ed8;
+  border-color: #e2e8f0;
+  background:
+    radial-gradient(760px 420px at 6% -10%, rgba(37, 99, 235, 0.1), transparent 62%),
+    radial-gradient(620px 380px at 98% 0%, rgba(14, 165, 233, 0.08), transparent 58%),
+    var(--td-bg);
+  box-shadow: 0 24px 70px rgba(15, 23, 42, 0.07);
+}
+
+.talk-logo {
+  background:
+    radial-gradient(circle at 35% 28%, rgba(255, 255, 255, 0.6), transparent 24%),
+    linear-gradient(135deg, #60a5fa, #2563eb 58%, #1d4ed8);
+  box-shadow: 0 8px 20px rgba(37, 99, 235, 0.24);
+}
+
+.talk-random {
+  border-color: #dbe3ee;
+  background: #fff;
+  color: #475569;
+}
+
+.talk-random:hover {
+  border-color: #bfdbfe;
+  background: #eff6ff;
+}
+
+.talk-quota {
+  border-color: #dbe3ee;
+  background: #fff;
+  color: #475569;
+}
+
+.talk-quota.is-empty {
+  border-color: #fecaca;
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+.talk-hero {
+  border-color: #dbeafe;
+  background:
+    radial-gradient(520px 320px at 2% 0%, rgba(59, 130, 246, 0.13), transparent 68%),
+    linear-gradient(132deg, #eff6ff 0%, #ffffff 55%, #f0f9ff 100%);
+}
+
+.talk-hero::after {
+  background-image:
+    linear-gradient(rgba(37, 99, 235, 0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(37, 99, 235, 0.06) 1px, transparent 1px);
+}
+
+.talk-glow {
+  background: radial-gradient(circle, rgba(96, 165, 250, 0.36), rgba(37, 99, 235, 0.06) 55%, transparent 70%);
+}
+
+.talk-portrait.at-avatar-photo,
+.talk-portrait.at-avatar {
+  border-color: #fff;
+  background: #e2e8f0;
+  box-shadow:
+    0 20px 44px rgba(15, 23, 42, 0.14),
+    0 0 0 6px rgba(255, 255, 255, 0.72);
+}
+
+.talk-bubble {
+  background: #fff;
+  box-shadow: 0 12px 26px rgba(15, 23, 42, 0.12);
+  color: #0f172a;
+}
+
+.talk-bubble span {
+  color: #64748b;
+}
+
+.talk-eyebrow {
+  color: #2563eb;
+}
+
+.talk-hero-copy h1 {
+  color: #0f172a;
+}
+
+.talk-hero-copy h1 span {
+  background: linear-gradient(92deg, #2563eb 0%, #3b82f6 55%, #0ea5e9 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.talk-sub {
+  color: #475569;
+}
+
+.talk-topic {
+  border-color: #e2e8f0;
+  background: #fff;
+  color: #0f172a;
+}
+
+.talk-topic:hover {
+  border-color: #bfdbfe;
+  background: #eff6ff;
+}
+
+.talk-topic-icon {
+  background: #dbeafe;
+}
+
+.talk-topic-text small {
+  color: #64748b;
+}
+
+.talk-features {
+  border-top-color: #e2e8f0;
+}
+
+.talk-feature {
+  border-right-color: #e2e8f0;
+}
+
+.talk-feature-icon {
+  background: #eff6ff;
+  color: #2563eb;
+}
+
+.talk-feature b {
+  color: #1e293b;
+}
+
+.talk-feature small {
+  color: #64748b;
+}
+
+.talk-action {
+  border-color: #e2e8f0;
+  background: #fff;
+}
+
+.talk-cta {
+  background: linear-gradient(135deg, #3b82f6, #2563eb 58%, #1d4ed8);
+  box-shadow: 0 12px 26px rgba(37, 99, 235, 0.26);
+}
+
+.talk-cta:hover {
+  box-shadow: 0 16px 32px rgba(37, 99, 235, 0.34);
+}
+
+.talk-custom {
+  border-color: #bfdbfe;
+  background: #f8fbff;
+}
+
+.talk-custom label {
+  color: #1e293b;
+}
+
+.talk-custom-row input {
+  border-color: #dbe3ee;
+  background: #fff;
+  color: #0f172a;
+}
+
+.talk-custom-row input::placeholder {
+  color: #94a3b8;
+}
+
+.talk-custom-row input:focus {
+  border-color: #60a5fa;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
+.talk-mini-btn {
+  border-color: #bfdbfe;
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.talk-panel {
+  border-color: #e2e8f0;
+  background: #fff;
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.045);
+}
+
+.talk-panel-head h2 {
+  color: #0f172a;
+}
+
+.talk-panel-head span {
+  color: #64748b;
+}
+
+.talk-panel-head svg {
+  color: #94a3b8;
+}
+
+.talk-tutor {
+  border-color: #e2e8f0;
+  background: #f8fafc;
+  color: #0f172a;
+}
+
+.talk-tutor:hover {
+  border-color: #bfdbfe;
+  background: #eff6ff;
+}
+
+.talk-tutor[data-active="true"] {
+  border-color: #2563eb;
+  background: #eff6ff;
+  box-shadow: 0 0 0 1px rgba(37, 99, 235, 0.28) inset;
+}
+
+.talk-tutor-text b {
+  color: #0f172a;
+}
+
+.talk-tutor-text small {
+  color: #64748b;
+}
+
+.talk-check {
+  background: #2563eb;
+}
+
+.talk-settings .kids-row,
+.talk-toggles .kids-toggle {
+  border-color: #e2e8f0;
+}
+
+.talk-settings .kids-row-label b,
+.talk-toggles .kids-toggle-text b {
+  color: #1e293b;
+}
+
+.talk-settings .kids-row-label small,
+.talk-toggles .kids-toggle-text small {
+  color: #64748b;
+}
+
+.talk-settings .kids-seg {
+  border-color: #e2e8f0;
+  background: #f1f5f9;
+}
+
+.talk-settings .kids-seg button {
+  color: #64748b;
+}
+
+.talk-settings .kids-seg button[data-active="true"] {
+  background: #2563eb;
+  color: #fff;
+  box-shadow: 0 1px 3px rgba(37, 99, 235, 0.3);
+}
+
+.talk-toggles .kids-switch {
+  background: #cbd5e1;
+}
+
+.talk-toggles .kids-switch[data-on="true"] {
+  background: #2563eb;
+}
+
+/* 设置弹窗：Portal 到 body，单独补浅色变量 */
+.talk-modal-mask {
+  --td-ink: #0f172a;
+  --td-muted: #64748b;
+  --td-line: #e2e8f0;
+  background: rgba(15, 23, 42, 0.45);
+}
+
+.talk-modal {
+  border-color: #e2e8f0;
+  background: #fff;
+  box-shadow: 0 30px 80px rgba(15, 23, 42, 0.24);
+  color: #0f172a;
+}
+
+.talk-modal-close {
+  background: #f8fafc;
+  color: #64748b;
+}
+
+.talk-modal-close:hover {
+  border-color: #cbd5e1;
+  color: #0f172a;
+}
+
+.talk-speed-grid button,
+.talk-level-grid button {
+  border-color: #e2e8f0;
+  background: #f8fafc;
+  color: #0f172a;
+}
+
+.talk-speed-grid button small,
+.talk-level-grid button small {
+  color: #64748b;
+}
+
+.talk-speed-grid button[data-active="true"],
+.talk-level-grid button[data-active="true"] {
+  border-color: #2563eb;
+  background: #eff6ff;
+}
+
+.talk-speed-grid button[data-active="true"] b,
+.talk-level-grid button[data-active="true"] b {
+  color: #1d4ed8;
+}
+
+.talk-modal .kids-seg {
+  border-color: #e2e8f0;
+  background: #f1f5f9;
+}
+
+.talk-modal .kids-seg button[data-active="true"] {
+  background: #2563eb;
+  color: #fff;
+}
+
+.talk-modal-foot {
+  border-color: #e2e8f0;
+  background: #fff;
+}
+
+.talk-modal-done {
+  background: linear-gradient(135deg, #3b82f6, #2563eb);
+}
+
+.talk-outcomes {
+  border-color: #e2e8f0;
+  background: #fff;
+}
+
+.talk-outcomes-head b {
+  color: #0f172a;
+}
+
+.talk-outcomes-head span {
+  color: #64748b;
+}
+
+.talk-outcome {
+  border-color: #e2e8f0;
+  background: #f8fafc;
+}
+
+.talk-outcome-icon {
+  background: #eff6ff;
+  color: #2563eb;
+}
+
+.talk-outcome b {
+  color: #1e293b;
+}
+
+.talk-outcome small {
+  color: #64748b;
 }
