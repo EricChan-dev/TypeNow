@@ -603,6 +603,14 @@
    会把题目挤歪，所以整块底板让位，由页面自己铺满。 */
 .home-ref-shell.is-immersive {
   padding-left: 0;
+  /* 练习页自己铺满 100dvh，但 iPad 键盘收起后的那一帧 dvh 可能还没更新，
+     底下会露出 home 的 #fff 底。这里垫同色，避免页面底部出现白条。 */
+  background: #020204;
+}
+
+/* 练习页浅色主题的底色（practice.css 的 --bg-deep-space: #e2e8f0）。 */
+.home-ref-shell.is-immersive:has(.practice-shell[data-theme="light"]) {
+  background: #e2e8f0;
 }
 
 .home-ref-shell.is-immersive .ref-mainbox {

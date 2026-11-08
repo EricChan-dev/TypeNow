@@ -62,6 +62,9 @@
     display: block;
     height: var(--practice-kb-space, 0px);
     pointer-events: none;
+    /* 空白区也铺页面底色：键盘收起动画偶发漏掉最后一帧 resize 时，
+       这段占位会短暂留在底栏下方，不铺底色就会露出外层 home 的白底。 */
+    background: var(--bg-deep-space);
 }
 
 /* ── 1a. 顶栏：从单行改成三层（列方向，progress/meta 各占一整行） ─────────── */

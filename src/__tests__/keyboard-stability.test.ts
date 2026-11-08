@@ -67,6 +67,17 @@ describe("练习页软键盘稳定性", () => {
     expect(css).toContain("var(--practice-kb-space")
   })
 
+  it("键盘收起后清掉底部占位，避免底栏下方留白条", () => {
+    const src = read("src/components/home/learn/DictationPractice.tsx")
+    // iOS 收起动画有时不发最后一帧 resize，必须延迟复核并主动清掉变量。
+    expect(src).toContain("scheduleKeyboardHideCheck")
+    expect(src).toContain('document.addEventListener("focusout", onFocusOut)')
+    expect(src).toContain('shell.style.removeProperty("--practice-kb-space")')
+    // 占位区本身也铺底色，兜住清理前的那一帧。
+    const css = read("src/app/home/learn/practice-ui-tuning.css")
+    expect(css).toContain("background: var(--bg-deep-space)")
+  })
+
   it("换句归零的滚动保留（那是换句定位，不是键盘/聚焦行为）", () => {
     const src = read("src/components/home/learn/DictationPractice.tsx")
     expect(src).toContain("[sentenceId, status, inFragmentPractice, fragmentIndex]")

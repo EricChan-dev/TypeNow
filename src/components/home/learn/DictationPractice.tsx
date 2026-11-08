@@ -2085,6 +2085,36 @@ export function DictationPractice({
       }
     }
 
+    /**
+     * 键盘收起后清理底部占位。
+     *
+     * iOS 的收起动画偶尔不发最后一帧 resize（点「收起键盘」或从别的窗口切回来
+     * 时尤其明显）。只靠 vv.resize 会把 `--practice-kb-space` 留在页面上，
+     * 底栏下面多出一条空白，看起来就是页面底部的一条白条。这里在每次
+     * resize/focusout 后延迟复核一次，确认键盘真的收起才删；还开着就保持原值。
+     */
+    let keyboardHideTimer: number | null = null
+    const scheduleKeyboardHideCheck = () => {
+      if (keyboardHideTimer !== null) window.clearTimeout(keyboardHideTimer)
+      keyboardHideTimer = window.setTimeout(() => {
+        keyboardHideTimer = null
+        const shell = shellRef.current
+        if (!shell) return
+        const open = isSoftKeyboardOpen({
+          innerHeight: window.innerHeight,
+          visualViewportHeight: vv.height,
+        })
+        if (open) {
+          syncKeyboardScrollSpace(shell)
+          return
+        }
+        shell.style.removeProperty("--practice-kb-space")
+        // 删掉空白后 scrollHeight 变小，滚动位置可能停在内容之外；夹回可滚范围。
+        const maxTop = Math.max(0, shell.scrollHeight - shell.clientHeight)
+        if (shell.scrollTop > maxTop) shell.scrollTop = maxTop
+      }, 420)
+    }
+
     /** 把当前聚焦的输入框滚进可视区；没聚焦 / 已完整可见时什么也不做。 */
     const revealFocusedInput = () => {
       // 不能在 effect 挂载时缓存 shell：首帧是 loading 屏，真正的外壳要等数据
@@ -2117,24 +2147,38 @@ export function DictationPractice({
     // 「输入框完整可见」的最小滚动量上，不会跟着动画一路冲过头。
     const onViewportChange = () => {
       requestAnimationFrame(revealFocusedInput)
+      scheduleKeyboardHideCheck()
     }
     // focus 先于键盘弹出：先量一次，等键盘动画开始后再由 resize 接手。
     const onFocusIn = (e: FocusEvent) => {
       if (!(e.target instanceof HTMLInputElement)) return
       if (!e.target.classList.contains("word-input")) return
+      // 换格子/重新聚焦时取消上一轮的收起检查，避免把刚补的空白删掉。
+      if (keyboardHideTimer !== null) {
+        window.clearTimeout(keyboardHideTimer)
+        keyboardHideTimer = null
+      }
       requestAnimationFrame(revealFocusedInput)
       // 个别版本键盘动画结束不再发 resize，补两次尾部校准。
       window.setTimeout(revealFocusedInput, 320)
       window.setTimeout(revealFocusedInput, 620)
     }
+    const onFocusOut = (e: FocusEvent) => {
+      if (!(e.target instanceof HTMLInputElement)) return
+      if (!e.target.classList.contains("word-input")) return
+      scheduleKeyboardHideCheck()
+    }
 
     vv.addEventListener("resize", onViewportChange)
     document.addEventListener("focusin", onFocusIn)
+    document.addEventListener("focusout", onFocusOut)
     window.addEventListener("orientationchange", onViewportChange)
     return () => {
       vv.removeEventListener("resize", onViewportChange)
       document.removeEventListener("focusin", onFocusIn)
+      document.removeEventListener("focusout", onFocusOut)
       window.removeEventListener("orientationchange", onViewportChange)
+      if (keyboardHideTimer !== null) window.clearTimeout(keyboardHideTimer)
     }
   }, [])
 
