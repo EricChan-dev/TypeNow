@@ -96,7 +96,7 @@ export function PhoneticZoom({ word, phoneticUs, phoneticUk, className = "", lab
           ) : null}
 
           <p className="text-[11px] leading-relaxed text-foreground/35">
-            音素名称用于辅助认读；整词发音请用词卡右上角的喇叭。
+            音素名称用于辅助认读；整词发音请点单词旁的喇叭。
           </p>
         </div>
       </div>
