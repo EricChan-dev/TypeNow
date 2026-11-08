@@ -26,6 +26,8 @@ export const PERSONAS: TalkPersona[] = [
     enName: "Mia",
     avatar: "🌸",
     avatarImage: "/avatars/personas/mia.jpg",
+    accent: "en-US",
+    sampleLine: "Hi! I'm Mia. What would you like to drink today?",
     voice: "youyating",
     voiceLabel: "美式 · 女声 · 温柔",
     tagline: "语速慢、句子短，你说错了她会先接住你的意思再示范",
@@ -40,6 +42,8 @@ export const PERSONAS: TalkPersona[] = [
     enName: "James",
     avatar: "🎩",
     avatarImage: "/avatars/personas/james.jpg",
+    accent: "en-GB",
+    sampleLine: "Good morning. Could you tell me a little about your last project?",
     voice: "youxiaoguan",
     voiceLabel: "英式 · 男声 · 严谨",
     tagline: "考官式提问，追问理由和细节，适合考前热身",
@@ -54,6 +58,8 @@ export const PERSONAS: TalkPersona[] = [
     enName: "Susan",
     avatar: "🎧",
     avatarImage: "/avatars/personas/susan.jpg",
+    accent: "en-GB",
+    sampleLine: "Oh hey! You will not believe what happened at school today.",
     voice: "youxiaoying",
     voiceLabel: "英式 · 女声 · 活泼",
     tagline: "像朋友聊天，会给反应、会接梗，练日常最放松",
@@ -68,6 +74,8 @@ export const PERSONAS: TalkPersona[] = [
     enName: "Anna",
     avatar: "💼",
     avatarImage: "/avatars/personas/anna.jpg",
+    accent: "en-US",
+    sampleLine: "Thanks for joining. Let's confirm the numbers before Friday.",
     voice: "youxiaomei",
     voiceLabel: "美式 · 女声 · 干练",
     tagline: "商务场景同事口吻，会推进议程、确认结论",
@@ -348,6 +356,26 @@ export const DEFAULT_PURPOSE_ID: TalkPurposeId = "daily"
 export function getPersona(id: string): TalkPersona {
   return personaMap.get(id) ?? personaMap.get(DEFAULT_PERSONA_ID)!
 }
+/**
+ * 把用户自己写的场景补成一份完整的 TalkTopic。
+ *
+ * 为什么不在 catalog 里预置几百个场景：家长真正想练的往往很具体
+ * （「去医院看牙」「退一件毛衣」），与其猜，不如让她自己写一个词，
+ * 由模型在这个场景里即兴出题。这里只补齐结构，具体台词交给提示词。
+ */
+export function synthesizeTopic(custom: { name: string }): TalkTopic {
+  const name = custom.name.trim().slice(0, 40) || "自由聊天"
+  return {
+    id: "custom" as TalkTopicId,
+    name,
+    icon: "✳️",
+    sceneEn: `a real-life scene the learner chose: ${name}`,
+    brief: `你自己定的场景：${name}。助教会把自己当成这个场景里的对方，从一句最简单的问话开始。`,
+    keyPhrases: [],
+    goals: ["接住对方的话", "说清一件事", "把对话推进两轮"],
+  }
+}
+
 export function getTopic(id: string): TalkTopic {
   return topicMap.get(id as TalkTopicId) ?? topicMap.get(DEFAULT_TOPIC_ID)!
 }
@@ -384,6 +412,12 @@ export function normalizeConfig(raw: unknown) {
     useCourse: c.useCourse !== false,
     useMistakes: c.useMistakes === true,
     inputMode: c.inputMode === "text" ? ("text" as const) : ("voice" as const),
+    // 自定义场景只留一个名字：长度限制在这里做，下游不用再防
+    customTopic:
+      typeof (c.customTopic as { name?: unknown } | undefined)?.name === "string" &&
+      (c.customTopic as { name: string }).name.trim()
+        ? { name: (c.customTopic as { name: string }).name.trim().slice(0, 40) }
+        : null,
   }
 }
 

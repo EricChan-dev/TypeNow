@@ -27,6 +27,7 @@ import {
   getPersona,
   getPurpose,
   getTopic,
+  synthesizeTopic,
   normalizeConfig,
 } from "@/lib/ai-talk/catalog"
 import { buildLocalSummary, buildLocalTurn } from "@/lib/ai-talk/local-fallback"
@@ -121,7 +122,11 @@ export function useAiTalk({ variant, initialConfig }: UseAiTalkOptions) {
   const mountedRef = useRef(true)
 
   const persona = useMemo(() => getPersona(config.personaId), [config.personaId])
-  const topic = useMemo(() => getTopic(config.topicId), [config.topicId])
+  // 自定义场景优先：它不进 catalog，模板在这里补齐
+  const topic = useMemo(
+    () => (config.customTopic ? synthesizeTopic(config.customTopic) : getTopic(config.topicId)),
+    [config.topicId, config.customTopic],
+  )
   const level = useMemo(() => getLevel(config.levelId), [config.levelId])
   const purpose = useMemo(() => getPurpose(config.purposeId), [config.purposeId])
 

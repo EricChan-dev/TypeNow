@@ -25,6 +25,10 @@ export interface TalkPersona {
   voice: string
   /** 音色展示标签，如「美式 · 女声」 */
   voiceLabel: string
+  /** 口音：浏览器试听时决定用 en-US 还是 en-GB 的嗓门 */
+  accent?: "en-US" | "en-GB"
+  /** 试听句：切人设时念这一句，四个老师各不一样 */
+  sampleLine?: string
   /** 一句话人设，展示在选择卡上 */
   tagline: string
   /** 给模型的性格/说话风格约束 */
@@ -50,6 +54,11 @@ export type TalkTopicId =
   | "tech"
 
 /** 对话主题：决定「在什么场景里说话」 */
+/** 用户自己输入的场景；其余字段由 synthesizeTopic 补齐 */
+export interface TalkCustomTopic {
+  name: string
+}
+
 export interface TalkTopic {
   id: TalkTopicId
   name: string
@@ -122,6 +131,8 @@ export interface TalkConfig {
   useMistakes: boolean
   /** 输入方式：默认按住说话，可切成打字（纯 UI 偏好，不进提示词） */
   inputMode: "voice" | "text"
+  /** 用户自定义场景。给了它就不用 topicId 对应的预设 */
+  customTopic?: TalkCustomTopic | null
 }
 
 /** 一条消息 */

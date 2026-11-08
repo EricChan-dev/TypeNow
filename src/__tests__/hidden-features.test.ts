@@ -168,7 +168,7 @@ describe("侧边栏排布（2026-10-26 收起笔记本与排行榜后：5 组，
     // 都是回头补的东西，所以在同一组；单词本原本在④ 查与记。
     // 同日口语对练对外开放，作为「每天开口说两句」的每日动作排在本组第一项。
     const practice = NAV_GROUPS.find((g) => g.some((i) => i.key === "/home/review"))
-    expect(practice?.map((i) => i.key)).toEqual(["/ai-talk", "/home/review", "/home/wordbook"])
+    expect(practice?.map((i) => i.key)).toEqual(["/home/ai-talk", "/home/review", "/home/wordbook"])
   })
 
   it("排行榜已隐藏：不属于任何组；「账户与增长」仍是最后一组", () => {

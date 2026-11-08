@@ -197,7 +197,7 @@ export const NAV_GROUPS: NavItem[][] = [
     // 也不属于"查与记"（不查东西），而是"今天开口说两句"的每日动作，
     // 所以放在练习组第一项：先开口，再回头补错。
     // 公网可见性由 src/proxy.ts 的 AI_TALK_PREVIEW 控制，这里只是入口。
-    { key: "/ai-talk", label: "AI 口语", icon: Mic },
+    { key: "/home/ai-talk", label: "AI 口语", icon: Mic },
     { key: "/home/review", label: "错题本", icon: BookMarked },
     { key: "/home/wordbook", label: "单词本", icon: BookText },
   ],

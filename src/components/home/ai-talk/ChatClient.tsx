@@ -93,7 +93,10 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
     if (messages.length > 0) return
     if (status !== "idle") return
     autoStarted.current = true
-    void start()
+    // 放到下一个宏任务再开场：同步调用会在 effect 里直接 setState（级联渲染告警），
+    // 也会和首帧的滚动定位抢布局。
+    const timer = window.setTimeout(() => void start(), 0)
+    return () => window.clearTimeout(timer)
   }, [saved, messages.length, status, start])
 
   // 控制器只建一次：send/stopSpeak 每次渲染都会换引用，用 ref 转一层
@@ -177,7 +180,7 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
     <div className="at-stage chat-stage">
       {/* ── 顶栏 ── */}
       <header className="at-topbar">
-        <Link href="/ai-talk" className="at-back" aria-label="返回方案选择">
+        <Link href="/home/ai-talk" className="at-back" aria-label="返回口语对练">
           ‹
         </Link>
         <PersonaAvatar persona={persona} speaking={speaking} />

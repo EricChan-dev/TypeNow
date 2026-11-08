@@ -261,3 +261,24 @@
 @media (prefers-reduced-motion: reduce) {
   .chat-mic.is-listening .chat-mic-dot { animation: none; }
 }
+
+/*
+ * 站内版的高度。
+ *
+ * 对话页原本是独立整页（/ai-talk），`.at-stage` 直接用 100dvh 铺满视口。
+ * 搬进 /home 之后外面多了侧边栏、会员条和手机底栏，再按 100dvh 就会顶出
+ * 内容区、把输入框顶到屏幕外面去。这里按外壳的实际高度扣掉一截。
+ * 数字是量出来的（桌面顶栏+会员条约 104px；手机顶栏+5 tab 约 132px），
+ * 外壳改版时要回来对一眼。
+ */
+.home-ref-shell .chat-stage {
+  height: calc(100dvh - 104px);
+  min-height: 560px;
+}
+
+@media (max-width: 768px) {
+  .home-ref-shell .chat-stage {
+    height: calc(100dvh - 132px);
+    min-height: 520px;
+  }
+}

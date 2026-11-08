@@ -6,7 +6,7 @@
  * 或「目标 id 对不上导致进度条永远不动」。两者都能用纯函数测出来，不必真调模型。
  */
 
-import { getLevel, getPersona, getPurpose, getTopic } from "./catalog"
+import { getLevel, getPersona, getPurpose, getTopic, synthesizeTopic } from "./catalog"
 import type { TalkConfig, TalkGoalState, TalkMessage, TalkSummary, TalkTurnResult } from "./types"
 
 /** 送给模型的历史消息条数上限（10 轮），够维持上下文又不至于把成本顶上天 */
@@ -26,7 +26,8 @@ export const MAX_USER_CHARS = 600
  */
 export function buildTurnSystemPrompt(config: TalkConfig): string {
   const persona = getPersona(config.personaId)
-  const topic = getTopic(config.topicId)
+  // 用户自定义场景优先：它没有预置 keyPhrases，提示词里让模型自己把场景立起来
+  const topic = config.customTopic ? synthesizeTopic(config.customTopic) : getTopic(config.topicId)
   const level = getLevel(config.levelId)
   const purpose = getPurpose(config.purposeId)
 
@@ -258,7 +259,8 @@ export function parseTurnResult(raw: string, goals: TalkGoalState[]): TalkTurnRe
 /* ────────────────────────────── 结算 ────────────────────────────── */
 
 export function buildSummarySystemPrompt(config: TalkConfig): string {
-  const topic = getTopic(config.topicId)
+  // 用户自定义场景优先：它没有预置 keyPhrases，提示词里让模型自己把场景立起来
+  const topic = config.customTopic ? synthesizeTopic(config.customTopic) : getTopic(config.topicId)
   const level = getLevel(config.levelId)
   const purpose = getPurpose(config.purposeId)
   return `你是英语口语教练。请给这次「${topic.name}」对话练习写一份结算报告。

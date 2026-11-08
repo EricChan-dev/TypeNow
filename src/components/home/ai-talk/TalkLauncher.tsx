@@ -11,8 +11,9 @@
  */
 
 import Link from "next/link"
-import { useSyncExternalStore } from "react"
+import { useSyncExternalStore, useState } from "react"
 import { PERSONAS, TOPICS } from "@/lib/ai-talk/catalog"
+import type { TalkPersona } from "@/lib/ai-talk/types"
 import type { TalkFocus, TalkOffTopic, TalkReplyLength } from "@/lib/ai-talk/types"
 import {
   getPrefs,
@@ -33,6 +34,20 @@ export function TalkLauncher() {
   // 服务端快照固定成默认值，客户端用真实偏好：首帧不 mismatch，也不用在 effect 里补一次
   const prefs = useSyncExternalStore(subscribePrefs, getPrefs, getServerPrefs)
   const update = updatePrefs
+  const [customScene, setCustomScene] = useState("")
+
+  // 换老师时念一句她的试听句：四个人各一句、口音不同，
+  // 不点开对话也能听出「温柔的美式」和「严谨的英式」差在哪。
+  function choosePersona(p: TalkPersona) {
+    update({ personaId: p.id })
+    speakSample(p)
+  }
+
+  function startCustomScene() {
+    const name = customScene.trim()
+    if (!name) return
+    window.location.href = `/home/ai-talk/chat?${prefsToQuery(prefs, undefined)}&ctn=${encodeURIComponent(name)}`
+  }
 
   const persona = PERSONAS.find((p) => p.id === prefs.personaId) ?? PERSONAS[0]
 
@@ -62,7 +77,7 @@ export function TalkLauncher() {
             六个生活场景，每个 5 轮。听不懂可以点「看中文」，卡住了小猫会给你一句能照着说的。
           </p>
           <div className="kids-cta">
-            <Link className="kids-btn kids-btn-primary" href={`/ai-talk/chat?${prefsToQuery(prefs, "cafe")}`}>
+            <Link className="kids-btn kids-btn-primary" href={`/home/ai-talk/chat?${prefsToQuery(prefs, "cafe")}`}>
               <MicIcon />
               开始说
             </Link>
@@ -95,7 +110,7 @@ export function TalkLauncher() {
               type="button"
               className="kids-teacher"
               data-active={p.id === prefs.personaId}
-              onClick={() => update({ personaId: p.id })}
+              onClick={() => choosePersona(p)}
               aria-pressed={p.id === prefs.personaId}
             >
               <PersonaAvatar persona={p} size="sm" />
@@ -186,7 +201,7 @@ export function TalkLauncher() {
         </div>
         <div className="kids-grid">
           {scenes.map((t) => (
-            <Link key={t.id} className="kids-scene" href={`/ai-talk/chat?${prefsToQuery(prefs, t.id)}`}>
+            <Link key={t.id} className="kids-scene" href={`/home/ai-talk/chat?${prefsToQuery(prefs, t.id)}`}>
               <span className="kids-scene-icon" aria-hidden>
                 {t.icon}
               </span>
@@ -195,6 +210,27 @@ export function TalkLauncher() {
               <span className="kids-scene-go">{t.goals[0]}</span>
             </Link>
           ))}
+        </div>
+
+        {/* 六个是起点，不是上限：想要别的场景，自己写一个词就行 */}
+        <div className="kids-custom">
+          <label htmlFor="custom-scene">想练别的？写一个场景</label>
+          <div className="kids-custom-row">
+            <input
+              id="custom-scene"
+              value={customScene}
+              onChange={(e) => setCustomScene(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") startCustomScene()
+              }}
+              placeholder="比如：看牙医、点外卖、生日派对"
+              maxLength={40}
+            />
+            <button type="button" className="kids-btn kids-btn-ghost" onClick={startCustomScene} disabled={!customScene.trim()}>
+              用这个场景
+            </button>
+          </div>
+          <p>她会把自己当成这个场景里的对方，从一句最简单的问话开始。</p>
         </div>
       </section>
 
@@ -266,4 +302,25 @@ function MicIcon() {
       <path d="M5 11a7 7 0 0 0 14 0M12 18v3" strokeLinecap="round" />
     </svg>
   )
+}
+
+
+/**
+ * 用浏览器自带的 speechSynthesis 念一句试听。
+ *
+ * 为什么不用有道 TTS：试听要「点一下立刻出声」，走服务端要一次请求 + 一段音频，
+ * 而换老师是高频轻动作。音色不如真人，但口音和语速的差别是能听出来的。
+ */
+function speakSample(persona: TalkPersona) {
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) return
+  const text = persona.sampleLine
+  if (!text) return
+  const synth = window.speechSynthesis
+  synth.cancel()
+  const u = new SpeechSynthesisUtterance(text)
+  u.lang = persona.accent ?? "en-US"
+  u.rate = Math.min(1.15, Math.max(0.75, persona.rate ?? 0.95))
+  const voice = synth.getVoices().find((v) => v.lang.replace("_", "-").startsWith(u.lang))
+  if (voice) u.voice = voice
+  synth.speak(u)
 }
