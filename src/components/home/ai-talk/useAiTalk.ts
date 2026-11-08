@@ -93,6 +93,13 @@ export function useAiTalk({ variant, initialConfig }: UseAiTalkOptions) {
     topicId: DEFAULT_TOPIC_ID,
     levelId: DEFAULT_LEVEL_ID,
     purposeId: DEFAULT_PURPOSE_ID,
+    // 体验开关的默认值：短句 + 敢说 + 拉回话题，面向中小学生
+    replyLength: "short",
+    focus: "fluency",
+    offTopic: "pull",
+    useCourse: true,
+    useMistakes: false,
+    inputMode: "voice",
     ...(initialConfig ?? {}),
   }))
   const [messages, setMessages] = useState<TalkMessage[]>([])
@@ -103,7 +110,9 @@ export function useAiTalk({ variant, initialConfig }: UseAiTalkOptions) {
   const [summary, setSummary] = useState<TalkSummary | null>(null)
   const [summaryStatus, setSummaryStatus] = useState<SummaryStatus>("idle")
   const [speaking, setSpeaking] = useState(false)
-  const [autoSpeak, setAutoSpeakState] = useState(false)
+  // 默认开口：家长要的是「点进来就能听见老师说第一句」，
+  // 而不是再点一次喇叭。关过的人会被下面的本地偏好覆盖回来。
+  const [autoSpeak, setAutoSpeakState] = useState(true)
   const [saved, setSaved] = useState<SavedSnapshot | null>(null)
   const [hydrated, setHydrated] = useState(false)
 

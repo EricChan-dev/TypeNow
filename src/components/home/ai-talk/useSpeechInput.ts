@@ -1,5 +1,7 @@
 "use client"
 
+import { useSyncExternalStore } from "react"
+
 /**
  * 浏览器语音输入（Web Speech API）。
  *
@@ -60,6 +62,16 @@ function getCtor(): RecognitionCtor | null {
 /** 服务端渲染时一律 false：按钮在 hydration 之后才可能出现，避免闪一下再消失 */
 export function isSpeechInputSupported(): boolean {
   return getCtor() !== null
+}
+
+const noopSubscribe = () => () => {}
+
+/**
+ * 组件里判断「能不能说话」用这个，不要在 effect 里 setState。
+ * getServerSnapshot 固定 false，客户端首帧之后才翻成真实能力。
+ */
+export function useSpeechInputSupported(): boolean {
+  return useSyncExternalStore(noopSubscribe, isSpeechInputSupported, () => false)
 }
 
 export interface SpeechInputHandlers {

@@ -39,6 +39,37 @@ export function buildTurnSystemPrompt(config: TalkConfig): string {
 
   const goalList = topic.goals.map((g, i) => `${i + 1}. ${g}`).join("\n")
 
+  // 体验开关：这些不是「更聪明的提示词」，是「把老师调成家长想要的样子」。
+  // 默认 short + fluency 是给中小学生的：一句长回复会直接把孩子劝退。
+  const lengthRule = {
+    short: 'Keep "reply" to ONE short sentence, at most 10 words. A long reply kills the turn for a child.',
+    normal: 'Keep "reply" to one or two sentences, at most 20 words.',
+    long: 'You may use two or three sentences (up to 35 words) when the scene needs it.',
+  }[config.replyLength]
+
+  const focusRule = {
+    fluency: "Focus on FLUENCY: keep the scene moving; let small mistakes go.",
+    accuracy:
+      "Focus on ACCURACY: when the learner makes a grammar or word-choice mistake, weave the correct form into your reply instead of lecturing.",
+    pronunciation:
+      'Focus on PRONUNCIATION: pick one word the learner just used that is often mispronounced, model it clearly inside your reply, and mention it in "tip" (Chinese).',
+  }[config.focus]
+
+  const offTopicRule = {
+    pull: "If the learner goes off topic, react in one short clause, then gently bring them back to the scene.",
+    follow: "If the learner goes off topic, follow them for at most two turns, then return to the scene.",
+  }[config.offTopic]
+
+  const courseRule = config.useCourse
+    ? `Reuse the key phrases of this scene so the learner meets the same pattern twice:\n${topic.keyPhrases
+        .map((k) => `- ${k.en}`)
+        .join("\n")}`
+    : ""
+
+  const mistakeRule = config.useMistakes
+    ? "If the learner got something wrong earlier in THIS conversation, ask a fresh question two turns later that makes them use it again. Never announce that you are re-testing."
+    : ""
+
   return `You are ${persona.enName} (${persona.name}), an English conversation partner inside a Chinese learners' app.
 
 ## Who you are
@@ -52,6 +83,13 @@ ${level.name}: ${level.rule}
 
 ## What this session is for
 ${purpose.name} — ${purpose.strategy}
+
+## How to speak (set by the learner's parent)
+${lengthRule}
+${focusRule}
+${offTopicRule}
+${courseRule}
+${mistakeRule}
 
 ## Conversation rules
 1. "reply" MUST be natural spoken English only. Never Chinese in "reply".

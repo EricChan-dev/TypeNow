@@ -95,12 +95,33 @@ export interface TalkPurpose {
   strategy: string
 }
 
-/** 一次对话的配置（用户在选择器里定的四个维度 + 方案） */
+/** 回复长度：短 = 一句 10 词以内，长 = 允许两三句 */
+export type TalkReplyLength = "short" | "normal" | "long"
+
+/** 这一轮主要盯什么 */
+export type TalkFocus = "fluency" | "accuracy" | "pronunciation"
+
+/** 跑题时：拉回来，还是先顺着聊两句 */
+export type TalkOffTopic = "pull" | "follow"
+
+/** 一次对话的配置（四个维度 + 五个体验开关） */
 export interface TalkConfig {
   personaId: string
   topicId: TalkTopicId
   levelId: TalkLevelId
   purposeId: TalkPurposeId
+  /** 助教每句多长 */
+  replyLength: TalkReplyLength
+  /** 本轮侧重：流利 / 准确 / 发音 */
+  focus: TalkFocus
+  /** 跑题处理 */
+  offTopic: TalkOffTopic
+  /** 优先复用本节场景的句型，不引入超纲词 */
+  useCourse: boolean
+  /** 把这次说错的地方隔两轮再考一遍 */
+  useMistakes: boolean
+  /** 输入方式：默认按住说话，可切成打字（纯 UI 偏好，不进提示词） */
+  inputMode: "voice" | "text"
 }
 
 /** 一条消息 */

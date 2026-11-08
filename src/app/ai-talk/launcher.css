@@ -337,3 +337,226 @@
     transition: none;
   }
 }
+
+/* ── 选老师 / 怎么练 ─────────────────────────────────────────────────── */
+
+.kids-block {
+  margin-top: 30px;
+}
+
+.kids-teachers {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.kids-teacher {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1.5px solid var(--border);
+  border-radius: 16px;
+  background: #fff;
+  text-align: left;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, transform 0.16s ease;
+}
+
+.kids-teacher:active {
+  transform: scale(0.985);
+}
+
+.kids-teacher[data-active="true"] {
+  border-color: var(--brand);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+}
+
+.kids-teacher .at-avatar-sm {
+  width: 38px;
+  height: 38px;
+  flex: none;
+}
+
+.kids-teacher b {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 650;
+}
+
+.kids-teacher small {
+  display: block;
+  margin-top: 1px;
+  font-size: 11.5px;
+  color: var(--muted-foreground);
+}
+
+/* 形象卡里的头像：PersonaAvatar 是 span，不是 img，尺寸要单独给 */
+.kids-portrait.at-avatar-photo {
+  width: 148px;
+  height: 148px;
+  background: transparent;
+  border: 4px solid #fff;
+  box-shadow: 0 14px 34px rgba(37, 99, 235, 0.18);
+}
+
+.kids-portrait.at-avatar-photo img {
+  object-position: 50% 14%;
+}
+
+/* 设置区：一行一个决定，右侧是分段控件 */
+
+.kids-settings {
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: #fff;
+  overflow: hidden;
+}
+
+.kids-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 13px 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.kids-row-label {
+  min-width: 0;
+}
+
+.kids-row-label b {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 650;
+}
+
+.kids-row-label small {
+  display: block;
+  margin-top: 2px;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--muted-foreground);
+}
+
+.kids-row-control {
+  flex: none;
+}
+
+.kids-seg {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--muted);
+  border: 1px solid var(--border);
+}
+
+.kids-seg button {
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+
+.kids-seg button[data-active="true"] {
+  background: #fff;
+  color: var(--brand);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
+}
+
+.kids-toggles {
+  display: grid;
+  gap: 0;
+}
+
+.kids-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 13px 14px;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+}
+
+.kids-toggle:last-child {
+  border-bottom: 0;
+}
+
+.kids-toggle-text b {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 650;
+}
+
+.kids-toggle-text small {
+  display: block;
+  margin-top: 2px;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--muted-foreground);
+}
+
+.kids-switch {
+  position: relative;
+  flex: none;
+  width: 44px;
+  height: 26px;
+  border-radius: 999px;
+  background: var(--border);
+  transition: background 0.18s ease;
+}
+
+.kids-switch[data-on="true"] {
+  background: var(--brand);
+}
+
+.kids-switch::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.25);
+  transition: transform 0.18s ease;
+}
+
+.kids-switch[data-on="true"]::after {
+  transform: translateX(18px);
+}
+
+@media (min-width: 640px) {
+  .kids-teachers {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+/* 场景区与上面的设置卡留出间距，否则「选个场景」会贴在卡片底边上 */
+.kids-scenes {
+  margin-top: 30px;
+}
+
+/* 手机上首屏要能一屏看到「开始说」和第一排场景：形象卡收矮，头像收小 */
+@media (max-width: 639px) {
+  .kids-hero-card {
+    min-height: 232px;
+    padding: 18px 14px 14px;
+  }
+
+  .kids-portrait.at-avatar-photo {
+    width: 108px;
+    height: 108px;
+  }
+
+  .kids-bubble {
+    max-width: 148px;
+    padding: 8px 10px;
+    font-size: 12.5px;
+  }
+}

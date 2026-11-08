@@ -86,11 +86,19 @@ describe("ai-talk · 字典", () => {
     expect(getTopic("nope").id).toBe("cafe")
     expect(getLevel("nope").id).toBe("a2")
     expect(getPurpose("nope").id).toBe("daily")
+    // 体验开关也一并归一：默认短句 + 敢说优先（面向中小学生），
+    // useCourse 默认开、useMistakes 默认关 —— 这两条是产品决定，不是实现细节。
     expect(normalizeConfig(null)).toEqual({
       personaId: "mia",
       topicId: "cafe",
       levelId: "a2",
       purposeId: "daily",
+      replyLength: "short",
+      focus: "fluency",
+      offTopic: "pull",
+      useCourse: true,
+      useMistakes: false,
+      inputMode: "voice",
     })
     expect(normalizeConfig({ personaId: "james", topicId: "bad" })).toMatchObject({
       personaId: "james",

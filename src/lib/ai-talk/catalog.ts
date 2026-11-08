@@ -359,6 +359,17 @@ export function getPurpose(id: string): TalkPurpose {
 }
 
 /** 校验一个外部传入的配置（URL / localStorage 可能是脏数据） */
+/** 体验开关的取值域与默认值：集中在这里，服务端与客户端读到的是同一份 */
+export const REPLY_LENGTHS = ["short", "normal", "long"] as const
+export const FOCUSES = ["fluency", "accuracy", "pronunciation"] as const
+export const OFF_TOPICS = ["pull", "follow"] as const
+
+function pick<T extends readonly string[]>(list: T, value: unknown, fallback: T[number]): T[number] {
+  return typeof value === "string" && (list as readonly string[]).includes(value)
+    ? (value as T[number])
+    : fallback
+}
+
 export function normalizeConfig(raw: unknown) {
   const c = (raw ?? {}) as Record<string, unknown>
   return {
@@ -366,6 +377,13 @@ export function normalizeConfig(raw: unknown) {
     topicId: getTopic(typeof c.topicId === "string" ? c.topicId : "").id,
     levelId: getLevel(typeof c.levelId === "string" ? c.levelId : "").id,
     purposeId: getPurpose(typeof c.purposeId === "string" ? c.purposeId : "").id,
+    // 默认「短句 + 流利优先」：面对中小学生，第一句就长会直接把人劝退
+    replyLength: pick(REPLY_LENGTHS, c.replyLength, "short"),
+    focus: pick(FOCUSES, c.focus, "fluency"),
+    offTopic: pick(OFF_TOPICS, c.offTopic, "pull"),
+    useCourse: c.useCourse !== false,
+    useMistakes: c.useMistakes === true,
+    inputMode: c.inputMode === "text" ? ("text" as const) : ("voice" as const),
   }
 }
 

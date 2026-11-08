@@ -163,11 +163,12 @@ describe("侧边栏排布（2026-10-26 收起笔记本与排行榜后：5 组，
     expect(NAV_GROUPS[0].map((i) => i.key)).toEqual(["/home"])
   })
 
-  it("「复习」组是错题本 + 单词本（学习计划已下架、指法跟打仍隐藏）", () => {
+  it("「练习」组是 AI 口语 + 错题本 + 单词本（学习计划已下架、指法跟打仍隐藏）", () => {
     // 2026-11 用户要求：「错题本和单词本放一块」。一句错题、一个生词，
     // 都是回头补的东西，所以在同一组；单词本原本在④ 查与记。
+    // 同日口语对练对外开放，作为「每天开口说两句」的每日动作排在本组第一项。
     const practice = NAV_GROUPS.find((g) => g.some((i) => i.key === "/home/review"))
-    expect(practice?.map((i) => i.key)).toEqual(["/home/review", "/home/wordbook"])
+    expect(practice?.map((i) => i.key)).toEqual(["/ai-talk", "/home/review", "/home/wordbook"])
   })
 
   it("排行榜已隐藏：不属于任何组；「账户与增长」仍是最后一组", () => {
