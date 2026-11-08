@@ -43,6 +43,13 @@ export interface PhoneticSymbolsProps {
    */
   persist?: boolean
   /**
+   * 只展示拆解后的音标，不响应点击、也不渲染「拼读」。
+   *
+   * 单词卡 / 查词 / 词本这些「看词」场景只要静态音标 + 整词朗读；
+   * 音标教学页仍保持可点，让用户听单个音素。
+   */
+  readOnly?: boolean
+  /**
    * 传了单词原文就渲染「拼读」小按钮：逐音 → 整词，见 `lib/phoneme-blend`。
    *
    * 为什么显式传而不是从 `text` 反推词：音标串里没有词形（`naʊ` 对应 now 还是
@@ -79,6 +86,7 @@ export function PhoneticSymbols({
   showLabels = false,
   className = "",
   persist = false,
+  readOnly = false,
   blendWord,
 }: PhoneticSymbolsProps) {
   const tokens = splitPhonetic(text)
@@ -197,6 +205,23 @@ export function PhoneticSymbols({
         const phoneme = phonemeFor(ipa)
         const isActive = activeKey === key || i === blendTokenIndex
 
+        if (readOnly) {
+          return (
+            <span
+              key={key}
+              aria-label={`音标 ${ipa}`}
+              className="phonetic-symbol inline-flex min-h-[1.9em] items-center justify-center rounded px-0.5"
+            >
+              <span className="flex flex-col items-center leading-none">
+                <span>{token.raw}</span>
+                {showLabels && phoneme ? (
+                  <span className={`mt-1 font-sans ${LABEL_CLASS[size]} opacity-50`}>{phoneme.name}</span>
+                ) : null}
+              </span>
+            </span>
+          )
+        }
+
         return (
           <button
             key={key}
@@ -226,7 +251,7 @@ export function PhoneticSymbols({
         )
       })}
 
-      {blendPlan && blendWord ? (
+      {!readOnly && blendPlan && blendWord ? (
         <button
           type="button"
           onClick={(e) => {

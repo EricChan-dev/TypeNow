@@ -325,7 +325,7 @@ export function DictionaryClient() {
                             : <Volume2 className="h-3 w-3" />}
                         </button>
                         <span className="inline-flex items-center gap-1">
-                          美 <PhoneticSymbols text={phoneticUs} size="xs" accent="us" />
+                          美 <PhoneticSymbols text={phoneticUs} size="xs" accent="us" readOnly />
                         </span>
                       </div>
                     )}
@@ -343,7 +343,7 @@ export function DictionaryClient() {
                             : <Volume2 className="h-3 w-3" />}
                         </button>
                         <span className="inline-flex items-center gap-1">
-                          英 <PhoneticSymbols text={phoneticUk} size="xs" accent="uk" />
+                          英 <PhoneticSymbols text={phoneticUk} size="xs" accent="uk" readOnly />
                         </span>
                       </div>
                     )}

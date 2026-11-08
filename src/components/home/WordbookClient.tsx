@@ -204,13 +204,13 @@ export function WordbookClient() {
                       <span className="text-[12px] text-foreground/50 font-mono inline-flex items-center gap-1.5 flex-wrap">
                         {row.phonetic && (
                           <span className="inline-flex items-center gap-1">
-                            美 <PhoneticSymbols text={row.phonetic} size="xs" accent="us" />
+                            美 <PhoneticSymbols text={row.phonetic} size="xs" accent="us" readOnly />
                           </span>
                         )}
                         {row.phonetic && row.phoneticUk && <span className="opacity-50">·</span>}
                         {row.phoneticUk && (
                           <span className="inline-flex items-center gap-1">
-                            英 <PhoneticSymbols text={row.phoneticUk} size="xs" accent="uk" />
+                            英 <PhoneticSymbols text={row.phoneticUk} size="xs" accent="uk" readOnly />
                           </span>
                         )}
                       </span>

@@ -101,7 +101,7 @@ export function CompletedSentence({ words, small, sentenceId, showPhonetics = tr
                 if (!p.trim()) return p
                 return (
                   <span className="inline-flex items-center gap-0.5">
-                    <PhoneticSymbols text={p} size={small ? "xs" : "md"} />
+                    <PhoneticSymbols text={p} size={small ? "xs" : "md"} readOnly />
                     {/* 11–16px 的音素在手机上点不准，旁边给一个「音标放大」入口：
                         24px 音素 + 名字 + 大点击区，见 PhoneticZoom */}
                     <PhoneticZoom

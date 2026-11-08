@@ -356,12 +356,12 @@ export function WordDetailPopover({ word, sentenceId, contextZh, children }: Pro
                   <div className="flex flex-wrap items-center gap-2 text-[12px] text-muted-foreground font-mono">
                     {data.phonetic && (
                       <span className="inline-flex items-center gap-1">
-                        美 <PhoneticSymbols text={wrapPhonetic(data.phonetic, "slash")} size="xs" accent="us" />
+                        美 <PhoneticSymbols text={wrapPhonetic(data.phonetic, "slash")} size="xs" accent="us" readOnly />
                       </span>
                     )}
                     {data.phoneticUk && (
                       <span className="inline-flex items-center gap-1">
-                        英 <PhoneticSymbols text={wrapPhonetic(data.phoneticUk, "slash")} size="xs" accent="uk" />
+                        英 <PhoneticSymbols text={wrapPhonetic(data.phoneticUk, "slash")} size="xs" accent="uk" readOnly />
                       </span>
                     )}
                     {/* 12px 的音素在手机上点不准，给一个放大的门（见 PhoneticZoom） */}

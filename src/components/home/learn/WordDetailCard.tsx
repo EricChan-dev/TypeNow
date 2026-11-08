@@ -630,16 +630,14 @@ export function WordDetailCard({
  // 音标优先取美式，缺失时回落到英式。
                         // 本仓没有口音偏好项，固定取这套默认。
                         const p = wrapPhonetic(data.phonetic || data.phoneticUk, "slash")
-                        // 音素逐格可点（点 `ʊ` 发的是 ʊ 这个音本身），见 PhoneticSymbols。
-                        // `blendWord` 让卡片多一个「拼读」按钮：n → aʊ → now，
-                        // 只对单音节词出现（见 lib/phoneme-blend 的放行条件）。
+                        // 2026-11：单词卡只保留「音标拆解展示 + 整词朗读」。
+                        // 逐个音素点读和「拼读」都撤掉，避免把看词场景变成音标课。
                         return p ? (
                           <PhoneticSymbols
                             text={p}
                             size="xl"
                             accent={data.phonetic ? "us" : "uk"}
-                            persist
-                            blendWord={data.word}
+                            readOnly
                           />
                         ) : ""
                       })()}
@@ -788,17 +786,16 @@ export function WordDetailCard({
                 <div className="word-modal-word">{modalData.word}</div>
                 <div className="word-modal-phonetic">
                   {/* 美式在前；英式与美式不同才另起一个。
-                      这里是「音标放大」视图：每个音素单独可点（点 `ʊ` 只发 ʊ 的例词），
-                      并在符号下标注它的名字 —— 放大了还认不出是哪个音，放大就没意义。
-                      整词的发音仍走右上角喇叭，不跟单音抢点击。 */}
+                      2026-11：详情弹窗也只做音标拆解展示（带音素名），
+                      不再逐音点读；整词发音仍走右上角喇叭。 */}
                   {modalData.phonetic ? (
-                    <span className="clickable-phonetic inline-flex items-start gap-1">
-                      🇺🇸 <PhoneticSymbols text={wrapPhonetic(modalData.phonetic, "slash")} size="sm" accent="us" showLabels />
+                    <span className="inline-flex items-start gap-1">
+                      🇺🇸 <PhoneticSymbols text={wrapPhonetic(modalData.phonetic, "slash")} size="sm" accent="us" showLabels readOnly />
                     </span>
                   ) : null}
                   {modalData.phoneticUk && modalData.phoneticUk !== modalData.phonetic ? (
-                    <span className="clickable-phonetic inline-flex items-start gap-1">
-                      🇬🇧 <PhoneticSymbols text={wrapPhonetic(modalData.phoneticUk, "slash")} size="sm" accent="uk" showLabels />
+                    <span className="inline-flex items-start gap-1">
+                      🇬🇧 <PhoneticSymbols text={wrapPhonetic(modalData.phoneticUk, "slash")} size="sm" accent="uk" showLabels readOnly />
                     </span>
                   ) : null}
                 </div>
