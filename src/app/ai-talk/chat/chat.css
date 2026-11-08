@@ -1,13 +1,94 @@
-/* 方案一 · 聊天室：只放「聊天室」独有的骨架，通用件全在 ai-talk.css */
+/*
+ * 对话页：舞台在前，记录在后。
+ *
+ * 旧版是微信式聊天：整屏气泡往上滚，形象只在每条左侧露一个 38px 小头像。
+ * 对孩子来说屏幕上最重要的东西是「老师在说什么」和「她的表情」，不是聊天气泡，
+ * 所以这一版把当前这一句放大成字幕，形象占主位；完整记录退到下面，可滚但不再是主角。
+ */
 
 .chat-stage {
   background:
-    radial-gradient(120% 60% at 50% 0%, #eef2ff 0%, transparent 60%),
+    radial-gradient(120% 55% at 50% 0%, #eef4ff 0%, transparent 62%),
     var(--at-bg);
 }
 
+/* ── 舞台 ───────────────────────────────────────────────────────────── */
+
+.chat-hero {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 6px 22px 10px;
+  text-align: center;
+}
+
+.chat-hero .chat-hero-face {
+  width: 108px;
+  height: 108px;
+  margin-bottom: 2px;
+}
+
+.chat-hero-line {
+  margin: 0;
+  max-width: 24em;
+  font-size: clamp(20px, 4.6vw, 28px);
+  line-height: 1.38;
+  font-weight: 700;
+  letter-spacing: -0.2px;
+  color: var(--at-ink);
+  text-wrap: balance;
+}
+
+.chat-hero-zh {
+  margin: 0;
+  max-width: 30em;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--at-muted);
+}
+
+.chat-hero-tools {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.chat-hero-meta {
+  margin: 10px 0 0;
+  font-size: 12px;
+  color: var(--at-muted);
+  letter-spacing: 0.2px;
+}
+
+.chat-tool {
+  min-height: 34px;
+  padding: 0 14px;
+  border: 1px solid var(--at-line);
+  border-radius: 999px;
+  background: var(--at-card);
+  color: var(--at-ink-soft);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.chat-tool:active {
+  transform: scale(0.97);
+}
+
+/* ── 记录 ───────────────────────────────────────────────────────────── */
+
 .chat-body {
-  padding: 14px 14px calc(14px + env(safe-area-inset-bottom));
+  /* 默认吃掉剩余高度：还没开始时场景卡要完整可见，不能吊在半空 */
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px 14px 12px;
+  border-top: 1px solid var(--at-line);
+  background: linear-gradient(180deg, rgba(248, 250, 252, 0.5), transparent);
 }
 
 .chat-inner {
@@ -15,85 +96,77 @@
   margin: 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
 }
 
-.chat-status {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
+/* 出现字幕之后，记录退成下半屏的一条带子 */
+.chat-stage:has(.chat-hero) .chat-body {
+  flex: 0 1 34dvh;
+  max-height: 34dvh;
 }
 
-.chat-mini {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 26px;
-  height: 24px;
-  padding: 0 7px;
-  border-radius: 999px;
-  border: 1px solid var(--at-line);
-  background: #fff;
-  font-size: 11px;
-  line-height: 1;
-  color: var(--at-ink-2);
-  cursor: pointer;
-  transition: transform 0.12s ease, border-color 0.12s ease;
+/* 记录里的气泡整体降一档，别跟字幕抢注意力 */
+.chat-body .at-bubble {
+  font-size: 13.5px;
+  line-height: 1.55;
 }
 
-.chat-mini:hover {
-  border-color: var(--at-primary);
-  color: var(--at-primary);
+.chat-body .at-msg {
+  gap: 8px;
 }
 
-.chat-mini:active {
-  transform: scale(0.94);
-}
-
-.chat-resume {
-  border-left: 3px solid var(--at-primary);
-}
-
-.chat-error {
-  border-left: 3px solid var(--at-bad);
-}
-
-/* 消息间距：用户消息靠右、AI 靠左，靠对齐本身区分身份，不再加分隔线 */
-.chat-inner .at-msg + .at-msg {
-  margin-top: -2px;
-}
-
-/* 输入区在聊天室里比别的方案高一点：多行时自增 */
-.chat-stage .at-composer textarea {
-  min-height: 40px;
-  max-height: 108px;
-  line-height: 1.45;
-  field-sizing: content;
+.chat-body .at-avatar-sm {
+  width: 26px;
+  height: 26px;
 }
 
 @media (max-width: 480px) {
   .chat-inner {
-    gap: 10px;
+    gap: 8px;
   }
-  .chat-stage .at-bubble {
-    font-size: 14.5px;
+  .chat-body .at-bubble {
+    font-size: 13px;
   }
 }
 
-/*
- * 桌面端：顶栏和输入条要跟消息列对齐，否则返回键贴在屏幕最左、
- * 消息却在中间 680px 里，看起来像两套东西拼在一起。
- */
+/* 桌面：形象和记录左右分栏，别让一句话横跨 800px */
 @media (min-width: 900px) {
-  .chat-stage .at-topbar,
-  .chat-stage .at-dock {
-    padding-left: max(14px, calc((100% - 680px) / 2));
-    padding-right: max(14px, calc((100% - 680px) / 2));
+  .chat-stage {
+    display: grid;
+    grid-template-columns: 1fr 380px;
+    grid-template-rows: auto 1fr auto;
+    grid-template-areas:
+      "top top"
+      "hero body"
+      "dock dock";
+    height: 100dvh;
   }
-  .chat-stage .at-dock {
-    border-top: 1px solid var(--at-line);
-    background: rgba(255, 255, 255, 0.72);
-    backdrop-filter: blur(10px);
+
+  .chat-stage > .at-topbar {
+    grid-area: top;
+  }
+
+  .chat-hero {
+    grid-area: hero;
+  }
+
+  .chat-stage:has(.chat-hero) .chat-body,
+  .chat-body {
+    grid-area: body;
+    flex: 1 1 auto;
+    max-height: none;
+    overflow-y: auto;
+    border-top: 0;
+    border-left: 1px solid var(--at-line);
+    padding-top: 16px;
+  }
+
+  .chat-stage > .at-dock {
+    grid-area: dock;
+  }
+
+  .chat-hero .chat-hero-face {
+    width: 152px;
+    height: 152px;
   }
 }

@@ -17,8 +17,10 @@ export interface TalkPersona {
   name: string
   /** 英文名，AI 自我介绍时用 */
   enName: string
-  /** 头像 emoji（不引入图片资源，保持首屏零请求） */
+  /** 头像 emoji。没有真人图时兜底用，保证新加人设不必先出图 */
   avatar: string
+  /** 真人形象图（public 下路径）。有图时优先用图，emoji 只作兜底 */
+  avatarImage?: string
   /** 有道音色名，朗读用；取自 lib/hooks/useTTSSettings 的 YOUDAO_EN_VOICES */
   voice: string
   /** 音色展示标签，如「美式 · 女声」 */

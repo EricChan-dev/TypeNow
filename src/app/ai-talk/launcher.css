@@ -1,298 +1,339 @@
-/* 方案选择页：门户型的排版，不需要舞台骨架 */
+/*
+ * 口语对练入口。
+ *
+ * 只做一件事：让「今天和谁聊什么」在 3 秒内看清楚。
+ * 视觉只用站内令牌（--brand / --border / --muted-foreground），不引入第二套色板；
+ * 「偏小」靠字号、圆角、句子长度和点击区来实现，不靠换皮。
+ */
 
-.att-home {
-  min-height: 100dvh;
-  padding: 22px 16px calc(28px + env(safe-area-inset-bottom));
-  background:
-    radial-gradient(110% 55% at 50% 0%, #eaefff 0%, transparent 55%),
-    radial-gradient(90% 45% at 100% 100%, #fff1e6 0%, transparent 60%),
-    var(--at-bg);
-}
-
-.att-hero,
-.att-list,
-.att-foot {
-  width: min(100%, 720px);
+.kids {
+  width: min(100%, 1040px);
   margin: 0 auto;
+  padding: 20px 18px calc(56px + env(safe-area-inset-bottom));
+  color: var(--foreground);
 }
 
-.att-hero {
-  padding: 6px 4px 4px;
-}
+/* ── 顶栏 ────────────────────────────────────────────────────────────── */
 
-.att-hero-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 11px;
-  border-radius: 999px;
-  background: #fff;
-  border: 1px solid rgba(79, 107, 255, 0.18);
-  color: var(--at-primary);
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-}
-
-.att-hero h1 {
-  margin: 12px 0 0;
-  font-size: clamp(26px, 7vw, 36px);
-  line-height: 1.24;
-  letter-spacing: -0.03em;
-  font-weight: 850;
-  color: var(--at-ink);
-}
-
-.att-hero p {
-  margin: 10px 0 0;
-  font-size: 14px;
-  line-height: 1.65;
-  color: var(--at-ink-2);
-  max-width: 60ch;
-}
-
-.att-hero-stats {
+.kids-bar {
   display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-  margin-top: 14px;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 22px;
 }
 
-.att-hero-stats span {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 3px;
-  padding: 6px 10px;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.8);
-  border: 1px solid var(--at-line);
-  font-size: 12px;
-  color: var(--at-ink-2);
-}
-
-.att-hero-stats b {
-  font-size: 15px;
-  font-weight: 800;
-  color: var(--at-ink);
-}
-
-.att-list {
+.kids-back {
   display: grid;
-  gap: 12px;
-  margin-top: 18px;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--foreground);
+  background: #fff;
 }
 
-.att-card {
-  display: block;
-  padding: 16px;
-  border-radius: var(--at-radius-lg);
-  background: var(--at-card);
-  border: 1px solid var(--at-line);
-  box-shadow: 0 1px 2px rgba(19, 26, 46, 0.04), 0 10px 26px -18px rgba(19, 26, 46, 0.35);
-  color: inherit;
-  text-decoration: none;
-  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
-}
-
-.att-card:hover {
-  transform: translateY(-2px);
-  border-color: rgba(79, 107, 255, 0.35);
-  box-shadow: 0 2px 4px rgba(19, 26, 46, 0.05), 0 18px 36px -22px rgba(79, 107, 255, 0.6);
-}
-
-.att-card:active {
-  transform: scale(0.995);
-}
-
-.att-card-top {
+.kids-title {
   display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.att-card-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 46px;
-  height: 46px;
-  border-radius: 14px;
-  font-size: 23px;
-  background: linear-gradient(150deg, #eef2ff, #fff6ef);
-  border: 1px solid rgba(79, 107, 255, 0.14);
-  flex-shrink: 0;
-}
-
-.att-card-head {
-  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
   min-width: 0;
 }
 
-.att-card-name {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 17px;
-  font-weight: 800;
-  letter-spacing: -0.01em;
-}
-
-.att-card-no {
-  font-size: 10.5px;
+.kids-title b {
+  font-size: 16px;
   font-weight: 700;
-  padding: 1px 6px;
-  border-radius: 6px;
-  background: var(--at-bg-soft);
-  color: var(--at-ink-3);
-  letter-spacing: 0.04em;
 }
 
-.att-card-sub {
-  margin-top: 2px;
+.kids-title span {
   font-size: 12.5px;
-  color: var(--at-ink-3);
+  color: var(--muted-foreground);
 }
 
-.att-card-go {
-  font-size: 18px;
-  color: var(--at-primary);
-  flex-shrink: 0;
-}
+/* ── 首屏 ────────────────────────────────────────────────────────────── */
 
-.att-card-pitch {
-  margin: 11px 0 0;
-  font-size: 13.5px;
-  line-height: 1.62;
-  color: var(--at-ink-2);
-}
-
-.att-tags {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-  margin-top: 10px;
-}
-
-.att-tag {
-  padding: 3px 9px;
-  border-radius: 999px;
-  background: var(--at-bg-soft);
-  border: 1px solid var(--at-line);
-  font-size: 11.5px;
-  color: var(--at-ink-2);
-}
-
-.att-flow {
-  list-style: none;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 14px;
-  margin: 11px 0 0;
-  padding: 10px 0 0;
-  border-top: 1px dashed var(--at-line);
-  font-size: 12px;
-  color: var(--at-ink-3);
-}
-
-.att-flow li {
-  display: inline-flex;
+.kids-hero {
+  display: grid;
+  gap: 20px;
   align-items: center;
-  gap: 5px;
 }
 
-.att-flow b {
+.kids-eyebrow {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--brand);
+}
+
+.kids-hero-copy h1 {
+  margin: 0 0 12px;
+  font-size: clamp(26px, 4.4vw, 38px);
+  line-height: 1.24;
+  font-weight: 800;
+  letter-spacing: -0.5px;
+}
+
+.kids-sub {
+  margin: 0 0 20px;
+  max-width: 34em;
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--muted-foreground);
+}
+
+.kids-cta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.kids-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: var(--at-primary-soft);
-  color: var(--at-primary);
-  font-size: 10px;
-  font-weight: 800;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 22px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: #fff;
+  color: var(--foreground);
+  font-size: 15px;
+  font-weight: 650;
+  text-decoration: none;
+  transition:
+    transform 0.14s ease,
+    box-shadow 0.14s ease,
+    border-color 0.14s ease;
 }
 
-.att-foot {
-  margin-top: 22px;
-  padding: 16px;
-  border-radius: var(--at-radius-lg);
-  background: rgba(255, 255, 255, 0.66);
-  border: 1px solid var(--at-line);
+.kids-btn:hover {
+  border-color: var(--brand-border);
+  transform: translateY(-1px);
 }
 
-.att-foot-title {
-  font-size: 12px;
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--at-ink-3);
+.kids-btn:active {
+  transform: scale(0.985);
 }
 
-.att-foot-grid {
-  display: grid;
+.kids-btn-primary {
+  border-color: transparent;
+  background: var(--brand);
+  color: #fff;
+  box-shadow: 0 8px 20px rgba(37, 99, 235, 0.22);
+}
+
+.kids-btn-primary:hover {
+  background: var(--brand-strong);
+}
+
+/* 形象卡 */
+
+.kids-hero-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
   gap: 10px;
-  margin-top: 10px;
+  padding: 26px 18px 18px;
+  min-height: 300px;
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  background:
+    radial-gradient(120% 80% at 50% 0%, #eef4ff 0%, transparent 62%),
+    linear-gradient(180deg, #fbfdff, #f4f8ff);
+  overflow: hidden;
 }
 
-.att-foot-grid div {
+.kids-bubble {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  max-width: 170px;
+  padding: 9px 12px;
+  border-radius: 14px 14px 14px 4px;
+  background: #fff;
+  border: 1px solid var(--border);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.06);
+}
+
+.kids-bubble span {
+  display: block;
+  margin-top: 2px;
+  font-weight: 400;
+  font-size: 12.5px;
+  color: var(--muted-foreground);
+}
+
+.kids-portrait {
+  width: 148px;
+  height: 148px;
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: 50% 14%;
+  border: 4px solid #fff;
+  box-shadow: 0 14px 34px rgba(37, 99, 235, 0.18);
+}
+
+.kids-hero-tag {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+}
+
+.kids-hero-tag b {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.kids-hero-tag span {
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+
+@media (min-width: 860px) {
+  .kids-hero {
+    grid-template-columns: 1.05fr 0.95fr;
+    gap: 36px;
+  }
+
+  .kids-hero-card {
+    min-height: 340px;
+  }
+
+  .kids-portrait {
+    width: 176px;
+    height: 176px;
+  }
+}
+
+/* ── 这一局 ──────────────────────────────────────────────────────────── */
+
+.kids-goals {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 22px 0 26px;
+  font-size: 12.5px;
+  color: var(--muted-foreground);
+}
+
+.kids-goals em {
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--brand-soft);
+  color: var(--brand-strong);
+  font-style: normal;
+  font-weight: 600;
+}
+
+/* ── 场景 ────────────────────────────────────────────────────────────── */
+
+.kids-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.kids-section-head h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 750;
+}
+
+.kids-section-head span {
+  font-size: 12.5px;
+  color: var(--muted-foreground);
+}
+
+.kids-grid {
   display: grid;
-  gap: 2px;
-  font-size: 12.5px;
-  line-height: 1.55;
-  color: var(--at-ink-2);
-}
-
-.att-foot-grid b {
-  font-size: 12.5px;
-  color: var(--at-ink);
+  grid-template-columns: repeat(auto-fill, minmax(158px, 1fr));
+  gap: 10px;
 }
 
 @media (min-width: 720px) {
-  .att-list {
-    grid-template-columns: 1fr 1fr;
-  }
-  .att-card-pitch {
-    min-height: 66px;
+  .kids-grid {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
   }
 }
 
-/* 顶部返回条：/ai-talk 在 /home 外，得自己留退路 */
-.att-nav {
+.kids-scene {
   display: flex;
-  align-items: center;
-  gap: 10px;
-  max-width: 1080px;
-  margin: 0 auto;
-  padding: 14px 16px 0;
-}
-
-.att-nav-back {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 6px 12px 6px 8px;
-  border-radius: 999px;
+  flex-direction: column;
+  gap: 3px;
+  padding: 15px 15px 13px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
   background: #fff;
-  border: 1px solid var(--at-line);
-  color: var(--at-ink-2);
-  font-size: 13px;
-  font-weight: 600;
+  color: inherit;
   text-decoration: none;
-  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+  transition:
+    border-color 0.14s ease,
+    box-shadow 0.14s ease,
+    transform 0.14s ease;
 }
 
-.att-nav-back span {
-  font-size: 16px;
-  line-height: 1;
+.kids-scene:hover {
+  border-color: var(--brand-border);
+  box-shadow: 0 10px 24px rgba(37, 99, 235, 0.09);
+  transform: translateY(-2px);
 }
 
-.att-nav-tag {
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  color: var(--at-ink-3);
-  padding: 4px 8px;
-  border-radius: 999px;
-  background: #eef1f9;
+.kids-scene:active {
+  transform: scale(0.99);
+}
+
+.kids-scene-icon {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  margin-bottom: 5px;
+  border-radius: 12px;
+  background: var(--muted);
+  font-size: 19px;
+}
+
+.kids-scene b {
+  font-size: 14.5px;
+  font-weight: 700;
+}
+
+.kids-scene small {
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+
+.kids-scene-go {
+  margin-top: 7px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--brand-strong);
+}
+
+/* ── 脚注 ────────────────────────────────────────────────────────────── */
+
+.kids-foot {
+  margin: 26px 0 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--muted-foreground);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kids-btn,
+  .kids-scene {
+    transition: none;
+  }
 }

@@ -13,6 +13,7 @@ import Link from "next/link"
 import { useEffect, useRef, useState } from "react"
 import { useAiTalk } from "@/components/home/ai-talk/useAiTalk"
 import { TalkSetupSheet } from "@/components/home/ai-talk/TalkSetupSheet"
+import { PersonaAvatar } from "@/components/home/ai-talk/PersonaAvatar"
 import { TalkSummarySheet } from "@/components/home/ai-talk/TalkSummarySheet"
 import type { TalkConfig } from "@/lib/ai-talk/types"
 
@@ -92,12 +93,10 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
         <Link href="/ai-talk" className="at-back" aria-label="返回方案选择">
           ‹
         </Link>
-        <span className="at-avatar">{persona.avatar}</span>
+        <PersonaAvatar persona={persona} speaking={speaking} />
         <span className="at-topbar-title at-grow">
           {persona.name}
-          <small>
-            {persona.voiceLabel} · {topic.name}
-          </small>
+          <small>{topic.name}</small>
         </span>
         <button className="at-back" onClick={() => setSetupOpen(true)} aria-label="换助教和场景">
           ⚙
@@ -115,6 +114,31 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
           ✓
         </button>
       </header>
+
+      {/* ── 舞台：当前这一句放大，形象在中间 ── */}
+      {messages.length > 0 && (
+        <section className="chat-hero" aria-live="polite">
+          <PersonaAvatar persona={persona} size="lg" speaking={speaking} className="chat-hero-face" />
+          <p className="chat-hero-line">{last?.text ?? "…"}</p>
+          {last?.translation && showTrans && <p className="chat-hero-zh">{last.translation}</p>}
+          <div className="chat-hero-tools">
+            <button className="chat-tool" onClick={() => last && speak(last.text)}>
+              再听一遍
+            </button>
+            <button className="chat-tool" onClick={() => last && speak(last.text, { slow: true })}>
+              慢速
+            </button>
+            {last?.translation && (
+              <button className="chat-tool" onClick={() => setShowTrans(!showTrans)}>
+                {showTrans ? "隐藏中文" : "看中文"}
+              </button>
+            )}
+          </div>
+          <p className="chat-hero-meta">
+            {topic.icon} {topic.name} · 第 {Math.min(rounds + 1, 5)} / 5 轮
+          </p>
+        </section>
+      )}
 
       {/* ── 会话区 ── */}
       <div className="at-stage-body chat-body" ref={listRef}>
@@ -199,7 +223,7 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
               </div>
             ) : (
               <div className="at-msg" key={m.id}>
-                <span className="at-avatar at-avatar-sm">{persona.avatar}</span>
+                <PersonaAvatar persona={persona} size="sm" />
                 <div className="at-col" style={{ maxWidth: "min(78%, 560px)" }}>
                   <div className="at-bubble at-bubble-ai">
                     {m.text}
@@ -247,7 +271,7 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
 
           {status === "thinking" && (
             <div className="at-msg">
-              <span className="at-avatar at-avatar-sm">{persona.avatar}</span>
+              <PersonaAvatar persona={persona} size="sm" />
               <div className="at-thinking" aria-label="对方正在输入">
                 <i />
                 <i />

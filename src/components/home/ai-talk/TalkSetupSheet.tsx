@@ -9,6 +9,7 @@
 
 import { useState } from "react"
 import { LEVELS, PERSONAS, PURPOSES, TOPICS, isRecommended } from "@/lib/ai-talk/catalog"
+import { PersonaAvatar } from "@/components/home/ai-talk/PersonaAvatar"
 import type { TalkConfig } from "@/lib/ai-talk/types"
 
 export interface TalkSetupSheetProps {
@@ -50,7 +51,7 @@ export function TalkSetupSheet({ open, config, onClose, onApply, inProgress }: T
               data-active={draft.personaId === p.id}
               onClick={() => setDraft({ ...draft, personaId: p.id })}
             >
-              <span className="at-avatar">{p.avatar}</span>
+              <PersonaAvatar persona={p} />
               <span className="at-option-main">
                 <span className="at-option-name">
                   {p.name}
