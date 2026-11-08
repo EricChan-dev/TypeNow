@@ -22,6 +22,7 @@ import {
   type SpeechInputController,
 } from "@/components/home/ai-talk/useSpeechInput"
 import { TalkSummarySheet } from "@/components/home/ai-talk/TalkSummarySheet"
+import { maskEnglishForListening } from "@/lib/ai-talk/mask"
 import type { TalkConfig } from "@/lib/ai-talk/types"
 
 export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfig> }) {
@@ -80,6 +81,9 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
   const [setupOpen, setSetupOpen] = useState(false)
   const [summaryOpen, setSummaryOpen] = useState(false)
   const [showTrans, setShowTrans] = useState(true)
+  // 「先听再看」：AI 的英文默认是星号，按句记录哪些已经被点开。
+  // 不用 boolean 是因为历史消息需要各自独立揭开，不能点一句全亮。
+  const [peekedIds, setPeekedIds] = useState<Set<string>>(() => new Set())
   const listRef = useRef<HTMLDivElement>(null)
   const taRef = useRef<HTMLTextAreaElement>(null)
 
@@ -303,6 +307,25 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
       : messages
   const suggestions = last?.suggestions ?? []
   const doneCount = goals.filter((g) => g.done).length
+  const lastPeeked = Boolean(last && peekedIds.has(last.id))
+
+  function peekMessage(id: string) {
+    setPeekedIds((prev) => {
+      if (prev.has(id)) return prev
+      const next = new Set(prev)
+      next.add(id)
+      return next
+    })
+  }
+
+  function concealMessage(id: string) {
+    setPeekedIds((prev) => {
+      if (!prev.has(id)) return prev
+      const next = new Set(prev)
+      next.delete(id)
+      return next
+    })
+  }
 
   function submit() {
     const text = draft.trim()
@@ -314,6 +337,7 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
 
   function restart() {
     setSummaryOpen(false)
+    setPeekedIds(new Set())
     reset()
     void start({ fresh: true })
   }
@@ -351,7 +375,15 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
       {messages.length > 0 && (
         <section className="chat-hero" aria-live="polite">
           <PersonaAvatar persona={persona} size="lg" speaking={speaking} className="chat-hero-face" />
-          <p className="chat-hero-line">{last?.text ?? "…"}</p>
+          <p
+            className={cn("chat-hero-line", last && !lastPeeked && "is-masked")}
+            aria-label={last && !lastPeeked ? "英文已隐藏，点提示查看" : undefined}
+          >
+            {last ? (lastPeeked ? last.text : maskEnglishForListening(last.text)) : "…"}
+          </p>
+          {last && !lastPeeked && (
+            <p className="chat-hero-mask-hint">先听一遍，点「提示」看英文</p>
+          )}
           {last?.translation && showTrans && <p className="chat-hero-zh">{last.translation}</p>}
           <div className="chat-hero-tools">
             <button className="chat-tool" onClick={() => last && speak(last.text)}>
@@ -360,6 +392,16 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
             <button className="chat-tool" onClick={() => last && speak(last.text, { slow: true })}>
               慢速
             </button>
+            {last && !lastPeeked && (
+              <button className="chat-tool chat-tool-primary" onClick={() => peekMessage(last.id)}>
+                提示
+              </button>
+            )}
+            {last && lastPeeked && (
+              <button className="chat-tool" onClick={() => concealMessage(last.id)}>
+                隐藏
+              </button>
+            )}
             {last?.translation && (
               <button className="chat-tool" onClick={() => setShowTrans(!showTrans)}>
                 {showTrans ? "隐藏中文" : "看中文"}
@@ -451,17 +493,26 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
           )}
 
           {/* 消息流 */}
-          {visibleMessages.map((m) =>
-            m.role === "user" ? (
-              <div className="at-msg at-msg-user" key={m.id}>
-                <div className="at-bubble at-bubble-user">{m.text}</div>
-              </div>
-            ) : (
+          {visibleMessages.map((m) => {
+            if (m.role === "user") {
+              return (
+                <div className="at-msg at-msg-user" key={m.id}>
+                  <div className="at-bubble at-bubble-user">{m.text}</div>
+                </div>
+              )
+            }
+            const revealed = peekedIds.has(m.id)
+            return (
               <div className="at-msg" key={m.id}>
                 <PersonaAvatar persona={persona} size="sm" />
                 <div className="at-col" style={{ maxWidth: "min(78%, 560px)" }}>
-                  <div className="at-bubble at-bubble-ai">
-                    {m.text}
+                  <div
+                    className="at-bubble at-bubble-ai"
+                    aria-label={revealed ? undefined : "英文已隐藏，点提示查看"}
+                  >
+                    <span className={cn(!revealed && "at-masked")}>
+                      {revealed ? m.text : maskEnglishForListening(m.text)}
+                    </span>
                     <div className="at-row" style={{ gap: 6, marginTop: 6 }}>
                       <button
                         className="chat-mini"
@@ -486,9 +537,24 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
                           {showTrans ? "译" : "译̶"}
                         </button>
                       )}
+                      <button
+                        className="chat-mini"
+                        onClick={() => (revealed ? concealMessage(m.id) : peekMessage(m.id))}
+                        aria-label={revealed ? "隐藏英文" : "显示英文"}
+                      >
+                        {revealed ? "🙈" : "👁"}
+                      </button>
+                      {!revealed && (
+                        <button
+                          className="chat-mini chat-mini-hint"
+                          onClick={() => peekMessage(m.id)}
+                        >
+                          提示
+                        </button>
+                      )}
                     </div>
                     {m.translation && showTrans && <div className="at-trans">{m.translation}</div>}
-                    {m.correction && (
+                    {revealed && m.correction && (
                       <div className="at-note">
                         <strong>更自然：</strong>
                         {m.correction.fixed}
@@ -497,12 +563,12 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
                         )}
                       </div>
                     )}
-                    {m.tip && <div className="at-note at-note-tip">{m.tip}</div>}
+                    {revealed && m.tip && <div className="at-note at-note-tip">{m.tip}</div>}
                   </div>
                 </div>
               </div>
-            ),
-          )}
+            )
+          })}
 
           {status === "thinking" && (
             <div className="at-msg">
@@ -624,6 +690,7 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
         onApply={(next) => {
           engine.updateConfig(next)
           if (messages.length > 0) {
+            setPeekedIds(new Set())
             reset()
           }
         }}
