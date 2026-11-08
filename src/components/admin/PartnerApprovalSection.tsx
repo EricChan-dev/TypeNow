@@ -439,7 +439,7 @@ export function PartnerApprovalSection() {
       </Modal>
 
       {/* 审批通过：选等级。文案必须写清「高级只影响合伙人版」，
-          否则运营会以为升高级连畅学版也涨到 60% */}
+          否则运营会以为升高级连会员卡也涨到 60% */}
       <Modal
         open={approveTarget !== null}
         title={`审批通过 · ${approveTarget?.name || approveTarget?.phone || ""}`}
@@ -462,13 +462,13 @@ export function PartnerApprovalSection() {
           <Radio value="standard">
             <b>{PARTNER_TIER_LABELS.standard}</b>
             <div style={{ fontSize: 12, color: "#8c8c8c" }}>
-              畅学版首单 60% / 续签 40%；合伙人版 {partnerPlanPercent("standard")}。
+              会员卡首单 60% / 续签 40%；合伙人版 {partnerPlanPercent("standard")}。
             </div>
           </Radio>
           <Radio value="senior">
             <b>{PARTNER_TIER_LABELS.senior}</b>
             <div style={{ fontSize: 12, color: "#8c8c8c" }}>
-              畅学版与普通一致（60% / 40%）；合伙人版提高到{" "}
+              会员卡与普通一致（60% / 40%）；合伙人版提高到{" "}
               {partnerPlanPercent("senior")}。仅后台可见，用户端不展示。
             </div>
           </Radio>
@@ -522,7 +522,7 @@ export function PartnerApprovalSection() {
             </p>
             <p style={{ color: "#595959" }}>
               合伙人版分佣：{tierTarget.row.partnerPlanRate} →{" "}
-              <b>{partnerPlanPercent(tierTarget.next)}</b>；畅学版比例不变（首单 60% / 续签
+              <b>{partnerPlanPercent(tierTarget.next)}</b>；会员卡比例不变（首单 60% / 续签
               40%）。
             </p>
             <Alert

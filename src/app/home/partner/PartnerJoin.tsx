@@ -55,7 +55,7 @@ const standardText = partnerPlan
 
 /** Hero 三枚胶囊（hero-badge 行）。只写我们真实有的东西。 */
 const heroBadges = [
-  { icon: BadgePercent, text: `畅学首单 ${FIRST_PCT} 分佣` },
+  { icon: BadgePercent, text: `会员卡首单 ${FIRST_PCT} 分佣` },
   { icon: Link2, text: "专属链接 · 二维码 · 海报" },
   { icon: Rocket, text: "全站学习权益终身解锁" },
 ]
@@ -221,7 +221,7 @@ const faqs = [
   },
   {
     q: "佣金按什么计算？",
-    a: `推荐畅学版：首单 ${FIRST_PCT}、续签 ${RENEW_PCT}；推荐合伙人版：固定 ${PARTNER_PCT}。均依据被推荐人的实际成交金额，而不是发展人员的数量。仅单级推广：你推荐的朋友再推荐他人，你不从后者获得任何收益。佣金收入需依法申报纳税，平台按规定履行扣缴与报送义务。`,
+    a: `推荐会员卡：首单 ${FIRST_PCT}、续签 ${RENEW_PCT}；推荐合伙人版：固定 ${PARTNER_PCT}。均依据被推荐人的实际成交金额，而不是发展人员的数量。仅单级推广：你推荐的朋友再推荐他人，你不从后者获得任何收益。佣金收入需依法申报纳税，平台按规定履行扣缴与报送义务。`,
   },
   {
     q: "什么时候能提现？有门槛吗？",
@@ -229,7 +229,7 @@ const faqs = [
   },
   {
     q: "成为合伙人后能直接用产品吗？",
-    a: "可以。合伙人版包含畅学版的全部学习权益，永久有效、无需续费 —— 自己先用明白，分享才站得住脚。",
+    a: "可以。合伙人版包含会员卡的全部学习权益，永久有效、无需续费 —— 自己先用明白，分享才站得住脚。",
   },
   {
     q: "推广时有需要注意的规则吗？",
@@ -273,7 +273,7 @@ const faqs = [
  *    用编造的收益示例促成交易同样是虚假宣传。本页因此**不设**任何收入
  *    数字见证；shareScenes 只描述分享场景，不承诺收益、不出现金额。
  *
- * 3. **上限承诺与倒计时。** 高于本仓库真实佣金比例（畅学版首单 60% / 续签 40%、合伙人版 50%）的分成上限
+ * 3. **上限承诺与倒计时。** 高于本仓库真实佣金比例（会员卡首单 60% / 续签 40%、合伙人版 50%）的分成上限
  *    话术、编造的席位/限额数字，以及限时/限量话术（本身即《禁止传销条例》
  *    与广告法关注的表述）一律不用。本页比例一律从 lib/partner-rules 取真实值，
  *    不做人工稀缺性暗示。
@@ -344,7 +344,7 @@ export default function PartnerJoin({
                 成为 <span>{BRAND.nameZh}</span> 合作伙伴
               </h1>
               <p className="hero-lead">
-                把英语练到能用的人，分享起来才有底气。合伙人版包含畅学版全部学习权益，
+                把英语练到能用的人，分享起来才有底气。合伙人版包含会员卡全部学习权益，
                 一次买断、终身有效；推广能力随卡附赠，佣金按真实成交结算。
               </p>
               <div className="hero-badges">
@@ -377,7 +377,7 @@ export default function PartnerJoin({
                   </span>
                 </div>
                 <ul className="hero-offer-list">
-                  <li>含畅学版全部学习权益，不再续费</li>
+                  <li>含会员卡全部学习权益，不再续费</li>
                   <li>专属邀请链接、二维码与分享海报</li>
                   <li>按实际成交金额计佣，{COMMISSION_SETTLEMENT_LABEL}</li>
                 </ul>
@@ -626,7 +626,7 @@ export default function PartnerJoin({
                     <div>
                       <strong className="cta-feat-title">全站学习权益，终身有效</strong>
                       <span className="cta-feat-desc">
-                        包含畅学版全部学习权益 —— 全部课程、跟读评分、AI 私教助手与句子讲解额度。
+                        包含会员卡全部学习权益 —— 全部课程、跟读评分、AI 私教助手与句子讲解额度。
                         一次买断，不再续费。
                       </span>
                     </div>
@@ -637,7 +637,7 @@ export default function PartnerJoin({
                     </div>
                     <div>
                       <strong className="cta-feat-title">
-                        畅学首单 {FIRST_PCT} · 续签 {RENEW_PCT} · 合伙人版 {PARTNER_PCT}
+                        会员卡首单 {FIRST_PCT} · 续签 {RENEW_PCT} · 合伙人版 {PARTNER_PCT}
                       </strong>
                       <span className="cta-feat-desc">
                         邀请关系{ATTRIBUTION_LABEL}：好友注册后 {ATTRIBUTION_WINDOW_DAYS} 天内首次付款即正式绑定，

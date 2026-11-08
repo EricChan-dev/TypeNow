@@ -490,12 +490,12 @@ describe("接口与文案同源（防漂移的核心）", () => {
   })
 
   it("试用 banner 用「体验会员」口径，不再借用付费档名字或虚标权益", () => {
-    // HomeClient 的试用横幅曾写成「畅学版」（撞了付费档的名字）和
-    // 「无限练习时长」（代码里不存在的权益）。统一为 WelcomeTrialModal 的
-    // 「体验会员」口径；价值表述 = 解锁全部课程 + 各项每日额度。
+    // HomeClient 的试用横幅曾写成付费档的名字（当时叫「畅学版」，2026-11 起
+    // 改名「会员卡」）和「无限练习时长」（代码里不存在的权益）。统一为
+    // WelcomeTrialModal 的「体验会员」口径；价值表述 = 解锁全部课程 + 各项每日额度。
     const src = read("src/components/home/HomeClient.tsx")
     expect(src).not.toContain("无限练习时长")
-    expect(src).not.toContain("畅学版特权")
+    expect(src).not.toContain("会员卡特权")
     expect(src).toContain("体验会员")
   })
 })

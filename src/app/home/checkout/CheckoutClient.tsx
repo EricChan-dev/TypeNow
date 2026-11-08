@@ -49,7 +49,7 @@ const POLL_INTERVAL_MS = 3000
  * 价格页就因为各处各写一份，出现过「7 条卖点里 4 条是代码里不存在的功能」。
  */
 function benefitsFor(plan: PlanKey): { id: string; label: string; claim: string }[] {
-  // 合伙人版是另一条产品线：终身买断 + 推广分佣，不能套畅学版的额度表
+  // 合伙人版是另一条产品线：终身买断 + 推广分佣，不能套会员卡的额度表
   const list = plan === "partner" ? [...LIFETIME_BENEFITS, ...PROMOTER_BENEFITS] : PRO_BENEFITS
   return list.map((b) => ({ id: b.id, label: b.label, claim: b.claim }))
 }

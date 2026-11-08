@@ -381,7 +381,7 @@
 }
 
 /* 2026-10-23 头像区版本装饰（用户要求不同会员版本不同效果）：
-   合伙人版=金环+皇冠+金徽章；畅学版=紫环+皇冠+紫徽章；体验会员=青色细环；
+   合伙人版=金环+皇冠+金徽章；会员卡=紫环+皇冠+紫徽章；体验会员=青色细环；
    普通用户=无装饰、徽章退化为灰字。金币/钻石从版本行拆出独立成行。
    环/徽章/皇冠类名不带 .home-ref-shell 前缀：移动端「我的」抽屉同用。 */
 .home-ref-shell .ref-avatar-wrap {
@@ -403,7 +403,7 @@
     0 0 0 4px rgba(245, 158, 11, 0.2);
 }
 
-.tier-ring--changxue {
+.tier-ring--member {
   box-shadow:
     0 0 0 1.5px rgba(139, 92, 246, 0.9),
     0 0 0 4px rgba(139, 92, 246, 0.18);
@@ -437,7 +437,7 @@
   box-shadow: 0 1px 3px rgba(245, 158, 11, 0.5);
 }
 
-.tier-avatar-crown--changxue {
+.tier-avatar-crown--member {
   background: linear-gradient(135deg, #a78bfa, #8b5cf6);
   color: #fff;
   box-shadow: 0 1px 3px rgba(139, 92, 246, 0.45);
@@ -461,7 +461,7 @@
   border: 1px solid rgba(245, 158, 11, 0.4);
 }
 
-.tier-badge--changxue {
+.tier-badge--member {
   background: rgba(139, 92, 246, 0.1);
   color: #7c3aed;
   border: 1px solid rgba(139, 92, 246, 0.32);

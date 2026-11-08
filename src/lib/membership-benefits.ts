@@ -280,14 +280,14 @@ export const PROMOTER_BENEFITS: readonly Benefit[] = [
   },
   {
     id: "promoter-commission-first",
-    label: `畅学版首单佣金 ${commissionPercent(COMMISSION_RATE.subscription.first)}`,
-    claim: `邀请关系${ATTRIBUTION_LABEL}：被推荐人注册后 ${ATTRIBUTION_WINDOW_DAYS} 天内购买畅学版（月/季/年）并按实际成交金额计佣`,
+    label: `会员卡首单佣金 ${commissionPercent(COMMISSION_RATE.subscription.first)}`,
+    claim: `邀请关系${ATTRIBUTION_LABEL}：被推荐人注册后 ${ATTRIBUTION_WINDOW_DAYS} 天内购买会员卡（月/季/年）并按实际成交金额计佣`,
     gate: { kind: "promoter" },
   },
   {
     id: "promoter-commission-renew",
-    label: `畅学版续签佣金 ${commissionPercent(COMMISSION_RATE.subscription.renewal)}`,
-    claim: `被推荐人续签畅学版按实际成交金额计佣；合伙人版订单固定 ${commissionPercent(COMMISSION_RATE.partner.first)}（终身买断、无续签）`,
+    label: `会员卡续签佣金 ${commissionPercent(COMMISSION_RATE.subscription.renewal)}`,
+    claim: `被推荐人续签会员卡按实际成交金额计佣；合伙人版订单固定 ${commissionPercent(COMMISSION_RATE.partner.first)}（终身买断、无续签）`,
     gate: { kind: "promoter" },
   },
   {
@@ -452,7 +452,7 @@ export const COMPARISON_ROWS: readonly ComparisonRow[] = [
     monthly: NOT_APPLICABLE,
     quarterly: NOT_APPLICABLE,
     yearly: NOT_APPLICABLE,
-    lifetime: `畅学版 ${commissionPercent(COMMISSION_RATE.subscription.first)} · 合伙人版 ${commissionPercent(COMMISSION_RATE.partner.first)}`,
+    lifetime: `会员卡 ${commissionPercent(COMMISSION_RATE.subscription.first)} · 合伙人版 ${commissionPercent(COMMISSION_RATE.partner.first)}`,
   },
   {
     feature: "续费佣金",
@@ -460,7 +460,7 @@ export const COMPARISON_ROWS: readonly ComparisonRow[] = [
     monthly: NOT_APPLICABLE,
     quarterly: NOT_APPLICABLE,
     yearly: NOT_APPLICABLE,
-    lifetime: `畅学版 ${commissionPercent(COMMISSION_RATE.subscription.renewal)}（合伙人版无续签）`,
+    lifetime: `会员卡 ${commissionPercent(COMMISSION_RATE.subscription.renewal)}（合伙人版无续签）`,
   },
   {
     feature: "收益提现",

@@ -15,6 +15,10 @@
  * 维护约定：新增一条 = 在 SITE_KNOWLEDGE 里加一项（id 唯一、keywords 覆盖用户
  * 可能用的词）。这里**只写站内确定的事实**；退款、发票这类我们没有明确政策的东西
  * 不要凭感觉写，统一引导到人工反馈。
+ *
+ * 旧名别名：付费档 2026-11 由「畅学版」改名「会员卡」，但存量用户、客服话术、
+ * 已发出去的推广素材仍会用旧名 —— 所以 pricing / member-benefits 两条的关键词
+ * 里保留「畅学版」，否则用户问「畅学版多少钱」时助手会答「没有这个产品」。
  */
 import { formatYuan, planPeriodSuffix, PLANS } from "@/lib/pricing"
 import {
@@ -113,7 +117,7 @@ export const SITE_KNOWLEDGE: readonly KnowledgeEntry[] = [
   {
     id: "pricing",
     title: "会员价格",
-    keywords: ["价格", "多少钱", "月卡", "季卡", "年卡", "合伙人", "收费", "费用", "299", "199"],
+    keywords: ["价格", "多少钱", "会员卡", "畅学版", "月卡", "季卡", "年卡", "合伙人", "收费", "费用", "299", "199"],
     body:
       [priceLine("monthly"), priceLine("quarterly"), priceLine("yearly"), priceLine("partner")].join("\n") +
       "\n当前为推广期价格，首购与续费同价；划线价只用于价格对比，不参与实际收费。价格为人民币。",
@@ -122,12 +126,12 @@ export const SITE_KNOWLEDGE: readonly KnowledgeEntry[] = [
   {
     id: "member-benefits",
     title: "会员权益",
-    keywords: ["会员权益", "会员有什么", "权益", "好处", "特权", "畅学版"],
+    keywords: ["会员权益", "会员有什么", "权益", "好处", "特权", "会员卡", "畅学版"],
     body:
-      "畅学版（月/季/年）包含：解锁全部课程完整内容、跟读评分每天 " + PRO_PRONUNCIATION_PER_DAY + " 次、" +
+      "会员卡（月/季/年）包含：解锁全部课程完整内容、跟读评分每天 " + PRO_PRONUNCIATION_PER_DAY + " 次、" +
       `AI 私教助手每天 ${PRO_AI_CHAT_PER_DAY} 次、AI 句子讲解每天 ${PRO_AI_ANALYZE_PER_DAY} 次、` +
       `每天赠送 ${MEMBER_DAILY_DIAMONDS} 颗钻石。\n` +
-      "合伙人版（终身）包含上述全部学习权益，另加推广分佣资格（推荐畅学版首单 " +
+      "合伙人版（终身）包含上述全部学习权益，另加推广分佣资格（推荐会员卡首单 " +
       commissionPercent(COMMISSION_RATE.subscription.first) + " / 续签 " + commissionPercent(COMMISSION_RATE.subscription.renewal) +
       "、合伙人版固定 " + commissionPercent(COMMISSION_RATE.partner.first) + "、专属邀请链接与海报）。",
   },

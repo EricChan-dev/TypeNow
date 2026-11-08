@@ -43,7 +43,7 @@ import { TrialClaimButton } from "@/components/home/TrialClaimButton"
 /**
  * 三张套餐卡。
  *
- * 为什么必须是客户端组件：畅学版卡上有**月/季/年切换 Tab**，切一次要同时改
+ * 为什么必须是客户端组件：会员卡上有**月/季/年切换 Tab**，切一次要同时改
  * 大号价格、划线原价、立省金额、每日均价和下单按钮携带的档位 —— 这些状态
  * 只能活在客户端。页面其余部分（对比表、服务承诺、订阅记录）仍是服务端渲染。
  *
@@ -72,7 +72,7 @@ const FREE_FEATURES: readonly Feature[] = [
   { Icon: X, text: "无推广返利权限", tone: "underline" },
 ]
 
-/** 畅学版权益：即 PRO_BENEFITS 的用户面表述。 */
+/** 会员卡权益：即 PRO_BENEFITS 的用户面表述。 */
 const PRO_FEATURES: readonly Feature[] = [
   { Icon: Check, text: "解锁全部课程完整内容" },
   { Icon: Check, text: "打字练习不限次" },
@@ -86,19 +86,19 @@ const PRO_FEATURES: readonly Feature[] = [
 /**
  * 合伙人版权益：**只列学习权益**。
  *
- * 2026-10-24：删掉「畅学首单 60% / 续签 40%」「收益全额提现」两行。
+ * 2026-10-24：删掉「会员卡首单 60% / 续签 40%」「收益全额提现」两行。
  * 把佣金比例写进购买页，等于把「付费取得发展他人加入的资格」当成卖点，
  * 是《禁止传销条例》第七条(二)认定「变相入门费」最直接的材料。
  * 推广权益仍然存在（见下方说明），但不再作为购买理由展示 ——
  * 已开通的人去推广中心看比例，那里才是它的位置。
  */
 const PARTNER_FEATURES: readonly Feature[] = [
-  { Icon: Check, text: "含畅学版全部学习权益" },
+  { Icon: Check, text: "含会员卡全部学习权益" },
   { Icon: Check, text: "一次买断，终身有效，不再续费" },
   { Icon: Check, text: "学习数据永久保留，课程不再单独付费" },
 ]
 
-/** 畅学版三个档位（月/季/年），顺序与 Tab 一致。 */
+/** 会员卡三个档位（月/季/年），顺序与 Tab 一致。 */
 const PRO_TIERS = PLANS.filter((p) => !p.lifetime)
 
 /**
@@ -170,17 +170,17 @@ export function MembershipPlans({
   const savings = Math.max(0, ((tier.listAmount ?? tier.standardAmount) - tier.firstAmount) / 100)
 
   const isFreeCurrent = memberTier === "free"
-  // 畅学版是否当前档位：按 memberTier 判定，**不能**用 isPro ——
-  // 体验会员的 is_pro 也是 1，会把畅学版误标成「当前方案」而无法升级。
+  // 会员卡是否当前档位：按 memberTier 判定，**不能**用 isPro ——
+  // 体验会员的 is_pro 也是 1，会把会员卡误标成「当前方案」而无法升级。
   // 判定逻辑在 lib/pricing 的 isOnPaidSubscription（有单测）。
   const isProCurrent = isOnPaidSubscription(memberTier)
 
   /**
-   * 畅学版 CTA 的三态。
+   * 会员卡 CTA 的三态。
    *
-   *   ① 免费 / 体验用户 → 「升级畅学版」
+   *   ① 免费 / 体验用户 → 「升级会员卡」
    *   ② 已是付费订阅（月 / 季 / 年）→ 「续费」或「升级为年卡」
-   *   ③ 已是合伙人（终身）→ 「已含畅学版全部权益」，**不给按钮**
+   *   ③ 已是合伙人（终身）→ 「已含会员卡全部权益」，**不给按钮**
    *
    * ② 这一态此前是个不可点的「当前方案」死标签 —— 付费用户想在会员中心续费
    * 根本没有入口，只能等过期。这是 2026-11 修复的那类"当前方案 = 死路"bug
@@ -190,7 +190,7 @@ export function MembershipPlans({
    * （api/payment/create-order）会用 409 拦，前端不应该让他先看到付款弹窗。
    */
   const proCtaLabel = !isProCurrent
-    ? "升级畅学版"
+    ? "升级会员卡"
     : planRank(tierKey) > planRank(memberTier)
       ? `升级为${tier.label}`
       : planRank(tierKey) === planRank(memberTier)
@@ -257,12 +257,12 @@ export function MembershipPlans({
           {trialAvailable && <TrialClaimButton className="trial-claim-link" />}
         </div>
 
-        {/* ── 畅学版（可切档）─────────────────────────────────────────────── */}
+        {/* ── 会员卡（可切档）─────────────────────────────────────────────── */}
         <div className="Pro member-card pro-plan-card premium-plan" data-member="pro">
           <div className="plan-card-head">
             <h3>
               <label>
-                畅学版
+                会员卡
                 <Gem />
               </label>
               <small>不限时长，适合深度学习</small>
@@ -274,7 +274,7 @@ export function MembershipPlans({
             )}
           </div>
 
-          <div className="plan-duration-tabs" role="tablist" aria-label="畅学版时长">
+          <div className="plan-duration-tabs" role="tablist" aria-label="会员卡时长">
             {PRO_TIERS.map((plan) => (
               <button
                 key={plan.key}
@@ -313,7 +313,7 @@ export function MembershipPlans({
 
           {isPartner ? (
             <span className="plan-cta is-disabled" aria-disabled="true">
-              已含畅学版全部权益
+              已含会员卡全部权益
             </span>
           ) : (
             <button type="button" className="plan-cta" onClick={handleProCheckout}>

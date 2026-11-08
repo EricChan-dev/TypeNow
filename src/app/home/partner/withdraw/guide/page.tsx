@@ -100,7 +100,7 @@ export default async function WithdrawGuidePage() {
       ),
       note: (
         <>
-          比例只由<strong>成交的产品</strong>决定：畅学版首单{" "}
+          比例只由<strong>成交的产品</strong>决定：会员卡首单{" "}
           {commissionPercent(COMMISSION_RATE.subscription.first)}、续签{" "}
           {commissionPercent(COMMISSION_RATE.subscription.renewal)}；合伙人版固定{" "}
           {partnerPct}。

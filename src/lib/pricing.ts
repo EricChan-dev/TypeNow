@@ -264,17 +264,19 @@ export function memberTierLabel(tier: string): string {
  *
  * 为什么不能直接用 `label`：`label`（月度会员 / 年度会员）是**档位简称**，
  * 用在卡片标题、tab、下拉里是对的；但订单、收银台、支付凭证、客服对账需要的
- * 是完整商品名 —— 同一个商品在凭证上被叫成「月度会员」和「畅学版月度会员」，
- * 客服对单时要多问一句"是哪个"，用户也分不清自己买的是哪一档。
+ * 是完整商品名 —— 凭证上只写「月度会员」，客服对单时要多问一句"是哪个产品线"，
+ * 用户也分不清自己买的是哪一档。
  *
- * 拼接而不是逐档写死：`畅学版` + `月度会员` → `畅学版月度会员`，加档时自动跟上
- * （同理，改档位名只改 PLANS 一处）。合伙人版是终身买断，不带"畅学版"前缀 ——
- * 它是另一条产品线，硬套会变成「畅学版合伙人版」这种自相矛盾的名字。
+ * 拼接而不是逐档写死：`月度会员` + `卡` → `月度会员卡`，加档时自动跟上
+ * （同理，改档位名只改 PLANS 一处）。**卡字后缀、不前缀**：产品线名本身已以
+ * 「卡」结尾，前置拼成「会员卡月度会员」既重复又不通顺。
+ * 合伙人版是终身买断，不带这个后缀 —— 它是另一条产品线，硬套会变成
+ * 「合伙人版卡」这种自相矛盾的名字。
  */
 export function planProductName(key: string): string {
   const plan = findPlan(key)
   if (!plan) return "会员"
-  return plan.lifetime ? plan.label : `畅学版${plan.label}`
+  return plan.lifetime ? plan.label : `${plan.label}卡`
 }
 
 /** 全部档位 key，供校验入参用。 */
@@ -288,7 +290,7 @@ export function findPlan(key: string): PlanSpec | null {
   return PLANS.find((p) => p.key === key) ?? null
 }
 
-/** 畅学版（订阅制）的三个档位 key，按 PLANS 顺序：月 / 季 / 年。 */
+/** 会员卡（订阅制）的三个档位 key，按 PLANS 顺序：月 / 季 / 年。 */
 export const SUBSCRIPTION_TIER_KEYS: readonly PlanKey[] = PLANS.filter((p) => !p.lifetime).map(
   (p) => p.key,
 )
@@ -297,7 +299,7 @@ export const SUBSCRIPTION_TIER_KEYS: readonly PlanKey[] = PLANS.filter((p) => !p
  * 用户当前是否处在**付费订阅档**（月 / 季 / 年）。
  *
  * 存在的理由：判断「这是不是当前方案」时**不能**用 `users.is_pro`。
- * 体验会员（trial）的 is_pro 同样是 1 —— 拿会员布尔值判断会把畅学版
+ * 体验会员（trial）的 is_pro 同样是 1 —— 拿会员布尔值判断会把会员卡
  * 误标成「当前方案」，卡头挂上不可点的死标签，体验期用户根本升不了级
  * （2026-11 用户反馈的正是这个 bug）。免费、体验、合伙人一律返回 false。
  */

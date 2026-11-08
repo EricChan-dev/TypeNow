@@ -447,7 +447,7 @@ export default function PartnerDashboard({
                 <div className="text-xs text-muted-foreground/60 text-center leading-relaxed">
                   邀请关系{ATTRIBUTION_LABEL}：好友注册后 {ATTRIBUTION_WINDOW_DAYS} 天内首次付款即正式绑定，
                   续费继续算你的业绩 ——
-                  推荐畅学版，首单拿订单实付金额的{" "}
+                  推荐会员卡，首单拿订单实付金额的{" "}
                   {commissionPercent(COMMISSION_RATE.subscription.first)}、续签拿{" "}
                   {commissionPercent(COMMISSION_RATE.subscription.renewal)}；推荐合伙人版，固定拿{" "}
                   {partnerPct}。
@@ -687,7 +687,7 @@ export default function PartnerDashboard({
                   )}
 
                   <p className="text-xs text-muted-foreground/50 text-center mt-2 leading-relaxed">
-                    邀请好友注册并购买会员，即可获得佣金。畅学版首单 {commissionPercent(COMMISSION_RATE.subscription.first)} /
+                    邀请好友注册并购买会员，即可获得佣金。会员卡首单 {commissionPercent(COMMISSION_RATE.subscription.first)} /
                     续签 {commissionPercent(COMMISSION_RATE.subscription.renewal)}，合伙人版固定{" "}
                     {partnerPct} · 邀请关系{ATTRIBUTION_LABEL} ·{" "}
                     {COMMISSION_SETTLEMENT_LABEL}

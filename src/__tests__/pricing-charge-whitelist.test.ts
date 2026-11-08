@@ -6,6 +6,7 @@ import {
   allowedAmountsForPlan,
   isAllowedChargeAmount,
   planAmount,
+  planProductName,
 } from "@/lib/pricing"
 
 /**
@@ -86,5 +87,27 @@ describe("create-order 接线：算错金额时必须中止下单", () => {
 
   it("开发态 1 分钱测试价单独放行", () => {
     expect(src).toContain("if (amount !== 1 && !isAllowedChargeAmount(plan, amount))")
+  })
+})
+
+/**
+ * 商品名拼接（2026-11 改名「畅学版」→「会员卡」时定下的形状）。
+ *
+ * 「卡」必须后缀：产品线名本身已以「卡」结尾，前缀拼成「会员卡月度会员」
+ * 既重复又不通顺，而且这个字符串会出现在微信支付凭证上，客服照着对单。
+ */
+describe("planProductName", () => {
+  it("订阅档是「档位简称 + 卡」", () => {
+    expect(planProductName("monthly")).toBe("月度会员卡")
+    expect(planProductName("quarterly")).toBe("季度会员卡")
+    expect(planProductName("yearly")).toBe("年度会员卡")
+  })
+
+  it("合伙人版是另一条产品线，不带「卡」后缀", () => {
+    expect(planProductName("partner")).toBe("合伙人版")
+  })
+
+  it("未知档位不抛错，退化成「会员」", () => {
+    expect(planProductName("nope")).toBe("会员")
   })
 })

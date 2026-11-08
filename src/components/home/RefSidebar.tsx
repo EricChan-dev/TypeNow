@@ -89,7 +89,7 @@ export function RefSidebar({
   const tier: MemberTier = serverUser?.member_tier ?? "free"
   const displayName = serverUser?.name || "同学"
   const avatar = serverUser?.avatar || null
-  // 头像区版本装饰（2026-10-23）：合伙人版金环+皇冠、畅学版紫环+皇冠、体验会员青环
+  // 头像区版本装饰（2026-10-23）：合伙人版金环+皇冠、会员卡紫环+皇冠、体验会员青环
   const badge = tierBadgeInfo(tier)
   // 金币/钻石独立成行（原来跟版本标签挤在同一行）
   const coins = serverUser?.coins ?? 0
@@ -213,7 +213,7 @@ export function RefSidebar({
             aria-expanded={userboxOpen}
             aria-label="账号菜单"
           >
-            {/* 版本装饰环：合伙人版金 / 畅学版紫 / 体验会员青；皇冠角标只给付费版本 */}
+            {/* 版本装饰环：合伙人版金 / 会员卡紫 / 体验会员青；皇冠角标只给付费版本 */}
             <span
               className={cn(
                 "ref-avatar-wrap",

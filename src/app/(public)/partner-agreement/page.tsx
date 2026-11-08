@@ -150,7 +150,7 @@ export default function PartnerAgreementPage() {
           <li>
             <strong>佣金比例：</strong>（按被邀请用户实际购买的产品分档，数值以平台系统结算为准）
             <ul className="list-disc pl-5 mt-2 space-y-1">
-              <li>被邀请用户购买<strong>畅学版</strong>（月度/季度/年度订阅）：<strong>首单</strong>佣金为订单实付金额的 <strong>{commissionPercent(COMMISSION_RATE.subscription.first)}</strong>；此后的<strong>续签</strong>，佣金为订单实付金额的 <strong>{commissionPercent(COMMISSION_RATE.subscription.renewal)}</strong>；</li>
+              <li>被邀请用户购买<strong>会员卡</strong>（月度/季度/年度订阅）：<strong>首单</strong>佣金为订单实付金额的 <strong>{commissionPercent(COMMISSION_RATE.subscription.first)}</strong>；此后的<strong>续签</strong>，佣金为订单实付金额的 <strong>{commissionPercent(COMMISSION_RATE.subscription.renewal)}</strong>；</li>
               <li>被邀请用户购买<strong>合伙人版</strong>（终身买断、无续签）：佣金固定为订单实付金额的 <strong>{commissionPercent(COMMISSION_RATE.partner.first)}</strong>；</li>
               <li>未被您邀请的用户（无归因记录）的付款：<strong>不产生佣金</strong>；</li>
               <li>您本人购买的任何套餐不产生自我佣金。</li>

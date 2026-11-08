@@ -166,7 +166,7 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
       },
       {
         title: `佣金 ${commissionPercent(COMMISSION_RATE.subscription.first)} / ${commissionPercent(COMMISSION_RATE.subscription.renewal)} / ${commissionPercent(COMMISSION_RATE.partner.first)}`,
-        detail: `按被推荐人购买的产品分档：畅学版首单 ${commissionPercent(COMMISSION_RATE.subscription.first)}、续签 ${commissionPercent(COMMISSION_RATE.subscription.renewal)}；合伙人版固定 ${commissionPercent(COMMISSION_RATE.partner.first)}。邀请关系${ATTRIBUTION_LABEL}：被推荐人注册后 ${ATTRIBUTION_WINDOW_DAYS} 天内首付即正式绑定，此后续费一直计佣。`,
+        detail: `按被推荐人购买的产品分档：会员卡首单 ${commissionPercent(COMMISSION_RATE.subscription.first)}、续签 ${commissionPercent(COMMISSION_RATE.subscription.renewal)}；合伙人版固定 ${commissionPercent(COMMISSION_RATE.partner.first)}。邀请关系${ATTRIBUTION_LABEL}：被推荐人注册后 ${ATTRIBUTION_WINDOW_DAYS} 天内首付即正式绑定，此后续费一直计佣。`,
       },
       {
         title: "全额提现",

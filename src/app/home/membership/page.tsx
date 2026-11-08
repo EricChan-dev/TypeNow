@@ -29,7 +29,7 @@ import "./membership-upgrade.css"
  * 3. 「练习时长 30 分钟」这类免费限额我们没有（打字练习人人不限次），
  *      首页 hero 的三枚胶囊相应改成我们真实的差异点。
  *
- * 三张套餐卡在 `./MembershipPlans`（客户端组件）—— 畅学版卡上有月/季/年切换。
+ * 三张套餐卡在 `./MembershipPlans`（客户端组件）—— 会员卡上有月/季/年切换。
  */
 
 /** 当前身份的一句话摘要（压成 hero 下方一行，不占版面）。 */
@@ -66,7 +66,7 @@ const SERVICE_PROMISES = [
   },
 ] as const
 
-/** 需要按「金额胶囊」渲染合伙人列的佣金类行（值为「畅学版 X% · 合伙人版 Y%」）。 */
+/** 需要按「金额胶囊」渲染合伙人列的佣金类行（值为「会员卡 X% · 合伙人版 Y%」）。 */
 const COMMISSION_FEATURES = new Set(["首次付款佣金", "续费佣金"])
 
 export default async function MembershipPage() {
@@ -129,7 +129,7 @@ export default async function MembershipPage() {
  {/* 我们没有时长限制，三枚胶囊改为三条真实的差异点（内容门禁 / 额度 / 终身）。 */}
           <div className="hero-highlights">
             <span>免费版每天可练 30 分钟</span>
-            <span>畅学版不限时长</span>
+            <span>会员卡不限时长</span>
             <span>合伙人版终身畅享</span>
           </div>
           <p className="hero-status">{statusLine(memberTier, user.proExpires ?? null)}</p>
@@ -143,9 +143,9 @@ export default async function MembershipPage() {
         </section>
 
         <div className="introduce simple-upgrade-page">
-          {/* ── 三张套餐卡（客户端：畅学版可切月/季/年）────────────────────── */}
+          {/* ── 三张套餐卡（客户端：会员卡可切月/季/年）────────────────────── */}
           {/* 只传 memberTier，不传 isPro：体验会员的 is_pro 也是 1，
-              拿 isPro 判「当前方案」会把畅学版误标成当前档，体验期用户升不了级
+              拿 isPro 判「当前方案」会把会员卡误标成当前档，体验期用户升不了级
               （2026-11 用户反馈）。判断依据统一收敛到 memberTier。 */}
           <MembershipPlans
             memberTier={memberTier}
@@ -188,7 +188,7 @@ export default async function MembershipPage() {
                     <b>免费版</b>
                   </span>
                   <span>
-                    <b>畅学版</b>
+                    <b>会员卡</b>
                   </span>
                   <span>
                     <b>合伙人版</b>

@@ -1,7 +1,7 @@
 /**
  * 「当前方案」判定（lib/pricing 的 isOnPaidSubscription）。
  *
- * 背景（2026-11 用户反馈）：体验会员期间想升级畅学版，卡头却挂着「当前方案」、
+ * 背景（2026-11 用户反馈）：体验会员期间想升级会员卡，卡头却挂着「当前方案」、
  * CTA 变成不可点的死标签 —— 因为判定用的是 `users.is_pro`，而体验会员的
  * is_pro 也是 1。付费档、体验档、免费档三者在 is_pro 上分不开，唯一能区分的是
  * memberTier。这个文件把口径钉在 memberTier 上，并锁住「别再用 isPro 判」。
@@ -28,7 +28,7 @@ describe("isOnPaidSubscription", () => {
     expect(isOnPaidSubscription("trial")).toBe(false)
   })
 
-  it("免费用户与合伙人都不算畅学版当前档", () => {
+  it("免费用户与合伙人都不算会员卡当前档", () => {
     expect(isOnPaidSubscription("free")).toBe(false)
     expect(isOnPaidSubscription("partner")).toBe(false)
   })

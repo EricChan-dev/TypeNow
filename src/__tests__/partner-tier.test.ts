@@ -12,10 +12,10 @@ import {
  *
  * 用户 2026-11 的口径：
  *   · 高级合伙人的**合伙人版**分佣 60%；
- *   · 畅学版与普通合伙人一致（首单 60% / 续签 40%）。
+ *   · 会员卡与普通合伙人一致（首单 60% / 续签 40%）。
  *
  * 这组断言的用途不是"证明代码这么写"，而是锁住**边界**：
- * 以后有人想让高级也涨畅学版，必须在这里显式改测试并说明原因。
+ * 以后有人想让高级也涨会员卡，必须在这里显式改测试并说明原因。
  */
 describe("合伙人等级与分佣比例", () => {
   it("普通合伙人维持原比例（合伙人版 50%）", () => {
@@ -30,7 +30,7 @@ describe("合伙人等级与分佣比例", () => {
     expect(commissionRateFor("partner", false, "senior")).toBe(0.6)
   })
 
-  it("畅学版不随等级变化", () => {
+  it("会员卡不随等级变化", () => {
     for (const plan of ["monthly", "quarterly", "yearly"]) {
       expect(commissionRateFor(plan, true, "senior")).toBe(0.6)
       expect(commissionRateFor(plan, false, "senior")).toBe(0.4)

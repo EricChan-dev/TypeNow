@@ -183,7 +183,7 @@ async function triggerCommission(
     .select({
       id: users.id,
       isPartner: users.isPartner,
-      // 高级合伙人的合伙人版分佣 60%（普通 50%）；畅学版两者一致。见 lib/partner-rules。
+      // 高级合伙人的合伙人版分佣 60%（普通 50%）；会员卡两者一致。见 lib/partner-rules。
       partnerTier: users.partnerTier,
       phone: users.phone,
       wechatOpenid: users.wechatOpenid,
@@ -225,7 +225,7 @@ async function triggerCommission(
 
   // 「首购」只看真正结算过的佣金。被退款扣回的记录（clawed_back）等于从没
   // 结算过：如果把它也算进去，被邀请人退款后重新购买会被判成续费，
-  // 畅学版佣金会从首单档 60% 掉到续签档 40%，合伙人替平台承担了退款成本。
+  // 会员卡佣金会从首单档 60% 掉到续签档 40%，合伙人替平台承担了退款成本。
   const [{ cnt }] = await db
     .select({ cnt: sqlCount() })
     .from(partnerCommissions)
@@ -271,7 +271,7 @@ async function triggerCommission(
     }
   }
 
-  // 佣金比例按**成交产品**分档：畅学版首单 60% / 续签 40%，合伙人版普通 50% / 高级 60%
+  // 佣金比例按**成交产品**分档：会员卡首单 60% / 续签 40%，合伙人版普通 50% / 高级 60%
   // （数值唯一来源 lib/partner-rules；推广中心的展示也取同一处，见 partner-rules 头注释）。
   const rate = commissionRateFor(plan, isFirst, partner.partnerTier)
   const commissionAmount = Math.floor(orderAmount * rate)
