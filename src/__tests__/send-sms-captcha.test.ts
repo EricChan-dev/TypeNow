@@ -86,7 +86,10 @@ const h = vi.hoisted(() => {
 })
 
 vi.mock("@/lib/db", () => ({ db: h.db }))
-vi.mock("@/lib/aliyun-sms", () => ({ sendVerificationCode: h.sendVerificationCode }))
+vi.mock("@/lib/aliyun-sms", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/aliyun-sms")>()),
+  sendVerificationCode: h.sendVerificationCode,
+}))
 vi.mock("@/lib/slider-captcha", () => ({ verifySliderAnswer: h.verifySliderAnswer }))
 
 async function loadRoute() {
@@ -110,11 +113,15 @@ beforeEach(() => {
   h.sendVerificationCode.mockResolvedValue({ success: true })
   process.env.ALIYUN_ACCESS_KEY_ID = "test-key"
   process.env.ALIYUN_ACCESS_KEY_SECRET = "test-secret"
+  delete process.env.ALIYUN_SMS_ACCESS_KEY_ID
+  delete process.env.ALIYUN_SMS_ACCESS_KEY_SECRET
 })
 
 afterEach(() => {
   delete process.env.ALIYUN_ACCESS_KEY_ID
   delete process.env.ALIYUN_ACCESS_KEY_SECRET
+  delete process.env.ALIYUN_SMS_ACCESS_KEY_ID
+  delete process.env.ALIYUN_SMS_ACCESS_KEY_SECRET
   vi.restoreAllMocks()
 })
 
@@ -207,6 +214,7 @@ describe("send-sms 人机校验闸门（自建滑块）", () => {
 
   it("短信服务未配置 → 500（人机已通过的业务失败，同样不带 captchaFailed）", async () => {
     delete process.env.ALIYUN_ACCESS_KEY_ID
+    delete process.env.ALIYUN_SMS_ACCESS_KEY_ID
     const { POST } = await loadRoute()
 
     const res = await POST(post({ phone: "13800138000", captcha: VALID_CAPTCHA }))

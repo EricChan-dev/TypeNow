@@ -3,7 +3,7 @@ import crypto from "crypto"
 import { db } from "@/lib/db"
 import { captchaChallenges, verificationCodes } from "@/lib/db/schema"
 import { eq, and, gte, gt, lt, count } from "drizzle-orm"
-import { sendVerificationCode } from "@/lib/aliyun-sms"
+import { getSmsCredentials, sendVerificationCode } from "@/lib/aliyun-sms"
 import { getClientIP } from "@/lib/rate-limit"
 import { verifySliderAnswer } from "@/lib/slider-captcha"
 
@@ -142,7 +142,7 @@ export async function POST(request: Request) {
 
   const code = crypto.randomInt(100000, 999999).toString()
 
-  if (!process.env.ALIYUN_ACCESS_KEY_ID || !process.env.ALIYUN_ACCESS_KEY_SECRET) {
+  if (!getSmsCredentials()) {
     return NextResponse.json({ error: "短信服务未配置" }, { status: 500 })
   }
 

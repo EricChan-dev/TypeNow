@@ -47,7 +47,8 @@ trail}` 发给 `send-sms`，服务端先**原子认领**（used 0→1，一题�
 - `src/components/auth/SmsSlider.tsx` — 滑块控件（rc-slider-captcha），滑块即发送触发器
 
 依赖表：`captcha_challenges`（见 `db/migrations/00036_captcha_challenges.sql`，手工执行）。
-无需任何第三方验证码账号或额外环境变量；`ALIYUN_ACCESS_KEY_ID/SECRET` 仍需配置，
+无需任何第三方验证码账号或额外环境变量；短信凭据仍需配置（优先
+`ALIYUN_SMS_ACCESS_KEY_ID/SECRET`，未配置时回落 `ALIYUN_ACCESS_KEY_ID/SECRET`），
 但只用于发短信本身。
 
 ```bash

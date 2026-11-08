@@ -8,18 +8,54 @@ import {
   type SmsDeliveryQueryResult,
 } from "./sms-delivery"
 
-let client: Dysmsapi20170525 | null = null
+/**
+ * 短信凭据：优先用新主体专用的 `ALIYUN_SMS_ACCESS_KEY_*`，没配才回落旧的
+ * `ALIYUN_*`。之所以拆成两组，是因为同一对 `ALIYUN_*` 还被 OSS 上传脚本
+ * （scripts/upload-covers-oss.ts 等）和服务器上的 SWAS 防火墙脚本共用 ——
+ * 2026-11 主体迁移时若直接换掉全局 key，会连带打断封面/音素资源上传。
+ */
+export function getSmsCredentials(): { id: string; secret: string } | null {
+  const id = (process.env.ALIYUN_SMS_ACCESS_KEY_ID || process.env.ALIYUN_ACCESS_KEY_ID || "").trim()
+  const secret = (process.env.ALIYUN_SMS_ACCESS_KEY_SECRET || process.env.ALIYUN_ACCESS_KEY_SECRET || "").trim()
+  return id && secret ? { id, secret } : null
+}
 
-function getClient(): Dysmsapi20170525 {
-  if (client) return client
+/**
+ * 通知类短信的凭据。通知模板（会员到期提醒等）目前还挂在旧主体上，审核通过前
+ * 用 `ALIYUN_SMS_NOTIFY_ACCESS_KEY_*` 继续走旧账号；没单独配就与验证码共用。
+ */
+function getNotifyCredentials(): { id: string; secret: string } | null {
+  const id = (process.env.ALIYUN_SMS_NOTIFY_ACCESS_KEY_ID || "").trim()
+  const secret = (process.env.ALIYUN_SMS_NOTIFY_ACCESS_KEY_SECRET || "").trim()
+  return id && secret ? { id, secret } : getSmsCredentials()
+}
 
+function makeClient(creds: { id: string; secret: string }): Dysmsapi20170525 {
   const config = new $OpenApiUtil.Config({
-    accessKeyId: process.env.ALIYUN_ACCESS_KEY_ID!,
-    accessKeySecret: process.env.ALIYUN_ACCESS_KEY_SECRET!,
+    accessKeyId: creds.id,
+    accessKeySecret: creds.secret,
   })
   config.endpoint = "dysmsapi.aliyuncs.com"
-  client = new Dysmsapi20170525(config)
-  return client
+  return new Dysmsapi20170525(config)
+}
+
+let smsClient: Dysmsapi20170525 | null = null
+let notifyClient: Dysmsapi20170525 | null = null
+
+function getClient(): Dysmsapi20170525 {
+  if (smsClient) return smsClient
+  const creds = getSmsCredentials()
+  if (!creds) throw new Error("短信服务未配置（ALIYUN_SMS_ACCESS_KEY_* 或 ALIYUN_ACCESS_KEY_*）")
+  smsClient = makeClient(creds)
+  return smsClient
+}
+
+function getNotifyClient(): Dysmsapi20170525 {
+  if (notifyClient) return notifyClient
+  const creds = getNotifyCredentials()
+  if (!creds) throw new Error("短信服务未配置（ALIYUN_SMS_ACCESS_KEY_* 或 ALIYUN_ACCESS_KEY_*）")
+  notifyClient = makeClient(creds)
+  return notifyClient
 }
 
 export async function sendVerificationCode(
@@ -93,7 +129,7 @@ export async function sendNotificationSms(
   }
 
   try {
-    const smsClient = getClient()
+    const smsClient = getNotifyClient()
 
     const request = new SendSmsRequest({
       phoneNumbers: `+86${phone}`,

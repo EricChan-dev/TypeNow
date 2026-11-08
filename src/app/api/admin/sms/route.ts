@@ -3,7 +3,7 @@ import { db } from "@/lib/db"
 import { verificationCodes } from "@/lib/db/schema"
 import { requireAdmin } from "@/lib/admin-auth"
 import { maskPhone } from "@/lib/mask"
-import { querySendDetails, type SmsDeliveryQueryResult } from "@/lib/aliyun-sms"
+import { getSmsCredentials, querySendDetails, type SmsDeliveryQueryResult } from "@/lib/aliyun-sms"
 import { dayRange, todayShanghai } from "@/lib/sms-delivery"
 import { and, desc, eq, gte, lt } from "drizzle-orm"
 
@@ -117,8 +117,8 @@ export async function GET(request: Request) {
 
   // 阿里云回执（证明「到没到」的那一侧）
   let delivery: SmsDeliveryQueryResult
-  if (!process.env.ALIYUN_ACCESS_KEY_ID || !process.env.ALIYUN_ACCESS_KEY_SECRET) {
-    delivery = { ok: false, error: "短信服务未配置（ALIYUN_ACCESS_KEY_*）" }
+  if (!getSmsCredentials()) {
+    delivery = { ok: false, error: "短信服务未配置（ALIYUN_SMS_ACCESS_KEY_* / ALIYUN_ACCESS_KEY_*）" }
   } else {
     delivery = await querySendDetails(phone, date)
   }
