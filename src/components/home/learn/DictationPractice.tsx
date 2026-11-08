@@ -278,6 +278,22 @@ interface SlotInput {
   wasIncorrect: boolean
 }
 
+/**
+ * iPad/iPhone 上禁用 Web Audio 频谱接线。
+ *
+ * 为什么宁可不要频谱：短单词（几百毫秒）经 `createMediaElementSource`
+ * 接进 AudioContext 后，iOS 会丢掉开头一小段，用户听到的是「只念了后半」。
+ * 发音完整性优先于动画；安卓/桌面保持原样。
+ */
+function isAppleTouchNow(): boolean {
+  if (typeof navigator === "undefined") return false
+  return isAppleTouchDevice({
+    userAgent: navigator.userAgent,
+    platform: navigator.platform,
+    maxTouchPoints: navigator.maxTouchPoints,
+  })
+}
+
 export function DictationPractice({
   courseId,
   lessonId,
@@ -3662,7 +3678,7 @@ export function DictationPractice({
    * `play()` 前调用；关掉频谱开关时立刻注销。
    */
   useEffect(() => {
-    if (!audioVisualizer) {
+    if (!audioVisualizer || isAppleTouchNow()) {
       setVisualizerPrepareHook(null)
       return
     }
@@ -3679,6 +3695,9 @@ export function DictationPractice({
    * keydown 都算手势，每次都尝试恢复（running 时是空操作）。
    */
   useEffect(() => {
+    // Apple 触屏已关闭频谱接线，不需要再创建 AudioContext；少一个音频图，
+    // 也少一个可能干扰 <audio> 直接输出的变量。
+    if (isAppleTouchNow()) return
     const unlock = () => unlockAudioContext()
     // 不用 once：iOS 切后台、来电、锁屏后 AudioContext 会再次 suspended，
     // 下一次触摸必须能把它唤醒；unlockAudioContext 内部只在非 running 时 resume。
@@ -3702,7 +3721,7 @@ export function DictationPractice({
     // 系统语音降级路径没有 <audio> 元素（走 speechSynthesis），拿不到
     // AnalyserNode 可接的源 —— 不启动 rAF，省掉一圈空转。
     const el = getCurrentAudioElement()
-    if (!speaking || !audioVisualizer || !el) {
+    if (!speaking || !audioVisualizer || !el || isAppleTouchNow()) {
       stopVisualizer()
       return
     }
