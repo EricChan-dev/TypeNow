@@ -32,6 +32,53 @@ let audioCtx: AudioContext | null = null
 let analyser: AnalyserNode | null = null
 let source: MediaElementAudioSourceNode | null = null
 let attached: HTMLAudioElement | null = null
+
+/**
+ * 页面注册的「播放前接线」回调。
+ *
+ * 为什么需要它：频谱必须在 `<audio>` 开始播放**之前**接进 AudioContext。
+ * 之前的顺序是 `play()` → `setSpeaking(true)` → effect 里再
+ * `createMediaElementSource`，等于在播放途中把声音改道；iOS Safari 上这会造成
+ * 一次明显的断音，严重时整段被吞掉。现在由练习页注册回调，`globalSpeak`
+ * 在 `play()` 前调用，接线一次完成。
+ */
+let prepareHook: ((el: HTMLAudioElement) => boolean) | null = null
+
+export function setVisualizerPrepareHook(
+  hook: ((el: HTMLAudioElement) => boolean) | null,
+): void {
+  prepareHook = hook
+}
+
+/** 播放前调用；没有页面注册频谱时是空操作。 */
+export function prepareVisualizer(el: HTMLAudioElement): void {
+  prepareHook?.(el)
+}
+
+function getAudioContextCtor(): typeof AudioContext | null {
+  if (typeof window === "undefined") return null
+  return (
+    window.AudioContext ??
+    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext ??
+    null
+  )
+}
+
+/**
+ * 在用户手势里调用：创建或恢复 AudioContext。
+ *
+ * iOS 的 AudioContext 必须在手势里 resume；在 `fetch` 之后、`play()` 之前
+ * 才创建的话，它会一直停在 suspended。此时再把 `<audio>` 接进来，声音会被
+ * 路由到一个不运行的图里 —— 表现就是「进度在走但没有声音」。
+ */
+export function unlockAudioContext(): void {
+  const Ctor = getAudioContextCtor()
+  if (!Ctor) return
+  try {
+    if (!audioCtx) audioCtx = new Ctor()
+    if (audioCtx.state !== "running") void audioCtx.resume().catch(() => {})
+  } catch { /* ignore */ }
+}
 let raf = 0
 let freqData: Uint8Array | null = null
 let canvas: HTMLCanvasElement | null = null
@@ -57,7 +104,14 @@ function ensureGraph(el: HTMLAudioElement): AnalyserNode | null {
   if (!Ctor) return null
   try {
     if (!audioCtx) audioCtx = new Ctor()
-    if (audioCtx.state === "suspended") void audioCtx.resume().catch(() => {})
+    // 关键：AudioContext 没跑起来时绝不能接线。iOS 在用户手势外创建的
+    // AudioContext 会一直 suspended，`createMediaElementSource` 把声音接到
+    // 这个不运行的图里，表现就是「进度在走但没声音」。恢复动作留给手势里的
+    // `unlockAudioContext()`；这里只尝试 resume，然后放弃本次频谱。
+    if (audioCtx.state !== "running") {
+      void audioCtx.resume().catch(() => {})
+      return null
+    }
     // 换元素时必须先断开旧节点：MediaElementAudioSourceNode 一经创建就把
     // 该元素的声音接到图里，不断开就会越积越多。
     if (source) {
@@ -191,11 +245,27 @@ function loop() {
 }
 
 /**
+ * 播放前把 `<audio>` 接进频谱，返回是否接上。
+ *
+ * 只应在 `audio.play()` 之前调用：等播放开始后再 `createMediaElementSource`
+ * 等于中途改道，iOS 上会断音。接不上（AudioContext 尚未在手势里解锁）时
+ * 返回 false，调用方照常播放，只是没有频谱。
+ */
+export function attachVisualizer(el: HTMLAudioElement): boolean {
+  return ensureGraph(el) !== null
+}
+
+/**
  * 开始绘制。`el` 是当前正在播的 `<audio>`；传 null 表示只清空、不接线。
  * 幂等：重复调用不会叠加 rAF。
  */
 export function startVisualizer(el: HTMLAudioElement | null): void {
-  if (el) ensureGraph(el)
+  if (el) {
+    // 播到一半才发现接不上就别再起 rAF；否则空转且画不出任何东西。
+    if (!ensureGraph(el)) return
+  } else if (!analyser) {
+    return
+  }
   if (raf) return
   raf = requestAnimationFrame(loop)
 }

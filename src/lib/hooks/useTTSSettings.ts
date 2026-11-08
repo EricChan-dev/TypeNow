@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from "react"
 import { DEFAULT_YOUDAO_VOICE } from "@/lib/tts-defaults"
 import { fetchTtsAudio } from "@/lib/tts-client"
+import { prepareVisualizer } from "@/lib/audio-visualizer"
 
 export type TTSSource = "browser" | "youdao"
 
@@ -136,6 +137,14 @@ function load(): TTSSettings {
  * 现在所有播放都走这里面，播新的之前先把旧的停掉。
  */
 let currentAudio: HTMLAudioElement | null = null
+/** 当前 `<audio>` 的 blob URL；停止/出错时必须 revoke，否则每念一句泄漏一段。 */
+let currentAudioUrl: string | null = null
+
+function releaseAudioUrl(): void {
+  if (!currentAudioUrl) return
+  try { URL.revokeObjectURL(currentAudioUrl) } catch { /* ignore */ }
+  currentAudioUrl = null
+}
 
 /**
  * 朗读请求序号。**后发优先**：每次朗读领一个号，音频取回来时如果号已经不是最新的，
@@ -262,6 +271,9 @@ export function stopSpeaking(): void {
     } catch { /* ignore */ }
     currentAudio = null
   }
+  // pause + 清 src 之后 blob URL 已经没人用；不 revoke 的话每念一句都留一份
+  // 音频在内存里，iPad 上念十几句后解码器就开始卡顿。
+  releaseAudioUrl()
   if (typeof window !== "undefined" && window.speechSynthesis) {
     window.speechSynthesis.cancel()
   }
@@ -456,8 +468,10 @@ export async function globalSpeak(
       // stopSpeaking() 刚把上一段的等待方叫醒，这里紧接着为本次播放建新的
       // deferred —— 顺序不能反，否则会把自己这次的等待方立刻放走。
       beginPlayback()
-      const audio = new Audio(URL.createObjectURL(blob))
+      const audioUrl = URL.createObjectURL(blob)
+      const audio = new Audio(audioUrl)
       currentAudio = audio
+      currentAudioUrl = audioUrl
       // 收尾必须带 `currentAudio === audio` 的判断：期间可能有更新的朗读把
       // currentAudio 换成别的音频，那时这次的回调不该去改全局状态。
       // 只有**仍然是当前这段**时才收尾并叫醒等待方：被更新的朗读顶掉时，
@@ -466,17 +480,18 @@ export async function globalSpeak(
       const settle = () => {
         if (currentAudio === audio) {
           currentAudio = null
+          releaseAudioUrl()
           setSpeaking(false)
           resolveEnd()
         }
       }
-      audio.onended = () => {
-        URL.revokeObjectURL(audio.src)
-        settle()
-      }
-      audio.onerror = () => {
-        settle()
-      }
+      // onended 与 onerror 都走同一套收尾：出错时同样要 revoke，
+      // 否则失败的那段 blob 会一直挂着。
+      audio.onended = settle
+      audio.onerror = settle
+      // 关键顺序：先接频谱，再 play()。播放中才 createMediaElementSource
+      // 会让 iOS 把已出声的音频改道，造成断音/只念半句。
+      prepareVisualizer(audio)
       try {
         await audio.play()
         // play() 在**开始播放**时即 resolve，所以这里标记"在响"，
@@ -488,6 +503,7 @@ export async function globalSpeak(
         // 系统语音被同一条策略管着，一样发不出声，降级只会让失败更难被看见。
         if (currentAudio === audio) {
           currentAudio = null
+          releaseAudioUrl()
           setSpeaking(false)
         }
         // 第一遍就播不出来 ⇒ 整次朗读失败，如实回报给调用方去提示用户；

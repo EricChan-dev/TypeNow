@@ -123,7 +123,13 @@ import { baseSentenceId } from "@/lib/sentence-id"
 import { findNextLesson } from "@/lib/course-nav"
 import { getCurrentAudioElement, globalSpeak, isSpeaking, stopSpeaking, subscribeSpeaking, waitForSpeechEnd, useTTSSettings, YOUDAO_EN_VOICES } from "@/lib/hooks/useTTSSettings"
 import { prefetchTtsAudio } from "@/lib/tts-client"
-import { startVisualizer, stopVisualizer } from "@/lib/audio-visualizer"
+import {
+  attachVisualizer,
+  setVisualizerPrepareHook,
+  startVisualizer,
+  stopVisualizer,
+  unlockAudioContext,
+} from "@/lib/audio-visualizer"
 import {
   playError,
   playTyping,
@@ -3645,6 +3651,44 @@ export function DictationPractice({
     document.addEventListener("click", onClick)
     return () => document.removeEventListener("click", onClick)
   }, [settingsOpen])
+
+  /**
+   * 频谱必须在 `play()` **之前**接线。
+   *
+   * 之前的顺序是 `play()` → `setSpeaking(true)` → 本文件的 effect 里
+   * `startVisualizer`，等于对着已经在播的 `<audio>` 调
+   * `createMediaElementSource`。iOS Safari 会在中途改道时断一下声音，长句
+   * 甚至只念出前半段。这里注册一个播放前回调，由 `globalSpeak` 在
+   * `play()` 前调用；关掉频谱开关时立刻注销。
+   */
+  useEffect(() => {
+    if (!audioVisualizer) {
+      setVisualizerPrepareHook(null)
+      return
+    }
+    setVisualizerPrepareHook(attachVisualizer)
+    return () => setVisualizerPrepareHook(null)
+  }, [audioVisualizer])
+
+  /**
+   * iOS 的 AudioContext 只能在用户手势里创建/恢复。
+   *
+   * 键盘弹起、自动朗读都发生在手势之外；若不在这里解锁，`globalSpeak`
+   * 取回音频后再建 AudioContext 会一直 suspended，频谱把声音接进这个不
+   * 运行的图里，用户看到的就是「有进度条但没声音」。任一次 pointerdown /
+   * keydown 都算手势，每次都尝试恢复（running 时是空操作）。
+   */
+  useEffect(() => {
+    const unlock = () => unlockAudioContext()
+    // 不用 once：iOS 切后台、来电、锁屏后 AudioContext 会再次 suspended，
+    // 下一次触摸必须能把它唤醒；unlockAudioContext 内部只在非 running 时 resume。
+    window.addEventListener("pointerdown", unlock, { capture: true, passive: true })
+    window.addEventListener("keydown", unlock, { capture: true })
+    return () => {
+      window.removeEventListener("pointerdown", unlock, true)
+      window.removeEventListener("keydown", unlock, true)
+    }
+  }, [])
 
   /**
    * 声音频谱条跟随真实播放状态起停。
