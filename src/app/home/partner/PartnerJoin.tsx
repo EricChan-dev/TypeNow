@@ -718,7 +718,7 @@ export default function PartnerJoin({
             </div>
             <div className="brand-visual">
               <Image
-                src="/mimi/mimi-awake.webp"
+                src="/mimi/mimi-awake-static.png"
                 alt="喵学社吉祥物"
                 width={364}
                 height={217}
