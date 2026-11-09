@@ -83,9 +83,12 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
   const [summaryOpen, setSummaryOpen] = useState(false)
   const [showTrans, setShowTrans] = useState(true)
   const [talkQuota, setTalkQuota] = useState<{ used: number; limit: number } | null>(null)
-  // 「先听再看」：AI 的英文默认是星号，按句记录哪些已经被点开。
-  // 不用 boolean 是因为历史消息需要各自独立揭开，不能点一句全亮。
-  const [peekedIds, setPeekedIds] = useState<Set<string>>(() => new Set())
+  // 英文默认直接显示（「提示」默认打开）：先让你看懂这句在说什么，再决定要不要练听力。
+  // 存的是被**手动藏起来**的句子，不是被揭开的——默认态不需要初始化，新消息天然可见。
+  const [concealedIds, setConcealedIds] = useState<Set<string>>(() => new Set())
+  // 打字动画：新到的一句先在左侧头像下面逐字吐出来，吐完才落进右侧记录
+  const [typing, setTyping] = useState<{ id: string; shown: number } | null>(null)
+  const typedIdsRef = useRef<Set<string>>(new Set())
   const listRef = useRef<HTMLDivElement>(null)
   const taRef = useRef<HTMLTextAreaElement>(null)
 
@@ -97,7 +100,49 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
       el.scrollTop = el.scrollHeight
     })
     return () => cancelAnimationFrame(id)
-  }, [messages.length, status])
+  }, [messages.length, status, typing?.id])
+
+  /*
+    打字机：只给「刚到的那一句」打字，历史消息一律直接显示 ——
+    否则回看记录时整屏的字会重新跳一遍，像页面在抽搐。
+  */
+  useEffect(() => {
+    if (messages.length === 0) {
+      // 重开一局：清掉已打过的 id，下一句照样有动画
+      typedIdsRef.current = new Set()
+      setTyping(null)
+      return
+    }
+    const lastAi = [...messages].reverse().find((m) => m.role === "assistant")
+    if (!lastAi || typedIdsRef.current.has(lastAi.id)) return
+    typedIdsRef.current.add(lastAi.id)
+    setTyping({ id: lastAi.id, shown: 0 })
+  }, [messages])
+
+  useEffect(() => {
+    if (!typing) return
+    const msg = messages.find((m) => m.id === typing.id)
+    if (!msg) {
+      setTyping(null)
+      return
+    }
+    const total = msg.text.length
+    if (typing.shown >= total) {
+      // 最后一个字落地后停 200ms 再收：直接抹掉会让人以为句子被吞了
+      const done = window.setTimeout(() => setTyping(null), 200)
+      return () => window.clearTimeout(done)
+    }
+    // 长句一次多吐几个字：整句控制在 1.2–2.4 秒，太慢会像卡住
+    const step = Math.max(1, Math.ceil(total / 70))
+    const id = window.setTimeout(() => {
+      setTyping((prev) =>
+        prev && prev.id === typing.id
+          ? { id: prev.id, shown: Math.min(total, prev.shown + step) }
+          : prev,
+      )
+    }, 26)
+    return () => window.clearTimeout(id)
+  }, [typing, messages])
 
   useEffect(() => {
     if (summaryStatus === "ready" || summaryStatus === "offline") setSummaryOpen(true)
@@ -311,29 +356,36 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
   }, [])
 
   const last = [...messages].reverse().find((m) => m.role === "assistant")
-  // 最后一句 AI 已经是大字幕，列表里不再重复；只有一句时干脆不显示列表
-  const visibleMessages =
-    messages.length > 0 && messages[messages.length - 1].role === "assistant"
-      ? messages.slice(0, -1)
-      : messages
+  /*
+    正在打字的那一句只出现在左侧（头像下面），打完才落进右侧记录 ——
+    这样「她说完这句了」有一个明确的落地动作，而不是一直悬在上面的字幕里。
+  */
+  const typingMessage = typing ? (messages.find((m) => m.id === typing.id) ?? null) : null
+  const typedText = typingMessage ? typingMessage.text.slice(0, typing?.shown ?? 0) : ""
+  // 历史里保留 AI 的每一句：之前把最后一句抠掉放到字幕里，导致助教说的话
+  // 要等用户再发一句才出现在对话框里（这就是「不及时」的原因）
+  const historyMessages = typingMessage
+    ? messages.filter((m) => m.id !== typingMessage.id)
+    : messages
   const suggestions = last?.suggestions ?? []
   const doneCount = goals.filter((g) => g.done).length
-  const lastPeeked = Boolean(last && peekedIds.has(last.id))
+  // 默认显示英文，所以这里是「被手动藏起来了吗」
+  const lastConcealed = Boolean(last && concealedIds.has(last.id))
 
-  function peekMessage(id: string) {
-    setPeekedIds((prev) => {
-      if (prev.has(id)) return prev
+  function showMessage(id: string) {
+    setConcealedIds((prev) => {
+      if (!prev.has(id)) return prev
       const next = new Set(prev)
-      next.add(id)
+      next.delete(id)
       return next
     })
   }
 
-  function concealMessage(id: string) {
-    setPeekedIds((prev) => {
-      if (!prev.has(id)) return prev
+  function hideMessage(id: string) {
+    setConcealedIds((prev) => {
+      if (prev.has(id)) return prev
       const next = new Set(prev)
-      next.delete(id)
+      next.add(id)
       return next
     })
   }
@@ -348,7 +400,9 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
 
   function restart() {
     setSummaryOpen(false)
-    setPeekedIds(new Set())
+    setConcealedIds(new Set())
+    setTyping(null)
+    typedIdsRef.current = new Set()
     reset()
     void start({ fresh: true })
   }
@@ -385,20 +439,41 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
         </button>
       </header>
 
-      {/* ── 舞台：当前这一句放大，形象在中间 ── */}
+      {/* ── 舞台：助教在左，文字在头像下面一个字一个字冒出来 ── */}
       {messages.length > 0 && (
         <section className="chat-hero" aria-live="polite">
-          <PersonaAvatar persona={persona} size="lg" speaking={speaking} className="chat-hero-face" />
+          <PersonaAvatar
+            persona={persona}
+            size="lg"
+            speaking={speaking}
+            typing={Boolean(typingMessage)}
+            className="chat-hero-face"
+          />
           <p
-            className={cn("chat-hero-line", last && !lastPeeked && "is-masked")}
-            aria-label={last && !lastPeeked ? "英文已隐藏，点提示查看" : undefined}
+            className={cn("chat-hero-line", last && lastConcealed && "is-masked")}
+            aria-label={last && lastConcealed ? "英文已隐藏，点显示英文" : undefined}
           >
-            {last ? (lastPeeked ? last.text : maskEnglishForListening(last.text)) : "…"}
+            {typingMessage ? (
+              <>
+                {typedText}
+                <span className="chat-caret" aria-hidden />
+              </>
+            ) : last ? (
+              lastConcealed ? (
+                maskEnglishForListening(last.text)
+              ) : (
+                last.text
+              )
+            ) : (
+              "…"
+            )}
           </p>
-          {last && !lastPeeked && (
-            <p className="chat-hero-mask-hint">先听一遍，点「提示」看英文</p>
+          {showTrans && typingMessage?.translation && (
+            <p className="chat-hero-zh">{typingMessage.translation}</p>
           )}
-          {last?.translation && showTrans && <p className="chat-hero-zh">{last.translation}</p>}
+          {showTrans && !typingMessage && last?.translation && (
+            <p className="chat-hero-zh">{last.translation}</p>
+          )}
           <div className="chat-hero-tools">
             <button className="chat-tool" onClick={() => last && speak(last.text)}>
               再听一遍
@@ -406,14 +481,12 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
             <button className="chat-tool" onClick={() => last && speak(last.text, { slow: true })}>
               慢速
             </button>
-            {last && !lastPeeked && (
-              <button className="chat-tool chat-tool-primary" onClick={() => peekMessage(last.id)}>
-                提示
-              </button>
-            )}
-            {last && lastPeeked && (
-              <button className="chat-tool" onClick={() => concealMessage(last.id)}>
-                隐藏
+            {last && (
+              <button
+                className="chat-tool"
+                onClick={() => (lastConcealed ? showMessage(last.id) : hideMessage(last.id))}
+              >
+                {lastConcealed ? "显示英文" : "隐藏英文"}
               </button>
             )}
             {last?.translation && (
@@ -423,14 +496,14 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
             )}
           </div>
           <p className="chat-hero-meta">
-            {topic.icon} {topic.name} · 第 {Math.min(rounds + 1, 5)} / 5 轮
+            {topic.icon} {topic.name} · 第 {rounds + 1} 轮
           </p>
         </section>
       )}
 
       {/* ── 会话区 ── */}
       <div
-        className={cn("at-stage-body chat-body", visibleMessages.length === 0 && "is-empty")}
+        className={cn("at-stage-body chat-body", historyMessages.length === 0 && "is-empty")}
         ref={listRef}
       >
         <div className="chat-inner">
@@ -490,7 +563,7 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
           )}
 
           {/* 只有开场白时右栏还是空的：给一个轻提示，别让一半屏幕空着 */}
-          {visibleMessages.length === 0 && messages.length > 0 && (
+          {historyMessages.length === 0 && messages.length > 0 && (
             <div className="chat-history-empty">
               <div className="chat-history-empty-icon">💬</div>
               <b>对话记录会出现在这里</b>
@@ -516,7 +589,7 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
           )}
 
           {/* 消息流 */}
-          {visibleMessages.map((m) => {
+          {historyMessages.map((m) => {
             if (m.role === "user") {
               return (
                 <div className="at-msg at-msg-user" key={m.id}>
@@ -524,7 +597,8 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
                 </div>
               )
             }
-            const revealed = peekedIds.has(m.id)
+            // 默认显示英文，只有用户手动藏起来的句子才遮
+            const revealed = !concealedIds.has(m.id)
             return (
               <div className="at-msg" key={m.id}>
                 <PersonaAvatar persona={persona} size="sm" />
@@ -562,7 +636,7 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
                       )}
                       <button
                         className="chat-mini"
-                        onClick={() => (revealed ? concealMessage(m.id) : peekMessage(m.id))}
+                        onClick={() => (revealed ? hideMessage(m.id) : showMessage(m.id))}
                         aria-label={revealed ? "隐藏英文" : "显示英文"}
                       >
                         {revealed ? "🙈" : "👁"}
@@ -570,7 +644,7 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
                       {!revealed && (
                         <button
                           className="chat-mini chat-mini-hint"
-                          onClick={() => peekMessage(m.id)}
+                          onClick={() => showMessage(m.id)}
                         >
                           提示
                         </button>
@@ -626,8 +700,11 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
                 key={s}
                 className="at-suggest"
                 onClick={() => {
-                  setDraft(s)
-                  taRef.current?.focus()
+                  // 直接发出去：提示句就是「我接下来想说的话」，
+                  // 再填进输入框让用户按一次回车纯属多余一步
+                  if (status === "thinking" || quotaExhausted) return
+                  stopSpeak()
+                  void send(s)
                 }}
               >
                 {s}
@@ -716,7 +793,9 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
         onApply={(next) => {
           engine.updateConfig(next)
           if (messages.length > 0) {
-            setPeekedIds(new Set())
+            setConcealedIds(new Set())
+            setTyping(null)
+            typedIdsRef.current = new Set()
             reset()
           }
         }}

@@ -367,6 +367,47 @@
   }
 }
 
+/*
+ * 打字中：一圈向外扩散的波纹。
+ *
+ * 用 `::before` 而不是 `::after`：朗读态的呼吸光环已经占了 `::after`，
+ * 自动朗读 + 打字动画会同时发生，两个伪元素各管一个状态才不会互相覆盖。
+ * 节奏比朗读快（0.9s 单次扩散 vs 1.7s 呼吸），因为"文字正在一个字一个字冒出来"
+ * 本身就比"她在说话"更急。
+ */
+.at-avatar.is-typing {
+  position: relative;
+}
+
+.at-avatar.is-typing::before {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  border: 2px solid var(--at-primary);
+  opacity: 0;
+  animation: at-avatar-typing 0.9s ease-out infinite;
+  pointer-events: none;
+}
+
+@keyframes at-avatar-typing {
+  0% {
+    opacity: 0.5;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.24);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .at-avatar.is-typing::before {
+    animation: none;
+    opacity: 0.45;
+  }
+}
+
 .at-avatar-sm {
   width: 30px;
   height: 30px;

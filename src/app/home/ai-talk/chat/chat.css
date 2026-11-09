@@ -314,10 +314,33 @@
   color: var(--at-ink-soft);
 }
 
-.chat-hero-mask-hint {
-  margin: -2px 0 0;
-  font-size: 12px;
-  color: var(--at-muted);
+/* 打字机光标：跟在最后一个字后面闪，打完字自动消失 */
+.chat-caret {
+  display: inline-block;
+  width: 2px;
+  height: 1.05em;
+  margin-left: 3px;
+  vertical-align: -0.16em;
+  border-radius: 1px;
+  background: var(--at-primary);
+  animation: chat-caret-blink 1.05s steps(1, end) infinite;
+}
+
+@keyframes chat-caret-blink {
+  0%,
+  49% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-caret {
+    animation: none;
+  }
 }
 
 .chat-body.is-empty .chat-inner {
@@ -356,13 +379,6 @@
 .at-bubble .at-masked {
   letter-spacing: 0.06em;
   color: var(--at-ink-soft);
-}
-
-/* 提示是这一屏的主操作，给它实心紫，别和「再听一遍」抢成一样 */
-.chat-tool-primary {
-  background: var(--at-primary);
-  border-color: transparent;
-  color: #fff;
 }
 
 .chat-mini {

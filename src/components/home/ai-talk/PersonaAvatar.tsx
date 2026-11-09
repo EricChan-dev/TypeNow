@@ -18,19 +18,42 @@ interface PersonaAvatarProps {
   size?: "sm" | "md" | "lg"
   /** 正在朗读时给一圈呼吸光晕 */
   speaking?: boolean
+  /**
+   * 正在「打」这一句：比朗读更快的波纹。
+   *
+   * 和 `speaking` 分开是因为两种状态会同时出现（自动朗读 + 打字动画），
+   * 用同一个类名会让后渲染的那个把前一个的动画盖掉。
+   */
+  typing?: boolean
   className?: string
 }
 
 const SIZE_CLASS = { sm: "at-avatar-sm", md: "", lg: "at-avatar-lg" } as const
 
-export function PersonaAvatar({ persona, size = "md", speaking = false, className }: PersonaAvatarProps) {
+export function PersonaAvatar({
+  persona,
+  size = "md",
+  speaking = false,
+  typing = false,
+  className,
+}: PersonaAvatarProps) {
   if (!persona.avatarImage) {
-    return <span className={cn("at-avatar", SIZE_CLASS[size], className)}>{persona.avatar}</span>
+    return (
+      <span className={cn("at-avatar", SIZE_CLASS[size], typing && "is-typing", className)}>
+        {persona.avatar}
+      </span>
+    )
   }
 
   return (
     <span
-      className={cn("at-avatar at-avatar-photo", SIZE_CLASS[size], speaking && "is-speaking", className)}
+      className={cn(
+        "at-avatar at-avatar-photo",
+        SIZE_CLASS[size],
+        speaking && "is-speaking",
+        typing && "is-typing",
+        className,
+      )}
     >
       {/* 30–38px 的头像走 next/image 要多一层 loader 与 srcset，收益为负 */}
       {/* eslint-disable-next-line @next/next/no-img-element */}

@@ -120,7 +120,7 @@ Return ONE JSON object and nothing else:
 
 Rules for the fields:
 - "suggestions": exactly 3 short lines the learner could say next, at their level. They must be things a real person would say out loud, not textbook sentences.
-- "phase": "start" for the first 2 learner turns, "middle" while the scene develops, "end" when the scene is naturally wrapping up (5+ turns or goal reached).
+- "phase": "start" for the first 2 learner turns, "middle" while the scene develops, "end" only when all goals are done AND the learner signals they are wrapping up. Never rush the ending just because several turns have passed — the learner decides when to stop, and there is no turn limit.
 - "goals_done" MUST be an array of numbers referring to the goal list above, and only goals the learner actually demonstrated.
 - "correction": null when there is nothing worth correcting.
 - "tip": a short Chinese hint about phrasing/culture/pronunciation. Empty string if nothing useful.`
