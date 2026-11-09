@@ -57,14 +57,27 @@ function benefitsFor(plan: PlanKey): { id: string; label: string; claim: string 
 export function CheckoutClient({ plan }: { plan: PlanKey }) {
   const spec = findPlan(plan)
   const [step, setStep] = useState<Step>("choose")
-  const [paymentChannel, setPaymentChannel] = useState<"native" | "jsapi" | "h5" | "alipay_wap" | "alipay_page">("native")
+  const [paymentChannel, setPaymentChannel] = useState<
+    "native" | "jsapi" | "h5" | "alipay_qr" | "alipay_wap" | "alipay_page"
+  >("native")
   const [provider, setProvider] = useState<"wechat" | "alipay">("wechat")
   /** 服务端按 UA + 配置给出的可用渠道；未到达前不渲染任何支付区块 */
   const [channels, setChannels] = useState<{ id: "wechat" | "alipay"; label: string; hint: string }[]>([])
   /** 已选渠道。单渠道时自动选定并直接下单，不给用户制造无意义的选择 */
   const [selected, setSelected] = useState<"wechat" | "alipay" | null>(null)
+  /**
+   * 渠道是否已确定。
+   *
+   * 加这个是因为 2026-11 切到「只开放支付宝」之后，页面默认的 provider 仍是
+   * "wechat"：从进页面到 channels/create-order 返回这一秒里，收银台会写着
+   * 「微信扫码支付」——用户第一眼看到的就是这句话，以为支付方式没改过来
+   * （实际是被这句默认文案骗了）。渠道未知时只能显示中性文案，不能猜。
+   */
+  const [channelResolved, setChannelResolved] = useState(false)
   const [qrDataUrl, setQrDataUrl] = useState("")
   const [order, setOrder] = useState<OrderInfo | null>(null)
+  /** 本地模拟支付宝：只预览界面，不跳转、不落库（见 lib/alipay-mock） */
+  const [mockOrder, setMockOrder] = useState(false)
   const [countdown, setCountdown] = useState(COUNTDOWN_SECONDS)
   const [errorMsg, setErrorMsg] = useState("")
   const [receipt, setReceipt] = useState<PaymentReceiptData | null>(null)
@@ -95,13 +108,27 @@ export function CheckoutClient({ plan }: { plan: PlanKey }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ plan, channel }),
       })
-      const data = await res.json()
+      // 不能直接 res.json()：proxy 的 CSRF 闸、网关/WAF 拦下来时回的是纯文本
+      // （"Invalid origin" / HTML 错误页），json() 在解析阶段就抛
+      // `Unexpected token 'I', "Invalid origin" is not valid JSON`，
+      // 用户看到的是这句英文而不是「下单失败，请重试」。先拿原文再决定怎么解析。
+      const raw = await res.text()
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- 成功时是订单 JSON、失败时可能是纯文本，形状由后端决定
+      let data: any
+      try {
+        data = raw ? JSON.parse(raw) : {}
+      } catch {
+        throw new Error(`下单失败（HTTP ${res.status}）：${raw.slice(0, 120) || "无响应内容"}`)
+      }
       if (!res.ok) throw new Error(data.error || "创建订单失败")
 
       setPaymentChannel(data.payment_channel ?? "native")
       setProvider(data.provider === "alipay" ? "alipay" : "wechat")
+      setChannelResolved(true)
+      setMockOrder(Boolean(data.mock))
 
       // 支付宝：拿 pay_url 整页跳走（wap 会唤起 App，page 是电脑网页收银台）
+      // mock 下单没有 pay_url，留在本页由「模拟支付」按钮推进（见下方 ready 分支）
       if (data.provider === "alipay" && data.pay_url) {
         window.location.assign(data.pay_url)
         return
@@ -163,7 +190,13 @@ export function CheckoutClient({ plan }: { plan: PlanKey }) {
         if ((window as Window & { WeixinJSBridge?: unknown }).WeixinJSBridge) invoke()
         else document.addEventListener("WeixinJSBridgeReady", invoke, { once: true })
       } else {
-        const qr = await QRCode.toDataURL(data.code_url, {
+        // PC 端两个渠道都是二维码：微信给 code_url（Native），支付宝给 qr_code
+        // （当面付预下单）。字段不同、画法相同，所以这里只认「有哪一个」。
+        const qrSource: string | undefined = data.qr_code ?? data.code_url
+        if (!qrSource) {
+          throw new Error("下单成功但没有拿到支付二维码，请重试")
+        }
+        const qr = await QRCode.toDataURL(qrSource, {
           width: 240,
           margin: 2,
           color: { dark: "#000000", light: "#ffffff" },
@@ -180,6 +213,12 @@ export function CheckoutClient({ plan }: { plan: PlanKey }) {
       setCountdown(COUNTDOWN_SECONDS)
       setStep("ready")
     } catch (err) {
+      // 已经有明确渠道（单渠道自动选中 / 用户点的）时，错误态也要显示这个渠道，
+      // 否则重试按钮上方永远停在「识别中…」，看不出是在下哪个渠道的单
+      if (channel) {
+        setProvider(channel)
+        setChannelResolved(true)
+      }
       setErrorMsg(err instanceof Error ? err.message : "创建订单失败")
       setStep("error")
     }
@@ -218,6 +257,9 @@ export function CheckoutClient({ plan }: { plan: PlanKey }) {
         setChannels(list)
         if (list.length === 1) {
           setSelected(list[0].id)
+          // 先落渠道再下单：否则下面 createOrder 的 loading 期仍显示默认的微信文案
+          setProvider(list[0].id)
+          setChannelResolved(true)
           void createOrder(list[0].id)
         } else {
           setStep("choose")
@@ -244,7 +286,9 @@ export function CheckoutClient({ plan }: { plan: PlanKey }) {
       })
     }, 1000)
 
-    pollRef.current = setInterval(async () => {
+    // mock 订单不在库里，轮询只会一路拿到 404 —— 这里直接不轮询，
+    // 界面由「模拟支付成功」按钮推进（见 ready 分支的 mock 面板）
+    if (!mockOrder) pollRef.current = setInterval(async () => {
       try {
         const res = await fetch(
           `/api/payment/order-status?out_trade_no=${order.out_trade_no}`,
@@ -269,7 +313,7 @@ export function CheckoutClient({ plan }: { plan: PlanKey }) {
     }, POLL_INTERVAL_MS)
 
     return stopTimers
-  }, [step, order, plan, stopTimers])
+  }, [step, order, plan, stopTimers, mockOrder])
 
   const amountFen = order?.amount ?? spec?.firstAmount ?? 0
   const hrs = Math.floor(countdown / 3600)
@@ -309,7 +353,9 @@ export function CheckoutClient({ plan }: { plan: PlanKey }) {
         <p className="mt-1 text-sm text-muted-foreground">
           {receipt
             ? "已完成支付，下面是这笔订单的凭证"
-            : "订单已生成，用微信支付后自动开通，无需手动确认"}
+            : !channelResolved
+              ? "正在准备支付方式，请稍候…"
+              : `订单已生成，用${provider === "alipay" ? "支付宝" : "微信支付"}后自动开通，无需手动确认`}
         </p>
       </header>
 
@@ -387,10 +433,10 @@ export function CheckoutClient({ plan }: { plan: PlanKey }) {
                 <dt className="text-muted-foreground">支付方式</dt>
                 <dd className="flex items-center gap-1.5 text-right text-card-foreground">
                   <span
-                    className={`h-1.5 w-1.5 rounded-full ${provider === "alipay" ? "bg-[#1677FF]" : "bg-[#07C160]"}`}
+                    className={`h-1.5 w-1.5 rounded-full ${!channelResolved ? "bg-muted-foreground/40" : provider === "alipay" ? "bg-[#1677FF]" : "bg-[#07C160]"}`}
                     aria-hidden
                   />
-                  {provider === "alipay" ? "支付宝" : "微信支付"}
+                  {!channelResolved ? "识别中…" : provider === "alipay" ? "支付宝" : "微信支付"}
                 </dd>
               </div>
               <div className="flex items-baseline justify-between gap-4">
@@ -441,23 +487,40 @@ export function CheckoutClient({ plan }: { plan: PlanKey }) {
             <div className="flex w-full items-start justify-between gap-2">
               <div className="min-w-0">
                 <h2 className="text-sm font-semibold text-card-foreground">
-                  {provider === "alipay"
-                    ? "支付宝支付"
-                    : paymentChannel === "jsapi" && step !== "loading"
-                      ? "微信内支付"
-                      : "微信扫码支付"}
+                  {!channelResolved
+                    ? "正在准备支付…"
+                    : provider === "alipay"
+                      ? mockOrder
+                        ? "支付宝支付（本地模拟）"
+                        : paymentChannel === "alipay_qr"
+                          ? "支付宝扫码支付"
+                          : "支付宝支付"
+                      : paymentChannel === "jsapi" && step !== "loading"
+                        ? "微信内支付"
+                        : "微信扫码支付"}
                 </h2>
                 {step === "ready" && (
                   <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
                     {provider === "alipay"
-                      ? "已跳转支付宝收银台，请在新页面完成付款"
+                      ? mockOrder
+                        ? "演示环境不会真的扣款，点「模拟支付成功」看后续界面"
+                        : paymentChannel === "alipay_qr"
+                          ? "打开支付宝「扫一扫」，扫描二维码完成付款"
+                          : "已跳转支付宝收银台，请在新页面完成付款"
                       : paymentChannel === "jsapi"
                         ? "已调起微信收银台，请在微信内确认付款"
                         : "打开微信「扫一扫」，扫描二维码完成付款"}
                   </p>
                 )}
               </div>
-              {provider === "alipay" ? (
+              {!channelResolved ? (
+                // 渠道还没问出来（首屏 SSR + channels 请求在飞）——这里以前直接挂「微信支付」
+                // 绿标，切到只开支付宝之后就成了首屏最扎眼的一句错话
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">
+                  <span className="h-1.5 w-1.5 rounded-full bg-muted-foreground/40" aria-hidden />
+                  识别中
+                </span>
+              ) : provider === "alipay" ? (
                 <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#1677FF]/10 px-2 py-0.5 text-[11px] font-semibold text-[#1677FF]">
                   <span className="h-1.5 w-1.5 rounded-full bg-[#1677FF]" aria-hidden />
                   支付宝
@@ -522,13 +585,73 @@ export function CheckoutClient({ plan }: { plan: PlanKey }) {
                 </div>
               )}
 
-              {step === "ready" && paymentChannel === "native" && qrDataUrl && (
-                <div className="rounded-xl border-2 border-border bg-card p-2">
-                  <img
-                    src={qrDataUrl}
-                    alt="微信支付二维码"
-                    className="block h-[208px] w-[208px]"
-                  />
+              {/* 本地模拟支付宝：真实环境这里已经整页跳到支付宝了，
+                  演示环境用一张假收银台把「付款成功 → 小票」这段走通。
+                  刻意不发统计事件：假支付不应进转化率。 */}
+              {step === "ready" && mockOrder && (
+                <div className="flex w-full max-w-[300px] flex-col items-center gap-3 rounded-xl border-2 border-[#1677FF]/30 bg-[#1677FF]/5 p-5 text-center">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[#1677FF] px-2.5 py-1 text-[11px] font-semibold text-white">
+                    <span className="h-1.5 w-1.5 rounded-full bg-white/90" aria-hidden />
+                    支付宝 · 本地模拟
+                  </span>
+                  <p className="text-2xl font-extrabold tabular-nums text-card-foreground">
+                    {formatYuan(amountFen)}
+                  </p>
+                  <p className="text-[11px] leading-relaxed text-muted-foreground">
+                    线上 PC 端显示支付宝二维码，手机端整页跳转到支付宝；
+                    演示环境不扣款、不写库、不开通会员。
+                  </p>
+                  {paymentChannel === "alipay_qr" && qrDataUrl && (
+                    <img
+                      src={qrDataUrl}
+                      alt="支付宝支付二维码（本地模拟）"
+                      className="block h-[168px] w-[168px] rounded-lg border border-border bg-white p-1"
+                    />
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      stopTimers()
+                      setStep("paid")
+                      setReceipt({
+                        outTradeNo: order?.out_trade_no ?? "",
+                        plan,
+                        amountFen,
+                        paidAt: new Date(),
+                        originalAmountFen: order?.original_amount,
+                        creditAmountFen: order?.credit_amount,
+                      })
+                    }}
+                    className="w-full rounded-lg bg-[#1677FF] px-4 py-2.5 text-sm font-semibold text-white transition-opacity hover:opacity-90"
+                  >
+                    模拟支付成功
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void createOrder(selected ?? "alipay")}
+                    className="text-[11px] text-muted-foreground transition-colors hover:text-foreground"
+                  >
+                    重新生成订单
+                  </button>
+                </div>
+              )}
+
+              {step === "ready" && !mockOrder && (paymentChannel === "native" || paymentChannel === "alipay_qr") && qrDataUrl && (
+                <div className="flex flex-col items-center gap-2">
+                  <div
+                    className={`rounded-xl border-2 bg-card p-2 ${
+                      provider === "alipay" ? "border-[#1677FF]/30" : "border-border"
+                    }`}
+                  >
+                    <img
+                      src={qrDataUrl}
+                      alt={provider === "alipay" ? "支付宝支付二维码" : "微信支付二维码"}
+                      className="block h-[208px] w-[208px]"
+                    />
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    {provider === "alipay" ? "请用支付宝扫一扫" : "请用微信扫一扫"}
+                  </p>
                 </div>
               )}
 
@@ -603,7 +726,11 @@ export function CheckoutClient({ plan }: { plan: PlanKey }) {
 
             <p className="mt-3 flex items-start gap-1.5 text-[11px] leading-relaxed text-muted-foreground">
               <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-              {provider === "alipay" ? "由支付宝完成收款" : "由微信支付完成收款"}，支付成功后自动开通，无需手动确认
+              {/* 这句不在 step==="ready" 里，是常驻页脚：渠道未知时不能写「由微信支付完成收款」，
+                  否则首屏（渠道接口还没回来）就先说了句错的 */}
+              {!channelResolved
+                ? "支付成功后自动开通，无需手动确认"
+                : `由${provider === "alipay" ? "支付宝" : "微信支付"}完成收款，支付成功后自动开通，无需手动确认`}
             </p>
 
             {/* 用户要求（2026-11）：虚拟商品不支持退款必须在购买页最下方写清楚，

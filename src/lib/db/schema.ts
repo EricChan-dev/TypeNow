@@ -663,16 +663,20 @@ export const paymentOrders = mysqlTable(
     transactionId: varchar("transaction_id", { length: 64 }),
     codeUrl: text("code_url"),
     /**
-     * 支付渠道细分：微信的 native/jsapi/h5，以及支付宝的 wap(手机网站)/page(电脑网站)。
+     * 支付渠道细分：微信的 native/jsapi/h5，以及支付宝的 qr(当面付扫码)/wap(手机网站)/page(电脑网站)。
      *
      * 为什么不复用 `provider` 一列：微信内部还要区分「扫码/JSAPI/H5」，这些差异
      * 直接影响前端怎么把付款界面交出去（二维码 / 调起 / 跳转），合成一个值会让
      * 每个读取点都得再判断一次。
+     *
+     * `alipay_qr` 是 2026-11 收银台改版加的（见 db/migrations/00073）：
+     * PC 端支付宝不再跳转，改成当面付预下单、本站自己画二维码。
      */
     paymentChannel: mysqlEnum("payment_channel", [
       "native",
       "jsapi",
       "h5",
+      "alipay_qr",
       "alipay_wap",
       "alipay_page",
     ])

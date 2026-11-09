@@ -32,6 +32,64 @@ function isAdmin(user: { role: string | null; phone: string | null } | null) {
   return isAdminUser(user)
 }
 
+/**
+ * 受信来源集合。
+ *
+ * 必须把「本站 origin」和「SITE_URL」都算上，且回落到 NEXT_PUBLIC_SITE_URL ——
+ * 全站其他地方（oa-notify / ref 跳转 / payout）用的就是 `SITE_URL ?? NEXT_PUBLIC_SITE_URL`，
+ * 只有这里认 `SITE_URL` 一个，配了公开域名没配 SITE_URL 时校验口径就和别处漂移了。
+ */
+function trustedOrigins(request: NextRequest): string[] {
+  const list = new Set<string>([request.nextUrl.origin])
+  const configured = (process.env.SITE_URL ?? process.env.NEXT_PUBLIC_SITE_URL)?.replace(/\/$/, "")
+  if (configured) list.add(configured)
+  return [...list]
+}
+
+function isLoopbackOrLan(hostname: string): boolean {
+  const host = hostname.replace(/^\[|\]$/g, "")
+  if (host === "localhost" || host === "0.0.0.0" || host === "::1") return true
+  if (/^127\./.test(host)) return true
+  if (/^10\./.test(host)) return true
+  if (/^192\.168\./.test(host)) return true
+  if (/^172\.(1[6-9]|2\d|3[01])\./.test(host)) return true
+  return false
+}
+
+/**
+ * 判断 Origin 是否可信。
+ *
+ * 开发态的坑：`next dev` 下 `request.nextUrl.origin` 恒为 `http://localhost:<port>`，
+ * 而开发者常从 `http://127.0.0.1:<port>`（或局域网 IP）打开页面 —— 两者 host 不同，
+ * 于是收银台下单（POST /api/payment/create-order）被当成 CSRF 打回纯文本
+ * "Invalid origin"，前端 `res.json()` 抛 `Unexpected token 'I', "Invalid origin" is not valid JSON`。
+ * 所以非生产环境额外放行「本机/内网 + 同端口」；生产仍只认上面那组配置来源。
+ */
+function isTrustedOrigin(origin: string, request: NextRequest): boolean {
+  if (trustedOrigins(request).includes(origin)) return true
+  if (process.env.NODE_ENV === "production") return false
+  try {
+    const from = new URL(origin)
+    const self = new URL(request.nextUrl.origin)
+    return isLoopbackOrLan(from.hostname) && from.port === self.port
+  } catch {
+    return false
+  }
+}
+
+function isTrustedReferer(referer: string, request: NextRequest): boolean {
+  const trusted = trustedOrigins(request)
+  if (trusted.some((o) => referer.startsWith(o))) return true
+  if (process.env.NODE_ENV === "production") return false
+  try {
+    const url = new URL(referer)
+    const self = new URL(request.nextUrl.origin)
+    return isLoopbackOrLan(url.hostname) && url.port === self.port
+  } catch {
+    return false
+  }
+}
+
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl
 
@@ -48,13 +106,12 @@ export async function proxy(request: NextRequest) {
   const isCriticalMutation = CRITICAL_MUTATIONS.some((p) => pathname.startsWith(p))
   if (isCriticalMutation && !["GET", "HEAD"].includes(request.method)) {
     if (!isWechatCallback(pathname)) {
-      const siteOrigin = process.env.SITE_URL?.replace(/\/$/, "") ?? request.nextUrl.origin
       const origin = request.headers.get("origin")
       const referer = request.headers.get("referer")
-      if (origin && origin !== siteOrigin) {
+      if (origin && !isTrustedOrigin(origin, request)) {
         return new NextResponse("Invalid origin", { status: 403 })
       }
-      if (!origin && referer && !referer.startsWith(siteOrigin)) {
+      if (!origin && referer && !isTrustedReferer(referer, request)) {
         return new NextResponse("Invalid referer", { status: 403 })
       }
     }

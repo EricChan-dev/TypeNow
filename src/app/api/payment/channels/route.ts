@@ -1,63 +1,45 @@
 import { NextResponse } from "next/server"
-import { isAlipayConfigured } from "@/lib/alipay"
+import { isAlipayAvailable, isAlipayMockEnabled } from "@/lib/alipay-mock"
+import { isWechatPayAvailable } from "@/lib/wechat-pay"
+import { detectClientEnv, resolveChannels } from "@/lib/payment-channel"
 
 /**
  * 当前环境**实际可用**的支付渠道。
  *
- * 前端不再自己嗅 UA 决定给哪些按钮 —— 那套判断在客户端可以被绕过，
- * 而且「支付宝没配置」这种运行时状态前端根本不知道。这里统一算一次：
+ * 前端不自己嗅 UA 决定给哪些按钮 —— 那套判断在客户端可以被绕过，
+ * 而且「支付宝没配置」这种运行时状态前端根本不知道。这里统一算一次，
+ * 规则见 `lib/payment-channel`（终端 × 渠道 × 收款方式矩阵）。
  *
- * 2026-11-07 起产品决定：**只开放支付宝**（微信 H5 个体工商户开不出来，
- * 微信分账又只能 30%，两条链路维护成本翻倍）。
- *
- *   · 支付宝已配置：任何浏览器都只给支付宝；微信内置浏览器直接返回空列表 +
- *     `blocked: "wechat_inapp"`，前端提示「点右上角在浏览器打开」——支付宝在
- *     微信 webview 里被屏蔽，给了按钮也只会白屏。
- *   · 支付宝**未**配置（商户号还没下来）：回落到原来的微信链路，否则收银台
- *     会彻底没有可用渠道，等于把付款关掉。
- *
- * 这个回落是有意的：删微信支付要等支付宝真正能收款之后，而不是改代码的这一刻。
+ * 2026-11 产品口径（用户原话）：
+ *   · PC：微信、支付宝都显示二维码，扫码支付；
+ *   · 移动端：微信内调 JSAPI，支付宝内调支付宝，其他浏览器可二选一后跳转。
+ * 2026-11-07 那次「只开放支付宝」的判断作废了 —— 微信 Native（PC 扫码）一直是通的，
+ * 当时关掉的是移动端微信 H5 那条（个体工商户开不出来），不该连 PC 一起关。
  */
 export const dynamic = "force-dynamic"
 
 export function GET(request: Request) {
   const ua = request.headers.get("user-agent") ?? ""
-  const isWechat = /MicroMessenger/i.test(ua)
-  const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(ua)
-  const alipayReady = isAlipayConfigured()
+  const env = detectClientEnv(ua)
+  // 本地 mock 也算「支付宝可用」：否则本地永远只看到微信扫码，
+  // 支付页的文字、按钮、跳转前提示都没法预览（见 lib/alipay-mock 的注释）。
+  const alipayReady = isAlipayAvailable()
+  const mock = isAlipayMockEnabled()
+  const wechatReady = isWechatPayAvailable()
 
-  if (alipayReady) {
-    if (isWechat) {
-      return NextResponse.json({ channels: [], alipay_ready: true, blocked: "wechat_inapp" })
-    }
-    return NextResponse.json({
-      channels: [{ id: "alipay", label: "支付宝", hint: isMobile ? "跳转支付宝完成支付" : "跳转支付宝网页支付" }],
-      alipay_ready: true,
-    })
-  }
+  const channels = resolveChannels(env, {
+    alipayReady,
+    wechatReady,
+    wechatH5Enabled: process.env.WECHAT_PAY_H5_ENABLED === "true",
+  })
 
-  if (isWechat) {
-    return NextResponse.json({
-      channels: [{ id: "wechat", label: "微信支付", hint: "在微信里直接完成支付" }],
-      alipay_ready: alipayReady,
-    })
-  }
-
-  if (isMobile) {
-    if (alipayReady) {
-      return NextResponse.json({
-        channels: [{ id: "alipay", label: "支付宝", hint: "跳转支付宝完成支付" }],
-        alipay_ready: true,
-      })
-    }
-    // 兜底：没接支付宝时，手机浏览器只能给二维码（长按识别）
-    return NextResponse.json({
-      channels: [{ id: "wechat", label: "微信支付", hint: "长按识别二维码支付" }],
-      alipay_ready: false,
-    })
-  }
-
-  const channels = [{ id: "wechat", label: "微信支付", hint: "扫码支付" }]
-  if (alipayReady) channels.push({ id: "alipay", label: "支付宝", hint: "跳转支付宝网页支付" })
-  return NextResponse.json({ channels, alipay_ready: alipayReady })
+  return NextResponse.json({
+    channels,
+    alipay_ready: alipayReady,
+    wechat_ready: wechatReady,
+    env,
+    mock,
+    // 兼容旧前端：微信内置浏览器里如果没有任何可用渠道，给出可执行的指引
+    ...(channels.length === 0 && env === "wechat_inapp" ? { blocked: "wechat_inapp" } : {}),
+  })
 }

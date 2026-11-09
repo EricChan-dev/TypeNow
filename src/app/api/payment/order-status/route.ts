@@ -4,9 +4,57 @@ import { paymentOrders } from "@/lib/db/schema"
 import { getSession } from "@/lib/auth/session"
 import { eq, and } from "drizzle-orm"
 import { queryOrder } from "@/lib/wechat-pay"
+import { queryAlipayTrade } from "@/lib/alipay"
 import { activatePaidOrderSafely, awardInvitePurchaseSafely } from "@/lib/payment-activation"
 import { affectedRows } from "@/lib/db/affected-rows"
 import { expireStaleOrders } from "@/lib/expiry-sweep"
+
+/**
+ * 微信查单：`TRADE_SUCCESS` 才算付成功，返回 transaction_id。
+ *
+ * 查不到/未支付都返回 null —— 调用方据此保持 pending，等下一轮或回调。
+ */
+async function probeWechat(outTradeNo: string): Promise<{ transactionId: string | null } | null> {
+  const wxOrder = await queryOrder(outTradeNo)
+  return wxOrder.trade_state === "SUCCESS" ? { transactionId: wxOrder.transaction_id ?? null } : null
+}
+
+/**
+ * 支付宝查单（主动拉，对应 notify 的「等对方推」）。
+ *
+ * 为什么必须有这条：支付宝这条链路过去只靠异步通知落账，
+ * 通知一旦丢（notify_url 写错、服务器 5xx、用户付完立刻关页面），
+ * 订单就永远停在 pending —— 钱已经收了，会员却开不出来，
+ * 而前端轮询只会一直显示「待支付」。
+ *
+ * 判定口径与 `payment/alipay/notify` 保持一致：
+ *   · code=10000 且 trade_status ∈ {TRADE_SUCCESS, TRADE_FINISHED}；
+ *   · amount 允许 1 分误差（支付宝回的是「元」字符串）。
+ */
+async function probeAlipay(
+  outTradeNo: string,
+  expectedFen: number,
+): Promise<{ transactionId: string | null } | null> {
+  const res = await queryAlipayTrade(outTradeNo)
+  if (res.code !== "10000") return null
+
+  const node = (res.raw.alipay_trade_query_response ?? {}) as Record<string, unknown>
+  const tradeStatus = String(node.trade_status ?? "")
+  if (tradeStatus !== "TRADE_SUCCESS" && tradeStatus !== "TRADE_FINISHED") return null
+
+  const total = Number(node.total_amount)
+  if (Number.isFinite(total)) {
+    const alipayFen = Math.round(total * 100)
+    if (Math.abs(alipayFen - expectedFen) > 1) {
+      console.error(
+        `[payment/order-status] 支付宝查单金额不符: ${outTradeNo} local=${expectedFen} alipay=${alipayFen}`,
+      )
+      return null
+    }
+  }
+
+  return { transactionId: node.trade_no ? String(node.trade_no) : null }
+}
 
 export async function GET(request: Request) {
   try {
@@ -27,7 +75,14 @@ export async function GET(request: Request) {
     })
 
     const [order] = await db
-      .select({ id: paymentOrders.id, status: paymentOrders.status, plan: paymentOrders.plan, amount: paymentOrders.amount })
+      .select({
+        id: paymentOrders.id,
+        status: paymentOrders.status,
+        plan: paymentOrders.plan,
+        amount: paymentOrders.amount,
+        // 查单必须按下单渠道走：支付宝单拿去微信查，永远只会返回 NOTPAY
+        provider: paymentOrders.provider,
+      })
       .from(paymentOrders)
       .where(and(eq(paymentOrders.outTradeNo, outTradeNo), eq(paymentOrders.userId, session.userId)))
       .limit(1)
@@ -36,14 +91,17 @@ export async function GET(request: Request) {
 
     if (order.status === "pending") {
       try {
-        const wxOrder = await queryOrder(outTradeNo)
-        if (wxOrder.trade_state === "SUCCESS") {
-          // 原子占用订单：与 /api/payment/notify 使用同一套条件更新。
-          // 此前这里是无条件 UPDATE，如果用户在支付页轮询的同时微信回调到达，
+        const paid =
+          order.provider === "alipay"
+            ? await probeAlipay(outTradeNo, order.amount)
+            : await probeWechat(outTradeNo)
+        if (paid) {
+          // 原子占用订单：与 /api/payment/notify、alipay/notify 使用同一套条件更新。
+          // 此前这里是无条件 UPDATE，如果用户在支付页轮询的同时回调到达，
           // 两条路径都会各自调用 activateSubscription，会员时长被开两次。
           const updateResult = await db
             .update(paymentOrders)
-            .set({ status: "paid", transactionId: wxOrder.transaction_id, paidAt: new Date() })
+            .set({ status: "paid", transactionId: paid.transactionId, paidAt: new Date() })
             .where(and(eq(paymentOrders.id, order.id), eq(paymentOrders.status, "pending")))
 
           if (affectedRows(updateResult) > 0) {

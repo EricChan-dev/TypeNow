@@ -9,6 +9,7 @@ import {
   createNativeOrder,
   generateOutTradeNo,
   getPlanDescription,
+  isWechatPayAvailable,
   wechatPayAppId,
 } from "@/lib/wechat-pay"
 import {
@@ -22,10 +23,12 @@ import {
 import { UPGRADE_CREDIT_ENABLED, quotePurchase } from "@/lib/membership-upgrade"
 import {
   AlipayNotConfiguredError,
+  createAlipayQrCode,
   createPagePayUrl,
   createWapPayUrl,
-  isAlipayConfigured,
 } from "@/lib/alipay"
+import { isAlipayAvailable, isAlipayMockEnabled, mockOutTradeNo } from "@/lib/alipay-mock"
+import { detectClientEnv, resolvePayMode } from "@/lib/payment-channel"
 import { getUpgradeBasis } from "@/lib/subscription"
 import { expireStaleOrders } from "@/lib/expiry-sweep"
 
@@ -54,8 +57,8 @@ export async function POST(request: Request) {
       channel?: "wechat" | "alipay"
     }
     const userAgent = request.headers.get("user-agent") ?? ""
-    const isWechatBrowser = /MicroMessenger/i.test(userAgent)
-    const isMobileBrowser = /Android|iPhone|iPad|iPod|Mobile/i.test(userAgent)
+    // 终端形态决定「怎么收钱」，规则集中在 lib/payment-channel（含单测）
+    const clientEnv = detectClientEnv(userAgent)
     const clientIp = (request.headers.get("x-forwarded-for") ?? request.headers.get("x-real-ip") ?? "").split(",")[0].trim()
 
     // 档位白名单来自 lib/pricing 的 PLANS，不再手写枚举 ——
@@ -183,33 +186,43 @@ export async function POST(request: Request) {
       ? `${getPlanDescription(plan)}（${descriptionSuffix.join(" · ")}）`
       : getPlanDescription(plan)
 
-    // 微信内优先 JSAPI，但只能使用与支付 appid 明确一致的 openid；
-    // 历史账号可能来自开放平台扫码，不能冒险把它拿去支付。
-    // （payer 已在上面「重复购买守卫」处读取，这里只做渠道判断。）
-    const canUseJsapi = isWechatBrowser && !!payer?.wechatOpenid && payer.wechatOpenidAppId === wechatPayAppId()
-
     /**
      * 渠道可用性（服务端说了算，前端的选择器只是按它渲染）：
      *
      *   · 微信内（MicroMessenger）：只能微信支付 —— 支付宝在微信 webview 里
      *     是被屏蔽的，放出来等于给用户一个打不开的按钮。
-     *   · 手机浏览器（非微信）：支付宝 wap 优先。微信 H5 支付个体工商户开不出来，
-     *     给二维码又没法扫自己屏幕，所以这里**不再**回落 Native。
-     *   · 桌面浏览器：两边都给（微信 Native 扫码 / 支付宝电脑网站支付）。
+     *   · 支付宝内（AlipayClient）：只能支付宝，走手机网站支付在 App 内唤起。
+     *   · 桌面浏览器：两边都给，都是**二维码**（微信 Native / 支付宝当面付预下单）。
+     *   · 手机浏览器（非微信/支付宝）：两边都给，按选择整页跳转过去。
      *
-     * 支付宝未配置时不要把它列进去，否则用户点了会拿到 503。
+     * 这些规则在 `lib/payment-channel` 里，与 channels 路由共用同一份判断。
      */
-    const alipayReady = isAlipayConfigured()
-    let resolvedChannel: "wechat" | "alipay" = channel === "alipay" ? "alipay" : "wechat"
-    if (isWechatBrowser && resolvedChannel === "alipay") {
+    const alipayReady = isAlipayAvailable()
+    // 本地 mock：只回一个「像支付宝订单」的响应，方便预览收银台（见 lib/alipay-mock）
+    const alipayMock = isAlipayMockEnabled()
+    const wechatReady = isWechatPayAvailable()
+    const wechatH5Enabled = process.env.WECHAT_PAY_H5_ENABLED === "true"
+
+    // 默认渠道：内置浏览器里只有一种可能；其余按前端选择，缺省微信（旧客户端不受影响）
+    const resolvedChannel: "wechat" | "alipay" =
+      clientEnv === "alipay_inapp"
+        ? "alipay"
+        : clientEnv === "wechat_inapp"
+          ? "wechat"
+          : channel === "alipay"
+            ? "alipay"
+            : "wechat"
+
+    const payMode = resolvePayMode(clientEnv, resolvedChannel, { wechatH5Enabled })
+    if (!payMode) {
       return NextResponse.json(
-        { error: "微信内无法使用支付宝，请改用微信支付或到浏览器打开", code: "CHANNEL_NOT_AVAILABLE" },
-        { status: 400 },
-      )
-    }
-    if (alipayReady && resolvedChannel === "wechat") {
-      return NextResponse.json(
-        { error: "当前仅支持支付宝支付，请在浏览器中打开后重试", code: "CHANNEL_NOT_AVAILABLE" },
+        {
+          error:
+            resolvedChannel === "alipay"
+              ? "微信内无法使用支付宝，请改用微信支付或到浏览器打开"
+              : "支付宝内无法使用微信支付，请改用支付宝",
+          code: "CHANNEL_NOT_AVAILABLE",
+        },
         { status: 400 },
       )
     }
@@ -219,10 +232,71 @@ export async function POST(request: Request) {
         { status: 503 },
       )
     }
+    if (resolvedChannel === "wechat" && !wechatReady) {
+      return NextResponse.json(
+        { error: "微信支付暂未开通，请使用支付宝支付", code: "WECHAT_UNCONFIGURED" },
+        { status: 503 },
+      )
+    }
+
+    // 微信内优先 JSAPI，但只能使用与支付 appid 明确一致的 openid；
+    // 历史账号可能来自开放平台扫码，不能冒险把它拿去支付。
+    // （payer 已在上面「重复购买守卫」处读取，这里只做渠道判断。）
+    const canUseJsapi =
+      payMode === "jsapi" && !!payer?.wechatOpenid && payer.wechatOpenidAppId === wechatPayAppId()
+
     if (resolvedChannel === "alipay") {
-      const payUrl = isMobileBrowser
-        ? createWapPayUrl({ outTradeNo, amountFen: amount, subject: description })
-        : createPagePayUrl({ outTradeNo, amountFen: amount, subject: description })
+      // 三种收法（见 lib/payment-channel 的 PayMode）：
+      //   · alipay_qr   PC：当面付预下单拿 qr_code，前端自己画二维码（用户口径：PC 一律扫码）
+      //   · alipay_wap  手机浏览器 / 支付宝 App 内：整页跳到支付宝收银台
+      //   · alipay_page PC 当面付没签约时的回落：整页跳到支付宝网页收银台
+      // 二维码优先，但**绝不因为拿不到二维码就不让人付钱**。
+      let alipayChannel: "alipay_qr" | "alipay_wap" | "alipay_page" =
+        payMode === "alipay_wap" ? "alipay_wap" : "alipay_qr"
+      let qrCode: string | null = null
+      let payUrl: string | null = null
+
+      if (alipayMock) {
+        /*
+          本地预览分支：**不写库、不调网关**。
+
+          本地 DATABASE_URL 指的是生产库，如果这里也 insert 一笔 pending 单、
+          再让前端「模拟支付成功」去翻 paid，等于用假支付白拿一份会员。
+          所以 mock 只造响应，订单号带 MOCK 前缀，方便一眼认出是预览单。
+
+          二维码给一个真实的支付串占位（`https://qr.alipay.com/mock-...`），
+          这样本地也能看到 PC 端二维码长什么样，而不是一块空白。
+        */
+        return NextResponse.json({
+          provider: "alipay",
+          mock: true,
+          pay_url: null,
+          qr_code: alipayChannel === "alipay_qr" ? `https://qr.alipay.com/mock-${outTradeNo}` : null,
+          out_trade_no: mockOutTradeNo(outTradeNo),
+          amount,
+          plan,
+          code_url: null,
+          h5_url: null,
+          jsapi_payment: null,
+          credit_amount: quote.creditFen,
+          original_amount: quote.originalFen,
+          is_first_purchase: isFirstPurchase,
+          payment_channel: alipayChannel,
+        })
+      }
+
+      if (alipayChannel === "alipay_qr") {
+        qrCode = await createAlipayQrCode({ outTradeNo, amountFen: amount, subject: description })
+        if (qrCode) {
+          alipayChannel = "alipay_qr"
+        } else {
+          // 当面付未签约 / 预下单失败：回落到网页收银台，至少还能付
+          payUrl = createPagePayUrl({ outTradeNo, amountFen: amount, subject: description })
+          alipayChannel = "alipay_page"
+        }
+      } else {
+        payUrl = createWapPayUrl({ outTradeNo, amountFen: amount, subject: description })
+      }
 
       await db.insert(paymentOrders).values({
         userId: session.userId,
@@ -230,7 +304,10 @@ export async function POST(request: Request) {
         amount,
         outTradeNo,
         provider: "alipay",
-        paymentChannel: isMobileBrowser ? "alipay_wap" : "alipay_page",
+        paymentChannel: alipayChannel,
+        // 二维码串存进 code_url：与微信 Native 同一个语义（一串可扫的支付码），
+        // 订单详情/客服排查时能直接看到用户扫的是什么。
+        codeUrl: qrCode,
         payUrl,
         status: "pending",
         expiresAt: sql`DATE_ADD(NOW(), INTERVAL 2 HOUR)`,
@@ -239,6 +316,7 @@ export async function POST(request: Request) {
       return NextResponse.json({
         provider: "alipay",
         pay_url: payUrl,
+        qr_code: qrCode,
         out_trade_no: outTradeNo,
         amount,
         plan,
@@ -248,7 +326,7 @@ export async function POST(request: Request) {
         credit_amount: quote.creditFen,
         original_amount: quote.originalFen,
         is_first_purchase: isFirstPurchase,
-        payment_channel: isMobileBrowser ? "alipay_wap" : "alipay_page",
+        payment_channel: alipayChannel,
       })
     }
 
@@ -279,7 +357,10 @@ export async function POST(request: Request) {
     // 这段必须是独立的 if/else 链，不能写成 else-if：JSAPI 成功时若再落进
     // Native 分支，同一个 out_trade_no 会被下两次单，微信侧直接报错。
     if (paymentChannel !== "jsapi") {
-      if (!isWechatBrowser && isMobileBrowser && process.env.WECHAT_PAY_H5_ENABLED === "true" && clientIp) {
+      // 手机浏览器的微信 H5 支付要商户号单独开通（个体工商户常开不出来），
+      // 所以 `WECHAT_PAY_H5_ENABLED` 没开就**回落 Native 二维码**（长按识别），
+      // 而不是直接报错 —— 见 lib/payment-channel 的 resolvePayMode。
+      if (payMode === "h5" && clientIp) {
         const result = await createH5Order({ plan, outTradeNo, description, amount, clientIp })
         paymentChannel = "h5"
         h5_url = result.h5_url
@@ -314,6 +395,8 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       code_url,
+      // 形状统一：前端按「有 qr_code 或 code_url 就画二维码」处理，不必分辨渠道
+      qr_code: null,
       out_trade_no: outTradeNo,
       amount,
       plan,

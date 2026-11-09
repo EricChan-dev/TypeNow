@@ -34,6 +34,11 @@ export interface AlipayConfig {
   returnUrl: string
   /** 可选的收款方 PID 校验：notify 里 seller_id 不一致时拒绝。 */
   sellerId?: string
+  /**
+   * 控制台「接口内容加密方式 = AES」下发的 base64 密钥（16 字节）。
+   * 只在响应的 `*_response` 节点是密文字符串时才用到，普通支付接口不会加密。
+   */
+  encryptKey?: string
 }
 
 const DEFAULT_GATEWAY = "https://openapi.alipay.com/gateway.do"
@@ -63,6 +68,7 @@ export function getAlipayConfig(): AlipayConfig | null {
     notifyUrl: process.env.ALIPAY_NOTIFY_URL?.trim() || `${site}/api/payment/alipay/notify`,
     returnUrl: process.env.ALIPAY_RETURN_URL?.trim() || `${site}/home/membership`,
     sellerId: process.env.ALIPAY_SELLER_ID?.trim() || undefined,
+    encryptKey: process.env.ALIPAY_ENCRYPT_KEY?.trim() || undefined,
   }
 }
 
@@ -177,6 +183,41 @@ export function createPagePayUrl(input: PrecreateInput): string {
 }
 
 /**
+ * PC 扫码：当面付预下单（`alipay.trade.precreate`）拿二维码串由我们自己渲染。
+ *
+ * 与 wap/page 的区别是**不跳转**：返回的 `qr_code` 是支付宝客户端能识别的
+ * 二维码内容，前端用 qrcode 画出来，用户在手机上扫码即付 —— PC 端要的就是这个。
+ *
+ * 注意：`precreate` 需要签约**当面付**。没签约时这里返回 null（不是抛错），
+ * 调用方回落到 `createPagePayUrl` 整页跳转，至少还能收钱 —— 少一个二维码
+ * 比少一单生意好。
+ */
+export async function createAlipayQrCode(input: PrecreateInput): Promise<string | null> {
+  const biz = {
+    out_trade_no: input.outTradeNo,
+    total_amount: fenToYuan(input.amountFen),
+    subject: input.subject,
+    body: input.body ?? input.subject,
+    timeout_express: `${input.timeoutMinutes ?? 120}m`,
+  }
+  try {
+    const res = await callAlipayApi("alipay.trade.precreate", biz)
+    if (res.code !== "10000") {
+      console.warn(
+        `[alipay] 当面付预下单失败（将回落网页收银台）: code=${res.code} msg=${res.msg} sub=${res.subCode ?? ""}/${res.subMsg ?? ""}`,
+      )
+      return null
+    }
+    const node = res.raw.alipay_trade_precreate_response as Record<string, unknown> | undefined
+    const qr = node?.qr_code
+    return typeof qr === "string" && qr.length > 0 ? qr : null
+  } catch (err) {
+    console.warn("[alipay] 当面付预下单异常（将回落网页收银台）:", err)
+    return null
+  }
+}
+
+/**
  * 普通公钥模式下的 notify / return 验签。
  *
  * 支付宝回调是 form-urlencoded，`sign` 与 `sign_type` 不在签名串里；
@@ -197,6 +238,76 @@ interface ApiResponse {
   subCode?: string
   subMsg?: string
   raw: Record<string, unknown>
+}
+
+/**
+ * 接口内容加密的解密：AES-128-CBC + 16 字节全零 IV + PKCS7，输入输出都是 base64。
+ *
+ * 控制台那个开关叫「接口内容加密方式」，和加签方式（RSA2）是两件事：它只让返回
+ * 敏感信息的接口把 `*_response` 换成**密文字符串**，不改变待签名串的拼法，
+ * 所以它**修不了** `isv.invalid-signature`（那是应用公钥没配对）。
+ *
+ * 普通支付接口（precreate / query / page.pay / wap.pay）的响应是明文，下面这段
+ * 是防御性的：哪天用了会加密的接口（如 user.info.share），不至于拿到密文就崩。
+ */
+export function decryptAlipayContent(ciphertextB64: string, keyB64: string): string {
+  const key = Buffer.from(keyB64, "base64")
+  if (key.length !== 16) {
+    throw new Error(`支付宝 AES 密钥必须是 16 字节，当前 ${key.length} 字节`)
+  }
+  const decipher = crypto.createDecipheriv("aes-128-cbc", key, Buffer.alloc(16))
+  const plain = Buffer.concat([
+    decipher.update(Buffer.from(ciphertextB64, "base64")),
+    decipher.final(),
+  ])
+  return plain.toString("utf8")
+}
+
+export interface AlipayPayloadResult {
+  node: Record<string, unknown>
+  nodeKey?: string
+  /** 密文响应还原不出来时的错误，调用方原样当接口错误返回 */
+  error?: { code: string; msg: string }
+}
+
+/**
+ * 把网关响应体还原成 `*_response` 节点。
+ *
+ * 明文响应直接返回；加密响应的节点是**密文字符串**，此时官方要求先对「带双引号的
+ * 密文原文」验签、再解密 —— 顺序不能反，未认证的密文不进解密器。
+ */
+export function decodeAlipayPayload(
+  payload: Record<string, unknown>,
+  opts: { alipayPublicKey: string; encryptKey?: string },
+): AlipayPayloadResult {
+  const nodeKey = Object.keys(payload).find((k) => k.endsWith("_response"))
+  if (!nodeKey) return { node: {} }
+
+  const rawNode = payload[nodeKey]
+  if (typeof rawNode !== "string") {
+    return { node: (rawNode ?? {}) as Record<string, unknown>, nodeKey }
+  }
+
+  const sign = typeof payload.sign === "string" ? payload.sign : ""
+  if (!sign || !rsa2Verify(JSON.stringify(rawNode), sign, opts.alipayPublicKey)) {
+    return { node: {}, error: { code: "RESPONSE_SIGN_INVALID", msg: "支付宝加密响应验签失败" } }
+  }
+  if (!opts.encryptKey) {
+    return {
+      node: {},
+      error: {
+        code: "ENCRYPT_KEY_MISSING",
+        msg: "支付宝返回了加密内容，但未配置 ALIPAY_ENCRYPT_KEY",
+      },
+    }
+  }
+  try {
+    const plain = decryptAlipayContent(rawNode, opts.encryptKey)
+    return { node: JSON.parse(plain) as Record<string, unknown>, nodeKey }
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err)
+    return { node: {}, error: { code: "DECRYPT_FAILED", msg: `支付宝加密响应解密失败：${msg}` } }
+  }
 }
 
 /**
@@ -238,8 +349,18 @@ export async function callAlipayApi(
   }
 
   // 响应体形如 { "alipay_trade_query_response": { code, msg, ... }, "sign": "..." }
-  const nodeKey = Object.keys(payload).find((k) => k.endsWith("_response"))
-  const node = (nodeKey ? payload[nodeKey] : {}) as Record<string, unknown>
+  const decoded = decodeAlipayPayload(payload, {
+    alipayPublicKey: config.alipayPublicKey,
+    encryptKey: config.encryptKey,
+  })
+  if (decoded.error) {
+    return { code: decoded.error.code, msg: decoded.error.msg, raw: payload }
+  }
+  // 加密响应解出来后写回原始 payload，调用方读 raw[xxx_response] 时才拿得到字段
+  if (decoded.nodeKey && typeof payload[decoded.nodeKey] === "string") {
+    payload[decoded.nodeKey] = decoded.node
+  }
+  const node = decoded.node
   return {
     code: String(node.code ?? "UNKNOWN"),
     msg: String(node.msg ?? ""),

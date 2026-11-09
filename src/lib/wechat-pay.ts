@@ -31,6 +31,18 @@ export function isWeChatPayConfigured(): boolean {
   return Boolean(cfg.mchId && cfg.apiV3Key && cfg.serialNo && cfg.privateKey)
 }
 
+/**
+ * 渠道「可用」口径：与 `createNativeOrder` 的开发降级保持一致。
+ *
+ * 本地 `.env.local` 里 WECHAT_PAY_* 通常是空的，但 `createNativeOrder` 在
+ * development 下会回一个假 `code_url`（见那边的注释）。如果这里只认「配齐了」，
+ * 收银台在本地就永远只有支付宝一个渠道 —— PC 端「两个二维码」的界面没法自测。
+ * 生产环境未配置则照旧不可用，绝不伪造。
+ */
+export function isWechatPayAvailable(): boolean {
+  return isWeChatPayConfigured() || isDevMode()
+}
+
 export function wechatPayAppId(): string {
   return getConfig().appId
 }
