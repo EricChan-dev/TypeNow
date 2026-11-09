@@ -1,0 +1,819 @@
+/**
+ * 会员中心 · 三套版式（白卡 + 蓝紫渐变，产品现有的视觉语言）
+ *
+ * M1 定价台   —— 三卡并排，价格与 CTA 逐行对齐
+ * M2 分层行式 —— 每档一整行：身份 | 价格 | 权益
+ * M3 极简单列 —— 760px 窄栏 + 编号分区，去掉卡片只留细线
+ *
+ * 文案沿用改版话术（标题「先把英语练到能用」），视觉回到现网那一套。
+ */
+
+.mc {
+  --blue: #2563eb;
+  --blue-2: #3b82f6;
+  --violet: #4f46e5;
+  --ink: #0f172a;
+  --ink-2: #334155;
+  --muted: #64748b;
+  --faint: #94a3b8;
+  --line: #e6ecf7;
+  --line-2: #dbe4f3;
+  --bg: #f4f6fd;
+  --gold: #b45309;
+  --gold-2: #92400e;
+  --gold-line: #f2cd8b;
+  --radius: 18px;
+
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 15px;
+  line-height: 1.65;
+}
+
+.mc *,
+.mc *::before,
+.mc *::after {
+  box-sizing: border-box;
+}
+
+.mc-inner {
+  max-width: 1140px;
+  margin: 0 auto;
+  padding: 34px 30px 44px;
+}
+
+/* ── 卡片 ───────────────────────────────────────────────── */
+
+.mc-card {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: 0 14px 30px -24px rgba(15, 23, 42, 0.5);
+}
+
+/* ── 头部 ───────────────────────────────────────────────── */
+
+.mc-hero {
+  text-align: center;
+  padding: 8px 0 26px;
+}
+
+.mc-title {
+  margin: 0;
+  font-size: clamp(28px, 3.4cqw, 42px);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.18;
+  color: var(--ink);
+  text-wrap: balance;
+}
+
+.mc-title em {
+  font-style: normal;
+  background: linear-gradient(120deg, #2d63e7, #5047e1);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.mc-lead {
+  max-width: 44em;
+  margin: 14px auto 0;
+  font-size: 14px;
+  line-height: 1.85;
+  color: var(--muted);
+}
+
+.mc-pills {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+.mc-pills span {
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: #fff;
+  border: 1px solid var(--line);
+  font-size: 12.5px;
+  color: var(--muted);
+  box-shadow: 0 6px 14px -12px rgba(15, 23, 42, 0.5);
+}
+
+.mc-status {
+  margin-top: 14px;
+  font-size: 12.5px;
+  color: var(--faint);
+}
+
+.mc-status b {
+  color: var(--ink-2);
+  font-weight: 700;
+}
+
+/* ── 档位卡块 ───────────────────────────────────────────── */
+
+.mc-plan {
+  display: flex;
+  flex-direction: column;
+  padding: 22px;
+}
+
+.mc-plan--free {
+  background: linear-gradient(180deg, #fbfcff, #f4f7ff);
+}
+
+.mc-plan--pro {
+  border-color: #cfdcff;
+  box-shadow: 0 22px 44px -30px rgba(37, 99, 235, 0.65);
+}
+
+.mc-plan--partner {
+  background: linear-gradient(170deg, #fffaf1, #fff);
+  border: 2px solid var(--gold-line);
+}
+
+.mc-plan-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.mc-plan-head h3 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.mc-badge {
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  background: #eef2ff;
+  color: #4338ca;
+}
+
+.mc-badge--pro {
+  background: #fff1e6;
+  color: #c2410c;
+}
+
+.mc-badge--mute {
+  background: #f1f5f9;
+  color: var(--muted);
+}
+
+.mc-badge--gold {
+  background: #fdf2d8;
+  color: var(--gold-2);
+}
+
+.mc-plan-sub {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+/* 价格 */
+.mc-price {
+  display: flex;
+  align-items: baseline;
+  gap: 2px;
+  margin: 16px 0 0;
+  color: var(--ink);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+
+.mc-price i {
+  font-style: normal;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--ink-2);
+  align-self: flex-start;
+  margin-top: 6px;
+}
+
+.mc-price b {
+  font-size: clamp(34px, 3.4cqw, 46px);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.mc-price em {
+  font-style: normal;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+  letter-spacing: 0;
+  margin-left: 5px;
+}
+
+.mc-price--sm b {
+  font-size: 30px;
+}
+
+.mc-price--sm i {
+  font-size: 15px;
+  margin-top: 4px;
+}
+
+.mc-strike {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--faint);
+  text-decoration: line-through;
+}
+
+.mc-save {
+  display: inline-block;
+  margin-top: 8px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #fff7ed;
+  color: #c2410c;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.mc-note {
+  margin: 10px 0 0;
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--muted);
+}
+
+/* 切换条 */
+.mc-tabs {
+  display: inline-flex;
+  gap: 2px;
+  margin-top: 16px;
+  padding: 3px;
+  border-radius: 10px;
+  background: #f1f5f9;
+}
+
+.mc-tabs span {
+  padding: 5px 12px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.mc-tabs span.is-on {
+  background: var(--blue);
+  color: #fff;
+  font-weight: 700;
+}
+
+/* 按钮 */
+.mc-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  margin-top: 16px;
+  padding: 13px 18px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: var(--blue);
+  color: #fff;
+  font-size: 14.5px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 2px 0 rgba(15, 23, 42, 0.18);
+  transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.12s ease;
+}
+
+.mc-btn:hover {
+  filter: brightness(1.04);
+}
+
+.mc-btn:active {
+  transform: translateY(2px);
+  box-shadow: none;
+}
+
+.mc-btn--gold {
+  background: linear-gradient(135deg, #f59e0b, #d97706);
+}
+
+.mc-btn--ghost {
+  background: #f8fafc;
+  border-color: var(--line-2);
+  color: var(--muted);
+  box-shadow: none;
+  cursor: default;
+}
+
+/* 权益清单 */
+.mc-feat {
+  margin: 18px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mc-feat li {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 6px 0;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--ink-2);
+}
+
+.mc-feat i {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  font-style: normal;
+  font-size: 11px;
+  color: var(--blue);
+}
+
+.mc-feat li.is-off {
+  color: var(--faint);
+}
+
+.mc-feat li.is-off i {
+  color: var(--line-2);
+}
+
+.mc-feat li.is-hot {
+  font-weight: 600;
+}
+
+/* 推广权益小卡 */
+.mc-extra {
+  margin-top: auto;
+  padding-top: 16px;
+}
+
+.mc-extra-in {
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px dashed var(--gold-line);
+  background: #fffdf7;
+}
+
+.mc-extra b {
+  display: block;
+  font-size: 12px;
+  color: var(--gold-2);
+  margin-bottom: 5px;
+}
+
+.mc-extra p {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.8;
+  color: var(--muted);
+}
+
+.mc-extra a {
+  color: var(--blue);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* ── 区块 ───────────────────────────────────────────────── */
+
+.mc-sec {
+  margin-top: 34px;
+}
+
+.mc-sec-head h3 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.mc-sec-head p {
+  margin: 8px 0 0;
+  max-width: 62em;
+  font-size: 12.5px;
+  line-height: 1.85;
+  color: var(--muted);
+}
+
+/* 对比表 */
+.mc-table-wrap {
+  margin-top: 16px;
+  padding: 6px 18px;
+  border-radius: var(--radius);
+  background: #fff;
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+
+.mc-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.mc-table thead th {
+  padding: 12px 12px;
+  text-align: left;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--faint);
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+.mc-table tbody th,
+.mc-table tbody td {
+  padding: 11px 12px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid #f1f5fb;
+  font-weight: 400;
+  color: var(--ink-2);
+}
+
+.mc-table tbody th {
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.mc-table tbody tr:last-child th,
+.mc-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.mc-table td.is-hot {
+  color: #c2410c;
+  font-weight: 700;
+}
+
+/* 承诺 */
+.mc-promises {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 16px;
+}
+
+.mc-promise {
+  padding: 18px 20px;
+  border-radius: 16px;
+  background: #fff;
+  border: 1px solid var(--line);
+}
+
+.mc-promise span {
+  font-size: 18px;
+}
+
+.mc-promise b {
+  display: block;
+  margin: 6px 0 6px;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.mc-promise p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.8;
+  color: var(--muted);
+}
+
+/* 订阅记录 */
+.mc-history {
+  margin-top: 16px;
+  padding: 6px 18px;
+  border-radius: var(--radius);
+  background: #fff;
+  border: 1px solid var(--line);
+}
+
+.mc-history-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid #f1f5fb;
+  font-size: 13px;
+}
+
+.mc-history-row:last-child {
+  border-bottom: 0;
+}
+
+.mc-history-row b {
+  font-weight: 700;
+}
+
+.mc-history-row span {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.mc-history-row em {
+  margin-left: auto;
+  font-style: normal;
+  font-size: 12px;
+  padding: 2px 9px;
+  border-radius: 999px;
+}
+
+.mc-history-row em.is-on {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.mc-history-row em.is-off {
+  background: #f1f5f9;
+  color: var(--faint);
+}
+
+/* 结语 */
+.mc-gratitude {
+  margin: 30px 0 0;
+  padding: 14px 18px;
+  border-radius: 14px;
+  background: #eef2ff;
+  font-size: 12.5px;
+  line-height: 1.8;
+  color: #4c5a86;
+  text-align: center;
+}
+
+/* ══ M1 · 定价台 ════════════════════════════════════════════ */
+
+.m1-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  align-items: stretch;
+}
+
+/* ══ M2 · 分层行式 ══════════════════════════════════════════ */
+
+.m2-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.m2-row {
+  display: grid;
+  grid-template-columns: minmax(160px, 0.9fr) minmax(190px, 1fr) minmax(0, 1.5fr);
+  gap: 24px;
+  padding: 22px;
+}
+
+.m2-row--pro {
+  border-color: #cfdcff;
+}
+
+.m2-row--partner {
+  background: linear-gradient(170deg, #fffaf1, #fff);
+  border: 2px solid var(--gold-line);
+}
+
+.m2-row h3 {
+  margin: 0 0 6px;
+  font-size: 19px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.m2-row-id p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--muted);
+}
+
+.m2-row-feats .mc-feat {
+  margin-top: 0;
+}
+
+/* ══ M3 · 极简单列 ══════════════════════════════════════════ */
+
+.m3 .mc-inner {
+  max-width: 760px;
+}
+
+.m3-head {
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--line-2);
+}
+
+.m3-head .mc-title {
+  font-size: clamp(22px, 2.4cqw, 30px);
+}
+
+.m3-head .mc-lead {
+  font-size: 14px;
+  color: var(--ink-2);
+  max-width: none;
+}
+
+.m3-sec {
+  margin-top: 26px;
+}
+
+.m3-sec > h3 {
+  margin: 0 0 4px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: var(--faint);
+}
+
+.m3-sec > h3 + p {
+  margin: 0 0 12px;
+  font-size: 12.5px;
+  line-height: 1.85;
+  color: var(--muted);
+}
+
+.m3-tier {
+  padding: 18px 0;
+  border-top: 1px solid var(--line);
+}
+
+.m3-tier:last-child {
+  border-bottom: 1px solid var(--line);
+}
+
+.m3-tier-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.m3-tier-top h4 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.m3-price-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+
+.m3-price-row .mc-btn {
+  width: auto;
+  margin-top: 0;
+  padding: 10px 20px;
+}
+
+.m3-tier .mc-feat {
+  margin-top: 10px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 24px;
+}
+
+.m3-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.m3-table th,
+.m3-table td {
+  padding: 9px 6px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--line);
+  font-weight: 400;
+  color: var(--ink-2);
+}
+
+.m3-table thead th {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--faint);
+  font-weight: 700;
+}
+
+.m3-table tbody th {
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.m3-table td.is-hot {
+  color: #c2410c;
+  font-weight: 700;
+}
+
+.m3-history-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 12.5px;
+}
+
+.m3-history-row span {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.m3-history-row em {
+  margin-left: auto;
+  font-style: normal;
+  color: var(--faint);
+  font-size: 11.5px;
+}
+
+.m3-history-row em.is-on {
+  color: #15803d;
+  font-weight: 700;
+}
+
+/* ── 断点 ───────────────────────────────────────────────── */
+
+@container page (max-width: 1024px) {
+  .mc-inner {
+    padding: 28px 22px 36px;
+  }
+
+  .m2-row {
+    grid-template-columns: minmax(140px, 0.8fr) minmax(170px, 1fr) minmax(0, 1.4fr);
+    gap: 18px;
+  }
+}
+
+@container page (max-width: 860px) {
+  .m1-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .m2-row {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+
+  .m2-row-price {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+
+  .m2-row-price .mc-btn {
+    width: auto;
+    margin-top: 0;
+  }
+
+  .mc-promises {
+    grid-template-columns: 1fr;
+  }
+
+  .m3-tier .mc-feat {
+    grid-template-columns: 1fr;
+  }
+}
+
+@container page (max-width: 560px) {
+  .mc-inner {
+    padding: 22px 16px 30px;
+  }
+
+  .m2-row-price {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .m2-row-price .mc-btn,
+  .m3-price-row .mc-btn {
+    width: 100%;
+  }
+
+  .mc-table-wrap,
+  .mc-history {
+    padding: 4px 12px;
+  }
+
+  /* 大标题在 390 下会被挤出一个孤字，收小一档并让它自己均分两行 */
+  .mc-title {
+    font-size: 23px;
+  }
+}

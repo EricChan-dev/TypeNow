@@ -1,0 +1,1038 @@
+/* 首页改版提案 · 五个版式
+ *
+ * 每个版本只负责「栅格 + 卡片语言 + 交互反馈」，共用零件的外观在 lab.css。
+ * 断点一律用 container query（容器 `.dl-app`），这样预览框缩到 390px 时
+ * 就是手机版式，不需要在真机上看。
+ */
+
+.dlv {
+  display: flex;
+  flex-direction: column;
+}
+
+/* ─── Chrome：预览页面本身的外壳（切换条 / 设备框） ───────────────────────── */
+
+.lab-root {
+  min-height: 100vh;
+  background: #eef1f8;
+  color: #0f172a;
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+  display: flex;
+  flex-direction: column;
+}
+
+.lab-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 20px 24px 12px;
+}
+
+.lab-head h1 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.lab-head p {
+  margin: 5px 0 0;
+  font-size: 12.5px;
+  color: #64748b;
+  max-width: 720px;
+  line-height: 1.6;
+}
+
+.lab-head-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.lab-seg {
+  display: inline-flex;
+  padding: 3px;
+  gap: 2px;
+  border-radius: 11px;
+  background: #fff;
+  border: 1px solid #e2e8f0;
+}
+
+.lab-seg button {
+  height: 28px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  font-size: 12px;
+  font-weight: 650;
+  color: #64748b;
+  cursor: pointer;
+}
+
+.lab-seg button.is-on {
+  background: #2563eb;
+  color: #fff;
+}
+
+.lab-tabs {
+  display: flex;
+  gap: 10px;
+  padding: 0 24px 16px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.lab-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.lab-tab {
+  flex: 1 0 auto;
+  min-width: 208px;
+  max-width: 280px;
+  text-align: left;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid #e2e8f0;
+  background: #fff;
+  cursor: pointer;
+  transition: border-color 0.16s, box-shadow 0.16s, transform 0.16s;
+}
+
+.lab-tab:hover {
+  border-color: #bfd4fb;
+  transform: translateY(-1px);
+}
+
+.lab-tab.is-on {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
+.lab-tab b {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13.5px;
+  color: #0f172a;
+}
+
+.lab-tab b em {
+  font-style: normal;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #2563eb;
+  background: #eef4ff;
+  border-radius: 999px;
+  padding: 1px 6px;
+}
+
+.lab-tab span {
+  display: block;
+  margin-top: 4px;
+  font-size: 11.5px;
+  color: #64748b;
+  line-height: 1.5;
+}
+
+.lab-stage {
+  flex: 1;
+  padding: 0 24px 32px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.lab-frame {
+  width: 100%;
+  max-width: 1180px;
+  border-radius: 20px;
+  overflow: hidden;
+  border: 1px solid #d8dfec;
+  box-shadow: 0 24px 60px -40px rgba(15, 23, 42, 0.5);
+  background: #fff;
+  transition: max-width 0.24s ease;
+}
+
+.lab-frame.is-phone {
+  max-width: 392px;
+}
+
+.lab-frame.is-pad {
+  max-width: 834px;
+}
+
+.lab-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 12px;
+  background: #f8fafc;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.lab-bar i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #e2e8f0;
+}
+
+.lab-bar i:nth-child(1) { background: #fca5a5; }
+.lab-bar i:nth-child(2) { background: #fcd34d; }
+.lab-bar i:nth-child(3) { background: #86efac; }
+
+.lab-bar span {
+  margin-left: 8px;
+  font-size: 11px;
+  color: #94a3b8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ─── V1 · 焦点版 ──────────────────────────────────────────────────────────── */
+
+.dlv1-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 14px;
+  align-items: start;
+}
+
+.dlv1-main,
+.dlv1-side {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.dlv1-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  gap: 14px;
+}
+
+.dlv1 .dl-continue {
+  min-height: 190px;
+}
+
+@container home (max-width: 1000px) {
+  .dlv1-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .dlv1-side {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container home (max-width: 620px) {
+  .dlv1-split,
+  .dlv1-side {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* 手机上不复用桌面的「主栏 / 边栏」分组：两栏 display:contents 拆平，
+     再用 order 排成手机该有的顺序 —— 签到紧跟主卡（打开就要签），
+     数据退后，日历并进签到那张卡里。 */
+  .dlv1-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .dlv1-main,
+  .dlv1-side {
+    display: contents;
+  }
+
+  .dlv1-main > :nth-child(1) { order: 1; } /* 继续练习 */
+  .dlv1-side > :nth-child(1) { order: 2; } /* 今日签到 + 学习日历（合并） */
+  .dlv1-main > :nth-child(2) { order: 3; } /* 学习数据 + 千小时（合并） */
+  .dlv1-main > :nth-child(3) { order: 4; } /* 趋势 + 错题（合并） */
+  .dlv1-main > :nth-child(4) { order: 5; } /* 我的课程 */
+  .dlv1-side > :nth-child(2) { order: 6; } /* 词汇 */
+}
+
+/* ─── V2 · 时间轴版 ────────────────────────────────────────────────────────── */
+
+.dlv2-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 720px) 300px;
+  gap: 26px;
+  justify-content: center;
+  align-items: start;
+}
+
+.dlv2-flow {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  padding-left: 34px;
+}
+
+.dlv2-flow::before {
+  content: "";
+  position: absolute;
+  left: 13px;
+  top: 10px;
+  bottom: 10px;
+  width: 2px;
+  background: linear-gradient(180deg, #bfd4fb, #ddd6fe 55%, transparent);
+}
+
+.dlv2-step {
+  position: relative;
+  animation: dlv2-in 0.5s both;
+}
+
+.dlv2-step:nth-child(2) { animation-delay: 0.05s; }
+.dlv2-step:nth-child(3) { animation-delay: 0.1s; }
+.dlv2-step:nth-child(4) { animation-delay: 0.15s; }
+.dlv2-step:nth-child(5) { animation-delay: 0.2s; }
+.dlv2-step:nth-child(6) { animation-delay: 0.25s; }
+
+@keyframes dlv2-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+.dlv2-step-n {
+  position: absolute;
+  left: -34px;
+  top: -2px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: var(--dl-brand-deep);
+  background: #fff;
+  border: 1px solid #cfdcf6;
+  box-shadow: 0 2px 6px -2px rgba(37, 99, 235, 0.4);
+  z-index: 1;
+}
+
+html[data-site-theme="dark"] .dlv2-step-n {
+  background: #1f2937;
+  color: #bfdbfe;
+  border-color: #334155;
+}
+
+.dlv2-step-h {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0 0 9px;
+  font-size: 13.5px;
+  font-weight: 780;
+  color: var(--dl-ink);
+}
+
+.dlv2-step-h em {
+  font-style: normal;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--dl-ink-4);
+}
+
+.dlv2-gap {
+  height: 10px;
+}
+
+.dlv2 .dl-continue {
+  border-radius: 16px;
+}
+
+.dlv2-side {
+  position: sticky;
+  top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.dlv2-invite-p {
+  margin: 0 0 10px;
+  font-size: 12px;
+  color: var(--dl-ink-3);
+  line-height: 1.6;
+}
+
+.dlv2-invite-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  height: 36px;
+  justify-content: center;
+  border: 1px dashed #bfd4fb;
+  border-radius: 11px;
+  background: #f5f9ff;
+  color: var(--dl-brand-deep);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+html[data-site-theme="dark"] .dlv2-invite-btn {
+  background: rgba(37, 99, 235, 0.12);
+  border-color: rgba(59, 130, 246, 0.35);
+  color: #bfdbfe;
+}
+
+.dlv2-invite-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+@container home (max-width: 1000px) {
+  .dlv2-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+  }
+
+  .dlv2-side {
+    position: static;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container home (max-width: 620px) {
+  .dlv2-flow {
+    padding-left: 26px;
+    gap: 18px;
+  }
+
+  .dlv2-step-n {
+    left: -26px;
+    width: 22px;
+    height: 22px;
+    font-size: 9.5px;
+  }
+
+  .dlv2-flow::before {
+    left: 10px;
+  }
+
+  .dlv2-side {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container home (max-width: 480px) {
+  /* 手机上不再画时间轴（竖线 + 圈在外面的序号）：每一步自己就是一张卡，
+     序号挪到卡内左上角，卡里装这一步该装的几块内容 —— 步骤数不变，
+     但屏幕上的卡片数从「每块内容一张」变成「每步一张」。 */
+  .dlv2-flow {
+    padding-left: 0;
+    gap: 10px;
+  }
+
+  .dlv2-flow::before {
+    display: none;
+  }
+
+  .dlv2-step {
+    display: grid;
+    grid-template-columns: 20px minmax(0, 1fr);
+    column-gap: 9px;
+    row-gap: 9px;
+    padding: 12px;
+    background: var(--dl-card);
+    border: 1px solid var(--dl-line);
+    border-radius: 16px;
+    box-shadow: var(--dl-shadow);
+    animation: none;
+  }
+
+  .dlv2-step-n {
+    position: static;
+    width: 20px;
+    height: 20px;
+    margin-top: 1px;
+    font-size: 9.5px;
+  }
+
+  .dlv2-step-h {
+    grid-column: 2;
+    align-self: center;
+    margin: 0;
+  }
+
+  .dlv2-step-h em {
+    display: block;
+    margin-top: 1px;
+  }
+
+  /* 步骤里的卡片交出自己的外壳，只留内容 */
+  .dlv2-step > .dl-card,
+  .dlv2-step > .dl-stats,
+  .dlv2-step > .dlv2-gap {
+    grid-column: 1 / -1;
+  }
+
+  .dlv2-step > .dl-card {
+    padding: 0;
+    background: none;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .dlv2-step > .dlv2-gap {
+    display: none;
+  }
+
+  .dlv2-step > .dl-card + .dl-card,
+  .dlv2-step > .dl-stats + .dl-card {
+    padding-top: 10px;
+    border-top: 1px solid var(--dl-line);
+  }
+}
+
+/* ─── V3 · 工作台版 ────────────────────────────────────────────────────────── */
+
+.dlv3-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border: 1px solid var(--dl-line);
+  border-radius: 16px;
+  background: var(--dl-card);
+  overflow: hidden;
+  margin-bottom: 14px;
+}
+
+.dlv3-kpi {
+  padding: 14px 16px;
+  border-right: 1px solid var(--dl-line);
+}
+
+.dlv3-kpi:last-child {
+  border-right: 0;
+}
+
+.dlv3-kpi > span {
+  display: block;
+  font-size: 11.5px;
+  color: var(--dl-ink-4);
+  margin-bottom: 6px;
+}
+
+.dlv3-kpi p {
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 3px;
+}
+
+.dlv3-kpi b {
+  font-size: 24px;
+  font-weight: 850;
+  color: var(--dl-ink);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+.dlv3-kpi em {
+  font-style: normal;
+  font-size: 11.5px;
+  color: var(--dl-ink-4);
+}
+
+.dlv3-tabs {
+  display: inline-flex;
+  align-self: flex-start;
+  padding: 4px;
+  gap: 2px;
+  border-radius: 12px;
+  background: var(--dl-track);
+  margin-bottom: 14px;
+}
+
+.dlv3-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--dl-ink-3);
+  cursor: pointer;
+  transition: background 0.16s, color 0.16s, box-shadow 0.16s;
+}
+
+.dlv3-tab svg {
+  width: 13px;
+  height: 13px;
+}
+
+.dlv3-tab.is-on {
+  background: var(--dl-card);
+  color: var(--dl-brand-deep);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
+}
+
+html[data-site-theme="dark"] .dlv3-tab.is-on {
+  color: #bfdbfe;
+}
+
+.dlv3-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  animation: dlv3-in 0.22s ease-out;
+}
+
+@keyframes dlv3-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+.dlv3-two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+@container home (max-width: 860px) {
+  .dlv3-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .dlv3-kpi:nth-child(2) {
+    border-right: 0;
+  }
+
+  .dlv3-kpi:nth-child(1),
+  .dlv3-kpi:nth-child(2) {
+    border-bottom: 1px solid var(--dl-line);
+  }
+}
+
+@container home (max-width: 620px) {
+  .dlv3-two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ─── V4 · 拼贴版 ──────────────────────────────────────────────────────────── */
+
+.dlv4-bento {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-auto-flow: dense;
+  gap: 12px;
+}
+
+.dlv4-cell {
+  min-width: 0;
+}
+
+.c-continue { grid-column: span 7; }
+.c-checkin  { grid-column: span 5; }
+.c-stats    { grid-column: span 8; }
+.c-cal      { grid-column: span 4; }
+.c-trend    { grid-column: span 7; }
+.c-mistake  { grid-column: span 5; }
+.c-courses  { grid-column: span 8; }
+.c-vocab    { grid-column: span 4; }
+.c-hours    { grid-column: span 12; }
+
+.dlv4 .dl-card {
+  height: 100%;
+  border-radius: 20px;
+  box-shadow: none;
+  transition: transform 0.18s, border-color 0.18s, box-shadow 0.18s;
+}
+
+.dlv4 .dl-card:hover {
+  transform: translateY(-2px);
+  border-color: #c7d7f7;
+  box-shadow: 0 16px 34px -26px rgba(37, 99, 235, 0.9);
+}
+
+html[data-site-theme="dark"] .dlv4 .dl-card:hover {
+  border-color: #3b4a63;
+}
+
+.dlv4 .dl-continue {
+  height: 100%;
+  border-radius: 20px;
+}
+
+@container home (max-width: 1040px) {
+  .c-continue { grid-column: span 12; }
+  .c-checkin  { grid-column: span 6; }
+  .c-cal      { grid-column: span 6; }
+  .c-stats    { grid-column: span 12; }
+  .c-trend    { grid-column: span 12; }
+  .c-mistake  { grid-column: span 6; }
+  .c-courses  { grid-column: span 12; }
+  .c-vocab    { grid-column: span 6; }
+}
+
+@container home (max-width: 620px) {
+  .c-checkin,
+  .c-cal,
+  .c-mistake,
+  .c-vocab {
+    grid-column: span 12;
+  }
+}
+
+/* ─── V5 · 极简版 ──────────────────────────────────────────────────────────── */
+
+.dlv5-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 40px;
+  align-items: start;
+}
+
+.dlv5-main,
+.dlv5-side {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* 极简版的关键差别：卡片不再是卡片，只是被分隔线切开的段落 */
+.dlv5 .dl-card {
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--dl-line);
+  border-radius: 0;
+  box-shadow: none;
+  padding: 18px 0;
+}
+
+.dlv5 .dl-card-head {
+  margin-bottom: 14px;
+}
+
+.dlv5 .dl-card-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--dl-ink-4);
+}
+
+.dlv5 .dl-card-ico svg {
+  width: 13px;
+  height: 13px;
+  color: var(--dl-ink-4);
+}
+
+.dlv5 .dl-stat {
+  border: 0;
+  background: transparent;
+  padding: 4px 0;
+}
+
+.dlv5 .dl-stat b {
+  font-size: 27px;
+}
+
+.dlv5 .dl-stats {
+  gap: 4px;
+  border-bottom: 1px solid var(--dl-line);
+  padding-bottom: 18px;
+}
+
+.dlv5 .dl-course {
+  border: 0;
+  border-bottom: 1px solid var(--dl-line);
+  border-radius: 0;
+  padding: 10px 0;
+  background: transparent;
+}
+
+.dlv5 .dl-course:last-child {
+  border-bottom: 0;
+}
+
+.dlv5 .dl-course:hover {
+  transform: none;
+  box-shadow: none;
+  border-color: var(--dl-line);
+  border-bottom-color: var(--dl-brand-2);
+}
+
+.dlv5 .dl-continue {
+  border-radius: 16px;
+  margin-bottom: 4px;
+}
+
+.dlv5 .dl-cal-d {
+  border-radius: 6px;
+  background: transparent;
+  border: 1px solid var(--dl-line);
+}
+
+.dlv5 .dl-cal-d.is-pad {
+  border-color: transparent;
+}
+
+.dlv5 .dl-cal-d.is-on {
+  border-color: transparent;
+}
+
+.dlv5-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+  padding-top: 14px;
+  border-top: 1px solid var(--dl-line);
+  font-size: 11.5px;
+  color: var(--dl-ink-4);
+}
+
+.dlv5-foot > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.dlv5-foot svg {
+  width: 12px;
+  height: 12px;
+}
+
+.dlv5-foot-links {
+  gap: 14px;
+}
+
+.dlv5-foot-links em {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-style: normal;
+  cursor: pointer;
+}
+
+.dlv5-foot-links em:hover {
+  color: var(--dl-brand);
+}
+
+@container home (max-width: 1000px) {
+  .dlv5-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+}
+
+/* ─── 手机预览框：固定高度 + 内部滚动 + 真实底部 5-tab ────────────────────────
+ *
+ * 桌面预览框是「长页面往下滚」，手机上必须反过来：给定一个 390×720 的屏幕，
+ * 内容在框内滚动，底部 tab 永远贴在屏幕底。这样才看得出「一屏能看到什么」，
+ * 也才能验证底部安全区有没有被 tab 挡住。
+ */
+
+.lab-frame.is-phone {
+  position: relative;
+  max-width: 392px;
+  border-radius: 32px;
+  border: 1px solid #cfd8e8;
+  background: #fff;
+  box-shadow: 0 34px 80px -46px rgba(15, 23, 42, 0.6);
+}
+
+/* 手机框里不要浏览器地址条，用状态栏顶部条代替 */
+.lab-frame.is-phone .lab-bar {
+  display: none;
+}
+
+.lab-phone-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 34px;
+  padding: 0 20px;
+  font-size: 11px;
+  font-weight: 650;
+  color: #0f172a;
+  background: #fff;
+  border-bottom: 1px solid #eef2fa;
+}
+
+.lab-phone-status i {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-style: normal;
+}
+
+.lab-phone-status b {
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.lab-phone-dots {
+  display: inline-flex;
+  gap: 3px;
+  align-items: flex-end;
+}
+
+.lab-phone-dots span {
+  width: 3px;
+  border-radius: 1px;
+  background: #0f172a;
+}
+
+.lab-phone-dots span:nth-child(1) { height: 4px; }
+.lab-phone-dots span:nth-child(2) { height: 6px; }
+.lab-phone-dots span:nth-child(3) { height: 8px; }
+.lab-phone-dots span:nth-child(4) { height: 10px; opacity: 0.35; }
+
+.lab-frame.is-phone .dl-app {
+  height: 700px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  border-radius: 0;
+  scrollbar-width: none;
+}
+
+.lab-frame.is-phone .dl-app::-webkit-scrollbar {
+  display: none;
+}
+
+.lab-phone-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 62px;
+  display: flex;
+  align-items: stretch;
+  padding: 0 2px 6px;
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(14px);
+  border-top: 1px solid #e9eef8;
+  border-radius: 0 0 32px 32px;
+  z-index: 5;
+}
+
+.lab-phone-item {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  border: 0;
+  background: none;
+  padding: 0;
+  font-size: 10px;
+  font-weight: 600;
+  color: #94a3b8;
+  cursor: pointer;
+  position: relative;
+}
+
+.lab-phone-item svg {
+  width: 19px;
+  height: 19px;
+  stroke-width: 1.9;
+}
+
+.lab-phone-item.is-on {
+  color: #2563eb;
+}
+
+.lab-phone-item.is-on::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 22px;
+  height: 2px;
+  border-radius: 0 0 2px 2px;
+  background: #2563eb;
+}
+
+.lab-phone-badge {
+  position: absolute;
+  top: 6px;
+  left: 50%;
+  margin-left: 5px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #ef4444;
+  color: #fff;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 15px;
+  text-align: center;
+}
+
+/* 手机框下方的说明文字 */
+.lab-phone-note {
+  max-width: 392px;
+  margin: 12px auto 0;
+  font-size: 11.5px;
+  line-height: 1.7;
+  color: #64748b;
+  text-align: center;
+}
+
+html[data-site-theme="dark"] .lab-frame.is-phone {
+  border-color: #2b323d;
+  background: #181e26;
+}
+
+html[data-site-theme="dark"] .lab-phone-status {
+  background: #181e26;
+  color: #e6eaf0;
+  border-bottom-color: #232a33;
+}
+
+html[data-site-theme="dark"] .lab-phone-dots span {
+  background: #e6eaf0;
+}
+
+html[data-site-theme="dark"] .lab-phone-bar {
+  background: rgba(24, 30, 38, 0.96);
+  border-top-color: #2b323d;
+}
+
+html[data-site-theme="dark"] .lab-phone-item {
+  color: #7d8794;
+}
+
+html[data-site-theme="dark"] .lab-phone-item.is-on {
+  color: #60a5fa;
+}
+
+html[data-site-theme="dark"] .lab-phone-item.is-on::before {
+  background: #60a5fa;
+}
+

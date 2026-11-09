@@ -1,0 +1,188 @@
+/* 改版设计稿预览外壳 —— 只服务 /design-lab/*，不进产品页面。 */
+
+.lsh {
+  --lsh-ink: #0f172a;
+  --lsh-muted: #6b7a90;
+  --lsh-line: #e3e9f4;
+  --lsh-panel: #ffffff;
+  --lsh-bg: #eef2fa;
+  --lsh-accent: #2563eb;
+  min-height: 100vh;
+  background:
+    radial-gradient(1100px 520px at 12% -10%, #e8f0ff 0%, transparent 60%),
+    radial-gradient(900px 460px at 88% 0%, #eaf2ff 0%, transparent 55%),
+    var(--lsh-bg);
+  color: var(--lsh-ink);
+  font-family: ui-sans-serif, system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+
+/* ── 顶部工具条 ─────────────────────────────────────────── */
+.lsh-bar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 18px;
+  padding: 12px clamp(14px, 2vw, 28px);
+  background: rgba(255, 255, 255, 0.86);
+  border-bottom: 1px solid var(--lsh-line);
+  backdrop-filter: blur(14px);
+}
+
+.lsh-id {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 0 1 240px;
+}
+.lsh-id b {
+  font-size: 14px;
+  letter-spacing: 0.01em;
+}
+.lsh-id span {
+  font-size: 11.5px;
+  color: var(--lsh-muted);
+  line-height: 1.45;
+}
+
+.lsh-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  flex: 1 1 340px;
+  min-width: 0;
+}
+
+.lsh-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--lsh-line);
+  background: #fff;
+  color: #42536b;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    border-color 0.15s,
+    background 0.15s,
+    color 0.15s,
+    box-shadow 0.15s;
+}
+.lsh-tab em {
+  font-style: normal;
+}
+.lsh-tab i {
+  font-style: normal;
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #eef4ff;
+  color: #2563eb;
+}
+.lsh-tab:hover {
+  border-color: #c7d7f5;
+}
+.lsh-tab[aria-selected="true"] {
+  background: linear-gradient(135deg, #2563eb, #3b82f6);
+  border-color: transparent;
+  color: #fff;
+  box-shadow: 0 6px 16px -6px rgba(37, 99, 235, 0.6);
+}
+.lsh-tab[aria-selected="true"] i {
+  background: rgba(255, 255, 255, 0.22);
+  color: #fff;
+}
+
+.lsh-devices {
+  display: flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 999px;
+  background: #eef2fa;
+  border: 1px solid var(--lsh-line);
+  flex: 0 0 auto;
+}
+.lsh-dev {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  padding: 5px 11px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #5b6b82;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.lsh-dev small {
+  font-size: 10px;
+  font-weight: 500;
+  opacity: 0.7;
+}
+.lsh-dev[aria-pressed="true"] {
+  background: #fff;
+  color: #1c2b45;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.14);
+}
+
+.lsh-note {
+  margin: 0;
+  padding: 10px clamp(14px, 2vw, 28px) 0;
+  font-size: 12.5px;
+  color: #5b6b82;
+}
+
+/* ── 画布 ───────────────────────────────────────────────── */
+.lsh-stage {
+  padding: 14px clamp(10px, 1.6vw, 24px) 40px;
+  display: flex;
+  justify-content: center;
+}
+
+/* 画布本身是容器：方案内部一律用 @container 断点 */
+.lsh-frame {
+  container-type: inline-size;
+  container-name: page;
+  width: 100%;
+  background: #f4f7fd;
+  border-radius: 18px;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  box-shadow:
+    0 30px 60px -34px rgba(15, 23, 42, 0.36),
+    0 2px 6px rgba(15, 23, 42, 0.05);
+  overflow: hidden;
+}
+
+.lsh-stage--desk .lsh-frame {
+  max-width: 1180px;
+}
+.lsh-stage--pad .lsh-frame {
+  max-width: 834px;
+}
+.lsh-stage--phone .lsh-frame {
+  max-width: 390px;
+  border-radius: 26px;
+}
+
+@media (max-width: 720px) {
+  .lsh-id {
+    flex: 1 1 100%;
+  }
+  .lsh-tabs {
+    flex: 1 1 100%;
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    padding-bottom: 2px;
+  }
+  .lsh-tab {
+    white-space: nowrap;
+  }
+}
