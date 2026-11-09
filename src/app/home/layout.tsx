@@ -32,7 +32,7 @@ import { isDevBypassSession } from "@/lib/auth/session"
 import { getActiveSubscription } from "@/lib/subscription"
 import { HomeShell } from "@/components/home/HomeShell"
 import { ExpiryWarningModal } from "@/components/home/ExpiryWarningModal"
-import { AvatarGate } from "@/components/home/AvatarGate"
+import { ensureDefaultAvatar } from "@/lib/avatar-default"
 import { needsPhoneBinding } from "@/lib/phone-gate"
 import { CHECK_IN_GOAL_DEFAULT, clampCheckInGoal } from "@/lib/coins"
 
@@ -79,10 +79,15 @@ export default async function HomeLayout({
     }
   }
 
+  // 首次登录不再强制选头像（2026-11 产品决定）：没有头像的开箱给一只猫，
+  // 想换的去设置页。老用户 avatar 仍是 NULL 的要在这里回填一次，
+  // 否则他们既看不到旧遮罩、头像位又一直是灰块。写失败不影响渲染。
+  const avatar = user ? await ensureDefaultAvatar(user.id, user.avatar) : null
+
   const serverUser = user
     ? {
         name: user.name || null,
-        avatar: user.avatar || null,
+        avatar,
         email: user.email || null,
         is_pro: !!user.isPro,
         is_partner: !!user.isPartner,
@@ -117,10 +122,8 @@ export default async function HomeLayout({
           proExpires={serverUser.pro_expires}
         />
       )}
-      {/* 首次登录（还没有头像）先强制选一个默认猫咪头像；选过/微信已带头像的不挂载。
-          组件内部成功后 router.refresh()，服务端重取用户后此遮罩自然消失。
-          注：手机号没绑的人根本走不到这里 —— 上面的 redirect 已经把请求送走了。 */}
-      {serverUser && !serverUser.avatar && <AvatarGate />}
+      {/* 首次登录的强制选头像遮罩已移除（2026-11）：头像在服务端开箱回填，
+          用户进来就能直接开始练习，不再先做一个与目标无关的决定。 */}
     </>
   )
 }

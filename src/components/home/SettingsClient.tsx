@@ -461,7 +461,7 @@ export function SettingsClient({ initialUser }: { initialUser: InitialUser }) {
               </button>
             )}
 
-            {/* 或选择默认头像：与首次登录的 AvatarGate 同一份清单（lib/avatars.ts）。
+            {/* 或选择默认头像：与新用户开箱默认头像同一份清单（lib/avatars.ts）。
                 点选只是写入 avatarPreview（待保存态），仍走下方同一条保存流程；
                 高亮以 currentAvatar 为准 —— 未改动时高亮当前已保存的头像。 */}
             <div className="w-full mt-1">

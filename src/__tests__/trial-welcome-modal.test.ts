@@ -9,7 +9,7 @@
  *     就被 redirect 走，走不到这里（bind-prompt-soft.test.ts 已由
  *     bind-phone-hard-gate.test.ts 接替）；
  *   · 不强制：能关（X / 暂不 / 遮罩），且展示与关闭都打点（量得出转化率）；
- *   · 首次登录的 AvatarGate（强制选头像）在场时先等它收场，两个遮罩不相撞。
+ *   · 首次登录的强制选头像遮罩已移除（2026-11 改为开箱默认猫咪头像）。
  */
 import { describe, it, expect } from "vitest"
 import fs from "node:fs"
@@ -90,13 +90,20 @@ describe("体验会员首屏弹窗", () => {
     }
   })
 
-  it("AvatarGate 在场时先等它收场（新用户两个全屏遮罩不相撞）", () => {
+  it("首次登录不再强塞选头像遮罩：欢迎弹窗直接弹，头像由服务端开箱回填", () => {
     const modal = read("src/components/home/TrialWelcomeModal.tsx")
-    expect(modal).toContain('[data-avatar-gate]')
-    expect(modal).toContain("AVATAR_GATE_SETTLED_EVENT")
-    const gate = read("src/components/home/AvatarGate.tsx")
-    expect(gate).toContain("data-avatar-gate")
-    expect(gate).toContain("dispatchEvent(new Event(AVATAR_GATE_SETTLED_EVENT))")
+    // 2026-11 产品改口：AvatarGate 已移除，弹窗不再等它的收场事件
+    expect(modal).not.toContain("AVATAR_GATE_SETTLED_EVENT")
+    expect(modal).not.toContain("[data-avatar-gate]")
+
+    // 头像在 layout 里回填（条件更新，只在 avatar 为空时写一次）
+    const layout = read("src/app/home/layout.tsx")
+    expect(layout).toContain("ensureDefaultAvatar")
+    expect(layout).not.toContain("<AvatarGate />")
+
+    // 默认头像必须是真实存在的猫咪位图，不能是 null/emoji
+    const avatars = read("src/lib/avatars.ts")
+    expect(avatars).toContain("export const DEFAULT_AVATAR = DEFAULT_AVATARS[0].src")
   })
 
   it("两个事件已进白名单与字典（category=payment）", () => {

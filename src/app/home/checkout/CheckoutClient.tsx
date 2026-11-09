@@ -533,6 +533,37 @@ export function CheckoutClient({ plan }: { plan: PlanKey }) {
               )}
             </div>
 
+            {/* 渠道切换条：以前只有「选择支付方式」那一步能选，选完就锁死在当前二维码，
+                想换支付宝得去找角落里的「重新生成订单」（绝大多数人找不到）。
+                切换即重新下单：一个订单号只挂一个渠道，旧单交给 order-sweep 过期即可。 */}
+            {step === "ready" && !mockOrder && channels.length > 1 && (
+              <div className="mt-4 inline-flex rounded-full border border-border bg-muted/40 p-0.5">
+                {channels.map((c) => {
+                  const active = provider === c.id
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => {
+                        if (active) return
+                        setSelected(c.id)
+                        void createOrder(c.id)
+                      }}
+                      className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
+                        active
+                          ? c.id === "alipay"
+                            ? "bg-[#1677FF] text-white"
+                            : "bg-[#07C160] text-white"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      {c.id === "alipay" ? "支付宝" : "微信支付"}
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+
             <div className="mt-4 flex min-h-[240px] w-full items-center justify-center">
               {step === "blocked" && (
                 <div className="w-full max-w-sm rounded-xl border border-border bg-card p-5 text-center">

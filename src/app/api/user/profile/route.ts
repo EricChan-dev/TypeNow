@@ -29,7 +29,7 @@ export async function PUT(request: NextRequest) {
 
   if (typeof avatar === "string") {
     // 两种合法形态：自定义上传的 data:image/*（base64），或站内默认头像路径
-    // （lib/avatars.ts 的猫咪九宫格 —— 首次登录 AvatarGate 与设置页同源）。
+    // （lib/avatars.ts 的猫咪九宫格 —— 新用户开箱默认头像与设置页同源）。
     const isDefault = isDefaultAvatar(avatar)
     if (!avatar.startsWith("data:image/") && !isDefault) {
       return NextResponse.json({ error: "非法图片格式" }, { status: 400 })

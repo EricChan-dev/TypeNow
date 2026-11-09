@@ -9,11 +9,13 @@
  *
  * 两个让位/去重规则，缺一都会变成骚扰：
  *   · 每个浏览器会话最多弹一次 —— sessionStorage（沿用旧弹窗的 key，语义相同）；
- *   · AvatarGate（首次登录选头像的强制遮罩）在场时先等它收场 —— 新用户第一次
- *     进站两个全屏遮罩相撞最难看，listen 到 AvatarGate 的收场事件再弹。
+ *   · 首帧先画完页面再弹一下拍（避免和路由切换抢同一帧）。
  *
- * 2026-11 删掉了原先的第三条（「扫码后带 ?bind_prompt=1 进站这一轮先让绑定引导」）：
- * 手机号改成 /bind-phone 硬闸后，没绑的人根本到不了 /home，两个弹窗不可能相遇。
+ * 2026-11 删掉两条让位规则：
+ *   1. 首次登录的 AvatarGate（强制选头像遮罩）已移除，头像改由服务端开箱回填，
+ *      弹窗不必再等它的收场事件；
+ *   2. 原先的「扫码后带 ?bind_prompt=1 进站这一轮先让绑定引导」—— 手机号改成
+ *      /bind-phone 硬闸后，没绑的人根本到不了 /home，两个弹窗不可能相遇。
  *
  * 领取流程与 TrialClaimButton 完全同源（POST /api/trial/claim → markTrialClaimed →
  * router.refresh），弹窗只多一个「关闭要打点」：没有 shown/dismissed 这一对，
@@ -34,7 +36,6 @@ import {
 } from "@/lib/membership-benefits"
 import { track, trackTrialClaimed } from "@/lib/analytics"
 import { markTrialClaimed, useTrialStatus } from "@/lib/trial-status-client"
-import { AVATAR_GATE_SETTLED_EVENT } from "@/components/home/AvatarGate"
 
 /** 沿用旧版 WelcomeTrialModal 的 key：同为「每会话一次」语义。 */
 const SHOWN_KEY = "welcome_trial_offer_shown"
@@ -84,19 +85,6 @@ export function TrialWelcomeModal() {
       }
       track("trial_popup_shown", { surface: "home_welcome" })
       setOpen(true)
-    }
-    if (document.querySelector("[data-avatar-gate]")) {
-      // 头像选择遮罩（强制）还在：等它收场再弹，两个全屏遮罩不打架
-      let timer = 0
-      const onSettled = () => {
-        window.removeEventListener(AVATAR_GATE_SETTLED_EVENT, onSettled)
-        timer = window.setTimeout(openNow, 250)
-      }
-      window.addEventListener(AVATAR_GATE_SETTLED_EVENT, onSettled)
-      return () => {
-        window.removeEventListener(AVATAR_GATE_SETTLED_EVENT, onSettled)
-        if (timer) window.clearTimeout(timer)
-      }
     }
     // 下一拍再弹：首帧先画完页面（也避开 set-state-in-effect lint）
     const t = window.setTimeout(openNow, 0)
