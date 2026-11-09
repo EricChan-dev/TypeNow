@@ -8,8 +8,10 @@ import crypto from "node:crypto"
  * 签名规则本身只有十几行，自己写反而更可控 —— 也更容易在测试里造报文。
  *
  * 三个必须钉死的细节（踩过就不会再踩）：
- *   1. 待签名串是**未 urlencode** 的 `k=v&k=v`，按 key 的字典序排；
- *      `sign` 与 `sign_type` **都不参与**签名。URL 里的值才做 encode。
+ *   1. 请求签名的待签串是**未 urlencode** 的 `k=v&k=v`，按 key 的字典序排，只剔 `sign`
+ *      （`sign_type` **要算进去**）；而通知验签要剔 `sign` + `sign_type`。两套规则
+ *      混用会让所有请求都报 `isv.invalid-signature` —— 见 `buildSignContent` 注释。
+ *      URL 里的值才做 encode。
  *   2. 金额一律是「元」的字符串，两位小数；本项目内部全用「分」，转换只在这一层。
  *   3. notify 的验签用的是**支付宝公钥**（不是应用公钥），且必须先按同样规则
  *      重排再验 —— 直接把收到的 query 串拿去验会 100% 失败。
@@ -83,12 +85,37 @@ function requireConfig(): AlipayConfig {
 }
 
 /**
- * 待签名串：按 key 字典序拼接 `k=v`，跳过空值与 sign/sign_type。
+ * 请求签名用的待签串：**只剔除 `sign`**，其余参数（包括 `sign_type`）全部参与。
+ *
+ * ⚠️ 这里踩过一个大坑，别再改回去：支付宝「请求签名」与「异步通知验签」的规则
+ * **不一样** —— 请求签名只剔 `sign`，通知验签要剔 `sign` + `sign_type`
+ * （官方 Java SDK：`rsaSign` 直接签传入的整个 map，`rsaCheckV1` 才 remove 掉
+ * `sign`/`sign_type`）。
+ *
+ * 我们之前把两者混成一个函数（都剔 `sign_type`），结果所有请求都报
+ * `isv.invalid-signature`。2026-11-09 用四种组合对着网关实测才定位到：
+ *   剔除 sign_type → 40002 isv.invalid-signature
+ *   包含 sign_type → 40003 isv.not-online-app（验签通过，只是应用还没上线）
  *
  * 注意**不能**在这里做 urlencode：支付宝签名的是原始值，URL 编码只发生在
  * 最终拼 query 的时候。这两步一旦混在一起，会出现「本地验签通过、线上 400」。
  */
 export function buildSignContent(params: Record<string, string>): string {
+  return Object.keys(params)
+    .filter((k) => k !== "sign" && params[k] !== undefined && params[k] !== "")
+    .sort()
+    .map((k) => `${k}=${params[k]}`)
+    .join("&")
+}
+
+/**
+ * 异步通知验签用的待签串：剔除 `sign` **和** `sign_type`。
+ *
+ * 与 `buildSignContent` 的差别见上面的注释 —— 通知报文里带 `sign_type`，
+ * 但支付宝给通知签名时没有把它算进去，这里多留一个参数就会验签失败，
+ * 后果是所有支付回调都被判为伪造、订单永远不激活。
+ */
+export function buildVerifyContent(params: Record<string, string>): string {
   return Object.keys(params)
     .filter((k) => k !== "sign" && k !== "sign_type" && params[k] !== undefined && params[k] !== "")
     .sort()
@@ -228,7 +255,7 @@ export function verifyAlipayNotify(params: Record<string, string>): boolean {
   if (!config) return false
   const sign = params.sign
   if (!sign) return false
-  const content = buildSignContent(params)
+  const content = buildVerifyContent(params)
   return rsa2Verify(content, sign, config.alipayPublicKey)
 }
 

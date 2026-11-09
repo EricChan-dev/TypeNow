@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { generateKeyPairSync } from "node:crypto"
-import { buildSignContent, fenToYuan, rsa2Sign, rsa2Verify } from "@/lib/alipay"
+import { buildSignContent, buildVerifyContent, fenToYuan, rsa2Sign, rsa2Verify } from "@/lib/alipay"
 
 /**
  * 支付宝签名是最容易「本地测着没问题、线上一验签全挂」的一段：
@@ -16,8 +16,20 @@ const { privateKey, publicKey } = generateKeyPairSync("rsa", {
 })
 
 describe("支付宝签名与金额格式", () => {
-  it("参数按字典序拼接，空值 / sign / sign_type 不参与", () => {
+  it("请求签名：参数按字典序拼接，空值与 sign 不参与，但 sign_type 要算进去", () => {
     const content = buildSignContent({
+      b: "2",
+      a: "1",
+      sign: "should-not-appear",
+      sign_type: "RSA2",
+      empty: "",
+      charset: "utf-8",
+    })
+    expect(content).toBe("a=1&b=2&charset=utf-8&sign_type=RSA2")
+  })
+
+  it("通知验签：sign 与 sign_type 都不参与（与请求签名是两套规则）", () => {
+    const content = buildVerifyContent({
       b: "2",
       a: "1",
       sign: "should-not-appear",
