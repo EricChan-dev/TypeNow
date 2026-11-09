@@ -12,7 +12,22 @@
  */
 
 import { useCallback, useState } from "react"
-import { Alert, Button, Card, Input, Space, Table, Tag, Tooltip, Typography, message, Modal } from "antd"
+import {
+  Alert,
+  Button,
+  Card,
+  Descriptions,
+  Drawer,
+  Input,
+  Space,
+  Spin,
+  Table,
+  Tag,
+  Tooltip,
+  Typography,
+  message,
+  Modal,
+} from "antd"
 import { useAdminFetch } from "@/lib/admin-fetch"
 import { formatAdminTime } from "@/lib/admin-time"
 
@@ -59,6 +74,37 @@ const RIGHTS_TEXT: Record<NonNullable<StudioRow["rightsBasis"]>, string> = {
   "public-domain": "公版 / 教材原文",
 }
 
+/**
+ * 详情接口的返回形状（`GET /api/admin/studio/[id]`）。
+ *
+ * `lessons` 与 `checks` 都由服务端用**与审核落库同一份规则**算出：
+ * 审核员在抽屉里看到的课时数、质量结论，就是点「通过」之后真正会上架的东西。
+ */
+interface StudioDetail {
+  project: {
+    id: string
+    title: string
+    status: StudioRow["status"]
+    sourceName: string | null
+    sentenceCount: number
+    rightsBasis: StudioRow["rightsBasis"]
+    reviewNote: string | null
+    courseId: string | null
+    coverUrl: string | null
+    takenDownAt: string | null
+    takedownReason: string | null
+    llmCalls: number
+    cacheHit: number
+    createdAt: string
+    reviewedAt: string | null
+    ownerName: string | null
+    ownerPhone: string | null
+  }
+  checks: { id: string; label: string; ok: boolean; detail: string }[]
+  lessons: { index: number; title: string; start: number; end: number; count: number }[]
+  sentences: { index: number; english: string; chinese: string; wordCount: number; flags: string[] }[]
+}
+
 export default function AdminStudioPage() {
   const [filter, setFilter] = useState<string>("review")
   const url = filter ? `/api/admin/studio?status=${filter}` : "/api/admin/studio"
@@ -68,6 +114,29 @@ export default function AdminStudioPage() {
   /** 下架弹窗的目标行（与驳回分开：两个动作的文案、按钮颜色、后果都不同） */
   const [takedownRow, setTakedownRow] = useState<StudioRow | null>(null)
   const [note, setNote] = useState("")
+  /** 详情抽屉：`detailId` 非空即打开；内容按需拉取，不跟着列表预加载 */
+  const [detailId, setDetailId] = useState<string | null>(null)
+  const [detail, setDetail] = useState<StudioDetail | null>(null)
+  const [detailLoading, setDetailLoading] = useState(false)
+
+  const openDetail = useCallback(async (row: StudioRow) => {
+    setDetailId(row.id)
+    setDetail(null)
+    setDetailLoading(true)
+    try {
+      const res = await fetch(`/api/admin/studio/${row.id}`)
+      const body = (await res.json()) as StudioDetail & { error?: string }
+      if (!res.ok) {
+        message.error(body.error ?? "加载失败")
+        return
+      }
+      setDetail(body)
+    } catch {
+      message.error("网络异常，请重试")
+    } finally {
+      setDetailLoading(false)
+    }
+  }, [])
 
   const review = useCallback(
     async (row: StudioRow, action: "approve" | "reject" | "takedown", reason = "") => {
@@ -212,6 +281,10 @@ export default function AdminStudioPage() {
                 fixed: "right",
                 render: (_v, row) => (
                   <Space>
+                    {/* 看内容永远排第一：审核是"先看再判"，不能只给个通过按钮 */}
+                    <Button size="small" onClick={() => void openDetail(row)}>
+                      查看
+                    </Button>
                     {row.status !== "approved" && (
                       <Button
                         type="primary"
@@ -298,6 +371,204 @@ export default function AdminStudioPage() {
           placeholder="写清原因（例如：第 7 句中英不对应；整体不适合上架）"
         />
       </Modal>
+
+      {/*
+        详情抽屉：审核是「先看再判」，所以把审核员真正需要的三块放在一起 ——
+        质量关卡、上架后会切成几个课时、逐句中英对照（带问题标记）。
+        全部只读：改内容必须回作者那边改，理由见文件头。
+      */}
+      <Drawer
+        open={detailId !== null}
+        onClose={() => {
+          setDetailId(null)
+          setDetail(null)
+        }}
+        width={780}
+        title={detail ? `课程详情 · ${detail.project.title}` : "课程详情"}
+      >
+        {detailLoading || !detail ? (
+          <div style={{ padding: 48, textAlign: "center" }}>
+            <Spin />
+          </div>
+        ) : (
+          <Space direction="vertical" size={16} style={{ width: "100%" }}>
+            <div style={{ display: "flex", gap: 16, alignItems: "flex-start" }}>
+              <div style={{ flex: "0 0 200px" }}>
+                {detail.project.coverUrl ? (
+                  // 封面是站内静态文件，后台不走 next/image 的优化与布局计算
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={detail.project.coverUrl}
+                    alt="课程封面"
+                    style={{
+                      width: "100%",
+                      aspectRatio: "16 / 9",
+                      objectFit: "cover",
+                      borderRadius: 8,
+                      border: "1px solid #f0f0f0",
+                    }}
+                  />
+                ) : (
+                  // 没传封面时如实写「默认封面」：上架后首页会退回渐变色卡，不会凭空多一张图
+                  <div
+                    style={{
+                      width: "100%",
+                      aspectRatio: "16 / 9",
+                      display: "grid",
+                      placeItems: "center",
+                      borderRadius: 8,
+                      border: "1px dashed #d9d9d9",
+                      color: "#999",
+                      fontSize: 12,
+                    }}
+                  >
+                    默认封面
+                  </div>
+                )}
+              </div>
+              <Descriptions
+                column={1}
+                size="small"
+                style={{ flex: 1, minWidth: 0 }}
+                items={[
+                  {
+                    key: "status",
+                    label: "状态",
+                    children: (
+                      <Tag color={STATUS_META[detail.project.status].color}>
+                        {STATUS_META[detail.project.status].label}
+                      </Tag>
+                    ),
+                  },
+                  {
+                    key: "owner",
+                    label: "作者",
+                    children: `${detail.project.ownerName ?? "—"}${
+                      detail.project.ownerPhone ? ` · ${detail.project.ownerPhone}` : ""
+                    }`,
+                  },
+                  {
+                    key: "rights",
+                    label: "版权依据",
+                    children: detail.project.rightsBasis ? (
+                      RIGHTS_TEXT[detail.project.rightsBasis]
+                    ) : (
+                      <Text type="warning">未声明</Text>
+                    ),
+                  },
+                  {
+                    key: "size",
+                    label: "篇幅",
+                    children: `${detail.sentences.length} 句 · ${detail.lessons.length} 个课时`,
+                  },
+                  { key: "source", label: "素材来源", children: detail.project.sourceName ?? "—" },
+                  {
+                    key: "createdAt",
+                    label: "提交时间",
+                    children: formatAdminTime(detail.project.createdAt),
+                  },
+                  {
+                    key: "reviewedAt",
+                    label: "审核时间",
+                    children: detail.project.reviewedAt
+                      ? formatAdminTime(detail.project.reviewedAt)
+                      : "—",
+                  },
+                  { key: "note", label: "审核意见", children: detail.project.reviewNote ?? "—" },
+                  {
+                    key: "takedown",
+                    label: "下架记录",
+                    children: detail.project.takenDownAt
+                      ? `${formatAdminTime(detail.project.takenDownAt)}${
+                          detail.project.takedownReason ? ` · ${detail.project.takedownReason}` : ""
+                        }`
+                      : "—",
+                  },
+                ]}
+              />
+            </div>
+
+            <Card size="small" title="质量关卡（与作者提交时的判定一致）">
+              <Space direction="vertical" size={4} style={{ width: "100%" }}>
+                {detail.checks.map((c) => (
+                  <div key={c.id} style={{ display: "flex", gap: 8, alignItems: "baseline" }}>
+                    <Tag
+                      color={c.ok ? "green" : "red"}
+                      style={{ minWidth: 52, textAlign: "center", marginInlineEnd: 0 }}
+                    >
+                      {c.ok ? "通过" : "未过"}
+                    </Tag>
+                    <Text>{c.label}</Text>
+                    <Text type="secondary" style={{ fontSize: 12 }}>
+                      {c.detail}
+                    </Text>
+                  </div>
+                ))}
+              </Space>
+            </Card>
+
+            <Card size="small" title={`课时分组（${detail.lessons.length} 个课时）`}>
+              <Table
+                size="small"
+                rowKey="index"
+                pagination={false}
+                dataSource={detail.lessons}
+                columns={[
+                  {
+                    title: "#",
+                    dataIndex: "index",
+                    width: 56,
+                    render: (v: number) => <Text type="secondary">{v + 1}</Text>,
+                  },
+                  { title: "课时标题", dataIndex: "title" },
+                  {
+                    title: "句子范围",
+                    width: 140,
+                    render: (_v, r) => (
+                      <Text type="secondary">
+                        第 {r.start + 1}–{r.end + 1} 句
+                      </Text>
+                    ),
+                  },
+                  { title: "句数", dataIndex: "count", width: 80 },
+                ]}
+              />
+            </Card>
+
+            <Card size="small" title={`句子（${detail.sentences.length} 句）`}>
+              <div style={{ maxHeight: 460, overflow: "auto", paddingRight: 8 }}>
+                {detail.sentences.map((s) => (
+                  <div
+                    key={s.index}
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "40px minmax(0,1fr) minmax(0,1fr)",
+                      gap: 12,
+                      padding: "8px 0",
+                      borderBottom: "1px solid #f5f5f5",
+                    }}
+                  >
+                    <Text type="secondary">{s.index + 1}</Text>
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ wordBreak: "break-word" }}>{s.english}</div>
+                      {s.flags.length > 0 && (
+                        <Space size={4} wrap style={{ marginTop: 4 }}>
+                          {s.flags.map((f) => (
+                            <Tag key={f} color="orange" style={{ marginInlineEnd: 0 }}>
+                              {f}
+                            </Tag>
+                          ))}
+                        </Space>
+                      )}
+                    </div>
+                    <div style={{ color: "#666", wordBreak: "break-word" }}>{s.chinese}</div>
+                  </div>
+                ))}
+              </div>
+            </Card>
+          </Space>
+        )}
+      </Drawer>
     </div>
   )
 }
