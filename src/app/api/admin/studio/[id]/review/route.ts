@@ -12,6 +12,12 @@ import {
 import { requireAdmin } from "@/lib/admin-auth"
 import { logAdminAction } from "@/lib/admin-audit"
 import { invalidateCachedCount, STATS_KEYS } from "@/lib/stats-cache"
+import {
+  defaultLessonDrafts,
+  lessonIndexOf,
+  lessonRanges,
+  normalizeLessonDrafts,
+} from "@/lib/studio-lessons"
 
 /**
  * 后台审核：通过 / 驳回。
@@ -140,7 +146,19 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
 
   // ── 通过：草稿落成正式内容 ──────────────────────────────────────────
   const courseId = randomUUID()
-  const lessonId = randomUUID()
+
+  /**
+   * 课时分组（2026-11）。
+   *
+   * 老项目没有 `lessons_json`（这次改动之前建的），这时按产品默认的
+   * 「每 20 句一课时」切，而不是像以前那样把整门课塞进 1 个课时 ——
+   * 默认切法就是用户在需求里指定的口径（`STUDIO_DEFAULT_LESSON_SIZE`）。
+   */
+  const lessonDrafts =
+    project.lessonsJson && project.lessonsJson.length > 0
+      ? normalizeLessonDrafts(project.lessonsJson, draft.length)
+      : defaultLessonDrafts(draft.length)
+  const ranges = lessonRanges(lessonDrafts, draft.length)
 
   await db.insert(courses).values({
     id: courseId,
@@ -148,6 +166,9 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
     description: project.sourceName
       ? `用户投稿课程（素材：${project.sourceName}）`
       : "用户投稿课程",
+    // 没传封面就保持 NULL：首页课卡由 resolveCourseCover 退回渐变色卡（即"默认封面"），
+    // 不需要在这里生成一张占位图
+    coverUrl: project.coverUrl ?? null,
     source: "user",
     sourceName: "会员投稿",
     contentType: "text",
@@ -157,24 +178,30 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
     createdBy: project.ownerId,
   })
 
-  await db.insert(lessons).values({
-    id: lessonId,
-    courseId,
-    title: project.title,
-    titleZh: null,
-    sortOrder: 0,
-  })
-
-  const rows = draft.map((s, i) => ({
+  // 一个课时一行；sortOrder 即课时顺序。标题为空时 normalize 已补「第 N 课时」
+  const lessonRows = ranges.map((r) => ({
     id: randomUUID(),
-    english: s.english,
-    chinese: s.chinese,
-    difficulty: s.difficulty ?? 1,
-    lessonId,
-    sortOrder: i,
-    wordsCount: s.english.trim().split(/\s+/).filter(Boolean).length,
-    words: s.words ?? [],
+    courseId,
+    title: r.title,
+    titleZh: null,
+    sortOrder: r.index,
   }))
+  await db.insert(lessons).values(lessonRows)
+
+  const rows = draft.map((s, i) => {
+    // 句子跟着自己所在的课时走；`sortOrder` 在**课时内**从 0 重新数
+    const range = ranges[lessonIndexOf(ranges, i)]
+    return {
+      id: randomUUID(),
+      english: s.english,
+      chinese: s.chinese,
+      difficulty: s.difficulty ?? 1,
+      lessonId: lessonRows[range.index].id,
+      sortOrder: i - range.start,
+      wordsCount: s.english.trim().split(/\s+/).filter(Boolean).length,
+      words: s.words ?? [],
+    }
+  })
   await db.insert(sentences).values(rows)
 
   await db
@@ -196,8 +223,13 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
     targetType: "studio_project",
     targetId: id,
     targetLabel: project.title,
-    detail: { courseId, lessonId, sentenceCount: rows.length, note },
+    detail: { courseId, lessonCount: lessonRows.length, sentenceCount: rows.length, note },
   }, request)
 
-  return NextResponse.json({ ok: true, status: "approved", courseId, lessonId })
+  return NextResponse.json({
+    ok: true,
+    status: "approved",
+    courseId,
+    lessonCount: lessonRows.length,
+  })
 }

@@ -6,6 +6,13 @@ import { hasStudioAccess } from "@/lib/studio-auth"
 import { projectBudget } from "@/lib/studio-jobs"
 import type { StudioSentenceDraft } from "@/lib/db/schema"
 import { dedupeSentences, isStudioDraftReady, type StudioSentence } from "@/lib/studio"
+import {
+  defaultLessonDrafts,
+  normalizeLessonDrafts,
+  syncLessonDrafts,
+  type StudioLessonDraft,
+} from "@/lib/studio-lessons"
+import { sanitizeCoverUrl } from "@/lib/cover-upload"
 
 /**
  * 孵化间：单个项目的读取与保存。
@@ -38,6 +45,19 @@ export async function GET(_request: Request, ctx: { params: Promise<{ id: string
   // 用量与预算随详情一起下发：审校台要先看到"这课还能花多少"再决定点不点 AI
   const { usage, budget, state } = await projectBudget(row.id)
 
+  /**
+   * 课时分组：存了就用存的（顺手合法化一次），没存就按默认 20 句切。
+   *
+   * 为什么要在这里补默认值而不是让前端补：默认切法是**产品口径**
+   * （2026-11 用户指定 20 句/课时），服务端先给一份，前端就不用重复写一遍
+   * `?? defaultLessonDrafts(...)`，也避免"详情页 4 课时、审核页 1 课时"。
+   */
+  const sentenceList = (row.sentencesJson ?? []) as StudioSentenceDraft[]
+  const lessons: StudioLessonDraft[] =
+    row.lessonsJson && row.lessonsJson.length > 0
+      ? normalizeLessonDrafts(row.lessonsJson, sentenceList.length)
+      : defaultLessonDrafts(sentenceList.length)
+
   return NextResponse.json({
     usage,
     budget,
@@ -50,6 +70,8 @@ export async function GET(_request: Request, ctx: { params: Promise<{ id: string
       sourceName: row.sourceName,
       sentenceCount: row.sentenceCount,
       sentences: row.sentencesJson ?? [],
+      coverUrl: row.coverUrl,
+      lessons,
       reviewNote: row.reviewNote,
       courseId: row.courseId,
       cacheHit: row.cacheHit,
@@ -76,12 +98,18 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
   const body = (await request.json()) as {
     title?: string
     sentences?: StudioSentenceDraft[]
+    /** 封面上传接口返回的 /uploads/covers/... 路径；null = 清除封面。 */
+    coverUrl?: string | null
+    /** 课时边界 [{ title, start }]；不传则保持原分组（句子数变了会自动同步）。 */
+    lessons?: StudioLessonDraft[]
   }
 
   const patch: Record<string, unknown> = {}
   if (typeof body.title === "string" && body.title.trim()) {
     patch.title = body.title.trim().slice(0, 120)
   }
+  /** 句子清洗后的真实条数：课时边界要按它合法化，不能按旧值算。 */
+  let nextCount = row.sentenceCount
   if (Array.isArray(body.sentences)) {
     // 保存时做一次基本清洗：去空行、去重；质量关卡留给「提交审核」把关，
     // 免得用户改到一半就被拦住。
@@ -104,6 +132,35 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
     )
     patch.sentencesJson = cleaned
     patch.sentenceCount = cleaned.length
+    nextCount = cleaned.length
+  }
+
+  /*
+    封面：`undefined`（没传字段）= 不动；`null` = 清除；字符串必须是我们自己的
+    内容寻址路径。非法值**静默忽略**而不是 400 —— 用户改了一小时草稿，
+    不该因为一个来路不明的封面字段整页保存失败。
+  */
+  if (body.coverUrl !== undefined) {
+    const cover = sanitizeCoverUrl(body.coverUrl)
+    if (cover !== undefined) patch.coverUrl = cover
+  }
+
+  /*
+    课时分组：传了就整体替换（前端持有完整数组，拖拽后直接回传）；
+    没传但句子数变了，则按老分组同步 —— 默认切法跟着新句数重算，
+    手动切法只做合法化（删掉的句子不会留下空课时）。
+  */
+  if (body.lessons !== undefined) {
+    patch.lessonsJson = normalizeLessonDrafts(body.lessons, nextCount)
+  } else if (nextCount !== row.sentenceCount) {
+    patch.lessonsJson =
+      row.lessonsJson && row.lessonsJson.length > 0
+        ? syncLessonDrafts(
+            normalizeLessonDrafts(row.lessonsJson, row.sentenceCount),
+            row.sentenceCount,
+            nextCount,
+          )
+        : defaultLessonDrafts(nextCount)
   }
 
   if (Object.keys(patch).length === 0) {

@@ -24,6 +24,8 @@ import type { KnowledgeSection } from "@/lib/knowledge-content"
 // 同样只为 $type（lesson_ai_insights.grammar/complexity）。course-ai 是纯函数模块
 // （不 import schema），import type 编译后不留运行时 import，不会成环。
 import type { GrammarPoint, LessonComplexity } from "@/lib/course-ai"
+// 孵化间的课时分组是纯逻辑模块（不 import schema），这里只为 lessons_json 标 $type
+import type { StudioLessonDraft } from "@/lib/studio-lessons"
 
 // ─── Users (replaces Supabase auth.users + profiles) ─────────────────────────
 export const users = mysqlTable(
@@ -798,6 +800,26 @@ export const incubatorProjects = mysqlTable(
     rawText: mediumtext("raw_text"),
     sentencesJson: json("sentences_json").$type<StudioSentenceDraft[]>(),
     sentenceCount: int("sentence_count").notNull().default(0),
+    /**
+     * 课程封面（2026-11，用户要求「没有封面按默认封面处理」）。
+     *
+     * 存的是 `/uploads/covers/<sha256>.<ext>` 这种**内容寻址路径**，不存 base64 ——
+     * 与后台课程封面同口径（见 api/admin/upload/image 里那段 base64 → 文件的改造注释）。
+     * 为 NULL 表示用户没上传：落库时保持 NULL，首页课卡由 `resolveCourseCover`
+     * 退回渐变色卡，所以"默认封面"不需要在这张表里占一行。
+     */
+    coverUrl: mediumtext("cover_url"),
+    /**
+     * 课时分组（2026-11，用户要求「默认 20 条拆分、可手动拖拽拆分」）。
+     *
+     * 只存**边界**：`[{ title, start }]`，课时 i 覆盖 `[start_i, start_{i+1})`。
+     * 为什么不用"句 → 课时"映射：那样拖一句要同时改两个数组；边界模型下
+     * 拖拽只是改一个整数，且天然不重叠、不缺句。详见 lib/studio-lessons 顶部。
+     *
+     * 缺省/为空时按 `STUDIO_DEFAULT_LESSON_SIZE`（20 句）默认切分。
+     * 迁移：db/migrations/00072_incubator_cover_lessons.sql。
+     */
+    lessonsJson: json("lessons_json").$type<StudioLessonDraft[]>(),
     /**
      * `archived` = 已下架（2026-11，设计稿 §9.3）。
      *

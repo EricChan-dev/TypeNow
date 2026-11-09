@@ -1,6 +1,7 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react"
+import type { PointerEvent as ReactPointerEvent } from "react"
 import { useRouter } from "next/navigation"
 import { track } from "@/lib/analytics"
 import { nextIssueIndex, reviewMark, reviewProgress } from "@/lib/studio-review"
@@ -11,6 +12,14 @@ import {
 } from "@/lib/studio-repair"
 import { planMerges, planSplits } from "@/lib/studio-split"
 import { budgetState, usageSummary, type StudioUsage } from "@/lib/studio-cost"
+import {
+  lessonRanges,
+  mergeLessonWithNext,
+  moveLessonBoundary,
+  renameLesson,
+  syncLessonDrafts,
+  type StudioLessonDraft,
+} from "@/lib/studio-lessons"
 
 /**
  * 课程孵化间 · 审校台。
@@ -65,6 +74,10 @@ interface ProjectDetail {
   sourceName: string | null
   sentenceCount: number
   sentences: StudioSentence[]
+  /** 课程封面（内容寻址路径）；null = 没上传，上架后用默认封面 */
+  coverUrl: string | null
+  /** 课时分组边界，服务端保证非空（没存过会按 20 句默认切好再下发） */
+  lessons: StudioLessonDraft[]
   reviewNote: string | null
   courseId: string | null
   cacheHit: number
@@ -77,6 +90,21 @@ const STATUS_LABEL: Record<ProjectDetail["status"], string> = {
   approved: "已上架",
   rejected: "已驳回",
   failed: "解析失败",
+}
+
+/**
+ * 指针落在第几句上（null = 不在任何句子行上）。
+ *
+ * 用 `elementFromPoint` 而不是遍历 refs 的 getBoundingClientRect：句子可能有几百行，
+ * 每帧遍历一遍就是几百次强制布局；命中测试交给浏览器自己算更省。
+ */
+function sentenceIndexAtPoint(x: number, y: number): number | null {
+  const el = document.elementFromPoint(x, y)
+  const row = el instanceof Element ? el.closest("[data-sentence-index]") : null
+  const raw = row?.getAttribute("data-sentence-index")
+  if (raw === null || raw === undefined) return null
+  const index = Number(raw)
+  return Number.isInteger(index) ? index : null
 }
 
 export function StudioEditor({ id }: { id: string }) {
@@ -109,6 +137,19 @@ export function StudioEditor({ id }: { id: string }) {
   const [budgetBlocked, setBudgetBlocked] = useState(false)
   /** 英文输入框的 ref 数组，供键盘流跳转聚焦。 */
   const enRefs = useRef<Array<HTMLTextAreaElement | null>>([])
+  /** 封面文件选择框（藏在"上传封面"按钮后面）。 */
+  const coverRef = useRef<HTMLInputElement | null>(null)
+  /** 封面上传中：禁用按钮，避免连点传出多份。 */
+  const [uploadingCover, setUploadingCover] = useState(false)
+  /**
+   * 正在拖动的分界条。
+   *
+   * 拖拽期间只预览"松手会落到第几句"，**不**实时改分组 —— 边拖边重排列表会让
+   * 行在指头下面跳动，用户根本瞄不准；松手才提交一次。
+   */
+  const [dragging, setDragging] = useState<{ lesson: number; target: number } | null>(null)
+  /** 拖拽中的课时下标（ref 版：pointermove 高频触发，不进 state 免得每帧重渲染）。 */
+  const dragLessonRef = useRef<number | null>(null)
 
   /*
     审校速度采集（设计稿 §11 的「≤15 秒/句」）。
@@ -192,6 +233,20 @@ export function StudioEditor({ id }: { id: string }) {
     [project],
   )
 
+  /** 句子总数：课时边界都按它夹紧，改句子数的地方必须同步。 */
+  const totalSentences = project?.sentences.length ?? 0
+  /** 课时区间（start/end/count 由边界算出，不落库，永远和句子数一致）。 */
+  const ranges = useMemo(
+    () => lessonRanges(project?.lessons ?? [], totalSentences),
+    [project?.lessons, totalSentences],
+  )
+  /** 边界句下标 → 课时下标，列表里据此插分界条。 */
+  const lessonStartAt = useMemo(() => {
+    const map = new Map<number, number>()
+    for (const range of ranges) map.set(range.start, range.index)
+    return map
+  }, [ranges])
+
   function patchSentence(index: number, patch: Partial<StudioSentence>) {
     editsRef.current += 1
     setProject((prev) => {
@@ -245,8 +300,18 @@ export function StudioEditor({ id }: { id: string }) {
         if (data.budget) setTokenBudget(data.budget)
         setBudgetBlocked(false)
         if (data.sentences) {
+          const next = data.sentences
           // 服务端是唯一真值：整份替换，避免本地与服务端各算一份
-          setProject((prev) => (prev ? { ...prev, sentences: data.sentences! } : prev))
+          setProject((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  sentences: next,
+                  // 拆句/合句会改总数，课时边界必须跟着重算，否则分界条会落到句外
+                  lessons: syncLessonDrafts(prev.lessons, prev.sentences.length, next.length),
+                }
+              : prev,
+          )
           // 确认状态按旧下标保留会让标记错位；修完一律重来
           setConfirmed(new Set())
         }
@@ -276,6 +341,86 @@ export function StudioEditor({ id }: { id: string }) {
     el.scrollIntoView({ block: "center", behavior: "smooth" })
   }, [])
 
+  /** 改课时分组：唯一写入口，保证写回去的永远是合法分组。 */
+  const applyLessons = useCallback((next: StudioLessonDraft[]) => {
+    setProject((prev) => (prev ? { ...prev, lessons: next } : prev))
+  }, [])
+
+  /** 课时改名（空标题允许停留，保存/审核时服务端补默认名）。 */
+  const setLessonTitle = useCallback((index: number, title: string) => {
+    setProject((prev) =>
+      prev
+        ? {
+            ...prev,
+            lessons: renameLesson(prev.lessons, index, title, prev.sentences.length),
+          }
+        : prev,
+    )
+  }, [])
+
+  /**
+   * 上传课程封面。
+   *
+   * 落盘是内容寻址（同名同图只存一份），返回值直接写进草稿状态；真正持久化在
+   * `save()` 里 —— 和标题、句子一个节奏，免得用户传了图却以为已经存下了。
+   */
+  const onPickCover = useCallback(async (file: File) => {
+    setUploadingCover(true)
+    setError(null)
+    try {
+      const form = new FormData()
+      form.append("file", file)
+      const res = await fetch("/api/studio/cover", { method: "POST", body: form })
+      const data = (await res.json()) as { url?: string; error?: string }
+      if (!res.ok || !data.url) {
+        setError(data.error ?? "封面上传失败")
+        return
+      }
+      setProject((prev) => (prev ? { ...prev, coverUrl: data.url! } : prev))
+      setMessage("封面已上传，记得保存")
+    } catch {
+      setError("网络异常，封面未上传")
+    } finally {
+      setUploadingCover(false)
+    }
+  }, [])
+
+  /*
+    拖拽分界条：原生 pointer 事件，不用 dnd-kit。
+
+    句子行是 textarea，dnd-kit 的 droppable 得给每一行加 hook —— 那要求把整段
+    `.map` 抽成一个子组件，改动面比收益大；而这条交互只有「竖直一维」，
+    `elementFromPoint` + 行上的 `data-sentence-index` 就够了，且 pointer 事件
+    天然同时覆盖鼠标与触屏。
+  */
+  function onDividerPointerDown(e: ReactPointerEvent<HTMLButtonElement>, lessonIndex: number) {
+    if (locked) return
+    e.preventDefault()
+    dragLessonRef.current = lessonIndex
+    e.currentTarget.setPointerCapture(e.pointerId)
+    setDragging({ lesson: lessonIndex, target: project?.lessons[lessonIndex]?.start ?? 0 })
+  }
+
+  function onDividerPointerMove(e: ReactPointerEvent<HTMLButtonElement>) {
+    const lesson = dragLessonRef.current
+    if (lesson === null) return
+    const target = sentenceIndexAtPoint(e.clientX, e.clientY)
+    if (target === null) return
+    // 目标没变就别 setState：pointermove 一帧能来好几次
+    setDragging((prev) => (prev && prev.target === target ? prev : { lesson, target }))
+  }
+
+  function onDividerPointerUp(e: ReactPointerEvent<HTMLButtonElement>) {
+    const lesson = dragLessonRef.current
+    dragLessonRef.current = null
+    setDragging(null)
+    if (lesson === null || !project) return
+    const target = sentenceIndexAtPoint(e.clientX, e.clientY)
+    // 落回原位 / 没命中任何行：当作取消，不写库
+    if (target === null || target === project.lessons[lesson]?.start) return
+    applyLessons(moveLessonBoundary(project.lessons, lesson, target, project.sentences.length))
+  }
+
   /**
    * 保存草稿。
    *
@@ -292,7 +437,12 @@ export function StudioEditor({ id }: { id: string }) {
       const res = await fetch(`/api/studio/projects/${id}`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ title: project.title, sentences: project.sentences }),
+        body: JSON.stringify({
+          title: project.title,
+          sentences: project.sentences,
+          coverUrl: project.coverUrl,
+          lessons: project.lessons,
+        }),
       })
       const data = (await res.json()) as { error?: string }
       if (!res.ok) {
@@ -400,27 +550,127 @@ export function StudioEditor({ id }: { id: string }) {
 
   return (
     <div className="studio">
-      <div className="studio-row" style={{ marginBottom: 14 }}>
-        <input
-          value={project.title}
-          disabled={locked}
-          onChange={(e) => setProject({ ...project, title: e.target.value })}
-          className="studio-input studio-title-input"
-        />
-        <span className="studio-badge">{STATUS_LABEL[project.status]}</span>
-        <span className="studio-hint" style={{ marginLeft: 0 }}>
-          {project.sentences.length} 句
-          {project.cacheHit ? " · 命中素材缓存" : project.llmCalls ? ` · AI 调用 ${project.llmCalls} 次` : ""}
-        </span>
-        {/*
-          成本可见：token 用量与预算线（设计稿 §6「每个项目有 token 预算上限」）。
-          到 80% 变黄、超了变红 —— 让用户在点 AI 之前就知道还能花多少。
-        */}
-        {tokenBudget > 0 && (
-          <span className="studio-usage" data-state={budgetState(usage.tokensIn + usage.tokensOut, tokenBudget)}>
-            {usageSummary(usage, tokenBudget)}
+      {/*
+        课程头：封面 + 课程标题。
+        封面和标题一样只是草稿字段，随 `save()` 一起落库。没传就保持 NULL ——
+        上架后由 `resolveCourseCover` 兜底成渐变默认封面，比生成占位图省存储也省流量。
+      */}
+      <div className="studio-row studio-head" style={{ marginBottom: 14 }}>
+        <div className="studio-cover">
+          <div className="studio-cover-preview" data-empty={project.coverUrl ? undefined : "1"}>
+            {project.coverUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={project.coverUrl} alt="课程封面" />
+            ) : (
+              <span>默认封面</span>
+            )}
+          </div>
+          <input
+            ref={coverRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp,image/gif"
+            hidden
+            onChange={(e) => {
+              const file = e.target.files?.[0]
+              if (file) void onPickCover(file)
+              // 清空 value：选同一张图再传一次也要触发 onChange
+              e.target.value = ""
+            }}
+          />
+          <div className="studio-row" style={{ gap: 6 }}>
+            <button
+              type="button"
+              className="studio-btn is-small"
+              disabled={locked || uploadingCover}
+              onClick={() => coverRef.current?.click()}
+            >
+              {uploadingCover ? "上传中…" : project.coverUrl ? "换封面" : "上传封面"}
+            </button>
+            {project.coverUrl && !locked && (
+              <button
+                type="button"
+                className="studio-btn is-small"
+                disabled={uploadingCover}
+                onClick={() => setProject({ ...project, coverUrl: null })}
+              >
+                移除
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="studio-head-main">
+          <label className="studio-hint" style={{ marginLeft: 0 }} htmlFor="studio-course-title">
+            课程标题
+          </label>
+          <input
+            id="studio-course-title"
+            value={project.title}
+            disabled={locked}
+            onChange={(e) => setProject({ ...project, title: e.target.value })}
+            className="studio-input studio-title-input"
+            placeholder="课程标题（上架后学员看到的就是它）"
+          />
+          <div className="studio-row" style={{ gap: 8 }}>
+            <span className="studio-badge">{STATUS_LABEL[project.status]}</span>
+            <span className="studio-hint" style={{ marginLeft: 0 }}>
+              {project.sentences.length} 句 · {ranges.length} 个课时
+              {project.cacheHit ? " · 命中素材缓存" : project.llmCalls ? ` · AI 调用 ${project.llmCalls} 次` : ""}
+            </span>
+            {/*
+              成本可见：token 用量与预算线（设计稿 §6「每个项目有 token 预算上限」）。
+              到 80% 变黄、超了变红 —— 让用户在点 AI 之前就知道还能花多少。
+            */}
+            {tokenBudget > 0 && (
+              <span className="studio-usage" data-state={budgetState(usage.tokensIn + usage.tokensOut, tokenBudget)}>
+                {usageSummary(usage, tokenBudget)}
+              </span>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/*
+        课时分组（2026-11 用户需求）。
+        只有"边界"可编辑：改标题、拖分界条、并入下一课。默认每 20 句一节，
+        这里不重复写默认值 —— 服务端 GET 时已经按 20 句下发过一次。
+      */}
+      <div className="studio-card studio-lessons">
+        <div className="studio-row" style={{ justifyContent: "space-between" }}>
+          <span className="studio-lessons-title">课时分组 · 共 {ranges.length} 个课时</span>
+          <span className="studio-hint" style={{ marginLeft: 0 }}>
+            {dragging
+              ? `松手落到第 ${dragging.target + 1} 句前`
+              : "拖动句子列表里的分界条，可调整每个课时的起止"}
           </span>
-        )}
+        </div>
+        <div className="studio-lesson-list">
+          {ranges.map((range) => (
+            <div className="studio-lesson-item" key={range.start}>
+              <span className="studio-lesson-index">{range.index + 1}</span>
+              <input
+                value={project.lessons[range.index]?.title ?? range.title}
+                disabled={locked}
+                onChange={(e) => setLessonTitle(range.index, e.target.value)}
+                className="studio-input studio-lesson-title"
+                placeholder={range.title}
+                aria-label={`第 ${range.index + 1} 课时标题`}
+              />
+              <span className="studio-lesson-range">
+                第 {range.start + 1}–{range.end + 1} 句 · {range.count} 句
+              </span>
+              <button
+                type="button"
+                className="studio-btn is-small"
+                disabled={locked || range.index + 1 >= ranges.length}
+                onClick={() => applyLessons(mergeLessonWithNext(project.lessons, range.index, totalSentences))}
+                title="把这个课时并进下一个课时"
+              >
+                并入下一课
+              </button>
+            </div>
+          ))}
+        </div>
       </div>
 
       {/*
@@ -592,8 +842,50 @@ export function StudioEditor({ id }: { id: string }) {
         <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
           {editable.map((s, i) => {
             const mark = reviewMark(s, confirmed.has(i))
+            const lessonIndex = lessonStartAt.get(i)
             return (
-              <li key={i} className="studio-list-row" data-mark={mark}>
+              <Fragment key={i}>
+                {/*
+                  课时分界条：插在每个课时的第一句之前。
+                  第 1 课时的起点恒为 0（`normalizeLessonDrafts` 的第一条不变量），
+                  所以它只有标题没有拖拽手柄 —— 给一个拖不动的把手比不给更糟。
+                */}
+                {lessonIndex !== undefined && (
+                  <li
+                    className="studio-divider-row"
+                    data-lesson={lessonIndex}
+                    data-active={dragging?.lesson === lessonIndex ? "1" : undefined}
+                  >
+                    <span className="studio-divider-label">
+                      第 {lessonIndex + 1} 课时 ·{" "}
+                      {project.lessons[lessonIndex]?.title || ranges[lessonIndex]?.title}
+                    </span>
+                    <span className="studio-divider-hint">
+                      {dragging?.lesson === lessonIndex
+                        ? `松手落到第 ${dragging.target + 1} 句前`
+                        : "拖动右侧把手，调整本课时起点"}
+                    </span>
+                    {lessonIndex > 0 && (
+                      <button
+                        type="button"
+                        className="studio-divider-handle"
+                        disabled={locked}
+                        onPointerDown={(e) => onDividerPointerDown(e, lessonIndex)}
+                        onPointerMove={onDividerPointerMove}
+                        onPointerUp={onDividerPointerUp}
+                        onPointerCancel={() => {
+                          dragLessonRef.current = null
+                          setDragging(null)
+                        }}
+                        aria-label={`拖动调整第 ${lessonIndex + 1} 课时的起始句`}
+                        title="按住上下拖动"
+                      >
+                        ⠿
+                      </button>
+                    )}
+                  </li>
+                )}
+                <li className="studio-list-row" data-mark={mark} data-sentence-index={i}>
                 <span className="idx">
                   <i className="studio-mark" data-mark={mark} aria-hidden="true" />
                   {i + 1}
@@ -623,7 +915,8 @@ export function StudioEditor({ id }: { id: string }) {
                   style={{ minHeight: 52 }}
                   aria-label={`第 ${i + 1} 句中文`}
                 />
-              </li>
+                </li>
+              </Fragment>
             )
           })}
         </ul>
