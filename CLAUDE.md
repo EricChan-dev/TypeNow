@@ -174,6 +174,25 @@ ssh typenow-prod "su - admin -c '/home/admin/TypeNow/deploy.sh'"
 - 部署是「构建到 `.next-staging` → 校验产物 → 两次 rename 换 `.next`」，失败不动线上；
   上一版留在 `.next-prev`，回退：`mv .next .next-broken && mv .next-prev .next && pm2 restart typenow`
 
+### 新主体服务器（miaoxueshe.cn / 121.41.207.136）只能推产物
+
+`miaoxueshe.cn` 跑在另一台 2C2G 的机器上（`121.41.207.136`），`/home/admin/TypeNow` 里
+**没有 .git**，且 `next build` 的内存峰值会把这台机器打爆 —— 所以上面那条 `deploy.sh` 的
+`git pull + build` 流程在这里走不通，只能用 `scripts/deploy-artifacts.sh`：
+
+```bash
+scripts/deploy-artifacts.sh                # 本机构建 → 上传 .next → 原子切换 → 健康检查
+SKIP_BUILD=1 scripts/deploy-artifacts.sh   # 复用本机已有 .next
+DRY_RUN=1 scripts/deploy-artifacts.sh      # 只打包，不碰服务器
+```
+
+- 上传的是 `.next` 产物（排除 `dev`/`cache`，约 40MB），服务器只负责 `tar x` + rename
+- 换版前旧目录改名 `.next-prev-rollback-<时间戳>`，默认保留 2 个；健康检查（`/login` 200）失败会**自动回滚**
+- `public/` 走增量：服务器 `.deploy-rev` 记录上次部署的 commit，脚本用 `git diff <rev>..HEAD -- public`
+  只传新增/改动的文件；`public` 有变化会再重启一次 pm2（Next 只在启动时索引 `public/`）
+- `pnpm-lock.yaml` 与服务器不一致时默认中止，确认要在服务器装依赖再 `ALLOW_DEPS_CHANGE=1`
+- 微信支付平台公钥在服务器 `/home/admin/keys/wechatpay_pub_key.pem`（v3 验签用），不要删
+
 ## 文档索引
 
 | 想了解 | 看这里 |
