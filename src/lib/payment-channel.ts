@@ -33,6 +33,14 @@ export interface ChannelOption {
   id: PaymentProvider
   label: string
   hint: string
+  /**
+   * 展示但不可点（占位）。
+   *
+   * 用于「渠道还没开通、但产品上要让人看见我们支持它」的场景：2026-11 微信
+   * 服务号还在认证，商户号也还没真正跑通，直接把微信藏掉会让人以为我们只支持
+   * 支付宝；给个灰按钮写「即将开通」既不误导、也不留白。
+   */
+  disabled?: boolean
 }
 
 export interface ChannelAvailability {
@@ -42,6 +50,12 @@ export interface ChannelAvailability {
   wechatReady: boolean
   /** 微信 H5 支付是否开通（`WECHAT_PAY_H5_ENABLED=true`） */
   wechatH5Enabled: boolean
+  /**
+   * 微信支付是否「占位展示」（`WECHAT_PAY_PLACEHOLDER=true`）。
+   * 置位时无论是否配齐都只显示灰按钮，create-order 也直接拒绝 ——
+   * 避免用户真的扫了码却收不到钱。
+   */
+  wechatPlaceholder?: boolean
 }
 
 /** 只认 UA，不碰任何环境变量 —— 便于单测。 */
@@ -61,10 +75,11 @@ export function detectClientEnv(ua: string): ClientEnv {
  * PC 与普通手机浏览器：两个都给 —— PC 是两个二维码，手机上按选择跳转。
  */
 export function resolveChannels(env: ClientEnv, availability: ChannelAvailability): ChannelOption[] {
-  const { alipayReady, wechatReady, wechatH5Enabled } = availability
+  const { alipayReady, wechatReady, wechatH5Enabled, wechatPlaceholder } = availability
 
+  // 微信内：只有微信自己能用，占位/未配置都等于没有可用渠道
   if (env === "wechat_inapp") {
-    if (!wechatReady) return []
+    if (wechatPlaceholder || !wechatReady) return []
     return [{ id: "wechat", label: "微信支付", hint: "在微信内直接完成支付" }]
   }
 
@@ -75,7 +90,10 @@ export function resolveChannels(env: ClientEnv, availability: ChannelAvailabilit
 
   const list: ChannelOption[] = []
 
-  if (wechatReady) {
+  if (wechatPlaceholder) {
+    // 占位优先于「已配置」：配置齐全但商户号还没真正跑通时，宁可灰着
+    list.push({ id: "wechat", label: "微信支付", hint: "开通中，暂不可用", disabled: true })
+  } else if (wechatReady) {
     list.push({
       id: "wechat",
       label: "微信支付",

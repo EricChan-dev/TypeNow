@@ -238,6 +238,13 @@ export async function POST(request: Request) {
         { status: 503 },
       )
     }
+    // 占位期直接拒：前端那个灰按钮只是「看得见」，不该有人真把单下到微信去
+    if (resolvedChannel === "wechat" && process.env.WECHAT_PAY_PLACEHOLDER === "true") {
+      return NextResponse.json(
+        { error: "微信支付正在开通中，请先使用支付宝支付", code: "WECHAT_PLACEHOLDER" },
+        { status: 503 },
+      )
+    }
 
     // 微信内优先 JSAPI，但只能使用与支付 appid 明确一致的 openid；
     // 历史账号可能来自开放平台扫码，不能冒险把它拿去支付。

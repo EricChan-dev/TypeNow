@@ -92,8 +92,9 @@ describe("伙伴端提现 toast：即日结语义", () => {
     expect(src).toContain("d.awaitingReview")
     expect(src).toContain("toast.info(")
     expect(src).toContain("d.message")
-    // fallback 文案必须与服务端口径一致，防止有人改成「提现成功」一类谎报
-    expect(src).toContain("提现已提交，平台审核后当日转账到微信零钱")
+    // fallback 文案必须与服务端口径一致，防止有人改成「提现成功」一类谎报。
+    // 2026-11 起兜底文案按出款窗口说「当日/次日」，不再是硬编码的「当日」。
+    expect(src).toContain("提现已提交，平台审核后${whenFallback}转账到微信零钱")
   })
 
   it("toast.success 只剩「已自动审核/已提交」分支可用（源码顺序：info 分支在前）", () => {

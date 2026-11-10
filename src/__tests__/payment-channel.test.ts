@@ -97,6 +97,31 @@ describe("resolveChannels", () => {
     expect(off?.hint).toContain("长按识别")
     expect(on?.hint).toContain("跳转微信")
   })
+
+  // 2026-11 微信服务号认证中：渠道要「看得见但点不动」，不能藏起来让人以为只支持支付宝，
+  // 也不能真让它下单（钱收不到比少一个按钮更糟）。
+  it("占位期：微信给灰按钮，提示开通中，且标记 disabled", () => {
+    const list = resolveChannels("desktop", { ...both, wechatPlaceholder: true })
+    const wechat = list.find((c) => c.id === "wechat")
+    expect(wechat?.disabled).toBe(true)
+    expect(wechat?.hint).toContain("开通中")
+    // 支付宝不受影响，仍然可选
+    expect(list.find((c) => c.id === "alipay")?.disabled).toBeUndefined()
+  })
+
+  it("占位优先于「已配置」：配置齐全也灰着", () => {
+    const list = resolveChannels("mobile_web", { ...both, wechatPlaceholder: true })
+    expect(list.find((c) => c.id === "wechat")?.disabled).toBe(true)
+  })
+
+  it("微信内置浏览器 + 占位：给空列表（没有别的可付，由前端提示去浏览器）", () => {
+    expect(resolveChannels("wechat_inapp", { ...both, wechatPlaceholder: true })).toEqual([])
+  })
+
+  it("占位影响不到支付宝内：仍只给支付宝", () => {
+    const list = resolveChannels("alipay_inapp", { ...both, wechatPlaceholder: true })
+    expect(list.map((c) => c.id)).toEqual(["alipay"])
+  })
 })
 
 describe("resolvePayMode", () => {

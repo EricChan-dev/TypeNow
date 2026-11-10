@@ -29,6 +29,7 @@ import {
   type PartnerTier,
 } from "@/lib/partner-rules"
 import { withdrawLimits } from "@/lib/payout/config"
+import { WITHDRAW_CONFIRM_NOTE, WITHDRAW_CUTOFF_LABEL } from "@/lib/withdraw-settlement"
 
 export const metadata: Metadata = {
   title: "提现步骤说明",
@@ -155,7 +156,7 @@ export default async function WithdrawGuidePage() {
     },
     {
       icon: ShieldCheck,
-      title: "自动审核，当日结算",
+      title: "自动审核，当日出款",
       body: (
         <>
           额度内的提现由系统<strong>自动审核</strong>，不再逐笔排队等人工；
@@ -163,18 +164,33 @@ export default async function WithdrawGuidePage() {
           提交成功不代表已经到账。
         </>
       ),
-      note: <>一分钟内连点多次不会多打款 —— 接口按用户限流，且当天额度会被已提交的单子占用。</>,
+      note: (
+        <>
+          对公账户的出款窗口每天 <b>{WITHDRAW_CUTOFF_LABEL}</b> 截止：
+          <b>{WITHDRAW_CUTOFF_LABEL} 前</b>提交的当天出款，<b>{WITHDRAW_CUTOFF_LABEL} 后</b>
+          提交的顺延到次日，到账{WITHDRAW_CONFIRM_NOTE}。一分钟内连点多次不会多打款 ——
+          接口按用户限流，且当天额度会被已提交的单子占用。
+        </>
+      ),
     },
     {
       icon: Zap,
-      title: "当日发起转账",
+      title: `${WITHDRAW_CUTOFF_LABEL} 前提交，当日发起转账`,
       body: (
         <>
-          审核通过后<strong>当场发起</strong>微信「商家转账到零钱」，不再等到第二天。
-          平台侧发起时间与你的提交时间在同一天。
+          审核通过后<strong>当场发起</strong>微信「商家转账到零钱」。
+          平台侧发起时间：{WITHDRAW_CUTOFF_LABEL} 前提交的就是当天，
+          {WITHDRAW_CUTOFF_LABEL} 之后提交的排到次日 —— 提现页顶部会按当前时间
+          直接告诉你这笔是「今日到账」还是「明日到账」。
         </>
       ),
-      note: <>转账需要商户运营账户有余额；平台侧失败会自动重试，不会让你重新申请一遍。</>,
+      note: (
+        <>
+          转账需要商户运营账户有余额；平台侧失败会自动重试，不会让你重新申请一遍。
+          {WITHDRAW_CUTOFF_LABEL} 是资金从对公账户出款的时间，不是你点按钮的时刻 ——
+          21 点提交的单子当天出不去，第二天一早就走。
+        </>
+      ),
     },
     {
       icon: CheckCircle2,
@@ -195,7 +211,7 @@ export default async function WithdrawGuidePage() {
     {
       label: "审核中",
       className: "bg-sky-500/10 text-sky-400",
-      hint: "已提交，等待审核/发起转账（额度内自动审核，当日处理）。此时钱已经从可提现余额里占用，不会重复扣除。",
+      hint: `已提交，等待审核/发起转账（额度内自动审核；${WITHDRAW_CUTOFF_LABEL} 前提交当日出款，之后次日）。此时钱已经从可提现余额里占用，不会重复扣除。`,
     },
     {
       label: "核对中",

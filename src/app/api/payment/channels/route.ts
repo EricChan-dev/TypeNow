@@ -26,11 +26,15 @@ export function GET(request: Request) {
   const alipayReady = isAlipayAvailable()
   const mock = isAlipayMockEnabled()
   const wechatReady = isWechatPayAvailable()
+  // 占位开关：微信服务号/商户号还没真跑通之前置 true，前端显示灰按钮「开通中」，
+  // 后端 create-order 同样拒绝 —— 只在前端灰掉的话，手改请求就能绕过。
+  const wechatPlaceholder = process.env.WECHAT_PAY_PLACEHOLDER === "true"
 
   const channels = resolveChannels(env, {
     alipayReady,
     wechatReady,
     wechatH5Enabled: process.env.WECHAT_PAY_H5_ENABLED === "true",
+    wechatPlaceholder,
   })
 
   return NextResponse.json({

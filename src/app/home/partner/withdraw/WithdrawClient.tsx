@@ -10,13 +10,25 @@ import {
   fmtFen as fmt,
   withdrawProgress,
 } from "@/lib/partner-rules"
+import {
+  WITHDRAW_CONFIRM_NOTE,
+  WITHDRAW_CUTOFF_LABEL,
+  estimateWithdrawEta,
+  type WithdrawEta,
+} from "@/lib/withdraw-settlement"
 
 /**
  * 申请提现页的客户端部分（2026-10-22 从 PartnerDashboard 整体迁移而来）。
  *
- * 2026-11 口径更新：佣金取消冷静期，**当日可提、即日结** ——
+ * 2026-11 口径更新：佣金取消冷静期，**当日可提** ——
  *   额度内提现由服务端自动审核并在申请时发起转账；微信「商家转账到零钱」
  *   需要收款方确认，所以文案只说「当日发起/待确认收款」，不承诺「实时到账」。
+ *
+ * 2026-11 出款窗口：款项进公司对公账户，对公出款**每日 17:00 截止** ——
+ *   17:00 前提交当日到账，17:00 后提交次日到账。截止判断在
+ *   `@/lib/withdraw-settlement`（纯函数、按上海时区），本页只负责展示：
+ *   截止时刻随时间流逝会翻转，所以不能写死「今日到账」，也不能在 SSR
+ *   阶段算（服务端与用户时钟可能不同）—— 挂载后计算并每分钟刷新一次。
  *
  * 迁移时同步做的三件事：
  *  1. 状态标签改口径 —— 商家侧的出款失败（运营账户余额 / IP 白名单等平台问题）
@@ -81,6 +93,14 @@ export default function WithdrawClient() {
   const [redeeming, setRedeeming] = useState(false)
   // 记录里展开看打款详情的那一条（微信转账单号 / 到账时间 / 人工核对）
   const [openWithdrawal, setOpenWithdrawal] = useState<string | null>(null)
+  /**
+   * 出款窗口（17:00 截止）的判定结果。
+   *
+   * null = 还没挂载：此时页面显示中性的「口径」文案，不写「今日/明日」。
+   * 不能在渲染期直接 estimateWithdrawEta() —— 服务端渲染时算一次、客户端水合
+   * 时又算一次，恰好跨过 17:00 就会报水合不匹配；而且两个时钟本来就可能不同。
+   */
+  const [eta, setEta] = useState<WithdrawEta | null>(null)
 
   useEffect(() => {
     fetch("/api/partner/dashboard")
@@ -94,6 +114,17 @@ export default function WithdrawClient() {
       .catch(() => {
         /* 记录列表拿不到不影响主流程 */
       })
+  }, [])
+
+  /**
+   * 出款窗口每分钟重算一次：用户把页面开着跨过 17:00，文案要自己从
+   * 「今日到账」翻成「明日到账」，不能等人刷新。
+   */
+  useEffect(() => {
+    const tick = () => setEta(estimateWithdrawEta())
+    tick()
+    const timer = window.setInterval(tick, 60_000)
+    return () => window.clearInterval(timer)
   }, [])
 
   /**
@@ -155,11 +186,13 @@ export default function WithdrawClient() {
       const d = await res.json()
       if (!res.ok) throw new Error(d.error || "提现失败")
       // 即日结：额度内自动审核并当场发起转账，但到账仍需微信收款确认。
-      // 服务端 message 是最准确的状态描述；这里绝不自行谎报「已到账」。
+      // 服务端 message 是最准确的状态描述（含 17:00 截止后的次日口径）；
+      // 这里的兜底文案也要按当前窗口说，不能硬编码「当日」。
+      const whenFallback = eta?.beforeCutoff ? "当日" : "次日"
       if (d.awaitingReview) {
-        toast.info(d.message || "提现已提交，平台审核后当日转账到微信零钱")
+        toast.info(d.message || `提现已提交，平台审核后${whenFallback}转账到微信零钱`)
       } else {
-        toast.success(d.message || `提现已提交 ${fmt(d.amount ?? 0)}，当日发起转账`)
+        toast.success(d.message || `提现已提交 ${fmt(d.amount ?? 0)}，${whenFallback}发起转账`)
       }
       // 拆单必须当场说清：不提这一句，用户到账后看到"两笔"会以为被拆了钱，
       // 未开通自动到账时还得在微信里点 N 次确认 —— 那更要提前告知。
@@ -423,6 +456,25 @@ export default function WithdrawClient() {
               ? `另有 ${fmt(data.cooling)} 历史佣金待解冻（冷静期已取消）`
               : `${COMMISSION_SETTLEMENT_LABEL} · ${COMMISSION_SETTLEMENT_NOTE}`}
         </div>
+        {/*
+          出款窗口（对公账户出款每日 17:00 截止）。这一行是「我现在提交，
+          钱什么时候到」的唯一答案，所以放在余额正下方 —— 藏进提交按钮附近的
+          小字里，用户等钱时才去翻。
+          未挂载（eta === null）时给中性口径，不写「今日/明日」。
+        */}
+        <div className="mt-2 flex items-start gap-1.5 text-xs">
+          <span
+            aria-hidden
+            className={`mt-1.5 inline-block h-1.5 w-1.5 shrink-0 rounded-full ${
+              eta && !eta.beforeCutoff ? "bg-amber-400" : "bg-emerald-400"
+            }`}
+          />
+          <span className="text-muted-foreground/80 leading-relaxed">
+            {eta
+              ? eta.detail
+              : `每日 ${WITHDRAW_CUTOFF_LABEL} 前提交当日到账，之后次日到账（${WITHDRAW_CONFIRM_NOTE}）`}
+          </span>
+        </div>
       </div>
 
       {/* 有一笔转账已在微信侧发起、等用户点「确认收款」（WAIT_USER_CONFIRM）。
@@ -557,7 +609,8 @@ export default function WithdrawClient() {
           </p>
         )}
         <p className="text-xs text-muted-foreground/70">
-          提现零门槛，不要求攒到固定金额（仅微信单笔转账最低 {fmt(WITHDRAW_MIN_FEN)}）；佣金按整笔占用、不能拆开提，余额不足一笔时请直接点「全部」。额度内自动审核、当日发起转账，到账以微信收款确认为准（单笔上限 {fmt(data.limits?.maxFen ?? 0)}、今日剩余 {fmt(data.limits?.remainingTodayFen ?? 0)}）。
+          提现零门槛，不要求攒到固定金额（仅微信单笔转账最低 {fmt(WITHDRAW_MIN_FEN)}）；佣金按整笔占用、不能拆开提，余额不足一笔时请直接点「全部」。额度内自动审核，
+          {eta?.beforeCutoff ? "当日发起转账" : "次日发起转账"}，到账以微信收款确认为准（单笔上限 {fmt(data.limits?.maxFen ?? 0)}、今日剩余 {fmt(data.limits?.remainingTodayFen ?? 0)}）。
         </p>
         {/*
           额度见底有两种原因，必须分开说：用户自己的额度用完了（等明天），

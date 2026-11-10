@@ -17,6 +17,7 @@ import {
 import { splitTransferPlan } from "@/lib/payout/split"
 import { isWeChatPayConfigured, newTransferOutBillNo } from "@/lib/wechat-pay"
 import { parseWithdrawAmount, selectCommissionRows } from "@/lib/withdraw-amount"
+import { WITHDRAW_CUTOFF_LABEL, estimateWithdrawEta, withdrawEtaSentence } from "@/lib/withdraw-settlement"
 
 /**
  * 提现申请（落单 + 额度内当场发起转账 = 即日结）。
@@ -451,9 +452,13 @@ export async function POST(request: Request) {
    * 只落单：由运营当日线下转账后 `mark_paid`。绝不在这里假装已到账。
    */
   let payout: PayoutOutcome | null = null
+  // 对公账户出款窗口每天 17:00 截止：17 点前提交当日出款、之后顺延次日。
+  // 这段文案过去硬编码「当日」，21 点提交的用户会以为当天就能到账。
+  const eta = estimateWithdrawEta()
+  const etaSentence = withdrawEtaSentence()
   let settlementMessage = autoApproved
-    ? "提现已提交，平台将在当日完成转账"
-    : "提现已提交，平台审核后当日转账"
+    ? `提现已提交，${etaSentence}`
+    : `提现已提交，审核通过后${etaSentence}`
 
   if (autoApproved && payoutMode() === "wechat" && isWeChatPayConfigured() && transferConfig()) {
     try {
@@ -474,7 +479,7 @@ export async function POST(request: Request) {
         // 钱已经部分到账，绝不能再说"重试"或"已提交"——那会让用户以为整笔都在路上
         settlementMessage = `提现已部分到账，差额需人工核对：${payout.error}`
       } else if (payout.result === "failed") {
-        settlementMessage = "提现已提交，平台会在当日重试转账"
+        settlementMessage = `提现已提交，${etaSentence}`
       } else if (payout.result === "uncertain") {
         settlementMessage = "提现已提交，平台正在核对转账结果"
       } else if (payout.result === "no_openid") {
@@ -498,8 +503,8 @@ export async function POST(request: Request) {
     await pushNotice({
       userId: session.userId,
       kind: "withdraw_review",
-      title: autoApproved ? "提现已提交，当日出款" : "提现已提交，当日审核",
-      body: `${fmtFen(payableFen)} ${autoApproved ? "已通过自动审核，平台当日发起转账" : "已提交，平台审核后当日发起转账"}${offsetFen > 0 ? `；本次先抵扣了退款回扣 ${fmtFen(offsetFen)}` : ""}。到账时间以微信收款确认为准。`,
+      title: autoApproved ? `提现已提交，${eta.label}` : "提现已提交，待审核",
+      body: `${fmtFen(payableFen)} ${autoApproved ? "已通过自动审核" : "已提交，平台审核通过后"}${eta.beforeCutoff ? `平台将于今日 ${WITHDRAW_CUTOFF_LABEL} 前发起转账` : `平台将于明日（${eta.etaDate.slice(5)}）发起转账`}${offsetFen > 0 ? `；本次先抵扣了退款回扣 ${fmtFen(offsetFen)}` : ""}。到账以微信收款确认为准。`,
       link: "/home/partner",
     }).catch((e) => console.error("[Withdraw] 通知发送失败（不影响提现）:", e))
   }

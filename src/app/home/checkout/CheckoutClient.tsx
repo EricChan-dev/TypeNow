@@ -62,7 +62,9 @@ export function CheckoutClient({ plan }: { plan: PlanKey }) {
   >("native")
   const [provider, setProvider] = useState<"wechat" | "alipay">("wechat")
   /** 服务端按 UA + 配置给出的可用渠道；未到达前不渲染任何支付区块 */
-  const [channels, setChannels] = useState<{ id: "wechat" | "alipay"; label: string; hint: string }[]>([])
+  const [channels, setChannels] = useState<
+    { id: "wechat" | "alipay"; label: string; hint: string; disabled?: boolean }[]
+  >([])
   /** 已选渠道。单渠道时自动选定并直接下单，不给用户制造无意义的选择 */
   const [selected, setSelected] = useState<"wechat" | "alipay" | null>(null)
   /**
@@ -238,7 +240,7 @@ export function CheckoutClient({ plan }: { plan: PlanKey }) {
       try {
         const res = await fetch("/api/payment/channels")
         const data = (await res.json()) as {
-          channels?: { id: "wechat" | "alipay"; label: string; hint: string }[]
+          channels?: { id: "wechat" | "alipay"; label: string; hint: string; disabled?: boolean }[]
           blocked?: "wechat_inapp"
         }
         const list = data.channels ?? []
@@ -255,12 +257,16 @@ export function CheckoutClient({ plan }: { plan: PlanKey }) {
           return
         }
         setChannels(list)
-        if (list.length === 1) {
-          setSelected(list[0].id)
+        // 占位渠道（灰按钮）不参与自动选择：否则用户会被直接推进「即将开通」那一条
+        const pickable = list.filter((c) => !c.disabled)
+        if (pickable.length === 1) {
+          setSelected(pickable[0].id)
           // 先落渠道再下单：否则下面 createOrder 的 loading 期仍显示默认的微信文案
-          setProvider(list[0].id)
+          setProvider(pickable[0].id)
           setChannelResolved(true)
-          void createOrder(list[0].id)
+          void createOrder(pickable[0].id)
+        } else if (pickable.length === 0) {
+          void createOrder()
         } else {
           setStep("choose")
         }
@@ -536,33 +542,37 @@ export function CheckoutClient({ plan }: { plan: PlanKey }) {
             {/* 渠道切换条：以前只有「选择支付方式」那一步能选，选完就锁死在当前二维码，
                 想换支付宝得去找角落里的「重新生成订单」（绝大多数人找不到）。
                 切换即重新下单：一个订单号只挂一个渠道，旧单交给 order-sweep 过期即可。 */}
-            {step === "ready" && !mockOrder && channels.length > 1 && (
-              <div className="mt-4 inline-flex rounded-full border border-border bg-muted/40 p-0.5">
-                {channels.map((c) => {
-                  const active = provider === c.id
-                  return (
-                    <button
-                      key={c.id}
-                      type="button"
-                      onClick={() => {
-                        if (active) return
-                        setSelected(c.id)
-                        void createOrder(c.id)
-                      }}
-                      className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
-                        active
-                          ? c.id === "alipay"
-                            ? "bg-[#1677FF] text-white"
-                            : "bg-[#07C160] text-white"
-                          : "text-muted-foreground hover:text-foreground"
-                      }`}
-                    >
-                      {c.id === "alipay" ? "支付宝" : "微信支付"}
-                    </button>
-                  )
-                })}
-              </div>
-            )}
+            {step === "ready" &&
+              !mockOrder &&
+              channels.filter((c) => !c.disabled).length > 1 && (
+                <div className="mt-4 inline-flex rounded-full border border-border bg-muted/40 p-0.5">
+                  {channels
+                    .filter((c) => !c.disabled)
+                    .map((c) => {
+                      const active = provider === c.id
+                      return (
+                        <button
+                          key={c.id}
+                          type="button"
+                          onClick={() => {
+                            if (active) return
+                            setSelected(c.id)
+                            void createOrder(c.id)
+                          }}
+                          className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
+                            active
+                              ? c.id === "alipay"
+                                ? "bg-[#1677FF] text-white"
+                                : "bg-[#07C160] text-white"
+                              : "text-muted-foreground hover:text-foreground"
+                          }`}
+                        >
+                          {c.id === "alipay" ? "支付宝" : "微信支付"}
+                        </button>
+                      )
+                    })}
+                </div>
+              )}
 
             <div className="mt-4 flex min-h-[240px] w-full items-center justify-center">
               {step === "blocked" && (
@@ -592,11 +602,18 @@ export function CheckoutClient({ plan }: { plan: PlanKey }) {
                     <button
                       key={c.id}
                       type="button"
+                      disabled={c.disabled}
                       onClick={() => {
+                        if (c.disabled) return
                         setSelected(c.id)
                         void createOrder(c.id)
                       }}
-                      className="flex w-full items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3 text-left transition-colors hover:border-primary hover:bg-muted/40"
+                      aria-disabled={c.disabled || undefined}
+                      className={`flex w-full items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3 text-left transition-colors ${
+                        c.disabled
+                          ? "cursor-not-allowed opacity-55"
+                          : "hover:border-primary hover:bg-muted/40"
+                      }`}
                     >
                       <span className="flex flex-col">
                         <span className="text-sm font-semibold text-card-foreground">
@@ -604,7 +621,13 @@ export function CheckoutClient({ plan }: { plan: PlanKey }) {
                         </span>
                         <span className="text-[11px] text-muted-foreground">{c.hint}</span>
                       </span>
-                      <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+                      {c.disabled ? (
+                        <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">
+                          即将开通
+                        </span>
+                      ) : (
+                        <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+                      )}
                     </button>
                   ))}
                 </div>
