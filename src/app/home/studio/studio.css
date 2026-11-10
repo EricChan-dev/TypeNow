@@ -89,6 +89,14 @@ html[data-site-theme="dark"] .studio {
   color: var(--s-muted);
 }
 
+/* 上传区下方的限制说明（视频课不支持），与 .studio-hint 的区别是不右靠 */
+.studio-upload-note {
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--s-muted);
+}
+
 .studio-input,
 .studio-textarea {
   width: 100%;

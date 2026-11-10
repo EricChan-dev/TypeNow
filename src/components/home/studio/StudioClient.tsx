@@ -205,6 +205,15 @@ export function StudioClient({ tier }: { tier: string }) {
         )}
 
         {/*
+          视频课的口子不在孵化间：这里的产物是句子课（Course → Lesson → Sentence），
+          视频课是另一种 content_type，得走我们这边上传。写在选择文件的下方，
+          是因为用户真正会想「我传个 mp4 行不行」的时刻就是这里。
+        */}
+        <p className="studio-upload-note">
+          课程孵化间暂不支持视频课上传，如有需要请联系客服。
+        </p>
+
+        {/*
           版权声明（设计稿 §9.1）。三选一 + 一句必须主动点的声明：
           `select` 而不是默认选中某一项 —— "默认已选"会让用户在没有意识的情况下
           替自己背书，这一格必须是被看见、被点过的。

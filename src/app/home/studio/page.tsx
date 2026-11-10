@@ -115,6 +115,16 @@ export default function StudioIntroPage() {
         </div>
 
         <p className="si-hero-note">会员专享（不含免费会员与体验会员）· 单份素材 ≤ 10MB · 审校完才会提交</p>
+        {/*
+          视频课不走孵化间。
+          孵化间的产物是「Course → Lesson → Sentence」的句子课，视频课是另一套
+          内容类型（courses.content_type = video，播 `/home/animation/[id]`），
+          目前只能由我们这边上传。用户在选择素材之前就该知道这件事，别等到
+          传了 20MB 的 mp4 才提示 —— 所以这句写在介绍页，不塞进错误提示。
+        */}
+        <p className="si-hero-note si-hero-note--sub">
+          课程孵化间暂不支持视频课上传，如有需要请联系客服。
+        </p>
       </section>
 
       {/* ── 四步流程 ── */}
