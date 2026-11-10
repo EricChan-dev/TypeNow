@@ -403,8 +403,8 @@ export default function PartnerDashboard({
               data.debt > 0
                 ? `另有 ${fmt(data.debt)} 退款回扣待抵扣`
                 : data.available > 0
-                  ? "仅历史（微信）订单的佣金需要提现 · 点击提现"
-                  : "支付宝订单佣金已自动到账"
+                  ? "点击提现"
+                  : "暂无待提现佣金"
             }
             accent
             onClick={() => router.push("/home/partner/withdraw")}

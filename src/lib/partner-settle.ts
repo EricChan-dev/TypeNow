@@ -2,6 +2,7 @@ import { db } from "@/lib/db"
 import { partnerCommissions, users } from "@/lib/db/schema"
 import { eq } from "drizzle-orm"
 import { bindAlipayRoyaltyRelation, isAlipayConfigured, settleAlipayOrder } from "@/lib/alipay"
+import { isAlipayChannelDisabled } from "@/lib/alipay-channel"
 
 /**
  * 支付成功后的「当场分账」。
@@ -31,6 +32,9 @@ interface SettleInput {
 
 export async function settleAlipayCommission({ orderId, provider }: SettleInput): Promise<SettleOutcome> {
   if (provider !== "alipay") return "skipped"
+  // 2026-11-10 用户口径：短期只做微信支付 + 微信分销，支付宝分账整体停用 ——
+  // 佣金一律留在余额里走微信提现。渠道下线期间不应该有任何一笔走进下面的分账逻辑。
+  if (isAlipayChannelDisabled()) return "skipped"
   if (!isAlipayConfigured()) return "skipped"
   if (!db) return "skipped"
 

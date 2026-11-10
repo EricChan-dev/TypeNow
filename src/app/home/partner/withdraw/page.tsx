@@ -60,10 +60,11 @@ export default async function PartnerWithdrawPage() {
           </Link>
         </div>
         <div className="text-xl font-bold sm:text-2xl">申请提现</div>
-        {/* 2026-11-07 起支付宝订单的佣金在付款成功时就已分账到账（partner-settle），
-            余额里只剩历史（微信）订单的佣金。不写这句，合伙人会以为系统漏发了。 */}
+        {/* 2026-11-10 起支付宝收款与分账整体停用（短期只走微信支付 + 微信分销），
+            佣金只会来自微信支付订单，且全部需要本人发起提现 —— 不再有
+            「支付宝订单当场到账」那条路径（见 lib/alipay-channel）。 */}
         <p className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs leading-relaxed text-muted-foreground">
-          支付宝订单的佣金已自动到账，不需要提现；这里只处理历史（微信）订单留下的余额。
+          佣金不会自动到账：需要你在这里发起提现，审核后打到你绑定的微信零钱。
         </p>
         <WithdrawClient />
       </div>

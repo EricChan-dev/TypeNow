@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { isAlipayAvailable, isAlipayMockEnabled } from "@/lib/alipay-mock"
 import { isWechatPayAvailable } from "@/lib/wechat-pay"
 import { detectClientEnv, resolveChannels } from "@/lib/payment-channel"
+import { isAlipayChannelDisabled } from "@/lib/alipay-channel"
 
 /**
  * 当前环境**实际可用**的支付渠道。
@@ -29,8 +30,8 @@ export function GET(request: Request) {
   // 占位开关：微信服务号/商户号还没真跑通之前置 true，前端显示灰按钮「开通中」，
   // 后端 create-order 同样拒绝 —— 只在前端灰掉的话，手改请求就能绕过。
   const wechatPlaceholder = process.env.WECHAT_PAY_PLACEHOLDER === "true"
-  // 支付宝收款整体停用（短期只走微信，见 lib/payment-channel 的 alipayDisabled）
-  const alipayDisabled = process.env.PAYMENT_ALIPAY_DISABLED === "true"
+  // 支付宝收款整体停用（短期只走微信，见 lib/alipay-channel 与 lib/payment-channel 的 alipayDisabled）
+  const alipayDisabled = isAlipayChannelDisabled()
 
   const channels = resolveChannels(env, {
     alipayReady,

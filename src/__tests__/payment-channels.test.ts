@@ -1,18 +1,31 @@
-import { describe, it, expect, vi, beforeEach } from "vitest"
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 
 /**
  * 支付渠道下发。
  *
  * 这段逻辑决定了收银台上有几个按钮，且**必须在服务端算** —— 前端嗅 UA 可以被绕过，
- * 而且「支付宝配没配」只有服务端知道。用例覆盖两条产品决策：
+ * 而且「支付宝配没配」只有服务端知道。用例覆盖三条产品决策：
  *   1. 支付宝可用 → 全平台只给支付宝；微信内置浏览器直接空列表 + blocked。
  *      （支付宝在微信 webview 里被屏蔽，给按钮只会白屏）
  *   2. 支付宝不可用 → 回落原微信链路，避免商户号下来前把付款彻底关掉。
+ *   3. 支付宝整体停用（PAYMENT_ALIPAY_DISABLED=true）→ 即便密钥齐全也只给微信。
  */
-const state = { alipayReady: false }
+const state = { alipayReady: false, wechatReady: false }
 
 vi.mock("@/lib/alipay", () => ({
   isAlipayConfigured: () => state.alipayReady,
+}))
+
+/**
+ * 微信侧只关心「可用 / 不可用」一个布尔值，所以用可切换的假实现。
+ *
+ * 真实实现是 `isWeChatPayConfigured() || isDevMode()`，而 `isDevMode()` 要求
+ * `NODE_ENV === "development"` —— vitest 跑在 test 环境，真实判断恒为 false，
+ * 那么「回落微信」「停用后只给微信」这几条永远拿不到 wechat 渠道，测的是空气。
+ * 反过来，如果一律返回 true，第一条（支付宝可用时只给支付宝）又不成立了。
+ */
+vi.mock("@/lib/wechat-pay", () => ({
+  isWechatPayAvailable: () => state.wechatReady,
 }))
 
 const { GET } = await import("@/app/api/payment/channels/route")
@@ -31,6 +44,7 @@ const WECHAT_IOS = `${IPHONE} MicroMessenger/8.0.44`
 describe("支付渠道：支付宝可用时只给支付宝", () => {
   beforeEach(() => {
     state.alipayReady = true
+    state.wechatReady = false
   })
 
   it("桌面只给支付宝", async () => {
@@ -54,6 +68,7 @@ describe("支付渠道：支付宝可用时只给支付宝", () => {
 describe("支付渠道：支付宝未配置时回落微信", () => {
   beforeEach(() => {
     state.alipayReady = false
+    state.wechatReady = true
   })
 
   it("桌面给微信扫码", async () => {
@@ -66,5 +81,41 @@ describe("支付渠道：支付宝未配置时回落微信", () => {
     const data = await (await call(WECHAT_IOS)).json()
     expect(data.channels.map((c: { id: string }) => c.id)).toEqual(["wechat"])
     expect(data.blocked).toBeUndefined()
+  })
+})
+
+/**
+ * 2026-11-10 用户口径：「为了管理方便，我们短期就支持微信支付、微信分销即可，
+ * 先不用支付宝支付支付宝分账了」。
+ *
+ * 关键点：停用与「没配置」是两件事 —— 这里让 isAlipayConfigured() 恒为 true
+ * （密钥齐全），只打开 PAYMENT_ALIPAY_DISABLED，验证渠道照样被摘掉。
+ * 否则一旦有人只改了判断顺序，就会出现「密钥在、按钮也在」的漏网。
+ */
+describe("支付渠道：支付宝整体停用（PAYMENT_ALIPAY_DISABLED）", () => {
+  beforeEach(() => {
+    state.alipayReady = true
+    state.wechatReady = true
+    process.env.PAYMENT_ALIPAY_DISABLED = "true"
+  })
+
+  afterEach(() => {
+    delete process.env.PAYMENT_ALIPAY_DISABLED
+  })
+
+  it("桌面：即使支付宝已配置，也只给微信", async () => {
+    const data = await (await call(DESKTOP)).json()
+    expect(data.channels.map((c: { id: string }) => c.id)).toEqual(["wechat"])
+  })
+
+  it("手机浏览器：只给微信", async () => {
+    const data = await (await call(IPHONE)).json()
+    expect(data.channels.map((c: { id: string }) => c.id)).toEqual(["wechat"])
+  })
+
+  it("支付宝内打开时没有任何可用渠道，也不给微信（支付宝内调不起微信）", async () => {
+    const data = await (await call(`${IPHONE} AlipayClient/10.5.36`)).json()
+    expect(data.channels).toEqual([])
+    expect(data.env).toBe("alipay_inapp")
   })
 })

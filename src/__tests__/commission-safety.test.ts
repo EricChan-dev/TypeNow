@@ -85,3 +85,35 @@ describe("订阅激活路径的接线（只写判定不接线等于没做）", (
     expect(src).toContain("追溯佣金写入失败，需人工补记")
   })
 })
+
+/**
+ * 2026-11-10 用户口径：「为了管理方便，我们短期就支持微信支付、微信分销即可，
+ * 先不用支付宝支付支付宝分账了」。
+ *
+ * 这几条是防线：停用期间任何一条漏网都是真金白银（分账真把钱划走、下单真
+ * 拉起支付宝）。所以不只测开关函数，还要钉住四个入口都接了这个开关。
+ */
+describe("支付宝渠道停用（PAYMENT_ALIPAY_DISABLED）", () => {
+  const settle = stripComments(read("src/lib/partner-settle.ts"))
+  const order = stripComments(read("src/app/api/payment/create-order/route.ts"))
+  const bindApi = stripComments(read("src/app/api/partner/alipay/route.ts"))
+  const bindPage = stripComments(read("src/app/home/partner/alipay/page.tsx"))
+
+  it("分账入口进函数就返回 skipped，早于任何查库", () => {
+    const guardIdx = settle.indexOf('isAlipayChannelDisabled()) return "skipped"')
+    expect(guardIdx).toBeGreaterThan(-1)
+    // 必须排在查佣金那一步之前：先决定要不要做，再决定怎么做
+    expect(guardIdx).toBeLessThan(settle.indexOf(".from(partnerCommissions)"))
+  })
+
+  it("create-order 硬拦支付宝下单（前端不还按钮也绕不过）", () => {
+    expect(order).toMatch(/resolvedChannel === "alipay" && isAlipayChannelDisabled\(\)/)
+    expect(order).toContain("ALIPAY_DISABLED")
+  })
+
+  it("收款支付宝的绑定接口与页面一起下线（避免绑一个用不上的账号）", () => {
+    expect(bindApi).toContain("ALIPAY_DISABLED")
+    expect(bindPage).toContain("isAlipayChannelDisabled()")
+    expect(bindPage).toContain('redirect("/home/partner")')
+  })
+})

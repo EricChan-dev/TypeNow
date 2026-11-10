@@ -4,6 +4,7 @@ import { users } from "@/lib/db/schema"
 import { eq } from "drizzle-orm"
 import { getSession } from "@/lib/auth/session"
 import { bindAlipayRoyaltyRelation, isAlipayConfigured } from "@/lib/alipay"
+import { isAlipayChannelDisabled } from "@/lib/alipay-channel"
 
 /**
  * 合伙人收款支付宝绑定。
@@ -34,6 +35,12 @@ export async function GET() {
   const session = await getSession()
   if (!session) return NextResponse.json({ error: "请先登录" }, { status: 401 })
   if (!db) return NextResponse.json({ error: "服务未配置" }, { status: 500 })
+  if (isAlipayChannelDisabled()) {
+    return NextResponse.json(
+      { error: "收款支付宝暂未开放，佣金统一走微信提现", code: "ALIPAY_DISABLED" },
+      { status: 503 },
+    )
+  }
 
   const [row] = await db
     .select({
@@ -60,6 +67,12 @@ export async function POST(request: Request) {
   const session = await getSession()
   if (!session) return NextResponse.json({ error: "请先登录" }, { status: 401 })
   if (!db) return NextResponse.json({ error: "服务未配置" }, { status: 500 })
+  if (isAlipayChannelDisabled()) {
+    return NextResponse.json(
+      { error: "收款支付宝暂未开放，佣金统一走微信提现", code: "ALIPAY_DISABLED" },
+      { status: 503 },
+    )
+  }
 
   const body = (await request.json().catch(() => ({}))) as { account?: string; realName?: string }
   const account = (body.account ?? "").trim()

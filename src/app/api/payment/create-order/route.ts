@@ -28,6 +28,7 @@ import {
   createWapPayUrl,
 } from "@/lib/alipay"
 import { isAlipayAvailable, isAlipayMockEnabled, mockOutTradeNo } from "@/lib/alipay-mock"
+import { isAlipayChannelDisabled } from "@/lib/alipay-channel"
 import { detectClientEnv, resolvePayMode } from "@/lib/payment-channel"
 import { getUpgradeBasis } from "@/lib/subscription"
 import { expireStaleOrders } from "@/lib/expiry-sweep"
@@ -247,7 +248,7 @@ export async function POST(request: Request) {
         { status: 400 },
       )
     }
-    if (resolvedChannel === "alipay" && process.env.PAYMENT_ALIPAY_DISABLED === "true") {
+    if (resolvedChannel === "alipay" && isAlipayChannelDisabled()) {
       return NextResponse.json(
         { error: "支付宝收款暂未开放，请使用微信支付", code: "ALIPAY_DISABLED" },
         { status: 503 },
