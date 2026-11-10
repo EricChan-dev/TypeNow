@@ -408,7 +408,9 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
   }
 
   return (
-    <div className="at-stage chat-stage">
+    // is-live：已经开口说话。手机端据此把字幕压成顶部一条，把剩余高度全给记录
+    // （见 chat.css「对话进行中」那段），否则大半个屏幕被头像和工具条占着。
+    <div className={cn("at-stage chat-stage", messages.length > 0 && "is-live")}>
       {/* ── 顶栏 ── */}
       <header className="at-topbar">
         <Link href="/home/ai-talk" className="at-back" aria-label="返回口语对练">
