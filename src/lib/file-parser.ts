@@ -65,5 +65,12 @@ export async function extractTextFromFile(file: File): Promise<string> {
     return result.value
   }
 
+  // 视频是最常见的误会：孵化间的产物是句子课，视频课不走这条路。
+  // 前端 `accept` 只能过滤文件选择框，拖拽或改扩展名照样能送上来，所以这里
+  // 要把「视频课不支持、请联系客服」说清楚，别只丢一句「格式不支持」。
+  if (/\.(mp4|mov|m4v|avi|mkv|webm|flv|wmv)$/.test(name)) {
+    throw new Error("课程孵化间暂不支持视频课上传，如有需要请联系客服")
+  }
+
   throw new Error("不支持的文件格式，请上传 PDF、Word 或 TXT 文件")
 }
