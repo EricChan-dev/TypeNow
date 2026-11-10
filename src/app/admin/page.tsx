@@ -318,7 +318,8 @@ export default function AdminDashboard() {
         </Col>
         <Col xs={12} lg={6}>
           <MetricCard
-            title="句子库（缓存 10 分钟）"
+            // 标注更新频率：这个数是每日刷新的，不是实时数，别让看的人以为刚导入就变了
+            title="句子库（每日更新）"
             value={t?.sentences ?? "—"}
             loading={loading}
             href="/admin/sentences"

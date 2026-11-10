@@ -18,6 +18,19 @@ import { eq } from "drizzle-orm"
 /** 默认缓存 10 分钟。内容总量这类数字不需要实时，1 分钟的误差无所谓。 */
 export const DEFAULT_TTL_MS = 10 * 60 * 1000
 
+/**
+ * 一天。给「内容总量」用（句子 / 课程 / 课时这几个 COUNT）。
+ *
+ * 为什么拉到一天：这几个数是 `COUNT(*)`，sentences 46 万行、3GB，
+ * 实测 104~356ms，而且只会越来越慢。后台真正需要它准确的时刻是「我刚导入了一批」
+ * —— 那种场景由 `invalidateCachedCount()` 主动失效兜住（导入、审核通过、增删句子都会调），
+ * 不需要靠 TTL 去等。剩下的时间里，一天前的数字和此刻的数字没有区别。
+ *
+ * 于是口径变成：**每天自然过期一次 + 内容变更时立刻失效**。
+ * 前者保证缓存不会无限期停在某个老值上，后者保证改完立刻能看到。
+ */
+export const DAILY_TTL_MS = 24 * 60 * 60 * 1000
+
 interface CachedValue {
   value: number
   computedAt: string

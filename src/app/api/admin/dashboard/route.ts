@@ -14,7 +14,7 @@ import {
 import { requireAdmin } from "@/lib/admin-auth"
 import { DEFAULT_RANGE, parseRangeQuery, resolveRange } from "@/lib/admin-range"
 import { internalScopeWhere, parseInternalScope } from "@/lib/analytics-internal"
-import { getCachedCount, STATS_KEYS } from "@/lib/stats-cache"
+import { DAILY_TTL_MS, getCachedCount, STATS_KEYS } from "@/lib/stats-cache"
 import { userFeedback } from "@/lib/db/schema"
 import { OPEN_FEEDBACK_STATUSES } from "@/lib/feedback"
 import { and, gte, lte, eq, inArray, sql } from "drizzle-orm"
@@ -33,7 +33,8 @@ import { activeSubscriptionSql } from "@/lib/subscription"
  *   totals   —— **内容与存量**，不随时间筛选（课程/课时/句子/用户总量）。
  *               「句子总数」这种数字放时间筛选里没有意义，而且 sentences 有 46 万行、
  *               没有 created_at 索引，按时间过滤会变成全表扫 3GB。
- *               所以它走 stats-cache（site_config + 10 分钟 TTL），一次主键读返回。
+ *               所以它走 stats-cache（site_config + 每日 TTL），一次主键读返回；
+ *               内容变更时会主动失效，所以「刚导入完就能看到」不依赖 TTL 的长短。
  *
  * 前端必须把这两组分开显示并标注，否则用户会以为「句子总数 46 万」是近一周的。
  */
@@ -241,7 +242,7 @@ export async function GET(request: Request) {
       .groupBy(dayExpr(paymentOrders.paidAt))
       .then((rows) => rows.map((r) => ({ date: r.date, fen: Number(r.fen) }))),
 
-    // ── 内容总量走缓存（句子表 46 万行，不能每次 COUNT(*)）──
+    // ── 内容总量走缓存（句子表 46 万行，不能每次 COUNT(*)；每日算一次）──
     // 「待处理反馈」是**待办**，不随时间范围变化（与内容总量同类）。
     // 口径必须与反馈页的「未结束」一致：待处理 + 处理中，
     // 否则仪表盘上的数字和点进去的列表条数对不上。
@@ -251,18 +252,30 @@ export async function GET(request: Request) {
       .where(inArray(userFeedback.status, OPEN_FEEDBACK_STATUSES))
       .then((r) => Number(r[0]?.n ?? 0)),
 
-    getCachedCount(STATS_KEYS.totalSentences, async () => {
-      const r = await database.select({ n: sql<number>`COUNT(*)` }).from(sentences).where(aliveSentence)
-      return Number(r[0]?.n ?? 0)
-    }),
-    getCachedCount(STATS_KEYS.totalCourses, async () => {
-      const r = await database.select({ n: sql<number>`COUNT(*)` }).from(courses).where(aliveCourse)
-      return Number(r[0]?.n ?? 0)
-    }),
-    getCachedCount(STATS_KEYS.totalLessons, async () => {
-      const r = await database.select({ n: sql<number>`COUNT(*)` }).from(lessons).where(aliveLesson)
-      return Number(r[0]?.n ?? 0)
-    }),
+    getCachedCount(
+      STATS_KEYS.totalSentences,
+      async () => {
+        const r = await database.select({ n: sql<number>`COUNT(*)` }).from(sentences).where(aliveSentence)
+        return Number(r[0]?.n ?? 0)
+      },
+      DAILY_TTL_MS,
+    ),
+    getCachedCount(
+      STATS_KEYS.totalCourses,
+      async () => {
+        const r = await database.select({ n: sql<number>`COUNT(*)` }).from(courses).where(aliveCourse)
+        return Number(r[0]?.n ?? 0)
+      },
+      DAILY_TTL_MS,
+    ),
+    getCachedCount(
+      STATS_KEYS.totalLessons,
+      async () => {
+        const r = await database.select({ n: sql<number>`COUNT(*)` }).from(lessons).where(aliveLesson)
+        return Number(r[0]?.n ?? 0)
+      },
+      DAILY_TTL_MS,
+    ),
   ])
 
   // 把四组按天数据合并成一张趋势表（日期并集）

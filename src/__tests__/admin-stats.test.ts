@@ -25,7 +25,7 @@ import {
 } from "@/lib/admin-range"
 import { shanghaiDayStart, toShanghaiDateStr } from "@/lib/practice-stats"
 import { readRangeSelection } from "@/lib/admin-range-filters"
-import { isCacheStale, DEFAULT_TTL_MS } from "@/lib/stats-cache"
+import { isCacheStale, DEFAULT_TTL_MS, DAILY_TTL_MS } from "@/lib/stats-cache"
 
 const DAY = 24 * 60 * 60 * 1000
 const NOW = Date.UTC(2026, 8, 27, 12, 0, 0)
@@ -99,6 +99,36 @@ describe("isCacheStale", () => {
   it("脏数据 / 未来时间一律视为过期（宁可多算一次）", () => {
     expect(isCacheStale("不是时间", ttl, NOW)).toBe(true)
     expect(isCacheStale(new Date(NOW + 60_000).toISOString(), ttl, NOW)).toBe(true)
+  })
+})
+
+/**
+ * 内容总量（句子 / 课程 / 课时）用一天的长 TTL：
+ * 后台每次打开都 `COUNT(*)` 一遍 46 万行是浪费，而「刚导入完要看新数字」
+ * 是靠 invalidateCachedCount 主动失效兜的，不靠 TTL 变短。
+ */
+describe("DAILY_TTL_MS：内容总量一天只算一次", () => {
+  const ttl = DAILY_TTL_MS
+
+  it("就是 24 小时，且远大于默认 TTL", () => {
+    expect(ttl).toBe(24 * 60 * 60 * 1000)
+    expect(ttl).toBeGreaterThan(DEFAULT_TTL_MS * 100)
+  })
+
+  it("一小时前算的 → 未过期（不会每次打开后台都重算）", () => {
+    expect(isCacheStale(new Date(NOW - 60 * 60 * 1000).toISOString(), ttl, NOW)).toBe(false)
+  })
+
+  it("23 小时 59 分前算的 → 仍未过期", () => {
+    expect(isCacheStale(new Date(NOW - (ttl - 60_000)).toISOString(), ttl, NOW)).toBe(false)
+  })
+
+  it("正好 24 小时 → 过期（每天重算一次）", () => {
+    expect(isCacheStale(new Date(NOW - ttl).toISOString(), ttl, NOW)).toBe(true)
+  })
+
+  it("隔了两天 → 过期", () => {
+    expect(isCacheStale(new Date(NOW - 2 * ttl).toISOString(), ttl, NOW)).toBe(true)
   })
 })
 
