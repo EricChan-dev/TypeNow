@@ -462,13 +462,13 @@ export function PartnerApprovalSection() {
           <Radio value="standard">
             <b>{PARTNER_TIER_LABELS.standard}</b>
             <div style={{ fontSize: 12, color: "#8c8c8c" }}>
-              会员卡首单 60% / 续签 40%；合伙人版 {partnerPlanPercent("standard")}。
+              会员卡首单 50% / 续签 30%；合伙人版 {partnerPlanPercent("standard")}。
             </div>
           </Radio>
           <Radio value="senior">
             <b>{PARTNER_TIER_LABELS.senior}</b>
             <div style={{ fontSize: 12, color: "#8c8c8c" }}>
-              会员卡与普通一致（60% / 40%）；合伙人版提高到{" "}
+              会员卡与普通一致（50% / 30%）；合伙人版提高到{" "}
               {partnerPlanPercent("senior")}。仅后台可见，用户端不展示。
             </div>
           </Radio>

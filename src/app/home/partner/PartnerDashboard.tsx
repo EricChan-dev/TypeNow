@@ -10,7 +10,6 @@ import { BRAND } from "@/lib/brand"
 import { pickInvitePosterBackground } from "@/lib/invite-poster"
 import {
   ATTRIBUTION_LABEL,
-  ATTRIBUTION_WINDOW_DAYS,
   COMMISSION_RATE,
   COMMISSION_SETTLEMENT_LABEL,
   COMMISSION_TYPE_LABELS,
@@ -69,7 +68,7 @@ interface DashboardData {
 interface Commission {
   id: string
   commissionAmount: number
-  /** 订单实付金额（分）：明细里展示「订单 ¥xx × 60%」的计算方式 */
+  /** 订单实付金额（分）：明细里展示「订单 ¥xx × 50%」的计算方式 */
   grossAmount: number
   /** 佣金比例（drizzle decimal 序列化成字符串，如 "0.60"） */
   rate: string
@@ -113,6 +112,7 @@ export default function PartnerDashboard({
 }: {
   /**
    * 合伙人等级只影响「合伙人版」这一档的佣金比例（普通 50% / 高级 60%）。
+   * 会员卡两档一致：首单 50% / 续费 30%。
    * 等级本身对用户不可见，所以页面上不出现「高级合伙人」字样 ——
    * 只让当事人看到自己实际能拿的比例，其他人打开看到的仍是 50%。
    */
@@ -445,8 +445,7 @@ export default function PartnerDashboard({
                 </button>
                 <div className="text-xs text-muted-foreground/70 text-center">邀请码：{data.inviteCode}</div>
                 <div className="text-xs text-muted-foreground/60 text-center leading-relaxed">
-                  邀请关系{ATTRIBUTION_LABEL}：好友注册后 {ATTRIBUTION_WINDOW_DAYS} 天内首次付款即正式绑定，
-                  续费继续算你的业绩 ——
+                  邀请关系{ATTRIBUTION_LABEL}：好友注册（或补绑）即绑定，续费继续算你的业绩 ——
                   推荐会员卡，首单拿订单实付金额的{" "}
                   {commissionPercent(COMMISSION_RATE.subscription.first)}、续签拿{" "}
                   {commissionPercent(COMMISSION_RATE.subscription.renewal)}；推荐合伙人版，固定拿{" "}
@@ -653,8 +652,7 @@ export default function PartnerDashboard({
                   {inviteSummary && inviteSummary.pendingCount > 0 && (
                     <p className="text-xs text-muted-foreground/70 leading-relaxed">
                       这 {inviteSummary.pendingCount} 位好友还没付费。
-                      其中仍在上表倒计时内的，{ATTRIBUTION_WINDOW_DAYS} 天内完成首次付款你就有佣金；
-                      已过期限的不再产生佣金（部署前注册的老好友按终身有效处理）。
+                      关系长期有效 —— 他们之后任何时候首次购买，佣金都算你的。
                     </p>
                   )}
 

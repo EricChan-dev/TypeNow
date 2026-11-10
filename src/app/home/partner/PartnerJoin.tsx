@@ -27,7 +27,6 @@ import {
 } from "lucide-react"
 import {
   ATTRIBUTION_LABEL,
-  ATTRIBUTION_WINDOW_DAYS,
   COMMISSION_RATE,
   COMMISSION_SETTLEMENT_LABEL,
   WITHDRAW_MIN_FEN,
@@ -227,7 +226,7 @@ const faqs = [
   },
   {
     q: "什么时候能提现？有门槛吗？",
-    a: `邀请关系${ATTRIBUTION_LABEL}：好友在注册后 ${ATTRIBUTION_WINDOW_DAYS} 天内完成首次付款，关系就正式绑定，此后的续费一直计佣；超过这个期限仍未付费，则不再产生佣金（部署前已建立的老关系按终身有效处理，不受影响）。佣金当日入账、当日即可提现，没有冷静期和冻结；**提现不设门槛**，入账后就能提到微信零钱（受微信单笔转账最低 ${fmtFen(WITHDRAW_MIN_FEN)} 的限制）。`,
+    a: `邀请关系${ATTRIBUTION_LABEL}：好友通过你的邀请码注册（或注册后补绑）那一刻关系就成立，此后他的首购与所有续费都计佣，没有时间期限。佣金当日入账、当日即可提现，没有冷静期和冻结；**提现不设门槛**，入账后就能提到微信零钱（受微信单笔转账最低 ${fmtFen(WITHDRAW_MIN_FEN)} 的限制）。`,
   },
   {
     q: "成为合伙人后能直接用产品吗？",
@@ -275,7 +274,7 @@ const faqs = [
  *    用编造的收益示例促成交易同样是虚假宣传。本页因此**不设**任何收入
  *    数字见证；shareScenes 只描述分享场景，不承诺收益、不出现金额。
  *
- * 3. **上限承诺与倒计时。** 高于本仓库真实佣金比例（会员卡首单 60% / 续签 40%、合伙人版 50%）的分成上限
+ * 3. **上限承诺与倒计时。** 高于本仓库真实佣金比例（会员卡首单 50% / 续签 30%、合伙人版 50%/60%）的分成上限
  *    话术、编造的席位/限额数字，以及限时/限量话术（本身即《禁止传销条例》
  *    与广告法关注的表述）一律不用。本页比例一律从 lib/partner-rules 取真实值，
  *    不做人工稀缺性暗示。
@@ -655,8 +654,8 @@ export default function PartnerJoin({
                         会员卡首单 {FIRST_PCT} · 续签 {RENEW_PCT} · 合伙人版 {PARTNER_PCT}
                       </strong>
                       <span className="cta-feat-desc">
-                        邀请关系{ATTRIBUTION_LABEL}：好友注册后 {ATTRIBUTION_WINDOW_DAYS} 天内首次付款即正式绑定，
-                        此后按实际成交金额计佣、续费同样计佣。仅单级推广。
+                        邀请关系{ATTRIBUTION_LABEL}：好友注册（或补绑）即绑定，
+                        此后按实际成交金额计佣、续费同样计佣，没有期限。仅单级推广。
                       </span>
                     </div>
                   </div>

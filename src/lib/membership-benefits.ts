@@ -44,7 +44,6 @@
 import { FREE_PRACTICE_MINUTES_PER_DAY } from "@/lib/free-time"
 import {
   ATTRIBUTION_LABEL,
-  ATTRIBUTION_WINDOW_DAYS,
   COMMISSION_RATE,
   commissionPercent,
 } from "@/lib/partner-rules"
@@ -310,7 +309,7 @@ export const PROMOTER_BENEFITS: readonly Benefit[] = [
   {
     id: "promoter-commission-first",
     label: `会员卡首单佣金 ${commissionPercent(COMMISSION_RATE.subscription.first)}`,
-    claim: `邀请关系${ATTRIBUTION_LABEL}：被推荐人注册后 ${ATTRIBUTION_WINDOW_DAYS} 天内购买会员卡（月/季/年）并按实际成交金额计佣`,
+    claim: `邀请关系${ATTRIBUTION_LABEL}：被推荐人注册后购买会员卡（月/季/年）并按实际成交金额计佣，没有时间期限`,
     gate: { kind: "promoter" },
   },
   {

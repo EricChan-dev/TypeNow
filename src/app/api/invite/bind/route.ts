@@ -26,7 +26,7 @@ import { detectSelfReferral } from "@/lib/referral-guard"
  *     已绑定一律 409，**不可改绑**。协议第二条写明「先到先得、一经确立不可修改」，
  *     允许改绑等于给"抢客"开了口子。
  *  2. **窗口从绑定时刻起算**。写入时同时落 `referred_at = NOW()`，
- *     90 天窗口由 `lib/partner-rules` 的 `attributionWindowStart` 取
+ *     归因有效期由 `lib/partner-rules` 的 `attributionBoundAt` 取（长期有效）
  *     `referredAt ?? createdAt`。没有这一步，老用户绑完就立刻判过期，功能等于没做。
  *  3. **自我邀请拦在入口**。同账号/同手机号/同 openid 直接拒（硬身份）；
  *     同浏览器 visitor 属于"家庭共用设备"这类误伤，**不在这里拦** ——

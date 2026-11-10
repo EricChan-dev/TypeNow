@@ -21,7 +21,7 @@ import { cn } from "@/lib/utils"
  * 两处的三条产品口径完全一致（见 ReferralBindCard 文件头）：
  *   1. 不填也能正常用（不是门禁）；
  *   2. 只能绑一次、绑了不能改（写入是 `referred_by IS NULL` 条件更新）；
- *   3. 绑定后 90 天内首付才算有效推广（与 lib/partner-rules 同口径）。
+ *   3. 绑定后长期有效（2026-11-12 取消 90 天窗口，与 lib/partner-rules 同口径）。
  * 这三条必须在提交前可见，所以弹窗里原样保留警示文案。
  *
  * 状态仍是自取（`GET /api/invite/bind`）：首页两版（HomeClient / HomeClientA）
@@ -199,7 +199,7 @@ export function ReferralBindTrigger({ className }: { className?: string }) {
 
             <p className="mt-3 text-[11px] leading-relaxed text-muted-foreground">
               ⚠️ 每个账号<strong className="text-foreground/80">只能绑定一次</strong>，绑定后不可更改；
-              绑定之日起 90 天内的首次付费才计为有效推广。
+              绑定后长期有效：此后好友任何时候首次付费都计为有效推广。
             </p>
           </div>
         </div>

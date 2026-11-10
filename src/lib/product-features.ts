@@ -21,7 +21,6 @@
 import { FREE_PRACTICE_MINUTES_PER_DAY } from "@/lib/free-time"
 import {
   ATTRIBUTION_LABEL,
-  ATTRIBUTION_WINDOW_DAYS,
   COMMISSION_RATE,
   commissionPercent,
 } from "@/lib/partner-rules"
@@ -166,7 +165,7 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
       },
       {
         title: `佣金 ${commissionPercent(COMMISSION_RATE.subscription.first)} / ${commissionPercent(COMMISSION_RATE.subscription.renewal)} / ${commissionPercent(COMMISSION_RATE.partner.first)}`,
-        detail: `按被推荐人购买的产品分档：会员卡首单 ${commissionPercent(COMMISSION_RATE.subscription.first)}、续签 ${commissionPercent(COMMISSION_RATE.subscription.renewal)}；合伙人版固定 ${commissionPercent(COMMISSION_RATE.partner.first)}。邀请关系${ATTRIBUTION_LABEL}：被推荐人注册后 ${ATTRIBUTION_WINDOW_DAYS} 天内首付即正式绑定，此后续费一直计佣。`,
+        detail: `按被推荐人购买的产品分档：会员卡首单 ${commissionPercent(COMMISSION_RATE.subscription.first)}、续签 ${commissionPercent(COMMISSION_RATE.subscription.renewal)}；合伙人版固定 ${commissionPercent(COMMISSION_RATE.partner.first)}。邀请关系${ATTRIBUTION_LABEL}：被推荐人注册（或补绑）即绑定，此后首购与续费一直计佣，没有期限。`,
       },
       {
         title: "全额提现",

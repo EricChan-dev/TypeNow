@@ -7,7 +7,7 @@ import {
   INVITE_REGISTER_DAYS,
   INVITE_REGISTER_INVITER_DAYS,
 } from "@/lib/invite-rules"
-import { ATTRIBUTION_LABEL, ATTRIBUTION_WINDOW_DAYS } from "@/lib/partner-rules"
+import { ATTRIBUTION_LABEL } from "@/lib/partner-rules"
 import { isDuplicateKeyError } from "@/lib/db/duplicate-key"
 import { pushNotice } from "@/lib/notices"
 
@@ -125,7 +125,7 @@ export async function awardInviteRegister(inviterId: string, inviteeId: string):
     userId: inviterId,
     kind: "invite_registered",
     title: "有好友通过你的邀请链接注册了",
-    body: `对方已获得 ${INVITE_REGISTER_DAYS} 天体验会员。邀请关系${ATTRIBUTION_LABEL}：TA 在注册后 ${ATTRIBUTION_WINDOW_DAYS} 天内首次付费即正式绑定，此后续费你都能获得佣金（需开通合伙人版）。`,
+    body: `对方已获得 ${INVITE_REGISTER_DAYS} 天体验会员。邀请关系${ATTRIBUTION_LABEL}：TA 注册（或补绑）即绑定，此后首次付费与续费你都能获得佣金（需开通合伙人版）。`,
     link: "/home/partner",
   })
 }

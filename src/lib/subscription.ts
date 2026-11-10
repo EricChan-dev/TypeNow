@@ -23,16 +23,15 @@ import { renewalBaseDate, laterDate } from "@/lib/subscription-dates"
 // 结算节奏 / 佣金比例是对**推广员的对外承诺**（推广中心会显示「还差多少可提现」），
 // 所以数值只在 lib/partner-rules 定义一次。
 // 这里若与 UI 各写一份，一漂移就会出现"看板说这样、实际那样"。
-// 归因窗口（90 天，2026-11-02 恢复）的判定在下方的 `isFirst` 分支里，数值只从那里取。
+// 归因口径（注册/绑定即长期有效，2026-11-12 取消 90 天窗口）的判定在下方
+// `isFirst` 分支里，数值与文案只从 partner-rules 取。
 import {
-  ATTRIBUTION_WINDOW_DAYS,
   COMMISSION_COOLING_DAYS,
   COMMISSION_SETTLEMENT_NOTE,
   COMMISSION_TYPE_LABELS,
-  attributionDaysLeft,
   commissionInitialStatus,
   commissionRateFor,
-  isWithinAttributionWindow,
+  isAfterAttributionBind,
 } from "@/lib/partner-rules"
 
 /**
@@ -239,19 +238,20 @@ async function triggerCommission(
   const isFirst = Number(cnt) === 0
 
   /**
-   * ── 归因窗口（2026-11-02）─────────────────────────────────────────────────
+   * ── 归因有效性（2026-11-12 取消 90 天窗口）────────────────────────────────
    *
-   * 只有**首次绑定**受 90 天窗口约束：上面那个 count 已经能区分两种情况 ——
-   *   · `isFirst === true` → 这笔付款负责「建立绑定」，必须落在窗口内；
-   *   · `isFirst === false` → 关系早已绑定过，**续费不再重新判窗口**，
-   *     否则注册后第 30 天买、第 400 天续费就不给推广员计佣，等于把
-   *     别人养起来的客户摘走（语义说明见 lib/partner-rules）。
+   * 关系一旦建立就**长期有效**：只有「付款必须晚于绑定」这一条下界，
+   * 没有上界（口径说明见 lib/partner-rules 的 isAfterAttributionBind）。
+   *
+   * 只判 `isFirst`：上面那个 count 已经能区分两种情况 ——
+   *   · `isFirst === true` → 这笔付款负责建立/确认关系，要求付款晚于绑定；
+   *   · `isFirst === false` → 早已绑定过，续费直接计佣，不再判时间。
    *
    * 用**订单支付时间**而不是回调到达时间：微信回调会重试，可能隔几小时才到，
-   * 在第 90 天边界上按 `new Date()` 判会随机丢掉一笔本该支付的佣金。
+   * 用 `new Date()` 判会把补绑那一刻的边界订单判错。
    *
-   * `ATTRIBUTION_GRANDFATHER_CUTOFF` 之前注册的老用户由
-   * `isWithinAttributionWindow` 内部判为豁免（恒 true），不需要在这里分叉。
+   * 下界拦的是真实场景：`grantPartnerAccess()` 开通合伙人时会追溯扫描名下
+   * 历史订单补记佣金，没有下界就会给「绑定之前」的付款发钱。
    */
   if (isFirst) {
     const [order] = await db
@@ -261,17 +261,16 @@ async function triggerCommission(
       .limit(1)
     const paidAt = order?.paidAt ? new Date(order.paidAt) : new Date()
 
-    if (!isWithinAttributionWindow(buyer.createdAt, paidAt, buyer.referredAt)) {
-      const remaining = attributionDaysLeft(buyer.createdAt, new Date(), buyer.referredAt)
+    if (!isAfterAttributionBind(buyer.createdAt, paidAt, buyer.referredAt)) {
       console.log(
-        `[commission] 超出 ${ATTRIBUTION_WINDOW_DAYS} 天归因窗口，未生成佣金: ` +
-          `referredUserId=${userId} orderId=${orderId} registered=${String(buyer.createdAt)} remaining=${remaining}`,
+        `[commission] 付款早于绑定时刻，未生成佣金: ` +
+          `referredUserId=${userId} orderId=${orderId} registered=${String(buyer.createdAt)} boundAt=${String(buyer.referredAt)} paidAt=${paidAt.toISOString()}`,
       )
       return
     }
   }
 
-  // 佣金比例按**成交产品**分档：会员卡首单 60% / 续签 40%，合伙人版普通 50% / 高级 60%
+  // 佣金比例按**成交产品**分档：会员卡首单 50% / 续签 30%，合伙人版普通 50% / 高级 60%
   // （数值唯一来源 lib/partner-rules；推广中心的展示也取同一处，见 partner-rules 头注释）。
   const rate = commissionRateFor(plan, isFirst, partner.partnerTier)
   const commissionAmount = Math.floor(orderAmount * rate)

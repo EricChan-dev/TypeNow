@@ -17,89 +17,59 @@
  */
 
 /**
- * 归因窗口：被推荐人**注册后 90 天内完成首次付费**，邀请关系才算正式绑定。
+ * 归因口径：**注册（或补绑）即建立关系，长期有效**。
  *
- * ⚠️ 这是 2026-11-02 的**决策回退**：2026-11 曾取消窗口改为「终身绑定」，
- * 当时的原话是「去掉 90 天锁定期，邀请后终身有效绑定和分红」。现在恢复 90 天，
- * 用户明确要求「90 天内付费才算正式绑定」。
+ * ⚠️ 2026-11-12 用户决策：**取消 90 天归因窗口**，原话「去掉 90 天归因窗口期吧，
+ * 只要注册绑定即可」。此前这条规则来回改过三次（终身 → 90 天 → 终身），
+ * 这次是终态，不要再把窗口加回来。
  *
- * ── 语义（改代码前先读懂，这里有两种完全不同的做法）──────────────────────
+ * ── 语义 ────────────────────────────────────────────────────────────────────
  *
- * 本实现是**「绑定窗口」**而不是「逐笔窗口」：
+ *   · 通过邀请链接注册（`referred_by` 在注册时写入）→ 关系即刻成立，此后
+ *     该被推荐人的**首单与所有续费**都计佣，没有期限；
+ *   · 注册后才补绑（`/api/invite/bind`，写 `referred_at`）→ 同样长期有效，
+ *     从**绑定时刻**起算，绑定之前的订单不计佣。
  *
- *   · 首付落在窗口内 → 关系**正式绑定**，此后该被推荐人的**续费也一直计佣**；
- *   · 首付落在窗口外（或永不付费）→ 关系不成立，**任何**付款都不产生佣金。
+ * 为什么仍然保留一个「起算时刻」而不是干脆不判时间：
+ * `grantPartnerAccess()` 在开通合伙人时会**追溯扫描**名下被推荐人的历史订单补记佣金。
+ * 没有下界的话，一个用户 3 月买过年卡、8 月才补绑，邀请人 9 月开通合伙人时
+ * 那笔 3 月的订单会被当成"绑定后的首单"发佣金 —— 钱付给了一个当时还不存在的关系。
+ * 所以只卡**下界**（付款必须晚于绑定），不设上界。
  *
- * 为什么不按「每一笔付款都重新判窗口」：那样一个注册后第 30 天买年的忠实用户，
- * 到第 400 天续费时就不再给推广员计佣 —— 推广员会认为自己"养了客户却被摘走"，
- * 是最伤信任的那种规则。用户原话也是「才算正式绑定」，绑定是一次性事件。
- *
- * 判定落点：`lib/subscription.ts` 的 `triggerCommission()`
- *   · 该被推荐人**已有**未扣回的佣金 → 说明早已绑定 → 不再判窗口（续费放行）；
- *   · 还没有 → 首付，必须落在窗口内。
- * 幂等与「首单/续签」复用同一个 count 查询，没有额外开销，也不需要新列。
- *
- * ── 存量豁免（必须保留，否则构成对既有承诺的违约）─────────────────────────
- *
- * 部署前已经建立的邀请关系按**终身有效**处理（见 `ATTRIBUTION_GRANDFATHER_CUTOFF`）。
- * 理由：协议、推广中心、推送文案此前都写着「终身有效」，一刀切会让老推广员
- * 突然失去后续佣金。豁免的判定键是**被推荐人的注册时间**——
- * `users.referred_by` 没有单独的结合时间戳，注册时间就是最早可能的绑定时刻。
- *
- * ── 落点（改口径时必须一起看）──────────────────────────────────────────────
- *
- *   · `lib/subscription.ts` 的 `triggerCommission()`：窗口判定的唯一执行点；
- *   · `app/api/partner/invites/route.ts`：返回每个好友的倒计时 `daysLeft` / `expired`；
- *   · 推广中心 / 协议 / 素材 / site-knowledge / product-features：统一用
- *     `ATTRIBUTION_LABEL`，不要各写一份「90 天」。
+ * 判定落点：`lib/subscription.ts` 的 `triggerCommission()`。
+ * 只判首次绑定（`isFirst`），续费不重新判 —— 关系一旦成立就是长期的。
  */
-
-/** 归因窗口长度（天）：被推荐人注册后多少天内首付才算绑定。 */
-export const ATTRIBUTION_WINDOW_DAYS = 90
 
 /**
- * 存量豁免截止日：被推荐人**注册时间早于**此刻的关系，一律按终身有效处理。
+ * 关系建立时刻：优先 `referred_at`（补绑时刻），否则用 `created_at`（注册时刻）。
  *
- * ⚠️ 改成部署日。写成带时区的字面量而不是 `"2026-11-02"`：后者在 JS 里按
- * UTC 解析，而本项目面向国内用户（UTC+8），差 8 小时就会把当天凌晨注册的
- * 用户错划到"新规则"里。
+ * 注册时自动归因的两者几乎同刻；补绑的场景下必须用绑定时刻，
+ * 否则「注册得很早、最近才补绑」的人会被误判成一建立就已过期。
  *
- * 这个日期**只增不改**：往后调会让一批已过期的关系复活（多发佣金），
- * 往前调会让一批已绑定的关系失效（违约）。
+ * 返回 `null` 表示两个时间都读不出来（脏数据 / 测试桩），调用方按「不设限制」处理。
  */
-export const ATTRIBUTION_GRANDFATHER_CUTOFF = new Date("2026-11-02T00:00:00+08:00")
-
-/**
- * 该被推荐人是否**豁免**窗口（存量关系，按终身有效处理）。
- *
- * 注册时间读不出来（脏数据 / 测试桩）时按**豁免**处理：少收一笔佣金的
- * 后果，比对一个老推广员违约轻得多。
- */
-export function isAttributionGrandfathered(registeredAt: Date | string | null | undefined): boolean {
-  if (!registeredAt) return true
-  const at = registeredAt instanceof Date ? registeredAt : new Date(registeredAt)
-  if (Number.isNaN(at.getTime())) return true
-  return at.getTime() < ATTRIBUTION_GRANDFATHER_CUTOFF.getTime()
-}
-
-/**
- * 归因窗口的**起算时刻**。
- *
- * 优先用 `referredAt`（绑定时刻），没有才回落到 `createdAt`（注册时刻）：
- *
- *   · 注册时自动归因 → 两者几乎是同一时刻，结果相同；
- *   · **注册后补绑**（2026-11-02 新增入口）→ 注册时间可能已经很早，
- *     按注册算等于"绑完立刻过期"。所以必须按绑定时间起算。
- *
- * 返回 `null` 表示**不设截止**（存量豁免关系）—— 调用方必须把 null 当作
- * "永不过期"，不要当成"无数据"。
- */
-export function attributionWindowStart(
+export function attributionBoundAt(
   registeredAt: Date | string | null | undefined,
   boundAt?: Date | string | null,
 ): Date | null {
-  if (isAttributionGrandfathered(registeredAt)) return null
   return toDate(boundAt) ?? toDate(registeredAt)
+}
+
+/**
+ * 这笔付款能否让邀请关系产生佣金。
+ *
+ * 只卡下界：付款必须发生在关系建立**之后**。没有上界 —— 关系长期有效。
+ *
+ * 边界取闭区间（付款时刻 == 绑定时刻算有效）：同一秒完成的注册与下单不该被丢。
+ */
+export function isAfterAttributionBind(
+  registeredAt: Date | string | null | undefined,
+  paidAt: Date = new Date(),
+  boundAt?: Date | string | null,
+): boolean {
+  const start = attributionBoundAt(registeredAt, boundAt)
+  if (!start) return true
+  return paidAt.getTime() >= start.getTime()
 }
 
 /** 宽松的日期归一：无效输入返回 null，交给调用方走兜底分支。 */
@@ -110,66 +80,12 @@ function toDate(value: Date | string | null | undefined): Date | null {
 }
 
 /**
- * 归因截止时刻。
+ * 对外文案：邀请关系的有效期口径。
  *
- * `boundAt` 传用户表里的 `referred_at`（补绑时刻）。省略时按注册时间算，
- * 与引入该参数之前的行为完全一致。
+ * 全站（推广中心 / 协议 / 素材 / 推荐弹窗）都从这里取，不要各写一份
+ * 「90 天」或「终身」—— 这个口径已经改过三次，散在十几处必然漏改。
  */
-export function attributionDeadline(
-  registeredAt: Date | string | null | undefined,
-  boundAt?: Date | string | null,
-): Date | null {
-  const start = attributionWindowStart(registeredAt, boundAt)
-  if (!start) return null
-  return new Date(start.getTime() + ATTRIBUTION_WINDOW_DAYS * 24 * 60 * 60 * 1000)
-}
-
-/**
- * 这笔付款是否落在归因窗口内（即能否让邀请关系正式绑定 / 继续计佣）。
- *
- * **上下界都要卡**，只卡上界是不够的：
- *
- *   · 上界（起算 + 90 天）：超期不再绑定，这是"90 天窗口"的本体。
- *   · 下界（起算时刻）：付款必须发生在关系建立**之后**。
- *
- * 下界不是防御性冗余，它堵的是一个真实漏洞：补绑用户的关系建立在 `referred_at`，
- * 而 `activateSubscription` 在合伙人开通时会**追溯扫描**名下的历史订单补记佣金
- * （`grantPartnerAccess`）。没有下界的话，一个用户 3 月买过年卡、8 月才补绑，
- * 邀请人 9 月开通合伙人时，那笔 3 月的订单会被当成"绑定后的首单"发 60% 佣金 ——
- * 钱付给了一个当时还不存在的关系。
- *
- * 边界取**闭区间**：恰好第 90 天付费算在窗口内。少算一天会让推广员在第 90 天
- * 的成交白丢，多算一天只是平台少赚一天的钱。
- */
-export function isWithinAttributionWindow(
-  registeredAt: Date | string | null | undefined,
-  paidAt: Date = new Date(),
-  boundAt?: Date | string | null,
-): boolean {
-  const start = attributionWindowStart(registeredAt, boundAt)
-  // null = 存量豁免关系，不设任何期限
-  if (!start) return true
-  const paid = paidAt.getTime()
-  if (paid < start.getTime()) return false
-  return paid <= start.getTime() + ATTRIBUTION_WINDOW_DAYS * 24 * 60 * 60 * 1000
-}
-
-/**
- * 窗口还剩几天（用于推广中心的倒计时）。已过期返回 0，豁免关系返回 `null`
- * （表示"不设期限"，界面要显示成"长期有效"而不是"剩余 0 天"）。
- */
-export function attributionDaysLeft(
-  registeredAt: Date | string | null | undefined,
-  now: Date = new Date(),
-  boundAt?: Date | string | null,
-): number | null {
-  const deadline = attributionDeadline(registeredAt, boundAt)
-  if (!deadline) return null
-  const ms = deadline.getTime() - now.getTime()
-  return ms <= 0 ? 0 : Math.ceil(ms / (24 * 60 * 60 * 1000))
-}
-
-export const ATTRIBUTION_LABEL = `${ATTRIBUTION_WINDOW_DAYS} 天内首付即绑定`
+export const ATTRIBUTION_LABEL = "注册即绑定，长期有效"
 
 /**
  * 佣金冷静期：成交后多少天佣金才从 `cooling` 转为可提现。
@@ -238,11 +154,15 @@ export const WITHDRAW_MIN_FEN = Math.max(MIN_WITHDRAW_FEN, WITHDRAW_CHANNEL_MIN_
 /**
  * 佣金比例（按**被推荐人购买的产品**分档）。
  *
- * 2026-10 调整：原来是全产品统一的 first 50% / renewal 30%；现在按成交产品分两档：
+ * 2026-11-12 调整（用户决策，当前口径）：
  *   · 会员卡（月度/季度/年度订阅，PlanKey: monthly|quarterly|yearly）
- *       —— 有首单与续签之分：首单 60%、续签 40%；
+ *       —— 首单 50%、续签 30%；
  *   · 合伙人版（终身买断，PlanKey: partner，无续签）
- *       —— 固定 50%（first/renewal 同值：终身买断不存在真正的「续费」）。
+ *       —— 普通合伙人 50%，高级合伙人 60%（first/renewal 同值：
+ *          终身买断不存在真正的「续费」）。
+ *
+ * 历史：2026-10 曾把会员卡调成首单 60% / 续签 40%，2026-11-12 降回 50% / 30%。
+ * 降比例只影响**新成交**的订单，已入账的佣金不动（账本按成交时的比例落 rate 列）。
  *
  * 档位只看订单上的 plan（见 commissionTierOf），与推广员自己是什么会员无关：
  * 推广**资格**由 is_partner 把关（合伙人版专属），佣金**比例**只由成交产品决定。
@@ -252,8 +172,8 @@ export const WITHDRAW_MIN_FEN = Math.max(MIN_WITHDRAW_FEN, WITHDRAW_CHANNEL_MIN_
  * 等于让推广员替平台承担退款成本。见 `lib/subscription.ts` 的 triggerCommission。
  */
 export const COMMISSION_RATE = {
-  /** 会员卡（月/季/年订阅）：首单 60%、续签 40% */
-  subscription: { first: 0.6, renewal: 0.4 },
+  /** 会员卡（月/季/年订阅）：首单 50%、续签 30% */
+  subscription: { first: 0.5, renewal: 0.3 },
   /** 合伙人版（终身买断、无续签）：固定 50% —— 普通合伙人的基准 */
   partner: { first: 0.5, renewal: 0.5 },
 } as const

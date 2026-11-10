@@ -2,13 +2,14 @@ import { describe, expect, it } from "vitest"
 import fs from "node:fs"
 import path from "node:path"
 import {
-  ATTRIBUTION_GRANDFATHER_CUTOFF,
-  ATTRIBUTION_WINDOW_DAYS,
-  attributionDaysLeft,
-  attributionDeadline,
-  attributionWindowStart,
-  isAttributionGrandfathered,
-  isWithinAttributionWindow,
+  ATTRIBUTION_LABEL,
+  COMMISSION_RATE,
+  SENIOR_PARTNER_COMMISSION_RATE,
+  attributionBoundAt,
+  commissionPercent,
+  commissionRateFor,
+  isAfterAttributionBind,
+  partnerPlanPercent,
 } from "@/lib/partner-rules"
 import {
   PARTNER_SEATS,
@@ -19,91 +20,152 @@ import {
 } from "@/lib/pricing"
 
 /**
- * 归因窗口与促销定价的边界。
+ * 归因口径与促销定价的边界。
  *
  * 这两块都直接决定「这笔钱给不给」，且都以**边界**为风险点：
- *   · 窗口少算一天 = 推广员在第 90 天的成交白丢；
+ *   · 归因少算一笔 = 推广员白做（关系长期有效，任何时刻的首次付款都算）；
  *   · 促销名额多算一个 = 平台按 ¥499 少收 ¥200。
  * 所以这里断言的是边界值本身，而不只是"大概能跑"。
+ *
+ * 2026-11-12 用户决策：**取消 90 天归因窗口**，原话「去掉 90 天归因窗口期吧，
+ * 只要注册绑定即可」。本文件因此从"窗口边界"改成"下界 + 无上界"的断言。
  */
 
 const DAY = 24 * 60 * 60 * 1000
 
-/** 一个「新规则」的注册时间：存量豁免截止日之后一天。 */
-const NEW_REG_AT = new Date(ATTRIBUTION_GRANDFATHER_CUTOFF.getTime() + DAY)
+const REGISTERED = new Date("2026-03-01T00:00:00+08:00")
 
-describe("归因窗口（90 天）", () => {
-  it("常量取 90 天", () => {
-    expect(ATTRIBUTION_WINDOW_DAYS).toBe(90)
+describe("归因口径：注册/绑定即长期有效（2026-11-12 取消 90 天窗口）", () => {
+  it("对外文案不再出现天数", () => {
+    expect(ATTRIBUTION_LABEL).toBe("注册即绑定，长期有效")
+    expect(ATTRIBUTION_LABEL).not.toMatch(/\d+\s*天/)
   })
 
-  it("存量豁免：截止日之前注册的关系不设截止时间", () => {
-    const old = new Date(ATTRIBUTION_GRANDFATHER_CUTOFF.getTime() - DAY)
-    expect(isAttributionGrandfathered(old)).toBe(true)
-    expect(attributionDeadline(old)).toBeNull()
-    // 十年后付款也算（原「终身有效」承诺不能违约）
-    expect(isWithinAttributionWindow(old, new Date(old.getTime() + 3650 * DAY))).toBe(true)
-    // 豁免关系没有"剩余天数"，界面要显示成长期有效而不是"剩余 0 天"
-    expect(attributionDaysLeft(old, new Date())).toBeNull()
+  it("没有任何上界：注册十年后首次付款仍然计佣", () => {
+    expect(isAfterAttributionBind(REGISTERED, new Date(REGISTERED.getTime() + 3650 * DAY))).toBe(true)
+    expect(isAfterAttributionBind(REGISTERED, new Date(REGISTERED.getTime() + 91 * DAY))).toBe(true)
+    expect(isAfterAttributionBind(REGISTERED, new Date(REGISTERED.getTime() + 90 * DAY))).toBe(true)
   })
 
-  it("截止日**当天**注册的按新规则算（闭区间从截止日 00:00 起）", () => {
-    expect(isAttributionGrandfathered(ATTRIBUTION_GRANDFATHER_CUTOFF)).toBe(false)
-    expect(attributionDeadline(ATTRIBUTION_GRANDFATHER_CUTOFF)).not.toBeNull()
+  it("下界是闭区间：注册当刻的付款算有效", () => {
+    expect(isAfterAttributionBind(REGISTERED, REGISTERED)).toBe(true)
   })
 
-  it("新关系：第 90 天算在窗口内，第 91 天算超出", () => {
-    const day89 = new Date(NEW_REG_AT.getTime() + 89 * DAY)
-    const day90 = new Date(NEW_REG_AT.getTime() + 90 * DAY)
-    const day91 = new Date(NEW_REG_AT.getTime() + 91 * DAY)
-
-    expect(isWithinAttributionWindow(NEW_REG_AT, day89)).toBe(true)
-    // 边界取闭区间：少给这一天，等于让推广员第 90 天的成交白丢
-    expect(isWithinAttributionWindow(NEW_REG_AT, day90)).toBe(true)
-    expect(isWithinAttributionWindow(NEW_REG_AT, day91)).toBe(false)
-  })
-
-  it("注册当天付款算窗口内；**早于绑定时刻**的付款不算", () => {
-    expect(isWithinAttributionWindow(NEW_REG_AT, NEW_REG_AT)).toBe(true)
-
+  it("付款早于关系建立 → 不计佣（堵住开通合伙人时的追溯扫描）", () => {
     /**
-     * 下界：付款必须发生在关系建立之后。
-     *
-     * 这一条堵的是「合伙人开通时追溯扫描历史订单」的漏洞（见 lib/partner-rules
-     * 里 isWithinAttributionWindow 的注释）：补绑用户 3 月的订单不该在 9 月
-     * 因为邀请人开了合伙人而被补发佣金。
-     *
-     * 正常路径下 paid_at 取的是支付回调时刻（我们的时钟），必然晚于注册/绑定，
-     * 所以收紧下界不会误伤真实成交。
+     * `grantPartnerAccess()` 会追溯扫描名下被推荐人的历史订单补记佣金。
+     * 没有下界的话，一个用户 3 月买过年卡、8 月才补绑，邀请人 9 月开通
+     * 合伙人时那笔 3 月的订单会被当成"绑定后的首单"发佣金 ——
+     * 钱付给了一个当时还不存在的关系。
      */
-    expect(isWithinAttributionWindow(NEW_REG_AT, new Date(NEW_REG_AT.getTime() - DAY))).toBe(false)
-    expect(isWithinAttributionWindow(NEW_REG_AT, new Date(NEW_REG_AT.getTime() - 60_000))).toBe(false)
+    expect(isAfterAttributionBind(REGISTERED, new Date(REGISTERED.getTime() - DAY))).toBe(false)
+    expect(isAfterAttributionBind(REGISTERED, new Date(REGISTERED.getTime() - 60_000))).toBe(false)
   })
 
-  it("补绑场景：绑定之前的订单不计佣，绑定之后的照常", () => {
-    const registered = new Date(ATTRIBUTION_GRANDFATHER_CUTOFF.getTime() + 10 * DAY)
-    const bound = new Date(registered.getTime() + 180 * DAY)
-    const paidBeforeBind = new Date(registered.getTime() + 90 * DAY)
-    const paidAfterBind = new Date(bound.getTime() + 1 * DAY)
+  it("注册时间缺失/非法时不设限制（宁可多付，不要对推广员违约）", () => {
+    expect(isAfterAttributionBind(null, new Date())).toBe(true)
+    expect(isAfterAttributionBind(undefined, new Date())).toBe(true)
+    expect(isAfterAttributionBind("not-a-date", new Date())).toBe(true)
+  })
+})
 
-    expect(isWithinAttributionWindow(registered, paidBeforeBind, bound)).toBe(false)
-    expect(isWithinAttributionWindow(registered, paidAfterBind, bound)).toBe(true)
+describe("补绑：起点取 referred_at，不是 created_at", () => {
+  const BOUND = new Date(REGISTERED.getTime() + 180 * DAY)
+  const PAID_BEFORE_BIND = new Date(REGISTERED.getTime() + 90 * DAY)
+  const PAID_AFTER_BIND = new Date(BOUND.getTime() + DAY)
+
+  it("不传绑定时间 → 沿用注册时间（存量数据零改动）", () => {
+    expect(attributionBoundAt(REGISTERED)).toEqual(REGISTERED)
   })
 
-  it("倒计时按天向上取整，过期归 0", () => {
-    // 刚注册：满 90 天
-    expect(attributionDaysLeft(NEW_REG_AT, NEW_REG_AT)).toBe(90)
-    // 已过 89 天 12 小时 → 还剩半天 → 向上取整为 1
-    expect(attributionDaysLeft(NEW_REG_AT, new Date(NEW_REG_AT.getTime() + 89.5 * DAY))).toBe(1)
-    // 过期归 0（不得为负：界面会显示"还剩 -1 天"）
-    expect(attributionDaysLeft(NEW_REG_AT, new Date(NEW_REG_AT.getTime() + 200 * DAY))).toBe(0)
+  it("传了绑定时间 → 以绑定时间为起点", () => {
+    expect(attributionBoundAt(REGISTERED, BOUND)).toEqual(BOUND)
   })
 
-  it("注册时间缺失/非法时按豁免处理（宁可多付，不要对老推广员违约）", () => {
-    expect(isAttributionGrandfathered(null)).toBe(true)
-    expect(isAttributionGrandfathered(undefined)).toBe(true)
-    expect(isAttributionGrandfathered("not-a-date")).toBe(true)
-    expect(isWithinAttributionWindow(null, new Date())).toBe(true)
+  it("绑定之前的订单不计佣，绑定之后的照常（且无上界）", () => {
+    expect(isAfterAttributionBind(REGISTERED, PAID_BEFORE_BIND, BOUND)).toBe(false)
+    expect(isAfterAttributionBind(REGISTERED, PAID_AFTER_BIND, BOUND)).toBe(true)
+    // 补绑后十年付款也算
+    expect(isAfterAttributionBind(REGISTERED, new Date(BOUND.getTime() + 3650 * DAY), BOUND)).toBe(true)
+  })
+
+  it("绑定时间是脏数据时回落到注册时间，不炸也不误放行", () => {
+    expect(attributionBoundAt(REGISTERED, "not-a-date")).toEqual(REGISTERED)
+  })
+
+  it("两个时间都没有 → null，调用方按不设限处理", () => {
+    expect(attributionBoundAt(null, null)).toBeNull()
+    expect(attributionBoundAt(undefined)).toBeNull()
+  })
+})
+
+describe("佣金比例（2026-11-12 用户决策）", () => {
+  it("会员卡：首单 50%、续签 30%", () => {
+    expect(COMMISSION_RATE.subscription).toEqual({ first: 0.5, renewal: 0.3 })
+    expect(commissionPercent(COMMISSION_RATE.subscription.first)).toBe("50%")
+    expect(commissionPercent(COMMISSION_RATE.subscription.renewal)).toBe("30%")
+  })
+
+  it("合伙人版：普通 50%、高级 60%", () => {
+    expect(COMMISSION_RATE.partner).toEqual({ first: 0.5, renewal: 0.5 })
+    expect(SENIOR_PARTNER_COMMISSION_RATE).toEqual({ first: 0.6, renewal: 0.6 })
+    expect(partnerPlanPercent("standard")).toBe("50%")
+    expect(partnerPlanPercent("senior")).toBe("60%")
+  })
+
+  it("会员卡两档一致，等级只影响合伙人版这一档", () => {
+    // commissionRateFor 返回的是**单个比例**（number），不是 {first,renewal} 对象
+    expect(commissionRateFor("subscription", true, "standard")).toBe(0.5)
+    expect(commissionRateFor("subscription", false, "standard")).toBe(0.3)
+    // 等级对会员卡无效：两种等级的会员卡比例完全一致
+    expect(commissionRateFor("subscription", true, "senior")).toBe(0.5)
+    expect(commissionRateFor("subscription", false, "senior")).toBe(0.3)
+    // 等级只抬「合伙人版」这一档
+    expect(commissionRateFor("partner", true, "standard")).toBe(0.5)
+    expect(commissionRateFor("partner", true, "senior")).toBe(0.6)
+  })
+
+  it("降比例只影响新成交：常量本身不再是 60/40", () => {
+    // 账本里的 rate 列是成交时刻的取值（见 lib/subscription 的 triggerCommission），
+    // 所以改常量不会重算已入账佣金。
+    expect(COMMISSION_RATE.subscription.first).not.toBe(0.6)
+    expect(COMMISSION_RATE.subscription.renewal).not.toBe(0.4)
+  })
+})
+
+/**
+ * 回归护栏：90 天窗口已经删干净了。
+ *
+ * 这条不是"测实现"，是防回退 —— 这个口径在本仓库改过三次（终身 → 90 天 → 终身），
+ * 每次都会留下半套残留（常量删了、界面还在倒计时）。只要窗口常量或倒计时函数
+ * 重新出现在 partner-rules 里，这里立刻失败。
+ */
+describe("窗口常量已彻底移除（防回退）", () => {
+  const rules = fs.readFileSync(path.join(process.cwd(), "src/lib/partner-rules.ts"), "utf8")
+
+  it("不存在窗口相关的导出", () => {
+    for (const gone of [
+      "ATTRIBUTION_WINDOW_DAYS",
+      "ATTRIBUTION_GRANDFATHER_CUTOFF",
+      "attributionWindowStart",
+      "attributionDeadline",
+      "isWithinAttributionWindow",
+      "attributionDaysLeft",
+      "isAttributionGrandfathered",
+    ]) {
+      expect(rules).not.toContain(`export const ${gone}`)
+      expect(rules).not.toContain(`export function ${gone}`)
+    }
+  })
+
+  it("佣金链路不再引用窗口函数", () => {
+    const subscription = fs.readFileSync(
+      path.join(process.cwd(), "src/lib/subscription.ts"),
+      "utf8",
+    )
+    expect(subscription).toContain("isAfterAttributionBind")
+    expect(subscription).not.toContain("isWithinAttributionWindow")
+    expect(subscription).not.toContain("ATTRIBUTION_WINDOW_DAYS")
   })
 })
 
@@ -167,62 +229,10 @@ describe("合伙人版定价与推广期席位（2026-11-07 取消 ¥499 促销�
 })
 
 /**
- * 补绑（2026-11-02）：注册时没带邀请码的人，可以在设置里补填一次。
- *
- * 这里的核心是**窗口起点**：补绑时注册时间可能已经是半年前，若仍按注册算，
- * 绑完就立刻判过期 —— 功能等于没做。所以起点必须是 `referred_at`。
- */
-describe("补绑后的窗口起点（referred_at 优先于 created_at）", () => {
-  const DAY = 24 * 60 * 60 * 1000
-  /** 注册了半年、今天才补绑的用户 */
-  const REGISTERED = new Date(ATTRIBUTION_GRANDFATHER_CUTOFF.getTime() + 10 * DAY)
-  const BOUND = new Date(REGISTERED.getTime() + 180 * DAY)
-  const PAID_SOON = new Date(BOUND.getTime() + 5 * DAY)
-
-  it("不传绑定时间 → 沿用注册时间（旧行为不变，存量数据零改动）", () => {
-    expect(attributionWindowStart(REGISTERED)).toEqual(REGISTERED)
-    expect(attributionDeadline(REGISTERED)).toEqual(
-      new Date(REGISTERED.getTime() + ATTRIBUTION_WINDOW_DAYS * DAY),
-    )
-  })
-
-  it("补绑的关系按绑定时间起算，半年前注册也能吃到完整 90 天", () => {
-    expect(attributionWindowStart(REGISTERED, BOUND)).toEqual(BOUND)
-    // 按注册算早就过期了
-    expect(isWithinAttributionWindow(REGISTERED, PAID_SOON)).toBe(false)
-    // 按绑定算则仍在窗口内 —— 这正是补绑功能生效的前提
-    expect(isWithinAttributionWindow(REGISTERED, PAID_SOON, BOUND)).toBe(true)
-  })
-
-  it("补绑后的边界同样是绑定日 + 90 天的闭区间", () => {
-    const at90 = new Date(BOUND.getTime() + 90 * DAY)
-    const at91 = new Date(BOUND.getTime() + 91 * DAY)
-    expect(isWithinAttributionWindow(REGISTERED, at90, BOUND)).toBe(true)
-    expect(isWithinAttributionWindow(REGISTERED, at91, BOUND)).toBe(false)
-  })
-
-  it("补绑的倒计时按绑定日算，不是按注册日", () => {
-    expect(attributionDaysLeft(REGISTERED, BOUND, BOUND)).toBe(90)
-    expect(attributionDaysLeft(REGISTERED, BOUND)).toBe(0)
-  })
-
-  it("存量豁免优先：截止日之前注册的关系即使传了绑定时间也不设期限", () => {
-    const old = new Date(ATTRIBUTION_GRANDFATHER_CUTOFF.getTime() - DAY)
-    expect(attributionWindowStart(old, BOUND)).toBeNull()
-    expect(attributionDeadline(old, BOUND)).toBeNull()
-    expect(isWithinAttributionWindow(old, PAID_SOON, BOUND)).toBe(true)
-  })
-
-  it("绑定时间是脏数据（非法字符串）时回落到注册时间，不炸也不误放行", () => {
-    expect(attributionWindowStart(REGISTERED, "not-a-date")).toEqual(REGISTERED)
-  })
-})
-
-/**
  * 补绑接口的**源码断言**。
  *
  * 这几条守的是资金与协议：允许改绑 = 给抢客开口子；先查再写 = 并发可绕过一次性
- * 限制；referred_at 不跟着写 = 补绑用户被判过期（本次要修的正是这个）。
+ * 限制；referred_at 不跟着写 = 补绑用户的关系起点判错。
  */
 describe("POST /api/invite/bind 的四条硬约束", () => {
   const src = fs.readFileSync(
@@ -259,5 +269,33 @@ describe("POST /api/invite/bind 的四条硬约束", () => {
     expect(src).not.toContain("trialClaimedAt")
     expect(src).not.toContain("proExpires")
     expect(src).not.toContain("partnerCommissions")
+  })
+})
+
+/**
+ * 开通合伙人的邀请码门禁（2026-11-12 用户要求）。
+ *
+ * 两条硬闸都在服务端：前端弹窗只是引导，绕过 UI 直接打接口也必须被拦住。
+ */
+describe("开通合伙人必须已绑定邀请码", () => {
+  const read = (p: string) => fs.readFileSync(path.join(process.cwd(), p), "utf8")
+
+  it("免费申请接口拦未绑定", () => {
+    const src = read("src/app/api/partner/apply/route.ts")
+    expect(src).toContain("referredBy")
+    expect(src).toContain("NEED_INVITE_CODE")
+  })
+
+  it("下单接口只对合伙人版拦未绑定（会员卡不受影响）", () => {
+    const src = read("src/app/api/payment/create-order/route.ts")
+    expect(src).toContain("NEED_INVITE_CODE")
+    // 必须与终身档判定绑在一起，不能是无条件拦截
+    expect(src).toMatch(/LIFETIME_PLAN_KEY[\s\S]{0,400}NEED_INVITE_CODE/)
+  })
+
+  it("弹窗组件同时给出「联系客服」路径（没有码也要能走通）", () => {
+    const src = read("src/components/home/PartnerInviteGateModal.tsx")
+    expect(src).toContain("客服")
+    expect(src).toContain("/api/invite/bind")
   })
 })

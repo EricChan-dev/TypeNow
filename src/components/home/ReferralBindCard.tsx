@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils"
  *  1. **不填也能正常用**：这不是付费墙也不是功能门禁，只是归因入口。
  *  2. **只能绑一次、绑了不能改**：写入是条件更新（`referred_by IS NULL`），
  *     成功之后界面直接变只读。必须在点之前说清楚，不能事后才告知。
- *  3. **绑定后 90 天内首付才算有效推广**：与 `lib/partner-rules` 的口径一致。
+ *  3. **绑定后长期有效**：绑定后好友任何时候首付都算有效推广（2026-11-12 取消 90 天窗口）。
  *     界面不写这句，用户会以为"绑了就一直算"，而推广员那边会以为"绑了就有钱"。
  *
  * ── 为什么自己拉状态而不是接 props ──────────────────────────────────────────
@@ -113,7 +113,7 @@ export function ReferralBindCard({ className }: { className?: string }) {
             ) : null}
           </p>
           <p className="text-[11px] text-muted-foreground mt-0.5">
-            邀请关系绑定后不可更改。绑定之日起 90 天内的首次付费计为有效推广。
+            邀请关系绑定后不可更改，长期有效：绑定后好友任何时候首次付费都计为有效推广。
           </p>
         </div>
       </div>
@@ -162,7 +162,7 @@ export function ReferralBindCard({ className }: { className?: string }) {
 
       <p className="text-[11px] text-muted-foreground leading-relaxed">
         ⚠️ 每个账号<strong className="text-foreground/80">只能绑定一次</strong>，绑定后不可更改；
-        绑定之日起 90 天内的首次付费才计为有效推广。
+        绑定后长期有效：此后好友任何时候首次付费都计为有效推广。
       </p>
     </div>
   )

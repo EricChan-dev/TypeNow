@@ -2,7 +2,6 @@ import type { Metadata } from "next"
 import { BRAND, brandLockupWithEn } from "@/lib/brand"
 import { PLANS, formatYuan } from "@/lib/pricing"
 import {
-  ATTRIBUTION_WINDOW_DAYS,
   COMMISSION_RATE,
   commissionPercent,
 } from "@/lib/partner-rules"
@@ -118,17 +117,15 @@ export default function PartnerAgreementPage() {
             一位用户只能被一位推广方绑定，先到先得，归因关系一经确立不可修改。
           </li>
           <li>
-            <strong>归因有效期（{ATTRIBUTION_WINDOW_DAYS} 天）：</strong>
-            被邀请用户通过您的专属链接注册后，需在 <strong>{ATTRIBUTION_WINDOW_DAYS} 天内完成首次付款</strong>，
-            邀请关系才<strong>正式绑定</strong>；一旦绑定，该用户此后的续费仍按本协议计佣，不再受期限限制。
-            超过 {ATTRIBUTION_WINDOW_DAYS} 天仍未付费的，视为未建立合作关系，其后续付款不产生佣金。
-            <br />
-            本协议生效日之前已经建立的邀请关系，按<strong>原「终身有效」条款继续履行</strong>，不适用上述期限，
-            平台不追溯变更。
+            <strong>归因有效期（长期有效）：</strong>
+            被邀请用户通过您的专属链接注册、或注册后补绑邀请码，邀请关系即<strong>正式成立</strong>，
+            <strong>不设期限</strong>：该用户此后的首次购买与全部续费均按本协议计佣，
+            不会因时间经过而失效。
             <br />
             <strong>补绑：</strong>注册时未绑定邀请码的用户，可在登录后于「个人设置 → 邀请关系」或
             首页个人中心内<strong>自行补填一次</strong>邀请码（平台不强制、不影响任何学习权益）。
-            补绑成功的，关系自<strong>绑定之日</strong>起算，适用同样的 {ATTRIBUTION_WINDOW_DAYS} 天期限；
+            补绑成功的，关系自<strong>绑定之日</strong>起算，长期有效；绑定<strong>之前</strong>已产生的订单
+            不计佣金，绑定之后（含当次）的付款均计佣金。
             一经绑定<strong>不可更改、不可撤销</strong>。补绑本身不发放任何会员权益或体验时长，
             仅用于确立归因关系。
           </li>

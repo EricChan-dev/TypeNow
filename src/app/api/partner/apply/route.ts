@@ -54,6 +54,29 @@ export async function POST(request: Request) {
   const session = await getSession()
   if (!session) return NextResponse.json({ error: "请先登录" }, { status: 401 })
 
+  /**
+   * 邀请码门禁（2026-11-12 用户要求：「开通合伙人必须要邀请码」）。
+   *
+   * 在服务端拦，不靠前端藏按钮 —— 这个接口能被直接 POST。
+   * 未绑定的人不是被拒绝使用产品（学习权益照旧），只是还不能开通推广资格；
+   * 接口把「先去绑定邀请码」这条明确路径告诉前端，由弹窗承接。
+   */
+  const [applicant] = await db
+    .select({ referredBy: users.referredBy })
+    .from(users)
+    .where(eq(users.id, session.userId))
+    .limit(1)
+
+  if (!applicant?.referredBy) {
+    return NextResponse.json(
+      {
+        error: "开通合伙人需要先绑定邀请码。没有邀请码请联系客服获取。",
+        code: "NEED_INVITE_CODE",
+      },
+      { status: 409 },
+    )
+  }
+
   const limit = checkRateLimit("partner-apply-user", session.userId, 2, 3600_000)
   if (!limit.allowed) {
     return NextResponse.json(

@@ -79,6 +79,8 @@ export async function POST(request: Request) {
         wechatOpenid: users.wechatOpenid,
         wechatOpenidAppId: users.wechatOpenidAppId,
         isPartner: users.isPartner,
+        // 邀请码门禁用（2026-11-12：开通合伙人必须先绑定邀请码）
+        referredBy: users.referredBy,
       })
       .from(users)
       .where(eq(users.id, session.userId))
@@ -89,6 +91,25 @@ export async function POST(request: Request) {
         {
           error: "您已是合伙人版会员，终身权益无需重复购买",
           code: "ALREADY_PARTNER",
+        },
+        { status: 409 }
+      )
+    }
+
+    /**
+     * 邀请码门禁（2026-11-12 用户要求：「开通合伙人必须要邀请码」）。
+     *
+     * 只拦**合伙人版（终身档）**：会员卡是普通学习权益，任何人买了都能用，
+     * 与推广关系无关，拦了就是无故挡收入。
+     *
+     * 位置同样必须早于任何 createXxxOrder —— 一旦向微信/支付宝下了单，
+     * 用户扫码就能付钱，事后再拒绝只是"付了不给开通"，比不拦更糟。
+     */
+    if (plan === LIFETIME_PLAN_KEY && !payer?.referredBy) {
+      return NextResponse.json(
+        {
+          error: "开通合伙人需要先绑定邀请码。没有邀请码请联系客服获取。",
+          code: "NEED_INVITE_CODE",
         },
         { status: 409 }
       )

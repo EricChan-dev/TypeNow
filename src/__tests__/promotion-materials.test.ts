@@ -30,8 +30,6 @@ import {
 } from "@/lib/promotion-materials"
 import {
   ATTRIBUTION_LABEL,
-  ATTRIBUTION_WINDOW_DAYS,
-  isAttributionGrandfathered,
   COMMISSION_COOLING_DAYS,
   MIN_WITHDRAW_FEN,
   WITHDRAW_CHANNEL_MIN_FEN,
@@ -176,22 +174,17 @@ describe("骨架不能退化回成品话术", () => {
 })
 
 describe("推广规则数值（lib/partner-rules）", () => {
-  it("归因 90 天窗口、冷静期 0 天（当日可提）、提现零门槛", () => {
+  it("归因长期有效、冷静期 0 天（当日可提）、提现零门槛", () => {
     /**
-     * 2026-11-02：归因窗口**恢复为 90 天**（2026-11 曾取消为终身绑定）。
-     * 用户决策原话：「90 天内付费才算正式绑定」。
+     * 2026-11-12：**取消 90 天归因窗口**，用户决策原话
+     * 「去掉 90 天归因窗口期吧，只要注册绑定即可」。
      *
-     * 断言写成"由 ATTRIBUTION_WINDOW_DAYS 派生"，而不是写死 "90 天" 字符串：
-     * 窗口长度只能有一个来源，改天数时界面文案要跟着自动变 ——
-     * 这正是看板与佣金链路漂移（看板说还有 30 天、代码判已过期）的防呆点。
+     * 文案里不能再出现天数：窗口已经不存在，任何"还剩 N 天"的说法都是
+     * 看板与佣金链路漂移的老问题（看板说还有 30 天、代码判已过期）。
      */
-    expect(ATTRIBUTION_WINDOW_DAYS).toBe(90)
-    expect(ATTRIBUTION_LABEL).toContain(String(ATTRIBUTION_WINDOW_DAYS))
+    expect(ATTRIBUTION_LABEL).toBe("注册即绑定，长期有效")
+    expect(ATTRIBUTION_LABEL).not.toMatch(/\d+\s*天/)
     expect(ATTRIBUTION_LABEL).toContain("绑定")
-    // 存量关系必须豁免，否则对既有「终身有效」承诺违约
-    expect(isAttributionGrandfathered(new Date("2026-01-01T00:00:00+08:00"))).toBe(true)
-    // 截止日之后注册的按新规则
-    expect(isAttributionGrandfathered(new Date("2027-01-01T00:00:00+08:00"))).toBe(false)
     // 2026-11：7 → 0，取消冷静期，佣金当日入账、当日可提、即日结
     expect(COMMISSION_COOLING_DAYS).toBe(0)
     // 零门槛：平台层面不再设最低提现金额
@@ -240,13 +233,15 @@ describe("推广规则数值（lib/partner-rules）", () => {
   it("**源码断言**：佣金链路与提现路由都从 partner-rules 取数，不再各写一份字面量", () => {
     const sub = read("src/lib/subscription.ts")
     /**
-     * 2026-11-02：归因窗口恢复后，这里的方向**反过来了** ——
-     * 之前断言"佣金链路不许出现窗口"，现在断言"窗口判定必须走 partner-rules"。
-     * 关键是不能出现裸的 90 天字面量：天数改了、这里没改就会出现
-     * 「协议写 90 天、代码判 60 天」这类会让推广员少拿钱的故障。
+     * 2026-11-12：归因窗口取消（改为长期有效）后方向又翻回来了 ——
+     * 断言"佣金链路不许出现窗口判定"，归因有效性必须走 partner-rules 的
+     * `isAfterAttributionBind`。关键是不能出现裸的天数字面量：一旦有人
+     * 在链路里手写天数，就会出现「界面说长期有效、代码判已过期」这类
+     * 直接让推广员少拿钱的故障。
      */
-    expect(sub).toContain("isWithinAttributionWindow")
-    expect(sub).toContain("ATTRIBUTION_WINDOW_DAYS")
+    expect(sub).toContain("isAfterAttributionBind")
+    expect(sub).not.toContain("isWithinAttributionWindow")
+    expect(sub).not.toContain("ATTRIBUTION_WINDOW_DAYS")
     expect(sub).not.toContain("90 * 24 * 60 * 60 * 1000")
     expect(sub).not.toMatch(/createdAt\)\.getTime\(\)\s*-?\s*orderTime/)
     // 冷静期不能再出现裸的 15 天字面量
