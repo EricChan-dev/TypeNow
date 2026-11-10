@@ -51,6 +51,14 @@ export interface ChannelAvailability {
   /** 微信 H5 支付是否开通（`WECHAT_PAY_H5_ENABLED=true`） */
   wechatH5Enabled: boolean
   /**
+   * 支付宝收款是否停用（`PAYMENT_ALIPAY_DISABLED=true`）。
+   *
+   * 2026-11-10 用户口径：现金分销先只走微信（微信商家转账），等喵学科技主体的
+   * 微信支付开通后再统一走微信支付+微信分账 —— 支付宝收款短期不上线。
+   * 停用是「渠道整体下线」，不是「没配置」：密钥仍然齐全，改一个环境变量就能开回来。
+   */
+  alipayDisabled?: boolean
+  /**
    * 微信支付是否「占位展示」（`WECHAT_PAY_PLACEHOLDER=true`）。
    * 置位时无论是否配齐都只显示灰按钮，create-order 也直接拒绝 ——
    * 避免用户真的扫了码却收不到钱。
@@ -75,16 +83,19 @@ export function detectClientEnv(ua: string): ClientEnv {
  * PC 与普通手机浏览器：两个都给 —— PC 是两个二维码，手机上按选择跳转。
  */
 export function resolveChannels(env: ClientEnv, availability: ChannelAvailability): ChannelOption[] {
-  const { alipayReady, wechatReady, wechatH5Enabled, wechatPlaceholder } = availability
+  const { alipayReady, wechatReady, wechatH5Enabled, wechatPlaceholder, alipayDisabled } = availability
+  const alipayUsable = alipayReady && !alipayDisabled
 
   // 微信内：只有微信自己能用，占位/未配置都等于没有可用渠道
   if (env === "wechat_inapp") {
     if (wechatPlaceholder || !wechatReady) return []
-    return [{ id: "wechat", label: "微信支付", hint: "在微信内直接完成支付" }]
+    // 服务号认证没下来之前拿不到 openid，JSAPI 唤起不了；此时前端画的是
+    // Native 二维码，让用户长按识别 —— 所以文案按「长按识别」写，不写「直接支付」。
+    return [{ id: "wechat", label: "微信支付", hint: "长按识别下方二维码完成支付" }]
   }
 
   if (env === "alipay_inapp") {
-    if (!alipayReady) return []
+    if (!alipayUsable) return []
     return [{ id: "alipay", label: "支付宝", hint: "在支付宝内直接完成支付" }]
   }
 
@@ -106,7 +117,7 @@ export function resolveChannels(env: ClientEnv, availability: ChannelAvailabilit
     })
   }
 
-  if (alipayReady) {
+  if (alipayUsable) {
     list.push({
       id: "alipay",
       label: "支付宝",

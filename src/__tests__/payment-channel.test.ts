@@ -122,6 +122,30 @@ describe("resolveChannels", () => {
     const list = resolveChannels("alipay_inapp", { ...both, wechatPlaceholder: true })
     expect(list.map((c) => c.id)).toEqual(["alipay"])
   })
+
+  // 2026-11-10 用户口径：现金分销先只走微信（微信商家转账），支付宝收款短期不上线。
+  // 停用 ≠ 没配置：密钥都还在，环境变量改回 false 就恢复。
+  it("支付宝停用：PC 与手机浏览器都只给微信", () => {
+    const off = { ...both, alipayDisabled: true }
+    expect(resolveChannels("desktop", off).map((c) => c.id)).toEqual(["wechat"])
+    expect(resolveChannels("mobile_web", off).map((c) => c.id)).toEqual(["wechat"])
+  })
+
+  it("支付宝停用：支付宝内置浏览器给空列表（那里只有支付宝能付）", () => {
+    expect(resolveChannels("alipay_inapp", { ...both, alipayDisabled: true })).toEqual([])
+  })
+
+  it("支付宝停用影响不到微信内", () => {
+    expect(resolveChannels("wechat_inapp", { ...both, alipayDisabled: true }).map((c) => c.id)).toEqual([
+      "wechat",
+    ])
+  })
+
+  // 服务号认证没过、拿不到 openid，JSAPI 唤起不了；微信内实际走 Native 二维码，
+  // 文案必须写「长按识别」，写「直接完成支付」会让用户对着二维码发愣。
+  it("微信内提示长按识别二维码", () => {
+    expect(resolveChannels("wechat_inapp", both)[0].hint).toContain("长按识别")
+  })
 })
 
 describe("resolvePayMode", () => {

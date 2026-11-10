@@ -226,6 +226,12 @@ export async function POST(request: Request) {
         { status: 400 },
       )
     }
+    if (resolvedChannel === "alipay" && process.env.PAYMENT_ALIPAY_DISABLED === "true") {
+      return NextResponse.json(
+        { error: "支付宝收款暂未开放，请使用微信支付", code: "ALIPAY_DISABLED" },
+        { status: 503 },
+      )
+    }
     if (resolvedChannel === "alipay" && !alipayReady) {
       return NextResponse.json(
         { error: "支付宝支付暂未开通，请使用微信支付", code: "ALIPAY_UNCONFIGURED" },
