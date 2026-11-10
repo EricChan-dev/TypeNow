@@ -8,6 +8,7 @@ import { ContactLink } from "@/components/auth/ContactLink"
 import { InviteWelcomeModal } from "@/components/landing-v2/InviteWelcomeModal"
 import { AppWindow } from "@/components/landing-v2/AppWindow"
 import { BRAND, brandLockupWithEn } from "@/lib/brand"
+import { CONTACT_PHONE_DISPLAY, contactTelHref } from "@/lib/contact"
 import { COURSE_CATEGORIES } from "@/types/course"
 import { FREE_PRACTICE_MINUTES_PER_DAY } from "@/lib/free-time"
 import { PRACTICE_MODE_LABELS, type PracticeMode } from "@/lib/practice-mode"
@@ -759,6 +760,12 @@ export default function LandingV2Page() {
                 报价与 CTA；而真正想找人问的访客本来就会扫到页脚。 */}
             <nav className="foot-links" aria-label="联系我们">
               <ContactLink>联系客服</ContactLink>
+              {/*
+                客服电话（2026-11 用户要求）：与「联系客服」（就地弹二维码）并排，
+                是这一行里唯一一点就拨号的动作。号码取自 lib/contact.ts，
+                公共页页脚用的是同一个常量。
+              */}
+              <a href={contactTelHref()}>客服电话 {CONTACT_PHONE_DISPLAY}</a>
             </nav>
             <nav className="foot-links" aria-label="协议与备案">
               <Link href="/terms">用户协议</Link>
