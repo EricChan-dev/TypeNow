@@ -3477,3 +3477,15 @@
         overflow-y: auto;
     }
 }
+
+/* ==========================================================================
+   双指缩放（pinch）
+   缩放开着时外壳不再滚动：视觉视口被放大后，整页布局和手指位移的对应关系
+   会失真，惯性滚动会把句子甩出屏幕。类名由 DictationPractice 的
+   visualViewport 监听加/删（见 lib/practice-focus 的 isPinched）。
+   ========================================================================== */
+.practice-shell.is-pinched {
+    overflow: hidden;
+    overscroll-behavior: none;
+    touch-action: pan-x pan-y;
+}

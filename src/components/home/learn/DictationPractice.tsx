@@ -2,8 +2,8 @@
 
 import { PracticeFaqButton } from "@/components/home/learn/PracticeFaq"
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
-import type { ReactNode } from "react"
-import type { Sentence } from "@/types"
+import type { CSSProperties, ReactNode } from "react"
+import type { Sentence, Word } from "@/types"
 import { MISTAKE_THRESHOLD_FOR_REVIEW } from "@/lib/review-rules"
 import { resolvePracticeImage } from "@/lib/practice-image"
 import { practiceImageUrls, prefetchImageSequence, shouldPrefetchImages } from "@/lib/practice-image-prefetch"
@@ -130,13 +130,7 @@ import {
   stopVisualizer,
   unlockAudioContext,
 } from "@/lib/audio-visualizer"
-import {
-  playError,
-  playTyping,
-  playSentenceComplete,
-  playLessonFinish,
-  primeSfxAudio,
-} from "@/lib/sfx"
+import { primeSfxAudio } from "@/lib/sfx"
 import { fireSuccessBurst, startCompletionFireworks, resetConfetti } from "@/lib/confetti"
 import { toast } from "sonner"
 import {
@@ -156,6 +150,12 @@ import {
   shouldShowSoftKbConfirm,
   softKbConfirmTop,
 } from "@/lib/practice-soft-keyboard"
+import {
+  focusPracticeInput,
+  focusPracticeInputOnGesture,
+  isInteractiveTarget,
+  isPinched,
+} from "@/lib/practice-focus"
 import { InlineSpeakingBar } from "@/components/home/learn/InlineSpeakingBar"
 import { SpeakingPractice } from "@/components/home/learn/SpeakingPractice"
 import { PuzzlePractice } from "@/components/home/learn/PuzzlePractice"
@@ -179,6 +179,26 @@ import {
   formatRemainingSeconds,
   type FreeTimeInfo,
 } from "@/lib/free-time"
+import PracticeSettingsPanel from "@/components/home/learn/PracticeSettingsPanel"
+import {
+  FONT_OPTIONS,
+  getPracticeSettingsServerSnapshot,
+  getPracticeSettingsSnapshot,
+  isDarkTheme,
+  practiceStyleVars,
+  subscribePracticeSettings,
+  writePracticeSettings,
+  type PracticeSettings,
+} from "@/lib/practice-settings"
+import {
+  playErrorSound,
+  playKeyboardSound,
+  playLessonCompleteSound,
+  playQuestionSound,
+  playRecordStartSound,
+  playSuccessSound,
+  preloadPracticeSounds,
+} from "@/lib/practice-sound"
 
 /**
  * 音效调用一律包一层守卫：先判 `typeof playTypingSound === 'function'` 再调用。
@@ -211,9 +231,54 @@ function newRoundId(): string {
   return `r${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`
 }
 
-const sfxTyping = () => { const f = playTyping; if (typeof f === "function") f() }
-const sfxError = () => { const f = playError; if (typeof f === "function") f() }
-const sfxChime = () => { const f = playSentenceComplete; if (typeof f === "function") f() }
+/**
+ * 音效落地：全部走 `@/lib/practice-sound`（照抄 typlingo 的合成参数与素材），
+ * 四组音色 / 音量 / 开关都由设置面板下发。
+ *
+ * 为什么在这里现读 store、而不是闭包捕获 settings：
+ * 这三个包装函数在**模块作用域**，被几十个 handler 直接调用。读
+ * `getPracticeSettingsSnapshot()` 既不用把 settings 一层层透传到每个调用点，
+ * 也不会出现「面板里换了音色、这次练习还是老声音」的闭包滞后。
+ */
+const KEY_SOUND_MIN_GAP_MS = 40
+let lastKeySoundAt = -Infinity
+
+const sfxTyping = () => {
+  const f = playKeyboardSound
+  if (typeof f !== "function") return
+  // 40ms 节流：连打/长按不叠成噪音（原 playTyping 的那层，语速快的人一秒 10~15 击）
+  const now = typeof performance !== "undefined" ? performance.now() : Date.now()
+  if (now - lastKeySoundAt < KEY_SOUND_MIN_GAP_MS) return
+  lastKeySoundAt = now
+  const s = getPracticeSettingsSnapshot()
+  f(s.keyboardSoundId, s.keyboardSoundVolume, s.keyboardSoundEnabled)
+}
+const sfxError = () => {
+  const f = playErrorSound
+  if (typeof f !== "function") return
+  const s = getPracticeSettingsSnapshot()
+  f(s.errorSoundId, s.errorSoundVolume, s.errorSoundEnabled)
+}
+const sfxChime = () => {
+  const f = playSuccessSound
+  if (typeof f !== "function") return
+  const s = getPracticeSettingsSnapshot()
+  f(s.successSoundId, s.successSoundVolume, s.successSoundEnabled)
+}
+/** 进入下一题（切句成功、新题已就位）。 */
+const sfxQuestion = () => {
+  const f = playQuestionSound
+  if (typeof f !== "function") return
+  const s = getPracticeSettingsSnapshot()
+  f(s.questionSoundId, s.questionSoundVolume, s.questionSoundEnabled)
+}
+/** 开始录音。音量在原站被硬乘 0.4，别在这里再调小。 */
+const sfxRecordStart = () => {
+  const f = playRecordStartSound
+  if (typeof f !== "function") return
+  const s = getPracticeSettingsSnapshot()
+  f(s.recordStartSoundVolume, s.recordStartSoundEnabled)
+}
 
 /**
  * 听写模式（键盘打字）。
@@ -303,13 +368,82 @@ function isAppleTouchNow(): boolean {
   })
 }
 
+/**
+ * `/api/review/queue` 的一条待复习项。
+ *
+ * 字段与 `src/components/home/ReviewClient.tsx` 里的 `ReviewItem` 同源，
+ * 但那边是本组件被取代后**只用于列表页**的数据形状，别把两边的字段名
+ * 各自演进 —— `/api/review/queue` 是唯一契约。
+ */
+interface ReviewQueueItem {
+  reviewId: string
+  sentenceId: string
+  reviewCount: number
+  consecutiveOk: number
+  intervalDays: number
+  english: string
+  chinese: string
+  words: Word[] | null
+  chunks: Array<{ order: number; text: string; chinese: string }> | null
+}
+
+/**
+ * 复习队列项 → 练习页认的 `Sentence`。
+ *
+ * 队列里只有句子文本/词表/分块，没有分类、难度、标签这些**练习页并不使用**
+ * 的元数据（它们只影响列表展示与筛选），所以这里给中性默认值而不是去回查
+ * 句子表 —— 复习页不该为了三个用不到的字段多打一次库。
+ */
+function reviewItemToSentence(item: ReviewQueueItem): Sentence {
+  return {
+    id: item.sentenceId,
+    english: item.english,
+    chinese: item.chinese,
+    words: item.words,
+    chunks: item.chunks,
+    words_count: item.english.split(/\s+/).filter(Boolean).length,
+    category: "",
+    difficulty: 2,
+    tags: [],
+  }
+}
+
+/**
+ * 错误数 → SM-2 评级。
+ *
+ * 与旧 `ReviewClient` 的三档手选（再次巩固 2 / 记住了 4 / 很熟练 5）对齐，
+ * 只是把手动选择换成本句的**实际错误次数**：
+ *   - 0 次错误（一遍过）→ 5「很熟练」
+ *   - 1~2 次 → 4「记住了」
+ *   - 3 次及以上 → 2「再次巩固」
+ * 阈值 3 与 `MISTAKE_THRESHOLD_FOR_REVIEW`（错题入队阈值）一致 —— 同一个
+ * 错误数在「入队」和「评级」两侧不该给相反结论。
+ */
+function reviewGradeForMistakes(mistakes: number): number {
+  if (mistakes <= 0) return 5
+  if (mistakes < 3) return 4
+  return 2
+}
+
 export function DictationPractice({
   courseId,
   lessonId,
   mode = "dictation",
+  reviewMode = false,
 }: {
   courseId: string
   lessonId: string
+  /**
+   * 复习模式（2026-11）：错题本 / 收藏的「句子复习」不再走独立练习页
+   * （原 `ReviewClient`），而是**复用这一个练习页**，只把句子的来源换成
+   * `/api/review/queue`（间隔重复队列），答对时按错误数折算 SM-2 评级
+   * 回写 `/api/review/complete`。
+   *
+   * 为什么复用而不是另开一页：两个页面各自维护判题/音效/设置/快捷键，
+   * 已经漂过一次（复习页不认练习设置、音效参数两份）。复用的是外壳 +
+   * 判题 + 设置，**只有数据源和交卷目标不同**。
+   */
+  reviewMode?: boolean
   /**
    * 当前练习模式。**外壳（顶栏 / 进度条 / 计时器 / 底部工具栏）四种模式共用**
    * —— 口语等模式只把 `main#practiceContent` 的内容换掉，外壳不动。所以这里
@@ -495,6 +629,86 @@ export function DictationPractice({
   // 模式下拉与切换确认弹窗的状态都随组件移进 `ModeSwitcher` 了，
   // 这里不再持有 `modeMenuOpen` / `pendingMode`。
   const [settingsOpen, setSettingsOpen] = useState(false)
+
+  /* ── 四 tab 设置面板（一比一复刻 typlingo）────────────────────────────────
+     面板本身是受控纯组件，只抛 patch；「改完要顺带做什么」全在这里收口 ——
+     落盘、切练习页主题、同步全局音效开关与 TTS 语速、落到练习壳的 CSS 变量。
+
+     TypeNow 独有的项（键盘风格 / 自动播放次数 / 答对播放次数 / 拆句配图 /
+     标点与人名 / 自动下一句 / 个性化 / 会员与体验）没有第 5 个 tab，
+     仍走原来的「更多设置」/个性化弹窗 —— 这是和用户确认过的口径。
+  */
+  const [practicePanelOpen, setPracticePanelOpen] = useState(false)
+
+  /**
+   * 设置本体走 `useSyncExternalStore`，和 sfx / 键盘皮肤同一套理由：
+   * 值来自 localStorage（只有客户端可读），但首帧必须与 SSR 一致 —— 服务端快照
+   * 恒为默认值，客户端订阅时才换成真值。用 `useState + useEffect` 补水会在
+   * effect 里同步 setState，触发级联渲染（react-hooks/set-state-in-effect）。
+   */
+  const practiceSettings: PracticeSettings = useSyncExternalStore(
+    subscribePracticeSettings,
+    getPracticeSettingsSnapshot,
+    getPracticeSettingsServerSnapshot,
+  )
+
+  // 预热音效素材：第一声键盘音不该等解码。
+  useEffect(() => {
+    preloadPracticeSounds()
+  }, [])
+
+  /**
+   * 设置变更的唯一入口。
+   *
+   * 刻意不在 `setPracticeSettings(prev => …)` 的 updater 里做副作用 —— StrictMode
+   * 下 updater 会被跑两遍（会写两次盘、切两次主题），所以先算出 next 再落。
+   */
+  const updatePracticeSettings = useCallback(
+    (patch: Partial<PracticeSettings>) => {
+      const next = { ...practiceSettings, ...patch }
+      writePracticeSettings(next)
+
+      // 主题分四档，练习页只认明 / 暗两态
+      if (patch.theme !== undefined) {
+        const nextTheme = isDarkTheme(next.theme) ? "dark" : "light"
+        setThemeStyle(nextTheme)
+        saveThemeStyle(nextTheme)
+      }
+      // 键盘音效就是全局 SFX 开关（同一件事，不另起一个键）
+      if (patch.keyboardSoundEnabled !== undefined) setSfxEnabled(patch.keyboardSoundEnabled)
+      if (patch.immersiveMode !== undefined) setImmersive(patch.immersiveMode)
+      if (patch.showBlankPhonetic !== undefined) setSlotPhonetics(patch.showBlankPhonetic)
+      if (patch.segmentPracticeEnabled !== undefined) setFragmentMode(patch.segmentPracticeEnabled)
+      if (patch.showCourseImage !== undefined) setSentenceImage(patch.showCourseImage)
+      if (patch.speechRate !== undefined) updateTtsSettings({ rate: patch.speechRate })
+
+      /**
+       * 字号 / 字体族 / 输入样式写回「个性化」那一套状态。
+       *
+       * 这三项**只有一个主人**：`applyPersonalization` 负责把它们写到壳元素上，
+       * 并触发宽度重算。这里若另外往壳上写一套 `--practice-font-*`，
+       * 每次渲染都会把个性化弹窗的设置覆盖掉，两个入口互相打架。
+       * 所以只改 `personalization`，让 effect（约 1787 行）统一落地。
+       */
+      if (
+        patch.fontSize !== undefined ||
+        patch.fontFamily !== undefined ||
+        patch.inputStyle !== undefined
+      ) {
+        const size = Math.min(40, Math.max(16, Math.round(next.fontSize * 8)))
+        const fontFamilyOverride =
+          FONT_OPTIONS.find((o) => o.id === next.fontFamily)?.family ?? null
+        setPersonalization((prev) => ({
+          ...prev,
+          size: patch.fontSize !== undefined ? size : prev.size,
+          inputStyle: patch.inputStyle !== undefined ? next.inputStyle : prev.inputStyle,
+          fontFamilyOverride:
+            patch.fontFamily !== undefined ? fontFamilyOverride : prev.fontFamilyOverride,
+        }))
+      }
+    },
+    [practiceSettings, setSfxEnabled, updateTtsSettings, setPersonalization],
+  )
   /**
    * 「退出」不再是直接跳转（2026-11 用户要求）：
    * 点退出先弹一个四选一的去处（首页 / 课程详情 / 上一课 / 下一课）。
@@ -1188,7 +1402,24 @@ export function DictationPractice({
     const shell = mainRef.current?.closest<HTMLElement>(".practice-shell")
     if (!shell) return
     let stable = window.innerHeight
+    /*
+      双指缩放（pinch）：视觉视口 `scale > 1.01` 时，整页布局跟着视觉视口走，
+      横线和输入框会错位，手指一拖整页乱晃。typlingo 的做法就是缩放期间锁滚动，
+      这里对齐：加 `is-pinched` 类（CSS 里关掉惯性滚动）+ 拦 touchmove。
+      只在缩放开着时拦，正常竖滑不受影响。
+    */
+    const onTouchMove = (event: TouchEvent) => {
+      if (!isPinched(vv.scale)) return
+      if (event.cancelable) event.preventDefault()
+    }
+    window.addEventListener("touchmove", onTouchMove, { passive: false })
+    const syncPinch = () => {
+      shell.classList.toggle("is-pinched", isPinched(vv.scale))
+    }
+    vv.addEventListener("resize", syncPinch)
+    vv.addEventListener("scroll", syncPinch)
     const onVVResize = () => {
+      syncPinch()
       if (vv.height < stable - 120 && window.innerHeight < stable - 120) {
         /*
           2026-11（第二轮）：外壳现在是「height: 100dvh + overflow: auto」的
@@ -1209,6 +1440,10 @@ export function DictationPractice({
     vv.addEventListener("resize", onVVResize)
     return () => {
       vv.removeEventListener("resize", onVVResize)
+      vv.removeEventListener("resize", syncPinch)
+      vv.removeEventListener("scroll", syncPinch)
+      window.removeEventListener("touchmove", onTouchMove)
+      shell.classList.remove("is-pinched")
       shell.style.height = ""
       shell.style.minHeight = ""
     }
@@ -1383,9 +1618,8 @@ export function DictationPractice({
     // preventScroll（2026-11，用户明确要求）：聚焦/软键盘弹出**不许**带着页面滚，
     // 被键盘挡住是明示可接受的 —— 旧版这里聚焦后先「拉回顶部再往下滚露出输入格」，
     // 两段滚动叠在一起，看起来就是页面自己在动。现在一律不让浏览器滚。
-    el.focus({ preventScroll: true })
-    // 光标落在末尾：残留的选区会让人以为整个词要先删掉再打。
-    el.setSelectionRange(el.value.length, el.value.length)
+    // 聚焦走公用工具：内置 rAF 重试，光标自动落末尾（见 lib/practice-focus）
+    focusPracticeInput(el)
   }, [sentenceId, status, slots, inFragmentPractice, fragmentIndex, fragmentPhase, currentIndex])
 
   const currentFragment = inFragmentPractice
@@ -1693,7 +1927,10 @@ export function DictationPractice({
   useEffect(() => {
     if (status !== "complete" || finishSfxPlayedRef.current) return
     finishSfxPlayedRef.current = true
-    const timer = window.setTimeout(() => playLessonFinish(), 650)
+    const timer = window.setTimeout(
+      () => playLessonCompleteSound(0.85, getSfxEnabledSnapshot()),
+      650,
+    )
     return () => window.clearTimeout(timer)
   }, [status])
 
@@ -1803,8 +2040,54 @@ export function DictationPractice({
     }
   }, [courseId, lessonId, mode])
 
+  /**
+   * 复习模式：`sentenceId → reviewId`。
+   *
+   * 队列项自带 reviewId，但练习页的推进/交卷全按句子走，交卷时才需要把
+   * 句子换回队列行。用 ref 而不是 state —— 它只在下发 `/api/review/complete`
+   * 时被读，不参与渲染，进 state 会让每次答对多一次无意义的重渲染。
+   */
+  const reviewIdsRef = useRef<Map<string, string>>(new Map())
+
   // ── 取句 + 恢复进度（复用既有数据层） ────────────────────────────────────────
   useEffect(() => {
+    /*
+      复习模式（错题本 / 收藏的句子复习）走 `/api/review/queue`，**不碰**
+      课时句子接口与练习会话恢复：队列的「进度」是服务端按 `next_review_at`
+      排出来的，没有「上次练到第几句」这回事，沿用 `decideResume` 只会把
+      用户莫名其妙地扔到队列中间。
+    */
+    if (reviewMode) {
+      let aliveReview = true
+      // 这里**不**调 setLoadState("loading")：在 effect 里同步 setState 会触发
+      // react-hooks/set-state-in-effect（级联渲染）。loadState 初始值就是
+      // "loading"，而 reviewMode 是进页面即定的常量，不会中途翻转。
+      const params = new URLSearchParams()
+      if (courseId) params.set("courseId", courseId)
+      if (lessonId) params.set("lessonId", lessonId)
+      const qs = params.toString()
+      fetch(`/api/review/queue${qs ? `?${qs}` : ""}`)
+        .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+        .then((json) => {
+          if (!aliveReview) return
+          // 只有确实拿到数组才算成功 —— 请求失败绝不能伪装成「今日无待复习」
+          if (!Array.isArray(json?.items)) {
+            setLoadState("error")
+            return
+          }
+          const items = json.items as ReviewQueueItem[]
+          reviewIdsRef.current = new Map(items.map((i) => [i.sentenceId, i.reviewId]))
+          setSentences(normalizeSentences(items.map(reviewItemToSentence)))
+          setLoadState("ready")
+        })
+        .catch((e) => {
+          console.error("[Practice] 复习队列加载失败:", e)
+          if (aliveReview) setLoadState("error")
+        })
+      return () => {
+        aliveReview = false
+      }
+    }
     trackLessonStart(courseId, lessonId)
     let alive = true
     fetch(`/api/courses/sentences?lessonId=${lessonId}`)
@@ -1881,7 +2164,7 @@ export function DictationPractice({
       })
       .catch((e) => { console.error(e); if (alive) setLoadState("error") })
     return () => { alive = false }
-  }, [courseId, lessonId, mode])
+  }, [courseId, lessonId, mode, reviewMode])
 
  // 课程 / 课节标题（头部会显示「课程名 > 课节名」）
   useEffect(() => {
@@ -2040,8 +2323,7 @@ export function DictationPractice({
     if (preferred < 0) return
     const el = inputsRef.current[preferred]
     if (!el) return
-    el.focus({ preventScroll: true })
-    el.setSelectionRange(el.value.length, el.value.length)
+    focusPracticeInput(el)
     setFocusedSlot(preferred)
   }, [paused, status, sentenceId, slots, focusedSlot])
 
@@ -2371,7 +2653,7 @@ export function DictationPractice({
       if (i < 0) return
     }
     const el = inputsRef.current[i]
-    if (el) { el.focus({ preventScroll: true }); el.setSelectionRange(el.value.length, el.value.length) }
+    if (el) focusPracticeInput(el)
   }, [])
 
   /**
@@ -2775,8 +3057,23 @@ export function DictationPractice({
         triggerSuccessEffects()
         const parentId = baseSentenceId(sentence?.id ?? "")
         setCompleted((prev) => new Set(prev).add(currentIndexRef.current))
+        /*
+          复习模式：答对即交卷（`/api/review/complete`），带上按错误数折算的
+          SM-2 评级。**不**上报练习会话 —— 队列没有「课时节次」这回事，
+          拿 lessonId 硬写一条 practice_sessions 只会污染课时统计。
+        */
+        if (reviewMode && parentId && reviewIdsRef.current.has(parentId)) {
+          void fetch("/api/review/complete", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              sentenceId: parentId,
+              grade: reviewGradeForMistakes(sentenceMistakesRef.current),
+            }),
+          }).catch((e) => { console.error("[Review] 复习交卷失败:", e) })
+        }
         // 上报进度（fire-and-forget），与旧版走同一个接口
-        if (parentId) {
+        if (parentId && !reviewMode) {
           sessionMistakesRef.current += sentenceMistakesRef.current
           void postPracticeSession({
             lessonId,
@@ -2835,7 +3132,7 @@ export function DictationPractice({
         setResultMessage("error")
         if (firstWrongIndex >= 0) {
           const el = inputsRef.current[firstWrongIndex]
-          if (el) { el.focus({ preventScroll: true }); el.setSelectionRange(el.value.length, el.value.length) }
+          if (el) focusPracticeInput(el)
         }
       }
     } finally {
@@ -2843,7 +3140,7 @@ export function DictationPractice({
     }
     // playReviewAudio / sentence 通过 ref 或稳定引用访问
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [courseId, lessonId, mode, sentence?.id])
+  }, [courseId, lessonId, mode, reviewMode, sentence?.id])
 
   /**
  * 逐段判题。
@@ -2913,7 +3210,7 @@ export function DictationPractice({
         setFragmentResult("error")
         if (firstWrongIndex >= 0) {
           const el = inputsRef.current[firstWrongIndex]
-          if (el) { el.focus({ preventScroll: true }); el.setSelectionRange(el.value.length, el.value.length) }
+          if (el) focusPracticeInput(el)
         }
       }
     } finally {
@@ -3027,6 +3324,7 @@ export function DictationPractice({
     stopSpeaking()
     setCurrentIndex(idx + 1)
     setStatus("input")
+    sfxQuestion()
   }, [finishOrPaywall])
 
 
@@ -3161,6 +3459,7 @@ export function DictationPractice({
       stopSpeaking()
       setCurrentIndex(idx + 1)
       setStatus("input")
+      sfxQuestion()
       return
     }
     /*
@@ -4120,6 +4419,31 @@ export function DictationPractice({
     return <CenteredNotice title="这节课还没有可练习的句子" hint="换一节课试试" onBack={goBack} />
   }
 
+  /**
+   * 点空白处回焦（对齐 typlingo 的 `Ks`）。
+   *
+   * 只对触屏生效，且只在「能打字的输入阶段」：
+   *   · 桌面端点空白通常是用户主动取消焦点（要选词、要滚动），抢回来很烦；
+   *   · 触屏上点空白几乎总是「手滑没点中输入框」，此时键盘已收起，
+   *     再敲键盘什么都不会发生 —— 用户会以为练习页卡住了。
+   *
+   * `preventDefault` 是必须的：不拦的话浏览器会把这次点击当成「取消焦点」，
+   * 我们随后在 pointerup 里再聚焦，键盘就会闪一下又收回去。
+   */
+  const handleShellPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (status !== "input" || !coarsePointerRef.current) return
+    if (isInteractiveTarget(e.target)) return
+    // 用户正在拖选文字（看句子、复制），别把焦点抢回来
+    if (typeof window !== "undefined" && window.getSelection()?.toString()) return
+    let idx = focusedSlot ?? -1
+    if (idx < 0 || slots[idx]?.readonly) idx = slots.findIndex((slot) => !slot.readonly)
+    if (idx < 0) return
+    const el = inputsRef.current[idx]
+    if (!el || el.readOnly) return
+    e.preventDefault()
+    focusPracticeInputOnGesture(el)
+  }
+
   return (
     <div
       className={[
@@ -4138,6 +4462,13 @@ export function DictationPractice({
        * （值来自 `site_theme` cookie），浅色用户刷新时不会先看到一帧深色。
        */
       data-theme={themeStyle === "light" ? "light" : undefined}
+      /*
+        字号 / 字族 / 中文题字号以 CSS 变量下发，由设置面板（外观 tab）驱动。
+        走变量而不是逐组件传参：能打字的输入槽、提示位、中文题分散在十几个
+        子组件里，变量是唯一不需要一层层透传的通道。
+      */
+      style={practiceStyleVars(practiceSettings) as CSSProperties}
+      onPointerDown={handleShellPointerDown}
       ref={(el) => {
         shellRef.current = el
       }}
@@ -4292,8 +4623,8 @@ export function DictationPractice({
                   role="button"
                   tabIndex={0}
                   title="系统设置"
-                  onClick={() => setSettingsOpen((v) => !v)}
-                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") setSettingsOpen((v) => !v) }}
+                  onClick={() => setPracticePanelOpen(true)}
+                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") setPracticePanelOpen(true) }}
                 >
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" /></svg>
                   <span className="settings-trigger-label">设置</span>
@@ -4312,8 +4643,8 @@ export function DictationPractice({
                     分区标题用 `grid-column: 1 / -1` 占满整行即可。
                   */}
                   <div className="settings-panel-head">
-                    <span className="settings-panel-title">练习设置</span>
-                    <span className="isp-eyebrow">Practice Settings</span>
+                    <span className="settings-panel-title">更多设置</span>
+                    <span className="isp-eyebrow">More Settings</span>
                   </div>
                   <div className="info-cards-stack">
                       <div className="settings-section-title">界面与声音</div>
@@ -5083,6 +5414,13 @@ export function DictationPractice({
                             autoCorrect="off"
                             autoCapitalize="off"
                             spellCheck={false}
+                            /* 自动填充加固：iOS 强密码条 / 1Password / LastPass / Bitwarden
+                               都会把这类单行输入当成可填字段，在练习页弹出一整条建议栏，
+                               把句子区顶掉。各家认的私有属性不同，只能一起写。 */
+                            data-form-type="other"
+                            data-lpignore="true"
+                            data-1p-ignore="true"
+                            data-bwignore="true"
                             lang="en"
                             enterKeyHint="done"
                             inputMode={"latin" as unknown as "text"}
@@ -5202,6 +5540,12 @@ export function DictationPractice({
                         autoCorrect="off"
                         autoCapitalize="off"
                         spellCheck={false}
+                        /* 自动填充加固（同拆句重组那处）：挡住 iOS 强密码条 /
+                           1Password / LastPass / Bitwarden 的建议栏 */
+                        data-form-type="other"
+                        data-lpignore="true"
+                        data-1p-ignore="true"
+                        data-bwignore="true"
                         lang="en"
                         enterKeyHint="done"
                         /**
@@ -5831,6 +6175,43 @@ export function DictationPractice({
           </div>
         </div>
       </div>
+
+      {/*
+         练习设置面板（一比一复刻 typlingo 的四 tab 面板）。
+
+         与原来的 `.settings-dropdown-panel` 的分工：
+         · 齿轮 → 本面板，四个 tab 完全按 typlingo 的「外观 / 音频 / 练习 / 快捷键」；
+         · 面板里「更多设置」→ 原来的下拉面板，那里放 TypeNow 独有的项
+           （键盘风格、播放次数、拆句配图、标点与人名、自动下一句、个性化、会员）。
+         面板内部用 portal 挂到 body，见 PracticeSettingsPanel 的注释。
+      */}
+      <PracticeSettingsPanel
+        open={practicePanelOpen}
+        settings={practiceSettings}
+        onChange={updatePracticeSettings}
+        onClose={() => setPracticePanelOpen(false)}
+        onOpenMoreSettings={() => {
+          setPracticePanelOpen(false)
+          setSettingsOpen(true)
+        }}
+        moreSettingsCount={7}
+        showSegmentPractice={mode === "dictation" || mode === "learning"}
+        shortcutRows={VISIBLE_SHORTCUT_IDS.map((id) => ({
+          id,
+          label: shortcuts[id].label,
+          parts: shortcutKbdParts(id, shortcuts),
+        }))}
+        onEditShortcuts={() => {
+          setPracticePanelOpen(false)
+          setShortcutModalOpen(true)
+        }}
+        onResetShortcuts={() => {
+          setShortcuts(resetShortcuts())
+          setRecordingId(null)
+          setRecordingWarning(null)
+          toast.info("快捷键已恢复默认")
+        }}
+      />
 
       {/*
         切换练习模式的确认弹窗已随切换器一起移进 `ModeSwitcher`

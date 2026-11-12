@@ -4,6 +4,9 @@ import { PracticeModeGate } from "@/components/home/learn/PracticeModeGate"
 // `[courseId]/practice.css` 并报 Module not found。
 import "../practice.css"
 import "../practice-fonts.css"
+// 四 tab 练习设置面板（一比一复刻 typlingo）的样式。class 统一 `psx-` 前缀，
+// 与 practice.css 里既有的 `.settings-*` / `.personalization-*` 互不干扰。
+import "../practice-settings-panel.css"
 // 模式切换器的样式单独一份：它是听写页与非听写页共用的组件，最初非听写模式
 // 走的是旧 LearnClient（不在 `.practice-shell` 里），`practice.css` 里那套
 // `.practice-shell …` 前缀的选择器在那儿一条都命中不了。两份文件同源

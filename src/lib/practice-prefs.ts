@@ -134,6 +134,14 @@ export interface DictationInputSettings {
   font: DictationInputFont
   size: number
   inputStyle: DictationInputStyle
+  /**
+   * 设置面板（4 tab 复刻版）选中的字体族**字符串**。
+   *
+   * 那份面板有 8 款字体，比这里的 4 个具名字体多，所以不硬塞进 `font` 枚举，
+   * 而是单独记一个覆盖值：`applyPersonalization` 优先用它。
+   * 用户回到个性化弹窗点任一具名字体时，调用方会把它清空（override 让位）。
+   */
+  fontFamilyOverride?: string | null
 }
 
 export const DEFAULT_DICTATION_INPUT_SETTINGS: DictationInputSettings = {
@@ -172,6 +180,7 @@ export const DICTATION_FONT_MODAL_LABELS: Record<DictationInputFont, string> = {
 }
 
 const INPUT_FONT_KEY = "dictation_input_font"
+const INPUT_FONT_OVERRIDE_KEY = "dictation_input_font_override"
 const INPUT_SIZE_KEY = "dictation_input_size"
 const INPUT_STYLE_KEY = "dictation_input_style"
 
@@ -191,9 +200,11 @@ export function loadDictationInputSettings(): DictationInputSettings {
     const styleRaw = window.localStorage.getItem(INPUT_STYLE_KEY)
     const inputStyle: DictationInputStyle = styleRaw === "box" ? "box" : "underline"
 
-    return { font, size, inputStyle }
+    const override = window.localStorage.getItem(INPUT_FONT_OVERRIDE_KEY)
+
+    return { font, size, inputStyle, fontFamilyOverride: override || null }
   } catch {
-    return fallback
+    return { ...fallback }
   }
 }
 
@@ -202,6 +213,11 @@ export function saveDictationInputSettings(s: DictationInputSettings): void {
     window.localStorage.setItem(INPUT_FONT_KEY, s.font)
     window.localStorage.setItem(INPUT_SIZE_KEY, String(s.size))
     window.localStorage.setItem(INPUT_STYLE_KEY, s.inputStyle)
+    if (s.fontFamilyOverride) {
+      window.localStorage.setItem(INPUT_FONT_OVERRIDE_KEY, s.fontFamilyOverride)
+    } else {
+      window.localStorage.removeItem(INPUT_FONT_OVERRIDE_KEY)
+    }
   } catch {
     /* ignore */
   }
@@ -215,7 +231,10 @@ export function saveDictationInputSettings(s: DictationInputSettings): void {
  * 但 `input-style-underline` 这个**类**必须落在壳内部元素上，两者放一起更好维护。
  */
 export function applyPersonalization(el: HTMLElement, s: DictationInputSettings): void {
-  el.style.setProperty("--dictation-input-font-family", DICTATION_FONT_OPTIONS[s.font])
+  el.style.setProperty(
+    "--dictation-input-font-family",
+    s.fontFamilyOverride || DICTATION_FONT_OPTIONS[s.font],
+  )
   el.style.setProperty("--dictation-input-font-size", `${s.size / 10}rem`)
  // 答案回顾屏的字号跟随输入字号一起缩放，除数为默认字号 24
   el.style.setProperty("--dictation-review-font-scale", String(s.size / 24))

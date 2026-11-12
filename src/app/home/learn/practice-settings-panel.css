@@ -1,0 +1,738 @@
+/* ─────────────────────────────────────────────────────────────────────────
+   练习设置面板 —— 一比一复刻 typlingo PracticeSettingsPanel。
+   视觉数值逐项抄自源站 CSS；class 统一 `psx-` 前缀，避免和练习页既有的
+   `.settings-*` / `.personalization-*` 撞名。
+   主题走 CSS 变量：`.psx-modal` 定义 light 值，`.psx-modal--dark` 覆盖。
+   ───────────────────────────────────────────────────────────────────────── */
+
+.psx-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.25rem;
+  overflow-y: auto;
+}
+
+.psx-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(8, 15, 29, 0.68);
+  backdrop-filter: blur(14px) saturate(0.9);
+  -webkit-backdrop-filter: blur(14px) saturate(0.9);
+}
+
+.psx-modal {
+  --psx-fg: #172033;
+  --psx-bg: #f5f7fb;
+  --psx-border: #dbe3ef;
+  --psx-accent: #2563eb;
+  --psx-accent-soft: #e8f1ff;
+  --psx-accent-border: #60a5fa47;
+  --psx-accent-line: #7dd3fc;
+  --psx-muted: #718096;
+  --psx-card-bg: #ffffffb8;
+  --psx-card-border: rgba(203, 213, 225, 0.8);
+  --psx-track: #dbe5f0;
+  --psx-choice-bg: #edf2f7;
+  --psx-choice-fg: #475569;
+
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 880px;
+  max-height: min(780px, calc(100dvh - 2.5rem));
+  overflow: hidden;
+  color: var(--psx-fg);
+  background: var(--psx-bg);
+  border: 1px solid var(--psx-border);
+  border-radius: 26px;
+  box-shadow:
+    0 30px 100px #02081761,
+    0 0 0 1px #ffffff0f inset;
+}
+
+.psx-modal--dark {
+  --psx-fg: #e5edf7;
+  --psx-bg: #0f1725;
+  --psx-border: #26364b;
+  --psx-accent: #67e8f9;
+  --psx-accent-soft: #22d3ee1a;
+  --psx-accent-border: #22d3ee3d;
+  --psx-accent-line: #155e75;
+  --psx-muted: #94a3b8;
+  --psx-card-bg: #1e293b80;
+  --psx-card-border: #2a3a50;
+  --psx-track: #1e293b;
+  --psx-choice-bg: #1a2537;
+  --psx-choice-fg: #cbd5e1;
+}
+
+/* ── 头部 ──────────────────────────────────────────��────────────────────── */
+
+.psx-header {
+  position: relative;
+  flex: 0 0 auto;
+  padding: 1.45rem 1.6rem 1.25rem;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+  background: linear-gradient(110deg, #ffffffc2, #f1f5f95c);
+}
+
+.psx-modal--dark .psx-header {
+  background: linear-gradient(110deg, #1e293bb3, #0f17254d);
+}
+
+.psx-kicker {
+  margin: 0 0 0.35rem;
+  font: 700 10px/1.2 "JetBrains Mono", ui-monospace, monospace;
+  letter-spacing: 0.16em;
+  color: #64748b;
+}
+
+.psx-modal--dark .psx-kicker {
+  color: #7c8ea6;
+}
+
+.psx-title {
+  margin: 0;
+  font-size: 1.55rem;
+  font-weight: 700;
+  letter-spacing: -0.045em;
+  color: inherit;
+}
+
+.psx-subtitle {
+  margin: 0.38rem 0 0;
+  font-size: 11px;
+  color: var(--psx-muted);
+}
+
+.psx-close {
+  position: absolute;
+  top: 1.15rem;
+  right: 1.2rem;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  font-size: 25px;
+  line-height: 1;
+  color: #64748b;
+  background: transparent;
+  border: 0;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.psx-close:hover {
+  color: var(--psx-fg);
+  background: rgba(148, 163, 184, 0.16);
+}
+
+/* ── 主体两栏 ────────────────────────────────────────────────────────────── */
+
+.psx-layout {
+  display: grid;
+  grid-template-columns: 212px minmax(0, 1fr);
+  height: min(650px, calc(100dvh - 150px));
+  overflow: hidden;
+}
+
+/* ── 左栏 tab ────────────────────────────────────────────────────────────── */
+
+.psx-tabs {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 1.15rem 0.85rem;
+  border-right: 1px solid rgba(148, 163, 184, 0.18);
+  background: #e2e8f040;
+  overflow-y: auto;
+}
+
+.psx-modal--dark .psx-tabs {
+  background: #02081733;
+}
+
+.psx-tab {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  width: 100%;
+  padding: 0.85rem 0.75rem;
+  text-align: left;
+  color: #718096;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  cursor: pointer;
+  transition: color 0.15s, background 0.15s, border-color 0.15s, box-shadow 0.15s;
+}
+
+.psx-tab:hover {
+  background: rgba(148, 163, 184, 0.12);
+}
+
+.psx-tab--active {
+  color: #1d4ed8;
+  background: #e8f1ff;
+  border-color: #60a5fa47;
+  box-shadow: 0 8px 20px #2563eb14;
+}
+
+.psx-modal--dark .psx-tab--active {
+  color: #67e8f9;
+  background: #22d3ee1a;
+  border-color: #22d3ee3d;
+  box-shadow: 0 8px 20px #06b6d41a;
+}
+
+.psx-tab-icon {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  font-size: 16px;
+  background: #94a3b821;
+  border-radius: 8px;
+}
+
+.psx-tab-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.psx-tab-text strong {
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.psx-tab-text small {
+  margin-top: 0.22rem;
+  font-size: 10px;
+  opacity: 0.68;
+}
+
+/* ── 右栏内容 ────────────────────────────────────────────────────────────── */
+
+.psx-content {
+  padding: 1.65rem 1.75rem 2.25rem;
+  overflow-y: scroll;
+  scrollbar-width: thin;
+}
+
+.psx-content::-webkit-scrollbar {
+  width: 8px;
+}
+
+.psx-content::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.35);
+  border-radius: 99px;
+}
+
+.psx-section-heading {
+  margin-bottom: 1rem;
+}
+
+.psx-section-heading h3 {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.psx-section-heading p {
+  margin: 0.3rem 0 0;
+  font-size: 12px;
+  opacity: 0.65;
+}
+
+/* ── 设置卡 ──────────────────────────────────────────────────────────────── */
+
+.psx-card {
+  margin-bottom: 0.85rem;
+  padding: 1.05rem 1.1rem;
+  background: var(--psx-card-bg);
+  border: 1px solid var(--psx-card-border);
+  border-radius: 17px;
+  box-shadow: 0 8px 22px #1e293b09;
+}
+
+.psx-modal--dark .psx-card {
+  box-shadow: none;
+}
+
+.psx-card-header {
+  display: flex;
+  gap: 0.75rem;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 0.78rem;
+}
+
+.psx-card-header span {
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.psx-card-header b {
+  font: 700 11px/1 "JetBrains Mono", ui-monospace, monospace;
+  font-weight: 700;
+  color: var(--psx-accent);
+  white-space: nowrap;
+}
+
+.psx-card-note {
+  margin: 0.6rem 0 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  opacity: 0.62;
+}
+
+/* ── 选项按钮 ────────────────────────────────────────────────────────────── */
+
+.psx-choices {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.psx-choices--2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.psx-choices--3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.psx-choices--4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.psx-choices--5 {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+/* 字体样本固定两列，8 款正好排成 4 行 */
+.psx-choices--font {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.psx-choice {
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 0.5rem 0.6rem;
+  font-size: 11px;
+  color: var(--psx-choice-fg);
+  background: var(--psx-choice-bg);
+  border: 1px solid transparent;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: color 0.15s, background 0.15s, border-color 0.15s;
+}
+
+.psx-choice:hover {
+  border-color: rgba(148, 163, 184, 0.45);
+}
+
+.psx-choice--active {
+  font-weight: 650;
+  color: #1d4ed8;
+  background: #e0efff;
+  border-color: #7dd3fc;
+}
+
+.psx-modal--dark .psx-choice--active {
+  color: #67e8f9;
+  background: #22d3ee24;
+  border-color: #155e75;
+}
+
+/* 主题色块 */
+.psx-theme-swatch {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  background: var(--swatch, #cbd5e1);
+  border: 1px solid #cbd5e1;
+  border-radius: 5px;
+}
+
+.psx-modal--dark .psx-theme-swatch {
+  border-color: #475569;
+}
+
+/* 字体样本 */
+.psx-font-sample {
+  flex: 0 0 auto;
+  width: 22px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1;
+  text-align: center;
+  color: inherit;
+}
+
+/* ── 开关 ────────────────────────────────────────────────────────────────── */
+
+.psx-toggle {
+  position: relative;
+  flex: 0 0 auto;
+  width: 36px;
+  height: 20px;
+  padding: 0;
+  background: #cbd5e1;
+  border: 0;
+  border-radius: 99px;
+  cursor: pointer;
+  transition: background 0.18s;
+}
+
+.psx-toggle[data-on="true"] {
+  background: #2563eb;
+}
+
+.psx-modal--dark .psx-toggle {
+  background: #334155;
+}
+
+.psx-modal--dark .psx-toggle[data-on="true"] {
+  background: #06b6d4;
+}
+
+.psx-toggle::after {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  content: "";
+  background: #fff;
+  border-radius: 50%;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.25);
+  transition: translate 0.18s;
+}
+
+.psx-toggle[data-on="true"]::after {
+  translate: 16px 0;
+}
+
+/* 带主标签的开关行 */
+.psx-switch-row {
+  display: flex;
+  gap: 0.85rem;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.psx-switch-row > span {
+  flex: 1 1 auto;
+}
+
+/* ── 滑杆 ────────────────────────────────────────────────────────────────── */
+
+.psx-range {
+  width: 100%;
+  height: 18px;
+  margin: 0.35rem 0 0;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+.psx-range::-webkit-slider-runnable-track {
+  height: 6px;
+  background: linear-gradient(
+    to right,
+    #2563eb var(--range-progress, 50%),
+    #dbe5f0 var(--range-progress, 50%)
+  );
+  border-radius: 99px;
+}
+
+.psx-modal--dark .psx-range::-webkit-slider-runnable-track {
+  background: linear-gradient(
+    to right,
+    #06b6d4 var(--range-progress, 50%),
+    #1e293b var(--range-progress, 50%)
+  );
+}
+
+.psx-range::-webkit-slider-thumb {
+  width: 18px;
+  height: 18px;
+  margin-top: -6px;
+  appearance: none;
+  background: #2563eb;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.25);
+}
+
+.psx-modal--dark .psx-range::-webkit-slider-thumb {
+  background: #06b6d4;
+  border-color: #0f1725;
+}
+
+.psx-range::-moz-range-track {
+  height: 6px;
+  background: var(--psx-track);
+  border-radius: 99px;
+}
+
+.psx-range::-moz-range-progress {
+  height: 6px;
+  background: #2563eb;
+  border-radius: 99px;
+}
+
+.psx-range::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  background: #2563eb;
+  border: 3px solid #fff;
+  border-radius: 50%;
+}
+
+.psx-range-labels {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 0.2rem;
+  font-size: 10px;
+  color: #94a3b8;
+}
+
+/* ── 音效卡里的音量行 ────────────────────────────────────────────────────── */
+
+.psx-audio-volume {
+  display: flex;
+  gap: 0.65rem;
+  align-items: center;
+  margin-top: 0.8rem;
+  font-size: 11px;
+  color: #64748b;
+}
+
+.psx-modal--dark .psx-audio-volume {
+  color: #94a3b8;
+}
+
+.psx-audio-volume .psx-range {
+  flex: 1 1 auto;
+  margin: 0;
+}
+
+.psx-audio-volume b {
+  font: 700 11px/1 "JetBrains Mono", ui-monospace, monospace;
+  color: var(--psx-accent);
+  min-width: 32px;
+  text-align: right;
+}
+
+/* ── 试听按钮 ────────────────────────────────────────────────────────────── */
+
+.psx-preview-btn {
+  flex: 0 0 auto;
+  padding: 0.42rem 0.75rem;
+  font-size: 11px;
+  color: #2563eb;
+  background: transparent;
+  border: 1px solid #93c5fd;
+  border-radius: 9px;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.psx-preview-btn:hover {
+  background: #2563eb12;
+}
+
+.psx-modal--dark .psx-preview-btn {
+  color: #67e8f9;
+  border-color: #155e75;
+}
+
+.psx-modal--dark .psx-preview-btn:hover {
+  background: #22d3ee14;
+}
+
+/* ── 底部预览区（外观 tab） ──────────────────────────────────────────────── */
+
+.psx-preview {
+  padding: 1.25rem;
+  text-align: center;
+  background: #fff;
+  border: 1px dashed #b8c7d9;
+  border-radius: 15px;
+}
+
+.psx-modal--dark .psx-preview {
+  background: #0b1422;
+  border-color: #2a3a50;
+}
+
+.psx-preview-meta {
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #94a3b8;
+}
+
+.psx-preview-text {
+  margin-top: 0.55rem;
+  font-family: var(--psx-preview-family, inherit);
+  font-size: var(--psx-preview-size, 3rem);
+  font-weight: var(--psx-preview-weight, 500);
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  color: inherit;
+  word-break: break-word;
+}
+
+/* ── 快捷键 tab ─────────────────────────────────────────────────────────── */
+
+.psx-shortcuts {
+  display: flex;
+  flex-direction: column;
+}
+
+/* ── 快捷键 tab 内嵌编辑器 ──────────────────────────────────────────────── */
+
+.psx-shortcut-row {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.55rem 0;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+}
+
+.psx-shortcut-row:last-child {
+  border-bottom: 0;
+}
+
+.psx-shortcut-label {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.psx-shortcut-capture {
+  min-width: 92px;
+  padding: 0.4rem 0.65rem;
+  font: 600 11px/1 "JetBrains Mono", ui-monospace, monospace;
+  color: var(--psx-choice-fg);
+  text-align: center;
+  background: var(--psx-choice-bg);
+  border: 1px solid transparent;
+  border-radius: 9px;
+  cursor: pointer;
+}
+
+.psx-shortcut-capture[data-capturing="true"] {
+  color: #1d4ed8;
+  background: #e0efff;
+  border-color: #7dd3fc;
+}
+
+.psx-modal--dark .psx-shortcut-capture[data-capturing="true"] {
+  color: #67e8f9;
+  background: #22d3ee24;
+  border-color: #155e75;
+}
+
+.psx-footer-actions {
+  display: flex;
+  gap: 0.5rem;
+  justify-content: flex-end;
+  margin-top: 1rem;
+}
+
+.psx-text-btn {
+  padding: 0.45rem 0.85rem;
+  font-size: 11px;
+  color: var(--psx-muted);
+  background: transparent;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  border-radius: 9px;
+  cursor: pointer;
+}
+
+.psx-text-btn:hover {
+  color: var(--psx-fg);
+  border-color: rgba(148, 163, 184, 0.6);
+}
+
+/* ── 窄屏：tab 列横排到顶部 ─────────────────────────────────────────────── */
+
+@media (max-width: 720px) {
+  .psx-overlay {
+    padding: 0.75rem;
+  }
+
+  .psx-modal {
+    max-height: calc(100dvh - 1.5rem);
+    border-radius: 20px;
+  }
+
+  .psx-header {
+    padding: 1.1rem 1.15rem 0.95rem;
+  }
+
+  .psx-title {
+    font-size: 1.3rem;
+  }
+
+  .psx-layout {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto minmax(0, 1fr);
+    height: auto;
+    max-height: calc(100dvh - 9rem);
+  }
+
+  .psx-tabs {
+    flex-direction: row;
+    gap: 0.4rem;
+    padding: 0.7rem 0.85rem;
+    overflow-x: auto;
+    border-right: 0;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+  }
+
+  .psx-tab {
+    flex: 0 0 auto;
+    padding: 0.55rem 0.7rem;
+  }
+
+  .psx-tab-text small {
+    display: none;
+  }
+
+  .psx-content {
+    padding: 1.1rem 1rem 1.6rem;
+  }
+
+  .psx-choices--4,
+  .psx-choices--5 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ── 设置面板下发的变量接到练习页 ────────────────────────────────────────────
+   英文字号 / 字体族由 personalization 写入 `--dictation-input-font-*`（同一主人，
+   见 DictationPractice 的 updatePracticeSettings）；这里只补中文题目字号——
+   那份机制里没有对应变量，链到设置面板的 `--practice-prompt-size`。
+   默认 2 → 1.6rem，与改动前的视觉一致。 */
+.practice-shell .learning-chinese {
+  font-size: calc(var(--practice-prompt-size, 1.6rem) * var(--dictation-review-font-scale, 1));
+}

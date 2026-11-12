@@ -43,6 +43,8 @@ import { createPortal } from "react-dom"
 import { toast } from "sonner"
 import { globalSpeak, stopSpeaking } from "@/lib/hooks/useTTSSettings"
 import { playChime } from "@/lib/sfx"
+import { playRecordStartSound } from "@/lib/practice-sound"
+import { getPracticeSettingsSnapshot } from "@/lib/practice-settings"
 import { TRIAL_DAYS } from "@/lib/trial-days"
 import { UpgradeCta } from "@/components/home/UpgradeCta"
 import {
@@ -439,6 +441,11 @@ export function InlineSpeakingBar({
       }
     }
 
+    // 开始录音提示音：与 setPhase("recording") 同一时刻，用户听到「嘀」就知道该读了
+    {
+      const st = getPracticeSettingsSnapshot()
+      playRecordStartSound(st.recordStartSoundVolume, st.recordStartSoundEnabled)
+    }
     recorder.start()
     setPhase("recording")
     setElapsed(0)
