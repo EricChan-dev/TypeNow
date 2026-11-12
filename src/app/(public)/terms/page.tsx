@@ -1,5 +1,6 @@
 import type { Metadata } from "next"
 import { BRAND, brandLockupWithEn } from "@/lib/brand"
+import { SITE_HOST } from "@/lib/site"
 
 export const metadata: Metadata = {
   title: `用户协议 - ${BRAND.nameZh}`,
@@ -117,7 +118,7 @@ export default function TermsPage() {
         </ul>
 
         <p className="mt-10 text-muted-foreground">
-          如您对本协议有任何疑问，请通过 typenow.cn 上的联系方式与我们联系。
+          如您对本协议有任何疑问，请通过 {SITE_HOST} 上的联系方式与我们联系。
         </p>
       </div>
     </div>

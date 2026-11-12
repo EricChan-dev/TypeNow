@@ -1,3 +1,5 @@
+import { SITE_HOST } from "@/lib/site"
+
 /**
  * 匿名访客标识（visitor id）。
  *
@@ -65,12 +67,15 @@ export function parseVisitorId(raw: string | null | undefined): string | null {
 /**
  * 本站允许共享 visitor 的注册域。
  *
- * 为什么必须写死而不是"取 eTLD+1"：`document.cookie` 带 Domain 时若写成公共后缀
+ * 为什么不能"取 eTLD+1"：`document.cookie` 带 Domain 时若写成公共后缀
  * （github.io、com.cn 这类）会被浏览器直接拒绝，写错成别人的父域还可能造成越权
- * 共享。本站只在 typenow.cn 上跑，写死最安全；换域名时这里会明显报错而不是静默
- * 降级（降级的表现就是"同一人被算成多个访客"，正是这次要修的问题）。
+ * 共享。所以这里仍然是一个**显式配置值**，只是从写死改成跟随 `NEXT_PUBLIC_SITE_URL`
+ * （见 src/lib/site.ts）：站点当前跑在哪个域，就把 cookie 挂在哪个域上。
+ *
+ * 换域名时不会静默降级 —— 配置错了的表现是"同一人被算成多个访客"，正是当初
+ * 要修的问题，所以这个值只有一处来源，别再在别处硬编码域名。
  */
-export const SHARED_COOKIE_APEX = "typenow.cn"
+export const SHARED_COOKIE_APEX = SITE_HOST.replace(/^www\./, "")
 
 /**
  * visitor cookie 该挂在哪个 Domain 上。

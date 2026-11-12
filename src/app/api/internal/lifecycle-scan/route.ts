@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import { secretMatches } from "@/lib/cron-secret"
+import { siteUrl } from "@/lib/site"
 import { db } from "@/lib/db"
 import { practiceRecords, reviewQueue, subscriptions, users } from "@/lib/db/schema"
 import { and, desc, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm"
@@ -49,7 +50,7 @@ import {
 const SCAN_BATCH_LIMIT = 500
 
 /** 模板消息点击后的落地页（转化设计放在那里，不放在消息里，§11.4）。 */
-const LANDING_URL = "https://typenow.cn/home/membership"
+const LANDING_URL = siteUrl("/home/membership")
 
 type ScanCounters = {
   scanned: number

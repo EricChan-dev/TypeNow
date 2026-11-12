@@ -6,6 +6,7 @@ import { ScrollToSection } from "@/components/layout/ScrollToSection"
 import { ContactLink } from "@/components/auth/ContactLink"
 import { PuzzleDemoCard } from "@/components/home/PuzzleDemoCard"
 import { BRAND, brandLockupWithEn } from "@/lib/brand"
+import { ICP_BEIAN } from "@/lib/site"
 import { FREE_PRACTICE_MINUTES_PER_DAY } from "@/lib/free-time"
 import type { Metadata } from "next"
 
@@ -421,14 +422,16 @@ export default function LandingPage() {
               >
                 儿童隐私
               </Link>
-              <a
-                href="https://beian.miit.gov.cn/"
-                target="_blank"
-                rel="noreferrer"
-                className="hover:text-blue-600 transition-colors"
-              >
-                晋ICP备2026006473号
-              </a>
+              {ICP_BEIAN && (
+                <a
+                  href="https://beian.miit.gov.cn/"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="hover:text-blue-600 transition-colors"
+                >
+                  {ICP_BEIAN}
+                </a>
+              )}
             </div>
           </div>
           <div className="text-center text-xs text-slate-400 mt-6">

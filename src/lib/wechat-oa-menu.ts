@@ -19,8 +19,14 @@
  * 而不是等微信回一个 40033 让人猜。
  */
 
-/** 站点线上域名。菜单链接必须指向生产环境，不能用相对路径。 */
-export const WECHAT_OA_ORIGIN = "https://typenow.cn"
+import { SITE_URL } from "@/lib/site"
+
+/**
+ * 站点线上域名。菜单链接必须指向生产环境，不能用相对路径。
+ * 跟随 NEXT_PUBLIC_SITE_URL（见 src/lib/site.ts）—— 换域名时菜单链接跟着换，
+ * 但公众号后台的「网页授权域名」仍要人工加一次，那是平台侧配置。
+ */
+export const WECHAT_OA_ORIGIN = SITE_URL
 
 export type OAMenuButtonType = "view" | "click"
 

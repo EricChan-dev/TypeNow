@@ -43,6 +43,7 @@
  * 是否对外宣传另议。
  */
 import { CDN_WORD_KEYS } from "./word-image-keys"
+import { cdnUrl } from "./cdn"
 
 export interface WordImageRef {
   url: string;
@@ -55,7 +56,7 @@ const W = 960
 const H = 540
 
 /** 词图 CDN 前缀（OSS `typenow-covers` 桶 `words/` 前缀，经 cdn.typenow.cn）。 */
-const REMOTE_BASE = "https://cdn.typenow.cn/words"
+const REMOTE_BASE = cdnUrl("words")
 
 /** word（小写） → 本地图片。文件名就是词本身，一眼能对上。 */
 const FILES: Record<string, string> = {

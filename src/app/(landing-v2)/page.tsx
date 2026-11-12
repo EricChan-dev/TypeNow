@@ -14,6 +14,7 @@ import { FREE_PRACTICE_MINUTES_PER_DAY } from "@/lib/free-time"
 import { PRACTICE_MODE_LABELS, type PracticeMode } from "@/lib/practice-mode"
 import { VIDEO_MODE_LABELS, type VideoPracticeMode } from "@/lib/video-practice-mode"
 import { SITE_URL, faqJsonLd, type FaqItem } from "@/lib/seo"
+import { ICP_BEIAN } from "@/lib/site"
 
 /**
  * 落地页 v2 —— 方案 08「应用即首页」。
@@ -771,9 +772,11 @@ export default function LandingV2Page() {
               <Link href="/terms">用户协议</Link>
               <Link href="/privacy">隐私政策</Link>
               <Link href="/children-privacy">儿童隐私</Link>
-              <a href="https://beian.miit.gov.cn/" target="_blank" rel="noreferrer">
-                晋ICP备2026006473号
-              </a>
+              {ICP_BEIAN && (
+                <a href="https://beian.miit.gov.cn/" target="_blank" rel="noreferrer">
+                  {ICP_BEIAN}
+                </a>
+              )}
             </nav>
           </div>
           <p className="copyright">© 2026 {brandLockupWithEn()}. 保留所有权利.</p>

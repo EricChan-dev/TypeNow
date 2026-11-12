@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 import { BRAND, brandLockupWithEn } from "@/lib/brand"
+import { SITE_HOST } from "@/lib/site"
 
 export const metadata: Metadata = {
   title: `儿童隐私保护政策 - ${BRAND.nameZh}`,
@@ -207,7 +208,7 @@ export default function ChildrenPrivacyPage() {
           如果您对本政策或儿童个人信息保护有任何疑问、意见或投诉，请通过以下方式联系我们：
         </p>
         <ul className="list-disc pl-5 space-y-2">
-          <li>网站：typenow.cn</li>
+          <li>网站：{SITE_HOST}</li>
           <li>微信公众号：关注「{BRAND.lockup}」后直接在公众号内发消息说明情况。</li>
           <li>我们将在收到您的请求后 15 个工作日内予以回复。</li>
         </ul>

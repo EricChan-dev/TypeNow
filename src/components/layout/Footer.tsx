@@ -3,6 +3,7 @@ import Image from "next/image"
 import { FooterQrCodes } from "@/components/layout/FooterQrCodes"
 import { BRAND, brandLockupWithEn } from "@/lib/brand"
 import { CONTACT_PHONE_DISPLAY, contactTelHref } from "@/lib/contact"
+import { ICP_BEIAN, SITE_HOST } from "@/lib/site"
 
 // 页脚「产品」列指向独立内容页。
 //
@@ -106,8 +107,12 @@ export function Footer() {
         {/* Bottom bar */}
         <div className="flex flex-col sm:flex-row items-center justify-between gap-2 mt-8 pt-6 border-t border-border">
           <span className="text-xs text-muted-foreground">
-            &copy; 2026 <span className="font-brand">{brandLockupWithEn()}</span> &middot; typenow.cn
-            &nbsp;&middot;&nbsp; 晋ICP备2026006473号
+            &copy; 2026 <span className="font-brand">{brandLockupWithEn()}</span> &middot; {SITE_HOST}
+            {ICP_BEIAN && (
+              <>
+                &nbsp;&middot;&nbsp; {ICP_BEIAN}
+              </>
+            )}
           </span>
           <span className="text-xs text-muted-foreground">
             Made with &#10084; for Chinese English learners

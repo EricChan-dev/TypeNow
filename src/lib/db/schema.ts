@@ -2213,6 +2213,64 @@ export const clientErrorReports = mysqlTable(
   ]
 )
 
+// ─── WeCom KF（企业微信「微信客服」）─────────────────────────────────────────
+// 客服会话的落库点。企业微信只保证「事件 + 增量拉取」：回调是一个薄薄的通知
+// （kf_msg_or_event + cursor），真正的消息要拿 cursor 去 sync_msg 拉，且同一批
+// 可能被重复拉到 —— 所以 msgid 必须唯一，落库用 INSERT IGNORE 语义去重。
+//
+// 为什么要落库（用户明确要求「落库，并在隐私政策补一条」）：
+//   1. 平台侧消息只保留一段时间，过了就查不到历史；
+//   2. 后台工作台要按会话维度聚合、要能翻历史，不能每次现拉；
+//   3. 出纠纷时「用户当时到底说了什么」只能以本地记录为准。
+export const wecomKfMessages = mysqlTable(
+  "wecom_kf_messages",
+  {
+    id: varchar("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
+    /** 企业微信消息唯一 id，拉取幂等靠它 */
+    msgid: varchar("msgid", { length: 128 }).notNull(),
+    openKfid: varchar("open_kfid", { length: 64 }).notNull(),
+    /**
+     * 会话身份。注意：微信客服的 external_userid ≠ 用户表里的 wechat_openid，
+     * 两者之间目前没有可靠映射（要靠开放平台 unionid 才能真正打通），
+     * 所以这里只存平台给的值，不强行关联 users。
+     */
+    externalUserid: varchar("external_userid", { length: 64 }).notNull(),
+    /** user=客户发来；auto_reply=关键词/菜单自动应答；agent=后台人工回复 */
+    sender: mysqlEnum("sender", ["user", "auto_reply", "agent"]).notNull(),
+    msgtype: varchar("msgtype", { length: 32 }).notNull(),
+    /** 文本内容；图片/语音等存「[图片]」这类占位，原始报文另存 payload */
+    content: text("content"),
+    /** 原始消息 JSON，排查问题时用（也是唯一能还原菜单选择等结构的地方） */
+    payload: json("payload"),
+    /** 人工回复时记录管理员 userId */
+    operatorId: varchar("operator_id", { length: 64 }),
+    /** 平台给的发送时间（unix 秒，可能缺失） */
+    sendTime: datetime("send_time"),
+    createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [
+    uniqueIndex("uk_wecom_kf_msgid").on(t.msgid),
+    // 工作台的主查询：某会话按时间翻历史；也供「未读数」统计用
+    index("idx_wecom_kf_thread").on(t.openKfid, t.externalUserid, t.createdAt),
+    index("idx_wecom_kf_created").on(t.createdAt),
+  ]
+)
+
+/**
+ * 每个客服账号的拉取游标。
+ *
+ * 游标必须持久化：进程重启后如果丢掉游标就只能从头拉（企业微信一次最多
+ * 返回 1000 条），或者更糟 —— 从最新开始拉，中间那段消息永远丢了。
+ * 主键是 open_kfid，一个企业可以有多个客服账号，各拉各的。
+ */
+export const wecomKfState = mysqlTable("wecom_kf_state", {
+  openKfid: varchar("open_kfid", { length: 64 }).primaryKey(),
+  /** sync_msg 返回的 next_cursor；NULL = 还没拉过 */
+  cursor: varchar("cursor", { length: 512 }),
+  lastSyncAt: datetime("last_sync_at"),
+  updatedAt: datetime("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+})
+
 // ─── Type Exports ─────────────────────────────────────────────────────────────
 export type CheckIn = typeof checkIns.$inferSelect
 export type User = typeof users.$inferSelect
@@ -2240,3 +2298,5 @@ export type PostLike = typeof postLikes.$inferSelect
 export type UserFeedbackRow = typeof userFeedback.$inferSelect
 export type AdminAuditLog = typeof adminAuditLogs.$inferSelect
 export type KnowledgeLesson = typeof knowledgeLessons.$inferSelect
+export type WecomKfMessage = typeof wecomKfMessages.$inferSelect
+export type WecomKfStateRow = typeof wecomKfState.$inferSelect

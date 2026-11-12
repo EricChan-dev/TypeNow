@@ -11,6 +11,7 @@
  * 改模板前先核对，否则会以 40037 / 参数错误静默失败。
  */
 import { eq } from "drizzle-orm"
+import { siteUrl } from "@/lib/site"
 import { db } from "@/lib/db"
 import { users } from "@/lib/db/schema"
 import { sendOATemplateMessage } from "@/lib/wechat"
@@ -67,11 +68,6 @@ function thing(s: string): string {
 /** character_string 上限 32 字符。 */
 function cs(s: string): string {
   return s.slice(0, 32)
-}
-
-function siteUrl(): string {
-  const raw = process.env.SITE_URL ?? process.env.NEXT_PUBLIC_SITE_URL ?? "https://typenow.cn"
-  return raw.replace(/\/$/, "")
 }
 
 /**

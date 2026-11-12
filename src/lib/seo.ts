@@ -1,3 +1,5 @@
+import { SITE_URL } from "@/lib/site"
+
 /**
  * 公开 SEO 页面的公共常量与 JSON-LD 构造器。
  *
@@ -13,10 +15,18 @@
  * 错误在渲染层很难看出来，收在这里可以用单测锁住。
  */
 
-/** 站点对外根 URL（与 robots.ts 的 sitemap 行同源）。 */
-export const SITE_URL = "https://typenow.cn"
+/**
+ * 站点对外根 URL（与 robots.ts 的 sitemap 行同源）。
+ *
+ * 值的唯一来源是 src/lib/site.ts —— 那里读 NEXT_PUBLIC_SITE_URL、兜底旧域名。
+ * 这里只做转出，保证「全站对外绝对 URL 只从这里出」这条约束不被破坏。
+ */
+export { SITE_URL } from "@/lib/site"
 
-/** 由站内路径拼出对外绝对 URL；path 必须以 / 开头。 */
+/**
+ * 由站内路径拼出对外绝对 URL；缺前导斜杠会自动补。
+ * 注意根路径要保留结尾斜杠（`https://host/`），这是 canonical 的标准写法。
+ */
 export function canonicalUrl(path: string): string {
   return `${SITE_URL}${path.startsWith("/") ? path : `/${path}`}`
 }

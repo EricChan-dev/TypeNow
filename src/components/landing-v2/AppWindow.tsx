@@ -1,4 +1,5 @@
 import { PuzzleDemo } from "@/components/landing-v2/PuzzleDemo"
+import { SITE_HOST } from "@/lib/site"
 
 /**
  * 首屏右侧那块「App 界面复刻」。
@@ -24,7 +25,7 @@ export function AppWindow() {
         <i className="r" />
         <i className="y" />
         <i className="g" />
-        <span className="url">typenow.cn/home/learn</span>
+        <span className="url">{SITE_HOST}/home/learn</span>
       </div>
 
       <div className="win-body">
