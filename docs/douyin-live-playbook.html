@@ -1,0 +1,578 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>喵学社 · 抖音英语直播全攻略</title>
+<style>
+  @page { size: A4; margin: 18mm 16mm 16mm; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+    color: #1f2937; font-size: 10.5pt; line-height: 1.75;
+    -webkit-font-smoothing: antialiased;
+  }
+  h1, h2, h3, h4 { color: #111827; margin: 0; font-weight: 700; letter-spacing: -0.01em; }
+  p { margin: 0 0 8px; }
+  ul, ol { margin: 0 0 10px; padding-left: 20px; }
+  li { margin: 3px 0; }
+  strong { color: #111827; }
+  em { font-style: normal; color: #1d4ed8; }
+
+  /* ---------- 封面 ---------- */
+  .cover {
+    height: 258mm; display: flex; flex-direction: column; justify-content: space-between;
+    padding: 8mm 4mm 6mm; break-after: page; position: relative; overflow: hidden;
+  }
+  .cover::before {
+    content: ""; position: absolute; inset: -30mm -20mm auto auto; width: 150mm; height: 150mm;
+    background: radial-gradient(circle at 30% 30%, #dbeafe 0%, #eff6ff 45%, transparent 70%);
+    border-radius: 50%; z-index: -1;
+  }
+  .brand-row { display: flex; align-items: center; gap: 10px; }
+  .brand-mark {
+    width: 34px; height: 34px; border-radius: 11px; background: #2563eb; color: #fff;
+    display: grid; place-items: center; font-weight: 700; font-size: 15px; letter-spacing: -0.04em;
+  }
+  .brand-name { font-weight: 700; font-size: 13pt; letter-spacing: 0.02em; }
+  .brand-sub { font-size: 8.5pt; color: #6b7280; letter-spacing: 0.18em; text-transform: uppercase; }
+  .cover-mid { margin-top: 30mm; }
+  .cover-kicker {
+    display: inline-block; font-size: 9pt; font-weight: 700; color: #1d4ed8;
+    background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 999px; padding: 4px 12px;
+    letter-spacing: 0.08em; margin-bottom: 16px;
+  }
+  .cover-title { font-size: 30pt; line-height: 1.25; letter-spacing: -0.03em; margin-bottom: 10px; }
+  .cover-title small { display: block; font-size: 17pt; font-weight: 600; color: #1d4ed8; margin-top: 6px; }
+  .cover-desc { font-size: 11pt; color: #4b5563; max-width: 118mm; line-height: 1.9; }
+  .cover-meta { border-top: 1px solid #e5e7eb; padding-top: 10px; display: flex; justify-content: space-between; font-size: 8.5pt; color: #6b7280; }
+  .cover-chips { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 26px; }
+  .chip { font-size: 8.5pt; color: #1e40af; border: 1px solid #dbeafe; background: #f8fbff; border-radius: 8px; padding: 5px 10px; }
+
+  /* ---------- 正文 ---------- */
+  .toc { break-after: page; }
+  .toc h2 { font-size: 15pt; margin-bottom: 14px; }
+  .toc ol { list-style: none; padding: 0; counter-reset: toc; }
+  .toc li {
+    counter-increment: toc; display: flex; gap: 10px; align-items: baseline;
+    padding: 7px 0; border-bottom: 1px dashed #e5e7eb; font-size: 10pt;
+  }
+  .toc li::before {
+    content: counter(toc, decimal-leading-zero); font-size: 8.5pt; color: #2563eb;
+    font-weight: 700; min-width: 22px;
+  }
+  .toc li span { flex: 1; color: #374151; }
+  .toc li i { font-style: normal; color: #9ca3af; font-size: 8.5pt; }
+
+  h2.sec {
+    break-after: avoid;
+    font-size: 14pt; margin: 22px 0 6px; padding-left: 11px; border-left: 4px solid #2563eb;
+    line-height: 1.4;
+  }
+  h2.sec .num { color: #93c5fd; margin-right: 8px; font-size: 12pt; }
+  .sec-lead { color: #6b7280; font-size: 9.5pt; margin: 0 0 12px 15px; break-after: avoid; }
+  h3 { font-size: 11pt; margin: 16px 0 6px; break-after: avoid; }
+  h3 .h3-mark { color: #2563eb; font-weight: 700; margin-right: 6px; }
+  h4 { font-size: 10pt; margin: 12px 0 4px; color: #374151; }
+
+  .card {
+    border: 1px solid #e5e7eb; border-radius: 12px; padding: 11px 14px; margin: 10px 0;
+    background: #fcfdff; break-inside: avoid;
+  }
+  .card > h4:first-child { margin-top: 0; }
+  .callout {
+    border-left: 3px solid #2563eb; background: #f5f9ff; border-radius: 0 10px 10px 0;
+    padding: 10px 14px; margin: 12px 0; break-inside: avoid; font-size: 9.8pt;
+  }
+  .callout.warn { border-left-color: #f59e0b; background: #fffbeb; }
+  .callout.warn .callout-title { color: #b45309; }
+  .callout-title { font-weight: 700; font-size: 9.5pt; color: #1d4ed8; margin-bottom: 4px; letter-spacing: 0.02em; }
+
+  table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 9.3pt; break-inside: avoid; }
+  th, td { border: 1px solid #e5e7eb; padding: 7px 9px; text-align: left; vertical-align: top; }
+  th { background: #f3f6fb; font-weight: 700; color: #1f2937; }
+  td.num { color: #2563eb; font-weight: 700; white-space: nowrap; }
+  tr:nth-child(even) td { background: #fbfcfe; }
+
+  .steps { counter-reset: step; list-style: none; padding: 0; margin: 10px 0; }
+  .steps > li {
+    counter-increment: step; position: relative; padding: 8px 0 8px 34px; border-bottom: 1px dashed #eef1f6;
+  }
+  .steps > li:last-child { border-bottom: 0; }
+  .steps > li::before {
+    content: counter(step); position: absolute; left: 0; top: 8px; width: 22px; height: 22px;
+    border-radius: 7px; background: #eff6ff; color: #1d4ed8; font-weight: 700; font-size: 9pt;
+    display: grid; place-items: center; border: 1px solid #dbeafe;
+  }
+  .steps b { display: block; margin-bottom: 2px; }
+
+  .two-col { display: flex; gap: 10px; }
+  .two-col > .card { flex: 1; margin: 0; }
+
+  .quote {
+    background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 10px; padding: 9px 12px;
+    font-size: 9.3pt; color: #334155; margin: 6px 0; break-inside: avoid;
+  }
+  .quote::before { content: "话术　"; color: #94a3b8; font-size: 8pt; letter-spacing: 0.1em; }
+
+  .tag-ok { color: #047857; font-weight: 700; }
+  .tag-no { color: #b91c1c; font-weight: 700; }
+  .muted { color: #6b7280; font-size: 9pt; }
+  .footer-note {
+    margin-top: 18px; padding-top: 10px; border-top: 1px solid #e5e7eb;
+    font-size: 8.5pt; color: #9ca3af; line-height: 1.7;
+  }
+  .checklist { list-style: none; padding: 0; }
+  .checklist li { position: relative; padding-left: 22px; margin: 5px 0; }
+  .checklist li::before {
+    content: ""; position: absolute; left: 0; top: 6px; width: 11px; height: 11px;
+    border: 1.5px solid #93c5fd; border-radius: 3px;
+  }
+</style>
+</head>
+<body>
+
+<div class="cover">
+  <div>
+    <div class="brand-row">
+      <div class="brand-mark">喵</div>
+      <div>
+        <div class="brand-name">喵学社</div>
+        <div class="brand-sub">MiaoXueShe · English Learning</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="cover-mid">
+    <div class="cover-kicker">主播运营手册 · 2026 版</div>
+    <div class="cover-title">
+      抖音英语直播全攻略
+      <small>从起号合规到转化盈利</small>
+    </div>
+    <p class="cover-desc">
+      一套能直接照着做的直播 SOP：把流量分配的两条底层逻辑讲透，把起号拆成七步，
+      把话术拆成五类人设，把风险收进一张违禁词表。给刚开播的新人，也给想突破层级的老主播。
+    </p>
+    <div class="cover-chips">
+      <span class="chip">七步起号法</span>
+      <span class="chip">五类人设话术</span>
+      <span class="chip">二次转化流程</span>
+      <span class="chip">违禁词清单</span>
+    </div>
+  </div>
+
+  <div class="cover-meta">
+    <span>喵学社 · 主播运营组</span>
+    <span>内部资料 · 请勿外传</span>
+  </div>
+</div>
+
+<div class="toc">
+  <h2>目录</h2>
+  <ol>
+    <li><span>这份攻略解决什么问题</span><i>00</i></li>
+    <li><span>流量分配的两条底层逻辑</span><i>01</i></li>
+    <li><span>账号标签：怎么形成，怎么维护</span><i>02</i></li>
+    <li><span>起号周期与七步实操法</span><i>03</i></li>
+    <li><span>直播话术与互动技巧</span><i>04</i></li>
+    <li><span>违规规避与账号维护</span><i>05</i></li>
+    <li><span>学员实战经验（匿名整理）</span><i>06</i></li>
+    <li><span>平台支持与保障</span><i>07</i></li>
+    <li><span>直播后的二次转化</span><i>08</i></li>
+    <li><span>总结、行动号召与待办</span><i>09</i></li>
+    <li><span>新人话术要点与案例框架</span><i>10</i></li>
+    <li><span>常见违禁词清单与替代说法</span><i>11</i></li>
+    <li><span>附：开播前检查清单</span><i>附</i></li>
+  </ol>
+  <p class="muted" style="margin-top:18px">
+    说明：本手册由喵学社主播运营组整理，面向站内主播与合伙人内部使用。文中涉及的收益数字均为
+    <em>示例占位</em>，对外分享时请替换为自己账号的真实数据；违禁词部分依据抖音公开的直播行为规范整理，
+    平台规则会动态更新，请以官方最新公告为准。
+  </p>
+</div>
+
+<h2 class="sec"><span class="num">00</span>这份攻略解决什么问题</h2>
+<p class="sec-lead">先对齐目标：不是「怎么把直播开起来」，而是「怎么让平台愿意持续给你流量，并且把这些流量变成学员」。</p>
+
+<p>
+  英语学习类直播看起来门槛很低——一部手机、一个支架就能开播，但真正决定成败的是三件事：
+  <strong>平台愿不愿意推你</strong>、<strong>进来的人愿不愿意留</strong>、<strong>留下的人愿不愿意付费</strong>。
+  这三件事分别对应流量机制、互动话术和转化流程，本手册按这个顺序展开。
+</p>
+
+<div class="card">
+  <h4>本手册交付的四样东西</h4>
+  <ul>
+    <li><strong>一套机制认知</strong>：抖音到底按什么给直播间分配流量，新号前 7 天平台在考核什么。</li>
+    <li><strong>一套起号流程</strong>：七步实操法，从定位、标签铺垫到第 4–5 天的考核应对。</li>
+    <li><strong>一套话术库框架</strong>：五类人设 + 互动留人技巧 + 20 条基础话术素材的搭建方法。</li>
+    <li><strong>一张风险清单</strong>：六类违禁词与合规替代说法，开播前过一遍。</li>
+  </ul>
+</div>
+
+<div class="callout">
+  <div class="callout-title">先记住一句话</div>
+  直播是「数据换流量」的生意。你能让平台看到<strong>价值贡献</strong>（付费、礼物、小黄车点击）和
+  <strong>用户粘性</strong>（停留、互动、关注、评论点赞、加群），平台就会把同类用户继续推给你。
+  所有技巧本质上都在服务这两组数据。
+</div>
+
+<h2 class="sec"><span class="num">01</span>流量分配的两条底层逻辑</h2>
+<p class="sec-lead">新号起号期，先把「时间」这条做起来；账号有承接能力之后，再放量做「钱」这条。</p>
+
+<h3><span class="h3-mark">1.1</span>价值贡献与用户粘性</h3>
+<table>
+  <thead>
+    <tr><th style="width:22%">维度</th><th style="width:26%">通俗说法</th><th>包含哪些行为</th><th style="width:24%">什么时候重点做</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>价值贡献</strong></td>
+      <td>「钱」相关数据</td>
+      <td>用户付费转化、礼物打赏、小黄车点击等消费行为</td>
+      <td>账号已有稳定承接能力之后</td>
+    </tr>
+    <tr>
+      <td><strong>用户粘性</strong></td>
+      <td>「时间」相关数据</td>
+      <td>停留时长、互动频率、关注率、评论点赞率、粉丝群加入率</td>
+      <td>新号起号初期，先优化这一组</td>
+    </tr>
+  </tbody>
+</table>
+<p class="muted">
+  新号没有付费转化能力，硬冲「钱」的数据只会让直播间空转；把停留和互动做起来，反而更容易通过平台考核，
+  因为这两个指标衡量的是「内容能不能留住人」。
+</p>
+
+<h3><span class="h3-mark">1.2</span>标签是怎么被算出来的</h3>
+<p>
+  平台会根据观众的互动、关注、停留等行为，给账号打上多维标签（例如「英语学习需求」「宝妈群体」），
+  再按标签把同类潜在用户推给你。<strong>标签越精准，推来的流量质量越高，后续转化概率也越高。</strong>
+  这是新号初期必须刻意积累精准标签的原因。
+</p>
+
+<h2 class="sec"><span class="num">02</span>账号标签：怎么形成，怎么维护</h2>
+<p class="sec-lead">标签一旦跑偏，拉回来比重新起号还难。三条纪律，从开播第一天就要守。</p>
+
+<div class="two-col">
+  <div class="card">
+    <h4>标签形成</h4>
+    <p>观众因为「英语学习」相关内容关注、互动、停留，账号才会被归到对应标签下。内容与人群必须一致。</p>
+  </div>
+  <div class="card">
+    <h4>标签维护</h4>
+    <p>避免吸引标签不匹配的观众。新号不要随手把直播间转发到无关群聊，可以转给已经在开播、标签偏学习的账号主播。</p>
+  </div>
+</div>
+
+<div class="callout warn">
+  <div class="callout-title">反面案例</div>
+  曾有主播直播间进来一位互动极其活跃的海外用户，随后平台开始大量推送同地区用户，与「英语学习」的目标人群完全不符，
+  标签被彻底带偏，再想拉回来难度极大。<strong>互动数据好看，不等于标签正确。</strong>
+</div>
+
+<h2 class="sec"><span class="num">03</span>起号周期与七步实操法</h2>
+<p class="sec-lead">七天一个周期，前三天没人看是常态。真正决定生死的是第 4–5 天的流量考核。</p>
+
+<h3><span class="h3-mark">3.1</span>周期与数据要求</h3>
+<ul>
+  <li><strong>标准周期 7 天</strong>：前 3 天 0 人观看、无人关注都属正常，重点是「不要断」。</li>
+  <li><strong>数据要递增</strong>：基础要求「今天 1 个关注、明天 2 个、后天 3 个」；进阶可用倍增（1 → 2 → 4 → 8）。</li>
+  <li><strong>第 4–5 天是考核期</strong>：能留住新增的约 30 人流量，直播间就会稳定在 10 人以上层级；留不住，回到 7 天周期重跑。</li>
+  <li><strong>参考曲线</strong>（示例）：第 1 天 5 人在线 → 第 2 天 8 人 → 第 3 天 12 人 → 第 4 天 20 人 → 第 5 天 30 人 → 第 6 天 60 人。</li>
+</ul>
+
+<h3><span class="h3-mark">3.2</span>七步起号法</h3>
+<ol class="steps">
+  <li><b>前期准备</b>明确账号核心定位（英语学习辅导 / 宝妈英语启蒙 / 职场英语等），梳理 20 条基础话术素材，
+    过一遍违禁词清单，提前设置直播间屏蔽词与黑名单。</li>
+  <li><b>标签铺垫</b>新号初期不随意转发直播间；可转给标签精准的学习类账号主播，引导其进入直播间互动。</li>
+  <li><b>开播规划</b>固定每日开播时间，避开整点考核高峰（9:00、10:00），选 10:10、14:30 一类时段；连续开播，避免断播。</li>
+  <li><b>数据攻坚</b>接受前 3 天的冷启动，盯住关注数的递增，重点优化停留时长与互动率。</li>
+  <li><b>互动技巧</b>选示弱或贴合自身的人设，初期只引导「点关注」；用痛点共鸣与点名互动提升留存，老粉以普通观众视角提问。</li>
+  <li><b>合规运营</b>只分享平台兼容的链接（如飞书），规避利益诱导与引流敏感词；英语内容搭配中文讲解，避免「多语言识别不了」。</li>
+  <li><b>考核应对</b>第 4–5 天重点留住新增流量；未达标就按七步法重跑一轮，不要中途换方向。</li>
+</ol>
+
+<h3><span class="h3-mark">3.3</span>开播注意事项</h3>
+<table>
+  <thead><tr><th style="width:22%">事项</th><th>要点</th></tr></thead>
+  <tbody>
+    <tr><td>固定开播时间</td><td>平台会按开播时间预分配流量；没按时开播，当期流量会直接分给同类直播间。</td></tr>
+    <tr><td>时段选择</td><td>避开整点；10:10、14:30 这类非高峰时段竞争压力小。</td></tr>
+    <tr><td>断播影响</td><td>不需要完全重新考核，但数据增长节奏会被打乱，尽量保持连续开播。</td></tr>
+    <tr><td>是否露脸</td><td>露脸数据通常更好；实在没条件，就简化流程，优先保证开播频次。</td></tr>
+  </tbody>
+</table>
+
+<h2 class="sec"><span class="num">04</span>直播话术与互动技巧</h2>
+<p class="sec-lead">话术不是背台词，是提前准备好「有人进来时你说什么」。</p>
+
+<h3><span class="h3-mark">4.1</span>话术设计的三条原则</h3>
+<ol>
+  <li><strong>先合规，再有效。</strong>严禁利益诱导（「想要软件就给我亮灯牌」属于平台重点监控）；避免直接说「链接」「登录」「注册」，
+    可换成「点开我的头像进粉丝群，复制一下」。</li>
+  <li><strong>不追求强逻辑，追求共鸣。</strong>「大智若愚」的表达反而拉近距离；新号能力有限时，只引导「点关注」就够了。</li>
+  <li><strong>体系化准备。</strong>先梳理 10 条用户学英语的核心需求 + 5 条产品核心特点 + 若干互动提问，凑够 20 条基础素材，
+    才接得住不断涌入的新人。</li>
+</ol>
+
+<h3><span class="h3-mark">4.2</span>五类人设，选一个最适合你的</h3>
+<table>
+  <thead><tr><th style="width:16%">人设</th><th style="width:34%">怎么切入</th><th style="width:26%">适合谁</th><th>注意</th></tr></thead>
+  <tbody>
+    <tr><td><strong>强者人设</strong></td><td>态度坚定地带节奏：「没点关注的家人把关注点上」「赞点到 1000，我再发一次学习福利」</td><td>有一定直播基础、气场较强的成员</td><td>避免变成强硬命令，容易被判诱导</td></tr>
+    <tr><td><strong>示弱人设</strong></td><td>以小白、宝妈身份拉近距离：「我是刚开播的宝妈，不太会播，考核需要大家帮帮忙」</td><td>新人主播、性格温和的成员</td><td>最容易起量，但要用真实身份</td></tr>
+    <tr><td><strong>专业教师人设</strong></td><td>不讲具体教学内容，讲「怎么学」：分学段的单词、语法、听力、音标、中译英同步练习方法</td><td>有教培或学校英语教学背景</td><td>专业背书强，转化成本最低</td></tr>
+    <tr><td><strong>真诚陪伴人设</strong></td><td>以「学习搭子」身份切入：「30+ 才重拾英语，打卡第 28 天，想找同伴一起坚持」</td><td>零基础学习者、宝妈互助场景</td><td>粘性强，但起量慢</td></tr>
+    <tr><td><strong>真实案例人设</strong></td><td>用自己的学习或直播经历讲故事，用真实细节打破信任壁垒</td><td>有真实学习经历、擅长讲故事</td><td>数字必须真实，否则是虚假宣传</td></tr>
+  </tbody>
+</table>
+
+<h3><span class="h3-mark">4.3</span>提升停留与互动的三招</h3>
+<div class="card">
+  <h4>① 把产品价值讲成「对方的痛点」</h4>
+  <p>统一聚焦四个卖点：全学段课程同步、游戏化闯关、学习效果及时反馈、科学记忆复习。对不同人群换说法——</p>
+  <ul>
+    <li>宝妈：孩子背课文吃力、学习枯燥容易放弃；</li>
+    <li>学生党：教材同步巩固、备考难点突破；</li>
+    <li>职场人：碎片时间高效利用。</li>
+  </ul>
+  <p class="muted">用「多数用户反馈良好」「坚持使用有助于巩固知识」这类表述，不用「绝对有效」「必提分」。</p>
+</div>
+
+<div class="card">
+  <h4>② 点名互动，抓停留超过 3 分钟的人</h4>
+  <div class="quote">示弱人设：「XX，看你在直播间待了好久，是不是也有辅导孩子学英语的烦恼呀？觉得有用的话帮我点个关注，助力我过考核～」</div>
+  <div class="quote">教师人设：「XX，观察你停留挺久了，是不是想了解孩子同步课程的学习方法？点点关注，我分享方法。」</div>
+</div>
+
+<div class="card">
+  <h4>③ 老粉要「像普通观众」</h4>
+  <p>老粉进同伴直播间，不要频繁捧场、唠家常，用普通观众视角自然提问（「这款软件支持高中英语同步练习吗？」「孩子用这个学单词，遗忘率真的能降吗？」）。
+  既帮同伴做互动数据，也避免平台判定直播间「依赖老粉」，新人流量才推得进来。</p>
+</div>
+
+<h2 class="sec"><span class="num">05</span>违规规避与账号维护</h2>
+<p class="sec-lead">违规不是「运气不好」，绝大多数是可预判、可规避的。</p>
+
+<h3><span class="h3-mark">5.1</span>四类高频违规</h3>
+<table>
+  <thead><tr><th style="width:16%">类型</th><th>典型表现</th></tr></thead>
+  <tbody>
+    <tr><td>互动类</td><td>直播间长时间不说话，被判「无互动」。</td></tr>
+    <tr><td>内容类</td><td>英语内容过多导致平台「多语言识别不了」，需要搭配中文讲解。</td></tr>
+    <tr><td>引流类</td><td>分享非平台兼容链接、语音报电话号码、镜头展示微信码、群里发二维码或微信号。</td></tr>
+    <tr><td>诱导类</td><td>以利益诱导用户亮灯牌、关注、消费。</td></tr>
+  </tbody>
+</table>
+
+<h3><span class="h3-mark">5.2</span>账号维护四条经验</h3>
+<ul>
+  <li><strong>违规应对</strong>：账号若被判定「废掉」，立即注销重新起号，不要在废号上耗时间。</li>
+  <li><strong>多账号运营</strong>：一台手机可同时登录 5 个账号，但开播账号不宜频繁更换，否则容易触发人脸识别验证。</li>
+  <li><strong>新号与老号</strong>：新账号监管更严，话术要含蓄；账号做起来后规则要求增多，但流量倾斜也更明显。</li>
+  <li><strong>链接合规</strong>：飞书与抖音同属字节系，属于平台兼容产品，可用飞书链接分享资料，建议自己学会制作，便于随时更新。</li>
+</ul>
+
+<h2 class="sec"><span class="num">06</span>学员实战经验（匿名整理）</h2>
+<p class="sec-lead">以下是站内主播复盘里最常被提到的几条，去掉了具体人名与收益数字，只留可复用的判断。</p>
+
+<div class="card">
+  <h4>关于人设：别模仿，选自己最省力的那个</h4>
+  <p>一位学校老师最初跟着学「宝妈人设」，数据一直起不来；换回教师人设后反而更好。
+  <strong>人设的底层是「你说的话有人信」，不是「哪种人设流量大」。</strong></p>
+</div>
+
+<div class="card">
+  <h4>关于时间：不固定开播，会把层级卡死</h4>
+  <p>有主播因为带娃，播得早晚不定，直播间人数长期卡在 50–60 人上不去。改回固定时段后层级才松动。
+  <strong>平台按开播时间预分配流量，你的「随意」= 平台无法预分配。</strong></p>
+</div>
+
+<div class="card">
+  <h4>关于老粉：捧场捧不出新流量</h4>
+  <p>直播间要重点吸引新人，老粉重复捧场对流量推送帮助有限；老粉更该做的是以观众视角提问，帮新人主播把互动数据做起来。</p>
+</div>
+
+<div class="card">
+  <h4>关于执行力：先开播，再优化</h4>
+  <p>有主播看到同行直播后当天就下单设备开播，第三天出单。也有主播反复准备一个月还没开第一场。
+  <strong>直播是练出来的，不是准备出来的。</strong>新人前几场不用纠结「没人看」，把违禁词避开、把话说顺就够了。</p>
+</div>
+
+<div class="callout warn">
+  <div class="callout-title">一个真实教训</div>
+  有主播因镜头展示微信码被封号，只能重新起号。<strong>所有「绕一下就能加微信」的动作，都是平台重点监控对象。</strong>
+  引流请统一走粉丝群与平台兼容链接。
+</div>
+
+<h2 class="sec"><span class="num">07</span>平台支持与保障</h2>
+<p class="sec-lead">推广成果要能追溯到人，这是分佣的前提。</p>
+
+<h3><span class="h3-mark">7.1</span>客户归属的三重保障</h3>
+<ol class="steps">
+  <li><b>基础分佣</b>推广时发送专属推广链接（首页 → 推广奖励 → 复制邀请链接），用户通过链接注册并付费，自动计入你的分佣。邀请码唯一，不可更改。</li>
+  <li><b>靓号邀请码</b>用户从官网、公众号直接注册、没走链接的，可引导其填写你的专属靓号邀请码（首页 → 推广奖励 → 靓号；合伙人可申请 4 位靓号，VIP 可填写 6 位靓号）。</li>
+  <li><b>反向追溯</b>用户直接联系客服注册的，客服会请其提供在抖音、快手、小红书看到的主播信息截图，反向登记到对应主播名下。</li>
+</ol>
+<p class="muted">变更昵称、账号或新增推广账号时，请及时更新群内信息表，否则追溯会失效。</p>
+
+<h3><span class="h3-mark">7.2</span>服务与支持</h3>
+<ul>
+  <li><strong>资料支持</strong>：风控敏感词清单、直播运营资料、话术模板，持续更新。</li>
+  <li><strong>反馈响应</strong>：成员建议会收集并进入迭代，响应慢的问题会逐步改善。</li>
+  <li><strong>团队协作</strong>：鼓励组队直播、互相助力；新人可约标签精准的同伴进直播间互动，播满 3 场以上基本能克服恐播。</li>
+</ul>
+
+<h2 class="sec"><span class="num">08</span>直播后的二次转化</h2>
+<p class="sec-lead">成交大多不发生在直播间里，而发生在直播后的私信里。前提是——你在直播时已经建立了信任。</p>
+
+<h3><span class="h3-mark">8.1</span>开场话术（分场景）</h3>
+<div class="quote">基础版：「亲，你好～看到你有关注我（或在直播间和我互动过），想问问你这边是想纯学习英语呢，还是想边学习边做点分享呀？」</div>
+<div class="quote">聚焦版：「亲，注意到你关注我啦！想了解下你是更倾向于单纯提升英语能力，还是想一边学英语一边获得额外收益呢？」</div>
+<p class="muted">要点：语气亲切、不生硬，一句话锁定对方的核心需求，同时把「学习 + 分享」的双重价值摆出来。</p>
+
+<h3><span class="h3-mark">8.2</span>三步转化流程</h3>
+<ol class="steps">
+  <li><b>需求破冰</b>用上面的开场话术发起首次触达，只问需求，不推产品。</li>
+  <li><b>深度沟通</b>先拉家常：是宝妈、学生党还是职场人？学英语的初衷是什么？找到同频话题。</li>
+  <li><b>语音转化</b>语音沟通时按四步走——拉近距离 → 传递价值（自己的学习经历、群内学友的真实案例）→ 讲清模式（不纠结细节）→ 引导行动（有意向就指导注册）。
+    遇到说不清的制度问题，直接把客服推给对方，由客服承接成交与售后，降低转化门槛。</li>
+</ol>
+
+<div class="callout">
+  <div class="callout-title">转化率的真相</div>
+  粉丝是因为认可你的直播内容才关注、互动的，信任已经建立了一半。在这个前提下做二次、三次沟通，
+  快的当天成交，慢的一般 1–2 天，多数不超过一周。<strong>专业能力是基础，信任是关键，精准转化是结果。</strong>
+  顺序反了，话术再好也没用。
+</div>
+
+<h3><span class="h3-mark">8.3</span>团队氛围</h3>
+<p>在学友群、合伙人群看到新伙伴发成交截图时，尽量发个表情欢迎一下。新人可能是你或同伴的客户，
+主动欢迎既提升归属感，也是在为自己积累团队氛围——帮别人维护客户，本质是在维护自己的转化环境。</p>
+
+<h2 class="sec"><span class="num">09</span>总结、行动号召与待办</h2>
+
+<h3><span class="h3-mark">9.1</span>三条核心认知</h3>
+<ul>
+  <li><strong>逻辑很简单，难在坚持。</strong>起号期最大的敌人不是算法，是「播三天没数据就放弃」。</li>
+  <li><strong>先行动，再优化。</strong>不必等设备、等脚本、等状态，随时可以开播。</li>
+  <li><strong>赚钱是正当目标。</strong>大胆上镜、大胆开口，把注意力放在「今天有没有比昨天多留一个人」。</li>
+</ul>
+
+<h3><span class="h3-mark">9.2</span>开播前必须完成的设置</h3>
+<ul>
+  <li>开播设置（封面、标题、话题）</li>
+  <li>直播间屏蔽词</li>
+  <li>黑名单</li>
+  <li>违禁词清单过一遍（见第 11 节）</li>
+</ul>
+
+<h3><span class="h3-mark">9.3</span>本期待办</h3>
+<div class="card">
+  <h4>① 学会制作飞书链接</h4>
+  <p>飞书与抖音同属字节系，用飞书链接分享资料可规避引流风险。请自行掌握创建、编辑与更新方法，
+  以便独立完成学习资料、功能介绍的分享。<span class="muted">（实在不会可联系客服协助，需提供你的 4 位靓号）</span></p>
+  <p class="muted">发送技巧：介绍文字发一段，「纯链接」单独发一条，才会生成卡片；不要把文字和链接合成一条发。</p>
+</div>
+<div class="card">
+  <h4>② 梳理 20 条基础话术素材</h4>
+  <ul>
+    <li><strong>10 条用户学英语的核心需求</strong>：提升口语交际、辅导孩子作业、应对升学考试、解决背单词难……</li>
+    <li><strong>5 条产品核心特点</strong>：连词成句、游戏化闯关、效果及时反馈、听说读写全覆盖、适配不同年龄。</li>
+    <li><strong>5 条互动提问</strong>：「有没有家人和我一样，觉得孩子背课文特别费劲的？」「大家学英语最头疼的是口语还是单词记忆？」</li>
+  </ul>
+</div>
+
+<h2 class="sec"><span class="num">10</span>新人话术要点与案例框架</h2>
+
+<h3><span class="h3-mark">10.1</span>四个要点</h3>
+<table>
+  <thead><tr><th style="width:14%">要点</th><th>说明</th></tr></thead>
+  <tbody>
+    <tr><td>人设适配</td><td>优先选示弱人设（宝妈、小白）或贴合自身的人设（教师），不要盲目模仿。</td></tr>
+    <tr><td>诉求简化</td><td>初期只引导「点关注」，不要同时追灯牌、互动、加群多个目标。</td></tr>
+    <tr><td>合规表达</td><td>规避利益诱导与敏感词，用委婉说法替代违规表达。</td></tr>
+    <tr><td>互动优先</td><td>用提问、痛点共鸣拉长停留，积累精准标签。</td></tr>
+  </tbody>
+</table>
+
+<h3><span class="h3-mark">10.2</span>案例框架：宝妈/小白人设（示弱风格）</h3>
+<div class="card">
+  <h4>进人互动</h4>
+  <div class="quote">欢迎新进直播间的家人，我是刚开播几天的宝妈，主要想分享一个帮孩子学英语的方法～刚开始播不太熟练，说话可能有点紧张，大家多担待。门外路过的家人，要是你也有辅导孩子学英语的烦恼，不妨停下来聊两句。</div>
+</div>
+<div class="card">
+  <h4>痛点共鸣</h4>
+  <div class="quote">我家孩子以前背课文，背了就忘，我在旁边看着干着急。后来换成「先听、再跟读、最后闯关练一遍」的顺序，记得明显牢一些——不是孩子笨，是方法不对。</div>
+</div>
+<div class="card">
+  <h4>引导关注（不说诱导词）</h4>
+  <div class="quote">觉得有用的家人，麻烦帮我点个关注，我每天固定这个点播，明天讲怎么用碎片时间陪孩子练听力。</div>
+</div>
+<p class="muted">
+  案例只给结构，不给台词。请按自己的真实情况改写——照本宣科最容易被观众听出来，
+  而「真实」恰恰是示弱人设唯一的护城河。
+</p>
+
+<h2 class="sec"><span class="num">11</span>常见违禁词清单与替代说法</h2>
+<p class="sec-lead">开播前扫一遍，比事后申诉有用。清单依据抖音公开的直播行为规范整理，规则会更新，以官方最新公告为准。</p>
+
+<h3><span class="h3-mark">11.1</span>绝对化与极限表述</h3>
+<p><span class="tag-no">禁用</span>最佳、最优、顶级、顶级品质、全球独创、史上最强、无可替代、全国第一、世界顶尖、唯一正品、全网独售、独家垄断、最有效、绝对有效、永不褪色、永久耐用、终身保修。</p>
+<p><span class="tag-ok">替代</span>品质可靠、性价比高、口碑不错、售后有保障、效果因人而异、多数用户反馈良好。</p>
+
+<h3><span class="h3-mark">11.2</span>利益诱导</h3>
+<p><span class="tag-no">禁用</span>想要软件就亮灯牌、点关注送福利、不买亏到哭、今天不买明天涨、错过再等十年、不抢没机会、限时必抢、最后一波、错过亏大、不买后悔、喜欢的扣 1、想要的打想要、疯狂刷 666、领奖品、点击有惊喜。</p>
+<p><span class="tag-ok">替代</span>喜欢的家人们麻烦点个关注、觉得内容有用可以点亮小黄心支持下、感兴趣的家人可进粉丝群了解详情。</p>
+
+<h3><span class="h3-mark">11.3</span>引流敏感</h3>
+<p><span class="tag-no">禁用</span>链接、登录、注册、微信号、微信码、电话号码、QQ 号、二维码、加我微信、私聊发你、百度搜索、淘宝购买、XX APP 下载、非飞书外链。</p>
+<p><span class="tag-ok">替代</span>点开我的头像进粉丝群获取资料、可通过飞书文档查看详细内容、粉丝群内有专属学习福利。</p>
+
+<h3><span class="h3-mark">11.4</span>金融与盈利暗示</h3>
+<p><span class="tag-no">禁用</span>保本高息、稳赚不赔、无风险投资、躺赚百万、内幕消息、炒股快速暴富、高收益、零风险、保底盈利、保证赚钱、轻松赚钱。</p>
+<p><span class="tag-ok">替代</span>使用该产品可提升学习效率、助力达成学习目标；产品性价比高；感兴趣的可以和我一起每天坚持打卡学习。</p>
+
+<h3><span class="h3-mark">11.5</span>封建迷信与医疗暗示</h3>
+<p><span class="tag-no">禁用</span>根治失眠、包治鼻炎、一贴见效、彻底祛痘、防癌抗癌、专治湿疹、美白淡斑、快速祛疤、开光转运、五行改运、运势改命、占卜化解灾煞、旺宅纳福、求神保佑、风水招财、抗衰、敏感肌、痘痘肌等。</p>
+<p><span class="tag-ok">替代</span>无。此类内容与学习直播无关，建议完全规避相关话题。</p>
+
+<h3><span class="h3-mark">11.6</span>英语学习场景专属规避</h3>
+<table>
+  <thead><tr><th style="width:30%">场景</th><th style="width:34%">不要说</th><th>建议说</th></tr></thead>
+  <tbody>
+    <tr><td>描述学习效果</td><td>一定能提分、学完必过、零基础必成大神</td><td>多数用户反馈学习后效率提升、坚持使用有助于巩固知识</td></tr>
+    <tr><td>介绍产品</td><td>全网最专业的英语软件、唯一能解决英语学习难题的平台</td><td>专注英语学习领域，适配多种学习需求、能为不同基础用户提供个性化学习方案</td></tr>
+    <tr><td>互动引导</td><td>不点关注就出去、不亮灯牌不分享福利</td><td>欢迎大家停留，觉得有用麻烦点个关注、感谢支持，粉丝群内有专属学习资料</td></tr>
+  </tbody>
+</table>
+
+<div class="callout warn">
+  <div class="callout-title">拿不准的时候</div>
+  用模糊表述替代，先播下去，事后向运营团队确认，把结论补进自己的话术库。
+  <strong>宁可少说一句，不要赌一次判罚。</strong>
+</div>
+
+<h2 class="sec"><span class="num">附</span>开播前检查清单</h2>
+<ul class="checklist">
+  <li>今天是否在固定时段开播（避开整点）</li>
+  <li>屏蔽词、黑名单是否已设置</li>
+  <li>封面、标题、话题是否合规（无绝对化用语、无联系方式）</li>
+  <li>今天的 20 条话术素材是否在手边</li>
+  <li>是否准备了中文讲解（避免纯英文被判「多语言识别不了」）</li>
+  <li>分享的链接是否为平台兼容链接（飞书）</li>
+  <li>是否明确了今天只引导「点关注」这一个动作</li>
+  <li>下播后是否记录了：新增关注数、最高在线、停留最久的 3 个人</li>
+</ul>
+
+<div class="footer-note">
+  <strong>使用说明</strong>：本手册由喵学社主播运营组整理，供站内主播与合伙人内部使用，请勿外传。
+  文中收益与案例数字均为示例占位，对外分享时请替换为本人账号的真实数据；虚构收益属于虚假宣传，风险由发布者承担。
+  抖音平台规则动态更新，违禁词部分请以官方最新《直播行为规范》为准。
+</div>
+
+</body>
+</html>

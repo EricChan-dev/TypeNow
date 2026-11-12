@@ -36,7 +36,6 @@ import {
 import { findPlan, formatYuan, PARTNER_SEATS } from "@/lib/pricing"
 import { BRAND } from "@/lib/brand"
 import { COMPANY } from "@/lib/company"
-import { CONTACT_PHONE_DISPLAY, contactTelHref } from "@/lib/contact"
 import { PartnerCheckoutButton } from "../membership/PartnerCheckoutButton"
 import { FreePartnerApply } from "./FreePartnerApply"
 
@@ -733,7 +732,6 @@ export default function PartnerJoin({
             <li>公司全称：{COMPANY.name}</li>
             <li>统一社会信用代码：{COMPANY.creditCode}</li>
             <li>注册地址：{COMPANY.publicAddress}</li>
-            <li>客服电话：<a href={contactTelHref()}>{CONTACT_PHONE_DISPLAY}</a></li>
           </ul>
         </section>
 

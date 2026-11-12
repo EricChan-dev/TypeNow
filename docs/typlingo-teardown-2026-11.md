@@ -60,7 +60,7 @@ JWT 是 HS256，**payload 只有两个字段**：
 
 ```json
 // GET /api/user/me
-{"id":6998,"phone":"16634482010","email":"16634482010","total_words":0,"total_correct":0,
+{"id":6998,"phone":"166****2010","email":"166****2010","total_words":0,"total_correct":0,
  "streak_days":1,"last_practice_date":"2026-11-12","created_at":"2026-11-12 13:02:22",
  "last_login_at":"2026-11-12 13:11:33","last_login_ip":"119.253.45.138","has_password":true,
  "membership":{"plan":"free","plan_label":"免费版","daily_limit_sec":1800,

@@ -2,7 +2,6 @@ import Link from "next/link"
 import Image from "next/image"
 import { FooterQrCodes } from "@/components/layout/FooterQrCodes"
 import { BRAND, brandLockupWithEn } from "@/lib/brand"
-import { CONTACT_PHONE_DISPLAY, contactTelHref } from "@/lib/contact"
 import { ICP_BEIAN, SITE_HOST } from "@/lib/site"
 
 // 页脚「产品」列指向独立内容页。
@@ -87,18 +86,9 @@ export function Footer() {
           <div className="col-span-2 lg:col-span-3 flex flex-col gap-3">
             <h4 className="text-sm font-bold text-foreground mb-1">联系我们</h4>
             {/*
-              客服电话（2026-11 用户要求）：排在二维码**之前**，因为打电话是这里唯一
-              不需要扫码、不需要微信的动作 —— 手机点一下就是拨号盘。
-
-              显示分段、链接用裸数字：`tel:` 里的连字符在部分安卓拨号器上会被原样
-              带进号码，分段只留给眼睛看。号码和业务方给的一致，别在这里加区号。
+              客服电话已于 2026-11 撤下（用户要求），这里只留二维码：
+              扫码进微信客服是目前唯一的对外联系方式，不要在页脚再放号码。
             */}
-            <a
-              href={contactTelHref()}
-              className="text-[13px] text-muted-foreground hover:text-foreground transition-colors"
-            >
-              客服电话 {CONTACT_PHONE_DISPLAY}
-            </a>
             {/* 交互在 FooterQrCodes 里：hover 放大 + 点击开大图（手机可长按保存） */}
             <FooterQrCodes />
           </div>
