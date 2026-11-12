@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react"
 import Link from "next/link"
+import { useRouter } from "next/navigation"
 import QRCode from "qrcode"
 import { ArrowLeft, Check, ChevronRight, Clock, Copy, ShieldCheck, Sparkles } from "lucide-react"
 import { trackSubscribeSuccess } from "@/lib/analytics"
@@ -12,6 +13,7 @@ import {
   PROMOTER_BENEFITS,
 } from "@/lib/membership-benefits"
 import { PaymentReceipt, type PaymentReceiptData } from "@/components/payment/PaymentReceipt"
+import { PartnerInviteGateModal } from "@/components/home/PartnerInviteGateModal"
 
 /**
  * 收银台主体。
@@ -55,6 +57,7 @@ function benefitsFor(plan: PlanKey): { id: string; label: string; claim: string 
 }
 
 export function CheckoutClient({ plan }: { plan: PlanKey }) {
+  const router = useRouter()
   const spec = findPlan(plan)
   const [step, setStep] = useState<Step>("choose")
   const [paymentChannel, setPaymentChannel] = useState<
@@ -85,6 +88,9 @@ export function CheckoutClient({ plan }: { plan: PlanKey }) {
   const [receipt, setReceipt] = useState<PaymentReceiptData | null>(null)
   /** 单号复制成功的短暂反馈；失败时保持 false（单号本身可选可读，不算功能缺失） */
   const [copied, setCopied] = useState(false)
+  const [inviteGateOpen, setInviteGateOpen] = useState(false)
+  const inviteAllowedRef = useRef(false)
+  const pendingChannelRef = useRef<"wechat" | "alipay" | undefined>(undefined)
 
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const countdownRef = useRef<ReturnType<typeof setInterval> | null>(null)
@@ -102,6 +108,22 @@ export function CheckoutClient({ plan }: { plan: PlanKey }) {
   }, [])
 
   const createOrder = useCallback(async (channel?: "wechat" | "alipay") => {
+    if (!inviteAllowedRef.current) {
+      try {
+        const status = await fetch("/api/invite/bind", { cache: "no-store" }).then((res) => res.json()) as { bound?: boolean; inviteExempt?: boolean }
+        if (!status.bound && !status.inviteExempt) {
+          pendingChannelRef.current = channel
+          setStep("choose")
+          setInviteGateOpen(true)
+          return
+        }
+        inviteAllowedRef.current = true
+      } catch {
+        setErrorMsg("暂时无法确认邀请码绑定状态，请重试")
+        setStep("error")
+        return
+      }
+    }
     setStep("loading")
     setErrorMsg("")
     try {
@@ -304,6 +326,7 @@ export function CheckoutClient({ plan }: { plan: PlanKey }) {
           stopTimers()
           setStep("paid")
           trackSubscribeSuccess(plan, order.amount)
+          router.refresh() // Reload server layout membership/avatar/banner after confirmed payment.
           setReceipt({
             outTradeNo: order.out_trade_no,
             plan,
@@ -319,7 +342,7 @@ export function CheckoutClient({ plan }: { plan: PlanKey }) {
     }, POLL_INTERVAL_MS)
 
     return stopTimers
-  }, [step, order, plan, stopTimers, mockOrder])
+  }, [step, order, plan, stopTimers, mockOrder, router])
 
   const amountFen = order?.amount ?? spec?.firstAmount ?? 0
   const hrs = Math.floor(countdown / 3600)
@@ -795,6 +818,15 @@ export function CheckoutClient({ plan }: { plan: PlanKey }) {
           </section>
         </div>
       )}
+      <PartnerInviteGateModal
+        open={inviteGateOpen}
+        onClose={() => setInviteGateOpen(false)}
+        onBound={() => {
+          inviteAllowedRef.current = true
+          setInviteGateOpen(false)
+          void createOrder(pendingChannelRef.current)
+        }}
+      />
     </div>
   )
 }

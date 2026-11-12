@@ -15,6 +15,7 @@ import {
   type LucideIcon,
 } from "lucide-react"
 import { PartnerCheckoutButton } from "./PartnerCheckoutButton"
+import { FreePartnerApply } from "../partner/FreePartnerApply"
 import {
   findPlan,
   planPeriodSuffix,
@@ -430,9 +431,12 @@ export function MembershipPlans({
             <div className="pcb-body">
               <p className="pcb-note">
                 开通会员会同时获得推广权益，可按规则获得佣金并提现；该权益是附赠项，
-                可以随时放弃，不影响任何学习权益。不想购买会员也可以
-                <a href="/home/partner">申请免费开通</a>，审核通过后同样可用。
+                可以随时放弃，不影响任何学习权益。
               </p>
+              <p className="pcb-note">
+                我们也提供免费申请通道，面向真正愿意投入时间与精力学习、认同喵学社核心价值观与发展理念的伙伴。审核通过后，即可免费获得同等推广权益。
+              </p>
+              <FreePartnerApply />
             </div>
           </div>
         </div>

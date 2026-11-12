@@ -135,6 +135,7 @@ export function LoginForm({
    * 监护人那句话从勾选框移到了政策正文，避免同一句话在两处各写一遍还写不一致。
    */
   const [consentOk, setConsentOk] = useState(false)
+  const [consentPrompt, setConsentPrompt] = useState<"phone" | "wechat" | null>(null)
   // 联系我们弹窗（客服二维码）。此前那句「请联系客服」是指向 /privacy#contact 的
   // 死链 —— 隐私政策第 9 节并没有 id="contact"，点了只会停在政策页顶部。
   const [contactOpen, setContactOpen] = useState(false)
@@ -218,7 +219,7 @@ export function LoginForm({
    * 收进 SmsSlider 组件里了，本组件只保留手机号/验证码输入与提交。
    */
 
-  const handleLogin = useCallback(async () => {
+  const handleLogin = useCallback(async (explicitConsent = false) => {
     const trimmedPhone = phone.trim()
     const trimmedCode = code.trim()
 
@@ -226,8 +227,8 @@ export function LoginForm({
       toast.error("请输入手机号和验证码")
       return
     }
-    if (!consentOk) {
-      toast.error("请先勾选同意用户协议与隐私政策")
+    if (!consentOk && !explicitConsent) {
+      setConsentPrompt("phone")
       return
     }
 
@@ -243,7 +244,7 @@ export function LoginForm({
           phone: trimmedPhone,
           code: trimmedCode,
           // 服务端据此在新建账号时留痕（见 api/auth/verify-code）。
-          policyAgreed: consentOk,
+          policyAgreed: consentOk || explicitConsent,
         }),
       })
 
@@ -384,9 +385,9 @@ export function LoginForm({
             <button
               type="button"
               className="login"
-              onClick={handleLogin}
-              // 未勾选协议同意时禁用：这是同意唯一能生效的方式。
-              disabled={loading || !consentOk}
+              onClick={() => void handleLogin()}
+              // 未同意时弹窗确认；取消不发送登录请求。
+              disabled={loading}
             >
               {loading && (
                 <Loader2
@@ -421,7 +422,9 @@ export function LoginForm({
           hidden={shownTab !== "wechat"}
           className={shownTab === "wechat" ? "content code on" : "content code"}
         >
-          <WeChatQRCode active={shownTab === "wechat"} />
+          {consentOk ? <WeChatQRCode active={shownTab === "wechat"} /> : (
+            <button type="button" className="login" onClick={() => setConsentPrompt("wechat")}>继续微信登录</button>
+          )}
           {/* autoWechatOAuth 的逃生口：tab bar 已隐藏，授权失败/不想授权时
               从这里换到验证码登录。对侧逃生口见 phone 面板里那条「用微信登录」。 */}
           {autoWechatOAuth && (
@@ -437,6 +440,21 @@ export function LoginForm({
         )}
       </div>
 
+      {consentPrompt && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+        <section role="dialog" aria-modal="true" aria-labelledby="login-consent-title" className="w-full max-w-sm rounded-xl bg-white p-6 text-gray-900 shadow-xl">
+          <h2 id="login-consent-title" className="mb-3 text-lg font-semibold">请阅读并确认协议</h2>
+          <p className="text-sm leading-7">继续前请阅读<Link href="/terms" target="_blank" className="underline">《用户协议》</Link>、<Link href="/privacy" target="_blank" className="underline">《隐私政策》</Link>和<Link href="/children-privacy" target="_blank" className="underline">《儿童隐私保护政策》</Link>。未成年人须由监护人代为注册并同意。</p>
+          <div className="mt-5 flex justify-end gap-4">
+            <button type="button" onClick={() => setConsentPrompt(null)}>暂不同意</button>
+            <button type="button" onClick={() => {
+              const method = consentPrompt
+              setConsentOk(true)
+              setConsentPrompt(null)
+              if (method === "phone") void handleLogin(true)
+            }} className="rounded-lg bg-blue-600 px-4 py-2 text-white">同意并继续</button>
+          </div>
+        </section>
+      </div>}
       <ContactModal open={contactOpen} onClose={() => setContactOpen(false)} />
 
       {/* ── Dev Mode QR Login ── */}

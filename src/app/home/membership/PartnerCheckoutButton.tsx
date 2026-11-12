@@ -2,80 +2,80 @@
 
 import { useState } from "react"
 import { useRouter } from "next/navigation"
+import { toast } from "sonner"
 import { PartnerInviteGateModal } from "@/components/home/PartnerInviteGateModal"
 
-/**
- * 会员中心里「合伙人版」的下单按钮。
- *
- * 为什么需要这个客户端组件：
- * `src/app/home/membership/page.tsx` 是 **server component**，不能持有导航状态；
- * 而合伙人版又必须走扫码下单（收银台 → `POST /api/payment/create-order`，
- * 后者用 `lib/pricing` 的 `isPlanKey` 白名单校验，partner 档本来就在白名单里，
- * 后端一直是能卖的）。
- *
- * ⚠️ 补这个按钮是在**修补 2026-10-10 反向改动漏掉的一环**：
- * `src/components/pricing/PricingClient.tsx` 的 `handleCheckout()` 对
- * `plan === "partner"` 直接 `router.push("/home/membership")`，注释写的是
- * 「购买入口在会员中心」—— 但会员中心当时并没有任何下单入口，
- * 于是「会员中心 → 价格页 → 会员中心」构成闭环，合伙人版无法下单。
- * 这个按钮就是那个缺失的入口。
- *
- * 2026-11：下单动作从弹出付款弹窗改为进收银台整页（/home/checkout?plan=partner）。
- * 定价与档位名一律由收银台 / create-order 从 lib/pricing 推导，这里不写死金额。
- *
- * 2026-11-12：开通合伙人必须先绑定邀请码（用户要求）。
- * 点击时先问一次 `GET /api/invite/bind`：已绑定就直接进收银台，未绑定就弹
- * `PartnerInviteGateModal` 让他填码，绑定成功后自动续跳到收银台。
- * 服务端 create-order 还有一道同样的硬闸，这里只负责把用户引导过去。
- */
-export function PartnerCheckoutButton({
-  className,
-  children,
-}: {
-  className?: string
-  children: React.ReactNode
-}) {
+interface Agreement { accepted: boolean; version: string; contentHash: string; html: string }
+
+/** 购买前展示完整版本正文并记录明确同意；后端仍独立校验，不能只靠按钮。 */
+export function PartnerCheckoutButton({ className, children }: { className?: string; children: React.ReactNode }) {
   const router = useRouter()
   const [gateOpen, setGateOpen] = useState(false)
   const [checking, setChecking] = useState(false)
-
+  const [agreement, setAgreement] = useState<Agreement | null>(null)
+  const [checked, setChecked] = useState(false)
+  const [confirmOpen, setConfirmOpen] = useState(false)
   const goCheckout = () => router.push("/home/checkout?plan=partner")
-
-  const handleClick = async () => {
-    if (checking) return
+  const showAgreement = async () => {
+    const res = await fetch("/api/partner/agreement", { cache: "no-store" })
+    if (!res.ok) throw new Error("协议加载失败，请重试")
+    const status: Agreement = await res.json()
+    if (status.accepted) { goCheckout(); return }
+    setChecked(false)
+    setConfirmOpen(false)
+    setAgreement(status)
+  }
+  async function begin() {
     setChecking(true)
     try {
       const res = await fetch("/api/invite/bind", { cache: "no-store" })
-      // 接口异常时不挡路：真正的硬闸在服务端，这里失败就按"已绑定"处理，
-      // 让用户进收银台 —— 否则网络抖动会变成"合伙人买不了"。
-      if (res.ok) {
-        const data = (await res.json()) as { bound?: boolean }
-        if (data.bound === false) {
-          setGateOpen(true)
-          return
-        }
-      }
-      goCheckout()
-    } catch {
-      goCheckout()
-    } finally {
-      setChecking(false)
-    }
+      if (!res.ok) throw new Error("邀请关系查询失败，请重试")
+      const status = await res.json()
+      if (!status.bound && !status.inviteExempt) { setGateOpen(true); return }
+      await showAgreement()
+    } catch (error) { toast.error(error instanceof Error ? error.message : "暂时无法购买") }
+    finally { setChecking(false) }
   }
-
-  return (
-    <>
-      <button type="button" onClick={() => void handleClick()} className={className}>
-        {children}
-      </button>
-      <PartnerInviteGateModal
-        open={gateOpen}
-        onClose={() => setGateOpen(false)}
-        onBound={() => {
-          setGateOpen(false)
-          goCheckout()
-        }}
-      />
-    </>
-  )
+  async function accept(explicitConsent = false) {
+    if (!agreement || checking) return
+    if (!checked && !explicitConsent) { setConfirmOpen(true); return }
+    setChecking(true)
+    try {
+      const res = await fetch("/api/partner/agreement", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ accepted: true, version: agreement.version, contentHash: agreement.contentHash }) })
+      const body = await res.json()
+      if (!res.ok) throw new Error(body.error || "协议确认失败，请重新加载")
+      goCheckout()
+    } catch (error) { toast.error(error instanceof Error ? error.message : "协议确认失败") }
+    finally { setChecking(false) }
+  }
+  return <>
+    <button type="button" disabled={checking} onClick={() => void begin()} className={className}>{children}</button>
+    <PartnerInviteGateModal open={gateOpen} onClose={() => setGateOpen(false)} onBound={() => {
+      setGateOpen(false)
+      void showAgreement().catch((error) => toast.error(error instanceof Error ? error.message : "协议加载失败"))
+    }} />
+    {agreement && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+      <section role="dialog" aria-modal="true" aria-labelledby="agreement-title" className="flex max-h-[90vh] w-full max-w-3xl flex-col rounded-2xl border border-border bg-card p-4">
+        <h2 id="agreement-title" className="text-lg font-semibold">购买前确认推广合作协议</h2>
+        <p className="text-sm text-muted-foreground">版本 {agreement.version} · <a href="/partner-agreement" target="_blank" rel="noreferrer" className="underline">新窗口查看</a></p>
+        {/* HTML仅来自服务端随代码发布的固定协议快照，不包含用户输入。 */}
+        <div className="my-3 overflow-auto border border-border" dangerouslySetInnerHTML={{ __html: agreement.html }} />
+        <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} />我已阅读并同意以上版本《推广合作协议》，理解佣金、退款回扣和税务条款。</label>
+        <div className="mt-4 flex justify-end gap-3">
+          <button type="button" onClick={() => setAgreement(null)} disabled={checking} className="rounded-lg border border-border px-4 py-2">暂不购买</button>
+          <button type="button" disabled={checking} onClick={() => void accept()} className="rounded-lg bg-primary px-4 py-2 text-primary-foreground disabled:opacity-40">{checking ? "保存中…" : "确认协议并前往付款"}</button>
+        </div>
+      </section>
+    </div>}
+    {agreement && confirmOpen && <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4">
+      <section role="dialog" aria-modal="true" aria-labelledby="partner-consent-title" className="w-full max-w-sm rounded-xl border border-border bg-card p-6">
+        <h2 id="partner-consent-title" className="text-lg font-semibold">请确认同意合作协议</h2>
+        <p className="my-3 text-sm">请阅读上方完整协议（版本 {agreement.version}）。点击“同意并继续”表示您同意该版本的合作、佣金、退款回扣及税务条款。</p>
+        <div className="flex justify-end gap-3">
+          <button type="button" onClick={() => setConfirmOpen(false)}>返回阅读</button>
+          <button type="button" disabled={checking} onClick={() => { setChecked(true); setConfirmOpen(false); void accept(true) }} className="rounded-lg bg-primary px-4 py-2 text-primary-foreground">同意并继续</button>
+        </div>
+      </section>
+    </div>}
+  </>
 }

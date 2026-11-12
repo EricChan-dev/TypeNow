@@ -5,6 +5,7 @@ import { and, eq, isNull } from "drizzle-orm"
 import { getSession } from "@/lib/auth/session"
 import { checkRateLimit } from "@/lib/rate-limit"
 import { affectedRows } from "@/lib/db/affected-rows"
+import { isAdminUser } from "@/lib/admin-identity"
 import { detectSelfReferral } from "@/lib/referral-guard"
 
 /**
@@ -73,6 +74,8 @@ export async function GET() {
       invitedBy: users.referredBy,
       ownCode: users.inviteCode,
       referredAt: users.referredAt,
+      role: users.role,
+      phone: users.phone,
     })
     .from(users)
     .where(eq(users.id, session.userId))
@@ -92,6 +95,7 @@ export async function GET() {
 
   return NextResponse.json({
     bound: Boolean(me.invitedBy),
+    inviteExempt: isAdminUser(me),
     inviterName,
     // 绑定时刻：补绑的与注册时自动归因的会不同，界面据此说明"绑定后 90 天内首付有效"
     boundAt: me.referredAt,

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { and, eq, inArray } from "drizzle-orm"
+import { and, eq, inArray, isNull } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { partnerCommissions, partnerDebts, withdrawalRequests } from "@/lib/db/schema"
 import { requireAdmin } from "@/lib/admin-auth"
@@ -12,6 +12,7 @@ import { isWeChatPayConfigured } from "@/lib/wechat-pay"
 import { parseClaimedCommissionIds } from "@/lib/withdraw-safety"
 import { notifyWithdrawFailed } from "@/lib/oa-notify"
 import { notifyPaid } from "@/lib/payout/execute"
+import { loadChannelConfig } from "@/lib/channel-config"
 
 /**
  * 提现审核（pending 单的三个去向）。
@@ -65,6 +66,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       partnerId: withdrawalRequests.partnerId,
       amount: withdrawalRequests.amount,
       status: withdrawalRequests.status,
+      payoutBatchId: withdrawalRequests.payoutBatchId,
       outBillNo: withdrawalRequests.outBillNo,
       claimedCommissionIds: withdrawalRequests.claimedCommissionIds,
     })
@@ -75,6 +77,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (row.status !== "pending") {
     return NextResponse.json(
       { error: "只有待审核（pending）的提现单可以审核" },
+      { status: 409 },
+    )
+  }
+  if (row.payoutBatchId) {
+    return NextResponse.json(
+      { error: "该提现已进入出款批次，不能再人工驳回或标记到账" },
       { status: 409 },
     )
   }
@@ -93,11 +101,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     try {
       await database.transaction(async (tx) => {
         const [locked] = await tx
-          .select({ status: withdrawalRequests.status })
+          .select({ status: withdrawalRequests.status, payoutBatchId: withdrawalRequests.payoutBatchId })
           .from(withdrawalRequests)
           .where(eq(withdrawalRequests.id, id))
           .for("update")
-        if (locked?.status !== "pending") throw new Error("CONFLICT")
+        if (locked?.status !== "pending" || locked.payoutBatchId) throw new Error("CONFLICT")
 
         const updated = await tx
           .update(withdrawalRequests)
@@ -108,7 +116,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
             handledAt: new Date(),
             handledNote: note,
           })
-          .where(and(eq(withdrawalRequests.id, id), eq(withdrawalRequests.status, "pending")))
+          .where(and(eq(withdrawalRequests.id, id), eq(withdrawalRequests.status, "pending"), isNull(withdrawalRequests.payoutBatchId)))
         if (affectedRows(updated) === 0) throw new Error("CONFLICT")
 
         // 只回滚本单占用的行；用 status='withdrawn' 兜一层，
@@ -171,7 +179,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const updated = await database
       .update(withdrawalRequests)
       .set(patch)
-      .where(and(eq(withdrawalRequests.id, id), eq(withdrawalRequests.status, "pending")))
+      .where(and(eq(withdrawalRequests.id, id), eq(withdrawalRequests.status, "pending"), isNull(withdrawalRequests.payoutBatchId)))
     if (affectedRows(updated) === 0) throw new Error("CONFLICT")
   } catch (e) {
     if (e instanceof Error && e.message === "CONFLICT") {
@@ -181,7 +189,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     return NextResponse.json({ error: "操作失败，请稍后重试" }, { status: 500 })
   }
 
-  // 审核通过 = **当场发起微信转账**（`PAYOUT_MODE=wechat` 且微信已配置时）。
+  // T+1 模式下审核只记录审核结论，实际出款由批次任务在次日按渠道执行。
+  // 即时模式才允许审核通过后直接发起微信转账。
+  const channelConfig = loadChannelConfig()
+  const settlementMode = channelConfig.payoutSettlementMode
+  if (settlementMode === "t_plus_1" && action === "approve") {
+    return NextResponse.json({ ok: true, action, payout: { result: "scheduled", reason: "t_plus_1_batch" } })
+  }
+
+  // 审核通过 = **当场发起微信转账**（仅即时模式且微信已配置时）。
   //
   // 为什么放在这里：管理员点「审核通过」就是他对这一笔的最终放行，让人再等
   // 一天才出款没有道理。2026-11 起额度内默认自动审核（申请时即发起），到这里
@@ -194,6 +210,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (payoutMode() !== "wechat") {
       return NextResponse.json({ ok: true, action, payout: { result: "manual", reason: "review_mode" } })
     }
+    if (!channelConfig.payoutWechatEnabled) {
+      return NextResponse.json({ ok: true, action, payout: { result: "manual", reason: "wechat_payout_disabled" } })
+    }
     if (!isWeChatPayConfigured() || !transferConfig()) {
       return NextResponse.json({ ok: true, action, payout: { result: "manual", reason: "wechat_not_configured" } })
     }
@@ -204,6 +223,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         partnerId: withdrawalRequests.partnerId,
         amount: withdrawalRequests.amount,
         openid: withdrawalRequests.wechatOpenid,
+        payoutProvider: withdrawalRequests.payoutProvider,
+        payoutAccountSnapshot: withdrawalRequests.payoutAccountSnapshot,
+        payoutRealNameSnapshot: withdrawalRequests.payoutRealNameSnapshot,
+        payoutBatchId: withdrawalRequests.payoutBatchId,
         outBillNo: withdrawalRequests.outBillNo,
         claimedCommissionIds: withdrawalRequests.claimedCommissionIds,
       })
@@ -214,6 +237,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       return NextResponse.json({ ok: true, action, payout: { result: "uncertain", error: "row_missing" } })
     }
 
+    // 此即时入口只支持微信；禁止把其他渠道静默降级成微信出款。
+    if (full.payoutProvider !== "wechat") {
+      return NextResponse.json({ ok: true, action, payout: { result: "manual", reason: "payout_provider_not_supported" } })
+    }
+    if (full.payoutBatchId) {
+      return NextResponse.json({ ok: true, action, payout: { result: "scheduled", reason: "already_batched" } })
+    }
     const outcome = await executePendingWithdrawal(full)
     return NextResponse.json({ ok: true, action, payout: outcome })
   }

@@ -172,6 +172,7 @@ export function HomeClientA() {
       if (now - lastRefresh < 5000) return // 5s debounce
       lastRefresh = now
       fetchStats()
+      void fetchMe()
     }
     document.addEventListener("visibilitychange", refresh)
     window.addEventListener("focus", refresh)
@@ -179,7 +180,7 @@ export function HomeClientA() {
       document.removeEventListener("visibilitychange", refresh)
       window.removeEventListener("focus", refresh)
     }
-  }, [fetchStats])
+  }, [fetchStats, fetchMe])
 
   // Animation — useLayoutEffect to set invisible BEFORE paint, then animate in
   useLayoutEffect(() => {

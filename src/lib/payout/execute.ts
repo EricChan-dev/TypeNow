@@ -1,6 +1,8 @@
-import { and, asc, desc, eq, inArray } from "drizzle-orm"
+import { and, asc, desc, eq, inArray, isNull, notInArray, or } from "drizzle-orm"
 import { randomUUID } from "crypto"
+import { validPersistedTransferPlan } from "@/lib/payout/validate-plan"
 import { db } from "@/lib/db"
+import { affectedRows } from "@/lib/db/affected-rows"
 import {
   partnerCommissions,
   partnerDebts,
@@ -80,6 +82,10 @@ export interface PendingWithdrawalRow {
   openid: string | null
   outBillNo: string | null
   claimedCommissionIds: string | null
+  payoutProvider?: "wechat" | "alipay"
+  payoutAccountSnapshot?: string | null
+  payoutRealNameSnapshot?: string | null
+  payoutBatchId?: string | null
 }
 
 export type PayoutOutcome =
@@ -106,7 +112,7 @@ export function transferConfig(): { appId: string; notifyUrl: string } | null {
  * 时代办的，而现在已切到 1005（佣金报酬），拿它去发起转账会被微信拒绝 ——
  * 当成"没有授权"更安全，走用户确认模式或提示重新授权。
  */
-export async function activeTransferAuthorization(partnerId: string) {
+export async function activeTransferAuthorization(partnerId: string, recipientOpenid?: string) {
   if (!db) return null
   const sceneId = transferSceneId()
   const [row] = await db
@@ -121,6 +127,8 @@ export async function activeTransferAuthorization(partnerId: string) {
         eq(partnerTransferAuthorizations.partnerId, partnerId),
         eq(partnerTransferAuthorizations.state, "TAKING_EFFECT"),
         eq(partnerTransferAuthorizations.sceneId, sceneId),
+        // 出款时必须匹配申请快照；用户换绑后不能借用新账号的授权。
+        recipientOpenid === undefined ? undefined : eq(partnerTransferAuthorizations.openid, recipientOpenid),
       ),
     )
     .orderBy(desc(partnerTransferAuthorizations.updatedAt))
@@ -139,10 +147,10 @@ export async function rollbackWithdrawal(
    */
   expectedStatuses: ReadonlyArray<"pending" | "processing">,
 ) {
-  if (!db) return
+  if (!db) return false
   const claimedIds = parseClaimedCommissionIds(row.claimedCommissionIds)
-  await db.transaction(async (tx) => {
-    await tx
+  return db.transaction(async (tx) => {
+    const updated = await tx
       .update(withdrawalRequests)
       .set({ status: "failed", failReason: row.failReason.slice(0, 500) })
       .where(
@@ -151,6 +159,7 @@ export async function rollbackWithdrawal(
           inArray(withdrawalRequests.status, [...expectedStatuses]),
         ),
       )
+    if (affectedRows(updated) === 0) return false
     if (claimedIds.length > 0) {
       await tx
         .update(partnerCommissions)
@@ -170,6 +179,7 @@ export async function rollbackWithdrawal(
       .where(
         and(eq(partnerDebts.partnerId, row.partnerId), eq(partnerDebts.settledWithdrawalId, row.id)),
       )
+    return true
   })
 }
 
@@ -291,9 +301,10 @@ async function createTransferBills(
   try {
     await db.insert(withdrawalTransfers).values(values)
   } catch (e) {
-    // 并发执行时另一条路径可能刚插完（uk_wt_withdrawal_seq 冲突）—— 复用已有行即可。
-    // 这不是错误：upsert 语义，谁先插谁生效，后面的人读同一批单号继续发。
-    console.warn("[payout] 子单插入冲突，改读已有行:", withdrawalId, e)
+    // Only a duplicate-key race permits rereading. Connectivity/permission
+    // failures must abort; treating every insert error as success hides loss.
+    const error = e as { code?: string; cause?: { code?: string } }
+    if (error?.code !== "ER_DUP_ENTRY" && error?.cause?.code !== "ER_DUP_ENTRY") throw e
   }
   return loadTransferBills(withdrawalId)
 }
@@ -303,7 +314,12 @@ async function updateTransferBill(
   patch: { state?: string; wxTransferId?: string | null; failReason?: string | null },
 ): Promise<void> {
   if (!db) return
-  await db.update(withdrawalTransfers).set(patch).where(eq(withdrawalTransfers.id, id))
+  // A callback may have reached a terminal result while the outbound request
+  // was in flight. Late responses must not regress that persisted conclusion.
+  await db.update(withdrawalTransfers).set(patch).where(and(
+    eq(withdrawalTransfers.id, id),
+    or(isNull(withdrawalTransfers.state), notInArray(withdrawalTransfers.state, ["SUCCESS", "FAIL", "CANCELLED"])),
+  ))
 }
 
 /**
@@ -313,7 +329,7 @@ async function updateTransferBill(
  *   · 2xx → 落 state，交给聚合判定；
  *   · ALREADY_EXISTS → 单号已存在，**换号就是重复打款**，只能查单；
  *   · 结果未知（超时/5xx）→ UNKNOWN，绝不回滚；
- *   · 明确 4xx → 只记 fail_reason，state 留空，等原单号重试。
+ *   · 明确 4xx → 只记 fail_reason，保持 UNKNOWN 待核对，不自动重发。
  */
 async function sendOneTransfer(params: {
   bill: BillRow
@@ -322,6 +338,14 @@ async function sendOneTransfer(params: {
   auth: Awaited<ReturnType<typeof activeTransferAuthorization>>
 }): Promise<{ error?: string; packageInfo?: string | null }> {
   const { bill, row, config, auth } = params
+  if (!db) throw new Error("DB not configured")
+  // Persist uncertainty BEFORE network I/O. Only the winner may create a bill.
+  // A crash after this point is query-only, never an automatic second send.
+  const claimed = await db.update(withdrawalTransfers).set({ state: "UNKNOWN", updatedAt: new Date() }).where(and(
+    eq(withdrawalTransfers.id, bill.id),
+    or(isNull(withdrawalTransfers.state), eq(withdrawalTransfers.state, "")),
+  ))
+  if (affectedRows(claimed) === 0) return {}
   try {
     const result = auth
       ? await createAuthorizedTransfer({
@@ -335,7 +359,7 @@ async function sendOneTransfer(params: {
       : await createTransferBill({
           appId: config.appId,
           outBillNo: bill.outBillNo,
-          openid: row.openid as string,
+          openid: (row.payoutAccountSnapshot || row.openid) as string,
           amount: bill.amount,
           remark: TRANSFER_REMARK,
           notifyUrl: config.notifyUrl,
@@ -541,8 +565,12 @@ async function settleWithdrawal(
  */
 export async function executePendingWithdrawal(row: PendingWithdrawalRow): Promise<PayoutOutcome> {
   if (!db) return { result: "failed", error: "DB not configured" }
-  if (!row.openid) {
-    console.warn("[payout] 缺少 openid，跳过:", row.id)
+  if (row.payoutProvider === "alipay") {
+    return { result: "failed", error: "alipay_payout_adapter_not_configured" }
+  }
+  const recipient = row.payoutAccountSnapshot || row.openid
+  if (!recipient) {
+    console.warn("[payout] 缺少微信收款人快照，跳过:", row.id)
     return { result: "no_openid" }
   }
   const config = transferConfig()
@@ -556,26 +584,41 @@ export async function executePendingWithdrawal(row: PendingWithdrawalRow): Promi
     return { result: "failed", error: plan.error }
   }
 
-  const baseBillNo = row.outBillNo || newTransferOutBillNo()
-  if (!row.outBillNo) {
-    await db
-      .update(withdrawalRequests)
-      .set({ outBillNo: baseBillNo })
-      .where(and(eq(withdrawalRequests.id, row.id), eq(withdrawalRequests.status, "pending")))
-  }
+  // Serialize initialization and revalidate the persisted parent before sending.
+  // A stale caller must not replace an already chosen merchant reference.
+  const baseBillNo = await db.transaction(async (tx) => {
+    const [current] = await tx.select().from(withdrawalRequests)
+      .where(eq(withdrawalRequests.id, row.id)).for("update")
+    if (!current || current.status !== "pending" || current.amount !== row.amount ||
+      current.partnerId !== row.partnerId || current.payoutProvider !== (row.payoutProvider ?? "wechat") ||
+      (current.payoutBatchId ?? null) !== (row.payoutBatchId ?? null) ||
+      (current.payoutAccountSnapshot || current.wechatOpenid) !== recipient) return null
+    if (current.outBillNo) return current.outBillNo
+    const chosen = newTransferOutBillNo()
+    await tx.update(withdrawalRequests).set({ outBillNo: chosen })
+      .where(and(eq(withdrawalRequests.id, row.id), isNull(withdrawalRequests.outBillNo)))
+    return chosen
+  })
+  if (!baseBillNo) return { result: "uncertain", error: "withdrawal_execution_conflict" }
 
   let bills = await loadTransferBills(row.id)
   if (bills.length === 0) {
     bills = await createTransferBills(row.id, baseBillNo, plan.amounts)
   }
 
-  const auth = await activeTransferAuthorization(row.partnerId)
+  if (!validPersistedTransferPlan(row.amount, bills)) {
+    return { result: "uncertain", error: "persisted_transfer_plan_invalid" }
+  }
+  const auth = await activeTransferAuthorization(row.partnerId, recipient)
 
   // 逐笔发起：任何一笔失败都不阻断后面的笔 —— 用户要的是钱，不是"全有或全无"
   let packageInfo: string | null = null
   let lastError: string | null = null
   for (const bill of bills) {
     if (isSuccess(bill.state) || isTerminalFailure(bill.state)) continue
+    // Accepted/unknown transfers are query-only, including unrecognized states.
+    // Do not create again using a potentially changed authorization.
+    if (hasInFlightBill([bill])) continue
     const sent = await sendOneTransfer({ bill, row, config, auth })
     if (sent.error) lastError = sent.error
     if (sent.packageInfo) packageInfo = sent.packageInfo

@@ -81,12 +81,38 @@ function fmtTime(v: string | null): string {
  * 只认 `附件N：<地址>` 这一种形状，不做通用 URL 识别 —— 反馈正文来自用户输入，
  * 把任意"看起来像链接"的文本渲染成可点元素是在给钓鱼铺路。
  */
+function IdentityReview({ identityRef }: { identityRef: string }) {
+  const { message, modal } = App.useApp()
+  const [deleted, setDeleted] = useState(false)
+  const endpoint = `/api/admin/partner-apply-identity/${identityRef}`
+  return <Space>
+    <Button size="small" disabled={deleted} onClick={async () => {
+      try {
+        const res = await fetch(endpoint, { cache: "no-store" })
+        const data = await res.json()
+        if (!res.ok) { message.error(data.error); return }
+        modal.info({ title: "仅用于申请审核，请勿复制传播", content: <div><p>姓名：{data.realName}</p><p>身份证：{data.idNumber}</p><p>到期时间：{data.expiresAt}</p></div> })
+      } catch { message.error("读取失败，请检查网络后重试") }
+    }}>查看身份资料（授权审核员）</Button>
+    <Button size="small" danger disabled={deleted} onClick={() => modal.confirm({
+      title: "永久删除身份资料？", content: "删除后不能恢复。审核完毕或收到用户删除请求时请及时删除。",
+      onOk: async () => {
+        const res = await fetch(endpoint, { method: "DELETE" })
+        if (!res.ok) { message.error("删除失败或无权限"); throw new Error("identity_delete_failed") }
+        setDeleted(true); message.success("身份资料已删除")
+      },
+    })}>{deleted ? "已删除" : "删除身份资料"}</Button>
+  </Space>
+}
+
 function FeedbackBody({ text }: { text: string }) {
   const lines = text.split("\n")
   return (
     <Paragraph style={{ marginBottom: 0, whiteSpace: "pre-wrap" }}>
       {lines.map((line, index) => {
         const prefix = index > 0 ? "\n" : ""
+        const identity = /^身份资料：([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/.exec(line)
+        if (identity) return <span key={index}>{prefix}<IdentityReview identityRef={identity[1]} /></span>
         const m = /^(附件\d+：)(\S+)$/.exec(line)
         if (!m) {
           return (

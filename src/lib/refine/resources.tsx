@@ -139,6 +139,17 @@ export const resources: IResourceItem[] = [
     meta: { label: "订阅管理", icon: <CrownOutlined />, parent: "money" },
   },
 
+  {
+    name: "finance-tools",
+    list: "/admin/finance-tools",
+    meta: { label: "财务导出与对账", icon: <FundOutlined />, parent: "money" },
+  },
+  {
+    name: "finance-settlements",
+    list: "/admin/finance-settlements",
+    meta: { label: "佣金结算档案", icon: <FileTextOutlined />, parent: "money" },
+  },
+
   /* ── 分组：AI 与数据 ─────────────────────────────────────────────────── */
   {
     name: "insight",

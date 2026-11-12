@@ -63,8 +63,8 @@ export default async function PartnerWithdrawPage() {
         {/* 2026-11-10 起支付宝收款与分账整体停用（短期只走微信支付 + 微信分销），
             佣金只会来自微信支付订单，且全部需要本人发起提现 —— 不再有
             「支付宝订单当场到账」那条路径（见 lib/alipay-channel）。 */}
-        <p className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs leading-relaxed text-muted-foreground">
-          佣金不会自动到账：需要你在这里发起提现，审核后打到你绑定的微信零钱。
+        <p className="rounded-lg border border-brand/30 bg-brand/10 px-3 py-2 text-xs leading-relaxed text-foreground">
+          <strong>0服务费</strong>：平台不收取提现服务费。佣金不会自动到账，需要你在这里发起提现，审核后打到你绑定的微信零钱；推广奖励属于劳务报酬所得，请依法自行办理纳税申报并足额缴纳税款。
         </p>
         <WithdrawClient />
       </div>

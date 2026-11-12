@@ -17,7 +17,8 @@ import {
 import { splitTransferPlan } from "@/lib/payout/split"
 import { isWeChatPayConfigured, newTransferOutBillNo } from "@/lib/wechat-pay"
 import { parseWithdrawAmount, selectCommissionRows } from "@/lib/withdraw-amount"
-import { WITHDRAW_CUTOFF_LABEL, estimateWithdrawEta, withdrawEtaSentence } from "@/lib/withdraw-settlement"
+import { WITHDRAW_CUTOFF_LABEL, estimateWithdrawEta, withdrawEtaSentence, withdrawBatchDate } from "@/lib/withdraw-settlement"
+import { loadChannelConfig } from "@/lib/channel-config"
 
 /**
  * 提现申请（落单 + 额度内当场发起转账 = 即日结）。
@@ -56,7 +57,12 @@ export async function POST(request: Request) {
   // （「把推广资格与任何付费商品重新绑定」→ 改代码前先找律师），复核尚未进行；
   // 决策方已书面确认承担风险。见 docs/membership-alignment-risk-2026-10.md。
   const [promoter] = await db
-    .select({ isPartner: users.isPartner, wechatOpenid: users.wechatOpenid })
+    .select({
+      isPartner: users.isPartner,
+      wechatOpenid: users.wechatOpenid,
+      alipayAccount: users.alipayAccount,
+      alipayRealName: users.alipayRealName,
+    })
     .from(users)
     .where(eq(users.id, session.userId))
     .limit(1)
@@ -68,8 +74,18 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "请先开通合伙人版" }, { status: 403 })
   }
 
-  if (!promoter.wechatOpenid) {
-    return NextResponse.json({ error: "请先绑定微信账号以接收转账" }, { status: 400 })
+  const channelConfig = loadChannelConfig()
+  let body: { amount?: unknown; payoutProvider?: unknown } = {}
+  try { body = await request.json() } catch { /* empty body is invalid below */ }
+  const payoutProvider = body.payoutProvider === "alipay" ? "alipay" : "wechat"
+  if (payoutProvider === "wechat") {
+    if (!channelConfig.payoutWechatEnabled) return NextResponse.json({ error: "微信提现暂未开放" }, { status: 403 })
+    if (!promoter.wechatOpenid) return NextResponse.json({ error: "请先绑定微信账号以接收转账" }, { status: 400 })
+  } else {
+    if (!channelConfig.payoutAlipayEnabled) return NextResponse.json({ error: "支付宝提现暂未开放" }, { status: 403 })
+    if (!promoter.alipayAccount || !promoter.alipayRealName) {
+      return NextResponse.json({ error: "请先绑定支付宝账号和实名信息" }, { status: 400 })
+    }
   }
 
   /**
@@ -90,8 +106,6 @@ export async function POST(request: Request) {
   }
 
   const limits = withdrawLimits()
-  let body: { amount?: unknown } = {}
-  try { body = await request.json() } catch { /* empty body is invalid below */ }
   const requestedFen = parseWithdrawAmount(body.amount)
   if (requestedFen === null || requestedFen < WITHDRAW_MIN_FEN) {
     return NextResponse.json({ error: `提现金额须为不低于 ${fmtFen(WITHDRAW_MIN_FEN)} 的数字，最多两位小数`, code: "invalid_amount" }, { status: 400 })
@@ -156,7 +170,7 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         error: progress.hasBalance
-          ? `可提现余额不足 ${fmtFen(WITHDRAW_MIN_FEN)}（微信单笔转账下限）`
+          ? `可提现余额不足 ${fmtFen(WITHDRAW_MIN_FEN)}（平台最低提现金额）`
           : "暂无可提现佣金",
         code: "insufficient",
       },
@@ -331,10 +345,16 @@ export async function POST(request: Request) {
           )
       }
 
-      const auto = payable <= limits.autoApproveFen
+      // T+1 业务明确要求先人工审核；仅显式即时模式才允许自动审核。
+      const auto = channelConfig.payoutSettlementMode !== "t_plus_1" && payable <= limits.autoApproveFen
       await tx.insert(withdrawalRequests).values({
         id: requestId,
         partnerId: session.userId,
+        payoutProvider,
+        payoutAccountSnapshot: payoutProvider === "wechat" ? promoter.wechatOpenid : promoter.alipayAccount,
+        payoutRealNameSnapshot: payoutProvider === "alipay" ? promoter.alipayRealName : null,
+        payoutBatchDate: withdrawBatchDate(new Date(), channelConfig.payoutCutoffHour),
+        scheduledAt: new Date(),
         wechatOpenid: promoter.wechatOpenid,
         partnerTradeNo: outBatchNo,
         outBillNo,
@@ -460,7 +480,9 @@ export async function POST(request: Request) {
     ? `提现已提交，${etaSentence}`
     : `提现已提交，审核通过后${etaSentence}`
 
-  if (autoApproved && payoutMode() === "wechat" && isWeChatPayConfigured() && transferConfig()) {
+  // T+1 模式下申请只落单并等待晚间审核/次日批次，绝不能在这里即时出款。
+  const settlementMode = channelConfig.payoutSettlementMode
+  if (settlementMode !== "t_plus_1" && autoApproved && payoutMode() === "wechat" && isWeChatPayConfigured() && transferConfig()) {
     try {
       payout = await executePendingWithdrawal({
         id: requestId,

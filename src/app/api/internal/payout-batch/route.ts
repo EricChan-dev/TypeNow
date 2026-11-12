@@ -1,19 +1,21 @@
 import { NextResponse } from "next/server"
-import { and, asc, eq, inArray, isNotNull } from "drizzle-orm"
+import { and, asc, eq, inArray, isNull, or } from "drizzle-orm"
+import { affectedRows } from "@/lib/db/affected-rows"
 import { db } from "@/lib/db"
-import { withdrawalRequests, withdrawalTransfers } from "@/lib/db/schema"
+import { withdrawalTransfers } from "@/lib/db/schema"
 import { secretMatches } from "@/lib/cron-secret"
 import { payoutMode } from "@/lib/payout/config"
+import { loadChannelConfig } from "@/lib/channel-config"
+import { toShanghaiDateStr } from "@/lib/practice-stats"
 import {
-  executePendingWithdrawal,
   settleWithdrawalById,
   transferConfig,
 } from "@/lib/payout/execute"
+import { claimDueBatch, runPayoutBatch, refreshProcessingPayoutBatches, resumeUnstartedBatchMembers } from "@/lib/payout/batch"
 import {
   cancelTransferBill,
   isWeChatPayConfigured,
   queryTransferBill,
-  WechatPayError,
 } from "@/lib/wechat-pay"
 import { BILL_CONFIRM_STALE_MS } from "@/lib/withdraw-safety"
 import {
@@ -24,7 +26,6 @@ import {
 } from "@/lib/payout/split-state"
 import { fmtFen } from "@/lib/partner-rules"
 
-const BATCH_SIZE = 20
 const RECONCILE_SIZE = 50
 
 /**
@@ -55,34 +56,45 @@ export async function POST(request: Request) {
   }
   if (!db) return NextResponse.json({ ok: false, code: "db_unavailable" }, { status: 503 })
   const mode = payoutMode()
-  if (mode !== "wechat") return NextResponse.json({ ok: true, skipped: "mode", mode, processed: 0 })
-  if (!isWeChatPayConfigured()) return NextResponse.json({ ok: false, code: "wechat_not_configured" }, { status: 503 })
-  if (!transferConfig()) return NextResponse.json({ ok: false, code: "transfer_config_incomplete" }, { status: 503 })
-
-  // ── 阶段 A：已审核但还没发出去（或上次明确失败）的提现单，重试发起 ─────────
-  const pending = await db.select({
-    id: withdrawalRequests.id, partnerId: withdrawalRequests.partnerId, amount: withdrawalRequests.amount,
-    openid: withdrawalRequests.wechatOpenid, outBillNo: withdrawalRequests.outBillNo,
-    claimedCommissionIds: withdrawalRequests.claimedCommissionIds,
-  }).from(withdrawalRequests).where(
-    and(eq(withdrawalRequests.status, "pending"), isNotNull(withdrawalRequests.handledBy)),
-  ).limit(BATCH_SIZE)
-
+  const channelConfig = loadChannelConfig()
+  const todayShanghai = toShanghaiDateStr()
+  let pendingCount = 0
   let paid = 0, awaiting = 0, failed = 0, uncertain = 0, partial = 0
-  for (const row of pending) {
-    const outcome = await executePendingWithdrawal(row)
-    if (outcome.result === "paid") paid++
-    else if (outcome.result === "awaiting") awaiting++
-    else if (outcome.result === "failed") failed++
-    else if (outcome.result === "uncertain") uncertain++
-    else if (outcome.result === "partial") partial++
+
+  // New submissions are independently gated from reconciliation. A disabled
+  // channel must still reconcile transfers already accepted by the provider.
+  const canSubmitWechat = channelConfig.payoutWechatEnabled && mode === "wechat" &&
+    isWeChatPayConfigured() && Boolean(transferConfig())
+  if (canSubmitWechat) {
+    const recovered = await resumeUnstartedBatchMembers()
+    pendingCount += recovered.length
+    for (const outcome of recovered) {
+      if (outcome.result === "paid") paid++
+      else if (outcome.result === "awaiting") awaiting++
+      else if (outcome.result === "failed") failed++
+      else if (outcome.result === "partial") partial++
+      else uncertain++
+    }
+    // One immutable batch per channel/day. Late approvals from older dates
+    // join today's open batch; if already claimed, they wait for tomorrow.
+    const claimed = await claimDueBatch(todayShanghai, "wechat")
+    if (claimed) {
+      pendingCount += claimed.totalCount
+      const outcomes = await runPayoutBatch(claimed)
+      for (const outcome of outcomes) {
+        if (outcome.result === "paid") paid++
+        else if (outcome.result === "awaiting") awaiting++
+        else if (outcome.result === "failed") failed++
+        else if (outcome.result === "uncertain") uncertain++
+        else if (outcome.result === "partial") partial++
+      }
+    }
   }
 
   // ── 阶段 B：逐笔查在飞的转账单 ────────────────────────────────────────────
   //
-  // 只查"已被微信受理、还没到终态"的笔（ACCEPTED/PROCESSING/TRANSFERING/UNKNOWN/
-  // WAIT_USER_CONFIRM）。state 为空的笔表示"从没被受理"（明确 4xx），查它只会拿到
-  // 404，交给阶段 A 用原单号重试即可。
+  // 空状态也可能是请求已受理但保存回执前进程退出，必须按原单号查询。
+  // 查询不存在不等于确定未出款；本路径不重发、不据此退回余额。
   const inFlightStates = ["ACCEPTED", "PROCESSING", "TRANSFERING", "UNKNOWN", "WAIT_USER_CONFIRM"]
   const openBills = await db.select({
     id: withdrawalTransfers.id,
@@ -91,47 +103,59 @@ export async function POST(request: Request) {
     state: withdrawalTransfers.state,
     createdAt: withdrawalTransfers.createdAt,
   }).from(withdrawalTransfers).where(
-    inArray(withdrawalTransfers.state, inFlightStates),
+    or(inArray(withdrawalTransfers.state, inFlightStates), eq(withdrawalTransfers.state, ""), isNull(withdrawalTransfers.state)),
   ).orderBy(asc(withdrawalTransfers.updatedAt)).limit(RECONCILE_SIZE)
 
   const touchedWithdrawals = new Set<string>()
+  const unresolvedWithdrawals = new Set<string>()
 
   for (const bill of openBills) {
     touchedWithdrawals.add(bill.withdrawalId)
     try {
       const found = await queryTransferBill(bill.outBillNo)
-      await db.update(withdrawalTransfers).set({
+      const updated = await db.update(withdrawalTransfers).set({
         state: found.state,
         wxTransferId: found.transferBillNo || null,
         failReason: isTerminalFailure(found.state) ? found.failReason : null,
-      }).where(eq(withdrawalTransfers.id, bill.id))
+      }).where(and(
+        eq(withdrawalTransfers.id, bill.id),
+        bill.state === null ? isNull(withdrawalTransfers.state) : eq(withdrawalTransfers.state, bill.state),
+      ))
+      if (affectedRows(updated) === 0) {
+        // A callback or another worker won; do not overwrite or cancel its result.
+        unresolvedWithdrawals.add(bill.withdrawalId)
+        continue
+      }
 
       // 用户确认模式下超过时限还没确认的单子主动撤销，把资金退回运营账户 ——
       // 但**只撤这一笔**，同批其他笔不受影响。
       if (found.state === "WAIT_USER_CONFIRM" && Date.now() - bill.createdAt.getTime() > BILL_CONFIRM_STALE_MS) {
         await cancelTransferBill(bill.outBillNo)
-          .then((r) => db!.update(withdrawalTransfers).set({ state: r.state }).where(eq(withdrawalTransfers.id, bill.id)))
+          .then((r) => db!.update(withdrawalTransfers).set({ state: r.state }).where(and(
+            eq(withdrawalTransfers.id, bill.id),
+            eq(withdrawalTransfers.state, "WAIT_USER_CONFIRM"),
+          )))
           .catch((e) => console.warn("[payout-batch] 撤销待确认子单失败:", bill.outBillNo, e))
       }
     } catch (e) {
-      // 查单 API 只保证最近 30 天；窗口内的 404 说明这一笔根本没建（可以按失败处理），
-      // 超出窗口的 404 不能证明没发起过 —— 留给人工核对，绝不自动回滚。
-      const withinWindow = Date.now() - bill.createdAt.getTime() <= 30 * 24 * 3600_000
-      if (e instanceof WechatPayError && e.status === 404 && withinWindow) {
-        await db.update(withdrawalTransfers).set({
-          state: "FAIL",
-          failReason: "微信查不到该转账单",
-        }).where(eq(withdrawalTransfers.id, bill.id))
-      } else {
-        console.error("[payout-batch] 查子单失败，保留原状态:", bill.outBillNo, e)
-        uncertain++
-        touchedWithdrawals.delete(bill.withdrawalId)
-      }
+      // 404 may race an in-flight create or reflect the provider's query window.
+      // It is not a terminal transfer result and must never trigger a refund.
+      console.warn("[payout-batch] 查单未确认，保留原状态", { billId: bill.id })
+      uncertain++
+      touchedWithdrawals.delete(bill.withdrawalId)
+      unresolvedWithdrawals.add(bill.withdrawalId)
+    } finally {
+      // Rotate attempted bills even on 404/network errors so the oldest 50
+      // cannot permanently starve later bills. Never change financial state.
+      await db.update(withdrawalTransfers).set({ updatedAt: new Date() })
+        .where(eq(withdrawalTransfers.id, bill.id))
     }
   }
 
   // ── 阶段 C：把受影响提现单的聚合结论写回父单（判定只有一份实现）────────────
   for (const withdrawalId of touchedWithdrawals) {
+    // A later successful sibling query must not erase an earlier uncertainty.
+    if (unresolvedWithdrawals.has(withdrawalId)) continue
     const bills: TransferBillRow[] = await db.select({
       seq: withdrawalTransfers.seq,
       outBillNo: withdrawalTransfers.outBillNo,
@@ -162,9 +186,12 @@ export async function POST(request: Request) {
     }
   }
 
+  // New-outbound switches must not freeze financial reconciliation.
+  await refreshProcessingPayoutBatches()
+
   return NextResponse.json({
     ok: true, mode,
-    scanned: pending.length,
+    scanned: pendingCount,
     reconciled: openBills.length,
     paid, awaiting, failed, uncertain, partial,
   })

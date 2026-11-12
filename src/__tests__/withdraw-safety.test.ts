@@ -93,13 +93,18 @@ describe("出款接线（只写判定不接线等于没做）", () => {
   const decision = stripComments(read("src/app/api/admin/withdrawals/[id]/decision/route.ts"))
 
   it("批量任务只处理已审核（handled_by 非空）的 pending 单", () => {
-    expect(batch).toContain('eq(withdrawalRequests.status, "pending")')
-    expect(batch).toContain("isNotNull(withdrawalRequests.handledBy)")
+    const claim = stripComments(read("src/lib/payout/batch.ts"))
+    expect(claim).toContain('eq(withdrawalRequests.status, "pending")')
+    expect(claim).toContain("isNotNull(withdrawalRequests.handledBy)")
+    expect(claim).toContain("lte(withdrawalRequests.payoutBatchDate, batchDate)")
+    expect(claim).toContain("isNull(withdrawalRequests.payoutBatchId)")
   })
 
   it("审核通过与批量出款走同一个发起函数", () => {
     expect(execute).toContain("export async function executePendingWithdrawal(")
-    expect(batch).toContain("executePendingWithdrawal(row)")
+    expect(batch).toContain("runPayoutBatch(claimed)")
+    expect(batch).toContain('claimDueBatch(todayShanghai, "wechat")')
+    expect(stripComments(read("src/lib/payout/batch.ts"))).toContain("executePendingWithdrawal(row)")
     expect(decision).toContain("executePendingWithdrawal(full)")
   })
 
@@ -139,9 +144,10 @@ describe("出款接线（只写判定不接线等于没做）", () => {
     expect(execute).toContain("agg.failedSeqs.length === bills.length")
   })
 
-  it("默认模式（review）不调微信接口", () => {
-    expect(batch).toContain('if (mode !== "wechat")')
-    expect(batch).toContain("skipped")
+  it("review模式禁止新出款但保留已有转账查单", () => {
+    expect(batch).toContain('channelConfig.payoutWechatEnabled && mode === "wechat"')
+    expect(batch).toContain("if (canSubmitWechat)")
+    expect(batch).toContain("queryTransferBill(bill.outBillNo)")
     // 审核路由同理：review 模式下只签字，不发起转账
     expect(decision).toContain('payoutMode() !== "wechat"')
   })

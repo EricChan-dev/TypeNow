@@ -3,8 +3,10 @@ import { db } from "@/lib/db"
 import { userFeedback, users } from "@/lib/db/schema"
 import { eq } from "drizzle-orm"
 import { getSession } from "@/lib/auth/session"
+import { isAdminUser } from "@/lib/admin-identity"
 import { checkRateLimit } from "@/lib/rate-limit"
 import { sniffImageType } from "@/lib/image-sniff"
+import { validIdentityNumber, maskIdentityNumber, redactIdentityNumbers, identityStorageConfigured, saveApplicationIdentity, deleteApplicationIdentity } from "@/lib/partner-apply-identity"
 import {
   PARTNER_APPLY_IMAGE_MAX_BYTES,
   PARTNER_APPLY_IMAGE_MAX_COUNT,
@@ -62,12 +64,12 @@ export async function POST(request: Request) {
    * 接口把「先去绑定邀请码」这条明确路径告诉前端，由弹窗承接。
    */
   const [applicant] = await db
-    .select({ referredBy: users.referredBy })
+    .select({ referredBy: users.referredBy, role: users.role, phone: users.phone })
     .from(users)
     .where(eq(users.id, session.userId))
     .limit(1)
 
-  if (!applicant?.referredBy) {
+  if (!applicant?.referredBy && !isAdminUser(applicant)) {
     return NextResponse.json(
       {
         error: "开通合伙人需要先绑定邀请码。没有邀请码请联系客服获取。",
@@ -125,13 +127,25 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "请求格式不正确（需要表单提交）" }, { status: 400 })
   }
 
+  const realName = String(form.get("realName") ?? "").trim()
+  const idNumber = String(form.get("idNumber") ?? "").trim().toUpperCase()
+  if (!/^(?=.*\p{L})[\p{L} ·•]{2,50}$/u.test(realName) || !validIdentityNumber(idNumber)) {
+    return NextResponse.json({ error: "请填写真实姓名及有效的18位身份证号" }, { status: 400 })
+  }
+  if (form.get("identityConsent") !== "true") {
+    return NextResponse.json({ error: "请单独确认身份信息处理授权" }, { status: 400 })
+  }
+  if (!identityStorageConfigured()) {
+    return NextResponse.json({ error: "申请资料安全存储暂未配置，请稍后重试" }, { status: 503 })
+  }
+
   // ── 文字说明 ──────────────────────────────────────────────────────────────
   const noteRaw = form.get("note")
   const note = typeof noteRaw === "string" ? noteRaw.trim() : ""
   if (note.length < PARTNER_APPLY_NOTE_MIN) {
     return NextResponse.json(
       {
-        error: `请先用不少于 ${PARTNER_APPLY_NOTE_MIN} 个字说明你的推广意愿与推广能力（例如打算在哪里推广、大概能触达多少人）`,
+        error: `请用不少于 ${PARTNER_APPLY_NOTE_MIN} 个字填写申请理由：聊聊对喵学社的理解、解决了什么问题，以及为什么想推广`,
         code: "note_too_short",
       },
       { status: 400 },
@@ -195,23 +209,34 @@ export async function POST(request: Request) {
   const attachmentLines = savedNames.map(
     (name, i) => `附件${i + 1}：${partnerApplyFileUrl(name)}`,
   )
+  let identityRef: string
+  try { identityRef = await saveApplicationIdentity(session.userId, realName, idNumber) } catch {
+    return NextResponse.json({ error: "资料安全保存失败，请稍后重试" }, { status: 503 })
+  }
   const content = [
     "【合伙人免费开通申请】用户申请免费获得推广权益（不购买会员）。",
     "",
-    "【推广意愿与推广能力】",
-    note,
+    `身份证（脱敏）：${maskIdentityNumber(idNumber)}`,
+    `身份资料：${identityRef}`,
+    "【申请理由】",
+    redactIdentityNumbers(note),
     ...(attachmentLines.length
       ? ["", `【附件 ${attachmentLines.length} 张】`, ...attachmentLines]
       : []),
   ].join("\n")
 
-  await db.insert(userFeedback).values({
-    userId: session.userId,
-    category: "other",
-    content,
-    source: "partner-apply",
-    via: "user",
-  })
+  try {
+    await db.insert(userFeedback).values({
+      userId: session.userId,
+      category: "other",
+      content,
+      source: "partner-apply",
+      via: "user",
+    })
+  } catch {
+    await deleteApplicationIdentity(identityRef).catch(() => console.error("[partner/apply] orphan identity cleanup required", identityRef))
+    return NextResponse.json({ error: "申请保存失败，请稍后重试" }, { status: 500 })
+  }
 
   return NextResponse.json({ ok: true, attachments: savedNames.length })
 }

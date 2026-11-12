@@ -169,7 +169,7 @@ describe("后台提现流水页", () => {
 
 describe("协议正文与 ¥699 门禁一致", () => {
   // 头部注释里保留历史价格（¥399/¥699）是必要的上下文，只看正文
-  const agreement = stripComments(read("src/app/(public)/partner-agreement/page.tsx"))
+  const agreement = read("src/lib/partner-agreement-snapshot.ts")
 
   it("不再声称『免费加入 / 无需支付任何费用』", () => {
     expect(agreement).not.toContain("无需支付任何费用")
@@ -177,11 +177,10 @@ describe("协议正文与 ¥699 门禁一致", () => {
     expect(agreement).not.toContain("加入本合作**不收取任何费用**")
   })
 
-  it("写明推广资格随合伙人版开通，且价格从 lib/pricing 取（不手写金额）", () => {
+  it("固定签约版本保留完整产品与价格说明，不随配置静默变化", () => {
     expect(agreement).toContain("合伙人版")
-    expect(agreement).toContain("formatYuan(partnerPlan?.firstAmount")
-    // 手写 ¥699 会与价格改动漂移
-    expect(agreement).not.toContain("¥699")
+    expect(agreement).toContain("现价")
+    expect(agreement).toContain("PARTNER_AGREEMENT_HTML")
   })
 
   it("终止合作不再承诺『不涉及费用退还』的免费口径", () => {
@@ -218,7 +217,7 @@ describe("退款回扣：从欠款到提现抵扣", () => {
     expect(afterOffset.payableFen).toBe(1000)
     expect(afterOffset.canWithdraw).toBe(true)
 
-    // 2026-10-22 零门槛：业务下限为 0，余额 ≥ 微信单笔最低（WITHDRAW_MIN_FEN=¥0.10）即可提
+    // 平台最低提现金额为 ¥10（1000 分），低于此金额不能提
     const belowChannelMin = withdrawProgress(5, 0)
     expect(belowChannelMin.payableFen).toBe(5)
     expect(belowChannelMin.canWithdraw).toBe(false)
@@ -226,7 +225,10 @@ describe("退款回扣：从欠款到提现抵扣", () => {
 
     const aboveChannelMin = withdrawProgress(100, 0)
     expect(aboveChannelMin.payableFen).toBe(100)
-    expect(aboveChannelMin.canWithdraw).toBe(true)
+    expect(aboveChannelMin.canWithdraw).toBe(false)
+
+    const abovePlatformMin = withdrawProgress(1000, 0)
+    expect(abovePlatformMin.canWithdraw).toBe(true)
   })
 
   it("退款命中已提现/已兑换的佣金 → 记欠款（幂等）；未提现的直接回扣", () => {

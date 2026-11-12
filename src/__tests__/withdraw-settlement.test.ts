@@ -33,36 +33,36 @@ describe("shanghaiHour", () => {
 })
 
 describe("estimateWithdrawEta", () => {
-  it("截止前提交：今日到账", () => {
-    const eta = estimateWithdrawEta(cst("2026-11-09T08:59:00"))
+  it("截止前提交：进入次日批次", () => {
+    const eta = estimateWithdrawEta(cst("2026-11-09T22:59:00"))
     expect(eta.beforeCutoff).toBe(true)
-    expect(eta.label).toBe("今日到账")
-    expect(eta.etaDate).toBe("2026-11-09")
+    expect(eta.label).toBe("明日到账")
+    expect(eta.etaDate).toBe("2026-11-10")
     expect(eta.detail).toContain(WITHDRAW_CUTOFF_LABEL)
-    expect(eta.detail).toContain("今日到账")
+    expect(eta.detail).toContain("明日")
   })
 
   it("16:59:59 仍算截止前", () => {
     expect(estimateWithdrawEta(cst("2026-11-09T16:59:59")).beforeCutoff).toBe(true)
   })
 
-  it("17:00 整算已过，转为明日到账", () => {
-    const eta = estimateWithdrawEta(cst("2026-11-09T17:00:00"))
+  it("23:00 整算已过，转为后日审核出款", () => {
+    const eta = estimateWithdrawEta(cst("2026-11-09T23:00:00"))
     expect(eta.beforeCutoff).toBe(false)
-    expect(eta.label).toBe("明日到账")
-    expect(eta.etaDate).toBe("2026-11-10")
-    expect(eta.detail).toContain("明日（11-10）")
+    expect(eta.label).toBe("后日到账")
+    expect(eta.etaDate).toBe("2026-11-11")
+    expect(eta.detail).toContain("后日（11-11）")
   })
 
-  it("深夜提交也是明日到账，不会跨成后天", () => {
+  it("截止后提交进入后日批次", () => {
     const eta = estimateWithdrawEta(cst("2026-11-09T23:59:59"))
-    expect(eta.etaDate).toBe("2026-11-10")
+    expect(eta.etaDate).toBe("2026-11-11")
   })
 
-  it("上海凌晨（UTC 还是前一天）算截止前、当日到账", () => {
+  it("上海凌晨（UTC 还是前一天）进入次日批次", () => {
     const eta = estimateWithdrawEta(new Date("2026-11-09T16:30:00Z")) // 上海 11-10 00:30
     expect(eta.beforeCutoff).toBe(true)
-    expect(eta.etaDate).toBe("2026-11-10")
+    expect(eta.etaDate).toBe("2026-11-11")
   })
 
   it("跨月：月末截止后顺延到下月 1 号", () => {
@@ -75,21 +75,21 @@ describe("estimateWithdrawEta", () => {
 })
 
 describe("withdrawEtaSentence", () => {
-  it("截止前：说今日发起", () => {
+  it("截止前：说次日批次", () => {
     const s = withdrawEtaSentence(cst("2026-11-09T10:00:00"))
-    expect(s).toContain("今日")
-    expect(s).toContain("以微信收款确认为准")
-    expect(s).not.toContain("明日")
-  })
-
-  it("截止后：说明日并带上具体日期", () => {
-    const s = withdrawEtaSentence(cst("2026-11-09T21:30:00"))
     expect(s).toContain("明日（11-10）")
     expect(s).toContain("以微信收款确认为准")
+    expect(s).not.toContain("后日")
   })
 
-  it("截止时间常量是 17 点", () => {
-    expect(WITHDRAW_CUTOFF_HOUR).toBe(17)
-    expect(WITHDRAW_CUTOFF_LABEL).toBe("17:00")
+  it("截止后：说明后日并带上具体日期", () => {
+    const s = withdrawEtaSentence(cst("2026-11-09T23:30:00"))
+    expect(s).toContain("后日（11-11）")
+    expect(s).toContain("以微信收款确认为准")
+  })
+
+  it("截止时间常量是上海 23 点", () => {
+    expect(WITHDRAW_CUTOFF_HOUR).toBe(23)
+    expect(WITHDRAW_CUTOFF_LABEL).toBe("23:00")
   })
 })

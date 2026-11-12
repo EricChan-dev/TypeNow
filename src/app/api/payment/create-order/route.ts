@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
-import { paymentOrders, users } from "@/lib/db/schema"
+import { paymentOrders, users, partnerAgreementAcceptances } from "@/lib/db/schema"
 import { and, count, eq, sql } from "drizzle-orm"
 import { getSession } from "@/lib/auth/session"
 import {
@@ -29,9 +29,11 @@ import {
 } from "@/lib/alipay"
 import { isAlipayAvailable, isAlipayMockEnabled, mockOutTradeNo } from "@/lib/alipay-mock"
 import { isAlipayChannelDisabled } from "@/lib/alipay-channel"
+import { PARTNER_AGREEMENT_VERSION, PARTNER_AGREEMENT_CONTENT_HASH } from "@/lib/partner-agreement"
 import { detectClientEnv, resolvePayMode } from "@/lib/payment-channel"
 import { getUpgradeBasis } from "@/lib/subscription"
 import { expireStaleOrders } from "@/lib/expiry-sweep"
+import { isAdminUser } from "@/lib/admin-identity"
 
 export async function POST(request: Request) {
   try {
@@ -82,6 +84,8 @@ export async function POST(request: Request) {
         isPartner: users.isPartner,
         // 邀请码门禁用（2026-11-12：开通合伙人必须先绑定邀请码）
         referredBy: users.referredBy,
+        role: users.role,
+        phone: users.phone,
       })
       .from(users)
       .where(eq(users.id, session.userId))
@@ -106,7 +110,29 @@ export async function POST(request: Request) {
      * 位置同样必须早于任何 createXxxOrder —— 一旦向微信/支付宝下了单，
      * 用户扫码就能付钱，事后再拒绝只是"付了不给开通"，比不拦更糟。
      */
-    if (plan === LIFETIME_PLAN_KEY && !payer?.referredBy) {
+    if (plan === LIFETIME_PLAN_KEY) {
+      const [agreement] = await db
+        .select({ id: partnerAgreementAcceptances.id })
+        .from(partnerAgreementAcceptances)
+        .where(
+          and(
+            eq(partnerAgreementAcceptances.userId, session.userId),
+            eq(partnerAgreementAcceptances.version, PARTNER_AGREEMENT_VERSION),
+            eq(partnerAgreementAcceptances.contentHash, PARTNER_AGREEMENT_CONTENT_HASH),
+          ),
+        )
+        .limit(1)
+      if (!agreement) {
+        return NextResponse.json(
+          { error: "请先阅读并同意《合伙人推广合作协议》", code: "PARTNER_AGREEMENT_REQUIRED" },
+          { status: 409 },
+        )
+      }
+    }
+
+    // Any paid order requires an invitation relationship. The first/admin account
+    // is the explicit exception, determined only from the authenticated DB row.
+    if (!payer?.referredBy && !isAdminUser(payer)) {
       return NextResponse.json(
         {
           error: "开通合伙人需要先绑定邀请码。没有邀请码请联系客服获取。",

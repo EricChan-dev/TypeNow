@@ -18,6 +18,11 @@ const plus = (ms: number) => new Date(NOW.getTime() + ms)
 const DAY = 86_400_000
 
 describe("trialBannerState", () => {
+  it("付费档优先于旧的未领取标记", () => {
+    for (const tier of ["monthly", "quarterly", "yearly", "partner"]) {
+      expect(trialBannerState(true, tier, plus(30 * DAY), NOW)).toBeNull()
+    }
+  })
   it("未领取 → 领取态（与档位无关）", () => {
     expect(trialBannerState(true, "free", null, NOW)).toEqual({ kind: "claim" })
     expect(trialBannerState(true, "trial", plus(2 * DAY), NOW)).toEqual({ kind: "claim" })

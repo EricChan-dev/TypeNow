@@ -20,12 +20,12 @@ import {
 /**
  * 申请提现页的客户端部分（2026-10-22 从 PartnerDashboard 整体迁移而来）。
  *
- * 2026-11 口径更新：佣金取消冷静期，**当日可提** ——
+ * 2026-11 口径更新：佣金取消冷静期，**提交后进入次日/后日批次审核** ——
  *   额度内提现由服务端自动审核并在申请时发起转账；微信「商家转账到零钱」
  *   需要收款方确认，所以文案只说「当日发起/待确认收款」，不承诺「实时到账」。
  *
- * 2026-11 出款窗口：款项进公司对公账户，对公出款**每日 17:00 截止** ——
- *   17:00 前提交当日到账，17:00 后提交次日到账。截止判断在
+ * 2026-11 出款窗口：款项进公司对公账户，对公出款**上海时间每日 23:00 截止** ——
+ *   23:00 前提交进入次日批次，23:00 后提交进入后日批次。截止判断在
  *   `@/lib/withdraw-settlement`（纯函数、按上海时区），本页只负责展示：
  *   截止时刻随时间流逝会翻转，所以不能写死「今日到账」，也不能在 SSR
  *   阶段算（服务端与用户时钟可能不同）—— 挂载后计算并每分钟刷新一次。
@@ -94,11 +94,11 @@ export default function WithdrawClient() {
   // 记录里展开看打款详情的那一条（微信转账单号 / 到账时间 / 人工核对）
   const [openWithdrawal, setOpenWithdrawal] = useState<string | null>(null)
   /**
-   * 出款窗口（17:00 截止）的判定结果。
+   * 出款窗口（上海时间 23:00 截止）的判定结果。
    *
    * null = 还没挂载：此时页面显示中性的「口径」文案，不写「今日/明日」。
    * 不能在渲染期直接 estimateWithdrawEta() —— 服务端渲染时算一次、客户端水合
-   * 时又算一次，恰好跨过 17:00 就会报水合不匹配；而且两个时钟本来就可能不同。
+   * 时又算一次，恰好跨过 23:00 就会报水合不匹配；而且两个时钟本来就可能不同。
    */
   const [eta, setEta] = useState<WithdrawEta | null>(null)
 
@@ -117,7 +117,7 @@ export default function WithdrawClient() {
   }, [])
 
   /**
-   * 出款窗口每分钟重算一次：用户把页面开着跨过 17:00，文案要自己从
+   * 出款窗口每分钟重算一次：用户把页面开着跨过 23:00，文案要自己从
    * 「今日到账」翻成「明日到账」，不能等人刷新。
    */
   useEffect(() => {
@@ -186,13 +186,13 @@ export default function WithdrawClient() {
       const d = await res.json()
       if (!res.ok) throw new Error(d.error || "提现失败")
       // 即日结：额度内自动审核并当场发起转账，但到账仍需微信收款确认。
-      // 服务端 message 是最准确的状态描述（含 17:00 截止后的次日口径）；
+      // 服务端 message 是最准确的状态描述（含 23:00 截止后的后日批次口径）；
       // 这里的兜底文案也要按当前窗口说，不能硬编码「当日」。
-      const whenFallback = eta?.beforeCutoff ? "当日" : "次日"
+      const whenFallback = eta?.beforeCutoff ? "次日" : "后日"
       if (d.awaitingReview) {
-        toast.info(d.message || `提现已提交，平台审核后${whenFallback}转账到微信零钱`)
+        toast.info(d.message || `提现已提交，平台审核后${whenFallback}批次转账到微信零钱`)
       } else {
-        toast.success(d.message || `提现已提交 ${fmt(d.amount ?? 0)}，${whenFallback}发起转账`)
+        toast.success(d.message || `提现已提交 ${fmt(d.amount ?? 0)}，${whenFallback}批次发起转账`)
       }
       // 拆单必须当场说清：不提这一句，用户到账后看到"两笔"会以为被拆了钱，
       // 未开通自动到账时还得在微信里点 N 次确认 —— 那更要提前告知。
@@ -438,7 +438,7 @@ export default function WithdrawClient() {
   const filledFen = Math.round((Number(withdrawAmount) || 0) * 100)
   const billCount =
     perBillMaxFen > 0 && filledFen > perBillMaxFen ? Math.ceil(filledFen / perBillMaxFen) : 1
-  // 输入框「全部」按钮要填的值；不足微信单笔最低（¥0.10）时为空
+  // 输入框「全部」按钮要填的值；不足最低提现金额时为空
   const allAmountText = maxThisTime >= WITHDRAW_MIN_FEN ? (maxThisTime / 100).toFixed(2) : ""
 
   return (
@@ -457,7 +457,7 @@ export default function WithdrawClient() {
               : `${COMMISSION_SETTLEMENT_LABEL} · ${COMMISSION_SETTLEMENT_NOTE}`}
         </div>
         {/*
-          出款窗口（对公账户出款每日 17:00 截止）。这一行是「我现在提交，
+          出款窗口（上海时间每日 23:00 截止）。这一行是「我现在提交，
           钱什么时候到」的唯一答案，所以放在余额正下方 —— 藏进提交按钮附近的
           小字里，用户等钱时才去翻。
           未挂载（eta === null）时给中性口径，不写「今日/明日」。
@@ -472,7 +472,7 @@ export default function WithdrawClient() {
           <span className="text-muted-foreground/80 leading-relaxed">
             {eta
               ? eta.detail
-              : `每日 ${WITHDRAW_CUTOFF_LABEL} 前提交当日到账，之后次日到账（${WITHDRAW_CONFIRM_NOTE}）`}
+              : `每日 ${WITHDRAW_CUTOFF_LABEL} 前提交进入次日批次，之后进入后日批次（${WITHDRAW_CONFIRM_NOTE}）`}
           </span>
         </div>
       </div>
@@ -541,20 +541,20 @@ export default function WithdrawClient() {
 
       {/*
         不可提状态必须解释「为什么」，只把一个灰按钮摆在那里，赚了 ¥0.05 的
-        推广员只会得出「这是骗人的」。零门槛之后只剩两种不可提：
+        推广员只会得出「这是骗人的」。达到最低提现金额前只剩两种不可提：
           · 一分钱都还没有 → 说明佣金怎么来（好友付费后当日入账、当日可提）
-          · 有余额但低于微信单笔最低（¥0.10）→ 说明是通道硬约束，不是我们设的门槛
+          · 有余额但低于平台最低提现金额 → 说明还需继续累计佣金
       */}
       {!progress.canWithdraw && progress.debtRemainingFen === 0 && (
         <div className="bg-sky-500/10 border border-sky-500/20 rounded-xl p-3 text-xs text-sky-400 leading-relaxed">
           {progress.hasBalance ? (
             <>
               可提现 <b>{fmt(data.available)}</b>，再累计 <b>{fmt(progress.shortfallFen)}</b> 就能提
-              （微信单笔转账最低 {fmt(WITHDRAW_MIN_FEN)}）。提现不设门槛，不要求攒到固定金额。
+              （最低提现金额 {fmt(WITHDRAW_MIN_FEN)}）。
             </>
           ) : (
             <>
-              暂无佣金可提。好友通过你的链接付费后佣金当日入账，当日即可提现，不设最低金额。
+              暂无佣金可提。好友通过你的链接付费后佣金当日入账，累计达到最低提现金额后即可申请。
             </>
           )}
           {data.cooling > 0 && (
@@ -609,8 +609,8 @@ export default function WithdrawClient() {
           </p>
         )}
         <p className="text-xs text-muted-foreground/70">
-          提现零门槛，不要求攒到固定金额（仅微信单笔转账最低 {fmt(WITHDRAW_MIN_FEN)}）；佣金按整笔占用、不能拆开提，余额不足一笔时请直接点「全部」。额度内自动审核，
-          {eta?.beforeCutoff ? "当日发起转账" : "次日发起转账"}，到账以微信收款确认为准（单笔上限 {fmt(data.limits?.maxFen ?? 0)}、今日剩余 {fmt(data.limits?.remainingTodayFen ?? 0)}）。
+          最低提现金额 {fmt(WITHDRAW_MIN_FEN)}；佣金按整笔占用、不能拆开提，余额不足一笔时请直接点「全部」。提交后等待人工审核，
+          {eta?.beforeCutoff ? "次日批次发起转账" : "后日批次发起转账"}，到账以微信收款确认为准（单笔上限 {fmt(data.limits?.maxFen ?? 0)}、今日剩余 {fmt(data.limits?.remainingTodayFen ?? 0)}）。
         </p>
         {/*
           额度见底有两种原因，必须分开说：用户自己的额度用完了（等明天），

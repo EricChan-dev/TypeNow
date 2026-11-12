@@ -166,16 +166,16 @@ describe("文案对齐：不再谎报「自动更新」", () => {
     )
   })
 
-  it("伙伴端 fallback 字面量与「当日审核、当日转账」口径一致", () => {
+  it("伙伴端 fallback 字面量与「T+1 批次出款」口径一致", () => {
     // 2026-10-22 提现表单迁到独立页 src/app/home/partner/withdraw/WithdrawClient.tsx
     const src = stripComments(read("src/app/home/partner/withdraw/WithdrawClient.tsx"))
-    expect(src).toContain("提现已提交，平台审核后当日转账到微信零钱")
+    expect(src).toContain("提现已提交，平台审核后${whenFallback}批次转账到微信零钱")
     expect(src).not.toContain("会自动更新状态")
   })
 
   it("withdraw-batch-display 测试断言同步", () => {
     const src = stripComments(read("src/__tests__/withdraw-batch-display.test.ts"))
-    expect(src).toContain("提现已提交，平台审核后当日转账到微信零钱")
+    expect(src).toContain("提现已提交，平台审核后${whenFallback}批次转账到微信零钱")
   })
 })
 

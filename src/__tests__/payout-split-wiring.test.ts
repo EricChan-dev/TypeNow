@@ -140,7 +140,7 @@ describe("到账通知：一笔提现只发一次", () => {
 
   it("用受影响行数判定是否由本次调用完成，避免回调与兜底任务各发一条", () => {
     const updateIdx = src.indexOf('status: "completed"')
-    const affectedIdx = src.indexOf("affectedRows")
+    const affectedIdx = src.indexOf("const affected =", updateIdx)
     const notifyIdx = src.indexOf("await notifyPaid(")
     expect(updateIdx).toBeGreaterThan(-1)
     expect(affectedIdx).toBeGreaterThan(updateIdx)

@@ -28,6 +28,8 @@ export function trialBannerState(
   proExpires: string | number | Date | null,
   now: Date = new Date(),
 ): TrialBannerState {
+  // Paid membership wins even if an older eligibility flag is still present.
+  if (memberTier !== "free" && memberTier !== "trial") return null
   if (trialAvailable) return { kind: "claim" }
 
   if (memberTier !== "trial" || proExpires === null) return null

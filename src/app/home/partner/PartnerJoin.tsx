@@ -35,6 +35,8 @@ import {
 } from "@/lib/partner-rules"
 import { findPlan, formatYuan, PARTNER_SEATS } from "@/lib/pricing"
 import { BRAND } from "@/lib/brand"
+import { COMPANY } from "@/lib/company"
+import { CONTACT_PHONE_DISPLAY, contactTelHref } from "@/lib/contact"
 import { PartnerCheckoutButton } from "../membership/PartnerCheckoutButton"
 import { FreePartnerApply } from "./FreePartnerApply"
 
@@ -56,7 +58,7 @@ const standardText = partnerPlan
 const heroBadges = [
   { icon: BadgePercent, text: `会员卡首单 ${FIRST_PCT} 分佣` },
   { icon: Link2, text: "专属链接 · 二维码 · 海报" },
-  { icon: Rocket, text: "全站学习权益终身解锁" },
+  { icon: Rocket, text: "0服务费 · 全站学习权益" },
 ]
 
 /**
@@ -222,11 +224,11 @@ const faqs = [
   },
   {
     q: "佣金按什么计算？",
-    a: `推荐会员卡：首单 ${FIRST_PCT}、续签 ${RENEW_PCT}；推荐合伙人版：固定 ${PARTNER_PCT}。均依据被推荐人的实际成交金额，而不是发展人员的数量。仅单级推广：你推荐的朋友再推荐他人，你不从后者获得任何收益。佣金收入需依法申报纳税，平台按规定履行扣缴与报送义务。`,
+    a: `推荐会员卡：首单 ${FIRST_PCT}、续签 ${RENEW_PCT}；推荐合伙人版：固定 ${PARTNER_PCT}。均依据被推荐人的实际成交金额，而不是发展人员的数量。仅单级推广：你推荐的朋友再推荐他人，你不从后者获得任何收益。推广奖励属于劳务报酬所得，请依法自行办理纳税申报并足额缴纳税款。`,
   },
   {
     q: "什么时候能提现？有门槛吗？",
-    a: `邀请关系${ATTRIBUTION_LABEL}：好友通过你的邀请码注册（或注册后补绑）那一刻关系就成立，此后他的首购与所有续费都计佣，没有时间期限。佣金当日入账、当日即可提现，没有冷静期和冻结；**提现不设门槛**，入账后就能提到微信零钱（受微信单笔转账最低 ${fmtFen(WITHDRAW_MIN_FEN)} 的限制）。`,
+    a: `邀请关系${ATTRIBUTION_LABEL}：好友通过你的邀请码注册（或注册后补绑）那一刻关系就成立，此后他的首购与所有续费都计佣，没有时间期限。佣金当日入账、当日即可提现，没有冷静期和冻结；累计达到最低提现金额 ${fmtFen(WITHDRAW_MIN_FEN)} 后即可申请提现到微信零钱。`,
   },
   {
     q: "成为合伙人后能直接用产品吗？",
@@ -704,7 +706,7 @@ export default function PartnerJoin({
           <ul className="rule-list">
             <li>仅单级推广，不存在多层级分销或团队计酬</li>
             <li>佣金按被推荐人的实际成交金额计算，退款或撤单会同步冲正</li>
-            <li>佣金收入需依法申报纳税，平台按规定履行扣缴与报送义务</li>
+            <li>推广奖励属于劳务报酬所得，请依法自行办理纳税申报并足额缴纳税款</li>
             <li>推广时须遵守各平台规则，不得使用夸大或承诺收益的表述</li>
           </ul>
         </div>
@@ -724,6 +726,16 @@ export default function PartnerJoin({
             ))}
           </div>
         </div>
+
+        <section className="story-section" aria-labelledby="partner-company-title">
+          <h2 id="partner-company-title" className="story-title">公司信息与联系方式</h2>
+          <ul className="rule-list">
+            <li>公司全称：{COMPANY.name}</li>
+            <li>统一社会信用代码：{COMPANY.creditCode}</li>
+            <li>注册地址：{COMPANY.publicAddress}</li>
+            <li>客服电话：<a href={contactTelHref()}>{CONTACT_PHONE_DISPLAY}</a></li>
+          </ul>
+        </section>
 
         {/* ── 底部 CTA ─────────────────────────────────────────────────────── */}
         <div className="bottom-cta">

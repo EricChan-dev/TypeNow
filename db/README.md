@@ -144,6 +144,12 @@ git show <旧提交>:supabase/migrations/00001_initial_schema.sql
 
 结论：判断排序规则只能查线上库（下面的 SQL），不要用测试库的结果推断生产。
 
+## 本次待上线迁移（未在生产执行）
+
+- `00074_finance_settlement_records.sql`：新增会计结算档案，仅记录核定金额和凭证引用，不自动扣税/付款/申报。先执行 DDL 再部署代码；结构快照待执行后从生产重新生成。
+
+- `00075_partner_agreement_acceptances.sql`：版本化合作协议同意记录；先执行 DDL，再启用购买前协议校验。历史同意时间戳不自动冒充新版协议签约。
+
 ## 重新生成结构快照
 
 只读操作，在服务器上以 `.env.local` 的 `DATABASE_URL` 执行：

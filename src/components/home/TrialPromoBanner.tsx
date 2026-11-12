@@ -94,7 +94,7 @@ export function TrialPromoBanner({
             </span>
           </span>
           <TrialClaimButton
-            className="rounded-lg bg-accent text-primary-foreground hover:bg-accent/90 text-xs px-3 py-1 font-semibold transition-colors disabled:opacity-60 shrink-0"
+            className="rounded-lg bg-accent text-white! hover:bg-accent/90 text-xs px-3 py-1 font-semibold transition-colors disabled:opacity-60 shrink-0"
             label="立即领取"
           />
         </>
@@ -108,7 +108,7 @@ export function TrialPromoBanner({
           </span>
           <Link
             href="/home/membership"
-            className="rounded-lg bg-accent text-primary-foreground hover:bg-accent/90 text-xs px-3 py-1 font-semibold transition-colors shrink-0"
+            className="rounded-lg bg-accent text-white! hover:bg-accent/90 text-xs px-3 py-1 font-semibold transition-colors shrink-0"
           >
             立即升级
           </Link>

@@ -49,8 +49,8 @@ const TOP_LEVEL = new Set(["dashboard", "finance"])
 describe("资源表结构", () => {
   it("解析出了全部资源（解析器本身失效时不要静默通过）", () => {
     expect(blocks.length).toBeGreaterThan(0)
-    // 20 个业务资源 + 5 个分组标题（2026-11 新增「课程审核」studio）
-    expect(children.length).toBe(20)
+    // 原有20个业务资源 + 财务工具/结算档案 + 5个分组标题。
+    expect(children.length).toBe(22)
     expect(groups.length).toBe(5)
   })
 
@@ -98,6 +98,8 @@ describe("路径未变（改分组不该改路由）", () => {
   const expected: Record<string, string> = {
     dashboard: "/admin",
     finance: "/admin/finance",
+    "finance-tools": "/admin/finance-tools",
+    "finance-settlements": "/admin/finance-settlements",
     courses: "/admin/courses",
     lessons: "/admin/lessons",
     sentences: "/admin/sentences",
@@ -118,7 +120,7 @@ describe("路径未变（改分组不该改路由）", () => {
     sms: "/admin/sms",
   }
 
-  it("20 条 list 全部保持原值", () => {
+  it("原有路由保持不变且包含两个财务新入口", () => {
     const actual: Record<string, string> = {}
     for (const b of children) actual[nameOf(b)] = listOf(b)!
     expect(actual).toEqual(expected)

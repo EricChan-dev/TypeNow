@@ -14,6 +14,7 @@
  */
 import { describe, it, expect, afterEach, beforeEach } from "vitest"
 import { limitsView, withdrawHeadroom, withdrawLimits, type WithdrawLimits } from "@/lib/payout/config"
+import { WITHDRAW_MIN_FEN } from "@/lib/partner-rules"
 
 const ENV_KEYS = [
   "WITHDRAW_MAX_FEN",
@@ -46,6 +47,12 @@ function gates(over: Partial<WithdrawLimits> = {}): WithdrawLimits {
     ...over,
   }
 }
+
+describe("提现金额最低门槛", () => {
+  it("最低提现金额为 10 元（1000 分）", () => {
+    expect(WITHDRAW_MIN_FEN).toBe(1000)
+  })
+})
 
 describe("提现额度默认值", () => {
   it("未配置时自动审核阈值 = 单用户单日上限（大额提现也不会掉进人工审核）", () => {

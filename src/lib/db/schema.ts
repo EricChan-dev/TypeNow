@@ -1023,6 +1023,14 @@ export const withdrawalRequests = mysqlTable(
     id: varchar("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
     partnerId: varchar("partner_id", { length: 36 }).notNull(),
     amount: int("amount").notNull(),
+    /** 出款渠道快照；旧数据默认按微信兼容处理。 */
+    payoutProvider: mysqlEnum("payout_provider", ["wechat", "alipay"]).notNull().default("wechat"),
+    payoutAccountSnapshot: varchar("payout_account_snapshot", { length: 191 }),
+    payoutRealNameSnapshot: varchar("payout_real_name_snapshot", { length: 100 }),
+    payoutBatchDate: varchar("payout_batch_date", { length: 10 }),
+    payoutBatchId: varchar("payout_batch_id", { length: 36 }),
+    scheduledAt: datetime("scheduled_at"),
+    submittedAt: datetime("submitted_at"),
     wechatOpenid: varchar("wechat_openid", { length: 100 }),
     partnerTradeNo: varchar("partner_trade_no", { length: 64 }).unique(),
     /** 新版商家转账 API 的 out_bill_no（仅数字/字母，≤32）。 */
@@ -1058,23 +1066,81 @@ export const withdrawalRequests = mysqlTable(
   (t) => [
     index("idx_wr_partner_id").on(t.partnerId),
     index("idx_wr_status").on(t.status),
+    index("idx_wr_provider_batch_status").on(t.payoutProvider, t.payoutBatchDate, t.status),
+    index("idx_wr_batch_id").on(t.payoutBatchId),
   ]
+)
+
+/** T+1 出款批次；每个上海业务日与渠道唯一。 */
+export const payoutBatches = mysqlTable(
+  "payout_batches",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    batchDate: varchar("batch_date", { length: 10 }).notNull(),
+    provider: mysqlEnum("provider", ["wechat", "alipay"]).notNull(),
+    status: mysqlEnum("status", ["open", "processing", "completed", "partial", "failed"]).notNull().default("open"),
+    lockedAt: datetime("locked_at"),
+    processedAt: datetime("processed_at"),
+    totalCount: int("total_count").notNull().default(0),
+    processedCount: int("processed_count").notNull().default(0),
+    totalAmount: int("total_amount").notNull().default(0),
+    failedAmount: int("failed_amount").notNull().default(0),
+    createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: datetime("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [
+    uniqueIndex("uk_payout_batch_date_provider").on(t.batchDate, t.provider),
+    index("idx_payout_batches_status_date").on(t.status, t.batchDate),
+  ],
+)
+
+/** 财务结算档案只记录会计核定结果，不修改提现金额、不触发转账或税务申报。 */
+export const financeSettlementRecords = mysqlTable(
+  "finance_settlement_records",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    withdrawalId: varchar("withdrawal_id", { length: 36 }).notNull().unique(),
+    partnerId: varchar("partner_id", { length: 36 }).notNull(),
+    recipientType: mysqlEnum("recipient_type", ["individual", "business"]).notNull(),
+    period: varchar("period", { length: 7 }).notNull(),
+    grossFen: int("gross_fen").notNull(),
+    taxFen: int("tax_fen").notNull(),
+    netFen: int("net_fen").notNull(),
+    /** 只保存会计资料库引用，禁止写入完整身份证号或证件图片。 */
+    evidenceRef: varchar("evidence_ref", { length: 191 }).notNull(),
+    filingRef: varchar("filing_ref", { length: 191 }),
+    status: mysqlEnum("status", ["draft", "reviewed", "filed"]).notNull().default("draft"),
+    revision: int("revision").notNull().default(1),
+    updatedBy: varchar("updated_by", { length: 36 }).notNull(),
+    createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: datetime("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [index("idx_fsr_period").on(t.period), index("idx_fsr_partner").on(t.partnerId)]
+)
+
+export const partnerAgreementAcceptances = mysqlTable(
+  "partner_agreement_acceptances",
+  {
+    id: varchar("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
+    userId: varchar("user_id", { length: 36 }).notNull(),
+    version: varchar("version", { length: 32 }).notNull(),
+    contentHash: varchar("content_hash", { length: 128 }).notNull(),
+    acceptedAt: datetime("accepted_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    orderId: varchar("order_id", { length: 36 }),
+  },
+  (t) => [
+    uniqueIndex("uk_paa_user_version").on(t.userId, t.version),
+    index("idx_paa_user").on(t.userId),
+  ],
 )
 
 /**
  * 提现单 → 转账单的 1:N 子表（见 db/migrations/00056）。
  *
- * 为什么需要它：微信商家转账单笔限额固定 ¥200 且**没有提额途径**，而佣金行是整行
- * 占用的（一行 = 一笔佣金 = 一次提现）。一笔 ¥344.5 的合伙人佣金只能拆成
- * 200 + 144.5 两笔发出去，于是「一张提现单」必须能对应「多张转账单」。
- * 原来的 `withdrawal_requests.out_bill_no` 是单值列，表达不了这个关系，
- * 也不允许两笔共用同一个 out_bill_no（微信要求商户单号全局唯一）。
- *
- * 聚合语义留在父表 `withdrawal_requests.status`：
- *   · 所有子单 SUCCESS        → 父单 completed（到账通知只发一次，金额取父单）
- *   · 存在终态 FAIL/CANCELLED → 父单保持 processing + fail_reason，等人工处置
- *     （沿用单笔时代的不变式：**终态失败绝不自动回滚**，见 lib/payout/execute.ts）
- *   · 其余（ACCEPTED/PROCESSING/网络未知）→ 父单 processing，由 payout-batch 查单收口
+ * 一次提现可拆成多张转账单，各子单拥有唯一商户单号。
+ * 聚合语义留在父表 withdrawal_requests.status：全部 SUCCESS 才 completed；
+ * 任一 FAIL/CANCELLED 保持 processing 等人工处置，未知结果绝不自动回滚。
+ * 转账额度以商户平台确认值及现有配置为准，本次不修改额度逻辑。
  */
 export const withdrawalTransfers = mysqlTable(
   "withdrawal_transfers",

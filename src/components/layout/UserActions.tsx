@@ -144,7 +144,7 @@ export function UserActions({ serverUser, variant = "public" }: UserActionsProps
   }
 
   useEffect(() => {
-    if (serverUser) { setLoading(false); return }
+    if (serverUser) { setUser({ ...serverUser, is_partner: !!serverUser.is_partner, member_tier: serverUser.member_tier ?? "free", diamonds: serverUser.diamonds ?? 0, coins: serverUser.coins ?? 0 }); setLoading(false); return }
 
     fetch("/api/auth/me")
       .then((r) => r.json())

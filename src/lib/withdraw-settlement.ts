@@ -3,10 +3,10 @@
  *
  * 资金流：用户用微信支付 / 支付宝支付会员费 → 款项进入公司的**对公账户**；
  * 推广佣金从对公账户出款到推广员微信零钱。对公账户每个自然日的出款窗口
- * 截止到 **17:00**（Asia/Shanghai）：
+ * 截止到 **23:00**（Asia/Shanghai）：
  *
- *   · 17:00 之前提交的提现 → 今日到账
- *   · 17:00 之后提交的提现 → 次日到账
+ *   · 23:00 之前提交的提现 → 次日批次审核出款
+ *   · 23:00 之后提交的提现 → 后日批次审核出款
  *
  * 两个不能省的口径：
  *   1. 这是**平台出款时间**，最终到账还要收款方确认（微信「商家转账」要求
@@ -21,18 +21,30 @@
 import { shiftShanghaiDate, toShanghaiDateStr } from "@/lib/practice-stats"
 
 /** 当日出款截止小时（上海时间）。17 点整算「已过」，按次日到账展示。 */
-export const WITHDRAW_CUTOFF_HOUR = 17
+export const WITHDRAW_CUTOFF_HOUR = 23
 
 /** 给用户看的截止时间文案。 */
-export const WITHDRAW_CUTOFF_LABEL = "17:00"
+export const WITHDRAW_CUTOFF_LABEL = "23:00"
 
 /** 收款时限说明的后缀，所有口径都要带上。 */
 export const WITHDRAW_CONFIRM_NOTE = "以微信收款确认为准"
 
+/** 按上海时间计算实际出款批次日期：T 日申请在截止前进入 T+1，截止后进入 T+2。 */
+export function withdrawBatchDate(
+  now: Date = new Date(),
+  cutoffHour: number = WITHDRAW_CUTOFF_HOUR,
+): string {
+  const today = toShanghaiDateStr(now)
+  const safeCutoff = Number.isInteger(cutoffHour) && cutoffHour >= 0 && cutoffHour <= 23
+    ? cutoffHour
+    : WITHDRAW_CUTOFF_HOUR
+  return shiftShanghaiDate(today, shanghaiHour(now) < safeCutoff ? 1 : 2)
+}
+
 export interface WithdrawEta {
   /** 当前时刻是否落在当日出款窗口内 */
   beforeCutoff: boolean
-  /** 短标签：「今日到账」/「明日到账」 */
+  /** 短标签：「明日到账」/「后日到账」 */
   label: string
   /** 预计到账日（Asia/Shanghai 的 YYYY-MM-DD） */
   etaDate: string
@@ -65,11 +77,11 @@ function shortDate(dateStr: string): string {
 export function estimateWithdrawEta(now: Date = new Date()): WithdrawEta {
   const today = toShanghaiDateStr(now)
   const beforeCutoff = shanghaiHour(now) < WITHDRAW_CUTOFF_HOUR
-  const etaDate = beforeCutoff ? today : shiftShanghaiDate(today, 1)
-  const label = beforeCutoff ? "今日到账" : "明日到账"
+  const etaDate = shiftShanghaiDate(today, beforeCutoff ? 1 : 2)
+  const label = beforeCutoff ? "明日到账" : "后日到账"
   const detail = beforeCutoff
-    ? `${WITHDRAW_CUTOFF_LABEL} 前提交，今日到账（${WITHDRAW_CONFIRM_NOTE}）`
-    : `已过 ${WITHDRAW_CUTOFF_LABEL}，明日（${shortDate(etaDate)}）到账（${WITHDRAW_CONFIRM_NOTE}）`
+    ? `${WITHDRAW_CUTOFF_LABEL} 前提交，明日（${shortDate(etaDate)}）审核出款（${WITHDRAW_CONFIRM_NOTE}）`
+    : `已过 ${WITHDRAW_CUTOFF_LABEL}，后日（${shortDate(etaDate)}）审核出款（${WITHDRAW_CONFIRM_NOTE}）`
   return { beforeCutoff, label, etaDate, detail }
 }
 
@@ -82,6 +94,6 @@ export function estimateWithdrawEta(now: Date = new Date()): WithdrawEta {
 export function withdrawEtaSentence(now: Date = new Date()): string {
   const { beforeCutoff, etaDate } = estimateWithdrawEta(now)
   return beforeCutoff
-    ? `平台将于今日（${WITHDRAW_CUTOFF_LABEL} 前）发起转账，${WITHDRAW_CONFIRM_NOTE}`
-    : `已过 ${WITHDRAW_CUTOFF_LABEL}，平台将于明日（${shortDate(etaDate)}）发起转账，${WITHDRAW_CONFIRM_NOTE}`
+    ? `平台将于明日（${shortDate(etaDate)}）审核后发起转账，${WITHDRAW_CONFIRM_NOTE}`
+    : `已过 ${WITHDRAW_CUTOFF_LABEL}，平台将于后日（${shortDate(etaDate)}）审核后发起转账，${WITHDRAW_CONFIRM_NOTE}`
 }

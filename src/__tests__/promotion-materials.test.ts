@@ -187,13 +187,11 @@ describe("推广规则数值（lib/partner-rules）", () => {
     expect(ATTRIBUTION_LABEL).toContain("绑定")
     // 2026-11：7 → 0，取消冷静期，佣金当日入账、当日可提、即日结
     expect(COMMISSION_COOLING_DAYS).toBe(0)
-    // 零门槛：平台层面不再设最低提现金额
-    expect(MIN_WITHDRAW_FEN).toBe(0)
-    // 微信「商家转账到零钱」单笔最低 0.1 元（商户后台可下调到该值）——
-    // 这是通道硬约束，不是平台门槛，对外文案必须区分开
+    // 平台最低提现金额为 ¥10（1000 分）
+    expect(MIN_WITHDRAW_FEN).toBe(1000)
+    // 微信通道下限仍为 0.10 元，但平台业务门槛更高
     expect(WITHDRAW_CHANNEL_MIN_FEN).toBe(10)
-    // 实际下限 = max(业务门槛, 通道下限) = ¥0.10
-    expect(WITHDRAW_MIN_FEN).toBe(10)
+    expect(WITHDRAW_MIN_FEN).toBe(1000)
   })
 
   it("冷却期为 0 时新佣金直接落 available（唯一判定点）", () => {
@@ -213,11 +211,11 @@ describe("推广规则数值（lib/partner-rules）", () => {
     const small = withdrawProgress(5)
     expect(small.canWithdraw).toBe(false)
     expect(small.hasBalance).toBe(true)
-    expect(small.shortfallFen).toBe(5)
-    expect(fmtFen(small.shortfallFen)).toBe("¥0.05")
+    expect(small.shortfallFen).toBe(995)
+    expect(fmtFen(small.shortfallFen)).toBe("¥9.95")
 
     // 差 1 分也不能提：通道下限是硬下限
-    const edge = withdrawProgress(9)
+    const edge = withdrawProgress(999)
     expect(edge.canWithdraw).toBe(false)
     expect(edge.shortfallFen).toBe(1)
 
@@ -276,7 +274,7 @@ describe("无门槛提现（2026-10 用户要求）", () => {
       t.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1")
     const dash = strip(read("src/app/home/partner/PartnerDashboard.tsx"))
     const join = strip(read("src/app/home/partner/PartnerJoin.tsx"))
-    const agreement = strip(read("src/app/(public)/partner-agreement/page.tsx"))
+    const agreement = strip(read("src/lib/partner-agreement-snapshot.ts"))
     const route = strip(read("src/app/api/partner/withdraw/route.ts"))
     for (const src of [dash, join, agreement]) {
       expect(src).not.toContain("¥50")
@@ -293,7 +291,7 @@ describe("无门槛提现（2026-10 用户要求）", () => {
     expect(client).toContain("暂无佣金可提")
     expect(client).toContain("再累计")
     expect(client).toContain("WITHDRAW_MIN_FEN")
-    expect(client).toContain("不设最低金额")
+    expect(client).toContain("最低提现金额")
   })
 
   it("通道下限的来源写在代码里（含商户平台配置路径），避免有人再按 ¥50 改回去", () => {
@@ -303,9 +301,9 @@ describe("无门槛提现（2026-10 用户要求）", () => {
     expect(rules).toContain("转账配置")
   })
 
-  it("协议正文与代码口径一致：无门槛 + 通道下限 ¥0.10", () => {
-    const agreement = read("src/app/(public)/partner-agreement/page.tsx")
-    expect(agreement).toContain("不设最低提现门槛")
-    expect(agreement).toContain("单笔最低 ¥0.10")
+  it("协议正文与代码口径一致：最低提现 ¥10", () => {
+    const agreement = read("src/lib/partner-agreement-snapshot.ts")
+    expect(agreement).toContain("最低提现金额")
+    expect(agreement).toContain("¥10")
   })
 })
