@@ -41,9 +41,11 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import Image from "next/image"
 import { createPortal } from "react-dom"
 import { toast } from "sonner"
-import { ChevronRight, FileText, Layers, Link2, ListTree, Quote, Repeat2, SearchX, Star, Volume2 } from "lucide-react"
+import { ChevronRight, FileText, Layers, Link2, ListTree, Quote, Repeat2, SearchX, Sparkles, Star, Volume2 } from "lucide-react"
 import { globalSpeak } from "@/lib/hooks/useTTSSettings"
 import { distinctPosTexts, groupSensesByPos, mergeChineseGlosses, wrapPhonetic, type DictSense } from "@/lib/dict-display"
+import { WordDetailsSections } from "@/components/home/word-details/WordDetailsSections"
+import type { WordDetails } from "@/lib/word-details"
 import { PhoneticSymbols } from "@/components/home/phonetics/PhoneticSymbols"
 import { track } from "@/lib/analytics"
 
@@ -75,6 +77,11 @@ interface DictResult {
   imageUrl?: string | null
   inWordbook?: boolean
   cached?: boolean
+  /**
+   * AI 详解（13 段）。默认不带 —— 查词不现生成（见 `lib/word-details` 的成本说明），
+   * 命中批量预热就直接有；没有时浮层里给一个「生成 AI 详解」按钮按需拉。
+   */
+  details?: WordDetails | null
   /**
    * ECDICT 本地补强（`/api/dict/word` 的 `ecdict` 字段，见我 `lib/ecdict`）。
    *
@@ -283,6 +290,7 @@ export function WordDetailCard({
   /** 弹窗自己的"本句中的意思"。和 `modalData` 同理：开弹窗时小卡片会被清空。 */
   const [modalContextZh, setModalContextZh] = useState<{ zh: string; word: string } | null>(null)
   const [busyFavorite, setBusyFavorite] = useState(false)
+  const [detailsBusy, setDetailsBusy] = useState(false)
 
   const cardRef = useRef<HTMLDivElement>(null)
   const fetchingRef = useRef(0)
@@ -459,6 +467,26 @@ export function WordDetailCard({
  * 收藏/取消收藏走 `/api/wordbook`（POST/DELETE，见 `src/app/api/wordbook/route.ts`），
    * 传 `word` + `sourceSentenceId`。
    */
+  /**
+   * 按需生成详解。走 `?details=1`（接口里唯一会打模型的开关），
+   * 单独发一次请求，不影响主查询的响应速度。
+   */
+  const loadDetails = useCallback(async () => {
+    if (!modalData || detailsBusy) return
+    const w = modalData.word
+    setDetailsBusy(true)
+    try {
+      const res = await fetch(`/api/dict/word?word=${encodeURIComponent(w)}&details=1`)
+      const j = (await res.json().catch(() => ({}))) as DictResult
+      if (j.details) setModalData((prev) => (prev ? { ...prev, details: j.details } : prev))
+      else toast.error("生成失败，稍后再试")
+    } catch {
+      toast.error("生成失败，稍后再试")
+    } finally {
+      setDetailsBusy(false)
+    }
+  }, [modalData, detailsBusy])
+
   const toggleFavorite = useCallback(async () => {
     if (!data || busyFavorite) return
     setBusyFavorite(true)
@@ -969,6 +997,31 @@ export function WordDetailCard({
                       {s.zh ? <div className="cn">{s.zh}</div> : null}
                     </div>
                   ))}
+                </div>
+              )}
+
+              {modalData.details ? (
+                <WordDetailsSections details={modalData.details} compact />
+              ) : (
+                <div className="word-modal-section">
+                  <div className="word-modal-section-title">
+                    <Sparkles size={18} strokeWidth={2} style={{ marginRight: 8, opacity: 0.8 }} />
+                    详解
+                  </div>
+                  <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                    <div style={{ fontSize: 12, opacity: 0.55, lineHeight: 1.5 }}>
+                      用法讲解、搭配、辨析与分级例句，由 AI 生成，供参考。
+                    </div>
+                    <button
+                      type="button"
+                      className="word-modal-phrase"
+                      onClick={() => void loadDetails()}
+                      disabled={detailsBusy}
+                      style={{ cursor: detailsBusy ? "default" : "pointer", opacity: detailsBusy ? 0.6 : 1 }}
+                    >
+                      {detailsBusy ? "生成中…" : "生成 AI 详解"}
+                    </button>
+                  </div>
                 </div>
               )}
 

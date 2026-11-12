@@ -11,6 +11,12 @@ export { readAiChinese }
 import { getWordImage } from "@/lib/word-images"
 import { fetchYoudaoDict, isYoudaoDictEnabled } from "@/lib/dict-youdao"
 import { lookupEcdict } from "@/lib/ecdict"
+import {
+  ensureWordDetails,
+  readWordDetailsCache,
+  type WordDetails,
+  type WordFacts,
+} from "@/lib/word-details"
 
 type RawSense = {
   definition?: string
@@ -371,6 +377,89 @@ function attachEcdict(word: string, payload: Record<string, unknown>) {
   }
 }
 
+/**
+ * 把上游/缓存里的各种松散形状收成 `WordFacts`，喂给详解生成。
+ *
+ * 为什么要收：三个分支（缓存重解析 / 有道 / Wiktionary）给出的 `pos`、`forms`
+ * 形状并不完全一致（`forms` 有时是 `{word,tags}[]`、有时是 `string[]`），
+ * 而 `WordFacts` 参与**指纹计算** —— 形状抖动会让指纹每次都变，等于每次都重生成。
+ * 所以在这里一次性归一，generating 侧和指纹侧都只认这一份。
+ */
+function wordFactsOf(word: string, data: Record<string, unknown>): WordFacts {
+  const asString = (v: unknown): string | null =>
+    typeof v === "string" && v.trim() ? v.trim() : null
+  const asStrings = (v: unknown): string[] =>
+    Array.isArray(v) ? v.filter((x): x is string => typeof x === "string").slice(0, 12) : []
+
+  const pos = Array.isArray(data.pos)
+    ? (data.pos as unknown[])
+        .map((item) => {
+          if (!item || typeof item !== "object") return null
+          const o = item as Record<string, unknown>
+          const p = asString(o.pos)
+          const m = asString(o.meaning)
+          return p && m ? { pos: p, meaning: m } : null
+        })
+        .filter((x): x is { pos: string; meaning: string } => x !== null)
+        .slice(0, 8)
+    : []
+
+  const examples = Array.isArray(data.examples)
+    ? (data.examples as unknown[])
+        .map((item) => {
+          if (!item || typeof item !== "object") return null
+          const o = item as Record<string, unknown>
+          const en = asString(o.en)
+          return en ? { en, zh: asString(o.zh) ?? "" } : null
+        })
+        .filter((x): x is { en: string; zh: string } => x !== null)
+        .slice(0, 5)
+    : []
+
+  const forms = Array.isArray(data.forms)
+    ? (data.forms as unknown[])
+        .map((item) => {
+          if (typeof item === "string") return item
+          if (item && typeof item === "object") return asString((item as Record<string, unknown>).word)
+          return null
+        })
+        .filter((x): x is string => !!x)
+        .slice(0, 10)
+    : []
+
+  return {
+    word,
+    phonetic: asString(data.phonetic),
+    phoneticUk: asString(data.phoneticUk),
+    translations: asStrings(data.translations),
+    pos,
+    examples,
+    forms,
+  }
+}
+
+/**
+ * 给返回体挂上「单词详解」（AI 生成的 13 段教学内容）。
+ *
+ * 三条规则：
+ *   1. **缓存永远优先**。有旧版本内容也照样返回 —— 内容旧一点远好过一片空白，
+ *      重生成是脚本和显式请求的事。
+ *   2. **默认不打模型**。只有 `?details=1` 才现生成：查词是高频动作，
+ *      打开词条就烧一次 LLM 会把成本曲线拉成直线（批量脚本负责预热）。
+ *   3. 拿不到就返回 `null`，前端整块隐藏。绝不因为详解缺失让查词失败。
+ */
+async function attachWordDetails<T extends Record<string, unknown>>(
+  word: string,
+  payload: T,
+  opts: { generate: boolean }
+): Promise<T & { details: WordDetails | null }> {
+  const cached = await readWordDetailsCache(word)
+  if (cached) return { ...payload, details: cached.details }
+  if (!opts.generate) return { ...payload, details: null }
+  const facts = wordFactsOf(word, payload)
+  return { ...payload, details: await ensureWordDetails(facts) }
+}
+
 export async function GET(request: NextRequest) {
   const session = await getSession()
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
@@ -393,6 +482,8 @@ export async function GET(request: NextRequest) {
 
   const rawWord = request.nextUrl.searchParams.get("word") ?? ""
   const word = rawWord.trim().toLowerCase()
+  // 只有显式要 `details=1` 时才现生成详解（见 attachWordDetails 的注释）
+  const wantDetails = request.nextUrl.searchParams.get("details") === "1"
   if (!word || word.length > 64 || !/^[a-z][a-z'\- ]*$/i.test(word)) {
     return NextResponse.json({ error: "invalid_word" }, { status: 400 })
   }
@@ -466,7 +557,7 @@ export async function GET(request: NextRequest) {
         .catch(() => {})
     }
 
-    return NextResponse.json(attachEcdict(word, {
+    return NextResponse.json(attachEcdict(word, await attachWordDetails(word, {
       word,
       ...merged,
       aiTranslations,
@@ -474,7 +565,7 @@ export async function GET(request: NextRequest) {
       imageUrl: getWordImage(word),
       inWordbook: !!inBook,
       cached: true,
-    }))
+    }, { generate: wantDetails })))
   }
 
   /**
@@ -491,7 +582,7 @@ export async function GET(request: NextRequest) {
   if (isYoudaoDictEnabled()) {
     const youdao = await fetchYoudaoDict(word)
     if (youdao.ok) {
-      return NextResponse.json(attachEcdict(word, {
+      return NextResponse.json(attachEcdict(word, await attachWordDetails(word, {
         word,
         ...youdao.data,
         aiTranslations: [],
@@ -499,7 +590,7 @@ export async function GET(request: NextRequest) {
         inWordbook: !!inBook,
         cached: false,
         source: "youdao",
-      }))
+      }, { generate: wantDetails })))
     }
   }
 
@@ -541,7 +632,7 @@ export async function GET(request: NextRequest) {
     },
   })
 
-  return NextResponse.json(attachEcdict(word, {
+  return NextResponse.json(attachEcdict(word, await attachWordDetails(word, {
     word,
     phonetic: parsed.phonetic,
     phoneticUk: parsed.phoneticUk,
@@ -557,5 +648,5 @@ export async function GET(request: NextRequest) {
     imageUrl: getWordImage(word),
     inWordbook: !!inBook,
     cached: false,
-  }))
+  }, { generate: wantDetails })))
 }

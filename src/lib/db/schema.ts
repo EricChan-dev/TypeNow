@@ -1659,6 +1659,49 @@ export const wordDictionaryCache = mysqlTable(
   (t) => [uniqueIndex("uniq_word").on(t.word)]
 )
 
+// ─── Word Detail Cache (AI 逐词详解，全站共享) ────────────────────────────────
+//
+// 与 word_dictionary_cache 的分工：那张表存**词典原文**（Wiktionary / 有道 /
+// ECDICT 的客观事实，随时可能回源刷新），这张表存**AI 生成的教学化详解** ——
+// 13 段：发音讲解、词性释义、分级例句、搭配、短语、同反义词辨析、词族、易混词、
+// 学习提示、快速复习。分开建表的两个理由：
+//   · AI 内容一次生成要花一次 LLM 调用，不能被「词典缓存顺手续写」连带作废；
+//   · 要能按 prompt_version 一眼查出「哪些还是旧版」，混在词典行里做不到。
+//
+// 写入前一定过 lib/word-details.ts 的校验（parseWordDetails）：模型偶尔会把
+// 某一项写成字符串或漏字段，没校验就会把坏形状写进 JSON 列，之后每次读都要
+// 在 UI 里做防御 —— 这里挡住一次，读取端就永远拿到干净的 13 段。
+export const wordDetailCache = mysqlTable(
+  "word_detail_cache",
+  {
+    id: varchar("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
+    word: varchar("word", { length: 128 }).notNull(),
+    /** 13 段详解正文；形状见 lib/word-details.ts 的 WordDetails */
+    details: json("details").notNull(),
+    /** 生成这份内容的 prompt 版本 —— 改 prompt 后按版本查旧内容重跑，不靠时间猜 */
+    promptVersion: varchar("prompt_version", { length: 32 }).notNull(),
+    /**
+     * 输入事实的指纹：sha256(promptVersion + word + 词典摘要)。
+     * 词典那侧拿到更全的释义时指纹会变，据此判断「该重生成」而不是「有过就算」。
+     */
+    sourceHash: varchar("source_hash", { length: 64 }).notNull(),
+    /** ready（可用）/ failed（上次生成失败，允许下次重试） */
+    status: varchar("status", { length: 16 }).notNull().default("ready"),
+    /** status = failed 时的错误摘要（截断到 512 字符），排障用 */
+    error: varchar("error", { length: 512 }),
+    model: varchar("model", { length: 64 }),
+    createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: datetime("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [
+    uniqueIndex("uniq_word_detail").on(t.word),
+    // 批量重跑要按版本筛（`WHERE prompt_version <> 'word-detail-v2'`）
+    index("idx_word_detail_prompt").on(t.promptVersion),
+    // 排障：找出所有失败行
+    index("idx_word_detail_status").on(t.status),
+  ]
+)
+
 // ─── Wordbook Items (per-user collection) ────────────────────────────────────
 export const wordbookItems = mysqlTable(
   "wordbook_items",
