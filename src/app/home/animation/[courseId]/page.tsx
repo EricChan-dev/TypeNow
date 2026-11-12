@@ -5,7 +5,8 @@ import { db } from "@/lib/db"
 import { courses, lessons, sentences } from "@/lib/db/schema"
 import { aliveCourse, aliveLesson, aliveSentence } from "@/lib/soft-delete"
 import { videoCategoryLabel, videoCategoryOf } from "@/lib/video-categories"
-import { VideoPractice } from "@/components/home/animation/VideoPractice"
+import { AnimationPractice } from "@/components/home/animation/AnimationPractice"
+import { parseVideoMode } from "@/lib/video-practice-mode"
 import { AnimationCourseIntro } from "@/components/home/animation/AnimationCourseIntro"
 import { AcquireCourseButton } from "@/components/home/animation/AcquireCourseButton"
 import {
@@ -32,10 +33,6 @@ import "../../courses/mode-select-modal.css"
 // 过渡页样式与文本课共用同一份，避免两处各写一套 loading 样式。
 import "../../learn/practice-loading.css"
 import "../animation-practice.css"
-// 一比一移植自 typlingo `VideoPracticeView-CPEyor-1.css`（`.vp-*` / `.subtitle-*` / `.tb-*`）。
-// 必须排在 animation-practice.css 之后：新页不再用 `.anim-*`，但同一路由下
-// 详情页仍复用 `courses/course-detail.css`，加载顺序不能乱。
-import "../video-practice.css"
 // 练习页「退出」弹窗（两个练习页共用，手写族）
 import "../../learn/exit-practice-modal.css"
 
@@ -71,9 +68,8 @@ export default async function AnimationCoursePage({
   searchParams: Promise<{ lesson?: string; mode?: string }>
 }) {
   const { courseId } = await params
-  // `?mode=` 是老页面的入口（观看/双语/英文/中文四档），新跟练页不再分模式，
-  // 但旧链接还在各个入口里流通，所以继续接受这个参数、只是不再读它。
-  const { lesson: lessonId } = await searchParams
+  // `?mode=` 决定这一次练哪一档（观看 / 中译英 / 听写 / 跟读），缺省观看。
+  const { lesson: lessonId, mode: modeParam } = await searchParams
 
   if (!db) {
     return <Notice text="数据库未配置。" />
@@ -118,13 +114,12 @@ export default async function AnimationCoursePage({
     // 服务端组件，拿不到客户端的偏好。这里只负责把数据传下去。
     // `key` 仍按模式：换模式要整体重挂（模式决定这一页有几个阶段）。
     return (
-      <VideoPractice
-        key={lessonId}
+      <AnimationPractice
+        key={parseVideoMode(modeParam)}
         courseId={courseId}
         lessonId={lessonId}
         courseTitle={course.title}
-        backHref={`/home/animation/${courseId}`}
-        lessonsHref={`/home/animation/${courseId}`}
+        mode={parseVideoMode(modeParam)}
       />
     )
   }
