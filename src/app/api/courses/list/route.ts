@@ -4,6 +4,7 @@ import { courses, lessons, userAcquiredCourses, userCourseProgress } from "@/lib
 import { aliveCourse } from "@/lib/soft-delete"
 import { getSession } from "@/lib/auth/session"
 import { eq, and, sql, desc, asc, inArray, isNull, type SQL } from "drizzle-orm"
+import { VOCAB_GRADE_NONE, VOCAB_VERSION_NONE, vocabGradeCondition } from "@/lib/vocab-grade"
 import type { SortMode } from "@/types/course"
 import { isCourseTypeFilter } from "@/types/course"
 import { gradesOfStage, isUngradedStage } from "@/lib/textbook-taxonomy"
@@ -36,6 +37,10 @@ export async function GET(request: Request) {
     // 年级本身复用既有的 subCategoryKey（具体某个年级时用它更精确）。
     const stage = searchParams.get("stage")
     const textbookVersion = searchParams.get("textbookVersion")
+    // ── 单词课的年级（见 lib/vocab-grade 顶部的「为什么从标题推」）──────────
+    // 只有单词课需要它：教材同步课有真正的年级列（sub_category_key），
+    // 这里传了也不会冲突 —— 条件按标题字样匹配，别的分类标题里没这些字样。
+    const vocabGrade = searchParams.get("vocabGrade")
     // ── 课型轴（见 types/course 的 COURSE_TYPE_FILTERS）──────────────────────
     //   `?contentType=video` → 只要视频课。与 categoryKey 互斥使用：前端只有一条
     //   activeMainTab 状态（一排标签里点哪个亮哪个），所以两者不会同时生效。
@@ -66,9 +71,16 @@ export async function GET(request: Request) {
         )
       }
     }
-    if (textbookVersion) {
+    if (textbookVersion === VOCAB_VERSION_NONE) {
+      // 「未标版本」= textbook_version IS NULL。单词课里这类是**非教材同步**词表
+      // （阅读记单词、商务词汇…），实测 28 本 —— 它们没有版本是正常的，
+      // 给个能点进去的桶，比让它们在任何版本筛选下都消失要好。
+      conditions.push(isNull(courses.textbookVersion))
+    } else if (textbookVersion) {
       conditions.push(eq(courses.textbookVersion, textbookVersion))
     }
+    const gradeCondition = vocabGradeCondition(vocabGrade)
+    if (gradeCondition) conditions.push(gradeCondition)
     const searchCondition = courseSearchCondition(search)
     if (searchCondition) conditions.push(searchCondition)
     const where = and(...conditions)

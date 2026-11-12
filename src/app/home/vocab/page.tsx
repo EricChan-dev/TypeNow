@@ -32,6 +32,10 @@ export default function VocabPage() {
       subtitle="教材同步、考试词表与实用词汇，按孩子的教材挑一本；单词、音标、例句齐全，听写与跟读一脉打通"
       initialCategoryKey="vocabulary"
       hideFilterBar
+      // 分类钉死后仍然需要「年级 / 教材版本」两个筛选（用户 2026-11 要求）：
+      // 单词课里 116 本是教材同步词表、横跨 19 个版本与 9 个年级，没有筛选
+      // 只能靠搜索。这两个维度与分类正交，所以不走 hideFilterBar 那条路。
+      showVocabFilters
       from="vocab"
     />
   )

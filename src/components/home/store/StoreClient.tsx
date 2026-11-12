@@ -18,6 +18,7 @@ import { SORT_OPTIONS, COURSE_TYPE_FILTERS, isCourseTypeFilter } from "@/types/c
 import type { StoreFacets } from "@/lib/store-facets"
 import { ErrorBoundary } from "@/components/shared/ErrorBoundary"
 import { CourseTabs } from "./CourseTabs"
+import { VocabFilterBar, type VocabFacets } from "./VocabFilterBar"
 import { CourseCard } from "./CourseCard"
 import type { CourseOriginKey } from "@/lib/course-origin"
 
@@ -109,6 +110,9 @@ export function StoreClient({
   // 设计的，摆在一个已经锁定的子集上只会让人以为能切走（切走就离开了
   // 单词课本身），所以整块不渲染。
   hideFilterBar = false,
+  // 单词课（/home/vocab）专用：渲染「年级 / 教材版本」两排筛选胶囊。
+  // 分类已被页面钉死，所以这里不是 CourseTabs 那条轴 —— 详见 VocabFilterBar 顶部注释。
+  showVocabFilters = false,
   // 本页路径，随卡片链接带给详情页，决定详情页「返回」回到哪一页。
   // /home/vocab 与 /home/store 复用同一个组件，所以只能由调用方给。
   from = "store",
@@ -122,6 +126,8 @@ export function StoreClient({
   initialSubCategoryKey?: string | null
   /** 不渲染顶部的两级分类筛选栏（分类由调用方钉死时用） */
   hideFilterBar?: boolean
+  /** 渲染单词课的「年级 / 教材版本」筛选栏 */
+  showVocabFilters?: boolean
   /** 本列表页在课程来源表里的 key（见 @/lib/course-origin） */
   from?: CourseOriginKey
 } = {}) {
@@ -129,6 +135,11 @@ export function StoreClient({
   const [activeMainTab, setActiveMainTab] = useState(initialCategoryKey)
   const [activeSubTab, setActiveSubTab] = useState<string | null>(initialSubCategoryKey)
   const [sortMode, setSortMode] = useState<SortMode>("most_used")
+  // 单词课的两个筛选维度。年级/版本都走服务端条件（分页才不会被筛漏），
+  // 所以它们必须进 buildUrl 的依赖，不能像分类那样只在需要时拼上。
+  const [vocabGrade, setVocabGrade] = useState<string | null>(null)
+  const [vocabVersion, setVocabVersion] = useState<string | null>(null)
+  const [vocabFacets, setVocabFacets] = useState<VocabFacets | null>(null)
 
   const [courses, setCourses] = useState<Course[]>([])
   const [totalCount, setTotalCount] = useState(0)
@@ -158,10 +169,16 @@ export function StoreClient({
       else if (activeMainTab !== "all") params.set("categoryKey", activeMainTab)
       if (activeSubTab) params.set("subCategoryKey", activeSubTab)
       if (searchQuery.trim()) params.set("search", searchQuery.trim())
+      // 单词课的两个筛选：空串等于没传（接口按「不加条件」处理）。
+      // `__none__` 是「未分年级 / 未标版本」的桶，照原样传给服务端 ——
+      // 由 `vocabGradeCondition` 只认已知 key、其余当无条件的约定决定边界：
+      // 这里传 `__none__` 时服务端会忽略它，等于「全部」，所以前端不提供该按钮。
+      if (vocabGrade) params.set("vocabGrade", vocabGrade)
+      if (vocabVersion) params.set("textbookVersion", vocabVersion)
       params.set("sortMode", sortMode)
       return `/api/courses/list?${params.toString()}`
     },
-    [activeMainTab, activeSubTab, searchQuery, sortMode]
+    [activeMainTab, activeSubTab, searchQuery, sortMode, vocabGrade, vocabVersion]
   )
 
   // Fetch: page=1 replaces, page>1 appends
@@ -268,6 +285,41 @@ export function StoreClient({
       controller.abort()
     }
   }, [searchQuery, hideFilterBar])
+
+  /**
+   * 单词课的筛选面（年级 / 版本各有多少本）。
+   *
+   * 只在 `showVocabFilters` 时取一次 —— 它**不随搜索词变化**：
+   * 年级/版本是书本身的属性，搜索只是把列表缩小，不该让筛选栏自己缩水
+   * （否则搜「七年级」后版本行只剩一个，用户就再也切不回去了）。
+   */
+  useEffect(() => {
+    if (!showVocabFilters) return
+    const controller = new AbortController()
+    fetch("/api/courses/vocab-facets", { signal: controller.signal, cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json: VocabFacets | null) => {
+        if (!controller.signal.aborted && json) setVocabFacets(json)
+      })
+      // 取不到就不显示筛选栏：列表照常可用，筛选是可选的增强。
+      .catch(() => {})
+    return () => controller.abort()
+  }, [showVocabFilters])
+
+  /**
+   * 换年级后清掉不存在的版本。
+   *
+   * 例：先选「北京版」再点「高中」—— 北京版没有高中册。不清的话列表会变成空的，
+   * 而用户看不出是哪个条件造成的（版本按钮还在那儿亮着）。
+   * 这里用「换年级时把它清掉」而不是「从 URL 里移除」，是因为版本只是 UI 状态。
+   */
+  const changeGrade = useCallback(
+    (key: string | null) => {
+      setVocabGrade(key)
+      setVocabVersion(null)
+    },
+    [],
+  )
 
   // Load next page (infinite scroll)
   const loadMore = useCallback(() => {
@@ -376,6 +428,17 @@ export function StoreClient({
           </div>
         </div>
       </div>
+
+ {/* ── 单词课的年级 / 教材版本（与分类正交，见 VocabFilterBar）── */}
+      {showVocabFilters && (
+        <VocabFilterBar
+          facets={vocabFacets}
+          grade={vocabGrade}
+          version={vocabVersion}
+          onGradeChange={changeGrade}
+          onVersionChange={setVocabVersion}
+        />
+      )}
 
  {/* ── 两级筛选标签（.fixedTab > .courseTab）── */}
       {!hideFilterBar && (
