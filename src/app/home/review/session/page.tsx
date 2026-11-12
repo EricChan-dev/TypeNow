@@ -35,6 +35,8 @@ import "../../learn/exit-practice-modal.css"
 interface ReviewSessionSearchParams {
   courseId?: string | string[]
   lessonId?: string | string[]
+  /** 错题本多选「复习选中」带过来的原句 id（逗号分隔）。 */
+  ids?: string | string[]
 }
 
 function firstParam(value: string | string[] | undefined): string | undefined {
@@ -59,6 +61,7 @@ export default async function ReviewSessionPage({
         // 拼进 query（见取句 effect 的 review 分支）。
         courseId={firstParam(params.courseId) ?? ""}
         lessonId={firstParam(params.lessonId) ?? ""}
+        reviewSentenceIds={firstParam(params.ids) ?? ""}
         reviewMode
       />
       <OrientationHint />

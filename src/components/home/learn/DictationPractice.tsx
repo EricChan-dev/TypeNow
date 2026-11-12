@@ -430,6 +430,7 @@ export function DictationPractice({
   lessonId,
   mode = "dictation",
   reviewMode = false,
+  reviewSentenceIds = "",
 }: {
   courseId: string
   lessonId: string
@@ -444,6 +445,13 @@ export function DictationPractice({
    * 判题 + 设置，**只有数据源和交卷目标不同**。
    */
   reviewMode?: boolean
+  /**
+   * 错题本多选后「复习选中」：逗号分隔的原句 id。
+   *
+   * 传了它就按**用户点选**取句（不看到期时间、不受 20 条上限），
+   * 与「今日待复习」是两条取数分支，见 `/api/review/queue` 里的注释。
+   */
+  reviewSentenceIds?: string
   /**
    * 当前练习模式。**外壳（顶栏 / 进度条 / 计时器 / 底部工具栏）四种模式共用**
    * —— 口语等模式只把 `main#practiceContent` 的内容换掉，外壳不动。所以这里
@@ -708,6 +716,44 @@ export function DictationPractice({
       }
     },
     [practiceSettings, setSfxEnabled, updateTtsSettings, setPersonalization],
+  )
+
+  /**
+   * 设置面板「发音偏好」的选项：直接把 TTS 的真实音色摊平给它。
+   *
+   * 为什么不复用面板里那对「男声/女声」：那只是 typlingo 的写法，它家音色就是
+   * 固定的双音源；我们的朗读走有道 TTS + 浏览器语音两套来源、十几个音色，
+   * 「男声/女声」既选不出具体音色，也接不回播放链路（写进 practiceSettings
+   * 之后没有任何消费者，等于死设置）。所以这里把 voiceCard 那份清单原样搬过去。
+   *
+   * 编码：`youdao:<name>` / `browser:`（系统默认）/ `browser:<name>`。
+   */
+  const voiceChoice = useMemo(() => {
+    const options = YOUDAO_EN_VOICES.map((v) => ({ id: `youdao:${v.name}`, label: `有道 · ${v.label}` }))
+    if (ttsBrowserVoices.length > 0) {
+      options.push({ id: "browser:", label: "系统 · 默认英文" })
+      for (const v of ttsBrowserVoices) options.push({ id: `browser:${v.name}`, label: `系统 · ${v.name}` })
+    }
+    const value =
+      ttsSettings.source === "youdao" ? `youdao:${ttsSettings.youdaoVoice}` : `browser:${ttsSettings.voice ?? ""}`
+    return { options, value }
+  }, [ttsSettings.source, ttsSettings.youdaoVoice, ttsSettings.voice, ttsBrowserVoices])
+
+  /** 选中即持久化，并试听一句 —— 与 voiceCard 下拉里的行为保持一致。 */
+  const changeVoice = useCallback(
+    (id: string) => {
+      const sep = id.indexOf(":")
+      const source = id.slice(0, sep)
+      const name = id.slice(sep + 1)
+      if (source === "youdao") {
+        updateTtsSettings({ source: "youdao", youdaoVoice: name })
+        void globalSpeak("Hello", { source: "youdao", youdaoVoice: name })
+      } else {
+        updateTtsSettings({ source: "browser", voice: name })
+        void globalSpeak("Hello", { source: "browser", voice: name })
+      }
+    },
+    [updateTtsSettings],
   )
   /**
    * 「退出」不再是直接跳转（2026-11 用户要求）：
@@ -2063,8 +2109,13 @@ export function DictationPractice({
       // react-hooks/set-state-in-effect（级联渲染）。loadState 初始值就是
       // "loading"，而 reviewMode 是进页面即定的常量，不会中途翻转。
       const params = new URLSearchParams()
-      if (courseId) params.set("courseId", courseId)
-      if (lessonId) params.set("lessonId", lessonId)
+      if (reviewSentenceIds) {
+        // 点选模式：课程/课节范围不再参与筛选（用户已经从列表里挑好了）
+        params.set("sentences", reviewSentenceIds)
+      } else {
+        if (courseId) params.set("courseId", courseId)
+        if (lessonId) params.set("lessonId", lessonId)
+      }
       const qs = params.toString()
       fetch(`/api/review/queue${qs ? `?${qs}` : ""}`)
         .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
@@ -2164,7 +2215,7 @@ export function DictationPractice({
       })
       .catch((e) => { console.error(e); if (alive) setLoadState("error") })
     return () => { alive = false }
-  }, [courseId, lessonId, mode, reviewMode])
+  }, [courseId, lessonId, mode, reviewMode, reviewSentenceIds])
 
  // 课程 / 课节标题（头部会显示「课程名 > 课节名」）
   useEffect(() => {
@@ -6195,6 +6246,9 @@ export function DictationPractice({
           setSettingsOpen(true)
         }}
         moreSettingsCount={7}
+        voiceValue={voiceChoice.value}
+        voiceOptions={voiceChoice.options}
+        onVoiceChange={changeVoice}
         showSegmentPractice={mode === "dictation" || mode === "learning"}
         shortcutRows={VISIBLE_SHORTCUT_IDS.map((id) => ({
           id,

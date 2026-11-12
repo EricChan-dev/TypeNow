@@ -34,7 +34,6 @@ import {
   SPEECH_RATES,
   SUCCESS_SOUND_OPTIONS,
   THEME_OPTIONS,
-  VOICE_OPTIONS,
   fontOption,
   isAutoCourseImageScale,
   isDarkTheme,
@@ -90,6 +89,14 @@ export interface PracticeSettingsPanelProps {
   onResetShortcuts?: () => void
   /** 当前练习模式是否支持拆句重组（不支持时这张卡不渲染）。 */
   showSegmentPractice?: boolean
+  /**
+   * 发音偏好的真实音色。面板本身不认识 TTS 来源（有道 / 系统），只渲染传进来的
+   * 列表：`youdao:<name>`、`browser:`（系统默认）、`browser:<name>`。
+   * 传空数组时这一卡只显示「进入题目自动播放」。
+   */
+  voiceValue?: string
+  voiceOptions?: Array<{ id: string; label: string }>
+  onVoiceChange?: (id: string) => void
 }
 
 /* ── 小控件 ──────────────────────────────────────────────────────────────── */
@@ -239,6 +246,9 @@ export default function PracticeSettingsPanel({
   onEditShortcuts,
   onResetShortcuts,
   showSegmentPractice = true,
+  voiceValue,
+  voiceOptions,
+  onVoiceChange,
 }: PracticeSettingsPanelProps) {
   const [tab, setTab] = useState<TabId>("appearance")
   const modalRef = useRef<HTMLDivElement | null>(null)
@@ -513,13 +523,21 @@ export default function PracticeSettingsPanel({
 
             {tab === "audio" ? (
               <>
-                <SettingCard label="发音偏好" value={settings.voiceType === "male" ? "男声" : "女声"}>
-                  <ChoiceGroup
-                    options={VOICE_OPTIONS}
-                    value={settings.voiceType}
-                    columns={2}
-                    onSelect={(id) => onChange({ voiceType: id })}
-                  />
+                <SettingCard
+                  label="发音偏好"
+                  value={
+                    voiceOptions?.find((o) => o.id === voiceValue)?.label?.replace(/^(有道|系统) · /, "") ??
+                    undefined
+                  }
+                >
+                  {voiceOptions && voiceOptions.length > 0 && onVoiceChange ? (
+                    <ChoiceGroup
+                      options={voiceOptions}
+                      value={voiceValue ?? ""}
+                      columns={2}
+                      onSelect={onVoiceChange}
+                    />
+                  ) : null}
                   <div style={{ marginTop: "0.7rem" }}>
                     <SwitchRow
                       label="进入题目自动播放"

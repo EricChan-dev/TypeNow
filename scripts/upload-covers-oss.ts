@@ -111,7 +111,9 @@ async function main() {
   })
   const [rows] = await conn.query(
     `SELECT id, title, cover_url AS coverUrl FROM courses
-      WHERE deleted_at IS NULL AND cover_url LIKE '/images/%' ORDER BY title`,
+      WHERE deleted_at IS NULL
+        AND (cover_url LIKE '/images/%' OR cover_url LIKE '/uploads/covers/%')
+      ORDER BY title`,
   )
   const list = rows as Row[]
   console.log(`\n📦 OSS 封面迁移 ${APPLY ? "(APPLY)" : "(DRY 预览)"}  待处理 ${list.length} 门\n`)

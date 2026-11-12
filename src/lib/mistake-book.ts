@@ -61,7 +61,8 @@ export interface MistakeBookScope {
  */
 const UNIFIED_COLUMNS = sql`
   kind, item_key, ts, english, chinese, word,
-  courseTitle, lessonTitle, courseId, lessonId, userWrong, reviewCount`
+  courseTitle, lessonTitle, courseId, lessonId, userWrong, reviewCount,
+  sentence_id`
 
 /** 错题分支：review_queue ⋈ sentences（内联，软删/脏句剔除）⋈ lessons/courses。 */
 export function mistakeBranch(o: MistakeBookScope): SQL {
@@ -79,7 +80,8 @@ export function mistakeBranch(o: MistakeBookScope): SQL {
            s.english AS english, s.chinese AS chinese, NULL AS word,
            c.title AS courseTitle, l.title AS lessonTitle,
            c.id AS courseId, l.id AS lessonId,
-           rq.user_wrong AS userWrong, rq.review_count AS reviewCount
+           rq.user_wrong AS userWrong, rq.review_count AS reviewCount,
+           rq.sentence_id AS sentence_id
     FROM review_queue rq
     INNER JOIN sentences s ON s.id = rq.sentence_id AND s.deleted_at IS NULL
     LEFT JOIN lessons l ON l.id = s.lesson_id
@@ -114,7 +116,8 @@ export function favoriteBranch(o: MistakeBookScope): SQL {
            s.chinese AS chinese, NULL AS word,
            c.title AS courseTitle, l.title AS lessonTitle,
            c.id AS courseId, l.id AS lessonId,
-           NULL AS userWrong, NULL AS reviewCount
+           NULL AS userWrong, NULL AS reviewCount,
+           SUBSTRING_INDEX(sf.sentence_id, '_c', 1) AS sentence_id
     FROM sentence_favorites sf
     LEFT JOIN sentences s ON s.id = SUBSTRING_INDEX(sf.sentence_id, '_c', 1) AND s.deleted_at IS NULL
     LEFT JOIN lessons l ON l.id = sf.lesson_id
@@ -142,7 +145,8 @@ export function wordBranch(o: MistakeBookScope): SQL {
            wb.word AS word,
            c.title AS courseTitle, l.title AS lessonTitle,
            c.id AS courseId, l.id AS lessonId,
-           NULL AS userWrong, NULL AS reviewCount
+           NULL AS userWrong, NULL AS reviewCount,
+           wb.source_sentence_id AS sentence_id
     FROM wordbook_items wb
     LEFT JOIN sentences s ON s.id = wb.source_sentence_id AND s.deleted_at IS NULL
     LEFT JOIN lessons l ON l.id = s.lesson_id
@@ -182,4 +186,6 @@ export interface MistakeBookRow {
   lessonId: string | null
   userWrong: string | null
   reviewCount: number | string | null
+  /** 可练习的原句 id（收藏单词取 source_sentence_id，收藏句子剥掉 `_c<n>` 后缀）。 */
+  sentence_id: string | null
 }

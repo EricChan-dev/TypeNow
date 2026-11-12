@@ -84,6 +84,8 @@ interface BookItem {
   lessonId: string | null
   userWrong: string | null
   reviewCount: number
+  /** 可以拿去复习的原句 id（服务端按 kind 归一；单词取 source_sentence_id）。 */
+  sentenceId?: string | null
 }
 
 interface ConfirmState {
@@ -312,6 +314,29 @@ export function MistakeBookClient() {
       return
     }
     reloadAll()
+  }
+
+  /**
+   * 复习选中：只把选中的记录送进复习页。
+   *
+   * 送的是**原句 id** 而不是错题本的行 key —— 行 key 随 kind 变（错题是
+   * sentence_id，收藏句子是收藏行主键，收藏单词是单词本身），复习页只认句子。
+   * 收藏单词也能带过去：它的 source_sentence_id 就是当初收藏它的那句。
+   * 去重是必须的：同一句可能既被收藏又被记过错。
+   */
+  const reviewSelected = () => {
+    const ids = Array.from(
+      new Set(
+        items
+          .filter((it) => selected.has(itemKeyOf(it)) && it.sentenceId)
+          .map((it) => it.sentenceId as string),
+      ),
+    )
+    if (ids.length === 0) {
+      alert("选中的记录里没有可以复习的句子")
+      return
+    }
+    router.push(`/home/review/session?ids=${encodeURIComponent(ids.join(","))}`)
   }
 
   const clearAllMistakes = async () => {
@@ -646,6 +671,10 @@ export function MistakeBookClient() {
                 <span>
                   已选 <b>{selected.size}</b> 项
                 </span>
+                <button className="mb-batch-review" onClick={reviewSelected}>
+                  <Play aria-hidden="true" />
+                  复习选中
+                </button>
                 <button className="mb-batch-del" onClick={batchDeleteSelected}>
                   <Trash2 aria-hidden="true" />
                   删除

@@ -1261,3 +1261,30 @@ html[data-site-theme="dark"] .mb-danger-ghost {
 html[data-site-theme="dark"] .mb-primary {
   box-shadow: none;
 }
+
+/* 「复习选中」：主操作，用品牌蓝；删除是危险操作，用红。
+   两个按钮同高同圆角，视觉上只靠颜色区分主次。 */
+.mb-batch-review {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--mb-blue);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.mb-batch-review:hover {
+  filter: brightness(1.06);
+}
+
+.mb-batch-review svg {
+  width: 12px;
+  height: 12px;
+  fill: currentColor;
+}

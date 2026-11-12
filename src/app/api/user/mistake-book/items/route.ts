@@ -39,6 +39,8 @@ export interface MistakeBookItem {
   lessonId: string | null
   userWrong: string | null
   reviewCount: number
+  /** 可送去复习的原句 id（单词/句子类目共用）；没有原句时为 null。 */
+  sentenceId: string | null
 }
 
 function toItem(r: MistakeBookRow): MistakeBookItem {
@@ -56,6 +58,7 @@ function toItem(r: MistakeBookRow): MistakeBookItem {
     lessonId: r.lessonId,
     userWrong: r.userWrong,
     reviewCount: Number(r.reviewCount ?? 0),
+    sentenceId: r.sentence_id ?? null,
   }
 }
 
