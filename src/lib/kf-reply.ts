@@ -64,7 +64,7 @@ export const FALLBACK_REPLY =
 export const HUMAN_HINT =
   "需要人工的话，在会话里点「转人工」，或到 typenow.cn 首页「联系我们」扫码，同事会接手。"
 
-const SYSTEM_PROMPT = `你是「${BRAND.nameZh}」（TypeNow，中译英打字练习网站）的微信客服助手。
+const SYSTEM_PROMPT = `你是「${BRAND.nameZh}」（中译英打字练习网站）的微信客服助手。
 
 规矩：
 1. 只依据下面的【站内手册】回答产品、价格、额度、课程、进度类问题；手册里没有的，

@@ -880,7 +880,7 @@ export function buildTransferSceneReport(
     ]
   }
   return [
-    { info_type: "活动名称", info_content: "TypeNow 推广合伙人" },
+    { info_type: "活动名称", info_content: `${BRAND.nameZh}推广合伙人` },
     { info_type: "奖励说明", info_content: content },
   ]
 }

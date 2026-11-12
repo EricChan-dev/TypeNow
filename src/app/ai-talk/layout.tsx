@@ -9,9 +9,10 @@
 
 import type { Metadata, Viewport } from "next"
 import "./ai-talk.css"
+import { BRAND } from "@/lib/brand"
 
 export const metadata: Metadata = {
-  title: "AI 口语对练 · TypeNow",
+  title: `AI 口语对练 · ${BRAND.nameZh}`,
   description: "选一个助教、一个场景，立刻开始用英语对话。",
 }
 

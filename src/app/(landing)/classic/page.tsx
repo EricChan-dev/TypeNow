@@ -5,7 +5,7 @@ import { AuthLink } from "@/components/layout/AuthLink"
 import { ScrollToSection } from "@/components/layout/ScrollToSection"
 import { ContactLink } from "@/components/auth/ContactLink"
 import { PuzzleDemoCard } from "@/components/home/PuzzleDemoCard"
-import { BRAND, brandLockupWithEn } from "@/lib/brand"
+import { BRAND } from "@/lib/brand"
 import { ICP_BEIAN } from "@/lib/site"
 import { FREE_PRACTICE_MINUTES_PER_DAY } from "@/lib/free-time"
 import type { Metadata } from "next"
@@ -435,7 +435,7 @@ export default function LandingPage() {
             </div>
           </div>
           <div className="text-center text-xs text-slate-400 mt-6">
-            © 2026 <span className="font-brand">{brandLockupWithEn()}</span>. 保留所有权利.
+            © 2026 <span className="font-brand">{BRAND.lockup}</span>. 保留所有权利.
           </div>
         </footer>
       </div>

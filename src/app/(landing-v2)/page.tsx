@@ -7,7 +7,7 @@ import { ScrollToSection } from "@/components/layout/ScrollToSection"
 import { ContactLink } from "@/components/auth/ContactLink"
 import { InviteWelcomeModal } from "@/components/landing-v2/InviteWelcomeModal"
 import { AppWindow } from "@/components/landing-v2/AppWindow"
-import { BRAND, brandLockupWithEn } from "@/lib/brand"
+import { BRAND } from "@/lib/brand"
 import { CONTACT_PHONE_DISPLAY, contactTelHref } from "@/lib/contact"
 import { COURSE_CATEGORIES } from "@/types/course"
 import { FREE_PRACTICE_MINUTES_PER_DAY } from "@/lib/free-time"
@@ -334,7 +334,7 @@ const SITE_JSON_LD = JSON.stringify({
       url: SITE_URL,
       name: BRAND.nameZh,
       alternateName: BRAND.nameEn,
-      description: `${BRAND.nameZh}（TypeNow）：中译英打字练习网站，看中文、敲英文，把英语用出来。`,
+      description: `${BRAND.nameZh}：中译英打字练习网站，看中文、敲英文，把英语用出来。`,
       inLanguage: "zh-CN",
     },
     {
@@ -779,7 +779,7 @@ export default function LandingV2Page() {
               )}
             </nav>
           </div>
-          <p className="copyright">© 2026 {brandLockupWithEn()}. 保留所有权利.</p>
+          <p className="copyright">© 2026 {BRAND.lockup}. 保留所有权利.</p>
         </div>
       </footer>
 
