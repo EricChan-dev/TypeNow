@@ -1,0 +1,99 @@
+/*
+ * 【视频跟练】货架（列表页）样式。
+ *
+ * 只有四个类，逐条移植自 typlingo 的 VideoCoursesView（chunk
+ * `VideoCoursesView-L05SVlJy.css`，1,195 字节）。原站其余视觉全是 Tailwind
+ * 原子类，直接写在模板里；这里保留同样的分工 —— **能用原子类表达的就在 JSX 里，
+ * 只有带 `:hover` 组合、伪元素、`::-webkit-scrollbar` 这几种原子类表达不了
+ * （或者表达出来长得没法读）的才落到本文件**。
+ *
+ * 去掉的东西：原站每个选择器后面的 `[data-v-3be463a8]`（Vue scoped CSS 的
+ * 编译期作用域标记），以及 `.group:hover .vc-play` 里的 scopeId。
+ * 类名保持原样（本仓库无同名冲突，已 grep 确认），方便对着 bundle 对照。
+ */
+
+/* 卡片：悬停时轻微上浮 + 蓝色描边 + 柔和投影。
+   原站是 `translateY(-2px)`，比课程广场那种「整块浮起来」克制得多 ——
+   视频封面本身已经是深色画面，再叠重投影会显得脏。 */
+.vc-card {
+  transition:
+    transform 0.25s ease,
+    box-shadow 0.25s ease,
+    border-color 0.25s ease;
+}
+
+.vc-card:hover {
+  transform: translateY(-2px);
+  border-color: #bfdbfe;
+  box-shadow: 0 16px 36px -18px rgb(30 64 175 / 0.35);
+}
+
+/* Feature 大卡：常驻一层深投影，把它从下面的卡片网格里托起来 */
+.vc-feature {
+  box-shadow: 0 24px 60px -28px rgb(15 23 42 / 0.6);
+}
+
+/* 卡片封面上的圆形播放钮：默认不可见，悬停时浮现。
+   `padding-left` 是给三角形做视觉居中（几何中心偏左，这是播放图标的通病）。 */
+.vc-play {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  padding-left: 0.2rem;
+  border-radius: 999px;
+  background: #ffffffeb;
+  color: #0f172a;
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(0.85);
+  transition:
+    opacity 0.25s ease,
+    transform 0.25s ease;
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.3);
+}
+
+.vc-play svg {
+  width: 1.35rem;
+  height: 1.35rem;
+}
+
+/* Feature 卡上的大号播放钮：常驻可见（那张卡整块可点，不需要悬停提示） */
+.vc-play--lg {
+  width: 4rem;
+  height: 4rem;
+  opacity: 0.9;
+  transform: translate(-50%, -50%);
+}
+
+.vc-play--lg svg {
+  width: 1.75rem;
+  height: 1.75rem;
+}
+
+/* 悬停卡片时播放钮浮现。`.group` 是 Tailwind 的 group 标记类，
+   挂在 `<Link>` 上（见 VideoCatalog.tsx 的 `className="vc-card group ..."`）。 */
+.group:hover .vc-play {
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1);
+}
+
+/* 横向滚动的分类胶囊条：隐藏滚动条（原站同名类） */
+.scrollbar-hide {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
+}
+
+/* Feature 卡上的信息胶囊：半透明白底 + 细边，压在深色封面上不抢字 */
+.vc-chip-dark {
+  border: 1px solid rgb(255 255 255 / 0.12);
+  border-radius: 0.6rem;
+  background: #ffffff0f;
+  padding: 0.3rem 0.65rem;
+}
