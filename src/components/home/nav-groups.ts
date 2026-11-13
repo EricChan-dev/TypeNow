@@ -211,13 +211,15 @@ export const NAV_GROUPS: NavItem[][] = [
   ],
 
   // ⑤ 账户与增长：低频，放最后
-  //   2026-10-23 新增「合伙人招募」(/home/partner-recruit)：无论是否已开通合伙人，
-  //   始终展示合伙人计划介绍（比例/规则/FAQ）。「推广中心」(/home/partner) 保留
-  //   身份分流：未开通看介绍、已开通看推广工作台。两者并存，各管一头。
+  //   2026-10-23 新增「合伙人招募」：无论是否已开通合伙人，始终展示合伙人计划
+  //   介绍（比例/规则/FAQ）。「推广中心」(/home/partner) 保留身份分流：未开通看
+  //   介绍、已开通看推广工作台。两者并存，各管一头。
+  //   2026-11-13 入口切到 v3 版式（/home/partner-recruit-v3）。v1 路由保留：
+  //   旧链接直达仍可用，hidden-features 测试仍钉住 v1 页面存在。
   //   ⚠️ 会员中心必须保持本组第一：hidden-features 钉住 flatKeys 末位 = /home/membership。
   [
     { key: "/home/membership", label: "会员中心", icon: Crown },
-    { key: "/home/partner-recruit", label: "合伙人招募", icon: UserPlus },
+    { key: "/home/partner-recruit-v3", label: "合伙人招募", icon: UserPlus },
     { key: "/home/partner", label: "推广中心", icon: TrendingUp },
   ],
 ]

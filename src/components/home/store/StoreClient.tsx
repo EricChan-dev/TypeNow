@@ -241,7 +241,7 @@ export function StoreClient({
 
     return () => controller.abort()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeMainTab, activeSubTab, searchQuery, sortMode])
+  }, [activeMainTab, activeSubTab, searchQuery, sortMode, vocabGrade, vocabVersion])
 
   /**
    * 取各分类的课程数。**跟着搜索词走**：标签上的数字就是「当前搜索词下各分类命中多少」，

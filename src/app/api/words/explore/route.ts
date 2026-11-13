@@ -3,6 +3,7 @@ import { db } from "@/lib/db"
 import { wordDetailCache } from "@/lib/db/schema"
 import { eq, sql } from "drizzle-orm"
 import { lookupEcdict } from "@/lib/ecdict"
+import { getWordImage } from "@/lib/word-images"
 import { checkRateLimit } from "@/lib/rate-limit"
 import { getSession } from "@/lib/auth/session"
 
@@ -55,6 +56,11 @@ export async function GET(request: Request) {
       /** 考纲标签（中考/高考/四级…），没有就 null */
       tag: ec?.tagLabels?.[0] ?? null,
       rank: ec?.rank ?? null,
+      /**
+       * 词图（见 `lib/word-images`）。和查词接口同一个取值函数，一个词全站共用一张；
+       * 没有就 null，前端不渲染占位块 —— 空灰块比没图更难看。
+       */
+      imageUrl: getWordImage(row.word),
     }
   })
 

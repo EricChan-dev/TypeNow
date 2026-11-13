@@ -44,6 +44,8 @@ interface ExploreWord {
   gloss: string | null
   tag: string | null
   rank: number | null
+  /** 词图（见 lib/word-images）；没有就是 null，卡片不渲染图片区 */
+  imageUrl: string | null
 }
 
 /** 空态给几个可直接点查的示例词 —— 都是能命中词典接口的常用词 */
@@ -600,6 +602,20 @@ export function DictionaryClient() {
                     onClick={() => { setInput(item.word); void search(item.word) }}
                     className="ww-card"
                   >
+                    {/* 词图：和查词详情、练习页词卡同一份清单（lib/word-images），
+                        一个词全站一张。没有图就不渲染这块，不留灰占位。 */}
+                    {item.imageUrl && (
+                      <span className="ww-card__img">
+                        <Image
+                          src={item.imageUrl}
+                          alt={item.word}
+                          fill
+                          unoptimized
+                          sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                          className="object-cover"
+                        />
+                      </span>
+                    )}
                     <div className="ww-card__top">
                       <span className="ww-card__word">{item.word}</span>
                       {item.phonetic && <span className="ww-card__phon">{item.phonetic}</span>}

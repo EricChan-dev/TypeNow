@@ -4,8 +4,18 @@ import { useId, useRef, useState } from "react"
 import { toast } from "sonner"
 import { PartnerInviteGateModal } from "@/components/home/PartnerInviteGateModal"
 
-/** 免费推广申请；原生 dialog 提供焦点限制、Escape 关闭和焦点恢复。 */
-export function FreePartnerApply() {
+/** 免费推广申请；原生 dialog 提供焦点限制、Escape 关闭和焦点恢复。
+ *
+ * 触发按钮的样式与文案可由外部传入（招募新版页用胶囊按钮），
+ * 但入口本身不允许被隐藏或降级 —— 它是合规上的免费替代通道。
+ */
+export function FreePartnerApply({
+  triggerClassName,
+  triggerLabel,
+}: {
+  triggerClassName?: string
+  triggerLabel?: string
+} = {}) {
   const dialog = useRef<HTMLDialogElement>(null)
   const titleId = useId()
   const [submitting, setSubmitting] = useState(false)
@@ -78,8 +88,12 @@ export function FreePartnerApply() {
   return (
     <div className="mt-3 text-sm">
       {done ? <p role="status">申请已提交，我们会在1～3个工作日内审核，结果以站内通知告知。</p> : (
-        <button type="button" className="cursor-pointer text-accent underline underline-offset-4" onClick={() => dialog.current?.showModal()}>
-          申请免费开通
+        <button
+          type="button"
+          className={triggerClassName ?? "cursor-pointer text-accent underline underline-offset-4"}
+          onClick={() => dialog.current?.showModal()}
+        >
+          {triggerLabel ?? "申请免费开通"}
         </button>
       )}
       <dialog ref={dialog} aria-labelledby={titleId}

@@ -1,0 +1,56 @@
+import type { Metadata } from "next"
+import Link from "next/link"
+import { ArrowLeft } from "lucide-react"
+import { eq } from "drizzle-orm"
+import { getSession } from "@/lib/auth/session"
+import { db } from "@/lib/db"
+import { users } from "@/lib/db/schema"
+import { getPartnerSeatsSold } from "@/lib/partner-seats"
+import { partnerSeatsSold } from "@/lib/pricing"
+import { PartnerRecruitV3 } from "./PartnerRecruitV3"
+
+/** 招募页是登录后才能看的站内页，不进搜索结果；但分享链接仍需要一份像样的标题。 */
+export const metadata: Metadata = {
+  title: "合伙人版 · 喵学社",
+  description:
+    "一个账号，两种用法：自己练，或者带着别人一起练。合伙人版 ¥699 一次买断、终身有效，含全站学习权益与推广资格；仅单级推广，佣金按实际成交金额计算，当日结算。",
+  robots: { index: false, follow: false },
+}
+
+/**
+ * 合伙人招募 v3（2026-11）。
+ *
+ * 与前两版并存，方便横向对照验收，三者读同一份事实源：
+ *   · 已开通（users.is_partner）的用户不再看到 ¥699 下单入口，改为直达推广中心；
+ *   · 席位数字由 getPartnerSeatsSold() 统一提供，不在页面里写死。
+ *
+ * 鉴权与旧页一致：/home 布局已做登录与手机号硬闸，这里再取一次会话用于
+ * 判断身份 —— 布局与页面都会调用 getSession，命中缓存不额外压库。
+ */
+export default async function PartnerRecruitV3Page() {
+  const session = await getSession()
+
+  let isPartner = false
+  if (session && db) {
+    const [user] = await db
+      .select({ isPartner: users.isPartner })
+      .from(users)
+      .where(eq(users.id, session.userId))
+      .limit(1)
+    isPartner = !!user?.isPartner
+  }
+
+  const seatsSold = isPartner ? partnerSeatsSold(0) : await getPartnerSeatsSold()
+
+  return (
+    <>
+      <div className="prv3-back">
+        <Link href="/home" className="prv3-back__link">
+          <ArrowLeft aria-hidden="true" />
+          返回首页
+        </Link>
+      </div>
+      <PartnerRecruitV3 alreadyPartner={isPartner} seatsSold={seatsSold} />
+    </>
+  )
+}

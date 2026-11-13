@@ -10,7 +10,7 @@
  * 这里不是产品代码：数据全部写死在方案组件里，不接任何接口。
  */
 
-import { useState, type ReactNode } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 import "./shell.css"
 
 export type DeviceId = "desk" | "pad" | "phone"
@@ -40,10 +40,20 @@ export function LabShell({
 }) {
   const [versionId, setVersionId] = useState(versions[0].id)
   const [device, setDevice] = useState<DeviceId>("desk")
+  const [dark, setDark] = useState(false)
   const active = versions.find((v) => v.id === versionId) ?? versions[0]
 
+  // 支持 ?v=p11 深链，方便把某一版单独发出去评审（挂载后再同步，避免水合不一致）
+  useEffect(() => {
+    const wanted = new URLSearchParams(window.location.search).get("v")
+    if (wanted && versions.some((v) => v.id === wanted)) setVersionId(wanted)
+  }, [versions])
+
   return (
-    <div className="lsh">
+    <div className={`lsh${dark ? " lsh--dark" : ""}`}>
+      <button type="button" className="lsh-theme" onClick={() => setDark((value) => !value)} aria-pressed={dark}>
+        {dark ? "浅色主题" : "深色主题"}
+      </button>
       <header className="lsh-bar">
         <div className="lsh-id">
           <b>{title}</b>

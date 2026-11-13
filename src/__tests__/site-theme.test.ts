@@ -84,37 +84,55 @@ describe("深色层的接线", () => {
   })
 
   /**
-   * 2026-11 口径反转：脚本从 /home 的 layout 上移到**根 layout**。
+   * 2026-11 口径反转（三次）：
+   *   ① 脚本从 /home 的 layout 上移到**根 layout** —— 应用内跳到 /home 是
+   *      客户端渲染，脚本挂在那层时首屏防闪时灵时不灵。
+   *   ② 实现从 `next/script` 换成 `useServerInsertedHTML` —— 见下一条。
+   *   ③ `useServerInsertedHTML` 也否掉了（会重复注入），最终是服务端组件。
    *
-   * 原来的理由（放根 layout 会让落地页/后台也带上 `data-site-theme`）只是
-   * 「样式洁癖」—— 那些页面没引 site-theme-dark.css，属性无人消费。
-   * 但挂在 /home 有个真问题：应用内跳到 /home 会在客户端渲染这一层，
-   * React 19 会报 "Encountered a script tag while rendering React component"，
-   * 且该脚本在客户端渲染路径上**不保证执行** —— 首屏防闪时灵时不灵。
-   *
-   * 所以这里锁的是新契约：根 layout 有、/home 没有。别再改回去了，
-   * 除非有人能给出「既能执行又不警告」的等价方案。
+   * 这里锁的契约：根 layout 挂载该组件，/home 不挂。
    */
   it("首屏脚本挂在根 layout，而不是 /home 的 layout", () => {
     const rootLayout = read("src/app/layout.tsx")
-    expect(rootLayout).toContain("buildBootScript()")
-    expect(layout).not.toContain("buildBootScript()")
+    expect(rootLayout).toContain("<SiteThemeBootScript />")
+    expect(layout).not.toContain("SiteThemeBootScript")
   })
 
-  it("首屏脚本走 next/script 的 beforeInteractive，不用裸 <script>", () => {
+  it("首屏脚本是服务端组件，不经过 React 客户端的元素创建", () => {
     /*
-      这一条锁的是本地控制台那条报错（2026-11）：
+      锁的是控制台那条报错（2026-11，用户贴的原文）：
         Encountered a script tag while rendering React component.
         Scripts inside React components are never executed when rendering
         on the client.
-      裸 <script> 写在 layout 里，SSR 期就会触发 React 的这条警告，开发态还会
-      被 replay 到浏览器；挪到根 layout 也一样报。next/script + beforeInteractive
-      由 Next 自己注入 head，不经过 React 的元素创建路径。
+          at script (<anonymous>:null:null)
+          at RootLayout (src/app/layout.tsx:89:9)
+
+      前一版是 `next/script` + beforeInteractive，注释里写着「由 Next 自己注入
+      head，不经过 React 的元素创建路径」。**那是不对的**：该策略的内联分支
+      （node_modules/next/dist/client/script.js）最后还是
+      `jsx("script", {dangerouslySetInnerHTML})`，只是把内容包成往
+      `self.__next_s` push，照样是 React 创建出来的 script 元素，照样警告。
+
+      这条警告只存在于客户端渲染器（react-dom-client.development.js /
+      react-dom-profiling.development.js），服务端渲染器 bundle 里没有这个字符串
+      —— 所以它从来不是「SSR 期那条」。React 唯一放行的是 isScriptDataBlock()
+      （application/ld+json 之类）。
+
+      中途试过 useServerInsertedHTML，被服务端 HTML 里出现 12 份脚本否掉了
+      （renderServerInsertedHTML 每次 flush 都遍历全部回调且不清空）。
+      最终方案：没有 "use client" 的服务端组件 —— JSX 只被 react-dom-server
+      渲染成 HTML 字符串，客户端不会创建这个元素。
     */
-    const rootLayout = read("src/app/layout.tsx")
-    expect(rootLayout).toContain('strategy="beforeInteractive"')
-    // 只盯真正的 JSX 标签（注释里会提到 `<script>`，不能一概而论）
-    expect(rootLayout).not.toMatch(/<script\s+dangerouslySetInnerHTML/)
+    const boot = read("src/components/layout/SiteThemeBootScript.tsx")
+    // 服务端组件：一旦加上 "use client" 就退化成客户端渲染，警告会回来。
+    // 只认行首的指令写法 —— 注释里要提到它来解释原因，不能连注释一起禁掉。
+    expect(boot).not.toMatch(/^\s*["']use client["']/m)
+    // 这两条都是被证明踩坑的路子，别再退回去。
+    // 只盯 import/调用：注释里要保留踩坑经过，不能连注释一起禁掉。
+    expect(boot).not.toMatch(/from\s+["']next\/script["']/)
+    expect(boot).not.toMatch(/^\s*useServerInsertedHTML\(/m)
+    // 脚本正文仍然只有一个事实源
+    expect(boot).toContain("buildBootScript()")
   })
 })
 

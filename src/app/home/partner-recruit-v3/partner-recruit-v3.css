@@ -1,0 +1,1010 @@
+/* 合伙人招募 v3 · 品牌蓝 + 白圆角卡片
+ * 配色只引用站内品牌口径（src/app/globals.css）：
+ *   --brand #2563eb / --brand-strong #1d4ed8 / --brand-soft #eff5ff / --brand-border #bfdbfe
+ * 所有规则挂在 .prv3 作用域下，避免与站内其它页面类名互相影响。
+ *
+ * 版式铁律（2026-11 修）：**全页只有一条内容轨道**。
+ * 之前每种区块各写一套宽度 —— 正文 1000 带 28 内边距（左缘 348）、浅色带
+ * 子元素 1000 无内边距（左缘 320）、末屏 860（左缘 390）、返回链接 1160
+ * （左缘 268）—— 1440 视口下四个左缘两两不齐，看起来「没居中」。
+ * 现在统一成：区块本身通栏（深色带才能满幅），内容用 --track 居中，
+ * 左右内边距只用 --gutter 一个变量。
+ */
+
+.prv3 {
+  --ink: #0f172a;
+  --body: #475569;
+  /* 原来 #94a3b8 在白底上只有 2.56:1，低于 WCAG AA 的 4.5:1 —— 返回链接、
+     末屏协议说明、对照板的 dt 都糊成一片。降到 #64748b（白底 4.76:1，
+     #f4f8ff 底 4.47:1）仍然明显弱于正文，但能读。 */
+  --muted: #64748b;
+  --line: #e2e8f0;
+  /* 划线原价的颜色：白底 5.92:1、首屏淡蓝底 5.36:1，深色主题另行覆盖。
+   * 单独一个变量是因为它同时出现在白卡、淡蓝带、末屏浅板三种底上，
+   * 而深色主题下「把浅色值照搬过来」会掉到 3.16:1。 */
+  --strike: #57657a;
+  --brand: #2563eb;
+  --brand-strong: #1d4ed8;
+  --brand-soft: #eff5ff;
+  --brand-border: #bfdbfe;
+  --radius: 18px;
+  /* 内容轨道宽度与页边距：全页唯一的两把尺子 */
+  --track: 1040px;
+  --gutter: 28px;
+  color: var(--ink);
+  background: #ffffff;
+  /* 底部留白要够：移动端有 fixed 的 5-tab 栏（56px + 安全区），
+     原来 72px 会让末屏最后一行压在栏下面。 */
+  padding-bottom: calc(88px + env(safe-area-inset-bottom));
+}
+
+.prv3 h1,
+.prv3 h2,
+.prv3 h3 { margin: 0; letter-spacing: -0.015em; }
+.prv3 p { margin: 0; line-height: 1.75; color: var(--body); }
+
+/* ── 返回链接 ─────────────────────────────────────────────────────────────── */
+/* max-width = --track + 两侧 --gutter：链接左缘正好落在内容轨道左缘上 */
+.prv3-back {
+  max-width: 1096px;
+  margin: 0 auto;
+  padding: 14px 28px 0;
+}
+.prv3-back__link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 13px;
+  text-decoration: none;
+}
+.prv3-back__link:hover { color: var(--brand); }
+.prv3-back__link svg { width: 15px; height: 15px; }
+
+/* ── 首屏 ─────────────────────────────────────────────────────────────────── */
+.prv3-hero {
+  position: relative;
+  overflow: hidden;
+  /* 首屏占满（用户 2026-11：首屏没有占满，底部怪怪的）：原来 hero 高 682，
+   * 900 高的屏下面空出约 170px 生白，下一屏卡片顶悬在半空 —— 像页面没排完。
+   * 68px = 顶栏(30) + 返回链接(38)，是 hero 之上恒定的一截；减掉它，hero 底缘
+   * 正好落在首屏底缘。用 svh 而不是 vh：移动端地址栏收放时不会跳一下。 */
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100svh - 68px);
+  padding: 56px var(--gutter) 0;
+  background: linear-gradient(168deg, #e8f0ff 0%, #eef4ff 34%, #f8fbff 68%, #ffffff 100%);
+}
+/* 毛玻璃背景：真实照片 → 模糊 → 纱罩。
+ *
+ * 三层缺一不可：只放照片会跟标题抢注意力；只模糊不压纱罩，测出来的
+ * 正文对比度会随照片明暗漂移（用户滚动到不同位置文字深浅不一样）；
+ * 纱罩用 84% 白，保证 title 始终压在 #eef4ff 附近的浅底上。
+ *
+ * `filter: blur()` 而不是 `backdrop-filter`：这里模糊的是「自己身后的照片」，
+ * backdrop-filter 模糊的是「这个元素身后的东西」，用错方向等于没效果。 */
+.prv3-hero__media {
+  position: absolute;
+  inset: -8% -4% auto -4%;
+  height: 118%;
+  opacity: 0.5;
+  filter: blur(26px) saturate(1.15);
+  transform: scale(1.04);
+  pointer-events: none;
+}
+.prv3-hero__media img { object-fit: cover; object-position: center 42%; }
+.prv3-hero__media::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    168deg,
+    rgba(232, 240, 255, 0.9) 0%,
+    rgba(238, 244, 255, 0.86) 34%,
+    rgba(248, 251, 255, 0.9) 68%,
+    rgba(255, 255, 255, 0.94) 100%
+  );
+}
+.prv3-hero__glow {
+  position: absolute;
+  top: -180px;
+  right: 0;
+  width: 580px;
+  height: 580px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(37, 99, 235, 0.16), rgba(79, 70, 229, 0.06) 46%, transparent 68%);
+  pointer-events: none;
+}
+.prv3-hero__inner {
+  position: relative;
+  /* 标题区比内容轨道窄一档，但依然居中于同一条轨道 */
+  max-width: 820px;
+  /* 上下 auto：hero 撑满首屏后，标题块在卖点条之上的剩余空间里垂直居中。
+   * 卖点条仍贴 hero 底缘 —— 它没有下边框，本来就是接进下一屏的桥。 */
+  margin: auto;
+  text-align: center;
+}
+.prv3-tag {
+  display: inline-block;
+  padding: 6px 13px;
+  border: 1px solid var(--brand-border);
+  border-radius: 999px;
+  background: #ffffff;
+  color: var(--brand-strong);
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.prv3-hero h1 {
+  margin: 20px 0 0;
+  font-size: 46px;
+  font-weight: 800;
+  line-height: 1.24;
+}
+.prv3-hero h1 em {
+  font-style: normal;
+  color: var(--brand);
+}
+.prv3-hero__lead {
+  max-width: 640px;
+  margin: 18px auto 0;
+  font-size: 16px;
+  line-height: 1.8;
+}
+
+/* 首屏数字条：三个数字各说一件事，替代原来挤在一起的小字 */
+.prv3-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0;
+  max-width: 780px;
+  margin: 30px auto 0;
+  padding: 0;
+  list-style: none;
+}
+.prv3-stats li {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 4px 18px;
+  border-left: 1px solid rgba(37, 99, 235, 0.16);
+}
+.prv3-stats li:first-child { border-left: 0; }
+.prv3-stats b {
+  color: var(--brand-strong);
+  font-size: 34px;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+/* 标签用深一档的蓝灰，而不是 --muted —— 这一行是「这个数字是什么」，
+ * 读不清数字就白写了。深浅靠字号/字重区分，不靠把它调到看不见。 */
+.prv3-stats span {
+  color: #5a6b80;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+/* 价格一律「现价 + 划线原价」并列（用户 2026-11 要求：¥699 出现在哪儿，
+ * ¥999 就跟到哪儿，别让人自己去别处找锚点）。
+ * 划线价只用删除线表达，**不写「仅作价格参考」之类的免责句** —— 那句话
+ * 等于当场告诉用户锚点是假的，比不划线更伤可信度。 */
+.prv3 del,
+.prv3-price del {
+  margin-left: 8px;
+  /* #57657a 而不是 --muted(#64748b)：首屏是淡蓝渐变（≈#eef4ff），
+   * #64748b 在上面只有 4.36:1，白色卡面上才够 4.76:1。删除线价格落在
+   * 两种底色上都有，取更严的那个。 */
+  color: var(--strike);
+  font-size: 0.72em;
+  font-weight: 600;
+  text-decoration-thickness: 1.5px;
+  text-decoration-color: rgba(100, 116, 139, 0.7);
+  font-variant-numeric: tabular-nums;
+}
+/* 行内版：跟在一句正文里，字号跟着正文走，只压到 0.86 —— 0.72 在 14.5px
+ * 的正文里会掉到 10px 出头，读不出是三位数。 */
+.prv3-price { white-space: nowrap; }
+.prv3-price b {
+  color: var(--brand-strong);
+  font-size: 1em;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.prv3-price del { font-size: 0.86em; }
+/* 0.86em 在 13–14.5px 的句子里会掉到 10–11px（对照板的 dd、末屏协议说明），
+ * 「¥999」三个字符在那个尺寸下已经认不出是三位数 —— 一个读不出来的锚点
+ * 等于没有锚点。这两处把删除线钉在 12.5px，比其他地方略大一点，
+ * 也和同屏 13.5px 的标签保持同一视觉层级。 */
+.prv3-end__note .prv3-price del,
+.prv3-end__board dd del { font-size: 12.5px; }
+
+/* 席位进度线与总数同格：本来就是一件事，拆两行读的人得自己拼。
+ * 售罄时整个 em 不渲染（见 TSX），不留「剩余 0 席」。 */
+.prv3-stats__seats em {
+  color: #64748b;
+  font-size: 13px;
+  font-style: normal;
+  font-weight: 600;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+.prv3-stats__seats em strong {
+  color: var(--brand);
+  font-size: 15px;
+  font-weight: 800;
+}
+
+/* 价格格的划线原价：34px 的 ¥699 旁边如果配 0.72em（≈10px）的 ¥999，
+ * 看起来像页脚小字而不是原价。这里定到 13px，并用删除线 + 弱色表明它是
+ * 被替代的旧价。 */
+.prv3-stats__price em {
+  color: var(--strike);
+  font-size: 13px;
+  font-style: normal;
+  font-weight: 600;
+  line-height: 1.5;
+}
+.prv3-stats__price em del {
+  margin-left: 4px;
+  color: var(--strike);
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-decoration-thickness: 1.5px;
+}
+/* 卖点条里的划线价跟着 15.5px 的现价走 */
+.prv3-points del {
+  margin-left: 5px;
+  color: var(--strike);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration-thickness: 1.5px;
+}
+
+.prv3-cta {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 28px;
+}
+.prv3-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 28px;
+  border: 0;
+  border-radius: 999px;
+  font-size: 15.5px;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: none;
+  transition: transform 0.15s ease, box-shadow 0.2s ease, background 0.2s ease;
+}
+.prv3-btn--primary {
+  background: var(--brand);
+  color: #ffffff;
+  box-shadow: 0 10px 24px -10px rgba(37, 99, 235, 0.7);
+}
+.prv3-btn--primary:hover {
+  background: var(--brand-strong);
+  transform: translateY(-1px);
+  box-shadow: 0 14px 30px -12px rgba(37, 99, 235, 0.8);
+}
+.prv3-btn span {
+  padding: 3px 9px;
+  border-radius: 999px;
+  /* 原来是 rgba(255,255,255,.2) —— 白蒙层压在品牌蓝上得到浅底（#5182ef），
+   * 白字在上面只有 3.63:1，按钮里那个价格其实是看不清的。
+   * 换成深蒙层：底变 #1e4cb1，白字 7.71:1，划线价 5.39:1，两行都过 AA。 */
+  background: rgba(15, 23, 42, 0.3);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+/* 按钮胶囊里的划线价：底色是深蓝，沿用 .prv3 del 的灰会糊掉 ——
+ * 用 78% 白压暗一档，和 ¥699 拉开层次但仍过 AA。 */
+.prv3-btn span s {
+  margin-left: 5px;
+  color: rgba(255, 255, 255, 0.78);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration-thickness: 1.5px;
+  text-decoration-color: rgba(255, 255, 255, 0.6);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 事实标签：原来是一行 12px 灰字串起来的四条约束，改成可逐条读的胶囊 */
+.prv3-facts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin: 20px auto 0;
+  padding: 0;
+  max-width: 720px;
+  list-style: none;
+}
+.prv3-facts li {
+  padding: 6px 13px;
+  border: 1px solid var(--brand-border);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.72);
+  color: #4b6076;
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* 免费通道只在页尾出现（首屏不展示）。
+ * 合规上它必须始终在 DOM、可点、不被埋；但它不是首屏的主行动，所以
+ * 视觉上退到最后 —— 小字、只有下划线，不做成第二个按钮。
+ *
+ * 颜色取 #647080：在末屏底板 #f4f8ff 上 4.73:1，刚好过 WCAG AA。
+ * 之前用的 #8b98a9 只有 2.75:1 —— 「退到最后」不等于「看不清」，
+ * 这条通道是合规要求必须能读、能点的。
+ *
+ * `.prv3 p.xxx`（0,2,1）而不是 `.prv3-end__free`（0,1,0）：顶部有一条
+ * `.prv3 p { color: var(--body) }`（0,1,1），单靠类选择器压不住，这行会
+ * 显示成正文色而不是收尾用的灰。 */
+.prv3 p.prv3-end__free {
+  margin-top: 12px;
+  color: #647080;
+  font-size: 13px;
+  line-height: 1.7;
+}
+.prv3-quiet-link {
+  margin: 0 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #647080;
+  font-size: 13px;
+  text-decoration: underline;
+  text-decoration-color: #94a3b8;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.prv3-quiet-link:hover { color: #334155; text-decoration-color: #475569; }
+
+/* 五词卖点条 */
+.prv3-points {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 1px;
+  max-width: var(--track);
+  margin: 44px auto 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--brand-border);
+  border-bottom: 0;
+  border-radius: var(--radius) var(--radius) 0 0;
+  background: var(--brand-border);
+  overflow: hidden;
+}
+.prv3-points li {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+  padding: 20px 16px;
+  background: #ffffff;
+  text-align: center;
+}
+.prv3-points b {
+  color: var(--brand-strong);
+  font-size: 15.5px;
+  font-weight: 800;
+}
+/* 卖点条的第二行是「这件事的具体数值」，不能和背景糊在一起 */
+.prv3-points span { color: #5a6b80; font-size: 13.5px; font-weight: 600; }
+
+/* ── 通用区块 ─────────────────────────────────────────────────────────────── */
+/* 区块通栏（深色带才能满幅），内容统一由 --track 居中。
+ * 所有直接子元素共享同一条轨道 —— 这就是「全页只有一条左缘」的落点。 */
+.prv3-sec {
+  max-width: none;
+  margin: 0 auto;
+  padding: 64px var(--gutter) 0;
+}
+/* 用 `.prv3 .prv3-sec > *`（0,2,0）而不是 `.prv3-sec > *`（0,1,0）：
+ * 下面 .prv3-rules / .prv3-steps / .prv3-check 为清掉列表默认边距写了
+ * `margin: 0`，与单类选择器优先级相同且排在后面，会把这里的 auto 覆盖掉，
+ * 于是这三个块贴到 padding 内缘（1440 下左缘 258，别处 300）。
+ * 提高一档特异性后，居中不再依赖样式表里的书写顺序。 */
+.prv3 .prv3-sec > * {
+  max-width: var(--track);
+  margin-left: auto;
+  margin-right: auto;
+}
+.prv3-sec--tint {
+  margin-top: 56px;
+  padding: 56px var(--gutter);
+  background: linear-gradient(180deg, #f7faff, #ffffff);
+  border-top: 1px solid #eef2f8;
+  border-bottom: 1px solid #eef2f8;
+}
+.prv3-sec__head { margin-bottom: 30px; }
+.prv3-sec__head h2 {
+  font-size: 29px;
+  font-weight: 800;
+  line-height: 1.35;
+}
+.prv3-sec__head p { margin-top: 10px; font-size: 15px; }
+
+/* ── 痛点 ─────────────────────────────────────────────────────────────────── */
+.prv3-pains {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+.prv3-pains article {
+  padding: 26px 24px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: #ffffff;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+}
+.prv3-pains article:hover {
+  border-color: var(--brand-border);
+  box-shadow: 0 16px 34px -22px rgba(15, 23, 42, 0.35);
+  transform: translateY(-2px);
+}
+.prv3-pains__n {
+  display: inline-block;
+  margin-bottom: 12px;
+  color: var(--brand-border);
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+.prv3-pains h3 { font-size: 17px; font-weight: 700; line-height: 1.5; }
+.prv3-pains p { margin-top: 8px; font-size: 14.5px; }
+
+/* ── 权益 ─────────────────────────────────────────────────────────────────── */
+.prv3-benefits { display: grid; gap: 14px; }
+.prv3-benefits article {
+  display: grid;
+  grid-template-columns: 52px 1fr;
+  gap: 18px;
+  align-items: start;
+  padding: 24px 26px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: #ffffff;
+}
+.prv3-benefits__icon {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  background: var(--brand-soft);
+  border: 1px solid var(--brand-border);
+  color: var(--brand-strong);
+  font-size: 19px;
+  font-weight: 800;
+}
+.prv3-benefits h3 { font-size: 17px; font-weight: 700; }
+.prv3-benefits p { margin-top: 6px; font-size: 14.5px; }
+
+/* 权益区真人图带：三张实拍，图注压在磨砂玻璃条上。
+ *
+ * 图注**必须**是玻璃而不是半透明黑：照片明暗不可控（study 那张亮、
+ * office 那张暗），半透明黑在亮图上会掉到 3:1 以下。backdrop-filter 把
+ * 身后的像素先糊掉再压 72% 白，文字底就稳定在浅灰，白字换成深字也照样过 AA。
+ * 不支持 backdrop-filter 的浏览器由 background 的白色兜底，不会变成透明。 */
+.prv3-shots {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin: 36px auto 0;
+  padding: 0;
+  list-style: none;
+  max-width: var(--track);
+}
+.prv3-shots li {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  border-radius: 16px;
+  overflow: hidden;
+  background: var(--brand-soft);
+  border: 1px solid var(--line);
+}
+.prv3-shots li img {
+  object-fit: cover;
+  transition: transform 0.5s ease;
+}
+.prv3-shots li:hover img { transform: scale(1.04); }
+.prv3-shots__glass {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 12px;
+  padding: 9px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.72);
+  -webkit-backdrop-filter: blur(12px) saturate(1.4);
+  backdrop-filter: blur(12px) saturate(1.4);
+  color: #1e293b;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.45;
+  text-align: left;
+}
+
+/* ── 人群 ─────────────────────────────────────────────────────────────────── */
+.prv3-people__tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 18px;
+}
+.prv3-people__tabs button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #ffffff;
+  color: var(--body);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.18s ease, background 0.18s ease, color 0.18s ease;
+}
+.prv3-people__tabs button:hover { border-color: var(--brand-border); }
+.prv3-people__tabs button.is-on {
+  border-color: transparent;
+  background: var(--accent, var(--brand));
+  color: #ffffff;
+}
+.prv3-people__mono {
+  display: grid;
+  place-items: center;
+  flex: 0 0 30px;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: var(--brand-soft);
+  color: var(--brand-strong);
+  font-size: 14px;
+  font-weight: 800;
+}
+.prv3-people__tabs button.is-on .prv3-people__mono {
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+.prv3-people__panel {
+  display: grid;
+  grid-template-columns: 1.15fr 0.85fr;
+  gap: 24px;
+  align-items: center;
+  padding: 28px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: #ffffff;
+}
+.prv3-people__copy h3 { font-size: 21px; font-weight: 800; line-height: 1.42; }
+.prv3-people__copy p { margin-top: 12px; font-size: 14.5px; }
+.prv3-people__pill {
+  display: inline-block;
+  margin-top: 16px;
+  padding: 4px 10px;
+  border: 1px solid var(--brand-border);
+  border-radius: 999px;
+  background: var(--brand-soft);
+  color: var(--brand-strong);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.prv3-people__img {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--brand-soft);
+}
+.prv3-people__img img { object-fit: cover; }
+
+/* ── 三步 ─────────────────────────────────────────────────────────────────── */
+.prv3-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+.prv3-steps li {
+  position: relative;
+  padding: 26px 24px;
+  border: 1px solid var(--brand-border);
+  border-radius: var(--radius);
+  background: #ffffff;
+}
+.prv3-steps__n {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  margin-bottom: 14px;
+  border-radius: 10px;
+  background: var(--brand);
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 800;
+}
+.prv3-steps h3 { font-size: 17px; font-weight: 700; }
+.prv3-steps p { margin-top: 8px; font-size: 14.5px; }
+
+/* ── 门槛自检 ─────────────────────────────────────────────────────────────── */
+.prv3-check {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.prv3-check li {
+  display: grid;
+  grid-template-columns: 34px 1fr;
+  gap: 14px;
+  align-items: center;
+  padding: 17px 20px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #ffffff;
+}
+.prv3-check li > span {
+  color: var(--brand-border);
+  font-size: 13.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+.prv3-check p { font-size: 15px; color: var(--ink); }
+
+/* ── 规则表 ───────────────────────────────────────────────────────────────── */
+.prv3-sec--rules {
+  margin-top: 56px;
+  padding: 56px var(--gutter);
+  background: linear-gradient(160deg, #1d4ed8, #2563eb 46%, #4f46e5);
+  color: #ffffff;
+}
+.prv3-sec--rules .prv3-sec__head h2 { color: #ffffff; }
+.prv3-sec--rules .prv3-sec__head p { color: rgba(255, 255, 255, 0.78); }
+.prv3-rules {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  margin: 0;
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.22);
+}
+.prv3-rules > div {
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  gap: 14px;
+  padding: 15px 18px;
+  background: rgba(255, 255, 255, 0.08);
+}
+.prv3-rules dt {
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.prv3-rules dd {
+  margin: 0;
+  color: #ffffff;
+  font-size: 14.5px;
+  line-height: 1.6;
+}
+/* 用 `.prv3 p.xxx`（两个类 + 元素）压过 `.prv3 p`，避免上 !important ——
+ * 深色底上的说明文字必须比正文更淡，但这条不该污染整份样式表的优先级。 */
+.prv3 p.prv3-rules__foot {
+  margin-top: 18px;
+  color: rgba(255, 255, 255, 0.66);
+  font-size: 13px;
+  text-align: center;
+}
+
+/* ── FAQ ──────────────────────────────────────────────────────────────────── */
+.prv3-faq { display: grid; gap: 10px; }
+.prv3-faq article {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #ffffff;
+  overflow: hidden;
+  transition: border-color 0.18s ease;
+}
+.prv3-faq article.is-open { border-color: var(--brand-border); }
+.prv3-faq button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  padding: 18px 20px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.prv3-faq button i {
+  flex: 0 0 auto;
+  color: var(--brand);
+  font-size: 17px;
+  font-style: normal;
+  font-weight: 700;
+}
+.prv3-faq p {
+  padding: 0 20px 18px;
+  font-size: 14.5px;
+}
+
+/* ── 末屏 ─────────────────────────────────────────────────────────────────── */
+/* 原来是一个 860 宽的居中窄列：左边一大块空，右侧什么也没有，
+ * 而且所有信息都是一行行 12–14px 小字。改成左文右板的双栏：
+ * 左边留给人读的句子，右边把「价格/有效期/结算/提现」摊成一张对照板。 */
+.prv3-end {
+  max-width: none;
+  margin: 0 auto;
+  padding: 72px var(--gutter) 0;
+}
+.prv3-end > * {
+  max-width: var(--track);
+  margin-left: auto;
+  margin-right: auto;
+}
+.prv3-end__grid {
+  display: grid;
+  grid-template-columns: 1.05fr 0.95fr;
+  gap: 40px;
+  align-items: start;
+  padding: 34px 34px 36px;
+  border: 1px solid var(--brand-border);
+  border-radius: 22px;
+  background: linear-gradient(155deg, #f4f8ff, #ffffff 62%);
+}
+.prv3-end__copy { text-align: left; }
+.prv3-end h2 { font-size: 29px; font-weight: 800; line-height: 1.36; }
+.prv3-end__lead { margin: 14px 0 0; max-width: none; font-size: 15px; }
+.prv3-end .prv3-cta { justify-content: flex-start; margin-top: 24px; }
+/* 同样用 `.prv3 p.xxx` 压过 `.prv3 p` 的正文色：这一行是协议说明，
+ * 该和正文拉开距离，而不是和上面那段 lead 一个颜色。 */
+.prv3 p.prv3-end__note {
+  margin-top: 16px;
+  color: var(--muted);
+  font-size: 13.5px;
+  line-height: 1.8;
+}
+.prv3-end__free { text-align: left; }
+
+/* 对照板：与左侧文案形成两种版式，不是又一段小字 */
+.prv3-end__board {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: #ffffff;
+  overflow: hidden;
+}
+.prv3-end__board > div {
+  display: grid;
+  grid-template-columns: 88px 1fr;
+  gap: 12px;
+  align-items: baseline;
+  padding: 14px 18px;
+  border-top: 1px solid #eef2f8;
+}
+.prv3-end__board > div:first-child { border-top: 0; }
+.prv3-end__board dt {
+  color: var(--muted);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.prv3-end__board dd {
+  margin: 0;
+  color: var(--ink);
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.55;
+}
+.prv3-end__board dd b { color: var(--brand-strong); }
+
+/* ── 深色主题 ─────────────────────────────────────────────────────────────── */
+html[data-site-theme="dark"] .prv3 {
+  --ink: #e8eefb;
+  --body: #a9b6cb;
+  --muted: #7c8ba1;
+  /* #8fa0b8 在 #0b1220 上 7.03:1、卡片 #0f172a 上 6.71:1 —— 都过 AA */
+  --strike: #8fa0b8;
+  --line: #1e293b;
+  --brand-soft: #16243f;
+  --brand-border: #1e3a8a;
+  background: #0b1220;
+}
+html[data-site-theme="dark"] .prv3-hero {
+  background: linear-gradient(168deg, #0c1a33 0%, #0b1526 40%, #0b1220 100%);
+}
+/* 深色下照片压得更狠：亮照片模糊后会把整块首屏提亮，深底变得不均匀 */
+html[data-site-theme="dark"] .prv3-hero__media { opacity: 0.26; }
+html[data-site-theme="dark"] .prv3-hero__media::after {
+  background: linear-gradient(
+    168deg,
+    rgba(12, 26, 51, 0.9) 0%,
+    rgba(11, 21, 38, 0.88) 40%,
+    rgba(11, 18, 32, 0.94) 100%
+  );
+}
+html[data-site-theme="dark"] .prv3-shots li {
+  border-color: #1e293b;
+  background: #16243f;
+}
+html[data-site-theme="dark"] .prv3-shots li img { opacity: 0.88; }
+html[data-site-theme="dark"] .prv3-shots__glass {
+  background: rgba(15, 23, 42, 0.74);
+  border-color: rgba(147, 197, 253, 0.24);
+  color: #dbe6f6;
+}
+html[data-site-theme="dark"] .prv3-tag {
+  background: #0f1c33;
+  border-color: #1e3a8a;
+  color: #93c5fd;
+}
+html[data-site-theme="dark"] .prv3-hero h1 em { color: #60a5fa; }
+html[data-site-theme="dark"] .prv3-stats li { border-left-color: rgba(147, 197, 253, 0.2); }
+html[data-site-theme="dark"] .prv3-stats b { color: #93c5fd; }
+html[data-site-theme="dark"] .prv3-stats span { color: #b6c4d8; }
+html[data-site-theme="dark"] .prv3-stats__seats em { color: #8fa0b8; }
+html[data-site-theme="dark"] .prv3-stats__seats em strong { color: #7dd3fc; }
+html[data-site-theme="dark"] .prv3-facts li {
+  background: rgba(22, 36, 63, 0.7);
+  border-color: #1e3a8a;
+  color: #a9b6cb;
+}
+html[data-site-theme="dark"] .prv3-points {
+  background: #1e293b;
+  border-color: #1e293b;
+}
+html[data-site-theme="dark"] .prv3-points li { background: #0f172a; }
+html[data-site-theme="dark"] .prv3-points b { color: #93c5fd; }
+html[data-site-theme="dark"] .prv3-points span { color: #b6c4d8; }
+html[data-site-theme="dark"] .prv3-sec--tint {
+  background: linear-gradient(180deg, #0d1729, #0b1220);
+  border-color: #16233a;
+}
+html[data-site-theme="dark"] .prv3-pains article,
+html[data-site-theme="dark"] .prv3-benefits article,
+html[data-site-theme="dark"] .prv3-people__panel,
+html[data-site-theme="dark"] .prv3-steps li,
+html[data-site-theme="dark"] .prv3-check li,
+html[data-site-theme="dark"] .prv3-faq article {
+  background: #0f172a;
+  border-color: #1e293b;
+}
+html[data-site-theme="dark"] .prv3-people__tabs button {
+  background: #0f172a;
+  border-color: #1e293b;
+  color: var(--body);
+}
+html[data-site-theme="dark"] .prv3-people__mono {
+  background: #16243f;
+  color: #93c5fd;
+}
+html[data-site-theme="dark"] .prv3-benefits__icon {
+  background: #16243f;
+  border-color: #1e3a8a;
+  color: #93c5fd;
+}
+html[data-site-theme="dark"] .prv3-check p { color: var(--ink); }
+html[data-site-theme="dark"] .prv3-check li > span { color: #1e40af; }
+html[data-site-theme="dark"] .prv3-faq button { color: var(--ink); }
+html[data-site-theme="dark"] .prv3-sec--rules {
+  background: linear-gradient(160deg, #10245c, #122a63 46%, #1b1f52);
+}
+html[data-site-theme="dark"] .prv3-end__grid {
+  background: linear-gradient(155deg, #0d1a30, #0b1220 62%);
+  border-color: #1e3a8a;
+}
+html[data-site-theme="dark"] .prv3-end__board {
+  background: #0f172a;
+  border-color: #1e293b;
+}
+html[data-site-theme="dark"] .prv3-end__board > div { border-top-color: #16233a; }
+html[data-site-theme="dark"] .prv3-end__board dd { color: var(--ink); }
+html[data-site-theme="dark"] .prv3-end__board dd b { color: #93c5fd; }
+html[data-site-theme="dark"] .prv3-quiet-link,
+html[data-site-theme="dark"] .prv3-end__free { color: #7c8ba1; }
+html[data-site-theme="dark"] .prv3-quiet-link:hover { color: #94a3b8; }
+html[data-site-theme="dark"] .prv3-back__link:hover { color: #60a5fa; }
+
+/* ── 响应式 ───────────────────────────────────────────────────────────────── */
+@media (max-width: 1100px) {
+  .prv3 { --track: 100%; }
+}
+
+@media (max-width: 900px) {
+  .prv3 { --gutter: 18px; }
+  /* 窄屏 hero 之上只剩 ~48px（顶栏 + 返回链接，768 实测 48 / 390 实测 45，
+   * 取 48：390 的内容本来就超过一屏，不受 min-height 影响） */
+  .prv3-hero { padding: 40px var(--gutter) 0; min-height: calc(100svh - 48px); }
+  .prv3-hero h1 { font-size: 33px; }
+  .prv3-hero__lead { font-size: 15px; }
+  .prv3-stats { max-width: 560px; margin-top: 24px; }
+  .prv3-stats b { font-size: 27px; }
+  .prv3-stats li { padding: 2px 12px; }
+  .prv3-shots { grid-template-columns: 1fr; gap: 12px; margin-top: 28px; }
+  .prv3-shots li { aspect-ratio: 16 / 9; }
+  .prv3-points {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin-top: 32px;
+  }
+  .prv3-points li:last-child { grid-column: span 2; }
+  .prv3-sec { padding: 44px var(--gutter) 0; }
+  .prv3-sec--tint,
+  .prv3-sec--rules { padding: 44px var(--gutter); margin-top: 40px; }
+  .prv3-sec__head h2,
+  .prv3-end h2 { font-size: 23px; }
+  .prv3-pains,
+  .prv3-steps,
+  .prv3-rules { grid-template-columns: 1fr; }
+  .prv3-people__tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .prv3-people__panel { grid-template-columns: 1fr; }
+  .prv3-people__img { order: -1; }
+  .prv3-rules > div { grid-template-columns: 80px 1fr; }
+  /* 末屏：双栏在窄屏收成单栏，且先文案后对照板 */
+  .prv3-end { padding: 48px var(--gutter) 0; }
+  .prv3-end__grid { grid-template-columns: 1fr; gap: 26px; padding: 24px 20px 26px; }
+  .prv3-end .prv3-cta { justify-content: center; }
+  .prv3-end__copy { text-align: center; }
+  .prv3-end__free { text-align: center; }
+  .prv3-end__note { text-align: center; }
+  .prv3-back { max-width: none; padding: 12px var(--gutter) 0; }
+}
+
+@media (max-width: 560px) {
+  .prv3-hero h1 { font-size: 27px; }
+  .prv3-stats { grid-template-columns: 1fr; gap: 12px; max-width: 320px; }
+  .prv3-stats li {
+    flex-direction: row;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 0;
+    border-left: 0;
+    border-top: 1px solid rgba(37, 99, 235, 0.14);
+  }
+  .prv3-stats li:first-child { border-top: 0; }
+  /* 席位格有三行（数字 / 标签 / 进度）：横排会把进度挤到数字右边变成一长条，
+   * 所以它单独回到竖排，进度行贴左。 */
+  .prv3-stats__seats {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: baseline;
+    column-gap: 12px;
+    row-gap: 4px;
+  }
+  .prv3-stats__seats b { grid-row: 1; }
+  .prv3-stats__seats span { grid-row: 1; text-align: right; }
+  .prv3-stats__seats em { grid-column: 1 / -1; text-align: left; }
+  .prv3-stats b { font-size: 24px; }
+  .prv3-stats span { text-align: right; }
+  .prv3-facts li { font-size: 13px; padding: 5px 11px; }
+  .prv3-btn { width: 100%; justify-content: center; }
+  .prv3-cta { flex-direction: column; }
+  .prv3-people__tabs { grid-template-columns: 1fr; }
+  .prv3-end__board > div { grid-template-columns: 76px 1fr; padding: 12px 14px; }
+}

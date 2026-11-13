@@ -31,7 +31,7 @@ export default function PartnerGate() {
 
         <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
           <Link
-            href="/home/partner-recruit"
+            href="/home/partner-recruit-v3"
             className="inline-flex items-center gap-1.5 rounded-xl bg-[#ea580c] bg-gradient-to-r from-[#f97316] to-[#ea580c] px-6 py-3 text-[13.5px] font-semibold text-white shadow-[0_8px_20px_rgba(234,88,12,0.24)] transition-transform duration-150 hover:-translate-y-px active:translate-y-px"
           >
             开通合伙人版
