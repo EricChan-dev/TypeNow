@@ -47,6 +47,23 @@ const SUBSCRIPTION_RENEWAL_RATE = `${Math.round(COMMISSION_RATE.subscription.ren
 const WITHDRAW_MIN = formatYuan(WITHDRAW_MIN_FEN)
 
 /**
+ * 回本算术：全部从 lib/pricing 与 lib/partner-rules 推出来，一个数都不手写。
+ *
+ * 合伙人版实收 ¥699，每卖出一单合伙人版按 50% 计佣 = ¥349.50，
+ * 两单正好 ¥699.00 —— 覆盖开通成本。这里只做除法，不做任何收益承诺：
+ * 页面上的措辞是「两单即回本」，指的是抵消开通成本，不是赚多少。
+ */
+const PARTNER_COMMISSION_EACH_FEN = Math.round(
+  (PARTNER_PLAN?.firstAmount ?? 69900) * COMMISSION_RATE.partner.first,
+)
+const PARTNER_COMMISSION_EACH = formatYuan(PARTNER_COMMISSION_EACH_FEN)
+const PAYBACK_ORDERS = Math.max(
+  1,
+  Math.ceil((PARTNER_PLAN?.firstAmount ?? 69900) / PARTNER_COMMISSION_EACH_FEN),
+)
+const PAYBACK_TOTAL = formatYuan(PARTNER_COMMISSION_EACH_FEN * PAYBACK_ORDERS)
+
+/**
  * 价格一律「现价 + 划线价」并列。
  *
  * 用户要求：¥699 出现的每个地方都要带上划线价 ¥999，别让人自己去别处找
@@ -56,6 +73,10 @@ const WITHDRAW_MIN = formatYuan(WITHDRAW_MIN_FEN)
  * 只用 `<del>` 表达划线，**不写「仅作价格参考」「不参与收费」这类免责句**：
  * 那句话等于当场告诉用户划线价是假的，比不划线更伤可信度。（合规风险本身
  * 不在文案层解决，在 lib/pricing.ts 的已在案风险评估里。）
+ *
+ * 2026-11 用户复看：「划线原价 ¥999」这种写法也不许出现 —— 把「原价」两个字
+ * 摆在数字旁边，等于替用户念了一遍「这是原价」，反而像在自我解释。
+ * 现在划线价只作为一个被划掉的数字紧挨着现价，页面上没有任何「原价」字样。
  */
 function Price() {
   return (
@@ -186,11 +207,15 @@ const PEOPLE = [
   },
 ]
 
-const STEPS = [
+const STEPS: { n: string; title: string; body: ReactNode }[] = [
   {
     n: "1",
     title: "开通，拿到资格",
-    body: `一次买断 ${PARTNER_PRICE}（原价 ${PARTNER_LIST_PRICE}），开通后立刻可用全部学习内容与推广后台。`,
+    body: (
+      <>
+        一次买断 <Price />，开通后立刻可用全部学习内容与推广后台。
+      </>
+    ),
   },
   {
     n: "2",
@@ -205,8 +230,16 @@ const STEPS = [
 ]
 
 /** 规则表：哇学社把规则藏在条款里，我们反过来 —— 一屏之内全部列出。 */
-const RULE_ROWS = [
-  { k: "价格", v: `${PARTNER_PRICE} 一次买断，划线原价 ${PARTNER_LIST_PRICE}；终身有效，不按年续费` },
+const RULE_ROWS: { k: string; v: ReactNode }[] = [
+  {
+    k: "价格",
+    // 现价与被划掉的数字并排，不写「原价」「划线价」这类前缀 —— 见文件头 2026-11 那段。
+    v: (
+      <>
+        <Price /> 一次买断；终身有效，不按年续费
+      </>
+    ),
+  },
   { k: "有效期", v: "终身，无需按年续费" },
   { k: "会员卡首单", v: SUBSCRIPTION_FIRST_RATE },
   { k: "会员卡续费", v: SUBSCRIPTION_RENEWAL_RATE },
@@ -250,7 +283,12 @@ const FAQ = [
   },
   {
     q: "一定要先付费吗？",
-    a: `开通合伙人版需要 ${PARTNER_PRICE}（原价 ${PARTNER_LIST_PRICE}），一次买断、终身有效。暂时不想付费，也可以走免费申请通道：提交材料、人工审核，不影响任何学习权益。`,
+    a: (
+      <>
+        开通合伙人版需要 <Price />，一次买断、终身有效。暂时不想付费，也可以走免费申请通道：
+        提交材料、人工审核，不影响任何学习权益。
+      </>
+    ),
   },
   {
     q: "会不会变成拉人头、多层级？",
@@ -327,9 +365,10 @@ export function PartnerRecruitV3({
             <li className="prv3-stats__price">
               <b>{PARTNER_PRICE}</b>
               <span>一次买断 · 终身有效</span>
-              {/* 划线价和现价同格：用户在哪儿看到 ¥699，就在哪儿看到 ¥999。 */}
+              {/* 划线价和现价同格：用户在哪儿看到 ¥699，就在哪儿看到 ¥999。
+                  只放被划掉的数字，不写「原价」两个字。 */}
               <em>
-                原价 <del>{PARTNER_LIST_PRICE}</del>
+                <del>{PARTNER_LIST_PRICE}</del>
               </em>
             </li>
             <li>
@@ -337,6 +376,20 @@ export function PartnerRecruitV3({
               <span>会员卡首单佣金</span>
             </li>
           </ul>
+
+          {/*
+            回本提示（用户 2026-11：找一个地方加一个「2 单即回本」的明显提示）。
+            数字是除出来的，不是写出来的：¥699 ÷ 每单 ¥349.50 = 2 单，见文件头
+            PAYBACK_ORDERS 的推导。措辞只做除法 —— 「抵消开通成本」，
+            不写收益、不写回本周期、不写「轻松回本」。
+          */}
+          <p className="prv3-payback">
+            <b>{PAYBACK_ORDERS} 单即回本</b>
+            <span>
+              合伙人版每单佣金 {PARTNER_COMMISSION_EACH}，
+              {PAYBACK_ORDERS} 单合计 {PAYBACK_TOTAL}，正好抵消开通成本
+            </span>
+          </p>
 
           <div className="prv3-cta">
             {alreadyPartner ? (
@@ -535,55 +588,72 @@ export function PartnerRecruitV3({
 
       {/* ── 底部 ─────────────────────────────────────────────────────────── */}
       {/*
-        末屏版式：左文右板。
-        原来是一个 860 宽的居中窄列，所有信息都是一行行 12–14px 小字，
-        两侧还各留着一大块空白。现在把「要读的句子」和「要核对的数字」
-        拆成两种版式：左边保留人文语气，右边把价格/有效期/结算/提现
-        摊成一张对照板 —— 同样是这些事实，但不用在段落里找。
+        末屏版式（2026-11 重做）：深蓝收束屏。
+        原来是白底左文右板的双栏卡片 —— 和上面几屏的浅色卡片长得太像，
+        页面读到最后没有「到此为止」的信号；六行事实还被挤进右栏，
+        每行 88px 标签配小字，读起来像附录。
+        现在改成整屏深蓝收口（与「规则表」那一屏前后呼应），
+        中间一条竖轴：标签 → 标题 → 价格 → 回本 → 按钮 → 协议 → 免费通道，
+        最后把六条事实摊成 3×2 的贴片网格，逐条可核对，不再当附录。
       */}
       <section className="prv3-end">
-        <div className="prv3-end__grid">
-          <div className="prv3-end__copy">
-            <h2>先自己用明白，再决定要不要分享</h2>
-            <p className="prv3-end__lead">
-              合伙人版的价值首先在你自己的练习里。如果你只是想找人一起练，这里没有门槛；
-              如果你打算把它推荐给别人，规则已经全部写在上面。
-            </p>
-            <div className="prv3-cta">
-              {alreadyPartner ? (
-                <Link className="prv3-btn prv3-btn--primary" href="/home/partner">
-                  进入推广中心
-                  <span>已开通</span>
-                </Link>
-              ) : (
-                <PartnerCheckoutButton className="prv3-btn prv3-btn--primary">
-                  开通合伙人版
-                  <span>{PARTNER_PRICE} <s>{PARTNER_LIST_PRICE}</s></span>
-                </PartnerCheckoutButton>
-              )}
-            </div>
-            <p className="prv3-end__note">
-              <Price /> 一次买断、终身有效。开通即视为已阅读并同意《合伙人推广合作协议》。
-            </p>
-            {alreadyPartner ? null : (
-              <p className="prv3-end__free">
-                <FreePartnerApply triggerClassName="prv3-quiet-link" triggerLabel="申请免费推广权益" />
-                <span>（需提交材料人工审核，约 1–3 个工作日；付费开通立即生效）</span>
-              </p>
+        <div className="prv3-end__inner">
+          <span className="prv3-end__tag">最后一步</span>
+          <h2>先自己用明白，再决定要不要分享</h2>
+          <p className="prv3-end__lead">
+            合伙人版的价值首先在你自己的练习里。如果你只是想找人一起练，这里没有门槛；
+            如果你打算把它推荐给别人，规则已经全部写在上面。
+          </p>
+
+          {/* 价格：现价大，被划掉的数字跟着，不写「原价」两个字。 */}
+          <p className="prv3-end__price">
+            <b>{PARTNER_PRICE}</b>
+            <del>{PARTNER_LIST_PRICE}</del>
+            <span>一次买断 · 终身有效 · 不按年续费</span>
+          </p>
+
+          <p className="prv3-end__payback">
+            <b>{PAYBACK_ORDERS} 单即回本</b>
+            <span>
+              每单佣金 {PARTNER_COMMISSION_EACH}，{PAYBACK_ORDERS} 单正好抵消 {PARTNER_PRICE} 的开通成本
+            </span>
+          </p>
+
+          <div className="prv3-cta">
+            {alreadyPartner ? (
+              <Link className="prv3-btn prv3-btn--primary" href="/home/partner">
+                进入推广中心
+                <span>已开通</span>
+              </Link>
+            ) : (
+              <PartnerCheckoutButton className="prv3-btn prv3-btn--primary">
+                开通合伙人版
+                <span>{PARTNER_PRICE} <s>{PARTNER_LIST_PRICE}</s></span>
+              </PartnerCheckoutButton>
             )}
           </div>
 
+          <p className="prv3-end__note">
+            <Price /> 一次买断、终身有效。开通即视为已阅读并同意《合伙人推广合作协议》。
+          </p>
+          {alreadyPartner ? null : (
+            <p className="prv3-end__free">
+              <FreePartnerApply triggerClassName="prv3-quiet-link" triggerLabel="申请免费推广权益" />
+              <span>（需提交材料人工审核，约 1–3 个工作日；付费开通立即生效）</span>
+            </p>
+          )}
+
           {/*
-            对照板：与左侧文案形成两种版式。数字全部来自 lib/pricing 与
+            事实贴片：六条能核对的数字。全部来自 lib/pricing 与
             lib/partner-rules，不在这里手写第二份，避免过期。
           */}
-          <dl className="prv3-end__board">
+          <dl className="prv3-end__facts">
             <div>
               <dt>价格</dt>
               <dd>
-                <b>{PARTNER_PRICE}</b> 一次买断
+                <b>{PARTNER_PRICE}</b> 一次买断 <del>{PARTNER_LIST_PRICE}</del>
                 <br />
-                划线原价 <del>{PARTNER_LIST_PRICE}</del>，不按年续费
+                不按年续费
               </dd>
             </div>
             <div>

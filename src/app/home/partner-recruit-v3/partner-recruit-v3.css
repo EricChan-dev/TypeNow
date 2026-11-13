@@ -33,9 +33,10 @@
   --gutter: 28px;
   color: var(--ink);
   background: #ffffff;
-  /* 底部留白要够：移动端有 fixed 的 5-tab 栏（56px + 安全区），
-     原来 72px 会让末屏最后一行压在栏下面。 */
-  padding-bottom: calc(88px + env(safe-area-inset-bottom));
+  /* 底部留白不再由容器给：末屏现在是深蓝满幅收口，容器留白会在深蓝下面
+   * 露出一条白边。安全区（移动端 fixed 5-tab 栏 56px + safe-area）改由
+   * .prv3-end 自己的 padding-bottom 吸收，见末屏那一段。 */
+  padding-bottom: 0;
 }
 
 .prv3 h1,
@@ -219,7 +220,7 @@
  * 等于没有锚点。这两处把删除线钉在 12.5px，比其他地方略大一点，
  * 也和同屏 13.5px 的标签保持同一视觉层级。 */
 .prv3-end__note .prv3-price del,
-.prv3-end__board dd del { font-size: 12.5px; }
+.prv3-end__facts dd del { font-size: 12.5px; }
 
 /* 席位进度线与总数同格：本来就是一件事，拆两行读的人得自己拼。
  * 售罄时整个 em 不渲染（见 TSX），不留「剩余 0 席」。 */
@@ -236,6 +237,35 @@
   font-size: 15px;
   font-weight: 800;
 }
+
+/* 回本提示（首屏）：用户 2026-11 要求「找一个地方加一个 2 单即回本的明显提示」。
+ *
+ * 放在数字条与主按钮之间 —— 恰好是「看到价格」和「决定付钱」中间那一秒。
+ * 数字全部是除出来的（¥699 ÷ ¥349.50 = 2），不是写出来的，见 TSX 的
+ * PAYBACK_ORDERS。措辞只做除法：抵消开通成本，不提收益、不提回本周期。
+ *
+ * `.prv3 p.prv3-payback`（0,2,0）压过 `.prv3 p`（0,1,1）的正文色。 */
+.prv3 p.prv3-payback {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  max-width: 100%;
+  margin: 22px auto 0;
+  padding: 10px 20px;
+  border: 1px solid var(--brand-border);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.88);
+  box-shadow: 0 10px 24px -18px rgba(29, 78, 216, 0.7);
+  line-height: 1.5;
+}
+.prv3-payback b {
+  color: var(--brand-strong);
+  font-size: 16px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.prv3-payback span { color: #475569; font-size: 13.5px; }
 
 /* 价格格的划线原价：34px 的 ¥699 旁边如果配 0.72em（≈10px）的 ¥999，
  * 看起来像页脚小字而不是原价。这里定到 13px，并用删除线 + 弱色表明它是
@@ -754,75 +784,187 @@
 }
 
 /* ── 末屏 ─────────────────────────────────────────────────────────────────── */
-/* 原来是一个 860 宽的居中窄列：左边一大块空，右侧什么也没有，
- * 而且所有信息都是一行行 12–14px 小字。改成左文右板的双栏：
- * 左边留给人读的句子，右边把「价格/有效期/结算/提现」摊成一张对照板。 */
+/* 2026-11 重做：原来是白底左文右板的双栏卡片，和上面几屏的浅色卡片太像，
+ * 读到最后没有「到底了」的信号；六行事实还被压进右栏当附录。
+ * 现在整屏深蓝收口，内容走一条居中竖轴，六条事实改为 3×2 贴片网格。
+ *
+ * 为什么是「深藏青」而不是「规则屏那种亮蓝」：
+ * ① 层次 —— 规则屏是亮蓝(#1d4ed8→#4f46e5)，末屏再深一档(#102456→#22306f)，
+ *    读到底能看出「更里面」，而不是同一个色块再铺一遍；
+ * ② 对比度 —— 亮蓝 #2563eb 上 82% 白只有 4.01:1、66% 白只有 3.14:1，
+ *    末屏的协议说明与贴片标签会整片掉到 AA 以下。深藏青三档实测（取最差
+ *    色标，因为渐变是斜的、文字可能落在任何一点）：纯白 10.6:1、
+ *    82% 白 7.69:1、66% 白 5.55:1、贴片 dt 6.18:1、被划掉的数字 5.35:1，
+ *    全部过 AA。 */
 .prv3-end {
-  max-width: none;
+  margin-top: 56px;
+  /* 88px + safe-area 是从 .prv3 接手过来的底部安全区（移动端 fixed 5-tab 栏）。
+   * 放在这一屏里，深蓝才能一直铺到页面最底，不留白边。 */
+  padding: 72px var(--gutter) calc(76px + 88px + env(safe-area-inset-bottom));
+  background: linear-gradient(168deg, #102456 0%, #153a86 46%, #22306f 100%);
+  color: #ffffff;
+}
+.prv3-end__inner {
+  max-width: 780px;
   margin: 0 auto;
-  padding: 72px var(--gutter) 0;
+  text-align: center;
 }
-.prv3-end > * {
-  max-width: var(--track);
-  margin-left: auto;
-  margin-right: auto;
+.prv3-end__tag {
+  display: inline-block;
+  padding: 6px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.42);
+  border-radius: 999px;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
 }
-.prv3-end__grid {
-  display: grid;
-  grid-template-columns: 1.05fr 0.95fr;
-  gap: 40px;
-  align-items: start;
-  padding: 34px 34px 36px;
-  border: 1px solid var(--brand-border);
-  border-radius: 22px;
-  background: linear-gradient(155deg, #f4f8ff, #ffffff 62%);
+.prv3-end h2 {
+  margin-top: 18px;
+  color: #ffffff;
+  font-size: 31px;
+  font-weight: 800;
+  line-height: 1.34;
 }
-.prv3-end__copy { text-align: left; }
-.prv3-end h2 { font-size: 29px; font-weight: 800; line-height: 1.36; }
-.prv3-end__lead { margin: 14px 0 0; max-width: none; font-size: 15px; }
-.prv3-end .prv3-cta { justify-content: flex-start; margin-top: 24px; }
-/* 同样用 `.prv3 p.xxx` 压过 `.prv3 p` 的正文色：这一行是协议说明，
- * 该和正文拉开距离，而不是和上面那段 lead 一个颜色。 */
-.prv3 p.prv3-end__note {
-  margin-top: 16px;
-  color: var(--muted);
-  font-size: 13.5px;
+/* 这几行都是 <p>：必须用 `.prv3 p.xxx`（0,2,1）压过顶部的
+ * `.prv3 p { color: var(--body); margin: 0 }`（0,1,1），
+ * 否则深底上的白字会被改成正文灰、间距也会被清零。 */
+.prv3 p.prv3-end__lead {
+  max-width: 620px;
+  margin: 14px auto 0;
+  color: rgba(255, 255, 255, 0.82);
+  font-size: 15px;
   line-height: 1.8;
 }
-.prv3-end__free { text-align: left; }
-
-/* 对照板：与左侧文案形成两种版式，不是又一段小字 */
-.prv3-end__board {
-  display: grid;
-  gap: 0;
-  margin: 0;
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  background: #ffffff;
-  overflow: hidden;
-}
-.prv3-end__board > div {
-  display: grid;
-  grid-template-columns: 88px 1fr;
-  gap: 12px;
+/* 价格行：现价最大，划掉的数字并排，后缀跟在后面。
+ * 深蓝底上白字 21:1，被划掉的部分用 70% 白（≈ 9:1），两档都过 AA。 */
+.prv3 p.prv3-end__price {
+  display: flex;
   align-items: baseline;
-  padding: 14px 18px;
-  border-top: 1px solid #eef2f8;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 26px auto 0;
 }
-.prv3-end__board > div:first-child { border-top: 0; }
-.prv3-end__board dt {
-  color: var(--muted);
+.prv3-end__price b {
+  color: #ffffff;
+  font-size: 40px;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.prv3-end__price del {
+  margin-left: 0;
+  color: rgba(255, 255, 255, 0.7);
+  font-size: 17px;
+  font-weight: 600;
+  text-decoration-thickness: 1.5px;
+  text-decoration-color: rgba(255, 255, 255, 0.6);
+  font-variant-numeric: tabular-nums;
+}
+.prv3-end__price span {
+  flex-basis: 100%;
+  color: rgba(255, 255, 255, 0.8);
   font-size: 13.5px;
-  font-weight: 600;
 }
-.prv3-end__board dd {
-  margin: 0;
-  color: var(--ink);
-  font-size: 14.5px;
-  font-weight: 600;
-  line-height: 1.55;
+/* 回本提示在末屏是「实心胶囊」版本，比首屏那条更重 —— 这一屏是决策屏 */
+.prv3 p.prv3-end__payback {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: center;
+  margin: 20px auto 0;
+  padding: 11px 22px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  line-height: 1.5;
 }
-.prv3-end__board dd b { color: var(--brand-strong); }
+.prv3-end__payback b { color: #ffffff; font-size: 16.5px; font-weight: 800; }
+.prv3-end__payback span { color: rgba(255, 255, 255, 0.86); font-size: 13.5px; }
+
+.prv3-end .prv3-cta { margin-top: 26px; }
+/* 末屏按钮反色：深蓝底上的品牌蓝按钮会糊成一片，改成白底蓝字 */
+.prv3-end .prv3-btn--primary {
+  background: #ffffff;
+  color: var(--brand-strong);
+  box-shadow: 0 14px 30px -14px rgba(2, 6, 23, 0.7);
+}
+.prv3-end .prv3-btn--primary:hover {
+  background: #eef4ff;
+  color: var(--brand-strong);
+}
+.prv3-end .prv3-btn span { background: rgba(29, 78, 216, 0.1); }
+/* 白底按钮胶囊里的划线价：0.72 的透明蓝压在 #e8edfb 上只有 3.37:1 ——
+ * 「¥999」是个三位数锚点，读不清等于没锚点。提到 0.92 得 4.94:1。 */
+.prv3-end .prv3-btn span s {
+  color: rgba(29, 78, 216, 0.92);
+  text-decoration-color: rgba(29, 78, 216, 0.62);
+}
+/* 协议说明：深底上必须比正文淡但可读（66% 白 ≈ 6.4:1） */
+.prv3 p.prv3-end__note {
+  margin-top: 16px;
+  color: rgba(255, 255, 255, 0.66);
+  font-size: 13px;
+  line-height: 1.8;
+}
+.prv3-end__note .prv3-price b { color: rgba(255, 255, 255, 0.9); }
+/* 协议说明里那个被划掉的数字：0.6 落在最差色标上只有 4.9:1，太贴线；
+ * 提到 0.72 → 6.29:1，仍是全屏最弱的一档，但读得清。 */
+.prv3-end__note .prv3-price del { color: rgba(255, 255, 255, 0.72); }
+/* 免费通道：合规要求始终可读可点，深底上用 80% 白（≈8.4:1） */
+.prv3 p.prv3-end__free {
+  margin-top: 12px;
+  color: rgba(255, 255, 255, 0.8);
+  font-size: 13px;
+  line-height: 1.7;
+}
+.prv3-end .prv3-quiet-link {
+  color: #ffffff;
+  text-decoration-color: rgba(255, 255, 255, 0.62);
+}
+.prv3-end .prv3-quiet-link:hover { color: #ffffff; text-decoration-color: #ffffff; }
+
+/* 事实贴片：3×2，六条能核对的数字。原来是一个 88px 标签 + 小字的附录板 */
+.prv3-end__facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 34px 0 0;
+  text-align: left;
+}
+.prv3-end__facts > div {
+  padding: 15px 16px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.08);
+}
+.prv3-end__facts dt {
+  /* 0.72 白压在 8% 白贴片上是最差色标 5.27:1；原来写的 0.68 只有 4.89:1，
+   * 勉强过线，斜渐变里再暗一点就掉下去。 */
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.prv3-end__facts dd {
+  margin: 6px 0 0;
+  color: rgba(255, 255, 255, 0.94);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.6;
+}
+.prv3-end__facts dd b { color: #ffffff; font-weight: 800; }
+.prv3-end__facts dd del {
+  margin-left: 6px;
+  /* 0.62 在贴片上只有 4.35:1，差一点没过 AA；0.72 → 5.27:1 */
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration-thickness: 1.5px;
+  text-decoration-color: rgba(255, 255, 255, 0.5);
+}
 
 /* ── 深色主题 ─────────────────────────────────────────────────────────────── */
 html[data-site-theme="dark"] .prv3 {
@@ -868,6 +1010,17 @@ html[data-site-theme="dark"] .prv3-hero h1 em { color: #60a5fa; }
 html[data-site-theme="dark"] .prv3-stats li { border-left-color: rgba(147, 197, 253, 0.2); }
 html[data-site-theme="dark"] .prv3-stats b { color: #93c5fd; }
 html[data-site-theme="dark"] .prv3-stats span { color: #b6c4d8; }
+/* 回本胶囊：浅色版是「88% 白玻璃 + 深灰字」，深色下必须整块反过来 ——
+ * 只改文字不改底，深灰字压在浅玻璃上实测只有 1.59:1（探针第一次跑出来
+ * 的那个 1.59 就是它）。改成 92% #16243f 玻璃 + #a9b6cb 字 = 7.63:1，
+ * 强调色 #93c5fd = 8.68:1。 */
+html[data-site-theme="dark"] .prv3 p.prv3-payback {
+  border-color: #1e3a8a;
+  background: rgba(22, 36, 63, 0.92);
+  box-shadow: none;
+}
+html[data-site-theme="dark"] .prv3-payback b { color: #93c5fd; }
+html[data-site-theme="dark"] .prv3-payback span { color: #a9b6cb; }
 html[data-site-theme="dark"] .prv3-stats__seats em { color: #8fa0b8; }
 html[data-site-theme="dark"] .prv3-stats__seats em strong { color: #7dd3fc; }
 html[data-site-theme="dark"] .prv3-facts li {
@@ -915,19 +1068,26 @@ html[data-site-theme="dark"] .prv3-faq button { color: var(--ink); }
 html[data-site-theme="dark"] .prv3-sec--rules {
   background: linear-gradient(160deg, #10245c, #122a63 46%, #1b1f52);
 }
-html[data-site-theme="dark"] .prv3-end__grid {
-  background: linear-gradient(155deg, #0d1a30, #0b1220 62%);
-  border-color: #1e3a8a;
+/* 末屏深色：整屏本来就是深蓝收口，深色主题下压到更暗的蓝，
+ * 和页面上其它浅色卡片区分开，同时白色文字对比度反而更高。 */
+html[data-site-theme="dark"] .prv3-end {
+  background: linear-gradient(168deg, #10245c 0%, #122a63 44%, #1b1f52 100%);
 }
-html[data-site-theme="dark"] .prv3-end__board {
-  background: #0f172a;
-  border-color: #1e293b;
+html[data-site-theme="dark"] .prv3-end__facts > div {
+  border-color: rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
 }
-html[data-site-theme="dark"] .prv3-end__board > div { border-top-color: #16233a; }
-html[data-site-theme="dark"] .prv3-end__board dd { color: var(--ink); }
-html[data-site-theme="dark"] .prv3-end__board dd b { color: #93c5fd; }
-html[data-site-theme="dark"] .prv3-quiet-link,
-html[data-site-theme="dark"] .prv3-end__free { color: #7c8ba1; }
+html[data-site-theme="dark"] .prv3-end .prv3-btn--primary {
+  background: #ffffff;
+  color: #10245c;
+}
+html[data-site-theme="dark"] .prv3-end .prv3-btn--primary:hover {
+  background: #dbe6f6;
+  color: #10245c;
+}
+html[data-site-theme="dark"] .prv3 p.prv3-end__note { color: rgba(255, 255, 255, 0.66); }
+html[data-site-theme="dark"] .prv3 p.prv3-end__free { color: rgba(255, 255, 255, 0.8); }
+html[data-site-theme="dark"] .prv3-end .prv3-quiet-link { color: #ffffff; }
 html[data-site-theme="dark"] .prv3-quiet-link:hover { color: #94a3b8; }
 html[data-site-theme="dark"] .prv3-back__link:hover { color: #60a5fa; }
 
@@ -965,13 +1125,14 @@ html[data-site-theme="dark"] .prv3-back__link:hover { color: #60a5fa; }
   .prv3-people__panel { grid-template-columns: 1fr; }
   .prv3-people__img { order: -1; }
   .prv3-rules > div { grid-template-columns: 80px 1fr; }
-  /* 末屏：双栏在窄屏收成单栏，且先文案后对照板 */
-  .prv3-end { padding: 48px var(--gutter) 0; }
-  .prv3-end__grid { grid-template-columns: 1fr; gap: 26px; padding: 24px 20px 26px; }
-  .prv3-end .prv3-cta { justify-content: center; }
-  .prv3-end__copy { text-align: center; }
-  .prv3-end__free { text-align: center; }
-  .prv3-end__note { text-align: center; }
+  /* 末屏：竖轴不变，事实贴片从 3 列收成 2 列 */
+  .prv3-end {
+    margin-top: 40px;
+    padding: 52px var(--gutter) calc(56px + 88px + env(safe-area-inset-bottom));
+  }
+  .prv3-end__facts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .prv3-end h2 { font-size: 23px; }
+  .prv3-end__price b { font-size: 34px; }
   .prv3-back { max-width: none; padding: 12px var(--gutter) 0; }
 }
 
@@ -1006,5 +1167,14 @@ html[data-site-theme="dark"] .prv3-back__link:hover { color: #60a5fa; }
   .prv3-btn { width: 100%; justify-content: center; }
   .prv3-cta { flex-direction: column; }
   .prv3-people__tabs { grid-template-columns: 1fr; }
-  .prv3-end__board > div { grid-template-columns: 76px 1fr; padding: 12px 14px; }
+  /* 窄屏回本胶囊换行：一长串在 320 宽里会被压成两行小字 */
+  .prv3 p.prv3-payback {
+    flex-direction: column;
+    align-items: flex-start;
+    text-align: left;
+    border-radius: 16px;
+    padding: 12px 16px;
+  }
+  .prv3-end__facts { grid-template-columns: 1fr; }
+  .prv3-end__payback { flex-direction: column; align-items: center; }
 }
