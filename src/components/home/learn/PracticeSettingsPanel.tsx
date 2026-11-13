@@ -22,9 +22,6 @@ import { createPortal } from "react-dom"
 
 import {
   CHINESE_FONT_SIZE_RANGE,
-  CORRECT_DISPLAY_OPTIONS,
-  COURSE_IMAGE_SCALE_AUTO,
-  COURSE_IMAGE_SCALE_RANGE,
   ERROR_SOUND_OPTIONS,
   FONT_OPTIONS,
   FONT_SIZE_RANGE,
@@ -33,13 +30,10 @@ import {
   QUESTION_SOUND_OPTIONS,
   SPEECH_RATES,
   SUCCESS_SOUND_OPTIONS,
-  THEME_OPTIONS,
   fontOption,
-  isAutoCourseImageScale,
-  isDarkTheme,
-  themeLabel,
   type PracticeSettings,
 } from "@/lib/practice-settings"
+import { type ThemeStyle } from "@/lib/practice-prefs"
 import {
   playErrorSound,
   playKeyboardSound,
@@ -60,6 +54,23 @@ interface TabDef {
   desc: string
 }
 
+/**
+ * 显示风格只留两档，来源是 `practice_theme`（见 practice-prefs 的 ThemeStyle）。
+ *
+ * 原站是四档（浅色标准 / 浅色纯白 / 深色标准 / 深色纯黑），TypeNow 的练习页 CSS
+ * 只有 `data-theme="light"` 一套浅色覆盖，另外三档没有任何规则 —— 选了也不生效。
+ * 2026-11 用户决定：只保留真正生效的两档。
+ */
+const THEME_STYLE_CHOICES: Array<{ id: ThemeStyle; label: string }> = [
+  { id: "light", label: "浅色模式" },
+  { id: "dark", label: "深色模式" },
+]
+
+const THEME_SWATCHES: Record<ThemeStyle, string> = {
+  light: "linear-gradient(160deg, #eff6ff, #ffffff)",
+  dark: "linear-gradient(160deg, #0f1419, #0a0d12)",
+}
+
 /** tab 定义。icon / 标题 / 副标题 / 区块标题逐字抄自原站。 */
 const TABS: TabDef[] = [
   { id: "appearance", icon: "◐", title: "外观", subtitle: "字体与主题", heading: "外观", desc: "调整练习界面的阅读体验。" },
@@ -78,6 +89,17 @@ export interface PracticeSettingsPanelProps {
   open: boolean
   settings: PracticeSettings
   onChange: (patch: Partial<PracticeSettings>) => void
+  /**
+   * 练习页当前明暗（唯一来源：`practice_theme`）。
+   *
+   * 历史上这里是 `isDarkTheme(settings.theme)` —— 面板读 `tn_practice_settings.theme`
+   * （四档、缺省浅色），壳读 `practice_theme`（两档、缺省深色），于是默认进练习页
+   * 是黑的、打开面板却是浅色的。2026-11 用户拍板只留两档、只留一个来源，
+   * 面板改为直接接收壳的明暗，自己不再推断。
+   */
+  themeStyle: ThemeStyle
+  /** 切换练习页明暗。由调用方写回 `practice_theme` 并同步壳的 `data-theme`。 */
+  onThemeStyleChange: (next: ThemeStyle) => void
   onClose: () => void
   /** 打开 TypeNow 专属的「更多设置」弹窗。 */
   onOpenMoreSettings?: () => void
@@ -92,7 +114,7 @@ export interface PracticeSettingsPanelProps {
   /**
    * 发音偏好的真实音色。面板本身不认识 TTS 来源（有道 / 系统），只渲染传进来的
    * 列表：`youdao:<name>`、`browser:`（系统默认）、`browser:<name>`。
-   * 传空数组时这一卡只显示「进入题目自动播放」。
+   * 传空数组时这一卡不渲染。
    */
   voiceValue?: string
   voiceOptions?: Array<{ id: string; label: string }>
@@ -239,6 +261,8 @@ export default function PracticeSettingsPanel({
   open,
   settings,
   onChange,
+  themeStyle,
+  onThemeStyleChange,
   onClose,
   onOpenMoreSettings,
   moreSettingsCount,
@@ -252,7 +276,7 @@ export default function PracticeSettingsPanel({
 }: PracticeSettingsPanelProps) {
   const [tab, setTab] = useState<TabId>("appearance")
   const modalRef = useRef<HTMLDivElement | null>(null)
-  const dark = isDarkTheme(settings.theme)
+  const dark = themeStyle === "dark"
 
   /**
    * 每次打开都回到第一个 tab —— 和原站一致，避免停在上次看的那页。
@@ -346,30 +370,19 @@ export default function PracticeSettingsPanel({
 
             {tab === "appearance" ? (
               <>
-                <SettingCard label="显示风格" value={themeLabel(settings.theme)}>
+                <SettingCard label="显示风格" value={themeStyle === "dark" ? "深色模式" : "浅色模式"}>
                   <ChoiceGroup
-                    options={THEME_OPTIONS}
-                    value={settings.theme}
-                    columns={4}
-                    onSelect={(id) => onChange({ theme: id })}
-                    renderPrefix={(id) => {
-                      const opt = THEME_OPTIONS.find((o) => o.id === id)
-                      return (
-                        <span
-                          className="psx-theme-swatch"
-                          aria-hidden="true"
-                          style={{ ["--swatch" as string]: opt?.swatch ?? "#cbd5e1" }}
-                        />
-                      )
-                    }}
-                  />
-                </SettingCard>
-
-                <SettingCard label="绿幕直播">
-                  <SwitchRow
-                    label="绿幕直播模式（页面不显示绿色 / 青色，抠像时内容不会被抠掉）"
-                    on={settings.greenScreenSafe}
-                    onToggle={() => onChange({ greenScreenSafe: !settings.greenScreenSafe })}
+                    options={THEME_STYLE_CHOICES}
+                    value={themeStyle}
+                    columns={2}
+                    onSelect={onThemeStyleChange}
+                    renderPrefix={(id) => (
+                      <span
+                        className="psx-theme-swatch"
+                        aria-hidden="true"
+                        style={{ ["--swatch" as string]: THEME_SWATCHES[id] }}
+                      />
+                    )}
                   />
                 </SettingCard>
 
@@ -399,23 +412,6 @@ export default function PracticeSettingsPanel({
                     value={settings.inputStyle}
                     columns={2}
                     onSelect={(id) => onChange({ inputStyle: id })}
-                  />
-                </SettingCard>
-
-                <SettingCard
-                  label="练习页布局"
-                  value={settings.compactLayout === "auto" ? "自动" : settings.compactLayout === "compact" ? "手机布局" : "宽屏布局"}
-                  note="自动：手机和展开的折叠屏用手机布局（底部横条 + 提交按钮），平板和电脑用宽屏布局。"
-                >
-                  <ChoiceGroup
-                    options={[
-                      { id: "auto" as const, label: "自动" },
-                      { id: "compact" as const, label: "手机布局" },
-                      { id: "wide" as const, label: "宽屏布局" },
-                    ]}
-                    value={settings.compactLayout}
-                    columns={3}
-                    onSelect={(id) => onChange({ compactLayout: id })}
                   />
                 </SettingCard>
 
@@ -449,50 +445,12 @@ export default function PracticeSettingsPanel({
                   </div>
                 </SettingCard>
 
-                <SettingCard
-                  label="课程图片"
-                  value={isAutoCourseImageScale(settings.courseImageScale) ? "自适应" : `${settings.courseImageScale}%`}
-                >
+                <SettingCard label="课程图片">
                   <SwitchRow
                     label="显示课程图片"
                     on={settings.showCourseImage}
                     onToggle={() => onChange({ showCourseImage: !settings.showCourseImage })}
                   />
-                  <div style={{ marginTop: "0.7rem" }}>
-                    <input
-                      type="range"
-                      className="psx-range"
-                      min={COURSE_IMAGE_SCALE_RANGE.min}
-                      max={COURSE_IMAGE_SCALE_RANGE.max}
-                      step={COURSE_IMAGE_SCALE_RANGE.step}
-                      value={settings.courseImageScale}
-                      aria-label="课程图片大小"
-                      style={{
-                        ["--range-progress" as string]: `${
-                          ((settings.courseImageScale - COURSE_IMAGE_SCALE_RANGE.min) /
-                            (COURSE_IMAGE_SCALE_RANGE.max - COURSE_IMAGE_SCALE_RANGE.min)) *
-                          100
-                        }%`,
-                      }}
-                      onChange={(e) => onChange({ courseImageScale: Number(e.target.value) })}
-                    />
-                    <div className="psx-range-labels">
-                      <span>小</span>
-                      <span>自适应</span>
-                      <span>大</span>
-                    </div>
-                    {!isAutoCourseImageScale(settings.courseImageScale) ? (
-                      <div className="psx-footer-actions">
-                        <button
-                          type="button"
-                          className="psx-text-btn"
-                          onClick={() => onChange({ courseImageScale: COURSE_IMAGE_SCALE_AUTO })}
-                        >
-                          恢复自适应
-                        </button>
-                      </div>
-                    ) : null}
-                  </div>
                 </SettingCard>
 
                 <div className="psx-preview">
@@ -538,13 +496,6 @@ export default function PracticeSettingsPanel({
                       onSelect={onVoiceChange}
                     />
                   ) : null}
-                  <div style={{ marginTop: "0.7rem" }}>
-                    <SwitchRow
-                      label="进入题目自动播放"
-                      on={settings.autoPlayAudioEnabled}
-                      onToggle={() => onChange({ autoPlayAudioEnabled: !settings.autoPlayAudioEnabled })}
-                    />
-                  </div>
                 </SettingCard>
 
                 <SettingCard label="朗读语速" value={`${settings.speechRate}x`}>
@@ -692,42 +643,12 @@ export default function PracticeSettingsPanel({
 
             {tab === "practice" ? (
               <>
-                <SettingCard
-                  label="答对显示"
-                  value={settings.correctDisplayMode === "concise" ? "简洁模式" : "丰富模式"}
-                >
-                  <ChoiceGroup
-                    options={CORRECT_DISPLAY_OPTIONS}
-                    value={settings.correctDisplayMode}
-                    columns={2}
-                    onSelect={(id) => onChange({ correctDisplayMode: id })}
-                  />
-                </SettingCard>
-
-                <SettingCard
-                  label="拼图答对后自动下一题"
-                  note="关闭后停在解析页，用快捷键「继续下一题」（默认 Enter）或点「下一题」再继续。听写模式不受影响。"
-                >
-                  <SwitchRow
-                    label="拼图答对后自动进入下一题"
-                    on={settings.puzzleAutoAdvance}
-                    onToggle={() => onChange({ puzzleAutoAdvance: !settings.puzzleAutoAdvance })}
-                  />
-                </SettingCard>
-
                 <SettingCard label="听写辅助">
                   <SwitchRow
                     label="空格下显示音标"
                     on={settings.showBlankPhonetic}
                     onToggle={() => onChange({ showBlankPhonetic: !settings.showBlankPhonetic })}
                   />
-                  <div style={{ marginTop: "0.6rem" }}>
-                    <SwitchRow
-                      label="逐词即时校验（输错立刻标红，不用等按确认）"
-                      on={settings.instantWordCheck}
-                      onToggle={() => onChange({ instantWordCheck: !settings.instantWordCheck })}
-                    />
-                  </div>
                 </SettingCard>
 
                 {showSegmentPractice ? (
@@ -746,25 +667,6 @@ export default function PracticeSettingsPanel({
                     on={settings.immersiveMode}
                     onToggle={() => onChange({ immersiveMode: !settings.immersiveMode })}
                   />
-                  {settings.immersiveMode ? (
-                    <div style={{ marginTop: "0.65rem", display: "grid", gap: "0.55rem" }}>
-                      <SwitchRow
-                        label="隐藏底部播放/答案/收藏栏"
-                        on={settings.immersiveHideFooter}
-                        onToggle={() => onChange({ immersiveHideFooter: !settings.immersiveHideFooter })}
-                      />
-                      <SwitchRow
-                        label="隐藏拆句按钮"
-                        on={settings.immersiveHideSegment}
-                        onToggle={() => onChange({ immersiveHideSegment: !settings.immersiveHideSegment })}
-                      />
-                      <SwitchRow
-                        label="隐藏练习模式切换按钮"
-                        on={settings.immersiveHideModeSwitch}
-                        onToggle={() => onChange({ immersiveHideModeSwitch: !settings.immersiveHideModeSwitch })}
-                      />
-                    </div>
-                  ) : null}
                 </SettingCard>
               </>
             ) : null}

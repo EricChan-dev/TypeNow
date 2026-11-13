@@ -184,7 +184,6 @@ import {
   FONT_OPTIONS,
   getPracticeSettingsServerSnapshot,
   getPracticeSettingsSnapshot,
-  isDarkTheme,
   practiceStyleVars,
   subscribePracticeSettings,
   writePracticeSettings,
@@ -666,6 +665,22 @@ export function DictationPractice({
   }, [])
 
   /**
+   * 切换练习页明暗 —— **唯一入口**。
+   *
+   * 主题只有一个来源：`practice_theme`（见 practice-prefs）。这里既更新壳的
+   * `data-theme`，也把值写回 localStorage；齿轮面板与设置面板的「显示风格」
+   * 都走它，不再各自写一份。
+   *
+   * 历史上设置面板写的是 `tn_practice_settings.theme`（四档、缺省浅色），
+   * 壳读的是 `practice_theme`（两档、缺省深色）—— 同一个「练习页是深还是浅」
+   * 有两份状态，于是默认进练习页是黑的、打开面板却是浅色的。现在合并掉了。
+   */
+  const changeThemeStyle = useCallback((next: ThemeStyle) => {
+    setThemeStyle(next)
+    saveThemeStyle(next)
+  }, [])
+
+  /**
    * 设置变更的唯一入口。
    *
    * 刻意不在 `setPracticeSettings(prev => …)` 的 updater 里做副作用 —— StrictMode
@@ -676,12 +691,6 @@ export function DictationPractice({
       const next = { ...practiceSettings, ...patch }
       writePracticeSettings(next)
 
-      // 主题分四档，练习页只认明 / 暗两态
-      if (patch.theme !== undefined) {
-        const nextTheme = isDarkTheme(next.theme) ? "dark" : "light"
-        setThemeStyle(nextTheme)
-        saveThemeStyle(nextTheme)
-      }
       // 键盘音效就是全局 SFX 开关（同一件事，不另起一个键）
       if (patch.keyboardSoundEnabled !== undefined) setSfxEnabled(patch.keyboardSoundEnabled)
       if (patch.immersiveMode !== undefined) setImmersive(patch.immersiveMode)
@@ -691,12 +700,18 @@ export function DictationPractice({
       if (patch.speechRate !== undefined) updateTtsSettings({ rate: patch.speechRate })
 
       /**
-       * 字号 / 字体族 / 输入样式写回「个性化」那一套状态。
+       * 字号 / 字体族 / 输入样式写回「个性化」那一套状态，并**落盘**。
        *
        * 这三项**只有一个主人**：`applyPersonalization` 负责把它们写到壳元素上，
        * 并触发宽度重算。这里若另外往壳上写一套 `--practice-font-*`，
        * 每次渲染都会把个性化弹窗的设置覆盖掉，两个入口互相打架。
        * 所以只改 `personalization`，让 effect（约 1787 行）统一落地。
+       *
+       * ⚠️ 落盘是 2026-11 修的 bug：原来这里只 `setPersonalization`，而
+       * `saveDictationInputSettings` 只有「更多设置 → 个性化」弹窗的保存按钮
+       * （约 6413 行）才调。于是从齿轮面板改输入样式 / 字号 / 字体，
+       * **界面当下变了、刷新就丢** —— 用户反馈「设置不真正生效」包含这一条。
+       * 现在两个入口共用同一条持久化路径。
        */
       if (
         patch.fontSize !== undefined ||
@@ -706,16 +721,19 @@ export function DictationPractice({
         const size = Math.min(40, Math.max(16, Math.round(next.fontSize * 8)))
         const fontFamilyOverride =
           FONT_OPTIONS.find((o) => o.id === next.fontFamily)?.family ?? null
-        setPersonalization((prev) => ({
-          ...prev,
-          size: patch.fontSize !== undefined ? size : prev.size,
-          inputStyle: patch.inputStyle !== undefined ? next.inputStyle : prev.inputStyle,
+        // 先算出合并结果再落 —— 不在 updater 里写盘，理由同上（StrictMode 跑两遍）。
+        const merged = {
+          ...personalization,
+          size: patch.fontSize !== undefined ? size : personalization.size,
+          inputStyle: patch.inputStyle !== undefined ? next.inputStyle : personalization.inputStyle,
           fontFamilyOverride:
-            patch.fontFamily !== undefined ? fontFamilyOverride : prev.fontFamilyOverride,
-        }))
+            patch.fontFamily !== undefined ? fontFamilyOverride : personalization.fontFamilyOverride,
+        }
+        setPersonalization(merged)
+        saveDictationInputSettings(merged)
       }
     },
-    [practiceSettings, setSfxEnabled, updateTtsSettings, setPersonalization],
+    [practiceSettings, personalization, setSfxEnabled, updateTtsSettings, setPersonalization],
   )
 
   /**
@@ -4725,9 +4743,7 @@ export function DictationPractice({
                           aria-label={`练习页主题：${themeStyle === "dark" ? "深色" : "浅色"}`}
                           title={themeStyle === "dark" ? "切换到浅色模式" : "切换到深色模式"}
                           onClick={() => {
-                            const next = themeStyle === "dark" ? "light" : "dark"
-                            setThemeStyle(next)
-                            saveThemeStyle(next)
+                            changeThemeStyle(themeStyle === "dark" ? "light" : "dark")
                           }}
                         >
                           <span className="header-fingering-switch-track" aria-hidden="true">
@@ -6240,6 +6256,8 @@ export function DictationPractice({
         open={practicePanelOpen}
         settings={practiceSettings}
         onChange={updatePracticeSettings}
+        themeStyle={themeStyle}
+        onThemeStyleChange={changeThemeStyle}
         onClose={() => setPracticePanelOpen(false)}
         onOpenMoreSettings={() => {
           setPracticePanelOpen(false)

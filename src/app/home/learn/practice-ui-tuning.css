@@ -3489,3 +3489,77 @@
     overscroll-behavior: none;
     touch-action: pan-x pan-y;
 }
+
+/* ==========================================================================
+   2026-11 用户要求（原话）：「反馈弹窗跟随练习页主题」。
+
+   ── 问题 ──────────────────────────────────────────────────────────────────
+   `components/home/FeedbackModal.tsx` 用 Tailwind 的设计令牌写样式
+   （bg-card / border-border / bg-muted / text-foreground …），而不是练习页
+   自己的 --neon-* / --glass-*。这些令牌来自 `:root`（globals.css），而站点的
+   默认主题是**浅色** —— 于是深色练习页里点开「问题反馈」，会弹出一张雪白的
+   卡片。用户反馈（m06696 第 1 条「设置、反馈的主题色和练习页默认主题色不一致」）
+   说的就是这件事。
+
+   ── 为什么在这里重定义令牌，而不是改 FeedbackModal ────────────────────────
+   FeedbackModal **六个入口共用**（HomeClient / HomeClientA / CourseDetailClient /
+   MobileTabBar / RefSidebar / UserActions，再加练习页）。在练习页作用域内重定义
+   令牌，只有练习页内跟着变，另外六个入口照旧是站点浅色；改组件则要给每个调用点
+   加一个 theme prop，还会把「是不是深色」的判断散到各页面去。
+
+   ── 为什么不改 practice.css ──────────────────────────────────────────────
+   那个文件由 `scripts/extract-practice-css.py` 生成，手改会被下一次生成覆盖。
+   本文件是手写覆盖层，改这里才稳。
+
+   ── 只覆盖组件真正用到的令牌 ──────────────────────────────────────────────
+   --card / --background / --foreground / --muted / --muted-foreground / --border
+   （外加 --card-foreground）。--brand 系列**不动**：那是品牌色，深浅两套都该是
+   同一个蓝，品牌识别不该跟着主题漂。
+   ========================================================================== */
+
+/* 深色（练习页默认态）。取色对齐练习页既有面板：
+   .settings-dropdown-panel 是 rgba(13,15,20,0.95)、.custom-modal 是 rgba(13,15,20,0.98)，
+   这里 --card 用 #0d0f14 落在同一档，弹窗和下拉面板并排看是同一个材质。 */
+.practice-shell {
+    --background: #0d0f14;
+    --foreground: #e6e8ee;
+    /* 比 --card 稍亮一档：弹窗里的输入框、未选中的分类胶囊都是 bg-muted，
+       要和卡片底区分开才看得出边界。 */
+    --muted: #171b23;
+    --muted-foreground: #99a3b2;
+    --border: rgba(255, 255, 255, 0.12);
+    --card: #0d0f14;
+    --card-foreground: #e6e8ee;
+}
+
+/* 浅色。显式写回 globals.css 的原始值 —— 不能靠「不覆盖」，
+   因为上面的深色块落在**同一个元素**上，浅色必须有规则把它压回去。
+   两层选择器特异性 0,1,0 vs 0,2,0，浅色胜出；已用 CDP 在真实页面量过。 */
+.practice-shell[data-theme="light"] {
+    --background: #ffffff;
+    --foreground: #0f172a;
+    --muted: #f8fafc;
+    --muted-foreground: #64748b;
+    --border: #e2e8f0;
+    --card: #ffffff;
+    --card-foreground: #0f172a;
+}
+
+/* ── 反馈弹窗在练习页里的两处收尾 ──────────────────────────────────────────
+   刻意用 `data-feedback-*` 钩子而不是 `.fixed.inset-0.z-50` / `.rounded-2xl.bg-card`
+   这类工具类串联选择器：工具类一改（比如把 z-50 调成 z-[60]），选择器就静默失效，
+   而且串三个类名等于把组件的实现细节焊死在 CSS 里。 */
+
+/* 蒙层：练习页自己的弹窗用 rgba(0,0,0,0.85)（.custom-modal-overlay），
+   Tailwind 的 bg-black/60 偏浅，深色底上几乎看不出遮罩。对齐过来。 */
+.practice-shell [data-feedback-overlay] {
+    background-color: rgba(0, 0, 0, 0.85);
+}
+
+/* 深色卡片加一圈内描边：纯 #0d0f14 贴在 rgba(0,0,0,0.85) 蒙层上，边界会糊掉。 */
+.practice-shell [data-feedback-card] {
+    box-shadow:
+        0 0 60px rgba(0, 0, 0, 0.9),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.06),
+        0 24px 80px rgba(0, 0, 0, 0.5);
+}

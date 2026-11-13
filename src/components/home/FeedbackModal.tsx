@@ -71,8 +71,22 @@ export function FeedbackModal({ open, onClose, context }: FeedbackModalProps) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-      <div className="relative w-full max-w-md rounded-2xl bg-card border border-border p-6 shadow-2xl">
+    /**
+     * `data-feedback-overlay` / `data-feedback-card` 是给练习页的样式钩子。
+     *
+     * 本组件六个入口共用，站点主题是浅色；练习页自己的主题是深色（practice_theme）。
+     * 练习页在 `practice-ui-tuning.css` 里用 `.practice-shell [data-feedback-card]`
+     * 覆盖卡片底色与描边，让弹窗跟着练习页走 —— 所以这里只需要一对稳定的钩子，
+     * 不必知道自己在哪个主题里。
+     */
+    <div
+      data-feedback-overlay
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
+    >
+      <div
+        data-feedback-card
+        className="relative w-full max-w-md rounded-2xl bg-card border border-border p-6 shadow-2xl"
+      >
         <button
           onClick={onClose}
           className="absolute top-4 right-4 p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"

@@ -11,7 +11,16 @@
  * 两边会互相覆盖）。
  */
 
-export type PracticeThemeId = "light" | "light-white" | "dark" | "dark-black"
+/**
+ * 练习页只有明 / 暗两种主题，且**唯一来源**是 `practice_theme`（见 practice-prefs）。
+ *
+ * 这里曾经还有一个 `PracticeThemeId`（四档：浅色标准 / 浅色纯白 / 深色标准 /
+ * 深色纯黑）挂在 `PracticeSettings.theme` 上，于是同一个「练习页是深还是浅」
+ * 有两份状态：`DEFAULT_PRACTICE_SETTINGS.theme = "light"` 与 `practice_theme`
+ * 缺省 `"dark"`。两者不一致的直接后果是**练习页默认进去是黑的、设置面板却是
+ * 浅色的**（面板读 settings.theme，壳读 practice_theme）。2026-11 用户拍板：
+ * 只留两个主题、只留一个来源，四档与 `theme` 字段一并删除。
+ */
 export type VoiceTypeId = "male" | "female"
 export type FontFamilyId =
   | "modern"
@@ -31,7 +40,6 @@ export type ErrorSoundId = "ripple" | "soft"
 export type QuestionSoundId = "next" | "ding"
 
 export interface PracticeSettings {
-  theme: PracticeThemeId
   voiceType: VoiceTypeId
   autoPlayAudioEnabled: boolean
   speechRate: number
@@ -74,14 +82,6 @@ export interface ChoiceOption<T extends string> {
   id: T
   label: string
 }
-
-/** 显示风格。`swatch` 是左上角色块，值与原站逐字节一致。 */
-export const THEME_OPTIONS: Array<ChoiceOption<PracticeThemeId> & { group: "light" | "dark"; swatch: string }> = [
-  { id: "light", label: "浅色标准", group: "light", swatch: "linear-gradient(160deg, #eff6ff, #ffffff)" },
-  { id: "light-white", label: "浅色纯白", group: "light", swatch: "#ffffff" },
-  { id: "dark", label: "深色标准", group: "dark", swatch: "linear-gradient(160deg, #0f1419, #0a0d12)" },
-  { id: "dark-black", label: "深色纯黑", group: "dark", swatch: "#000000" },
-]
 
 /** 输入框字体。每款都带一个 `Aa` 样本，按钮里按自己的字族渲染。 */
 export const FONT_OPTIONS: Array<
@@ -155,7 +155,6 @@ export const COURSE_IMAGE_SCALE_AUTO = 100
 /* ── 默认值 ──────────────────────────────────────────────────────────────── */
 
 export const DEFAULT_PRACTICE_SETTINGS: PracticeSettings = {
-  theme: "light",
   voiceType: "male",
   autoPlayAudioEnabled: true,
   speechRate: 1,
@@ -244,11 +243,6 @@ function pickOne<T extends string>(value: unknown, options: Array<{ id: T }>, fa
   return found ? found.id : fallback
 }
 
-/** 深色系主题判定 —— 面板的 dark 变体、练习页的壳 class 都靠它。 */
-export function isDarkTheme(theme: PracticeThemeId): boolean {
-  return theme === "dark" || theme === "dark-black"
-}
-
 export function isAutoCourseImageScale(scale: number): boolean {
   return scale === COURSE_IMAGE_SCALE_AUTO
 }
@@ -264,7 +258,6 @@ export function normalizePracticeSettings(raw: unknown): PracticeSettings {
   const input = raw as Record<string, unknown>
   const out: PracticeSettings = { ...base }
 
-  out.theme = pickOne(input.theme, THEME_OPTIONS, base.theme)
   out.voiceType = pickOne(input.voiceType, VOICE_OPTIONS, base.voiceType)
   out.fontFamily = pickOne(input.fontFamily, FONT_OPTIONS, base.fontFamily)
   out.inputStyle = pickOne(input.inputStyle, INPUT_STYLE_OPTIONS, base.inputStyle)
@@ -362,10 +355,6 @@ export function writePracticeSettings(next: PracticeSettings): void {
 
 export function fontOption(fontFamily: FontFamilyId) {
   return FONT_OPTIONS.find((f) => f.id === fontFamily) ?? FONT_OPTIONS[0]
-}
-
-export function themeLabel(theme: PracticeThemeId): string {
-  return THEME_OPTIONS.find((t) => t.id === theme)?.label ?? "浅色标准"
 }
 
 export function inputStyleLabel(inputStyle: InputStyleId): string {
