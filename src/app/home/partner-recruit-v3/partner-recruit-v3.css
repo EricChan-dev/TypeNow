@@ -375,10 +375,11 @@
  * 之前用的 #8b98a9 只有 2.75:1 —— 「退到最后」不等于「看不清」，
  * 这条通道是合规要求必须能读、能点的。
  *
- * `.prv3 p.xxx`（0,2,1）而不是 `.prv3-end__free`（0,1,0）：顶部有一条
- * `.prv3 p { color: var(--body) }`（0,1,1），单靠类选择器压不住，这行会
- * 显示成正文色而不是收尾用的灰。 */
-.prv3 p.prv3-end__free {
+ * 这一块是 <div> 不是 <p>：里面是 FreePartnerApply 渲染的 <div>/<dialog>，
+ * 塞进 <p> 会造成非法嵌套与 hydration 报错（React #418）。因此这里也不能再
+ * 沿用 `.prv3 p.prv3-end__free` 那套写法 —— 元素换了，选择器跟着换。
+ * 颜色取 #647080：在末屏深藏青上不足，故深色底上另有覆盖（见下方 .prv3-end 段）。 */
+.prv3 .prv3-end__free {
   margin-top: 12px;
   color: #647080;
   font-size: 13px;
@@ -914,7 +915,7 @@
  * 提到 0.72 → 6.29:1，仍是全屏最弱的一档，但读得清。 */
 .prv3-end__note .prv3-price del { color: rgba(255, 255, 255, 0.72); }
 /* 免费通道：合规要求始终可读可点，深底上用 80% 白（≈8.4:1） */
-.prv3 p.prv3-end__free {
+.prv3 .prv3-end__free {
   margin-top: 12px;
   color: rgba(255, 255, 255, 0.8);
   font-size: 13px;
@@ -1086,7 +1087,7 @@ html[data-site-theme="dark"] .prv3-end .prv3-btn--primary:hover {
   color: #10245c;
 }
 html[data-site-theme="dark"] .prv3 p.prv3-end__note { color: rgba(255, 255, 255, 0.66); }
-html[data-site-theme="dark"] .prv3 p.prv3-end__free { color: rgba(255, 255, 255, 0.8); }
+html[data-site-theme="dark"] .prv3 .prv3-end__free { color: rgba(255, 255, 255, 0.8); }
 html[data-site-theme="dark"] .prv3-end .prv3-quiet-link { color: #ffffff; }
 html[data-site-theme="dark"] .prv3-quiet-link:hover { color: #94a3b8; }
 html[data-site-theme="dark"] .prv3-back__link:hover { color: #60a5fa; }

@@ -637,10 +637,14 @@ export function PartnerRecruitV3({
             <Price /> 一次买断、终身有效。开通即视为已阅读并同意《合伙人推广合作协议》。
           </p>
           {alreadyPartner ? null : (
-            <p className="prv3-end__free">
+            /* 必须是 <div> 不能是 <p>：FreePartnerApply 渲染出 <div> 与 <dialog>，
+               <p> 里放块级元素是非法嵌套，浏览器会把 <p> 就地闭合，
+               导致 SSR 与客户端树不一致（线上 client_error_reports 记到的
+               React #418 就是这个）。 */
+            <div className="prv3-end__free">
               <FreePartnerApply triggerClassName="prv3-quiet-link" triggerLabel="申请免费推广权益" />
               <span>（需提交材料人工审核，约 1–3 个工作日；付费开通立即生效）</span>
-            </p>
+            </div>
           )}
 
           {/*

@@ -298,11 +298,13 @@ export function PartnerRecruitV2({ alreadyPartner = false, seatsSold = 0 }: { al
               单级推广 · 佣金按实际成交计算 · 退款同步冲正 · 累计满 {WITHDRAW_MIN} 可提现
             </p>
             {alreadyPartner ? null : (
-              <p className="prv2-hero__quiet">
+              /* 必须是 <div>：FreePartnerApply 渲染 <div>/<dialog>，塞进 <p> 是非法嵌套，
+                 浏览器会就地把 <p> 闭合，SSR 与客户端树不一致 → React #418 */
+              <div className="prv2-hero__quiet">
                 暂不方便付费？
                 <FreePartnerApply triggerClassName="prv2-quiet-link" triggerLabel="申请免费推广权益" />
                 <span className="prv2-hero__quiet-note">（需提交材料人工审核，约 1–3 个工作日）</span>
-              </p>
+              </div>
             )}
           </div>
 
@@ -672,11 +674,11 @@ export function PartnerRecruitV2({ alreadyPartner = false, seatsSold = 0 }: { al
         </div>
         <p className="prv2-end__note">{BOTTOM.note}</p>
         {alreadyPartner ? null : (
-          <p className="prv2-end__free">
+          <div className="prv2-end__free">
             {BOTTOM.freeTitle}
             <FreePartnerApply triggerClassName="prv2-quiet-link" triggerLabel={BOTTOM.freeLink} />
             {BOTTOM.freeNote}
-          </p>
+          </div>
         )}
       </section>
     </div>
