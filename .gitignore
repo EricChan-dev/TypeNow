@@ -36,6 +36,9 @@
 
 # misc
 .DS_Store
+
+# local isolated worktrees
+/.worktrees/
 *.pem
 
 # 微信支付商户证书材料（私钥、CSR、平台签回的证书）绝不能进版本库
