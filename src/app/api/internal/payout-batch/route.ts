@@ -4,19 +4,16 @@ import { affectedRows } from "@/lib/db/affected-rows"
 import { db } from "@/lib/db"
 import { withdrawalTransfers } from "@/lib/db/schema"
 import { secretMatches } from "@/lib/cron-secret"
-import { payoutMode } from "@/lib/payout/config"
+import { payoutMode, payoutModeAllows } from "@/lib/payout/config"
 import { loadChannelConfig } from "@/lib/channel-config"
 import { toShanghaiDateStr } from "@/lib/practice-stats"
-import {
-  settleWithdrawalById,
-  transferConfig,
-} from "@/lib/payout/execute"
+import { payoutChannelReady, settleWithdrawalById } from "@/lib/payout/execute"
 import { claimDueBatch, runPayoutBatch, refreshProcessingPayoutBatches, resumeUnstartedBatchMembers } from "@/lib/payout/batch"
+import { cancelTransferBill, queryTransferBill } from "@/lib/wechat-pay"
 import {
-  cancelTransferBill,
-  isWeChatPayConfigured,
-  queryTransferBill,
-} from "@/lib/wechat-pay"
+  getPayoutProviderAdapter,
+  type PayoutProvider,
+} from "@/lib/payout/provider-adapter"
 import { BILL_CONFIRM_STALE_MS } from "@/lib/withdraw-safety"
 import {
   aggregateTransferBills,
@@ -63,10 +60,17 @@ export async function POST(request: Request) {
 
   // New submissions are independently gated from reconciliation. A disabled
   // channel must still reconcile transfers already accepted by the provider.
-  const canSubmitWechat = channelConfig.payoutWechatEnabled && mode === "wechat" &&
-    isWeChatPayConfigured() && Boolean(transferConfig())
-  if (canSubmitWechat) {
-    const recovered = await resumeUnstartedBatchMembers()
+  //
+  // 两个通道各自独立判断、独立批次（payout_batches 的唯一键是 batch_date+provider）：
+  // 微信被关掉时，支付宝单子还要照常出款，不能因为一个通道失败就整体跳过。
+  const submitProviders: PayoutProvider[] = (["wechat", "alipay"] as const).filter((provider) => {
+    const enabled =
+      provider === "wechat" ? channelConfig.payoutWechatEnabled : channelConfig.payoutAlipayEnabled
+    return enabled && payoutModeAllows(provider) && payoutChannelReady(provider)
+  })
+
+  for (const provider of submitProviders) {
+    const recovered = await resumeUnstartedBatchMembers(new Date(), provider)
     pendingCount += recovered.length
     for (const outcome of recovered) {
       if (outcome.result === "paid") paid++
@@ -77,7 +81,7 @@ export async function POST(request: Request) {
     }
     // One immutable batch per channel/day. Late approvals from older dates
     // join today's open batch; if already claimed, they wait for tomorrow.
-    const claimed = await claimDueBatch(todayShanghai, "wechat")
+    const claimed = await claimDueBatch(todayShanghai, provider)
     if (claimed) {
       pendingCount += claimed.totalCount
       const outcomes = await runPayoutBatch(claimed)
@@ -101,6 +105,7 @@ export async function POST(request: Request) {
     withdrawalId: withdrawalTransfers.withdrawalId,
     outBillNo: withdrawalTransfers.outBillNo,
     state: withdrawalTransfers.state,
+    provider: withdrawalTransfers.provider,
     createdAt: withdrawalTransfers.createdAt,
   }).from(withdrawalTransfers).where(
     or(inArray(withdrawalTransfers.state, inFlightStates), eq(withdrawalTransfers.state, ""), isNull(withdrawalTransfers.state)),
@@ -111,8 +116,13 @@ export async function POST(request: Request) {
 
   for (const bill of openBills) {
     touchedWithdrawals.add(bill.withdrawalId)
+    const provider = (bill.provider ?? "wechat") as PayoutProvider
     try {
-      const found = await queryTransferBill(bill.outBillNo)
+      // 按子单自己的通道查单：父单 provider 被人工改过也不会查错接口
+      const found =
+        provider === "alipay"
+          ? await getPayoutProviderAdapter("alipay").query(bill.outBillNo)
+          : await queryTransferBill(bill.outBillNo)
       const updated = await db.update(withdrawalTransfers).set({
         state: found.state,
         wxTransferId: found.transferBillNo || null,
@@ -129,7 +139,8 @@ export async function POST(request: Request) {
 
       // 用户确认模式下超过时限还没确认的单子主动撤销，把资金退回运营账户 ——
       // 但**只撤这一笔**，同批其他笔不受影响。
-      if (found.state === "WAIT_USER_CONFIRM" && Date.now() - bill.createdAt.getTime() > BILL_CONFIRM_STALE_MS) {
+      // 只有微信有「用户确认收款」这一步；支付宝发起即入账，没有可撤销的待确认态
+      if (provider === "wechat" && found.state === "WAIT_USER_CONFIRM" && Date.now() - bill.createdAt.getTime() > BILL_CONFIRM_STALE_MS) {
         await cancelTransferBill(bill.outBillNo)
           .then((r) => db!.update(withdrawalTransfers).set({ state: r.state }).where(and(
             eq(withdrawalTransfers.id, bill.id),
@@ -191,6 +202,7 @@ export async function POST(request: Request) {
 
   return NextResponse.json({
     ok: true, mode,
+    providers: submitProviders,
     scanned: pendingCount,
     reconciled: openBills.length,
     paid, awaiting, failed, uncertain, partial,

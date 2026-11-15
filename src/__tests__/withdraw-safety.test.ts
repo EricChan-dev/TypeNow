@@ -103,9 +103,9 @@ describe("出款接线（只写判定不接线等于没做）", () => {
   it("审核通过与批量出款走同一个发起函数", () => {
     expect(execute).toContain("export async function executePendingWithdrawal(")
     expect(batch).toContain("runPayoutBatch(claimed)")
-    expect(batch).toContain('claimDueBatch(todayShanghai, "wechat")')
+    expect(batch).toContain("claimDueBatch(todayShanghai, provider)")
     expect(stripComments(read("src/lib/payout/batch.ts"))).toContain("executePendingWithdrawal(row)")
-    expect(decision).toContain("executePendingWithdrawal(full)")
+    expect(decision).toContain("executePendingWithdrawal({ ...full, payoutProvider: provider })")
   })
 
   it("用了 classifyTransferFailure", () => {
@@ -113,7 +113,8 @@ describe("出款接线（只写判定不接线等于没做）", () => {
   })
 
   it("新版商家转账按转账单状态判定，不把受理误记为到账", () => {
-    expect(execute).toContain("createTransferBill(")
+    // 双通道后发起统一走 adapter.create（内部仍是 createTransferBill/createAlipayTransfer）
+    expect(execute).toContain("getPayoutProviderAdapter(provider)")
     expect(execute).toContain("classifyTransferBatchStatus(result.state)")
     // 「只有 SUCCESS 算到账」现在由聚合纯函数保证（ACCEPTED/PROCESSING 都不算）
     expect(execute).toContain("aggregateTransferBills(")
@@ -145,11 +146,14 @@ describe("出款接线（只写判定不接线等于没做）", () => {
   })
 
   it("review模式禁止新出款但保留已有转账查单", () => {
-    expect(batch).toContain('channelConfig.payoutWechatEnabled && mode === "wechat"')
-    expect(batch).toContain("if (canSubmitWechat)")
+    // 双通道后按 provider 逐个判断：渠道开关 + 模式 + 通道配置缺一不可
+    expect(batch).toContain("payoutModeAllows(provider)")
+    expect(batch).toContain("payoutChannelReady(provider)")
+    expect(batch).toContain('channelConfig.payoutWechatEnabled : channelConfig.payoutAlipayEnabled')
     expect(batch).toContain("queryTransferBill(bill.outBillNo)")
-    // 审核路由同理：review 模式下只签字，不发起转账
-    expect(decision).toContain('payoutMode() !== "wechat"')
+    // 审核路由同理：review 模式（或该通道未开放）下只签字，不发起转账
+    expect(decision).toContain("payoutModeAllows(provider)")
+    expect(decision).toContain("payoutChannelReady(provider)")
   })
 })
 

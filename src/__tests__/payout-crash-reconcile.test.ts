@@ -30,7 +30,8 @@ describe("崩溃后的原单号查单保护", () => {
     expect(source).toContain("queryTransferBill(bill.outBillNo)")
   })
   it("查单异常不产生失败终态或余额回滚", () => {
-    const start = source.indexOf("const found = await queryTransferBill")
+    // 双通道后查单按子单 provider 分派，起点取分派语句
+    const start = source.indexOf("const found =")
     const block = source.slice(start, source.indexOf("// ── 阶段 C", start))
     expect(block).not.toContain('state: "FAIL"')
     expect(block).not.toContain("rollbackWithdrawal")

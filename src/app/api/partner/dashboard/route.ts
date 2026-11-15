@@ -3,7 +3,8 @@ import { db } from "@/lib/db"
 import { partnerCommissions, partnerDebts, users, withdrawalRequests } from "@/lib/db/schema"
 import { getSession } from "@/lib/auth/session"
 import { eq, and, lte, sum, count, isNull, ne, inArray, sql, desc } from "drizzle-orm"
-import { limitsView } from "@/lib/payout/config"
+import { limitsView, payoutMode } from "@/lib/payout/config"
+import { loadChannelConfig } from "@/lib/channel-config"
 import { activeTransferAuthorization } from "@/lib/payout/execute"
 import { redeemDays, redeemFenPerDay } from "@/lib/payout/redeem"
 
@@ -28,6 +29,8 @@ export async function GET() {
       isPartner: users.isPartner,
       inviteCode: users.inviteCode,
       wechatOpenid: users.wechatOpenid,
+      alipayAccount: users.alipayAccount,
+      alipayRealName: users.alipayRealName,
     })
     .from(users)
     .where(eq(users.id, session.userId))
@@ -36,6 +39,7 @@ export async function GET() {
   if (!promoter) {
     return NextResponse.json({ error: "账号不存在" }, { status: 403 })
   }
+  const channelConfig = loadChannelConfig()
   if (!promoter.isPartner) {
     return NextResponse.json({ error: "请先开通合伙人版" }, { status: 403 })
   }
@@ -126,11 +130,26 @@ export async function GET() {
     .where(
       and(
         eq(withdrawalRequests.partnerId, session.userId),
+        eq(withdrawalRequests.payoutProvider, "wechat"),
         inArray(withdrawalRequests.status, ["pending", "processing", "completed"]),
         sql`DATE(${withdrawalRequests.createdAt}) = CURDATE()`,
       ),
     )
   const todayFen = Number(todayRow?.total ?? 0)
+
+  // 支付宝的额度是另一本账（限额高得多），单独统计；两通道互不占用对方额度。
+  const [todayAlipayRow] = await db
+    .select({ total: sum(withdrawalRequests.amount) })
+    .from(withdrawalRequests)
+    .where(
+      and(
+        eq(withdrawalRequests.partnerId, session.userId),
+        eq(withdrawalRequests.payoutProvider, "alipay"),
+        inArray(withdrawalRequests.status, ["pending", "processing", "completed"]),
+        sql`DATE(${withdrawalRequests.createdAt}) = CURDATE()`,
+      ),
+    )
+  const todayAlipayFen = Number(todayAlipayRow?.total ?? 0)
 
   /**
    * 商户级今日已出款：¥50,000 是**所有用户共享**的池子，撞线后微信侧会直接拒单。
@@ -147,6 +166,18 @@ export async function GET() {
       ),
     )
   const merchantTodayFen = Number(merchantTodayRow?.total ?? 0)
+
+  const [merchantAlipayRow] = await db
+    .select({ total: sum(withdrawalRequests.amount) })
+    .from(withdrawalRequests)
+    .where(
+      and(
+        eq(withdrawalRequests.payoutProvider, "alipay"),
+        inArray(withdrawalRequests.status, ["pending", "processing", "completed"]),
+        sql`DATE(${withdrawalRequests.createdAt}) = CURDATE()`,
+      ),
+    )
+  const merchantAlipayFen = Number(merchantAlipayRow?.total ?? 0)
 
   /**
    * 佣金兑换会员：不发钱、只加天数，是提现之外的第二个出口。
@@ -176,6 +207,16 @@ export async function GET() {
   return NextResponse.json({
     inviteCode: promoter.inviteCode,
     hasWechat: !!promoter.wechatOpenid,
+    hasAlipay: !!(promoter.alipayAccount && promoter.alipayRealName),
+    /** 前端据此渲染通道选择；开关来自 PAYOUT_*_ENABLED，模式来自 PAYOUT_MODE。 */
+    payoutChannels: {
+      wechat: { enabled: channelConfig.payoutWechatEnabled, bound: !!promoter.wechatOpenid },
+      alipay: {
+        enabled: channelConfig.payoutAlipayEnabled,
+        bound: !!(promoter.alipayAccount && promoter.alipayRealName),
+      },
+      mode: payoutMode(),
+    },
     totalEarned,
     available,
     cooling,
@@ -184,7 +225,14 @@ export async function GET() {
     referredCount: referredCount.cnt,
     paidCount: distinctPaid.length,
     // 提现额度：前端据此展示"本次最多能提多少"，不再用全量余额去点一个会被拒的按钮
-    limits: limitsView({ userUsedFen: todayFen, merchantUsedFen: merchantTodayFen }),
+    limits: limitsView({ userUsedFen: todayFen, merchantUsedFen: merchantTodayFen }, "wechat"),
+    limitsByProvider: {
+      wechat: limitsView({ userUsedFen: todayFen, merchantUsedFen: merchantTodayFen }, "wechat"),
+      alipay: limitsView(
+        { userUsedFen: todayAlipayFen, merchantUsedFen: merchantAlipayFen },
+        "alipay",
+      ),
+    },
     /**
      * 是否已开通「免确认收款」：开通后提现不再需要逐笔确认收款。
      * 前端据此决定是显示"开通自动到账"入口，还是显示"已开通"。

@@ -457,3 +457,203 @@ export async function bindAlipayRoyaltyRelation(params: {
     },
   })
 }
+
+// ── 出款：单笔转账到支付宝账户（alipay.fund.trans.uni.transfer）─────────────
+//
+// 与上面的分账（alipay.trade.order.settle）是两条完全不同的路，别混：
+//   · 分账：钱在平台账户里、支付成功当场拆给收款方，只需要收款方登录号；
+//   · 转账：平台账户主动出款到收款人的支付宝余额，**要求收款人已完成实名**，
+//     且必须在商家控制台报备「转账场景」后才允许调用（2022 年后的合规要求）。
+// 提现（平台欠合伙人的推广佣金）走的是后者。
+//
+// 两个必须由环境变量提供的商户侧参数，缺了只能报错、不能猜：
+//   · ALIPAY_TRANSFER_PRODUCT_CODE —— 产品码，默认单笔无密转账到支付宝账户；
+//   · ALIPAY_TRANSFER_SCENE_ID     —— 转账场景报备编号（控制台「资金工具 →
+//     转账」里申请后给出），未报备时接口会直接拒绝，所以没有默认值。
+
+export type AlipayPayoutErrorKind = "not_sent" | "rejected" | "duplicate" | "uncertain"
+
+/**
+ * 转账失败时按「钱到底有没有动」分类，供上层决定能不能回滚本地佣金状态。
+ *
+ * 与 `classifyTransferFailure` 的原则一致：**默认不安全**。只有请求根本没发出去
+ * （本地配置缺失）或支付宝明确以参数/权限错误拒绝时，才认为钱没动。
+ */
+export class AlipayPayoutError extends Error {
+  readonly kind: AlipayPayoutErrorKind
+  readonly code: string
+  readonly subCode?: string
+
+  constructor(
+    kind: AlipayPayoutErrorKind,
+    message: string,
+    opts: { code?: string; subCode?: string } = {},
+  ) {
+    super(message)
+    this.name = "AlipayPayoutError"
+    this.kind = kind
+    this.code = opts.code ?? ""
+    this.subCode = opts.subCode
+  }
+}
+
+export interface AlipayPayoutConfig {
+  /** 业务产品码，uni.transfer 必传。 */
+  productCode: string
+  /** 转账场景报备编号，控制台下发；未配置则不传（部分老商户可用）。 */
+  sceneId: string | null
+  /** 收款人标识类型：登录号（手机号/邮箱）或支付宝 userId。 */
+  identityType: "ALIPAY_LOGON_ID" | "ALIPAY_USER_ID"
+  /** 业务场景，uni.transfer 常见 DIRECT_TRANSFER（直接转账）。 */
+  bizScene: string
+}
+
+export function getAlipayPayoutConfig(): AlipayPayoutConfig | null {
+  if (!isAlipayConfigured()) return null
+  const identityType =
+    process.env.ALIPAY_TRANSFER_IDENTITY_TYPE?.trim() === "ALIPAY_USER_ID"
+      ? "ALIPAY_USER_ID"
+      : "ALIPAY_LOGON_ID"
+  return {
+    productCode: process.env.ALIPAY_TRANSFER_PRODUCT_CODE?.trim() || "TRANSFER_TO_ALIPAY_ACCOUNT",
+    sceneId: process.env.ALIPAY_TRANSFER_SCENE_ID?.trim() || null,
+    identityType,
+    bizScene: process.env.ALIPAY_TRANSFER_BIZ_SCENE?.trim() || "DIRECT_TRANSFER",
+  }
+}
+
+export function isAlipayPayoutConfigured(): boolean {
+  return getAlipayPayoutConfig() !== null
+}
+
+export interface AlipayTransferInput {
+  /** 商户侧幂等单号（≤64 位，同一单号重复调用不会重复出款）。 */
+  outBizNo: string
+  amountFen: number
+  /** 收款人支付宝登录号（手机号/邮箱）。 */
+  account: string
+  /** 与支付宝实名一致的姓名；登录号收款时支付宝强制校验。 */
+  realName: string
+  title?: string
+  remark?: string
+}
+
+export interface AlipayTransferResult {
+  state: "SUCCESS" | "FAIL" | "PROCESSING"
+  orderId?: string | null
+  payFundOrderId?: string | null
+  failReason?: string | null
+}
+
+function readResponseNode(
+  raw: Record<string, unknown> | undefined,
+  suffix: string,
+): Record<string, unknown> {
+  if (!raw) return {}
+  const key = Object.keys(raw).find((k) => k.endsWith(suffix))
+  if (!key) return {}
+  const node = raw[key]
+  return typeof node === "object" && node !== null ? (node as Record<string, unknown>) : {}
+}
+
+/**
+ * 网关错误 → 可判定的失败类型。
+ *
+ * 关键是别把 `ACQ.SYSTEM_ERROR`（40004）当成"明确拒绝"：它既可能是参数错，
+ * 也可能是支付宝内部超时，后者钱可能已经动了。宁可人工核对，也不重复打款。
+ */
+function payoutErrorFromApi(res: ApiResponse, outBizNo: string): AlipayPayoutError {
+  const text = `${res.subCode ?? ""} ${res.subMsg ?? ""} ${res.msg ?? ""}`
+  const code = res.code
+  const opts = { code, subCode: res.subCode }
+
+  if (/DUPLICATE|重复(请求|调用)/i.test(text)) {
+    // 单号已存在 = 上一笔其实已被受理，必须查单收口，不能当失败
+    return new AlipayPayoutError("duplicate", `支付宝转账单号已存在：${text}`.trim(), opts)
+  }
+  if (/SYSTEM_ERROR|unknow|unknown|TIMEOUT|NETWORK/i.test(text) || code === "40004") {
+    return new AlipayPayoutError("uncertain", `支付宝转账结果未知：${text}`.trim(), opts)
+  }
+  if (/^isv\.|INVALID|MISSING|PARAM|PERMISSION|FORBIDDEN|UNAUTHORIZED/i.test(text) || /^isv\./.test(code)) {
+    return new AlipayPayoutError("rejected", `支付宝拒绝转账：${text}`.trim(), opts)
+  }
+  return new AlipayPayoutError("uncertain", `支付宝转账失败：${outBizNo} ${text}`.trim(), opts)
+}
+
+function mapTransferStatus(status: unknown): AlipayTransferResult["state"] {
+  const s = String(status ?? "").trim().toUpperCase()
+  if (s === "SUCCESS") return "SUCCESS"
+  if (s === "FAIL") return "FAIL"
+  // DEALING 与任何未知新枚举都按「处理中」——结果未定，绝不回滚
+  return "PROCESSING"
+}
+
+/** 发起一笔转账（幂等：同一 outBizNo 重复调用不会重复出款）。 */
+export async function createAlipayTransfer(
+  input: AlipayTransferInput,
+): Promise<AlipayTransferResult> {
+  const payout = getAlipayPayoutConfig()
+  if (!payout) {
+    throw new AlipayPayoutError("not_sent", "支付宝转账未配置（缺 ALIPAY_* 或转账参数）")
+  }
+  const biz: Record<string, unknown> = {
+    out_biz_no: input.outBizNo,
+    trans_amount: fenToYuan(input.amountFen),
+    product_code: payout.productCode,
+    biz_scene: payout.bizScene,
+    order_title: input.title ?? "推广佣金",
+    remark: input.remark ?? "推广佣金提现",
+    payee_info: {
+      identity: input.account,
+      identity_type: payout.identityType,
+      name: input.realName,
+    },
+  }
+  if (payout.sceneId) biz.transfer_scene_id = payout.sceneId
+
+  const res = await callAlipayApi("alipay.fund.trans.uni.transfer", biz)
+  if (res.code !== "10000") throw payoutErrorFromApi(res, input.outBizNo)
+
+  const node = readResponseNode(res.raw, "alipay_fund_trans_uni_transfer_response")
+  const failReason = node.fail_reason ?? node.sub_msg ?? null
+  return {
+    state: mapTransferStatus(node.status),
+    orderId: node.order_id ? String(node.order_id) : null,
+    payFundOrderId: node.pay_fund_order_id ? String(node.pay_fund_order_id) : null,
+    failReason: failReason ? String(failReason) : null,
+  }
+}
+
+/**
+ * 按商户单号查单（对账用）。
+ *
+ * 「交易不存在」是**未知**而不是失败：可能是查询比受理快，也可能是单号根本
+ * 没发出去。返回 PROCESSING 让上层继续查，不要据此回滚。
+ */
+export async function queryAlipayTransfer(outBizNo: string): Promise<AlipayTransferResult> {
+  const payout = getAlipayPayoutConfig()
+  if (!payout) {
+    throw new AlipayPayoutError("not_sent", "支付宝转账未配置（缺 ALIPAY_* 或转账参数）")
+  }
+  const res = await callAlipayApi("alipay.fund.trans.common.query", {
+    out_biz_no: outBizNo,
+    product_code: payout.productCode,
+    biz_scene: payout.bizScene,
+  })
+  if (res.code !== "10000") {
+    const err = payoutErrorFromApi(res, outBizNo)
+    // 查不到单：保持「处理中」，等下一轮对账
+    if (/TRADE_NOT_EXIST|交易不存在|NOT_EXIST|ORDER_NOT_EXIST/i.test(`${res.subCode ?? ""} ${res.subMsg ?? ""}`)) {
+      return { state: "PROCESSING" }
+    }
+    throw err
+  }
+  const node = readResponseNode(res.raw, "alipay_fund_trans_common_query_response")
+  const failReason = node.fail_reason ?? node.sub_msg ?? null
+  return {
+    state: mapTransferStatus(node.status),
+    orderId: node.order_id ? String(node.order_id) : null,
+    payFundOrderId: node.pay_fund_order_id ? String(node.pay_fund_order_id) : null,
+    failReason: failReason ? String(failReason) : null,
+  }
+}

@@ -33,14 +33,12 @@ import {
   isTransferBillAlreadyExists,
   parseClaimedCommissionIds,
 } from "@/lib/withdraw-safety"
+import { newTransferOutBillNo, transferNotifyUrl, transferSceneId } from "@/lib/wechat-pay"
 import {
-  createAuthorizedTransfer,
-  createTransferBill,
-  newTransferOutBillNo,
-  queryTransferBill,
-  transferNotifyUrl,
-  transferSceneId,
-} from "@/lib/wechat-pay"
+  getPayoutProviderAdapter,
+  isPayoutProviderConfigured,
+  type PayoutProvider,
+} from "@/lib/payout/provider-adapter"
 
 /**
  * 单笔提现的出款执行（**服务端专用**）。
@@ -96,6 +94,8 @@ export type PayoutOutcome =
   | { result: "failed"; state?: string; error: string }
   | { result: "uncertain"; state?: string; error?: string }
   | { result: "no_openid" }
+  /** 支付宝单多一个硬条件：收款人实名。缺了它支付宝必然拒绝，不如本地先挡。 */
+  | { result: "no_recipient"; error: string }
 
 /** 转账所需的外部配置；缺一项都不能发起（微信会拒绝，还会把单子卡进 processing）。 */
 export function transferConfig(): { appId: string; notifyUrl: string } | null {
@@ -103,6 +103,17 @@ export function transferConfig(): { appId: string; notifyUrl: string } | null {
   const notifyUrl = transferNotifyUrl()
   if (!appId || !notifyUrl) return null
   return { appId, notifyUrl }
+}
+
+/** 通道维度：现在能不能对这笔钱发起出款（不含渠道开关与额度）。 */
+export function payoutChannelReady(provider: PayoutProvider): boolean {
+  if (provider === "alipay") return isPayoutProviderConfigured("alipay")
+  return isPayoutProviderConfigured("wechat") && Boolean(transferConfig())
+}
+
+/** 通知/错误文案里的通道名。 */
+function providerLabel(provider: PayoutProvider | null | undefined): string {
+  return provider === "alipay" ? "支付宝" : "微信"
 }
 
 /**
@@ -237,8 +248,16 @@ export async function notifyAwaitingConfirm(
   ).catch((e) => console.error("[payout] 待确认收款模板消息发送失败:", e))
 }
 
-export async function notifyPaid(partnerId: string, amount: number, billNo = "") {
-  const body = `${fmtFen(amount)} 已转入你的微信零钱，可在微信中提现至银行卡。`
+export async function notifyPaid(
+  partnerId: string,
+  amount: number,
+  billNo = "",
+  provider: PayoutProvider = "wechat",
+) {
+  const body =
+    provider === "alipay"
+      ? `${fmtFen(amount)} 已转入你绑定的支付宝账户，可在支付宝中查看余额。`
+      : `${fmtFen(amount)} 已转入你的微信零钱，可在微信中提现至银行卡。`
   await pushNotice({
     userId: partnerId,
     kind: "withdraw_paid",
@@ -259,9 +278,15 @@ export async function notifyPaid(partnerId: string, amount: number, billNo = "")
  * 调用方负责：已经确认单子处于 pending、且 `handled_by` 非空（走过审核）。
  * 本函数自己带条件更新，重复调用是安全的（微信侧靠 out_bill_no 幂等）。
  */
-/** 子单行（比 TransferBillRow 多一个主键，用于更新） */
+/**
+ * 子单行（比 TransferBillRow 多一个主键与通道）。
+ *
+ * provider 落在子单上而不是只信父单：对账时按**子单**决定查哪个通道的接口，
+ * 父单后来被人工改过 provider 也不会把微信单拿去支付宝查。
+ */
 interface BillRow extends TransferBillRow {
   id: string
+  provider: PayoutProvider
 }
 
 async function loadTransferBills(withdrawalId: string): Promise<BillRow[]> {
@@ -273,11 +298,16 @@ async function loadTransferBills(withdrawalId: string): Promise<BillRow[]> {
       outBillNo: withdrawalTransfers.outBillNo,
       amount: withdrawalTransfers.amount,
       state: withdrawalTransfers.state,
+      provider: withdrawalTransfers.provider,
     })
     .from(withdrawalTransfers)
     .where(eq(withdrawalTransfers.withdrawalId, withdrawalId))
     .orderBy(asc(withdrawalTransfers.seq))
-  return rows.map((r) => ({ ...r, state: r.state ?? "" }))
+  return rows.map((r) => ({
+    ...r,
+    state: r.state ?? "",
+    provider: (r.provider ?? "wechat") as PayoutProvider,
+  }))
 }
 
 /**
@@ -288,6 +318,7 @@ async function createTransferBills(
   withdrawalId: string,
   baseBillNo: string,
   amounts: number[],
+  provider: PayoutProvider,
 ): Promise<BillRow[]> {
   if (!db) return []
   const values = amounts.map((amount, i) => ({
@@ -297,6 +328,7 @@ async function createTransferBills(
     outBillNo: splitOutBillNo(baseBillNo, i + 1),
     amount,
     state: "",
+    provider,
   }))
   try {
     await db.insert(withdrawalTransfers).values(values)
@@ -339,6 +371,14 @@ async function sendOneTransfer(params: {
 }): Promise<{ error?: string; packageInfo?: string | null }> {
   const { bill, row, config, auth } = params
   if (!db) throw new Error("DB not configured")
+  const provider = bill.provider
+  const adapter = getPayoutProviderAdapter(provider)
+  // 收款账号以**申请时的快照**为准（用户之后换绑不能改变这笔钱的去向）
+  const account =
+    provider === "alipay"
+      ? row.payoutAccountSnapshot ?? null
+      : row.payoutAccountSnapshot || row.openid
+
   // Persist uncertainty BEFORE network I/O. Only the winner may create a bill.
   // A crash after this point is query-only, never an automatic second send.
   const claimed = await db.update(withdrawalTransfers).set({ state: "UNKNOWN", updatedAt: new Date() }).where(and(
@@ -347,23 +387,17 @@ async function sendOneTransfer(params: {
   ))
   if (affectedRows(claimed) === 0) return {}
   try {
-    const result = auth
-      ? await createAuthorizedTransfer({
-          appId: config.appId,
-          outBillNo: bill.outBillNo,
-          authorizationId: auth.authorizationId,
-          outAuthorizationNo: auth.outAuthorizationNo,
-          amount: bill.amount,
-          remark: TRANSFER_REMARK,
-        })
-      : await createTransferBill({
-          appId: config.appId,
-          outBillNo: bill.outBillNo,
-          openid: (row.payoutAccountSnapshot || row.openid) as string,
-          amount: bill.amount,
-          remark: TRANSFER_REMARK,
-          notifyUrl: config.notifyUrl,
-        })
+    const result = await adapter.create({
+      appId: config.appId,
+      outBillNo: bill.outBillNo,
+      amount: bill.amount,
+      remark: TRANSFER_REMARK,
+      notifyUrl: config.notifyUrl,
+      account,
+      realName: row.payoutRealNameSnapshot ?? null,
+      // 免确认授权只对微信有意义；支付宝发起即入账，没有用户确认这一步
+      authorization: provider === "wechat" ? auth : null,
+    })
 
     // 保留旧批次状态判定的显式接线，便于旧版审计/测试识别；以 bill state 为准
     classifyTransferBatchStatus(result.state)
@@ -375,9 +409,9 @@ async function sendOneTransfer(params: {
     return { packageInfo: result.packageInfo }
   } catch (e) {
     if (isTransferBillAlreadyExists(e)) {
-      // 同一 out_bill_no 已经发过：不确定成没成，查单拿权威结果，绝不换号
+      // 同一单号已经发过：不确定成没成，查单拿权威结果，绝不换号
       try {
-        const found = await queryTransferBill(bill.outBillNo)
+        const found = await adapter.query(bill.outBillNo)
         await updateTransferBill(bill.id, {
           state: found.state,
           wxTransferId: found.transferBillNo || null,
@@ -392,17 +426,42 @@ async function sendOneTransfer(params: {
     const reason = e instanceof Error ? e.message : String(e)
     if (classifyTransferFailure(e) === "uncertain") {
       await updateTransferBill(bill.id, { state: "UNKNOWN", failReason: UNCERTAIN_WITHDRAW_REASON })
-      console.error("[payout] 转账结果未知:", bill.outBillNo, reason)
+      console.error(`[payout] ${providerLabel(provider)}转账结果未知:`, bill.outBillNo, reason)
       return { error: reason }
     }
 
-    // 明确失败（4xx：NOT_ENOUGH 运营账户余额不足、INVALID_REQUEST IP 未加白）：
+    // 明确失败（微信 NOT_ENOUGH / IP 未加白；支付宝参数或实名不符）：
     // 转账单没有创建，原单号重试是安全的。这里**不回滚、不通知用户** ——
-    // 平台侧的配置/资金问题不该让用户看到微信原始报错，更不该让他重新申请一遍。
+    // 平台侧的配置/资金问题不该让用户看到原始报错，更不该让他重新申请一遍。
     await updateTransferBill(bill.id, { failReason: `出款失败：${reason}`.slice(0, 500) })
-    console.error("[payout] 转账明确失败，保持待出款待重试:", bill.outBillNo, reason)
+    console.error(`[payout] ${providerLabel(provider)}转账明确失败，保持待出款待重试:`, bill.outBillNo, reason)
     return { error: reason }
   }
+}
+
+/**
+ * 父单上该通道的收款账号快照。
+ *
+ * 微信历史上把 openid 存在 wechat_openid、后加的 payout_account_snapshot 里，
+ * 两者都认；支付宝只有 snapshot 一个来源（没有等价的 openid 列可回退）。
+ */
+function providerSnapshot(
+  row: {
+    payoutAccountSnapshot?: string | null
+    openid?: string | null
+    wechatOpenid?: string | null
+  },
+  provider: PayoutProvider,
+): string | null {
+  const snapshot = row.payoutAccountSnapshot ?? null
+  // 支付宝没有可回退的旧列：快照是唯一来源
+  if (provider === "alipay") return snapshot
+  return snapshot || row.openid || row.wechatOpenid || null
+}
+
+/** 父单上的出款通道；历史行没有该字段时按微信处理。 */
+function resolveProvider(row: PendingWithdrawalRow): PayoutProvider {
+  return row.payoutProvider === "alipay" ? "alipay" : "wechat"
 }
 
 /**
@@ -451,7 +510,7 @@ async function settleWithdrawal(
       (updated as unknown as Array<{ affectedRows?: number }>)[0]?.affectedRows ?? 0,
     )
     if (affected > 0) {
-      await notifyPaid(row.partnerId, row.amount, bills[0]?.outBillNo ?? "")
+      await notifyPaid(row.partnerId, row.amount, bills[0]?.outBillNo ?? "", resolveProvider(row))
     }
     return { result: "paid", state: "SUCCESS" }
   }
@@ -465,8 +524,9 @@ async function settleWithdrawal(
      *     此时整单回滚会把已到账的钱也退给用户，等于凭空多给。
      */
     const allFailed = bills.length > 0 && agg.failedSeqs.length === bills.length
+    const label = providerLabel(resolveProvider(row))
     if (allFailed) {
-      const failReason = `微信转账未成功：第 ${agg.failedSeqs.join("、")} 笔全部失败`
+      const failReason = `${label}转账未成功：第 ${agg.failedSeqs.join("、")} 笔全部失败`
       await rollbackWithdrawal(
         {
           id: row.id,
@@ -565,18 +625,32 @@ async function settleWithdrawal(
  */
 export async function executePendingWithdrawal(row: PendingWithdrawalRow): Promise<PayoutOutcome> {
   if (!db) return { result: "failed", error: "DB not configured" }
-  if (row.payoutProvider === "alipay") {
-    return { result: "failed", error: "alipay_payout_adapter_not_configured" }
-  }
-  const recipient = row.payoutAccountSnapshot || row.openid
+  const provider = resolveProvider(row)
+  const recipient = providerSnapshot(row, provider)
   if (!recipient) {
+    if (provider === "alipay") {
+      console.warn("[payout] 缺少支付宝收款账号快照，跳过:", row.id)
+      return { result: "no_recipient", error: "alipay_recipient_missing" }
+    }
     console.warn("[payout] 缺少微信收款人快照，跳过:", row.id)
     return { result: "no_openid" }
   }
-  const config = transferConfig()
-  if (!config) return { result: "failed", error: "transfer_config_incomplete" }
+  // 支付宝要求收款人实名与账户一致；本地先挡，别把必然失败的请求发出去
+  if (provider === "alipay" && !row.payoutRealNameSnapshot) {
+    return { result: "no_recipient", error: "alipay_recipient_name_missing" }
+  }
+  if (!isPayoutProviderConfigured(provider)) {
+    console.error(`[payout] ${providerLabel(provider)}转账通道未配置:`, row.id)
+    return { result: "failed", error: `${provider}_payout_not_configured` }
+  }
+  // 微信需要 appId + 回调地址；支付宝走网关，不需要这两项
+  const wechatConfig = transferConfig()
+  if (provider === "wechat" && !wechatConfig) {
+    return { result: "failed", error: "transfer_config_incomplete" }
+  }
+  const config = wechatConfig ?? { appId: "", notifyUrl: "" }
 
-  const limits = withdrawLimits()
+  const limits = withdrawLimits(provider)
   const plan = splitTransferPlan(row.amount, { maxPerBillFen: limits.maxFen })
   if (!plan.ok) {
     // 拆不出可发送的计划：钱一分没动，保持 pending 等人工，绝不发半截
@@ -590,9 +664,10 @@ export async function executePendingWithdrawal(row: PendingWithdrawalRow): Promi
     const [current] = await tx.select().from(withdrawalRequests)
       .where(eq(withdrawalRequests.id, row.id)).for("update")
     if (!current || current.status !== "pending" || current.amount !== row.amount ||
-      current.partnerId !== row.partnerId || current.payoutProvider !== (row.payoutProvider ?? "wechat") ||
+      current.partnerId !== row.partnerId || current.payoutProvider !== provider ||
       (current.payoutBatchId ?? null) !== (row.payoutBatchId ?? null) ||
-      (current.payoutAccountSnapshot || current.wechatOpenid) !== recipient) return null
+      (current.payoutRealNameSnapshot ?? null) !== (row.payoutRealNameSnapshot ?? null) ||
+      providerSnapshot(current, provider) !== recipient) return null
     if (current.outBillNo) return current.outBillNo
     const chosen = newTransferOutBillNo()
     await tx.update(withdrawalRequests).set({ outBillNo: chosen })
@@ -603,7 +678,7 @@ export async function executePendingWithdrawal(row: PendingWithdrawalRow): Promi
 
   let bills = await loadTransferBills(row.id)
   if (bills.length === 0) {
-    bills = await createTransferBills(row.id, baseBillNo, plan.amounts)
+    bills = await createTransferBills(row.id, baseBillNo, plan.amounts, provider)
   }
 
   if (!validPersistedTransferPlan(row.amount, bills)) {
@@ -647,6 +722,9 @@ export async function settleWithdrawalById(withdrawalId: string): Promise<void> 
       openid: withdrawalRequests.wechatOpenid,
       outBillNo: withdrawalRequests.outBillNo,
       claimedCommissionIds: withdrawalRequests.claimedCommissionIds,
+      payoutProvider: withdrawalRequests.payoutProvider,
+      payoutAccountSnapshot: withdrawalRequests.payoutAccountSnapshot,
+      payoutRealNameSnapshot: withdrawalRequests.payoutRealNameSnapshot,
     })
     .from(withdrawalRequests)
     .where(eq(withdrawalRequests.id, withdrawalId))

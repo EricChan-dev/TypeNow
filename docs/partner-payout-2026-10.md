@@ -434,3 +434,59 @@ POST /api/internal/payout-batch          403（cron 密钥校验生效）
 - 同一微信号在同一场景下最多 5 个授权单（待确认 + 已生效），所以申请接口会复用
   23 小时内待确认的那一单，不会无限新建。
 - 免确认授权尚未在真实商户号上联调过；首次验证请用 `PAYOUT_MODE=wechat` + ¥0.10 小额。
+
+---
+
+## 12. 支付宝出款（2026-11 接入）
+
+提现支持第二个通道：**支付宝单笔转账**（`alipay.fund.trans.uni.transfer`）。
+与微信的差异不是参数级，而是语义级：
+
+| | 微信商家转账 | 支付宝单笔转账 |
+|---|---|---|
+| 到账方式 | 可能要求用户确认收款 | 发起即入账，没有确认环节 |
+| 收款人 | openid | 支付宝登录号（手机/邮箱）+ **实名姓名**（必须一致） |
+| 异步通知 | 有（transfer-notify） | **没有**，只能按单号查 |
+| 单笔上限 | ¥200（无提额途径） | 取决于签约产品，代码默认 ¥2,000 |
+| 拆单 | 超过上限自动拆 | 同样自动拆（沿用 lib/payout/split） |
+
+### 12.1 开通步骤
+
+1. **必须先执行迁移** `db/migrations/00077_transfer_bill_provider.sql`
+   （子单表加 `provider` 列 + 索引）。仓库没有迁移执行器，生产库手工执行。
+2. 商户平台申请「单笔转账到支付宝账户」，拿到**转账场景报备编号**。
+3. 服务器 `.env.local` 追加：
+
+```bash
+PAYOUT_MODE=both                     # review | wechat | alipay | both
+PAYOUT_ALIPAY_ENABLED=true           # 渠道运营开关
+ALIPAY_TRANSFER_PRODUCT_CODE=TRANSFER_TO_ALIPAY_ACCOUNT
+ALIPAY_TRANSFER_SCENE_ID=<控制台报备编号>   # 未报备时接口会直接拒绝
+ALIPAY_TRANSFER_IDENTITY_TYPE=ALIPAY_LOGON_ID   # 用 userId 收款时改 ALIPAY_USER_ID
+# 额度（分）；不配则用默认 2000 / 20000 / 200000 元
+# WITHDRAW_ALIPAY_MAX_FEN=200000
+# WITHDRAW_ALIPAY_DAILY_MAX_FEN=2000000
+# WITHDRAW_ALIPAY_MERCHANT_DAILY_MAX_FEN=20000000
+```
+
+4. 支付宝开放平台的**接口 IP 白名单**要加上服务器出口 IP，否则会收到
+   `isv.invalid-ip`（微信那边的同类报错是 `INVALID_REQUEST 此IP地址不允许调用接口`，
+   2026-10 已经踩过一次）。
+5. 商户账户余额不足时接口返回 `ACQ.SYSTEM_ERROR`/余额不足类错误，本地按
+   `rejected` 处理：钱没动、可安全重试，但会留在 pending 等下一次 cron。
+
+### 12.2 代码入口
+
+- 适配器：`src/lib/payout/provider-adapter.ts`（`AlipayPayoutAdapter`）
+- 网关调用：`src/lib/alipay.ts` 的 `createAlipayTransfer` / `queryAlipayTransfer`
+- 额度：`src/lib/payout/config.ts` 的 `withdrawLimits("alipay")`
+- 状态机与判定复用微信那一套：`executePendingWithdrawal` + `split-state`，
+  唯一分支是「没有 packageInfo / 没有待确认」。
+- 对账：`payout-batch` 按**子单**的 `provider` 分派查单接口；支付宝单不走撤销逻辑。
+
+### 12.3 已知限制
+
+- 支付宝**没有**转账异步通知，到账结论只能靠每小时 cron 查单，最长延迟一小时。
+- 支付宝转账要求收款人实名与账户一致；实名不符会 `rejected`，不会「试试看能不能到」。
+- 与微信共用同一套 `out_bill_no` 幂等键；同一提现单不会跨通道重复出款
+  （父单的 `payout_provider` 在申请时固定，执行时以子单 `provider` 为准）。

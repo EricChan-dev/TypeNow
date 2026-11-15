@@ -6,9 +6,8 @@ import { requireAdmin } from "@/lib/admin-auth"
 import { affectedRows } from "@/lib/db/affected-rows"
 import { pushNotice } from "@/lib/notices"
 import { fmtFen } from "@/lib/partner-rules"
-import { payoutMode } from "@/lib/payout/config"
-import { executePendingWithdrawal, transferConfig } from "@/lib/payout/execute"
-import { isWeChatPayConfigured } from "@/lib/wechat-pay"
+import { payoutModeAllows } from "@/lib/payout/config"
+import { executePendingWithdrawal, payoutChannelReady } from "@/lib/payout/execute"
 import { parseClaimedCommissionIds } from "@/lib/withdraw-safety"
 import { notifyWithdrawFailed } from "@/lib/oa-notify"
 import { notifyPaid } from "@/lib/payout/execute"
@@ -69,6 +68,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       payoutBatchId: withdrawalRequests.payoutBatchId,
       outBillNo: withdrawalRequests.outBillNo,
       claimedCommissionIds: withdrawalRequests.claimedCommissionIds,
+      payoutProvider: withdrawalRequests.payoutProvider,
     })
     .from(withdrawalRequests)
     .where(eq(withdrawalRequests.id, id))
@@ -207,16 +207,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   // `review` 模式（默认）保持原语义：只签字，钱由人线下转、`mark_paid` 收口 ——
   // 商户转账权限没开通时直接调接口只会拿到 403，还会把单子卡进 processing。
   if (action === "approve") {
-    if (payoutMode() !== "wechat") {
-      return NextResponse.json({ ok: true, action, payout: { result: "manual", reason: "review_mode" } })
-    }
-    if (!channelConfig.payoutWechatEnabled) {
-      return NextResponse.json({ ok: true, action, payout: { result: "manual", reason: "wechat_payout_disabled" } })
-    }
-    if (!isWeChatPayConfigured() || !transferConfig()) {
-      return NextResponse.json({ ok: true, action, payout: { result: "manual", reason: "wechat_not_configured" } })
-    }
-
     const [full] = await database
       .select({
         id: withdrawalRequests.id,
@@ -237,14 +227,35 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       return NextResponse.json({ ok: true, action, payout: { result: "uncertain", error: "row_missing" } })
     }
 
-    // 此即时入口只支持微信；禁止把其他渠道静默降级成微信出款。
-    if (full.payoutProvider !== "wechat") {
-      return NextResponse.json({ ok: true, action, payout: { result: "manual", reason: "payout_provider_not_supported" } })
-    }
     if (full.payoutBatchId) {
       return NextResponse.json({ ok: true, action, payout: { result: "scheduled", reason: "already_batched" } })
     }
-    const outcome = await executePendingWithdrawal(full)
+
+    // 按单子自己的通道出款：微信走商家转账，支付宝走单笔转账。
+    // 任何一项前置不满足都退回 manual（管理员线下打款 + mark_paid 收口），
+    // **绝不静默换通道** —— 用户绑的是支付宝账号，给他打微信零钱没有意义。
+    const provider = full.payoutProvider === "alipay" ? "alipay" : "wechat"
+    if (!payoutModeAllows(provider)) {
+      return NextResponse.json({ ok: true, action, payout: { result: "manual", reason: "review_mode" } })
+    }
+    const channelEnabled =
+      provider === "wechat" ? channelConfig.payoutWechatEnabled : channelConfig.payoutAlipayEnabled
+    if (!channelEnabled) {
+      return NextResponse.json({
+        ok: true,
+        action,
+        payout: { result: "manual", reason: `${provider}_payout_disabled` },
+      })
+    }
+    if (!payoutChannelReady(provider)) {
+      return NextResponse.json({
+        ok: true,
+        action,
+        payout: { result: "manual", reason: `${provider}_not_configured` },
+      })
+    }
+
+    const outcome = await executePendingWithdrawal({ ...full, payoutProvider: provider })
     return NextResponse.json({ ok: true, action, payout: outcome })
   }
 
@@ -253,11 +264,19 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       userId: row.partnerId,
       kind: "withdraw_paid",
       title: "提现已到账",
-      body: `${fmtFen(row.amount)} 已转账到你的微信零钱，可在微信中提现至银行卡。`,
+      body:
+        row.payoutProvider === "alipay"
+          ? `${fmtFen(row.amount)} 已转账到你的支付宝账户，可在支付宝中查看余额。`
+          : `${fmtFen(row.amount)} 已转账到你的微信零钱，可在微信中提现至银行卡。`,
       link: "/home/partner",
       smsMoney: { type: "提现已到账", amountFen: row.amount },
     }).catch((e) => console.error("[Admin/Withdrawals] 到账通知失败:", e))
-    await notifyPaid(row.partnerId, row.amount, row.outBillNo ?? row.id)
+    await notifyPaid(
+      row.partnerId,
+      row.amount,
+      row.outBillNo ?? row.id,
+      row.payoutProvider === "alipay" ? "alipay" : "wechat",
+    )
   }
 
   return NextResponse.json({ ok: true, action })

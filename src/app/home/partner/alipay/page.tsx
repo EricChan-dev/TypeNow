@@ -5,6 +5,7 @@ import { eq } from "drizzle-orm"
 import { redirect } from "next/navigation"
 import { AlipayBindForm } from "./AlipayBindForm"
 import { isAlipayChannelDisabled } from "@/lib/alipay-channel"
+import { loadChannelConfig } from "@/lib/channel-config"
 import "../partner-recruit.css"
 import "./alipay-bind.css"
 
@@ -18,9 +19,11 @@ export default async function PartnerAlipayPage() {
   const session = await getSession()
   if (!session) redirect("/login")
 
-  // 支付宝分账已整体停用（2026-11-10：短期只走微信支付 + 微信分销）。
-  // 这一页留着没有任何可做的事，硬进来就送回推广中心 —— 绑了也用不上。
-  if (isAlipayChannelDisabled()) redirect("/home/partner")
+  // 支付/分账侧的支付宝可以整体停用（PAYMENT_ALIPAY_DISABLED），
+  // 但**出款**是另一条账：只要 PAYOUT_ALIPAY_ENABLED 打开，这一页就必须能进 ——
+  // 否则用户永远绑不上收款支付宝，切换通道时只会得到一个「未绑定」的死路。
+  const payoutEnabled = loadChannelConfig().payoutAlipayEnabled
+  if (isAlipayChannelDisabled() && !payoutEnabled) redirect("/home/partner")
 
   if (db) {
     const [user] = await db

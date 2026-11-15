@@ -5,17 +5,17 @@ import { getSession } from "@/lib/auth/session"
 import { eq, and, inArray, isNull, lte, asc, sum, sql } from "drizzle-orm"
 import { randomUUID } from "crypto"
 import { WITHDRAW_MIN_FEN, fmtFen, withdrawProgress } from "@/lib/partner-rules"
-import { withdrawLimits, withdrawHeadroom, payoutMode } from "@/lib/payout/config"
+import { withdrawLimits, withdrawHeadroom, payoutMode, payoutModeAllows } from "@/lib/payout/config"
 import { checkRateLimit } from "@/lib/rate-limit"
 import { pushNotice } from "@/lib/notices"
 import {
   activeTransferAuthorization,
   executePendingWithdrawal,
-  transferConfig,
+  payoutChannelReady,
   type PayoutOutcome,
 } from "@/lib/payout/execute"
 import { splitTransferPlan } from "@/lib/payout/split"
-import { isWeChatPayConfigured, newTransferOutBillNo } from "@/lib/wechat-pay"
+import { newTransferOutBillNo } from "@/lib/wechat-pay"
 import { parseWithdrawAmount, selectCommissionRows } from "@/lib/withdraw-amount"
 import { WITHDRAW_CUTOFF_LABEL, estimateWithdrawEta, withdrawEtaSentence, withdrawBatchDate } from "@/lib/withdraw-settlement"
 import { loadChannelConfig } from "@/lib/channel-config"
@@ -105,7 +105,10 @@ export async function POST(request: Request) {
     )
   }
 
-  const limits = withdrawLimits()
+  // 额度按通道分别计算：微信的 ¥200/¥2,000/¥50,000 与支付宝不是同一本账，
+  // 混在一起算会让走支付宝的用户被微信的日额度卡住（反之亦然）。
+  const limits = withdrawLimits(payoutProvider)
+  const providerLabel = payoutProvider === "alipay" ? "支付宝" : "微信"
   const requestedFen = parseWithdrawAmount(body.amount)
   if (requestedFen === null || requestedFen < WITHDRAW_MIN_FEN) {
     return NextResponse.json({ error: `提现金额须为不低于 ${fmtFen(WITHDRAW_MIN_FEN)} 的数字，最多两位小数`, code: "invalid_amount" }, { status: 400 })
@@ -210,6 +213,7 @@ export async function POST(request: Request) {
         .where(
           and(
             eq(withdrawalRequests.partnerId, session.userId),
+            eq(withdrawalRequests.payoutProvider, payoutProvider),
             inArray(withdrawalRequests.status, ["pending", "processing", "completed"]),
             sql`DATE(${withdrawalRequests.createdAt}) = CURDATE()`,
           ),
@@ -238,6 +242,7 @@ export async function POST(request: Request) {
         .from(withdrawalRequests)
         .where(
           and(
+            eq(withdrawalRequests.payoutProvider, payoutProvider),
             inArray(withdrawalRequests.status, ["pending", "processing", "completed"]),
             sql`DATE(${withdrawalRequests.createdAt}) = CURDATE()`,
           ),
@@ -420,7 +425,7 @@ export async function POST(request: Request) {
       // 说出来只是把用户拖进一个永远不会好转的等待。
       return NextResponse.json(
         {
-          error: `你最小的一笔佣金 ${fmtFen(minRow)} 超过当前可提额度 ${fmtFen(cap)}：佣金按整笔占用、不能拆开提，而本次可提额度受微信通道的单日限额约束（单笔到账 ${fmtFen(limits.maxFen)}、单人单日 ${fmtFen(limits.dailyMaxFen)}）。请联系客服协助处理`,
+          error: `你最小的一笔佣金 ${fmtFen(minRow)} 超过当前可提额度 ${fmtFen(cap)}：佣金按整笔占用、不能拆开提，而本次可提额度受${providerLabel}通道的单日限额约束（单笔到账 ${fmtFen(limits.maxFen)}、单人单日 ${fmtFen(limits.dailyMaxFen)}）。请联系客服协助处理`,
           code: "row_too_large",
         },
         { status: 400 },
@@ -482,7 +487,12 @@ export async function POST(request: Request) {
 
   // T+1 模式下申请只落单并等待晚间审核/次日批次，绝不能在这里即时出款。
   const settlementMode = channelConfig.payoutSettlementMode
-  if (settlementMode !== "t_plus_1" && autoApproved && payoutMode() === "wechat" && isWeChatPayConfigured() && transferConfig()) {
+  if (
+    settlementMode !== "t_plus_1" &&
+    autoApproved &&
+    payoutModeAllows(payoutProvider) &&
+    payoutChannelReady(payoutProvider)
+  ) {
     try {
       payout = await executePendingWithdrawal({
         id: requestId,
@@ -491,10 +501,19 @@ export async function POST(request: Request) {
         openid: promoter.wechatOpenid,
         outBillNo,
         claimedCommissionIds: JSON.stringify(claimedIds),
+        // 缺这两个字段时 execute 会按微信重新推导收款人，支付宝单当场变 uncertain。
+        // 线上真的踩过：单子落了 alipay，却拿 openid 去发转账。
+        payoutProvider,
+        payoutAccountSnapshot:
+          payoutProvider === "wechat" ? promoter.wechatOpenid : promoter.alipayAccount,
+        payoutRealNameSnapshot: payoutProvider === "alipay" ? promoter.alipayRealName : null,
       })
 
       if (payout.result === "paid") {
-        settlementMessage = `提现已到账：${fmtFen(payableFen)} 已转入你的微信零钱`
+        settlementMessage =
+          payoutProvider === "alipay"
+            ? `提现已到账：${fmtFen(payableFen)} 已转入你绑定的支付宝账户`
+            : `提现已到账：${fmtFen(payableFen)} 已转入你的微信零钱`
       } else if (payout.result === "awaiting") {
         settlementMessage = `提现已发起，${fmtFen(payableFen)} 待你在微信内确认收款后到账`
       } else if (payout.result === "partial") {
@@ -504,10 +523,10 @@ export async function POST(request: Request) {
         settlementMessage = `提现已提交，${etaSentence}`
       } else if (payout.result === "uncertain") {
         settlementMessage = "提现已提交，平台正在核对转账结果"
-      } else if (payout.result === "no_openid") {
-        // 请求入口已校验过 openid，走到这里说明账号数据在事务期间变了。
+      } else if (payout.result === "no_openid" || payout.result === "no_recipient") {
+        // 请求入口已校验过收款账号，走到这里说明账号数据在事务期间变了。
         // 不谎报到账，交给运维处理。
-        settlementMessage = "提现已提交，请联系客服核对收款微信"
+        settlementMessage = `提现已提交，请联系客服核对收款${providerLabel}账号`
       }
     } catch (e) {
       // 佣金已占用、单子已落库，**不能再把请求判成失败** —— 否则用户会以为没提交、
@@ -526,7 +545,9 @@ export async function POST(request: Request) {
       userId: session.userId,
       kind: "withdraw_review",
       title: autoApproved ? `提现已提交，${eta.label}` : "提现已提交，待审核",
-      body: `${fmtFen(payableFen)} ${autoApproved ? "已通过自动审核" : "已提交，平台审核通过后"}${eta.beforeCutoff ? `平台将于今日 ${WITHDRAW_CUTOFF_LABEL} 前发起转账` : `平台将于明日（${eta.etaDate.slice(5)}）发起转账`}${offsetFen > 0 ? `；本次先抵扣了退款回扣 ${fmtFen(offsetFen)}` : ""}。到账以微信收款确认为准。`,
+      body: `${fmtFen(payableFen)} ${autoApproved ? "已通过自动审核" : "已提交，平台审核通过后"}${eta.beforeCutoff ? `平台将于今日 ${WITHDRAW_CUTOFF_LABEL} 前发起转账` : `平台将于明日（${eta.etaDate.slice(5)}）发起转账`}${offsetFen > 0 ? `；本次先抵扣了退款回扣 ${fmtFen(offsetFen)}` : ""}。${
+        payoutProvider === "alipay" ? "支付宝转账即时入账。" : "到账以微信收款确认为准。"
+      }`,
       link: "/home/partner",
     }).catch((e) => console.error("[Withdraw] 通知发送失败（不影响提现）:", e))
   }
@@ -551,7 +572,11 @@ export async function POST(request: Request) {
    */
   const splitPlan = splitTransferPlan(payableFen, { maxPerBillFen: limits.maxFen })
   const splitAmounts = splitPlan.ok ? splitPlan.amounts : [payableFen]
-  const needsAuth = splitAmounts.length > 1 && !(await activeTransferAuthorization(session.userId))
+  // 支付宝没有「用户确认收款」环节，拆几笔都不需要授权
+  const needsAuth =
+    payoutProvider === "wechat" &&
+    splitAmounts.length > 1 &&
+    !(await activeTransferAuthorization(session.userId))
 
   return NextResponse.json({
     success: true,
@@ -574,6 +599,7 @@ export async function POST(request: Request) {
     // 只应进后台与日志，透给用户会被读成「平台在赖账」）。
     payout: payout ? { result: payout.result } : null,
     mode: payoutMode(),
+    provider: payoutProvider,
     message: settlementMessage,
   })
 }

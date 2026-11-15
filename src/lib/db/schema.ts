@@ -1039,6 +1039,7 @@ export const withdrawalRequests = mysqlTable(
     wxTransferState: varchar("wx_transfer_state", { length: 32 }),
     /** WAIT_USER_CONFIRM 创建应答中的 package_info，供微信内确认收款使用。 */
     wxPackageInfo: text("wx_package_info"),
+    /** 通道流水号（微信 transfer_bill_no / 支付宝 pay_fund_order_id）；列名保留历史名 */
     wxTransferId: varchar("wx_transfer_id", { length: 64 }),
     status: mysqlEnum("status", ["pending", "processing", "completed", "failed"])
       .notNull()
@@ -1147,13 +1148,19 @@ export const withdrawalTransfers = mysqlTable(
   {
     id: varchar("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
     withdrawalId: varchar("withdrawal_id", { length: 36 }).notNull(),
+    /**
+     * 这笔子单走哪个通道（00077）。对账时按**子单**决定查哪个接口 ——
+     * 父单后来被人工改过 provider，也不会把微信单拿去支付宝查。
+     */
+    provider: mysqlEnum("provider", ["wechat", "alipay"]).notNull().default("wechat"),
     /** 同一笔提现内的第几笔（1 起），保证重放时顺序稳定 */
     seq: int("seq").notNull(),
-    /** 微信商户单号（≤32，仅数字/字母） */
+    /** 商户单号（≤32，仅数字/字母）；微信与支付宝共用，作为幂等键 */
     outBillNo: varchar("out_bill_no", { length: 32 }).notNull(),
     amount: int("amount").notNull(),
     /** ACCEPTED / PROCESSING / TRANSFERING / SUCCESS / FAIL / CANCELLED */
     state: varchar("state", { length: 32 }),
+    /** 通道流水号（微信 transfer_bill_no / 支付宝 pay_fund_order_id）；列名保留历史名 */
     wxTransferId: varchar("wx_transfer_id", { length: 64 }),
     failReason: text("fail_reason"),
     createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),

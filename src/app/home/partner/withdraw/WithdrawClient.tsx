@@ -41,6 +41,12 @@ import {
  *  3. 记录列表从 slide-over 面板改为页内分区（独立页面放得下，少一层交互）。
  */
 
+interface LimitView {
+  maxFen: number
+  remainingTodayFen: number
+  limitedBy?: "single" | "user_daily" | "merchant_daily"
+}
+
 /** 看板接口返回里本页用得到的字段（其余字段被忽略）。 */
 interface DashboardData {
   available: number
@@ -48,6 +54,14 @@ interface DashboardData {
   /** @deprecated 冷静期已取消，新佣金恒为 0；仅为历史数据保留 */
   cooling: number
   hasWechat: boolean
+  hasAlipay?: boolean
+  /** 通道开关与模式（PAYOUT_*_ENABLED / PAYOUT_MODE），决定选择器显示什么 */
+  payoutChannels?: {
+    wechat: { enabled: boolean; bound: boolean }
+    alipay: { enabled: boolean; bound: boolean }
+    mode: string
+  }
+  limitsByProvider?: Record<"wechat" | "alipay", LimitView>
   limits?: {
     maxFen: number
     remainingTodayFen: number
@@ -85,6 +99,11 @@ export default function WithdrawClient() {
   const [withdrawals, setWithdrawals] = useState<Withdrawal[]>([])
   const [withdrawing, setWithdrawing] = useState(false)
   const [withdrawAmount, setWithdrawAmount] = useState("")
+  /**
+   * 出款通道。默认选用户已绑定的那个：两个都绑了优先微信（历史口径，
+   * 微信零钱可直接提现；支付宝大额更顺，用户可自己切）。
+   */
+  const [provider, setProvider] = useState<"wechat" | "alipay">("wechat")
   // 记录「上一次自动填入」的值：用户没改过它时，余额变化后允许覆盖；
   // 用户手改过就绝不覆盖（否则填到一半的金额被刷掉，比不预填更糟）。
   const autoAmountRef = useRef("")
@@ -142,13 +161,18 @@ export default function WithdrawClient() {
    */
   function applyDashboard(d: DashboardData) {
     setData(d)
+    // 默认通道：绑了微信就微信，否则支付宝。切换后 prefill 由下面的 effect 重算。
+    const preferred: "wechat" | "alipay" =
+      d.payoutChannels?.wechat.bound !== false ? "wechat" : "alipay"
+    setProvider(preferred)
+    const lim = d.limitsByProvider?.[preferred] ?? d.limits
     const p = withdrawProgress(d.available ?? 0, d.debt ?? 0)
     const max = Math.max(
       0,
       Math.min(
         p.payableFen,
-        d.limits?.maxFen ?? p.payableFen,
-        d.limits?.remainingTodayFen ?? p.payableFen,
+        lim?.maxFen ?? p.payableFen,
+        lim?.remainingTodayFen ?? p.payableFen,
       ),
     )
     const text = max >= WITHDRAW_MIN_FEN ? (max / 100).toFixed(2) : ""
@@ -172,7 +196,7 @@ export default function WithdrawClient() {
        * 授权失败/取消**绝不阻断提现**：降级成逐笔确认继续走。
        * 用户的诉求是拿到钱，不是完成授权。
        */
-      if (billCount > 1 && !data?.autoReceive) {
+      if (provider === "wechat" && billCount > 1 && !data?.autoReceive) {
         // 结果不在这里提示：提交后服务端会回 split/needsAuth，那里统一说
         // 「分 N 笔、需确认 N 次」——两处都说就是重复刷屏。
         await ensureAuthorized()
@@ -181,7 +205,7 @@ export default function WithdrawClient() {
       const res = await fetch("/api/partner/withdraw", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ amount: withdrawAmount }),
+        body: JSON.stringify({ amount: withdrawAmount, payoutProvider: provider }),
       })
       const d = await res.json()
       if (!res.ok) throw new Error(d.error || "提现失败")
@@ -419,6 +443,15 @@ export default function WithdrawClient() {
 
   const progress = withdrawProgress(data.available, data.debt)
   /**
+   * 当前通道的额度视图。微信是 ¥200/¥2,000，支付宝是另一本账（¥2,000/¥20,000），
+   * 所以所有展示都必须跟着选中的通道走，否则会出现"选支付宝却按微信额度填"。
+   */
+  const limits = data.limitsByProvider?.[provider] ?? data.limits
+  const isWechat = provider === "wechat"
+  const channel = data.payoutChannels?.[provider]
+  const channelUsable = channel ? channel.enabled && channel.bound : true
+
+  /**
    * 本次最多能提多少：三个上限取最小。
    *   · 抵扣欠款后的应付额（服务端口径）
    *   · 单笔上限（微信通道固定 ¥200，**无提额途径**）
@@ -427,14 +460,14 @@ export default function WithdrawClient() {
    */
   const maxThisTime = Math.max(
     0,
-    Math.min(progress.payableFen, data.limits?.remainingTodayFen ?? progress.payableFen),
+    Math.min(progress.payableFen, limits?.remainingTodayFen ?? progress.payableFen),
   )
 
   /**
    * 本次会拆成几笔：单笔上限 ¥200 是微信通道的硬约束，超过就要拆。
    * 必须在用户点之前就告诉他会分几笔到账 —— 到账后看到"两笔"才不慌。
    */
-  const perBillMaxFen = data.limits?.maxFen ?? 0
+  const perBillMaxFen = limits?.maxFen ?? 0
   const filledFen = Math.round((Number(withdrawAmount) || 0) * 100)
   const billCount =
     perBillMaxFen > 0 && filledFen > perBillMaxFen ? Math.ceil(filledFen / perBillMaxFen) : 1
@@ -517,7 +550,7 @@ export default function WithdrawClient() {
             </button>
           </div>
           <p className="mt-1 text-muted-foreground/70">
-            单笔到账上限 {fmt(data.limits?.maxFen ?? 0)} 由微信固定，超过会分多笔发放；
+            单笔到账上限 {fmt(limits?.maxFen ?? 0)} 由通道固定，超过会分多笔发放；
             未开通时需要你在微信里逐笔确认收款。
           </p>
         </div>
@@ -565,8 +598,41 @@ export default function WithdrawClient() {
 
       {!data.hasWechat && (
         <div className="bg-amber-500/10 border border-amber-500/20 rounded-xl p-3 text-xs text-amber-400 leading-relaxed">
-          <div>请尽快绑定微信，避免影响佣金结算；提现将转入微信零钱。</div>
-          <a href="/home/settings" className="inline-block mt-1.5 underline underline-offset-2">立即绑定微信</a>
+          <div>
+            {data.hasAlipay
+              ? "你还没有绑定微信，提现将通过支付宝出款；如需微信零钱可先绑定。"
+              : "请尽快绑定微信或支付宝，否则无法提现。"}
+          </div>
+          <a href="/home/settings" className="inline-block mt-1.5 underline underline-offset-2">立即绑定</a>
+        </div>
+      )}
+
+      {/*
+        通道选择：只在两个通道都开放时展示，避免给用户一个点了会被拒的选项。
+        额度、拆单、文案全部跟着它走；提交时作为 payoutProvider 带给服务端。
+      */}
+      {data.payoutChannels && data.payoutChannels.wechat.enabled && data.payoutChannels.alipay.enabled && (
+        <div className="flex gap-2">
+          {(["wechat", "alipay"] as const).map((p) => {
+            const ch = data.payoutChannels![p]
+            const active = provider === p
+            return (
+              <button
+                key={p}
+                type="button"
+                onClick={() => setProvider(p)}
+                disabled={!ch.bound}
+                className={`flex-1 rounded-xl border px-3 py-2 text-xs font-medium transition-colors disabled:opacity-40 ${
+                  active
+                    ? "border-brand bg-brand/15 text-foreground"
+                    : "border-border bg-muted/40 text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {p === "wechat" ? "微信零钱" : "支付宝账户"}
+                {!ch.bound && <span className="ml-1 opacity-70">（未绑定）</span>}
+              </button>
+            )
+          })}
         </div>
       )}
 
@@ -596,7 +662,7 @@ export default function WithdrawClient() {
           </div>
           <button
             onClick={handleWithdraw}
-            disabled={withdrawing || !data.hasWechat || !progress.canWithdraw || maxThisTime < WITHDRAW_MIN_FEN}
+            disabled={withdrawing || !channelUsable || !progress.canWithdraw || maxThisTime < WITHDRAW_MIN_FEN}
             className="px-5 py-3 rounded-xl bg-foreground text-background font-medium text-sm hover:bg-foreground/90 disabled:opacity-40 transition-colors whitespace-nowrap"
           >
             {withdrawing ? "处理中" : "提现"}
@@ -604,22 +670,28 @@ export default function WithdrawClient() {
         </div>
         {billCount > 1 && (
           <p className="text-xs text-sky-400/90">
-            本次将分 {billCount} 笔发放（单笔到账上限 {fmt(perBillMaxFen)}，微信通道固定）——
-            {data.autoReceive ? "已开通自动到账，无需你逐笔确认。" : "未开通自动到账，需要在微信里逐笔确认收款。"}
+            本次将分 {billCount} 笔发放（单笔到账上限 {fmt(perBillMaxFen)}）——
+            {!isWechat
+              ? "支付宝转账即时入账，无需你确认。"
+              : data.autoReceive
+                ? "已开通自动到账，无需你逐笔确认。"
+                : "未开通自动到账，需要在微信里逐笔确认收款。"}
           </p>
         )}
         <p className="text-xs text-muted-foreground/70">
           最低提现金额 {fmt(WITHDRAW_MIN_FEN)}；佣金按整笔占用、不能拆开提，余额不足一笔时请直接点「全部」。提交后等待人工审核，
-          {eta?.beforeCutoff ? "次日批次发起转账" : "后日批次发起转账"}，到账以微信收款确认为准（单笔上限 {fmt(data.limits?.maxFen ?? 0)}、今日剩余 {fmt(data.limits?.remainingTodayFen ?? 0)}）。
+          {eta?.beforeCutoff ? "次日批次发起转账" : "后日批次发起转账"}
+          {isWechat ? "，到账以微信收款确认为准" : "，支付宝转账即时入账"}
+          （单笔上限 {fmt(limits?.maxFen ?? 0)}、今日剩余 {fmt(limits?.remainingTodayFen ?? 0)}）。
         </p>
         {/*
           额度见底有两种原因，必须分开说：用户自己的额度用完了（等明天），
           还是平台当天的出款总额度撞了微信的上限（也不是他的问题）。
           混成一句「今日额度已用完」会让人以为是自己被限制了。
         */}
-        {data.limits?.limitedBy === "merchant_daily" && (
+        {limits?.limitedBy === "merchant_daily" && (
           <div className="bg-amber-500/10 border border-amber-500/20 rounded-xl p-3 text-xs text-amber-400 leading-relaxed">
-            平台今日的出款额度已用完（微信「商家转账」对单日总额度有限制）。
+            平台今日的出款额度已用完（出款通道对单日总额度有限制）。
             你的佣金仍然有效、不会失效，明天即可继续提取。
           </div>
         )}

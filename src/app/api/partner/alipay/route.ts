@@ -5,6 +5,7 @@ import { eq } from "drizzle-orm"
 import { getSession } from "@/lib/auth/session"
 import { bindAlipayRoyaltyRelation, isAlipayConfigured } from "@/lib/alipay"
 import { isAlipayChannelDisabled } from "@/lib/alipay-channel"
+import { loadChannelConfig } from "@/lib/channel-config"
 
 /**
  * 合伙人收款支付宝绑定。
@@ -31,11 +32,16 @@ function maskName(name: string): string {
   return `${name[0]}${"*".repeat(Math.max(1, name.length - 1))}`
 }
 
+/** 支付侧的支付宝停了，不等于出款也停 —— 见 page.tsx 的同一条注释。 */
+function bindingClosed(): boolean {
+  return isAlipayChannelDisabled() && !loadChannelConfig().payoutAlipayEnabled
+}
+
 export async function GET() {
   const session = await getSession()
   if (!session) return NextResponse.json({ error: "请先登录" }, { status: 401 })
   if (!db) return NextResponse.json({ error: "服务未配置" }, { status: 500 })
-  if (isAlipayChannelDisabled()) {
+  if (bindingClosed()) {
     return NextResponse.json(
       { error: "收款支付宝暂未开放，佣金统一走微信提现", code: "ALIPAY_DISABLED" },
       { status: 503 },
@@ -67,7 +73,7 @@ export async function POST(request: Request) {
   const session = await getSession()
   if (!session) return NextResponse.json({ error: "请先登录" }, { status: 401 })
   if (!db) return NextResponse.json({ error: "服务未配置" }, { status: 500 })
-  if (isAlipayChannelDisabled()) {
+  if (bindingClosed()) {
     return NextResponse.json(
       { error: "收款支付宝暂未开放，佣金统一走微信提现", code: "ALIPAY_DISABLED" },
       { status: 503 },
@@ -102,8 +108,11 @@ export async function POST(request: Request) {
 
   // 账号存下来了不等于「能分账」：关系没绑，settle 会直接报错。
   // 支付宝还没配置时也照常保存（商户号下来后会自动重试绑定）。
+  //
+  // 分账关系只在**支付侧支付宝开着**时才有意义；出款（单笔转账）用的是账号+实名，
+  // 不需要这条关系。支付侧已停用时跳过绑定，避免对着已停用的产品发无意义的请求。
   let relationBound = false
-  if (isAlipayConfigured()) {
+  if (isAlipayConfigured() && !isAlipayChannelDisabled()) {
     try {
       const bind = await bindAlipayRoyaltyRelation({
         outRequestNo: `bind-${session.userId}`,
