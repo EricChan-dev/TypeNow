@@ -122,6 +122,10 @@ describe("练习页的调用点", () => {
   })
 
   it("不依赖已移除的「全课完成音效」那套状态（避免跟着旧实现一起坏掉）", () => {
-    expect(exitBlock()).not.toContain("playLessonComplete")
+    // 只针对旧的音效 state 与旧的 sfx 入口；`playLessonCompleteSound`（2026-11-12
+    // 迁移后的统一引擎入口）是音效，跟离开上报无关，不能被裸子串误伤。
+    const body = exitBlock()
+    expect(body).not.toContain("lessonSoundRef")
+    expect(body).not.toMatch(/playLessonComplete(?!Sound)/)
   })
 })

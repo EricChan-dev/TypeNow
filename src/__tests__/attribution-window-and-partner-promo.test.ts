@@ -286,11 +286,23 @@ describe("开通合伙人必须已绑定邀请码", () => {
     expect(src).toContain("NEED_INVITE_CODE")
   })
 
-  it("下单接口只对合伙人版拦未绑定（会员卡不受影响）", () => {
+  // 2026-11-12 217b88ea「fix payment refresh and invite gating」把门禁从
+  // 「只拦终身档」扩大到「所有付款方案」，例外只剩数据库里的管理员账号
+  // （isAdminUser 读 DB 行，客户端伪造不了）。所以这里守的是「无邀请关系
+  // 一律拒绝下单」，比原来的合伙人版门禁更强，不是放宽。
+  it("下单接口对所有付款方案拦未绑定邀请码（仅管理员例外）", () => {
     const src = read("src/app/api/payment/create-order/route.ts")
-    expect(src).toContain("NEED_INVITE_CODE")
-    // 必须与终身档判定绑在一起，不能是无条件拦截
-    expect(src).toMatch(/LIFETIME_PLAN_KEY[\s\S]{0,400}NEED_INVITE_CODE/)
+    // 条件本身：无 referredBy 且非管理员 → 拒
+    expect(src).toContain("if (!payer?.referredBy && !isAdminUser(payer))")
+    // 该条件必须真的返回 NEED_INVITE_CODE + 409，而不是只算了个布尔值
+    expect(src).toMatch(
+      /if \(!payer\?\.referredBy && !isAdminUser\(payer\)\) \{\s*return NextResponse\.json\(\s*\{[\s\S]{0,200}code: "NEED_INVITE_CODE"[\s\S]{0,120}status: 409/,
+    )
+    // 位置必须早于任何下单调用：否则用户扫码就能付钱，事后拒绝比不拦更糟
+    const gate = src.indexOf("NEED_INVITE_CODE")
+    expect(gate).toBeGreaterThan(-1)
+    expect(gate).toBeLessThan(src.indexOf("createJsapiOrder("))
+    expect(gate).toBeLessThan(src.indexOf("createNativeOrder("))
   })
 
   it("弹窗组件同时给出「联系客服」路径（没有码也要能走通）", () => {

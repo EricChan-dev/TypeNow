@@ -42,8 +42,12 @@ describe("聚焦 · 暂停恢复", () => {
 
   it("恢复后抢回焦点，但仍用 preventScroll（键盘可以弹，页面不许滚）", () => {
     const block = src.slice(src.indexOf("if (!wasPaused || paused) return"), src.indexOf("if (!wasPaused || paused) return") + 900)
-    expect(block).toContain("el.focus({ preventScroll: true })")
+    // 2026-11-12 起聚焦收敛进 `@/lib/practice-focus`（rAF 重试 + 触屏手势）：
+    // 恢复路径只走那个入口，`el.focus({ preventScroll: true })` 落在 helper 里。
+    expect(block).toContain("focusPracticeInput(el)")
     expect(block).toContain("setFocusedSlot(preferred)")
+    const helper = read("src/lib/practice-focus.ts")
+    expect(helper).toContain("el.focus({ preventScroll: true })")
   })
 })
 
@@ -113,12 +117,21 @@ describe("课时完成音效", () => {
   })
 
   it("练习页在完成态挂回来，且只放一次", () => {
-    expect(src).toContain("playLessonFinish")
+    // 2026-11-12 音效迁移：练习页的播放入口是统一引擎的 playLessonCompleteSound
+    // （`/sounds/finished.mp3`，5.1s），不再是 sfx.ts 的 playLessonFinish。
+    // 那支卡林巴留在 lib 里，排错时靠「听到旧音 = 调用点没换干净」区分。
+    expect(src).toContain("playLessonCompleteSound")
     expect(src).toContain("finishSfxPlayedRef")
     expect(src).toContain('if (status !== "complete" || finishSfxPlayedRef.current) return')
+    // 长音资源必须真的是 3-5s 的新版，不能退回原来 2.3s 的旧 `finish`
+    const sound = read("src/lib/practice-sound.ts")
+    expect(sound).toContain('LESSON_COMPLETE_SRC = "/sounds/finished.mp3"')
+    expect(fs.statSync(path.join(process.cwd(), "public/sounds/finished.mp3")).size).toBeGreaterThan(10_000)
   })
 
   it("延迟 650ms：不与最后一句的短音叠成一片糊音", () => {
-    expect(src).toMatch(/window\.setTimeout\(\(\) => playLessonFinish\(\), 650\)/)
+    expect(src).toMatch(
+      /window\.setTimeout\(\s*\(\) => playLessonCompleteSound\(0\.85, getSfxEnabledSnapshot\(\)\),\s*650,?\s*\)/,
+    )
   })
 })

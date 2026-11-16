@@ -5,16 +5,27 @@ import { describe, expect, it } from "vitest"
 const login = readFileSync("src/components/auth/LoginForm.tsx", "utf8")
 const purchase = readFileSync("src/app/home/membership/PartnerCheckoutButton.tsx", "utf8")
 describe("明确同意弹窗接线", () => {
-  it("登录默认未同意，未同意时进入确认而不是发送请求", () => {
-    expect(login).toContain("[consentOk, setConsentOk] = useState(false)")
+  // 2026-11-16 4564ce9b「微信扫码免二次确认」：协议勾选默认 true（用户可取消），
+  // 目的是让二维码先可见、扫码即登录，不再卡一次「继续微信登录」。
+  // 契约没变的部分：取消勾选后仍必须经确认弹窗，且确认前不发请求。
+  it("登录默认勾选同意，取消勾选后进入确认而不是发送请求", () => {
+    expect(login).toContain("[consentOk, setConsentOk] = useState(true)")
+    // 默认勾选 ≠ 不可撤销：用户仍能取消，取消后走拦截
+    expect(login).toContain("<ConsentControl checked={consentOk} onToggle={() => setConsentOk((v) => !v)} />")
     expect(login).toMatch(/if \(!consentOk && !explicitConsent\) \{\s*setConsentPrompt\("phone"\)\s*return/)
     expect(login).toContain("policyAgreed: consentOk || explicitConsent")
     expect(login).toContain("void handleLogin(true)")
     expect(login).toContain("暂不同意")
   })
-  it("微信二维码和自动授权组件仅在同意后挂载", () => {
-    expect(login).toContain('{consentOk ? <WeChatQRCode active={shownTab === "wechat"} />')
+  it("微信二维码常挂载，未勾选时由 onLoginSuccess 拦下并弹确认", () => {
+    expect(login).toContain(
+      '<WeChatQRCode active={shownTab === "wechat"} onLoginSuccess={handleWechatSuccess} />',
+    )
+    // 同意闸从「挂不挂二维码」挪进了回调：未勾选 → 弹窗 + 返回 false（不登录）
+    expect(login).toMatch(/if \(consentOk\) return true\s*setPendingWechatNext\(nextPath\)\s*setConsentPrompt\("wechat"\)\s*return false/)
     expect(login).toContain('setConsentPrompt("wechat")')
+    // 确认后接回原跳转目标，否则扫码成功也会停在原地
+    expect(login).toContain("window.location.href = pendingWechatNext")
   })
   it("购买默认及每次展示都不勾选，确认前不写入同意", () => {
     expect(purchase).toContain("[checked, setChecked] = useState(false)")

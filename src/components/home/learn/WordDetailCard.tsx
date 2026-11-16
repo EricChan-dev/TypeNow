@@ -1010,7 +1010,7 @@ export function WordDetailCard({
                   </div>
                   <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                     <div style={{ fontSize: 12, opacity: 0.55, lineHeight: 1.5 }}>
-                      用法讲解、搭配、辨析与分级例句，由 AI 生成，供参考。
+                      用法讲解、搭配、辨析与分级例句，由系统生成，供参考。
                     </div>
                     <button
                       type="button"

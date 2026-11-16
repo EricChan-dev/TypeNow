@@ -512,6 +512,7 @@ export default function AdminStudioPage() {
                 size="small"
                 rowKey="index"
                 pagination={false}
+                scroll={{ x: "max-content" }}
                 dataSource={detail.lessons}
                 columns={[
                   {

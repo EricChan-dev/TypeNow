@@ -49,8 +49,8 @@ const TOP_LEVEL = new Set(["dashboard", "finance"])
 describe("资源表结构", () => {
   it("解析出了全部资源（解析器本身失效时不要静默通过）", () => {
     expect(blocks.length).toBeGreaterThan(0)
-    // 原有20个业务资源 + 财务工具/结算档案 + 5个分组标题。
-    expect(children.length).toBe(22)
+    // 原有20个业务资源 + 财务工具/结算档案 + 客服工作台（d665a2b8）+ 5个分组标题。
+    expect(children.length).toBe(23)
     expect(groups.length).toBe(5)
   })
 
@@ -114,6 +114,10 @@ describe("路径未变（改分组不该改路由）", () => {
     withdrawals: "/admin/withdrawals",
     subscriptions: "/admin/subscriptions",
     feedback: "/admin/feedback",
+    // 企业微信「微信客服」后台工作台（d665a2b8），归在「人」分组下；
+    // name 是 wecom-kf 而路由是 /admin/support —— 两个名字不一致是历史遗留，
+    // 改路由会让已收藏的链接 404，所以只把差异钉在这里。
+    "wecom-kf": "/admin/support",
     analytics: "/admin/analytics",
     "audit-logs": "/admin/audit-logs",
     events: "/admin/events",

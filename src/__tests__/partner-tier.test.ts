@@ -12,7 +12,13 @@ import {
  *
  * 用户 2026-11 的口径：
  *   · 高级合伙人的**合伙人版**分佣 60%；
- *   · 会员卡与普通合伙人一致（首单 60% / 续签 40%）。
+ *   · 会员卡与普通合伙人一致（首单 50% / 续签 30%）。
+ *
+ * 会员卡比例在 commit 28ef122d「取消 90 天归因窗口、调整佣金比例」里被
+ * **有意**从 60% / 40% 下调到 50% / 30%（该 commit message 明写
+ * 「会员卡：首单 50% / 续签 30%（原 60% / 40%）」），
+ * 并由 attribution-window-and-partner-promo.test.ts 的
+ * `not.toBe(0.6)` / `not.toBe(0.4)` 反向钉住「不许回退」。
  *
  * 这组断言的用途不是"证明代码这么写"，而是锁住**边界**：
  * 以后有人想让高级也涨会员卡，必须在这里显式改测试并说明原因。
@@ -32,8 +38,8 @@ describe("合伙人等级与分佣比例", () => {
 
   it("会员卡不随等级变化", () => {
     for (const plan of ["monthly", "quarterly", "yearly"]) {
-      expect(commissionRateFor(plan, true, "senior")).toBe(0.6)
-      expect(commissionRateFor(plan, false, "senior")).toBe(0.4)
+      expect(commissionRateFor(plan, true, "senior")).toBe(0.5)
+      expect(commissionRateFor(plan, false, "senior")).toBe(0.3)
       expect(commissionRateFor(plan, true, "senior")).toBe(commissionRateFor(plan, true, "standard"))
     }
   })

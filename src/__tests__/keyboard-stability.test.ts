@@ -58,7 +58,15 @@ describe("练习页软键盘稳定性", () => {
     // 那会把系统刚做的 caret reveal 立刻拉回去。
     const iosBlock = src.slice(src.indexOf("const syncKeyboardScrollSpace"), revealAt)
     expect(iosBlock).not.toContain('addEventListener("scroll"')
-    expect((src.match(/vv\.addEventListener\("scroll"/g) ?? []).length).toBe(1)
+    // 全组件只允许两个 vv scroll 监听，且用途都是白名单里的：
+    // syncPinch（双指缩放期间锁滚动）/ keepPageStill（非 iOS 的窗口归零兜底）。
+    // iOS 的 reveal 分支里再挂一个归零监听就会把 caret reveal 拉回去，
+    // 所以这里钉「监听清单」而不是数个数 —— 数个数会被无关的新监听撞红。
+    const scrollHandlers = src.match(/vv\.addEventListener\("scroll", \w+\)/g) ?? []
+    expect(scrollHandlers).toEqual([
+      'vv.addEventListener("scroll", syncPinch)',
+      'vv.addEventListener("scroll", keepPageStill)',
+    ])
   })
 
   it("滚动空白挂在 practice-shell 的 ::after 上", () => {

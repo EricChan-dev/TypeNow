@@ -535,7 +535,7 @@ export function DictionaryClient() {
                 <Section title="详解">
                   <div className="flex flex-col gap-2">
                     <div className="text-[12px] text-foreground/45">
-                      用法讲解、搭配、辨析与例句分级，由 AI 生成，供参考。
+                      用法讲解、搭配、辨析与例句分级，由系统生成，供参考。
                     </div>
                     <button
                       type="button"

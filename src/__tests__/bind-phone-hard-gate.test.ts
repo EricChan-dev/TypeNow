@@ -87,8 +87,11 @@ describe("绑定只剩 /bind-phone 一个入口", () => {
     expect(form).not.toContain("WeChatBindModal")
     expect(form).not.toContain("暂不绑定")
     expect(form).not.toContain('track("bind_skipped"')
-    // 协议同意恒拦截（绑定分支没了，豁免也就没了）
-    expect(form).toContain("disabled={loading || !consentOk}")
+    // 协议同意恒拦截（绑定分支没了，豁免也就没了）。
+    // 2026-11-16 4564ce9b 后勾选默认 true，提交按钮只需管 loading；
+    // 未勾选由 handleLogin 弹确认后 return，拦截语义仍在，见下一行断言。
+    expect(form).toContain("disabled={loading}")
+    expect(form).toMatch(/if \(!consentOk && !explicitConsent\) \{\s*setConsentPrompt\("phone"\)\s*return/)
   })
 
   it("登录页把遗留的 /login?bind=1 转去硬闸页，已登录未绑也送硬闸页", () => {
