@@ -79,14 +79,6 @@ export async function POST(request: Request) {
     )
   }
 
-  const limit = checkRateLimit("partner-apply-user", session.userId, 2, 3600_000)
-  if (!limit.allowed) {
-    return NextResponse.json(
-      { error: `提交过于频繁，请 ${limit.retryAfter} 秒后再试` },
-      { status: 429, headers: { "Retry-After": String(limit.retryAfter ?? 3600) } },
-    )
-  }
-
   const [user] = await db
     .select({ isPartner: users.isPartner })
     .from(users)
@@ -187,6 +179,33 @@ export async function POST(request: Request) {
       )
     }
     validated.push({ buffer, mime })
+  }
+
+  /**
+   * 限流 2 次/小时，防的是「反复提交把后台刷满」。
+   *
+   * 位置很关键：必须放在**所有校验之后**。这条限流以前在函数最前面，
+   * 而 `checkRateLimit` 是「判 + 记账」一体的 —— 于是每一次被校验拒掉的提交
+   * （漏填理由、图片超限、以及当时身份资料存储没配置的 503）也会扣掉一次额度。
+   * 现实后果是：用户按提示改了两遍输入，第三次就被回「请 3600 秒后再试」，
+   * 而他一次都没有真正提交成功过。
+   *
+   * 挪到这里之后，只有「本来就会被接收」的请求才消耗额度。
+   * 前面那些解析与校验的开销有 nginx 的请求体上限和中间件兜底，不需要再叠一层。
+   */
+  const limit = checkRateLimit("partner-apply-user", session.userId, 2, 3600_000)
+  if (!limit.allowed) {
+    const seconds = limit.retryAfter ?? 3600
+    // 秒数对用户没有意义（「请 3600 秒后再试」读起来像故障），换算成分钟。
+    const minutes = Math.max(1, Math.ceil(seconds / 60))
+    return NextResponse.json(
+      {
+        error: `提交过于频繁，请 ${minutes} 分钟后再试。`,
+        code: "too_many_attempts",
+        retryAfter: seconds,
+      },
+      { status: 429, headers: { "Retry-After": String(seconds) } },
+    )
   }
 
   const savedNames: string[] = []
