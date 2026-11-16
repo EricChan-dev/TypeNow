@@ -61,8 +61,11 @@ const nextConfig: NextConfig = {
     remotePatterns: [
       { protocol: "https", hostname: "thirdwx.qlogo.cn" },
       { protocol: "https", hostname: "wx.qlogo.cn" },
-      // 句图 CDN（OSS typenow-covers 桶 sentences/ 前缀，见 lib/sentence-images.ts）。
+      // 句图 CDN（OSS sentences/ 前缀，见 lib/sentence-images.ts）。
       // 不登记的话 next/image 渲染句图会直接抛错（练习页整句配图走 next/image）。
+      // 新主体 cdn.miaoxueshe.cn 已上线（2026-11-16）；旧的 cdn.typenow.cn 先保留，
+      // 等 NEXT_PUBLIC_CDN_BASE 全量切完、旧域名下线后再删。
+      { protocol: "https", hostname: "cdn.miaoxueshe.cn" },
       { protocol: "https", hostname: "cdn.typenow.cn" },
     ],
     // 默认头像是本站自产的静态 SVG（public/avatars/cat-*.svg），而 next/image

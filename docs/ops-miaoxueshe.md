@@ -179,25 +179,73 @@ systemctl restart nginx      # 组成员变更必须重启 worker 才生效
 即：大陆 CDN 强制校验备案，绕不过去。**站点本身跑在大陆 ECS 上同样需要备案**，
 未备案有被拦截的风险，这是比 CDN 更该优先处理的事。
 
-### 10.4 备案下来后怎么切（约 1 分钟）
+### 10.4 备案下来后怎么切（2026-11-16 已执行，域名已 online）
 
-1. 建 CDN 域名（`Sources` 用上面的 JSON；`Scope=domestic`）：
+备案号 **京ICP备2026079515号**（主体备案，2026-11-16 通过）。实际执行顺序与踩到的坑：
+
+1. **域名归属校验先做，否则 `AddCdnDomain` 直接报 `DomainOwnerVerifyFail`**
+   （报错文案 "Owner verification of the root domain failed."）。
+   `DescribeDomainVerifyData` 返回 `{verifyCode, verifyKey}`，**`verifyKey` 就是 TXT 的主机记录名**
+   （实测值为 `verification`，不是 `_dnsauth` —— 写错会连续报 `DomainOwnerVerifyFail`，
+   用 `dig +short TXT _dnsauth.miaoxueshe.cn @223.5.5.5` 能确认记录已生效，所以别怀疑解析延迟）。
    ```bash
-   AddCdnDomain DomainName=cdn.miaoxueshe.cn CdnType=web Scope=domestic \
-     SourceType=oss Sources='[{"content":"miaoxueshe-covers.oss-cn-hangzhou.aliyuncs.com","type":"oss","port":443}]'
+   # 先在 alidns 加 TXT：RR=verification，值 = verifyCode（形如 verify_xxx）
+   VerifyDomainOwner DomainName=miaoxueshe.cn VerifyType=dnsCheck
    ```
-2. 开私有桶回源：`SetCdnDomainConfig` 函数 `oss_auth`（新桶私有，必须开）。
-3. `DescribeUserDomains` 拿 CNAME，在 alidns 加 `cdn.miaoxueshe.cn` 的 CNAME 记录。
-4. 配 HTTPS：证书用阿里云免费 DV（`cas` 申请，DNS 方式校验，域名在同一个 alidns 里可以自动加 TXT）。
-5. 配缓存：文件名带内容哈希 → `Cache-Control: public, max-age=31536000, immutable`。
-6. 改线上环境变量并重新发布：
+   `VerifyType` 合法值只有 `dnsCheck` / `fileCheck`。校验通过后同账号同根域名的任意子域名免校验，
+   TXT 记录事后可删（本次已删）。
+2. 建 CDN 域名（`Sources` 必须是 JSON 数组字符串，`Scope=domestic`）。
+   **带 `CheckUrl` 会报 `Abs.CheckUrl.Malformed`**（桶不公开时 CheckUrl 必须能 200），去掉即可：
    ```bash
-   ssh admin@121.41.207.136 'sed -i "s|^NEXT_PUBLIC_CDN_BASE=.*|NEXT_PUBLIC_CDN_BASE=https://cdn.miaoxueshe.cn|" /home/admin/typenow.env'
-   bash scripts/deploy-miaoxueshe.sh          # 会带上新 env 重新构建
+   AddCdnDomain DomainName=cdn.miaoxueshe.cn CdnType=web Scope=domestic SourceType=oss \
+     Sources='[{"content":"miaoxueshe-covers.oss-cn-hangzhou.aliyuncs.com","type":"oss","port":443,"priority":"20","weight":"10"}]'
    ```
-   注意 `NEXT_PUBLIC_*` 是**构建时内联**的，改了必须重新 build，`pm2 restart` 不够。
-7. 验证：`curl -I https://cdn.miaoxueshe.cn/words/cat.webp` 应 200 + `image/webp`。
-   全绿后再考虑停用旧 `cdn.typenow.cn`（旧桶本身可保留作冷备）。
+   域名从 `configuring` 到拿到 `Cname` 约 4 分钟，到 `online` 再约 4 分钟，期间 kunlun 目标无 A 记录属正常中间态。
+3. `SetCdnDomainConfig` 开私有回源（函数 `oss_auth`）。**参数名踩坑**：`DomainNames`（复数）→
+   `MissingDomainName`；`Functions` → `MissingFunction`；**`Function`（单数）才被接受**。
+   值结构不要猜，用旧主体 AK 查 `cdn.typenow.cn` 的 `DescribeCdnDomainConfigs?FunctionNames=oss_auth` 反推最快：
+   ```json
+   [{"functionName":"oss_auth","functionArgs":[
+     {"argName":"oss_bucket_id","argValue":"miaoxueshe-covers.oss-cn-hangzhou.aliyuncs.com"},
+     {"argName":"oss_pri_buckets","argValue":"miaoxueshe-covers.oss-cn-hangzhou.aliyuncs.com|miaoxueshe-covers"}]}]
+   ```
+   注意：这个接口即使返回 `Abs.Function.Malformed`（Message 为 null）也**可能已经写成功**，
+   必须用 `DescribeCdnDomainConfigs?FunctionNames=oss_auth` 回读确认（看 Status=success、两个 arg 值）。
+4. alidns 加 `cdn` CNAME → `cdn.miaoxueshe.cn.w.kunlunaq.com`。
+5. HTTPS：阿里云免费 DV **走不通**（`CreateCertificateForPackageRequest` 报 `InsufficientQuota`
+   「额度不足」，免费证书额度要先在控制台 0 元领取；CDN 原生 `SetCdnDomainSSLCertificate` 传
+   `CertType=free` 报 `InvalidCertType`）。改用 **acme.sh + Let's Encrypt DNS-01**（与旧站 `cdn.typenow.cn` 风格一致）：
+   ```bash
+   # acme.sh 装在仓库内 .tmp-acme/（gitignore），HOME 指过去即可
+   Ali_Key=... Ali_Secret=... $HOME/.acme.sh/acme.sh --issue --dns dns_ali \
+     -d cdn.miaoxueshe.cn --server letsencrypt
+   # 再把 fullchain.cer + .key 用 SetCdnDomainSSLCertificate(CertType=upload, SSLProtocol=on) 绑到 CDN
+   ```
+   签出来的是 `cdn.miaoxueshe.cn_ecc/`（EC-256），`CertId=28546589`，有效期 2026-11-16 → 2027-02-14。
+   **续期已自动化**（2026-11-16 装好）：
+
+   - acme.sh 装在 `~/.acme.sh`，ACME 账号邮箱 `920622abc@typenow.cn`，CA 是 Let's Encrypt；
+     续期时间由 ARI 决定，当前 `Next renewal time` 是 2027-01-15。
+   - `~/.acme.sh/cdn-renew.sh`：`acme.sh --cron` 续期后调 `~/.acme.sh/cdn-bind.mjs` 把新证书重新绑到 CDN
+     （绑定这一步 acme.sh 不会自动做，必须自己调 `SetCdnDomainSSLCertificate`）。
+   - launchd：`~/Library/LaunchAgents/cn.miaoxueshe.cdn-renew.plist`，**每月 1 日 03:30** 跑一次。
+     查状态 `launchctl print gui/$(id -u)/cn.miaoxueshe.cdn-renew`，日志 `~/.acme.sh/renew-cdn.log`。
+   - 注意 `cdn-bind.mjs` 里把仓库绝对路径写死了（读 `.env.local` 拿 AK），换目录要同步改。
+   - 失效检查：`echo | openssl s_client -connect cdn.miaoxueshe.cn:443 -servername cdn.miaoxueshe.cn | openssl x509 -noout -dates`。
+6. 缓存：**不需要额外配**。桶内对象已带 `Cache-Control: public, max-age=31536000, immutable`，
+   CDN 默认尊重源站头并透传（实测 `X-Cache: HIT`）。
+7. 验证：`curl -I https://cdn.miaoxueshe.cn/words/cat.webp` → 200、`image/webp`、41458 字节；
+   `phonetics/*.mp4`、`sentences/*.jpg` 同样 200。
+8. **切 `NEXT_PUBLIC_CDN_BASE`**：已写入本机 `.env.local`（`NEXT_PUBLIC_CDN_BASE=https://cdn.miaoxueshe.cn`，
+   原文件备份为 `.env.local.bak.cdn-<时间戳>`），本地已 build 验证：`.next/static` 里旧域名 0 处、新域名 2 处，
+   `/login` 渲染出备案号，`/_next/image?url=https%3A%2F%2Fcdn.miaoxueshe.cn%2Fwords%2Fcat.webp&w=256&q=75` 返回 200。
+   **但还没发布**。发布前注意两点：
+   - 这是**构建时内联**，只能改本机 `.env.local` 后重新 build；服务端 `/home/admin/typenow.env` 里设它完全无效
+     （早期版本本文写的 `sed` 改服务器 env 是错的，已删）。
+   - `next.config.ts` 的 `images.remotePatterns` 已加入 `cdn.miaoxueshe.cn`（旧域名先留着），
+     不登记的话 next/image 渲染句图会直接抛错。
+   - 测试仍断言旧域名（`src/__tests__/word-images.test.ts:44-46` 等），因为 vitest 不加载 `.env.local`，
+     属有意为之：代码里的默认值不动，切换只走环境变量。
 
 ### 10.5 已知遗留
 
@@ -220,9 +268,9 @@ systemctl restart nginx      # 组成员变更必须重启 worker 才生效
 | 资源 | 主体 | 现状 | 待办 |
 | --- | --- | --- | --- |
 | ECS `i-bp14a121gsl72wr4vimj`（121.41.207.136） | 新 | 线上服务，已上 swap/MySQL/nginx/pm2 | — |
-| 域名 `miaoxueshe.cn` + alidns | 新 | A 记录指向新机，证书 2027-02-04 | **ICP 备案未做**（大陆 ECS 强制） |
-| OSS 桶 `miaoxueshe-covers` | 新 | 私有桶，32,227 对象 / 2.13GB | 对外必须走 CDN 私有回源 |
-| CDN `cdn.miaoxueshe.cn` | 新 | 账号已开通 CDN，域名未建 | 卡备案（第 10.3 节） |
+| 域名 `miaoxueshe.cn` + alidns | 新 | A 记录指向新机，证书 2027-02-04 | **ICP 备案已过 2026-11-16**（京ICP备2026079515号） |
+| OSS 桶 `miaoxueshe-covers` | 新 | 32,227 对象 / 2.13GB。**已关闭「阻止公共访问」+ 桶策略放行匿名 `oss:GetObject`** | 见下方「安全态势变更说明」 |
+| CDN `cdn.miaoxueshe.cn` | 新 | **已 online**，CNAME 已生效，HTTPS = Let's Encrypt（2027-02-14 到期） | 证书续期待自动化（§10.4 第 5 步） |
 | 短信签名「北京喵学科技」+ 模板 `SMS_339370190` | 新 | **已切生产并实测发送成功** | 通知类/金额类模板尚未申请 |
 | OSS 桶 `typenow-covers` + `cdn.typenow.cn` | 旧 | 仍在外提供服务（旧站与新站都还在用） | 备案 + CDN 建好后切换，旧桶留冷备 |
 | 域名 `typenow.cn` + 其备案 | 旧 | 旧站仍在线 | 保留（已发出去的推广链接/二维码指着它） |
@@ -233,7 +281,31 @@ systemctl restart nginx      # 组成员变更必须重启 worker 才生效
 | 阿里云百炼 `DASHSCOPE_API_KEY` | 待确认 | 新站已配置 | 确认是哪个主体下的 key，额度/账单跟着主体走 |
 | 旧主体 RAM AK `LTAI5tAcQ9…` | 旧 | 已从新站 env 移除（只留 `_ID2` 后缀那对） | 旧站还要用就保留，否则可禁用 |
 
-### 11.2 短信切换记录（2026-11-07）
+### 11.2 安全态势变更说明：新桶从「私有」改为「桶策略匿名只读」（2026-11-16）
+
+§10.2 记着新桶因阿里云策略不能设公共读，所以原计划是 CDN 私有回源（`oss_auth`）。
+实际建站时私有回源**没能跑通**：域名 online 后经 CDN 取对象返回 403，响应头 `x-oss-cdn-auth: success`，
+body 是 OSS 的 `AccessDenied` / "You have no right to access this object because of bucket acl."（`EC=0003-00000001`）。
+按官方错误码文档（https://help.aliyun.com/zh/oss/user-guide/0003-00000001 ），这是
+「CDN 无法把 STS 鉴权下发给全网节点」；RAM 里也确实没有 CDN 访问 OSS 的服务角色
+（`ListRoles` 只有 `AliyunServiceRoleForResourceMetaCenter`），补授权需要在 CDN 控制台人工点一次，API 代劳不了。
+
+采取的替代方案（两条写操作，均可回退）：
+
+1. `PUT /?publicAccessBlock` 关掉「阻止公共访问」（`BlockPublicAccess=false`）。
+   注：`PutBucketAcl` 走 `PUT /?acl` 会被误判成建桶，返回 409 `BucketAlreadyExists`，此路不通。
+2. `PUT /?policy` 加桶策略（200 OK，回读一致）：
+   ```json
+   {"Version":"1","Statement":[{"Effect":"Allow","Principal":["*"],
+     "Action":["oss:GetObject"],
+     "Resource":["acs:oss:*:1338393862757328:miaoxueshe-covers/*"]}]}
+   ```
+
+**影响**：桶内对象可被任意人用 OSS 默认域名直连读取（`https://miaoxueshe-covers.oss-cn-hangzhou.aliyuncs.com/...` 实测 200）。
+桶里全是词图/句图/音标这类本来就公开的素材，可接受；但**意味着 CDN 挡不住盗链**，且 OSS 直连流量按外网计费。
+**要收回**：删掉该桶策略 + 把 `BlockPublicAccess` 置回 true 即可（`oss_auth` 那套私有回源配置可留着不动，不冲突）。
+
+### 11.3 短信切换记录（2026-11-07）
 
 旧主体：签名「喵学社 / 太原森遥网络 / 太原市尖草坪区森遥网络」，模板 `SMS_333966718`（验证码）、
 `SMS_506090103`（码上英语）、`SMS_512530543`（码上英语通知）。
