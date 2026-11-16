@@ -31,6 +31,52 @@ describe("推广看板：共享视觉基础", () => {
   })
 })
 
+describe("推广看板：响应式数据驾驶舱", () => {
+  const dashboard = stripComments(read("src/app/home/partner/PartnerDashboard.tsx"))
+  const css = read("src/app/home/partner/partner-dashboard.css")
+
+  it("区分数据概览、今日任务、快捷操作与真实明细", () => {
+    for (const section of ["overview", "tasks", "quick-actions", "summary-grid", "details", "focus"]) {
+      expect(dashboard).toContain(`partner-dashboard__${section}`)
+    }
+    for (const label of ["今日任务", "复制邀请链接", "生成分享海报", "推广素材", "邀请概况", "最近佣金", "从第一笔佣金开始记录"]) {
+      expect(dashboard).toContain(label)
+    }
+    expect(dashboard).not.toContain("max-w-lg mx-auto")
+    const [compact, desktop] = css.split("@media (min-width: 1024px)")
+    expect(desktop).toBeDefined()
+    expect(compact).toMatch(/\.partner-dashboard__overview,[\s\S]*?grid-template-columns: minmax\(0, 1fr\)/)
+    expect(desktop).toMatch(/\.partner-dashboard__overview\s*\{[^}]*grid-template-columns: minmax\(0, 2fr\) minmax\(0, 1fr\)/)
+    expect(desktop).toMatch(/\.partner-dashboard__summary-grid,[\s\S]*?\.partner-dashboard__details\s*\{[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/)
+    expect(css).toContain("--partner-track-width: 1180px")
+    expect(css).toContain("overflow-wrap: anywhere")
+    expect(css).toContain(":focus-visible")
+    expect(css).not.toContain("100vh")
+  })
+
+  it("每个驾驶舱类都有样式，且收款提示不存在时不占位", () => {
+    const classes = new Set(dashboard.match(/partner-dashboard__[a-z-]+/g))
+    for (const className of classes) {
+      expect(css, className).toContain(`.${className}`)
+    }
+    expect(dashboard).toMatch(/\{data\.pendingConfirm && \(\s*<div className="partner-dashboard__focus">/)
+    expect(css).toMatch(/\.partner-dashboard__poster\s*\{[^}]*max-width: 320px/)
+  })
+
+  it("概览复用真实数据及已有操作，不引入趋势占位", () => {
+    for (const field of ["data.totalEarned", "data.withdrawn", "data.referredCount", "data.paidCount", "inviteSummary?.pendingCount", "invites.slice(0, 3)", "commissions.slice(0, 3)"]) {
+      expect(dashboard).toContain(field)
+    }
+    expect(dashboard).toContain('onClick={copyLink}')
+    expect(dashboard).toContain('onClick={generatePoster}')
+    expect(dashboard).toContain('setDetailPanel("commissions")')
+    expect(dashboard).toContain('setDetailPanel("invites")')
+    expect(dashboard).toContain('router.push("/home/partner/withdraw")')
+    expect(dashboard).toContain('onClick={handleConfirmTransfer}')
+    expect(dashboard).not.toMatch(/较昨日|收益趋势|模拟数据/)
+  })
+})
+
 describe("提现流水：状态必须是中文，且 processing 要解释清楚", () => {
   // 2026-10-22 提现记录迁到独立页 src/app/home/partner/withdraw/WithdrawClient.tsx
   const client = stripComments(read("src/app/home/partner/withdraw/WithdrawClient.tsx"))

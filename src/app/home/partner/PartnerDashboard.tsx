@@ -7,6 +7,7 @@ import QRCode from "qrcode"
 import { ChevronRight, ArrowLeft, AlertTriangle } from "lucide-react"
 import { PaymentSuccessReceipt } from "@/components/payment/PaymentReceipt"
 import { BRAND } from "@/lib/brand"
+import { cn } from "@/lib/utils"
 import { pickInvitePosterBackground } from "@/lib/invite-poster"
 import {
   ATTRIBUTION_LABEL,
@@ -388,15 +389,43 @@ export default function PartnerDashboard({
     <div className="partner-dashboard min-h-full text-foreground pb-20">
       <canvas ref={canvasRef} className="hidden" />
 
-      <div className="max-w-lg mx-auto px-3 pt-5 flex flex-col gap-4 sm:px-4 sm:pt-8 sm:gap-6">
+      <div className="partner-dashboard-track partner-dashboard__layout">
         <header>
           <p className="partner-dashboard-eyebrow">合伙人工作台</p>
           <h1 className="partner-dashboard-title">推广中心</h1>
           <p className="partner-dashboard-subtitle">查看推广数据与佣金，管理你的邀请。</p>
         </header>
 
-        {/* Stats */}
-        <div className="grid grid-cols-2 gap-2 sm:gap-3">
+        {/* 待确认收款横幅。提现表单与提现记录已迁到独立页
+            /home/partner/withdraw（可提现余额卡片可点击直达）；
+            这里只保留「有一笔提现待确认收款」的横幅 —— 模板消息落地
+            /home/partner?confirm=1 时会自动拉起确认页（见上方 auto-confirm）。 */}
+        {data.pendingConfirm && (
+          <div className="partner-dashboard__focus">
+            <div className="bg-amber-500/10 border border-amber-500/20 rounded-xl p-3 text-xs text-amber-300 leading-relaxed">
+              <div className="flex items-center justify-between gap-3">
+                <span>有一笔 {fmt(data.pendingConfirm.amount)} 提现待确认收款。</span>
+                <button
+                  type="button"
+                  onClick={handleConfirmTransfer}
+                  disabled={confirming}
+                  className="shrink-0 rounded-lg bg-amber-400 px-3 py-1.5 text-black font-medium disabled:opacity-50"
+                >
+                  {confirming ? "查询中…" : "确认收款"}
+                </button>
+              </div>
+              <p className="mt-1 text-amber-200/70">请在微信内打开本页完成确认；微信回调/查单确认后才会显示已到账。</p>
+            </div>
+          </div>
+        )}
+
+        <div className="partner-dashboard__overview">
+          <section className="partner-dashboard__metrics" aria-labelledby="partner-overview-title">
+            <div className="partner-dashboard__section-heading">
+              <h2 id="partner-overview-title">数据概览</h2>
+              <span className="partner-dashboard-status">累计数据</span>
+            </div>
+        <div className="partner-dashboard__summary-grid">
           <StatCard label="累计佣金" value={fmt(data.totalEarned)} onClick={() => setDetailPanel("commissions")} clickable />
           {/* 有退款回扣时，"可提现"要给真正能拿到手的数，否则用户按毛利去提会被扣。
               申请提现已移到独立页：点这张卡进入（提现表单、欠款提示与提现记录都在那里）。 */}
@@ -426,7 +455,79 @@ export default function PartnerDashboard({
           />
         </div>
 
-        {/* Material tabs */}
+          </section>
+
+          <aside className="partner-dashboard__sidebar">
+            <section className="partner-dashboard-card partner-dashboard__tasks" aria-labelledby="partner-tasks-title">
+              <h2 id="partner-tasks-title">今日任务</h2>
+              <p className="partner-dashboard__note">从已有邀请开始，分享真实的使用体验。</p>
+              <button className="partner-dashboard__task" onClick={() => setDetailPanel("invites")}>
+                <span><strong>跟进邀请好友</strong><small>{inviteSummary ? `还有 ${inviteSummary.pendingCount} 位好友未付费，随时可跟进` : "查看邀请记录与好友练习进度"}</small></span>
+                <ChevronRight aria-hidden="true" className="h-4 w-4 shrink-0" />
+              </button>
+              <button className="partner-dashboard__task" onClick={() => router.push("/home/partner/withdraw")}>
+                <span><strong>查看提现进度</strong><small>{progress.canWithdraw ? "已有可提现佣金，前往查看" : data.debt > 0 ? "退款回扣抵扣情况可在提现页查看" : "继续积累佣金，查看提现条件"}</small></span>
+                <ChevronRight aria-hidden="true" className="h-4 w-4 shrink-0" />
+              </button>
+            </section>
+            <section className="partner-dashboard-card partner-dashboard__quick-actions" aria-labelledby="partner-actions-title">
+              <h2 id="partner-actions-title">快捷操作</h2>
+              <button onClick={copyLink} className="partner-dashboard-action">复制邀请链接</button>
+              <div className="partner-dashboard__action-pair">
+                <button className="partner-dashboard__secondary-action" onClick={() => { setTab("poster"); document.getElementById("partner-material-tools")?.scrollIntoView({ behavior: "smooth" }) }}>生成分享海报</button>
+                <button className="partner-dashboard__secondary-action" onClick={() => { setTab("scripts"); document.getElementById("partner-material-tools")?.scrollIntoView({ behavior: "smooth" }) }}>推广素材</button>
+              </div>
+            </section>
+          </aside>
+        </div>
+
+        <div className="partner-dashboard__details">
+          <section className="partner-dashboard-card" aria-labelledby="partner-invites-title">
+            <div className="partner-dashboard__section-heading">
+              <h2 id="partner-invites-title">邀请概况</h2>
+              <button className="partner-dashboard__text-action" onClick={() => setDetailPanel("invites")}>查看全部</button>
+            </div>
+            <dl className="partner-dashboard__invite-counts">
+              <div><dt>邀请注册</dt><dd>{inviteSummary?.total ?? data.referredCount}</dd></div>
+              <div><dt>已付费</dt><dd>{inviteSummary?.paidCount ?? data.paidCount}</dd></div>
+              <div><dt>未付费</dt><dd>{inviteSummary?.pendingCount ?? Math.max(0, data.referredCount - data.paidCount)}</dd></div>
+            </dl>
+            {invites.length === 0 ? (
+              <p className="partner-dashboard__empty">暂无邀请记录，分享链接邀请第一位好友。</p>
+            ) : (
+              <ul className="partner-dashboard__records">
+                {invites.slice(0, 3).map((v) => (
+                  <li key={v.userId}>
+                    <div><strong>{v.phone ?? v.name ?? "好友"}</strong><small>{new Date(v.registeredAt).toLocaleDateString()} 注册 · {v.practiced ? "已开始练习" : "还没开始练"}</small></div>
+                    <span className="partner-dashboard-status">{v.paid ? "已付费" : "未付费"}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+          <section className="partner-dashboard-card" aria-labelledby="partner-commissions-title">
+            <div className="partner-dashboard__section-heading">
+              <h2 id="partner-commissions-title">最近佣金</h2>
+              <button className="partner-dashboard__text-action" onClick={() => setDetailPanel("commissions")}>查看全部</button>
+            </div>
+            {commissions.length === 0 ? (
+              <p className="partner-dashboard__empty">从第一笔佣金开始记录</p>
+            ) : (
+              <ul className="partner-dashboard__records">
+                {commissions.slice(0, 3).map((c) => (
+                  <li key={c.id}>
+                    <div><strong>{c.referredUserPhone ?? "用户"} · {COMMISSION_TYPE_LABELS[c.commissionType]}</strong><small>{new Date(c.createdAt).toLocaleDateString()} · 订单 {fmt(c.grossAmount)} × {commissionPercent(Number(c.rate))}</small></div>
+                    <div className="partner-dashboard__record-amount"><strong>{fmt(c.commissionAmount)}</strong><StatusBadge status={c.status} /></div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </div>
+
+        {/* 素材入口保留同一份 tab 与生成逻辑，快捷操作只负责定位。 */}
+        <section id="partner-material-tools" className="partner-dashboard__tools" aria-labelledby="partner-tools-title">
+          <div className="partner-dashboard__section-heading"><h2 id="partner-tools-title">分享工具</h2><span className="partner-dashboard__note">按平台选择合适的素材</span></div>
         <div className="bg-muted/40 border border-border rounded-2xl overflow-hidden">
           <div className="flex border-b border-border">
             {([["link", "邀请链接"], ["poster", "分享海报"], ["scripts", "推广素材"]] as const).map(([key, label]) => (
@@ -448,13 +549,14 @@ export default function PartnerDashboard({
                   复制邀请链接
                 </button>
                 <div className="text-xs text-muted-foreground/70 text-center">邀请码：{data.inviteCode}</div>
-                <div className="text-xs text-muted-foreground/60 text-center leading-relaxed">
-                  邀请关系{ATTRIBUTION_LABEL}：好友注册（或补绑）即绑定，续费继续算你的业绩 ——
+                <details className="text-xs text-muted-foreground leading-relaxed">
+                  <summary className="cursor-pointer">邀请与佣金规则</summary>
+                  <p className="mt-2">邀请关系{ATTRIBUTION_LABEL}：好友注册（或补绑）即绑定，续费继续算你的业绩 ——
                   推荐会员卡，首单拿订单实付金额的{" "}
                   {commissionPercent(COMMISSION_RATE.subscription.first)}、续签拿{" "}
                   {commissionPercent(COMMISSION_RATE.subscription.renewal)}；推荐合伙人版，固定拿{" "}
-                  {partnerPct}。
-                </div>
+                  {partnerPct}。</p>
+                </details>
               </div>
             )}
 
@@ -462,7 +564,7 @@ export default function PartnerDashboard({
               <div className="flex flex-col gap-3">
                 {posterUrl ? (
                   <>
-                    <img src={posterUrl} alt="分享海报" className="w-full rounded-xl" />
+                    <img src={posterUrl} alt="分享海报" className="partner-dashboard__poster rounded-xl" />
                     <p className="text-xs text-muted-foreground text-center">长按图片保存到相册</p>
                     <button onClick={() => setPosterUrl(null)} className="text-xs text-muted-foreground/70 text-center">重新生成</button>
                   </>
@@ -575,28 +677,7 @@ export default function PartnerDashboard({
           </div>
         </div>
 
-        {/* 待确认收款横幅。提现表单与提现记录已迁到独立页
-            /home/partner/withdraw（可提现余额卡片可点击直达）；
-            这里只保留「有一笔提现待确认收款」的横幅 —— 模板消息落地
-            /home/partner?confirm=1 时会自动拉起确认页（见上方 auto-confirm）。 */}
-        {data.pendingConfirm && (
-          <div className="bg-muted/40 border border-border rounded-2xl p-4">
-            <div className="bg-amber-500/10 border border-amber-500/20 rounded-xl p-3 text-xs text-amber-300 leading-relaxed">
-              <div className="flex items-center justify-between gap-3">
-                <span>有一笔 {fmt(data.pendingConfirm.amount)} 提现待确认收款。</span>
-                <button
-                  type="button"
-                  onClick={handleConfirmTransfer}
-                  disabled={confirming}
-                  className="shrink-0 rounded-lg bg-amber-400 px-3 py-1.5 text-black font-medium disabled:opacity-50"
-                >
-                  {confirming ? "查询中…" : "确认收款"}
-                </button>
-              </div>
-              <p className="mt-1 text-amber-200/70">请在微信内打开本页完成确认；微信回调/查单确认后才会显示已到账。</p>
-            </div>
-          </div>
-        )}
+        </section>
 
       </div>
 
@@ -711,12 +792,12 @@ export default function PartnerDashboard({
 function StatCard({ label, value, sub, accent, onClick, clickable }: { label: string; value: string; sub?: string; accent?: boolean; onClick?: () => void; clickable?: boolean }) {
   const Comp = clickable ? "button" : "div"
   return (
-    <Comp onClick={onClick} className={`bg-muted/40 border border-border rounded-2xl p-3 text-left sm:p-4 ${clickable ? "hover:bg-muted/60 transition-colors active:scale-[0.98]" : ""}`}>
+    <Comp onClick={onClick} className={cn("partner-dashboard__stat", clickable && "partner-dashboard__stat--clickable", accent && "partner-dashboard__stat--accent")}>
       <div className="flex items-center justify-between">
         <div className="text-xs text-muted-foreground mb-1">{label}</div>
         {clickable && <ChevronRight className="h-3.5 w-3.5 text-muted-foreground/50" />}
       </div>
-      <div className={`text-lg font-bold sm:text-xl ${accent ? "text-emerald-400" : "text-foreground"}`}>{value}</div>
+      <div className={cn("text-lg font-bold sm:text-xl", accent ? "text-brand" : "text-foreground")}>{value}</div>
       {sub && <div className="text-xs text-muted-foreground/70 mt-0.5">{sub}</div>}
     </Comp>
   )
