@@ -289,7 +289,7 @@ export function LoginForm({
  不需要 selector。autoWechatOAuth（微信内置浏览器）同样不渲染：
  二维码面板会自动跳 OAuth，见 autoWechatOAuth 的 prop 注释。 */}
       {!touchOnly && !autoWechatOAuth && (
-        <div className="logintab" role="tablist" aria-label="登录方式">
+        <div className="login-ref__tabs logintab" role="tablist" aria-label="登录方式">
         <button
           type="button"
           role="tab"
@@ -315,7 +315,7 @@ export function LoginForm({
         </div>
       )}
 
-      <div className="loginContent">
+      <div className="login-ref__content loginContent">
         {/* ── Phone (验证码登录) ── */}
         <div
           role="tabpanel"

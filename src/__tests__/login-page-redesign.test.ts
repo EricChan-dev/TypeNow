@@ -89,3 +89,39 @@ describe("微信扫码文案与二维码外框（用户明确要求）", () => {
     expect(block).not.toContain("cursor: pointer")
   })
 })
+
+describe("登录页 Byteworld 视觉系统契约", () => {
+  const css = stripComments(read(LOGIN_CSS))
+  const page = stripComments(read("src/app/login/page.tsx"))
+  const banner = stripComments(read("src/components/auth/LoginBanner.tsx"))
+  const form = stripComments(read(LOGIN_FORM))
+
+  it("defines a scoped dark two-zone surface and stable form card", () => {
+    expect(css).toContain(".login-motion-shell")
+    expect(css).toContain("background: #0b1220")
+    expect(css).toContain("grid-template-columns: minmax(0, 1fr) minmax(360px, 420px)")
+    expect(css).toContain(".login-ref__form-card")
+    expect(css).toContain("transform: none")
+    expect(css).toContain("border-radius: 20px")
+  })
+
+  it("provides pointer halo, responsive collapse, and reduced-motion fallbacks", () => {
+    expect(css).toContain(".login-ref__halo")
+    expect(css).toContain("pointer-events: none")
+    expect(css).toContain("--login-pointer-x")
+    expect(css).toContain("@media (max-width: 767px)")
+    expect(css).toContain("@media (prefers-reduced-motion: reduce)")
+  })
+
+  it("marks the visual zones without changing auth contracts", () => {
+    expect(page).toContain('className="login-ref__brand"')
+    expect(page).toMatch(/className="main_box login-ref__form-card"/)
+    expect(banner).toMatch(/className="loginBanner login-ref__banner"/)
+    expect(form).toContain('className="login-ref__tabs logintab"')
+    expect(form).toContain('className="login-ref__content loginContent"')
+    expect(form).toContain('<SmsSlider')
+    expect(form).toContain('<ConsentControl')
+    expect(form).toContain('onLoginSuccess={handleWechatSuccess}')
+    expect(form).toContain("<label>验证码</label>")
+  })
+})
