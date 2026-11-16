@@ -136,7 +136,7 @@ describe("登录页紫舞台视觉系统契约（用户 m01333 三条）", () =>
     expect(mascots).toContain("login-mascot__pupil")
     expect(mascots).toContain("login-mascot__body")
     // 每个角色一只眼珠中点，视线从这里算起（不是全页统一平移）
-    expect(mascots).toContain("eye: [171, 170]")
+    expect(mascots).toContain("eye: [254, 68]")
     expect(mascots).toContain("const dx = pointerX - eyeX")
     expect(mascots).toContain("const dy = pointerY - eyeY")
     // 身体跟着同一向量倾斜 + 拉伸

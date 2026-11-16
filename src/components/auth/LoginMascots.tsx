@@ -6,18 +6,18 @@ import { useEffect, useRef } from "react"
  * 登录页左侧的四个扁平几何小人。
  *
  * 为什么是自己画的 SVG：参考站的插画是对方的位图资源，不能搬。这里用纯几何
- * 图形重画同一套「圆顶 / 圆角矩形 + 一对会看人的眼睛」的形态，配色也按参考站
- * 的暖橙 / 靛蓝 / 近黑 / 明黄四色。
+ * 图形重画同一套「高瘦的圆角矩形 / 圆顶 + 一对会看人的眼睛」的形态，配色也按
+ * 参考站的暖橙 / 靛蓝 / 近黑 / 明黄四色。
  *
- * 视线与身体（用户 m01499 第 2、3 条：眼珠要跟着鼠标**实际位置**动，而且
- * 「小人的身子也会动，跟着鼠标倾斜拉长」）：
- * - 每帧按「这个小人的眼珠中点 → 鼠标」算真实向量，所以鼠标在左边时眼珠往左、
- *   在右边时往右，不是四个小人统一平移（统一平移看着就呆滞）。
- * - 同一向量再驱动身体的倾斜（rotate）与拉伸（scale），支点在小人底部中点，
- *   观感是「被鼠标吸过去、顺手拉长了一点」。
- * - 所有位移直接写 DOM 的 transform，没有 React state、不触发重渲染；只在指针
- *   移动时跑 rAF，静止时零开销。
- * - 触摸设备、`prefers-reduced-motion: reduce`、指针离开窗口时全部复位。
+ * 体型（用户 m01561：对比参考站的「拉长」和占位）：四个角色都是**高瘦**的，
+ * 不是矮胖的团块。按参考站截图量出来的相对比例（以舞台宽高为基准）折算到
+ * 下面这个 620×512 的 viewBox：靛蓝 247×512、近黑 172×398、暖橙 337×263、
+ * 明黄 194×294，四者底边对齐在同一条地线上，横向互相搭接遮挡。
+ *
+ * 视线与身体（用户 m01499 第 2、3 条）：每帧按「这个小人的眼珠中点 → 鼠标」
+ * 的真实向量算朝向，同一向量再驱动身体的倾斜与拉伸；位移直接写 DOM 的
+ * transform，没有 React state、不触发重渲染；触摸设备、prefers-reduced-motion、
+ * 指针离开窗口时全部复位。
  */
 
 interface CharacterSpec {
@@ -27,22 +27,22 @@ interface CharacterSpec {
 }
 
 const CHARACTERS: CharacterSpec[] = [
-  { key: "indigo", eye: [171, 170] },
-  { key: "dark", eye: [265, 212] },
-  { key: "orange", eye: [111, 336] },
-  { key: "yellow", eye: [380, 330] },
+  { key: "indigo", eye: [254, 68] },
+  { key: "dark", eye: [412, 158] },
+  { key: "orange", eye: [179, 365] },
+  { key: "yellow", eye: [524, 271] },
 ]
 
 /** 与下方 <svg viewBox> 保持一致 */
-const VIEW_WIDTH = 520
-const VIEW_HEIGHT = 452
+const VIEW_WIDTH = 620
+const VIEW_HEIGHT = 512
 
 /** 眼珠最大位移（viewBox 用户坐标，渲染时跟着缩放） */
-const MAX_PUPIL = 7
+const MAX_PUPIL = 8
 /** 身体最大倾斜角 */
-const MAX_LEAN = 6
+const MAX_LEAN = 4
 /** 身体最大纵向拉伸比例 */
-const MAX_STRETCH = 0.035
+const MAX_STRETCH = 0.045
 
 export function LoginMascots() {
   const svgRef = useRef<SVGSVGElement>(null)
@@ -101,13 +101,12 @@ export function LoginMascots() {
         }
 
         if (part.body) {
-          // 倾斜跟水平偏离走，拉伸跟距离走 —— 都用小系数，不能让四个小人
+          // 倾斜跟水平偏离走，拉伸跟纵向偏离走 —— 系数都取小，不能让四个小人
           // 一起顶到上限（那样看着还是一动不动）。
           const lean = Math.max(-MAX_LEAN, Math.min(MAX_LEAN, (dx / rect.width) * 9))
-          // 纵向偏离越大拉得越长（指针与眼睛齐平时回正），横向不参与
-          const stretch = MAX_STRETCH * Math.min(1, Math.abs(dy) / 600)
+          const stretch = MAX_STRETCH * Math.min(1, Math.abs(dy) / 700)
           part.body.style.transform =
-            `rotate(${lean.toFixed(2)}deg) scale(${(1 - stretch * 0.5).toFixed(3)}, ${(1 + stretch).toFixed(3)})`
+            `rotate(${lean.toFixed(2)}deg) scale(${(1 - stretch * 0.6).toFixed(3)}, ${(1 + stretch).toFixed(3)})`
         }
       }
     }
@@ -166,48 +165,48 @@ export function LoginMascots() {
         {/* 靛蓝：最高的圆角矩形，压在最后面 */}
         <g className="login-mascot login-mascot--indigo">
           <g className="login-mascot__body">
-            <rect x="112" y="48" width="118" height="400" rx="26" fill="#6366f1" />
-            <ellipse cx="148" cy="170" rx="13" ry="15" fill="#ffffff" />
-            <ellipse cx="194" cy="170" rx="13" ry="15" fill="#ffffff" />
+            <path d="M139 512V22q0-22 22-22h203q22 0 22 22v490Z" fill="#6366f1" />
+            <ellipse cx="228" cy="68" rx="13" ry="15.5" fill="#ffffff" />
+            <ellipse cx="281" cy="68" rx="13" ry="15.5" fill="#ffffff" />
             <g className="login-mascot__pupil">
-              <circle cx="148" cy="172" r="6.5" fill="#111827" />
-              <circle cx="194" cy="172" r="6.5" fill="#111827" />
+              <circle cx="228" cy="70" r="6.5" fill="#111827" />
+              <circle cx="281" cy="70" r="6.5" fill="#111827" />
             </g>
           </g>
         </g>
 
-        {/* 近黑：窄长条，站在黄色小人后面 */}
+        {/* 近黑：窄高条，压在靛蓝右前方 */}
         <g className="login-mascot login-mascot--dark">
           <g className="login-mascot__body">
-            <rect x="222" y="140" width="84" height="308" rx="8" fill="#26262b" />
-            <ellipse cx="249" cy="212" rx="10" ry="12" fill="#ffffff" />
-            <ellipse cx="281" cy="212" rx="10" ry="12" fill="#ffffff" />
+            <path d="M345 512V122q0-8 8-8h156q8 0 8 8v390Z" fill="#26262b" />
+            <ellipse cx="383" cy="158" rx="11" ry="13" fill="#ffffff" />
+            <ellipse cx="442" cy="158" rx="11" ry="13" fill="#ffffff" />
             <g className="login-mascot__pupil">
-              <circle cx="249" cy="214" r="5" fill="#111827" />
-              <circle cx="281" cy="214" r="5" fill="#111827" />
+              <circle cx="383" cy="160" r="5.5" fill="#111827" />
+              <circle cx="442" cy="160" r="5.5" fill="#111827" />
             </g>
           </g>
         </g>
 
-        {/* 暖橙：最宽最矮的圆顶，压在最前面靠左 */}
+        {/* 暖橙：最宽的圆顶，压在最前面靠左 */}
         <g className="login-mascot login-mascot--orange">
           <g className="login-mascot__body">
-            <path d="M16 448 V332 A94 94 0 0 1 204 332 V448 Z" fill="#f9885c" />
+            <path d="M0 512V417a168 168 0 0 1 336 0v95Z" fill="#f9885c" />
             <g className="login-mascot__pupil">
-              <circle cx="82" cy="336" r="8" fill="#1f2937" />
-              <circle cx="140" cy="336" r="8" fill="#1f2937" />
+              <circle cx="153" cy="365" r="8" fill="#1f2937" />
+              <circle cx="206" cy="365" r="8" fill="#1f2937" />
             </g>
           </g>
         </g>
 
-        {/* 明黄：圆顶 + 一条横线嘴 */}
+        {/* 明黄：高圆顶 + 一条横线嘴 */}
         <g className="login-mascot login-mascot--yellow">
           <g className="login-mascot__body">
-            <path d="M300 448 V318 A82 82 0 0 1 464 318 V448 Z" fill="#f2c94c" />
-            <rect x="352" y="372" width="80" height="7" rx="3.5" fill="#1f2937" />
+            <path d="M426 512V315a97 97 0 0 1 194 0v197Z" fill="#f2c94c" />
+            <rect x="495" y="319" width="96" height="8" rx="4" fill="#1f2937" />
             <g className="login-mascot__pupil">
-              <circle cx="350" cy="330" r="9" fill="#1f2937" />
-              <circle cx="410" cy="330" r="9" fill="#1f2937" />
+              <circle cx="506" cy="271" r="9" fill="#1f2937" />
+              <circle cx="543" cy="271" r="9" fill="#1f2937" />
             </g>
           </g>
         </g>
