@@ -385,11 +385,15 @@ export default function PartnerDashboard({
     // min-h-full 而不是 min-h-screen：页面现在住在 `.ref-mainbox` 里，
     // 那个盒子本身已经比视口矮（要减去外框的 margin 与内边距），
     // 再撑一个 100vh 会固定多出一条滚动条。
-    <div className="min-h-full text-foreground pb-20">
+    <div className="partner-dashboard min-h-full text-foreground pb-20">
       <canvas ref={canvasRef} className="hidden" />
 
       <div className="max-w-lg mx-auto px-3 pt-5 flex flex-col gap-4 sm:px-4 sm:pt-8 sm:gap-6">
-        <div className="text-xl font-bold sm:text-2xl">推广中心</div>
+        <header>
+          <p className="partner-dashboard-eyebrow">合伙人工作台</p>
+          <h1 className="partner-dashboard-title">推广中心</h1>
+          <p className="partner-dashboard-subtitle">查看推广数据与佣金，管理你的邀请。</p>
+        </header>
 
         {/* Stats */}
         <div className="grid grid-cols-2 gap-2 sm:gap-3">

@@ -16,6 +16,21 @@ function stripComments(src: string): string {
   return src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1")
 }
 
+describe("推广看板：共享视觉基础", () => {
+  it("看板使用独立作用域并保留推广中心标题", () => {
+    const dashboard = stripComments(read("src/app/home/partner/PartnerDashboard.tsx"))
+    expect(dashboard).toMatch(/className="partner-dashboard\b/)
+    expect(dashboard).toContain("推广中心")
+  })
+
+  it("页面加载共享样式并对齐返回入口与看板轨道", () => {
+    const page = stripComments(read("src/app/home/partner/page.tsx"))
+    expect(page).toContain('import "./partner-dashboard.css"')
+    expect(page).toContain("partner-page-shell")
+    expect(page).toContain("partner-dashboard-track")
+  })
+})
+
 describe("提现流水：状态必须是中文，且 processing 要解释清楚", () => {
   // 2026-10-22 提现记录迁到独立页 src/app/home/partner/withdraw/WithdrawClient.tsx
   const client = stripComments(read("src/app/home/partner/withdraw/WithdrawClient.tsx"))

@@ -13,6 +13,7 @@ import { isAlipayChannelDisabled } from "@/lib/alipay-channel"
 // 合伙人招募页的版式样式。与会员页同样的做法：
 // 全部规则挂在 `.home-ref-shell` 作用域下，不会波及站内其它页面。
 import "./partner-recruit.css"
+import "./partner-dashboard.css"
 
 /**
  * 推广中心。
@@ -53,28 +54,30 @@ export default async function PartnerPage() {
   }
 
   return (
-    <>
-      {/* 「返回」条。会员中心的合伙人卡 CTA 现在会跳到本页（`了解合伙人计划`），
-          所以本页必须给一条明确的回路，否则用户只能靠浏览器后退键。
-          用 <Link href="/home/membership"> 而不是 router.back()：本页也能被
-          侧边栏直接进入，那种情况下历史里未必有会员中心。 */}
-      <div className="partner-back-bar">
-        <Link href="/home/membership" className="partner-back-link">
-          <ArrowLeft aria-hidden="true" />
-          返回会员中心
-        </Link>
+    <div className={isPartner ? "partner-dashboard partner-page-shell" : undefined}>
+      <div className={isPartner ? "partner-dashboard-track" : undefined}>
+        {/* 「返回」条。会员中心的合伙人卡 CTA 现在会跳到本页（`了解合伙人计划`），
+            所以本页必须给一条明确的回路，否则用户只能靠浏览器后退键。
+            用 <Link href="/home/membership"> 而不是 router.back()：本页也能被
+            侧边栏直接进入，那种情况下历史里未必有会员中心。 */}
+        <div className="partner-back-bar">
+          <Link href="/home/membership" className="partner-back-link">
+            <ArrowLeft aria-hidden="true" />
+            返回会员中心
+          </Link>
       </div>
       {/* 没绑收款支付宝时给一条显眼的入口：支付宝付款的订单佣金是「当场到账」的，
           不绑就只能留在余额里等提现 —— 用户不知道这一层，就会以为平台压钱。
           2026-11-10 起支付宝收款与分账整体停用（短期只走微信），这条入口跟着一起藏，
           否则用户会绑一个永远用不上的收款账号。开关见 lib/alipay-channel。 */}
       {isPartner && !alipayBound && !isAlipayChannelDisabled() && (
-        <Link href="/home/partner/alipay" className="partner-back-link" style={{ marginBottom: 12 }}>
+        <Link href="/home/partner/alipay" className="partner-back-link partner-dashboard-payment-prompt">
           <span aria-hidden="true">💰</span>
           还没绑定收款支付宝 —— 绑定后佣金可当场到账，去绑定
         </Link>
       )}
       {isPartner ? <PartnerDashboard partnerTier={partnerTier} /> : <PartnerGate />}
-    </>
+      </div>
+    </div>
   )
 }
