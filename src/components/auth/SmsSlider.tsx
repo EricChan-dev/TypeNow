@@ -33,8 +33,14 @@ import SliderCaptcha, { type ActionType, type VerifyParam } from "rc-slider-capt
 import { X } from "lucide-react"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
+import { isTestAccountPhone } from "@/lib/auth/test-account"
 
 const PHONE_REGEX = /^1[3-9]\d{9}$/
+
+/** 联调测试号不过正则，这里要和 send-sms / verify-code 的服务端放行口径保持一致。 */
+function isAcceptablePhone(phone: string) {
+  return PHONE_REGEX.test(phone.trim()) || isTestAccountPhone(phone)
+}
 
 // 轨迹数组直接透传服务端；截断到 300 点防止极端拖拽把请求体撑爆
 const MAX_TRAIL_POINTS = 300
@@ -145,7 +151,7 @@ export default function SmsSlider({
   /** 点击「获取验证码」：先自己校验手机号，避免弹窗打开后才发现号码不对 */
   const handleTrigger = useCallback(() => {
     const invalidPhone =
-      phoneError ?? (PHONE_REGEX.test(phone.trim()) ? null : "请输入有效的手机号")
+      phoneError ?? (isAcceptablePhone(phone) ? null : "请输入有效的手机号")
     if (invalidPhone) {
       toast.error(invalidPhone)
       return
