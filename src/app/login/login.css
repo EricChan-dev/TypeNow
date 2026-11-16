@@ -1106,9 +1106,11 @@
 }
 
 .login-ref__logo img {
-  width: 26px;
-  height: 26px;
-  border-radius: 6px;
+  /* public/brand/icon.png 是 60×40 的横版图（1.5:1），按正方形塞会压扁，
+   * 所以固定宽度、高度自适应。 */
+  width: 32px;
+  height: auto;
+  border-radius: 4px;
 }
 
 /* 轮播文案（原 LoginBanner）：放在舞台上方，只保留标题/副标题 + 圆点 */
@@ -1244,7 +1246,8 @@
 .login-ref__mascots {
   position: relative;
   width: 100%;
-  max-width: 520px;
+  /* 用户 m01499 第 1 条：原来 520 太大，压到 400 */
+  max-width: 400px;
   margin-top: auto;
   margin-bottom: 4px;
   pointer-events: none;
@@ -1268,10 +1271,16 @@
 .login-mascot--orange { animation-delay: -3.4s; }
 .login-mascot--yellow { animation-delay: -4.9s; }
 
-/* 眼珠：只吃 CSS 变量，不触发 React 重渲染（变量由 LoginMotionShell 写） */
+/* 身体与眼珠：位移由 LoginMascots 每帧直接写 inline transform
+ * （方向是「这个小人的眼珠中点 → 鼠标」的真实向量），组件里没有 state。 */
+.login-mascot__body {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  transition: transform 0.16s ease-out;
+}
+
 .login-mascot__pupil {
-  transform: translate(var(--login-look-x, 0px), var(--login-look-y, 0px));
-  transition: transform 0.08s linear;
+  transition: transform 0.12s linear;
 }
 
 @keyframes login-mascot-float {
@@ -1596,7 +1605,7 @@
   }
 
   .login-ref__mascots {
-    max-width: 420px;
+    max-width: 330px;
   }
 }
 
@@ -1649,7 +1658,8 @@
     animation: none !important;
   }
 
-  /* 变量本身也归零，避免 user 关掉动效后眼珠还偏在一边 */
+  /* 关掉动效后眼珠与身体都要回正，不能停在最后一帧 */
+  .login-mascot__body,
   .login-mascot__pupil {
     transform: none !important;
     transition: none;
@@ -1671,7 +1681,7 @@
   }
 
   .login-ref__mascots {
-    max-width: 380px;
+    max-width: 300px;
   }
 
   .login-ref__intro {

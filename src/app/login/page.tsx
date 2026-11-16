@@ -8,7 +8,7 @@ import { LoginBanner } from "@/components/auth/LoginBanner"
 import { LoginMascots } from "@/components/auth/LoginMascots"
 import { LoginMotionShell } from "@/components/auth/LoginMotionShell"
 import { LoginSupportLinks } from "@/components/auth/LoginSupportLinks"
-import { BRAND, brandLockupWithEn } from "@/lib/brand"
+import { BRAND } from "@/lib/brand"
 import { getUser } from "@/app/actions/auth"
 import { isDevBypassSession } from "@/lib/auth/session"
 import { bindGatePath, needsPhoneBinding, safeNextPath } from "@/lib/phone-gate"
@@ -121,7 +121,9 @@ export default async function LoginPage({
         <section className="login-ref__stage">
           <div className="login-ref__brand">
             <span className="login-ref__logo">
-              <Image src="/brand/icon.png" alt="" aria-hidden width={40} height={40} />
+              {/* public/brand/icon.png 是 60×40 的横版图，属性比必须等于实际比，
+                  否则 next/image 会按 1:1 预留盒子、图被压扁。 */}
+              <Image src="/brand/icon.png" alt="" aria-hidden width={60} height={40} />
             </span>
             <span className="font-brand">{BRAND.lockup}</span>
           </div>
@@ -134,7 +136,7 @@ export default async function LoginPage({
             <span aria-hidden="true">·</span>
             <Link href="/terms">服务条款</Link>
             <div className="loginBottom">
-              © 2026 <span className="font-brand">{brandLockupWithEn()}</span> &nbsp;·&nbsp;
+              © 2026 <span className="font-brand">{BRAND.lockup}</span> &nbsp;·&nbsp;
               {ICP_BEIAN && (
                 <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">
                   {ICP_BEIAN}

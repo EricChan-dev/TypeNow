@@ -35,9 +35,8 @@ export function LoginMotionShell({ children }: LoginMotionShellProps) {
         root.style.setProperty("--login-pointer-y", `${pointerY * 100}%`)
         root.style.setProperty("--login-parallax-x", `${(pointerX - 0.5) * 12}px`)
         root.style.setProperty("--login-parallax-y", `${(pointerY - 0.5) * 12}px`)
-        // 小人的瞳孔：以视口中心为「直视前方」，最大偏移 5px。
-        root.style.setProperty("--login-look-x", `${(pointerX - 0.5) * 10}px`)
-        root.style.setProperty("--login-look-y", `${(pointerY - 0.5) * 10}px`)
+        // 小人的眼珠 / 身体不再吃这里的变量 —— 它们要按「自己的位置到鼠标」的
+        // 真实方向算（见 LoginMascots.tsx）；用页面中心的统一偏移会显得呆滞。
       })
     }
 
@@ -51,8 +50,6 @@ export function LoginMotionShell({ children }: LoginMotionShellProps) {
       root.style.removeProperty("--login-pointer-y")
       root.style.removeProperty("--login-parallax-x")
       root.style.removeProperty("--login-parallax-y")
-      root.style.removeProperty("--login-look-x")
-      root.style.removeProperty("--login-look-y")
     }
 
     const syncMotion = () => {

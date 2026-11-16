@@ -354,11 +354,6 @@ export function WeChatQRCode({ active = true, onLoginSuccess }: Props) {
             重试
           </button>
         </div>
-        {isConfigError && (
-          <p className="text-[13px] text-[#64748B]">
-            着急登录？可先切换到「验证码登录」，或用短信验证码登录。
-          </p>
-        )}
       </div>
     )
   }

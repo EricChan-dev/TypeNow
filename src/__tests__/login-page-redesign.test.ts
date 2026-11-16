@@ -130,18 +130,29 @@ describe("登录页紫舞台视觉系统契约（用户 m01333 三条）", () =>
     expect(mascots).not.toMatch(/\.png|\.jpg|\.svg"/)
   })
 
-  it("眼珠追鼠标：只由 CSS 变量驱动，没有 React state / 事件监听", () => {
+  it("眼珠跟着鼠标的实际位置转，身子还会倾斜/拉长", () => {
+    // 是客户端组件：要自己算「每个小人 → 鼠标」的向量
+    expect(mascots).toContain('"use client"')
     expect(mascots).toContain("login-mascot__pupil")
-    expect(css).toContain(".login-mascot__pupil")
-    expect(css).toContain("translate(var(--login-look-x, 0px), var(--login-look-y, 0px))")
-    // 变量由 motion shell 在 rAF 里写入，幅度 ±5px
-    expect(motion).toContain("--login-look-x")
-    expect(motion).toContain("--login-look-y")
-    expect(motion).toContain("(pointerX - 0.5) * 10")
-    // 组件本身不许有交互逻辑
+    expect(mascots).toContain("login-mascot__body")
+    // 每个角色一只眼珠中点，视线从这里算起（不是全页统一平移）
+    expect(mascots).toContain("eye: [171, 170]")
+    expect(mascots).toContain("const dx = pointerX - eyeX")
+    expect(mascots).toContain("const dy = pointerY - eyeY")
+    // 身体跟着同一向量倾斜 + 拉伸
+    expect(mascots).toContain("rotate(")
+    expect(mascots).toContain("scale(")
+    // 直接写 DOM，不走 React state（否则每次鼠标移动都会重渲染整棵树）
+    expect(mascots).toContain(".style.transform =")
     expect(mascots).not.toContain("useState")
-    expect(mascots).not.toContain("addEventListener")
-    expect(mascots).not.toContain("use client")
+    // 只在需要时跑，并且能收干净
+    expect(mascots).toContain('matchMedia("(pointer: fine)")')
+    expect(mascots).toContain('matchMedia("(prefers-reduced-motion: reduce)")')
+    expect(mascots).toContain("cancelAnimationFrame")
+    expect(mascots).toContain("removeEventListener")
+    // CSS 侧只提供支点与过渡，不参与方向计算
+    expect(css).toContain(".login-mascot__body")
+    expect(css).toContain("transform-origin: 50% 100%")
   })
 
   it("移动端只显示右侧表单列", () => {
