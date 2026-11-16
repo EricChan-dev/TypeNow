@@ -2678,3 +2678,98 @@
 .talk-outcome small {
   color: #64748b;
 }
+
+/* ── 2026-11 去框线 ───────────────────────────────────────────────────
+   反馈：这一页「有太多不必要的框线」，点名最外层的大框和人物头像外面
+   那一圈白框。
+
+   原则改成「用底色分组，不用描边分组」：容器类一律去掉 border 与投影，
+   换成一层更浅的底色来分区；只有真正可点的控件（按钮、输入框、分段器、
+   开关）保留描边，因为那是可点击的边界，不是装饰。
+
+   默认态用 transparent 而不是 border:0，是为了不让激活态加边框时元素
+   高度跳 1px。 */
+
+/* 最外层：原来 1px 描边 + 26px 圆角 + 24px/70px 大投影，是整页最重的一层框。
+   去掉之后内容直接落在页面底色上，靠内层的浅色分区来建立层级。 */
+.talk-dash {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+/* 主练习卡：保留那块淡蓝渐变（它是这一屏的视觉重心），只去掉描边 */
+.talk-hero {
+  border: 0;
+}
+
+/* 人物头像外面那圈：1px 白描边 + 6px 白色外环 + 20px/44px 投影。
+   三样叠在一起就是用户说的「头像的框」，全部去掉，只留照片自己的圆角。 */
+.talk-portrait.at-avatar-photo,
+.talk-portrait.at-avatar {
+  border: 0;
+  box-shadow: none;
+}
+
+/* 右栏三块面板：白底 + 描边 + 浅投影 → 浅灰底、无描边、无投影 */
+.talk-panel {
+  border: 0;
+  background: #f8fafc;
+  box-shadow: none;
+}
+
+/* 面板里的四个助教按钮：原来靠描边分格，改成白卡片浮在浅灰面板上 */
+.talk-tutor {
+  border-color: transparent;
+  background: #fff;
+  box-shadow: none;
+}
+
+.talk-tutor[data-active="true"] {
+  border-color: #2563eb;
+  background: #eff6ff;
+}
+
+/* 助教头像上那圈淡紫描边 */
+.talk-tutor .at-avatar-sm {
+  border-color: transparent;
+}
+
+/* 「写一个场景」原来是蓝色虚线框，虚线本身就比实线更抢眼，改成实底 */
+.talk-custom {
+  border: 0;
+  background: #f1f5f9;
+}
+
+/* 「这一局，练三件事」：外壳不再画框，三张卡片自己用浅底分组 */
+.talk-outcomes {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.talk-outcome {
+  border-color: transparent;
+  background: #f8fafc;
+}
+
+/* 底部行动条：原来也是一整块描边框，直接去掉，只留 CTA 按钮本身 */
+.talk-action {
+  border: 0;
+  background: transparent;
+}
+
+/* 特性行与设置列表里的分隔线：靠间距区分，不再画线 */
+.talk-features {
+  border-top: 0;
+}
+
+.talk-feature {
+  border-right: 0;
+}
+
+.talk-settings .kids-row,
+.talk-toggles .kids-toggle {
+  border-color: transparent;
+}
