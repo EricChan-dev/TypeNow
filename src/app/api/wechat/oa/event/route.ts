@@ -86,19 +86,46 @@ function parseWechatXml(xml: string): Record<string, string> {
 
 /**
  * GET — WeChat server URL verification.
- * WeChat sends: signature, timestamp, nonce, echostr.
- * We verify the signature and return echostr if valid.
+ *
+ * 明文模式：微信发 signature/timestamp/nonce/echostr，签名是
+ * sha1(sort(token, timestamp, nonce))，原样回显 echostr 即可。
+ *
+ * 安全模式：echostr 是 AES 密文，微信只给 msg_signature，签名是
+ * sha1(sort(token, timestamp, nonce, echostr))，必须解密后再回显明文，
+ * 否则公众号后台会一直提示「配置失败 / token 校验失败」。
  */
 export async function GET(request: NextRequest) {
   const searchParams = request.nextUrl.searchParams
   const signature = searchParams.get("signature") || ""
+  const msgSignature = searchParams.get("msg_signature") || ""
   const timestamp = searchParams.get("timestamp") || ""
   const nonce = searchParams.get("nonce") || ""
   const echostr = searchParams.get("echostr") || ""
+  const encryptType = searchParams.get("encrypt_type") || ""
 
   const config = getOAConfig()
   if (!config.token) {
     return new NextResponse("OA TOKEN not configured", { status: 500 })
+  }
+
+  // 安全模式带了 encrypt_type=aes，或者干脆只有 msg_signature（微信验证时不带 signature）
+  if (encryptType === "aes" || (!signature && msgSignature)) {
+    if (!config.encodingAESKey) {
+      return new NextResponse("OA EncodingAESKey not configured", { status: 500 })
+    }
+    if (!verifyOASignature(config.token, timestamp, nonce, echostr, msgSignature)) {
+      return new NextResponse("Invalid signature", { status: 403 })
+    }
+    try {
+      const { xml, appId } = decryptOAMessage(echostr, config.encodingAESKey)
+      // 防止把别的公众号的密文塞进来：receiveId 必须是我们自己的 AppID
+      if (config.appId && appId && appId !== config.appId) {
+        return new NextResponse("AppId mismatch", { status: 403 })
+      }
+      return new NextResponse(xml)
+    } catch {
+      return new NextResponse("Decrypt failed", { status: 400 })
+    }
   }
 
   // Verify: sort [token, timestamp, nonce], SHA1, compare
