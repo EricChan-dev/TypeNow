@@ -2,6 +2,7 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { BRAND, brandLockupWithEn } from "@/lib/brand"
 import { SITE_HOST } from "@/lib/site"
+import { OperatorDisclosure } from "@/components/legal/OperatorDisclosure"
 
 export const metadata: Metadata = {
   title: `儿童隐私保护政策 - ${BRAND.nameZh}`,
@@ -226,6 +227,8 @@ export default function ChildrenPrivacyPage() {
         <p className="mt-10 text-muted-foreground">
           感谢您对 {BRAND.nameZh} 的信任。我们将持续重视并保护未成年人个人信息安全。
         </p>
+
+        <OperatorDisclosure />
       </div>
     </div>
   )

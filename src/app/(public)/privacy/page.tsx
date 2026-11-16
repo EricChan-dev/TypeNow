@@ -2,6 +2,8 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { BRAND, brandLockupWithEn } from "@/lib/brand"
 import { SITE_HOST } from "@/lib/site"
+import { COMPANY } from "@/lib/company"
+import { OperatorDisclosure } from "@/components/legal/OperatorDisclosure"
 
 export const metadata: Metadata = {
   title: `隐私政策 - ${BRAND.nameZh}`,
@@ -172,6 +174,7 @@ export default function PrivacyPage() {
         <h2 className="text-lg font-semibold mt-8 mb-3">9. 联系我们</h2>
         <p>如果您对本隐私政策或个人信息处理有任何疑问、意见或投诉，请通过以下方式联系我们：</p>
         <ul className="list-disc pl-5 space-y-2">
+          <li>运营主体：{COMPANY.name}（详见文末「运营主体与联系方式」）</li>
           <li>网站：{SITE_HOST}</li>
           <li>我们将在收到您的请求后 15 个工作日内予以回复。</li>
         </ul>
@@ -179,6 +182,8 @@ export default function PrivacyPage() {
         <p className="mt-10 text-muted-foreground">
           感谢您信任并使用 {BRAND.nameZh}。我们将一如既往地重视并保护您的个人隐私。
         </p>
+
+        <OperatorDisclosure />
       </div>
     </div>
   )

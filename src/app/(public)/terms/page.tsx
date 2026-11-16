@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import { BRAND, brandLockupWithEn } from "@/lib/brand"
 import { SITE_HOST } from "@/lib/site"
+import { OperatorDisclosure } from "@/components/legal/OperatorDisclosure"
 
 export const metadata: Metadata = {
   title: `用户协议 - ${BRAND.nameZh}`,
@@ -120,6 +121,8 @@ export default function TermsPage() {
         <p className="mt-10 text-muted-foreground">
           如您对本协议有任何疑问，请通过 {SITE_HOST} 上的联系方式与我们联系。
         </p>
+
+        <OperatorDisclosure />
       </div>
     </div>
   )
