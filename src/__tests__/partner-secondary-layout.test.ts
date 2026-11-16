@@ -1,0 +1,52 @@
+import { readFileSync } from "node:fs"
+import { resolve } from "node:path"
+import { describe, expect, it } from "vitest"
+
+const source = (path: string) => readFileSync(resolve(process.cwd(), "src", path), "utf8")
+const alipay = source("app/home/partner/alipay/AlipayBindForm.tsx")
+const alipayCss = source("app/home/partner/alipay/alipay-bind.css")
+
+// 检查实际声明而不是注释中的 class 名；移动端从对应断点开始取规则。
+function declarations(css: string, selector: string, media?: string) {
+  const clean = css.replace(/\/\*[\s\S]*?\*\//g, "")
+  const region = media ? clean.slice(clean.indexOf(`@media ${media}`)) : clean.split("@media")[0]
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+  const block = region.match(new RegExp(`${escaped}\\s*\\{([^}]+)\\}`))?.[1] ?? ""
+  return Object.fromEntries(block.split(";").filter((s) => s.includes(":")).map((s) => {
+    const index = s.indexOf(":")
+    return [s.slice(0, index).trim(), s.slice(index + 1).trim()]
+  }))
+}
+
+describe("partner secondary layouts", () => {
+  it("renders three semantic account status rows without inventing readiness", () => {
+    const list = alipay.match(/<dl className="alipay-bind-status-list">([\s\S]*?)<\/dl>/)?.[1]
+    expect(list).toBeDefined()
+    expect(list?.match(/<dt>/g)).toHaveLength(3)
+    expect(list).toContain("账号绑定")
+    expect(list).toContain("实名信息")
+    expect(list).toContain("分账关系")
+    expect(list).toContain("{status.account}")
+    expect(list).toContain("{status.realName}")
+    expect(list).toContain('status.relation_bound ? "已建立" : status.alipay_ready ? "待建立（下一笔自动重试）" : "等支付宝商户号开通后自动建立"')
+  })
+
+  it("preserves load, save payload, rebind and conditional feedback", () => {
+    for (const contract of [
+      'fetch("/api/partner/alipay", { cache: "no-store" })',
+      'method: "POST"', 'body: JSON.stringify({ account, realName })',
+      'if (res.ok) setStatus(data)', 'setDone(true)', 'await load()',
+      'setStatus({ ...status, bound: false })', 'setAccount("")', 'setRealName("")',
+      '换一个账户', '{status?.bound && (', '{(!status?.bound || done) && (',
+      'onSubmit={submit}', 'disabled={saving}', '{error &&', '{done && !error &&',
+    ]) expect(alipay).toContain(contract)
+  })
+
+  it("uses real responsive status CSS and keyboard focus", () => {
+    expect(declarations(alipayCss, ".alipay-bind-page")["max-width"]).toBe("720px")
+    expect(declarations(alipayCss, ".alipay-bind-status-list").display).toBe("grid")
+    expect(declarations(alipayCss, ".alipay-bind-card", "(max-width: 640px)")).toMatchObject({ padding: "16px", gap: "12px" })
+    expect(declarations(alipayCss, ".alipay-bind-page", "(max-width: 640px)").padding).toBe("20px 16px 56px")
+    expect(declarations(alipayCss, ".alipay-bind-page :is(a, button, input):focus-visible").outline).toBe("2px solid var(--brand)")
+  })
+})
