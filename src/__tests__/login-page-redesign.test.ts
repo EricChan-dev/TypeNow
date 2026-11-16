@@ -131,29 +131,37 @@ describe("登录页紫舞台视觉系统契约（用户 m01333 三条）", () =>
     expect(css).not.toMatch(/\.login-ref__stage \{[\s\S]{0,200}min-height: 100dvh/)
   })
 
-  it("左侧小人是自绘 SVG，不是参考站位图资源", () => {
-    expect(mascots).toContain("<svg")
-    // 四个角色各一组，靠 class 挂浮动动画
+  it("左侧小人是代码画的 DOM，不是参考站的位图资源", () => {
+    // 用户 m01675 给的参考站真实实现是一组绝对定位的 div，不是 SVG
+    // 类名由 SPECS 里的 key 拼出来，所以断言 key 本身
     for (const name of ["indigo", "dark", "orange", "yellow"]) {
-      expect(mascots).toContain(`login-mascot--${name}`)
+      expect(mascots).toContain(`key: "${name}"`)
     }
-    // 不能引用外部图片：插画必须是代码画出来的
+    expect(mascots).toContain("login-mascot--${spec.key}")
+    // 画布就是参考站那个 550×400 的固定盒子
+    expect(css).toMatch(/\.login-ref__mascots-canvas \{[\s\S]{0,200}width: 550px/)
+    expect(css).toMatch(/\.login-ref__mascots-canvas \{[\s\S]{0,200}height: 400px/)
+    // 不能引用外部图片：插画必须是自己画的
     expect(mascots).not.toContain("<img")
     expect(mascots).not.toMatch(/\.png|\.jpg|\.svg"/)
   })
 
-  it("眼珠跟着鼠标的实际位置转，身子还会倾斜/拉长", () => {
+  it("眼珠跟鼠标实际位置转，身子底边不动地被拽歪（参考站做法）", () => {
     // 是客户端组件：要自己算「每个小人 → 鼠标」的向量
     expect(mascots).toContain('"use client"')
     expect(mascots).toContain("login-mascot__pupil")
-    expect(mascots).toContain("login-mascot__body")
-    // 每个角色一只眼珠中点，视线从这里算起（不是全页统一平移）
-    expect(mascots).toContain("eye: [254, 68]")
+    expect(mascots).toContain("login-mascot__eyes")
+    // 每个角色用自己的眼珠行做锚点，不是全页统一平移
+    expect(mascots).toContain("getBoundingClientRect()")
     expect(mascots).toContain("const dx = pointerX - eyeX")
     expect(mascots).toContain("const dy = pointerY - eyeY")
-    // 身体跟着同一向量倾斜 + 拉伸
+    // 身体 skew：底边钉住、上半身被拽走（参考站实测就是这个做法）
     expect(mascots).toContain("skewX(")
-    expect(mascots).toContain("scale(")
+    expect(css).toMatch(/\.login-mascot \{[\s\S]{0,200}transform-origin: center bottom/)
+    expect(css).toMatch(/\.login-mascot \{[\s\S]{0,240}transition: transform 0\.7s ease-in-out/)
+    // 眼珠在眼白里被裁住行程
+    expect(css).toMatch(/\.login-mascot__eye \{[\s\S]{0,240}overflow: hidden/)
+    expect(css).toMatch(/\.login-mascot__pupil \{[\s\S]{0,200}transition: transform 0\.1s ease-out/)
     // 直接写 DOM，不走 React state（否则每次鼠标移动都会重渲染整棵树）
     expect(mascots).toContain(".style.transform =")
     expect(mascots).not.toContain("useState")
@@ -162,9 +170,6 @@ describe("登录页紫舞台视觉系统契约（用户 m01333 三条）", () =>
     expect(mascots).toContain('matchMedia("(prefers-reduced-motion: reduce)")')
     expect(mascots).toContain("cancelAnimationFrame")
     expect(mascots).toContain("removeEventListener")
-    // CSS 侧只提供支点与过渡，不参与方向计算
-    expect(css).toContain(".login-mascot__body")
-    expect(css).toContain("transform-origin: 50% 100%")
   })
 
   it("移动端只显示右侧表单列", () => {
@@ -173,11 +178,13 @@ describe("登录页紫舞台视觉系统契约（用户 m01333 三条）", () =>
     expect(mobile).toMatch(/\.login-ref__stage \{\s*display: none;/)
   })
 
-  it("减弱动效：小人停止浮动、眼珠回到正前方", () => {
+  it("减弱动效：身体、眼珠、嘴全部静止回正", () => {
     const reduced = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"))
     expect(reduced).toContain(".login-mascot")
-    expect(reduced).toMatch(/\.login-mascot__pupil \{\s*transform: none !important;/)
-    expect(css).toContain("@keyframes login-mascot-float")
+    expect(reduced).toContain("transform: none !important")
+    expect(reduced).toContain("transition: none !important")
+    // JS 侧同样不监听：粗指针 / 减弱动效时干脆不挂 pointermove
+    expect(mascots).toContain("finePointer.matches && !reducedMotion.matches")
   })
 
   it("标记新的视觉分区，同时没动登录契约", () => {

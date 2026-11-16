@@ -5,61 +5,63 @@ import { useEffect, useRef } from "react"
 /**
  * 登录页左侧的四个扁平几何小人。
  *
- * 为什么是自己画的 SVG：参考站的插画是对方的位图资源，不能搬。这里用纯几何
- * 图形重画同一套「高瘦的圆角矩形 / 圆顶 + 一对会看人的眼睛」的形态，配色也按
- * 参考站的暖橙 / 靛蓝 / 近黑 / 明黄四色。
+ * 这一版照参考站的真实实现复刻（用户 m01675 给的渲染后 DOM）：不是 SVG，
+ * 而是一组绝对定位的 div，每个角色的 body 用
  *
- * 体型（用户 m01561：对比参考站的「拉长」和占位）：四个角色都是**高瘦**的，
- * 不是矮胖的团块。按参考站截图量出来的相对比例（以舞台宽高为基准）折算到
- * 下面这个 620×512 的 viewBox：靛蓝 247×512、近黑 172×398、暖橙 337×263、
- * 明黄 194×294，四者底边对齐在同一条地线上，横向互相搭接遮挡。
+ *   transform: skewX(±Ndeg);  transform-origin: center bottom;
+ *   transition: 0.7s ease-in-out;
  *
- * 视线与身体（用户 m01499 第 2、3 条）：每帧按「这个小人的眼珠中点 → 鼠标」
- * 的真实向量算朝向，同一向量再驱动身体的拉扯（skew，底边不动）与纵向拉伸；
- * 位移直接写 DOM 的
- * transform，没有 React state、不触发重渲染；触摸设备、prefers-reduced-motion、
- * 指针离开窗口时全部复位。
+ * 做「拔橡皮筋」式的拉扯 —— 底边钉在地线上纹丝不动，只有上半身被鼠标拽歪；
+ * 眼睛是白色圆（overflow hidden）里一颗深色小圆，最多走 5px；眼珠那一行
+ * 还会随纵向上/下轻移。位移全靠 CSS transition 补间，所以是参考站那种带惯性
+ * 的慢手感，不是每帧硬跟。
+ *
+ * 尺寸、颜色、圆角、层叠、间距、缓动时长都取参考站实测值（见 SPECS 与 CSS）。
  */
 
-interface CharacterSpec {
+interface MascotSpec {
   key: "indigo" | "dark" | "orange" | "yellow"
-  /** 两只眼珠的中点（viewBox 用户坐标）——视线从这里算向鼠标 */
-  eye: [number, number]
+  /** 眼珠那一行在 body 内的基准位置 */
+  eyeLeft: number
+  eyeTop: number
+  /** 两眼间距 */
+  gap: number
+  /** 眼白直径（暖橙/明黄没有眼白，等于瞳孔直径） */
+  eyeSize: number
+  /** 瞳孔直径 */
+  pupilSize: number
 }
 
-const CHARACTERS: CharacterSpec[] = [
-  { key: "indigo", eye: [254, 68] },
-  { key: "dark", eye: [412, 158] },
-  { key: "orange", eye: [179, 365] },
-  { key: "yellow", eye: [524, 271] },
+/** 参考站实测：550×400 的画布，四个角色底边对齐在同一条地线上 */
+const SPECS: MascotSpec[] = [
+  { key: "indigo", eyeLeft: 60, eyeTop: 46, gap: 32, eyeSize: 18, pupilSize: 7 },
+  { key: "dark", eyeLeft: 41, eyeTop: 36, gap: 24, eyeSize: 16, pupilSize: 6 },
+  { key: "orange", eyeLeft: 97, eyeTop: 92, gap: 32, eyeSize: 12, pupilSize: 12 },
+  { key: "yellow", eyeLeft: 67, eyeTop: 43, gap: 24, eyeSize: 12, pupilSize: 12 },
 ]
 
-/** 与下方 <svg viewBox> 保持一致 */
-const VIEW_WIDTH = 620
-const VIEW_HEIGHT = 512
-
-/** 眼珠最大位移（viewBox 用户坐标，渲染时跟着缩放） */
-const MAX_PUPIL = 8
-/** 身体最大拉扯角（skew：底边不动，上端被拽向鼠标） */
-const MAX_PULL = 11
-/** 身体最大纵向拉伸比例 */
-const MAX_STRETCH = 0.045
+/** body 的最大拉扯角（参考站实测到 5.05deg，留一点余量） */
+const MAX_SKEW = 6
+/** 眼珠那一行随纵向位置上下移动的最大距离 */
+const MAX_EYE_SHIFT = 6
 
 export function LoginMascots() {
-  const svgRef = useRef<SVGSVGElement>(null)
+  const rootRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    const svg = svgRef.current
-    if (!svg) return
+    const root = rootRef.current
+    if (!root) return
 
     const finePointer = window.matchMedia("(pointer: fine)")
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)")
 
-    // 节点只查一次：动画里每帧 querySelector 是纯浪费
-    const parts = CHARACTERS.map((spec) => ({
+    const parts = SPECS.map((spec) => ({
       spec,
-      body: svg.querySelector<SVGGElement>(`.login-mascot--${spec.key} .login-mascot__body`),
-      pupil: svg.querySelector<SVGGElement>(`.login-mascot--${spec.key} .login-mascot__pupil`),
+      body: root.querySelector<HTMLElement>(`.login-mascot--${spec.key}`),
+      eyes: root.querySelector<HTMLElement>(`.login-mascot--${spec.key} .login-mascot__eyes`),
+      pupils: Array.from(
+        root.querySelectorAll<HTMLElement>(`.login-mascot--${spec.key} .login-mascot__pupil`),
+      ),
     }))
 
     let frame: number | null = null
@@ -67,49 +69,53 @@ export function LoginMascots() {
     let pointerY = 0
     let tracking = false
 
-    const resetTransforms = () => {
+    const reset = () => {
       for (const part of parts) {
         if (part.body) part.body.style.transform = ""
-        if (part.pupil) part.pupil.style.transform = ""
+        if (part.eyes) part.eyes.style.top = ""
+        for (const pupil of part.pupils) pupil.style.transform = ""
       }
     }
 
     const render = () => {
       frame = null
       if (!tracking) {
-        resetTransforms()
+        reset()
         return
       }
-      const rect = svg.getBoundingClientRect()
-      if (rect.width < 1 || rect.height < 1) return
-      const scale = rect.width / VIEW_WIDTH
 
       for (const part of parts) {
-        const eyeX = rect.left + part.spec.eye[0] * scale
-        const eyeY = rect.top + part.spec.eye[1] * scale
+        const anchor = part.eyes?.getBoundingClientRect()
+        if (!anchor || anchor.width < 1) continue
+
+        const eyeX = anchor.left + anchor.width / 2
+        const eyeY = anchor.top + anchor.height / 2
         const dx = pointerX - eyeX
         const dy = pointerY - eyeY
         const distance = Math.hypot(dx, dy) || 1
         const ux = dx / distance
         const uy = dy / distance
-        // 距离越远越"尽力看"（饱和到 1）；贴得极近时不至于把眼珠顶出眼眶
-        const reach = Math.min(1, distance / (rect.width * 0.7))
 
-        if (part.pupil) {
-          const px = ux * MAX_PUPIL * reach
-          const py = uy * MAX_PUPIL * reach
-          part.pupil.style.transform = `translate(${px.toFixed(2)}px, ${py.toFixed(2)}px)`
+        // 眼珠行程被眼白挡住：白色圆半径减瞳孔半径就是物理上限；
+        // 暖橙/明黄没有眼白（瞳孔就是那颗圆点），参考站实测走 5px，取同一量级
+        const travel = Math.max((part.spec.eyeSize - part.spec.pupilSize) / 2, 5)
+        // 距离越远越「尽力看」，贴脸时留一点余地
+        const reach = Math.min(1, distance / 220)
+
+        for (const pupil of part.pupils) {
+          pupil.style.transform =
+            `translate(${(ux * travel * reach).toFixed(2)}px, ${(uy * travel * reach).toFixed(2)}px)`
         }
 
+        // 眼珠行随纵向偏移轻微上下移，横向不动
+        if (part.eyes) {
+          part.eyes.style.top = `${(part.spec.eyeTop + uy * MAX_EYE_SHIFT * reach).toFixed(2)}px`
+        }
+
+        // 负角把上半身推向右（CSS 的 y 轴向下），正好等于「被拽向鼠标」
         if (part.body) {
-          // 倾斜跟水平偏离走，拉伸跟纵向偏离走 —— 系数都取小，不能让四个小人
-          // 一起顶到上限（那样看着还是一动不动）。
-          const pull = Math.max(-MAX_PULL, Math.min(MAX_PULL, (dx / rect.width) * 26))
-          const stretch = MAX_STRETCH * Math.min(1, Math.abs(dy) / 700)
-          // skewX 的正角会把上端推向左边（SVG 的 y 轴向下），所以取反：
-          // 鼠标在右 → 上端被拽向右，底边完全不动，就是橡皮筋的拉扯感。
-          part.body.style.transform =
-            `skewX(${(-pull).toFixed(2)}deg) scale(${(1 - stretch * 0.55).toFixed(3)}, ${(1 + stretch).toFixed(3)})`
+          const skew = Math.max(-MAX_SKEW, Math.min(MAX_SKEW, ux * MAX_SKEW * (0.45 + 0.55 * reach)))
+          part.body.style.transform = `skewX(${(-skew).toFixed(2)}deg)`
         }
       }
     }
@@ -120,7 +126,6 @@ export function LoginMascots() {
     }
 
     const onPointerMove = (event: PointerEvent) => {
-      // 混合输入设备上的触摸操作不该驱动装饰动画
       if (event.pointerType === "touch") return
       pointerX = event.clientX
       pointerY = event.clientY
@@ -141,7 +146,7 @@ export function LoginMascots() {
         frame = null
       }
       tracking = false
-      resetTransforms()
+      reset()
     }
 
     const sync = () => {
@@ -164,56 +169,34 @@ export function LoginMascots() {
 
   return (
     <div className="login-ref__mascots" aria-hidden="true">
-      <svg ref={svgRef} viewBox={`0 0 ${VIEW_WIDTH} ${VIEW_HEIGHT}`} role="presentation" focusable="false">
-        {/* 靛蓝：最高的圆角矩形，压在最后面 */}
-        <g className="login-mascot login-mascot--indigo">
-          <g className="login-mascot__body">
-            <path d="M139 512V22q0-22 22-22h203q22 0 22 22v490Z" fill="#6366f1" />
-            <ellipse cx="228" cy="68" rx="13" ry="15.5" fill="#ffffff" />
-            <ellipse cx="281" cy="68" rx="13" ry="15.5" fill="#ffffff" />
-            <g className="login-mascot__pupil">
-              <circle cx="228" cy="70" r="6.5" fill="#111827" />
-              <circle cx="281" cy="70" r="6.5" fill="#111827" />
-            </g>
-          </g>
-        </g>
-
-        {/* 近黑：窄高条，压在靛蓝右前方 */}
-        <g className="login-mascot login-mascot--dark">
-          <g className="login-mascot__body">
-            <path d="M345 512V122q0-8 8-8h156q8 0 8 8v390Z" fill="#26262b" />
-            <ellipse cx="383" cy="158" rx="11" ry="13" fill="#ffffff" />
-            <ellipse cx="442" cy="158" rx="11" ry="13" fill="#ffffff" />
-            <g className="login-mascot__pupil">
-              <circle cx="383" cy="160" r="5.5" fill="#111827" />
-              <circle cx="442" cy="160" r="5.5" fill="#111827" />
-            </g>
-          </g>
-        </g>
-
-        {/* 暖橙：最宽的圆顶，压在最前面靠左 */}
-        <g className="login-mascot login-mascot--orange">
-          <g className="login-mascot__body">
-            <path d="M0 512V417a168 168 0 0 1 336 0v95Z" fill="#f9885c" />
-            <g className="login-mascot__pupil">
-              <circle cx="153" cy="365" r="8" fill="#1f2937" />
-              <circle cx="206" cy="365" r="8" fill="#1f2937" />
-            </g>
-          </g>
-        </g>
-
-        {/* 明黄：高圆顶 + 一条横线嘴 */}
-        <g className="login-mascot login-mascot--yellow">
-          <g className="login-mascot__body">
-            <path d="M426 512V315a97 97 0 0 1 194 0v197Z" fill="#f2c94c" />
-            <rect x="495" y="319" width="96" height="8" rx="4" fill="#1f2937" />
-            <g className="login-mascot__pupil">
-              <circle cx="506" cy="271" r="9" fill="#1f2937" />
-              <circle cx="543" cy="271" r="9" fill="#1f2937" />
-            </g>
-          </g>
-        </g>
-      </svg>
+      <div className="login-ref__mascots-canvas" ref={rootRef}>
+        {SPECS.map((spec) => (
+          <div key={spec.key} className={`login-mascot login-mascot--${spec.key}`}>
+            <div
+              className="login-mascot__eyes"
+              style={{
+                left: `${spec.eyeLeft}px`,
+                top: `${spec.eyeTop}px`,
+                gap: `${spec.gap}px`,
+              }}
+            >
+              {[0, 1].map((index) => (
+                <div
+                  key={index}
+                  className="login-mascot__eye"
+                  style={{ width: `${spec.eyeSize}px`, height: `${spec.eyeSize}px` }}
+                >
+                  <div
+                    className="login-mascot__pupil"
+                    style={{ width: `${spec.pupilSize}px`, height: `${spec.pupilSize}px` }}
+                  />
+                </div>
+              ))}
+            </div>
+            {spec.key === "yellow" ? <div className="login-mascot__mouth" /> : null}
+          </div>
+        ))}
+      </div>
     </div>
   )
 }
