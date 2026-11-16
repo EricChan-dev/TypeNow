@@ -1001,105 +1001,723 @@
   }
 }
 
-/* Byteworld-inspired responsive surface: presentation only; auth contracts stay above. */
+
+/* ══════════════════════════════════════════════════════════════════
+   版式：紫色舞台 + 白底表单列
+   ──────────────────────────────────────────────────────────────────
+   规格来自参考站 1440×1000 实测（m01330）：
+     · 表单列固定 420 宽、垂直居中；标题 32/700 #111827，副标题 14 #6b7280
+     · Tab 胶囊：两颗各约 201×44、圆角 12，选中 #111 底白字 14/600
+     · 输入框 420×48、圆角 10、边框 #e5e7eb、字号 15
+     · 主按钮 420×50、圆角 12、90deg #111827→#374151、16/700
+     · 左半幅紫渐变圆角面板；品牌标在 (48,48)；四个几何小人在底部左侧
+   与参考站的三处**刻意差异**（用户 m01333 指定）：
+     1. Tab 保留「验证码登录 / 微信登录」（参考站是密码登录 / 验证码登录）
+     2. 左侧小人是动效插画：眼珠追鼠标 + 缓慢浮动；轮播文案放在面板上方
+     3. ≤767px 只显示右侧表单列
+   ──────────────────────────────────────────────────────────────────
+   注意：本文件前面还有一套历史规则（同样是 `.login-ref` 作用域，为最初的
+   验收版式写的）。下面这层是**后写的同特异性或更高特异性覆盖**，所以凡是
+   与新版式冲突的属性都必须在这里显式写死，不能指望"没写就继承"。
+   ══════════════════════════════════════════════════════════════════ */
+
 .login-motion-shell {
   position: relative;
   min-height: 100dvh;
-  overflow: hidden;
-  background: #0b1220;
-  color: #f8fafc;
-  isolation: isolate;
-}
-.login-motion-shell::before,
-.login-ref__halo {
-  content: "";
-  position: absolute;
-  inset: -20%;
-  pointer-events: none;
-  background: radial-gradient(circle at var(--login-pointer-x, 50%) var(--login-pointer-y, 40%), rgb(59 130 246 / .22), transparent 28%), radial-gradient(circle at 15% 80%, rgb(37 99 235 / .16), transparent 35%);
-  opacity: .9;
-  transition: opacity .3s ease;
-}
-.login-ref {
-  position: relative;
-  z-index: 1;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(360px, 420px);
-  gap: clamp(40px, 8vw, 144px);
-  align-items: center;
-  min-height: 100dvh;
-  padding: 48px clamp(24px, 6vw, 96px);
-  width: auto;
-  background: transparent;
-}
-.login-ref .login,
-.login-ref .loginMain { display: contents; }
-.login-ref .loginBanner { display: flex; width: auto; padding: 0; background: transparent; transform: translate3d(var(--login-parallax-x, 0px), var(--login-parallax-y, 0px), 0); transition: transform .25s ease; }
-.login-ref__banner { position: relative; }
-.login-ref__brand { display: block; }
-.login-ref__form-card,
-.login-ref .main_box {
-  width: min(100%, 420px);
-  box-sizing: border-box;
-  padding: 40px;
-  border-radius: 20px;
-  background: #fff;
-  color: #0f172a;
-  transform: none;
-  box-shadow: 0 24px 80px rgb(0 0 0 / .3);
-}
-.login-ref .main_box { justify-self: end; }
-.login-ref .logincopyright { position: static; width: 100%; margin-top: 32px; }
-.login-ref .loginBottom { position: absolute; }
-.login-ref .banner li strong { padding-top: 0; }
-.login-ref__halo { z-index: -1; }
-.login-ref .main_box .logintab,
-.login-ref .main_box .loginContent { width: 100%; max-width: 420px; }
-.login-ref .content.code .code-box { background: #f8fafc; }
-.login-ref :focus-visible { outline: 3px solid #60a5fa; outline-offset: 3px; }
-@media (max-width: 767px) {
-  .login-ref { grid-template-columns: 1fr; gap: 24px; min-height: auto; padding: 28px 20px 64px; }
-  .login-ref .loginBanner { transform: none; }
-  .login-ref .banner li .inner { display: none; }
-  .login-ref .banner li strong { font-size: 34px; line-height: 1.15; margin-bottom: 12px; }
-  .login-ref .banner li small { font-size: 15px; }
-  .login-ref .main_box,
-  .login-ref__form-card { justify-self: stretch; width: 100%; max-width: 420px; margin: 0 auto; padding: 28px 22px; }
-  .login-ref__halo { display: none; }
-  .login-ref .loginBottom { display: none; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .login-motion-shell::before, .login-ref__halo { opacity: 0; }
-  .login-ref .loginBanner { transform: none; transition: none; }
-  .login-ref *, .login-ref *::before, .login-ref *::after { animation-duration: 0s !important; transition-duration: 0s !important; }
+  background: #ffffff;
 }
 
-@media screen and (max-height: 700px) {
-  .login-ref .login {
-    padding: 10px 0;
+.login-ref {
+  --ref-ink: #111827;
+  --ref-ink-2: #6b7280;
+  --ref-ink-3: #4b5563;
+  --ref-line: #e5e7eb;
+  --ref-track: #f3f4f6;
+  --ref-purple-1: #8b5cf6;
+  --ref-purple-2: #7c3aed;
+  --ref-purple-3: #6d28d9;
+
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: stretch;
+  justify-content: initial;
+  width: 100%;
+  min-height: 100dvh;
+  padding: 0;
+  background: #ffffff;
+  color: var(--ref-ink);
+}
+
+/* ── 左：紫色舞台 ─────────────────────────────────────────────────── */
+.login-ref__stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 100dvh;
+  padding: 48px;
+  overflow: hidden;
+  border-radius: 28px 0 0 28px;
+  color: #ffffff;
+  background:
+    radial-gradient(115% 70% at 8% 4%, rgb(255 255 255 / 0.16), transparent 58%),
+    radial-gradient(90% 65% at 88% 102%, rgb(49 15 110 / 0.55), transparent 62%),
+    linear-gradient(158deg, var(--ref-purple-1) 0%, var(--ref-purple-2) 48%, var(--ref-purple-3) 100%);
+}
+
+/* 极淡网格纹理，接近参考站那片紫的颗粒质感（纯装饰，不参与布局） */
+.login-ref__stage::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(rgb(255 255 255 / 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(255 255 255 / 0.05) 1px, transparent 1px);
+  background-size: 72px 72px;
+  mask-image: radial-gradient(circle at 46% 42%, #000 0%, transparent 76%);
+  -webkit-mask-image: radial-gradient(circle at 46% 42%, #000 0%, transparent 76%);
+}
+
+/* 品牌锁定标 */
+.login-ref__brand {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: #ffffff;
+  letter-spacing: 0.2px;
+}
+
+.login-ref__logo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: rgb(255 255 255 / 0.14);
+}
+
+.login-ref__logo img {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+}
+
+/* 轮播文案（原 LoginBanner）：放在舞台上方，只保留标题/副标题 + 圆点 */
+.login-ref .loginBanner {
+  position: relative;
+  display: block;
+  box-sizing: border-box;
+  width: auto;
+  height: auto;
+  margin-top: 8px;
+  padding: 0;
+  background: none;
+  border-radius: 0;
+  transform: translate3d(var(--login-parallax-x, 0px), var(--login-parallax-y, 0px), 0);
+  transition: transform 0.25s ease-out;
+}
+
+.login-ref .loginBanner .banner {
+  position: static;
+  width: auto;
+  height: auto;
+}
+
+.login-ref .loginBanner .banner > ul {
+  position: static;
+  display: block;
+  height: auto;
+}
+
+.login-ref .loginBanner .banner li {
+  position: static;
+  display: none;
+  opacity: 1;
+  transform: none;
+}
+
+.login-ref .loginBanner .banner li.on {
+  display: block;
+  animation: login-copy-in 0.45s ease-out;
+}
+
+.login-ref .loginBanner .banner li strong {
+  display: block;
+  margin: 0 0 12px;
+  padding-top: 0;
+  font-size: clamp(28px, 2.6vw, 38px);
+  line-height: 1.22;
+  font-weight: 700;
+  color: #ffffff;
+  letter-spacing: -0.5px;
+}
+
+.login-ref .loginBanner .banner li strong b {
+  display: block;
+  color: #fde68a;
+  font-weight: 700;
+}
+
+.login-ref .loginBanner .banner li small {
+  display: block;
+  max-width: 30ch;
+  font-size: 15px;
+  line-height: 1.7;
+  color: rgb(255 255 255 / 0.78);
+}
+
+/* 参考站左区没有进度卡片，这里整块让位给小人 */
+.login-ref .loginBanner .banner li .inner {
+  display: none;
+}
+
+.login-ref .loginBanner .backIndex {
+  display: flex;
+  align-items: center;
+  /* 历史规则是 space-between（把圆点推到最右），新版式要贴着「返回首页」排 */
+  justify-content: flex-start;
+  gap: 16px;
+  margin-top: 18px;
+  padding-top: 0;
+  border-top: none;
+}
+
+.login-ref .loginBanner .backIndex a,
+.login-ref .loginBanner .backIndex label {
+  font-size: 13px;
+  color: rgb(255 255 255 / 0.72);
+  transition: color 0.15s linear;
+}
+
+.login-ref .loginBanner .backIndex a:hover,
+.login-ref .loginBanner .backIndex label:hover {
+  color: #ffffff;
+}
+
+.login-ref .loginBanner .backIndex p {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.login-ref .loginBanner .backIndex p button {
+  width: 8px;
+  height: 8px;
+  border: none;
+  padding: 0;
+  border-radius: 4px;
+  background: rgb(255 255 255 / 0.38);
+  cursor: pointer;
+  transition: width 0.2s ease, background 0.2s ease;
+}
+
+.login-ref .loginBanner .backIndex p button:hover {
+  background: rgb(255 255 255 / 0.62);
+}
+
+.login-ref .loginBanner .backIndex p button.on {
+  width: 22px;
+  background: #ffffff;
+}
+
+@keyframes login-copy-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
   }
-  .login-ref .main_box {
-    padding-top: 20px;
-    padding-bottom: 20px;
+  to {
+    opacity: 1;
+    transform: none;
   }
-  .login-ref h3 {
-    margin-bottom: 14px;
+}
+
+/* ── 会看人的四个小人 ─────────────────────────────────────────────── */
+.login-ref__mascots {
+  position: relative;
+  width: 100%;
+  max-width: 520px;
+  margin-top: auto;
+  margin-bottom: 4px;
+  pointer-events: none;
+}
+
+.login-ref__mascots svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.login-mascot {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: login-mascot-float 6.5s ease-in-out infinite;
+}
+
+.login-mascot--indigo { animation-delay: -0.3s; }
+.login-mascot--dark { animation-delay: -1.8s; }
+.login-mascot--orange { animation-delay: -3.4s; }
+.login-mascot--yellow { animation-delay: -4.9s; }
+
+/* 眼珠：只吃 CSS 变量，不触发 React 重渲染（变量由 LoginMotionShell 写） */
+.login-mascot__pupil {
+  transform: translate(var(--login-look-x, 0px), var(--login-look-y, 0px));
+  transition: transform 0.08s linear;
+}
+
+@keyframes login-mascot-float {
+  0%,
+  100% {
+    transform: translateY(0);
   }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+/* ── 左区底部法务信息 ─────────────────────────────────────────────── */
+.login-ref__legal {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: rgb(255 255 255 / 0.72);
+}
+
+.login-ref__legal a {
+  color: inherit;
+  text-decoration: none;
+  transition: color 0.15s linear;
+}
+
+.login-ref__legal a:hover {
+  color: #ffffff;
+  text-decoration: underline;
+}
+
+.login-ref .loginBottom {
+  position: static;
+  display: block;
+  width: auto;
+  margin: 2px 0 0;
+  padding: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  text-align: left;
+  color: rgb(255 255 255 / 0.55);
+}
+
+.login-ref .loginBottom a {
+  color: inherit;
+}
+
+/* ── 右：白底表单列 ───────────────────────────────────────────────── */
+.login-ref__panel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 100dvh;
+  padding: 48px 40px;
+  background: #ffffff;
+}
+
+.login-ref .main_box,
+.login-ref .login-ref__form-card {
+  position: static;
+  display: block;
+  box-sizing: border-box;
+  width: 420px;
+  max-width: 100%;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  transform: none;
+}
+
+.login-ref__intro {
+  margin-bottom: 28px;
+}
+
+.login-ref__intro h1 {
+  margin: 0 0 8px;
+  font-size: 32px;
+  line-height: 1.2;
+  font-weight: 700;
+  letter-spacing: -0.8px;
+  color: var(--ref-ink);
+}
+
+.login-ref__intro p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--ref-ink-2);
+}
+
+/* Tab 胶囊 */
+.login-ref .main_box .logintab {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0 0 26px;
+  padding: 4px;
+  border-radius: 14px;
+  background: var(--ref-track);
+}
+
+.login-ref .main_box .logintab button {
+  position: relative;
+  flex: 1 1 0;
+  height: 44px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 44px;
+  color: var(--ref-ink-2);
+  cursor: pointer;
+  transition: background 0.15s linear, color 0.15s linear;
+}
+
+.login-ref .main_box .logintab button:hover {
+  background: transparent;
+  color: var(--ref-ink);
+}
+
+.login-ref .main_box .logintab button.on {
+  padding-bottom: 0;
+  font-weight: 600;
+  color: #ffffff;
+  background: #111111;
+}
+
+/* 历史版式用 :after 画蓝色下划线，新胶囊不需要 */
+.login-ref .main_box .logintab button:after,
+.login-ref .main_box .logintab button.on:after {
+  display: none;
+  content: none;
+  background: none;
+}
+
+.login-ref .main_box .loginContent {
+  width: 100%;
+}
+
+.login-ref .main_box .loginContent .content {
+  min-height: 0;
+}
+
+/* 表单 */
+.login-ref .content .form {
+  gap: 18px;
+}
+
+.login-ref .content .form p label {
+  display: block;
+  margin-bottom: 8px;
+  padding: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--ref-ink);
+}
+
+.login-ref .content .form p input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 48px;
+  padding: 0 14px;
+  font-family: inherit;
+  font-size: 15px;
+  line-height: 48px;
+  color: var(--ref-ink);
+  background: #ffffff;
+  border: 1px solid var(--ref-line);
+  border-radius: 10px;
+  outline: 2px solid transparent;
+  outline-offset: 1px;
+  transition: border-color 0.15s linear, box-shadow 0.15s linear;
+}
+
+.login-ref .content .form p input::placeholder {
+  color: #9ca3af;
+}
+
+.login-ref .content .form p input:focus {
+  border-color: #111827;
+  box-shadow: 0 0 0 3px rgb(17 24 39 / 0.08);
+}
+
+/* 手机号前区号 +86：绝对定位到输入框内，垂直居中（输入框 48 高，起点 28） */
+.login-ref .content .form p > span {
+  position: absolute;
+  top: 28px;
+  left: 0;
+  display: flex;
+  align-items: center;
+  height: 48px;
+  padding: 0 12px 0 14px;
+  border-right: 1px solid var(--ref-line);
+  font-size: 15px;
+  line-height: 1;
+  color: var(--ref-ink-2);
+}
+
+/* 「未注册手机号自动注册」提示：参考站没有，缩成标签后的浅灰小字 */
+.login-ref .phone-auto-register-tip {
+  position: static;
+  display: inline;
+  margin-left: 8px;
+  font-size: 12px;
+  font-weight: 400;
+  color: #9ca3af;
+}
+
+.login-ref .content .form button.login {
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 4px;
+  padding: 0;
+  height: 50px;
+  border: none;
+  border-radius: 12px;
+  background: linear-gradient(90deg, #111827 0%, #374151 100%);
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 50px;
+  color: #ffffff;
+  cursor: pointer;
+  transition: opacity 0.15s linear, transform 0.15s linear;
+}
+
+.login-ref .content .form button.login:hover:not(:disabled) {
+  opacity: 0.92;
+}
+
+.login-ref .content .form button.login:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* 协议勾选行 */
+.login-ref .form-control {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 20px;
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--ref-ink-2);
+}
+
+.login-ref .form-control span a {
+  font-weight: 600;
+  color: var(--ref-ink);
+  text-decoration: none;
+}
+
+.login-ref .form-control span a:hover {
+  text-decoration: underline;
+}
+
+.login-ref .support-tip {
+  margin: 16px 0 0;
+  padding: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: #9ca3af;
+  text-align: center;
+}
+
+.login-ref .logincopyright {
+  position: static;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 28px;
+  padding: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: #9ca3af;
+  text-align: center;
+}
+
+/* 微信扫码区沿用历史样式，只把底板贴到新的 420 列宽 */
+.login-ref .content.code .code-box {
+  background: #f8fafc;
+}
+
+.login-ref :focus-visible {
+  outline: 3px solid #6366f1;
+  outline-offset: 3px;
+}
+
+/* ── 1024 以下：舞台收窄一点，保证表单列仍有 420 ──────────────────── */
+@media (max-width: 1023px) {
+  .login-ref {
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  }
+
+  .login-ref__stage {
+    padding: 36px;
+    gap: 16px;
+    border-radius: 24px 0 0 24px;
+  }
+
+  .login-ref__panel {
+    padding: 40px 28px;
+  }
+
+  .login-ref__mascots {
+    max-width: 420px;
+  }
+}
+
+/* ── ≤767：只显示右侧表单列（用户 m01333 第 3 条） ───────────────── */
+@media (max-width: 767px) {
+  .login-ref {
+    display: block;
+    min-height: 100dvh;
+  }
+
+  .login-ref__stage {
+    display: none;
+  }
+
+  .login-ref__panel {
+    min-height: 100dvh;
+    padding: 32px 20px;
+  }
+
+  .login-ref .main_box,
+  .login-ref .login-ref__form-card {
+    width: 100%;
+    max-width: 420px;
+    margin: 0 auto;
+    padding: 0;
+  }
+
+  .login-ref__intro h1 {
+    font-size: 26px;
+  }
+
+  .login-ref__mascots,
+  .login-mascot {
+    animation: none;
+  }
+}
+
+/* ── 减弱动效：小人不动、眼珠不追、文案不做位移动画 ───────────────── */
+@media (prefers-reduced-motion: reduce) {
+  .login-ref .loginBanner {
+    transform: none;
+    transition: none;
+  }
+
+  .login-ref .loginBanner .banner li.on {
+    animation: none;
+  }
+
+  .login-mascot {
+    animation: none !important;
+  }
+
+  /* 变量本身也归零，避免 user 关掉动效后眼珠还偏在一边 */
+  .login-mascot__pupil {
+    transform: none !important;
+    transition: none;
+  }
+
+  .login-ref *,
+  .login-ref *::before,
+  .login-ref *::after {
+    animation-duration: 0s !important;
+    transition-duration: 0s !important;
+  }
+}
+
+/* ── 矮屏（笔记本 720/768 高）：整体收紧，避免表单被压出滚动 ────── */
+@media screen and (max-height: 720px) and (min-width: 768px) {
+  .login-ref__stage {
+    padding: 32px;
+    gap: 14px;
+  }
+
+  .login-ref__mascots {
+    max-width: 380px;
+  }
+
+  .login-ref__intro {
+    margin-bottom: 20px;
+  }
+
   .login-ref .main_box .logintab {
-    padding-bottom: 16px;
+    margin-bottom: 20px;
   }
+
   .login-ref .content .form {
     gap: 14px;
   }
-  .login-ref .content .form p input {
-    line-height: 40px;
-  }
-  .login-ref .content .form button.login {
-    padding: 8px 0;
-    font-size: 15px;
-    border-radius: 10px;
-  }
+
   .login-ref .form-control {
     margin-top: 14px;
   }
+
+  .login-ref .logincopyright {
+    margin-top: 18px;
+  }
+}
+
+/* ── 协议勾选框：跟随新版式的墨色（历史版式是品牌蓝） ─────────────── */
+.login-ref .form-control span {
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--ref-ink-2);
+}
+
+.login-ref .form-control span small {
+  font-size: 12px;
+  line-height: 1.6;
+  color: #9ca3af;
+}
+
+.login-ref .form-control button {
+  width: 16px;
+  height: 16px;
+  top: 2px;
+  border: 1px solid #d1d5db;
+  border-radius: 4px;
+  background: #ffffff;
+}
+
+.login-ref .form-control.on button {
+  border-color: #111827;
+  background: #111827;
 }

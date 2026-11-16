@@ -1,9 +1,11 @@
 import { Suspense } from "react"
 import Image from "next/image"
 import { headers } from "next/headers"
+import Link from "next/link"
 import { redirect } from "next/navigation"
 import { LoginForm } from "@/components/auth/LoginForm"
 import { LoginBanner } from "@/components/auth/LoginBanner"
+import { LoginMascots } from "@/components/auth/LoginMascots"
 import { LoginMotionShell } from "@/components/auth/LoginMotionShell"
 import { LoginSupportLinks } from "@/components/auth/LoginSupportLinks"
 import { BRAND, brandLockupWithEn } from "@/lib/brand"
@@ -115,61 +117,67 @@ export default async function LoginPage({
   return (
     <LoginMotionShell>
       <div className="login-ref">
-         <div className="login-ref__halo" aria-hidden="true" />
-        <div className="login">
-          <div className="loginMain">
-            <LoginBanner />
+        {/* 左：紫色舞台 —— 品牌标 / 轮播文案 / 会追鼠标的小人 / 法务链接 */}
+        <section className="login-ref__stage">
+          <div className="login-ref__brand">
+            <span className="login-ref__logo">
+              <Image src="/brand/icon.png" alt="" aria-hidden width={40} height={40} />
+            </span>
+            <span className="font-brand">{BRAND.lockup}</span>
+          </div>
 
-            <div className="main_box login-ref__form-card">
-              {/* 品牌锁定标。验收版式放的是一张 338×80 的整块位图（图标+品牌名
-                  烘焙在同一张图里），我们的图标 public/brand/icon.png 是单图形，
-                  所以用「图标+真实文字」，与落地页顶栏同一种处理。 */}
-              <h3 className="login-ref__brand">
-                {/* m00858：源图紧裁为横版（1.494），高 40 → 宽 60，属性比=实际比。 */}
-                <Image src="/brand/icon.png" alt="" aria-hidden width={60} height={40} />
-                {/* 验收版式这一块是 338×80 的整块 logo 位图 —— 图标与品牌名烘焙在同一张
-                    位图里，用的就是站酷快乐体（字形 IoU 0.907，见 globals.css 的
-                    @font-face 注释）。所以这里排同一款字体，真实文字部分即同一观感；
-                    font-brand 自带 400 字重锁定（该字体只有 Regular）。 */}
-                <span className="font-brand">{BRAND.lockup}</span>
-              </h3>
+          <LoginBanner />
+          <LoginMascots />
 
-              <Suspense
-                fallback={
-                  <div className="loginContent">
-                    <div className="content on">
-                      <p className="support-tip">加载中…</p>
-                    </div>
-                  </div>
-                }
-              >
-                <LoginForm
-                  initialTab={initialTab}
-                  touchOnly={touchOnly}
-                  autoWechatOAuth={wechatInApp && !error}
-                />
-              </Suspense>
-
-              <div className="logincopyright">
-                <label>
-                  © 2026 <span className="font-brand">{BRAND.lockup}</span>
-                </label>
-                {/* 「帮助中心 / 关于我们」不再是跳转链接 —— 用户要求点击后就地
-                    展示公众号/客服二维码（见 LoginSupportLinks 顶部注释）。 */}
-                <LoginSupportLinks />
-              </div>
+          <div className="login-ref__legal">
+            <Link href="/privacy">隐私政策</Link>
+            <span aria-hidden="true">·</span>
+            <Link href="/terms">服务条款</Link>
+            <div className="loginBottom">
+              © 2026 <span className="font-brand">{brandLockupWithEn()}</span> &nbsp;·&nbsp;
+              {ICP_BEIAN && (
+                <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">
+                  {ICP_BEIAN}
+                </a>
+              )}
             </div>
           </div>
-        </div>
+        </section>
 
-        <div className="loginBottom">
-          © 2026 <span className="font-brand">{brandLockupWithEn()}</span> &nbsp;·&nbsp;
-          {ICP_BEIAN && (
-            <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">
-              {ICP_BEIAN}
-            </a>
-          )}
-        </div>
+        {/* 右：白底表单列（固定 420，垂直居中） */}
+        <section className="login-ref__panel">
+          <div className="main_box login-ref__form-card">
+            <div className="login-ref__intro">
+              <h1>登录您的账号</h1>
+              <p>请输入手机号和验证码</p>
+            </div>
+
+            <Suspense
+              fallback={
+                <div className="loginContent">
+                  <div className="content on">
+                    <p className="support-tip">加载中…</p>
+                  </div>
+                </div>
+              }
+            >
+              <LoginForm
+                initialTab={initialTab}
+                touchOnly={touchOnly}
+                autoWechatOAuth={wechatInApp && !error}
+              />
+            </Suspense>
+
+            <div className="logincopyright">
+              <label>
+                © 2026 <span className="font-brand">{BRAND.lockup}</span>
+              </label>
+              {/* 「帮助中心 / 关于我们」不再是跳转链接 —— 用户要求点击后就地
+                  展示公众号/客服二维码（见 LoginSupportLinks 顶部注释）。 */}
+              <LoginSupportLinks />
+            </div>
+          </div>
+        </section>
       </div>
     </LoginMotionShell>
   )

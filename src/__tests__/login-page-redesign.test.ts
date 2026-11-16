@@ -90,38 +90,86 @@ describe("微信扫码文案与二维码外框（用户明确要求）", () => {
   })
 })
 
-describe("登录页 Byteworld 视觉系统契约", () => {
+describe("登录页紫舞台视觉系统契约（用户 m01333 三条）", () => {
   const css = stripComments(read(LOGIN_CSS))
   const page = stripComments(read("src/app/login/page.tsx"))
   const banner = stripComments(read("src/components/auth/LoginBanner.tsx"))
   const form = stripComments(read(LOGIN_FORM))
+  const mascots = stripComments(read("src/components/auth/LoginMascots.tsx"))
+  const motion = stripComments(read("src/components/auth/LoginMotionShell.tsx"))
 
-  it("defines a scoped dark two-zone surface and stable form card", () => {
-    expect(css).toContain(".login-motion-shell")
-    expect(css).toContain("background: #0b1220")
-    expect(css).toContain("grid-template-columns: minmax(0, 1fr) minmax(360px, 420px)")
-    expect(css).toContain(".login-ref__form-card")
-    expect(css).toContain("transform: none")
-    expect(css).toContain("border-radius: 20px")
+  it("左右两栏：左紫渐变舞台 + 右白底 420 表单列", () => {
+    expect(css).toContain(".login-ref__stage")
+    expect(css).toContain(".login-ref__panel")
+    expect(css).toContain("grid-template-columns: minmax(0, 1fr) minmax(0, 1fr)")
+    // 舞台的紫渐变三色（参考站实测色）
+    expect(css).toContain("--ref-purple-1: #8b5cf6")
+    expect(css).toContain("--ref-purple-2: #7c3aed")
+    expect(css).toContain("--ref-purple-3: #6d28d9")
+    // 表单列固定 420 —— 参考站实测宽，不能被 flex 挤动
+    expect(css).toMatch(/\.login-ref \.main_box,[\s\S]{0,240}width: 420px/)
   })
 
-  it("provides pointer halo, responsive collapse, and reduced-motion fallbacks", () => {
-    expect(css).toContain(".login-ref__halo")
-    expect(css).toContain("pointer-events: none")
-    expect(css).toContain("--login-pointer-x")
-    expect(css).toContain("@media (max-width: 767px)")
-    expect(css).toContain("@media (prefers-reduced-motion: reduce)")
+  it("表单列的关键尺寸跟参考站实测一致（隐藏的回归点）", () => {
+    // Tab 胶囊 44 高 / 圆角 10-12；输入 48 高 / 边框 #e5e7eb；主按钮 50 高
+    expect(css).toContain("height: 44px")
+    expect(css).toContain("height: 48px")
+    expect(css).toContain("height: 50px")
+    expect(css).toContain("--ref-line: #e5e7eb")
+    expect(css).toContain("linear-gradient(90deg, #111827 0%, #374151 100%)")
   })
 
-  it("marks the visual zones without changing auth contracts", () => {
-    expect(page).toContain('className="login-ref__brand"')
+  it("左侧小人是自绘 SVG，不是参考站位图资源", () => {
+    expect(mascots).toContain("<svg")
+    // 四个角色各一组，靠 class 挂浮动动画
+    for (const name of ["indigo", "dark", "orange", "yellow"]) {
+      expect(mascots).toContain(`login-mascot--${name}`)
+    }
+    // 不能引用外部图片：插画必须是代码画出来的
+    expect(mascots).not.toContain("<img")
+    expect(mascots).not.toMatch(/\.png|\.jpg|\.svg"/)
+  })
+
+  it("眼珠追鼠标：只由 CSS 变量驱动，没有 React state / 事件监听", () => {
+    expect(mascots).toContain("login-mascot__pupil")
+    expect(css).toContain(".login-mascot__pupil")
+    expect(css).toContain("translate(var(--login-look-x, 0px), var(--login-look-y, 0px))")
+    // 变量由 motion shell 在 rAF 里写入，幅度 ±5px
+    expect(motion).toContain("--login-look-x")
+    expect(motion).toContain("--login-look-y")
+    expect(motion).toContain("(pointerX - 0.5) * 10")
+    // 组件本身不许有交互逻辑
+    expect(mascots).not.toContain("useState")
+    expect(mascots).not.toContain("addEventListener")
+    expect(mascots).not.toContain("use client")
+  })
+
+  it("移动端只显示右侧表单列", () => {
+    const mobile = css.slice(css.indexOf("@media (max-width: 767px)"))
+    expect(mobile).toContain(".login-ref__stage")
+    expect(mobile).toMatch(/\.login-ref__stage \{\s*display: none;/)
+  })
+
+  it("减弱动效：小人停止浮动、眼珠回到正前方", () => {
+    const reduced = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"))
+    expect(reduced).toContain(".login-mascot")
+    expect(reduced).toMatch(/\.login-mascot__pupil \{\s*transform: none !important;/)
+    expect(css).toContain("@keyframes login-mascot-float")
+  })
+
+  it("标记新的视觉分区，同时没动登录契约", () => {
+    expect(page).toContain('className="login-ref__stage"')
+    expect(page).toContain('className="login-ref__panel"')
+    expect(page).toContain("<LoginMascots />")
     expect(page).toMatch(/className="main_box login-ref__form-card"/)
     expect(banner).toMatch(/className="loginBanner login-ref__banner"/)
     expect(form).toContain('className="login-ref__tabs logintab"')
     expect(form).toContain('className="login-ref__content loginContent"')
-    expect(form).toContain('<SmsSlider')
-    expect(form).toContain('<ConsentControl')
-    expect(form).toContain('onLoginSuccess={handleWechatSuccess}')
+    // 认证相关的接线一处不动
+    expect(form).toContain("<SmsSlider")
+    expect(form).toContain("<ConsentControl")
+    expect(form).toContain("onLoginSuccess={handleWechatSuccess}")
     expect(form).toContain("<label>验证码</label>")
+    expect(page).toMatch(/autoWechatOAuth=\{wechatInApp && !error\}/)
   })
 })
