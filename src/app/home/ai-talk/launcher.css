@@ -2712,6 +2712,15 @@
   box-shadow: none;
 }
 
+/* 「还有多个框」的根因不在描边：
+   src/app/ai-talk/ai-talk.css 的 `.at-avatar-photo img { border-radius: 50% }`
+   把照片裁成了椭圆，而外面这层是 24px 圆角矩形 —— 灰色底透出来，
+   看起来就是「椭圆照片套在圆角方块里」，两层框。
+   让照片沿用外框的圆角铺满，两个形状合成一个。 */
+.talk-portrait img {
+  border-radius: inherit;
+}
+
 /* 右栏三块面板：白底 + 描边 + 浅投影 → 浅灰底、无描边、无投影 */
 .talk-panel {
   border: 0;

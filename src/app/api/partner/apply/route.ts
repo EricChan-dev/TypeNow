@@ -4,7 +4,6 @@ import { userFeedback, users } from "@/lib/db/schema"
 import { eq } from "drizzle-orm"
 import { getSession } from "@/lib/auth/session"
 import { isAdminUser } from "@/lib/admin-identity"
-import { checkRateLimit } from "@/lib/rate-limit"
 import { sniffImageType } from "@/lib/image-sniff"
 import { validIdentityNumber, maskIdentityNumber, redactIdentityNumbers, identityStorageConfigured, saveApplicationIdentity, deleteApplicationIdentity } from "@/lib/partner-apply-identity"
 import {
@@ -48,7 +47,7 @@ import {
  * · 附件本体落 `.private-uploads/`（不进 public），后台经 admin 鉴权路由查看，
  *   理由见 lib/partner-apply-files 文件头。
  * · 审核后由运营在后台把 `users.is_partner` 置 1（接口见 admin/users/[id]）。
- * · 限流 2 次/小时：防止有人反复提交把后台刷满。
+ * · 不做限流：提交量极低、每条都要人工看，掐秒额度挡住的是真实申请人（见下方注释）。
  */
 export async function POST(request: Request) {
   if (!db) return NextResponse.json({ error: "服务未配置" }, { status: 500 })
@@ -182,32 +181,20 @@ export async function POST(request: Request) {
   }
 
   /**
-   * 限流 2 次/小时，防的是「反复提交把后台刷满」。
+   * 这里**故意没有限流**（2026-11-16 用户要求删掉）。
    *
-   * 位置很关键：必须放在**所有校验之后**。这条限流以前在函数最前面，
-   * 而 `checkRateLimit` 是「判 + 记账」一体的 —— 于是每一次被校验拒掉的提交
-   * （漏填理由、图片超限、以及当时身份资料存储没配置的 503）也会扣掉一次额度。
-   * 现实后果是：用户按提示改了两遍输入，第三次就被回「请 3600 秒后再试」，
-   * 而他一次都没有真正提交成功过。
+   * 原来有 `checkRateLimit("partner-apply-user", userId, 2, 3600_000)`：2 次/小时。
+   * 它当初是为了「防止有人反复提交把后台刷满」，但这个入口的提交量本来就极低，
+   * 而且前台每一条都要人工看，刷满的成本远低于把真实申请人挡在门外的成本 ——
+   * 用户实测时被「请 60 分钟后再试」拦下，而那次是他在正常补材料。
    *
-   * 挪到这里之后，只有「本来就会被接收」的请求才消耗额度。
-   * 前面那些解析与校验的开销有 nginx 的请求体上限和中间件兜底，不需要再叠一层。
+   * 真正的防滥用在这条链路的其它位置：
+   *   · 必须登录，且有邀请码（上面那道 409）；
+   *   · 正文 10–2000 字、最多 3 张 2MB 图片，全部服务端校验；
+   *   · nginx 的请求体上限与中间件的通用防护。
+   * 若将来提交量真的上来了，正确的做法是按「天」给额度而不是按小时掐秒，
+   * 并且只在**受理成功**后计数。
    */
-  const limit = checkRateLimit("partner-apply-user", session.userId, 2, 3600_000)
-  if (!limit.allowed) {
-    const seconds = limit.retryAfter ?? 3600
-    // 秒数对用户没有意义（「请 3600 秒后再试」读起来像故障），换算成分钟。
-    const minutes = Math.max(1, Math.ceil(seconds / 60))
-    return NextResponse.json(
-      {
-        error: `提交过于频繁，请 ${minutes} 分钟后再试。`,
-        code: "too_many_attempts",
-        retryAfter: seconds,
-      },
-      { status: 429, headers: { "Retry-After": String(seconds) } },
-    )
-  }
-
   const savedNames: string[] = []
   for (const item of validated) {
     try {
