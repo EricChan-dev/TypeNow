@@ -1,6 +1,6 @@
 /* 合伙人招募 v3 · 品牌蓝 + 白圆角卡片
  * 配色只引用站内品牌口径（src/app/globals.css）：
- *   --brand #2563eb / --brand-strong #1d4ed8 / --brand-soft #eff5ff / --brand-border #bfdbfe
+ *   --brand / --brand-strong / --brand-soft / --brand-border 继承全站令牌
  * 所有规则挂在 .prv3 作用域下，避免与站内其它页面类名互相影响。
  *
  * 版式铁律（2026-11 修）：**全页只有一条内容轨道**。
@@ -23,14 +23,11 @@
    * 单独一个变量是因为它同时出现在白卡、淡蓝带、末屏浅板三种底上，
    * 而深色主题下「把浅色值照搬过来」会掉到 3.16:1。 */
   --strike: #57657a;
-  --brand: #2563eb;
-  --brand-strong: #1d4ed8;
-  --brand-soft: #eff5ff;
-  --brand-border: #bfdbfe;
-  --radius: 18px;
+  --radius: 16px;
+  --section-gap: 48px;
   /* 内容轨道宽度与页边距：全页唯一的两把尺子 */
-  --track: 1040px;
-  --gutter: 28px;
+  --track: 1180px;
+  --gutter: 24px;
   color: var(--ink);
   background: #ffffff;
   /* 底部留白不再由容器给：末屏现在是深蓝满幅收口，容器留白会在深蓝下面
@@ -38,6 +35,14 @@
    * .prv3-end 自己的 padding-bottom 吸收，见末屏那一段。 */
   padding-bottom: 0;
 }
+
+.prv3 :is(a, button, input, select, textarea):focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 3px;
+}
+/* 深色收口和裁切卡片内仍保留清晰的键盘焦点。 */
+.prv3 .prv3-end :is(a, button):focus-visible { outline-color: currentColor; }
+.prv3 .prv3-faq button:focus-visible { outline-offset: -3px; }
 
 .prv3 h1,
 .prv3 h2,
@@ -47,9 +52,9 @@
 /* ── 返回链接 ─────────────────────────────────────────────────────────────── */
 /* max-width = --track + 两侧 --gutter：链接左缘正好落在内容轨道左缘上 */
 .prv3-back {
-  max-width: 1096px;
+  max-width: calc(var(--track) + 2 * var(--gutter));
   margin: 0 auto;
-  padding: 14px 28px 0;
+  padding: 16px var(--gutter) 0;
 }
 .prv3-back__link {
   display: inline-flex;
@@ -113,7 +118,7 @@
   width: 580px;
   height: 580px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(37, 99, 235, 0.16), rgba(79, 70, 229, 0.06) 46%, transparent 68%);
+  background: radial-gradient(circle, color-mix(in oklab, var(--brand) 16%, transparent), color-mix(in oklab, var(--brand) 6%, transparent) 46%, transparent 68%);
   pointer-events: none;
 }
 .prv3-hero__inner {
@@ -168,7 +173,7 @@
   flex-direction: column;
   gap: 6px;
   padding: 4px 18px;
-  border-left: 1px solid rgba(37, 99, 235, 0.16);
+  border-left: 1px solid color-mix(in oklab, var(--brand) 16%, transparent);
 }
 .prv3-stats li:first-child { border-left: 0; }
 .prv3-stats b {
@@ -256,7 +261,7 @@
   border: 1px solid var(--brand-border);
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.88);
-  box-shadow: 0 10px 24px -18px rgba(29, 78, 216, 0.7);
+  box-shadow: 0 10px 24px -18px color-mix(in oklab, var(--brand-strong) 70%, transparent);
   line-height: 1.5;
 }
 .prv3-payback b {
@@ -316,12 +321,12 @@
 .prv3-btn--primary {
   background: var(--brand);
   color: #ffffff;
-  box-shadow: 0 10px 24px -10px rgba(37, 99, 235, 0.7);
+  box-shadow: 0 10px 24px -10px color-mix(in oklab, var(--brand) 70%, transparent);
 }
 .prv3-btn--primary:hover {
   background: var(--brand-strong);
   transform: translateY(-1px);
-  box-shadow: 0 14px 30px -12px rgba(37, 99, 235, 0.8);
+  box-shadow: 0 14px 30px -12px color-mix(in oklab, var(--brand) 80%, transparent);
 }
 .prv3-btn span {
   padding: 3px 9px;
@@ -438,7 +443,7 @@
 .prv3-sec {
   max-width: none;
   margin: 0 auto;
-  padding: 64px var(--gutter) 0;
+  padding: var(--section-gap) var(--gutter) 0;
 }
 /* 用 `.prv3 .prv3-sec > *`（0,2,0）而不是 `.prv3-sec > *`（0,1,0）：
  * 下面 .prv3-rules / .prv3-steps / .prv3-check 为清掉列表默认边距写了
@@ -451,13 +456,13 @@
   margin-right: auto;
 }
 .prv3-sec--tint {
-  margin-top: 56px;
-  padding: 56px var(--gutter);
+  margin-top: var(--section-gap);
+  padding: var(--section-gap) var(--gutter);
   background: linear-gradient(180deg, #f7faff, #ffffff);
   border-top: 1px solid #eef2f8;
   border-bottom: 1px solid #eef2f8;
 }
-.prv3-sec__head { margin-bottom: 30px; }
+.prv3-sec__head { margin-bottom: 24px; }
 .prv3-sec__head h2 {
   font-size: 29px;
   font-weight: 800;
@@ -472,7 +477,7 @@
   gap: 16px;
 }
 .prv3-pains article {
-  padding: 26px 24px;
+  padding: 24px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: #ffffff;
@@ -501,7 +506,7 @@
   grid-template-columns: 52px 1fr;
   gap: 18px;
   align-items: start;
-  padding: 24px 26px;
+  padding: 24px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: #ffffff;
@@ -656,7 +661,7 @@
 }
 .prv3-steps li {
   position: relative;
-  padding: 26px 24px;
+  padding: 24px;
   border: 1px solid var(--brand-border);
   border-radius: var(--radius);
   background: #ffffff;
@@ -704,9 +709,9 @@
 
 /* ── 规则表 ───────────────────────────────────────────────────────────────── */
 .prv3-sec--rules {
-  margin-top: 56px;
-  padding: 56px var(--gutter);
-  background: linear-gradient(160deg, #1d4ed8, #2563eb 46%, #4f46e5);
+  margin-top: var(--section-gap);
+  padding: var(--section-gap) var(--gutter);
+  background: linear-gradient(160deg, var(--brand-strong), var(--brand));
   color: #ffffff;
 }
 .prv3-sec--rules .prv3-sec__head h2 { color: #ffffff; }
@@ -798,7 +803,7 @@
  *    82% 白 7.69:1、66% 白 5.55:1、贴片 dt 6.18:1、被划掉的数字 5.35:1，
  *    全部过 AA。 */
 .prv3-end {
-  margin-top: 56px;
+  margin-top: var(--section-gap);
   /* 88px + safe-area 是从 .prv3 接手过来的底部安全区（移动端 fixed 5-tab 栏）。
    * 放在这一屏里，深蓝才能一直铺到页面最底，不留白边。 */
   padding: 72px var(--gutter) calc(76px + 88px + env(safe-area-inset-bottom));
@@ -896,12 +901,12 @@
   background: #eef4ff;
   color: var(--brand-strong);
 }
-.prv3-end .prv3-btn span { background: rgba(29, 78, 216, 0.1); }
+.prv3-end .prv3-btn span { background: color-mix(in oklab, var(--brand-strong) 10%, transparent); }
 /* 白底按钮胶囊里的划线价：0.72 的透明蓝压在 #e8edfb 上只有 3.37:1 ——
  * 「¥999」是个三位数锚点，读不清等于没锚点。提到 0.92 得 4.94:1。 */
 .prv3-end .prv3-btn span s {
-  color: rgba(29, 78, 216, 0.92);
-  text-decoration-color: rgba(29, 78, 216, 0.62);
+  color: color-mix(in oklab, var(--brand-strong) 92%, transparent);
+  text-decoration-color: color-mix(in oklab, var(--brand-strong) 62%, transparent);
 }
 /* 协议说明：深底上必须比正文淡但可读（66% 白 ≈ 6.4:1） */
 .prv3 p.prv3-end__note {
@@ -975,8 +980,6 @@ html[data-site-theme="dark"] .prv3 {
   /* #8fa0b8 在 #0b1220 上 7.03:1、卡片 #0f172a 上 6.71:1 —— 都过 AA */
   --strike: #8fa0b8;
   --line: #1e293b;
-  --brand-soft: #16243f;
-  --brand-border: #1e3a8a;
   background: #0b1220;
 }
 html[data-site-theme="dark"] .prv3-hero {
@@ -1098,7 +1101,7 @@ html[data-site-theme="dark"] .prv3-back__link:hover { color: #60a5fa; }
 }
 
 @media (max-width: 900px) {
-  .prv3 { --gutter: 18px; }
+  .prv3 { --gutter: 20px; --section-gap: 40px; }
   /* 窄屏 hero 之上只剩 ~48px（顶栏 + 返回链接，768 实测 48 / 390 实测 45，
    * 取 48：390 的内容本来就超过一屏，不受 min-height 影响） */
   .prv3-hero { padding: 40px var(--gutter) 0; min-height: calc(100svh - 48px); }
@@ -1114,9 +1117,9 @@ html[data-site-theme="dark"] .prv3-back__link:hover { color: #60a5fa; }
     margin-top: 32px;
   }
   .prv3-points li:last-child { grid-column: span 2; }
-  .prv3-sec { padding: 44px var(--gutter) 0; }
+  .prv3-sec { padding: var(--section-gap) var(--gutter) 0; }
   .prv3-sec--tint,
-  .prv3-sec--rules { padding: 44px var(--gutter); margin-top: 40px; }
+  .prv3-sec--rules { padding: var(--section-gap) var(--gutter); margin-top: var(--section-gap); }
   .prv3-sec__head h2,
   .prv3-end h2 { font-size: 23px; }
   .prv3-pains,
@@ -1138,6 +1141,15 @@ html[data-site-theme="dark"] .prv3-back__link:hover { color: #60a5fa; }
 }
 
 @media (max-width: 560px) {
+  .prv3 { --gutter: 16px; --section-gap: 32px; }
+  .prv3-pains article,
+  .prv3-benefits article,
+  .prv3-steps li,
+  .prv3-people__panel { padding: 16px; }
+  .prv3-pains,
+  .prv3-benefits,
+  .prv3-steps { gap: 12px; }
+  .prv3-sec__head { margin-bottom: 20px; }
   .prv3-hero h1 { font-size: 27px; }
   .prv3-stats { grid-template-columns: 1fr; gap: 12px; max-width: 320px; }
   .prv3-stats li {
@@ -1147,7 +1159,7 @@ html[data-site-theme="dark"] .prv3-back__link:hover { color: #60a5fa; }
     gap: 12px;
     padding: 10px 0;
     border-left: 0;
-    border-top: 1px solid rgba(37, 99, 235, 0.14);
+    border-top: 1px solid color-mix(in oklab, var(--brand) 14%, transparent);
   }
   .prv3-stats li:first-child { border-top: 0; }
   /* 席位格有三行（数字 / 标签 / 进度）：横排会把进度挤到数字右边变成一长条，

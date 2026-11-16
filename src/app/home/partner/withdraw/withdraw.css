@@ -1,0 +1,94 @@
+.withdraw-dashboard {
+  --withdraw-border: color-mix(in srgb, var(--border) 86%, transparent);
+}
+
+.withdraw-dashboard__shell {
+  width: min(100%, 1180px);
+}
+
+.withdraw-dashboard__content {
+  display: grid;
+  gap: 1rem;
+}
+
+.withdraw-dashboard__status,
+.withdraw-dashboard__form,
+.withdraw-dashboard__timeline {
+  min-width: 0;
+}
+
+.withdraw-dashboard__status {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.withdraw-dashboard__balance,
+.withdraw-dashboard__notice,
+.withdraw-dashboard__timeline-item {
+  border-color: var(--withdraw-border);
+}
+
+.withdraw-dashboard button,
+.withdraw-dashboard a,
+.withdraw-dashboard input {
+  touch-action: manipulation;
+}
+
+.withdraw-dashboard button:focus-visible,
+.withdraw-dashboard a:focus-visible,
+.withdraw-dashboard input:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 3px;
+}
+
+.withdraw-dashboard__timeline-item button {
+  min-height: 44px;
+}
+
+@media (min-width: 1024px) {
+  .withdraw-dashboard__content {
+    grid-template-columns: minmax(0, 1fr) minmax(360px, 0.82fr);
+    align-items: start;
+    column-gap: 1.5rem;
+    row-gap: 1.5rem;
+  }
+
+  .withdraw-dashboard__form {
+    grid-column: 2;
+    grid-row: 1;
+    padding: 1.25rem;
+    border: 1px solid var(--withdraw-border);
+    border-radius: 1rem;
+    background: color-mix(in srgb, var(--card) 72%, transparent);
+  }
+
+  .withdraw-dashboard__timeline {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    border-top: 1px solid var(--withdraw-border);
+    padding-top: 1.25rem;
+  }
+}
+
+@media (max-width: 1023px) {
+  .withdraw-dashboard__content {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .withdraw-dashboard__status,
+  .withdraw-dashboard__form,
+  .withdraw-dashboard__timeline {
+    grid-column: 1;
+  }
+}
+
+@media (max-width: 480px) {
+  .withdraw-dashboard__shell {
+    padding-inline: 0.75rem;
+  }
+
+  .withdraw-dashboard__form {
+    padding-top: 0.25rem;
+  }
+}

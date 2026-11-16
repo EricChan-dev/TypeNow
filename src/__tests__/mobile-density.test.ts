@@ -80,13 +80,24 @@ describe("我的课程：统计一行 + 手机字号", () => {
 describe("推广中心：整体缩小而不是硬换行", () => {
   const dash = read("src/app/home/partner/PartnerDashboard.tsx")
 
-  it("标题与容器在手机上收一档（text-xl / px-3 / pt-5 / gap-4）", () => {
-    expect(dash).toContain('text-xl font-bold sm:text-2xl')
-    expect(dash).toContain("px-3 pt-5 flex flex-col gap-4 sm:px-4 sm:pt-8 sm:gap-6")
+  const dashboardCss = read("src/app/home/partner/partner-dashboard.css")
+  const mobile = dashboardCss.split("@media (max-width: 1023px)")[1]
+
+  it("语义标题与容器保留紧凑小屏间距，桌面使用独立断点", () => {
+    expect(dash).toContain('className="partner-dashboard-title"')
+    expect(dash).toContain("partner-dashboard-track partner-dashboard__layout")
+    expect(dashboardCss).toMatch(/\.partner-dashboard-title\s*\{[^}]*font-size: clamp\(24px, 2\.5vw, 32px\)/)
+    expect(mobile).toContain("--partner-gap: 16px")
+    expect(mobile).toMatch(/\.partner-dashboard\.partner-page-shell\s*\{[^}]*padding: 16px 12px/)
+    expect(dashboardCss).toContain("@media (min-width: 1024px)")
   })
 
-  it("统计卡与素材区的内距/字号同步收", () => {
-    expect(dash).toMatch(/rounded-2xl p-3 text-left sm:p-4/)
+  it("次要统计卡在手机压成短行，素材区保留紧凑内距与字号", () => {
+    expect(dash).toContain('"partner-dashboard__stat"')
+    expect(mobile).toContain("--partner-card-padding: 16px")
+    expect(mobile).toMatch(/\.partner-dashboard__summary-grid\s*\{[^}]*gap: 8px/)
+    expect(mobile).toMatch(/\.partner-dashboard__stat:not\(\.partner-dashboard__stat--accent\)\s*\{[^}]*grid-template-columns: minmax\(0, 1fr\) auto;[^}]*padding: 10px 12px/)
+    expect(mobile).toMatch(/:nth-child\(2\)\s*\{[^}]*font-size: 16px/)
     expect(dash).toMatch(/flex-1 py-2\.5 text-\[13px\][^`]*sm:py-3 sm:text-sm/)
   })
 })

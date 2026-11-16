@@ -6,6 +6,7 @@ import { redirect } from "next/navigation"
 import Link from "next/link"
 import { ArrowLeft, CircleHelp } from "lucide-react"
 import WithdrawClient from "./WithdrawClient"
+import "./withdraw.css"
 
 /**
  * 申请提现页（从推广中心 dashboard 拆出来的独立页面）。
@@ -36,8 +37,8 @@ export default async function PartnerWithdrawPage() {
   if (!isPartner) redirect("/home/partner")
 
   return (
-    <div className="min-h-full text-foreground pb-20">
-      <div className="max-w-lg mx-auto px-3 pt-5 flex flex-col gap-4 sm:px-4 sm:pt-8 sm:gap-6">
+    <div className="withdraw-dashboard min-h-full text-foreground pb-20">
+      <div className="withdraw-dashboard__shell mx-auto px-3 pt-5 flex flex-col gap-4 sm:px-4 sm:pt-8 sm:gap-6">
         <div className="flex items-center justify-between">
           {/* 回路：入口在推广中心的可提现余额卡片，这里给一条明确返回路，
               不依赖浏览器后退（用户可能从模板消息/书签直接进来）。 */}

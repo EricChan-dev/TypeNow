@@ -83,17 +83,25 @@ export function AlipayBindForm() {
 
       {status?.bound && (
         <section className="alipay-bind-card">
-          <div className="alipay-bind-line">
-            <CheckCircle2 aria-hidden="true" />
-            <span>已绑定 {status.account}</span>
-          </div>
-          <div className="alipay-bind-line muted">
-            <span>实名：{status.realName}</span>
-            <span>
-              分账关系：
-              {status.relation_bound ? "已建立" : status.alipay_ready ? "待建立（下一笔自动重试）" : "等支付宝商户号开通后自动建立"}
-            </span>
-          </div>
+          <dl className="alipay-bind-status-list">
+            <div className="alipay-bind-status-row">
+              <dt>账号绑定</dt>
+              <dd className="alipay-bind-account-status">
+                <CheckCircle2 aria-hidden="true" />
+                <span>已绑定 {status.account}</span>
+              </dd>
+            </div>
+            <div className="alipay-bind-status-row">
+              <dt>实名信息</dt>
+              <dd>{status.realName}</dd>
+            </div>
+            <div className="alipay-bind-status-row">
+              <dt>分账关系</dt>
+              <dd>
+                {status.relation_bound ? "已建立" : status.alipay_ready ? "待建立（下一笔自动重试）" : "等支付宝商户号开通后自动建立"}
+              </dd>
+            </div>
+          </dl>
           <button
             type="button"
             className="alipay-bind-link"
