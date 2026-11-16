@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
 import { runExpirySweep } from "@/lib/expiry-sweep"
+import { reconcilePendingOrders } from "@/lib/payment-reconcile"
 import { secretMatches } from "@/lib/cron-secret"
 
 /**
@@ -48,5 +49,11 @@ export async function POST(request: Request) {
   }
 
   const result = await runExpirySweep()
-  return NextResponse.json({ ok: true, ...result })
+
+  // 和清理同一趟跑：把「可能已经付过款、但回调没到达」的订单主动向微信查一遍
+  // （lib/payment-reconcile）。清理只把 pending 推成 expired，补偿认 pending/expired
+  // 两种状态且都用条件更新抢单，先跑哪个都不会漏或重复开通。
+  const reconcile = await reconcilePendingOrders()
+
+  return NextResponse.json({ ok: true, ...result, reconcile })
 }
