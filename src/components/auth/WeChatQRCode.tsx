@@ -6,6 +6,8 @@ import { isWechatBrowser, isMobile } from "@/lib/device"
 import { track } from "@/lib/analytics"
 
 interface Props {
+  /** 微信扫码成功后，在真正跳转前完成协议确认。 */
+  onLoginSuccess?: (nextPath: string) => Promise<boolean>
   /**
    * 该二维码面板当前是否可见。
    *
@@ -25,7 +27,7 @@ interface Props {
   active?: boolean
 }
 
-export function WeChatQRCode({ active = true }: Props) {
+export function WeChatQRCode({ active = true, onLoginSuccess }: Props) {
   const [qrImageUrl, setQrImageUrl] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -86,6 +88,13 @@ export function WeChatQRCode({ active = true }: Props) {
 
         if (data.success) {
           stopPolling()
+          const nextPath =
+            "/home?login_success=wechat" + (data.isNewUser ? "&new_user=1" : "")
+          // 微信身份已确认，但协议同意仍须由用户明确确认。
+          const target = data.needsBind
+            ? `/bind-phone?next=${encodeURIComponent(nextPath)}`
+            : nextPath
+          if (onLoginSuccess && !(await onLoginSuccess(target))) return
           setLoggedIn(true)
           // 本来要去的地址。带着它跳：绑完手机号后仍能落到 /home 并看到
           // 「微信登录成功」与新人引导（参数由 oa-check 决定，别在这里重造）。
@@ -124,7 +133,7 @@ export function WeChatQRCode({ active = true }: Props) {
     // startPolling 只依赖 stopPolling（useCallback 稳定引用）：轮询节拍不能被
     // 父组件的重渲染打断。这个 effect 里已经不再引用父组件传来的回调
     // （绑定跳转已改为本组件自己整页跳 /bind-phone），所以依赖是完整的。
-  }, [stopPolling])
+  }, [stopPolling, onLoginSuccess])
 
   const fetchQrCode = useCallback(async () => {
     stopPolling()
