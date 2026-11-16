@@ -371,6 +371,13 @@ export async function createNativeOrder(
   const urlPath = "/v3/pay/transactions/native"
   const expiresAt = new Date(Date.now() + 2 * 60 * 60 * 1000) // 2 hours
 
+  // 把本次下单实际发给微信的回调地址记进日志。微信 v3 的 notify_url 是可选参数，
+  // 传空或传错**都不会报错**，只会「永远不回调」——2026-11-16 那笔真实订单事后
+  // 就查不到当时发的是什么地址（nginx 侧也只有 0 条回调），只能靠这行日志留证。
+  console.log(
+    `[WeChatPay] Native 下单 notify_url=${cfg.notifyUrl || "(空)"} out_trade_no=${params.outTradeNo}`,
+  )
+
   const result = await wechatPayRequest("POST", urlPath, {
     appid: cfg.appId,
     mchid: cfg.mchId,
