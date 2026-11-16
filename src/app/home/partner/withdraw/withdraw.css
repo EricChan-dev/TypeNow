@@ -17,6 +17,12 @@
   min-width: 0;
 }
 
+.withdraw-dashboard__status {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
 .withdraw-dashboard__balance,
 .withdraw-dashboard__notice,
 .withdraw-dashboard__timeline-item {
@@ -46,12 +52,6 @@
     align-items: start;
     column-gap: 1.5rem;
     row-gap: 1.5rem;
-  }
-
-  .withdraw-dashboard__status {
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
   }
 
   .withdraw-dashboard__form {
