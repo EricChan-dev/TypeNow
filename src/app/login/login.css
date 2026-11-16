@@ -1034,7 +1034,7 @@
 }
 .login-ref .login,
 .login-ref .loginMain { display: contents; }
-.login-ref .loginBanner { width: auto; padding: 0; background: transparent; transform: translate3d(var(--login-parallax-x, 0px), var(--login-parallax-y, 0px), 0); transition: transform .25s ease; }
+.login-ref .loginBanner { display: flex; width: auto; padding: 0; background: transparent; transform: translate3d(var(--login-parallax-x, 0px), var(--login-parallax-y, 0px), 0); transition: transform .25s ease; }
 .login-ref__banner { position: relative; }
 .login-ref__brand { display: block; }
 .login-ref__form-card,
