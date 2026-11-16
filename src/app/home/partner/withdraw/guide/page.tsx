@@ -29,6 +29,7 @@ import {
   type PartnerTier,
 } from "@/lib/partner-rules"
 import { withdrawLimits } from "@/lib/payout/config"
+import { loadChannelConfig } from "@/lib/channel-config"
 import { WITHDRAW_CONFIRM_NOTE, WITHDRAW_CUTOFF_LABEL } from "@/lib/withdraw-settlement"
 
 export const metadata: Metadata = {
@@ -78,7 +79,10 @@ export default async function WithdrawGuidePage() {
   }
   if (!isPartner) redirect("/home/partner")
 
-  const limits = withdrawLimits()
+  const limits = withdrawLimits("wechat")
+  const alipayLimits = withdrawLimits("alipay")
+  // 两个通道的文案都要能对上真实数字：微信 ¥200/¥2,000，支付宝 ¥2,000/¥20,000
+  const hasAlipay = loadChannelConfig().payoutAlipayEnabled
   // 合伙人版这一档的佣金：普通 50%、高级 60%。这里只显示数字，
   // 不出现「高级合伙人」字样 —— 等级对用户不可见。
   const partnerPct = partnerPlanPercent(partnerTier)
@@ -126,14 +130,15 @@ export default async function WithdrawGuidePage() {
     },
     {
       icon: Smartphone,
-      title: "先绑定微信，再提现",
+      title: "先绑定收款账号，再提现",
       body: (
         <>
-          提现只能转到<strong>微信零钱</strong>，所以必须先绑定微信账号。
-          未绑定时「提现」按钮不可用，提现页顶部会给出绑定入口。
+          提现可转入<strong>微信零钱</strong>或<strong>支付宝账户</strong>，
+          绑定哪个通道就只能提到哪个。未绑定的通道在提现页不可选，
+          页面顶部会给出绑定入口。
         </>
       ),
-      note: <>绑定的是收款账号，务必是本人的微信 —— 转账到别人零钱无法撤回。</>,
+      note: <>绑定的是收款账号，务必是本人的账号 —— 转账到别人账户无法撤回。支付宝还需要填与实名一致的姓名。</>,
     },
     {
       icon: Wallet,
@@ -147,10 +152,14 @@ export default async function WithdrawGuidePage() {
       ),
       note: (
         <>
-          当前额度：单日上限 <b>{fmtFen(limits.dailyMaxFen)}</b>，每笔到账上限{" "}
-          <b>{fmtFen(limits.maxFen)}</b>。每笔上限是微信「商家转账」对所有商户统一固定的
-          值、<strong>无法提额</strong>，所以超过它的提现会由平台<strong>自动拆成多笔</strong>
-          发放 —— 你仍然只需要申请一次。开通「自动到账」后这些笔数都是静默到账，不用逐笔确认收款。
+          当前额度：微信通道单日上限 <b>{fmtFen(limits.dailyMaxFen)}</b>、每笔到账上限{" "}
+          <b>{fmtFen(limits.maxFen)}</b>；支付宝通道单日上限{" "}
+          <b>{fmtFen(alipayLimits.dailyMaxFen)}</b>、每笔到账上限{" "}
+          <b>{fmtFen(alipayLimits.maxFen)}</b>。微信的每笔上限是「商家转账」对所有商户
+          统一固定的值、<strong>无法提额</strong>，所以超过它的提现会由平台
+          <strong>自动拆成多笔</strong>发放 —— 你仍然只需要申请一次。
+          微信通道开通「自动到账」后笔数静默到账、不用逐笔确认；支付宝没有确认环节。
+          {hasAlipay ? "两个通道的额度各自独立，互不占用。" : ""}
         </>
       ),
     },
@@ -178,7 +187,8 @@ export default async function WithdrawGuidePage() {
       title: `${WITHDRAW_CUTOFF_LABEL} 前提交，当日发起转账`,
       body: (
         <>
-          审核通过后<strong>当场发起</strong>微信「商家转账到零钱」。
+          审核通过后<strong>当场发起</strong>转账：微信走「商家转账到零钱」，
+          支付宝走单笔转账到你的支付宝账户。
           平台侧发起时间：{WITHDRAW_CUTOFF_LABEL} 前提交的就是当天，
           {WITHDRAW_CUTOFF_LABEL} 之后提交的排到次日 —— 提现页顶部会按当前时间
           直接告诉你这笔是「今日到账」还是「明日到账」。
@@ -197,12 +207,12 @@ export default async function WithdrawGuidePage() {
       title: "确认收款，到账",
       body: (
         <>
-          如果微信要求收款确认，提现页顶部会出现「待确认收款」，
+          微信通道如果要求收款确认，提现页顶部会出现「待确认收款」，
           <strong>需要在微信内打开本页点一次确认</strong>，不确认钱不会到账 ——
-          这是微信的规则，不是平台卡款。
+          这是微信的规则，不是平台卡款。支付宝通道发起即入账，没有这一步。
         </>
       ),
-      note: <>到账后提现记录里的状态变成「已到账」，可展开查看商户单号与微信转账单号。</>,
+      note: <>到账后提现记录里的状态变成「已到账」，可展开查看商户单号与通道流水号。</>,
     },
   ]
 
@@ -221,7 +231,7 @@ export default async function WithdrawGuidePage() {
     {
       label: "已到账",
       className: "bg-emerald-500/10 text-emerald-400",
-      hint: "款项已转入微信零钱，记录里可查看微信转账单号。",
+      hint: "款项已转入你绑定的收款账号（微信零钱或支付宝），记录里可查看通道流水号。",
     },
     {
       label: "已退回",

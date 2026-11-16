@@ -33,6 +33,7 @@
  */
 
 import { WechatPayError } from "@/lib/wechat-pay"
+import { AlipayPayoutError } from "@/lib/alipay"
 
 export type TransferFailureVerdict = "safe_to_rollback" | "uncertain"
 
@@ -45,6 +46,10 @@ export type TransferFailureVerdict = "safe_to_rollback" | "uncertain"
  */
 export function classifyTransferFailure(err: unknown): TransferFailureVerdict {
   if (err instanceof WechatPayError) {
+    return err.kind === "not_sent" || err.kind === "rejected" ? "safe_to_rollback" : "uncertain"
+  }
+  // 支付宝同一套语义：duplicate 说明上一笔已被受理，只能查单；uncertain 保持待核对
+  if (err instanceof AlipayPayoutError) {
     return err.kind === "not_sent" || err.kind === "rejected" ? "safe_to_rollback" : "uncertain"
   }
   return "uncertain"
@@ -208,6 +213,7 @@ export function billAwaitingUserConfirm(state: string | null | undefined): boole
  * 受理。此时必须查单取权威结果，绝不能按 rejected 回滚本地资金状态。
  */
 export function isTransferBillAlreadyExists(err: unknown): boolean {
+  if (err instanceof AlipayPayoutError) return err.kind === "duplicate"
   return (
     err instanceof WechatPayError &&
     err.status === 400 &&

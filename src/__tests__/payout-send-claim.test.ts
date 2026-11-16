@@ -8,8 +8,9 @@ describe("发送前持久化占用", () => {
     const gate = fn.indexOf("if (affectedRows(claimed) === 0) return {}")
     expect(claim).toBeGreaterThan(-1)
     expect(gate).toBeGreaterThan(claim)
-    expect(fn.indexOf("await createAuthorizedTransfer")).toBeGreaterThan(gate)
-    expect(fn.indexOf("await createTransferBill")).toBeGreaterThan(gate)
+    // 双通道后统一走 adapter.create()；授权参数只在微信分支里传
+    expect(fn.indexOf("await adapter.create(")).toBeGreaterThan(gate)
+    expect(fn).toContain('authorization: provider === "wechat" ? auth : null')
     expect(fn.slice(claim, gate)).toContain('or(isNull(withdrawalTransfers.state), eq(withdrawalTransfers.state, ""))')
   })
 })

@@ -121,7 +121,10 @@ export async function refreshPayoutBatch(batchId: string, now: Date = new Date()
 }
 
 /** Resume only members with no persisted child bills; existing bills are query-only. */
-export async function resumeUnstartedBatchMembers(now: Date = new Date()): Promise<PayoutOutcome[]> {
+export async function resumeUnstartedBatchMembers(
+  now: Date = new Date(),
+  provider: PayoutProvider = "wechat",
+): Promise<PayoutOutcome[]> {
   if (!db) return []
   const rows = await db.select({
     id: withdrawalRequests.id, partnerId: withdrawalRequests.partnerId,
@@ -132,8 +135,8 @@ export async function resumeUnstartedBatchMembers(now: Date = new Date()): Promi
   }).from(withdrawalRequests)
     .innerJoin(payoutBatches, eq(payoutBatches.id, withdrawalRequests.payoutBatchId))
     .where(and(
-      eq(payoutBatches.status, "processing"), eq(payoutBatches.provider, "wechat"),
-      eq(withdrawalRequests.payoutProvider, "wechat"), eq(withdrawalRequests.status, "pending"),
+      eq(payoutBatches.status, "processing"), eq(payoutBatches.provider, provider),
+      eq(withdrawalRequests.payoutProvider, provider), eq(withdrawalRequests.status, "pending"),
       isNotNull(withdrawalRequests.handledBy), isNotNull(withdrawalRequests.payoutAccountSnapshot),
       lte(payoutBatches.lockedAt, new Date(now.getTime() - 15 * 60_000)),
       sql`NOT EXISTS (SELECT 1 FROM ${withdrawalTransfers} WHERE ${withdrawalTransfers.withdrawalId} = ${withdrawalRequests.id})`,

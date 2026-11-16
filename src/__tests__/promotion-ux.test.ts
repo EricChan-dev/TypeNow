@@ -163,7 +163,7 @@ describe("提现金额可输入且由服务端按整行选择", () => {
 
   it("提交用户输入金额，服务端返回实际金额", () => {
     const route = stripComments(read("src/app/api/partner/withdraw/route.ts"))
-    expect(client).toContain("JSON.stringify({ amount: withdrawAmount })")
+    expect(client).toContain("JSON.stringify({ amount: withdrawAmount, payoutProvider: provider })")
     expect(route).toContain("requestedAmount: requestedFen")
     expect(route).toContain("selectCommissionRows")
   })
@@ -379,7 +379,9 @@ describe("提现步骤引导（静态页）", () => {
     ]) {
       expect(guide).toContain(sym)
     }
-    expect(guide).toContain("withdrawLimits()")
+    // 双通道后按通道各取一次额度，数字仍不手写
+    expect(guide).toContain('withdrawLimits("wechat")')
+    expect(guide).toContain('withdrawLimits("alipay")')
     // 佣金比例经 commissionPercent 渲染，正文里不许出现硬编码百分比
     expect(guide).not.toMatch(/\d+%/)
     // 2026-11 取消归因窗口：不许再出现「N 天」的窗口口径，也不许再出现「冷静期 N 天」

@@ -1027,6 +1027,7 @@ DROP TABLE IF EXISTS `withdrawal_transfers`;
 CREATE TABLE `withdrawal_transfers` (
   `id` varchar(36) COLLATE utf8mb4_unicode_ci NOT NULL,
   `withdrawal_id` varchar(36) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `provider` enum('wechat','alipay') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'wechat',
   `seq` int NOT NULL,
   `out_bill_no` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL,
   `amount` int NOT NULL,
@@ -1038,7 +1039,8 @@ CREATE TABLE `withdrawal_transfers` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_wt_out_bill_no` (`out_bill_no`),
   UNIQUE KEY `uk_wt_withdrawal_seq` (`withdrawal_id`,`seq`),
-  KEY `idx_wt_withdrawal` (`withdrawal_id`)
+  KEY `idx_wt_withdrawal` (`withdrawal_id`),
+  KEY `idx_wt_provider_state` (`provider`,`state`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `word_dictionary_cache`;

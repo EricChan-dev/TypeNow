@@ -7,8 +7,14 @@ describe("人工审核与批次领取的竞态保护", () => {
     for (const field of ["payoutProvider", "payoutAccountSnapshot", "payoutRealNameSnapshot"]) {
       expect(source).toContain(`${field}: withdrawalRequests.${field}`)
     }
-    const send = source.indexOf("executePendingWithdrawal(full)")
-    for (const guard of ['if (!channelConfig.payoutWechatEnabled)', 'if (full.payoutProvider !== "wechat")', 'if (full.payoutBatchId)']) {
+    const send = source.indexOf("executePendingWithdrawal({ ...full, payoutProvider: provider })")
+    // 双通道后：按单子自己的 provider 判断渠道开关与配置，绝不静默降级到另一通道
+    for (const guard of [
+      "const channelEnabled =",
+      "provider === \"wechat\" ? channelConfig.payoutWechatEnabled : channelConfig.payoutAlipayEnabled",
+      "if (!payoutChannelReady(provider))",
+      "if (full.payoutBatchId)",
+    ]) {
       expect(source.indexOf(guard)).toBeGreaterThan(-1)
       expect(source.indexOf(guard)).toBeLessThan(send)
     }

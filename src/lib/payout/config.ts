@@ -7,7 +7,7 @@
  *   · `api/internal/payout-batch`（批量出款时的兜底校验）
  * 如果每处各读一次 env，迟早出现"界面说能提、接口说不能提"的漂移。
  *
- * ── 三道额度闸口（微信「商家转账」通道规则，**与转账场景无关**）────────────
+ * ── 微信「商家转账」的三道额度闸口（**与转账场景无关**）────────────────────
  *
  *   ① 单笔限额      ¥200    —— 可调范围 0.1–200，**没有提额途径**。
  *                               单笔超过 ¥200 只能拆成多笔转账单，这是产品上限。
@@ -23,14 +23,30 @@
  *   · 单日 5 万如需更高，走「产品中心 > 运营工具 > 商家转账 > 前往功能」的提额申请，
  *     而官方注明提额前置条件是完成**场景审核**（见 docs/partner-payout-2026-10.md）。
  *
- * `PAYOUT_MODE` 决定钱怎么出去：
- *   · `review`（默认）—— 只落单、只保留审核记录，不调微信；由管理员线下打款后
- *     再标记完成。商家转账权限还没开通时，应使用这个模式。
+ * ── 支付宝「单笔转账」的额度 ────────────────────────────────────────────────
+ *
+ * 支付宝没有微信那种 ¥200/笔 的硬上限（额度取决于签约产品与账户风控），但为了
+ * 不把「一次提多少」的决策权交给通道，这里仍给一组保守默认值，全部可用 env 调：
+ * 单笔 ¥2,000 / 单人单日 ¥20,000 / 商户单日 ¥200,000。大额提现由 split 拆单。
+ *
+ * `PAYOUT_MODE` 决定钱怎么出去（通道维度，不是开关）：
+ *   · `review`（默认）—— 只落单、只保留审核记录，不调任何通道；由管理员线下打款后
+ *     再标记完成。通道权限还没开通时，应使用这个模式。
  *   · `wechat` —— 审核通过时立即调用微信商家转账（2026-11 起额度内自动审核，
  *     即「申请即发起」）；`/api/internal/payout-batch` 仅为当时未能发起的单子
  *     提供每小时的兜底重试与查单收口。
+ *   · `alipay` —— 同上，走支付宝单笔转账（无用户确认环节，发起即入账）。
+ *   · `both`   —— 两个通道都允许，按提现单上的 `payout_provider` 分流。
+ *
+ * 通道本身还各有一道运营开关（`PAYOUT_WECHAT_ENABLED` / `PAYOUT_ALIPAY_ENABLED`，
+ * 见 lib/channel-config）—— 模式是"代码走哪条路"，开关是"业务开不开放"。
  */
-export type PayoutMode = "review" | "wechat"
+export type PayoutMode = "review" | "wechat" | "alipay" | "both"
+
+/** 与 payout/provider-adapter 的 PayoutProvider 同形；放这里避免循环依赖。 */
+export type PayoutProviderName = "wechat" | "alipay"
+
+const PAYOUT_MODES: readonly PayoutMode[] = ["review", "wechat", "alipay", "both"]
 
 function intEnv(name: string, fallback: number): number {
   const raw = process.env[name]
@@ -40,7 +56,19 @@ function intEnv(name: string, fallback: number): number {
 }
 
 export function payoutMode(): PayoutMode {
-  return process.env.PAYOUT_MODE === "wechat" ? "wechat" : "review"
+  const raw = (process.env.PAYOUT_MODE ?? "").trim()
+  return (PAYOUT_MODES as readonly string[]).includes(raw) ? (raw as PayoutMode) : "review"
+}
+
+/**
+ * 该通道现在是否允许发起转账。
+ *
+ * `review` 一律不允许；`both` 允许任一通道；否则只允许与模式同名的通道。
+ * 调用方还必须再叠加渠道开关与通道配置（见各 route）。
+ */
+export function payoutModeAllows(provider: PayoutProviderName): boolean {
+  const mode = payoutMode()
+  return mode !== "review" && (mode === "both" || mode === provider)
 }
 
 export interface WithdrawLimits {
@@ -52,13 +80,29 @@ export interface WithdrawLimits {
   merchantDailyMaxFen: number
   /**
    * 自动审核阈值（分）：不超过该金额的提现创建时直接标记为「已审核」。
-   * 2026-11 起默认 = 单笔上限，即**额度内全部自动审核**，配合「即日结」；
+   * 2026-11 起默认 = 单用户单日上限，即**额度内全部自动审核**，配合「即日结」；
    * 设 `WITHDRAW_AUTO_APPROVE_FEN=0` 可恢复逐笔人工审核（风控或对账需要时）。
    */
   autoApproveFen: number
 }
 
-export function withdrawLimits(): WithdrawLimits {
+/**
+ * 按通道读取额度。
+ *
+ * 微信沿用全局 `WITHDRAW_*`（历史口径，线上已按这组值跑了一个月，不要改名）；
+ * 支付宝用 `WITHDRAW_ALIPAY_*` 覆盖，未配置时落回保守默认值。
+ */
+export function withdrawLimits(provider: PayoutProviderName = "wechat"): WithdrawLimits {
+  if (provider === "alipay") {
+    const dailyMaxFen = intEnv("WITHDRAW_ALIPAY_DAILY_MAX_FEN", 2000000)
+    return {
+      maxFen: intEnv("WITHDRAW_ALIPAY_MAX_FEN", 200000),
+      dailyMaxFen,
+      merchantDailyMaxFen: intEnv("WITHDRAW_ALIPAY_MERCHANT_DAILY_MAX_FEN", 20000000),
+      autoApproveFen: intEnv("WITHDRAW_ALIPAY_AUTO_APPROVE_FEN", dailyMaxFen),
+    }
+  }
+
   const maxFen = intEnv("WITHDRAW_MAX_FEN", 20000)
   return {
     maxFen,
@@ -91,7 +135,7 @@ export interface WithdrawHeadroom {
   /**
    * 谁在收窄额度。
    *
-   * `single` 已经不参与提现总额的计算 —— 单笔 ¥200 是**每张转账单**的上限，
+   * `single` 已经不参与提现总额的计算 —— 单笔上限是**每张转账单**的上限，
    * 提现单可以超过它，超过的部分在发起时拆成多笔（见 lib/payout/split）。
    * 保留这个取值是为了兼容老调用方的类型，实际不会再从这里返回。
    */
@@ -101,9 +145,9 @@ export interface WithdrawHeadroom {
 /**
  * 计算**一笔提现单**的可提额度。纯函数，便于单测（这里错一位就是资金事故）。
  *
- * ⚠️ 单笔 ¥200 的通道上限不在这里生效：它约束的是"每张转账单"，而不是"一次提现"。
+ * ⚠️ 单笔上限不在这里生效：它约束的是"每张转账单"，而不是"一次提现"。
  * 一笔 ¥344.5 的提现是合法的 —— 发起时拆成 200 + 144.5 两笔。真正卡住提现总额的
- * 只有两个日额度：用户自己的 ¥2,000 和商户共享的 ¥50,000。
+ * 只有两个日额度：用户自己的日上限和商户共享的日上限。
  */
 export function withdrawHeadroom(input: {
   limits: WithdrawLimits
@@ -125,7 +169,8 @@ export function withdrawHeadroom(input: {
 /** 给前端展示的额度快照（不含任何内部阈值语义）。 */
 export interface WithdrawLimitsView {
   mode: PayoutMode
-  /** 每张转账单的上限（¥200），只用于向用户解释"会分几笔到账" */
+  provider: PayoutProviderName
+  /** 每张转账单的上限，只用于向用户解释"会分几笔到账" */
   maxFen: number
   dailyMaxFen: number
   /** 本次可提额度（分），已扣掉用户今日已提与商户今日已出款 */
@@ -134,14 +179,15 @@ export interface WithdrawLimitsView {
   limitedBy: WithdrawLimitGate
 }
 
-export function limitsView(input: {
-  userUsedFen: number
-  merchantUsedFen: number
-}): WithdrawLimitsView {
-  const limits = withdrawLimits()
+export function limitsView(
+  input: { userUsedFen: number; merchantUsedFen: number },
+  provider: PayoutProviderName = "wechat",
+): WithdrawLimitsView {
+  const limits = withdrawLimits(provider)
   const headroom = withdrawHeadroom({ limits, ...input })
   return {
     mode: payoutMode(),
+    provider,
     maxFen: limits.maxFen,
     dailyMaxFen: limits.dailyMaxFen,
     remainingTodayFen: headroom.capFen,

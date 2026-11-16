@@ -15,12 +15,18 @@
 | 公网 IP | 121.41.207.136 |
 | 系统 | Alibaba Cloud Linux 3.2104 LTS（Anolis，glibc 2.32） |
 | 到期 | 2027-11-06 |
-| 账号 | 阿里云 1338393862757328 / RAM 用户 power-application-user（AK 在仓库 `.env.local` 的 `*_ID2`/`*_SECRET2`） |
+| 账号 | 阿里云 1338393862757328 / RAM 用户 power-application-user（`acs:ram::1338393862757328:user/power-application-user`，对 ECS 有 `RunCommand` 权限） |
+| AK 位置 | 活动 `.env.local` 里**没有**这把 key（2026-11-08 短信回滚旧主体时被删）。现存副本在本地备份：`.env.local.bak-before-sms-revert:12-13`（`ALIYUN_SMS_ACCESS_KEY_ID/SECRET`）、`.env.local.bak-before-sms-migration:38-39`（小写 `accessKeyId/accessKeySecret`）。旧文档里的 `*_ID2/*_SECRET2` 后缀是错的，代码和脚本都不读它 |
 | 安全组 | `sg-bp12827z7ikg1kez8uje`：入方向仅 22、80、443（+ICMP），已删除未使用的 3389 |
 | DNS | `miaoxueshe.cn` 与本机同账号，NS `dns21/dns22.hichina.com`；`@`、`www` A → 121.41.207.136（TTL 600） |
 
-SSH 登录：实例创建时没有密码，公钥是通过**云助手 RunCommand** 注入 `/root/.ssh/authorized_keys` 的
-（本机 `~/.ssh/id_ed25519` 对应公钥同时写入了 `admin` 用户）。
+SSH 登录：实例创建时没有密码，公钥是通过**云助手 RunCommand** 注入 `/root/.ssh/authorized_keys` 的。
+2026-11-15 补注：本机 `~/.ssh/miaoxueshe`（`dsh-deploy@typenow`）已用云助手重新写入 **root** 的
+`authorized_keys`；`admin` 用户仍未注入，需要时把同一把公钥追加到 `/home/admin/.ssh/authorized_keys`。
+
+> 云助手调用要点（踩过）：`CommandContent` 传**明文**（不是 base64），`Type` 必须是
+> `RunShellScript`（写 `RunShell` 会报 `InvalidCmdType.NotFound`）；输出在
+> `DescribeInvocationResults` 的 `Output` 字段里，且本身是 base64。
 
 ## 2. 栈与进程
 
@@ -455,3 +461,43 @@ curl -s -o /dev/null -w "%{http_code}\n" \
 ```
 
 后台验证：用管理员账号打开 `/admin/support`，列表为空时页面会直接显示回调地址与缺失的 env 名字。
+
+## 14. 2026-11-15：首次产物部署 + 出款双通道 + 00077 迁移
+
+**部署**：`SKIP_BUILD=1 DEPLOY_SSH_OPTS="-i ~/.ssh/miaoxueshe" scripts/deploy-artifacts.sh`
+从 `c1ac7e2d` 换到 `49dbdf7`（`.deploy-rev` 已更新）。本机构建 `BUILD_ID=c9Hfvfk1S2gSc_6s9MZ--`，
+服务器 `.next` 2.0G→解包 32MB 包体，健康检查 `/login` 200，pm2 `typenow` 重启一次即起。
+上一版留在 `.next-prev-rollback-20261115-*`。
+
+**数据库**：执行 `db/migrations/00077_transfer_bill_provider.sql`——
+`withdrawal_transfers` 加 `provider ENUM('wechat','alipay') NOT NULL DEFAULT 'wechat'` 与
+`idx_wt_provider_state(provider,state)`（执行前该表 0 行，无回填风险）。
+
+**实测数据量**（纠正 §5「空库」的说法，内容其实已经在了）：
+`users=1`、`payment_orders=1`（2026-11-12 微信 native ¥29 已 paid）、`courses=1181`、
+`sentences=754,391`、`withdrawal_requests=0`、`partner_commissions=0`。
+
+**开关保持不动**：`PAYOUT_MODE=wechat`、`PAYMENT_ALIPAY_DISABLED=true`、
+`channel-config` 的 `payoutAlipayEnabled` 默认 false。所以本次上线**只是把双通道代码装上了**，
+线上收付款行为与之前一致。支付宝商户号没办之前不要打开，否则 `/api/payment/channels`
+会把支付宝暴露给用户，预下单必然失败。
+
+开通后按顺序改 `/home/admin/typenow.env` 三处（`pm2 restart typenow --update-env` 生效）：
+
+```bash
+PAYMENT_ALIPAY_DISABLED=false      # 收款：微信/支付宝切换
+PAYOUT_MODE=both                   # 提现：微信 + 支付宝都放行（只要支付宝就写 alipay）
+PAYOUT_ALIPAY_ENABLED=true         # 提现页展示并允许选支付宝
+ALIPAY_TRANSFER_SCENE_ID=...       # 单笔转账场景报备号，申请下来后填
+```
+
+**已验证**：`/api/payment/channels` 仍只返回微信通道（符合预期）；`/api/partner/dashboard`
+未登录 401；构建产物里能搜到 `alipay.fund.trans.uni.transfer`（新代码确实在包里）。
+
+**遗留问题**：
+- 公众号 `access_token` 报 `invalid ip 121.41.207.136 not in whitelist`（errcode 40164）——
+  微信后台 IP 白名单里没这台机器，与本改造无关，但会影响公众号二维码登录。
+- 外部网络访问 `http://miaoxueshe.cn/` 仍被阿里云备案拦截（403 `Non-compliance ICP Filing`），
+  服务器本机 curl 正常；备案迁到新主体之前，用户侧访问会断。
+- 老站 typenow.cn 那笔 ¥11.60 卡单（`3f5b5fd9-…`）不在本机库（本机 `withdrawal_requests=0`），
+  仍需在老站处理。

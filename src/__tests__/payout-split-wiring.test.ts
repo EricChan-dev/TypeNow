@@ -58,7 +58,8 @@ describe("出款执行：先落子单再发请求", () => {
 
   it("ALREADY_EXISTS 只查单、绝不换号重发", () => {
     const block = src.slice(src.indexOf("isTransferBillAlreadyExists(e)"))
-    expect(block.slice(0, 400)).toContain("queryTransferBill(bill.outBillNo)")
+    // 双通道后按子单自己的通道查单；换号重发依然是灾难
+    expect(block.slice(0, 500)).toContain("adapter.query(bill.outBillNo)")
     // 换号重发的写法：newTransferOutBillNo() 出现在 catch 里就是灾难
     const catchBlock = src.slice(
       src.indexOf("isTransferBillAlreadyExists(e)"),
@@ -184,7 +185,7 @@ describe("两次点击变一次：提现时顺带授权", () => {
   })
 
   it("只在「要拆多笔且未授权」时触发，别的场景不打扰", () => {
-    expect(src).toContain("if (billCount > 1 && !data?.autoReceive)")
+    expect(src).toContain('if (provider === "wechat" && billCount > 1 && !data?.autoReceive)')
   })
 
   it("非微信环境直接放弃，避免留下永远等不到确认的授权单", () => {
