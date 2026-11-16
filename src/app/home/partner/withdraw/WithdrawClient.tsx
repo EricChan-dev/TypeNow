@@ -442,9 +442,10 @@ export default function WithdrawClient() {
   const allAmountText = maxThisTime >= WITHDRAW_MIN_FEN ? (maxThisTime / 100).toFixed(2) : ""
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="withdraw-dashboard__content">
+      <div className="withdraw-dashboard__status">
       {/* 可提现余额（有退款回扣时给真正能拿到手的数，否则用户按毛利去提会被扣） */}
-      <div className="bg-muted/40 border border-border rounded-2xl p-4">
+      <div className="withdraw-dashboard__balance bg-muted/40 border border-border rounded-2xl p-4">
         <div className="text-xs text-muted-foreground">可提现余额</div>
         <div className="text-2xl font-bold mt-1">
           {fmt(data.debt > 0 ? Math.max(0, data.available - progress.offsetFen) : data.available)}
@@ -480,7 +481,7 @@ export default function WithdrawClient() {
       {/* 有一笔转账已在微信侧发起、等用户点「确认收款」（WAIT_USER_CONFIRM）。
           不确认钱不会到账，所以放在最顶上。 */}
       {data.pendingConfirm && (
-        <div className="bg-amber-500/10 border border-amber-500/20 rounded-xl p-3 text-xs text-amber-300 leading-relaxed">
+        <div className="withdraw-dashboard__notice bg-amber-500/10 border border-amber-500/20 rounded-xl p-3 text-xs text-amber-300 leading-relaxed">
           <div className="flex items-center justify-between gap-3">
             <span>有一笔 {fmt(data.pendingConfirm.amount)} 提现待确认收款。</span>
             <button
@@ -501,7 +502,7 @@ export default function WithdrawClient() {
         放在这里而不是藏进提现按钮里 —— 它是长期授权，用户得知道自己在授权什么。
       */}
       {!data.autoReceive && (
-        <div className="bg-muted/40 border border-border rounded-xl p-3 text-xs leading-relaxed">
+        <div className="withdraw-dashboard__notice bg-muted/40 border border-border rounded-xl p-3 text-xs leading-relaxed">
           <div className="flex items-center justify-between gap-3">
             <span>
               <b className="text-foreground">开通自动到账</b>
@@ -524,7 +525,7 @@ export default function WithdrawClient() {
       )}
 
       {data.debt > 0 && (
-        <div className="bg-rose-500/10 border border-rose-500/20 rounded-xl p-3 text-xs text-rose-300 leading-relaxed">
+        <div className="withdraw-dashboard__notice bg-rose-500/10 border border-rose-500/20 rounded-xl p-3 text-xs text-rose-300 leading-relaxed">
           {progress.debtRemainingFen > 0 ? (
             <>
               有 <b>{fmt(data.debt)}</b> 退款回扣待抵扣：可提现 {fmt(data.available)} 还不够抵，
@@ -546,7 +547,7 @@ export default function WithdrawClient() {
           · 有余额但低于平台最低提现金额 → 说明还需继续累计佣金
       */}
       {!progress.canWithdraw && progress.debtRemainingFen === 0 && (
-        <div className="bg-sky-500/10 border border-sky-500/20 rounded-xl p-3 text-xs text-sky-400 leading-relaxed">
+        <div className="withdraw-dashboard__notice bg-sky-500/10 border border-sky-500/20 rounded-xl p-3 text-xs text-sky-400 leading-relaxed">
           {progress.hasBalance ? (
             <>
               可提现 <b>{fmt(data.available)}</b>，再累计 <b>{fmt(progress.shortfallFen)}</b> 就能提
@@ -570,8 +571,10 @@ export default function WithdrawClient() {
         </div>
       )}
 
+      </div>
+
       {/* 表单：金额 + 全部 + 提交 */}
-      <div className="flex flex-col gap-3">
+      <div className="withdraw-dashboard__form flex flex-col gap-3">
         <div className="flex gap-2">
           <div className="flex-1 flex items-center gap-2 bg-muted/60 border border-border rounded-xl py-2.5 px-3">
             <span className="text-muted-foreground text-sm">¥</span>
@@ -638,7 +641,7 @@ export default function WithdrawClient() {
       </div>
 
       {/* 提现记录 */}
-      <div className="flex flex-col gap-2 pt-2">
+      <div className="withdraw-dashboard__timeline flex flex-col gap-2 pt-2">
         <div className="text-sm font-semibold">提现记录</div>
         {withdrawals.length === 0 ? (
           <p className="text-sm text-muted-foreground/70 text-center py-8">暂无提现记录</p>
@@ -647,7 +650,7 @@ export default function WithdrawClient() {
             const view = withdrawStatusView(w.status)
             const open = openWithdrawal === w.id
             return (
-              <div key={w.id} className="bg-muted/40 border border-border rounded-xl p-3">
+              <div key={w.id} className="withdraw-dashboard__timeline-item bg-muted/40 border border-border rounded-xl p-3">
                 <button
                   type="button"
                   onClick={() => setOpenWithdrawal(open ? null : w.id)}
