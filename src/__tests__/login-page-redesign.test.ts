@@ -111,12 +111,24 @@ describe("登录页紫舞台视觉系统契约（用户 m01333 三条）", () =>
   })
 
   it("表单列的关键尺寸跟参考站实测一致（隐藏的回归点）", () => {
-    // Tab 胶囊 44 高 / 圆角 10-12；输入 48 高 / 边框 #e5e7eb；主按钮 50 高
-    expect(css).toContain("height: 44px")
-    expect(css).toContain("height: 48px")
-    expect(css).toContain("height: 50px")
+    // Tab 胶囊 44 高 / 圆角 10-12；输入 48 高 / 边框 #e5e7eb；主按钮 50 高。
+    // 用户 m01622 之后这些高度是 vh clamp：满高时仍然是参考站实测的 44/48/50，
+    // 矮屏时按高度连续压缩，保证一屏装下、不出现滚动条。
+    expect(css).toContain("clamp(38px, 4.6vh, 44px)")
+    expect(css).toContain("clamp(42px, 5vh, 48px)")
+    expect(css).toContain("clamp(44px, 5.2vh, 50px)")
     expect(css).toContain("--ref-line: #e5e7eb")
     expect(css).toContain("linear-gradient(90deg, #111827 0%, #374151 100%)")
+  })
+
+  it("整页固定一屏、不出现滚动条（用户 m01622）", () => {
+    // 外壳锁死 100dvh 并裁切，右列自己消化溢出，文档本身永远不动
+    expect(css).toMatch(/\.login-motion-shell \{[\s\S]{0,400}height: 100dvh/)
+    expect(css).toMatch(/\.login-motion-shell \{[\s\S]{0,400}overflow: hidden/)
+    expect(css).toMatch(/\.login-ref__panel \{[\s\S]{0,600}overflow-y: auto/)
+    expect(css).toMatch(/\.login-ref__panel \{[\s\S]{0,600}overscroll-behavior: contain/)
+    // 舞台与栅格都不再撑出 100dvh
+    expect(css).not.toMatch(/\.login-ref__stage \{[\s\S]{0,200}min-height: 100dvh/)
   })
 
   it("左侧小人是自绘 SVG，不是参考站位图资源", () => {
