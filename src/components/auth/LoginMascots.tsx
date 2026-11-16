@@ -15,7 +15,8 @@ import { useEffect, useRef } from "react"
  * 明黄 194×294，四者底边对齐在同一条地线上，横向互相搭接遮挡。
  *
  * 视线与身体（用户 m01499 第 2、3 条）：每帧按「这个小人的眼珠中点 → 鼠标」
- * 的真实向量算朝向，同一向量再驱动身体的倾斜与拉伸；位移直接写 DOM 的
+ * 的真实向量算朝向，同一向量再驱动身体的拉扯（skew，底边不动）与纵向拉伸；
+ * 位移直接写 DOM 的
  * transform，没有 React state、不触发重渲染；触摸设备、prefers-reduced-motion、
  * 指针离开窗口时全部复位。
  */
@@ -39,8 +40,8 @@ const VIEW_HEIGHT = 512
 
 /** 眼珠最大位移（viewBox 用户坐标，渲染时跟着缩放） */
 const MAX_PUPIL = 8
-/** 身体最大倾斜角 */
-const MAX_LEAN = 4
+/** 身体最大拉扯角（skew：底边不动，上端被拽向鼠标） */
+const MAX_PULL = 11
 /** 身体最大纵向拉伸比例 */
 const MAX_STRETCH = 0.045
 
@@ -103,10 +104,12 @@ export function LoginMascots() {
         if (part.body) {
           // 倾斜跟水平偏离走，拉伸跟纵向偏离走 —— 系数都取小，不能让四个小人
           // 一起顶到上限（那样看着还是一动不动）。
-          const lean = Math.max(-MAX_LEAN, Math.min(MAX_LEAN, (dx / rect.width) * 9))
+          const pull = Math.max(-MAX_PULL, Math.min(MAX_PULL, (dx / rect.width) * 26))
           const stretch = MAX_STRETCH * Math.min(1, Math.abs(dy) / 700)
+          // skewX 的正角会把上端推向左边（SVG 的 y 轴向下），所以取反：
+          // 鼠标在右 → 上端被拽向右，底边完全不动，就是橡皮筋的拉扯感。
           part.body.style.transform =
-            `rotate(${lean.toFixed(2)}deg) scale(${(1 - stretch * 0.6).toFixed(3)}, ${(1 + stretch).toFixed(3)})`
+            `skewX(${(-pull).toFixed(2)}deg) scale(${(1 - stretch * 0.55).toFixed(3)}, ${(1 + stretch).toFixed(3)})`
         }
       }
     }

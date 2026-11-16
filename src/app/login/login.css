@@ -1246,8 +1246,8 @@
 .login-ref__mascots {
   position: relative;
   width: 100%;
-  /* 用户 m01561：按参考站的占位重收 —— 舞台宽度的 ~75%，配合高瘦体型 */
-  max-width: 540px;
+  /* 用户 m01590 第 1 条：体型再收一档（540 → 380，舞台宽度的一半多点） */
+  max-width: 380px;
   margin-top: auto;
   margin-bottom: 4px;
   pointer-events: none;
@@ -1605,7 +1605,7 @@
   }
 
   .login-ref__mascots {
-    max-width: 430px;
+    max-width: 320px;
   }
 }
 
@@ -1681,7 +1681,7 @@
   }
 
   .login-ref__mascots {
-    max-width: 380px;
+    max-width: 290px;
   }
 
   .login-ref__intro {

@@ -140,7 +140,7 @@ describe("登录页紫舞台视觉系统契约（用户 m01333 三条）", () =>
     expect(mascots).toContain("const dx = pointerX - eyeX")
     expect(mascots).toContain("const dy = pointerY - eyeY")
     // 身体跟着同一向量倾斜 + 拉伸
-    expect(mascots).toContain("rotate(")
+    expect(mascots).toContain("skewX(")
     expect(mascots).toContain("scale(")
     // 直接写 DOM，不走 React state（否则每次鼠标移动都会重渲染整棵树）
     expect(mascots).toContain(".style.transform =")
