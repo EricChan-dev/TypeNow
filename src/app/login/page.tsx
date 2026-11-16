@@ -115,15 +115,16 @@ export default async function LoginPage({
   return (
     <LoginMotionShell>
       <div className="login-ref">
+         <div className="login-ref__halo" aria-hidden="true" />
         <div className="login">
           <div className="loginMain">
             <LoginBanner />
 
-            <div className="main_box">
+            <div className="main_box login-ref__form-card">
               {/* 品牌锁定标。验收版式放的是一张 338×80 的整块位图（图标+品牌名
                   烘焙在同一张图里），我们的图标 public/brand/icon.png 是单图形，
                   所以用「图标+真实文字」，与落地页顶栏同一种处理。 */}
-              <h3>
+              <h3 className="login-ref__brand">
                 {/* m00858：源图紧裁为横版（1.494），高 40 → 宽 60，属性比=实际比。 */}
                 <Image src="/brand/icon.png" alt="" aria-hidden width={60} height={40} />
                 {/* 验收版式这一块是 338×80 的整块 logo 位图 —— 图标与品牌名烘焙在同一张

@@ -92,7 +92,7 @@ export function LoginBanner() {
   }, [current])
 
   return (
-    <div className="loginBanner">
+    <div className="login-ref__banner">
       <div className="banner">
         <ul>
           {SLIDES.map((slide, i) => {
