@@ -40,7 +40,7 @@
   min-height: 44px;
 }
 
-@media (min-width: 900px) {
+@media (min-width: 1024px) {
   .withdraw-dashboard__content {
     grid-template-columns: minmax(0, 1fr) minmax(360px, 0.82fr);
     align-items: start;
@@ -71,7 +71,7 @@
   }
 }
 
-@media (max-width: 899px) {
+@media (max-width: 1023px) {
   .withdraw-dashboard__content {
     grid-template-columns: minmax(0, 1fr);
   }
