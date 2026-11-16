@@ -55,7 +55,7 @@ describe("login pointer motion shell", () => {
     expect(page).toContain('import { LoginMotionShell } from "@/components/auth/LoginMotionShell"')
     expect(page).not.toContain('"use client"')
     expect(page).toMatch(/<LoginMotionShell>\s*<div className="login-ref">/)
-    expect(page).toMatch(/className="loginBottom"[\s\S]*<\/LoginMotionShell>/)
+    expect(page).toMatch(/className="logincopyright"[\s\S]*<\/LoginMotionShell>/)
     expect(page).toMatch(/<LoginForm\s+initialTab=\{initialTab\}\s+touchOnly=\{touchOnly\}\s+autoWechatOAuth=\{wechatInApp && !error\}\s*\/>/)
     expect(page).toContain("const touchOnly = !wechatInApp && isTouchPrimaryUserAgent(ua)")
     expect(page).toContain('if (bind === "1") redirect(bindGatePath(safeNextPath(rawNext)))')

@@ -1369,46 +1369,6 @@
   transition: top 0.2s ease-out;
 }
 
-/* ── 左区底部法务信息 ─────────────────────────────────────────────── */
-.login-ref__legal {
-  position: relative;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-top: 8px;
-  font-size: 13px;
-  line-height: 1.5;
-  color: rgb(255 255 255 / 0.72);
-}
-
-.login-ref__legal a {
-  color: inherit;
-  text-decoration: none;
-  transition: color 0.15s linear;
-}
-
-.login-ref__legal a:hover {
-  color: #ffffff;
-  text-decoration: underline;
-}
-
-.login-ref .loginBottom {
-  position: static;
-  display: block;
-  width: auto;
-  margin: 2px 0 0;
-  padding: 0;
-  font-size: 12px;
-  line-height: 1.6;
-  text-align: left;
-  color: rgb(255 255 255 / 0.55);
-}
-
-.login-ref .loginBottom a {
-  color: inherit;
-}
-
 /* ── 右：白底表单列 ───────────────────────────────────────────────── */
 .login-ref__panel {
   display: flex;

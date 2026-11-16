@@ -1,7 +1,6 @@
 import { Suspense } from "react"
 import Image from "next/image"
 import { headers } from "next/headers"
-import Link from "next/link"
 import { redirect } from "next/navigation"
 import { LoginForm } from "@/components/auth/LoginForm"
 import { LoginBanner } from "@/components/auth/LoginBanner"
@@ -12,7 +11,6 @@ import { BRAND } from "@/lib/brand"
 import { getUser } from "@/app/actions/auth"
 import { isDevBypassSession } from "@/lib/auth/session"
 import { bindGatePath, needsPhoneBinding, safeNextPath } from "@/lib/phone-gate"
-import { ICP_BEIAN } from "@/lib/site"
 
 /**
  * 登录页。
@@ -131,19 +129,8 @@ export default async function LoginPage({
           <LoginBanner />
           <LoginMascots />
 
-          <div className="login-ref__legal">
-            <Link href="/privacy">隐私政策</Link>
-            <span aria-hidden="true">·</span>
-            <Link href="/terms">服务条款</Link>
-            <div className="loginBottom">
-              © 2026 <span className="font-brand">{BRAND.lockup}</span> &nbsp;·&nbsp;
-              {ICP_BEIAN && (
-                <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">
-                  {ICP_BEIAN}
-                </a>
-              )}
-            </div>
-          </div>
+          {/* 用户 m01815：小人下面不再放隐私政策/版权/备案号那一行 —— 版权与
+              帮助入口由右侧表单列底部的 .logincopyright 承担。 */}
         </section>
 
         {/* 右：白底表单列（固定 420，垂直居中） */}
