@@ -19,6 +19,28 @@ function declarations(css: string, selector: string, media?: string) {
 }
 
 describe("partner secondary layouts", () => {
+  it("preserves recruitment pricing, claims, free application and CTA handlers", () => {
+    const recruit = source("app/home/partner-recruit-v3/PartnerRecruitV3.tsx")
+    for (const contract of [
+      'FreePartnerApply triggerClassName="prv3-quiet-link" triggerLabel="申请免费推广权益"',
+      '<PartnerCheckoutButton className="prv3-btn prv3-btn--primary">',
+      'ATTRIBUTION_LABEL', 'COMMISSION_SETTLEMENT_LABEL', 'PAYBACK_ORDERS',
+      'Math.ceil((PARTNER_PLAN?.firstAmount ?? 69900) / PARTNER_COMMISSION_EACH_FEN)',
+      'onClick={() => setPerson(i)}', 'onClick={() => setFaq(faq === i ? null : i)}',
+      '{alreadyPartner ? null : (', '不做收益承诺', '仅单级推广，无多层级、无团队计酬',
+    ]) expect(recruit).toContain(contract)
+  })
+
+  it("aligns recruitment track, tokens, compact mobile cards and focus", () => {
+    const css = source("app/home/partner-recruit-v3/partner-recruit-v3.css")
+    expect(declarations(css, ".prv3")).toMatchObject({ "--track": "1180px", "--gutter": "24px", "--radius": "16px", "--section-gap": "48px" })
+    expect(declarations(css, ".prv3")["--brand"]).toBeUndefined()
+    expect(declarations(css, ".prv3-back")["max-width"]).toBe("calc(var(--track) + 2 * var(--gutter))")
+    expect(declarations(css, ".prv3-sec").padding).toBe("var(--section-gap) var(--gutter) 0")
+    expect(declarations(css, ".prv3", "(max-width: 560px)")).toMatchObject({ "--gutter": "16px", "--section-gap": "32px" })
+    expect(declarations(css, ".prv3 :is(a, button, input, select, textarea):focus-visible").outline).toBe("2px solid var(--brand)")
+  })
+
   it("renders three semantic account status rows without inventing readiness", () => {
     const list = alipay.match(/<dl className="alipay-bind-status-list">([\s\S]*?)<\/dl>/)?.[1]
     expect(list).toBeDefined()
