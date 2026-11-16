@@ -1263,7 +1263,7 @@
   align-items: flex-end;
   justify-content: center;
   width: 100%;
-  height: calc(400px * var(--ref-mascot-scale, 1));
+  height: calc(400px * var(--ref-mascot-scale, 0.667));
   margin-top: auto;
   pointer-events: none;
 }
@@ -1273,7 +1273,7 @@
   flex: none;
   width: 550px;
   height: 400px;
-  transform: scale(var(--ref-mascot-scale, 1));
+  transform: scale(var(--ref-mascot-scale, 0.667));
   transform-origin: bottom center;
 }
 
@@ -1673,13 +1673,13 @@
 /* ── 小人的等比缩放：画布固定 550×400，窄屏/矮屏只缩不重排 ────────── */
 @media (max-width: 1400px) {
   .login-ref {
-    --ref-mascot-scale: 0.9;
+    --ref-mascot-scale: 0.6;
   }
 }
 
 @media (max-width: 1200px) {
   .login-ref {
-    --ref-mascot-scale: 0.78;
+    --ref-mascot-scale: 0.52;
   }
 }
 
@@ -1700,7 +1700,7 @@
   }
 
   .login-ref {
-    --ref-mascot-scale: 0.6;
+    --ref-mascot-scale: 0.4;
   }
 }
 
@@ -1779,7 +1779,7 @@
   }
 
   .login-ref {
-    --ref-mascot-scale: 0.62;
+    --ref-mascot-scale: 0.41;
   }
 
   .login-ref__intro {
