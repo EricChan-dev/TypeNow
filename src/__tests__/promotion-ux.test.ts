@@ -63,6 +63,16 @@ describe("推广看板：响应式数据驾驶舱", () => {
     expect(css).toMatch(/\.partner-dashboard__poster\s*\{[^}]*max-width: 320px/)
   })
 
+  it("可提现余额在 DOM 中优先，小屏次要指标压成短行", () => {
+    const summary = dashboard.slice(dashboard.indexOf('className="partner-dashboard__summary-grid"'))
+    expect(summary).toMatch(/<StatCard\s+label="可提现余额"/)
+    expect(summary.indexOf('label="可提现余额"')).toBeLessThan(summary.indexOf('label="累计佣金"'))
+    const mobile = css.split("@media (max-width: 1023px)")[1]
+    expect(mobile).toMatch(/\.partner-dashboard__summary-grid\s*\{\s*gap: 8px/)
+    expect(mobile).toMatch(/\.partner-dashboard__stat:not\(\.partner-dashboard__stat--accent\)\s*\{[^}]*grid-template-columns: minmax\(0, 1fr\) auto;[^}]*padding: 10px 12px/)
+    expect(mobile).toContain("grid-column: 1 / -1")
+  })
+
   it("概览复用真实数据及已有操作，不引入趋势占位", () => {
     for (const field of ["data.totalEarned", "data.withdrawn", "data.referredCount", "data.paidCount", "inviteSummary?.pendingCount", "invites.slice(0, 3)", "commissions.slice(0, 3)"]) {
       expect(dashboard).toContain(field)

@@ -359,4 +359,28 @@
   .partner-dashboard .partner-dashboard-section {
     grid-template-columns: minmax(0, 1fr);
   }
+
+  .partner-dashboard .partner-dashboard__summary-grid {
+    gap: 8px;
+  }
+
+  /* 次要指标压成短行，让提现入口与今日任务更早进入小屏视野。 */
+  .partner-dashboard .partner-dashboard__stat:not(.partner-dashboard__stat--accent) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 2px 12px;
+    padding: 10px 12px;
+    border-radius: 12px;
+  }
+
+  .partner-dashboard .partner-dashboard__stat:not(.partner-dashboard__stat--accent) > :nth-child(2) {
+    max-width: 100%;
+    font-size: 16px;
+    text-align: right;
+  }
+
+  .partner-dashboard .partner-dashboard__stat:not(.partner-dashboard__stat--accent) > :nth-child(3) {
+    grid-column: 1 / -1;
+  }
 }

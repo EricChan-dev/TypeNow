@@ -426,7 +426,6 @@ export default function PartnerDashboard({
               <span className="partner-dashboard-status">累计数据</span>
             </div>
         <div className="partner-dashboard__summary-grid">
-          <StatCard label="累计佣金" value={fmt(data.totalEarned)} onClick={() => setDetailPanel("commissions")} clickable />
           {/* 有退款回扣时，"可提现"要给真正能拿到手的数，否则用户按毛利去提会被扣。
               申请提现已移到独立页：点这张卡进入（提现表单、欠款提示与提现记录都在那里）。 */}
           <StatCard
@@ -443,6 +442,7 @@ export default function PartnerDashboard({
             onClick={() => router.push("/home/partner/withdraw")}
             clickable
           />
+          <StatCard label="累计佣金" value={fmt(data.totalEarned)} onClick={() => setDetailPanel("commissions")} clickable />
           {/* 2026-11 取消冷静期后不再有「待生效」；这张卡改成「已提现」，
               让推广员一眼看到累计已结算金额，而不是一个恒为 ¥0.00 的占位。 */}
           <StatCard label="已提现" value={fmt(data.withdrawn)} sub="累计已发起提现的佣金" />
