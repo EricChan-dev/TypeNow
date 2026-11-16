@@ -127,6 +127,16 @@ EOF
 # 保留最近 N 个历史版本，更早的清掉（每个 ~40MB，不清理会吃满小盘）
 remote "cd ${DEPLOY_DIR} && ls -1dt .next-prev-rollback-* 2>/dev/null | tail -n +\$((KEEP_ROLLBACK + 1)) | xargs -r rm -rf; ls -1d .next* 2>/dev/null | tr '\n' ' '; echo"
 
+# ------------------------------------------- 3.5 同步运行时配置文件
+# `next start` 启动时会读 cwd 下的 next.config.ts，**优先于**构建产物里内联的那份。
+# 只推 .next 不推配置，运行时行为就会停在服务器上那份旧文件的年代：2026-11-16 切 CDN
+# 时踩过——.next/required-server-files.js 里已经有 cdn.miaoxueshe.cn，但服务器上的
+# next.config.ts 还停在 11-04 版，`/_next/image` 对新域名一律回 400
+# "url parameter is not allowed"。配置必须与产物同源。
+log "同步 next.config.ts / package.json"
+scp "${SSH_OPTS[@]}" -q next.config.ts package.json "${SSH_TARGET}:${DEPLOY_DIR}/"
+remote "chown admin:admin ${DEPLOY_DIR}/next.config.ts ${DEPLOY_DIR}/package.json"
+
 # ----------------------------------------------------- 4. 重启 + 健康检查
 log "重启 pm2（admin 用户下的 ${PM2_APP}）"
 remote_admin "pm2 restart ${PM2_APP} --update-env" >/dev/null

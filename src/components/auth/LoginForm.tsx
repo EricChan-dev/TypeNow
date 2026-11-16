@@ -134,8 +134,17 @@ export function LoginForm({
    * 曾经这里是两个勾选框（一个纯告知、一个专门声明监护人），已合并成一个；
    * 监护人那句话从勾选框移到了政策正文，避免同一句话在两处各写一遍还写不一致。
    */
-  const [consentOk, setConsentOk] = useState(false)
+  // 微信扫码登录需要先展示二维码；协议仍默认勾选，用户可取消后再登录。
+  const [consentOk, setConsentOk] = useState(true)
   const [consentPrompt, setConsentPrompt] = useState<"phone" | "wechat" | null>(null)
+  const [pendingWechatNext, setPendingWechatNext] = useState<string | null>(null)
+
+  const handleWechatSuccess = useCallback(async (nextPath: string) => {
+    if (consentOk) return true
+    setPendingWechatNext(nextPath)
+    setConsentPrompt("wechat")
+    return false
+  }, [consentOk])
   // 联系我们弹窗（客服二维码）。此前那句「请联系客服」是指向 /privacy#contact 的
   // 死链 —— 隐私政策第 9 节并没有 id="contact"，点了只会停在政策页顶部。
   const [contactOpen, setContactOpen] = useState(false)
@@ -422,9 +431,7 @@ export function LoginForm({
           hidden={shownTab !== "wechat"}
           className={shownTab === "wechat" ? "content code on" : "content code"}
         >
-          {consentOk ? <WeChatQRCode active={shownTab === "wechat"} /> : (
-            <button type="button" className="login" onClick={() => setConsentPrompt("wechat")}>继续微信登录</button>
-          )}
+          <WeChatQRCode active={shownTab === "wechat"} onLoginSuccess={handleWechatSuccess} />
           {/* autoWechatOAuth 的逃生口：tab bar 已隐藏，授权失败/不想授权时
               从这里换到验证码登录。对侧逃生口见 phone 面板里那条「用微信登录」。 */}
           {autoWechatOAuth && (
@@ -450,7 +457,12 @@ export function LoginForm({
               const method = consentPrompt
               setConsentOk(true)
               setConsentPrompt(null)
-              if (method === "phone") void handleLogin(true)
+              if (method === "phone") {
+                void handleLogin(true)
+              } else if (pendingWechatNext) {
+                window.location.href = pendingWechatNext
+                setPendingWechatNext(null)
+              }
             }} className="rounded-lg bg-blue-600 px-4 py-2 text-white">同意并继续</button>
           </div>
         </section>

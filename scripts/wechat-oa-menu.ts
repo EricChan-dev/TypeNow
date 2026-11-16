@@ -18,32 +18,43 @@
 
 import { existsSync, readFileSync } from "node:fs"
 import path from "node:path"
-import {
-  buildOAMenu,
-  validateOAMenu,
-  type OAMenu,
-} from "../src/lib/wechat-oa-menu"
+import type { OAMenu } from "../src/lib/wechat-oa-menu"
 
 const API_BASE = "https://api.weixin.qq.com/cgi-bin"
 
-/** 把 .env.local 里缺的变量补进 process.env；已存在的不覆盖。 */
+/**
+ * 把 env 文件里缺的变量补进 process.env；已存在的不覆盖。
+ *
+ * 顺序是 `.env.local` → `.env.production`：本地开发只有前者，服务器上只有后者
+ * （`scripts/deploy-artifacts.sh` 只传产物，仓库根没有 `.env.local`）。两个都读，
+ * 同一条命令才能在本机和生产都拿到正确的 `NEXT_PUBLIC_SITE_URL`。
+ *
+ * ⚠️ 必须在**导入 `lib/wechat-oa-menu` 之前**执行：那个模块用 `SITE_URL` 在
+ * 模块顶层算出了 `WECHAT_OA_ORIGIN`，一旦被静态 import 就跟着 import 时机固化了。
+ * 之前菜单链接里出现 `https://typenow.cn/login`（默认兜底域名）就是这么来的 ——
+ * 菜单推上去以后点开跳到旧站，而且微信侧没有任何报错可看。
+ */
 function loadEnvFile(): void {
-  const file = path.resolve(process.cwd(), ".env.local")
-  if (!existsSync(file)) return
+  for (const name of [".env.local", ".env.production"]) {
+    const file = path.resolve(process.cwd(), name)
+    if (!existsSync(file)) continue
 
-  for (const line of readFileSync(file, "utf8").split("\n")) {
-    const match = /^\s*([A-Z0-9_]+)\s*=\s*(.*)$/.exec(line)
-    if (!match) continue
-    let value = match[2].trim()
-    if (
-      (value.startsWith('"') && value.endsWith('"')) ||
-      (value.startsWith("'") && value.endsWith("'"))
-    ) {
-      value = value.slice(1, -1)
+    for (const line of readFileSync(file, "utf8").split("\n")) {
+      const match = /^\s*([A-Z0-9_]+)\s*=\s*(.*)$/.exec(line)
+      if (!match) continue
+      let value = match[2].trim()
+      if (
+        (value.startsWith('"') && value.endsWith('"')) ||
+        (value.startsWith("'") && value.endsWith("'"))
+      ) {
+        value = value.slice(1, -1)
+      }
+      if (process.env[match[1]] === undefined) process.env[match[1]] = value
     }
-    if (process.env[match[1]] === undefined) process.env[match[1]] = value
   }
 }
+
+loadEnvFile()
 
 function requireCredentials(): { appId: string; appSecret: string } {
   const appId = process.env.WECHAT_OA_APP_ID
@@ -110,6 +121,9 @@ async function callApi(
 
 async function main(): Promise<void> {
   const command = process.argv[2] ?? "--help"
+
+  // 动态 import：让上面的 loadEnvFile() 先跑完，`SITE_URL` 才是对的。
+  const { buildOAMenu, validateOAMenu } = await import("../src/lib/wechat-oa-menu")
   const menu: OAMenu = buildOAMenu()
 
   if (command === "--help" || command === "-h") {

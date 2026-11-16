@@ -4,6 +4,7 @@ import { readFileSync } from "fs"
 // 那个模块是纯函数且要同时被客户端价格页使用，不能反向依赖本文件的支付依赖。
 import { findPlan, planAmount, type PlanKey } from "@/lib/pricing"
 import { BRAND } from "@/lib/brand"
+import { siteUrl } from "@/lib/site"
 
 const WECHAT_PAY_HOST = "https://api.mch.weixin.qq.com"
 
@@ -14,7 +15,11 @@ function getConfig() {
     apiV3Key: process.env.WECHAT_PAY_API_V3_KEY || "",
     serialNo: process.env.WECHAT_PAY_SERIAL_NO || "",
     privateKey: process.env.WECHAT_PAY_PRIVATE_KEY || "",
-    notifyUrl: process.env.WECHAT_PAY_NOTIFY_URL || "",
+    // 回调地址兜底：`notify_url` 在微信 v3 里是**可选参数**，传空串不报错、
+    // 只是这笔单永远不会回调（2026-11-16 线上真实订单就是这样：nginx 全量日志里
+    // `payment/notify` 请求数 0，最后靠前端轮询救回）。所以这里不允许它为空：
+    // env 没配就按站点域名拼出来，宁可地址写错（能在日志里看见）也不要静默不回调。
+    notifyUrl: process.env.WECHAT_PAY_NOTIFY_URL || siteUrl("/api/payment/notify"),
     sandbox: process.env.WECHAT_PAY_SANDBOX === "true",
     // ── 微信支付公钥模式（详见 verifyWechatPaySignature 上方注释）──
     // 公钥ID（PUB_KEY_ID_ 开头），商户平台「账户中心 → API 安全 → 微信支付公钥」可见
@@ -365,6 +370,13 @@ export async function createNativeOrder(
 
   const urlPath = "/v3/pay/transactions/native"
   const expiresAt = new Date(Date.now() + 2 * 60 * 60 * 1000) // 2 hours
+
+  // 把本次下单实际发给微信的回调地址记进日志。微信 v3 的 notify_url 是可选参数，
+  // 传空或传错**都不会报错**，只会「永远不回调」——2026-11-16 那笔真实订单事后
+  // 就查不到当时发的是什么地址（nginx 侧也只有 0 条回调），只能靠这行日志留证。
+  console.log(
+    `[WeChatPay] Native 下单 notify_url=${cfg.notifyUrl || "(空)"} out_trade_no=${params.outTradeNo}`,
+  )
 
   const result = await wechatPayRequest("POST", urlPath, {
     appid: cfg.appId,

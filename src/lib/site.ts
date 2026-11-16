@@ -28,9 +28,17 @@ export const SITE_HOST = SITE_URL.replace(/^https?:\/\//, "")
 /**
  * ICP 备案号（页脚展示用）。以前全站写死旧主体的「晋ICP备2026006473号」——
  * 那个号属于 typenow.cn，不属于 miaoxueshe.cn。新域名备案下来之前留空，
- * 宁可页脚少一项，也不挂别人的备案号；下来后设 NEXT_PUBLIC_ICP_BEIAN 再发布。
+ * 宁可页脚少一项，也不挂别人的备案号。
+ *
+ * 2026-11-16 备案通过，号是「京ICP备2026079515号」，写死成默认值而不是靠环境变量：
+ * 它和域名一样是公开且长期不变的事实，走环境变量反而容易漏配 —— 尤其是
+ * `scripts/deploy-artifacts.sh` 在**本机**构建、只上传 `.next`，NEXT_PUBLIC_* 的值
+ * 构建时就被内联进产物了，之后在服务器 `.env` 里设它根本不生效。
+ *
+ * 仍需覆盖时用 `NEXT_PUBLIC_ICP_BEIAN`；显式设为空串即可把页脚这一项压掉
+ * （所以用 `??` 而不是 `||`）。
  */
-export const ICP_BEIAN = process.env.NEXT_PUBLIC_ICP_BEIAN || ""
+export const ICP_BEIAN = process.env.NEXT_PUBLIC_ICP_BEIAN ?? "京ICP备2026079515号"
 
 /** 拼站内绝对地址（path 带不带前导斜杠都行）。 */
 export function siteUrl(path = ""): string {

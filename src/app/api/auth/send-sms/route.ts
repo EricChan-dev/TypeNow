@@ -6,6 +6,7 @@ import { eq, and, gte, gt, lt, count } from "drizzle-orm"
 import { getSmsCredentials, sendVerificationCode } from "@/lib/aliyun-sms"
 import { getClientIP } from "@/lib/rate-limit"
 import { verifySliderAnswer } from "@/lib/slider-captcha"
+import { isMiaoxuesheTestAccount } from "@/lib/auth/test-account"
 
 const PHONE_REGEX = /^1[3-9]\d{9}$/
 
@@ -25,13 +26,19 @@ export async function POST(request: Request) {
   }
 
   const phone = body.phone?.trim()
-  if (!phone || !PHONE_REGEX.test(phone)) {
+  const isTestAccount = !!phone && isMiaoxuesheTestAccount(request, phone)
+  if (!phone || (!PHONE_REGEX.test(phone) && !isTestAccount)) {
     return NextResponse.json({ error: "请输入有效的手机号" }, { status: 400 })
   }
 
-  // Dev mode (no DB): use fixed code 123456
+  // 开发模式（无 DB）：使用固定验证码。
   if (isDevMode() || !db) {
     return NextResponse.json({ success: true, message: "验证码已发送（开发模式：输入 123456）" })
+  }
+
+  // 新站联调账号：不发送真实短信，也不要求滑块；严格按域名和显式开关限制。
+  if (isMiaoxuesheTestAccount(request, phone)) {
+    return NextResponse.json({ success: true, message: "测试账号验证码已就绪" })
   }
 
   // ── 人机校验（自建滑块拼图）───────────────────────────────────────────────

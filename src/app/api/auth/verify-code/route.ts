@@ -12,6 +12,7 @@ import { recordServerEvent, visitorIdFromRequest } from "@/lib/analytics-server"
 import { trialGrantFields } from "@/lib/trial"
 import { INVITE_REGISTER_DAYS } from "@/lib/invite-rules"
 import { detectSelfReferral } from "@/lib/referral-guard"
+import { isMiaoxuesheTestAccount } from "@/lib/auth/test-account"
 
 const PHONE_REGEX = /^1[3-9]\d{9}$/
 
@@ -43,8 +44,9 @@ export async function POST(request: NextRequest) {
 
   const phone = body.phone?.trim()
   const code = body.code?.trim()
+  const isTestAccount = !!phone && isMiaoxuesheTestAccount(request, phone, code)
 
-  if (!phone || !PHONE_REGEX.test(phone)) {
+  if (!phone || (!PHONE_REGEX.test(phone) && !isTestAccount)) {
     return NextResponse.json({ error: "请输入有效的手机号" }, { status: 400 })
   }
   if (!code || code.length !== 6) {
@@ -70,30 +72,34 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: true })
   }
 
-  // Verify code
-  const [record] = await db
-    .select()
-    .from(verificationCodes)
-    .where(
-      and(
-        eq(verificationCodes.phone, phone),
-        eq(verificationCodes.code, code),
-        eq(verificationCodes.used, 0),
-        gt(verificationCodes.expiresAt, new Date())
+  // 新站联调账号：固定验证码不落库、不消耗真实短信；后续继续走正常建号/登录流程。
+  // 命中时跳过数据库验证码查询，下面的用户查找/创建逻辑保持不变。
+  if (!isMiaoxuesheTestAccount(request, phone, code)) {
+    // Verify code
+    const [record] = await db
+      .select()
+      .from(verificationCodes)
+      .where(
+        and(
+          eq(verificationCodes.phone, phone),
+          eq(verificationCodes.code, code),
+          eq(verificationCodes.used, 0),
+          gt(verificationCodes.expiresAt, new Date())
+        )
       )
-    )
-    .orderBy(verificationCodes.createdAt)
-    .limit(1)
+      .orderBy(verificationCodes.createdAt)
+      .limit(1)
 
-  if (!record) {
-    return NextResponse.json({ error: "验证码错误或已过期" }, { status: 400 })
+    if (!record) {
+      return NextResponse.json({ error: "验证码错误或已过期" }, { status: 400 })
+    }
+
+    // Mark code as used
+    await db
+      .update(verificationCodes)
+      .set({ used: 1 })
+      .where(eq(verificationCodes.id, record.id))
   }
-
-  // Mark code as used
-  await db
-    .update(verificationCodes)
-    .set({ used: 1 })
-    .where(eq(verificationCodes.id, record.id))
 
   // Find or create user
   let [user] = await db
