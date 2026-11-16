@@ -65,6 +65,9 @@ describe("partner secondary layouts", () => {
   })
 
   it("uses real responsive status CSS and keyboard focus", () => {
+    for (const selector of [".alipay-bind-input", ".alipay-bind-submit", ".alipay-bind-link"]) {
+      expect(declarations(alipayCss, selector)["min-height"]).toBe("44px")
+    }
     expect(declarations(alipayCss, ".alipay-bind-page")["max-width"]).toBe("720px")
     expect(declarations(alipayCss, ".alipay-bind-status-list").display).toBe("grid")
     expect(declarations(alipayCss, ".alipay-bind-card", "(max-width: 640px)")).toMatchObject({ padding: "16px", gap: "12px" })
