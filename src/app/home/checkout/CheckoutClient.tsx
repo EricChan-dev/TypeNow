@@ -264,7 +264,30 @@ export function CheckoutClient({ plan }: { plan: PlanKey }) {
         const data = (await res.json()) as {
           channels?: { id: "wechat" | "alipay"; label: string; hint: string; disabled?: boolean }[]
           blocked?: "wechat_inapp"
+          env?: string
+          jsapi_ready?: boolean
         }
+
+        /*
+          微信内置浏览器 + 已登录但库里没有可用 openid（典型是验证码登录的人）。
+          这种状态下 create-order 只能退成 Native 扫码，而微信里扫不了自己屏幕上的码 ——
+          表现就是「能登录、不能付钱」。先去做一次静默授权（用户无感知，只换 openid），
+          授权完带着 sb=1 回到本页，这时 jsapi_ready 为 true，下单直接走 JSAPI。
+
+          sb=1 是防循环标记：万一授权回来 openid 仍然不可用（例如授权域名没配好），
+          绝不能再跳一次，否则页面会无限重定向。
+        */
+        const alreadyTriedSilentBind = new URLSearchParams(window.location.search).has("sb")
+        if (data.env === "wechat_inapp" && data.jsapi_ready === false && !alreadyTriedSilentBind) {
+          const params = new URLSearchParams(window.location.search)
+          params.set("sb", "1")
+          const nextPath = `${window.location.pathname}?${params.toString()}`
+          window.location.replace(
+            `/api/auth/wechat/silent-bind?next=${encodeURIComponent(nextPath)}`,
+          )
+          return
+        }
+
         const list = data.channels ?? []
         if (list.length === 0) {
           // 微信内置浏览器里没有可用渠道（支付宝被 webview 屏蔽）

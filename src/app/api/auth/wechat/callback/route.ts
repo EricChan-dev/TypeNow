@@ -303,10 +303,26 @@ async function handleWechatBind(
   wechatUser: WechatUserInfo,
   request: NextRequest
 ): Promise<NextResponse> {
-  const settingsUrl = new URL("/home/settings", siteOrigin(request))
+  /**
+   * 静默授权（/api/auth/wechat/silent-bind）与设置页手动绑定共用这条分支，
+   * 差别只在两个 cookie：
+   *   · `wechat_bind_next`：绑完回哪。静默授权是从收银台被送走的，必须送回收银台，
+   *     丢去设置页等于让人重新找一遍付款入口；
+   *   · `wechat_bind_silent`：本次是 snsapi_base，拿不到昵称头像，
+   *     于是不能拿空 profile 去覆盖用户已有的昵称头像。
+   */
+  const nextCookie = request.cookies.get("wechat_bind_next")?.value
+  const silentBind = request.cookies.get("wechat_bind_silent")?.value === "1"
+  const nextPath =
+    nextCookie && nextCookie.startsWith("/") && !nextCookie.startsWith("//") && nextCookie.length <= 300
+      ? nextCookie
+      : "/home/settings"
+  const settingsUrl = new URL(nextPath, siteOrigin(request))
   const clearCookies = (res: NextResponse) => {
     res.cookies.set("wechat_bind_state", "", { maxAge: 0, path: "/" })
     res.cookies.set("wechat_bind_intent", "", { maxAge: 0, path: "/" })
+    res.cookies.set("wechat_bind_silent", "", { maxAge: 0, path: "/" })
+    res.cookies.set("wechat_bind_next", "", { maxAge: 0, path: "/" })
     return res
   }
 
@@ -361,15 +377,21 @@ async function handleWechatBind(
       wechatOpenid: wechatUser.openid,
       wechatOpenidAppId: process.env.WECHAT_OA_APP_ID,
       wechatUnionid: wechatUser.unionid || null,
-      name: currentUser.name ?? wechatUser.nickname,
-      avatar: wechatUser.headimgurl || currentUser.avatar,
+      // snsapi_base 不返回昵称头像，静默授权时保留用户现有的资料不动
+      ...(silentBind
+        ? {}
+        : {
+            name: currentUser.name ?? wechatUser.nickname,
+            avatar: wechatUser.headimgurl || currentUser.avatar,
+          }),
       wechatAccessToken: tokenData.access_token,
       wechatRefreshToken: encrypt(tokenData.refresh_token),
       wechatTokenExpiresAt: tokenExpiresAt,
     })
     .where(eq(users.id, session.userId))
 
-  settingsUrl.searchParams.set("bind_success", "wechat")
+  // 静默授权是收银台中途的一步，不该在回来的地址上留「绑定成功」这类提示参数
+  if (!silentBind) settingsUrl.searchParams.set("bind_success", "wechat")
   return clearCookies(NextResponse.redirect(settingsUrl))
 }
 

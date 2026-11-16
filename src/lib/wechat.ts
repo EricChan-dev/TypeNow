@@ -42,7 +42,17 @@ export function isWeChatOAConfigured(): boolean {
 
 export function generateOAuthUrl(
   redirectUri: string,
-  options?: { forBind?: boolean; flow?: WechatFlowType }
+  options?: {
+    forBind?: boolean
+    flow?: WechatFlowType
+    /**
+     * 公众号授权范围。默认 `snsapi_userinfo`（登录要拿昵称头像）；
+     * 传 `snsapi_base` 即**静默授权** —— 不弹授权页、用户无感知，只换回 openid。
+     * 用于「已登录、只差一个可用于 JSAPI 支付的 openid」的场景，
+     * 见 /api/auth/wechat/silent-bind。
+     */
+    scope?: "snsapi_base" | "snsapi_userinfo"
+  }
 ): { url: string; state: string } {
   const flow = options?.flow ?? "open"
   const isOA = flow === "oa"
@@ -60,7 +70,7 @@ export function generateOAuthUrl(
     appid: appId,
     redirect_uri: redirectUri,
     response_type: "code",
-    scope: isOA ? "snsapi_userinfo" : "snsapi_login",
+    scope: isOA ? (options?.scope ?? "snsapi_userinfo") : "snsapi_login",
     state,
   })
 
