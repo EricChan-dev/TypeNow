@@ -1635,7 +1635,9 @@
 }
 
 .login-ref .support-tip {
-  margin: 16px 0 0;
+  /* 用户 m01785：这句挪到「立即登录」下面，已经是 .form 的最后一个子元素，
+     所以只补一点点上边距，让 flex gap 收得住 */
+  margin: 4px 0 0;
   padding: 0;
   font-size: 12px;
   line-height: 1.6;

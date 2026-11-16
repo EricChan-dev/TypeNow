@@ -325,8 +325,9 @@ export function LoginForm({
           className={shownTab === "phone" ? "content on" : "content"}
         >
  {/* ── .form 的高度账（弹窗化之后）───────────────────────────────
- .form 里有 4 个产生盒子的子元素：P(74) · support-tip(18，带 -4/-8 外边距→净 6)
- · P(74) · button.login(48)  → 74+6+74+48 + 3×22(gap) = 268。
+ .form 里现在是 4 个子元素：P 手机号(74) · P 验证码(74) · button.login(48)
+ · support-tip(18)，顺序即视觉顺序（用户 m01785 把这句从两个输入框中间
+ 挪到了「立即登录」下面，不再切断主流程）。
 
  「获取验证码」按钮不再是独立的 flex 子元素：它是验证码那一行 `<p>` 里的
  绝对定位按钮（见下方 SmsSlider），因此**不占**额外高度 —— 这也是这一次
@@ -354,22 +355,6 @@ export function LoginForm({
                 style={{ paddingLeft: 75 }}
               />
             </p>
-
-            <div className="support-tip">
-              如果登录遇到问题
-              {/* 用 button 而不是 Link：这里不再跳转到政策页锚点，而是就地打开
-                  客服二维码弹窗（原 /privacy#contact 是死锚点，见组件顶部注释）。 */}
-              <button type="button" onClick={() => setContactOpen(true)}>
-                请联系客服
-              </button>
-              {/* 微信内置浏览器的逃生口（对侧）：autoWechatOAuth 下没有 tab bar，
-                  用户从「用手机号登录」过来之后，靠这条回微信面板。 */}
-              {autoWechatOAuth && (
-                <button type="button" onClick={() => pickTab("wechat")}>
-                  用微信登录
-                </button>
-              )}
-            </div>
 
             {/* 验证码行。右侧按钮就是「获取验证码」：点击 → 图形验证码**弹窗**
                 → 拖对图形（服务端判分）→ 才真的发短信。
@@ -406,6 +391,24 @@ export function LoginForm({
               )}
               立即登录
             </button>
+
+            {/* 用户 m01785：这句原来夹在手机号和验证码中间，把主流程切断了；
+                挪到「立即登录」下面，作为兜底支援信息。
+                用 button 而不是 Link：这里不跳政策页锚点，而是就地打开客服
+                二维码弹窗（原 /privacy#contact 是死锚点，见组件顶部注释）。 */}
+            <div className="support-tip">
+              如果登录遇到问题
+              <button type="button" onClick={() => setContactOpen(true)}>
+                请联系客服
+              </button>
+              {/* 微信内置浏览器的逃生口（对侧）：autoWechatOAuth 下没有 tab bar，
+                  用户从「用手机号登录」过来之后，靠这条回微信面板。 */}
+              {autoWechatOAuth && (
+                <button type="button" onClick={() => pickTab("wechat")}>
+                  用微信登录
+                </button>
+              )}
+            </div>
           </div>
 
  {/* .form-control 是 .content 的直接子元素、.form 的兄弟
