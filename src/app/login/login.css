@@ -1064,7 +1064,8 @@
   min-height: 0;
   padding: 48px;
   overflow: hidden;
-  border-radius: 28px 0 0 28px;
+  /* 用户 m01853：页面最外层不要圆角，紫色舞台直接顶到视口边缘 */
+  border-radius: 0;
   color: #ffffff;
   background: linear-gradient(135deg, #a78bfa 0%, #7c3aed 52%, #5b21b6 100%);
 }
