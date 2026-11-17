@@ -42,12 +42,14 @@ export async function GET(request: Request) {
     return NextResponse.json({from,to,practiceError:rows.error,openError:opens.error,opens:opens.data?.filter(row => row.id && row.id !== 'null').map(row => ({id:row.id,people:Number(row.people)})).sort((a,b)=>b.people-a.people) ?? null,rows:rows.data?.map(r => ({...r,people:Number(r.people),count:Number(r.count),openPeople:r.id && !opens.error ? (openMap.get(r.id) ?? 0) : null})) ?? null})
   }
   if (section === 'module') {
+    // Keep SQL classification aligned with normalizePageModule for query/hash URLs.
+    const normalizedPage = sql`regexp_replace(coalesce(${analyticsEvents.pageUrl}, ''), '[?#].*$', '')`
     const moduleExpr = sql<string>`CASE
-      WHEN ${analyticsEvents.pageUrl} = '/home/animation' OR ${analyticsEvents.pageUrl} LIKE '/home/animation/%' THEN '视频跟练'
-      WHEN ${analyticsEvents.pageUrl} = '/home/learn' OR ${analyticsEvents.pageUrl} LIKE '/home/learn/%' OR ${analyticsEvents.pageUrl} = '/home/courses' OR ${analyticsEvents.pageUrl} LIKE '/home/courses/%' THEN '课程学习'
-      WHEN ${analyticsEvents.pageUrl} = '/home/wordbook' OR ${analyticsEvents.pageUrl} LIKE '/home/wordbook/%' THEN '单词本'
-      WHEN ${analyticsEvents.pageUrl} = '/home/study-plan' OR ${analyticsEvents.pageUrl} LIKE '/home/study-plan/%' THEN '学习计划'
-      WHEN ${analyticsEvents.pageUrl} = '/home/ai-talk' OR ${analyticsEvents.pageUrl} LIKE '/home/ai-talk/%' THEN 'AI 对话'
+      WHEN ${normalizedPage} = '/home/animation' OR ${normalizedPage} LIKE '/home/animation/%' THEN '视频跟练'
+      WHEN ${normalizedPage} = '/home/learn' OR ${normalizedPage} LIKE '/home/learn/%' OR ${normalizedPage} = '/home/courses' OR ${normalizedPage} LIKE '/home/courses/%' THEN '课程学习'
+      WHEN ${normalizedPage} = '/home/wordbook' OR ${normalizedPage} LIKE '/home/wordbook/%' THEN '单词本'
+      WHEN ${normalizedPage} = '/home/study-plan' OR ${normalizedPage} LIKE '/home/study-plan/%' THEN '学习计划'
+      WHEN ${normalizedPage} = '/home/ai-talk' OR ${normalizedPage} LIKE '/home/ai-talk/%' THEN 'AI 对话'
       ELSE '其他' END`
     const identity = sql`coalesce(concat('v:', ${analyticsEvents.visitorId}), concat('u:', ${analyticsEvents.userId}), concat('s:', ${analyticsEvents.sessionId}))`
     const filter = and(eq(analyticsEvents.eventType,'page_view'),gte(analyticsEvents.createdAt,start),lt(analyticsEvents.createdAt,end),internalScopeWhere('hide'))
