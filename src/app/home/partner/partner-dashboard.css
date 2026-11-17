@@ -866,3 +866,45 @@
   line-height: inherit;
   color: inherit;
 }
+
+/* 手机端的分享动作块：宽屏不显示（宽屏这两个按钮在横幅里） */
+.partner-dashboard .pd-mobile-actions {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  /* 横幅里只留「去提现」，复制链接 / 生成海报挪到页面最下方 */
+  .partner-dashboard .pd-hero__cta,
+  .partner-dashboard .pd-hero__ghost--poster {
+    display: none;
+  }
+
+  .partner-dashboard .pd-hero__ghost {
+    flex: 1 1 100%;
+  }
+
+  .partner-dashboard .pd-mobile-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .partner-dashboard .pd-mobile-actions__primary {
+    height: 46px;
+    border-radius: 12px;
+    background: var(--brand);
+    color: var(--primary-foreground);
+    font-size: 15px;
+    font-weight: 650;
+  }
+
+  .partner-dashboard .pd-mobile-actions__ghost {
+    height: 42px;
+    border-radius: 12px;
+    border: 1px solid var(--partner-border);
+    background: var(--partner-surface);
+    color: var(--partner-text);
+    font-size: 14px;
+    font-weight: 600;
+  }
+}

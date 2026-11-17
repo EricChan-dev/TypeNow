@@ -464,7 +464,7 @@ export default function PartnerDashboard({
             <button type="button" className="pd-hero__cta" onClick={copyLink}>复制邀请链接</button>
             <button
               type="button"
-              className="pd-hero__ghost"
+              className="pd-hero__ghost pd-hero__ghost--poster"
               onClick={() => { setMainTab("materials"); setTab("poster") }}
             >
               生成分享海报
@@ -753,6 +753,19 @@ export default function PartnerDashboard({
               <p className="pd-rule__meta">邀请码 {data.inviteCode}</p>
             </section>
           </aside>
+
+          {/* 手机上两个分享动作落到页面最下方：横幅里只留数字和「去提现」，
+              不用为了点「复制链接」先把余额顶下去。宽屏这块不显示。 */}
+          <div className="pd-mobile-actions">
+            <button type="button" className="pd-mobile-actions__primary" onClick={copyLink}>复制邀请链接</button>
+            <button
+              type="button"
+              className="pd-mobile-actions__ghost"
+              onClick={() => { setMainTab("materials"); setTab("poster") }}
+            >
+              生成分享海报
+            </button>
+          </div>
         </div>
 
       </div>
