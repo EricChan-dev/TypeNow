@@ -737,3 +737,132 @@
     gap: 18px;
   }
 }
+
+/* 手机上的规则只留一行比例，完整表述在宽屏 */
+.partner-dashboard .pd-rule__brief {
+  display: none;
+}
+
+/* 2026-11 移动端只做减法：说明性文案、重复统计、被底部导航覆盖的返回条全部收掉，
+   留下能点的和数字。1440 的横幅布局在 390 宽下会堆成三段，也需要重新排一次。 */
+@media (max-width: 767px) {
+  /* 底部导航里就能回会员中心，这条返回条只占高度 */
+  .partner-dashboard .partner-back-bar {
+    display: none;
+  }
+
+  .partner-dashboard .partner-dashboard-eyebrow,
+  .partner-dashboard .partner-dashboard-subtitle {
+    display: none;
+  }
+
+  .partner-dashboard .partner-dashboard-title {
+    margin: 0;
+    font-size: 20px;
+  }
+
+  .partner-dashboard .partner-dashboard-payment-prompt {
+    margin: 4px 0 12px;
+    padding: 9px 12px;
+    font-size: 11.5px;
+    line-height: 1.5;
+  }
+
+  .partner-dashboard .pd-hero {
+    gap: 12px;
+    padding: 16px;
+    border-radius: 16px;
+  }
+
+  .partner-dashboard .pd-hero__label,
+  .partner-dashboard .pd-hero__hint {
+    font-size: 11.5px;
+  }
+
+  .partner-dashboard .pd-hero__amount {
+    font-size: 30px;
+  }
+
+  /* 横排四个时「付费转化」会被挤到第二行只剩一项，改成 2×2 */
+  .partner-dashboard .pd-hero__stats {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 12px;
+    padding-top: 12px;
+  }
+
+  .partner-dashboard .pd-hero__stats dt {
+    font-size: 11px;
+  }
+
+  .partner-dashboard .pd-hero__stats dd {
+    font-size: 16px;
+  }
+
+  .partner-dashboard .pd-hero__cta {
+    flex: 1 1 100%;
+    height: 40px;
+  }
+
+  .partner-dashboard .pd-hero__ghost {
+    flex: 1 1 0;
+    height: 34px;
+    font-size: 12.5px;
+  }
+
+  .partner-dashboard .pd-empty {
+    padding: 22px 14px;
+    font-size: 12.5px;
+  }
+
+  /* 这行统计和横幅里的「邀请注册 / 付费转化」重复，手机上没有看第二遍的必要 */
+  .partner-dashboard .pd-panel__note {
+    display: none;
+  }
+
+  .partner-dashboard .pd-panel__foot {
+    justify-content: flex-end;
+  }
+
+  /* 三条任务和横幅上三个按钮是同一件事的三遍（跟进→邀请明细、提现进度→去提现、
+     领素材→生成分享海报），手机上一屏放不下，整卡收掉 */
+  .partner-dashboard .pd-tasks {
+    display: none;
+  }
+
+  /* 任务行只留标题：每行小字都在复述标题，三行加起来一百多像素 */
+  .partner-dashboard .partner-dashboard__task small {
+    display: none;
+  }
+
+  .partner-dashboard .partner-dashboard__task {
+    padding: 12px 0;
+  }
+
+  .partner-dashboard .pd-tasks h2 {
+    margin-bottom: 0;
+  }
+
+  .partner-dashboard .pd-rule__full {
+    display: none;
+  }
+
+  .partner-dashboard .pd-rule__brief {
+    display: block;
+    margin: 8px 0 0;
+    font-size: 12px;
+    line-height: 1.7;
+  }
+
+  .partner-dashboard .pd-rule__meta {
+    margin-top: 8px;
+  }
+}
+
+/* 指标里的数字是 button，继承了全局 button 的 17px 字号与 25.5 行高，
+   和 dd 的 16px/24 对不齐 —— 2×2 网格里同一行两个数字会错开几个像素。 */
+.partner-dashboard .pd-hero__stats dd button {
+  font: inherit;
+  line-height: inherit;
+  color: inherit;
+}

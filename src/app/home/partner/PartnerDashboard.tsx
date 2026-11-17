@@ -527,13 +527,17 @@ export default function PartnerDashboard({
                     </table>
                   </div>
                 )}
-                <div className="pd-panel__foot">
-                  <span className="pd-panel__note">
-                    邀请注册 {inviteSummary?.total ?? data.referredCount} · 已付费 {inviteSummary?.paidCount ?? data.paidCount} ·
-                    未付费 {inviteSummary?.pendingCount ?? Math.max(0, data.referredCount - data.paidCount)} · 转化 {conversionRate}%
-                  </span>
-                  <button type="button" className="pd-link" onClick={() => setDetailPanel("invites")}>查看全部 →</button>
-                </div>
+                {/* 一条记录都没有时，这行统计是四个 0，而「查看全部」打开的抽屉里
+                    也是同一句空态 —— 只在真有数据时给页脚。 */}
+                {invites.length > 0 && (
+                  <div className="pd-panel__foot">
+                    <span className="pd-panel__note">
+                      邀请注册 {inviteSummary?.total ?? data.referredCount} · 已付费 {inviteSummary?.paidCount ?? data.paidCount} ·
+                      未付费 {inviteSummary?.pendingCount ?? Math.max(0, data.referredCount - data.paidCount)} · 转化 {conversionRate}%
+                    </span>
+                    <button type="button" className="pd-link" onClick={() => setDetailPanel("invites")}>查看全部 →</button>
+                  </div>
+                )}
               </div>
             )}
 
@@ -561,10 +565,12 @@ export default function PartnerDashboard({
                     </table>
                   </div>
                 )}
-                <div className="pd-panel__foot">
-                  <span className="pd-panel__note">累计佣金 {fmt(data.totalEarned)} · 可提现 {fmt(data.available)}</span>
-                  <button type="button" className="pd-link" onClick={() => setDetailPanel("commissions")}>查看全部 →</button>
-                </div>
+                {commissions.length > 0 && (
+                  <div className="pd-panel__foot">
+                    <span className="pd-panel__note">累计佣金 {fmt(data.totalEarned)} · 可提现 {fmt(data.available)}</span>
+                    <button type="button" className="pd-link" onClick={() => setDetailPanel("commissions")}>查看全部 →</button>
+                  </div>
+                )}
               </div>
             )}
 
@@ -734,7 +740,12 @@ export default function PartnerDashboard({
 
             <section className="partner-dashboard-card pd-rule" aria-labelledby="partner-rule-title">
               <h2 id="partner-rule-title">邀请与佣金规则</h2>
-              <p>
+              {/* 手机上这段规则占掉小半屏，压成一行比例就够用了；完整表述留给宽屏。 */}
+              <p className="pd-rule__brief">
+                会员卡首单 {commissionPercent(COMMISSION_RATE.subscription.first)}、续签{" "}
+                {commissionPercent(COMMISSION_RATE.subscription.renewal)}，合伙人版 {partnerPct}
+              </p>
+              <p className="pd-rule__full">
                 邀请关系{ATTRIBUTION_LABEL}：好友注册（或补绑）即绑定，续费继续算你的业绩 ——
                 推荐会员卡，首单拿订单实付金额的 {commissionPercent(COMMISSION_RATE.subscription.first)}、
                 续签拿 {commissionPercent(COMMISSION_RATE.subscription.renewal)}；推荐合伙人版，固定拿 {partnerPct}。
