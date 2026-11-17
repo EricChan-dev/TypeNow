@@ -102,10 +102,13 @@ describe("登录页紫舞台视觉系统契约（用户 m01333 三条）", () =>
     expect(css).toContain(".login-ref__stage")
     expect(css).toContain(".login-ref__panel")
     expect(css).toContain("grid-template-columns: minmax(0, 1fr) minmax(0, 1fr)")
-    // 舞台的紫渐变三色（参考站实测色）
-    expect(css).toContain("--ref-purple-1: #8b5cf6")
-    expect(css).toContain("--ref-purple-2: #7c3aed")
-    expect(css).toContain("--ref-purple-3: #6d28d9")
+    // 舞台渐变用站点品牌蓝三级色阶（对齐 globals.css 的 --brand #2563eb），
+    // 不再用参考站的紫色 —— 用户 m02714 要求主题色和站内一致
+    expect(css).toContain("--ref-brand-1: #3b82f6")
+    expect(css).toContain("--ref-brand-2: #2563eb")
+    expect(css).toContain("--ref-brand-3: #1d4ed8")
+    expect(css).toContain("var(--ref-brand-2) 52%")
+    expect(css).not.toContain("#7c3aed")
     // 表单列固定 420 —— 参考站实测宽，不能被 flex 挤动
     expect(css).toMatch(/\.login-ref \.main_box,[\s\S]{0,240}width: 420px/)
   })

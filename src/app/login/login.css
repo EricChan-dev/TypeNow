@@ -1037,9 +1037,11 @@
   --ref-ink-3: #4b5563;
   --ref-line: #e5e7eb;
   --ref-track: #f3f4f6;
-  --ref-purple-1: #8b5cf6;
-  --ref-purple-2: #7c3aed;
-  --ref-purple-3: #6d28d9;
+  /* 品牌蓝三级色阶，和 globals.css 的 --brand #2563eb 对齐：
+     1 亮色端、2 主色（渐变中点）、3 深色端。 */
+  --ref-brand-1: #3b82f6;
+  --ref-brand-2: #2563eb;
+  --ref-brand-3: #1d4ed8;
 
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -1053,7 +1055,7 @@
   color: var(--ref-ink);
 }
 
-/* ── 左：紫色舞台 ─────────────────────────────────────────────────── */
+/* ── 左：品牌蓝舞台 ─────────────────────────────────────────────────── */
 .login-ref__stage {
   position: relative;
   display: flex;
@@ -1067,7 +1069,7 @@
   /* 用户 m01853：页面最外层不要圆角，紫色舞台直接顶到视口边缘 */
   border-radius: 0;
   color: #ffffff;
-  background: linear-gradient(135deg, #a78bfa 0%, #7c3aed 52%, #5b21b6 100%);
+  background: linear-gradient(135deg, #60a5fa 0%, var(--ref-brand-2) 52%, #1e40af 100%);
 }
 
 /* 极淡网格纹理，接近参考站那片紫的颗粒质感（纯装饰，不参与布局） */
@@ -1083,15 +1085,15 @@
   opacity: 0.06;
 }
 
-/* 参考站那两团虚化光斑（右上偏冷、左下偏紫），用径向渐变等效 blur(48px) */
+/* 两团虚化光斑（右上偏亮、左下偏深），用径向渐变等效 blur(48px) */
 .login-ref__stage::after {
   content: "";
   position: absolute;
   inset: 0;
   pointer-events: none;
   background:
-    radial-gradient(circle 190px at 75% 25%, rgb(196 181 253 / 0.28), transparent 100%),
-    radial-gradient(circle 270px at 25% 75%, rgb(139 92 246 / 0.3), transparent 100%);
+    radial-gradient(circle 190px at 75% 25%, rgb(147 197 253 / 0.28), transparent 100%),
+    radial-gradient(circle 270px at 25% 75%, rgb(37 99 235 / 0.34), transparent 100%);
 }
 
 /* 品牌锁定标 */
