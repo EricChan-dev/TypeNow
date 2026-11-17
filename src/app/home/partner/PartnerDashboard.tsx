@@ -126,6 +126,8 @@ export default function PartnerDashboard({
   const [invites, setInvites] = useState<Invite[]>([])
   const [inviteSummary, setInviteSummary] = useState<InviteSummary | null>(null)
   const [tab, setTab] = useState<"link" | "poster" | "scripts">("link")
+  // 主区 Tab：明细表是页面的主体，素材是其中一格而不是页脚的一块
+  const [mainTab, setMainTab] = useState<"invites" | "commissions" | "materials">("invites")
   const [materialPlatform, setMaterialPlatform] = useState<PromotionPlatform>("微信")
   // 提现表单与提现记录已移到独立页（withdraw/WithdrawClient）——
   // 推广中心回归「看数据」，动钱的交互集中在 /home/partner/withdraw。
@@ -419,49 +421,304 @@ export default function PartnerDashboard({
           </div>
         )}
 
-        <div className="partner-dashboard__overview">
-          <section className="partner-dashboard__metrics" aria-labelledby="partner-overview-title">
-            <div className="partner-dashboard__section-heading">
-              <h2 id="partner-overview-title">数据概览</h2>
-              <span className="partner-dashboard-status">累计数据</span>
-            </div>
-        <div className="partner-dashboard__summary-grid">
-          {/* 有退款回扣时，"可提现"要给真正能拿到手的数，否则用户按毛利去提会被扣。
-              申请提现已移到独立页：点这张卡进入（提现表单、欠款提示与提现记录都在那里）。 */}
-          <StatCard
-            label="可提现余额"
-            value={fmt(data.debt > 0 ? Math.max(0, data.available - progress.offsetFen) : data.available)}
-            sub={
-              data.debt > 0
+        {/*
+          方案 B：一整条横幅，把「我这有多少钱」和「我现在该做什么」压成同一个视觉块。
+          四个数字不再各占一张大卡（旧版四张 360×160 的卡片加起来 700 多像素高，
+          前两屏全被数字吃掉了），改成主数字 + 一行明细。
+        */}
+        <section className="pd-hero" aria-labelledby="partner-overview-title">
+          <div className="pd-hero__main">
+            <span className="pd-hero__label" id="partner-overview-title">可提现余额</span>
+            <strong className="pd-hero__amount">
+              {fmt(data.debt > 0 ? Math.max(0, data.available - progress.offsetFen) : data.available)}
+            </strong>
+            <span className="pd-hero__hint">
+              {data.debt > 0
                 ? `另有 ${fmt(data.debt)} 退款回扣待抵扣`
                 : data.available > 0
-                  ? "点击提现"
-                  : "暂无待提现佣金"
-            }
-            accent
-            onClick={() => router.push("/home/partner/withdraw")}
-            clickable
-          />
-          <StatCard label="累计佣金" value={fmt(data.totalEarned)} onClick={() => setDetailPanel("commissions")} clickable />
-          {/* 2026-11 取消冷静期后不再有「待生效」；这张卡改成「已提现」，
-              让推广员一眼看到累计已结算金额，而不是一个恒为 ¥0.00 的占位。 */}
-          <StatCard label="已提现" value={fmt(data.withdrawn)} sub="累计已发起提现的佣金" />
-          <StatCard
-            label="邀请注册"
-            value={String(data.referredCount)}
-            sub={`付费 ${data.paidCount} 人 · 转化 ${conversionRate}%`}
-            onClick={() => setDetailPanel("invites")}
-            clickable
-          />
-        </div>
+                  ? "可以提现，提现记录在提现页"
+                  : "暂无待提现佣金"}
+            </span>
+          </div>
 
+          <dl className="pd-hero__stats">
+            <div>
+              <dt>累计佣金</dt>
+              <dd><button type="button" onClick={() => setMainTab("commissions")}>{fmt(data.totalEarned)}</button></dd>
+            </div>
+            <div>
+              <dt>已提现</dt>
+              <dd><button type="button" onClick={() => router.push("/home/partner/withdraw")}>{fmt(data.withdrawn)}</button></dd>
+            </div>
+            <div>
+              <dt>邀请注册</dt>
+              <dd><button type="button" onClick={() => setMainTab("invites")}>{data.referredCount}</button></dd>
+            </div>
+            <div>
+              <dt>付费转化</dt>
+              <dd><button type="button" onClick={() => setMainTab("invites")}>{data.paidCount} 人 · {conversionRate}%</button></dd>
+            </div>
+          </dl>
+
+          <div className="pd-hero__actions">
+            <button type="button" className="pd-hero__cta" onClick={copyLink}>复制邀请链接</button>
+            <button
+              type="button"
+              className="pd-hero__ghost"
+              onClick={() => { setMainTab("materials"); setTab("poster") }}
+            >
+              生成分享海报
+            </button>
+            <button type="button" className="pd-hero__ghost" onClick={() => router.push("/home/partner/withdraw")}>
+              去提现
+            </button>
+          </div>
+        </section>
+
+        {/*
+          方案 C：左主区用 Tab + 表格承载明细，右栏 264 只放「今天该做什么」和规则。
+          表格是唯一不会随着邀请人数增长而崩掉的载体 —— 旧版三张卡片各塞 3 条记录，
+          第 4 个人开始就只能「查看全部」。
+        */}
+        <div className="pd-body">
+          <section className="pd-main" aria-label="推广明细">
+            <div className="pd-tabs" role="tablist" aria-label="推广明细">
+              {([
+                ["invites", "邀请明细", inviteSummary?.total ?? data.referredCount],
+                ["commissions", "佣金流水", commissions.length],
+                ["materials", "素材中心", null],
+              ] as const).map(([key, label, count]) => (
+                <button
+                  key={key}
+                  role="tab"
+                  aria-selected={mainTab === key}
+                  className={mainTab === key ? "pd-tab pd-tab--on" : "pd-tab"}
+                  onClick={() => setMainTab(key)}
+                >
+                  {label}
+                  {count !== null && count > 0 && <span className="pd-tab__count">{count}</span>}
+                </button>
+              ))}
+            </div>
+
+            {mainTab === "invites" && (
+              <div className="pd-panel">
+                {invites.length === 0 ? (
+                  <p className="pd-empty">还没有邀请记录 —— 复制链接发给第一个好友，注册后自动归到你名下。</p>
+                ) : (
+                  <div className="pd-table-wrap">
+                    <table className="pd-table">
+                      <thead>
+                        <tr><th>好友</th><th>注册时间</th><th>状态</th></tr>
+                      </thead>
+                      <tbody>
+                        {invites.map((v) => (
+                          <tr key={v.userId}>
+                            <td>{v.phone ?? v.name ?? "好友"}</td>
+                            <td className="pd-table__muted">
+                              {new Date(v.registeredAt).toLocaleDateString()} · {v.practiced ? "已开始练习" : "还没开始练"}
+                            </td>
+                            <td>
+                              <span className={v.paid ? "pd-pill pd-pill--ok" : "pd-pill"}>{v.paid ? "已付费" : "未付费"}</span>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+                <div className="pd-panel__foot">
+                  <span className="pd-panel__note">
+                    邀请注册 {inviteSummary?.total ?? data.referredCount} · 已付费 {inviteSummary?.paidCount ?? data.paidCount} ·
+                    未付费 {inviteSummary?.pendingCount ?? Math.max(0, data.referredCount - data.paidCount)} · 转化 {conversionRate}%
+                  </span>
+                  <button type="button" className="pd-link" onClick={() => setDetailPanel("invites")}>查看全部 →</button>
+                </div>
+              </div>
+            )}
+
+            {mainTab === "commissions" && (
+              <div className="pd-panel">
+                {commissions.length === 0 ? (
+                  <p className="pd-empty">从第一笔佣金开始记录 —— 好友付费后，这里会出现每一笔的金额与状态。</p>
+                ) : (
+                  <div className="pd-table-wrap">
+                    <table className="pd-table">
+                      <thead>
+                        <tr><th>时间</th><th>来源</th><th>订单</th><th>金额</th><th>状态</th></tr>
+                      </thead>
+                      <tbody>
+                        {commissions.map((c) => (
+                          <tr key={c.id}>
+                            <td className="pd-table__muted">{new Date(c.createdAt).toLocaleDateString()}</td>
+                            <td>{c.referredUserPhone ?? "用户"} · {COMMISSION_TYPE_LABELS[c.commissionType]}</td>
+                            <td className="pd-table__muted">{fmt(c.grossAmount)} × {commissionPercent(Number(c.rate))}</td>
+                            <td><strong>{fmt(c.commissionAmount)}</strong></td>
+                            <td><StatusBadge status={c.status} /></td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+                <div className="pd-panel__foot">
+                  <span className="pd-panel__note">累计佣金 {fmt(data.totalEarned)} · 可提现 {fmt(data.available)}</span>
+                  <button type="button" className="pd-link" onClick={() => setDetailPanel("commissions")}>查看全部 →</button>
+                </div>
+              </div>
+            )}
+
+            {mainTab === "materials" && (
+              <div className="pd-panel pd-panel--materials" id="partner-material-tools">
+                <div className="bg-muted/40 border border-border rounded-2xl overflow-hidden">
+                  <div className="flex border-b border-border">
+                    {([["link", "邀请链接"], ["poster", "分享海报"], ["scripts", "推广素材"]] as const).map(([key, label]) => (
+                      <button
+                        key={key}
+                        onClick={() => setTab(key)}
+                        className={`flex-1 py-2.5 text-[13px] font-medium transition-colors sm:py-3 sm:text-sm ${tab === key ? "text-foreground border-b-2 border-foreground" : "text-muted-foreground"}`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="p-3 sm:p-4">
+                    {tab === "link" && (
+                      <div className="flex flex-col gap-3">
+                        <div className="bg-muted/60 rounded-xl p-2.5 text-[12.5px] text-foreground/70 font-mono break-all sm:p-3 sm:text-sm">{inviteLink}</div>
+                        <button onClick={copyLink} className="w-full py-2.5 rounded-xl bg-foreground text-background font-medium text-[13px] hover:bg-foreground/90 transition-colors sm:py-3 sm:text-sm">
+                          复制邀请链接
+                        </button>
+                        <div className="text-xs text-muted-foreground/70 text-center">邀请码：{data.inviteCode}</div>
+                      </div>
+                    )}
+
+                    {tab === "poster" && (
+                      <div className="flex flex-col gap-3">
+                        {posterUrl ? (
+                          <>
+                            <img src={posterUrl} alt="分享海报" className="partner-dashboard__poster rounded-xl" />
+                            <p className="text-xs text-muted-foreground text-center">长按图片保存到相册</p>
+                            <button onClick={() => setPosterUrl(null)} className="text-xs text-muted-foreground/70 text-center">重新生成</button>
+                          </>
+                        ) : (
+                          <button
+                            onClick={generatePoster}
+                            disabled={generatingPoster}
+                            className="w-full py-3 rounded-xl bg-foreground text-background font-medium text-sm hover:bg-foreground/90 disabled:opacity-50 transition-colors"
+                          >
+                            {generatingPoster ? "生成中..." : "生成分享海报"}
+                          </button>
+                        )}
+                        {/* 海报里带二维码，而小红书明令禁止二维码/水印 —— 必须在这里说清楚，
+                            否则等于平台在教推广员踩线（处罚可到永久封禁账号）。 */}
+                        <div className="bg-amber-500/10 border border-amber-500/20 rounded-xl p-3 text-xs text-amber-400 leading-relaxed">
+                          这张海报<b>带二维码</b>，只能用在<b>微信朋友圈 / 私聊</b>。
+                          小红书明令禁止二维码、水印与站外链接，发在那里会被限流甚至封号 ——
+                          小红书请改用「推广素材」里的小红书版本。
+                        </div>
+                      </div>
+                    )}
+
+                    {tab === "scripts" && (
+                      <div className="flex flex-col gap-3">
+                        {/* 平台切换：默认微信（唯一能直接放链接的场景） */}
+                        <div className="flex gap-2">
+                          {PLATFORM_ORDER.map((p) => (
+                            <button
+                              key={p}
+                              onClick={() => setMaterialPlatform(p)}
+                              className={`flex-1 py-2 rounded-lg text-xs font-medium transition-colors ${
+                                materialPlatform === p
+                                  ? "bg-foreground text-background"
+                                  : "bg-muted/60 text-muted-foreground hover:text-foreground"
+                              }`}
+                            >
+                              {p}
+                            </button>
+                          ))}
+                        </div>
+
+                        {/* 该平台的红线。asOf 必须显示 —— 平台规则会变，
+                            一张不标日期的"红线表"比没有更危险。 */}
+                        {platformRule && (
+                          <div
+                            className={`rounded-xl p-3 text-xs leading-relaxed border ${
+                              platformRule.linkAllowed
+                                ? "bg-emerald-500/10 border-emerald-500/20 text-emerald-400"
+                                : "bg-amber-500/10 border-amber-500/20 text-amber-400"
+                            }`}
+                          >
+                            <div className="flex items-center gap-1.5 font-medium">
+                              <AlertTriangle className="h-3.5 w-3.5" />
+                              {platformRule.linkAllowed ? "可以放链接和二维码" : "不能放链接，也不能放二维码"}
+                            </div>
+                            <p className="mt-1 opacity-90">{platformRule.note}</p>
+                            <p className="mt-1 opacity-60">{platformRule.asOf}</p>
+                          </div>
+                        )}
+
+                        {platformMaterials.map((m) => (
+                          <div key={m.id} className="bg-muted/60 rounded-xl p-4 flex flex-col gap-3">
+                            <div className="flex items-center justify-between">
+                              <span className="text-xs text-muted-foreground font-medium">{m.scene}</span>
+                              <button
+                                onClick={() => copyMaterial(m, "example")}
+                                className="text-xs text-sky-400 hover:text-sky-300"
+                              >
+                                复制示例
+                              </button>
+                            </div>
+
+                            {/* 骨架：告诉推广员"按什么顺序说"，不是让他抄 */}
+                            <div className="flex flex-col gap-1.5">
+                              <span className="text-[11px] text-muted-foreground/70">按这个结构用自己的话写：</span>
+                              {m.skeleton.map((sk, i) => (
+                                <div key={i} className="flex gap-2 text-xs text-foreground/70 leading-relaxed">
+                                  <span className="text-muted-foreground/50 shrink-0">{i + 1}.</span>
+                                  <span>{sk}</span>
+                                </div>
+                              ))}
+                            </div>
+
+                            <div className="border-t border-border/50 pt-3">
+                              <span className="text-[11px] text-muted-foreground/70">示例（记得改成你自己的话）：</span>
+                              <p className="text-sm text-foreground/70 leading-relaxed whitespace-pre-line mt-1">{m.example}</p>
+                            </div>
+
+                            <details className="text-xs">
+                              <summary className="text-muted-foreground/70 cursor-pointer">为什么这样写</summary>
+                              <p className="text-foreground/60 leading-relaxed mt-2">{m.why}</p>
+                            </details>
+
+                            <div className="bg-red-500/5 border border-red-500/15 rounded-lg p-2.5 flex flex-col gap-1">
+                              {m.avoid.map((a, i) => (
+                                <div key={i} className="flex gap-1.5 text-[11px] text-red-400/80 leading-relaxed">
+                                  <span className="shrink-0">·</span>
+                                  <span>{a}</span>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        ))}
+
+                        <div className="text-[11px] text-muted-foreground/50 text-center">
+                          素材库版本 {PROMOTION_MATERIALS_VERSION} · 不要承诺收益或收入，只需如实描述你自己的使用体验
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
           </section>
 
-          <aside className="partner-dashboard__sidebar">
-            <section className="partner-dashboard-card partner-dashboard__tasks" aria-labelledby="partner-tasks-title">
+          <aside className="pd-rail">
+            <section className="partner-dashboard-card partner-dashboard__tasks pd-tasks" aria-labelledby="partner-tasks-title">
               <h2 id="partner-tasks-title">今日任务</h2>
               <p className="partner-dashboard__note">从已有邀请开始，分享真实的使用体验。</p>
-              <button className="partner-dashboard__task" onClick={() => setDetailPanel("invites")}>
+              <button className="partner-dashboard__task" onClick={() => setMainTab("invites")}>
                 <span><strong>跟进邀请好友</strong><small>{inviteSummary ? `还有 ${inviteSummary.pendingCount} 位好友未付费，随时可跟进` : "查看邀请记录与好友练习进度"}</small></span>
                 <ChevronRight aria-hidden="true" className="h-4 w-4 shrink-0" />
               </button>
@@ -469,215 +726,23 @@ export default function PartnerDashboard({
                 <span><strong>查看提现进度</strong><small>{progress.canWithdraw ? "已有可提现佣金，前往查看" : data.debt > 0 ? "退款回扣抵扣情况可在提现页查看" : "继续积累佣金，查看提现条件"}</small></span>
                 <ChevronRight aria-hidden="true" className="h-4 w-4 shrink-0" />
               </button>
+              <button className="partner-dashboard__task" onClick={() => { setMainTab("materials"); setTab("scripts") }}>
+                <span><strong>领一份推广素材</strong><small>按平台规则挑文案，别踩红线</small></span>
+                <ChevronRight aria-hidden="true" className="h-4 w-4 shrink-0" />
+              </button>
             </section>
-            <section className="partner-dashboard-card partner-dashboard__quick-actions" aria-labelledby="partner-actions-title">
-              <h2 id="partner-actions-title">快捷操作</h2>
-              <button onClick={copyLink} className="partner-dashboard-action">复制邀请链接</button>
-              <div className="partner-dashboard__action-pair">
-                <button className="partner-dashboard__secondary-action" onClick={() => { setTab("poster"); document.getElementById("partner-material-tools")?.scrollIntoView({ behavior: "smooth" }) }}>生成分享海报</button>
-                <button className="partner-dashboard__secondary-action" onClick={() => { setTab("scripts"); document.getElementById("partner-material-tools")?.scrollIntoView({ behavior: "smooth" }) }}>推广素材</button>
-              </div>
+
+            <section className="partner-dashboard-card pd-rule" aria-labelledby="partner-rule-title">
+              <h2 id="partner-rule-title">邀请与佣金规则</h2>
+              <p>
+                邀请关系{ATTRIBUTION_LABEL}：好友注册（或补绑）即绑定，续费继续算你的业绩 ——
+                推荐会员卡，首单拿订单实付金额的 {commissionPercent(COMMISSION_RATE.subscription.first)}、
+                续签拿 {commissionPercent(COMMISSION_RATE.subscription.renewal)}；推荐合伙人版，固定拿 {partnerPct}。
+              </p>
+              <p className="pd-rule__meta">邀请码 {data.inviteCode}</p>
             </section>
           </aside>
         </div>
-
-        <div className="partner-dashboard__details">
-          <section className="partner-dashboard-card" aria-labelledby="partner-invites-title">
-            <div className="partner-dashboard__section-heading">
-              <h2 id="partner-invites-title">邀请概况</h2>
-              <button className="partner-dashboard__text-action" onClick={() => setDetailPanel("invites")}>查看全部</button>
-            </div>
-            <dl className="partner-dashboard__invite-counts">
-              <div><dt>邀请注册</dt><dd>{inviteSummary?.total ?? data.referredCount}</dd></div>
-              <div><dt>已付费</dt><dd>{inviteSummary?.paidCount ?? data.paidCount}</dd></div>
-              <div><dt>未付费</dt><dd>{inviteSummary?.pendingCount ?? Math.max(0, data.referredCount - data.paidCount)}</dd></div>
-            </dl>
-            {invites.length === 0 ? (
-              <p className="partner-dashboard__empty">暂无邀请记录，分享链接邀请第一位好友。</p>
-            ) : (
-              <ul className="partner-dashboard__records">
-                {invites.slice(0, 3).map((v) => (
-                  <li key={v.userId}>
-                    <div><strong>{v.phone ?? v.name ?? "好友"}</strong><small>{new Date(v.registeredAt).toLocaleDateString()} 注册 · {v.practiced ? "已开始练习" : "还没开始练"}</small></div>
-                    <span className="partner-dashboard-status">{v.paid ? "已付费" : "未付费"}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-          <section className="partner-dashboard-card" aria-labelledby="partner-commissions-title">
-            <div className="partner-dashboard__section-heading">
-              <h2 id="partner-commissions-title">最近佣金</h2>
-              <button className="partner-dashboard__text-action" onClick={() => setDetailPanel("commissions")}>查看全部</button>
-            </div>
-            {commissions.length === 0 ? (
-              <p className="partner-dashboard__empty">从第一笔佣金开始记录</p>
-            ) : (
-              <ul className="partner-dashboard__records">
-                {commissions.slice(0, 3).map((c) => (
-                  <li key={c.id}>
-                    <div><strong>{c.referredUserPhone ?? "用户"} · {COMMISSION_TYPE_LABELS[c.commissionType]}</strong><small>{new Date(c.createdAt).toLocaleDateString()} · 订单 {fmt(c.grossAmount)} × {commissionPercent(Number(c.rate))}</small></div>
-                    <div className="partner-dashboard__record-amount"><strong>{fmt(c.commissionAmount)}</strong><StatusBadge status={c.status} /></div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        </div>
-
-        {/* 素材入口保留同一份 tab 与生成逻辑，快捷操作只负责定位。 */}
-        <section id="partner-material-tools" className="partner-dashboard__tools" aria-labelledby="partner-tools-title">
-          <div className="partner-dashboard__section-heading"><h2 id="partner-tools-title">分享工具</h2><span className="partner-dashboard__note">按平台选择合适的素材</span></div>
-        <div className="bg-muted/40 border border-border rounded-2xl overflow-hidden">
-          <div className="flex border-b border-border">
-            {([["link", "邀请链接"], ["poster", "分享海报"], ["scripts", "推广素材"]] as const).map(([key, label]) => (
-              <button
-                key={key}
-                onClick={() => setTab(key)}
-                className={`flex-1 py-2.5 text-[13px] font-medium transition-colors sm:py-3 sm:text-sm ${tab === key ? "text-foreground border-b-2 border-foreground" : "text-muted-foreground"}`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-
-          <div className="p-3 sm:p-4">
-            {tab === "link" && (
-              <div className="flex flex-col gap-3">
-                <div className="bg-muted/60 rounded-xl p-2.5 text-[12.5px] text-foreground/70 font-mono break-all sm:p-3 sm:text-sm">{inviteLink}</div>
-                <button onClick={copyLink} className="w-full py-2.5 rounded-xl bg-foreground text-background font-medium text-[13px] hover:bg-foreground/90 transition-colors sm:py-3 sm:text-sm">
-                  复制邀请链接
-                </button>
-                <div className="text-xs text-muted-foreground/70 text-center">邀请码：{data.inviteCode}</div>
-                <details className="text-xs text-muted-foreground leading-relaxed">
-                  <summary className="cursor-pointer">邀请与佣金规则</summary>
-                  <p className="mt-2">邀请关系{ATTRIBUTION_LABEL}：好友注册（或补绑）即绑定，续费继续算你的业绩 ——
-                  推荐会员卡，首单拿订单实付金额的{" "}
-                  {commissionPercent(COMMISSION_RATE.subscription.first)}、续签拿{" "}
-                  {commissionPercent(COMMISSION_RATE.subscription.renewal)}；推荐合伙人版，固定拿{" "}
-                  {partnerPct}。</p>
-                </details>
-              </div>
-            )}
-
-            {tab === "poster" && (
-              <div className="flex flex-col gap-3">
-                {posterUrl ? (
-                  <>
-                    <img src={posterUrl} alt="分享海报" className="partner-dashboard__poster rounded-xl" />
-                    <p className="text-xs text-muted-foreground text-center">长按图片保存到相册</p>
-                    <button onClick={() => setPosterUrl(null)} className="text-xs text-muted-foreground/70 text-center">重新生成</button>
-                  </>
-                ) : (
-                  <button
-                    onClick={generatePoster}
-                    disabled={generatingPoster}
-                    className="w-full py-3 rounded-xl bg-foreground text-background font-medium text-sm hover:bg-foreground/90 disabled:opacity-50 transition-colors"
-                  >
-                    {generatingPoster ? "生成中..." : "生成分享海报"}
-                  </button>
-                )}
-                {/* 海报里带二维码，而小红书明令禁止二维码/水印 —— 必须在这里说清楚，
-                    否则等于平台在教推广员踩线（处罚可到永久封禁账号）。 */}
-                <div className="bg-amber-500/10 border border-amber-500/20 rounded-xl p-3 text-xs text-amber-400 leading-relaxed">
-                  这张海报<b>带二维码</b>，只能用在<b>微信朋友圈 / 私聊</b>。
-                  小红书明令禁止二维码、水印与站外链接，发在那里会被限流甚至封号 ——
-                  小红书请改用「推广素材」里的小红书版本。
-                </div>
-              </div>
-            )}
-
-            {tab === "scripts" && (
-              <div className="flex flex-col gap-3">
-                {/* 平台切换：默认微信（唯一能直接放链接的场景） */}
-                <div className="flex gap-2">
-                  {PLATFORM_ORDER.map((p) => (
-                    <button
-                      key={p}
-                      onClick={() => setMaterialPlatform(p)}
-                      className={`flex-1 py-2 rounded-lg text-xs font-medium transition-colors ${
-                        materialPlatform === p
-                          ? "bg-foreground text-background"
-                          : "bg-muted/60 text-muted-foreground hover:text-foreground"
-                      }`}
-                    >
-                      {p}
-                    </button>
-                  ))}
-                </div>
-
-                {/* 该平台的红线。asOf 必须显示 —— 平台规则会变，
-                    一张不标日期的"红线表"比没有更危险。 */}
-                {platformRule && (
-                  <div
-                    className={`rounded-xl p-3 text-xs leading-relaxed border ${
-                      platformRule.linkAllowed
-                        ? "bg-emerald-500/10 border-emerald-500/20 text-emerald-400"
-                        : "bg-amber-500/10 border-amber-500/20 text-amber-400"
-                    }`}
-                  >
-                    <div className="flex items-center gap-1.5 font-medium">
-                      <AlertTriangle className="h-3.5 w-3.5" />
-                      {platformRule.linkAllowed ? "可以放链接和二维码" : "不能放链接，也不能放二维码"}
-                    </div>
-                    <p className="mt-1 opacity-90">{platformRule.note}</p>
-                    <p className="mt-1 opacity-60">{platformRule.asOf}</p>
-                  </div>
-                )}
-
-                {platformMaterials.map((m) => (
-                  <div key={m.id} className="bg-muted/60 rounded-xl p-4 flex flex-col gap-3">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs text-muted-foreground font-medium">{m.scene}</span>
-                      <button
-                        onClick={() => copyMaterial(m, "example")}
-                        className="text-xs text-sky-400 hover:text-sky-300"
-                      >
-                        复制示例
-                      </button>
-                    </div>
-
-                    {/* 骨架：告诉推广员"按什么顺序说"，不是让他抄 */}
-                    <div className="flex flex-col gap-1.5">
-                      <span className="text-[11px] text-muted-foreground/70">按这个结构用自己的话写：</span>
-                      {m.skeleton.map((s, i) => (
-                        <div key={i} className="flex gap-2 text-xs text-foreground/70 leading-relaxed">
-                          <span className="text-muted-foreground/50 shrink-0">{i + 1}.</span>
-                          <span>{s}</span>
-                        </div>
-                      ))}
-                    </div>
-
-                    <div className="border-t border-border/50 pt-3">
-                      <span className="text-[11px] text-muted-foreground/70">示例（记得改成你自己的话）：</span>
-                      <p className="text-sm text-foreground/70 leading-relaxed whitespace-pre-line mt-1">{m.example}</p>
-                    </div>
-
-                    <details className="text-xs">
-                      <summary className="text-muted-foreground/70 cursor-pointer">为什么这样写</summary>
-                      <p className="text-foreground/60 leading-relaxed mt-2">{m.why}</p>
-                    </details>
-
-                    <div className="bg-red-500/5 border border-red-500/15 rounded-lg p-2.5 flex flex-col gap-1">
-                      {m.avoid.map((a, i) => (
-                        <div key={i} className="flex gap-1.5 text-[11px] text-red-400/80 leading-relaxed">
-                          <span className="shrink-0">·</span>
-                          <span>{a}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-
-                <div className="text-[11px] text-muted-foreground/50 text-center">
-                  素材库版本 {PROMOTION_MATERIALS_VERSION} · 不要承诺收益或收入，只需如实描述你自己的使用体验
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-
-        </section>
 
       </div>
 

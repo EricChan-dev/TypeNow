@@ -35,46 +35,47 @@ describe("推广看板：响应式数据驾驶舱", () => {
   const dashboard = stripComments(read("src/app/home/partner/PartnerDashboard.tsx"))
   const css = read("src/app/home/partner/partner-dashboard.css")
 
-  it("区分数据概览、今日任务、快捷操作与真实明细", () => {
-    for (const section of ["overview", "tasks", "quick-actions", "summary-grid", "details", "focus"]) {
-      expect(dashboard).toContain(`partner-dashboard__${section}`)
+  // 2026-11 改成「横幅 + 明细表」（用户选的 B+C）：
+  // 旧版四张 360×160 的指标卡 + 侧栏卡 + 两张记录卡，1180 宽的轨道要滚 1445px，
+  // 其中一半高度是空白。现在「多少钱 / 该做什么」在一条横幅里，明细进表格。
+  it("横幅承载总览，明细进 Tab，今日任务留在右栏", () => {
+    for (const section of ["pd-hero", "pd-body", "pd-tabs", "pd-panel", "pd-rail"]) {
+      expect(dashboard).toContain(`className="${section}"`)
+      expect(css, section).toContain(`.${section}`)
     }
-    for (const label of ["今日任务", "复制邀请链接", "生成分享海报", "推广素材", "邀请概况", "最近佣金", "从第一笔佣金开始记录"]) {
+    expect(dashboard).toContain("partner-dashboard__tasks")
+    for (const label of ["今日任务", "复制邀请链接", "生成分享海报", "推广素材", "邀请明细", "佣金流水", "从第一笔佣金开始记录"]) {
       expect(dashboard).toContain(label)
     }
     expect(dashboard).not.toContain("max-w-lg mx-auto")
-    const [compact, desktop] = css.split("@media (min-width: 1024px)")
-    expect(desktop).toBeDefined()
-    expect(compact).toMatch(/\.partner-dashboard__overview,[\s\S]*?grid-template-columns: minmax\(0, 1fr\)/)
-    expect(desktop).toMatch(/\.partner-dashboard__overview\s*\{[^}]*grid-template-columns: minmax\(0, 2fr\) minmax\(0, 1fr\)/)
-    expect(desktop).toMatch(/\.partner-dashboard__summary-grid,[\s\S]*?\.partner-dashboard__details\s*\{[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/)
     expect(css).toContain("--partner-track-width: 1180px")
     expect(css).toContain("overflow-wrap: anywhere")
     expect(css).toContain(":focus-visible")
     expect(css).not.toContain("100vh")
   })
 
-  it("每个驾驶舱类都有样式，且收款提示不存在时不占位", () => {
-    const classes = new Set(dashboard.match(/partner-dashboard__[a-z-]+/g))
-    for (const className of classes) {
-      expect(css, className).toContain(`.${className}`)
-    }
-    expect(dashboard).toMatch(/\{data\.pendingConfirm && \(\s*<div className="partner-dashboard__focus">/)
-    expect(css).toMatch(/\.partner-dashboard__poster\s*\{[^}]*max-width: 320px/)
+  it("主体是「左表格 / 右窄栏」，窄屏退回单列", () => {
+    // 桌面两栏写在基础规则里，所以窄屏必须在 max-width 里改回单列
+    expect(css).toMatch(/\.pd-body\s*\{[^}]*grid-template-columns: minmax\(0, 1fr\) 264px/)
+    const mobile = css.slice(css.lastIndexOf("@media (max-width: 1023px)"))
+    expect(mobile).toMatch(/\.pd-body\s*\{[^}]*grid-template-columns: minmax\(0, 1fr\)/)
   })
 
-  it("可提现余额在 DOM 中优先，小屏次要指标压成短行", () => {
-    const summary = dashboard.slice(dashboard.indexOf('className="partner-dashboard__summary-grid"'))
-    expect(summary).toMatch(/<StatCard\s+label="可提现余额"/)
-    expect(summary.indexOf('label="可提现余额"')).toBeLessThan(summary.indexOf('label="累计佣金"'))
-    const mobile = css.split("@media (max-width: 1023px)")[1]
-    expect(mobile).toMatch(/\.partner-dashboard__summary-grid\s*\{\s*gap: 8px/)
-    expect(mobile).toMatch(/\.partner-dashboard__stat:not\(\.partner-dashboard__stat--accent\)\s*\{[^}]*grid-template-columns: minmax\(0, 1fr\) auto;[^}]*padding: 10px 12px/)
-    expect(mobile).toContain("grid-column: 1 / -1")
+  it("可提现余额在横幅里优先，小屏三段各自成行", () => {
+    const hero = dashboard.slice(dashboard.indexOf('className="pd-hero"'))
+    expect(hero).toContain("可提现余额")
+    expect(hero.indexOf("可提现余额")).toBeLessThan(hero.indexOf("累计佣金"))
+    expect(hero.indexOf("累计佣金")).toBeLessThan(hero.indexOf("邀请注册"))
+    const mobile = css.slice(css.lastIndexOf("@media (max-width: 1023px)"))
+    expect(mobile).toMatch(/\.pd-hero\s*\{[^}]*grid-template-columns: minmax\(0, 1fr\)/)
+    // 桌面上靠 grid-row/column 摆的三块，小屏必须回到单列，否则主数字会被挤成一列字宽
+    expect(mobile).toMatch(/\.pd-hero__main\s*\{[^}]*grid-column: 1/)
+    expect(mobile).toMatch(/\.pd-hero__actions\s*\{[^}]*grid-column: 1/)
+    expect(mobile).toMatch(/\.pd-hero__stats\s*\{[^}]*grid-column: 1/)
   })
 
-  it("概览复用真实数据及已有操作，不引入趋势占位", () => {
-    for (const field of ["data.totalEarned", "data.withdrawn", "data.referredCount", "data.paidCount", "inviteSummary?.pendingCount", "invites.slice(0, 3)", "commissions.slice(0, 3)"]) {
+  it("明细复用真实数据及已有操作，不引入趋势占位", () => {
+    for (const field of ["data.totalEarned", "data.withdrawn", "data.referredCount", "data.paidCount", "inviteSummary?.pendingCount", "invites.map", "commissions.map"]) {
       expect(dashboard).toContain(field)
     }
     expect(dashboard).toContain('onClick={copyLink}')

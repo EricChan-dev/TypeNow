@@ -384,3 +384,356 @@
     grid-column: 1 / -1;
   }
 }
+
+/* ===================================================================
+   2026-11 布局：横幅 + 明细表（方案 B+C）
+   -------------------------------------------------------------------
+   旧版是「四张 360×160 指标卡 + 侧栏任务卡 + 两张记录卡 + 页脚工具」，
+   1180 宽的轨道里要滚 1445px 才看得完，而其中一半高度是空白。
+   这一版把「我有多少钱 / 我现在该做什么」压进一条横幅，
+   明细改用 Tab + 表格 —— 表格是唯一不会随邀请人数增长而崩的载体。
+   =================================================================== */
+
+.partner-dashboard .pd-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 16px 28px;
+  padding: 24px 26px;
+  border-radius: var(--partner-radius);
+  color: #fff;
+  background: linear-gradient(120deg, #2563eb 0%, #4f46e5 55%, #7c3aed 100%);
+  box-shadow: 0 18px 40px -28px rgba(37, 99, 235, 0.9);
+}
+
+.partner-dashboard .pd-hero__main {
+  grid-column: 1;
+  grid-row: 1;
+  min-width: 0;
+}
+
+.partner-dashboard .pd-hero__label {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.75);
+}
+
+.partner-dashboard .pd-hero__amount {
+  display: block;
+  margin: 6px 0 4px;
+  font-size: 40px;
+  font-weight: 750;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.partner-dashboard .pd-hero__hint {
+  display: block;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.82);
+}
+
+.partner-dashboard .pd-hero__stats {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  grid-row: 2;
+  gap: 10px 32px;
+  margin: 0;
+  padding-top: 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+.partner-dashboard .pd-hero__stats div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.partner-dashboard .pd-hero__stats dt {
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.partner-dashboard .pd-hero__stats dd {
+  margin: 0;
+}
+
+.partner-dashboard .pd-hero__stats dd button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #fff;
+  font: inherit;
+  font-size: 17px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  border-bottom: 1px dashed rgba(255, 255, 255, 0.35);
+}
+
+.partner-dashboard .pd-hero__stats dd button:hover {
+  border-bottom-color: rgba(255, 255, 255, 0.8);
+}
+
+.partner-dashboard .pd-hero__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  grid-column: 2;
+  grid-row: 1;
+  align-self: center;
+}
+
+.partner-dashboard .pd-hero__cta {
+  height: 40px;
+  padding: 0 20px;
+  white-space: nowrap;
+  border: 0;
+  border-radius: 10px;
+  background: #fff;
+  color: #1d4ed8;
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.partner-dashboard .pd-hero__cta:hover {
+  background: #f1f5f9;
+}
+
+.partner-dashboard .pd-hero__ghost {
+  height: 36px;
+  padding: 0 16px;
+  white-space: nowrap;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.partner-dashboard .pd-hero__ghost:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+/* 主体：左表格 / 右栏（264） */
+.partner-dashboard .pd-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 264px;
+  align-items: start;
+  gap: var(--partner-gap);
+  min-width: 0;
+}
+
+.partner-dashboard .pd-main {
+  min-width: 0;
+  border: 1px solid var(--partner-border);
+  border-radius: var(--partner-radius);
+  background: var(--partner-surface);
+}
+
+.partner-dashboard .pd-tabs {
+  display: flex;
+  gap: 22px;
+  padding: 0 var(--partner-card-padding);
+  border-bottom: 1px solid var(--partner-border);
+  overflow-x: auto;
+}
+
+.partner-dashboard .pd-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: -1px;
+  padding: 14px 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--partner-muted);
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.partner-dashboard .pd-tab--on {
+  color: var(--partner-accent);
+  border-bottom-color: var(--partner-accent);
+}
+
+.partner-dashboard .pd-tab__count {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.22);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.partner-dashboard .pd-panel {
+  padding: var(--partner-card-padding);
+}
+
+.partner-dashboard .pd-empty {
+  margin: 0;
+  padding: 44px 8px;
+  text-align: center;
+  color: var(--partner-muted);
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.partner-dashboard .pd-table-wrap {
+  overflow-x: auto;
+}
+
+.partner-dashboard .pd-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.partner-dashboard .pd-table th {
+  padding: 0 14px 10px 0;
+  color: var(--partner-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.partner-dashboard .pd-table td {
+  padding: 12px 14px 12px 0;
+  border-top: 1px solid var(--partner-border);
+  vertical-align: middle;
+}
+
+.partner-dashboard .pd-table :where(th, td):last-child {
+  padding-right: 0;
+}
+
+.partner-dashboard .pd-table__muted {
+  color: var(--partner-muted);
+}
+
+.partner-dashboard .pd-pill {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.16);
+  color: var(--partner-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.partner-dashboard .pd-pill--ok {
+  background: rgba(16, 185, 129, 0.14);
+  color: #059669;
+}
+
+.partner-dashboard .pd-panel__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-top: 6px;
+  padding-top: 14px;
+  border-top: 1px solid var(--partner-border);
+}
+
+.partner-dashboard .pd-panel__note {
+  color: var(--partner-muted);
+  font-size: 12px;
+}
+
+.partner-dashboard .pd-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--partner-accent);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.partner-dashboard .pd-rail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--partner-gap);
+  min-width: 0;
+}
+
+.partner-dashboard .pd-tasks h2,
+.partner-dashboard .pd-rule h2 {
+  margin: 0 0 4px;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.partner-dashboard .pd-rule p {
+  margin: 10px 0 0;
+  color: var(--partner-muted);
+  font-size: 12.5px;
+  line-height: 1.7;
+}
+
+.partner-dashboard .pd-rule__meta {
+  font-size: 11.5px;
+  opacity: 0.8;
+}
+
+@media (max-width: 1023px) {
+  .partner-dashboard .pd-hero {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+    padding: 20px;
+  }
+
+  /* 桌面上靠 grid-column/grid-row 摆的那三块，在小屏必须回到单列顺序，
+     否则 main 会被 actions 的 grid-column: 2 挤成一列字宽。 */
+  .partner-dashboard .pd-hero__main {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .partner-dashboard .pd-hero__actions {
+    grid-column: 1;
+    grid-row: 2;
+    align-self: stretch;
+  }
+
+  .partner-dashboard .pd-hero__stats {
+    grid-column: 1;
+    grid-row: 3;
+  }
+
+  .partner-dashboard .pd-hero__amount {
+    font-size: 32px;
+  }
+
+  /* 小屏上三个动作排成一行，别把首屏让给按钮 */
+  .partner-dashboard .pd-hero__actions {
+    flex-direction: row;
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+
+  .partner-dashboard .pd-hero__cta {
+    flex: 1 1 150px;
+  }
+
+  .partner-dashboard .pd-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .partner-dashboard .pd-tabs {
+    gap: 18px;
+  }
+}
