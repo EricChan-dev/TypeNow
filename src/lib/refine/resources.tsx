@@ -172,6 +172,11 @@ export const resources: IResourceItem[] = [
     meta: { label: "AI 成本", icon: <PieChartOutlined />, parent: "insight" },
   },
   {
+    name: "content-analytics",
+    list: "/admin/content-analytics",
+    meta: { label: "内容分析", icon: <BarChartOutlined />, parent: "insight" },
+  },
+  {
     name: "analytics",
     list: "/admin/analytics",
     meta: { label: "数据分析", icon: <BarChartOutlined />, parent: "insight" },

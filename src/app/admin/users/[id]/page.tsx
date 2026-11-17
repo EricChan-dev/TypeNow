@@ -8,6 +8,7 @@ import { eventLabel } from "@/lib/analytics-events"
 import { describeSignupSource } from "@/lib/signup-source"
 import { useAdminFetch } from "@/lib/admin-fetch"
 import { formatAdminTime } from "@/lib/admin-time"
+import { UserLearningOverview } from "@/components/admin/UserLearningOverview"
 
 const { Title, Text } = Typography
 
@@ -233,7 +234,7 @@ export default function UserShow() {
       <Card size="small" style={{ marginBottom: 16 }}>
         <Text type="secondary">行为概览</Text>
         <Descriptions column={4} size="small" style={{ marginTop: 8 }}>
-          <Descriptions.Item label="练习句数">{stats?.practiceCount ?? 0}</Descriptions.Item>
+          <Descriptions.Item label="练习次数">{stats?.practiceCount ?? 0}</Descriptions.Item>
           <Descriptions.Item label="埋点记录">{stats?.eventCount ?? 0}</Descriptions.Item>
           <Descriptions.Item label="已付订单">{stats?.paidOrderCount ?? 0}</Descriptions.Item>
           <Descriptions.Item label="累计支付">
@@ -253,6 +254,8 @@ export default function UserShow() {
           </Descriptions.Item>
         </Descriptions>
       </Card>
+
+      <UserLearningOverview userId={id} />
 
       {/* 基础资料 */}
       <Card style={{ marginBottom: 16 }}>
