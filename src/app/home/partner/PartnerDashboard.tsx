@@ -393,8 +393,15 @@ export default function PartnerDashboard({
 
       <div className="partner-dashboard-track partner-dashboard__layout">
         <header>
-          <p className="partner-dashboard-eyebrow">合伙人工作台</p>
-          <h1 className="partner-dashboard-title">推广中心</h1>
+          <p className="partner-dashboard-eyebrow">推广中心 · 合伙人工作台</p>
+          {/* 首屏主文案改成「最好的投资是投资自己」+ 巴菲特原句英文。
+              中文取他 2019 年 Andy Serwer 专访的原意（最好的投资就是投资自己），
+              英文用同一句的通行说法，不另译，避免中英对不上。
+              「推广中心」留在 eyebrow 里：导航高亮和页面身份都还认得出这是哪一页。 */}
+          <h1 className="partner-dashboard-title">最好的投资是投资自己</h1>
+          <p className="partner-dashboard-en" lang="en">
+            The best investment you can make is in yourself.
+          </p>
           <p className="partner-dashboard-subtitle">查看推广数据与佣金，管理你的邀请。</p>
         </header>
 

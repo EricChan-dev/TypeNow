@@ -8,7 +8,7 @@ import { animate, stagger } from "animejs"
 import {
   Camera, Check, Loader2, Phone, Crown,
   ChevronRight, Smartphone, MessageCircle,
-  ShieldCheck, ReceiptText, Sparkles, X, Plus,
+  ShieldCheck, ReceiptText, Sparkles, X, Plus, Wallet,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
@@ -17,6 +17,7 @@ import SmsSlider from "@/components/auth/SmsSlider"
 import { DELETION_CONFIRM_PHRASE, isConfirmPhraseValid } from "@/lib/account-deletion"
 import { DEFAULT_AVATARS } from "@/lib/avatars"
 import { ReferralBindCard } from "@/components/home/ReferralBindCard"
+import { AlipayBindForm } from "@/app/home/partner/alipay/AlipayBindForm"
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -741,6 +742,22 @@ export function SettingsClient({ initialUser }: { initialUser: InitialUser }) {
         <SectionCard title="邀请关系">
           <ReferralBindCard />
         </SectionCard>
+
+        {/*
+          收款支付宝（2026-11-19 用户口径：「收款支付宝要支持个人设置里也可以绑定」）。
+          只给合伙人看：/api/partner/alipay 的 POST 本身就要求 isPartner，非合伙人
+          放一个点了就报错的入口只会更差。
+          表单与独立页 /home/partner/alipay 共用一份实现（embedded），避免涉及钱的
+          校验/文案两处漂移。
+        */}
+        {initialUser.isPartner && (
+          <SectionCard title="收款支付宝">
+            <p className="text-xs text-muted-foreground">
+              支付宝付款的订单，佣金当场打到这个账户，不用再等提现。换号或解绑请联系客服。
+            </p>
+            <AlipayBindForm embedded />
+          </SectionCard>
+        )}
 
         {/* 消息通知退订 —— privacy §2.1 与 terms §9 承诺的开关 */}
         <SectionCard title="消息通知">

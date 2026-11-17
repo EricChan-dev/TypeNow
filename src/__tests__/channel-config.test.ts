@@ -13,9 +13,9 @@ describe("channel config", () => {
     expect(loadChannelConfig({})).toEqual(DEFAULT_CHANNEL_CONFIG)
     expect(DEFAULT_CHANNEL_CONFIG).toEqual({
       paymentWechatEnabled: true,
-      paymentAlipayEnabled: false,
+      paymentAlipayEnabled: true,
       payoutWechatEnabled: true,
-      payoutAlipayEnabled: false,
+      payoutAlipayEnabled: true,
       payoutSettlementMode: "t_plus_1",
       payoutCutoffHour: 23,
     } satisfies ChannelConfig)

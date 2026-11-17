@@ -151,6 +151,17 @@
   font-style: normal;
   color: var(--brand);
 }
+/* 首屏英文行：跟着标题、不抢标题。斜体 + --muted（深浅两套主题都已定义该变量），
+   字号压在 lead（16px）之下，避免首屏出现两套标题在打架。 */
+.prv3-hero__en {
+  max-width: 640px;
+  margin: 12px auto 0;
+  color: var(--muted);
+  font-size: 15px;
+  font-style: italic;
+  line-height: 1.7;
+  letter-spacing: 0.01em;
+}
 .prv3-hero__lead {
   max-width: 640px;
   margin: 18px auto 0;
@@ -752,6 +763,57 @@
   text-align: center;
 }
 
+/* ── 公司资质（2026-11）────────────────────────────────────────────────────── */
+/* 版式对齐用户给的参考图：居中标题 + 三张等宽卡。三项工商信息一律摊在明面上，
+   不做折叠/轮播 —— 能核验的东西不该藏在交互后面。
+   用 `.prv3 .prv3-company`（0,2,0）而不是单类：与上面的
+   `.prv3 .prv3-sec > *`（0,2,0）同权重且排在后面，才能把 880px 的窄轨道留下。 */
+.prv3-sec__head--center { text-align: center; }
+.prv3-sec__head--center p {
+  max-width: 46ch;
+  margin-left: auto;
+  margin-right: auto;
+}
+.prv3 .prv3-company {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  max-width: 880px;
+  margin-left: auto;
+  margin-right: auto;
+}
+.prv3-company article {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 26px 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: #ffffff;
+  text-align: center;
+}
+.prv3-company__icon {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  margin-bottom: 6px;
+  border-radius: 13px;
+  background: var(--brand-soft);
+  border: 1px solid var(--brand-border);
+  color: var(--brand-strong);
+}
+.prv3-company__icon svg { width: 22px; height: 22px; stroke-width: 1.8; }
+.prv3-company__label { font-size: 13px; color: var(--muted); }
+.prv3-company__value {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.5;
+  color: var(--ink);
+  /* 18 位信用代码在 320 宽下必须允许断行，否则会撑破卡片 */
+  word-break: break-all;
+}
+
 /* ── FAQ ──────────────────────────────────────────────────────────────────── */
 .prv3-faq { display: grid; gap: 10px; }
 .prv3-faq article {
@@ -1048,9 +1110,15 @@ html[data-site-theme="dark"] .prv3-benefits article,
 html[data-site-theme="dark"] .prv3-people__panel,
 html[data-site-theme="dark"] .prv3-steps li,
 html[data-site-theme="dark"] .prv3-check li,
+html[data-site-theme="dark"] .prv3-company article,
 html[data-site-theme="dark"] .prv3-faq article {
   background: #0f172a;
   border-color: #1e293b;
+}
+html[data-site-theme="dark"] .prv3-company__icon {
+  background: #16243f;
+  border-color: #1e3a8a;
+  color: #93c5fd;
 }
 html[data-site-theme="dark"] .prv3-people__tabs button {
   background: #0f172a;
@@ -1129,6 +1197,8 @@ html[data-site-theme="dark"] .prv3-back__link:hover { color: #60a5fa; }
   .prv3-people__panel { grid-template-columns: 1fr; }
   .prv3-people__img { order: -1; }
   .prv3-rules > div { grid-template-columns: 80px 1fr; }
+  /* 公司资质：三列在 900 以下会把 18 位信用代码挤成两三行，直接收成一列 */
+  .prv3 .prv3-company { grid-template-columns: 1fr; max-width: 560px; }
   /* 末屏：竖轴不变，事实贴片从 3 列收成 2 列 */
   .prv3-end {
     margin-top: 40px;
@@ -1151,6 +1221,8 @@ html[data-site-theme="dark"] .prv3-back__link:hover { color: #60a5fa; }
   .prv3-steps { gap: 12px; }
   .prv3-sec__head { margin-bottom: 20px; }
   .prv3-hero h1 { font-size: 27px; }
+  /* 英文行在 27px 标题下跟着缩一档：320 宽下 15px 会折成两行，13px 正好一句一行 */
+  .prv3-hero__en { margin-top: 8px; font-size: 13px; }
   .prv3-stats { grid-template-columns: 1fr; gap: 12px; max-width: 320px; }
   .prv3-stats li {
     flex-direction: row;

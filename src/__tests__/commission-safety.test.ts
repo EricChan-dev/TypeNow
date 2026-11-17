@@ -106,6 +106,17 @@ describe("支付宝渠道停用（PAYMENT_ALIPAY_DISABLED）", () => {
     expect(guardIdx).toBeLessThan(settle.indexOf(".from(partnerCommissions)"))
   })
 
+  /**
+   * 2026-11-19：支付宝**收款**开放了，但分账能力（商家转账/分账）还没开通。
+   * 两道闸必须都在、都排在查库之前，否则支付宝付款的每一单都会去打一次注定
+   * 失败的分账接口，并留下 CRITICAL 日志。
+   */
+  it("分账另有独立开关（PAYOUT_ALIPAY_SETTLE_ENABLED，默认关），同样早于查库", () => {
+    const gateIdx = settle.indexOf('isAlipayRoyaltySettleEnabled()) return "skipped"')
+    expect(gateIdx).toBeGreaterThan(-1)
+    expect(gateIdx).toBeLessThan(settle.indexOf(".from(partnerCommissions)"))
+  })
+
   it("create-order 硬拦支付宝下单（前端不还按钮也绕不过）", () => {
     expect(order).toMatch(/resolvedChannel === "alipay" && isAlipayChannelDisabled\(\)/)
     expect(order).toContain("ALIPAY_DISABLED")

@@ -100,10 +100,11 @@ export default function WithdrawClient() {
   const [withdrawing, setWithdrawing] = useState(false)
   const [withdrawAmount, setWithdrawAmount] = useState("")
   /**
-   * 出款通道。默认选用户已绑定的那个：两个都绑了优先微信（历史口径，
-   * 微信零钱可直接提现；支付宝大额更顺，用户可自己切）。
+   * 出款通道。默认选用户已绑定的那个：两个都绑了优先支付宝
+   * （2026-11-19 用户口径：「转账还是以支付宝为准」）。真实默认值在
+   * applyDashboard 里按下发数据重算，这里只是首帧的占位。
    */
-  const [provider, setProvider] = useState<"wechat" | "alipay">("wechat")
+  const [provider, setProvider] = useState<"wechat" | "alipay">("alipay")
   // 记录「上一次自动填入」的值：用户没改过它时，余额变化后允许覆盖；
   // 用户手改过就绝不覆盖（否则填到一半的金额被刷掉，比不预填更糟）。
   const autoAmountRef = useRef("")
@@ -161,11 +162,13 @@ export default function WithdrawClient() {
    */
   function applyDashboard(d: DashboardData) {
     setData(d)
-    // 默认通道：绑了微信就微信，否则支付宝。切换后 prefill 由下面的 effect 重算。
-    const preferred: "wechat" | "alipay" =
-      d.payoutChannels?.wechat.bound !== false ? "wechat" : "alipay"
-    setProvider(preferred)
-    const lim = d.limitsByProvider?.[preferred] ?? d.limits
+    /**
+     * 出款通道固定为支付宝（2026-11-19 用户口径：「提现只支持支付宝」）。
+     * 不再按「绑没绑」推断：微信通道服务端仍放行存量单，但新申请只走支付宝，
+     * 界面上也不给切换按钮 —— 给一个点了会被拒的选项只会制造「为什么不让我提」的客诉。
+     */
+    setProvider("alipay")
+    const lim = d.limitsByProvider?.alipay ?? d.limits
     const p = withdrawProgress(d.available ?? 0, d.debt ?? 0)
     const max = Math.max(
       0,
@@ -205,7 +208,7 @@ export default function WithdrawClient() {
       const res = await fetch("/api/partner/withdraw", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ amount: withdrawAmount, payoutProvider: provider }),
+        body: JSON.stringify({ amount: withdrawAmount, payoutProvider: "alipay" }),
       })
       const d = await res.json()
       if (!res.ok) throw new Error(d.error || "提现失败")
@@ -534,7 +537,7 @@ export default function WithdrawClient() {
         「自动到账」入口：拆单后没有这个授权，一笔 ¥344.5 要用户点 2 次确认收款。
         放在这里而不是藏进提现按钮里 —— 它是长期授权，用户得知道自己在授权什么。
       */}
-      {!data.autoReceive && (
+      {!data.autoReceive && provider === "wechat" && (
         <div className="withdraw-dashboard__notice bg-muted/40 border border-border rounded-xl p-3 text-xs leading-relaxed">
           <div className="flex items-center justify-between gap-3">
             <span>
@@ -597,45 +600,21 @@ export default function WithdrawClient() {
         </div>
       )}
 
-      {!data.hasWechat && (
+      {!data.hasAlipay && (
         <div className="bg-amber-500/10 border border-amber-500/20 rounded-xl p-3 text-xs text-amber-400 leading-relaxed">
-          <div>
-            {data.hasAlipay
-              ? "你还没有绑定微信，提现将通过支付宝出款；如需微信零钱可先绑定。"
-              : "请尽快绑定微信或支付宝，否则无法提现。"}
-          </div>
+          <div>提现只支持支付宝，你还没有绑定收款支付宝 —— 绑定后才能打款。</div>
           <a href="/home/settings" className="inline-block mt-1.5 underline underline-offset-2">立即绑定</a>
         </div>
       )}
 
-      {/*
-        通道选择：只在两个通道都开放时展示，避免给用户一个点了会被拒的选项。
-        额度、拆单、文案全部跟着它走；提交时作为 payoutProvider 带给服务端。
-      */}
-      {data.payoutChannels && data.payoutChannels.wechat.enabled && data.payoutChannels.alipay.enabled && (
-        <div className="flex gap-2">
-          {(["wechat", "alipay"] as const).map((p) => {
-            const ch = data.payoutChannels![p]
-            const active = provider === p
-            return (
-              <button
-                key={p}
-                type="button"
-                onClick={() => setProvider(p)}
-                disabled={!ch.bound}
-                className={`flex-1 rounded-xl border px-3 py-2 text-xs font-medium transition-colors disabled:opacity-40 ${
-                  active
-                    ? "border-brand bg-brand/15 text-foreground"
-                    : "border-border bg-muted/40 text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                {p === "wechat" ? "微信零钱" : "支付宝账户"}
-                {!ch.bound && <span className="ml-1 opacity-70">（未绑定）</span>}
-              </button>
-            )
-          })}
-        </div>
-      )}
+      {/* 出款通道说明：固定支付宝，不做成可点按钮（见 applyDashboard 的注释）。 */}
+      <div className="flex items-center justify-between rounded-xl border border-border bg-muted/40 px-3 py-2 text-xs">
+        <span className="text-muted-foreground">到账账户</span>
+        <span className="font-medium text-foreground">
+          支付宝
+          {!data.hasAlipay && <span className="ml-1 font-normal opacity-70">（未绑定）</span>}
+        </span>
+      </div>
 
       </div>
 

@@ -170,3 +170,20 @@
   .alipay-bind-status-row { grid-template-columns: 72px minmax(0, 1fr); padding: 12px 0; }
   .alipay-bind-head { gap: 12px; }
 }
+
+/* 个人设置里的内嵌形态（2026-11-19 用户口径：个人设置里也能绑收款支付宝）。
+   外面已经有 SectionCard 的边框与内边距，这里把自带的卡片外壳去掉，
+   只留表单本身，避免「卡里套卡」。 */
+.alipay-bind-embedded {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.alipay-bind-embedded .alipay-bind-card {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}

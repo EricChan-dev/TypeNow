@@ -62,6 +62,17 @@
   line-height: 1.7;
 }
 
+/* 首屏主文案的英文行：跟着中文标题走，比副标题淡一档；
+   用斜体 + 字距把它和中文分开，不加引号也不加分隔线（首屏尽量干净）。 */
+.partner-dashboard .partner-dashboard-en {
+  margin-top: 6px;
+  color: var(--partner-muted);
+  font-size: 13px;
+  font-style: italic;
+  line-height: 1.6;
+  letter-spacing: 0.01em;
+}
+
 .partner-dashboard .partner-dashboard-status {
   display: inline-flex;
   align-items: center;
@@ -759,6 +770,13 @@
   .partner-dashboard .partner-dashboard-title {
     margin: 0;
     font-size: 20px;
+  }
+
+  /* 移动端 eyebrow / subtitle 都收掉了，英文行留着：它现在是首屏唯一的外语点缀，
+     13px 在 320 宽下会贴到两行，缩到 12px 刚好一行。 */
+  .partner-dashboard .partner-dashboard-en {
+    margin-top: 4px;
+    font-size: 12px;
   }
 
   .partner-dashboard .partner-dashboard-payment-prompt {

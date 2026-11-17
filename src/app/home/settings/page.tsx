@@ -3,6 +3,8 @@ import { redirect } from "next/navigation"
 import { getCurrentUser } from "@/lib/auth/user"
 import { getActiveSubscription } from "@/lib/subscription"
 import { SettingsClient } from "@/components/home/SettingsClient"
+// 收款支付宝卡（合伙人可见）复用推广中心那套表单样式，两处入口共用一份 CSS。
+import "../partner/alipay/alipay-bind.css"
 
 export default async function SettingsPage() {
   const user = await getCurrentUser()

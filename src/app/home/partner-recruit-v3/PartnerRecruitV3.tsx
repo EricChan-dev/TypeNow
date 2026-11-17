@@ -3,6 +3,8 @@
 import Image from "next/image"
 import Link from "next/link"
 import { useState, type ReactNode } from "react"
+import { Building2, Landmark, ShieldCheck } from "lucide-react"
+import { COMPANY } from "@/lib/company"
 import { findPlan, formatYuan, PARTNER_SEATS, partnerSeatsRemaining } from "@/lib/pricing"
 import {
   ATTRIBUTION_LABEL,
@@ -304,6 +306,19 @@ const FAQ = [
   },
 ]
 
+/**
+ * 公司资质：末屏之上给主体一个落款。
+ *
+ * 三项都是可在「国家企业信用信息公示系统」按名称/代码查到的公开工商信息，
+ * 不涉及银行账户（见 lib/company.ts 顶部）。数字只有一个来源 —— COMPANY ——
+ * 不允许在这里写字面量：协议页、页脚、本页曾经各自写死过一次，改主体时漏了。
+ */
+const COMPANY_FACTS = [
+  { label: "公司名称", value: COMPANY.name, icon: <Building2 /> },
+  { label: "统一社会信用代码", value: COMPANY.creditCode, icon: <ShieldCheck /> },
+  { label: "注册资本", value: COMPANY.registeredCapital, icon: <Landmark /> },
+] as const
+
 export function PartnerRecruitV3({
   alreadyPartner = false,
   seatsSold = 0,
@@ -333,10 +348,15 @@ export function PartnerRecruitV3({
         <div className="prv3-hero__inner">
           <span className="prv3-tag">喵学社 · 合伙人版</span>
           <h1>
-            一个账号，两种用法。
+            最好的投资，
             <br />
-            <em>自己练，或者带着别人一起练。</em>
+            <em>是投资自己。</em>
           </h1>
+          {/* 英文行是巴菲特 2019 年 Andy Serwer 专访那句的原话（中文不再另译，
+              中英必须是同一句才敢并排放首屏）。lang="en" 让屏幕阅读器用英文音念。 */}
+          <p className="prv3-hero__en" lang="en">
+            The best investment you can make is in yourself.
+          </p>
           <p className="prv3-hero__lead">
             合伙人版先是一个能长期用下去的英语练习账号，再是一份可以分享出去的合作资格。
             一次买断 <Price />，终身有效；开通后学习权益与推广后台同时生效。
@@ -581,6 +601,30 @@ export function PartnerRecruitV3({
                 <i aria-hidden>{faq === i ? "−" : "+"}</i>
               </button>
               {faq === i ? <p>{f.a}</p> : null}
+            </article>
+          ))}
+        </div>
+      </section>
+
+      {/* ── 公司资质（2026-11，版式对齐用户给的参考图）──────────────────────── */}
+      {/*
+        放在末屏之上：读到「规则/FAQ」之后，用户心里剩下的是「这家是谁、跑了我找谁」，
+        正好用三张工商信息卡承接，再进深蓝末屏的「开通」动作。
+        不加「限时/认证标识」之类的装饰 —— 这栏的作用是让主体可核验，不是增信文案。
+      */}
+      <section className="prv3-sec prv3-sec--company" aria-labelledby="prv3-company-title">
+        <header className="prv3-sec__head prv3-sec__head--center">
+          <h2 id="prv3-company-title">公司资质</h2>
+          <p>正规公司，依法经营 · 工商信息可在国家企业信用信息公示系统查询</p>
+        </header>
+        <div className="prv3-company">
+          {COMPANY_FACTS.map((fact) => (
+            <article key={fact.label}>
+              <span className="prv3-company__icon" aria-hidden>
+                {fact.icon}
+              </span>
+              <span className="prv3-company__label">{fact.label}</span>
+              <strong className="prv3-company__value">{fact.value}</strong>
             </article>
           ))}
         </div>

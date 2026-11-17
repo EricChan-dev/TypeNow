@@ -13,7 +13,7 @@ import { PartnerRecruitV3 } from "./PartnerRecruitV3"
 export const metadata: Metadata = {
   title: "合伙人版 · 喵学社",
   description:
-    "一个账号，两种用法：自己练，或者带着别人一起练。合伙人版 ¥699 一次买断、终身有效，含全站学习权益与推广资格；仅单级推广，佣金按实际成交金额计算，当日结算。",
+    "最好的投资是投资自己：合伙人版 ¥699 一次买断、终身有效，含全站学习权益与推广资格；仅单级推广，佣金按实际成交金额计算，当日结算。",
   robots: { index: false, follow: false },
 }
 

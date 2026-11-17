@@ -28,10 +28,11 @@ describe("withdraw dashboard layout contract", () => {
   })
 
   it("preserves withdrawal behavior and status copy", () => {
-    // 2026-11 支付宝通道（commit 2c9b2854）后，提现请求多带一个 payoutProvider，
-    // 由用户在微信/支付宝之间选择；金额字段与提交动作本身没变。
+    // 2026-11 支付宝通道（commit 2c9b2854）后，提现请求多带一个 payoutProvider。
+    // 2026-11-19 用户口径改成「提现只支持支付宝」：通道不再由用户选择，
+    // 提交时固定 alipay（服务端仍放行存量的微信待审单）。
     expect(clientCode).toContain(
-      "body: JSON.stringify({ amount: withdrawAmount, payoutProvider: provider })",
+      'body: JSON.stringify({ amount: withdrawAmount, payoutProvider: "alipay" })',
     )
     expect(clientCode).toContain('label: "核对中"')
     expect(clientCode).toContain('label: "已退回"')

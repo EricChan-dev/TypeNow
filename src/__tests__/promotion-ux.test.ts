@@ -164,7 +164,8 @@ describe("提现金额可输入且由服务端按整行选择", () => {
 
   it("提交用户输入金额，服务端返回实际金额", () => {
     const route = stripComments(read("src/app/api/partner/withdraw/route.ts"))
-    expect(client).toContain("JSON.stringify({ amount: withdrawAmount, payoutProvider: provider })")
+    // 2026-11-19：「提现只支持支付宝」，通道不再由用户选择（界面上也没有切换按钮）。
+    expect(client).toContain('JSON.stringify({ amount: withdrawAmount, payoutProvider: "alipay" })')
     expect(route).toContain("requestedAmount: requestedFen")
     expect(route).toContain("selectCommissionRows")
   })

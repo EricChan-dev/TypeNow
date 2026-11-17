@@ -19,11 +19,17 @@ export interface ChannelConfig {
 
 export type ChannelConfigEnv = Readonly<Record<string, string | undefined>>
 
+/**
+ * 默认值口径（2026-11-19，用户 m00289）：
+ *   微信支付、支付宝支付**都已打通**，收银台两个都开；
+ *   转账（出款）以支付宝为准，所以支付宝出款也默认开 —— 真正决定「钱会不会
+ *   自动出去」的是 `PAYOUT_MODE`（默认 review = 只落单不转账），不是这里的开关。
+ */
 export const DEFAULT_CHANNEL_CONFIG: ChannelConfig = {
   paymentWechatEnabled: true,
-  paymentAlipayEnabled: false,
+  paymentAlipayEnabled: true,
   payoutWechatEnabled: true,
-  payoutAlipayEnabled: false,
+  payoutAlipayEnabled: true,
   payoutSettlementMode: "t_plus_1",
   payoutCutoffHour: 23,
 }

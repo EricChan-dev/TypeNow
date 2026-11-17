@@ -14,6 +14,12 @@ import { ArrowLeft, CheckCircle2, Wallet } from "lucide-react"
  *
  * 支付宝商户号还没下来时（alipay_ready=false），表单照常可提交：
  * 账号先存着，等商户号配好后，下一笔分账会自动补绑关系。
+ *
+ * 两个入口共用这一份实现（2026-11-19）：
+ *   · 独立页 `/home/partner/alipay` —— 客服能直接发链接，也方便手机端一步到位；
+ *   · 个人设置 `/home/settings` 的「收款支付宝」卡 —— 传 `embedded`，
+ *     去掉页头与返回链接（卡片标题已经说了这是什么），其余完全一致。
+ *   不另写一份的理由：这是**涉及钱**的表单，两处校验/文案/报错必须永远一样。
  */
 
 interface Status {
@@ -25,7 +31,7 @@ interface Status {
   alipay_ready: boolean
 }
 
-export function AlipayBindForm() {
+export function AlipayBindForm({ embedded = false }: { embedded?: boolean }) {
   const [status, setStatus] = useState<Status | null>(null)
   const [account, setAccount] = useState("")
   const [realName, setRealName] = useState("")
@@ -64,23 +70,8 @@ export function AlipayBindForm() {
     }
   }
 
-  return (
-    <div className="alipay-bind-page">
-      <Link href="/home/partner" className="partner-back-link">
-        <ArrowLeft aria-hidden="true" />
-        返回推广中心
-      </Link>
-
-      <header className="alipay-bind-head">
-        <span className="alipay-bind-icon">
-          <Wallet aria-hidden="true" />
-        </span>
-        <div>
-          <h1>收款支付宝</h1>
-          <p>绑定后，支付宝付款的订单佣金会当场打到这个账户，不用再等提现。</p>
-        </div>
-      </header>
-
+  const body = (
+    <>
       {status?.bound && (
         <section className="alipay-bind-card">
           <dl className="alipay-bind-status-list">
@@ -118,12 +109,12 @@ export function AlipayBindForm() {
 
       {(!status?.bound || done) && (
         <form className="alipay-bind-card" onSubmit={submit}>
-          <label className="alipay-bind-label" htmlFor="alipay-account">
+          <label className="alipay-bind-label" htmlFor={embedded ? "alipay-account-settings" : "alipay-account"}>
             支付宝账号
             <span>手机号或邮箱，必须与实名一致</span>
           </label>
           <input
-            id="alipay-account"
+            id={embedded ? "alipay-account-settings" : "alipay-account"}
             className="alipay-bind-input"
             value={account}
             onChange={(e) => setAccount(e.target.value)}
@@ -132,12 +123,12 @@ export function AlipayBindForm() {
             required
           />
 
-          <label className="alipay-bind-label" htmlFor="alipay-name">
+          <label className="alipay-bind-label" htmlFor={embedded ? "alipay-name-settings" : "alipay-name"}>
             真实姓名
             <span>与支付宝账户的实名完全相同，否则分账会失败</span>
           </label>
           <input
-            id="alipay-name"
+            id={embedded ? "alipay-name-settings" : "alipay-name"}
             className="alipay-bind-input"
             value={realName}
             onChange={(e) => setRealName(e.target.value)}
@@ -158,6 +149,31 @@ export function AlipayBindForm() {
           </p>
         </form>
       )}
+    </>
+  )
+
+  if (embedded) {
+    return <div className="alipay-bind-embedded">{body}</div>
+  }
+
+  return (
+    <div className="alipay-bind-page">
+      <Link href="/home/partner" className="partner-back-link">
+        <ArrowLeft aria-hidden="true" />
+        返回推广中心
+      </Link>
+
+      <header className="alipay-bind-head">
+        <span className="alipay-bind-icon">
+          <Wallet aria-hidden="true" />
+        </span>
+        <div>
+          <h1>收款支付宝</h1>
+          <p>绑定后，支付宝付款的订单佣金会当场打到这个账户，不用再等提现。</p>
+        </div>
+      </header>
+
+      {body}
     </div>
   )
 }
