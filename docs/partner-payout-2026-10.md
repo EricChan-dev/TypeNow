@@ -624,3 +624,61 @@ ORDER BY created_at;
 
 首次验证用 `PAYOUT_MODE=wechat` + **¥0.10** 小额，确认「授权 → 静默到账 → 查单收口」
 整条链路通了，再放开真实金额。
+
+## 14. 支付宝出款打通记录（2026-11-19）
+
+### 14.1 证书模式：SN 算法必须是 MD5
+
+`alipay.fund.trans.uni.transfer` 这类**资金转出**接口强制走证书模式，
+请求必须带 `app_cert_sn` 与 `alipay_root_cert_sn`。这两个值算错时的报错会误导人：
+
+- 只带 `app_cert_sn` → `isv.missing-alipay-root-cert-sn`
+- 根证书 SN 错 → `isv.invalid-alipay-root-cert-sn`
+- **网关先校验根证书**，所以根 SN 不对时，应用证书就算错了也看不到对应报错
+
+正确算法对齐官方 `alipay-sdk` 的 `antcertutil.getCertSN`（见 `src/lib/alipay-cert.ts`）：
+
+```
+principal = 证书 issuer 各段反转 + 逗号无空格（CN=…,OU=…,O=…,C=CN）
+serial    = 十进制
+SN        = md5(principal + serial)          // 不是 SHA-1
+root 包   = 只取签名算法 OID 以 1.2.840.113549.1.1 开头（RSA）的证书，按文件顺序 _ 连接
+```
+
+一开始按 SHA-1 且按「issuer 含 Alipay」筛根证书，会漏掉 iTrusChina、误收 ECDSA 根，全部被判无效。
+
+### 14.2 产品码
+
+`alipay.fund.trans.uni.transfer` 只认三个产品码：`TRANS_ACCOUNT_NO_PWD` /
+`TRANS_BANKCARD_NO_PWD` / `STD_BIZ_TRANSFER`。老接口
+`alipay.fund.trans.toaccount.transfer` 的产品码 `TRANSFER_TO_ALIPAY_ACCOUNT` 传进来会报
+`参数有误product_code取值不合法`；而老接口本身已下线（报 `OPENAPI_VERSION_TOO_OLD 接口已升级`）。
+
+### 14.3 转账场景报备（最容易卡住的一关）
+
+2023 年之后必须先在开放平台「转账场景」里申明场景，调用时三件套齐全：
+
+| 参数 | 取值 | 说明 |
+| --- | --- | --- |
+| `transfer_scene_name` | `佣金报酬` | 与开放平台已生效场景名一字不差，否则 `TRANSFER_SCENE_NAME_ILLEGAL` |
+| `transfer_scene_report_infos` | `[{info_type:"佣金报酬说明", info_content:"推广佣金发放"}]` | `info_type` 由场景决定，猜不出来 |
+
+排查时可用只读接口列出已生效场景（`biz_scene`/`product_code` 的枚举值是接口自己回提示的）：
+
+```
+method=alipay.fund.trans.scene.query
+biz_content={"biz_scene":"SCENE_MANAGE","product_code":"MERCHANT_TRANSFER"}
+→ scene_info_list: [{scene_name:"现金营销",scene_status:"VALID"},{scene_name:"佣金报酬",scene_status:"VALID"}]
+```
+
+参数全对后的最终报错会变成 **`BALANCE_IS_NOT_ENOUGH 付款方余额不足`** —— 这一条说明
+签名、证书、场景、报备信息全部通过，只剩账户余额（转账扣的是支付宝账户**余额**，
+收单资金若自动结算到银行卡，余额就会是 0）。
+
+生产 env：
+
+```
+ALIPAY_TRANSFER_PRODUCT_CODE=TRANS_ACCOUNT_NO_PWD
+ALIPAY_TRANSFER_SCENE_NAME=佣金报酬
+ALIPAY_TRANSFER_SCENE_REPORT_INFOS=佣金报酬说明:推广佣金发放
+```
