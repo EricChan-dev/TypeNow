@@ -566,20 +566,6 @@ export default function WithdrawClient() {
         <div className="wd-balance__amount">
           {fmt(data.debt > 0 ? Math.max(0, data.available - progress.offsetFen) : data.available)}
         </div>
-        <div className="wd-balance__meta">
-          <div>
-            <span>今日可提</span>
-            <b>{fmt(limits?.remainingTodayFen ?? 0)}</b>
-          </div>
-          <div>
-            <span>单笔上限</span>
-            <b>{fmt(limits?.maxFen ?? 0)}</b>
-          </div>
-          <div>
-            <span>到账</span>
-            <b>{isWechat ? "审核后转账" : "当日即时"}</b>
-          </div>
-        </div>
         {/*
           出款窗口（上海时间每日 23:00 截止）。这一行是「我现在提交，钱什么时候到」
           的唯一答案，所以放在余额正下方。未挂载（eta === null）时给中性口径。
