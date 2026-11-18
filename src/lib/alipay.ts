@@ -518,6 +518,17 @@ export interface AlipayPayoutConfig {
   productCode: string
   /** 转账场景报备编号，控制台下发；未配置则不传（部分老商户可用）。 */
   sceneId: string | null
+  /**
+   * 转账场景名称。2023 之后 `alipay.fund.trans.uni.transfer` 强制要求
+   * 「转账场景报备」：`transfer_scene_name` 必须是开放平台里已报备的场景名，
+   * 否则回 `TRANSFER_SCENE_NAME_ILLEGAL`；完全不给则回 `TRANSFER_SCENE_NAME_BLANK`。
+   */
+  sceneName: string | null
+  /**
+   * 场景报备补充信息（`transfer_scene_report_infos`），必填项由所报备的场景决定。
+   * 这里用环境变量给，形如 `info_type:info_content|info_type:info_content`。
+   */
+  reportInfos: Array<{ info_type: string; info_content: string }> | null
   /** 收款人标识类型：登录号（手机号/邮箱）或支付宝 userId。 */
   identityType: "ALIPAY_LOGON_ID" | "ALIPAY_USER_ID"
   /** 业务场景，uni.transfer 常见 DIRECT_TRANSFER（直接转账）。 */
@@ -531,10 +542,51 @@ export function getAlipayPayoutConfig(): AlipayPayoutConfig | null {
       ? "ALIPAY_USER_ID"
       : "ALIPAY_LOGON_ID"
   return {
-    productCode: process.env.ALIPAY_TRANSFER_PRODUCT_CODE?.trim() || "TRANSFER_TO_ALIPAY_ACCOUNT",
+    // alipay.fund.trans.uni.transfer 的产品码只有三种合法值：
+    //   TRANS_ACCOUNT_NO_PWD（转支付宝账户·免密）/ TRANS_BANKCARD_NO_PWD / STD_BIZ_TRANSFER
+    // 老接口 alipay.fund.trans.toaccount.transfer 用的 TRANSFER_TO_ALIPAY_ACCOUNT 在
+    // uni.transfer 上传会被判「参数product_code取值不合法」(INVALID_PARAMETER)。
+    productCode: process.env.ALIPAY_TRANSFER_PRODUCT_CODE?.trim() || "TRANS_ACCOUNT_NO_PWD",
     sceneId: process.env.ALIPAY_TRANSFER_SCENE_ID?.trim() || null,
+    sceneName: process.env.ALIPAY_TRANSFER_SCENE_NAME?.trim() || null,
+    reportInfos: parseReportInfos(process.env.ALIPAY_TRANSFER_SCENE_REPORT_INFOS ?? ""),
     identityType,
     bizScene: process.env.ALIPAY_TRANSFER_BIZ_SCENE?.trim() || "DIRECT_TRANSFER",
+  }
+}
+
+/**
+ * 解析 `ALIPAY_TRANSFER_SCENE_REPORT_INFOS`：
+ *   `佣金报酬说明:推广佣金发放|报备编号:123456`
+ * 也接受 JSON 数组（`[{"info_type":"…","info_content":"…"}]`），配错就当没配，
+ * 绝不在资金链路上抛异常。
+ */
+function parseReportInfos(raw: string): Array<{ info_type: string; info_content: string }> | null {
+  const text = raw.trim()
+  if (!text) return null
+  try {
+    if (text.startsWith("[")) {
+      const parsed = JSON.parse(text)
+      if (!Array.isArray(parsed)) return null
+      const items = parsed
+        .map((item) => ({
+          info_type: String(item?.info_type ?? item?.infoType ?? "").trim(),
+          info_content: String(item?.info_content ?? item?.infoContent ?? "").trim(),
+        }))
+        .filter((item) => item.info_type && item.info_content)
+      return items.length ? items : null
+    }
+    const items = text
+      .split("|")
+      .map((pair) => {
+        const at = pair.indexOf(":")
+        if (at <= 0) return null
+        return { info_type: pair.slice(0, at).trim(), info_content: pair.slice(at + 1).trim() }
+      })
+      .filter((item): item is { info_type: string; info_content: string } => !!item && !!item.info_type && !!item.info_content)
+    return items.length ? items : null
+  } catch {
+    return null
   }
 }
 
@@ -626,6 +678,8 @@ export async function createAlipayTransfer(
     },
   }
   if (payout.sceneId) biz.transfer_scene_id = payout.sceneId
+  if (payout.sceneName) biz.transfer_scene_name = payout.sceneName
+  if (payout.reportInfos) biz.transfer_scene_report_infos = payout.reportInfos
 
   const res = await callAlipayApi("alipay.fund.trans.uni.transfer", biz)
   if (res.code !== "10000") throw payoutErrorFromApi(res, input.outBizNo)

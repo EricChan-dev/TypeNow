@@ -6,16 +6,25 @@
  * `isv.missing-app-cert-sn 缺少应用公钥证书序列号` —— 表现为「转账单一直显示
  * 出款中，钱没到账」。签名字段对不对看不出来，只有带上这两个 SN 才能过。
  *
- * 算法与官方 Java SDK `AlipaySignature.getCertSN/getRootCertSN` 一致：
- *   SN = lowercase(hex(SHA1(issuerDN + serialNumber十进制)))
- * 其中 `issuerDN` 是 Java 的 `getIssuerDN().getName()` 格式
- * （`CN=...,OU=...,O=...,C=CN`，逗号+空格分隔），与 Node 的
- * `X509Certificate.issuer`（`C=CN\nO=...\nCN=...`）**顺序相反**，这里做了转换。
+ * 算法以官方 Node SDK `alipay-sdk`（`src/antcertutil.ts`）为准：
+ *
+ *   principalName = issuer 各段**反转**后用 `,`（无空格）连接，例如
+ *                   `CN=Ant Financial Certification Authority R1,OU=…,O=Ant Financial,C=CN`
+ *   序列号        = 证书 serialNumber 的**十进制**表示
+ *   SN            = lowercase(hex(MD5(principalName + 序列号)))
+ *
+ * 两个易踩的坑（都踩过）：
+ *   1. 摘要用的是 **MD5**，不是 SHA-1 —— 用 SHA-1 算出来的 SN 网关一律回
+ *      `isv.invalid-alipay-root-cert-sn`，而网关**先校验根证书 SN**，
+ *      所以连应用证书的错都看不到。
+ *   2. 根证书文件里有 4 张（国密 SM2、Ant Financial R1(sha256RSA)、
+ *      Ant Financial E1(ECDSA)、iTrusChina G3(sha1RSA)），只取**签名算法为
+ *      RSA**（OID 1.2.840.113549.1.1.*）的那几张，按文件顺序用 `_` 连接。
+ *      按「签发者名字里带 Alipay」筛选是错的（会漏掉 iTrusChina、误收 E1）。
  *
  * 两个来源，按优先级：
  *   1. 直接给值：`ALIPAY_APP_CERT_SN` / `ALIPAY_ROOT_CERT_SN`（推荐，最不容易错）
- *   2. 给证书文件：`ALIPAY_APP_CERT_PEM` / `ALIPAY_ROOT_CERT_PEM`（也可用
- *      `ALIPAY_APP_CERT_FILE` / `ALIPAY_ROOT_CERT_FILE` 指路径），运行时现算
+ *   2. 给证书内容：`ALIPAY_APP_CERT_PEM` / `ALIPAY_ROOT_CERT_PEM`，运行时现算
  *
  * 都没配就返回 null —— 公钥模式的应用不该带这两个参数，带上反而会报错。
  */
@@ -34,25 +43,25 @@ export function splitPemCertificates(text: string): string[] {
 }
 
 /**
- * Java `getIssuerDN().getName()` 风格的 DN。
+ * 参与摘要的 issuer 字符串。
  *
- * Node 给的是 RFC2253 且用 `\n` 分隔（`C=CN\nO=Ant Financial\nCN=...`），
- * Java（Sun provider）给的是反序、`, ` 分隔（`CN=..., O=Ant Financial, C=CN`）。
- * 顺序错了 SHA1 就完全不同，所以这里显式反转。
+ * Node 的 `X509Certificate.issuer` 是最具体在前、`\n` 分隔
+ * （`C=CN\nO=Ant Financial\nCN=…`），官方 SDK 用 DN 各段反转后以 `,` 连接
+ * （`CN=…,O=Ant Financial,C=CN`）。顺序或空格错一个字符，MD5 就完全不同。
  */
-export function javaStyleIssuer(cert: X509Certificate): string {
+export function issuerDnForSn(cert: X509Certificate): string {
   return cert.issuer
     .split("\n")
     .map((part) => part.trim())
     .filter(Boolean)
     .reverse()
-    .join(", ")
+    .join(",")
 }
 
 /** 单张证书的 SN。`serialNumber` 是 16 进制字符串，要转十进制再参与摘要。 */
 export function certSnFromCertificate(cert: X509Certificate): string {
   const serial = BigInt(`0x${cert.serialNumber}`).toString()
-  return sha1Hex(`${javaStyleIssuer(cert)}${serial}`)
+  return md5Hex(`${issuerDnForSn(cert)}${serial}`)
 }
 
 /** 应用证书 SN：取第一张证书。 */
@@ -67,8 +76,8 @@ export function appCertSnFromPem(pem: string): string | null {
 }
 
 /**
- * 支付宝根证书 SN：根证书文件里可能有多张（RSA2 新旧两套 + 中间证书），
- * 官方做法是只取「签发者名字里带 Alipay」的那些，用 `_` 连起来。
+ * 支付宝根证书 SN：只取签名算法为 RSA 的那些证书（OID 1.2.840.113549.1.1.*），
+ * 按文件顺序用 `_` 连接；一张都没有则返回 null。
  */
 export function rootCertSnFromPem(pem: string): string | null {
   const sns: string[] = []
@@ -79,15 +88,71 @@ export function rootCertSnFromPem(pem: string): string | null {
     } catch {
       continue
     }
-    const issuer = javaStyleIssuer(cert)
-    if (!/Alipay|支付宝|Ant Financial/i.test(issuer)) continue
+    const oid = certSignatureOid(cert)
+    if (!oid || !oid.startsWith("1.2.840.113549.1.1")) continue
     sns.push(certSnFromCertificate(cert))
   }
   return sns.length ? sns.join("_") : null
 }
 
-function sha1Hex(input: string): string {
-  return createHash("sha1").update(input, "utf8").digest("hex")
+/** 证书自身的签名算法 OID（如 `1.2.840.113549.1.1.11` = sha256WithRSA）。 */
+export function certSignatureOid(cert: X509Certificate): string | null {
+  try {
+    const der = cert.raw
+    const outer = derElement(der, 0)
+    if (!outer) return null
+    const tbs = derElement(der, outer.contentStart)
+    if (!tbs) return null
+    const sigAlg = derElement(der, tbs.next)
+    if (!sigAlg) return null
+    const oid = derElement(der, sigAlg.contentStart)
+    if (!oid || oid.tag !== 0x06) return null
+    return decodeOid(der.subarray(oid.contentStart, oid.next))
+  } catch {
+    return null
+  }
+}
+
+interface DerElement {
+  tag: number
+  contentStart: number
+  next: number
+}
+
+/** 极简 DER 读取：只够定位证书里的 signatureAlgorithm。 */
+function derElement(buf: Buffer, offset: number): DerElement | null {
+  if (offset + 2 > buf.length) return null
+  const tag = buf[offset]
+  let cursor = offset + 1
+  let length = buf[cursor]
+  cursor += 1
+  if (length & 0x80) {
+    const count = length & 0x7f
+    if (count === 0 || cursor + count > buf.length) return null
+    length = 0
+    for (let i = 0; i < count; i += 1) length = length * 256 + buf[cursor + i]
+    cursor += count
+  }
+  if (cursor + length > buf.length) return null
+  return { tag, contentStart: cursor, next: cursor + length }
+}
+
+function decodeOid(bytes: Buffer): string {
+  if (!bytes.length) return ""
+  const parts: string[] = [String(Math.floor(bytes[0] / 40)), String(bytes[0] % 40)]
+  let value = 0
+  for (let i = 1; i < bytes.length; i += 1) {
+    value = value * 128 + (bytes[i] & 0x7f)
+    if (!(bytes[i] & 0x80)) {
+      parts.push(String(value))
+      value = 0
+    }
+  }
+  return parts.join(".")
+}
+
+function md5Hex(input: string): string {
+  return createHash("md5").update(input, "utf8").digest("hex")
 }
 
 function readCertSource(value: string): string | null {

@@ -459,7 +459,7 @@ POST /api/internal/payout-batch          403（cron 密钥校验生效）
 
 ```bash
 PAYOUT_MODE=both                     # review | wechat | alipay | both
-ALIPAY_TRANSFER_PRODUCT_CODE=TRANSFER_TO_ALIPAY_ACCOUNT
+ALIPAY_TRANSFER_PRODUCT_CODE=TRANS_ACCOUNT_NO_PWD   # uni.transfer 只认这个（老接口才是 TRANSFER_TO_ALIPAY_ACCOUNT）
 ALIPAY_TRANSFER_SCENE_ID=<控制台报备编号>   # 未报备时接口会直接拒绝
 ALIPAY_TRANSFER_IDENTITY_TYPE=ALIPAY_LOGON_ID   # 用 userId 收款时改 ALIPAY_USER_ID
 # 额度（分）；不配则用默认 2000 / 20000 / 200000 元

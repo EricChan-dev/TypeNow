@@ -22,6 +22,8 @@ const KEYS = [
   "ALIPAY_TRANSFER_SCENE_ID",
   "ALIPAY_TRANSFER_IDENTITY_TYPE",
   "ALIPAY_TRANSFER_BIZ_SCENE",
+  "ALIPAY_TRANSFER_SCENE_NAME",
+  "ALIPAY_TRANSFER_SCENE_REPORT_INFOS",
   "PAYOUT_MODE",
   "WITHDRAW_ALIPAY_MAX_FEN",
   "WITHDRAW_ALIPAY_DAILY_MAX_FEN",
@@ -52,7 +54,7 @@ describe("支付宝转账配置", () => {
     process.env.ALIPAY_PRIVATE_KEY = "dummy"
     process.env.ALIPAY_PUBLIC_KEY = "dummy"
     const base = getAlipayPayoutConfig()
-    expect(base?.productCode).toBe("TRANSFER_TO_ALIPAY_ACCOUNT")
+    expect(base?.productCode).toBe("TRANS_ACCOUNT_NO_PWD")
     expect(base?.identityType).toBe("ALIPAY_LOGON_ID")
     expect(base?.bizScene).toBe("DIRECT_TRANSFER")
     expect(base?.sceneId).toBeNull()
@@ -64,6 +66,34 @@ describe("支付宝转账配置", () => {
     expect(over?.productCode).toBe("STD_ACC_PAY")
     expect(over?.sceneId).toBe("SCENE_1001")
     expect(over?.identityType).toBe("ALIPAY_USER_ID")
+  })
+
+  it("转账场景报备信息：不配就没有，配了按 | 切分成数组", () => {
+    process.env.ALIPAY_APP_ID = "2021000000000000"
+    process.env.ALIPAY_PRIVATE_KEY = "dummy"
+    process.env.ALIPAY_PUBLIC_KEY = "dummy"
+    expect(getAlipayPayoutConfig()?.sceneName).toBeNull()
+    expect(getAlipayPayoutConfig()?.reportInfos).toBeNull()
+
+    process.env.ALIPAY_TRANSFER_SCENE_NAME = "佣金报酬"
+    process.env.ALIPAY_TRANSFER_SCENE_REPORT_INFOS = "佣金报酬说明:推广佣金发放|报备编号:123456"
+    const cfg = getAlipayPayoutConfig()
+    expect(cfg?.sceneName).toBe("佣金报酬")
+    expect(cfg?.reportInfos).toEqual([
+      { info_type: "佣金报酬说明", info_content: "推广佣金发放" },
+      { info_type: "报备编号", info_content: "123456" },
+    ])
+  })
+
+  it("报备信息配成 JSON 数组也能认，配坏了就当没配（资金链路不抛异常）", () => {
+    process.env.ALIPAY_APP_ID = "2021000000000000"
+    process.env.ALIPAY_PRIVATE_KEY = "dummy"
+    process.env.ALIPAY_PUBLIC_KEY = "dummy"
+    process.env.ALIPAY_TRANSFER_SCENE_REPORT_INFOS = '[{"info_type":"a","info_content":"b"}]'
+    expect(getAlipayPayoutConfig()?.reportInfos).toEqual([{ info_type: "a", info_content: "b" }])
+
+    process.env.ALIPAY_TRANSFER_SCENE_REPORT_INFOS = "{不是 JSON"
+    expect(getAlipayPayoutConfig()?.reportInfos).toBeNull()
   })
 })
 
