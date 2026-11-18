@@ -124,7 +124,13 @@ export async function POST(request: Request) {
           ? await getPayoutProviderAdapter("alipay").query(bill.outBillNo)
           : await queryTransferBill(bill.outBillNo)
       const updated = await db.update(withdrawalTransfers).set({
-        state: found.state,
+        /**
+         * 支付宝查单返回 `NOT_EXIST`（「支付宝那边没有这笔转账单」）时写回空态：
+         * 空态 = 可重发。留着 PROCESSING 会让子单永远算「在途」，之后任何重试
+         * 都会被 hasInFlightBill 跳过 —— 后台显示审核通过，实际一个接口都没发。
+         * 重发是安全的：`out_biz_no` 是幂等的，真发出去过的话支付宝会拒绝重复单。
+         */
+        state: found.state === "NOT_EXIST" ? "" : found.state,
         wxTransferId: found.transferBillNo || null,
         failReason: isTerminalFailure(found.state) ? found.failReason : null,
       }).where(and(

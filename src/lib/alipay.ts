@@ -607,7 +607,15 @@ export interface AlipayTransferInput {
 }
 
 export interface AlipayTransferResult {
-  state: "SUCCESS" | "FAIL" | "PROCESSING"
+  /**
+   * `NOT_EXIST` 只由**查单**返回：支付宝明确说没有这笔转账单。
+   *
+   * 与 `PROCESSING` 的区别是「还要不要再等」：PROCESSING 表示单子在支付宝那边
+   * 真实存在、只是没到终态；NOT_EXIST 表示单号从未落地。对账层必须区分这两者 ——
+   * 把 NOT_EXIST 当成 PROCESSING 会让子单永远停在「在途」，之后任何重试都被
+   * 「已有在途单」跳过，运营看到的是「审核通过但什么都没发生」（2026-11 踩到）。
+   */
+  state: "SUCCESS" | "FAIL" | "PROCESSING" | "NOT_EXIST"
   orderId?: string | null
   payFundOrderId?: string | null
   failReason?: string | null
@@ -724,9 +732,10 @@ export async function queryAlipayTransfer(outBizNo: string): Promise<AlipayTrans
   })
   if (res.code !== "10000") {
     const err = payoutErrorFromApi(res, outBizNo)
-    // 查不到单：保持「处理中」，等下一轮对账
+    // 查不到单：交给对账层决定「再等等」还是「可以重发」，这里只如实上报 NOT_EXIST。
+    // 不能直接返回 PROCESSING —— 那等于把「从未发出」永久伪装成「在途」。
     if (/TRADE_NOT_EXIST|交易不存在|NOT_EXIST|ORDER_NOT_EXIST/i.test(`${res.subCode ?? ""} ${res.subMsg ?? ""}`)) {
-      return { state: "PROCESSING" }
+      return { state: "NOT_EXIST" }
     }
     throw err
   }

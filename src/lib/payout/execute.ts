@@ -442,10 +442,15 @@ async function sendOneTransfer(params: {
       return { error: reason }
     }
 
-    // 明确失败（微信 NOT_ENOUGH / IP 未加白；支付宝参数或实名不符）：
+    // 明确失败（微信 NOT_ENOUGH / IP 未加白；支付宝参数、余额或实名不符）：
     // 转账单没有创建，原单号重试是安全的。这里**不回滚、不通知用户** ——
     // 平台侧的配置/资金问题不该让用户看到原始报错，更不该让他重新申请一遍。
-    await updateTransferBill(bill.id, { failReason: `出款失败：${reason}`.slice(0, 500) })
+    //
+    // **子单必须回到可重发的空态**：发起前为了「崩溃后只查不发」先把状态占成
+    // UNKNOWN，若这里只写 failReason 不回退状态，子单就永远算「在途」，
+    // 之后每次「重新出款」都被 hasInFlightBill 跳过 —— 后台显示审核通过，
+    // 实际一个接口都没发出去（2026-11 线上真实踩到，用户以为钱丢了）。
+    await updateTransferBill(bill.id, { state: "", failReason: `出款失败：${reason}`.slice(0, 500) })
     console.error(`[payout] ${providerLabel(provider)}转账明确失败，保持待出款待重试:`, bill.outBillNo, reason)
     return { error: reason }
   }
