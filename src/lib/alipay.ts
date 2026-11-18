@@ -639,10 +639,22 @@ function payoutErrorFromApi(res: ApiResponse, outBizNo: string): AlipayPayoutErr
     // 单号已存在 = 上一笔其实已被受理，必须查单收口，不能当失败
     return new AlipayPayoutError("duplicate", `支付宝转账单号已存在：${text}`.trim(), opts)
   }
-  if (/SYSTEM_ERROR|unknow|unknown|TIMEOUT|NETWORK/i.test(text) || code === "40004") {
+  /**
+   * 注意：**不能**把 `code === "40004"`（Business Failed）整类当成「未知」。
+   * 支付宝把「参数错、权限不足、场景没报备、余额不足」全部塞在 40004 里，
+   * 这些情况请求根本没被受理，钱一分没动。之前按 40004 → uncertain 处理，
+   * 结果子单停在 UNKNOWN、父单停在「提现中」，后台既看不到原因也没有重试按钮
+   * —— 2026-11 那笔 ¥30 就是这么卡住的。
+   */
+  if (/SYSTEM_ERROR|SYSTEM_BUSY|ACQ\.SYSTEM_ERROR|unknow|unknown|TIMEOUT|NETWORK/i.test(text)) {
     return new AlipayPayoutError("uncertain", `支付宝转账结果未知：${text}`.trim(), opts)
   }
-  if (/^isv\.|INVALID|MISSING|PARAM|PERMISSION|FORBIDDEN|UNAUTHORIZED/i.test(text) || /^isv\./.test(code)) {
+  // 明确「没被受理」= 可以安全用原单号重试，且应当给运营一个重试入口
+  if (
+    /^isv\.|INVALID|MISSING|PARAM|PERMISSION|FORBIDDEN|UNAUTHORIZED|NOT_ENOUGH|INSUFFICIENT|BALANCE_IS_NOT_ENOUGH|TRANSFER_SCENE|SCENE_NAME|REPORT_INFO|EXCEED|LIMIT_EXCEED|ACCOUNT_NOT_EXIST|PAYEE/i.test(
+      text,
+    )
+  ) {
     return new AlipayPayoutError("rejected", `支付宝拒绝转账：${text}`.trim(), opts)
   }
   return new AlipayPayoutError("uncertain", `支付宝转账失败：${outBizNo} ${text}`.trim(), opts)

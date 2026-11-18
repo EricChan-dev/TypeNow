@@ -25,6 +25,7 @@ export type WithdrawFailureKind =
   | "duplicate"
   | "rate"
   | "signature"
+  | "certificate"
   | "unknown_result"
   | "unknown"
 
@@ -61,6 +62,66 @@ export function diagnoseWithdrawFailure(
   if (!raw) return null
   const upper = raw.toUpperCase()
   const code = extractCode(raw)
+
+  // ── 支付宝专属：报错形态与微信完全不同，先按支付宝的码识别 ────────────
+  if (raw.includes("付款方余额不足") || upper.includes("BALANCE_IS_NOT_ENOUGH")) {
+    return {
+      kind: "balance",
+      title: "支付宝账户余额不足",
+      action:
+        "登录 B.alipay.com > 资金管理 > 充值（转账扣的是账户「余额」，不是余额宝/银行卡）。充值后在后台点「重新出款」按原单号重试",
+      code: code ?? "BALANCE_IS_NOT_ENOUGH",
+      urgent: true,
+      raw,
+    }
+  }
+
+  if (/cert[-_]?sn|证书序列号|根证书|INVALID-ALIPAY|MISSING-APP-CERT/i.test(raw)) {
+    return {
+      kind: "certificate",
+      title: "支付宝证书序列号不对（应用/根证书）",
+      action:
+        "核对 ALIPAY_APP_CERT_SN 与 ALIPAY_ROOT_CERT_SN：SN = md5(证书 issuer 反转去空格 + 十进制序列号)，根证书只取 RSA 签名的那几张。可用 `node scripts/alipay-cert-sn.mjs <证书>` 直接算",
+      code: code ?? "isv.invalid-alipay-cert-sn",
+      urgent: true,
+      raw,
+    }
+  }
+
+  if (/TRANSFER_SCENE|转账场景|REPORT_INFO/i.test(raw)) {
+    return {
+      kind: "scene",
+      title: "支付宝转账场景未报备 / 报备信息不匹配",
+      action:
+        "开放平台 > 转账场景里确认场景已生效（佣金发放用「佣金报酬」+ info_type「佣金报酬说明」），填进 ALIPAY_TRANSFER_SCENE_NAME / ALIPAY_TRANSFER_SCENE_REPORT_INFOS 后重启；可用 alipay.fund.trans.scene.query 列出生效场景",
+      code: code ?? "TRANSFER_SCENE_REPORT_INFO_ILLEGAL",
+      urgent: true,
+      raw,
+    }
+  }
+
+  if (/insufficient-isv-permissions|接口调用权限不足|isv\.insufficient/i.test(raw)) {
+    return {
+      kind: "permission",
+      title: "支付宝产品权限不足（转账/分账未开通）",
+      action:
+        "开放平台 > 产品中心确认「转账到支付宝账户」已签约生效；未签约时所有转账都会被拒，需走审批或改权益发放",
+      code: code ?? "isv.insufficient-isv-permissions",
+      urgent: true,
+      raw,
+    }
+  }
+
+  if (/PAYEE|收款方|实名不一致|USER_NOT_MATCH/i.test(raw)) {
+    return {
+      kind: "payee",
+      title: "收款人支付宝账户与实名不符",
+      action: "通知用户核对绑定的支付宝账号与实名（必须完全一致），改好后在后台点「重新出款」；钱还在平台账上",
+      code: code ?? "PAYEE_NOT_MATCH",
+      urgent: false,
+      raw,
+    }
+  }
 
   // ── 资金侧：最常见，也最容易连夜出问题 ──────────────────────────────
   if (upper.includes("NOT_ENOUGH") || raw.includes("资金不足")) {

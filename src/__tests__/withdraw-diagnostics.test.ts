@@ -90,6 +90,51 @@ describe("边界：不编原因", () => {
   })
 })
 
+describe("支付宝通道的报错也能归因（不能只会认微信）", () => {
+  it("付款方余额不足 → 指向 B.alipay.com 充值余额，而不是微信运营账户", () => {
+    const d = diagnoseWithdrawFailure(
+      '出款失败：支付宝拒绝转账：BALANCE_IS_NOT_ENOUGH 付款方余额不足，建议尽快充值',
+    )!
+    expect(d.kind).toBe("balance")
+    expect(d.title).toContain("支付宝")
+    expect(d.action).toContain("B.alipay.com")
+    expect(d.action).not.toContain("运营账户")
+    expect(d.urgent).toBe(true)
+  })
+
+  it("缺证书序列号 → 指到 SN 算法（MD5）而不是让人去查单", () => {
+    const d = diagnoseWithdrawFailure(
+      "出款失败：支付宝拒绝转账：isv.missing-app-cert-sn 缺少应用公钥证书序列号",
+    )!
+    expect(d.kind).toBe("certificate")
+    expect(d.action).toContain("md5")
+    expect(d.urgent).toBe(true)
+  })
+
+  it("转账场景/报备信息错 → 说清要报备什么场景", () => {
+    const a = diagnoseWithdrawFailure("支付宝拒绝转账：TRANSFER_SCENE_NAME_ILLEGAL 转账场景名称有误")!
+    const b = diagnoseWithdrawFailure("支付宝拒绝转账：TRANSFER_SCENE_REPORT_INFO_ILLEGAL 转账场景上报信息有误")!
+    expect(a.kind).toBe("scene")
+    expect(b.kind).toBe("scene")
+    expect(a.action).toContain("佣金报酬")
+  })
+
+  it("接口调用权限不足 → 归到 permission", () => {
+    const d = diagnoseWithdrawFailure(
+      "分账关系绑定失败 user=xx code=40006 msg=Insufficient Permissions sub=isv.insufficient-isv-permissions/接口调用权限不足",
+    )!
+    expect(d.kind).toBe("permission")
+  })
+
+  it("微信原文仍然走原来的分支，没被支付宝规则抢走", () => {
+    const d = diagnoseWithdrawFailure(
+      '出款失败：WeChat Pay error 403: {"code":"NOT_ENOUGH","message":"商户运营账户余额不足"}',
+    )!
+    expect(d.kind).toBe("balance")
+    expect(d.action).toContain("微信商户平台")
+  })
+})
+
 describe("子单状态说人话", () => {
   it("六种微信状态都有中文，且不混淆「失败」与「未发出」", () => {
     expect(transferStateLabel("SUCCESS")).toBe("已到账")
