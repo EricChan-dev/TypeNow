@@ -7,6 +7,8 @@ import Link from "next/link"
 import { ArrowLeft, CircleHelp } from "lucide-react"
 import WithdrawClient from "./WithdrawClient"
 import "./withdraw.css"
+// 就地绑定弹窗里复用的是收款支付宝表单，样式与 /home/partner/alipay 同一份
+import "../alipay/alipay-bind.css"
 
 /**
  * 申请提现页（从推广中心 dashboard 拆出来的独立页面）。
@@ -61,12 +63,20 @@ export default async function PartnerWithdrawPage() {
           </Link>
         </div>
         <div className="text-xl font-bold sm:text-2xl">申请提现</div>
-        {/* 2026-11-10 起支付宝收款与分账整体停用（短期只走微信支付 + 微信分销），
-            佣金只会来自微信支付订单，且全部需要本人发起提现 —— 不再有
-            「支付宝订单当场到账」那条路径（见 lib/alipay-channel）。 */}
-        <p className="rounded-lg border border-brand/30 bg-brand/10 px-3 py-2 text-xs leading-relaxed text-foreground">
-          <strong>0服务费</strong>：平台不收取提现服务费。佣金不会自动到账，需要你在这里发起提现，审核后打到你绑定的支付宝账户；推广奖励属于劳务报酬所得，请依法自行办理纳税申报并足额缴纳税款。
-        </p>
+        {/*
+          一段提示说清三件事：不收服务费、不是自动到账、税自己申报。
+          原来是四个分句连成一整段（还带括号补充），手机上一屏字挤成一片灰、
+          重点全糊在一起（用户原话：「字体都看不清，字有点多」）。
+          现在拆成主句 + 两个短标签，字号也抬到 13px。
+        */}
+        <div className="rounded-xl border border-brand/30 bg-brand/10 px-3.5 py-3 text-[13px] leading-relaxed text-foreground">
+          <div>
+            <strong>0 服务费</strong>：平台不收提现手续费。佣金不会自动到账，需要你在这里申请。
+          </div>
+          <div className="mt-1 text-foreground/70">
+            提现属于劳务报酬，个税请自行申报。
+          </div>
+        </div>
         <WithdrawClient />
       </div>
     </div>

@@ -81,6 +81,15 @@
   .withdraw-dashboard__timeline {
     grid-column: 1;
   }
+
+  /* 手机上表单也套一层卡（2026-11-19）：原来只有 ≥1024px 才有卡，
+     手机上金额框、按钮、三行说明直接撒在页面上，看不出「这是一块操作区」。 */
+  .withdraw-dashboard__form {
+    padding: 12px;
+    border: 1px solid var(--withdraw-border);
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--card) 60%, transparent);
+  }
 }
 
 @media (max-width: 480px) {
@@ -90,5 +99,154 @@
 
   .withdraw-dashboard__form {
     padding-top: 0.25rem;
+  }
+}
+
+/* ── 手机端去白边（2026-11-19 用户要求）─────────────────────────────────────────
+ *
+ * 「推广中心的提现页也是（有白边）」。白边来自 /home 外壳那块浅色底板
+ * `.ref-mainbox`（home-shell.css:594、手机端 14px 内边距 + 10px 圆角），
+ * 再叠上本页 shell 的 12px 左右内边距，屏幕两侧就有一圈什么都没有的浅色。
+ *
+ * 本页是独立业务页（自带返回条 + 标题），不需要再套一层首页留白。
+ * 底部那截必须留着：`ref-mainbox` 的 padding-bottom 里含着底部固定 5-tab 栏的
+ * 78px 让位（含 iPhone 安全区），抹掉会把最后一条提现记录压在 tab 栏下面。
+ */
+@media (max-width: 768px) {
+  .home-ref-shell .ref-mainbox:has(.withdraw-dashboard) {
+    padding: 0 0 calc(78px + env(safe-area-inset-bottom));
+    border-radius: 0;
+  }
+}
+
+/* ── 就地绑定收款账户弹窗 ──────────────────────────────────────────────────────
+ *
+ * 表单复用 `.alipay-bind-*`（与 /home/partner/alipay 同一份），这里只做容器：
+ * 遮罩 + 居中面板 + 可滚动的表单区。手机上贴底弹出（更像原生 action sheet），
+ * 桌面上居中 480px，两边都不改变表单本身的样子。
+ */
+.bind-dialog {
+  position: fixed;
+  inset: 0;
+  /* 60 不够：AI 悬浮球和底部 tab 栏所在层级会盖住贴底弹窗的末行说明
+     （2026-11-19 截图里那行「平台不会从这个账户扣款…」被挡住了）。 */
+  z-index: 80;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.bind-dialog__backdrop {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  padding: 0;
+  background: rgba(0, 0, 0, 0.55);
+  cursor: pointer;
+}
+
+.bind-dialog__panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-height: 88vh;
+  /* 底部让位给手机端 5-tab 栏（78px）：贴底弹窗的末行说明否则会被
+     tab 栏那排图标压住（2026-11-19 手机截图里「联系客服」那行被盖掉了）。 */
+  padding: 16px 16px calc(94px + env(safe-area-inset-bottom));
+  border-radius: 18px 18px 0 0;
+  overflow: hidden;
+  background: var(--background);
+  box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.28);
+  animation: bind-dialog-rise 0.2s ease-out;
+}
+
+.bind-dialog__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 12px;
+}
+
+.bind-dialog__head h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--foreground);
+}
+
+.bind-dialog__close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border: 0;
+  border-radius: 999px;
+  background: var(--muted);
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+
+.bind-dialog__close svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* 表单区自己滚：金额键盘弹出时面板不能被顶到屏幕外，标题也要一直可见。 */
+.bind-dialog__body {
+  /* 表单比屏幕高时自己滚，而不是把底部说明顶出视口 */
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* 弹窗里的表单已经是「卡中卡」，去掉它自己的外框与底部间距，避免双重描边 */
+.bind-dialog__body .alipay-bind-card {
+  border: 0;
+  padding: 0;
+  margin-bottom: 0;
+  background: transparent;
+}
+
+.bind-dialog__body .alipay-bind-embedded {
+  padding: 0;
+}
+
+.bind-dialog__tip {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--muted-foreground);
+}
+
+@keyframes bind-dialog-rise {
+  from {
+    transform: translateY(18px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+@media (min-width: 640px) {
+  .bind-dialog {
+    align-items: center;
+  }
+
+  .bind-dialog__panel {
+    max-width: 480px;
+    border-radius: 18px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bind-dialog__panel {
+    animation: none;
   }
 }

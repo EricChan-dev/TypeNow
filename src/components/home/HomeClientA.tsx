@@ -33,6 +33,7 @@ import { GlobalSettingsModal } from "@/components/home/GlobalSettingsModal"
 import { PaymentSuccessReceipt } from "@/components/payment/PaymentReceipt"
 import { FeedbackModal } from "@/components/home/FeedbackModal"
 import { AddToDesktopModal } from "@/components/home/AddToDesktopModal"
+import { InstallAppBanner } from "@/components/home/InstallAppBanner"
 import { MembershipInfoModal } from "@/components/home/MembershipInfoModal"
 import { UserMenu } from "@/components/home/UserMenu"
 import { ContactEntry } from "@/components/home/ContactEntry"
@@ -311,6 +312,11 @@ export function HomeClientA() {
             fixed 后代的包含块，而页面里的收藏成功收据等弹层就是 fixed；
            弹窗都渲染在文件末尾、这一层外面，圈进来会把它们定位搞坏。 */}
         <div className="ha-content">
+
+        {/* 顶部「添加到桌面」入口（2026-11-19 用户要求）。
+            之前只在头像菜单里，没人找得到；这里放在内容最顶上，一眼可见。
+            组件自己处理「已安装 / 已关闭 / 首帧水合」三种不显示的情况。 */}
+        <InstallAppBanner onInstall={() => setInstallOpen(true)} />
 
         <div className={cn(activeTab === "today" ? "block" : "hidden")}>
 

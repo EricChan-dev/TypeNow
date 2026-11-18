@@ -119,6 +119,37 @@ function readMimiPos(): MimiPos | null {
   }
 }
 
+/**
+ * 手机端允许出现悬浮小咪的路由（2026-11-19 用户要求）。
+ *
+ * 原话：「手机端的AI小咪只显示在 home/课程相关的几个页面即可」。
+ * 手机上小咪是右下角一只悬浮猫，会压住内容、也容易误触，所以只留在学习动线上：
+ *   · `/home` —— 首页（今日任务）
+ *   · `/home/courses` —— 我的课程 / 课程广场
+ *   · `/home/textbook` —— 教材
+ *   · `/home/learn` —— 课程内练习（沉浸页本来就已经整块不渲染，列在这里是为了
+ *     让「课程相关」这条口径读起来完整）
+ *   · `/home/review` —— 错题复习
+ *
+ * **桌面端不受影响**：桌面右下角那一小块不压内容，是主动帮助入口，全部页面保留。
+ * 判定放在 CSS（`max-[768px]:hidden`）而不是 JS 读 matchMedia —— 后者要处理
+ * 水合前后两套结果，很容易让按钮先闪一下再消失。
+ */
+const MIMI_MOBILE_ROUTE_PREFIXES = [
+  "/home/courses",
+  "/home/textbook",
+  "/home/learn",
+  "/home/review",
+] as const
+
+function isMimiMobileRoute(pathname: string | null): boolean {
+  if (!pathname) return false
+  if (pathname === "/home") return true
+  return MIMI_MOBILE_ROUTE_PREFIXES.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
+  )
+}
+
 export function AiChatWidget() {
   const pathname = usePathname()
   const [open, setOpen] = useState(false)
@@ -281,6 +312,13 @@ export function AiChatWidget() {
   const isAdminRoute = pathname?.startsWith("/admin") ?? false
   /** 登录/绑号页让位，避免盖住认证表单 */
   const isAuthFlowRoute = pathname === "/login" || pathname === "/bind-phone"
+  /**
+   * 手机端是否收起小咪：只留「首页 + 课程相关」几个页面。
+   *
+   * 这里只算「该不该在手机上藏」，真正的隐藏交给 className 里的
+   * `max-[768px]:hidden` —— 桌面端同一个组件照样渲染。见 isMimiMobileRoute。
+   */
+  const mobileHidesMimi = !isMimiMobileRoute(pathname)
   /**
    * 点小咪回复下方的操作。
    *
@@ -460,6 +498,9 @@ export function AiChatWidget() {
             // 悬浮猫不抬起来会压在 tab 上。非 home 路由（落地页/登录页）
             // 没有 tab 栏，维持贴底。
             pathname.startsWith("/home") ? " max-[768px]:bottom-24" : ""
+          }${
+            // 非「首页 / 课程相关」页：手机上整块收起，桌面端不动（见 isMimiMobileRoute）
+            mobileHidesMimi ? " max-[768px]:hidden" : ""
           }`}
         >
           {showToast && (
@@ -484,7 +525,11 @@ export function AiChatWidget() {
 
       {/* Chat panel */}
       {open && (
-        <div className="fixed bottom-6 right-6 z-50 w-80 sm:w-[360px] h-[520px] bg-card border border-border rounded-2xl shadow-2xl flex flex-col overflow-hidden">
+        <div className={`fixed bottom-6 right-6 z-50 w-80 sm:w-[360px] h-[520px] bg-card border border-border rounded-2xl shadow-2xl flex flex-col overflow-hidden${
+          // 与悬浮按钮同一口径：手机端只在「首页 / 课程相关」页出现。
+          // 面板单独也要挂一遍 —— 它是独立 fixed 根节点，不继承按钮那层的隐藏。
+          mobileHidesMimi ? " max-[768px]:hidden" : ""
+        }`}>
           {/* Header */}
           <div
             className="flex items-center justify-between px-4 py-3 shrink-0"

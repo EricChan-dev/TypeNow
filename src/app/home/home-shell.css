@@ -831,15 +831,25 @@
     z-index: 25;
   }
 
+  /* 手机端去掉「大边框」（2026-11-19 用户要求：「手机端的布局都有一个大边框，
+     把手机端的白边去掉，把那个大边框变小一点」）。
+     桌面那套 10px 外边距 + 10px 圆角，是为了让内容像一张卡片浮在浅色底上；
+     手机屏宽本来就窄，再四面缩进 8~14px，就只剩一条缝——视觉上就是一圈白边
+     加一个大圆角相框。手机端把外边距、圆角归零，内边距从 14px 收到 10px，
+     内容直接铺到屏幕边缘，只留一点呼吸位。 */
   .home-ref-shell .ref-main {
-    margin: 10px 0 10px 8px;
-    padding-right: 4px;
+    margin: 0;
+    padding-right: 0;
+    border-radius: 0;
+    height: 100%;
   }
 
   /* 底部 tab 栏是 fixed 的：给内容留出纵向余量，
      最后一屏的卡片不再压在 tab 栏下面（含 iPhone 底部安全区）。 */
   .home-ref-shell .ref-mainbox {
-    padding: 14px 14px calc(78px + env(safe-area-inset-bottom));
+    padding: 10px 10px calc(74px + env(safe-area-inset-bottom));
+    border-radius: 0;
+    min-height: 100%;
   }
 }
 

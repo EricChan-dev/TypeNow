@@ -489,8 +489,9 @@ export async function POST(request: Request) {
   let payout: PayoutOutcome | null = null
   // 对公账户出款窗口每天 17:00 截止：17 点前提交当日出款、之后顺延次日。
   // 这段文案过去硬编码「当日」，21 点提交的用户会以为当天就能到账。
-  const eta = estimateWithdrawEta()
-  const etaSentence = withdrawEtaSentence()
+  // 到账口径按通道分叉：微信要收款方点确认，支付宝是直接到账（2026-11-19）。
+  const eta = estimateWithdrawEta(new Date(), payoutProvider)
+  const etaSentence = withdrawEtaSentence(new Date(), payoutProvider)
   let settlementMessage = autoApproved
     ? `提现已提交，${etaSentence}`
     : `提现已提交，审核通过后${etaSentence}`

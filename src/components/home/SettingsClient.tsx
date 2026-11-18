@@ -82,10 +82,25 @@ function fmtDate(iso: string): string {
 
 // ─── Sub-components ───────────────────────────────────────────────────────────
 
-function SectionCard({ title, children }: { title: string; children: React.ReactNode }) {
+function SectionCard({
+  title,
+  children,
+  className,
+}: {
+  title: string
+  children: React.ReactNode
+  /**
+   * 追加的容器类（2026-11-19）。
+   *
+   * 个人中心在 PC 上改成了两列栅格，每张卡要自己声明占几列（`lg:col-span-1/2`）。
+   * 用 prop 传而不是在外面包一层 div：包一层会让 `.settings-card` 那套入场动画
+   * 与 `space-y` 间距都多一层父子关系，容易和卡片自带的 margin 打架。
+   */
+  className?: string
+}) {
   return (
     <div
-      className="rounded-2xl border border-border overflow-hidden"
+      className={cn("rounded-2xl border border-border overflow-hidden", className)}
       style={{ background: "var(--surface)" }}
     >
       <div className="px-5 py-3 border-b border-border">
@@ -398,17 +413,26 @@ export function SettingsClient({ initialUser }: { initialUser: InitialUser }) {
 
   return (
     <div ref={pageRef} className="h-full overflow-y-auto scrollbar-none">
-      <div className="max-w-lg mx-auto px-4 sm:px-6 py-7 pb-16 space-y-4">
+      {/*
+        手机 / PC 两套版式（2026-11-19 用户要求「手机版和pc版的分别布局」）：
+          · 手机（默认，<1024px）—— 单列，`max-w-lg`，与改版前完全一致，
+            一屏一张卡，拇指够得着；
+          · PC（≥1024px）—— 放宽到 `max-w-5xl` 并转两列栅格。原来是 512px 的
+            一条细长单列钉在宽屏正中，两边的空白比内容还多。
+        `space-y-4` 在栅格模式下必须关掉（`lg:space-y-0`）：它给兄弟节点加的是
+        margin-top，在栅格里会让第二列整体比第一列低一截，改成 `lg:gap-5` 才对齐。
+      */}
+      <div className="max-w-lg mx-auto px-4 sm:px-6 py-7 pb-16 space-y-4 lg:max-w-5xl lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-5 lg:items-start">
 
         {/* Header */}
-        <div className="settings-card opacity-0 mb-6">
+        <div className="settings-card opacity-0 mb-6 lg:col-span-2 lg:mb-1">
           <h1 className="text-xl font-bold text-foreground">账户设置</h1>
           <p className="text-muted-foreground text-sm mt-1">管理个人信息与订阅</p>
         </div>
 
         {/* Avatar + Profile */}
         <div
-          className="settings-card opacity-0 rounded-2xl border border-border p-6"
+          className="settings-card opacity-0 rounded-2xl border border-border p-4 sm:p-6 lg:col-span-1 lg:sticky lg:top-4"
           style={{ background: "var(--surface)" }}
         >
           {/* Avatar upload */}
@@ -542,7 +566,7 @@ export function SettingsClient({ initialUser }: { initialUser: InitialUser }) {
         </div>
 
         {/* Account security */}
-        <SectionCard title="账号安全">
+        <SectionCard title="账号安全" className="lg:col-span-1">
           {/* Phone row */}
           <div className="flex items-center justify-between py-0.5">
             <div className="flex items-center gap-3">
@@ -694,7 +718,7 @@ export function SettingsClient({ initialUser }: { initialUser: InitialUser }) {
         )}
 
         {/* Membership */}
-        <SectionCard title="会员信息">
+        <SectionCard title="会员信息" className="lg:col-span-1">
           <div className="flex items-center justify-between">
             <div>
               <p className="text-sm font-medium text-foreground/70">当前套餐</p>
@@ -760,7 +784,7 @@ export function SettingsClient({ initialUser }: { initialUser: InitialUser }) {
         )}
 
         {/* 消息通知退订 —— privacy §2.1 与 terms §9 承诺的开关 */}
-        <SectionCard title="消息通知">
+        <SectionCard title="消息通知" className="lg:col-span-1">
           <div className="flex items-center justify-between gap-4">
             <div className="min-w-0">
               <p className="text-sm font-medium text-foreground">接收服务通知</p>
@@ -813,7 +837,7 @@ export function SettingsClient({ initialUser }: { initialUser: InitialUser }) {
         </SectionCard>
 
         {/* Subscription history */}
-        <SectionCard title="订阅记录">
+        <SectionCard title="订阅记录" className="lg:col-span-1">
           {subsError ? (
             <p className="text-xs text-muted-foreground text-center py-4">加载失败</p>
           ) : subsLoading ? (
@@ -835,7 +859,7 @@ export function SettingsClient({ initialUser }: { initialUser: InitialUser }) {
         </SectionCard>
 
         {/* 账号安全：自助注销 */}
-        <SectionCard title="账号安全">
+        <SectionCard title="账号安全" className="lg:col-span-1">
           <div className="flex items-center justify-between gap-4">
             <div className="flex flex-col gap-0.5">
               <p className="text-sm font-medium text-foreground/70">注销账号</p>

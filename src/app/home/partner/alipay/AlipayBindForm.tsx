@@ -31,7 +31,20 @@ interface Status {
   alipay_ready: boolean
 }
 
-export function AlipayBindForm({ embedded = false }: { embedded?: boolean }) {
+export function AlipayBindForm({
+  embedded = false,
+  onSuccess,
+}: {
+  embedded?: boolean
+  /**
+   * 保存成功后的回调（可选）。
+   *
+   * 提现页把它放在弹窗里用：绑完要立刻重拉看板，否则「还没绑定」的黄条和
+   * 灰掉的提现按钮会一直留在弹窗后面，用户以为没成功。独立页/设置页不传，
+   * 行为与之前完全一致。
+   */
+  onSuccess?: () => void
+}) {
   const [status, setStatus] = useState<Status | null>(null)
   const [account, setAccount] = useState("")
   const [realName, setRealName] = useState("")
@@ -63,6 +76,7 @@ export function AlipayBindForm({ embedded = false }: { embedded?: boolean }) {
       if (!res.ok) throw new Error(data.error ?? "保存失败")
       setDone(true)
       await load()
+      onSuccess?.()
     } catch (err) {
       setError(err instanceof Error ? err.message : "保存失败")
     } finally {

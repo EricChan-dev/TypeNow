@@ -926,3 +926,29 @@
     font-weight: 600;
   }
 }
+
+/* ── 手机端去白边（2026-11-19 用户要求）─────────────────────────────────────────
+ *
+ * 「手机端的推广中心有一个白边去掉吧」。
+ *
+ * 白边的来源不是本页：`.ref-mainbox` 是 /home 外壳那块浅色底板（浅蓝 #f1f4fd
+ * + 10px 圆角），手机端它自己还有 `14px` 内边距，再加上本页 shell 的 `12px`
+ * 左右内边距，屏幕两侧累计 26px 什么都没有 —— 卡片永远是「悬」在屏幕中间，
+ * 四周一圈浅色，视觉上就是一条白边。
+ *
+ * 推广中心是独立业务页（自带返回条和标题分级），不需要再套一层首页底板留白，
+ * 所以手机上把底板的内边距和圆角让给页面自己。**底部那截不能省**：`ref-mainbox`
+ * 的 padding-bottom 里含着底部固定 5-tab 栏的 78px 让位，抹掉会让最后一屏
+ * 卡片压在 tab 栏下面，这里原样保留（含 iPhone 安全区）。
+ */
+@media (max-width: 768px) {
+  .home-ref-shell .ref-mainbox:has(.partner-page-shell) {
+    padding: 0 0 calc(78px + env(safe-area-inset-bottom));
+    border-radius: 0;
+  }
+
+  /* 左右只留 12px：比原来的 26px 窄一半，卡片真正贴到屏幕边缘附近。 */
+  .partner-dashboard.partner-page-shell {
+    padding: 12px 12px calc(4px + env(safe-area-inset-bottom));
+  }
+}
