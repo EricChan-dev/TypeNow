@@ -215,6 +215,10 @@ export default function WithdrawalsList() {
         else if (result === "failed") messageApi.error("审核通过但转账失败，金额已退回可提现，详见单据")
         else if (result === "uncertain") messageApi.warning("审核通过，转账结果待确认，单据已置为处理中，等查单收口")
         else if (result === "no_openid") messageApi.warning("审核通过，但该用户没有微信 openid，无法自动转账，请线下打款后点「标记已打款」")
+        else if (result === "scheduled")
+          messageApi.success(
+            "已通过审核。当前是 T+1 结算模式：本单已进入批次队列，次日 :07 批次执行转账后才到账；要「审核通过立刻到账」，需在服务端设 PAYOUT_SETTLEMENT_MODE=instant",
+          )
         else messageApi.success("已通过审核，等待出款")
       } else {
         messageApi.success(action === "mark_paid" ? "已标记为已打款" : "已驳回，佣金已退回")
@@ -487,9 +491,17 @@ export default function WithdrawalsList() {
               <Space>
                 {row.status === "pending" && (
                   <>
-                    <Button size="small" type="primary" onClick={() => decide(row, "approve")}>
-                      通过审核
-                    </Button>
+                    {/* 已经签过字的单子不再显示「通过审核」——它会让人以为点了没生效，
+                        而且点了也只会把 handled_at 再刷一次。真要重试出款是「发起出款」。 */}
+                    {row.handledAt ? (
+                      <Button size="small" type="primary" onClick={() => decide(row, "approve")}>
+                        发起出款
+                      </Button>
+                    ) : (
+                      <Button size="small" type="primary" onClick={() => decide(row, "approve")}>
+                        通过审核
+                      </Button>
+                    )}
                     <Button size="small" onClick={() => decide(row, "mark_paid")}>
                       标记已打款
                     </Button>

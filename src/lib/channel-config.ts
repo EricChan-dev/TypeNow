@@ -7,7 +7,17 @@
 
 import { modeOpensChannel, payoutMode } from "@/lib/payout/config"
 
-export type PayoutSettlementMode = "t_plus_1"
+/**
+ * 结算模式（2026-11-18 用户实测「审核通过后钱没到」后补上的第二档）。
+ *
+ *   · `t_plus_1`（默认）—— 申请只落单、等审核；审核通过只签字，
+ *     真正的转账由每小时 :07 的批次任务按 `payout_batch_date` 执行（T+1 起）。
+ *   · `instant` —— 审核通过**当场**发起转账（支付宝单笔转账 / 微信商家转账），
+ *     成功后单据直接 completed；失败按原有逻辑回滚。适合「申请 → 后台审核 → 立刻到账」。
+ *
+ * 默认仍是 `t_plus_1`：钱的事情宁慢勿错，要即时出款必须显式配置。
+ */
+export type PayoutSettlementMode = "instant" | "t_plus_1"
 
 export interface ChannelConfig {
   paymentWechatEnabled: boolean
@@ -47,9 +57,13 @@ export function parseBooleanEnv(raw: string | undefined, fallback: boolean): boo
   return fallback
 }
 
-/** 目前仅开放 T+1，未知模式不得意外切换为即时出款。 */
+/**
+ * 解析结算模式。默认 `t_plus_1`（钱宁慢勿错）；只有显式写 `instant` 才开即时出款。
+ * 历史 bug 提醒：这里曾经两个分支都返回 `t_plus_1`，导致「即时模式」永远进不去，
+ * 后台点「通过审核」只签字不转账、用户以为丢了钱。
+ */
 export function parseSettlementMode(raw: string | undefined): PayoutSettlementMode {
-  return raw?.trim().toLowerCase() === "t_plus_1" ? "t_plus_1" : "t_plus_1"
+  return raw?.trim().toLowerCase() === "instant" ? "instant" : "t_plus_1"
 }
 
 /** 解析上海时间截止小时；非法、非整数或越界值回落为 23 点。 */

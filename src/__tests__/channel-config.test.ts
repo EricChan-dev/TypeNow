@@ -33,8 +33,12 @@ describe("channel config", () => {
     })
   })
 
-  it("accepts only t_plus_1 settlement mode and keeps invalid values safe", () => {
+  it("accepts instant settlement mode and keeps invalid values on the safe T+1 default", () => {
+    expect(parseSettlementMode("instant")).toBe("instant")
+    expect(parseSettlementMode(" INSTANT ")).toBe("instant")
     expect(parseSettlementMode("t_plus_1")).toBe("t_plus_1")
+    // 历史 bug：解析函数曾两个分支都返回 t_plus_1，「即时模式」永远进不去。
+    expect(loadChannelConfig({ PAYOUT_SETTLEMENT_MODE: "instant" }).payoutSettlementMode).toBe("instant")
     expect(parseSettlementMode("same_day")).toBe("t_plus_1")
     expect(loadChannelConfig({ PAYOUT_SETTLEMENT_MODE: "invalid" }).payoutSettlementMode).toBe("t_plus_1")
   })
