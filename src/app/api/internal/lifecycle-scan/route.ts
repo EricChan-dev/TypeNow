@@ -219,6 +219,7 @@ export async function POST(request: Request) {
     .select({
       id: users.id,
       openid: users.wechatOpenid,
+        openidAppId: users.wechatOpenidAppId,
       phone: users.phone,
       nickname: users.name,
       optOutAt: users.notifyOptOutAt,
@@ -285,6 +286,7 @@ export async function POST(request: Request) {
     const target: NotifyTarget = {
       userId: u.id,
       openid: u.openid ?? null,
+        openidAppId: u.openidAppId ?? null,
       phone: u.phone ?? null,
       nickname: u.nickname ?? null,
       optOutAt: u.optOutAt ? new Date(u.optOutAt) : null,
@@ -320,6 +322,7 @@ export async function POST(request: Request) {
       .select({
         id: users.id,
         openid: users.wechatOpenid,
+        openidAppId: users.wechatOpenidAppId,
         phone: users.phone,
         nickname: users.name,
         optOutAt: users.notifyOptOutAt,
@@ -343,6 +346,7 @@ export async function POST(request: Request) {
       const target: NotifyTarget = {
         userId: u.id,
         openid: u.openid ?? null,
+        openidAppId: u.openidAppId ?? null,
         phone: u.phone ?? null,
         nickname: u.nickname ?? null,
         optOutAt: u.optOutAt ? new Date(u.optOutAt) : null,
@@ -368,6 +372,7 @@ export async function POST(request: Request) {
       .select({
         id: users.id,
         openid: users.wechatOpenid,
+        openidAppId: users.wechatOpenidAppId,
         phone: users.phone,
         nickname: users.name,
         optOutAt: users.notifyOptOutAt,
@@ -389,6 +394,7 @@ export async function POST(request: Request) {
       const target: NotifyTarget = {
         userId: u.id,
         openid: u.openid ?? null,
+        openidAppId: u.openidAppId ?? null,
         phone: u.phone ?? null,
         nickname: u.nickname ?? null,
         optOutAt: u.optOutAt ? new Date(u.optOutAt) : null,

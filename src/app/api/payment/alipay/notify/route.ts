@@ -135,6 +135,7 @@ export async function POST(request: Request) {
       product: findPlan(existing.plan)?.label ?? existing.plan,
       amountFen: existing.amount,
       paidAt: new Date(),
+      method: "alipay",
     })
 
     return OK

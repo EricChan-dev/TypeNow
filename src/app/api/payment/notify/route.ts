@@ -192,6 +192,7 @@ export async function POST(request: Request) {
       product: findPlan(existing.plan)?.label ?? existing.plan,
       amountFen: existing.amount,
       paidAt: new Date(),
+      method: "wechat",
     })
 
     return NextResponse.json({ code: "SUCCESS", message: "OK" })

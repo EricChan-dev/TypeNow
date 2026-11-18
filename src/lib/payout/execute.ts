@@ -13,6 +13,7 @@ import {
 import { pushNotice } from "@/lib/notices"
 import { sendOATemplateMessage } from "@/lib/wechat"
 import { getOAOpenid, notifyWithdrawPaid } from "@/lib/oa-notify"
+import { resolveOASubject } from "@/lib/oa-template-subject"
 import { fmtFen } from "@/lib/partner-rules"
 import { withdrawLimits } from "@/lib/payout/config"
 import { splitTransferPlan } from "@/lib/payout/split"
@@ -235,17 +236,27 @@ export async function notifyAwaitingConfirm(
   amount: number,
   outBillNo: string,
 ): Promise<void> {
-  const openid = await getOAOpenid(partnerId)
-  if (!openid) return
-  await sendOATemplateMessage(
-    openid,
-    WITHDRAW_CONFIRM_TEMPLATE_ID,
-    {
-      character_string2: outBillNo.slice(0, 32),
-      amount6: `${(amount / 100).toFixed(2)}元`,
-    },
-    `${siteUrl()}/home/partner?confirm=1`,
-  ).catch((e) => console.error("[payout] 待确认收款模板消息发送失败:", e))
+  const subject = resolveOASubject(process.env.WECHAT_OA_SUBJECT)
+  if (subject !== "legacy") {
+    console.warn(`[payout] withdraw_confirm ${subject} not_configured`)
+    return
+  }
+  try {
+    const openid = await getOAOpenid(partnerId)
+    if (!openid) return
+    const result = await sendOATemplateMessage(
+      openid,
+      WITHDRAW_CONFIRM_TEMPLATE_ID,
+      {
+        character_string2: outBillNo.slice(0, 32),
+        amount6: `${(amount / 100).toFixed(2)}元`,
+      },
+      `${siteUrl()}/home/partner?confirm=1`,
+    )
+    if (!result.ok) console.warn("[payout] 待确认收款模板消息发送失败: transport_failure")
+  } catch {
+    console.warn("[payout] 待确认收款模板消息发送失败: exception")
+  }
 }
 
 export async function notifyPaid(
@@ -269,7 +280,8 @@ export async function notifyPaid(
 
   // 提现成功模板：字段按公众号后台实际模板（amount1 / time7 /
   // character_string5 / thing8），此前发的 first/keyword1 会因字段不匹配失败。
-  await notifyWithdrawPaid(partnerId, amount, billNo)
+  // `provider` 传给新主体模板的「到账账户」那一格 —— 旧模板没有这个字段，忽略即可。
+  await notifyWithdrawPaid(partnerId, amount, billNo, new Date(), provider)
 }
 
 /**

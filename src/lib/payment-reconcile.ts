@@ -127,6 +127,9 @@ export async function reconcilePendingOrders(now: Date = new Date()): Promise<Re
         product: findPlan(order.plan)?.label ?? order.plan,
         amountFen: order.amount,
         paidAt: new Date(),
+        // 对账补单只能按订单自身的渠道标注，**不要**假定是微信 ——
+        // 金额和渠道写错的模板消息比不发更糟。取不到就交给模板显示「在线支付」。
+        method: order.provider === "alipay" ? "alipay" : order.provider === "wechat" ? "wechat" : undefined,
       })
 
       result.recovered += 1
