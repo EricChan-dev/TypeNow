@@ -1,0 +1,68 @@
+import { describe, expect, it } from "vitest"
+import fs from "node:fs"
+import path from "node:path"
+import { DEFAULT_PRACTICE_SETTINGS, normalizePracticeSettings } from "@/lib/practice-settings"
+
+const ROOT = process.cwd()
+const read = (file: string) => fs.readFileSync(path.join(ROOT, file), "utf8")
+const stripComments = (src: string) => src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1")
+
+describe("统一练习设置模型", () => {
+  it("包含八项设置并保留既定默认值", () => {
+    expect(DEFAULT_PRACTICE_SETTINGS).toMatchObject({
+      showChinese: true,
+      showPhonetics: true,
+      slotPhonetics: false,
+      showCourseImage: true,
+      nextPreview: true,
+      confetti: true,
+      audioVisualizer: true,
+      toolbarDensity: "normal",
+    })
+  })
+
+  it("只接受合法的工具栏密度并归一化布尔值", () => {
+    const normalized = normalizePracticeSettings({
+      toolbarDensity: "dense",
+      showChinese: 0,
+      showPhonetics: "yes",
+      slotPhonetics: null,
+      showCourseImage: false,
+      nextPreview: true,
+      confetti: 1,
+      audioVisualizer: "",
+    })
+    expect(normalized.toolbarDensity).toBe("normal")
+    expect(normalized.showChinese).toBe(false)
+    expect(normalized.showPhonetics).toBe(true)
+    expect(normalized.slotPhonetics).toBe(false)
+    expect(normalized.showCourseImage).toBe(false)
+    expect(normalized.nextPreview).toBe(true)
+    expect(normalized.confetti).toBe(true)
+    expect(normalized.audioVisualizer).toBe(false)
+  })
+})
+
+describe("练习设置面板统一入口", () => {
+  it("面板渲染八项设置且不再提供更多设置入口", () => {
+    const code = stripComments(read("src/components/home/learn/PracticeSettingsPanel.tsx"))
+    for (const label of ["显示音标", "输入框音标", "显示中文", "显示练习配图", "下一句预览", "答对烟花", "声音频谱", "底部工具栏样式"]) {
+      expect(code).toContain(label)
+    }
+    expect(code).not.toContain("onOpenMoreSettings")
+    expect(code).not.toContain("moreSettingsCount")
+    expect(code).not.toContain("更多设置")
+  })
+
+  it("DictationPractice 仍从既有键加载并通过面板接入保存", () => {
+    const code = stripComments(read("src/components/home/learn/DictationPractice.tsx"))
+    for (const loader of ["loadShowPhonetics", "loadSlotPhonetics", "loadShowChinese(lessonId)", "loadSentenceImage", "loadNextPreview", "loadConfetti", "loadAudioVisualizer", "loadToolbarDensity"]) {
+      expect(code).toContain(loader)
+    }
+    for (const saver of ["saveShowPhonetics", "saveSlotPhonetics", "saveShowChinese", "saveSentenceImage", "saveNextPreview", "saveConfetti", "saveAudioVisualizer", "saveToolbarDensity"]) {
+      expect(code).toContain(saver)
+    }
+    expect(code).not.toContain("moreSettingsOpen")
+    expect(code).not.toContain("moreSettingsModal")
+  })
+})

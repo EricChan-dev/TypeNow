@@ -101,10 +101,7 @@ export interface PracticeSettingsPanelProps {
   /** 切换练习页明暗。由调用方写回 `practice_theme` 并同步壳的 `data-theme`。 */
   onThemeStyleChange: (next: ThemeStyle) => void
   onClose: () => void
-  /** 打开 TypeNow 专属的「更多设置」弹窗。 */
-  onOpenMoreSettings?: () => void
-  /** 「更多设置」上显示的独有项数量，只为文案更具体。 */
-  moreSettingsCount?: number
+  onShowChineseChange?: (next: boolean) => void
   /** 快捷键 tab 里的只读行。 */
   shortcutRows?: ShortcutRowView[]
   onEditShortcuts?: () => void
@@ -264,8 +261,7 @@ export default function PracticeSettingsPanel({
   themeStyle,
   onThemeStyleChange,
   onClose,
-  onOpenMoreSettings,
-  moreSettingsCount,
+  onShowChineseChange,
   shortcutRows,
   onEditShortcuts,
   onResetShortcuts,
@@ -447,9 +443,18 @@ export default function PracticeSettingsPanel({
 
                 <SettingCard label="课程图片">
                   <SwitchRow
-                    label="显示课程图片"
+                    label="显示练习配图"
                     on={settings.showCourseImage}
                     onToggle={() => onChange({ showCourseImage: !settings.showCourseImage })}
+                  />
+                </SettingCard>
+
+                <SettingCard label="底部工具栏样式" value={settings.toolbarDensity === "compact" ? "紧凑" : "常规"}>
+                  <ChoiceGroup
+                    options={[{ id: "normal" as const, label: "常规" }, { id: "compact" as const, label: "紧凑" }]}
+                    value={settings.toolbarDensity}
+                    columns={2}
+                    onSelect={(id) => onChange({ toolbarDensity: id })}
                   />
                 </SettingCard>
 
@@ -469,13 +474,13 @@ export default function PracticeSettingsPanel({
                   </div>
                 </div>
 
-                {onOpenMoreSettings ? (
-                  <div className="psx-footer-actions">
-                    <button type="button" className="psx-text-btn" onClick={onOpenMoreSettings}>
-                      更多设置{typeof moreSettingsCount === "number" ? `（${moreSettingsCount} 项）` : ""}
-                    </button>
-                  </div>
-                ) : null}
+                <SettingCard label="显示中文">
+                  <SwitchRow
+                    label="显示中文提示"
+                    on={settings.showChinese}
+                    onToggle={() => onShowChineseChange?.(!settings.showChinese)}
+                  />
+                </SettingCard>
               </>
             ) : null}
 
@@ -643,6 +648,13 @@ export default function PracticeSettingsPanel({
 
             {tab === "practice" ? (
               <>
+                <SettingCard label="显示与辅助">
+                  <SwitchRow label="显示音标" on={settings.showPhonetics} onToggle={() => onChange({ showPhonetics: !settings.showPhonetics })} />
+                  <SwitchRow label="输入框音标" on={settings.slotPhonetics} onToggle={() => onChange({ slotPhonetics: !settings.slotPhonetics })} />
+                  <SwitchRow label="下一句预览" on={settings.nextPreview} onToggle={() => onChange({ nextPreview: !settings.nextPreview })} />
+                  <SwitchRow label="答对烟花" on={settings.confetti} onToggle={() => onChange({ confetti: !settings.confetti })} />
+                  <SwitchRow label="声音频谱" on={settings.audioVisualizer} onToggle={() => onChange({ audioVisualizer: !settings.audioVisualizer })} />
+                </SettingCard>
                 <SettingCard label="听写辅助">
                   <SwitchRow
                     label="空格下显示音标"

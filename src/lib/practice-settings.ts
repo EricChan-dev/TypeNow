@@ -61,7 +61,14 @@ export interface PracticeSettings {
   showBlankPhonetic: boolean
   instantWordCheck: boolean
   puzzleAutoAdvance: boolean
+  showChinese: boolean
+  showPhonetics: boolean
+  slotPhonetics: boolean
   showCourseImage: boolean
+  nextPreview: boolean
+  confetti: boolean
+  audioVisualizer: boolean
+  toolbarDensity: "normal" | "compact"
   courseImageScale: number
   immersiveMode: boolean
   immersiveHideFooter: boolean
@@ -176,7 +183,14 @@ export const DEFAULT_PRACTICE_SETTINGS: PracticeSettings = {
   showBlankPhonetic: false,
   instantWordCheck: false,
   puzzleAutoAdvance: true,
+  showChinese: true,
+  showPhonetics: true,
+  slotPhonetics: false,
   showCourseImage: true,
+  nextPreview: true,
+  confetti: true,
+  audioVisualizer: true,
+  toolbarDensity: "normal",
   courseImageScale: COURSE_IMAGE_SCALE_AUTO,
   immersiveMode: false,
   immersiveHideFooter: false,
@@ -211,7 +225,13 @@ const BOOLEAN_KEYS = [
   "showBlankPhonetic",
   "instantWordCheck",
   "puzzleAutoAdvance",
+  "showChinese",
+  "showPhonetics",
+  "slotPhonetics",
   "showCourseImage",
+  "nextPreview",
+  "confetti",
+  "audioVisualizer",
   "greenScreenSafe",
   ...IMMERSIVE_KEYS,
 ] as const
@@ -281,6 +301,7 @@ export function normalizePracticeSettings(raw: unknown): PracticeSettings {
   out.fontSize = snap(input.fontSize, FONT_SIZE_RANGE)
   out.chineseFontSize = snap(input.chineseFontSize, CHINESE_FONT_SIZE_RANGE)
   out.courseImageScale = snap(input.courseImageScale, COURSE_IMAGE_SCALE_RANGE)
+  out.toolbarDensity = input.toolbarDensity === "compact" ? "compact" : base.toolbarDensity
 
   return out
 }
