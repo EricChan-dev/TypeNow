@@ -1,4 +1,5 @@
 import crypto from "node:crypto"
+import { getAlipayCertSn } from "./alipay-cert"
 
 /**
  * 支付宝开放平台（网关 v2，RSA2）。
@@ -85,6 +86,19 @@ function requireConfig(): AlipayConfig {
 }
 
 /**
+ * 公钥证书模式必须附带的两个序列号。
+ *
+ * 不配就返回空对象 —— 公钥模式（现在生产用的就是这种，`ALIPAY_PUBLIC_KEY`
+ * 是裸 base64 公钥）带上这两个参数反而会被网关判成参数错误。
+ * 配了什么会在 `getAlipayCertSn` 里决定，见该文件的注释。
+ */
+function certSnParams(): Record<string, string> {
+  const sn = getAlipayCertSn()
+  if (!sn) return {}
+  return { app_cert_sn: sn.appCertSn, alipay_root_cert_sn: sn.rootCertSn }
+}
+
+/**
  * 请求签名用的待签串：**只剔除 `sign`**，其余参数（包括 `sign_type`）全部参与。
  *
  * ⚠️ 这里踩过一个大坑，别再改回去：支付宝「请求签名」与「异步通知验签」的规则
@@ -167,6 +181,7 @@ export function buildGatewayUrl({ method, bizContent, returnUrl, notifyUrl }: Ga
     notify_url: notifyUrl ?? config.notifyUrl,
     return_url: returnUrl ?? config.returnUrl,
     biz_content: JSON.stringify(bizContent),
+    ...certSnParams(),
   }
   const sign = rsa2Sign(buildSignContent(params), config.privateKey)
   const query = Object.entries({ ...params, sign })
@@ -357,6 +372,7 @@ export async function callAlipayApi(
     timestamp: new Date().toISOString().replace("T", " ").slice(0, 19),
     version: "1.0",
     biz_content: JSON.stringify(bizContent),
+    ...certSnParams(),
   }
   const sign = rsa2Sign(buildSignContent(params), config.privateKey)
   const body = new URLSearchParams({ ...params, sign }).toString()
