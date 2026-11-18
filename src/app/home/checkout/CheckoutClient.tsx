@@ -59,7 +59,15 @@ function benefitsFor(plan: PlanKey): { id: string; label: string; claim: string 
 export function CheckoutClient({ plan }: { plan: PlanKey }) {
   const router = useRouter()
   const spec = findPlan(plan)
-  const [step, setStep] = useState<Step>("choose")
+  /**
+   * 首屏状态给 "loading" 而不是 "choose"。
+   *
+   * 默认渠道是支付宝（由 /api/payment/channels 决定），在渠道回来之前显示
+   * 「请选择支付方式」会让用户在首屏看到一个马上要消失的选择题；SSR 的 HTML
+   * 也会把这句话吐给所有爬虫和首屏截图。现在是先转圈，渠道一到就直接下单。
+   * 真正需要用户挑的场景（微信内无可用渠道、邀请码未绑）仍会显式 setStep。
+   */
+  const [step, setStep] = useState<Step>("loading")
   const [paymentChannel, setPaymentChannel] = useState<
     "native" | "jsapi" | "h5" | "alipay_qr" | "alipay_wap" | "alipay_page"
   >("native")
@@ -304,16 +312,23 @@ export function CheckoutClient({ plan }: { plan: PlanKey }) {
         setChannels(list)
         // 占位渠道（灰按钮）不参与自动选择：否则用户会被直接推进「即将开通」那一条
         const pickable = list.filter((c) => !c.disabled)
-        if (pickable.length === 1) {
-          setSelected(pickable[0].id)
+        /**
+         * 默认支付宝，不再让用户先挑一次。
+         *
+         * 2026-11 口径：出款只走支付宝，用户在支付宝里本来就有钱；微信支付要么
+         * 长按识别二维码、要么跳 App，多一道「选择支付方式」就多一次流失。
+         * 两个渠道都在时直接用支付宝下单；收银台页仍保留切换条（点一下重开单），
+         * 想用微信的人没有被挡住，只是不再被要求先做这道选择题。
+         */
+        const preferred = pickable.find((c) => c.id === "alipay") ?? pickable[0]
+        if (preferred) {
+          setSelected(preferred.id)
           // 先落渠道再下单：否则下面 createOrder 的 loading 期仍显示默认的微信文案
-          setProvider(pickable[0].id)
+          setProvider(preferred.id)
           setChannelResolved(true)
-          void createOrder(pickable[0].id)
-        } else if (pickable.length === 0) {
-          void createOrder()
+          void createOrder(preferred.id)
         } else {
-          setStep("choose")
+          void createOrder()
         }
       } catch {
         // 渠道接口挂了不该把用户挡在门外：按历史行为走微信
