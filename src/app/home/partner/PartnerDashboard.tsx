@@ -69,7 +69,7 @@ interface DashboardData {
 interface Commission {
   id: string
   commissionAmount: number
-  /** 订单实付金额（分）：明细里展示「订单 ¥xx × 50%」的计算方式 */
+  /** 订单实付金额（分）：明细里展示「订单 ¥xx × 佣金比例」的计算方式 */
   grossAmount: number
   /** 佣金比例（drizzle decimal 序列化成字符串，如 "0.60"） */
   rate: string
@@ -113,7 +113,7 @@ export default function PartnerDashboard({
 }: {
   /**
    * 合伙人等级只影响「合伙人版」这一档的佣金比例（普通 50% / 高级 60%）。
-   * 会员卡两档一致：首单 50% / 续费 30%。
+   * 会员卡两档一致：首单 60% / 续费 50%。
    * 等级本身对用户不可见，所以页面上不出现「高级合伙人」字样 ——
    * 只让当事人看到自己实际能拿的比例，其他人打开看到的仍是 50%。
    */
@@ -510,6 +510,14 @@ export default function PartnerDashboard({
 
             {mainTab === "invites" && (
               <div className="pd-panel">
+                {/* 邀请记录旁边就是邀请链接：看记录的人九成是想再拉一个，不该让他
+                    先切到素材中心（2026-11 用户要求，链接为主、二维码补位）。 */}
+                <InviteLinkStrip
+                  link={inviteLink}
+                  onCopy={copyLink}
+                  note="发给好友或群里，点开注册就归到你名下 —— 链接哪里都能发，不用先做海报。"
+                  className="mb-3"
+                />
                 {invites.length === 0 ? (
                   <p className="pd-empty">还没有邀请记录 —— 复制链接发给第一个好友，注册后自动归到你名下。</p>
                 ) : (
@@ -554,14 +562,16 @@ export default function PartnerDashboard({
                   <p className="pd-empty">从第一笔佣金开始记录 —— 好友付费后，这里会出现每一笔的金额与状态。</p>
                 ) : (
                   <div className="pd-table-wrap">
-                    <table className="pd-table">
+                    <table className="pd-table pd-table--comm">
                       <thead>
                         <tr><th>时间</th><th>来源</th><th>订单</th><th>金额</th><th>状态</th></tr>
                       </thead>
                       <tbody>
                         {commissions.map((c) => (
                           <tr key={c.id}>
-                            <td className="pd-table__muted">{new Date(c.createdAt).toLocaleDateString()}</td>
+                            <td className="pd-table__muted" title={new Date(c.createdAt).toLocaleDateString()}>
+                              {new Date(c.createdAt).toLocaleDateString('zh-CN', { month: '2-digit', day: '2-digit' })}
+                            </td>
                             <td>{c.referredUserPhone ?? "用户"} · {COMMISSION_TYPE_LABELS[c.commissionType]}</td>
                             <td className="pd-table__muted">{fmt(c.grossAmount)} × {commissionPercent(Number(c.rate))}</td>
                             <td><strong>{fmt(c.commissionAmount)}</strong></td>
@@ -609,6 +619,13 @@ export default function PartnerDashboard({
 
                     {tab === "poster" && (
                       <div className="flex flex-col gap-3">
+                        {/* 链接在前、海报在后：海报带二维码，只能发朋友圈/私聊；
+                            链接不限场景，才是主路径。 */}
+                        <InviteLinkStrip
+                          link={inviteLink}
+                          onCopy={copyLink}
+                          note="优先发链接：微信、短信、私信都能直接点开。海报带二维码，只适合朋友圈 / 私聊。"
+                        />
                         {posterUrl ? (
                           <>
                             <img src={posterUrl} alt="分享海报" className="partner-dashboard__poster rounded-xl" />
@@ -824,6 +841,10 @@ export default function PartnerDashboard({
 
               {detailPanel === "invites" && (
                 <div className="flex flex-col gap-4">
+                  {/* 这里是「邀请记录」抽屉本身，链接必须在顶上：看完 0 位好友的空态，
+                      下一步动作就是「复制链接发给第一个」。 */}
+                  <InviteLinkStrip link={inviteLink} onCopy={copyLink} />
+
                   <div className="grid grid-cols-3 gap-2">
                     <MiniStat label="邀请注册" value={inviteSummary?.total ?? data.referredCount} />
                     <MiniStat label="已付费" value={inviteSummary?.paidCount ?? data.paidCount} accent />
@@ -905,6 +926,47 @@ function MiniStat({ label, value, accent, hint }: { label: string; value: number
       <div className={`text-lg font-bold sm:text-xl ${accent ? "text-emerald-400" : "text-foreground"}`}>{value}</div>
       <div className="text-[11px] text-muted-foreground mt-0.5">{label}</div>
       {hint && <div className="text-[10px] text-muted-foreground/50">{hint}</div>}
+    </div>
+  )
+}
+
+/**
+ * 邀请链接条 —— 邀请记录、邀请二维码/海报旁边都要有。
+ *
+ * 2026-11 用户口径：「邀请记录，邀请二维码旁边都要有邀请链接，且以邀请链接为主」。
+ * 理由是场景决定的：二维码只能贴在微信朋友圈/私聊（小红书等平台明令禁止二维码），
+ * 而链接几乎哪里都能发，还能被好友转发、保存、稍后打开 —— 所以链接是主路径，
+ * 二维码/海报只是它的补位。这里统一成「标签 + 复制按钮 + 整行链接 + 说明」，
+ * 三处（邀请明细、分享海报、邀请记录抽屉）共用一份，避免各写一套样式。
+ */
+function InviteLinkStrip({
+  link,
+  onCopy,
+  note,
+  className,
+}: {
+  link: string
+  onCopy: () => void
+  note?: string
+  className?: string
+}) {
+  return (
+    <div className={cn("flex flex-col gap-2 rounded-xl border border-border bg-background/60 p-3", className)}>
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[11px] font-medium text-muted-foreground">你的专属邀请链接</span>
+        <button
+          type="button"
+          onClick={onCopy}
+          disabled={!link}
+          className="shrink-0 rounded-lg bg-foreground px-2.5 py-1 text-[11.5px] font-medium text-background transition-colors hover:bg-foreground/90 disabled:opacity-40"
+        >
+          复制链接
+        </button>
+      </div>
+      <code className="break-all font-mono text-[12px] leading-relaxed text-foreground/80">
+        {link || "生成中…"}
+      </code>
+      {note && <p className="text-[11px] leading-relaxed text-muted-foreground/70">{note}</p>}
     </div>
   )
 }

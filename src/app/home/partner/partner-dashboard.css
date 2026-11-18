@@ -633,6 +633,20 @@
   color: var(--partner-muted);
 }
 
+/* 佣金流水：金额与「订单 × 比例」不许断行。
+   手机 390px 下五列挤在一起，「¥47.40」会被断成「¥47.4 / 0」，读起来像两个数。
+   宁可让「来源」列折行（它本来就是「150****3312 · 续费」这种长串）。 */
+.partner-dashboard .pd-table--comm td:nth-child(1),
+.partner-dashboard .pd-table--comm td:nth-child(3),
+.partner-dashboard .pd-table--comm td:nth-child(4) {
+  white-space: nowrap;
+}
+
+.partner-dashboard .pd-table--comm td:nth-child(2) {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
 .partner-dashboard .pd-pill {
   display: inline-block;
   padding: 2px 9px;

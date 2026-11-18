@@ -1,8 +1,10 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import { createPortal } from "react-dom"
 import Image from "next/image"
 import { X, MessageCircle, Download } from "lucide-react"
+import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 import { BRAND } from "@/lib/brand"
 
@@ -78,6 +80,10 @@ function ContactDialog({
   initialChannel?: ContactChannel
 }) {
   const [channel, setChannel] = useState<ContactChannel>(initialChannel ?? "kf")
+  const [saving, setSaving] = useState(false)
+  // portal 需要 document，首帧（SSR/水合）不能调 createPortal。
+  const [mounted, setMounted] = useState(false)
+  useEffect(() => setMounted(true), [])
 
   // Esc 关闭。站内其它弹窗（CoinRulesModal 等）只支持点关闭按钮，
   // 这个弹窗会从登录页这个高频路径打开，顺手补上键盘退出。
@@ -89,20 +95,81 @@ function ContactDialog({
     return () => window.removeEventListener("keydown", onKey)
   }, [onClose])
 
+  /**
+   * 锁背景滚动，并在卸载时**一定**还原。
+   *
+   * 之前没锁：弹窗开着，背后的页面还能跟着手指滚动。更要紧的是反过来——任何
+   * 在关闭路径上提前 return 的写法（或者弹窗被上层强制卸载）都可能把
+   * `overflow: hidden` 永久留在 body 上，页面从此滚不动，用户看到的就是
+   * 「弹窗没了但页面死住了」。这里保存原值、cleanup 里写回。
+   */
+  useEffect(() => {
+    const prev = document.body.style.overflow
+    document.body.style.overflow = "hidden"
+    return () => { document.body.style.overflow = prev }
+  }, [])
+
+  /**
+   * 保存二维码。
+   *
+   * 2026-11 用户报障：点「保存图片」之后弹窗点不动、关不掉。
+   * 原来是个 `<a href={active.src} download>` —— 在微信/部分安卓 WebView 里
+   * `download` 属性不被支持，点击会**把当前页导航到图片地址**（或弹出内置图片
+   * 查看器盖住页面），SPA 被中断后返回，fixed 遮罩就卡在那儿了。
+   *
+   * 改成 fetch + Blob + 程序化触发下载：全程不导航，失败也有明确的下一步
+   * （长按图片保存），不会把页面留在半死状态。
+   */
+  const saveImage = async () => {
+    setSaving(true)
+    try {
+      const res = await fetch(active.src, { cache: "force-cache" })
+      if (!res.ok) throw new Error("下载失败")
+      const blob = await res.blob()
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement("a")
+      a.href = url
+      a.download = active.src.split("/").pop() || "qr.png"
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      // 立刻 revoke 会让部分浏览器下载不到内容，延后释放。
+      window.setTimeout(() => URL.revokeObjectURL(url), 10_000)
+      toast.success("图片已保存到下载目录")
+    } catch {
+      toast.error("当前浏览器不支持直接保存，请长按二维码保存图片")
+    } finally {
+      setSaving(false)
+    }
+  }
+
   const active = CHANNELS[channel]
 
-  return (
+  if (!mounted) return null
+
+  /**
+   * 必须 portal 到 body。
+   *
+   * 这个弹窗从首页顶栏（`.ha-contact`，外层套着 `.anim-card` 的 transform 动画）
+   * 和页脚打开。**有 transform 的祖先会成为 fixed 的包含块**：不移出去的话，
+   * `fixed inset-0` 只铺满那张小卡片而不是整个视口，遮罩外的区域压根没有
+   * 点击目标 —— 表现就是「弹窗点不动、点外面也关不掉」。站内 CheckoutModal /
+   * SharePosterModal 都踩过同一个坑，这里补齐。
+   */
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm"
+      className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-labelledby="contact-modal-title"
-      onClick={onClose}
+      /* 用 pointerdown 而不是 click：下载/长按这类操作可能吞掉随后的 click，
+         一旦被吞就再也关不掉。pointerdown 在触摸和鼠标上都先于 click 到达。 */
+      onPointerDown={(e) => { if (e.target === e.currentTarget) onClose() }}
     >
       <div
         className="relative w-full max-w-[360px] max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-2xl shadow-2xl"
         style={{ background: "var(--card)", border: "1px solid var(--border)" }}
-        onClick={(e) => e.stopPropagation()}
+        onPointerDown={(e) => e.stopPropagation()}
       >
         <button
           type="button"
@@ -185,23 +252,26 @@ function ContactDialog({
 
           {/* 手机上长按图片就能「识别二维码 / 保存图片」，所以这里必须是真实 <img>
               （上面的 <Image unoptimized> 就是），不能换成背景图。
-              保存按钮给桌面端和没有长按菜单的安卓浏览器兜底；同源图片，
-              download 属性在 iOS Safari 13+ 也生效。 */}
+              保存按钮给桌面端和没有长按菜单的浏览器兜底：用 fetch + Blob 触发
+              下载，不再用 `<a download>`（微信里那个属性不生效，会直接把页面
+              导航到图片地址，弹窗就卡死了）。 */}
           <div className="mt-1 flex flex-col items-center gap-1.5">
-            <a
-              href={active.src}
-              download={active.src.split("/").pop()}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-[12px] font-medium text-foreground/75 transition-colors hover:border-[var(--brand)] hover:text-[var(--brand)]"
+            <button
+              type="button"
+              onClick={saveImage}
+              disabled={saving}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-[12px] font-medium text-foreground/75 transition-colors hover:border-[var(--brand)] hover:text-[var(--brand)] disabled:opacity-60"
             >
               <Download className="h-3.5 w-3.5" aria-hidden />
-              保存图片
-            </a>
+              {saving ? "保存中…" : "保存图片"}
+            </button>
             <span className="text-[11px] text-muted-foreground">
               手机上也可以长按二维码识别
             </span>
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

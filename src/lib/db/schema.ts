@@ -88,7 +88,7 @@ export const users = mysqlTable(
      * 合伙人等级：standard（普通）/ senior（高级）。
      *
      * 只影响**分佣比例**，不改变「有没有推广资格」（那是 is_partner）：
-     *   · standard：会员卡首单 60% / 续签 40%，合伙人版 50%（lib/partner-rules 的基准值）；
+     *   · standard：会员卡首单 60% / 续签 50%，合伙人版 50%（lib/partner-rules 的基准值）；
      *   · senior：会员卡同上，合伙人版 60%。
      *
      * 高级在用户端**不展示**（推广中心、协议、素材都只写普通比例），

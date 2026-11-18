@@ -4,6 +4,7 @@ import { users } from "@/lib/db/schema"
 import { eq } from "drizzle-orm"
 import { getSession } from "@/lib/auth/session"
 import { bindAlipayRoyaltyRelation, isAlipayConfigured } from "@/lib/alipay"
+import { validateAlipayBind } from "@/lib/alipay-bind"
 import { isAlipayChannelDisabled } from "@/lib/alipay-channel"
 import { loadChannelConfig } from "@/lib/channel-config"
 
@@ -81,15 +82,12 @@ export async function POST(request: Request) {
   }
 
   const body = (await request.json().catch(() => ({}))) as { account?: string; realName?: string }
-  const account = (body.account ?? "").trim()
-  const realName = (body.realName ?? "").trim()
-
-  if (!/^[^\s@]{3,100}$/.test(account)) {
-    return NextResponse.json({ error: "请填写支付宝登录账号（手机号或邮箱）" }, { status: 400 })
+  const checked = validateAlipayBind(body.account ?? "", body.realName ?? "")
+  if (!checked.ok) {
+    // 带上 field：前端要能指出是哪一个输入框错了，只说「400」用户只能猜。
+    return NextResponse.json({ error: checked.error, field: checked.field }, { status: 400 })
   }
-  if (!/^[\u4e00-\u9fa5·]{2,32}$/.test(realName)) {
-    return NextResponse.json({ error: "请填写与支付宝实名一致的姓名" }, { status: 400 })
-  }
+  const { account, realName } = checked
 
   const [user] = await db
     .select({ isPartner: users.isPartner })

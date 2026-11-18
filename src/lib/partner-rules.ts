@@ -165,26 +165,27 @@ export const WITHDRAW_MIN_FEN = Math.max(MIN_WITHDRAW_FEN, WITHDRAW_CHANNEL_MIN_
 /**
  * 佣金比例（按**被推荐人购买的产品**分档）。
  *
- * 2026-11-12 调整（用户决策，当前口径）：
+ * 2026-11-19 调整（用户决策，当前口径）：
  *   · 会员卡（月度/季度/年度订阅，PlanKey: monthly|quarterly|yearly）
- *       —— 首单 50%、续签 30%；
+ *       —— 首单 60%、续签 50%；
  *   · 合伙人版（终身买断，PlanKey: partner，无续签）
  *       —— 普通合伙人 50%，高级合伙人 60%（first/renewal 同值：
  *          终身买断不存在真正的「续费」）。
  *
- * 历史：2026-10 曾把会员卡调成首单 60% / 续签 40%，2026-11-12 降回 50% / 30%。
- * 降比例只影响**新成交**的订单，已入账的佣金不动（账本按成交时的比例落 rate 列）。
+ * 历史：2026-10 曾把会员卡调成首单 60% / 续签 40%；2026-11-12 降回 50% / 30%；
+ * 2026-11-19 又提到 60% / 50%（首单回到 60%，续签从 30% 提到 50%）。
+ * 调比例只影响**新成交**的订单，已入账的佣金不动（账本按成交时的比例落 rate 列）。
  *
  * 档位只看订单上的 plan（见 commissionTierOf），与推广员自己是什么会员无关：
  * 推广**资格**由 is_partner 把关（合伙人版专属），佣金**比例**只由成交产品决定。
  *
  * 「首购」只看**真正结算过**的佣金 —— 被退款扣回（`clawed_back`）的记录不算数，
- * 否则被推荐人退款后重新购买会被判成续费，会员卡佣金从 60% 掉到 40%，
+ * 否则被推荐人退款后重新购买会被判成续费，会员卡佣金从 60% 掉到 50%，
  * 等于让推广员替平台承担退款成本。见 `lib/subscription.ts` 的 triggerCommission。
  */
 export const COMMISSION_RATE = {
-  /** 会员卡（月/季/年订阅）：首单 50%、续签 30% */
-  subscription: { first: 0.5, renewal: 0.3 },
+  /** 会员卡（月/季/年订阅）：首单 60%、续签 50% */
+  subscription: { first: 0.6, renewal: 0.5 },
   /** 合伙人版（终身买断、无续签）：固定 50% —— 普通合伙人的基准 */
   partner: { first: 0.5, renewal: 0.5 },
 } as const
@@ -247,9 +248,18 @@ export function partnerPlanPercent(tier: PartnerTier): string {
   )
 }
 
-/** 佣金比例的展示口径（整数百分比）。对外文案一律经它取数，禁止手写「60%」。 */
+/**
+ * 佣金比例的展示口径（整数百分比）。对外文案一律经它取数，禁止手写「60%」。
+ *
+ * 入参通常是**小数**（0.6 → 60%），但库里存的是 decimal(4,2)：历史上有一批
+ * 佣金行按「百分数」落库（rate = 50.00 表示 50%），直接乘 100 会显示成
+ * 「5000%」。生产库实测确有这种行（gross 6000 / commission 3000 / rate 50.00），
+ * 所以这里判一下量级，大于 1 视为已经是百分数。
+ */
 export function commissionPercent(rate: number): string {
-  return `${Math.round(rate * 100)}%`
+  if (!Number.isFinite(rate)) return "-"
+  const pct = rate > 1 ? rate : rate * 100
+  return `${Math.round(pct)}%`
 }
 
 /** 佣金类型（账本 commission_type 枚举）：首单 / 续签。 */

@@ -48,6 +48,9 @@ export function InviteCenterModal({
   const [code, setCode] = useState("")
   const [submitting, setSubmitting] = useState(false)
   const [copied, setCopied] = useState(false)
+  /** 邀请链接（`/ref/<code>`）—— 分享主路径，二维码只是补位。 */
+  const [inviteLink, setInviteLink] = useState("")
+  const [linkCopied, setLinkCopied] = useState(false)
   const [recordsOpen, setRecordsOpen] = useState(false)
   const [posterOpen, setPosterOpen] = useState(false)
   // 每次打开随机一张风景背景（在事件里取，避免 render 期调用 Math.random）
@@ -80,6 +83,30 @@ export function InviteCenterModal({
   }
 
   const ownCode = status?.ownCode ?? null
+
+  /*
+    链接在 effect 里算，不在 render 期取 window：服务端渲染时没有 origin，
+    直接算会导致首屏 hydration 前后文案不一致（弹窗在门户里，水合错误会整块崩）。
+  */
+  useEffect(() => {
+    if (!ownCode) {
+      setInviteLink("")
+      return
+    }
+    setInviteLink(`${window.location.origin}/ref/${ownCode}`)
+  }, [ownCode])
+
+  const copyLink = async () => {
+    if (!inviteLink) return
+    try {
+      await navigator.clipboard.writeText(inviteLink)
+      setLinkCopied(true)
+      toast.success("邀请链接已复制")
+      window.setTimeout(() => setLinkCopied(false), 1600)
+    } catch {
+      toast.error("复制失败，请长按选择后手动复制")
+    }
+  }
 
   const copyCode = async () => {
     if (!ownCode) return
@@ -171,6 +198,30 @@ export function InviteCenterModal({
                 {copied ? "已复制" : "复制"}
               </button>
             </div>
+          </div>
+
+          {/* 邀请链接 —— 分享主路径（2026-11 用户口径：「以邀请链接为主」）。
+              二维码只能贴微信朋友圈/私聊，小红书等平台明令禁止二维码与站外链接，
+              而链接能被转发、保存、稍后打开，所以链接在前、海报在后。 */}
+          <div className="hac-inv-link">
+            <div className="hac-inv-link-head">
+              <span className="hac-inv-mine-label">我的邀请链接</span>
+              <button
+                type="button"
+                className="hac-inv-link-copy"
+                onClick={copyLink}
+                disabled={!inviteLink}
+              >
+                {linkCopied ? <Check className="h-3.5 w-3.5" /> : <Link2 className="h-3.5 w-3.5" />}
+                {linkCopied ? "已复制" : "复制链接"}
+              </button>
+            </div>
+            <code className="hac-inv-link-url">
+              {inviteLink || (loadFailed ? "获取失败" : "生成中…")}
+            </code>
+            <p className="hac-inv-link-note">
+              发给同学或群里，点开注册就归到你名下 —— 不用先做海报。
+            </p>
           </div>
 
           <div className="hac-inv-actions">

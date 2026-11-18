@@ -20,7 +20,7 @@ import {
   findPlan,
   planPeriodSuffix,
   PARTNER_SEATS,
-  partnerSeatsRemaining,
+  partnerSeatsRemainingFromSold,
   PLANS,
   formatYuan,
   isOnPaidSubscription,
@@ -92,7 +92,7 @@ const PRO_FEATURES: readonly Feature[] = [
  * 合伙人版权益：**只列学习权益**。
  *
  * 2026-10-24：删掉「会员卡首单 60% / 续签 40%」「收益全额提现」两行
- * （2026-11-12 起比例改为会员卡首单 50% / 续签 30%、合伙人版 50%/60%）。
+ * （2026-11-19 起比例为会员卡首单 60% / 续签 50%、合伙人版 50%/60%）。
  * 把佣金比例写进购买页，等于把「付费取得发展他人加入的资格」当成卖点，
  * 是《禁止传销条例》第七条(二)认定「变相入门费」最直接的材料。
  * 推广权益仍然存在（见下方说明），但不再作为购买理由展示 ——
@@ -357,7 +357,17 @@ export function MembershipPlans({
               // 划线价取 listAmount（¥999）。standardAmount 现在是「真实收费价」，
               // 与 firstAmount 同值 —— 拿它当划线价会渲染成「原价 ￥699、现价 ￥699」。
               const standard = yuanParts(partner.listAmount ?? partner.standardAmount)
-              const seatsRemaining = partnerSeatsRemaining(partnerSeatsSold)
+              /*
+                `partnerSeatsSold` 这个 prop 传进来的是**已售总数**
+                （page.tsx 里 getPartnerSeatsSold() 的返回值，基线 378 已含），
+                不是「上线后新增」人数。套 partnerSeatsRemaining() 会把基线
+                再加一遍，剩余直接算成 0、显示「已售 500 席 · 剩余 0 席」。
+              */
+              const seatsSold = Math.min(
+                PARTNER_SEATS.total,
+                Math.max(0, Math.floor(partnerSeatsSold) || 0),
+              )
+              const seatsRemaining = partnerSeatsRemainingFromSold(seatsSold)
               return (
                 <>
                   <div className="pro-price-savings">
@@ -377,8 +387,18 @@ export function MembershipPlans({
                     视觉重心压在「仅剩 N 席」那一行，上面一行只负责说明这是什么。
                     `data-urgency` 交给 CSS 分档（≤50 加呼吸描边），不在 JS 里写样式。
                   */}
-                  {!isPartner && (
-                    seatsRemaining > 0 ? (
+                  {/*
+                    已开通合伙人的用户也要看得到席位进度（2026-11 实测：他自己打开
+                    会员中心找不到「共多少席、还剩多少」，因为整块被 !isPartner 挡掉了）。
+                    但对他不能再喊「仅剩 N 席」—— 那是催他下单的话术，他已经在里面了。
+                    所以已开通只给一行事实，未开通才给带火苗的紧迫块。
+                  */}
+                  {isPartner ? (
+                    <p className="partner-seats-line">
+                      推广期限量 {PARTNER_SEATS.total} 席 · 已售 {seatsSold} 席 · 剩余{" "}
+                      {seatsRemaining} 席
+                    </p>
+                  ) : seatsRemaining > 0 ? (
                       <div
                         className="partner-seats-banner"
                         data-urgency={
@@ -404,8 +424,7 @@ export function MembershipPlans({
                         </div>
                         <div className="partner-seats-banner__left">不再追加名额</div>
                       </div>
-                    )
-                  )}
+                    )}
                   <div className="partner-lifetime-badge">
                     <Gem />
                     一次付费，终身有效

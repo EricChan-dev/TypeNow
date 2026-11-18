@@ -425,6 +425,19 @@
   opacity: 0.72;
 }
 
+/* 已是合伙人：只报事实（共多少席 / 已售 / 剩余），不催单。
+   和上面的 banner 拉开距离，避免被当成「还没买」的提示。 */
+.partner-seats-line {
+  margin: 10px 0 0;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: color-mix(in oklab, var(--mu-brand, #2563eb) 6%, transparent);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--mu-ink-2, #475569);
+  font-variant-numeric: tabular-nums;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .partner-seats-banner__flame,
   .partner-seats-banner[data-urgency="high"] {

@@ -14,7 +14,7 @@ import Link from "next/link"
 import { useSearchParams } from "next/navigation"
 import {
   ChevronsLeft, ChevronsRight, Headphones, MonitorSmartphone, MessageSquarePlus,
-  Share2, Users, ChevronRight, QrCode, TrendingUp,
+  Share2, Users, ChevronRight, QrCode, TrendingUp, Link2,
   MessageCircle,
 } from "lucide-react"
 import { toast } from "sonner"
@@ -132,11 +132,17 @@ export function CsBannerA({
 // ─── 区块：分享给好友卡片（原「每日任务」三卡按需求精简为这一个动作）───
 
 /**
- * 分享卡：点按钮打开「邀请海报」弹窗（2026-11 改版）。
- * 复制动作整体搬进 SharePosterModal，这里只负责取邀请码和开弹窗。
+ * 分享卡（2026-11 二次改版）：**以邀请链接为主**，海报降为补位。
+ *
+ * 之前只有「邀请海报」「邀请记录」两个按钮，链接藏在弹窗里。但二维码只能贴在
+ * 微信朋友圈/私聊，小红书等平台明令禁止二维码与水印（违者限流封号），而链接
+ * 能被转发、保存、隔天再点开。所以主路径必须是链接：这里直接给出可复制的链接，
+ * 海报按钮降级成描边次级动作。
  */
 export function ShareCardA({ avatar, name }: { avatar: string | null; name: string | null }) {
   const [inviteCode, setInviteCode] = useState<string | null>(null)
+  const [inviteLink, setInviteLink] = useState("")
+  const [linkCopied, setLinkCopied] = useState(false)
   // 「邀请记录」弹窗：邀请了谁、攒了多少天全可看。
   const [recordsOpen, setRecordsOpen] = useState(false)
   const [posterOpen, setPosterOpen] = useState(false)
@@ -152,6 +158,23 @@ export function ShareCardA({ avatar, name }: { avatar: string | null; name: stri
     return () => { alive = false }
   }, [])
 
+  // 链接在 effect 里拼：render 期取 window 会和 SSR 首屏文案不一致。
+  useEffect(() => {
+    setInviteLink(inviteCode ? `${window.location.origin}/ref/${inviteCode}` : "")
+  }, [inviteCode])
+
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(inviteLink)
+      toast.success("邀请链接已复制")
+      setLinkCopied(true)
+      window.setTimeout(() => setLinkCopied(false), 1600)
+    } catch {
+      // 非 HTTPS 或用户拒绝授权时会走到这里：让用户手动长按复制，别静默失败。
+      toast.error("复制失败，长按链接手动复制")
+    }
+  }
+
   return (
     <div className="hac-share">
       <div className="hac-share-row">
@@ -161,25 +184,41 @@ export function ShareCardA({ avatar, name }: { avatar: string | null; name: stri
         <div className="hac-share-txt">
           <p>邀请好友一起学英语</p>
           <span>
-            生成你的专属邀请海报，好友扫码注册立得 {INVITE_REGISTER_DAYS} 天体验会员
+            好友点你的链接注册，立得 {INVITE_REGISTER_DAYS} 天体验会员；链接哪里都能发，不用先做海报。
           </span>
-          <button
-            type="button"
-            onClick={() => setRecordsOpen(true)}
-            className="hac-share-records"
-          >
-            <Users className="h-3.5 w-3.5" />
-            邀请记录
-            <ChevronRight className="h-3.5 w-3.5" />
-          </button>
         </div>
+      </div>
+
+      {inviteLink && (
+        <div className="hac-share-link">
+          <div className="hac-share-link-head">
+            <span>你的专属邀请链接</span>
+            <button type="button" onClick={copyLink} className="hac-share-link-copy">
+              <Link2 className="h-3.5 w-3.5" />
+              {linkCopied ? "已复制" : "复制链接"}
+            </button>
+          </div>
+          <code className="hac-share-link-url">{inviteLink}</code>
+        </div>
+      )}
+
+      <div className="hac-share-actions">
         <button
           type="button"
           onClick={() => { setPosterBackground(pickInvitePosterBackground()); setPosterOpen(true) }}
-          className="hac-btn hac-btn--orange hac-share-poster"
+          className="hac-btn hac-share-poster"
         >
           <QrCode className="h-4 w-4" />
           邀请海报
+        </button>
+        <button
+          type="button"
+          onClick={() => setRecordsOpen(true)}
+          className="hac-share-records"
+        >
+          <Users className="h-3.5 w-3.5" />
+          邀请记录
+          <ChevronRight className="h-3.5 w-3.5" />
         </button>
       </div>
       {/* 两个弹窗都 portal 到 body：分享卡在 .anim-card（transform 动画）内，

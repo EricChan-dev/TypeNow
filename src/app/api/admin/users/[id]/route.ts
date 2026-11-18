@@ -67,6 +67,32 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
       .then((r) => r[0]?.t ?? null),
   ])
 
+  /**
+   * 邀请关系：谁把这个人带进来的、他又带进来几个人。
+   *
+   * 原先只有列表页「邀请人」一列给个跳转链接，详情页里看不到 —— 排查
+   * 「这笔佣金为什么没给他」时要在两个人之间来回跳。上级的昵称与脱敏手机
+   * 一并带上，客服一眼能认出是谁。
+   */
+  const [uplineRow] = row.referredBy
+    ? await db
+        .select({
+          id: users.id,
+          name: users.name,
+          phone: users.phone,
+          isPartner: users.isPartner,
+          createdAt: users.createdAt,
+        })
+        .from(users)
+        .where(eq(users.id, row.referredBy))
+        .limit(1)
+    : []
+  const downlineCount = await db
+    .select({ n: sql<number>`COUNT(*)` })
+    .from(users)
+    .where(eq(users.referredBy, id))
+    .then((r) => Number(r[0]?.n ?? 0))
+
   // Exclude sensitive fields: OAuth tokens, phone, email
   // （phone 单独以脱敏形式给出，见下 —— 后台需要辨认"这是谁"，但不必暴露完整号码）
   const {
@@ -83,6 +109,18 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
       isProFlagged: row.isPro === 1,
       isPro: isProActive(row),
       phoneMasked: maskPhone(phone),
+      /** 上级（邀请人）。NULL = 自然流量 / 公众号扫码进来，没有归属任何人。 */
+      upline: uplineRow
+        ? {
+            id: uplineRow.id,
+            name: uplineRow.name || "微信用户",
+            phoneMasked: maskPhone(uplineRow.phone),
+            isPartner: uplineRow.isPartner === 1,
+            joinedAt: uplineRow.createdAt,
+          }
+        : null,
+      /** 直属下级人数（不含下级的又下级）。 */
+      downlineCount,
       stats: {
         practiceCount,
         eventCount,

@@ -208,6 +208,20 @@ export function partnerSeatsRemaining(newPartners: number): number {
 }
 
 /**
+ * 由「已售总数」反算剩余席位。
+ *
+ * 为什么需要这个：`partnerSeatsRemaining()` 收的是**上线后新增**人数，而页面
+ * 从 `getPartnerSeatsSold()` 拿到的是**已售总数**（基线 378 已经在里面）。
+ * 两者混用会把基线算两遍 —— 会员中心真出过这个事故：378 当成新增传进去，
+ * 378+378 越过 500，剩余被算成 0，页面显示「已售 500 席 · 剩余 0 席」。
+ * 凡是从数据库/接口拿到的整数都走这个函数，别只看名字就套。
+ */
+export function partnerSeatsRemainingFromSold(sold: number): number {
+  const n = Number.isFinite(sold) ? Math.max(0, Math.floor(sold)) : PARTNER_SEATS.base
+  return Math.max(0, PARTNER_SEATS.total - Math.min(PARTNER_SEATS.total, n))
+}
+
+/**
  * 服务端**唯一**的期望金额。
  *
  * 为什么必须单独抽出来：`create-order` 原来只有「金额必须落在该档位的合法

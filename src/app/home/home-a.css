@@ -53,27 +53,6 @@
   }
 }
 
-/* ── 顶部「添加到桌面」提示条 ─────────────────────────────────────────── */
-
-.ha-install-banner {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 12px;
-  padding: 9px 12px;
-  border-radius: var(--cr-radius-sm);
-  border: 1px dashed color-mix(in srgb, var(--cr-ink) 22%, transparent);
-  background: color-mix(in srgb, var(--cr-accent-2) 8%, var(--cr-panel));
-  color: var(--cr-ink);
-  font-size: 12.5px;
-  font-weight: 600;
-}
-
-.ha-install-banner button {
-  cursor: pointer;
-  font-size: 12px;
-}
-
 /* ── 错误条 ─────────────────────────────────────────────────────────────── */
 
 .ha-error {
