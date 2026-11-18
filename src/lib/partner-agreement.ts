@@ -9,7 +9,7 @@ import { PARTNER_AGREEMENT_HTML } from "@/lib/partner-agreement-snapshot"
  * 的 sha256，不同步会让「已同意」的校验对不上：老用户凭旧版本号永远匹配不上新
  * hash，购买合伙人版时会被要求重新同意一次（这正是改条款时应有的行为）。
  */
-export const PARTNER_AGREEMENT_VERSION = "2026-11-19.1"
+export const PARTNER_AGREEMENT_VERSION = "2026-11-19.2"
 export const PARTNER_AGREEMENT_CONTENT_HASH = createHash("sha256").update(PARTNER_AGREEMENT_HTML, "utf8").digest("hex")
 export function partnerAgreementAcceptanceValues(userId: string) {
   return { id: randomUUID(), userId, version: PARTNER_AGREEMENT_VERSION, contentHash: PARTNER_AGREEMENT_CONTENT_HASH }
