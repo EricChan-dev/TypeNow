@@ -1,8 +1,9 @@
 "use client"
 
 import { useState, useEffect, useRef } from "react"
+import Link from "next/link"
 import { toast } from "sonner"
-import { ChevronRight } from "lucide-react"
+import { ChevronRight, CircleHelp } from "lucide-react"
 import {
   COMMISSION_SETTLEMENT_LABEL,
   COMMISSION_SETTLEMENT_NOTE,
@@ -134,7 +135,6 @@ export default function WithdrawClient() {
   const autoAmountRef = useRef("")
   const [confirming, setConfirming] = useState(false)
   const [authorizing, setAuthorizing] = useState(false)
-  const [redeeming, setRedeeming] = useState(false)
   // 记录里展开看打款详情的那一条（微信转账单号 / 到账时间 / 人工核对）
   const [openWithdrawal, setOpenWithdrawal] = useState<string | null>(null)
   /**
@@ -492,35 +492,6 @@ export default function WithdrawClient() {
     }
   }
 
-  /**
-   * 用佣金兑换会员时长（不发钱、只加天数）。
-   *
-   * 这是提现之外的第二个出口：额度不够、或者用户更想要会员时用它。
-   * 服务端把**全部**可提现佣金一次性换成天数，所以这里先让用户确认一次，
-   * 兑换不可撤销。
-   */
-  async function handleRedeem() {
-    const days = data?.redeem?.days ?? 0
-    if (days < 1) return
-    const ok = window.confirm(
-      `用全部可提现佣金兑换 ${days} 天会员？兑换后佣金会清零，且不可撤销。`,
-    )
-    if (!ok) return
-    setRedeeming(true)
-    try {
-      const res = await fetch("/api/partner/redeem", { method: "POST" })
-      const d = await res.json()
-      if (!res.ok) throw new Error(d.error || "兑换失败")
-      toast.success(`已兑换 ${d.days} 天会员`)
-      const refreshed = await fetch("/api/partner/dashboard").then((r) => r.json())
-      applyDashboard(refreshed)
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "兑换失败")
-    } finally {
-      setRedeeming(false)
-    }
-  }
-
   if (!data) {
     return (
       <div className="flex items-center justify-center py-16">
@@ -569,116 +540,135 @@ export default function WithdrawClient() {
   // 输入框「全部」按钮要填的值；不足最低提现金额时为空
   const allAmountText = maxThisTime >= WITHDRAW_MIN_FEN ? (maxThisTime / 100).toFixed(2) : ""
 
+  /**
+   * 金额校验：在用户点按钮之前就把「哪里不对」说出来。
+   * 之前只有提交后由服务端报错，手机上填完点一下才被告知超额度，白填一次。
+   */
+  const amountHint =
+    filledFen > maxThisTime
+      ? `本次最多可提 ${fmt(maxThisTime)}（单笔上限 ${fmt(limits?.maxFen ?? 0)} / 今日剩余 ${fmt(limits?.remainingTodayFen ?? 0)} 取较小者）`
+      : filledFen > 0 && filledFen < WITHDRAW_MIN_FEN
+        ? `最低提现 ${fmt(WITHDRAW_MIN_FEN)}`
+        : ""
+
+  const canSubmit =
+    !withdrawing &&
+    channelUsable &&
+    progress.canWithdraw &&
+    filledFen >= WITHDRAW_MIN_FEN &&
+    filledFen <= maxThisTime
+
   return (
     <div className="withdraw-dashboard__content">
-      <div className="withdraw-dashboard__status">
-      {/* 可提现余额（有退款回扣时给真正能拿到手的数，否则用户按毛利去提会被扣） */}
-      <div className="withdraw-dashboard__balance bg-muted/40 border border-border rounded-2xl p-4">
-        <div className="text-[13px] text-muted-foreground">可提现余额</div>
-        <div className="text-2xl font-bold mt-1">
+      {/* ── 余额卡：整页最重要的一个数字 ───────────────────────────── */}
+      <section className="withdraw-dashboard__balance wd-balance">
+        <div className="wd-balance__label">可提现余额</div>
+        <div className="wd-balance__amount">
           {fmt(data.debt > 0 ? Math.max(0, data.available - progress.offsetFen) : data.available)}
         </div>
-        <div className="text-[13px] text-muted-foreground/75 mt-1 leading-relaxed">
-          {data.debt > 0
-            ? `另有 ${fmt(data.debt)} 退款回扣待抵扣`
-            : data.cooling > 0
-              ? `另有 ${fmt(data.cooling)} 历史佣金待解冻（冷静期已取消）`
-              : `${COMMISSION_SETTLEMENT_LABEL} · ${COMMISSION_SETTLEMENT_NOTE}`}
+        <div className="wd-balance__meta">
+          <div>
+            <span>今日可提</span>
+            <b>{fmt(limits?.remainingTodayFen ?? 0)}</b>
+          </div>
+          <div>
+            <span>单笔上限</span>
+            <b>{fmt(limits?.maxFen ?? 0)}</b>
+          </div>
+          <div>
+            <span>到账</span>
+            <b>{isWechat ? "审核后转账" : "当日即时"}</b>
+          </div>
         </div>
         {/*
-          出款窗口（上海时间每日 23:00 截止）。这一行是「我现在提交，
-          钱什么时候到」的唯一答案，所以放在余额正下方 —— 藏进提交按钮附近的
-          小字里，用户等钱时才去翻。
-          未挂载（eta === null）时给中性口径，不写「今日/明日」。
+          出款窗口（上海时间每日 23:00 截止）。这一行是「我现在提交，钱什么时候到」
+          的唯一答案，所以放在余额正下方。未挂载（eta === null）时给中性口径。
         */}
-        <div className="mt-2 flex items-start gap-1.5 text-[13px]">
-          <span
-            aria-hidden
-            className={`mt-1.5 inline-block h-1.5 w-1.5 shrink-0 rounded-full ${
-              eta && !eta.beforeCutoff ? "bg-amber-400" : "bg-emerald-400"
-            }`}
-          />
-          <span className="text-muted-foreground/80 leading-relaxed">
+        <div className="wd-balance__eta">
+          <span aria-hidden className={`wd-dot${eta && !eta.beforeCutoff ? " wd-dot--warn" : ""}`} />
+          <span>
             {eta
               ? eta.detail
               : `每日 ${WITHDRAW_CUTOFF_LABEL} 前提交进入次日批次，之后进入后日批次（${WITHDRAW_CONFIRM_NOTE}）`}
           </span>
         </div>
-      </div>
+        {data.debt > 0 ? (
+          <div className="wd-balance__note wd-balance__note--debt">
+            {progress.debtRemainingFen > 0
+              ? `另有 ${fmt(data.debt)} 退款回扣待抵扣：可提现 ${fmt(data.available)} 还不够抵，还差 ${fmt(progress.debtRemainingFen)} 佣金才能抵扣完。抵扣完之前无法提现。`
+              : `本次提现将先抵扣 ${fmt(progress.offsetFen)} 退款回扣，实际到账 ${fmt(progress.payableFen)}。`}
+          </div>
+        ) : data.cooling > 0 ? (
+          <div className="wd-balance__note">
+            另有 {fmt(data.cooling)} 历史佣金待解冻（冷静期已取消）。
+          </div>
+        ) : (
+          <div className="wd-balance__note">
+            {COMMISSION_SETTLEMENT_LABEL} · {COMMISSION_SETTLEMENT_NOTE}
+          </div>
+        )}
+      </section>
 
-      {/* 有一笔转账已在微信侧发起、等用户点「确认收款」（WAIT_USER_CONFIRM）。
-          不确认钱不会到账，所以放在最顶上。 */}
+      {/* 有一笔转账已在微信侧发起、等用户点「确认收款」。不确认钱不会到账 */}
       {data.pendingConfirm && (
-        <div className="withdraw-dashboard__notice bg-amber-500/10 border border-amber-500/20 rounded-xl p-3 text-xs text-amber-800 leading-relaxed">
-          <div className="flex items-center justify-between gap-3">
+        <div className="withdraw-dashboard__notice wd-notice wd-notice--warn">
+          <div className="wd-notice__row">
             <span>有一笔 {fmt(data.pendingConfirm.amount)} 提现待确认收款。</span>
             <button
               type="button"
               onClick={handleConfirmTransfer}
               disabled={confirming}
-              className="shrink-0 rounded-lg bg-amber-400 px-3 py-1.5 text-black font-medium disabled:opacity-50"
+              className="wd-notice__btn"
             >
               {confirming ? "查询中…" : "确认收款"}
             </button>
           </div>
-          <p className="mt-1 text-amber-700/80">请在微信内打开本页完成确认；微信回调/查单确认后才会显示已到账。</p>
+          <p className="wd-notice__hint">
+            请在微信内打开本页完成确认；微信回调/查单确认后才会显示已到账。
+          </p>
         </div>
       )}
 
-      {/*
-        「自动到账」入口：拆单后没有这个授权，一笔 ¥344.5 要用户点 2 次确认收款。
-        放在这里而不是藏进提现按钮里 —— 它是长期授权，用户得知道自己在授权什么。
-      */}
-      {!data.autoReceive && provider === "wechat" && (
-        <div className="withdraw-dashboard__notice bg-muted/40 border border-border rounded-xl p-3.5 text-[13px] leading-relaxed">
-          <div className="flex items-center justify-between gap-3">
+      {/* 免确认收款授权：拆单后没有它，一笔大额要用户点好几次确认 */}
+      {!data.autoReceive && isWechat && (
+        <div className="withdraw-dashboard__notice wd-notice">
+          <div className="wd-notice__row">
             <span>
-              <b className="text-foreground">开通自动到账</b>
-              <span className="text-muted-foreground">：授权一次，之后提现不再逐笔确认收款</span>
+              <b>开通自动到账</b>
+              <span className="wd-notice__dim">：授权一次，之后提现不再逐笔确认收款</span>
             </span>
             <button
               type="button"
               onClick={handleAuthorize}
               disabled={authorizing || !data.hasWechat}
-              className="shrink-0 rounded-lg bg-foreground text-background px-3 py-1.5 font-medium disabled:opacity-40"
+              className="wd-notice__btn wd-notice__btn--ghost"
             >
               {authorizing ? "处理中…" : "开通"}
             </button>
           </div>
-          <p className="mt-1 text-muted-foreground/70">
+          <p className="wd-notice__hint">
             单笔上限 {fmt(limits?.maxFen ?? 0)} 由通道固定，超过会分多笔发放。
           </p>
         </div>
       )}
 
-      {data.debt > 0 && (
-        <div className="withdraw-dashboard__notice bg-rose-500/10 border border-rose-500/20 rounded-xl p-3.5 text-[13px] text-rose-300 leading-relaxed">
-          {progress.debtRemainingFen > 0 ? (
-            <>
-              有 <b>{fmt(data.debt)}</b> 退款回扣待抵扣：可提现 {fmt(data.available)} 还不够抵，
-              还差 <b>{fmt(progress.debtRemainingFen)}</b> 佣金才能抵扣完。抵扣完之前无法提现。
-            </>
-          ) : (
-            <>
-              本次提现将先抵扣 <b>{fmt(progress.offsetFen)}</b> 退款回扣（剩余欠款 {fmt(data.debt)} 里的一部分），
-              实际到账 <b>{fmt(progress.payableFen)}</b>。
-            </>
-          )}
+      {/* 未绑定收款账户：唯一的绑定入口就在这里，点开就地弹窗绑 */}
+      {!channel?.bound && (
+        <div className="withdraw-dashboard__notice wd-notice wd-notice--warn">
+          <div>提现会打到{payLabel}，这个{payLabel}还没绑定。</div>
+          <button type="button" onClick={() => setBindOpen(true)} className="wd-notice__btn">
+            立即绑定{payLabel}
+          </button>
         </div>
       )}
 
-      {/*
-        不可提状态必须解释「为什么」，只把一个灰按钮摆在那里，赚了 ¥0.05 的
-        推广员只会得出「这是骗人的」。达到最低提现金额前只剩两种不可提：
-          · 一分钱都还没有 → 说明佣金怎么来（好友付费后当日入账、当日可提）
-          · 有余额但低于平台最低提现金额 → 说明还需继续累计佣金
-      */}
+      {/* 不可提必须解释「为什么」，只摆一个灰按钮等于告诉用户「这是骗人的」 */}
       {!progress.canWithdraw && progress.debtRemainingFen === 0 && (
-        <div className="withdraw-dashboard__notice bg-sky-500/10 border border-sky-500/20 rounded-xl p-3.5 text-[13px] text-sky-400 leading-relaxed">
+        <div className="withdraw-dashboard__notice wd-notice wd-notice--info">
           {progress.hasBalance ? (
             <>
-              可提现 <b>{fmt(data.available)}</b>，再累计 <b>{fmt(progress.shortfallFen)}</b> 就能提
-              （最低提现金额 {fmt(WITHDRAW_MIN_FEN)}）。
+              可提现 <b>{fmt(data.available)}</b>，再累计 <b>{fmt(progress.shortfallFen)}</b>{" "}
+              就能提（最低提现金额 {fmt(WITHDRAW_MIN_FEN)}）。
             </>
           ) : (
             <>
@@ -686,100 +676,63 @@ export default function WithdrawClient() {
             </>
           )}
           {data.cooling > 0 && (
-            <> 另有 {fmt(data.cooling)} 为历史冷静期佣金，到期后自动转为可提现（新佣金不再有冷静期）。</>
+            <>
+              {" "}
+              另有 {fmt(data.cooling)} 为历史冷静期佣金，到期后自动转为可提现（新佣金不再有冷静期）。
+            </>
           )}
         </div>
       )}
 
-      {/*
-        未绑定收款账户：**唯一的绑定入口**就在这条黄条里（2026-11-19 用户要求）。
-        之前这里跳 /home/settings，而下方「到账账户」行还有一个「（未绑定）」字样，
-        一页上两处都在说「去绑定」，还都指向不同的地方。现在只留这一个按钮，
-        点开就地弹窗绑，绑完直接重拉看板。
-      */}
-      {!channel?.bound && (
-        <div className="bg-amber-500/10 border border-amber-500/20 rounded-xl p-3.5 text-[13px] text-amber-800 leading-relaxed">
-          <div>提现会打到{payLabel}，这个{payLabel}还没绑定。</div>
+      {/* ── 提现金额 ─────────────────────────────────────────────── */}
+      <section className="withdraw-dashboard__form wd-card">
+        <div className="wd-card__head">
+          <h2>提现金额</h2>
+          {/* 「全部提出」：佣金整笔占用，余额常常只够一两笔，手动填小额会直接触发「不够整笔」 */}
           <button
             type="button"
-            onClick={() => setBindOpen(true)}
-            className="mt-2.5 inline-flex items-center rounded-lg bg-amber-400 px-3.5 py-2 text-[13px] font-semibold text-black transition-opacity hover:opacity-90"
+            onClick={() => setWithdrawAmount(allAmountText)}
+            disabled={!allAmountText}
+            className="wd-link"
           >
-            立即绑定{payLabel}
+            全部提出
           </button>
         </div>
-      )}
-
-      {/*
-        出款通道。两个都开（`PAYOUT_MODE=both`）时给切换按钮，只开一个就只显示名字。
-        通道列表来自服务端下发的 `payoutChannels`，前端不写死任何一个 —— 切换
-        「只接微信 / 只接支付宝 / 两个都接」只改 `PAYOUT_MODE` 这一个 env。
-      */}
-      <div className="flex items-center justify-between rounded-xl border border-border bg-muted/40 px-3 py-2 text-xs">
-        <span className="text-muted-foreground">到账账户</span>
-        {canSwitchChannel ? (
-          <div className="flex gap-1" role="group" aria-label="选择到账账户">
-            {usableChannelsOf(data).map((p) => (
-              <button
-                key={p}
-                type="button"
-                onClick={() => selectProvider(p)}
-                aria-pressed={provider === p}
-                className={`px-2.5 py-1 rounded-lg font-medium transition-colors ${
-                  provider === p
-                    ? "bg-foreground text-background"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                {p === "wechat" ? "微信零钱" : "支付宝"}
-              </button>
-            ))}
-          </div>
-        ) : (
-          /*
-           * 这里只写通道名，不再跟「（未绑定）」——
-           * 绑定入口只保留上面黄条那一个按钮，两处提示会让人不知道点哪个。
-           */
-          <span className="font-medium text-foreground">{payLabel}</span>
-        )}
-      </div>
-
-      </div>
-
-      {/* 表单：金额 + 全部 + 提交 */}
-      <div className="withdraw-dashboard__form flex flex-col gap-3">
-        <div className="flex gap-2">
-          <div className="flex-1 flex items-center gap-2 bg-muted/60 border border-border rounded-xl py-2.5 px-3">
-            <span className="text-muted-foreground text-sm">¥</span>
-            <input
-              inputMode="decimal"
-              value={withdrawAmount}
-              onChange={(e) => setWithdrawAmount(e.target.value)}
-              placeholder={(maxThisTime / 100).toFixed(2)}
-              aria-label="提现金额"
-              className="min-w-0 flex-1 bg-transparent text-sm font-medium outline-none"
-            />
-            {/* 「全部」：佣金整笔占用，余额常常只有一两笔，
-                手动填小额会直接触发「不够整笔提取」。一键填满最省事。 */}
+        <div className={`wd-amount${filledFen > 0 ? " wd-amount--filled" : ""}`}>
+          <span className="wd-amount__symbol">¥</span>
+          <input
+            inputMode="decimal"
+            value={withdrawAmount}
+            onChange={(e) => setWithdrawAmount(e.target.value)}
+            placeholder={(maxThisTime / 100).toFixed(2)}
+            aria-label="提现金额"
+            className="wd-amount__input"
+          />
+        </div>
+        <div className="wd-quick" role="group" aria-label="快捷金额">
+          {[1000, 3000, 5000, 10000].map((fen) => (
             <button
+              key={fen}
               type="button"
-              onClick={() => setWithdrawAmount(allAmountText)}
-              disabled={!allAmountText}
-              className="shrink-0 text-[11px] text-muted-foreground hover:text-foreground underline underline-offset-2 disabled:opacity-40 disabled:no-underline transition-colors"
+              onClick={() => setWithdrawAmount((fen / 100).toFixed(2))}
+              disabled={fen > maxThisTime}
+              className="wd-chip"
+              aria-pressed={filledFen === fen}
             >
-              全部
+              {fmt(fen)}
             </button>
-          </div>
-          <button
-            onClick={handleWithdraw}
-            disabled={withdrawing || !channelUsable || !progress.canWithdraw || maxThisTime < WITHDRAW_MIN_FEN}
-            className="px-5 py-3 rounded-xl bg-foreground text-background font-medium text-sm hover:bg-foreground/90 disabled:opacity-40 transition-colors whitespace-nowrap"
-          >
-            {withdrawing ? "处理中" : "提现"}
-          </button>
+          ))}
         </div>
+        {/* 金额校验：先告诉用户哪里不对，再决定按钮能不能点 */}
+        {amountHint ? (
+          <p className="wd-hint wd-hint--warn">{amountHint}</p>
+        ) : (
+          <p className="wd-hint">
+            最低提现 {fmt(WITHDRAW_MIN_FEN)} · 单笔上限 {fmt(limits?.maxFen ?? 0)} · 余额不足一笔时点「全部提出」
+          </p>
+        )}
         {billCount > 1 && (
-          <p className="text-[13px] text-sky-400/90 leading-relaxed">
+          <p className="wd-hint wd-hint--split">
             本次将分 {billCount} 笔发放（单笔到账上限 {fmt(perBillMaxFen)}）——
             {!isWechat
               ? "支付宝转账即时入账，无需你确认。"
@@ -788,95 +741,114 @@ export default function WithdrawClient() {
                 : "未开通自动到账，需要在微信里逐笔确认收款。"}
           </p>
         )}
-        {/* 一段话讲完「多少钱能提、什么时候到、最多能提多少」——
-            原来是一整段带三个括号的长句，手机上挤成一片灰，看不清重点。 */}
-        <p className="text-[13px] text-muted-foreground/80 leading-relaxed">
-          最低提现 {fmt(WITHDRAW_MIN_FEN)}，佣金整笔占用、不能拆开提；余额不足一笔时点「全部」。
-          {eta?.beforeCutoff ? "次日批次发起转账" : "后日批次发起转账"}
-          {isWechat ? "，到账以微信收款确认为准" : "，支付宝转账即时入账"}。
-        </p>
-        <p className="text-[13px] text-muted-foreground/60 leading-relaxed">
-          单笔上限 {fmt(limits?.maxFen ?? 0)} · 今日剩余 {fmt(limits?.remainingTodayFen ?? 0)}
-        </p>
-        {/*
-          额度见底有两种原因，必须分开说：用户自己的额度用完了（等明天），
-          还是平台当天的出款总额度撞了微信的上限（也不是他的问题）。
-          混成一句「今日额度已用完」会让人以为是自己被限制了。
-        */}
+        {/* 额度见底要说清是谁的额度：自己的 / 平台的，混成一句会让人以为被针对 */}
         {limits?.limitedBy === "merchant_daily" && (
-          <div className="bg-amber-500/10 border border-amber-500/20 rounded-xl p-3.5 text-[13px] text-amber-800 leading-relaxed">
-            平台今日的出款额度已用完（出款通道对单日总额度有限制）。
-            你的佣金仍然有效、不会失效，明天即可继续提取。
-          </div>
+          <p className="wd-hint wd-hint--warn">
+            平台今日的出款额度已用完（出款通道对单日总额度有限制）。你的佣金仍然有效、不会失效，明天即可继续提取。
+          </p>
         )}
-        {/* 第二个出口：不发钱、只加会员天数。额度不够或更想要会员时用它 */}
-        {data.redeem && data.redeem.days > 0 && (
-          <button
-            onClick={handleRedeem}
-            disabled={redeeming}
-            className="self-start text-xs text-muted-foreground hover:text-foreground underline underline-offset-2 disabled:opacity-40 transition-colors"
-          >
-            {redeeming
-              ? "兑换中…"
-              : `或兑换 ${data.redeem.days} 天会员（按 ${fmt(data.redeem.fenPerDay)}/天折算，不扣手续费）`}
-          </button>
-        )}
-      </div>
+        <button
+          type="button"
+          onClick={handleWithdraw}
+          disabled={!canSubmit}
+          className="wd-cta"
+        >
+          {withdrawing ? "处理中…" : "确认提现"}
+        </button>
+        <p className="wd-cta__note">
+          {isWechat
+            ? `审核通过后${eta?.beforeCutoff ? "次日批次发起转账" : "后日批次发起转账"}，到账以微信收款确认为准`
+            : "审核通过后即时转入支付宝，通常几秒到账"}
+        </p>
+      </section>
 
-      {/* 提现记录 */}
-      <div className="withdraw-dashboard__timeline flex flex-col gap-2 pt-2">
-        <div className="text-sm font-semibold">提现记录</div>
+      {/* ── 到账账户 ─────────────────────────────────────────────── */}
+      <section className="wd-card">
+        <div className="wd-card__head">
+          <h2>到账账户</h2>
+          {/* 两个通道都开（PAYOUT_MODE=both）时才给切换；只开一个摆按钮等于制造客诉 */}
+          {canSwitchChannel && (
+            <div className="wd-seg" role="group" aria-label="选择到账账户">
+              {usableChannelsOf(data).map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => selectProvider(p)}
+                  aria-pressed={provider === p}
+                  className={`wd-seg__btn${provider === p ? " wd-seg__btn--on" : ""}`}
+                >
+                  {p === "wechat" ? "微信零钱" : "支付宝"}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        <div className="wd-account">
+          <span aria-hidden className="wd-account__badge">
+            {isWechat ? "微" : "支"}
+          </span>
+          <span className="wd-account__body">
+            <b>{payLabel}</b>
+            <span className="wd-account__sub">
+              {channel?.bound ? "已绑定 · 姓名与账户实名必须一致" : "未绑定 · 绑定后才能申请提现"}
+            </span>
+          </span>
+          <button type="button" onClick={() => setBindOpen(true)} className="wd-link">
+            {channel?.bound ? "更换" : "去绑定"}
+          </button>
+        </div>
+        <p className="wd-hint">
+          姓名与{payLabel}实名必须一致，否则通道会拒付。提现属于劳务报酬，个税请自行申报。
+        </p>
+      </section>
+
+      {/* ── 提现记录 ─────────────────────────────────────────────── */}
+      <section className="withdraw-dashboard__timeline wd-card wd-card--records">
+        <div className="wd-card__head">
+          <h2>提现记录</h2>
+          {withdrawals.length > 0 && <span className="wd-card__sub">共 {withdrawals.length} 笔</span>}
+        </div>
         {withdrawals.length === 0 ? (
-          <p className="text-sm text-muted-foreground/70 text-center py-8">暂无提现记录</p>
+          <p className="wd-empty">暂无提现记录</p>
         ) : (
           withdrawals.map((w) => {
             const view = withdrawStatusView(w.status)
             const open = openWithdrawal === w.id
             return (
-              <div key={w.id} className="withdraw-dashboard__timeline-item bg-muted/40 border border-border rounded-xl p-3">
+              <div key={w.id} className="withdraw-dashboard__timeline-item wd-rec">
                 <button
                   type="button"
                   onClick={() => setOpenWithdrawal(open ? null : w.id)}
-                  className="w-full flex items-center justify-between text-left"
+                  className="wd-rec__head"
                   aria-expanded={open}
                 >
-                  <div>
-                    <span className="text-sm text-foreground/80">{fmt(w.amount)}</span>
-                    <div className="text-xs text-muted-foreground/70 mt-0.5">
+                  <span className="wd-rec__left">
+                    <b className="wd-rec__amount">{fmt(w.amount)}</b>
+                    <span className="wd-rec__date">
                       {new Date(w.createdAt).toLocaleDateString()}
-                    </div>
-                  </div>
-                  <span className="flex items-center gap-1.5">
-                    <span className={`text-xs px-2 py-0.5 rounded-full ${view.className}`}>
-                      {view.label}
                     </span>
+                  </span>
+                  <span className="wd-rec__right">
+                    <span className={`wd-pill ${view.className}`}>{view.label}</span>
                     <ChevronRight
-                      className={`h-3 w-3 text-muted-foreground/60 transition-transform ${open ? "rotate-90" : ""}`}
+                      className={`wd-rec__chev${open ? " wd-rec__chev--open" : ""}`}
                     />
                   </span>
                 </button>
                 {(w.transfers?.length ?? 0) > 1 ? (
-                  <p className="text-[11px] text-muted-foreground/70 mt-1.5">
-                    分 {w.transfers!.length} 笔发放，展开可看到账明细
-                  </p>
-                ) : null}
-                {view.hint ? (
-                  <p className="text-[11px] text-muted-foreground/70 mt-1.5 leading-relaxed">
-                    {view.hint}
-                  </p>
+                  <p className="wd-rec__sub">分 {w.transfers!.length} 笔发放，展开可看到账明细</p>
+                ) : view.hint ? (
+                  <p className="wd-rec__sub">{view.hint}</p>
                 ) : null}
                 {open ? (
-                  <div className="mt-2 pt-2 border-t border-border/60 space-y-1.5">
+                  <div className="wd-rec__detail">
                     <DetailRow label="申请时间" value={new Date(w.createdAt).toLocaleString()} />
                     {w.completedAt ? (
                       <DetailRow label="到账时间" value={new Date(w.completedAt).toLocaleString()} />
                     ) : null}
                     {w.partnerTradeNo ? <DetailRow label="商户单号" value={w.partnerTradeNo} /> : null}
                     {w.wxTransferId ? <DetailRow label="微信转账单号" value={w.wxTransferId} /> : null}
-                    {/*
-                      拆单后一笔提现对应多笔转账，微信会发多条入账消息。
-                      明细必须逐笔对上，否则用户收到 ¥200 + ¥144.5 两条会以为平台算错了。
-                    */}
+                    {/* 拆单后一笔提现对应多笔转账，明细必须逐笔对上，否则用户以为算错了 */}
                     {(w.transfers?.length ?? 0) > 1 ? (
                       <DetailRow
                         label={`到账明细（${w.transfers!.length} 笔）`}
@@ -897,7 +869,12 @@ export default function WithdrawClient() {
             )
           })
         )}
-      </div>
+      </section>
+
+      <Link href="/home/partner/withdraw/guide" className="wd-footlink">
+        <CircleHelp className="h-4 w-4" aria-hidden="true" />
+        提现规则与步骤说明
+      </Link>
 
       {/* 就地绑定收款账户（fixed 定位，放在树的最后，不参与布局） */}
       <BindAccountDialog

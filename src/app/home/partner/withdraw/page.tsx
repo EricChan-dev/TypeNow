@@ -40,41 +40,37 @@ export default async function PartnerWithdrawPage() {
 
   return (
     <div className="withdraw-dashboard min-h-full text-foreground pb-20">
-      <div className="withdraw-dashboard__shell mx-auto px-3 pt-5 flex flex-col gap-4 sm:px-4 sm:pt-8 sm:gap-6">
-        <div className="flex items-center justify-between">
-          {/* 回路：入口在推广中心的可提现余额卡片，这里给一条明确返回路，
-              不依赖浏览器后退（用户可能从模板消息/书签直接进来）。 */}
-          <Link
-            href="/home/partner"
-            className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors"
-          >
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-            返回推广中心
-          </Link>
-          {/* 步骤说明是**独立静态页**，不是弹层：它要能被收藏/转发，
-              也要能在「提现被拒、想知道为什么」时单独打开。
-              放右上角而不是塞进正文，是因为主流程（金额 → 提现）必须保持一屏可达。 */}
-          <Link
-            href="/home/partner/withdraw/guide"
-            className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground transition-colors"
-          >
-            <CircleHelp className="h-4 w-4" aria-hidden="true" />
-            步骤说明
-          </Link>
-        </div>
-        <div className="text-xl font-bold sm:text-2xl">申请提现</div>
-        {/*
-          一段提示说清三件事：不收服务费、不是自动到账、税自己申报。
-          原来是四个分句连成一整段（还带括号补充），手机上一屏字挤成一片灰、
-          重点全糊在一起（用户原话：「字体都看不清，字有点多」）。
-          现在拆成主句 + 两个短标签，字号也抬到 13px。
-        */}
-        <div className="rounded-xl border border-brand/30 bg-brand/10 px-3.5 py-3 text-[13px] leading-relaxed text-foreground">
-          <div>
-            <strong>0 服务费</strong>：平台不收提现手续费。佣金不会自动到账，需要你在这里申请。
+      <div className="withdraw-dashboard__shell mx-auto px-3 pt-5 sm:px-4 sm:pt-8">
+        {/* 顶部只留三件事：回路、页名、「0 手续费」这一个卖点。
+            原来的四行说明文字（服务费/不自动到账/个税）已下沉到卡片与按钮下方，
+            手机上第一屏不必再读一整段灰字。 */}
+        <div className="mb-4 flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            {/* 回路：入口在推广中心的可提现余额卡片，不依赖浏览器后退 */}
+            <Link
+              href="/home/partner"
+              aria-label="返回推广中心"
+              className="grid h-9 w-9 place-items-center rounded-xl border border-border bg-card text-muted-foreground transition-colors hover:text-foreground"
+            >
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            </Link>
+            <h1 className="text-lg font-bold sm:text-xl">提现</h1>
           </div>
-          <div className="mt-1 text-foreground/70">
-            提现属于劳务报酬，个税请自行申报。
+          <div className="flex items-center gap-2">
+            {/* 步骤说明是独立静态页：能被收藏/转发，也要在「提现被拒想知道为什么」时单独打开 */}
+            <Link
+              href="/home/partner/withdraw/guide"
+              className="flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
+            >
+              <CircleHelp className="h-4 w-4" aria-hidden="true" />
+              步骤说明
+            </Link>
+            <span
+              title="平台不收提现手续费；佣金不会自动到账，需要你在这里申请。提现属于劳务报酬，个税请自行申报。"
+              className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700"
+            >
+              0 手续费
+            </span>
           </div>
         </div>
         <WithdrawClient />
