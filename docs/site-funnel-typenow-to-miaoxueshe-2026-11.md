@@ -178,18 +178,24 @@ group by unionid having c > 1;
 
 ## 6. 待确认 / 未完成
 
-- [ ] 老站 nginx 是否已按第 3 节配置 301（需在老机执行，本仓库无法验证）。
+- [x] 老站 nginx 301 已配置并逐条验证（2026-11-18，详见第 7 节）。
 - [x] `users` 待迁 92 行；两库 `users` 列完全相同（各 37 列），无 `password` 列。
 - [ ] 92 行里有几行与现有 5 行冲突（phone / openid / unionid / invite_code），需执行前先跑一遍冲突统计。
 - [x] 老站的 4 笔 `withdrawal_requests`（含 1 笔 pending ¥11.60、失败原因
       `WeChat Pay error 403`）与 5 笔已支付订单：**2026-11 用户决策 —— 不用管、也不用迁**，
       作为历史数据留在老库只读。
 - [ ] 迁移完成后老站数据库正式转只读的时间点。
-- [ ] **⚠ 最高优先级：确认新公众号 `wxaa87fc…` 是否绑在和老公众号
-      `wxd599f4523c59e4f5` 同一个「微信开放平台」账号下。** 绑了 → 老用户扫码
-      由 unionid 命中、无感登录；没绑 → 只会建空账号。验证办法：随意扫码登录一次
-      新站，然后 `select count(*) from users where wechat_unionid is not null`，
-      数字变大就是通了。这条不确认，89 个人的迁移对用户就是「隐形的」。
+- [x] unionid 认人：**已确认不可行，而且不需要**（2026-11-18 实测 + 用户确认）。
+      新公众号已经绑了微信开放平台，但两个公众号**主体不同** → 必然落在两个开放平台
+      账号下 → 同一个人拿到的是两个不同的 unionid，永远不会与老库的 `oILewt1Ze0…`
+      相等。这不是配置问题，是微信的身份域隔离，重新绑定也救不回来。
+      替代路径（已存在于代码里）：微信登录成功但没有手机号 → 服务端硬闸送
+      `/bind-phone`（`src/app/api/auth/wechat/callback/route.ts:281-296`）→ 撞号时
+      由 `src/lib/phone-gate.ts` 的 `decideBindCollision` 把微信身份转到手机号账号上、
+      清空壳账号 → 有手机号的老用户扫码后自动落回迁移过来的老账号，数据不丢。
+      实测影响面：46 个有手机号的老用户里 25 人有资产（会员/金币/钻石/积分），
+      全部可回收；47 个无手机号的里只有 **14 人有钻石**（0 会员、0 金币、0 佣金，
+      最大 4619），用户已决定不追（2026-11-18）。
 
 ## 7. 已完成记录（2026-11-18）
 
@@ -206,3 +212,18 @@ group by unionid having c > 1;
 - **运维口径纠正**：`pm2 ls` 必须用 **admin 用户**查（`su - admin -c "pm2 ls"`），
   root 的 pm2 是空的。线上进程名 `typenow`，cwd `/home/admin/TypeNow`，
   nginx 80/443 → `127.0.0.1:3000`。`/srv/miaoxueshe` 那套从未启用。
+- **老站 301 已配置并验证**（2026-11-18，`116.62.228.244`，nginx 1.14.1）：
+  - 备份：`/etc/nginx/conf.d/typenow.conf.bak-pre301-20261118-152357`。
+  - 443 与 80 两个 server 块的 `location /` 都改成
+    `return 301 https://miaoxueshe.cn$request_uri;`，用 `$request_uri` 保 query。
+  - **刻意保留在本机、不跳转**的四类请求：
+    - 静态资源 `/images/ /uploads/ /captcha/ /mimi/ /brand/`（`root` 直出，
+      旧页面、公众号图文、用户收藏里还有指向这些绝对地址的图片，
+      301 成 HTML 会变裂图）；
+    - `/webhook` → `127.0.0.1:9000`（支付回调，POST 不跟随 301，跳走就丢回调）。
+  - 验证结果：`/`、`/home?tab=1`、`http://…/login`、`www.…/course/abc`
+    全部 `301 → https://miaoxueshe.cn/<原路径><原 query>`；
+    `/images/courses/*.webp` 仍 `200 image/webp`；`POST /webhook` 返回 403
+    （打到 9000，未被 301 拦走）；`https://miaoxueshe.cn/` 与 `/login` 均 200。
+  - 老站 Node 进程（原先 `127.0.0.1:3000`）**未停**，作为回滚兜底；
+    页面流量已经不再经过它。要回收内存可 `pm2 stop`，回滚就只能靠上面的备份文件。
