@@ -89,6 +89,16 @@ export async function POST(request: Request) {
   }
 
   /**
+   * 通道开关就是唯一口径，不再额外校验模式。
+   *
+   * 2026-11 这里曾有一道 `payoutModeForbids()` 的补充校验，为的是兜住
+   * 「只改了 `PAYOUT_MODE`、忘了关 `PAYOUT_ALIPAY_ENABLED`」这种半配置 ——
+   * 那时模式与开关是两套独立真相。现在 `loadChannelConfig()` 的出款开关
+   * 直接由 `PAYOUT_MODE` 推导（见 lib/channel-config），矛盾态不可构造，
+   * 上面两道 403 已经等价覆盖，再校验一次只会让两处口径各自演化。
+   */
+
+  /**
    * 提现频率限制：每用户每小时 5 次。
    *
    * 每次申请都会锁定一批佣金行、落一条提现单，自动审核后还会**当场发起转账**。

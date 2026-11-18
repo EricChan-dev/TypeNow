@@ -208,22 +208,22 @@ describe("合伙人版定价与推广期席位（2026-11-07 取消 ¥499 促销�
     }
   })
 
-  it("席位：387 打底，每新增一名 +1，封顶 500", () => {
-    expect(PARTNER_SEATS.base).toBe(387)
+  it("席位：378 打底，每新增一名 +1，封顶 500", () => {
+    expect(PARTNER_SEATS.base).toBe(378)
     expect(PARTNER_SEATS.total).toBe(500)
-    expect(partnerSeatsSold(0)).toBe(387)
-    expect(partnerSeatsSold(1)).toBe(388)
-    expect(partnerSeatsSold(113)).toBe(500)
+    expect(partnerSeatsSold(0)).toBe(378)
+    expect(partnerSeatsSold(1)).toBe(379)
+    expect(partnerSeatsSold(122)).toBe(500)
     // 超卖/脏数据不得算出 501 席
     expect(partnerSeatsSold(999)).toBe(500)
-    expect(partnerSeatsSold(Number.NaN)).toBe(387)
-    expect(partnerSeatsSold(-5)).toBe(387)
+    expect(partnerSeatsSold(Number.NaN)).toBe(378)
+    expect(partnerSeatsSold(-5)).toBe(378)
   })
 
   it("剩余席位归零后不再为负（满 500 前只影响展示，不拦单）", () => {
-    expect(partnerSeatsRemaining(0)).toBe(113)
-    expect(partnerSeatsRemaining(112)).toBe(1)
-    expect(partnerSeatsRemaining(113)).toBe(0)
+    expect(partnerSeatsRemaining(0)).toBe(122)
+    expect(partnerSeatsRemaining(121)).toBe(1)
+    expect(partnerSeatsRemaining(122)).toBe(0)
     expect(partnerSeatsRemaining(999)).toBe(0)
   })
 })

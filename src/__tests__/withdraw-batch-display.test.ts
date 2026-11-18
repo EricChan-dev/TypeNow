@@ -94,7 +94,7 @@ describe("伙伴端提现 toast：即日结语义", () => {
     expect(src).toContain("d.message")
     // fallback 文案必须与服务端口径一致，防止有人改成「提现成功」一类谎报。
     // 2026-11 起兜底文案按上海 23:00 窗口说「次日/后日」批次。
-    expect(src).toContain("提现已提交，平台审核后${whenFallback}批次转账到微信零钱")
+    expect(src).toContain("提现已提交，平台审核后${whenFallback}批次转账到${provider === \"wechat\" ? \"微信零钱\" : \"支付宝账户\"}")
   })
 
   it("toast.success 只剩「已自动审核/已提交」分支可用（源码顺序：info 分支在前）", () => {

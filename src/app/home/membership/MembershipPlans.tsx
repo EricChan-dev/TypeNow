@@ -372,15 +372,39 @@ export function MembershipPlans({
                     推广期 + 限量席位（2026-11-07 取代「前 50 名 ¥499」）。
                     数字随真实新增合伙人增长，满 500 后只隐藏「还剩」，
                     价格不变（涨价方案待定，见 lib/pricing 的 PARTNER_SEATS）。
+
+                    2026-11 改版：用户要求把稀缺感做足 —— 火苗 + 夸张字号 + 只剩几席。
+                    视觉重心压在「仅剩 N 席」那一行，上面一行只负责说明这是什么。
+                    `data-urgency` 交给 CSS 分档（≤50 加呼吸描边），不在 JS 里写样式。
                   */}
                   {!isPartner && (
-                    <div className="partner-promo-badge">
-                      <span className="partner-promo-tag">推广期</span>
-                      <span className="partner-promo-seats">
-                        限量 {PARTNER_SEATS.total} 席 · 已售 {partnerSeatsSold} 席
-                        {seatsRemaining > 0 && <em>（还剩 {seatsRemaining} 席）</em>}
-                      </span>
-                    </div>
+                    seatsRemaining > 0 ? (
+                      <div
+                        className="partner-seats-banner"
+                        data-urgency={
+                          seatsRemaining <= 50 ? "high" : seatsRemaining <= 120 ? "mid" : "low"
+                        }
+                      >
+                        <div className="partner-seats-banner__top">
+                          <Flame className="partner-seats-banner__flame" aria-hidden />
+                          <span>推广期限量 {PARTNER_SEATS.total} 席</span>
+                        </div>
+                        <div className="partner-seats-banner__left">
+                          仅剩 <b>{seatsRemaining}</b> 席
+                        </div>
+                        <p className="partner-seats-banner__note">
+                          {PARTNER_SEATS.total} 席售完即止，不再追加名额
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="partner-seats-banner" data-urgency="soldout">
+                        <div className="partner-seats-banner__top">
+                          <Flame className="partner-seats-banner__flame" aria-hidden />
+                          <span>推广期 {PARTNER_SEATS.total} 席已满</span>
+                        </div>
+                        <div className="partner-seats-banner__left">不再追加名额</div>
+                      </div>
+                    )
                   )}
                   <div className="partner-lifetime-badge">
                     <Gem />

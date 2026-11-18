@@ -7,6 +7,7 @@ import { Building2, Landmark, ShieldCheck } from "lucide-react"
 import { COMPANY } from "@/lib/company"
 import { findPlan, formatYuan, PARTNER_SEATS, partnerSeatsRemaining } from "@/lib/pricing"
 import {
+  PAYOUT_ARRIVAL_NOTE,
   ATTRIBUTION_LABEL,
   COMMISSION_RATE,
   COMMISSION_SETTLEMENT_LABEL,
@@ -248,7 +249,7 @@ const RULE_ROWS: { k: string; v: ReactNode }[] = [
   { k: "合伙人版", v: PARTNER_RATE },
   { k: "归因", v: ATTRIBUTION_LABEL },
   { k: "结算", v: `${COMMISSION_SETTLEMENT_LABEL}；${COMMISSION_SETTLEMENT_NOTE}` },
-  { k: "提现", v: `累计满 ${WITHDRAW_MIN} 可申请，转账以微信确认到账为准` },
+  { k: "提现", v: `累计满 ${WITHDRAW_MIN} 可申请，${PAYOUT_ARRIVAL_NOTE}` },
   { k: "层级", v: "仅单级推广，无多层级、无团队计酬" },
   { k: "退款", v: "退款或撤单会同步冲正对应佣金" },
 ]

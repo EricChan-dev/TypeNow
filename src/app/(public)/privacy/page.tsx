@@ -1,6 +1,6 @@
 import type { Metadata } from "next"
 import Link from "next/link"
-import { BRAND, brandLockupWithEn } from "@/lib/brand"
+import { BRAND } from "@/lib/brand"
 import { SITE_HOST } from "@/lib/site"
 import { COMPANY } from "@/lib/company"
 import { OperatorDisclosure } from "@/components/legal/OperatorDisclosure"
@@ -22,13 +22,6 @@ export default function PrivacyPage() {
           我们深知个人信息对您的重要性。本隐私政策旨在向您说明我们如何收集、使用、存储和保护您的个人信息。请您在使用 {BRAND.nameZh}（{BRAND.nameEn}）服务前仔细阅读本政策。
         </p>
 
-        {/* 品牌更名过渡条款。隐私政策同样不能直接替换旧名 ——
-            用户此前基于旧名作出的授权需要一条明确的连续性声明。 */}
-        <p className="rounded-lg border border-border bg-muted px-4 py-3 text-[13px] text-muted-foreground">
-          <strong>关于品牌更名：</strong>本服务原名「码上英语」，自 2026 年 10 月 8 日起更名为「{BRAND.nameZh}」，
-          英文名 {BRAND.nameEn} 保持不变。更名不影响我们对您个人信息保护责任的连续性，
-          您此前基于原品牌作出的授权继续有效，{brandLockupWithEn()} 运营主体承担同等保护义务。
-        </p>
 
         <h2 className="text-lg font-semibold mt-8 mb-3">1. 我们收集的信息</h2>
 

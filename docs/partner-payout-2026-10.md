@@ -459,7 +459,6 @@ POST /api/internal/payout-batch          403（cron 密钥校验生效）
 
 ```bash
 PAYOUT_MODE=both                     # review | wechat | alipay | both
-PAYOUT_ALIPAY_ENABLED=true           # 渠道运营开关
 ALIPAY_TRANSFER_PRODUCT_CODE=TRANSFER_TO_ALIPAY_ACCOUNT
 ALIPAY_TRANSFER_SCENE_ID=<控制台报备编号>   # 未报备时接口会直接拒绝
 ALIPAY_TRANSFER_IDENTITY_TYPE=ALIPAY_LOGON_ID   # 用 userId 收款时改 ALIPAY_USER_ID
@@ -490,3 +489,138 @@ ALIPAY_TRANSFER_IDENTITY_TYPE=ALIPAY_LOGON_ID   # 用 userId 收款时改 ALIPAY
 - 支付宝转账要求收款人实名与账户一致；实名不符会 `rejected`，不会「试试看能不能到」。
 - 与微信共用同一套 `out_bill_no` 幂等键；同一提现单不会跨通道重复出款
   （父单的 `payout_provider` 在申请时固定，执行时以子单 `provider` 为准）。
+
+---
+
+## 13. 2026-11 切回微信：支付宝「商家转账」被产品准入拒绝
+
+### 13.1 发生了什么
+
+支付宝**收单是通的**，卡住的是**「商家转账」这一个产品**。申诉用法人手持证件、
+经营场所照片、交易凭证全部提交过，答复是「综合评估有安全风险，不让申诉」——注意
+「不让申诉」等于入口已关闭，不是材料不够。
+
+关键判断（别再走弯路）：
+
+- 收单与商家转账是**两套独立审批**。收单问「这笔钱该不该进你的账户」（营业执照、
+  法人、对公户、备案）；转账问「这笔钱出去会不会变成黑产」（**企业存续时间、历史
+  经营流水、收款方是谁与用途**）。新公司这三项全是空值。
+- 所以这是**数据缺失**，不是**判断结果**，靠时间与真实流水攒出来，客服和材料都
+  解决不了。**高频重复申诉本身是负分**，会被记为「争议账号/持续施压」。
+- 再叠加业务形态：平台代收代付（二清）+ 50% 现金佣金 + 个人收款人，这是任何支付
+  机构都会打「资金盘/传销」分的组合。就算这次过了，也会被持续监控。
+
+**当时的结论：支付宝转账从路线图划掉。** 微信「商家转账到零钱」在生产商户号上已跑通
+（1005 佣金场景已开通），支付宝通道只剩「单笔 >¥200 免拆单」这一点体验优势，
+不是业务瓶颈。
+
+> **2026-11 后续（推翻上面这条结论）**：支付宝「商家转账」**最终开通了**，实测限额
+> **单笔 ¥5,000 / 单日 ¥50,000**，额度足够当前阶段，因此生产切到 `PAYOUT_MODE=alipay`
+> —— 提现全部走支付宝。走通了说明当时代码里「这是数据缺失、只能靠时间攒」的判断没错，
+> 只是攒到的时间比预期短。
+>
+> 顺带一个有价值的复盘：**商家转账是独立产品审批，收单通过不代表它通过，反之亦然。**
+> 上线时两条通道都要留，且必须能用一个 env 切换 —— 这也是 `PAYOUT_MODE` 存在的原因。
+>
+> 支付宝通道的相对优势现在更明显了：**没有用户确认环节**（发起即入账）、
+> **单笔 ¥5,000 不用拆单**（微信是 ¥200/笔，¥344.5 的佣金就得拆成 200 + 144.5）。
+> 微信通道保留作备份，`PAYOUT_MODE=both` 时用户可自选。
+
+### 13.2 切换动作（一个 env，三个档位）
+
+出款通道只有 **`PAYOUT_MODE` 一个开关**（2026-11 用户口径：「微信和支付宝都要接，只通过
+开关切换」）。`PAYOUT_WECHAT_ENABLED` / `PAYOUT_ALIPAY_ENABLED` 已废弃 —— 不再被读取，
+设了也不生效。
+
+| `PAYOUT_MODE` | 前端给几个通道 | 自动出款 | 典型用途 |
+|---|---|---|---|
+| `review`（默认） | 两个（只落单） | 都不自动，走人工审核 | 两条通道都还没打通时的兜底 |
+| `wechat` | 只微信 | 微信 | 支付宝转账被拒期间的现状 |
+| `alipay` | 只支付宝 | 支付宝 | 支付宝开通、微信出问题时的反向切换 |
+| `both` | 两个，用户可选 | 两个都可 | 两条通道都通了 |
+
+```bash
+PAYOUT_MODE=wechat            # review | wechat | alipay | both
+```
+
+**为什么收敛成一个**：旧模型下 `PAYOUT_MODE=wechat` + `PAYOUT_ALIPAY_ENABLED=true` 能构造出
+矛盾态 —— 支付宝申请能落单、占用佣金，但审核路由与批量任务都会被 `payoutModeAllows` 挡成
+`manual`，用户看到「已提交」而钱永远不发。收敛后这种组合**不可构造**。
+
+注意两个判断口径不同，别混：
+
+- `modeOpensChannel(mode, provider)` —— 这个通道**能不能申请**（`review` 两个都 `true`）；
+- `payoutModeAllows(provider)` —— 能不能**自动出款**（`review` 两个都 `false`）。
+
+切换后必须核对的三处：
+
+1. `withdraw/WithdrawClient.tsx` 的 `usableChannelsOf()` —— 通道列表与切换按钮都按
+   `payoutChannels`（`enabled && bound`）推导，前端不写死任何一个通道；
+2. `withdraw/guide/page.tsx` 的 `hasAlipay` —— 支付宝没开时不提支付宝；
+3. `partner/dashboard` 返回的 `payoutChannels` —— 前端唯一的开关真相源。
+
+### 13.3 存量支付宝待出款单怎么收口
+
+生产库查一遍（只读，先看清楚有几笔）：
+
+```sql
+SELECT id, partner_id, amount, status, payout_batch_date, created_at
+FROM withdrawal_requests
+WHERE payout_provider = 'alipay' AND status IN ('pending', 'processing')
+ORDER BY created_at;
+```
+
+**不要用 SQL 直接改 `status`**。走后台处置接口
+`POST /api/admin/withdrawals/[id]/dispose`：
+
+| 情形 | 动作 | 结果 |
+|---|---|---|
+| 确实没打过钱 | `confirm_unpaid` | 精确回滚 `claimed_commission_ids` 占用的佣金行、撤销欠款抵扣，`status='failed'` |
+| 已经线下打过钱 | `confirm_paid` | `status='completed'`，落 `completed_at` / `handled_*` |
+
+回滚后用户的可提现余额会恢复，再按微信通道重新申请即可。
+
+### 13.4 关于「提额后就不用拆单」
+
+**先确认申请的是哪一项**。微信「商家转账」的额度有两层，只有一层能提：
+
+| 额度 | 约束对象 | 能否提额 |
+|---|---|---|
+| 单笔 ¥200 | 每张转账单 | **不能**，可调范围 0.1–200 已顶格 |
+| 单用户单日 ¥2,000 | 提现单总额 | 不能 |
+| 商户单日 ¥50,000 | 提现单总额 | 能（产品中心 > 运营工具 > 商家转账 > 前往功能，需先完成场景审核） |
+
+所以「提额成功」大概率只放宽了**商户单日总额**，单笔 ¥200 仍然存在，**拆单逻辑必须
+保留**。真拿到单笔提额才改 env（`WITHDRAW_MAX_FEN` 是拆单函数的 `maxPerBillFen`）：
+`splitTransferPlan` 在 `maxPerBillFen >= 金额` 时只生成 1 笔，无需改代码。
+
+顺序是**先微信确认、后改 env**：提前把 `WITHDRAW_MAX_FEN` 调大，微信会按单笔上限
+拒掉每一笔超额转账，单子全卡进 pending。
+
+```bash
+# 仅当微信确认单笔上限真的提高后再放开（单位：分）
+# WITHDRAW_MAX_FEN=200000
+```
+
+### 13.5 关于「能不能省掉用户确认」
+
+**能，但不是「首次就打钱」** —— 微信防诈规则要求收款方知情。省掉的是**每次**确认，
+靠**免确认收款授权**：用户签一次，之后静默到账。代码已完整实现（见 11 节），
+上线顺序有硬依赖，不能颠倒：
+
+```
+① 商户平台报备 1005「佣金报酬」并等审核通过
+        ↓
+② 设置 WECHAT_PAY_TRANSFER_SCENE=1005，重启
+        ↓
+③ 执行迁移 00056 建表
+        ↓
+④ 开放「开通自动到账」入口
+```
+
+**第 ② 步是坑**：`transferSceneId()` 未设时默认返回 `1000`（现金营销），而免确认
+授权是按 `transfer_scene_id` 绑定的。在 1000 上做的授权，切到 1005 后**全部作废**，
+用户得重新授权一次。上线前务必确认 `WECHAT_PAY_TRANSFER_SCENE=1005` 已生效。
+
+首次验证用 `PAYOUT_MODE=wechat` + **¥0.10** 小额，确认「授权 → 静默到账 → 查单收口」
+整条链路通了，再放开真实金额。

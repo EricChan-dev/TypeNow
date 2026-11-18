@@ -5,6 +5,8 @@
  * 不要在客户端组件中导入，避免把服务端配置边界带入浏览器 bundle。
  */
 
+import { modeOpensChannel, payoutMode } from "@/lib/payout/config"
+
 export type PayoutSettlementMode = "t_plus_1"
 
 export interface ChannelConfig {
@@ -21,9 +23,11 @@ export type ChannelConfigEnv = Readonly<Record<string, string | undefined>>
 
 /**
  * 默认值口径（2026-11-19，用户 m00289）：
- *   微信支付、支付宝支付**都已打通**，收银台两个都开；
- *   转账（出款）以支付宝为准，所以支付宝出款也默认开 —— 真正决定「钱会不会
- *   自动出去」的是 `PAYOUT_MODE`（默认 review = 只落单不转账），不是这里的开关。
+ *   微信支付、支付宝支付**都已打通**，收银台两个都开。
+ *
+ * 注意 `payoutWechatEnabled` / `payoutAlipayEnabled` 在 `loadChannelConfig()` 里
+ * **不再读 env**，而是从 `PAYOUT_MODE` 单一推导（见下方注释）。这里保留字段
+ * 只是为了类型形状与调用方兼容，实际生效值以 `loadChannelConfig()` 的返回为准。
  */
 export const DEFAULT_CHANNEL_CONFIG: ChannelConfig = {
   paymentWechatEnabled: true,
@@ -56,11 +60,26 @@ export function parseCutoffHour(raw: string | undefined, fallback = DEFAULT_CHAN
 }
 
 export function loadChannelConfig(env: ChannelConfigEnv = process.env): ChannelConfig {
+  /**
+   * 出款通道开关**只由 `PAYOUT_MODE` 推导**，不再读 `PAYOUT_WECHAT_ENABLED` /
+   * `PAYOUT_ALIPAY_ENABLED`（2026-11 用户口径：「微信和支付宝都要接，只通过开关切换」）。
+   *
+   * 为什么废弃那两个开关：它们和 `PAYOUT_MODE` 是两套独立真相，任意组合都能构造出
+   * 矛盾态 —— 最典型的是 `PAYOUT_MODE=wechat` + `PAYOUT_ALIPAY_ENABLED=true`：
+   * 支付宝能落单、佣金被占用，但审核路由和批量任务都会把它挡成 `manual`，
+   * 用户看到「已提交」，钱永远不发出去。2026-11 为这个组合专门打过补丁，
+   * 现在从源头消掉：只留一个开关，矛盾态不可构造。
+   *
+   * 三档业务口径：
+   *   `PAYOUT_MODE=wechat` → 只开微信｜`alipay` → 只开支付宝｜`both` → 两个都开
+   *   （`review` 是安全档位：两个都能申请但不自动出款，线下打款后标记完成）
+   */
+  const mode = payoutMode(env)
   return {
     paymentWechatEnabled: parseBooleanEnv(env.PAYMENT_WECHAT_ENABLED, DEFAULT_CHANNEL_CONFIG.paymentWechatEnabled),
     paymentAlipayEnabled: parseBooleanEnv(env.PAYMENT_ALIPAY_ENABLED, DEFAULT_CHANNEL_CONFIG.paymentAlipayEnabled),
-    payoutWechatEnabled: parseBooleanEnv(env.PAYOUT_WECHAT_ENABLED, DEFAULT_CHANNEL_CONFIG.payoutWechatEnabled),
-    payoutAlipayEnabled: parseBooleanEnv(env.PAYOUT_ALIPAY_ENABLED, DEFAULT_CHANNEL_CONFIG.payoutAlipayEnabled),
+    payoutWechatEnabled: modeOpensChannel(mode, "wechat"),
+    payoutAlipayEnabled: modeOpensChannel(mode, "alipay"),
     payoutSettlementMode: parseSettlementMode(env.PAYOUT_SETTLEMENT_MODE),
     payoutCutoffHour: parseCutoffHour(env.PAYOUT_CUTOFF_HOUR),
   }

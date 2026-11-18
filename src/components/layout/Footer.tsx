@@ -1,6 +1,6 @@
 import Link from "next/link"
 import Image from "next/image"
-import { FooterQrCodes } from "@/components/layout/FooterQrCodes"
+import { ContactLink } from "@/components/auth/ContactLink"
 import { BRAND, brandLockupWithEn } from "@/lib/brand"
 import { ICP_BEIAN, SITE_HOST } from "@/lib/site"
 
@@ -28,85 +28,90 @@ const companyLinks = [
   { href: "/children-privacy", label: "儿童隐私" },
 ]
 
+// 站内内容页入口。落地页页脚（(landing-v2) 的 .foot）摆的就是这四个，
+// 公开页统一到同一份清单，不再各写一套。
+const contentLinks = [
+  { href: "/guides/translation-practice", label: "中译英怎么练" },
+  { href: "/scenes/daily", label: "日常口语句集" },
+]
+
+/**
+ * 全站页脚 —— 单行简洁款（2026-11 用户决策：两套页脚并存时保留这一套）。
+ *
+ * 为什么不复用落地页的 `.foot`：那套样式写在 `(landing-v2)/landing-v2.css` 里，
+ * 只有落地页路由会加载；公开页（协议/功能介绍/更新日志…）用的是根 layout 的
+ * Tailwind 环境，直接套类名会得到一块没有任何样式的裸文字。所以这里用
+ * Tailwind 工具类复刻同样的视觉：一行横排、链接小字、hover 加深、窄屏折行。
+ *
+ * 砍掉了原来的四栏（品牌/产品/公司/联系我们）与右栏并排的两张二维码：
+ * 页脚不是导航中枢，四栏在内容页底部会占掉半个屏；二维码改由「联系客服」
+ * 弹窗承载（ContactLink → ContactModal），页脚只留一个入口。
+ */
 export function Footer() {
   return (
     <footer className="border-t border-border bg-background">
-      <div className="px-5 xl:px-20 py-12 xl:py-16">
-        {/* Main columns */}
-        <div className="grid grid-cols-2 lg:grid-cols-12 gap-10 lg:gap-8">
-          {/* Brand */}
-          <div className="col-span-2 lg:col-span-3 flex flex-col gap-4">
-            <Link href="/" className="flex items-center gap-2.5">
-              {/* 尺寸与落地页页脚同层级（m00559 比例 + m00630 整体放大）——
-                  高 48px（宽 72 = 48×1.494 跟随源图比，m00858 紧裁横版）
-                  vs 26px 文字，公开页页脚保持同一套品牌比例。 */}
-              <Image src="/brand/icon.png" alt={BRAND.nameZh} width={72} height={48} />
-              <span className="font-brand text-[26px] text-foreground">
-                {BRAND.lockup}
-              </span>
-            </Link>
-            <p className="text-[13px] text-muted-foreground leading-relaxed max-w-xs">
-              {BRAND.tagline}。打一句、记一句、学会一句。
-            </p>
-          </div>
+      <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-5 py-8 xl:px-8">
+        {/* 第一行：品牌 + 站内链接 + 客服，宽屏一行排开，窄屏依次折行 */}
+        <div className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+          <Link href="/" className="flex items-center gap-2.5">
+            <Image src="/brand/icon.png" alt={BRAND.nameZh} width={48} height={32} />
+            <span className="font-brand text-[20px] text-foreground">{BRAND.lockup}</span>
+            <span className="hidden text-[12px] text-muted-foreground sm:inline">
+              {BRAND.tagline}
+            </span>
+          </Link>
 
-          {/* 产品 */}
-          <div className="col-span-1 lg:col-span-3 flex flex-col gap-3">
-            <h4 className="text-sm font-bold text-foreground mb-1">产品</h4>
-            {productLinks.map((link) => (
+          <nav
+            aria-label="站内页面"
+            className="flex flex-wrap items-center gap-x-5 gap-y-2"
+          >
+            {[...productLinks, ...contentLinks].map((link) => (
               <Link
                 key={link.label}
                 href={link.href}
-                className="text-[13px] text-muted-foreground hover:text-foreground transition-colors"
+                className="text-[12.5px] text-muted-foreground transition-colors hover:text-foreground"
               >
                 {link.label}
               </Link>
             ))}
-          </div>
+          </nav>
 
-          {/* 公司 */}
-          <div className="col-span-1 lg:col-span-3 flex flex-col gap-3">
-            <h4 className="text-sm font-bold text-foreground mb-1">公司</h4>
+          <nav aria-label="联系我们" className="flex flex-wrap items-center gap-x-5 gap-y-2">
             {companyLinks.map((link) => (
               <Link
                 key={link.label}
                 href={link.href}
-                className="text-[13px] text-muted-foreground hover:text-foreground transition-colors"
+                className="text-[12.5px] text-muted-foreground transition-colors hover:text-foreground"
               >
                 {link.label}
               </Link>
             ))}
-          </div>
-
-          {/* 联系我们（12 栏网格：品牌 3 + 产品 3 + 公司 3 + 这里 3）
-              标题原为「关注我们」——现在这列主位是客服码，不是「关注」，改名更诚实。
-              两张码并排的宽度约束：lg 断点下这一栏只有 ~222px（grid 12 × gap-8，
-              lg 用 px-5 而不是 xl 的 px-20），96×2 + gap-4 = 208 刚够。再放大就会
-              顶到「公司」那一栏，别把尺寸调回去。 */}
-          <div className="col-span-2 lg:col-span-3 flex flex-col gap-3">
-            <h4 className="text-sm font-bold text-foreground mb-1">联系我们</h4>
-            {/*
-              客服电话已于 2026-11 撤下（用户要求），这里只留二维码：
-              扫码进微信客服是目前唯一的对外联系方式，不要在页脚再放号码。
-            */}
-            {/* 交互在 FooterQrCodes 里：hover 放大 + 点击开大图（手机可长按保存） */}
-            <FooterQrCodes />
-          </div>
+            <ContactLink className="text-[12.5px] text-muted-foreground transition-colors hover:text-foreground">
+              联系客服
+            </ContactLink>
+          </nav>
         </div>
 
-        {/* Bottom bar */}
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-2 mt-8 pt-6 border-t border-border">
-          <span className="text-xs text-muted-foreground">
-            &copy; 2026 <span className="font-brand">{brandLockupWithEn()}</span> &middot; {SITE_HOST}
+        {/* 第二行：版权 + 备案 */}
+        <div className="flex flex-col gap-1 border-t border-border/60 pt-4 text-[11.5px] text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
+          <span>
+            &copy; 2026 <span className="font-brand">{brandLockupWithEn()}</span> &middot;{" "}
+            {SITE_HOST}
             {ICP_BEIAN && (
               <>
-                &nbsp;&middot;&nbsp; {ICP_BEIAN}
+                &nbsp;&middot;&nbsp;{" "}
+                <a
+                  href="https://beian.miit.gov.cn/"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="transition-colors hover:text-foreground"
+                >
+                  {ICP_BEIAN}
+                </a>
               </>
             )}
           </span>
-          <span className="text-xs text-muted-foreground">
-            Made with &#10084; for Chinese English learners
-          </span>
+          <span>Made with &#10084; for Chinese English learners</span>
         </div>
       </div>
     </footer>

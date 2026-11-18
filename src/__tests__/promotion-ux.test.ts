@@ -164,8 +164,11 @@ describe("提现金额可输入且由服务端按整行选择", () => {
 
   it("提交用户输入金额，服务端返回实际金额", () => {
     const route = stripComments(read("src/app/api/partner/withdraw/route.ts"))
-    // 2026-11-19：「提现只支持支付宝」，通道不再由用户选择（界面上也没有切换按钮）。
-    expect(client).toContain('JSON.stringify({ amount: withdrawAmount, payoutProvider: "alipay" })')
+    // 通道不再写死在客户端：2026-11-19 曾固定 "alipay"，2026-11 支付宝「商家转账」
+    // 因产品准入被拒后切回微信，写死会让提现页整个指向一个必然 403 的通道。
+    // 现在提交的是 applyDashboard 按 PAYOUT_*_ENABLED 选出的 provider。
+    expect(client).toContain("payoutProvider: provider")
+    expect(client).not.toContain('payoutProvider: "alipay"')
     expect(route).toContain("requestedAmount: requestedFen")
     expect(route).toContain("selectCommissionRows")
   })

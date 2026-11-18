@@ -19,13 +19,16 @@ import {
  *      直接交给 `data-skin` 会匹配不到任何规则，用户看到的是一块裸键盘。
  */
 describe("键盘皮肤默认值", () => {
-  it("默认是 zones-soft（分区·奶油）", () => {
-    expect(DEFAULT_PKB_SKIN).toBe("zones-soft")
+  it("默认是 frost（磨砂玻璃）", () => {
+    expect(DEFAULT_PKB_SKIN).toBe("frost")
   })
 
-  it("默认皮肤必须是浅色系（tone=light），否则白天看不清", () => {
+  it("默认皮肤不能是固定深色（tone!=dark），否则白天看不清", () => {
+    // frost 是 `tone: "auto"`：跟着练习页主题走，浅色主题下自动落到浅底深字，
+    // 所以它满足「白天可读」这条底线，但不再像奶油版那样写死 light。
     const meta = pkbSkinMeta(DEFAULT_PKB_SKIN)
-    expect(meta?.tone).toBe("light")
+    expect(meta).toBeTruthy()
+    expect(meta?.tone).not.toBe("dark")
   })
 
   it("默认皮肤排在选项第一位", () => {
@@ -50,9 +53,9 @@ describe("键盘皮肤默认值", () => {
 
   it("清单顺序固定（默认在最前，其后是分区色、键膜，最后两套造型款）", () => {
     expect(PKB_SKIN_LIST.map((s) => s.id)).toEqual([
+      "frost",
       "zones-soft",
       "zones",
-      "frost",
       "zones-glow",
       "keymap",
       "keymap-cream",

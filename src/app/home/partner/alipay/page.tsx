@@ -20,7 +20,8 @@ export default async function PartnerAlipayPage() {
   if (!session) redirect("/login")
 
   // 支付/分账侧的支付宝可以整体停用（PAYMENT_ALIPAY_DISABLED），
-  // 但**出款**是另一条账：只要 PAYOUT_ALIPAY_ENABLED 打开，这一页就必须能进 ——
+  // 但**出款**是另一条账：只要 `PAYOUT_MODE` 放开了支付宝通道（`alipay` 或 `both`），
+  // 这一页就必须能进 ——
   // 否则用户永远绑不上收款支付宝，切换通道时只会得到一个「未绑定」的死路。
   const payoutEnabled = loadChannelConfig().payoutAlipayEnabled
   if (isAlipayChannelDisabled() && !payoutEnabled) redirect("/home/partner")

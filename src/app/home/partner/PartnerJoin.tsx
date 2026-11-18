@@ -29,6 +29,7 @@ import {
   ATTRIBUTION_LABEL,
   COMMISSION_RATE,
   COMMISSION_SETTLEMENT_LABEL,
+  PAYOUT_CHANNEL_NAME,
   WITHDRAW_MIN_FEN,
   commissionPercent,
   fmtFen,
@@ -227,7 +228,7 @@ const faqs = [
   },
   {
     q: "什么时候能提现？有门槛吗？",
-    a: `邀请关系${ATTRIBUTION_LABEL}：好友通过你的邀请码注册（或注册后补绑）那一刻关系就成立，此后他的首购与所有续费都计佣，没有时间期限。佣金当日入账、当日即可提现，没有冷静期和冻结；累计达到最低提现金额 ${fmtFen(WITHDRAW_MIN_FEN)} 后即可申请提现到微信零钱。`,
+    a: `邀请关系${ATTRIBUTION_LABEL}：好友通过你的邀请码注册（或注册后补绑）那一刻关系就成立，此后他的首购与所有续费都计佣，没有时间期限。佣金当日入账、当日即可提现，没有冷静期和冻结；累计达到最低提现金额 ${fmtFen(WITHDRAW_MIN_FEN)} 后即可申请提现到${PAYOUT_CHANNEL_NAME}。`,
   },
   {
     q: "成为合伙人后能直接用产品吗？",

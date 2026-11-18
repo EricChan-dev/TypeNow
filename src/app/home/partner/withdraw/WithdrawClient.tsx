@@ -94,17 +94,40 @@ interface Withdrawal {
   transfers?: Array<{ seq: number; amount: number; state: string | null }>
 }
 
+/** 通道优先级：两个都可用时默认选支付宝（历史默认，用户可以再切）。 */
+const PROVIDER_ORDER = ["alipay", "wechat"] as const
+
+/**
+ * 服务端说「这个通道现在可用」的判断口径：开关打开 **且** 用户绑了收款账号。
+ *
+ * 只用 `enabled` 会放出「点了才告诉我没绑定」的选项；只用 `bound` 会绕过运营开关。
+ * 两者都得满足，这也是唯一一处定义 —— 提交前的禁用态、切换按钮是否出现、
+ * 默认通道取哪个，全部走这个函数，避免三处各写一遍再各自漂移。
+ */
+function usableChannelsOf(d: DashboardData): Array<"wechat" | "alipay"> {
+  return PROVIDER_ORDER.filter((p) => d.payoutChannels?.[p]?.enabled && d.payoutChannels?.[p]?.bound)
+}
+
 export default function WithdrawClient() {
   const [data, setData] = useState<DashboardData | null>(null)
   const [withdrawals, setWithdrawals] = useState<Withdrawal[]>([])
   const [withdrawing, setWithdrawing] = useState(false)
   const [withdrawAmount, setWithdrawAmount] = useState("")
   /**
-   * 出款通道。默认选用户已绑定的那个：两个都绑了优先支付宝
-   * （2026-11-19 用户口径：「转账还是以支付宝为准」）。真实默认值在
-   * applyDashboard 里按下发数据重算，这里只是首帧的占位。
+   * 出款通道。真实值在 applyDashboard 里按服务端下发的开关重算，这里只是首帧占位。
+   *
+   * 占位给微信而不是支付宝：支付宝「商家转账」因产品准入被拒后微信是唯一能真正
+   * 出款的通道，首帧选支付宝会闪一下必然 403 的选项。
    */
-  const [provider, setProvider] = useState<"wechat" | "alipay">("alipay")
+  const [provider, setProvider] = useState<"wechat" | "alipay">("wechat")
+  /**
+   * 用户手选过的通道。`null` = 从没选过，跟着服务端给的首选走。
+   *
+   * 为什么不能只靠 `provider` 状态：`applyDashboard` 在提交成功后会再跑一次
+   * （重拉看板），若那里无条件按「alipay → wechat 取第一个」重算，用户刚切到
+   * 微信就被弹回支付宝 —— 用 ref 记住选择，刷新时只要它仍可用就保留。
+   */
+  const chosenProviderRef = useRef<"wechat" | "alipay" | null>(null)
   // 记录「上一次自动填入」的值：用户没改过它时，余额变化后允许覆盖；
   // 用户手改过就绝不覆盖（否则填到一半的金额被刷掉，比不预填更糟）。
   const autoAmountRef = useRef("")
@@ -163,12 +186,42 @@ export default function WithdrawClient() {
   function applyDashboard(d: DashboardData) {
     setData(d)
     /**
-     * 出款通道固定为支付宝（2026-11-19 用户口径：「提现只支持支付宝」）。
-     * 不再按「绑没绑」推断：微信通道服务端仍放行存量单，但新申请只走支付宝，
-     * 界面上也不给切换按钮 —— 给一个点了会被拒的选项只会制造「为什么不让我提」的客诉。
+     * 出款通道完全由服务端下发的开关决定，而那个开关现在只由 `PAYOUT_MODE` 推导
+     * （见 lib/channel-config）—— 一个变量切三档：只接微信 / 只接支付宝 / 两个都接。
+     *
+     * 2026-11-19 这里曾经硬编码成支付宝；2026-11 支付宝「商家转账」被产品准入拒绝后
+     * 又改成写死微信。两次都是把通道判断塞进前端，结果每次切换通道都要改代码。
+     * 现在前端只做一件事：**从服务端说可用的通道里挑一个**。
+     *   · 只开一个 → 就用它，不给切换按钮（点了会被拒的选项只会制造客诉）；
+     *   · 两个都开 → 保留用户手选的那个，没选过就按 alipay → wechat 取第一个。
+     * 用户手选过的记录在 chosenProviderRef 里，看板刷新时不能被冲回默认值。
      */
-    setProvider("alipay")
-    const lim = d.limitsByProvider?.alipay ?? d.limits
+    const usable = usableChannelsOf(d)
+    /**
+     * 通道开通了但用户还没绑收款账号时 `usable` 是空的。这时候不能一路回落成
+     * "wechat" —— `PAYOUT_MODE=alipay` 下微信是关着的，回落过去只会得到一句
+     * 「微信提现暂未开放」的 403，而用户真正该看到的是「先绑定支付宝」。
+     * 第二顺位因此是**已开通**的通道，哪怕它还没绑定（绑定提示由下方黄条给）。
+     */
+    const opens = PROVIDER_ORDER.filter((p) => d.payoutChannels?.[p]?.enabled)
+    const pinned = chosenProviderRef.current
+    const nextProvider = pinned && opens.includes(pinned) ? pinned : (usable[0] ?? opens[0] ?? "wechat")
+    setProvider(nextProvider)
+    prefillAmount(d, nextProvider)
+  }
+
+  /**
+   * 把「本次最多能提」预填进金额框。
+   *
+   * 为什么要按通道算：微信单笔上限 ¥200、支付宝 ¥2,000，是两本独立的额度账。
+   * 换通道后必须用**新通道**的上限重算，否则会把支付宝的 ¥2,000 预填给微信，
+   * 用户点提交才发现要拆成 10 笔。
+   *
+   * 只在用户没改过金额时覆盖（autoAmountRef 记住上一次自动值）：
+   * 用户手填的数字不能被余额刷新冲掉。
+   */
+  function prefillAmount(d: DashboardData, target: "wechat" | "alipay") {
+    const lim = d.limitsByProvider?.[target] ?? d.limits
     const p = withdrawProgress(d.available ?? 0, d.debt ?? 0)
     const max = Math.max(
       0,
@@ -181,6 +234,18 @@ export default function WithdrawClient() {
     const text = max >= WITHDRAW_MIN_FEN ? (max / 100).toFixed(2) : ""
     setWithdrawAmount((prev) => (prev === "" || prev === autoAmountRef.current ? text : prev))
     autoAmountRef.current = text
+  }
+
+  /**
+   * 手动换通道。只有 `PAYOUT_MODE=both` 且两个都绑定时界面上才会出现按钮，
+   * 所以这里不再重复校验，只做三件事：记住选择、切状态、按新通道重算预填。
+   */
+  function selectProvider(next: "wechat" | "alipay") {
+    if (next === provider) return
+    chosenProviderRef.current = next
+    setProvider(next)
+    // 看板还没到时只切状态：没有额度数据可算，预填交给随后的 applyDashboard。
+    if (data) prefillAmount(data, next)
   }
 
   async function handleWithdraw() {
@@ -208,16 +273,20 @@ export default function WithdrawClient() {
       const res = await fetch("/api/partner/withdraw", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ amount: withdrawAmount, payoutProvider: "alipay" }),
+        body: JSON.stringify({ amount: withdrawAmount, payoutProvider: provider }),
       })
       const d = await res.json()
       if (!res.ok) throw new Error(d.error || "提现失败")
-      // 即日结：额度内自动审核并当场发起转账，但到账仍需微信收款确认。
+      // 即日结：额度内自动审核并当场发起转账。到账口径分通道：微信要用户在微信内
+      // 确认收款（且 ¥200 上限会拆单、要确认 N 次），支付宝是即时入账、无确认环节。
       // 服务端 message 是最准确的状态描述（含 23:00 截止后的后日批次口径）；
       // 这里的兜底文案也要按当前窗口说，不能硬编码「当日」。
       const whenFallback = eta?.beforeCutoff ? "次日" : "后日"
       if (d.awaitingReview) {
-        toast.info(d.message || `提现已提交，平台审核后${whenFallback}批次转账到微信零钱`)
+        toast.info(
+          d.message ||
+            `提现已提交，平台审核后${whenFallback}批次转账到${provider === "wechat" ? "微信零钱" : "支付宝账户"}`,
+        )
       } else {
         toast.success(d.message || `提现已提交 ${fmt(d.amount ?? 0)}，${whenFallback}批次发起转账`)
       }
@@ -451,8 +520,15 @@ export default function WithdrawClient() {
    */
   const limits = data.limitsByProvider?.[provider] ?? data.limits
   const isWechat = provider === "wechat"
+  /** 当前通道的到账载体叫法：文案里别再写死「支付宝」（切通道只改 env）。 */
+  const payLabel = isWechat ? "微信零钱" : "支付宝"
   const channel = data.payoutChannels?.[provider]
   const channelUsable = channel ? channel.enabled && channel.bound : true
+  /**
+   * 两个通道都可用时才给切换按钮（对应 `PAYOUT_MODE=both`）。
+   * 只开一个还摆个按钮，点下去只会得到「暂未开放」——那正是客诉的来源。
+   */
+  const canSwitchChannel = usableChannelsOf(data).length > 1
 
   /**
    * 本次最多能提多少：三个上限取最小。
@@ -600,20 +676,44 @@ export default function WithdrawClient() {
         </div>
       )}
 
-      {!data.hasAlipay && (
+      {!channel?.bound && (
         <div className="bg-amber-500/10 border border-amber-500/20 rounded-xl p-3 text-xs text-amber-400 leading-relaxed">
-          <div>提现只支持支付宝，你还没有绑定收款支付宝 —— 绑定后才能打款。</div>
+          <div>提现只支持{payLabel}，你还没有绑定收款{payLabel} —— 绑定后才能打款。</div>
           <a href="/home/settings" className="inline-block mt-1.5 underline underline-offset-2">立即绑定</a>
         </div>
       )}
 
-      {/* 出款通道说明：固定支付宝，不做成可点按钮（见 applyDashboard 的注释）。 */}
+      {/*
+        出款通道。两个都开（`PAYOUT_MODE=both`）时给切换按钮，只开一个就只显示名字。
+        通道列表来自服务端下发的 `payoutChannels`，前端不写死任何一个 —— 切换
+        「只接微信 / 只接支付宝 / 两个都接」只改 `PAYOUT_MODE` 这一个 env。
+      */}
       <div className="flex items-center justify-between rounded-xl border border-border bg-muted/40 px-3 py-2 text-xs">
         <span className="text-muted-foreground">到账账户</span>
-        <span className="font-medium text-foreground">
-          支付宝
-          {!data.hasAlipay && <span className="ml-1 font-normal opacity-70">（未绑定）</span>}
-        </span>
+        {canSwitchChannel ? (
+          <div className="flex gap-1" role="group" aria-label="选择到账账户">
+            {usableChannelsOf(data).map((p) => (
+              <button
+                key={p}
+                type="button"
+                onClick={() => selectProvider(p)}
+                aria-pressed={provider === p}
+                className={`px-2.5 py-1 rounded-lg font-medium transition-colors ${
+                  provider === p
+                    ? "bg-foreground text-background"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {p === "wechat" ? "微信零钱" : "支付宝"}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <span className="font-medium text-foreground">
+            {payLabel}
+            {!channel?.bound && <span className="ml-1 font-normal opacity-70">（未绑定）</span>}
+          </span>
+        )}
       </div>
 
       </div>

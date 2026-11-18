@@ -5,6 +5,7 @@ import Link from "next/link"
 import { useState } from "react"
 import { findPlan, formatYuan } from "@/lib/pricing"
 import {
+  PAYOUT_ARRIVAL_NOTE,
   ATTRIBUTION_LABEL,
   COMMISSION_RATE,
   COMMISSION_SETTLEMENT_LABEL,
@@ -108,7 +109,7 @@ const PRV2_TABS = [
     rows: [
       { title: `会员卡首单 ${SUBSCRIPTION_FIRST_RATE} · 续费 ${SUBSCRIPTION_RENEWAL_RATE}`, body: "按被推荐人的实际成交金额计算；退款或撤单会同步冲正。" },
       { title: `合伙人版 ${PARTNER_RATE}`, body: "同样按实际成交金额计算，不按发展人数计算。" },
-      { title: `当日结算，满 ${WITHDRAW_MIN} 可申请提现`, body: `${COMMISSION_SETTLEMENT_NOTE}；转账以微信确认到账为准。` },
+      { title: `当日结算，满 ${WITHDRAW_MIN} 可申请提现`, body: `${COMMISSION_SETTLEMENT_NOTE}；${PAYOUT_ARRIVAL_NOTE}。` },
     ],
   },
 ]
