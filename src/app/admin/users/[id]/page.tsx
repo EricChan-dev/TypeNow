@@ -232,7 +232,13 @@ export default function UserShow() {
       {/* 关键指标 */}
       <Card size="small" style={{ marginBottom: 16 }}>
         <Text type="secondary">行为概览</Text>
-        <Descriptions column={4} size="small" style={{ marginTop: 8 }}>
+        {/* 列数走断点对象（antd 5 的 column 支持）：窄屏单列，够宽再铺成 4 列。
+            写死 4 列时 390px 下每列约 45px，「有效订阅」这种 4 字 label 会竖排。 */}
+        <Descriptions
+          column={{ xs: 1, sm: 2, lg: 4 }}
+          size="small"
+          style={{ marginTop: 8 }}
+        >
           <Descriptions.Item label="练习句数">{stats?.practiceCount ?? 0}</Descriptions.Item>
           <Descriptions.Item label="埋点记录">{stats?.eventCount ?? 0}</Descriptions.Item>
           <Descriptions.Item label="已付订单">{stats?.paidOrderCount ?? 0}</Descriptions.Item>
@@ -256,9 +262,10 @@ export default function UserShow() {
 
       {/* 基础资料 */}
       <Card style={{ marginBottom: 16 }}>
-        <Descriptions bordered column={2}>
+        <Descriptions bordered column={{ xs: 1, sm: 2 }}>
           <Descriptions.Item label="推广资格" span={2}>
-            <Space>
+            {/* wrap：不换行时末尾那句说明会被挤成一条 12px 的竖排（390px 实测 33 行） */}
+            <Space wrap>
               {record.isPartner ? <Tag color="gold">合伙人</Tag> : <Tag>非合伙人</Tag>}
               <Button
                 size="small"

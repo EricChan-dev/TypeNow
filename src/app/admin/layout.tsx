@@ -9,7 +9,9 @@ import { useRouter, usePathname } from "next/navigation"
 import { authProvider } from "@/lib/refine/auth-provider"
 import { dataProvider } from "@/lib/refine/data-provider"
 import { resources } from "@/lib/refine/resources"
+import { AdminMobileBar } from "@/components/admin/AdminMobileBar"
 import "@refinedev/antd/dist/reset.css"
+import "./admin.css"
 
 function isDevMode() {
   return process.env.NODE_ENV === "development"
@@ -93,7 +95,13 @@ function AdminLayoutContent({ children }: { children: React.ReactNode }) {
             children
           ) : (
             <AuthGate>
-              <ThemedLayout>{children}</ThemedLayout>
+              {/*
+                Header 显式传我们自己的顶栏：refine 默认的 ThemedHeader 在
+                useGetIdentity() 无 user 时返回 null（我们是自建管理员鉴权），
+                于是后台从来没有顶栏，移动端只剩一个压住内容的浮动汉堡。
+                详见 components/admin/AdminMobileBar.tsx 的文件头。
+              */}
+              <ThemedLayout Header={AdminMobileBar}>{children}</ThemedLayout>
             </AuthGate>
           )}
         </Refine>

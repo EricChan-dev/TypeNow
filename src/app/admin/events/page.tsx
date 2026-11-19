@@ -304,7 +304,8 @@ function EventsExplorer() {
           <Title level={3} style={{ margin: 0 }}>埋点分析</Title>
           <Text type="secondary">每一条上报的原始记录，以及它聚合出来的趋势</Text>
         </div>
-        <Space>
+        {/* wrap：不换行时 <Space> 会把「事件字典」压成一列竖排（390px 实测） */}
+        <Space wrap>
           <AdminRangePicker
             value={{ range, from: rangeFrom, to: rangeTo }}
             onChange={(next) =>

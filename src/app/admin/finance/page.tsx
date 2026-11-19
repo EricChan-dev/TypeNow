@@ -371,6 +371,7 @@ function PlanTable({
     <Card size="small" title={title}>
       <Table<FinancePlanBucket>
         size="small"
+        scroll={{ x: "max-content" }}
         rowKey="plan"
         columns={columns}
         dataSource={rows}
@@ -441,6 +442,7 @@ function CommissionTable({ rows, accruedFen }: { rows: FinanceStatusBucket[]; ac
     <Card size="small" title="佣金账本按状态（本期产生）" style={{ marginTop: 16 }}>
       <Table<FinanceStatusBucket>
         size="small"
+        scroll={{ x: "max-content" }}
         rowKey="status"
         columns={columns}
         dataSource={rows}

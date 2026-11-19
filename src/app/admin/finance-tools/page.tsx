@@ -78,7 +78,7 @@ export default function FinanceToolsPage() {
         {result && <Alert style={{ marginTop: 16 }} type="info" message={`本地 ${result.data.length} 条结果`} description={<><Space wrap>{Object.entries(result.counts).map(([key, value]) => <Tag key={key}>{key}: {value}</Tag>)}</Space><div>{result.note}</div></>} />}
       </Card>
       <Card title="出款异常扫描" style={{ marginTop: 16 }} extra={<Button icon={<ReloadOutlined />} loading={alertsLoading} onClick={scanAlerts}>扫描异常</Button>}>
-        <Table<AlertRow> rowKey="id" size="small" dataSource={alerts} pagination={{ pageSize: 10 }} locale={{ emptyText: "尚未扫描或暂无异常" }} columns={[
+        <Table<AlertRow> rowKey="id" size="small" scroll={{ x: "max-content" }} dataSource={alerts} pagination={{ pageSize: 10 }} locale={{ emptyText: "尚未扫描或暂无异常" }} columns={[
           { title: "提现单", dataIndex: "id", ellipsis: true },
           { title: "金额", dataIndex: "amount", render: (value: number) => `¥${(value / 100).toFixed(2)}` },
           { title: "状态", dataIndex: "status" },

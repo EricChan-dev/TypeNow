@@ -251,6 +251,7 @@ export function PartnerApprovalSection() {
       >
         <Table<ApplicationRow>
           size="small"
+          scroll={{ x: "max-content" }}
           rowKey="id"
           loading={appsLoading}
           dataSource={applications}
@@ -341,6 +342,7 @@ export function PartnerApprovalSection() {
       >
         <Table<PartnerRow>
           size="small"
+          scroll={{ x: "max-content" }}
           rowKey="id"
           loading={partnersLoading}
           dataSource={partners}
