@@ -586,7 +586,18 @@ async function settleWithdrawal(
     if (lastError) {
       await db
         .update(withdrawalRequests)
-        .set({ failReason: `出款失败：${lastError}`.slice(0, 500) })
+        .set({
+          failReason: `出款失败：${lastError}`.slice(0, 500),
+          /**
+           * **必须把手上的批次指针摘掉**：这一单已经被某个批次认领过（`payout_batch_id`
+           * 有值）时，后台的审核接口会以「该提现已进入出款批次」直接 409 拒绝人工操作，
+           * 而即时模式下批次又不负责出款 —— 两头都不动，单子就成了死单
+           * （2026-11 线上真实踩到：运营点了十几次都只看到那句 409）。
+           * 批次指针只是"谁认领了它"，钱没出去就该放开，重发靠 out_biz_no 幂等兜底。
+           */
+          payoutBatchId: null,
+          payoutBatchDate: null,
+        })
         .where(eq(withdrawalRequests.id, row.id))
     }
     return { result: "failed", error: lastError || "转账未发起" }
