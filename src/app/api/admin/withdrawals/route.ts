@@ -5,6 +5,7 @@ import { requireAdmin } from "@/lib/admin-auth"
 import { parsePagination } from "@/lib/pagination"
 import { maskPhone } from "@/lib/mask"
 import { deriveWithdrawBatchState } from "@/lib/withdraw-safety"
+import { normalizeProvider, PROVIDER_PROVIDERS } from "@/lib/payout-channel"
 import { and, asc, desc, eq, inArray, isNotNull, isNull, like, or, sql, type SQL } from "drizzle-orm"
 
 /**
@@ -24,7 +25,12 @@ import { and, asc, desc, eq, inArray, isNotNull, isNull, like, or, sql, type SQL
  * 筛选参数：
  *   status=processing|failed|completed|pending|all（默认 all，但按"待处理优先"排序）
  *   handled=0|1（未核对 / 已核对）
+ *   provider=wechat|alipay（出款渠道；2026-11 起新单固定支付宝，存量多为微信）
  *   q=批次号或手机号片段
+ *
+ * 渠道必须能单独看：微信和支付宝是两套出款后台（微信商家转账 vs 支付宝转账），
+ * 对账、查单、余额都分开。此前这条链路的所有文案都写死「微信商户平台」，
+ * 支付宝单进来之后运营会被指到错的地方。
  */
 export async function GET(request: Request) {
   const auth = await requireAdmin()
@@ -47,6 +53,9 @@ export async function GET(request: Request) {
   const rawHandled = (searchParams.get("handled") ?? "").trim()
   if (rawHandled === "0") conditions.push(isNull(withdrawalRequests.handledAt))
   if (rawHandled === "1") conditions.push(isNotNull(withdrawalRequests.handledAt))
+
+  const providerFilter = normalizeProvider((searchParams.get("provider") ?? "").trim())
+  if (providerFilter) conditions.push(eq(withdrawalRequests.payoutProvider, providerFilter))
 
   const q = (searchParams.get("q") ?? "").trim()
   if (q) {
@@ -81,6 +90,7 @@ export async function GET(request: Request) {
       id: withdrawalRequests.id,
       partnerId: withdrawalRequests.partnerId,
       amount: withdrawalRequests.amount,
+      payoutProvider: withdrawalRequests.payoutProvider,
       status: withdrawalRequests.status,
       failReason: withdrawalRequests.failReason,
       partnerTradeNo: withdrawalRequests.partnerTradeNo,
@@ -160,6 +170,66 @@ export async function GET(request: Request) {
     })
     .from(withdrawalRequests)
 
+  /**
+   * 分渠道累计（不受筛选影响）。
+   *
+   * 与上面的 `counts` 同一种语义：它回答「微信和支付宝各自出了多少钱、
+   * 还有多少没过账」，是**存量快照**而不是当前筛选的结果。跟着筛选变会让
+   * 「已到账 ¥X」在切一下状态后缩水，那是最容易被误读成"钱丢了"的一种飘移。
+   * 渠道 × 状态两维分组在这里做一次，前端按渠道拼装，不再各写一遍 SQL 口径。
+   */
+  const providerRows = await db
+    .select({
+      provider: withdrawalRequests.payoutProvider,
+      status: withdrawalRequests.status,
+      n: sql<number>`COUNT(*)`,
+      fen: sql<number>`COALESCE(SUM(${withdrawalRequests.amount}), 0)`,
+    })
+    .from(withdrawalRequests)
+    .groupBy(withdrawalRequests.payoutProvider, withdrawalRequests.status)
+
+  // 两个渠道**恒定出现**（没有单子也返回 0），前端不必再判空；
+  // 库里可能存在的未知值单独兜底，避免悄悄吞钱。
+  type ProviderBucket = { count: number; fen: number }
+  const emptyBucket = (): ProviderBucket => ({ count: 0, fen: 0 })
+  const byProvider: Record<string, {
+    total: ProviderBucket
+    completed: ProviderBucket
+    pending: ProviderBucket
+    processing: ProviderBucket
+    failed: ProviderBucket
+  }> = {}
+  for (const key of PROVIDER_PROVIDERS) {
+    byProvider[key] = {
+      total: emptyBucket(),
+      completed: emptyBucket(),
+      pending: emptyBucket(),
+      processing: emptyBucket(),
+      failed: emptyBucket(),
+    }
+  }
+  for (const r of providerRows) {
+    const key = String(r.provider)
+    const n = Number(r.n ?? 0)
+    const fen = Number(r.fen ?? 0)
+    const bucket = byProvider[key] ?? (byProvider[key] = {
+      total: emptyBucket(),
+      completed: emptyBucket(),
+      pending: emptyBucket(),
+      processing: emptyBucket(),
+      failed: emptyBucket(),
+    })
+    bucket.total.count += n
+    bucket.total.fen += fen
+    // pending + processing 都是"还没出款"，与页头 counts 的 pendingReview 口径一致
+    const slot = r.status === "completed" ? bucket.completed
+      : r.status === "pending" ? bucket.pending
+      : r.status === "processing" ? bucket.processing
+      : bucket.failed
+    slot.count += n
+    slot.fen += fen
+  }
+
   return NextResponse.json({
     data: rows.map((r) => ({
       ...r,
@@ -189,5 +259,7 @@ export async function GET(request: Request) {
       completed: Number(counts?.completed ?? 0),
       totalAmount: Number(counts?.totalAmount ?? 0),
     },
+    /** 分渠道累计快照，键为 wechat / alipay（见 lib/payout-channel） */
+    byProvider,
   })
 }

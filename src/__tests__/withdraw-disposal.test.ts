@@ -192,7 +192,9 @@ describe("admin 页资金处置入口", () => {
   })
 
   it("处置 Modal：uncertain 行带查单警示，未打款备注必填占位", () => {
-    expect(src).toContain("请先到微信商户平台按批次号查单，再选择处置结论")
+    // 2026-11：提现分微信/支付宝两条出款链路，查单目标得按渠道走，
+    // 不能再把所有人指到「微信商户平台」。
+    expect(src).toContain("微信商家转账 / 支付宝转账")
     expect(src).toContain("未打款的处理依据（必填）")
     expect(src).toContain("destroyOnHidden")
     // 前端空备注拦截（后端 canDispose 422 为第二重）

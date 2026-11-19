@@ -32,6 +32,7 @@ import {
 import { requireAdmin } from "@/lib/admin-auth"
 import { parseRangeQuery, resolveRange } from "@/lib/admin-range"
 import { activeSubscriptionSql } from "@/lib/subscription"
+import { providerLabel, PROVIDER_PROVIDERS } from "@/lib/payout-channel"
 import {
   avgOrderFen,
   buildFinanceDaily,
@@ -113,6 +114,9 @@ export async function GET(request: Request) {
     dailyGross,
     dailyRefund,
     dailyCommission,
+    incomeByProviderRows,
+    withdrawRequestByProviderRows,
+    withdrawCompletedByProviderRows,
     // ⚠️ 位置解构：顺序必须与上面 Promise.all 的数组逐一对齐，
     // 中间插一条查询而变量名写在末尾，会让后面所有值整体错位一格
   ] = await Promise.all([
@@ -292,6 +296,41 @@ export async function GET(request: Request) {
         ),
       )
       .groupBy(dayExpr(partnerCommissions.createdAt)),
+
+    // ── 分渠道：收款（微信 / 支付宝） ──
+    // 与 grossFen 同窗口同口径（status=paid + paid_at），因此
+    // 两个渠道相加必然等于「收入」卡片上的数 —— 这是这张拆分表能被信任的前提。
+    db
+      .select({
+        provider: paymentOrders.provider,
+        count: sql<number>`COUNT(*)`,
+        fen: sql<number>`COALESCE(SUM(${paymentOrders.amount}), 0)`,
+      })
+      .from(paymentOrders)
+      .where(paidAtWindow)
+      .groupBy(paymentOrders.provider),
+
+    // ── 分渠道：提现申请（窗口内提出来的） ──
+    db
+      .select({
+        provider: withdrawalRequests.payoutProvider,
+        count: sql<number>`COUNT(*)`,
+        fen: sql<number>`COALESCE(SUM(${withdrawalRequests.amount}), 0)`,
+      })
+      .from(withdrawalRequests)
+      .where(requestWindow)
+      .groupBy(withdrawalRequests.payoutProvider),
+
+    // ── 分渠道：提现完成（窗口内真的出款的） ──
+    db
+      .select({
+        provider: withdrawalRequests.payoutProvider,
+        count: sql<number>`COUNT(*)`,
+        fen: sql<number>`COALESCE(SUM(${withdrawalRequests.amount}), 0)`,
+      })
+      .from(withdrawalRequests)
+      .where(completedWindow)
+      .groupBy(withdrawalRequests.payoutProvider),
   ])
 
   const grossFen = n(grossRow[0]?.grossFen)
@@ -314,6 +353,30 @@ export async function GET(request: Request) {
   const activeByPlan = planBuckets(activeSubRows.map((r) => ({ plan: r.plan, count: n(r.count) })))
   const sumCount = (buckets: { count: number }[]) => buckets.reduce((s, b) => s + b.count, 0)
 
+  /**
+   * 分渠道归约。两个渠道**恒定出现**（没单子也占一行 0），页面不用判空；
+   * 库里可能存在的未知 provider 值也保留一行（label 用原值），
+   * 免得历史脏数据被静默并进微信、让拆分表加不出总数。
+   */
+  const providerBucket = (
+    rows: Array<{ provider: string; count: number; fen: number }>,
+  ) => {
+    const map = new Map<string, { count: number; fen: number }>()
+    for (const key of PROVIDER_PROVIDERS) map.set(key, { count: 0, fen: 0 })
+    for (const r of rows) {
+      const key = String(r.provider)
+      const cur = map.get(key) ?? { count: 0, fen: 0 }
+      cur.count += n(r.count)
+      cur.fen += n(r.fen)
+      map.set(key, cur)
+    }
+    return map
+  }
+
+  const incomeByProviderMap = providerBucket(incomeByProviderRows)
+  const requestByProviderMap = providerBucket(withdrawRequestByProviderRows)
+  const completedByProviderMap = providerBucket(withdrawCompletedByProviderRows)
+
   const body: FinanceResponse = {
     range: range?.range ?? "all",
     rangeLabel: range?.label ?? "不限",
@@ -329,6 +392,12 @@ export async function GET(request: Request) {
       byPlan: planBuckets(
         planRows.map((r) => ({ plan: r.plan, count: n(r.count), fen: n(r.fen) })),
       ),
+      byProvider: [...incomeByProviderMap.entries()].map(([provider, b]) => ({
+        provider,
+        label: providerLabel(provider),
+        count: b.count,
+        fen: b.fen,
+      })),
     },
     commission: {
       accruedFen: commission.accruedFen,
@@ -349,6 +418,17 @@ export async function GET(request: Request) {
       pendingCount: n(pendingRow[0]?.count),
       pendingFen: n(pendingRow[0]?.fen),
       failedUnhandledCount: n(failedRow[0]?.count),
+      byProvider: [...requestByProviderMap.entries()].map(([provider, b]) => {
+        const done = completedByProviderMap.get(provider) ?? { count: 0, fen: 0 }
+        return {
+          provider,
+          label: providerLabel(provider),
+          count: b.count,
+          fen: b.fen,
+          completedCount: done.count,
+          completedFen: done.fen,
+        }
+      }),
     },
     redeems: {
       count: n(redeemRow[0]?.count),

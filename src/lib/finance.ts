@@ -70,6 +70,21 @@ export interface FinanceStatusBucket {
   renewalFen: number
 }
 
+/**
+ * 分渠道的一行：收入按收款渠道、提现按出款渠道共用这个形状。
+ *
+ * 为什么合用一个类型而不是各写一个：两个渠道（微信 / 支付宝）在两张表里
+ * 是同样的两个键，页面上的渲染也一模一样（渠道名 + 笔数 + 金额）。
+ * 分成两个类型只会多两份等价的渲染代码。
+ */
+export interface FinanceProviderBucket {
+  /** wechat / alipay（与库里的 provider 同值，见 lib/payout-channel） */
+  provider: string
+  label: string
+  count: number
+  fen: number
+}
+
 export interface FinanceDayPoint {
   date: string
   grossFen: number
@@ -96,6 +111,11 @@ export interface FinanceResponse {
     avgOrderFen: number
     /** 收入按方案拆分（四个档位恒定出现，0 也占一行） */
     byPlan: FinancePlanBucket[]
+    /**
+     * 收入按收款渠道拆分（微信 / 支付宝恒定出现）。
+     * 只统计窗口内**已支付**订单，与 grossFen 同口径，两者相加必须相等。
+     */
+    byProvider: FinanceProviderBucket[]
   }
   commission: {
     /** 计提：窗口内产生的佣金，**不含**已扣回 */
@@ -121,6 +141,12 @@ export interface FinanceResponse {
     pendingFen: number
     /** 失败但还没人工处置（存量） */
     failedUnhandledCount: number
+    /**
+     * 提现按出款渠道拆分：count/fen 是窗口内**申请**口径（与 requestCount 同源），
+     * 另有 completedCount/completedFen 是窗口内**完成**口径。
+     * 两个渠道的转账后台不同，混在一起看不出「支付宝还压着多少钱」。
+     */
+    byProvider: Array<FinanceProviderBucket & { completedCount: number; completedFen: number }>
   }
   redeems: {
     /** 窗口内佣金兑换会员的笔数 */
