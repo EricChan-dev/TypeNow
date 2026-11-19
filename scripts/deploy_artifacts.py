@@ -72,7 +72,10 @@ def pack(repo, output):
                 archive.add(path, arcname=name, recursive=False)
             for path in sorted((repo / '.next').rglob('*')):
                 rel = path.relative_to(repo)
-                if any(p in ('cache', 'dev') for p in rel.parts[1:2]):
+                # Turbopack may emit traced runtime dependencies under .next/node_modules.
+                # They are not part of the deploy artifact and can contain symlinks or
+                # package-manager metadata that the release archive must never carry.
+                if any(p in ('cache', 'dev', 'node_modules') for p in rel.parts[1:]):
                     continue
                 if path.is_symlink() or not (path.is_file() or path.is_dir()):
                     raise ValueError('unsupported build entry: ' + str(rel))
