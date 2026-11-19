@@ -283,6 +283,46 @@
 }
 .prv3-payback span { color: #475569; font-size: 13.5px; }
 
+/**
+ * 三个「零」的费用条（0 手续费 / 0 服务费 / 全额到账）。
+ *
+ * 和 `.prv3-payback` 是同一层信息（都是"这钱怎么算"），所以贴在一起、同款白底
+ * 胶囊语言，但**不用主色描边** —— 回本那句是转化钩子，费用条是消除顾虑，
+ * 两者抢同一档视觉重量反而都看不见。这里改用中性浅灰描边 + 等宽数字。
+ */
+.prv3 .prv3-fees {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  margin: 12px auto 0;
+  padding: 0;
+  list-style: none;
+}
+
+.prv3 .prv3-fees li {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 0 clamp(8px, 3vw, 14px);
+  color: #475569;
+  font-size: clamp(12.5px, 3vw, 13px);
+  line-height: 1.6;
+}
+
+.prv3 .prv3-fees li + li {
+  border-left: 1px solid rgba(148, 163, 184, 0.35);
+}
+
+.prv3 .prv3-fees b {
+  color: #16a34a;
+  font-size: clamp(14px, 3.4vw, 15px);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+
 /* 价格格的划线原价：34px 的 ¥699 旁边如果配 0.72em（≈10px）的 ¥999，
  * 看起来像页脚小字而不是原价。这里定到 13px，并用删除线 + 弱色表明它是
  * 被替代的旧价。 */

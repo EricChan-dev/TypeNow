@@ -210,8 +210,9 @@ export default async function WithdrawGuidePage() {
         <>
           对公账户的出款窗口每天 <b>{WITHDRAW_CUTOFF_LABEL}</b> 截止：
           <b>{WITHDRAW_CUTOFF_LABEL} 前</b>提交的当天出款，<b>{WITHDRAW_CUTOFF_LABEL} 后</b>
-          提交的顺延到次日，到账{WITHDRAW_CONFIRM_NOTE}。一分钟内连点多次不会多打款 ——
-          接口按用户限流，且当天额度会被已提交的单子占用。
+          提交的顺延到次日，到账{WITHDRAW_CONFIRM_NOTE}。
+          <b>每人每天限提 1 次</b>（出款失败退回的不占名额，可以当天重来），
+          所以攒够了一起提更划算。
         </>
       ),
     },
@@ -233,7 +234,8 @@ export default async function WithdrawGuidePage() {
         <>
           转账需要商户运营账户有余额；平台侧失败会自动重试，不会让你重新申请一遍。
           {WITHDRAW_CUTOFF_LABEL} 是资金从对公账户出款的时间，不是你点按钮的时刻 ——
-          21 点提交的单子当天出不去，第二天一早就走。
+          过了 {WITHDRAW_CUTOFF_LABEL} 提交的单子当天出不去，第二天一早就走。
+          每人每天只能提 1 次，请一次把想提的金额提完。
         </>
       ),
     },

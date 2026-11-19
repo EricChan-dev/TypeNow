@@ -412,6 +412,25 @@ export function PartnerRecruitV3({
             </span>
           </p>
 
+          {/*
+            三个"零"都是可查的事实，不是营销话术：
+              · 平台不收提现手续费（提现页顶部那颗「0 手续费」胶囊同一口径）；
+              · 不收服务费/管理费，佣金按实际成交金额 × 比例算，不从里面扣任何比例；
+              · 提现到账金额 = 申请的佣金金额（满额到账），失败退回后余额不变。
+            所以这里只并列三件事，不写"永久免费""终身免手续"这类无法兑现的绝对词。
+          */}
+          <ul className="prv3-fees" aria-label="费用与到账">
+            <li>
+              <b>0</b> 手续费
+            </li>
+            <li>
+              <b>0</b> 服务费
+            </li>
+            <li>
+              <b>全额</b> 到账
+            </li>
+          </ul>
+
           <div className="prv3-cta">
             {alreadyPartner ? (
               <Link className="prv3-btn prv3-btn--primary" href="/home/partner">

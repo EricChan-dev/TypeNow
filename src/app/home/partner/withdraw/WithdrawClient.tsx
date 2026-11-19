@@ -26,8 +26,8 @@ import { BindAccountDialog } from "./BindAccountDialog"
  *   额度内提现由服务端自动审核并在申请时发起转账；微信「商家转账到零钱」
  *   需要收款方确认，所以文案只说「当日发起/待确认收款」，不承诺「实时到账」。
  *
- * 2026-11 出款窗口：款项进公司对公账户，对公出款**上海时间每日 23:00 截止** ——
- *   23:00 前提交进入次日批次，23:00 后提交进入后日批次。截止判断在
+ * 2026-11 出款窗口：款项进公司对公账户，对公出款**上海时间每日 17:00 截止** ——
+ *   17:00 前提交当日出款，17:00 后提交顺延次日。截止判断在
  *   `@/lib/withdraw-settlement`（纯函数、按上海时区），本页只负责展示：
  *   截止时刻随时间流逝会翻转，所以不能写死「今日到账」，也不能在 SSR
  *   阶段算（服务端与用户时钟可能不同）—— 挂载后计算并每分钟刷新一次。
@@ -138,11 +138,11 @@ export default function WithdrawClient() {
   // 记录里展开看打款详情的那一条（微信转账单号 / 到账时间 / 人工核对）
   const [openWithdrawal, setOpenWithdrawal] = useState<string | null>(null)
   /**
-   * 出款窗口（上海时间 23:00 截止）的判定结果。
+   * 出款窗口（上海时间 17:00 截止）的判定结果。
    *
    * null = 还没挂载：此时页面显示中性的「口径」文案，不写「今日/明日」。
    * 不能在渲染期直接 estimateWithdrawEta() —— 服务端渲染时算一次、客户端水合
-   * 时又算一次，恰好跨过 23:00 就会报水合不匹配；而且两个时钟本来就可能不同。
+   * 时又算一次，恰好跨过 17:00 就会报水合不匹配；而且两个时钟本来就可能不同。
    */
   const [eta, setEta] = useState<WithdrawEta | null>(null)
   /**
@@ -176,7 +176,7 @@ export default function WithdrawClient() {
   }, [])
 
   /**
-   * 出款窗口每分钟重算一次：用户把页面开着跨过 23:00，文案要自己从
+   * 出款窗口每分钟重算一次：用户把页面开着跨过 17:00，文案要自己从
    * 「今日到账」翻成「明日到账」，不能等人刷新。
    */
   useEffect(() => {
@@ -295,13 +295,13 @@ export default function WithdrawClient() {
       if (!res.ok) throw new Error(d.error || "提现失败")
       // 即日结：额度内自动审核并当场发起转账。到账口径分通道：微信要用户在微信内
       // 确认收款（且 ¥200 上限会拆单、要确认 N 次），支付宝是即时入账、无确认环节。
-      // 服务端 message 是最准确的状态描述（含 23:00 截止后的后日批次口径）；
+      // 服务端 message 是最准确的状态描述（含 17:00 截止后的次日照；
       // 这里的兜底文案也要按当前窗口说，不能硬编码「当日」。
-      const whenFallback = eta?.beforeCutoff ? "次日" : "后日"
+      const whenFallback = eta?.beforeCutoff ? "当日" : "次日"
       if (d.awaitingReview) {
         toast.info(
           d.message ||
-            `提现已提交，平台审核后${whenFallback}批次转账到${provider === "wechat" ? "微信零钱" : "支付宝账户"}`,
+            `提现已提交，平台审核后${whenFallback}转账到${provider === "wechat" ? "微信零钱" : "支付宝账户"}`,
         )
       } else {
         toast.success(d.message || `提现已提交 ${fmt(d.amount ?? 0)}，${whenFallback}批次发起转账`)
@@ -567,7 +567,7 @@ export default function WithdrawClient() {
           {fmt(data.debt > 0 ? Math.max(0, data.available - progress.offsetFen) : data.available)}
         </div>
         {/*
-          出款窗口（上海时间每日 23:00 截止）。这一行是「我现在提交，钱什么时候到」
+          出款窗口（上海时间每日 17:00 截止）。这一行是「我现在提交，钱什么时候到」
           的唯一答案，所以放在余额正下方。未挂载（eta === null）时给中性口径。
         */}
         <div className="wd-balance__eta">
@@ -575,7 +575,7 @@ export default function WithdrawClient() {
           <span>
             {eta
               ? eta.detail
-              : `每日 ${WITHDRAW_CUTOFF_LABEL} 前提交进入次日批次，之后进入后日批次（${WITHDRAW_CONFIRM_NOTE}）`}
+              : `每日 ${WITHDRAW_CUTOFF_LABEL} 前提交当日到账，之后次日到账（${WITHDRAW_CONFIRM_NOTE}）`}
           </span>
         </div>
         {data.debt > 0 ? (
@@ -715,6 +715,7 @@ export default function WithdrawClient() {
         ) : (
           <p className="wd-hint">
             最低提现 {fmt(WITHDRAW_MIN_FEN)} · 单笔上限 {fmt(limits?.maxFen ?? 0)} · 余额不足一笔时点「全部提出」
+            · 每人每天限提 1 次
           </p>
         )}
         {billCount > 1 && (
@@ -743,7 +744,7 @@ export default function WithdrawClient() {
         </button>
         <p className="wd-cta__note">
           {isWechat
-            ? `审核通过后${eta?.beforeCutoff ? "次日批次发起转账" : "后日批次发起转账"}，到账以微信收款确认为准`
+            ? `审核通过后${eta?.beforeCutoff ? "当日发起转账" : "次日发起转账"}，到账以微信收款确认为准`
             : "审核通过后即时转入支付宝，通常几秒到账"}
         </p>
       </section>
