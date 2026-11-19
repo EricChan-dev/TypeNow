@@ -833,7 +833,7 @@ export default function WithdrawClient() {
                       <DetailRow label="到账时间" value={new Date(w.completedAt).toLocaleString()} />
                     ) : null}
                     {w.partnerTradeNo ? <DetailRow label="商户单号" value={w.partnerTradeNo} /> : null}
-                    {w.wxTransferId ? <DetailRow label="微信转账单号" value={w.wxTransferId} /> : null}
+                    {w.wxTransferId ? <DetailRow label="转账单号" value={w.wxTransferId} /> : null}
                     {/* 拆单后一笔提现对应多笔转账，明细必须逐笔对上，否则用户以为算错了 */}
                     {(w.transfers?.length ?? 0) > 1 ? (
                       <DetailRow

@@ -53,9 +53,9 @@ describe("admin 提现列表 API：processing 子状态派生", () => {
 describe("admin 提现页面：子状态渲染", () => {
   const page = stripComments(read("src/app/admin/withdrawals/page.tsx"))
 
-  it("状态列区分「待微信确认」与「待核对」", () => {
+  it("状态列区分「待确认到账」与「待核对」", () => {
     expect(page).toContain("batchState")
-    expect(page).toContain("待微信确认")
+    expect(page).toContain("待确认到账")
     expect(page).toContain("待核对")
     // 子状态分支必须带 processing 门 + 落回 STATUS_META，不得给 uncertain
     // 另立分支复制金标（DRY 护栏，仿 API 块的负向断言）。
@@ -72,10 +72,10 @@ describe("admin 提现页面：子状态渲染", () => {
     expect(statusCol).not.toContain('=== "uncertain"')
   })
 
-  it("「待微信确认」带预期管理文案（不承诺不存在的自动回填）", () => {
+  it("「待确认到账」带预期管理文案（不承诺不存在的自动回填）", () => {
     // 仓库没有查单 API/回调（withdraw-safety.ts 明示），awaiting_confirm 行
     // 不会「自动更新」——文案只能指向商户平台人工查单
-    expect(page).toContain("微信已受理该批次，等待打款结果；结果以微信商户平台查单为准")
+    expect(page).toContain("渠道已受理该笔转账，等待打款结果；结果以支付渠道后台查单为准")
   })
 
   it("顶部 Alert 拆两数", () => {

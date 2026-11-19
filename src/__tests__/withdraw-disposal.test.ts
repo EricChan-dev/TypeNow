@@ -197,7 +197,7 @@ describe("admin 页资金处置入口", () => {
   })
 
   it("处置 Modal：uncertain 行带查单警示，未打款备注必填占位", () => {
-    expect(src).toContain("请先到微信商户平台按批次号查单，再选择处置结论")
+    expect(src).toContain("请先到支付渠道后台按单据号查单，再选择处置结论")
     expect(src).toContain("未打款的处理依据（必填）")
     expect(src).toContain("destroyOnHidden")
     // 前端空备注拦截（后端 canDispose 422 为第二重）

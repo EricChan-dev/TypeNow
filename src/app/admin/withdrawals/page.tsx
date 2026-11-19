@@ -59,7 +59,7 @@ const STATUS_META: Record<
   processing: {
     label: "待核对",
     color: "gold",
-    hint: "转账结果未知（超时/5xx/验签失败）。请到微信商户平台按批次号查单，核对后标记。",
+    hint: "转账结果未知（超时/5xx/验签失败）。请到支付渠道后台按单据号查单，核对后标记。",
   },
   completed: { label: "已到账", color: "green" },
   failed: {
@@ -199,19 +199,30 @@ export default function WithdrawalsList() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action, note }),
       })
-      const d = (await res.json().catch(() => ({}))) as { error?: string; payout?: { result?: string } }
+      const d = (await res.json().catch(() => ({}))) as {
+        error?: string
+        payout?: { result?: string; provider?: string }
+      }
       if (!res.ok) {
         messageApi.error(d.error || "操作失败，请刷新后重试")
         return
       }
-      // 审核通过现在会在服务端**当场发起微信转账**（PAYOUT_MODE=wechat），
-      // 所以成功提示必须按实际结果说，不能一律「等待出款」——
-      // 对方还没确认收款时钱并没有到账，谎报比不说更糟。
+      // 审核通过现在会在服务端**当场发起转账**，通道按单据自己绑定的账户走
+      // （支付宝单笔转账 / 微信商家转账），所以成功提示必须按**实际通道与实际结果**说，
+      // 不能一律「等待出款」，更不能写死「微信」——2026-11 切到支付宝后，
+      // 后台还一直提示「微信转账已到账」，运营以为点错了。
       if (action === "approve") {
         const result = d.payout?.result
-        if (result === "paid") messageApi.success("审核通过，微信转账已到账")
+        const provider = d.payout?.provider === "alipay" ? "alipay" : "wechat"
+        const label = provider === "alipay" ? "支付宝转账" : "微信转账"
+        if (result === "paid") messageApi.success(`审核通过，${label}已到账`)
         else if (result === "partial") messageApi.warning("审核通过，但有子单失败：已部分到账，差额需人工核对")
-        else if (result === "awaiting") messageApi.success("审核通过，已发起转账，等待对方在微信中确认收款")
+        else if (result === "awaiting")
+          messageApi.success(
+            provider === "alipay"
+              ? "审核通过，支付宝转账已发起，通常几秒到账"
+              : "审核通过，已发起转账，等待对方在微信中确认收款",
+          )
         else if (result === "failed") messageApi.error("审核通过但转账失败，金额已退回可提现，详见单据")
         else if (result === "uncertain") messageApi.warning("审核通过，转账结果待确认，单据已置为处理中，等查单收口")
         else if (result === "no_openid") messageApi.warning("审核通过，但该用户没有微信 openid，无法自动转账，请线下打款后点「标记已打款」")
@@ -277,8 +288,8 @@ export default function WithdrawalsList() {
             message={`有 ${summary.pendingReview + summary.failedUnhandled} 笔提现需要人工核对`}
             description={
               <span>
-                其中 {summary.awaitingConfirm} 笔「待微信确认」（批次已受理，等打款结果）、
-                {summary.uncertain} 笔「结果未知」（请到微信商户平台按批次号查单）、
+                其中 {summary.awaitingConfirm} 笔「待确认到账」（渠道已受理，等打款结果）、
+                {summary.uncertain} 笔「结果未知」（请到支付渠道后台按单据号查单）、
                 {summary.failedUnhandled} 笔「已失败」未处理。核对完在右侧点「标记已核对」，
                 表格里会留下是谁、何时、结论是什么。
                 <Button
@@ -324,12 +335,12 @@ export default function WithdrawalsList() {
               // 其余（含 uncertain）一律落回 STATUS_META 原渲染，不复制第二份金标。
               if (row.status === "processing" && row.batchState === "awaiting_confirm") {
                 return (
-                  <Tooltip title="微信已受理该批次，等待打款结果；结果以微信商户平台查单为准。">
-                    <Tag color="blue">待微信确认</Tag>
+                  <Tooltip title="渠道已受理该笔转账，等待打款结果；结果以支付渠道后台查单为准。">
+                    <Tag color="blue">待确认到账</Tag>
                   </Tooltip>
                 )
               }
-              // pending + failReason：上一轮出款被微信明确拒绝（4xx，未创建账单、
+              // pending + failReason：上一轮出款被渠道明确拒绝（4xx，未创建账单、
               // 用户端仍显示「审核中」）。这是平台侧问题（运营账户余额 / IP 白名单），
               // 修复后重新点「通过审核」即按原商户单号重试，不会重复出款；
               // 或等 payout-batch 定时任务自动重试（每小时 :07 扫 pending + 已审核）。
@@ -355,7 +366,7 @@ export default function WithdrawalsList() {
             }}
           />
           <Table.Column
-            title="批次号 / 微信流水"
+            title="批次号 / 渠道流水"
             render={(_, row: WithdrawalRow) => (
               <Typography.Text copyable style={{ fontSize: 12 }}>
                 {row.partnerTradeNo ?? "—"}
@@ -569,7 +580,7 @@ export default function WithdrawalsList() {
               <Alert
                 type="warning"
                 showIcon
-                message="该单转账结果未知。请先到微信商户平台按批次号查单，再选择处置结论。"
+                message="该单转账结果未知。请先到支付渠道后台按单据号查单，再选择处置结论。"
               />
             )}
             <Radio.Group
@@ -579,7 +590,7 @@ export default function WithdrawalsList() {
                 setDisposeNote(e.target.value === "confirm_paid" ? "已到账" : "")
               }}
             >
-              <Radio value="confirm_paid">确认到账（微信已打款成功）</Radio>
+              <Radio value="confirm_paid">确认到账（渠道已打款成功）</Radio>
               <Radio value="confirm_unpaid">确认未打款（回滚佣金）</Radio>
             </Radio.Group>
             {disposeAction === "confirm_unpaid" && (

@@ -236,7 +236,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     // **绝不静默换通道** —— 用户绑的是支付宝账号，给他打微信零钱没有意义。
     const provider = full.payoutProvider === "alipay" ? "alipay" : "wechat"
     if (!payoutModeAllows(provider)) {
-      return NextResponse.json({ ok: true, action, payout: { result: "manual", reason: "review_mode" } })
+      return NextResponse.json({ ok: true, action, payout: { result: "manual", reason: "review_mode", provider } })
     }
     const channelEnabled =
       provider === "wechat" ? channelConfig.payoutWechatEnabled : channelConfig.payoutAlipayEnabled
@@ -244,19 +244,21 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       return NextResponse.json({
         ok: true,
         action,
-        payout: { result: "manual", reason: `${provider}_payout_disabled` },
+        payout: { result: "manual", reason: `${provider}_payout_disabled`, provider },
       })
     }
     if (!payoutChannelReady(provider)) {
       return NextResponse.json({
         ok: true,
         action,
-        payout: { result: "manual", reason: `${provider}_not_configured` },
+        payout: { result: "manual", reason: `${provider}_not_configured`, provider },
       })
     }
 
     const outcome = await executePendingWithdrawal({ ...full, payoutProvider: provider })
-    return NextResponse.json({ ok: true, action, payout: outcome })
+    // 把实际走的通道带回前端：后台的成功提示要说「支付宝到账」还是「微信转账」，
+    // 取决于这一单绑的是哪个账户，写死任何一个都会在切换通道后说错话。
+    return NextResponse.json({ ok: true, action, payout: { ...outcome, provider } })
   }
 
   if (action === "mark_paid") {
