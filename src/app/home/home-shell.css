@@ -579,7 +579,15 @@
   height: calc(100% - 20px);
   margin: 10px 0 10px 10px;
   position: relative;
+ /* m00841：只写 overflow-y:auto 时，另一轴的 visible 会被计算成 auto，
+    于是主区悄悄变成一个「可横向滚动的容器」—— 平板上手指一滑整页内容
+    会左右平移（视频里侧边栏不动、内容整体偏移，就是这个机制）。
+    这里显式钉死横向：不产生横向滚动条、也不能被拖动。 */
   overflow-y: auto;
+  overflow-x: hidden;
+  /* 触屏上只允许纵向手势，横向拖拽/橡皮筋回弹都不参与滚动。 */
+  touch-action: pan-y;
+  overscroll-behavior-x: none;
   padding-right: 10px;
  /* 隐藏滚动条：若不隐藏，这条滚动条会给内容区挤出 10px 偏差，
      对齐内容几何时按 0 宽处理。 */
