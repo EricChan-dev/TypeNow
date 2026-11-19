@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import tarfile
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -384,6 +385,33 @@ class DeploymentTests(unittest.TestCase):
                                 capture_output=True, text=True)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('invalid PYTHON_BIN', result.stderr)
+
+    def test_pack_rewrites_pnpm_shim_as_portable_forwarder(self):
+        # 实测故障：Turbopack 生成的 .next/node_modules/mysql2-<hash> 指向构建机
+        # pnpm store，原样归档到 Linux 上就是断链，服务能起但每个请求 500。
+        shim = self.repo / '.next/node_modules/mysql2-0123456789abcdef'
+        shim.parent.mkdir(parents=True, exist_ok=True)
+        shim.symlink_to('../../node_modules/.pnpm/mysql2@3.22.3/node_modules/mysql2')
+        subprocess.run(['git', '-C', str(self.repo), 'add', '-A'], check=True)
+        subprocess.run(['git', '-C', str(self.repo), '-c', 'user.name=test',
+                        '-c', 'user.email=test@invalid', 'commit', '-qm', 'shim'], check=True)
+        archive = self.base / 'shim.tgz'
+        self.m.pack(self.repo, archive)
+        with tarfile.open(archive) as tar:
+            names = tar.getnames()
+            self.assertTrue(all(not tar.getmember(n).issym() for n in names), names)
+            self.assertNotIn('.next/node_modules', names)
+            body = tar.extractfile('.next/node_modules/mysql2-0123456789abcdef/index.js').read().decode()
+            meta = json.loads(tar.extractfile('.next/node_modules/mysql2-0123456789abcdef/package.json').read())
+        self.assertEqual(body, 'module.exports = require("mysql2");\n')
+        self.assertEqual(meta['main'], 'index.js')
+
+    def test_pack_refuses_unrecognised_build_dependency_entry(self):
+        junk = self.repo / '.next/node_modules/not-a-shim'
+        junk.mkdir(parents=True)
+        (junk / 'index.js').write_text('x')
+        with self.assertRaisesRegex(ValueError, 'unexpected build dependency entry'):
+            self.m.pack(self.repo, self.base / 'junk.tgz')
 
     def test_dirty_worktree_pack_rejected(self):
         (self.repo / 'next.config.ts').write_text('uncommitted')

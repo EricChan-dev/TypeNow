@@ -3,6 +3,7 @@
 import argparse
 import fcntl
 import hashlib
+import io
 import json
 import os
 from pathlib import Path, PurePosixPath
@@ -18,6 +19,8 @@ import time
 import uuid
 
 PROTECTED = ('public/uploads', 'public/images/courses', 'public/media/phonetics')
+# Turbopack 把经 pnpm 符号链接解析的外部依赖写成 .next/node_modules/<包名>-<hash>。
+SHIM_NAME = re.compile(r'^(?P<package>(?:@[^/]+/)?[^/]+)-[0-9a-f]{16}$')
 META = ('next.config.ts', 'package.json', '.deploy-rev', '.deploy-public-manifest.json', '.deploy-build-id')
 
 
@@ -50,6 +53,36 @@ def safe_target(root, name):
     return target
 
 
+def archive_shim(archive, shim):
+    """把 Turbopack 的外部依赖垫片改写成可移植的转发包。
+
+    Turbopack 对经 pnpm 符号链接解析的外部依赖会生成
+    `.next/node_modules/<包名>-<hash>` → 构建机 pnpm store 的链接。
+    它只在构建机成立：换台机器部署后 require 直接失败
+    （实测 `Cannot find module 'mysql2-6e984fd308d41e98'`，服务起得来但
+    每个请求 500）。归档里改写成同名实目录，index.js 转发到真实包名，
+    由服务器上已安装的 node_modules 提供实现 —— 不再重复打包依赖，
+    也不再依赖构建机路径。
+    """
+    match = SHIM_NAME.match(shim.name)
+    if not match:
+        raise ValueError('unexpected build dependency entry: ' + shim.name)
+    if not (shim.is_symlink() or shim.is_dir()):
+        raise ValueError('unexpected build dependency entry: ' + shim.name)
+    package = match.group('package')
+    files = {
+        'package.json': json.dumps({'name': shim.name, 'version': '0.0.0', 'main': 'index.js'}),
+        'index.js': 'module.exports = require(' + json.dumps(package) + ');\n',
+    }
+    for name, text in files.items():
+        data = text.encode()
+        info = tarfile.TarInfo(name='.next/node_modules/' + shim.name + '/' + name)
+        info.size = len(data)
+        info.mode = 0o644
+        info.uid = info.gid = 0
+        archive.addfile(info, io.BytesIO(data))
+
+
 def pack(repo, output):
     repo, output = Path(repo), Path(output)
     dirty = subprocess.check_output(['git', '-C', str(repo), 'status', '--porcelain', '--untracked-files=no'], text=True)
@@ -65,6 +98,7 @@ def pack(repo, output):
     with tempfile.TemporaryDirectory(prefix='typenow-manifest-') as tmp:
         meta = Path(tmp) / 'release.json'
         meta.write_text(json.dumps(manifest))
+        shim_root = repo / '.next/node_modules'
         with tarfile.open(output, 'w:gz') as archive:
             archive.add(meta, arcname='release.json')
             for name in ['next.config.ts', 'package.json', 'pnpm-lock.yaml', *public]:
@@ -72,14 +106,17 @@ def pack(repo, output):
                 archive.add(path, arcname=name, recursive=False)
             for path in sorted((repo / '.next').rglob('*')):
                 rel = path.relative_to(repo)
-                # Turbopack may emit traced runtime dependencies under .next/node_modules.
-                # They are not part of the deploy artifact and can contain symlinks or
-                # package-manager metadata that the release archive must never carry.
-                if any(p in ('cache', 'dev', 'node_modules') for p in rel.parts[1:]):
+                if any(p in ('cache', 'dev') for p in rel.parts[1:]):
+                    continue
+                # .next/node_modules 是 Turbopack 的外部依赖垫片，单独改写：
+                # 原样归档会把构建机的 pnpm store 路径带到服务器上。
+                if len(rel.parts) > 1 and rel.parts[1] == 'node_modules':
                     continue
                 if path.is_symlink() or not (path.is_file() or path.is_dir()):
                     raise ValueError('unsupported build entry: ' + str(rel))
                 archive.add(path, arcname=str(rel), recursive=False)
+            for shim in sorted(shim_root.iterdir() if shim_root.is_dir() else []):
+                archive_shim(archive, shim)
     return manifest
 
 
