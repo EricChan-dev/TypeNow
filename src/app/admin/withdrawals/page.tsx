@@ -107,6 +107,16 @@ export default function WithdrawalsList() {
   }, [])
   const { mutateAsync: updateRow } = useUpdate()
   const [messageApi, contextHolder] = message.useMessage()
+  /**
+   * 批量审核/出款。
+   *
+   * 为什么是前端循环而不是新开一个批量接口：每一笔的放行都必须走**同一条**审核链路
+   * （批次指针检查 → 通道检查 → 幂等 out_biz_no → 失败回滚），单独写一个 bulk 接口
+   * 必然把其中某一步复制一遍，早晚和单笔行为分叉。这里并发 3 个依次发，既复用全部
+   * 保护，又不会把网关打满。
+   */
+  const [selectedIds, setSelectedIds] = useState<string[]>([])
+  const [batchBusy, setBatchBusy] = useState(false)
 
   const readFilter = (field: string) => {
     const hit = (filters ?? []).find((f) => "field" in f && f.field === field)
@@ -240,6 +250,83 @@ export default function WithdrawalsList() {
     }
   }
 
+  const rows = ((tableProps.dataSource ?? []) as unknown as WithdrawalRow[])
+  const selectedRows = rows.filter((r) => selectedIds.includes(r.id))
+  const selectedPending = selectedRows.filter((r) => r.status === "pending")
+  const selectedTotalFen = selectedPending.reduce((sum, r) => sum + r.amount, 0)
+
+  const [batchOpen, setBatchOpen] = useState(false)
+
+  /**
+   * 批量出款。
+   *
+   * 用受控 Modal 而不是静态 `Modal.confirm`：静态方法脱离 antd 的 ConfigProvider，
+   * 主题、暗色、国际化全都拿不到，确认框会长成另一套样子；而且它没法渲染 loading。
+   */
+  const runBatchApprove = async () => {
+    const ids = selectedPending.map((r) => r.id)
+    if (!ids.length) return
+    setBatchBusy(true)
+    const tally = { paid: 0, awaiting: 0, failed: 0, other: 0 }
+    const errors: string[] = []
+    const queue = [...ids]
+    // 并发 3：复用单笔审核的全部保护（批次指针、通道、幂等单号、失败回滚），
+    // 又不至于把网关打满。
+    const worker = async () => {
+      for (;;) {
+        const id = queue.shift()
+        if (!id) return
+        try {
+          const res = await fetch(`/api/admin/withdrawals/${id}/decision`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "approve" }),
+          })
+          const d = (await res.json().catch(() => ({}))) as {
+            error?: string
+            payout?: { result?: string }
+          }
+          if (!res.ok) {
+            tally.failed += 1
+            if (errors.length < 3) errors.push(d.error || "操作失败")
+            continue
+          }
+          const result = d.payout?.result
+          if (result === "paid") tally.paid += 1
+          else if (result === "awaiting") tally.awaiting += 1
+          else if (result === "manual" || result === "scheduled") tally.other += 1
+          else {
+            tally.failed += 1
+            if (errors.length < 3) errors.push(result ?? "未知结果")
+          }
+        } catch (e) {
+          tally.failed += 1
+          if (errors.length < 3) errors.push(e instanceof Error ? e.message : "网络错误")
+        }
+      }
+    }
+    await Promise.all([worker(), worker(), worker()])
+    setBatchBusy(false)
+    setBatchOpen(false)
+    setSelectedIds([])
+    invalidate({ resource: "withdrawals", invalidates: ["list"] })
+    const head = `批量出款完成：成功 ${tally.paid + tally.awaiting} 笔`
+    const detail =
+      (tally.awaiting ? `（其中 ${tally.awaiting} 笔等对方确认收款）` : "") +
+      (tally.other ? `，${tally.other} 笔转人工/批次` : "") +
+      (tally.failed ? `，失败 ${tally.failed} 笔：${errors.join("；")}` : "")
+    if (tally.failed > 0) messageApi.warning(head + detail)
+    else messageApi.success(head + detail)
+  }
+
+  const openBatch = () => {
+    if (!selectedPending.length) {
+      messageApi.warning("选中的记录里没有「待发起」的提现单")
+      return
+    }
+    setBatchOpen(true)
+  }
+
   return (
     <>
       {contextHolder}
@@ -309,7 +396,44 @@ export default function WithdrawalsList() {
 
         {/* 约定（见 src/__tests__/admin-table-scroll.test.ts）：列多必须能横向滚动，
             否则表头折行、按钮被裁 */}
-        <Table {...tableProps} rowKey="id" size="small" scroll={{ x: "max-content" }}>
+        {selectedPending.length > 0 ? (
+          <Alert
+            type="info"
+            showIcon
+            style={{ marginBottom: 12 }}
+            message={
+              <Space wrap>
+                <span>
+                  已选 <b>{selectedPending.length}</b> 笔「待发起」，合计 <b>{yuan(selectedTotalFen)}</b>
+                </span>
+                <Button type="primary" size="small" loading={batchBusy} onClick={openBatch}>
+                  批量出款
+                </Button>
+                <Button size="small" onClick={() => setSelectedIds([])}>
+                  清空选择
+                </Button>
+                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                  审核通过即发起支付宝转账，请先确认账户余额充足
+                </Typography.Text>
+              </Space>
+            }
+          />
+        ) : null}
+        <Table
+          {...tableProps}
+          rowKey="id"
+          size="small"
+          scroll={{ x: "max-content" }}
+          rowSelection={{
+            selectedRowKeys: selectedIds,
+            onChange: (keys) => setSelectedIds(keys as string[]),
+            // 只有「待发起」能批量出款：其余状态点批量按钮要么被接口 409 拒绝，
+            // 要么语义不成立（已到账的不能再"出款"）。
+            getCheckboxProps: (record) => ({
+              disabled: (record as unknown as WithdrawalRow).status !== "pending",
+            }),
+          }}
+        >
           <Table.Column
             title="用户"
             render={(_, row: WithdrawalRow) => (
@@ -555,6 +679,31 @@ export default function WithdrawalsList() {
             )}
           />
         </Table>
+
+        <Modal
+          open={batchOpen}
+          title={`批量出款 ${selectedPending.length} 笔，合计 ${yuan(selectedTotalFen)}`}
+          width={520}
+          okText="确认出款"
+          cancelText="取消"
+          confirmLoading={batchBusy}
+          onOk={runBatchApprove}
+          onCancel={() => setBatchOpen(false)}
+        >
+          <div style={{ lineHeight: 1.9 }}>
+            <div>
+              审核通过后<b>立刻</b>发起支付宝转账并扣账户余额。请先确认
+              <Typography.Link href="https://b.alipay.com" target="_blank" rel="noreferrer">
+                B.alipay.com → 资金管理 → 资产总览
+              </Typography.Link>
+              的可用余额 ≥ <b>{yuan(selectedTotalFen)}</b>。
+            </div>
+            <div style={{ marginTop: 8, color: "#8c8c8c", fontSize: 12 }}>
+              余额不足时不会乱发：那一笔会留在「待发起」并写明失败原因，充值后重发即可。
+              同一单号幂等，不会重复打款。
+            </div>
+          </div>
+        </Modal>
       </List>
       <Modal
         title="提现资金处置"
