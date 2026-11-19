@@ -98,7 +98,7 @@ describe("扫码登录回执", () => {
   it("新用户回执保留三段定位（品牌/课程/碎片时间）与品牌锁定标", () => {
     const text = buildSceneNewUserReply("小明")
     expect(text).toContain("小明")
-    expect(text).toContain("喵学社 · TypeNow")
+    expect(text).toContain("喵学未来 · TypeNow")
     expect(text).toContain("AI 驱动中译英打字练习")
     expect(text).toContain("丰富课程 + 智能复习")
     expect(text).toContain("碎片时间，轻松提升")
@@ -107,7 +107,7 @@ describe("扫码登录回执", () => {
   it("老用户回执也必须带链接（原来整条消息一个链接都没有）", () => {
     const text = buildSceneReturningReply("小红")
     expect(text).toContain("欢迎回来，小红")
-    expect(text).toContain('<a href="https://typenow.cn/home">点这里进入喵学社</a>')
+    expect(text).toContain('<a href="https://typenow.cn/home">点这里进入喵学未来</a>')
   })
 
   it("姓名缺失时由调用方兜底，文案本身不做二次兜底（避免出现「欢迎， undefined」）", () => {

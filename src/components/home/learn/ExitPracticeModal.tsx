@@ -157,7 +157,7 @@ export function ExitPracticeModal({
             </span>
             <span className="xpm-main">
               <b>返回首页</b>
-              <span className="xpm-sub">回到喵学社首页</span>
+              <span className="xpm-sub">回到喵学未来首页</span>
             </span>
           </button>
 

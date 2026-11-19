@@ -95,7 +95,7 @@ describe("splitTransferPlan：可发才放行", () => {
 describe("转账场景与报备明细必须成套", () => {
   it("1000 现金营销：活动名称 + 奖励说明 /「活动奖励」", () => {
     expect(buildTransferSceneReport(TRANSFER_SCENE_CASH_MARKETING, "推广佣金提现")).toEqual([
-      { info_type: "活动名称", info_content: "喵学社推广合伙人" },
+      { info_type: "活动名称", info_content: "喵学未来推广合伙人" },
       { info_type: "奖励说明", info_content: "推广佣金提现" },
     ])
     expect(transferUserPerception(TRANSFER_SCENE_CASH_MARKETING)).toBe("活动奖励")
@@ -151,7 +151,7 @@ describe("免确认授权与授权后转账的请求体", () => {
       appId: "wx123",
       outAuthorizationNo: "AUABC123",
       openid: "openid",
-      userDisplayName: "喵学社合伙人",
+      userDisplayName: "喵学未来合伙人",
       notifyUrl: "https://typenow.cn/api/wechat/auth-notify",
     })
     expect(body.transfer_scene_id).toBe("1005")

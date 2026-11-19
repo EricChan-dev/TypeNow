@@ -130,7 +130,7 @@ export function posterFileName(inviteCode: string | null | undefined): string {
  */
 export function buildInvitePosterSvg(input: PosterInput): string {
   const { width, height, qrSize, qrX, qrY, avatarSize, cardX, cardY, cardW, cardH } = INVITE_POSTER
-  const brand = escapeXml(input.brandName ?? "喵学社")
+  const brand = escapeXml(input.brandName ?? "喵学未来")
   const name = clipName(input.inviterName)
   const code = input.inviteCode ? escapeXml(input.inviteCode) : ""
   const { d, modules } = qrPath(input.link)

@@ -269,7 +269,7 @@ export function PartnerRecruitV2({ alreadyPartner = false, seatsSold = 0 }: { al
         <div className="prv2-hero__glow" aria-hidden />
         <div className="prv2-hero__inner">
           <div className="prv2-hero__copy">
-            <span className="prv2-pill-tag">喵学社 · 合伙人计划</span>
+            <span className="prv2-pill-tag">喵学未来 · 合伙人计划</span>
             <h1>
               把练出来的英语，
               <br />
@@ -313,7 +313,7 @@ export function PartnerRecruitV2({ alreadyPartner = false, seatsSold = 0 }: { al
           <div className="prv2-mock" aria-hidden>
             <div className="prv2-mock__bar">
               <i /> <i /> <i />
-              <span>喵学社 · 推广中心（界面示意）</span>
+              <span>喵学未来 · 推广中心（界面示意）</span>
             </div>
             <div className="prv2-mock__body">
               <ul className="prv2-mock__side">

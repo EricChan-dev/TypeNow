@@ -347,7 +347,7 @@ export function PartnerRecruitV3({
         </div>
         <div className="prv3-hero__glow" aria-hidden />
         <div className="prv3-hero__inner">
-          <span className="prv3-tag">喵学社 · 合伙人版</span>
+          <span className="prv3-tag">喵学未来 · 合伙人版</span>
           <h1>
             最好的投资，
             <br />

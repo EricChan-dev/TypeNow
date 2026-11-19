@@ -321,7 +321,7 @@ const FAQ: FaqItem[] = [
  * AI 引擎「这个站是谁、叫什么、规范域名是什么」。GEO 的基本功：让模型在
  * 引用品牌口径时有权威锚点（配合 /llms.txt 与场景页/指南页的 FAQPage）。
  *
- * nameEn 在结构化数据里给出是安全的：JSON-LD 不进视觉稿，「喵学社不宣传
+ * nameEn 在结构化数据里给出是安全的：JSON-LD 不进视觉稿，「喵学未来不宣传
  * TypeNow」约束的是页面可见文案。
  */
 const SITE_JSON_LD = JSON.stringify({
