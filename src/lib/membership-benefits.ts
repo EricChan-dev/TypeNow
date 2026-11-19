@@ -60,16 +60,39 @@ export const DAY_MS = 24 * 60 * 60 * 1000
  * 约是「一节课 10 句 × 每句 2–3 遍 ≈ 20–30 次」，免费 3 次/天违背了
  * 「免费档要给完整体验单元」的原则（与免费时长同理：每天 30 分钟内全站课程完整可用）。
  *
- * 现在：免费 10 次/天（够把一课的开头练出感觉），会员 100 次/天（对齐竞品上限线）。
- * 会员超出后**不再硬停**，而是照 AI 私教的模式消耗钻石（见 AI_OVERAGE_DIAMOND_COST）；
- * 免费用户维持硬停 —— 他们没有钻石，想扣也没得扣。
+ * **2026-11-19 再次调整：会员（含合伙人版）改为不限次数。**
+ * 用户原话「我们会员卡和合伙人都不限使用次数」。此前会员是 100 次/天，超额还要
+ * 扣钻石 —— 那是把"已付费"的人挡在门外，体验上说不通：跟读评分本来就是练习动作，
+ * 一句读 3 遍是常态，100 次对认真练的人只够半小时。
  *
- * 成本口径：有道按量约 ¥0.005/次（资源包 5 万次 ¥212 ≈ ¥0.0042/次），
- * 会员打满 100 次/天 ≈ ¥0.5/天，可控；真正要盯的是免费档的触顶率 ——
- * 上线后用 /api/youdao/evaluate/limit 的数据校准档位。
+ * 现在：免费 10 次/天（维持硬停，他们没有钻石，想扣也没得扣）；
+ * 会员/合伙人 **不限**（`pronunciationDailyLimit()` 返回 null）。
+ * 会员既然不限次数，原先"超额扣钻石"的兜底对会员也就不可能触发了 ——
+ * evaluate 路由仍保留那段代码：它对**免费用户**永远不成立，但一旦将来有人把
+ * 会员额度改回有限值，兜底能立刻接上，不需要重新设计。
+ *
+ * 成本口径：有道按量约 ¥0.005/次（资源包 5 万次 ¥212 ≈ ¥0.0042/次）。
+ * 不限次数后单会员成本不再有上限，所以只在**技术层**留了按 IP 的防滥用闸
+ * （见 evaluate 路由的 MAX_EVALUATE_PER_IP_HOUR，会员档另有一个更宽的值）——
+ * 那不是产品额度，正常人用不到，脚本刷才会撞上。
  */
 export const FREE_PRONUNCIATION_PER_DAY = 10
-export const PRO_PRONUNCIATION_PER_DAY = 100
+
+/** 会员/合伙人的跟读评分不限次数 —— 这个常量只是给文案与测试一个可引用的名字。 */
+export const PRO_PRONUNCIATION_UNLIMITED = true
+
+/** 不限次数的展示文案（价格页、对比表、额度卡片共用，避免各处写法不一致）。 */
+export const UNLIMITED_LABEL = "不限次数"
+
+/**
+ * 跟读评分的每日上限：**null 表示不限次数**。
+ *
+ * 用 null 而不是 `Number.MAX_SAFE_INTEGER`：调用方（evaluate / limit 路由）
+ * 用 `=== null` 判断就能整段跳过计数，不会悄悄往 rate-limit 桶里写一个天文数字。
+ */
+export function pronunciationDailyLimit(isMember: boolean): number | null {
+  return isMember ? null : FREE_PRONUNCIATION_PER_DAY
+}
 
 /**
  * AI 私教助手（DeepSeek）的每日免费提问次数。
@@ -146,15 +169,18 @@ export const PRO_AI_ANALYZE_PER_DAY = 200
 // 收敛成函数后，「同一身份 + 同一钻石余额」必然得到同一句话。
 // 接钻石兜底后，会员的提示多一层口径：钻石够 → 引导消耗钻石继续，不足 → 明天再来。
 
-/** 跟读评分每日额度用尽的提示（evaluate 路由 429 与 limit 接口共用）。 */
-export function pronunciationQuotaExhaustedMessage(isPro: boolean, diamondBalance = 0): string {
-  if (!isPro) {
-    return `今日免费评测次数已用完（每天 ${FREE_PRONUNCIATION_PER_DAY} 次），开通会员可提升至每天 ${PRO_PRONUNCIATION_PER_DAY} 次`
+/**
+ * 跟读评分额度用尽的提示（evaluate 路由 429 与 limit 接口共用）。
+ *
+ * 2026-11-19 起会员不限次数，所以这条文案**实际只会出现在免费档**。会员分支
+ * 保留下来是防御性的：万一哪天额度又改回有限值，这里的措辞不需要重写；
+ * 同时它也提醒后来人"会员不该走到这个分支"。
+ */
+export function pronunciationQuotaExhaustedMessage(isMember = false): string {
+  if (!isMember) {
+    return `今日免费评测次数已用完（每天 ${FREE_PRONUNCIATION_PER_DAY} 次），开通会员可不限次数`
   }
-  if (diamondBalance >= AI_OVERAGE_DIAMOND_COST) {
-    return `今日评测次数已用完（会员每天 ${PRO_PRONUNCIATION_PER_DAY} 次），可消耗 ${AI_OVERAGE_DIAMOND_COST} 颗钻石继续评测（剩余 ${diamondBalance} 颗）`
-  }
-  return `今日评测次数已用完（会员每天 ${PRO_PRONUNCIATION_PER_DAY} 次），钻石也不足（每次需 ${AI_OVERAGE_DIAMOND_COST} 颗），请明天再来`
+  return `今日评测次数已用完，请明天再试；如为会员请联系客服（会员应为不限次数）`
 }
 
 /** AI 口语对练每日额度用尽的提示（ai-talk/turn 429 与 limit 接口共用）。 */
@@ -185,7 +211,8 @@ export function analyzeQuotaExhaustedMessage(isPro: boolean, diamondBalance = 0)
  */
 export type BenefitGate =
   | { kind: "content" }
-  | { kind: "quota"; freePerDay: number; proPerDay: number }
+  /** `proPerDay: null` = 会员不限次数（跟读评分自 2026-11-19 起如此）。 */
+  | { kind: "quota"; freePerDay: number; proPerDay: number | null }
   | { kind: "grant"; diamondsPerDay: number }
   | { kind: "lifetime" }
   | { kind: "promoter" }
@@ -212,11 +239,12 @@ export const PRO_BENEFITS: readonly Benefit[] = [
   {
     id: "pronunciation",
     label: "跟读评分",
-    claim: `每天 ${PRO_PRONUNCIATION_PER_DAY} 次语音评测（免费用户每天 ${FREE_PRONUNCIATION_PER_DAY} 次）`,
+    claim: `语音评测${UNLIMITED_LABEL}（免费用户每天 ${FREE_PRONUNCIATION_PER_DAY} 次）`,
     gate: {
       kind: "quota",
       freePerDay: FREE_PRONUNCIATION_PER_DAY,
-      proPerDay: PRO_PRONUNCIATION_PER_DAY,
+      // null = 不限次数，见 pronunciationDailyLimit()
+      proPerDay: null,
     },
   },
   {
@@ -412,10 +440,10 @@ export const COMPARISON_ROWS: readonly ComparisonRow[] = [
   {
     feature: "跟读评分",
     free: `每天 ${FREE_PRONUNCIATION_PER_DAY} 次`,
-    monthly: `每天 ${PRO_PRONUNCIATION_PER_DAY} 次`,
-    quarterly: `每天 ${PRO_PRONUNCIATION_PER_DAY} 次`,
-    yearly: `每天 ${PRO_PRONUNCIATION_PER_DAY} 次`,
-    lifetime: `每天 ${PRO_PRONUNCIATION_PER_DAY} 次`,
+    monthly: UNLIMITED_LABEL,
+    quarterly: UNLIMITED_LABEL,
+    yearly: UNLIMITED_LABEL,
+    lifetime: UNLIMITED_LABEL,
   },
   {
     feature: "AI 私教助手",

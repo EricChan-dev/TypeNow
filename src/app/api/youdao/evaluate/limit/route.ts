@@ -9,11 +9,9 @@ import { toShanghaiDateStr } from "@/lib/practice-stats"
 import {
   AI_OVERAGE_DIAMOND_COST,
   DAY_MS,
-  FREE_PRONUNCIATION_PER_DAY,
-  PRO_PRONUNCIATION_PER_DAY,
+  pronunciationDailyLimit,
   pronunciationQuotaExhaustedMessage,
 } from "@/lib/membership-benefits"
-import { getDiamondBalance } from "@/lib/diamond-ledger"
 
 /**
  * 跟读评分的剩余额度（**只读**）。
@@ -38,10 +36,10 @@ import { getDiamondBalance } from "@/lib/diamond-ledger"
  * 额度按会员身份区分 —— 全部照抄 `api/youdao/evaluate/route.ts:126-141`。
  * 两处一旦漂移，会出现「这里说还有 1 次、点下去却被 429」的鬼故事。
  *
- * **刻意不做的一件事**：合伙人（`isPartnerMember`）**不**豁免额度。
- * evaluate 路由只认 `isProActive`，合伙人并不豁免 —— 在这里显示
- * 「无限次」而路由照旧 429，界面就撒了谎。要开这个口子必须先改路由，
- * 那是单独的决定。
+ * **2026-11-19：会员与合伙人都改为不限次数**（用户明确要求「我们会员卡和合伙人
+ * 都不限使用次数」）。这条同时改了 evaluate 路由与这里 —— 两处必须同源，
+ * 否则又会出现「卡片说无限、点下去 429」的撒谎界面。
+ * 免费档维持每天 FREE_PRONUNCIATION_PER_DAY 次的硬停。
  *
  * ── 钻石兜底口径（2026-10）────────────────────────────────────────────────
  *
@@ -61,39 +59,59 @@ export async function GET() {
 
   const [viewer] = db
     ? await db
-        .select({ isPro: users.isPro, proExpires: users.proExpires })
+        .select({ isPro: users.isPro, proExpires: users.proExpires, isPartner: users.isPartner })
         .from(users)
         .where(eq(users.id, session.userId))
         .limit(1)
     : []
   const isPro = isProActive(viewer)
-  const maxCount = isPro ? PRO_PRONUNCIATION_PER_DAY : FREE_PRONUNCIATION_PER_DAY
+  const isPartner = viewer?.isPartner === 1
+  const isMember = isPro || isPartner
+  const dailyLimit = pronunciationDailyLimit(isMember)
+
+  // 不限次数：不查桶、也不显示剩余次数（maxCount/remaining 为 null，
+  // 客户端据此渲染「不限次数」而不是「剩余 0 次」）。
+  if (dailyLimit === null) {
+    return NextResponse.json({
+      allowed: true,
+      unlimited: true,
+      used: null,
+      maxCount: null,
+      remaining: null,
+      message: "",
+      needUpgrade: false,
+      isPro,
+      isPartner,
+      // 不限次数时不存在"超额扣钻石"，这两个字段恒为 false/0；
+      // 保留是为了客户端不必按 unlimited 分叉两套数据结构。
+      diamondBalance: 0,
+      canPayWithDiamonds: false,
+      diamondCost: AI_OVERAGE_DIAMOND_COST,
+    })
+  }
 
   const peek = peekRateLimit(
     "youdao-evaluate-user-daily",
     `${session.userId}:${toShanghaiDateStr()}`,
-    maxCount,
+    dailyLimit,
     DAY_MS,
   )
 
-  // 钻石余额只在「会员 且 免费额度已用完」时才查（见文件头注释的口径说明）。
-  const diamondBalance = isPro && !peek.allowed ? await getDiamondBalance(session.userId) : 0
-  const canPayWithDiamonds = isPro && !peek.allowed && diamondBalance >= AI_OVERAGE_DIAMOND_COST
-
   return NextResponse.json({
     allowed: peek.allowed,
+    unlimited: false,
     used: peek.used,
-    maxCount,
+    maxCount: dailyLimit,
     remaining: peek.remaining,
     // 与 evaluate 路由的 429 文案同源（membership-benefits 的 builder），
-    // 保证「卡片上的说法」与「被拒时的说法」一致；会员分支自动带钻石口径。
-    message: peek.allowed ? "" : pronunciationQuotaExhaustedMessage(isPro, diamondBalance),
-    // 免费用户被拒时才引导升级；会员被拒升级也没用 —— 想继续走钻石兜底。
-    needUpgrade: !peek.allowed && !isPro,
+    // 保证「卡片上的说法」与「被拒时的说法」一致。
+    message: peek.allowed ? "" : pronunciationQuotaExhaustedMessage(false),
+    // 免费用户被拒时才引导升级。
+    needUpgrade: !peek.allowed,
     isPro,
-    // 钻石兜底口径：客户端据此放行录音 + 拼提示文案。
-    diamondBalance,
-    canPayWithDiamonds,
+    isPartner,
+    diamondBalance: 0,
+    canPayWithDiamonds: false,
     diamondCost: AI_OVERAGE_DIAMOND_COST,
   })
 }

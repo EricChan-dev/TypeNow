@@ -38,7 +38,7 @@ import {
   PRO_AI_ANALYZE_PER_DAY,
   PRO_AI_CHAT_PER_DAY,
   PRO_AI_TALK_PER_DAY,
-  PRO_PRONUNCIATION_PER_DAY,
+  UNLIMITED_LABEL,
 } from "@/lib/membership-benefits"
 import { FREE_PRACTICE_MINUTES_PER_DAY } from "@/lib/free-time"
 import { TrialClaimButton } from "@/components/home/TrialClaimButton"
@@ -80,7 +80,7 @@ const FREE_FEATURES: readonly Feature[] = [
 const PRO_FEATURES: readonly Feature[] = [
   { Icon: Check, text: "解锁全部课程完整内容" },
   { Icon: Check, text: "打字练习不限次" },
-  { Icon: Check, text: `跟读评分每天 ${PRO_PRONUNCIATION_PER_DAY} 次` },
+  { Icon: Check, text: `跟读评分${UNLIMITED_LABEL}` },
   { Icon: Flame, text: `AI 私教助手每天 ${PRO_AI_CHAT_PER_DAY} 次`, tone: "ai" },
   { Icon: Flame, text: `AI 口语对话每天 ${PRO_AI_TALK_PER_DAY} 次`, tone: "ai" },
   { Icon: Flame, text: `AI 句子讲解每天 ${PRO_AI_ANALYZE_PER_DAY} 次`, tone: "ai" },
@@ -477,7 +477,7 @@ export function MembershipPlans({
                 可以随时放弃，不影响任何学习权益。
               </p>
               <p className="pcb-note">
-                我们也提供免费申请通道，面向真正愿意投入时间与精力学习、认同喵学社核心价值观与发展理念的伙伴。审核通过后，即可免费获得同等推广权益。
+                我们也提供免费申请通道，面向真正愿意投入时间与精力学习、认同喵学未来核心价值观与发展理念的伙伴。审核通过后，即可免费获得同等推广权益。
               </p>
               <FreePartnerApply />
             </div>

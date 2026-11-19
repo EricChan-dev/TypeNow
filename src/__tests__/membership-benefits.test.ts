@@ -41,9 +41,11 @@ import {
   PRO_AI_ANALYZE_PER_DAY,
   PRO_AI_CHAT_PER_DAY,
   PRO_BENEFITS,
-  PRO_PRONUNCIATION_PER_DAY,
+  PRO_PRONUNCIATION_UNLIMITED,
   PROMOTER_BENEFITS,
+  UNLIMITED_LABEL,
   analyzeQuotaExhaustedMessage,
+  pronunciationDailyLimit,
   pronunciationQuotaExhaustedMessage,
 } from "@/lib/membership-benefits"
 
@@ -54,8 +56,14 @@ const read = (p: string) => fs.readFileSync(path.join(ROOT, p), "utf8")
 const COLUMNS = ["free", "monthly", "quarterly", "yearly", "lifetime"] as const
 
 describe("额度常量", () => {
-  it("会员额度严格高于免费额度（否则不构成差异化，不能当卖点）", () => {
-    expect(PRO_PRONUNCIATION_PER_DAY).toBeGreaterThan(FREE_PRONUNCIATION_PER_DAY)
+  it("跟读评分：会员不限次数、免费仍是 10 次（2026-11-19 用户决定）", () => {
+    // null = 不限次数。用 null 而不是一个巨大的数字，是为了让路由能整段跳过计数。
+    expect(pronunciationDailyLimit(true)).toBeNull()
+    expect(pronunciationDailyLimit(false)).toBe(FREE_PRONUNCIATION_PER_DAY)
+    expect(PRO_PRONUNCIATION_UNLIMITED).toBe(true)
+  })
+
+  it("会员其他额度严格高于免费额度（否则不构成差异化，不能当卖点）", () => {
     expect(PRO_AI_CHAT_PER_DAY).toBeGreaterThan(FREE_AI_CHAT_PER_DAY)
     expect(PRO_AI_ANALYZE_PER_DAY).toBeGreaterThan(FREE_AI_ANALYZE_PER_DAY)
   })
@@ -69,7 +77,6 @@ describe("额度常量", () => {
   it("额度都是正整数", () => {
     for (const n of [
       FREE_PRONUNCIATION_PER_DAY,
-      PRO_PRONUNCIATION_PER_DAY,
       FREE_AI_CHAT_PER_DAY,
       PRO_AI_CHAT_PER_DAY,
       FREE_AI_ANALYZE_PER_DAY,
@@ -88,22 +95,16 @@ describe("额度常量", () => {
 })
 
 describe("超额提示文案（evaluate 429 / limit 接口 / analyze 429 共用）", () => {
-  it("免费用户 → 引导升级，数字取自常量而不是写死", () => {
+  it("免费用户 → 引导升级，卖点是「不限次数」而不是某个数字", () => {
     const msg = pronunciationQuotaExhaustedMessage(false)
     expect(msg).toContain(String(FREE_PRONUNCIATION_PER_DAY))
-    expect(msg).toContain(String(PRO_PRONUNCIATION_PER_DAY))
+    expect(msg).toContain(UNLIMITED_LABEL)
     expect(msg).toContain("开通会员")
   })
 
-  it("会员钻石充足 → 提示可消耗钻石继续（含余额，不引导升级）", () => {
-    const msg = pronunciationQuotaExhaustedMessage(true, 100)
-    expect(msg).toContain(`${AI_OVERAGE_DIAMOND_COST} 颗钻石`)
-    expect(msg).toContain("剩余 100 颗")
-  })
-
-  it("会员钻石不足 → 明天再来，不再引导升级（升级解决不了钻石问题）", () => {
-    const msg = pronunciationQuotaExhaustedMessage(true, AI_OVERAGE_DIAMOND_COST - 1)
-    expect(msg).toContain("钻石也不足")
+  it("会员分支不再提钻石 —— 会员已经不限次数，提兜底等于承认额度仍有限", () => {
+    const msg = pronunciationQuotaExhaustedMessage(true)
+    expect(msg).not.toContain("钻石")
     expect(msg).not.toContain("开通会员")
   })
 
@@ -130,7 +131,12 @@ describe("PRO_BENEFITS · 会员卖点必须真的只给会员", () => {
   it("gate 只能是 content / grant / lifetime，或「pro > free 的 quota」", () => {
     for (const b of PRO_BENEFITS) {
       if (b.gate.kind === "quota") {
-        expect(b.gate.proPerDay).toBeGreaterThan(b.gate.freePerDay)
+        // null = 不限次数，天然高于任何有限额度；有限值则必须严格大于免费档
+        if (b.gate.proPerDay === null) {
+          expect(b.gate.freePerDay).toBeGreaterThanOrEqual(0)
+        } else {
+          expect(b.gate.proPerDay).toBeGreaterThan(b.gate.freePerDay)
+        }
         continue
       }
       // 若出现"人人都有"的权益，说明它被错当成会员卖点了。
@@ -149,8 +155,10 @@ describe("PRO_BENEFITS · 会员卖点必须真的只给会员", () => {
     expect(quotaBenefits.length).toBeGreaterThan(0)
     for (const b of quotaBenefits) {
       if (b.gate.kind !== "quota") continue
-      // 会员额度必须出现在文案里
-      expect(`${b.label} ${b.claim}`).toContain(String(b.gate.proPerDay))
+      // 会员额度必须出现在文案里；null 表示不限次数，文案要写「不限次数」
+      expect(`${b.label} ${b.claim}`).toContain(
+        b.gate.proPerDay === null ? UNLIMITED_LABEL : String(b.gate.proPerDay),
+      )
       // 免费额度若 > 0 也必须出现（否则用户不知道免费用得完多少）
       if (b.gate.freePerDay > 0) {
         expect(`${b.label} ${b.claim}`).toContain(String(b.gate.freePerDay))
@@ -244,7 +252,7 @@ describe("COMPARISON_ROWS · 对比表", () => {
   it("跟读评分与 AI 助手的行直接取自额度常量", () => {
     const row = (feature: string) => COMPARISON_ROWS.find((r) => r.feature === feature)
     expect(row("跟读评分")?.free).toContain(String(FREE_PRONUNCIATION_PER_DAY))
-    expect(row("跟读评分")?.monthly).toContain(String(PRO_PRONUNCIATION_PER_DAY))
+    expect(row("跟读评分")?.monthly).toContain(UNLIMITED_LABEL)
     expect(row("AI 私教助手")?.free).toContain(String(FREE_AI_CHAT_PER_DAY))
     expect(row("AI 私教助手")?.monthly).toContain(String(PRO_AI_CHAT_PER_DAY))
   })
@@ -415,8 +423,8 @@ describe("接口与文案同源（防漂移的核心）", () => {
   it("evaluate 路由从事实源 import 额度常量，而不是自己写数", () => {
     const src = read("src/app/api/youdao/evaluate/route.ts")
     expect(src).toContain("@/lib/membership-benefits")
-    expect(src).toContain("PRO_PRONUNCIATION_PER_DAY")
-    expect(src).toContain("FREE_PRONUNCIATION_PER_DAY")
+    expect(src).toContain("pronunciationDailyLimit")
+    expect(src).not.toContain("PRO_PRONUNCIATION_PER_DAY")
     // 旧实现是"每用户 30 次/小时"的硬编码常量，不得回退
     expect(src).not.toContain("MAX_EVALUATE_PER_USER_HOUR")
   })

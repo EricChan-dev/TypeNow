@@ -43,7 +43,7 @@ const PRO = {
   features: [
     "解锁全部课程完整内容",
     "打字练习不限次",
-    "跟读评分每天 100 次",
+    "跟读评分不限次数",
     "AI 私教助手每天 20 次",
     "AI 句子讲解每天 200 次",
     "会员每天赠送 30 颗钻石",
@@ -76,7 +76,7 @@ const COMPARISON: Array<{ f: string; free: string; pro: string; partner: string;
   { f: "价格", free: "¥0", pro: "¥29/月（续费同价 · 划线原价 ¥39）", partner: "¥699 终身 · 划线原价 ¥1999" },
   { f: "课程内容", free: "每天可练 30 分钟（内容完整）", pro: "全部课程不限时长", partner: "全部课程不限时长" },
   { f: "打字练习", free: "无限", pro: "无限", partner: "无限" },
-  { f: "跟读评分", free: "每天 10 次", pro: "每天 100 次", partner: "每天 100 次" },
+  { f: "跟读评分", free: "每天 10 次", pro: "不限次数", partner: "不限次数" },
   { f: "AI 私教助手", free: "每天 3 次", pro: "每天 20 次", partner: "每天 20 次" },
   { f: "AI 句子讲解", free: "每天 30 次", pro: "每天 200 次", partner: "每天 200 次" },
   { f: "会员每日钻石", free: "—", pro: "30 颗/天", partner: "30 颗/天" },

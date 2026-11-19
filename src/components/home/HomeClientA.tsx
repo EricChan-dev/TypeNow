@@ -406,7 +406,7 @@ export function HomeClientA() {
                     <div>
                       <b>钻石 {me?.diamonds ?? 0}</b>
                       <p>
-                        AI 助手、跟读评分、AI 讲解超出每日额度后使用，每次 {AI_OVERAGE_DIAMOND_COST} 颗；
+                        AI 助手、AI 讲解超出每日额度后使用，每次 {AI_OVERAGE_DIAMOND_COST} 颗；
                         会员每天赠送 {MEMBER_DAILY_DIAMONDS} 颗。
                       </p>
                     </div>
