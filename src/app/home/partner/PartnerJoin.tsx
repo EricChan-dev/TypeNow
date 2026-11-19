@@ -48,11 +48,11 @@ const RENEW_PCT = commissionPercent(COMMISSION_RATE.subscription.renewal)
 const PARTNER_PCT = commissionPercent(COMMISSION_RATE.partner.first)
 
 const priceText = partnerPlan ? formatYuan(partnerPlan.firstAmount) : "¥699"
-// 划线原价取 listAmount（¥999）。standardAmount 现在与现价同值，
+// 划线原价取 listAmount（¥1999）。standardAmount 现在与现价同值，
 // 拿它当"标准价"会渲染成「标准价 ¥699」，等于没有划线。
 const standardText = partnerPlan
   ? formatYuan(partnerPlan.listAmount ?? partnerPlan.standardAmount)
-  : "¥999"
+  : "¥1999"
 
 /** Hero 三枚胶囊（hero-badge 行）。只写我们真实有的东西。 */
 const heroBadges = [

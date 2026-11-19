@@ -102,6 +102,7 @@ import {
   getPkbSkinSnapshot,
   PKB_SKIN_LIST,
   pkbSkinMeta,
+  type PracticeKeyboardSkin,
   setPkbSkin,
   subscribePkbSkin,
 } from "@/lib/practice-keyboard-skin"
@@ -6281,6 +6282,13 @@ export function DictationPractice({
         voiceValue={voiceChoice.value}
         voiceOptions={voiceChoice.options}
         onVoiceChange={changeVoice}
+        skin={keyboardSkin}
+        skinOptions={PKB_SKIN_LIST}
+        onSkinChange={(id) => {
+          const next = id as PracticeKeyboardSkin
+          setPkbSkin(next)
+          toast.info(`已切换为${pkbSkinMeta(next).label}`, { duration: 2000 })
+        }}
         showSegmentPractice={mode === "dictation" || mode === "learning"}
         shortcutRows={VISIBLE_SHORTCUT_IDS.map((id) => ({
           id,

@@ -212,10 +212,10 @@ describe("合伙人版定价与推广期席位（2026-11-07 取消 ¥499 促销�
     }
   })
 
-  it("划线原价（¥999 / ¥39 / ¥99 / ¥299）永远不是收费点", () => {
+  it("划线原价（¥1999 / ¥39 / ¥99 / ¥299）永远不是收费点", () => {
     for (const plan of ["monthly", "quarterly", "yearly", "partner"]) {
       const amount = expectedChargeFen(plan, { isFirstPurchase: true })!
-      expect([3900, 9900, 29900, 99900]).not.toContain(amount)
+      expect([3900, 9900, 29900, 199900]).not.toContain(amount)
     }
   })
 

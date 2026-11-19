@@ -118,10 +118,11 @@ export default function WithdrawClient() {
   /**
    * 出款通道。真实值在 applyDashboard 里按服务端下发的开关重算，这里只是首帧占位。
    *
-   * 占位给微信而不是支付宝：支付宝「商家转账」因产品准入被拒后微信是唯一能真正
-   * 出款的通道，首帧选支付宝会闪一下必然 403 的选项。
+   * 占位给**支付宝**：2026-11 起业务以支付宝出款为主（微信商家转账额度受限、
+   * 且要收款方逐笔确认），占位给微信会让首帧闪出一张「微信零钱」的到账账户卡，
+   * 支付宝用户看到会以为提现跑到微信去了。
    */
-  const [provider, setProvider] = useState<"wechat" | "alipay">("wechat")
+  const [provider, setProvider] = useState<"wechat" | "alipay">("alipay")
   /**
    * 用户手选过的通道。`null` = 从没选过，跟着服务端给的首选走。
    *
@@ -134,7 +135,6 @@ export default function WithdrawClient() {
   // 用户手改过就绝不覆盖（否则填到一半的金额被刷掉，比不预填更糟）。
   const autoAmountRef = useRef("")
   const [confirming, setConfirming] = useState(false)
-  const [authorizing, setAuthorizing] = useState(false)
   // 记录里展开看打款详情的那一条（微信转账单号 / 到账时间 / 人工核对）
   const [openWithdrawal, setOpenWithdrawal] = useState<string | null>(null)
   /**
@@ -221,7 +221,7 @@ export default function WithdrawClient() {
      */
     const opens = PROVIDER_ORDER.filter((p) => d.payoutChannels?.[p]?.enabled)
     const pinned = chosenProviderRef.current
-    const nextProvider = pinned && opens.includes(pinned) ? pinned : (usable[0] ?? opens[0] ?? "wechat")
+    const nextProvider = pinned && opens.includes(pinned) ? pinned : (usable[0] ?? opens[0] ?? "alipay")
     setProvider(nextProvider)
     prefillAmount(d, nextProvider)
   }
@@ -476,22 +476,6 @@ export default function WithdrawClient() {
     }
   }
 
-  /** 提现页上的「开通」按钮：主动开通，不发起提现。 */
-  async function handleAuthorize() {
-    if (!/MicroMessenger/i.test(navigator.userAgent)) {
-      toast.info("请在微信内打开本页开通自动到账")
-      return
-    }
-    setAuthorizing(true)
-    try {
-      const ok = await ensureAuthorized()
-      if (ok) toast.success("自动到账已开通，之后提现无需逐笔确认")
-      else toast.info("未完成授权，提现时仍需在微信里逐笔确认收款")
-    } finally {
-      setAuthorizing(false)
-    }
-  }
-
   if (!data) {
     return (
       <div className="flex items-center justify-center py-16">
@@ -611,29 +595,6 @@ export default function WithdrawClient() {
           </div>
           <p className="wd-notice__hint">
             请在微信内打开本页完成确认；微信回调/查单确认后才会显示已到账。
-          </p>
-        </div>
-      )}
-
-      {/* 免确认收款授权：拆单后没有它，一笔大额要用户点好几次确认 */}
-      {!data.autoReceive && isWechat && (
-        <div className="withdraw-dashboard__notice wd-notice">
-          <div className="wd-notice__row">
-            <span>
-              <b>开通自动到账</b>
-              <span className="wd-notice__dim">：授权一次，之后提现不再逐笔确认收款</span>
-            </span>
-            <button
-              type="button"
-              onClick={handleAuthorize}
-              disabled={authorizing || !data.hasWechat}
-              className="wd-notice__btn wd-notice__btn--ghost"
-            >
-              {authorizing ? "处理中…" : "开通"}
-            </button>
-          </div>
-          <p className="wd-notice__hint">
-            单笔上限 {fmt(limits?.maxFen ?? 0)} 由通道固定，超过会分多笔发放。
           </p>
         </div>
       )}

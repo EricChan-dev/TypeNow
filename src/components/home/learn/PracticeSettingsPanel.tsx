@@ -116,6 +116,15 @@ export interface PracticeSettingsPanelProps {
   voiceValue?: string
   voiceOptions?: Array<{ id: string; label: string }>
   onVoiceChange?: (id: string) => void
+  /**
+   * 键盘风格（练习页键盘的皮肤）。2026-11 用户反馈「设置里怎么没有键盘样式了」：
+   * 合并面板后它被塞进「更多设置」的二级下拉，等于找不到 —— 这里提到「外观」tab
+   * 一级，选项文案与配色取自 `PKB_SKIN_LIST`（与 `/keyboard-lab` 共用一份），
+   * 不传就不渲染这一卡。
+   */
+  skin?: string
+  skinOptions?: ReadonlyArray<{ id: string; label: string; hint?: string }>
+  onSkinChange?: (id: string) => void
 }
 
 /* ── 小控件 ──────────────────────────────────────────────────────────────── */
@@ -269,6 +278,9 @@ export default function PracticeSettingsPanel({
   voiceValue,
   voiceOptions,
   onVoiceChange,
+  skin,
+  skinOptions,
+  onSkinChange,
 }: PracticeSettingsPanelProps) {
   const [tab, setTab] = useState<TabId>("appearance")
   const modalRef = useRef<HTMLDivElement | null>(null)
@@ -381,6 +393,29 @@ export default function PracticeSettingsPanel({
                     )}
                   />
                 </SettingCard>
+
+                {skinOptions && skinOptions.length > 0 ? (
+                  <SettingCard
+                    label="键盘风格"
+                    value={skinOptions.find((o) => o.id === skin)?.label ?? "默认"}
+                  >
+                    <div className="psx-choices psx-choices--3">
+                      {skinOptions.map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          className={`psx-choice${skin === opt.id ? " psx-choice--active" : ""}`}
+                          title={opt.hint}
+                          onClick={() => onSkinChange?.(opt.id)}
+                          aria-pressed={skin === opt.id}
+                          data-skin={opt.id}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </SettingCard>
+                ) : null}
 
                 <SettingCard label="输入框字体" value={font.label}>
                   <div className="psx-choices psx-choices--font">

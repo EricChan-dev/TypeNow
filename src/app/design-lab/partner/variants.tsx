@@ -34,7 +34,7 @@ const HERO = {
 
 const PARTNER_PLAN = findPlan("partner")
 const PARTNER_PRICE = PARTNER_PLAN ? formatYuan(PARTNER_PLAN.firstAmount) : "¥699"
-const PARTNER_LIST_PRICE = PARTNER_PLAN?.listAmount ? formatYuan(PARTNER_PLAN.listAmount) : "¥999"
+const PARTNER_LIST_PRICE = PARTNER_PLAN?.listAmount ? formatYuan(PARTNER_PLAN.listAmount) : "¥1999"
 const PARTNER_RATE = `${Math.round(COMMISSION_RATE.partner.first * 100)}%`
 const SUBSCRIPTION_FIRST_RATE = `${Math.round(COMMISSION_RATE.subscription.first * 100)}%`
 const SUBSCRIPTION_RENEWAL_RATE = `${Math.round(COMMISSION_RATE.subscription.renewal * 100)}%`
@@ -992,7 +992,7 @@ export function P4() {
             </p>
             <div className="p4-cover-cta">
               <a className="p4-btn p4-btn--paper">{HERO.cta}</a>
-              <span className="p4-cover-note">¥699 · 终身权益 + 推广资格 · 标准价 ¥999</span>
+              <span className="p4-cover-note">¥699 · 终身权益 + 推广资格 · 标准价 ¥1999</span>
             </div>
           </div>
           <aside className="p4-cover-aside">

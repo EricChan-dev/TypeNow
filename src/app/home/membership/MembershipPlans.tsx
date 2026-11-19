@@ -354,7 +354,7 @@ export function MembershipPlans({
               const partner = findPlan("partner")
               if (!partner) return null
               const first = yuanParts(partner.firstAmount)
-              // 划线价取 listAmount（¥999）。standardAmount 现在是「真实收费价」，
+              // 划线价取 listAmount（¥1999）。standardAmount 现在是「真实收费价」，
               // 与 firstAmount 同值 —— 拿它当划线价会渲染成「原价 ￥699、现价 ￥699」。
               const standard = yuanParts(partner.listAmount ?? partner.standardAmount)
               /*

@@ -43,7 +43,7 @@ import "./partner-recruit-v3.css"
 
 const PARTNER_PLAN = findPlan("partner")
 const PARTNER_PRICE = PARTNER_PLAN ? formatYuan(PARTNER_PLAN.firstAmount) : "¥699"
-const PARTNER_LIST_PRICE = PARTNER_PLAN?.listAmount ? formatYuan(PARTNER_PLAN.listAmount) : "¥999"
+const PARTNER_LIST_PRICE = PARTNER_PLAN?.listAmount ? formatYuan(PARTNER_PLAN.listAmount) : "¥1999"
 const PARTNER_RATE = `${Math.round(COMMISSION_RATE.partner.first * 100)}%`
 const SUBSCRIPTION_FIRST_RATE = `${Math.round(COMMISSION_RATE.subscription.first * 100)}%`
 const SUBSCRIPTION_RENEWAL_RATE = `${Math.round(COMMISSION_RATE.subscription.renewal * 100)}%`
@@ -69,7 +69,7 @@ const PAYBACK_TOTAL = formatYuan(PARTNER_COMMISSION_EACH_FEN * PAYBACK_ORDERS)
 /**
  * 价格一律「现价 + 划线价」并列。
  *
- * 用户要求：¥699 出现的每个地方都要带上划线价 ¥999，别让人自己去别处找
+ * 用户要求：¥699 出现的每个地方都要带上划线价 ¥1999，别让人自己去别处找
  * 锚点。划线价取自 `PARTNER_PLAN.listAmount`，页面里不写死数字 —— 以后调价
  * 只改 lib/pricing 一处。
  *
@@ -77,7 +77,7 @@ const PAYBACK_TOTAL = formatYuan(PARTNER_COMMISSION_EACH_FEN * PAYBACK_ORDERS)
  * 那句话等于当场告诉用户划线价是假的，比不划线更伤可信度。（合规风险本身
  * 不在文案层解决，在 lib/pricing.ts 的已在案风险评估里。）
  *
- * 2026-11 用户复看：「划线原价 ¥999」这种写法也不许出现 —— 把「原价」两个字
+ * 2026-11 用户复看：「划线原价 ¥1999」这种写法也不许出现 —— 把「原价」两个字
  * 摆在数字旁边，等于替用户念了一遍「这是原价」，反而像在自我解释。
  * 现在划线价只作为一个被划掉的数字紧挨着现价，页面上没有任何「原价」字样。
  */
@@ -386,7 +386,7 @@ export function PartnerRecruitV3({
             <li className="prv3-stats__price">
               <b>{PARTNER_PRICE}</b>
               <span>一次买断 · 终身有效</span>
-              {/* 划线价和现价同格：用户在哪儿看到 ¥699，就在哪儿看到 ¥999。
+              {/* 划线价和现价同格：用户在哪儿看到 ¥699，就在哪儿看到 ¥1999。
                   只放被划掉的数字，不写「原价」两个字。 */}
               <em>
                 <del>{PARTNER_LIST_PRICE}</del>
