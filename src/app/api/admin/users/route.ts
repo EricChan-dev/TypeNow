@@ -131,13 +131,23 @@ export async function GET(request: Request) {
    * 早先它们是"取当页 20 行再在 JS 里排"，翻页就乱（第 2 页的排序结果与第 1 页
    * 毫无关系）。所以用 leftJoin 把两个计数子查询挂上来，排序与展示共用同一列。
    */
+  // ⚠️ 两个子查询的计数列必须**不同名**。
+  //
+  // Drizzle 在 sql`` 模板里引用子查询列时只渲染列名本身（不带派生表名），
+  // 于是 coalesce(${practiceAgg.n}, 0) 和 coalesce(${paidAgg.n}, 0) 都会渲染成
+  // coalesce(`n`, 0)；而两个 left join 的派生表各自都有一列 n，
+  // MySQL 直接报 ERROR 1052 "Column 'n' in field list is ambiguous" ——
+  // 表现是后台「用户管理」整页 500（列表查询在 select 里就挂了，还没到排序）。
+  //
+  // 所以 SQL 别名各取一个：practice_count / paid_count，
+  // 在 TS 侧仍然叫 n，`${practiceAgg.n}` 就会渲染成不重名的列。
   const practiceAgg = database
-    .select({ userId: practiceRecords.userId, n: sql<number>`count(*)`.as("n") })
+    .select({ userId: practiceRecords.userId, n: sql<number>`count(*)`.as("practice_count") })
     .from(practiceRecords)
     .groupBy(practiceRecords.userId)
     .as("practice_agg")
   const paidAgg = database
-    .select({ userId: paymentOrders.userId, n: sql<number>`count(*)`.as("n") })
+    .select({ userId: paymentOrders.userId, n: sql<number>`count(*)`.as("paid_count") })
     .from(paymentOrders)
     .where(eq(paymentOrders.status, "paid"))
     .groupBy(paymentOrders.userId)
