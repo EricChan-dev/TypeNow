@@ -279,3 +279,37 @@ body {
   0%, 100% { transform: translateY(0); }
   50% { transform: translateY(-6px); }
 }
+
+/*
+  AI 小咪悬浮猫右上角的关闭叉号（2026-11 用户要求「鼠标移入再显示」）。
+
+  默认隐身：一颗常驻的叉号贴在会呼吸、会换姿势的猫头上，视觉上像是页面出了
+  脏东西；而它又不是高频操作（关掉就整块消失了）。所以只在鼠标进入悬浮猫区域
+  时浮出来，键盘用户 Tab 到它时也浮出来（:focus-within）。
+
+  触屏端没有 hover，藏起来就等于点不到 —— 用 (hover: none) / (pointer: coarse)
+  把常显还回去，宁可难看也不能让手机上关不掉。
+
+  pointer-events 跟着一起切：隐形时不该能误点到，否则鼠标划过猫的边缘就会
+  无声地把它关掉。
+*/
+.mimi-launcher .mimi-close {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+.mimi-launcher:hover .mimi-close,
+.mimi-launcher:focus-within .mimi-close {
+  opacity: 1;
+  pointer-events: auto;
+}
+@media (hover: none), (pointer: coarse) {
+  .mimi-launcher .mimi-close {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mimi-launcher .mimi-close { transition: none; }
+}
+

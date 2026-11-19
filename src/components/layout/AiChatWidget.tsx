@@ -508,7 +508,7 @@ export function AiChatWidget() {
             }
           }}
           style={mimiPos ? { left: mimiPos.left, top: mimiPos.top, right: "auto", bottom: "auto", touchAction: "none" } : { touchAction: "none" }}
-          className={`fixed bottom-8 right-0 z-40 flex flex-col items-end gap-2${
+          className={`mimi-launcher fixed bottom-8 right-0 z-40 flex flex-col items-end gap-2${
             // 手机端 home 外框有底部 5-tab 栏（≤768px，z-40 同层），
             // 悬浮猫不抬起来会压在 tab 上。非 home 路由（落地页/登录页）
             // 没有 tab 栏，维持贴底。
@@ -535,6 +535,8 @@ export function AiChatWidget() {
             </div>
           )}
           <MimiCat onActivate={() => setOpen(true)} />
+           {/* 关闭叉号：默认隐身，鼠标移入悬浮猫（或键盘 Tab 到它）才浮出；
+               触屏端没有 hover，常显 —— 规则见 globals.css 的 .mimi-close。 */}
            <button
              type="button"
              aria-label="关闭 AI 小咪"
@@ -545,7 +547,7 @@ export function AiChatWidget() {
                setOpen(false)
                writeAiChatVisible(false)
              }}
-             className="absolute -top-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full border border-border bg-card/95 text-muted-foreground shadow-sm transition-colors hover:bg-card hover:text-foreground"
+              className="mimi-close absolute -top-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full border border-border bg-card/95 text-muted-foreground shadow-sm hover:bg-card hover:text-foreground"
            >
              <X className="h-3 w-3" aria-hidden="true" />
            </button>
