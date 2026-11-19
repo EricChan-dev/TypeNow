@@ -65,6 +65,12 @@ export interface PracticeKeyboardSkinMeta {
  */
 export const PKB_SKIN_LIST: readonly PracticeKeyboardSkinMeta[] = [
   {
+    id: "zones",
+    label: "分区·海军蓝",
+    hint: "按手指覆盖区上色：同一根手指管的键一个颜色，功能键统一浅灰；最接近指法示意图",
+    tone: "dark",
+  },
+  {
     id: "frost",
     label: "磨砂玻璃",
     hint: "半透明毛玻璃底 + 内高光键帽，高亮键带品牌蓝光晕；跟随深/浅主题",
@@ -75,12 +81,6 @@ export const PKB_SKIN_LIST: readonly PracticeKeyboardSkinMeta[] = [
     label: "分区·奶油",
     hint: "同一套分区配色换成粉彩，浅底深字；白天和浅色主题里不刺眼",
     tone: "light",
-  },
-  {
-    id: "zones",
-    label: "分区·海军蓝",
-    hint: "按手指覆盖区上色：同一根手指管的键一个颜色，功能键统一浅灰；最接近指法示意图",
-    tone: "dark",
   },
   {
     id: "zones-glow",
@@ -125,14 +125,14 @@ const SKIN_IDS: ReadonlySet<string> = new Set(PKB_SKIN_LIST.map((s) => s.id))
 /**
  * 默认风格 —— 用户没选过时看到的那一套。
  *
- * 沿革：磨砂玻璃 → 分区·海军蓝（2026-11）→ **分区·奶油**（2026-11-07 用户改口）。
+ * 沿革：磨砂玻璃 → 分区·海军蓝（2026-11）→ 分区·奶油（2026-11-07）→
+ *       **分区·海军蓝**（2026-11-19 用户改回）。
  *
- * 这次的理由是练习页默认主题是深色、但白天的用户仍然占多数：海军蓝在强光下的
- * 深底深字对比度偏低，奶油版是同一套 `data-finger` 分区逻辑，只换配色（浅底深字），
- * 既能照着颜色找手，又不至于在白天显得压抑。分区色是功能，不是装饰 —— 所以
- * 换的是配色，不是画法。
+ * 用户 2026-11-19 的要求很直接：默认就用分区海军蓝。分区色是功能而不是装饰 ——
+ * 同一根手指管的键同色，照着颜色就能找手，这是这套皮肤唯一的卖点，深底也确实
+ * 更贴指法示意图的观感。想换浅色的用户在设置里挑「分区·奶油」即可。
  */
-export const DEFAULT_PKB_SKIN: PracticeKeyboardSkin = "frost"
+export const DEFAULT_PKB_SKIN: PracticeKeyboardSkin = "zones"
 
 /** localStorage 键名。与站内其它练习偏好同一命名风格（`typenow.practice.*`）。 */
 export const PKB_SKIN_STORAGE_KEY = "typenow.practice.keyboardSkin"

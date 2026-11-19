@@ -487,6 +487,29 @@ export function PartnerRecruitV3({
         </div>
       </section>
 
+      {/* ── 利益共同体 ────────────────────────────────────────────────────
+          位置在「痛点」之后、「权益」之前：先承认推广者最怕的
+          「推了不算数」，再说明平台和他是同一边的，然后才谈钱。
+          三条限定（不承诺收益 / 不按层级 / 只按实际成交）必须跟正文同时出现 ——
+          单独一句「利益共同体」很容易被读成「一起分钱」，那就踩到合规线了。 */}
+      <section className="prv3-sec">
+        <header className="prv3-sec__head">
+          <h2>我们是利益共同体，不是上下级</h2>
+          <p>你推的人用得越久，这件事对你我越划算 —— 前提是他真的用起来了。</p>
+        </header>
+        <div className="prv3-common">
+          <p>
+            平台不靠加盟费、不靠人头费，收入只来自用户真实付费的订单；你的佣金也来自同一笔订单。
+            所以我们没有动机让你去刷屏、去堆人，只会希望你推出去的每一个人都能留下来练习。
+          </p>
+          <ul>
+            <li>不承诺收益：佣金金额取决于实际成交，无法预先保证。</li>
+            <li>不按层级：只有一级归因，没有上下线，也没有团队计酬。</li>
+            <li>只按实际成交：退款或撤单会同步冲正，不算你的业绩。</li>
+          </ul>
+        </div>
+      </section>
+
       {/* ── 权益 ─────────────────────────────────────────────────────────── */}
       <section className="prv3-sec prv3-sec--tint">
         <header className="prv3-sec__head">
@@ -571,6 +594,40 @@ export function PartnerRecruitV3({
             </li>
           ))}
         </ol>
+      </section>
+
+      {/* ── 专属客服 ──────────────────────────────────────────────────────
+          紧跟在「三步」之后：那一段写着「没有培训、没有考核」，容易被读成
+          「交完钱就没人管」。这里补上真实存在的支持 —— 但只承诺真做得到的：
+          加微信、有人回、按值班时段响应；不写「全程陪跑」「保证成交」。 */}
+      <section className="prv3-sec">
+        <header className="prv3-sec__head">
+          <h2>专属客服，一对一帮扶</h2>
+          <p>没有培训课要上，但也不是把你一个人丢在后台。</p>
+        </header>
+        <div className="prv3-support">
+          <article>
+            <span className="prv3-support__icon" aria-hidden>
+              客
+            </span>
+            <div>
+              <h3>开通后加专属客服微信</h3>
+              <p>邀请链接、二维码、海报怎么发，佣金为什么是这个数，提现卡在哪一步 —— 直接问人，不用在帮助中心里自己翻。</p>
+            </div>
+          </article>
+          <article>
+            <span className="prv3-support__icon" aria-hidden>
+              陪
+            </span>
+            <div>
+              <h3>第一笔结算一起对一遍</h3>
+              <p>首单佣金到账后，客服会陪你把这笔账从头到尾核一次：订单、比例、扣减、提现，看清楚之后再推第二单。</p>
+            </div>
+          </article>
+        </div>
+        <p className="prv3-support__note">
+          客服按工作日实际值班时段响应，不承诺 7×24 秒回；遇到结算争议以后台流水与协议为准。
+        </p>
       </section>
 
       {/* ── 门槛自检 ─────────────────────────────────────────────────────── */}
@@ -699,6 +756,11 @@ export function PartnerRecruitV3({
 
           <p className="prv3-end__note">
             <Price /> 一次买断、终身有效。开通即视为已阅读并同意《合伙人推广合作协议》。
+          </p>
+          {/* 临门一句兜底：把「有人带」放在按钮正下方 —— 读到最后仍在犹豫的人，
+              担心的往往不是钱，而是「交完没人管」。 */}
+          <p className="prv3-end__support">
+            开通后会有专属客服加你微信，一对一帮扶第一条链接、第一笔结算；工作日值班时段响应。
           </p>
           {alreadyPartner ? null : (
             /* 必须是 <div> 不能是 <p>：FreePartnerApply 渲染出 <div> 与 <dialog>，

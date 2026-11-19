@@ -4649,26 +4649,43 @@ export function DictationPractice({
                 </svg>
               </button>
               {/*
-                全屏：**开关**（2026-11 用户要求「全屏、退出全屏按钮改为 switch」）。
-                此前是「全屏/退出」文字按钮 + 沉浸态下额外一个纯图标退出键，两处
-                入口说同一件事、状态还得靠文字才知道；现在合成一个 role=switch：
-                开 = 在全屏里，关 = 回窗口。
+                全屏（2026-11-19 用户要求改写）：
+                此前是一个 `role="switch"` 的滑块（2026-11 用户当时要求「改为 switch」），
+                但它和旁边「常见问题 / 反馈 / 设置」三个按钮长得完全不是一类，
+                一排控件里混进一个滑块很跳。现在统一成**文字按钮**：
+                图标 + 「全屏 / 退出全屏」，与同排其它按钮同一套 .header-icon-btn 样式。
+                沉浸模式与手机端只留图标（CSS 收 label），因为那两种情况顶栏最挤。
+                `aria-pressed` 表达开关状态，语义上仍是"开/关"，只是不再是滑块。
               */}
               <button
                 type="button"
                 id="headerFullscreenBtn"
-                className="header-fingering-switch"
-                role="switch"
-                aria-checked={fullscreen}
-                data-on={fullscreen}
+                className="header-icon-btn"
+                aria-pressed={fullscreen}
                 aria-label={fullscreen ? "退出全屏" : "进入全屏"}
                 title={fullscreen ? "退出全屏" : "进入全屏（隐藏浏览器地址栏，练习区更大）"}
                 onClick={toggleFullscreen}
               >
-                <span className="header-fingering-switch-track" aria-hidden="true">
-                  <span className="header-fingering-switch-thumb" />
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  {fullscreen ? (
+                    <>
+                      <path d="M8 3v3a2 2 0 0 1-2 2H3" />
+                      <path d="M21 8h-3a2 2 0 0 1-2-2V3" />
+                      <path d="M3 16h3a2 2 0 0 1 2 2v3" />
+                      <path d="M16 21v-3a2 2 0 0 1 2-2h3" />
+                    </>
+                  ) : (
+                    <>
+                      <path d="M3 8V5a2 2 0 0 1 2-2h3" />
+                      <path d="M16 3h3a2 2 0 0 1 2 2v3" />
+                      <path d="M21 16v3a2 2 0 0 1-2 2h-3" />
+                      <path d="M8 21H5a2 2 0 0 1-2-2v-3" />
+                    </>
+                  )}
+                </svg>
+                <span className="header-icon-btn-label">
+                  {fullscreen ? "退出全屏" : "全屏"}
                 </span>
-                <span className="header-fingering-switch-label">全屏</span>
               </button>
               <button
                 type="button"

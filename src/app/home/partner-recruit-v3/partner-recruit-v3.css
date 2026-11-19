@@ -577,6 +577,75 @@
 .prv3-benefits h3 { font-size: 17px; font-weight: 700; }
 .prv3-benefits p { margin-top: 6px; font-size: 14.5px; }
 
+/* ── 利益共同体 ───────────────────────────────────────────────────────────── */
+/* 版式刻意做得「不像卖点」：没有图标、没有数字、没有高亮色，只有一段话加
+ * 三条限定。这一段的读者是"怕被套住"的人，越像广告越不被信。 */
+.prv3-common {
+  padding: 24px 26px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--brand-strong);
+  border-radius: var(--radius);
+  background: #ffffff;
+}
+.prv3-common > p { font-size: 15px; line-height: 1.85; }
+.prv3-common ul { margin: 14px 0 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.prv3-common li {
+  position: relative;
+  padding-left: 16px;
+  font-size: 13.5px;
+  color: var(--muted);
+  line-height: 1.7;
+}
+.prv3-common li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.62em;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.45;
+}
+
+/* ── 专属客服 ─────────────────────────────────────────────────────────────── */
+/* 窄屏自动落成一列，用 auto-fit 而不是媒体查询：媒体查询集中在文件后半段，
+ * 中部插入会打断「按 @media 切段取声明」的样式测试。 */
+.prv3-support {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+}
+.prv3-support article {
+  display: grid;
+  grid-template-columns: 52px 1fr;
+  gap: 18px;
+  align-items: start;
+  padding: 24px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: #ffffff;
+}
+.prv3-support__icon {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  font-size: 19px;
+  font-weight: 800;
+  color: #ffffff;
+  background: linear-gradient(135deg, var(--brand-strong), var(--brand));
+}
+.prv3-support h3 { font-size: 16.5px; font-weight: 700; }
+.prv3-support p { margin-top: 6px; font-size: 14px; line-height: 1.75; }
+.prv3-support__note {
+  margin-top: 14px;
+  font-size: 12.5px;
+  color: var(--muted);
+  line-height: 1.7;
+}
+
 /* 权益区真人图带：三张实拍，图注压在磨砂玻璃条上。
  *
  * 图注**必须**是玻璃而不是半透明黑：照片明暗不可控（study 那张亮、
@@ -1021,6 +1090,14 @@
 /* 协议说明里那个被划掉的数字：0.6 落在最差色标上只有 4.9:1，太贴线；
  * 提到 0.72 → 6.29:1，仍是全屏最弱的一档，但读得清。 */
 .prv3-end__note .prv3-price del { color: rgba(255, 255, 255, 0.72); }
+/* 客服兜底句：比 nota 更具体，所以给一档稍亮的白，但不抢按钮的视线 ——
+ * 深蓝底上 0.74 白约 7:1，正文字号偏小仍过 AA。 */
+.prv3 p.prv3-end__support {
+  margin-top: 10px;
+  color: rgba(255, 255, 255, 0.74);
+  font-size: 13px;
+  line-height: 1.8;
+}
 /* 免费通道：合规要求始终可读可点，深底上用 80% 白（≈8.4:1） */
 .prv3 .prv3-end__free {
   margin-top: 12px;
@@ -1147,6 +1224,8 @@ html[data-site-theme="dark"] .prv3-sec--tint {
 }
 html[data-site-theme="dark"] .prv3-pains article,
 html[data-site-theme="dark"] .prv3-benefits article,
+html[data-site-theme="dark"] .prv3-common,
+html[data-site-theme="dark"] .prv3-support article,
 html[data-site-theme="dark"] .prv3-people__panel,
 html[data-site-theme="dark"] .prv3-steps li,
 html[data-site-theme="dark"] .prv3-check li,

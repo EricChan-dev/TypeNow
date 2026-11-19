@@ -663,7 +663,7 @@ export function WordDetailCard({
                         return p ? (
                           <PhoneticSymbols
                             text={p}
-                            size="xl"
+                            size="card"
                             accent={data.phonetic ? "us" : "uk"}
                             readOnly
                           />
