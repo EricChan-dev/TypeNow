@@ -196,7 +196,7 @@ const steps = [
   {
     icon: Send,
     title: "2. 真实分享体验",
-    desc: "参考我们提供的基础素材，结合自己的真实学习感受分享出去 —— 不必发硬广。",
+    desc: "结合自己的真实学习记录与感受分享出去 —— 不必发硬广。",
   },
   {
     icon: CreditCard,
@@ -208,7 +208,7 @@ const steps = [
 /** 服务与支持 —— CTA 面板左下的四张小卡。 */
 const supportItems = [
   { title: "推广中心说明", desc: "后台入口、邀请链接与物料生成的常用功能说明。" },
-  { title: "推广素材与规则", desc: "可参考的产品介绍、分平台分享素材与合作规则。" },
+  { title: "推广合作规则", desc: "了解真实分享、邀请归因与合作规范。" },
   { title: "结算与提现说明", desc: "佣金口径、当日结算与提现流程的基础说明。" },
   { title: "基础技术支持", desc: "账号、链接、结算等基础问题提供必要的客服协助。" },
 ]
@@ -322,7 +322,7 @@ export default function PartnerJoin({
                     </span>
                   </p>
                   <p className="mt-0.5 text-sm leading-relaxed text-slate-500">
-                    推广素材、佣金与提现都在「推广中心」。本页是计划介绍，供回顾规则。
+                    邀请链接、分享海报、佣金与提现都在「推广中心」。本页是计划介绍，供回顾规则。
                   </p>
                 </div>
               </div>

@@ -18,6 +18,7 @@ import { UpgradeCta } from "@/components/home/UpgradeCta"
 import { TRIAL_DAYS } from "@/lib/trial-days"
 import { markTrialClaimed } from "@/lib/trial-status-client"
 import type { KnowledgeAction } from "@/lib/site-knowledge"
+import { AI_CHAT_VISIBILITY_EVENT, readAiChatVisible, writeAiChatVisible } from "@/lib/ai-chat-preferences"
 
 interface Message {
   role: "user" | "assistant"
@@ -166,6 +167,7 @@ export function AiChatWidget() {
   const [showToast, setShowToast] = useState(false)
   /** null 表示还没拖过，继续用原来的 bottom/right 布局（含手机端避让 tab）。 */
   const [mimiPos, setMimiPos] = useState<MimiPos | null>(null)
+  const [mimiVisible, setMimiVisible] = useState(true)
   const router = useRouter()
 
   const bottomRef = useRef<HTMLDivElement>(null)
@@ -174,6 +176,17 @@ export function AiChatWidget() {
   const mimiDragRef = useRef<MimiDrag | null>(null)
   const mimiLatestRef = useRef<MimiPos | null>(null)
   const suppressMimiClickRef = useRef(false)
+
+  useEffect(() => {
+    setMimiVisible(readAiChatVisible())
+    const onVisibilityChange = (event: Event) => {
+      const detail = (event as CustomEvent<boolean>).detail
+      setMimiVisible(typeof detail === "boolean" ? detail : readAiChatVisible())
+      if (detail === false) setOpen(false)
+    }
+    window.addEventListener(AI_CHAT_VISIBILITY_EVENT, onVisibilityChange)
+    return () => window.removeEventListener(AI_CHAT_VISIBILITY_EVENT, onVisibilityChange)
+  }, [])
 
   useEffect(() => {
     saveMessages(messages)
@@ -296,7 +309,9 @@ export function AiChatWidget() {
     setOpen(false)
   }, [pathname])
 
-  useEffect(() => subscribeOpenAiChat(() => setOpen(true)), [])
+  useEffect(() => subscribeOpenAiChat(() => {
+    if (mimiVisible) setOpen(true)
+  }), [mimiVisible])
 
   /**
    * 沉浸式练习页（练习 / 复习作答）不放浮窗按钮：
@@ -350,7 +365,7 @@ export function AiChatWidget() {
     }
   }
 
-  if (pathname === "/" || isAuthFlowRoute || isAdminRoute || !loggedIn || (immersive && !open)) return null
+  if (pathname === "/" || isAuthFlowRoute || isAdminRoute || !loggedIn || !mimiVisible || (immersive && !open)) return null
 
   /** 今日免费次数用完、且钻石不够一次时，本地直接给付费墙，不再打一次必然失败的请求 */
   const quotaExhausted =
@@ -520,6 +535,20 @@ export function AiChatWidget() {
             </div>
           )}
           <MimiCat onActivate={() => setOpen(true)} />
+           <button
+             type="button"
+             aria-label="关闭 AI 小咪"
+             title="关闭 AI 小咪"
+             onPointerDown={(event) => event.stopPropagation()}
+             onClick={(event) => {
+               event.stopPropagation()
+               setOpen(false)
+               writeAiChatVisible(false)
+             }}
+             className="absolute -top-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full border border-border bg-card/95 text-muted-foreground shadow-sm transition-colors hover:bg-card hover:text-foreground"
+           >
+             <X className="h-3 w-3" aria-hidden="true" />
+           </button>
         </div>
       )}
 

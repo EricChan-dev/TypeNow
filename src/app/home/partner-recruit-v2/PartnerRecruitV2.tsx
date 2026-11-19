@@ -96,10 +96,10 @@ const PRV2_TABS = [
   },
   {
     label: "推广能力",
-    lead: "链接、二维码、素材都由后台生成，你不用自建任何系统。",
+    lead: "邀请链接、二维码与分享海报由后台生成，你不用自建任何系统。",
     rows: [
       { title: "专属邀请链接与二维码", body: "一键生成带结算标记的链接、二维码或分享海报，好友下单自动归因。" },
-      { title: "现成素材，可自行改写", body: "产品介绍与分平台分享建议由官方提供，鼓励结合自己的真实体验表达。" },
+      { title: "分享真实使用体验", body: "结合自己的学习记录与真实感受表达，遵守发布平台的规则。" },
       { title: "仅单级推广", body: "你推荐的人再推荐他人，你不从后者获得任何收益，也不存在团队计酬。" },
     ],
   },
@@ -319,7 +319,7 @@ export function PartnerRecruitV2({ alreadyPartner = false, seatsSold = 0 }: { al
               <ul className="prv2-mock__side">
                 <li className="is-on">推广概览</li>
                 <li>邀请链接</li>
-                <li>分享素材</li>
+                <li>分享海报</li>
                 <li>结算记录</li>
                 <li>提现申请</li>
               </ul>

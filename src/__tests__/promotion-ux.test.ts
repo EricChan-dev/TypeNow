@@ -44,9 +44,13 @@ describe("推广看板：响应式数据驾驶舱", () => {
       expect(css, section).toContain(`.${section}`)
     }
     expect(dashboard).toContain("partner-dashboard__tasks")
-    for (const label of ["今日任务", "复制邀请链接", "生成分享海报", "推广素材", "邀请明细", "佣金流水", "从第一笔佣金开始记录"]) {
+    for (const label of ["今日任务", "复制邀请链接", "生成分享海报", "邀请明细", "佣金流水", "从第一笔佣金开始记录"]) {
       expect(dashboard).toContain(label)
     }
+    // 分享链接与海报保留；官方成品素材入口和内容由共享开关隐藏。
+    expect(dashboard).toContain("PROMOTION_MATERIALS_VISIBLE && tab === \"scripts\"")
+    expect(dashboard).toContain('[["link", "邀请链接"], ["poster", "分享海报"]')
+    expect(dashboard).not.toContain("领一份推广素材")
     expect(dashboard).not.toContain("max-w-lg mx-auto")
     expect(css).toContain("--partner-track-width: 1180px")
     expect(css).toContain("overflow-wrap: anywhere")

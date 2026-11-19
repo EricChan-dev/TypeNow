@@ -6,6 +6,7 @@ import { toast } from "sonner"
 import QRCode from "qrcode"
 import { ChevronRight, ArrowLeft, AlertTriangle } from "lucide-react"
 import { PaymentSuccessReceipt } from "@/components/payment/PaymentReceipt"
+import { PartnerAnalyticsEntry } from "@/components/home/partner-analytics/PartnerAnalyticsEntry"
 import { BRAND } from "@/lib/brand"
 import { cn } from "@/lib/utils"
 import { pickInvitePosterBackground } from "@/lib/invite-poster"
@@ -22,6 +23,7 @@ import {
 } from "@/lib/partner-rules"
 import {
   PROMOTION_MATERIALS_VERSION,
+  PROMOTION_MATERIALS_VISIBLE,
   buildCopyText,
   materialsForPlatform,
   ruleForPlatform,
@@ -403,6 +405,7 @@ export default function PartnerDashboard({
             The best investment you can make is in yourself.
           </p>
           <p className="partner-dashboard-subtitle">查看推广数据与佣金，管理你的邀请。</p>
+          <div className="mt-4"><PartnerAnalyticsEntry /></div>
         </header>
 
         {/* 待确认收款横幅。提现表单与提现记录已迁到独立页
@@ -493,7 +496,7 @@ export default function PartnerDashboard({
               {([
                 ["invites", "邀请明细", inviteSummary?.total ?? data.referredCount],
                 ["commissions", "佣金流水", commissions.length],
-                ["materials", "素材中心", null],
+                ["materials", "分享工具", null],
               ] as const).map(([key, label, count]) => (
                 <button
                   key={key}
@@ -595,7 +598,7 @@ export default function PartnerDashboard({
               <div className="pd-panel pd-panel--materials" id="partner-material-tools">
                 <div className="bg-muted/40 border border-border rounded-2xl overflow-hidden">
                   <div className="flex border-b border-border">
-                    {([["link", "邀请链接"], ["poster", "分享海报"], ["scripts", "推广素材"]] as const).map(([key, label]) => (
+                    {([["link", "邀请链接"], ["poster", "分享海报"], ...(PROMOTION_MATERIALS_VISIBLE ? [["scripts", "推广素材"] as const] : [])] as const).map(([key, label]) => (
                       <button
                         key={key}
                         onClick={() => setTab(key)}
@@ -646,12 +649,12 @@ export default function PartnerDashboard({
                         <div className="bg-amber-500/10 border border-amber-500/20 rounded-xl p-3 text-xs text-amber-400 leading-relaxed">
                           这张海报<b>带二维码</b>，只能用在<b>微信朋友圈 / 私聊</b>。
                           小红书明令禁止二维码、水印与站外链接，发在那里会被限流甚至封号 ——
-                          小红书请改用「推广素材」里的小红书版本。
+                          小红书请只分享真实学习内容，不放二维码、水印或站外链接。
                         </div>
                       </div>
                     )}
 
-                    {tab === "scripts" && (
+                    {PROMOTION_MATERIALS_VISIBLE && tab === "scripts" && (
                       <div className="flex flex-col gap-3">
                         {/* 平台切换：默认微信（唯一能直接放链接的场景） */}
                         <div className="flex gap-2">
@@ -754,10 +757,6 @@ export default function PartnerDashboard({
               </button>
               <button className="partner-dashboard__task" onClick={() => router.push("/home/partner/withdraw")}>
                 <span><strong>查看提现进度</strong><small>{progress.canWithdraw ? "已有可提现佣金，前往查看" : data.debt > 0 ? "退款回扣抵扣情况可在提现页查看" : "继续积累佣金，查看提现条件"}</small></span>
-                <ChevronRight aria-hidden="true" className="h-4 w-4 shrink-0" />
-              </button>
-              <button className="partner-dashboard__task" onClick={() => { setMainTab("materials"); setTab("scripts") }}>
-                <span><strong>领一份推广素材</strong><small>按平台规则挑文案，别踩红线</small></span>
                 <ChevronRight aria-hidden="true" className="h-4 w-4 shrink-0" />
               </button>
             </section>

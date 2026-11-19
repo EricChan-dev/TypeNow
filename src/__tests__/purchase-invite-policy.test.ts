@@ -21,4 +21,17 @@ describe("付款与免费申请邀请策略", () => {
     expect(source).toContain("bound: Boolean(me.invitedBy)")
     expect(source).toContain("inviteExempt: isAdminUser(me)")
   })
+
+  it("下单门禁提示覆盖会员与合伙人", () => {
+    const source = read("src/app/api/payment/create-order/route.ts")
+    expect(source).toContain("购买会员或开通合伙人需要先绑定邀请码。没有邀请码请联系客服获取。")
+  })
+
+  it("收银台只有在绑定接口成功时放行，并可从邀请码错误恢复原渠道", () => {
+    const source = read("src/app/home/checkout/CheckoutClient.tsx")
+    expect(source).toMatch(/fetch\("\/api\/invite\/bind"[\s\S]{0,220}bindRes\.ok/)
+    expect(source).toMatch(/data\.code === "NEED_INVITE_CODE"[\s\S]{0,220}inviteAllowedRef\.current = false/)
+    expect(source).toContain("pendingChannelRef.current = channel")
+    expect(source).toMatch(/onBound=\{\(\) => \{[\s\S]{0,180}createOrder\(pendingChannelRef\.current\)/)
+  })
 })

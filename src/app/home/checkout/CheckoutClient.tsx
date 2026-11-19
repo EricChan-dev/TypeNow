@@ -118,7 +118,9 @@ export function CheckoutClient({ plan }: { plan: PlanKey }) {
   const createOrder = useCallback(async (channel?: "wechat" | "alipay") => {
     if (!inviteAllowedRef.current) {
       try {
-        const status = await fetch("/api/invite/bind", { cache: "no-store" }).then((res) => res.json()) as { bound?: boolean; inviteExempt?: boolean }
+        const bindRes = await fetch("/api/invite/bind", { cache: "no-store" })
+        if (!bindRes.ok) throw new Error(`邀请码状态查询失败（HTTP ${bindRes.status}）`)
+        const status = await bindRes.json() as { bound?: boolean; inviteExempt?: boolean }
         if (!status.bound && !status.inviteExempt) {
           pendingChannelRef.current = channel
           setStep("choose")
@@ -152,7 +154,16 @@ export function CheckoutClient({ plan }: { plan: PlanKey }) {
       } catch {
         throw new Error(`下单失败（HTTP ${res.status}）：${raw.slice(0, 120) || "无响应内容"}`)
       }
-      if (!res.ok) throw new Error(data.error || "创建订单失败")
+      if (!res.ok) {
+        if (data.code === "NEED_INVITE_CODE") {
+          inviteAllowedRef.current = false
+          pendingChannelRef.current = channel
+          setStep("choose")
+          setInviteGateOpen(true)
+          return
+        }
+        throw new Error(data.error || "创建订单失败")
+      }
 
       setPaymentChannel(data.payment_channel ?? "native")
       setProvider(data.provider === "alipay" ? "alipay" : "wechat")

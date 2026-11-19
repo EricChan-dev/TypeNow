@@ -303,7 +303,7 @@ export const PROMOTER_BENEFITS: readonly Benefit[] = [
   {
     id: "promoter-invite",
     label: "专属邀请链接 / 二维码 / 海报",
-    claim: "一键生成推广素材",
+    claim: "生成专属邀请链接与分享海报",
     gate: { kind: "promoter" },
   },
   {

@@ -18,6 +18,7 @@ import { DELETION_CONFIRM_PHRASE, isConfirmPhraseValid } from "@/lib/account-del
 import { DEFAULT_AVATARS } from "@/lib/avatars"
 import { ReferralBindCard } from "@/components/home/ReferralBindCard"
 import { AlipayBindForm } from "@/app/home/partner/alipay/AlipayBindForm"
+import { readAiChatVisible, writeAiChatVisible } from "@/lib/ai-chat-preferences"
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -182,6 +183,10 @@ export function SettingsClient({ initialUser }: { initialUser: InitialUser }) {
    */
   const [notifyOptedOut, setNotifyOptedOut] = useState(initialUser.notifyOptedOut)
   const [notifySaving, setNotifySaving] = useState(false)
+  const [mimiVisible, setMimiVisible] = useState(true)
+  useEffect(() => {
+    setMimiVisible(readAiChatVisible())
+  }, [])
   const router = useRouter()
   const [name, setName] = useState(initialUser.name ?? "")
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null)
@@ -834,6 +839,29 @@ export function SettingsClient({ initialUser }: { initialUser: InitialUser }) {
             关闭后不会再收到上述通知，不影响账号与已验证的会员权益。
             也可以回复短信中的退订指令，或在公众号内发送「退订」。
           </p>
+        </SectionCard>
+
+        <SectionCard title="AI 小咪" className="lg:col-span-1">
+          <div className="flex items-center justify-between gap-4">
+            <div className="min-w-0">
+              <p className="text-sm font-medium text-foreground">显示 AI 小咪</p>
+              <p className="text-xs text-muted-foreground mt-0.5">关闭后可随时在这里重新开启。</p>
+            </div>
+            <button
+              role="switch"
+              aria-checked={mimiVisible}
+              aria-label="显示 AI 小咪"
+              onClick={() => {
+                const next = !mimiVisible
+                setMimiVisible(next)
+                writeAiChatVisible(next)
+                toast.success(next ? "已开启 AI 小咪" : "已关闭 AI 小咪")
+              }}
+              className={`relative shrink-0 h-6 w-11 rounded-full transition-colors ${mimiVisible ? "bg-accent" : "bg-foreground/20"}`}
+            >
+              <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${mimiVisible ? "left-[22px]" : "left-0.5"}`} />
+            </button>
+          </div>
         </SectionCard>
 
         {/* Subscription history */}

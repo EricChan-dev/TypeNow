@@ -186,11 +186,11 @@ SKIP_BUILD=1 scripts/deploy-artifacts.sh   # 复用本机已有 .next
 DRY_RUN=1 scripts/deploy-artifacts.sh      # 只打包，不碰服务器
 ```
 
-- 上传的是 `.next` 产物（排除 `dev`/`cache`，约 40MB），服务器只负责 `tar x` + rename
-- 换版前旧目录改名 `.next-prev-rollback-<时间戳>`，默认保留 2 个；健康检查（`/login` 200）失败会**自动回滚**
-- `public/` 走增量：服务器 `.deploy-rev` 记录上次部署的 commit，脚本用 `git diff <rev>..HEAD -- public`
-  只传新增/改动的文件；`public` 有变化会再重启一次 pm2（Next 只在启动时索引 `public/`）
-- `pnpm-lock.yaml` 与服务器不一致时默认中止，确认要在服务器装依赖再 `ALLOW_DEPS_CHANGE=1`
+- 上传 `.next`（排除 `dev`/`cache`）、运行时 config/package 与 Git 受管 public；本地受管工作区必须干净。远端需要既有 Python 3.8+，只校验、解包和重启，不构建、不安装依赖。
+- 同一应用目录用文件锁串行发布；完整旧版本及受管文件备份在 `.deploy-backups/<唯一编号>`，默认保留 2 个成功发布的备份。
+- 配置、静态资源在唯一一次正常重启前就位；切换/复制/重启/健康检查失败恢复 `.next`、config/package 和受管 public，并验证恢复后的健康。恢复失败保留 `.deploy-active` 并阻止下一次发布。
+- `public/uploads/` 等运行时数据不上传、不删除；只删除旧部署清单中已退出管理的文件，首次无清单只增量覆盖、不猜测删除。未知远端文件保留。
+- 锁文件或依赖声明不一致直接中止，`ALLOW_DEPS_CHANGE=1` 已禁止。单进程允许短暂重启窗口，不承诺零停机。详细限制、测试及人工恢复见 [产物发布手册](docs/deploy-artifacts.md)。
 - 微信支付平台公钥在服务器 `/home/admin/keys/wechatpay_pub_key.pem`（v3 验签用），不要删
 
 ## 文档索引

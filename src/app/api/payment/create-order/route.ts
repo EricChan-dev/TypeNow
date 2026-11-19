@@ -82,7 +82,7 @@ export async function POST(request: Request) {
         wechatOpenid: users.wechatOpenid,
         wechatOpenidAppId: users.wechatOpenidAppId,
         isPartner: users.isPartner,
-        // 邀请码门禁用（2026-11-12：开通合伙人必须先绑定邀请码）
+        // 邀请码门禁：所有付费方案均需绑定，管理员由数据库身份豁免。
         referredBy: users.referredBy,
         role: users.role,
         phone: users.phone,
@@ -102,10 +102,10 @@ export async function POST(request: Request) {
     }
 
     /**
-     * 邀请码门禁（2026-11-12 用户要求：「开通合伙人必须要邀请码」）。
+     * 邀请码门禁（2026-11-12 用户要求）：所有付费方案都需先绑定邀请码。
      *
-     * 只拦**合伙人版（终身档）**：会员卡是普通学习权益，任何人买了都能用，
-     * 与推广关系无关，拦了就是无故挡收入。
+     * 上面的合作协议同意仅针对合伙人版（终身档）；本门禁覆盖会员与合伙人。
+     * 管理员豁免只由数据库身份判定，不能由客户端绕过。
      *
      * 位置同样必须早于任何 createXxxOrder —— 一旦向微信/支付宝下了单，
      * 用户扫码就能付钱，事后再拒绝只是"付了不给开通"，比不拦更糟。
@@ -135,7 +135,7 @@ export async function POST(request: Request) {
     if (!payer?.referredBy && !isAdminUser(payer)) {
       return NextResponse.json(
         {
-          error: "开通合伙人需要先绑定邀请码。没有邀请码请联系客服获取。",
+          error: "购买会员或开通合伙人需要先绑定邀请码。没有邀请码请联系客服获取。",
           code: "NEED_INVITE_CODE",
         },
         { status: 409 }
