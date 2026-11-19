@@ -160,6 +160,10 @@ function CourseCard({
           <img
             src={course.coverUrl}
             alt=""
+            // 卡片封面在首屏之外：每张 webp 约 100KB（2026-11 实测），12 张就是 1.2MB，
+            // 不 lazy 的话全都在首屏抢带宽。顶部的推荐大卡不 lazy —— 它就在首屏里。
+            loading="lazy"
+            decoding="async"
             className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
           />
         ) : (

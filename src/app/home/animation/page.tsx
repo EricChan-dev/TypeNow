@@ -1,5 +1,5 @@
 import type { Metadata } from "next"
-import { and, asc, desc, eq, sql } from "drizzle-orm"
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { courses, lessons, sentences } from "@/lib/db/schema"
 import { aliveCourse, aliveLesson, aliveSentence } from "@/lib/soft-delete"
@@ -32,6 +32,61 @@ export const dynamic = "force-dynamic"
 
 export const metadata: Metadata = {
   title: `视频跟练 - ${BRAND.nameZh}`,
+}
+
+/**
+ * 台词数（卡片上的「N 句」）。
+ *
+ * 【为什么不再 join courses 过滤 content_type】
+ * 那样写看着自然，代价却是灾难性的：`courses.content_type` 上没有索引
+ * （2026-11 生产库实测 `show index from courses` 只有 PRIMARY），MySQL 只能
+ * 从 courses 全表扫起，再逐门课翻课时、逐课时翻台词 —— 1151 门课里只有 12 门
+ * 是视频课，等于为 12 行结果做了约 50 万次索引探测，**实测 19.1 秒**。
+ * 而它排在 `return` 之前，整页 HTML 都被这一个 await 挡住（用户反馈「加载好慢」，
+ * m09209）。
+ *
+ * 现在反过来：课程 id 上面已经查出来了（10 几条），直接 `course_id in (...)`
+ * 让优化器从 lessons 的 idx_lessons_course_id 起手，实测 1.1 秒。
+ *
+ * 【为什么再加一层进程内缓存】
+ * 1.1 秒也不能每次刷新都付一遍，而这个数字纯粹是展示用的 —— 新导入的剧集晚
+ * 一分钟显示正确的句数没有任何影响。60 秒 TTL 让翻页、返回、二次进入直接归零。
+ * PM2 是单 fork 实例，模块级缓存就是唯一那份，不存在多进程不一致。
+ */
+const SENTENCE_COUNT_TTL_MS = 60_000
+const sentenceCountCache: { at: number; counts: Map<string, number> } = {
+  at: 0,
+  counts: new Map<string, number>(),
+}
+
+async function loadSentenceCounts(courseIds: string[]): Promise<Map<string, number>> {
+  if (!db) return new Map<string, number>()
+
+  const fresh = Date.now() - sentenceCountCache.at < SENTENCE_COUNT_TTL_MS
+  const counts = fresh ? new Map(sentenceCountCache.counts) : new Map<string, number>()
+  // 新上架的课不在旧缓存里，单独补；老课命中就直接返回。
+  const missing = fresh ? courseIds.filter((id) => !counts.has(id)) : courseIds
+  if (missing.length === 0) return counts
+
+  const rows = await db
+    .select({
+      courseId: lessons.courseId,
+      total: sql<number>`count(*)`,
+    })
+    .from(sentences)
+    .innerJoin(lessons, eq(lessons.id, sentences.lessonId))
+    // aliveSentence 不能漏 —— 软删的重复导入会让「54 句」写在只有 43 句能播的课上。
+    .where(and(inArray(lessons.courseId, missing), aliveLesson, aliveSentence))
+    .groupBy(lessons.courseId)
+
+  for (const courseId of missing) counts.set(courseId, 0)
+  for (const row of rows) {
+    if (row.courseId) counts.set(row.courseId, Number(row.total))
+  }
+
+  sentenceCountCache.at = Date.now()
+  sentenceCountCache.counts = counts
+  return counts
 }
 
 export default async function AnimationIndexPage() {
@@ -85,27 +140,9 @@ export default async function AnimationIndexPage() {
     */
     .orderBy(desc(courses.learnerCount), asc(courses.title))
 
-  /*
-    台词数（卡片上的「N 句」）：一次 group by 拿全，不按课循环查（N+1）。
-    sentences 上只有 lessonId，所以要 join lessons 才能按课汇总；
-    `aliveSentence` 不能漏 —— 软删的重复导入会让「54 句」写在只有 43 句能播的课上。
-  */
-  const sentenceCounts = new Map<string, number>()
-  if (rows.length > 0) {
-    const counts = await db
-      .select({
-        courseId: lessons.courseId,
-        total: sql<number>`count(*)`,
-      })
-      .from(sentences)
-      .innerJoin(lessons, eq(lessons.id, sentences.lessonId))
-      .innerJoin(courses, eq(courses.id, lessons.courseId))
-      .where(and(eq(courses.contentType, "video"), aliveLesson, aliveSentence))
-      .groupBy(lessons.courseId)
-    for (const c of counts) {
-      if (c.courseId) sentenceCounts.set(c.courseId, Number(c.total))
-    }
-  }
+  const sentenceCounts = rows.length > 0
+    ? await loadSentenceCounts(rows.map((r) => r.id))
+    : new Map<string, number>()
 
   const now = Date.now()
   const NEW_WINDOW_MS = 30 * 24 * 60 * 60 * 1000
