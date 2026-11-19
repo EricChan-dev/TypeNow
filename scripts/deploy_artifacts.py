@@ -53,34 +53,39 @@ def safe_target(root, name):
     return target
 
 
-def archive_shim(archive, shim):
-    """把 Turbopack 的外部依赖垫片改写成可移植的转发包。
+def shim_aliases(repo):
+    """收集 Turbopack 的外部依赖别名：<包名>-<hash> → 真实包名。
 
-    Turbopack 对经 pnpm 符号链接解析的外部依赖会生成
-    `.next/node_modules/<包名>-<hash>` → 构建机 pnpm store 的链接。
-    它只在构建机成立：换台机器部署后 require 直接失败
-    （实测 `Cannot find module 'mysql2-6e984fd308d41e98'`，服务起得来但
-    每个请求 500）。归档里改写成同名实目录，index.js 转发到真实包名，
-    由服务器上已安装的 node_modules 提供实现 —— 不再重复打包依赖，
-    也不再依赖构建机路径。
+    Turbopack 把经 pnpm 符号链接解析的外部依赖改写成
+    `.next/node_modules/<包名>-<hash>` 并且只在该目录下放一个指向构建机
+    pnpm store 的链接。链接不随归档跨机器迁移，服务会「起得来但每个请求
+    500」（实测 `Cannot find module 'mysql2-6e984fd308d41e98/promise'`）。
+    这里把别名记下来，归档时把构建产物里的别名换回真实包名，由服务器上已
+    安装的 node_modules 解析；子路径（`/promise`）和包内依赖都回到 pnpm
+    正常解析链路上。
     """
-    match = SHIM_NAME.match(shim.name)
-    if not match:
-        raise ValueError('unexpected build dependency entry: ' + shim.name)
-    if not (shim.is_symlink() or shim.is_dir()):
-        raise ValueError('unexpected build dependency entry: ' + shim.name)
-    package = match.group('package')
-    files = {
-        'package.json': json.dumps({'name': shim.name, 'version': '0.0.0', 'main': 'index.js'}),
-        'index.js': 'module.exports = require(' + json.dumps(package) + ');\n',
-    }
-    for name, text in files.items():
-        data = text.encode()
-        info = tarfile.TarInfo(name='.next/node_modules/' + shim.name + '/' + name)
-        info.size = len(data)
-        info.mode = 0o644
-        info.uid = info.gid = 0
-        archive.addfile(info, io.BytesIO(data))
+    root = repo / '.next/node_modules'
+    aliases = {}
+    for shim in sorted(root.iterdir() if root.is_dir() else []):
+        match = SHIM_NAME.match(shim.name)
+        if not match or not (shim.is_symlink() or shim.is_dir()):
+            raise ValueError('unexpected build dependency entry: ' + shim.name)
+        aliases[shim.name] = match.group('package')
+    return aliases
+
+
+TEXT_SUFFIXES = ('.js', '.mjs', '.cjs')
+
+
+def rewrite_externals(path, aliases):
+    """返回替换过外部别名的内容；没有改动时返回 None（按原文件归档）。"""
+    if not aliases or path.suffix not in TEXT_SUFFIXES:
+        return None
+    data = path.read_bytes()
+    rewritten = data
+    for alias, package in aliases.items():
+        rewritten = rewritten.replace(alias.encode(), package.encode())
+    return None if rewritten == data else rewritten
 
 
 def pack(repo, output):
@@ -98,7 +103,7 @@ def pack(repo, output):
     with tempfile.TemporaryDirectory(prefix='typenow-manifest-') as tmp:
         meta = Path(tmp) / 'release.json'
         meta.write_text(json.dumps(manifest))
-        shim_root = repo / '.next/node_modules'
+        aliases = shim_aliases(repo)
         with tarfile.open(output, 'w:gz') as archive:
             archive.add(meta, arcname='release.json')
             for name in ['next.config.ts', 'package.json', 'pnpm-lock.yaml', *public]:
@@ -114,9 +119,16 @@ def pack(repo, output):
                     continue
                 if path.is_symlink() or not (path.is_file() or path.is_dir()):
                     raise ValueError('unsupported build entry: ' + str(rel))
-                archive.add(path, arcname=str(rel), recursive=False)
-            for shim in sorted(shim_root.iterdir() if shim_root.is_dir() else []):
-                archive_shim(archive, shim)
+                rewritten = rewrite_externals(path, aliases) if path.is_file() else None
+                if rewritten is None:
+                    archive.add(path, arcname=str(rel), recursive=False)
+                else:
+                    info = tarfile.TarInfo(name=str(rel))
+                    info.size = len(rewritten)
+                    info.mode = path.stat().st_mode & 0o777
+                    info.mtime = int(path.stat().st_mtime)
+                    archive.addfile(info, io.BytesIO(rewritten))
+
     return manifest
 
 
