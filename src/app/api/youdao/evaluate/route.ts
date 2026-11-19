@@ -10,8 +10,8 @@ import { toShanghaiDateStr } from "@/lib/practice-stats"
 import {
   AI_OVERAGE_DIAMOND_COST,
   DAY_MS,
-  FREE_PRONUNCIATION_PER_DAY,
-  PRO_PRONUNCIATION_PER_DAY,
+  membershipTier,
+  pronunciationDailyCap,
   pronunciationQuotaExhaustedMessage,
 } from "@/lib/membership-benefits"
 import { ensureDailyMemberGrant } from "@/lib/member-grant"
@@ -80,7 +80,18 @@ function isPracticeItemId(id: unknown): id is string {
  * 原子扣费挡并发超额，失败退款 —— 与 chat 路由「先扣费再调 LLM」同一取舍。
  */
 
-const MAX_EVALUATE_PER_IP_HOUR = 60
+/**
+ * 同一 IP 每小时的评测上限。
+ *
+ * **2026-11 从 60 提到 300**：会员额度改成「不限次」之后，这个闸就是真正的
+ * 天花板 —— 60 次/小时会让一个正常用户在半小时内撞墙，而他买的是「不限次」。
+ * 直接骂「说好的不限次呢」。
+ *
+ * 更麻烦的是 NAT：学校、公司、运营商级 NAT 下几十上百人共用一个出口 IP，
+ * 60 次/小时会被同一栋楼里的其他人白白吃掉。300 仍然能挡住单机刷量
+ * （一个脚本一分钟就能跑上百次），但不再误伤共享带宽的正常用户。
+ */
+const MAX_EVALUATE_PER_IP_HOUR = 300
 // 评测对象是句子，500 字符足够。
 const MAX_TEXT_LENGTH = 500
 // 音频体积上限：16k/16bit/单声道 120 秒 ≈ 3.8MB 原始数据、base64 后约 5.1MB。
@@ -134,13 +145,20 @@ export async function POST(request: Request) {
   // 窗口取一天，且必须配合 rate-limit 的「按桶窗口清理」才不会被截短成 1 小时。
   const [viewer] = db
     ? await db
-        .select({ isPro: users.isPro, proExpires: users.proExpires })
+        .select({
+          isPro: users.isPro,
+          proExpires: users.proExpires,
+          isPartner: users.isPartner,
+        })
         .from(users)
         .where(eq(users.id, session.userId))
         .limit(1)
     : []
   const isPro = isProActive(viewer)
-  const dailyQuota = isPro ? PRO_PRONUNCIATION_PER_DAY : FREE_PRONUNCIATION_PER_DAY
+  // 档位判定收敛在 lib/membership-benefits（免费 / 会员 / 合伙人三档）。
+  // 路由不再自己写 `isPro ? A : B` —— 那样每加一档就要同时改 4 个路由。
+  const tier = membershipTier(isPro, Boolean(viewer?.isPartner))
+  const dailyQuota = pronunciationDailyCap(tier)
 
   const userLimit = checkRateLimit(
     "youdao-evaluate-user-daily",

@@ -43,6 +43,8 @@ import {
   PRO_BENEFITS,
   PRO_PRONUNCIATION_PER_DAY,
   PROMOTER_BENEFITS,
+  PARTNER_AI_TALK_PER_DAY,
+  PRO_AI_TALK_PER_DAY,
   analyzeQuotaExhaustedMessage,
   pronunciationQuotaExhaustedMessage,
 } from "@/lib/membership-benefits"
@@ -88,11 +90,13 @@ describe("额度常量", () => {
 })
 
 describe("超额提示文案（evaluate 429 / limit 接口 / analyze 429 共用）", () => {
-  it("免费用户 → 引导升级，数字取自常量而不是写死", () => {
+  it("免费用户 → 引导升级，说的是「不限次」而不是会员的具体数字", () => {
     const msg = pronunciationQuotaExhaustedMessage(false)
     expect(msg).toContain(String(FREE_PRONUNCIATION_PER_DAY))
-    expect(msg).toContain(String(PRO_PRONUNCIATION_PER_DAY))
+    expect(msg).toContain("不限次")
     expect(msg).toContain("开通会员")
+    // 会员的软上限是内部值，绝不写进用户可见文案 —— 否则它就成了公开承诺
+    expect(msg).not.toContain(String(PRO_PRONUNCIATION_PER_DAY))
   })
 
   it("会员钻石充足 → 提示可消耗钻石继续（含余额，不引导升级）", () => {
@@ -149,11 +153,18 @@ describe("PRO_BENEFITS · 会员卖点必须真的只给会员", () => {
     expect(quotaBenefits.length).toBeGreaterThan(0)
     for (const b of quotaBenefits) {
       if (b.gate.kind !== "quota") continue
-      // 会员额度必须出现在文案里
-      expect(`${b.label} ${b.claim}`).toContain(String(b.gate.proPerDay))
+      const text = `${b.label} ${b.claim}`
+      // 会员额度必须出现在文案里 —— 除非这一项对外是「不限次」。
+      // 2026-11：跟读评分的会员额度改成了不限次，软上限（500/1000）是内部值，
+      // 写进用户可见文案就等于把它变成公开承诺，所以这里允许「不限次」替代数字。
+      if (text.includes("不限次")) {
+        expect(b.gate.proPerDay).toBeGreaterThan(b.gate.freePerDay)
+      } else {
+        expect(text).toContain(String(b.gate.proPerDay))
+      }
       // 免费额度若 > 0 也必须出现（否则用户不知道免费用得完多少）
       if (b.gate.freePerDay > 0) {
-        expect(`${b.label} ${b.claim}`).toContain(String(b.gate.freePerDay))
+        expect(text).toContain(String(b.gate.freePerDay))
       }
     }
   })
@@ -244,9 +255,17 @@ describe("COMPARISON_ROWS · 对比表", () => {
   it("跟读评分与 AI 助手的行直接取自额度常量", () => {
     const row = (feature: string) => COMPARISON_ROWS.find((r) => r.feature === feature)
     expect(row("跟读评分")?.free).toContain(String(FREE_PRONUNCIATION_PER_DAY))
-    expect(row("跟读评分")?.monthly).toContain(String(PRO_PRONUNCIATION_PER_DAY))
+    // 会员列写「不限次」，不写软上限（2026-11 决策，见常量注释）
+    expect(row("跟读评分")?.monthly).toBe("不限次")
     expect(row("AI 私教助手")?.free).toContain(String(FREE_AI_CHAT_PER_DAY))
     expect(row("AI 私教助手")?.monthly).toContain(String(PRO_AI_CHAT_PER_DAY))
+  })
+
+  it("AI 口语行区分会员与合伙人额度（合伙人更高的唯一公开差异点）", () => {
+    const row = COMPARISON_ROWS.find((r) => r.feature === "AI 口语对话")
+    expect(row?.monthly).toContain(String(PRO_AI_TALK_PER_DAY))
+    expect(row?.lifetime).toContain(String(PARTNER_AI_TALK_PER_DAY))
+    expect(row?.lifetime).not.toBe(row?.monthly)
   })
 
   it("月/季/年三档功能一致（只差时长与价格）", () => {
@@ -412,13 +431,23 @@ describe("事实源本身", () => {
 })
 
 describe("接口与文案同源（防漂移的核心）", () => {
-  it("evaluate 路由从事实源 import 额度常量，而不是自己写数", () => {
+  it("evaluate 路由从事实源 import 额度，而不是自己写数或自己写三元分支", () => {
     const src = read("src/app/api/youdao/evaluate/route.ts")
     expect(src).toContain("@/lib/membership-benefits")
-    expect(src).toContain("PRO_PRONUNCIATION_PER_DAY")
-    expect(src).toContain("FREE_PRONUNCIATION_PER_DAY")
+    // 2026-11 起档位是三档（免费/会员/合伙人），额度取值必须走解析函数，
+    // 路由里不能再出现 `isPro ? PRO_... : FREE_...` 这种两分支写法
+    expect(src).toContain("pronunciationDailyCap")
+    expect(src).toContain("membershipTier")
+    expect(src).not.toContain("isPro ? PRO_PRONUNCIATION_PER_DAY")
     // 旧实现是"每用户 30 次/小时"的硬编码常量，不得回退
     expect(src).not.toContain("MAX_EVALUATE_PER_USER_HOUR")
+  })
+
+  it("额度只读接口与 evaluate 路由同一份档位判定（否则界面会撒谎）", () => {
+    const src = read("src/app/api/youdao/evaluate/limit/route.ts")
+    expect(src).toContain("pronunciationDailyCap")
+    expect(src).toContain("membershipTier")
+    expect(src).toContain("isPartner")
   })
 
   it("analyze 路由用「日期键 + 一天窗口」的每日额度，且按会员区分", () => {

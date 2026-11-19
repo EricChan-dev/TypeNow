@@ -35,10 +35,10 @@ import {
   FREE_AI_TALK_PER_DAY,
   FREE_PRONUNCIATION_PER_DAY,
   MEMBER_DAILY_DIAMONDS,
+  PARTNER_AI_TALK_PER_DAY,
   PRO_AI_ANALYZE_PER_DAY,
   PRO_AI_CHAT_PER_DAY,
   PRO_AI_TALK_PER_DAY,
-  PRO_PRONUNCIATION_PER_DAY,
 } from "@/lib/membership-benefits"
 import { FREE_PRACTICE_MINUTES_PER_DAY } from "@/lib/free-time"
 import { TrialClaimButton } from "@/components/home/TrialClaimButton"
@@ -71,18 +71,28 @@ const FREE_FEATURES: readonly Feature[] = [
   { Icon: BookOpen, text: "背单词与生词本全面开放" },
   { Icon: Mic, text: `跟读评分每天 ${FREE_PRONUNCIATION_PER_DAY} 次`, tone: "ai" },
   { Icon: Flame, text: `AI 私教助手每天 ${FREE_AI_CHAT_PER_DAY} 次`, tone: "ai" },
-  { Icon: Flame, text: `AI 口语对话每天 ${FREE_AI_TALK_PER_DAY} 次`, tone: "ai" },
+  { Icon: Flame, text: `AI 口语对话每天 ${FREE_AI_TALK_PER_DAY} 局`, tone: "ai" },
   { Icon: Flame, text: `AI 句子讲解每天 ${FREE_AI_ANALYZE_PER_DAY} 次`, tone: "ai" },
   { Icon: X, text: "无推广返利权限", tone: "underline" },
 ]
 
-/** 会员卡权益：即 PRO_BENEFITS 的用户面表述。 */
+/**
+ * 会员卡权益：即 PRO_BENEFITS 的用户面表述。
+ *
+ * **跟读评分写「不限次」而不是数字**（2026-11）：服务端仍有不公开的日软上限，
+ * 那是挡脚本刷量的兜底，不属于对用户的承诺口径 —— 把 500 印在会员页上，
+ * 以后想调大就得改一份「已经对用户说过的话」。
+ */
 const PRO_FEATURES: readonly Feature[] = [
   { Icon: Check, text: "解锁全部课程完整内容" },
   { Icon: Check, text: "打字练习不限次" },
-  { Icon: Check, text: `跟读评分每天 ${PRO_PRONUNCIATION_PER_DAY} 次` },
+  { Icon: Mic, text: "跟读评分不限次，想练几遍练几遍" },
   { Icon: Flame, text: `AI 私教助手每天 ${PRO_AI_CHAT_PER_DAY} 次`, tone: "ai" },
-  { Icon: Flame, text: `AI 口语对话每天 ${PRO_AI_TALK_PER_DAY} 次`, tone: "ai" },
+  {
+    Icon: Flame,
+    text: `AI 口语对话每天 ${PRO_AI_TALK_PER_DAY} 局（约 ${PRO_AI_TALK_PER_DAY * 5} 轮开口）`,
+    tone: "ai",
+  },
   { Icon: Flame, text: `AI 句子讲解每天 ${PRO_AI_ANALYZE_PER_DAY} 次`, tone: "ai" },
   { Icon: Gem, text: `会员每天赠送 ${MEMBER_DAILY_DIAMONDS} 颗钻石`, tone: "ai" },
   { Icon: X, text: "无推广返利权限", tone: "underline" },
@@ -97,9 +107,15 @@ const PRO_FEATURES: readonly Feature[] = [
  * 是《禁止传销条例》第七条(二)认定「变相入门费」最直接的材料。
  * 推广权益仍然存在（见下方说明），但不再作为购买理由展示 ——
  * 已开通的人去推广中心看比例，那里才是它的位置。
+ *
+ * 2026-11：加一条**额度**差异（AI 口语 50 局 vs 会员 30 局）。
+ * 这不是推广权益，是学习权益，可以放心当卖点；而且它是 ¥699 与 ¥199
+ * 之间唯一能量化的学习差异 —— 没有这一条，两档读起来一模一样。
  */
 const PARTNER_FEATURES: readonly Feature[] = [
   { Icon: Check, text: "含会员卡全部学习权益" },
+  { Icon: Mic, text: "跟读评分不限次" },
+  { Icon: Flame, text: `AI 口语对话每天 ${PARTNER_AI_TALK_PER_DAY} 局（会员卡 ${PRO_AI_TALK_PER_DAY} 局）`, tone: "ai" },
   { Icon: Check, text: "一次买断，终身有效，不再续费" },
   { Icon: Check, text: "学习数据永久保留，课程不再单独付费" },
 ]

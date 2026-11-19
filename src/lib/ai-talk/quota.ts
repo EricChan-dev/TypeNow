@@ -29,14 +29,18 @@ export async function getUsedAiTalkToday(userId: string): Promise<number> {
   return Number(row?.cnt ?? 0)
 }
 
-/** 当前额度快照（给前端/接口展示用）。 */
+/**
+ * 当前额度快照（给前端/接口展示用）。
+ *
+ * 入参是**已经解析好的上限**，不是 (isPro, free, pro) 三件套 ——
+ * 2026-11 加了合伙人档（免费 3 / 会员 30 / 合伙人 50），
+ * 两分支的布尔写法无处安放第三档；解析统一走 membership-benefits 的
+ * `aiTalkDailyLimit`，这里只负责数数。
+ */
 export async function getAiTalkQuota(
   userId: string,
-  isPro: boolean,
-  freeLimit: number,
-  proLimit: number,
+  limit: number,
 ): Promise<{ limit: number; used: number; remaining: number }> {
-  const limit = isPro ? proLimit : freeLimit
   const used = await getUsedAiTalkToday(userId)
   return { limit, used, remaining: Math.max(0, limit - used) }
 }

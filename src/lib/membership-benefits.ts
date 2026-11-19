@@ -54,22 +54,52 @@ import { findPlan, formatYuan, type PlanKey } from "@/lib/pricing"
 export const DAY_MS = 24 * 60 * 60 * 1000
 
 /**
+ * 会员档位（额度口径）。
+ *
+ * 免费 / 会员卡（月·季·年）/ 合伙人版（¥699 终身买断）。
+ * 合伙人**不是**「会员 + 推广资格」这么简单：它在 AI 相关额度上单独一档，
+ * 见下方 aiTalkDailyLimit 与 pronunciationDailyCap。判定必须从这里出，
+ * 各路由不要自己写 `isPro ? A : B`。
+ */
+export type MembershipTier = "free" | "pro" | "partner"
+
+/** 由用户身份推出档位。合伙人一定是会员（买断时同时置 isPro），所以先看 isPro。 */
+export function membershipTier(isPro: boolean, isPartner = false): MembershipTier {
+  if (!isPro) return "free"
+  return isPartner ? "partner" : "pro"
+}
+
+/**
  * 跟读评分（有道语音评测）的每日额度。
  *
  * **2026-10 重定标（原 3/30）：** 3 次连一句都练不到位 —— 一次跟读会话的自然用量
  * 约是「一节课 10 句 × 每句 2–3 遍 ≈ 20–30 次」，免费 3 次/天违背了
  * 「免费档要给完整体验单元」的原则（与免费时长同理：每天 30 分钟内全站课程完整可用）。
  *
- * 现在：免费 10 次/天（够把一课的开头练出感觉），会员 100 次/天（对齐竞品上限线）。
- * 会员超出后**不再硬停**，而是照 AI 私教的模式消耗钻石（见 AI_OVERAGE_DIAMOND_COST）；
- * 免费用户维持硬停 —— 他们没有钻石，想扣也没得扣。
+ * **2026-11 再次重定标：会员从「每天 100 次」改为「不限次」。**
+ * 依据（生产库实测，2026-11-19）：
+ *   · 单次成本 ¥0.005（有道按量 50 元/万次），真实重度用户一天 100–150 次 ≈ ¥0.5–0.75；
+ *   · 年卡 ¥199/365 = ¥0.55/天，对应约 110 次/天 —— 正常使用覆盖得住，
+ *     只有脚本刷量或账号共享才会破线；
+ *   · 全站至今只产生 132 条评分记录（11 个用户），把额度写死在 100 次是
+ *     **在为一个不存在的成本问题牺牲卖点**。
  *
- * 成本口径：有道按量约 ¥0.005/次（资源包 5 万次 ¥212 ≈ ¥0.0042/次），
- * 会员打满 100 次/天 ≈ ¥0.5/天，可控；真正要盯的是免费档的触顶率 ——
- * 上线后用 /api/youdao/evaluate/limit 的数据校准档位。
+ * 因此：对用户说「不限次」，服务端仍留一道**不公开的日软上限**挡异常流量。
+ * 撞到软上限后走钻石兜底（AI_OVERAGE_DIAMOND_COST），不是直接拒绝 ——
+ * 这样既不做「假的不限次」，成本也有天花板。
  */
 export const FREE_PRONUNCIATION_PER_DAY = 10
-export const PRO_PRONUNCIATION_PER_DAY = 100
+/** 会员卡（月/季/年）的软上限。**不要写进任何用户可见文案**，对外是「不限次」。 */
+export const PRO_PRONUNCIATION_PER_DAY = 500
+/** 合伙人版的软上限：会员卡的 2 倍。同样不对用户公开具体数字。 */
+export const PARTNER_PRONUNCIATION_PER_DAY = 1000
+
+/** 跟读评测的每日生效上限（软闸）。路由一律通过它取值，不要各自三元运算。 */
+export function pronunciationDailyCap(tier: MembershipTier): number {
+  if (tier === "partner") return PARTNER_PRONUNCIATION_PER_DAY
+  if (tier === "pro") return PRO_PRONUNCIATION_PER_DAY
+  return FREE_PRONUNCIATION_PER_DAY
+}
 
 /**
  * AI 私教助手（DeepSeek）的每日免费提问次数。
@@ -92,11 +122,25 @@ export const PRO_AI_CHAT_PER_DAY = 20
  * 口径是「一局」而不是「一轮」：一次练习通常 5 轮，按轮计会把权益页的
  * 「每天 N 次」放大 5 倍，用户看到的次数与实际开口次数对不上。
  *
- * 2026-11 新增 AI 口语后，把原来首页/会员页的「AI 评测次数」口径
- * 切到 AI 口语对话；句子跟读评分仍保留为独立额度（FREE/PRO_PRONUNCIATION）。
+ * **2026-11 提额：会员 20 → 30 局，合伙人单列 50 局。**
+ * 成本依据：一局 5 轮 ≈ LLM ¥0.003/轮 + 朗读 TTS ¥0.012/轮 ≈ ¥0.075/局，
+ * 打满 30 局 ≈ ¥2.25/天。看起来比月卡的一天 ¥0.97 高，但 30 局 ≈ 150 轮
+ * 真实开口、等于连说 1.5 小时 —— 现实中不存在天天打满的用户
+ * （全站历史累计只有 79 次 ai-talk-turn 调用）。提额的实质成本接近于零，
+ * 换来一个可量化、可比较的卖点。
+ *
+ * 合伙人 50 局是**公开差异点**（不像跟读软闸那样隐藏），所以文案里照实写。
  */
 export const FREE_AI_TALK_PER_DAY = 3
-export const PRO_AI_TALK_PER_DAY = 20
+export const PRO_AI_TALK_PER_DAY = 30
+export const PARTNER_AI_TALK_PER_DAY = 50
+
+/** AI 口语对话的每日生效上限。路由一律通过它取值。 */
+export function aiTalkDailyLimit(tier: MembershipTier): number {
+  if (tier === "partner") return PARTNER_AI_TALK_PER_DAY
+  if (tier === "pro") return PRO_AI_TALK_PER_DAY
+  return FREE_AI_TALK_PER_DAY
+}
 
 /**
  * 会员每日赠送的钻石。
@@ -146,22 +190,30 @@ export const PRO_AI_ANALYZE_PER_DAY = 200
 // 收敛成函数后，「同一身份 + 同一钻石余额」必然得到同一句话。
 // 接钻石兜底后，会员的提示多一层口径：钻石够 → 引导消耗钻石继续，不足 → 明天再来。
 
-/** 跟读评分每日额度用尽的提示（evaluate 路由 429 与 limit 接口共用）。 */
+/**
+ * 跟读评分每日额度用尽的提示（evaluate 路由 429 与 limit 接口共用）。
+ *
+ * **会员分支绝不出现具体数字**：会员对外是「不限次」，撞到的是不公开的
+ * 异常流量软上限。这里若写「会员每天 500 次」，软上限就变成了公开承诺 ——
+ * 以后想调大就不只是改代码，而是改一份对用户说过的话。
+ */
 export function pronunciationQuotaExhaustedMessage(isPro: boolean, diamondBalance = 0): string {
   if (!isPro) {
-    return `今日免费评测次数已用完（每天 ${FREE_PRONUNCIATION_PER_DAY} 次），开通会员可提升至每天 ${PRO_PRONUNCIATION_PER_DAY} 次`
+    return `今日免费评测次数已用完（每天 ${FREE_PRONUNCIATION_PER_DAY} 次），开通会员后跟读评测不限次`
   }
   if (diamondBalance >= AI_OVERAGE_DIAMOND_COST) {
-    return `今日评测次数已用完（会员每天 ${PRO_PRONUNCIATION_PER_DAY} 次），可消耗 ${AI_OVERAGE_DIAMOND_COST} 颗钻石继续评测（剩余 ${diamondBalance} 颗）`
+    return `今日评测次数已达上限，可消耗 ${AI_OVERAGE_DIAMOND_COST} 颗钻石继续评测（剩余 ${diamondBalance} 颗）`
   }
-  return `今日评测次数已用完（会员每天 ${PRO_PRONUNCIATION_PER_DAY} 次），钻石也不足（每次需 ${AI_OVERAGE_DIAMOND_COST} 颗），请明天再来`
+  return `今日评测次数已达上限，钻石也不足（每次需 ${AI_OVERAGE_DIAMOND_COST} 颗），请明天再来`
 }
 
 /** AI 口语对练每日额度用尽的提示（ai-talk/turn 429 与 limit 接口共用）。 */
-export function aiTalkQuotaExhaustedMessage(isPro: boolean): string {
-  return isPro
-    ? `今日 AI 口语对话次数已用完（会员每天 ${PRO_AI_TALK_PER_DAY} 次），明天 00:00 后恢复`
-    : `今日免费 AI 口语对话次数已用完（每天 ${FREE_AI_TALK_PER_DAY} 次），开通会员可提升至每天 ${PRO_AI_TALK_PER_DAY} 次`
+export function aiTalkQuotaExhaustedMessage(tier: MembershipTier): string {
+  if (tier === "free") {
+    return `今日免费 AI 口语对话次数已用完（每天 ${FREE_AI_TALK_PER_DAY} 局），开通会员可提升至每天 ${PRO_AI_TALK_PER_DAY} 局`
+  }
+  const limit = aiTalkDailyLimit(tier)
+  return `今日 AI 口语对话次数已用完（${tier === "partner" ? "合伙人版" : "会员"}每天 ${limit} 局），明天 00:00 后恢复`
 }
 
 /** AI 句子讲解每日额度用尽的提示（analyze 路由 429 用）。 */
@@ -212,7 +264,9 @@ export const PRO_BENEFITS: readonly Benefit[] = [
   {
     id: "pronunciation",
     label: "跟读评分",
-    claim: `每天 ${PRO_PRONUNCIATION_PER_DAY} 次语音评测（免费用户每天 ${FREE_PRONUNCIATION_PER_DAY} 次）`,
+    // 「不限次」是 2026-11 的新卖点（见 FREE/PRO_PRONUNCIATION 的决策依据）。
+    // 括号里保留免费档的数字，是为了让「为什么要付费」在同一行里读得出来。
+    claim: `跟读评测不限次，想练几遍练几遍（免费用户每天 ${FREE_PRONUNCIATION_PER_DAY} 次）`,
     gate: {
       kind: "quota",
       freePerDay: FREE_PRONUNCIATION_PER_DAY,
@@ -228,7 +282,8 @@ export const PRO_BENEFITS: readonly Benefit[] = [
   {
     id: "ai-talk",
     label: "AI 口语对话",
-    claim: `每天 ${PRO_AI_TALK_PER_DAY} 次 AI 口语对话（免费用户每天 ${FREE_AI_TALK_PER_DAY} 次）`,
+    // 用「局」而不是「次」：一局约 5 轮真实开口，这个数字才对得上用户的体感。
+    claim: `每天 ${PRO_AI_TALK_PER_DAY} 局 AI 口语对话，一局约 5 轮开口（免费用户每天 ${FREE_AI_TALK_PER_DAY} 局）`,
     gate: {
       kind: "quota",
       freePerDay: FREE_AI_TALK_PER_DAY,
@@ -283,6 +338,16 @@ export const LIFETIME_BENEFITS: readonly Benefit[] = [
     id: "lifetime-access",
     label: "永久免费解锁全部会员功能",
     claim: "一次买断，终身有效，不再续费",
+    gate: { kind: "lifetime" },
+  },
+  {
+    // 2026-11：合伙人需要一条**可比较**的额度差异，否则 ¥699 与 ¥199 的
+    // 学习权益读起来完全一样（只差推广资格，而推广资格按合规要求不上购买页）。
+    // AI 口语的局数是公开数字，拿它当差异点最干净；跟读的软上限不公开，
+    // 因此这里只说「不限次」，不写 1000 这种内部值。
+    id: "lifetime-quota",
+    label: "更高的 AI 口语额度",
+    claim: `AI 口语对话每天 ${PARTNER_AI_TALK_PER_DAY} 局（会员卡 ${PRO_AI_TALK_PER_DAY} 局）；跟读评测同样不限次`,
     gate: { kind: "lifetime" },
   },
 ]
@@ -412,10 +477,12 @@ export const COMPARISON_ROWS: readonly ComparisonRow[] = [
   {
     feature: "跟读评分",
     free: `每天 ${FREE_PRONUNCIATION_PER_DAY} 次`,
-    monthly: `每天 ${PRO_PRONUNCIATION_PER_DAY} 次`,
-    quarterly: `每天 ${PRO_PRONUNCIATION_PER_DAY} 次`,
-    yearly: `每天 ${PRO_PRONUNCIATION_PER_DAY} 次`,
-    lifetime: `每天 ${PRO_PRONUNCIATION_PER_DAY} 次`,
+    // 2026-11：三档付费会员一律「不限次」。服务端仍有不公开的软上限，
+    // 但那是防刷量的兜底，不属于对用户承诺的口径。
+    monthly: "不限次",
+    quarterly: "不限次",
+    yearly: "不限次",
+    lifetime: "不限次",
   },
   {
     feature: "AI 私教助手",
@@ -427,11 +494,12 @@ export const COMPARISON_ROWS: readonly ComparisonRow[] = [
   },
   {
     feature: "AI 口语对话",
-    free: `每天 ${FREE_AI_TALK_PER_DAY} 次`,
-    monthly: `每天 ${PRO_AI_TALK_PER_DAY} 次`,
-    quarterly: `每天 ${PRO_AI_TALK_PER_DAY} 次`,
-    yearly: `每天 ${PRO_AI_TALK_PER_DAY} 次`,
-    lifetime: `每天 ${PRO_AI_TALK_PER_DAY} 次`,
+    free: `每天 ${FREE_AI_TALK_PER_DAY} 局`,
+    monthly: `每天 ${PRO_AI_TALK_PER_DAY} 局`,
+    quarterly: `每天 ${PRO_AI_TALK_PER_DAY} 局`,
+    yearly: `每天 ${PRO_AI_TALK_PER_DAY} 局`,
+    // 合伙人单列更高额度：这是 ¥699 相对 ¥199 唯一能量化的学习权益差异
+    lifetime: `每天 ${PARTNER_AI_TALK_PER_DAY} 局`,
   },
   {
     feature: "AI 句子讲解",
@@ -527,4 +595,4 @@ export const COMPARISON_ROWS: readonly ComparisonRow[] = [
  * 见 docs/distribution-compliance.md §七 禁用词。
  */
 export const COMPARISON_NOTE =
-  "四档付费会员的学习权益完全一致，只差时长与价格。合伙人版（¥699）在此基础上额外享有推广权益：专属邀请链接、按被推荐人实际付费金额计算的佣金，以及收益提现。"
+  "月卡 / 季卡 / 年卡的学习权益完全一致，只差时长与价格；合伙人版（¥699）在此基础上额外享有更高的 AI 口语额度与推广权益：专属邀请链接、按被推荐人实际付费金额计算的佣金，以及收益提现。"

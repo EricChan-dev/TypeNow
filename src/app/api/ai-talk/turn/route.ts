@@ -17,9 +17,9 @@ import { db } from "@/lib/db"
 import { users } from "@/lib/db/schema"
 import { isProActive } from "@/lib/subscription"
 import {
-  FREE_AI_TALK_PER_DAY,
-  PRO_AI_TALK_PER_DAY,
+  aiTalkDailyLimit,
   aiTalkQuotaExhaustedMessage,
+  membershipTier,
 } from "@/lib/membership-benefits"
 import {
   getUsedAiTalkToday,
@@ -130,14 +130,16 @@ export async function POST(request: Request) {
         .where(eq(users.id, userId))
         .limit(1)
       const isPro = isProActive(viewer)
-      const limit = isPro ? PRO_AI_TALK_PER_DAY : FREE_AI_TALK_PER_DAY
+      // 三档取额度（免费 3 / 会员 30 / 合伙人 50），判定收敛在 membership-benefits
+      const tier = membershipTier(isPro, Boolean(viewer?.isPartner))
+      const limit = aiTalkDailyLimit(tier)
       const used = await getUsedAiTalkToday(userId)
       if (used >= limit) {
         return NextResponse.json(
           {
             error: "ai_talk_quota",
             code: "quota_exhausted",
-            message: aiTalkQuotaExhaustedMessage(isPro),
+            message: aiTalkQuotaExhaustedMessage(tier),
           },
           { status: 429 },
         )

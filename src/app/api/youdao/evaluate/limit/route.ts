@@ -9,8 +9,8 @@ import { toShanghaiDateStr } from "@/lib/practice-stats"
 import {
   AI_OVERAGE_DIAMOND_COST,
   DAY_MS,
-  FREE_PRONUNCIATION_PER_DAY,
-  PRO_PRONUNCIATION_PER_DAY,
+  membershipTier,
+  pronunciationDailyCap,
   pronunciationQuotaExhaustedMessage,
 } from "@/lib/membership-benefits"
 import { getDiamondBalance } from "@/lib/diamond-ledger"
@@ -35,13 +35,14 @@ import { getDiamondBalance } from "@/lib/diamond-ledger"
  * ── 返回口径与 evaluate 路由严格同源 ────────────────────────────────────────
  *
  * 桶名 `youdao-evaluate-user-daily`、键 `${userId}:${上海日历日}`、窗口一天、
- * 额度按会员身份区分 —— 全部照抄 `api/youdao/evaluate/route.ts:126-141`。
- * 两处一旦漂移，会出现「这里说还有 1 次、点下去却被 429」的鬼故事。
+ * 额度按**档位**区分（免费 / 会员 / 合伙人） —— 额度与档位一律取自
+ * `lib/membership-benefits`（`pronunciationDailyCap` / `membershipTier`），
+ * 与 `api/youdao/evaluate/route.ts` 共用同一份判定。
+ * 两处一旦漂移，会出现「这里说还有次数、点下去却被 429」的鬼故事。
  *
- * **刻意不做的一件事**：合伙人（`isPartnerMember`）**不**豁免额度。
- * evaluate 路由只认 `isProActive`，合伙人并不豁免 —— 在这里显示
- * 「无限次」而路由照旧 429，界面就撒了谎。要开这个口子必须先改路由，
- * 那是单独的决定。
+ * **2026-11 起合伙人单独一档**：此前这里刻意不豁免合伙人，因为 evaluate
+ * 路由只认 `isProActive`、显示「无限次」而路由照旧 429 就是撒谎。
+ * 现在两边同时按三档取值，界面与路由不会再各说各话。
  *
  * ── 钻石兜底口径（2026-10）────────────────────────────────────────────────
  *
@@ -61,13 +62,22 @@ export async function GET() {
 
   const [viewer] = db
     ? await db
-        .select({ isPro: users.isPro, proExpires: users.proExpires })
+        .select({
+          isPro: users.isPro,
+          proExpires: users.proExpires,
+          isPartner: users.isPartner,
+        })
         .from(users)
         .where(eq(users.id, session.userId))
         .limit(1)
     : []
   const isPro = isProActive(viewer)
-  const maxCount = isPro ? PRO_PRONUNCIATION_PER_DAY : FREE_PRONUNCIATION_PER_DAY
+  const tier = membershipTier(isPro, Boolean(viewer?.isPartner))
+  // maxCount 是**软上限**（会员 500 / 合伙人 1000），对外口径是「不限次」。
+  // 之所以还返回它：客户端拿它做兜底文案；只要服务端给了 message，
+  // 用户看到的就是 message（buildSpeakingLimitMessage 优先用 message），
+  // 软上限的具体数字不落到界面上。
+  const maxCount = pronunciationDailyCap(tier)
 
   const peek = peekRateLimit(
     "youdao-evaluate-user-daily",
