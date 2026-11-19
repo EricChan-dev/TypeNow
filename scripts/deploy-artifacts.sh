@@ -8,6 +8,11 @@ DEPLOY_USER="${DEPLOY_USER:-root}"
 DEPLOY_DIR="${DEPLOY_DIR:-/home/admin/TypeNow}"
 PM2_APP="${PM2_APP:-typenow}"
 KEEP_ROLLBACK="${KEEP_ROLLBACK:-2}"
+# 解释器可切换：生产机默认 python3 是 3.6.8（EOL），而 helper 需要 3.8+ 的
+# Path.unlink(missing_ok=True) 等 API。发布路径不允许在服务器上装软件，
+# 所以由运维一次性装好 python3.11，再用 PYTHON_BIN 指过去 —— 不改变系统默认
+# 解释器（dnf 走 /usr/libexec/platform-python，与本开关无关）。
+PYTHON_BIN="${PYTHON_BIN:-python3}"
 DRY_RUN="${DRY_RUN:-0}"
 SKIP_BUILD="${SKIP_BUILD:-0}"
 die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
@@ -17,12 +22,14 @@ die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 [[ "$DEPLOY_HOST" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ && "$DEPLOY_USER" =~ ^[A-Za-z_][A-Za-z0-9_-]*$ ]] || die 'invalid SSH target'
 [[ "$DEPLOY_DIR" == /* && "$DEPLOY_DIR" != / && "$DEPLOY_DIR" != *$'\n'* ]] || die 'DEPLOY_DIR must be an absolute application path'
 [[ "$DRY_RUN" =~ ^[01]$ && "$SKIP_BUILD" =~ ^[01]$ ]] || die 'flags must be 0 or 1'
+# 只允许朴素的可执行名/绝对路径，避免把任意内容拼进远端命令。
+[[ "$PYTHON_BIN" =~ ^[A-Za-z0-9_./-]+$ ]] || die 'invalid PYTHON_BIN'
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
 # 在 build 前拒绝旧解释器，不能等 helper 导入时报错才发现版本不兼容。
 PYTHON_VERSION_CHECK='import sys; sys.exit(0 if sys.version_info >= (3, 8) else "Python 3.8+ required (no automatic install)")'
-command -v python3 >/dev/null || die 'Python 3.8+ required locally (no automatic install)'
-python3 -c "$PYTHON_VERSION_CHECK" || die 'Python 3.8+ required locally (no automatic install)'
+command -v "$PYTHON_BIN" >/dev/null || die "$PYTHON_BIN: Python 3.8+ required locally (no automatic install)"
+"$PYTHON_BIN" -c "$PYTHON_VERSION_CHECK" || die "$PYTHON_BIN: Python 3.8+ required locally (no automatic install)"
 SSH_TARGET="${DEPLOY_USER}@${DEPLOY_HOST}"
 SSH_OPTS=(-o ConnectTimeout=15 -o StrictHostKeyChecking=accept-new)
 if [[ -n "${DEPLOY_SSH_OPTS:-}" ]]; then
@@ -49,19 +56,19 @@ if [[ "$SKIP_BUILD" == 0 ]]; then
   pnpm build
 fi
 # 仅用受管路径打包，不包含 .env、密钥、node_modules 或运行时上传。
-python3 scripts/deploy_artifacts.py pack "$REPO_ROOT" "$WORK/release.tgz"
-SHA="$(python3 -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$WORK/release.tgz")"
-HELPER_SHA="$(python3 -c 'import hashlib; print(hashlib.sha256(open("scripts/deploy_artifacts.py","rb").read()).hexdigest())')"
+"$PYTHON_BIN" scripts/deploy_artifacts.py pack "$REPO_ROOT" "$WORK/release.tgz"
+SHA="$("$PYTHON_BIN" -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$WORK/release.tgz")"
+HELPER_SHA="$("$PYTHON_BIN" -c 'import hashlib; print(hashlib.sha256(open("scripts/deploy_artifacts.py","rb").read()).hexdigest())')"
 if [[ "$DRY_RUN" == 1 ]]; then
   printf 'DRY_RUN: package verified locally; sha256=%s; no remote connection; temporary package removed on exit\n' "$SHA"
   exit 0
 fi
 # python/sha256sum 必须已存在，不能自动安装。独立目录避免同 BUILD_ID 并发互踩。
 # 独立只读检查先于任何远端临时目录和上传；失败时不能产生半套部署现场。
-remote "command -v python3 >/dev/null && python3 -c '$PYTHON_VERSION_CHECK' && command -v sha256sum >/dev/null" || die 'remote requires Python 3.8+ and sha256sum (no automatic install)'
+remote "command -v $PYTHON_BIN >/dev/null && $PYTHON_BIN -c '$PYTHON_VERSION_CHECK' && command -v sha256sum >/dev/null" || die "remote requires $PYTHON_BIN (Python 3.8+) and sha256sum (no automatic install)"
 REMOTE_WORK="$(remote 'mktemp -d /tmp/typenow-release.XXXXXXXX')"
 [[ "$REMOTE_WORK" =~ ^/tmp/typenow-release\.[A-Za-z0-9]+$ ]] || { REMOTE_WORK=""; die 'invalid remote staging path'; }
 scp "${SSH_OPTS[@]}" -q "$WORK/release.tgz" scripts/deploy_artifacts.py "$SSH_TARGET:$REMOTE_WORK/"
 # helper 本身也校验，且在运行前完成；应用包校验在互斥锁内执行。
-remote "printf '%s  %s\n' '$HELPER_SHA' '$REMOTE_WORK/deploy_artifacts.py' | sha256sum -c - >/dev/null && python3 '$REMOTE_WORK/deploy_artifacts.py' deploy $(printf '%q' "$DEPLOY_DIR") '$REMOTE_WORK/release.tgz' '$SHA' '$PM2_APP' '$KEEP_ROLLBACK'"
+remote "printf '%s  %s\n' '$HELPER_SHA' '$REMOTE_WORK/deploy_artifacts.py' | sha256sum -c - >/dev/null && $PYTHON_BIN '$REMOTE_WORK/deploy_artifacts.py' deploy $(printf '%q' "$DEPLOY_DIR") '$REMOTE_WORK/release.tgz' '$SHA' '$PM2_APP' '$KEEP_ROLLBACK'"
 printf 'Deployment committed; previous complete release retained under .deploy-backups.\n'

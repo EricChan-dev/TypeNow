@@ -310,7 +310,7 @@ class DeploymentTests(unittest.TestCase):
         self.assertFalse(list(local_temp.iterdir()))
         self.assertNotIn(' deploy ', log.read_text())
 
-    def python_guard_probe(self, local_version, remote_version):
+    def python_guard_probe(self, local_version, remote_version, python_bin=None):
         # 所有 SSH/SCP/build 均为离线替身；远端 shell 实际执行版本探针以验证排序。
         import sys
         import shlex
@@ -326,8 +326,9 @@ class DeploymentTests(unittest.TestCase):
             path = directory / name
             path.write_text('#!/bin/bash\n' + content)
             path.chmod(0o755)
+        name = python_bin or 'python3'
         for directory, version in ((local_bin, local_version), (remote_bin, remote_version)):
-            executable(directory, 'python3',
+            executable(directory, name,
                        'if [[ "$1" == -c && "$2" == *version_info* ]]; then\n'
                        'exec ' + shlex.quote(sys.executable) + ' -c ' +
                        shlex.quote('import sys; sys.version_info = ' + repr(version) + '; exec(sys.argv[1])') + ' "$2"\nfi\n'
@@ -341,6 +342,8 @@ class DeploymentTests(unittest.TestCase):
         env = dict(os.environ, PATH=str(local_bin) + ':' + os.environ['PATH'],
                    REMOTE_BIN=str(remote_bin), CALL_LOG=str(log), DRY_RUN='0',
                    SKIP_BUILD='0' if local_version < (3, 8) else '1')
+        if python_bin:
+            env['PYTHON_BIN'] = python_bin
         result = subprocess.run(['bash', str(scripts / 'deploy-artifacts.sh')],
                                 env=env, capture_output=True, text=True)
         return result, log.read_text() if log.exists() else ''
@@ -362,6 +365,25 @@ class DeploymentTests(unittest.TestCase):
         self.assertEqual(result.returncode, 42, result.stderr)
         self.assertIn('remote-mktemp', calls)
         self.assertIn('upload', calls)
+
+    def test_python_bin_override_accepts_provisioned_interpreter(self):
+        # 生产机默认 python3 是 3.6.8；运维装好 python3.11 后用 PYTHON_BIN 指过去。
+        # 这条看住「旧默认解释器不再一票否决」——本测试里 python3 根本不存在，
+        # 脚本必须完全依赖 PYTHON_BIN 通过本地与远端两道检查。
+        result, calls = self.python_guard_probe((3, 11, 13), (3, 11, 13), python_bin='python3.11')
+        self.assertEqual(result.returncode, 42, result.stderr)
+        self.assertIn('remote-mktemp', calls)
+        self.assertIn('upload', calls)
+
+    def test_python_bin_rejects_unsafe_value(self):
+        scripts = self.repo / 'scripts'
+        scripts.mkdir()
+        shutil.copy2(ROOT / 'scripts/deploy-artifacts.sh', scripts)
+        result = subprocess.run(['bash', str(scripts / 'deploy-artifacts.sh')],
+                                env=dict(os.environ, PYTHON_BIN='python3; touch /tmp/pwned'),
+                                capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('invalid PYTHON_BIN', result.stderr)
 
     def test_dirty_worktree_pack_rejected(self):
         (self.repo / 'next.config.ts').write_text('uncommitted')

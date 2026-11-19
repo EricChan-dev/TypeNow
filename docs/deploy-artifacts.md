@@ -12,6 +12,7 @@ python3 -m unittest discover -s tests -p 'deploy_artifacts_test.py' -v
 ```
 
 - 本地 Bash、Python 3.8+、Git、pnpm（非跳过构建时）、SSH/SCP；远端既有 Python 3.8+（stdlib fcntl）、sha256sum、su、node、curl 和 admin 用户的 PM2。缺失直接失败，不自动安装。Python flock 不依赖额外 flock 可执行程序。
+- 解释器用 `PYTHON_BIN` 指定（默认 `python3`，只接受朴素可执行名或绝对路径）。生产机默认 `python3` 是 3.6.8，触发发布时用 `PYTHON_BIN=python3.11`，不改系统默认解释器。
 - 本地 Git **受管文件必须干净**；public 只收录 Git 受管普通文件。不收录未跟踪 public；新增发布素材先提交。`SKIP_BUILD=1` 只校验构建结构和 BUILD_ID，不能证明旧构建来自当前提交，操作者必须确认本地产物来源。
 - 默认目标、目录、应用名沿用原脚本；支持 DEPLOY_HOST、DEPLOY_USER、DEPLOY_DIR、PM2_APP、KEEP_ROLLBACK（>=1）、DEPLOY_SSH_OPTS。正常使用 root SSH，再通过 su 调 admin PM2；不自动调整用户权限。
 - 远端锁文件及 package 的 dependencies/devDependencies/optionalDependencies/packageManager 必须相同；`ALLOW_DEPS_CHANGE=1` 显式拒绝。单独安排依赖变更和离线/Linux 环境验证，不借部署脚本装依赖。
@@ -29,7 +30,7 @@ python3 -m unittest discover -s tests -p 'deploy_artifacts_test.py' -v
 | 检查项 | 需要记录的证据 | 未满足时 |
 | --- | --- | --- |
 | 目标身份 | 经确认的主机、应用目录、当前 BUILD_ID | 停止，不猜测服务器 |
-| 运行工具 | Python >=3.8、Node 版本、sha256sum/curl/su 是否已有 | 停止，不在线安装 |
+| 运行工具 | Python >=3.8（`PYTHON_BIN` 指定）、Node 版本、sha256sum/curl/su 是否已有 | 停止，不在线安装 |
 | 应用拓扑 | admin 的指定应用仅一个 fork 实例，online，cwd 正确 | 停止，不创建第二个应用 |
 | 依赖兼容 | 锁文件、依赖声明、关键包版本及 Linux 原生依赖核验 | 停止，不远端安装或构建 |
 | 磁盘容量 | 可用空间、当前构建大小、既有备份占用 | 先审查清理范围，不自动删未知文件 |
@@ -39,13 +40,21 @@ python3 -m unittest discover -s tests -p 'deploy_artifacts_test.py' -v
 
 只读检查不得输出 `.env`、支付密钥、完整 PM2 环境变量或其他凭据。对 PM2 只摘取应用名、PID、状态、模式、cwd 等必要字段，不直接分享完整进程配置。没有完成这些证据前，交付状态应写“本地验证完成，服务器兼容性及上线未验证”。
 
-### 本次服务器只读实测与阻塞项
+### 生产机 Python 供给（2026-11-19 已解决）
 
-已授权的云助手只读检查返回：root 环境 `/usr/bin/python3` 为 **3.6.8**，Node 为 **v22.23.4**，`sha256sum` 已存在；应用目录、node_modules 与 `.next/BUILD_ID` 存在，未发现 `.git` 或 `.deploy-active`，本机 `/login` HTTP 200。文件系统可用 23,300,308 KiB（约 22.2 GiB）。这只是运行基线，不是发布或完整兼容性验收。
+原文记录的阻塞：root 环境 `/usr/bin/python3` 为 **3.6.8**，而 helper 使用了 `Path.unlink(missing_ok=True)`（3.8+）与 `time.time_ns()`（3.7+），因此在旧解释器上必然失败。当时的结论是「停止发布、不降级兼容要求」，这个结论仍然正确 —— **降级 helper 去迁就 EOL 解释器才是错的**。
 
-补充探测在同一云助手 root `PATH` 中未找到 `python3.8` 至 `python3.13`；**未扫描其他目录或 admin 登录环境，不能断言服务器任何位置都没有新版 Python**。默认 `python3` 不满足发布要求，当前应停止发布，不在线安装、不降级 Python 兼容要求。
+解决方式是一次性供给解释器，而不是每次发布在线安装：
 
-入口脚本现在在本地构建前检查默认 `python3 >= 3.8`，并在远端 `mktemp` / SCP 上传前独立检查同样的版本和 `sha256sum`。检查失败即退出，不自动寻找或切换解释器，不自动安装。`DRY_RUN=1` 仍不连接远端。
+- `dnf install -y python3.11` → **Python 3.11.13**（`alinux3-updates`），由系统包管理器安装，不覆盖、不切换系统默认 `python3`；`dnf`/`yum` 本身走 `/usr/libexec/platform-python`，与本变更无关。
+- 入口脚本增加 `PYTHON_BIN`（默认 `python3`），本地与远端两道版本检查都作用在同一个 `PYTHON_BIN` 上；取值用 `^[A-Za-z0-9_./-]+$` 校验后才拼进远端命令，避免注入。
+- 发布时：`PYTHON_BIN=python3.11 ./scripts/deploy-artifacts.sh`。
+
+其余运行基线（同一次云助手只读检查）：Node **v22.23.4**，`sha256sum` 已存在；应用目录、node_modules 与 `.next/BUILD_ID` 存在，未发现 `.git` 或 `.deploy-active`，本机 `/login` HTTP 200；PM2 中 `typenow` 为唯一 fork 实例、cwd 为应用目录。这仍是运行基线，不是完整兼容性验收。
+
+### 无 SSH 入口时的替代通道
+
+该实例没有 TCP 22 入方向规则、也没有密钥对，SCP/SSH 通道不可用。此时可用已授权的**云助手**执行同一套事务：本地构建打包 → 产物上传到同区域 OSS（内网 Endpoint 取回，免公网流量）→ 云助手 `curl` 取回并按 sha256 校验 → 用 `python3.11` 运行同一个 `deploy_artifacts.py deploy`。事务、锁、原子替换、回滚与健康检查都由 helper 本体完成，通道只替代了文件搬运与命令投递，不改变发布语义。`DRY_RUN=1` 仍不连接远端。
 
 ## 发布事务
 
