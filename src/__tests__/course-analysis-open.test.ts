@@ -8,7 +8,7 @@
  * 组件与接口都依赖数据库/浏览器，这里沿用仓库惯用的源码契约测试钉住三件事：
  *   1. 接口不再按会员身份 403；
  *   2. 前端不再有 locked 分支（也不再有那段会员锁文案）；
- *   3. 学员可见的文案里不再出现「AI 生成 / AI 分析」这类实现细节。
+ *   3. AI 生成的学员可见内容必须显式标注（《人工智能生成合成内容标识办法》，2025-09-01 生效）。
  */
 import { describe, it, expect } from "vitest"
 import fs from "node:fs"
@@ -49,7 +49,7 @@ describe("课节分析不再按会员身份设门", () => {
   })
 })
 
-describe("学员可见文案不写「AI 生成 / AI 分析」", () => {
+describe("学员可见的 AI 内容必须标注「AI 生成」", () => {
   it("课节分析的状态文案去掉 AI 前缀", () => {
     expect(DETAIL).toContain("正在分析课节内容…")
     expect(DETAIL).toContain("分析加载失败，收起后重新展开可重试")
@@ -58,18 +58,15 @@ describe("学员可见文案不写「AI 生成 / AI 分析」", () => {
     expect(DETAIL).not.toContain("AI 暂未产出")
   })
 
-  it("课程简介保留「仅供参考」，但不写「由 AI 生成」", () => {
-    expect(DETAIL).toContain("仅供参考")
-    expect(DETAIL).not.toContain("内容由 AI 根据课程内容生成")
-    expect(DETAIL).not.toContain("AI 正在生成课程简介")
+  it("课程简介标注由 AI 生成，并保留「仅供参考」", () => {
+    expect(DETAIL).toContain("以上简介由 AI 生成，仅供参考")
+    expect(DETAIL).not.toContain("以上简介根据课程内容归纳整理")
   })
 
-  it("单词卡片与词典页的来源说明同样不提 AI", () => {
+  it("单词卡片与词典页的补充释义标注 AI 生成", () => {
     const card = stripComments(read("src/components/home/learn/WordDetailCard.tsx"))
     const dict = stripComments(read("src/components/home/DictionaryClient.tsx"))
-    expect(card).not.toContain("由 AI 生成")
-    expect(dict).not.toContain("由 AI 生成")
-    expect(card).toContain("补充释义")
-    expect(dict).toContain("补充释义")
+    expect(card).toContain("AI 生成的补充释义")
+    expect(dict).toContain("AI 生成的补充释义")
   })
 })

@@ -208,7 +208,7 @@ function CourseCard({
           <span>{course.lessonCount} 个片段</span>
           <span className="h-1 w-1 rounded-full bg-slate-300" />
           <span>{course.sentenceCount} 句</span>
-          {course.learnerCount > 0 ? <span className="ml-auto">{formatLearnerCount(course.learnerCount)} 人</span> : null}
+          {course.learnerCount > 0 ? <span className="ml-auto">{formatLearnerCount(course.learnerCount)} 热度</span> : null}
         </div>
         {progress.ratio > 0 ? (
           <div className="flex items-center gap-2">

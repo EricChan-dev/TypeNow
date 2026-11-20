@@ -4,6 +4,13 @@ import { db } from "@/lib/db"
 import { posts, users } from "@/lib/db/schema"
 import { eq, lt, desc, and } from "drizzle-orm"
 
+/**
+ * 发帖总开关。2026-11 合规整改：UGC 需要敏感词过滤、审核与举报通道，
+ * 这些还没做齐，先把写入关掉；读取与点赞不受影响。
+ * 重新开放前请先补齐内容审核与「通知—删除」流程，再改回 true。
+ */
+const POSTING_ENABLED = false
+
 export async function GET(request: Request) {
   if (!db) return NextResponse.json({ data: [], nextCursor: null })
 
@@ -41,6 +48,9 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  if (!POSTING_ENABLED) {
+    return NextResponse.json({ error: "发帖功能暂时关闭" }, { status: 403 })
+  }
   const session = await getSession()
   if (!session) return NextResponse.json({ error: "请先登录" }, { status: 401 })
   if (!db) return NextResponse.json({ error: "服务未配置" }, { status: 500 })

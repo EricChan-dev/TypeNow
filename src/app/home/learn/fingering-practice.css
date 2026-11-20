@@ -7,20 +7,20 @@
  * mode-switcher.css 的先例，新族新文件，由 `app/home/learn/[courseId]/page.tsx`
  * 统一 import。选择器全部收敛在 `.practice-shell` 之下，不会外溢。
  *
- * 2025-02 起按「哇学社」练习页 1:1 复刻（用户明确要求完全一致）：
+ * 2025-02 起按参考实现的练习页还原（用户明确要求完全一致）：
  * 实测 index-CQ_9k09F.css（data-v-1d7d942b 键盘 / data-v-7334eaf8 打字行），
  * 其 html 根字号固定 16px，px = rem×16 —— 键帽 40 高 / k1 40 / k2 72 /
  * k3 80 / k4 104 / k5 空格 425.14，键帽与键盘底 rgba(0,0,0,.102)、暗色主题
  * 换 rgba(255,255,255,.102)，打错的键 #ef4444，打字行
  * 40px/700、3.43px 高 1s step-end 闪烁、打错 #ff0055 原地保持、
  * 未打 opc6（opacity .6）。手部 SVG 的几何
- * （宽 = 键盘宽×1.3、scaleX(1.24)）由 FingeringPractice 按哇学社公式
+ * （宽 = 键盘宽×1.3、scaleX(1.24)）由 FingeringPractice 按参考实现公式
  * 运行时定位，这里只负责裁剪容器与配色。
  *
  * ── 2026-11：主题色改成站内品牌蓝（用户要求）─────────────────────────────
  * 原话：「指法键盘的主题色修改为和我们项目整体的主题色一致的颜色」。
  *
- * 复刻哇学社时把它的**强调色**也一起搬了过来 —— 下一键紫 #7e79f7、光标
+ * 还原参考实现时把它的**强调色**也一起搬了过来 —— 下一键紫 #7e79f7、光标
  * #4162ff、打对霓虹青 #00f0ff。这三个色和站内是两套语言：`globals.css` 里
  * `--primary: #2563eb`（注释明写「品牌主色已固定为浅蓝，主题色就是这个浅蓝」），
  * 而键盘在近黑底（#020204）上发着紫光，看着像另一个产品的嵌件。
@@ -63,7 +63,7 @@
     align-items: center;
 }
 
-/* ── 目标句区：哇学社 .flex1 竖排居中容器 + .line 打字行 ───────────────────── */
+/* ── 目标句区：参考实现 .flex1 竖排居中容器 + .line 打字行 ───────────────────── */
 .practice-shell .fg-type-area {
     width: 100%;
     min-height: 176px;
@@ -163,7 +163,7 @@
     0%, 50% { opacity: 1; }
     50.01%, 100% { opacity: 0; }
 }
-/* 字符状态（哇学社 gameHighLight / red / opc6）：打对用主题色、打错原地红、
+/* 字符状态（参考实现 gameHighLight / red / opc6）：打对用主题色、打错原地红、
    未打（含当前待打与全部空格标点）压暗 60%。
    打对的颜色从霓虹青换成主题色是 2026-11 用户要求的一部分：打字行与键帽高亮
    现在是同一个蓝，视觉上「我打对了」与「键盘指的是这一键」是同一套语言。 */
@@ -183,8 +183,8 @@
     flex: 0 0 auto;
     user-select: none;
 }
-/* .keyboard：哇学社暗色 #ffffff1a + 圆角 17.14 + 内边距 8.57。入场只做
-   快速淡入 —— 组件按句重挂，哇学社那种 1s 旋转入场每句重放会显得闪。 */
+/* .keyboard：参考实现暗色 #ffffff1a + 圆角 17.14 + 内边距 8.57。入场只做
+   快速淡入 —— 组件按句重挂，参考实现那种 1s 旋转入场每句重放会显得闪。 */
 .practice-shell .fg-keyboard {
     background: #ffffff1a;
     border-radius: 17.142857px;
@@ -220,7 +220,7 @@
     line-height: 1;
 }
 /* 状态色与底色同优先级，都用 !important 压过 .key 的底色（.keyActive / .keyError
-   语义）。下一键用主题色（2026-11 起；此前是哇学社的紫 #7e79f7），
+   语义）。下一键用主题色（2026-11 起；此前是参考实现的紫 #7e79f7），
    打错的键保持语义红 —— 红是「错了」的信号，不该跟着品牌色走。 */
 .practice-shell .fg-key.fg-key-active { background: var(--fg-accent) !important; }
 .practice-shell .fg-key.fg-key-error { background: #ef4444 !important; }
@@ -229,14 +229,14 @@
 
 /* 浅色键帽底色必须排在 fg-key-active/error 之前：
    两边特异性同为 (0,3,0)，浅色块若放在状态规则之后会把主题色/红高亮盖掉。
-   浅色值就是哇学社默认主题（非 .dark）的 rgba(0,0,0,.102)。 */
+   浅色值就是参考实现默认主题（非 .dark）的 rgba(0,0,0,.102)。 */
 .practice-shell[data-theme="light"] .fg-keyboard,
 .practice-shell[data-theme="light"] .fg-key { background: #0000001a; }
 .practice-shell[data-theme="light"] .fg-key-char { color: rgba(15, 23, 42, 0.82); }
 .practice-shell[data-theme="light"] .fg-key.fg-key-active,
 .practice-shell[data-theme="light"] .fg-key.fg-key-error { color: #fff; }
 
-/* ── 双手姿势覆盖层：几何（宽/左/上/scaleX）由组件按哇学社公式运行时写入 ──── */
+/* ── 双手姿势覆盖层：几何（宽/左/上/scaleX）由组件按参考实现公式运行时写入 ──── */
 .practice-shell .fg-hands {
     position: absolute;
     top: 0;

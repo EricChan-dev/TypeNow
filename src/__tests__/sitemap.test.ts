@@ -12,7 +12,7 @@ import { describe, it, expect } from "vitest"
 import sitemap from "@/app/sitemap"
 import robots from "@/app/robots"
 
-const ORIGIN = "https://typenow.cn"
+const ORIGIN = "https://miaoxueshe.cn"
 
 /**
  * robots 规则里的 allow / disallow 既允许写成单个字符串，也允许写成数组
@@ -87,7 +87,7 @@ describe("asRuleList（robots 规则的字符串/数组归一化）", () => {
 describe("sitemap", () => {
   it("只输出生产域名的绝对 URL，不泄漏 localhost 或相对路径", () => {
     for (const entry of sitemap()) {
-      expect(entry.url).toMatch(/^https:\/\/typenow\.cn(\/|$)/)
+      expect(entry.url).toMatch(/^https:\/\/miaoxueshe\.cn(\/|$)/)
     }
   })
 

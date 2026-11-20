@@ -611,7 +611,7 @@ async function main() {
     lines.map((l) => l.text),
   )
 
-  // 8. 组装 canonical（字段与 convert-julebu-video.ts 的输出一致，
+  // 8. 组装 canonical（字段与 import-animation-course.ts 的输入约定一致，
   //    这样 import-animation-course.ts 不需要区分数据来源）
   const sentences = lines.map((line, i) => ({
     english: line.text,

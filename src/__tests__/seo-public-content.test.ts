@@ -18,9 +18,9 @@ import sitemap from "@/app/sitemap"
 
 describe("lib/seo", () => {
   it("canonicalUrl 拼出规范域名绝对 URL，缺斜杠自动补", () => {
-    expect(canonicalUrl("/scenes/daily")).toBe("https://typenow.cn/scenes/daily")
-    expect(canonicalUrl("guides/cet-translation")).toBe("https://typenow.cn/guides/cet-translation")
-    expect(canonicalUrl("/")).toBe("https://typenow.cn/")
+    expect(canonicalUrl("/scenes/daily")).toBe("https://miaoxueshe.cn/scenes/daily")
+    expect(canonicalUrl("guides/cet-translation")).toBe("https://miaoxueshe.cn/guides/cet-translation")
+    expect(canonicalUrl("/")).toBe("https://miaoxueshe.cn/")
   })
 
   it("breadcrumbJsonLd 输出 BreadcrumbList，末项（当前页）省略 item", () => {

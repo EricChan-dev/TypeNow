@@ -115,7 +115,7 @@ export function PartnerInviteGateModal({ open, onClose, onBound, title }: Props)
               {title ?? "开通合伙人前，请先绑定邀请码"}
             </h3>
             <p className="mt-1.5 text-[12.5px] leading-relaxed text-muted-foreground">
-              加入喵学社合伙人需要一位邀请人。填写邀请码后，你与邀请人的推广关系即长期有效。
+              加入喵学未来合伙人需要一位邀请人。填写邀请码后，你与邀请人的推广关系即长期有效。
             </p>
           </div>
           <button

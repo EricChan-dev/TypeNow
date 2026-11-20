@@ -171,8 +171,7 @@ docs/waxueshe-xingrong-course.json
 # 哇学社 × TypeNow 课程比对工作区（竞品语料导出 + 比对结论），本地留存，不入库
 docs/waxueshe-compare/
 
-# scripts/sync-learners-from-waxueshe.ts 的输入快照（竞品公开接口抓取，620K + 25K）。
-# 脚本头已写明两个原始 URL，按需重抓即可，不入库。
+# 历史竞品语料快照（已删除对应抓取脚本），不入库。
 db/waxueshe-lesson-mall.json
 db/waxueshe-textbook-tree.json
 
@@ -205,3 +204,6 @@ tmp-*.mjs
 
 # 营销动效工程（1G+ 素材与 node_modules，本地保留）
 /marketing-motion/
+
+# Python 字节码（brand/tools 构建字体时产生）
+__pycache__/

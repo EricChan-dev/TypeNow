@@ -5,7 +5,7 @@
  * 用法：
  *   npx tsx scripts/import-animation-course.ts <course.json> [--dry]
  *
- * 输入格式见 scripts/convert-julebu-video.ts 的输出（course + lessons[]，
+ * 输入格式见转换脚本的输出（course + lessons[]，
  * 每个 lesson 带 mediaUrl / durationMs / sentences[]，每句带 startMs / endMs）。
  *
  * 幂等策略（可以反复跑同一个文件修数据）：
@@ -225,7 +225,7 @@ async function main() {
 
       const rows = lesson.sentences.map((s, i) => {
         /**
-         * 词表兜底：转换脚本正常情况下会带上 words（来自句乐部的 wordDetails）。
+         * 词表兜底：转换脚本正常情况下会带上 words（来自原转换流程的 wordDetails）。
          * 万一没有（比如用户后续自己提供文本），就用空格分词生成一份**只有
          * 英文**的词表 —— 释义留空由后台补，但 `words` 不能为空：练习页的
          * 逐词输入框个数是照着 `words.length` 渲染的，空了就一句都敲不了。

@@ -221,7 +221,7 @@ function Eyebrow() {
 function Title() {
   return (
     <h1 className="ed-h1">
-      成为<em>喵学社</em>
+      成为<em>喵学未来</em>
       <br />
       合作伙伴
     </h1>
@@ -249,9 +249,9 @@ function Pills() {
 
 function VisualMosaic({ tone = "indigo" }: { tone?: "indigo" | "coral" | "teal" }) {
   return (
-    <div className={`pv-mosaic pv-mosaic--${tone}`} aria-label="喵学社学习场景">
+    <div className={`pv-mosaic pv-mosaic--${tone}`} aria-label="喵学未来学习场景">
       <div className="pv-mosaic__main">
-        <Image src="/mode-cards/cat-banner.png" alt="喵学社学习场景" fill sizes="(max-width: 700px) 100vw, 58vw" className="pv-mosaic__image" />
+        <Image src="/mode-cards/cat-banner.png" alt="喵学未来学习场景" fill sizes="(max-width: 700px) 100vw, 58vw" className="pv-mosaic__image" />
         <b>把学习练习，变成看得见的进步</b>
       </div>
       <div className="pv-mosaic__side pv-mosaic__side--one">
@@ -528,7 +528,7 @@ export function P1() {
         {/* 通栏图片带：长信版也要有一张「真实站内截图」撑住首屏，
             否则整页只有文字，和其余版本放在一起会显得没做视觉。 */}
         <figure className="pv-band-img">
-          <Image src="/mode-cards/cat-banner.png" alt="喵学社练习界面" fill sizes="(max-width: 900px) 100vw, 760px" className="pv-band-img__image" priority />
+          <Image src="/mode-cards/cat-banner.png" alt="喵学未来练习界面" fill sizes="(max-width: 900px) 100vw, 760px" className="pv-band-img__image" priority />
           <figcaption>真实练习界面 · 逐词判分 · 错词当场重敲</figcaption>
         </figure>
 
@@ -592,7 +592,7 @@ export function P2() {
         <div className="p2-grid">
           <aside className="p2-aside">
             <span className="pv-aside-img">
-              <Image src="/mode-cards/learning.jpg" alt="喵学社课程学习界面" fill sizes="(max-width: 1024px) 100vw, 360px" className="pv-band-img__image" priority />
+              <Image src="/mode-cards/learning.jpg" alt="喵学未来课程学习界面" fill sizes="(max-width: 1024px) 100vw, 360px" className="pv-band-img__image" priority />
               <b>真实练习界面</b>
             </span>
             <Eyebrow />
@@ -718,7 +718,7 @@ function CompactHero({ title }: { title: string }) {
   return (
     <header className="pv-hero">
       <div className="pv-hero-art">
-        <Image src="/mode-cards/cat-banner.png" alt="喵学社学习场景" width={720} height={260} priority className="pv-hero-image" />
+        <Image src="/mode-cards/cat-banner.png" alt="喵学未来学习场景" width={720} height={260} priority className="pv-hero-image" />
         <span className="pv-sticker pv-sticker--yellow">真实学习 · 自然分享</span>
         <span className="pv-sticker pv-sticker--pink">¥699 终身</span>
       </div>
@@ -982,7 +982,7 @@ export function P4() {
           <div className="p4-cover-main">
             <span className="p4-kicker">合伙人计划 · 一次买断</span>
             <h1 className="p4-title">
-              成为<em>喵学社</em>
+              成为<em>喵学未来</em>
               <br />
               合作伙伴
             </h1>
@@ -1395,7 +1395,7 @@ export function P11() {
         <div className="p11-hero__glow" aria-hidden />
         <div className="p11-hero__inner">
           <div className="p11-hero__copy">
-            <span className="p11-pill-tag">喵学社 · 合伙人计划</span>
+            <span className="p11-pill-tag">喵学未来 · 合伙人计划</span>
             <h1>
               把练出来的英语，
               <br />
@@ -1421,7 +1421,7 @@ export function P11() {
           <div className="p11-mock" aria-hidden>
             <div className="p11-mock__bar">
               <i /> <i /> <i />
-              <span>喵学社 · 推广中心（界面示意）</span>
+              <span>喵学未来 · 推广中心（界面示意）</span>
             </div>
             <div className="p11-mock__body">
               <ul className="p11-mock__side">

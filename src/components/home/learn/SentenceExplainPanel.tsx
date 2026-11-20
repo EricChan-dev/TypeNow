@@ -144,6 +144,10 @@ export function SentenceExplainPanel({ english }: { english: string }) {
                   <div className="explain-field-text">{state.data[key]}</div>
                 </div>
               ))}
+              {/* practice.css 由脚本生成、不能手改，标注用内联样式 */}
+              <p style={{ fontSize: "0.72rem", opacity: 0.55, lineHeight: 1.5, marginTop: 10 }}>
+                内容由 AI 生成，仅供参考
+              </p>
             </div>
           )}
           {state.phase === "error" && (

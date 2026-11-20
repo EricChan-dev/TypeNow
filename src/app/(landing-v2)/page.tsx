@@ -131,7 +131,7 @@ const [HERO_LINE_1, HERO_LINE_2 = ""] = BRAND.slogan.split("，")
 const ANNOTATIONS = [
   {
     no: "01",
-    title: "从牛津树到考研",
+    title: "从分级阅读到考研",
     desc: "零基础、背单词、分级阅读、中小学同步、应试到实用，6 大类 46 个方向、700+ 门课程，不用另外找教材。",
   },
   {
@@ -190,8 +190,8 @@ const COURSE_SNAPSHOT = {
   } as Record<string, number>,
   /** 每个大类补一句"标签里看不出来的"信息 */
   notes: {
-    graded_reading: "牛津树 / RAZ / 海尼曼 / 大猫 / 红火箭 / 牛津书虫，按难度一阶一阶往上爬",
-    school_sync: "18 套教材版本：人教版 / 译林版 / 外研版 / 北师大版 / 沪教版…",
+    graded_reading: "按牛津树、RAZ 等分级读物的难度体系编排的分级短篇，一阶一阶往上爬（非官方授权，非原书内容）",
+    school_sync: "按人教版 / 译林版 / 外研版 / 北师大版 / 沪教版等教材的词汇范围编排（非官方授权，非教材原文）",
     exam_prep: "中考、高考、四六级、考研、雅思托福、KET/PET —— 按题型与词汇范围组织，不是把词表倒给你",
     practical: "商务职场、旅游、日常口语、听力口语、经典教材、电影与故事，学完当周就能用上",
     beginner: "从 48 个音标怎么读开始，零基础不用先猜发音",
@@ -269,7 +269,7 @@ const WHO = [
   {
     title: "中小学 · 课本学完还是写不出",
     q: "每个单元都学了，一到写句子就卡住。",
-    a: "教材同步课按单元排，练的就是课本里那批句子。",
+    a: "教材同步课按单元词汇范围排，练的是同范围的自编句子，不是教材原文。",
   },
   {
     title: "备考 · 翻译题憋不出完整句",
@@ -300,7 +300,7 @@ const FAQ: FaqItem[] = [
   },
   {
     q: "课程是考试真题吗？",
-    a: "不是真题。课程按学段、教材版本与考试题型组织，练的是「把中文写成英文」这个能力，不是刷题。",
+    a: "不是真题。课程按学段、教材词汇范围与考试题型组织，练的是「把中文写成英文」这个能力，不是刷题。",
   },
   {
     q: "四种练法要都练一遍吗？",
@@ -321,7 +321,7 @@ const FAQ: FaqItem[] = [
  * AI 引擎「这个站是谁、叫什么、规范域名是什么」。GEO 的基本功：让模型在
  * 引用品牌口径时有权威锚点（配合 /llms.txt 与场景页/指南页的 FAQPage）。
  *
- * nameEn 在结构化数据里给出是安全的：JSON-LD 不进视觉稿，「喵学社不宣传
+ * nameEn 在结构化数据里给出是安全的：JSON-LD 不进视觉稿，「喵学未来不宣传
  * TypeNow」约束的是页面可见文案。
  */
 const SITE_JSON_LD = JSON.stringify({
@@ -535,7 +535,7 @@ export default function LandingV2Page() {
               <span className="eyebrow">课程库</span>
               <h2 className="h2">6 大类 46 个方向，一套课程库全接住</h2>
               <p className="lede">
-                从牛津树、RAZ 到中小学同步，从中高考、四六级到考研雅思，再到日常口语与商务职场 ——
+                从分级阅读到中小学同步，从中高考、四六级到考研雅思，再到日常口语与商务职场 ——
                 按你的学段和目标直接开练，不用再另外找教材。
               </p>
             </div>
@@ -556,7 +556,7 @@ export default function LandingV2Page() {
               </div>
               <div>
                 <b>{COURSE_SNAPSHOT.textbookVersions}</b>
-                <span>套教材版本</span>
+                <span>套教材词汇范围</span>
               </div>
             </div>
             <p className="stat-note">
@@ -621,7 +621,7 @@ export default function LandingV2Page() {
                 </div>
                 <h3 className="h3">趣学音标</h3>
                 <p>
-                  48 个国际音标按人教版体系排好：20 个元音 + 28 个辅音。点一下符号就发音，
+                  48 个国际音标按常用教学顺序排好：20 个元音 + 28 个辅音。点一下符号就发音，
                   配口型剖面图、发音要点和例词 —— 先把音读对，再谈句子。
                 </p>
               </article>

@@ -133,7 +133,7 @@ export const HAND_POSE_BY_KEY: Readonly<Record<string, string>> = Object.freeze(
 })
 
 /**
- * 虚拟键盘行布局 —— 哇学社练习页 Keyboard 组件的 1:1 复刻
+ * 虚拟键盘行布局 —— 参考实现的键盘行布局
  * （index-CQ_9k09F.css data-v-1d7d942b 实测，其 html 根字号固定 16px，
  * px = rem×16）：
  *   - 5 行：R1=13×k1+k2；R2=k3+QWERTYUIOP+3×k1；R3=k3+ASDFGHJKL+2×k1+k3；
@@ -144,7 +144,7 @@ export const HAND_POSE_BY_KEY: Readonly<Record<string, string>> = Object.freeze(
  *     padding 8.57×2 = 777.14 为键盘整体宽 —— 手部 SVG 按 777.14×1.3 定位。
  */
 export interface KeyCap {
-  /** 键帽宽度 px（哇学社 k1–k5 档位）。 */
+  /** 键帽宽度 px（参考实现 k1–k5 档位）。 */
   w: number
   /** 键帽文字（仅 26 个字母；功能键/装饰帽无字）。 */
   label?: string
@@ -152,7 +152,7 @@ export interface KeyCap {
   key?: string
 }
 
-/** 哇学社键帽五档宽度（px，2.5/4.5/5/6.5/26.57143rem）。 */
+/** 参考实现键帽五档宽度（px，2.5/4.5/5/6.5/26.57143rem）。 */
 export const KEY_WIDTH = { k1: 40, k2: 72, k3: 80, k4: 104, k5: 425.142857 } as const
 
 /** .keyItem 的左右内边距（.35714rem = 5.714286px，行宽计算要用两倍）。 */
@@ -201,14 +201,14 @@ export const KEYBOARD_ROWS: KeyCap[][] = [
   ],
 ]
 
-/** 各行自然宽（键宽 + 每帽 2×KEYBOARD_ITEM_PAD）：哇学社实测 R2=760 最大。 */
+/** 各行自然宽（键宽 + 每帽 2×KEYBOARD_ITEM_PAD）：参考实现实测 R2=760 最大。 */
 export function keyboardRowWidths(): number[] {
   return KEYBOARD_ROWS.map((row) =>
     row.reduce((sum, cap) => sum + cap.w + 2 * KEYBOARD_ITEM_PAD, 0),
   )
 }
 
-/** 键盘整体宽 = 最宽行 + 2×KEYBOARD_PAD（哇学社实测 777.14）。 */
+/** 键盘整体宽 = 最宽行 + 2×KEYBOARD_PAD（参考实现实测 777.14）。 */
 export function keyboardOuterWidth(): number {
   return Math.max(...keyboardRowWidths()) + 2 * KEYBOARD_PAD
 }

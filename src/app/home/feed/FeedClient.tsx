@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react"
 import Image from "next/image"
-import { Heart, Send, Loader2 } from "lucide-react"
+import { Heart, Loader2 } from "lucide-react"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 
@@ -31,8 +31,6 @@ export function FeedClient() {
   const [loading, setLoading] = useState(true)
   const [loadingMore, setLoadingMore] = useState(false)
   const [nextCursor, setNextCursor] = useState<string | null>(null)
-  const [content, setContent] = useState("")
-  const [posting, setPosting] = useState(false)
   const [likedIds, setLikedIds] = useState<Set<string>>(new Set())
   const bottomRef = useRef<HTMLDivElement>(null)
 
@@ -71,29 +69,6 @@ export function FeedClient() {
     return () => obs.disconnect()
   }, [fetchPosts, nextCursor, loadingMore])
 
-  async function handlePost() {
-    if (!content.trim() || posting) return
-    setPosting(true)
-    try {
-      const res = await fetch("/api/feed", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content }),
-      })
-      const data = await res.json()
-      if (!res.ok) { toast.error(data.error ?? "发布失败"); return }
-      toast.success("发布成功 🎉")
-      setContent("")
-      const { data: fresh, nextCursor: nc } = await fetchPosts()
-      setPosts(fresh)
-      setNextCursor(nc)
-    } catch {
-      toast.error("网络错误，请稍后重试")
-    } finally {
-      setPosting(false)
-    }
-  }
-
   async function handleLike(postId: string) {
     const res = await fetch(`/api/feed/${postId}/like`, { method: "POST" })
     if (!res.ok) return
@@ -111,27 +86,7 @@ export function FeedClient() {
 
   return (
     <div className="max-w-2xl mx-auto px-4 py-6 space-y-5">
-      {/* Post box */}
-      <div className="rounded-2xl border border-border bg-card p-4">
-        <textarea
-          value={content}
-          onChange={(e) => setContent(e.target.value.slice(0, 500))}
-          placeholder="分享你的学习心得、英语趣闻…"
-          className="w-full h-24 resize-none bg-transparent text-sm text-foreground placeholder:text-muted-foreground/50 focus:outline-none"
-        />
-        <div className="flex items-center justify-between mt-2">
-          <span className="text-xs text-muted-foreground/40">{content.length}/500</span>
-          <button
-            onClick={handlePost}
-            disabled={posting || !content.trim()}
-            className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-40"
-            style={{ background: "linear-gradient(135deg, var(--brand-strong), var(--brand))" }}
-          >
-            {posting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-            发布
-          </button>
-        </div>
-      </div>
+      {/* 发帖入口已按 2026-11 合规整改关闭（UGC 审核与举报机制未就绪）；只保留浏览与点赞。 */}
 
       {/* Feed list */}
       {loading ? (
@@ -139,7 +94,7 @@ export function FeedClient() {
           <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
         </div>
       ) : posts.length === 0 ? (
-        <div className="text-center py-12 text-muted-foreground/50 text-sm">暂无动态，来发一条吧！</div>
+        <div className="text-center py-12 text-muted-foreground/50 text-sm">暂无动态</div>
       ) : (
         <div className="space-y-4">
           {posts.map((post) => (

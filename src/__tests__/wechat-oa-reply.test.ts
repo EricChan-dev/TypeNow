@@ -38,7 +38,7 @@ describe("公众号自定义菜单", () => {
     ])
     expect(menu.button[0]).toMatchObject({
       type: "view",
-      url: "https://typenow.cn/login",
+      url: "https://miaoxueshe.cn/login",
     })
     expect(menu.button[1]).toMatchObject({
       type: "click",
@@ -53,7 +53,7 @@ describe("公众号自定义菜单", () => {
 
   it("标题超过 16 字节（6 个汉字）会被拦下", () => {
     const menu: OAMenu = {
-      button: [{ type: "view", name: "官网登录入口", url: "https://typenow.cn" }],
+      button: [{ type: "view", name: "官网登录入口", url: "https://miaoxueshe.cn" }],
     }
     expect(validateOAMenu(menu).join()).toContain("16 字节")
   })
@@ -61,7 +61,7 @@ describe("公众号自定义菜单", () => {
   it("view 必须 https，click 必须有 key", () => {
     const menu: OAMenu = {
       button: [
-        { type: "view", name: "官网", url: "http://typenow.cn" },
+        { type: "view", name: "官网", url: "http://miaoxueshe.cn" },
         { type: "click", name: "客服" },
       ],
     }
@@ -90,15 +90,15 @@ describe("扫码登录回执", () => {
   // 少一个链接 —— 用户收到一条叫他去学习的消息却无处可点，而日志里一切正常。
   it("新用户回执必须带可点链接，且直达 /home 而不是再绕一次 /login", () => {
     const text = buildSceneNewUserReply("小明")
-    expect(text).toContain('<a href="https://typenow.cn/home">点这里开始学习</a>')
-    expect(text).not.toContain("https://typenow.cn/login")
+    expect(text).toContain('<a href="https://miaoxueshe.cn/home">点这里开始学习</a>')
+    expect(text).not.toContain("https://miaoxueshe.cn/login")
     // 扫码登录那步已在浏览器建好会话，绕 /login 只会多一次跳转
   })
 
   it("新用户回执保留三段定位（品牌/课程/碎片时间）与品牌锁定标", () => {
     const text = buildSceneNewUserReply("小明")
     expect(text).toContain("小明")
-    expect(text).toContain("喵学社 · TypeNow")
+    expect(text).toContain("喵学未来 · TypeNow")
     expect(text).toContain("AI 驱动中译英打字练习")
     expect(text).toContain("丰富课程 + 智能复习")
     expect(text).toContain("碎片时间，轻松提升")
@@ -107,7 +107,7 @@ describe("扫码登录回执", () => {
   it("老用户回执也必须带链接（原来整条消息一个链接都没有）", () => {
     const text = buildSceneReturningReply("小红")
     expect(text).toContain("欢迎回来，小红")
-    expect(text).toContain('<a href="https://typenow.cn/home">点这里进入喵学社</a>')
+    expect(text).toContain('<a href="https://miaoxueshe.cn/home">点这里进入喵学未来</a>')
   })
 
   it("姓名缺失时由调用方兜底，文案本身不做二次兜底（避免出现「欢迎， undefined」）", () => {
@@ -122,7 +122,7 @@ describe("关注欢迎语", () => {
     expect(text.startsWith("👋 感谢关注！")).toBe(true)
     expect(text).toContain("这是你的学习配套公众号")
     expect(text).toContain("可接收学习提醒")
-    expect(text).toContain('<a href="https://typenow.cn/login">点这里开始学习</a>')
+    expect(text).toContain('<a href="https://miaoxueshe.cn/login">点这里开始学习</a>')
     // 三段之间各留一个空行，手机窄屏上才不会被挤成一坨
     expect(text.split("\n").filter((line) => line === "").length).toBe(2)
   })

@@ -9,12 +9,13 @@
  * 组件**也在拼这个域名，而客户端拿不到非 NEXT_PUBLIC_ 的变量。代价是**构建时内联**，
  * 所以改完必须重新 build，`pm2 restart` 不会生效（见 docs/ops-miaoxueshe.md 10.4）。
  *
- * 为什么兜底旧的 typenow.cn 而不是空值：
- * 本地开发、单测、以及"还没决定切"的部署，行为都应与现状完全一致；空值会让
- * sitemap 输出相对路径、分享海报印出空链接，这类问题只在线上才被发现。
+ * 为什么兜底 miaoxueshe.cn 而不是空值：
+ * 新域名已备案并成为对外主站（2026-11 起），本地开发、单测与未配环境变量的部署
+ * 都应与线上一致；空值会让 sitemap 输出相对路径、分享海报印出空链接，
+ * 这类问题只在线上才被发现。旧域名 typenow.cn 仍会 301 过来。
  */
 
-const DEFAULT_SITE_URL = "https://typenow.cn"
+const DEFAULT_SITE_URL = "https://miaoxueshe.cn"
 
 /** 形如 `https://miaoxueshe.cn`，结尾不带斜杠。 */
 export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || DEFAULT_SITE_URL).replace(

@@ -97,7 +97,7 @@ describe("parseVisitorId", () => {
  * cookie 该挂哪个 Domain —— 2026-10-29 复盘的核心修复。
  *
  * 症状：同一个 admin 账号 7 天里对应 **85 个 visitor_id**。
- * 根因：nginx 的 `server_name typenow.cn www.typenow.cn;` 让两个 host
+ * 根因：nginx 的 `server_name miaoxueshe.cn www.miaoxueshe.cn;` 让两个 host
  * 服务同一份应用，而 typ_vid 是 host-only，浏览器对 apex 与 www 各存一份 ——
  * 同一个人从 www 进、再从 apex 进，就是两个"独立访客"。
  *
@@ -106,14 +106,14 @@ describe("parseVisitorId", () => {
  */
 describe("visitorCookieDomain", () => {
   it("apex 与 www 返回同一个父域（否则两个 host 仍是两份 cookie）", () => {
-    expect(visitorCookieDomain("typenow.cn")).toBe(SHARED_COOKIE_APEX)
-    expect(visitorCookieDomain("www.typenow.cn")).toBe(SHARED_COOKIE_APEX)
-    expect(visitorCookieDomain("www.typenow.cn")).toBe(visitorCookieDomain("typenow.cn"))
+    expect(visitorCookieDomain("miaoxueshe.cn")).toBe(SHARED_COOKIE_APEX)
+    expect(visitorCookieDomain("www.miaoxueshe.cn")).toBe(SHARED_COOKIE_APEX)
+    expect(visitorCookieDomain("www.miaoxueshe.cn")).toBe(visitorCookieDomain("miaoxueshe.cn"))
   })
 
   it("其它子域也共用（未来加 m. / app. 不必再改这里）", () => {
-    expect(visitorCookieDomain("m.typenow.cn")).toBe(SHARED_COOKIE_APEX)
-    expect(visitorCookieDomain("staging.typenow.cn")).toBe(SHARED_COOKIE_APEX)
+    expect(visitorCookieDomain("m.miaoxueshe.cn")).toBe(SHARED_COOKIE_APEX)
+    expect(visitorCookieDomain("staging.miaoxueshe.cn")).toBe(SHARED_COOKIE_APEX)
   })
 
   it("本机 / 内网不设 Domain（设了也没意义，localhost 挂不了父域）", () => {
@@ -124,16 +124,16 @@ describe("visitorCookieDomain", () => {
 
   it("别人的域一律 null —— 绝不在他人站点的父域上撒 cookie", () => {
     expect(visitorCookieDomain("evil.com")).toBeNull()
-    expect(visitorCookieDomain("typenow.com")).toBeNull()
-    // 后缀伪装：必须按 `.typenow.cn` 判，不能用 includes/startsWith
-    expect(visitorCookieDomain("typenow.cn.evil.com")).toBeNull()
-    expect(visitorCookieDomain("nottpenow.cn")).toBeNull()
-    expect(visitorCookieDomain("eviltypenow.cn")).toBeNull()
+    expect(visitorCookieDomain("other-brand.com")).toBeNull()
+    // 后缀伪装：必须按 `.miaoxueshe.cn` 判，不能用 includes/startsWith
+    expect(visitorCookieDomain("miaoxueshe.cn.evil.com")).toBeNull()
+    expect(visitorCookieDomain("notmiaoxueshe.cn")).toBeNull()
+    expect(visitorCookieDomain("evilmiaoxueshe.cn")).toBeNull()
   })
 
   it("大小写与首尾空白归一（location.hostname 理论上已是小写，但不该依赖这点）", () => {
-    expect(visitorCookieDomain("WWW.TypeNow.CN")).toBe(SHARED_COOKIE_APEX)
-    expect(visitorCookieDomain("  typenow.cn  ")).toBe(SHARED_COOKIE_APEX)
+    expect(visitorCookieDomain("WWW.MiaoXueShe.CN")).toBe(SHARED_COOKIE_APEX)
+    expect(visitorCookieDomain("  miaoxueshe.cn  ")).toBe(SHARED_COOKIE_APEX)
   })
 
   it("空值返回 null（拿不到 host 时保持 host-only，不抛错）", () => {
@@ -151,29 +151,29 @@ describe("visitorCookieDomain", () => {
  * 并在**子域**上顺手删掉旧的 host-only 那份。
  *
  * 关键在于「只在子域删」：
- *   · www.typenow.cn 上，host-only 的 domain 是 www.typenow.cn，与父域
- *     typenow.cn 是两个 key，两份能并存，必须删旧的；
- *   · typenow.cn 上，host-only 的 domain 就是 typenow.cn，与 Domain=typenow.cn
+ *   · www.miaoxueshe.cn 上，host-only 的 domain 是 www.miaoxueshe.cn，与父域
+ *     miaoxueshe.cn 是两个 key，两份能并存，必须删旧的；
+ *   · miaoxueshe.cn 上，host-only 的 domain 就是 miaoxueshe.cn，与 Domain=miaoxueshe.cn
  *     是**同一个 key** —— 再"删一次 host-only"会把刚写好的那份删掉，
  *     用户下次进来变成新访客。这个错误在报表上表现为"独立访客数暴涨"，
  *     而且看起来像功能有效（终于每人不重复了），极难发现是删错了。
  */
 describe("needsHostOnlyCleanup", () => {
   it("apex 上绝不清理（会把刚写好的父域 cookie 删掉）", () => {
-    expect(needsHostOnlyCleanup("typenow.cn")).toBe(false)
+    expect(needsHostOnlyCleanup("miaoxueshe.cn")).toBe(false)
   })
 
   it("子域上要清理（旧的 host-only 那份与父域并存，读哪份不确定）", () => {
-    expect(needsHostOnlyCleanup("www.typenow.cn")).toBe(true)
-    expect(needsHostOnlyCleanup("m.typenow.cn")).toBe(true)
-    expect(needsHostOnlyCleanup("WWW.TypeNow.CN")).toBe(true)
+    expect(needsHostOnlyCleanup("www.miaoxueshe.cn")).toBe(true)
+    expect(needsHostOnlyCleanup("m.miaoxueshe.cn")).toBe(true)
+    expect(needsHostOnlyCleanup("WWW.MiaoXueShe.CN")).toBe(true)
   })
 
   it("非本站域不清理（那些地方本来就不设 Domain，没有迁移问题）", () => {
     expect(needsHostOnlyCleanup("localhost")).toBe(false)
     expect(needsHostOnlyCleanup("127.0.0.1")).toBe(false)
     expect(needsHostOnlyCleanup("evil.com")).toBe(false)
-    expect(needsHostOnlyCleanup("typenow.cn.evil.com")).toBe(false)
+    expect(needsHostOnlyCleanup("miaoxueshe.cn.evil.com")).toBe(false)
   })
 
   it("空值不清理（拿不到 host 时什么都不做最安全）", () => {
@@ -184,7 +184,7 @@ describe("needsHostOnlyCleanup", () => {
   it("与 visitorCookieDomain 互补：要么写父域，要么两者都不做", () => {
     // 不变量：会被清理的地方，一定也是要挂父域的地方。
     // 若哪天有人改了其中一个，这条会先红
-    for (const h of ["typenow.cn", "www.typenow.cn", "m.typenow.cn", "localhost", "evil.com"]) {
+    for (const h of ["miaoxueshe.cn", "www.miaoxueshe.cn", "m.miaoxueshe.cn", "localhost", "evil.com"]) {
       if (needsHostOnlyCleanup(h)) expect(visitorCookieDomain(h)).toBe(SHARED_COOKIE_APEX)
     }
   })

@@ -2,7 +2,7 @@
  * 「拿一个视频文件生成一节动画跟练课」用到的外部能力：
  *   · 阿里云 OSS 上传（对象存储 + CDN）
  *   · DashScope 语音转写（paraformer-v2）
- *   · DashScope 文本模型（句乐部之外的自有素材没有原文，要靠它清洗/翻译）
+ *   · DashScope 文本模型（自有的其他素材没有原文，要靠它清洗/翻译）
  *   · ffmpeg 抽音轨与静音检测
  *
  * 为什么抽出来放 lib：导入一集是「转码 → 上传 → 转写 → 清洗 → 对齐」五步流水线，
@@ -234,7 +234,7 @@ export function probeDurationMs(file: string): number {
  * 这步不能省。用户给的素材常见两种「看着是 mp4、其实浏览器放不了」：
  *   · mpeg4 (MPEG-4 Part 2) —— 实测《小猪佩奇》S101 就是，`ffprobe` 显示
  *     codec_name=mpeg4，Chrome/Safari 都只黑屏不报错；
- *   · H.265/HEVC —— 与句乐部只收 H.264 的理由相同。
+ *   · H.265/HEVC —— 与目标播放器只收 H.264 的理由相同。
  * `+faststart` 把 moov 挪到文件头，否则必须整段下载完才能开播。
  */
 export function transcodeToH264(

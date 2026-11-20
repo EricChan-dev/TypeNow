@@ -7,21 +7,21 @@ import { buildWordPhoneticMap, phoneticForToken } from "@/lib/slot-phonetics"
 import type { Word } from "@/types"
 
 /**
- * 指法练习（打字教练）—— 「哇学社」练习页 1:1 复刻（用户要求完全一致）：
+ * 指法练习（打字教练）—— 按参考实现的练习页还原（用户要求完全一致）：
  *
- * 视觉与交互全部按哇学社实测行为（index-DpewE1vb.js 反编译 + live 探针）：
+ * 视觉与交互按参考实现的实测行为：
  *   1. 打字行 40px/700，词组不折行；打对字符用主题色（`--fg-accent-ink`）、
  *      打错原地标红 #ff0055（不闪掉，打对才恢复）、未打（含空格标点）opacity .6；
  *      当前字符下 3.43px 高主题色光标线 1s step-end 闪烁，空格永不挂光标；
  *   2. 空格/标点不入期望序列（自动跳过，光标只在字母间移动）；大小写不敏感
- *      比对（哇学社语义：双方 toUpperCase 后比对，Caps Lock 开着也判对）；
- *   3. DOM 键盘（哇学社 Keyboard 组件行布局）：只有 26 个字母带 data-key，
+ *      比对（参考语义：双方 toUpperCase 后比对，Caps Lock 开着也判对）；
+ *   3. DOM 键盘（参考实现的键盘行布局）：只有 26 个字母带 data-key，
  *      下一键键帽用主题色（`--fg-accent`）常亮（keyActive），打错的那个键帽红
  *      #ef4444 闪 400ms（keyError，闪的是按下去的键，不是期望键）；
- *      ⚠️ 主题色 2026-11 从哇学社的紫 #7e79f7 改成站内品牌蓝（用户要求），
+ *      ⚠️ 主题色 2026-11 从参考实现的紫 #7e79f7 改成站内品牌蓝（用户要求），
  *      规则见 fingering-practice.css 顶部变量块；
  *   4. 键盘上方双手姿势 SVG 覆盖层（vkeyboardhand hand.svg，MIT）：定位按
- *      哇学社公式（宽 = 键盘宽×1.3、scaleX(1.24)、A 键中心上移 200×比例），
+ *      参考实现公式（宽 = 键盘宽×1.3、scaleX(1.24)、A 键中心上移 200×比例），
  *      姿势切换 = 击键手摆 hand-<字母>，另一只手保持自然中立姿势。
  *
  * 交互模型：整句英文逐字母输入，按对前进、按错原地红 + 错键帽闪红，
@@ -37,7 +37,7 @@ import type { Word } from "@/types"
 const sfxTyping = () => { const f = playTyping; if (typeof f === "function") f() }
 const sfxError = () => { const f = playError; if (typeof f === "function") f() }
 
-/** 打错的键帽红闪亮多久（哇学社 keyError 400ms）。 */
+/** 打错的键帽红闪亮多久（参考实现 keyError 400ms）。 */
 const ERROR_FLASH_MS = 400
 /** 打完整句的定格时长（ms），之后才回调 onResult。 */
 const DONE_HOLD_MS = 600
@@ -49,7 +49,7 @@ const HAND_PREFIX = "hand-"
 const HAND_NEUTRAL_LEFT = "neutral-left"
 const HAND_NEUTRAL_RIGHT = "neutral-right"
 
-/* 哇学社手部定位公式的常量（index-DpewE1vb.js g() 反编译原值）。 */
+/* 参考实现手部定位公式的常量（实测原值）。 */
 /** hand.svg 设计宽（viewBox 0 0 716.3 380）。 */
 const HAND_DESIGN_W = 716.3
 /** SVG 渲染宽 = 键盘宽 × 1.3。 */
@@ -108,13 +108,13 @@ function applyPose(svg: Element, ids: string[]): void {
   })
 }
 
-/** 哇学社左手字母集（vkeyboardhand/哇学社同源划分）。 */
+/** 参考实现左手字母集（vkeyboardhand/参考实现同源划分）。 */
 const LEFT_LETTERS: ReadonlySet<string> = new Set("qwertasdfgzxcvb".split(""))
 
 /**
- * 下一字符 → 应显示的姿势组（哇学社 Hands.pose 语义）：
+ * 下一字符 → 应显示的姿势组（参考实现 Hands.pose 语义）：
  *   - 字母：击键手摆 hand-<小写字母>，另一只手保持自然中立姿势；
- *   - 空格/标点/无句：双手自然中立（哇学社空格自动跳过，不给拇指姿势）。
+ *   - 空格/标点/无句：双手自然中立（参考实现空格自动跳过，不给拇指姿势）。
  */
 function poseGroupsFor(ch: string | null | undefined): string[] {
   const lower = ch?.toLowerCase() ?? ""
@@ -176,7 +176,7 @@ export function FingeringPractice({
   /** 是否显示屏幕键盘与手位图。关掉后只留打字行，靠实体键盘盲打。 */
   showKeyboard?: boolean
 }) {
-  /** 字符下标 → 打字状态（只录字母；2=原地红，哇学社语义）。 */
+  /** 字符下标 → 打字状态（只录字母；2=原地红，参考实现语义）。 */
   const [statuses, setStatuses] = useState<ReadonlyMap<number, CharStatus>>(new Map())
   /** 期望序列游标：已打对的字母数（letterIdxs 的下标）。 */
   const [cursor, setCursor] = useState(0)
@@ -247,7 +247,7 @@ export function FingeringPractice({
       if (e.key === "Backspace") {
         e.preventDefault()
         if (cursorRef.current > 0) {
-          // 哇学社语义：清当前 + 上一格状态，游标回退一格。
+          // 参考实现语义：清当前 + 上一格状态，游标回退一格。
           // cursor 必须在 updater 外捕获：updater 由 React 在重渲染时才执行，
           // 那时 cursorRef 已被下面 -1，读到的会是回退后的值（删错两格的元凶）。
           const cur = cursorRef.current
@@ -264,13 +264,13 @@ export function FingeringPractice({
         return
       }
       if (e.repeat) return
-      // 哇学社语义：只收字母键 —— 空格/标点/其它键一律忽略
+      // 参考实现语义：只收字母键 —— 空格/标点/其它键一律忽略
       //（空格自动跳过，不需要也不允许敲）。
       if (!/^[a-zA-Z]$/.test(e.key)) return
       const idx = letterIdxsRef.current[cursorRef.current]
       if (idx === undefined) return
       const expected = textRef.current[idx]
-      // 哇学社语义：大小写不敏感比对（双方 toUpperCase 后比较），
+      // 参考实现语义：大小写不敏感比对（双方 toUpperCase 后比较），
       // Caps Lock 开着 / Shift 没松都不会误报。
       if (e.key.toLowerCase() === expected.toLowerCase()) {
         // 对：原地转青，游标前进。
@@ -310,7 +310,7 @@ export function FingeringPractice({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  /** 哇学社手部定位公式（g() 反编译）：宽/left/top/scaleX 全部运行时算。 */
+  /** 参考实现手部定位公式：宽/left/top/scaleX 全部运行时算。 */
   const positionHands = (svgArg?: SVGElement) => {
     const overlay = handsRef.current
     const svg = svgArg ?? overlay?.querySelector("svg")
@@ -349,13 +349,13 @@ export function FingeringPractice({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // 下一键变化 → 重摆姿势（哇学社 watch TypeingNextChar）。
+  // 下一键变化 → 重摆姿势（参考实现 watch TypeingNextChar）。
   useEffect(() => {
     const svg = handsRef.current?.querySelector("svg")
     if (svg) applyPose(svg, poseGroupsFor(nextChar))
   }, [nextChar])
 
-  // 视口变化 → 下一帧重新定位（哇学社 resize 同款 rAF 节流）。
+  // 视口变化 → 下一帧重新定位（参考实现 resize 同款 rAF 节流）。
   useEffect(() => {
     const onResize = () => {
       if (resizeRafRef.current) window.cancelAnimationFrame(resizeRafRef.current)
@@ -406,7 +406,7 @@ export function FingeringPractice({
       data-mistakes={mistakes}
       data-done={done || undefined}
     >
-      {/* 目标句区：哇学社 .flex1 容器 + .line 打字行 */}
+      {/* 目标句区：参考实现 .flex1 容器 + .line 打字行 */}
       <div className="fg-type-area">
         <div
           className={`fg-line${showPhonetics ? " has-word-phonetics" : ""}${hideAnswer ? " is-answer-hidden" : ""}`}

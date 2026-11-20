@@ -66,7 +66,7 @@ export function AdminMobileBar() {
         <MenuOutlined />
       </button>
       <span className="admin-mobile-bar-title">{currentLabel(pathname)}</span>
-      <span className="admin-mobile-bar-brand">喵学社 · 后台</span>
+      <span className="admin-mobile-bar-brand">喵学未来 · 后台</span>
     </div>
   )
 }

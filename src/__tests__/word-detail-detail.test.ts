@@ -277,7 +277,7 @@ describe("词典源没中文时用 AI 补一份（按词缓存）", () => {
     // 词典页与悬浮卡统一走 mergeChineseGlosses（AI 在前、词典直译兜底）
     const page = stripComments(read("src/components/home/DictionaryClient.tsx"))
     expect(page).toContain("mergeChineseGlosses(data?.translations, data?.aiTranslations")
-    expect(page).toContain("该词词典源无中文，此处为补充释义")
+    expect(page).toContain("该词词典源无中文，此处为 AI 生成的补充释义")
     const popover = stripComments(read("src/components/home/learn/WordDetailPopover.tsx"))
     expect(popover).toContain("mergeChineseGlosses(data?.translations, data?.aiTranslations")
   })
