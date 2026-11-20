@@ -49,8 +49,8 @@ const TOP_LEVEL = new Set(["dashboard", "finance"])
 describe("资源表结构", () => {
   it("解析出了全部资源（解析器本身失效时不要静默通过）", () => {
     expect(blocks.length).toBeGreaterThan(0)
-    // 原有20个业务资源 + 财务工具/结算档案 + 客服工作台（d665a2b8）+ 5个分组标题。
-    expect(children.length).toBe(24)
+    // 原有20个业务资源 + 财务工具/结算档案 + 客服工作台（d665a2b8）+ 素材库 + 5个分组标题。
+    expect(children.length).toBe(25)
     expect(groups.length).toBe(5)
   })
 
@@ -105,6 +105,7 @@ describe("路径未变（改分组不该改路由）", () => {
     sentences: "/admin/sentences",
     studio: "/admin/studio",
     materials: "/admin/materials",
+    media: "/admin/media",
     knowledge: "/admin/knowledge",
     users: "/admin/users",
     "practice-records": "/admin/practice",
