@@ -29,7 +29,7 @@ export default function VocabPage() {
   return (
     <StoreClient
       title="单词课"
-      subtitle="教材同步、考试词表与实用词汇，按孩子的教材挑一本；单词、音标、例句齐全，听写与跟读一脉打通"
+      subtitle="按教材词汇范围、考试词表与实用主题挑一本；单词、音标、例句齐全，听写与跟读一脉打通（非官方授权，非教材原文）"
       initialCategoryKey="vocabulary"
       hideFilterBar
       // 分类钉死后仍然需要「年级 / 教材版本」两个筛选（用户 2026-11 要求）：
