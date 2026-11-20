@@ -1,0 +1,43 @@
+-- 00078_sentences_lesson_deleted_index.sql
+-- 覆盖索引 (lesson_id, deleted_at)：让「数一个课时里有多少句」变成纯索引扫描
+--
+-- 背景（生产库实测，2026-11-19 晚，2C/1.87GB 的 ECS，buffer pool 512MB）：
+--   sentences 754,391 行 / 2.8GB，其中软删 51,603 行；
+--   lessons 26,213 行，其中软删 12,870 行；视频课 13 门 / 390 课时，平均 52 句/课时。
+--
+--   /home/animation（视频跟练货架）要显示每门课「N 句台词」，那条查询是：
+--     select l.course_id, count(*)
+--       from sentences s join lessons l on l.id = s.lesson_id
+--      where l.course_id in (...13 个...) and l.deleted_at is null and s.deleted_at is null
+--      group by l.course_id
+--   EXPLAIN 的访问路径本来是对的（l: range idx_lessons_course_id rows=390；
+--   s: ref idx_sentences_lesson_id rows=27），但 `s.deleted_at is null` 不在索引里，
+--   于是 390 个课时 × 平均 52 行 ≈ 2 万次**回表随机读**。实测：
+--     · 带 deleted_at：10,867ms（冷） / 2,334ms（热）
+--     · 去掉 deleted_at（纯索引范围扫）：43ms
+--     · 单纯 count(*) 走索引全扫：120ms
+--   差别全在回表。这张表 2.8GB 远大于 512MB buffer pool，页几乎都在磁盘上，
+--   而这台机器 free 只剩 96MB、swap 已用 470MB，随机读的代价被放大到毫秒级/次。
+--
+--   连带后果：页面用 60 秒 TTL 的进程内缓存顶着，缓存一过期，第一个访客就要等
+--   十秒到几十秒（实测端到端 total 40.8s / 20.0s / 8.3s，逐次因为缓存与页缓存变热
+--   而降下来，与用户「一会儿快一会儿慢」的体感一致）。
+--
+-- 为什么是 (lesson_id, deleted_at)：
+--   查询的过滤条件正好是 lesson_id 的等值/范围 + deleted_at 为空，
+--   两列进同一个索引后 count(*) 可以只读索引条目，不再回表。
+--   顺序不能反：deleted_at 选择度极低（7% 非空），放前面会退化成大面积扫。
+--
+-- 为什么不是先删软删数据 / 调 buffer pool：
+--   删 51,603 句 + 12,870 课时是不可逆的数据变更，要单独确认；
+--   buffer pool 是实例级参数、影响所有查询，也该单独评估。
+--   加一条索引是纯增量、可 DROP、Online DDL 不阻塞读写，先解决这一条慢查询。
+--
+-- 体积：估算 30~50MB（磁盘剩余 22G）。用 ALGORITHM=INPLACE, LOCK=NONE
+-- 在线建索引；构建期间会有一次全表扫，低峰执行。
+--
+-- 是否需要手动执行：需要。仓库没有迁移执行器（见 db/README.md）。
+
+ALTER TABLE sentences
+  ADD INDEX idx_sentences_lesson_deleted (lesson_id, deleted_at),
+  ALGORITHM=INPLACE, LOCK=NONE;

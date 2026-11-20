@@ -478,6 +478,10 @@ export const sentences = mysqlTable(
     index("idx_sentences_lesson_sort").on(t.lessonId, t.sortOrder),
     // 不选课时时按"最近添加"浏览用的顺序（唯一在全局意义上有效的顺序）
     index("idx_sentences_created_at").on(t.createdAt),
+    // 覆盖索引：数"一个课时里有多少句"时不再回表。见
+    // db/migrations/00078_sentences_lesson_deleted_index.sql —— 没有它，
+    // `deleted_at is null` 要把 2 万行逐条回表，生产冷缓存实测 10.9 秒。
+    index("idx_sentences_lesson_deleted").on(t.lessonId, t.deletedAt),
   ]
 )
 
