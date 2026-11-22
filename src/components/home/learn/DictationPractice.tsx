@@ -1,7 +1,7 @@
 "use client"
 
 import { PracticeFaqButton } from "@/components/home/learn/PracticeFaq"
-import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
+import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import type { CSSProperties, ReactNode } from "react"
 import type { Sentence, Word } from "@/types"
 import { MISTAKE_THRESHOLD_FOR_REVIEW } from "@/lib/review-rules"
@@ -21,8 +21,10 @@ import {
   configureMeasureHost,
   disposeMeasureElements,
   dynamicInputWidth,
+  inputOverflowWidth,
   invalidateMeasureCache,
   measureWordInputWidth,
+  resetInputScroll,
 } from "@/lib/dictation-measure"
 import {
   applyPersonalization,
@@ -367,6 +369,18 @@ function isAppleTouchNow(): boolean {
     platform: navigator.platform,
     maxTouchPoints: navigator.maxTouchPoints,
   })
+}
+
+/**
+ * 直接把宽度写到输入框的行内样式上（不经过 React 渲染）。
+ *
+ * 用在「宽度兜底校正」里：`useLayoutEffect` 在 DOM 提交后、绘制前跑，这时候直接改
+ * 行内样式可以保证这一帧就够宽，不会先闪一下被裁的画面。state 仍然会同步一次，
+ * 免得下一次渲染把宽度改回探针量出的窄值。
+ */
+function setInputWidth(el: HTMLInputElement, width: number): void {
+  const next = `${Math.ceil(width)}px`
+  if (el.style.width !== next) el.style.width = next
 }
 
 /**
@@ -2043,6 +2057,88 @@ export function DictationPractice({
 
   // 卸载时清掉隐藏测量节点，避免多次进出练习页在 DOM 里累积
   useEffect(() => () => disposeMeasureElements(), [])
+
+  /**
+   * 宽度兜底校正：不信任探针，改用输入框**自己的** scrollWidth 再核一次。
+   *
+   * 现场（用户反馈，华为平板、偶发）：打错词、输入比原词长时框虽然在变宽，但打头的
+   * 字母会被顶出下划线，一格里只能看到「3 个半 / 4 个半」字符。机制是
+   * `text-align: center` + 光标在末尾：只要框比文字窄两三像素，浏览器为了露出光标
+   * 就会 `scrollLeft > 0`，把内容整体左移，左边那截就看不见了。而「窄」的原因是
+   * 部分内核上 `<input>` 自己的文字排版比探针 span 宽一点点（系统字体缩放、
+   * HarmonyOS 排版），探针量不出来 —— 所以这里用输入框自身的滚动信息校正。
+   *
+   * 为什么放 useLayoutEffect 而不是 onChange 里：onChange 时 DOM 里还是**旧的**
+   * 宽度与内容，量不出新内容的需求宽；useLayoutEffect 在 DOM 提交后、绘制前运行，
+   * 改宽度不会闪。
+   */
+  const fitGuardRef = useRef<{ sig: string; attempts: number }>({ sig: "", attempts: 0 })
+  useLayoutEffect(() => {
+    if (focusedSlot == null) return
+    const el = inputsRef.current[focusedSlot]
+    if (!el) return
+    const needed = inputOverflowWidth(el)
+    if (needed == null) {
+      // 没有溢出就顺手把横向滚动位置归零：保证打头字母一定在可视区里
+      resetInputScroll(el)
+      fitGuardRef.current = { sig: "", attempts: 0 }
+      return
+    }
+    // 拿**元素当前真正渲染出来的宽**比，而不是 state 里的 slotWidths：onFocus 等处
+    // 会直接把量出来的宽度写到行内样式上，那时 state 可能比实际 DOM 宽，只比 state
+    // 会误判「已经够宽」而放任文字被裁。
+    const rendered = el.getBoundingClientRect().width
+    if (needed <= rendered + 0.5) {
+      resetInputScroll(el)
+      fitGuardRef.current = { sig: "", attempts: 0 }
+      return
+    }
+    // 同一个「槽位 + 当前文字」最多只校正 3 次：正常情况下一次就够，上限是防止
+    // 极端内核下「改宽 → 仍判溢出 → 再改宽」无限循环。
+    const sig = `${focusedSlot}:${el.value}`
+    if (fitGuardRef.current.sig !== sig) fitGuardRef.current = { sig, attempts: 0 }
+    if (fitGuardRef.current.attempts >= 3) return
+    fitGuardRef.current.attempts += 1
+    // 先直接落到行内样式：这条路径不经过 React 的渲染，能保证绘制前就够宽；
+    // onFocus 那些地方写过的「按探针量出的宽」也会在这里被覆盖掉。
+    setInputWidth(el, needed)
+    resetInputScroll(el)
+    // 同步回 state，免得下一次渲染又把它改回探针量出的窄宽度
+    setSlotWidths((prev) => {
+      if ((prev[focusedSlot] ?? 0) >= needed) return prev
+      const next = [...prev]
+      next[focusedSlot] = needed
+      return next
+    })
+  }, [focusedSlot, slots])
+
+  /**
+   * 字体晚到会让所有宽度偏小，必须重量一遍。
+   *
+   * 输入框字体是 `--dictation-input-font-family`（默认 Rajdhani），来自
+   * `practice-fonts.css` 里的 Google Fonts `@import ... &display=swap`：字体没下载完时
+   * 先按后备字体排版，我们的宽度也是按后备字体量的；字体一换、字变宽，框就窄了，
+   * 又是「首字母被顶出去」。网络差的设备（华为平板连 fonts.googleapis.com 常常很慢
+   * 甚至被墙）才会偶发 —— 正好对上用户说的「偶尔出现」。
+   * 字体就绪后重量一遍，已经比基准宽的槽位只增不减，不会把用户打了一半的词缩回去。
+   */
+  useEffect(() => {
+    if (typeof document === "undefined" || !document.fonts) return
+    let disposed = false
+    const remeasure = () => {
+      if (disposed) return
+      invalidateMeasureCache()
+      const widths = tokens.map((t) => measureWordInputWidth(t, window.innerWidth <= 1024))
+      setBaseWidths(widths)
+      setSlotWidths((prev) => prev.map((w, i) => Math.max(w ?? 0, widths[i] ?? 0)))
+    }
+    document.fonts.ready.then(remeasure).catch(() => {})
+    document.fonts.addEventListener("loadingdone", remeasure)
+    return () => {
+      disposed = true
+      document.fonts.removeEventListener("loadingdone", remeasure)
+    }
+  }, [tokens])
 
   /**
    * 离开练习页时上报一次进度（见 lib/analytics 的 trackLessonExit）。

@@ -49,7 +49,7 @@
  * 都没有原生对应物，所以整条控制栏自绘。
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { sentenceIndexAt } from "@/lib/sentence-timeline"
 import { shouldShowSoftKbConfirm, softKbConfirmTop } from "@/lib/practice-soft-keyboard"
 import { PracticeFaqButton } from "@/components/home/learn/PracticeFaq"
@@ -58,8 +58,10 @@ import {
   configureMeasureHost,
   disposeMeasureElements,
   dynamicInputWidth,
+  inputOverflowWidth,
   invalidateMeasureCache,
   measureWordInputWidth,
+  resetInputScroll,
 } from "@/lib/dictation-measure"
 import {
   applyPersonalization,
@@ -370,6 +372,51 @@ export function AnimationPractice({
   const baseWidths = useMemo(
     () => tokens.map((t) => measureWordInputWidth(t.text)),
     [tokens],
+  )
+
+  /**
+   * 兜底校正后的最小宽度（按槽位记）。
+   *
+   * 现场（用户反馈，华为平板）：打错词、输入比原词长时框在变宽，但打头的字母会被
+   * 顶出下划线，一格只看到「3 个半 / 4 个半」字符。原因是部分内核里 `<input>` 自己
+   * 的文字排版比探针 span 宽一点点，探针量出来的宽就短了几像素；框一旦比内容窄，
+   * `text-align: center` + 光标在末尾会让浏览器把 `scrollLeft` 推成正数，左侧内容
+   * 被挤出可视区。所以这里不再只信探针，用输入框自己的 `scrollWidth` 再核一次。
+   * 与句子练习页（`DictationPractice`）同一套兜底，只是这边用 state 存增量。
+   */
+  const [fitWidths, setFitWidths] = useState<
+    Record<number, { value: string; width: number }>
+  >({})
+  useLayoutEffect(() => {
+    if (slotFocus == null) return
+    const el = slotRefs.current[slotFocus]
+    if (!el) return
+    // 无论是否溢出都把横向滚动归零：保证第一个字母一定在横线里露出来
+    resetInputScroll(el)
+    const needed = inputOverflowWidth(el)
+    if (needed == null) return
+    const value = el.value
+    setFitWidths((prev) => {
+      const cur = prev[slotFocus]
+      if (cur && cur.value === value && cur.width >= needed) return prev
+      return { ...prev, [slotFocus]: { value, width: needed } }
+    })
+  }, [slotFocus, drafts])
+
+  /**
+   * 每个输入框最终用的宽度：探针量出的基准 / 随内容增长 与「自身溢出校正」取大。
+   *
+   * `fitWidths` 里绑了当时的值：用户删字后 `value` 变了就不再套用旧的兜底宽，
+   * 框才会跟着缩回去，而不是一直停在最宽的那次。
+   */
+  const slotWidths = useMemo(
+    () =>
+      tokens.map((t, i) => {
+        const base = dynamicInputWidth(drafts[i] ?? "", baseWidths[i] ?? 100, t.text)
+        const fit = fitWidths[i]
+        return fit && fit.value === (drafts[i] ?? "") && fit.width > base ? fit.width : base
+      }),
+    [tokens, drafts, baseWidths, fitWidths],
   )
 
   /** 交给练习页那张词卡的「本句词表」：有这一份，卡片里「本句中的意思」
@@ -1706,7 +1753,7 @@ export function AnimationPractice({
                               style={{
                                 // 与练习页同一个公式：打字超出原词长时按内容放宽，
                                 // 删回原词长时收回基准宽。
-                                width: `${dynamicInputWidth(drafts[i] ?? "", baseWidths[i] ?? 100, t.text)}px`,
+                                width: `${slotWidths[i] ?? 100}px`,
                               }}
                               value={drafts[i] ?? ""}
                               autoComplete="off"
