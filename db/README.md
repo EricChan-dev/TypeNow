@@ -117,6 +117,8 @@ git show <旧提交>:supabase/migrations/00001_initial_schema.sql
 | `00059_practice_session_round_token.sql` | `practice_sessions.last_round_id`：轮次幂等判定从时间戳换成显式凭证（补 `00058` 的洞） | **先 DDL**（代码依赖新列） |
 | `00060_client_error_and_favorites.sql` | 补记 `client_error_reports` / `sentence_favorites` 建表 DDL（线上早已存在，此前没有任何迁移文件） | 顺序无关，线上**无需执行**（`IF NOT EXISTS` 无操作） |
 | `00061_drop_withdrawal_pre_00052.sql` | 删除 `00052` 拆表时留下的备份表 `withdrawal_requests_pre_00052`（0 行、无代码引用） | 顺序无关 |
+| `00078_invite_code_5_digits.sql` | 邀请码统一改成 5 位数字（**纯数据迁移**）：存量 8 位老码按乘法置换重发，幂等可重跑（只处理非 5 位数字的行）。**已于 2026-11-22 在生产库执行** | **顺序无关**（两种序都安全，见文件头；老链接/老海报会立刻失效） |
+| `00079_invite_code_shuffle.sql` | 邀请码洗牌（**纯数据迁移**）：00078 的乘法置换按 id 线性推进（相邻两个用户恰好差 7919），改成 10 万码全域 `RAND()` 洗牌后按随机顺序分配。**已于 2026-11-22 在生产库执行** | 顺序无关；**一次性、不要重跑**（重跑会再发一套随机码） |
 
 编号不连续是正常的（中间的是被删掉的 PG 文件）。**不要为了连续而重排编号**：
 文档与提交信息里都按编号引用过这些文件。
@@ -149,6 +151,7 @@ git show <旧提交>:supabase/migrations/00001_initial_schema.sql
 - `00074_finance_settlement_records.sql`：新增会计结算档案，仅记录核定金额和凭证引用，不自动扣税/付款/申报。先执行 DDL 再部署代码；结构快照待执行后从生产重新生成。
 
 - `00075_partner_agreement_acceptances.sql`：版本化合作协议同意记录；先执行 DDL，再启用购买前协议校验。历史同意时间戳不自动冒充新版协议签约。
+
 
 ## 重新生成结构快照
 

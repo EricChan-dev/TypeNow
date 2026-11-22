@@ -35,20 +35,60 @@ import {
 } from "@/lib/partner-rules"
 
 /**
- * 生成邀请码。
+ * 邀请码长度：**5 位数字**（`00000`–`99999`，允许前导 0）。
  *
- * 用 `crypto.randomInt` 而不是 `Math.random()`：邀请码是**归因凭据** ——
- * 拿到某个码就能拿到它带来的佣金，所以"不可预测"本身就是它的安全属性。
- * `Math.random()` 用的是非密码学 PRNG（V8 是 xorshift128+），观察到若干输出
- * 即可推出后续；而字符集只有 32 个、长度 8（约 40 bit），可预测 + 可枚举
- * 不是好组合。
+ * 2026-11 用户要求「网站的邀请码都改为五位数字，包括存量用户」—— 之前是
+ * 32 字符集 × 8 位，用户抄不下来。改数字后空间从 ~40 bit 掉到 log2(100000)
+ * ≈ 16.6 bit，也就是**可枚举**：所以
+ *   · `/api/invite/who`、`/api/invite/bind` 都带 IP 限流（防按码查人）；
+ *   · 邀请码只是「归因凭据」，不构成任何权限 —— 拿到别人的码最多把注册记到
+ *     别人名下，拿不到对方账号的任何数据；
+ *   · 真正的钱（佣金）还要过 `isPartner` + 风控/自邀判定。
+ * 保持不变的是**用 `crypto.randomInt` 而不是 `Math.random()`**：`Math.random()`
+ * 是非密码学 PRNG（V8 是 xorshift128+），观察到若干输出即可推出后续；在一个
+ * 只有 10 万组合的空间里，可预测会让「枚举」变成「顺手算出来」。
  *
- * `randomInt` 还自带无偏取模 —— `Math.floor(Math.random() * len)` 在 len 不整除
- * 2^32 时对靠前的字符有微小偏好（这里 32 恰好整除，但依赖这种巧合很脆弱）。
+ * 前导 0 必须保留（`padStart`）：`01234` 与 `1234` 是两张不同的码，而
+ * `varchar(12)` 列、URL path、二维码 scene 都能存/传前导 0。
  */
+export const INVITE_CODE_LENGTH = 5
+
+/** 邀请码空间大小（10^5）。导出给测试与后台校验用，避免各处各写一遍 100000。 */
+export const INVITE_CODE_SPACE = 10 ** INVITE_CODE_LENGTH
+
+/** 生成一个邀请码（不查库；要保证当前未被占用请用 `generateUniqueInviteCode`）。 */
 export function generateInviteCode(): string {
-  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-  return Array.from({ length: 8 }, () => chars[randomInt(chars.length)]).join("")
+  // randomInt 自带无偏取模（内部做 rejection sampling），不是 Math.round(rand * n)。
+  return String(randomInt(INVITE_CODE_SPACE)).padStart(INVITE_CODE_LENGTH, "0")
+}
+
+/**
+ * 生成一个**当前没有被占用**的邀请码。
+ *
+ * 为什么必须查库：5 位数字只有 10 万个，而**每个新注册用户**都会分到一个码
+ * （见三个注册入口），8 位字母数字时代「撞码」概率可以忽略，现在不行 ——
+ * 一旦撞上 `users_invite_code_unique`，注册链路会直接 500。
+ *
+ * 仍然存在一个极窄的竞态窗口（两个注册在同一微秒取到同一个空码），概率约
+ * `1/10^5 × 并发数`，可以忽略；`grantPartnerAccess` 等关键路径若真撞上，由
+ * 调用方按唯一键错误重试（见 `lib/db/duplicate-key`）。
+ *
+ * @param attempts 最多试几个候选。默认 24：即使已有 9 万人，全部失败的概率
+ *                 也只有 0.9^24 ≈ 8%（再往下就该扩位数了，而不是加大循环）。
+ */
+export async function generateUniqueInviteCode(attempts = 24): Promise<string> {
+  if (!db) return generateInviteCode()
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    const candidate = generateInviteCode()
+    const [taken] = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.inviteCode, candidate))
+      .limit(1)
+    if (!taken) return candidate
+  }
+  // 到这一步说明空间基本满了 —— 继续循环没有意义，宁可让注册失败并报警。
+  throw new Error("生成邀请码失败，请稍后重试")
 }
 
 async function grantPartnerAccess(userId: string): Promise<void> {
@@ -66,16 +106,8 @@ async function grantPartnerAccess(userId: string): Promise<void> {
     // 生成到不冲突为止。此前是一个 `do { inviteCode = generateInviteCode() } while
     // (attempts < 10)` 的空循环：从不查询数据库，只是重复赋值十次同一个新码。
     // 一旦撞上 users.invite_code 唯一索引，整条开通链路会直接 500。
-    for (let attempt = 0; attempt < 12 && !inviteCode; attempt++) {
-      const candidate = generateInviteCode()
-      const [taken] = await db
-        .select({ id: users.id })
-        .from(users)
-        .where(eq(users.inviteCode, candidate))
-        .limit(1)
-      if (!taken) inviteCode = candidate
-    }
-    if (!inviteCode) throw new Error("生成邀请码失败，请稍后重试")
+    // 5 位数字的空间只有 10 万，查库这一步从「保险」变成了「必需」。
+    inviteCode = await generateUniqueInviteCode()
   }
 
   await db

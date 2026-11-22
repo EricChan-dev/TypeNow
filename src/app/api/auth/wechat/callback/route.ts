@@ -6,7 +6,7 @@ import { eq } from "drizzle-orm"
 import { createSession, COOKIE_NAME, DEV_SESSION_PREFIX } from "@/lib/auth/session"
 import { getUserById, getUserByWechatUnionid } from "@/lib/auth/user"
 import { encrypt } from "@/lib/crypto"
-import { generateInviteCode } from "@/lib/subscription"
+import { generateUniqueInviteCode } from "@/lib/subscription"
 import { trialGrantFields } from "@/lib/trial"
 import { INVITE_REGISTER_DAYS } from "@/lib/invite-rules"
 import { detectSelfReferral } from "@/lib/referral-guard"
@@ -230,7 +230,8 @@ async function upsertWeChatUser(
       wechatAccessToken: tokenData.access_token,
       wechatRefreshToken: encrypt(tokenData.refresh_token),
       wechatTokenExpiresAt: tokenExpiresAt,
-      inviteCode: generateInviteCode(),
+      // 5 位数字空间小（10 万），必须查库避开已占用的码，否则唯一索引会打挂注册。
+      inviteCode: await generateUniqueInviteCode(),
       signupChannel: signup.signupChannel,
       signupSource: signup.signupSource as never,
       // 未受邀不送会员，由 /api/trial/claim 主动领取；受邀注册即自动领取。

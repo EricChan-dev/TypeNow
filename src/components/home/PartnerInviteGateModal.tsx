@@ -132,14 +132,14 @@ export function PartnerInviteGateModal({ open, onClose, onBound, title }: Props)
         <div className="mt-4 flex gap-2">
           <input
             value={code}
-            onChange={(e) => setCode(e.target.value.toUpperCase())}
+            // 5 位数字码：只收数字（见 lib/subscription 的 INVITE_CODE_LENGTH）
+            onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 5))}
             onKeyDown={(e) => {
               if (e.key === "Enter") void submit()
             }}
-            placeholder="请输入邀请码"
-            inputMode="text"
+            placeholder="请输入 5 位数字邀请码"
+            inputMode="numeric"
             autoComplete="off"
-            maxLength={12}
             className="min-w-0 flex-1 rounded-xl border border-border bg-background px-3 py-2.5 font-mono text-sm tracking-wider uppercase text-foreground outline-none focus:border-primary"
           />
           <button

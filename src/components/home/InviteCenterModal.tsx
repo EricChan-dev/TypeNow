@@ -261,12 +261,14 @@ export function InviteCenterModal({
                 <div className="hac-inv-bind-row">
                   <input
                     value={code}
-                    onChange={(e) => setCode(e.target.value.toUpperCase())}
+                    // 5 位数字码（见 lib/subscription 的 INVITE_CODE_LENGTH）
+                    onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 5))}
                     onKeyDown={(e) => {
                       if (e.key === "Enter") void submit()
                     }}
-                    maxLength={12}
-                    placeholder="输入 8 位邀请码"
+                    inputMode="numeric"
+                    autoComplete="off"
+                    placeholder="输入 5 位数字邀请码"
                     aria-label="邀请码"
                     className="hac-inv-input"
                   />

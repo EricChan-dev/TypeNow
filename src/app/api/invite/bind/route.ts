@@ -45,7 +45,13 @@ import { detectSelfReferral } from "@/lib/referral-guard"
  *    在这里挡掉非合伙人，会让"先绑、后开合伙人"的正常路径断掉。
  */
 
-/** 邀请码：4~12 位字母数字（我们的码是 8 位大写，列宽 12 留了余量）。 */
+/**
+ * 邀请码：4~12 位字母数字。
+ *
+ * 我们的码 2026-11 起是 **5 位数字**（`/^\d{5}$/`），这里故意宽放成 4~12 位
+ * 字母数字：迁移脚本执行之前库里还躺着 8 位字母数字的老码，收紧正则会在这段
+ * 窗口里让老码直接绑不上（前端也已经只让输入 5 位数字）。
+ */
 const CODE_RE = /^[A-Z0-9]{4,12}$/
 
 /**
@@ -121,7 +127,8 @@ export async function POST(request: Request) {
    * 限流 5 次/小时。
    *
    * 为什么不给更多：这个接口唯一的失败原因是"码不存在"，而邀请码是短码
-   * （8 位、32 字符集）—— 不限流就等于送一个可枚举的"按码查人"接口。
+   * （现在是 5 位数字，只有 10 万种组合）—— 不限流就等于送一个可枚举的
+   * "按码查人"接口。
    * 正常用户一次就能成功，5 次足够覆盖手滑。
    */
   const limit = checkRateLimit("invite-bind", session.userId, 5, 3600_000)
@@ -136,7 +143,7 @@ export async function POST(request: Request) {
   const code = typeof body?.code === "string" ? body.code.trim().toUpperCase() : ""
   if (!CODE_RE.test(code)) {
     return NextResponse.json(
-      { error: "邀请码格式不正确（应为 8 位字母数字）", code: "invalid_code" },
+      { error: "邀请码格式不正确（应为 5 位数字）", code: "invalid_code" },
       { status: 400 },
     )
   }

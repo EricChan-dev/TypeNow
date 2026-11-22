@@ -5,7 +5,7 @@ import { verificationCodes, users } from "@/lib/db/schema"
 import { eq, and, gt } from "drizzle-orm"
 import { createSession } from "@/lib/auth/session"
 import { checkRateLimit, getClientIP } from "@/lib/rate-limit"
-import { generateInviteCode } from "@/lib/subscription"
+import { generateUniqueInviteCode } from "@/lib/subscription"
 import { requestSignupContext, signupFields } from "@/lib/signup-source"
 import { FIRST_TOUCH_COOKIE, parseFirstTouch } from "@/lib/first-touch"
 import { recordServerEvent, visitorIdFromRequest } from "@/lib/analytics-server"
@@ -168,7 +168,8 @@ export async function POST(request: NextRequest) {
       // 绑定时刻：注册时自动归因，与 createdAt 同刻。
       // 之后若用户走「补绑」入口，这个时间戳会被改写成补绑那一刻（见 /api/invite/bind）。
       referredAt: referredBy ? new Date() : null,
-      inviteCode: generateInviteCode(),
+      // 5 位数字空间小（10 万），必须查库避开已占用的码，否则唯一索引会打挂注册。
+      inviteCode: await generateUniqueInviteCode(),
       signupChannel: signup.signupChannel,
       signupSource: { ...(signup.signupSource ?? {}), ...guardian } as never,
       ...(referredBy ? trialGrantFields(new Date(), INVITE_REGISTER_DAYS) : {}),

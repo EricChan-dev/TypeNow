@@ -136,12 +136,19 @@ export function ReferralBindCard({ className }: { className?: string }) {
       <div className="flex items-center gap-2">
         <input
           value={code}
-          onChange={(e) => setCode(e.target.value.toUpperCase())}
+          // 邀请码 2026-11 起是 5 位数字：手机上弹数字键盘，非数字直接滤掉，
+          // 省得用户粘进「我的邀请码是 12345」这种整句后收到「码不存在」。
+          //
+          // 这里故意**不加 `maxLength`**：浏览器是先按 maxLength 截断、再触发
+          // onChange，粘贴「我的邀请码是 12345」会先剩「我的邀请」→ 滤完是空。
+          // 长度由 slice(0, 5) 兜底（2026-11 实测：加 maxLength=5 时粘整句只留 2 位）。
+          onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 5))}
           onKeyDown={(e) => {
             if (e.key === "Enter") submit()
           }}
-          maxLength={12}
-          placeholder="输入 8 位邀请码"
+          inputMode="numeric"
+          autoComplete="off"
+          placeholder="输入 5 位数字邀请码"
           aria-label="邀请码"
           className="flex-1 min-w-0 h-9 px-3 rounded-lg border border-border bg-muted/40 text-sm font-mono tracking-wider text-foreground placeholder:text-muted-foreground/60 placeholder:font-sans placeholder:tracking-normal focus:outline-none focus:border-primary/60"
         />

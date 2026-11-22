@@ -21,32 +21,50 @@ function stripComments(src: string): string {
 }
 
 describe("邀请码生成", () => {
-  const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789" // 去掉了易混的 I/O/0/1
-
-  it("格式固定：8 位，且只含约定的字符集", () => {
-    for (let i = 0; i < 200; i++) {
+  it("格式固定：5 位数字（允许前导 0）", () => {
+    for (let i = 0; i < 400; i++) {
       const code = generateInviteCode()
-      expect(code).toHaveLength(8)
-      for (const ch of code) expect(ALPHABET).toContain(ch)
+      expect(code).toMatch(/^\d{5}$/)
     }
   })
 
-  it("不重复（40 bit 空间下 2000 次不该撞）", () => {
-    const seen = new Set<string>()
-    for (let i = 0; i < 2000; i++) seen.add(generateInviteCode())
-    expect(seen.size).toBe(2000)
+  it("前导 0 不会被吃掉（00000–09999 也是合法码）", () => {
+    // 直接断言实现细节：补零发生在生成器内部。若哪天改成 `String(randomInt(1e5))`，
+    // 00042 会变成 "42"，/ref/00042 与 /ref/42 指向不同的码，海报与手抄都会错。
+    const src = stripComments(read("src/lib/subscription.ts"))
+    expect(src).toContain("padStart(INVITE_CODE_LENGTH")
   })
 
-  it("字符集里每个字符都可能出现（没有写死某几位）", () => {
+  it("空间是 10 万，10 位数字位都能出现（没有把某一位写死）", () => {
+    // 注意：5 位数字只有 10 万组合，**不能**像以前那样断言 2000 次不重复 ——
+    // 生日悖论下撞码是常态（期望碰撞数 ≈ 2000²/2/100000 ≈ 20）。
+    // 这里只验证"每一位都能取到 0-9"，比断言唯一性更能抓住"写死某几位"的回归。
     const seen = new Set<string>()
-    for (let i = 0; i < 400; i++) for (const ch of generateInviteCode()) seen.add(ch)
-    expect(seen.size).toBe(ALPHABET.length)
+    for (let i = 0; i < 3000; i++) for (const ch of generateInviteCode()) seen.add(ch)
+    expect(seen.size).toBe(10)
   })
 
   it("源码里用 crypto.randomInt，不再用 Math.random", () => {
     const src = stripComments(read("src/lib/subscription.ts"))
-    expect(src).toContain("randomInt(chars.length)")
+    expect(src).toContain("randomInt(INVITE_CODE_SPACE)")
     expect(src).not.toContain("Math.random()")
+  })
+})
+
+describe("注册链路必须查库避开已占用的邀请码", () => {
+  // 5 位数字只有 10 万种，而**每个新注册用户**都会分到一个码。裸调
+  // generateInviteCode() 一旦撞上 users_invite_code_unique，注册直接 500 ——
+  // 这是 8 位字母数字时代不会发生、改成数字后才出现的失效模式。
+  const ROUTES = [
+    "src/app/api/auth/verify-code/route.ts",
+    "src/app/api/auth/wechat/callback/route.ts",
+    "src/app/api/wechat/oa/event/route.ts",
+  ]
+
+  it.each(ROUTES)("%s 用 generateUniqueInviteCode", (route) => {
+    const src = stripComments(read(route))
+    expect(src).toContain("generateUniqueInviteCode")
+    expect(src).not.toMatch(/inviteCode:\s*generateInviteCode\(/)
   })
 })
 
