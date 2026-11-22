@@ -59,6 +59,14 @@ export const users = mysqlTable(
      */
     trialClaimedAt: datetime("trial_claimed_at"),
     role: mysqlEnum("role", ["user", "admin"]).notNull().default("user"),
+    /**
+     * 邀请码：2026-11 起统一为 **5 位数字**（见 `lib/subscription` 的
+     * `INVITE_CODE_LENGTH`）。
+     *
+     * 列宽仍留 12：① 线上库里还可能有迁移前发的 8 位字母数字老码，收窄会让
+     * `drizzle-kit push` 出来的 e2e 库与生产不一致；② 唯一索引已经建在 12 上，
+     * 为了省几个字节去重建索引不划算。
+     */
     inviteCode: varchar("invite_code", { length: 12 }).unique(),
     referredBy: varchar("referred_by", { length: 36 }),
     /**

@@ -48,7 +48,7 @@ export const MOCK = {
     { title: "新概念第一册", sub: "Lesson 21 · 单词跟读", emoji: "📘", progress: 34 },
     { title: "日常口语 900 句", sub: "Unit 3 · 点餐", emoji: "🎙️", progress: 78 },
   ],
-  inviteCode: "TN8K2Q",
+  inviteCode: "12345",
   inviteBound: false,
 }
 
@@ -490,11 +490,11 @@ function InviteBody() {
           <div className="dl-invite-input">
             <input
               value={code}
-              onChange={(e) => setCode(e.target.value.toUpperCase())}
-              placeholder="输入 6 位邀请码"
-              maxLength={8}
+              onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 5))}
+              placeholder="输入 5 位数字邀请码"
+              inputMode="numeric"
             />
-            <button type="button" disabled={code.trim().length < 4}>
+            <button type="button" disabled={code.trim().length < 5}>
               绑定
             </button>
           </div>

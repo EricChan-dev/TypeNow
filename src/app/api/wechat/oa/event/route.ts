@@ -11,7 +11,7 @@ import {
   sendOACustomerMessage,
 } from "@/lib/wechat"
 import { maskId } from "@/lib/log-redact"
-import { generateInviteCode } from "@/lib/subscription"
+import { generateUniqueInviteCode } from "@/lib/subscription"
 import { signupFields } from "@/lib/signup-source"
 import { recordServerEvent } from "@/lib/analytics-server"
 import { trialGrantFields } from "@/lib/trial"
@@ -458,7 +458,8 @@ async function processSceneLogin(
         name: oaUser.nickname || `微信用户${Math.floor(1000 + Math.random() * 9000)}`,
         avatar: oaUser.headimgurl,
         referredBy,
-        inviteCode: generateInviteCode(),
+        // 5 位数字空间小（10 万），必须查库避开已占用的码，否则唯一索引会打挂注册。
+        inviteCode: await generateUniqueInviteCode(),
         signupChannel: signup.signupChannel,
         signupSource: signup.signupSource as never,
         // 未受邀不送会员，由 /api/trial/claim 主动领取；受邀注册即自动领取。

@@ -172,12 +172,14 @@ export function ReferralBindTrigger({ className }: { className?: string }) {
             <div className="mt-4 flex items-center gap-2">
               <input
                 value={code}
-                onChange={(e) => setCode(e.target.value.toUpperCase())}
+                // 5 位数字码：移动端直接弹数字键盘，非数字输入即时滤掉（见 ReferralBindCard）
+                onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 5))}
                 onKeyDown={(e) => {
                   if (e.key === "Enter") submit()
                 }}
-                maxLength={12}
-                placeholder="输入 8 位邀请码"
+                inputMode="numeric"
+                autoComplete="off"
+                placeholder="输入 5 位数字邀请码"
                 aria-label="邀请码"
                 autoFocus
                 className="h-10 min-w-0 flex-1 rounded-lg border border-border bg-muted/40 px-3 font-mono text-sm tracking-wider text-foreground placeholder:font-sans placeholder:tracking-normal placeholder:text-muted-foreground/60 focus:border-primary/60 focus:outline-none"
