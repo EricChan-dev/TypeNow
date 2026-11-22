@@ -1709,6 +1709,18 @@
 .practice-shell .input-container.show-slot-phonetics {
     row-gap: 38px;
 }
+/*
+  钉死平台文字缩放（安卓 / HarmonyOS 的「字体大小」设置会整体放大正文字号）。
+  输入框里的字被放大、而测量探针没被同样放大时，我们算出的宽就会偏小，
+  表现为「打错词时首字母被顶出下划线」。宽度只允许由我们自己的
+  `--dictation-input-font-size` 决定。
+*/
+.practice-shell,
+.practice-shell .word-input,
+.practice-shell .preview-input {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+}
 .practice-shell .word-input {
     background: #0d0d12;
     border: 1px solid #333945;

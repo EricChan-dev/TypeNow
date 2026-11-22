@@ -144,13 +144,18 @@ export function measureWordInputWidth(word: string, isCompact = false): number {
     // 横线模式：文字下方有下划线，两端需要余量避免小写字母贴边
     const horizontalBuffer = Math.max(8, style.fontSizeNum * 0.18)
     const caretBuffer = Math.max(4, style.fontSizeNum * 0.1)
-    const averageCharWidth = word.length > 0 ? textRectWidth / word.length : style.fontSizeNum * 0.5
+    // 用 `renderedContentWidth`（span 宽与 input 自身 scrollWidth 取大），而不是
+    // 只信 span：在部分内核（HarmonyOS / 国产 XWeb）里 `<input>` 的排版比同字体的
+    // span 宽一点点，只信 span 就会把框算窄几像素 —— 输入框居中排版、光标在末尾，
+    // 浏览器为露出光标会把内容整体左移，打头的字母被顶出下划线（用户看到
+    // 「4 个字符的框里只显示 3 个半」）。宁可多几像素余量，也不能裁字。
+    const averageCharWidth = word.length > 0 ? renderedContentWidth / word.length : style.fontSizeNum * 0.5
     // 长词更容易被裁：平均字符宽越大，需要越多余量
     const longWordBuffer = word.length >= 7 ? Math.max(10, averageCharWidth * 0.45) : 0
     // 撇号/连字符结尾会让最后一个字符的视觉边界更靠右
     const punctTailBuffer = /['\-]/.test(word) ? Math.max(6, averageCharWidth * 0.35) : 0
     const width =
-      textRectWidth +
+      renderedContentWidth +
       style.paddingLeft +
       style.paddingRight +
       style.borderLeftWidth +
@@ -206,6 +211,52 @@ export function dynamicInputWidth(
     return actual > baseWidth ? actual : baseWidth
   }
   return baseWidth
+}
+
+/**
+ * 用输入框**自己的**排版结果校对宽度（不信任探针，只信元素自身）。
+ *
+ * 为什么还需要这一层：探针是个 `width:1px` 的隐藏 input，字体/字号/内边距都取自
+ * `.word-input` 的 CSS，正常情况下与真实输入框完全一致。但在部分内核上（HarmonyOS、
+ * 国产 XWeb、把系统「字体大小」放大过的安卓）真实输入框里的文字会比探针排得更宽
+ * 一两像素到小半字符。此时框只按探针给宽度就会「差一点点」，而输入框是
+ * `text-align: center` + 光标在末尾 —— 浏览器为了露出光标会把内容整体左移，
+ * 打头的字母就被顶出下划线（用户看到「4 个字符的框里只显示 3 个半」）。
+ *
+ * `scrollWidth` 在内容溢出时给出「文字 + 内边距」的真实需求宽；不溢出时它恒等于
+ * `clientWidth`（读不到内容宽），所以必须配合 `overflow > 0` 一起判断。
+ *
+ * @returns 需要的最小宽度（含边框外的那部分），或 `null` 表示当前宽度够用
+ */
+export function inputOverflowWidth(el: HTMLInputElement): number | null {
+  if (!el.isConnected) return null
+  // 先把滚动量存下来：它是「内容比框宽」的第二个证据。个别内核（部分 XWeb 版本）
+  // 为了露出末尾光标会真的横向滚动，却把 scrollWidth 报成等于 clientWidth ——
+  // 只信 scrollWidth 会漏判，用户那边就是「偶发」的首字母被顶出。
+  const scrolled = el.scrollLeft
+  const overflow = el.scrollWidth - el.clientWidth
+  // 1px 容差：scrollWidth/clientWidth 都是取整后的值，差 1px 不值得再抖一次
+  if (overflow <= 1) {
+    if (scrolled <= 0) return null
+    return Math.ceil(el.clientWidth + scrolled + 2)
+  }
+  const cs = window.getComputedStyle(el)
+  const borderLeft = parseFloat(cs.borderLeftWidth) || 0
+  const borderRight = parseFloat(cs.borderRightWidth) || 0
+  // scrollWidth 是「内容 + 内边距」，不含边框；而 CSS width 是 border-box 的外沿，
+  // 所以要把边框补回去，再留 2px 免得下一次按键又贴边。
+  return Math.ceil(el.scrollWidth + borderLeft + borderRight + 2)
+}
+
+/**
+ * 把输入框的横向滚动位置归零。
+ *
+ * 横线模式是 `text-align: center` + 光标在末尾：只要内容比框宽一点点，浏览器为了让
+ * 光标可见就会把 `scrollLeft` 推成正数，内容整体左移，打头的字母被顶出下划线。
+ * 所以每次校正宽度后都要归零一次，保证「第一个字母一定看得见」。
+ */
+export function resetInputScroll(el: HTMLInputElement): void {
+  if (el.scrollLeft !== 0) el.scrollLeft = 0
 }
 
 /** 给测试用：断言测量模块没有把节点留在 DOM 里。 */
