@@ -169,6 +169,12 @@
     box-shadow: 0 0 0 1px #c7d2fe;
 }
 
+/* 「返回探索」：查到词之后能回到九宫格的出口（清空输入框也走同一条路） */
+.ww-back-row {
+    display: flex;
+    margin: -.25rem 0 .75rem -.5rem;
+}
+
 .ww-chip--ghost {
     background: transparent;
     box-shadow: none;

@@ -82,11 +82,104 @@ export const WORD_IMAGES: Record<string, WordImageRef> = Object.fromEntries(
 const LEMMA_DENY = new Set(["daming", "bing", "ming", "ling", "qing"])
 
 /**
+ * 比较级 / 最高级回退只认这份**白名单**里的原形。
+ *
+ * 为什么不用通用 `-er`/`-est` 规则：规则分不清「比较级」和「以 er 结尾的名词/动词」——
+ * `flower` 会切成 `flow`（流动）、`teacher` 切成 `teach`（教）、`cleaner` 切成 `clean`。
+ * 白名单 = 明确可分级、且清单里有图的形容词；新增前先确认 `hasWordImage(原形)` 为真，
+ * 否则加了也拿不到图。`thin`/`fat`/`pretty` 虽可分级但清单里没有原形图，故不在白名单。
+ */
+const COMPARABLE = new Set([
+  "big", "small", "long", "short", "tall", "high", "low", "deep", "fast", "slow",
+  "old", "young", "warm", "cold", "hot", "cool", "dry", "wet", "dirty", "easy",
+  "hard", "soft", "strong", "weak", "rich", "poor", "happy", "sad", "busy", "full",
+  "cheap", "expensive", "nice", "great", "lovely", "cute", "smart", "clever", "quiet",
+  "loud", "bright", "dark", "clear", "simple", "famous", "lucky", "healthy", "tired",
+  "hungry", "thirsty", "heavy", "safe", "dangerous", "interesting", "boring", "funny",
+  "huge", "quick", "wide", "narrow", "calm", "brave", "gentle", "lazy", "noisy", "sleepy", "angry", "fresh", "polite",
+])
+
+/**
+ * `-ly` 里语义已经跑偏、不能套白名单原形的那几个。
+ * `hardly` 是「几乎不」不是「努力地」，`highly` 是「非常」不是「高地」——这类必须显式挡住。
+ */
+const LY_DENY = new Set([
+  "hardly", "highly", "shortly", "greatly", "lately", "nearly", "mostly", "barely", "merely", "rarely",
+])
+
+/**
+ * 缺图词 → 清单里已有的词（同一所指才允许借图）。
+ *
+ * 清单只有 8,444 个原形，句子里的实词却有一万多种；**不新出图**的前提下，能做的只有
+ * 把「同一个东西换了个说法」的词接到已有图上：`supermarket` 用 `shop`、`grandfather`
+ * 用 `grandpa`、`sneakers` 用 `shoe`（下位但指的是同一类东西）。
+ *
+ * 判据只有一条 —— **用户看着词卡释义，这张图能不能代表这个词**。所以近义但不同所指的
+ * 一律不收：`buffalo`↔`cow`（水牛不是奶牛）、`throne`↔`chair`（王座不是椅子）、
+ * `fuzzy`↔`fur`（毛茸茸不是毛皮）、`eyecatching`↔`colorful`、`season`↔`spring`。
+ * 宁可不配图，也不配错图（和 `flower`→`flow` 是同一条底线）。
+ *
+ * 词表来自 2026-11-23 的 2 万句抽样（`/tmp/word-image-gaps.csv`）里「真·实词」高频段。
+ * 加词时确认 `hasWordImage(目标)` 为真，单测会逐条校验，避免写了空映射。
+ */
+export const WORD_IMAGE_ALIASES: Record<string, string> = {
+  // 名词
+  supermarket: "shop",
+  test: "exam",
+  classmate: "student",
+  grandfather: "grandpa",
+  grandmother: "grandma",
+  flower: "rose",
+  "t-shirt": "shirt",
+  sneakers: "shoe",
+  medication: "medicine",
+  "e-pal": "friend",
+  bookshop: "bookstore",
+  "paper-cutting": "scissors",
+  "part-time": "job",
+  globalization: "earth",
+  "high-speed": "train",
+  demon: "monster",
+  // 序数 → 数字（third 配 3 的图，比空白好，且不会指错概念）
+  third: "three",
+  fourth: "four",
+  fifth: "five",
+  seventh: "seven",
+  // 形容词/动词
+  thin: "slim",
+  pretty: "beautiful",
+  rainy: "rain",
+  snowy: "snow",
+  chant: "sing",
+}
+
+/**
+ * 不规则复数：`-s`/`-es` 规则切不出原形的那几个。
+ *
+ * 只收**单义**的（`leaves` 既是 leaf 的复数也是 leave 的三单，`halves` 同理，所以不收），
+ * 否则「她离开家」会被配上叶子图。
+ */
+const IRREGULAR_PLURAL: Record<string, string> = {
+  wolves: "wolf",
+  teeth: "tooth",
+  feet: "foot",
+  mice: "mouse",
+  geese: "goose",
+  knives: "knife",
+  wives: "wife",
+  loaves: "loaf",
+  men: "man",
+  women: "woman",
+  children: "child",
+  oxen: "ox",
+}
+
+/**
  * 把一个可能带词尾的词拆回原形候选，**按可信度排序**。
  *
- * 只做复数、-ing、-ed 三种，**不做 -er / -est**：那两条规则误伤率太高
- * （`flower` → `flow`、`grover` → `grove`，图会变成「流动」和「小树林」），
- * 而比较级本来就是低频词，不值得为它冒错图的风险。
+ * 只做复数、-ing、-ed，以及**白名单内**的 -er / -est。通用 -er/-est 规则误伤率太高
+ * （`flower` → `flow`、`teacher` → `teach`），所以比较级只在 `COMPARABLE` 命中时才回退 ——
+ * 这样 `colder` → `cold` 能出图，而 `flower` 依旧拿不到 `flow` 的图。
  *
  * 复数先试：`houses` 既可能剥 `es` 也可能只剥 `s`，两个候选都给出，命中哪个用哪个。
  */
@@ -96,6 +189,10 @@ export function lemmaCandidates(key: string): string[] {
   const push = (w: string) => {
     if (w.length >= 2 && w !== key && !out.includes(w)) out.push(w)
   }
+
+  // 不规则复数先走（`wolves` 用 -s 规则只会切出 `wolve`）。
+  const irregular = IRREGULAR_PLURAL[key]
+  if (irregular) push(irregular)
 
   // 复数。顺序有讲究：`rates` 剥 s 得 `rate`（对）、剥 es 得 `rat`（错图）；
   // 而 `boxes`/`passes`/`watches` 必须剥 es。所以先看词尾是不是咝音再决定优先剥哪个，
@@ -129,6 +226,33 @@ export function lemmaCandidates(key: string): string[] {
     push(b)
     push(b + "e")
   }
+
+  // 比较级 / 最高级：只认白名单原形（见 COMPARABLE 注释）。
+  // `happier`/`happiest` 先把 i 还原成 y；`nicer` 先试 +e（`nice`），`bigger` 再试双写脱一个。
+  if (key.endsWith("ier") || key.endsWith("iest")) {
+    const base = key.slice(0, key.endsWith("iest") ? -4 : -3) + "y"
+    if (COMPARABLE.has(base)) push(base)
+  }
+  if (key.endsWith("er") || key.endsWith("est")) {
+    const b = key.slice(0, key.endsWith("est") ? -3 : -2)
+    for (const c of [b + "e", b, b.slice(0, -1)]) {
+      if (COMPARABLE.has(c)) {
+        push(c)
+        break
+      }
+    }
+  }
+
+  // -ly 副词：同样只认白名单原形。`slowly`→`slow` 对，但 `hardly`/`highly`/`shortly`/`greatly`
+  // 的语义已经跑偏（几乎不/非常/不久/大大地），必须排除，否则「几乎不」会被配上「努力」的图。
+  if (key.endsWith("ly") && !LY_DENY.has(key)) {
+    if (key.endsWith("ily")) {
+      const adj = key.slice(0, -3) + "y"
+      if (COMPARABLE.has(adj)) push(adj)
+    }
+    const adj = key.slice(0, -2)
+    if (COMPARABLE.has(adj)) push(adj)
+  }
   return out
 }
 
@@ -146,6 +270,9 @@ export function getWordImage(word: string | null | undefined): string | null {
   if (!key) return null
   const direct = WORD_IMAGES[key]?.url
   if (direct) return direct
+  // 借图先于词形回退：`supermarket` 应该拿到 shop，而不是被 `-er` 规则切出别的东西。
+  const alias = WORD_IMAGE_ALIASES[key]
+  if (alias && WORD_IMAGES[alias]) return WORD_IMAGES[alias].url
   for (const candidate of lemmaCandidates(key)) {
     const url = WORD_IMAGES[candidate]?.url
     if (url) return url

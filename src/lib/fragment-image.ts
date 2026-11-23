@@ -71,6 +71,12 @@ const SKIP = new Set([
   "very", "too", "also", "just", "only", "even", "still", "again", "ever", "never",
   "always", "often", "sometimes", "usually", "now", "here", "there", "quite",
   "rather", "almost", "already", "yet", "soon", "later", "maybe", "perhaps",
+  // 2026-11 覆盖率审计补漏：这些词仍在句子里高频出现、又不该画成配图，
+  // 之前漏在集合外，统计时被当成「缺图实词」（`as` 一档就占 0.5% 词次）。
+  "as", "since", "past", "inside", "outside", "within", "till", "per", "via",
+  "despite", "throughout", "beyond", "beneath", "except", "plus", "versus",
+  "besides", "instead", "however", "therefore", "otherwise", "meanwhile",
+  "anyway", "else", "oh",
 ])
 
 /** 复数回退的候选顺序：原形 → 去 es → 去 s → ies 换 y。 */

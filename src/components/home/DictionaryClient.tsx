@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react"
 import Image from "next/image"
 import {
-  BookmarkCheck, BookmarkPlus, History, Loader2, RefreshCw, Search, Trash2, Volume2,
+  ArrowLeft, BookmarkCheck, BookmarkPlus, History, Loader2, RefreshCw, Search, Trash2, Volume2,
 } from "lucide-react"
 import { toast } from "sonner"
 import { globalSpeak } from "@/lib/hooks/useTTSSettings"
@@ -158,6 +158,8 @@ export function DictionaryClient() {
   /** 正在朗读的口音："us" | "uk" | null */
   const [speaking, setSpeaking] = useState<"us" | "uk" | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+  /** 查询序号：清空查询时要能作废「还在飞」的那次请求，否则它回来又把结果盖上去 */
+  const reqSeq = useRef(0)
   const [explore, setExplore] = useState<ExploreWord[]>([])
   const [exploreBusy, setExploreBusy] = useState(false)
   /** 首批是否已经回来 —— 用来区分「还没拉」和「真的有 0 个」，前者出骨架屏 */
@@ -213,6 +215,26 @@ export function DictionaryClient() {
     }
   }, [])
 
+  /**
+   * 回到「探索单词」九宫格。
+   *
+   * 之前只有「前进」没有「后退」：一旦查到某个词，`data` 就永远非空，探索区那个
+   * `!data` 分支再也进不去，用户只能刷新页面 —— 这就是「查到单词就回不去了」。
+   * 现在两条路都能回来：详情页顶部的「返回探索」按钮，以及把输入框删空。
+   */
+  function backToExplore() {
+    // 先作废飞行中的查询，再清状态；顺序反了会把刚清掉的 data 又写回来
+    reqSeq.current += 1
+    setInput("")
+    setQuery("")
+    setData(null)
+    setError(null)
+    setLoading(false)
+    setDetailsBusy(false)
+    setSpeaking(null)
+    inputRef.current?.focus()
+  }
+
   async function search(raw: string) {
     const word = normalizeWord(raw)
     if (!word) {
@@ -225,12 +247,14 @@ export function DictionaryClient() {
       toast.error("单词太长了")
       return
     }
+    const seq = ++reqSeq.current
     setQuery(word)
     setLoading(true)
     setError(null)
     try {
       const res = await fetch(`/api/dict/word?word=${encodeURIComponent(word)}`)
       const body = (await res.json().catch(() => ({}))) as Partial<DictResult> & { error?: string }
+      if (seq !== reqSeq.current) return
       if (!res.ok) {
         setData(null)
         setError(body.error ?? "lookup_failed")
@@ -239,11 +263,12 @@ export function DictionaryClient() {
       setData(body as DictResult)
       pushRecent(word)
     } catch {
+      if (seq !== reqSeq.current) return
       setData(null)
       setError("lookup_failed")
     } finally {
       // 无论成功/失败都要退出加载态 —— 不然卡片永远被「查询中…」挡住
-      setLoading(false)
+      if (seq === reqSeq.current) setLoading(false)
     }
   }
 
@@ -332,7 +357,12 @@ export function DictionaryClient() {
           <input
             ref={inputRef}
             value={input}
-            onChange={(e) => setInput(e.target.value)}
+            onChange={(e) => {
+              const next = e.target.value
+              setInput(next)
+              // 把输入框删空 = 放弃这次查询，回到探索态（手机上点 × 走的就是这条路）
+              if (next === "" && (data || error || query)) backToExplore()
+            }}
             placeholder="输入英文单词，回车查询"
             aria-label="要查询的英文单词"
             spellCheck={false}
@@ -344,6 +374,16 @@ export function DictionaryClient() {
             搜索
           </button>
         </form>
+
+        {/* 查到词之后的唯一出口：详情与报错两种结果都从这里退回九宫格 */}
+        {(data || error) && !loading && (
+          <div className="ww-back-row">
+            <button type="button" onClick={backToExplore} className="ww-link">
+              <ArrowLeft className="h-3.5 w-3.5" />
+              返回探索
+            </button>
+          </div>
+        )}
 
         {recent.length > 0 && (
           <div className="ww-chips">

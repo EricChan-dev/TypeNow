@@ -10,7 +10,7 @@
  *      出现「清单里有、查出来是 null」的静默空洞。
  */
 import { describe, it, expect } from "vitest"
-import { getWordImage, lemmaCandidates, wordImageCount } from "@/lib/word-images"
+import { getWordImage, hasWordImage, lemmaCandidates, wordImageCount, WORD_IMAGE_ALIASES } from "@/lib/word-images"
 import { CDN_WORD_KEYS } from "@/lib/word-image-keys"
 
 /** 2026-11 换源：所有词图都走自家 OSS 的 `words-v2/` 前缀。 */
@@ -92,10 +92,19 @@ describe("词形回退", () => {
     expect(getWordImage("hoping")).toBe(`${CDN}/hoping.webp`)
   })
 
-  it("不做 -er/-est 回退（flower 不能拿到 flow 的图）", () => {
-    // flow 在池子里、flower 不在；用 -er 规则会变成「流动」配在「花」上。
-    expect(getWordImage("flower")).toBeNull()
+  it("-er/-est 只对白名单形容词回退（colder→cold，flower 仍不能拿到 flow）", () => {
+    expect(getWordImage("colder")).toBe(`${CDN}/cold.webp`)
+    expect(getWordImage("happier")).toBe(`${CDN}/happy.webp`)
+    expect(getWordImage("happiest")).toBe(`${CDN}/happy.webp`)
+    expect(getWordImage("nicest")).toBe(`${CDN}/nice.webp`)
+    // 池子里本来就有该词形时直接用自己（biggest 有自己的图，不回退到 big）
+    expect(getWordImage("biggest")).toBe(`${CDN}/biggest.webp`)
+    // flow 在池子里、flower 不在；白名单里没有 flow，所以不会被切成「流动」。
+    // flower 现在走借图（→ rose），但仍然不能拿到 flow。
     expect(lemmaCandidates("flower")).not.toContain("flow")
+    expect(getWordImage("flower")).toBe(`${CDN}/rose.webp`)
+    // 以 er 结尾的名词同样不受影响：teacher 不能拿到 teach。
+    expect(lemmaCandidates("teacher")).not.toContain("teach")
   })
 
   it("规则会切出别的真词时用黑名单挡住（daming 不能拿到 dam）", () => {
@@ -109,6 +118,39 @@ describe("词形回退", () => {
       expect(new Set(c).size).toBe(c.length)
       expect(c).not.toContain(word)
       for (const cand of c) expect(cand.length).toBeGreaterThanOrEqual(2)
+    }
+  })
+
+  it("不规则复数走专门映射（wolves→wolf），歧义词不动（leaves 不配 leaf）", () => {
+    expect(getWordImage("wolves")).toBe(`${CDN}/wolf.webp`)
+    expect(lemmaCandidates("teeth")).toContain("tooth")
+    expect(lemmaCandidates("leaves")).not.toContain("leaf")
+  })
+
+  it("借图只接同一所指（supermarket→shop、third→three），且不覆盖已有图", () => {
+    expect(getWordImage("supermarket")).toBe(`${CDN}/shop.webp`)
+    expect(getWordImage("grandfather")).toBe(`${CDN}/grandpa.webp`)
+    expect(getWordImage("sneakers")).toBe(`${CDN}/shoe.webp`)
+    expect(getWordImage("third")).toBe(`${CDN}/three.webp`)
+    expect(getWordImage("pretty")).toBe(`${CDN}/beautiful.webp`)
+    // 借图词自己在清单里没有图（hasWordImage 必须仍为 false，否则拆句挑词会重复计入）
+    expect(hasWordImage("supermarket")).toBe(false)
+    // 不同所指不许借：水牛不是奶牛
+    expect(getWordImage("buffalo")).toBeNull()
+  })
+
+  it("-ly 副词只回退白名单原形（slowly→slow），语义跑偏的不动（hardly 不配 hard）", () => {
+    expect(getWordImage("slowly")).toBe(`${CDN}/slow.webp`)
+    expect(getWordImage("quietly")).toBe(`${CDN}/quiet.webp`)
+    expect(lemmaCandidates("hardly")).not.toContain("hard")
+    expect(lemmaCandidates("lately")).not.toContain("late")
+  })
+
+  it("借图表里每条都有效：目标是真图、借词自己不在清单（否则是死映射）", () => {
+    for (const [word, target] of Object.entries(WORD_IMAGE_ALIASES)) {
+      expect(hasWordImage(target), `目标缺图: ${target}`).toBe(true)
+      expect(hasWordImage(word), `借词已有图，映射多余: ${word}`).toBe(false)
+      expect(getWordImage(word), `借图未生效: ${word}`).toBe(`${CDN}/${target}.webp`)
     }
   })
 })
