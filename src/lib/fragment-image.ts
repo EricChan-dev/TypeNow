@@ -34,7 +34,7 @@
  * 猜错比不配图更糟。
  */
 import { dictationTokens } from "./dictation-tokens"
-import { getWordImage } from "./word-images"
+import { getWordImage, hasWordImage } from "./word-images"
 
 /**
  * 不参与配图的词：冠词、代词、介词、连词、助动词、常见副词。
@@ -98,7 +98,9 @@ export function fragmentImageWord(text: string | null | undefined): string | nul
     if (!/^[a-z][a-z-]*$/.test(token)) continue
     if (SKIP.has(token)) continue
     for (const candidate of variants(token)) {
-      if (getWordImage(candidate)) return candidate
+      // 用 hasWordImage（精确命中）而不是 getWordImage（带回退）：回退在挑词阶段
+      // 会把 `apples` 也判成「有图」，于是返回 `apples` 而不是清单里的原形 `apple`。
+      if (hasWordImage(candidate)) return candidate
     }
   }
   return null

@@ -108,6 +108,9 @@ cover-samples/
 # 句子/单词配图小样（scripts/gen-sentence-images.ts 产物，可随时删、可重跑）
 .sentence-images-build/
 
+# 词图补齐产物（scripts/gen-word-images.ts 产物，PNG 原图 + WebP，只上传 OSS 不入库）
+.word-images-build/
+
 # 本地视觉核对截图（临时工作产物，不入库）
 .screenshots/
 
