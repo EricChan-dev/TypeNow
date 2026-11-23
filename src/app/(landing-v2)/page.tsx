@@ -7,7 +7,7 @@ import { ScrollToSection } from "@/components/layout/ScrollToSection"
 import { ContactLink } from "@/components/auth/ContactLink"
 import { InviteWelcomeModal } from "@/components/landing-v2/InviteWelcomeModal"
 import { AppWindow } from "@/components/landing-v2/AppWindow"
-import { BRAND } from "@/lib/brand"
+import { BRAND, brandLockupWithEn } from "@/lib/brand"
 import { COURSE_CATEGORIES } from "@/types/course"
 import { FREE_PRACTICE_MINUTES_PER_DAY } from "@/lib/free-time"
 import { PRACTICE_MODE_LABELS, type PracticeMode } from "@/lib/practice-mode"
@@ -365,10 +365,19 @@ export default function LandingV2Page() {
       {/* ── 顶栏 ─────────────────────────────────────────────────── */}
       <header className="nav">
         <div className="wrap nav-in">
-          <Link href="/" className="logo" aria-label={`${BRAND.nameZh} 首页`}>
+          <Link href="/" className="logo" aria-label={`${BRAND.nameZh} ${BRAND.nameEn} 首页`}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/brand/icon.png" alt="" aria-hidden />
-            <span className="name">{BRAND.lockup}</span>
+            {/*
+              中英双品牌（2026-11-23，用户要求）：中文是主标识，英文名以副行出现。
+              英文单独一行而不是「码上英语 · TypeNow」一行，是因为字标字号 25px 时
+              一行拼到 190px 宽，会把右侧导航挤到换行；副行还能顺便承载
+              typenow.cn 这个域名记忆点。
+            */}
+            <span className="name">
+              <span className="name-zh">{BRAND.nameZh}</span>
+              <span className="name-en">{BRAND.nameEn}</span>
+            </span>
           </Link>
           <nav className="nav-links" aria-label="页面导航">
             <a href="#app">产品界面</a>
@@ -747,7 +756,10 @@ export default function LandingV2Page() {
             <span className="logo sm">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src="/brand/icon.png" alt="" aria-hidden />
-              <span className="name">{BRAND.lockup}</span>
+              <span className="name">
+                <span className="name-zh">{BRAND.nameZh}</span>
+                <span className="name-en">{BRAND.nameEn}</span>
+              </span>
             </span>
             <span>{BRAND.tagline}</span>
             <nav className="foot-links" aria-label="站内页面">
@@ -772,7 +784,7 @@ export default function LandingV2Page() {
               )}
             </nav>
           </div>
-          <p className="copyright">© 2026 {BRAND.lockup}. 保留所有权利.</p>
+          <p className="copyright">© 2026 {brandLockupWithEn()}. 保留所有权利.</p>
         </div>
       </footer>
 
