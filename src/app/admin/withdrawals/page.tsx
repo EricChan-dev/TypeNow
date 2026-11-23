@@ -5,13 +5,15 @@ import { List, useTable } from "@refinedev/antd"
 import { useInvalidate, useUpdate } from "@refinedev/core"
 import { Alert, Button, Input, Modal, Radio, Select, Space, Table, Tag, Tooltip, Typography, message } from "antd"
 import { formatAdminTime } from "@/lib/admin-time"
+import { useAdminMobile } from "@/lib/hooks/useAdminMobile"
 import type { WithdrawBatchState } from "@/lib/withdraw-safety"
 import { diagnoseWithdrawFailure, transferStateLabel } from "@/lib/withdraw-diagnostics"
+import { PROVIDER_META, PROVIDER_PROVIDERS, providerLabel, providerColor } from "@/lib/payout-channel"
 
 /**
  * 提现流水（只读 + 人工核对标记）。
  *
- * 场景：`processing` 表示"转账请求发出去了、结果未知"，必须有人去微信商户平台
+ * 场景：`processing` 表示"转账请求发出去了、结果未知"，必须有人去对应渠道后台
  * 查这笔批次到底有没有到账。以前这张表在后台没有任何入口，只能登库看。
  *
  * 两条产品约束（与 src/app/api/admin/withdrawals 的注释一一对应）：
@@ -23,6 +25,8 @@ interface WithdrawalRow {
   id: string
   partnerId: string
   amount: number
+  /** 出款渠道：存量单多为 wechat，2026-11 起新单固定 alipay */
+  payoutProvider: "wechat" | "alipay"
   status: "pending" | "processing" | "completed" | "failed"
   failReason: string | null
   partnerTradeNo: string | null
@@ -37,7 +41,7 @@ interface WithdrawalRow {
   batchState: WithdrawBatchState
   /**
    * 拆单后的每一笔（历史单笔提现为空数组）。
-   * 运营核对失败笔时，需要的是**子单号**——父单号在微信商户平台查不到。
+   * 运营核对失败笔时，需要的是**子单号**——父单号在渠道后台查不到。
    */
   transfers?: WithdrawalTransferRow[]
 }
@@ -59,7 +63,7 @@ const STATUS_META: Record<
   processing: {
     label: "待核对",
     color: "gold",
-    hint: "转账结果未知（超时/5xx/验签失败）。请到支付渠道后台按单据号查单，核对后标记。",
+    hint: "转账结果未知（超时/5xx/验签失败）。请按「渠道」列到对应后台（微信商家转账 / 支付宝转账）按批次号查单，核对后标记。",
   },
   completed: { label: "已到账", color: "green" },
   failed: {
@@ -71,6 +75,20 @@ const STATUS_META: Record<
 
 const yuan = (fen: number) => `¥${(fen / 100).toFixed(2)}`
 
+interface ProviderBucket {
+  count: number
+  fen: number
+}
+
+/** 分渠道累计快照（接口的 byProvider，键为 wechat / alipay） */
+interface ProviderSummary {
+  total: ProviderBucket
+  completed: ProviderBucket
+  pending: ProviderBucket
+  processing: ProviderBucket
+  failed: ProviderBucket
+}
+
 interface Summary {
   pendingReview: number
   failedUnhandled: number
@@ -78,9 +96,12 @@ interface Summary {
   totalAmount: number
   awaitingConfirm: number
   uncertain: number
+  /** 分渠道统计。可能缺键（旧接口/未知渠道），渲染处按缺省 0 处理 */
+  byProvider?: Record<string, ProviderSummary>
 }
 
 export default function WithdrawalsList() {
+  const isMobile = useAdminMobile()
   const { tableProps, filters, setFilters } = useTable({
     pagination: { pageSize: 20 },
     syncWithLocation: true,
@@ -98,7 +119,9 @@ export default function WithdrawalsList() {
     fetch("/api/admin/withdrawals?pageSize=1")
       .then((r) => (r.ok ? r.json() : null))
       .then((j) => {
-        if (alive && j?.summary) setSummary(j.summary as Summary)
+        // byProvider 是 summary 的**兄弟**字段（不在 summary 里面），
+        // 这里合并成一份给渲染用 —— 只存 j.summary 会让分渠道卡片永远不出现。
+        if (alive && j?.summary) setSummary({ ...(j.summary as Summary), byProvider: j.byProvider })
       })
       .catch(() => null)
     return () => {
@@ -349,6 +372,17 @@ export default function WithdrawalsList() {
             />
             <Select
               allowClear
+              placeholder="渠道"
+              style={{ width: 110 }}
+              value={readFilter("provider") || undefined}
+              onChange={(v) => applyFilter("provider", v ?? "")}
+              options={PROVIDER_PROVIDERS.map((p) => ({
+                value: p,
+                label: PROVIDER_META[p].label,
+              }))}
+            />
+            <Select
+              allowClear
               placeholder="核对状态"
               style={{ width: 130 }}
               value={readFilter("handled") || undefined}
@@ -367,6 +401,55 @@ export default function WithdrawalsList() {
           </Space>
         )}
       >
+        {/* 分渠道汇总：微信与支付宝是两套出款后台、两套余额，
+            混在一个总数里看不出「哪个渠道还压着钱」。数据是全局快照，
+            不随上面的筛选变化（与「还有几笔待核对」同一语义）。
+            缺 byProvider 时整块不渲染，而不是显示一排 0 假装统计过。 */}
+        {summary?.byProvider ? (
+          <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 12 }}>
+            {PROVIDER_PROVIDERS.map((p) => {
+              const b = summary.byProvider?.[p]
+              if (!b) return null
+              const waiting = b.pending.count + b.processing.count
+              const waitingFen = b.pending.fen + b.processing.fen
+              return (
+                <div
+                  key={p}
+                  style={{
+                    flex: "1 1 220px",
+                    minWidth: 200,
+                    border: "1px solid #f0f0f0",
+                    borderRadius: 8,
+                    padding: "10px 12px",
+                  }}
+                >
+                  <Space size={6} style={{ marginBottom: 6 }}>
+                    <Tag color={PROVIDER_META[p].color} style={{ marginInlineEnd: 0 }}>
+                      {PROVIDER_META[p].label}
+                    </Tag>
+                    <span style={{ fontSize: 12, color: "rgba(0,0,0,0.45)" }}>累计</span>
+                    <b>{b.total.count}</b>
+                    <span style={{ fontSize: 12, color: "rgba(0,0,0,0.65)" }}>笔 · {yuan(b.total.fen)}</span>
+                  </Space>
+                  <div style={{ fontSize: 12, lineHeight: 1.8 }}>
+                    <div>
+                      已到账 <b>{b.completed.count}</b> 笔 · {yuan(b.completed.fen)}
+                    </div>
+                    <div style={{ color: waiting > 0 ? "#d46b08" : "rgba(0,0,0,0.45)" }}>
+                      待出款 <b>{waiting}</b> 笔 · {yuan(waitingFen)}
+                    </div>
+                    {b.failed.count > 0 ? (
+                      <div style={{ color: "#cf1322" }}>
+                        已失败 <b>{b.failed.count}</b> 笔 · {yuan(b.failed.fen)}
+                      </div>
+                    ) : null}
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        ) : null}
+
         {summary && summary.pendingReview + summary.failedUnhandled > 0 ? (
           <Alert
             type="warning"
@@ -375,8 +458,8 @@ export default function WithdrawalsList() {
             message={`有 ${summary.pendingReview + summary.failedUnhandled} 笔提现需要人工核对`}
             description={
               <span>
-                其中 {summary.awaitingConfirm} 笔「待确认到账」（渠道已受理，等打款结果）、
-                {summary.uncertain} 笔「结果未知」（请到支付渠道后台按单据号查单）、
+                其中 {summary.awaitingConfirm} 笔「待渠道确认」（批次已受理，等打款结果）、
+                {summary.uncertain} 笔「结果未知」（请按「渠道」列到微信商家转账 / 支付宝转账后台查单）、
                 {summary.failedUnhandled} 笔「已失败」未处理。核对完在右侧点「标记已核对」，
                 表格里会留下是谁、何时、结论是什么。
                 <Button
@@ -446,6 +529,15 @@ export default function WithdrawalsList() {
             )}
           />
           <Table.Column
+            title="渠道"
+            dataIndex="payoutProvider"
+            // 微信和支付宝是两套出款后台（微信商家转账 / 支付宝转账）。
+            // 没有这一列时，运营看到「待核对」根本不知道该登哪个后台查单。
+            render={(v: string | null) => (
+              <Tag color={providerColor(v)}>{providerLabel(v)}</Tag>
+            )}
+          />
+          <Table.Column
             title="金额"
             dataIndex="amount"
             render={(v: number) => <b>{yuan(v)}</b>}
@@ -459,8 +551,8 @@ export default function WithdrawalsList() {
               // 其余（含 uncertain）一律落回 STATUS_META 原渲染，不复制第二份金标。
               if (row.status === "processing" && row.batchState === "awaiting_confirm") {
                 return (
-                  <Tooltip title="渠道已受理该笔转账，等待打款结果；结果以支付渠道后台查单为准。">
-                    <Tag color="blue">待确认到账</Tag>
+                  <Tooltip title="渠道已受理该批次，等待打款结果；结果以对应渠道后台（微信商家转账 / 支付宝转账）查单为准。">
+                    <Tag color="blue">待渠道确认</Tag>
                   </Tooltip>
                 )
               }
@@ -620,7 +712,9 @@ export default function WithdrawalsList() {
           />
           <Table.Column
             title="操作"
-            fixed="right"
+            // 移动端不固定：280px 的固定列在 390px 屏上会盖住用户/渠道/金额，
+            // 而这一页第一眼要看的恰恰是「谁、哪个渠道、多少钱」。
+            fixed={isMobile ? undefined : "right"}
             width={280}
             render={(_, row: WithdrawalRow) => (
               <Space>
@@ -721,6 +815,14 @@ export default function WithdrawalsList() {
         {disposeRow && (
           <Space direction="vertical" style={{ width: "100%" }} size="middle">
             <div>
+              <div>
+                渠道：<Tag color={providerColor(disposeRow.payoutProvider)}>
+                  {providerLabel(disposeRow.payoutProvider)}
+                </Tag>
+                {PROVIDER_META[disposeRow.payoutProvider]?.accountLabel
+                  ? `（到账账户：${PROVIDER_META[disposeRow.payoutProvider].accountLabel}）`
+                  : ""}
+              </div>
               <div>单号：{disposeRow.partnerTradeNo ?? "—"}</div>
               <div>金额：{yuan(disposeRow.amount)}</div>
               <div>伙伴：{disposeRow.partnerName ?? disposeRow.partnerId}</div>
@@ -729,7 +831,7 @@ export default function WithdrawalsList() {
               <Alert
                 type="warning"
                 showIcon
-                message="该单转账结果未知。请先到支付渠道后台按单据号查单，再选择处置结论。"
+                message="该单转账结果未知。请先按「渠道」列到对应后台（微信商家转账 / 支付宝转账）查单，再选择处置结论。"
               />
             )}
             <Radio.Group
@@ -739,7 +841,9 @@ export default function WithdrawalsList() {
                 setDisposeNote(e.target.value === "confirm_paid" ? "已到账" : "")
               }}
             >
-              <Radio value="confirm_paid">确认到账（渠道已打款成功）</Radio>
+              <Radio value="confirm_paid">
+                确认到账（{providerLabel(disposeRow.payoutProvider)}已打款成功）
+              </Radio>
               <Radio value="confirm_unpaid">确认未打款（回滚佣金）</Radio>
             </Radio.Group>
             {disposeAction === "confirm_unpaid" && (

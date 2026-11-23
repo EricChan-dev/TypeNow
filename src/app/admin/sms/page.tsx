@@ -139,6 +139,7 @@ export default function AdminSmsPage() {
           <Table<RecordRow>
             rowKey="id"
             size="small"
+            scroll={{ x: "max-content" }}
             loading={loading}
             dataSource={recent.records}
             pagination={false}
@@ -210,6 +211,7 @@ export default function AdminSmsPage() {
               <Table<DeliveryItem>
                 rowKey={(r) => `${r.sendDate}-${r.phoneNum}-${r.sendStatus}-${r.content ?? ""}`}
                 size="small"
+                scroll={{ x: "max-content" }}
                 dataSource={detail.delivery.items}
                 pagination={false}
                 locale={{ emptyText: "这天没有查到发送记录" }}
@@ -246,6 +248,7 @@ export default function AdminSmsPage() {
             <Table<RecordRow>
               rowKey="id"
               size="small"
+              scroll={{ x: "max-content" }}
               dataSource={detail.records}
               pagination={false}
               locale={{ emptyText: "这天没有发送记录" }}

@@ -156,8 +156,9 @@ export default function SupportPage() {
 
   return (
     <div>
-      <Space align="center" style={{ marginBottom: 16, width: "100%", justifyContent: "space-between" }}>
-        <Space align="center">
+      {/* wrap：390px 下不换行会把「客服工作台」压成一列竖排（实测每字一行） */}
+      <Space wrap align="center" style={{ marginBottom: 16, width: "100%", justifyContent: "space-between" }}>
+        <Space wrap align="center">
           <Title level={4} style={{ margin: 0 }}>
             客服工作台
           </Title>

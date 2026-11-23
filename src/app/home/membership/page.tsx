@@ -124,7 +124,7 @@ export default async function MembershipPage() {
           </div>
           <p className="upgrade-lead">
             中译英打字练习。免费版每天 30 分钟，够你把一段话练完；需要更长时间与更多额度时再升级
-            —— 四档的学习权益完全一致，差别只在时长与价格。
+            —— 三档会员卡的学习权益完全一致，只差时长与价格；合伙人版额外享有更高的 AI 口语额度。
           </p>
  {/* 我们没有时长限制，三枚胶囊改为三条真实的差异点（内容门禁 / 额度 / 终身）。 */}
           <div className="hero-highlights">

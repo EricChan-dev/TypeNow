@@ -3,23 +3,40 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import {
   FREE_AI_TALK_PER_DAY,
+  PARTNER_AI_TALK_PER_DAY,
   PRO_AI_TALK_PER_DAY,
+  aiTalkDailyLimit,
   aiTalkQuotaExhaustedMessage,
+  membershipTier,
 } from "@/lib/membership-benefits"
 
 const root = process.cwd()
 const read = (p: string) => readFileSync(join(root, p), "utf8")
 
 describe("AI 口语对话每日额度", () => {
-  it("免费 3 局 / 会员 20 局，和会员权益文案同源", () => {
+  it("免费 3 局 / 会员 30 局 / 合伙人 50 局，和会员权益文案同源", () => {
     expect(FREE_AI_TALK_PER_DAY).toBe(3)
-    expect(PRO_AI_TALK_PER_DAY).toBe(20)
+    expect(PRO_AI_TALK_PER_DAY).toBe(30)
+    // 合伙人单列一档：¥699 相对 ¥199 唯一能量化的学习权益差异
+    expect(PARTNER_AI_TALK_PER_DAY).toBe(50)
+    expect(PARTNER_AI_TALK_PER_DAY).toBeGreaterThan(PRO_AI_TALK_PER_DAY)
   })
 
-  it("额度用完文案区分免费与会员", () => {
-    expect(aiTalkQuotaExhaustedMessage(false)).toContain("每天 3 次")
-    expect(aiTalkQuotaExhaustedMessage(false)).toContain("会员")
-    expect(aiTalkQuotaExhaustedMessage(true)).toContain("会员每天 20 次")
+  it("档位判定：免费 / 会员 / 合伙人各自落到位，且合伙人优先于会员", () => {
+    expect(aiTalkDailyLimit(membershipTier(false, false))).toBe(FREE_AI_TALK_PER_DAY)
+    expect(aiTalkDailyLimit(membershipTier(true, false))).toBe(PRO_AI_TALK_PER_DAY)
+    expect(aiTalkDailyLimit(membershipTier(true, true))).toBe(PARTNER_AI_TALK_PER_DAY)
+    // 没买会员却挂了 isPartner 标记（脏数据）时按免费算，不能白送额度
+    expect(aiTalkDailyLimit(membershipTier(false, true))).toBe(FREE_AI_TALK_PER_DAY)
+  })
+
+  it("额度用完文案区分三档，合伙人报自己的数字", () => {
+    expect(aiTalkQuotaExhaustedMessage("free")).toContain("每天 3 局")
+    expect(aiTalkQuotaExhaustedMessage("free")).toContain("会员")
+    expect(aiTalkQuotaExhaustedMessage("pro")).toContain(`会员每天 ${PRO_AI_TALK_PER_DAY} 局`)
+    expect(aiTalkQuotaExhaustedMessage("partner")).toContain(
+      `合伙人版每天 ${PARTNER_AI_TALK_PER_DAY} 局`,
+    )
   })
 
   it("turn 路由：登录后按 conversationId 只记一局，超额 429", () => {

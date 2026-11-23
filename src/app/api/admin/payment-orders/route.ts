@@ -6,6 +6,7 @@ import { activeProSql } from "@/lib/subscription"
 import { parsePagination } from "@/lib/pagination"
 import { parseRangeQuery, resolveRange } from "@/lib/admin-range"
 import { desc, eq, and, gte, lte, or, like, sql, type SQL } from "drizzle-orm"
+import { normalizeProvider, PROVIDER_PROVIDERS } from "@/lib/payout-channel"
 
 /**
  * 后台「支付订单」列表。
@@ -23,6 +24,11 @@ import { desc, eq, and, gte, lte, or, like, sql, type SQL } from "drizzle-orm"
  * `range` 走 paid_at 而不是 created_at：收入的归属期看的是"什么时候收到的钱"。
  * 副作用是 pending 订单（paid_at 为 NULL）在带 range 时不会出现，这是正确的
  * ——它们本来就不计入收入。未支付订单请用 `status=pending` 单独查。
+ *
+ * `provider` 筛选（wechat / alipay）：两个渠道的到账账户、退款路径、对账文件
+ * 都不一样，报表必须能分开看。返回值里同时带 `provider` 与 `paymentChannel`
+ * （后者细分 native/jsapi/h5/alipay_qr/...），运营排查「这单是怎么付的」时
+ * 只有 provider 还不够。
  *
  * 返回**驼峰**字段（Drizzle 属性名），页面 dataIndex 必须用驼峰 ——
  * 此前页面用的是 out_trade_no / created_at / paid_at，导致整列空白。
@@ -54,7 +60,10 @@ export async function GET(request: Request) {
     ? (rawStatus as OrderStatus)
     : ""
 
+  const providerFilter = normalizeProvider((searchParams.get("provider") ?? "").trim())
+
   const conditions: SQL[] = []
+  if (providerFilter) conditions.push(eq(paymentOrders.provider, providerFilter))
   if (q) {
     const matched = or(
       like(paymentOrders.outTradeNo, `%${q}%`),
@@ -68,13 +77,15 @@ export async function GET(request: Request) {
   if (status) conditions.push(eq(paymentOrders.status, status))
   const where: SQL | undefined = conditions.length > 0 ? and(...conditions) : undefined
 
-  const [rows, countRows] = await Promise.all([
+  const [rows, countRows, providerRows] = await Promise.all([
     database
       .select({
         id: paymentOrders.id,
         userId: paymentOrders.userId,
         plan: paymentOrders.plan,
         amount: paymentOrders.amount,
+        provider: paymentOrders.provider,
+        paymentChannel: paymentOrders.paymentChannel,
         status: paymentOrders.status,
         transactionId: paymentOrders.transactionId,
         outTradeNo: paymentOrders.outTradeNo,
@@ -100,14 +111,42 @@ export async function GET(request: Request) {
       .from(paymentOrders)
       .leftJoin(users, eq(paymentOrders.userId, users.id))
       .where(where),
+    // 分渠道合计：与 paidFen 同口径（只对 paid 求和），但按 provider 拆开 ——
+    // 「微信收了多少、支付宝收了多少」是财务对账的第一句话。
+    // 跟随当前筛选（range/status/provider），所以它和表头总额永远对得上。
+    database
+      .select({
+        provider: paymentOrders.provider,
+        orders: sql<number>`COUNT(*)`,
+        paidOrders: sql<number>`COALESCE(SUM(CASE WHEN ${paymentOrders.status} = 'paid' THEN 1 ELSE 0 END), 0)`,
+        paidFen: sql<number>`COALESCE(SUM(CASE WHEN ${paymentOrders.status} = 'paid' THEN ${paymentOrders.amount} ELSE 0 END), 0)`,
+      })
+      .from(paymentOrders)
+      .leftJoin(users, eq(paymentOrders.userId, users.id))
+      .where(where)
+      .groupBy(paymentOrders.provider),
   ])
 
   const countRow = countRows[0]
+
+  // 两个渠道恒定出现（没有单子也回 0），前端不必判空；未知 provider 值保留原键，
+  // 免得历史脏数据被悄悄并进微信。
+  const byProvider: Record<string, { orders: number; paidOrders: number; paidFen: number }> = {}
+  for (const key of PROVIDER_PROVIDERS) byProvider[key] = { orders: 0, paidOrders: 0, paidFen: 0 }
+  for (const r of providerRows) {
+    const key = String(r.provider)
+    byProvider[key] ??= { orders: 0, paidOrders: 0, paidFen: 0 }
+    byProvider[key].orders = Number(r.orders ?? 0)
+    byProvider[key].paidOrders = Number(r.paidOrders ?? 0)
+    byProvider[key].paidFen = Number(r.paidFen ?? 0)
+  }
 
   return NextResponse.json({
     data: rows,
     total: Number(countRow?.total ?? 0),
     paidFen: Number(countRow?.paidFen ?? 0),
+    /** 分渠道合计（微信 / 支付宝），键为 wechat / alipay */
+    byProvider,
     // 回显生效口径（同 users 接口）
     appliedRange: range,
     appliedRangeLabel: range?.label ?? null,

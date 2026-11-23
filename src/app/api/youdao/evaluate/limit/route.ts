@@ -9,6 +9,7 @@ import { toShanghaiDateStr } from "@/lib/practice-stats"
 import {
   AI_OVERAGE_DIAMOND_COST,
   DAY_MS,
+  membershipTier,
   pronunciationDailyLimit,
   pronunciationQuotaExhaustedMessage,
 } from "@/lib/membership-benefits"
@@ -33,8 +34,10 @@ import {
  * ── 返回口径与 evaluate 路由严格同源 ────────────────────────────────────────
  *
  * 桶名 `youdao-evaluate-user-daily`、键 `${userId}:${上海日历日}`、窗口一天、
- * 额度按会员身份区分 —— 全部照抄 `api/youdao/evaluate/route.ts:126-141`。
- * 两处一旦漂移，会出现「这里说还有 1 次、点下去却被 429」的鬼故事。
+ * 额度按**档位**区分（免费 / 会员 / 合伙人） —— 额度与档位一律取自
+ * `lib/membership-benefits`（`pronunciationDailyLimit` / `membershipTier`），
+ * 与 `api/youdao/evaluate/route.ts` 共用同一份判定。
+ * 两处一旦漂移，会出现「这里说还有次数、点下去却被 429」的鬼故事。
  *
  * **2026-11-19：会员与合伙人都改为不限次数**（用户明确要求「我们会员卡和合伙人
  * 都不限使用次数」）。这条同时改了 evaluate 路由与这里 —— 两处必须同源，
@@ -59,14 +62,21 @@ export async function GET() {
 
   const [viewer] = db
     ? await db
-        .select({ isPro: users.isPro, proExpires: users.proExpires, isPartner: users.isPartner })
+        .select({
+          isPro: users.isPro,
+          proExpires: users.proExpires,
+          isPartner: users.isPartner,
+        })
         .from(users)
         .where(eq(users.id, session.userId))
         .limit(1)
     : []
   const isPro = isProActive(viewer)
-  const isPartner = viewer?.isPartner === 1
-  const isMember = isPro || isPartner
+  const tier = membershipTier(isPro, viewer?.isPartner === 1)
+  const isPartner = tier === "partner"
+  const isMember = tier !== "free"
+  // 会员/合伙人（含合伙人版）真正不限次数 —— null 即整段跳过计数，
+  // 没有 500/1000 这类内部软上限（见 lib/membership-benefits 文件头）。
   const dailyLimit = pronunciationDailyLimit(isMember)
 
   // 不限次数：不查桶、也不显示剩余次数（maxCount/remaining 为 null，

@@ -229,6 +229,7 @@ function FeatureTable({ rows }: { rows: AiCostByFeature[] }) {
     <Card title="按功能明细" style={{ marginTop: 20 }}>
       <Table<AiCostByFeature>
         size="small"
+        scroll={{ x: "max-content" }}
         rowKey="feature"
         columns={columns}
         dataSource={rows}
@@ -279,6 +280,7 @@ function ModelTable({ rows }: { rows: AiCostByModel[] }) {
     <Card title="按模型明细" style={{ marginTop: 20 }}>
       <Table<AiCostByModel>
         size="small"
+        scroll={{ x: "max-content" }}
         rowKey="model"
         columns={columns}
         dataSource={rows}

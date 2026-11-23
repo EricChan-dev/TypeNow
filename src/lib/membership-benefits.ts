@@ -54,6 +54,23 @@ import { findPlan, formatYuan, type PlanKey } from "@/lib/pricing"
 export const DAY_MS = 24 * 60 * 60 * 1000
 
 /**
+ * 会员档位（额度口径）。
+ *
+ * 免费 / 会员卡（月·季·年）/ 合伙人版（¥699 终身买断）。
+ * 合伙人**不是**「会员 + 推广资格」这么简单：它在 AI 口语额度上单独一档
+ * （见下方 aiTalkDailyLimit）；跟读评分则**不分档** —— 会员与合伙人都真正
+ * 不限次数（见 pronunciationDailyLimit）。判定必须从这里出，
+ * 各路由不要自己写 `isPro ? A : B`。
+ */
+export type MembershipTier = "free" | "pro" | "partner"
+
+/** 由用户身份推出档位。合伙人一定是会员（买断时同时置 isPro），所以先看 isPro。 */
+export function membershipTier(isPro: boolean, isPartner = false): MembershipTier {
+  if (!isPro) return "free"
+  return isPartner ? "partner" : "pro"
+}
+
+/**
  * 跟读评分（有道语音评测）的每日额度。
  *
  * **2026-10 重定标（原 3/30）：** 3 次连一句都练不到位 —— 一次跟读会话的自然用量
@@ -115,11 +132,25 @@ export const PRO_AI_CHAT_PER_DAY = 20
  * 口径是「一局」而不是「一轮」：一次练习通常 5 轮，按轮计会把权益页的
  * 「每天 N 次」放大 5 倍，用户看到的次数与实际开口次数对不上。
  *
- * 2026-11 新增 AI 口语后，把原来首页/会员页的「AI 评测次数」口径
- * 切到 AI 口语对话；句子跟读评分仍保留为独立额度（FREE/PRO_PRONUNCIATION）。
+ * **2026-11 提额：会员 20 → 30 局，合伙人单列 50 局。**
+ * 成本依据：一局 5 轮 ≈ LLM ¥0.003/轮 + 朗读 TTS ¥0.012/轮 ≈ ¥0.075/局，
+ * 打满 30 局 ≈ ¥2.25/天。看起来比月卡的一天 ¥0.97 高，但 30 局 ≈ 150 轮
+ * 真实开口、等于连说 1.5 小时 —— 现实中不存在天天打满的用户
+ * （全站历史累计只有 79 次 ai-talk-turn 调用）。提额的实质成本接近于零，
+ * 换来一个可量化、可比较的卖点。
+ *
+ * 合伙人 50 局是**公开差异点**（不像跟读软闸那样隐藏），所以文案里照实写。
  */
 export const FREE_AI_TALK_PER_DAY = 3
-export const PRO_AI_TALK_PER_DAY = 20
+export const PRO_AI_TALK_PER_DAY = 30
+export const PARTNER_AI_TALK_PER_DAY = 50
+
+/** AI 口语对话的每日生效上限。路由一律通过它取值。 */
+export function aiTalkDailyLimit(tier: MembershipTier): number {
+  if (tier === "partner") return PARTNER_AI_TALK_PER_DAY
+  if (tier === "pro") return PRO_AI_TALK_PER_DAY
+  return FREE_AI_TALK_PER_DAY
+}
 
 /**
  * 会员每日赠送的钻石。
@@ -184,10 +215,12 @@ export function pronunciationQuotaExhaustedMessage(isMember = false): string {
 }
 
 /** AI 口语对练每日额度用尽的提示（ai-talk/turn 429 与 limit 接口共用）。 */
-export function aiTalkQuotaExhaustedMessage(isPro: boolean): string {
-  return isPro
-    ? `今日 AI 口语对话次数已用完（会员每天 ${PRO_AI_TALK_PER_DAY} 次），明天 00:00 后恢复`
-    : `今日免费 AI 口语对话次数已用完（每天 ${FREE_AI_TALK_PER_DAY} 次），开通会员可提升至每天 ${PRO_AI_TALK_PER_DAY} 次`
+export function aiTalkQuotaExhaustedMessage(tier: MembershipTier): string {
+  if (tier === "free") {
+    return `今日免费 AI 口语对话次数已用完（每天 ${FREE_AI_TALK_PER_DAY} 局），开通会员可提升至每天 ${PRO_AI_TALK_PER_DAY} 局`
+  }
+  const limit = aiTalkDailyLimit(tier)
+  return `今日 AI 口语对话次数已用完（${tier === "partner" ? "合伙人版" : "会员"}每天 ${limit} 局），明天 00:00 后恢复`
 }
 
 /** AI 句子讲解每日额度用尽的提示（analyze 路由 429 用）。 */
@@ -256,7 +289,8 @@ export const PRO_BENEFITS: readonly Benefit[] = [
   {
     id: "ai-talk",
     label: "AI 口语对话",
-    claim: `每天 ${PRO_AI_TALK_PER_DAY} 次 AI 口语对话（免费用户每天 ${FREE_AI_TALK_PER_DAY} 次）`,
+    // 用「局」而不是「次」：一局约 5 轮真实开口，这个数字才对得上用户的体感。
+    claim: `每天 ${PRO_AI_TALK_PER_DAY} 局 AI 口语对话，一局约 5 轮开口（免费用户每天 ${FREE_AI_TALK_PER_DAY} 局）`,
     gate: {
       kind: "quota",
       freePerDay: FREE_AI_TALK_PER_DAY,
@@ -311,6 +345,16 @@ export const LIFETIME_BENEFITS: readonly Benefit[] = [
     id: "lifetime-access",
     label: "永久免费解锁全部会员功能",
     claim: "一次买断，终身有效，不再续费",
+    gate: { kind: "lifetime" },
+  },
+  {
+    // 2026-11：合伙人需要一条**可比较**的额度差异，否则 ¥699 与 ¥199 的
+    // 学习权益读起来完全一样（只差推广资格，而推广资格按合规要求不上购买页）。
+    // AI 口语的局数是公开数字，拿它当差异点最干净；跟读评分对会员与合伙人
+    // 都是**真正的不限次数**（服务端没有任何日额度），所以那一项只写「不限次数」。
+    id: "lifetime-quota",
+    label: "更高的 AI 口语额度",
+    claim: `AI 口语对话每天 ${PARTNER_AI_TALK_PER_DAY} 局（会员卡 ${PRO_AI_TALK_PER_DAY} 局）；跟读评测${UNLIMITED_LABEL}`,
     gate: { kind: "lifetime" },
   },
 ]
@@ -455,11 +499,12 @@ export const COMPARISON_ROWS: readonly ComparisonRow[] = [
   },
   {
     feature: "AI 口语对话",
-    free: `每天 ${FREE_AI_TALK_PER_DAY} 次`,
-    monthly: `每天 ${PRO_AI_TALK_PER_DAY} 次`,
-    quarterly: `每天 ${PRO_AI_TALK_PER_DAY} 次`,
-    yearly: `每天 ${PRO_AI_TALK_PER_DAY} 次`,
-    lifetime: `每天 ${PRO_AI_TALK_PER_DAY} 次`,
+    free: `每天 ${FREE_AI_TALK_PER_DAY} 局`,
+    monthly: `每天 ${PRO_AI_TALK_PER_DAY} 局`,
+    quarterly: `每天 ${PRO_AI_TALK_PER_DAY} 局`,
+    yearly: `每天 ${PRO_AI_TALK_PER_DAY} 局`,
+    // 合伙人单列更高额度：这是 ¥699 相对 ¥199 唯一能量化的学习权益差异
+    lifetime: `每天 ${PARTNER_AI_TALK_PER_DAY} 局`,
   },
   {
     feature: "AI 句子讲解",
@@ -555,4 +600,4 @@ export const COMPARISON_ROWS: readonly ComparisonRow[] = [
  * 见 docs/distribution-compliance.md §七 禁用词。
  */
 export const COMPARISON_NOTE =
-  "四档付费会员的学习权益完全一致，只差时长与价格。合伙人版（¥699）在此基础上额外享有推广权益：专属邀请链接、按被推荐人实际付费金额计算的佣金，以及收益提现。"
+  "月卡 / 季卡 / 年卡的学习权益完全一致，只差时长与价格；合伙人版（¥699）在此基础上额外享有更高的 AI 口语额度与推广权益：专属邀请链接、按被推荐人实际付费金额计算的佣金，以及收益提现。"

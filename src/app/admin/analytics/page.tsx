@@ -509,6 +509,7 @@ function BreakdownTable({ title, rows }: { title: string; rows: BreakdownRow[] }
       <Text strong>{title}</Text>
       <Table<BreakdownRow>
         size="small"
+        scroll={{ x: "max-content" }}
         style={{ marginTop: 8 }}
         rowKey="key"
         columns={columns}

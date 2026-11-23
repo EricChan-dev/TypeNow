@@ -310,6 +310,29 @@ export default function FinancePage() {
         </Col>
       </Row>
 
+      {/* ── 分渠道：收款的微信/支付宝、出款的微信/支付宝 ──
+          两个渠道是两套商户号、两套对账文件、两套转账后台。合成一个总额时
+          「微信收了多少、支付宝收了多少」要靠手工拆账单，这就是这两张表存在的理由。 */}
+      <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
+        <Col xs={24} xl={12}>
+          <ProviderTable
+            title={`收款按渠道（${rangeLabel}）`}
+            rows={income.byProvider}
+            showFen
+            emptyText="该范围内没有已支付订单"
+          />
+        </Col>
+        <Col xs={24} xl={12}>
+          <ProviderTable
+            title={`提现按渠道（${rangeLabel}）`}
+            rows={withdrawals.byProvider}
+            showFen
+            showCompleted
+            emptyText="该范围内没有提现申请"
+          />
+        </Col>
+      </Row>
+
       <CommissionTable rows={commission.byStatus} accruedFen={commission.accruedFen} />
 
       <Alert
@@ -328,6 +351,121 @@ export default function FinancePage() {
         }
       />
     </div>
+  )
+}
+
+/**
+ * 分渠道表：微信 / 支付宝恒定两行（0 也占行），与「合计」永远对得上。
+ *
+ * `showCompleted` 给提现用：提现有两个时点口径（申请 / 完成），
+ * 两个都列出来才能回答「支付宝申请了 5 笔、实际出去 3 笔」这种问题。
+ */
+function ProviderTable({
+  title,
+  rows,
+  showFen = false,
+  showCompleted = false,
+  emptyText,
+}: {
+  title: string
+  rows: Array<{
+    provider: string
+    label: string
+    count: number
+    fen: number
+    completedCount?: number
+    completedFen?: number
+  }>
+  showFen?: boolean
+  showCompleted?: boolean
+  emptyText?: string
+}) {
+  const totalFen = rows.reduce((s, r) => s + r.fen, 0)
+  const totalCount = rows.reduce((s, r) => s + r.count, 0)
+  const totalDoneFen = rows.reduce((s, r) => s + (r.completedFen ?? 0), 0)
+  const totalDoneCount = rows.reduce((s, r) => s + (r.completedCount ?? 0), 0)
+  const noRows = totalCount === 0 && totalDoneCount === 0
+
+  const columns = [
+    { title: "渠道", dataIndex: "label", key: "label" },
+    { title: "笔数", dataIndex: "count", key: "count", align: "right" as const },
+    ...(showFen
+      ? [
+          {
+            title: "金额",
+            dataIndex: "fen",
+            key: "fen",
+            align: "right" as const,
+            render: (v: number) => `¥${formatFenAmount(v)}`,
+          },
+          {
+            title: "占比",
+            dataIndex: "fen",
+            key: "share",
+            align: "right" as const,
+            render: (v: number) => `${totalFen > 0 ? ((v / totalFen) * 100).toFixed(1) : "0.0"}%`,
+          },
+        ]
+      : []),
+    ...(showCompleted
+      ? [
+          { title: "已完成", dataIndex: "completedCount", key: "completedCount", align: "right" as const },
+          {
+            title: "已出款",
+            dataIndex: "completedFen",
+            key: "completedFen",
+            align: "right" as const,
+            render: (v?: number) => `¥${formatFenAmount(v ?? 0)}`,
+          },
+        ]
+      : []),
+  ]
+
+  return (
+    <Card size="small" title={title}>
+      <Table
+        size="small"
+        scroll={{ x: "max-content" }}
+        rowKey="provider"
+        columns={columns}
+        dataSource={rows}
+        pagination={false}
+        locale={{ emptyText: emptyText ?? "暂无数据" }}
+        // 两行都是 0 时 antd 的 summary 只会重复一遍空行，反而是噪声
+        summary={
+          noRows
+            ? undefined
+            : () => (
+                <Table.Summary.Row>
+                  <Table.Summary.Cell index={0}>合计</Table.Summary.Cell>
+                  <Table.Summary.Cell index={1} align="right">
+                    {totalCount}
+                  </Table.Summary.Cell>
+                  {showFen ? (
+                    <>
+                      <Table.Summary.Cell index={2} align="right">
+                        ¥{formatFenAmount(totalFen)}
+                      </Table.Summary.Cell>
+                      <Table.Summary.Cell index={3} align="right">
+                        100.0%
+                      </Table.Summary.Cell>
+                    </>
+                  ) : null}
+                  {showCompleted ? (
+                    <>
+                      <Table.Summary.Cell index={4} align="right">
+                        {totalDoneCount}
+                      </Table.Summary.Cell>
+                      <Table.Summary.Cell index={5} align="right">
+                        ¥{formatFenAmount(totalDoneFen)}
+                      </Table.Summary.Cell>
+                    </>
+                  ) : null}
+                </Table.Summary.Row>
+              )
+        }
+      />
+    </Card>
   )
 }
 
@@ -371,6 +509,7 @@ function PlanTable({
     <Card size="small" title={title}>
       <Table<FinancePlanBucket>
         size="small"
+        scroll={{ x: "max-content" }}
         rowKey="plan"
         columns={columns}
         dataSource={rows}
@@ -441,6 +580,7 @@ function CommissionTable({ rows, accruedFen }: { rows: FinanceStatusBucket[]; ac
     <Card size="small" title="佣金账本按状态（本期产生）" style={{ marginTop: 16 }}>
       <Table<FinanceStatusBucket>
         size="small"
+        scroll={{ x: "max-content" }}
         rowKey="status"
         columns={columns}
         dataSource={rows}

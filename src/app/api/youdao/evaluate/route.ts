@@ -10,6 +10,7 @@ import { toShanghaiDateStr } from "@/lib/practice-stats"
 import {
   AI_OVERAGE_DIAMOND_COST,
   DAY_MS,
+  membershipTier,
   pronunciationDailyLimit,
   pronunciationQuotaExhaustedMessage,
 } from "@/lib/membership-benefits"
@@ -79,14 +80,28 @@ function isPracticeItemId(id: unknown): id is string {
  * 原子扣费挡并发超额，失败退款 —— 与 chat 路由「先扣费再调 LLM」同一取舍。
  */
 
-const MAX_EVALUATE_PER_IP_HOUR = 60
+/**
+ * 同一 IP 每小时的评测上限（免费档）。
+ *
+ * **2026-11 从 60 提到 300，理由有两条：**
+ *
+ * 1. 会员额度改成「不限次」之后，这个闸就是真正的天花板 —— 60 次/小时会让一个
+ *    正常用户在半小时内撞墙，而他买的是「不限次」，于是直接骂「说好的不限次呢」。
+ * 2. NAT：学校、公司、运营商级 NAT 下几十上百人共用一个出口 IP，60 次/小时会被
+ *    同一栋楼里的其他人白白吃掉。300 仍然挡得住单机刷量（脚本一分钟就能跑上百次），
+ *    但不再误伤共享带宽的正常用户。
+ *
+ * 免费档抬到 300 之后，会员档仍然单列一个更宽的值（见
+ * MAX_EVALUATE_PER_IP_HOUR_MEMBER）—— 产品额度上会员/合伙人不限次数，但技术层
+ * 总要有个上限：有道按调用计费，脚本刷起来是真金白银。两个数只是同一条曲线的
+ * 两段，不是两套额度模型。
+ */
+const MAX_EVALUATE_PER_IP_HOUR = 300
 /**
  * 会员／合伙人的 IP 闸（2026-11-19）。
  *
- * 产品额度上会员不限次数，但**技术层仍要有个上限**：有道按调用计费，脚本刷起来
- * 是真金白银。60 次/小时对认真练的人已经偏紧（10 句 × 3 遍 = 30 次，加上重录
- * 很容易撞线），所以会员档放宽到 1200 次/小时 ≈ 20 次/分钟 ——
- * 正常朗读（每句要录、要等评测返回）碰不到，脚本才碰得到。
+ * 1200 次/小时 ≈ 20 次/分钟 —— 正常朗读（每句要录、要等评测返回）碰不到，
+ * 只有脚本才碰得到。这不是产品额度，用户看不到，也不会写进任何文案。
  */
 const MAX_EVALUATE_PER_IP_HOUR_MEMBER = 1200
 // 评测对象是句子，500 字符足够。
@@ -142,17 +157,25 @@ export async function POST(request: Request) {
   // 窗口取一天，且必须配合 rate-limit 的「按桶窗口清理」才不会被截短成 1 小时。
   const [viewer] = db
     ? await db
-        .select({ isPro: users.isPro, proExpires: users.proExpires, isPartner: users.isPartner })
+        .select({
+          isPro: users.isPro,
+          proExpires: users.proExpires,
+          isPartner: users.isPartner,
+        })
         .from(users)
         .where(eq(users.id, session.userId))
         .limit(1)
     : []
   const isPro = isProActive(viewer)
+  // 档位判定收敛在 lib/membership-benefits（免费 / 会员 / 合伙人三档），
+  // 但**额度口径是本项目自己的**：会员与合伙人真正不限次数
+  // （pronunciationDailyLimit 返回 null）。所以档位在这里只用来算出 isMember，
+  // 不会再引出 500/1000 那种内部软上限。
   // 合伙人版（终身档）同样不限次数 —— 用户 2026-11-19 明确要求
   // 「会员卡和合伙人都不限使用次数」。isPartner 是 tinyint，用 === 1 判，
-  // 不要写成真值判断（0 也是 falsy，但字符串 "0" 会变成 truthy）。
-  const isPartner = viewer?.isPartner === 1
-  const isMember = isPro || isPartner
+  // 不要写成真值判断（"0" 这种字符串会变成 truthy，比 0 更坑）。
+  const tier = membershipTier(isPro, viewer?.isPartner === 1)
+  const isMember = tier !== "free"
 
   // null = 不限次数：**整段跳过**按用户计数的桶。跳过而不是传一个巨大的上限，
   // 是为了连"计数"都不发生 —— 用户刷新页面、重录都不会在桶里留下痕迹。

@@ -45,6 +45,7 @@ const PRO = {
     "打字练习不限次",
     "跟读评分不限次数",
     "AI 私教助手每天 20 次",
+    "AI 口语对话每天 30 局",
     "AI 句子讲解每天 200 次",
     "会员每天赠送 30 颗钻石",
     "无推广返利权限",
@@ -77,6 +78,7 @@ const COMPARISON: Array<{ f: string; free: string; pro: string; partner: string;
   { f: "课程内容", free: "每天可练 30 分钟（内容完整）", pro: "全部课程不限时长", partner: "全部课程不限时长" },
   { f: "打字练习", free: "无限", pro: "无限", partner: "无限" },
   { f: "跟读评分", free: "每天 10 次", pro: "不限次数", partner: "不限次数" },
+  { f: "AI 口语对话", free: "每天 3 局", pro: "每天 30 局", partner: "每天 50 局" },
   { f: "AI 私教助手", free: "每天 3 次", pro: "每天 20 次", partner: "每天 20 次" },
   { f: "AI 句子讲解", free: "每天 30 次", pro: "每天 200 次", partner: "每天 200 次" },
   { f: "会员每日钻石", free: "—", pro: "30 颗/天", partner: "30 颗/天" },
@@ -90,7 +92,7 @@ const COMPARISON: Array<{ f: string; free: string; pro: string; partner: string;
 ]
 
 const COMPARISON_NOTE =
-  "四档付费会员的学习权益完全一致，只差时长与价格。合伙人版（¥699）在此基础上额外享有推广权益：专属邀请链接、按被推荐人实际付费金额计算的佣金，以及收益提现。"
+  "月卡 / 季卡 / 年卡的学习权益完全一致，只差时长与价格；合伙人版（¥699）在此基础上额外享有更高的 AI 口语额度与推广权益：专属邀请链接、按被推荐人实际付费金额计算的佣金，以及收益提现。"
 
 const PROMISES = [
   {
@@ -131,7 +133,7 @@ function Hero() {
       </h2>
       <p className="mc-lead">
         中译英打字练习。免费版每天 30 分钟，够你把一段话练完；需要更长时间与更多额度时再升级 ——
-        四档的学习权益完全一致，差别只在时长与价格。
+        三档会员卡的学习权益完全一致，只差时长与价格；合伙人版额外享有更高的 AI 口语额度。
       </p>
       <div className="mc-pills">
         {PILLS.map((p) => (
@@ -457,7 +459,7 @@ export function M3() {
           </h2>
           <p className="mc-lead">
             中译英打字练习。免费版每天 30 分钟，够你把一段话练完；需要更长时间与更多额度时再升级 ——
-            四档的学习权益完全一致，差别只在时长与价格。
+            三档会员卡的学习权益完全一致，只差时长与价格；合伙人版额外享有更高的 AI 口语额度。
           </p>
           <p className="mc-status">
             当前身份：<b>普通用户 · 尚未开通付费权益</b>

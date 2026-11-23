@@ -12,6 +12,7 @@
  */
 
 import { useCallback, useState } from "react"
+import { useAdminMobile } from "@/lib/hooks/useAdminMobile"
 import {
   Alert,
   Button,
@@ -106,6 +107,10 @@ interface StudioDetail {
 }
 
 export default function AdminStudioPage() {
+  // 移动端不固定操作列：220px 的固定列在 390px 屏上会盖住 70% 的可视宽度，
+  // 把「课程」列压成一条（实测只剩 291px 里的几十像素可见）。
+  // 桌面端仍固定 —— 横向滚动时按钮不会滑出视野。
+  const isMobile = useAdminMobile()
   const [filter, setFilter] = useState<string>("review")
   const url = filter ? `/api/admin/studio?status=${filter}` : "/api/admin/studio"
   const { data, loading, refetch } = useAdminFetch<{ projects: StudioRow[] }>(url)
@@ -206,6 +211,7 @@ export default function AdminStudioPage() {
         <Card styles={{ body: { padding: 0 } }}>
           <Table<StudioRow>
             rowKey="id"
+            scroll={{ x: "max-content" }}
             loading={loading}
             dataSource={rows}
             pagination={{ pageSize: 20, hideOnSinglePage: true }}
@@ -277,8 +283,9 @@ export default function AdminStudioPage() {
               {
                 title: "操作",
                 width: 220,
-                // 后台表格约定：操作列固定在右侧，横向滚动时按钮不会滑出视野
-                fixed: "right",
+                // 后台表格约定：操作列固定在右侧，横向滚动时按钮不会滑出视野；
+                // 移动端除外（见组件顶部的 isMobile 注释）
+                fixed: isMobile ? undefined : "right",
                 render: (_v, row) => (
                   <Space>
                     {/* 看内容永远排第一：审核是"先看再判"，不能只给个通过按钮 */}
