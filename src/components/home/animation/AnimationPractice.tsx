@@ -845,7 +845,24 @@ export function AnimationPractice({
     })
     setWrong(nextWrong)
     const mistakes = nextWrong.reduce((n, bad) => (bad ? n + 1 : n), 0)
-    if (mistakes > 0) playError()
+    if (mistakes > 0) {
+      /*
+        有错就停在本句，只标红，不结算 —— 这一步不能走 `finishSentence`：
+        它 800ms 后**无条件**切下一句（那是逐词模式的正确语义，所有词都敲对
+        才会走到那里），整句提交时错词的红框还没看清就被下一句顶掉了。
+        2026-11 用户报的「整句提交后纠错，纠错后直接进下一句」就是这条路径。
+        与句子练习页同一口径：答错留在本句、聚焦第一个错词，改完再提交。
+      */
+      playError()
+      setResult({ text: "再试一次", tone: "keep" })
+      const firstWrong = nextWrong.findIndex(Boolean)
+      if (firstWrong >= 0) {
+        setCursor(firstWrong)
+        slotRefs.current[firstWrong]?.focus()
+        slotRefs.current[firstWrong]?.select()
+      }
+      return
+    }
     finishSentence(mistakes)
   }, [tokens, drafts, finishSentence])
 
