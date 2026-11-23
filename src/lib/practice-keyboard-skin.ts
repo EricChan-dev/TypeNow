@@ -115,7 +115,7 @@ export const PKB_SKIN_LIST: readonly PracticeKeyboardSkinMeta[] = [
   {
     id: "candy",
     label: "糖果",
-    hint: "大圆角 + 粉紫渐变底座，高亮键弹一下；喵学未来的软萌那一档",
+    hint: "大圆角 + 粉紫渐变底座，高亮键弹一下；码上英语的软萌那一档",
     tone: "dark",
   },
 ]

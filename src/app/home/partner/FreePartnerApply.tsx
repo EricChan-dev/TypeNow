@@ -118,7 +118,7 @@ export function FreePartnerApply({
             <input required autoComplete="off" spellCheck={false} maxLength={18} value={idNumber} onChange={(e) => setIdNumber(e.target.value)} disabled={submitting} className={inputClass} placeholder="请输入18位居民身份证号" />
           </label>
           <label className="block">申请理由
-            <textarea required minLength={10} maxLength={2000} rows={5} value={note} onChange={(e) => setNote(e.target.value)} disabled={submitting} className={inputClass} placeholder="聊聊你对喵学未来的理解：它能帮你解决什么问题？为什么想参与推广？你如何理解并认同公司的核心价值观与发展理念？" />
+            <textarea required minLength={10} maxLength={2000} rows={5} value={note} onChange={(e) => setNote(e.target.value)} disabled={submitting} className={inputClass} placeholder="聊聊你对码上英语的理解：它能帮你解决什么问题？为什么想参与推广？你如何理解并认同公司的核心价值观与发展理念？" />
           </label>
           <p className="text-right text-xs text-muted-foreground">{note.trim().length} / 2000 字</p>
           <p className="text-xs text-muted-foreground">请勿在申请理由中填写身份证号或其他敏感信息，无需上传身份证照片。</p>

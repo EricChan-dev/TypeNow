@@ -151,7 +151,7 @@ describe("免确认授权与授权后转账的请求体", () => {
       appId: "wx123",
       outAuthorizationNo: "AUABC123",
       openid: "openid",
-      userDisplayName: "喵学未来合伙人",
+      userDisplayName: "码上英语合伙人",
       notifyUrl: "https://typenow.cn/api/wechat/auth-notify",
     })
     expect(body.transfer_scene_id).toBe("1005")

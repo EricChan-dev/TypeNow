@@ -119,11 +119,11 @@ export function RefSidebar({
           仍留在容器外，保持钉底（与改动前行为一致）。 */}
       <div className="ref-scroll">
       <div className="ref-logo">
-        {/* 2026-11 用户要求：侧栏顶部 logo 区**只留猫标，不要「喵学未来」字标** ——
+        {/* 2026-11 用户要求：侧栏顶部 logo 区**只留猫标，不要「码上英语」字标** ——
             侧栏本来就窄（200px，内容宽 168px），减掉 64px 字标之后图标成为唯一
             视觉锚点，也更像"工具"而不是"带品牌名的网页"。
             字标移除后品牌名只剩图片 alt 一个出口：链接的可访问名靠它，
-            读屏用户仍然听到「喵学未来」，别改成 alt=""。 */}
+            读屏用户仍然听到「码上英语」，别改成 alt=""。 */}
         <Link href="/home" style={{ display: "inline-flex", alignItems: "center" }}>
           {/* 侧边栏 logo 在首屏内，且是 Next 判定出的 LCP 元素。默认 lazy
               会让它晚一步才请求，既拖慢 LCP 也会触发

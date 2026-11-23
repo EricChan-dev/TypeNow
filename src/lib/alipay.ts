@@ -469,7 +469,7 @@ export async function bindAlipayRoyaltyRelation(params: {
       type: "loginName",
       account: params.account,
       name: params.name,
-      memo: params.memo ?? "喵学未来推广佣金",
+      memo: params.memo ?? "码上英语推广佣金",
     },
   })
 }

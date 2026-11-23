@@ -88,7 +88,7 @@ export async function POST() {
       outAuthorizationNo,
       openid: partner.openid,
       // 授权详情页展示的"开通账号"：用昵称，避免用户看到一串 openid 不敢点
-      userDisplayName: (partner.name || "喵学未来合伙人").slice(0, 32),
+      userDisplayName: (partner.name || "码上英语合伙人").slice(0, 32),
       notifyUrl,
     })
 

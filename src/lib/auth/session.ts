@@ -1,4 +1,5 @@
 import { cookies } from "next/headers"
+import { unstable_rethrow } from "next/navigation"
 import { randomUUID } from "crypto"
 import { db } from "@/lib/db"
 import { sessions } from "@/lib/db/schema"
@@ -49,7 +50,13 @@ export async function getSession(): Promise<SessionInfo | null> {
 
     if (!row) return null
     return { sessionId: row.id, userId: row.userId, expiresAt: row.expiresAt }
-  } catch {
+  } catch (err) {
+    // 这里绝不能裸 catch：`cookies()` 在构建期会抛 Next 内部的「动态渲染」信号，
+    // 用来把这条路由标记成 dynamic。吞掉它，Next 就以为页面可以静态化，继续预渲染，
+    // 于是真的去查库 —— 2026-11-23 本地构建在 /home/partner-recruit-v2 上
+    // `Error: connect ETIMEDOUT` 炸掉就是这个原因：不是库挂了，是信号被吃了。
+    // unstable_rethrow 会把这类内部错误原样抛回去，其余错误仍照常降级为未登录。
+    unstable_rethrow(err)
     return null
   }
 }
@@ -65,7 +72,9 @@ export async function isDevBypassSession(): Promise<boolean> {
   try {
     const cookieStore = await cookies()
     return (cookieStore.get(COOKIE_NAME)?.value ?? "").startsWith(DEV_SESSION_PREFIX)
-  } catch {
+  } catch (err) {
+    // 同 getSession：cookies() 的动态渲染信号必须透传，否则构建期会误判为可静态化。
+    unstable_rethrow(err)
     return false
   }
 }

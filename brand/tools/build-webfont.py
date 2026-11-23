@@ -65,7 +65,9 @@ OFL_URL = "https://raw.githubusercontent.com/google/fonts/main/ofl/zcoolkuaile/O
 # 空格和 · 却掉回正文字体。字宽不同会让「喵学未来」「·」「TypeNow」三段的
 # 间距看起来忽紧忽松，虽然不会报错，但正是这种细节露怯。
 # 两个字符合计只多几十字节，索性一起带上。
-BRAND_CHARS = "喵学未来TypeNow ·"
+# 2026-11-23 四次更名「喵学未来」→「码上英语」：用户要求中文品牌改回「码上英语」，
+# TypeNow 保留为英文名与域名。四字全换，必须重新子集，否则整个字标会掉回 Inter。
+BRAND_CHARS = "码上英语TypeNow ·"
 
 # 子集字体的族名。OFL 没声明保留名，理论上可以沿用原名，但产物是**子集**，
 # 用一个自己的名字能避免与系统里装的完整站酷快乐体混淆。

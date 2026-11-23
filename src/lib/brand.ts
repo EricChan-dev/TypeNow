@@ -84,8 +84,8 @@ export const BRAND: Brand = {
    *   · 检索层面 —— 与两家同句，品牌词几乎无法独立被搜到；
    *   · 商标层面 —— 与他人主标语完全一致，显著性弱，对方若要主张更难抗辩。
    */
-  tabTitle: "喵学未来 - 像玩游戏一样学英语",
-  searchKeyword: "喵学未来",
+  tabTitle: "码上英语 - 像玩游戏一样学英语",
+  searchKeyword: "码上英语",
 }
 
 /**
