@@ -21,7 +21,7 @@
  *
  * ── 域名可换 ────────────────────────────────────────────────────────────────
  *
- * 对外域名取自 `OSS_COVER_BASE`，缺省 `https://cdn.typenow.cn`（CDN 回源到 OSS 桶）。
+ * 对外域名取自 `OSS_COVER_BASE`，缺省 `https://cdn.miaoxueshe.cn`（CDN 回源到 OSS 桶）。
  * 回滚到 OSS 默认域名只需 `OSS_COVER_BASE=https://<bucket>.oss-cn-hangzhou.aliyuncs.com`
  * 再跑一次（或一条 UPDATE 换前缀）—— 文件名已版本化，换域名不影响缓存正确性。
  */
@@ -39,7 +39,10 @@ config({ path: join(__dirname, "..", ".env.local") })
 const APPLY = process.argv.includes("--apply")
 const ROOT = join(__dirname, "..")
 const BUCKET = process.env.OSS_BUCKET || "typenow-covers"
-const HOST = process.env.OSS_COVER_BASE || "https://cdn.typenow.cn"
+// 缺省必须跟站内 NEXT_PUBLIC_CDN_BASE 一致（现在是 cdn.miaoxueshe.cn）。
+// 之前这里写的是 cdn.typenow.cn，而 .env.local 又没有设 OSS_COVER_BASE，
+// 结果是每跑一次就把新封面写成旧域名 —— 线上已经积了 196 张旧域名的图。
+const HOST = process.env.OSS_COVER_BASE || "https://cdn.miaoxueshe.cn"
 const OSS_ENDPOINT = `${BUCKET}.oss-cn-hangzhou.aliyuncs.com`
 const CONCURRENCY = 8
 const CONTENT_TYPES: Record<string, string> = {
