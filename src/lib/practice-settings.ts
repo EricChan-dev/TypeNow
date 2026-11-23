@@ -178,8 +178,14 @@ export const VOICE_OPTIONS: Array<ChoiceOption<VoiceTypeId>> = [
   { id: "female", label: "女声" },
 ]
 
-/** 朗读语速。原站只认这五档，别的值一律回落 1。 */
-export const SPEECH_RATES = [0.75, 0.9, 1, 1.1, 1.25] as const
+/**
+ * 朗读语速。
+ *
+ * 原站只认 0.75/0.9/1/1.1/1.25 五档；2026-11 用户要求「最高 2X」，
+ * 补上 1.5/2 —— 有道 TTS 的 speed 与浏览器 speechSynthesis.rate 都能到 2，
+ * 再高会明显失真，所以上限就是 2。别的值一律回落默认 1。
+ */
+export const SPEECH_RATES = [0.75, 0.9, 1, 1.1, 1.25, 1.5, 2] as const
 
 export const KEYBOARD_SOUND_OPTIONS: Array<ChoiceOption<KeyboardSoundId>> = [
   { id: "sound1", label: "嘀嗒" },

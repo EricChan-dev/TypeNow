@@ -445,6 +445,18 @@
   flex: 1 1 auto;
 }
 
+/* 多条开关堆叠时补纵向间距。
+ *
+ * `.psx-switch-row` 自身只有 flex 对齐，没有 padding/margin：单条时靠卡片的
+ * gap 撑着还行，五条连排（显示与辅助）就挤成一段文字墙，用户 2026-11 反馈
+ * 「上下太紧凑」。用容器 gap 而不是给每行加 margin —— 卡片第一/最后一行
+ * 不会多出不对称的留白。 */
+.psx-switch-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+
 /* ── 滑杆 ────────────────────────────────────────────────────────────────── */
 
 .psx-range {

@@ -1,6 +1,7 @@
 "use client"
 
 import { PracticeFaqButton } from "@/components/home/learn/PracticeFaq"
+import { PracticeHeaderButton } from "@/components/home/learn/PracticeHeaderButton"
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import type { CSSProperties, ReactNode } from "react"
 import type { Sentence, Word } from "@/types"
@@ -447,6 +448,15 @@ function reviewGradeForMistakes(mistakes: number): number {
   return 2
 }
 
+/**
+ * 音色试听句。
+ *
+ * 原来每个音色都念 "Hello"：一个词听不出美式/英式的元音差别，也听不出
+ * 音色的性格（用户 2026-11 反馈）。换成一句完整的话，且包含 r/l、长短音
+ * 与连读，试听时能直接判断要不要换。
+ */
+const VOICE_SAMPLE_TEXT = "Learning English opens a whole new world."
+
 export function DictationPractice({
   courseId,
   lessonId,
@@ -782,15 +792,14 @@ export function DictationPractice({
    * 编码：`youdao:<name>` / `browser:`（系统默认）/ `browser:<name>`。
    */
   const voiceChoice = useMemo(() => {
-    const options = YOUDAO_EN_VOICES.map((v) => ({ id: `youdao:${v.name}`, label: `有道 · ${v.label}` }))
-    if (ttsBrowserVoices.length > 0) {
-      options.push({ id: "browser:", label: "系统 · 默认英文" })
-      for (const v of ttsBrowserVoices) options.push({ id: `browser:${v.name}`, label: `系统 · ${v.name}` })
-    }
+    // 2026-11 用户要求：设置里的「发音偏好」只留有道这四档。
+    // 系统语音仍保留为朗读兜底（TTS 失败时 hook 自己会退），但不再出现在
+    // 这个选择器里 —— 几十个「Microsoft xxx」对用户只是噪音。
+    const options = YOUDAO_EN_VOICES.map((v) => ({ id: `youdao:${v.name}`, label: v.label }))
     const value =
       ttsSettings.source === "youdao" ? `youdao:${ttsSettings.youdaoVoice}` : `browser:${ttsSettings.voice ?? ""}`
     return { options, value }
-  }, [ttsSettings.source, ttsSettings.youdaoVoice, ttsSettings.voice, ttsBrowserVoices])
+  }, [ttsSettings.source, ttsSettings.youdaoVoice, ttsSettings.voice])
 
   /** 选中即持久化，并试听一句 —— 与 voiceCard 下拉里的行为保持一致。 */
   const changeVoice = useCallback(
@@ -800,10 +809,10 @@ export function DictationPractice({
       const name = id.slice(sep + 1)
       if (source === "youdao") {
         updateTtsSettings({ source: "youdao", youdaoVoice: name })
-        void globalSpeak("Hello", { source: "youdao", youdaoVoice: name })
+        void globalSpeak(VOICE_SAMPLE_TEXT, { source: "youdao", youdaoVoice: name })
       } else {
         updateTtsSettings({ source: "browser", voice: name })
-        void globalSpeak("Hello", { source: "browser", voice: name })
+        void globalSpeak(VOICE_SAMPLE_TEXT, { source: "browser", voice: name })
       }
     },
     [updateTtsSettings],
@@ -4557,13 +4566,14 @@ export function DictationPractice({
 
  /** 切换极简沉浸模式。 */
   const toggleImmersive = useCallback(() => {
-    setImmersive((v) => {
-      const next = !v
-      saveImmersive(next)
-      toast.info(next ? "已开启极简沉浸模式" : "已恢复标准界面模式", { duration: 2000 })
-      return next
-    })
-  }, [])
+    const next = !immersive
+    // 两个来源要一起写：老键 `practice_immersive` 负责挂载时恢复，
+    // `practiceSettings.immersiveMode` 负责设置面板里的开关显示 ——
+    // 只写老键的话，从顶栏开了沉浸，设置面板里仍显示「关」。
+    saveImmersive(next)
+    updatePracticeSettings({ immersiveMode: next })
+    toast.info(next ? "已开启极简沉浸模式" : "已恢复标准界面模式", { duration: 2000 })
+  }, [immersive, updatePracticeSettings])
 
   /**
  * 全屏切换。
@@ -4802,46 +4812,55 @@ export function DictationPractice({
                 沉浸模式与手机端只留图标（CSS 收 label），因为那两种情况顶栏最挤。
                 `aria-pressed` 表达开关状态，语义上仍是"开/关"，只是不再是滑块。
               */}
-              <button
-                type="button"
+              <PracticeHeaderButton
                 id="headerFullscreenBtn"
-                className="header-icon-btn"
-                aria-pressed={fullscreen}
-                aria-label={fullscreen ? "退出全屏" : "进入全屏"}
+                label={fullscreen ? "退出全屏" : "全屏"}
+                pressed={fullscreen}
+                ariaLabel={fullscreen ? "退出全屏" : "进入全屏"}
                 title={fullscreen ? "退出全屏" : "进入全屏（隐藏浏览器地址栏，练习区更大）"}
                 onClick={toggleFullscreen}
-              >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  {fullscreen ? (
-                    <>
-                      <path d="M8 3v3a2 2 0 0 1-2 2H3" />
-                      <path d="M21 8h-3a2 2 0 0 1-2-2V3" />
-                      <path d="M3 16h3a2 2 0 0 1 2 2v3" />
-                      <path d="M16 21v-3a2 2 0 0 1 2-2h3" />
-                    </>
-                  ) : (
-                    <>
-                      <path d="M3 8V5a2 2 0 0 1 2-2h3" />
-                      <path d="M16 3h3a2 2 0 0 1 2 2v3" />
-                      <path d="M21 16v3a2 2 0 0 1-2 2h-3" />
-                      <path d="M8 21H5a2 2 0 0 1-2-2v-3" />
-                    </>
-                  )}
-                </svg>
-                <span className="header-icon-btn-label">
-                  {fullscreen ? "退出全屏" : "全屏"}
-                </span>
-              </button>
-              <button
-                type="button"
+                icon={
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    {fullscreen ? (
+                      <>
+                        <path d="M8 3v3a2 2 0 0 1-2 2H3" />
+                        <path d="M21 8h-3a2 2 0 0 1-2-2V3" />
+                        <path d="M3 16h3a2 2 0 0 1 2 2v3" />
+                        <path d="M16 21v-3a2 2 0 0 1 2-2h3" />
+                      </>
+                    ) : (
+                      <>
+                        <path d="M3 8V5a2 2 0 0 1 2-2h3" />
+                        <path d="M16 3h3a2 2 0 0 1 2 2v3" />
+                        <path d="M21 16v3a2 2 0 0 1-2 2h-3" />
+                        <path d="M8 21H5a2 2 0 0 1-2-2v-3" />
+                      </>
+                    )}
+                  </svg>
+                }
+              />
+              {/*
+                沉浸模式（2026-11 用户要求移回右上角）：改为常驻 toggle，标题栏
+                一直能看到入口，按下态 = 正在沉浸。此前只有开启后才会冒出来的
+                「退出沉浸」图标按钮，入口则藏在设置面板里 —— 想开找不到，
+                开了才看见退出。id 沿用 exitImmersiveBtn，避免既有探测脚本失效。
+              */}
+              <PracticeHeaderButton
                 id="exitImmersiveBtn"
-                className="btn-exit-immersive"
-                title="退出沉浸模式"
-                style={{ display: immersive ? "inline-flex" : "none" }}
-                onClick={(e) => { e.stopPropagation(); toggleImmersive() }}
-              >
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 14h6v6" /><path d="M20 10h-6V4" /><path d="M14 10l7-7" /><path d="M3 21l7-7" /></svg>
-              </button>
+                label="沉浸模式"
+                pressed={immersive}
+                title={immersive ? "退出沉浸模式" : "开启极简沉浸模式"}
+                onClick={() => toggleImmersive()}
+                icon={
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M4 9V6a2 2 0 0 1 2-2h3" />
+                    <path d="M20 9V6a2 2 0 0 0-2-2h-3" />
+                    <path d="M4 15v3a2 2 0 0 0 2 2h3" />
+                    <path d="M20 15v3a2 2 0 0 1-2 2h-3" />
+                    <circle cx="12" cy="12" r="2" />
+                  </svg>
+                }
+              />
               {/*
                 意见反馈（2026-11 用户要求）：练习过程中随时能反馈，弹窗自动附带
                 当前的课程 / 课时 / 模式 / 句子 —— 用户不用自己描述「练到哪了」。
@@ -4855,31 +4874,27 @@ export function DictationPractice({
                 比反馈里来回问省事。放在「反馈」左侧，同一套 header-icon-btn 样式。
               */}
               <PracticeFaqButton />
-              <button
-                type="button"
-                className="header-icon-btn"
+              <PracticeHeaderButton
+                label="反馈"
                 title="意见反馈"
                 onClick={() => {
                   setFeedbackSuffix(buildPracticeFeedbackSuffix(getPracticeFeedbackContext()))
                   setFeedbackOpen(true)
                 }}
-              >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /><line x1="12" y1="7" x2="12" y2="13" /><line x1="9" y1="10" x2="15" y2="10" /></svg>
-                <span className="header-icon-btn-label">反馈</span>
-              </button>
+                icon={
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /><line x1="12" y1="7" x2="12" y2="13" /><line x1="9" y1="10" x2="15" y2="10" /></svg>
+                }
+              />
               <div className="settings-wrapper">
-                <div
-                  className="settings-trigger-btn"
+                <PracticeHeaderButton
                   id="settingsTriggerBtn"
-                  role="button"
-                  tabIndex={0}
-                  title="系统设置"
+                  label="设置"
+                  title="练习设置"
                   onClick={() => setPracticePanelOpen(true)}
-                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") setPracticePanelOpen(true) }}
-                >
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" /></svg>
-                  <span className="settings-trigger-label">设置</span>
-                </div>
+                  icon={
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" /></svg>
+                  }
+                />
                 {/*
                   必须**常驻 DOM** + 用 `.show` 切换，不能条件渲染：移植过来的
  基础规则是 `display:none`，`.show` 才 `display:block`（同样靠
@@ -5143,7 +5158,7 @@ export function DictationPractice({
                               e.stopPropagation()
                               updateTtsSettings({ source: "youdao", youdaoVoice: v.name })
                               setOpenDropdown(null)
-                              void globalSpeak("Hello", { source: "youdao", youdaoVoice: v.name })
+                              void globalSpeak(VOICE_SAMPLE_TEXT, { source: "youdao", youdaoVoice: v.name })
                             }}
                           >
                             有道 · {v.label}
@@ -5160,7 +5175,7 @@ export function DictationPractice({
                                 e.stopPropagation()
                                 updateTtsSettings({ source: "browser", voice: "" })
                                 setOpenDropdown(null)
-                                void globalSpeak("Hello", { source: "browser", voice: "" })
+                                void globalSpeak(VOICE_SAMPLE_TEXT, { source: "browser", voice: "" })
                               }}
                             >
                               系统 · 默认英文
@@ -5175,7 +5190,7 @@ export function DictationPractice({
                                   e.stopPropagation()
                                   updateTtsSettings({ source: "browser", voice: v.name })
                                   setOpenDropdown(null)
-                                  void globalSpeak("Hello", { source: "browser", voice: v.name })
+                                  void globalSpeak(VOICE_SAMPLE_TEXT, { source: "browser", voice: v.name })
                                 }}
                               >
                                 系统 · {v.name}

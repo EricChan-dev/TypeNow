@@ -57,15 +57,17 @@ const defaults: TTSSettings = {
 /**
  * 发音偏好里可选的有道音色（只保留 4 个）。
  *
- * 标签刻意不用厂商的「有××」名字：那对用户没有信息量，用户关心的是
- * 「美式还是英式、男声还是女声」。两个美式女声按「默认」区分 ——
- * youyating 是新用户默认值（v3 起），youxiaomei 是更早的默认，留着给习惯它的人。
+ * 标签不用厂商的「有××」名字，也不只是「男/女 + 口音」——2026-11 用户要求
+ * 起更有记忆点的名字（例：「活力女生美」）：一个形容词点出音色性格，
+ * 后面带口音。四个名字两两区分：女声两个（默认/温柔）+ 英式女 + 英式男。
+ * 两个美式女声按「默认」区分 —— youyating 是新用户默认值（v3 起），
+ * youxiaomei 是更早的默认，留着给习惯它的人。
  */
 export const YOUDAO_EN_VOICES: YoudaoVoice[] = [
-  { name: "youxiaomei", label: "美式女" },
-  { name: "youxiaoying", label: "英式女" },
-  { name: "youxiaoguan", label: "英式男" },
-  { name: "youyating", label: "美式女（默认）" },
+  { name: "youyating", label: "活力女声 · 美音（默认）" },
+  { name: "youxiaomei", label: "温柔女声 · 美音" },
+  { name: "youxiaoying", label: "知性女声 · 英音" },
+  { name: "youxiaoguan", label: "沉稳男声 · 英音" },
 ]
 
 /**

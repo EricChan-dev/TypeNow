@@ -71,14 +71,14 @@ describe("migrateTTSSettings v3 音色迁移", () => {
     expect(out.youdaoVoice).toBe("youxiaoguan")
   })
 
-  it("v4：可选音色只保留 4 个，标签是口音+性别、不再带「有××」厂商名", () => {
+  it("v4：可选音色只保留 4 个，标签是「性格+口音」、不带「有××」厂商名", () => {
     expect(YOUDAO_EN_VOICES).toHaveLength(4)
     for (const v of YOUDAO_EN_VOICES) expect(v.label).not.toContain("有")
     expect(YOUDAO_EN_VOICES.map((v) => v.label)).toEqual([
-      "美式女",
-      "英式女",
-      "英式男",
-      "美式女（默认）",
+      "活力女声 · 美音（默认）",
+      "温柔女声 · 美音",
+      "知性女声 · 英音",
+      "沉稳男声 · 英音",
     ])
   })
 

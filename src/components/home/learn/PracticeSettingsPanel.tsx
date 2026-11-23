@@ -597,7 +597,9 @@ export default function PracticeSettingsPanel({
                   label="发音偏好"
                   value={
                     voiceOptions?.find((o) => o.id === voiceValue)?.label?.replace(/^(有道|系统) · /, "") ??
-                    undefined
+                    // 老配置里选过系统语音：四个有道音色都不匹配，显示实际来源，
+                    // 否则卡片值区会是空白，看起来像设置丢了。
+                    (voiceValue?.startsWith("browser:") ? "系统语音（旧配置）" : undefined)
                   }
                 >
                   {voiceOptions && voiceOptions.length > 0 && onVoiceChange ? (
@@ -614,7 +616,7 @@ export default function PracticeSettingsPanel({
                   <ChoiceGroup
                     options={SPEECH_RATES.map((r) => ({ id: String(r), label: `${r}x` }))}
                     value={String(settings.speechRate)}
-                    columns={5}
+                    columns={4}
                     onSelect={(id) => onChange({ speechRate: Number(id) })}
                   />
                 </SettingCard>
@@ -769,11 +771,15 @@ export default function PracticeSettingsPanel({
                 </SettingCard>
 
                 <SettingCard label="显示与辅助">
-                  <SwitchRow label="显示音标" on={settings.showPhonetics} onToggle={() => onChange({ showPhonetics: !settings.showPhonetics })} />
-                  <SwitchRow label="输入框音标" on={settings.slotPhonetics} onToggle={() => onChange({ slotPhonetics: !settings.slotPhonetics })} />
-                  <SwitchRow label="下一句预览" on={settings.nextPreview} onToggle={() => onChange({ nextPreview: !settings.nextPreview })} />
-                  <SwitchRow label="答对烟花" on={settings.confetti} onToggle={() => onChange({ confetti: !settings.confetti })} />
-                  <SwitchRow label="声音频谱" on={settings.audioVisualizer} onToggle={() => onChange({ audioVisualizer: !settings.audioVisualizer })} />
+                  {/* 五条开关各自只有一行文字，靠卡片级 gap 撑不开，堆在一起像一段
+                      文字墙（用户 2026-11 反馈「上下太紧凑」）。容器统一给纵向间距。 */}
+                  <div className="psx-switch-stack">
+                    <SwitchRow label="显示音标" on={settings.showPhonetics} onToggle={() => onChange({ showPhonetics: !settings.showPhonetics })} />
+                    <SwitchRow label="输入框音标" on={settings.slotPhonetics} onToggle={() => onChange({ slotPhonetics: !settings.slotPhonetics })} />
+                    <SwitchRow label="下一句预览" on={settings.nextPreview} onToggle={() => onChange({ nextPreview: !settings.nextPreview })} />
+                    <SwitchRow label="答对烟花" on={settings.confetti} onToggle={() => onChange({ confetti: !settings.confetti })} />
+                    <SwitchRow label="声音频谱" on={settings.audioVisualizer} onToggle={() => onChange({ audioVisualizer: !settings.audioVisualizer })} />
+                  </div>
                 </SettingCard>
                 <SettingCard label="听写辅助">
                   <SwitchRow

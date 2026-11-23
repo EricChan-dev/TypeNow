@@ -8002,7 +8002,11 @@
 
 .practice-shell .header-icon-btn,
 .practice-shell .settings-trigger-btn {
-    width: 32px;
+    /* 2026-11 两页顶栏统一为「宽屏图标 + 文字」：这里不能再写死 32px，
+       否则文字标签永远被挤掉（截图里看着像裸图标）。图标态由窄屏 /
+       沉浸态的 padding + 隐藏 label 自己回到 32px 左右。 */
+    width: auto;
+    min-width: 32px;
     height: 32px;
     border-radius: 10px;
     border: 1px solid transparent;
