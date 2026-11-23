@@ -49,12 +49,11 @@ SRC_URL = ("https://github.com/google/fonts/raw/main/ofl/zcoolkuaile/"
            "ZCOOLKuaiLe-Regular.ttf")
 OFL_URL = "https://raw.githubusercontent.com/google/fonts/main/ofl/zcoolkuaile/OFL.txt"
 
-# 站点真正需要这套字体的字符。品牌锁定标「喵学社」是主角；拉丁「TypeNow」
+# 站点真正需要这套字体的字符。品牌锁定标「喵学未来」是主角；拉丁「TypeNow」
 # 一起带上，方便把「喵学社 · TypeNow」整体排成同一款字体而不掉字。
 #
-# 2026-10-13 二次更名「句学社」→「喵学社」：豆包生成的品牌 logo 上的字样经
-# 逐字位图考证为「喵学社」（见 brand/web-logo/README.md），用户拍板全站跟进，
-# 子集随之换字 ——「句」移出、「喵」加入。
+# 2026-10-13 二次更名「句学社」→「喵学社」；2026-11-20 三次更名「喵学社」
+# →「喵学未来」，子集再补「未」「来」两字。
 #
 # 2026-11-19 三次更名「喵学社」→「喵学未来」：用户直接指定新名（m08266）。
 # 前三个字「喵学」不变，只需补「未」「来」两字形 —— 少了它们，logo 里

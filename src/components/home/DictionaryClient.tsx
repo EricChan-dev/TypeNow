@@ -472,7 +472,7 @@ export function DictionaryClient() {
                   </div>
                   {(data.translations?.length ?? 0) === 0 && (data.aiTranslations?.length ?? 0) > 0 ? (
                     <div className="text-[11px] text-foreground/40 mt-1">
-                      该词词典源无中文，此处为补充释义
+                      该词词典源无中文，此处为 AI 生成的补充释义
                     </div>
                   ) : null}
                 </Section>

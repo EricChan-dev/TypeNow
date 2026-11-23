@@ -423,6 +423,13 @@ export function CourseDetailClient({
                 {course.title}
                 {course.description ? <span>{course.description}</span> : null}
               </h2>
+              {(course.categoryKey === "school_sync" || course.categoryKey === "graded_reading") && (
+                <p style={{ fontSize: 12, lineHeight: 1.6, opacity: 0.6, marginTop: 4 }}>
+                  {course.categoryKey === "school_sync"
+                    ? "本课程内容版权归原教材出版方所有，仅用于个人学习交流。"
+                    : "本课程按分级读物的难度体系自行编排，非官方授权，也不包含原书内容。"}
+                </p>
+              )}
               <div className="course-meta-line">
                 {/* 难度标签刻意不渲染：库里没有真实的难度数据（见文件头差异 2） */}
                 <span className="enroll-count" title="热度">
@@ -521,9 +528,9 @@ export function CourseDetailClient({
                     .map((para, pIdx) => (
                       <p key={pIdx}>{para}</p>
                     ))}
-                  {/* 保留「仅供参考」的事实提醒（这是归纳文本，不是教材原文），
-                      但不写「AI 生成」——用户在详情页关心的是内容，不是我们的实现。 */}
-                  <p className="ai-intro-note">以上简介根据课程内容归纳整理，仅供参考</p>
+                  {/* 依《人工智能生成合成内容标识办法》显式标注 AI 生成；
+                      同时保留「仅供参考」，避免被当成教材原文或权威结论。 */}
+                  <p className="ai-intro-note">以上简介由 AI 生成，仅供参考</p>
                 </>
               )}
             </div>

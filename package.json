@@ -8,7 +8,6 @@
     "start": "next start",
     "lint": "eslint",
     "seed": "tsx scripts/seed-courses.ts",
-    "seed:engagement": "tsx scripts/seed-engagement.ts",
     "normalize:lessons": "tsx scripts/normalize-lessons.ts",
     "unsplit:lessons": "tsx scripts/unsplit-lessons.ts",
     "split-sentences": "tsx scripts/split-sentences.ts",

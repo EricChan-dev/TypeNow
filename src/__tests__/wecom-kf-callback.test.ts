@@ -31,7 +31,7 @@ afterAll(() => {
 
 function verifyUrl(params: Record<string, string>): string {
   const qs = new URLSearchParams(params).toString()
-  return `https://miaoxueshe.cn/api/wecom/kf/callback?${qs}`
+  return `https://typenow.cn/api/wecom/kf/callback?${qs}`
 }
 
 describe("微信客服回调 GET（URL 校验）", () => {

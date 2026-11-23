@@ -856,7 +856,7 @@ export function WordDetailCard({
                       ))}
                   {modalTranslations.length === 0 && modalAiZh.length > 0 ? (
                     <div style={{ fontSize: 11, opacity: 0.45, marginTop: 2 }}>
-                      词典源无该词中文，此处为补充释义
+                      词典源无该词中文，此处为 AI 生成的补充释义
                     </div>
                   ) : null}
                 </div>

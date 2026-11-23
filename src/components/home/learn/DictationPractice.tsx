@@ -185,6 +185,13 @@ import {
 } from "@/lib/free-time"
 import PracticeSettingsPanel from "@/components/home/learn/PracticeSettingsPanel"
 import {
+  SENTENCE_IMAGE_SCALE_LABELS,
+  SENTENCE_IMAGE_SCALE_VALUES,
+  loadSentenceImageScale,
+  saveSentenceImageScale,
+  type SentenceImageScaleKey,
+} from "@/lib/practice-prefs"
+import {
   FONT_OPTIONS,
   getPracticeSettingsServerSnapshot,
   getPracticeSettingsSnapshot,
@@ -652,6 +659,11 @@ export function DictationPractice({
   // 模式下拉与切换确认弹窗的状态都随组件移进 `ModeSwitcher` 了，
   // 这里不再持有 `modeMenuOpen` / `pendingMode`。
   const [settingsOpen, setSettingsOpen] = useState(false)
+  // 句图大小：存档位名，倍数在 CSS 侧由变量乘进 width（见 practice-ui-tuning.css）。
+  const [sentenceImageScale, setSentenceImageScale] = useState<SentenceImageScaleKey>("standard")
+  useEffect(() => {
+    setSentenceImageScale(loadSentenceImageScale())
+  }, [])
 
   /* ── 四 tab 设置面板（一比一复刻 typlingo）────────────────────────────────
      面板本身是受控纯组件，只抛 patch；「改完要顺带做什么」全在这里收口 ——
@@ -4652,7 +4664,12 @@ export function DictationPractice({
         走变量而不是逐组件传参：能打字的输入槽、提示位、中文题分散在十几个
         子组件里，变量是唯一不需要一层层透传的通道。
       */
-      style={practiceStyleVars(practiceSettings) as CSSProperties}
+      style={
+        {
+          ...practiceStyleVars(practiceSettings),
+          "--sentence-image-scale": String(SENTENCE_IMAGE_SCALE_VALUES[sentenceImageScale]),
+        } as CSSProperties
+      }
       onPointerDown={handleShellPointerDown}
       ref={(el) => {
         shellRef.current = el
@@ -6391,7 +6408,17 @@ export function DictationPractice({
         themeStyle={themeStyle}
         onThemeStyleChange={changeThemeStyle}
         onClose={() => setPracticePanelOpen(false)}
-         onShowChineseChange={(next) => updatePracticeSettings({ showChinese: next })}
+        onShowChineseChange={(next) => updatePracticeSettings({ showChinese: next })}
+        sentenceImageScale={sentenceImageScale}
+        sentenceImageScaleOptions={(Object.keys(SENTENCE_IMAGE_SCALE_LABELS) as SentenceImageScaleKey[]).map((k) => ({
+          id: k,
+          label: SENTENCE_IMAGE_SCALE_LABELS[k],
+        }))}
+        onSentenceImageScaleChange={(id) => {
+          const key = id as SentenceImageScaleKey
+          setSentenceImageScale(key)
+          saveSentenceImageScale(key)
+        }}
         voiceValue={voiceChoice.value}
         voiceOptions={voiceChoice.options}
         onVoiceChange={changeVoice}

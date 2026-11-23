@@ -65,9 +65,9 @@ export function AnimationCourseIntro({ courseId }: { courseId: string }) {
             .map((para, pIdx) => (
               <p key={pIdx}>{para}</p>
             ))}
-          {/* 这是归纳文本而不是教材原文，保留「仅供参考」的事实提醒；
-              但不写「AI 生成」——用户在详情页关心的是内容，不是我们的实现。 */}
-          <p className="ai-intro-note">以上简介根据课程内容归纳整理，仅供参考</p>
+          {/* 依《人工智能生成合成内容标识办法》显式标注 AI 生成；
+              同时保留「仅供参考」，避免被当成教材原文或权威结论。 */}
+          <p className="ai-intro-note">以上简介由 AI 生成，仅供参考</p>
         </>
       )}
     </div>

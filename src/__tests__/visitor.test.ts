@@ -124,10 +124,10 @@ describe("visitorCookieDomain", () => {
 
   it("别人的域一律 null —— 绝不在他人站点的父域上撒 cookie", () => {
     expect(visitorCookieDomain("evil.com")).toBeNull()
-    expect(visitorCookieDomain("typenow.com")).toBeNull()
+    expect(visitorCookieDomain("other-brand.com")).toBeNull()
     // 后缀伪装：必须按 `.typenow.cn` 判，不能用 includes/startsWith
     expect(visitorCookieDomain("typenow.cn.evil.com")).toBeNull()
-    expect(visitorCookieDomain("nottpenow.cn")).toBeNull()
+    expect(visitorCookieDomain("nottypenow.cn")).toBeNull()
     expect(visitorCookieDomain("eviltypenow.cn")).toBeNull()
   })
 

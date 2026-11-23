@@ -330,7 +330,7 @@ export function TextbookSyncClient() {
                 <Icon as={BookOpen} size={13} /> 教材同步学习
               </span>
             </div>
-            <span className="hero-subtitle">覆盖主流教材版本，紧扣课本单元体系，让课后练习更有针对性</span>
+            <span className="hero-subtitle">按主流教材的单元词汇范围编排，非官方授权、非教材原文，让课后练习更有针对性</span>
           </div>
           <div className="hero-right">
             <div className="searchInp modern-search">

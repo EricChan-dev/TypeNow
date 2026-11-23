@@ -146,6 +146,10 @@ export const TEXTBOOK_VERSIONS: readonly VersionSpec[] = [
   // 生产库里两种都真实存在（【鲁科五四版】/「鲁教版五四制」），不能合并成一个。
   { key: "lujiao", label: "鲁教版", patterns: ["鲁教"] },
   { key: "bnup", label: "北师大版", patterns: ["北师大"] },
+  // 沪教版有两套并行教材：六三制（上海以外也用）与五·四学制（上海本地）。
+  // 必须排在 `shsj` 之前判断，否则「沪教版（五四制）」会被 shsj 抢走 ——
+  // 2026-11 就因为并表把两套书合成同一个 key，导致同名课程重复。
+  { key: "shsj54", label: "沪教版（五四制）", patterns: ["沪教版（五四制）", "沪教五四"] },
   { key: "shsj", label: "沪教版", patterns: ["沪教"] },
   { key: "hebei", label: "冀教版", patterns: ["冀教"] },
   { key: "fujian", label: "闽教版", patterns: ["闽教"] },

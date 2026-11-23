@@ -26,10 +26,10 @@ describe("practiceImageUrls：整课预取清单", () => {
     const available = catalogOf([withImage])
     const urls = practiceImageUrls([withImage, "Her hair is long and black."], available)
     expect(urls[0]).toBe(
-      `https://cdn.typenow.cn/sentences/${sentenceImageStem(withImage)}.webp`,
+      `https://cdn.typenow.cn/sentences-v2/${sentenceImageStem(withImage)}.webp`,
     )
     // 第二句没有句图 → 落到词图（black 在静态词表里）。
-    expect(urls[1]).toMatch(/\/words\/[a-z-]+\.webp$/)
+    expect(urls[1]).toMatch(/\/words-v2\/[a-z-]+\.webp$/)
   })
 
   it("同一个词图只出现一次（一课两百句里 book 会出现十几次）", () => {
@@ -39,7 +39,7 @@ describe("practiceImageUrls：整课预取清单", () => {
       available,
     )
     expect(urls).toHaveLength(1)
-    expect(urls[0]).toMatch(/\/words\/black\.webp$/)
+    expect(urls[0]).toMatch(/\/words-v2\/black\.webp$/)
   })
 
   it("空句、null、没有可配词图时直接跳过，不产生空串", () => {
@@ -52,26 +52,26 @@ describe("practiceImageUrls：整课预取清单", () => {
   })
 
   it("从 currentIndex 起排：恢复进度到第 3 句时，第 3 句的图排队首，前面的补到队尾", () => {
-    const lesson = ["It is black.", "It is a boat.", "It is a cat.", "It is a bag."]
+    const lesson = ["It is black.", "It is a paper.", "It is a book.", "It is a bag."]
     const urls = practiceImageUrls(lesson, new Set<string>(), { startIndex: 2 })
     expect(urls.map((u) => u.split("/").pop())).toEqual([
-      "cat.webp",
+      "book.webp",
       "bag.webp",
       "black.webp",
-      "boat.webp",
+      "paper.webp",
     ])
     // 不传 startIndex 就是老老实实从头排。
     const fromTop = practiceImageUrls(lesson, new Set<string>())
     expect(fromTop.map((u) => u.split("/").pop())).toEqual([
       "black.webp",
-      "boat.webp",
-      "cat.webp",
+      "paper.webp",
+      "book.webp",
       "bag.webp",
     ])
   })
 
   it("startIndex 越界会被钳制，不会返回空数组", () => {
-    const lesson = ["It is black.", "It is a boat."]
+    const lesson = ["It is black.", "It is a paper."]
     expect(practiceImageUrls(lesson, new Set<string>(), { startIndex: 99 })).toHaveLength(2)
     expect(practiceImageUrls(lesson, new Set<string>(), { startIndex: -5 })[0]).toMatch(/black/)
   })

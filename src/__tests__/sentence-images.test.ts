@@ -100,21 +100,20 @@ describe("lessonImagesEnabled（课时级门控）", () => {
   const miss = "A sentence nobody drew."
 
   it("覆盖达到门槛整课开图（全有）", () => {
-    const lesson = [hit, hit, miss] // 2/3 ≈ 0.67 ≥ 0.6
+    const lesson = [hit, hit, miss] // 2/3 ≈ 0.67
     expect(lessonImagesEnabled(lesson, available)).toBe(true)
     expect(lessonImageCoverage(lesson, available)).toBeCloseTo(2 / 3)
   })
 
-  it("覆盖不足门槛整课关图（碎图比没图难看）", () => {
-    const lesson = [hit, miss, miss]
-    expect(lessonImagesEnabled(lesson, available)).toBe(false)
+  it("门槛为 0 时一句有图就开图（2026-11 换源后「能用哪些就用哪些」）", () => {
+    // 新图集只剩 1,426 张，0.6 的碎图保护会把全部课时挡掉，所以门槛临时归零
+    expect(SENTENCE_IMAGE_LESSON_MIN_COVERAGE).toBe(0)
+    expect(lessonImagesEnabled([hit, miss, miss], available)).toBe(true)
   })
 
-  it("覆盖率恰好等于门槛时开图（≥ 语义）", () => {
-    // 3/5 = 0.6
-    const lesson = [hit, hit, hit, miss, miss]
-    expect(lessonImageCoverage(lesson, available)).toBe(SENTENCE_IMAGE_LESSON_MIN_COVERAGE)
-    expect(lessonImagesEnabled(lesson, available)).toBe(true)
+  it("一句都没有不开图（0 覆盖不能因为门槛归零而放行）", () => {
+    expect(lessonImagesEnabled([miss, miss], available)).toBe(false)
+    expect(lessonImageCoverage([miss, miss], available)).toBe(0)
   })
 
   it("空清单/空课时不 开图", () => {

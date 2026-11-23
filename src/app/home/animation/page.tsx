@@ -148,7 +148,7 @@ export default async function AnimationIndexPage() {
       coverUrl: courses.coverUrl,
       subCategoryKey: courses.subCategoryKey,
       // 练习人数：货架卡片上展示。视频课的真实人数还是 0/个位数（2026-11 才上线），
-      // 线上这份是按剧集热度刷的种子数据，见 scripts/seed-video-learner-counts.ts。
+      // 线上这份是早期按剧集热度写入的存量数据，不再生成或刷新。
       learnerCount: courses.learnerCount,
       // 「新课」角标：30 天内入库。在服务端算好，客户端不再做日期比较
       // （时区不同会让同一门课在 SSR 与浏览器里给出不同结果）。

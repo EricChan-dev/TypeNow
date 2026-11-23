@@ -41,7 +41,7 @@ export default function ChildrenPrivacyPage() {
     <div className="mx-auto max-w-[800px] px-6 py-12 sm:py-16">
       <h1 className="text-3xl font-bold tracking-tight mb-2">儿童隐私保护政策</h1>
       <p className="text-sm text-muted-foreground mb-10">
-        更新日期：2026 年 10 月 9 日 &middot; 生效日期：2026 年 10 月 9 日
+        更新日期：2026 年 11 月 20 日 &middot; 生效日期：2026 年 11 月 20 日
       </p>
 
       <div className="prose prose-slate max-w-none space-y-6 text-sm leading-relaxed">
@@ -111,9 +111,15 @@ export default function ChildrenPrivacyPage() {
           <li>
             <strong>客服沟通内容：</strong>当您通过公众号或反馈入口联系我们时，您主动提供的文字与图片。
           </li>
+          <li>
+            <strong>语音评测录音：</strong>只有在监护人或儿童主动点击「跟读评测 / 口语评分」时，
+            网页才会请求麦克风权限并录制当次朗读。录音实时上传至语音评测服务商（有道）用于评分，
+            <strong>我们自己的服务器不存储录音文件</strong>，评测结束后即释放；仅评分结果与对应文本随学习记录保存。
+            录音可能包含声纹特征，属于敏感个人信息，开启前需由监护人单独同意；可随时关闭麦克风权限。
+          </li>
         </ul>
         <p className="mt-3">
-          我们<strong>不收集</strong>儿童的地理位置、通讯录、相册、麦克风与摄像头等敏感权限信息，
+          我们<strong>不主动收集</strong>儿童的地理位置、通讯录、相册与摄像头信息，
           也<strong>不会</strong>将所收集的信息用于个性化广告推送或与儿童相关的商业营销。
         </p>
 
@@ -156,6 +162,14 @@ export default function ChildrenPrivacyPage() {
           </li>
           <li>
             <strong>阿里云短信：</strong>发送手机验证码时，我们会向阿里云短信服务提供该手机号。
+          </li>
+          <li>
+            <strong>DeepSeek（深度求索）：</strong>使用 AI 讲解、AI 私教时，相关的文本内容会发送给 DeepSeek 处理，
+            用于生成解析与回答；请勿输入儿童的真实姓名、学校、住址等身份信息。
+          </li>
+          <li>
+            <strong>有道：</strong>句子朗读使用有道 TTS（仅发送待朗读的英文文本）；跟读评分使用有道语音评测
+            （发送当次录音与对照文本），录音不在我们服务器留存。
           </li>
           <li>
             <strong>法律要求：</strong>根据法律法规、法院命令或政府机关的强制要求披露信息。

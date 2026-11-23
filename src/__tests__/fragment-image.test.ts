@@ -11,9 +11,9 @@ import { getWordImage } from "@/lib/word-images"
 describe("fragmentImageWord：从右往左取第一个有图的实词", () => {
   it("语义中心靠后，冠词和形容词不抢", () => {
     expect(fragmentImageWord("a red apple")).toBe("apple")
-    expect(fragmentImageWord("go to school")).toBe("school")
+    expect(fragmentImageWord("a new book")).toBe("book")
     expect(fragmentImageWord("in the morning")).toBe("morning")
-    expect(fragmentImageWord("at the zoo")).toBe("zoo")
+    expect(fragmentImageWord("very good paper")).toBe("paper")
   })
 
   it("虚词、代词、助动词、常见副词一律跳过", () => {
@@ -24,9 +24,9 @@ describe("fragmentImageWord：从右往左取第一个有图的实词", () => {
 
   it("复数走一步回退（词图清单只收原形）", () => {
     expect(fragmentImageWord("two apples")).toBe("apple")
-    // 清单里既没有 butterflies 也没有 families，只能靠 ies→y 回退命中
+    // 清单里既没有 butterflies 也没有 apples，只能靠 ies→y / 去 s 回退命中
     expect(fragmentImageWord("many butterflies")).toBe("butterfly")
-    expect(fragmentImageWord("two families")).toBe("family")
+    expect(fragmentImageWord("three apples")).toBe("apple")
   })
 
   it("清单里本来就有复数形态时，精确命中优先，不做回退", () => {
@@ -48,13 +48,12 @@ describe("fragmentImageWord：从右往左取第一个有图的实词", () => {
 
 describe("getFragmentImage：有词图就给 URL，没有就 null", () => {
   it("本地词图与 CDN 词图都能取到", () => {
-    // bag 是本地那 50 张之一
     expect(getFragmentImage("Mum's bag")).toBe(getWordImage("bag"))
     expect(getFragmentImage("a red apple")).toBe(getWordImage("apple"))
   })
 
-  it("CDN 词图走 cdn.typenow.cn/words", () => {
-    expect(getFragmentImage("at the zoo")).toMatch(/\/words\/zoo\.webp$/)
+  it("CDN 词图走 cdn.typenow.cn/words-v2", () => {
+    expect(getFragmentImage("in the morning")).toMatch(/\/words-v2\/morning\.webp$/)
   })
 
   it("没有对应词图时返回 null（调用方整块不渲染，不留占位灰块）", () => {

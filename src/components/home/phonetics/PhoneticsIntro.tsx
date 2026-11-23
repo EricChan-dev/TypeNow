@@ -110,7 +110,7 @@ export function PhoneticsIntro({ onStart }: { onStart: () => void }) {
           </li>
           <li>
             <strong>国内教材 48 音标</strong>
-            ：20 元音 + 28 辅音，把人教版、外研版课本里那四对破擦音单独列出来。
+            ：20 元音 + 28 辅音，把常见教材里那四对破擦音单独列出来。
             <strong className="ph-accent">本站用的就是这一套</strong>，和孩子的课本对得上。
           </li>
           <li>

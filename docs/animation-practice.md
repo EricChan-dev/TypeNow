@@ -1,7 +1,7 @@
 # 动画跟练（视频课）模块
 
 边看动画边把台词敲出来。视频**一句一句地停**：播到这句的 `endMs` 就暂停，
-等你敲完再播下一句。形态 1:1 对齐句乐部的「视频课程 × 中译英/听写」。
+等你敲完再播下一句。形态是「视频课程 × 中译英/听写」。
 
 上线状态：**MVP，跑通了一集（《西游记》L5-01 The Monkey，77 句 / 336.8s）**。
 下面「已知缺口」那节写清了还差什么，别把它当完成品。
@@ -10,8 +10,8 @@
 
 ## 一、为什么视频「从属于练习引擎」
 
-句乐部 v1.13.0 的更新日志里有一条「修视频分段暂停的兼容性问题」，这条日志
-暴露了它的骨架：视频是按句切段的，不是「视频连续播、上面叠一个输入框」。
+同类产品的更新日志里有一条「修视频分段暂停的兼容性问题」，这条日志
+说明其骨架是「视频按句切段」，而不是「视频连续播、上面叠一个输入框」。
 
 反过来做有两个死结：
 
@@ -58,7 +58,7 @@
 数据里 `sentences.lesson_id` 存在指向已软删课时的脏行，外键会直接建不上。
 一致性由导入脚本保证：按 `lesson_id` 先删时间轴再删句子，句子插完再批量插时间轴。
 
-`dependency_analysis` 直接透传句乐部的分析树 —— 两边字段本来就同构
+`dependency_analysis` 沿用既有的分析树结构（字段同构）
 （`root` / `sentence` / `edges[{label,source,target}]` / `nodes[{id,dep,pos,tag,head,word,lemma,phrase,end_idx,head_id,children,left_edge,start_idx,right_edge}]`）。
 
 ---
@@ -66,11 +66,11 @@
 ## 三、导入一集的完整流程
 
 ```bash
-# 1. 从句乐部拉 candidates（需要登录 cookie + x-signature，见 /tmp/jlbapi.mjs 的思路）
+# 1. 准备候选句子（从你的素材来源提取，不需要任何第三方登录态）
 #    产出 /tmp/jtw_course1.json
 
 # 2. 转成我们的格式（洗水印、秒→毫秒、时间轴单调性自检）
-npx tsx scripts/convert-julebu-video.ts /tmp/jtw_course1.json /tmp/jtw_canonical.json /media/journey-west-s1e01.mp4
+npx tsx scripts/build-course-from-video.ts /tmp/jtw_course1.json /tmp/jtw_canonical.json /media/journey-west-s1e01.mp4
 
 # 3. 灌库（先 --dry 看一眼）
 npx tsx scripts/import-animation-course.ts /tmp/jtw_canonical.json --dry
@@ -82,7 +82,7 @@ npx tsx scripts/import-animation-course.ts /tmp/jtw_canonical.json
 
 ### 水印必须整段删除，不能替换成空格
 
-句乐部在**原有空格的位置**插入零宽字符
+参考实现在**原有空格的位置**插入零宽字符
 （`U+200C/U+200D/U+2061–U+2064`），例如 `"beginning " + 一串零宽 + "of"`。
 
 - 整段**删除** → `"From the beginning of time, ..."` ✅
@@ -147,7 +147,7 @@ GET /api/courses/sentences?lessonId=<id>&order=sequence
    testsrc + 时间码，**只为验证时间轴对齐**，拿到正版素材后直接替换。
 4. **只导入了一集。** 《西游记》共 108 集，`coursesPreview` 只回 12 条，
    全量课程列表接口还没找到（`courses.*` 下逐个试过，没有分页列表）。
-5. **没有做视频格式探测。** 句乐部只收 H.264 + AAC 的 MP4（H.265/AV1/AC-3 直接
+5. **没有做视频格式探测。** 目标播放器只收 H.264 + AAC 的 MP4（H.265/AV1/AC-3 直接
    拦），我们这边还没有上传入口，导入走脚本，暂时不校验。
 
 ---

@@ -102,6 +102,10 @@ export interface PracticeSettingsPanelProps {
   onThemeStyleChange: (next: ThemeStyle) => void
   onClose: () => void
   onShowChineseChange?: (next: boolean) => void
+  /** 句图大小档位（练习页「课程图片」卡）。 */
+  sentenceImageScale?: string
+  sentenceImageScaleOptions?: Array<{ id: string; label: string }>
+  onSentenceImageScaleChange?: (id: string) => void
   /** 快捷键 tab 里的只读行。 */
   shortcutRows?: ShortcutRowView[]
   onEditShortcuts?: () => void
@@ -271,6 +275,9 @@ export default function PracticeSettingsPanel({
   onThemeStyleChange,
   onClose,
   onShowChineseChange,
+  sentenceImageScale,
+  sentenceImageScaleOptions,
+  onSentenceImageScaleChange,
   shortcutRows,
   onEditShortcuts,
   onResetShortcuts,
@@ -476,12 +483,26 @@ export default function PracticeSettingsPanel({
                   </div>
                 </SettingCard>
 
-                <SettingCard label="课程图片">
+                <SettingCard label="课程图片" value={sentenceImageScaleOptions?.find((o) => o.id === sentenceImageScale)?.label}>
                   <SwitchRow
                     label="显示练习配图"
                     on={settings.showCourseImage}
                     onToggle={() => onChange({ showCourseImage: !settings.showCourseImage })}
                   />
+                  {sentenceImageScaleOptions?.length ? (
+                    <div className="psx-choices psx-choices--4">
+                      {sentenceImageScaleOptions.map((o) => (
+                        <button
+                          key={o.id}
+                          type="button"
+                          className={`psx-choice${o.id === sentenceImageScale ? " psx-choice--active" : ""}`}
+                          onClick={() => onSentenceImageScaleChange?.(o.id)}
+                        >
+                          {o.label}
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
                 </SettingCard>
 
                 <SettingCard label="底部工具栏样式" value={settings.toolbarDensity === "compact" ? "紧凑" : "常规"}>

@@ -23,7 +23,7 @@ describe("resolvePracticeImage：先句图，后词图，最后不显示", () =>
     const sentence = "I like apples very much."
     const got = resolvePracticeImage(sentence, null, withSentenceImage(sentence))
     expect(got?.kind).toBe("sentence")
-    expect(got?.url).toMatch(/\/sentences\/[0-9a-f]{12}\.jpg$/)
+    expect(got?.url).toMatch(/\/sentences-v2\/[0-9a-f]{12}\.jpg$/)
   })
 
   it("没有句图就退到整句挑的词图", () => {

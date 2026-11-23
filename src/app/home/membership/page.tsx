@@ -9,6 +9,7 @@ import { COMPARISON_NOTE, COMPARISON_ROWS, NOT_APPLICABLE } from "@/lib/membersh
 import { MembershipHistory } from "./MembershipHistory"
 import { MembershipPlans } from "./MembershipPlans"
 import { TrialClaimButton } from "@/components/home/TrialClaimButton"
+import { FreePartnerApply } from "../partner/FreePartnerApply"
 import "./membership-upgrade.css"
 
 /**
@@ -247,6 +248,20 @@ export default async function MembershipPage() {
                 <p>{body}</p>
               </div>
             ))}
+          </div>
+
+          {/* ── 免费推广申请（2026-11-21 弱化）────────────────────────────────
+              合规上必须留一条「不付费也能拿到推广资格」的路径，但用户要求
+              「不明显、文案别写那么多、不要下划线、不要放在会员权益卡里」。
+              所以：从三张套餐卡里搬出来，退到介绍内容末尾，只留一枚「申请资格」
+              小字。别加说明文案，也别做成链接色 —— 那就等于又在卖它了。
+              FreePartnerApply 自带原生 dialog、身份字段与单独同意，一个都没少。 */}
+          <div className="membership-apply-quiet">
+            <FreePartnerApply
+              wrapClassName=""
+              triggerClassName="membership-apply-quiet__link"
+              triggerLabel="申请资格"
+            />
           </div>
 
           {/* ── 订阅记录 ────────────────────────────────────────────────────── */}
