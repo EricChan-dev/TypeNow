@@ -66,6 +66,18 @@ const THEME_STYLE_CHOICES: Array<{ id: ThemeStyle; label: string }> = [
   { id: "dark", label: "深色模式" },
 ]
 
+/**
+ * 纠错方式（2026-11-24 用户要求）：
+ *   · 整句 = 一直以来的手感，敲完整句按回车才统一判，错的一起标红；
+ *   · 逐词 = 每按一次空格就判当前这个词，打错当场标红，不必等整句。
+ * 存的仍是 `instantWordCheck`（boolean），默认 false 即「整句」，
+ * 所以老用户的存档读出来行为不变。
+ */
+const CORRECTION_MODE_CHOICES: Array<{ id: "sentence" | "word"; label: string }> = [
+  { id: "sentence", label: "整句提交后纠错" },
+  { id: "word", label: "逐词即时纠错" },
+]
+
 const THEME_SWATCHES: Record<ThemeStyle, string> = {
   light: "linear-gradient(160deg, #eff6ff, #ffffff)",
   dark: "linear-gradient(160deg, #0f1419, #0a0d12)",
@@ -704,6 +716,19 @@ export default function PracticeSettingsPanel({
 
             {tab === "practice" ? (
               <>
+                <SettingCard
+                  label="纠错方式"
+                  value={settings.instantWordCheck ? "逐词即时纠错" : "整句提交后纠错"}
+                  note="整句：敲完整句按回车才判，错的一起标红。逐词：每按一次空格就判一个词，打错当场标红。视频跟练页同一口径。"
+                >
+                  <ChoiceGroup
+                    options={CORRECTION_MODE_CHOICES}
+                    value={settings.instantWordCheck ? "word" : "sentence"}
+                    columns={2}
+                    onSelect={(id) => onChange({ instantWordCheck: id === "word" })}
+                  />
+                </SettingCard>
+
                 <SettingCard label="显示与辅助">
                   <SwitchRow label="显示音标" on={settings.showPhonetics} onToggle={() => onChange({ showPhonetics: !settings.showPhonetics })} />
                   <SwitchRow label="输入框音标" on={settings.slotPhonetics} onToggle={() => onChange({ slotPhonetics: !settings.slotPhonetics })} />

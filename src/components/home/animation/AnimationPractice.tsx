@@ -49,7 +49,7 @@
  * 都没有原生对应物，所以整条控制栏自绘。
  */
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import { sentenceIndexAt } from "@/lib/sentence-timeline"
 import { shouldShowSoftKbConfirm, softKbConfirmTop } from "@/lib/practice-soft-keyboard"
 import { PracticeFaqButton } from "@/components/home/learn/PracticeFaq"
@@ -75,6 +75,12 @@ import {
   modeUsesTyping,
   type VideoPracticeMode,
 } from "@/lib/video-practice-mode"
+import {
+  getPracticeSettingsServerSnapshot,
+  getPracticeSettingsSnapshot,
+  subscribePracticeSettings,
+  writePracticeSettings,
+} from "@/lib/practice-settings"
 import { AnnotatedSentence } from "@/components/home/learn/AnnotatedSentence"
 import { SpeakingPractice } from "@/components/home/learn/SpeakingPractice"
 import { ExitPracticeModal } from "@/components/home/learn/ExitPracticeModal"
@@ -284,8 +290,23 @@ export function AnimationPractice({
   const focusedSlotElRef = useRef<HTMLInputElement | null>(null)
   const [softKb, setSoftKb] = useState<{ touch: boolean; top: number }>({ touch: false, top: 0 })
 
-  /** 打开中的下拉菜单：'speed' | 'repeat' | 'subs' | 'keys' | null */
-  const [menu, setMenu] = useState<null | "speed" | "repeat" | "subs" | "keys">(null)
+  /** 打开中的下拉菜单：'speed' | 'repeat' | 'subs' | 'settings' | 'keys' | null */
+  const [menu, setMenu] = useState<null | "speed" | "repeat" | "subs" | "settings" | "keys">(null)
+
+  /**
+   * 纠错方式：false = 整句提交后纠错（默认，句子练习页一贯的手感），
+   * true = 逐词即时纠错。
+   *
+   * 走 store 而不是 props：设置面板是句子练习页那个（同一个 localStorage 键），
+   * 用户在两页之间切换时不该出现「同一项设置两副面孔」。
+   * 用 `useSyncExternalStore` 而不是 useState + effect：面板里一改就要立刻生效，
+   * 下一次按键读到的必须是新值（`commitWord`/`handleSlotChange` 里都现读快照）。
+   */
+  const instantWordCheck = useSyncExternalStore(
+    subscribePracticeSettings,
+    () => getPracticeSettingsSnapshot().instantWordCheck,
+    () => getPracticeSettingsServerSnapshot().instantWordCheck,
+  )
   /** 「显示答案」是否把本句切成完成态（只读字幕带）。
    *  单独一个开关，而不是像以前那样把正确词直接写进 drafts ——
    *  写进 drafts 会让整句立刻被判成"填完了"，输入区换成只读带，
@@ -994,11 +1015,48 @@ export function AnimationPractice({
    * 每个词输入框的键盘处理（与练习页的 `handleKeyDown` 同口径）：
    * 空格 / 回车 = 提交这一格并跳到下一个没敲对的词。
    */
+  /**
+   * 整句纠错模式下的「空格 = 跳到下一个词」。
+   *
+   * 句子练习页的空格本来就是这个语义（只移动焦点，不判题）；视频课原先空格
+   * 顺带判词，是因为它只有逐词一条路。加了纠错方式之后，空格在整句模式下
+   * 必须退化成纯移动，否则「整句」就成了空话。
+   * 顺序与 Tab 同一套（只走可输入的词格，到头回绕）。
+   */
+  const focusNextEditable = useCallback(
+    (at: number, dir: 1 | -1 = 1) => {
+      const order = tokens.map((t, i) => (t.typeable ? i : -1)).filter((i) => i >= 0)
+      if (order.length < 2) return
+      const pos = order.indexOf(at)
+      if (pos < 0) return
+      const nextAt = order[(pos + dir + order.length) % order.length]
+      slotRefs.current[nextAt]?.focus()
+      slotRefs.current[nextAt]?.select()
+    },
+    [tokens],
+  )
+
   const handleSlotKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLInputElement>, at: number) => {
       if (e.key === " " || e.key === "Enter") {
         e.preventDefault()
-        commitWord(at, drafts[at] ?? "")
+        /*
+          纠错方式（设置 → 练习 → 纠错方式，两页共用一项）：
+            · 逐词 —— 空格/回车 = 判这一个词（commitWord 的既有行为，标红抖一下）；
+            · 整句（默认）—— 空格只跳格、回车直接提交整句；中间既不标红也不标绿，
+              判题全部集中在最后那一次，与句子练习页同一套手感。
+          现读快照而不是读 `instantWordCheck` 闭包：本回调只绑定一次，
+          闭包会停在首渲染那一版（与本文件其它 ref 处理的坑一致）。
+        */
+        if (getPracticeSettingsSnapshot().instantWordCheck) {
+          commitWord(at, drafts[at] ?? "")
+          return
+        }
+        if (e.key === "Enter") {
+          submitAnswer()
+          return
+        }
+        focusNextEditable(at)
         return
       }
       if (e.key === "ArrowUp") {
@@ -1037,7 +1095,7 @@ export function AnimationPractice({
         }
       }
     },
-    [drafts, tokens, solved, commitWord, toggleReveal],
+    [drafts, tokens, solved, commitWord, toggleReveal, focusNextEditable, submitAnswer],
   )
 
   /** 输入框受控值：只写草稿，判题在空格/回车时做（与练习页一致）。 */
@@ -1066,7 +1124,9 @@ export function AnimationPractice({
           next[at] = false
           return next
         })
-        commitWord(at, cleaned)
+        // 软键盘的空格同样按当前纠错方式走：逐词 = 判这一格，整句 = 只跳格
+        if (getPracticeSettingsSnapshot().instantWordCheck) commitWord(at, cleaned)
+        else focusNextEditable(at)
         return
       }
 
@@ -1083,7 +1143,7 @@ export function AnimationPractice({
         return next
       })
     },
-    [commitWord],
+    [commitWord, focusNextEditable],
   )
 
   // 软键盘「确认」的位置：跟着聚焦格与 visualViewport 走（与句子练习页同一套算法）
@@ -2012,6 +2072,16 @@ export function AnimationPractice({
                 >
                   ⋯
                 </button>
+                <button
+                  className="anim-cbtn"
+                  aria-pressed={instantWordCheck}
+                  data-menu-trigger
+                  onClick={() => setMenu((m) => (m === "settings" ? null : "settings"))}
+                  title="设置（纠错方式）"
+                  aria-label="设置"
+                >
+                  ⚙
+                </button>
                 <button className="anim-cbtn" onClick={toggleFullscreen} title="全屏（F）">
                   {fullscreen ? "⤡" : "⛶"}
                 </button>
@@ -2081,6 +2151,43 @@ export function AnimationPractice({
                     ))}
                   </>
                 )}
+                {menu === "settings" && (
+                  <>
+                    <div className="anim-menu-title">纠错方式</div>
+                    {(
+                      [
+                        [false, "整句提交后纠错"],
+                        [true, "逐词即时纠错"],
+                      ] as Array<[boolean, string]>
+                    ).map(([instant, label]) => (
+                      <button
+                        key={label}
+                        className={
+                          "anim-menu-item" + (instantWordCheck === instant ? " is-active" : "")
+                        }
+                        aria-pressed={instantWordCheck === instant}
+                        onClick={() =>
+                          // 与句子练习页共用同一个 localStorage 键（practice-settings），
+                          // 两页各写一份会让用户「在这页改了、那页没变」。
+                          writePracticeSettings({
+                            ...getPracticeSettingsSnapshot(),
+                            instantWordCheck: instant,
+                          })
+                        }
+                      >
+                        <span className="anim-menu-check">
+                          {instantWordCheck === instant ? "✓" : ""}
+                        </span>
+                        {label}
+                      </button>
+                    ))}
+                    <div className="anim-menu-note">
+                      整句：敲完整句按回车一起判。
+                      <br />
+                      逐词：每按空格判一个词，错了当场标红。
+                    </div>
+                  </>
+                )}
               </div>
             )}
           </div>
@@ -2095,6 +2202,9 @@ export function AnimationPractice({
               2026-11 用户要求去掉右侧两个按钮（字幕设置 ⚙ / 回到当前句 ◎）：
               字幕开关在底部控制条的「字」里已经有了，同一个动作两个入口；
               「回到当前句」在整行可点的列表里也没有存在感。
+              （后来底部控制条又加了一个 ⚙，但它是「纠错方式」，不是字幕 ——
+              底部已经有「字」，所以那个齿轮里绝不能出现字幕项，否则又回到
+              「一个动作两个入口」。）
             */}
             <span className="anim-panel-title">句子列表</span>
           </div>

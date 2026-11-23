@@ -2935,6 +2935,34 @@ export function DictationPractice({
     return false
   }, [])
 
+  /**
+   * 逐词即时纠错（设置 → 练习 → 纠错方式 = 逐词）。
+   *
+   * 空格 = 「这个词打完了」，于是当场只判这一格：对就清掉红框，错就标红并响错误音，
+   * 不等整句提交。判定口径与 `checkAnswer` 里那一遍**完全一致**
+   * （trim + 小写 + 弯引号归一），只是范围收窄到一格，也不会提交整句。
+   *
+   * 为什么现读 store 而不是闭包捕获：这个函数被绑在一次性的 keydown 回调里，
+   * 捕获到的 settings 会永远停在首渲染那一版（与 `checkAnswerRef` 同一个坑）。
+   */
+  const judgeWordNow = useCallback((index: number) => {
+    if (!getPracticeSettingsSnapshot().instantWordCheck) return
+    const slot = slotsRef.current[index]
+    if (!slot || slot.readonly) return
+    const raw = (slot.value ?? "").trim()
+    if (!raw) return
+    const ok =
+      normalizeQuotes(raw.toLowerCase()) === normalizeQuotes(slot.expected.toLowerCase())
+    setSlots((prev) => {
+      const n = [...prev]
+      if (!n[index]) return prev
+      if (n[index].wasIncorrect === !ok) return prev
+      n[index] = { ...n[index], wasIncorrect: !ok }
+      return n
+    })
+    if (!ok) sfxError()
+  }, [])
+
   const handleKeyDown = useCallback(
     (index: number, e: React.KeyboardEvent<HTMLInputElement>) => {
       const el = e.currentTarget
@@ -3050,6 +3078,8 @@ export function DictationPractice({
           void checkAnswerRef.current?.()
           return
         }
+        // 逐词模式下，离开这一格之前先单独判它一次（整句模式下这里是空操作）
+        judgeWordNow(index)
         focusSlot(index, 1)
         return
       }
@@ -3100,7 +3130,7 @@ export function DictationPractice({
     // checkAnswer 在下方定义，通过 ref（checkAnswerRef）调用：既避开循环依赖，
     // 也绕开「首渲染绑定一次就再也拿不到新闭包」的陷阱。ref 本身是稳定引用，
     // 所以这里不再需要 exhaustive-deps 抑制。
-    [focusSlot, focusNearestEditable, isLastEditableSlot, setSlotValue],
+    [focusSlot, focusNearestEditable, isLastEditableSlot, setSlotValue, judgeWordNow],
   )
 
   /**
@@ -3199,6 +3229,8 @@ export function DictationPractice({
         void checkAnswerRef.current?.()
         return
       }
+      // 软键盘同样按逐词模式判这一格（整句模式下是空操作）
+      judgeWordNow(index)
       focusSlot(index, 1)
       return
     }
@@ -3209,7 +3241,7 @@ export function DictationPractice({
     */
     sfxTyping()
     setSlotValue(index, raw)
-  }, [focusSlot, isLastEditableSlot, setSlotValue])
+  }, [focusSlot, isLastEditableSlot, setSlotValue, judgeWordNow])
 
   // ── 判题 ───────────────────────────────────────────────────────────────────
   const checkAnswer = useCallback(async () => {

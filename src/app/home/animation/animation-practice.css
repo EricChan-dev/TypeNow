@@ -584,6 +584,16 @@
   color: var(--anim-accent);
 }
 
+/* 设置菜单底部那行说明：菜单项全是短标签，一句话解释「两种模式差在哪」
+   比再多一个菜单项有用，所以给它一条自己的、更小更淡的规则。 */
+.practice-shell .anim-menu-note {
+  margin-top: 2px;
+  padding: 2px 8px 4px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--anim-text-faint);
+}
+
 /* ─── 打字区（只在 typing 阶段出现） ──────────────────────────────────── */
 
 .practice-shell .anim-drill {
