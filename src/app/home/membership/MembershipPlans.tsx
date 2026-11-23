@@ -15,7 +15,6 @@ import {
   type LucideIcon,
 } from "lucide-react"
 import { PartnerCheckoutButton } from "./PartnerCheckoutButton"
-import { FreePartnerApply } from "../partner/FreePartnerApply"
 import {
   findPlan,
   planPeriodSuffix,
@@ -475,12 +474,16 @@ export function MembershipPlans({
           <FeatureList features={PARTNER_FEATURES} />
 
           {/*
-            推广权益说明（2026-10-24 改写）。
+            推广权益说明（2026-10-24 改写，2026-11-23 再收）。
             这里原本是一张「专属推广分佣特权」微卡，直接列比例数字。
             问题不在比例本身，而在它被放在**购买页**、作为付费理由 —— 那正是
             「变相交纳费用取得发展他人加入的资格」的构成材料。
-            现在改成中性说明：它是附赠项、可放弃、且有免费开通通道。
-            （免费通道是这条合规逻辑成立的关键：存在「不交钱也能拿到资格」的路径。）
+            现在整块只说「它是会员附赠项、可放弃、不影响学习权益」，不出现任何
+            「免费也能拿到」的招徕语，也不挂申请入口（用户 2026-11-23 口径：
+            购买页隐藏免费入口，只介绍权益）。
+            合规出口仍然在，只是不摆在收银台上：合伙人招募页（PartnerRecruitV2/V3）
+            和合伙人中心（PartnerJoin）都挂着 FreePartnerApply，客服也可主动告知，
+            「不交钱也能拿到资格」这条路径没有断。
           */}
           <div className="partner-commission-box">
             <div className="pcb-header">
@@ -494,10 +497,6 @@ export function MembershipPlans({
                 开通会员会同时获得推广权益，可按规则获得佣金并提现；该权益是附赠项，
                 可以随时放弃，不影响任何学习权益。
               </p>
-              <p className="pcb-note">
-                我们也提供免费申请通道，面向真正愿意投入时间与精力学习、认同码上英语核心价值观与发展理念的伙伴。审核通过后，即可免费获得同等推广权益。
-              </p>
-              <FreePartnerApply />
             </div>
           </div>
         </div>
