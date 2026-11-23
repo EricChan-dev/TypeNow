@@ -1,10 +1,6 @@
 import { NextResponse, after } from "next/server"
-import { and, desc, eq, gte } from "drizzle-orm"
-import { db } from "@/lib/db"
-import { wecomKfMessages } from "@/lib/db/schema"
 import { decryptWecomMessage, verifyWecomSignature } from "@/lib/wecom-crypto"
-import { getWecomKfConfig, pullKfMessages, recordOutgoing, sendKfMenu, sendKfText, type WecomKfIncomingMessage } from "@/lib/wecom-kf"
-import { decideAutoReply, FALLBACK_COOLDOWN_MS, FALLBACK_REPLY } from "@/lib/wecom-kf-auto-reply"
+import { getWecomKfConfig, pullKfMessages } from "@/lib/wecom-kf"
 
 /**
  * 微信客服回调。
@@ -15,9 +11,9 @@ import { decideAutoReply, FALLBACK_COOLDOWN_MS, FALLBACK_REPLY } from "@/lib/wec
  *           「有新消息了」这个事实；真正的消息要拿 cursor 调 kf/sync_msg 拉。
  *
  * 为什么不在这里同步拉：企业微信要求 5 秒内返回，超时它会重试，重试风暴叠加
- * 拉取+自动应答的耗时会把回调拖死。所以立刻回 "success"，把拉取工作丢进
+ * 拉取工作的耗时会把回调拖死。所以立刻回 "success"，把拉取工作丢进
  * `after()`（Next.js 的响应后钩子，node 运行时里跟随进程继续执行）。
- * 拉取本身靠 cursor 幂等，重复回调最多多查一次库，不会重复发消息。
+ * 拉取本身靠 cursor 幂等，重复回调最多多查一次库；消息不再自动回复，交给人工客服。
  */
 
 export const runtime = "nodejs"
@@ -117,84 +113,13 @@ async function processKfEvent(openKfid: string): Promise<void> {
   pulling.add(openKfid)
   try {
     for (let page = 0; page < 5; page += 1) {
-      const { fresh, hasMore } = await pullKfMessages(openKfid)
-      for (const msg of fresh) {
-        await replyToMessage(openKfid, msg)
-      }
+      const { hasMore } = await pullKfMessages(openKfid)
+      // 只拉取并落库，绝不自动发消息；后续由企业微信人工客服接待。
       if (!hasMore) break
     }
   } catch (err) {
-    console.error("[wecom-kf] 拉取或自动应答失败", err)
+    console.error("[wecom-kf] 拉取失败", err)
   } finally {
     pulling.delete(openKfid)
   }
-}
-
-async function replyToMessage(openKfid: string, msg: WecomKfIncomingMessage): Promise<void> {
-  if (!db) return
-  const externalUserid = msg.external_userid ?? ""
-  if (!externalUserid) return
-
-  const decision = decideAutoReply(msg)
-  if (decision.kind === "none") return
-
-  // 兜底话术节流：同一个人 10 分钟内只发一次，避免每句都机械回一遍
-  if (decision.kind === "text" && decision.text === FALLBACK_REPLY) {
-    const since = new Date(Date.now() - FALLBACK_COOLDOWN_MS)
-    const [recent] = await db
-      .select({ createdAt: wecomKfMessages.createdAt })
-      .from(wecomKfMessages)
-      .where(
-        and(
-          eq(wecomKfMessages.openKfid, openKfid),
-          eq(wecomKfMessages.externalUserid, externalUserid),
-          eq(wecomKfMessages.sender, "auto_reply"),
-          eq(wecomKfMessages.content, FALLBACK_REPLY),
-          gte(wecomKfMessages.createdAt, since),
-        ),
-      )
-      .orderBy(desc(wecomKfMessages.createdAt))
-      .limit(1)
-    if (recent) return
-  }
-
-  // 幂等 msgid：同一条用户消息无论重放几次，企业微信只会投递一条自动回复
-  const replyMsgid = `auto-${msg.msgid}`
-
-  if (decision.kind === "menu") {
-    const res = await sendKfMenu({
-      openKfid,
-      externalUserid,
-      headContent: decision.menu.headContent,
-      items: decision.menu.items,
-      tailContent: decision.menu.tailContent,
-      msgid: replyMsgid,
-    })
-    await recordOutgoing({
-      msgid: res.msgid || replyMsgid,
-      openKfid,
-      externalUserid,
-      sender: "auto_reply",
-      msgtype: "msgmenu",
-      content: decision.menu.headContent,
-      payload: { ruleId: decision.ruleId, items: decision.menu.items },
-    })
-    return
-  }
-
-  const res = await sendKfText({
-    openKfid,
-    externalUserid,
-    content: decision.text,
-    msgid: replyMsgid,
-  })
-  await recordOutgoing({
-    msgid: res.msgid || replyMsgid,
-    openKfid,
-    externalUserid,
-    sender: "auto_reply",
-    msgtype: "text",
-    content: decision.text,
-    payload: { ruleId: decision.ruleId },
-  })
 }
