@@ -10,19 +10,21 @@ const partnerJoin = readFileSync("src/app/home/partner/PartnerJoin.tsx", "utf8")
 
 describe("免费申请入口", () => {
   /*
-   * 两轮口径叠出来的现状：
-   *   2026-11-21 —— 入口从付费卡里挪到会员权益页的介绍内容里，只留「申请资格」小字。
-   *   2026-11-23 —— 付费卡里连那段「我们也提供免费申请通道…」的招徕语都删掉，只讲权益。
-   * 所以下面的断言是「付费卡里一个都不许有」+「权益页那个小字还在」两条一起守。
+   * 三轮口径最终收成这样：
+   *   2026-10-24 —— 付费卡里那张「专属推广分佣特权」微卡换成权益说明，去掉比例数字。
+   *   2026-11-21 —— 入口从付费卡挪到会员权益页，只留「申请资格」小字。
+   *   2026-11-23 —— 付费页只介绍权益，招徕语和小字一起删干净。
+   * 所以断言是「付费页两处都不许有入口」+「招募侧出口还在」，一正一反同时守。
    */
   it("套餐卡里不出现申请入口与招徕语", () => {
     expect(membership).not.toContain("FreePartnerApply")
     expect(membership).not.toContain("投入时间与精力学习")
   })
 
-  it("入口退到会员权益页，只留一个「申请资格」小字", () => {
-    expect(page).toContain('triggerLabel="申请资格"')
-    expect(page).toContain('triggerClassName="membership-apply-quiet__link"')
+  it("会员权益页也不留入口，只介绍权益", () => {
+    // 11-21 曾在这里留一枚「申请资格」小字，11-23 口径再收一层，连小字一起删
+    expect(page).not.toContain("<FreePartnerApply")
+    expect(page).not.toContain('triggerLabel="申请资格"')
     expect(page).not.toContain("免费申请通道")
   })
 

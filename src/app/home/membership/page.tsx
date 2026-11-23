@@ -9,7 +9,6 @@ import { COMPARISON_NOTE, COMPARISON_ROWS, NOT_APPLICABLE } from "@/lib/membersh
 import { MembershipHistory } from "./MembershipHistory"
 import { MembershipPlans } from "./MembershipPlans"
 import { TrialClaimButton } from "@/components/home/TrialClaimButton"
-import { FreePartnerApply } from "../partner/FreePartnerApply"
 import "./membership-upgrade.css"
 
 /**
@@ -250,19 +249,13 @@ export default async function MembershipPage() {
             ))}
           </div>
 
-          {/* ── 免费推广申请（2026-11-21 弱化）────────────────────────────────
-              合规上必须留一条「不付费也能拿到推广资格」的路径，但用户要求
-              「不明显、文案别写那么多、不要下划线、不要放在会员权益卡里」。
-              所以：从三张套餐卡里搬出来，退到介绍内容末尾，只留一枚「申请资格」
-              小字。别加说明文案，也别做成链接色 —— 那就等于又在卖它了。
-              FreePartnerApply 自带原生 dialog、身份字段与单独同意，一个都没少。 */}
-          <div className="membership-apply-quiet">
-            <FreePartnerApply
-              wrapClassName=""
-              triggerClassName="membership-apply-quiet__link"
-              triggerLabel="申请资格"
-            />
-          </div>
+          {/* ── 免费推广申请：整块已撤（2026-11-23）──────────────────────────
+              用户口径最后落到「只介绍权益」，所以连 11-21 那枚「申请资格」小字
+              也一起收掉了：这个页面上不再有任何一个申请入口。
+              合规出路没断 —— 合伙人招募页（PartnerRecruitV2/V3）与合伙人中心
+              （PartnerJoin）仍然挂着 FreePartnerApply，客服也会主动告知。
+              别顺手把入口补回来：付费页上的任何「不交钱也能拿到」都是卖点，
+              而这正是「变相交纳费用取得发展他人加入资格」的构成材料。 */}
 
           {/* ── 订阅记录 ────────────────────────────────────────────────────── */}
           <div className="membership-history-card">

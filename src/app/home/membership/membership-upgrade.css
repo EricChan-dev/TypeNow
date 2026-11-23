@@ -763,35 +763,13 @@
   color: var(--mu-muted);
 }
 
-/* ── 免费推广申请（2026-11-21 弱化）───────────────────────────────────────
+/* ── 免费推广申请：整块已撤（2026-11-23）─────────────────────────────────
  *
- * 用户要求：不明显、文案只留「申请资格」、不要下划线、且不要放在会员权益卡里。
- * 合规上这条路径必须真实可走（不付费也能拿到推广资格），所以留在页面上，
- * 但退成介绍内容末尾的一枚小字：无边框、无背景、无下划线，hover 才提亮。
- * 刻意不做「链接色」—— 蓝色 + 下划线会让它重新变成视觉焦点。
+ * 11-21 曾把入口从套餐卡里搬到这里，做成无边框无下划线的「申请资格」小字。
+ * 11-23 用户口径再收一层：「购买页只介绍权益」，于是连小字也删了。
+ * 对应的 .membership-apply-quiet / __link 三条规则一并移除 —— 留着只是死代码，
+ * 下一个人看到空样式还会以为这里该有东西。
  */
-.membership-apply-quiet {
-  margin: 14px 0 0;
-  text-align: right;
-}
-
-.membership-apply-quiet__link {
-  padding: 0;
-  border: 0;
-  background: none;
-  cursor: pointer;
-  font-size: 12px;
-  line-height: 1.6;
-  /* 注意：本文件的 --mu-ink-3 并未定义（旧 bug），这里用 --mu-muted 保证生效 */
-  color: var(--mu-muted);
-  text-decoration: none;
-  opacity: 0.7;
-}
-
-.membership-apply-quiet__link:hover {
-  color: var(--mu-ink-2);
-  opacity: 1;
-}
 
 /* ── 订阅记录 ─────────────────────────────────────────────────────────── */
 
