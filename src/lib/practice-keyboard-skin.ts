@@ -14,8 +14,10 @@
  *      `data-finger`（见 practice-keyboard.css 的 zones 段）。
  *   5. 再一张「指法练习打字键盘膜」图：分区色 + 键帽上印手指名。于是
  *      `keymap*` 三套 —— 同一套 `data-finger`，多显示一行铭文。
+ *   6. 2026-11-23 用户要求下掉「分区·霓虹 / 分区·奶油 / 键膜·暗夜」，只留
+ *      海军蓝、薄荷与造型款；被删的 id 进入 `RETIRED_PKB_SKINS` 迁移。
  *
- * 两轮下架共留下 8 个 retired id（见 `RETIRED_PKB_SKINS`）。它们必须被
+ * 三轮下架共留下 13 个 retired id（见 `RETIRED_PKB_SKINS`）。它们必须被
  * **迁移**而不是丢弃：把下架的 id 交给 CSS，`data-skin` 匹配不到任何规则，
  * 用户会看到一块**没有任何样式的裸键盘**。
  *
@@ -28,11 +30,8 @@
 export type PracticeKeyboardSkin =
   | "frost"
   | "zones"
-  | "zones-soft"
-  | "zones-glow"
   | "keymap"
   | "keymap-cream"
-  | "keymap-night"
   | "mantou"
   | "candy"
 
@@ -49,15 +48,17 @@ export interface PracticeKeyboardSkinMeta {
 /**
  * 顺序 = 设置里下拉的顺序。
  *
- * `frost` 排第一：它是默认值（2026-11 用户改回「磨砂玻璃」——第一版方案里
- * 最不打扰的那一套，`tone: "auto"` 跟随练习页主题，白天夜里都不刺眼）。
+ * `zones`（分区·海军蓝）排第一：它是默认值（2026-11-19 用户改回）。
+ * 分区色是功能而不是装饰 —— 同一根手指管的键同色，照着颜色就能找手。
+ * `frost` 紧随其后，`tone: "auto"` 跟随练习页主题。
  * 其后是两条同源的产品线：
- *   · `zones*`  —— 分区画法（奶油 / 海军蓝 / 霓虹）；
- *   · `zones-soft` —— 分区画法里的浅色粉彩版，白天首选；   ← 见下
- *   · 实际顺序：frost → zones-soft → zones → zones-glow；
+ *   · `zones`   —— 分区画法（海军蓝，唯一保留的一套）；
  *   · `keymap*` —— 同一套分区色，再加键帽上那行「小指/无名/中指/食指」铭文
  *                   （参考指法键盘膜：色记位置、字记手指）。
  * 最后是两套更造型化的：馒头（浅色圆润）、糖果（深色粉紫）。
+ *
+ * 2026-11-23 又下掉三套（分区·霓虹 / 分区·奶油 / 键膜·暗夜）：选择器越长，
+ * 用户越难选；现在只保留「默认 + 跟随主题 + 键膜 + 两套造型」这五档。
  *
  * 不要再往这里赛实验品。第一版一口气上过 6 套，用户最后只留了 2 套 ——
  * 选择器太长本身就是一种成本。要试新皮肤，先在 `/keyboard-lab` 里评，
@@ -77,18 +78,6 @@ export const PKB_SKIN_LIST: readonly PracticeKeyboardSkinMeta[] = [
     tone: "auto",
   },
   {
-    id: "zones-soft",
-    label: "分区·奶油",
-    hint: "同一套分区配色换成粉彩，浅底深字；白天和浅色主题里不刺眼",
-    tone: "light",
-  },
-  {
-    id: "zones-glow",
-    label: "分区·霓虹",
-    hint: "同一套分区配色压深、键帽自己发光，夜间练习时的“抬头就能找到手”",
-    tone: "dark",
-  },
-  {
     id: "keymap",
     label: "键膜·薄荷",
     hint: "分区色 + 键帽上印「小指 / 无名 / 中指 / 食指」，照着字母下面的小字就能找到手",
@@ -99,12 +88,6 @@ export const PKB_SKIN_LIST: readonly PracticeKeyboardSkinMeta[] = [
     label: "键膜·奶油",
     hint: "同一套分区铭文换成暖米色，像贴了一层实体键盘膜",
     tone: "light",
-  },
-  {
-    id: "keymap-night",
-    label: "键膜·暗夜",
-    hint: "深底 + 荧光分区色 + 发光铭文，关灯练也不刺眼",
-    tone: "dark",
   },
   {
     id: "mantou",
@@ -130,7 +113,8 @@ const SKIN_IDS: ReadonlySet<string> = new Set(PKB_SKIN_LIST.map((s) => s.id))
  *
  * 用户 2026-11-19 的要求很直接：默认就用分区海军蓝。分区色是功能而不是装饰 ——
  * 同一根手指管的键同色，照着颜色就能找手，这是这套皮肤唯一的卖点，深底也确实
- * 更贴指法示意图的观感。想换浅色的用户在设置里挑「分区·奶油」即可。
+ * 更贴指法示意图的观感。想换浅色的用户在设置里挑「键膜·薄荷」「键膜·奶油」
+ * 或「馒头键盘」即可。
  */
 export const DEFAULT_PKB_SKIN: PracticeKeyboardSkin = "zones"
 
@@ -140,10 +124,11 @@ export const PKB_SKIN_STORAGE_KEY = "typenow.practice.keyboardSkin"
 /**
  * 已下架的皮肤 id → 迁移目标。
  *
- * 两轮下架，全部落到默认皮肤（现在是 `frost`；跟着 `DEFAULT_PKB_SKIN` 走，
+ * 三轮下架，全部落到默认皮肤（现在是 `zones`；跟着 `DEFAULT_PKB_SKIN` 走，
  * 换默认值时这里不会漏）：
  *   · 第一轮：`classic`（原键盘哨兵）、`neon / keycap / paper / line`；
- *   · 第二轮：`rainbow / jelly / holo / macaron / sakura`。
+ *   · 第二轮：`rainbow / jelly / holo / macaron / sakura`；
+ *   · 第三轮（2026-11-23）：`zones-soft / zones-glow / keymap-night`。
  * 用户只是丢掉一个审美偏好，不会丢掉键盘 —— 这比"字面尊重旧值"重要。
  */
 export const RETIRED_PKB_SKINS: Readonly<Record<string, PracticeKeyboardSkin>> = {
@@ -157,6 +142,9 @@ export const RETIRED_PKB_SKINS: Readonly<Record<string, PracticeKeyboardSkin>> =
   holo: DEFAULT_PKB_SKIN,
   macaron: DEFAULT_PKB_SKIN,
   sakura: DEFAULT_PKB_SKIN,
+  "zones-soft": DEFAULT_PKB_SKIN,
+  "zones-glow": DEFAULT_PKB_SKIN,
+  "keymap-night": DEFAULT_PKB_SKIN,
 }
 
 /** 是否是一个当前可用的风格 id。 */

@@ -15,9 +15,10 @@ import {
  *   1. **默认是「分区·海军蓝」**（2026-11-19 用户要求改回；沿革：磨砂玻璃 →
  *      分区·海军蓝 → 分区·奶油 2026-11-07 → 分区·海军蓝）。
  *      改默认值等于让所有没选过皮肤的用户下次进练习页看到另一块键盘，所以必须被测试锁住。
- *   2. **下架的皮肤不许漏到 CSS**。第一版的 `classic / neon / keycap / paper /
- *      `line` 已经从清单里删掉，但老用户的 localStorage 里还留着这些值 ——
- *      直接交给 `data-skin` 会匹配不到任何规则，用户看到的是一块裸键盘。
+ *   2. **下架的皮肤不许漏到 CSS**。三轮下架的 id（第一版哨兵、两批实验、
+ *      2026-11-23 的霓虹/奶油/暗夜）都从清单里删掉了，但老用户的 localStorage
+ *      里还留着这些值 —— 直接交给 `data-skin` 会匹配不到任何规则，用户看到的
+ *      是一块裸键盘。
  */
 describe("键盘皮肤默认值", () => {
   it("默认是 zones（分区·海军蓝）", () => {
@@ -27,8 +28,8 @@ describe("键盘皮肤默认值", () => {
   it("默认皮肤在清单里，且浅色可读的几套仍然可选", () => {
     // 海军蓝是 `tone: "dark"` 的键帽配色：练习页本身默认暗色主题，深色键盘
     // 与页面同调。这条断言不再要求默认必须 `auto/light` —— 2026-11-19 用户
-    // 明确要海军蓝当默认，但不喜欢深色的用户仍能一键换到跟随主题的磨砂玻璃
-    // 或浅色的分区·奶油，所以这里锁的是「选择余地还在」，不是「默认必须浅」。
+    // 明确要海军蓝当默认，但不喜欢深色的用户仍能一键换到跟随主题的磨砂玻璃，
+    // 所以这里锁的是「选择余地还在」，不是「默认必须浅」。
     const meta = pkbSkinMeta(DEFAULT_PKB_SKIN)
     expect(meta).toBeTruthy()
     expect(meta?.label).toBe("分区·海军蓝")
@@ -56,15 +57,12 @@ describe("键盘皮肤默认值", () => {
     }
   })
 
-  it("清单顺序固定（默认在最前，其后是磨砂与分区色、键膜，最后两套造型款）", () => {
+  it("清单顺序固定（默认在最前，其后是磨砂、键膜，最后两套造型款）", () => {
     expect(PKB_SKIN_LIST.map((s) => s.id)).toEqual([
       "zones",
       "frost",
-      "zones-soft",
-      "zones-glow",
       "keymap",
       "keymap-cream",
-      "keymap-night",
       "mantou",
       "candy",
     ])
@@ -100,10 +98,11 @@ describe("normalizePkbSkin", () => {
       expect(normalizePkbSkin(retired)).toBe(DEFAULT_PKB_SKIN)
       expect(isPkbSkin(retired)).toBe(false)
     }
-    // 两轮下架的 id 都在迁移表里，漏一个就是一块裸键盘
+    // 三轮下架的 id 都在迁移表里，漏一个就是一块裸键盘
     for (const retired of [
       "classic", "neon", "keycap", "paper", "line",
       "rainbow", "jelly", "holo", "macaron", "sakura",
+      "zones-soft", "zones-glow", "keymap-night",
     ]) {
       expect(RETIRED_PKB_SKINS[retired]).toBe(DEFAULT_PKB_SKIN)
     }

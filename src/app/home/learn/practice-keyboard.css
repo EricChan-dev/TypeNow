@@ -34,20 +34,17 @@
  *
  * ── 皮肤一览（顺序与设置下拉一致）───────────────────────────────────────────
  *
- *   frost        磨砂玻璃     跟随主题   ← 默认
- *   zones        分区·海军蓝  固定深色   按手指分区上色（参考指法示意图）
- *   zones-soft   分区·奶油    固定浅色   同分区逻辑，粉彩版
- *   zones-glow   分区·霓虹    固定深色   同分区逻辑，键帽自发光
+ *   zones        分区·海军蓝  固定深色   ← 默认；按手指分区上色（参考指法示意图）
+ *   frost        磨砂玻璃     跟随主题   半透明毛玻璃，跟随练习页主题
  *   keymap       键膜·薄荷    固定浅色   分区色 + 键帽印「小指/无名/中指/食指」
  *   keymap-cream 键膜·奶油    固定浅色   同上，暖色
- *   keymap-night 键膜·暗夜    固定深色   同上，深底荧光
  *   mantou       馒头键盘     固定浅色   圆滚滚软键帽
  *   candy        糖果         固定深色   大圆角粉紫
  *
  * 固定色调不是偷懒：糖果在浅底上不成立，馒头在近黑底上也不成立。
  *
- * 逐键上色的能力（`--pk-i` / `--pk-r` / `--pk-c`）保留着，虽然现在三套皮肤都
- * 用不到 —— 组件侧那三个变量的成本是零，删了以后再想加彩虹/果冻就得连组件
+ * 逐键上色的能力（`--pk-i` / `--pk-r` / `--pk-c`）保留着，虽然现在没有皮肤
+ * 用到 —— 组件侧那三个变量的成本是零，删了以后再想加彩虹/果冻就得连组件
  * 一起改。要再加逐键上色的皮肤，照 `hsl(calc(var(--pk-i) * 4.7) 88% 62%)` 写。
  *
  * 高亮语义（别在这里重新发明）：
@@ -441,10 +438,8 @@
  * 规则盖掉字母区；拇指（空格）刻意**不**上分区色 —— 它独占底部一整条 425px，
  * 上色会把视线从字母区拽走（参考图里空格也是灰的）。
  *
- * 三套是同一套分区逻辑的三种画法：
- *   zones      海军蓝底 + 高饱和分区色（最接近参考图）
- *   zones-soft 奶油底 + 粉彩分区色（白天/浅色主题）
- *   zones-glow 近黑底 + 霓虹分区色（夜间，键帽自己发光）
+ * 2026-11-23 下掉分区·奶油（zones-soft）、分区·霓虹（zones-glow）与
+ * 键膜·暗夜（keymap-night）；分区家族只保留这一套海军蓝。
  */
 
 /* ── zones：海军蓝 ─────────────────────────────────────────────────────────── */
@@ -493,264 +488,6 @@
 .pk-root[data-skin="zones"] .pk-key[data-finger="rm"] { --pk-key-bg: #4f7cf7; --pk-key-fg: #fff; }
 .pk-root[data-skin="zones"] .pk-key[data-finger="rr"] { --pk-key-bg: #a855f7; --pk-key-fg: #fff; }
 .pk-root[data-skin="zones"] .pk-key[data-finger="rp"] { --pk-key-bg: #ec4899; --pk-key-fg: #fff; }
-
-/* ── zones-soft：奶油 ──────────────────────────────────────────────────────── */
-.pk-root[data-skin="zones-soft"] {
-  --pk-kb-bg: linear-gradient(180deg, #f7f3ec, #ece6da);
-  --pk-kb-border: 1px solid #ded6c7;
-  --pk-kb-radius: 20px;
-  --pk-kb-shadow:
-    0 22px 40px -28px rgba(120, 100, 70, 0.5),
-    inset 0 2px 0 #fff;
-
-  --pk-key-radius: 10px;
-  --pk-key-bg: #fffdf8;
-  --pk-key-fg: #7c7466;
-  --pk-key-border: 1px solid #e6ddcd;
-  --pk-key-shadow: 0 2px 0 rgba(180, 165, 140, 0.4);
-
-  --pk-active-bg: #2f3a56;
-  --pk-active-fg: #fff;
-  --pk-active-border: 1px solid #2f3a56;
-  --pk-active-shadow: 0 4px 10px -4px rgba(47, 58, 86, 0.7);
-
-  --pk-error-bg: #e11d48;
-  --pk-error-fg: #fff;
-  --pk-error-border: 1px solid #be123c;
-  --pk-error-shadow: 0 3px 8px -4px rgba(225, 29, 72, 0.6);
-
-  --pk-hand-fill: #8a7f6d;
-  --pk-hand-fill-opacity: 0.2;
-  --pk-hand-stroke: #a99e8b;
-  --pk-hand-detail: #a99e8b;
-  --pk-hand-accent: #2f3a56;
-  --pk-hand-opacity: 0.8;
-}
-/* 粉彩分区：全部用深蓝灰字，浅底上对比度一致。 */
-.pk-root[data-skin="zones-soft"] .pk-key[data-finger] { --pk-key-fg: #2f3a56; --pk-key-border: 0 solid transparent; }
-.pk-root[data-skin="zones-soft"] .pk-key[data-finger="lp"] { --pk-key-bg: #ffb3b8; }
-.pk-root[data-skin="zones-soft"] .pk-key[data-finger="lr"] { --pk-key-bg: #ffd3a8; }
-.pk-root[data-skin="zones-soft"] .pk-key[data-finger="lm"] { --pk-key-bg: #ffeba8; }
-.pk-root[data-skin="zones-soft"] .pk-key[data-finger="li"] { --pk-key-bg: #b8e6bd; }
-.pk-root[data-skin="zones-soft"] .pk-key[data-finger="ri"] { --pk-key-bg: #aee0ee; }
-.pk-root[data-skin="zones-soft"] .pk-key[data-finger="rm"] { --pk-key-bg: #bccbff; }
-.pk-root[data-skin="zones-soft"] .pk-key[data-finger="rr"] { --pk-key-bg: #d9bdf7; }
-.pk-root[data-skin="zones-soft"] .pk-key[data-finger="rp"] { --pk-key-bg: #f7bad8; }
-
-/* ── zones-glow：霓虹 ──────────────────────────────────────────────────────── */
-.pk-root[data-skin="zones-glow"] {
-  --pk-kb-bg:
-    radial-gradient(circle at 50% 0%, rgba(56, 189, 248, 0.12), transparent 62%),
-    linear-gradient(180deg, #0b0f18, #05070d);
-  --pk-kb-border: 1px solid rgba(148, 163, 184, 0.2);
-  --pk-kb-radius: 18px;
-  --pk-kb-shadow:
-    0 26px 50px -30px #000,
-    inset 0 1px 0 rgba(255, 255, 255, 0.1);
-
-  --pk-key-radius: 8px;
-  --pk-key-bg: #1b2230;
-  --pk-key-fg: #8ea2bb;
-  --pk-key-border: 1px solid rgba(148, 163, 184, 0.18);
-  --pk-key-shadow: none;
-
-  --pk-active-bg: #fff;
-  --pk-active-fg: #0a0f18;
-  --pk-active-border: 1px solid #fff;
-  --pk-active-shadow:
-    0 0 0 2px rgba(255, 255, 255, 0.85),
-    0 0 26px rgba(255, 255, 255, 0.55);
-
-  --pk-error-bg: #f43f5e;
-  --pk-error-fg: #fff;
-  --pk-error-border: 1px solid #fecdd3;
-  --pk-error-shadow: 0 0 22px rgba(244, 63, 94, 0.7);
-
-  --pk-hand-fill: #64748b;
-  --pk-hand-fill-opacity: 0.2;
-  --pk-hand-stroke: #475569;
-  --pk-hand-detail: #64748b;
-  --pk-hand-accent: #e2e8f0;
-  --pk-hand-opacity: 0.7;
-}
-/* 霓虹分区：键帽自己发光（box-shadow 的亮边 = 发光），字用白。 */
-.pk-root[data-skin="zones-glow"] .pk-key[data-finger] {
-  --pk-key-fg: #fff;
-  --pk-key-text-shadow: 0 0 10px currentColor;
-}
-.pk-root[data-skin="zones-glow"] .pk-key[data-finger="lp"] { --pk-key-bg: #e11d48; --pk-key-shadow: 0 0 0 1px rgba(244, 63, 94, 0.5), 0 0 20px rgba(244, 63, 94, 0.45); }
-.pk-root[data-skin="zones-glow"] .pk-key[data-finger="lr"] { --pk-key-bg: #ea580c; --pk-key-shadow: 0 0 0 1px rgba(251, 146, 60, 0.5), 0 0 20px rgba(251, 146, 60, 0.45); }
-.pk-root[data-skin="zones-glow"] .pk-key[data-finger="lm"] { --pk-key-bg: #ca8a04; --pk-key-shadow: 0 0 0 1px rgba(250, 204, 21, 0.5), 0 0 20px rgba(250, 204, 21, 0.4); }
-.pk-root[data-skin="zones-glow"] .pk-key[data-finger="li"] { --pk-key-bg: #059669; --pk-key-shadow: 0 0 0 1px rgba(52, 211, 153, 0.5), 0 0 20px rgba(52, 211, 153, 0.45); }
-.pk-root[data-skin="zones-glow"] .pk-key[data-finger="ri"] { --pk-key-bg: #0284c7; --pk-key-shadow: 0 0 0 1px rgba(56, 189, 248, 0.5), 0 0 20px rgba(56, 189, 248, 0.45); }
-.pk-root[data-skin="zones-glow"] .pk-key[data-finger="rm"] { --pk-key-bg: #4f46e5; --pk-key-shadow: 0 0 0 1px rgba(129, 140, 248, 0.5), 0 0 20px rgba(129, 140, 248, 0.45); }
-.pk-root[data-skin="zones-glow"] .pk-key[data-finger="rr"] { --pk-key-bg: #7e22ce; --pk-key-shadow: 0 0 0 1px rgba(192, 132, 252, 0.5), 0 0 20px rgba(192, 132, 252, 0.45); }
-.pk-root[data-skin="zones-glow"] .pk-key[data-finger="rp"] { --pk-key-bg: #be185d; --pk-key-shadow: 0 0 0 1px rgba(244, 114, 182, 0.5), 0 0 20px rgba(244, 114, 182, 0.45); }
-
-/* ══ SKIN 家族: keymap —— 键盘膜（分区色 + 键帽上印指法铭文）════════════════
- *
- * 参考「指法练习打字键盘膜」：每个键既有分区色，又在小字里写清这根手指叫
- * 什么（小指 / 无名 / 中指 / 食指，空格是「大拇指」）。
- *
- * 与 zones 家族的唯一区别是「显示铭文 + 低饱和粉彩」：分区逻辑、`data-finger`
- * 依据完全一样。想给 zones 那三套也打开铭文，把下面这行的选择器扩成
- * `[data-skin^="zones"]` 即可 —— 不需要改组件。
- *
- * 字要靠得住，所以：字母键 15px + 铭文 9px 竖排；铭文用当前字色 68% 透明度，
- * 不抢字母的注意力。
- */
-.pk-root[data-skin^="keymap"] .pk-key {
-  flex-direction: column;
-  gap: 2px;
-}
-.pk-root[data-skin^="keymap"] .pk-key-char {
-  font-size: 15px;
-}
-.pk-root[data-skin^="keymap"] .pk-key-finger {
-  display: block;
-}
-
-/* ── keymap：薄荷（最接近参考的键膜）──────────────────────────────────────── */
-.pk-root[data-skin="keymap"] {
-  --pk-kb-bg: linear-gradient(180deg, #d3ece1, #bfe0d1);
-  --pk-kb-border: 1px solid rgba(255, 255, 255, 0.85);
-  --pk-kb-radius: 16px;
-  --pk-kb-shadow:
-    0 22px 40px -26px rgba(38, 90, 74, 0.5),
-    inset 0 2px 0 rgba(255, 255, 255, 0.9);
-
-  /* 功能键：比键帽底色再淡一档，字用灰绿 */
-  --pk-key-radius: 7px;
-  --pk-key-bg: #eaf4f0;
-  --pk-key-fg: #6b7f79;
-  --pk-key-border: 1px solid rgba(255, 255, 255, 0.7);
-  --pk-key-shadow: 0 1px 0 rgba(120, 160, 145, 0.28);
-
-  /* 高亮键：深墨绿 + 白字。粉彩底上最稳的反白方案 */
-  --pk-active-bg: #35544b;
-  --pk-active-fg: #fff;
-  --pk-active-border: 1px solid #35544b;
-  --pk-active-shadow: 0 4px 12px -4px rgba(53, 84, 75, 0.75);
-
-  --pk-error-bg: #e0455a;
-  --pk-error-fg: #fff;
-  --pk-error-border: 1px solid #c62d42;
-  --pk-error-shadow: 0 3px 10px -4px rgba(224, 69, 90, 0.7);
-
-  --pk-hand-fill: #56756a;
-  --pk-hand-fill-opacity: 0.2;
-  --pk-hand-stroke: #7d9a90;
-  --pk-hand-detail: #93aca3;
-  --pk-hand-accent: #35544b;
-  --pk-hand-opacity: 0.8;
-}
-.pk-root[data-skin="keymap"] .pk-key[data-finger] {
-  --pk-key-fg: #3d4a52;
-  --pk-key-border: 1px solid rgba(255, 255, 255, 0.8);
-}
-.pk-root[data-skin="keymap"] .pk-key[data-finger="lp"] { --pk-key-bg: #f7c1d3; }
-.pk-root[data-skin="keymap"] .pk-key[data-finger="lr"] { --pk-key-bg: #f9d3c4; }
-.pk-root[data-skin="keymap"] .pk-key[data-finger="lm"] { --pk-key-bg: #f7e8a8; }
-.pk-root[data-skin="keymap"] .pk-key[data-finger="li"] { --pk-key-bg: #cfe8ae; }
-.pk-root[data-skin="keymap"] .pk-key[data-finger="ri"] { --pk-key-bg: #a9dcc6; }
-.pk-root[data-skin="keymap"] .pk-key[data-finger="rm"] { --pk-key-bg: #b7d7ee; }
-.pk-root[data-skin="keymap"] .pk-key[data-finger="rr"] { --pk-key-bg: #c6c9ec; }
-.pk-root[data-skin="keymap"] .pk-key[data-finger="rp"] { --pk-key-bg: #dcc4ea; }
-
-/* ── keymap-cream：奶油（暖色版键膜）──────────────────────────────────────── */
-.pk-root[data-skin="keymap-cream"] {
-  --pk-kb-bg: linear-gradient(180deg, #faf3e8, #f0e5d4);
-  --pk-kb-border: 1px solid #e5d9c5;
-  --pk-kb-radius: 16px;
-  --pk-kb-shadow:
-    0 22px 40px -28px rgba(130, 105, 70, 0.45),
-    inset 0 2px 0 #fff;
-
-  --pk-key-radius: 7px;
-  --pk-key-bg: #fffaf1;
-  --pk-key-fg: #9c9184;
-  --pk-key-border: 1px solid #ece1cf;
-  --pk-key-shadow: 0 1px 0 rgba(190, 172, 140, 0.32);
-
-  --pk-active-bg: #4a4038;
-  --pk-active-fg: #fff;
-  --pk-active-border: 1px solid #4a4038;
-  --pk-active-shadow: 0 4px 12px -4px rgba(74, 64, 56, 0.7);
-
-  --pk-error-bg: #dc2626;
-  --pk-error-fg: #fff;
-  --pk-error-border: 1px solid #b91c1c;
-  --pk-error-shadow: 0 3px 10px -4px rgba(220, 38, 38, 0.65);
-
-  --pk-hand-fill: #8a7a66;
-  --pk-hand-fill-opacity: 0.2;
-  --pk-hand-stroke: #ab9c88;
-  --pk-hand-detail: #ab9c88;
-  --pk-hand-accent: #4a4038;
-  --pk-hand-opacity: 0.8;
-}
-.pk-root[data-skin="keymap-cream"] .pk-key[data-finger] {
-  --pk-key-fg: #5b5048;
-  --pk-key-border: 1px solid rgba(255, 255, 255, 0.9);
-}
-.pk-root[data-skin="keymap-cream"] .pk-key[data-finger="lp"] { --pk-key-bg: #f6c9c2; }
-.pk-root[data-skin="keymap-cream"] .pk-key[data-finger="lr"] { --pk-key-bg: #f8d8b8; }
-.pk-root[data-skin="keymap-cream"] .pk-key[data-finger="lm"] { --pk-key-bg: #f6e3a3; }
-.pk-root[data-skin="keymap-cream"] .pk-key[data-finger="li"] { --pk-key-bg: #d6e6ae; }
-.pk-root[data-skin="keymap-cream"] .pk-key[data-finger="ri"] { --pk-key-bg: #bfe3cd; }
-.pk-root[data-skin="keymap-cream"] .pk-key[data-finger="rm"] { --pk-key-bg: #bcd8ea; }
-.pk-root[data-skin="keymap-cream"] .pk-key[data-finger="rr"] { --pk-key-bg: #cbc8e8; }
-.pk-root[data-skin="keymap-cream"] .pk-key[data-finger="rp"] { --pk-key-bg: #e2c6e6; }
-
-/* ── keymap-night：暗夜（深底 + 荧光键膜，铭文发光）──────────────────────── */
-.pk-root[data-skin="keymap-night"] {
-  --pk-kb-bg:
-    radial-gradient(circle at 50% 0%, rgba(56, 189, 248, 0.1), transparent 62%),
-    linear-gradient(180deg, #131b26, #0a0f16);
-  --pk-kb-border: 1px solid rgba(148, 163, 184, 0.18);
-  --pk-kb-radius: 16px;
-  --pk-kb-shadow:
-    0 26px 50px -30px #000,
-    inset 0 1px 0 rgba(255, 255, 255, 0.1);
-
-  --pk-key-radius: 7px;
-  --pk-key-bg: #232d3a;
-  --pk-key-fg: #8ea0b5;
-  --pk-key-border: 1px solid rgba(148, 163, 184, 0.16);
-  --pk-key-shadow: none;
-
-  --pk-active-bg: #fff;
-  --pk-active-fg: #0a0f16;
-  --pk-active-border: 1px solid #fff;
-  --pk-active-shadow:
-    0 0 0 2px rgba(255, 255, 255, 0.85),
-    0 0 24px rgba(255, 255, 255, 0.5);
-
-  --pk-error-bg: #f43f5e;
-  --pk-error-fg: #fff;
-  --pk-error-border: 1px solid #fecdd3;
-  --pk-error-shadow: 0 0 20px rgba(244, 63, 94, 0.6);
-
-  --pk-hand-fill: #64748b;
-  --pk-hand-fill-opacity: 0.18;
-  --pk-hand-stroke: #475569;
-  --pk-hand-detail: #64748b;
-  --pk-hand-accent: #e2e8f0;
-  --pk-hand-opacity: 0.7;
-}
-.pk-root[data-skin="keymap-night"] .pk-key[data-finger] {
-  --pk-key-fg: #fff;
-  --pk-key-border: 1px solid rgba(255, 255, 255, 0.22);
-  --pk-key-finger-opacity: 0.8;
-}
-.pk-root[data-skin="keymap-night"] .pk-key[data-finger="lp"] { --pk-key-bg: #c2476b; }
-.pk-root[data-skin="keymap-night"] .pk-key[data-finger="lr"] { --pk-key-bg: #c2703c; }
-.pk-root[data-skin="keymap-night"] .pk-key[data-finger="lm"] { --pk-key-bg: #b78f2a; }
-.pk-root[data-skin="keymap-night"] .pk-key[data-finger="li"] { --pk-key-bg: #4a8f57; }
-.pk-root[data-skin="keymap-night"] .pk-key[data-finger="ri"] { --pk-key-bg: #2f8c86; }
-.pk-root[data-skin="keymap-night"] .pk-key[data-finger="rm"] { --pk-key-bg: #3f6aa4; }
-.pk-root[data-skin="keymap-night"] .pk-key[data-finger="rr"] { --pk-key-bg: #61579f; }
-.pk-root[data-skin="keymap-night"] .pk-key[data-finger="rp"] { --pk-key-bg: #8a5293; }
 
 /* ══ 设置项里和键盘风格成对出现的两块小样式 ═══════════════════════════════
  *

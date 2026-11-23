@@ -160,7 +160,7 @@ describe("pkbKeyState", () => {
 })
 
 /**
- * 「按手指分区上色」的皮肤（zones / zones-soft / zones-glow）唯一依据是
+ * 「按手指分区上色」的皮肤（zones / keymap*）唯一依据是
  * 键帽上的 `data-finger`。这组用例锁住：分区来自指法真值表、8 个区都在、
  * 功能键没有分区（否则 Shift 会被染成小指色，看起来像字母键）。
  */
