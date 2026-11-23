@@ -38,7 +38,14 @@
  */
 import { cdnUrl } from "./cdn"
 
-export const SENTENCE_IMAGE_BASE = cdnUrl("sentences")
+/**
+ * 2026-11 图源换成外部句图池（`sentences-v2/`）。
+ *
+ * 旧图集（`sentences/`，两万多张扁平插画）一个字节没删，只是不再被引用；
+ * 回滚把目录名改回 `sentences` 即可。换源前统计过：外部池全站 13,585 张
+ * 唯一句图里，只有 1,426 张的句子文本在我们库中，所以清单从 21,644 掉到 1,426。
+ */
+export const SENTENCE_IMAGE_BASE = cdnUrl("sentences-v2")
 
 /** 支持的扩展名，按优先级排列（同一句有多种格式时取最靠前的）。 */
 export const SENTENCE_IMAGE_EXTS = ["webp", "jpg", "png"] as const
@@ -132,8 +139,14 @@ export function getSentenceImage(
  *
  * 门槛取 0.6 而不是更高：句图在课时内常成簇（同一单元的句子同源），60% 已能
  * 挡住「零星几张」的碎图态，又不至于把七成覆盖的好课时错杀。
+ *
+ * ── 2026-11 换图源后临时归零 ────────────────────────────────────────────────
+ *
+ * 新图集只有 1,426 张（旧 21,644 张的 6.6%），任何正门槛都会让**全部课时**不达标
+ * —— 门槛在这里等于「一律不显示」。用户这一版明确要「能用哪些就用哪些」，
+ * 所以先归零、有图就出；等图量补回来再恢复 0.6 的碎图保护。
  */
-export const SENTENCE_IMAGE_LESSON_MIN_COVERAGE = 0.6
+export const SENTENCE_IMAGE_LESSON_MIN_COVERAGE = 0
 
 /**
  * 课时内能命中清单的句子占比。空清单或空课时返回 0（不开图）。
@@ -149,10 +162,16 @@ export function lessonImageCoverage(
   return withImage / sentences.length
 }
 
-/** 课时是否开图：覆盖率 ≥ {@link SENTENCE_IMAGE_LESSON_MIN_COVERAGE}。 */
+/**
+ * 课时是否开图：覆盖率 ≥ {@link SENTENCE_IMAGE_LESSON_MIN_COVERAGE}。
+ *
+ * 先判「有图」（覆盖率 > 0）再比门槛：门槛归零后 `0 >= 0` 会让空清单/空课时
+ * 也返回 true，练习端就会去渲染一个必然 404 的图位。
+ */
 export function lessonImagesEnabled(
   sentences: ReadonlyArray<string | null | undefined>,
   available: ReadonlySet<string>,
 ): boolean {
-  return lessonImageCoverage(sentences, available) >= SENTENCE_IMAGE_LESSON_MIN_COVERAGE
+  const coverage = lessonImageCoverage(sentences, available)
+  return coverage > 0 && coverage >= SENTENCE_IMAGE_LESSON_MIN_COVERAGE
 }

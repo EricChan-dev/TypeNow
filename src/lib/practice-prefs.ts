@@ -394,6 +394,53 @@ export function saveSentenceImage(v: boolean): void {
 }
 
 /**
+ * 句图大小（2026-11 用户：「句图稍微大一些，并加一个能调大小的设置项」）。
+ *
+ * 只影响整句阶段那张大图（`.full-sentence-image`），不影响拆句重组/口语用的
+ * `.fragment-word-image` —— 那个槽位下面还有波形与评分卡，放大会把交互区挤出首屏。
+ *
+ * 为什么存**档位名**而不是像素/倍数：倍数直接进 CSS `calc()`，脏值（NaN、负数、
+ * 用户手改 localStorage）会把宽度算成 0 或撑破视口。枚举外的值一律回落默认档。
+ * 与 `sentence_image_enabled` 刻意分成两个键：关掉配图再打开，用户调过的大小还在。
+ */
+export type SentenceImageScaleKey = "small" | "standard" | "large" | "xlarge"
+
+export const SENTENCE_IMAGE_SCALE_KEY = "sentence_image_scale"
+
+/** 倍数只乘桌面端的 468px 上限，`86vw` / `42vh` 两个兜底不乘（见 practice-ui-tuning.css）。 */
+export const SENTENCE_IMAGE_SCALE_VALUES: Record<SentenceImageScaleKey, number> = {
+  small: 0.85,
+  standard: 1,
+  large: 1.18,
+  xlarge: 1.36,
+}
+
+export const SENTENCE_IMAGE_SCALE_LABELS: Record<SentenceImageScaleKey, string> = {
+  small: "小",
+  standard: "标准",
+  large: "大",
+  xlarge: "特大",
+}
+
+export function loadSentenceImageScale(): SentenceImageScaleKey {
+  try {
+    const raw = window.localStorage.getItem(SENTENCE_IMAGE_SCALE_KEY)
+    if (raw && raw in SENTENCE_IMAGE_SCALE_VALUES) return raw as SentenceImageScaleKey
+  } catch {
+    /* 存储不可用 */
+  }
+  return "standard"
+}
+
+export function saveSentenceImageScale(v: SentenceImageScaleKey): void {
+  try {
+    window.localStorage.setItem(SENTENCE_IMAGE_SCALE_KEY, v)
+  } catch {
+    /* ignore */
+  }
+}
+
+/**
  * 「拆句重组」统一名称 —— 用户可见文案只从这里取，避免 toast / 卡片 /
  * 帮助文案各写各的又漂回去。
  *

@@ -207,3 +207,8 @@ tmp-*.mjs
 
 # Python 字节码（brand/tools 构建字体时产生）
 __pycache__/
+data/course-packs/
+.pack-source.json
+
+# 本地分析产物（课程包原始数据、体检清单），不进仓库
+data/

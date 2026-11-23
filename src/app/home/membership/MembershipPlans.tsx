@@ -15,7 +15,6 @@ import {
   type LucideIcon,
 } from "lucide-react"
 import { PartnerCheckoutButton } from "./PartnerCheckoutButton"
-import { FreePartnerApply } from "../partner/FreePartnerApply"
 import {
   findPlan,
   planPeriodSuffix,
@@ -430,12 +429,15 @@ export function MembershipPlans({
           <FeatureList features={PARTNER_FEATURES} />
 
           {/*
-            推广权益说明（2026-10-24 改写）。
+            推广权益说明（2026-10-24 改写；2026-11-21 再收）。
             这里原本是一张「专属推广分佣特权」微卡，直接列比例数字。
             问题不在比例本身，而在它被放在**购买页**、作为付费理由 —— 那正是
             「变相交纳费用取得发展他人加入的资格」的构成材料。
-            现在改成中性说明：它是附赠项、可放弃、且有免费开通通道。
-            （免费通道是这条合规逻辑成立的关键：存在「不交钱也能拿到资格」的路径。）
+            现在只留一句中性说明（附赠项、可放弃）。
+
+            免费申请通道 2026-11-21 移到会员权益页的介绍内容里（page.tsx 服务承诺下方），
+            只保留一个「申请资格」小字：合规要求这条路径真实可走，但它不该长在
+            付费卡里当卖点 —— 用户明确要求「不明显、文案别写那么多、不放会员权益卡」。
           */}
           <div className="partner-commission-box">
             <div className="pcb-header">
@@ -449,10 +451,6 @@ export function MembershipPlans({
                 开通会员会同时获得推广权益，可按规则获得佣金并提现；该权益是附赠项，
                 可以随时放弃，不影响任何学习权益。
               </p>
-              <p className="pcb-note">
-                我们也提供免费申请通道，面向真正愿意投入时间与精力学习、认同喵学未来核心价值观与发展理念的伙伴。审核通过后，即可免费获得同等推广权益。
-              </p>
-              <FreePartnerApply />
             </div>
           </div>
         </div>

@@ -12,9 +12,15 @@ import { PartnerInviteGateModal } from "@/components/home/PartnerInviteGateModal
 export function FreePartnerApply({
   triggerClassName,
   triggerLabel,
+  wrapClassName = "mt-3 text-sm",
 }: {
   triggerClassName?: string
   triggerLabel?: string
+  /**
+   * 外层容器的类名。默认 `mt-3 text-sm`（招募页那几个入口用）。
+   * 会员权益页要把入口压成没有外边距的小字，那里传空串。
+   */
+  wrapClassName?: string
 } = {}) {
   const dialog = useRef<HTMLDialogElement>(null)
   const titleId = useId()
@@ -86,7 +92,7 @@ export function FreePartnerApply({
 
   const inputClass = "mt-2 w-full rounded-lg border border-border bg-background px-3 py-2 text-base text-foreground"
   return (
-    <div className="mt-3 text-sm">
+    <div className={wrapClassName || undefined}>
       {done ? <p role="status">申请已提交，我们会在1～3个工作日内审核，结果以站内通知告知。</p> : (
         <button
           type="button"

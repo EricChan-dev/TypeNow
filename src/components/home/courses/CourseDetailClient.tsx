@@ -426,7 +426,7 @@ export function CourseDetailClient({
               {(course.categoryKey === "school_sync" || course.categoryKey === "graded_reading") && (
                 <p style={{ fontSize: 12, lineHeight: 1.6, opacity: 0.6, marginTop: 4 }}>
                   {course.categoryKey === "school_sync"
-                    ? "本课程依据教材词汇范围自行编排，非官方授权，也不包含教材原文。"
+                    ? "本课程内容版权归原教材出版方所有，仅用于个人学习交流。"
                     : "本课程按分级读物的难度体系自行编排，非官方授权，也不包含原书内容。"}
                 </p>
               )}

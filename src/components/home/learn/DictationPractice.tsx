@@ -41,6 +41,10 @@ import {
   loadNextPreview,
   loadImmersive,
   loadSentenceImage,
+  loadSentenceImageScale,
+  SENTENCE_IMAGE_SCALE_LABELS,
+  SENTENCE_IMAGE_SCALE_VALUES,
+  type SentenceImageScaleKey,
   loadShowChinese,
   loadFingeringEnabled,
   saveFingeringEnabled,
@@ -61,6 +65,7 @@ import {
   saveLoopCount,
   saveNextPreview,
   saveSentenceImage,
+  saveSentenceImageScale,
   saveShowChinese,
   saveShowPhonetics,
   saveSlotPhonetics,
@@ -541,6 +546,11 @@ export function DictationPractice({
   const [confetti, setConfetti] = useState(true)
   const [audioVisualizer, setAudioVisualizer] = useState(true)
   const [sentenceImage, setSentenceImage] = useState(false)
+  /**
+   * 句图大小（2026-11 用户要求）。首帧用 `standard`、挂载后读存储，理由同上：
+   * 服务端渲不出 localStorage，写死默认值才不会水合不一致。
+   */
+  const [imageScale, setImageScale] = useState<SentenceImageScaleKey>("standard")
   // 拆句重组配图开关。纯偏好，没有功能依赖，所以可以完整实现。键值是 'true'/'false' 字符串。
   const [fragmentImage, setFragmentImage] = useState(true)
   /**
@@ -1977,6 +1987,7 @@ export function DictationPractice({
     setConfetti(loadConfetti())
     setAudioVisualizer(loadAudioVisualizer())
     setSentenceImage(loadSentenceImage())
+    setImageScale(loadSentenceImageScale())
     setFragmentImage(loadFragmentImage())
     setFragmentMode(loadFragmentMode())
     setSlotHint(loadSlotHint())
@@ -4632,7 +4643,18 @@ export function DictationPractice({
         走变量而不是逐组件传参：能打字的输入槽、提示位、中文题分散在十几个
         子组件里，变量是唯一不需要一层层透传的通道。
       */
-      style={practiceStyleVars(practiceSettings) as CSSProperties}
+      style={
+        {
+          ...practiceStyleVars(practiceSettings),
+          /*
+            句图大小。写到壳元素上而不是 PracticeImage 的容器上：
+            `.full-sentence-image` 的宽度规则在 practice-ui-tuning.css 的
+            `.practice-shell …` 作用域里，变量从壳继承下去即可，且口语/复习屏
+            共用同一张图，不用逐处传参。
+          */
+          "--sentence-image-scale": String(SENTENCE_IMAGE_SCALE_VALUES[imageScale]),
+        } as CSSProperties
+      }
       onPointerDown={handleShellPointerDown}
       ref={(el) => {
         shellRef.current = el
@@ -6359,7 +6381,7 @@ export function DictationPractice({
           setPracticePanelOpen(false)
           setSettingsOpen(true)
         }}
-        moreSettingsCount={7}
+        moreSettingsCount={9}
         voiceValue={voiceChoice.value}
         voiceOptions={voiceChoice.options}
         onVoiceChange={changeVoice}
@@ -6642,6 +6664,41 @@ export function DictationPractice({
                     toast.info(next ? "已开启练习配图" : "已关闭练习配图", { duration: 2000 })
                   }}
                 />
+              }
+            />
+
+            {/*
+              句图大小（2026-11 用户：「句图稍微大一些，并加一个能调大小的设置项」）。
+
+              用原生 select 而不是滑杆：只有四档，滑杆的连续值没有语义，用户也说不清
+              「1.07 倍」是什么观感；档位名还能直接进 localStorage、容忍脏值。
+              只在「显示练习配图」开着时才有意义，但**不禁用** —— 禁用态要额外解释
+              「为什么点不了」，而调档本身是一个纯偏好，关着图时调完再开也成立。
+            */}
+            <MoreSettingsRow
+              label="句图大小"
+              hint="调整整句练习页配图的大小（手机竖屏下图片已占满宽度，档位不生效）"
+              control={
+                <label className="more-settings-native-select-wrap" htmlFor="sentenceImageScaleSelect">
+                  <select
+                    className="more-settings-native-select"
+                    id="sentenceImageScaleSelect"
+                    aria-label="句图大小"
+                    value={imageScale}
+                    onChange={(e) => {
+                      const next = e.target.value as SentenceImageScaleKey
+                      setImageScale(next)
+                      saveSentenceImageScale(next)
+                      toast.info(`句图大小：${SENTENCE_IMAGE_SCALE_LABELS[next]}`, { duration: 1500 })
+                    }}
+                  >
+                    {(Object.keys(SENTENCE_IMAGE_SCALE_LABELS) as SentenceImageScaleKey[]).map((k) => (
+                      <option key={k} value={k}>
+                        {SENTENCE_IMAGE_SCALE_LABELS[k]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
               }
             />
 
