@@ -1,4 +1,4 @@
--- 00078 邀请码统一为 5 位数字（含存量用户）
+-- 00081 邀请码统一为 5 位数字（含存量用户）
 --
 -- 背景：2026-11 产品要求「网站的邀请码都改为五位数字，包括存量用户」。
 -- 之前是 32 字符集 × 8 位（例如 2GLM3R8Y），用户抄不下来、口头传播必错；
@@ -22,7 +22,7 @@
 --   · 已打印/已发出的老海报同样失效，需要重新生成。
 --
 -- ⚠️ 2026-11 追加：下面的乘法置换虽然不重复，但按 id 线性推进（相邻用户恰好差 7919），
---    用户认为「看得出顺序」。存量码已由 `00079_invite_code_shuffle.sql` 用全域洗牌重发；
+--    用户认为「看得出顺序」。存量码已由 `00082_invite_code_shuffle.sql` 用全域洗牌重发；
 --    本文件保留原样作为执行记录 —— 后续只想给「不是 5 位数字」的行补码时重跑它仍然幂等。
 --
 -- 发号方式：模 10 万的乘法置换 n → (7919·n + 137) mod 100000。
@@ -43,22 +43,22 @@
 --   SELECT COUNT(DISTINCT invite_code) FROM users WHERE invite_code IS NOT NULL;  -- 应等于上一行
 --
 -- 回滚：码是随机发放的，脚本不保留旧值 —— 要能回滚就先备份：
---   CREATE TABLE users_invite_code_backup_00078 AS
+--   CREATE TABLE users_invite_code_backup_00081 AS
 --     SELECT id, invite_code FROM users WHERE invite_code IS NOT NULL;
 --   回滚：
---   UPDATE users u JOIN users_invite_code_backup_00078 b ON b.id = u.id
+--   UPDATE users u JOIN users_invite_code_backup_00081 b ON b.id = u.id
 --     SET u.invite_code = b.invite_code;
---   DROP TABLE users_invite_code_backup_00078;
+--   DROP TABLE users_invite_code_backup_00081;
 --   注意回滚后「迁移期新发的 5 位码」会变回 8 位，海报/链接同样再失效一次。
 
-CREATE TEMPORARY TABLE `tmp_invite_codes_00078` (
+CREATE TEMPORARY TABLE `tmp_invite_codes_00081` (
   `user_id` varchar(36) NOT NULL,
   `new_code` char(5) NOT NULL,
   PRIMARY KEY (`user_id`),
   UNIQUE KEY `uniq_new_code` (`new_code`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-INSERT INTO `tmp_invite_codes_00078` (`user_id`, `new_code`)
+INSERT INTO `tmp_invite_codes_00081` (`user_id`, `new_code`)
 SELECT
   `id`,
   LPAD(MOD(7919 * (ROW_NUMBER() OVER (ORDER BY `id`) - 1) + 137, 100000), 5, '0')
@@ -68,7 +68,7 @@ WHERE `invite_code` IS NOT NULL
   AND `invite_code` NOT REGEXP '^[0-9]{5}$';
 
 UPDATE `users` `u`
-JOIN `tmp_invite_codes_00078` `t` ON `t`.`user_id` = `u`.`id`
+JOIN `tmp_invite_codes_00081` `t` ON `t`.`user_id` = `u`.`id`
 SET `u`.`invite_code` = `t`.`new_code`;
 
-DROP TEMPORARY TABLE `tmp_invite_codes_00078`;
+DROP TEMPORARY TABLE `tmp_invite_codes_00081`;
