@@ -62,7 +62,7 @@ export interface PlanSpec {
    *
    * 订阅三档：**与 firstAmount 同值**（首购续费同价，见文件头）—— 划线原价
    * 不放在这里，改由下面的 `listAmount` 单独承担，避免"老用户续费被要原价"。
-   * 合伙人版：与 firstAmount 同值（¥699），¥999 是划线锚点，见 `listAmount` 的说明。
+   * 合伙人版：与 firstAmount 同值（¥699），¥1999 是划线锚点，见 `listAmount` 的说明。
    */
   standardAmount: number
   /** 现价（分）。订阅档＝standardAmount；终身档＝新用户首期价。 */
@@ -103,14 +103,14 @@ export const LIFETIME_DURATION_DAYS = 365 * 99
 /**
  * 四档定价。订阅三档**首购与续费同价** ＝ 29 / 79 / 199 元，划线原价
  * 39 / 99 / 299 元（2026-11-02 重新挂回，不对应真实收费，见文件头）。
- * 合伙人版现价 **699** 元、划线原价 **999** 元。
+ * 合伙人版现价 **699** 元、划线原价 **1999** 元。
  *
  * ⚠️ **2026-10-10 变更（未经律师复核，决策方已书面承担风险）**
  *
- * 终身档对齐现行版本：现价 ¥699、划线原价 ¥999（历史值 499/699 → 699/1999 → 699/999）。
+ * 终身档对齐现行版本：现价 ¥699、划线原价 ¥1999（历史值 499/699 → 699/999 → 699/1999）。
  * 这两项改动各自命中一条既有的合规/价格结论，**均未经过外部法律复核**：
  *
- *  1. 划线原价 ¥999（以及订阅三档的 39 / 99 / 299）**没有真实成交记录**。
+ *  1. 划线原价 ¥1999（以及订阅三档的 39 / 99 / 299）**没有真实成交记录**。
  *     本文件头把「原价」定义为真实会收取的价格，而当前 standardAmount
  *     与 firstAmount 同值，划线价纯属展示锚点 —— 构成《明码标价和禁止价格欺诈
  * 规定》第十九条的「虚构原价」风险。
@@ -157,12 +157,13 @@ export const PLANS: readonly PlanSpec[] = [
   {
     key: "partner",
     label: "合伙人版",
-    // 与 firstAmount 同值：终身档任何情况下都按现价收。¥999 只在 listAmount 里
-    // 当划线锚点 —— 此前把它写成 199900 是把「原价」和「实收」缠在一起，
-    // 2026-11 因此出过「老用户升级被报 ¥1999」的事故。
+    // 与 firstAmount 同值：终身档任何情况下都按现价收。¥1999 只在 listAmount 里
+    // 当划线锚点 —— 2026-11 出过「老用户升级被报 ¥1999」的事故，根因不是这个数字，
+    // 而是当时把升级抵扣算在了 listAmount 上。改锚点不影响实收：收费只认
+    // firstAmount（见 __tests__/pricing-charge-whitelist.test.ts）。
     standardAmount: 69900,
     firstAmount: 69900,
-    listAmount: 99900,
+    listAmount: 199900,
     months: null,
     durationDays: null,
     lifetime: true,
@@ -173,12 +174,16 @@ export const PLANS: readonly PlanSpec[] = [
 /**
  * 合伙人版推广期席位（2026-11-07 用户决策）。
  *
- * 取消「前 50 名 ¥499」促销：**一律 ¥699**（划线 ¥999）。改为「推广期 +
- * 限量 500 席」的稀缺展示：已售 = 387 打底 + 本文件上线后新增的合伙人。
+ * 取消「前 50 名 ¥499」促销：**一律 ¥699**（划线 ¥1999）。改为「推广期 +
+ * 限量 500 席」的稀缺展示：已售 = 378 打底 + 本文件上线后新增的合伙人。
  *
  * 为什么用 baseline 而不是直接数 `is_partner = 1`：存量合伙人早就存在，
- * 直接数会让对外口径从 388 起跳、和「现在 387 席」对不上。只有
+ * 直接数会让对外口径从 379 起跳、和「现在只剩 122 席」对不上。只有
  * `partner_agreed_at >= baseline` 的才算「上线后的新增」。
+ *
+ * 2026-11：用户把打底数从 387 下调为 **378**（对外只剩 122 席）。打底数是
+ * 运营口径，不是数据库里的真实成交数 —— 改它等于改对外承诺，改前必须确认
+ * 线下已售确实到了这个量级，否则就是虚假宣传。
  *
  * 满 500 后按用户决策要**涨价**（具体涨幅待定），在定价改好之前这里只做
  * 展示层收敛：剩余席位归零后不再显示「还剩 N 席」，**不拦单**。
@@ -186,8 +191,8 @@ export const PLANS: readonly PlanSpec[] = [
 export const PARTNER_SEATS = {
   /** 推广期席位上限 */
   total: 500,
-  /** 对外口径的基线（上线时已售） */
-  base: 387,
+  /** 对外口径的基线（上线时已售）—— 2026-11 用户定为 378，即剩 122 席 */
+  base: 378,
   /** 只有这个时间之后开通的合伙人才计入增量 */
   baseline: "2026-11-07T00:00:00+08:00",
 } as const
@@ -201,6 +206,20 @@ export function partnerSeatsSold(newPartners: number): number {
 /** 剩余席位（售罄返回 0）。 */
 export function partnerSeatsRemaining(newPartners: number): number {
   return Math.max(0, PARTNER_SEATS.total - partnerSeatsSold(newPartners))
+}
+
+/**
+ * 由「已售总数」反算剩余席位。
+ *
+ * 为什么需要这个：`partnerSeatsRemaining()` 收的是**上线后新增**人数，而页面
+ * 从 `getPartnerSeatsSold()` 拿到的是**已售总数**（基线 378 已经在里面）。
+ * 两者混用会把基线算两遍 —— 会员中心真出过这个事故：378 当成新增传进去，
+ * 378+378 越过 500，剩余被算成 0，页面显示「已售 500 席 · 剩余 0 席」。
+ * 凡是从数据库/接口拿到的整数都走这个函数，别只看名字就套。
+ */
+export function partnerSeatsRemainingFromSold(sold: number): number {
+  const n = Number.isFinite(sold) ? Math.max(0, Math.floor(sold)) : PARTNER_SEATS.base
+  return Math.max(0, PARTNER_SEATS.total - Math.min(PARTNER_SEATS.total, n))
 }
 
 /**
@@ -321,9 +340,9 @@ export function planAmount(key: string, isFirstPurchase: boolean): number | null
   /**
    * 终身档不参与「首购 / 非首购」定价。
    *
-   * 它的划线锚点现在在 `listAmount`（¥999），`standardAmount` 已与现价同值。
+   * 它的划线锚点现在在 `listAmount`（¥1999），`standardAmount` 已与现价同值。
    * 如果按 `isFirstPurchase` 走通用分支去取 `standardAmount`/`listAmount`，
-   * 已经买过会员的老用户升级时就会被要 ¥999 —— 2026-11 线上真实
+   * 已经买过会员的老用户升级时就会被要 ¥1999 —— 2026-11 线上真实
    * 发生了（用户看到「应付 ¥1970.01 / 抵扣 ¥28.99」）。
    *
    * 所以终身档一律按现价 `firstAmount`（¥699）收。

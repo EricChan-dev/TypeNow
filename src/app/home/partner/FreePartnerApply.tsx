@@ -91,12 +91,20 @@ export function FreePartnerApply({
   }
 
   const inputClass = "mt-2 w-full rounded-lg border border-border bg-background px-3 py-2 text-base text-foreground"
+
+  /* 免费通道是合规支点，不是营销位 —— 所以它不该抢眼。
+     字形、字号、颜色全部继承正文，只留一条下划线表示「这里可以点」。
+     曾经是 text-accent（品牌蓝）实色文字，摆在 ¥699 旁边会自己变成第二个卖点，
+     与「免费只是给不打算买会员的人留的备选」这个定位正好相反。 */
+  const quietTriggerClass =
+    "cursor-pointer text-inherit font-normal underline underline-offset-4 decoration-current/40 transition-colors hover:decoration-current"
+
   return (
     <div className={wrapClassName || undefined}>
       {done ? <p role="status">申请已提交，我们会在1～3个工作日内审核，结果以站内通知告知。</p> : (
         <button
           type="button"
-          className={triggerClassName ?? "cursor-pointer text-accent underline underline-offset-4"}
+          className={triggerClassName ?? quietTriggerClass}
           onClick={() => dialog.current?.showModal()}
         >
           {triggerLabel ?? "申请免费开通"}

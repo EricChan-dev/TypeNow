@@ -7406,6 +7406,37 @@
     color: #0284c7 !important;
     background: rgba(2, 132, 199, 0.1) !important;
 }
+
+/* ── 沉浸模式更彻底（2026-11-19 用户要求「更彻底一些」）──────────────────
+ *
+ * 此前的沉浸只做了三件事：藏掉左上角的课程名、模式下拉、右上角的统计，
+ * 顶栏变透明。结果屏幕上仍然挂着一条进度/用时/免费时长（`.header-meta`）、
+ * 底部一整条 `.cyber-footer`，练习区并没有真的变大 —— 用户说的「更彻底」
+ * 就是这些。
+ *
+ * 现在沉浸态只保留两样东西：
+ *   · 练习内容本身（单词/中文/输入槽/键盘）；
+ *   · 右上角那颗「退出沉浸」按钮 + 设置齿轮（其余顶栏按钮一并收掉文字，
+ *     由 practice-ui-tuning.css 的 `.immersive-mode` 规则负责）。
+ *
+ * 注意 `pointer-events`：`.cyber-header` 在沉浸态是 `pointer-events: none`，
+ * 所以被保留的按钮必须显式打开 pointer-events，否则点不动。
+ */
+.practice-shell.immersive-mode .header-meta,
+.practice-shell.immersive-mode .cyber-footer {
+    display: none !important;
+}
+/* 顶栏不再占位：沉浸态内容直接顶到屏幕最上方 */
+.practice-shell.immersive-mode .cyber-header {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 20;
+}
+/* 反馈 / 常见问题 / 全屏 在沉浸态不隐藏，只把文字收掉变成纯图标 ——
+ * 这是用户 m05713 第 3 条的原话（「沉浸式或者手机端显示仅图标」）。
+ * 收 label 的规则在 practice-ui-tuning.css 的 `.immersive-mode` 段。 */
 .practice-shell .shortcut-overlay-bar {
     position: fixed;
     top: -120px;

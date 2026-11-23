@@ -229,11 +229,69 @@
   color: var(--cr-ink-2);
 }
 
+/* 邀请链接块 —— 分享的主路径。
+   二维码只能贴微信/私聊（小红书等平台禁止），链接可转发、可保存、可隔天打开，
+   所以链接给实心底色块 + 实心复制按钮，海报按钮降级为描边次级动作。 */
+.hac-share-link {
+  margin-top: 10px;
+  padding: 9px 11px;
+  border-radius: 12px;
+  border: 1.5px solid color-mix(in srgb, var(--cr-accent) 22%, transparent);
+  background: color-mix(in srgb, var(--cr-accent) 7%, transparent);
+}
+
+.hac-share-link-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--cr-ink-2);
+}
+
+.hac-share-link-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 99px;
+  background: var(--cr-accent);
+  color: var(--cr-accent-ink);
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.hac-share-link-copy:active {
+  transform: translateY(1px);
+}
+
+.hac-share-link-url {
+  display: block;
+  margin-top: 6px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--cr-accent);
+  /* 长链在窄屏不能撑破卡片 */
+  overflow-wrap: anywhere;
+}
+
+.hac-share-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+
 .hac-share-records {
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  margin-top: 8px;
   padding: 3px 9px;
   border-radius: 99px;
   border: 1.5px solid var(--cr-line);
@@ -244,8 +302,12 @@
   cursor: pointer;
 }
 
+/* 海报不再是主按钮：描边白底，和上面的实心「复制链接」形成主次。 */
 .hac-share-poster {
   flex: 0 0 auto;
+  background: var(--cr-panel);
+  border-color: var(--cr-line);
+  color: var(--cr-ink-2);
 }
 
 /* ── 最近学习 ──────────────────────────────────────────────────────────── */
@@ -750,6 +812,68 @@
 .hac-inv-copy:disabled {
   opacity: 0.6;
   cursor: not-allowed;
+}
+
+/*
+  邀请链接 —— 分享主路径，视觉上要比「邀请码」更醒目。
+  链接给整行、可换行，长地址在手机上不能撑破弹窗；
+  复制按钮用实心主色（邀请码那个是描边的次级动作）。
+*/
+
+.hac-inv-link {
+  margin-top: 10px;
+  padding: 12px;
+  border-radius: var(--cr-radius-sm);
+  background: color-mix(in srgb, var(--cr-accent) 7%, transparent);
+  border: 1px solid color-mix(in srgb, var(--cr-accent) 22%, transparent);
+}
+
+.hac-inv-link-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hac-inv-link-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: none;
+  background: var(--cr-accent);
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.hac-inv-link-copy:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.hac-inv-link-copy:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.hac-inv-link-url {
+  display: block;
+  margin-top: 7px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  color: var(--cr-ink);
+}
+
+.hac-inv-link-note {
+  margin-top: 6px;
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--cr-ink-2);
 }
 
 /* 海报 / 记录 */

@@ -101,10 +101,11 @@ export interface PracticeSettingsPanelProps {
   /** 切换练习页明暗。由调用方写回 `practice_theme` 并同步壳的 `data-theme`。 */
   onThemeStyleChange: (next: ThemeStyle) => void
   onClose: () => void
-  /** 打开 TypeNow 专属的「更多设置」弹窗。 */
-  onOpenMoreSettings?: () => void
-  /** 「更多设置」上显示的独有项数量，只为文案更具体。 */
-  moreSettingsCount?: number
+  onShowChineseChange?: (next: boolean) => void
+  /** 句图大小档位（练习页「课程图片」卡）。 */
+  sentenceImageScale?: string
+  sentenceImageScaleOptions?: Array<{ id: string; label: string }>
+  onSentenceImageScaleChange?: (id: string) => void
   /** 快捷键 tab 里的只读行。 */
   shortcutRows?: ShortcutRowView[]
   onEditShortcuts?: () => void
@@ -119,6 +120,15 @@ export interface PracticeSettingsPanelProps {
   voiceValue?: string
   voiceOptions?: Array<{ id: string; label: string }>
   onVoiceChange?: (id: string) => void
+  /**
+   * 键盘风格（练习页键盘的皮肤）。2026-11 用户反馈「设置里怎么没有键盘样式了」：
+   * 合并面板后它被塞进「更多设置」的二级下拉，等于找不到 —— 这里提到「外观」tab
+   * 一级，选项文案与配色取自 `PKB_SKIN_LIST`（与 `/keyboard-lab` 共用一份），
+   * 不传就不渲染这一卡。
+   */
+  skin?: string
+  skinOptions?: ReadonlyArray<{ id: string; label: string; hint?: string }>
+  onSkinChange?: (id: string) => void
 }
 
 /* ── 小控件 ──────────────────────────────────────────────────────────────── */
@@ -264,8 +274,10 @@ export default function PracticeSettingsPanel({
   themeStyle,
   onThemeStyleChange,
   onClose,
-  onOpenMoreSettings,
-  moreSettingsCount,
+  onShowChineseChange,
+  sentenceImageScale,
+  sentenceImageScaleOptions,
+  onSentenceImageScaleChange,
   shortcutRows,
   onEditShortcuts,
   onResetShortcuts,
@@ -273,6 +285,9 @@ export default function PracticeSettingsPanel({
   voiceValue,
   voiceOptions,
   onVoiceChange,
+  skin,
+  skinOptions,
+  onSkinChange,
 }: PracticeSettingsPanelProps) {
   const [tab, setTab] = useState<TabId>("appearance")
   const modalRef = useRef<HTMLDivElement | null>(null)
@@ -386,6 +401,29 @@ export default function PracticeSettingsPanel({
                   />
                 </SettingCard>
 
+                {skinOptions && skinOptions.length > 0 ? (
+                  <SettingCard
+                    label="键盘风格"
+                    value={skinOptions.find((o) => o.id === skin)?.label ?? "默认"}
+                  >
+                    <div className="psx-choices psx-choices--3">
+                      {skinOptions.map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          className={`psx-choice${skin === opt.id ? " psx-choice--active" : ""}`}
+                          title={opt.hint}
+                          onClick={() => onSkinChange?.(opt.id)}
+                          aria-pressed={skin === opt.id}
+                          data-skin={opt.id}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </SettingCard>
+                ) : null}
+
                 <SettingCard label="输入框字体" value={font.label}>
                   <div className="psx-choices psx-choices--font">
                     {FONT_OPTIONS.map((opt) => (
@@ -445,11 +483,34 @@ export default function PracticeSettingsPanel({
                   </div>
                 </SettingCard>
 
-                <SettingCard label="课程图片">
+                <SettingCard label="课程图片" value={sentenceImageScaleOptions?.find((o) => o.id === sentenceImageScale)?.label}>
                   <SwitchRow
-                    label="显示课程图片"
+                    label="显示练习配图"
                     on={settings.showCourseImage}
                     onToggle={() => onChange({ showCourseImage: !settings.showCourseImage })}
+                  />
+                  {sentenceImageScaleOptions?.length ? (
+                    <div className="psx-choices psx-choices--4">
+                      {sentenceImageScaleOptions.map((o) => (
+                        <button
+                          key={o.id}
+                          type="button"
+                          className={`psx-choice${o.id === sentenceImageScale ? " psx-choice--active" : ""}`}
+                          onClick={() => onSentenceImageScaleChange?.(o.id)}
+                        >
+                          {o.label}
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
+                </SettingCard>
+
+                <SettingCard label="底部工具栏样式" value={settings.toolbarDensity === "compact" ? "紧凑" : "常规"}>
+                  <ChoiceGroup
+                    options={[{ id: "normal" as const, label: "常规" }, { id: "compact" as const, label: "紧凑" }]}
+                    value={settings.toolbarDensity}
+                    columns={2}
+                    onSelect={(id) => onChange({ toolbarDensity: id })}
                   />
                 </SettingCard>
 
@@ -469,13 +530,13 @@ export default function PracticeSettingsPanel({
                   </div>
                 </div>
 
-                {onOpenMoreSettings ? (
-                  <div className="psx-footer-actions">
-                    <button type="button" className="psx-text-btn" onClick={onOpenMoreSettings}>
-                      更多设置{typeof moreSettingsCount === "number" ? `（${moreSettingsCount} 项）` : ""}
-                    </button>
-                  </div>
-                ) : null}
+                <SettingCard label="显示中文">
+                  <SwitchRow
+                    label="显示中文提示"
+                    on={settings.showChinese}
+                    onToggle={() => onShowChineseChange?.(!settings.showChinese)}
+                  />
+                </SettingCard>
               </>
             ) : null}
 
@@ -643,6 +704,13 @@ export default function PracticeSettingsPanel({
 
             {tab === "practice" ? (
               <>
+                <SettingCard label="显示与辅助">
+                  <SwitchRow label="显示音标" on={settings.showPhonetics} onToggle={() => onChange({ showPhonetics: !settings.showPhonetics })} />
+                  <SwitchRow label="输入框音标" on={settings.slotPhonetics} onToggle={() => onChange({ slotPhonetics: !settings.slotPhonetics })} />
+                  <SwitchRow label="下一句预览" on={settings.nextPreview} onToggle={() => onChange({ nextPreview: !settings.nextPreview })} />
+                  <SwitchRow label="答对烟花" on={settings.confetti} onToggle={() => onChange({ confetti: !settings.confetti })} />
+                  <SwitchRow label="声音频谱" on={settings.audioVisualizer} onToggle={() => onChange({ audioVisualizer: !settings.audioVisualizer })} />
+                </SettingCard>
                 <SettingCard label="听写辅助">
                   <SwitchRow
                     label="空格下显示音标"

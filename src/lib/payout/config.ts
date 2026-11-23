@@ -29,24 +29,27 @@
  * 不把「一次提多少」的决策权交给通道，这里仍给一组保守默认值，全部可用 env 调：
  * 单笔 ¥2,000 / 单人单日 ¥20,000 / 商户单日 ¥200,000。大额提现由 split 拆单。
  *
- * `PAYOUT_MODE` 决定钱怎么出去（通道维度，不是开关）：
- *   · `review`（默认）—— 只落单、只保留审核记录，不调任何通道；由管理员线下打款后
- *     再标记完成。通道权限还没开通时，应使用这个模式。
- *   · `wechat` —— 审核通过时立即调用微信商家转账（2026-11 起额度内自动审核，
- *     即「申请即发起」）；`/api/internal/payout-batch` 仅为当时未能发起的单子
- *     提供每小时的兜底重试与查单收口。
- *   · `alipay` —— 同上，走支付宝单笔转账（无用户确认环节，发起即入账）。
- *   · `both`   —— 两个通道都允许，按提现单上的 `payout_provider` 分流。
+ * ── `PAYOUT_MODE` 是出款通道的**唯一开关**（三个业务状态，一个变量）────────────
  *
- * 通道本身还各有一道运营开关（`PAYOUT_WECHAT_ENABLED` / `PAYOUT_ALIPAY_ENABLED`，
- * 见 lib/channel-config）—— 模式是"代码走哪条路"，开关是"业务开不开放"。
+ *   · `wechat` —— 提现只接微信（商家转账到零钱）。
+ *   · `alipay` —— 提现只接支付宝（单笔转账，无用户确认环节，发起即入账）。
+ *   · `both`   —— 两个都接，按提现单上的 `payout_provider` 分流，用户自己选。
+ *   · `review`（默认）—— 两个通道都**能申请**，但一单都不自动出款：只落单，
+ *     由管理员线下打款后标记完成。通道权限没开通 / 刚切换时用这个当安全档位。
+ *
+ * 这三个业务状态（wechat / alipay / both）就是全部口径，**不要**再去设
+ * `PAYOUT_WECHAT_ENABLED` / `PAYOUT_ALIPAY_ENABLED` —— 那两个 env 已废弃并被忽略，
+ * 由 `modeOpensChannel()` 从模式推导（`lib/channel-config` 里也已改成推导值）。
+ * 两个开关各说各话会生成「能落单、永远发不出去」的悬挂单，2026-11 踩过一次。
  */
 export type PayoutMode = "review" | "wechat" | "alipay" | "both"
 
 /** 与 payout/provider-adapter 的 PayoutProvider 同形；放这里避免循环依赖。 */
 export type PayoutProviderName = "wechat" | "alipay"
 
-const PAYOUT_MODES: readonly PayoutMode[] = ["review", "wechat", "alipay", "both"]
+export const PAYOUT_MODES: readonly PayoutMode[] = ["review", "wechat", "alipay", "both"]
+
+type EnvLike = Readonly<Record<string, string | undefined>>
 
 function intEnv(name: string, fallback: number): number {
   const raw = process.env[name]
@@ -55,20 +58,42 @@ function intEnv(name: string, fallback: number): number {
   return Number.isFinite(n) && n >= 0 ? Math.floor(n) : fallback
 }
 
-export function payoutMode(): PayoutMode {
-  const raw = (process.env.PAYOUT_MODE ?? "").trim()
+/**
+ * 解析出款通道开关。非法值/未设一律回落 `review`（安全默认：不发钱）。
+ *
+ * 接受 `env` 是为了让 `lib/channel-config` 能在**同一份 env 快照**上推导通道开关，
+ * 避免它读传入的 env、这里读 `process.env` 而得出两套结论。
+ */
+export function payoutMode(env: EnvLike = process.env): PayoutMode {
+  const raw = (env.PAYOUT_MODE ?? "").trim()
   return (PAYOUT_MODES as readonly string[]).includes(raw) ? (raw as PayoutMode) : "review"
 }
 
 /**
- * 该通道现在是否允许发起转账。
+ * 该模式下这个通道**对用户是否开放**（能不能申请提现）—— 唯一判定口径。
+ *
+ *   · `wechat` / `alipay` —— 只开放与模式同名的那个；
+ *   · `both` —— 两个都开放；
+ *   · `review` —— 两个都开放，但一单都不自动出款（只落单，线下打款后标记完成）。
+ *
+ * 注意与「能不能自动出款」是两件事：`payoutModeAllows` 在 `review` 下对两个通道都是
+ * false，而这里在 `review` 下对两个通道都是 true。混用就会要么挡死线下流程，
+ * 要么放进永远发不出去的悬挂单。
+ */
+export function modeOpensChannel(mode: PayoutMode, provider: PayoutProviderName): boolean {
+  if (mode === "review") return true
+  return mode === "both" || mode === provider
+}
+
+/**
+ * 该通道现在是否允许**自动发起转账**。
  *
  * `review` 一律不允许；`both` 允许任一通道；否则只允许与模式同名的通道。
- * 调用方还必须再叠加渠道开关与通道配置（见各 route）。
+ * 调用方还必须再叠加通道开关与通道配置（见各 route）。
  */
-export function payoutModeAllows(provider: PayoutProviderName): boolean {
-  const mode = payoutMode()
-  return mode !== "review" && (mode === "both" || mode === provider)
+export function payoutModeAllows(provider: PayoutProviderName, env: EnvLike = process.env): boolean {
+  const mode = payoutMode(env)
+  return mode !== "review" && modeOpensChannel(mode, provider)
 }
 
 export interface WithdrawLimits {
@@ -94,11 +119,20 @@ export interface WithdrawLimits {
  */
 export function withdrawLimits(provider: PayoutProviderName = "wechat"): WithdrawLimits {
   if (provider === "alipay") {
-    const dailyMaxFen = intEnv("WITHDRAW_ALIPAY_DAILY_MAX_FEN", 2000000)
+    /**
+     * 2026-11 支付宝「商家转账」开通，实测限额 **单笔 ¥5,000 / 单日 ¥50,000**，
+     * 默认值按这个口径重设。原来那组 ¥2,000 / ¥20,000 / ¥200,000 是签约前的
+     * 保守猜测，单笔还卡 ¥2,000 会把 ¥3,000 的提现白白拆成两笔。
+     *
+     * 单用户单日故意设得比商户日池子低（¥10,000 vs ¥50,000）：一个人一天把
+     * 整个商户日额度抽干，后面所有人当天都提不出来。推广员的日佣金远到不了
+     * 这个量级，真要放开就调 `WITHDRAW_ALIPAY_DAILY_MAX_FEN`。
+     */
+    const dailyMaxFen = intEnv("WITHDRAW_ALIPAY_DAILY_MAX_FEN", 1000000)
     return {
-      maxFen: intEnv("WITHDRAW_ALIPAY_MAX_FEN", 200000),
+      maxFen: intEnv("WITHDRAW_ALIPAY_MAX_FEN", 500000),
       dailyMaxFen,
-      merchantDailyMaxFen: intEnv("WITHDRAW_ALIPAY_MERCHANT_DAILY_MAX_FEN", 20000000),
+      merchantDailyMaxFen: intEnv("WITHDRAW_ALIPAY_MERCHANT_DAILY_MAX_FEN", 5000000),
       autoApproveFen: intEnv("WITHDRAW_ALIPAY_AUTO_APPROVE_FEN", dailyMaxFen),
     }
   }

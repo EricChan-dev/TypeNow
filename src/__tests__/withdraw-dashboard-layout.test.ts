@@ -29,11 +29,11 @@ describe("withdraw dashboard layout contract", () => {
 
   it("preserves withdrawal behavior and status copy", () => {
     // 2026-11 支付宝通道（commit 2c9b2854）后，提现请求多带一个 payoutProvider。
-    // 2026-11-19 用户口径改成「提现只支持支付宝」：通道不再由用户选择，
-    // 提交时固定 alipay（服务端仍放行存量的微信待审单）。
-    expect(clientCode).toContain(
-      'body: JSON.stringify({ amount: withdrawAmount, payoutProvider: "alipay" })',
-    )
+    // 2026-11-19 曾把它写死成 "alipay"；2026-11 支付宝「商家转账」因产品准入被拒，
+    // 又切回微信 —— 写死通道会让提现页整个指向一个必然 403 的通道，
+    // 所以现在提交的是 applyDashboard 按 PAYOUT_*_ENABLED 选出的 provider。
+    expect(clientCode).toContain("body: JSON.stringify({ amount: withdrawAmount, payoutProvider: provider })")
+    expect(clientCode).not.toContain('payoutProvider: "alipay"')
     expect(clientCode).toContain('label: "核对中"')
     expect(clientCode).toContain('label: "已退回"')
     expect(clientCode).toContain('aria-expanded={open}')

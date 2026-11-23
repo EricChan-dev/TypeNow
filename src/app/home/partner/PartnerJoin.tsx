@@ -29,6 +29,7 @@ import {
   ATTRIBUTION_LABEL,
   COMMISSION_RATE,
   COMMISSION_SETTLEMENT_LABEL,
+  PAYOUT_CHANNEL_NAME,
   WITHDRAW_MIN_FEN,
   commissionPercent,
   fmtFen,
@@ -47,11 +48,11 @@ const RENEW_PCT = commissionPercent(COMMISSION_RATE.subscription.renewal)
 const PARTNER_PCT = commissionPercent(COMMISSION_RATE.partner.first)
 
 const priceText = partnerPlan ? formatYuan(partnerPlan.firstAmount) : "¥699"
-// 划线原价取 listAmount（¥999）。standardAmount 现在与现价同值，
+// 划线原价取 listAmount（¥1999）。standardAmount 现在与现价同值，
 // 拿它当"标准价"会渲染成「标准价 ¥699」，等于没有划线。
 const standardText = partnerPlan
   ? formatYuan(partnerPlan.listAmount ?? partnerPlan.standardAmount)
-  : "¥999"
+  : "¥1999"
 
 /** Hero 三枚胶囊（hero-badge 行）。只写我们真实有的东西。 */
 const heroBadges = [
@@ -195,7 +196,7 @@ const steps = [
   {
     icon: Send,
     title: "2. 真实分享体验",
-    desc: "参考我们提供的基础素材，结合自己的真实学习感受分享出去 —— 不必发硬广。",
+    desc: "结合自己的真实学习记录与感受分享出去 —— 不必发硬广。",
   },
   {
     icon: CreditCard,
@@ -207,7 +208,7 @@ const steps = [
 /** 服务与支持 —— CTA 面板左下的四张小卡。 */
 const supportItems = [
   { title: "推广中心说明", desc: "后台入口、邀请链接与物料生成的常用功能说明。" },
-  { title: "推广素材与规则", desc: "可参考的产品介绍、分平台分享素材与合作规则。" },
+  { title: "推广合作规则", desc: "了解真实分享、邀请归因与合作规范。" },
   { title: "结算与提现说明", desc: "佣金口径、当日结算与提现流程的基础说明。" },
   { title: "基础技术支持", desc: "账号、链接、结算等基础问题提供必要的客服协助。" },
 ]
@@ -227,7 +228,7 @@ const faqs = [
   },
   {
     q: "什么时候能提现？有门槛吗？",
-    a: `邀请关系${ATTRIBUTION_LABEL}：好友通过你的邀请码注册（或注册后补绑）那一刻关系就成立，此后他的首购与所有续费都计佣，没有时间期限。佣金当日入账、当日即可提现，没有冷静期和冻结；累计达到最低提现金额 ${fmtFen(WITHDRAW_MIN_FEN)} 后即可申请提现到微信零钱。`,
+    a: `邀请关系${ATTRIBUTION_LABEL}：好友通过你的邀请码注册（或注册后补绑）那一刻关系就成立，此后他的首购与所有续费都计佣，没有时间期限。佣金当日入账、当日即可提现，没有冷静期和冻结；累计达到最低提现金额 ${fmtFen(WITHDRAW_MIN_FEN)} 后即可申请提现到${PAYOUT_CHANNEL_NAME}。`,
   },
   {
     q: "成为合伙人后能直接用产品吗？",
@@ -275,7 +276,7 @@ const faqs = [
  *    用编造的收益示例促成交易同样是虚假宣传。本页因此**不设**任何收入
  *    数字见证；shareScenes 只描述分享场景，不承诺收益、不出现金额。
  *
- * 3. **上限承诺与倒计时。** 高于本仓库真实佣金比例（会员卡首单 50% / 续签 30%、合伙人版 50%/60%）的分成上限
+ * 3. **上限承诺与倒计时。** 高于本仓库真实佣金比例（会员卡首单 60% / 续签 50%、合伙人版 50%/60%）的分成上限
  *    话术、编造的席位/限额数字，以及限时/限量话术（本身即《禁止传销条例》
  *    与广告法关注的表述）一律不用。本页比例一律从 lib/partner-rules 取真实值，
  *    不做人工稀缺性暗示。
@@ -321,7 +322,7 @@ export default function PartnerJoin({
                     </span>
                   </p>
                   <p className="mt-0.5 text-sm leading-relaxed text-slate-500">
-                    推广素材、佣金与提现都在「推广中心」。本页是计划介绍，供回顾规则。
+                    邀请链接、分享海报、佣金与提现都在「推广中心」。本页是计划介绍，供回顾规则。
                   </p>
                 </div>
               </div>

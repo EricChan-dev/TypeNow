@@ -10,10 +10,9 @@ import {
   AI_OVERAGE_DIAMOND_COST,
   DAY_MS,
   membershipTier,
-  pronunciationDailyCap,
+  pronunciationDailyLimit,
   pronunciationQuotaExhaustedMessage,
 } from "@/lib/membership-benefits"
-import { getDiamondBalance } from "@/lib/diamond-ledger"
 
 /**
  * 跟读评分的剩余额度（**只读**）。
@@ -36,13 +35,14 @@ import { getDiamondBalance } from "@/lib/diamond-ledger"
  *
  * 桶名 `youdao-evaluate-user-daily`、键 `${userId}:${上海日历日}`、窗口一天、
  * 额度按**档位**区分（免费 / 会员 / 合伙人） —— 额度与档位一律取自
- * `lib/membership-benefits`（`pronunciationDailyCap` / `membershipTier`），
+ * `lib/membership-benefits`（`pronunciationDailyLimit` / `membershipTier`），
  * 与 `api/youdao/evaluate/route.ts` 共用同一份判定。
  * 两处一旦漂移，会出现「这里说还有次数、点下去却被 429」的鬼故事。
  *
- * **2026-11 起合伙人单独一档**：此前这里刻意不豁免合伙人，因为 evaluate
- * 路由只认 `isProActive`、显示「无限次」而路由照旧 429 就是撒谎。
- * 现在两边同时按三档取值，界面与路由不会再各说各话。
+ * **2026-11-19：会员与合伙人都改为不限次数**（用户明确要求「我们会员卡和合伙人
+ * 都不限使用次数」）。这条同时改了 evaluate 路由与这里 —— 两处必须同源，
+ * 否则又会出现「卡片说无限、点下去 429」的撒谎界面。
+ * 免费档维持每天 FREE_PRONUNCIATION_PER_DAY 次的硬停。
  *
  * ── 钻石兜底口径（2026-10）────────────────────────────────────────────────
  *
@@ -72,38 +72,56 @@ export async function GET() {
         .limit(1)
     : []
   const isPro = isProActive(viewer)
-  const tier = membershipTier(isPro, Boolean(viewer?.isPartner))
-  // maxCount 是**软上限**（会员 500 / 合伙人 1000），对外口径是「不限次」。
-  // 之所以还返回它：客户端拿它做兜底文案；只要服务端给了 message，
-  // 用户看到的就是 message（buildSpeakingLimitMessage 优先用 message），
-  // 软上限的具体数字不落到界面上。
-  const maxCount = pronunciationDailyCap(tier)
+  const tier = membershipTier(isPro, viewer?.isPartner === 1)
+  const isPartner = tier === "partner"
+  const isMember = tier !== "free"
+  // 会员/合伙人（含合伙人版）真正不限次数 —— null 即整段跳过计数，
+  // 没有 500/1000 这类内部软上限（见 lib/membership-benefits 文件头）。
+  const dailyLimit = pronunciationDailyLimit(isMember)
+
+  // 不限次数：不查桶、也不显示剩余次数（maxCount/remaining 为 null，
+  // 客户端据此渲染「不限次数」而不是「剩余 0 次」）。
+  if (dailyLimit === null) {
+    return NextResponse.json({
+      allowed: true,
+      unlimited: true,
+      used: null,
+      maxCount: null,
+      remaining: null,
+      message: "",
+      needUpgrade: false,
+      isPro,
+      isPartner,
+      // 不限次数时不存在"超额扣钻石"，这两个字段恒为 false/0；
+      // 保留是为了客户端不必按 unlimited 分叉两套数据结构。
+      diamondBalance: 0,
+      canPayWithDiamonds: false,
+      diamondCost: AI_OVERAGE_DIAMOND_COST,
+    })
+  }
 
   const peek = peekRateLimit(
     "youdao-evaluate-user-daily",
     `${session.userId}:${toShanghaiDateStr()}`,
-    maxCount,
+    dailyLimit,
     DAY_MS,
   )
 
-  // 钻石余额只在「会员 且 免费额度已用完」时才查（见文件头注释的口径说明）。
-  const diamondBalance = isPro && !peek.allowed ? await getDiamondBalance(session.userId) : 0
-  const canPayWithDiamonds = isPro && !peek.allowed && diamondBalance >= AI_OVERAGE_DIAMOND_COST
-
   return NextResponse.json({
     allowed: peek.allowed,
+    unlimited: false,
     used: peek.used,
-    maxCount,
+    maxCount: dailyLimit,
     remaining: peek.remaining,
     // 与 evaluate 路由的 429 文案同源（membership-benefits 的 builder），
-    // 保证「卡片上的说法」与「被拒时的说法」一致；会员分支自动带钻石口径。
-    message: peek.allowed ? "" : pronunciationQuotaExhaustedMessage(isPro, diamondBalance),
-    // 免费用户被拒时才引导升级；会员被拒升级也没用 —— 想继续走钻石兜底。
-    needUpgrade: !peek.allowed && !isPro,
+    // 保证「卡片上的说法」与「被拒时的说法」一致。
+    message: peek.allowed ? "" : pronunciationQuotaExhaustedMessage(false),
+    // 免费用户被拒时才引导升级。
+    needUpgrade: !peek.allowed,
     isPro,
-    // 钻石兜底口径：客户端据此放行录音 + 拼提示文案。
-    diamondBalance,
-    canPayWithDiamonds,
+    isPartner,
+    diamondBalance: 0,
+    canPayWithDiamonds: false,
     diamondCost: AI_OVERAGE_DIAMOND_COST,
   })
 }

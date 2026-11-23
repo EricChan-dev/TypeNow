@@ -160,7 +160,7 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     summary: "边学边推广，按实际成交拿佣金。",
     items: [
       {
-        title: "推广素材一键生成",
+        title: "专属邀请链接与分享海报",
         detail: "专属邀请链接、二维码与分享海报，注册即自动绑定归因。",
       },
       {

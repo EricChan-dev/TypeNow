@@ -18,6 +18,7 @@ import { UpgradeCta } from "@/components/home/UpgradeCta"
 import { TRIAL_DAYS } from "@/lib/trial-days"
 import { markTrialClaimed } from "@/lib/trial-status-client"
 import type { KnowledgeAction } from "@/lib/site-knowledge"
+import { AI_CHAT_VISIBILITY_EVENT, readAiChatVisible, writeAiChatVisible } from "@/lib/ai-chat-preferences"
 
 interface Message {
   role: "user" | "assistant"
@@ -119,6 +120,37 @@ function readMimiPos(): MimiPos | null {
   }
 }
 
+/**
+ * 手机端允许出现悬浮小咪的路由（2026-11-19 用户要求）。
+ *
+ * 原话：「手机端的AI小咪只显示在 home/课程相关的几个页面即可」。
+ * 手机上小咪是右下角一只悬浮猫，会压住内容、也容易误触，所以只留在学习动线上：
+ *   · `/home` —— 首页（今日任务）
+ *   · `/home/courses` —— 我的课程 / 课程广场
+ *   · `/home/textbook` —— 教材
+ *   · `/home/learn` —— 课程内练习（沉浸页本来就已经整块不渲染，列在这里是为了
+ *     让「课程相关」这条口径读起来完整）
+ *   · `/home/review` —— 错题复习
+ *
+ * **桌面端不受影响**：桌面右下角那一小块不压内容，是主动帮助入口，全部页面保留。
+ * 判定放在 CSS（`max-[768px]:hidden`）而不是 JS 读 matchMedia —— 后者要处理
+ * 水合前后两套结果，很容易让按钮先闪一下再消失。
+ */
+const MIMI_MOBILE_ROUTE_PREFIXES = [
+  "/home/courses",
+  "/home/textbook",
+  "/home/learn",
+  "/home/review",
+] as const
+
+function isMimiMobileRoute(pathname: string | null): boolean {
+  if (!pathname) return false
+  if (pathname === "/home") return true
+  return MIMI_MOBILE_ROUTE_PREFIXES.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
+  )
+}
+
 export function AiChatWidget() {
   const pathname = usePathname()
   const [open, setOpen] = useState(false)
@@ -135,6 +167,7 @@ export function AiChatWidget() {
   const [showToast, setShowToast] = useState(false)
   /** null 表示还没拖过，继续用原来的 bottom/right 布局（含手机端避让 tab）。 */
   const [mimiPos, setMimiPos] = useState<MimiPos | null>(null)
+  const [mimiVisible, setMimiVisible] = useState(true)
   const router = useRouter()
 
   const bottomRef = useRef<HTMLDivElement>(null)
@@ -143,6 +176,17 @@ export function AiChatWidget() {
   const mimiDragRef = useRef<MimiDrag | null>(null)
   const mimiLatestRef = useRef<MimiPos | null>(null)
   const suppressMimiClickRef = useRef(false)
+
+  useEffect(() => {
+    setMimiVisible(readAiChatVisible())
+    const onVisibilityChange = (event: Event) => {
+      const detail = (event as CustomEvent<boolean>).detail
+      setMimiVisible(typeof detail === "boolean" ? detail : readAiChatVisible())
+      if (detail === false) setOpen(false)
+    }
+    window.addEventListener(AI_CHAT_VISIBILITY_EVENT, onVisibilityChange)
+    return () => window.removeEventListener(AI_CHAT_VISIBILITY_EVENT, onVisibilityChange)
+  }, [])
 
   useEffect(() => {
     saveMessages(messages)
@@ -265,7 +309,9 @@ export function AiChatWidget() {
     setOpen(false)
   }, [pathname])
 
-  useEffect(() => subscribeOpenAiChat(() => setOpen(true)), [])
+  useEffect(() => subscribeOpenAiChat(() => {
+    if (mimiVisible) setOpen(true)
+  }), [mimiVisible])
 
   /**
    * 沉浸式练习页（练习 / 复习作答）不放浮窗按钮：
@@ -281,6 +327,13 @@ export function AiChatWidget() {
   const isAdminRoute = pathname?.startsWith("/admin") ?? false
   /** 登录/绑号页让位，避免盖住认证表单 */
   const isAuthFlowRoute = pathname === "/login" || pathname === "/bind-phone"
+  /**
+   * 手机端是否收起小咪：只留「首页 + 课程相关」几个页面。
+   *
+   * 这里只算「该不该在手机上藏」，真正的隐藏交给 className 里的
+   * `max-[768px]:hidden` —— 桌面端同一个组件照样渲染。见 isMimiMobileRoute。
+   */
+  const mobileHidesMimi = !isMimiMobileRoute(pathname)
   /**
    * 点小咪回复下方的操作。
    *
@@ -312,7 +365,7 @@ export function AiChatWidget() {
     }
   }
 
-  if (pathname === "/" || isAuthFlowRoute || isAdminRoute || !loggedIn || (immersive && !open)) return null
+  if (pathname === "/" || isAuthFlowRoute || isAdminRoute || !loggedIn || !mimiVisible || (immersive && !open)) return null
 
   /** 今日免费次数用完、且钻石不够一次时，本地直接给付费墙，不再打一次必然失败的请求 */
   const quotaExhausted =
@@ -455,11 +508,14 @@ export function AiChatWidget() {
             }
           }}
           style={mimiPos ? { left: mimiPos.left, top: mimiPos.top, right: "auto", bottom: "auto", touchAction: "none" } : { touchAction: "none" }}
-          className={`fixed bottom-8 right-0 z-40 flex flex-col items-end gap-2${
+          className={`mimi-launcher fixed bottom-8 right-0 z-40 flex flex-col items-end gap-2${
             // 手机端 home 外框有底部 5-tab 栏（≤768px，z-40 同层），
             // 悬浮猫不抬起来会压在 tab 上。非 home 路由（落地页/登录页）
             // 没有 tab 栏，维持贴底。
             pathname.startsWith("/home") ? " max-[768px]:bottom-24" : ""
+          }${
+            // 非「首页 / 课程相关」页：手机上整块收起，桌面端不动（见 isMimiMobileRoute）
+            mobileHidesMimi ? " max-[768px]:hidden" : ""
           }`}
         >
           {showToast && (
@@ -479,12 +535,32 @@ export function AiChatWidget() {
             </div>
           )}
           <MimiCat onActivate={() => setOpen(true)} />
+           {/* 关闭叉号：默认隐身，鼠标移入悬浮猫（或键盘 Tab 到它）才浮出；
+               触屏端没有 hover，常显 —— 规则见 globals.css 的 .mimi-close。 */}
+           <button
+             type="button"
+             aria-label="关闭 AI 小咪"
+             title="关闭 AI 小咪"
+             onPointerDown={(event) => event.stopPropagation()}
+             onClick={(event) => {
+               event.stopPropagation()
+               setOpen(false)
+               writeAiChatVisible(false)
+             }}
+              className="mimi-close absolute -top-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full border border-border bg-card/95 text-muted-foreground shadow-sm hover:bg-card hover:text-foreground"
+           >
+             <X className="h-3 w-3" aria-hidden="true" />
+           </button>
         </div>
       )}
 
       {/* Chat panel */}
       {open && (
-        <div className="fixed bottom-6 right-6 z-50 w-80 sm:w-[360px] h-[520px] bg-card border border-border rounded-2xl shadow-2xl flex flex-col overflow-hidden">
+        <div className={`fixed bottom-6 right-6 z-50 w-80 sm:w-[360px] h-[520px] bg-card border border-border rounded-2xl shadow-2xl flex flex-col overflow-hidden${
+          // 与悬浮按钮同一口径：手机端只在「首页 / 课程相关」页出现。
+          // 面板单独也要挂一遍 —— 它是独立 fixed 根节点，不继承按钮那层的隐藏。
+          mobileHidesMimi ? " max-[768px]:hidden" : ""
+        }`}>
           {/* Header */}
           <div
             className="flex items-center justify-between px-4 py-3 shrink-0"

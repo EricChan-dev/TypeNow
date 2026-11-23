@@ -28,13 +28,13 @@ import {
 /* ── 内容（逐字） ─────────────────────────────────────────────── */
 
 const HERO = {
-  pills: ["会员卡首单 50% · 续费 30%", "合伙人版 50% 分佣", "全站学习权益终身解锁"],
+  pills: ["会员卡首单 60% · 续费 50%", "合伙人版 50% 分佣", "全站学习权益终身解锁"],
   cta: "立即开通合伙人版",
 }
 
 const PARTNER_PLAN = findPlan("partner")
 const PARTNER_PRICE = PARTNER_PLAN ? formatYuan(PARTNER_PLAN.firstAmount) : "¥699"
-const PARTNER_LIST_PRICE = PARTNER_PLAN?.listAmount ? formatYuan(PARTNER_PLAN.listAmount) : "¥999"
+const PARTNER_LIST_PRICE = PARTNER_PLAN?.listAmount ? formatYuan(PARTNER_PLAN.listAmount) : "¥1999"
 const PARTNER_RATE = `${Math.round(COMMISSION_RATE.partner.first * 100)}%`
 const SUBSCRIPTION_FIRST_RATE = `${Math.round(COMMISSION_RATE.subscription.first * 100)}%`
 const SUBSCRIPTION_RENEWAL_RATE = `${Math.round(COMMISSION_RATE.subscription.renewal * 100)}%`
@@ -138,7 +138,7 @@ const BRAND = {
 
 const STEPS = [
   { n: "1", title: "获取专属身份", body: "在推广中心一键生成带结算标记的专属邀请链接、二维码或分享海报。" },
-  { n: "2", title: "真实分享体验", body: "参考我们提供的基础素材，结合自己的真实学习感受分享出去 —— 不必发硬广。" },
+  { n: "2", title: "真实分享体验", body: "结合自己的真实学习记录与感受分享出去 —— 不必发硬广。" },
   {
     n: "3",
     title: "佣金按成交结算",
@@ -157,7 +157,7 @@ const BENEFITS = {
   },
   support: [
     { title: "推广中心说明", body: "后台入口、邀请链接与物料生成的常用功能说明。" },
-    { title: "推广素材与规则", body: "可参考的产品介绍、分平台分享素材与合作规则。" },
+    { title: "推广合作规则", body: "了解真实分享、邀请归因与合作规范。" },
     { title: "结算与提现说明", body: "佣金口径、当日结算与提现流程的基础说明。" },
     { title: "基础技术支持", body: "账号、链接、结算等基础问题提供必要的客服协助。" },
   ],
@@ -992,7 +992,7 @@ export function P4() {
             </p>
             <div className="p4-cover-cta">
               <a className="p4-btn p4-btn--paper">{HERO.cta}</a>
-              <span className="p4-cover-note">¥699 · 终身权益 + 推广资格 · 标准价 ¥999</span>
+              <span className="p4-cover-note">¥699 · 终身权益 + 推广资格 · 标准价 ¥1999</span>
             </div>
           </div>
           <aside className="p4-cover-aside">
@@ -1224,10 +1224,10 @@ const P11_TABS = [
   },
   {
     label: "推广能力",
-    lead: "链接、二维码、素材都由后台生成，你不用自建任何系统。",
+    lead: "邀请链接、二维码与分享海报由后台生成，你不用自建任何系统。",
     rows: [
       { title: "专属邀请链接与二维码", body: "一键生成带结算标记的链接、二维码或分享海报，好友下单自动归因。" },
-      { title: "现成素材，可自行改写", body: "产品介绍与分平台分享建议由官方提供，鼓励结合自己的真实体验表达。" },
+      { title: "分享真实使用体验", body: "结合自己的学习记录与真实感受表达，遵守发布平台的规则。" },
       { title: "仅单级推广", body: "你推荐的人再推荐他人，你不从后者获得任何收益，也不存在团队计酬。" },
     ],
   },
@@ -1427,7 +1427,7 @@ export function P11() {
               <ul className="p11-mock__side">
                 <li className="is-on">推广概览</li>
                 <li>邀请链接</li>
-                <li>分享素材</li>
+                <li>分享海报</li>
                 <li>结算记录</li>
                 <li>提现申请</li>
               </ul>

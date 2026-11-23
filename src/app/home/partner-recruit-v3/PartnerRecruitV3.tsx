@@ -7,6 +7,7 @@ import { Building2, Landmark, ShieldCheck } from "lucide-react"
 import { COMPANY } from "@/lib/company"
 import { findPlan, formatYuan, PARTNER_SEATS, partnerSeatsRemaining } from "@/lib/pricing"
 import {
+  PAYOUT_ARRIVAL_NOTE,
   ATTRIBUTION_LABEL,
   COMMISSION_RATE,
   COMMISSION_SETTLEMENT_LABEL,
@@ -42,7 +43,7 @@ import "./partner-recruit-v3.css"
 
 const PARTNER_PLAN = findPlan("partner")
 const PARTNER_PRICE = PARTNER_PLAN ? formatYuan(PARTNER_PLAN.firstAmount) : "¥699"
-const PARTNER_LIST_PRICE = PARTNER_PLAN?.listAmount ? formatYuan(PARTNER_PLAN.listAmount) : "¥999"
+const PARTNER_LIST_PRICE = PARTNER_PLAN?.listAmount ? formatYuan(PARTNER_PLAN.listAmount) : "¥1999"
 const PARTNER_RATE = `${Math.round(COMMISSION_RATE.partner.first * 100)}%`
 const SUBSCRIPTION_FIRST_RATE = `${Math.round(COMMISSION_RATE.subscription.first * 100)}%`
 const SUBSCRIPTION_RENEWAL_RATE = `${Math.round(COMMISSION_RATE.subscription.renewal * 100)}%`
@@ -68,7 +69,7 @@ const PAYBACK_TOTAL = formatYuan(PARTNER_COMMISSION_EACH_FEN * PAYBACK_ORDERS)
 /**
  * 价格一律「现价 + 划线价」并列。
  *
- * 用户要求：¥699 出现的每个地方都要带上划线价 ¥999，别让人自己去别处找
+ * 用户要求：¥699 出现的每个地方都要带上划线价 ¥1999，别让人自己去别处找
  * 锚点。划线价取自 `PARTNER_PLAN.listAmount`，页面里不写死数字 —— 以后调价
  * 只改 lib/pricing 一处。
  *
@@ -76,7 +77,7 @@ const PAYBACK_TOTAL = formatYuan(PARTNER_COMMISSION_EACH_FEN * PAYBACK_ORDERS)
  * 那句话等于当场告诉用户划线价是假的，比不划线更伤可信度。（合规风险本身
  * 不在文案层解决，在 lib/pricing.ts 的已在案风险评估里。）
  *
- * 2026-11 用户复看：「划线原价 ¥999」这种写法也不许出现 —— 把「原价」两个字
+ * 2026-11 用户复看：「划线原价 ¥1999」这种写法也不许出现 —— 把「原价」两个字
  * 摆在数字旁边，等于替用户念了一遍「这是原价」，反而像在自我解释。
  * 现在划线价只作为一个被划掉的数字紧挨着现价，页面上没有任何「原价」字样。
  */
@@ -131,7 +132,7 @@ const BENEFITS = [
   {
     icon: "推",
     title: "再是一份能落地的推广资格",
-    body: "专属邀请链接、二维码与分享海报由后台生成，归因自动完成；素材可直接用，也可按自己的表达改写。",
+    body: "专属邀请链接、二维码与分享海报由后台生成，归因自动完成；分享时请结合自己的真实使用体验。",
   },
   {
     icon: "账",
@@ -248,7 +249,7 @@ const RULE_ROWS: { k: string; v: ReactNode }[] = [
   { k: "合伙人版", v: PARTNER_RATE },
   { k: "归因", v: ATTRIBUTION_LABEL },
   { k: "结算", v: `${COMMISSION_SETTLEMENT_LABEL}；${COMMISSION_SETTLEMENT_NOTE}` },
-  { k: "提现", v: `累计满 ${WITHDRAW_MIN} 可申请，转账以微信确认到账为准` },
+  { k: "提现", v: `累计满 ${WITHDRAW_MIN} 可申请，${PAYOUT_ARRIVAL_NOTE}` },
   { k: "层级", v: "仅单级推广，无多层级、无团队计酬" },
   { k: "退款", v: "退款或撤单会同步冲正对应佣金" },
 ]
@@ -385,7 +386,7 @@ export function PartnerRecruitV3({
             <li className="prv3-stats__price">
               <b>{PARTNER_PRICE}</b>
               <span>一次买断 · 终身有效</span>
-              {/* 划线价和现价同格：用户在哪儿看到 ¥699，就在哪儿看到 ¥999。
+              {/* 划线价和现价同格：用户在哪儿看到 ¥699，就在哪儿看到 ¥1999。
                   只放被划掉的数字，不写「原价」两个字。 */}
               <em>
                 <del>{PARTNER_LIST_PRICE}</del>
@@ -410,6 +411,25 @@ export function PartnerRecruitV3({
               {PAYBACK_ORDERS} 单合计 {PAYBACK_TOTAL}，正好抵消开通成本
             </span>
           </p>
+
+          {/*
+            三个"零"都是可查的事实，不是营销话术：
+              · 平台不收提现手续费（提现页顶部那颗「0 手续费」胶囊同一口径）；
+              · 不收服务费/管理费，佣金按实际成交金额 × 比例算，不从里面扣任何比例；
+              · 提现到账金额 = 申请的佣金金额（满额到账），失败退回后余额不变。
+            所以这里只并列三件事，不写"永久免费""终身免手续"这类无法兑现的绝对词。
+          */}
+          <ul className="prv3-fees" aria-label="费用与到账">
+            <li>
+              <b>0</b> 手续费
+            </li>
+            <li>
+              <b>0</b> 服务费
+            </li>
+            <li>
+              <b>全额</b> 到账
+            </li>
+          </ul>
 
           <div className="prv3-cta">
             {alreadyPartner ? (
@@ -464,6 +484,29 @@ export function PartnerRecruitV3({
               <p>{p.body}</p>
             </article>
           ))}
+        </div>
+      </section>
+
+      {/* ── 利益共同体 ────────────────────────────────────────────────────
+          位置在「痛点」之后、「权益」之前：先承认推广者最怕的
+          「推了不算数」，再说明平台和他是同一边的，然后才谈钱。
+          三条限定（不承诺收益 / 不按层级 / 只按实际成交）必须跟正文同时出现 ——
+          单独一句「利益共同体」很容易被读成「一起分钱」，那就踩到合规线了。 */}
+      <section className="prv3-sec">
+        <header className="prv3-sec__head">
+          <h2>我们是利益共同体，不是上下级</h2>
+          <p>你推的人用得越久，这件事对你我越划算 —— 前提是他真的用起来了。</p>
+        </header>
+        <div className="prv3-common">
+          <p>
+            平台不靠加盟费、不靠人头费，收入只来自用户真实付费的订单；你的佣金也来自同一笔订单。
+            所以我们没有动机让你去刷屏、去堆人，只会希望你推出去的每一个人都能留下来练习。
+          </p>
+          <ul>
+            <li>不承诺收益：佣金金额取决于实际成交，无法预先保证。</li>
+            <li>不按层级：只有一级归因，没有上下线，也没有团队计酬。</li>
+            <li>只按实际成交：退款或撤单会同步冲正，不算你的业绩。</li>
+          </ul>
         </div>
       </section>
 
@@ -551,6 +594,40 @@ export function PartnerRecruitV3({
             </li>
           ))}
         </ol>
+      </section>
+
+      {/* ── 专属客服 ──────────────────────────────────────────────────────
+          紧跟在「三步」之后：那一段写着「没有培训、没有考核」，容易被读成
+          「交完钱就没人管」。这里补上真实存在的支持 —— 但只承诺真做得到的：
+          加微信、有人回、按值班时段响应；不写「全程陪跑」「保证成交」。 */}
+      <section className="prv3-sec">
+        <header className="prv3-sec__head">
+          <h2>专属客服，一对一帮扶</h2>
+          <p>没有培训课要上，但也不是把你一个人丢在后台。</p>
+        </header>
+        <div className="prv3-support">
+          <article>
+            <span className="prv3-support__icon" aria-hidden>
+              客
+            </span>
+            <div>
+              <h3>开通后加专属客服微信</h3>
+              <p>邀请链接、二维码、海报怎么发，佣金为什么是这个数，提现卡在哪一步 —— 直接问人，不用在帮助中心里自己翻。</p>
+            </div>
+          </article>
+          <article>
+            <span className="prv3-support__icon" aria-hidden>
+              陪
+            </span>
+            <div>
+              <h3>第一笔结算一起对一遍</h3>
+              <p>首单佣金到账后，客服会陪你把这笔账从头到尾核一次：订单、比例、扣减、提现，看清楚之后再推第二单。</p>
+            </div>
+          </article>
+        </div>
+        <p className="prv3-support__note">
+          客服按工作日实际值班时段响应，不承诺 7×24 秒回；遇到结算争议以后台流水与协议为准。
+        </p>
       </section>
 
       {/* ── 门槛自检 ─────────────────────────────────────────────────────── */}
@@ -679,6 +756,11 @@ export function PartnerRecruitV3({
 
           <p className="prv3-end__note">
             <Price /> 一次买断、终身有效。开通即视为已阅读并同意《合伙人推广合作协议》。
+          </p>
+          {/* 临门一句兜底：把「有人带」放在按钮正下方 —— 读到最后仍在犹豫的人，
+              担心的往往不是钱，而是「交完没人管」。 */}
+          <p className="prv3-end__support">
+            开通后会有专属客服加你微信，一对一帮扶第一条链接、第一笔结算；工作日值班时段响应。
           </p>
           {alreadyPartner ? null : (
             /* 必须是 <div> 不能是 <p>：FreePartnerApply 渲染出 <div> 与 <dialog>，

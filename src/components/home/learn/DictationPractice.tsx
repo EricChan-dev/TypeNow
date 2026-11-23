@@ -1,10 +1,11 @@
 "use client"
 
 import { PracticeFaqButton } from "@/components/home/learn/PracticeFaq"
-import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import type { CSSProperties, ReactNode } from "react"
 import type { Sentence, Word } from "@/types"
 import { MISTAKE_THRESHOLD_FOR_REVIEW } from "@/lib/review-rules"
+import { createReviewSubmission } from "@/lib/review-submission"
 import { resolvePracticeImage } from "@/lib/practice-image"
 import { practiceImageUrls, prefetchImageSequence, shouldPrefetchImages } from "@/lib/practice-image-prefetch"
 import { useSentenceImageIndex } from "@/lib/sentence-images-store"
@@ -20,10 +21,8 @@ import {
   configureMeasureHost,
   disposeMeasureElements,
   dynamicInputWidth,
-  inputOverflowWidth,
   invalidateMeasureCache,
   measureWordInputWidth,
-  resetInputScroll,
 } from "@/lib/dictation-measure"
 import {
   applyPersonalization,
@@ -41,10 +40,6 @@ import {
   loadNextPreview,
   loadImmersive,
   loadSentenceImage,
-  loadSentenceImageScale,
-  SENTENCE_IMAGE_SCALE_LABELS,
-  SENTENCE_IMAGE_SCALE_VALUES,
-  type SentenceImageScaleKey,
   loadShowChinese,
   loadFingeringEnabled,
   saveFingeringEnabled,
@@ -65,7 +60,6 @@ import {
   saveLoopCount,
   saveNextPreview,
   saveSentenceImage,
-  saveSentenceImageScale,
   saveShowChinese,
   saveShowPhonetics,
   saveSlotPhonetics,
@@ -108,6 +102,7 @@ import {
   getPkbSkinSnapshot,
   PKB_SKIN_LIST,
   pkbSkinMeta,
+  type PracticeKeyboardSkin,
   setPkbSkin,
   subscribePkbSkin,
 } from "@/lib/practice-keyboard-skin"
@@ -187,6 +182,13 @@ import {
   type FreeTimeInfo,
 } from "@/lib/free-time"
 import PracticeSettingsPanel from "@/components/home/learn/PracticeSettingsPanel"
+import {
+  SENTENCE_IMAGE_SCALE_LABELS,
+  SENTENCE_IMAGE_SCALE_VALUES,
+  loadSentenceImageScale,
+  saveSentenceImageScale,
+  type SentenceImageScaleKey,
+} from "@/lib/practice-prefs"
 import {
   FONT_OPTIONS,
   getPracticeSettingsServerSnapshot,
@@ -375,18 +377,6 @@ function isAppleTouchNow(): boolean {
 }
 
 /**
- * 直接把宽度写到输入框的行内样式上（不经过 React 渲染）。
- *
- * 用在「宽度兜底校正」里：`useLayoutEffect` 在 DOM 提交后、绘制前跑，这时候直接改
- * 行内样式可以保证这一帧就够宽，不会先闪一下被裁的画面。state 仍然会同步一次，
- * 免得下一次渲染把宽度改回探针量出的窄值。
- */
-function setInputWidth(el: HTMLInputElement, width: number): void {
-  const next = `${Math.ceil(width)}px`
-  if (el.style.width !== next) el.style.width = next
-}
-
-/**
  * `/api/review/queue` 的一条待复习项。
  *
  * 字段与 `src/components/home/ReviewClient.tsx` 里的 `ReviewItem` 同源，
@@ -546,11 +536,6 @@ export function DictationPractice({
   const [confetti, setConfetti] = useState(true)
   const [audioVisualizer, setAudioVisualizer] = useState(true)
   const [sentenceImage, setSentenceImage] = useState(false)
-  /**
-   * 句图大小（2026-11 用户要求）。首帧用 `standard`、挂载后读存储，理由同上：
-   * 服务端渲不出 localStorage，写死默认值才不会水合不一致。
-   */
-  const [imageScale, setImageScale] = useState<SentenceImageScaleKey>("standard")
   // 拆句重组配图开关。纯偏好，没有功能依赖，所以可以完整实现。键值是 'true'/'false' 字符串。
   const [fragmentImage, setFragmentImage] = useState(true)
   /**
@@ -660,6 +645,11 @@ export function DictationPractice({
   // 模式下拉与切换确认弹窗的状态都随组件移进 `ModeSwitcher` 了，
   // 这里不再持有 `modeMenuOpen` / `pendingMode`。
   const [settingsOpen, setSettingsOpen] = useState(false)
+  // 句图大小：存档位名，倍数在 CSS 侧由变量乘进 width（见 practice-ui-tuning.css）。
+  const [sentenceImageScale, setSentenceImageScale] = useState<SentenceImageScaleKey>("standard")
+  useEffect(() => {
+    setSentenceImageScale(loadSentenceImageScale())
+  }, [])
 
   /* ── 四 tab 设置面板（一比一复刻 typlingo）────────────────────────────────
      面板本身是受控纯组件，只抛 patch；「改完要顺带做什么」全在这里收口 ——
@@ -720,7 +710,14 @@ export function DictationPractice({
       if (patch.immersiveMode !== undefined) setImmersive(patch.immersiveMode)
       if (patch.showBlankPhonetic !== undefined) setSlotPhonetics(patch.showBlankPhonetic)
       if (patch.segmentPracticeEnabled !== undefined) setFragmentMode(patch.segmentPracticeEnabled)
-      if (patch.showCourseImage !== undefined) setSentenceImage(patch.showCourseImage)
+      if (patch.showCourseImage !== undefined) { setSentenceImage(patch.showCourseImage); saveSentenceImage(patch.showCourseImage) }
+      if (patch.showChinese !== undefined) { setShowChinese(patch.showChinese); saveShowChinese(lessonId, patch.showChinese) }
+      if (patch.showPhonetics !== undefined) { setShowPhonetics(patch.showPhonetics); saveShowPhonetics(patch.showPhonetics) }
+      if (patch.slotPhonetics !== undefined) { setSlotPhonetics(patch.slotPhonetics); saveSlotPhonetics(patch.slotPhonetics) }
+      if (patch.nextPreview !== undefined) { setNextPreview(patch.nextPreview); saveNextPreview(patch.nextPreview) }
+      if (patch.confetti !== undefined) { setConfetti(patch.confetti); saveConfetti(patch.confetti) }
+      if (patch.audioVisualizer !== undefined) { setAudioVisualizer(patch.audioVisualizer); saveAudioVisualizer(patch.audioVisualizer) }
+      if (patch.toolbarDensity !== undefined) { setToolbarDensity(patch.toolbarDensity); saveToolbarDensity(patch.toolbarDensity) }
       if (patch.speechRate !== undefined) updateTtsSettings({ rate: patch.speechRate })
 
       /**
@@ -851,7 +848,6 @@ export function DictationPractice({
     DEFAULT_DICTATION_INPUT_SETTINGS,
   )
   /** 更多设置模态框 */
-  const [moreSettingsOpen, setMoreSettingsOpen] = useState(false)
 
   /**
    * 快捷键设置弹窗（设置面板「自定义快捷键」卡片点开）。
@@ -1987,7 +1983,6 @@ export function DictationPractice({
     setConfetti(loadConfetti())
     setAudioVisualizer(loadAudioVisualizer())
     setSentenceImage(loadSentenceImage())
-    setImageScale(loadSentenceImageScale())
     setFragmentImage(loadFragmentImage())
     setFragmentMode(loadFragmentMode())
     setSlotHint(loadSlotHint())
@@ -2060,88 +2055,6 @@ export function DictationPractice({
 
   // 卸载时清掉隐藏测量节点，避免多次进出练习页在 DOM 里累积
   useEffect(() => () => disposeMeasureElements(), [])
-
-  /**
-   * 宽度兜底校正：不信任探针，改用输入框**自己的** scrollWidth 再核一次。
-   *
-   * 现场（用户反馈，华为平板、偶发）：打错词、输入比原词长时框虽然在变宽，但打头的
-   * 字母会被顶出下划线，一格里只能看到「3 个半 / 4 个半」字符。机制是
-   * `text-align: center` + 光标在末尾：只要框比文字窄两三像素，浏览器为了露出光标
-   * 就会 `scrollLeft > 0`，把内容整体左移，左边那截就看不见了。而「窄」的原因是
-   * 部分内核上 `<input>` 自己的文字排版比探针 span 宽一点点（系统字体缩放、
-   * HarmonyOS 排版），探针量不出来 —— 所以这里用输入框自身的滚动信息校正。
-   *
-   * 为什么放 useLayoutEffect 而不是 onChange 里：onChange 时 DOM 里还是**旧的**
-   * 宽度与内容，量不出新内容的需求宽；useLayoutEffect 在 DOM 提交后、绘制前运行，
-   * 改宽度不会闪。
-   */
-  const fitGuardRef = useRef<{ sig: string; attempts: number }>({ sig: "", attempts: 0 })
-  useLayoutEffect(() => {
-    if (focusedSlot == null) return
-    const el = inputsRef.current[focusedSlot]
-    if (!el) return
-    const needed = inputOverflowWidth(el)
-    if (needed == null) {
-      // 没有溢出就顺手把横向滚动位置归零：保证打头字母一定在可视区里
-      resetInputScroll(el)
-      fitGuardRef.current = { sig: "", attempts: 0 }
-      return
-    }
-    // 拿**元素当前真正渲染出来的宽**比，而不是 state 里的 slotWidths：onFocus 等处
-    // 会直接把量出来的宽度写到行内样式上，那时 state 可能比实际 DOM 宽，只比 state
-    // 会误判「已经够宽」而放任文字被裁。
-    const rendered = el.getBoundingClientRect().width
-    if (needed <= rendered + 0.5) {
-      resetInputScroll(el)
-      fitGuardRef.current = { sig: "", attempts: 0 }
-      return
-    }
-    // 同一个「槽位 + 当前文字」最多只校正 3 次：正常情况下一次就够，上限是防止
-    // 极端内核下「改宽 → 仍判溢出 → 再改宽」无限循环。
-    const sig = `${focusedSlot}:${el.value}`
-    if (fitGuardRef.current.sig !== sig) fitGuardRef.current = { sig, attempts: 0 }
-    if (fitGuardRef.current.attempts >= 3) return
-    fitGuardRef.current.attempts += 1
-    // 先直接落到行内样式：这条路径不经过 React 的渲染，能保证绘制前就够宽；
-    // onFocus 那些地方写过的「按探针量出的宽」也会在这里被覆盖掉。
-    setInputWidth(el, needed)
-    resetInputScroll(el)
-    // 同步回 state，免得下一次渲染又把它改回探针量出的窄宽度
-    setSlotWidths((prev) => {
-      if ((prev[focusedSlot] ?? 0) >= needed) return prev
-      const next = [...prev]
-      next[focusedSlot] = needed
-      return next
-    })
-  }, [focusedSlot, slots])
-
-  /**
-   * 字体晚到会让所有宽度偏小，必须重量一遍。
-   *
-   * 输入框字体是 `--dictation-input-font-family`（默认 Rajdhani），来自
-   * `practice-fonts.css` 里的 Google Fonts `@import ... &display=swap`：字体没下载完时
-   * 先按后备字体排版，我们的宽度也是按后备字体量的；字体一换、字变宽，框就窄了，
-   * 又是「首字母被顶出去」。网络差的设备（华为平板连 fonts.googleapis.com 常常很慢
-   * 甚至被墙）才会偶发 —— 正好对上用户说的「偶尔出现」。
-   * 字体就绪后重量一遍，已经比基准宽的槽位只增不减，不会把用户打了一半的词缩回去。
-   */
-  useEffect(() => {
-    if (typeof document === "undefined" || !document.fonts) return
-    let disposed = false
-    const remeasure = () => {
-      if (disposed) return
-      invalidateMeasureCache()
-      const widths = tokens.map((t) => measureWordInputWidth(t, window.innerWidth <= 1024))
-      setBaseWidths(widths)
-      setSlotWidths((prev) => prev.map((w, i) => Math.max(w ?? 0, widths[i] ?? 0)))
-    }
-    document.fonts.ready.then(remeasure).catch(() => {})
-    document.fonts.addEventListener("loadingdone", remeasure)
-    return () => {
-      disposed = true
-      document.fonts.removeEventListener("loadingdone", remeasure)
-    }
-  }, [tokens])
 
   /**
    * 离开练习页时上报一次进度（见 lib/analytics 的 trackLessonExit）。
@@ -2219,6 +2132,26 @@ export function DictationPractice({
    * 时被读，不参与渲染，进 state 会让每次答对多一次无意义的重渲染。
    */
   const reviewIdsRef = useRef<Map<string, string>>(new Map())
+  const reviewSubmissionsRef = useRef(new Map<string, ReturnType<typeof createReviewSubmission>>())
+  const submitReviewAttempt = useCallback(async (parentId: string, mistakes: number) => {
+    if (!parentId || !reviewIdsRef.current.has(parentId)) {
+      toast.error("复习题目不可用，请返回后重试")
+      return false
+    }
+    const key = `${currentIndexRef.current}:${parentId}`
+    let submission = reviewSubmissionsRef.current.get(key)
+    if (!submission) {
+      submission = createReviewSubmission({ index: currentIndexRef.current, sentenceId: parentId, mistakes, grade: reviewGradeForMistakes(mistakes), mastered: false })
+      reviewSubmissionsRef.current.set(key, submission)
+    }
+    try {
+      return await submission.submit()
+    } catch (error) {
+      console.error("[Review] 复习交卷失败:", error)
+      toast.error("复习保存失败，请重试")
+      return false
+    }
+  }, [])
 
   // ── 取句 + 恢复进度（复用既有数据层） ────────────────────────────────────────
   useEffect(() => {
@@ -3228,26 +3161,12 @@ export function DictationPractice({
       setResultMessage("")
 
       if (allCorrect) {
+        const parentId = baseSentenceId(sentence?.id ?? "")
+        if (reviewMode && !(await submitReviewAttempt(parentId, sentenceMistakesRef.current))) return
         sfxChime()
         setFingeringErrorKey(null)
         triggerSuccessEffects()
-        const parentId = baseSentenceId(sentence?.id ?? "")
         setCompleted((prev) => new Set(prev).add(currentIndexRef.current))
-        /*
-          复习模式：答对即交卷（`/api/review/complete`），带上按错误数折算的
-          SM-2 评级。**不**上报练习会话 —— 队列没有「课时节次」这回事，
-          拿 lessonId 硬写一条 practice_sessions 只会污染课时统计。
-        */
-        if (reviewMode && parentId && reviewIdsRef.current.has(parentId)) {
-          void fetch("/api/review/complete", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              sentenceId: parentId,
-              grade: reviewGradeForMistakes(sentenceMistakesRef.current),
-            }),
-          }).catch((e) => { console.error("[Review] 复习交卷失败:", e) })
-        }
         // 上报进度（fire-and-forget），与旧版走同一个接口
         if (parentId && !reviewMode) {
           sessionMistakesRef.current += sentenceMistakesRef.current
@@ -3281,6 +3200,7 @@ export function DictationPractice({
         // 真正入队的动作在 `/api/practice/record` 里 —— 两边各写一个 3 就会漂。
         const threshold = MISTAKE_THRESHOLD_FOR_REVIEW
         if (
+          !reviewMode &&
           !mistakeRecordedRef.current &&
           threshold > 0 &&
           sentenceMistakesRef.current >= threshold
@@ -3528,7 +3448,7 @@ export function DictationPractice({
  // `completedSentences` 的合并物：两个集合原逻辑里恒同增同减（见
   // `markCurrentSentenceComplete` 一次加两处），本仓的听写模式也一直只用下标
   // 这一套，没有理由为口语再拆一份按 id 的。
-  const markSpeakingComplete = useCallback(() => {
+  const markSpeakingComplete = useCallback(async () => {
     const idx = currentIndexRef.current
     const s = sentencesRef.current[idx]
     const parentId = baseSentenceId(s?.id ?? "")
@@ -3540,12 +3460,14 @@ export function DictationPractice({
      * 键用句子 id（拿不到 id 时退回 `idx`），不用下标 —— 换课节时下标会重叠。
      */
     const key = s?.id ?? `idx:${idx}`
-    if (reportedCompleteRef.current.has(key)) return
+    if (reportedCompleteRef.current.has(key)) return true
+    if (reviewMode && !(await submitReviewAttempt(parentId, 0))) return false
     reportedCompleteRef.current.add(key)
 
     // 纯函数地算出「加了这一句之后」的完成集合，供状态更新与上报共用。
     const next = new Set(completedRef.current).add(idx)
     setCompleted((prev) => (prev.has(idx) ? prev : new Set(prev).add(idx)))
+    if (reviewMode) return true
 
  // 记完成时同时上报进度（`recordProgressV2(true,'', [])`）。
     // 分数 0 只是占位 —— `/api/practice/sessions` 的入参本来就只有
@@ -3560,7 +3482,7 @@ export function DictationPractice({
         elapsedSeconds: timerRef.current,
         state: next.size >= sentencesRef.current.length && sentencesRef.current.length > 0 ? "completed" : "active",
     })
-    if (parentId) {
+    if (!reviewMode && parentId) {
       // `mistakes: 0` —— 口语模式没有「敲错」的概念，扣分走评分而不是错误计数。
       void fetch("/api/practice/record", {
         method: "POST",
@@ -3579,7 +3501,8 @@ export function DictationPractice({
         }),
       }).catch((e) => { console.error(e) })
     }
-  }, [courseId, lessonId, mode, postPracticeSession])
+    return true
+  }, [courseId, lessonId, mode, postPracticeSession, reviewMode, submitReviewAttempt])
 
   const handleSpeakingScore = useCallback(
     (score: number) => {
@@ -3593,7 +3516,7 @@ export function DictationPractice({
         triggerSuccessEffects()
         sfxChime()
       }
-      if (score >= 70) markSpeakingComplete()
+      if (score >= 70) void markSpeakingComplete()
     },
     [markSpeakingComplete, triggerSuccessEffects],
   )
@@ -3610,7 +3533,7 @@ export function DictationPractice({
    *   2. **走到最后一句 → 完成页**（不校验哪句练过，见 handleSpeakingAdvance 里
    *      的说明；2026-10 与听写模式统一成同一口径）。
    */
-  const handleSpeakingAdvance = useCallback(() => {
+  const handleSpeakingAdvance = useCallback(async () => {
     // 与 `advance` 同一道时长闸门：口语模式不走 `advance`，自己直接
     // `setCurrentIndex` 推进，所以这里也要拦一次，否则换个模式就绕过了。
     if (freeTimeRef.current?.exhausted) {
@@ -3619,7 +3542,7 @@ export function DictationPractice({
     }
     const idx = currentIndexRef.current
     const total = sentencesRef.current.length
-    markSpeakingComplete()
+    if (!(await markSpeakingComplete())) return
 
  // 原逻辑在切句前有 5 秒冷却（`SENTENCE_SWITCH_COOLDOWN`），
     // 但那条只拦「用户主动切句」，`nextSentence` 内部推进不受限。我们的
@@ -3703,7 +3626,7 @@ export function DictationPractice({
  // 3. **答错不聚焦输入框。** `firstIncorrectInput` 只在听写分支
   //      被赋值（拼图没有输入框），拼图自然是 no-op。
   const handlePuzzleResult = useCallback(
-    (correct: boolean, userInput: string) => {
+    async (correct: boolean, userInput: string) => {
  // 每次提交都先清状态：`checkAnswer()` 开头
       // `resultMessage.classList.remove('show','success','error')`
       // 。听写分支已做了同一件事，拼图也必须做 ——
@@ -3712,15 +3635,16 @@ export function DictationPractice({
       // 而 React 复用的是同一个节点、类名来自 state。
       setResultMessage("")
       if (correct) {
+        const parentId = baseSentenceId(sentence?.id ?? "")
+        if (reviewMode && !(await submitReviewAttempt(parentId, sentenceMistakesRef.current))) return
         sfxChime()
         triggerSuccessEffects()
         const idx = currentIndexRef.current
         const total = sentencesRef.current.length
         setCompleted((prev) => new Set(prev).add(idx))
-        const parentId = baseSentenceId(sentence?.id ?? "")
  // 成功分支上报进度（`recordProgressV2(true,'', [])`）并
         // `completedIndexesSet.add(currentSentenceIndex)`。
-        if (parentId) {
+        if (parentId && !reviewMode) {
           sessionMistakesRef.current += sentenceMistakesRef.current
           void postPracticeSession({
               lessonId,
@@ -3776,17 +3700,18 @@ export function DictationPractice({
   // 与拼图对齐（成功音效 + completed + sessions 上报），但不进复习屏 ——
   // 打字练的是连续击键的节奏，逐句弹复习页会打断节奏；直接 advance()。
   const handleFingeringResult = useCallback(
-    (correct: boolean, mistakeCount: number) => {
+    async (correct: boolean, mistakeCount: number) => {
       setResultMessage("")
       if (!correct) return
+      const parentId = baseSentenceId(sentence?.id ?? "")
+      if (reviewMode && !(await submitReviewAttempt(parentId, mistakeCount))) return
       sfxChime()
       triggerSuccessEffects()
       const idx = currentIndexRef.current
       const total = sentencesRef.current.length
       setCompleted((prev) => new Set(prev).add(idx))
       if (mistakeCount > 0) setMistaken((prev) => new Set(prev).add(idx))
-      const parentId = baseSentenceId(sentence?.id ?? "")
-      if (parentId) {
+      if (parentId && !reviewMode) {
         sessionMistakesRef.current += mistakeCount
         void postPracticeSession({
             lessonId,
@@ -3917,6 +3842,7 @@ export function DictationPractice({
   // ── 上报：整句完成 / 金币 / 分析 ─────────────────────────────────────────────
   useEffect(() => {
     if (status !== "review") return
+    if (reviewMode) return
     const parentId = baseSentenceId(sentence?.id ?? "")
     const s = sentencesRef.current[currentIndexRef.current]
     if (!s?.id) return
@@ -4178,7 +4104,6 @@ export function DictationPractice({
         e.preventDefault()
         return
       }
-      if (moreSettingsOpen) { setMoreSettingsOpen(false); e.preventDefault(); return }
  // 快捷键弹窗最后关（它是最上层的浮层）。关闭时还要
       // 顺手 cancelShortcutRecording，所以这里一并清掉录制态。
       if (shortcutModalOpen) {
@@ -4192,7 +4117,7 @@ export function DictationPractice({
     }
     document.addEventListener("keydown", onKey)
     return () => document.removeEventListener("keydown", onKey)
-  }, [personalizationOpen, moreSettingsOpen, showHint, shortcutModalOpen])
+  }, [personalizationOpen, showHint, shortcutModalOpen])
 
   /**
  * 点击面板外收起卡片下拉（全局 click 收口）：
@@ -4646,13 +4571,7 @@ export function DictationPractice({
       style={
         {
           ...practiceStyleVars(practiceSettings),
-          /*
-            句图大小。写到壳元素上而不是 PracticeImage 的容器上：
-            `.full-sentence-image` 的宽度规则在 practice-ui-tuning.css 的
-            `.practice-shell …` 作用域里，变量从壳继承下去即可，且口语/复习屏
-            共用同一张图，不用逐处传参。
-          */
-          "--sentence-image-scale": String(SENTENCE_IMAGE_SCALE_VALUES[imageScale]),
+          "--sentence-image-scale": String(SENTENCE_IMAGE_SCALE_VALUES[sentenceImageScale]),
         } as CSSProperties
       }
       onPointerDown={handleShellPointerDown}
@@ -4747,26 +4666,43 @@ export function DictationPractice({
                 </svg>
               </button>
               {/*
-                全屏：**开关**（2026-11 用户要求「全屏、退出全屏按钮改为 switch」）。
-                此前是「全屏/退出」文字按钮 + 沉浸态下额外一个纯图标退出键，两处
-                入口说同一件事、状态还得靠文字才知道；现在合成一个 role=switch：
-                开 = 在全屏里，关 = 回窗口。
+                全屏（2026-11-19 用户要求改写）：
+                此前是一个 `role="switch"` 的滑块（2026-11 用户当时要求「改为 switch」），
+                但它和旁边「常见问题 / 反馈 / 设置」三个按钮长得完全不是一类，
+                一排控件里混进一个滑块很跳。现在统一成**文字按钮**：
+                图标 + 「全屏 / 退出全屏」，与同排其它按钮同一套 .header-icon-btn 样式。
+                沉浸模式与手机端只留图标（CSS 收 label），因为那两种情况顶栏最挤。
+                `aria-pressed` 表达开关状态，语义上仍是"开/关"，只是不再是滑块。
               */}
               <button
                 type="button"
                 id="headerFullscreenBtn"
-                className="header-fingering-switch"
-                role="switch"
-                aria-checked={fullscreen}
-                data-on={fullscreen}
+                className="header-icon-btn"
+                aria-pressed={fullscreen}
                 aria-label={fullscreen ? "退出全屏" : "进入全屏"}
                 title={fullscreen ? "退出全屏" : "进入全屏（隐藏浏览器地址栏，练习区更大）"}
                 onClick={toggleFullscreen}
               >
-                <span className="header-fingering-switch-track" aria-hidden="true">
-                  <span className="header-fingering-switch-thumb" />
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  {fullscreen ? (
+                    <>
+                      <path d="M8 3v3a2 2 0 0 1-2 2H3" />
+                      <path d="M21 8h-3a2 2 0 0 1-2-2V3" />
+                      <path d="M3 16h3a2 2 0 0 1 2 2v3" />
+                      <path d="M16 21v-3a2 2 0 0 1 2-2h3" />
+                    </>
+                  ) : (
+                    <>
+                      <path d="M3 8V5a2 2 0 0 1 2-2h3" />
+                      <path d="M16 3h3a2 2 0 0 1 2 2v3" />
+                      <path d="M21 16v3a2 2 0 0 1-2 2h-3" />
+                      <path d="M8 21H5a2 2 0 0 1-2-2v-3" />
+                    </>
+                  )}
+                </svg>
+                <span className="header-icon-btn-label">
+                  {fullscreen ? "退出全屏" : "全屏"}
                 </span>
-                <span className="header-fingering-switch-label">全屏</span>
               </button>
               <button
                 type="button"
@@ -5031,7 +4967,6 @@ export function DictationPractice({
                           // 打开模态框时把齿轮下拉收掉：否则关掉模态框后下拉还在，
                           // 用户会以为「点了空白但没关」。
                           setSettingsOpen(false)
-                          setMoreSettingsOpen(true)
                         }}
                       />
                     </div>
@@ -6377,14 +6312,27 @@ export function DictationPractice({
         themeStyle={themeStyle}
         onThemeStyleChange={changeThemeStyle}
         onClose={() => setPracticePanelOpen(false)}
-        onOpenMoreSettings={() => {
-          setPracticePanelOpen(false)
-          setSettingsOpen(true)
+        onShowChineseChange={(next) => updatePracticeSettings({ showChinese: next })}
+        sentenceImageScale={sentenceImageScale}
+        sentenceImageScaleOptions={(Object.keys(SENTENCE_IMAGE_SCALE_LABELS) as SentenceImageScaleKey[]).map((k) => ({
+          id: k,
+          label: SENTENCE_IMAGE_SCALE_LABELS[k],
+        }))}
+        onSentenceImageScaleChange={(id) => {
+          const key = id as SentenceImageScaleKey
+          setSentenceImageScale(key)
+          saveSentenceImageScale(key)
         }}
-        moreSettingsCount={9}
         voiceValue={voiceChoice.value}
         voiceOptions={voiceChoice.options}
         onVoiceChange={changeVoice}
+        skin={keyboardSkin}
+        skinOptions={PKB_SKIN_LIST}
+        onSkinChange={(id) => {
+          const next = id as PracticeKeyboardSkin
+          setPkbSkin(next)
+          toast.info(`已切换为${pkbSkinMeta(next).label}`, { duration: 2000 })
+        }}
         showSegmentPractice={mode === "dictation" || mode === "learning"}
         shortcutRows={VISIBLE_SHORTCUT_IDS.map((id) => ({
           id,
@@ -6563,231 +6511,6 @@ export function DictationPractice({
         面板内部的事件也会冒泡上来，不判这一下，点任何一行开关都会顺手把面板关掉。
         写法与上面的个性化设置一致（它一直就是这么做的）。
       */}
-      <div className={`personalization-modal${moreSettingsOpen ? " show" : ""}`} id="moreSettingsModal"
-        /*
-          用 pointerdown 而不是 click：click 要等 mousedown→mouseup 成对完成，
-          期间任何一层把事件拦掉（拖拽、触摸手势、页面自己的点击收口）都会让
-          关闭静默失效。判断条件也从「target 就是遮罩本身」放宽成
-          「不在面板内容里」—— 遮罩上万一有别的子节点也不会漏。
-        */
-        onPointerDown={(e) => {
-          const t = e.target as HTMLElement | null
-          if (!t?.closest(".personalization-modal-content")) setMoreSettingsOpen(false)
-        }}>
-        <div className="personalization-modal-content">
-          <div className="personalization-modal-header">
-            <div className="isp-head-l">
-              <span className="isp-eyebrow">Details</span>
-              <h3>更多设置</h3>
-            </div>
-            <button type="button" className="personalization-close-btn" id="closeMoreSettingsModal"
-              aria-label="关闭" onClick={() => setMoreSettingsOpen(false)}>
-              <IconClose />
-            </button>
-          </div>
-          <div className="personalization-modal-body">
-            <MoreSettingsRow
-              label="显示音标"
-              hint="关闭后听写答案和复习界面不显示音标"
-              control={
-                <MoreSettingsToggle
-                  id="showPhoneticsToggle"
-                  on={showPhonetics}
-                  onChange={(next) => {
-                    setShowPhonetics(next)
-                    saveShowPhonetics(next)
-                    toast.info(next ? "已开启音标显示" : "已关闭音标显示", { duration: 2000 })
-                  }}
-                />
-              }
-            />
-
-            <MoreSettingsRow
-              label="输入框音标"
-              hint="听写 / 学习 / 口语时，在输入框下方显示逐词音标（缺音标的词留白）"
-              control={
-                <MoreSettingsToggle
-                  id="slotPhoneticsToggle"
-                  on={slotPhonetics}
-                  onChange={(next) => {
-                    setSlotPhonetics(next)
-                    saveSlotPhonetics(next)
-                    toast.info(next ? "已开启输入框音标" : "已关闭输入框音标", { duration: 2000 })
-                  }}
-                />
-              }
-            />
-
-            {/*
-              指法开关**不在这里**：用户明确要求它挂在进度条右下方，
-              已移到顶栏 .header-meta 行尾（#fingeringEnabledSwitch）。
-              两个入口并存会各改各的、看起来像两个开关，所以这里直接不留。
-            */}
-
-            <MoreSettingsRow
-              label="显示中文"
-              hint="关闭后听写时不显示中文提示，便于自测"
-              control={
-                <MoreSettingsToggle
-                  id="showChineseToggle"
-                  on={showChinese}
-                  onChange={() => toggleChinese()}
-                />
-              }
-            />
-
-            {/*
-              练习配图开关。
-
-              2026-11 从「显示句子图片（部分课程支持）」改名而来。现在管的是
-              `sentenceStageImage` / `fragmentStageImage` 两张图（整句阶段与拆句
-              重组阶段各一张），规则是「有句图显示句图，没句图显示词图，都没有就
-              不显示」—— 见 `lib/practice-image`。`sentenceImage` 这个 state 名和
-              它落盘的 key **故意没改** —— 改了就得多写一段迁移，而语义没变
-              （用户要不要在练习页看配图），老用户的偏好直接沿用。
-
-              上头那段「开关在、渲染器永远不会触发」的历史注释随之作废：
-              那个年代句图要靠 `sentences.image_name` 字段，表里根本没这列；
-              现在图来自 `lib/sentence-images` 清单 + `lib/word-images` 静态表，
-              不需要任何数据库字段。
-            */}
-            <MoreSettingsRow
-              label="显示练习配图"
-              hint="开启后有句子配图就显示句图，没有就用单词配图，关闭可节省空间和流量"
-              control={
-                <MoreSettingsToggle
-                  id="sentenceImageToggle"
-                  on={sentenceImage}
-                  onChange={(next) => {
-                    setSentenceImage(next)
-                    saveSentenceImage(next)
-                    toast.info(next ? "已开启练习配图" : "已关闭练习配图", { duration: 2000 })
-                  }}
-                />
-              }
-            />
-
-            {/*
-              句图大小（2026-11 用户：「句图稍微大一些，并加一个能调大小的设置项」）。
-
-              用原生 select 而不是滑杆：只有四档，滑杆的连续值没有语义，用户也说不清
-              「1.07 倍」是什么观感；档位名还能直接进 localStorage、容忍脏值。
-              只在「显示练习配图」开着时才有意义，但**不禁用** —— 禁用态要额外解释
-              「为什么点不了」，而调档本身是一个纯偏好，关着图时调完再开也成立。
-            */}
-            <MoreSettingsRow
-              label="句图大小"
-              hint="调整整句练习页配图的大小（手机竖屏下图片已占满宽度，档位不生效）"
-              control={
-                <label className="more-settings-native-select-wrap" htmlFor="sentenceImageScaleSelect">
-                  <select
-                    className="more-settings-native-select"
-                    id="sentenceImageScaleSelect"
-                    aria-label="句图大小"
-                    value={imageScale}
-                    onChange={(e) => {
-                      const next = e.target.value as SentenceImageScaleKey
-                      setImageScale(next)
-                      saveSentenceImageScale(next)
-                      toast.info(`句图大小：${SENTENCE_IMAGE_SCALE_LABELS[next]}`, { duration: 1500 })
-                    }}
-                  >
-                    {(Object.keys(SENTENCE_IMAGE_SCALE_LABELS) as SentenceImageScaleKey[]).map((k) => (
-                      <option key={k} value={k}>
-                        {SENTENCE_IMAGE_SCALE_LABELS[k]}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              }
-            />
-
-            <MoreSettingsRow
-              label="下一句预览"
-              hint="复习界面底部显示即将练习的下一句中文"
-              control={
-                <MoreSettingsToggle
-                  id="nextSentencePreviewToggle"
-                  on={nextPreview}
-                  onChange={(next) => {
-                    setNextPreview(next)
-                    saveNextPreview(next)
- // 关闭时的文案特意点明「下一句进入时生效」，
-                    // 因为复习屏是当帧就已经渲染好的，改开关不会立刻收起当前预览。
-                    toast.info(
-                      next ? "已开启下一句预览" : "已关闭下一句预览（下一句进入时生效）",
-                      { duration: 2000 },
-                    )
-                  }}
-                />
-              }
-            />
-
-            <MoreSettingsRow
-              label="答对烟花效果"
-              hint="关闭后答对时不显示烟花动画，减少性能开销"
-              control={
-                <MoreSettingsToggle
-                  id="confettiEffectToggle"
-                  on={confetti}
-                  onChange={(next) => {
-                    setConfetti(next)
-                    saveConfetti(next)
-                    toast.info(next ? "已开启烟花效果" : "已关闭烟花效果", { duration: 2000 })
-                  }}
-                />
-              }
-            />
-
-            <MoreSettingsRow
-              label="声音频谱动画"
-              hint="关闭后播放语音时不显示频谱波形动画"
-              control={
-                <MoreSettingsToggle
-                  id="audioVisualizerToggle"
-                  on={audioVisualizer}
-                  onChange={(next) => {
-                    setAudioVisualizer(next)
-                    saveAudioVisualizer(next)
-                    toast.info(next ? "已开启频谱动画" : "已关闭频谱动画", { duration: 2000 })
-                  }}
-                />
-              }
-            />
-
-            <MoreSettingsRow
-              label="底部工具栏样式"
-              hint="紧凑模式可减少工具栏高度，为输入区域留出更多空间"
-              control={
- // 用 label[for] 包原生 select，点击任意位置都能展开
-                <label className="more-settings-native-select-wrap" htmlFor="toolbarDensitySelect">
-                  <select
-                    className="more-settings-native-select"
-                    id="toolbarDensitySelect"
-                    aria-label="底部工具栏样式"
-                    value={toolbarDensity}
-                    onChange={(e) => {
-                      const next = e.target.value as ToolbarDensity
-                      setToolbarDensity(next)
-                      saveToolbarDensity(next)
-                      toast.info(
-                        next === "compact" ? "已切换为紧凑工具栏" : "已切换为常规工具栏",
-                        { duration: 2000 },
-                      )
-                    }}
-                  >
-                    <option value="normal">常规</option>
-                    <option value="compact">紧凑</option>
-                  </select>
-                </label>
-              }
-            />
-
-          </div>
-        </div>
-      </div>
-      {/* 意见反馈弹窗（2026-11 用户要求）：fixed 蒙层挂在壳层根节点，四种模式都可用；
-          context 为空（上下文尚未登记，如加载失败屏）时按无附带渲染，行为与其它入口一致。 */}
       <FeedbackModal
         open={feedbackOpen}
         onClose={() => setFeedbackOpen(false)}

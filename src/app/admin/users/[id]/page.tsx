@@ -8,6 +8,7 @@ import { eventLabel } from "@/lib/analytics-events"
 import { describeSignupSource } from "@/lib/signup-source"
 import { useAdminFetch } from "@/lib/admin-fetch"
 import { formatAdminTime } from "@/lib/admin-time"
+import { UserLearningOverview } from "@/components/admin/UserLearningOverview"
 
 const { Title, Text } = Typography
 
@@ -260,6 +261,8 @@ export default function UserShow() {
         </Descriptions>
       </Card>
 
+      <UserLearningOverview userId={id} />
+
       {/* 基础资料 */}
       <Card style={{ marginBottom: 16 }}>
         <Descriptions bordered column={{ xs: 1, sm: 2 }}>
@@ -288,6 +291,35 @@ export default function UserShow() {
           <Descriptions.Item label="钻石">{(record.diamonds as number) || 0}</Descriptions.Item>
           <Descriptions.Item label="金币">{(record.coins as number) || 0}</Descriptions.Item>
           <Descriptions.Item label="邀请码">{(record.inviteCode as string) || "-"}</Descriptions.Item>
+          {/* 邀请关系：往上是谁带进来的、往下他自己带了几个人。
+              原先详情页只有邀请码，看不到归属 —— 排查返佣争议时必须在两个
+              用户之间来回跳。 */}
+          <Descriptions.Item label="上级（邀请人）">
+            {(() => {
+              const up = record.upline as
+                | { id: string; name: string; phoneMasked: string | null; isPartner: boolean }
+                | null
+              if (!up) return <Text type="secondary">无（自然注册 / 扫码进入）</Text>
+              return (
+                <Space size={6} wrap>
+                  <Link href={`/admin/users/${up.id}`} style={{ color: "#1677ff" }}>
+                    {up.name}
+                  </Link>
+                  {up.phoneMasked ? <Text type="secondary">{up.phoneMasked}</Text> : null}
+                  {up.isPartner ? <Tag color="gold">合伙人</Tag> : null}
+                </Space>
+              )
+            })()}
+          </Descriptions.Item>
+          <Descriptions.Item label="归属绑定时间">
+            {record.referredAt ? formatAdminTime(record.referredAt as string) : "-"}
+          </Descriptions.Item>
+          <Descriptions.Item label="直属下级">
+            {(() => {
+              const n = Number(record.downlineCount ?? 0)
+              return n ? <Text strong>{n} 人</Text> : <Text type="secondary">0 人</Text>
+            })()}
+          </Descriptions.Item>
           <Descriptions.Item label="会员状态">
             {record.isPro ? (
               <Tag color="blue">PRO</Tag>

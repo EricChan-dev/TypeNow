@@ -10,7 +10,7 @@ import { parseBooleanEnv } from "./channel-config"
  *     （前端还不还按钮都绕不过去）。
  *   · 分账：`settleAlipayCommission()` 进函数就 skipped。
  *   · 绑定页：`/home/partner/alipay` 与 `/api/partner/alipay` 一并关掉，
- *     除非出款侧 `PAYOUT_ALIPAY_ENABLED` 开着（那是另一条账，见 page.tsx）。
+ *     除非出款侧 `PAYOUT_MODE` 放开了支付宝通道（那是另一条账，见 page.tsx）。
  *
  * ── 为什么不再读 `PAYMENT_ALIPAY_DISABLED` ──────────────────────────────────
  *

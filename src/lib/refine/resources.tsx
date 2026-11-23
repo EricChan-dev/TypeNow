@@ -7,6 +7,7 @@ import {
   SafetyCertificateOutlined, CommentOutlined, PieChartOutlined, ReadOutlined,
   FundOutlined, FolderOutlined, TeamOutlined, WalletOutlined,
   RobotOutlined, SettingOutlined, MobileOutlined, CustomerServiceOutlined,
+  PictureOutlined,
 } from "@ant-design/icons"
 
 /**
@@ -83,6 +84,12 @@ export const resources: IResourceItem[] = [
     name: "materials",
     list: "/admin/materials",
     meta: { label: "教材导入", icon: <UploadOutlined />, parent: "content" },
+  },
+  {
+    // 素材库：只登记外链（图片/视频），文件不落本站 —— 见 db/migrations/00079。
+    name: "media",
+    list: "/admin/media",
+    meta: { label: "素材库", icon: <PictureOutlined />, parent: "content" },
   },
   {
     name: "knowledge",
@@ -170,6 +177,11 @@ export const resources: IResourceItem[] = [
     name: "ai-cost",
     list: "/admin/ai-cost",
     meta: { label: "AI 成本", icon: <PieChartOutlined />, parent: "insight" },
+  },
+  {
+    name: "content-analytics",
+    list: "/admin/content-analytics",
+    meta: { label: "内容分析", icon: <BarChartOutlined />, parent: "insight" },
   },
   {
     name: "analytics",

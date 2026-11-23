@@ -44,9 +44,13 @@ describe("推广看板：响应式数据驾驶舱", () => {
       expect(css, section).toContain(`.${section}`)
     }
     expect(dashboard).toContain("partner-dashboard__tasks")
-    for (const label of ["今日任务", "复制邀请链接", "生成分享海报", "推广素材", "邀请明细", "佣金流水", "从第一笔佣金开始记录"]) {
+    for (const label of ["今日任务", "复制邀请链接", "生成分享海报", "邀请明细", "佣金流水", "从第一笔佣金开始记录"]) {
       expect(dashboard).toContain(label)
     }
+    // 分享链接与海报保留；官方成品素材入口和内容由共享开关隐藏。
+    expect(dashboard).toContain("PROMOTION_MATERIALS_VISIBLE && tab === \"scripts\"")
+    expect(dashboard).toContain('[["link", "邀请链接"], ["poster", "分享海报"]')
+    expect(dashboard).not.toContain("领一份推广素材")
     expect(dashboard).not.toContain("max-w-lg mx-auto")
     expect(css).toContain("--partner-track-width: 1180px")
     expect(css).toContain("overflow-wrap: anywhere")
@@ -164,8 +168,11 @@ describe("提现金额可输入且由服务端按整行选择", () => {
 
   it("提交用户输入金额，服务端返回实际金额", () => {
     const route = stripComments(read("src/app/api/partner/withdraw/route.ts"))
-    // 2026-11-19：「提现只支持支付宝」，通道不再由用户选择（界面上也没有切换按钮）。
-    expect(client).toContain('JSON.stringify({ amount: withdrawAmount, payoutProvider: "alipay" })')
+    // 通道不再写死在客户端：2026-11-19 曾固定 "alipay"，2026-11 支付宝「商家转账」
+    // 因产品准入被拒后切回微信，写死会让提现页整个指向一个必然 403 的通道。
+    // 现在提交的是 applyDashboard 按 PAYOUT_*_ENABLED 选出的 provider。
+    expect(client).toContain("payoutProvider: provider")
+    expect(client).not.toContain('payoutProvider: "alipay"')
     expect(route).toContain("requestedAmount: requestedFen")
     expect(route).toContain("selectCommissionRows")
   })

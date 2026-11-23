@@ -156,6 +156,10 @@ export function PracticeFaqButton({ className }: { className?: string }) {
         <span aria-hidden="true" className="pfaq-q-mark">
           ?
         </span>
+        {/* 2026-11-19 用户要求：常见问题 / 全屏 / 设置 三项统一成「图标 + 文字」的
+            文字按钮；窄屏与沉浸模式由 CSS 只留图标（见 practice-ui-tuning.css
+            的 `header-icon-btn-label` 规则）。 */}
+        <span className="header-icon-btn-label">常见问题</span>
       </button>
 
       {open && typeof document !== "undefined"

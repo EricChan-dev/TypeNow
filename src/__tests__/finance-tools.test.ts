@@ -29,6 +29,28 @@ describe("财务对账安全边界", () => {
   it("退款需另核退款明细，不冒充支付匹配", () => {
     expect(reconcileWechatBills(local, parseWechatBillCsv(`${header}\ntx1,o1,REFUND,10`))[0].result).toBe("unsupported_refund_row")
   })
+  it("双向报告缺单，不把单边记录当作匹配", () => {
+    const official = parseWechatBillCsv(`${header}\ntx2,o2,SUCCESS,20`)
+    expect(reconcileWechatBills(local, official).map((row) => [row.outTradeNo, row.result])).toEqual([
+      ["o2", "local_missing"],
+      ["o1", "official_missing"],
+    ])
+    expect(reconcileWechatBills([], [])).toEqual([])
+  })
+  it("同一订单支付与退款多行均保留，退款不能被支付行覆盖", () => {
+    const official = parseWechatBillCsv(`${header}\ntx1,o1,SUCCESS,10\ntx1,o1,REFUND,10`)
+    expect(reconcileWechatBills(local, official).map((row) => row.result)).toEqual([
+      "matched", "unsupported_refund_row",
+    ])
+  })
+  it("核对不修改输入订单或官方账单", () => {
+    const official = parseWechatBillCsv(`${header}\ntx1,o1,SUCCESS,11`)
+    const frozenLocal = Object.freeze(local.map((row) => Object.freeze({ ...row })))
+    const frozenOfficial = Object.freeze(official.map((row) => Object.freeze({ ...row })))
+    const before = JSON.stringify({ frozenLocal, frozenOfficial })
+    expect(reconcileWechatBills(frozenLocal, frozenOfficial)[0].result).toBe("amount_mismatch")
+    expect(JSON.stringify({ frozenLocal, frozenOfficial })).toBe(before)
+  })
   it("拒绝不支持格式和未闭合引号", () => {
     expect(() => parseWechatBillCsv("随便的文件")).toThrow()
     expect(() => parseWechatBillCsv(`${header}\n\"abc`)).toThrow()

@@ -174,7 +174,9 @@ async function upsertWeChatUser(
         avatar: wechatUser.headimgurl || user.avatar,
         wechatOpenid: wechatUser.openid,
         wechatOpenidAppId: flowType === "oa" ? process.env.WECHAT_OA_APP_ID : process.env.WECHAT_APP_ID,
-        wechatUnionid: wechatUser.unionid || null,
+        // 不能写成 unionid || null：公众号没绑开放平台（或本次授权没返回 unionid）
+        // 时会把库里已有的 unionid 覆盖掉，而 unionid 是跨 appid 认人的唯一凭据。
+        wechatUnionid: wechatUser.unionid || user.wechatUnionid || null,
         wechatAccessToken: tokenData.access_token,
         wechatRefreshToken: encrypt(tokenData.refresh_token),
         wechatTokenExpiresAt: tokenExpiresAt,
@@ -377,7 +379,8 @@ async function handleWechatBind(
     .set({
       wechatOpenid: wechatUser.openid,
       wechatOpenidAppId: process.env.WECHAT_OA_APP_ID,
-      wechatUnionid: wechatUser.unionid || null,
+      // 同上：本次授权没返回 unionid 时，不能把库里已有的抹成 NULL
+      wechatUnionid: wechatUser.unionid || currentUser.wechatUnionid || null,
       // snsapi_base 不返回昵称头像，静默授权时保留用户现有的资料不动
       ...(silentBind
         ? {}

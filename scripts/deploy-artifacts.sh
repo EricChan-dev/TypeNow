@@ -1,210 +1,74 @@
 #!/usr/bin/env bash
-# 部署到「新主体服务器」（miaoxueshe.cn / 121.41.207.136）。
-#
-# 为什么不在服务器上构建：那台机器是 2C2G，`next build` 的内存峰值会把它打爆（swap 抖动、
-# pm2 被 OOM killer 干掉）。所以固定流程是：**本机构建 → 只推构建产物**。
-#
-# 和 scripts/deploy-miaoxueshe.sh 的区别：那个脚本假设服务器上能 `pnpm build`，且用
-# /srv/miaoxueshe 的多版本 release 目录；这台机器上 /srv 从未落地，应用就跑在
-# /home/admin/TypeNow，目录里也没有 .git（代码是拷过去的），所以 `git pull` 那套在这里
-# 不成立，只能推产物。
-#
-# 用法：
-#   scripts/deploy-artifacts.sh              # 本机构建 + 推送 + 原子切换 + 健康检查
-#   SKIP_BUILD=1 scripts/deploy-artifacts.sh # 复用本机已有的 .next
-#   DRY_RUN=1 scripts/deploy-artifacts.sh    # 只打包和打印计划，不碰服务器
-#
-# 可覆盖的环境变量：
-#   DEPLOY_HOST   目标主机       （默认 121.41.207.136）
-#   DEPLOY_USER   ssh 用户       （默认 root）
-#   DEPLOY_DIR    服务器应用目录 （默认 /home/admin/TypeNow）
-#   PM2_APP       pm2 应用名     （默认 typenow，跑在 admin 用户下，不是 root！）
-#   KEEP_ROLLBACK 保留几个历史 .next（默认 2）
-#   ALLOW_DEPS_CHANGE=1 锁文件变化时允许在服务器上 pnpm install（默认直接中止）
-#
-# 回滚：脚本失败会自动回滚；手工回滚命令在结尾会打印出来。
+# 2C2G 服务器只解包和重启既有单进程：绝不 build/install。
+# SKIP_BUILD=1 复用本地构建；DRY_RUN=1 本地打包验证，绝不连接远端。
+# 完整事务和 public 归属约定见 docs/deploy-artifacts.md。
 set -euo pipefail
-
 DEPLOY_HOST="${DEPLOY_HOST:-121.41.207.136}"
 DEPLOY_USER="${DEPLOY_USER:-root}"
 DEPLOY_DIR="${DEPLOY_DIR:-/home/admin/TypeNow}"
 PM2_APP="${PM2_APP:-typenow}"
 KEEP_ROLLBACK="${KEEP_ROLLBACK:-2}"
+# 解释器可切换：生产机默认 python3 是 3.6.8（EOL），而 helper 需要 3.8+ 的
+# Path.unlink(missing_ok=True) 等 API。发布路径不允许在服务器上装软件，
+# 所以由运维一次性装好 python3.11，再用 PYTHON_BIN 指过去 —— 不改变系统默认
+# 解释器（dnf 走 /usr/libexec/platform-python，与本开关无关）。
+PYTHON_BIN="${PYTHON_BIN:-python3}"
 DRY_RUN="${DRY_RUN:-0}"
-
+SKIP_BUILD="${SKIP_BUILD:-0}"
+die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
+[[ "${ALLOW_DEPS_CHANGE:-0}" == 0 ]] || die 'ALLOW_DEPS_CHANGE is forbidden; provision dependencies separately, never on this release path'
+[[ "$KEEP_ROLLBACK" =~ ^[1-9][0-9]*$ ]] || die 'KEEP_ROLLBACK must be >= 1'
+[[ "$PM2_APP" =~ ^[A-Za-z0-9_-]+$ ]] || die 'invalid PM2_APP'
+[[ "$DEPLOY_HOST" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ && "$DEPLOY_USER" =~ ^[A-Za-z_][A-Za-z0-9_-]*$ ]] || die 'invalid SSH target'
+[[ "$DEPLOY_DIR" == /* && "$DEPLOY_DIR" != / && "$DEPLOY_DIR" != *$'\n'* ]] || die 'DEPLOY_DIR must be an absolute application path'
+[[ "$DRY_RUN" =~ ^[01]$ && "$SKIP_BUILD" =~ ^[01]$ ]] || die 'flags must be 0 or 1'
+# 只允许朴素的可执行名/绝对路径，避免把任意内容拼进远端命令。
+[[ "$PYTHON_BIN" =~ ^[A-Za-z0-9_./-]+$ ]] || die 'invalid PYTHON_BIN'
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$REPO_ROOT"
+# 在 build 前拒绝旧解释器，不能等 helper 导入时报错才发现版本不兼容。
+PYTHON_VERSION_CHECK='import sys; sys.exit(0 if sys.version_info >= (3, 8) else "Python 3.8+ required (no automatic install)")'
+command -v "$PYTHON_BIN" >/dev/null || die "$PYTHON_BIN: Python 3.8+ required locally (no automatic install)"
+"$PYTHON_BIN" -c "$PYTHON_VERSION_CHECK" || die "$PYTHON_BIN: Python 3.8+ required locally (no automatic install)"
 SSH_TARGET="${DEPLOY_USER}@${DEPLOY_HOST}"
 SSH_OPTS=(-o ConnectTimeout=15 -o StrictHostKeyChecking=accept-new)
-# 有些机器 ~/.ssh/known_hosts 不可写，host key 校验会随机失败，这里允许外部注入参数
 if [[ -n "${DEPLOY_SSH_OPTS:-}" ]]; then
-	# shellcheck disable=SC2206
-	SSH_OPTS+=(${DEPLOY_SSH_OPTS})
+  # 支持既有 -i 等选项，不使用 eval。
+  read -r -a EXTRA_OPTS <<< "$DEPLOY_SSH_OPTS"
+  SSH_OPTS+=("${EXTRA_OPTS[@]}")
 fi
-# 本机 known_hosts 不可写时退到临时文件，否则每次连接都会多一行 "Failed to add the host ..."
-if [[ ! -w "${HOME}/.ssh/known_hosts" ]]; then
-	SSH_OPTS+=(-o UserKnownHostsFile="${TMPDIR:-/tmp}/typenow-known_hosts")
-fi
-
-log() { printf '\033[36m›\033[0m %s\n' "$*"; }
-warn() { printf '\033[33m!\033[0m %s\n' "$*" >&2; }
-die() { printf '\033[31m✗\033[0m %s\n' "$*" >&2; exit 1; }
-
-remote() { ssh "${SSH_OPTS[@]}" "${SSH_TARGET}" "$@"; }
-remote_admin() { remote "su - admin -c $(printf '%q' "$1")"; }
-
-cd "${REPO_ROOT}"
-
-REV="$(git rev-parse --short HEAD)"
-DIRTY="$(git status --porcelain | head -5)"
-if [[ -n "${DIRTY}" ]]; then
-	warn "工作区有未提交改动，部署的是当前磁盘上的代码（非 HEAD ${REV}）："
-	printf '%s\n' "${DIRTY}"
-fi
-
-# ---------------------------------------------------------------- 1. 本机构建
-if [[ "${SKIP_BUILD:-0}" == "1" ]]; then
-	log "跳过构建，复用现有 .next"
-	[[ -f .next/BUILD_ID ]] || die "没有 .next/BUILD_ID，无法复用"
-else
-	log "本机构建（pnpm build）"
-	pnpm build
-fi
-
-BUILD_ID="$(cat .next/BUILD_ID)"
-[[ -n "${BUILD_ID}" ]] || die "BUILD_ID 为空"
-log "构建完成 BUILD_ID=${BUILD_ID} rev=${REV}"
-
-# Next 的 .next/dev 与 .next/cache 是开发/缓存残留，生产不需要（能差出 500MB+）
-TARBALL="/tmp/typenow-next-${BUILD_ID}.tgz"
-log "打包 .next（排除 dev/cache）"
-# macOS 的 bsdtar 会把 com.apple.provenance 等扩展属性写进包头，服务器的 GNU tar 解包时
-# 会为每个文件刷一行 "Ignoring unknown extended header keyword"，几千行噪音能淹掉真正的报错。
-# 注意：bsdtar 3.5 的 --help 里**不列** --no-xattrs，所以只能试一次看它认不认，别用 grep 判断。
-tar_plain() { tar czf "${TARBALL}" -C .next --exclude=./dev --exclude=./cache --exclude='.DS_Store' .; }
-if ! tar czf "${TARBALL}" --no-xattrs -C .next --exclude=./dev --exclude=./cache --exclude='.DS_Store' . 2>/dev/null; then
-	warn "本机 tar 不支持 --no-xattrs，退化为普通打包（服务器解包会有 xattr 噪音）"
-	tar_plain
-fi
-log "包大小：$(du -h "${TARBALL}" | cut -f1)"
-
-# ------------------------------------------------- 2. 依赖检查（锁文件变了必须装）
-LOCAL_LOCK="$(shasum -a 256 pnpm-lock.yaml | cut -d' ' -f1)"
-REMOTE_LOCK="$(remote "cd ${DEPLOY_DIR} && sha256sum pnpm-lock.yaml | cut -d' ' -f1" || echo missing)"
-if [[ "${LOCAL_LOCK}" != "${REMOTE_LOCK}" ]]; then
-	if [[ "${ALLOW_DEPS_CHANGE:-0}" == "1" ]]; then
-		warn "锁文件不一致，将在服务器上 pnpm install（较慢，请耐心）"
-		[[ "${DRY_RUN}" == "1" ]] || remote_admin "cd ${DEPLOY_DIR} && pnpm install --frozen-lockfile"
-	else
-		die "pnpm-lock.yaml 与服务器不一致。依赖有变更时请显式确认：ALLOW_DEPS_CHANGE=1 $0"
-	fi
-fi
-
-if [[ "${DRY_RUN}" == "1" ]]; then
-	log "DRY_RUN：跳过上传与切换。包在 ${TARBALL}"
-	exit 0
-fi
-
-# --------------------------------------------------- 3. 上传产物并原子切换
-log "上传构建产物（约 $(du -h "${TARBALL}" | cut -f1)）"
-scp "${SSH_OPTS[@]}" -q "${TARBALL}" "${SSH_TARGET}:/tmp/"
-
-log "服务器解包 → 原子切换"
-remote bash -s <<EOF
-set -euo pipefail
-cd ${DEPLOY_DIR}
-rm -rf .next-incoming
-mkdir .next-incoming
-tar xzf /tmp/typenow-next-${BUILD_ID}.tgz -C .next-incoming
-test -f .next-incoming/BUILD_ID || { echo "解包产物缺少 BUILD_ID"; exit 1; }
-test -f .next-incoming/BUILD_ID && [ "\$(cat .next-incoming/BUILD_ID)" = "${BUILD_ID}" ] || { echo "BUILD_ID 不匹配"; exit 1; }
-STAMP=\$(date +%Y%m%d-%H%M%S)
-if [ -d .next ]; then mv .next .next-prev-rollback-\${STAMP}; fi
-mv .next-incoming .next
-chown -R admin:admin .next
-echo "\${STAMP}" > .next-last-swap
-EOF
-
-# 保留最近 N 个历史版本，更早的清掉（每个 ~40MB，不清理会吃满小盘）
-remote "cd ${DEPLOY_DIR} && ls -1dt .next-prev-rollback-* 2>/dev/null | tail -n +\$((KEEP_ROLLBACK + 1)) | xargs -r rm -rf; ls -1d .next* 2>/dev/null | tr '\n' ' '; echo"
-
-# ------------------------------------------- 3.5 同步运行时配置文件
-# `next start` 启动时会读 cwd 下的 next.config.ts，**优先于**构建产物里内联的那份。
-# 只推 .next 不推配置，运行时行为就会停在服务器上那份旧文件的年代：2026-11-16 切 CDN
-# 时踩过——.next/required-server-files.js 里已经有 cdn.miaoxueshe.cn，但服务器上的
-# next.config.ts 还停在 11-04 版，`/_next/image` 对新域名一律回 400
-# "url parameter is not allowed"。配置必须与产物同源。
-log "同步 next.config.ts / package.json"
-scp "${SSH_OPTS[@]}" -q next.config.ts package.json "${SSH_TARGET}:${DEPLOY_DIR}/"
-remote "chown admin:admin ${DEPLOY_DIR}/next.config.ts ${DEPLOY_DIR}/package.json"
-
-# ----------------------------------------------------- 4. 重启 + 健康检查
-log "重启 pm2（admin 用户下的 ${PM2_APP}）"
-remote_admin "pm2 restart ${PM2_APP} --update-env" >/dev/null
-
-health() {
-	local url="$1" expect="$2" tries=30 code=""
-	for _ in $(seq 1 "$tries"); do
-		code="$(remote "curl -s -o /dev/null -w '%{http_code}' --max-time 5 $url" || true)"
-		[[ "$code" == "$expect" ]] && return 0
-		sleep 2
-	done
-	warn "健康检查失败：$url 返回 $code（期望 $expect）"
-	return 1
+remote() { ssh "${SSH_OPTS[@]}" "$SSH_TARGET" "$@"; }
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/typenow-release.XXXXXXXX")"
+REMOTE_WORK=""
+cleanup() {
+  local status=$?
+  trap - EXIT
+  if [[ -n "$REMOTE_WORK" ]]; then
+    remote "rm -rf -- $(printf '%q' "$REMOTE_WORK")" || printf 'WARNING: remote staging cleanup failed: %s\n' "$REMOTE_WORK" >&2
+  fi
+  rm -rf -- "$WORK"
+  exit "$status"
 }
-
-if ! health "http://127.0.0.1:3000/login" 200; then
-	warn "自动回滚到上一个 .next"
-	remote bash -s <<EOF
-set -euo pipefail
-cd ${DEPLOY_DIR}
-PREV=\$(ls -1dt .next-prev-rollback-* | head -1)
-rm -rf .next-broken
-mv .next .next-broken
-mv "\${PREV}" .next
-chown -R admin:admin .next
-EOF
-	remote_admin "pm2 restart ${PM2_APP} --update-env" >/dev/null
-	die "已回滚。日志：ssh ${SSH_TARGET} \"su - admin -c 'pm2 logs ${PM2_APP} --lines 80 --nostream'\""
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM HUP
+if [[ "$SKIP_BUILD" == 0 ]]; then
+  pnpm build
 fi
-log "健康检查通过（/login 200）"
-
-# ------------------------------------------- 5. 同步 public 静态资源（增量）
-# Next 只在进程启动时索引 public/，所以新增文件必须在重启前就位；脚本把它放在重启之后
-# 再补一次重启，代价只是几百毫秒，胜在逻辑简单。
-PREV_REV="$(remote "cat ${DEPLOY_DIR}/.deploy-rev 2>/dev/null" || true)"
-if [[ -z "${PREV_REV}" ]]; then
-	warn "服务器没有 .deploy-rev 记录，public 走 rsync 增量（不删除远端文件）"
-	rsync -az --info=stats1 public/ "${SSH_TARGET}:${DEPLOY_DIR}/public/" 2>/dev/null || {
-		warn "rsync 不可用，跳过 public 同步（如需同步请手工 scp）"
-	}
-else
-	CHANGED="$(git diff --name-status "${PREV_REV}"..HEAD -- public 2>/dev/null || true)"
-	if [[ -n "${CHANGED}" ]]; then
-		log "public 变更："
-		printf '%s\n' "${CHANGED}" | sed 's/^/    /'
-		ADDED="$(printf '%s\n' "${CHANGED}" | awk '$1 ~ /^[AM]$/ {print $2}' | tr '\n' ' ')"
-		DELETED="$(printf '%s\n' "${CHANGED}" | awk '$1 == "D" {print $2}' | tr '\n' ' ')"
-		if [[ -n "${ADDED}" ]]; then
-			tar czf /tmp/typenow-public.tgz ${ADDED}
-			scp "${SSH_OPTS[@]}" -q /tmp/typenow-public.tgz "${SSH_TARGET}:/tmp/"
-			remote "cd ${DEPLOY_DIR} && tar xzf /tmp/typenow-public.tgz && chown -R admin:admin public && rm -f /tmp/typenow-public.tgz"
-			rm -f /tmp/typenow-public.tgz
-		fi
-		if [[ -n "${DELETED}" ]]; then
-			remote "cd ${DEPLOY_DIR} && rm -f ${DELETED}"
-		fi
-		remote_admin "pm2 restart ${PM2_APP} --update-env" >/dev/null
-		log "public 已同步并重启（让 Next 重新索引 public/）"
-	fi
+# 仅用受管路径打包，不包含 .env、密钥、node_modules 或运行时上传。
+"$PYTHON_BIN" scripts/deploy_artifacts.py pack "$REPO_ROOT" "$WORK/release.tgz"
+SHA="$("$PYTHON_BIN" -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$WORK/release.tgz")"
+HELPER_SHA="$("$PYTHON_BIN" -c 'import hashlib; print(hashlib.sha256(open("scripts/deploy_artifacts.py","rb").read()).hexdigest())')"
+if [[ "$DRY_RUN" == 1 ]]; then
+  printf 'DRY_RUN: package verified locally; sha256=%s; no remote connection; temporary package removed on exit\n' "$SHA"
+  exit 0
 fi
-remote "echo ${REV} > ${DEPLOY_DIR}/.deploy-rev && chown admin:admin ${DEPLOY_DIR}/.deploy-rev"
-
-# --------------------------------------------------------------- 6. 收尾
-remote "rm -f /tmp/typenow-next-${BUILD_ID}.tgz"
-rm -f "${TARBALL}"
-
-LIVE_ID="$(remote "cat ${DEPLOY_DIR}/.next/BUILD_ID")"
-log "线上 BUILD_ID=${LIVE_ID} rev=${REV}"
-[[ "${LIVE_ID}" == "${BUILD_ID}" ]] || die "线上 BUILD_ID 与本次构建不一致"
-log "部署完成 → https://miaoxueshe.cn"
-log "回滚：ssh ${SSH_TARGET} \"cd ${DEPLOY_DIR} && rm -rf .next-broken && mv .next .next-broken && mv \$(ls -1dt .next-prev-rollback-* | head -1) .next && chown -R admin:admin .next && su - admin -c 'pm2 restart ${PM2_APP} --update-env'\""
+# python/sha256sum 必须已存在，不能自动安装。独立目录避免同 BUILD_ID 并发互踩。
+# 独立只读检查先于任何远端临时目录和上传；失败时不能产生半套部署现场。
+remote "command -v $PYTHON_BIN >/dev/null && $PYTHON_BIN -c '$PYTHON_VERSION_CHECK' && command -v sha256sum >/dev/null" || die "remote requires $PYTHON_BIN (Python 3.8+) and sha256sum (no automatic install)"
+REMOTE_WORK="$(remote 'mktemp -d /tmp/typenow-release.XXXXXXXX')"
+[[ "$REMOTE_WORK" =~ ^/tmp/typenow-release\.[A-Za-z0-9]+$ ]] || { REMOTE_WORK=""; die 'invalid remote staging path'; }
+scp "${SSH_OPTS[@]}" -q "$WORK/release.tgz" scripts/deploy_artifacts.py "$SSH_TARGET:$REMOTE_WORK/"
+# helper 本身也校验，且在运行前完成；应用包校验在互斥锁内执行。
+remote "printf '%s  %s\n' '$HELPER_SHA' '$REMOTE_WORK/deploy_artifacts.py' | sha256sum -c - >/dev/null && $PYTHON_BIN '$REMOTE_WORK/deploy_artifacts.py' deploy $(printf '%q' "$DEPLOY_DIR") '$REMOTE_WORK/release.tgz' '$SHA' '$PM2_APP' '$KEEP_ROLLBACK'"
+printf 'Deployment committed; previous complete release retained under .deploy-backups.\n'

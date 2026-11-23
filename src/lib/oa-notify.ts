@@ -15,6 +15,7 @@ import { siteUrl } from "@/lib/site"
 import { db } from "@/lib/db"
 import { users } from "@/lib/db/schema"
 import { sendOATemplateMessage } from "@/lib/wechat"
+import { NEW_OA_TEMPLATE_IDS, resolveOASubject } from "@/lib/oa-template-subject"
 
 const OA_TEMPLATE = {
   /** 提现审核通知（单号 / 提现金额）—— 转账进入 WAIT_USER_CONFIRM 时用 */
@@ -70,6 +71,11 @@ function cs(s: string): string {
   return s.slice(0, 32)
 }
 
+/** phrase 类型上限 5 个汉字；超长整条会被微信拒发。 */
+function phrase(s: string): string {
+  return Array.from(s).slice(0, 5).join("")
+}
+
 /**
  * 取能收公众号模板消息的 openid。
  * 登录可能来自另一个 appid，跨 appid 发必然 40003/43004 —— 所以必须比对
@@ -88,36 +94,77 @@ export async function getOAOpenid(userId: string): Promise<string | null> {
   return u.openid
 }
 
-/** 发一条模板消息；任何失败只打日志，不抛给调用方。 */
-async function send(userId: string, templateId: string, data: Record<string, string>, url: string, tag: string) {
+/** 一条模板消息的完整载荷：模板 ID + 该模板真实存在的字段。 */
+interface OAPayload {
+  templateId: string
+  data: Record<string, string>
+}
+
+/**
+ * 发一条模板消息；任何失败只打日志，不抛给调用方。
+ *
+ * 两套主体各发各的载荷 —— **不是**换个模板 ID 就完事：同一事件在旧主体和新主体
+ * 的字段键名完全不同（见 lib/oa-template-subject 的 `NEW_OA_TEMPLATE_FIELDS`）。
+ * 因此调用方必须同时给 `legacy` 和 `next`；`next` 为 null 表示新主体没有这个
+ * 事件的模板（如结算、反馈、提现待确认），新主体下直接跳过而不是错发。
+ */
+async function send(
+  userId: string,
+  tag: string,
+  url: string,
+  legacy: OAPayload,
+  next: OAPayload | null,
+): Promise<void> {
+  const subject = resolveOASubject(process.env.WECHAT_OA_SUBJECT)
+  const payload = subject === "legacy" ? legacy : subject === "new" ? next : null
+  if (!payload) {
+    console.warn(`[oa-notify] ${tag} ${subject} not_configured`)
+    return
+  }
   try {
     const openid = await getOAOpenid(userId)
     if (!openid) return
-    const r = await sendOATemplateMessage(openid, templateId, data, url)
-    if (!r.ok) console.warn(`[oa-notify] ${tag} 发送失败:`, r.reason, r.error)
-  } catch (e) {
-    console.error(`[oa-notify] ${tag} 异常:`, e)
+    const r = await sendOATemplateMessage(openid, payload.templateId, payload.data, url)
+    if (!r.ok) console.warn(`[oa-notify] ${tag} transport_failure`)
+  } catch {
+    console.warn(`[oa-notify] ${tag} exception`)
   }
 }
 
-/** 提现到账（管理员线下标记到账 / 微信转账 completed 都会走）。 */
+/**
+ * 提现到账（管理员线下标记到账 / 微信转账 completed 都会走）。
+ *
+ * `provider` 只影响新主体模板的「到账账户」那一格：新模板要求写明钱落到哪儿，
+ * 旧模板没有这个字段。默认 wechat 与历史行为一致（推广提现一直走微信）。
+ */
 export async function notifyWithdrawPaid(
   userId: string,
   amountFen: number,
   billNo: string,
   at: Date = new Date(),
+  provider: "wechat" | "alipay" = "wechat",
 ): Promise<void> {
   await send(
     userId,
-    OA_TEMPLATE.withdrawPaid,
-    {
-      amount1: templateAmount(amountFen),
-      time7: templateTime(at),
-      character_string5: cs(billNo || "—"),
-      thing8: thing("推广佣金提现"),
-    },
-    `${siteUrl()}/home/partner`,
     "提现成功通知",
+    `${siteUrl()}/home/partner`,
+    {
+      templateId: OA_TEMPLATE.withdrawPaid,
+      data: {
+        amount1: templateAmount(amountFen),
+        time7: templateTime(at),
+        character_string5: cs(billNo || "—"),
+        thing8: thing("推广佣金提现"),
+      },
+    },
+    {
+      templateId: NEW_OA_TEMPLATE_IDS.withdrawPaid,
+      data: {
+        amount1: templateAmount(amountFen),
+        thing2: thing(provider === "alipay" ? "支付宝账户" : "微信零钱"),
+        time3: templateTime(at),
+      },
+    },
   )
 }
 
@@ -130,63 +177,110 @@ export async function notifyWithdrawFailed(
 ): Promise<void> {
   await send(
     userId,
-    OA_TEMPLATE.withdrawFailed,
-    {
-      time2: templateTime(at),
-      amount4: templateAmount(amountFen),
-      character_string5: cs(billNo || "—"),
-      time6: templateTime(at),
-    },
-    `${siteUrl()}/home/partner`,
     "提现失败提醒",
+    `${siteUrl()}/home/partner`,
+    {
+      templateId: OA_TEMPLATE.withdrawFailed,
+      data: {
+        time2: templateTime(at),
+        amount4: templateAmount(amountFen),
+        character_string5: cs(billNo || "—"),
+        time6: templateTime(at),
+      },
+    },
+    {
+      templateId: NEW_OA_TEMPLATE_IDS.withdrawFailed,
+      data: {
+        time2: templateTime(at),
+        amount4: templateAmount(amountFen),
+        character_string5: cs(billNo || "—"),
+      },
+    },
   )
 }
 
 /** 会员支付成功。仅在订单 pending→paid 的那一次调用，避免回调重试重复发。 */
 export async function notifyPaymentSuccess(
   userId: string,
-  input: { orderNo: string; product: string; amountFen: number; paidAt?: Date },
+  input: {
+    orderNo: string
+    product: string
+    amountFen: number
+    paidAt?: Date
+    /**
+     * 实际支付渠道。**不要**因为「会员大多用微信」就默认成微信 —— 支付宝回调和
+     * 对账补单也会走到这里，写错渠道比不写更糟。未知时模板显示「在线支付」。
+     */
+    method?: "wechat" | "alipay"
+  },
 ): Promise<void> {
+  const subject = resolveOASubject(process.env.WECHAT_OA_SUBJECT)
+  // 旧模板有「付款人」一格、新模板没有 —— 新主体下别为了一格没人用的字段查库。
   let payer = "微信用户"
-  try {
-    if (db) {
-      const [u] = await db.select({ name: users.name }).from(users).where(eq(users.id, userId)).limit(1)
-      if (u?.name) payer = u.name
+  if (subject === "legacy") {
+    try {
+      if (db) {
+        const [u] = await db.select({ name: users.name }).from(users).where(eq(users.id, userId)).limit(1)
+        if (u?.name) payer = u.name
+      }
+    } catch {
+      /* 名字取不到不影响支付通知 */
     }
-  } catch {
-    /* 名字取不到不影响支付通知 */
   }
+  const paidAt = input.paidAt ?? new Date()
+  const methodLabel =
+    input.method === "wechat" ? "微信支付" : input.method === "alipay" ? "支付宝" : "在线支付"
   await send(
     userId,
-    OA_TEMPLATE.paymentSuccess,
-    {
-      character_string2: cs(input.orderNo),
-      thing3: thing(input.product),
-      time6: templateTime(input.paidAt ?? new Date()),
-      amount9: templateAmount(input.amountFen),
-      thing13: thing(payer),
-    },
-    `${siteUrl()}/home/membership`,
     "支付成功通知",
+    `${siteUrl()}/home/membership`,
+    {
+      templateId: OA_TEMPLATE.paymentSuccess,
+      data: {
+        character_string2: cs(input.orderNo),
+        thing3: thing(input.product),
+        time6: templateTime(paidAt),
+        amount9: templateAmount(input.amountFen),
+        thing13: thing(payer),
+      },
+    },
+    {
+      templateId: NEW_OA_TEMPLATE_IDS.paymentSuccess,
+      data: {
+        character_string2: cs(input.orderNo),
+        thing3: thing(input.product),
+        amount4: templateAmount(input.amountFen),
+        phrase5: phrase(methodLabel),
+        time6: templateTime(paidAt),
+      },
+    },
   )
 }
 
-/** 推广佣金结算（首单/续费）。 */
+/**
+ * 推广佣金结算（首单/续费）。
+ *
+ * 新主体没有结算模板 —— 传 `null` 让新主体下明确跳过，而不是错发别的模板。
+ * 站点内通知（`lib/notices`）照常，用户不会因此漏掉消息。
+ */
 export async function notifyCommissionSettled(
   userId: string,
   input: { amountFen: number; typeLabel: string; product: string; at?: Date },
 ): Promise<void> {
   await send(
     userId,
-    OA_TEMPLATE.settlementSuccess,
-    {
-      time2: templateTime(input.at ?? new Date()),
-      amount3: templateAmount(input.amountFen),
-      thing6: thing(input.typeLabel),
-      thing17: thing(input.product),
-    },
-    `${siteUrl()}/home/partner`,
     "结算成功通知",
+    `${siteUrl()}/home/partner`,
+    {
+      templateId: OA_TEMPLATE.settlementSuccess,
+      data: {
+        time2: templateTime(input.at ?? new Date()),
+        amount3: templateAmount(input.amountFen),
+        thing6: thing(input.typeLabel),
+        thing17: thing(input.product),
+      },
+    },
+    null,
   )
 }
 
@@ -220,7 +314,7 @@ export function buildFeedbackResolvedData(
   }
 }
 
-/** 反馈已受理（提交成功即发）。 */
+/** 反馈已受理（提交成功即发）。新主体无对应模板，明确跳过。 */
 export async function notifyFeedbackAccepted(
   userId: string,
   product: string,
@@ -228,14 +322,14 @@ export async function notifyFeedbackAccepted(
 ): Promise<void> {
   await send(
     userId,
-    OA_TEMPLATE.feedbackAccepted,
-    buildFeedbackAcceptedData(product, at),
-    `${siteUrl()}/home`,
     "反馈已受理",
+    `${siteUrl()}/home`,
+    { templateId: OA_TEMPLATE.feedbackAccepted, data: buildFeedbackAcceptedData(product, at) },
+    null,
   )
 }
 
-/** 反馈处理完成（管理员把状态改成 resolved 时发一次）。 */
+/** 反馈处理完成（管理员把状态改成 resolved 时发一次）。新主体无对应模板，明确跳过。 */
 export async function notifyFeedbackResolved(
   userId: string,
   product: string,
@@ -243,9 +337,9 @@ export async function notifyFeedbackResolved(
 ): Promise<void> {
   await send(
     userId,
-    OA_TEMPLATE.feedbackResolved,
-    buildFeedbackResolvedData(product, at),
-    `${siteUrl()}/home`,
     "反馈处理结果",
+    `${siteUrl()}/home`,
+    { templateId: OA_TEMPLATE.feedbackResolved, data: buildFeedbackResolvedData(product, at) },
+    null,
   )
 }

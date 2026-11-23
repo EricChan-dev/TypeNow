@@ -27,7 +27,10 @@
 .textbook-sync-page .maxWidth {
     max-width: 1140px;
     margin: 0 auto;
-    min-width: 1140px;
+ /* m00841：这里原本有 min-width:1140px。它让课本页在窄一点的屏（平板竖屏
+    1024 宽时内容区只有 ~774px）上仍然撑到 1140px 宽 —— 主区于是可横向拖动，
+    手指一滑整页左右晃。定宽只在「桌面要大屏密排」时才有意义，窄屏必须让位，
+    所以整条去掉，宽度交给下面的流体覆盖。 */
 }
 .textbook-sync-page .pages {
     text-align: center;
@@ -36,6 +39,9 @@
     display: flex;
     justify-content: center;
     gap: 8px;
+ /* 页码窗口只有 5 页，正常不会超宽；但窄屏 + 两侧箭头 + 省略号仍可能顶到边，
+    允许换行比撑出容器安全（撑出去就会让主区可横向拖动）。 */
+    flex-wrap: wrap;
 }
 .textbook-sync-page .pages a {
     width: 40px;
@@ -603,7 +609,7 @@
     0%, 100% { opacity: 0.4; }
     50% { opacity: 1; }
 }
-.textbook-sync-page .course-market .maxWidth {
+.textbook-sync-page .maxWidth {
     max-width: 1400px;
     min-width: unset;
     width: 100%;
@@ -611,7 +617,7 @@
     padding: 0 20px;
 }
 @media screen and (max-width: 640px) {
-.textbook-sync-page .course-market .maxWidth {
+.textbook-sync-page .maxWidth {
         padding: 0 12px;
     }}
 

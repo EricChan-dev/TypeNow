@@ -18,7 +18,18 @@ import {
   message,
 } from "antd"
 import { formatAdminTime } from "@/lib/admin-time"
-import { PARTNER_TIER_LABELS, partnerPlanPercent, type PartnerTier } from "@/lib/partner-rules"
+import {
+  COMMISSION_RATE,
+  PARTNER_TIER_LABELS,
+  commissionPercent,
+  partnerPlanPercent,
+  type PartnerTier,
+} from "@/lib/partner-rules"
+
+/** 会员卡两档比例（后台文案直接取常量，改比例时不会再漏改这里）。 */
+const SUB_FIRST_PCT = commissionPercent(COMMISSION_RATE.subscription.first)
+const SUB_RENEWAL_PCT = commissionPercent(COMMISSION_RATE.subscription.renewal)
+
 
 /**
  * 订阅管理页顶部的两块推广相关区域。
@@ -441,7 +452,7 @@ export function PartnerApprovalSection() {
       </Modal>
 
       {/* 审批通过：选等级。文案必须写清「高级只影响合伙人版」，
-          否则运营会以为升高级连会员卡也涨到 60% */}
+          否则运营会以为升高级连会员卡的比例也变了（会员卡两档对所有等级统一） */}
       <Modal
         open={approveTarget !== null}
         title={`审批通过 · ${approveTarget?.name || approveTarget?.phone || ""}`}
@@ -464,13 +475,14 @@ export function PartnerApprovalSection() {
           <Radio value="standard">
             <b>{PARTNER_TIER_LABELS.standard}</b>
             <div style={{ fontSize: 12, color: "#8c8c8c" }}>
-              会员卡首单 50% / 续签 30%；合伙人版 {partnerPlanPercent("standard")}。
+              会员卡首单 {SUB_FIRST_PCT} / 续签 {SUB_RENEWAL_PCT}；合伙人版{" "}
+              {partnerPlanPercent("standard")}。
             </div>
           </Radio>
           <Radio value="senior">
             <b>{PARTNER_TIER_LABELS.senior}</b>
             <div style={{ fontSize: 12, color: "#8c8c8c" }}>
-              会员卡与普通一致（50% / 30%）；合伙人版提高到{" "}
+              会员卡与普通一致（{SUB_FIRST_PCT} / {SUB_RENEWAL_PCT}）；合伙人版提高到{" "}
               {partnerPlanPercent("senior")}。仅后台可见，用户端不展示。
             </div>
           </Radio>
@@ -524,8 +536,8 @@ export function PartnerApprovalSection() {
             </p>
             <p style={{ color: "#595959" }}>
               合伙人版分佣：{tierTarget.row.partnerPlanRate} →{" "}
-              <b>{partnerPlanPercent(tierTarget.next)}</b>；会员卡比例不变（首单 60% / 续签
-              40%）。
+              <b>{partnerPlanPercent(tierTarget.next)}</b>；会员卡比例不变（首单{" "}
+              {SUB_FIRST_PCT} / 续签 {SUB_RENEWAL_PCT}）。
             </p>
             <Alert
               type="warning"

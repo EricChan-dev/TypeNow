@@ -46,7 +46,10 @@
 
 @media (max-width: 768px) {
   .ha-root {
-    padding: 14px 14px 88px; /* 底部给 mobile tabbar 让位 */
+    /* 2026-11-19 手机端去「大边框」：外框（.ref-mainbox）已经归零，
+       这里的 14px 是第三层内缩，两层叠起来仍有 24px 的空白边，
+       收到 10px 让内容真正靠近屏幕边缘（总内缩 20px）。 */
+    padding: 12px 10px 88px; /* 底部给 mobile tabbar 让位 */
   }
 }
 

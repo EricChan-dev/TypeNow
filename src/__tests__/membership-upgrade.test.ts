@@ -247,11 +247,11 @@ describe("P2 · 抵扣额度由服务端页面算出并展示", () => {
  * 线上真实发生过：用户看到「应付 ¥1970.01 / 抵扣 ¥28.99」。
  * 两个原因叠加 ——
  *   ① `planAmount` 对非首购返回 `standardAmount`，而终身档的 standardAmount
- *      是 ¥1999 的划线原价锚点（从未真实成交过）；
- *   ② 升级抵扣把 ¥28.99 从 1999 里减掉，看起来像"原价 1999"。
+ *      是划线原价锚点（从未真实成交过）；
+ *   ② 升级抵扣把 ¥28.99 从划线价里减掉，看起来像"原价"。
  */
 describe("合伙人版定价：任何人都是 ¥699", () => {
-  it("非首购（老会员升级）也是现价 ¥699，不是划线原价 ¥1999", () => {
+  it("非首购（老会员升级）也是现价 ¥699，不是划线原价", () => {
     expect(planAmount("partner", true)).toBe(69900)
     expect(planAmount("partner", false)).toBe(69900)
   })
@@ -261,10 +261,10 @@ describe("合伙人版定价：任何人都是 ¥699", () => {
     expect(planAmount("yearly", false)).toBe(19900)
   })
 
-  it("划线原价是 ¥999，且只是展示锚点（standardAmount 已与现价同值）", () => {
+  it("划线原价是 ¥1999，且只是展示锚点（standardAmount 已与现价同值）", () => {
     // 2026-11-02：划线锚点从 standardAmount 移回 listAmount。把锚点放在
     // standardAmount 上正是「老用户被迫按原价付」的成因，这次一并拆开了。
-    expect(findPlan("partner")?.listAmount).toBe(99900)
+    expect(findPlan("partner")?.listAmount).toBe(199900)
     expect(findPlan("partner")?.standardAmount).toBe(69900)
   })
 })
@@ -351,9 +351,9 @@ describe("会员卡定价：首购与续费同价，但挂了划线原价（2026
     expect(planPriceNote(key)).toContain("续费同价")
   })
 
-  it("合伙人版：划线 ¥999、实收 ¥699，且现价对所有人一致", () => {
-    expect(findPlan("partner")?.listAmount).toBe(99900)
-    expect(planDiscount("partner")).toBe(99900 - 69900)
+  it("合伙人版：划线 ¥1999、实收 ¥699，且现价对所有人一致", () => {
+    expect(findPlan("partner")?.listAmount).toBe(199900)
+    expect(planDiscount("partner")).toBe(199900 - 69900)
     // 划线价不参与收费：任何买法都是 699
     expect(planAmount("partner", true)).toBe(69900)
     expect(planAmount("partner", false)).toBe(69900)

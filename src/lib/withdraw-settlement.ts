@@ -20,14 +20,35 @@
 
 import { shiftShanghaiDate, toShanghaiDateStr } from "@/lib/practice-stats"
 
-/** 当日出款截止小时（上海时间）。17 点整算「已过」，按次日到账展示。 */
-export const WITHDRAW_CUTOFF_HOUR = 23
+/**
+ * 当日出款截止小时（上海时间）。17 点整算「已过」，按次日到账展示。
+ *
+ * 2026-11-19 业务确认：改为 17:00。原先是 23:00 —— 22 点提交的单子对公账户
+ * 当天根本走不完流程，却写着「次日到账」，用户第二天来问客服。
+ */
+export const WITHDRAW_CUTOFF_HOUR = 17
 
 /** 给用户看的截止时间文案。 */
-export const WITHDRAW_CUTOFF_LABEL = "23:00"
+export const WITHDRAW_CUTOFF_LABEL = "17:00"
 
 /** 收款时限说明的后缀，所有口径都要带上。 */
 export const WITHDRAW_CONFIRM_NOTE = "以微信收款确认为准"
+
+/**
+ * 支付宝通道的到账口径（2026-11-19）。
+ *
+ * 微信「商家转账」是**收款方点确认**才到账，所以微信那边一律写「以微信收款确认为准」；
+ * 支付宝是直接转账到账户，没有确认这一步。两边的差别只在这一个后缀上，
+ * 但漏掉就会让我在支付宝模式下读到「以微信收款确认为准」——用户会以为钱去了微信。
+ */
+export const WITHDRAW_ALIPAY_ARRIVAL_NOTE = "支付宝转账即时入账"
+
+export type PayoutChannel = "wechat" | "alipay"
+
+/** 按通道给出「多久到账」的后缀。默认微信，保持历史调用方行为不变。 */
+export function withdrawConfirmNote(provider: PayoutChannel = "wechat"): string {
+  return provider === "alipay" ? WITHDRAW_ALIPAY_ARRIVAL_NOTE : WITHDRAW_CONFIRM_NOTE
+}
 
 /** 按上海时间计算实际出款批次日期：T 日申请在截止前进入 T+1，截止后进入 T+2。 */
 export function withdrawBatchDate(
@@ -73,27 +94,37 @@ function shortDate(dateStr: string): string {
  * 按「现在」判断这笔提现什么时候到账。
  *
  * @param now 便于测试注入；生产用默认值即可
+ * @param provider 出款通道，只影响「多久到账」的后缀（支付宝没有确认收款这一步）
  */
-export function estimateWithdrawEta(now: Date = new Date()): WithdrawEta {
+export function estimateWithdrawEta(
+  now: Date = new Date(),
+  provider: PayoutChannel = "wechat",
+): WithdrawEta {
   const today = toShanghaiDateStr(now)
   const beforeCutoff = shanghaiHour(now) < WITHDRAW_CUTOFF_HOUR
-  const etaDate = shiftShanghaiDate(today, beforeCutoff ? 1 : 2)
-  const label = beforeCutoff ? "明日到账" : "后日到账"
+  // 17:00 前是**当日**审核出款，之后顺延到**次日**（instant 模式下审核=发起转账）
+  const etaDate = shiftShanghaiDate(today, beforeCutoff ? 0 : 1)
+  const label = beforeCutoff ? "当日到账" : "次日到账"
+  const note = withdrawConfirmNote(provider)
   const detail = beforeCutoff
-    ? `${WITHDRAW_CUTOFF_LABEL} 前提交，明日（${shortDate(etaDate)}）审核出款（${WITHDRAW_CONFIRM_NOTE}）`
-    : `已过 ${WITHDRAW_CUTOFF_LABEL}，后日（${shortDate(etaDate)}）审核出款（${WITHDRAW_CONFIRM_NOTE}）`
+    ? `${WITHDRAW_CUTOFF_LABEL} 前提交，当日（${shortDate(etaDate)}）审核出款（${note}）`
+    : `已过 ${WITHDRAW_CUTOFF_LABEL}，次日（${shortDate(etaDate)}）审核出款（${note}）`
   return { beforeCutoff, label, etaDate, detail }
 }
 
 /**
- * 服务端回执用的一句话：`平台将于今日到账` / `平台将于明日（11-10）到账`。
+ * 服务端回执用的一句话：`平台将于今日（11-10）到账` / `平台将于明日（11-10）到账`。
  *
- * 单独抽出来是因为服务端消息里不能出现「今日」这种硬编码 —— 21 点提交的单子
- * 说「今日到账」就是骗人，用户第二天来问客服。
+ * 单独抽出来是因为服务端消息里不能出现「今日」这种硬编码 —— 过了 17:00 提交的
+ * 单子说「今日到账」就是骗人，用户第二天来问客服。
  */
-export function withdrawEtaSentence(now: Date = new Date()): string {
-  const { beforeCutoff, etaDate } = estimateWithdrawEta(now)
+export function withdrawEtaSentence(
+  now: Date = new Date(),
+  provider: PayoutChannel = "wechat",
+): string {
+  const { beforeCutoff, etaDate } = estimateWithdrawEta(now, provider)
+  const note = withdrawConfirmNote(provider)
   return beforeCutoff
-    ? `平台将于明日（${shortDate(etaDate)}）审核后发起转账，${WITHDRAW_CONFIRM_NOTE}`
-    : `已过 ${WITHDRAW_CUTOFF_LABEL}，平台将于后日（${shortDate(etaDate)}）审核后发起转账，${WITHDRAW_CONFIRM_NOTE}`
+    ? `平台将于今日（${shortDate(etaDate)}）审核后发起转账，${note}`
+    : `已过 ${WITHDRAW_CUTOFF_LABEL}，平台将于明日（${shortDate(etaDate)}）审核后发起转账，${note}`
 }

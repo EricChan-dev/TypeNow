@@ -130,6 +130,16 @@ export default function WithdrawalsList() {
   }, [])
   const { mutateAsync: updateRow } = useUpdate()
   const [messageApi, contextHolder] = message.useMessage()
+  /**
+   * 批量审核/出款。
+   *
+   * 为什么是前端循环而不是新开一个批量接口：每一笔的放行都必须走**同一条**审核链路
+   * （批次指针检查 → 通道检查 → 幂等 out_biz_no → 失败回滚），单独写一个 bulk 接口
+   * 必然把其中某一步复制一遍，早晚和单笔行为分叉。这里并发 3 个依次发，既复用全部
+   * 保护，又不会把网关打满。
+   */
+  const [selectedIds, setSelectedIds] = useState<string[]>([])
+  const [batchBusy, setBatchBusy] = useState(false)
 
   const readFilter = (field: string) => {
     const hit = (filters ?? []).find((f) => "field" in f && f.field === field)
@@ -222,22 +232,37 @@ export default function WithdrawalsList() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action, note }),
       })
-      const d = (await res.json().catch(() => ({}))) as { error?: string; payout?: { result?: string } }
+      const d = (await res.json().catch(() => ({}))) as {
+        error?: string
+        payout?: { result?: string; provider?: string }
+      }
       if (!res.ok) {
         messageApi.error(d.error || "操作失败，请刷新后重试")
         return
       }
-      // 审核通过现在会在服务端**当场发起微信转账**（PAYOUT_MODE=wechat），
-      // 所以成功提示必须按实际结果说，不能一律「等待出款」——
-      // 对方还没确认收款时钱并没有到账，谎报比不说更糟。
+      // 审核通过现在会在服务端**当场发起转账**，通道按单据自己绑定的账户走
+      // （支付宝单笔转账 / 微信商家转账），所以成功提示必须按**实际通道与实际结果**说，
+      // 不能一律「等待出款」，更不能写死「微信」——2026-11 切到支付宝后，
+      // 后台还一直提示「微信转账已到账」，运营以为点错了。
       if (action === "approve") {
         const result = d.payout?.result
-        if (result === "paid") messageApi.success("审核通过，微信转账已到账")
+        const provider = d.payout?.provider === "alipay" ? "alipay" : "wechat"
+        const label = provider === "alipay" ? "支付宝转账" : "微信转账"
+        if (result === "paid") messageApi.success(`审核通过，${label}已到账`)
         else if (result === "partial") messageApi.warning("审核通过，但有子单失败：已部分到账，差额需人工核对")
-        else if (result === "awaiting") messageApi.success("审核通过，已发起转账，等待对方在微信中确认收款")
+        else if (result === "awaiting")
+          messageApi.success(
+            provider === "alipay"
+              ? "审核通过，支付宝转账已发起，通常几秒到账"
+              : "审核通过，已发起转账，等待对方在微信中确认收款",
+          )
         else if (result === "failed") messageApi.error("审核通过但转账失败，金额已退回可提现，详见单据")
         else if (result === "uncertain") messageApi.warning("审核通过，转账结果待确认，单据已置为处理中，等查单收口")
         else if (result === "no_openid") messageApi.warning("审核通过，但该用户没有微信 openid，无法自动转账，请线下打款后点「标记已打款」")
+        else if (result === "scheduled")
+          messageApi.success(
+            "已通过审核。当前是 T+1 结算模式：本单已进入批次队列，次日 :07 批次执行转账后才到账；要「审核通过立刻到账」，需在服务端设 PAYOUT_SETTLEMENT_MODE=instant",
+          )
         else messageApi.success("已通过审核，等待出款")
       } else {
         messageApi.success(action === "mark_paid" ? "已标记为已打款" : "已驳回，佣金已退回")
@@ -246,6 +271,83 @@ export default function WithdrawalsList() {
     } catch (e) {
       messageApi.error(e instanceof Error ? e.message : "操作失败")
     }
+  }
+
+  const rows = ((tableProps.dataSource ?? []) as unknown as WithdrawalRow[])
+  const selectedRows = rows.filter((r) => selectedIds.includes(r.id))
+  const selectedPending = selectedRows.filter((r) => r.status === "pending")
+  const selectedTotalFen = selectedPending.reduce((sum, r) => sum + r.amount, 0)
+
+  const [batchOpen, setBatchOpen] = useState(false)
+
+  /**
+   * 批量出款。
+   *
+   * 用受控 Modal 而不是静态 `Modal.confirm`：静态方法脱离 antd 的 ConfigProvider，
+   * 主题、暗色、国际化全都拿不到，确认框会长成另一套样子；而且它没法渲染 loading。
+   */
+  const runBatchApprove = async () => {
+    const ids = selectedPending.map((r) => r.id)
+    if (!ids.length) return
+    setBatchBusy(true)
+    const tally = { paid: 0, awaiting: 0, failed: 0, other: 0 }
+    const errors: string[] = []
+    const queue = [...ids]
+    // 并发 3：复用单笔审核的全部保护（批次指针、通道、幂等单号、失败回滚），
+    // 又不至于把网关打满。
+    const worker = async () => {
+      for (;;) {
+        const id = queue.shift()
+        if (!id) return
+        try {
+          const res = await fetch(`/api/admin/withdrawals/${id}/decision`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "approve" }),
+          })
+          const d = (await res.json().catch(() => ({}))) as {
+            error?: string
+            payout?: { result?: string }
+          }
+          if (!res.ok) {
+            tally.failed += 1
+            if (errors.length < 3) errors.push(d.error || "操作失败")
+            continue
+          }
+          const result = d.payout?.result
+          if (result === "paid") tally.paid += 1
+          else if (result === "awaiting") tally.awaiting += 1
+          else if (result === "manual" || result === "scheduled") tally.other += 1
+          else {
+            tally.failed += 1
+            if (errors.length < 3) errors.push(result ?? "未知结果")
+          }
+        } catch (e) {
+          tally.failed += 1
+          if (errors.length < 3) errors.push(e instanceof Error ? e.message : "网络错误")
+        }
+      }
+    }
+    await Promise.all([worker(), worker(), worker()])
+    setBatchBusy(false)
+    setBatchOpen(false)
+    setSelectedIds([])
+    invalidate({ resource: "withdrawals", invalidates: ["list"] })
+    const head = `批量出款完成：成功 ${tally.paid + tally.awaiting} 笔`
+    const detail =
+      (tally.awaiting ? `（其中 ${tally.awaiting} 笔等对方确认收款）` : "") +
+      (tally.other ? `，${tally.other} 笔转人工/批次` : "") +
+      (tally.failed ? `，失败 ${tally.failed} 笔：${errors.join("；")}` : "")
+    if (tally.failed > 0) messageApi.warning(head + detail)
+    else messageApi.success(head + detail)
+  }
+
+  const openBatch = () => {
+    if (!selectedPending.length) {
+      messageApi.warning("选中的记录里没有「待发起」的提现单")
+      return
+    }
+    setBatchOpen(true)
   }
 
   return (
@@ -377,7 +479,44 @@ export default function WithdrawalsList() {
 
         {/* 约定（见 src/__tests__/admin-table-scroll.test.ts）：列多必须能横向滚动，
             否则表头折行、按钮被裁 */}
-        <Table {...tableProps} rowKey="id" size="small" scroll={{ x: "max-content" }}>
+        {selectedPending.length > 0 ? (
+          <Alert
+            type="info"
+            showIcon
+            style={{ marginBottom: 12 }}
+            message={
+              <Space wrap>
+                <span>
+                  已选 <b>{selectedPending.length}</b> 笔「待发起」，合计 <b>{yuan(selectedTotalFen)}</b>
+                </span>
+                <Button type="primary" size="small" loading={batchBusy} onClick={openBatch}>
+                  批量出款
+                </Button>
+                <Button size="small" onClick={() => setSelectedIds([])}>
+                  清空选择
+                </Button>
+                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                  审核通过即发起支付宝转账，请先确认账户余额充足
+                </Typography.Text>
+              </Space>
+            }
+          />
+        ) : null}
+        <Table
+          {...tableProps}
+          rowKey="id"
+          size="small"
+          scroll={{ x: "max-content" }}
+          rowSelection={{
+            selectedRowKeys: selectedIds,
+            onChange: (keys) => setSelectedIds(keys as string[]),
+            // 只有「待发起」能批量出款：其余状态点批量按钮要么被接口 409 拒绝，
+            // 要么语义不成立（已到账的不能再"出款"）。
+            getCheckboxProps: (record) => ({
+              disabled: (record as unknown as WithdrawalRow).status !== "pending",
+            }),
+          }}
+        >
           <Table.Column
             title="用户"
             render={(_, row: WithdrawalRow) => (
@@ -417,7 +556,7 @@ export default function WithdrawalsList() {
                   </Tooltip>
                 )
               }
-              // pending + failReason：上一轮出款被微信明确拒绝（4xx，未创建账单、
+              // pending + failReason：上一轮出款被渠道明确拒绝（4xx，未创建账单、
               // 用户端仍显示「审核中」）。这是平台侧问题（运营账户余额 / IP 白名单），
               // 修复后重新点「通过审核」即按原商户单号重试，不会重复出款；
               // 或等 payout-batch 定时任务自动重试（每小时 :07 扫 pending + 已审核）。
@@ -581,9 +720,17 @@ export default function WithdrawalsList() {
               <Space>
                 {row.status === "pending" && (
                   <>
-                    <Button size="small" type="primary" onClick={() => decide(row, "approve")}>
-                      通过审核
-                    </Button>
+                    {/* 已经签过字的单子不再显示「通过审核」——它会让人以为点了没生效，
+                        而且点了也只会把 handled_at 再刷一次。真要重试出款是「发起出款」。 */}
+                    {row.handledAt ? (
+                      <Button size="small" type="primary" onClick={() => decide(row, "approve")}>
+                        发起出款
+                      </Button>
+                    ) : (
+                      <Button size="small" type="primary" onClick={() => decide(row, "approve")}>
+                        通过审核
+                      </Button>
+                    )}
                     <Button size="small" onClick={() => decide(row, "mark_paid")}>
                       标记已打款
                     </Button>
@@ -626,6 +773,31 @@ export default function WithdrawalsList() {
             )}
           />
         </Table>
+
+        <Modal
+          open={batchOpen}
+          title={`批量出款 ${selectedPending.length} 笔，合计 ${yuan(selectedTotalFen)}`}
+          width={520}
+          okText="确认出款"
+          cancelText="取消"
+          confirmLoading={batchBusy}
+          onOk={runBatchApprove}
+          onCancel={() => setBatchOpen(false)}
+        >
+          <div style={{ lineHeight: 1.9 }}>
+            <div>
+              审核通过后<b>立刻</b>发起支付宝转账并扣账户余额。请先确认
+              <Typography.Link href="https://b.alipay.com" target="_blank" rel="noreferrer">
+                B.alipay.com → 资金管理 → 资产总览
+              </Typography.Link>
+              的可用余额 ≥ <b>{yuan(selectedTotalFen)}</b>。
+            </div>
+            <div style={{ marginTop: 8, color: "#8c8c8c", fontSize: 12 }}>
+              余额不足时不会乱发：那一笔会留在「待发起」并写明失败原因，充值后重发即可。
+              同一单号幂等，不会重复打款。
+            </div>
+          </div>
+        </Modal>
       </List>
       <Modal
         title="提现资金处置"

@@ -28,6 +28,12 @@
 import { BRAND } from "@/lib/brand"
 
 /** 素材库版本。每次改动素材都必须更新，否则留档失去意义。 */
+/**
+ * 官方成品/平台话术暂时不对外展示；保留数据与规则，便于恢复或审计。
+ * 邀请链接与分享海报不受此开关影响。
+ */
+export const PROMOTION_MATERIALS_VISIBLE = false
+
 export const PROMOTION_MATERIALS_VERSION = "2026-10-08"
 
 export const PROMOTION_MATERIALS_PUBLISHED_AT = "2026-10-08"

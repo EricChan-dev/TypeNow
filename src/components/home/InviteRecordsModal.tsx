@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react"
 import { createPortal } from "react-dom"
-import { X } from "lucide-react"
+import { X, Link2 } from "lucide-react"
+import { toast } from "sonner"
 import { INVITE_REGISTER_DAYS } from "@/lib/invite-rules"
 
 /**
@@ -33,6 +34,8 @@ interface InviteRecordsData {
 export function InviteRecordsModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [data, setData] = useState<InviteRecordsData | null>(null)
   const [loading, setLoading] = useState(false)
+  const [inviteLink, setInviteLink] = useState("")
+  const [linkCopied, setLinkCopied] = useState(false)
 
   useEffect(() => {
     if (!open) return
@@ -45,6 +48,22 @@ export function InviteRecordsModal({ open, onClose }: { open: boolean; onClose: 
       .finally(() => { if (alive) setLoading(false) })
     return () => { alive = false }
   }, [open])
+
+  // 链接在 effect 里拼：弹窗 portal 到 body，首屏没有 origin，render 期取会不一致。
+  useEffect(() => {
+    setInviteLink(data?.inviteCode ? `${window.location.origin}/ref/${data.inviteCode}` : "")
+  }, [data?.inviteCode])
+
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(inviteLink)
+      toast.success("邀请链接已复制")
+      setLinkCopied(true)
+      window.setTimeout(() => setLinkCopied(false), 1600)
+    } catch {
+      toast.error("复制失败，长按链接手动复制")
+    }
+  }
 
   if (!open || typeof document === "undefined") return null
 
@@ -90,6 +109,30 @@ export function InviteRecordsModal({ open, onClose }: { open: boolean; onClose: 
               <div className="text-[11px] text-muted-foreground mt-0.5">会员有效期至</div>
             </div>
           </div>
+
+          {/* 邀请链接（2026-11）：链接是邀请的主路径，二维码只能贴微信/私聊，
+              小红书等平台还明令禁止。这里原来只写「复制上方链接」，
+              可弹窗里根本没有链接 —— 顺手把这个悬空指路也补实。 */}
+          {inviteLink && (
+            <div className="rounded-xl border border-cyan-200 bg-cyan-50/60 px-3 py-2.5 mb-4">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold text-muted-foreground">
+                  你的专属邀请链接
+                </span>
+                <button
+                  type="button"
+                  onClick={copyLink}
+                  className="inline-flex items-center gap-1 rounded-full bg-cyan-600 px-2.5 py-1 text-[11px] font-semibold text-white active:translate-y-px"
+                >
+                  <Link2 className="h-3 w-3" />
+                  {linkCopied ? "已复制" : "复制链接"}
+                </button>
+              </div>
+              <code className="mt-1.5 block break-all font-mono text-[11.5px] leading-relaxed text-cyan-700">
+                {inviteLink}
+              </code>
+            </div>
+          )}
 
           {/* 规则提示（2026-11 起首购只奖励邀请者，被邀请人不再叠送天数） */}
           <p className="text-xs text-muted-foreground leading-relaxed mb-4">

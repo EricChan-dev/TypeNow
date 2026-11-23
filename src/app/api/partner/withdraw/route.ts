@@ -2,7 +2,7 @@ import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
 import { partnerCommissions, partnerDebts, withdrawalRequests, users } from "@/lib/db/schema"
 import { getSession } from "@/lib/auth/session"
-import { eq, and, inArray, isNull, lte, asc, sum, sql } from "drizzle-orm"
+import { eq, and, inArray, isNull, lte, asc, sum, count, ne, sql } from "drizzle-orm"
 import { randomUUID } from "crypto"
 import { WITHDRAW_MIN_FEN, fmtFen, withdrawProgress } from "@/lib/partner-rules"
 import { withdrawLimits, withdrawHeadroom, payoutMode, payoutModeAllows } from "@/lib/payout/config"
@@ -87,6 +87,16 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "请先绑定支付宝账号和实名信息" }, { status: 400 })
     }
   }
+
+  /**
+   * 通道开关就是唯一口径，不再额外校验模式。
+   *
+   * 2026-11 这里曾有一道 `payoutModeForbids()` 的补充校验，为的是兜住
+   * 「只改了 `PAYOUT_MODE`、忘了关 `PAYOUT_ALIPAY_ENABLED`」这种半配置 ——
+   * 那时模式与开关是两套独立真相。现在 `loadChannelConfig()` 的出款开关
+   * 直接由 `PAYOUT_MODE` 推导（见 lib/channel-config），矛盾态不可构造，
+   * 上面两道 403 已经等价覆盖，再校验一次只会让两处口径各自演化。
+   */
 
   /**
    * 提现频率限制：每用户每小时 5 次。
@@ -206,6 +216,32 @@ export async function POST(request: Request) {
         .from(users)
         .where(eq(users.id, session.userId))
         .for("update")
+
+      /**
+       * ── 每人每天只能提现一次（2026-11-19 业务确认）────────────────────────
+       *
+       * 为什么放在锁之后：这条规则和单日额度一样，必须有一个串行化点，否则用户
+       * 双击/连点两下就能落两单。users 行锁就是那个点。
+       *
+       * 口径：
+       *   · 按上海时间的自然日算（`DATE(created_at) = CURDATE()`，与今日额度同一口径）；
+       *   · **`failed` 不计入** —— 出款失败的钱已经退回可提现余额，是平台侧
+       *     （余额不足、通道故障）的问题，不该罚用户当天不能重来；
+       *   · `pending / processing / completed` 都算「今天提过了」，包括等审核的单子。
+       */
+      const [todayCountRow] = await tx
+        .select({ n: count() })
+        .from(withdrawalRequests)
+        .where(
+          and(
+            eq(withdrawalRequests.partnerId, session.userId),
+            ne(withdrawalRequests.status, "failed"),
+            sql`DATE(${withdrawalRequests.createdAt}) = CURDATE()`,
+          ),
+        )
+      if (Number(todayCountRow?.n ?? 0) > 0) {
+        throw new Error("DAILY_ONCE")
+      }
 
       const [todayRow] = await tx
         .select({ total: sum(withdrawalRequests.amount) })
@@ -437,6 +473,15 @@ export async function POST(request: Request) {
         { status: 400 },
       )
     }
+    if (msg === "DAILY_ONCE") {
+      return NextResponse.json(
+        {
+          error: `每人每天只能提现 1 次，明天再来。${WITHDRAW_CUTOFF_LABEL} 前提交当日到账，之后次日到账`,
+          code: "daily_once",
+        },
+        { status: 409 },
+      )
+    }
     if (msg === "DEBT_BLOCKED") {
       return NextResponse.json(
         {
@@ -479,8 +524,9 @@ export async function POST(request: Request) {
   let payout: PayoutOutcome | null = null
   // 对公账户出款窗口每天 17:00 截止：17 点前提交当日出款、之后顺延次日。
   // 这段文案过去硬编码「当日」，21 点提交的用户会以为当天就能到账。
-  const eta = estimateWithdrawEta()
-  const etaSentence = withdrawEtaSentence()
+  // 到账口径按通道分叉：微信要收款方点确认，支付宝是直接到账（2026-11-19）。
+  const eta = estimateWithdrawEta(new Date(), payoutProvider)
+  const etaSentence = withdrawEtaSentence(new Date(), payoutProvider)
   let settlementMessage = autoApproved
     ? `提现已提交，${etaSentence}`
     : `提现已提交，审核通过后${etaSentence}`

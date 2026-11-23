@@ -28,7 +28,7 @@ describe("allowedAmountsForPlan", () => {
     )
   })
 
-  it("终身档只剩现价一个收费点，划线原价 ¥999 与已下线的 ¥499 都不是", () => {
+  it("终身档只剩现价一个收费点，划线原价 ¥1999 与已下线的 ¥499 都不是", () => {
     const partner = PLANS.find((p) => p.key === "partner")!
     expect(partner.lifetime).toBe(true)
     /**
@@ -41,7 +41,7 @@ describe("allowedAmountsForPlan", () => {
     expect(allowedAmountsForPlan("partner")).toEqual([partner.firstAmount])
     // 1970.01 这个真实事故金额必须被拒
     expect(isAllowedChargeAmount("partner", 197001)).toBe(false)
-    // 划线原价（¥999）是展示锚点，任何时候都不能成为收费价
+    // 划线原价（¥1999）是展示锚点，任何时候都不能成为收费价
     expect(isAllowedChargeAmount("partner", partner.listAmount!)).toBe(false)
     expect(isAllowedChargeAmount("partner", partner.firstAmount)).toBe(true)
     // 499 已下线，不能再被当成合法收费点

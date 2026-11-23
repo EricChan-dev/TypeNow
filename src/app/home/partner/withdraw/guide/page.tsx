@@ -81,8 +81,18 @@ export default async function WithdrawGuidePage() {
 
   const limits = withdrawLimits("wechat")
   const alipayLimits = withdrawLimits("alipay")
-  // 两个通道的文案都要能对上真实数字：微信 ¥200/¥2,000，支付宝 ¥2,000/¥20,000
+  // 两个通道的文案都要能对上真实数字：微信 ¥200/¥2,000，支付宝 ¥5,000/¥10,000
+  /**
+   * 通道是否**真的能用**。`payout*Enabled` 现在由 `PAYOUT_MODE` 推导
+   * （见 lib/channel-config），所以这两个值就已经和提现接口同口径 ——
+   * 页面不会再教用户怎么提到一个接口必然 403 的通道。
+   *
+   * 2026-11 支付宝「商家转账」开通后生产切到 `PAYOUT_MODE=alipay`，这一页必须能
+   * 只讲支付宝：`hasWechat` 为 false 时所有「微信要确认收款」「每笔上限 ¥200」
+   * 的说法都要收起来，否则用户会去找一个页面上根本不存在的确认按钮。
+   */
   const hasAlipay = loadChannelConfig().payoutAlipayEnabled
+  const hasWechat = loadChannelConfig().payoutWechatEnabled
   // 合伙人版这一档的佣金：普通 50%、高级 60%。这里只显示数字，
   // 不出现「高级合伙人」字样 —— 等级对用户不可见。
   const partnerPct = partnerPlanPercent(partnerTier)
@@ -133,9 +143,17 @@ export default async function WithdrawGuidePage() {
       title: "先绑定收款账号，再提现",
       body: (
         <>
-          提现可转入<strong>微信零钱</strong>或<strong>支付宝账户</strong>，
-          绑定哪个通道就只能提到哪个。未绑定的通道在提现页不可选，
-          页面顶部会给出绑定入口。
+          {hasWechat && hasAlipay ? (
+            <>
+              提现可转入<strong>微信零钱</strong>或<strong>支付宝账户</strong>，
+              绑定哪个通道就只能提到哪个。
+            </>
+          ) : hasAlipay ? (
+            <>提现转入你绑定的<strong>支付宝账户</strong>。</>
+          ) : (
+            <>提现转入你绑定的<strong>微信零钱</strong>。</>
+          )}
+          未绑定的通道在提现页不可选，页面顶部会给出绑定入口。
         </>
       ),
       note: <>绑定的是收款账号，务必是本人的账号 —— 转账到别人账户无法撤回。支付宝还需要填与实名一致的姓名。</>,
@@ -145,21 +163,36 @@ export default async function WithdrawGuidePage() {
       title: "填写金额并提交申请",
       body: (
         <>
-          零门槛：不要求攒到固定金额，唯一的下限是微信「商家转账到零钱」的通道约束{" "}
+          零门槛：不要求攒到固定金额，唯一的下限是<strong>提现通道的起付额</strong>{" "}
           <b>{fmtFen(WITHDRAW_MIN_FEN)}</b>。佣金按<strong>整笔占用、不能拆开提</strong>，
           余额不够一笔时直接点「全部」。
         </>
       ),
       note: (
         <>
-          当前额度：微信通道单日上限 <b>{fmtFen(limits.dailyMaxFen)}</b>、每笔到账上限{" "}
-          <b>{fmtFen(limits.maxFen)}</b>；支付宝通道单日上限{" "}
-          <b>{fmtFen(alipayLimits.dailyMaxFen)}</b>、每笔到账上限{" "}
-          <b>{fmtFen(alipayLimits.maxFen)}</b>。微信的每笔上限是「商家转账」对所有商户
-          统一固定的值、<strong>无法提额</strong>，所以超过它的提现会由平台
-          <strong>自动拆成多笔</strong>发放 —— 你仍然只需要申请一次。
-          微信通道开通「自动到账」后笔数静默到账、不用逐笔确认；支付宝没有确认环节。
-          {hasAlipay ? "两个通道的额度各自独立，互不占用。" : ""}
+          当前额度：
+          {hasWechat ? (
+            <>
+              微信通道单日上限 <b>{fmtFen(limits.dailyMaxFen)}</b>、每笔到账上限{" "}
+              <b>{fmtFen(limits.maxFen)}</b>
+              {hasAlipay ? "；" : "。"}
+            </>
+          ) : null}
+          {hasAlipay ? (
+            <>
+              支付宝通道单日上限 <b>{fmtFen(alipayLimits.dailyMaxFen)}</b>、每笔到账上限{" "}
+              <b>{fmtFen(alipayLimits.maxFen)}</b>。
+            </>
+          ) : null}
+          超过单笔上限的提现会由平台<strong>自动拆成多笔</strong>发放 —— 你仍然只需要申请一次。
+          {hasWechat ? (
+            <>
+              微信的每笔上限是「商家转账」对所有商户统一固定的值、
+              <strong>无法提额</strong>；微信通道开通「自动到账」后笔数静默到账、不用逐笔确认。
+            </>
+          ) : null}
+          {hasAlipay ? "支付宝没有确认环节，发起即入账。" : ""}
+          {hasWechat && hasAlipay ? "两个通道的额度各自独立，互不占用。" : ""}
         </>
       ),
     },
@@ -177,8 +210,9 @@ export default async function WithdrawGuidePage() {
         <>
           对公账户的出款窗口每天 <b>{WITHDRAW_CUTOFF_LABEL}</b> 截止：
           <b>{WITHDRAW_CUTOFF_LABEL} 前</b>提交的当天出款，<b>{WITHDRAW_CUTOFF_LABEL} 后</b>
-          提交的顺延到次日，到账{WITHDRAW_CONFIRM_NOTE}。一分钟内连点多次不会多打款 ——
-          接口按用户限流，且当天额度会被已提交的单子占用。
+          提交的顺延到次日，到账{WITHDRAW_CONFIRM_NOTE}。
+          <b>每人每天限提 1 次</b>（出款失败退回的不占名额，可以当天重来），
+          所以攒够了一起提更划算。
         </>
       ),
     },
@@ -187,8 +221,10 @@ export default async function WithdrawGuidePage() {
       title: `${WITHDRAW_CUTOFF_LABEL} 前提交，当日发起转账`,
       body: (
         <>
-          审核通过后<strong>当场发起</strong>转账：微信走「商家转账到零钱」，
-          支付宝走单笔转账到你的支付宝账户。
+          审核通过后<strong>当场发起</strong>转账：
+          {hasWechat ? "微信走「商家转账到零钱」" : ""}
+          {hasWechat && hasAlipay ? "，" : ""}
+          {hasAlipay ? "支付宝走单笔转账到你的支付宝账户" : ""}。
           平台侧发起时间：{WITHDRAW_CUTOFF_LABEL} 前提交的就是当天，
           {WITHDRAW_CUTOFF_LABEL} 之后提交的排到次日 —— 提现页顶部会按当前时间
           直接告诉你这笔是「今日到账」还是「明日到账」。
@@ -198,18 +234,29 @@ export default async function WithdrawGuidePage() {
         <>
           转账需要商户运营账户有余额；平台侧失败会自动重试，不会让你重新申请一遍。
           {WITHDRAW_CUTOFF_LABEL} 是资金从对公账户出款的时间，不是你点按钮的时刻 ——
-          21 点提交的单子当天出不去，第二天一早就走。
+          过了 {WITHDRAW_CUTOFF_LABEL} 提交的单子当天出不去，第二天一早就走。
+          每人每天只能提 1 次，请一次把想提的金额提完。
         </>
       ),
     },
     {
       icon: CheckCircle2,
-      title: "确认收款，到账",
+      title: hasWechat ? "确认收款，到账" : "直接到账",
       body: (
         <>
-          微信通道如果要求收款确认，提现页顶部会出现「待确认收款」，
-          <strong>需要在微信内打开本页点一次确认</strong>，不确认钱不会到账 ——
-          这是微信的规则，不是平台卡款。支付宝通道发起即入账，没有这一步。
+          {hasWechat ? (
+            <>
+              微信通道如果要求收款确认，提现页顶部会出现「待确认收款」，
+              <strong>需要在微信内打开本页点一次确认</strong>，不确认钱不会到账 ——
+              这是微信的规则，不是平台卡款。
+              {hasAlipay ? "支付宝通道发起即入账，没有这一步。" : ""}
+            </>
+          ) : (
+            <>
+              支付宝单笔转账<strong>发起即入账</strong>，没有「确认收款」这一步 ——
+              审核通过后钱直接进你绑定的支付宝账户，不需要你任何操作。
+            </>
+          )}
         </>
       ),
       note: <>到账后提现记录里的状态变成「已到账」，可展开查看商户单号与通道流水号。</>,
@@ -265,7 +312,7 @@ export default async function WithdrawGuidePage() {
       q: "提现要手续费吗？有最低金额要求吗？",
       a: (
         <>
-          不收手续费，平台也不设最低提现金额（唯一下限是微信通道的{" "}
+          不收手续费，平台也不设最低提现金额（唯一下限是提现通道的{" "}
           {fmtFen(WITHDRAW_MIN_FEN)}）。用佣金兑换会员时，按你当前的日均价折算天数，同样不扣手续费。
         </>
       ),
@@ -274,22 +321,37 @@ export default async function WithdrawGuidePage() {
       q: "一天能提几次？",
       a: (
         <>
-          受单日上限 {fmtFen(limits.dailyMaxFen)} 约束（微信通道按人按日限制），额度用完要等第二天。
-          单笔到账上限是 {fmtFen(limits.maxFen)}，超过的部分平台会自动拆成多笔发放，你只需申请一次；
-          没有开通「自动到账」时，每一笔都需要你在微信里点一次确认收款。
+          {hasWechat ? (
+            <>
+              微信通道受单日上限 {fmtFen(limits.dailyMaxFen)} 约束（按人按日），
+              单笔到账上限 {fmtFen(limits.maxFen)}。
+            </>
+          ) : null}
+          {hasAlipay ? (
+            <>
+              支付宝通道受单日上限 {fmtFen(alipayLimits.dailyMaxFen)} 约束（按人按日），
+              单笔到账上限 {fmtFen(alipayLimits.maxFen)}。
+            </>
+          ) : null}
+          超过单笔上限的部分平台会自动拆成多笔发放，你只需申请一次。
+          {hasWechat ? "微信没有开通「自动到账」时，每一笔都需要你在微信里点一次确认收款。" : ""}
           另外接口按用户限流，一小时内多次提交会被暂拒 —— 正常使用碰不到。
         </>
       ),
     },
-    {
-      q: "显示「待确认收款」一直没到账，怎么办？",
-      a: (
-        <>
-          微信对该笔转账要求收款方确认。请在<strong>微信内</strong>打开提现页，点顶部横幅里的「确认收款」；
-          浏览器里打开会提示你回到微信。确认后由微信完成到账。
-        </>
-      ),
-    },
+    ...(hasWechat
+      ? [
+          {
+            q: "显示「待确认收款」一直没到账，怎么办？",
+            a: (
+              <>
+                微信对该笔转账要求收款方确认。请在<strong>微信内</strong>打开提现页，点顶部横幅里的「确认收款」；
+                浏览器里打开会提示你回到微信。确认后由微信完成到账。
+              </>
+            ),
+          },
+        ]
+      : []),
     {
       q: "被推荐人退款了，佣金会被追回吗？",
       a: (
@@ -318,7 +380,7 @@ export default async function WithdrawGuidePage() {
         <header className="flex flex-col gap-2">
           <h1 className="text-xl font-bold sm:text-2xl">提现步骤说明</h1>
           <p className="text-sm text-muted-foreground leading-relaxed">
-            从好友付款到钱进微信零钱，一共七步。看完这一页，提现页上每个提示你都能对上号。
+            从好友付款到钱进你的账户，一共七步。看完这一页，提现页上每个提示你都能对上号。
           </p>
         </header>
 

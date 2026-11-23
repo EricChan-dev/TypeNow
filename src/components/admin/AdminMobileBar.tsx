@@ -30,6 +30,7 @@
 import { MenuOutlined } from "@ant-design/icons"
 import { useThemedLayoutContext } from "@refinedev/antd"
 import { usePathname } from "next/navigation"
+import { BRAND } from "@/lib/brand"
 import { resources } from "@/lib/refine/resources"
 
 /**
@@ -66,7 +67,7 @@ export function AdminMobileBar() {
         <MenuOutlined />
       </button>
       <span className="admin-mobile-bar-title">{currentLabel(pathname)}</span>
-      <span className="admin-mobile-bar-brand">喵学未来 · 后台</span>
+      <span className="admin-mobile-bar-brand">{BRAND.nameZh} · 后台</span>
     </div>
   )
 }

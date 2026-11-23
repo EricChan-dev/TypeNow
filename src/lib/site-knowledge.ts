@@ -32,6 +32,7 @@ import {
   PRO_AI_ANALYZE_PER_DAY,
   PRO_AI_CHAT_PER_DAY,
   PRO_AI_TALK_PER_DAY,
+  UNLIMITED_LABEL,
 } from "@/lib/membership-benefits"
 import { FREE_PRACTICE_MINUTES_PER_DAY } from "@/lib/free-time"
 import { COMMISSION_RATE, commissionPercent } from "@/lib/partner-rules"
@@ -130,7 +131,7 @@ export const SITE_KNOWLEDGE: readonly KnowledgeEntry[] = [
     title: "会员权益",
     keywords: ["会员权益", "会员有什么", "权益", "好处", "特权", "会员卡", "畅学版"],
     body:
-      "会员卡（月/季/年）包含：解锁全部课程完整内容、跟读评分不限次、" +
+      `会员卡（月/季/年）包含：解锁全部课程完整内容、跟读评分${UNLIMITED_LABEL}、` +
       `AI 私教助手每天 ${PRO_AI_CHAT_PER_DAY} 次、AI 口语对话每天 ${PRO_AI_TALK_PER_DAY} 局（一局约 5 轮开口）、` +
       `AI 句子讲解每天 ${PRO_AI_ANALYZE_PER_DAY} 次、` +
       `每天赠送 ${MEMBER_DAILY_DIAMONDS} 颗钻石。\n` +
@@ -147,7 +148,7 @@ export const SITE_KNOWLEDGE: readonly KnowledgeEntry[] = [
     body:
       `免费用户：跟读评分每天 ${FREE_PRONUNCIATION_PER_DAY} 次、AI 私教助手每天 ${FREE_AI_CHAT_PER_DAY} 次、` +
       `AI 口语对话每天 ${FREE_AI_TALK_PER_DAY} 局、AI 句子讲解每天 ${FREE_AI_ANALYZE_PER_DAY} 次。\n` +
-      `会员的跟读评分不限次；AI 私教 / 讲解 / 跟读超出额度后每次消耗 ${AI_OVERAGE_DIAMOND_COST} 颗钻石继续。\n` +
+      `免费用户额度用完当天就停；会员的跟读评分${UNLIMITED_LABEL}，AI 私教/讲解/口语超出后每次消耗 ${AI_OVERAGE_DIAMOND_COST} 颗钻石继续。\n` +
       "同一天内的次数在 0 点（北京时间）重置。",
   },
   {

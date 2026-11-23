@@ -1,0 +1,6 @@
+node_modules/
+.pylib/
+work/
+out/promo-raw.mp4
+out/qa/
+npm-debug.log*

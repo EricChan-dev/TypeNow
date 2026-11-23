@@ -33,6 +33,7 @@ import { GlobalSettingsModal } from "@/components/home/GlobalSettingsModal"
 import { PaymentSuccessReceipt } from "@/components/payment/PaymentReceipt"
 import { FeedbackModal } from "@/components/home/FeedbackModal"
 import { AddToDesktopModal } from "@/components/home/AddToDesktopModal"
+import { InstallAppEntry } from "@/components/home/InstallAppBanner"
 import { MembershipInfoModal } from "@/components/home/MembershipInfoModal"
 import { UserMenu } from "@/components/home/UserMenu"
 import { ContactEntry } from "@/components/home/ContactEntry"
@@ -41,6 +42,7 @@ import { InviteCenterModal } from "@/components/home/InviteCenterModal"
 import { CoinRulesModal } from "@/components/home/CoinRulesModal"
 import { NAV_GROUPS } from "@/components/home/nav-groups"
 import { toShanghaiDateStr } from "@/lib/practice-stats"
+import { hasHomeReviewFacts, homeReviewTaskView } from "@/lib/home-review-task"
 import { CHECK_IN_GOAL_DEFAULT, COINS_PER_MEMBER_DAY, MAX_MEMBER_DAYS_PER_MONTH } from "@/lib/coins"
 import { AI_OVERAGE_DIAMOND_COST, MEMBER_DAILY_DIAMONDS } from "@/lib/membership-benefits"
 import { BRAND } from "@/lib/brand"
@@ -125,6 +127,7 @@ export function HomeClientA() {
       const res = await fetch("/api/home/stats")
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       const d: StatsData = await res.json()
+      if (!hasHomeReviewFacts(d)) throw new Error("Invalid review statistics")
       setStats(d)
       setCheckedIn(d.checkedInToday)
       setStreak(d.streakDays)
@@ -277,7 +280,9 @@ export function HomeClientA() {
   const lastStudied = stats?.lastStudied ?? null
   const remainSentences = Math.max(0, checkInGoal - todaySentences)
   const todayPercent = checkInGoal > 0 ? Math.min(100, (todaySentences / checkInGoal) * 100) : 0
-  const pendingReviews = stats?.pendingReviews ?? 0
+  const reviewTask = homeReviewTaskView(stats
+    ? { phase: "ready", dueCount: stats.reviewDueCount, reviewedToday: stats.reviewedToday }
+    : { phase: fetchError ? "error" : "loading" })
   const heroHref = lastStudied
     ? `/home/learn/${lastStudied.courseId}?lesson=${lastStudied.lessonId}`
     : "/home/store"
@@ -296,11 +301,6 @@ export function HomeClientA() {
       txt: "和 AI 口语聊 1 局",
       num: aiTalkToday > 0 ? `今日 ${aiTalkToday} 局` : "待完成",
     },
-    {
-      done: pendingReviews === 0,
-      txt: "清理待复习错题",
-      num: pendingReviews === 0 ? "已清空" : `${pendingReviews} 道`,
-    },
   ]
 
   return (
@@ -312,6 +312,9 @@ export function HomeClientA() {
             fixed 后代的包含块，而页面里的收藏成功收据等弹层就是 fixed；
            弹窗都渲染在文件末尾、这一层外面，圈进来会把它们定位搞坏。 */}
         <div className="ha-content">
+
+        {/* 「添加到桌面」不再是一条通栏提示条（2026-11-19 用户反馈「别一直显示
+            那么大」），改成顶栏一个图标按钮，见下方 ha-topbar-actions。 */}
 
         <div className={cn(activeTab === "today" ? "block" : "hidden")}>
 
@@ -403,7 +406,7 @@ export function HomeClientA() {
                     <div>
                       <b>钻石 {me?.diamonds ?? 0}</b>
                       <p>
-                        AI 助手、跟读评分、AI 讲解超出每日额度后使用，每次 {AI_OVERAGE_DIAMOND_COST} 颗；
+                        AI 助手、AI 讲解超出每日额度后使用，每次 {AI_OVERAGE_DIAMOND_COST} 颗；
                         会员每天赠送 {MEMBER_DAILY_DIAMONDS} 颗。
                       </p>
                     </div>
@@ -433,6 +436,7 @@ export function HomeClientA() {
             </div>
             <div className="ha-topbar-actions">
               <ContactEntry />
+              <InstallAppEntry onInstall={() => setInstallOpen(true)} />
               <button
                 type="button"
                 className="ha-ico-btn ha-ico-btn--invite"
@@ -521,7 +525,7 @@ export function HomeClientA() {
               <div className="ha-title">
                 <h2>● 每日任务</h2>
                 <span className="ha-mini-btn" style={{ cursor: "default" }}>
-                  {dailyTasks.filter((t) => t.done).length}/{dailyTasks.length}
+                  {dailyTasks.filter((t) => t.done).length + (reviewTask.status === "completed" ? 1 : 0)}/{dailyTasks.length + 1}
                 </span>
               </div>
               <div>
@@ -532,6 +536,11 @@ export function HomeClientA() {
                     <span className="ha-task-num">{t.num}</span>
                   </div>
                 ))}
+                <Link href="/home/review" className={cn("ha-task", reviewTask.status === "completed" && "is-done")}>
+                  <span className="ha-task-dot">{reviewTask.status === "completed" ? "✓" : ""}</span>
+                  <span className="ha-task-txt">每日错题</span>
+                  <span className="ha-task-num">{reviewTask.label}</span>
+                </Link>
               </div>
             </div>
           </div>
@@ -638,6 +647,7 @@ export function HomeClientA() {
                     heatmap: {}, heatmapDuration: {}, lastStudied: null,
                     recentPractices: [], checkInDatesThisMonth: [],
                     todaySentences: 0, checkInGoal, weekly: [], pendingReviews: 0,
+                    reviewDueCount: 0, reviewedToday: 0,
                   }} />
                 </div>
               </div>

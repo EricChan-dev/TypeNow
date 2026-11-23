@@ -96,7 +96,7 @@ export const users = mysqlTable(
      * 合伙人等级：standard（普通）/ senior（高级）。
      *
      * 只影响**分佣比例**，不改变「有没有推广资格」（那是 is_partner）：
-     *   · standard：会员卡首单 60% / 续签 40%，合伙人版 50%（lib/partner-rules 的基准值）；
+     *   · standard：会员卡首单 60% / 续签 50%，合伙人版 50%（lib/partner-rules 的基准值）；
      *   · senior：会员卡同上，合伙人版 60%。
      *
      * 高级在用户端**不展示**（推广中心、协议、素材都只写普通比例），
@@ -486,6 +486,10 @@ export const sentences = mysqlTable(
     index("idx_sentences_lesson_sort").on(t.lessonId, t.sortOrder),
     // 不选课时时按"最近添加"浏览用的顺序（唯一在全局意义上有效的顺序）
     index("idx_sentences_created_at").on(t.createdAt),
+    // 覆盖索引：数"一个课时里有多少句"时不再回表。见
+    // db/migrations/00078_sentences_lesson_deleted_index.sql —— 没有它，
+    // `deleted_at is null` 要把 2 万行逐条回表，生产冷缓存实测 10.9 秒。
+    index("idx_sentences_lesson_deleted").on(t.lessonId, t.deletedAt),
   ]
 )
 
@@ -2329,6 +2333,48 @@ export const wecomKfState = mysqlTable("wecom_kf_state", {
   updatedAt: datetime("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
 })
 
+// ─── Media Links（后台素材库：只登记外链，不存文件）────────────────────────────
+/**
+ * 后台「素材库」登记的外部图片/视频链接（2026-11）。
+ *
+ * 【为什么只存链接，不存文件】
+ * 线上 ECS 的公网出口只有 3 Mbps，且是全站共享 —— 把视频放在这台机器上，
+ * 一个 10MB 的片子就要占满出口 27 秒，期间所有访客一起等；40G 的盘也经不起
+ * 几百条视频。所以这里的定位是「目录 + 备注」：文件本体放在对象存储 / B 站 /
+ * 其他 CDN，数据库只记一行访问地址，用的时候直接引。
+ *
+ * 【为什么不复用 public/uploads】
+ * 那个目录是给课程封面的**站内文件**用的（`lib/cover-upload`），部署时被保护、
+ * 由 Next 静态服务。素材库要的是"和项目无关的自有内容"，混进去以后
+ * 既不好清理，也会让「哪些是代码、哪些是运营上传」彻底分不清。
+ *
+ * 软删：deletedAt 非空即视为已删除，列表查询一律带 `deleted_at is null`。
+ * 不做物理删除是因为外链可能已被别的页面引用，留一行能查到"谁在什么时候加的"。
+ */
+export const mediaLinks = mysqlTable(
+  "media_links",
+  {
+    id: varchar("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
+    /** image / video —— 决定列表里怎么预览 */
+    kind: varchar("kind", { length: 16 }).notNull(),
+    /** 外部访问地址，http(s)，最长 1024（B 站分享链接常带一长串参数） */
+    url: varchar("url", { length: 1024 }).notNull(),
+    title: varchar("title", { length: 128 }).notNull(),
+    /** 备注：用途、来源、授权说明等 */
+    note: varchar("note", { length: 500 }),
+    sortOrder: int("sort_order").notNull().default(0),
+    /** 谁加的（后台账号 id），只用于追溯 */
+    createdBy: varchar("created_by", { length: 36 }),
+    createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: datetime("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    deletedAt: datetime("deleted_at"),
+  },
+  (t) => [
+    index("idx_media_links_kind").on(t.kind),
+    index("idx_media_links_created_at").on(t.createdAt),
+  ],
+)
+
 // ─── Type Exports ─────────────────────────────────────────────────────────────
 export type CheckIn = typeof checkIns.$inferSelect
 export type User = typeof users.$inferSelect
@@ -2358,3 +2404,4 @@ export type AdminAuditLog = typeof adminAuditLogs.$inferSelect
 export type KnowledgeLesson = typeof knowledgeLessons.$inferSelect
 export type WecomKfMessage = typeof wecomKfMessages.$inferSelect
 export type WecomKfStateRow = typeof wecomKfState.$inferSelect
+export type MediaLink = typeof mediaLinks.$inferSelect

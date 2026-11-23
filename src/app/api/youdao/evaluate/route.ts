@@ -11,11 +11,11 @@ import {
   AI_OVERAGE_DIAMOND_COST,
   DAY_MS,
   membershipTier,
-  pronunciationDailyCap,
+  pronunciationDailyLimit,
   pronunciationQuotaExhaustedMessage,
 } from "@/lib/membership-benefits"
 import { ensureDailyMemberGrant } from "@/lib/member-grant"
-import { getDiamondBalance, refundDiamonds, spendDiamonds } from "@/lib/diamond-ledger"
+import { refundDiamonds, spendDiamonds } from "@/lib/diamond-ledger"
 import {
   EVALUATE_UNCONFIGURED_CODE,
   describeYoudaoError,
@@ -81,17 +81,29 @@ function isPracticeItemId(id: unknown): id is string {
  */
 
 /**
- * 同一 IP 每小时的评测上限。
+ * 同一 IP 每小时的评测上限（免费档）。
  *
- * **2026-11 从 60 提到 300**：会员额度改成「不限次」之后，这个闸就是真正的
- * 天花板 —— 60 次/小时会让一个正常用户在半小时内撞墙，而他买的是「不限次」。
- * 直接骂「说好的不限次呢」。
+ * **2026-11 从 60 提到 300，理由有两条：**
  *
- * 更麻烦的是 NAT：学校、公司、运营商级 NAT 下几十上百人共用一个出口 IP，
- * 60 次/小时会被同一栋楼里的其他人白白吃掉。300 仍然能挡住单机刷量
- * （一个脚本一分钟就能跑上百次），但不再误伤共享带宽的正常用户。
+ * 1. 会员额度改成「不限次」之后，这个闸就是真正的天花板 —— 60 次/小时会让一个
+ *    正常用户在半小时内撞墙，而他买的是「不限次」，于是直接骂「说好的不限次呢」。
+ * 2. NAT：学校、公司、运营商级 NAT 下几十上百人共用一个出口 IP，60 次/小时会被
+ *    同一栋楼里的其他人白白吃掉。300 仍然挡得住单机刷量（脚本一分钟就能跑上百次），
+ *    但不再误伤共享带宽的正常用户。
+ *
+ * 免费档抬到 300 之后，会员档仍然单列一个更宽的值（见
+ * MAX_EVALUATE_PER_IP_HOUR_MEMBER）—— 产品额度上会员/合伙人不限次数，但技术层
+ * 总要有个上限：有道按调用计费，脚本刷起来是真金白银。两个数只是同一条曲线的
+ * 两段，不是两套额度模型。
  */
 const MAX_EVALUATE_PER_IP_HOUR = 300
+/**
+ * 会员／合伙人的 IP 闸（2026-11-19）。
+ *
+ * 1200 次/小时 ≈ 20 次/分钟 —— 正常朗读（每句要录、要等评测返回）碰不到，
+ * 只有脚本才碰得到。这不是产品额度，用户看不到，也不会写进任何文案。
+ */
+const MAX_EVALUATE_PER_IP_HOUR_MEMBER = 1200
 // 评测对象是句子，500 字符足够。
 const MAX_TEXT_LENGTH = 500
 // 音频体积上限：16k/16bit/单声道 120 秒 ≈ 3.8MB 原始数据、base64 后约 5.1MB。
@@ -155,24 +167,35 @@ export async function POST(request: Request) {
         .limit(1)
     : []
   const isPro = isProActive(viewer)
-  // 档位判定收敛在 lib/membership-benefits（免费 / 会员 / 合伙人三档）。
-  // 路由不再自己写 `isPro ? A : B` —— 那样每加一档就要同时改 4 个路由。
-  const tier = membershipTier(isPro, Boolean(viewer?.isPartner))
-  const dailyQuota = pronunciationDailyCap(tier)
+  // 档位判定收敛在 lib/membership-benefits（免费 / 会员 / 合伙人三档），
+  // 但**额度口径是本项目自己的**：会员与合伙人真正不限次数
+  // （pronunciationDailyLimit 返回 null）。所以档位在这里只用来算出 isMember，
+  // 不会再引出 500/1000 那种内部软上限。
+  // 合伙人版（终身档）同样不限次数 —— 用户 2026-11-19 明确要求
+  // 「会员卡和合伙人都不限使用次数」。isPartner 是 tinyint，用 === 1 判，
+  // 不要写成真值判断（"0" 这种字符串会变成 truthy，比 0 更坑）。
+  const tier = membershipTier(isPro, viewer?.isPartner === 1)
+  const isMember = tier !== "free"
 
-  const userLimit = checkRateLimit(
-    "youdao-evaluate-user-daily",
-    `${session.userId}:${toShanghaiDateStr()}`,
-    dailyQuota,
-    DAY_MS,
-  )
+  // null = 不限次数：**整段跳过**按用户计数的桶。跳过而不是传一个巨大的上限，
+  // 是为了连"计数"都不发生 —— 用户刷新页面、重录都不会在桶里留下痕迹。
+  const dailyLimit = pronunciationDailyLimit(isMember)
+  const userLimit =
+    dailyLimit === null
+      ? null
+      : checkRateLimit(
+          "youdao-evaluate-user-daily",
+          `${session.userId}:${toShanghaiDateStr()}`,
+          dailyLimit,
+          DAY_MS,
+        )
 
   // IP 闸放在扣钻**之前**：被 IP 限流的请求根本到不了有道，不该扣钻石
   // （否则会出现「扣了 5 颗、结果被 IP 拦下」的荒唐账）。
   const ipLimit = checkRateLimit(
     "youdao-evaluate-ip",
     getClientIP(request),
-    MAX_EVALUATE_PER_IP_HOUR,
+    isMember ? MAX_EVALUATE_PER_IP_HOUR_MEMBER : MAX_EVALUATE_PER_IP_HOUR,
     3600_000,
   )
   if (!ipLimit.allowed) {
@@ -188,8 +211,12 @@ export async function POST(request: Request) {
   // AI_OVERAGE_DIAMOND_COST 颗继续评；余额不足才真正 429。
   // 扣费必须在调有道之前：原子扣费（余额判断与扣减同一条 UPDATE）挡并发，
   // 调用失败再退款（下面的 refundIfSpent）—— 与 chat「先扣费后调 LLM」同一取舍。
+  //
+  // 2026-11-19 起会员不限次数（dailyLimit === null / userLimit === null），
+  // 所以下面的超额分支对会员**不会再进入**；保留它是为了「额度若改回有限值」
+  // 时兜底能直接接上，不必重新设计一条扣费路径。
   let diamondsSpent = 0
-  if (!userLimit.allowed) {
+  if (userLimit !== null && !userLimit.allowed) {
     if (!isPro) {
       return NextResponse.json(
         { error: pronunciationQuotaExhaustedMessage(false), code: "quota_exhausted" },
@@ -203,10 +230,9 @@ export async function POST(request: Request) {
     })
     const spent = await spendDiamonds(session.userId, AI_OVERAGE_DIAMOND_COST, "evaluate")
     if (!spent) {
-      const balance = await getDiamondBalance(session.userId)
       return NextResponse.json(
         {
-          error: pronunciationQuotaExhaustedMessage(true, balance),
+          error: pronunciationQuotaExhaustedMessage(true),
           code: "quota_exhausted",
         },
         { status: 429 },

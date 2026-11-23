@@ -1,4 +1,5 @@
 import crypto from "node:crypto"
+import { getAlipayCertSn } from "./alipay-cert"
 
 /**
  * 支付宝开放平台（网关 v2，RSA2）。
@@ -85,6 +86,19 @@ function requireConfig(): AlipayConfig {
 }
 
 /**
+ * 公钥证书模式必须附带的两个序列号。
+ *
+ * 不配就返回空对象 —— 公钥模式（现在生产用的就是这种，`ALIPAY_PUBLIC_KEY`
+ * 是裸 base64 公钥）带上这两个参数反而会被网关判成参数错误。
+ * 配了什么会在 `getAlipayCertSn` 里决定，见该文件的注释。
+ */
+function certSnParams(): Record<string, string> {
+  const sn = getAlipayCertSn()
+  if (!sn) return {}
+  return { app_cert_sn: sn.appCertSn, alipay_root_cert_sn: sn.rootCertSn }
+}
+
+/**
  * 请求签名用的待签串：**只剔除 `sign`**，其余参数（包括 `sign_type`）全部参与。
  *
  * ⚠️ 这里踩过一个大坑，别再改回去：支付宝「请求签名」与「异步通知验签」的规则
@@ -167,6 +181,7 @@ export function buildGatewayUrl({ method, bizContent, returnUrl, notifyUrl }: Ga
     notify_url: notifyUrl ?? config.notifyUrl,
     return_url: returnUrl ?? config.returnUrl,
     biz_content: JSON.stringify(bizContent),
+    ...certSnParams(),
   }
   const sign = rsa2Sign(buildSignContent(params), config.privateKey)
   const query = Object.entries({ ...params, sign })
@@ -357,6 +372,7 @@ export async function callAlipayApi(
     timestamp: new Date().toISOString().replace("T", " ").slice(0, 19),
     version: "1.0",
     biz_content: JSON.stringify(bizContent),
+    ...certSnParams(),
   }
   const sign = rsa2Sign(buildSignContent(params), config.privateKey)
   const body = new URLSearchParams({ ...params, sign }).toString()
@@ -502,6 +518,17 @@ export interface AlipayPayoutConfig {
   productCode: string
   /** 转账场景报备编号，控制台下发；未配置则不传（部分老商户可用）。 */
   sceneId: string | null
+  /**
+   * 转账场景名称。2023 之后 `alipay.fund.trans.uni.transfer` 强制要求
+   * 「转账场景报备」：`transfer_scene_name` 必须是开放平台里已报备的场景名，
+   * 否则回 `TRANSFER_SCENE_NAME_ILLEGAL`；完全不给则回 `TRANSFER_SCENE_NAME_BLANK`。
+   */
+  sceneName: string | null
+  /**
+   * 场景报备补充信息（`transfer_scene_report_infos`），必填项由所报备的场景决定。
+   * 这里用环境变量给，形如 `info_type:info_content|info_type:info_content`。
+   */
+  reportInfos: Array<{ info_type: string; info_content: string }> | null
   /** 收款人标识类型：登录号（手机号/邮箱）或支付宝 userId。 */
   identityType: "ALIPAY_LOGON_ID" | "ALIPAY_USER_ID"
   /** 业务场景，uni.transfer 常见 DIRECT_TRANSFER（直接转账）。 */
@@ -515,10 +542,51 @@ export function getAlipayPayoutConfig(): AlipayPayoutConfig | null {
       ? "ALIPAY_USER_ID"
       : "ALIPAY_LOGON_ID"
   return {
-    productCode: process.env.ALIPAY_TRANSFER_PRODUCT_CODE?.trim() || "TRANSFER_TO_ALIPAY_ACCOUNT",
+    // alipay.fund.trans.uni.transfer 的产品码只有三种合法值：
+    //   TRANS_ACCOUNT_NO_PWD（转支付宝账户·免密）/ TRANS_BANKCARD_NO_PWD / STD_BIZ_TRANSFER
+    // 老接口 alipay.fund.trans.toaccount.transfer 用的 TRANSFER_TO_ALIPAY_ACCOUNT 在
+    // uni.transfer 上传会被判「参数product_code取值不合法」(INVALID_PARAMETER)。
+    productCode: process.env.ALIPAY_TRANSFER_PRODUCT_CODE?.trim() || "TRANS_ACCOUNT_NO_PWD",
     sceneId: process.env.ALIPAY_TRANSFER_SCENE_ID?.trim() || null,
+    sceneName: process.env.ALIPAY_TRANSFER_SCENE_NAME?.trim() || null,
+    reportInfos: parseReportInfos(process.env.ALIPAY_TRANSFER_SCENE_REPORT_INFOS ?? ""),
     identityType,
     bizScene: process.env.ALIPAY_TRANSFER_BIZ_SCENE?.trim() || "DIRECT_TRANSFER",
+  }
+}
+
+/**
+ * 解析 `ALIPAY_TRANSFER_SCENE_REPORT_INFOS`：
+ *   `佣金报酬说明:推广佣金发放|报备编号:123456`
+ * 也接受 JSON 数组（`[{"info_type":"…","info_content":"…"}]`），配错就当没配，
+ * 绝不在资金链路上抛异常。
+ */
+function parseReportInfos(raw: string): Array<{ info_type: string; info_content: string }> | null {
+  const text = raw.trim()
+  if (!text) return null
+  try {
+    if (text.startsWith("[")) {
+      const parsed = JSON.parse(text)
+      if (!Array.isArray(parsed)) return null
+      const items = parsed
+        .map((item) => ({
+          info_type: String(item?.info_type ?? item?.infoType ?? "").trim(),
+          info_content: String(item?.info_content ?? item?.infoContent ?? "").trim(),
+        }))
+        .filter((item) => item.info_type && item.info_content)
+      return items.length ? items : null
+    }
+    const items = text
+      .split("|")
+      .map((pair) => {
+        const at = pair.indexOf(":")
+        if (at <= 0) return null
+        return { info_type: pair.slice(0, at).trim(), info_content: pair.slice(at + 1).trim() }
+      })
+      .filter((item): item is { info_type: string; info_content: string } => !!item && !!item.info_type && !!item.info_content)
+    return items.length ? items : null
+  } catch {
+    return null
   }
 }
 
@@ -539,7 +607,15 @@ export interface AlipayTransferInput {
 }
 
 export interface AlipayTransferResult {
-  state: "SUCCESS" | "FAIL" | "PROCESSING"
+  /**
+   * `NOT_EXIST` 只由**查单**返回：支付宝明确说没有这笔转账单。
+   *
+   * 与 `PROCESSING` 的区别是「还要不要再等」：PROCESSING 表示单子在支付宝那边
+   * 真实存在、只是没到终态；NOT_EXIST 表示单号从未落地。对账层必须区分这两者 ——
+   * 把 NOT_EXIST 当成 PROCESSING 会让子单永远停在「在途」，之后任何重试都被
+   * 「已有在途单」跳过，运营看到的是「审核通过但什么都没发生」（2026-11 踩到）。
+   */
+  state: "SUCCESS" | "FAIL" | "PROCESSING" | "NOT_EXIST"
   orderId?: string | null
   payFundOrderId?: string | null
   failReason?: string | null
@@ -571,10 +647,22 @@ function payoutErrorFromApi(res: ApiResponse, outBizNo: string): AlipayPayoutErr
     // 单号已存在 = 上一笔其实已被受理，必须查单收口，不能当失败
     return new AlipayPayoutError("duplicate", `支付宝转账单号已存在：${text}`.trim(), opts)
   }
-  if (/SYSTEM_ERROR|unknow|unknown|TIMEOUT|NETWORK/i.test(text) || code === "40004") {
+  /**
+   * 注意：**不能**把 `code === "40004"`（Business Failed）整类当成「未知」。
+   * 支付宝把「参数错、权限不足、场景没报备、余额不足」全部塞在 40004 里，
+   * 这些情况请求根本没被受理，钱一分没动。之前按 40004 → uncertain 处理，
+   * 结果子单停在 UNKNOWN、父单停在「提现中」，后台既看不到原因也没有重试按钮
+   * —— 2026-11 那笔 ¥30 就是这么卡住的。
+   */
+  if (/SYSTEM_ERROR|SYSTEM_BUSY|ACQ\.SYSTEM_ERROR|unknow|unknown|TIMEOUT|NETWORK/i.test(text)) {
     return new AlipayPayoutError("uncertain", `支付宝转账结果未知：${text}`.trim(), opts)
   }
-  if (/^isv\.|INVALID|MISSING|PARAM|PERMISSION|FORBIDDEN|UNAUTHORIZED/i.test(text) || /^isv\./.test(code)) {
+  // 明确「没被受理」= 可以安全用原单号重试，且应当给运营一个重试入口
+  if (
+    /^isv\.|INVALID|MISSING|PARAM|PERMISSION|FORBIDDEN|UNAUTHORIZED|NOT_ENOUGH|INSUFFICIENT|BALANCE_IS_NOT_ENOUGH|TRANSFER_SCENE|SCENE_NAME|REPORT_INFO|EXCEED|LIMIT_EXCEED|ACCOUNT_NOT_EXIST|PAYEE/i.test(
+      text,
+    )
+  ) {
     return new AlipayPayoutError("rejected", `支付宝拒绝转账：${text}`.trim(), opts)
   }
   return new AlipayPayoutError("uncertain", `支付宝转账失败：${outBizNo} ${text}`.trim(), opts)
@@ -610,6 +698,8 @@ export async function createAlipayTransfer(
     },
   }
   if (payout.sceneId) biz.transfer_scene_id = payout.sceneId
+  if (payout.sceneName) biz.transfer_scene_name = payout.sceneName
+  if (payout.reportInfos) biz.transfer_scene_report_infos = payout.reportInfos
 
   const res = await callAlipayApi("alipay.fund.trans.uni.transfer", biz)
   if (res.code !== "10000") throw payoutErrorFromApi(res, input.outBizNo)
@@ -642,9 +732,10 @@ export async function queryAlipayTransfer(outBizNo: string): Promise<AlipayTrans
   })
   if (res.code !== "10000") {
     const err = payoutErrorFromApi(res, outBizNo)
-    // 查不到单：保持「处理中」，等下一轮对账
+    // 查不到单：交给对账层决定「再等等」还是「可以重发」，这里只如实上报 NOT_EXIST。
+    // 不能直接返回 PROCESSING —— 那等于把「从未发出」永久伪装成「在途」。
     if (/TRADE_NOT_EXIST|交易不存在|NOT_EXIST|ORDER_NOT_EXIST/i.test(`${res.subCode ?? ""} ${res.subMsg ?? ""}`)) {
-      return { state: "PROCESSING" }
+      return { state: "NOT_EXIST" }
     }
     throw err
   }

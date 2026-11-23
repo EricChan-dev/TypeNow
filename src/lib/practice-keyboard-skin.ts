@@ -49,10 +49,12 @@ export interface PracticeKeyboardSkinMeta {
 /**
  * 顺序 = 设置里下拉的顺序。
  *
- * `zones-soft` 排第一：它是默认值（2026-11-07 用户再改口，取「分区·奶油」）。
+ * `frost` 排第一：它是默认值（2026-11 用户改回「磨砂玻璃」——第一版方案里
+ * 最不打扰的那一套，`tone: "auto"` 跟随练习页主题，白天夜里都不刺眼）。
  * 其后是两条同源的产品线：
- *   · `frost`   —— 「最不打扰」的磨砂玻璃，长时间练习的备选；
- *   · `zones*`  —— 剩下的分区画法（奶油 / 霓虹）；
+ *   · `zones*`  —— 分区画法（奶油 / 海军蓝 / 霓虹）；
+ *   · `zones-soft` —— 分区画法里的浅色粉彩版，白天首选；   ← 见下
+ *   · 实际顺序：frost → zones-soft → zones → zones-glow；
  *   · `keymap*` —— 同一套分区色，再加键帽上那行「小指/无名/中指/食指」铭文
  *                   （参考指法键盘膜：色记位置、字记手指）。
  * 最后是两套更造型化的：馒头（浅色圆润）、糖果（深色粉紫）。
@@ -62,12 +64,6 @@ export interface PracticeKeyboardSkinMeta {
  * 定了再进这张表。
  */
 export const PKB_SKIN_LIST: readonly PracticeKeyboardSkinMeta[] = [
-  {
-    id: "zones-soft",
-    label: "分区·奶油",
-    hint: "同一套分区配色换成粉彩，浅底深字；白天和浅色主题里不刺眼",
-    tone: "light",
-  },
   {
     id: "zones",
     label: "分区·海军蓝",
@@ -79,6 +75,12 @@ export const PKB_SKIN_LIST: readonly PracticeKeyboardSkinMeta[] = [
     label: "磨砂玻璃",
     hint: "半透明毛玻璃底 + 内高光键帽，高亮键带品牌蓝光晕；跟随深/浅主题",
     tone: "auto",
+  },
+  {
+    id: "zones-soft",
+    label: "分区·奶油",
+    hint: "同一套分区配色换成粉彩，浅底深字；白天和浅色主题里不刺眼",
+    tone: "light",
   },
   {
     id: "zones-glow",
@@ -123,14 +125,14 @@ const SKIN_IDS: ReadonlySet<string> = new Set(PKB_SKIN_LIST.map((s) => s.id))
 /**
  * 默认风格 —— 用户没选过时看到的那一套。
  *
- * 沿革：磨砂玻璃 → 分区·海军蓝（2026-11）→ **分区·奶油**（2026-11-07 用户改口）。
+ * 沿革：磨砂玻璃 → 分区·海军蓝（2026-11）→ 分区·奶油（2026-11-07）→
+ *       **分区·海军蓝**（2026-11-19 用户改回）。
  *
- * 这次的理由是练习页默认主题是深色、但白天的用户仍然占多数：海军蓝在强光下的
- * 深底深字对比度偏低，奶油版是同一套 `data-finger` 分区逻辑，只换配色（浅底深字），
- * 既能照着颜色找手，又不至于在白天显得压抑。分区色是功能，不是装饰 —— 所以
- * 换的是配色，不是画法。
+ * 用户 2026-11-19 的要求很直接：默认就用分区海军蓝。分区色是功能而不是装饰 ——
+ * 同一根手指管的键同色，照着颜色就能找手，这是这套皮肤唯一的卖点，深底也确实
+ * 更贴指法示意图的观感。想换浅色的用户在设置里挑「分区·奶油」即可。
  */
-export const DEFAULT_PKB_SKIN: PracticeKeyboardSkin = "zones-soft"
+export const DEFAULT_PKB_SKIN: PracticeKeyboardSkin = "zones"
 
 /** localStorage 键名。与站内其它练习偏好同一命名风格（`typenow.practice.*`）。 */
 export const PKB_SKIN_STORAGE_KEY = "typenow.practice.keyboardSkin"
@@ -138,7 +140,7 @@ export const PKB_SKIN_STORAGE_KEY = "typenow.practice.keyboardSkin"
 /**
  * 已下架的皮肤 id → 迁移目标。
  *
- * 两轮下架，全部落到默认皮肤（现在是 `zones-soft`；跟着 `DEFAULT_PKB_SKIN` 走，
+ * 两轮下架，全部落到默认皮肤（现在是 `frost`；跟着 `DEFAULT_PKB_SKIN` 走，
  * 换默认值时这里不会漏）：
  *   · 第一轮：`classic`（原键盘哨兵）、`neon / keycap / paper / line`；
  *   · 第二轮：`rainbow / jelly / holo / macaron / sakura`。

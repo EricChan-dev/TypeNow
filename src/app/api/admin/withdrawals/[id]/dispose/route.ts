@@ -170,9 +170,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       kind: "withdraw_paid",
       title: "提现已到账",
       body:
-        offsetFen > 0
-          ? `${fmtFen(row.amount)} 已转入微信零钱；本次先抵扣了退款回扣 ${fmtFen(offsetFen)}。`
-          : `${fmtFen(row.amount)} 已转入微信零钱，可在微信中提现至银行卡。`,
+        full?.payoutProvider === "alipay"
+          ? offsetFen > 0
+            ? `${fmtFen(row.amount)} 已转入你的支付宝账户；本次先抵扣了退款回扣 ${fmtFen(offsetFen)}。`
+            : `${fmtFen(row.amount)} 已转入你的支付宝账户，可在支付宝中查看余额。`
+          : offsetFen > 0
+            ? `${fmtFen(row.amount)} 已转入微信零钱；本次先抵扣了退款回扣 ${fmtFen(offsetFen)}。`
+            : `${fmtFen(row.amount)} 已转入微信零钱，可在微信中提现至银行卡。`,
       link: "/home/partner",
       smsMoney: { type: "提现已到账", amountFen: row.amount },
     })

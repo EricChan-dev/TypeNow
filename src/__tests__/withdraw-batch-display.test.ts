@@ -105,8 +105,8 @@ describe("伙伴端提现 toast：即日结语义", () => {
     expect(src).toContain("toast.info(")
     expect(src).toContain("d.message")
     // fallback 文案必须与服务端口径一致，防止有人改成「提现成功」一类谎报。
-    // 2026-11 起兜底文案按上海 23:00 窗口说「次日/后日」批次。
-    expect(src).toContain("提现已提交，平台审核后${whenFallback}批次转账到微信零钱")
+    // 2026-11 起兜底文案按上海 17:00 窗口说「当日/次日」。
+    expect(src).toContain("提现已提交，平台审核后${whenFallback}转账到${provider === \"wechat\" ? \"微信零钱\" : \"支付宝账户\"}")
   })
 
   it("toast.success 只剩「已自动审核/已提交」分支可用（源码顺序：info 分支在前）", () => {
@@ -117,12 +117,12 @@ describe("伙伴端提现 toast：即日结语义", () => {
     expect(successIdx).toBeGreaterThan(infoIdx)
   })
 
-  it("静态文案不再承诺实时到账，并明确批次出款", () => {
+  it("静态文案不再承诺实时到账，并明确当日/次日到账", () => {
     expect(src).not.toContain("提现后将实时转入微信零钱")
     expect(src).not.toContain("T+1")
     expect(src).not.toContain("1 个工作日内转账到微信零钱")
     // 2026-11：当日发起转账，到账以微信收款确认为准（不能承诺「秒到」）
-    expect(src).toContain("次日批次发起转账")
+    expect(src).toContain("当日发起转账")
     expect(src).toContain("到账以微信收款确认为准")
   })
 })

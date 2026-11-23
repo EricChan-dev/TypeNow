@@ -93,9 +93,15 @@ type Status = "idle" | "connecting" | "recording" | "processing"
 
 interface LimitState {
   allowed: boolean
-  used: number
-  maxCount: number
-  remaining: number
+  /**
+   * 会员／合伙人不限次数（2026-11-19）。为 true 时 `used / maxCount / remaining`
+   * 都是 null —— 不是 0，因为「剩 0 次」和「没有次数这个概念」在界面上必须
+   * 长得不一样，用 0 兜底会渲染出「今日 0/0 次」这种自相矛盾的话。
+   */
+  unlimited: boolean
+  used: number | null
+  maxCount: number | null
+  remaining: number | null
   message: string
   needUpgrade: boolean
   /** 钻石兜底口径（2026-10）：超额后会员能否继续（钻石余额 ≥ diamondCost）；免费用户恒 false */
@@ -121,9 +127,11 @@ async function fetchEvaluateLimit(): Promise<LimitState | null> {
     const data = (await res.json()) as Partial<LimitState>
     return {
       allowed: data.allowed !== false,
-      used: Number(data.used ?? 0),
-      maxCount: Number(data.maxCount ?? 0),
-      remaining: Number(data.remaining ?? 0),
+      unlimited: data.unlimited === true,
+      used: data.used === null || data.used === undefined ? null : Number(data.used),
+      maxCount: data.maxCount === null || data.maxCount === undefined ? null : Number(data.maxCount),
+      remaining:
+        data.remaining === null || data.remaining === undefined ? null : Number(data.remaining),
       message: typeof data.message === "string" ? data.message : "",
       needUpgrade: data.needUpgrade === true,
       canPayWithDiamonds: data.canPayWithDiamonds === true,
@@ -887,8 +895,8 @@ export function SpeakingPractice({
               {limit
                 ? buildSpeakingLimitMessage({
                     message: limit.message,
-                    currentCount: limit.used,
-                    maxCount: limit.maxCount,
+                    currentCount: limit.used ?? 0,
+                    maxCount: limit.maxCount ?? 0,
                   })
                 : "明天 00:00 后恢复评测次数。"}
             </div>

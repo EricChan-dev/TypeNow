@@ -16,6 +16,7 @@ import {
   allowedAmountsForPlan,
   expectedChargeFen,
   partnerSeatsRemaining,
+  partnerSeatsRemainingFromSold,
   partnerSeatsSold,
 } from "@/lib/pricing"
 
@@ -99,11 +100,11 @@ describe("补绑：起点取 referred_at，不是 created_at", () => {
   })
 })
 
-describe("佣金比例（2026-11-12 用户决策）", () => {
-  it("会员卡：首单 50%、续签 30%", () => {
-    expect(COMMISSION_RATE.subscription).toEqual({ first: 0.5, renewal: 0.3 })
-    expect(commissionPercent(COMMISSION_RATE.subscription.first)).toBe("50%")
-    expect(commissionPercent(COMMISSION_RATE.subscription.renewal)).toBe("30%")
+describe("佣金比例（2026-11-19 用户决策）", () => {
+  it("会员卡：首单 60%、续签 50%", () => {
+    expect(COMMISSION_RATE.subscription).toEqual({ first: 0.6, renewal: 0.5 })
+    expect(commissionPercent(COMMISSION_RATE.subscription.first)).toBe("60%")
+    expect(commissionPercent(COMMISSION_RATE.subscription.renewal)).toBe("50%")
   })
 
   it("合伙人版：普通 50%、高级 60%", () => {
@@ -113,23 +114,33 @@ describe("佣金比例（2026-11-12 用户决策）", () => {
     expect(partnerPlanPercent("senior")).toBe("60%")
   })
 
+  it("展示口径兼容「百分数落库」的历史行（生产库确有 rate=50.00 的行）", () => {
+    // 正常：小数入参
+    expect(commissionPercent(0.6)).toBe("60%")
+    // 历史：rate 列直接存了 50（表示 50%），不能显示成 5000%
+    expect(commissionPercent(50)).toBe("50%")
+    expect(commissionPercent(60)).toBe("60%")
+    // 脏数据不至于渲染出 NaN%
+    expect(commissionPercent(Number.NaN)).toBe("-")
+  })
+
   it("会员卡两档一致，等级只影响合伙人版这一档", () => {
     // commissionRateFor 返回的是**单个比例**（number），不是 {first,renewal} 对象
-    expect(commissionRateFor("subscription", true, "standard")).toBe(0.5)
-    expect(commissionRateFor("subscription", false, "standard")).toBe(0.3)
+    expect(commissionRateFor("subscription", true, "standard")).toBe(0.6)
+    expect(commissionRateFor("subscription", false, "standard")).toBe(0.5)
     // 等级对会员卡无效：两种等级的会员卡比例完全一致
-    expect(commissionRateFor("subscription", true, "senior")).toBe(0.5)
-    expect(commissionRateFor("subscription", false, "senior")).toBe(0.3)
+    expect(commissionRateFor("subscription", true, "senior")).toBe(0.6)
+    expect(commissionRateFor("subscription", false, "senior")).toBe(0.5)
     // 等级只抬「合伙人版」这一档
     expect(commissionRateFor("partner", true, "standard")).toBe(0.5)
     expect(commissionRateFor("partner", true, "senior")).toBe(0.6)
   })
 
-  it("降比例只影响新成交：常量本身不再是 60/40", () => {
+  it("改比例只影响新成交：账本按成交时刻的 rate 落库", () => {
     // 账本里的 rate 列是成交时刻的取值（见 lib/subscription 的 triggerCommission），
-    // 所以改常量不会重算已入账佣金。
-    expect(COMMISSION_RATE.subscription.first).not.toBe(0.6)
-    expect(COMMISSION_RATE.subscription.renewal).not.toBe(0.4)
+    // 所以改常量不会重算已入账佣金 —— 库里 50/30 的历史记录仍然是 50/30。
+    expect(COMMISSION_RATE.subscription.first).toBe(0.6)
+    expect(COMMISSION_RATE.subscription.renewal).toBe(0.5)
   })
 })
 
@@ -201,30 +212,52 @@ describe("合伙人版定价与推广期席位（2026-11-07 取消 ¥499 促销�
     }
   })
 
-  it("划线原价（¥999 / ¥39 / ¥99 / ¥299）永远不是收费点", () => {
+  it("划线原价（¥1999 / ¥39 / ¥99 / ¥299）永远不是收费点", () => {
     for (const plan of ["monthly", "quarterly", "yearly", "partner"]) {
       const amount = expectedChargeFen(plan, { isFirstPurchase: true })!
-      expect([3900, 9900, 29900, 99900]).not.toContain(amount)
+      expect([3900, 9900, 29900, 199900]).not.toContain(amount)
     }
   })
 
-  it("席位：387 打底，每新增一名 +1，封顶 500", () => {
-    expect(PARTNER_SEATS.base).toBe(387)
+  it("席位：378 打底，每新增一名 +1，封顶 500", () => {
+    expect(PARTNER_SEATS.base).toBe(378)
     expect(PARTNER_SEATS.total).toBe(500)
-    expect(partnerSeatsSold(0)).toBe(387)
-    expect(partnerSeatsSold(1)).toBe(388)
-    expect(partnerSeatsSold(113)).toBe(500)
+    expect(partnerSeatsSold(0)).toBe(378)
+    expect(partnerSeatsSold(1)).toBe(379)
+    expect(partnerSeatsSold(122)).toBe(500)
     // 超卖/脏数据不得算出 501 席
     expect(partnerSeatsSold(999)).toBe(500)
-    expect(partnerSeatsSold(Number.NaN)).toBe(387)
-    expect(partnerSeatsSold(-5)).toBe(387)
+    expect(partnerSeatsSold(Number.NaN)).toBe(378)
+    expect(partnerSeatsSold(-5)).toBe(378)
   })
 
   it("剩余席位归零后不再为负（满 500 前只影响展示，不拦单）", () => {
-    expect(partnerSeatsRemaining(0)).toBe(113)
-    expect(partnerSeatsRemaining(112)).toBe(1)
-    expect(partnerSeatsRemaining(113)).toBe(0)
+    expect(partnerSeatsRemaining(0)).toBe(122)
+    expect(partnerSeatsRemaining(121)).toBe(1)
+    expect(partnerSeatsRemaining(122)).toBe(0)
     expect(partnerSeatsRemaining(999)).toBe(0)
+  })
+
+  /**
+   * 会员中心那起事故的回归锁：页面拿到的是**已售总数**（378 起跳），
+   * 如果套 partnerSeatsRemaining()（收的是「新增人数」），基线会被算两遍，
+   * 378 → 已售 500 / 剩余 0，把「还剩 121 席」显示成「已售罄」。
+   */
+  it("由已售总数反算剩余：378 已售 → 剩 122，不得重复计基线", () => {
+    expect(partnerSeatsRemainingFromSold(378)).toBe(122)
+    expect(partnerSeatsRemainingFromSold(379)).toBe(121)
+    expect(partnerSeatsRemainingFromSold(0)).toBe(500)
+    expect(partnerSeatsRemainingFromSold(500)).toBe(0)
+    // 脏数据：超卖、负数、NaN 都不得算出 501 或把席位算满
+    expect(partnerSeatsRemainingFromSold(999)).toBe(0)
+    expect(partnerSeatsRemainingFromSold(-5)).toBe(500)
+    expect(partnerSeatsRemainingFromSold(Number.NaN)).toBe(122)
+    // 与「新增人数」版本口径互不串味：
+    // 把已售总数 378 当「新增」传进 partnerSeatsRemaining() 会算成 0 席 ——
+    // 这就是线上那起事故本身，锁在这里防回归。
+    expect(partnerSeatsRemaining(PARTNER_SEATS.base)).toBe(0)
+    expect(partnerSeatsRemainingFromSold(PARTNER_SEATS.base)).toBe(122)
+    expect(partnerSeatsRemaining(0)).toBe(partnerSeatsRemainingFromSold(PARTNER_SEATS.base))
   })
 })
 

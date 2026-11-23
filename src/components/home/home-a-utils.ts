@@ -31,6 +31,8 @@ export interface StatsData {
   weekly: { date: string; count: number }[]
   /** 待复习项数量（复习队列 pending），学习数据与词汇卡都要用。 */
   pendingReviews: number
+  reviewDueCount: number
+  reviewedToday: number
  /* 以下是本次改版新增的真实聚合字段（见 api/home/stats） */
   totalSentences?: number
   totalDurationSeconds?: number

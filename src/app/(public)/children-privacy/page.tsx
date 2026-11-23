@@ -1,6 +1,6 @@
 import type { Metadata } from "next"
 import Link from "next/link"
-import { BRAND, brandLockupWithEn } from "@/lib/brand"
+import { BRAND } from "@/lib/brand"
 import { SITE_HOST } from "@/lib/site"
 import { OperatorDisclosure } from "@/components/legal/OperatorDisclosure"
 
@@ -55,11 +55,6 @@ export default function ChildrenPrivacyPage() {
         </p>
 
         {/* 与《隐私政策》《用户协议》保持同一套更名连续性口径 */}
-        <p className="rounded-lg border border-border bg-muted px-4 py-3 text-[13px] text-muted-foreground">
-          <strong>关于品牌更名：</strong>本服务原名「码上英语」，自 2026 年 10 月 8 日起更名为「{BRAND.nameZh}」，
-          英文名 {BRAND.nameEn} 保持不变。更名不影响我们对儿童个人信息保护责任的连续性，
-          {brandLockupWithEn()} 运营主体承担同等保护义务。
-        </p>
 
         <h2 className="text-lg font-semibold mt-8 mb-3">1. 本服务的适用人群</h2>
         <p>

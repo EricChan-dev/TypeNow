@@ -205,7 +205,7 @@
 }
 
 /* 价格一律「现价 + 划线原价」并列（用户 2026-11 要求：¥699 出现在哪儿，
- * ¥999 就跟到哪儿，别让人自己去别处找锚点）。
+ * ¥1999 就跟到哪儿，别让人自己去别处找锚点）。
  * 划线价只用删除线表达，**不写「仅作价格参考」之类的免责句** —— 那句话
  * 等于当场告诉用户锚点是假的，比不划线更伤可信度。 */
 .prv3 del,
@@ -232,7 +232,7 @@
 }
 .prv3-price del { font-size: 0.86em; }
 /* 0.86em 在 13–14.5px 的句子里会掉到 10–11px（对照板的 dd、末屏协议说明），
- * 「¥999」三个字符在那个尺寸下已经认不出是三位数 —— 一个读不出来的锚点
+ * 「¥1999」在那个尺寸下已经认不出是三位数 —— 一个读不出来的锚点
  * 等于没有锚点。这两处把删除线钉在 12.5px，比其他地方略大一点，
  * 也和同屏 13.5px 的标签保持同一视觉层级。 */
 .prv3-end__note .prv3-price del,
@@ -283,7 +283,47 @@
 }
 .prv3-payback span { color: #475569; font-size: 13.5px; }
 
-/* 价格格的划线原价：34px 的 ¥699 旁边如果配 0.72em（≈10px）的 ¥999，
+/**
+ * 三个「零」的费用条（0 手续费 / 0 服务费 / 全额到账）。
+ *
+ * 和 `.prv3-payback` 是同一层信息（都是"这钱怎么算"），所以贴在一起、同款白底
+ * 胶囊语言，但**不用主色描边** —— 回本那句是转化钩子，费用条是消除顾虑，
+ * 两者抢同一档视觉重量反而都看不见。这里改用中性浅灰描边 + 等宽数字。
+ */
+.prv3 .prv3-fees {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  margin: 12px auto 0;
+  padding: 0;
+  list-style: none;
+}
+
+.prv3 .prv3-fees li {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 0 clamp(8px, 3vw, 14px);
+  color: #475569;
+  font-size: clamp(12.5px, 3vw, 13px);
+  line-height: 1.6;
+}
+
+.prv3 .prv3-fees li + li {
+  border-left: 1px solid rgba(148, 163, 184, 0.35);
+}
+
+.prv3 .prv3-fees b {
+  color: #16a34a;
+  font-size: clamp(14px, 3.4vw, 15px);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+
+/* 价格格的划线原价：34px 的 ¥699 旁边如果配 0.72em（≈10px）的 ¥1999，
  * 看起来像页脚小字而不是原价。这里定到 13px，并用删除线 + 弱色表明它是
  * 被替代的旧价。 */
 .prv3-stats__price em {
@@ -536,6 +576,75 @@
 }
 .prv3-benefits h3 { font-size: 17px; font-weight: 700; }
 .prv3-benefits p { margin-top: 6px; font-size: 14.5px; }
+
+/* ── 利益共同体 ───────────────────────────────────────────────────────────── */
+/* 版式刻意做得「不像卖点」：没有图标、没有数字、没有高亮色，只有一段话加
+ * 三条限定。这一段的读者是"怕被套住"的人，越像广告越不被信。 */
+.prv3-common {
+  padding: 24px 26px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--brand-strong);
+  border-radius: var(--radius);
+  background: #ffffff;
+}
+.prv3-common > p { font-size: 15px; line-height: 1.85; }
+.prv3-common ul { margin: 14px 0 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.prv3-common li {
+  position: relative;
+  padding-left: 16px;
+  font-size: 13.5px;
+  color: var(--muted);
+  line-height: 1.7;
+}
+.prv3-common li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.62em;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.45;
+}
+
+/* ── 专属客服 ─────────────────────────────────────────────────────────────── */
+/* 窄屏自动落成一列，用 auto-fit 而不是媒体查询：媒体查询集中在文件后半段，
+ * 中部插入会打断「按 @media 切段取声明」的样式测试。 */
+.prv3-support {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+}
+.prv3-support article {
+  display: grid;
+  grid-template-columns: 52px 1fr;
+  gap: 18px;
+  align-items: start;
+  padding: 24px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: #ffffff;
+}
+.prv3-support__icon {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  font-size: 19px;
+  font-weight: 800;
+  color: #ffffff;
+  background: linear-gradient(135deg, var(--brand-strong), var(--brand));
+}
+.prv3-support h3 { font-size: 16.5px; font-weight: 700; }
+.prv3-support p { margin-top: 6px; font-size: 14px; line-height: 1.75; }
+.prv3-support__note {
+  margin-top: 14px;
+  font-size: 12.5px;
+  color: var(--muted);
+  line-height: 1.7;
+}
 
 /* 权益区真人图带：三张实拍，图注压在磨砂玻璃条上。
  *
@@ -965,7 +1074,7 @@
 }
 .prv3-end .prv3-btn span { background: color-mix(in oklab, var(--brand-strong) 10%, transparent); }
 /* 白底按钮胶囊里的划线价：0.72 的透明蓝压在 #e8edfb 上只有 3.37:1 ——
- * 「¥999」是个三位数锚点，读不清等于没锚点。提到 0.92 得 4.94:1。 */
+ * 「¥1999」是个四位数锚点，读不清等于没锚点。提到 0.92 得 4.94:1。 */
 .prv3-end .prv3-btn span s {
   color: color-mix(in oklab, var(--brand-strong) 92%, transparent);
   text-decoration-color: color-mix(in oklab, var(--brand-strong) 62%, transparent);
@@ -981,6 +1090,14 @@
 /* 协议说明里那个被划掉的数字：0.6 落在最差色标上只有 4.9:1，太贴线；
  * 提到 0.72 → 6.29:1，仍是全屏最弱的一档，但读得清。 */
 .prv3-end__note .prv3-price del { color: rgba(255, 255, 255, 0.72); }
+/* 客服兜底句：比 nota 更具体，所以给一档稍亮的白，但不抢按钮的视线 ——
+ * 深蓝底上 0.74 白约 7:1，正文字号偏小仍过 AA。 */
+.prv3 p.prv3-end__support {
+  margin-top: 10px;
+  color: rgba(255, 255, 255, 0.74);
+  font-size: 13px;
+  line-height: 1.8;
+}
 /* 免费通道：合规要求始终可读可点，深底上用 80% 白（≈8.4:1） */
 .prv3 .prv3-end__free {
   margin-top: 12px;
@@ -1107,6 +1224,8 @@ html[data-site-theme="dark"] .prv3-sec--tint {
 }
 html[data-site-theme="dark"] .prv3-pains article,
 html[data-site-theme="dark"] .prv3-benefits article,
+html[data-site-theme="dark"] .prv3-common,
+html[data-site-theme="dark"] .prv3-support article,
 html[data-site-theme="dark"] .prv3-people__panel,
 html[data-site-theme="dark"] .prv3-steps li,
 html[data-site-theme="dark"] .prv3-check li,
@@ -1262,4 +1381,83 @@ html[data-site-theme="dark"] .prv3-back__link:hover { color: #60a5fa; }
   }
   .prv3-end__facts { grid-template-columns: 1fr; }
   .prv3-end__payback { flex-direction: column; align-items: center; }
+}
+
+/* ── 手机端再加一档紧凑（2026-11 用户：布局要再紧凑些，字体小点，总体紧凑些）──
+ * 390×844 实测整页 8577px ≈ 10 屏，读完要滑十次；广告页的密度应该更高。
+ * 这里只压「留白与字号」，不动结构：轨道、栅格断点、卡片层级全部保留，
+ * 所以 900/1100 两档桌面布局完全不受影响。
+ * 目标是把每屏的字数密度提上来，而不是靠删内容变短。 */
+@media (max-width: 560px) {
+  .prv3 {
+    --gutter: 13px;
+    --section-gap: 24px;
+    --radius: 14px;
+  }
+  /* 正文行高从 1.75 收到 1.62：中文 1.75 是长文阅读的舒适值，
+   * 但这里是短句海报页，行距过大会把段落之间顶得很散。 */
+  .prv3 p { line-height: 1.62; }
+
+  /* 首屏不再强制占满一屏：手机上一屏只放得下标题 + 三行说明，
+   * 底部留 170px 空白反而像没加载完。让内容自己决定高度。 */
+  .prv3-hero { min-height: 0; padding: 24px var(--gutter) 0; }
+  .prv3-hero h1 { font-size: 23px; line-height: 1.28; }
+  .prv3-hero__en { margin-top: 6px; font-size: 11.5px; }
+  .prv3-hero__lead { margin-top: 8px; font-size: 13px; }
+
+  .prv3-stats { margin-top: 14px; gap: 0; }
+  .prv3-stats li { padding: 7px 0; }
+  .prv3-stats b { font-size: 20px; }
+  .prv3-stats span { font-size: 12.5px; }
+  .prv3-stats__seats { row-gap: 2px; }
+
+  .prv3-facts { margin-top: 12px; gap: 6px; }
+  .prv3-facts li { font-size: 11.5px; padding: 4px 9px; }
+
+  .prv3 p.prv3-payback { padding: 9px 12px; font-size: 12.5px; line-height: 1.55; }
+
+  .prv3-cta { margin-top: 12px; gap: 8px; }
+  .prv3-btn { padding: 11px 16px; font-size: 13.5px; }
+
+  .prv3-shots { margin-top: 14px; gap: 9px; }
+
+  .prv3-sec__head { margin-bottom: 12px; }
+  .prv3-sec__head h2 { font-size: 18.5px; line-height: 1.3; }
+  .prv3-sec__head p { margin-top: 6px; font-size: 13px; }
+
+  .prv3-pains article,
+  .prv3-benefits article,
+  .prv3-steps li,
+  .prv3-people__panel { padding: 12px; }
+  .prv3-pains,
+  .prv3-benefits,
+  .prv3-steps { gap: 9px; }
+  .prv3-pains h3,
+  .prv3-benefits h3,
+  .prv3-steps h3 { font-size: 15.5px; }
+  .prv3-pains p,
+  .prv3-benefits p,
+  .prv3-steps p,
+  .prv3-people__copy p { margin-top: 5px; font-size: 13px; }
+
+  .prv3-people__copy h3 { font-size: 18px; }
+  .prv3-people__tabs { gap: 8px; }
+  /* 佣金表是全页最费屏的一块：七行各 15px 上下内边距 + 14px 列间距，
+   * 390 宽下每行本来就折两行，七行吃掉将近一屏半。 */
+  .prv3-rules > div { grid-template-columns: 56px 1fr; gap: 8px; padding: 10px 12px; }
+  .prv3-rules dt { font-size: 12px; }
+  .prv3-rules dd { font-size: 12.5px; line-height: 1.55; }
+  .prv3-rules__foot { margin-top: 10px; font-size: 11.5px; }
+  .prv3 .prv3-company__label,
+  .prv3-company__value { font-size: 12.5px; }
+
+  /* 末屏：深蓝收口保留，只收紧上半部的空白与标题；底部 88px 要让位给 tab 栏 */
+  .prv3-end { margin-top: 22px; padding: 32px var(--gutter) calc(36px + 88px + env(safe-area-inset-bottom)); }
+  .prv3-end h2 { font-size: 19px; }
+  .prv3-end__price b { font-size: 28px; }
+  .prv3-end__lead { margin-top: 8px; font-size: 13px; }
+  .prv3-end__facts { gap: 8px; }
+  .prv3-end__note,
+  .prv3-end__free { font-size: 12px; }
+  .prv3-faq button { padding: 13px 14px; font-size: 14px; }
 }

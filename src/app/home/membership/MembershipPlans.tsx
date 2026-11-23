@@ -19,7 +19,7 @@ import {
   findPlan,
   planPeriodSuffix,
   PARTNER_SEATS,
-  partnerSeatsRemaining,
+  partnerSeatsRemainingFromSold,
   PLANS,
   formatYuan,
   isOnPaidSubscription,
@@ -38,6 +38,7 @@ import {
   PRO_AI_ANALYZE_PER_DAY,
   PRO_AI_CHAT_PER_DAY,
   PRO_AI_TALK_PER_DAY,
+  UNLIMITED_LABEL,
 } from "@/lib/membership-benefits"
 import { FREE_PRACTICE_MINUTES_PER_DAY } from "@/lib/free-time"
 import { TrialClaimButton } from "@/components/home/TrialClaimButton"
@@ -78,14 +79,15 @@ const FREE_FEATURES: readonly Feature[] = [
 /**
  * 会员卡权益：即 PRO_BENEFITS 的用户面表述。
  *
- * **跟读评分写「不限次」而不是数字**（2026-11）：服务端仍有不公开的日软上限，
- * 那是挡脚本刷量的兜底，不属于对用户的承诺口径 —— 把 500 印在会员页上，
- * 以后想调大就得改一份「已经对用户说过的话」。
+ * **跟读评分写 `UNLIMITED_LABEL`（不限次数）而不是数字**（2026-11-19）：
+ * 会员与合伙人是**真正不限次数** —— 服务端没有任何日额度，所以这里不是
+ * 「内部数字不外露」的委婉说法。文案与 `pronunciationDailyLimit()` 同源，
+ * 改口径时只需要改一个常量。
  */
 const PRO_FEATURES: readonly Feature[] = [
   { Icon: Check, text: "解锁全部课程完整内容" },
   { Icon: Check, text: "打字练习不限次" },
-  { Icon: Mic, text: "跟读评分不限次，想练几遍练几遍" },
+  { Icon: Check, text: `跟读评分${UNLIMITED_LABEL}` },
   { Icon: Flame, text: `AI 私教助手每天 ${PRO_AI_CHAT_PER_DAY} 次`, tone: "ai" },
   {
     Icon: Flame,
@@ -101,7 +103,7 @@ const PRO_FEATURES: readonly Feature[] = [
  * 合伙人版权益：**只列学习权益**。
  *
  * 2026-10-24：删掉「会员卡首单 60% / 续签 40%」「收益全额提现」两行
- * （2026-11-12 起比例改为会员卡首单 50% / 续签 30%、合伙人版 50%/60%）。
+ * （2026-11-19 起比例为会员卡首单 60% / 续签 50%、合伙人版 50%/60%）。
  * 把佣金比例写进购买页，等于把「付费取得发展他人加入的资格」当成卖点，
  * 是《禁止传销条例》第七条(二)认定「变相入门费」最直接的材料。
  * 推广权益仍然存在（见下方说明），但不再作为购买理由展示 ——
@@ -113,7 +115,7 @@ const PRO_FEATURES: readonly Feature[] = [
  */
 const PARTNER_FEATURES: readonly Feature[] = [
   { Icon: Check, text: "含会员卡全部学习权益" },
-  { Icon: Mic, text: "跟读评分不限次" },
+  { Icon: Mic, text: `跟读评分${UNLIMITED_LABEL}` },
   { Icon: Flame, text: `AI 口语对话每天 ${PARTNER_AI_TALK_PER_DAY} 局（会员卡 ${PRO_AI_TALK_PER_DAY} 局）`, tone: "ai" },
   { Icon: Check, text: "一次买断，终身有效，不再续费" },
   { Icon: Check, text: "学习数据永久保留，课程不再单独付费" },
@@ -369,10 +371,20 @@ export function MembershipPlans({
               const partner = findPlan("partner")
               if (!partner) return null
               const first = yuanParts(partner.firstAmount)
-              // 划线价取 listAmount（¥999）。standardAmount 现在是「真实收费价」，
+              // 划线价取 listAmount（¥1999）。standardAmount 现在是「真实收费价」，
               // 与 firstAmount 同值 —— 拿它当划线价会渲染成「原价 ￥699、现价 ￥699」。
               const standard = yuanParts(partner.listAmount ?? partner.standardAmount)
-              const seatsRemaining = partnerSeatsRemaining(partnerSeatsSold)
+              /*
+                `partnerSeatsSold` 这个 prop 传进来的是**已售总数**
+                （page.tsx 里 getPartnerSeatsSold() 的返回值，基线 378 已含），
+                不是「上线后新增」人数。套 partnerSeatsRemaining() 会把基线
+                再加一遍，剩余直接算成 0、显示「已售 500 席 · 剩余 0 席」。
+              */
+              const seatsSold = Math.min(
+                PARTNER_SEATS.total,
+                Math.max(0, Math.floor(partnerSeatsSold) || 0),
+              )
+              const seatsRemaining = partnerSeatsRemainingFromSold(seatsSold)
               return (
                 <>
                   <div className="pro-price-savings">
@@ -387,16 +399,49 @@ export function MembershipPlans({
                     推广期 + 限量席位（2026-11-07 取代「前 50 名 ¥499」）。
                     数字随真实新增合伙人增长，满 500 后只隐藏「还剩」，
                     价格不变（涨价方案待定，见 lib/pricing 的 PARTNER_SEATS）。
+
+                    2026-11 改版：用户要求把稀缺感做足 —— 火苗 + 夸张字号 + 只剩几席。
+                    视觉重心压在「仅剩 N 席」那一行，上面一行只负责说明这是什么。
+                    `data-urgency` 交给 CSS 分档（≤50 加呼吸描边），不在 JS 里写样式。
                   */}
-                  {!isPartner && (
-                    <div className="partner-promo-badge">
-                      <span className="partner-promo-tag">推广期</span>
-                      <span className="partner-promo-seats">
-                        限量 {PARTNER_SEATS.total} 席 · 已售 {partnerSeatsSold} 席
-                        {seatsRemaining > 0 && <em>（还剩 {seatsRemaining} 席）</em>}
-                      </span>
-                    </div>
-                  )}
+                  {/*
+                    已开通合伙人的用户也要看得到席位进度（2026-11 实测：他自己打开
+                    会员中心找不到「共多少席、还剩多少」，因为整块被 !isPartner 挡掉了）。
+                    但对他不能再喊「仅剩 N 席」—— 那是催他下单的话术，他已经在里面了。
+                    所以已开通只给一行事实，未开通才给带火苗的紧迫块。
+                  */}
+                  {isPartner ? (
+                    <p className="partner-seats-line">
+                      推广期限量 {PARTNER_SEATS.total} 席 · 已售 {seatsSold} 席 · 剩余{" "}
+                      {seatsRemaining} 席
+                    </p>
+                  ) : seatsRemaining > 0 ? (
+                      <div
+                        className="partner-seats-banner"
+                        data-urgency={
+                          seatsRemaining <= 50 ? "high" : seatsRemaining <= 120 ? "mid" : "low"
+                        }
+                      >
+                        <div className="partner-seats-banner__top">
+                          <Flame className="partner-seats-banner__flame" aria-hidden />
+                          <span>推广期限量 {PARTNER_SEATS.total} 席</span>
+                        </div>
+                        <div className="partner-seats-banner__left">
+                          仅剩 <b>{seatsRemaining}</b> 席
+                        </div>
+                        <p className="partner-seats-banner__note">
+                          {PARTNER_SEATS.total} 席售完即止，不再追加名额
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="partner-seats-banner" data-urgency="soldout">
+                        <div className="partner-seats-banner__top">
+                          <Flame className="partner-seats-banner__flame" aria-hidden />
+                          <span>推广期 {PARTNER_SEATS.total} 席已满</span>
+                        </div>
+                        <div className="partner-seats-banner__left">不再追加名额</div>
+                      </div>
+                    )}
                   <div className="partner-lifetime-badge">
                     <Gem />
                     一次付费，终身有效

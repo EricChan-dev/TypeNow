@@ -13,6 +13,7 @@ import {
 import { pushNotice } from "@/lib/notices"
 import { sendOATemplateMessage } from "@/lib/wechat"
 import { getOAOpenid, notifyWithdrawPaid } from "@/lib/oa-notify"
+import { resolveOASubject } from "@/lib/oa-template-subject"
 import { fmtFen } from "@/lib/partner-rules"
 import { withdrawLimits } from "@/lib/payout/config"
 import { splitTransferPlan } from "@/lib/payout/split"
@@ -235,17 +236,27 @@ export async function notifyAwaitingConfirm(
   amount: number,
   outBillNo: string,
 ): Promise<void> {
-  const openid = await getOAOpenid(partnerId)
-  if (!openid) return
-  await sendOATemplateMessage(
-    openid,
-    WITHDRAW_CONFIRM_TEMPLATE_ID,
-    {
-      character_string2: outBillNo.slice(0, 32),
-      amount6: `${(amount / 100).toFixed(2)}元`,
-    },
-    `${siteUrl()}/home/partner?confirm=1`,
-  ).catch((e) => console.error("[payout] 待确认收款模板消息发送失败:", e))
+  const subject = resolveOASubject(process.env.WECHAT_OA_SUBJECT)
+  if (subject !== "legacy") {
+    console.warn(`[payout] withdraw_confirm ${subject} not_configured`)
+    return
+  }
+  try {
+    const openid = await getOAOpenid(partnerId)
+    if (!openid) return
+    const result = await sendOATemplateMessage(
+      openid,
+      WITHDRAW_CONFIRM_TEMPLATE_ID,
+      {
+        character_string2: outBillNo.slice(0, 32),
+        amount6: `${(amount / 100).toFixed(2)}元`,
+      },
+      `${siteUrl()}/home/partner?confirm=1`,
+    )
+    if (!result.ok) console.warn("[payout] 待确认收款模板消息发送失败: transport_failure")
+  } catch {
+    console.warn("[payout] 待确认收款模板消息发送失败: exception")
+  }
 }
 
 export async function notifyPaid(
@@ -269,7 +280,8 @@ export async function notifyPaid(
 
   // 提现成功模板：字段按公众号后台实际模板（amount1 / time7 /
   // character_string5 / thing8），此前发的 first/keyword1 会因字段不匹配失败。
-  await notifyWithdrawPaid(partnerId, amount, billNo)
+  // `provider` 传给新主体模板的「到账账户」那一格 —— 旧模板没有这个字段，忽略即可。
+  await notifyWithdrawPaid(partnerId, amount, billNo, new Date(), provider)
 }
 
 /**
@@ -430,10 +442,15 @@ async function sendOneTransfer(params: {
       return { error: reason }
     }
 
-    // 明确失败（微信 NOT_ENOUGH / IP 未加白；支付宝参数或实名不符）：
+    // 明确失败（微信 NOT_ENOUGH / IP 未加白；支付宝参数、余额或实名不符）：
     // 转账单没有创建，原单号重试是安全的。这里**不回滚、不通知用户** ——
     // 平台侧的配置/资金问题不该让用户看到原始报错，更不该让他重新申请一遍。
-    await updateTransferBill(bill.id, { failReason: `出款失败：${reason}`.slice(0, 500) })
+    //
+    // **子单必须回到可重发的空态**：发起前为了「崩溃后只查不发」先把状态占成
+    // UNKNOWN，若这里只写 failReason 不回退状态，子单就永远算「在途」，
+    // 之后每次「重新出款」都被 hasInFlightBill 跳过 —— 后台显示审核通过，
+    // 实际一个接口都没发出去（2026-11 线上真实踩到，用户以为钱丢了）。
+    await updateTransferBill(bill.id, { state: "", failReason: `出款失败：${reason}`.slice(0, 500) })
     console.error(`[payout] ${providerLabel(provider)}转账明确失败，保持待出款待重试:`, bill.outBillNo, reason)
     return { error: reason }
   }
@@ -569,7 +586,18 @@ async function settleWithdrawal(
     if (lastError) {
       await db
         .update(withdrawalRequests)
-        .set({ failReason: `出款失败：${lastError}`.slice(0, 500) })
+        .set({
+          failReason: `出款失败：${lastError}`.slice(0, 500),
+          /**
+           * **必须把手上的批次指针摘掉**：这一单已经被某个批次认领过（`payout_batch_id`
+           * 有值）时，后台的审核接口会以「该提现已进入出款批次」直接 409 拒绝人工操作，
+           * 而即时模式下批次又不负责出款 —— 两头都不动，单子就成了死单
+           * （2026-11 线上真实踩到：运营点了十几次都只看到那句 409）。
+           * 批次指针只是"谁认领了它"，钱没出去就该放开，重发靠 out_biz_no 幂等兜底。
+           */
+          payoutBatchId: null,
+          payoutBatchDate: null,
+        })
         .where(eq(withdrawalRequests.id, row.id))
     }
     return { result: "failed", error: lastError || "转账未发起" }

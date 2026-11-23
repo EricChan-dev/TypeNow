@@ -477,17 +477,17 @@ curl -s -o /dev/null -w "%{http_code}\n" \
 `users=1`、`payment_orders=1`（2026-11-12 微信 native ¥29 已 paid）、`courses=1181`、
 `sentences=754,391`、`withdrawal_requests=0`、`partner_commissions=0`。
 
-**开关保持不动**：`PAYOUT_MODE=wechat`、`PAYMENT_ALIPAY_DISABLED=true`、
-`channel-config` 的 `payoutAlipayEnabled` 默认 false。所以本次上线**只是把双通道代码装上了**，
+**开关保持不动**：`PAYOUT_MODE=wechat`、`PAYMENT_ALIPAY_DISABLED=true`。
+`PAYOUT_MODE=wechat` 意味着 `loadChannelConfig().payoutAlipayEnabled === false`（出款通道
+只由 `PAYOUT_MODE` 推导，`PAYOUT_*_ENABLED` 已废弃）。所以本次上线**只是把双通道代码装上了**，
 线上收付款行为与之前一致。支付宝商户号没办之前不要打开，否则 `/api/payment/channels`
 会把支付宝暴露给用户，预下单必然失败。
 
-开通后按顺序改 `/home/admin/typenow.env` 三处（`pm2 restart typenow --update-env` 生效）：
+开通后按顺序改 `/home/admin/typenow.env` 两处（`pm2 restart typenow --update-env` 生效）：
 
 ```bash
 PAYMENT_ALIPAY_DISABLED=false      # 收款：微信/支付宝切换
 PAYOUT_MODE=both                   # 提现：微信 + 支付宝都放行（只要支付宝就写 alipay）
-PAYOUT_ALIPAY_ENABLED=true         # 提现页展示并允许选支付宝
 ALIPAY_TRANSFER_SCENE_ID=...       # 单笔转账场景报备号，申请下来后填
 ```
 

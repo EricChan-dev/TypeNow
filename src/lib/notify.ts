@@ -1,3 +1,4 @@
+import { resolveOASubject } from "@/lib/oa-template-subject"
 import { db } from "@/lib/db"
 import { notifications, users } from "@/lib/db/schema"
 import { and, desc, eq, gte, isNull, notInArray, sql, type SQL } from "drizzle-orm"
@@ -54,6 +55,8 @@ export interface NotifyTarget {
   userId: string
   /** 公众号 openid；没关注/没绑定的用户为 null */
   openid: string | null
+  /** 保存 openid 时所属的公众号 appid。 */
+  openidAppId: string | null
   phone: string | null
   nickname: string | null
   /** 退订时间；非 null = 已退订 */
@@ -92,6 +95,11 @@ function truncate(s: string, n = 500): string {
   return s.length > n ? `${s.slice(0, n - 1)}…` : s
 }
 
+function hasMatchingOAIdentity(target: NotifyTarget): boolean {
+  const appId = process.env.WECHAT_OA_APP_ID
+  return !!target.openid && !!appId && target.openidAppId === appId
+}
+
 /**
  * 判断某场景对该用户有哪些**当前可用**的渠道（不查库，只看配置与身份）。
  *
@@ -105,6 +113,7 @@ export function usableChannels(
   return scenario.channels.filter((ch) => {
     switch (ch) {
       case "template": {
+        if (resolveOASubject(process.env.WECHAT_OA_SUBJECT) !== "legacy") return false
         // ⚠️ 除了 openid，还**必须**要求该场景的模板 ID 已配置。
         //
         // 只判 openid 会踩一个很隐蔽的坑：模板还没批下来（§11.6 要等 1–3 天）时
@@ -115,11 +124,11 @@ export function usableChannels(
         const templateId = scenario.templateIdEnv
           ? process.env[scenario.templateIdEnv] ?? ""
           : ""
-        return !!target.openid && !!templateId
+        return hasMatchingOAIdentity(target) && !!templateId
       }
       case "customer_service":
         // 客服消息要求公众号凭据本身可用（48h 窗口由微信侧判定，我们判不了）
-        return !!target.openid && isWeChatOAConfigured()
+        return hasMatchingOAIdentity(target) && isWeChatOAConfigured()
       case "sms":
         // 短信要手机号，且模板必须已配置（未配置等于渠道不存在）
         return !!target.phone && !!process.env.ALIYUN_SMS_NOTIFY_TEMPLATE_CODE
@@ -137,8 +146,14 @@ async function deliver(
   message: BuiltMessage,
   input: NotifyInput
 ): Promise<{ ok: true } | { ok: false; error: string; notConfigured: boolean }> {
+  if (channel !== "sms" && !hasMatchingOAIdentity(target)) {
+    return { ok: false, error: "OA identity not configured", notConfigured: true }
+  }
   switch (channel) {
     case "template": {
+      if (resolveOASubject(process.env.WECHAT_OA_SUBJECT) !== "legacy") {
+        return { ok: false, error: "template not configured for subject", notConfigured: true }
+      }
       const templateId = scenario.templateIdEnv
         ? process.env[scenario.templateIdEnv] ?? ""
         : ""

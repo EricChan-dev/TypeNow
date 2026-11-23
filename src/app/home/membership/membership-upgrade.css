@@ -322,40 +322,127 @@
   text-align: center;
 }
 
-/* 推广期 + 限量席位（2026-11-07 取代「前 50 名 ¥499」）。
-   一眼要能看见「推广期」三个字，所以用实心品牌色胶囊而不是描边小字；
-   席位数字用正文色，避免和 ¥699 抢注意力。 */
-.partner-promo-badge {
+/* 推广期限量席位（2026-11 改版：用户要求把稀缺感做足）。
+   视觉重心只有一个 —— 「仅剩 N 席」里的那个 N。所以数字走橙红渐变、
+   字号拉到 clamp(30px,5.4vw,42px)/900，其余两行只负责解释它是谁。
+   旧版是「推广期」实心蓝胶囊 + 席位小字，和 ¥699 争注意力，反而都不突出。 */
+.partner-seats-banner {
+  position: relative;
+  margin-top: 12px;
+  padding: 12px 14px 11px 18px;
+  border-radius: 16px;
+  border: 1px solid rgba(249, 115, 22, 0.22);
+  background: linear-gradient(
+    135deg,
+    rgba(249, 115, 22, 0.1),
+    rgba(239, 68, 68, 0.05) 45%,
+    transparent 100%
+  );
+}
+
+/* 左侧竖条：视觉上暗示「倒计时/警戒」，比纯色块更像限时 */
+.partner-seats-banner::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 10px;
+  bottom: 10px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: linear-gradient(180deg, #f97316, #ef4444);
+}
+
+.partner-seats-banner__top {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 10px;
-}
-
-.partner-promo-tag {
-  display: inline-flex;
-  align-items: center;
-  padding: 3px 10px;
-  border-radius: 999px;
-  background: linear-gradient(135deg, var(--brand), var(--brand-strong));
-  color: #fff;
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  box-shadow: 0 8px 18px -10px rgba(37, 99, 235, 0.75);
-}
-
-.partner-promo-seats {
-  font-size: 12.5px;
+  gap: 5px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--mu-ink-2);
 }
 
-.partner-promo-seats em {
-  font-style: normal;
+.partner-seats-banner__flame {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  color: #f97316;
+  animation: partner-flame 1.6s ease-in-out infinite;
+}
+
+@keyframes partner-flame {
+  0%,
+  100% {
+    transform: scale(1) translateY(0);
+  }
+  50% {
+    transform: scale(1.12) translateY(-1px);
+  }
+}
+
+.partner-seats-banner__left {
+  margin-top: 4px;
+  font-size: clamp(15px, 2.6vw, 17px);
   font-weight: 700;
-  color: var(--brand);
+  line-height: 1.1;
+  color: var(--mu-ink-1, var(--mu-ink-2));
+}
+
+.partner-seats-banner__left b {
+  padding: 0 2px;
+  font-size: clamp(30px, 5.4vw, 42px);
+  font-weight: 900;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  background: linear-gradient(90deg, #f97316, #ef4444);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.partner-seats-banner__note {
+  margin-top: 5px;
+  font-size: 11.5px;
+  color: var(--mu-ink-3, #94a3b8);
+}
+
+/* ≤50 席：加一圈呼吸描边；≤120 席（默认档）不加，避免长期「假紧急」 */
+.partner-seats-banner[data-urgency="high"] {
+  border-color: rgba(239, 68, 68, 0.38);
+  animation: partner-pulse 2.4s ease-in-out infinite;
+}
+
+@keyframes partner-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0);
+  }
+  50% {
+    box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.1);
+  }
+}
+
+.partner-seats-banner[data-urgency="soldout"] {
+  opacity: 0.72;
+}
+
+/* 已是合伙人：只报事实（共多少席 / 已售 / 剩余），不催单。
+   和上面的 banner 拉开距离，避免被当成「还没买」的提示。 */
+.partner-seats-line {
+  margin: 10px 0 0;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: color-mix(in oklab, var(--mu-brand, #2563eb) 6%, transparent);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--mu-ink-2, #475569);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .partner-seats-banner__flame,
+  .partner-seats-banner[data-urgency="high"] {
+    animation: none;
+  }
 }
 
 .partner-lifetime-badge {

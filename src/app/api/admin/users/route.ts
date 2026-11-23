@@ -9,7 +9,10 @@ import { parseRangeQuery, resolveRange } from "@/lib/admin-range"
 // 各算一遍就会出现三个页面三种说法。
 import { describeSignupSource } from "@/lib/signup-source"
 import { activeProSql, isProActive } from "@/lib/subscription"
-import { desc, eq, and, gte, lte, inArray, isNotNull, or, like, sql, type SQL } from "drizzle-orm"
+// 手机号只给脱敏值：完整号码对这个列表没有额外价值，但一旦出现在页面源码、
+// 截图或前端日志里就是一条泄露（需要完整号码时走人工查库）
+import { maskPhone } from "@/lib/mask"
+import { desc, asc, eq, and, gte, lte, inArray, isNotNull, or, like, sql, type SQL } from "drizzle-orm"
 
 /**
  * 后台「用户管理」列表。
@@ -65,12 +68,31 @@ export async function GET(request: Request) {
   const active = searchParams.get("active") === "1"
   const trial = searchParams.get("trial") === "1"
   const proOnly = searchParams.get("pro") === "1"
+  // 更多筛选：渠道 / 合伙人 / 角色。都是"有值时精确匹配"，空值表示不加条件。
+  const channel = (searchParams.get("channel") ?? "").trim().slice(0, 30)
+  const partnerOnly = searchParams.get("partner") === "1"
+  const partnerNone = searchParams.get("partner") === "0"
+  const role = (searchParams.get("role") ?? "").trim()
+  const withRank = searchParams.get("rank") === "1"
+  const withoutRank = searchParams.get("rank") === "0"
 
   const conditions: SQL[] = []
   if (q) {
-    const nameOrPhone = or(like(users.name, `%${q}%`), like(users.phone, `%${q}%`))
+    // 搜索项：昵称、手机号（按库里的原值搜，展示才脱敏）、邀请码
+    const hits = [
+      like(users.name, `%${q}%`),
+      like(users.phone, `%${q}%`),
+      like(users.inviteCode, `%${q}%`),
+    ]
+    const nameOrPhone = or(...hits)
     if (nameOrPhone) conditions.push(nameOrPhone)
   }
+  if (channel) conditions.push(eq(users.signupChannel, channel))
+  if (partnerOnly) conditions.push(eq(users.isPartner, 1))
+  if (partnerNone) conditions.push(or(eq(users.isPartner, 0), sql`${users.isPartner} IS NULL`) as SQL)
+  if (role === "admin" || role === "user") conditions.push(eq(users.role, role))
+  if (withRank) conditions.push(isNotNull(users.referredBy))
+  if (withoutRank) conditions.push(sql`${users.referredBy} IS NULL`)
 
   // 只有"没有行为标志"时，range 才作用在注册时间上（对应「新增用户」）
   if (from && !active && !trial) conditions.push(gte(users.createdAt, from))
@@ -99,12 +121,64 @@ export async function GET(request: Request) {
 
   const where: SQL | undefined = conditions.length > 0 ? and(...conditions) : undefined
 
+  /**
+   * 服务端排序。
+   *
+   * 白名单而不是把参数直接拼进 SQL —— sort 是用户可控字符串，直接当列名用
+   * 就是注入面。表里的每一项都对应一个真实存在的列/聚合。
+   *
+   * 「练习句数 / 已付订单」这类计数字段必须**在 SQL 里聚合后再排**：
+   * 早先它们是"取当页 20 行再在 JS 里排"，翻页就乱（第 2 页的排序结果与第 1 页
+   * 毫无关系）。所以用 leftJoin 把两个计数子查询挂上来，排序与展示共用同一列。
+   */
+  // ⚠️ 两个子查询的计数列必须**不同名**。
+  //
+  // Drizzle 在 sql`` 模板里引用子查询列时只渲染列名本身（不带派生表名），
+  // 于是 coalesce(${practiceAgg.n}, 0) 和 coalesce(${paidAgg.n}, 0) 都会渲染成
+  // coalesce(`n`, 0)；而两个 left join 的派生表各自都有一列 n，
+  // MySQL 直接报 ERROR 1052 "Column 'n' in field list is ambiguous" ——
+  // 表现是后台「用户管理」整页 500（列表查询在 select 里就挂了，还没到排序）。
+  //
+  // 所以 SQL 别名各取一个：practice_count / paid_count，
+  // 在 TS 侧仍然叫 n，`${practiceAgg.n}` 就会渲染成不重名的列。
+  const practiceAgg = database
+    .select({ userId: practiceRecords.userId, n: sql<number>`count(*)`.as("practice_count") })
+    .from(practiceRecords)
+    .groupBy(practiceRecords.userId)
+    .as("practice_agg")
+  const paidAgg = database
+    .select({ userId: paymentOrders.userId, n: sql<number>`count(*)`.as("paid_count") })
+    .from(paymentOrders)
+    .where(eq(paymentOrders.status, "paid"))
+    .groupBy(paymentOrders.userId)
+    .as("paid_agg")
+
+  const practiceCountSql = sql<number>`coalesce(${practiceAgg.n}, 0)`
+  const paidCountSql = sql<number>`coalesce(${paidAgg.n}, 0)`
+
+  const SORT_COLUMNS: Record<string, SQL | ReturnType<typeof sql>> = {
+    createdAt: sql`${users.createdAt}`,
+    name: sql`${users.name}`,
+    phone: sql`${users.phone}`,
+    level: sql`${users.level}`,
+    coins: sql`${users.coins}`,
+    diamonds: sql`${users.diamonds}`,
+    proExpires: sql`${users.proExpires}`,
+    trialClaimedAt: sql`${users.trialClaimedAt}`,
+    practiceCount: practiceCountSql,
+    paidOrderCount: paidCountSql,
+  }
+  const sortField = (searchParams.get("sort") ?? "createdAt").trim()
+  const sortExpr = SORT_COLUMNS[sortField] ?? sql`${users.createdAt}`
+  const sortAsc = (searchParams.get("order") ?? "desc").toLowerCase() === "asc"
+
   const [pageUsers, [{ total }]] = await Promise.all([
     database
       .select({
         id: users.id,
         name: users.name,
         phone: users.phone,
+        inviteCode: users.inviteCode,
         isPro: users.isPro,
         role: users.role,
         level: users.level,
@@ -121,10 +195,16 @@ export async function GET(request: Request) {
         // 原始标记：用来提示"标记还没回收"（见下面的映射）
         isProFlagged: users.isPro,
         createdAt: users.createdAt,
+        practiceCount: practiceCountSql,
+        paidOrderCount: paidCountSql,
       })
       .from(users)
+      .leftJoin(practiceAgg, eq(practiceAgg.userId, users.id))
+      .leftJoin(paidAgg, eq(paidAgg.userId, users.id))
       .where(where)
-      .orderBy(desc(users.createdAt))
+      // 次级键固定用 id：同一个排序值下（比如一堆 practiceCount=0）翻页时
+      // 顺序才不会抖，否则会出现"同一行在两页都出现 / 一页都没出现"
+      .orderBy(sortAsc ? asc(sortExpr) : desc(sortExpr), desc(users.id))
       .limit(pageSize)
       .offset(offset),
     database.select({ total: sql<number>`count(*)` }).from(users).where(where),
@@ -135,41 +215,28 @@ export async function GET(request: Request) {
   const toMap = (rows: Array<{ userId: string; n: number }>) =>
     new Map(rows.map((r) => [r.userId, Number(r.n)]))
 
-  let practiceMap = new Map<string, number>()
   let eventMap = new Map<string, number>()
-  let paidMap = new Map<string, number>()
 
   if (ids.length > 0) {
-    const [practiceRows, eventRows, paidRows] = await Promise.all([
-      database
-        .select({ userId: practiceRecords.userId, n: sql<number>`COUNT(*)` })
-        .from(practiceRecords)
-        .where(inArray(practiceRecords.userId, ids))
-        .groupBy(practiceRecords.userId),
-      database
-        .select({ userId: analyticsEvents.userId, n: sql<number>`COUNT(*)` })
-        .from(analyticsEvents)
-        .where(inArray(analyticsEvents.userId, ids))
-        .groupBy(analyticsEvents.userId),
-      database
-        .select({ userId: paymentOrders.userId, n: sql<number>`COUNT(*)` })
-        .from(paymentOrders)
-        .where(and(inArray(paymentOrders.userId, ids), eq(paymentOrders.status, "paid")))
-        .groupBy(paymentOrders.userId),
-    ])
-    practiceMap = toMap(practiceRows as Array<{ userId: string; n: number }>)
+    const eventRows = await database
+      .select({ userId: analyticsEvents.userId, n: sql<number>`COUNT(*)` })
+      .from(analyticsEvents)
+      .where(inArray(analyticsEvents.userId, ids))
+      .groupBy(analyticsEvents.userId)
     // analytics_events.user_id 可空（匿名事件），这里只统计到人
     eventMap = toMap(
       (eventRows as Array<{ userId: string | null; n: number }>).filter(
         (r): r is { userId: string; n: number } => r.userId != null,
       ),
     )
-    paidMap = toMap(paidRows as Array<{ userId: string; n: number }>)
   }
 
   return NextResponse.json({
     data: pageUsers.map((u) => ({
       ...u,
+      // 手机号只下发脱敏值，原值不出接口（搜索仍然按库里的原值 LIKE）
+      phone: undefined,
+      phoneMasked: maskPhone(u.phone),
       // isPro 一律返回**此刻是否真的还是会员**：直接回标记会让过期的体验会员
       // 在列表里显示成 PRO（线上 18 行就是这样）
       isPro: isProActive(u),
@@ -179,11 +246,12 @@ export async function GET(request: Request) {
       wechatOpenid: undefined,
       // 原始 JSON 之外再给一个算好的摘要，前端直接渲染，不必重复实现优先级规则
       signupLabel: describeSignupSource(u.signupChannel, u.signupSource),
-      practiceCount: practiceMap.get(u.id) ?? 0,
+      practiceCount: Number(u.practiceCount) || 0,
       eventCount: eventMap.get(u.id) ?? 0,
-      paidOrderCount: paidMap.get(u.id) ?? 0,
+      paidOrderCount: Number(u.paidOrderCount) || 0,
     })),
     total: Number(total),
+    appliedSort: { field: sortField in SORT_COLUMNS ? sortField : "createdAt", order: sortAsc ? "asc" : "desc" },
     // 回显生效的口径：界面的提示条据此说明"这批数字是怎么筛出来的"，
     // 也避免接口悄悄把 range 解析成别的档位而前端无从发现
     appliedRange: range,

@@ -14,7 +14,9 @@ import {
   pronunciationScores,
   aiTalkLogs,
 } from "@/lib/db/schema"
-import { eq, and, gte, desc, sql, count } from "drizzle-orm"
+import { eq, and, gte, lte, desc, sql, count } from "drizzle-orm"
+import { aliveSentence } from "@/lib/soft-delete"
+import { usableSentenceSql } from "@/lib/sentence-quality"
 import {
   buildDailySeries,
   computeStreak,
@@ -29,7 +31,8 @@ export async function GET() {
   if (!db) return NextResponse.json({ error: "DB not configured" }, { status: 500 })
 
   const userId = session.userId
-  const today = toShanghaiDateStr()
+  const now = new Date()
+  const today = toShanghaiDateStr(now)
   // 热力图按 coin_logs.date（VARCHAR 'YYYY-MM-DD'）过滤，所以用日期串比较，
   // 不再用 created_at 的时间戳 —— ISO 日期串的字典序与时间序一致。
   const yearAgoDate = shiftShanghaiDate(today, -365)
@@ -40,6 +43,7 @@ export async function GET() {
   // 今日零点（上海墙上时间）。DATETIME 列以 +08:00 墙上时间存储（见 lib/db），
   // 所以直接与日期串前缀比较即可，不需要 CONVERT_TZ。
   const todayStart = `${today} 00:00:00`
+  const tomorrowStart = `${shiftShanghaiDate(today, 1)} 00:00:00`
 
   const thisMonthStart = `${today.slice(0, 7)}-01`
 
@@ -48,6 +52,8 @@ export async function GET() {
     totalDaysResult,
     todayResult,
     pendingResult,
+    reviewDueResult,
+    reviewedTodayResult,
     heatmapResult,
     checkInResult,
     lastStudiedResult,
@@ -100,6 +106,30 @@ export async function GET() {
           eq(reviewQueue.status, "pending")
         )
       ),
+
+    // 与无筛选复习入口保持同一到期及句子可用口径。
+    db
+      .select({ cnt: count() })
+      .from(reviewQueue)
+      .innerJoin(sentences, eq(reviewQueue.sentenceId, sentences.id))
+      .where(and(
+        eq(reviewQueue.userId, userId),
+        eq(reviewQueue.status, "pending"),
+        lte(reviewQueue.nextReviewAt, now),
+        usableSentenceSql(sentences.chinese, sentences.english),
+        aliveSentence,
+      )),
+
+    // 仅记录过的复习行为算完成，按上海墙上时间的半开区间统计。
+    db
+      .select({ cnt: count() })
+      .from(practiceRecords)
+      .where(and(
+        eq(practiceRecords.userId, userId),
+        eq(practiceRecords.isReview, 1),
+        sql`${practiceRecords.createdAt} >= ${todayStart}`,
+        sql`${practiceRecords.createdAt} < ${tomorrowStart}`,
+      )),
 
     // Heatmap: 每日获得的金币与练习时长，最近 365 天。
     //
@@ -242,7 +272,7 @@ export async function GET() {
     // 今日跟读评分次数 —— 与 AI 口语对话分开统计，后者是另一个维度。
     //
  // 为什么按「次数」而不是「分钟」计量：我们的额度单位本来就是 AI 调用
-    // 次数（免费 10 次/天，会员不限次，见 lib/membership-benefits.ts），
+    // 次数（免费 10 次/天、会员与合伙人不限次数，见 lib/membership-benefits.ts），
  // 从来没有「分钟」这个概念。换算成分钟会得到一个无法与后端对账的数字。
     //
     // 按 sentence_id 计数而不是 COUNT(*)：这张表对 (user_id, sentence_id) 有唯一键，
@@ -343,6 +373,8 @@ export async function GET() {
     streakDays,
     todayCount: Number(todayResult[0]?.cnt ?? 0),
     pendingReviews: Number(pendingResult[0]?.cnt ?? 0),
+    reviewDueCount: Number(reviewDueResult[0]?.cnt ?? 0),
+    reviewedToday: Number(reviewedTodayResult[0]?.cnt ?? 0),
     checkedInToday,
     heatmap,
     heatmapDuration,

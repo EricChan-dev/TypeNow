@@ -9,7 +9,8 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { getAlipayPayoutConfig, isAlipayPayoutConfigured } from "@/lib/alipay"
-import { payoutModeAllows, withdrawLimits } from "@/lib/payout/config"
+import { modeOpensChannel, payoutModeAllows, withdrawLimits } from "@/lib/payout/config"
+import { loadChannelConfig } from "@/lib/channel-config"
 import { classifyTransferFailure, isTransferBillAlreadyExists } from "@/lib/withdraw-safety"
 import { AlipayPayoutError } from "@/lib/alipay"
 
@@ -21,6 +22,8 @@ const KEYS = [
   "ALIPAY_TRANSFER_SCENE_ID",
   "ALIPAY_TRANSFER_IDENTITY_TYPE",
   "ALIPAY_TRANSFER_BIZ_SCENE",
+  "ALIPAY_TRANSFER_SCENE_NAME",
+  "ALIPAY_TRANSFER_SCENE_REPORT_INFOS",
   "PAYOUT_MODE",
   "WITHDRAW_ALIPAY_MAX_FEN",
   "WITHDRAW_ALIPAY_DAILY_MAX_FEN",
@@ -51,7 +54,7 @@ describe("支付宝转账配置", () => {
     process.env.ALIPAY_PRIVATE_KEY = "dummy"
     process.env.ALIPAY_PUBLIC_KEY = "dummy"
     const base = getAlipayPayoutConfig()
-    expect(base?.productCode).toBe("TRANSFER_TO_ALIPAY_ACCOUNT")
+    expect(base?.productCode).toBe("TRANS_ACCOUNT_NO_PWD")
     expect(base?.identityType).toBe("ALIPAY_LOGON_ID")
     expect(base?.bizScene).toBe("DIRECT_TRANSFER")
     expect(base?.sceneId).toBeNull()
@@ -63,6 +66,34 @@ describe("支付宝转账配置", () => {
     expect(over?.productCode).toBe("STD_ACC_PAY")
     expect(over?.sceneId).toBe("SCENE_1001")
     expect(over?.identityType).toBe("ALIPAY_USER_ID")
+  })
+
+  it("转账场景报备信息：不配就没有，配了按 | 切分成数组", () => {
+    process.env.ALIPAY_APP_ID = "2021000000000000"
+    process.env.ALIPAY_PRIVATE_KEY = "dummy"
+    process.env.ALIPAY_PUBLIC_KEY = "dummy"
+    expect(getAlipayPayoutConfig()?.sceneName).toBeNull()
+    expect(getAlipayPayoutConfig()?.reportInfos).toBeNull()
+
+    process.env.ALIPAY_TRANSFER_SCENE_NAME = "佣金报酬"
+    process.env.ALIPAY_TRANSFER_SCENE_REPORT_INFOS = "佣金报酬说明:推广佣金发放|报备编号:123456"
+    const cfg = getAlipayPayoutConfig()
+    expect(cfg?.sceneName).toBe("佣金报酬")
+    expect(cfg?.reportInfos).toEqual([
+      { info_type: "佣金报酬说明", info_content: "推广佣金发放" },
+      { info_type: "报备编号", info_content: "123456" },
+    ])
+  })
+
+  it("报备信息配成 JSON 数组也能认，配坏了就当没配（资金链路不抛异常）", () => {
+    process.env.ALIPAY_APP_ID = "2021000000000000"
+    process.env.ALIPAY_PRIVATE_KEY = "dummy"
+    process.env.ALIPAY_PUBLIC_KEY = "dummy"
+    process.env.ALIPAY_TRANSFER_SCENE_REPORT_INFOS = '[{"info_type":"a","info_content":"b"}]'
+    expect(getAlipayPayoutConfig()?.reportInfos).toEqual([{ info_type: "a", info_content: "b" }])
+
+    process.env.ALIPAY_TRANSFER_SCENE_REPORT_INFOS = "{不是 JSON"
+    expect(getAlipayPayoutConfig()?.reportInfos).toBeNull()
   })
 })
 
@@ -82,19 +113,79 @@ describe("PAYOUT_MODE 四态", () => {
     process.env.PAYOUT_MODE = "alipayy"
     expect(payoutModeAllows("alipay")).toBe(false)
   })
+
+  it("通道开放口径：模式决定开放哪些通道，review 两个都开放但不自动出款", () => {
+    // review：两个通道都不能自动出款，但**都能落单**由运营线下转账 ——
+    // 这里若关掉，冷启动期用户一笔都提不出来。
+    expect(modeOpensChannel("review", "alipay")).toBe(true)
+    expect(modeOpensChannel("review", "wechat")).toBe(true)
+    expect(payoutModeAllows("alipay")).toBe(false)
+
+    // 三个业务状态：只接微信 / 只接支付宝 / 两个都接
+    expect(modeOpensChannel("wechat", "wechat")).toBe(true)
+    expect(modeOpensChannel("wechat", "alipay")).toBe(false)
+    expect(modeOpensChannel("alipay", "alipay")).toBe(true)
+    expect(modeOpensChannel("alipay", "wechat")).toBe(false)
+    expect(modeOpensChannel("both", "alipay")).toBe(true)
+    expect(modeOpensChannel("both", "wechat")).toBe(true)
+  })
+
+  it("loadChannelConfig 的出款开关只由 PAYOUT_MODE 推导，废弃开关被忽略", () => {
+    // 单一真相：一个开关切换三档
+    expect(loadChannelConfig({ PAYOUT_MODE: "wechat" })).toMatchObject({
+      payoutWechatEnabled: true,
+      payoutAlipayEnabled: false,
+    })
+    expect(loadChannelConfig({ PAYOUT_MODE: "alipay" })).toMatchObject({
+      payoutWechatEnabled: false,
+      payoutAlipayEnabled: true,
+    })
+    expect(loadChannelConfig({ PAYOUT_MODE: "both" })).toMatchObject({
+      payoutWechatEnabled: true,
+      payoutAlipayEnabled: true,
+    })
+    // 未设 / 拼错一律回落 review：两个都能申请，但都不自动出款
+    expect(loadChannelConfig({})).toMatchObject({
+      payoutWechatEnabled: true,
+      payoutAlipayEnabled: true,
+    })
+    expect(loadChannelConfig({ PAYOUT_MODE: "wechatpay" })).toMatchObject({
+      payoutWechatEnabled: true,
+      payoutAlipayEnabled: true,
+    })
+
+    /**
+     * 废弃开关必须被**忽略**。它们曾经是第二套真相，任意组合都能构造出矛盾态：
+     * `PAYOUT_MODE=wechat` + `PAYOUT_ALIPAY_ENABLED=true` → 支付宝能落单、占用佣金，
+     * 但审核和批量任务都把它挡成 manual，用户看到「已提交」而钱永远不发。
+     */
+    expect(loadChannelConfig({ PAYOUT_MODE: "wechat", PAYOUT_ALIPAY_ENABLED: "true" })).toMatchObject({
+      payoutAlipayEnabled: false,
+    })
+    expect(loadChannelConfig({ PAYOUT_MODE: "both", PAYOUT_ALIPAY_ENABLED: "false" })).toMatchObject({
+      payoutAlipayEnabled: true,
+    })
+  })
 })
 
 describe("支付宝额度是独立一本账", () => {
-  it("默认值与微信口径不同（¥2,000 / ¥20,000 / ¥200,000）", () => {
+  it("默认值按支付宝开通后的实测限额（¥5,000 / ¥10,000 / ¥50,000）", () => {
     const alipay = withdrawLimits("alipay")
-    expect(alipay.maxFen).toBe(200000)
-    expect(alipay.dailyMaxFen).toBe(2000000)
-    expect(alipay.merchantDailyMaxFen).toBe(20000000)
+    expect(alipay.maxFen).toBe(500000)
+    expect(alipay.dailyMaxFen).toBe(1000000)
+    expect(alipay.merchantDailyMaxFen).toBe(5000000)
     expect(alipay.autoApproveFen).toBe(alipay.dailyMaxFen)
     // 微信仍是 ¥200 / ¥2,000 / ¥50,000
     const wechat = withdrawLimits("wechat")
     expect(wechat.maxFen).toBe(20000)
     expect(wechat.dailyMaxFen).toBe(200000)
+  })
+
+  it("单用户日额度必须低于商户日池子，避免一个人抽干当天额度", () => {
+    const alipay = withdrawLimits("alipay")
+    expect(alipay.dailyMaxFen).toBeLessThan(alipay.merchantDailyMaxFen)
+    // 支付宝单笔能覆盖最典型的佣金（¥699 × 50% = ¥349.5），不应触发拆单
+    expect(alipay.maxFen).toBeGreaterThan(34950)
   })
 
   it("WITHDRAW_ALIPAY_* 可以覆盖，且不影响微信", () => {

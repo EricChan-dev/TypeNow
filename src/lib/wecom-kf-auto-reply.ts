@@ -43,7 +43,7 @@ export const MAIN_MENU: AutoReplyMenu = {
 /** 菜单点击 → 回答。key 与 MAIN_MENU 的 id 对应，改动时两处一起改。 */
 export const MENU_ANSWERS: Record<string, string> = {
   "menu:course":
-    "喵学未来主推中译英练习：听写、拼图、逐句精讲、口语跟读，配 AI 私教答疑和每日打卡。\n" +
+    "喵学未来主推「码上英语」：单词、句子、音标跟读三类练习，配 AI 私教答疑和每日打卡。\n" +
     "电脑上打开 miaoxueshe.cn 就能试，手机可以用微信登录。",
   "menu:price":
     "会员在 App 里「我的 → 会员中心」查看当前价格，支持按月/按年；新注册用户会先送 7 天体验会员。\n" +

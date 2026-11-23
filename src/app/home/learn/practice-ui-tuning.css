@@ -1156,7 +1156,12 @@
 }
 
 /* ── 2026-10-23 顶栏图标按钮补文字 ───────────────────────────────────────── */
-/* 只有「全屏」和「设置」两个：图标 + 文案水平排列；窄屏仍只留图标。 */
+/* 常见问题 / 全屏 / 反馈 / 设置：图标 + 文案水平排列；窄屏与沉浸态只留图标。
+ *
+ * 2026-11-19 用户要求：「常见问题、全屏、设置都改为文字按钮，沉浸式或者手机端
+ * 显示仅图标」。所以默认态这四项都带 label，`@media (max-width: 640px)` 与
+ * `.immersive-mode` 两处把 label 收掉 —— 那两种情况下顶栏最挤，文字会把
+ * 进度条和免费时长挤没。 */
 .practice-shell .header-icon-btn {
     gap: 5px;
     padding: 6px 10px;
@@ -1173,6 +1178,15 @@
     gap: 6px;
     padding: 6px 10px !important;
     border-radius: 6px !important;
+}
+/* 沉浸模式：顶栏只剩一排图标（文字按钮在这一态退化成图标按钮） */
+.practice-shell.immersive-mode .header-icon-btn-label,
+.practice-shell.immersive-mode .settings-trigger-label {
+    display: none;
+}
+.practice-shell.immersive-mode .header-icon-btn,
+.practice-shell.immersive-mode .settings-trigger-btn {
+    padding: 6px !important;
 }
 @media (max-width: 640px) {
     .practice-shell .header-icon-btn-label,
@@ -1537,39 +1551,31 @@
     }
 }
 
-/* ── 单词卡片：音标独立成行 + 放大 + 点过的音素保持选中（2026-11）──────────
-   用户原话：「句子练习页，单词卡片，音标部分要单独一行显示，字号再大一些，
-   每点击一个音标发音，这个音标就是被选中状态」。
+/* ── 单词卡片：音标跟在词头后面 + 中等字号（2026-11-19 第三次调整）────────
+   沿革（每次都只改这一条的版面，别把结论丢掉）：
+     · 最初：音标 12px、跟在单词后面同一行、贴得很近；
+     · 2026-11 第一次：用户要「单独一行 + 字号更大」→ flex-basis 100% + xl(32px)；
+     · 2026-11 第二次：用户要「再大一倍 + 居中」→ 还是 32px，改成整行居中；
+     · 2026-11-19（本次）：用户要「正常放单词后面，不用显示那么大，但也别太小」。
 
-   三件事分别落在两处，别在这条规则里塞 font-size：
-     · 独立一行 —— `.word-card-title-group` 本来就是 flex-wrap，给音标
-       flex-basis 100% 它自己占满一行，词头那行只剩单词与喇叭键；
-     · 字号 —— 由 WordDetailCard 传的 `PhoneticSymbols size`（md 16px → xl 32px）
-       决定；这里再写 font-size 会把旁边宿主（词本/查词/回顾屏）的同名类一起改掉；
-     · 选中态 —— PhoneticSymbols 的 `persist` 让点过的音素一直亮着（点下一个才换），
-       配色换回练习页的青绿体系：默认的 text-sky-600 在深色底上几乎看不见，
-       而练习页用的是 data-theme 不是 .dark 类，`dark:` 那半截也吃不到。
+   所以现在：回到词头同一行（不再 flex-basis 100%），字号交给
+   `PhoneticSymbols size="card"`（20px）—— 既不是 32px 那种压过词头的主标题，
+   也不是最早 12px 那种眯眼看的小字。这里**不写 font-size**：
+   同一个 `.word-card-phonetic` 也被词本/查词/回顾屏复用，写死会一起改掉。
 
-   2026-11 第二次调整：用户要「更大一倍 + 居中」。字号翻倍是 xl（32px），
-   居中是这条规则 + 下面那条 `> span`：外层撑满一行并让内容水平居中，
-   内层（PhoneticSymbols 自己的 inline-flex 根）也要 justify-content:center，
-   否则 flex 行会从左侧起排，整串音标还是贴在左边。
+   音标按惯例是正体；`align-items: baseline` 让音标与词头的基线对齐，
+   否则 34px 的词和 20px 的音标会在垂直方向错开半行。
    ────────────────────────────────────────────────────────────────────── */
 .practice-shell .word-card-title-group .word-card-phonetic {
-    flex: 1 0 100%;
-    margin-top: 8px;
-    line-height: 1.45;
+    /* 不占满一行：跟着词头排在右边，词太长时由外层 flex-wrap 自然折行 */
+    flex: 0 1 auto;
+    margin-left: 10px;
+    line-height: 1.2;
     letter-spacing: 0.2px;
-    /* 音标按惯例是正体：斜体是原样式在 11px 时的效果，放大后会显得字在飘 */
+    /* 斜体是原样式在 11px 时的效果，放大后会显得字在飘 */
     font-style: normal;
-    display: flex;
-    justify-content: center;
-}
-
-/* 内层是 PhoneticSymbols 的根（inline-flex）：不居中它，整串会贴左 */
-.practice-shell .word-card-title-group .word-card-phonetic > span {
-    width: 100%;
-    justify-content: center;
+    display: inline-flex;
+    align-items: baseline;
 }
 
 .practice-shell .word-card-phonetic .phonetic-symbol.is-active {
