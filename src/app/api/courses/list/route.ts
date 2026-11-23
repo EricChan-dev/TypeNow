@@ -3,12 +3,11 @@ import { db } from "@/lib/db"
 import { courses, lessons, userAcquiredCourses, userCourseProgress } from "@/lib/db/schema"
 import { aliveCourse } from "@/lib/soft-delete"
 import { getSession } from "@/lib/auth/session"
-import { eq, and, sql, desc, asc, inArray, isNull, like, notLike, type SQL } from "drizzle-orm"
+import { eq, and, sql, desc, asc, inArray, isNull, type SQL } from "drizzle-orm"
 import { VOCAB_GRADE_NONE, VOCAB_VERSION_NONE, vocabGradeCondition } from "@/lib/vocab-grade"
 import type { SortMode } from "@/types/course"
 import { isCourseTypeFilter } from "@/types/course"
 import { gradesOfStage, isUngradedStage } from "@/lib/textbook-taxonomy"
-import { YEAR_2026, YEAR_OLDER, YEAR_2026_TITLE_PATTERN } from "@/lib/textbook-sync"
 // 搜索条件与 /api/courses/counts 共用唯一实现 —— 两边必须逐字一致，
 // 否则标签上的数字会和点进去看到的列表对不上（见 lib/course-query.ts）。
 import { courseSearchCondition } from "@/lib/course-query"
@@ -79,17 +78,6 @@ export async function GET(request: Request) {
       conditions.push(isNull(courses.textbookVersion))
     } else if (textbookVersion) {
       conditions.push(eq(courses.textbookVersion, textbookVersion))
-    }
-    // ── 出版年份（教材同步页的「2026版 / 更早版本」）────────────────────────
-    // 判据用标题里的年份标记，不用 edition_tag：edition_tag=2026 在 school_sync
-    // 下有 317 门，其中 47 门是「【人教版】高中必修一【课本同步】」这类旧写法，
-    // 划进「2026版」会让用户觉得筛错了（详见 lib/textbook-sync 的 YEAR_2026 注释）。
-    // 非这两个值一律当「全部年份」，拼错的参数不会把列表筛空。
-    const editionYear = searchParams.get("editionYear")
-    if (editionYear === YEAR_2026) {
-      conditions.push(like(courses.title, YEAR_2026_TITLE_PATTERN))
-    } else if (editionYear === YEAR_OLDER) {
-      conditions.push(notLike(courses.title, YEAR_2026_TITLE_PATTERN))
     }
     const gradeCondition = vocabGradeCondition(vocabGrade)
     if (gradeCondition) conditions.push(gradeCondition)
