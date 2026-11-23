@@ -5,7 +5,9 @@ import { aliveCourse } from "@/lib/soft-delete"
 import { eq, and, sql } from "drizzle-orm"
 import {
   GRADE_LABELS,
+  OTHER_VERSION,
   STAGES,
+  TEXTBOOK_VERSIONS,
   UNGRADED_STAGE_KEY,
   UNGRADED_STAGE_LABEL,
   versionLabel,
@@ -59,9 +61,15 @@ export async function GET() {
     let ungradedTotal = 0
     let versionReady = false
 
+    // 未登记的版本 key（如数据里残留的 eec/jiaoke54）统一并入「其他版本」，
+    // 否则 versionLabel() 会对每个未知 key 都返回「其他版本」，
+    // 筛选条上就会出现好几个同名按钮（2026-11-23 线上实际发生过）。
+    const known = new Set(TEXTBOOK_VERSIONS.map((v) => v.key))
+    const canonVersion = (k: string) => (k && !known.has(k) ? OTHER_VERSION : k)
+
     for (const row of rows) {
       const n = Number(row.count) || 0
-      const versionKey = row.version ?? ""
+      const versionKey = canonVersion(row.version ?? "")
       if (versionKey) versionReady = true
 
       // 没归年级的课单独归集
