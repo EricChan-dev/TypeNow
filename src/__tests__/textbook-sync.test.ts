@@ -13,9 +13,12 @@ import {
   QUERY_PAGE,
   QUERY_SEARCH,
   QUERY_VERSION,
+  QUERY_YEAR,
   restoreSummaryText,
   searchTermError,
   unionVersionTabs,
+  YEAR_2026,
+  YEAR_OLDER,
   type FacetStage,
 } from "@/lib/textbook-sync"
 
@@ -143,7 +146,7 @@ describe("textbook-sync URL 参数解析", () => {
       ["grade_1", "grade_9"],
       ["pep", "yilin"],
     )
-    expect(q).toEqual({ gradeCode: "grade_9", publisherId: "pep", courseName: "人教", page: 2 })
+    expect(q).toEqual({ gradeCode: "grade_9", publisherId: "pep", courseName: "人教", yearCode: "", page: 2 })
   })
 
   it("非法值回退", () => {
@@ -156,6 +159,17 @@ describe("textbook-sync URL 参数解析", () => {
     expect(q.publisherId).toBe("")
     expect(q.page).toBe(1)
     expect(q.courseName).toHaveLength(100)
+  })
+
+  it("年份只认白名单里的两个桶，其余一律当「全部年份」", () => {
+    const parse = (year: string) =>
+      parseTextbookSyncQuery(new URLSearchParams(`?${QUERY_YEAR}=${year}`), ["grade_1"], ["pep"])
+        .yearCode
+    expect(parse(YEAR_2026)).toBe(YEAR_2026)
+    expect(parse(YEAR_OLDER)).toBe(YEAR_OLDER)
+    // 手改 URL 拼错的年份不该把列表筛空，也不该报错 —— 静默回到「全部年份」
+    expect(parse("2027")).toBe("")
+    expect(parse("")).toBe("")
   })
 })
 

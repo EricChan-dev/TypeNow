@@ -6,6 +6,7 @@ import { toast } from "sonner"
 import {
   ArrowRight,
   BookOpen,
+  CalendarRange,
   ChevronLeft,
   ChevronRight,
   ChevronsLeft,
@@ -40,12 +41,14 @@ import {
   QUERY_PAGE,
   QUERY_SEARCH,
   QUERY_VERSION,
+  QUERY_YEAR,
   PAGE_BUTTON_SIZE,
   readLastFilter,
   restoreSummaryText,
   saveLastFilter,
   searchTermError,
   TEXTBOOK_PAGE_SIZE,
+  TEXTBOOK_YEAR_OPTIONS,
   unionVersionTabs,
   type FacetStage,
   type LastFilter,
@@ -102,6 +105,7 @@ export function TextbookSyncClient() {
     gradeCode: "",
     publisherId: "",
     courseName: "",
+    yearCode: "",
     page: 1,
   })
   /** 输入框的原始值（未提交）；提交后的词在 filters.courseName 里。 */
@@ -124,8 +128,12 @@ export function TextbookSyncClient() {
     GRADE_LABELS[filters.gradeCode] ??
     filters.gradeCode
   const versionName = versionLabel(filters.publisherId)
-  const hasFilter = Boolean(filters.gradeCode || filters.publisherId)
-  const showRestore = Boolean(lastFilter) && !hasActiveFilters(filters.gradeCode, filters.publisherId, filters.courseName)
+  const yearName = TEXTBOOK_YEAR_OPTIONS.find((o) => o.key === filters.yearCode)?.label ?? ""
+  const hasFilter = Boolean(filters.gradeCode || filters.publisherId || filters.yearCode)
+  const showRestore =
+    Boolean(lastFilter) &&
+    !filters.yearCode &&
+    !hasActiveFilters(filters.gradeCode, filters.publisherId, filters.courseName)
 
   // ── 启动：拉筛选面 → 解析 URL（replaceState 语义）→ 回填输入框与「上次选择」──
   useEffect(() => {
@@ -181,6 +189,9 @@ export function TextbookSyncClient() {
           else params.set("subCategoryKey", filters.gradeCode)
         }
         if (filters.publisherId) params.set("textbookVersion", filters.publisherId)
+        // 年份筛选（2026版 / 更早版本）走单独的 editionYear 参数：
+        // 它和版本、年级都是「与」关系，可以同时生效。
+        if (filters.yearCode) params.set("editionYear", filters.yearCode)
         if (filters.courseName) params.set("search", filters.courseName)
         const res = await fetch(`/api/courses/list?${params.toString()}`, { cache: "no-store" })
         const json = (await res.json()) as { data?: Course[]; total?: number }
@@ -226,6 +237,7 @@ export function TextbookSyncClient() {
     const params = new URLSearchParams()
     if (q.gradeCode) params.set(QUERY_GRADE, q.gradeCode)
     if (q.publisherId) params.set(QUERY_VERSION, q.publisherId)
+    if (q.yearCode) params.set(QUERY_YEAR, q.yearCode)
     if (q.courseName) params.set(QUERY_SEARCH, q.courseName)
     if (q.page > 1) params.set(QUERY_PAGE, String(q.page))
     const qs = params.toString()
@@ -264,6 +276,7 @@ export function TextbookSyncClient() {
 
   const selectGrade = (gradeCode: string) => applyFilters({ ...filters, gradeCode, page: 1 })
   const selectVersion = (publisherId: string) => applyFilters({ ...filters, publisherId, page: 1 })
+  const selectYear = (yearCode: string) => applyFilters({ ...filters, yearCode, page: 1 })
 
  /** 提交搜索：单字符 toast 提示并聚焦，不发请求。 */
   const commitSearch = () => {
@@ -289,7 +302,7 @@ export function TextbookSyncClient() {
  * 重置按钮也刻意不清除 localStorage。
    */
   const resetAll = () => {
-    const next: TextbookSyncQuery = { gradeCode: "", publisherId: "", courseName: "", page: 1 }
+    const next: TextbookSyncQuery = { gradeCode: "", publisherId: "", courseName: "", yearCode: "", page: 1 }
     setFilters(next)
     setSearchText("")
     syncUrl(next, "push")
@@ -419,6 +432,31 @@ export function TextbookSyncClient() {
                 ))}
               </div>
             </div>
+            <div className="filter-row-divider" />
+            {/*
+              年份只有一个维度、两个桶（2026 秋新教材 / 更早版本），
+              刻意做成跟版本同一行的三段式，而不是再开一行滚动标签：
+              这一页已有的年级、版本两行已经够长，第三个可滚动行会把
+              结果统计栏挤到首屏之外。
+            */}
+            <div className="filter-row">
+              <div className="filter-label">
+                <Icon as={CalendarRange} size={16} />
+                <span>年份</span>
+              </div>
+              <div className="publisher-tags">
+                {TEXTBOOK_YEAR_OPTIONS.map((o) => (
+                  <em
+                    key={o.key || "all"}
+                    data-val={o.key}
+                    className={cn(filters.yearCode === o.key && "on")}
+                    onClick={() => selectYear(o.key)}
+                  >
+                    {o.label}
+                  </em>
+                ))}
+              </div>
+            </div>
           </div>
 
           <div className="sync-status-toolbar" ref={toolbarRef}>
@@ -445,6 +483,12 @@ export function TextbookSyncClient() {
                       <Icon as={X} size={13} title="清除此条件" onClick={() => selectVersion("")} />
                     </span>
                   )}
+                  {filters.yearCode && (
+                    <span className="filter-chip">
+                      <span className="chip-text">{yearName}</span>
+                      <Icon as={X} size={13} title="清除此条件" onClick={() => selectYear("")} />
+                    </span>
+                  )}
                 </div>
               )}
             </div>
@@ -454,7 +498,7 @@ export function TextbookSyncClient() {
                   <Icon as={History} size={13} /> <span className="restore-text">{restoreSummaryText(lastFilter)}</span>
                 </button>
               )}
-              {hasActiveFilters(filters.gradeCode, filters.publisherId, filters.courseName) && (
+              {(hasActiveFilters(filters.gradeCode, filters.publisherId, filters.courseName) || filters.yearCode) && (
                 <button type="button" className="btn-clear-all" onClick={resetAll}>
                   <Icon as={RefreshCw} size={13} />重置筛选
                 </button>

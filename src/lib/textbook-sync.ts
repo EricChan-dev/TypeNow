@@ -201,11 +201,33 @@ export const QUERY_GRADE = "TextbookGradeCode"
 export const QUERY_VERSION = "TextbookPublisherId"
 export const QUERY_SEARCH = "CourseName"
 export const QUERY_PAGE = "PageNumber"
+export const QUERY_YEAR = "TextbookEditionYear"
+
+/**
+ * 出版年份（2026 秋新教材 / 更早版本）。
+ *
+ * 判据**刻意用标题里的「2026版课本同步」字样**，不用 courses.edition_tag：
+ * edition_tag=2026 在 school_sync 下有 317 门，其中 47 门标题是
+ * 「【人教版】高中必修一【课本同步】」「【EEC版】…【课本同步】」这类旧写法 ——
+ * 用户看到它们只会认为是旧版，划进「2026版」反而让人困惑。
+ * 标题带年份标记的 270 门，正好等于 2026 秋新课在教材同步页里的可见集合，
+ * 也与线上热度加权（learner_count 提升）用的同一批 id 一致。
+ */
+export const YEAR_2026 = "2026"
+export const YEAR_OLDER = "older"
+/** 「2026版课本同步」标题标记的唯一出处：路由的 LIKE 与统计口径都引用它。 */
+export const YEAR_2026_TITLE_PATTERN = "%2026版课本同步%"
+export const TEXTBOOK_YEAR_OPTIONS = [
+  { key: "", label: "全部年份" },
+  { key: YEAR_2026, label: "2026版" },
+  { key: YEAR_OLDER, label: "更早版本" },
+] as const
 
 export interface TextbookSyncQuery {
   gradeCode: string
   publisherId: string
   courseName: string
+  yearCode: string
   page: number
 }
 
@@ -230,7 +252,10 @@ export function parseTextbookSyncQuery(
   const gradeCode = validGrades.includes(get(QUERY_GRADE)) ? get(QUERY_GRADE) : ""
   const publisherId = validVersions.includes(get(QUERY_VERSION)) ? get(QUERY_VERSION) : ""
   const courseName = normalizeSearchValue(get(QUERY_SEARCH))
-  return { gradeCode, publisherId, courseName, page: normalizePage(get(QUERY_PAGE)) }
+  // 年份只有三个合法值，白名单外一律当「全部年份」，避免手改 URL 把列表筛空。
+  const yearRaw = get(QUERY_YEAR)
+  const yearCode = TEXTBOOK_YEAR_OPTIONS.some((o) => o.key === yearRaw && o.key !== "") ? yearRaw : ""
+  return { gradeCode, publisherId, courseName, yearCode, page: normalizePage(get(QUERY_PAGE)) }
 }
 
 /** 是否有任一筛选生效（决定 chips/重置按钮的显隐）。 */
