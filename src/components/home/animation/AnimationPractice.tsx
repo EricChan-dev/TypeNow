@@ -53,6 +53,10 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { sentenceIndexAt } from "@/lib/sentence-timeline"
 import { shouldShowSoftKbConfirm, softKbConfirmTop } from "@/lib/practice-soft-keyboard"
 import { PracticeFaqButton } from "@/components/home/learn/PracticeFaq"
+import PracticeSettingsPanel from "@/components/home/learn/PracticeSettingsPanel"
+import { PracticeHeaderButton } from "@/components/home/learn/PracticeHeaderButton"
+import { FeedbackModal } from "@/components/home/FeedbackModal"
+import { buildPracticeFeedbackSuffix } from "@/components/home/learn/practice-feedback-context"
 import { playError, playSentenceComplete } from "@/lib/sfx"
 import {
   configureMeasureHost,
@@ -80,6 +84,7 @@ import {
   getPracticeSettingsSnapshot,
   subscribePracticeSettings,
   writePracticeSettings,
+  type PracticeSettings,
 } from "@/lib/practice-settings"
 import { AnnotatedSentence } from "@/components/home/learn/AnnotatedSentence"
 import { SpeakingPractice } from "@/components/home/learn/SpeakingPractice"
@@ -158,6 +163,18 @@ const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2] as const
 /** 三档复读：1 = 不复读，2 = 每句两遍，3 = 每句三遍。 */
 const REPEATS = [1, 2, 3] as const
 
+/** 视频页设置面板「快捷键」tab 的只读行（与 KEYS 同一套，去掉纯说明项）。 */
+const VIDEO_SHORTCUT_ROWS = [
+  { id: "submit", label: "提交整句", parts: ["Enter"] },
+  { id: "reveal", label: "显示 / 收起答案", parts: ["↑"] },
+  { id: "replay", label: "再听一遍", parts: ["⌘", "P"] },
+  { id: "space", label: "播放 / 暂停", parts: ["Space"] },
+  { id: "prev", label: "上一句", parts: ["←"] },
+  { id: "next", label: "下一句", parts: ["→"] },
+  { id: "fullscreen", label: "全屏", parts: ["F"] },
+  { id: "mute", label: "静音", parts: ["M"] },
+]
+
 /** 快捷键说明（顶栏 ⌨ 弹出来的那一屏）。 */
 const KEYS: Array<[string, string]> = [
   ["空格", "播放 / 暂停"],
@@ -189,9 +206,22 @@ function fmtTime(ms: number): string {
   return `${m}:${String(s).padStart(2, "0")}`
 }
 
-/** 去掉标点前后残留的比较用形式：大小写与首尾标点都不该影响判分。 */
-function normalizeWord(text: string): string {
-  return text.toLowerCase().replace(/^[^\w'’\-]+|[^\w'’\-]+$/g, "")
+/**
+ * 按用户设置判分（2026-11 用户要求：大小写/撇号/标点/连字符各自可调）。
+ *
+ * 默认值与改造前的 `normalizeWord` 完全一致：ignoreCase=true、
+ * apostropheOptional=false、ignorePunctuation=true、hyphenTolerant=false。
+ * 判分只在按键/提交时读一次快照，避免设置面板改完还要等重渲染。
+ */
+function judgeWord(text: string, settings: PracticeSettings): string {
+  let value = text
+  if (settings.videoIgnorePunctuation) {
+    value = value.replace(/^[^\w'’\-]+|[^\w'’\-]+$/g, "")
+  }
+  if (settings.videoApostropheOptional) value = value.replace(/['’]/g, "")
+  if (settings.videoHyphenTolerant) value = value.replace(/-/g, "")
+  if (settings.videoIgnoreCase) value = value.toLowerCase()
+  return value
 }
 
 export function AnimationPractice({
@@ -225,6 +255,12 @@ export function AnimationPractice({
   /** 本句已经播了几遍。放 ref 而不是 state：它在 timeupdate（每 250ms 一次）
    *  里读写，用 state 会拿到旧值，导致复读次数算错。 */
   const playCountRef = useRef(0)
+  /** 本句已经提交错了几次（自动显示答案用）。换句时清零。 */
+  const attemptsRef = useRef(0)
+  /** 答对后的翻句定时器。换句/卸载要清掉，否则会连翻两句。 */
+  const advanceTimerRef = useRef<number | null>(null)
+  /** 拖动字幕遮罩时的起点（只在松手时提交一次设置）。 */
+  const maskDragRef = useRef<null | { startY: number; startTop: number; lastTop: number }>(null)
   const hideTimerRef = useRef<number | null>(null)
 
   const [lesson, setLesson] = useState<LessonInfo | null>(null)
@@ -256,9 +292,6 @@ export function AnimationPractice({
   const [mistakes, setMistakes] = useState(0)
   const [result, setResult] = useState<null | { text: string; tone: string }>(null)
 
-  const [subs, setSubs] = useState<SubtitleFlags>(DEFAULT_SUBS)
-  const [speed, setSpeed] = useState<number>(1)
-  const [repeat, setRepeat] = useState<number>(1)
   const [volume, setVolume] = useState(1)
   const [muted, setMuted] = useState(false)
   const [fullscreen, setFullscreen] = useState(false)
@@ -272,6 +305,14 @@ export function AnimationPractice({
   const [themeStyle, setThemeStyle] = useState<ThemeStyle>("dark")
   /** 「退出」弹窗：四选一（首页 / 课程详情 / 上一课 / 下一课），见 ExitPracticeModal */
   const [exitOpen, setExitOpen] = useState(false)
+  /** 意见反馈弹窗（2026-11 与句子页统一后从顶栏进入）。 */
+  const [feedbackOpen, setFeedbackOpen] = useState(false)
+  const [feedbackSuffix, setFeedbackSuffix] = useState("")
+  /**
+   * 视频设置面板（与句子练习页同一个组件，`surface="video"` 换 tab 与内容）。
+   * 2026-11 用户要求：两页右上角的「设置」都开同一个面板，不再各画一套。
+   */
+  const [settingsOpen, setSettingsOpen] = useState(false)
 
   /*
     这里**没有**自动全屏：句子练习页有（用户 2026-11 要求），视频课明确要求
@@ -290,8 +331,8 @@ export function AnimationPractice({
   const focusedSlotElRef = useRef<HTMLInputElement | null>(null)
   const [softKb, setSoftKb] = useState<{ touch: boolean; top: number }>({ touch: false, top: 0 })
 
-  /** 打开中的下拉菜单：'speed' | 'repeat' | 'subs' | 'settings' | 'keys' | null */
-  const [menu, setMenu] = useState<null | "speed" | "repeat" | "subs" | "settings" | "keys">(null)
+  /** 打开中的下拉菜单：'speed' | 'repeat' | 'subs' | 'keys' | null（设置走面板） */
+  const [menu, setMenu] = useState<null | "speed" | "repeat" | "subs" | "keys">(null)
 
   /**
    * 纠错方式：false = 整句提交后纠错（默认，句子练习页一贯的手感），
@@ -302,11 +343,43 @@ export function AnimationPractice({
    * 用 `useSyncExternalStore` 而不是 useState + effect：面板里一改就要立刻生效，
    * 下一次按键读到的必须是新值（`commitWord`/`handleSlotChange` 里都现读快照）。
    */
-  const instantWordCheck = useSyncExternalStore(
+  /**
+   * 视频相关设置的完整快照。
+   *
+   * 为什么不像 `instantWordCheck` 那样只挑一个字段：判分口径、翻句节奏、布局、
+   * HUD、遮罩都要在渲染里读，挑字段会变成七八个 useSyncExternalStore。
+   * `getPracticeSettingsSnapshot()` 每次写入都换新对象，引用比较仍然有效。
+   */
+  const videoSettings = useSyncExternalStore(
     subscribePracticeSettings,
-    () => getPracticeSettingsSnapshot().instantWordCheck,
-    () => getPracticeSettingsServerSnapshot().instantWordCheck,
+    getPracticeSettingsSnapshot,
+    getPracticeSettingsServerSnapshot,
   )
+
+  /*
+    字幕 / 倍速 / 复读直接由全局设置派生，不再各留一份 useState。
+    之前是「本地 state + 设置回灌」两套值，既多一个 effect，也容易出现
+    「面板改了、控制条还是旧值」的半拍。派生后只有一条数据流：
+    控件 → applySettings → store → 这里。
+  */
+  const subs = useMemo<SubtitleFlags>(
+    () => ({
+      en: videoSettings.videoSubsEn,
+      zh: videoSettings.videoSubsZh,
+      phonetic: videoSettings.videoSubsPhonetic,
+      pos: videoSettings.videoSubsPos,
+      definition: videoSettings.videoSubsDefinition,
+    }),
+    [
+      videoSettings.videoSubsEn,
+      videoSettings.videoSubsZh,
+      videoSettings.videoSubsPhonetic,
+      videoSettings.videoSubsPos,
+      videoSettings.videoSubsDefinition,
+    ],
+  )
+  const speed = videoSettings.videoRate
+  const repeat = videoSettings.videoRepeat
   /** 「显示答案」是否把本句切成完成态（只读字幕带）。
    *  单独一个开关，而不是像以前那样把正确词直接写进 drafts ——
    *  写进 drafts 会让整句立刻被判成"填完了"，输入区换成只读带，
@@ -620,6 +693,12 @@ export function AnimationPractice({
       playCountRef.current = 0
       // 换句就收起「显示答案」的只读态：那是上一句的答案，带到下一句会看串。
       setRevealed(false)
+      // 连错计数与翻句定时器都只属于上一句。
+      attemptsRef.current = 0
+      if (advanceTimerRef.current != null) {
+        window.clearTimeout(advanceTimerRef.current)
+        advanceTimerRef.current = null
+      }
       if (autoplay) {
         startPlayback()
       } else {
@@ -723,11 +802,43 @@ export function AnimationPractice({
   }, [])
 
   /** 练习页明暗：写回与文本课共用的 `practice_theme`，两个练习页同步生效。 */
-  const toggleTheme = useCallback(() => {
-    const next: ThemeStyle = themeStyle === "dark" ? "light" : "dark"
+  const changeThemeStyle = useCallback((next: ThemeStyle) => {
     setThemeStyle(next)
     saveThemeStyle(next)
-  }, [themeStyle])
+    // 手动选过就不再「跟随系统」，否则下一次系统变化会把用户的选择盖掉。
+    if (getPracticeSettingsSnapshot().followSystemTheme) {
+      writePracticeSettings({ ...getPracticeSettingsSnapshot(), followSystemTheme: false })
+    }
+  }, [])
+
+  const toggleTheme = useCallback(() => {
+    changeThemeStyle(themeStyle === "dark" ? "light" : "dark")
+  }, [themeStyle, changeThemeStyle])
+
+  /** 设置面板的统一写入口：面板只抛 patch，落盘与订阅通知都在 store 里。 */
+  const applySettings = useCallback((patch: Partial<PracticeSettings>) => {
+    writePracticeSettings({ ...getPracticeSettingsSnapshot(), ...patch })
+  }, [])
+
+  /**
+   * 「跟随系统主题」。
+   *
+   * 只监听 `prefers-color-scheme`，不改 `followSystemTheme` 本身 —— 用户选
+   * 「跟随系统」后，系统切浅色就跟着变浅，切回深色再变回来。手动点顶栏主题
+   * 会关掉这个开关（见 toggleTheme），三种选择互斥且可预期。
+   */
+  useEffect(() => {
+    if (!videoSettings.followSystemTheme) return
+    const mq = window.matchMedia("(prefers-color-scheme: light)")
+    const apply = () => {
+      const next: ThemeStyle = mq.matches ? "light" : "dark"
+      setThemeStyle(next)
+      saveThemeStyle(next)
+    }
+    apply()
+    mq.addEventListener("change", apply)
+    return () => mq.removeEventListener("change", apply)
+  }, [videoSettings.followSystemTheme])
 
   /**
    * 浮层菜单（变速 / 复读 / 字幕 / 更多）：点面板外的任何地方就收起。
@@ -819,16 +930,35 @@ export function AnimationPractice({
       setCombo((c) => (mistakeCount === 0 ? c + 1 : 0))
       setPhase("typing")
       setDone((prev) => new Set(prev).add(index))
-      // 敲完后自动播下一句。留 800ms 让人看见结果 —— 和文本课练习页的
-      // 0.5 秒同量级，但视频还要多等一点：下一句一开播就有声音，
-      // 太快会盖住「Perfect」的反馈。
-      window.setTimeout(() => {
-        if (index < sentences.length - 1) {
-          seekToSentence(index + 1, true)
-        } else {
-          setPhase("finished")
+
+      /*
+        翻句节奏由设置决定（2026-11 用户要求把节奏做成可调）：
+          · 答对停留 `videoAfterCorrect` 秒：先让人看清 Perfect/Good；
+            0 = 手动，停在结果上等用户自己按 → 或点下一句。
+          · 句间停顿 `videoPauseAfter` 秒：句前的空白，和「答对停留」是两件事。
+        定时器存在 ref 上：连按提交/连续两句不能叠出两个 setTimeout，否则会连翻。
+      */
+      const timing = getPracticeSettingsSnapshot()
+      if (advanceTimerRef.current != null) {
+        window.clearTimeout(advanceTimerRef.current)
+        advanceTimerRef.current = null
+      }
+      if (timing.videoAfterCorrect <= 0) return
+      advanceTimerRef.current = window.setTimeout(() => {
+        advanceTimerRef.current = null
+        const advance = () => {
+          if (index < sentences.length - 1) {
+            seekToSentence(index + 1, true)
+          } else {
+            setPhase("finished")
+          }
         }
-      }, 800)
+        if (timing.videoPauseAfter > 0) {
+          advanceTimerRef.current = window.setTimeout(advance, timing.videoPauseAfter * 1000)
+        } else {
+          advance()
+        }
+      }, timing.videoAfterCorrect * 1000)
     },
     [index, sentences.length, seekToSentence],
   )
@@ -839,9 +969,10 @@ export function AnimationPractice({
   const submitAnswer = useCallback(() => {
     // 逐格判定，并把结果落到 `wrong` 上：**没填的格子也要标红**
     // （用户要求「按 enter 的话，没填的横线也要变红」）。
+    const judge = getPracticeSettingsSnapshot()
     const nextWrong = tokens.map((t, i) => {
       if (!t.typeable) return false
-      return normalizeWord(drafts[i] ?? "") !== normalizeWord(t.text)
+      return judgeWord(drafts[i] ?? "", judge) !== judgeWord(t.text, judge)
     })
     setWrong(nextWrong)
     const mistakes = nextWrong.reduce((n, bad) => (bad ? n + 1 : n), 0)
@@ -855,6 +986,12 @@ export function AnimationPractice({
       */
       playError()
       setResult({ text: "再试一次", tone: "keep" })
+      // 连错计数：到达设置阈值就自动展开答案（0 = 从不）。
+      attemptsRef.current += 1
+      if (judge.videoAutoRevealAfter > 0 && attemptsRef.current >= judge.videoAutoRevealAfter) {
+        setRevealed(true)
+        setResult({ text: `连错 ${attemptsRef.current} 次，已显示答案`, tone: "good" })
+      }
       const firstWrong = nextWrong.findIndex(Boolean)
       if (firstWrong >= 0) {
         setCursor(firstWrong)
@@ -980,11 +1117,13 @@ export function AnimationPractice({
     (at: number, raw: string) => {
       const expected = tokens[at]
       if (!expected || !expected.typeable) return
-      const typed = normalizeWord(raw)
-      const want = normalizeWord(expected.text)
+      const judge = getPracticeSettingsSnapshot()
+      const typed = judgeWord(raw, judge)
+      const want = judgeWord(expected.text, judge)
       if (!typed) return
 
       if (typed !== want) {
+        attemptsRef.current += 1
         setMistakes((m) => m + 1)
         // 标红 + 抖一下 + 错误音（与句子练习页同一套：`.word-input.incorrect`）
         setWrong((prev) => {
@@ -993,6 +1132,11 @@ export function AnimationPractice({
           return next
         })
         playError()
+        // 逐词模式也会累计连错：用户可能一直改不对同一个词，答案提示该出现。
+        if (judge.videoAutoRevealAfter > 0 && attemptsRef.current >= judge.videoAutoRevealAfter) {
+          setRevealed(true)
+          setResult({ text: `连错 ${attemptsRef.current} 次，已显示答案`, tone: "good" })
+        }
         // 不清空输入：让用户看到自己打错的内容再改，比「打错就吞掉」更友好。
         // 也不锁焦点 —— 用户可以直接点下一个词继续敲（自由切换），回来再改。
         return
@@ -1065,11 +1209,18 @@ export function AnimationPractice({
           现读快照而不是读 `instantWordCheck` 闭包：本回调只绑定一次，
           闭包会停在首渲染那一版（与本文件其它 ref 处理的坑一致）。
         */
-        if (getPracticeSettingsSnapshot().instantWordCheck) {
+        const keySettings = getPracticeSettingsSnapshot()
+        if (keySettings.instantWordCheck) {
           commitWord(at, drafts[at] ?? "")
           return
         }
-        if (e.key === "Enter") {
+        /*
+          空格行为（设置 → 答题）：
+            · false（默认，现状）空格 = 跳到下一个词，Enter = 提交整句；
+            · true 空格 = 直接提交整句（句乐部「按空格提交答案」那档）。
+          只在整句模式生效：逐词模式下空格就是「判这个词」，没有第二种解释。
+        */
+        if (e.key === "Enter" || keySettings.videoSpaceSubmits) {
           submitAnswer()
           return
         }
@@ -1141,8 +1292,11 @@ export function AnimationPractice({
           next[at] = false
           return next
         })
-        // 软键盘的空格同样按当前纠错方式走：逐词 = 判这一格，整句 = 只跳格
-        if (getPracticeSettingsSnapshot().instantWordCheck) commitWord(at, cleaned)
+        // 软键盘的空格同样按当前纠错方式走：逐词 = 判这一格；
+        // 整句 = 只跳格，或按设置直接提交整句（与 handleSlotKeyDown 同口径）。
+        const softSettings = getPracticeSettingsSnapshot()
+        if (softSettings.instantWordCheck) commitWord(at, cleaned)
+        else if (softSettings.videoSpaceSubmits) submitAnswer()
         else focusNextEditable(at)
         return
       }
@@ -1160,7 +1314,7 @@ export function AnimationPractice({
         return next
       })
     },
-    [commitWord, focusNextEditable],
+    [commitWord, focusNextEditable, submitAnswer],
   )
 
   // 软键盘「确认」的位置：跟着聚焦格与 visualViewport 走（与句子练习页同一套算法）
@@ -1282,30 +1436,54 @@ export function AnimationPractice({
     return () => disposeMeasureElements()
   }, [])
 
-  // 看片偏好：明暗（与句子练习页共用一个键）、字幕开关、变速。
-  // 一律在 mount 后从 localStorage 读，不在 render 里读 —— 服务端没有
-  // localStorage，写在 render 会让首帧在深/浅之间抖动（hydration mismatch）。
+  /*
+    看片偏好的初始化与迁移（2026-11 用户要求「偏好全局化」）。
+
+    改造前字幕/倍速是**按课时**存的（`anim_subs_<lessonId>`、`anim_rate_<lessonId>`），
+    每换一集都要重设。现在统一进 `tn_practice_settings`：
+      · 首次挂载时把当前课时那对旧键读出来，迁移成全局默认（只迁一次，靠
+        `videoPrefsMigrated` 标记）；之后旧键不再读取；
+      · 课时只保留 `anim_pos_<lessonId>`（看到第几句），这是真正该按课时记的东西；
+      · 明暗仍走 `practice_theme`，与句子练习页同一个键。
+    一律在 mount 后读 localStorage，不在 render 里读 —— 服务端没有 localStorage，
+    写在 render 会让首帧在深/浅之间抖动（hydration mismatch）。
+  */
   useEffect(() => {
     setThemeStyle(loadThemeStyle())
-    try {
-      const raw = window.localStorage.getItem(SUBS_KEY)
-      if (raw) setSubs({ ...DEFAULT_SUBS, ...(JSON.parse(raw) as Partial<SubtitleFlags>) })
-      const rate = Number(window.localStorage.getItem(RATE_KEY) ?? "0")
-      if (SPEEDS.includes(rate as (typeof SPEEDS)[number])) setSpeed(rate)
-    } catch {
-      // 坏数据就当没有
+    const stored = getPracticeSettingsSnapshot()
+    let next = stored
+    if (!stored.videoPrefsMigrated) {
+      const patch: Partial<PracticeSettings> = { videoPrefsMigrated: true }
+      try {
+        const raw = window.localStorage.getItem(SUBS_KEY)
+        if (raw) {
+          const legacy = JSON.parse(raw) as Partial<SubtitleFlags>
+          patch.videoSubsEn = legacy.en ?? DEFAULT_SUBS.en
+          patch.videoSubsZh = legacy.zh ?? DEFAULT_SUBS.zh
+          patch.videoSubsPhonetic = legacy.phonetic ?? DEFAULT_SUBS.phonetic
+          patch.videoSubsPos = legacy.pos ?? DEFAULT_SUBS.pos
+          patch.videoSubsDefinition = legacy.definition ?? DEFAULT_SUBS.definition
+        }
+        const legacyRate = Number(window.localStorage.getItem(RATE_KEY) ?? "0")
+        if (SPEEDS.includes(legacyRate as (typeof SPEEDS)[number])) {
+          patch.videoRate = legacyRate
+        }
+      } catch {
+        // 旧数据坏了就按默认值迁移，别把首屏挂死
+      }
+      next = { ...stored, ...patch }
+      writePracticeSettings(next)
     }
+    // 只跑一次：旧键只迁一次，之后课时切换不该再把旧值盖回来
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  // 卸载时清掉翻句定时器，避免离开页面后还去调已卸载组件的 setState。
   useEffect(() => {
-    try {
-      window.localStorage.setItem(SUBS_KEY, JSON.stringify(subs))
-      window.localStorage.setItem(RATE_KEY, String(speed))
-    } catch {
-      // 隐私模式下写不进去，忽略
+    return () => {
+      if (advanceTimerRef.current != null) window.clearTimeout(advanceTimerRef.current)
     }
-  }, [subs, speed, SUBS_KEY, RATE_KEY])
+  }, [])
 
   // ─── 渲染 ───────────────────────────────────────────────────────────────
   /**
@@ -1484,65 +1662,114 @@ export function AnimationPractice({
             <span className="anim-header-mode">{VIDEO_MODE_LABELS[mode]}</span>
             <div className="header-divider" />
             <div className="header-controls">
-              <button
-                type="button"
-                className="header-icon-btn anim-panel-toggle"
+              <PracticeHeaderButton
+                label="句子"
                 title="句子列表"
+                pressed={panelOpen}
+                className="anim-panel-toggle"
                 onClick={() => setPanelOpen((v) => !v)}
-              >
-                ☰
-              </button>
-              <button
-                type="button"
-                className="header-icon-btn anim-header-keys"
+                icon={
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                    <line x1="8" y1="6" x2="21" y2="6" />
+                    <line x1="8" y1="12" x2="21" y2="12" />
+                    <line x1="8" y1="18" x2="21" y2="18" />
+                    <line x1="3" y1="6" x2="3.01" y2="6" />
+                    <line x1="3" y1="12" x2="3.01" y2="12" />
+                    <line x1="3" y1="18" x2="3.01" y2="18" />
+                  </svg>
+                }
+              />
+              <PracticeHeaderButton
+                label="快捷键"
                 title="快捷键"
+                className="anim-header-keys"
                 onClick={() => setMenu((m) => (m === "keys" ? null : "keys"))}
-              >
-                ⌨
-              </button>
+                icon={
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                    <rect x="2" y="6" width="20" height="12" rx="2" />
+                    <line x1="6" y1="10" x2="6.01" y2="10" />
+                    <line x1="10" y1="10" x2="10.01" y2="10" />
+                    <line x1="14" y1="10" x2="14.01" y2="10" />
+                    <line x1="18" y1="10" x2="18.01" y2="10" />
+                    <line x1="8" y1="14" x2="16" y2="14" />
+                  </svg>
+                }
+              />
               {/* 常见问题：与句子练习页同一个组件、同一份文案（设备侧问题自解释） */}
               <PracticeFaqButton />
+              {/* 反馈 / 设置：句子页右上角已有，视频页此前缺（2026-11 用户要求两页统一）。
+                  反馈上下文在点开那一刻固化，弹窗开着时换句也不会漂。 */}
+              <PracticeHeaderButton
+                label="反馈"
+                title="意见反馈"
+                onClick={() => {
+                  setFeedbackSuffix(
+                    buildPracticeFeedbackSuffix({
+                      course: courseTitle,
+                      lesson: lesson.title,
+                      mode: VIDEO_MODE_LABELS[mode],
+                      sentence: current?.english,
+                    }),
+                  )
+                  setFeedbackOpen(true)
+                }}
+                icon={
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /><line x1="12" y1="7" x2="12" y2="13" /><line x1="9" y1="10" x2="15" y2="10" /></svg>
+                }
+              />
+              <PracticeHeaderButton
+                label="设置"
+                title="练习设置"
+                pressed={settingsOpen}
+                onClick={() => setSettingsOpen(true)}
+                icon={
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" /></svg>
+                }
+              />
               {/*
-                全屏做成 switch，与文本课同一个组件样式（`role="switch"` +
-                `.header-fingering-switch`）：两处按钮长得一样，用户不用重新学。
+                全屏 / 主题（2026-11 用户要求统一）：原先都是 role="switch" 滑块，
+                和句子页的文字按钮不是一类。改成 icon + 文字 + aria-pressed，
+                按下态由 .header-icon-btn[aria-pressed="true"] 统一样式。
               */}
-              <button
-                type="button"
-                className="header-fingering-switch"
-                role="switch"
-                aria-checked={fullscreen}
-                data-on={fullscreen}
-                aria-label={fullscreen ? "退出全屏" : "进入全屏"}
+              <PracticeHeaderButton
+                label={fullscreen ? "退出全屏" : "全屏"}
+                pressed={fullscreen}
+                ariaLabel={fullscreen ? "退出全屏" : "进入全屏"}
                 title={fullscreen ? "退出全屏（F）" : "进入全屏（F）"}
                 onClick={toggleFullscreen}
-              >
-                <span className="header-fingering-switch-track" aria-hidden="true">
-                  <span className="header-fingering-switch-thumb" />
-                </span>
-                <span className="header-fingering-switch-label">全屏</span>
-              </button>
-              {/*
-                主题开关（2026-11 用户要求「视频课练习页也有全屏、主题切换按钮，
-                默认深色」）。值存在文本课那个 `practice_theme` 键上 —— 两个练习页
-                共用一份偏好，而不是各存一份。
-              */}
-              <button
-                type="button"
-                className="header-fingering-switch"
-                role="switch"
-                aria-checked={themeStyle === "dark"}
-                data-on={themeStyle === "dark"}
-                aria-label={`练习页主题：${themeStyle === "dark" ? "深色" : "浅色"}`}
+                icon={
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    {fullscreen ? (
+                      <>
+                        <path d="M8 3v3a2 2 0 0 1-2 2H3" />
+                        <path d="M21 8h-3a2 2 0 0 1-2-2V3" />
+                        <path d="M3 16h3a2 2 0 0 1 2 2v3" />
+                        <path d="M16 21v-3a2 2 0 0 1 2-2h3" />
+                      </>
+                    ) : (
+                      <>
+                        <path d="M3 8V5a2 2 0 0 1 2-2h3" />
+                        <path d="M16 3h3a2 2 0 0 1 2 2v3" />
+                        <path d="M21 16v3a2 2 0 0 1-2 2h-3" />
+                        <path d="M8 21H5a2 2 0 0 1-2-2v-3" />
+                      </>
+                    )}
+                  </svg>
+                }
+              />
+              <PracticeHeaderButton
+                label={themeStyle === "dark" ? "深色" : "浅色"}
+                pressed={themeStyle === "dark"}
                 title={themeStyle === "dark" ? "切换到浅色" : "切换到深色（默认）"}
                 onClick={toggleTheme}
-              >
-                <span className="header-fingering-switch-track" aria-hidden="true">
-                  <span className="header-fingering-switch-thumb" />
-                </span>
-                <span className="header-fingering-switch-label">
-                  {themeStyle === "dark" ? "深色" : "浅色"}
-                </span>
-              </button>
+                icon={
+                  themeStyle === "dark" ? (
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" /></svg>
+                  ) : (
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></svg>
+                  )
+                }
+              />
             </div>
             {menu === "keys" && (
               <div className="anim-menu is-header" onClick={(e) => e.stopPropagation()}>
@@ -1567,14 +1794,19 @@ export function AnimationPractice({
             左「用时」（这里是播放位置 / 总时长），右「第几句 / 共几句」。 */}
         <div className="header-meta">
           <div className="header-stats">
-            <span className="mono-text" title="播放位置 / 本集时长">
-              {fmtTime(positionMs)} / {fmtTime(totalMs)}
-            </span>
-            <span className="counter" title="当前句 / 总句数">
-              {index + 1}
-              <span className="counter-separator">/</span>
-              {sentences.length} 句
-            </span>
+            {/* HUD 开关（设置 → 视频 → 界面显示）：三处数字分别可关 */}
+            {videoSettings.videoHudTime ? (
+              <span className="mono-text" title="播放位置 / 本集时长">
+                {fmtTime(positionMs)} / {fmtTime(totalMs)}
+              </span>
+            ) : null}
+            {videoSettings.videoHudCounter ? (
+              <span className="counter" title="当前句 / 总句数">
+                {index + 1}
+                <span className="counter-separator">/</span>
+                {sentences.length} 句
+              </span>
+            ) : null}
           </div>
         </div>
       </header>
@@ -1594,8 +1826,13 @@ export function AnimationPractice({
             ((typingMode && (phase === "typing" || phase === "finished")) ||
             (isShadow && phase !== "idle")
               ? " is-typing"
+              : "") +
+            // 左右分栏（设置 → 视频 → 布局）：只在练习时启用，观看模式仍居中。
+            (typingMode && videoSettings.videoLayout !== "center"
+              ? ` is-split-${videoSettings.videoLayout}`
               : "")
           }
+          style={{ ["--anim-video-share" as string]: `${videoSettings.videoShare}%` }}
           ref={mainRef}
           onMouseMove={bumpControls}
         >
@@ -1693,6 +1930,53 @@ export function AnimationPractice({
                 onPlay={() => setPlaying(true)}
               />
 
+              {/*
+                遮挡原片硬字幕（设置 → 视频 → 遮挡字幕）。
+                很多片源自带烧录字幕，叠在我们的双语字幕上会糊成两层。遮罩只是
+                画面上的一层纯色，不改视频本身；按住上下拖可以挪位置，高度在
+                设置里调。pointer 事件必须 stopPropagation，否则会被下面
+                `.anim-stage` 的「点一下播放/暂停」吃掉。
+              */}
+              {videoSettings.videoMaskEnabled ? (
+                <div
+                  className="anim-subtitle-mask"
+                  style={{
+                    top: `${videoSettings.videoMaskTop}%`,
+                    height: `${videoSettings.videoMaskHeight}%`,
+                  }}
+                  title="遮住原片字幕，按住上下拖动可调整位置"
+                  onClick={(e) => e.stopPropagation()}
+                  onPointerDown={(e) => {
+                    e.stopPropagation()
+                    e.currentTarget.setPointerCapture(e.pointerId)
+                    maskDragRef.current = {
+                      startY: e.clientY,
+                      startTop: videoSettings.videoMaskTop,
+                      lastTop: videoSettings.videoMaskTop,
+                    }
+                  }}
+                  onPointerMove={(e) => {
+                    const drag = maskDragRef.current
+                    if (!drag) return
+                    const rect = stageRef.current?.getBoundingClientRect()
+                    const height = rect?.height || 1
+                    const nextTop = Math.min(
+                      95,
+                      Math.max(0, drag.startTop + ((e.clientY - drag.startY) / height) * 100),
+                    )
+                    drag.lastTop = nextTop
+                    e.currentTarget.style.top = `${nextTop}%`
+                  }}
+                  onPointerUp={(e) => {
+                    const drag = maskDragRef.current
+                    maskDragRef.current = null
+                    if (!drag) return
+                    e.currentTarget.releasePointerCapture(e.pointerId)
+                    // 拖动过程中不写 store（每帧落盘太重），松手才提交一次。
+                    applySettings({ videoMaskTop: Math.round(drag.lastTop) })
+                  }}
+                />
+              ) : null}
             </div>
 
             {/* 中央播放钮：只要处于暂停态就出现（2026-11 用户要求「动画暂停要显示
@@ -1997,13 +2281,17 @@ export function AnimationPractice({
 
                 {typingMode && (
                   <>
-                    <span className="anim-stat">
-                      <span className="anim-stat-label">学习时长</span>
-                      <span className="anim-stat-value">{fmtTime(elapsedMs)}</span>
-                    </span>
-                    <span className="anim-stat anim-stat-combo" title="连击积分：连对几句">
-                      {combo}
-                    </span>
+                    {videoSettings.videoHudStudy ? (
+                      <span className="anim-stat">
+                        <span className="anim-stat-label">学习时长</span>
+                        <span className="anim-stat-value">{fmtTime(elapsedMs)}</span>
+                      </span>
+                    ) : null}
+                    {videoSettings.videoHudCombo ? (
+                      <span className="anim-stat anim-stat-combo" title="连击积分：连对几句">
+                        {combo}
+                      </span>
+                    ) : null}
                   </>
                 )}
 
@@ -2033,9 +2321,11 @@ export function AnimationPractice({
                   </div>
                 </div>
 
-                <span className="anim-time">
-                  {fmtTime(positionMs)} / {fmtTime(totalMs)}
-                </span>
+                {videoSettings.videoHudTime ? (
+                  <span className="anim-time">
+                    {fmtTime(positionMs)} / {fmtTime(totalMs)}
+                  </span>
+                ) : null}
               </div>
 
               {typingMode && (
@@ -2050,9 +2340,11 @@ export function AnimationPractice({
               )}
 
               <div className="anim-ctrl-right">
-                <span className="anim-counter" title="当前句 / 总句数">
-                  {index + 1} / {sentences.length}
-                </span>
+                {videoSettings.videoHudCounter ? (
+                  <span className="anim-counter" title="当前句 / 总句数">
+                    {index + 1} / {sentences.length}
+                  </span>
+                ) : null}
                 <button
                   className="anim-cbtn anim-cbtn-text"
                   data-menu-trigger
@@ -2089,23 +2381,16 @@ export function AnimationPractice({
                 >
                   ⋯
                 </button>
-                <button
-                  className="anim-cbtn"
-                  aria-pressed={instantWordCheck}
-                  data-menu-trigger
-                  onClick={() => setMenu((m) => (m === "settings" ? null : "settings"))}
-                  title="设置（纠错方式）"
-                  aria-label="设置"
-                >
-                  ⚙
-                </button>
+                {/* 纠错方式的 ⚙ 已搬到顶栏「设置」（2026-11 两页右上角统一），
+                    控制条不再重复同一入口。 */}
                 <button className="anim-cbtn" onClick={toggleFullscreen} title="全屏（F）">
                   {fullscreen ? "⤡" : "⛶"}
                 </button>
               </div>
             </div>
 
-            {/* 浮层菜单：贴在控制卡上沿 */}
+            {/* 浮层菜单：贴在控制卡上沿。只留倍速 / 复读 / 字幕三个跟
+                「这一刻怎么播」相关的菜单；设置在顶栏（开独立面板）。 */}
             {menu && menu !== "keys" && (
               <div className="anim-menu" onClick={(e) => e.stopPropagation()}>
                 {menu === "speed" && (
@@ -2116,7 +2401,8 @@ export function AnimationPractice({
                         key={s}
                         className={"anim-menu-item" + (s === speed ? " is-active" : "")}
                         onClick={() => {
-                          setSpeed(s)
+                          // 全局偏好：写 store，课时切换后仍是这个速度
+                          applySettings({ videoRate: s })
                           setMenu(null)
                         }}
                       >
@@ -2134,7 +2420,7 @@ export function AnimationPractice({
                         key={r}
                         className={"anim-menu-item" + (r === repeat ? " is-active" : "")}
                         onClick={() => {
-                          setRepeat(r)
+                          applySettings({ videoRepeat: r })
                           playCountRef.current = 0
                           setMenu(null)
                         }}
@@ -2160,49 +2446,22 @@ export function AnimationPractice({
                       <button
                         key={key}
                         className={"anim-menu-item" + (subs[key] ? " is-active" : "")}
-                        onClick={() => setSubs((s) => ({ ...s, [key]: !s[key] }))}
+                        onClick={() => {
+                          // 字幕开关也全局化：写进 store，下一集不用重新勾
+                          const next = { ...subs, [key]: !subs[key] }
+                          applySettings({
+                            videoSubsEn: next.en,
+                            videoSubsZh: next.zh,
+                            videoSubsPhonetic: next.phonetic,
+                            videoSubsPos: next.pos,
+                            videoSubsDefinition: next.definition,
+                          })
+                        }}
                       >
                         <span className="anim-menu-check">{subs[key] ? "✓" : ""}</span>
                         {label}
                       </button>
                     ))}
-                  </>
-                )}
-                {menu === "settings" && (
-                  <>
-                    <div className="anim-menu-title">纠错方式</div>
-                    {(
-                      [
-                        [false, "整句提交后纠错"],
-                        [true, "逐词即时纠错"],
-                      ] as Array<[boolean, string]>
-                    ).map(([instant, label]) => (
-                      <button
-                        key={label}
-                        className={
-                          "anim-menu-item" + (instantWordCheck === instant ? " is-active" : "")
-                        }
-                        aria-pressed={instantWordCheck === instant}
-                        onClick={() =>
-                          // 与句子练习页共用同一个 localStorage 键（practice-settings），
-                          // 两页各写一份会让用户「在这页改了、那页没变」。
-                          writePracticeSettings({
-                            ...getPracticeSettingsSnapshot(),
-                            instantWordCheck: instant,
-                          })
-                        }
-                      >
-                        <span className="anim-menu-check">
-                          {instantWordCheck === instant ? "✓" : ""}
-                        </span>
-                        {label}
-                      </button>
-                    ))}
-                    <div className="anim-menu-note">
-                      整句：敲完整句按回车一起判。
-                      <br />
-                      逐词：每按空格判一个词，错了当场标红。
-                    </div>
                   </>
                 )}
               </div>
@@ -2312,6 +2571,29 @@ export function AnimationPractice({
         lessonId={lessonId}
         kind="video"
         mode={mode}
+      />
+
+      {/*
+        练习设置面板：与句子练习页**同一个组件**，只是 `surface="video"`。
+        两页共用一份 `tn_practice_settings`，所以倍速/字幕/纠错方式在两页之间
+        不会各说各话。面板是 portal，挂在这里不参与页面布局。
+      */}
+      <PracticeSettingsPanel
+        open={settingsOpen}
+        surface="video"
+        settings={videoSettings}
+        onChange={applySettings}
+        themeStyle={themeStyle}
+        onThemeStyleChange={changeThemeStyle}
+        onClose={() => setSettingsOpen(false)}
+        shortcutRows={VIDEO_SHORTCUT_ROWS}
+      />
+
+      {/* 意见反馈：与句子页共用弹窗；上下文在点开那一刻已固化进 feedbackSuffix */}
+      <FeedbackModal
+        open={feedbackOpen}
+        onClose={() => setFeedbackOpen(false)}
+        context={feedbackSuffix}
       />
     </>,
   )

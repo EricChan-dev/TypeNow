@@ -39,6 +39,9 @@ export type SuccessSoundId = "bingo" | "classic"
 export type ErrorSoundId = "ripple" | "soft"
 export type QuestionSoundId = "next" | "ding"
 
+/** 视频跟练的画面位置：沉浸居中 / 画面在左 / 画面在右（练习区占另一侧）。 */
+export type VideoLayoutId = "center" | "left" | "right"
+
 export interface PracticeSettings {
   voiceType: VoiceTypeId
   autoPlayAudioEnabled: boolean
@@ -81,6 +84,56 @@ export interface PracticeSettings {
   correctDisplayMode: CorrectDisplayModeId
   compactLayout: CompactLayoutId
   greenScreenSafe: boolean
+
+  /* ── 视频跟练（2026-11 用户要求，设置面板与句子页统一） ────────────────
+   *
+   * 这些字段全部集中在 `tn_practice_settings` 一个键里：视频页不再是另一套
+   * 皮肤，用户在两页之间切换时同一项设置只能有一个值。默认值一律对齐改造前
+   * 的实际行为（句间停顿 0、答对后自动走、空格跳格、居中布局、HUD 全开），
+   * 所以老用户升级后观感不变。
+   */
+  /** 上一句结束到下一句开始的静默时长（秒），0 = 立即。 */
+  videoPauseAfter: number
+  /** 答对后停留多久再走（秒），0 = 手动（停在结果上，等用户按 → / 下一句）。 */
+  videoAfterCorrect: number
+  /** 同一句连续提交答错几次后自动展开答案，0 = 从不。 */
+  videoAutoRevealAfter: number
+  /** 判分：忽略大小写。默认开（改造前就是 toLowerCase 后比较）。 */
+  videoIgnoreCase: boolean
+  /** 判分：撇号可省（don't = dont）。默认关，保持改造前的严格口径。 */
+  videoApostropheOptional: boolean
+  /** 判分：忽略首尾标点。默认开（改造前 normalizeWord 就会裁掉首尾标点）。 */
+  videoIgnorePunctuation: boolean
+  /** 判分：连字符可省（well-known = wellknown）。默认关。 */
+  videoHyphenTolerant: boolean
+  /** 空格行为：true = 空格直接提交整句；false = 空格跳格、Enter 提交（现状）。 */
+  videoSpaceSubmits: boolean
+  videoLayout: VideoLayoutId
+  /** 左右分栏时画面占的百分比（其余给练习区）。 */
+  videoShare: number
+  /** 遮挡原片硬字幕的遮罩。 */
+  videoMaskEnabled: boolean
+  /** 遮罩顶边距画面顶部的百分比。 */
+  videoMaskTop: number
+  /** 遮罩高度占画面的百分比。 */
+  videoMaskHeight: number
+  /** 底部 HUD 四块的开关。 */
+  videoHudTime: boolean
+  videoHudStudy: boolean
+  videoHudCombo: boolean
+  videoHudCounter: boolean
+  /** 明暗跟随系统（面板里与「深色 / 浅色」并列的第三档）。 */
+  followSystemTheme: boolean
+  /** 播放倍速 / 复读次数 / 字幕开关：2026-11 起全局化，不再按课时存。 */
+  videoRate: number
+  videoRepeat: number
+  videoSubsEn: boolean
+  videoSubsZh: boolean
+  videoSubsPhonetic: boolean
+  videoSubsPos: boolean
+  videoSubsDefinition: boolean
+  /** 是否已把旧的按课时偏好（anim_rate_* / anim_subs_*）迁移到上面这些全局字段。 */
+  videoPrefsMigrated: boolean
 }
 
 /* ── 选项表 ──────────────────────────────────────────────────────────────── */
@@ -150,6 +203,41 @@ export const QUESTION_SOUND_OPTIONS: Array<ChoiceOption<QuestionSoundId>> = [
   { id: "ding", label: "叮铃" },
 ]
 
+/* ── 视频跟练选项 ────────────────────────────────────────────────────────── */
+
+export const VIDEO_LAYOUT_OPTIONS: Array<ChoiceOption<VideoLayoutId>> = [
+  { id: "center", label: "沉浸居中" },
+  { id: "left", label: "画面在左" },
+  { id: "right", label: "画面在右" },
+]
+
+/** 与 AnimationPractice 里的 SPEEDS 同一组取值（0.5–2x）。 */
+export const VIDEO_SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2] as const
+export const VIDEO_REPEATS = [1, 2, 3] as const
+/** 句间停顿（秒）。0 保留给「不停」，默认就是它。 */
+export const VIDEO_PAUSE_AFTER_OPTIONS = [0, 0.5, 1, 2] as const
+/** 答对停留（秒）。0 = 手动，需要用户自己翻下一句。 */
+export const VIDEO_AFTER_CORRECT_OPTIONS = [0.5, 1, 2] as const
+/** 自动显示答案：0 = 从不，其余为连错次数阈值。 */
+export const VIDEO_AUTO_REVEAL_OPTIONS = [0, 1, 2, 3, 5] as const
+export const VIDEO_SHARE_OPTIONS = [25, 35, 45, 55] as const
+
+export function videoLayoutLabel(id: VideoLayoutId): string {
+  return VIDEO_LAYOUT_OPTIONS.find((o) => o.id === id)?.label ?? "沉浸居中"
+}
+
+export function videoPauseAfterLabel(seconds: number): string {
+  return seconds > 0 ? `停 ${seconds} 秒` : "不停"
+}
+
+export function videoAfterCorrectLabel(seconds: number): string {
+  return seconds > 0 ? `停 ${seconds} 秒` : "手动翻句"
+}
+
+export function videoAutoRevealLabel(times: number): string {
+  return times > 0 ? `连错 ${times} 次后显示` : "从不"
+}
+
 /* ── 数值范围 ────────────────────────────────────────────────────────────── */
 
 export const FONT_SIZE_RANGE = { min: 1.5, max: 5, step: 0.5, fallback: 3 }
@@ -203,6 +291,33 @@ export const DEFAULT_PRACTICE_SETTINGS: PracticeSettings = {
   correctDisplayMode: "concise",
   compactLayout: "auto",
   greenScreenSafe: false,
+  // 视频跟练：默认值 = 2026-11 改造前的实际行为
+  videoPauseAfter: 0,
+  videoAfterCorrect: 1,
+  videoAutoRevealAfter: 0,
+  videoIgnoreCase: true,
+  videoApostropheOptional: false,
+  videoIgnorePunctuation: true,
+  videoHyphenTolerant: false,
+  videoSpaceSubmits: false,
+  videoLayout: "center",
+  videoShare: 35,
+  videoMaskEnabled: false,
+  videoMaskTop: 82,
+  videoMaskHeight: 12,
+  videoHudTime: true,
+  videoHudStudy: true,
+  videoHudCombo: true,
+  videoHudCounter: true,
+  followSystemTheme: false,
+  videoRate: 1,
+  videoRepeat: 1,
+  videoSubsEn: true,
+  videoSubsZh: true,
+  videoSubsPhonetic: true,
+  videoSubsPos: true,
+  videoSubsDefinition: true,
+  videoPrefsMigrated: false,
 }
 
 /* ── 归一化 ──────────────────────────────────────────────────────────────── */
@@ -233,6 +348,23 @@ const BOOLEAN_KEYS = [
   "confetti",
   "audioVisualizer",
   "greenScreenSafe",
+  "videoIgnoreCase",
+  "videoApostropheOptional",
+  "videoIgnorePunctuation",
+  "videoHyphenTolerant",
+  "videoSpaceSubmits",
+  "videoMaskEnabled",
+  "videoHudTime",
+  "videoHudStudy",
+  "videoHudCombo",
+  "videoHudCounter",
+  "followSystemTheme",
+  "videoSubsEn",
+  "videoSubsZh",
+  "videoSubsPhonetic",
+  "videoSubsPos",
+  "videoSubsDefinition",
+  "videoPrefsMigrated",
   ...IMMERSIVE_KEYS,
 ] as const
 
@@ -256,6 +388,11 @@ function snap(value: unknown, range: { min: number; max: number; step: number; f
   const snapped = Math.round((Math.min(range.max, Math.max(range.min, n)) - range.min) / range.step) * range.step + range.min
   // 浮点步进会攒出 2.9999999996 这种尾巴，落盘前收敛到两位小数
   return Math.round(snapped * 100) / 100
+}
+
+function pickNumber(value: unknown, options: readonly number[], fallback: number): number {
+  const n = Number(value)
+  return options.includes(n) ? n : fallback
 }
 
 function pickOne<T extends string>(value: unknown, options: Array<{ id: T }>, fallback: T): T {
@@ -302,6 +439,25 @@ export function normalizePracticeSettings(raw: unknown): PracticeSettings {
   out.chineseFontSize = snap(input.chineseFontSize, CHINESE_FONT_SIZE_RANGE)
   out.courseImageScale = snap(input.courseImageScale, COURSE_IMAGE_SCALE_RANGE)
   out.toolbarDensity = input.toolbarDensity === "compact" ? "compact" : base.toolbarDensity
+
+  // 视频跟练：选项型只认白名单，数值型夹在区间里。
+  out.videoLayout = pickOne(input.videoLayout, VIDEO_LAYOUT_OPTIONS, base.videoLayout)
+  out.videoPauseAfter = pickNumber(input.videoPauseAfter, VIDEO_PAUSE_AFTER_OPTIONS, base.videoPauseAfter)
+  out.videoAfterCorrect = pickNumber(
+    input.videoAfterCorrect,
+    [0, ...VIDEO_AFTER_CORRECT_OPTIONS] as const,
+    base.videoAfterCorrect,
+  )
+  out.videoAutoRevealAfter = pickNumber(
+    input.videoAutoRevealAfter,
+    VIDEO_AUTO_REVEAL_OPTIONS,
+    base.videoAutoRevealAfter,
+  )
+  out.videoShare = clampNumber(input.videoShare, 20, 60, base.videoShare)
+  out.videoMaskTop = clampNumber(input.videoMaskTop, 0, 95, base.videoMaskTop)
+  out.videoMaskHeight = clampNumber(input.videoMaskHeight, 2, 40, base.videoMaskHeight)
+  out.videoRate = pickNumber(input.videoRate, VIDEO_SPEEDS, base.videoRate)
+  out.videoRepeat = pickNumber(input.videoRepeat, VIDEO_REPEATS, base.videoRepeat)
 
   return out
 }

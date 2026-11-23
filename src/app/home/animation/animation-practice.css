@@ -900,6 +900,12 @@
   gap: 10px;
 }
 
+/* 同一个类被两种菜单复用：快捷键是只读行（cursor: default），
+   纠错方式是可点选项 —— 后者必须恢复 pointer，否则看起来像禁用。 */
+.practice-shell .anim-menu.is-header button.anim-menu-item {
+  cursor: pointer;
+}
+
 /* ─── 沉浸层：练习页占满整个浏览器 ────────────────────────────────────────
  *
  * 用户要求（2026-11 原话）：「跟练的练习页是沉浸式的，要像句子练习页一样
@@ -1204,6 +1210,29 @@
 
 .practice-shell .anim-hint-label {
   margin-right: 6px;
+}
+
+/* 顶栏右侧入口比句子页多（句子列表 / 快捷键 / 常见问题 / 反馈 / 设置 / 全屏 /
+   主题）。这排按钮不允许被压缩：宽屏要真的显示「图标 + 文字」，左侧课程名
+   该截断就截断；1024 以下再由下面的断点统一退成图标。 */
+.practice-shell .anim-app > .cyber-header .header-controls {
+  flex: 0 0 auto;
+}
+
+.practice-shell .anim-app > .cyber-header .header-controls .header-icon-btn {
+  flex: 0 0 auto;
+}
+
+/* 1024 以下（小平板 / 横屏手机）顶栏留给课程名与模式胶囊：文字按钮退成图标。
+   句子页的 640 断点在这里太晚，视频页入口多，提前收。 */
+@media (max-width: 1023px) {
+  .practice-shell .anim-app > .cyber-header .header-icon-btn-label {
+    display: none;
+  }
+
+  .practice-shell .anim-app > .cyber-header .header-icon-btn {
+    padding: 6px;
+  }
 }
 
 /* ─── 手机窄屏（≤767px）─────────────────────────────────────────────────
@@ -1766,4 +1795,104 @@ html[data-site-theme="dark"] .course-detail .detailname .course-actions .anim-ac
      把浮层排到视频层下面。渐变底色已经足够遮住画面。 */
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
+}
+
+/* ─── 视频布局：沉浸居中 / 画面在左 / 画面在右（2026-11 用户要求）──────────
+
+   分栏只改练习态：观看模式没有右侧输入区，硬分栏会空半边。
+   左右两档用 CSS grid 把「画面 + 进度条 + 控制卡」堆在一列，练习区占另一列；
+   `--anim-video-share` 由组件按设置写到 `.anim-main` 的 style 上（25–55%）。 */
+.practice-shell .anim-main.is-split-left,
+.practice-shell .anim-main.is-split-right {
+  display: grid;
+  /* 第三行吃掉剩余高度，控制条贴底 —— 和居中布局的观感一致；
+     中间空出来的就是页面底色，不要让控制条被行高撑到半空。 */
+  grid-template-rows: auto auto 1fr;
+  column-gap: 16px;
+  align-items: start;
+}
+
+.practice-shell .anim-main.is-split-left {
+  grid-template-columns: var(--anim-video-share, 35%) minmax(0, 1fr);
+  /* 控制条横跨整行：塞进画面那一列会被挤成两行（实测 1280 下「不复读」竖排） */
+  /*
+    练习卡只占第一行，和画面对齐到同一条底边。
+    之前让 drill 跨 video+band 两行：band 没有内容时那一行仍然是空的，
+    drill 被拉到 615px，画面只有 323px，右边下方空出一大截。
+  */
+  grid-template-areas:
+    "video drill"
+    "band band"
+    "controls controls";
+}
+
+.practice-shell .anim-main.is-split-right {
+  grid-template-columns: minmax(0, 1fr) var(--anim-video-share, 35%);
+  grid-template-areas:
+    "drill video"
+    "band band"
+    "controls controls";
+}
+
+.practice-shell .anim-main.is-split-left .anim-material,
+.practice-shell .anim-main.is-split-right .anim-material {
+  grid-area: video;
+  /*
+    分栏里让画面卡填满整行高度，和右侧练习卡底边齐平。
+    高度跟着练习卡走，宽度仍是列宽 —— 画面本身用 object-fit: contain
+    居中，多出来的上下留白是 `.anim-material` 的主题底色（不是黑边）。
+    只追求「底边对齐」，不要让 aspect-ratio 把卡片顶回 16:9 的矮盒子。
+  */
+  width: 100%;
+  max-width: 100%;
+  height: 100%;
+  max-height: none;
+  aspect-ratio: auto;
+  margin: 0;
+}
+
+.practice-shell .anim-main.is-split-left .anim-drill,
+.practice-shell .anim-main.is-split-right .anim-drill {
+  grid-area: drill;
+  /* 左/右分栏时练习卡填满整列高度，避免卡片下面露出一大块空白 */
+  align-self: stretch;
+}
+
+.practice-shell .anim-main.is-split-left .anim-band,
+.practice-shell .anim-main.is-split-right .anim-band {
+  grid-area: band;
+}
+
+.practice-shell .anim-main.is-split-left .anim-controls,
+.practice-shell .anim-main.is-split-right .anim-controls {
+  grid-area: controls;
+  align-self: end;
+}
+
+/* 窄屏没有横向空间分栏：布局设置仍保留，但退回上下堆叠（与居中一致）。 */
+@media (max-width: 900px) {
+  .practice-shell .anim-main.is-split-left,
+  .practice-shell .anim-main.is-split-right {
+    display: flex;
+    flex-direction: column;
+  }
+}
+
+/* ─── 遮挡原片硬字幕 ──────────────────────────────────────────────────────
+   一条纯色遮罩盖在画面上，不改变视频本身。拖动调整位置、设置里调高度。 */
+.practice-shell .anim-subtitle-mask {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 4;
+  background: #000;
+  border-radius: 2px;
+  cursor: ns-resize;
+  touch-action: none;
+  /* 边缘给一点可见轮廓，否则纯黑遮罩在暗色画面里看不出边界 */
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+}
+
+.practice-shell .anim-subtitle-mask:hover {
+  box-shadow: inset 0 0 0 1px rgba(0, 240, 255, 0.45);
 }

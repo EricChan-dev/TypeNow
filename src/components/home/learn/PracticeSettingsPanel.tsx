@@ -30,8 +30,20 @@ import {
   QUESTION_SOUND_OPTIONS,
   SPEECH_RATES,
   SUCCESS_SOUND_OPTIONS,
+  VIDEO_AFTER_CORRECT_OPTIONS,
+  VIDEO_AUTO_REVEAL_OPTIONS,
+  VIDEO_LAYOUT_OPTIONS,
+  VIDEO_PAUSE_AFTER_OPTIONS,
+  VIDEO_REPEATS,
+  VIDEO_SHARE_OPTIONS,
+  VIDEO_SPEEDS,
   fontOption,
+  videoAfterCorrectLabel,
+  videoAutoRevealLabel,
+  videoLayoutLabel,
+  videoPauseAfterLabel,
   type PracticeSettings,
+  type VideoLayoutId,
 } from "@/lib/practice-settings"
 import { type ThemeStyle } from "@/lib/practice-prefs"
 import {
@@ -43,7 +55,7 @@ import {
   unlockAudio,
 } from "@/lib/practice-sound"
 
-type TabId = "appearance" | "audio" | "practice" | "shortcut"
+type TabId = "appearance" | "audio" | "practice" | "shortcut" | "playback" | "answer" | "video"
 
 interface TabDef {
   id: TabId
@@ -91,6 +103,20 @@ const TABS: TabDef[] = [
   { id: "shortcut", icon: "⌘", title: "快捷键", subtitle: "快速操作", heading: "快捷键", desc: "按自己的节奏控制练习。" },
 ]
 
+/**
+ * 视频跟练页的 tab 顺序。
+ *
+ * 不复用句子页那四个：视频页没有字体/音标/拆句这些项，却有播放节奏、判分口径、
+ * 画面布局三类它独有的设置。复用同一个面板外壳（样式、开关、卡片都一致），
+ * 只按 `surface` 换 tab 与内容，避免又长出一套视频专用皮肤。
+ */
+const VIDEO_TABS: TabDef[] = [
+  { id: "playback", icon: "▶", title: "播放", subtitle: "速度与节奏", heading: "播放", desc: "控制视频速度、重复遍数和翻句节奏。" },
+  { id: "answer", icon: "◇", title: "答题", subtitle: "判分与提示", heading: "答题", desc: "控制提交方式、判分口径和答错后的提示。" },
+  { id: "video", icon: "▣", title: "视频", subtitle: "布局与画面", heading: "视频", desc: "调整画面位置、字幕遮罩与界面显示。" },
+  { id: "shortcut", icon: "⌘", title: "快捷键", subtitle: "快速操作", heading: "快捷键", desc: "按自己的节奏控制练习。" },
+]
+
 export interface ShortcutRowView {
   id: string
   label: string
@@ -99,6 +125,14 @@ export interface ShortcutRowView {
 
 export interface PracticeSettingsPanelProps {
   open: boolean
+  /**
+   * 面板皮肤：句子练习页（默认）或视频跟练页。
+   *
+   * 两页共用同一份 `PracticeSettings`、同一套卡片/开关样式，只有 tab 与内容不同。
+   * 传 "video" 时第一页是「播放」，视频相关字段全部落在 `video*` 前缀上，
+   * 句子页不会看到也不受影响。
+   */
+  surface?: "sentence" | "video"
   settings: PracticeSettings
   onChange: (patch: Partial<PracticeSettings>) => void
   /**
@@ -281,6 +315,7 @@ function VolumeRow({ value, onChange, onPreview, label }: { value: number; onCha
 
 export default function PracticeSettingsPanel({
   open,
+  surface = "sentence",
   settings,
   onChange,
   themeStyle,
@@ -301,7 +336,9 @@ export default function PracticeSettingsPanel({
   skinOptions,
   onSkinChange,
 }: PracticeSettingsPanelProps) {
-  const [tab, setTab] = useState<TabId>("appearance")
+  const tabs = surface === "video" ? VIDEO_TABS : TABS
+  const firstTab: TabId = surface === "video" ? "playback" : "appearance"
+  const [tab, setTab] = useState<TabId>(firstTab)
   const modalRef = useRef<HTMLDivElement | null>(null)
   const dark = themeStyle === "dark"
 
@@ -315,7 +352,9 @@ export default function PracticeSettingsPanel({
   const [prevOpen, setPrevOpen] = useState(open)
   if (open !== prevOpen) {
     setPrevOpen(open)
-    if (open) setTab("appearance")
+    // 回第一个 tab。视频页的第一个 tab 是「播放」，不能写死 appearance ——
+    // 否则视频页打开面板时 tab 高亮是对的、内容却是句子页的「外观」。
+    if (open) setTab(firstTab)
   }
 
   /** ESC 关闭 + 打开期间锁页面滚动。 */
@@ -343,7 +382,7 @@ export default function PracticeSettingsPanel({
 
   if (!open) return null
 
-  const activeTab = TABS.find((t) => t.id === tab) ?? TABS[0]
+  const activeTab = tabs.find((t) => t.id === tab) ?? tabs[0]
   const font = fontOption(settings.fontFamily)
 
   // 挂到 document.body：练习页的 `.learning-container` 带 `animation: … forwards`，
@@ -370,7 +409,7 @@ export default function PracticeSettingsPanel({
 
         <div className="psx-layout">
           <nav className="psx-tabs" aria-label="设置分类">
-            {TABS.map((t) => (
+            {tabs.map((t) => (
               <button
                 key={t.id}
                 type="button"
@@ -759,6 +798,271 @@ export default function PracticeSettingsPanel({
                     label="开启沉浸模式（隐藏顶部横栏、标题、退出、计时、进度条与反馈）"
                     on={settings.immersiveMode}
                     onToggle={() => onChange({ immersiveMode: !settings.immersiveMode })}
+                  />
+                </SettingCard>
+              </>
+            ) : null}
+
+            {tab === "playback" ? (
+              <>
+                <SettingCard label="倍速" value={`${settings.videoRate}x`}>
+                  <ChoiceGroup
+                    options={VIDEO_SPEEDS.map((v) => ({ id: String(v), label: `${v}x` }))}
+                    value={String(settings.videoRate)}
+                    columns={4}
+                    onSelect={(id) => onChange({ videoRate: Number(id) })}
+                  />
+                </SettingCard>
+
+                <SettingCard
+                  label="每句播放遍数"
+                  value={settings.videoRepeat === 1 ? "不重复" : `${settings.videoRepeat} 遍`}
+                >
+                  <ChoiceGroup
+                    options={VIDEO_REPEATS.map((v) => ({
+                      id: String(v),
+                      label: v === 1 ? "1 遍" : `${v} 遍`,
+                    }))}
+                    value={String(settings.videoRepeat)}
+                    columns={3}
+                    onSelect={(id) => onChange({ videoRepeat: Number(id) })}
+                  />
+                </SettingCard>
+
+                <SettingCard
+                  label="句间停顿"
+                  value={videoPauseAfterLabel(settings.videoPauseAfter)}
+                  note="上一句结束到下一句开始之间的静默时长。它是句前的空白，和下面「答对停留」不是一回事。"
+                >
+                  <ChoiceGroup
+                    options={VIDEO_PAUSE_AFTER_OPTIONS.map((v) => ({
+                      id: String(v),
+                      label: v === 0 ? "不停" : `${v}s`,
+                    }))}
+                    value={String(settings.videoPauseAfter)}
+                    columns={4}
+                    onSelect={(id) => onChange({ videoPauseAfter: Number(id) })}
+                  />
+                </SettingCard>
+
+                <SettingCard
+                  label="答对停留"
+                  value={videoAfterCorrectLabel(settings.videoAfterCorrect)}
+                  note="答对后停在结果上多久再翻句。选「手动翻句」时不会自动前进，等你按 → 或点下一句。"
+                >
+                  <ChoiceGroup
+                    options={[
+                      { id: "0", label: "手动翻句" },
+                      ...VIDEO_AFTER_CORRECT_OPTIONS.map((v) => ({ id: String(v), label: `${v}s` })),
+                    ]}
+                    value={String(settings.videoAfterCorrect)}
+                    columns={4}
+                    onSelect={(id) => onChange({ videoAfterCorrect: Number(id) })}
+                  />
+                </SettingCard>
+              </>
+            ) : null}
+
+            {tab === "answer" ? (
+              <>
+                <SettingCard
+                  label="纠错方式"
+                  value={settings.instantWordCheck ? "逐词即时纠错" : "整句提交后纠错"}
+                >
+                  <ChoiceGroup
+                    options={CORRECTION_MODE_CHOICES}
+                    value={settings.instantWordCheck ? "word" : "sentence"}
+                    columns={2}
+                    onSelect={(id) => onChange({ instantWordCheck: id === "word" })}
+                  />
+                </SettingCard>
+
+                <SettingCard
+                  label="自动显示答案"
+                  value={videoAutoRevealLabel(settings.videoAutoRevealAfter)}
+                  note="同一句连续答错到设定次数后，自动展开答案，不用再自己按 ↑。"
+                >
+                  <ChoiceGroup
+                    options={VIDEO_AUTO_REVEAL_OPTIONS.map((v) => ({
+                      id: String(v),
+                      label: v === 0 ? "从不" : `连错 ${v} 次`,
+                    }))}
+                    value={String(settings.videoAutoRevealAfter)}
+                    columns={5}
+                    onSelect={(id) => onChange({ videoAutoRevealAfter: Number(id) })}
+                  />
+                </SettingCard>
+
+                <SettingCard
+                  label="空格行为"
+                  value={settings.videoSpaceSubmits ? "空格提交整句" : "空格跳格"}
+                  note="只影响整句提交模式。逐词纠错下，空格永远只判当前这一个词。"
+                >
+                  <ChoiceGroup
+                    options={[
+                      { id: "jump", label: "空格跳格 + Enter 提交" },
+                      { id: "submit", label: "空格直接提交整句" },
+                    ]}
+                    value={settings.videoSpaceSubmits ? "submit" : "jump"}
+                    columns={2}
+                    onSelect={(id) => onChange({ videoSpaceSubmits: id === "submit" })}
+                  />
+                </SettingCard>
+
+                <SettingCard label="判分严格度">
+                  <div className="psx-switch-stack">
+                    <SwitchRow
+                      label="忽略大小写"
+                      on={settings.videoIgnoreCase}
+                      onToggle={() => onChange({ videoIgnoreCase: !settings.videoIgnoreCase })}
+                    />
+                    <SwitchRow
+                      label="撇号可省（don't = dont）"
+                      on={settings.videoApostropheOptional}
+                      onToggle={() =>
+                        onChange({ videoApostropheOptional: !settings.videoApostropheOptional })
+                      }
+                    />
+                    <SwitchRow
+                      label="忽略首尾标点"
+                      on={settings.videoIgnorePunctuation}
+                      onToggle={() =>
+                        onChange({ videoIgnorePunctuation: !settings.videoIgnorePunctuation })
+                      }
+                    />
+                    <SwitchRow
+                      label="连字符容错（well-known = wellknown）"
+                      on={settings.videoHyphenTolerant}
+                      onToggle={() => onChange({ videoHyphenTolerant: !settings.videoHyphenTolerant })}
+                    />
+                  </div>
+                </SettingCard>
+              </>
+            ) : null}
+
+            {tab === "video" ? (
+              <>
+                <SettingCard label="视频布局" value={videoLayoutLabel(settings.videoLayout)}>
+                  <ChoiceGroup
+                    options={VIDEO_LAYOUT_OPTIONS}
+                    value={settings.videoLayout}
+                    columns={3}
+                    onSelect={(id) => onChange({ videoLayout: id as VideoLayoutId })}
+                  />
+                </SettingCard>
+
+                {settings.videoLayout !== "center" ? (
+                  <SettingCard
+                    label="画面占比"
+                    value={`${settings.videoShare}%`}
+                    note="画面占窗口宽度的比例，其余宽度留给逐句输入区。"
+                  >
+                    <ChoiceGroup
+                      options={VIDEO_SHARE_OPTIONS.map((v) => ({ id: String(v), label: `${v}%` }))}
+                      value={String(settings.videoShare)}
+                      columns={4}
+                      onSelect={(id) => onChange({ videoShare: Number(id) })}
+                    />
+                  </SettingCard>
+                ) : null}
+
+                <SettingCard
+                  label="遮挡字幕"
+                  value={settings.videoMaskEnabled ? "已开启" : "关闭"}
+                  note="很多片源自带硬字幕，叠在我们的字幕上会糊成两层。开启后在画面上盖一条遮罩挡住它，位置和高度可调。"
+                >
+                  <SwitchRow
+                    label="开启遮罩"
+                    on={settings.videoMaskEnabled}
+                    onToggle={() => onChange({ videoMaskEnabled: !settings.videoMaskEnabled })}
+                  />
+                </SettingCard>
+
+                {settings.videoMaskEnabled ? (
+                  <>
+                    <SettingCard label="遮罩垂直位置" value={`${settings.videoMaskTop}%`}>
+                      <Slider
+                        min={40}
+                        max={95}
+                        step={1}
+                        value={settings.videoMaskTop}
+                        onChange={(v) => onChange({ videoMaskTop: v })}
+                        ariaLabel="遮罩垂直位置"
+                      />
+                      <div className="psx-range-labels">
+                        <span>靠上</span>
+                        <span>靠下</span>
+                      </div>
+                    </SettingCard>
+
+                    <SettingCard label="遮罩高度" value={`${settings.videoMaskHeight}%`}>
+                      <Slider
+                        min={4}
+                        max={30}
+                        step={1}
+                        value={settings.videoMaskHeight}
+                        onChange={(v) => onChange({ videoMaskHeight: v })}
+                        ariaLabel="遮罩高度"
+                      />
+                      <div className="psx-range-labels">
+                        <span>窄</span>
+                        <span>高</span>
+                      </div>
+                    </SettingCard>
+                  </>
+                ) : null}
+
+                <SettingCard label="界面显示">
+                  <div className="psx-switch-stack">
+                    <SwitchRow
+                      label="播放时间"
+                      on={settings.videoHudTime}
+                      onToggle={() => onChange({ videoHudTime: !settings.videoHudTime })}
+                    />
+                    <SwitchRow
+                      label="学习时长"
+                      on={settings.videoHudStudy}
+                      onToggle={() => onChange({ videoHudStudy: !settings.videoHudStudy })}
+                    />
+                    <SwitchRow
+                      label="连击数"
+                      on={settings.videoHudCombo}
+                      onToggle={() => onChange({ videoHudCombo: !settings.videoHudCombo })}
+                    />
+                    <SwitchRow
+                      label="句序计数"
+                      on={settings.videoHudCounter}
+                      onToggle={() => onChange({ videoHudCounter: !settings.videoHudCounter })}
+                    />
+                  </div>
+                </SettingCard>
+
+                <SettingCard
+                  label="主题"
+                  value={
+                    settings.followSystemTheme
+                      ? "跟随系统"
+                      : themeStyle === "dark"
+                        ? "深色模式"
+                        : "浅色模式"
+                  }
+                >
+                  <ChoiceGroup
+                    options={[
+                      { id: "light", label: "浅色" },
+                      { id: "dark", label: "深色" },
+                      { id: "system", label: "跟随系统" },
+                    ]}
+                    value={settings.followSystemTheme ? "system" : themeStyle}
+                    columns={3}
+                    onSelect={(id) => {
+                      if (id === "system") {
+                        onChange({ followSystemTheme: true })
+                        return
+                      }
+                      onChange({ followSystemTheme: false })
+                      onThemeStyleChange(id as ThemeStyle)
+                    }}
                   />
                 </SettingCard>
               </>

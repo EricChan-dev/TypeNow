@@ -26,6 +26,9 @@ import "../../learn/practice-fonts.css"
 import "../../learn/practice-ui-tuning.css"
 // 与句子练习页共用同一个「常见问题」弹窗样式
 import "../../learn/practice-faq.css"
+// 视频跟练的设置面板就是句子练习页那个组件（`surface="video"`），
+// 样式必须一并引入，否则 portal 出去的 `.psx-*` 全是裸 DOM。
+import "../../learn/practice-settings-panel.css"
 import "../../courses/course-detail.css"
 // 模式选择弹窗（`.msm-*`）的样式住在这里。少这一行的话 `ModePicker` 会照常
 // 挂载到 body 上，但没有任何样式 —— 看起来就是「点按钮没反应」。

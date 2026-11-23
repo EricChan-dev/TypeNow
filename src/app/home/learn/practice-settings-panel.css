@@ -8,7 +8,12 @@
 .psx-overlay {
   position: fixed;
   inset: 0;
-  z-index: 100;
+  /*
+    必须压过视频练习页的沉浸层（`.anim-shell` 及其内部的 120/200/921/9999
+    层）。原来是 100，句子页够用，视频页会把整个面板盖在画面下面 ——
+    DOM 存在、Esc 也能关，但用户看不到。
+  */
+  z-index: 10001;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -702,15 +707,21 @@
 
   .psx-tabs {
     flex-direction: row;
+    /* 4 个 tab 在 390 宽里一行放不下：允许换行，别让它变成横向滚动
+       （macOS 上滚动条是悬浮的，Windows/Android 上会直接压一条白条） */
+    flex-wrap: wrap;
     gap: 0.4rem;
     padding: 0.7rem 0.85rem;
-    overflow-x: auto;
+    overflow: visible;
     border-right: 0;
     border-bottom: 1px solid rgba(148, 163, 184, 0.18);
   }
 
   .psx-tab {
+    /* 基础规则是 width:100%（给竖排用），横排时会把每个 tab 撑满整条，
+       4 个 tab 直接滑出屏幕、只剩第一个可见 —— 窄屏必须让宽度由内容决定。 */
     flex: 0 0 auto;
+    width: auto;
     padding: 0.55rem 0.7rem;
   }
 

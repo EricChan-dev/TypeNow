@@ -44,14 +44,15 @@ describe("纠错方式设置", () => {
     expect(code).toContain("getPracticeSettingsSnapshot().instantWordCheck")
   })
 
-  it("视频跟练有齿轮设置入口，且空格在整句模式下只跳格", () => {
+  it("视频跟练的设置走统一面板，空格在整句模式下默认只跳格", () => {
     const code = stripComments(read("src/components/home/animation/AnimationPractice.tsx"))
-    expect(code).toContain('menu === "settings"')
+    // 2026-11：视频页不再自己挂一个「纠错方式」小菜单，改用与句子页共用的
+    // `PracticeSettingsPanel`（surface="video"），纠错方式落在「答题」tab。
+    expect(code).toContain('surface="video"')
+    expect(code).not.toContain('menu === "settings"')
     expect(code).toContain("focusNextEditable")
-    expect(code).toContain("getPracticeSettingsSnapshot().instantWordCheck")
-    // 齿轮菜单里不能混进字幕项：字幕在底部控制条已有「字」，重复入口会被当成 bug
-    const settingsMenu = code.slice(code.indexOf('menu === "settings"'))
-    const menuBody = settingsMenu.slice(0, settingsMenu.indexOf("anim-menu-note"))
-    expect(menuBody).not.toContain("字幕")
+    // 空格行为是显式设置：关（默认）→ 跳格，开 → 提交整句
+    expect(code).toContain("videoSpaceSubmits")
+    expect(code).toContain("judgeWord")
   })
 })
