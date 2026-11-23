@@ -22,8 +22,15 @@ export const VIDEO_PRACTICE_MODES = ["watch", "c2e", "dictation", "shadowing"] a
 
 export type VideoPracticeMode = (typeof VIDEO_PRACTICE_MODES)[number]
 
-/** 默认进观看模式：先看清楚再动手，和句乐部「先上观看模式做首屏缓冲」一致。 */
-export const DEFAULT_VIDEO_MODE: VideoPracticeMode = "watch"
+/**
+ * 默认进中译英模式。
+ *
+ * 原先是「观看」（先看清楚再动手，和句乐部「先上观看模式做首屏缓冲」一致），
+ * 但用户 2026-11 明确要求默认改成中译英：视频跟练的核心动作是「把英文敲出来」，
+ * 默认停在只看不练的观看模式，等于每次进来都多一步选择。观看仍留在选择框里，
+ * 想先磨语感可以手动选。
+ */
+export const DEFAULT_VIDEO_MODE: VideoPracticeMode = "c2e"
 
 export const VIDEO_MODE_LABELS: Record<VideoPracticeMode, string> = {
   watch: "观看模式",

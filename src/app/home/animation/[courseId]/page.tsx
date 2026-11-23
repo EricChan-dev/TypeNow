@@ -68,7 +68,8 @@ export default async function AnimationCoursePage({
   searchParams: Promise<{ lesson?: string; mode?: string }>
 }) {
   const { courseId } = await params
-  // `?mode=` 决定这一次练哪一档（观看 / 中译英 / 听写 / 跟读），缺省观看。
+  // `?mode=` 决定这一次练哪一档（观看 / 中译英 / 听写 / 跟读），缺省中译英
+  // （见 lib/video-practice-mode.ts 的 DEFAULT_VIDEO_MODE）。
   const { lesson: lessonId, mode: modeParam } = await searchParams
 
   if (!db) {
