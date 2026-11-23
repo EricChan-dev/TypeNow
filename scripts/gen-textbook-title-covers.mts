@@ -214,6 +214,22 @@ function versionParts(title: string): string {
   return cleaned || "教材同步"
 }
 
+const NUM = "一二三四五"
+
+/**
+ * 把「必修 第二册」「必修四」「选必3」统一成「必修四」「选择性必修三」。
+ *
+ * 源标题里这些写法是混着来的：人教版写「高中必修四」，沪外教版写「高中年级必修 第二册」。
+ * 不归一化，同一个版本在封面上会出现两套格式，列表里看着像两种不同的课。
+ */
+function normalizeVolume(raw: string): string {
+  const m = raw.match(/(选择性必修|选必|必修)\s*第?\s*([一二三四五12345])\s*册?/)
+  if (!m) return raw.replace(/\s+/g, " ").trim()
+  const kind = m[1] === "选必" ? "选择性必修" : m[1]
+  const n = /\d/.test(m[2]) ? (NUM[Number(m[2]) - 1] ?? m[2]) : m[2]
+  return `${kind}${n}`
+}
+
 /**
  * 第一行：年级 + 册次。
  *
@@ -223,7 +239,10 @@ function versionParts(title: string): string {
 function gradeTerm(title: string): string {
   const t = title.replace(/【[^】]*】/g, " ").replace(/[（(][^）)]*[）)]/g, " ")
   const terms = t.match(/(?:选择性必修|选必)\s*第?\s*[一二三四五12345]\s*册?/)?.[0]
-  if (terms) return terms.replace(/\s+/g, " ")
+  if (terms) return normalizeVolume(terms)
+  // 高中常规必修：源标题里「高中必修四」和「高中年级必修 第二册」两种写法混着来。
+  const required = t.match(/必修\s*第?\s*[一二三四五12345]\s*册?/)?.[0]
+  if (required) return normalizeVolume(required)
   const grades = [...t.matchAll(/([一二三四五六七八九]|\d)\s*年级/g)]
   if (grades.length) {
     const raw = grades[grades.length - 1][1]
@@ -252,7 +271,16 @@ function versionLine(title: string): string {
         : ""
   // 只剥掉下面会自己补回去的起点标记；其余括号要保留——
   // 「教科版（EEC学院）」的（EEC学院）是这套书的真名，全剥掉就只剩「教科版」，与普通教科版混成一门。
-  const name = base.replace(/[（(](?:一年级起点|三年级起点|一起点|三起点|五四制|五[·•.]?四学制)[）)]/g, "").trim()
+  const name = base
+    .replace(/[（(](?:一年级起点|三年级起点|一起点|三起点|五四制|五[·•.]?四学制)[）)]/g, "")
+    // 主编不能整段扔掉：外研社版就有陈琳/孙有中/刘兆义/桂诗春等 6 个主编系列，
+    // 全丢掉等于把 6 套不同的书做成同一张封面（实测会撞成「外研社版」×15）。
+    // 压成「·陈琳主编」既保留区分，又不至于像「（主编：龚亚夫&鲁宗干）」那样排成乱码。
+    .replace(/[（(]\s*主编[:：]\s*([^）)]+?)\s*[）)]/g, (_m, names: string) => {
+      const list = names.split(/[&、,，]/).map((x) => x.trim()).filter(Boolean)
+      return `·${list[0]}${list.length > 1 ? "等" : ""}主编`
+    })
+    .trim()
   return startPoint ? `${name}（${startPoint}）` : name
 }
 
@@ -429,12 +457,22 @@ async function main() {
   fs.mkdirSync(OUT_DIR, { recursive: true })
 
   if (SHEET) {
+    // 和 --batch 一起用时只看这一批，否则把目录里所有成品拼进去（样张会混进来）。
+    const batchIds = BATCH
+      ? (JSON.parse(fs.readFileSync(path.resolve(ROOT, BATCH), "utf8")) as BatchItem[]).map((x) => x.id)
+      : null
     const files = fs
       .readdirSync(OUT_DIR)
       .filter((f) => f.startsWith("cover-") && f.endsWith(".webp"))
-      .sort()
+      .filter((f) => !batchIds || batchIds.includes(f.slice("cover-".length, -".webp".length)))
+      .sort((a, b) =>
+        batchIds
+          ? batchIds.indexOf(a.slice("cover-".length, -".webp".length)) -
+            batchIds.indexOf(b.slice("cover-".length, -".webp".length))
+          : a.localeCompare(b),
+      )
       .map((f) => path.join(OUT_DIR, f))
-    const out = path.join(OUT_DIR, "sheet.webp")
+    const out = path.join(OUT_DIR, batchIds ? "sheet-batch.webp" : "sheet.webp")
     const n = await buildSheet(files, out)
     console.log(`联系表 ${n} 张 → ${path.relative(ROOT, out)}`)
     return
