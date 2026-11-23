@@ -123,9 +123,12 @@ export async function proxy(request: NextRequest) {
    * 2026-11 起口语对练已经进站内（/home/ai-talk，跟着侧边栏走），页面本身
    * 由 /home 的登录态守着，所以这里只留一道接口闸：
    *   · 页面 /home/ai-talk 不再拦；
-   *   · 接口 /api/ai-talk/* 仍然要求 `AI_TALK_PREVIEW=1`（服务器 .env.local 已配），
+   *   · 接口 /api/ai-talk/* 仍然要求 `AI_TALK_PREVIEW=1`（生产配在
+   *     /home/admin/TypeNow/.env.production，PM2 由 admin 用户托管），
    *     因为它没有自己的登录校验 —— 闸在这里是不让人白烧模型额度；
-   *   · 这个值在构建时被内联，改完必须重新 build。
+   *   · 这个值**不是**构建期内联：服务端产物里留下的是运行时 `process.env`
+   *     读取，所以要动的是服务器环境 + 重启进程，而不是重新 build
+   *     （2026-11-23 实测：只重新 build 而运行时 env 没有，接口照旧 404）。
    *
    * 为什么闸在 proxy 而不是各页自己判：一共 7 个页面 + 2 个接口，
    * 逐个写迟早漏一个；接口漏了更糟 —— 那是不登录也能烧模型额度的口子。

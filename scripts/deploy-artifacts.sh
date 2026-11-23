@@ -54,15 +54,20 @@ trap 'exit 130' INT
 trap 'exit 143' TERM HUP
 # 生产构建期的内联常量，必须在这里钉死。
 #
-# Next 在 build 阶段就把 NEXT_PUBLIC_* 和 middleware 里读的 process.env 内联进
-# 产物（见 src/lib/cdn.ts 与 src/proxy.ts 的 AI_TALK_PREVIEW），服务器上再改
-# .env 是不生效的 —— 构建机是谁，谁决定线上行为。而本机 .env.local 描述的是
-# 开发机：它的 NEXT_PUBLIC_CDN_BASE 指向 cdn.miaoxueshe.cn，那个域名只有
-# /courses 与 /phonetics，/words-v2 与 /sentences-v2 一律 404，照它构建就是
-# 一上线全站词图、句图裂掉（2026-11-23 的实际事故）。
+# `NEXT_PUBLIC_*` 是在 build 阶段就被内联进产物的（见 src/lib/cdn.ts）：构建机
+# 是谁，谁就决定线上图片走哪个域名。而本机 .env.local 描述的是开发机，它的
+# NEXT_PUBLIC_CDN_BASE 指向 cdn.miaoxueshe.cn —— 那个域名只有 /courses 与
+# /phonetics，/words-v2 与 /sentences-v2 一律 404，照它构建就是上线即全站词图、
+# 句图裂掉（2026-11-23 的实际事故）。
 #
-# process.env 的优先级高于任何 .env 文件，所以在 build 前 export 可以挡住本机
-# 漂移；$SKIP_BUILD=1 时也不需要，因为复用已有产物。
+# `AI_TALK_PREVIEW` 不属此类：src/proxy.ts 那个闸读的是**运行时** env，服务端
+# 产物保留 process.env 读取。它生效的位置是服务器的
+# /home/admin/TypeNow/.env.production 加一次进程重启，重新 build 没用（同日实测：
+# 只重建不配运行时 env，接口照旧 404）。这里一并 export 只是让构建环境与线上
+# 口径一致，免得同名变量哪天被内联到别处又踩一次。
+#
+# process.env 的优先级高于任何 .env 文件，所以在 build 前 export 能挡住本机漂移；
+# $SKIP_BUILD=1 时不需要，因为复用已有产物。
 if [[ "$SKIP_BUILD" == 0 ]]; then
   export NEXT_PUBLIC_CDN_BASE="${NEXT_PUBLIC_CDN_BASE:-https://cdn.typenow.cn}"
   export AI_TALK_PREVIEW="${AI_TALK_PREVIEW:-1}"
