@@ -21,6 +21,9 @@ export const AUDIT_ACTIONS = [
   "upload",
   "import",
   "handle",
+  // 查看完整手机号。这不是"改"而是"读"，但读到的是个人信息，
+  // 事后要能回答"谁在什么时候看了谁的电话"，所以也进审计
+  "reveal",
 ] as const
 export type AuditAction = (typeof AUDIT_ACTIONS)[number]
 
@@ -46,6 +49,7 @@ const ACTION_LABELS: Record<string, string> = {
   upload: "上传教材",
   import: "批量导入",
   handle: "处理反馈",
+  reveal: "查看手机号",
 }
 
 const TARGET_LABELS: Record<string, string> = {

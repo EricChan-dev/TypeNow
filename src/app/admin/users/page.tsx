@@ -4,6 +4,7 @@ import { List, useTable, ShowButton } from "@refinedev/antd"
 import { Input, Select, Space, Table, Tag } from "antd"
 import Link from "next/link"
 import DrilldownBanner from "@/components/admin/DrilldownBanner"
+import { CopyPhoneButton } from "@/components/admin/CopyPhoneButton"
 import { drilldownBadges, withFilter, withoutDrilldown } from "@/lib/admin-drilldown"
 import { formatAdminTime } from "@/lib/admin-time"
 import { AdminRangePicker } from "@/components/admin/AdminRangePicker"
@@ -139,8 +140,25 @@ export default function UsersList() {
             </Link>
           )}
         />
-        {/* 脱敏值来自接口；库里仍是完整号码，只是不再下发到前端 */}
-        <Table.Column dataIndex="phoneMasked" title="手机" width={130} sorter render={(v: string | null) => v || "—"} />
+        {/* 脱敏值来自接口；库里仍是完整号码，只是不再下发到前端。
+            「复制」按需向 /api/admin/users/[id]/phone 取一次完整号码
+            （并留 reveal 审计），不把整页号码摊在页面源码里 */}
+        <Table.Column
+          dataIndex="phoneMasked"
+          title="手机"
+          width={160}
+          sorter
+          render={(v: string | null, r: { id: string }) =>
+            v ? (
+              <Space size={0}>
+                <span style={{ fontFamily: "monospace" }}>{v}</span>
+                <CopyPhoneButton userId={r.id} />
+              </Space>
+            ) : (
+              "—"
+            )
+          }
+        />
         {/* 来源摘要由接口算好（describeSignupSource）—— 渠道、微信 scene 与
             首触来源的优先级只该有一份实现，前端只负责渲染 */}
         <Table.Column

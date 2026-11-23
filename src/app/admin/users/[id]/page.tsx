@@ -9,6 +9,7 @@ import { describeSignupSource } from "@/lib/signup-source"
 import { useAdminFetch } from "@/lib/admin-fetch"
 import { formatAdminTime } from "@/lib/admin-time"
 import { UserLearningOverview } from "@/components/admin/UserLearningOverview"
+import { CopyPhoneButton } from "@/components/admin/CopyPhoneButton"
 
 const { Title, Text } = Typography
 
@@ -284,7 +285,15 @@ export default function UserShow() {
           </Descriptions.Item>
           <Descriptions.Item label="昵称">{(record.name as string) || "-"}</Descriptions.Item>
           <Descriptions.Item label="手机">
-            {(record.phoneMasked as string) || "（未绑定）"}
+            {/* 脱敏号 + 按需复制（取完整号码会写 reveal 审计，见 CopyPhoneButton） */}
+            {record.phoneMasked ? (
+              <Space size={0}>
+                <span style={{ fontFamily: "monospace" }}>{record.phoneMasked as string}</span>
+                <CopyPhoneButton userId={id} />
+              </Space>
+            ) : (
+              "（未绑定）"
+            )}
           </Descriptions.Item>
           <Descriptions.Item label="等级">{(record.level as number) || 1}</Descriptions.Item>
           <Descriptions.Item label="总分">{(record.totalScore as number) || 0}</Descriptions.Item>
