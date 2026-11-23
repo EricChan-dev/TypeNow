@@ -208,10 +208,18 @@ const CN = "一二三四五六七八九"
 
 /** 从标题里剥出【】里的版本名与括号里的子系列。 */
 function versionParts(title: string): string {
-  const bracket = title.match(/【([^】]+)】/)?.[1] ?? ""
-  // 去掉后面那个【2026版课本同步】之类的批次标记
-  const cleaned = bracket.replace(/\d{4}\s*版.*$/, "").trim()
-  return cleaned || "教材同步"
+  // 批次标记不是版本名。有的源标题少了开头的「【」（实测：
+  // 「人教版】一年级上册【新起点版课本同步】【单词】」），只取第一个括号会把
+  // 「新起点版课本同步」当成出版社印到封面上。
+  const isBatch = (s: string) =>
+    /\d{4}\s*版/.test(s) || /(?:课本同步|同步|单词|词汇|练习|试卷)/.test(s)
+  const brackets = [...title.matchAll(/【([^】]+)】/g)].map((m) => m[1].trim())
+  const hit = brackets.find((b) => b && !isBatch(b))
+  if (hit) return hit
+  // 兜底：残缺写法里第一个「】」之前那段（「人教版】…」→「人教版」）
+  const head = title.split("】")[0].replace(/^【/, "").trim()
+  if (head && !isBatch(head)) return head
+  return "教材同步"
 }
 
 const NUM = "一二三四五"
@@ -268,7 +276,10 @@ function versionLine(title: string): string {
       ? "一年级起点"
       : /三年级起点|三起点|三年级起/.test(title)
         ? "三年级起点"
-        : ""
+        : // 人教新起点是和 PEP（三年级起点）并行的另一套书，不标出来会与 PEP 混成一张封面
+          /新起点/.test(title)
+          ? "新起点"
+          : ""
   // 只剥掉下面会自己补回去的起点标记；其余括号要保留——
   // 「教科版（EEC学院）」的（EEC学院）是这套书的真名，全剥掉就只剩「教科版」，与普通教科版混成一门。
   const name = base
