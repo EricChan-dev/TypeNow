@@ -1525,6 +1525,49 @@ html[data-site-theme="dark"] .course-detail .detailname .course-actions .anim-ac
     gap: 10px;
     padding: 14px 12px;
   }
+
+  /*
+    手机竖屏：把控制条压到屏幕底部。
+
+    `mobile-density.css` 给 `.practice-shell` 加了 `zoom: .92`，这个 zoom 会让
+    `position: fixed; inset: 0` 的外壳在显式 `height: 100%` 时只算出 714px
+    （844 × 0.92²），下面空出 130px，控制条就停在半空 —— 用户反馈「工具栏太靠上、
+    不好点」。把外壳改成 `height: auto`（inset 0 自己就会撑满 844），
+    内部的 `height: 100%` 才跟着正确。
+
+    主区再加一条 `margin-top: auto`：内容短时控制条贴底，内容长时正常跟随滚动。
+  */
+  .practice-shell.anim-shell {
+    height: auto;
+  }
+
+  .practice-shell .anim-main > .anim-controls {
+    margin-top: auto;
+  }
+
+  /* 手机上没有鼠标，32px 的按钮在 0.92 zoom 后实际只有 27px，偏小。
+     抬到 40px（视觉约 34px）并放大图标字形。 */
+  .practice-shell .anim-ctrl-row .anim-cbtn {
+    height: 40px;
+    min-width: 40px;
+    padding: 0 8px;
+    font-size: 15px;
+  }
+
+  .practice-shell .anim-ctrl-row .anim-cbtn svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  /* 顶栏同理：文字标签在 767 以下已隐藏，只剩图标，也放大一点更好点。 */
+  .practice-shell .anim-app > .cyber-header .header-icon-btn {
+    padding: 8px;
+  }
+
+  .practice-shell .anim-app > .cyber-header .header-icon-btn svg {
+    width: 18px;
+    height: 18px;
+  }
 }
 
 /* ─── 软键盘上的「✓ 提交」（只在触屏出现，见 AnimationPractice）─────────────
@@ -1779,8 +1822,11 @@ html[data-site-theme="dark"] .course-detail .detailname .course-actions .anim-ac
 
 /* 弹窗打开期间：视频不可见（不是 `display:none` —— 那会让 <video> 重新加载/丢进度）。
    只在触屏设备上藏：桌面 Chrome 的层叠本来是好的，没必要把画面变黑。 */
-@media (hover: none) and (pointer: coarse) {
-  .practice-shell .anim-app.exit-modal-open .anim-stage video {
+@media (hover: none) and (pointer: coarse), (max-width: 767px) {
+  .practice-shell .anim-app.exit-modal-open .anim-stage video,
+  /* 设置面板同理：安卓/小米的视频层不参与 z-index，面板会被它盖住。
+     面板本身已经铺满手机屏，藏掉视频用户也看不出差别。 */
+  .practice-shell .anim-app.settings-panel-open .anim-stage video {
     visibility: hidden;
   }
 }

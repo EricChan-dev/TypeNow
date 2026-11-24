@@ -1508,7 +1508,14 @@ export function AnimationPractice({
         系统级视频层，那个层**不受 z-index 约束** —— 弹窗会被画面整个盖住。
         与其和设备的合成器搏斗，不如在弹窗期间让画面不可见（用户此刻也不会看片）。
       */}
-      <div className={"anim-app" + (exitOpen ? " exit-modal-open" : "")} ref={appRef}>
+      <div
+        className={
+          "anim-app" +
+          (exitOpen ? " exit-modal-open" : "") +
+          (settingsOpen ? " settings-panel-open" : "")
+        }
+        ref={appRef}
+      >
         {children}
       </div>
     </div>
@@ -1721,7 +1728,13 @@ export function AnimationPractice({
                 label="设置"
                 title="练习设置"
                 pressed={settingsOpen}
-                onClick={() => setSettingsOpen(true)}
+                onClick={() => {
+                  // 打开设置先暂停：一是配置时不该放着声音，二是部分手机浏览器
+                  // （微信 X5 等）在**播放中**会把 video 提到原生合成层，
+                  // 面板会被它盖住。暂停后视频留在文档流里，面板才稳定可见。
+                  videoRef.current?.pause()
+                  setSettingsOpen(true)
+                }}
                 icon={
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" /></svg>
                 }
@@ -1886,6 +1899,17 @@ export function AnimationPractice({
                 poster={lesson.posterUrl ?? undefined}
                 preload="metadata"
                 playsInline
+                /*
+                  微信 / QQ 的 X5 内核默认把 <video> 抢去原生全屏播放：全屏层是
+                  系统级合成层，压在所有 DOM 之上，于是「设置」面板一打开就被
+                  视频盖住（2026-11 手机端反馈）。加这三个属性要求它用页面内
+                  播放器（h5-page），视频就老老实实待在文档流里。
+                */
+                {...{
+                  "webkit-playsinline": "true",
+                  "x5-playsinline": "true",
+                  "x5-video-player-type": "h5-page",
+                }}
                 onTimeUpdate={handleTimeUpdate}
                 /*
                   画幅比例跟着**片源**走，而不是写死 16/9：库里既有 16:9 的佩奇，
