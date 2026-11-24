@@ -3184,8 +3184,6 @@ export function DictationPractice({
    */
   const handleInput = useCallback((index: number, e: React.FormEvent<HTMLInputElement>) => {
     const el = e.currentTarget
-    // 组合期间只保留显示，不判题、不跳格；最终值由 compositionend 提交。
-    if (imeComposingRef.current || compositionStateRef.current.isComposing) return
     const authoritative = coarsePointerRef.current ? undefined : kdValueRef.current.get(index)
     if (authoritative !== undefined) {
       if (el.value !== authoritative) el.value = authoritative
@@ -3196,6 +3194,35 @@ export function DictationPractice({
       el.value = slotsRef.current[index]?.value ?? ""
       showImeHintOnce()
       return
+    }
+    /*
+      组词（composition）期间：**必须**把框里的半成品同步进格子。
+
+      2026-11 回退教训：这里一度改成 `if (composing) return`（只等
+      `compositionend` 提交）。结果是输入框是受控组件（`value={slot.value}`），
+      本页每秒有一次计时器重渲染，而组词期间 state 没被写入 —— React 一重渲染
+      就把 value 写回旧值，**正在组词的文本被抹掉、输入法会话被打断**，
+      用户看到的就是「网站打不了字」。安卓更糟：真机日志里大量 IME 只发
+      `keyCode=229` 的 keydown，`compositionend` 未必会来，一旦等它就永久卡死。
+
+      所以这里保持老口径：只同步文本（整体覆盖、幂等），**不跳词、不提交**；
+      语义仍由下面的空格分支和 `handleKeyDown` 决定。
+    */
+    if (imeComposingRef.current) {
+      const composing = raw.replace(/\s+/g, "")
+      if (composing !== raw) el.value = composing
+      if (composing) {
+        sfxTyping()
+        setSlotValue(index, composing)
+      }
+      /*
+        「出现了空白」= 这个词已经上屏，不再等 compositionend（部分安卓输入法
+        根本不补发它；等下去 `imeComposingRef` 会一直是 true，空格永远不跳词）。
+        这里清掉组词标记后继续走下面的空格分支。
+      */
+      if (composing === raw) return
+      imeComposingRef.current = false
+      compositionStateRef.current = finishPracticeComposition(compositionStateRef.current)
     }
     /*
       空格：软键盘会把一个真实的空格插进 value。语义必须和物理键盘一致 ——
@@ -5355,11 +5382,22 @@ export function DictationPractice({
             比在每个输入框上各挂一次可靠：将来新增渲染位也不会漏。
           */
           onFocusCapture={(e) => {
+            /*
+              焦点一换，任何进行中的组词都已经结束（组词不会跨元素）。
+              这里兜底清标记：输入法丢事件、节点被重渲染替换时，标记不会残留成
+              「永久组词中」把后续输入全部吃掉。
+            */
+            imeComposingRef.current = false
+            compositionStateRef.current = finishPracticeComposition(compositionStateRef.current)
             const el = e.target
             if (!(el instanceof HTMLInputElement) || !el.classList.contains("word-input")) return
             const idx = Number(el.dataset.index)
             if (!Number.isFinite(idx) || !slotsRef.current[idx]?.readonly) return
             if (!focusNearestEditable(idx)) void checkAnswerRef.current?.()
+          }}
+          onBlurCapture={() => {
+            imeComposingRef.current = false
+            compositionStateRef.current = finishPracticeComposition(compositionStateRef.current)
           }}
           onCompositionStart={(e) => {
             const target = e.target
@@ -5368,10 +5406,16 @@ export function DictationPractice({
             compositionStateRef.current = startPracticeComposition(compositionStateRef.current)
           }}
           onCompositionEnd={(e) => {
-            const target = e.target
-            if (!(target instanceof HTMLInputElement) || !target.classList.contains("word-input")) return
+            /*
+              先无条件清标记，再判 target。反过来的话，只要这一次事件的目标不是
+              答题框（重渲染换过节点、事件来自别的输入控件、个别输入法直接丢事件），
+              标记就会永远留在 true —— 之后每次 input 都被当成「组词中」丢掉，
+              表现就是整页彻底打不进字。
+            */
             imeComposingRef.current = false
             compositionStateRef.current = finishPracticeComposition(compositionStateRef.current)
+            const target = e.target
+            if (!(target instanceof HTMLInputElement) || !target.classList.contains("word-input")) return
             const idx = Number(target.dataset.index)
             if (!Number.isFinite(idx)) return
             const raw = target.value
@@ -5660,7 +5704,18 @@ export function DictationPractice({
                             data-bwignore="true"
                             lang="en"
                             enterKeyHint="done"
-                            inputMode={practiceSettings.tabletHandwritingEnabled ? "text" : (practiceSettings.externalKeyboardEnglishOnly || (practiceSettings.suppressSystemKeyboard && practiceSettings.practiceInputMode !== "soft")) ? "none" : "text"}
+                            /*
+                              平板手写：放开成 "text"，让系统手写/输入法自己上屏；
+                              外接键盘英文-only：用 "none" 压掉软键盘（这是「只用
+                              外接键盘」的明确意图）；
+                              其余一律 "text"。
+
+                              注意：`suppressSystemKeyboard`（不主动弹出系统键盘）
+                              的语义是「不要去抢焦点」，靠聚焦逻辑实现 —— 不能在这里
+                              写 "none"，那会让触屏设备**彻底无法调出键盘**，
+                              表现就是「网站打不进字」。
+                            */
+                            inputMode={practiceSettings.tabletHandwritingEnabled ? "text" : practiceSettings.externalKeyboardEnglishOnly ? "none" : "text"}
                             readOnly={slot.readonly}
                             value={slot.value}
                             style={{ width: `${slotWidths[i] ?? baseWidths[i] ?? 80}px` }}
@@ -5795,7 +5850,18 @@ export function DictationPractice({
                          * 「Invalid DOM property `inputmode`. Did you mean `inputMode`?」。
                          * 两者输出的 DOM 属性都是 `inputmode="latin"`。
                          */
-                        inputMode={practiceSettings.tabletHandwritingEnabled ? "text" : (practiceSettings.externalKeyboardEnglishOnly || (practiceSettings.suppressSystemKeyboard && practiceSettings.practiceInputMode !== "soft")) ? "none" : "text"}
+                        /*
+                              平板手写：放开成 "text"，让系统手写/输入法自己上屏；
+                              外接键盘英文-only：用 "none" 压掉软键盘（这是「只用
+                              外接键盘」的明确意图）；
+                              其余一律 "text"。
+
+                              注意：`suppressSystemKeyboard`（不主动弹出系统键盘）
+                              的语义是「不要去抢焦点」，靠聚焦逻辑实现 —— 不能在这里
+                              写 "none"，那会让触屏设备**彻底无法调出键盘**，
+                              表现就是「网站打不进字」。
+                            */
+                            inputMode={practiceSettings.tabletHandwritingEnabled ? "text" : practiceSettings.externalKeyboardEnglishOnly ? "none" : "text"}
                         readOnly={slot.readonly}
                         value={slot.value}
                         style={{ width: `${slotWidths[i] ?? baseWidths[i] ?? 100}px` }}

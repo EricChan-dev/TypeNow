@@ -72,6 +72,7 @@ import {
   loadDictationInputSettings,
   loadThemeStyle,
   saveThemeStyle,
+  type DictationInputSettings,
   type ThemeStyle,
 } from "@/lib/practice-prefs"
 import {
@@ -321,6 +322,17 @@ export function AnimationPractice({
    * 2026-11 用户要求：两页右上角的「设置」都开同一个面板，不再各画一套。
    */
   const [settingsOpen, setSettingsOpen] = useState(false)
+
+  /**
+   * 输入框样式（横线 / 方框），与句子练习页共用同一份本地偏好。
+   *
+   * 这里必须由 React 持有，而不是只让 `applyPersonalization` 往 DOM 上 toggle：
+   * `.anim-app` 的 className 是 React 算出来的，`exitOpen` / `settingsOpen` 一变
+   * 就会整体重写，命令式加的 `input-style-underline` 会被抹掉 —— 视频课的格子
+   * 就从「下划线」退回 `.word-input` 自带的深色方框（用户 2026-11 反馈的
+   * 「视频跟练怎么变成一个个框了」）。默认横线，与练习页口径一致。
+   */
+  const [inputStyle, setInputStyle] = useState<DictationInputSettings["inputStyle"]>("underline")
 
   /*
     这里**没有**自动全屏：句子练习页有（用户 2026-11 要求），视频课明确要求
@@ -1281,7 +1293,16 @@ export function AnimationPractice({
   /** 输入框受控值：只写草稿，判题在空格/回车时做（与练习页一致）。 */
   const handleSlotChange = useCallback(
     (at: number, value: string, committed = false) => {
-      if (!committed && compositionStateRef.current.isComposing) return
+      /*
+        组词（composition）中：**只同步草稿**，不判题、不跳格。
+
+        早前这里是 `if (!committed && isComposing) return`，等于把输入法里的
+        半成品文本丢掉。输入框是受控组件（`value={drafts[at]}`），下一次重渲染
+        就会把它写回旧值 —— 正在组词的内容被抹掉、输入法会话被打断，用户看到的
+        就是「网站打不了字」。部分安卓输入法根本不发 `compositionend`，
+        只等它还会永久卡在组词态。
+      */
+      const composing = !committed && compositionStateRef.current.isComposing
       if (committed) {
         const accepted = acceptCommittedPracticeText(compositionStateRef.current, value)
         value = accepted.text ?? ""
@@ -1290,6 +1311,20 @@ export function AnimationPractice({
       if (inputSettings.externalKeyboardEnglishOnly && containsDisallowedEnglishInput(value)) {
         setResult({ text: "请使用英文输入法", tone: "keep" })
         value = value.slice(0, value.search(/[\u3400-\u4dbf\u4e00-\u9fff\u{20000}-\u{2ffff}]/u))
+      }
+      if (composing) {
+        const composingText = value.replace(/\s+/g, "")
+        setDrafts((prev) => {
+          if (prev[at] === composingText) return prev
+          const next = [...prev]
+          next[at] = composingText
+          return next
+        })
+        // 没有空白 = 还在组词，到此为止（判题/跳格都在下面的分支里）。
+        if (composingText === value) return
+        // 出现空白 = 这个词已经上屏（部分输入法不补发 compositionend），
+        // 清掉标记后继续走下面的「空格 = 提交」分支。
+        compositionStateRef.current = finishPracticeComposition(compositionStateRef.current)
       }
       /*
         手机/平板的软键盘：空格**不会**以 `keydown` 的形式到达（被输入法当组词
@@ -1446,10 +1481,19 @@ export function AnimationPractice({
   // 才用 `.word-input` 自带的那套深色圆角框。那个**类必须挂在壳内部的元素上**
   // （选择器是 `.practice-shell .input-style-underline …`），所以挂到 `.anim-app`。
   // 少了这一步，视频课的输入框会退回套用基础样式 —— 看起来就是「和练习页不一样」。
+  //
+  // 注意 `applyPersonalization` 是**命令式**改 DOM（classList.toggle），而 `.anim-app`
+  // 的 className 由 React 按 `exitOpen` / `settingsOpen` 算出来 —— 一旦开关过设置
+  // 面板或退出弹窗，React 会把 className 整个重写，命令式加的类就被抹掉，格子退回
+  // 「深色方框」。所以类名必须交给 React：见下面的 `inputStyle` 状态与 render 里的
+  // className 拼接。`applyPersonalization` 继续负责 CSS 变量与测量探针。
   useEffect(() => {
     const el = appRef.current
     if (!el) return
-    applyPersonalization(el, loadDictationInputSettings())
+    const settings = loadDictationInputSettings()
+    applyPersonalization(el, settings)
+    // 与 DOM 上的类保持同一事实来源：React 每次重渲染都要把类拼回去
+    setInputStyle(settings.inputStyle)
     // 输入框宽度不是 CSS 算的，是量出来的（见 lib/dictation-measure）：
     // 同一个「探针」必须挂在这个带 `.input-style-underline` 的宿主里，
     // 否则量不到本页的字体变量与横线内边距，宽度会整体偏小/偏大。
@@ -1533,6 +1577,9 @@ export function AnimationPractice({
       <div
         className={
           "anim-app" +
+          // 输入框样式类由 React 持有：见上面 `inputStyle` 状态的注释。
+          // 只有「横线」需要加类，`.word-input` 的基础样式本来就是方框。
+          (inputStyle === "underline" ? " input-style-underline" : "") +
           (exitOpen ? " exit-modal-open" : "") +
           (settingsOpen ? " settings-panel-open" : "")
         }
