@@ -190,6 +190,21 @@ describe("登录页紫舞台视觉系统契约（用户 m01333 三条）", () =>
     expect(mascots).toContain("finePointer.matches && !reducedMotion.matches")
   })
 
+  it("桌面默认扫码，手机号面板提供密码和短信备选", () => {
+    expect(page).toContain('initialTab: "wechat"')
+    expect(form).toContain('type PhoneMode = "password" | "sms" | "reset"')
+    expect(form).toContain('autoComplete="username"')
+    expect(form).toContain('"current-password" : "new-password"')
+    expect(form).toContain("使用微信扫码登录")
+    expect(form).toContain("手机号登录")
+    expect(form).toContain("忘记密码")
+    expect(form).toContain("返回微信扫码登录")
+    expect(form).toMatch(/handleSmsLogin[\s\S]*?router\.push\(afterLogin\)/)
+    expect(form).not.toContain('setPhoneMode("set-password")')
+    expect(form).toMatch(/handleReset[\s\S]*?nextPath: afterLogin[\s\S]*?trackLoginSuccess\("phone"\)[\s\S]*?router\.push\(safeLoginPath\(data\.nextPath, afterLogin\)\)/)
+    expect(form).toContain('invalid_code: "验证码错误或已过期"')
+  })
+
   it("标记新的视觉分区，同时没动登录契约", () => {
     expect(page).toContain('className="login-ref__stage"')
     expect(page).toContain('className="login-ref__panel"')

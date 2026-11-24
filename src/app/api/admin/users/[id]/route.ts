@@ -97,6 +97,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
   // （phone 单独以脱敏形式给出，见下 —— 后台需要辨认"这是谁"，但不必暴露完整号码）
   const {
     wechatAccessToken, wechatRefreshToken, wechatTokenExpiresAt,
+    passwordHash,
     phone, email,
     ...safeRow
   } = row
@@ -349,6 +350,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   // Exclude sensitive fields
   const {
     wechatAccessToken, wechatRefreshToken, wechatTokenExpiresAt,
+    passwordHash,
     phone: _phone, email: _email,
     ...safeRow
   } = row

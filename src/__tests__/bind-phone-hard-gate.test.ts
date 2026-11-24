@@ -91,7 +91,7 @@ describe("绑定只剩 /bind-phone 一个入口", () => {
     // 2026-11-16 4564ce9b 后勾选默认 true，提交按钮只需管 loading；
     // 未勾选由 handleLogin 弹确认后 return，拦截语义仍在，见下一行断言。
     expect(form).toContain("disabled={loading}")
-    expect(form).toMatch(/if \(!consentOk && !explicitConsent\) \{\s*setConsentPrompt\("phone"\)\s*return/)
+    // 代码可将 guard 与 setState 压在同一行；只校验语义顺序，不绑定排版。\n    expect(form).toMatch(/if\s*\(!consentOk\s*&&\s*!explicitConsent\)\s*\{[\\s\\S]{0,120}setConsentPrompt\("phone"\)[\\s\\S]{0,80}return/)
   })
 
   it("登录页把遗留的 /login?bind=1 转去硬闸页，已登录未绑也送硬闸页", () => {

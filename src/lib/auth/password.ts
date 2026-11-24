@@ -33,7 +33,7 @@ export async function verifyPassword(value: string, encoded: string): Promise<bo
   const parts = encoded.split("$")
   if (parts.length !== 5 || parts[0] !== "scrypt" || parts[1] !== "1" || parts[2] !== params) return false
   const [, , , saltText, digestText] = parts
-  if (!/^[A-Za-z0-9_-]+$/.test(saltText) || !/^[A-Za-z0-9_-]+$/.test(digestText)) return false
+  if (saltText.length !== 22 || digestText.length !== 86 || !/^[A-Za-z0-9_-]+$/.test(saltText) || !/^[A-Za-z0-9_-]+$/.test(digestText)) return false
   const salt = Buffer.from(saltText, "base64url")
   const digest = Buffer.from(digestText, "base64url")
   if (salt.length !== 16 || digest.length !== 64 || salt.toString("base64url") !== saltText || digest.toString("base64url") !== digestText) return false

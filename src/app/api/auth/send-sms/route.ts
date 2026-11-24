@@ -17,6 +17,7 @@ function isDevMode() {
 export async function POST(request: Request) {
   let body: {
     phone?: string
+    purpose?: "login" | "bind_phone" | "reset_password"
     captcha?: { id?: unknown; x?: unknown; duration?: unknown; trail?: unknown }
   }
   try {
@@ -26,6 +27,10 @@ export async function POST(request: Request) {
   }
 
   const phone = body.phone?.trim()
+  const purpose = body.purpose ?? "login"
+  if (purpose !== "login" && purpose !== "bind_phone" && purpose !== "reset_password") {
+    return NextResponse.json({ error: "验证码用途无效" }, { status: 400 })
+  }
   const isTestAccount = !!phone && isMiaoxuesheTestAccount(request, phone)
   if (!phone || (!PHONE_REGEX.test(phone) && !isTestAccount)) {
     return NextResponse.json({ error: "请输入有效的手机号" }, { status: 400 })
@@ -164,7 +169,20 @@ export async function POST(request: Request) {
   const expiresAt = new Date(Date.now() + 5 * 60 * 1000)
   // bizId 一起落库：这是事后查投递回执的唯一凭据（用户报「收不到」时，
   // 有它才能一条一条对上是运营商没回执、还是根本没过阿里云）。
-  await db.insert(verificationCodes).values({ phone, code, ip, bizId: result.bizId ?? null, expiresAt })
+  // 短信已由供应商确认成功后，才在事务中轮换同手机号、同用途的验证码。
+  // UPDATE 会锁住该手机号/用途的旧记录：并发发送时后提交的事务会看到并作废先提交的
+  // 新码，最终只有最后一次成功发送的验证码有效；供应商失败不会进入这里，旧码不受影响。
+  await db.transaction(async (tx) => {
+    await tx
+      .update(verificationCodes)
+      .set({ used: 1 })
+      .where(and(
+        eq(verificationCodes.phone, phone),
+        eq(verificationCodes.purpose, purpose),
+        eq(verificationCodes.used, 0),
+      ))
+    await tx.insert(verificationCodes).values({ phone, code, purpose, ip, bizId: result.bizId ?? null, expiresAt })
+  })
 
   // 清理该手机号已过期的验证码（fire-and-forget）。
   // 原条件 gt(expiresAt, new Date(0)) 恒为真（new Date(0) 是 1970 年），

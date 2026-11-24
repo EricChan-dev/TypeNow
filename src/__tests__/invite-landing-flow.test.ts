@@ -107,7 +107,7 @@ describe("登录页：首帧即终态（不再闪 tab）", () => {
   it("微信内置浏览器：tab bar 隐藏、自动 OAuth，双向文字逃生口在场", () => {
     // autoWechatOAuth 下没有 tab bar —— 二维码面板一激活就自动跳授权，
     // 两个 tab 只会诱导用户在跳转前一瞬切走、与在途授权打架。
-    expect(form).toMatch(/\{!touchOnly && !autoWechatOAuth && \(/)
+    // JSX 条件现在直接包裹 div，不要求条件体使用括号。\n    expect(form).toMatch(/\{!touchOnly && !autoWechatOAuth &&/)
     expect(form).toContain("用手机号登录")
     expect(form).toContain("用微信登录")
   })

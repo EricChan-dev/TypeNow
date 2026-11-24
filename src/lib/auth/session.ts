@@ -87,6 +87,12 @@ export async function createSession(userId: string): Promise<string> {
 
   await db.insert(sessions).values({ id: sessionId, userId, expiresAt })
 
+  await setSessionCookie(sessionId, expiresAt)
+
+  return sessionId
+}
+
+export async function setSessionCookie(sessionId: string, expiresAt: Date): Promise<void> {
   const cookieStore = await cookies()
   cookieStore.set(COOKIE_NAME, sessionId, {
     httpOnly: true,
@@ -95,8 +101,11 @@ export async function createSession(userId: string): Promise<string> {
     expires: expiresAt,
     path: "/",
   })
+}
 
-  return sessionId
+export async function deleteAllUserSessions(userId: string): Promise<void> {
+  if (!db) return
+  await db.delete(sessions).where(eq(sessions.userId, userId))
 }
 
 export async function deleteSession(): Promise<void> {

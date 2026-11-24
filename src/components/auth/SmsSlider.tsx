@@ -66,6 +66,8 @@ export interface SmsSliderProps {
   triggerClassName?: string
   /** 触发按钮文案（默认「获取验证码」） */
   triggerText?: string
+  /** 验证码用途；旧调用默认为登录，绑定/换号必须显式指定。 */
+  purpose?: "login" | "bind_phone" | "reset_password"
 }
 
 const CAPTCHA_VARS = {
@@ -95,6 +97,7 @@ export default function SmsSlider({
   id,
   triggerClassName,
   triggerText = "获取验证码",
+  purpose = "login",
 }: SmsSliderProps) {
   const [open, setOpen] = useState(false)
   const [cooldown, setCooldown] = useState(0)
@@ -184,6 +187,7 @@ export default function SmsSlider({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           phone: phone.trim(),
+          purpose,
           captcha: {
             id: challengeIdRef.current,
             x: data.x,

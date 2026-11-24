@@ -60,6 +60,7 @@ export async function POST(request: NextRequest) {
       and(
         eq(verificationCodes.phone, phone),
         eq(verificationCodes.code, code),
+        eq(verificationCodes.purpose, "bind_phone"),
         eq(verificationCodes.used, 0),
         gt(verificationCodes.expiresAt, new Date())
       )
@@ -117,47 +118,63 @@ export async function POST(request: NextRequest) {
     )
   }
 
-  // 验证通过后才标记验证码已用
-  await db
-    .update(verificationCodes)
-    .set({ used: 1 })
-    .where(eq(verificationCodes.id, record.id))
-
+  // 验证码认领必须和账号变更处于同一事务：变更失败时不能丢码，
+  // 并发提交时也不能出现「两次都通过」的窗口。
   if (verdict.action === "bind" || !existingUser) {
-    await db.update(users).set({ phone }).where(eq(users.id, session.userId))
+    try {
+      await db.transaction(async (tx) => {
+        const claim = await tx
+          .update(verificationCodes)
+          .set({ used: 1 })
+          .where(and(eq(verificationCodes.id, record.id), eq(verificationCodes.used, 0)))
+        if ((claim[0]?.affectedRows ?? 0) === 0) throw new Error("CODE_ALREADY_USED")
+        await tx.update(users).set({ phone }).where(eq(users.id, session.userId))
+      })
+    } catch (err) {
+      if (err instanceof Error && err.message === "CODE_ALREADY_USED") {
+        return NextResponse.json({ error: "验证码已使用，请重新获取" }, { status: 409 })
+      }
+      throw err
+    }
     return NextResponse.json({ success: true, phone })
   }
 
   // ── transfer：把微信身份转到手机号账号，壳账号清空 ────────────────────────
   // 顺序很重要：openid 是 UNIQUE，不先把它从壳账号上摘掉，就无法挂到另一个账号
   const targetId = existingUser.id
-  await db.transaction(async (tx) => {
-    await tx
-      .update(users)
-      .set({ wechatOpenid: null, wechatUnionid: null })
-      .where(eq(users.id, session.userId))
-    // 邀请归因随微信身份一起搬家：壳账号经由邀请链接注册时，referred_by 记在壳
-    // 账号上（ref_code cookie），转移后必须落到目标账号，否则推荐体系收不到
-    // 这位被邀请用户的分成；目标账号已有归因时保持不动（先到的归因不作废）。
-    await tx
-      .update(users)
-      .set({
-        wechatOpenid: me?.wechatOpenid ?? null,
-        wechatUnionid: me?.wechatUnionid ?? null,
-        referredBy: inheritReferral({
-          targetReferredBy: existingUser.referredBy,
-          shellReferredBy: me?.referredBy ?? null,
-        }),
-      })
-      .where(eq(users.id, targetId))
-    // 壳账号按注销口径清空（清 PII、权益归零、角色回落为 user）
-    // 清空前先冲销钻石账本（00043）：清零不产生消费流水，先补 writeoff 冲销行
-    // 保住「流水合计 = 余额」的对账恒等式
-    await writeoffDiamondLedger(tx, session.userId)
-    await tx.update(users).set(anonymizedProfile()).where(eq(users.id, session.userId))
-    // 壳账号的全部会话作废，避免旧 cookie 还能用它
-    await tx.delete(sessions).where(eq(sessions.userId, session.userId))
-  })
+  try {
+    await db.transaction(async (tx) => {
+      const claim = await tx
+        .update(verificationCodes)
+        .set({ used: 1 })
+        .where(and(eq(verificationCodes.id, record.id), eq(verificationCodes.used, 0)))
+      if ((claim[0]?.affectedRows ?? 0) === 0) throw new Error("CODE_ALREADY_USED")
+      await tx
+        .update(users)
+        .set({ wechatOpenid: null, wechatUnionid: null })
+        .where(eq(users.id, session.userId))
+      // 邀请归因随微信身份一起搬家；目标账号已有归因时保持不动。
+      await tx
+        .update(users)
+        .set({
+          wechatOpenid: me?.wechatOpenid ?? null,
+          wechatUnionid: me?.wechatUnionid ?? null,
+          referredBy: inheritReferral({
+            targetReferredBy: existingUser.referredBy,
+            shellReferredBy: me?.referredBy ?? null,
+          }),
+        })
+        .where(eq(users.id, targetId))
+      await writeoffDiamondLedger(tx, session.userId)
+      await tx.update(users).set(anonymizedProfile()).where(eq(users.id, session.userId))
+      await tx.delete(sessions).where(eq(sessions.userId, session.userId))
+    })
+  } catch (err) {
+    if (err instanceof Error && err.message === "CODE_ALREADY_USED") {
+      return NextResponse.json({ error: "验证码已使用，请重新获取" }, { status: 409 })
+    }
+    throw err
+  }
 
   // 换成手机号账号的会话：用户接下来用的是那个"带着历史记录"的账号
   await createSession(targetId)

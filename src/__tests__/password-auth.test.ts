@@ -36,7 +36,7 @@ describe("scrypt password storage", () => {
   it("rejects malformed, noncanonical, or unsupported encodings", async () => {
     const hash = await hashPassword("Abc123!@")
     const parts = hash.split("$")
-    for (const invalid of ["", `${hash}$extra`, hash.replace("scrypt$1$", "scrypt$2$"), hash.replace("N=16384", "N=32768"), `${parts.slice(0, 3).join("$")}$!${parts[3]}$${parts[4]}`, `${parts.slice(0, 4).join("$")}$AA`, `${hash}=`]) {
+    for (const invalid of ["", `${hash}$extra`, hash.replace("scrypt$1$", "scrypt$2$"), hash.replace("N=16384", "N=32768"), `${parts.slice(0, 3).join("$")}$!${parts[3]}$${parts[4]}`, `${parts.slice(0, 4).join("$")}$AA`, `${parts.slice(0, 4).join("$")}$${"A".repeat(100_000)}`, `${hash}=`]) {
       expect(await verifyPassword("Abc123!@", invalid), invalid).toBe(false)
     }
   })
