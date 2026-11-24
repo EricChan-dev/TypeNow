@@ -71,6 +71,10 @@ export interface PracticeSettings {
   practiceInputMode: PracticeInputMode
   /** 外接键盘模式下不主动唤起系统软键盘（浏览器仍可能响应用户主动点击）。 */
   suppressSystemKeyboard: boolean
+  /** 使用系统输入法的平板手写，不由 TypeNow 绘制笔画。 */
+  tabletHandwritingEnabled: boolean
+  /** 外接键盘英文输入：不切换系统输入法，仅抑制软键盘并拦截最终中文输入。 */
+  externalKeyboardEnglishOnly: boolean
   showChinese: boolean
   showPhonetics: boolean
   slotPhonetics: boolean
@@ -287,6 +291,8 @@ export const DEFAULT_PRACTICE_SETTINGS: PracticeSettings = {
   autoRevealAfter: 0,
   practiceInputMode: "auto",
   suppressSystemKeyboard: false,
+  tabletHandwritingEnabled: false,
+  externalKeyboardEnglishOnly: false,
   showChinese: true,
   showPhonetics: true,
   slotPhonetics: false,
@@ -357,6 +363,8 @@ const BOOLEAN_KEYS = [
   "instantWordCheck",
   "puzzleAutoAdvance",
   "suppressSystemKeyboard",
+  "tabletHandwritingEnabled",
+  "externalKeyboardEnglishOnly",
   "showChinese",
   "showPhonetics",
   "slotPhonetics",
