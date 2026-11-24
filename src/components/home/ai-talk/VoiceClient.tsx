@@ -9,9 +9,9 @@
  * 所以这一页刻意把输入框缩到最下面，主视觉是一个「话筒环」——
  * 用户不需要判断「什么时候轮到我」，环在呼吸就说明该你说了。
  *
- * 语音识别用 Web Speech API（见 useSpeechInput）。它可能在桌面 Chrome/Edge/Safari 上
- * 完全不可用（比如公司网络禁了识别服务、或浏览器不带这个能力），
- * 所以这一页必须能退化成「纯打字版」而不能白屏——见 unsupported 分支。
+ * 语音识别默认走有道（见 useSpeechInput 的说明）。旧版依赖浏览器自带的 Web Speech，
+ * 国内 Chrome 上它连的是 Google 的识别服务，基本必失败；现在换成录音上传，
+ * 只有「连 MediaRecorder 都没有」的极老环境才会退化成纯打字版 —— 见 unsupported 分支。
  */
 
 import Link from "next/link"
@@ -27,7 +27,7 @@ import {
 } from "@/components/home/ai-talk/useSpeechInput"
 import type { TalkConfig } from "@/lib/ai-talk/types"
 
-type MicPhase = "idle" | "listening" | "hearing" | "unsupported"
+type MicPhase = "idle" | "listening" | "hearing" | "recognizing" | "unsupported"
 
 export function VoiceClient({ initialConfig }: { initialConfig: Partial<TalkConfig> }) {
   const engine = useAiTalk({ variant: "voice", initialConfig })
@@ -110,10 +110,18 @@ export function VoiceClient({ initialConfig }: { initialConfig: Partial<TalkConf
       },
       onInterim: (text) => {
         setInterim(text)
-        setMicPhase(text ? "hearing" : "listening")
+        // 有道版在识别阶段会发占位文案「正在识别…」，此时不要切成 hearing
+        setMicPhase((prev) => (prev === "recognizing" ? prev : text ? "hearing" : "listening"))
+      },
+      onStatus: (status) => {
+        // "recognizing"：录音结束、等有道返回。界面必须给出这个中间态，
+        // 否则用户会以为「点了没反应」，在这 1 秒里又点一次麦。
+        setMicPhase(status === "recognizing" ? "recognizing" : "listening")
       },
       onEnd: () => {
-        setMicPhase((p) => (p === "hearing" ? "idle" : p === "listening" ? "idle" : p))
+        // recognizing 也要收尾：识别失败/超时后 onEnd 会紧跟着来，
+        // 若不归位，界面会永远停在「正在识别…」。
+        setMicPhase((p) => (p === "hearing" || p === "listening" || p === "recognizing" ? "idle" : p))
       },
       onError: (code) => {
         setVoiceError(code === "no-speech" ? "没听到你说话，点一下话筒再来一次" : speechErrorText(code))
@@ -121,7 +129,7 @@ export function VoiceClient({ initialConfig }: { initialConfig: Partial<TalkConf
         setInterim("")
       },
     })
-    return () => micRef.current?.stop()
+    return () => micRef.current?.abort?.()
   }, [submitVoice])
 
   const beginListening = useCallback(() => {
@@ -164,7 +172,7 @@ export function VoiceClient({ initialConfig }: { initialConfig: Partial<TalkConf
         ? "thinking"
         : speaking
           ? "speaking"
-          : micPhase === "listening" || micPhase === "hearing"
+          : micPhase === "listening" || micPhase === "hearing" || micPhase === "recognizing"
             ? "listening"
             : "ready"
 
@@ -175,9 +183,11 @@ export function VoiceClient({ initialConfig }: { initialConfig: Partial<TalkConf
         ? "助教在想…"
         : phase === "speaking"
           ? "助教在说…"
-          : phase === "listening"
-            ? "在听你说"
-            : "点一下，接着说"
+          : micPhase === "recognizing"
+            ? "正在识别…"
+            : phase === "listening"
+              ? "在听你说"
+              : "点一下，接着说"
 
   return (
     <div className="at-stage voice-stage" data-phase={phase}>
@@ -256,7 +266,7 @@ export function VoiceClient({ initialConfig }: { initialConfig: Partial<TalkConf
 
           {!supported && (
             <p className="voice-unsupported">
-              这个浏览器不给网页用麦克风，先用下面的输入框说吧（手机 Chrome / Safari 一般都有）
+              这个浏览器不支持录音，先用下面的输入框说吧（新版 Chrome / Edge / Safari 都可以）
             </p>
           )}
           {voiceError && <p className="voice-warn">{voiceError}</p>}

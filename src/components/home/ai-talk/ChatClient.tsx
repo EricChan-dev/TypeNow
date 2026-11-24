@@ -72,6 +72,11 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
   const pendingFinalRef = useRef("")
   const interimRef = useRef("")
   const voiceTimerRef = useRef<number | null>(null)
+  /**
+   * 有道版：「录音已停、正在上传识别」。上传要 0.5–1.5 秒，这段期间不能把
+   * 「还没拿到文字」误判成「没听到声音」—— flush 见到它为 true 就继续等。
+   */
+  const recognizingRef = useRef(false)
   // 键盘监听只注册一次，通过 ref 调最新一版回调，避免每次 render 重建监听。
   const startHoldRef = useRef<() => void>(() => {})
   const stopHoldRef = useRef<(send: boolean) => void>(() => {})
@@ -193,6 +198,7 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
         setInterim(t)
       },
       onFinal: (t) => {
+        recognizingRef.current = false
         setInterim("")
         interimRef.current = ""
         const text = t.trim()
@@ -201,6 +207,23 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
         // 点击停止前先不发；否则连续识别会把一句话拆成好几条消息。
         if (releaseRequestedRef.current) scheduleFlushRef.current(160)
       },
+      onStatus: (next) => {
+        if (next === "recognizing") {
+          // 录音结束、等有道返回。若用户是按一下开始后就没再点（说完自动停），
+          // 这里要替他完成「停止并发送」—— 否则文字会被攒在 pendingFinal 里发不出去。
+          recognizingRef.current = true
+          setInterim("正在识别…")
+          if (holdingRef.current) {
+            holdingRef.current = false
+            setListening(false)
+            releaseRequestedRef.current = true
+            releaseAtRef.current = Date.now()
+            scheduleFlushRef.current(300)
+          }
+          return
+        }
+        recognizingRef.current = false
+      },
       onEnd: () => {
         setListening(false)
         setInterim("")
@@ -208,6 +231,7 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
         if (releaseRequestedRef.current) scheduleFlushRef.current(120)
       },
       onError: (code) => {
+        recognizingRef.current = false
         // 识别中没听到声音不算失败，识别器会自动续上，别把监听状态打断。
         if (code === "no-speech" && holdingRef.current) {
           const msg = speechErrorText(code)
@@ -230,7 +254,9 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
     })
     speechRef.current = ctrl
     return () => {
-      ctrl.stop()
+      // 卸载时用 abort：录到一半的内容不该被上传（既没意义也计费）
+      if (ctrl.abort) ctrl.abort()
+      else ctrl.stop()
       speechRef.current = null
     }
   }, [voiceReady])
@@ -244,10 +270,13 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
       voiceTimerRef.current = null
       if (!releaseRequestedRef.current) return
       const text = (pendingFinalRef.current || interimRef.current).trim()
-      if (!text) {
-        // 个别浏览器 stop 后 final 会晚到；等满 1.2 秒还没有再提示，避免把半句丢掉。
-        if (Date.now() - releaseAtRef.current < 1200) {
-          scheduleVoiceFlush(240)
+      if (!text || interimRef.current === "正在识别…") {
+        const elapsed = Date.now() - releaseAtRef.current
+        // 有道在上传+识别（recognizingRef）：等到 12 秒，超过才算超时。
+        // Web Speech 是流式返回，只给 1.2 秒的缓冲就足够。
+        const budget = recognizingRef.current ? 12_000 : 1_200
+        if (elapsed < budget) {
+          scheduleVoiceFlush(recognizingRef.current ? 300 : 240)
           return
         }
         releaseRequestedRef.current = false
@@ -292,7 +321,9 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
     }
     setInterim("")
     setListening(false)
-    speechRef.current?.stop()
+    recognizingRef.current = false
+    if (speechRef.current?.abort) speechRef.current.abort()
+    else speechRef.current?.stop()
   }
 
   /** 再点一次：停止识别，等 final 到了再自动发出去。 */
