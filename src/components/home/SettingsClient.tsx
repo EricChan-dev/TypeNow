@@ -467,8 +467,16 @@ export function SettingsClient({ initialUser }: { initialUser: InitialUser }) {
             一屏一张卡，拇指够得着；
           · PC（≥1024px）—— 放宽到 `max-w-5xl` 并转两列栅格。原来是 512px 的
             一条细长单列钉在宽屏正中，两边的空白比内容还多。
-        `space-y-4` 在栅格模式下必须关掉（`lg:space-y-0`）：它给兄弟节点加的是
-        margin-top，在栅格里会让第二列整体比第一列低一截，改成 `lg:gap-5` 才对齐。
+
+        PC 两列是**两个显式列容器**，不是让卡片靠 grid 自动排位（2026-11-24 修）。
+        自动排位有两个坑：
+          · `收款支付宝` 只对合伙人生效，它一缺席，后面所有卡整体错一列，
+            同一张卡在两类用户下会跑到对面；
+          · grid 按行对齐，左列「头像」比右列「账号安全」高一截时，右列中间
+            会空出一大块死白。
+        改成列内 `flex-col` 后两列各自堆叠，行与行不再相互牵制。
+        移动端顺序 = 左列卡片 → 右列卡片，与改动前的单列顺序完全一致。
+        `space-y-4` 在栅格模式下关掉（`lg:space-y-0`），列间距交给 `lg:gap-5`。
       */}
       <div className="max-w-lg mx-auto px-4 sm:px-6 py-7 pb-16 space-y-4 lg:max-w-5xl lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-5 lg:items-start">
 
@@ -478,623 +486,632 @@ export function SettingsClient({ initialUser }: { initialUser: InitialUser }) {
           <p className="text-muted-foreground text-sm mt-1">管理个人信息与订阅</p>
         </div>
 
-        {/* Avatar + Profile */}
-        <div
-          className="settings-card opacity-0 rounded-2xl border border-border p-4 sm:p-6 lg:col-span-1 lg:sticky lg:top-4"
-          style={{ background: "var(--surface)" }}
-        >
-          {/* Avatar upload */}
-          <div className="flex flex-col items-center gap-3 mb-6">
-            <button
-              onClick={() => fileInputRef.current?.click()}
-              className="relative group shrink-0"
-            >
-              <div className="w-20 h-20 rounded-full overflow-hidden border-2 border-border ring-4 ring-brand/15">
-                {currentAvatar ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={currentAvatar}
-                    alt="头像"
-                    className="w-full h-full object-cover"
-                  />
-                ) : (
-                  <div className="w-full h-full bg-brand/20 flex items-center justify-center text-2xl font-bold text-brand">
-                    {(displayName || "U")[0].toUpperCase()}
+        {/* 左列：身份 + 账号安全（手机号 / 手机号密码 / 微信绑定） */}
+        <div className="flex flex-col gap-4 lg:col-span-1 lg:gap-5">
+
+          {/* Avatar + Profile */}
+          <div
+            className="settings-card opacity-0 rounded-2xl border border-border p-4 sm:p-6"
+            style={{ background: "var(--surface)" }}
+          >
+            {/* Avatar upload */}
+            <div className="flex flex-col items-center gap-3 mb-6">
+              <button
+                onClick={() => fileInputRef.current?.click()}
+                className="relative group shrink-0"
+              >
+                <div className="w-20 h-20 rounded-full overflow-hidden border-2 border-border ring-4 ring-brand/15">
+                  {currentAvatar ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={currentAvatar}
+                      alt="头像"
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <div className="w-full h-full bg-brand/20 flex items-center justify-center text-2xl font-bold text-brand">
+                      {(displayName || "U")[0].toUpperCase()}
+                    </div>
+                  )}
+                </div>
+                {/* Hover overlay */}
+                <div className="absolute inset-0 rounded-full bg-black/55 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                  <Camera className="h-6 w-6 text-white" />
+                </div>
+                {/* Preview indicator */}
+                {avatarPreview && (
+                  <div className="absolute -bottom-0.5 -right-0.5 w-6 h-6 rounded-full bg-brand border-2 border-background flex items-center justify-center">
+                    <Sparkles className="h-3 w-3 text-white" />
                   </div>
                 )}
+              </button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                className="hidden"
+                onChange={handleFileChange}
+              />
+              <div className="text-center">
+                <p className="text-[12px] text-muted-foreground">点击更换头像</p>
+                <p className="text-[10px] text-foreground/40 mt-0.5">JPG / PNG / WebP · 最大 1.5MB</p>
               </div>
-              {/* Hover overlay */}
-              <div className="absolute inset-0 rounded-full bg-black/55 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                <Camera className="h-6 w-6 text-white" />
-              </div>
-              {/* Preview indicator */}
               {avatarPreview && (
-                <div className="absolute -bottom-0.5 -right-0.5 w-6 h-6 rounded-full bg-brand border-2 border-background flex items-center justify-center">
-                  <Sparkles className="h-3 w-3 text-white" />
-                </div>
-              )}
-            </button>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              className="hidden"
-              onChange={handleFileChange}
-            />
-            <div className="text-center">
-              <p className="text-[12px] text-muted-foreground">点击更换头像</p>
-              <p className="text-[10px] text-foreground/40 mt-0.5">JPG / PNG / WebP · 最大 1.5MB</p>
-            </div>
-            {avatarPreview && (
-              <button
-                onClick={() => setAvatarPreview(null)}
-                className="text-[11px] text-muted-foreground/60 hover:text-muted-foreground transition-colors"
-              >
-                撤销头像更改
-              </button>
-            )}
-
-            {/* 或选择默认头像：与新用户开箱默认头像同一份清单（lib/avatars.ts）。
-                点选只是写入 avatarPreview（待保存态），仍走下方同一条保存流程；
-                高亮以 currentAvatar 为准 —— 未改动时高亮当前已保存的头像。 */}
-            <div className="w-full mt-1">
-              <p className="text-[11px] text-muted-foreground/70 text-center">或选择默认头像</p>
-              <div className="grid grid-cols-5 gap-2 mt-2">
-                {DEFAULT_AVATARS.map((a) => {
-                  const active = currentAvatar === a.src
-                  return (
-                    <button
-                      key={a.src}
-                      type="button"
-                      title={a.label}
-                      onClick={() => setAvatarPreview(a.src)}
-                      className={cn(
-                        "rounded-full overflow-hidden transition-all active:scale-95",
-                        active
-                          ? "ring-2 ring-brand ring-offset-2 ring-offset-background"
-                          : "ring-1 ring-border hover:ring-brand/60"
-                      )}
-                    >
-                      {/* 站内自产 SVG 静态资源，直接 <img> 渲染 */}
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={a.src}
-                        alt={a.label}
-                        draggable={false}
-                        className="w-full h-full aspect-square"
-                      />
-                    </button>
-                  )
-                })}
-              </div>
-            </div>
-          </div>
-
-          {/* Name input */}
-          <div className="space-y-2">
-            <label className="text-[11px] text-muted-foreground font-medium uppercase tracking-wider block">
-              昵称
-            </label>
-            <input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              maxLength={50}
-              placeholder="输入昵称"
-              className="w-full bg-muted border border-border rounded-xl px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground/40 focus:outline-none focus:border-brand/50 focus:ring-1 focus:ring-brand/30 transition-all"
-            />
-          </div>
-
-          {/* Save button */}
-          <button
-            ref={saveRef}
-            onClick={handleSave}
-            disabled={!hasChanges || saving}
-            className={cn(
-              "mt-4 w-full py-3 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 transition-all duration-200",
-              hasChanges && !saving
-                ? "text-white active:scale-[0.98]"
-                : "text-foreground/20 cursor-default"
-            )}
-            style={
-              hasChanges
-                ? {
-                    background: "linear-gradient(135deg, var(--brand-strong), var(--brand))",
-                    boxShadow: "0 0 20px color-mix(in oklab, var(--brand) 30%, transparent)",
-                  }
-                : { background: "var(--muted)", border: "1px solid var(--border)" }
-            }
-          >
-            {saving ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <Check className="h-4 w-4" />
-            )}
-            {saving ? "保存中…" : "保存修改"}
-          </button>
-        </div>
-
-        {/* Account security */}
-        <SectionCard title="账号安全" className="lg:col-span-1">
-          {/* Phone row */}
-          <div className="flex items-center justify-between py-0.5">
-            <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-xl bg-muted flex items-center justify-center shrink-0">
-                <Phone className="h-3.5 w-3.5 text-blue-400" />
-              </div>
-              <div>
-                <p className="text-[11px] text-muted-foreground">手机号</p>
-                <p className="text-sm text-foreground/70 font-medium mt-0.5">{maskPhone(boundPhone)}</p>
-              </div>
-            </div>
-            {boundPhone ? (
-              <div className="flex items-center gap-2">
-                {/* 窄屏只留「更换」：手机号 + 徽标 + 按钮三件套在 358px 里会挤成一坨 */}
-                <span className="hidden sm:inline-block text-[10px] font-semibold px-2 py-0.5 rounded-full border bg-emerald-500/10 border-emerald-500/20 text-emerald-400">
-                  已绑定
-                </span>
                 <button
-                  onClick={() => {
-                    setShowPhoneBind(!showPhoneBind)
-                    setBindConflict(null)
-                  }}
-                  className="text-[11px] font-medium text-brand hover:text-brand/80 transition-colors"
+                  onClick={() => setAvatarPreview(null)}
+                  className="text-[11px] text-muted-foreground/60 hover:text-muted-foreground transition-colors"
                 >
-                  {showPhoneBind ? "取消" : "更换"}
+                  撤销头像更改
                 </button>
+              )}
+
+              {/* 或选择默认头像：与新用户开箱默认头像同一份清单（lib/avatars.ts）。
+                  点选只是写入 avatarPreview（待保存态），仍走下方同一条保存流程；
+                  高亮以 currentAvatar 为准 —— 未改动时高亮当前已保存的头像。 */}
+              <div className="w-full mt-1">
+                <p className="text-[11px] text-muted-foreground/70 text-center">或选择默认头像</p>
+                <div className="grid grid-cols-5 gap-2 mt-2">
+                  {DEFAULT_AVATARS.map((a) => {
+                    const active = currentAvatar === a.src
+                    return (
+                      <button
+                        key={a.src}
+                        type="button"
+                        title={a.label}
+                        onClick={() => setAvatarPreview(a.src)}
+                        className={cn(
+                          "rounded-full overflow-hidden transition-all active:scale-95",
+                          active
+                            ? "ring-2 ring-brand ring-offset-2 ring-offset-background"
+                            : "ring-1 ring-border hover:ring-brand/60"
+                        )}
+                      >
+                        {/* 站内自产 SVG 静态资源，直接 <img> 渲染 */}
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={a.src}
+                          alt={a.label}
+                          draggable={false}
+                          className="w-full h-full aspect-square"
+                        />
+                      </button>
+                    )
+                  })}
+                </div>
               </div>
-            ) : (
-              <button
-                onClick={() => setShowPhoneBind(!showPhoneBind)}
-                className="flex items-center gap-1 text-[11px] font-medium text-brand hover:text-brand transition-colors"
-              >
-                <Plus className="h-3 w-3" />
-                绑定手机号
-              </button>
-            )}
+            </div>
+
+            {/* Name input */}
+            <div className="space-y-2">
+              <label className="text-[11px] text-muted-foreground font-medium uppercase tracking-wider block">
+                昵称
+              </label>
+              <input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                maxLength={50}
+                placeholder="输入昵称"
+                className="w-full bg-muted border border-border rounded-xl px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground/40 focus:outline-none focus:border-brand/50 focus:ring-1 focus:ring-brand/30 transition-all"
+              />
+            </div>
+
+            {/* Save button */}
+            <button
+              ref={saveRef}
+              onClick={handleSave}
+              disabled={!hasChanges || saving}
+              className={cn(
+                "mt-4 w-full py-3 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 transition-all duration-200",
+                hasChanges && !saving
+                  ? "text-white active:scale-[0.98]"
+                  : "text-foreground/20 cursor-default"
+              )}
+              style={
+                hasChanges
+                  ? {
+                      background: "linear-gradient(135deg, var(--brand-strong), var(--brand))",
+                      boxShadow: "0 0 20px color-mix(in oklab, var(--brand) 30%, transparent)",
+                    }
+                  : { background: "var(--muted)", border: "1px solid var(--border)" }
+              }
+            >
+              {saving ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Check className="h-4 w-4" />
+              )}
+              {saving ? "保存中…" : "保存修改"}
+            </button>
           </div>
 
-          {/* Phone bind form (expandable) */}
-          {showPhoneBind && (
-            <div className="space-y-3 pt-1 pb-2">
-              {boundPhone && (
-                <p className="text-[11px] leading-relaxed text-muted-foreground">
-                  更换后<strong className="text-foreground/80">原手机号立即不能再登录</strong>，
-                  请用新号码登录。学习记录、会员权益与分销关系都不受影响。
-                </p>
-              )}
-              <div className="flex items-center gap-2">
-                <span className="text-xs text-muted-foreground shrink-0">+86</span>
-                <input
-                  value={phoneValue}
-                  onChange={(e) => setPhoneValue(e.target.value.replace(/\D/g, ""))}
-                  maxLength={11}
-                  placeholder={boundPhone ? "输入新手机号" : "输入手机号"}
-                  className="flex-1 bg-muted border border-border rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/40 focus:outline-none focus:border-brand/50 transition-all"
-                />
-              </div>
-              <div className="flex items-center gap-2">
-                <input
-                  value={codeValue}
-                  onChange={(e) => setCodeValue(e.target.value.replace(/\D/g, ""))}
-                  maxLength={6}
-                  placeholder="验证码"
-                  className="flex-1 bg-muted border border-border rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/40 focus:outline-none focus:border-brand/50 transition-all"
-                />
-                {/* 「获取验证码」就在验证码输入框右侧：点击 → 图形验证码**弹窗** →
-                    服务端判分通过才发短信；60s 冷却由组件内部管理。替换原阿里云
-                    按钮与挂载点（settings-send-code / settings-captcha-element）。
-                    深色面板下按钮自带样式（登录页那个靠 login.css 的既有规则）。 */}
-                <SmsSlider
-                  phone={phoneValue}
-                  purpose="bind_phone"
-                  tone="dark"
-                  id="settings-sms-slider"
-                  triggerClassName="shrink-0 rounded-lg border border-border bg-muted px-3 py-2 text-sm font-medium text-brand transition-all hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50"
-                />
-              </div>
-              <button
-                onClick={handleBindPhone}
-                disabled={binding}
-                className="w-full py-2.5 rounded-xl text-sm font-semibold text-white flex items-center justify-center gap-2 transition-all"
-                style={{
-                  background: "linear-gradient(135deg, var(--brand-strong), var(--brand))",
-                  boxShadow: "0 0 16px color-mix(in oklab, var(--brand) 25%, transparent)",
-                }}
-              >
-                {binding ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
-                {boundPhone ? "确认更换" : "确认绑定"}
-              </button>
-
-              {bindConflict && (
-                <div className="rounded-xl border border-amber-500/25 bg-amber-500/[0.07] px-3.5 py-3">
-                  <p className="text-[12px] font-semibold text-amber-400">手机号已被另一个账号使用</p>
-                  <p className="text-[11px] leading-relaxed text-muted-foreground mt-1">
-                    {bindConflict}
-                  </p>
+          {/* Account security */}
+          <SectionCard title="账号安全">
+            {/* Phone row */}
+            <div className="flex items-center justify-between py-0.5">
+              <div className="flex items-center gap-3">
+                <div className="w-8 h-8 rounded-xl bg-muted flex items-center justify-center shrink-0">
+                  <Phone className="h-3.5 w-3.5 text-blue-400" />
                 </div>
+                <div>
+                  <p className="text-[11px] text-muted-foreground">手机号</p>
+                  <p className="text-sm text-foreground/70 font-medium mt-0.5">{maskPhone(boundPhone)}</p>
+                </div>
+              </div>
+              {boundPhone ? (
+                <div className="flex items-center gap-2">
+                  {/* 窄屏只留「更换」：手机号 + 徽标 + 按钮三件套在 358px 里会挤成一坨 */}
+                  <span className="hidden sm:inline-block text-[10px] font-semibold px-2 py-0.5 rounded-full border bg-emerald-500/10 border-emerald-500/20 text-emerald-400">
+                    已绑定
+                  </span>
+                  <button
+                    onClick={() => {
+                      setShowPhoneBind(!showPhoneBind)
+                      setBindConflict(null)
+                    }}
+                    className="text-[11px] font-medium text-brand hover:text-brand/80 transition-colors"
+                  >
+                    {showPhoneBind ? "取消" : "更换"}
+                  </button>
+                </div>
+              ) : (
+                <button
+                  onClick={() => setShowPhoneBind(!showPhoneBind)}
+                  className="flex items-center gap-1 text-[11px] font-medium text-brand hover:text-brand transition-colors"
+                >
+                  <Plus className="h-3 w-3" />
+                  绑定手机号
+                </button>
               )}
             </div>
-          )}
 
-          <div className="h-px bg-border" />
-
-          {/* Initial password: this is intentionally only offered from the authenticated settings page. */}
-          <div className="space-y-3 py-0.5" aria-labelledby="initial-password-title">
-            <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-xl bg-muted flex items-center justify-center shrink-0">
-                <LockKeyhole className="h-3.5 w-3.5 text-brand" aria-hidden="true" />
-              </div>
-              <div>
-                <p id="initial-password-title" className="text-[11px] text-muted-foreground">手机号密码</p>
-                <p className="text-sm text-foreground/70 font-medium mt-0.5">设置初始密码</p>
-              </div>
-            </div>
-            <p className="text-[11px] leading-relaxed text-muted-foreground">
-              设置后可使用手机号和密码登录。密码只会以安全哈希保存，不会显示或记录明文。
-            </p>
-            {passwordState === "success" ? (
-              <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/[0.07] px-3.5 py-3 text-[12px] text-emerald-400" role="status">
-                密码已设置，可以使用手机号密码登录。
-              </div>
-            ) : passwordState === "already-set" ? (
-              <div className="rounded-xl border border-amber-500/25 bg-amber-500/[0.07] px-3.5 py-3 text-[12px] text-amber-400" role="status">
-                该账号已经设置过密码。如需修改，请先使用忘记密码流程重置。
-              </div>
-            ) : (
-              <form className="space-y-3" onSubmit={handleSetPassword}>
-                <div>
-                  <label htmlFor="settings-initial-password" className="sr-only">新密码</label>
+            {/* Phone bind form (expandable) */}
+            {showPhoneBind && (
+              <div className="space-y-3 pt-1 pb-2">
+                {boundPhone && (
+                  <p className="text-[11px] leading-relaxed text-muted-foreground">
+                    更换后<strong className="text-foreground/80">原手机号立即不能再登录</strong>，
+                    请用新号码登录。学习记录、会员权益与分销关系都不受影响。
+                  </p>
+                )}
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-muted-foreground shrink-0">+86</span>
                   <input
-                    id="settings-initial-password"
-                    type="password"
-                    value={password}
-                    onChange={(event) => setPassword(event.target.value)}
-                    autoComplete="new-password"
-                    minLength={8}
-                    maxLength={32}
-                    required
-                    placeholder="新密码（8-32 位，含字母和数字）"
-                    className="w-full bg-muted border border-border rounded-lg px-3 py-2.5 text-sm text-foreground placeholder:text-muted-foreground/40 focus:outline-none focus:border-brand/50 focus:ring-1 focus:ring-brand/30 transition-all"
+                    value={phoneValue}
+                    onChange={(e) => setPhoneValue(e.target.value.replace(/\D/g, ""))}
+                    maxLength={11}
+                    placeholder={boundPhone ? "输入新手机号" : "输入手机号"}
+                    className="flex-1 bg-muted border border-border rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/40 focus:outline-none focus:border-brand/50 transition-all"
                   />
                 </div>
-                <div>
-                  <label htmlFor="settings-confirm-password" className="sr-only">确认新密码</label>
+                <div className="flex items-center gap-2">
                   <input
-                    id="settings-confirm-password"
-                    type="password"
-                    value={confirmPassword}
-                    onChange={(event) => setConfirmPassword(event.target.value)}
-                    autoComplete="new-password"
-                    minLength={8}
-                    maxLength={32}
-                    required
-                    placeholder="再次输入新密码"
-                    className="w-full bg-muted border border-border rounded-lg px-3 py-2.5 text-sm text-foreground placeholder:text-muted-foreground/40 focus:outline-none focus:border-brand/50 focus:ring-1 focus:ring-brand/30 transition-all"
+                    value={codeValue}
+                    onChange={(e) => setCodeValue(e.target.value.replace(/\D/g, ""))}
+                    maxLength={6}
+                    placeholder="验证码"
+                    className="flex-1 bg-muted border border-border rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/40 focus:outline-none focus:border-brand/50 transition-all"
+                  />
+                  {/* 「获取验证码」就在验证码输入框右侧：点击 → 图形验证码**弹窗** →
+                      服务端判分通过才发短信；60s 冷却由组件内部管理。替换原阿里云
+                      按钮与挂载点（settings-send-code / settings-captcha-element）。
+                      深色面板下按钮自带样式（登录页那个靠 login.css 的既有规则）。 */}
+                  <SmsSlider
+                    phone={phoneValue}
+                    purpose="bind_phone"
+                    tone="dark"
+                    id="settings-sms-slider"
+                    triggerClassName="shrink-0 rounded-lg border border-border bg-muted px-3 py-2 text-sm font-medium text-brand transition-all hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50"
                   />
                 </div>
                 <button
-                  type="submit"
-                  disabled={passwordSaving}
-                  className="w-full py-2.5 rounded-xl text-sm font-semibold text-white flex items-center justify-center gap-2 transition-all disabled:cursor-not-allowed disabled:opacity-60"
+                  onClick={handleBindPhone}
+                  disabled={binding}
+                  className="w-full py-2.5 rounded-xl text-sm font-semibold text-white flex items-center justify-center gap-2 transition-all"
                   style={{
                     background: "linear-gradient(135deg, var(--brand-strong), var(--brand))",
                     boxShadow: "0 0 16px color-mix(in oklab, var(--brand) 25%, transparent)",
                   }}
                 >
-                  {passwordSaving ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <LockKeyhole className="h-4 w-4" aria-hidden="true" />}
-                  {passwordSaving ? "设置中…" : "设置密码"}
+                  {binding ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
+                  {boundPhone ? "确认更换" : "确认绑定"}
                 </button>
-              </form>
+
+                {bindConflict && (
+                  <div className="rounded-xl border border-amber-500/25 bg-amber-500/[0.07] px-3.5 py-3">
+                    <p className="text-[12px] font-semibold text-amber-400">手机号已被另一个账号使用</p>
+                    <p className="text-[11px] leading-relaxed text-muted-foreground mt-1">
+                      {bindConflict}
+                    </p>
+                  </div>
+                )}
+              </div>
             )}
-          </div>
 
-          <div className="h-px bg-border" />
+            <div className="h-px bg-border" />
 
-          {/* WeChat row */}
-          <div className="flex items-center justify-between py-0.5">
-            <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-xl bg-muted flex items-center justify-center shrink-0">
-                <MessageCircle className="h-3.5 w-3.5 text-green-400" />
-              </div>
-              <div>
-                <p className="text-[11px] text-muted-foreground">微信账号</p>
-                <p className="text-sm text-foreground/70 font-medium mt-0.5">{initialUser.hasWechat ? "已绑定" : "未绑定"}</p>
-              </div>
-            </div>
-            {initialUser.hasWechat ? (
-              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full border bg-emerald-500/10 border-emerald-500/20 text-emerald-400">
-                已绑定
-              </span>
-            ) : (
-              <button
-                onClick={() => setShowWechatBind(true)}
-                className="flex items-center gap-1 text-[11px] font-medium text-green-400 hover:text-green-300 transition-colors"
-              >
-                <Plus className="h-3 w-3" />
-                绑定微信
-              </button>
-            )}
-          </div>
-        </SectionCard>
-
-        {/* WeChat bind modal */}
-        {showWechatBind && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-            <div className="absolute inset-0 bg-black/60" onClick={() => setShowWechatBind(false)} />
-            <div
-              className="relative rounded-2xl border border-border p-6 w-full max-w-sm bg-card"
-            >
-              <div className="flex items-center justify-between mb-4">
-                <h3 className="text-sm font-semibold text-foreground">绑定微信账号</h3>
-                <button
-                  onClick={() => setShowWechatBind(false)}
-                  className="w-7 h-7 rounded-lg bg-muted flex items-center justify-center hover:bg-border transition-colors"
-                >
-                  <X className="h-3.5 w-3.5 text-muted-foreground" />
-                </button>
-              </div>
-              <BindWeChatQRCode />
-            </div>
-          </div>
-        )}
-
-        {/* Membership */}
-        <SectionCard title="会员信息" className="lg:col-span-1">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm font-medium text-foreground/70">当前套餐</p>
-              {initialUser.proExpires && !initialUser.isPartner && (
-                <p className="text-[11px] text-muted-foreground mt-0.5">
-                  到期：{fmtDate(initialUser.proExpires)}
-                </p>
-              )}
-              {initialUser.isPartner && (
-                <p className="text-[11px] text-muted-foreground mt-0.5">永久有效</p>
-              )}
-            </div>
-            <span
-              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[12px] font-semibold border"
-              style={tierStyle}
-            >
-              {tier === "partner" && <ShieldCheck className="h-3 w-3" />}
-              {tier === "yearly" && <Crown className="h-3 w-3" />}
-              {TIER_LABEL[tier]}
-            </span>
-          </div>
-
-          {!initialUser.isPro && !initialUser.isPartner && (
-            <>
-              <div className="h-px bg-border" />
-              <Link
-                href="/home/membership"
-                className="flex items-center justify-between w-full rounded-xl bg-brand/10 border border-brand/20 px-4 py-3 hover:bg-brand/15 transition-colors"
-              >
-                <div className="flex items-center gap-2.5">
-                  <Crown className="h-4 w-4 text-brand" />
-                  <span className="text-sm font-medium text-brand">升级会员，解锁全部课程</span>
+            {/* Initial password: this is intentionally only offered from the authenticated settings page. */}
+            <div className="space-y-3 py-0.5" aria-labelledby="initial-password-title">
+              <div className="flex items-center gap-3">
+                <div className="w-8 h-8 rounded-xl bg-muted flex items-center justify-center shrink-0">
+                  <LockKeyhole className="h-3.5 w-3.5 text-brand" aria-hidden="true" />
                 </div>
-                <ChevronRight className="h-4 w-4 text-brand/60" />
-              </Link>
-            </>
-          )}
-        </SectionCard>
+                <div>
+                  <p id="initial-password-title" className="text-[11px] text-muted-foreground">手机号密码</p>
+                  <p className="text-sm text-foreground/70 font-medium mt-0.5">设置初始密码</p>
+                </div>
+              </div>
+              <p className="text-[11px] leading-relaxed text-muted-foreground">
+                设置后可使用手机号和密码登录。密码只会以安全哈希保存，不会显示或记录明文。
+              </p>
+              {passwordState === "success" ? (
+                <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/[0.07] px-3.5 py-3 text-[12px] text-emerald-400" role="status">
+                  密码已设置，可以使用手机号密码登录。
+                </div>
+              ) : passwordState === "already-set" ? (
+                <div className="rounded-xl border border-amber-500/25 bg-amber-500/[0.07] px-3.5 py-3 text-[12px] text-amber-400" role="status">
+                  该账号已经设置过密码。如需修改，请先使用忘记密码流程重置。
+                </div>
+              ) : (
+                <form className="space-y-3" onSubmit={handleSetPassword}>
+                  <div>
+                    <label htmlFor="settings-initial-password" className="sr-only">新密码</label>
+                    <input
+                      id="settings-initial-password"
+                      type="password"
+                      value={password}
+                      onChange={(event) => setPassword(event.target.value)}
+                      autoComplete="new-password"
+                      minLength={8}
+                      maxLength={32}
+                      required
+                      placeholder="新密码（8-32 位，含字母和数字）"
+                      className="w-full bg-muted border border-border rounded-lg px-3 py-2.5 text-sm text-foreground placeholder:text-muted-foreground/40 focus:outline-none focus:border-brand/50 focus:ring-1 focus:ring-brand/30 transition-all"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="settings-confirm-password" className="sr-only">确认新密码</label>
+                    <input
+                      id="settings-confirm-password"
+                      type="password"
+                      value={confirmPassword}
+                      onChange={(event) => setConfirmPassword(event.target.value)}
+                      autoComplete="new-password"
+                      minLength={8}
+                      maxLength={32}
+                      required
+                      placeholder="再次输入新密码"
+                      className="w-full bg-muted border border-border rounded-lg px-3 py-2.5 text-sm text-foreground placeholder:text-muted-foreground/40 focus:outline-none focus:border-brand/50 focus:ring-1 focus:ring-brand/30 transition-all"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={passwordSaving}
+                    className="w-full py-2.5 rounded-xl text-sm font-semibold text-white flex items-center justify-center gap-2 transition-all disabled:cursor-not-allowed disabled:opacity-60"
+                    style={{
+                      background: "linear-gradient(135deg, var(--brand-strong), var(--brand))",
+                      boxShadow: "0 0 16px color-mix(in oklab, var(--brand) 25%, transparent)",
+                    }}
+                  >
+                    {passwordSaving ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <LockKeyhole className="h-4 w-4" aria-hidden="true" />}
+                    {passwordSaving ? "设置中…" : "设置密码"}
+                  </button>
+                </form>
+              )}
+            </div>
 
-        {/*
-          邀请关系（补绑入口，2026-11-02）。
-          独立成卡而不是塞进「账号安全」：它不是安全设置，也不会因为泄露造成风险，
-          放在会员信息后面符合"我的身份/归属"这一组。已绑定时组件自己渲染成只读。
-        */}
-        <SectionCard title="邀请关系">
-          <ReferralBindCard />
-        </SectionCard>
+            <div className="h-px bg-border" />
 
-        {/*
-          收款支付宝（2026-11-19 用户口径：「收款支付宝要支持个人设置里也可以绑定」）。
-          只给合伙人看：/api/partner/alipay 的 POST 本身就要求 isPartner，非合伙人
-          放一个点了就报错的入口只会更差。
-          表单与独立页 /home/partner/alipay 共用一份实现（embedded），避免涉及钱的
-          校验/文案两处漂移。
-        */}
-        {initialUser.isPartner && (
-          <SectionCard title="收款支付宝">
-            <p className="text-xs text-muted-foreground">
-              支付宝付款的订单，佣金当场打到这个账户，不用再等提现。换号或解绑请联系客服。
-            </p>
-            <AlipayBindForm embedded />
+            {/* WeChat row */}
+            <div className="flex items-center justify-between py-0.5">
+              <div className="flex items-center gap-3">
+                <div className="w-8 h-8 rounded-xl bg-muted flex items-center justify-center shrink-0">
+                  <MessageCircle className="h-3.5 w-3.5 text-green-400" />
+                </div>
+                <div>
+                  <p className="text-[11px] text-muted-foreground">微信账号</p>
+                  <p className="text-sm text-foreground/70 font-medium mt-0.5">{initialUser.hasWechat ? "已绑定" : "未绑定"}</p>
+                </div>
+              </div>
+              {initialUser.hasWechat ? (
+                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full border bg-emerald-500/10 border-emerald-500/20 text-emerald-400">
+                  已绑定
+                </span>
+              ) : (
+                <button
+                  onClick={() => setShowWechatBind(true)}
+                  className="flex items-center gap-1 text-[11px] font-medium text-green-400 hover:text-green-300 transition-colors"
+                >
+                  <Plus className="h-3 w-3" />
+                  绑定微信
+                </button>
+              )}
+            </div>
           </SectionCard>
-        )}
+        </div>
 
-        {/* 消息通知退订 —— privacy §2.1 与 terms §9 承诺的开关 */}
-        <SectionCard title="消息通知" className="lg:col-span-1">
-          <div className="flex items-center justify-between gap-4">
-            <div className="min-w-0">
-              <p className="text-sm font-medium text-foreground">接收服务通知</p>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                会员到期提醒、学习提醒等。不含促销与营销内容。
-              </p>
-            </div>
-            <button
-              role="switch"
-              aria-checked={!notifyOptedOut}
-              aria-label="接收服务通知"
-              disabled={notifySaving}
-              onClick={async () => {
-                const next = !notifyOptedOut
-                setNotifySaving(true)
-                // 乐观更新：开关要立刻响应，失败再回滚 —— 否则点了没反应像坏了
-                setNotifyOptedOut(!next)
-                try {
-                  const res = await fetch("/api/user/notify-preferences", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ opted_out: !next }),
-                  })
-                  if (!res.ok) throw new Error(`HTTP ${res.status}`)
-                  const json = (await res.json()) as { opted_out: boolean }
-                  setNotifyOptedOut(json.opted_out)
-                  toast.success(json.opted_out ? "已关闭服务通知" : "已开启服务通知")
-                } catch {
-                  setNotifyOptedOut(next)
-                  toast.error("设置失败，请稍后重试")
-                } finally {
-                  setNotifySaving(false)
-                }
-              }}
-              className={`relative shrink-0 h-6 w-11 rounded-full transition-colors disabled:opacity-50 ${
-                !notifyOptedOut ? "bg-accent" : "bg-foreground/20"
-              }`}
-            >
-              <span
-                className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${
-                  !notifyOptedOut ? "left-[22px]" : "left-0.5"
-                }`}
-              />
-            </button>
-          </div>
-          <p className="text-xs text-muted-foreground/60">
-            关闭后不会再收到上述通知，不影响账号与已验证的会员权益。
-            也可以回复短信中的退订指令，或在公众号内发送「退订」。
-          </p>
-        </SectionCard>
+        {/* 右列：会员 / 收益 → 通知 / 偏好 → 危险操作。
+            列内自己堆叠，所以「收款支付宝」只对合伙人渲染时，后面的卡不会错列。 */}
+        <div className="flex flex-col gap-4 lg:col-span-1 lg:gap-5">
 
-        <SectionCard title="AI 小咪" className="lg:col-span-1">
-          <div className="flex items-center justify-between gap-4">
-            <div className="min-w-0">
-              <p className="text-sm font-medium text-foreground">显示 AI 小咪</p>
-              <p className="text-xs text-muted-foreground mt-0.5">关闭后可随时在这里重新开启。</p>
-            </div>
-            <button
-              role="switch"
-              aria-checked={mimiVisible}
-              aria-label="显示 AI 小咪"
-              onClick={() => {
-                const next = !mimiVisible
-                setMimiVisible(next)
-                writeAiChatVisible(next)
-                toast.success(next ? "已开启 AI 小咪" : "已关闭 AI 小咪")
-              }}
-              className={`relative shrink-0 h-6 w-11 rounded-full transition-colors ${mimiVisible ? "bg-accent" : "bg-foreground/20"}`}
-            >
-              <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${mimiVisible ? "left-[22px]" : "left-0.5"}`} />
-            </button>
-          </div>
-        </SectionCard>
-
-        {/* Subscription history */}
-        <SectionCard title="订阅记录" className="lg:col-span-1">
-          {subsError ? (
-            <p className="text-xs text-muted-foreground text-center py-4">加载失败</p>
-          ) : subsLoading ? (
-            <div className="flex items-center justify-center py-6">
-              <Loader2 className="h-4 w-4 text-muted-foreground animate-spin" />
-            </div>
-          ) : subs.length === 0 ? (
-            <div className="flex flex-col items-center py-8 gap-2">
-              <ReceiptText className="h-8 w-8 text-foreground/10" />
-              <p className="text-sm text-muted-foreground/60">暂无订阅记录</p>
-            </div>
-          ) : (
-            <div>
-              {subs.map((sub) => (
-                <SubRow key={sub.id} sub={sub} />
-              ))}
+          {/* WeChat bind modal */}
+          {showWechatBind && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+              <div className="absolute inset-0 bg-black/60" onClick={() => setShowWechatBind(false)} />
+              <div
+                className="relative rounded-2xl border border-border p-6 w-full max-w-sm bg-card"
+              >
+                <div className="flex items-center justify-between mb-4">
+                  <h3 className="text-sm font-semibold text-foreground">绑定微信账号</h3>
+                  <button
+                    onClick={() => setShowWechatBind(false)}
+                    className="w-7 h-7 rounded-lg bg-muted flex items-center justify-center hover:bg-border transition-colors"
+                  >
+                    <X className="h-3.5 w-3.5 text-muted-foreground" />
+                  </button>
+                </div>
+                <BindWeChatQRCode />
+              </div>
             </div>
           )}
-        </SectionCard>
 
-        {/* 账号安全：自助注销 */}
-        <SectionCard title="账号安全" className="lg:col-span-1">
-          <div className="flex items-center justify-between gap-4">
-            <div className="flex flex-col gap-0.5">
-              <p className="text-sm font-medium text-foreground/70">注销账号</p>
-              <p className="text-[11px] text-muted-foreground leading-relaxed">
-                清空手机号、微信绑定与个人资料，并退出所有设备。
-                此前练习记录等历史数据会去除身份信息后保留。
+          {/* Membership */}
+          <SectionCard title="会员信息">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm font-medium text-foreground/70">当前套餐</p>
+                {initialUser.proExpires && !initialUser.isPartner && (
+                  <p className="text-[11px] text-muted-foreground mt-0.5">
+                    到期：{fmtDate(initialUser.proExpires)}
+                  </p>
+                )}
+                {initialUser.isPartner && (
+                  <p className="text-[11px] text-muted-foreground mt-0.5">永久有效</p>
+                )}
+              </div>
+              <span
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[12px] font-semibold border"
+                style={tierStyle}
+              >
+                {tier === "partner" && <ShieldCheck className="h-3 w-3" />}
+                {tier === "yearly" && <Crown className="h-3 w-3" />}
+                {TIER_LABEL[tier]}
+              </span>
+            </div>
+
+            {!initialUser.isPro && !initialUser.isPartner && (
+              <>
+                <div className="h-px bg-border" />
+                <Link
+                  href="/home/membership"
+                  className="flex items-center justify-between w-full rounded-xl bg-brand/10 border border-brand/20 px-4 py-3 hover:bg-brand/15 transition-colors"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <Crown className="h-4 w-4 text-brand" />
+                    <span className="text-sm font-medium text-brand">升级会员，解锁全部课程</span>
+                  </div>
+                  <ChevronRight className="h-4 w-4 text-brand/60" />
+                </Link>
+              </>
+            )}
+          </SectionCard>
+
+          {/*
+            邀请关系（补绑入口，2026-11-02）。
+            独立成卡而不是塞进「账号安全」：它不是安全设置，也不会因为泄露造成风险，
+            放在会员信息后面符合"我的身份/归属"这一组。已绑定时组件自己渲染成只读。
+          */}
+          <SectionCard title="邀请关系">
+            <ReferralBindCard />
+          </SectionCard>
+
+          {/*
+            收款支付宝（2026-11-19 用户口径：「收款支付宝要支持个人设置里也可以绑定」）。
+            只给合伙人看：/api/partner/alipay 的 POST 本身就要求 isPartner，非合伙人
+            放一个点了就报错的入口只会更差。
+            表单与独立页 /home/partner/alipay 共用一份实现（embedded），避免涉及钱的
+            校验/文案两处漂移。
+          */}
+          {initialUser.isPartner && (
+            <SectionCard title="收款支付宝">
+              <p className="text-xs text-muted-foreground">
+                支付宝付款的订单，佣金当场打到这个账户，不用再等提现。换号或解绑请联系客服。
               </p>
-            </div>
-            <button
-              onClick={() => {
-                setDeleteConfirmText("")
-                setShowDeleteModal(true)
-              }}
-              className="shrink-0 px-3 py-1.5 rounded-lg text-[12px] font-medium border border-red-500/40 text-red-400 hover:bg-red-500/10 transition-colors"
-            >
-              注销
-            </button>
-          </div>
-        </SectionCard>
+              <AlipayBindForm embedded />
+            </SectionCard>
+          )}
 
-        {/* 注销确认弹窗 */}
-        {showDeleteModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-            <div
-              className="absolute inset-0 bg-black/60"
-              onClick={() => !deleting && setShowDeleteModal(false)}
-            />
-            <div className="relative rounded-2xl border border-border p-6 w-full max-w-md bg-card flex flex-col gap-4">
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-semibold text-foreground">确认注销账号</h3>
-                <button
-                  onClick={() => setShowDeleteModal(false)}
-                  disabled={deleting}
-                  className="w-7 h-7 rounded-lg bg-muted flex items-center justify-center hover:bg-border transition-colors disabled:opacity-50"
-                >
-                  <X className="h-3.5 w-3.5 text-muted-foreground" />
-                </button>
-              </div>
-
-              {/* 把"会失去什么"和"会留下什么"都写清楚：
-                  注销是不可逆的，用户有权在点之前知道边界（同一份口径见
-                  lib/account-deletion，隐私政策也按它表述） */}
-              <div className="rounded-xl bg-muted px-4 py-3 flex flex-col gap-2 text-[12px] leading-relaxed">
-                <p className="font-medium text-foreground">注销后将被清空：</p>
-                <p className="text-muted-foreground">
-                  手机号、微信绑定、昵称与头像、邀请码；生词本与句子笔记会被删除；
-                  所有设备退出登录。
-                </p>
-                <p className="font-medium text-foreground mt-1">会被保留（去除身份信息）：</p>
-                <p className="text-muted-foreground">
-                  练习记录、打卡、钻石、金币与订单流水 —— 用于学习统计与财务凭证，不再关联到你。
-                </p>
-                <p className="font-medium text-foreground mt-1">不可恢复：</p>
-                <p className="text-muted-foreground">
-                  {initialUser.isPro && !initialUser.isPartner
-                    ? "剩余会员时长、钻石与金币将随账号一并失效，且无法恢复。"
-                    : "账号内的钻石与金币将清零，且无法恢复。"}
+          {/* 消息通知退订 —— privacy §2.1 与 terms §9 承诺的开关 */}
+          <SectionCard title="消息通知">
+            <div className="flex items-center justify-between gap-4">
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-foreground">接收服务通知</p>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  会员到期提醒、学习提醒等。不含促销与营销内容。
                 </p>
               </div>
-
-              <div className="flex flex-col gap-1.5">
-                <label className="text-[12px] text-muted-foreground">
-                  请输入「{DELETION_CONFIRM_PHRASE}」以确认
-                </label>
-                <input
-                  value={deleteConfirmText}
-                  onChange={(e) => setDeleteConfirmText(e.target.value)}
-                  placeholder={DELETION_CONFIRM_PHRASE}
-                  className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-red-500/50"
+              <button
+                role="switch"
+                aria-checked={!notifyOptedOut}
+                aria-label="接收服务通知"
+                disabled={notifySaving}
+                onClick={async () => {
+                  const next = !notifyOptedOut
+                  setNotifySaving(true)
+                  // 乐观更新：开关要立刻响应，失败再回滚 —— 否则点了没反应像坏了
+                  setNotifyOptedOut(!next)
+                  try {
+                    const res = await fetch("/api/user/notify-preferences", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ opted_out: !next }),
+                    })
+                    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+                    const json = (await res.json()) as { opted_out: boolean }
+                    setNotifyOptedOut(json.opted_out)
+                    toast.success(json.opted_out ? "已关闭服务通知" : "已开启服务通知")
+                  } catch {
+                    setNotifyOptedOut(next)
+                    toast.error("设置失败，请稍后重试")
+                  } finally {
+                    setNotifySaving(false)
+                  }
+                }}
+                className={`relative shrink-0 h-6 w-11 rounded-full transition-colors disabled:opacity-50 ${
+                  !notifyOptedOut ? "bg-accent" : "bg-foreground/20"
+                }`}
+              >
+                <span
+                  className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${
+                    !notifyOptedOut ? "left-[22px]" : "left-0.5"
+                  }`}
                 />
-              </div>
+              </button>
+            </div>
+            <p className="text-xs text-muted-foreground/60">
+              关闭后不会再收到上述通知，不影响账号与已验证的会员权益。
+              也可以回复短信中的退订指令，或在公众号内发送「退订」。
+            </p>
+          </SectionCard>
 
-              <div className="flex items-center justify-end gap-2">
-                <button
-                  onClick={() => setShowDeleteModal(false)}
-                  disabled={deleting}
-                  className="px-4 py-2 rounded-lg text-[13px] font-medium border border-border text-foreground/70 hover:bg-muted transition-colors disabled:opacity-50"
-                >
-                  取消
-                </button>
-                <button
-                  onClick={handleDeleteAccount}
-                  disabled={deleting || !isConfirmPhraseValid(deleteConfirmText)}
-                  className="px-4 py-2 rounded-lg text-[13px] font-semibold bg-red-500 text-white hover:bg-red-600 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-                >
-                  {deleting ? "注销中…" : "确认注销"}
-                </button>
+          <SectionCard title="AI 小咪">
+            <div className="flex items-center justify-between gap-4">
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-foreground">显示 AI 小咪</p>
+                <p className="text-xs text-muted-foreground mt-0.5">关闭后可随时在这里重新开启。</p>
+              </div>
+              <button
+                role="switch"
+                aria-checked={mimiVisible}
+                aria-label="显示 AI 小咪"
+                onClick={() => {
+                  const next = !mimiVisible
+                  setMimiVisible(next)
+                  writeAiChatVisible(next)
+                  toast.success(next ? "已开启 AI 小咪" : "已关闭 AI 小咪")
+                }}
+                className={`relative shrink-0 h-6 w-11 rounded-full transition-colors ${mimiVisible ? "bg-accent" : "bg-foreground/20"}`}
+              >
+                <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${mimiVisible ? "left-[22px]" : "left-0.5"}`} />
+              </button>
+            </div>
+          </SectionCard>
+
+          {/* Subscription history */}
+          <SectionCard title="订阅记录">
+            {subsError ? (
+              <p className="text-xs text-muted-foreground text-center py-4">加载失败</p>
+            ) : subsLoading ? (
+              <div className="flex items-center justify-center py-6">
+                <Loader2 className="h-4 w-4 text-muted-foreground animate-spin" />
+              </div>
+            ) : subs.length === 0 ? (
+              <div className="flex flex-col items-center py-8 gap-2">
+                <ReceiptText className="h-8 w-8 text-foreground/10" />
+                <p className="text-sm text-muted-foreground/60">暂无订阅记录</p>
+              </div>
+            ) : (
+              <div>
+                {subs.map((sub) => (
+                  <SubRow key={sub.id} sub={sub} />
+                ))}
+              </div>
+            )}
+          </SectionCard>
+
+          {/* 退出与注销（原第二张卡也叫「账号安全」，与上面的卡重名，2026-11-24 改名） */}
+          <SectionCard title="退出与注销">
+            <div className="flex items-center justify-between gap-4">
+              <div className="flex flex-col gap-0.5">
+                <p className="text-sm font-medium text-foreground/70">注销账号</p>
+                <p className="text-[11px] text-muted-foreground leading-relaxed">
+                  清空手机号、微信绑定与个人资料，并退出所有设备。
+                  此前练习记录等历史数据会去除身份信息后保留。
+                </p>
+              </div>
+              <button
+                onClick={() => {
+                  setDeleteConfirmText("")
+                  setShowDeleteModal(true)
+                }}
+                className="shrink-0 px-3 py-1.5 rounded-lg text-[12px] font-medium border border-red-500/40 text-red-400 hover:bg-red-500/10 transition-colors"
+              >
+                注销
+              </button>
+            </div>
+          </SectionCard>
+
+          {/* 注销确认弹窗 */}
+          {showDeleteModal && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+              <div
+                className="absolute inset-0 bg-black/60"
+                onClick={() => !deleting && setShowDeleteModal(false)}
+              />
+              <div className="relative rounded-2xl border border-border p-6 w-full max-w-md bg-card flex flex-col gap-4">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-semibold text-foreground">确认注销账号</h3>
+                  <button
+                    onClick={() => setShowDeleteModal(false)}
+                    disabled={deleting}
+                    className="w-7 h-7 rounded-lg bg-muted flex items-center justify-center hover:bg-border transition-colors disabled:opacity-50"
+                  >
+                    <X className="h-3.5 w-3.5 text-muted-foreground" />
+                  </button>
+                </div>
+
+                {/* 把"会失去什么"和"会留下什么"都写清楚：
+                    注销是不可逆的，用户有权在点之前知道边界（同一份口径见
+                    lib/account-deletion，隐私政策也按它表述） */}
+                <div className="rounded-xl bg-muted px-4 py-3 flex flex-col gap-2 text-[12px] leading-relaxed">
+                  <p className="font-medium text-foreground">注销后将被清空：</p>
+                  <p className="text-muted-foreground">
+                    手机号、微信绑定、昵称与头像、邀请码；生词本与句子笔记会被删除；
+                    所有设备退出登录。
+                  </p>
+                  <p className="font-medium text-foreground mt-1">会被保留（去除身份信息）：</p>
+                  <p className="text-muted-foreground">
+                    练习记录、打卡、钻石、金币与订单流水 —— 用于学习统计与财务凭证，不再关联到你。
+                  </p>
+                  <p className="font-medium text-foreground mt-1">不可恢复：</p>
+                  <p className="text-muted-foreground">
+                    {initialUser.isPro && !initialUser.isPartner
+                      ? "剩余会员时长、钻石与金币将随账号一并失效，且无法恢复。"
+                      : "账号内的钻石与金币将清零，且无法恢复。"}
+                  </p>
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <label className="text-[12px] text-muted-foreground">
+                    请输入「{DELETION_CONFIRM_PHRASE}」以确认
+                  </label>
+                  <input
+                    value={deleteConfirmText}
+                    onChange={(e) => setDeleteConfirmText(e.target.value)}
+                    placeholder={DELETION_CONFIRM_PHRASE}
+                    className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-red-500/50"
+                  />
+                </div>
+
+                <div className="flex items-center justify-end gap-2">
+                  <button
+                    onClick={() => setShowDeleteModal(false)}
+                    disabled={deleting}
+                    className="px-4 py-2 rounded-lg text-[13px] font-medium border border-border text-foreground/70 hover:bg-muted transition-colors disabled:opacity-50"
+                  >
+                    取消
+                  </button>
+                  <button
+                    onClick={handleDeleteAccount}
+                    disabled={deleting || !isConfirmPhraseValid(deleteConfirmText)}
+                    className="px-4 py-2 rounded-lg text-[13px] font-semibold bg-red-500 text-white hover:bg-red-600 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                  >
+                    {deleting ? "注销中…" : "确认注销"}
+                  </button>
+                </div>
               </div>
             </div>
-          </div>
-        )}
+          )}
+        </div>
 
       </div>
     </div>
