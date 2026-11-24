@@ -83,6 +83,13 @@ import {
   subscribeSfxEnabled,
 } from "@/lib/sfx"
 import { PRACTICE_MODE_LABELS, type PracticeMode } from "@/lib/practice-mode"
+import {
+  acceptCommittedPracticeText,
+  containsDisallowedEnglishInput,
+  createPracticeCompositionState,
+  finishPracticeComposition,
+  startPracticeComposition,
+} from "@/lib/practice-input-compat"
 import { FeedbackModal } from "@/components/home/FeedbackModal"
 // 意见反馈的上下文登记（2026-11 用户要求：反馈自动带上当前练习内容）。
 // 弹窗在壳层、句子在深层子组件，走单例读取而不是 props 穿透 —— 见模块注释。
@@ -331,7 +338,6 @@ const NEXT_LESSON_AUTOFOCUS_KEY = "typenow:practice:next-lesson-autofocus"
  *   1. 别让拼音/中文被打进答案里（打进去就是莫名其妙判错）；
  *   2. 第一次检测到时明确告诉用户「按 Shift 切英文」，而不是让他自己猜。
  */
-const CJK_RE = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af\uf900-\ufaff]/
 
 /**
  * 一次会话只提示一次：每句都弹会变成新的烦人来源。
@@ -1029,6 +1035,7 @@ export function DictationPractice({
    * 自己的组词打断。所以组词期间一律不碰，等 `compositionend` 再判断结果。
    */
   const imeComposingRef = useRef(false)
+  const compositionStateRef = useRef(createPracticeCompositionState())
 
   // ── refs ───────────────────────────────────────────────────────────────────
   const shellRef = useRef<HTMLDivElement | null>(null)
@@ -1115,6 +1122,8 @@ export function DictationPractice({
    const autoRevealAfterRef = useRef(0)
    const practiceInputModeRef = useRef<PracticeSettings["practiceInputMode"]>("auto")
    const suppressSystemKeyboardRef = useRef(false)
+   const tabletHandwritingEnabledRef = useRef(false)
+   const externalKeyboardEnglishOnlyRef = useRef(false)
   const successPlayRef = useRef(DEFAULT_SUCCESS_PLAY)
   /**
    * 「自动播放次数」的同步镜像。
@@ -1240,6 +1249,8 @@ export function DictationPractice({
    autoRevealAfterRef.current = practiceSettings.autoRevealAfter
    practiceInputModeRef.current = practiceSettings.practiceInputMode
    suppressSystemKeyboardRef.current = practiceSettings.suppressSystemKeyboard
+   tabletHandwritingEnabledRef.current = practiceSettings.tabletHandwritingEnabled
+   externalKeyboardEnglishOnlyRef.current = practiceSettings.externalKeyboardEnglishOnly
   successPlayRef.current = successPlayCount
   loopCountRef.current = loopCount
   confettiRef.current = confetti
@@ -1719,7 +1730,7 @@ export function DictationPractice({
     }
     const configuredSoftInput = practiceInputModeRef.current === "soft"
     const configuredHardwareInput = practiceInputModeRef.current === "hardware"
-    const suppressTouchFocus = suppressSystemKeyboardRef.current && coarsePointerAtMount && !hardwareKeyboardRef.current
+    const suppressTouchFocus = (suppressSystemKeyboardRef.current || externalKeyboardEnglishOnlyRef.current) && !tabletHandwritingEnabledRef.current && coarsePointerAtMount && !hardwareKeyboardRef.current
     const allowTouchFocus =
       appleTouch &&
       !configuredSoftInput &&
@@ -3022,7 +3033,7 @@ export function DictationPractice({
       if (pausedRef.current) return
       // 输入法组词中：这些 keydown 是拼音字母（n/i/h…），不是答案。
       // 放行给输入法，别 preventDefault、也别写进槽位。
-      if (e.nativeEvent.isComposing || e.key === "Process") return
+      if (imeComposingRef.current || e.nativeEvent.isComposing || e.key === "Process" || e.keyCode === 229) return
 
       // 字母/数字/撇号/连字符/斜杠 —— 手动追加，绝不让浏览器默认插入
       if (
@@ -3173,70 +3184,18 @@ export function DictationPractice({
    */
   const handleInput = useCallback((index: number, e: React.FormEvent<HTMLInputElement>) => {
     const el = e.currentTarget
-    /*
-      === 闸门 1：权威值（2026-11 修「手机打不进字」）===
-
-      触屏上直接跳过。理由（真机日志，见 commit 8df16b4）：
-
-        keydown key="Unidentified" composing=true  keyCode=229
-        input   value="ab"
-
-      安卓/鸿蒙输入法把**所有**按键都接走了，keydown 拿不到具体字母，
-      页面走不到下面 `handleKeyDown` 的追加分支，`kdValueRef` 在触屏上
-      永远是空的 —— 闸门本来就拦不到东西，只会在「先接过物理键盘」的
-      混合设备上把输入法上屏的文本改回旧值。
-    */
+    // 组合期间只保留显示，不判题、不跳格；最终值由 compositionend 提交。
+    if (imeComposingRef.current || compositionStateRef.current.isComposing) return
     const authoritative = coarsePointerRef.current ? undefined : kdValueRef.current.get(index)
     if (authoritative !== undefined) {
       if (el.value !== authoritative) el.value = authoritative
       return
     }
-    // 没有 keydown 记录 = 输入法直接改 value（软键盘走这条）
     const raw = el.value
-    /*
-      中文上屏：软键盘/输入法把汉字直接塞进了 value。这不是答案，清掉并提示 ——
-      否则它会留在框里，用户看到的是一串中文然后判错，完全不知道发生了什么。
-    */
-    if (CJK_RE.test(raw)) {
-      el.value = ""
-      setSlotValue(index, "")
+    if (externalKeyboardEnglishOnlyRef.current && containsDisallowedEnglishInput(raw)) {
+      el.value = slotsRef.current[index]?.value ?? ""
       showImeHintOnce()
       return
-    }
-    /*
-      === 闸门 2：组词中也要认文本（2026-11 修「手机打不进字」）===
-
-      以前这里是 `if (imeComposingRef.current) return`：组词期间一律不动
-      state，等 `compositionend` 再上屏。但安卓的实测链路是
-      「所有 keydown 都是 keyCode 229，而 compositionend 未必会来」——
-      文本就此被永久丢弃。
-
-      丢弃的后果比「没反应」更糟：输入框是受控组件（`value={slot.value}`），
-      而本页每秒有一次计时器重渲染，于是**刚打进去的字母一秒内被 React 抹掉**，
-      用户看到的就是「打字打不进去 / 字自己消失」。
-
-      现在改成：组词期间也把框里的文本同步进格子（整体覆盖、幂等，
-      input 事件重复触发不会叠成双字符）。但**只同步文本**，不在这里做
-      跳词 / 提交 —— 空格和回车仍然只由下面那两段（以及
-      `handleKeyDown`）决定，语义一个字没改。
-    */
-    if (imeComposingRef.current) {
-      const composing = raw.replace(/\s+/g, "")
-      if (composing !== raw) el.value = composing
-      if (composing) {
-        sfxTyping()
-        setSlotValue(index, composing)
-      }
-      /*
-        「出现了空白」就当这个词已经上屏，不再等 compositionend。
-
-        安卓的部分输入法不补发 compositionend（真机日志里只有 229 的 keydown
-        和 input），如果这里一律 return，`imeComposingRef` 会一直是 true，
-        后面那个空格分支永远进不去 —— 用户看到的是「词打进去了，但空格不跳词」。
-        输入法提交一个词后紧跟一个空格，这本身就是「这个词结束了」的信号。
-      */
-      if (composing === raw) return
-      imeComposingRef.current = false
     }
     /*
       空格：软键盘会把一个真实的空格插进 value。语义必须和物理键盘一致 ——
@@ -5402,37 +5361,30 @@ export function DictationPractice({
             if (!Number.isFinite(idx) || !slotsRef.current[idx]?.readonly) return
             if (!focusNearestEditable(idx)) void checkAnswerRef.current?.()
           }}
-          onCompositionStart={() => { imeComposingRef.current = true }}
+          onCompositionStart={(e) => {
+            const target = e.target
+            if (!(target instanceof HTMLInputElement) || !target.classList.contains("word-input")) return
+            imeComposingRef.current = true
+            compositionStateRef.current = startPracticeComposition(compositionStateRef.current)
+          }}
           onCompositionEnd={(e) => {
+            const target = e.target
+            if (!(target instanceof HTMLInputElement) || !target.classList.contains("word-input")) return
             imeComposingRef.current = false
-            const data = e.nativeEvent.data ?? ""
-            /*
-              拉丁字母上屏（2026-11 修「手机打不进字」）。
-
-              英文软键盘同样走组合输入：组词期间 `input` 事件里的 value 是
-              **半成品**（自动更正/联想还没定），最终文本在 `compositionend`
-              这一刻才定下来。有些输入法这一次**不再补发 input**，所以在收尾
-              这里再同步一次 —— 覆盖式赋值、幂等，重复同步不会叠字符。
-              走 `input` 收到过的那条路已经同步过了，这里等于补一次保险。
-            */
-            if (!CJK_RE.test(data)) {
-              const target = e.target
-              if (!(target instanceof HTMLInputElement) || !target.classList.contains("word-input")) return
-              const idx = Number(target.dataset.index)
-              if (!Number.isFinite(idx)) return
-              const committed = target.value.replace(/\s+/g, "")
-              if (committed !== target.value) target.value = committed
-              if (slotsRef.current[idx]?.value !== committed) setSlotValue(idx, committed)
+            compositionStateRef.current = finishPracticeComposition(compositionStateRef.current)
+            const idx = Number(target.dataset.index)
+            if (!Number.isFinite(idx)) return
+            const raw = target.value
+            if (externalKeyboardEnglishOnlyRef.current && containsDisallowedEnglishInput(raw)) {
+              target.value = slotsRef.current[idx]?.value ?? ""
+              showImeHintOnce()
               return
             }
-            // 上屏的是中文 → 说明用的还是中文输入法：清掉刚打进去的内容并提示。
-            const el = document.activeElement as HTMLInputElement | null
-            const idx = Number(el?.dataset?.index)
-            if (el && el.classList.contains("word-input") && Number.isFinite(idx)) {
-              el.value = ""
-              setSlotValue(idx, "")
-            }
-            showImeHintOnce()
+            const result = acceptCommittedPracticeText(compositionStateRef.current, raw.replace(/\s+/g, ""))
+            const committed = result.text ?? ""
+            target.value = committed
+            kdValueRef.current.delete(idx)
+            if (slotsRef.current[idx]?.value !== committed) setSlotValue(idx, committed)
           }}
         >
           {/*
@@ -5708,7 +5660,7 @@ export function DictationPractice({
                             data-bwignore="true"
                             lang="en"
                             enterKeyHint="done"
-                            inputMode={"latin" as unknown as "text"}
+                            inputMode={practiceSettings.tabletHandwritingEnabled ? "text" : (practiceSettings.externalKeyboardEnglishOnly || (practiceSettings.suppressSystemKeyboard && practiceSettings.practiceInputMode !== "soft")) ? "none" : "text"}
                             readOnly={slot.readonly}
                             value={slot.value}
                             style={{ width: `${slotWidths[i] ?? baseWidths[i] ?? 80}px` }}
@@ -5843,7 +5795,7 @@ export function DictationPractice({
                          * 「Invalid DOM property `inputmode`. Did you mean `inputMode`?」。
                          * 两者输出的 DOM 属性都是 `inputmode="latin"`。
                          */
-                        inputMode={"latin" as unknown as "text"}
+                        inputMode={practiceSettings.tabletHandwritingEnabled ? "text" : (practiceSettings.externalKeyboardEnglishOnly || (practiceSettings.suppressSystemKeyboard && practiceSettings.practiceInputMode !== "soft")) ? "none" : "text"}
                         readOnly={slot.readonly}
                         value={slot.value}
                         style={{ width: `${slotWidths[i] ?? baseWidths[i] ?? 100}px` }}

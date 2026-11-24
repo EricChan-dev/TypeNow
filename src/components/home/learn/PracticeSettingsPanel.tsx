@@ -813,7 +813,15 @@ export default function PracticeSettingsPanel({
                    />
                    <p className="psx-card-note">外接键盘模式下优先保持焦点；浏览器仍可能响应用户主动点击输入框。</p>
                  </SettingCard>
-                 <SettingCard label="听写辅助">
+                 <SettingCard label="平板与外接键盘">
+                    <div className="psx-switch-stack">
+                      <SwitchRow label="平板手写输入" on={settings.tabletHandwritingEnabled} onToggle={() => onChange({ tabletHandwritingEnabled: !settings.tabletHandwritingEnabled })} />
+                      <p className="psx-card-note">系统输入法执行手写；TypeNow 不绘制笔画。</p>
+                      <SwitchRow label="外接键盘英文输入" on={settings.externalKeyboardEnglishOnly} onToggle={() => onChange({ externalKeyboardEnglishOnly: !settings.externalKeyboardEnglishOnly })} />
+                      <p className="psx-card-note">英文模式不能切换系统输入法，只抑制主动弹出软键盘，并阻止最终中文输入。</p>
+                    </div>
+                  </SettingCard>
+                  <SettingCard label="听写辅助">
                   <SwitchRow
                     label="空格下显示音标"
                     on={settings.showBlankPhonetic}

@@ -86,6 +86,13 @@ import {
   writePracticeSettings,
   type PracticeSettings,
 } from "@/lib/practice-settings"
+import {
+  acceptCommittedPracticeText,
+  containsDisallowedEnglishInput,
+  createPracticeCompositionState,
+  finishPracticeComposition,
+  startPracticeComposition,
+} from "@/lib/practice-input-compat"
 import { AnnotatedSentence } from "@/components/home/learn/AnnotatedSentence"
 import { SpeakingPractice } from "@/components/home/learn/SpeakingPractice"
 import { ExitPracticeModal } from "@/components/home/learn/ExitPracticeModal"
@@ -252,6 +259,7 @@ export function AnimationPractice({
      不用再自己维护「唯一透明 input + 光标位置」那套状态机。 */
   const slotRefs = useRef<Array<HTMLInputElement | null>>([])
   const itemRefs = useRef<Array<HTMLElement | null>>([])
+  const compositionStateRef = useRef(createPracticeCompositionState())
   /** 本句已经播了几遍。放 ref 而不是 state：它在 timeupdate（每 250ms 一次）
    *  里读写，用 state 会拿到旧值，导致复读次数算错。 */
   const playCountRef = useRef(0)
@@ -355,6 +363,8 @@ export function AnimationPractice({
     getPracticeSettingsSnapshot,
     getPracticeSettingsServerSnapshot,
   )
+  const settingsRef = useRef(videoSettings)
+  settingsRef.current = videoSettings
 
   /*
     字幕 / 倍速 / 复读直接由全局设置派生，不再各留一份 useState。
@@ -967,6 +977,7 @@ export function AnimationPractice({
    * 我们的输入是每词一个格子，敲完最后一格会自动结算，但句乐部允许敲到一半
    * 主动提交 —— 所以「提交」要能随时把当前内容判一遍。 */
   const submitAnswer = useCallback(() => {
+    if (compositionStateRef.current.isComposing) return
     // 逐格判定，并把结果落到 `wrong` 上：**没填的格子也要标红**
     // （用户要求「按 enter 的话，没填的横线也要变红」）。
     const judge = getPracticeSettingsSnapshot()
@@ -1199,6 +1210,7 @@ export function AnimationPractice({
 
   const handleSlotKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLInputElement>, at: number) => {
+      if (compositionStateRef.current.isComposing) return
       if (e.key === " " || e.key === "Enter") {
         e.preventDefault()
         /*
@@ -1268,7 +1280,17 @@ export function AnimationPractice({
 
   /** 输入框受控值：只写草稿，判题在空格/回车时做（与练习页一致）。 */
   const handleSlotChange = useCallback(
-    (at: number, value: string) => {
+    (at: number, value: string, committed = false) => {
+      if (!committed && compositionStateRef.current.isComposing) return
+      if (committed) {
+        const accepted = acceptCommittedPracticeText(compositionStateRef.current, value)
+        value = accepted.text ?? ""
+      }
+      const inputSettings = settingsRef.current
+      if (inputSettings.externalKeyboardEnglishOnly && containsDisallowedEnglishInput(value)) {
+        setResult({ text: "请使用英文输入法", tone: "keep" })
+        value = value.slice(0, value.search(/[\u3400-\u4dbf\u4e00-\u9fff\u{20000}-\u{2ffff}]/u))
+      }
       /*
         手机/平板的软键盘：空格**不会**以 `keydown` 的形式到达（被输入法当组词
         分隔吃掉了），而是直接把一个 U+0020 塞进 input 的 value。于是原来的实现
@@ -2146,10 +2168,18 @@ export function AnimationPractice({
                               autoCorrect="off"
                               spellCheck={false}
                               lang="en"
+                               inputMode={videoSettings.tabletHandwritingEnabled ? "text" : ("latin" as "text")}
                               enterKeyHint="done"
                               aria-label={`第 ${i + 1} 个词`}
                               onChange={(e) => handleSlotChange(i, e.target.value)}
-                              onKeyDown={(e) => handleSlotKeyDown(e, i)}
+                              onCompositionStart={() => {
+                                 compositionStateRef.current = startPracticeComposition(compositionStateRef.current)
+                               }}
+                               onCompositionEnd={(e) => {
+                                 compositionStateRef.current = finishPracticeComposition(compositionStateRef.current)
+                                 handleSlotChange(i, e.currentTarget.value, true)
+                               }}
+                               onKeyDown={(e) => handleSlotKeyDown(e, i)}
                               onFocus={(e) => {
                                 setCursor(i)
                                 setSlotFocus(i)

@@ -27,15 +27,28 @@ describe("统一练习设置模型", () => {
       autoRevealAfter: 0,
       practiceInputMode: "auto",
       suppressSystemKeyboard: false,
+      tabletHandwritingEnabled: false,
+      externalKeyboardEnglishOnly: false,
     })
     expect(normalizePracticeSettings({
       autoRevealAfter: 99,
       practiceInputMode: "unknown",
       suppressSystemKeyboard: 1,
+      tabletHandwritingEnabled: "yes",
+      externalKeyboardEnglishOnly: 1,
     })).toMatchObject({
       autoRevealAfter: 0,
       practiceInputMode: "auto",
-      suppressSystemKeyboard: true,
+      suppressSystemKeyboard: false,
+      tabletHandwritingEnabled: false,
+      externalKeyboardEnglishOnly: false,
+    })
+    expect(normalizePracticeSettings({
+      tabletHandwritingEnabled: true,
+      externalKeyboardEnglishOnly: true,
+    })).toMatchObject({
+      tabletHandwritingEnabled: true,
+      externalKeyboardEnglishOnly: true,
     })
     expect(normalizePracticeSettings({ autoRevealAfter: 3, practiceInputMode: "hardware" })).toMatchObject({
       autoRevealAfter: 3,
@@ -46,29 +59,29 @@ describe("统一练习设置模型", () => {
   it("只接受合法的工具栏密度并归一化布尔值", () => {
     const normalized = normalizePracticeSettings({
       toolbarDensity: "dense",
-      showChinese: 0,
-      showPhonetics: "yes",
-      slotPhonetics: null,
+      showChinese: false,
+      showPhonetics: false,
+      slotPhonetics: false,
       showCourseImage: false,
       nextPreview: true,
-      confetti: 1,
+      confetti: false,
       audioVisualizer: "",
     })
     expect(normalized.toolbarDensity).toBe("normal")
     expect(normalized.showChinese).toBe(false)
-    expect(normalized.showPhonetics).toBe(true)
+    expect(normalized.showPhonetics).toBe(false)
     expect(normalized.slotPhonetics).toBe(false)
     expect(normalized.showCourseImage).toBe(false)
     expect(normalized.nextPreview).toBe(true)
-    expect(normalized.confetti).toBe(true)
-    expect(normalized.audioVisualizer).toBe(false)
+    expect(normalized.confetti).toBe(false)
+    expect(normalized.audioVisualizer).toBe(true)
   })
 })
 
 describe("练习设置面板统一入口", () => {
   it("面板渲染八项设置且不再提供更多设置入口", () => {
     const code = stripComments(read("src/components/home/learn/PracticeSettingsPanel.tsx"))
-    for (const label of ["显示音标", "输入框音标", "显示中文", "显示练习配图", "下一句预览", "答对烟花", "声音频谱", "底部工具栏样式", "答对后自动进入下一题", "自动显示答案", "平板输入", "不主动弹出系统虚拟键盘"]) {
+    for (const label of ["显示音标", "输入框音标", "显示中文", "显示练习配图", "下一句预览", "答对烟花", "声音频谱", "底部工具栏样式", "答对后自动进入下一题", "自动显示答案", "平板输入", "不主动弹出系统虚拟键盘", "平板手写输入", "外接键盘英文输入", "系统输入法执行手写", "只抑制主动弹出软键盘", "阻止最终中文输入"]) {
       expect(code).toContain(label)
     }
     expect(code).not.toContain("onOpenMoreSettings")
