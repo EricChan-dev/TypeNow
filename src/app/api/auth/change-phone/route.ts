@@ -87,6 +87,7 @@ export async function POST(request: NextRequest) {
       and(
         eq(verificationCodes.phone, phone),
         eq(verificationCodes.code, code),
+        eq(verificationCodes.purpose, "bind_phone"),
         eq(verificationCodes.used, 0),
         gt(verificationCodes.expiresAt, new Date()),
       ),

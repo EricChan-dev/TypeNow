@@ -58,7 +58,7 @@ describe("helper 与组件接线", () => {
     const src = read("src/components/auth/LoginForm.tsx")
     expect(src).toContain("trackLoginView(")
     // 依赖数组为空：只在挂载时一次
-    expect(src).toMatch(/trackLoginView\(searchParams\.get\("from"\) \?\? undefined\)\n[\s\S]{0,200}\}, \[\]\)/)
+    expect(src).toMatch(/trackLoginView\(searchParams\.get\("from"\)\s*\?\?\s*undefined\)[\s\S]{0,200}\},\s*\[\]\)/)
   })
 })
 

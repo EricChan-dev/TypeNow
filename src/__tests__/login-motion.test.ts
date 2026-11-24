@@ -61,7 +61,7 @@ describe("login pointer motion shell", () => {
     expect(page).toContain('if (bind === "1") redirect(bindGatePath(safeNextPath(rawNext)))')
     expect(page).toContain("needsPhoneBinding({ phone: user.phone, devBypass })")
     expect(page).toContain('redirect("/home")')
-    expect(page).toContain("wechatInApp && !error ? \"wechat\" : touchOnly ? \"phone\" : \"wechat\"")
+    expect(page).toContain('wechatInApp ? (error ? "phone" : "wechat") : touchOnly ? "phone" : "wechat"')
     expect(page).toContain("<Suspense")
     expect(page).toContain("<LoginBanner />")
     expect(page).toContain("<LoginSupportLinks />")

@@ -124,6 +124,7 @@ export function BindPhoneForm({ next }: { next: string }) {
           />
           <SmsSlider
             phone={phone}
+             purpose="bind_phone"
             id="bind-page-sms-slider"
             triggerClassName="shrink-0 rounded-md px-2 py-1 text-[12px] font-medium text-[#2563eb] transition-opacity hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-50"
           />

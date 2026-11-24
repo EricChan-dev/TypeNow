@@ -33,6 +33,7 @@ export const users = mysqlTable(
   {
     id: varchar("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
     phone: varchar("phone", { length: 20 }).unique(),
+    passwordHash: varchar("password_hash", { length: 255 }),
     email: varchar("email", { length: 255 }).unique(),
     name: varchar("name", { length: 100 }),
     avatar: text("avatar"),
@@ -224,6 +225,8 @@ export const verificationCodes = mysqlTable(
     id: varchar("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
     phone: varchar("phone", { length: 20 }).notNull(),
     code: varchar("code", { length: 10 }).notNull(),
+    // 用途隔离：旧记录/旧客户端默认 login，重置和绑定验证码不可跨场景使用。
+    purpose: varchar("purpose", { length: 32 }).notNull().default("login"),
     ip: varchar("ip", { length: 50 }).notNull().default(""),
     // 阿里云返回的 bizId：这条短信在服务商侧的唯一标识。
     // 用于事后查投递回执（见 lib/aliyun-sms 的 querySendDetails）；

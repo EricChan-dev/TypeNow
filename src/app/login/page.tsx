@@ -110,7 +110,7 @@ export default async function LoginPage({
    * 「跳走 → 回来 → 再跳走」的死循环。用户此时需要的是另一条路。
    */
   const initialTab: "wechat" | "phone" =
-    wechatInApp && !error ? "wechat" : touchOnly ? "phone" : "wechat"
+    wechatInApp ? (error ? "phone" : "wechat") : touchOnly ? "phone" : "wechat"
 
   return (
     <LoginMotionShell>
@@ -138,7 +138,7 @@ export default async function LoginPage({
           <div className="main_box login-ref__form-card">
             <div className="login-ref__intro">
               <h1>登录您的账号</h1>
-              <p>请输入手机号和验证码</p>
+              <p>{touchOnly || (wechatInApp && error) ? "请输入手机号和验证码" : wechatInApp ? "使用微信登录，或选择手机号登录" : "微信扫码登录，手机号登录作为备选方式"}</p>
             </div>
 
             <Suspense

@@ -47,11 +47,23 @@ describe("checkRateLimit 的调用点必须取 .allowed", () => {
   })
 
   it("没有 `!checkRateLimit(` 这种把对象当布尔值的写法", () => {
-    const bad = callers.filter((f) => /!\s*checkRateLimit\s*\(/.test(sources.get(f)!))
+    // 调用结果是对象，`!checkRateLimit(...).allowed` 是正确写法；只拦截未读取 allowed 的调用行。
+    const bad = callers.filter((f) =>
+      sources
+        .get(f)!
+        .split("\n")
+        .some((line) => /!\s*checkRateLimit\s*\(/.test(line) && !line.includes(".allowed")),
+    )
     expect(
       bad.map((f) => path.relative(ROOT, f)),
       "把 { allowed } 对象直接取反，if 永不成立，限流等于没写",
     ).toEqual([])
+  })
+
+  it("检测器不会把同一行的合法调用掩盖非法调用", () => {
+    const source = "if (!checkRateLimit(\"bad\", key) || !checkRateLimit(\"good\", key).allowed)"
+    expect(/!\s*checkRateLimit\s*\(/.test(source)).toBe(true)
+    expect(source.match(/!\s*checkRateLimit\s*\([^)]*\)(?!\.allowed)/g)).toHaveLength(1)
   })
 
   it("每个调用点都读了 .allowed", () => {

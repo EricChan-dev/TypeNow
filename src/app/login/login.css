@@ -364,6 +364,38 @@
   background: #fff;
 }
 
+/* ── 扫码主入口与手机号次级面板 ───────────────────────────────── */
+.login-ref .wechat-primary-label {
+  margin: 0 0 12px;
+  text-align: center;
+  color: #0f172a;
+  font-size: 18px;
+  font-weight: 700;
+}
+.login-ref .login-panel-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 28px;
+  margin-bottom: 12px;
+}
+.login-ref .login-back-wechat,
+.login-ref .login-mode-links button {
+  border: 0;
+  background: transparent;
+  color: var(--brand);
+  cursor: pointer;
+  font: inherit;
+}
+.login-ref .login-back-wechat { font-size: 13px; }
+.login-ref .login-mode-links {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 12px;
+  font-size: 13px;
+}
+
 /* ── 右栏：登录表单 ─────────────────────────────────────────────── */
 .login-ref .main_box {
   width: 55%;

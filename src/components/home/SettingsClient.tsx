@@ -8,7 +8,7 @@ import { animate, stagger } from "animejs"
 import {
   Camera, Check, Loader2, Phone, Crown,
   ChevronRight, Smartphone, MessageCircle,
-  ShieldCheck, ReceiptText, Sparkles, X, Plus, Wallet,
+  ShieldCheck, ReceiptText, Sparkles, X, Plus, Wallet, LockKeyhole,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
@@ -208,6 +208,10 @@ export function SettingsClient({ initialUser }: { initialUser: InitialUser }) {
   const [phoneValue, setPhoneValue] = useState("")
   const [codeValue, setCodeValue] = useState("")
   const [binding, setBinding] = useState(false)
+  const [password, setPassword] = useState("")
+  const [confirmPassword, setConfirmPassword] = useState("")
+  const [passwordSaving, setPasswordSaving] = useState(false)
+  const [passwordState, setPasswordState] = useState<"idle" | "success" | "already-set">("idle")
   // 注销账号（自助）
   const [showDeleteModal, setShowDeleteModal] = useState(false)
   const [deleteConfirmText, setDeleteConfirmText] = useState("")
@@ -220,6 +224,45 @@ export function SettingsClient({ initialUser }: { initialUser: InitialUser }) {
    * 如实显示出来 —— 这一处不能像普通表单那样统一报"操作失败"，否则用户
    * 根本不知道要先提现。
    */
+  async function handleSetPassword(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setPasswordState("idle")
+    if (password !== confirmPassword) {
+      toast.error("两次输入的密码不一致")
+      return
+    }
+    setPasswordSaving(true)
+    try {
+      const response = await fetch("/api/auth/set-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password, confirmPassword }),
+      })
+      const payload = (await response.json().catch(() => null)) as { code?: string } | null
+      if (!response.ok) {
+        if (payload?.code === "password_already_set") {
+          setPasswordState("already-set")
+          return
+        }
+        if (payload?.code === "phone_binding_required") {
+          toast.error("请先绑定手机号，再设置密码")
+          setShowPhoneBind(true)
+          return
+        }
+        toast.error(payload?.code === "invalid_password" ? "密码需为 8-32 位且包含字母和数字" : "设置密码失败，请稍后重试")
+        return
+      }
+      setPassword("")
+      setConfirmPassword("")
+      setPasswordState("success")
+      toast.success("密码已设置")
+    } catch {
+      toast.error("网络异常，请稍后重试")
+    } finally {
+      setPasswordSaving(false)
+    }
+  }
+
   async function handleDeleteAccount() {
     setDeleting(true)
     try {
@@ -643,6 +686,7 @@ export function SettingsClient({ initialUser }: { initialUser: InitialUser }) {
                     深色面板下按钮自带样式（登录页那个靠 login.css 的既有规则）。 */}
                 <SmsSlider
                   phone={phoneValue}
+                  purpose="bind_phone"
                   tone="dark"
                   id="settings-sms-slider"
                   triggerClassName="shrink-0 rounded-lg border border-border bg-muted px-3 py-2 text-sm font-medium text-brand transition-all hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50"
@@ -671,6 +715,78 @@ export function SettingsClient({ initialUser }: { initialUser: InitialUser }) {
               )}
             </div>
           )}
+
+          <div className="h-px bg-border" />
+
+          {/* Initial password: this is intentionally only offered from the authenticated settings page. */}
+          <div className="space-y-3 py-0.5" aria-labelledby="initial-password-title">
+            <div className="flex items-center gap-3">
+              <div className="w-8 h-8 rounded-xl bg-muted flex items-center justify-center shrink-0">
+                <LockKeyhole className="h-3.5 w-3.5 text-brand" aria-hidden="true" />
+              </div>
+              <div>
+                <p id="initial-password-title" className="text-[11px] text-muted-foreground">手机号密码</p>
+                <p className="text-sm text-foreground/70 font-medium mt-0.5">设置初始密码</p>
+              </div>
+            </div>
+            <p className="text-[11px] leading-relaxed text-muted-foreground">
+              设置后可使用手机号和密码登录。密码只会以安全哈希保存，不会显示或记录明文。
+            </p>
+            {passwordState === "success" ? (
+              <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/[0.07] px-3.5 py-3 text-[12px] text-emerald-400" role="status">
+                密码已设置，可以使用手机号密码登录。
+              </div>
+            ) : passwordState === "already-set" ? (
+              <div className="rounded-xl border border-amber-500/25 bg-amber-500/[0.07] px-3.5 py-3 text-[12px] text-amber-400" role="status">
+                该账号已经设置过密码。如需修改，请先使用忘记密码流程重置。
+              </div>
+            ) : (
+              <form className="space-y-3" onSubmit={handleSetPassword}>
+                <div>
+                  <label htmlFor="settings-initial-password" className="sr-only">新密码</label>
+                  <input
+                    id="settings-initial-password"
+                    type="password"
+                    value={password}
+                    onChange={(event) => setPassword(event.target.value)}
+                    autoComplete="new-password"
+                    minLength={8}
+                    maxLength={32}
+                    required
+                    placeholder="新密码（8-32 位，含字母和数字）"
+                    className="w-full bg-muted border border-border rounded-lg px-3 py-2.5 text-sm text-foreground placeholder:text-muted-foreground/40 focus:outline-none focus:border-brand/50 focus:ring-1 focus:ring-brand/30 transition-all"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="settings-confirm-password" className="sr-only">确认新密码</label>
+                  <input
+                    id="settings-confirm-password"
+                    type="password"
+                    value={confirmPassword}
+                    onChange={(event) => setConfirmPassword(event.target.value)}
+                    autoComplete="new-password"
+                    minLength={8}
+                    maxLength={32}
+                    required
+                    placeholder="再次输入新密码"
+                    className="w-full bg-muted border border-border rounded-lg px-3 py-2.5 text-sm text-foreground placeholder:text-muted-foreground/40 focus:outline-none focus:border-brand/50 focus:ring-1 focus:ring-brand/30 transition-all"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={passwordSaving}
+                  className="w-full py-2.5 rounded-xl text-sm font-semibold text-white flex items-center justify-center gap-2 transition-all disabled:cursor-not-allowed disabled:opacity-60"
+                  style={{
+                    background: "linear-gradient(135deg, var(--brand-strong), var(--brand))",
+                    boxShadow: "0 0 16px color-mix(in oklab, var(--brand) 25%, transparent)",
+                  }}
+                >
+                  {passwordSaving ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <LockKeyhole className="h-4 w-4" aria-hidden="true" />}
+                  {passwordSaving ? "设置中…" : "设置密码"}
+                </button>
+              </form>
+            )}
+          </div>
 
           <div className="h-px bg-border" />
 

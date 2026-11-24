@@ -67,6 +67,7 @@ const h = vi.hoisted(() => {
       return chain([])
     },
     insert: () => ({ values: async () => {} }),
+    transaction: async (callback: (tx: unknown) => unknown) => callback(db),
     delete: () => ({ where: async () => {} }),
   }
 

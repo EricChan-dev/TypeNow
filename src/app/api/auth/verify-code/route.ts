@@ -83,6 +83,7 @@ export async function POST(request: NextRequest) {
         and(
           eq(verificationCodes.phone, phone),
           eq(verificationCodes.code, code),
+          eq(verificationCodes.purpose, "login"),
           eq(verificationCodes.used, 0),
           gt(verificationCodes.expiresAt, new Date())
         )
@@ -95,10 +96,13 @@ export async function POST(request: NextRequest) {
     }
 
     // Mark code as used
-    await db
+    const claim = await db
       .update(verificationCodes)
       .set({ used: 1 })
-      .where(eq(verificationCodes.id, record.id))
+      .where(and(eq(verificationCodes.id, record.id), eq(verificationCodes.used, 0)))
+    if ((claim[0]?.affectedRows ?? 0) === 0) {
+      return NextResponse.json({ error: "验证码已使用，请重新获取" }, { status: 409 })
+    }
   }
 
   // Find or create user
