@@ -76,6 +76,10 @@ export function createYoudaoSpeechInput(handlers: SpeechInputHandlers): SpeechIn
     if (!Ctor) return
     const ctx = new Ctor()
     audioCtx = ctx
+    // 无用户手势/自动播放策略下 AudioContext 可能停在 suspended：
+    // 那样 analyser 永远读到全 0，静音检测就永远不会触发「说完了」。
+    // 录音本身就是点麦克风触发的，这里 resume 是合法且必要的。
+    void ctx.resume().catch(() => {})
     const source = ctx.createMediaStreamSource(media)
     const analyser = ctx.createAnalyser()
     analyser.fftSize = 1024
