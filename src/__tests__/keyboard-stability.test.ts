@@ -129,6 +129,7 @@ describe("iPad 实体键盘自动聚焦", () => {
     expect(src).toContain("NEXT_LESSON_AUTOFOCUS_KEY")
     expect(src).toContain("sessionStorage.setItem(NEXT_LESSON_AUTOFOCUS_KEY")
     expect(src).toContain("sessionStorage.removeItem(NEXT_LESSON_AUTOFOCUS_KEY)")
-    expect(src).toContain("appleTouch && (currentIndex === 0 || enteredNextLesson)")
+    expect(src).toContain("appleTouch &&")
+    expect(src).toContain("(configuredHardwareInput || currentIndex === 0 || enteredNextLesson)")
   })
 })

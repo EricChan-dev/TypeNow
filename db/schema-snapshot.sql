@@ -952,7 +952,7 @@ CREATE TABLE `users` (
   `referred_at` datetime DEFAULT NULL,
   `referral_locked_until` datetime DEFAULT NULL,
   `is_partner` tinyint NOT NULL DEFAULT '0',
-  `partner_tier` enum('standard','senior') NOT NULL DEFAULT 'standard',
+  `partner_tier` enum('standard','senior','strategic') NOT NULL DEFAULT 'standard',
   `partner_agreed_at` datetime DEFAULT NULL,
   `diamonds` int NOT NULL DEFAULT '0',
   `check_in_goal` int NOT NULL DEFAULT '50' COMMENT '每日打卡目标＝当日练习句数（默认 50、最低 20、无上限；语义见 lib/coins.ts）',

@@ -81,8 +81,10 @@ describe("订阅激活路径的接线（只写判定不接线等于没做）", (
     expect(throwIdx).toBeGreaterThan(insertIdx)
   })
 
-  it("追溯扫描保留「失败不阻断」，但会打出可检索的 CRITICAL 痕迹", () => {
-    expect(src).toContain("追溯佣金写入失败，需人工补记")
+  it("开通合伙人不会追溯扫描历史订单", () => {
+    // 合伙人等级只对开通后的新成交生效，避免历史订单按当前等级补记或重算佣金。
+    expect(src).not.toContain("追溯佣金写入失败，需人工补记")
+    expect(src).not.toContain("scan referred users' past purchases")
   })
 })
 

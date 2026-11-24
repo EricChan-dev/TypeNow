@@ -169,15 +169,15 @@ export const WITHDRAW_MIN_FEN = Math.max(MIN_WITHDRAW_FEN, WITHDRAW_CHANNEL_MIN_
  *   · 会员卡（月度/季度/年度订阅，PlanKey: monthly|quarterly|yearly）
  *       —— 首单 60%、续签 50%；
  *   · 合伙人版（终身买断，PlanKey: partner，无续签）
- *       —— 普通合伙人 50%，高级合伙人 60%（first/renewal 同值：
+ *       —— 普通 50%，高级 60%，战略 80%（first/renewal 同值：
  *          终身买断不存在真正的「续费」）。
  *
  * 历史：2026-10 曾把会员卡调成首单 60% / 续签 40%；2026-11-12 降回 50% / 30%；
  * 2026-11-19 又提到 60% / 50%（首单回到 60%，续签从 30% 提到 50%）。
  * 调比例只影响**新成交**的订单，已入账的佣金不动（账本按成交时的比例落 rate 列）。
  *
- * 档位只看订单上的 plan（见 commissionTierOf），与推广员自己是什么会员无关：
- * 推广**资格**由 is_partner 把关（合伙人版专属），佣金**比例**只由成交产品决定。
+ * 档位看订单上的 plan（见 commissionTierOf）；合伙人版比例还取决于推广员等级。
+ * 推广**资格**由 is_partner 把关，会员卡比例与推广员等级无关。
  *
  * 「首购」只看**真正结算过**的佣金 —— 被退款扣回（`clawed_back`）的记录不算数，
  * 否则被推荐人退款后重新购买会被判成续费，会员卡佣金从 60% 掉到 50%，
@@ -199,11 +199,12 @@ export type CommissionTier = keyof typeof COMMISSION_RATE
  * 等级描述「推广员是谁」。同一笔合伙人版订单，普通合伙人拿 50%、高级拿 60%，
  * 用档位承载等级会让 `commissionTierOf(plan)` 依赖推广员，签名会一路传染。
  */
-export type PartnerTier = "standard" | "senior"
+export type PartnerTier = "standard" | "senior" | "strategic"
 
 export const PARTNER_TIER_LABELS: Record<PartnerTier, string> = {
   standard: "普通合伙人",
   senior: "高级合伙人",
+  strategic: "战略合伙人",
 }
 
 /**
@@ -214,6 +215,8 @@ export const PARTNER_TIER_LABELS: Record<PartnerTier, string> = {
  * 仍然写成两段是为了和 COMMISSION_RATE 的结构保持一致，避免调用方分叉。
  */
 export const SENIOR_PARTNER_COMMISSION_RATE = { first: 0.6, renewal: 0.6 } as const
+/** 战略合伙人只调整合伙人版，会员卡仍使用基准比例。 */
+export const STRATEGIC_PARTNER_COMMISSION_RATE = { first: 0.8, renewal: 0.8 } as const
 
 /** 订单的 plan → 佣金档位（除合伙人版终身买断外，都按会员卡订阅计）。 */
 export function commissionTierOf(plan: string): CommissionTier {
@@ -224,7 +227,7 @@ export function commissionTierOf(plan: string): CommissionTier {
  * 一笔订单的佣金比例。
  *
  * @param partnerTier 推广员的等级；缺省按 standard（存量数据与所有旧调用点）。
- *   等级只影响合伙人版：高级 60%，普通 50%。会员卡两者一致。
+ *   等级只影响合伙人版：战略 80%、高级 60%、普通 50%；会员卡一致。
  */
 export function commissionRateFor(
   plan: string,
@@ -232,6 +235,9 @@ export function commissionRateFor(
   partnerTier: PartnerTier = "standard",
 ): number {
   const tier = COMMISSION_RATE[commissionTierOf(plan)]
+  if (partnerTier === "strategic" && tier === COMMISSION_RATE.partner) {
+    return isFirst ? STRATEGIC_PARTNER_COMMISSION_RATE.first : STRATEGIC_PARTNER_COMMISSION_RATE.renewal
+  }
   if (partnerTier === "senior" && tier === COMMISSION_RATE.partner) {
     return isFirst ? SENIOR_PARTNER_COMMISSION_RATE.first : SENIOR_PARTNER_COMMISSION_RATE.renewal
   }
@@ -243,9 +249,7 @@ export function commissionRateFor(
  * 审批弹窗要写清「选高级会发生什么」，不要在前端拼字符串。
  */
 export function partnerPlanPercent(tier: PartnerTier): string {
-  return commissionPercent(
-    tier === "senior" ? SENIOR_PARTNER_COMMISSION_RATE.first : COMMISSION_RATE.partner.first,
-  )
+  return commissionPercent(commissionRateFor("partner", true, tier))
 }
 
 /**

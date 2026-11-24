@@ -11,6 +11,7 @@ import {
   Input,
   Modal,
   Radio,
+  Select,
   Space,
   Table,
   Tag,
@@ -91,8 +92,15 @@ async function fetchApplications(): Promise<ApplicationRow[]> {
   return json.data ?? []
 }
 
-async function fetchPartners(q: string): Promise<{ data: PartnerRow[]; seniorCount: number }> {
-  const url = q ? `/api/admin/partners?q=${encodeURIComponent(q)}` : "/api/admin/partners"
+async function fetchPartners(
+  q: string,
+  tier: PartnerTier | "all",
+): Promise<{ data: PartnerRow[]; seniorCount: number }> {
+  const params = new URLSearchParams()
+  if (q) params.set("q", q)
+  if (tier !== "all") params.set("tier", tier)
+  const query = params.toString()
+  const url = query ? `/api/admin/partners?${query}` : "/api/admin/partners"
   const res = await fetch(url, { cache: "no-store" })
   const json = (await res.json()) as {
     data?: PartnerRow[]
@@ -120,6 +128,7 @@ export function PartnerApprovalSection() {
   const [seniorCount, setSeniorCount] = useState(0)
   const [partnersLoading, setPartnersLoading] = useState(true)
   const [query, setQuery] = useState("")
+  const [tierFilter, setTierFilter] = useState<PartnerTier | "all">("all")
   const [tierTarget, setTierTarget] = useState<{ row: PartnerRow; next: PartnerTier } | null>(null)
 
   const reloadApplications = useCallback(async () => {
@@ -134,10 +143,10 @@ export function PartnerApprovalSection() {
   }, [messageApi])
 
   const reloadPartners = useCallback(
-    async (q: string) => {
+    async (q: string, selectedTier: PartnerTier | "all" = tierFilter) => {
       setPartnersLoading(true)
       try {
-        const { data, seniorCount: seniors } = await fetchPartners(q)
+        const { data, seniorCount: seniors } = await fetchPartners(q, selectedTier)
         setPartners(data)
         setSeniorCount(seniors)
       } catch (e) {
@@ -146,7 +155,7 @@ export function PartnerApprovalSection() {
         setPartnersLoading(false)
       }
     },
-    [messageApi],
+    [messageApi, tierFilter],
   )
 
   /**
@@ -167,7 +176,7 @@ export function PartnerApprovalSection() {
         setAppsLoading(false)
         messageApi.error(e instanceof Error ? e.message : "加载申请失败")
       })
-    void fetchPartners("")
+    void fetchPartners("", "all")
       .then(({ data, seniorCount: seniors }) => {
         if (!alive) return
         setPartners(data)
@@ -340,15 +349,33 @@ export function PartnerApprovalSection() {
           </Space>
         }
         extra={
-          <Input.Search
-            allowClear
-            placeholder="搜索姓名 / 手机号"
-            style={{ width: 240 }}
-            onSearch={(v) => {
-              setQuery(v.trim())
-              void reloadPartners(v.trim())
-            }}
-          />
+          <Space>
+            <Select
+              value={tierFilter}
+              style={{ width: 150 }}
+              options={[
+                { value: "all", label: "全部等级" },
+                { value: "standard", label: PARTNER_TIER_LABELS.standard },
+                { value: "senior", label: PARTNER_TIER_LABELS.senior },
+                { value: "strategic", label: PARTNER_TIER_LABELS.strategic },
+              ]}
+              onChange={(value) => {
+                const next = value as PartnerTier | "all"
+                setTierFilter(next)
+                void reloadPartners(query, next)
+              }}
+            />
+            <Input.Search
+              allowClear
+              placeholder="搜索姓名 / 手机号"
+              style={{ width: 240 }}
+              onSearch={(v) => {
+                const next = v.trim()
+                setQuery(next)
+                void reloadPartners(next, tierFilter)
+              }}
+            />
+          </Space>
         }
       >
         <Table<PartnerRow>
@@ -377,7 +404,7 @@ export function PartnerApprovalSection() {
               dataIndex: "tierLabel",
               width: 130,
               render: (v: string, r) => (
-                <Tag color={r.partnerTier === "senior" ? "gold" : "default"}>{v}</Tag>
+                <Tag color={r.partnerTier === "strategic" ? "purple" : r.partnerTier === "senior" ? "gold" : "default"}>{v}</Tag>
               ),
             },
             {
@@ -402,17 +429,20 @@ export function PartnerApprovalSection() {
               key: "action",
               width: 150,
               render: (_, r) => (
-                <Button
-                  size="small"
-                  onClick={() =>
-                    setTierTarget({
-                      row: r,
-                      next: r.partnerTier === "senior" ? "standard" : "senior",
-                    })
-                  }
-                >
-                  {r.partnerTier === "senior" ? "降为普通" : "升级为高级"}
-                </Button>
+                <Select
+                size="small"
+                value={r.partnerTier}
+                style={{ width: 140 }}
+                options={[
+                  { value: "standard", label: PARTNER_TIER_LABELS.standard },
+                  { value: "senior", label: PARTNER_TIER_LABELS.senior },
+                  { value: "strategic", label: PARTNER_TIER_LABELS.strategic },
+                ]}
+                onChange={(value) => {
+                  const next = value as PartnerTier
+                  if (next !== r.partnerTier) setTierTarget({ row: r, next })
+                }}
+              />
               ),
             },
           ]}
@@ -486,6 +516,13 @@ export function PartnerApprovalSection() {
               {partnerPlanPercent("senior")}。仅后台可见，用户端不展示。
             </div>
           </Radio>
+          <Radio value="strategic">
+            <b>{PARTNER_TIER_LABELS.strategic}</b>
+            <div style={{ fontSize: 12, color: "#8c8c8c" }}>
+              会员卡与普通一致（{SUB_FIRST_PCT} / {SUB_RENEWAL_PCT}）；合伙人版提高到{" "}
+              {partnerPlanPercent("strategic")}。仅后台可见，用户端不展示。
+            </div>
+          </Radio>
         </Radio.Group>
         {approveTarget?.alreadyPartner && (
           <Alert
@@ -519,9 +556,11 @@ export function PartnerApprovalSection() {
       <Modal
         open={tierTarget !== null}
         title={
-          tierTarget?.next === "senior"
-            ? "升级为高级合伙人"
-            : "降为普通合伙人"
+          tierTarget?.next === "strategic"
+            ? "调整为战略合伙人"
+            : tierTarget?.next === "senior"
+              ? "调整为高级合伙人"
+              : "降为普通合伙人"
         }
         okText="确认变更"
         confirmLoading={submitting}

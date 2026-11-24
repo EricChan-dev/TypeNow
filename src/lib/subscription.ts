@@ -115,37 +115,6 @@ async function grantPartnerAccess(userId: string): Promise<void> {
     .set({ isPartner: 1, partnerAgreedAt: new Date(), inviteCode })
     .where(eq(users.id, userId))
 
-  // Retroactive: scan referred users' past purchases and award commissions
-  const referredUsers = await db
-    .select({
-      userId: users.id,
-      orderId: subscriptions.paymentOrderId,
-      // 佣金比例按成交产品分档，追溯补记同样要知道这一单买的是什么
-      plan: subscriptions.plan,
-    })
-    .from(users)
-    .innerJoin(subscriptions, eq(users.id, subscriptions.userId))
-    .where(eq(users.referredBy, userId))
-
-  for (const row of referredUsers) {
-    if (!row.orderId) continue
-    const [order] = await db
-      .select({ amount: paymentOrdersTable.amount })
-      .from(paymentOrdersTable)
-      .where(and(eq(paymentOrdersTable.id, row.orderId), eq(paymentOrdersTable.status, "paid")))
-      .limit(1)
-    if (order?.amount) {
-      // 追溯扫描刻意保持"失败不阻断"：这是合伙人开通之后的补记，
-      // 让它把整笔开通事务炸掉更糟。但必须留下可检索的 CRITICAL 痕迹 ——
-      // 这一档没有重试路径，靠日志人工补。
-      await triggerCommission(row.userId, row.orderId, order.amount, row.plan ?? "").catch((e) =>
-        console.error(
-          `[Partner] CRITICAL: 追溯佣金写入失败，需人工补记 referredUserId=${row.userId} orderId=${row.orderId}`,
-          e,
-        )
-      )
-    }
-  }
 }
 
 /**
@@ -214,7 +183,7 @@ async function triggerCommission(
     .select({
       id: users.id,
       isPartner: users.isPartner,
-      // 高级合伙人的合伙人版分佣 60%（普通 50%）；会员卡两者一致。见 lib/partner-rules。
+      // 合伙人版分佣按推广者等级计算；会员卡比例不受等级影响。见 lib/partner-rules。
       partnerTier: users.partnerTier,
       phone: users.phone,
       wechatOpenid: users.wechatOpenid,
@@ -302,7 +271,7 @@ async function triggerCommission(
     }
   }
 
-  // 佣金比例按**成交产品**分档：会员卡首单 60% / 续签 50%，合伙人版普通 50% / 高级 60%
+  // 佣金比例按**成交产品**分档：会员卡首单 60% / 续签 50%，合伙人版普通 50% / 高级 60% / 战略 80%
   // （数值唯一来源 lib/partner-rules；推广中心的展示也取同一处，见 partner-rules 头注释）。
   const rate = commissionRateFor(plan, isFirst, partner.partnerTier)
   const commissionAmount = Math.floor(orderAmount * rate)

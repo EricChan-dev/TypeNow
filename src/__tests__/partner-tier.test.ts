@@ -31,8 +31,17 @@ describe("合伙人等级与分佣比例", () => {
     expect(commissionRateFor("partner", false, "senior")).toBe(0.6)
   })
 
+  it("战略合伙人仅提高合伙人版分佣至 80%", () => {
+    expect(commissionRateFor("partner", true, "strategic")).toBe(0.8)
+    expect(commissionRateFor("partner", false, "strategic")).toBe(0.8)
+    expect(partnerPlanPercent("strategic")).toBe("80%")
+    expect(PARTNER_TIER_LABELS.strategic).toBe("战略合伙人")
+  })
+
   it("会员卡不随等级变化", () => {
     for (const plan of ["monthly", "quarterly", "yearly"]) {
+      expect(commissionRateFor(plan, true, "strategic")).toBe(0.6)
+      expect(commissionRateFor(plan, false, "strategic")).toBe(0.5)
       expect(commissionRateFor(plan, true, "senior")).toBe(0.6)
       expect(commissionRateFor(plan, false, "senior")).toBe(0.5)
       expect(commissionRateFor(plan, true, "senior")).toBe(commissionRateFor(plan, true, "standard"))

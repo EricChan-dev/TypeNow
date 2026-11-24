@@ -41,8 +41,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     return NextResponse.json({ error: "action 只能是 approve / reject" }, { status: 400 })
   }
 
-  const tier: PartnerTier = body.tier === "senior" ? "senior" : "standard"
   const note = typeof body.note === "string" ? body.note.trim().slice(0, 2000) : ""
+  if (action === "reject") {
+    // 驳回不需要等级；只有审批通过时才校验并采用运营选择的等级。
+  } else if (body.tier !== "standard" && body.tier !== "senior" && body.tier !== "strategic") {
+    return NextResponse.json({ error: "tier 只能是 standard / senior / strategic" }, { status: 400 })
+  }
+  const tier: PartnerTier = body.tier === "strategic" ? "strategic" : body.tier === "senior" ? "senior" : "standard"
 
   const [application] = await db
     .select({
