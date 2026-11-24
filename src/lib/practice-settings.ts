@@ -460,7 +460,7 @@ export function normalizePracticeSettings(raw: unknown): PracticeSettings {
   )
 
   for (const key of BOOLEAN_KEYS) {
-    if (key in input) out[key] = Boolean(input[key])
+    if (key in input && typeof input[key] === "boolean") out[key] = input[key]
   }
   for (const key of VOLUME_KEYS) {
     out[key] = clampNumber(input[key], 0, 1, base[key])

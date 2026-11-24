@@ -35,12 +35,12 @@ describe("统一练习设置模型", () => {
       practiceInputMode: "unknown",
       suppressSystemKeyboard: 1,
       tabletHandwritingEnabled: "yes",
-      externalKeyboardEnglishOnly: 0,
+      externalKeyboardEnglishOnly: 1,
     })).toMatchObject({
       autoRevealAfter: 0,
       practiceInputMode: "auto",
-      suppressSystemKeyboard: true,
-      tabletHandwritingEnabled: true,
+      suppressSystemKeyboard: false,
+      tabletHandwritingEnabled: false,
       externalKeyboardEnglishOnly: false,
     })
     expect(normalizePracticeSettings({
@@ -59,22 +59,22 @@ describe("统一练习设置模型", () => {
   it("只接受合法的工具栏密度并归一化布尔值", () => {
     const normalized = normalizePracticeSettings({
       toolbarDensity: "dense",
-      showChinese: 0,
-      showPhonetics: "yes",
-      slotPhonetics: null,
+      showChinese: false,
+      showPhonetics: false,
+      slotPhonetics: false,
       showCourseImage: false,
       nextPreview: true,
-      confetti: 1,
+      confetti: false,
       audioVisualizer: "",
     })
     expect(normalized.toolbarDensity).toBe("normal")
     expect(normalized.showChinese).toBe(false)
-    expect(normalized.showPhonetics).toBe(true)
+    expect(normalized.showPhonetics).toBe(false)
     expect(normalized.slotPhonetics).toBe(false)
     expect(normalized.showCourseImage).toBe(false)
     expect(normalized.nextPreview).toBe(true)
-    expect(normalized.confetti).toBe(true)
-    expect(normalized.audioVisualizer).toBe(false)
+    expect(normalized.confetti).toBe(false)
+    expect(normalized.audioVisualizer).toBe(true)
   })
 })
 
