@@ -1,13 +1,22 @@
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import fs from "node:fs"
 import path from "node:path"
-import { DEFAULT_PRACTICE_SETTINGS, normalizePracticeSettings } from "@/lib/practice-settings"
+import {
+  DEFAULT_PRACTICE_SETTINGS,
+  loadPracticeSettings,
+  normalizePracticeSettings,
+  savePracticeSettings,
+} from "@/lib/practice-settings"
 
 const ROOT = process.cwd()
 const read = (file: string) => fs.readFileSync(path.join(ROOT, file), "utf8")
 const stripComments = (src: string) => src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1")
 
 describe("统一练习设置模型", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
   it("包含八项设置并保留既定默认值", () => {
     expect(DEFAULT_PRACTICE_SETTINGS).toMatchObject({
       showChinese: true,
@@ -23,7 +32,7 @@ describe("统一练习设置模型", () => {
 
   it("普通练习答题与平板输入设置使用安全默认值并归一化", () => {
     expect(DEFAULT_PRACTICE_SETTINGS).toMatchObject({
-      puzzleAutoAdvance: true,
+      puzzleAutoAdvance: false,
       autoRevealAfter: 0,
       practiceInputMode: "auto",
       suppressSystemKeyboard: false,
@@ -54,6 +63,23 @@ describe("统一练习设置模型", () => {
       autoRevealAfter: 3,
       practiceInputMode: "hardware",
     })
+  })
+
+  it("老盘里遗留的自动跳转会被迁成关闭，用户之后手动开的会保留", () => {
+    const store = new Map<string, string>()
+    vi.stubGlobal("window", {
+      localStorage: {
+        getItem: (key: string) => store.get(key) ?? null,
+        setItem: (key: string, value: string) => void store.set(key, value),
+      },
+    })
+    // 旧版本只存过一次设置 → puzzleAutoAdvance: true 是被默认值顺带落盘的
+    store.set("tn_practice_settings", JSON.stringify({ puzzleAutoAdvance: true }))
+    expect(loadPracticeSettings().puzzleAutoAdvance).toBe(false)
+
+    // 迁移后用户主动打开，必须保住
+    savePracticeSettings({ ...DEFAULT_PRACTICE_SETTINGS, puzzleAutoAdvance: true })
+    expect(loadPracticeSettings().puzzleAutoAdvance).toBe(true)
   })
 
   it("只接受合法的工具栏密度并归一化布尔值", () => {

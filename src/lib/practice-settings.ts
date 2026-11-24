@@ -287,7 +287,7 @@ export const DEFAULT_PRACTICE_SETTINGS: PracticeSettings = {
   segmentPracticeEnabled: false,
   showBlankPhonetic: false,
   instantWordCheck: false,
-  puzzleAutoAdvance: true,
+  puzzleAutoAdvance: false,
   autoRevealAfter: 0,
   practiceInputMode: "auto",
   suppressSystemKeyboard: false,
@@ -501,13 +501,47 @@ export function normalizePracticeSettings(raw: unknown): PracticeSettings {
 
 export const PRACTICE_SETTINGS_STORAGE_KEY = "tn_practice_settings"
 
+/* ── 迁移 ────────────────────────────────────────────────────────────────── */
+
+/**
+ * 存储版本。只有「默认值变更需要改写老盘里的数据」时才升。
+ *
+ * v2（2026-11）：「答对后自动进入下一题」默认值由**开**改**关**。
+ * 老用户盘里的 `puzzleAutoAdvance: true` 基本都不是主动选的 —— 开关上线时默认
+ * 是开，只要存过一次设置，这个 true 就被顺带落盘了。所以升版时统一改回关，
+ * 用户之后手动打开才会保留。
+ */
+export const PRACTICE_SETTINGS_VERSION = 2
+const PRACTICE_SETTINGS_VERSION_KEY = "tn_practice_settings_v"
+
+function readStoredSettingsVersion(): number {
+  try {
+    return Number(window.localStorage.getItem(PRACTICE_SETTINGS_VERSION_KEY)) || 0
+  } catch {
+    return 0
+  }
+}
+
+/**
+ * 把老盘里的设置迁到当前版本。返回迁移后的对象（需要时也会落盘）。
+ * 只在客户端调用 —— `loadPracticeSettings` 之前已经拦掉 SSR。
+ */
+export function migratePracticeSettings(settings: PracticeSettings): PracticeSettings {
+  const stored = readStoredSettingsVersion()
+  if (stored >= PRACTICE_SETTINGS_VERSION) return settings
+  // 未来加 v3/v4 时在这里按版本追加，别重排已有分支。
+  const next: PracticeSettings = { ...settings, puzzleAutoAdvance: false }
+  savePracticeSettings(next)
+  return next
+}
+
 /** 读盘。SSR / 隐私模式 / 脏 JSON 一律回落默认值，绝不抛。 */
 export function loadPracticeSettings(): PracticeSettings {
   if (typeof window === "undefined") return { ...DEFAULT_PRACTICE_SETTINGS }
   try {
     const raw = window.localStorage.getItem(PRACTICE_SETTINGS_STORAGE_KEY)
     if (!raw) return { ...DEFAULT_PRACTICE_SETTINGS }
-    return normalizePracticeSettings(JSON.parse(raw))
+    return migratePracticeSettings(normalizePracticeSettings(JSON.parse(raw)))
   } catch {
     return { ...DEFAULT_PRACTICE_SETTINGS }
   }
@@ -518,6 +552,8 @@ export function savePracticeSettings(settings: PracticeSettings): void {
   if (typeof window === "undefined") return
   try {
     window.localStorage.setItem(PRACTICE_SETTINGS_STORAGE_KEY, JSON.stringify(settings))
+    // 版本随每次写入一起刷新：之后用户手动改过的值不会被再次迁移覆盖。
+    window.localStorage.setItem(PRACTICE_SETTINGS_VERSION_KEY, String(PRACTICE_SETTINGS_VERSION))
   } catch {
     /* 配额满 / 隐私模式：只是不持久化 */
   }
