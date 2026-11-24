@@ -48,6 +48,13 @@ import { getPracticeSettingsSnapshot } from "@/lib/practice-settings"
 import { TRIAL_DAYS } from "@/lib/trial-days"
 import { UpgradeCta } from "@/components/home/UpgradeCta"
 import {
+  MetricRows,
+  ScoreDial,
+  ScoreVerdict,
+  WeakWordChips,
+  pickWeakWords,
+} from "@/components/home/learn/SpeakingScoreCardParts"
+import {
   blobToEvaluateWavBase64,
   detectRecordingSupport,
   MAX_RECORD_MS,
@@ -61,7 +68,6 @@ import {
   isYoudaoSuccess,
   mapYoudaoEvaluate,
   type EvaluateResult,
-  type EvaluateWordScore,
 } from "@/lib/pronunciation"
 
 /** 日志前缀（与 `lib/recorder` 的 `tag` 参数配套）。 */
@@ -98,54 +104,6 @@ const VIS_BAR_MAX_HEIGHT = 40
 const VAD_VOICE_THRESHOLD = 15
 const VAD_MIN_RECORD_MS = 1000
 const VAD_SILENCE_MS = 1500
-
-/** 分数等级。文案是英文。 */
-function scoreLevel(score: number): string {
-  if (score >= 90) return "Outstanding"
-  if (score >= 80) return "Excellent"
-  if (score >= 60) return "Good"
-  return "Keep Trying"
-}
-
-/**
- * 分数→颜色。
- *
- * 这里**不用** `lib/pronunciation` 的 `scoreColor`：那个返回的是具体色值
- * （`#22c55e`…），而 `.isp-*` 弹窗用的是 CSS 变量
- * （`var(--score-excellent)`），浅色主题下会自动换成
- * 另一组值。两套色表本来就该分开 —— 混用会让弹窗在浅色主题下颜色错位。
- */
-function ringColor(score: number): string {
-  if (score >= 90) return "var(--score-excellent)"
-  if (score >= 80) return "var(--score-good)"
-  if (score >= 60) return "var(--score-fair)"
-  return "var(--score-poor)"
-}
-
-/** 评语。 */
-function feedbackMessage(score: number): string {
-  if (score >= 90) return "发音完美，甚至超越了原音！"
-  if (score >= 80) return "发音清晰，非常地道！"
-  if (score >= 70) return "不错，继续保持！"
-  if (score >= 60) return "勉强及格，多加练习。"
-  return "请大声一点，或者再多听几遍原音。"
-}
-
-/**
- * 逐词状态。
- *
- * 讯飞 ISE 有 `dp_message === 1` 的「漏读」标志，我们的
- * 有道映射器不产出这个字段 —— 漏读信息只体现在 `integrity`（完整度）上。
- * 所以这里**不发明**漏读判定，只按分数归档，且 `null` 分数保持中性：
- * 那是「有道没给这个字段」，不是「读错了」（`lib/pronunciation.ts` 的
- * `EvaluateWordScore.score` 明确区分这两者）。
- */
-function wordStatus(w: EvaluateWordScore): string {
-  if (w.score === null) return ""
-  if (w.score < 60) return "error"
-  if (w.score < 80) return "warning"
-  return "correct"
-}
 
 function formatClock(seconds: number): string {
   const m = Math.floor(seconds / 60)
@@ -735,7 +693,14 @@ export function InlineSpeakingBar({
   if (!open) return bar
 
   const score = result?.score ?? 0
-  const color = ringColor(score)
+  const weakWords = result
+    ? pickWeakWords(
+        result.words,
+        (word) => word.score ?? 0,
+        (word) => word.score === null,
+        (word) => word.word,
+      )
+    : []
 
   const overlay = (
       <div
@@ -912,66 +877,32 @@ export function InlineSpeakingBar({
               </div>
             ) : result ? (
               <>
-                <div className="isp-result-header">
-                  <div className="isp-score-ring">
-                    <svg viewBox="0 0 36 36" className="circular-chart">
-                      <path
-                        className="circle-bg"
-                        d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
-                      />
-                      <path
-                        className="circle"
-                        strokeDasharray={`${score}, 100`}
-                        style={{ stroke: color }}
-                        d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
-                      />
-                    </svg>
-                    <div className="isp-score-num" style={{ color }}>
-                      {Math.round(score)}
-                    </div>
-                  </div>
-                  <div className="isp-result-info">
-                    <div className="isp-result-level" style={{ color }}>
-                      {scoreLevel(score)}
-                    </div>
-                    <div className="isp-result-msg">{feedbackMessage(score)}</div>
-                  </div>
+                <div className="sfc-head">
+                  <ScoreDial score={score} />
+                  <ScoreVerdict
+                    score={score}
+                    note={weakWords.length > 0 ? `${weakWords.length} 个词偏弱，重读这几个词再评一次。` : null}
+                  />
                 </div>
 
-                <div className="isp-metrics">
-                  {/*
-                    三项指标的颜色不再逐条内联：以前准确度是蓝、流畅度是靛、
-                    完整度是紫，三条不同色系硬塞在同一张卡里，紫色那两条和练习页
-                    的霓虹青完全不相干。现在统一交给 .isp-metric-fill 的青色渐变，
-                    深浅主题各自覆盖（见 practice-ui-tuning.css）。
-                  */}
-                  {[
+                <MetricRows
+                  items={[
                     { label: "准确度", value: result.accuracy },
                     { label: "流畅度", value: result.fluency },
                     { label: "完整度", value: result.integrity },
-                  ].map((m) => (
-                    <div className="isp-metric-item" key={m.label}>
-                      <div className="isp-metric-label">{m.label}</div>
-                      <div className="isp-metric-value">{m.value === null ? "—" : Math.round(m.value)}</div>
-                      <div className="isp-metric-bar">
-                        <div className="isp-metric-fill" style={{ width: `${m.value ?? 0}%` }} />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-
-                {result.words.length > 0 && (
+                  ]}
+                />
+                <WeakWordChips words={weakWords} />
+                {result.words.length > 0 ? (
                   <div className="isp-words">
                     {result.words.map((w, i) => (
-                      <span className={`speaking-word ${wordStatus(w)}`} key={`${w.word}-${i}`}>
+                      <span className={`speaking-word ${w.score === null ? "" : w.score < 60 ? "error" : w.score < 80 ? "warning" : "correct"}`} key={`${w.word}-${i}`}>
                         <span className="word-text">{w.word}</span>
-                        <span className="word-score">
-                          {w.score === null ? "—" : Math.round(w.score)}
-                        </span>
+                        <span className="word-score">{w.score === null ? "—" : Math.round(w.score)}</span>
                       </span>
                     ))}
                   </div>
-                )}
+                ) : null}
 
                 <div className="isp-action-bar">
                   <button className="isp-retry-btn" onClick={() => void startRecording()}>

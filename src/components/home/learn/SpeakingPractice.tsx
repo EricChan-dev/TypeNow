@@ -43,7 +43,7 @@ import { toast } from "sonner"
 import { UpgradeCta } from "@/components/home/UpgradeCta"
 import { PracticeImage } from "@/components/home/learn/PracticeImage"
 import type { ResolvedPracticeImage } from "@/lib/practice-image"
-import { stopSpeaking } from "@/lib/hooks/useTTSSettings"
+import { globalSpeak, stopSpeaking } from "@/lib/hooks/useTTSSettings"
 import { buildWordPhoneticMap, phoneticForToken } from "@/lib/slot-phonetics"
 import type { Word } from "@/types"
 import {
@@ -88,6 +88,22 @@ const VISUALIZER_BARS = 20
 /** 条高区间（px）：4/60。 */
 const BAR_MIN_HEIGHT = 4
 const BAR_MAX_HEIGHT = 60
+
+/**
+ * 分数环的弧线路径（`viewBox="0 0 36 36"`、r=15.9155 → 周长正好 100，
+ * 所以 `stroke-dasharray` 可以直接喂百分数，见 `SCORE_RING_CIRCUMFERENCE`）。
+ * 抽成常量是因为背景弧和进度弧必须是**同一条**路径，抄两份迟早会漂。
+ */
+const RING_PATH =
+  "M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
+
+/**
+ * 「需要重读」最多列几个词。
+ *
+ * 诊断区只有一行：超过 3 个用户就不会去逐个重读了，这时候补一句
+ * 「等 N 个词」比继续堆 chip 有用。按分数从低到高取，先修最拖分的那几个。
+ */
+const WEAK_WORD_LIMIT = 3
 
 type Status = "idle" | "connecting" | "recording" | "processing"
 
@@ -153,6 +169,8 @@ export function SpeakingPractice({
   image = null,
   onResult,
   onAdvance,
+  onReplay,
+  onRecordingStart,
   feedbackMode = "inline",
 }: {
  /** 当前句英文原文。 */
@@ -189,6 +207,10 @@ export function SpeakingPractice({
    *     原地展开会把句子和频谱挤成一团（用户 2026-11 反馈「内容挤压太厉害」）。
    * 逻辑完全一样，只是壳不同 —— 所以是同一个组件上的一个开关，不是两套实现。
    */
+  /** 播放当前句原音；视频课由父组件接管并回放原视频片段。 */
+  onReplay?: () => void
+  /** 开始录音前通知父组件，避免原音回放继续被麦克风录入。 */
+  onRecordingStart?: () => void
   feedbackMode?: "inline" | "modal"
 }) {
   /** 逐词音标查表（按归一化词形；标点/大小写不影响）。 */
@@ -200,10 +222,12 @@ export function SpeakingPractice({
   /**
    * 三个维度条的宽度**延迟 100ms** 才落值。
    *
- * 这不是随手写的延迟：`.progress-fill` 带
-   * `transition: width 1s ease`，而卡片与它是同时从 `display:none` 变为可见的。
+   * 这不是随手写的延迟：`practice-ui-tuning.css` 里的 `.sfc-bar i` 带
+   * `transition: width 0.5s ease`，而卡片与它是同时从 `display:none` 变为可见的。
    * 同一帧里既显示又设宽度，浏览器会把起始宽度当成目标宽度、**不做过渡** ——
    * 用户看到的是三条瞬间填满的进度条，而不是从 0 涨上去。
+   * （旧卡片用的是 `.progress-fill`，过渡时长同样是 0.5s；换类名时别把这条
+   * 时序前提一起丢掉。）
    */
   const [barScores, setBarScores] = useState<{
     accuracy: number | null
@@ -340,6 +364,7 @@ export function SpeakingPractice({
     }
 
     // 互斥：参考音必须先停。否则扬声器外放会被麦克风采进去，评出虚高的分。
+    onRecordingStart?.()
     stopSpeaking()
 
  // 查额度。用缓存（15s）—— 避免每次开录都打一次接口。
@@ -573,6 +598,7 @@ export function SpeakingPractice({
     }
   }, [
     clearTimers,
+    onRecordingStart,
     onResult,
     refreshLimit,
     sentenceId,
@@ -674,13 +700,46 @@ export function SpeakingPractice({
   // 额度耗尽时改写为 `speaking-hint limit-exhausted`。
   const hintClass = showFullLimit ? "speaking-hint limit-exhausted" : `speaking-hint ${status}`
 
+  /*
+    三项指标条。`warm` 的阈值钉在 **80**，与逐词着色（`speakingWordStatus`
+    的 warning 档）同一个口径 —— 同一个 78 分，在逐词区是黄色、在指标条是
+    青色的话，用户会以为那是两个不同的分数。
+  */
   const dim = (v: number | null | undefined) => {
-    if (barScores === null || v === null || v === undefined) return { width: "0%", value: "-" }
-    return { width: `${v}%`, value: String(Math.round(v)) }
+    if (barScores === null || v === null || v === undefined)
+      return { width: "0%", value: "-", warm: false }
+    return { width: `${v}%`, value: String(Math.round(v)), warm: v < 80 }
   }
   const accuracy = dim(barScores?.accuracy)
   const fluency = dim(barScores?.fluency)
   const integrity = dim(barScores?.integrity)
+
+  /*
+    「需要重读」的词：评过分且低于 80 的。
+
+    · 排除 `isMissing`：漏读的词没有分数可比，硬塞进诊断区会显示成「0 分」，
+      而漏读在句子区已经有自己的标记，不重复计一遍。
+    · 按分数升序：诊断区的意义是「先修哪个」，不是「按句子顺序复述」。
+  */
+  const weakWords = useMemo(() => {
+    if (!words) return []
+    return words.filter((w) => !w.isMissing && w.totalScore < 80).sort((a, b) => a.totalScore - b.totalScore)
+  }, [words])
+  const shownWeak = weakWords.slice(0, WEAK_WORD_LIMIT)
+
+  /*
+    卡片里的「再录一次」。
+
+    必须先清结果再开录：`startRecording` 只改 `status`、不清 `result`，而
+    卡片的可见性绑的正是 `result` —— 不清的话录音期间声波图和上一轮的评分卡
+    会并排立着（主按钮那条路径也有同样的问题，只是那里卡片本来就有内容）。
+  */
+  const retrySpeaking = useCallback(() => {
+    setResult(null)
+    setWords(null)
+    setBarScores(null)
+    toggle()
+  }, [toggle])
 
   return (
     <div className="speaking-mode-container centered-layout">
@@ -787,13 +846,18 @@ export function SpeakingPractice({
           id="speakingFeedbackCard"
           style={{ display: result ? "flex" : "none" }}
         >
-          <div className="feedback-header">
-            <div className="feedback-score-ring">
+          {/*
+            布局（2026-11 用户从 5 个视觉稿里选了「诊断报告」那一版）：
+            环在左、等级/评语在右 → 三项指标横排细行 → 「需要重读」词条 → 重录。
+
+            与旧版的区别不只是排版：旧的只回答「多少分」，这一版多回答一句
+            「接下来该练哪个词」。所以诊断区只在真有低分词时渲染 —— 全绿的
+            评分不需要安慰，塞一句固定文案反而像模板。
+          */}
+          <div className="sfc-head">
+            <div className="sfc-ring">
               <svg viewBox="0 0 36 36" className="circular-chart">
-                <path
-                  className="circle-bg"
-                  d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
-                />
+                <path className="circle-bg" d={RING_PATH} />
                 {/*
  `stroke-dasharray` 与 `stroke` 都写在行内，
                   因为颜色走 CSS 变量，不能用
@@ -803,7 +867,7 @@ export function SpeakingPractice({
                 <path
                   className="circle"
                   id="feedbackScoreCircle"
-                  d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
+                  d={RING_PATH}
                   style={
                     result
                       ? {
@@ -814,63 +878,114 @@ export function SpeakingPractice({
                   }
                 />
               </svg>
-              <div className="score-text" id="speakingTotalScore">
+              <div
+                className="sfc-score"
+                id="speakingTotalScore"
+                style={result ? { color: getScoreColor(result.score) } : undefined}
+              >
                 {total ?? "--"}
               </div>
             </div>
-            <div className="feedback-summary">
+            <div className="sfc-verdict">
               <div
-                className={`feedback-level${level ? ` ${level.className}` : ""}`}
+                className={`sfc-level${level ? ` ${level.className}` : ""}`}
                 id="speakingScoreLevel"
               >
                 {level?.text ?? "--"}
               </div>
-              <div className="feedback-msg" id="speakingFeedbackMsg">
+              <div className="sfc-msg" id="speakingFeedbackMsg">
                 {result ? getFeedbackMessage(result.score) : "继续加油"}
               </div>
+              {weakWords.length > 0 ? (
+                <div className="sfc-note">
+                  {weakWords.length} 个词偏弱，重读这几个词再评一次。
+                </div>
+              ) : null}
             </div>
           </div>
 
-          <div className="feedback-metrics">
-            <div className="metric-item">
-              <span className="label">准确度</span>
-              <div className="progress-bg">
-                <div
-                  className="progress-fill"
+          <div className="sfc-metrics">
+            <div className="sfc-metric">
+              <span className="sfc-k">准确度</span>
+              <span className="sfc-bar">
+                <i
+                  className={accuracy.warm ? "warm" : undefined}
                   id="speakingAccuracyFill"
                   style={{ width: accuracy.width }}
                 />
-              </div>
-              <span className="value" id="speakingAccuracyScore">
+              </span>
+              <span className={`sfc-v${accuracy.warm ? " warm" : ""}`} id="speakingAccuracyScore">
                 {accuracy.value}
               </span>
             </div>
-            <div className="metric-item">
-              <span className="label">流畅度</span>
-              <div className="progress-bg">
-                <div
-                  className="progress-fill"
+            <div className="sfc-metric">
+              <span className="sfc-k">流畅度</span>
+              <span className="sfc-bar">
+                <i
+                  className={fluency.warm ? "warm" : undefined}
                   id="speakingFluencyFill"
                   style={{ width: fluency.width }}
                 />
-              </div>
-              <span className="value" id="speakingFluencyScore">
+              </span>
+              <span className={`sfc-v${fluency.warm ? " warm" : ""}`} id="speakingFluencyScore">
                 {fluency.value}
               </span>
             </div>
-            <div className="metric-item">
-              <span className="label">完整度</span>
-              <div className="progress-bg">
-                <div
-                  className="progress-fill"
+            <div className="sfc-metric">
+              <span className="sfc-k">完整度</span>
+              <span className="sfc-bar">
+                <i
+                  className={integrity.warm ? "warm" : undefined}
                   id="speakingIntegrityFill"
                   style={{ width: integrity.width }}
                 />
-              </div>
-              <span className="value" id="speakingIntegrityScore">
+              </span>
+              <span className={`sfc-v${integrity.warm ? " warm" : ""}`} id="speakingIntegrityScore">
                 {integrity.value}
               </span>
             </div>
+          </div>
+
+          {shownWeak.length > 0 ? (
+            <div className="sfc-diagnosis">
+              <span className="sfc-diagnosis-tag">需要重读</span>
+              {shownWeak.map((w, i) => (
+                /*
+                  `speakingWordStatus` 复用逐词区的三档阈值：诊断区红/黄与
+                  句子区同色，用户扫一眼就能把两处对上。
+                */
+                <span
+                  className={`sfc-chip ${speakingWordStatus(w.totalScore, w.isMissing)}`}
+                  key={`${w.content}-${i}`}
+                >
+                  <span className="sfc-chip-word">{w.content}</span>
+                  <b>{Math.round(w.totalScore)}</b>
+                </span>
+              ))}
+              {weakWords.length > shownWeak.length ? (
+                <span className="sfc-more">等 {weakWords.length} 个词</span>
+              ) : null}
+            </div>
+          ) : null}
+
+          <div className="sfc-foot">
+            <button
+              type="button"
+              className="speaking-replay-btn"
+              onClick={() => {
+                stopSpeaking()
+                if (onReplay) onReplay()
+                else void globalSpeak(text)
+              }}
+              disabled={busy || status === "recording" || !text}
+              aria-label="播放原句"
+            >
+              <span aria-hidden="true">▶</span>
+              <span>听原音</span>
+            </button>
+            <button type="button" className="sfc-retry" onClick={retrySpeaking} disabled={busy}>
+              再录一次
+            </button>
           </div>
         </div>
 

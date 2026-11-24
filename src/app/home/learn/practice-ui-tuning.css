@@ -3620,3 +3620,563 @@
         inset 0 0 0 1px rgba(255, 255, 255, 0.06),
         0 24px 80px rgba(0, 0, 0, 0.5);
 }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   口语模式评分卡（`.sfc-*`）—— 2026-11 按用户选定的「诊断报告」稿重做
+
+   旧卡片（`.feedback-header` / `.feedback-metrics` / `.metric-item`）的样式
+   在 `practice.css` 里，那是 `scripts/extract-practice-css.py` 的生成物，
+   不能手改。这里的做法是**换掉子元素的类名**（`feedback-*` → `sfc-*`），
+   旧规则自然失效，不必与生成 CSS 抢特异性；只有卡片外壳 `.speaking-feedback-card`
+   复用原名（React 侧的行内 `display`、`.is-modal` 弹层规则都挂在它身上）。
+
+   为什么布局要改：旧版只回答「多少分」——环、等级、三条指标，看完不知道
+   下一步练什么。这一版在分数下面直接给出「哪几个词要重读」，所以它多了一行
+   诊断区；相应地三项指标从三列竖排压成横排细行，把高度让出来。
+   ========================================================================= */
+
+/* ── 1. 外壳：接上弹窗那套 `--dlg-*` 语言（近黑面板 + 青发丝线）───────
+   不复用 `--dlg-surface` 里的扫描线：这块只有 ~200px 高，纹理在这个尺度上
+   只会让数字发毛。 */
+.practice-shell .speaking-feedback-card {
+    align-items: stretch;
+    gap: 0;
+    padding: 14px 18px 0;
+    width: 100%;
+    max-width: 500px;
+    margin: 0 auto;
+    background: linear-gradient(180deg, rgba(10, 12, 16, 0.95), rgba(5, 7, 10, 0.97));
+    border: 1px solid var(--dlg-line);
+    border-radius: 14px;
+    box-shadow:
+        0 18px 46px -20px rgba(0, 0, 0, 0.95),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.02);
+    /* 旧规则带 blur(10px)：卡片贴在声波图/配图上方时，模糊会把底下的东西
+       糊成一片脏色，新的近黑面板不需要它。 */
+    backdrop-filter: none;
+    animation: sfc-rise 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes sfc-rise {
+    from {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+/* ── 2. 头部：环在左、等级/评语在右 ────────────────────────────────────── */
+
+.practice-shell .sfc-head {
+    display: grid;
+    grid-template-columns: 96px 1fr;
+    gap: 14px;
+    align-items: center;
+}
+
+.practice-shell .sfc-ring {
+    position: relative;
+    width: 96px;
+    height: 96px;
+    flex: none;
+}
+
+.practice-shell .sfc-ring .circular-chart {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+.practice-shell .sfc-score {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    font-family: var(--font-tech);
+    font-size: 2.1rem;
+    font-weight: 700;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+}
+
+.practice-shell .sfc-verdict {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+
+/* 等级用 Orbitron 小字 + 大字距，和弹窗里的 `isp-eyebrow` 同一种排版；
+   分数色只出现在这里和环上，别再加第二个强调色。 */
+.practice-shell .sfc-level {
+    font-family: var(--font-header);
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: var(--dlg-muted);
+}
+
+.practice-shell .sfc-level.excellent {
+    color: var(--score-excellent);
+}
+
+.practice-shell .sfc-level.good {
+    color: var(--score-good);
+}
+
+.practice-shell .sfc-level.fair {
+    color: var(--score-fair);
+}
+
+.practice-shell .sfc-level.poor {
+    color: var(--score-poor);
+}
+
+.practice-shell .sfc-msg {
+    font-size: 0.82rem;
+    line-height: 1.5;
+    color: var(--dlg-text);
+}
+
+/* 「N 个词偏弱」这句是诊断区的引子，比评语低一档亮度，别抢评语的位置。 */
+.practice-shell .sfc-note {
+    font-size: 0.74rem;
+    line-height: 1.5;
+    color: var(--dlg-muted);
+}
+
+/* ── 3. 三项指标：横排细行（标签 — 条 — 数字）────────────────────────────
+   比旧版三列竖排矮一半；`transition` 时长保持 0.5s，因为组件里 `barScores`
+   是延后 100ms 才落值的，正是为了避开「同帧显示 + 设宽度 = 不过渡」。 */
+.practice-shell .sfc-metrics {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--dlg-line-soft);
+}
+
+.practice-shell .sfc-metric {
+    display: grid;
+    grid-template-columns: 42px 1fr 32px;
+    align-items: center;
+    gap: 10px;
+    padding: 3px 0;
+}
+
+.practice-shell .sfc-k {
+    font-size: 0.7rem;
+    letter-spacing: 0.04em;
+    color: var(--dlg-muted);
+}
+
+.practice-shell .sfc-bar {
+    display: block;
+    height: 5px;
+    border-radius: 3px;
+    background: rgba(255, 255, 255, 0.08);
+    overflow: hidden;
+}
+
+.practice-shell .sfc-bar i {
+    display: block;
+    width: 0%;
+    height: 100%;
+    border-radius: 3px;
+    background: linear-gradient(90deg, rgba(0, 240, 255, 0.35), var(--neon-cyan));
+    box-shadow: 0 0 10px rgba(0, 240, 255, 0.5);
+    transition: width 0.5s ease;
+}
+
+.practice-shell .sfc-bar i.warm {
+    background: linear-gradient(90deg, rgba(255, 204, 0, 0.4), var(--score-fair));
+    box-shadow: 0 0 10px rgba(255, 204, 0, 0.45);
+}
+
+.practice-shell .sfc-v {
+    font-family: var(--font-tech);
+    font-size: 0.95rem;
+    font-weight: 600;
+    text-align: right;
+    color: var(--dlg-text);
+    font-variant-numeric: tabular-nums;
+}
+
+.practice-shell .sfc-v.warm {
+    color: var(--score-fair);
+}
+
+/* ── 4. 诊断区：需要重读的词 ──────────────────────────────────────────────
+   整块只占一行高。底色用极淡的暖黄：它是「注意」而不是「错误」，
+   红底会把 58 分的词说成事故现场。 */
+.practice-shell .sfc-diagnosis {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 10px;
+    padding: 9px 11px;
+    border: 1px solid rgba(255, 204, 0, 0.14);
+    border-radius: 10px;
+    background: rgba(255, 204, 0, 0.04);
+}
+
+.practice-shell .sfc-diagnosis-tag {
+    font-family: var(--font-header);
+    font-size: 0.5rem;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: rgba(255, 204, 0, 0.75);
+}
+
+.practice-shell .sfc-chip {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 5px;
+    padding: 3px 9px;
+    border: 1px solid var(--dlg-line-soft);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.03);
+    font-size: 0.76rem;
+    color: var(--dlg-text);
+}
+
+.practice-shell .sfc-chip b {
+    font-family: var(--font-tech);
+    font-size: 0.72rem;
+    font-weight: 700;
+}
+
+/* 词条颜色跟逐词区同一套三档（红/黄），扫一眼就能和句子里的下划线对上。 */
+.practice-shell .sfc-chip.error {
+    border-color: rgba(255, 0, 85, 0.38);
+    background: rgba(255, 0, 85, 0.09);
+    color: #ff9db5;
+}
+
+.practice-shell .sfc-chip.error b {
+    color: var(--score-poor);
+}
+
+.practice-shell .sfc-chip.warning {
+    border-color: rgba(255, 204, 0, 0.32);
+    background: rgba(255, 204, 0, 0.08);
+    color: #ffd977;
+}
+
+.practice-shell .sfc-chip.warning b {
+    color: var(--score-fair);
+}
+
+.practice-shell .sfc-more {
+    font-size: 0.7rem;
+    color: var(--dlg-muted);
+}
+
+/* ── 5. 底部：再录一次 ──────────────────────────────────────────────────
+   主按钮的造型与弹窗里的确认键一致（切角 + 青底黑字）。投影必须用
+   `filter: drop-shadow` —— `clip-path` 会把 `box-shadow` 一起裁掉。 */
+.practice-shell .sfc-foot {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    margin-top: 12px;
+    padding: 10px 0 12px;
+    border-top: 1px solid var(--dlg-line-soft);
+}
+
+.practice-shell .sfc-retry {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 32px;
+    padding: 0 16px;
+    border: 0;
+    background: var(--neon-cyan);
+    color: #04080c;
+    font-family: inherit;
+    font-size: 0.8rem;
+    font-weight: 700;
+    cursor: pointer;
+    clip-path: polygon(
+        9px 0,
+        100% 0,
+        100% calc(100% - 9px),
+        calc(100% - 9px) 100%,
+        0 100%,
+        0 9px
+    );
+    filter: drop-shadow(0 0 9px rgba(0, 240, 255, 0.4));
+    transition: background 0.15s ease;
+}
+
+.practice-shell .sfc-retry:hover:not(:disabled) {
+    background: #ffffff;
+}
+
+/* 评测中（busy）按钮不可点：`disabled` 必须看起来是死的，否则用户会连点。 */
+.practice-shell .sfc-retry:disabled {
+    opacity: 0.45;
+    cursor: wait;
+}
+
+/* ── 6. 浅色主题 ────────────────────────────────────────────────────────
+   深色面板的 `--dlg-*` 变量在浅色下不会自己翻转（它们是硬编码的 rgba），
+   所以这一层必须逐条压回去；分数数字是行内色，只有 `!important` 能盖住。 */
+.practice-shell[data-theme="light"] .speaking-feedback-card {
+    background: #ffffff;
+    border-color: #e2e8f0;
+    box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1);
+}
+
+.practice-shell[data-theme="light"] .sfc-score {
+    color: #0f172a !important;
+}
+
+.practice-shell[data-theme="light"] .sfc-msg,
+.practice-shell[data-theme="light"] .sfc-k,
+.practice-shell[data-theme="light"] .sfc-note,
+.practice-shell[data-theme="light"] .sfc-diagnosis-tag,
+.practice-shell[data-theme="light"] .sfc-more {
+    color: #64748b;
+}
+
+.practice-shell[data-theme="light"] .sfc-level {
+    color: #64748b;
+}
+
+.practice-shell[data-theme="light"] .sfc-level.excellent,
+.practice-shell[data-theme="light"] .sfc-level.good {
+    color: #059669;
+}
+
+.practice-shell[data-theme="light"] .sfc-level.fair {
+    color: #b45309;
+}
+
+.practice-shell[data-theme="light"] .sfc-level.poor {
+    color: #dc2626;
+}
+
+.practice-shell[data-theme="light"] .sfc-bar {
+    background: rgba(15, 23, 42, 0.08);
+}
+
+.practice-shell[data-theme="light"] .sfc-v {
+    color: #0f172a;
+}
+
+.practice-shell[data-theme="light"] .sfc-v.warm {
+    color: #b45309;
+}
+
+.practice-shell[data-theme="light"] .sfc-diagnosis {
+    background: rgba(255, 204, 0, 0.08);
+    border-color: rgba(217, 119, 6, 0.24);
+}
+
+.practice-shell[data-theme="light"] .sfc-chip {
+    background: #ffffff;
+    border-color: #e2e8f0;
+    color: #0f172a;
+}
+
+.practice-shell[data-theme="light"] .sfc-chip.error {
+    border-color: rgba(220, 38, 38, 0.28);
+    background: rgba(220, 38, 38, 0.06);
+    color: #b91c1c;
+}
+
+.practice-shell[data-theme="light"] .sfc-chip.error b {
+    color: #dc2626;
+}
+
+.practice-shell[data-theme="light"] .sfc-chip.warning {
+    border-color: rgba(217, 119, 6, 0.28);
+    background: rgba(217, 119, 6, 0.07);
+    color: #b45309;
+}
+
+.practice-shell[data-theme="light"] .sfc-chip.warning b {
+    color: #b45309;
+}
+
+.practice-shell[data-theme="light"] .sfc-retry {
+    background: #0f172a;
+    color: #ffffff;
+    filter: none;
+}
+
+.practice-shell[data-theme="light"] .sfc-retry:hover:not(:disabled) {
+    background: #1e293b;
+}
+
+/* 口语原音回放按钮 */
+.practice-shell .speaking-replay-btn {
+    align-items: center;
+    display: inline-flex;
+    gap: 0.4rem;
+    border: 1px solid var(--brand-border, rgba(56, 189, 248, 0.35));
+    border-radius: 999px;
+    color: var(--brand, #38bdf8);
+    background: transparent;
+    cursor: pointer;
+    font-size: 0.78rem;
+    font-weight: 600;
+    padding: 0.45rem 0.8rem;
+}
+.practice-shell .speaking-replay-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--brand, #38bdf8) 12%, transparent); }
+.practice-shell .speaking-replay-btn:disabled { cursor: not-allowed; opacity: 0.45; }
+.practice-shell .speaking-feedback-card .sfc-foot { align-items: center; display: flex; gap: 0.65rem; justify-content: center; }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   逐词评分最终覆盖（SpeakingPractice + InlineSpeakingBar 弹窗）
+
+   评分必须落在单词下方，而不是悬浮在上方：两处组件共用
+   `.speaking-word` / `.word-score`，但弹窗还要能在窄宽度下自然多行。
+   本段放在文件末尾，作为 practice.css 及其他历史覆盖的最终裁决；
+   不依赖 DOM 改动，hover 只提升可读性，不改变布局。
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* 练习页：每个词是「词 + 下方分数」的小型纵向单元。 */
+.practice-shell .speaking-sentence-content.evaluated .speaking-word,
+.practice-shell .speaking-sentence-content.evaluated .speaking-word:hover {
+    display: inline-flex !important;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    vertical-align: top;
+    margin: 0 5px 8px;
+    padding: 0;
+    line-height: 1.2 !important;
+    transform: none !important;
+}
+
+.practice-shell .speaking-sentence-content.evaluated .speaking-word .word-text {
+    display: block;
+    line-height: 1.2;
+}
+
+.practice-shell .speaking-sentence-content.evaluated .speaking-word .word-score,
+.practice-shell .speaking-sentence-content.evaluated .speaking-word:hover .word-score {
+    position: static !important;
+    inset: auto !important;
+    display: block;
+    min-height: 1em;
+    margin-top: 4px;
+    transform: none !important;
+    opacity: 0.82;
+    font-size: 0.68rem;
+    line-height: 1;
+    text-shadow: none;
+}
+
+/* 内联评测弹窗：flex-wrap 负责多行，评分仍固定在对应单词正下方。 */
+.practice-shell .isp-modal .isp-words,
+.practice-shell .isp-modal .isp-words .speaking-word {
+    box-sizing: border-box;
+}
+
+.practice-shell .isp-modal .isp-words {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: flex-start;
+    justify-content: center;
+    row-gap: 10px !important;
+    column-gap: 8px !important;
+    width: 100%;
+}
+
+.practice-shell .isp-modal .isp-words .speaking-word,
+.practice-shell .isp-modal .isp-words .speaking-word:hover {
+    display: inline-flex !important;
+    flex: 0 0 auto;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    vertical-align: top;
+    margin: 0 !important;
+    padding: 0;
+    line-height: 1.2 !important;
+    transform: none !important;
+}
+
+.practice-shell .isp-modal .isp-words .speaking-word .word-text {
+    display: block;
+    line-height: 1.2;
+}
+
+.practice-shell .isp-modal .isp-words .speaking-word .word-score,
+.practice-shell .isp-modal .isp-words .speaking-word:hover .word-score {
+    position: static !important;
+    inset: auto !important;
+    display: block;
+    min-height: 1em;
+    margin-top: 4px;
+    transform: none !important;
+    opacity: 0.82;
+    font-size: 0.64rem !important;
+    line-height: 1;
+    text-shadow: none;
+}
+
+/* hover 不把词条顶起，也不改变多行断行；只让分数更清楚。 */
+.practice-shell .speaking-sentence-content.evaluated .speaking-word:hover .word-score,
+.practice-shell .isp-modal .isp-words .speaking-word:hover .word-score {
+    opacity: 1;
+    text-shadow: 0 0 6px currentColor;
+}
+
+/* 状态色覆盖：数字与单词的诊断色保持一致。 */
+.practice-shell .speaking-word.correct .word-score {
+    color: var(--score-excellent, #22d3a1) !important;
+}
+
+.practice-shell .speaking-word.warning .word-score {
+    color: var(--score-fair, #facc15) !important;
+}
+
+.practice-shell .speaking-word.error .word-score {
+    color: var(--score-poor, #ff4d7d) !important;
+}
+
+.practice-shell .speaking-word.missing .word-score {
+    color: #94a3b8 !important;
+}
+
+/* 浅色主题：避免旧的霓虹 text-shadow 和低对比度灰色。 */
+.practice-shell[data-theme="light"] .speaking-sentence-content.evaluated .speaking-word .word-score,
+.practice-shell[data-theme="light"] .isp-modal .isp-words .speaking-word .word-score {
+    text-shadow: none;
+    opacity: 0.9;
+}
+
+.practice-shell[data-theme="light"] .speaking-word.correct .word-score {
+    color: #059669 !important;
+}
+
+.practice-shell[data-theme="light"] .speaking-word.warning .word-score {
+    color: #b45309 !important;
+}
+
+.practice-shell[data-theme="light"] .speaking-word.error .word-score {
+    color: #dc2626 !important;
+}
+
+.practice-shell[data-theme="light"] .speaking-word.missing .word-score {
+    color: #64748b !important;
+}
+
+/* 移动端窄屏：给弹窗词区明确可收缩宽度，避免最后一个词横向溢出。 */
+@media (max-width: 520px) {
+    .practice-shell .isp-modal .isp-words {
+        justify-content: flex-start;
+        column-gap: 7px !important;
+        padding-inline: 8px !important;
+    }
+}

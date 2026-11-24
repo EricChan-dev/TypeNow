@@ -2210,6 +2210,12 @@ export function AnimationPractice({
                     sentenceId={current?.id ?? ""}
                     sentenceWords={current?.words}
                     showPhonetics={subs.phonetic}
+                    onReplay={replaySentence}
+                    onRecordingStart={() => {
+                      videoRef.current?.pause()
+                      setPlaying(false)
+                      setPhase("shadowing")
+                    }}
                     onResult={(score) => {
                       // 阈值口径与练习页一致：≥70 记「这句完成」，<70 只是评了分、不记完成
                       if (score >= 70) setDone((prev) => new Set(prev).add(index))
