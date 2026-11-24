@@ -38,6 +38,7 @@ export type KeyboardSoundId = "sound1" | "sound2" | "sound3" | "sound4"
 export type SuccessSoundId = "bingo" | "classic"
 export type ErrorSoundId = "ripple" | "soft"
 export type QuestionSoundId = "next" | "ding"
+export type PracticeInputMode = "auto" | "soft" | "hardware"
 
 /** 视频跟练的画面位置：沉浸居中 / 画面在左 / 画面在右（练习区占另一侧）。 */
 export type VideoLayoutId = "center" | "left" | "right"
@@ -64,6 +65,12 @@ export interface PracticeSettings {
   showBlankPhonetic: boolean
   instantWordCheck: boolean
   puzzleAutoAdvance: boolean
+  /** 普通练习连续答错达到该次数后自动显示答案；0 = 从不。 */
+  autoRevealAfter: number
+  /** 平板输入策略：自动、屏幕键盘或外接键盘优先。 */
+  practiceInputMode: PracticeInputMode
+  /** 外接键盘模式下不主动唤起系统软键盘（浏览器仍可能响应用户主动点击）。 */
+  suppressSystemKeyboard: boolean
   showChinese: boolean
   showPhonetics: boolean
   slotPhonetics: boolean
@@ -277,6 +284,9 @@ export const DEFAULT_PRACTICE_SETTINGS: PracticeSettings = {
   showBlankPhonetic: false,
   instantWordCheck: false,
   puzzleAutoAdvance: true,
+  autoRevealAfter: 0,
+  practiceInputMode: "auto",
+  suppressSystemKeyboard: false,
   showChinese: true,
   showPhonetics: true,
   slotPhonetics: false,
@@ -346,6 +356,7 @@ const BOOLEAN_KEYS = [
   "showBlankPhonetic",
   "instantWordCheck",
   "puzzleAutoAdvance",
+  "suppressSystemKeyboard",
   "showChinese",
   "showPhonetics",
   "slotPhonetics",
@@ -430,6 +441,15 @@ export function normalizePracticeSettings(raw: unknown): PracticeSettings {
   out.successSoundId = pickOne(input.successSoundId, SUCCESS_SOUND_OPTIONS, base.successSoundId)
   out.errorSoundId = pickOne(input.errorSoundId, ERROR_SOUND_OPTIONS, base.errorSoundId)
   out.questionSoundId = pickOne(input.questionSoundId, QUESTION_SOUND_OPTIONS, base.questionSoundId)
+  out.practiceInputMode = pickOne(
+    input.practiceInputMode,
+    [
+      { id: "auto" as const },
+      { id: "soft" as const },
+      { id: "hardware" as const },
+    ],
+    base.practiceInputMode,
+  )
 
   for (const key of BOOLEAN_KEYS) {
     if (key in input) out[key] = Boolean(input[key])
@@ -445,6 +465,7 @@ export function normalizePracticeSettings(raw: unknown): PracticeSettings {
   out.chineseFontSize = snap(input.chineseFontSize, CHINESE_FONT_SIZE_RANGE)
   out.courseImageScale = snap(input.courseImageScale, COURSE_IMAGE_SCALE_RANGE)
   out.toolbarDensity = input.toolbarDensity === "compact" ? "compact" : base.toolbarDensity
+  out.autoRevealAfter = pickNumber(input.autoRevealAfter, VIDEO_AUTO_REVEAL_OPTIONS, base.autoRevealAfter)
 
   // 视频跟练：选项型只认白名单，数值型夹在区间里。
   out.videoLayout = pickOne(input.videoLayout, VIDEO_LAYOUT_OPTIONS, base.videoLayout)

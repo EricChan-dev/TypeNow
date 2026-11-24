@@ -34,7 +34,6 @@ import {
   DICTATION_FONT_MODAL_LABELS,
   DICTATION_FONT_OPTIONS,
   loadAudioVisualizer,
-  loadAutoNext,
   loadConfetti,
   loadDictationInputSettings,
   loadFragmentImage,
@@ -732,6 +731,10 @@ export function DictationPractice({
       // 键盘音效就是全局 SFX 开关（同一件事，不另起一个键）
       if (patch.keyboardSoundEnabled !== undefined) setSfxEnabled(patch.keyboardSoundEnabled)
       if (patch.immersiveMode !== undefined) setImmersive(patch.immersiveMode)
+       if (patch.puzzleAutoAdvance !== undefined) {
+         setAutoNext(patch.puzzleAutoAdvance)
+         saveAutoNext(patch.puzzleAutoAdvance)
+       }
       if (patch.showBlankPhonetic !== undefined) setSlotPhonetics(patch.showBlankPhonetic)
       if (patch.segmentPracticeEnabled !== undefined) setFragmentMode(patch.segmentPracticeEnabled)
       if (patch.showCourseImage !== undefined) { setSentenceImage(patch.showCourseImage); saveSentenceImage(patch.showCourseImage) }
@@ -1109,6 +1112,9 @@ export function DictationPractice({
   /** 课时完成音只放一次（完成页因任何原因重渲染 / 二次进入 effect 时不再叠音）。 */
   const finishSfxPlayedRef = useRef(false)
   const autoNextRef = useRef(false)
+   const autoRevealAfterRef = useRef(0)
+   const practiceInputModeRef = useRef<PracticeSettings["practiceInputMode"]>("auto")
+   const suppressSystemKeyboardRef = useRef(false)
   const successPlayRef = useRef(DEFAULT_SUCCESS_PLAY)
   /**
    * 「自动播放次数」的同步镜像。
@@ -1231,6 +1237,9 @@ export function DictationPractice({
   mistakenRef.current = mistaken
   pausedRef.current = paused
   autoNextRef.current = autoNext
+   autoRevealAfterRef.current = practiceSettings.autoRevealAfter
+   practiceInputModeRef.current = practiceSettings.practiceInputMode
+   suppressSystemKeyboardRef.current = practiceSettings.suppressSystemKeyboard
   successPlayRef.current = successPlayCount
   loopCountRef.current = loopCount
   confettiRef.current = confetti
@@ -1708,12 +1717,21 @@ export function DictationPractice({
         // 隐私模式禁用 storage：退化成旧行为，不阻断聚焦判断。
       }
     }
-    const allowTouchFocus = appleTouch && (currentIndex === 0 || enteredNextLesson)
+    const configuredSoftInput = practiceInputModeRef.current === "soft"
+    const configuredHardwareInput = practiceInputModeRef.current === "hardware"
+    const suppressTouchFocus = suppressSystemKeyboardRef.current && coarsePointerAtMount && !hardwareKeyboardRef.current
+    const allowTouchFocus =
+      appleTouch &&
+      !configuredSoftInput &&
+      !suppressTouchFocus &&
+      (configuredHardwareInput || currentIndex === 0 || enteredNextLesson)
     if (
       !allowTouchFocus &&
-      !shouldAutoFocusPracticeInput({
+      !configuredSoftInput &&
+      !suppressTouchFocus &&
+      shouldAutoFocusPracticeInput({
         touchPrimary: coarsePointerAtMount,
-        hardwareKeyboard: hardwareKeyboardRef.current,
+        hardwareKeyboard: hardwareKeyboardRef.current || configuredHardwareInput,
       })
     ) {
       return
@@ -1997,7 +2015,7 @@ export function DictationPractice({
     // 指法键盘的默认值跟着设备走：触屏（pad/手机）默认关，PC 默认开。
     // 只影响「没存过值」的情况，用户拨过开关就以存储为准，见 loadFingeringEnabled。
     setFingeringEnabled(loadFingeringEnabled(lessonId, !isTouchPrimaryNow()))
-    setAutoNext(loadAutoNext())
+    setAutoNext(getPracticeSettingsSnapshot().puzzleAutoAdvance)
     setSuccessPlayCount(loadSuccessPlayCount())
     setPersonalization(loadDictationInputSettings())
     setShowPhonetics(loadShowPhonetics())
@@ -3325,6 +3343,10 @@ export function DictationPractice({
         // 答错时把「本该按的键」亮红：不是报错 UI，是教学提示 —— 用户看见
         // 正确起手键的位置，比看一排红输入框更知道下一步该按哪里。
         setFingeringErrorKey(wrong[0]?.expected.charAt(0) ?? null)
+         const revealAfter = autoRevealAfterRef.current
+         if (!reviewMode && revealAfter > 0 && sentenceMistakesRef.current + 1 >= revealAfter) {
+           setShowHint(true)
+         }
         sentenceMistakesRef.current += 1
         // 抖动/RED 高亮不在这里做：`.word-input.incorrect` 自带
         // `animation: shake 0.4s ease`，而槽位上的 `wasIncorrect` 已经在渲染时

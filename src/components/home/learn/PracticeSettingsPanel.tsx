@@ -770,7 +770,13 @@ export default function PracticeSettingsPanel({
                   />
                 </SettingCard>
 
-                <SettingCard label="显示与辅助">
+                <SettingCard label="答题流程"
+                   value={settings.puzzleAutoAdvance ? "答对后自动下一题" : "手动进入下一题"}>
+                   <SwitchRow
+                     label="答对后自动进入下一题"
+                     on={settings.puzzleAutoAdvance}
+                     onToggle={() => onChange({ puzzleAutoAdvance: !settings.puzzleAutoAdvance })}
+                   />
                   {/* 五条开关各自只有一行文字，靠卡片级 gap 撑不开，堆在一起像一段
                       文字墙（用户 2026-11 反馈「上下太紧凑」）。容器统一给纵向间距。 */}
                   <div className="psx-switch-stack">
@@ -781,7 +787,33 @@ export default function PracticeSettingsPanel({
                     <SwitchRow label="声音频谱" on={settings.audioVisualizer} onToggle={() => onChange({ audioVisualizer: !settings.audioVisualizer })} />
                   </div>
                 </SettingCard>
-                <SettingCard label="听写辅助">
+                <SettingCard
+                   label="自动显示答案"
+                   value={videoAutoRevealLabel(settings.autoRevealAfter)}
+                   note="同一句连续答错达到设定次数后自动显示答案；从不表示只由你手动查看。"
+                 >
+                   <ChoiceGroup
+                     options={VIDEO_AUTO_REVEAL_OPTIONS.map((v) => ({ id: String(v), label: v === 0 ? "从不" : `连错 ${v} 次` }))}
+                     value={String(settings.autoRevealAfter)}
+                     columns={5}
+                     onSelect={(id) => onChange({ autoRevealAfter: Number(id) })}
+                   />
+                 </SettingCard>
+                 <SettingCard label="平板输入">
+                   <ChoiceGroup
+                     options={[{ id: "auto", label: "自动" }, { id: "soft", label: "屏幕键盘" }, { id: "hardware", label: "外接键盘" }]}
+                     value={settings.practiceInputMode}
+                     columns={3}
+                     onSelect={(id) => onChange({ practiceInputMode: id as PracticeSettings["practiceInputMode"] })}
+                   />
+                   <SwitchRow
+                     label="不主动弹出系统虚拟键盘"
+                     on={settings.suppressSystemKeyboard}
+                     onToggle={() => onChange({ suppressSystemKeyboard: !settings.suppressSystemKeyboard })}
+                   />
+                   <p className="psx-card-note">外接键盘模式下优先保持焦点；浏览器仍可能响应用户主动点击输入框。</p>
+                 </SettingCard>
+                 <SettingCard label="听写辅助">
                   <SwitchRow
                     label="空格下显示音标"
                     on={settings.showBlankPhonetic}
