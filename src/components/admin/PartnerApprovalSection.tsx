@@ -357,6 +357,7 @@ export function PartnerApprovalSection() {
                 { value: "all", label: "全部等级" },
                 { value: "standard", label: PARTNER_TIER_LABELS.standard },
                 { value: "senior", label: PARTNER_TIER_LABELS.senior },
+                { value: "expert", label: PARTNER_TIER_LABELS.expert },
                 { value: "strategic", label: PARTNER_TIER_LABELS.strategic },
               ]}
               onChange={(value) => {
@@ -404,7 +405,7 @@ export function PartnerApprovalSection() {
               dataIndex: "tierLabel",
               width: 130,
               render: (v: string, r) => (
-                <Tag color={r.partnerTier === "strategic" ? "purple" : r.partnerTier === "senior" ? "gold" : "default"}>{v}</Tag>
+                <Tag color={r.partnerTier === "strategic" ? "purple" : r.partnerTier === "expert" ? "cyan" : r.partnerTier === "senior" ? "gold" : "default"}>{v}</Tag>
               ),
             },
             {
@@ -436,6 +437,7 @@ export function PartnerApprovalSection() {
                 options={[
                   { value: "standard", label: PARTNER_TIER_LABELS.standard },
                   { value: "senior", label: PARTNER_TIER_LABELS.senior },
+                  { value: "expert", label: PARTNER_TIER_LABELS.expert },
                   { value: "strategic", label: PARTNER_TIER_LABELS.strategic },
                 ]}
                 onChange={(value) => {
@@ -516,6 +518,13 @@ export function PartnerApprovalSection() {
               {partnerPlanPercent("senior")}。仅后台可见，用户端不展示。
             </div>
           </Radio>
+          <Radio value="expert">
+            <b>{PARTNER_TIER_LABELS.expert}</b>
+            <div style={{ fontSize: 12, color: "#8c8c8c" }}>
+              会员卡与普通一致（{SUB_FIRST_PCT} / {SUB_RENEWAL_PCT}）；合伙人版提高到{" "}
+              {partnerPlanPercent("expert")}。仅后台可见，用户端不展示。
+            </div>
+          </Radio>
           <Radio value="strategic">
             <b>{PARTNER_TIER_LABELS.strategic}</b>
             <div style={{ fontSize: 12, color: "#8c8c8c" }}>
@@ -556,11 +565,11 @@ export function PartnerApprovalSection() {
       <Modal
         open={tierTarget !== null}
         title={
-          tierTarget?.next === "strategic"
-            ? "调整为战略合伙人"
-            : tierTarget?.next === "senior"
-              ? "调整为高级合伙人"
-              : "降为普通合伙人"
+          !tierTarget
+            ? ""
+            : tierTarget.next === "standard"
+              ? "降为普通合伙人"
+              : `调整为${PARTNER_TIER_LABELS[tierTarget.next]}`
         }
         okText="确认变更"
         confirmLoading={submitting}

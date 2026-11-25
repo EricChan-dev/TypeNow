@@ -39,7 +39,7 @@ export async function GET(request: Request) {
     const matched = or(like(users.name, `%${q}%`), like(users.phone, `%${q}%`))
     if (matched) conditions.push(matched)
   }
-  if (tier === "standard" || tier === "senior" || tier === "strategic") {
+  if (tier === "standard" || tier === "senior" || tier === "expert" || tier === "strategic") {
     conditions.push(eq(users.partnerTier, tier))
   }
 
@@ -102,8 +102,8 @@ export async function PATCH(request: Request) {
   const id = typeof body.id === "string" ? body.id : ""
   const tier = body.tier
   if (!id) return NextResponse.json({ error: "缺少 id" }, { status: 400 })
-  if (tier !== "standard" && tier !== "senior" && tier !== "strategic") {
-    return NextResponse.json({ error: "tier 只能是 standard / senior / strategic" }, { status: 400 })
+  if (tier !== "standard" && tier !== "senior" && tier !== "expert" && tier !== "strategic") {
+    return NextResponse.json({ error: "tier 只能是 standard / senior / expert / strategic" }, { status: 400 })
   }
 
   const [target] = await db
