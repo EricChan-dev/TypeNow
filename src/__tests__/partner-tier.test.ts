@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import {
   COMMISSION_RATE,
+  EXPERT_PARTNER_COMMISSION_RATE,
   PARTNER_TIER_LABELS,
   SENIOR_PARTNER_COMMISSION_RATE,
   commissionRateFor,
@@ -8,12 +9,11 @@ import {
 } from "@/lib/partner-rules"
 
 /**
- * 合伙人等级（普通 / 高级）对分佣的影响。
+ * 合伙人等级（普通 / 高级 / 资深 / 战略）对分佣的影响。
  *
- * 用户 2026-11-19 的当前口径：
- *   · 高级合伙人的**合伙人版**分佣 60%（普通 50%）；
- *   · 会员卡与普通合伙人一致，且两档都在 2026-11-19 上调：
- *     **首单 60% / 续签 50%**（原 50% / 30%）。
+ * 当前口径（合伙人版终身买断，只看这一档产品）：
+ *   · 普通 50%、高级 60%、**资深 70%**、战略 80%；
+ *   · 会员卡与普通合伙人一致：**首单 60% / 续签 50%**。
  *
  * 这组断言的用途不是"证明代码这么写"，而是锁住**边界**：
  * 以后有人想让等级影响会员卡比例，必须在这里显式改测试并说明原因。
@@ -31,6 +31,20 @@ describe("合伙人等级与分佣比例", () => {
     expect(commissionRateFor("partner", false, "senior")).toBe(0.6)
   })
 
+  it("资深合伙人只提高合伙人版：70%（首单与续签同值）", () => {
+    expect(commissionRateFor("partner", true, "expert")).toBe(EXPERT_PARTNER_COMMISSION_RATE.first)
+    expect(commissionRateFor("partner", false, "expert")).toBe(0.7)
+    expect(partnerPlanPercent("expert")).toBe("70%")
+    expect(PARTNER_TIER_LABELS.expert).toBe("资深合伙人")
+    // 档位顺序：高级 < 资深 < 战略，任一档都不该被别的档覆盖
+    expect(commissionRateFor("partner", true, "senior")).toBeLessThan(
+      commissionRateFor("partner", true, "expert"),
+    )
+    expect(commissionRateFor("partner", true, "expert")).toBeLessThan(
+      commissionRateFor("partner", true, "strategic"),
+    )
+  })
+
   it("战略合伙人仅提高合伙人版分佣至 80%", () => {
     expect(commissionRateFor("partner", true, "strategic")).toBe(0.8)
     expect(commissionRateFor("partner", false, "strategic")).toBe(0.8)
@@ -45,6 +59,9 @@ describe("合伙人等级与分佣比例", () => {
       expect(commissionRateFor(plan, true, "senior")).toBe(0.6)
       expect(commissionRateFor(plan, false, "senior")).toBe(0.5)
       expect(commissionRateFor(plan, true, "senior")).toBe(commissionRateFor(plan, true, "standard"))
+      expect(commissionRateFor(plan, true, "expert")).toBe(0.6)
+      expect(commissionRateFor(plan, false, "expert")).toBe(0.5)
+      expect(commissionRateFor(plan, true, "expert")).toBe(commissionRateFor(plan, true, "standard"))
     }
   })
 
@@ -55,6 +72,8 @@ describe("合伙人等级与分佣比例", () => {
   it("后台展示文案与比例同源", () => {
     expect(partnerPlanPercent("standard")).toBe("50%")
     expect(partnerPlanPercent("senior")).toBe("60%")
+    expect(partnerPlanPercent("expert")).toBe("70%")
+    expect(partnerPlanPercent("strategic")).toBe("80%")
     expect(PARTNER_TIER_LABELS.senior).toBe("高级合伙人")
     expect(PARTNER_TIER_LABELS.standard).toBe("普通合伙人")
   })

@@ -199,11 +199,12 @@ export type CommissionTier = keyof typeof COMMISSION_RATE
  * 等级描述「推广员是谁」。同一笔合伙人版订单，普通合伙人拿 50%、高级拿 60%，
  * 用档位承载等级会让 `commissionTierOf(plan)` 依赖推广员，签名会一路传染。
  */
-export type PartnerTier = "standard" | "senior" | "strategic"
+export type PartnerTier = "standard" | "senior" | "expert" | "strategic"
 
 export const PARTNER_TIER_LABELS: Record<PartnerTier, string> = {
   standard: "普通合伙人",
   senior: "高级合伙人",
+  expert: "资深合伙人",
   strategic: "战略合伙人",
 }
 
@@ -215,6 +216,14 @@ export const PARTNER_TIER_LABELS: Record<PartnerTier, string> = {
  * 仍然写成两段是为了和 COMMISSION_RATE 的结构保持一致，避免调用方分叉。
  */
 export const SENIOR_PARTNER_COMMISSION_RATE = { first: 0.6, renewal: 0.6 } as const
+/**
+ * 资深合伙人的分佣：**只改合伙人版**，会员卡沿用基准值。
+ *
+ * 2026-11 新增档位（用户决策）：普通 50% < 高级 60% < **资深 70%** < 战略 80%。
+ * 之所以不把高级直接改成 70%：已开通的高级合伙人按成交时的比例入账，
+ * 直接改会让存量合伙人的收益口径无声变化；新增一档可以把「提级」变成显式动作。
+ */
+export const EXPERT_PARTNER_COMMISSION_RATE = { first: 0.7, renewal: 0.7 } as const
 /** 战略合伙人只调整合伙人版，会员卡仍使用基准比例。 */
 export const STRATEGIC_PARTNER_COMMISSION_RATE = { first: 0.8, renewal: 0.8 } as const
 
@@ -227,7 +236,7 @@ export function commissionTierOf(plan: string): CommissionTier {
  * 一笔订单的佣金比例。
  *
  * @param partnerTier 推广员的等级；缺省按 standard（存量数据与所有旧调用点）。
- *   等级只影响合伙人版：战略 80%、高级 60%、普通 50%；会员卡一致。
+ *   等级只影响合伙人版：战略 80%、资深 70%、高级 60%、普通 50%；会员卡一致。
  */
 export function commissionRateFor(
   plan: string,
@@ -237,6 +246,9 @@ export function commissionRateFor(
   const tier = COMMISSION_RATE[commissionTierOf(plan)]
   if (partnerTier === "strategic" && tier === COMMISSION_RATE.partner) {
     return isFirst ? STRATEGIC_PARTNER_COMMISSION_RATE.first : STRATEGIC_PARTNER_COMMISSION_RATE.renewal
+  }
+  if (partnerTier === "expert" && tier === COMMISSION_RATE.partner) {
+    return isFirst ? EXPERT_PARTNER_COMMISSION_RATE.first : EXPERT_PARTNER_COMMISSION_RATE.renewal
   }
   if (partnerTier === "senior" && tier === COMMISSION_RATE.partner) {
     return isFirst ? SENIOR_PARTNER_COMMISSION_RATE.first : SENIOR_PARTNER_COMMISSION_RATE.renewal

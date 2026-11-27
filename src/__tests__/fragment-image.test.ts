@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { fragmentImageWord, getFragmentImage } from "@/lib/fragment-image"
+import { fragmentImagePick, fragmentImageWord, getFragmentImage } from "@/lib/fragment-image"
 import { getWordImage } from "@/lib/word-images"
 
 /**
@@ -59,5 +59,77 @@ describe("getFragmentImage：有词图就给 URL，没有就 null", () => {
   it("没有对应词图时返回 null（调用方整块不渲染，不留占位灰块）", () => {
     expect(getFragmentImage("the of and")).toBeNull()
     expect(getFragmentImage("")).toBeNull()
+  })
+})
+
+/**
+ * 名词优先（2026-11 用户反馈：「他妹妹两岁了。」配了张老头图）。
+ *
+ * 有词性时先找名词，没有词性时行为与原来一字不差 —— 第二组用例就是拿老数据
+ * （没有 words）来钉住这个兼容性。
+ */
+describe("fragmentImagePick：有词性时名词优先", () => {
+  /** 生产库 `sentences.words[].pos` 的中文标签，照抄这一句的真实数据。 */
+  const hisSister = [
+    { english: "His", pos: "限定词" },
+    { english: "sister", pos: "名词" },
+    { english: "is", pos: "动词" },
+    { english: "two", pos: "数词" },
+    { english: "years", pos: "名词" },
+    { english: "old", pos: "形容词" },
+    { english: ".", pos: "标点" },
+  ]
+
+  it("整句里最靠右的是形容词 old：左起取名词是 sister，右起取名词是 years", () => {
+    // 整句阶段（练习页）用 leftmost —— 主语 sister 才是画面主体
+    expect(fragmentImagePick("His sister is two years old.", hisSister, { nounOrder: "leftmost" })).toEqual({
+      word: "sister",
+      pos: "noun",
+      via: "noun",
+    })
+    // 短语阶段（默认 rightmost）会挑到 years：短语的语义中心靠后
+    expect(fragmentImagePick("His sister is two years old.", hisSister)?.word).toBe("years")
+  })
+
+  it("没有词性信息时退回老规则（挑 old，行为不变）", () => {
+    expect(fragmentImageWord("His sister is two years old.")).toBe("old")
+    expect(fragmentImagePick("His sister is two years old.")).toEqual({
+      word: "old",
+      pos: null,
+      via: "fallback",
+    })
+  })
+
+  it("一句里有多个名词时仍然从右往左取（语义中心靠后）", () => {
+    const words = [
+      { english: "Two", pos: "数词" },
+      { english: "dogs", pos: "名词" },
+      { english: "are", pos: "动词" },
+      { english: "running", pos: "动词" },
+    ]
+    // dogs 是唯一名词 → 命中（词图清单里本来就有复数 dogs，精确命中优先于回退成 dog）；
+    // running 虽然是动词且有图，不抢
+    expect(fragmentImagePick("Two dogs are running.", words)?.word).toBe("dogs")
+  })
+
+  it("一个名词都没有时退回原规则，并且标成 fallback（整句阶段靠它决定不出图）", () => {
+    const words = [
+      { english: "Three", pos: "数词" },
+      { english: "plus", pos: "介词" },
+      { english: "two", pos: "数词" },
+      { english: "is", pos: "动词" },
+      { english: "five", pos: "数词" },
+    ]
+    const pick = fragmentImagePick("Three plus two is five.", words)
+    expect(pick?.via).toBe("fallback")
+    expect(pick?.pos).not.toBe("noun")
+  })
+
+  it("片段的窄词性表也能用（短语阶段的 words 是整句的子集）", () => {
+    const pick = fragmentImagePick("in the morning", [
+      { english: "in", pos: "介词" },
+      { english: "morning", pos: "名词" },
+    ])
+    expect(pick).toEqual({ word: "morning", pos: "noun", via: "noun" })
   })
 })

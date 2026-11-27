@@ -53,11 +53,30 @@ describe("练习页 · 软键盘能打进字", () => {
     expect(code).toMatch(/if \(composing === raw\) return\s*\n\s*imeComposingRef\.current = false/)
   })
 
-  it("compositionend 收尾时补一次拉丁文本同步（幂等）", () => {
-    expect(code).toMatch(/if \(!CJK_RE\.test\(data\)\) \{/)
+  it("compositionend 先清组词标记，再做目标判断", () => {
+    // 2026-11 事故：先判 target 再清标记，只要那一次事件目标不是答题框
+    // （节点被重渲染换掉、事件来自别的输入控件、输入法丢事件），标记就永远
+    // 停在 true —— 之后每次 input 都被当成「组词中」丢掉，整页彻底打不进字。
+    expect(code).toMatch(
+      /onCompositionEnd=\{\(e\) => \{\s*imeComposingRef\.current = false\s*compositionStateRef\.current = finishPracticeComposition/
+    )
+  })
+
+  it("compositionend 收尾提交最终文本（幂等），中文只在英文模式被拦", () => {
     expect(code).toMatch(/slotsRef\.current\[idx\]\?\.value !== committed/)
-    // 中文上屏仍然清空 + 提示，口径没变
-    expect(code).toMatch(/showImeHintOnce\(\)/)
+    // 最终文本走共享的提交函数：空文本归 null、去首尾空白
+    expect(code).toMatch(/acceptCommittedPracticeText\(/)
+    // 拦中文是**显式设置**驱动的行为，不再是「一律拦」
+    expect(code).toMatch(
+      /externalKeyboardEnglishOnlyRef\.current && containsDisallowedEnglishInput\(raw\)/
+    )
+    expect(code).toContain("showImeHintOnce()")
+  })
+
+  it("焦点切换兜底清组词标记", () => {
+    // 输入法不发 compositionend、或输入框被重渲染替换时，标记不能残留。
+    expect(code).toMatch(/onBlurCapture=\{\(\) => \{\s*imeComposingRef\.current = false/)
+    expect(code).toMatch(/onFocusCapture=\{\(e\) => \{\s*imeComposingRef\.current = false/)
   })
 
   it("空格仍然只做「跳下一词 / 末格提交」", () => {

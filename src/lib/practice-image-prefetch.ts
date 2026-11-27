@@ -18,6 +18,29 @@
  */
 
 import { resolvePracticeImage } from "@/lib/practice-image"
+import type { PosTaggedWord } from "@/lib/word-pos"
+
+/**
+ * 预取的输入：要么只有英文（老调用方），要么带上词性。
+ *
+ * 为什么允许两种形态：页面那边手里有整条 `Sentence`（含 `words` 词性），整句阶段
+ * 出不出图要靠词性判断（见 `lib/practice-image`）；而单测与别的调用方只关心
+ * 「这句英文会配哪张图」。混成一种结构反而让老调用方被迫造 `{ english }`。
+ */
+export type PrefetchSentenceInput =
+  | string
+  | { english: string | null | undefined; words?: readonly PosTaggedWord[] | null }
+  | null
+  | undefined
+
+/** 把两种输入形态收成 `{ english, words }`，下面只处理这一种。 */
+function normalizeInput(item: PrefetchSentenceInput): {
+  english: string | null | undefined
+  words: readonly PosTaggedWord[] | null
+} {
+  if (item && typeof item === "object") return { english: item.english, words: item.words ?? null }
+  return { english: item, words: null }
+}
 
 /**
  * 一节课要预取的图地址，**按句子顺序、已去重**。
@@ -29,7 +52,7 @@ import { resolvePracticeImage } from "@/lib/practice-image"
  * 「预取了但显示的是另一张」——两张图各回各家的那种错位最难查。
  */
 export function practiceImageUrls(
-  sentences: readonly (string | null | undefined)[],
+  sentences: readonly PrefetchSentenceInput[],
   available: ReadonlySet<string>,
   options: { startIndex?: number } = {},
 ): string[] {
@@ -40,8 +63,8 @@ export function practiceImageUrls(
   // 从 start 绕一圈回到 start 前一位：恢复进度到第 5 句时，第 5 句的图排在最前，
   // 第 1~4 句的图排到最后（它们已经被练过了，但缓存留着不亏，回头复习就是瞬时）。
   for (let i = 0; i < total; i += 1) {
-    const english = sentences[(start + i) % total]
-    const image = resolvePracticeImage(english, null, available)
+    const { english, words } = normalizeInput(sentences[(start + i) % total])
+    const image = resolvePracticeImage(english, null, available, words)
     if (!image) continue
     if (seen.has(image.url)) continue
     seen.add(image.url)

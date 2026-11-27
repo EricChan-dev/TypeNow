@@ -35,6 +35,7 @@
  */
 import { dictationTokens } from "./dictation-tokens"
 import { getWordImage, hasWordImage } from "./word-images"
+import { buildPosIndex, type PosTaggedWord, type WordPosCategory } from "./word-pos"
 
 /**
  * 不参与配图的词：冠词、代词、介词、连词、助动词、常见副词。
@@ -88,14 +89,59 @@ function variants(word: string): string[] {
   return out
 }
 
+/** 一次挑词的结果：挑中谁、它的词性、以及走的是哪条规则。 */
+export interface FragmentImagePick {
+  /** 词图清单里的那个词（可能是复数回退后的原形）。 */
+  word: string
+  /** 词性归类；不知道就是 null（见 `lib/word-pos`）。 */
+  pos: WordPosCategory | null
+  /**
+   * `noun` = 名词优先那轮命中；`fallback` = 退回「最靠右的有图实词」。
+   * 整句阶段靠它决定要不要出图（见 `lib/practice-image`）。
+   */
+  via: "noun" | "fallback"
+}
+
+/** 名词优先那轮从哪头找，见 {@link FragmentImagePickOptions.nounOrder}。 */
+export interface FragmentImagePickOptions {
+  /**
+   * 短语阶段用 `rightmost`（默认）：短语的语义中心靠后（`in the morning` →
+   * morning、`a red apple` → apple）。
+   *
+   * 整句阶段用 `leftmost`：整句的主语几乎总是句子里第一个名词，而靠后的名词常常
+   * 只是数词短语的一部分 —— `His sister is two years old.` 里 `sister` 是主语，
+   * `years` 属于「两岁」这个量，画 `years`（一堆年份）同样是错图。
+   */
+  nounOrder?: "rightmost" | "leftmost"
+}
+
 /**
- * 片段里真正用来配图的那个词（小写原形）；挑不到就返回 null。
+ * 片段/整句里真正用来配图的那个词；挑不到就返回 null。
  *
- * 拆出来单独导出是为了两件事：单测能直接断言「挑的是哪个词」（只断言 URL 的话，
- * 换 CDN 前缀就要改一堆用例），以及将来做覆盖率统计时能按词聚合。
+ * ── 为什么先找名词（2026-11）────────────────────────────────────────────────
+ *
+ * 只有「最靠右」一条规则时，整句 `His sister is two years old.` 会挑到 `old`
+ * （形容词，词图是一张拄拐杖的老人图），用户看到的就是「他妹妹两岁了」配个老头。
+ * 同课还有 `Her little cousin is three years old.`、`My little brother is one
+ * year old.` 都是这个错。
+ *
+ * 名词是画面主体，所以第一轮只认词性为名词的候选，一个都没有时才退回原规则 ——
+ * 短语阶段本来就以名词为中心（`in the morning` 的 morning、`go to school` 的
+ * school），两轮结果基本一致，只有整句里会分开。
+ *
+ * `words` 传的是接口里的 `Sentence.words`（带词性）。**不传也能用**：那样只有
+ * 原规则，行为与 2026-11 之前完全一致（老调用方、老测试不受影响）。
  */
-export function fragmentImageWord(text: string | null | undefined): string | null {
+export function fragmentImagePick(
+  text: string | null | undefined,
+  words?: readonly PosTaggedWord[] | null,
+  options: FragmentImagePickOptions = {},
+): FragmentImagePick | null {
   const tokens = dictationTokens(String(text ?? ""))
+  const posIndex = buildPosIndex(words)
+  // 从右往左扫，所以 picks 天然是「右 → 左」的顺序。
+  const picks: FragmentImagePick[] = []
+
   for (let i = tokens.length - 1; i >= 0; i -= 1) {
     // 所有格 `Mum's` 剥成 `mum` —— 词图清单里有 mum，没有 mum's。
     const token = tokens[i].replace(/['’]s$/, "")
@@ -106,10 +152,34 @@ export function fragmentImageWord(text: string | null | undefined): string | nul
     for (const candidate of variants(token)) {
       // 用 hasWordImage（精确命中）而不是 getWordImage（带回退）：回退在挑词阶段
       // 会把 `apples` 也判成「有图」，于是返回 `apples` 而不是清单里的原形 `apple`。
-      if (hasWordImage(candidate)) return candidate
+      if (hasWordImage(candidate)) {
+        // 词性按**原词**查（`years` 在 words 里就是 years），回退成原形后再查
+        // 只会查不到。
+        picks.push({ word: candidate, pos: posIndex?.get(token) ?? null, via: "fallback" })
+        break
+      }
     }
   }
-  return null
+
+  const nouns = picks.filter((p) => p.pos === "noun")
+  if (nouns.length > 0) {
+    const noun = options.nounOrder === "leftmost" ? nouns[nouns.length - 1] : nouns[0]
+    return { ...noun, via: "noun" }
+  }
+  return picks[0] ?? null
+}
+
+/**
+ * 片段里真正用来配图的那个词（小写原形）；挑不到就返回 null。
+ *
+ * 拆出来单独导出是为了两件事：单测能直接断言「挑的是哪个词」（只断言 URL 的话，
+ * 换 CDN 前缀就要改一堆用例），以及将来做覆盖率统计时能按词聚合。
+ */
+export function fragmentImageWord(
+  text: string | null | undefined,
+  words?: readonly PosTaggedWord[] | null,
+): string | null {
+  return fragmentImagePick(text, words)?.word ?? null
 }
 
 /**
@@ -117,7 +187,10 @@ export function fragmentImageWord(text: string | null | undefined): string | nul
  *
  * 与 `getWordImage` 同样是「null 就整块不渲染」—— 不留占位灰块。
  */
-export function getFragmentImage(text: string | null | undefined): string | null {
-  const word = fragmentImageWord(text)
-  return word ? getWordImage(word) : null
+export function getFragmentImage(
+  text: string | null | undefined,
+  words?: readonly PosTaggedWord[] | null,
+): string | null {
+  const pick = fragmentImagePick(text, words)
+  return pick ? getWordImage(pick.word) : null
 }
