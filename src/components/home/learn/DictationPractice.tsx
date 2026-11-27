@@ -1736,14 +1736,27 @@ export function DictationPractice({
       !configuredSoftInput &&
       !suppressTouchFocus &&
       (configuredHardwareInput || currentIndex === 0 || enteredNextLesson)
+    const autoFocusByDevice = shouldAutoFocusPracticeInput({
+      touchPrimary: coarsePointerAtMount,
+      hardwareKeyboard: hardwareKeyboardRef.current || configuredHardwareInput,
+    })
+    /*
+      这一串是「**不**抢焦点」的理由，每一项都必须是肯定式的否定条件，
+      否则整个闸门会反过来 —— 2026-11 的平板输入改造（b8ae35f8）把
+      `!shouldAutoFocusPracticeInput(...)` 写成了 `shouldAutoFocusPracticeInput(...)`，
+      于是桌面（细指针，`shouldAutoFocusPracticeInput` 返回 true）反而
+      **永远不聚焦**，用户报「练完一句要先用鼠标点一下才能打字」；
+      触屏普通模式又反着抢焦点。这里把判据改回来并按理由分组：
+
+      1. `suppressTouchFocus`：用户显式要求「不弹系统键盘」（外接键盘模式），
+         此时程序化 focus 会抬起 iPad 的软键盘，唯一该跳过的情形。
+      2. 设备规则：触屏且没检测到实体键盘 → 不抢 —— 但用户显式选了
+         「屏幕键盘」模式，或是一次课时入口（`allowTouchFocus`），就照抢。
+    */
     if (
       !allowTouchFocus &&
       !configuredSoftInput &&
-      !suppressTouchFocus &&
-      shouldAutoFocusPracticeInput({
-        touchPrimary: coarsePointerAtMount,
-        hardwareKeyboard: hardwareKeyboardRef.current || configuredHardwareInput,
-      })
+      (suppressTouchFocus || !autoFocusByDevice)
     ) {
       return
     }
