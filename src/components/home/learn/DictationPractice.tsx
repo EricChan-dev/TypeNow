@@ -1821,20 +1821,33 @@ export function DictationPractice({
    */
   const availableSentenceImages = useSentenceImageIndex()
 
-  /** 整句阶段：先句图，没有就用整句挑词图。 */
+  /** 整句阶段：先句图，没有就用整句挑词图（只认名词，见 lib/practice-image）。 */
   const sentenceStageImage = useMemo(
     () =>
-      sentenceImage ? resolvePracticeImage(sentence?.english, null, availableSentenceImages) : null,
-    [sentenceImage, sentence?.english, availableSentenceImages],
+      sentenceImage
+        ? resolvePracticeImage(sentence?.english, null, availableSentenceImages, sentence?.words)
+        : null,
+    [sentenceImage, sentence?.english, sentence?.words, availableSentenceImages],
   )
 
   /** 拆句重组阶段：先句图（整句的场景图），没有就用**当前短语**挑词图。 */
   const fragmentStageImage = useMemo(
     () =>
       sentenceImage
-        ? resolvePracticeImage(sentence?.english, currentFragment?.text, availableSentenceImages)
+        ? resolvePracticeImage(
+            sentence?.english,
+            currentFragment?.text,
+            availableSentenceImages,
+            sentence?.words,
+          )
         : null,
-    [sentenceImage, sentence?.english, currentFragment?.text, availableSentenceImages],
+    [
+      sentenceImage,
+      sentence?.english,
+      sentence?.words,
+      currentFragment?.text,
+      availableSentenceImages,
+    ],
   )
 
   /**
@@ -1857,7 +1870,7 @@ export function DictationPractice({
     () =>
       sentenceImage && sentences.length > 0
         ? practiceImageUrls(
-            sentences.map((s) => s.english),
+            sentences.map((s) => ({ english: s.english, words: s.words })),
             availableSentenceImages,
             { startIndex: currentIndex },
           )

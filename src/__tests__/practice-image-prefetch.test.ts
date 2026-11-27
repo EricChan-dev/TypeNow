@@ -79,4 +79,34 @@ describe("practiceImageUrls：整课预取清单", () => {
   it("一行句子都没有时返回空数组（effect 据此完全不启动）", () => {
     expect(practiceImageUrls([], new Set<string>())).toEqual([])
   })
+
+  /**
+   * 预取与页面显示必须同源：整句阶段只认名词的闸门也要作用到预取上，
+   * 否则会预取一张页面上根本不显示的 `old.webp`（还挤掉队列里该来的那张）。
+   */
+  it("带词性的输入：整句挑名词，没有名词的整句不预取", () => {
+    const hisSister = {
+      english: "His sister is two years old.",
+      words: [
+        { english: "His", pos: "限定词" },
+        { english: "sister", pos: "名词" },
+        { english: "is", pos: "动词" },
+        { english: "two", pos: "数词" },
+        { english: "years", pos: "名词" },
+        { english: "old", pos: "形容词" },
+      ],
+    }
+    const numeralsOnly = {
+      english: "Three plus two is five.",
+      words: [
+        { english: "Three", pos: "数词" },
+        { english: "plus", pos: "介词" },
+        { english: "two", pos: "数词" },
+        { english: "is", pos: "动词" },
+        { english: "five", pos: "数词" },
+      ],
+    }
+    const urls = practiceImageUrls([hisSister, numeralsOnly], new Set<string>())
+    expect(urls).toEqual(["https://cdn.typenow.cn/words-v2/sister.webp"])
+  })
 })

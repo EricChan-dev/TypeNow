@@ -54,3 +54,57 @@ describe("resolvePracticeImage：先句图，后词图，最后不显示", () =>
     expect(resolvePracticeImage(sentence, null, empty)?.kind).toBe("word")
   })
 })
+
+/**
+ * 整句阶段只认名词（2026-11 用户反馈「他妹妹两岁了。的配图不对呀，怎么是个老头呢」）。
+ *
+ * 抓的就是那个真实现场：`His sister is two years old.` 没有句图，词图回退按
+ * 「最靠右的实词」会挑到 `old`（形容词，词图是拄拐杖的老人）。有词性之后应该
+ * 挑名词 `sister`；连名词都没有的整句（`Three plus two is five.`）宁可不显示。
+ */
+describe("resolvePracticeImage：整句阶段只认名词", () => {
+  /** 生产库里这一句的真实词性标注（`sentences.words`）。 */
+  const hisSisterWords = [
+    { english: "His", pos: "限定词" },
+    { english: "sister", pos: "名词" },
+    { english: "is", pos: "动词" },
+    { english: "two", pos: "数词" },
+    { english: "years", pos: "名词" },
+    { english: "old", pos: "形容词" },
+    { english: ".", pos: "标点" },
+  ]
+
+  it("挑到名词：sister，而不是老头图 old", () => {
+    const got = resolvePracticeImage("His sister is two years old.", null, empty, hisSisterWords)
+    expect(got).toEqual({ url: getWordImage("sister"), kind: "word" })
+    expect(got?.url).not.toMatch(/\/old\.webp$/)
+  })
+
+  it("整句里一个名词都没有就不出图（数词/动词说了另一件事）", () => {
+    const words = [
+      { english: "Three", pos: "数词" },
+      { english: "plus", pos: "介词" },
+      { english: "two", pos: "数词" },
+      { english: "is", pos: "动词" },
+      { english: "five", pos: "数词" },
+    ]
+    expect(resolvePracticeImage("Three plus two is five.", null, empty, words)).toBeNull()
+    expect(resolvePracticeImage("Look!", null, empty, [{ english: "Look", pos: "动词" }])).toBeNull()
+  })
+
+  it("短语阶段不受这条闸门影响：仍然按当前短语挑（这里挑到 years）", () => {
+    const got = resolvePracticeImage("His sister is two years old.", "two years", empty, hisSisterWords)
+    expect(got).toEqual({ url: getWordImage("years"), kind: "word" })
+  })
+
+  it("老数据没有词性时维持宽松：不能因为缺 words 把图全删了", () => {
+    const got = resolvePracticeImage("His sister is two years old.", null, empty)
+    expect(got).toEqual({ url: getWordImage("old"), kind: "word" })
+  })
+
+  it("句图命中时词性闸门不参与（句图画的就是这句话）", () => {
+    const sentence = "His sister is two years old."
+    const got = resolvePracticeImage(sentence, null, withSentenceImage(sentence), hisSisterWords)
+    expect(got?.kind).toBe("sentence")
+  })
+})
