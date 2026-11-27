@@ -260,11 +260,15 @@ export function posColor(pos: string | null | undefined): string {
   if (p.includes("modal") || p.includes("情态")) return "#fb923c"
   if (p.includes("verb") || p.includes("动词") || p.includes("infinitive") || p.includes("不定式"))
     return "#f43f5e"
-  if (p.includes("pronoun") || p.includes("代词")) return "#0ea5e9"
+  // 代词原来用天空蓝 #0ea5e9（色相 199°，正好压在青/绿抠像带边缘），
+  // 直播绿幕模式下会被当成青色抠掉，这里压深到 201° 的 #0284c7。
+  if (p.includes("pronoun") || p.includes("代词")) return "#0284c7"
   if (p.includes("noun") || p.includes("名词")) return "#3b82f6"
   if (p.includes("adverb") || p.includes("副词")) return "#8b5cf6"
   if (p.includes("adjective") || p.includes("形容词")) return "#f59e0b"
-  if (p.includes("conjunction") || p.includes("连词")) return "#06b6d4"
+  // 连词用靛蓝而不是青色：练习页有「直播绿幕」模式，青/绿会被抠像抠掉；
+  // 这里返回的是内联色，改不到 CSS，所以调色板本身就不含青绿（见下方 PALETTE）。
+  if (p.includes("conjunction") || p.includes("连词")) return "#6366f1"
   if (p.includes("preposition") || p.includes("介词")) return "#ec4899"
   if (
     p.includes("article") ||
@@ -280,12 +284,12 @@ export function posColor(pos: string | null | undefined): string {
 /** 颜色兜底序列，词性缺失时按词序取色。 */
 const MODERN_COLOR_PALETTE = [
   "#3b82f6",
-  "#10b981",
+  "#8b5cf6",
   "#f59e0b",
-  "#06b6d4",
+  "#fb923c",
   "#6366f1",
   "#ef4444",
-  "#14b8a6",
+  "#a855f7",
 ]
 
 /** hex → rgba。非法输入回退蓝色。 */

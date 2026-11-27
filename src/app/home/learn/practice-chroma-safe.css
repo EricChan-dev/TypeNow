@@ -1,0 +1,1514 @@
+/* 本文件由 scripts/gen-chroma-safe-css.py 生成，请勿手改。
+
+   直播绿幕模式：把练习界面的绿/青色换成琥珀/蓝，避免 OBS 等绿幕抠像把
+   文字、输入槽、进度条当成背景抠掉。配图（img/video/canvas）保留原色。
+
+   生成源：practice.css、practice-ui-tuning.css、practice-active-slot.css、practice-settings-panel.css、mode-switcher.css、practice-loading.css、fingering-practice.css、practice-keyboard.css、practice-faq.css、exit-practice-modal.css、practice-fonts.css
+*/
+
+html.chroma-safe .practice-shell {
+  --neon-cyan: #006eff;
+  --neon-green: #ff8000;
+  --score-excellent: #ff8000;
+  --score-good: #006eff;
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] {
+  --neon-green: #533414;
+  --score-excellent: #804a15;
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .ic-value.status-ok {
+  color: #964e05;
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .word-input.correct {
+  background: rgba(197, 115, 34, 0.08) !important;
+  border-color: #c57322 !important;
+  color: #a35c16 !important;
+  box-shadow: 0 0 0 2px rgba(197, 115, 34, 0.1) !important;
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .word-input.correct:focus {
+  background: rgba(197, 115, 34, 0.28) !important;
+  border-color: #804a15 !important;
+  color: #6e3d0d !important;
+  box-shadow: 0 0 0 2px rgba(197, 115, 34, 0.2) !important;
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .word-input-wrapper:has(.correct)::before,
+html.chroma-safe .practice-shell[data-theme="light"] .word-input-wrapper:has(.correct)::after {
+  border-color: #c57322 !important;
+  filter: drop-shadow(0 0 3px rgba(197, 115, 34, 0.3));
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .word-input-wrapper:has(.correct:focus)::before,
+html.chroma-safe .practice-shell[data-theme="light"] .word-input-wrapper:has(.correct:focus)::after {
+  border-color: #a35c16 !important;
+  filter: drop-shadow(0 0 5px rgba(163, 92, 22, 0.5));
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .dock-btn:hover {
+  color: #0e6de9;
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .dock-btn.btn-main:hover {
+  background: linear-gradient(135deg, #0e6de9 0%, #0284c7 100%);
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .progress-segment.active {
+  background: linear-gradient(135deg, #0e6de9, #0284c7);
+}
+
+html.chroma-safe .practice-shell .header-course-info .course-sep {
+  color: rgba(0, 87, 200, 0.4);
+}
+
+html.chroma-safe .practice-shell .header-course-info .unit-name {
+  color: var(--neon-cyan, #006eff);
+}
+
+html.chroma-safe .practice-shell .mode-dropdown-trigger {
+  background: rgba(0, 110, 255, 0.08);
+  border: 1px solid rgba(0, 110, 255, 0.2);
+  color: var(--neon-cyan, #006eff);
+}
+
+html.chroma-safe .practice-shell .mode-dropdown-trigger:hover {
+  background: rgba(0, 110, 255, 0.15);
+  border-color: rgba(0, 110, 255, 0.4);
+}
+
+html.chroma-safe .practice-shell .mode-dropdown-menu {
+  border: 1px solid rgba(0, 110, 255, 0.15);
+}
+
+html.chroma-safe .practice-shell .mode-dropdown-item:hover {
+  background: rgba(0, 110, 255, 0.1);
+}
+
+html.chroma-safe .practice-shell .mode-dropdown-item.active {
+  color: var(--neon-cyan, #006eff);
+  background: rgba(0, 110, 255, 0.08);
+}
+
+html.chroma-safe .practice-shell .settings-trigger-btn:hover {
+  color: var(--neon-cyan, #006eff) !important;
+  background: rgba(0, 110, 255, 0.1) !important;
+}
+
+html.chroma-safe .practice-shell .settings-trigger-btn:hover {
+  box-shadow: 0 0 15px rgba(0, 110, 255, 0.2);
+}
+
+html.chroma-safe .practice-shell .settings-trigger-btn.active {
+  border-color: rgba(0, 110, 255, 0.2);
+}
+
+html.chroma-safe .practice-shell .personalization-close-btn:hover {
+  border-color: rgba(0, 110, 255, 0.35);
+  background: rgba(0, 110, 255, 0.08);
+}
+
+html.chroma-safe .practice-shell .font-option-btn:hover {
+  border-color: rgba(0, 110, 255, 0.28);
+  background: rgba(0, 110, 255, 0.08);
+}
+
+html.chroma-safe .practice-shell .font-option-btn.active {
+  border-color: rgba(0, 110, 255, 0.5);
+  background: rgba(0, 110, 255, 0.12);
+  box-shadow: inset 0 0 0 1px rgba(0, 110, 255, 0.16);
+}
+
+html.chroma-safe .practice-shell .font-size-slider {
+  accent-color: #227aee;
+}
+
+html.chroma-safe .practice-shell .personalization-preview {
+  background: radial-gradient(circle at top, rgba(34, 122, 238, 0.08), rgba(15, 23, 42, 0.2) 52%, rgba(2, 6, 23, 0.55) 100%);
+}
+
+html.chroma-safe .practice-shell .personalization-apply-btn {
+  background: rgba(0, 110, 255, 0.14);
+  border-color: rgba(0, 110, 255, 0.34);
+}
+
+html.chroma-safe .practice-shell .personalization-apply-btn:hover {
+  background: rgba(0, 110, 255, 0.2);
+}
+
+html.chroma-safe .practice-shell .more-settings-select-trigger:hover {
+  border-color: rgba(0, 110, 255, 0.32);
+  background: rgba(0, 110, 255, 0.06);
+}
+
+html.chroma-safe .practice-shell .more-settings-select-trigger[aria-expanded="true"] {
+  border-color: rgba(0, 110, 255, 0.5);
+  background: rgba(0, 110, 255, 0.1);
+}
+
+html.chroma-safe .practice-shell .more-settings-select-menu {
+  border: 1px solid rgba(0, 110, 255, 0.24);
+}
+
+html.chroma-safe .practice-shell .more-settings-select-item:hover {
+  background: rgba(0, 110, 255, 0.1);
+}
+
+html.chroma-safe .practice-shell .more-settings-select-item.active {
+  background: rgba(0, 110, 255, 0.14);
+}
+
+html.chroma-safe .practice-shell .more-settings-toggle-btn[data-on="true"] {
+  border-color: rgba(0, 110, 255, 0.5);
+  background: rgba(0, 110, 255, 0.12);
+}
+
+html.chroma-safe .practice-shell .shortcut-close-btn:hover {
+  border-color: rgba(0, 110, 255, 0.35);
+  background: rgba(0, 110, 255, 0.08);
+}
+
+html.chroma-safe .practice-shell .shortcut-row.recording {
+  border-color: rgba(0, 110, 255, 0.4);
+  background: rgba(0, 110, 255, 0.08);
+}
+
+html.chroma-safe .practice-shell .shortcut-edit-btn:hover {
+  border-color: rgba(0, 110, 255, 0.3);
+  background: rgba(0, 110, 255, 0.08);
+}
+
+html.chroma-safe .practice-shell .shortcut-close-action-btn {
+  background: rgba(0, 110, 255, 0.14);
+  border-color: rgba(0, 110, 255, 0.34);
+}
+
+html.chroma-safe .practice-shell .shortcut-close-action-btn:hover {
+  background: rgba(0, 110, 255, 0.2);
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .shortcut-row.recording {
+  border-color: rgba(0, 87, 200, 0.4);
+  background: rgba(0, 87, 200, 0.06);
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .shortcut-close-action-btn {
+  background: rgba(0, 87, 200, 0.1);
+  border-color: rgba(0, 87, 200, 0.3);
+}
+
+html.chroma-safe .practice-shell .mission-objective-label {
+  text-shadow: 0 0 10px rgba(0, 110, 255, 0.5);
+}
+
+html.chroma-safe .practice-shell .word-input:focus {
+  background: rgba(0, 110, 255, 0.08);
+}
+
+html.chroma-safe .practice-shell .word-input.correct {
+  background: rgba(255, 128, 0, 0.05);
+}
+
+html.chroma-safe .practice-shell .word-input.correct:focus {
+  background: rgba(255, 128, 0, 0.2);
+  box-shadow: inset 0 0 25px rgba(255, 128, 0, 0.12);
+  color: #ff8000;
+}
+
+html.chroma-safe .practice-shell .word-input-wrapper:has(.correct) .word-input {
+  box-shadow: 0 0 20px rgba(255, 128, 0, 0.1);
+}
+
+html.chroma-safe .practice-shell .input-style-btn.active {
+  background: rgba(0, 110, 255, 0.1);
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .input-style-btn.active {
+  background: rgba(14, 109, 233, 0.08);
+  border-color: #0e6de9;
+}
+
+html.chroma-safe .practice-shell .input-style-underline .word-input.correct:focus {
+  border: 2px solid rgba(255, 128, 0, 0.35) !important;
+  border-bottom: 5px solid #ff8000 !important;
+  box-shadow: 0 6px 20px -3px rgba(255, 128, 0, 0.5),
+        0 0 30px rgba(255, 128, 0, 0.15),
+        inset 0 0 12px rgba(255, 128, 0, 0.08) !important;
+  background: rgba(255, 128, 0, 0.12) !important;
+  color: #ff8000;
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .input-style-underline .word-input:focus {
+  border-bottom-color: #0e6de9 !important;
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .input-style-underline .word-input.correct {
+  border-bottom-color: #c57322 !important;
+  color: #a35c16;
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .input-style-underline .word-input.correct:focus {
+  border: 2px solid rgba(163, 92, 22, 0.3) !important;
+  border-bottom: 5px solid #a35c16 !important;
+  box-shadow: 0 6px 18px -3px rgba(163, 92, 22, 0.4),
+        0 0 24px rgba(163, 92, 22, 0.1),
+        inset 0 0 10px rgba(163, 92, 22, 0.06) !important;
+  background: rgba(163, 92, 22, 0.1) !important;
+}
+
+html.chroma-safe .practice-shell .word-speak-btn:hover {
+  background: rgba(0, 110, 255, 0.15);
+  filter: drop-shadow(0 0 4px rgba(0, 110, 255, 0.3));
+}
+
+html.chroma-safe .practice-shell .word-speak-btn.playing {
+  background: rgba(0, 110, 255, 0.2);
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .word-speak-btn:hover {
+  background: rgba(14, 109, 233, 0.15);
+  filter: drop-shadow(0 0 3px rgba(14, 109, 233, 0.25));
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .word-speak-btn.playing {
+  background: rgba(14, 109, 233, 0.18);
+}
+
+html.chroma-safe .practice-shell .audio-visualizer.loading::before {
+  background: radial-gradient(circle at center, rgba(34, 122, 238, 0.08), transparent 68%);
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .audio-visualizer.loading::before {
+  background: radial-gradient(circle at center, rgba(14, 109, 233, 0.08), transparent 68%);
+}
+
+html.chroma-safe .practice-shell .dock-btn.btn-main {
+  background: rgba(0, 110, 255, 0.03);
+}
+
+html.chroma-safe .practice-shell .dock-btn.btn-main:hover {
+  background: rgba(0, 110, 255, 0.1);
+  box-shadow: 0 0 10px rgba(0, 110, 255, 0.1);
+}
+
+html.chroma-safe .practice-shell .answer-reveal-panel {
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.8),
+        0 0 0 1px rgba(255, 128, 0, 0.1),
+        0 0 30px rgba(255, 128, 0, 0.15);
+}
+
+html.chroma-safe .practice-shell .celebration-container {
+  background: linear-gradient(rgba(13, 15, 20, 0.95), rgba(13, 15, 20, 0.98)),
+        repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(255, 128, 0, 0.03) 3px);
+  border: 1px solid rgba(255, 128, 0, 0.15);
+  box-shadow: 0 0 50px rgba(0, 0, 0, 0.9),
+        inset 0 0 0 1px rgba(255, 128, 0, 0.05);
+}
+
+html.chroma-safe .practice-shell .celebration-icon {
+  filter: drop-shadow(0 0 20px rgba(255, 128, 0, 0.4));
+}
+
+html.chroma-safe .practice-shell .celebration-title {
+  text-shadow: 0 0 20px rgba(255, 128, 0, 0.3);
+}
+
+html.chroma-safe .practice-shell .celebration-stat-item:hover {
+  background: rgba(255, 128, 0, 0.05);
+  box-shadow: 0 5px 15px rgba(255, 128, 0, 0.1);
+}
+
+html.chroma-safe .practice-shell .celebration-button.next-lesson-btn,
+html.chroma-safe .practice-shell .celebration-button.primary-btn {
+  box-shadow: 0 0 20px rgba(255, 128, 0, 0.2);
+}
+
+html.chroma-safe .practice-shell .celebration-button.next-lesson-btn:hover,
+html.chroma-safe .practice-shell .celebration-button.primary-btn:hover {
+  box-shadow: 0 0 30px rgba(255, 128, 0, 0.6);
+}
+
+html.chroma-safe .practice-shell .answer-reveal-panel {
+  box-shadow: 0 20px 50px -10px rgba(0, 0, 0, 0.5),
+        0 0 30px rgba(185, 100, 16, 0.1) !important;
+}
+
+html.chroma-safe .practice-shell .answer-component.answer-highlight,
+html.chroma-safe .practice-shell .answer-component-plain.answer-highlight {
+  background: rgba(185, 100, 16, 0.15) !important;
+  box-shadow: 0 0 15px rgba(185, 100, 16, 0.3);
+}
+
+html.chroma-safe .practice-shell .component-subject .component-label {
+  background: #006eff;
+}
+
+html.chroma-safe .practice-shell .component-subject .component-text {
+  color: #cde3ff;
+  text-shadow: 0 0 10px rgba(0, 110, 255, 0.3);
+  border-bottom-color: rgba(0, 110, 255, 0.5);
+}
+
+html.chroma-safe .practice-shell .component-predicate .component-label {
+  background: #ff8000;
+}
+
+html.chroma-safe .practice-shell .component-predicate .component-text {
+  color: #ffe6cc;
+  text-shadow: 0 0 10px rgba(255, 128, 0, 0.3);
+  border-bottom-color: rgba(255, 128, 0, 0.5);
+}
+
+html.chroma-safe .practice-shell .component-complement .component-label {
+  background: #4f87d1;
+}
+
+html.chroma-safe .practice-shell .component-complement .component-text {
+  color: #dbe8f8;
+  border-bottom-color: rgba(79, 135, 209, 0.5);
+}
+
+html.chroma-safe .practice-shell .component-preposition .component-label {
+  background: #7db4fc;
+}
+
+html.chroma-safe .practice-shell .component-preposition .component-text {
+  border-bottom-color: rgba(125, 180, 252, 0.5);
+}
+
+html.chroma-safe .practice-shell .component-appositive .component-label {
+  background: #e68e35;
+}
+
+html.chroma-safe .practice-shell .component-subject .component-meaning {
+  color: rgba(205, 227, 255, 0.8);
+}
+
+html.chroma-safe .practice-shell .component-predicate .component-meaning {
+  color: rgba(255, 230, 204, 0.8);
+}
+
+html.chroma-safe .practice-shell .component-complement .component-meaning {
+  color: rgba(219, 232, 248, 0.8);
+}
+
+html.chroma-safe .practice-shell .word-detail-card {
+  border: 1px solid rgba(185, 100, 16, 0.4);
+  box-shadow: 0 15px 40px -10px rgba(0, 0, 0, 0.6),
+        
+        0 0 25px rgba(185, 100, 16, 0.15),
+        
+        inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+html.chroma-safe .practice-shell .word-card-form-hint .base-word {
+  color: #964e05;
+}
+
+html.chroma-safe .practice-shell .word-card-play-btn {
+  border: 1.5px solid rgba(255, 128, 0, 0.35);
+  background: rgba(255, 128, 0, 0.08);
+}
+
+html.chroma-safe .practice-shell .word-card-play-btn:hover {
+  background: rgba(255, 128, 0, 0.2);
+  box-shadow: 0 0 14px rgba(255, 128, 0, 0.2);
+}
+
+html.chroma-safe .practice-shell .word-card-play-btn:active {
+  background: rgba(255, 128, 0, 0.3);
+}
+
+html.chroma-safe .practice-shell .word-card-more-btn:hover {
+  background: rgba(185, 100, 16, 0.15);
+  border-color: rgba(185, 100, 16, 0.5);
+  box-shadow: 0 4px 12px rgba(185, 100, 16, 0.15);
+}
+
+html.chroma-safe .practice-shell .word-detail-modal {
+  border: 1px solid rgba(185, 100, 16, 0.3);
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.7),
+        0 0 40px rgba(185, 100, 16, 0.1);
+}
+
+html.chroma-safe .practice-shell .word-modal-header {
+  background: linear-gradient(to bottom, rgba(185, 100, 16, 0.05), rgba(185, 100, 16, 0));
+}
+
+html.chroma-safe .practice-shell .clickable-phonetic:hover {
+  background: rgba(255, 128, 0, 0.15);
+}
+
+html.chroma-safe .practice-shell .word-modal-forms .form-value {
+  color: #388bf8;
+}
+
+html.chroma-safe .practice-shell .word-modal-sentence {
+  border-left: 2px solid rgba(185, 100, 16, 0.4);
+}
+
+html.chroma-safe .practice-shell .word-modal-phrase {
+  background: rgba(185, 100, 16, 0.1);
+}
+
+html.chroma-safe .practice-shell .custom-modal {
+  box-shadow: 0 0 60px rgba(0, 0, 0, 0.9), inset 0 0 0 1px rgba(0, 110, 255, 0.1);
+}
+
+html.chroma-safe .practice-shell .custom-modal-title {
+  text-shadow: 0 0 10px rgba(0, 110, 255, 0.3);
+}
+
+html.chroma-safe .practice-shell .puzzle-answer-area:not(:has(.puzzle-placeholder)) {
+  border-color: rgba(0, 110, 255, 0.4);
+  box-shadow: 0 0 30px rgba(0, 110, 255, 0.05);
+}
+
+html.chroma-safe .practice-shell .puzzle-answer-word {
+  background: rgba(0, 110, 255, 0.1);
+  border: 1px solid rgba(0, 110, 255, 0.3);
+  box-shadow: 0 0 15px rgba(0, 110, 255, 0.15);
+}
+
+html.chroma-safe .practice-shell .puzzle-inline-btn:hover:not(:disabled) {
+  border-color: rgba(0, 110, 255, 0.4);
+  background: rgba(0, 110, 255, 0.1);
+  box-shadow: 0 0 12px rgba(0, 110, 255, 0.12);
+}
+
+html.chroma-safe .practice-shell .puzzle-word-btn:hover:not(:disabled) {
+  box-shadow: 0 10px 30px rgba(0, 110, 255, 0.2);
+}
+
+html.chroma-safe .practice-shell .letter-slot.filled {
+  border-color: rgba(0, 110, 255, 0.45);
+  background: rgba(0, 110, 255, 0.08);
+}
+
+html.chroma-safe .practice-shell .letter-puzzle-btn:hover:not(:disabled) {
+  border-color: rgba(0, 110, 255, 0.5);
+}
+
+html.chroma-safe .practice-shell .letter-tile:hover:not(:disabled) {
+  box-shadow: 0 10px 26px rgba(0, 110, 255, 0.2);
+}
+
+html.chroma-safe .practice-shell .speaking-sentence-text {
+  text-shadow: 0 0 20px rgba(0, 110, 255, 0.4);
+}
+
+html.chroma-safe .practice-shell .speaking-main-btn {
+  box-shadow: 0 0 30px rgba(0, 110, 255, 0.15), inset 0 0 20px rgba(0, 110, 255, 0.1);
+}
+
+html.chroma-safe .practice-shell .speaking-main-btn:hover {
+  box-shadow: 0 0 50px rgba(0, 110, 255, 0.4), inset 0 0 30px rgba(0, 110, 255, 0.3);
+  background: rgba(0, 110, 255, 0.1);
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .letter-slot.filled {
+  background: #e6effa;
+  border-color: #226ac9;
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .letter-puzzle-phonetic {
+  color: #0852b2;
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .letter-puzzle-btn:hover:not(:disabled) {
+  border-color: #226ac9;
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .letter-tile:hover:not(:disabled) {
+  border-color: #226ac9;
+}
+
+html.chroma-safe .practice-shell .inline-speaking-bar {
+  background: rgba(0, 110, 255, 0.06);
+  border: 1px solid rgba(0, 110, 255, 0.2);
+}
+
+html.chroma-safe .practice-shell .inline-speaking-bar:hover {
+  background: rgba(0, 110, 255, 0.12);
+  border-color: rgba(0, 110, 255, 0.4);
+}
+
+html.chroma-safe .practice-shell .isp-modal {
+  border: 1px solid rgba(0, 110, 255, 0.15);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5), 0 0 40px rgba(0, 110, 255, 0.05);
+}
+
+html.chroma-safe .practice-shell .isp-mic-btn {
+  background: rgba(0, 110, 255, 0.1);
+  box-shadow: 0 0 20px rgba(0, 110, 255, 0.1);
+}
+
+html.chroma-safe .practice-shell .isp-mic-btn:hover {
+  background: rgba(0, 110, 255, 0.2);
+}
+
+html.chroma-safe .practice-shell .isp-modal .isp-words .speaking-word.correct .word-score {
+  background: #a35c16 !important;
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .isp-modal .isp-words .speaking-word.correct .word-text {
+  color: #0e4690;
+}
+
+html.chroma-safe .practice-shell .isp-retry-btn {
+  border: 1px solid rgba(0, 110, 255, 0.25);
+}
+
+html.chroma-safe .practice-shell .isp-retry-btn:hover {
+  background: rgba(0, 110, 255, 0.1);
+  border-color: rgba(0, 110, 255, 0.5);
+  box-shadow: 0 0 12px rgba(0, 110, 255, 0.1);
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .celebration-container {
+  box-shadow: 0 30px 60px -15px rgba(0, 0, 0, 0.08),
+        0 0 0 1px rgba(15, 23, 42, 0.03), 
+        0 10px 20px rgba(14, 109, 233, 0.04);
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .celebration-button.next-lesson-btn,
+html.chroma-safe .practice-shell[data-theme="light"] .celebration-button.primary-btn {
+  background: linear-gradient(180deg, #388bf8 0%, #0e6de9 100%);
+  box-shadow: 0 8px 20px -4px rgba(14, 109, 233, 0.4),
+        inset 0 2px 2px rgba(255, 255, 255, 0.3), 
+        inset 0 -2px 4px rgba(0, 0, 0, 0.1);
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .celebration-button.next-lesson-btn:hover,
+html.chroma-safe .practice-shell[data-theme="light"] .celebration-button.primary-btn:hover {
+  background: linear-gradient(180deg, #7db4fc 0%, #0284c7 100%);
+  box-shadow: 0 12px 28px -4px rgba(14, 109, 233, 0.5),
+        inset 0 2px 2px rgba(255, 255, 255, 0.4),
+        inset 0 -2px 4px rgba(0, 0, 0, 0.15);
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .celebration-button.next-lesson-btn:active,
+html.chroma-safe .practice-shell[data-theme="light"] .celebration-button.primary-btn:active {
+  box-shadow: 0 2px 8px -2px rgba(14, 109, 233, 0.3),
+        inset 0 2px 4px rgba(0, 0, 0, 0.15);
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .answer-component.answer-highlight,
+html.chroma-safe .practice-shell[data-theme="light"] .answer-component-plain.answer-highlight {
+  background: rgba(14, 109, 233, 0.12) !important;
+  box-shadow: 0 0 0 1px rgba(14, 109, 233, 0.25);
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .component-predicate .component-label {
+  background: #fcecdc;
+  color: #804a15;
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .component-predicate .component-text {
+  color: #533414;
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .component-complement .component-label {
+  background: #fbe3cc;
+  color: #0f3c76;
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .component-complement .component-text {
+  color: #11325e;
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .component-predicate .component-meaning {
+  color: rgba(83, 52, 20, 0.85);
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .component-complement .component-meaning {
+  color: rgba(17, 50, 94, 0.85);
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .component-predicate .component-meaning {
+  color: rgba(83, 52, 20, 0.85);
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .component-complement .component-meaning {
+  color: rgba(17, 50, 94, 0.85);
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .stats-panel .progress-segment.active {
+  background: linear-gradient(135deg, #0e6de9, #0284c7) !important;
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .settings-trigger-btn.active {
+  border-color: #0e6de9;
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .more-settings-select-trigger:hover {
+  border-color: #7db4fc;
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .more-settings-select-trigger[aria-expanded="true"] {
+  border-color: #388bf8;
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .more-settings-toggle-btn[data-on="true"] {
+  border-color: #388bf8;
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .personalization-close-btn:hover {
+  border-color: #7db4fc;
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .font-option-btn:hover {
+  border-color: #7db4fc;
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .font-option-btn.active {
+  border-color: #388bf8;
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .personalization-apply-btn {
+  border-color: #7db4fc;
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .prompt-border-left {
+  background: linear-gradient(180deg, transparent 0%, #388bf8 20%, #0e6de9 80%, transparent 100%) !important;
+  box-shadow: 0 0 15px -2px rgba(14, 109, 233, 0.5) !important;
+}
+
+html.chroma-safe .practice-shell .full-sentence-image {
+  border: 1px solid rgba(0, 110, 255, 0.16);
+  box-shadow: 0 5px 20px rgba(0, 0, 0, 0.28), 0 0 14px rgba(0, 110, 255, 0.05);
+}
+
+html.chroma-safe .practice-shell .fragment-word-image {
+  border: 1px solid rgba(0, 110, 255, 0.15);
+}
+
+html.chroma-safe .practice-shell .fragment-word-image.has-image {
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3), 0 0 12px rgba(0, 110, 255, 0.06);
+}
+
+html.chroma-safe .practice-shell .fragment-practice-container .result-message.success {
+  text-shadow: 0 0 10px rgba(255, 128, 0, 0.4);
+}
+
+html.chroma-safe .practice-shell .fragment-info .fragment-badge {
+  box-shadow: 0 0 8px rgba(0, 110, 255, 0.3);
+}
+
+html.chroma-safe .practice-shell .fragment-badge {
+  box-shadow: 0 0 10px rgba(0, 110, 255, 0.4);
+}
+
+html.chroma-safe .practice-shell .dock-btn[data-tooltip]::after {
+  border: 1px solid rgba(0, 110, 255, 0.12);
+}
+
+html.chroma-safe .practice-shell .structure-view-wrapper .component-subject {
+  border-color: rgba(14, 109, 233, 0.3);
+}
+
+html.chroma-safe .practice-shell .structure-view-wrapper .component-subject .component-label {
+  background: #0e6de9;
+  box-shadow: 0 2px 8px rgba(14, 109, 233, 0.4);
+}
+
+html.chroma-safe .practice-shell .structure-view-wrapper .component-attributive {
+  border-color: rgba(197, 115, 34, 0.3);
+}
+
+html.chroma-safe .practice-shell .structure-view-wrapper .component-attributive .component-label {
+  background: #c57322;
+  box-shadow: 0 2px 8px rgba(197, 115, 34, 0.4);
+}
+
+html.chroma-safe .practice-shell .structure-view-wrapper .component-conjunction,
+html.chroma-safe .practice-shell .structure-view-wrapper .component-preposition {
+  border-color: rgba(6, 95, 212, 0.3);
+}
+
+html.chroma-safe .practice-shell .structure-view-wrapper .component-conjunction .component-label,
+html.chroma-safe .practice-shell .structure-view-wrapper .component-preposition .component-label {
+  background: #065fd4;
+  box-shadow: 0 2px 8px rgba(6, 95, 212, 0.4);
+}
+
+html.chroma-safe .practice-shell .structure-view-wrapper .component-subject .component-label {
+  background: #006bf7 !important;
+}
+
+html.chroma-safe .practice-shell .structure-view-wrapper .component-predicate .component-label {
+  background: #dc6e00 !important;
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .structure-view-wrapper .component-subject .component-label,
+html.chroma-safe .practice-shell[data-theme="light"] #sentenceHint .structured-answer .component-subject .component-label {
+  background-color: #0e6de9 !important;
+  box-shadow: 0 4px 6px -1px rgba(14, 109, 233, 0.4) !important;
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .structure-view-wrapper .component-predicate .component-label,
+html.chroma-safe .practice-shell[data-theme="light"] #sentenceHint .structured-answer .component-predicate .component-label {
+  background-color: #c57322 !important;
+  box-shadow: 0 4px 6px -1px rgba(197, 115, 34, 0.4) !important;
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .structure-view-wrapper .component-subject .component-meaning,
+html.chroma-safe .practice-shell[data-theme="light"] #sentenceHint .structured-answer .component-subject .component-meaning {
+  border-top-color: #0e6de9 !important;
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .structure-view-wrapper .component-predicate .component-meaning,
+html.chroma-safe .practice-shell[data-theme="light"] #sentenceHint .structured-answer .component-predicate .component-meaning {
+  border-top-color: #c57322 !important;
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] #sentenceHint .structured-answer .component-subject .component-text,
+html.chroma-safe .practice-shell[data-theme="light"] .structure-view-wrapper .component-subject .component-text {
+  border-bottom-color: rgba(14, 109, 233, 0.5) !important;
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] #sentenceHint .structured-answer .component-predicate .component-text,
+html.chroma-safe .practice-shell[data-theme="light"] .structure-view-wrapper .component-predicate .component-text {
+  border-bottom-color: rgba(197, 115, 34, 0.5) !important;
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .speaking-word.correct .word-score {
+  background-color: #a35c16;
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .feedback-level {
+  color: #a35c16 !important;
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .feedback-level.excellent,
+html.chroma-safe .practice-shell[data-theme="light"] .feedback-level.good {
+  color: #964e05 !important;
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .feedback-metrics .progress-fill {
+  background: linear-gradient(90deg, #0e6de9, #b96410);
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .speaking-bar {
+  background: #0e6de9 !important;
+}
+
+html.chroma-safe .practice-shell .next-sentence-preview::before {
+  border-left: 3px solid #006eff;
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .next-sentence-preview::before {
+  border-left-color: #7db4fc;
+}
+
+html.chroma-safe .practice-shell .nsp-indicator {
+  background-color: #006eff;
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .nsp-indicator {
+  background-color: #7db4fc;
+}
+
+html.chroma-safe .practice-shell .nsp-label {
+  color: #0e6de9;
+}
+
+html.chroma-safe .practice-shell .next-sentence-preview.is-ready .nsp-enter-hint {
+  color: #c57322;
+  border-color: rgba(197, 115, 34, 0.55);
+  background: rgba(197, 115, 34, 0.08);
+  box-shadow: 0 0 12px rgba(197, 115, 34, 0.18);
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .next-sentence-preview.is-ready .nsp-enter-hint {
+  color: #a35c16;
+  border-color: rgba(163, 92, 22, 0.42);
+  background: rgba(197, 115, 34, 0.08);
+}
+
+html.chroma-safe .practice-shell.immersive-mode .settings-trigger-btn:hover {
+  color: #006eff !important;
+  background: rgba(0, 110, 255, 0.1) !important;
+}
+
+html.chroma-safe .practice-shell .more-settings-native-select:focus {
+  border-color: rgba(0, 110, 255, 0.5);
+}
+
+html.chroma-safe .practice-shell .header-progress-fill {
+  background: linear-gradient(90deg, var(--neon-cyan, #006eff), #c57322);
+  box-shadow: 0 0 10px rgba(0, 110, 255, 0.45);
+}
+
+html.chroma-safe .practice-shell .btn-abort:hover {
+  border-color: rgba(0, 110, 255, 0.4);
+  background: rgba(0, 110, 255, 0.1);
+}
+
+html.chroma-safe .practice-shell .header-icon-btn:hover,
+html.chroma-safe .practice-shell .settings-trigger-btn:hover {
+  color: var(--neon-cyan, #006eff) !important;
+  border-color: rgba(0, 110, 255, 0.3);
+  background: rgba(0, 110, 255, 0.09) !important;
+}
+
+html.chroma-safe .practice-shell .mode-dropdown-trigger {
+  border: 1px solid rgba(0, 110, 255, 0.22);
+  background: rgba(0, 110, 255, 0.07);
+}
+
+html.chroma-safe .practice-shell .dock-btn:hover {
+  color: #eaf3ff;
+  border-color: rgba(0, 110, 255, 0.45);
+  background: rgba(0, 110, 255, 0.1);
+  box-shadow: 0 8px 18px rgba(0, 110, 255, 0.16);
+}
+
+html.chroma-safe .practice-shell .dock-btn.btn-main {
+  border-color: rgba(0, 110, 255, 0.45);
+  background: linear-gradient(135deg, rgba(0, 110, 255, 0.22), rgba(197, 115, 34, 0.16));
+  box-shadow: 0 0 22px rgba(0, 110, 255, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+html.chroma-safe .practice-shell .dock-btn.btn-main:hover {
+  border-color: var(--neon-cyan, #006eff);
+  background: linear-gradient(135deg, rgba(0, 110, 255, 0.32), rgba(197, 115, 34, 0.22));
+  box-shadow: 0 0 28px rgba(0, 110, 255, 0.35);
+}
+
+html.chroma-safe .practice-shell #nextBtn:has(.dock-label) {
+  border-color: rgba(197, 115, 34, 0.4);
+  background: rgba(197, 115, 34, 0.1);
+  color: #f0b77e;
+}
+
+html.chroma-safe .practice-shell #nextBtn:has(.dock-label):hover {
+  border-color: rgba(197, 115, 34, 0.75);
+  background: rgba(197, 115, 34, 0.18);
+  color: #ffdbb6;
+  box-shadow: 0 8px 18px rgba(197, 115, 34, 0.2);
+}
+
+html.chroma-safe .practice-shell .dock-btn.mobile-submit-btn.is-visible {
+  border-color: rgba(0, 110, 255, 0.45);
+  background: rgba(0, 110, 255, 0.14);
+  color: #d9e9ff;
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .dock-btn.btn-main {
+  background: linear-gradient(135deg, rgba(2, 132, 199, 0.16), rgba(185, 100, 16, 0.12));
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] #nextBtn:has(.dock-label) {
+  border-color: rgba(185, 100, 16, 0.4);
+  background: rgba(185, 100, 16, 0.1);
+  color: #783e04;
+}
+
+html.chroma-safe .practice-shell .mode-dropdown-trigger {
+  border: 1px solid rgba(0, 110, 255, 0.38);
+  background: linear-gradient(135deg, rgba(0, 110, 255, 0.18), rgba(197, 115, 34, 0.12));
+  box-shadow: 0 4px 14px rgba(0, 110, 255, 0.12),
+        inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  color: #eaf3ff;
+}
+
+html.chroma-safe .practice-shell .mode-dropdown-trigger .mdt-icon {
+  color: var(--neon-cyan, #006eff);
+}
+
+html.chroma-safe .practice-shell .mode-dropdown-trigger:hover {
+  border-color: rgba(0, 110, 255, 0.75);
+  background: linear-gradient(135deg, rgba(0, 110, 255, 0.26), rgba(197, 115, 34, 0.18));
+  box-shadow: 0 6px 20px rgba(0, 110, 255, 0.28);
+}
+
+html.chroma-safe .practice-shell .header-stats .timer-display {
+  color: var(--neon-cyan, #006eff);
+}
+
+html.chroma-safe .practice-shell .header-stats #completedCount {
+  color: var(--neon-cyan, #006eff);
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .mode-dropdown-trigger {
+  background: linear-gradient(135deg, rgba(2, 132, 199, 0.14), rgba(185, 100, 16, 0.1));
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .mode-dropdown-trigger:hover {
+  background: linear-gradient(135deg, rgba(2, 132, 199, 0.22), rgba(185, 100, 16, 0.16));
+}
+
+html.chroma-safe .practice-shell .mode-switcher-scope .mode-dropdown-trigger {
+  border: 1px solid rgba(0, 110, 255, 0.38);
+  background: linear-gradient(135deg, rgba(0, 110, 255, 0.18), rgba(197, 115, 34, 0.12));
+  box-shadow: 0 4px 14px rgba(0, 110, 255, 0.12),
+        inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  color: #eaf3ff;
+}
+
+html.chroma-safe .practice-shell .mode-switcher-scope .mode-dropdown-trigger .mdt-icon {
+  color: var(--neon-cyan, #006eff);
+}
+
+html.chroma-safe .practice-shell .mode-switcher-scope .mode-dropdown-trigger:hover {
+  border-color: rgba(0, 110, 255, 0.75);
+  background: linear-gradient(135deg, rgba(0, 110, 255, 0.26), rgba(197, 115, 34, 0.18));
+  box-shadow: 0 6px 20px rgba(0, 110, 255, 0.28);
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .mode-switcher-scope .mode-dropdown-trigger {
+  background: linear-gradient(135deg, rgba(2, 132, 199, 0.14), rgba(185, 100, 16, 0.1));
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .mode-switcher-scope .mode-dropdown-trigger:hover {
+  background: linear-gradient(135deg, rgba(2, 132, 199, 0.22), rgba(185, 100, 16, 0.16));
+}
+
+html.chroma-safe .practice-shell .header-course-info .course-sep {
+  color: rgba(0, 110, 255, 0.45);
+}
+
+html.chroma-safe .practice-shell .header-course-info .unit-name {
+  color: #d9e9ff;
+}
+
+@supports ((-webkit-background-clip: text) or (background-clip: text)) {
+  html.chroma-safe .practice-shell .header-course-info .unit-name {
+    background: linear-gradient(90deg, #eaf3ff 0%, var(--neon-cyan, #006eff) 55%, #f0b77e 100%);
+  }
+
+}
+html.chroma-safe .practice-shell .header-progress-fill {
+  box-shadow: 0 0 12px rgba(0, 110, 255, 0.55);
+}
+
+html.chroma-safe .practice-shell .header-fingering-switch[data-on="true"] .header-fingering-switch-track {
+  background: linear-gradient(90deg, var(--neon-cyan, #006eff), #c57322);
+}
+
+html.chroma-safe .practice-shell .header-fingering-switch[data-on="true"] {
+  color: var(--neon-cyan, #006eff);
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .header-fingering-switch[data-on="true"] .header-fingering-switch-track {
+  background: linear-gradient(90deg, #0852b2, #a35c16);
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .header-fingering-switch[data-on="true"] {
+  color: #0852b2;
+}
+
+html.chroma-safe .practice-shell .dock-btn.finish-btn {
+  color: #de944a;
+}
+
+html.chroma-safe .practice-shell .dock-btn.finish-btn:hover {
+  color: #efbb86;
+  background: rgba(197, 115, 34, 0.16);
+}
+
+html.chroma-safe .practice-shell .celebration-round {
+  border: 1px solid rgba(0, 110, 255, 0.25);
+  background: rgba(0, 110, 255, 0.08);
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .celebration-round {
+  border-color: rgba(8, 82, 178, 0.3);
+  background: rgba(8, 82, 178, 0.08);
+  color: #0e4690;
+}
+
+@media (hover: none) and (pointer: coarse) {
+  html.chroma-safe .practice-shell .input-style-underline .word-input:focus {
+    background: rgba(0, 110, 255, 0.05) !important;
+  }
+
+}
+@supports ((-webkit-background-clip: text) or (background-clip: text)) {
+  html.chroma-safe .practice-shell[data-theme="light"] .header-course-info .unit-name {
+    background: linear-gradient(90deg, #0f172a 0%, #0369a1 55%, #783e04 100%);
+  }
+
+}
+html.chroma-safe .practice-shell[data-theme="light"] .dock-btn.finish-btn {
+  color: #783e04;
+}
+
+html.chroma-safe .practice-shell .word-card-badge.is-exam {
+  background: rgba(56, 139, 248, 0.16);
+  color: #7db4fc;
+}
+
+html.chroma-safe .practice-shell .word-modal-badge.is-exam {
+  background: rgba(56, 139, 248, 0.16);
+  color: #7db4fc;
+}
+
+html.chroma-safe .practice-shell .header-icon-btn[aria-pressed="true"] {
+  color: #006eff;
+  background: rgba(0, 110, 255, 0.12);
+  box-shadow: inset 0 0 0 1px rgba(0, 110, 255, 0.35);
+}
+
+html.chroma-safe .practice-shell .header-icon-btn[aria-pressed="true"]:hover {
+  color: #7db5ff;
+  background: rgba(0, 110, 255, 0.18);
+}
+
+html.chroma-safe .practice-shell .answer-component.explain-picked,
+html.chroma-safe .practice-shell .answer-component-plain.explain-picked {
+  background-color: rgba(211, 132, 52, 0.12);
+}
+
+html.chroma-safe .practice-shell .structure-explain-bar.show {
+  background: rgba(185, 100, 16, 0.08);
+  border-color: rgba(185, 100, 16, 0.28);
+}
+
+html.chroma-safe .practice-shell .structure-explain-label {
+  background: rgba(211, 132, 52, 0.16);
+  color: #d38434;
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .structure-explain-bar.show {
+  background: rgba(185, 100, 16, 0.1);
+  border-color: rgba(185, 100, 16, 0.3);
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .structure-explain-label {
+  color: #964e05;
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .answer-component.explain-picked,
+html.chroma-safe .practice-shell[data-theme="light"] .answer-component-plain.explain-picked {
+  background-color: rgba(185, 100, 16, 0.14);
+}
+
+html.chroma-safe .practice-shell .word-card-phonetic .phonetic-symbol.is-active {
+  background: rgba(255, 128, 0, 0.16);
+  box-shadow: inset 0 0 0 1px rgba(255, 128, 0, 0.45);
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .word-card-phonetic .phonetic-symbol.is-active {
+  background: rgba(168, 84, 0, 0.14);
+  color: #7a420b;
+  box-shadow: inset 0 0 0 1px rgba(168, 84, 0, 0.45);
+}
+
+html.chroma-safe .practice-shell .nsp-enter-hint:not(:disabled):hover {
+  color: #c57322;
+  border-color: rgba(197, 115, 34, 0.7);
+}
+
+html.chroma-safe .practice-shell .nsp-enter-hint:focus-visible {
+  outline: 2px solid #006eff;
+}
+
+@media (hover: none) and (pointer: coarse) and (orientation: portrait) {
+  html.chroma-safe .practice-shell .input-style-underline .word-input:focus {
+    background: rgba(0, 110, 255, 0.07) !important;
+  }
+
+}
+html.chroma-safe .practice-shell {
+  --dlg-surface: linear-gradient(180deg, rgba(10, 12, 16, 0.97), rgba(5, 7, 10, 0.99)),
+        repeating-linear-gradient(0deg, transparent 0 2px, rgba(0, 110, 255, 0.022) 3px);
+  --dlg-line: rgba(0, 110, 255, 0.16);
+  --dlg-eyebrow: rgba(0, 110, 255, 0.62);
+}
+
+html.chroma-safe .practice-shell .isp-modal,
+html.chroma-safe .practice-shell .personalization-modal-content,
+html.chroma-safe .practice-shell .shortcut-modal-content {
+  filter: drop-shadow(0 26px 70px rgba(0, 0, 0, 0.92))
+        drop-shadow(0 0 34px rgba(0, 110, 255, 0.1));
+}
+
+html.chroma-safe .practice-shell .isp-head,
+html.chroma-safe .practice-shell .personalization-modal-header,
+html.chroma-safe .practice-shell .shortcut-modal-header {
+  background: linear-gradient(180deg, rgba(0, 110, 255, 0.05), transparent);
+}
+
+html.chroma-safe .practice-shell .isp-close-btn:hover,
+html.chroma-safe .practice-shell .personalization-close-btn:hover,
+html.chroma-safe .practice-shell .shortcut-close-btn:hover {
+  border-color: rgba(0, 110, 255, 0.45);
+  background: rgba(0, 110, 255, 0.08);
+}
+
+html.chroma-safe .practice-shell .isp-sentence {
+  background: rgba(0, 110, 255, 0.035);
+  border-left: 2px solid rgba(0, 110, 255, 0.4);
+}
+
+html.chroma-safe .practice-shell .isp-sentence .isp-retry-btn {
+  color: #9fc3f2;
+  border: 1px solid rgba(0, 110, 255, 0.25);
+}
+
+html.chroma-safe .practice-shell .isp-sentence .isp-retry-btn:hover {
+  background: rgba(0, 110, 255, 0.1);
+  border-color: rgba(0, 110, 255, 0.5);
+  color: #d8e9ff;
+}
+
+html.chroma-safe .practice-shell .isp-metric-fill {
+  background: linear-gradient(90deg, rgba(0, 110, 255, 0.45), var(--neon-cyan));
+  box-shadow: 0 0 10px rgba(0, 110, 255, 0.55);
+}
+
+html.chroma-safe .practice-shell .isp-action-bar .isp-retry-btn {
+  box-shadow: 0 0 24px -6px rgba(0, 110, 255, 0.75);
+}
+
+html.chroma-safe .practice-shell .isp-action-bar .isp-retry-btn:hover {
+  box-shadow: 0 0 30px rgba(0, 110, 255, 0.55);
+}
+
+html.chroma-safe .practice-shell .isp-shortcuts-hint kbd {
+  color: #93bef7;
+  background: rgba(0, 110, 255, 0.07);
+  border: 1px solid rgba(0, 110, 255, 0.22);
+}
+
+html.chroma-safe .practice-shell .settings-dropdown-panel {
+  box-shadow: 0 24px 60px -12px rgba(0, 0, 0, 0.95),
+        0 0 40px -22px rgba(0, 110, 255, 0.5);
+}
+
+html.chroma-safe .practice-shell .settings-dropdown-panel::before {
+  background: linear-gradient(90deg, transparent, rgba(0, 110, 255, 0.55), transparent);
+}
+
+html.chroma-safe .practice-shell .info-card.interactive:hover {
+  background: rgba(0, 110, 255, 0.05);
+  border-color: rgba(0, 110, 255, 0.32);
+}
+
+html.chroma-safe .practice-shell .settings-dropdown-panel .settings-theme-row {
+  background: rgba(0, 110, 255, 0.045);
+  border: 1px solid rgba(0, 110, 255, 0.18);
+}
+
+html.chroma-safe .practice-shell .card-dropdown {
+  border: 1px solid rgba(0, 110, 255, 0.26);
+  box-shadow: 0 18px 44px -10px #000, 0 0 24px -12px rgba(0, 110, 255, 0.6);
+}
+
+html.chroma-safe .practice-shell .card-opt-btn:hover {
+  background: rgba(0, 110, 255, 0.08);
+  color: #e6f1ff;
+}
+
+html.chroma-safe .practice-shell .card-opt-btn.active {
+  background: rgba(0, 110, 255, 0.1);
+  color: #9fc9ff;
+}
+
+html.chroma-safe .practice-shell .personalization-reset-btn:hover,
+html.chroma-safe .practice-shell .shortcut-record-btn:hover {
+  color: #e6f1ff;
+  border-color: rgba(0, 110, 255, 0.4);
+  background: rgba(0, 110, 255, 0.07);
+}
+
+html.chroma-safe .practice-shell .personalization-apply-btn,
+html.chroma-safe .practice-shell .shortcut-done-btn {
+  box-shadow: 0 0 20px -8px rgba(0, 110, 255, 0.8);
+}
+
+html.chroma-safe .practice-shell .font-option-btn:hover,
+html.chroma-safe .practice-shell .input-style-btn:hover {
+  border-color: rgba(0, 110, 255, 0.3);
+  color: #e6f1ff;
+}
+
+html.chroma-safe .practice-shell .font-option-btn.active,
+html.chroma-safe .practice-shell .input-style-btn.active {
+  background: rgba(0, 110, 255, 0.09);
+  border-color: rgba(0, 110, 255, 0.55);
+  color: #9fc9ff;
+  box-shadow: inset 0 0 18px -8px rgba(0, 110, 255, 0.7);
+}
+
+html.chroma-safe .practice-shell .font-size-slider::-webkit-slider-thumb {
+  box-shadow: 0 0 12px rgba(0, 110, 255, 0.8);
+}
+
+html.chroma-safe .practice-shell .personalization-preview {
+  background: linear-gradient(rgba(6, 9, 13, 0.9), rgba(6, 9, 13, 0.9)),
+        repeating-linear-gradient(0deg, transparent 0 11px, rgba(0, 110, 255, 0.05) 12px);
+}
+
+html.chroma-safe .practice-shell .personalization-preview::before,
+html.chroma-safe .practice-shell .personalization-preview::after {
+  border-color: rgba(0, 110, 255, 0.45);
+}
+
+html.chroma-safe .practice-shell .personalization-preview .preview-input {
+  border: 1px solid rgba(0, 110, 255, 0.32) !important;
+  box-shadow: inset 0 0 26px -14px rgba(0, 110, 255, 0.9) !important;
+}
+
+html.chroma-safe .practice-shell .more-settings-toggle-btn[data-on="true"] {
+  background: rgba(0, 110, 255, 0.14);
+  border-color: rgba(0, 110, 255, 0.48);
+  color: #8fc0ff;
+  box-shadow: inset 0 0 14px -4px rgba(0, 110, 255, 0.55);
+}
+
+html.chroma-safe .practice-shell .shortcut-row.recording {
+  background: rgba(0, 110, 255, 0.07);
+  border-color: rgba(0, 110, 255, 0.45);
+}
+
+html.chroma-safe .practice-shell .shortcut-key-display kbd {
+  background: rgba(0, 110, 255, 0.08);
+  border: 1px solid rgba(0, 110, 255, 0.28);
+  color: #94c0f9;
+}
+
+html.chroma-safe .practice-shell .shortcut-recording-text {
+  color: #8fc0ff;
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .isp-action-bar .isp-retry-btn:hover,
+html.chroma-safe .practice-shell[data-theme="light"] .personalization-apply-btn:hover,
+html.chroma-safe .practice-shell[data-theme="light"] .shortcut-done-btn:hover {
+  background: #153f75;
+}
+
+html.chroma-safe .practice-shell .sfc-bar i {
+  background: linear-gradient(90deg, rgba(0, 110, 255, 0.35), var(--neon-cyan));
+  box-shadow: 0 0 10px rgba(0, 110, 255, 0.5);
+}
+
+html.chroma-safe .practice-shell .sfc-retry {
+  filter: drop-shadow(0 0 9px rgba(0, 110, 255, 0.4));
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .sfc-level.excellent,
+html.chroma-safe .practice-shell[data-theme="light"] .sfc-level.good {
+  color: #964e05;
+}
+
+html.chroma-safe .practice-shell .speaking-replay-btn {
+  border: 1px solid var(--brand-border, rgba(56, 139, 248, 0.35));
+  color: var(--brand, #388bf8);
+}
+
+html.chroma-safe .practice-shell .speaking-replay-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--brand, #388bf8) 12%, transparent);
+}
+
+html.chroma-safe .practice-shell .speaking-word.correct .word-score {
+  color: var(--score-excellent, #d37a22) !important;
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .speaking-word.correct .word-score {
+  color: #964e05 !important;
+}
+
+html.chroma-safe .practice-shell .word-input.typing {
+  background: rgba(0, 110, 255, 0.08);
+}
+
+html.chroma-safe .practice-shell .word-input.correct.typing {
+  background: rgba(255, 128, 0, 0.2);
+  box-shadow: inset 0 0 25px rgba(255, 128, 0, 0.12);
+  color: #ff8000;
+}
+
+html.chroma-safe .practice-shell .input-style-underline .word-input.correct.typing {
+  border: 2px solid rgba(255, 128, 0, 0.35) !important;
+  border-bottom: 5px solid #ff8000 !important;
+  box-shadow: 0 6px 20px -3px rgba(255, 128, 0, 0.5),
+        0 0 30px rgba(255, 128, 0, 0.15),
+        inset 0 0 12px rgba(255, 128, 0, 0.08) !important;
+  background: rgba(255, 128, 0, 0.12) !important;
+  color: #ff8000;
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .word-input.correct.typing {
+  background: rgba(197, 115, 34, 0.28) !important;
+  border-color: #804a15 !important;
+  color: #6e3d0d !important;
+  box-shadow: 0 0 0 2px rgba(197, 115, 34, 0.2) !important;
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .word-input-wrapper:has(.correct.typing)::before,
+html.chroma-safe .practice-shell[data-theme="light"] .word-input-wrapper:has(.correct.typing)::after {
+  border-color: #a35c16 !important;
+  filter: drop-shadow(0 0 5px rgba(163, 92, 22, 0.5));
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .input-style-underline .word-input.typing {
+  border-bottom-color: #0e6de9 !important;
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .input-style-underline .word-input.correct.typing {
+  border: 2px solid rgba(163, 92, 22, 0.3) !important;
+  border-bottom: 5px solid #a35c16 !important;
+  box-shadow: 0 6px 18px -3px rgba(163, 92, 22, 0.4),
+        0 0 24px rgba(163, 92, 22, 0.1),
+        inset 0 0 10px rgba(163, 92, 22, 0.06) !important;
+  background: rgba(163, 92, 22, 0.1) !important;
+}
+
+html.chroma-safe .psx-modal {
+  --psx-accent-line: #7db4fc;
+}
+
+html.chroma-safe .psx-modal--dark {
+  --psx-accent: #67a6f9;
+  --psx-accent-soft: rgba(34, 122, 238, 0.101961);
+  --psx-accent-border: rgba(34, 122, 238, 0.239216);
+  --psx-accent-line: #153f75;
+}
+
+html.chroma-safe .psx-modal--dark .psx-tab--active {
+  color: #67a6f9;
+  background: rgba(34, 122, 238, 0.101961);
+  border-color: rgba(34, 122, 238, 0.239216);
+  box-shadow: 0 8px 20px rgba(6, 95, 212, 0.101961);
+}
+
+html.chroma-safe .psx-choice--active {
+  border-color: #7db4fc;
+}
+
+html.chroma-safe .psx-modal--dark .psx-choice--active {
+  color: #67a6f9;
+  background: rgba(34, 122, 238, 0.141176);
+  border-color: #153f75;
+}
+
+html.chroma-safe .psx-modal--dark .psx-toggle[data-on="true"] {
+  background: #065fd4;
+}
+
+html.chroma-safe .psx-modal--dark .psx-range::-webkit-slider-runnable-track {
+  background: linear-gradient(
+    to right,
+    #065fd4 var(--range-progress, 50%),
+    #1e293b var(--range-progress, 50%)
+  );
+}
+
+html.chroma-safe .psx-modal--dark .psx-range::-webkit-slider-thumb {
+  background: #065fd4;
+}
+
+html.chroma-safe .psx-modal--dark .psx-preview-btn {
+  color: #67a6f9;
+  border-color: #153f75;
+}
+
+html.chroma-safe .psx-modal--dark .psx-preview-btn:hover {
+  background: rgba(34, 122, 238, 0.0784314);
+}
+
+html.chroma-safe .psx-shortcut-capture[data-capturing="true"] {
+  border-color: #7db4fc;
+}
+
+html.chroma-safe .psx-modal--dark .psx-shortcut-capture[data-capturing="true"] {
+  color: #67a6f9;
+  background: rgba(34, 122, 238, 0.141176);
+  border-color: #153f75;
+}
+
+html.chroma-safe .mode-switcher-scope:not(:where(.practice-shell) *) {
+  --neon-cyan: #006eff;
+}
+
+html.chroma-safe .mode-switcher-scope .mode-dropdown-trigger {
+  background: rgba(0, 110, 255, 0.08);
+  border: 1px solid rgba(0, 110, 255, 0.2);
+  color: var(--neon-cyan, #006eff);
+}
+
+html.chroma-safe .mode-switcher-scope .mode-dropdown-trigger:hover {
+  background: rgba(0, 110, 255, 0.15);
+  border-color: rgba(0, 110, 255, 0.4);
+}
+
+html.chroma-safe .mode-switcher-scope .mode-dropdown-menu {
+  border: 1px solid rgba(0, 110, 255, 0.15);
+}
+
+html.chroma-safe .mode-switcher-scope .mode-dropdown-item:hover {
+  background: rgba(0, 110, 255, 0.1);
+}
+
+html.chroma-safe .mode-switcher-scope .mode-dropdown-item.active {
+  color: var(--neon-cyan, #006eff);
+  background: rgba(0, 110, 255, 0.08);
+}
+
+html.chroma-safe .mode-switcher-scope .custom-modal {
+  box-shadow: 0 0 60px rgba(0, 0, 0, 0.9), inset 0 0 0 1px rgba(0, 110, 255, 0.1);
+}
+
+html.chroma-safe .mode-switcher-scope .custom-modal-title {
+  text-shadow: 0 0 10px rgba(0, 110, 255, 0.3);
+}
+
+html.chroma-safe .pl-loading-halo {
+  background: conic-gradient(
+    from 0deg,
+    rgba(96, 165, 250, 0) 0deg,
+    rgba(96, 165, 250, 0.15) 70deg,
+    #60a5fa 150deg,
+    #a855f7 210deg,
+    #227aee 290deg,
+    rgba(34, 122, 238, 0) 360deg
+  );
+}
+
+html.chroma-safe .pl-loading-bar > i {
+  background: linear-gradient(90deg, #60a5fa, #a855f7 55%, #227aee);
+}
+
+html.chroma-safe .pk-root[data-skin="zones"] .pk-key[data-finger="li"] {
+  --pk-key-bg: #c47c34;
+}
+
+html.chroma-safe .pk-root[data-skin="zones"] .pk-key[data-finger="ri"] {
+  --pk-key-bg: #2b7de8;
+}
+
+
+/* 两处青色脉冲动画：颜色写在 @keyframes 里，改色必须换一个动画名，
+   否则会连非绿幕状态一起改掉（同一个 keyframes 全局共享）。 */
+@keyframes chroma-sentence-image-glow {
+  0%, 100% { box-shadow: 0 5px 20px rgba(0, 0, 0, 0.28), 0 0 14px rgba(96, 165, 250, 0.05); }
+  50% { box-shadow: 0 8px 26px rgba(0, 0, 0, 0.34), 0 0 22px rgba(96, 165, 250, 0.16); }
+}
+@keyframes chroma-shortcut-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(96, 165, 250, 0); }
+  50% { box-shadow: 0 0 0 3px rgba(96, 165, 250, 0.15); }
+}
+html.chroma-safe .practice-shell .full-sentence-image.has-image {
+  animation-name: chroma-sentence-image-glow;
+}
+html.chroma-safe .practice-shell[data-theme="light"] .full-sentence-image.has-image {
+  animation-name: sentence-image-glow-light;
+}
+html.chroma-safe .practice-shell .shortcut-row.recording {
+  animation-name: chroma-shortcut-pulse;
+}
+
+/* 内联样式兜底：软键盘「确认」按钮的颜色写在 React style 里，
+   样式表只有 !important 才压得住；其余内联色都走变量或 CSS 类。 */
+html.chroma-safe .soft-kb-confirm {
+  border-color: rgba(96, 165, 250, 0.6) !important;
+  background: #2563eb !important;
+  color: #f8fafc !important;
+  box-shadow: 0 8px 24px rgba(37, 99, 235, 0.38) !important;
+}
+

@@ -708,6 +708,22 @@ export function DictationPractice({
   }, [])
 
   /**
+   * 直播绿幕模式：`chroma-safe` 类挂在 `documentElement` 上，而不是只挂练习壳。
+   *
+   * 设置面板、词卡、退出确认、模式切换器都 `createPortal` 到 body，挂在
+   * `.practice-shell` 上的类一条都覆盖不到它们；覆盖面靠
+   * `practice-chroma-safe.css` 里统一的 `html.chroma-safe` 前缀，其余路由没有
+   * 这份样式表，所以类本身不会漏染别的页面。卸载时摘掉，换课/后退不会把整站
+   * 留在绿幕配色里。
+   */
+  const chromaSafe = practiceSettings.greenScreenSafe
+  useEffect(() => {
+    const root = document.documentElement
+    root.classList.toggle("chroma-safe", chromaSafe)
+    return () => root.classList.remove("chroma-safe")
+  }, [chromaSafe])
+
+  /**
    * 切换练习页明暗 —— **唯一入口**。
    *
    * 主题只有一个来源：`practice_theme`（见 practice-prefs）。这里既更新壳的

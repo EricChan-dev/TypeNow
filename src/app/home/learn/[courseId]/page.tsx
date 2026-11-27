@@ -34,6 +34,10 @@ import "../practice-faq.css"
 import "../practice-loading.css"
 // 练习页「退出」弹窗（两个练习页共用，手写族）
 import "../exit-practice-modal.css"
+// 直播绿幕模式（`html.chroma-safe` 下）的配色覆盖层：绿/青 → 琥珀/蓝。
+// 生成物，见 scripts/gen-chroma-safe-css.py；必须排在所有练习页样式之后，
+// 否则同特异性的原色规则会反压回来。
+import "../practice-chroma-safe.css"
 
 export default async function LearnPage({
   params,

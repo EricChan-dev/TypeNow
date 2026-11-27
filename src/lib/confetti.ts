@@ -86,6 +86,50 @@ const COMPLETION_COLORS = [
   "#00ffff",
 ]
 
+/**
+ * 绿幕安全调色板：直播软件按绿色抠像时，绿/青粒子会被抠成透明洞。
+ * 与练习页 chroma-safe 同一取向 —— 绿→橙、青→蓝；其余色相不变。
+ * 这里是 canvas 绘制而不是 CSS，所以颜色必须在这边换一份。
+ */
+export const CHROMA_SAFE_COLORS = [
+  "#f59e0b",
+  "#ef4444",
+  "#fb923c",
+  "#fbbf24",
+  "#f97316",
+  "#3b82f6",
+  "#6366f1",
+  "#ec4899",
+  "#a855f7",
+  "#f43f5e",
+  "#8b5cf6",
+  "#60a5fa",
+]
+
+/** 课节完成烟花的绿幕安全替身：去掉 #10b981 / #00ffff，换成橙与浅蓝 */
+export const CHROMA_SAFE_COMPLETION_COLORS = [
+  "#ff0040",
+  "#fbbf24",
+  "#3b82f6",
+  "#8b5cf6",
+  "#ec4899",
+  "#fb923c",
+  "#60a5fa",
+]
+
+/**
+ * 练习页把 `chroma-safe` 加在 `<html>` 上（直播绿幕模式）。
+ * 每次发射时现读，用户中途开关不需要清空已有粒子。
+ */
+function chromaSafeActive(): boolean {
+  // 单测里 `document` 是只带 body/createElement 的桩，没有 documentElement，
+  // 所以这里必须可选链，而不是假定浏览器形态完整。
+  return (
+    typeof document !== "undefined" &&
+    document.documentElement?.classList?.contains("chroma-safe") === true
+  )
+}
+
 /** 与 canvas-confetti 的 decay 默认值一致 */
 const DECAY = 0.9
 /** canvas-confetti 默认 zIndex 是 100，这里保持一致 */
@@ -207,7 +251,7 @@ export function confetti(opts: ConfettiOptions = {}): void {
     gravity = 1,
     ticks = 200,
     origin = {},
-    colors = DEFAULT_COLORS,
+    colors = chromaSafeActive() ? CHROMA_SAFE_COLORS : DEFAULT_COLORS,
     scalar = 1,
   } = opts
 
@@ -281,7 +325,7 @@ export function startCompletionFireworks(durationMs = 6000): () => void {
     const common = {
       particleCount: 3,
       spread: 55,
-      colors: COMPLETION_COLORS,
+      colors: chromaSafeActive() ? CHROMA_SAFE_COMPLETION_COLORS : COMPLETION_COLORS,
       startVelocity: 45,
       gravity: 1.2,
       ticks: 200,

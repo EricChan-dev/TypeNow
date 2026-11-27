@@ -117,9 +117,11 @@ describe("posColor", () => {
     expect(posColor("verb")).toBe("#f43f5e")
   })
 
-  it("名词与代词分别取蓝/天蓝", () => {
+  it("名词与代词分别取蓝/深天蓝", () => {
+    // 代词原为 #0ea5e9（色相 199°），正好在直播绿幕的青色抠像带内；
+    // 为「绿幕安全」压深到 201° 的 #0284c7，避免答案浮层里的代词被抠掉。
     expect(posColor("noun")).toBe("#3b82f6")
-    expect(posColor("pronoun")).toBe("#0ea5e9")
+    expect(posColor("pronoun")).toBe("#0284c7")
   })
 
   it("限定词取灰、人名取紫", () => {

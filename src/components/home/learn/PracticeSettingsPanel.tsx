@@ -565,6 +565,17 @@ export default function PracticeSettingsPanel({
                   />
                 </SettingCard>
 
+                <SettingCard
+                  label="直播绿幕模式"
+                  note="把界面的绿 / 青色换成蓝 / 橙：直播软件按绿色抠像时，文字、输入槽和进度条不会被当成背景一起抠掉。课程配图保留原色。"
+                >
+                  <SwitchRow
+                    label="开启绿幕安全配色"
+                    on={settings.greenScreenSafe}
+                    onToggle={() => onChange({ greenScreenSafe: !settings.greenScreenSafe })}
+                  />
+                </SettingCard>
+
                 <div className="psx-preview">
                   <div className="psx-preview-meta">
                     {font.label} · {settings.fontSize.toFixed(1)}rem
