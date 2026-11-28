@@ -111,24 +111,30 @@ COLOR_RE = re.compile(
 )
 
 
+def parse_color_token(token: str) -> tuple[float, float, float, float] | None:
+    rgba = hex_to_rgb(token)
+    if rgba is not None:
+        return rgba
+    inner = token[token.index("(") + 1 : token.rindex(")")]
+    if "," in inner:
+        parts = [p.strip() for p in inner.split(",")]
+    else:
+        head, _, alpha = inner.partition("/")
+        parts = head.split() + [alpha.strip()] if alpha.strip() else head.split()
+    if len(parts) == 4:
+        return rgb_tuple(parts[:3], parts[3])
+    if len(parts) == 3:
+        return rgb_tuple(parts, None)
+    return None
+
+
 def transform_value(value: str) -> tuple[str, bool]:
     changed = False
 
     def repl(m: re.Match[str]) -> str:
         nonlocal changed
         token = m.group(0)
-        rgba = hex_to_rgb(token)
-        if rgba is None:
-            inner = token[token.index("(") + 1 : token.rindex(")")]
-            if "," in inner:
-                parts = [p.strip() for p in inner.split(",")]
-            else:
-                head, _, alpha = inner.partition("/")
-                parts = head.split() + [alpha.strip()] if alpha.strip() else head.split()
-            if len(parts) == 4:
-                rgba = rgb_tuple(parts[:3], parts[3])
-            elif len(parts) == 3:
-                rgba = rgb_tuple(parts, None)
+        rgba = parse_color_token(token)
         if rgba is None:
             return token
         mapped = map_color(rgba)
@@ -138,6 +144,36 @@ def transform_value(value: str) -> tuple[str, bool]:
         return mapped
 
     return COLOR_RE.sub(repl, value), changed
+
+
+def saturation_of(token: str) -> float:
+    rgba = parse_color_token(token)
+    if rgba is None:
+        return 0.0
+    _, lightness, saturation = rgb_to_hls(rgba[0], rgba[1], rgba[2])
+    # 渐变两端的近白/近黑色标饱和度也是 1，直接取最大饱和度会选中近白，
+    # 这里按「离中灰越远越有颜色」加权，等价于挑最能代表这条渐变的那一档。
+    return saturation * (1 - abs(2 * lightness - 1))
+
+
+def solid_text_color(value: str) -> str | None:
+    """渐变文字在绿幕模式下退化成单色：取渐变里饱和度最高的一个色标。"""
+    stops: list[str] = []
+
+    def repl(m: re.Match[str]) -> str:
+        token = m.group(0)
+        rgba = parse_color_token(token)
+        if rgba is None:
+            return token
+        mapped = map_color(rgba)
+        if mapped is not None:
+            stops.append(mapped)
+        return token
+
+    COLOR_RE.sub(repl, value)
+    if not stops:
+        return None
+    return max(stops, key=saturation_of)
 
 
 def split_top(text: str, sep: str) -> list[str]:
@@ -249,15 +285,49 @@ def build() -> str:
             if kind == "rule":
                 if SKIP_SELECTOR.search(head):
                     continue
-                changed = []
-                for prop, value in decls_of(body):
-                    new_value, ok = transform_value(value)
-                    if ok:
-                        changed.append((prop, new_value))
-                if not changed:
+                decls = list(decls_of(body))
+                if not decls:
                     continue
+                gradient_text = any(
+                    prop.lower() in ("background-clip", "-webkit-background-clip")
+                    and value.strip().lower() == "text"
+                    for prop, value in decls
+                )
+                emitted: list[tuple[str, str]] = []
+                if gradient_text:
+                    # 渐变文字：保留 background-clip:text 会把渐变铺满整块元素
+                    # （绿幕模式曾因此把课节标题渲染成蓝色色块）。这里直接退化成
+                    # 单色文字——绿幕只看颜色是否安全，不需要保留渐变装饰。
+                    gradient = next(
+                        (v for p, v in decls if p.lower() in ("background", "background-image")),
+                        "",
+                    )
+                    solid = solid_text_color(gradient) or "#dbeafe"
+                    for prop, value in decls:
+                        if prop.lower() in (
+                            "background",
+                            "background-image",
+                            "background-clip",
+                            "-webkit-background-clip",
+                            "background-color",
+                            "color",
+                            "-webkit-text-fill-color",
+                        ):
+                            continue
+                        emitted.append((prop, value))
+                    emitted.append(("background", "none"))
+                    emitted.append(("-webkit-text-fill-color", "currentColor"))
+                    emitted.append(("color", solid))
+                else:
+                    touched = False
+                    for prop, value in decls:
+                        new_value, ok = transform_value(value)
+                        touched = touched or ok
+                        emitted.append((prop, new_value if ok else value))
+                    if not touched:
+                        continue
                 sels = [prefix_selector(s) for s in split_top(head, ",")]
-                inner = "".join(f"{prop}: {value};" for prop, value in changed)
+                inner = "".join(f"{prop}: {value};" for prop, value in emitted)
                 rules.append((",\n".join(sels), inner, list(wrapper)))
                 continue
             name = head.split()[0].lower()
