@@ -6264,10 +6264,21 @@ export function DictationPractice({
                     不再只给移动端。听写输入态出现，点了等价于按 Enter 提交
                     （拆句重组走 checkFragmentAnswer，整句走 checkAnswer）。
                   */
-                  className={`dock-btn btn-main submit-dock-btn${mode === "dictation" && status === "input" ? " is-visible" : ""}`}
-                  aria-label="确认答案"
-                  aria-hidden={!(mode === "dictation" && status === "input")}
+                  /*
+                    审查态（status === "review"）也保留这个按钮、只置灰：
+                    否则它会 display:none，后面的「下一句」整体左移一格，正好落到
+                    用户刚点过「确认」的手指下面 —— 手机上是图标按钮，第二下
+                    （或键盘收起导致的回流）就会变成「没判题直接下一句」。
+                  */
+                  className={`dock-btn btn-main submit-dock-btn${mode === "dictation" && (status === "input" || status === "review") ? " is-visible" : ""}`}
+                  aria-label={status === "review" ? "已提交，等待进入下一句" : "确认答案"}
                   disabled={!(mode === "dictation" && status === "input")}
+                  /*
+                    pointerdown 里拦掉默认行为：手机上点按钮会先把焦点从输入框抢走，
+                    iOS 随即收起软键盘、底栏整体下移，click 的落点就未必还是这个按钮。
+                    这里只拦焦点转移，click 照常触发；提交后 checkAnswer 自己会 blur。
+                  */
+                  onPointerDown={(e) => e.preventDefault()}
                   onClick={() => {
                     if (inFragmentPractice) checkFragmentAnswer()
                     else void checkAnswer()
