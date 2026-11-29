@@ -50,7 +50,17 @@ function parseTitle(title) {
   const kind = /单词|词汇|必掌握单词/.test(body) ? "word" : "sync";
   const hasExample = /带例句|例句/.test(body);
   const version = (EDITION_MAP.find(([re]) => re.test(edition)) || [null, slug(edition)])[1];
-  return { edition, version, grade, term, kind, hasExample, body };
+  // 同一版本下可能并存「三起点/一起点/精通/PEP」等不同系列，书名里写了但 version 相同；
+  // 只用 version|grade|term 做 key 会把两套教材并成一门课（如冀教版三起点 + 一起点）。
+  const series = /三起点|三年级起点/.test(t) ? "3"
+    : /一起点|一年级起点/.test(t) ? "1"
+    : /精通/.test(t) ? "jt"
+    : /新起点/.test(t) ? "xq"
+    : /PEP/i.test(t) ? "pep"
+    : /Join\s*In/i.test(t) ? "join"
+    : /新交际/.test(t) ? "xjj"
+    : /五四制/.test(t) ? "54" : "";
+  return { edition, version, series, grade, term, kind, hasExample, body };
 }
 
 function slug(s) {
@@ -60,7 +70,7 @@ function slug(s) {
 
 function bookKey(p) {
   const parsed = parseTitle(p.title);
-  return [parsed.version, parsed.grade || "na", parsed.term || "na"].join("|");
+  return [parsed.version, parsed.series || "na", parsed.grade || "na", parsed.term || "na"].join("|");
 }
 
 const index = [];
@@ -73,21 +83,26 @@ for (const p of list) {
   const lessonsPath = path.join(dir, "lessons.ndjson");
   if (!fs.existsSync(lessonsPath)) continue;
   const lessons = fs.readFileSync(lessonsPath, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
-  index.push({ pack: p, meta, parsed, lessons, key: bookKey(p) });
+  const hasTextStructure = lessons.some((l) => /(?:^|[-\s])(Lesson|Part|Module|Section)\s*[0-9A-Z]/i.test(l.title));
+  index.push({ pack: p, meta, parsed, lessons, key: bookKey(p), hasTextStructure });
 }
 
 const books = new Map();
 for (const it of index) {
   const key = it.key;
-  if (!books.has(key)) books.set(key, { key, parsed: it.parsed, packs: [], sync: [], word: [], wordExample: [] });
+  if (!books.has(key)) books.set(key, { key, parsed: it.parsed, packs: [], sync: [], word: [], wordExample: [], hasTextStructure: false });
+  if (it.hasTextStructure) books.get(key).hasTextStructure = true;
   const b = books.get(key);
   b.packs.push({ id: it.pack.id, title: it.pack.title, cover: it.pack.cover, quality: it.pack.qualityTier, hasExample: it.parsed.hasExample });
   for (const l of it.lessons) {
     const isWordLesson = /【单词】|【词汇】/.test(l.title);
     const isExample = /【例句】/.test(l.title);
     const rec = { ...l, packId: it.pack.id };
+    // 带 Lesson/Part/Module 结构的教材包是课本课时，即使标题带【例句】也应进同步课；
+    // 只有单元级【单词】【例句】才是词表/例句包。此前把所有【例句】都塞进 wordExample，
+    // 导致清华/重大/闽教/沪教的同步课只剩 1 个不带后缀的课时（残包）。
     if (isWordLesson) b.word.push(rec);
-    else if (isExample) b.wordExample.push(rec);
+    else if (isExample && !b.hasTextStructure) b.wordExample.push(rec);
     else b.sync.push(rec);
   }
 }
@@ -140,7 +155,43 @@ for (const b of books.values()) {
 function titleOf(p, word = false) {
   const grade = p.grade === "high_school" ? "高中" : p.grade === "vocational" ? "中职" : p.grade ? `${{ grade_1: "一", grade_2: "二", grade_3: "三", grade_4: "四", grade_5: "五", grade_6: "六", grade_7: "七", grade_8: "八", grade_9: "九" }[p.grade] || ""}年级` : "";
   const term = p.term === "全" ? "全一册" : p.term && /^[上下]$/.test(p.term) ? `${p.term}册` : p.term || "";
-  return `【${p.edition}】${grade}${term}${word ? "【单词】" : "【课本同步】"}`;
+  const label = { pep: "PEP", xq: "新起点", jt: "精通", "1": "一年级起点", "3": "三年级起点", join: "Join In", xjj: "新交际", "54": "五四制" }[p.series];
+  const edition = label && !p.edition.includes(label) ? `${p.edition}（${label}）` : p.edition;
+  return `【${edition}】${grade}${term}${word ? "【单词】" : "【课本同步】"}`;
+}
+
+// 单词句占比 >=35% 的“同步课”其实是词表/例句课：并入同书单词课（没有就原地改成单词课），
+// 让 school_sync 只留真正的课文。用户已确认这个口径。
+const singleWordRatio = (c) => {
+  let n = 0, sw = 0;
+  for (const l of c.lessons) for (const s of l.sentences) {
+    const t = String(s.english || s.text || s.en || "").trim();
+    if (!t) continue;
+    n++;
+    if (t.split(/\s+/).length <= 1) sw++;
+  }
+  return n ? sw / n : 0;
+};
+const wordByKey = new Map(out.filter((c) => c.kind === "word").map((c) => [c.key, c]));
+for (const c of [...out]) {
+  if (c.kind !== "sync" || singleWordRatio(c) < 0.35) continue;
+  const wkey = c.key.replace(/\|sync$/, "|word");
+  const existing = wordByKey.get(wkey);
+  const lessons = [...c.lessons];
+  if (existing) {
+    const seen = new Set(existing.lessons.map((l) => l.title.replace(/\s+/g, "")));
+    for (const l of lessons) {
+      const k = l.title.replace(/\s+/g, "");
+      if (!seen.has(k)) { existing.lessons.push(l); seen.add(k); }
+    }
+    existing.lessons.sort((a, b) => a.order - b.order);
+    out.splice(out.indexOf(c), 1);
+  } else {
+    c.kind = "word";
+    c.key = wkey;
+    c.title = c.title.replace("【课本同步】", "【单词】");
+    wordByKey.set(wkey, c);
+  }
 }
 
 const totalLessons = out.reduce((s, c) => s + c.lessons.length, 0);

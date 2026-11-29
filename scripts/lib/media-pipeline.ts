@@ -50,6 +50,14 @@ export function loadEnv(): PipelineEnv {
   }
   // 只有 OSS 是硬性的：转写可以换本机 Whisper，文本可以走自建路由，
   // 但视频总得传上 CDN。DASHSCOPE_API_KEY 缺失时由各调用点自己报错。
+  //
+  // 进程环境变量**优先于** .env.local：新主体（miaoxueshe-covers）属于另一个阿里云
+  // 账号，.env.local 里那对 AK 只能写旧桶。批量导素材时用 env 传新 AK 更安全，
+  // 不必把两套密钥都塞进项目配置文件（2026-11 踩过：用旧 AK 写新桶报 403
+  // "You have no right to access this object because of bucket acl."）。
+  for (const key of ["ALIYUN_ACCESS_KEY_ID", "ALIYUN_ACCESS_KEY_SECRET", "CDN_BASE", "OSS_BUCKET", "OSS_REGION"]) {
+    if (process.env[key]) env[key] = process.env[key] as string
+  }
   const need = ["ALIYUN_ACCESS_KEY_ID", "ALIYUN_ACCESS_KEY_SECRET"]
   const missing = need.filter((k) => !env[k])
   if (missing.length) throw new Error(`.env.local 缺少：${missing.join(", ")}`)
@@ -58,8 +66,10 @@ export function loadEnv(): PipelineEnv {
 
 // ─── OSS ──────────────────────────────────────────────────────────────────────
 
-const OSS_BUCKET = "typenow-covers"
-const OSS_REGION = "cn-hangzhou"
+// 桶/区域允许用环境变量覆盖：新主体（miaoxueshe.cn）的素材在 miaoxueshe-covers，
+// 与旧站 typenow-covers 并存；不写环境变量时行为与以前完全一致。
+const OSS_BUCKET = process.env.OSS_BUCKET ?? "typenow-covers"
+const OSS_REGION = process.env.OSS_REGION ?? "cn-hangzhou"
 const OSS_HOST = `${OSS_BUCKET}.oss-${OSS_REGION}.aliyuncs.com`
 
 /**
@@ -188,7 +198,12 @@ export async function ossPut(
       throw new Error(`OSS PUT ${key} 失败 ${res.status}: ${res.text.slice(0, 300)}`)
     }
   })
-  return `https://${env.CDN_BASE ?? "cdn.typenow.cn"}/${key}`
+  // 与 OSS_BUCKET 同理：域名也可由环境变量决定，.env.local 里的 CDN_BASE 优先。
+  // 两种写法都接受：`cdn.x.cn` 或 `https://cdn.x.cn`（后者不剥协议会拼出 https://https://…）。
+  const cdnBase = (env.CDN_BASE ?? process.env.CDN_BASE ?? "cdn.typenow.cn")
+    .replace(/^https?:\/\//, "")
+    .replace(/\/+$/, "")
+  return `https://${cdnBase}/${key}`
 }
 
 export async function ossDelete(env: PipelineEnv, key: string): Promise<void> {
