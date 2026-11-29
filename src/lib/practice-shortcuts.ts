@@ -14,7 +14,7 @@
  */
 
 // 平台判定统一走 platform.ts，避免出现「两处各判一次 Mac」的分裂。
-import { modifierKeyLabel, prefersMetaKey } from "@/lib/platform"
+import { altKeyLabel, modifierKeyLabel, prefersMetaKey } from "@/lib/platform"
 
 const SHORTCUT_STORAGE_KEY = "practice_shortcuts"
 
@@ -357,8 +357,8 @@ export function validateCombo(
   if (!combo.ctrl && !combo.alt && combo.key.length === 1 && !SAFE_SINGLE_KEYS.includes(combo.key)) {
     return {
       reason: "single-char",
-      message: "单字符键会影响打字，请搭配 Ctrl / Alt 使用，或使用功能键/修饰键",
-      inline: "⚠ 请搭配 Ctrl / Alt 按键…",
+      message: `单字符键会影响打字，请搭配 ${modifierKeyLabel()} / ${altKeyLabel()} 使用，或使用功能键/修饰键`,
+      inline: `⚠ 请搭配 ${modifierKeyLabel()} / ${altKeyLabel()} 按键…`,
     }
   }
 

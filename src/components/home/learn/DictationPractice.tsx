@@ -128,6 +128,7 @@ import {
   type ShortcutBinding,
   type ShortcutId,
 } from "@/lib/practice-shortcuts"
+import { useIsMacPlatform } from "@/lib/use-platform"
 import { normalizeSentences, isExpandedIndexSpace, mapExpandedIndexToRawIndex } from "@/lib/sentence-expand"
 import { decideResume } from "@/lib/practice-session"
 import { baseSentenceId } from "@/lib/sentence-id"
@@ -500,6 +501,8 @@ export function DictationPractice({
    */
   mode?: PracticeMode
 }) {
+  /** 修饰键名称按平台显示：Mac 是 Option/Command，其它平台是 Alt/Win。 */
+  const isMac = useIsMacPlatform()
 
   // ── 数据状态 ────────────────────────────────────────────────────────────────
   const [sentences, setSentences] = useState<Sentence[]>([])
@@ -6504,7 +6507,7 @@ export function DictationPractice({
             })}
           </div>
           <div className="shortcut-modal-hint">
-            💡 支持修饰键（Alt/Ctrl/Win/Shift）或功能键单按。⚠️ 字母键需搭配修饰键以防打字冲突。
+            💡 支持修饰键（{isMac ? "Option / Control / Command / Shift" : "Alt / Ctrl / Win / Shift"}）或功能键单按。⚠️ 字母键需搭配修饰键以防打字冲突。
           </div>
           <div className="shortcut-modal-footer">
             <button

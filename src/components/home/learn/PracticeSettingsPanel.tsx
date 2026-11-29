@@ -46,6 +46,7 @@ import {
   type VideoLayoutId,
 } from "@/lib/practice-settings"
 import { type ThemeStyle } from "@/lib/practice-prefs"
+import { useIsMacPlatform } from "@/lib/use-platform"
 import {
   playErrorSound,
   playKeyboardSound,
@@ -100,7 +101,7 @@ const TABS: TabDef[] = [
   { id: "appearance", icon: "◐", title: "外观", subtitle: "字体与主题", heading: "外观", desc: "调整练习界面的阅读体验。" },
   { id: "audio", icon: "◖", title: "音频", subtitle: "声音与音量", heading: "音频", desc: "" },
   { id: "practice", icon: "◇", title: "练习", subtitle: "答题反馈", heading: "练习", desc: "控制答题反馈和课程练习方式。" },
-  { id: "shortcut", icon: "⌘", title: "快捷键", subtitle: "快速操作", heading: "快捷键", desc: "按自己的节奏控制练习。" },
+  { id: "shortcut", icon: "⌨", title: "快捷键", subtitle: "快速操作", heading: "快捷键", desc: "按自己的节奏控制练习。" },
 ]
 
 /**
@@ -114,7 +115,7 @@ const VIDEO_TABS: TabDef[] = [
   { id: "playback", icon: "▶", title: "播放", subtitle: "速度与节奏", heading: "播放", desc: "控制视频速度、重复遍数和翻句节奏。" },
   { id: "answer", icon: "◇", title: "答题", subtitle: "判分与提示", heading: "答题", desc: "控制提交方式、判分口径和答错后的提示。" },
   { id: "video", icon: "▣", title: "视频", subtitle: "布局与画面", heading: "视频", desc: "调整画面位置、字幕遮罩与界面显示。" },
-  { id: "shortcut", icon: "⌘", title: "快捷键", subtitle: "快速操作", heading: "快捷键", desc: "按自己的节奏控制练习。" },
+  { id: "shortcut", icon: "⌨", title: "快捷键", subtitle: "快速操作", heading: "快捷键", desc: "按自己的节奏控制练习。" },
 ]
 
 export interface ShortcutRowView {
@@ -337,6 +338,8 @@ export default function PracticeSettingsPanel({
   onSkinChange,
 }: PracticeSettingsPanelProps) {
   const tabs = surface === "video" ? VIDEO_TABS : TABS
+  /** 键名文案：Mac 说 Control / Option / Command，其它平台说 Ctrl / Alt / Win。 */
+  const isMac = useIsMacPlatform()
   const firstTab: TabId = surface === "video" ? "playback" : "appearance"
   const [tab, setTab] = useState<TabId>(firstTab)
   const modalRef = useRef<HTMLDivElement | null>(null)
@@ -1143,27 +1146,42 @@ export default function PracticeSettingsPanel({
                   {!shortcutRows?.length ? <p className="psx-card-note">当前没有可自定义的快捷键。</p> : null}
                 </SettingCard>
 
-                <SettingCard label="编辑">
-                  <div className="psx-switch-row">
-                    <span>按下新快捷键…</span>
-                    <button type="button" className="psx-preview-btn" onClick={onEditShortcuts}>
-                      打开编辑器
-                    </button>
-                  </div>
-                  <p className="psx-card-note">
-                    支持单个按键（方向键、数字键、点按 Control / Option / Command / Fn），也可搭配修饰键。
-                    点按修饰键会在松开时触发。英文字母、撇号、连字符、退格 / Delete，以及 Esc / Tab
-                    单按留给练习。Enter 和空格只用于答案页的口语评测、继续下一题，两项可以对调。
-                  </p>
-                  <div className="psx-footer-actions">
-                    <button type="button" className="psx-text-btn" onClick={onResetShortcuts}>
-                      恢复默认
-                    </button>
-                    <button type="button" className="psx-text-btn" onClick={onClose}>
-                      关闭
-                    </button>
-                  </div>
-                </SettingCard>
+                {/*
+                  视频页的快捷键是固定的（videoShortcutRows 只读），没有编辑器可开。
+                  之前这张卡片照样渲染，两个按钮的 onClick 是 undefined —— 点了没反应，
+                  像是坏了。改为「没有回调就不渲染这张卡」：以后别的页面接编辑器也不用再改。
+                */}
+                {onEditShortcuts || onResetShortcuts ? (
+                  <SettingCard label="编辑">
+                    {onEditShortcuts ? (
+                      <>
+                        <div className="psx-switch-row">
+                          <span>按下新快捷键…</span>
+                          <button type="button" className="psx-preview-btn" onClick={onEditShortcuts}>
+                            打开编辑器
+                          </button>
+                        </div>
+                        <p className="psx-card-note">
+                          {isMac
+                            ? "支持单个按键（方向键、数字键、点按 Control / Option / Command / Fn），也可搭配修饰键。"
+                            : "支持单个按键（方向键、数字键、点按 Ctrl / Alt / Win / Fn），也可搭配修饰键。"}
+                          点按修饰键会在松开时触发。英文字母、撇号、连字符、退格 / Delete，以及 Esc / Tab
+                          单按留给练习。Enter 和空格只用于答案页的口语评测、继续下一题，两项可以对调。
+                        </p>
+                      </>
+                    ) : null}
+                    <div className="psx-footer-actions">
+                      {onResetShortcuts ? (
+                        <button type="button" className="psx-text-btn" onClick={onResetShortcuts}>
+                          恢复默认
+                        </button>
+                      ) : null}
+                      <button type="button" className="psx-text-btn" onClick={onClose}>
+                        关闭
+                      </button>
+                    </div>
+                  </SettingCard>
+                ) : null}
               </>
             ) : null}
           </div>

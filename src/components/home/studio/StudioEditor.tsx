@@ -4,6 +4,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import type { PointerEvent as ReactPointerEvent } from "react"
 import { useRouter } from "next/navigation"
 import { track } from "@/lib/analytics"
+import { useModifierKeyLabel } from "@/lib/use-platform"
 import { nextIssueIndex, reviewMark, reviewProgress } from "@/lib/studio-review"
 import {
   REPAIR_BATCH_SIZE,
@@ -109,6 +110,8 @@ function sentenceIndexAtPoint(x: number, y: number): number | null {
 
 export function StudioEditor({ id }: { id: string }) {
   const router = useRouter()
+  /** ⌘ / Ctrl；键盘流两套都认（见 onSentenceKeyDown），提示按平台显示。 */
+  const mod = useModifierKeyLabel()
   const [project, setProject] = useState<ProjectDetail | null>(null)
   const [checks, setChecks] = useState<CheckItem[]>([])
   const [ready, setReady] = useState(false)
@@ -687,8 +690,8 @@ export function StudioEditor({ id }: { id: string }) {
         <span className="studio-keys">
           <kbd>Enter</kbd> 确认并下一句
           <kbd>⇧Enter</kbd> 上一句
-          <kbd>⌘Enter</kbd> 下一处待修
-          <kbd>⌘S</kbd> 保存
+          <kbd>{mod}Enter</kbd> 下一处待修
+          <kbd>{mod}S</kbd> 保存
         </span>
       </div>
 

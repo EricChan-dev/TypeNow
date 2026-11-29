@@ -14,6 +14,7 @@ import type { MemberTier } from "@/lib/pricing"
 import { TierBadge, TierAvatarCrown, tierBadgeInfo } from "@/components/home/TierBadge"
 import { signOutAction } from "@/app/actions/auth"
 import { CoinRulesModal } from "@/components/home/CoinRulesModal"
+import { useViewportBottomGap } from "@/lib/use-viewport-bottom-gap"
 import { FeedbackModal } from "@/components/home/FeedbackModal"
 import { MembershipInfoModal } from "@/components/home/MembershipInfoModal"
 import { NoticeBell } from "@/components/home/NoticeBell"
@@ -49,6 +50,10 @@ const TABS = [
 const SHEET_EXCLUDED = new Set(["/home", "/home/courses", "/home/review", "/home/wordbook", "/home/membership"])
 
 export function MobileTabBar({ serverUser }: { serverUser: ServerUser | null }) {
+  // iOS 26 浮动底栏不占布局视口：把可视区下沿的差写进 --app-bottom-gap，
+  // 由 .mobile-tabbar / .mobile-sheet 的 CSS 自己上移。
+  useViewportBottomGap()
+
   const pathname = usePathname()
   const router = useRouter()
 

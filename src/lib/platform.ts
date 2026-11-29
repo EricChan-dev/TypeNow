@@ -64,3 +64,8 @@ export function isModifierPressed(e: {
 export function modifierKeyLabel(): string {
   return prefersMetaKey() ? "⌘" : "Ctrl"
 }
+
+/** Alt 键在 Mac 上叫 Option（界面文案用）。 */
+export function altKeyLabel(): string {
+  return prefersMetaKey() ? "Option" : "Alt"
+}

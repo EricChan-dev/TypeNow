@@ -51,6 +51,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import { sentenceIndexAt } from "@/lib/sentence-timeline"
+import { useModifierKeyLabel } from "@/lib/use-platform"
 import { shouldShowSoftKbConfirm, softKbConfirmTop } from "@/lib/practice-soft-keyboard"
 import { PracticeFaqButton } from "@/components/home/learn/PracticeFaq"
 import PracticeSettingsPanel from "@/components/home/learn/PracticeSettingsPanel"
@@ -171,31 +172,40 @@ const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2] as const
 /** 三档复读：1 = 不复读，2 = 每句两遍，3 = 每句三遍。 */
 const REPEATS = [1, 2, 3] as const
 
-/** 视频页设置面板「快捷键」tab 的只读行（与 KEYS 同一套，去掉纯说明项）。 */
-const VIDEO_SHORTCUT_ROWS = [
-  { id: "submit", label: "提交整句", parts: ["Enter"] },
-  { id: "reveal", label: "显示 / 收起答案", parts: ["↑"] },
-  { id: "replay", label: "再听一遍", parts: ["⌘", "P"] },
-  { id: "space", label: "播放 / 暂停", parts: ["Space"] },
-  { id: "prev", label: "上一句", parts: ["←"] },
-  { id: "next", label: "下一句", parts: ["→"] },
-  { id: "fullscreen", label: "全屏", parts: ["F"] },
-  { id: "mute", label: "静音", parts: ["M"] },
-]
+/**
+ * 视频页设置面板「快捷键」tab 的只读行（与 videoKeys 同一套，去掉纯说明项）。
+ *
+ * 主修饰键由调用方传入，不在模块顶层算 —— 顶层会在服务端渲染时按 `navigator`
+ * 缺失落到 Ctrl，Mac 用户水合后看到 ⌘ 跳一下，还会和首帧文本对不上。
+ */
+function videoShortcutRows(mod: string) {
+  return [
+    { id: "submit", label: "提交整句", parts: ["Enter"] },
+    { id: "reveal", label: "显示 / 收起答案", parts: ["↑"] },
+    { id: "replay", label: "再听一遍", parts: [mod, "P"] },
+    { id: "space", label: "播放 / 暂停", parts: ["Space"] },
+    { id: "prev", label: "上一句", parts: ["←"] },
+    { id: "next", label: "下一句", parts: ["→"] },
+    { id: "fullscreen", label: "全屏", parts: ["F"] },
+    { id: "mute", label: "静音", parts: ["M"] },
+  ]
+}
 
 /** 快捷键说明（顶栏 ⌨ 弹出来的那一屏）。 */
-const KEYS: Array<[string, string]> = [
-  ["空格", "播放 / 暂停"],
-  ["Enter", "提交"],
-  ["↑", "显示 / 隐藏答案"],
-  ["⌘P", "再听一遍"],
-  ["←", "上一句"],
-  ["→", "下一句"],
-  ["R", "重播本句"],
-  ["F", "全屏"],
-  ["M", "静音"],
-  ["Esc", "关掉浮层"],
-]
+function videoKeys(mod: string): Array<[string, string]> {
+  return [
+    ["空格", "播放 / 暂停"],
+    ["Enter", "提交"],
+    ["↑", "显示 / 隐藏答案"],
+    [`${mod}P`, "再听一遍"],
+    ["←", "上一句"],
+    ["→", "下一句"],
+    ["R", "重播本句"],
+    ["F", "全屏"],
+    ["M", "静音"],
+    ["Esc", "关掉浮层"],
+  ]
+}
 
 const DEFAULT_SUBS: SubtitleFlags = {
   // 句乐部观看模式默认全开（音标 / 词性 / 释义都在）。磨语感时这些就是主要信息，
@@ -322,6 +332,22 @@ export function AnimationPractice({
    * 2026-11 用户要求：两页右上角的「设置」都开同一个面板，不再各画一套。
    */
   const [settingsOpen, setSettingsOpen] = useState(false)
+
+  /** 平台主修饰键（⌘ / Ctrl）。水合前按 Ctrl 渲染，之后切到真实平台，避免文本不一致。 */
+  const mod = useModifierKeyLabel()
+  const shortcutKeys = useMemo(() => videoKeys(mod), [mod])
+  const shortcutRows = useMemo(() => videoShortcutRows(mod), [mod])
+
+  /**
+   * 是否检测到实体键盘。
+   *
+   * iPad / Android 平板接了键盘也仍然是 `hover:none + pointer:coarse`，
+   * CSS 会把顶栏的 ⌨ 入口藏掉（视为「触屏用不上」）。但这类设备一旦真的按了
+   * 修饰键，就说明有物理键盘 —— 把入口放出来，否则用户永远看不到快捷键列表。
+   * 用 ref 记录「已经标记过」，避免每次按键都 setState。
+   */
+  const [hasHardwareKb, setHasHardwareKb] = useState(false)
+  const hwKbRef = useRef(false)
 
   /**
    * 输入框样式（横线 / 方框），与句子练习页共用同一份本地偏好。
@@ -1055,6 +1081,21 @@ export function AnimationPractice({
   // ─── 键盘：空格播放/暂停、左右切句、F 全屏 ──────────────────────────────
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
+      // 软键盘不会发 Meta / Control / Alt，也不会带 metaKey/ctrlKey/altKey ——
+      // 这几种事件只可能来自实体键盘，用来把触屏设备上藏掉的 ⌨ 入口放出来。
+      if (
+        !hwKbRef.current &&
+        (e.key === "Meta" ||
+          e.key === "Control" ||
+          e.key === "Alt" ||
+          e.metaKey ||
+          e.ctrlKey ||
+          e.altKey)
+      ) {
+        hwKbRef.current = true
+        setHasHardwareKb(true)
+      }
+
       const target = e.target as HTMLElement | null
       const inInput = target?.tagName === "INPUT" || target?.tagName === "TEXTAREA"
 
@@ -1584,6 +1625,7 @@ export function AnimationPractice({
           (settingsOpen ? " settings-panel-open" : "")
         }
         ref={appRef}
+        data-hw-keyboard={hasHardwareKb ? "true" : undefined}
       >
         {children}
       </div>
@@ -1679,7 +1721,7 @@ export function AnimationPractice({
             type="button"
             className="anim-cbtn anim-cbtn-text anim-band-replay"
             onClick={replaySentence}
-            title="从本句开头重播（⌘P）"
+            title={`从本句开头重播（${mod}P）`}
           >
             再听一遍
           </button>
@@ -1856,7 +1898,7 @@ export function AnimationPractice({
             {menu === "keys" && (
               <div className="anim-menu is-header" onClick={(e) => e.stopPropagation()}>
                 <div className="anim-menu-title">快捷键</div>
-                {KEYS.map(([key, label]) => (
+                {shortcutKeys.map(([key, label]) => (
                   <div className="anim-menu-item" key={key}>
                     <span className="anim-kbd">{key}</span>
                     {label}
@@ -2123,7 +2165,7 @@ export function AnimationPractice({
                     <button
                       className="anim-cbtn anim-cbtn-text"
                       onClick={replaySentence}
-                      title="从本句开头重播（⌘P）"
+                      title={`从本句开头重播（${mod}P）`}
                     >
                       再听一遍
                     </button>
@@ -2133,7 +2175,7 @@ export function AnimationPractice({
                     <button
                       className="anim-cbtn anim-cbtn-text"
                       onClick={replaySentence}
-                      title="从本句开头重播（⌘P）"
+                      title={`从本句开头重播（${mod}P）`}
                     >
                       再听一遍
                     </button>
@@ -2179,7 +2221,22 @@ export function AnimationPractice({
                       这些类都在 practice.css 里，本页已经 import，所以字号、边框、
                       聚焦光晕、正确/错误态与文本课**同一份**，不再自己造 `.anim-slot`。
                     */}
-                    <div className="input-container anim-drill-slots">
+                    <div
+                      className="input-container anim-drill-slots"
+                      /*
+                        组词标记的兜底清理，和句子练习页（DictationPractice 的
+                        onFocusCapture/onBlurCapture）同一套：iOS/部分安卓输入法
+                        会丢 compositionend，标记一旦残留成「永久组词中」，
+                        submitAnswer 第一行就直接 return —— 按钮和 Enter 全部
+                        静默失效，表现正是「提交时灵时不灵」。
+                      */
+                      onFocusCapture={() => {
+                        compositionStateRef.current = finishPracticeComposition(compositionStateRef.current)
+                      }}
+                      onBlurCapture={() => {
+                        compositionStateRef.current = finishPracticeComposition(compositionStateRef.current)
+                      }}
+                    >
                       {tokens.map((t, i) => {
                         if (!t.typeable) return null
                         const hint = punctHints[i]
@@ -2441,7 +2498,7 @@ export function AnimationPractice({
                   <span className="anim-hint-label">提交</span>
                   <kbd className="anim-kbd">↑</kbd>
                   <span className="anim-hint-label">显示答案</span>
-                  <kbd className="anim-kbd">⌘P</kbd>
+                  <kbd className="anim-kbd">{mod}P</kbd>
                   <span className="anim-hint-label">再听一遍</span>
                 </div>
               )}
@@ -2693,7 +2750,7 @@ export function AnimationPractice({
         themeStyle={themeStyle}
         onThemeStyleChange={changeThemeStyle}
         onClose={() => setSettingsOpen(false)}
-        shortcutRows={VIDEO_SHORTCUT_ROWS}
+        shortcutRows={shortcutRows}
       />
 
       {/* 意见反馈：与句子页共用弹窗；上下文在点开那一刻已固化进 feedbackSuffix */}

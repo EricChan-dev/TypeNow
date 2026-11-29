@@ -900,14 +900,23 @@
 
 @media (max-width: 768px) {
   .mobile-tabbar {
+    /* iOS 26 的 Safari / WKWebView 底部浮动工具条浮在页面之上，
+       `bottom: 0` 会把整条 tabbar 压到可视区以下（--app-bottom-gap 由
+       useViewportBottomGap 写入）。上移之后 Home 指示条那段安全区已经
+       在工具条之上，不该再重复留一次，否则标签会悬空一大截。 */
+    --tabbar-safe-bottom: max(0px, env(safe-area-inset-bottom) - var(--app-bottom-gap, 0px));
     display: flex;
     position: fixed;
     left: 0;
     right: 0;
     bottom: 0;
+    bottom: var(--app-bottom-gap, 0px);
     z-index: 40;
     height: calc(56px + env(safe-area-inset-bottom));
+    height: calc(56px + var(--tabbar-safe-bottom));
     padding: 4px 8px calc(4px + env(safe-area-inset-bottom));
+    padding: 4px 8px calc(4px + var(--tabbar-safe-bottom));
+    transition: bottom 0.18s ease-out;
     background: var(--ref-bodyBg);
     border-top: 1px solid var(--ref-bordere8e9eb);
     box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.05);
@@ -977,7 +986,9 @@
     background: var(--ref-bodyBg);
     border-radius: 20px 20px 0 0;
     box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.18);
-    padding-bottom: env(safe-area-inset-bottom);
+    /* 抽屉背景铺到屏幕底，但内容要抬到浏览器工具条之上，否则最后几项
+       会被工具条压住、滚不到。 */
+    padding-bottom: calc(env(safe-area-inset-bottom) + var(--app-bottom-gap, 0px));
   }
 
   .mobile-sheet-head {

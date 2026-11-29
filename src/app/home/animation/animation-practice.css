@@ -1796,6 +1796,15 @@ html[data-site-theme="dark"] .course-detail .detailname .course-actions .anim-ac
   .practice-shell .anim-more-btn {
     display: none !important;
   }
+
+  /*
+    平板接了实体键盘时，组件会收到修饰键 keydown 并打上 data-hw-keyboard。
+    触屏的布局假设（不需要快捷键）这时候不成立了，把 ⌨ 入口放回来。
+    只放这一个：⋯ 菜单里是触屏可点的设置入口，屏幕上另有位置，不必挤回来。
+  */
+  .practice-shell .anim-app[data-hw-keyboard="true"] > .cyber-header .anim-header-keys {
+    display: inline-flex !important;
+  }
 }
 
 /* ══════════════════════════════════════════════════════════════════════════
