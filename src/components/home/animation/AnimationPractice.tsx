@@ -1052,6 +1052,28 @@ export function AnimationPractice({
     finishSentence(mistakes)
   }, [tokens, drafts, finishSentence])
 
+  /*
+    点「提交」时如果输入法还在组词（候选词带下划线），先把候选词上屏再判题。
+    软键盘上那颗浮动提交按钮的 `onPointerDown` 会 preventDefault 以保住焦点 ——
+    副作用是输入框不会 blur、compositionend 不会来，`submitAnswer` 第一行的
+    `isComposing` 守卫就把整次点击静默吞掉了。这正是「带下划线点提交没反应，
+    直接敲英文却正常」的原因（2026-11 iPhone 反馈）。
+    先 blur 让输入法提交候选词，等 React 把 committed 文本写进 drafts 后再判题。
+  */
+  const submitRef = useRef(submitAnswer)
+  useLayoutEffect(() => {
+    submitRef.current = submitAnswer
+  }, [submitAnswer])
+  const commitAndSubmit = useCallback(() => {
+    const el = focusedSlotElRef.current
+    if (el && compositionStateRef.current.isComposing) {
+      el.blur()
+      window.setTimeout(() => submitRef.current(), 0)
+      return
+    }
+    submitAnswer()
+  }, [submitAnswer])
+
   /* 「显示答案」只把本句切成完成态（下面的只读字幕带），**不往 drafts 里写正确词**。
      写了就等于整句已经"填完"，输入区被只读带顶掉，用户既没法再自己敲、
      也切不回输入模式 —— 2026-11 用户报的就是这个。 */
@@ -2151,7 +2173,7 @@ export function AnimationPractice({
                   /* 句乐部中译英/听写的 dock 右侧固定这三个键。听写画面上没有原文，
                      「播放声音」就是唯一的线索来源，所以不能藏进快捷键。 */
                   <>
-                    <button className="anim-cbtn anim-cbtn-text" onClick={submitAnswer} title="提交（Enter）">
+                    <button className="anim-cbtn anim-cbtn-text" onClick={commitAndSubmit} title="提交（Enter）">
                       提交
                     </button>
                     <button
@@ -2721,7 +2743,7 @@ export function AnimationPractice({
           aria-label="提交"
           style={{ top: softKb.top }}
           onPointerDown={(e) => e.preventDefault()}
-          onClick={() => submitAnswer()}
+          onClick={commitAndSubmit}
         >
           ✓ 提交
         </button>
