@@ -14,6 +14,7 @@ import { requestSignupContext, signupFields } from "@/lib/signup-source"
 import { FIRST_TOUCH_COOKIE, parseFirstTouch } from "@/lib/first-touch"
 import { recordServerEvent, visitorIdFromRequest } from "@/lib/analytics-server"
 import { needsPhoneBinding } from "@/lib/phone-gate"
+import { requestOriginOrSite } from "@/lib/request-origin"
 import {
   exchangeCodeForAccessToken,
   getUserInfo,
@@ -23,9 +24,16 @@ import {
   type WechatFlowType,
 } from "@/lib/wechat"
 
+/**
+ * 回调之后跳转的 origin。
+ *
+ * 必须和生成 `redirect_uri` 时用的是同一个域名：session cookie 是 host-only，
+ * 在 miaoxueshe.cn 授权成功却 302 到 typenow.cn，浏览器看起来就是「登录没成功」。
+ * 旧实现优先读 env，正好会在双域名场景下制造这个问题 —— 改为一律看本次请求
+ * （白名单与回落在 lib/request-origin.ts），env 只在解析不出 Host 时兜底。
+ */
 function siteOrigin(request: NextRequest): string {
-  const fromEnv = process.env.SITE_URL ?? process.env.NEXT_PUBLIC_SITE_URL
-  return fromEnv?.replace(/\/$/, "") ?? new URL(request.url).origin
+  return requestOriginOrSite(request)
 }
 
 export async function GET(request: NextRequest) {

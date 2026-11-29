@@ -26,10 +26,12 @@ export interface WechatUserInfo {
 }
 
 export function isWeChatConfigured(): boolean {
+  // 不再要求 NEXT_PUBLIC_WECHAT_REDIRECT_URI：回调地址已改为按请求域名生成
+  // （见 lib/request-origin.ts），构建时那个 env 只是解析失败时的兜底。
+  // 继续拿它当闸门，会让「已配好 AppID/Secret、只是换了域名」的部署误判成未配置。
   return !!(
     process.env.WECHAT_APP_ID?.startsWith("wx") &&
-    process.env.WECHAT_APP_SECRET &&
-    process.env.NEXT_PUBLIC_WECHAT_REDIRECT_URI
+    process.env.WECHAT_APP_SECRET
   )
 }
 

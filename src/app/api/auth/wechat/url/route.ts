@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import { generateOAuthUrl, isWeChatConfigured, isWeChatOAConfigured, type WechatFlowType } from "@/lib/wechat"
-import { siteUrl } from "@/lib/site"
+import { wechatRedirectUri } from "@/lib/request-origin"
 
 export async function GET(request: NextRequest) {
   const flowParam = request.nextUrl.searchParams.get("flow")
@@ -27,14 +27,13 @@ export async function GET(request: NextRequest) {
   }
 
   /**
-   * 回调地址：优先显式配置，缺省按站点域名兜底。
+   * 回调地址跟着**本次请求的域名**走：typenow.cn / miaoxueshe.cn 共用一份产物，
+   * 不能再由构建时内联的 env 钉死（否则 B 域登录会跳到 A 域，cookie 也写错域）。
    *
-   * `NEXT_PUBLIC_*` 是构建时内联，线上这套 env 里根本没有这一行，硬要求它会让
-   * 整条 OAuth 直接 500。兜底值由 `SITE_URL` 拼出，与 sitemap/页脚同一个真源。
-   * 注意公众号后台的「网页授权域名」只登记主域名（miaoxueshe.cn），这里不要带端口。
+   * 只认白名单内的 Host，未登记的域名回落到 `SITE_URL` —— 见 lib/request-origin.ts。
+   * 微信后台需要为每个域名分别登记「网页授权域名 / 授权回调域」。
    */
-  const redirectUri =
-    process.env.NEXT_PUBLIC_WECHAT_REDIRECT_URI || siteUrl("/api/auth/wechat/callback")
+  const redirectUri = wechatRedirectUri(request)
 
   const { url, state } = generateOAuthUrl(redirectUri, { flow })
 

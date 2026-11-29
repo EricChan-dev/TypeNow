@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server"
 import { generateOAuthUrl, isWeChatOAConfigured } from "@/lib/wechat"
 import { getSession } from "@/lib/auth/session"
-import { siteUrl } from "@/lib/site"
+import { requestOriginOrSite, wechatRedirectUri } from "@/lib/request-origin"
 
 /**
  * 静默授权：给「已经登录、但没有可用于 JSAPI 支付的 openid」的人补一次 openid。
@@ -41,18 +41,19 @@ export async function GET(request: NextRequest) {
   // 静默授权只在公众号授权域名下有效；未配置时直接把用户送回原页面，
   // 宁可少一条支付路径，也不要把人丢到一个打不开的微信授权页。
   if (!isWeChatOAConfigured()) {
-    return NextResponse.redirect(new URL(next, siteUrl("")))
+    return NextResponse.redirect(new URL(next, requestOriginOrSite(request)))
   }
 
   // 必须已登录：静默授权的用途是「把 openid 绑到这个账号上」，
   // 没有账号就没有可绑的对象（未登录的人走 /api/auth/wechat/url 的正常登录流程）。
   const session = await getSession()
   if (!session) {
-    return NextResponse.redirect(new URL(`/login?next=${encodeURIComponent(next)}`, siteUrl("")))
+    return NextResponse.redirect(new URL(`/login?next=${encodeURIComponent(next)}`, requestOriginOrSite(request)))
   }
 
-  const redirectUri =
-    process.env.NEXT_PUBLIC_WECHAT_REDIRECT_URI || siteUrl("/api/auth/wechat/callback")
+  // 回调域跟着当前页面域名走（白名单校验见 lib/request-origin.ts），
+  // 这样 miaoxueshe.cn 上的收银台补 openid 不会把人送去 typenow.cn。
+  const redirectUri = wechatRedirectUri(request)
   const { url, state } = generateOAuthUrl(redirectUri, {
     forBind: true,
     flow: "oa",

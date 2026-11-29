@@ -71,10 +71,10 @@ trap 'exit 143' TERM HUP
 if [[ "$SKIP_BUILD" == 0 ]]; then
   export NEXT_PUBLIC_CDN_BASE="${NEXT_PUBLIC_CDN_BASE:-https://cdn.typenow.cn}"
   export AI_TALK_PREVIEW="${AI_TALK_PREVIEW:-1}"
-  # 微信网页授权的回调域名同属内联常量。本机 .env.local 写的是 localhost:3002
-  # （开发态用），照它构建，线上 authorize 链接里的 redirect_uri 就是 localhost，
-  # 微信报 10003「redirect_uri 域名与后台配置不一致」（2026-11-29 实际事故：微信内
-  # 登录必失败，而服务器改 .env + 重启无效 —— 值早已烧进产物）。
+  # 微信回调地址现在按**请求域名**生成（见 src/lib/request-origin.ts），下面两行
+  # 只在解析不出可信 Host 时兜底。仍然显式 pin：本机 .env.local 写的是
+  # localhost:3002，照它构建会把 localhost 内联进 SITE_URL 与兜底地址，
+  # 微信报 10003（2026-11-29 实际事故：微信内登录必失败，服务器改 .env + 重启无效）。
   export NEXT_PUBLIC_SITE_URL="${NEXT_PUBLIC_SITE_URL:-https://typenow.cn}"
   export NEXT_PUBLIC_WECHAT_REDIRECT_URI="${NEXT_PUBLIC_WECHAT_REDIRECT_URI:-https://typenow.cn/api/auth/wechat/callback}"
   pnpm build
