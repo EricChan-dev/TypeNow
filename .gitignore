@@ -221,3 +221,29 @@ data/
 
 # 本地临时抓取的第三方 API 凭据（明文 key，绝不入库）
 pic_api.txt
+
+# ── 2026-11-30 补：清理长期挂着的未跟踪产物 ─────────────────────────────
+# 根目录的营销/投放素材与报表（海报 PNG、定价总表 XLSX、宣传视频 MP4）本地留存，
+# 不入库。正式素材放 /brand/posters/（已忽略）或 OSS；报表每次重出，无需版本化。
+/*.png
+/*.xlsx
+/*.mp4
+/typenow-pricing-poster.html
+
+# 临时分析脚本（scripts/tmp-*.mts 一批跑完即弃，可随时删可重写）
+/scripts/tmp-*.mts
+/scripts/tmp-*.mts.bak
+# 根目录临时调试脚本（此前已入库 4 个，2026-11-30 删除）
+/tmp-*.cjs
+/tmp-*.json
+
+# 本地实验/第三方代码检出处（DeepTutor、OpenMAIC 等，5.2G），绝不入库
+/.lab/
+
+# 经营/投放类材料继续按「本地留存、不入库」处理（与上方 docs/pages/、specs/ 同理）
+/docs/live-manual-2026/
+/docs/mockups/
+/docs/sales/
+/docs/ux-prototype/
+/课脉-机构课件资产化试点方案/
+/docs/佣金转账场景证明-*.png
