@@ -7,8 +7,8 @@
 | 项 | 值 |
 |---|---|
 | Base URL | `https://agent3.shyfai.cn`（OpenAI 兼容时用 `https://agent3.shyfai.cn/v1`） |
-| API Key | 仓库根目录 `pic_api.txt` 里 `sk-` 开头那串，**已被 .gitignore 忽略**，不要提交 |
-| 取 Key 的命令 | `grep -o 'sk-[a-f0-9]*' pic_api.txt \| head -1` |
+| API Key | `keys/pic_api.txt`（2026-11-30 从仓库根目录 `pic_api.txt` 移入 `keys/`，该目录已在 .gitignore） |
+| 取 Key 的命令 | `grep -o 'sk-[a-f0-9]*' keys/pic_api.txt \| head -1` |
 | 可用模型 | `gpt-image-2`（文生图 + 编辑） |
 | 不可用模型 | `gemini-3.1-flash-image` / `gemini-nano-banana-2.1` / `gemini-3-pro-image` —— 这把 Key 的分组报 `{"code":400,"message":"API key group platform is not gemini"}` |
 | 出图尺寸 | 请求 `2048x1152`（16:9），落盘统一压成 `1248x702` webp，与现有 `sentences-v2` 池同规格 |
@@ -73,7 +73,7 @@ Content-Type: application/json
 ### 5.1 `scripts/image-pilot/run.ts` — 小批量试产（存本地）
 
 ```bash
-KEY=$(grep -o 'sk-[a-f0-9]*' pic_api.txt | head -1)
+KEY=$(grep -o 'sk-[a-f0-9]*' keys/pic_api.txt | head -1)
 PIXEL_BASE=https://agent3.shyfai.cn PIXEL_KEY=$KEY \
 PIXEL_MODEL=gpt-image-2 PIXEL_SIZE=2048x1152 PIXEL_CONC=8 \
 npx tsx scripts/image-pilot/run.ts \
@@ -85,7 +85,7 @@ npx tsx scripts/image-pilot/run.ts \
 ### 5.2 `scripts/image-pilot/run-batch.ts` — 万张级（生成即上传 OSS、删本地）
 
 ```bash
-KEY=$(grep -o 'sk-[a-f0-9]*' pic_api.txt | head -1)
+KEY=$(grep -o 'sk-[a-f0-9]*' keys/pic_api.txt | head -1)
 PIXEL_BASE=https://agent3.shyfai.cn PIXEL_KEY=$KEY \
 PIXEL_MODEL=gpt-image-2 PIXEL_SIZE=2048x1152 PIXEL_CONC=96 \
 npx tsx scripts/image-pilot/run-batch.ts \
