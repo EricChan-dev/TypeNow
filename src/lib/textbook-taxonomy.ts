@@ -139,7 +139,11 @@ export interface VersionSpec {
  */
 export const TEXTBOOK_VERSIONS: readonly VersionSpec[] = [
   { key: "pep", label: "人教版", patterns: ["人教版", "人教", "PEP", "新起点", "一起点"] },
-  { key: "fltrp", label: "外研版", patterns: ["外研", "Join in"] },
+  // 「新交际」是外研社 2024 新课标的教材线（桂诗春主编），标题里常常**不带**
+  // 「外研」二字（生产库有 3 门只写【新交际】），所以必须单独列出。
+  // 「教科外研」是教育科学出版社与外研社的合作教材，标题开头是「教科」，
+  // 不显式列出的话会按位置被 `jiaoke` 的「教科版」抢走（实测 6 门）。
+  { key: "fltrp", label: "外研版", patterns: ["外研", "Join in", "Join In", "新交际", "教科外研"] },
   { key: "yilin", label: "译林版", patterns: ["译林"] },
   { key: "luke", label: "鲁科版", patterns: ["鲁科"] },
   // 鲁教版（山东教育出版社）与鲁科版（山东科学技术出版社）是**两个不同出版社**，
@@ -149,13 +153,28 @@ export const TEXTBOOK_VERSIONS: readonly VersionSpec[] = [
   // 沪教版有两套并行教材：六三制（上海以外也用）与五·四学制（上海本地）。
   // 必须排在 `shsj` 之前判断，否则「沪教版（五四制）」会被 shsj 抢走 ——
   // 2026-11 就因为并表把两套书合成同一个 key，导致同名课程重复。
-  { key: "shsj54", label: "沪教版（五四制）", patterns: ["沪教版（五四制）", "沪教五四"] },
+  //
+  // 三种括号写法生产库里**都真实存在**，少写一种就退回 shsj：
+  //   【沪教版（五四制）】（全角）【沪教版(五四制)】（半角）…
+  { key: "shsj54", label: "沪教版（五四制）", patterns: ["沪教版（五四制）", "沪教版(五四制)", "沪教五四"] },
+  // 「粤教沪外教版」是广东教育出版社与上海外语教育出版社的**合作教材**，
+  // 既不是沪教版也不是粤人版，必须自成一项并排在两者之前：
+  // 它的【】里含「沪教」二字，放后面会被 shsj 抢走。
+  { key: "yuejiao_huwai", label: "粤教沪外教版", patterns: ["粤教沪外教", "粤教沪外"] },
+  // 「沪外教版」= 上海外语教育出版社。写法里没有紧邻的「沪教」，
+  // 所以不会被 shsj 抢走，但仍要排在 shsj 之前避免「沪外教」被拆读。
+  { key: "huwai", label: "沪外教版", patterns: ["沪外教"] },
   { key: "shsj", label: "沪教版", patterns: ["沪教"] },
   { key: "hebei", label: "冀教版", patterns: ["冀教"] },
   { key: "fujian", label: "闽教版", patterns: ["闽教"] },
-  { key: "jiaoke", label: "教科版", patterns: ["教科版"] },
+  // 教科版与 EEC 版是同一家（教育科学出版社）：生产库两种标题都出现过
+  // ——「【教科版（EEC学院）】」与「【EEC版】」。不合并就会在筛选条上
+  // 出现两个其实同源的版本，而 EEC 那一桶只有 8 门课。
+  { key: "jiaoke", label: "教科版", patterns: ["教科版", "EEC"] },
   { key: "yueren", label: "粤人版", patterns: ["粤人"] },
-  { key: "chongqing", label: "重庆版", patterns: ["重庆版"] },
+  // 「重庆大学版」/「重大版」与「重庆版」都是重庆一系，生产库三种写法并存。
+  // 具体的两种必须排在「重庆版」之前（同一位置时取清单靠前的）。
+  { key: "chongqing", label: "重庆版", patterns: ["重庆大学版", "重庆大学", "重庆版", "重大版"] },
   { key: "shanlv", label: "陕旅版", patterns: ["陕旅"] },
   { key: "beijing", label: "北京版", patterns: ["北京版"] },
   { key: "oxford_sh", label: "牛津上海版", patterns: ["牛津上海"] },
@@ -165,6 +184,19 @@ export const TEXTBOOK_VERSIONS: readonly VersionSpec[] = [
   // 这就是 dry-run 必须先跑一遍的原因：版本表不可能靠想象列全。
   { key: "renai", label: "仁爱版", patterns: ["仁爱"] },
   { key: "kepu", label: "科普版", patterns: ["科普"] },
+  // ── 2026-11-30 补齐：按生产库【】内版本名实测分布新增 ─────────────────────
+  //
+  // 这一批全是「2026 版课本同步」新课里真实存在、但版本表没登记的出版社，
+  // 它们本来会一起掉进 other，让 106 门课（占新课 27%）挤在同一个「其他版本」里。
+  // 顺序依然从具体到宽泛：清华（不是「清华大学」全称也能命中）、
+  // 湘少/湘鲁（两家不同，不能只写「湘」）、辽宁师大（含「辽师大」简称）、
+  // 川教、接力（「接力社版」与「接力版」两种写法）。
+  { key: "tsinghua", label: "清华版", patterns: ["清华大学版", "清华大学", "清华版", "清华"] },
+  { key: "xiangshao", label: "湘少版", patterns: ["湘少"] },
+  { key: "xianglu", label: "湘鲁版", patterns: ["湘鲁"] },
+  { key: "liaoshida", label: "辽宁师大版", patterns: ["辽宁师大", "辽师大"] },
+  { key: "chuanjiao", label: "川教版", patterns: ["川教"] },
+  { key: "jieli", label: "接力版", patterns: ["接力"] },
 ]
 
 /** 认不出教材版本的课程统一归到这里。 */
