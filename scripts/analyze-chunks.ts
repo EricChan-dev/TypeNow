@@ -40,6 +40,16 @@ const LIMIT = Number(args.find((a) => a.startsWith("--limit="))?.split("=")[1] ?
 const CONC = Number(args.find((a) => a.startsWith("--conc="))?.split("=")[1] ?? 10)
 /** --top=N：按 learner_count 取热度前 N 门已发布课程（文档的「Top 50 / Top 100」分档口径）。 */
 const TOP = Number(args.find((a) => a.startsWith("--top="))?.split("=")[1] ?? 0)
+/**
+ * --include-unpublished：把 is_published = 0 的课也纳入范围。
+ *
+ * 默认不带，理由见下面的 where 注释（给用户看不到的课烧钱是浪费）。
+ * 但 2026 版课本同步课是整批待审的（99 门整本没有 chunks、34,166 句），
+ * 必须先补完再上架；按默认口径一句都跑不到。
+ * 用 `--include-unpublished "2026版课本同步"` 精确圈定这批即可。
+ * （与 scripts/analyze-structure.ts 的同名开关保持一致。）
+ */
+const INCLUDE_UNPUBLISHED = args.includes("--include-unpublished")
 
 const SYSTEM = `你是英语教学句法分析员。把给定的英文句子切分成 2-6 个连续的短语片段：按原句顺序、无重叠、拼接后恰好等于原句（含标点）。
 输出 JSON 对象（不要代码围栏、不要解释）：
@@ -116,7 +126,7 @@ async function main(): Promise<void> {
     const rows = await db
       .select({ id: courses.id })
       .from(courses)
-      .where(and(isNull(courses.deletedAt), eq(courses.isPublished, 1)))
+      .where(and(isNull(courses.deletedAt), INCLUDE_UNPUBLISHED ? undefined : eq(courses.isPublished, 1)))
       .orderBy(desc(courses.learnerCount), courses.id)
       .limit(TOP)
     topCourseIds = rows.map((r) => r.id)
@@ -129,8 +139,9 @@ async function main(): Promise<void> {
     /**
      * 只补**已发布课程**：下架课用户看不到，给它们生成 chunks 是纯烧钱。
      * 线上实测（2026-10-29）下架课占了待补量的四成，全库模式不筛等于白扔钱。
+     * `--include-unpublished` 例外（上线前的批量补数据，见该开关的注释）。
      */
-    eq(courses.isPublished, 1),
+    INCLUDE_UNPUBLISHED ? undefined : eq(courses.isPublished, 1),
     or(sql`${sentences.chunks} IS NULL`, sql`JSON_LENGTH(${sentences.chunks}) = 0`),
     scope ? like(courses.title, `%${scope}%`) : undefined,
     topCourseIds ? inArray(courses.id, topCourseIds) : undefined,
