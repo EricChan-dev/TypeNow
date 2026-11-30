@@ -125,17 +125,29 @@ scripts/           内容审计 / 导入 / 运维脚本
 |------|------|
 | [PRD_V3.md](PRD_V3.md) | 产品全貌、功能规划、路线图 |
 | [docs/architecture.md](docs/architecture.md) | 技术架构、数据模型、AI 与部署 |
+| [docs/deployment.md](docs/deployment.md) | 两台服务器与发布流程总览（权威入口） |
+| [docs/configuration.md](docs/configuration.md) | 环境变量参考 |
+| [docs/scripts-reference.md](docs/scripts-reference.md) | npm 脚本与 scripts/ 地图 |
+| [docs/project-structure.md](docs/project-structure.md) | 目录地图与入库策略 |
+| [docs/README.md](docs/README.md) | 文档全量索引（本地留存） |
 
 ---
 
 ## 部署
 
-生产运行在自建服务器 `typenow.cn`：nginx → pm2 (`typenow`) → MySQL。
-推送到 `main` 后由 GitHub webhook 触发 [`deploy.sh`](deploy.sh) 自动部署。
+两台生产服务器、两条流程，**权威入口见 [docs/deployment.md](docs/deployment.md)**：
 
-```bash
-# 手工部署（必须以 admin 用户执行，详见脚本头部注释）
-su - admin -c '/home/admin/TypeNow/deploy.sh'
-```
+- **老主体 `typenow.cn`**（SWAS）：nginx → pm2 (`typenow`) → MySQL。代码走 **Gitee `master`**
+  （不是 GitHub main），服务器 `git pull` 后 [`deploy.sh`](deploy.sh) 本机构建；
+  webhook（:9000）需防火墙放行，平时手动部署：
 
-> 迁移 SQL **不在**部署脚本里，需要手工在生产库执行。生产库就是唯一的库，没有 staging。
+  ```bash
+  ssh typenow-prod "su - admin -c '/home/admin/TypeNow/deploy.sh'"
+  ```
+
+- **新主体 `miaoxueshe.cn`**（2C2G ECS，`/home/admin/TypeNow` 无 .git）：
+  **服务器不构建**，用 [`scripts/deploy-artifacts.sh`](scripts/deploy-artifacts.sh)
+  本机构建 → 上传产物 → 原子切换 → 健康检查。
+
+> 迁移 SQL **不在**部署脚本里，需要手工在生产库执行（顺序与备份见 [db/README.md](db/README.md)）。
+> 生产库就是唯一的库，没有 staging。
