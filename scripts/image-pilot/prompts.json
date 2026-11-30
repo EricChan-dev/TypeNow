@@ -1,0 +1,602 @@
+[
+ {
+  "kind": "sentence",
+  "en": "The bear is big and fat.",
+  "scene": "森林草地上，一只又大又胖的棕熊坐着",
+  "no": 1
+ },
+ {
+  "kind": "sentence",
+  "en": "Look at the book on your desk.",
+  "scene": "明亮书桌上摊开的彩色图画书",
+  "no": 2
+ },
+ {
+  "kind": "sentence",
+  "en": "I see a pen and two books.",
+  "scene": "木桌上放着一支钢笔和两本书",
+  "no": 3
+ },
+ {
+  "kind": "sentence",
+  "en": "Have some bread and milk.",
+  "scene": "餐桌上切片面包和一杯牛奶",
+  "no": 4
+ },
+ {
+  "kind": "sentence",
+  "en": "There is some rice in the bowl.",
+  "scene": "白瓷碗里盛着米饭",
+  "no": 5
+ },
+ {
+  "kind": "sentence",
+  "en": "The duck has a fat body and short legs.",
+  "scene": "池塘边一只胖胖的白鸭子",
+  "no": 6
+ },
+ {
+  "kind": "sentence",
+  "en": "My sister is reading a book.",
+  "scene": "女孩坐在沙发上翻看图画书",
+  "no": 7
+ },
+ {
+  "kind": "sentence",
+  "en": "The cat is under the table.",
+  "scene": "橘猫趴在木桌下",
+  "no": 8
+ },
+ {
+  "kind": "sentence",
+  "en": "We play football after school.",
+  "scene": "操场上两个小学生踢足球",
+  "no": 9
+ },
+ {
+  "kind": "sentence",
+  "en": "She is eating an apple.",
+  "scene": "女孩坐在餐桌前咬苹果",
+  "no": 10
+ },
+ {
+  "kind": "sentence",
+  "en": "The boy is riding a bike.",
+  "scene": "男孩在公园小路上骑自行车",
+  "no": 11
+ },
+ {
+  "kind": "sentence",
+  "en": "My mother is cooking dinner.",
+  "scene": "厨房里妈妈在灶台前炒菜",
+  "no": 12
+ },
+ {
+  "kind": "sentence",
+  "en": "The dog is sleeping on the sofa.",
+  "scene": "沙发上趴着一只睡觉的小狗",
+  "no": 13
+ },
+ {
+  "kind": "sentence",
+  "en": "He is cleaning the classroom.",
+  "scene": "男孩在教室里擦黑板",
+  "no": 14
+ },
+ {
+  "kind": "sentence",
+  "en": "They are flying a kite in the park.",
+  "scene": "公园草坪上两个孩子放风筝",
+  "no": 15
+ },
+ {
+  "kind": "sentence",
+  "en": "The elephant has a long nose.",
+  "scene": "大象站在草地上伸着长鼻子",
+  "no": 16
+ },
+ {
+  "kind": "sentence",
+  "en": "I have two pencils and a ruler.",
+  "scene": "铅笔盒里两支铅笔和一把尺子",
+  "no": 17
+ },
+ {
+  "kind": "sentence",
+  "en": "The sun is shining in the sky.",
+  "scene": "蓝天上一轮明亮的太阳",
+  "no": 18
+ },
+ {
+  "kind": "sentence",
+  "en": "It is raining outside.",
+  "scene": "窗外下着雨，屋檐下有人撑伞",
+  "no": 19
+ },
+ {
+  "kind": "sentence",
+  "en": "The girl is watering the flowers.",
+  "scene": "女孩拿着水壶给花浇水",
+  "no": 20
+ },
+ {
+  "kind": "sentence",
+  "en": "My father is washing the car.",
+  "scene": "院子里爸爸在洗车",
+  "no": 21
+ },
+ {
+  "kind": "sentence",
+  "en": "The teacher is writing on the blackboard.",
+  "scene": "女老师在黑板上写字",
+  "no": 22
+ },
+ {
+  "kind": "sentence",
+  "en": "We are having lunch at school.",
+  "scene": "学生们在教室吃午饭",
+  "no": 23
+ },
+ {
+  "kind": "sentence",
+  "en": "The bird is singing in the tree.",
+  "scene": "树枝上一只小鸟在唱歌",
+  "no": 24
+ },
+ {
+  "kind": "sentence",
+  "en": "Please close the window.",
+  "scene": "男孩伸手关窗",
+  "no": 25
+ },
+ {
+  "kind": "sentence",
+  "en": "I am going to the zoo with my family.",
+  "scene": "一家人走进动物园大门",
+  "no": 26
+ },
+ {
+  "kind": "sentence",
+  "en": "The monkey is eating a banana.",
+  "scene": "猴子坐在树枝上剥香蕉",
+  "no": 27
+ },
+ {
+  "kind": "sentence",
+  "en": "My grandpa is reading a newspaper.",
+  "scene": "爷爷戴着眼镜看报纸",
+  "no": 28
+ },
+ {
+  "kind": "sentence",
+  "en": "The bus is coming.",
+  "scene": "公交站台前一辆公交车驶来",
+  "no": 29
+ },
+ {
+  "kind": "sentence",
+  "en": "She is drawing a picture.",
+  "scene": "女孩在画纸上画画",
+  "no": 30
+ },
+ {
+  "kind": "sentence",
+  "en": "The rabbit has long ears.",
+  "scene": "草地上白兔竖着长耳朵",
+  "no": 31
+ },
+ {
+  "kind": "sentence",
+  "en": "We are cleaning the room.",
+  "scene": "两个孩子一起收拾房间",
+  "no": 32
+ },
+ {
+  "kind": "sentence",
+  "en": "The panda is eating bamboo.",
+  "scene": "熊猫坐在竹林里吃竹子",
+  "no": 33
+ },
+ {
+  "kind": "sentence",
+  "en": "My brother is playing with a toy car.",
+  "scene": "男孩趴在地板上玩玩具车",
+  "no": 34
+ },
+ {
+  "kind": "sentence",
+  "en": "The moon is bright tonight.",
+  "scene": "夜空里明亮的月亮和星星",
+  "no": 35
+ },
+ {
+  "kind": "sentence",
+  "en": "It is snowing.",
+  "scene": "雪花落在屋顶和树上",
+  "no": 36
+ },
+ {
+  "kind": "sentence",
+  "en": "The children are singing a song.",
+  "scene": "几个孩子在教室里合唱",
+  "no": 37
+ },
+ {
+  "kind": "sentence",
+  "en": "He is putting on his shoes.",
+  "scene": "男孩坐在床边穿鞋",
+  "no": 38
+ },
+ {
+  "kind": "sentence",
+  "en": "The fish is swimming in the water.",
+  "scene": "鱼缸里金鱼游动",
+  "no": 39
+ },
+ {
+  "kind": "sentence",
+  "en": "I want a glass of water.",
+  "scene": "桌上放着玻璃杯和水壶",
+  "no": 40
+ },
+ {
+  "kind": "sentence",
+  "en": "The girl is flying a kite.",
+  "scene": "女孩在草地上放风筝",
+  "no": 41
+ },
+ {
+  "kind": "sentence",
+  "en": "We are watching TV in the living room.",
+  "scene": "一家人坐在客厅看电视",
+  "no": 42
+ },
+ {
+  "kind": "sentence",
+  "en": "The tiger is running fast.",
+  "scene": "老虎在草地上奔跑",
+  "no": 43
+ },
+ {
+  "kind": "sentence",
+  "en": "My friend is helping me.",
+  "scene": "两个孩子一起搬箱子",
+  "no": 44
+ },
+ {
+  "kind": "sentence",
+  "en": "The doctor is talking to the boy.",
+  "scene": "诊室里医生和男孩说话",
+  "no": 45
+ },
+ {
+  "kind": "sentence",
+  "en": "She is waiting for the bus.",
+  "scene": "女孩站在公交站牌下等车",
+  "no": 46
+ },
+ {
+  "kind": "sentence",
+  "en": "The apple is red and sweet.",
+  "scene": "果盘里一只红苹果",
+  "no": 47
+ },
+ {
+  "kind": "sentence",
+  "en": "He is swimming in the pool.",
+  "scene": "男孩在泳池里游泳",
+  "no": 48
+ },
+ {
+  "kind": "sentence",
+  "en": "The plane is flying in the sky.",
+  "scene": "蓝天上一架飞机飞过云层",
+  "no": 49
+ },
+ {
+  "kind": "sentence",
+  "en": "We are planting trees.",
+  "scene": "孩子们在草地上种树苗",
+  "no": 50
+ },
+ {
+  "kind": "sentence",
+  "en": "The old man is walking slowly.",
+  "scene": "老人在小路上慢慢走",
+  "no": 51
+ },
+ {
+  "kind": "sentence",
+  "en": "My mother is buying some fruit.",
+  "scene": "水果摊前妈妈挑水果",
+  "no": 52
+ },
+ {
+  "kind": "sentence",
+  "en": "The baby is crying.",
+  "scene": "婴儿坐在床上哭",
+  "no": 53
+ },
+ {
+  "kind": "sentence",
+  "en": "The horse is running on the farm.",
+  "scene": "农场里一匹马在跑",
+  "no": 54
+ },
+ {
+  "kind": "sentence",
+  "en": "I am writing a letter.",
+  "scene": "男孩坐在书桌前写信",
+  "no": 55
+ },
+ {
+  "kind": "sentence",
+  "en": "The classroom is very clean.",
+  "scene": "整洁明亮的教室，桌椅排列整齐",
+  "no": 56
+ },
+ {
+  "kind": "sentence",
+  "en": "They are playing chess.",
+  "scene": "两个孩子下国际象棋",
+  "no": 57
+ },
+ {
+  "kind": "sentence",
+  "en": "The chicken is in the yard.",
+  "scene": "院子里一只母鸡带着小鸡",
+  "no": 58
+ },
+ {
+  "kind": "sentence",
+  "en": "My sister is brushing her teeth.",
+  "scene": "女孩在洗手台前刷牙",
+  "no": 59
+ },
+ {
+  "kind": "word",
+  "word": "apple",
+  "scene": "纯色浅底中央一只红苹果，单体，无场景",
+  "no": 60
+ },
+ {
+  "kind": "word",
+  "word": "bear",
+  "scene": "纯色浅底中央一只圆润的棕熊玩偶感角色，单体",
+  "no": 61
+ },
+ {
+  "kind": "word",
+  "word": "cat",
+  "scene": "纯色浅底中央一只橘猫坐姿，单体",
+  "no": 62
+ },
+ {
+  "kind": "word",
+  "word": "dog",
+  "scene": "纯色浅底中央一只金毛小狗坐姿，单体",
+  "no": 63
+ },
+ {
+  "kind": "word",
+  "word": "rabbit",
+  "scene": "纯色浅底中央一只白兔，长耳朵，单体",
+  "no": 64
+ },
+ {
+  "kind": "word",
+  "word": "panda",
+  "scene": "纯色浅底中央一只熊猫抱着竹枝，单体",
+  "no": 65
+ },
+ {
+  "kind": "word",
+  "word": "tiger",
+  "scene": "纯色浅底中央一只小老虎站姿，单体",
+  "no": 66
+ },
+ {
+  "kind": "word",
+  "word": "elephant",
+  "scene": "纯色浅底中央一只小象，长鼻子，单体",
+  "no": 67
+ },
+ {
+  "kind": "word",
+  "word": "monkey",
+  "scene": "纯色浅底中央一只小猴子，单体",
+  "no": 68
+ },
+ {
+  "kind": "word",
+  "word": "duck",
+  "scene": "纯色浅底中央一只黄色小鸭，单体",
+  "no": 69
+ },
+ {
+  "kind": "word",
+  "word": "pig",
+  "scene": "纯色浅底中央一只粉色小猪，单体",
+  "no": 70
+ },
+ {
+  "kind": "word",
+  "word": "horse",
+  "scene": "纯色浅底中央一匹棕色小马，单体",
+  "no": 71
+ },
+ {
+  "kind": "word",
+  "word": "bird",
+  "scene": "纯色浅底中央一只蓝色小鸟，单体",
+  "no": 72
+ },
+ {
+  "kind": "word",
+  "word": "fish",
+  "scene": "一条橙白相间的小热带鱼在清澈的水中游动，水草与气泡点缀",
+  "no": 73
+ },
+ {
+  "kind": "word",
+  "word": "tree",
+  "scene": "纯色浅底中央一棵绿色大树，单体",
+  "no": 74
+ },
+ {
+  "kind": "word",
+  "word": "flower",
+  "scene": "纯色浅底中央一朵红色小花，单体",
+  "no": 75
+ },
+ {
+  "kind": "word",
+  "word": "book",
+  "scene": "纯色浅底中央一本摊开的彩色书，单体",
+  "no": 76
+ },
+ {
+  "kind": "word",
+  "word": "pencil",
+  "scene": "纯色浅底中央一支黄色铅笔，单体",
+  "no": 77
+ },
+ {
+  "kind": "word",
+  "word": "ruler",
+  "scene": "纯色浅底中央一把直尺，单体",
+  "no": 78
+ },
+ {
+  "kind": "word",
+  "word": "bag",
+  "scene": "纯色浅底中央一个彩色书包，单体",
+  "no": 79
+ },
+ {
+  "kind": "word",
+  "word": "desk",
+  "scene": "纯色浅底中央一张小书桌，单体",
+  "no": 80
+ },
+ {
+  "kind": "word",
+  "word": "chair",
+  "scene": "纯色浅底中央一把小椅子，单体",
+  "no": 81
+ },
+ {
+  "kind": "word",
+  "word": "door",
+  "scene": "纯色浅底中央一扇木门，单体",
+  "no": 82
+ },
+ {
+  "kind": "word",
+  "word": "window",
+  "scene": "纯色浅底中央一扇开着的小窗，单体",
+  "no": 83
+ },
+ {
+  "kind": "word",
+  "word": "ball",
+  "scene": "纯色浅底中央一个红白足球，单体",
+  "no": 84
+ },
+ {
+  "kind": "word",
+  "word": "kite",
+  "scene": "纯色浅底中央一只菱形风筝，单体",
+  "no": 85
+ },
+ {
+  "kind": "word",
+  "word": "boat",
+  "scene": "纯色浅底中央一只小木船，单体",
+  "no": 86
+ },
+ {
+  "kind": "word",
+  "word": "train",
+  "scene": "纯色浅底中央一列小火车，单体",
+  "no": 87
+ },
+ {
+  "kind": "word",
+  "word": "plane",
+  "scene": "纯色浅底中央一架白色飞机，单体",
+  "no": 88
+ },
+ {
+  "kind": "word",
+  "word": "car",
+  "scene": "纯色浅底中央一辆红色小汽车，单体",
+  "no": 89
+ },
+ {
+  "kind": "word",
+  "word": "bus",
+  "scene": "纯色浅底中央一辆黄色校车，单体",
+  "no": 90
+ },
+ {
+  "kind": "word",
+  "word": "bike",
+  "scene": "纯色浅底中央一辆儿童自行车，单体",
+  "no": 91
+ },
+ {
+  "kind": "word",
+  "word": "house",
+  "scene": "纯色浅底中央一座带红屋顶的小房子，单体",
+  "no": 92
+ },
+ {
+  "kind": "word",
+  "word": "milk",
+  "scene": "纯色浅底中央一杯白色牛奶，单体",
+  "no": 93
+ },
+ {
+  "kind": "word",
+  "word": "bread",
+  "scene": "纯色浅底中央一块切片面包，单体",
+  "no": 94
+ },
+ {
+  "kind": "word",
+  "word": "cake",
+  "scene": "纯色浅底中央一块草莓蛋糕，单体",
+  "no": 95
+ },
+ {
+  "kind": "word",
+  "word": "egg",
+  "scene": "纯色浅底中央两个白煮蛋，单体",
+  "no": 96
+ },
+ {
+  "kind": "word",
+  "word": "banana",
+  "scene": "纯色浅底中央两根香蕉，单体",
+  "no": 97
+ },
+ {
+  "kind": "word",
+  "word": "orange",
+  "scene": "纯色浅底中央一只橙子，单体",
+  "no": 98
+ },
+ {
+  "kind": "word",
+  "word": "umbrella",
+  "scene": "纯色浅底中央一把蓝色雨伞，单体",
+  "no": 99
+ },
+ {
+  "kind": "sentence",
+  "en": "The children are playing in the park.",
+  "scene": "公园草地上三个孩子追逐嬉戏",
+  "no": 100
+ }
+]

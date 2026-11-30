@@ -1,0 +1,22 @@
+[
+ {"no":1,"kind":"sentence","en":"The duck has a fat body and short legs.","scene":"一只圆润肥硕的白色小鸭坐在草地上，身体明显肥胖臃肿，两条腿短而粗，正面朝向镜头"},
+ {"no":2,"kind":"sentence","en":"The classroom is very clean.","scene":"一间整洁明亮的教室，课桌排列整齐，地面干净反光，黑板擦得发亮，没有杂物"},
+ {"no":3,"kind":"sentence","en":"I am writing a letter.","scene":"一个男孩坐在书桌前，用钢笔在信纸上写信，桌上放着信封和邮票"},
+ {"no":4,"kind":"sentence","en":"Look at the book on your desk.","scene":"只有一个小男孩，低头看着桌上摊开的一本书，桌面干净，画面中没有其他人物"},
+ {"no":5,"kind":"sentence","en":"She is taller than her brother.","scene":"一个小女孩和一个男孩并排站在墙边比身高，女孩明显比男孩高出一截，墙上贴着身高尺"},
+ {"no":6,"kind":"sentence","en":"The soup is hot.","scene":"一碗冒着明显白气的热汤放在桌上，旁边有一把勺子，热气向上飘"},
+ {"no":7,"kind":"sentence","en":"The desk is dirty.","scene":"一张落满灰尘、散着纸屑和污渍的旧木桌，桌面明显脏乱"},
+ {"no":8,"kind":"sentence","en":"He is very tired.","scene":"一个男孩趴在书桌上，眼睛半闭、张大嘴打哈欠，手臂软软地垂着"},
+ {"no":9,"kind":"sentence","en":"The room is messy.","scene":"一间乱糟糟的儿童房，玩具和衣服散落一地，床铺没整理，被子堆成一团"},
+ {"no":10,"kind":"sentence","en":"Her hair is long and black.","scene":"一个小女孩站在窗前，一头黑色长发垂到腰部，头发柔顺发亮"},
+ {"no":11,"kind":"sentence","en":"The box is heavy.","scene":"一个男孩弯腰抱着一个大纸箱，身体后仰、额头冒汗、表情吃力"},
+ {"no":12,"kind":"sentence","en":"The water is cold.","scene":"一玻璃杯冰水，杯壁挂着水珠，杯里有冰块，杯口浮着一层白霜"},
+ {"no":13,"kind":"sentence","en":"The cake looks delicious.","scene":"一块插着草莓的奶油蛋糕放在盘子里，旁边一个小女孩舔着嘴唇、眼睛发亮"},
+ {"no":14,"kind":"sentence","en":"The baby is hungry.","scene":"一个婴儿坐在餐椅上张大嘴哭闹，两只手伸向桌上的食物"},
+ {"no":15,"kind":"sentence","en":"The dog is wet.","scene":"一只全身湿透的小狗站在门口，毛发被水打湿贴在身上，地上有水渍"},
+ {"no":16,"kind":"sentence","en":"The pencil is broken.","scene":"一支从中间断成两截的黄色铅笔躺在桌面上，断口清晰"},
+ {"no":17,"kind":"sentence","en":"The sky is getting dark.","scene":"傍晚的天空，云层厚重发暗，街道两旁的路灯刚刚亮起"},
+ {"no":18,"kind":"sentence","en":"The street is crowded.","scene":"一条挤满行人的街道，人群密密麻麻，肩并肩走动"},
+ {"no":19,"kind":"sentence","en":"He is wearing a red hat.","scene":"一个男孩站在雪地里，头上戴着一顶红色的毛线帽，帽子很显眼"},
+ {"no":20,"kind":"sentence","en":"The teacher is angry.","scene":"一位女老师皱眉、双手叉腰、板着脸，面前一个学生低头站着"}
+]
