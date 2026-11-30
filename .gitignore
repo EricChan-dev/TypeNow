@@ -218,3 +218,6 @@ data/
 
 # 本地 ComfyUI / 模型权重（自建出图实验，不进仓库）
 /.local/
+
+# 本地临时抓取的第三方 API 凭据（明文 key，绝不入库）
+pic_api.txt
