@@ -966,6 +966,7 @@ CREATE TABLE `users` (
   `coins` int NOT NULL DEFAULT '0' COMMENT '金币余额（免费货币），只用于兑换会员天数与道具；产出见 lib/coins.ts',
   `notify_opt_out_at` datetime DEFAULT NULL COMMENT '退订主动触达的时间；非 NULL = 已退订。所有发送路径入口必须检查，见 lib/notify.ts',
   `last_expiry_at` datetime DEFAULT NULL COMMENT '上一次会员到期时刻。checkAndExpirePro 清空 pro_expires 时同步写入，用于「已到期挽回」场景',
+  `admin_note` text COLLATE utf8mb4_unicode_ci COMMENT '后台内部备注（仅管理端可见，用户端接口不 select；见 lib/db/schema.ts 与迁移 00087）',
   PRIMARY KEY (`id`),
   UNIQUE KEY `users_phone_unique` (`phone`),
   UNIQUE KEY `users_email_unique` (`email`),

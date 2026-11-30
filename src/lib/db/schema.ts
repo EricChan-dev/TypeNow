@@ -192,6 +192,20 @@ export const users = mysqlTable(
      * db/migrations/00023 的说明一致。
      */
     signupSource: json("signup_source"),
+    /**
+     * 后台内部备注（运营 / 客服给这个人写的便签）。
+     *
+     * 2026-11 用户要求：「用户管理增加一个备注，这样我可以对这些用户进行备注」——
+     * 场景是「这人是 XX 渠道谈下来的」「上次投诉过，回复客气点」「试用到期要回访」
+     * 这类只对内部有意义的信息，此前只能记在别处，人一多就对不上号。
+     *
+     * ⚠️ **只给管理端看**：用户端接口一律不 select 它（`/api/auth/me` 只取余额，
+     * 登录链路只回 id/phone），也不参与任何业务判定或自动流程 —— 它纯粹是展示用的
+     * 文本。不要把它当成风控标记或状态机，改它不该引起任何权限/计费变化。
+     *
+     * 为什么不复用 `name`：昵称是用户自己的，改一次就会把备注冲掉；两者语义相反。
+     */
+    adminNote: text("admin_note"),
     createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   },
   (t) => [
