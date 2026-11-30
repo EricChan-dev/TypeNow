@@ -192,6 +192,9 @@ export async function GET(request: Request) {
         // 注册来源：列表页要能一眼看出"这个人从哪来的"
         signupChannel: users.signupChannel,
         signupSource: users.signupSource,
+        // 后台内部备注：列表页要能直接看到「这个人有没有被标注过」，
+        // 不必逐个人点进详情（标注内容可能正是"为什么该特殊对待"）
+        adminNote: users.adminNote,
         // 原始标记：用来提示"标记还没回收"（见下面的映射）
         isProFlagged: users.isPro,
         createdAt: users.createdAt,

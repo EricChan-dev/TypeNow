@@ -1,7 +1,7 @@
 "use client"
 
 import { List, useTable, ShowButton } from "@refinedev/antd"
-import { Input, Select, Space, Table, Tag } from "antd"
+import { Input, Select, Space, Table, Tag, Tooltip } from "antd"
 import Link from "next/link"
 import DrilldownBanner from "@/components/admin/DrilldownBanner"
 import { CopyPhoneButton } from "@/components/admin/CopyPhoneButton"
@@ -139,6 +139,24 @@ export default function UsersList() {
               {n || "（无名）"}
             </Link>
           )}
+        />
+        {/* 内部备注：列表里能一眼看出「这个人被标注过」，点进详情才能改。
+            不做行内编辑 —— 这一列宽 200，输入框一误触就会把别人的便签改掉，
+            而备注往往写着「欠款 / 投诉过」这类不能丢的信息。 */}
+        <Table.Column
+          dataIndex="adminNote"
+          title="备注"
+          width={200}
+          ellipsis={{ showTitle: false }}
+          render={(v: string | null) =>
+            v ? (
+              <Tooltip title={v} placement="topLeft">
+                <span style={{ fontSize: 12, color: "#d48806" }}>{v}</span>
+              </Tooltip>
+            ) : (
+              <span style={{ fontSize: 12, color: "#bbb" }}>—</span>
+            )
+          }
         />
         {/* 脱敏值来自接口；库里仍是完整号码，只是不再下发到前端。
             「复制」按需向 /api/admin/users/[id]/phone 取一次完整号码

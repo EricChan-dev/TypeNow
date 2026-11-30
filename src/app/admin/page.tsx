@@ -15,7 +15,7 @@ import MetricCard from "@/components/admin/MetricCard"
 import { multiLineOption } from "@/lib/admin-chart-options"
 import { eventsUrl, listUrl } from "@/lib/admin-links"
 import { useAdminFetch } from "@/lib/admin-fetch"
-import { DEFAULT_RANGE, rangeQueryString, type StatsRange } from "@/lib/admin-range"
+import { DASHBOARD_DEFAULT_RANGE, rangeQueryString, type StatsRange } from "@/lib/admin-range"
 import { AdminRangePicker } from "@/components/admin/AdminRangePicker"
 import { formatAdminTime } from "@/lib/admin-time"
 
@@ -63,7 +63,8 @@ interface OrderRow {
 }
 
 export default function AdminDashboard() {
-  const [range, setRange] = useState<StatsRange>(DEFAULT_RANGE)
+  // 仪表盘默认「今天」（与其余后台页面的近一周口径分开，见 lib/admin-range）
+  const [range, setRange] = useState<StatsRange>(DASHBOARD_DEFAULT_RANGE)
   // 自定义区间的两端（只有 range=custom 时才有值）
   const [rangeFrom, setRangeFrom] = useState<string | null>(null)
   const [rangeTo, setRangeTo] = useState<string | null>(null)

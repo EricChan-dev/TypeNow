@@ -39,6 +39,19 @@ export const RANGE_OPTIONS: ReadonlyArray<{ value: StatsRange; label: string }> 
 
 export const DEFAULT_RANGE: StatsRange = "week"
 
+/**
+ * 管理端**仪表盘**的默认口径：**今天**。
+ *
+ * 为什么单独一个常量、而不是直接把 `DEFAULT_RANGE` 改成 today：其余后台页面
+ * （埋点、财务、AI 成本、用户列表）看的是趋势与明细，近一周更能说明问题，
+ * 一起改会把它们的默认口径也换掉。
+ *
+ * 仪表盘不一样 —— 它是每天开工第一眼要看的「今天进了多少人、收了多少钱」。
+ * 默认近一周会把今天的数字摊进七天的均值里，每次进来还要手动切一次（2026-11
+ * 用户要求「默认为今日」）。前端首屏与接口缺参时的兜底都用它，保证两边一致。
+ */
+export const DASHBOARD_DEFAULT_RANGE: StatsRange = "today"
+
 /** 解析 query 里的 range；非法值回落到默认，不抛错（这是展示层参数）。 */
 export function parseRange(raw: string | null | undefined): StatsRange {
   if (!raw) return DEFAULT_RANGE

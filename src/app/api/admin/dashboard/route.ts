@@ -12,7 +12,7 @@ import {
   users,
 } from "@/lib/db/schema"
 import { requireAdmin } from "@/lib/admin-auth"
-import { DEFAULT_RANGE, parseRangeQuery, resolveRange } from "@/lib/admin-range"
+import { DASHBOARD_DEFAULT_RANGE, parseRangeQuery, resolveRange } from "@/lib/admin-range"
 import { internalScopeWhere, parseInternalScope } from "@/lib/analytics-internal"
 import { DAILY_TTL_MS, getCachedCount, STATS_KEYS } from "@/lib/stats-cache"
 import { userFeedback } from "@/lib/db/schema"
@@ -46,9 +46,10 @@ export async function GET(request: Request) {
   const database = db
 
   const { searchParams } = new URL(request.url)
-  // 这里 always 有一个窗口（缺参数就按默认），与列表接口"不给就不过滤"不同
+  // 这里 always 有一个窗口（缺参数就按默认），与列表接口"不给就不过滤"不同。
+  // 缺参兜底用仪表盘口径（今天），否则前端首屏显示的区间与接口算出的数字会对不上。
   const range = resolveRange(
-    parseRangeQuery(searchParams) ?? { range: DEFAULT_RANGE, from: null, to: null },
+    parseRangeQuery(searchParams) ?? { range: DASHBOARD_DEFAULT_RANGE, from: null, to: null },
   )
   const from = range.start
   const to = range.end

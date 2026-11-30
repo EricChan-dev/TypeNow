@@ -177,12 +177,13 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
 
   const { id } = await params
   const body = await request.json().catch(() => ({}))
-  const { role, isPro, level, proExpires, isPartner } = body as {
+  const { role, isPro, level, proExpires, isPartner, adminNote } = body as {
     role?: unknown
     isPro?: unknown
     level?: unknown
     proExpires?: unknown
     isPartner?: unknown
+    adminNote?: unknown
   }
 
   // ── 逐字段校验 ──
@@ -247,7 +248,32 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     }
   }
 
-  // 三个字段都没给：明确报错。原先会把 {role:undefined,isPro:undefined,level:undefined}
+  /**
+   * 内部备注（2026-11 新增，用户要求「用户管理增加一个备注」）。
+   *
+   * 它只影响后台展示，不参与权限 / 计费 / 任何自动流程，所以这里唯一的校验是
+   * 「别把异常的巨型字符串写进库」：上限 500 字，够写一条便签，也保证列表页
+   * 那一列能撑得住。
+   *
+   * `null` 与空串都归一成 NULL —— 备注写错了必须能删掉，而不是只能留一条空白
+   * 记录在那儿，让「有没有备注」这个判断永远为真。
+   */
+  let normalizedAdminNote: string | null | undefined
+  if (adminNote !== undefined) {
+    if (adminNote === null) {
+      normalizedAdminNote = null
+    } else if (typeof adminNote !== "string") {
+      return NextResponse.json({ error: "adminNote 必须是字符串或 null" }, { status: 400 })
+    } else {
+      const trimmed = adminNote.trim()
+      if (trimmed.length > 500) {
+        return NextResponse.json({ error: "备注最多 500 个字符" }, { status: 400 })
+      }
+      normalizedAdminNote = trimmed === "" ? null : trimmed
+    }
+  }
+
+  // 一个字段都没给：明确报错。原先会把 {role:undefined,isPro:undefined,level:undefined}
   // 交给 drizzle，而它没有可写的列 —— 要么抛错 500，要么静默什么也没做，
   // 两种都不是调用方想要的
   if (
@@ -255,7 +281,8 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     normalizedIsPro === undefined &&
     level === undefined &&
     normalizedProExpires === undefined &&
-    normalizedIsPartner === undefined
+    normalizedIsPartner === undefined &&
+    normalizedAdminNote === undefined
   ) {
     return NextResponse.json({ error: "没有要更新的字段" }, { status: 400 })
   }
@@ -271,6 +298,9 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       isPro: users.isPro,
       isPartner: users.isPartner,
       level: users.level,
+      // 备注也取出来：审计要能写出"备注从什么改成了什么"，
+      // 否则后台改备注在日志里完全无痕（而备注里可能写着"欠款/投诉"这类敏感约定）
+      adminNote: users.adminNote,
       name: users.name,
       phone: users.phone,
     })
@@ -331,6 +361,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
             ...(normalizedIsPartner === 1 ? { partnerAgreedAt: new Date() } : {}),
           }
         : {}),
+      ...(normalizedAdminNote !== undefined ? { adminNote: normalizedAdminNote } : {}),
     })
     .where(eq(users.id, id))
 
@@ -345,7 +376,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     targetType: "user",
     targetId: id,
     targetLabel: describeAuditActor(row, id),
-    detail: diffAuditFields(existing, row, ["role", "isPro", "level", "proExpires", "isPartner"]),
+    detail: diffAuditFields(existing, row, ["role", "isPro", "level", "proExpires", "isPartner", "adminNote"]),
   }, request)
   // Exclude sensitive fields
   const {

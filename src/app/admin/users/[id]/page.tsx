@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import { Button, Card, Descriptions, Space, Spin, Table, Tag, Typography, message } from "antd"
+import { Button, Card, Descriptions, Input, Space, Spin, Table, Tag, Typography, message } from "antd"
 import { useParams } from "next/navigation"
 import Link from "next/link"
 import { eventLabel } from "@/lib/analytics-events"
@@ -80,6 +80,13 @@ export default function UserShow() {
   const [eventPage, setEventPage] = useState(1)
   const [eventPageSize, setEventPageSize] = useState(30)
   const [partnerBusy, setPartnerBusy] = useState(false)
+  /**
+   * 内部备注的草稿。`null` = 没在编辑，输入框显示服务端值；非 null = 用户改过，
+   * 显示草稿。这样**不需要** effect 去同步服务端值（那会多一轮渲染，也被 lint 的
+   * set-state-in-effect 规则拦下），而且保存后不会先闪一下旧内容。
+   */
+  const [noteEdit, setNoteEdit] = useState<string | null>(null)
+  const [noteBusy, setNoteBusy] = useState(false)
 
   // 两个接口各自取数（原本是 effect 里手动 fetch + 同步 setLoading，
   // 那会多一轮渲染，也被 lint 的 set-state-in-effect 规则拦住）
@@ -101,6 +108,10 @@ export default function UserShow() {
   const stats = (record?.stats ?? null) as UserStats | null
   const events = eventData?.data ?? []
   const eventsTotal = eventData?.total ?? 0
+  /** 服务端已保存的备注；输入框在「没在编辑」时显示它，保存成功后草稿与它对齐。 */
+  const serverNote = (record?.adminNote as string | null) ?? ""
+  /** 输入框当前值：正在编辑就显示草稿，否则显示服务端值。 */
+  const noteValue = noteEdit ?? serverNote
 
   /*
     切回这个标签页就把两个接口都重取一次。
@@ -159,6 +170,44 @@ export default function UserShow() {
       message.error("网络异常，请重试")
     } finally {
       setPartnerBusy(false)
+    }
+  }
+
+  /**
+   * 保存内部备注。
+   *
+   * 走同一个 PATCH 接口（它只管"写请求里给了的字段"，备注是其中之一），
+   * 服务端会 trim、长度截断校验，并落一条审计日志。
+   *
+   * 保存后**不**整页刷新（与推广资格不同）：备注是孤立的展示字段，不会改变
+   * 页面上任何别的数据，刷新只会让用户丢失滚动位置。改为把草稿对齐成服务端的
+   * 形态（trim 过），再 refetch 一次把服务端值取回来。
+   */
+  const saveNote = async () => {
+    if (noteEdit === null) return
+    const trimmed = noteEdit.trim()
+    setNoteBusy(true)
+    try {
+      const res = await fetch(`/api/admin/users/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        // 空串按「清空」处理：服务端把 "" 与 null 都归一成 NULL，
+        // 这样「备注写错了要删掉」不需要单独的删除接口
+        body: JSON.stringify({ adminNote: trimmed === "" ? null : trimmed }),
+      })
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as { error?: string } | null
+        message.error(body?.error || "保存失败")
+        return
+      }
+      message.success(trimmed === "" ? "备注已清空" : "备注已保存")
+      // 对齐成服务端最终存的值（trim 过），这样 refetch 前后显示一致，不会闪
+      setNoteEdit(trimmed)
+      refetchUser()
+    } catch {
+      message.error("网络异常，请重试")
+    } finally {
+      setNoteBusy(false)
     }
   }
 
@@ -260,6 +309,53 @@ export default function UserShow() {
             </Link>
           </Descriptions.Item>
         </Descriptions>
+      </Card>
+
+      {/* 内部备注（2026-11 用户要求「用户管理增加一个备注」）。
+          放在最上面：它是运营最常回来改的一格，藏在页面底部等于没有。
+          用户端完全看不到（接口只下发给管理端），也不参与任何权限/计费判定。 */}
+      <Card
+        size="small"
+        title="内部备注"
+        style={{ marginBottom: 16 }}
+        extra={
+          <Text type="secondary" style={{ fontSize: 12 }}>
+            仅后台可见，用户端不展示
+          </Text>
+        }
+      >
+        <Input.TextArea
+          value={noteValue}
+          onChange={(e) => setNoteEdit(e.target.value)}
+          placeholder="例如：2026-11-20 小红书渠道谈下来的，反馈过视频加载慢；到期前回访一次"
+          autoSize={{ minRows: 2, maxRows: 6 }}
+          // 与服务端上限一致（见 api/admin/users/[id] 的 500 字校验）
+          maxLength={500}
+          showCount
+          disabled={noteBusy}
+        />
+        <Space style={{ marginTop: 8 }} wrap>
+          <Button
+            type="primary"
+            size="small"
+            loading={noteBusy}
+            // 没改动就不让点：避免误触把备注原样再写一遍（并多一条无意义的审计）
+            disabled={noteEdit === null || noteEdit.trim() === serverNote}
+            onClick={() => void saveNote()}
+          >
+            保存备注
+          </Button>
+          {noteEdit !== null ? (
+            <Button size="small" disabled={noteBusy} onClick={() => setNoteEdit(null)}>
+              取消
+            </Button>
+          ) : null}
+          {noteEdit !== null && noteEdit.trim() !== serverNote ? (
+            <Text type="warning" style={{ fontSize: 12 }}>
+              有未保存的修改
+            </Text>
+          ) : null}
+        </Space>
       </Card>
 
       <UserLearningOverview userId={id} />
