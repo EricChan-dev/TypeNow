@@ -54,7 +54,7 @@ function normalizeInput(item: PrefetchSentenceInput): {
 export function practiceImageUrls(
   sentences: readonly PrefetchSentenceInput[],
   available: ReadonlySet<string>,
-  options: { startIndex?: number } = {},
+  options: { startIndex?: number; allowWordImages?: boolean } = {},
 ): string[] {
   const total = sentences.length
   const start = total > 0 ? Math.min(Math.max(options.startIndex ?? 0, 0), total - 1) : 0
@@ -64,7 +64,11 @@ export function practiceImageUrls(
   // 第 1~4 句的图排到最后（它们已经被练过了，但缓存留着不亏，回头复习就是瞬时）。
   for (let i = 0; i < total; i += 1) {
     const { english, words } = normalizeInput(sentences[(start + i) % total])
-    const image = resolvePracticeImage(english, null, available, words)
+    // 词图兜底默认与页面同源（`PRACTICE_WORD_IMAGE_FALLBACK_ENABLED`，P0 关）：
+    // 页面不出词图时这里也不该预取，否则白占带宽。
+    const image = resolvePracticeImage(english, null, available, words, {
+      allowWordImages: options.allowWordImages,
+    })
     if (!image) continue
     if (seen.has(image.url)) continue
     seen.add(image.url)

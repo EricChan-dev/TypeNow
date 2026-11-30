@@ -60,6 +60,15 @@ import { FeedbackModal } from "@/components/home/FeedbackModal"
 import { buildPracticeFeedbackSuffix } from "@/components/home/learn/practice-feedback-context"
 import { playError, playSentenceComplete } from "@/lib/sfx"
 import {
+  DEFAULT_SHORTCUTS,
+  loadShortcuts,
+  matchShortcut,
+  shortcutDisplay,
+  shortcutKbdParts,
+  type ShortcutBinding,
+  type ShortcutId,
+} from "@/lib/practice-shortcuts"
+import {
   configureMeasureHost,
   disposeMeasureElements,
   dynamicInputWidth,
@@ -172,34 +181,40 @@ const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2] as const
 /** 三档复读：1 = 不复读，2 = 每句两遍，3 = 每句三遍。 */
 const REPEATS = [1, 2, 3] as const
 
+type ShortcutMap = Record<ShortcutId, ShortcutBinding>
+
 /**
  * 视频页设置面板「快捷键」tab 的只读行（与 videoKeys 同一套，去掉纯说明项）。
  *
  * 主修饰键由调用方传入，不在模块顶层算 —— 顶层会在服务端渲染时按 `navigator`
  * 缺失落到 Ctrl，Mac 用户水合后看到 ⌘ 跳一下，还会和首帧文本对不上。
+ *
+ * 「上一句 / 下一句」两行读 `shortcuts`（用户可改，与句子练习页同一份
+ * `localStorage.practice_shortcuts`）—— 提示必须和实际匹配用同一个值，
+ * 否则会出现「提示写着 ⌘+←、按了没反应」。
  */
-function videoShortcutRows(mod: string) {
+function videoShortcutRows(mod: string, shortcuts: ShortcutMap) {
   return [
     { id: "submit", label: "提交整句", parts: ["Enter"] },
     { id: "reveal", label: "显示 / 收起答案", parts: ["↑"] },
     { id: "replay", label: "再听一遍", parts: [mod, "P"] },
     { id: "space", label: "播放 / 暂停", parts: ["Space"] },
-    { id: "prev", label: "上一句", parts: ["←"] },
-    { id: "next", label: "下一句", parts: ["→"] },
+    { id: "prev", label: "上一句", parts: shortcutKbdParts("prevSent", shortcuts) },
+    { id: "next", label: "下一句", parts: shortcutKbdParts("nextSent", shortcuts) },
     { id: "fullscreen", label: "全屏", parts: ["F"] },
     { id: "mute", label: "静音", parts: ["M"] },
   ]
 }
 
 /** 快捷键说明（顶栏 ⌨ 弹出来的那一屏）。 */
-function videoKeys(mod: string): Array<[string, string]> {
+function videoKeys(mod: string, shortcuts: ShortcutMap): Array<[string, string]> {
   return [
     ["空格", "播放 / 暂停"],
     ["Enter", "提交"],
     ["↑", "显示 / 隐藏答案"],
     [`${mod}P`, "再听一遍"],
-    ["←", "上一句"],
-    ["→", "下一句"],
+    [shortcutDisplay("prevSent", shortcuts), "上一句"],
+    [shortcutDisplay("nextSent", shortcuts), "下一句"],
     ["R", "重播本句"],
     ["F", "全屏"],
     ["M", "静音"],
@@ -335,8 +350,21 @@ export function AnimationPractice({
 
   /** 平台主修饰键（⌘ / Ctrl）。水合前按 Ctrl 渲染，之后切到真实平台，避免文本不一致。 */
   const mod = useModifierKeyLabel()
-  const shortcutKeys = useMemo(() => videoKeys(mod), [mod])
-  const shortcutRows = useMemo(() => videoShortcutRows(mod), [mod])
+
+  /**
+   * 上一句 / 下一句的键位与句子练习页共用一份配置（`localStorage.practice_shortcuts`）。
+   *
+   * 为什么不在这个文件里写死 ⌘+←/→：两张练习页的「上一句 / 下一句」必须是同一个
+   * 键，否则上下文一换手指就得重新学；而句子练习页里的键是用户可改的，
+   * 只对默认值就又会分裂。先按默认渲染、挂载后再读存储，避免服务端渲染差异。
+   */
+  const [shortcuts, setShortcuts] = useState<ShortcutMap>(DEFAULT_SHORTCUTS)
+  useEffect(() => {
+    setShortcuts(loadShortcuts())
+  }, [])
+
+  const shortcutKeys = useMemo(() => videoKeys(mod, shortcuts), [mod, shortcuts])
+  const shortcutRows = useMemo(() => videoShortcutRows(mod, shortcuts), [mod, shortcuts])
 
   /**
    * 是否检测到实体键盘。
@@ -433,6 +461,29 @@ export function AnimationPractice({
    *  写进 drafts 会让整句立刻被判成"填完了"，输入区换成只读带，
    *  用户就再也切不回输入模式（2026-11 用户报的 bug）。 */
   const [revealed, setRevealed] = useState(false)
+
+  /**
+   * 触屏/窄屏：答案走画幅**下方**的常驻带，而不是压在画面上的浮层。
+   *
+   * 为什么：浮层是绝对定位在画框底部的 `.anim-band.is-overlay`，靠 z-index
+   * 压住 `<video>`。但手机上不少浏览器（微信 X5 / 小米 MIUI / 部分 Android
+   * WebView）会把 video 提升成**系统级合成层**，那个层不受 z-index 约束 ——
+   * 同一个坑 `animation-practice.css` 顶部注释里记过（设置面板、退出弹窗
+   * 当时只能靠 `visibility: hidden` 藏视频绕过）。答案不能藏画面，于是浮层
+   * 就被视频盖住，用户点了「显示答案」看到的是「什么也没发生」（2026-11 报）。
+   *
+   * 口径与 CSS 里那几处触屏规则一致：`(hover: none) and (pointer: coarse)`
+   * 或宽度 ≤767px；旋转屏幕 / 改窗口宽度时跟着切。
+   */
+  const [answerInFlow, setAnswerInFlow] = useState(false)
+
+  useEffect(() => {
+    const mq = window.matchMedia("(hover: none) and (pointer: coarse), (max-width: 767px)")
+    const sync = () => setAnswerInFlow(mq.matches)
+    sync()
+    mq.addEventListener("change", sync)
+    return () => mq.removeEventListener("change", sync)
+  }, [])
 
   /** 已练完（敲过）的句子下标集合 —— 句子列表里用来置灰。 */
   const [done, setDone] = useState<Set<number>>(new Set())
@@ -1136,6 +1187,30 @@ export function AnimationPractice({
         return
       }
 
+      /*
+        上一句 / 下一句：键位与句子练习页同一份绑定（`practice-shortcuts.ts` 的
+        `prevSent` / `nextSent`，默认 ⌘/Ctrl + ← / →）。
+
+        为什么必须放在 `inInput` 放行**之前**：切句是页面级的动作，跟「这一格
+        里敲什么」无关。原先放在后面，词格一聚焦这两下就被整段 return 吞掉，
+        必须先点一下空白处失焦才能翻句（2026-11 用户报的「输入框聚焦时上一句
+        下一句没反应」）。带上修饰键也正好避开「← → 在输入框里移光标」的歧义：
+        原生行为（整词跳 / 跳到行首）由 preventDefault 拦掉。
+
+        换句后焦点会落到新一句的第一个词格（见切句后的聚焦 effect），
+        所以连续按可以一直往下翻，不用来回点。
+      */
+      if (matchShortcut(e, "prevSent", shortcuts)) {
+        e.preventDefault()
+        if (index > 0) seekToSentence(index - 1)
+        return
+      }
+      if (matchShortcut(e, "nextSent", shortcuts)) {
+        e.preventDefault()
+        if (index < sentences.length - 1) seekToSentence(index + 1)
+        return
+      }
+
       if (inInput) return
 
       /*
@@ -1176,12 +1251,6 @@ export function AnimationPractice({
         setMuted((v) => !v)
       } else if (e.key === "Escape") {
         setMenu(null)
-      } else if (e.key === "ArrowRight") {
-        e.preventDefault()
-        if (index < sentences.length - 1) seekToSentence(index + 1)
-      } else if (e.key === "ArrowLeft") {
-        e.preventDefault()
-        if (index > 0) seekToSentence(index - 1)
       }
     }
     window.addEventListener("keydown", onKeyDown)
@@ -1197,6 +1266,7 @@ export function AnimationPractice({
     typingMode,
     submitAnswer,
     toggleReveal,
+    shortcuts,
   ])
 
   const commitWord = useCallback(
@@ -1315,15 +1385,18 @@ export function AnimationPractice({
         return
       }
       if (e.key === "ArrowUp") {
-        // 「按向上展示答案」。←/→ 被全局的上/下一句占用，↑ 空着，正好给它。
+        // 「按向上展示答案」。↑ 在答题时没人用，又不带修饰键，正好给它
+        //（上一句/下一句是带修饰键的 ⌘/Ctrl+←/→，见全局 keydown）。
         e.preventDefault()
         toggleReveal()
         return
       }
       if (e.key === "Tab") {
         // Tab / Shift+Tab = 在词格之间自由切换（哪怕上一个词是错的也能走）。
-        // 句子练习页用 ←/→，视频课这两键被「上/下一句」占了；手机软键盘也没有 Tab，
+        // 句子练习页用裸 ←/→ 换格，视频课这里**故意不跟**：词格里的裸 ←/→
+        // 要留给光标（改半个词时得能挪），换格走 Tab；手机软键盘也没有 Tab，
         // 所以这只是桌面上的一条便利路径，不承担主交互。
+        // （上一句/下一句用的是带修饰键的 ⌘/Ctrl+←/→，见全局 keydown，不冲突。）
         e.preventDefault()
         const order = tokens.map((t, i) => (t.typeable ? i : -1)).filter((i) => i >= 0)
         if (order.length > 1) {
@@ -2149,8 +2222,10 @@ export function AnimationPractice({
             )}
 
             {/* 「显示答案」的浮层：贴在画面最下方，半透明，盖不住人脸也不会把
-                练习区顶下去（用户 2026-11 要求）。 */}
-            {typingMode && revealed ? renderBand(true) : null}
+                练习区顶下去（用户 2026-11 要求）。
+                触屏/窄屏上不用浮层 —— 那里的 video 可能是系统级合成层，会把它
+                整个盖掉，改走画框下方那条常驻带（见 `answerInFlow`）。 */}
+            {typingMode && revealed && !answerInFlow ? renderBand(true) : null}
 
             {/* 词卡由练习页那张 `WordDetailCard` 统一接管（见文件末尾的挂载点），
                 这里只留播放器自己的浮层与播放钮。 */}
@@ -2395,10 +2470,11 @@ export function AnimationPractice({
 
           {/*
             完成态带：观看模式的正文、以及打字类模式「敲完一句」的完成态。
-            打字类模式的「显示答案」浮在画面上（见 .anim-material 里那句
-            `renderBand(true)`），不在这里重复渲染。
+            打字类模式的「显示答案」在桌面上浮在画面上（见 .anim-material 里
+            那句 `renderBand(true)`），不在这里重复渲染；触屏/窄屏上浮层会被
+            视频的系统合成层盖住，于是反过来让答案落在这里（`answerInFlow`）。
           */}
-          {!(typingMode && revealed) ? renderBand(false) : null}
+          {!(typingMode && revealed && !answerInFlow) ? renderBand(false) : null}
 
           {/* 控制卡：视频下方独立一张卡（不是浮在画面上 —— 全屏时它是靠
               静止淡出隐藏的，浮在画面上的话淡出后就没法调进度了） */}

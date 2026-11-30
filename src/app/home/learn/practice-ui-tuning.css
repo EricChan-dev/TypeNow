@@ -2151,16 +2151,11 @@
         padding: 8px 6px 10px !important;
     }
 
-    /* 「下划线」输入样式在手机上几乎看不见：practice.css:1876 把背景改成
-       transparent、只剩 3px 下边框，黑底上就成了一条灰线 —— 截图里整页看着像
-       「一个词 + 一张图 + 一条线」，用户会觉得页面空、也不知道该点哪。
-       只补一层极淡的面（不是改成方框样式，用户选的样式仍然保留），
-       触屏未聚焦时也能看出这里是个可点的槽。 */
-    .practice-shell .input-style-underline .word-input {
-        background: rgba(255, 255, 255, 0.05) !important;
-        border-radius: 8px !important;
-    }
-
+    /* 「下划线」输入样式在手机上保持**纯下划线**，不再补面。
+       这里原先为了「黑底上一条灰线看不出可点」补过 5% 白底 + 8px 圆角，
+       结果同一份「下划线」设置在手机上看着是方框、PC 上是横线，用户
+       2026-11 专门问了这两个为什么不一样。可点性改由这两样承担：
+       加粗到 4px 的下划线（见上方触屏块）、聚焦后的淡色底（下一行）。 */
     .practice-shell .input-style-underline .word-input:focus {
         background: rgba(0, 240, 255, 0.07) !important;
     }

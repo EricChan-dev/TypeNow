@@ -1840,7 +1840,10 @@ export function DictationPractice({
    */
   const availableSentenceImages = useSentenceImageIndex()
 
-  /** 整句阶段：先句图，没有就用整句挑词图（只认名词，见 lib/practice-image）。 */
+  /**
+   * 整句阶段：有句图就显示；没有就**不显示**——词图兜底已按 2026-11-30 P0
+   * 关闭（词图池换源后是外部课程封面，会「说了另一件事」，见 lib/practice-image）。
+   */
   const sentenceStageImage = useMemo(
     () =>
       sentenceImage
@@ -1849,7 +1852,7 @@ export function DictationPractice({
     [sentenceImage, sentence?.english, sentence?.words, availableSentenceImages],
   )
 
-  /** 拆句重组阶段：先句图（整句的场景图），没有就用**当前短语**挑词图。 */
+  /** 拆句重组阶段：同样只认句图（整句的场景图）；词图兜底已关，见上面那条。 */
   const fragmentStageImage = useMemo(
     () =>
       sentenceImage

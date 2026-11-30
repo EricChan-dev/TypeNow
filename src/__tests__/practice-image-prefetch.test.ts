@@ -20,11 +20,17 @@ function catalogOf(sentences: string[]): Set<string> {
   return set
 }
 
+/**
+ * 这些用例考的是「顺序 / 去重 / 起点」，与词图兜底的开关无关；2026-11-30 P0 之后
+ * 兜底默认关，所以统一用这个显式打开的常量当参数，免得每条用例各自造字面量。
+ */
+const withWords = { allowWordImages: true }
+
 describe("practiceImageUrls：整课预取清单", () => {
   it("按句子顺序输出，句图优先、没句图退词图", () => {
     const withImage = "Whose toy boat is this?"
     const available = catalogOf([withImage])
-    const urls = practiceImageUrls([withImage, "Her hair is long and black."], available)
+    const urls = practiceImageUrls([withImage, "Her hair is long and black."], available, withWords)
     expect(urls[0]).toBe(
       `https://cdn.typenow.cn/sentences-v2/${sentenceImageStem(withImage)}.webp`,
     )
@@ -37,6 +43,7 @@ describe("practiceImageUrls：整课预取清单", () => {
     const urls = practiceImageUrls(
       ["Her hair is long and black.", "It is black.", "Her hair is long and black."],
       available,
+      withWords,
     )
     expect(urls).toHaveLength(1)
     expect(urls[0]).toMatch(/\/words-v2\/black\.webp$/)
@@ -46,6 +53,7 @@ describe("practiceImageUrls：整课预取清单", () => {
     const urls = practiceImageUrls(
       ["", null, undefined, "zzzz qqqq", "Her hair is long and black."],
       new Set<string>(),
+      withWords,
     )
     expect(urls).toHaveLength(1)
     expect(urls.every((u) => u.length > 0)).toBe(true)
@@ -53,7 +61,7 @@ describe("practiceImageUrls：整课预取清单", () => {
 
   it("从 currentIndex 起排：恢复进度到第 3 句时，第 3 句的图排队首，前面的补到队尾", () => {
     const lesson = ["It is black.", "It is a paper.", "It is a book.", "It is a bag."]
-    const urls = practiceImageUrls(lesson, new Set<string>(), { startIndex: 2 })
+    const urls = practiceImageUrls(lesson, new Set<string>(), { startIndex: 2, allowWordImages: true })
     expect(urls.map((u) => u.split("/").pop())).toEqual([
       "book.webp",
       "bag.webp",
@@ -61,7 +69,7 @@ describe("practiceImageUrls：整课预取清单", () => {
       "paper.webp",
     ])
     // 不传 startIndex 就是老老实实从头排。
-    const fromTop = practiceImageUrls(lesson, new Set<string>())
+    const fromTop = practiceImageUrls(lesson, new Set<string>(), { allowWordImages: true })
     expect(fromTop.map((u) => u.split("/").pop())).toEqual([
       "black.webp",
       "paper.webp",
@@ -72,8 +80,12 @@ describe("practiceImageUrls：整课预取清单", () => {
 
   it("startIndex 越界会被钳制，不会返回空数组", () => {
     const lesson = ["It is black.", "It is a paper."]
-    expect(practiceImageUrls(lesson, new Set<string>(), { startIndex: 99 })).toHaveLength(2)
-    expect(practiceImageUrls(lesson, new Set<string>(), { startIndex: -5 })[0]).toMatch(/black/)
+    expect(
+      practiceImageUrls(lesson, new Set<string>(), { startIndex: 99, allowWordImages: true }),
+    ).toHaveLength(2)
+    expect(
+      practiceImageUrls(lesson, new Set<string>(), { startIndex: -5, allowWordImages: true })[0],
+    ).toMatch(/black/)
   })
 
   it("一行句子都没有时返回空数组（effect 据此完全不启动）", () => {
@@ -106,7 +118,7 @@ describe("practiceImageUrls：整课预取清单", () => {
         { english: "five", pos: "数词" },
       ],
     }
-    const urls = practiceImageUrls([hisSister, numeralsOnly], new Set<string>())
+    const urls = practiceImageUrls([hisSister, numeralsOnly], new Set<string>(), withWords)
     expect(urls).toEqual(["https://cdn.typenow.cn/words-v2/sister.webp"])
   })
 })

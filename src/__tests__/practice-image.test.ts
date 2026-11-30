@@ -1,16 +1,26 @@
 import { describe, it, expect } from "vitest"
-import { resolvePracticeImage } from "@/lib/practice-image"
+import {
+  PRACTICE_WORD_IMAGE_FALLBACK_ENABLED,
+  resolvePracticeImage,
+} from "@/lib/practice-image"
 import { sentenceImageStem } from "@/lib/sentence-images"
 import { getWordImage } from "@/lib/word-images"
 
 /**
- * 配图两层回退（2026-11 用户定的规则）：
- * 有句图显示句图 → 没有就用词图 → 都没有就不显示。
+ * 配图两层回退（2026-11 用户定的规则；2026-11-30 P0 收紧）：
+ * 有句图显示句图 → 没有句图**默认就不显示**。
+ *
+ * 词图兜底还留着代码路径（词形回退、名词闸门都还在），但默认 `allowWordImages`
+ * 是关的：11-23 换源后的词图池其实是外部课程封面，用户 5 条反馈全部指向它。
+ * 所以下面凡是要测词图挑词逻辑的用例，都显式传 `{ allowWordImages: true }`。
  *
  * 句图清单是运行时从 `/api/sentence-images` 拉的，测试里用 `sentenceImageStem`
  * 现算一个假文件名塞进集合，就能模拟「这句有句图」而不依赖任何素材。
  */
 const empty: ReadonlySet<string> = new Set()
+
+/** 显式打开词图兜底（等价于旧行为），用于测词图那条路径本身。 */
+const withWords = { allowWordImages: true }
 
 function withSentenceImage(sentence: string): ReadonlySet<string> {
   const stem = sentenceImageStem(sentence)
@@ -26,13 +36,13 @@ describe("resolvePracticeImage：先句图，后词图，最后不显示", () =>
     expect(got?.url).toMatch(/\/sentences-v2\/[0-9a-f]{12}\.jpg$/)
   })
 
-  it("没有句图就退到整句挑的词图", () => {
-    const got = resolvePracticeImage("a red apple", null, empty)
+  it("没有句图就退到整句挑的词图（需显式打开兜底）", () => {
+    const got = resolvePracticeImage("a red apple", null, empty, undefined, withWords)
     expect(got).toEqual({ url: getWordImage("apple"), kind: "word" })
   })
 
   it("拆句重组阶段优先用当前短语挑词（词更贴正在敲的内容）", () => {
-    const got = resolvePracticeImage("a red apple", "in the morning", empty)
+    const got = resolvePracticeImage("a red apple", "in the morning", empty, undefined, withWords)
     expect(got).toEqual({ url: getWordImage("morning"), kind: "word" })
   })
 
@@ -48,10 +58,41 @@ describe("resolvePracticeImage：先句图，后词图，最后不显示", () =>
     expect(resolvePracticeImage(null, null, empty)).toBeNull()
     expect(resolvePracticeImage("", "", empty)).toBeNull()
   })
+})
 
-  it("句图清单为空集合时不会白算哈希（等价于没有句图）", () => {
+/**
+ * 词图兜底开关（2026-11-30）。
+ *
+ * 曾经为了止血把兜底全关过，用户否决：兜底要留着，坏图靠人工逐词审核清理。
+ * 所以默认必须是**开**的；关只作为按词灰度的能力存在（`allowWordImages: false`）。
+ */
+describe("resolvePracticeImage：词图兜底默认开启", () => {
+  it("常量默认是开的 —— 别再悄悄关掉整层", () => {
+    expect(PRACTICE_WORD_IMAGE_FALLBACK_ENABLED).toBe(true)
+  })
+
+  it("缺句图时整句阶段照旧退到词图", () => {
+    expect(resolvePracticeImage("Let\u2019s buy some milk.", null, empty)?.kind).toBe("word")
+    expect(resolvePracticeImage("The bear is fat.", null, empty)?.kind).toBe("word")
+  })
+
+  it("拆句重组阶段同样退到词图（按当前短语挑）", () => {
+    expect(resolvePracticeImage("Let\u2019s buy some milk.", "buy some milk", empty)?.kind).toBe("word")
+  })
+
+  it("显式 allowWordImages: false 才屏蔽词图（按词灰度的落点）", () => {
+    expect(
+      resolvePracticeImage("a red apple", null, empty, undefined, { allowWordImages: false }),
+    ).toBeNull()
+  })
+
+  it("屏蔽词图不影响句图", () => {
     const sentence = "I like apples very much."
-    expect(resolvePracticeImage(sentence, null, empty)?.kind).toBe("word")
+    expect(
+      resolvePracticeImage(sentence, null, withSentenceImage(sentence), undefined, {
+        allowWordImages: false,
+      })?.kind,
+    ).toBe("sentence")
   })
 })
 
@@ -61,6 +102,9 @@ describe("resolvePracticeImage：先句图，后词图，最后不显示", () =>
  * 抓的就是那个真实现场：`His sister is two years old.` 没有句图，词图回退按
  * 「最靠右的实词」会挑到 `old`（形容词，词图是拄拐杖的老人）。有词性之后应该
  * 挑名词 `sister`；连名词都没有的整句（`Three plus two is five.`）宁可不显示。
+ *
+ * 这条闸门在词图兜底里面，所以用例都显式打开兜底——闸门本身还要为「将来
+ * 逐个放行词图」保留正确性。
  */
 describe("resolvePracticeImage：整句阶段只认名词", () => {
   /** 生产库里这一句的真实词性标注（`sentences.words`）。 */
@@ -75,7 +119,13 @@ describe("resolvePracticeImage：整句阶段只认名词", () => {
   ]
 
   it("挑到名词：sister，而不是老头图 old", () => {
-    const got = resolvePracticeImage("His sister is two years old.", null, empty, hisSisterWords)
+    const got = resolvePracticeImage(
+      "His sister is two years old.",
+      null,
+      empty,
+      hisSisterWords,
+      withWords,
+    )
     expect(got).toEqual({ url: getWordImage("sister"), kind: "word" })
     expect(got?.url).not.toMatch(/\/old\.webp$/)
   })
@@ -88,17 +138,25 @@ describe("resolvePracticeImage：整句阶段只认名词", () => {
       { english: "is", pos: "动词" },
       { english: "five", pos: "数词" },
     ]
-    expect(resolvePracticeImage("Three plus two is five.", null, empty, words)).toBeNull()
-    expect(resolvePracticeImage("Look!", null, empty, [{ english: "Look", pos: "动词" }])).toBeNull()
+    expect(resolvePracticeImage("Three plus two is five.", null, empty, words, withWords)).toBeNull()
+    expect(
+      resolvePracticeImage("Look!", null, empty, [{ english: "Look", pos: "动词" }], withWords),
+    ).toBeNull()
   })
 
   it("短语阶段不受这条闸门影响：仍然按当前短语挑（这里挑到 years）", () => {
-    const got = resolvePracticeImage("His sister is two years old.", "two years", empty, hisSisterWords)
+    const got = resolvePracticeImage(
+      "His sister is two years old.",
+      "two years",
+      empty,
+      hisSisterWords,
+      withWords,
+    )
     expect(got).toEqual({ url: getWordImage("years"), kind: "word" })
   })
 
   it("老数据没有词性时维持宽松：不能因为缺 words 把图全删了", () => {
-    const got = resolvePracticeImage("His sister is two years old.", null, empty)
+    const got = resolvePracticeImage("His sister is two years old.", null, empty, undefined, withWords)
     expect(got).toEqual({ url: getWordImage("old"), kind: "word" })
   })
 
