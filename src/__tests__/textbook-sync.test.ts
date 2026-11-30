@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest"
+import { EDITION_2025, EDITION_2026, EDITION_OLDER } from "@/lib/textbook-taxonomy"
 import {
   flattenGradeTabs,
   hasActiveFilters,
@@ -9,6 +10,7 @@ import {
   pageWindowStart,
   parseLastFilter,
   parseTextbookSyncQuery,
+  QUERY_EDITION,
   QUERY_GRADE,
   QUERY_PAGE,
   QUERY_SEARCH,
@@ -143,7 +145,13 @@ describe("textbook-sync URL 参数解析", () => {
       ["grade_1", "grade_9"],
       ["pep", "yilin"],
     )
-    expect(q).toEqual({ gradeCode: "grade_9", publisherId: "pep", courseName: "人教", page: 2 })
+    expect(q).toEqual({
+      gradeCode: "grade_9",
+      publisherId: "pep",
+      courseName: "人教",
+      page: 2,
+      edition: "",
+    })
   })
 
   it("非法值回退", () => {
@@ -157,6 +165,23 @@ describe("textbook-sync URL 参数解析", () => {
     expect(q.page).toBe(1)
     expect(q.courseName).toHaveLength(100)
   })
+
+  /**
+   * 年份是**封闭白名单**，与年级/版本不同：它的合法值由 taxonomy 定死，
+   * 不依赖 facets 数据（库里有没有该年份的课不影响参数是否合法）。
+   */
+  it("年份合法值透传、非法值当没传", () => {
+    const ok = (v: string) =>
+      parseTextbookSyncQuery(new URLSearchParams(`?${QUERY_EDITION}=${v}`)).edition
+
+    expect(ok(EDITION_2026)).toBe(EDITION_2026)
+    expect(ok(EDITION_OLDER)).toBe(EDITION_OLDER)
+    expect(ok(EDITION_2025)).toBe(EDITION_2025)
+    // 拼错 / 越界 / 空串一律当「全部年份」
+    expect(ok("2027")).toBe("")
+    expect(ok("OLD")).toBe("")
+    expect(ok("")).toBe("")
+  })
 })
 
 describe("textbook-sync hasActiveFilters", () => {
@@ -165,5 +190,10 @@ describe("textbook-sync hasActiveFilters", () => {
     expect(hasActiveFilters("grade_1", "", "")).toBe(true)
     expect(hasActiveFilters("", "pep", "")).toBe(true)
     expect(hasActiveFilters("", "", "人教")).toBe(true)
+  })
+
+  it("年份单独生效也算有筛选（决定 chips/重置按钮显隐）", () => {
+    expect(hasActiveFilters("", "", "", EDITION_2026)).toBe(true)
+    expect(hasActiveFilters("", "", "", "")).toBe(false)
   })
 })

@@ -1,18 +1,19 @@
 /**
  * 课本同步列表页（/home/textbook）的纯逻辑层（无数据库依赖，可单测）。
  *
- * 课本同步列表页（/home/textbook）的纯逻辑层（无数据库依赖，可单测）。
- *
  * 本文件收拢课本同步页里**可独立验证**的行为：分页窗口、搜索校验、
  * 「上次选择」记忆、URL 参数解析，以及把筛选面（facets）拍平成
  * 「一排年级 + 一排版本」的扁平布局。
  *
- * 年级与版本均为**数据驱动**：
+ * 三个筛选维度均为**数据驱动**：
  * · 年级只列真的有课的年级（facets 接口已按 total>0 过滤），外加「未分级」兜底；
- * · 版本来自 textbook_version 回填，各学段版本并集按数量倒序。
+ * · 版本来自 textbook_version 回填，各学段版本并集按数量倒序；
+ * · 年份（2026 / 往年版）取值由 taxonomy 定死，但**是否可选**由 facets 里
+ *   各年份的已发布课程数决定 —— 没有课的年份不该出现在筛选条上。
  */
 
 import {
+  isEditionKey,
   UNGRADED_STAGE_KEY,
   UNGRADED_STAGE_LABEL,
 } from "@/lib/textbook-taxonomy"
@@ -49,6 +50,13 @@ export interface FacetStage {
 export interface GradeTab {
   key: string
   label: string
+}
+
+/** /api/courses/textbook-facets 返回的年份选项（只含有已发布课程的那些）。 */
+export interface EditionFacet {
+  key: string
+  label: string
+  count: number
 }
 
 /**
@@ -201,16 +209,20 @@ export const QUERY_GRADE = "TextbookGradeCode"
 export const QUERY_VERSION = "TextbookPublisherId"
 export const QUERY_SEARCH = "CourseName"
 export const QUERY_PAGE = "PageNumber"
+/** 教材年份：2026 / older。空 = 全部年份（新旧混排）。 */
+export const QUERY_EDITION = "TextbookEdition"
 
 export interface TextbookSyncQuery {
   gradeCode: string
   publisherId: string
   courseName: string
   page: number
+  /** 年份维度；空串表示「全部年份」。 */
+  edition: string
 }
 
 /**
- * 解析 URL 参数：非法年级/版本回退空（= 全部），
+ * 解析 URL 参数：非法年级/版本/年份回退空（= 全部），
  * 搜索词截断到 100，页码越界回退 1。
  */
 export function parseTextbookSyncQuery(
@@ -230,10 +242,20 @@ export function parseTextbookSyncQuery(
   const gradeCode = validGrades.includes(get(QUERY_GRADE)) ? get(QUERY_GRADE) : ""
   const publisherId = validVersions.includes(get(QUERY_VERSION)) ? get(QUERY_VERSION) : ""
   const courseName = normalizeSearchValue(get(QUERY_SEARCH))
-  return { gradeCode, publisherId, courseName, page: normalizePage(get(QUERY_PAGE)) }
+  // 年份是**封闭白名单**（只有 2026 / older 两个合法值），不走 facets 数据驱动：
+  // 它的取值由 taxonomy 决定，与库里有没有课无关。拼错的参数当没传。
+  const editionRaw = get(QUERY_EDITION)
+  const edition = isEditionKey(editionRaw) ? editionRaw : ""
+  return { gradeCode, publisherId, courseName, page: normalizePage(get(QUERY_PAGE)), edition }
 }
 
 /** 是否有任一筛选生效（决定 chips/重置按钮的显隐）。 */
-export function hasActiveFilters(gradeCode: string, publisherId: string, courseName: string): boolean {
-  return Boolean(gradeCode || publisherId || courseName)
+export function hasActiveFilters(
+  gradeCode: string,
+  publisherId: string,
+  courseName: string,
+  edition: string = "",
+): boolean {
+  return Boolean(gradeCode || publisherId || courseName || edition)
 }
+

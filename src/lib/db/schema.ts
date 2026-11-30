@@ -337,6 +337,23 @@ export const courses = mysqlTable("courses", {
    */
   deletedAt: datetime("deleted_at", { fsp: 3 }),
   deletedBatch: varchar("deleted_batch", { length: 36 }),
+  /**
+   * 教材版本年份标签：`2026` / `2025` / `older` / NULL（见 db/migrations/00080）。
+   *
+   * 用来把**同名的新旧教材课**区分开（人教版七上 2026 版 vs 旧版），
+   * 也是「等 2026 课全部上线后默认选中 2026」这个交互的依据。
+   *
+   * ── 为什么早先刻意不声明、现在补上 ────────────────────────────────────────
+   *
+   * 2026-11-23 加这一列时，本地 dev 库账号没有 ALTER 权限，列只存在于线上；
+   * 一旦在 schema 里声明，本地任何 `select * courses` 都会报 Unknown column。
+   * 现在迁移已随发版落到所有环境（生产库实测存在，varchar(16)），
+   * 这个顾虑不存在了 —— 而且不声明就没法做年份筛选，两害相权只能声明。
+   *
+   * 判定口径见 scripts/backfill-edition-tag.mjs：标题含 2026 或 source_name='教材库'
+   * → 2026；含 2025 → 2025；其余 → older。**只做筛选，不在卡片上显示年份**。
+   */
+  editionTag: varchar("edition_tag", { length: 16 }),
 })
 
 // ─── Lessons ─────────────────────────────────────────────────────────────────

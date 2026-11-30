@@ -7,7 +7,7 @@ import { eq, and, sql, desc, asc, inArray, isNull, type SQL } from "drizzle-orm"
 import { VOCAB_GRADE_NONE, VOCAB_VERSION_NONE, vocabGradeCondition } from "@/lib/vocab-grade"
 import type { SortMode } from "@/types/course"
 import { isCourseTypeFilter } from "@/types/course"
-import { gradesOfStage, isUngradedStage } from "@/lib/textbook-taxonomy"
+import { gradesOfStage, isEditionKey, isUngradedStage } from "@/lib/textbook-taxonomy"
 // 搜索条件与 /api/courses/counts 共用唯一实现 —— 两边必须逐字一致，
 // 否则标签上的数字会和点进去看到的列表对不上（见 lib/course-query.ts）。
 import { courseSearchCondition } from "@/lib/course-query"
@@ -47,11 +47,17 @@ export async function GET(request: Request) {
     //   白名单校验：不是已知课型就当没传，避免拼错的参数把过滤悄悄吞掉。
     const contentTypeRaw = searchParams.get("contentType")
     const contentType = contentTypeRaw && isCourseTypeFilter(contentTypeRaw) ? contentTypeRaw : null
+    // ── 教材年份轴（见 lib/textbook-taxonomy 的 EDITION_*）────────────────────
+    // 2026 新教材课与旧版课同名共存，靠 courses.edition_tag 区分。
+    // 白名单校验：只有 2026 / 2025 / older 合法，其余当没传。
+    const editionRaw = searchParams.get("edition")
+    const edition = editionRaw && isEditionKey(editionRaw) ? editionRaw : null
 
     // 软删除的课程对学习者不可见（见 lib/soft-delete）
     // 视频课在这里**不再排除**：课程广场就是「所有课程」（2026-11 用户要求）。
     // 视频课既出现在「全部课程」里，也能用 `?contentType=video` 单独筛出来。
     const conditions = [eq(courses.isPublished, 1), aliveCourse]
+    if (edition) conditions.push(eq(courses.editionTag, edition))
     if (contentType) conditions.push(eq(courses.contentType, contentType))
     if (categoryKey && categoryKey !== "all") conditions.push(eq(courses.categoryKey, categoryKey))
     if (subCategoryKey) {

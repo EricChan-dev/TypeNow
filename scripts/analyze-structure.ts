@@ -181,6 +181,15 @@ async function main(): Promise<void> {
   const scope = args.find((a) => !a.startsWith("--"))?.trim() || null
   const topArg = args.find((a) => a.startsWith("--top="))
   const topN = topArg ? Number(topArg.split("=")[1]) : 0
+  /**
+   * --include-unpublished：把 is_published = 0 的课也纳入范围。
+   *
+   * 默认不带这个开关，因为给「用户根本看不到的课」烧模型钱是浪费。
+   * 但上线前有一批课必须**先补完再上架**：2026 版课本同步课（389 门、24 万句）
+   * 是整批 is_published = 0 待审的，按默认口径一句都跑不到。
+   * 用 `--include-unpublished "2026版课本同步"` 精确圈定这批即可。
+   */
+  const includeUnpublished = args.includes("--include-unpublished")
 
   // 待补 = sentence_structure IS NULL **或空数组**（与 analyze-words 同口径：
   // 空数组同样是批量导入的遗留）。
@@ -198,7 +207,12 @@ async function main(): Promise<void> {
     const rows = await db
       .select({ id: courses.id })
       .from(courses)
-      .where(and(isNull(courses.deletedAt), eq(courses.isPublished, 1)))
+      .where(
+        and(
+          isNull(courses.deletedAt),
+          includeUnpublished ? undefined : eq(courses.isPublished, 1)
+        )
+      )
       .orderBy(desc(courses.learnerCount), courses.id)
       .limit(topN)
     topCourseIds = rows.map((r) => r.id)
@@ -226,7 +240,7 @@ async function main(): Promise<void> {
         isNull(sentences.deletedAt),
         isNull(lessons.deletedAt),
         isNull(courses.deletedAt),
-        eq(courses.isPublished, 1),
+        includeUnpublished ? undefined : eq(courses.isPublished, 1),
         scope ? like(courses.title, `%${scope}%`) : undefined,
         topCourseIds ? inArray(courses.id, topCourseIds) : undefined
       )
@@ -240,16 +254,63 @@ async function main(): Promise<void> {
   pending = pending.filter((s) => dictationTokens(s.english ?? "").length > 0)
   const tokenless = beforeFilter - pending.length
 
-  if (limit && pending.length > limit) pending = pending.slice(0, limit)
+  /**
+   * 再滤掉**根本不是句子**的行：词表、中英对照、选择题选项。
+   *
+   * 课本同步课的 PDF 抽取会把单词表整行当句子导进来，例如
+   *   `run 奔跑 find 找到 strong 强壮的 try 尝试`（中英逐词对照）
+   *   `A. jump B. swim C. fly a kite D. dance`（选择题选项）
+   * 模型照样会给它们编出「主语/谓语/宾语」，但那是纯粹的幻觉 —— 写进库里
+   * 会污染「点词看成分」的高亮，而且清理比不写更贵。
+   *
+   * 判据刻意只认这两种**强特征**，并已用生产数据校准过误伤率：
+   *   · 含 CJK —— 中英混排，真句子不会有中文（老课已标注样本里占 0.18%）
+   *   · 一行里出现两个以上 A./B. 式标号 —— 选项行（老课已标注样本里占 0.04%）
+   * 反面教训：一开始想用「必须以句末标点结尾」，结果老课里 37% 已正常标注的
+   * 句子（`I have a ruler`、`Hello, I'm Wu Binbin`）都被判死 ——
+   * 教材语料天然缺标点，这条判据不可用。
+   */
+  const CJK_RE = /[\u4e00-\u9fff]/
+  const OPTIONS_RE = /(^|\s)[A-Da-d][.、)）]\s*\S+\s+[A-Da-d][.、)）]/
+  const beforeJunk = pending.length
+  pending = pending.filter((s) => {
+    const e = s.english ?? ""
+    return !CJK_RE.test(e) && !OPTIONS_RE.test(e)
+  })
+  const junk = beforeJunk - pending.length
+
+  /**
+   * 按英文原文去重，同一句只调一次模型。
+   *
+   * 课本同步课的语料里重复率很高（2026 这批实测：23.96 万句里去重后 19.75 万，
+   * 重复 17.6% —— 因为不同版本教材共用同一批例句，同一课的不同课时也会撞）。
+   * 句子成分是**纯文本的确定性标注**，与它在哪门课里无关：
+   * 同一句英文无论出现在哪本书，切分结果都应该一模一样。
+   * 所以算一次、回填到所有同文句子，既省钱又不产生不一致。
+   *
+   * 组内第一个 id 作为「代表」参与调度，实际写库时把成分刷给整组。
+   */
+  const groups = new Map<string, { ids: string[]; chinese: string }>()
+  for (const s of pending) {
+    const key = s.english ?? ""
+    const g = groups.get(key)
+    if (g) g.ids.push(s.id)
+    else groups.set(key, { ids: [s.id], chinese: s.chinese ?? "" })
+  }
+  const dupSaved = pending.length - groups.size
+  const reps = [...groups.entries()].map(([english, g]) => ({ english, ids: g.ids, chinese: g.chinese }))
+
+  if (limit && reps.length > limit) reps.splice(limit)
 
   console.log(`\n📖 Analyze Structure Script${dry ? " (DRY)" : ""}`)
-  console.log(`   Scope: ${scope ? `标题含「${scope}」` : topN > 0 ? `Top ${topN} 课（按 learner_count，共 ${topCourseIds?.length ?? 0} 门）` : "全库（仅已发布课程）"}`)
-  console.log(`   Pending (no structure): ${pending.length}` + (tokenless > 0 ? `（另跳过 ${tokenless} 条无分词句子）` : ""))
+  console.log(`   Scope: ${scope ? `标题含「${scope}」` : topN > 0 ? `Top ${topN} 课（按 learner_count，共 ${topCourseIds?.length ?? 0} 门）` : "全库"}${includeUnpublished ? "（含未发布课程）" : "（仅已发布课程）"}`)
+  console.log(`   Pending (no structure): ${pending.length}` + (tokenless > 0 ? `（另跳过 ${tokenless} 条无分词句子）` : "") + (junk > 0 ? `（另跳过 ${junk} 条词表/选项行）` : ""))
+  console.log(`   Unique sentences: ${reps.length}` + (dupSaved > 0 ? `（去重省下 ${dupSaved} 次调用，${((dupSaved / pending.length) * 100).toFixed(1)}%）` : ""))
   console.log(`   Concurrency: ${CONCURRENCY}`)
   console.log(`   LLM: ${activeProvider()}`)
-  console.log(`   Estimated time: ~${Math.ceil((pending.length / CONCURRENCY) * 10 / 60)} minutes\n`)
+  console.log(`   Estimated time: ~${Math.ceil((reps.length / CONCURRENCY) * 10 / 60)} minutes\n`)
 
-  if (pending.length === 0) {
+  if (reps.length === 0) {
     console.log("✅ All sentences already have structure!")
     await pool.end()
     return
@@ -271,21 +332,23 @@ async function main(): Promise<void> {
   let dbFailSince = 0
   const startTime = Date.now()
 
-  await runWithConcurrency(pending, CONCURRENCY, async (s, i) => {
+  await runWithConcurrency(reps, CONCURRENCY, async (r, i) => {
     try {
-      const components = await analyzeStructure(s.english ?? "", s.chinese ?? "")
+      // 中文释义取同组任意一条即可：模型只看它辅助理解，不参与成分下标。
+      const components = await analyzeStructure(r.english, r.chinese)
       if (components.length === 0) {
         // LLM 正常返回但没有任何成分通过校验 —— 记为失败，不写空数组
         failed++
-        if (failed <= 20) console.error(`  EMPTY [${i}] ${s.english?.slice(0, 60)}`)
+        if (failed <= 20) console.error(`  EMPTY [${i}] ${r.english.slice(0, 60)}`)
         return
       }
       if (!dry) {
         try {
+          // 一次写完整组同文句子（通常 1 条，重复语料时可达几十条）
           await db
             .update(sentences)
             .set({ sentenceStructure: components })
-            .where(eq(sentences.id, s.id))
+            .where(inArray(sentences.id, r.ids))
         } catch (dbErr) {
           dbFailStreak++
           failed++
@@ -318,26 +381,26 @@ async function main(): Promise<void> {
       }
       done++
       if (dry && done <= 5) {
-        console.log(`  样例 ${s.english?.slice(0, 60)}`)
+        console.log(`  样例 ${r.english.slice(0, 60)}`)
         console.log("    " + JSON.stringify(components))
       }
       if (done % 50 === 0 || done <= 10) {
         const elapsed = Math.round((Date.now() - startTime) / 1000)
         const rate = done / elapsed
-        const remaining = Math.round((pending.length - done) / rate)
-        console.log(`  [${done}/${pending.length}] ✓ ~${Math.ceil(remaining / 60)}min left`)
+        const remaining = Math.round((reps.length - done) / rate)
+        console.log(`  [${done}/${reps.length}] ✓ ~${Math.ceil(remaining / 60)}min left`)
       }
     } catch (err) {
       // 所有 provider 都失效（余额/鉴权）时立刻中断，不把剩余句子全刷成失败
       if (isProviderDown(err)) {
         console.error(`\n❌ 中断: ${err instanceof Error ? err.message : err}`)
-        console.error(`   已成功 ${done}/${pending.length}（失败 ${failed}）。待补条件天然续跑，恢复后重跑即可。`)
+        console.error(`   已成功 ${done}/${reps.length}（失败 ${failed}）。待补条件天然续跑，恢复后重跑即可。`)
         await pool.end()
         process.exit(1)
       }
       failed++
       if (failed <= 20) {
-        console.error(`  FAIL [${i}] ${s.english?.slice(0, 50)}: ${err instanceof Error ? err.message : err}`)
+        console.error(`  FAIL [${i}] ${r.english.slice(0, 50)}: ${err instanceof Error ? err.message : err}`)
       }
     }
   })

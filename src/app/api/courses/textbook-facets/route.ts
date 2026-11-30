@@ -4,7 +4,11 @@ import { courses } from "@/lib/db/schema"
 import { aliveCourse } from "@/lib/soft-delete"
 import { eq, and, sql } from "drizzle-orm"
 import {
+  EDITION_2026,
+  EDITION_OLDER,
+  editionLabel,
   GRADE_LABELS,
+  isEditionKey,
   OTHER_VERSION,
   STAGES,
   TEXTBOOK_VERSIONS,
@@ -40,19 +44,20 @@ import {
  */
 export async function GET() {
   try {
-    if (!db) return NextResponse.json({ stages: [], versionReady: false })
+    if (!db) return NextResponse.json({ stages: [], versionReady: false, editions: [], defaultEdition: "" })
 
     const rows = await db
       .select({
         grade: courses.subCategoryKey,
         version: courses.textbookVersion,
+        edition: courses.editionTag,
         count: sql<number>`count(*)`,
       })
       .from(courses)
       .where(
         and(eq(courses.categoryKey, "school_sync"), eq(courses.isPublished, 1), aliveCourse),
       )
-      .groupBy(courses.subCategoryKey, courses.textbookVersion)
+      .groupBy(courses.subCategoryKey, courses.textbookVersion, courses.editionTag)
 
     // grade → version → count
     const byGrade = new Map<string, Map<string, number>>()
@@ -60,6 +65,15 @@ export async function GET() {
     const ungradedVersions = new Map<string, number>()
     let ungradedTotal = 0
     let versionReady = false
+    /**
+     * 年份维度的全局计数。
+     *
+     * 为什么**不**按年级细分：年份是「这批教材是新课标还是旧课标」的属性，
+     * 它在各年级的分布完全由导入进度决定（现阶段 2026 全部未发布、旧版全发布），
+     * 按年级拆开只会让每个年级都长出一模一样的两三个数字，白白多一层数据，
+     * 而用户真正问的是「这个站上有没有 2026 版」。全局计数就够回答。
+     */
+    const editionCounts = new Map<string, number>()
 
     // 未登记的版本 key（如数据里残留的 eec/jiaoke54）统一并入「其他版本」，
     // 否则 versionLabel() 会对每个未知 key 都返回「其他版本」，
@@ -71,6 +85,8 @@ export async function GET() {
       const n = Number(row.count) || 0
       const versionKey = canonVersion(row.version ?? "")
       if (versionKey) versionReady = true
+      const editionKey = row.edition ?? ""
+      if (editionKey) editionCounts.set(editionKey, (editionCounts.get(editionKey) ?? 0) + n)
 
       // 没归年级的课单独归集
       if (!row.grade) {
@@ -169,7 +185,36 @@ export async function GET() {
       })
     }
 
-    return NextResponse.json({ stages, versionReady })
+    /**
+     * 年份筛选条的选项：**只列出真的有已发布课程的年份**。
+     *
+     * 与年级/版本同一取舍 —— 点进去是空列表比少一个选项糟得多。
+     * 现阶段 2026 课一门都没发布，所以这里会返回空数组，前端据此
+     * 不渲染年份行（而不是渲染一个点了没结果的「2026版」）。
+     *
+     * `older` 排最后：它是兜底桶，不是用户主动想选的东西。
+     */
+    const editions = [...editionCounts.entries()]
+      .filter(([key, count]) => count > 0 && isEditionKey(key))
+      .map(([key, count]) => ({ key, label: editionLabel(key), count }))
+      .sort((a, b) => {
+        if (a.key === EDITION_OLDER) return 1
+        if (b.key === EDITION_OLDER) return -1
+        return b.key.localeCompare(a.key)
+      })
+
+    /**
+     * 默认选中年份：「等课程都上线后默认选中 2026」。
+     *
+     * 但这条规则**必须由数据判定**，不能前端硬编码 —— 2026 课程若一门都没发布，
+     * 默认选中就会让用户一进页面看到「共 0 门课程」。所以只有当 2026 真有
+     * 已发布课程时才返回它，否则返回空串（= 全部年份，新旧混排）。
+     *
+     * 前端只在「用户没做任何选择」时用它，所以这里返不返不影响老用户的记忆。
+     */
+    const defaultEdition = (editionCounts.get(EDITION_2026) ?? 0) > 0 ? EDITION_2026 : ""
+
+    return NextResponse.json({ stages, versionReady, editions, defaultEdition })
   } catch (e) {
     console.error("[courses/textbook-facets]", e)
     return NextResponse.json({ error: "加载筛选条件失败" }, { status: 500 })

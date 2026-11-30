@@ -269,6 +269,52 @@ export const VERSION_OPTIONS: readonly { key: string; label: string }[] = [
   { key: OTHER_VERSION, label: OTHER_VERSION_LABEL },
 ]
 
+// ─── 教材版本年份（新旧课共存）────────────────────────────────────────────────
+
+/**
+ * 教材年份维度，对应 `courses.edition_tag`。
+ *
+ * 背景（2026-11-30）：2026 年秋新教材的课本同步课已批量导入，与旧版课**同名共存**
+ * （「人教版七上」既有 2026 版也有旧版）。运营要求：
+ *   · 新旧都用「版本」这个维度区分，筛选项要打开；
+ *   · 等 2026 课全部上线后，**默认选中 2026**。
+ *
+ * 与 `TEXTBOOK_VERSIONS`（出版社）是两个正交维度：
+ *   出版社 = 人教 / 外研 / 译林…；年份 = 2026 / 旧版。
+ * 用户既能「外研版 + 2026」，也能「外研版 + 全部年份」（看该书全部版本）。
+ *
+ * `older` 的展示文案是「往年版」而不是「旧版」—— 后者带贬义，
+ * 而旧教材在 2026 全面铺开前仍是绝大多数地区在使用。
+ */
+export const EDITION_2026 = "2026"
+export const EDITION_2025 = "2025"
+export const EDITION_OLDER = "older"
+/**
+ * 允许出现的全部取值。NULL 单独用「全部年份」表达，不占一个 key。
+ *
+ * 为什么 `2025` 也在白名单里：库里有 5 门标题含 2025 的课（同步课 2 门、
+ * 单词课 3 门），是真实数据而非脏值。不放进白名单的话，任何年份筛选都会
+ * 把它们藏起来 —— 用户会以为课程消失了。筛选条按「有已发布课才显示」过滤，
+ * 所以只有 1 门课的「2025版」不会平白占位。
+ */
+export const EDITION_KEYS = [EDITION_2026, EDITION_2025, EDITION_OLDER] as const
+export type EditionKey = (typeof EDITION_KEYS)[number]
+
+const EDITION_LABELS: Readonly<Record<string, string>> = {
+  [EDITION_2026]: "2026版",
+  [EDITION_2025]: "2025版",
+  [EDITION_OLDER]: "往年版",
+}
+
+export function editionLabel(key: string): string {
+  return EDITION_LABELS[key] ?? key
+}
+
+/** 合法年份 key 判定（URL 参数白名单用）。 */
+export function isEditionKey(key: string): key is EditionKey {
+  return (EDITION_KEYS as readonly string[]).includes(key)
+}
+
 // ─── 疑似非教材同步内容 ──────────────────────────────────────────────────────
 
 /**
