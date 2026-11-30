@@ -1,5 +1,11 @@
 # miaoxueshe.cn 部署：本地构建，服务器只跑产物
 
+> ⚠️ **已弃用（2026-11-30 标注）**：本方案是第一代「rsync + /srv releases」思路，
+> 2026-11-15 起实际发布走的是 `scripts/deploy-artifacts.sh`（应用目录内原子切换），
+> 见 [deployment.md](deployment.md) 与 [deploy-artifacts.md](deploy-artifacts.md)。
+> 本文仅供排障历史参考，不要再按它操作。
+> 脚本本体已移至 `scripts/attic/deploy-miaoxueshe.sh`；下文命令仍按旧路径书写，仅作历史参考。
+
 新主体服务器只有 **2 vCPU / 2 GiB**，直接在服务器上 `next build` 很容易 OOM，还会和
 线上进程抢内存。所以这里沿用「构建 → 上传 → 原子切换」的思路，但把构建放在本机：
 

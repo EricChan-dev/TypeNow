@@ -42,6 +42,10 @@ SSH 登录：实例创建时没有密码，公钥是通过**云助手 RunCommand
 
 ## 3. 发布链路
 
+> ⚠️ **现状更正（2026-11-30）**：本节的 `deploy-miaoxueshe.sh`（rsync + `.next-new` 切换）
+> 是第一代方案；2026-11-15 起实际发布走 `scripts/deploy-artifacts.sh`（产物上传，
+> 见 [deployment.md](deployment.md)），§14 记录的也是新流程。本节保留作历史参考。
+
 **服务器上不构建**：本机 `next build` 峰值 2.6GB，叠加 MySQL/Node 会触发 OOM killer（常先杀 MySQL）。
 
 ```bash
@@ -77,8 +81,9 @@ Gitee webhook 无法触发构建，所以 webhook 不承担发布职责；发布
 
 - 表结构由 `drizzle-kit push` 从 `src/lib/db/schema.ts` 推到本机（经 SSH 隧道 13306 → 3306）：
   `DATABASE_URL='mysql://typenow:<pw>@127.0.0.1:13306/typenow' pnpm exec drizzle-kit push --force`
-- **数据尚未迁移**：目前是空库，首页/接口返回 200 但内容为空。
-  老站 `typenow` 库 3.6GB（`sentences` 544,178 行占 3.4GB）。迁移时建议在老机 `mysqldump --single-transaction`
+- ~~**数据尚未迁移**：目前是空库~~ ⚠️ **已过时（2026-11-30 核实，详见 §14）**：本机库
+  已有数据——courses≈1181、sentences≈75.4 万、payment_orders 1 笔 ¥29 已 paid。
+  老站 `typenow` 库 3.6GB。若再做跨库搬迁，仍建议老机 `mysqldump --single-transaction`
   压缩后直接 pipe 到本机 mysql，注意老机 3Mbps 出口约 1–3 小时。
 
 ## 6. HTTPS
