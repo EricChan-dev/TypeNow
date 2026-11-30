@@ -34,9 +34,9 @@ interface Slide {
 
 const SLIDES: Slide[] = [
   {
-    title: "让每一次开口",
-    highlight: "都更自信",
-    desc: "AI 智能私教实时纠音，沉浸式语境学习，为您量身定制的英语提升方案。",
+    title: "开口跟读",
+    highlight: "当场知道对错",
+    desc: "每句都配标准示范音，跟读后马上评分；读得不准的地方，再练一遍就行。",
     icon: Mic,
     label: "口语测评",
     badge: "Excellent",
@@ -45,8 +45,8 @@ const SLIDES: Slide[] = [
   },
   {
     title: "像玩游戏一样",
-    highlight: "组装句子",
-    desc: "通过趣味句子拼图，直观掌握语法结构，让枯燥的造句练习变得生动有趣。",
+    highlight: "把句子拼出来",
+    desc: "中文在上，英文词块打乱在下；把词块拼对的过程，就是理清句子结构的过程。",
     icon: Puzzle,
     label: "语法构建",
     badge: "Perfect",
@@ -54,9 +54,9 @@ const SLIDES: Slide[] = [
     percent: "90%",
   },
   {
-    title: "指尖律动",
-    highlight: "入耳更入心",
-    desc: "全键盘听写模式，在敲击中捕捉每一个语音细节。手脑协同，让听力与句型记忆同步飞跃。",
+    title: "听一句",
+    highlight: "敲一句",
+    desc: "全键盘听写：听英文，把整句敲出来；卡住的词点开就有音标和释义，错了会标出来重练。",
     icon: Keyboard,
     label: "键盘听写",
     badge: "Great",
@@ -64,9 +64,9 @@ const SLIDES: Slide[] = [
     percent: "96%",
   },
   {
-    title: "海量优质课程",
-    highlight: "应有尽有",
-    desc: "涵盖实用口语、中小学课本、各类应试考试及职场提升。满足全年龄段、全场景的学习需求。",
+    title: "700+ 门课程",
+    highlight: "课本口语都有",
+    desc: "中小学课本、日常口语、考试备考都有。跟着课程按顺序学，也可以从任何一句开始练。",
     icon: BookOpen,
     label: "课程体系",
     badge: "Rich",

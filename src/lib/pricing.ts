@@ -167,7 +167,7 @@ export const PLANS: readonly PlanSpec[] = [
     months: null,
     durationDays: null,
     lifetime: true,
-    tagline: "终身畅享 + 推广分佣",
+    tagline: "终身有效 + 推广分佣",
   },
 ]
 

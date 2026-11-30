@@ -608,7 +608,7 @@ export default function PartnerJoin({
 
         {/* ── 三步流程 ─────────────────────────────────────────────────────── */}
         <div className="story-section">
-          <h2 className="story-title">只需 3 步，开启推广之旅</h2>
+          <h2 className="story-title">推广就三步</h2>
           <p className="story-sub">从生成链接到佣金入账，全程在推广中心里完成。</p>
           <div className="steps-row">
             <div className="step-line" />

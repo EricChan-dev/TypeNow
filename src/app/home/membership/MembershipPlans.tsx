@@ -409,6 +409,9 @@ export function MembershipPlans({
                     会员中心找不到「共多少席、还剩多少」，因为整块被 !isPartner 挡掉了）。
                     但对他不能再喊「仅剩 N 席」—— 那是催他下单的话术，他已经在里面了。
                     所以已开通只给一行事实，未开通才给带火苗的紧迫块。
+                    注意：两边数字是同一份真实值（页面统一 getPartnerSeatsSold()），
+                    「不紧迫」只体现在样式上 —— 2026-11-30 修掉旧版给合伙人看冻结
+                    基线 378 的写法，那次的结果是「剩余 122」永远不动。
                   */}
                   {isPartner ? (
                     <p className="partner-seats-line">

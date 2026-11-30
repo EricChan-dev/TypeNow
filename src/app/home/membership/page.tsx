@@ -2,7 +2,7 @@ import { redirect } from "next/navigation"
 import { BookOpen, Gem, ShieldCheck, Zap } from "lucide-react"
 import { getUser } from "@/app/actions/auth"
 import { getActiveSubscription, getUpgradeBasis } from "@/lib/subscription"
-import { findPlan, memberTierLabel, partnerSeatsSold, type MemberTier } from "@/lib/pricing"
+import { findPlan, memberTierLabel, type MemberTier } from "@/lib/pricing"
 import { getPartnerSeatsSold } from "@/lib/partner-seats"
 import { UPGRADE_CREDIT_ENABLED, quotePurchase } from "@/lib/membership-upgrade"
 import { COMPARISON_NOTE, COMPARISON_ROWS, NOT_APPLICABLE } from "@/lib/membership-benefits"
@@ -42,27 +42,29 @@ function statusLine(memberTier: MemberTier, proExpires: Date | null): string {
   return `${plan} · 有效期至 ${d.getFullYear()} 年 ${d.getMonth() + 1} 月 ${d.getDate()} 日`
 }
 
-/** 服务承诺（4 张卡的结构与长度；措辞按我们的真实能力写，不写不可验证的承诺）。 */
+/** 服务承诺（4 张卡的结构与长度；措辞按我们的真实能力写，不写不可验证的承诺）。
+ *  2026-11-30 去 AI 腔：删掉「高可用架构/就近接入节点/压缩到极致/服务于每一位
+ *  学习者」这类空话，只留用户能验证的事实（免费额度、实时响应、续费同价）。 */
 const SERVICE_PROMISES = [
   {
     Icon: ShieldCheck,
-    title: "提供永久免费体验",
-    body: "还在犹豫是否订阅？没关系。平台保留了永久免费的体验版本。每天都有可练习的内容，不用花一分钱也能持续学习。",
+    title: "免费版一直都在",
+    body: "不订阅也能每天练 30 分钟，课程和内容照常更新。先免费练出效果，再决定要不要付费。",
   },
   {
     Icon: Zap,
-    title: "高可用极速体验",
-    body: "采用高可用云服务架构与就近接入节点，语音评测与 AI 讲解均为在线实时响应，让您的学习不因等待而中断。",
+    title: "练习不卡顿",
+    body: "句子朗读、语音评测和 AI 讲解都是在线实时返回，做完一题马上进下一题，不用排队等结果。",
   },
   {
     Icon: BookOpen,
-    title: "长期研发与教研投入",
-    body: "团队持续迭代产品与课程内容，不断补充新的句子与 AI 语料。您只需一次付费，即可持续享受新增内容带来的价值。",
+    title: "内容持续更新",
+    body: "课程库和句子一直在加新。会员有效期内的新内容直接可用，不需要再花一笔钱。",
   },
   {
     Icon: Gem,
-    title: "坚持底线的亲民定价",
-    body: "拒绝暴利溢价和隐藏消费。我们把运营成本压缩到极致，价格远低行业均值，只为让 AI 能力服务于每一位学习者。",
+    title: "定价透明",
+    body: "三档会员首购和续费同价，没有隐藏消费；成本控制得紧，价格比行业均价低。",
   },
 ] as const
 
@@ -102,8 +104,11 @@ export default async function MembershipPage() {
           .creditFen
       : 0
 
- /** 推广期已售席位：口径与招募页共用 `getPartnerSeatsSold()`。 */
-  const partnerSeats = isPartner ? partnerSeatsSold(0) : await getPartnerSeatsSold()
+  // 推广期已售席位：口径与招募页共用 `getPartnerSeatsSold()`。对所有人（含已开通
+  // 合伙人）都查真实数字 —— 旧写法对合伙人走 `partnerSeatsSold(0)` 显示冻结的基线
+  // 378，导致他看到的「剩余 122」永远不动（2026-11-30 用户实测发现）。「不对合伙人
+  // 喊紧迫话术」只该体现在渲染样式上，不该用假数字。
+  const partnerSeats = await getPartnerSeatsSold()
  // 「价格」行在 `COMPARISON_ROWS` 里按价格页的历史顺序排在最后；这里把它调到
   // 对比表的**第一行**渲染。只调整顺序，不另写一份数字 —— 曾经额外补过一行价格，
   // 结果是同一个表格里出现两遍价格。
@@ -130,7 +135,7 @@ export default async function MembershipPage() {
           <div className="hero-highlights">
             <span>免费版每天可练 30 分钟</span>
             <span>会员卡不限时长</span>
-            <span>合伙人版终身畅享</span>
+            <span>合伙人版终身有效</span>
           </div>
           <p className="hero-status">{statusLine(memberTier, user.proExpires ?? null)}</p>
           {/* 会员中心是「想付费的人」最集中的一页：把免费体验的入口放在这里，
@@ -166,7 +171,7 @@ export default async function MembershipPage() {
           <div className="gratitude-msg-box">
             <Gem />
             <span>
-              您的每一分付费，都将促进产品体验的提升与课程内容的持续丰富。感谢您的支持！
+              你的每一笔付费都会花在产品迭代和内容更新上。谢谢支持！
             </span>
           </div>
 

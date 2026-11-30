@@ -557,7 +557,7 @@ function VocabCard({ wordCount, pendingReviews }: { wordCount: number; pendingRe
               </div>
             </div>
           </div>
-          <p>开启词汇学习之旅</p>
+          <p>还没有收藏的单词</p>
           <Link href="/home/study-plan" className="vocab-start-btn">
             创建学习计划
           </Link>

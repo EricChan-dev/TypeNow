@@ -7,7 +7,6 @@ import Link from "next/link"
 import { ArrowLeft } from "lucide-react"
 import PartnerJoin from "../partner/PartnerJoin"
 import { getPartnerSeatsSold } from "@/lib/partner-seats"
-import { partnerSeatsSold } from "@/lib/pricing"
 
 // 招募页版式与推广中心同一套作用域样式（规则挂在 .home-ref-shell 下，不外溢其它页面）
 import "../partner/partner-recruit.css"
@@ -37,7 +36,10 @@ export default async function PartnerRecruitPage() {
     isPartner = !!user?.isPartner
   }
 
-  const seatsSold = isPartner ? partnerSeatsSold(0) : await getPartnerSeatsSold()
+  // 席位对所有人（含已开通合伙人）都查真实数字：旧写法对合伙人显示冻结的基线
+  // 378，「剩余 122」永远不动（2026-11-30 用户实测发现）。alreadyPartner 只影响
+  // 渲染话术，不影响数字本身。
+  const seatsSold = await getPartnerSeatsSold()
 
   return (
     <>
