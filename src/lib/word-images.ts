@@ -20,11 +20,12 @@
  * · 我们的词表本来就不收虚词（`the` 从来不在清单里），只有实词；
  *   即便哪天收进来，`fragment-image.ts` 的 SKIP 集合也会挡住它们，
  *   不会拿「给 the 配一个指书场景」这类装饰图去凑数。
- * · 清单现在 8,309 个词（换源前 10,501；`word-image-keys.ts` 头部写的 10,451 是同一批资产的
- *   旧统计口径，两处对不上，但都不影响 8,309 这个当前值）。
- * · 少掉的 2,192 个恰恰是**入门词**：`school`/`cat`/`zoo`/`family`/`sister`/`go`/`day`/`dog`
- *   一个都没有（2026-11 拿生产库语料实测过）。外部池的选词口径和我们的教材词表是错位的，
- *   不是「池子小」而是「池子挑错了词」，所以主干词只能自己出图补。
+ * · 2026-12-01 起清单 = typlingo 池 ∪ 自产 3D 词图 3,255 词（`word-image-manifest.json`，
+ *   同键覆盖了 typlingo 里的旧图并新增了它缺的入门词）；两处统计口径见下文换源说明，
+ *   运行时只需知道：manifest 词条按 1248×702 报，其余仍按 typlingo 的 620×349。
+ * · typlingo 池原本缺的**入门词**：`school`/`cat`/`zoo`/`family`/`sister`/`go`/`day`/`dog`
+ *   （2026-11 拿生产库语料实测过）——这些正是 12-01 词图批的选词来源（曝光表 3,323 词），
+ *   现已由自产 3D 版补齐。
  * · `getWordImage` 会先用 `lemmaCandidates` 做词形回退（`watching`→`watch`、`rates`→`rate`），
  *   白捡一批变体；回退救不了的那些才是真要补的图。
  *
@@ -41,6 +42,7 @@
  */
 import { CDN_WORD_KEYS } from "./word-image-keys"
 import { cdnUrl } from "./cdn"
+import wordImageManifest from "../../public/word-image-manifest.json"
 
 export interface WordImageRef {
   url: string;
@@ -56,21 +58,36 @@ const H = 349
  * 词图 CDN 前缀（OSS `typenow-covers` 桶 `words-v2/` 前缀，经 cdn.typenow.cn）。
  *
  * 2026-11 换源：旧 `words/` 下的一万多张不再引用，文件仍留在桶里，
- * 回滚只需把前缀改回 `words`。新池覆盖 8,309 个词。
+ * 回滚只需把前缀改回 `words`。
+ * 2026-12-01：`words-v2/` 里同键覆盖了自产 3D 词图（见下），前缀不变。
  */
 const REMOTE_BASE = cdnUrl("words-v2")
 
 /**
- * 词图清单（2026-11 起只来自 typlingo 镜像）。
+ * 词图清单（两层来源，同前缀）：
  *
- * 本地那 50 张（`public/images/words/`）按「取消我们现有词图」的要求从映射里摘掉，
- * 文件保留，恢复显示只需把 FILES 那段映射加回来。
+ * ① typlingo 镜像池（2026-11 起的唯一来源，620×349）——`CDN_WORD_KEYS`；
+ * ② 自产 3D 词图（2026-12-01 批量生成 3,255 词，1248×702，`word-image-manifest.json`）。
+ *
+ * 两层在桶里**同键覆盖**：凡 manifest 里的词，`words-v2/<词>.webp` 已被 3D 版覆盖
+ * （promote COPY + CDN 目录刷新），所以 manifest 词条的宽高必须按 1248×702 报，
+ * 否则 `<img>` 会按旧尺寸渲染新图。没被覆盖的词仍是 typlingo 原图。
  */
 const REMOTE: readonly string[] = CDN_WORD_KEYS
 
-export const WORD_IMAGES: Record<string, WordImageRef> = Object.fromEntries(
-  REMOTE.map((word) => [word, { url: `${REMOTE_BASE}/${word}.webp`, width: W, height: H }] as const),
+/** 自产 3D 词图清单（manifest names 是带 .webp 的文件名，去后缀得词）。 */
+export const WORD_IMAGE_3D: readonly string[] = wordImageManifest.names.map((n) =>
+  n.replace(/\.webp$/, ""),
 )
+
+/** 3D 词图统一规格（gpt-image-2.6 生成，1248×702 收窄）。 */
+const W3D = 1248
+const H3D = 702
+
+export const WORD_IMAGES: Record<string, WordImageRef> = Object.fromEntries([
+  ...REMOTE.map((word) => [word, { url: `${REMOTE_BASE}/${word}.webp`, width: W, height: H }] as const),
+  ...WORD_IMAGE_3D.map((word) => [word, { url: `${REMOTE_BASE}/${word}.webp`, width: W3D, height: H3D }] as const),
+])
 
 /**
  * 词形回退时**禁止**套用的词：规则会把它们切成另一个真词，图就完全错了。

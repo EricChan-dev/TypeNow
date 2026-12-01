@@ -25,10 +25,17 @@ const ROOT = path.join(__dirname, "..", "..")
 loadEnv({ path: path.join(ROOT, ".env.local") })
 
 const APPLY = process.argv.includes("--apply")
+const WORDS = process.argv.includes("--words")
+const SRC_PREFIX = WORDS ? "words-v3" : "sentences-v3"
+const DST_PREFIX = WORDS ? "words-v2" : "sentences-v2"
 const BUCKET = process.env.OSS_BUCKET || "typenow-covers"
 const OSS_HOST = `${BUCKET}.oss-cn-hangzhou.aliyuncs.com`
-const RESULTS = path.join(ROOT, "out", "batch", "results.jsonl")
-const MANIFEST = path.join(ROOT, "public", "sentence-image-manifest.json")
+const RESULTS = path.join(ROOT, "out", WORDS ? "batch-words" : "batch", "results.jsonl")
+const MANIFEST = path.join(
+  ROOT,
+  "public",
+  WORDS ? "word-image-manifest.json" : "sentence-image-manifest.json",
+)
 const CONC = 8
 
 const akId = (process.env.ALIYUN_ACCESS_KEY_ID ?? "").trim()
@@ -81,12 +88,15 @@ async function main() {
     if (seen.has(r.stem)) continue
     seen.add(r.stem)
     allStems.add(r.stem)
-    if (r.key.startsWith("sentences-v3/")) pending.push(r.stem)
+    if (r.key.startsWith(`${SRC_PREFIX}/`)) pending.push(r.stem)
   }
 
-  // 2) manifest 现有名单
-  const manifest = JSON.parse(fs.readFileSync(MANIFEST, "utf8")) as {
-    generatedAt: string; source: string; count: number; names: string[]
+  // 2) manifest 现有名单（词图 manifest 首次不存在则从零建）
+  let manifest: { generatedAt: string; source: string; count: number; names: string[] }
+  try {
+    manifest = JSON.parse(fs.readFileSync(MANIFEST, "utf8"))
+  } catch {
+    manifest = { generatedAt: "", source: SRC_PREFIX, count: 0, names: [] }
   }
   const names = new Set(manifest.names)
   const fresh = pending.filter((s) => !names.has(`${s}.webp`))
@@ -107,7 +117,7 @@ async function main() {
       if (i >= pending.length) return
       const stem = pending[i]
       try {
-        await copyOne(`sentences-v3/${stem}.webp`, `sentences-v2/${stem}.webp`)
+        await copyOne(`${SRC_PREFIX}/${stem}.webp`, `${DST_PREFIX}/${stem}.webp`)
         done += 1
       } catch (e) {
         failed += 1

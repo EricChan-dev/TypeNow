@@ -10,7 +10,15 @@
  *      出现「清单里有、查出来是 null」的静默空洞。
  */
 import { describe, it, expect } from "vitest"
-import { getWordImage, hasWordImage, lemmaCandidates, wordImageCount, WORD_IMAGE_ALIASES } from "@/lib/word-images"
+import {
+  getWordImage,
+  hasWordImage,
+  lemmaCandidates,
+  wordImageCount,
+  WORD_IMAGE_ALIASES,
+  WORD_IMAGE_3D,
+  WORD_IMAGES,
+} from "@/lib/word-images"
 import { CDN_WORD_KEYS } from "@/lib/word-image-keys"
 
 /** 2026-11 换源：所有词图都走自家 OSS 的 `words-v2/` 前缀。 */
@@ -40,10 +48,29 @@ describe("getWordImage", () => {
   })
 
   it("清单里的每个词都能查到，且数量与清单一致", () => {
-    expect(wordImageCount()).toBe(CDN_WORD_KEYS.length)
+    // 2026-12-01 起 = typlingo 池 ∪ 自产 3D 词图（manifest 同键覆盖 typlingo 旧图，
+    // 映射按后者覆盖前者，去重后总数 = 两池并集大小）。
+    const typlingo = new Set(CDN_WORD_KEYS)
+    const union = new Set([...CDN_WORD_KEYS, ...WORD_IMAGE_3D])
+    expect(wordImageCount()).toBe(union.size)
+    expect(wordImageCount()).toBe(CDN_WORD_KEYS.length + WORD_IMAGE_3D.filter((w) => !typlingo.has(w)).length)
     for (const word of CDN_WORD_KEYS) {
       expect(getWordImage(word)).toBe(`${CDN}/${word}.webp`)
     }
+    for (const word of WORD_IMAGE_3D) {
+      expect(getWordImage(word)).toBe(`${CDN}/${word}.webp`)
+    }
+  })
+
+  it("3D 词条按 1248×702 报宽高（words-v2 已被自产图同键覆盖）", () => {
+    const threeD = WORD_IMAGE_3D[0]
+    expect(WORD_IMAGES[threeD]?.width).toBe(1248)
+    expect(WORD_IMAGES[threeD]?.height).toBe(702)
+    // typlingo 独有的词仍按 620×349（没被覆盖）
+    const typlingoOnly = CDN_WORD_KEYS.find((w) => !WORD_IMAGE_3D.includes(w))
+    expect(typlingoOnly).toBeTruthy()
+    expect(WORD_IMAGES[typlingoOnly!]?.width).toBe(620)
+    expect(WORD_IMAGES[typlingoOnly!]?.height).toBe(349)
   })
 
   // 2026-11 起本地 50 张（/images/words/）不再进映射，同名词也走 CDN。
