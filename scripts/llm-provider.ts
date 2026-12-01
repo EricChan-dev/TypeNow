@@ -229,7 +229,10 @@ async function callOnce(p: Provider, messages: ChatMessage[], opts: ChatOptions)
       await wait()
       continue
     }
-    if (res.status === 402 || res.status === 401) {
+    // 403 与 401 同属鉴权失效（2026-12-01 实测 routers.opays.ai virtual key 过期返回
+    // 403 "Virtual key is expired"，此前只认 402/401，导致整批逐句 403 空转、
+    // 既不降级也不重试）。归到 ProviderExhausted 触发降级换下一个 provider。
+    if (res.status === 402 || res.status === 401 || res.status === 403) {
       const detail = (await res.text().catch(() => "")).slice(0, 160).replace(/\s+/g, " ")
       throw new ProviderExhausted(`${p.name} 不可用（HTTP ${res.status}）：${detail}`)
     }
