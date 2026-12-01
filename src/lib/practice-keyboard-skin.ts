@@ -16,6 +16,8 @@
  *      `keymap*` 三套 —— 同一套 `data-finger`，多显示一行铭文。
  *   6. 2026-11-23 用户要求下掉「分区·霓虹 / 分区·奶油 / 键膜·暗夜」，只留
  *      海军蓝、薄荷与造型款；被删的 id 进入 `RETIRED_PKB_SKINS` 迁移。
+ *   7. 2026-12-01 参考实体键盘风格（哇学社）新增「暗夜机械 / 奶油复古」两套
+ *      进比稿，定稿后落选者下架（进 RETIRED_PKB_SKINS 迁移）。
  *
  * 三轮下架共留下 13 个 retired id（见 `RETIRED_PKB_SKINS`）。它们必须被
  * **迁移**而不是丢弃：把下架的 id 交给 CSS，`data-skin` 匹配不到任何规则，
@@ -34,6 +36,8 @@ export type PracticeKeyboardSkin =
   | "keymap-cream"
   | "mantou"
   | "candy"
+  | "mecha"
+  | "cream"
 
 export interface PracticeKeyboardSkinMeta {
   id: PracticeKeyboardSkin
@@ -56,6 +60,9 @@ export interface PracticeKeyboardSkinMeta {
  *   · `keymap*` —— 同一套分区色，再加键帽上那行「小指/无名/中指/食指」铭文
  *                   （参考指法键盘膜：色记位置、字记手指）。
  * 最后是两套更造型化的：馒头（浅色圆润）、糖果（深色粉紫）。
+ *
+ * 2026-12-01 又追加两套比稿中的实体感皮肤：暗夜机械（深色）、奶油复古（浅色），
+ * 标注「比稿中」—— 定稿后落选者下架，最终上架 ≤ 2 套。
  *
  * 2026-11-23 又下掉三套（分区·霓虹 / 分区·奶油 / 键膜·暗夜）：选择器越长，
  * 用户越难选；现在只保留「默认 + 跟随主题 + 键膜 + 两套造型」这五档。
@@ -100,6 +107,18 @@ export const PKB_SKIN_LIST: readonly PracticeKeyboardSkinMeta[] = [
     label: "糖果",
     hint: "大圆角 + 粉紫渐变底座，高亮键弹一下；码上英语的软萌那一档",
     tone: "dark",
+  },
+  {
+    id: "mecha",
+    label: "暗夜机械",
+    hint: "深灰金属底座 + 近黑键帽，下一键按下去并透出品牌蓝光，像一块背光机械键盘",
+    tone: "dark",
+  },
+  {
+    id: "cream",
+    label: "奶油复古",
+    hint: "象牙白底座 + 奶白键帽 + 暖灰侧壁，复古打字机键盘的温润手感",
+    tone: "light",
   },
 ]
 
