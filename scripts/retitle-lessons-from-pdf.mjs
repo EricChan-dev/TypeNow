@@ -190,8 +190,12 @@ function harvestUnitThemes(pages) {
       const num = String(Number(row[1]))
       if (leftLabels.has(num)) continue
       let acc = ""
+      // 冀教多栏目录：Unit 行内「Lesson 1」列起点即主题列右界——下方行先按边界截断再取首段，
+      // 否则相邻栏 Lesson 标题（Hello! / A trip to China）会串进主题（实测冀教七上/七下中毒）
+      const lb = lines[li].search(/\bLesson\s*\d/i)
+      const colCut = lb > 5 ? lb : lines[li].length
       for (let k = li + 1; k <= li + 15 && k < lines.length; k++) {
-        const nl = lines[k] ?? ""
+        const nl = (lines[k] ?? "").slice(0, colCut)
         if (!/^\S/.test(nl)) continue
         if (/Key question/i.test(nl) || /^\s*(?:Unit|MODULE)\s+[0-9]{1,2}\b/.test(nl)) break
         const seg = (nl.split(/\s{2,}/)[0] ?? "").trim()
