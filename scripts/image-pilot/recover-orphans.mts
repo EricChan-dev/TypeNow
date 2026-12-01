@@ -51,9 +51,8 @@ const CB = "/tmp/cb.tsv"
 const OUT_DIR = path.join(ROOT, "out", WORDS ? "batch-words" : "batch")
 const RESULTS = path.join(OUT_DIR, "results.jsonl")
 const CACHE = path.join(OUT_DIR, "orphan-tasks.tsv")
-const QUEUE = "/tmp/queue-replace.json"
-
 const arg = (name: string) => process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3)
+const QUEUE = arg("queue") ?? "/tmp/queue-replace.json"
 const REUSE = process.argv.includes("--reuse")
 const MAX = Number(arg("max") ?? 0)
 
