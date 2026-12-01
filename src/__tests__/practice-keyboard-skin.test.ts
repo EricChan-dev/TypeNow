@@ -85,10 +85,18 @@ describe("键盘皮肤默认值", () => {
     // 绊线：注册进 PKB_SKIN_LIST 的 id 必须在 practice-keyboard.css 里有
     // `.pk-root[data-skin="<id>"]` 段，否则设置里能选中却落 BASE 兜底脸。
     // retired 皮肤不在清单里（normalize 已迁移到默认），不需要段。
+    //
+    // 断言必须是「真实规则开口 + 规则体含 --pk- 变量」：只 toContain 选择器
+    // 字面量有两种假通过 —— 皮肤段被掏成空规则时字面量仍在；注释/文档字符串
+    // 里恰好出现带引号的完整选择器时误配。regex 要求 `{` 之后（[^}]* 可安全
+    // 跨越换行，皮肤块是扁平变量声明）出现 `--pk-`，规则体为空或只有注释都会失败。
     const cssPath = fileURLToPath(new URL("../app/home/learn/practice-keyboard.css", import.meta.url))
     const css = readFileSync(cssPath, "utf8")
     for (const skin of PKB_SKIN_LIST) {
-      expect(css).toContain(`[data-skin="${skin.id}"]`)
+      const rulePattern = new RegExp(
+        String.raw`\.pk-root\[data-skin="${skin.id}"\]\s*\{[^}]*--pk-`,
+      )
+      expect(css).toMatch(rulePattern)
     }
   })
 
