@@ -48,15 +48,6 @@ describe("键盘皮肤默认值", () => {
     expect(PKB_SKIN_LIST.some((s) => s.id === "candy")).toBe(true)
   })
 
-  it("2026-12-01 比稿的暗夜机械与奶油复古都在清单里（tone 固定）", () => {
-    const mecha = PKB_SKIN_LIST.find((s) => s.id === "mecha")
-    const cream = PKB_SKIN_LIST.find((s) => s.id === "cream")
-    expect(mecha?.label).toBe("暗夜机械")
-    expect(mecha?.tone).toBe("dark")
-    expect(cream?.label).toBe("奶油复古")
-    expect(cream?.tone).toBe("light")
-  })
-
   it("两批被下掉的皮肤都不再出现在清单里", () => {
     // 第一批：原键盘 + 首轮实验
     for (const retired of ["classic", "neon", "keycap", "paper", "line"]) {
@@ -68,7 +59,7 @@ describe("键盘皮肤默认值", () => {
     }
   })
 
-  it("清单顺序固定（默认在最前，其后是磨砂、键膜、造型款，最后两套 2026-12-01 比稿）", () => {
+  it("清单顺序固定（默认在最前，其后是磨砂、键膜、造型款）", () => {
     expect(PKB_SKIN_LIST.map((s) => s.id)).toEqual([
       "zones",
       "frost",
@@ -76,8 +67,6 @@ describe("键盘皮肤默认值", () => {
       "keymap-cream",
       "mantou",
       "candy",
-      "mecha",
-      "cream",
     ])
   })
 
@@ -138,6 +127,16 @@ describe("normalizePkbSkin", () => {
     ]) {
       expect(RETIRED_PKB_SKINS[retired]).toBe(DEFAULT_PKB_SKIN)
     }
+  })
+
+  it("第四轮下架（2026-12-01 比稿落选）：mecha 迁移到默认值 zones", () => {
+    expect(normalizePkbSkin("mecha")).toBe("zones")
+    expect(isPkbSkin("mecha")).toBe(false)
+  })
+
+  it("第四轮下架（2026-12-01 比稿落选）：cream 迁移到默认值 zones", () => {
+    expect(normalizePkbSkin("cream")).toBe("zones")
+    expect(isPkbSkin("cream")).toBe(false)
   })
 
   it("脏数据回落到默认值", () => {

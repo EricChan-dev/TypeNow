@@ -16,10 +16,10 @@
  *      `keymap*` 三套 —— 同一套 `data-finger`，多显示一行铭文。
  *   6. 2026-11-23 用户要求下掉「分区·霓虹 / 分区·奶油 / 键膜·暗夜」，只留
  *      海军蓝、薄荷与造型款；被删的 id 进入 `RETIRED_PKB_SKINS` 迁移。
- *   7. 2026-12-01 参考实体键盘风格（哇学社）新增「暗夜机械 / 奶油复古」两套
- *      进比稿，定稿后落选者下架（进 RETIRED_PKB_SKINS 迁移）。
+ *   7. 2026-12-01 参考实体键盘风格（哇学社）让「暗夜机械 / 奶油复古」两套进表
+ *      比稿；用户拍板都不要，同日下架迁回默认（进 RETIRED_PKB_SKINS 迁移）。
  *
- * 三轮下架共留下 13 个 retired id（见 `RETIRED_PKB_SKINS`）。它们必须被
+ * 四轮下架共留下 15 个 retired id（见 `RETIRED_PKB_SKINS`）。它们必须被
  * **迁移**而不是丢弃：把下架的 id 交给 CSS，`data-skin` 匹配不到任何规则，
  * 用户会看到一块**没有任何样式的裸键盘**。
  *
@@ -36,8 +36,6 @@ export type PracticeKeyboardSkin =
   | "keymap-cream"
   | "mantou"
   | "candy"
-  | "mecha"
-  | "cream"
 
 export interface PracticeKeyboardSkinMeta {
   id: PracticeKeyboardSkin
@@ -61,8 +59,8 @@ export interface PracticeKeyboardSkinMeta {
  *                   （参考指法键盘膜：色记位置、字记手指）。
  * 最后是两套更造型化的：馒头（浅色圆润）、糖果（深色粉紫）。
  *
- * 2026-12-01 又追加两套比稿中的实体感皮肤：暗夜机械（深色）、奶油复古（浅色），
- * 标注「比稿中」—— 定稿后落选者下架，最终上架 ≤ 2 套。
+ * 2026-12-01 让两套实体感皮肤进表并肩比稿：暗夜机械（深色）、奶油复古（浅色）；
+ * 用户拍板都不要，同日下架迁回默认 —— 清单回到 6 套。
  *
  * 2026-11-23 又下掉三套（分区·霓虹 / 分区·奶油 / 键膜·暗夜）：选择器越长，
  * 用户越难选（当时只剩「默认 + 跟随主题 + 键膜 + 两套造型」五档）。
@@ -71,9 +69,8 @@ export interface PracticeKeyboardSkinMeta {
  * 选择器太长本身就是一种成本。要试新皮肤，先在 `/keyboard-lab` 里评，
  * 定了再进这张表。
  *
- * 例外：比稿中的皮肤（hint 标「比稿中」）允许先进表 —— 它们必须在
- * /keyboard-lab 与练习页并肩展示过、由用户拍板；定稿时落选者移入
- * RETIRED_PKB_SKINS，不留在表里。
+ * 例外：经用户授权的比稿皮肤可先进表并肩展示（如 2026-12-01 的暗夜机械 /
+ * 奶油复古），定稿落选者移入 RETIRED_PKB_SKINS，不留在表里。
  */
 export const PKB_SKIN_LIST: readonly PracticeKeyboardSkinMeta[] = [
   {
@@ -112,18 +109,6 @@ export const PKB_SKIN_LIST: readonly PracticeKeyboardSkinMeta[] = [
     hint: "大圆角 + 粉紫渐变底座，高亮键弹一下；码上英语的软萌那一档",
     tone: "dark",
   },
-  {
-    id: "mecha",
-    label: "暗夜机械",
-    hint: "深灰金属底座 + 近黑键帽，下一键按下去并透出品牌蓝光，像一块背光机械键盘",
-    tone: "dark",
-  },
-  {
-    id: "cream",
-    label: "奶油复古",
-    hint: "象牙白底座 + 奶白键帽 + 暖灰侧壁，复古打字机键盘的温润手感",
-    tone: "light",
-  },
 ]
 
 const SKIN_IDS: ReadonlySet<string> = new Set(PKB_SKIN_LIST.map((s) => s.id))
@@ -147,11 +132,12 @@ export const PKB_SKIN_STORAGE_KEY = "typenow.practice.keyboardSkin"
 /**
  * 已下架的皮肤 id → 迁移目标。
  *
- * 三轮下架，全部落到默认皮肤（现在是 `zones`；跟着 `DEFAULT_PKB_SKIN` 走，
+ * 四轮下架，全部落到默认皮肤（现在是 `zones`；跟着 `DEFAULT_PKB_SKIN` 走，
  * 换默认值时这里不会漏）：
  *   · 第一轮：`classic`（原键盘哨兵）、`neon / keycap / paper / line`；
  *   · 第二轮：`rainbow / jelly / holo / macaron / sakura`；
- *   · 第三轮（2026-11-23）：`zones-soft / zones-glow / keymap-night`。
+ *   · 第三轮（2026-11-23）：`zones-soft / zones-glow / keymap-night`；
+ *   · 第四轮（2026-12-01）：`mecha / cream`（比稿落选）。
  * 用户只是丢掉一个审美偏好，不会丢掉键盘 —— 这比"字面尊重旧值"重要。
  */
 export const RETIRED_PKB_SKINS: Readonly<Record<string, PracticeKeyboardSkin>> = {
@@ -168,6 +154,8 @@ export const RETIRED_PKB_SKINS: Readonly<Record<string, PracticeKeyboardSkin>> =
   "zones-soft": DEFAULT_PKB_SKIN,
   "zones-glow": DEFAULT_PKB_SKIN,
   "keymap-night": DEFAULT_PKB_SKIN,
+  mecha: DEFAULT_PKB_SKIN,
+  cream: DEFAULT_PKB_SKIN,
 }
 
 /** 是否是一个当前可用的风格 id。 */
