@@ -65,11 +65,15 @@ export interface PracticeKeyboardSkinMeta {
  * 标注「比稿中」—— 定稿后落选者下架，最终上架 ≤ 2 套。
  *
  * 2026-11-23 又下掉三套（分区·霓虹 / 分区·奶油 / 键膜·暗夜）：选择器越长，
- * 用户越难选；现在只保留「默认 + 跟随主题 + 键膜 + 两套造型」这五档。
+ * 用户越难选（当时只剩「默认 + 跟随主题 + 键膜 + 两套造型」五档）。
  *
  * 不要再往这里赛实验品。第一版一口气上过 6 套，用户最后只留了 2 套 ——
  * 选择器太长本身就是一种成本。要试新皮肤，先在 `/keyboard-lab` 里评，
  * 定了再进这张表。
+ *
+ * 例外：比稿中的皮肤（hint 标「比稿中」）允许先进表 —— 它们必须在
+ * /keyboard-lab 与练习页并肩展示过、由用户拍板；定稿时落选者移入
+ * RETIRED_PKB_SKINS，不留在表里。
  */
 export const PKB_SKIN_LIST: readonly PracticeKeyboardSkinMeta[] = [
   {

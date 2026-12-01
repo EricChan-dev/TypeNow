@@ -691,7 +691,7 @@
     inset 0 -2px 6px rgba(133, 102, 54, 0.16);
   --pk-kb-filter: none;
 
-  /* 键帽：奶白顶面 + 暖灰侧壁（0 3px 0）+ 投影 + 白高光；印字深暖灰。 */
+  /* 键帽：奶白顶面 + 暖沙侧壁（0 3px 0）+ 投影 + 白高光；印字深暖棕。 */
   --pk-key-bg: linear-gradient(180deg, #fffdf6, #f4ecda);
   --pk-key-fg: #7d6234;
   --pk-key-border: 1px solid #ddcda9;
