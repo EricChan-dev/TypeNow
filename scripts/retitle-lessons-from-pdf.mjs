@@ -36,7 +36,7 @@ const TRACK_B = process.argv.includes("--track-b")
 
 // 版本目录名 → taxonomy key（沪教版初中可能是 shsj54，匹配时两个 key 都试）
 const VERSION_FOLDER_MAP = {
-  人教版: ["pep"], 外研版: ["fltrp"], 译林版: ["yilin"], 鲁科版: ["luke"], 鲁教版: ["lujiao"],
+  人教版: ["pep"], 外研版: ["fltrp"], "外研社版（主编：陈琳）": ["fltrp"], 译林版: ["yilin"], 鲁科版: ["luke"], 鲁教版: ["lujiao"],
   北师大版: ["bnup"], 沪教版: ["shsj", "shsj54"], "沪教版（五四制）": ["shsj54"], 冀教版: ["hebei"],
   闽教版: ["fujian"], 教科版: ["jiaoke"], 粤人版: ["yueren"], 重庆版: ["chongqing"], 陕旅版: ["shanlv"],
   北京版: ["beijing"], 牛津上海版: ["oxford_sh"], 仁爱版: ["renai"], 科普版: ["kepu"],
