@@ -318,6 +318,14 @@ const parseLessonRange = (title) => {
   return { a, b, str: a === b ? `p${a}` : `p${a}-${b}` }
 }
 
+// 标题质量：`Unit N 主题 · pX-Y` 优于 `Unit N · pX-Y` 优于 `正文 · pX-Y`。
+// 同书多年度版映射同一门课，每班次两份 PDF 都会重算比较，必须防降级。
+const unitLabelOf = (title) => {
+  const m = title.match(/^(Unit\s*\d+[^·]*?)\s*·/) || title.match(/^(Unit\s*\d+)\s*$/i)
+  return m ? m[1].trim() : null
+}
+const hasTheme = (label) => !!label && !/^Unit\s*\d+$/i.test(label)
+
 function scanBooks(root) {
   const books = []
   const walk = (dir) => {
@@ -442,6 +450,8 @@ async function main() {
       const sorted = [...counts.entries()].sort((x1, x2) => x2[1] - x1[1])
       if (sorted[0][1] <= (range.b - range.a + 1) / 2) continue // 跨单元无明显多数，不动
       const newTitle = `${sorted[0][0]} · ${range.str}`
+      // 多年度版竞写防降级：候选无主题而库内已带主题时保留库内更优标题
+      if (!hasTheme(sorted[0][0]) && hasTheme(unitLabelOf(l.title))) continue
       if (newTitle !== l.title) entry.renames.push({ id: l.id, old: l.title, new: newTitle })
     }
     changedTotal += entry.renames.length
