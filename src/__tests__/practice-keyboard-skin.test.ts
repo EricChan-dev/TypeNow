@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs"
+import { fileURLToPath } from "node:url"
 import { describe, it, expect } from "vitest"
 import {
   DEFAULT_PKB_SKIN,
@@ -77,6 +79,17 @@ describe("键盘皮肤默认值", () => {
       "mecha",
       "cream",
     ])
+  })
+
+  it("每套在册皮肤都有对应的 CSS SKIN 段", () => {
+    // 绊线：注册进 PKB_SKIN_LIST 的 id 必须在 practice-keyboard.css 里有
+    // `.pk-root[data-skin="<id>"]` 段，否则设置里能选中却落 BASE 兜底脸。
+    // retired 皮肤不在清单里（normalize 已迁移到默认），不需要段。
+    const cssPath = fileURLToPath(new URL("../app/home/learn/practice-keyboard.css", import.meta.url))
+    const css = readFileSync(cssPath, "utf8")
+    for (const skin of PKB_SKIN_LIST) {
+      expect(css).toContain(`[data-skin="${skin.id}"]`)
+    }
   })
 
   it("选项 id 唯一", () => {
