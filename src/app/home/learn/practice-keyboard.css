@@ -40,6 +40,8 @@
  *   keymap-cream 键膜·奶油    固定浅色   同上，暖色
  *   mantou       馒头键盘     固定浅色   圆滚滚软键帽
  *   candy        糖果         固定深色   大圆角粉紫
+ *   mecha        暗夜机械     固定深色   立体键帽，按下+品牌蓝透光（2026-12-01 比稿中）
+ *   cream        奶油复古     固定浅色   复古打字机（2026-12-01 比稿中）
  *
  * 固定色调不是偷懒：糖果在浅底上不成立，馒头在近黑底上也不成立。
  *
@@ -488,6 +490,78 @@
 .pk-root[data-skin="zones"] .pk-key[data-finger="rm"] { --pk-key-bg: #4f7cf7; --pk-key-fg: #fff; }
 .pk-root[data-skin="zones"] .pk-key[data-finger="rr"] { --pk-key-bg: #a855f7; --pk-key-fg: #fff; }
 .pk-root[data-skin="zones"] .pk-key[data-finger="rp"] { --pk-key-bg: #ec4899; --pk-key-fg: #fff; }
+
+/* ══ SKIN: mecha —— 暗夜机械（固定深色，2026-12-01 比稿中）═════════════════ */
+
+.pk-root[data-skin="mecha"] {
+  /* 底座：炮灰铝壳，竖向拉丝纹（细密 repeating 线）叠在金属渐变上。 */
+  --pk-kb-bg:
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.028) 0 1px, rgba(255, 255, 255, 0) 1px 3px),
+    linear-gradient(180deg, #2a2e36, #1b1f26);
+  --pk-kb-border: 1px solid #3a414d;
+  --pk-kb-radius: 14px;
+  --pk-kb-shadow:
+    0 26px 48px -26px rgba(0, 0, 0, 0.85),
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    inset 0 -2px 6px rgba(0, 0, 0, 0.45);
+  --pk-kb-filter: none;
+
+  /* 键帽：近黑顶面 + 拉丝；三层阴影 = 0 3px 0 侧壁厚度 + 投影 + inset 顶缘高光。
+     印字浅灰（激光镌刻），text-shadow 压出凹刻感。 */
+  --pk-key-bg:
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.02) 0 1px, rgba(255, 255, 255, 0) 1px 3px),
+    linear-gradient(180deg, #343b47, #22272f);
+  --pk-key-fg: #c6cfdd;
+  --pk-key-text-shadow: 0 1px 1px rgba(0, 0, 0, 0.6);
+  --pk-key-border: 1px solid #14181f;
+  --pk-key-radius: 6px;
+  --pk-key-shadow:
+    0 3px 0 #10141a,
+    0 7px 12px -6px rgba(0, 0, 0, 0.6),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+
+  /* 下一键 = 真按下：translateY(3px) 把 0 3px 0 的侧壁「插进」底座，阴影换成
+     收紧的下压 + 蓝色漏光；顶面换品牌蓝半透明（透光，走 --brand）；印字加蓝光。
+     按压回弹动画走 --pk-active-animation（快按慢弹）。 */
+  --pk-active-bg:
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.02) 0 1px, rgba(255, 255, 255, 0) 1px 3px),
+    linear-gradient(180deg,
+      color-mix(in srgb, var(--brand, #2563eb) 42%, transparent),
+      color-mix(in srgb, var(--brand, #2563eb) 66%, transparent));
+  --pk-active-fg: #ecf3ff;
+  --pk-active-border: 1px solid rgba(96, 165, 250, 0.5);
+  --pk-active-shadow:
+    0 0 18px color-mix(in srgb, var(--brand, #2563eb) 45%, transparent),
+    inset 0 -2px 0 rgba(147, 197, 253, 0.55),
+    inset 0 2px 5px rgba(0, 0, 0, 0.4);
+  --pk-active-transform: translateY(3px);
+  --pk-active-animation: pk-pkb-press 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  --pk-active-text-shadow: 0 0 8px rgba(147, 197, 253, 0.9);
+
+  /* 答错：红透光 + 红描边（语义红，色相不动）。 */
+  --pk-error-bg: linear-gradient(180deg, rgba(248, 113, 113, 0.88), rgba(220, 38, 38, 0.92));
+  --pk-error-fg: #fff;
+  --pk-error-border: 1px solid rgba(252, 165, 165, 0.6);
+  --pk-error-shadow:
+    0 0 14px rgba(239, 68, 68, 0.45),
+    inset 0 2px 5px rgba(90, 15, 15, 0.35);
+
+  /* 手图：深底上描边转浅色，掌面淡染。 */
+  --pk-hand-fill: #cdd5e0;
+  --pk-hand-fill-opacity: 0.16;
+  --pk-hand-stroke: #93a1b4;
+  --pk-hand-detail: #b6c1d0;
+  --pk-hand-accent: #60a5fa;
+  --pk-hand-opacity: 1;
+}
+
+/* mecha / cream 共用的按压回弹：快按（前 42% 按到底），慢弹（过冲回稳）。 */
+@keyframes pk-pkb-press {
+  0% { transform: translateY(0); animation-timing-function: cubic-bezier(0.2, 0.9, 0.4, 1); }
+  42% { transform: translateY(3px); animation-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1); }
+  70% { transform: translateY(2.1px); }
+  100% { transform: translateY(3px); }
+}
 
 /* ══ 设置项里和键盘风格成对出现的两块小样式 ═══════════════════════════════
  *
