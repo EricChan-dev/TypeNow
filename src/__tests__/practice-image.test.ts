@@ -166,3 +166,50 @@ describe("resolvePracticeImage：整句阶段只认名词", () => {
     expect(got?.kind).toBe("sentence")
   })
 })
+
+describe("resolvePracticeImage：整句阶段词图口径可放宽（热度课，2026-12-02）", () => {
+  /** 「没有可画名词」的功能句型：noun-only 口径下不出图。 */
+  const noNounWords = [
+    { english: "She", pos: "代词" },
+    { english: "is", pos: "动词" },
+    { english: "very", pos: "副词" },
+    { english: "old", pos: "形容词" },
+    { english: ".", pos: "标点" },
+  ]
+  const sisterWords = [
+    { english: "His", pos: "限定词" },
+    { english: "sister", pos: "名词" },
+    { english: "is", pos: "动词" },
+    { english: "old", pos: "形容词" },
+    { english: ".", pos: "标点" },
+  ]
+
+  it("默认 noun-only：整句挑不到名词就不出图（冷门课与老调用方行为不变）", () => {
+    expect(resolvePracticeImage("She is very old.", null, empty, noNounWords, withWords)).toBeNull()
+  })
+
+  it("wordFallbackPos: any：退到右起第一个有图实词（热度课）", () => {
+    const got = resolvePracticeImage("She is very old.", null, empty, noNounWords, {
+      ...withWords,
+      wordFallbackPos: "any",
+    })
+    expect(got).toEqual({ url: getWordImage("old"), kind: "word" })
+  })
+
+  it("any 口径下名词仍然优先：sister 压过 old", () => {
+    const got = resolvePracticeImage("His sister is old.", null, empty, sisterWords, {
+      ...withWords,
+      wordFallbackPos: "any",
+    })
+    expect(got).toEqual({ url: getWordImage("sister"), kind: "word" })
+  })
+
+  it("any 口径下句图仍然最优先", () => {
+    const sentence = "She is very old."
+    const got = resolvePracticeImage(sentence, null, withSentenceImage(sentence), noNounWords, {
+      ...withWords,
+      wordFallbackPos: "any",
+    })
+    expect(got?.kind).toBe("sentence")
+  })
+})

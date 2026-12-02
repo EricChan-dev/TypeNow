@@ -54,7 +54,11 @@ function normalizeInput(item: PrefetchSentenceInput): {
 export function practiceImageUrls(
   sentences: readonly PrefetchSentenceInput[],
   available: ReadonlySet<string>,
-  options: { startIndex?: number; allowWordImages?: boolean } = {},
+  options: {
+    startIndex?: number
+    allowWordImages?: boolean
+    wordFallbackPos?: "noun-only" | "any"
+  } = {},
 ): string[] {
   const total = sentences.length
   const start = total > 0 ? Math.min(Math.max(options.startIndex ?? 0, 0), total - 1) : 0
@@ -68,6 +72,9 @@ export function practiceImageUrls(
     // 页面不出词图时这里也不该预取，否则白占带宽。
     const image = resolvePracticeImage(english, null, available, words, {
       allowWordImages: options.allowWordImages,
+      // 与页面同源：热度课放宽到全部实词（见 lib/course-image-tier），
+      // 冷门课保持 noun-only。不传时维持各自默认。
+      wordFallbackPos: options.wordFallbackPos,
     })
     if (!image) continue
     if (seen.has(image.url)) continue

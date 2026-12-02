@@ -394,6 +394,22 @@ export function saveSentenceImage(v: boolean): void {
 }
 
 /**
+ * 用户是否**显式**设置过「显示配图」。
+ *
+ * `loadSentenceImage()` 对「没设置过」返回默认 true，分不出「用户想要」和
+ * 「从来没人动过」。课程热度分档（`lib/course-image-tier`，2026-12-02）需要
+ * 这个区分：冷门课默认关图，但用户拨过开关就以用户为准 —— 所以键存在与否
+ * 本身要能被读到。存储不可用时按「没设置过」处理。
+ */
+export function hasSentenceImagePref(): boolean {
+  try {
+    return window.localStorage.getItem(SENTENCE_IMAGE_KEY) !== null
+  } catch {
+    return false
+  }
+}
+
+/**
  * 句图大小（2026-11 用户：「句图稍微大一些，并加一个能调大小的设置项」）。
  *
  * 只影响整句阶段那张大图（`.full-sentence-image`），不影响拆句重组/口语用的

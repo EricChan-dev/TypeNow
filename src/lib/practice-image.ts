@@ -51,6 +51,13 @@ export interface ResolvedPracticeImage {
  *                        没有词性就无从判断「挑中的是不是名词」，见下。
  * @param options.allowWordImages 是否允许退到词图；默认取
  *                        `PRACTICE_WORD_IMAGE_FALLBACK_ENABLED`（关）。
+ * @param options.wordFallbackPos 整句阶段词图兜底的词性口径：
+ *                        `"noun-only"`（默认，2026-11 用户定）只认名词；
+ *                        `"any"`（2026-12-02 热度课启用，见 lib/course-image-tier）
+ *                        放宽到全部实词 —— 句图覆盖太低（热门课 ~5%），
+ *                        功能句没有可画名词时宁可给一张贴切的词图。
+ *                        挑词本身仍走 `fragmentImagePick` 的虚词过滤，
+ *                        数词/抽象动词误配靠人工清池子。
  *
  * 返回 null 时**不要渲染占位块** —— 空占位比没图难看，这条从词图一直沿用。
  */
@@ -59,7 +66,7 @@ export function resolvePracticeImage(
   fragmentText: string | null | undefined,
   available: ReadonlySet<string>,
   words?: readonly PosTaggedWord[] | null,
-  options: { allowWordImages?: boolean } = {},
+  options: { allowWordImages?: boolean; wordFallbackPos?: "noun-only" | "any" } = {},
 ): ResolvedPracticeImage | null {
   const allowWordImages = options.allowWordImages ?? PRACTICE_WORD_IMAGE_FALLBACK_ENABLED
   const sentenceUrl = getSentenceImage(sentenceEnglish, available)
@@ -87,8 +94,13 @@ export function resolvePracticeImage(
 
     判据是「有没有词性信息」而不是「pos 是否等于 noun」：老数据缺 words 时
     （`pos` 全是 null）不能把所有图一次性删光，那种情况维持原来的宽松行为。
+
+    2026-12-02 放宽口径：热度课传 `wordFallbackPos: "any"`（见
+    `lib/course-image-tier`）后整句阶段也接受非名词实词 —— 用户反馈
+    「没有画面」的功能句（如 `I noticed that.`）靠它兜住。 noun-only 仍是
+    默认值，冷门课与老调用方行为不变。
   */
-  if (!fragmentText && words && words.length > 0 && pick.pos !== "noun") return null
+  if (!fragmentText && words && words.length > 0 && pick.pos !== "noun" && options.wordFallbackPos !== "any") return null
 
   const wordUrl = getWordImage(pick.word)
   if (wordUrl) return { url: wordUrl, kind: "word" }
