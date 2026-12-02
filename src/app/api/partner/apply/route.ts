@@ -136,7 +136,7 @@ export async function POST(request: Request) {
   if (note.length < PARTNER_APPLY_NOTE_MIN) {
     return NextResponse.json(
       {
-        error: `请用不少于 ${PARTNER_APPLY_NOTE_MIN} 个字填写申请理由：聊聊对码上英语的理解、解决了什么问题，以及为什么想推广`,
+        error: `请用不少于 ${PARTNER_APPLY_NOTE_MIN} 个字填写申请理由：聊聊对喵学未来的理解、解决了什么问题，以及为什么想推广`,
         code: "note_too_short",
       },
       { status: 400 },

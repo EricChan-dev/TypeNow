@@ -321,7 +321,7 @@ const FAQ: FaqItem[] = [
  * AI 引擎「这个站是谁、叫什么、规范域名是什么」。GEO 的基本功：让模型在
  * 引用品牌口径时有权威锚点（配合 /llms.txt 与场景页/指南页的 FAQPage）。
  *
- * nameEn 在结构化数据里给出是安全的：JSON-LD 不进视觉稿，「码上英语不宣传
+ * nameEn 在结构化数据里给出是安全的：JSON-LD 不进视觉稿，「喵学未来不宣传
  * TypeNow」约束的是页面可见文案。
  */
 const SITE_JSON_LD = JSON.stringify({
@@ -370,7 +370,7 @@ export default function LandingV2Page() {
             <img src="/brand/icon.png" alt="" aria-hidden />
             {/*
               中英双品牌（2026-11-23，用户要求）：中文是主标识，英文名以副行出现。
-              英文单独一行而不是「码上英语 · TypeNow」一行，是因为字标字号 25px 时
+              英文单独一行而不是「喵学未来 · TypeNow」一行，是因为字标字号 25px 时
               一行拼到 190px 宽，会把右侧导航挤到换行；副行还能顺便承载
               typenow.cn 这个域名记忆点。
             */}

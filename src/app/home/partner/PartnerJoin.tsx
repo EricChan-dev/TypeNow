@@ -268,7 +268,7 @@ const faqs = [
  * 但有三类内容**刻意不写**，原因不是风格偏好：
  *
  * 1. **他人企业身份。** 团队名号、成立年份、办公地点、品牌图腾这类
- * 他方公司叙事一律不上页——让「码上英语」冒认别家公司的
+ * 他方公司叙事一律不上页——让「喵学未来」冒认别家公司的
  *    历史与团队属于虚假宣传，故整段不搬，改为讲本产品
  *    真实具备的能力（与 lib/product-features.ts 对齐）。
  *
@@ -597,7 +597,7 @@ export default function PartnerJoin({
             <div className="brand-visual">
               <Image
                 src="/avatars/personas/anna.jpg"
-                alt="码上英语外教"
+                alt="喵学未来外教"
                 width={540}
                 height={720}
                 sizes="(max-width: 768px) 130px, 180px"

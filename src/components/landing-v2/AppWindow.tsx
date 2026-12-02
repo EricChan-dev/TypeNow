@@ -33,7 +33,7 @@ export function AppWindow() {
           <div className="brand">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/brand/icon.png" alt="" aria-hidden />
-            码上英语
+            喵学未来
           </div>
           <a className="on">🎯 今日练习</a>
           <a>📚 课程</a>

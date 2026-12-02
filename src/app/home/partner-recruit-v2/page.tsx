@@ -10,7 +10,7 @@ import { PartnerRecruitV2 } from "./PartnerRecruitV2"
 
 /** 招募页是登录后才能看的站内页，不进搜索结果；但分享链接仍需要一份像样的标题。 */
 export const metadata: Metadata = {
-  title: "合伙人招募 · 码上英语",
+  title: "合伙人招募 · 喵学未来",
   description:
     "一次买断开通合伙人版，获得全站终身学习权益与推广资格。仅单级推广，佣金按实际成交金额计算，当日结算，累计满 10 元可申请提现。",
   robots: { index: false, follow: false },

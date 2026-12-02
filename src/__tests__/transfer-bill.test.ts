@@ -34,7 +34,7 @@ describe("新版商家转账单", () => {
       user_recv_perception: "活动奖励",
     })
     expect(body.transfer_scene_report_infos).toEqual([
-      { info_type: "活动名称", info_content: "码上英语推广合伙人" },
+      { info_type: "活动名称", info_content: "喵学未来推广合伙人" },
       { info_type: "奖励说明", info_content: "推广佣金提现" },
     ])
   })
