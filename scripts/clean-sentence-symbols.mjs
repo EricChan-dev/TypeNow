@@ -70,7 +70,7 @@ function main() {
        JOIN lessons l ON l.id = s.lesson_id
        JOIN courses c ON c.id = l.course_id
        WHERE s.deleted_at IS NULL AND l.deleted_at IS NULL AND c.deleted_at IS NULL
-         AND c.category_key = 'school_sync' AND c.edition_tag = '2026'
+         AND c.category_key IN ('school_sync','vocabulary') AND c.edition_tag = '2026'
          AND (s.english LIKE BINARY CONCAT('%',0x07,'%')
               OR s.english LIKE BINARY CONCAT('%',0x08,'%')
               OR s.english LIKE BINARY CONCAT('%',0xEFBFBD,'%')
@@ -149,7 +149,7 @@ const [capsRows] = await conn.query(
    JOIN lessons l ON l.id = s.lesson_id
    JOIN courses c ON c.id = l.course_id
    WHERE s.deleted_at IS NULL AND l.deleted_at IS NULL AND c.deleted_at IS NULL
-     AND c.category_key = 'school_sync' AND c.edition_tag = '2026'
+     AND c.category_key IN ('school_sync','vocabulary') AND c.edition_tag = '2026'
      AND s.english REGEXP '^[A-Z0-9 ,.+-]{15,}$'`,
 )
 for (const r of capsRows) {
@@ -163,7 +163,7 @@ const [phonRows] = await conn.query(
    JOIN lessons l ON l.id = s.lesson_id
    JOIN courses c ON c.id = l.course_id
    WHERE s.deleted_at IS NULL AND l.deleted_at IS NULL AND c.deleted_at IS NULL
-     AND c.category_key = 'school_sync' AND c.edition_tag = '2026'
+     AND c.category_key IN ('school_sync','vocabulary') AND c.edition_tag = '2026'
      AND s.english LIKE BINARY CONCAT('%',0x2F,'%') AND s.english REGEXP '/[a-zɑæəʃθʊɪeː]+/'`,
 )
 phoneticJunk.push(...phonRows.slice(0, 10))
