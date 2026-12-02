@@ -2339,25 +2339,6 @@ html.chroma-safe .mode-switcher-scope .custom-modal-title {
   padding-bottom: 10px;
 }
 
-html.chroma-safe .pl-loading-halo {
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  background: conic-gradient(
-    from 0deg,
-    rgba(96, 165, 250, 0) 0deg,
-    rgba(96, 165, 250, 0.15) 70deg,
-    #60a5fa 150deg,
-    #a855f7 210deg,
-    #227aee 290deg,
-    rgba(34, 122, 238, 0) 360deg
-  );
-  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
-  mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
-  animation: pl-loading-spin 2.4s linear infinite;
-  filter: drop-shadow(0 0 10px rgba(96, 165, 250, 0.35));
-}
-
 html.chroma-safe .pl-loading-bar > i {
   display: block;
   height: 100%;
@@ -2379,6 +2360,49 @@ html.chroma-safe .pk-root[data-skin="zones"] .pk-key[data-finger="li"] {
 html.chroma-safe .pk-root[data-skin="zones"] .pk-key[data-finger="ri"] {
   --pk-key-bg: #2b7de8;
   --pk-key-fg: #fff;
+}
+
+html.chroma-safe .pk-root[data-skin="keymap"] {
+  --pk-kb-bg: linear-gradient(180deg, #ece0d3, #e0d0bf);
+  --pk-kb-border: 1px solid rgba(255, 255, 255, 0.85);
+  --pk-kb-radius: 16px;
+  --pk-kb-shadow: 0 22px 40px -26px rgba(90, 64, 38, 0.5),
+    inset 0 2px 0 rgba(255, 255, 255, 0.9);
+  --pk-key-radius: 7px;
+  --pk-key-bg: #f4efea;
+  --pk-key-fg: #6b7f79;
+  --pk-key-border: 1px solid rgba(255, 255, 255, 0.7);
+  --pk-key-shadow: 0 1px 0 rgba(160, 140, 120, 0.28);
+  --pk-active-bg: #544435;
+  --pk-active-fg: #fff;
+  --pk-active-border: 1px solid #544435;
+  --pk-active-shadow: 0 4px 12px -4px rgba(84, 68, 53, 0.75);
+  --pk-error-bg: #e0455a;
+  --pk-error-fg: #fff;
+  --pk-error-border: 1px solid #c62d42;
+  --pk-error-shadow: 0 3px 10px -4px rgba(224, 69, 90, 0.7);
+  --pk-hand-fill: #756656;
+  --pk-hand-fill-opacity: 0.2;
+  --pk-hand-stroke: #9a8b7d;
+  --pk-hand-detail: #aca093;
+  --pk-hand-accent: #544435;
+  --pk-hand-opacity: 0.8;
+}
+
+html.chroma-safe .pk-root[data-skin="keymap"] .pk-key[data-finger="li"] {
+  --pk-key-bg: #e8cbae;
+}
+
+html.chroma-safe .pk-root[data-skin="keymap"] .pk-key[data-finger="ri"] {
+  --pk-key-bg: #dcc2a9;
+}
+
+html.chroma-safe .pk-root[data-skin="keymap-cream"] .pk-key[data-finger="li"] {
+  --pk-key-bg: #e6caae;
+}
+
+html.chroma-safe .pk-root[data-skin="keymap-cream"] .pk-key[data-finger="ri"] {
+  --pk-key-bg: #e3d1bf;
 }
 
 

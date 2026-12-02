@@ -15,9 +15,18 @@
  *   · 条 560×12（窄屏 82vw×10），原来是 340×6，在大屏上细得像分割线；
  *   · 原来轮播的「正在铺开台词…」换成随机学习技巧，见 lib/practice-loading-quotes。
  *
- * 颜色不写死主题相关的值：两页的底色可能是深是浅，光环/进度条都用品牌色
- * （蓝 → 紫 → 青），在黑白底上都立得住；logo 永远垫一块白底板 —— 猫的描边是
- * 深蓝，直接压在深色页面上会糊成一块。
+ * 颜色不写死主题相关的值：两页的底色可能是深是浅，进度条用品牌色
+ * （蓝 → 紫 → 青），在黑白底上都立得住。
+ *
+ * 2026-12-02（用户：课程加载页也用全站的奔跑猫动图，替换现在的 logo）：
+ *   · 徽标区的 icon-180 白底板与旋转渐变光环整体退役，换成 common/RunningCatLoader
+ *     的奔跑猫 SVG（动画与 prefers-reduced-motion 由它自己的 css 管）；
+ *   · 徽标位保留一圈圆形柔光呼吸（.pl-loading-badge::after）给猫垫氛围。
+ *
+ * 同日晚些再改（用户选定 muse 批次 B 抠背景的透明 webp 版）：
+ *   · 猫图换成 16:9 宽幅动画 webp（common/LoadingCatLogo），徽标位从 188px
+ *     正方形圆盘改为随猫图自适应，柔光改成椭圆径向渐变垫在猫身后，呼吸保留；
+ *   · reduced-motion 的静帧兜底由 LoadingCatLogo 自己的 css 管。
  */
 
 .pl-loading {
@@ -44,51 +53,24 @@
   }
 }
 
-/* ─── 徽标 + 旋转光环 ───────────────────────────────────────────────────── */
+/* ─── 徽标位（奔跑猫动图）+ 柔光 ────────────────────────────────────────── */
 
+/* 徽标位：随宽幅猫图自适应（正方形圆盘已随 SVG 版退役），柔光椭圆垫底 */
 .pl-loading-badge {
   position: relative;
   display: grid;
   place-items: center;
-  width: 188px;
-  height: 188px;
 }
 
-/* 光环：一圈 conic 渐变，用 radial mask 挖掉中间，只留 3px 的环 */
-.pl-loading-halo {
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  background: conic-gradient(
-    from 0deg,
-    rgba(96, 165, 250, 0) 0deg,
-    rgba(96, 165, 250, 0.15) 70deg,
-    #60a5fa 150deg,
-    #a855f7 210deg,
-    #22d3ee 290deg,
-    rgba(34, 211, 238, 0) 360deg
-  );
-  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
-  mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
-  animation: pl-loading-spin 2.4s linear infinite;
-  filter: drop-shadow(0 0 10px rgba(96, 165, 250, 0.35));
-}
-
-/* 光环里面的柔光：跟着心跳一样呼吸，让「它在转」这件事更明显 */
+/* 徽标位的柔光：跟着心跳一样呼吸，给奔跑猫垫一圈氛围 */
 .pl-loading-badge::after {
   content: "";
   position: absolute;
-  inset: 12px;
+  inset: -8px -14px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(96, 165, 250, 0.22), transparent 68%);
+  background: radial-gradient(ellipse, rgba(96, 165, 250, 0.22), transparent 68%);
   animation: pl-loading-glow 2.4s ease-in-out infinite;
   pointer-events: none;
-}
-
-@keyframes pl-loading-spin {
-  to {
-    transform: rotate(1turn);
-  }
 }
 
 @keyframes pl-loading-glow {
@@ -99,31 +81,6 @@
   }
   50% {
     opacity: 0.85;
-    transform: scale(1.04);
-  }
-}
-
-.pl-loading-logo {
-  position: relative;
-  width: 124px;
-  height: 124px;
-  padding: 12px;
-  box-sizing: border-box;
-  object-fit: contain;
-  background: #fff;
-  border-radius: 32px;
-  box-shadow:
-    0 10px 30px rgba(15, 23, 42, 0.28),
-    inset 0 0 0 1px rgba(15, 23, 42, 0.06);
-  animation: pl-loading-breathe 2.4s ease-in-out infinite;
-}
-
-@keyframes pl-loading-breathe {
-  0%,
-  100% {
-    transform: scale(1);
-  }
-  50% {
     transform: scale(1.04);
   }
 }
@@ -187,34 +144,21 @@
   }
 }
 
-/* 尊重「减少动态效果」：只留静态光环与填充，别转、别闪 */
+/* 尊重「减少动态效果」：只留静态柔光与填充，别闪别流动（猫的动画由它自己的 css 管） */
 @media (prefers-reduced-motion: reduce) {
   .pl-loading,
-  .pl-loading-halo,
-  .pl-loading-logo,
   .pl-loading-badge::after,
   .pl-loading-bar > i {
     animation: none;
   }
 }
 
-/* 窄屏：整体缩一档，避免 188px 的徽标压满 390px 的可视宽度 */
+/* 窄屏：整体缩一档，徽标随猫图自适应不需再定尺寸 */
 @media (max-width: 480px) {
   .pl-loading {
     gap: 18px;
     min-height: 66vh;
     padding: 32px 18px;
-  }
-
-  .pl-loading-badge {
-    width: 152px;
-    height: 152px;
-  }
-
-  .pl-loading-logo {
-    width: 104px;
-    height: 104px;
-    border-radius: 26px;
   }
 
   .pl-loading-title {

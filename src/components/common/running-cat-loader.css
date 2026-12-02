@@ -1,0 +1,219 @@
+/**
+ * 全站通用「加载中」动图 —— 奔跑猫（common/RunningCatLoader.tsx 专用）。
+ *
+ * 2026-12-02 用户需求：网站要有一个空页/数据加载时的加载动图，形象用我们自己的猫。
+ * 纯 SVG + CSS 关键帧（不走生图 API：动图要逐帧一致，生图模型每帧重画必得七只不同的猫；
+ * SVG 还能跟随主题色、任意尺寸清晰、零资源体积）。
+ *
+ * 结构：三道向后掠过的速度线 + 地面投影 + 猫（四腿按奔跑相位摆动 / 身体起伏 /
+ * 尾巴摆动 / 耳朵轻抖）。颜色走本组件自己的变量（奶油猫身 + 品牌蓝点缀），
+ * 深浅两种页面底色都立得住（练习过渡页可能是深底）。
+ */
+
+.rcat {
+  /* 想换主题色时只改这一组变量；--rcat-collar 跟品牌蓝走 */
+  --rcat-body: #ffd9a6;
+  --rcat-body-deep: #f0bd82;
+  --rcat-ink: #35354a;
+  --rcat-pink: #ffb0c0;
+  --rcat-collar: #2563eb;
+  --rcat-bell: #f6c453;
+  --rcat-line: #2563eb;
+  --rcat-shadow: rgba(15, 23, 42, 0.16);
+  position: relative;
+  display: inline-block;
+}
+
+.rcat-svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+/* SVG 内做 CSS 变换必须先定坐标系：以元素自身包围盒为准，
+   旋转轴心才落得到「腿根 / 尾根 / 耳根」。 */
+.rcat-cat,
+.rcat-tail,
+.rcat-ear,
+.rcat-leg,
+.rcat-shadow {
+  transform-box: fill-box;
+}
+
+/* ─── 速度线：向后掠过，制造「向右冲」的方向感 ─────────────────────────── */
+
+.rcat-dash {
+  fill: var(--rcat-line);
+  opacity: 0;
+  animation: rcat-dash 0.55s linear infinite;
+}
+
+.rcat-dash-2 {
+  animation-delay: -0.18s;
+}
+
+.rcat-dash-3 {
+  animation-delay: -0.36s;
+}
+
+@keyframes rcat-dash {
+  0% {
+    transform: translateX(12px);
+    opacity: 0;
+  }
+
+  25% {
+    opacity: 0.85;
+  }
+
+  100% {
+    transform: translateX(-18px);
+    opacity: 0;
+  }
+}
+
+/* ─── 地面投影：身体起跳时略收窄，贴着奔跑节拍 ─────────────────────────── */
+
+.rcat-shadow {
+  transform-origin: 50% 50%;
+  animation: rcat-shadow 0.55s ease-in-out infinite;
+}
+
+@keyframes rcat-shadow {
+  0%,
+  50%,
+  100% {
+    transform: scaleX(1);
+  }
+
+  25%,
+  75% {
+    transform: scaleX(0.88);
+  }
+}
+
+/* ─── 猫本体：0.55s 一个奔跑循环 ─────────────────────────────────────── */
+
+.rcat-cat {
+  transform-origin: 55% 60%;
+  animation: rcat-bob 0.55s ease-in-out infinite;
+}
+
+@keyframes rcat-bob {
+  0%,
+  50%,
+  100% {
+    transform: translateY(0);
+  }
+
+  25% {
+    transform: translateY(-4px) rotate(-1.6deg);
+  }
+
+  75% {
+    transform: translateY(-1.5px) rotate(1.2deg);
+  }
+}
+
+.rcat-tail {
+  transform-origin: 92% 90%; /* 尾根 */
+  animation: rcat-tail 0.55s ease-in-out infinite;
+}
+
+@keyframes rcat-tail {
+  0%,
+  100% {
+    transform: rotate(9deg);
+  }
+
+  50% {
+    transform: rotate(-13deg);
+  }
+}
+
+/* 四条腿以「腿根」为轴摆动：前后腿相位相反，同侧两腿再错开一点，
+   叠出奔跑的对角步态。 */
+.rcat-leg {
+  transform-origin: 50% 4%;
+  animation-duration: 0.55s;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+}
+
+.rcat-leg-ff {
+  animation-name: rcat-leg-front;
+  animation-delay: -0.14s;
+}
+
+.rcat-leg-fn {
+  animation-name: rcat-leg-front;
+}
+
+.rcat-leg-hf {
+  animation-name: rcat-leg-hind;
+  animation-delay: -0.44s;
+}
+
+.rcat-leg-hn {
+  animation-name: rcat-leg-hind;
+  animation-delay: -0.3s;
+}
+
+@keyframes rcat-leg-front {
+  0%,
+  100% {
+    transform: rotate(36deg);
+  }
+
+  50% {
+    transform: rotate(-24deg);
+  }
+}
+
+@keyframes rcat-leg-hind {
+  0%,
+  100% {
+    transform: rotate(-28deg);
+  }
+
+  50% {
+    transform: rotate(32deg);
+  }
+}
+
+/* 耳朵：小幅度抖一下，跟尾巴同一个节拍 */
+.rcat-ear {
+  transform-origin: 50% 100%;
+  animation: rcat-ear 0.55s ease-in-out infinite;
+}
+
+.rcat-ear-2 {
+  animation-delay: -0.27s;
+}
+
+@keyframes rcat-ear {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+
+  50% {
+    transform: rotate(-6deg);
+  }
+}
+
+/* 尊重「减少动态效果」：定格成奔跑姿势，速度线只留淡淡的静态痕迹 */
+@media (prefers-reduced-motion: reduce) {
+  .rcat-dash,
+  .rcat-shadow,
+  .rcat-cat,
+  .rcat-tail,
+  .rcat-leg,
+  .rcat-ear {
+    animation: none;
+  }
+
+  .rcat-dash {
+    opacity: 0.35;
+  }
+}

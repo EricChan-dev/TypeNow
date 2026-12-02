@@ -1,0 +1,33 @@
+/**
+ * 奔跑猫加载 logo（透明底动画 webp）—— 布局与 reduced-motion 兜底。
+ * 动画由 webp 自己播；`size`（高度）通过 --loadcat-size 从组件传入。
+ */
+
+.loadcat {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--loadcat-size, 96px);
+}
+
+.loadcat-img {
+  height: 100%;
+  width: auto;
+  user-select: none;
+  pointer-events: none;
+}
+
+/* 动画态默认显示、静帧隐藏；「减少动态效果」时互换（webp 无法用 CSS 暂停） */
+.loadcat-img--static {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loadcat-img--anim {
+    display: none;
+  }
+
+  .loadcat-img--static {
+    display: block;
+  }
+}

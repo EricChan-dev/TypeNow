@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react"
 import { PRACTICE_LOADING_QUOTES } from "@/lib/practice-loading-quotes"
+import { LoadingCatLogo } from "@/components/common/LoadingCatLogo"
 
 /**
  * 练习页过渡页（加载中）—— 文本课与视频课共用一个。
@@ -23,11 +24,19 @@ import { PRACTICE_LOADING_QUOTES } from "@/lib/practice-loading-quotes"
  *     这块位置留给一句真正的学习技巧 / 打气话，每次进入随机一条。
  *
  * 三个沿用的决定：
- *   1. logo 用 `/brand/icon-180.png`（趴着看书的猫），**不带「码上英语」字标**；
+ *   1. logo 用 `/brand/icon-180.png`（趴着看书的猫），**不带「喵学未来」字标**；
  *   2. 进度条不是真实进度 —— 内容是**一次性**返回的，没有中间刻度可报。做成
  *      「越接近 92% 越慢」的渐近曲线，只表达「还在动」，不谎报百分比；
  *   3. 随机句在 `useEffect` 里抽，不在渲染期抽 —— 服务端与客户端各抽一次会
  *      水合不一致（首屏文案闪一下还会报警告）。
+ *
+ * 2026-12-02 用户决策：徽标区换成全站统一的**奔跑猫加载动图**（common/
+ * RunningCatLoader，纯 SVG + CSS 关键帧），icon-180 logo 与旋转光环退役，
+ * 徽标位的柔光呼吸垫底保留。
+ *
+ * 同日晚些再改（用户：选 muse 批次 B 的视频，抠背景做成透明 webp 当加载 logo）：
+ * 动图从纯 SVG 换成视频生成的透明动画 webp（media/loading-cat.webp），组件改用
+ * common/LoadingCatLogo（高度 120px，宽幅 16:9），reduced-motion 由它自己管。
  */
 
 export function PracticeLoading({ tip }: { tip?: string }) {
@@ -42,17 +51,20 @@ export function PracticeLoading({ tip }: { tip?: string }) {
     return () => clearInterval(timer)
   }, [])
 
-  // 随机取一句。放 effect 里是为了避开 SSR/CSR 抽到不同句子造成的水合差异。
+  // 随机取一句。不能在渲染期抽（SSR/CSR 各抽一次会水合不一致），也不能在 effect
+  // 体内同步 setState（react-hooks/set-state-in-effect 直接拦截），所以放进
+  // setTimeout 回调：首帧与 SSR 一样是空位占行高，下一拍填入真句。
   useEffect(() => {
-    setQuote(PRACTICE_LOADING_QUOTES[Math.floor(Math.random() * PRACTICE_LOADING_QUOTES.length)])
+    const id = window.setTimeout(() => {
+      setQuote(PRACTICE_LOADING_QUOTES[Math.floor(Math.random() * PRACTICE_LOADING_QUOTES.length)])
+    }, 0)
+    return () => window.clearTimeout(id)
   }, [])
 
   return (
     <div className="pl-loading" role="status" aria-live="polite">
       <div className="pl-loading-badge">
-        <span className="pl-loading-halo" aria-hidden="true" />
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img className="pl-loading-logo" src="/brand/icon-180.png" alt="" width={132} height={132} />
+        <LoadingCatLogo size={120} />
       </div>
 
       <div className="pl-loading-title">正在准备这一课</div>
