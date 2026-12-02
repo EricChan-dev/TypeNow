@@ -41,6 +41,7 @@ const VERSION_FOLDER_MAP = {
   闽教版: ["fujian"], 教科版: ["jiaoke"], 粤人版: ["yueren"], 重庆版: ["chongqing"], 陕旅版: ["shanlv"],
   北京版: ["beijing"], 牛津上海版: ["oxford_sh"], 仁爱版: ["renai"], 科普版: ["kepu"],
   沪外教版: ["huwai"], 粤教沪外教版: ["yuejiao_huwai"], 清华版: ["tsinghua"], 湘少版: ["xiangshao"],
+  "外研社版（主编：孙有中）": ["fltrp"], 重庆大学版: ["chongqing"],
   湘鲁版: ["xianglu"], 辽师大版: ["liaoshida"], 川教版: ["chuanjiao"], 接力版: ["jieli"],
 }
 const GRADE_FOLDER_MAP = {
@@ -390,7 +391,7 @@ async function main() {
     const [courses] = await db.query(
       `SELECT id, title, textbook_version, sub_category_key FROM courses
        WHERE category_key='school_sync' AND edition_tag='2026' AND deleted_at IS NULL
-         AND sub_category_key = ? AND is_published = 0
+         AND sub_category_key = ?
          AND textbook_version IN (?)
          AND title LIKE ?`,
       [book.gradeKey, verList, `%${book.term}%`],
