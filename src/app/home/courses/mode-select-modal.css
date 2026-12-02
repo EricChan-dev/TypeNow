@@ -1,15 +1,21 @@
-/* 「选择练习模式」弹窗（ModeSelectModal.tsx）的手写样式 —— 极简清单版。
+/* 「选择练习模式」弹窗（ModeSelectModal.tsx）的手写样式 —— 分栏预览版（方案D）。
  *
  * 为什么单独一份：course-detail.css 是 scripts/extract-course-detail-css.py
  * 的生成物，不能手改；本族选择器收敛在 .msm- 前缀下，由课程详情路由
  * （app/home/courses/[courseId]/page.tsx）引入。
  *
- * 2026-11 用户决策：**只保留极简（mini）一套**。
- * 此前是「五皮肤 + 顶部悬浮切换舱 + localStorage 记忆」的提案版本
- * （gallery 画廊 / sheet 抽屉 / neon 霓虹 / mini 极简 / bento 拼贴）。
- * 用户选定了极简，于是四套皮肤、切换舱与记忆键（typenow:msm-skin）一并删除 ——
- * 弹窗只留「色块图标 + 单选圈 + 一行描述」的清单，零图片、开合最快。
+ * 2026-11 用户决策：只保留极简一个壳。此前是「五皮肤 + 顶部悬浮切换舱 +
+ * localStorage 记忆」的提案版本（gallery / sheet / neon / mini / bento），
+ * 四套皮肤、切换舱与记忆键（typenow:msm-skin）一并删除。
  * 需要找回旧皮肤可看 git 历史（a682f0b 之前的 ModeSelectModal.tsx 与本文件）。
+ *
+ * 2026-12-02 用户决策（方案D）：**极简清单 + 右侧大图预览分栏** ——
+ * 左侧仍是色块图标文字清单（快扫），右侧固定一块大预览图，悬停/聚焦/选中
+ * 哪行就换哪张图；触屏没有 hover，点行即选中，预览跟着选中走并排到面板顶部。
+ * 插图放 public/media/mode-select/<key>.webp（16:10 附近都行，object-fit cover），
+ * 缺图/加载失败自动回退成色块图标，选择永远可用。
+ * 当天曾先做过「2×2 图片卡」，用户看后改选分栏 —— 别再混回卡片网格类名，
+ * 壳仍然只有这一个，别加皮肤切换舱。
  *
  * 弹窗配色写死，不读主题变量——详情页没有暗色主题。移动端断点 ≤768px。
  */
@@ -90,45 +96,62 @@
   color: #334155;
 }
 
-/* ===================== 极简清单 ===================== */
+/* ===================== 分栏：左清单 + 右预览 ===================== */
 
-.msm--mini {
-  width: 460px;
+.msm--split {
+  width: 700px;
   border-radius: 16px;
 }
 
-.msm--mini .msm-head {
+.msm--split .msm-head {
   padding: 20px 22px 2px;
 }
 
-.msm--mini .msm-title {
+.msm--split .msm-title {
   font-size: 17px;
 }
 
-.msm-m-list {
-  padding: 10px 14px 2px;
+.msm-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 264px;
+  gap: 14px;
+  padding: 14px 18px 2px;
+  align-items: stretch;
 }
 
-.msm-m-row {
+/* 左：极简文字清单（快扫），悬停/聚焦驱动右侧预览 */
+.msm-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.msm-row {
   display: flex;
   align-items: center;
   gap: 12px;
   width: 100%;
   text-align: left;
   font-family: inherit;
-  border: 1px solid transparent;
+  border: 1.5px solid transparent;
   background: none;
   border-radius: 12px;
-  padding: 11px 12px;
+  padding: 10px 12px;
   cursor: pointer;
+  touch-action: manipulation;
   transition: background 0.15s, border-color 0.15s;
 }
 
-.msm-m-row:hover {
+.msm-row:hover {
   background: #f8fafc;
 }
 
-.msm-m-ico {
+.msm-row.on {
+  background: #f0f5ff;
+  border-color: #dbe7ff;
+}
+
+.msm-ico {
   width: 38px;
   height: 38px;
   flex: none;
@@ -137,60 +160,27 @@
   border-radius: 11px;
 }
 
-.msm-m-ico--dictation {
-  background: #eff4ff;
-  color: #2563eb;
+/* 预览大图里的兜底图标块：铺满插图区并居中（有图时被插图盖住） */
+.msm-ico--fill {
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
 }
 
-.msm-m-ico--puzzle {
-  background: #fff8ea;
-  color: #f59e0b;
-}
-
-.msm-m-ico--learning {
-  background: #ecfdf5;
-  color: #10b981;
-}
-
-.msm-m-ico--speaking {
-  background: #f5f1fe;
-  color: #8b5cf6;
-}
-
-.msm-m-ico--fingering {
-  background: #fdf2f8;
-  color: #ec4899;
-}
-
-/* 视频跟练的三种非文本模式（dictation 与文本课共用上面那条蓝）。
-   观看=天蓝看片、中译英=靛蓝键盘、跟读=紫话筒，与文本课的紫/绿撞色不重。 */
-.msm-m-ico--watch {
-  background: #ecfeff;
-  color: #0891b2;
-}
-
-.msm-m-ico--c2e {
-  background: #eef2ff;
-  color: #4f46e5;
-}
-
-.msm-m-ico--shadowing {
-  background: #faf5ff;
-  color: #a855f7;
-}
-
-.msm-m-info {
+.msm-row-info {
   flex: 1;
   min-width: 0;
 }
 
-.msm-m-info b {
+.msm-row-info b {
+  display: flex;
+  align-items: center;
   font-size: 14px;
   font-weight: 650;
   color: #1f2937;
 }
 
-.msm-m-info i {
+.msm-row-info i {
   font-style: normal;
   font-size: 10.5px;
   font-weight: 600;
@@ -199,20 +189,22 @@
   border-radius: 999px;
   padding: 2px 8px;
   margin-left: 8px;
-  vertical-align: 2px;
+  flex: none;
 }
 
-.msm-m-info span {
-  display: block;
-  margin-top: 2px;
+.msm-row-info span {
+  display: -webkit-box;
+  margin-top: 3px;
   font-size: 11.5px;
+  line-height: 1.5;
   color: #9ca3af;
-  white-space: nowrap;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
 
-.msm-m-radio {
+/* 选中行右端的小圆点（极简清单的单选指示，2026-12-02 复盘后保留） */
+.msm-row-dot {
   width: 17px;
   height: 17px;
   flex: none;
@@ -220,18 +212,78 @@
   border: 1.8px solid #d1d5db;
   display: grid;
   place-items: center;
-  color: #fff;
   transition: border-color 0.15s, background 0.15s;
 }
 
-.msm-m-row.on {
-  background: #f0f5ff;
-  border-color: #dbe7ff;
-}
-
-.msm-m-row.on .msm-m-radio {
+.msm-row.on .msm-row-dot {
   border-color: #2563eb;
   background: #2563eb;
+  box-shadow: inset 0 0 0 3px #fff;
+}
+
+/* 右：纯图预览面板（无文案，与左侧行重复）。 */
+.msm-prev {
+  display: flex;
+  background: #f8fafc;
+  border: 1.5px solid #eef2f6;
+  border-radius: 14px;
+  padding: 10px;
+}
+
+.msm-prev-art {
+  position: relative;
+  flex: 1;
+  min-height: 150px;
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.msm-prev-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  user-select: none;
+}
+
+/* 图标底色按模式 key 取色；fingering 旧模式已随 v3 删除，色号不再保留。 */
+.msm-ico--dictation {
+  background: #eff4ff;
+  color: #2563eb;
+}
+
+.msm-ico--puzzle {
+  background: #fff8ea;
+  color: #f59e0b;
+}
+
+.msm-ico--learning {
+  background: #ecfdf5;
+  color: #10b981;
+}
+
+.msm-ico--speaking {
+  background: #f5f1fe;
+  color: #8b5cf6;
+}
+
+/* 视频跟练的三种非文本模式（dictation 与文本课共用上面那条蓝）。
+   观看=天蓝看片、中译英=靛蓝键盘、跟读=紫话筒，与文本课的紫/绿撞色不重。 */
+.msm-ico--watch {
+  background: #ecfeff;
+  color: #0891b2;
+}
+
+.msm-ico--c2e {
+  background: #eef2ff;
+  color: #4f46e5;
+}
+
+.msm-ico--shadowing {
+  background: #faf5ff;
+  color: #a855f7;
 }
 
 .msm-m-foot {
@@ -287,8 +339,36 @@
     max-height: calc(100dvh - 24px);
   }
 
-  .msm--mini {
+  .msm--split {
     width: 100%;
+  }
+
+  /* 手机上没有 hover：预览排到清单上方，点行选中后预览跟着换图 */
+  .msm-split {
+    grid-template-columns: 1fr;
+    padding: 12px 14px 2px;
+  }
+
+  .msm-prev {
+    order: -1;
+  }
+
+  .msm-prev-art {
+    flex: none;
+    min-height: 0;
+    aspect-ratio: 16 / 9;
+  }
+
+  .msm-row {
+    padding: 9px 10px;
+  }
+
+  .msm-row-info b {
+    font-size: 13px;
+  }
+
+  .msm-row-info span {
+    font-size: 11px;
   }
 
   .msm-m-foot {

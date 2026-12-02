@@ -33,6 +33,14 @@ const MODE_ICONS: Record<VideoPracticeMode, LucideIcon> = {
   shadowing: Mic,
 }
 
+/** 模式插图（2026-12-02 方案D 分栏预览改版，与文本课共用 public 资源；听写同图）。 */
+const MODE_IMAGES: Record<VideoPracticeMode, string> = {
+  watch: "/media/mode-select/watch.webp",
+  c2e: "/media/mode-select/c2e.webp",
+  dictation: "/media/mode-select/dictation.webp",
+  shadowing: "/media/mode-select/shadowing.webp",
+}
+
 /**
  * 图标包一层 `<i>`：课程目录那套 CSS 的 `i` 规则（字号/颜色）落在包装上，
  * svg 的尺寸由 `size` 自己给，所以包装只负责对齐。
@@ -54,6 +62,7 @@ const MODE_OPTIONS: readonly ModeOption[] = VIDEO_PRACTICE_MODES.map((m) => ({
   tag: VIDEO_MODE_TAGS[m],
   desc: VIDEO_MODE_DESCS[m],
   icon: MODE_ICONS[m],
+  image: MODE_IMAGES[m],
 }))
 
 /**

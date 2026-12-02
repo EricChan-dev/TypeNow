@@ -12,12 +12,15 @@ import { PRACTICE_MODES, PRACTICE_MODE_LABELS, type PracticeMode } from "@/lib/p
  * `/home/learn/...`，而是先弹这个弹窗；「开始练习」才带 `&mode=` 跳转，
  * 「取消」/ESC/点遮罩关闭并留在详情页。
  *
- * 2026-11 用户决策：**只做极简清单**（色块图标 + 单选圈 + 一行描述，零图片）。
- * 此前有一版「五皮肤 + 顶部悬浮切换舱 + localStorage 记忆」的设计提案
- * （gallery / sheet / neon / mini / bento），用户选定了极简 —— 其余四套皮肤、
- * 切换舱、记忆键 `typenow:msm-skin` 与 neon 的数字键快选已全部删除。
- * 别再把切换舱加回来：一个弹窗五套外观是设计比稿的形态，不是产品形态。
- * （需要旧皮肤看 git 历史，a682f0b 之前的本文件与 mode-select-modal.css。）
+ * 2026-11 用户决策曾是「极简清单」（色块图标 + 单选圈，零图片）；五皮肤提案
+ * （gallery / sheet / neon / mini / bento）与切换舱、记忆键 `typenow:msm-skin`
+ * 已全部删除 —— 别再把切换舱加回来：一个弹窗五套外观是设计比稿的形态。
+ * （需要旧版看 git 历史，a682f0b 之前的本文件与 mode-select-modal.css。）
+ *
+ * 2026-12-02 用户决策：加直观插图（用户用 AI 生成，放
+ * `public/media/mode-select/<key>.webp`），缺图/加载失败自动回退成色块图标。
+ * 形态先做过 2×2 图片卡，用户看后改选 **方案D：极简清单 + 右侧大图预览分栏**
+ * （交互与样式见 ModePicker / mode-select-modal.css），视频跟练同步换装。
  *
  * 画的部分已抽到 `ModePicker`：视频跟练（观看/中译英/听写/跟读）用的是同一个
  * 框、同一份样式，只是换一份 options —— 用户明确要求「复用之前的句子练习模式
@@ -40,12 +43,24 @@ const MODE_DESCS: Record<PracticeMode, string> = {
   speaking: "跟读句子练发音，AI 实时纠错",
 }
 
-/** 模式图标（极简清单的色块图标）。 */
+/** 模式图标（插图缺图/加载失败时的兜底色块图标）。 */
 const MODE_ICONS: Record<PracticeMode, LucideIcon> = {
   dictation: Headphones,
   puzzle: Puzzle,
   learning: BookOpen,
   speaking: Mic,
+}
+
+/**
+ * 模式插图（2026-12-02 图片卡改版）。
+ * 用户用 AI 生成后放进 public/media/mode-select/；文件没生成时选择框自动
+ * 退回色块图标，不需要等图片齐了才能上线。
+ */
+const MODE_IMAGES: Record<PracticeMode, string> = {
+  dictation: "/media/mode-select/dictation.webp",
+  puzzle: "/media/mode-select/puzzle.webp",
+  learning: "/media/mode-select/learning.webp",
+  speaking: "/media/mode-select/speaking.webp",
 }
 
 const MODE_OPTIONS: readonly ModeOption[] = PRACTICE_MODES.map((m) => ({
@@ -54,6 +69,7 @@ const MODE_OPTIONS: readonly ModeOption[] = PRACTICE_MODES.map((m) => ({
   tag: MODE_TAGS[m],
   desc: MODE_DESCS[m],
   icon: MODE_ICONS[m],
+  image: MODE_IMAGES[m],
 }))
 
 export function ModeSelectModal({
