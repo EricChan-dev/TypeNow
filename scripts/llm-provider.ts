@@ -119,7 +119,8 @@ const providers: Provider[] = [
       temperature: Math.min(opts.temperature ?? 0.7, 1),
       max_tokens: opts.maxTokens,
       // glm-4.5-flash 默认开思考：实测同一句成分切分，开思考时温度被忽略且更慢。
-      thinking: { type: "disabled" },
+      // glm-5.x 强制思考（disabled 报 1210「该模型始终思考」）：只收 effort low/high/max，低档位保吞吐。
+      thinking: GLM_MODEL.startsWith("glm-5") ? { effort: "low" } : { type: "disabled" },
     }),
   },
 ]
