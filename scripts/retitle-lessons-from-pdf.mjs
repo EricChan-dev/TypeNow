@@ -257,7 +257,7 @@ function detectUnitInfo(pages) {
               if (tail.split(" ").length < 3) {
                 for (let k = j + 1; k <= j + 2 && tail.split(" ").length < 3; k++) {
                   const cont = (lines[k] ?? "").trim().split(/\s{2,}/)[0]?.trim() ?? ""
-                  if (/^[A-Z][a-zA-Z'!?&-]{1,14}$/.test(cont) && !/Unit|Lesson|Module|Big Question/i.test(cont)) tail += " " + cont
+                  if (/^[A-Z][a-zA-Z'!?&-]*(\s+[A-Z][a-zA-Z'!?&-]*)*$/.test(cont) && !/Unit|Lesson|Module|Big Question/i.test(cont)) tail += " " + cont
                   else break
                 }
               }
