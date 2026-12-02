@@ -362,7 +362,7 @@ export function CourseDetailClient({
     }
   }
 
- // 加入课程：成功 → toast 遮罩 + 人数 +1 + 按钮翻成「已加入课程库/移除」
+ // 加入课程：成功 → toast 遮罩 + 人数 +1 + 按钮翻成「去学习/移除」
   const enroll = async () => {
     if (busy) return
     setBusy(true)
@@ -600,11 +600,15 @@ export function CourseDetailClient({
                 </button>
               ) : (
                 <>
-                  <button type="button" className="btn-add-course added">
+                  <button
+                    type="button"
+                    className="btn-go-study"
+                    onClick={() => router.push(courseDetailHref(courseId, parseCourseOrigin(from)))}
+                  >
                     <Icon>
-                      <CheckCircle2 size={16} />
+                      <PlayCircle size={16} />
                     </Icon>
-                    已加入课程库
+                    去学习
                   </button>
                   <button
                     type="button"
