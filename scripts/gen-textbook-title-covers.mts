@@ -379,6 +379,110 @@ function zhipuKey(): string {
   return key
 }
 
+// ── PIXEL 生图平台（agent3.shyfai.cn，OpenAI 兼容线）────────────────────────
+// keys/pic_api.txt 末尾的 JSON 里带 OPENAI_API_KEY（平台 Key）。
+const PIXEL_BASE = (process.env.PIXEL_BASE ?? "https://agent3.shyfai.cn").replace(/\/+$/, "")
+const PIXEL_MODEL = process.env.PIXEL_MODEL ?? "gpt-image-2"
+// 平台实测可用尺寸不含 1440x960，用同为 3:2 的 1536x1024，compose 会等比铺进画布。
+const PIXEL_SIZE = process.env.PIXEL_SIZE ?? "1536x1024"
+
+function pixelKey(): string {
+  const raw = fs.readFileSync(path.join(ROOT, "keys/pic_api.txt"), "utf8")
+  const m = raw.match(/\{[^{}]*OPENAI_API_KEY[^{}]*\}/)
+  if (!m) throw new Error("keys/pic_api.txt 里找不到 OPENAI_API_KEY JSON")
+  const key = JSON.parse(m[0].replace(/,(?=\s*})/g, "")).OPENAI_API_KEY?.trim()
+  if (!key) throw new Error("pic_api.txt JSON 里 OPENAI_API_KEY 为空")
+  return key
+}
+
+/** PIXEL 平台不支持 negative_prompt 参数，负面词拼进提示词。 */
+function pixelPrompt(s: Sample): string {
+  return `${scenePrompt(s)} 画面中严禁出现：${NEGATIVE}。`
+}
+
+// COVER_CDN_KEY=1 → 用 keys/cdn_key.txt 的 key 走平台直传我们 CDN（交付慢 ~78s/张）；
+// 不设 → 普通模式，平台返回自己的资产地址（快 ~25s/张）。
+function coverCdnKey(): string | null {
+  const v = process.env.COVER_CDN_KEY?.trim()
+  if (!v) return null
+  if (v !== "1") return v
+  return fs.readFileSync(path.join(ROOT, "keys/cdn_key.txt"), "utf8").trim() || null
+}
+
+async function pixelPoll(statusUrl: string): Promise<string> {
+  const auth = { Authorization: `Bearer ${pixelKey()}` }
+  for (let i = 0; i < 30; i++) {
+    await new Promise((r) => setTimeout(r, 6000))
+    const res = await fetch(statusUrl, { headers: auth, signal: AbortSignal.timeout(20_000) })
+    const json: any = await res.json().catch(() => null)
+    const status = String(json?.status ?? "")
+    if (status === "completed") {
+      const url = json?.data?.[0]?.url ?? json?.url
+      if (typeof url === "string" && url) return url
+      throw new Error(`任务完成但无图：${JSON.stringify(json).slice(0, 160)}`)
+    }
+    if (status === "failed" || status === "cancelled") {
+      throw new Error(`任务 ${status} ${JSON.stringify(json?.error ?? {}).slice(0, 140)}`)
+    }
+  }
+  throw new Error("轮询超时（180s）任务未完成")
+}
+
+async function pixelGen(s: Sample): Promise<Buffer> {
+  const cdnKey = coverCdnKey()
+  const body: Record<string, unknown> = {
+    model: PIXEL_MODEL,
+    prompt: pixelPrompt(s),
+    n: 1,
+    size: PIXEL_SIZE,
+    response_format: "url",
+    client_reference: `cover-${hashOf(s.key + s.scene)}`,
+  }
+  if (cdnKey) body.cdn_key = cdnKey
+  let lastErr: Error | null = null
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const t0 = Date.now()
+    try {
+      const res = await fetch(`${PIXEL_BASE}/v1/images/generations`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${pixelKey()}`,
+          "Content-Type": "application/json",
+          // 幂等键 = 前缀 + 内容 hash：同内容重试/重跑平台复用原任务不重复计费
+          "Idempotency-Key": `covgen-${hashOf(s.key + s.scene)}-${attempt ? "r" + attempt : "a"}`,
+        },
+        body: JSON.stringify(body),
+        // cdn_key 交付模式实测 ~103s/张（生成 ~25s + 交付 ~78s），给足 240s
+        signal: AbortSignal.timeout(cdnKey ? 240_000 : 150_000),
+      })
+      const text = await res.text()
+      if (!res.ok) throw new Error(`HTTP ${res.status} ${text.slice(0, 160)}`)
+      const json: any = JSON.parse(text)
+      const status = String(json?.status ?? "")
+      let url: string | undefined = json?.data?.[0]?.url
+      if (status && status !== "completed") {
+        // 202 / queued 受理态：用服务端原样给的 status_url 轮询
+        const raw =
+          (typeof json?.status_url === "string" && json.status_url) ||
+          (typeof json?.poll_url === "string" && json.poll_url) ||
+          (typeof json?.request_id === "string" && json.request_id ? `/v1/images/tasks/${json.request_id}` : "")
+        if (!raw) throw new Error(`受理但缺 status_url：${text.slice(0, 160)}`)
+        url = await pixelPoll(raw.startsWith("http") ? raw : `${PIXEL_BASE}${raw}`)
+      }
+      if (!url) throw new Error(`响应无图地址：${text.slice(0, 160)}`)
+      const img = await fetch(url, { signal: AbortSignal.timeout(120_000) })
+      if (!img.ok) throw new Error(`下载图片失败 HTTP ${img.status}`)
+      return Buffer.from(await img.arrayBuffer())
+    } catch (e) {
+      // 平台偶发 477（上游失败/审核误伤）与超时：退避重试
+      lastErr = e as Error
+      console.log(`  pixel 重试 ${attempt + 1}/3（${((Date.now() - t0) / 1000).toFixed(0)}s）：${lastErr.message.slice(0, 120)}`)
+      await new Promise((r) => setTimeout(r, 3000))
+    }
+  }
+  throw lastErr ?? new Error("pixel 生成失败")
+}
+
 /** 场景描述交给模型前先去掉标题文字：「【人教版】…【2026版课本同步】」这种不能进画面。 */
 function scenePrompt(s: Sample): string {
   return (
@@ -393,6 +497,8 @@ function scenePrompt(s: Sample): string {
 }
 
 async function genScene(s: Sample): Promise<Buffer> {
+  // COVER_IMAGE_PROVIDER=pixel 走生图平台；默认仍走智谱 glm-image
+  if (process.env.COVER_IMAGE_PROVIDER === "pixel") return pixelGen(s)
   const res = await fetch(IMAGE_URL, {
     method: "POST",
     headers: { Authorization: `Bearer ${zhipuKey()}`, "Content-Type": "application/json" },
@@ -509,32 +615,60 @@ async function main() {
     let ok = 0
     const fails: string[] = []
     const planned = new Set<string>()
-    for (const it of list) {
+    // COVER_CONC>1 走并发池：pixel 平台实测 ≤200 socket 零失败（≥400 才连接重置）
+    const conc = Math.max(1, Number(process.env.COVER_CONC ?? 1))
+    const workOne = async (it: BatchItem, no: number) => {
       const { line1, line2 } = titleLines(it.title)
       const stage: Stage = it.stage ?? "primary"
       const scene = it.scene ?? autoScene(it.title, stage, it.id, planned)
       const sceneFile = path.join(OUT_DIR, `scene-${it.id}.webp`)
       const coverFile = path.join(OUT_DIR, `cover-${it.id}.webp`)
       try {
+        if (!FORCE && fs.existsSync(coverFile)) {
+          ok++
+          console.log(`= [${no}] ${line1}｜${line2} 已有成品，跳过`)
+          return
+        }
         let sceneBuf: Buffer
         if (!FORCE && fs.existsSync(sceneFile)) {
           sceneBuf = fs.readFileSync(sceneFile)
-          console.log(`· ${line1}｜${line2} 复用已有场景`)
         } else {
           const raw = await genScene({ key: it.id, title: it.title, scene, stage })
           sceneBuf = await sharp(raw).webp({ quality: 92 }).toBuffer()
           fs.writeFileSync(sceneFile, sceneBuf)
-          console.log(`✓ ${line1}｜${line2} 场景已出`)
-          await new Promise((r) => setTimeout(r, 8000))
         }
         fs.writeFileSync(coverFile, await compose(sceneBuf, line1, line2))
         ok++
+        console.log(`✓ [${no}/${list.length}] ${line1}｜${line2}`)
       } catch (e: any) {
         fails.push(`${it.title} ${e.message}`)
-        console.error(`✗ ${line1}｜${line2} ${e.message}`)
+        console.error(`✗ [${no}/${list.length}] ${line1}｜${line2} ${e.message}`)
       }
     }
+    if (conc === 1) {
+      let no = 0
+      for (const it of list) {
+        await workOne(it, ++no)
+        if (!fs.existsSync(path.join(OUT_DIR, `scene-${it.id}.webp`))) {
+          // 串行模式下保留节流，避免打进限流窗口
+          await new Promise((r) => setTimeout(r, Number(process.env.GEN_IMAGE_INTERVAL_MS ?? 8000)))
+        }
+      }
+    } else {
+      console.log(`并发 ${conc} 跑 ${list.length} 门`)
+      let cursor = 0
+      await Promise.all(
+        Array.from({ length: Math.min(conc, list.length) }, async () => {
+          while (true) {
+            const i = cursor++
+            if (i >= list.length) return
+            await workOne(list[i], i + 1)
+          }
+        })
+      )
+    }
     console.log(`完成 ${ok}/${list.length}${fails.length ? `，失败 ${fails.length}` : ""}`)
+    if (fails.length) console.log(fails.map((f) => `  - ${f}`).join("\n"))
     return
   }
 
@@ -589,7 +723,7 @@ async function main() {
       fs.writeFileSync(file, out)
       console.log(`✓ ${s.key}  ${line1} ｜ ${line2}  → ${path.relative(ROOT, file)}`)
       // 出图有节流要求，避免打进 1302 惩罚窗口
-      await new Promise((r) => setTimeout(r, 8000))
+      await new Promise((r) => setTimeout(r, Number(process.env.GEN_IMAGE_INTERVAL_MS ?? 8000)))
     } catch (e: any) {
       console.error(`✗ ${s.key} ${e.message}`)
     }
