@@ -176,7 +176,8 @@ describe("配图顺序与口语开关（2026-11 用户三条反馈的后两条�
   it("口语模式：配图受设置里的 sentenceImage 开关控制，且复用同一个偏好", () => {
     // 不新开 localStorage 键 —— 用户心智是「练的时候要不要看图」，
     // 不是听写/口语各一套。父组件已经读好偏好，这里只透传。
-    expect(src).toContain("image={sentenceImage ? sentenceStageImage : null}")
+    // （2026-12-02 起开关生效值由 courseImageTier/imagePref 派生为 effectiveSentenceImage。）
+    expect(src).toContain("image={effectiveSentenceImage ? sentenceStageImage : null}")
   })
 
   it("口语模式：图由 SpeakingPractice 自己画在译文下方", () => {

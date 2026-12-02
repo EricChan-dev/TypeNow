@@ -6272,6 +6272,27 @@
 }
 
 /*
+  冷门课「此课程暂不支持图片」提示（2026-12-02 用户定）。热度分档见
+  lib/course-image-tier：冷门课句图覆盖太低，默认整课关图，避免
+  「一句有一张、下一句没有」的观感；这行小字占在原句图槽位的位置，
+  宽度与句图同源（min(420px, 72vw)），切到有图的课不会有排版跳变。
+*/
+.practice-shell .course-image-off {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: min(420px, 72vw);
+    margin: 0 0 14px;
+    padding: 12px 16px;
+    border: 1px dashed rgba(0, 240, 255, 0.14);
+    border-radius: 16px;
+    background: rgba(102, 126, 234, 0.08);
+    color: rgba(255, 255, 255, 0.45);
+    font-size: 13px;
+    text-align: center;
+}
+
+/*
   ── 句图动画（2026-11，用户：「练习页的句图增加动画效果，参考哇学社」）──────
   参考的是哇学社那种「画面轻轻活过来」的手感，不是弹跳抢注意力：
     · 入场 `sentence-image-in`：淡入 + 从 92% 放到 100%，同时上浮 10px，

@@ -8,6 +8,7 @@ import type { Sentence, Word } from "@/types"
 import { MISTAKE_THRESHOLD_FOR_REVIEW } from "@/lib/review-rules"
 import { createReviewSubmission } from "@/lib/review-submission"
 import { resolvePracticeImage } from "@/lib/practice-image"
+import { courseImageTier, type CourseImageTier } from "@/lib/course-image-tier"
 import { practiceImageUrls, prefetchImageSequence, shouldPrefetchImages } from "@/lib/practice-image-prefetch"
 import { useSentenceImageIndex } from "@/lib/sentence-images-store"
 import { PracticeImage } from "@/components/home/learn/PracticeImage"
@@ -61,6 +62,7 @@ import {
   saveFragmentMode,
   saveLoopCount,
   saveNextPreview,
+  hasSentenceImagePref,
   saveSentenceImage,
   saveShowChinese,
   saveShowPhonetics,
@@ -568,6 +570,20 @@ export function DictationPractice({
   const [confetti, setConfetti] = useState(true)
   const [audioVisualizer, setAudioVisualizer] = useState(true)
   const [sentenceImage, setSentenceImage] = useState(false)
+  /*
+    课程热度档（hot/cold）与用户显式偏好，见 lib/course-image-tier（2026-12-02）。
+    `courseImageTierState` 为 null = 课程信息（learner_count）还没回来；
+    `imagePref` 为 null = 用户从没拨过「显示配图」开关。生效值不回写 state，
+    由下面的 `effectiveSentenceImage` **派生**（用户显式设置 > 课程档默认 >
+    维持旧行为）—— 用派生值代替 effect 里的同步 setState，避免级联渲染。
+  */
+  const [courseImageTierState, setCourseImageTierState] = useState<CourseImageTier | null>(null)
+  const [imagePref, setImagePref] = useState<boolean | null>(null)
+  /** 「显示配图」的生效开关：用户显式拨过 > 课程热度档默认（hot 开 / cold 关）。
+   *  两者都没落定时维持 `sentenceImage`（初始 false = 旧行为的「先不显示」，
+   *  用户在课程信息回来前拨过的开关也记在这上面）。 */
+  const effectiveSentenceImage =
+    imagePref !== null ? imagePref : courseImageTierState === null ? sentenceImage : courseImageTierState === "hot"
   // 拆句重组配图开关。纯偏好，没有功能依赖，所以可以完整实现。键值是 'true'/'false' 字符串。
   const [fragmentImage, setFragmentImage] = useState(true)
   /**
@@ -762,7 +778,7 @@ export function DictationPractice({
        }
       if (patch.showBlankPhonetic !== undefined) setSlotPhonetics(patch.showBlankPhonetic)
       if (patch.segmentPracticeEnabled !== undefined) setFragmentMode(patch.segmentPracticeEnabled)
-      if (patch.showCourseImage !== undefined) { setSentenceImage(patch.showCourseImage); saveSentenceImage(patch.showCourseImage) }
+      if (patch.showCourseImage !== undefined) { setImagePref(patch.showCourseImage); setSentenceImage(patch.showCourseImage); saveSentenceImage(patch.showCourseImage) }
       if (patch.showChinese !== undefined) { setShowChinese(patch.showChinese); saveShowChinese(lessonId, patch.showChinese) }
       if (patch.showPhonetics !== undefined) { setShowPhonetics(patch.showPhonetics); saveShowPhonetics(patch.showPhonetics) }
       if (patch.slotPhonetics !== undefined) { setSlotPhonetics(patch.slotPhonetics); saveSlotPhonetics(patch.slotPhonetics) }
@@ -1835,42 +1851,52 @@ export function DictationPractice({
    *      进课就把这一课所有会用到的图按句子顺序串行拉一遍，当前这句的图永远
    *      排在队首，剩下的一张接一张在空闲时补完。
    *
-   * 开关沿用设置里的 `sentenceImage`（state 名与 localStorage key 都没改，老用户
-   * 偏好不丢，UI 文案是「显示配图」）。
+   * 开关生效值见上面的 `effectiveSentenceImage`（state 名与 localStorage key 都没改，
+   * 老用户偏好不丢，UI 文案是「显示配图」）。
    */
   const availableSentenceImages = useSentenceImageIndex()
 
   /**
-   * 整句阶段：有句图就显示；没有就**不显示**——词图兜底已按 2026-11-30 P0
-   * 关闭（词图池换源后是外部课程封面，会「说了另一件事」，见 lib/practice-image）。
+   * 整句阶段：句图优先；没有句图时按课程热度档退词图 —— 热度课放宽到全部
+   * 实词（`wordFallbackPos: "any"`），冷门课 noun-only（开关与档位见
+   * lib/course-image-tier，2026-12-02 用户定）。都没有就**不渲染**。
    */
   const sentenceStageImage = useMemo(
     () =>
-      sentenceImage
-        ? resolvePracticeImage(sentence?.english, null, availableSentenceImages, sentence?.words)
+      effectiveSentenceImage
+        ? resolvePracticeImage(sentence?.english, null, availableSentenceImages, sentence?.words, {
+            wordFallbackPos: courseImageTierState === "hot" ? "any" : "noun-only",
+          })
         : null,
-    [sentenceImage, sentence?.english, sentence?.words, availableSentenceImages],
+    [effectiveSentenceImage, sentence?.english, sentence?.words, availableSentenceImages, courseImageTierState],
   )
 
-  /** 拆句重组阶段：同样只认句图（整句的场景图）；词图兜底已关，见上面那条。 */
+  /** 拆句重组阶段：同样句图优先、按热度档退词图，见上面那条。 */
   const fragmentStageImage = useMemo(
     () =>
-      sentenceImage
+      effectiveSentenceImage
         ? resolvePracticeImage(
             sentence?.english,
             currentFragment?.text,
             availableSentenceImages,
             sentence?.words,
+            {
+              wordFallbackPos: courseImageTierState === "hot" ? "any" : "noun-only",
+            },
           )
         : null,
     [
-      sentenceImage,
+      effectiveSentenceImage,
       sentence?.english,
       sentence?.words,
       currentFragment?.text,
       availableSentenceImages,
+      courseImageTierState,
     ],
   )
+
+  /** 冷门课「此课程暂不支持图片」提示：档位=cold 且配图未开启时显示（2026-12-02 用户定）。 */
+  const showCourseImageOffNotice = courseImageTierState === "cold" && !effectiveSentenceImage
 
   /**
    * 整课配图预取（2026-11 用户要求）。
@@ -1890,14 +1916,18 @@ export function DictationPractice({
 
   const prefetchOrder = useMemo(
     () =>
-      sentenceImage && sentences.length > 0
+      effectiveSentenceImage && sentences.length > 0
         ? practiceImageUrls(
             sentences.map((s) => ({ english: s.english, words: s.words })),
             availableSentenceImages,
-            { startIndex: currentIndex },
+            {
+              startIndex: currentIndex,
+              // 与页面渲染同源：热度课放宽到全部实词，见 lib/course-image-tier。
+              wordFallbackPos: courseImageTierState === "hot" ? "any" : "noun-only",
+            },
           )
         : [],
-    [sentenceImage, sentences, availableSentenceImages, currentIndex],
+    [effectiveSentenceImage, sentences, availableSentenceImages, currentIndex, courseImageTierState],
   )
 
   useEffect(() => {
@@ -2082,7 +2112,8 @@ export function DictationPractice({
     setNextPreview(loadNextPreview())
     setConfetti(loadConfetti())
     setAudioVisualizer(loadAudioVisualizer())
-    setSentenceImage(loadSentenceImage())
+    // 只记「用户显式偏好」：没设置过（键不存在）留给上面的热度档 effect 按课程定默认。
+    setImagePref(hasSentenceImagePref() ? loadSentenceImage() : null)
     setFragmentImage(loadFragmentImage())
     setFragmentMode(loadFragmentMode())
     setSlotHint(loadSlotHint())
@@ -2461,7 +2492,12 @@ export function DictationPractice({
   useEffect(() => {
     fetch(`/api/courses/${courseId}`)
       .then((r) => (r.ok ? r.json() : null))
-      .then((j) => { if (j?.data?.title) setCourseTitle(j.data.title) })
+      .then((j) => {
+        if (!j?.data) return
+        if (j.data.title) setCourseTitle(j.data.title)
+        // 课程热度档：learner_count 直接来自课程行（见 lib/course-image-tier）。
+        setCourseImageTierState(courseImageTier(j.data.learnerCount))
+      })
       .catch((e) => { console.error(e) })
     fetch(`/api/courses/${courseId}/lessons`)
       .then((r) => (r.ok ? r.json() : null))
@@ -5534,7 +5570,7 @@ export function DictationPractice({
               showPhonetics={slotPhonetics}
               /*
                 配图：2026-11 用户要求「口语模式也可以选是否展示配图」。
-                开关沿用设置里那条 `sentenceImage`（与听写共用同一个偏好，
+                开关生效值用 `effectiveSentenceImage`（与听写共用同一个偏好，
                 不另开一个键 —— 用户的心智是「我练的时候要不要看图」，
                 不是「听写要不要看、口语要不要看」两套）。
 
@@ -5542,7 +5578,7 @@ export function DictationPractice({
                 译文；只有画在它里面，才能保证「中文在上、图在下」这条
                 统一顺序（见该组件的 `image` prop）。
               */
-              image={sentenceImage ? sentenceStageImage : null}
+              image={effectiveSentenceImage ? sentenceStageImage : null}
               onResult={handleSpeakingScore}
               onAdvance={handleSpeakingAdvance}
             />
@@ -5581,6 +5617,8 @@ export function DictationPractice({
               </div>
               {sentenceStageImage ? (
                 <PracticeImage key={sentenceStageImage.url} image={sentenceStageImage} />
+              ) : showCourseImageOffNotice ? (
+                <div className="course-image-off">此课程暂不支持图片</div>
               ) : null}
 
               <div className="input-slots-container" id="inputContainer">
@@ -5648,6 +5686,8 @@ export function DictationPractice({
               </div>
               {sentenceStageImage ? (
                 <PracticeImage key={sentenceStageImage.url} image={sentenceStageImage} />
+              ) : showCourseImageOffNotice ? (
+                <div className="course-image-off">此课程暂不支持图片</div>
               ) : null}
 
               <div className="input-slots-container" id="inputContainer">
@@ -5712,6 +5752,8 @@ export function DictationPractice({
                   */}
                   {fragmentStageImage ? (
                     <PracticeImage key={fragmentStageImage.url} image={fragmentStageImage} compact />
+                  ) : showCourseImageOffNotice ? (
+                    <div className="course-image-off">此课程暂不支持图片</div>
                   ) : null}
 
                   <div
@@ -5832,6 +5874,8 @@ export function DictationPractice({
                   */}
                   {sentenceStageImage ? (
                     <PracticeImage key={sentenceStageImage.url} image={sentenceStageImage} />
+                  ) : showCourseImageOffNotice ? (
+                    <div className="course-image-off">此课程暂不支持图片</div>
                   ) : null}
 
                   {/*
