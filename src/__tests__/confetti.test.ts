@@ -21,9 +21,9 @@ const COMPLETION_COLORS = [
   "#ff0040", "#fbbf24", "#3b82f6", "#8b5cf6", "#ec4899", "#10b981", "#00ffff",
 ]
 
-interface Drawn { x: number; y: number; color: string }
+interface Drawn { x: number; y: number; color: string; shape: string }
 
-/** 造一个假的 2d 上下文，把每次 ellipse 的落点与颜色记下来。 */
+/** 造一个假的 2d 上下文，把每次粒子绘制的落点、颜色与形状记下来。 */
 function makeFakeCtx(drawn: Drawn[]) {
   let tx = 0
   let ty = 0
@@ -31,15 +31,23 @@ function makeFakeCtx(drawn: Drawn[]) {
   return {
     globalAlpha: 1,
     fillStyle: "#000",
+    strokeStyle: "#000",
+    lineWidth: 1,
     setTransform: vi.fn(),
     clearRect: vi.fn(),
     beginPath: vi.fn(),
+    moveTo: vi.fn(),
+    lineTo: vi.fn(),
+    closePath() { drawn.push({ x: tx, y: ty, color: String(this.fillStyle), shape: "star" }) },
     fill: vi.fn(),
+    stroke: vi.fn(),
     save() { stack.push([tx, ty]) },
     restore() { const p = stack.pop(); if (p) { tx = p[0]; ty = p[1] } },
     translate(x: number, y: number) { tx = x; ty = y },
     rotate: vi.fn(),
-    ellipse() { drawn.push({ x: tx, y: ty, color: String(this.fillStyle) }) },
+    ellipse() { drawn.push({ x: tx, y: ty, color: String(this.fillStyle), shape: "oval" }) },
+    fillRect() { drawn.push({ x: tx, y: ty, color: String(this.fillStyle), shape: "ribbon" }) },
+    arc() { drawn.push({ x: tx, y: ty, color: String(this.strokeStyle), shape: "ring" }) },
   }
 }
 
@@ -222,6 +230,30 @@ describe("confetti（打桩浏览器）", () => {
     // 再发一次应该重建画布（复用同一个 canvas 变量但重新 createElement）。
     fireSuccessBurst()
     expect(b.canvases.length).toBe(2)
+    resetConfetti()
+  })
+
+  it("burst / party / sparkle 三套答对特效各自具备独立几何形态与发射轨迹", async () => {
+    const b = installBrowserStubs()
+    const { fireSuccessBurst, resetConfetti } = await loadModule()
+
+    fireSuccessBurst("burst")
+    expect(b.stepFresh()).toBe(38)
+    expect(b.drawn.every((d) => d.shape === "ribbon")).toBe(true)
+    vi.advanceTimersByTime(300)
+    expect(b.stepFresh()).toBe(38 + 32 + 32)
+    resetConfetti()
+
+    fireSuccessBurst("party")
+    expect(b.stepFresh()).toBe(84)
+    expect(b.drawn.some((d) => d.x < 250)).toBe(true)
+    expect(b.drawn.some((d) => d.x > 750)).toBe(true)
+    resetConfetti()
+
+    fireSuccessBurst("sparkle")
+    expect(b.stepFresh()).toBe(56)
+    expect(b.drawn.some((d) => d.shape === "star")).toBe(true)
+    expect(b.drawn.some((d) => d.shape === "ring")).toBe(true)
     resetConfetti()
   })
 })

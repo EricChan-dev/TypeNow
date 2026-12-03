@@ -140,12 +140,13 @@ import { prefetchTtsAudio } from "@/lib/tts-client"
 import {
   attachVisualizer,
   setVisualizerPrepareHook,
+  setVisualizerStyle,
   startVisualizer,
   stopVisualizer,
   unlockAudioContext,
 } from "@/lib/audio-visualizer"
 import { primeSfxAudio } from "@/lib/sfx"
-import { fireSuccessBurst, startCompletionFireworks, resetConfetti } from "@/lib/confetti"
+import { fireSuccessBurst, startCompletionFireworks, resetConfetti, type SuccessBurstStyle } from "@/lib/confetti"
 import { toast } from "sonner"
 import {
   track,
@@ -173,6 +174,7 @@ import {
 import { InlineSpeakingBar } from "@/components/home/learn/InlineSpeakingBar"
 import { SpeakingPractice } from "@/components/home/learn/SpeakingPractice"
 import { PuzzlePractice } from "@/components/home/learn/PuzzlePractice"
+import { SentenceDirectoryDrawer } from "@/components/home/learn/SentenceDirectoryDrawer"
 import { LetterPuzzlePractice } from "@/components/home/learn/LetterPuzzlePractice"
 import { WordDetailCard } from "@/components/home/learn/WordDetailCard"
 import { SentenceExplainPanel } from "@/components/home/learn/SentenceExplainPanel"
@@ -629,7 +631,7 @@ export function DictationPractice({
    * 把真正的输入槽挤到屏幕中段。用户仍可在顶栏开关里手动打开（按课时记忆）。
    * 首帧给 true 只是 SSR 占位，effect 里写入真实值。
    */
-  const [fingeringEnabled, setFingeringEnabled] = useState(true)
+  const [fingeringEnabled, setFingeringEnabled] = useState(false)
   const [fingeringErrorKey, setFingeringErrorKey] = useState<string | null>(null)
   /**
    * 键盘风格（2026-11）：默认 `"frost"`（磨砂玻璃），可选糖果 / 彩虹 / 馒头等
@@ -651,7 +653,7 @@ export function DictationPractice({
   const [toolbarDensity, setToolbarDensity] = useState<ToolbarDensity>("normal")
   // 初值同时来自 SSR（cookie）与本地存储：SSR 那份决定首帧，本地那份纠正
   // 「cookie 被浏览器拦了 / 在别的标签页改过」这类偏差 —— 见下面挂载后的订阅。
-  const [themeStyle, setThemeStyle] = useState<ThemeStyle>("dark")
+  const [themeStyle, setThemeStyle] = useState<ThemeStyle>("light")
   /* TTS 音色设置（voiceCard）。此前这卡是死的：value 硬编码「美式男声」、
      onClick 空操作，YOUDAO_EN_VOICES 全仓零引用 —— 用户反馈 m22433
      「切换不了」。现在接上 useTTSSettings：有道音色 + 系统英文语音，
@@ -922,6 +924,8 @@ export function DictationPractice({
    */
   const [shortcuts, setShortcuts] = useState<Record<ShortcutId, ShortcutBinding>>(DEFAULT_SHORTCUTS)
   const [shortcutModalOpen, setShortcutModalOpen] = useState(false)
+  const [directoryOpen, setDirectoryOpen] = useState(false)
+  const [headerMoreOpen, setHeaderMoreOpen] = useState(false)
   /**
    * 正在录制按键的动作 id。用 state 驱动（要重渲染出录制态那一行），
    * 同时镜像到 ref 给全局 keydown 处理器读 —— 它挂在 effect 闭包里，
@@ -1184,6 +1188,7 @@ export function DictationPractice({
    * 顺着 ref 读省掉往 4 个依赖数组里塞 state。
    */
   const confettiRef = useRef(true)
+  const confettiStyleRef = useRef<SuccessBurstStyle>("classic")
   /**
    * 答对时的视觉奖励。
    *
@@ -1191,7 +1196,7 @@ export function DictationPractice({
    */
   const triggerSuccessEffects = useCallback(() => {
     if (!confettiRef.current) return
-    fireSuccessBurst()
+    fireSuccessBurst(confettiStyleRef.current)
   }, [])
   const showChineseRef = useRef(true)
   const trackedCompleteRef = useRef(false)
@@ -1297,6 +1302,7 @@ export function DictationPractice({
   listeningChapterEndRef.current = practiceSettings.listeningChapterEnd
   nextLessonRef.current = nextLesson
   confettiRef.current = confetti
+  confettiStyleRef.current = practiceSettings.confettiStyle
   showChineseRef.current = showChinese
   timerRef.current = timer
   favoriteBusyRef.current = favoriteBusy
@@ -2109,9 +2115,10 @@ export function DictationPractice({
   // ── 载入偏好 ───────────────────────────────────────────────────────────────
   useEffect(() => {
     setShowChinese(loadShowChinese(lessonId))
-    // 指法键盘的默认值跟着设备走：触屏（pad/手机）默认关，PC 默认开。
-    // 只影响「没存过值」的情况，用户拨过开关就以存储为准，见 loadFingeringEnabled。
-    setFingeringEnabled(loadFingeringEnabled(lessonId, !isTouchPrimaryNow()))
+    // 指法键盘的默认值跟着设备与视口走：触屏（手机/平板）或手机窄屏（≤768px）默认关，桌面宽屏默认开。
+    // 只影响「没存过值」的情况，用户主动拨过开关（存过 "on"/"off"）就以存储为准。
+    const isMobileOrTouch = isTouchPrimaryNow() || window.innerWidth <= 768
+    setFingeringEnabled(loadFingeringEnabled(lessonId, !isMobileOrTouch))
     setAutoNext(getPracticeSettingsSnapshot().puzzleAutoAdvance)
     setSuccessPlayCount(loadSuccessPlayCount())
     setPersonalization(loadDictationInputSettings())
@@ -2382,6 +2389,9 @@ export function DictationPractice({
       排出来的，没有「上次练到第几句」这回事，沿用 `decideResume` 只会把
       用户莫名其妙地扔到队列中间。
     */
+    const minLoadingWait = new Promise<void>((resolve) => {
+      window.setTimeout(resolve, 2000)
+    })
     if (reviewMode) {
       let aliveReview = true
       // 这里**不**调 setLoadState("loading")：在 effect 里同步 setState 会触发
@@ -2396,9 +2406,13 @@ export function DictationPractice({
         if (lessonId) params.set("lessonId", lessonId)
       }
       const qs = params.toString()
-      fetch(`/api/review/queue${qs ? `?${qs}` : ""}`)
-        .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
-        .then((json) => {
+      Promise.all([
+        fetch(`/api/review/queue${qs ? `?${qs}` : ""}`).then((r) =>
+          r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)),
+        ),
+        minLoadingWait,
+      ])
+        .then(([json]) => {
           if (!aliveReview) return
           // 只有确实拿到数组才算成功 —— 请求失败绝不能伪装成「今日无待复习」
           if (!Array.isArray(json?.items)) {
@@ -2420,14 +2434,16 @@ export function DictationPractice({
     }
     trackLessonStart(courseId, lessonId)
     let alive = true
-    fetch(`/api/courses/sentences?lessonId=${lessonId}`)
-      .then((r) => r.json())
-      .then((json) => {
+    Promise.all([
+      fetch(`/api/courses/sentences?lessonId=${lessonId}`).then((r) => r.json()),
+      fetch(`/api/practice/sessions?lessonId=${lessonId}&mode=${mode}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null),
+      minLoadingWait,
+    ])
+      .then(([json, sessionRes]) => {
         if (!alive) return
         if (!Array.isArray(json?.sentences)) {
-          // 非会员免费时长已用完：服务端 403（code=free_time_exhausted）。
-          // 这不是加载失败 —— 用专属屏替代错误提示（渲染分支见下方 loadState），
-          // 句子本身一行都没下发，没有可练的内容。
           if (json?.code === "free_time_exhausted") {
             setFreeTime(json?.freeTime ?? null)
             setTrialAvailable(!!json?.trialAvailable)
@@ -2438,59 +2454,21 @@ export function DictationPractice({
           return
         }
         const raw = json.sentences as Sentence[]
-        // 听写模式**不**摊平分块：一句一个练习项，`chunks` 原样留给拆句重组
- // （`chunks` 的唯一用途就是拆句重组的数据源）。用 expandSentences
-        // 会把 chunks 置 null，拆句重组静默失效。
         const normalized = normalizeSentences(raw)
         setFreeTime(json?.freeTime ?? null)
         setTrialAvailable(!!json?.trialAvailable)
         setSentences(normalized)
+        const session = sessionRes?.session
+        const mapped =
+          session && isExpandedIndexSpace(session.sentenceCount, raw)
+            ? { ...session, currentIndex: mapExpandedIndexToRawIndex(session.currentIndex, raw) }
+            : session
+        const decision = decideResume(mapped, normalized.length)
+        if (decision.restored) {
+          setCurrentIndex(decision.index)
+          setCompleted(new Set(Array.from({ length: decision.index }, (_, i) => i)))
+        }
         setLoadState("ready")
-        fetch(`/api/practice/sessions?lessonId=${lessonId}&mode=${mode}`)
-          .then((r) => (r.ok ? r.json() : null))
-          .then((res) => {
-            if (!alive) return
-            const session = res?.session
-            // 老会话可能存的是摊平空间的下标（听写模式曾用 expandSentences）。
-            // 两个坐标系的原句数不同，直接当原句下标用会被夹到最后一句 ——
-            // 用户看到的是「进度莫名跑到末尾」。
-            //
-            // ⚠️ 必须先折算、再钳制。`decideResume` 内部会把下标夹到
-            // `total - 1`，顺序反了的话摊平空间的大下标会被先压成原句空间的
-            // 最后一句，折算就完全失去意义（32 项压成 5，再折算还是最后一句）。
-            const mapped =
-              session && isExpandedIndexSpace(session.sentenceCount, raw)
-                ? { ...session, currentIndex: mapExpandedIndexToRawIndex(session.currentIndex, raw) }
-                : session
-            const decision = decideResume(mapped, normalized.length)
-            if (!decision.restored) return
-            setCurrentIndex(decision.index)
-            /*
-              把「恢复点之前」的句子记为**已完成** —— 这是「练到第 30 句退出，
-              回来接着练」不被迫重练前 29 句的关键。
-
-              为什么可以这么推：`current_index` 的语义是「下一句要练的下标」，
-              而它只在**答对提交成功**时才由客户端写成 idx+1（见 checkAnswer /
-              recordProgressV2 的上报）。所以 `currentIndex = 30` 意味着 1~30
-              都已经交过卷了。原来的代码只恢复了游标、没恢复完成集合，
-              集合是空的 → 练到第 45 句时 `completed.size < total` 成立 →
-              跳回「第一个未完成句」= 第 1 句，用户被迫整课重来一遍。
-              （2026-11 用户反馈：45 句的课练到 30 句退出，回来练完 30~45
-              却被要求从第 1 句重新练到 45 才结束。）
-
-              只对 active 会话生效：`decideResume` 对 completed 返回 index 0 且
-              restored=false，所以「复习/重练」仍然从第 1 句开始、完成集合为空
-              —— 重练就必须再练一遍，这是产品口径。
-
-              已知近似：用户如果中途乱跳（先练第 1 句、再跳到第 20 句作答），
-              上报的下标会跳到 21，这条规则会把 2~19 也计入完成。要精确到
-              「每一句都练过」需要按句的服务端完成状态（practice_records 有
-              sentenceId），但那份记录跨轮次存在、无法区分「这一轮」，会带来
-              「重练一轮直接被判完成」的更严重问题，所以这里按游标推导。
-            */
-            setCompleted(new Set(Array.from({ length: decision.index }, (_, i) => i)))
-          })
-          .catch((e) => { console.error(e) })
       })
       .catch((e) => { console.error(e); if (alive) setLoadState("error") })
     return () => { alive = false }
@@ -2503,8 +2481,8 @@ export function DictationPractice({
       .then((j) => {
         if (!j?.data) return
         if (j.data.title) setCourseTitle(j.data.title)
-        // 课程热度档：learner_count 直接来自课程行（见 lib/course-image-tier）。
-        setCourseImageTierState(courseImageTier(j.data.learnerCount))
+        // 课程热度档：learner_count 直接来自课程行，句乐部（source_name="教材库"）常驻 hot（见 lib/course-image-tier）。
+        setCourseImageTierState(courseImageTier(j.data.learnerCount, { sourceName: j.data.sourceName }))
       })
       .catch((e) => { console.error(e) })
     fetch(`/api/courses/${courseId}/lessons`)
@@ -2955,6 +2933,9 @@ export function DictationPractice({
         autoPlayTimerRef.current = null
         void (async () => {
           const played = await globalSpeak(text, { count: loopCountRef.current })
+          // 听力自动切题只在学习模式（整句摊开、对应参考站的听力模式）生效：
+          // 听写/拼图里用户还没作答，读完就切会把题直接跳过。
+          if (mode !== "learning") return
           if (!played || !listeningAutoNextRef.current || myListeningEpoch !== listeningEpochRef.current) return
           await waitForSpeechEnd()
           if (
@@ -3276,13 +3257,13 @@ export function DictationPractice({
         return
       }
 
-      // 兜底：放过 IME（Unidentified / keyCode 229）与 Alt/Shift，其余一律拦掉
+      // 兜底：只拦未处理的单字符输入（如标点符号），放过方向键/功能键/IME，
+      // 否则 ArrowUp 等快捷键会被 defaultPrevented 误杀。
       if (
+        e.key.length === 1 &&
         !e.ctrlKey &&
         !e.metaKey &&
         !e.altKey &&
-        e.key !== "Shift" &&
-        e.key !== "Alt" &&
         e.key !== "Unidentified" &&
         e.keyCode !== 229
       ) {
@@ -3703,6 +3684,42 @@ export function DictationPractice({
     setCurrentIndex(idx - 1)
     setStatus("input")
   }, [])
+
+  const jumpToSentence = useCallback((index: number) => {
+    if (index < 0 || index >= sentencesRef.current.length) return
+    reviewEpochRef.current += 1
+    listeningEpochRef.current += 1
+    stopSpeaking()
+    setCurrentIndex(index)
+    setShowHint(false)
+    setStatus("input")
+  }, [])
+
+  const resetLessonProgress = useCallback(() => {
+    reviewEpochRef.current += 1
+    listeningEpochRef.current += 1
+    stopSpeaking()
+    reportedCompleteRef.current.clear()
+    setCompleted(new Set())
+    setMistaken(new Set())
+    setCurrentIndex(0)
+    setTimer(0)
+    setShowHint(false)
+    setStatus("input")
+    if (!reviewMode) {
+      void postPracticeSession({
+        lessonId,
+        courseId,
+        mode,
+        currentIndex: 0,
+        sentenceCount: sentencesRef.current.length,
+        mistakeCount: 0,
+        elapsedSeconds: 0,
+        state: "active",
+      })
+    }
+    toast.success("已重置本课练习进度")
+  }, [courseId, lessonId, mode, postPracticeSession, reviewMode])
 
   // ── 口语模式：评分回调与切句 ────────────────────────────────────────────────
   //
@@ -4224,7 +4241,7 @@ export function DictationPractice({
       // 重绑「答案」，却同时把答案提示切了一次。录制 effect 用的是捕获阶段
  // 监听 + stopPropagation，本监听挂在冒泡阶段，理论上
       // 已经收不到；这里再挡一道，避免哪天监听阶段被改动时静默串味。
-      if (recordingId !== null || practicePanelOpen || shortcutModalOpen || exitOpen || feedbackOpen || settingsOpen || personalizationOpen) return
+      if (recordingId !== null || practicePanelOpen || shortcutModalOpen || exitOpen || feedbackOpen || settingsOpen || personalizationOpen || directoryOpen) return
       if (e.defaultPrevented || e.isComposing || e.keyCode === 229) return
       const target = e.target instanceof HTMLElement ? e.target : null
       if (target?.closest('[role="dialog"],textarea,select,[contenteditable="true"],input:not(.word-input)')) return
@@ -4277,17 +4294,21 @@ export function DictationPractice({
         if (!e.repeat) {
           const word = slot.expected
           const normalized = word.trim().toLowerCase()
+          // 「已掌握」= 移出生词本（不新增库表字段，避免迁移）；toast 提供撤销，误按可恢复。
           void fetch(`/api/wordbook?word=${encodeURIComponent(normalized)}`, { method: "DELETE" })
             .then(res => {
               if (!res.ok) throw new Error()
-              try {
-                const raw = window.localStorage.getItem("tn_mastered_words")
-                const list = raw ? (JSON.parse(raw) as string[]) : []
-                if (Array.isArray(list) && !list.includes(normalized)) {
-                  window.localStorage.setItem("tn_mastered_words", JSON.stringify([...list, normalized]))
-                }
-              } catch { /* ignore storage errors */ }
-              toast.success(`已标记掌握：${word}`)
+              toast.success(`已掌握「${word}」，已移出生词本`, {
+                duration: 5000,
+                action: {
+                  label: "撤销",
+                  onClick: () => {
+                    void fetch("/api/wordbook", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ word: normalized, sourceSentenceId: sentenceId }) })
+                      .then(r => { if (!r.ok) throw new Error(); toast.info(`已恢复「${word}」到生词本`) })
+                      .catch(() => toast.error("撤销失败，请到生词本手动添加"))
+                  },
+                },
+              })
             })
             .catch(() => toast.error("未能标记掌握，请重试"))
         }
@@ -4325,7 +4346,7 @@ export function DictationPractice({
     }
     document.addEventListener("keydown", onKey)
     return () => document.removeEventListener("keydown", onKey)
-  }, [advance, goNext, goPrev, toggleFavorite, shortcuts, recordingId, mode, practicePanelOpen, shortcutModalOpen, exitOpen, feedbackOpen, settingsOpen, personalizationOpen, sentenceId])
+  }, [advance, goNext, goPrev, toggleFavorite, shortcuts, recordingId, mode, practicePanelOpen, shortcutModalOpen, exitOpen, feedbackOpen, settingsOpen, personalizationOpen, directoryOpen, sentenceId])
 
   /**
    * 快捷键弹窗里的「录制新按键」。
@@ -4501,6 +4522,17 @@ export function DictationPractice({
    * 不会先被这里关掉再被按钮的 onClick 打开（那会变成点了没反应）。
    */
   useEffect(() => {
+    if (!headerMoreOpen) return
+    const onClick = (e: MouseEvent) => {
+      const t = e.target as HTMLElement | null
+      if (t?.closest(".header-more-wrapper")) return
+      setHeaderMoreOpen(false)
+    }
+    document.addEventListener("click", onClick)
+    return () => document.removeEventListener("click", onClick)
+  }, [headerMoreOpen])
+
+  useEffect(() => {
     if (!settingsOpen) return
     const onClick = (e: MouseEvent) => {
       const t = e.target as HTMLElement | null
@@ -4521,6 +4553,19 @@ export function DictationPractice({
    * 甚至只念出前半段。这里注册一个播放前回调，由 `globalSpeak` 在
    * `play()` 前调用；关掉频谱开关时立刻注销。
    */
+  useEffect(() => {
+    setVisualizerStyle(practiceSettings.speakVisualizerStyle)
+  }, [practiceSettings.speakVisualizerStyle])
+
+  // 录音声纹由口语组件以 DOM 竖条绘制（可能挂在弹窗里），样式开关挂在 <html> 上统一生效。
+  useEffect(() => {
+    const root = document.documentElement
+    root.dataset.recordViz = practiceSettings.recordVisualizerStyle
+    return () => {
+      delete root.dataset.recordViz
+    }
+  }, [practiceSettings.recordVisualizerStyle])
+
   useEffect(() => {
     if (!audioVisualizer || isAppleTouchNow()) {
       setVisualizerPrepareHook(null)
@@ -4779,11 +4824,8 @@ export function DictationPractice({
 
   // ── 渲染 ────────────────────────────────────────────────────────────────────
   if (loadState === "loading") {
-    // 过渡页与视频跟练共用同一个组件（见 PracticeLoading）：logo + 进度条 +
-    // 轮播文案。外壳沿用 `CenteredNotice` 那一套，否则 `.practice-shell` 的
-    // 暗色背景与字体不生效，过渡页会是一块白底。
     return (
-      <div className="practice-shell" data-theme="dark">
+      <div className="practice-shell" data-theme={themeStyle === "light" ? "light" : undefined}>
         <div className="cyber-interface">
           <div
             style={{
@@ -4863,6 +4905,30 @@ export function DictationPractice({
     focusPracticeInputOnGesture(el)
   }
 
+  const answerRevealPanel = (
+    <div
+      className={`answer-reveal-panel answer-reveal-inline${showHint && status === "input" ? " show" : ""}`}
+      id="sentenceHint"
+    >
+      <div id="sentenceHintContent">
+        {inFragmentPractice && currentFragment ? (
+          <div style={{ padding: "6px 10px", textAlign: "center" }}>
+            <AnnotatedSentence sentence={fragmentSentence} />
+          </div>
+        ) : (
+          <div style={{ padding: "4px 10px" }}>
+            <AnnotatedSentence sentence={sentence} />
+          </div>
+        )}
+        {inFragmentPractice && currentFragment ? null : (
+          <div className="answer-panel-footer">
+            <div className="footer-hint">{answerShortcutKbd} 或 ESC 收起</div>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+
   return (
     <div
       className={[
@@ -4881,6 +4947,11 @@ export function DictationPractice({
        * （值来自 `site_theme` cookie），浅色用户刷新时不会先看到一帧深色。
        */
       data-theme={themeStyle === "light" ? "light" : undefined}
+      data-custom-accent={practiceSettings.accentColor !== "default" ? "true" : undefined}
+      data-custom-bg={practiceSettings.customBgColor ? "true" : undefined}
+      data-custom-text={practiceSettings.customTextColor ? "true" : undefined}
+      data-custom-answer={practiceSettings.customAnswerColor ? "true" : undefined}
+      data-answer-color={practiceSettings.answerRevealColor ? "true" : undefined}
       /*
         字号 / 字族 / 中文题字号以 CSS 变量下发，由设置面板（外观 tab）驱动。
         走变量而不是逐组件传参：能打字的输入槽、提示位、中文题分散在十几个
@@ -4939,9 +5010,14 @@ export function DictationPractice({
               <span className="btn-abort-text">退出</span>
             </button>
             <div className="header-course-info">
-              <span className="course-name">{courseTitle || BRAND.nameZh}</span>
+              <div className="header-title-main">
+                <span className="unit-name" id="lessonName">{lessonTitle || "课节"}</span>
+                {displayTotal > 0 ? (
+                  <span className="header-title-count">({currentPosition}/{displayTotal})</span>
+                ) : null}
+              </div>
               <span className="course-sep">&gt;</span>
-              <span className="unit-name" id="lessonName">{lessonTitle || "课节"}</span>
+              <span className="course-name">{courseTitle || BRAND.nameZh}</span>
             </div>
           </div>
 
@@ -4993,41 +5069,24 @@ export function DictationPractice({
                 `aria-pressed` 表达开关状态，语义上仍是"开/关"，只是不再是滑块。
               */}
               <PracticeHeaderButton
-                id="headerFullscreenBtn"
-                label={fullscreen ? "退出全屏" : "全屏"}
-                pressed={fullscreen}
-                ariaLabel={fullscreen ? "退出全屏" : "进入全屏"}
-                title={fullscreen ? "退出全屏" : "进入全屏（隐藏浏览器地址栏，练习区更大）"}
-                onClick={toggleFullscreen}
+                id="sentenceDirectoryBtn"
+                label="句表"
+                title="查看本课全部句子并快速跳转"
+                onClick={() => setDirectoryOpen(true)}
                 icon={
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    {fullscreen ? (
-                      <>
-                        <path d="M8 3v3a2 2 0 0 1-2 2H3" />
-                        <path d="M21 8h-3a2 2 0 0 1-2-2V3" />
-                        <path d="M3 16h3a2 2 0 0 1 2 2v3" />
-                        <path d="M16 21v-3a2 2 0 0 1 2-2h3" />
-                      </>
-                    ) : (
-                      <>
-                        <path d="M3 8V5a2 2 0 0 1 2-2h3" />
-                        <path d="M16 3h3a2 2 0 0 1 2 2v3" />
-                        <path d="M21 16v3a2 2 0 0 1-2 2h-3" />
-                        <path d="M8 21H5a2 2 0 0 1-2-2v-3" />
-                      </>
-                    )}
+                    <line x1="8" y1="6" x2="21" y2="6" />
+                    <line x1="8" y1="12" x2="21" y2="12" />
+                    <line x1="8" y1="18" x2="21" y2="18" />
+                    <line x1="3" y1="6" x2="3.01" y2="6" />
+                    <line x1="3" y1="12" x2="3.01" y2="12" />
+                    <line x1="3" y1="18" x2="3.01" y2="18" />
                   </svg>
                 }
               />
-              {/*
-                沉浸模式（2026-11 用户要求移回右上角）：改为常驻 toggle，标题栏
-                一直能看到入口，按下态 = 正在沉浸。此前只有开启后才会冒出来的
-                「退出沉浸」图标按钮，入口则藏在设置面板里 —— 想开找不到，
-                开了才看见退出。id 沿用 exitImmersiveBtn，避免既有探测脚本失效。
-              */}
               <PracticeHeaderButton
                 id="exitImmersiveBtn"
-                label="沉浸模式"
+                label="沉浸"
                 pressed={immersive}
                 title={immersive ? "退出沉浸模式" : "开启极简沉浸模式"}
                 onClick={() => toggleImmersive()}
@@ -5041,30 +5100,86 @@ export function DictationPractice({
                   </svg>
                 }
               />
-              {/*
-                意见反馈（2026-11 用户要求）：练习过程中随时能反馈，弹窗自动附带
-                当前的课程 / 课时 / 模式 / 句子 —— 用户不用自己描述「练到哪了」。
-                放在设置左侧，与全屏键同款 header-icon-btn 样式（图标 + 文字标签）。
-                上下文在**点开那一刻**从单例固化进 state：弹窗开着时继续换句，
-                弹窗里带走的仍是用户看到的这句，不会中途漂移。
-              */}
-              {/*
-                常见问题（2026-11 用户要求）：设备侧的问题（实体键盘还弹软键盘、
-                输入法吃掉空格、全屏退不出去…）用户不知道去哪改，页内自解释一次，
-                比反馈里来回问省事。放在「反馈」左侧，同一套 header-icon-btn 样式。
-              */}
-              <PracticeFaqButton />
-              <PracticeHeaderButton
-                label="反馈"
-                title="意见反馈"
-                onClick={() => {
-                  setFeedbackSuffix(buildPracticeFeedbackSuffix(getPracticeFeedbackContext()))
-                  setFeedbackOpen(true)
-                }}
-                icon={
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /><line x1="12" y1="7" x2="12" y2="13" /><line x1="9" y1="10" x2="15" y2="10" /></svg>
-                }
-              />
+              <div className={`header-more-wrapper${headerMoreOpen ? " open" : ""}`}>
+                <PracticeHeaderButton
+                  id="headerMoreBtn"
+                  label="更多"
+                  pressed={headerMoreOpen}
+                  title="更多操作（全屏 / 常见问题 / 反馈 / 重置进度）"
+                  onClick={() => setHeaderMoreOpen((v) => !v)}
+                  icon={
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <circle cx="12" cy="12" r="1.5" />
+                      <circle cx="19" cy="12" r="1.5" />
+                      <circle cx="5" cy="12" r="1.5" />
+                    </svg>
+                  }
+                />
+                <div className={`header-more-menu${headerMoreOpen ? " show" : ""}`}>
+                  <PracticeHeaderButton
+                    id="headerFullscreenBtn"
+                    label={fullscreen ? "退出全屏" : "全屏"}
+                    pressed={fullscreen}
+                    ariaLabel={fullscreen ? "退出全屏" : "进入全屏"}
+                    title={fullscreen ? "退出全屏" : "进入全屏（隐藏浏览器地址栏，练习区更大）"}
+                    onClick={() => {
+                      setHeaderMoreOpen(false)
+                      void toggleFullscreen()
+                    }}
+                    icon={
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        {fullscreen ? (
+                          <>
+                            <path d="M8 3v3a2 2 0 0 1-2 2H3" />
+                            <path d="M21 8h-3a2 2 0 0 1-2-2V3" />
+                            <path d="M3 16h3a2 2 0 0 1 2 2v3" />
+                            <path d="M16 21v-3a2 2 0 0 1 2-2h3" />
+                          </>
+                        ) : (
+                          <>
+                            <path d="M3 8V5a2 2 0 0 1 2-2h3" />
+                            <path d="M16 3h3a2 2 0 0 1 2 2v3" />
+                            <path d="M21 16v3a2 2 0 0 1-2 2h-3" />
+                            <path d="M8 21H5a2 2 0 0 1-2-2v-3" />
+                          </>
+                        )}
+                      </svg>
+                    }
+                  />
+                  <div onClick={() => setHeaderMoreOpen(false)}>
+                    <PracticeFaqButton />
+                  </div>
+                  <PracticeHeaderButton
+                    label="意见反馈"
+                    title="意见反馈"
+                    onClick={() => {
+                      setHeaderMoreOpen(false)
+                      setFeedbackSuffix(buildPracticeFeedbackSuffix(getPracticeFeedbackContext()))
+                      setFeedbackOpen(true)
+                    }}
+                    icon={
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /><line x1="12" y1="7" x2="12" y2="13" /><line x1="9" y1="10" x2="15" y2="10" /></svg>
+                    }
+                  />
+                  <PracticeHeaderButton
+                    id="headerResetProgressBtn"
+                    label="重置本课进度"
+                    title="从第 1 句重新开始本课"
+                    onClick={() => {
+                      setHeaderMoreOpen(false)
+                      if (window.confirm("确定要将本课进度重置回第 1 句吗？")) {
+                        resetLessonProgress()
+                      }
+                    }}
+                    icon={
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <polyline points="1 4 1 10 7 10" />
+                        <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" />
+                      </svg>
+                    }
+                  />
+                </div>
+              </div>
               <div className="settings-wrapper">
                 <PracticeHeaderButton
                   id="settingsTriggerBtn"
@@ -5533,6 +5648,24 @@ export function DictationPractice({
                   <span className="header-fingering-switch-label">显示键盘指法</span>
                 </button>
               )}
+
+              {mode !== "speaking" && (
+                <button
+                  type="button"
+                  id="courseImageQuickSwitch"
+                  className="header-fingering-switch"
+                  role="switch"
+                  aria-checked={practiceSettings.showCourseImage}
+                  data-on={practiceSettings.showCourseImage}
+                  title={practiceSettings.showCourseImage ? "隐藏练习配图" : "显示练习配图"}
+                  onClick={() => updatePracticeSettings({ showCourseImage: !practiceSettings.showCourseImage })}
+                >
+                  <span className="header-fingering-switch-track" aria-hidden="true">
+                    <span className="header-fingering-switch-thumb" />
+                  </span>
+                  <span className="header-fingering-switch-label">显示配图</span>
+                </button>
+              )}
             </div>
           </div>
         </header>
@@ -5623,6 +5756,7 @@ export function DictationPractice({
               accuracy={accuracy}
                 round={completedRounds}
               nextLesson={nextLesson}
+              completionConfetti={practiceSettings.completionConfetti}
               onNextLesson={goNextLesson}
               onBack={goBack}
             />
@@ -5710,6 +5844,8 @@ export function DictationPractice({
                 <div className="course-image-off">此课程暂不支持图片</div>
               ) : null}
 
+              {answerRevealPanel}
+
               <div className="input-slots-container" id="inputContainer">
                 {/*
                   `key` 是必需的，不是可选优化：拼图组件的词表由挂载时的
@@ -5791,7 +5927,7 @@ export function DictationPractice({
                   words={sentence?.words}
                   showPhonetics={slotPhonetics}
                   hideAnswer={learningAnswerHidden}
-                  paused={paused || practicePanelOpen || shortcutModalOpen || exitOpen || feedbackOpen || paywallOpen || settingsOpen || personalizationOpen}
+                  paused={paused || practicePanelOpen || shortcutModalOpen || exitOpen || feedbackOpen || paywallOpen || settingsOpen || personalizationOpen || directoryOpen}
                   showKeyboard={fingeringEnabled}
                   onResult={handleFingeringResult}
                 />
@@ -5844,6 +5980,8 @@ export function DictationPractice({
                   ) : showCourseImageOffNotice ? (
                     <div className="course-image-off">此课程暂不支持图片</div>
                   ) : null}
+
+                  {answerRevealPanel}
 
                   <div
                     className={`input-container${slotPhonetics ? " show-slot-phonetics" : ""}`}
@@ -5966,6 +6104,8 @@ export function DictationPractice({
                   ) : showCourseImageOffNotice ? (
                     <div className="course-image-off">此课程暂不支持图片</div>
                   ) : null}
+
+                  {answerRevealPanel}
 
                   {/*
                     指法键盘**放在输入框下方**（用户明确要求）：眼睛与手的视线
@@ -6491,55 +6631,7 @@ export function DictationPractice({
  而 `toggleSentenceHint` 判断的正是
           `hintBox.classList.contains('show')`，DOM 对比也会缺 id。
         */}
-        <div
-          className={`answer-reveal-panel${showHint && status === "input" ? " show" : ""}`}
-          id="sentenceHint"
-        >
-          <div id="sentenceHintContent">
-            {/*
-              拆句重组态：答案浮层只显示**当前片段**（不剧透后面几段），
-              但 2026-11 起改成和整句一样走 `AnnotatedSentence` ——
-              用户反馈「有的课程点显示答案就是一个素句子，什么都没有」。
-
-              原来这里是一行 `<span className="answer-text-plain">{片段}</span>`，
-              刻意短路掉所有注音与词性着色。问题在于「显示答案」的用处正是
-              「这段英文怎么写、每个词怎么读」，只给一串裸文本等于没给；
-              而且拆句重组是全局开关，于是同一句在有 chunks 的课里是素的、
-              在没 chunks 的课里（44% 的句子没有可用 chunks，进不了拆句）
-              却是完整标注的 —— 用户看到的就是「有的课程正常、有的课程是素句子」。
-
-              做法：把片段文本伪装成「一句话」交给同一个组件。`buildAnnotation`
-              用游标按顺序在 english 里找每个词，找不到就跳过（宁缺勿错位），
-              所以传整句的词表也安全 —— 落在片段里的词会被标注，其余自动略过。
-              这样片段也带音标、词性色、中文与可点查词，和整句视图完全一致。
-            */}
-            {inFragmentPractice && currentFragment ? (
-              <div style={{ padding: "6px 10px", textAlign: "center" }}>
-                <AnnotatedSentence sentence={fragmentSentence} />
-              </div>
-            ) : (
-              <div style={{ padding: "4px 10px" }}>
-                {/*
-                  2026-11：这里短暂改过「语法结构视图」（StructuredAnswerView），
-                  用户用下来要求**改回单词形式** —— 边打边看答案时想看的是
-                  「这个句子由哪些词、怎么读」，句法树在浮层里既挤又慢半拍。
-                  结构视图仍然保留在复习屏（答完那句之后再看，那里有整屏空间）。
-                */}
-                <AnnotatedSentence sentence={sentence} />
-              </div>
-            )}
-            {inFragmentPractice && currentFragment ? null : (
-            <div className="answer-panel-footer">
-              {/*
-                这里曾经有一个「问小咪」入口（2026-11 用户要求移除，练习页不再有小咪）。
-                移除后页脚只剩快捷键提示 —— 它的对齐由 practice-ui-tuning.css 改成靠右
-                （`.answer-panel-footer` 是 space-between，单子元素会被顶到左边）。
-              */}
-              <div className="footer-hint">{answerShortcutKbd} 或 ESC</div>
-            </div>
-            )}
-          </div>
-        </div>
+        {!(status === "input" && (mode === "dictation" || mode === "puzzle")) ? answerRevealPanel : null}
 
         {/*
  「已加入错题本」通知。时间线：出现后 10ms 加 `.show` 滑入，
@@ -6562,6 +6654,17 @@ export function DictationPractice({
         首页 / 课程详情 / 上一课 / 下一课。组件自己拉课时列表算前后课，
         当前模式原样带过去（换课不换练法）。
       */}
+      <SentenceDirectoryDrawer
+        open={directoryOpen}
+        lessonTitle={lessonTitle}
+        sentences={sentences}
+        currentIndex={currentIndex}
+        completed={completed}
+        onSelect={jumpToSentence}
+        onResetProgress={resetLessonProgress}
+        onClose={() => setDirectoryOpen(false)}
+      />
+
       <ExitPracticeModal
         open={exitOpen}
         onClose={() => setExitOpen(false)}
@@ -7574,7 +7677,7 @@ function ReviewScreen({
 }
 
 function CompletionScreen({
-  sentenceCount, elapsedMinutes, accuracy, round, nextLesson, onNextLesson, onBack,
+  sentenceCount, elapsedMinutes, accuracy, round, nextLesson, completionConfetti = true, onNextLesson, onBack,
 }: {
   sentenceCount: number
   elapsedMinutes: number
@@ -7582,6 +7685,7 @@ function CompletionScreen({
   /** 这是第几次练完本课（服务端 completed_rounds）；0 = 没拿到，不显示。 */
   round: number
   nextLesson: { id: string; title?: string } | null
+  completionConfetti?: boolean
   onNextLesson: () => void
   onBack: () => void
 }) {
@@ -7600,6 +7704,7 @@ function CompletionScreen({
    */
   useEffect(() => {
     stopSpeaking()
+    if (!completionConfetti) return
     const stop = startCompletionFireworks(6000)
     return () => {
       stop()
@@ -7607,7 +7712,7 @@ function CompletionScreen({
       // 否则残留的粒子会飘到下一句练习上面。
       resetConfetti()
     }
-  }, [])
+  }, [completionConfetti])
 
   return (
     <div className="celebration-container">
@@ -7664,7 +7769,7 @@ function CompletionScreen({
 
 function CenteredNotice({ title, hint, onBack }: { title: string; hint?: string; onBack?: () => void }) {
   return (
-    <div className="practice-shell" data-theme="dark">
+    <div className="practice-shell" data-theme="light">
       <div className="cyber-interface">
         <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", height: "100dvh", gap: 8 }}>
           <p style={{ fontSize: 14, fontWeight: 500 }}>{title}</p>

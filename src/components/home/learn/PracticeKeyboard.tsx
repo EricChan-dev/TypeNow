@@ -3,7 +3,8 @@
 import { useEffect, useRef } from "react"
 import type { CSSProperties } from "react"
 import { PKB_FINGER_SHORT, PKB_ROWS, pkbKeyState, type PkbKeyCap } from "@/lib/practice-keyboard"
-import type { PracticeKeyboardSkin } from "@/lib/practice-keyboard-skin"
+import { PKB_IMAGE_LAYOUTS } from "@/lib/practice-keyboard-image-layout"
+import { pkbSkinMeta, type PracticeKeyboardSkin } from "@/lib/practice-keyboard-skin"
 
 /**
  * 练习页键盘（多风格版）。
@@ -191,6 +192,13 @@ export function PracticeKeyboard({
     // 只在「显示手图」这个开关变化时重新注入；姿势更新走下面那个 effect。
   }, [showHands])
 
+  // 切换皮肤（纯 CSS 与图片皮肤键位几何微调后）→ 同步修正手部姿势锚点。
+  useEffect(() => {
+    if (!showHands) return
+    const id = window.requestAnimationFrame(() => positionHands())
+    return () => window.cancelAnimationFrame(id)
+  }, [skin, showHands])
+
   // 下一键变化 → 重摆姿势。
   useEffect(() => {
     const svg = handsRef.current?.querySelector("svg")
@@ -222,51 +230,75 @@ export function PracticeKeyboard({
       .join(" ")
   }
 
+  const skinImage = pkbSkinMeta(skin).image
+  const imageLayout = skinImage ? PKB_IMAGE_LAYOUTS[skin] : undefined
+
   return (
-    <div className={["pk-root", className].filter(Boolean).join(" ")} data-skin={skin}>
+    <div
+      className={["pk-root", className].filter(Boolean).join(" ")}
+      data-skin={skin}
+      data-skin-type={skinImage ? "image" : undefined}
+    >
       <div className="pk-kb-outer">
         <div className="pk-kb-area">
           {/* 双手姿势覆盖层 */}
           {showHands ? <div className="pk-hands" ref={handsRef} aria-hidden="true" /> : null}
           <div className="pk-kb" ref={kbRef}>
-            {PKB_ROWS.map((row, r) => (
-              <div key={r} className="pk-row">
-                {row.map((cap, c) => (
-                  <div key={cap.id} className="pk-keyitem">
-                    <div
-                      className={keyClassNames(cap)}
-                      /*
-                       `--pk-i` / `--pk-r` / `--pk-c` 是给「逐键上色」的皮肤用的：
-                       彩虹键帽按 `--pk-i` 走色相、马卡龙按 `--pk-r + --pk-c` 取四色
-                       循环。放在内联 style 里而不是 nth-child，是因为每行的键数是
-                       13/14 交叉的，nth-child 在换行处会错位。
-                       三个值都是纯数字，CSS 里直接参与 calc()。
-                      */
-                      style={
-                        {
-                          width: cap.w,
-                          "--pk-i": r * 16 + c,
-                          "--pk-r": r,
-                          "--pk-c": c,
-                        } as CSSProperties
-                      }
-                      data-key={cap.hittable ? cap.id : undefined}
-                      /* data-finger：分区皮肤（`zones*`）靠它把同一根手指管的键
-                         染成同一个颜色。功能键没有这个属性 → 皮肤里画灰。 */
-                      data-finger={cap.finger}
-                    >
-                      {cap.label ? <span className="pk-key-char">{cap.label}</span> : null}
-                      {/* 指法铭文：只有「键膜」那一族皮肤把它显示出来（CSS 默认
-                          display:none）。常驻 DOM 而不是按皮肤条件渲染 —— 切皮肤时
-                          键帽结构不变，也不会多一次分支判断。 */}
-                      {cap.finger ? (
-                        <span className="pk-key-finger">{PKB_FINGER_SHORT[cap.finger]}</span>
-                      ) : null}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ))}
+            {skinImage ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                className="pk-skin-img"
+                src={skinImage}
+                alt=""
+                aria-hidden="true"
+                draggable={false}
+              />
+            ) : null}
+            {PKB_ROWS.map((row, r) => {
+              const rowRects = imageLayout?.[r]
+              return (
+                <div key={r} className="pk-row">
+                  {row.map((cap, c) => {
+                    const keyRect = rowRects?.keys[c]
+                    return (
+                      <div
+                        key={cap.id}
+                        className="pk-keyitem"
+                        style={
+                          rowRects && keyRect
+                            ? {
+                                left: keyRect[0],
+                                top: rowRects.y,
+                                width: keyRect[1],
+                                height: rowRects.h,
+                              }
+                            : undefined
+                        }
+                      >
+                        <div
+                          className={keyClassNames(cap)}
+                          style={
+                            {
+                              width: rowRects && keyRect ? "100%" : cap.w,
+                              "--pk-i": r * 16 + c,
+                              "--pk-r": r,
+                              "--pk-c": c,
+                            } as CSSProperties
+                          }
+                          data-key={cap.hittable ? cap.id : undefined}
+                          data-finger={cap.finger}
+                        >
+                          {cap.label ? <span className="pk-key-char">{cap.label}</span> : null}
+                          {cap.finger ? (
+                            <span className="pk-key-finger">{PKB_FINGER_SHORT[cap.finger]}</span>
+                          ) : null}
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              )
+            })}
           </div>
         </div>
       </div>

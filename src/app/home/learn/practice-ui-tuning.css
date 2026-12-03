@@ -4203,3 +4203,95 @@
 .practice-shell.immersive-mode footer.cyber-footer { display: flex !important; }
 .practice-shell.immersive-mode :is(#audioVisualizer, #favoriteBtn, .dock-divider) { display: none !important; }
 .practice-shell .control-dock button:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+
+/* 页面配色与三项自定义颜色：真正作用到按钮、进度条、焦点框、背景与文字 */
+.practice-shell[data-custom-accent="true"] .dock-btn.btn-main {
+  background: var(--brand) !important;
+  border-color: var(--brand) !important;
+  color: #ffffff !important;
+}
+.practice-shell[data-custom-accent="true"] .dock-btn.btn-main:hover {
+  filter: brightness(1.08);
+}
+.practice-shell[data-custom-accent="true"] :is(.progress-segment.active, .header-progress-fill) {
+  background: var(--brand) !important;
+}
+.practice-shell[data-custom-accent="true"] :is(.word-input:focus, .input-style-underline .word-input:focus) {
+  border-color: var(--brand) !important;
+  box-shadow: 0 2px 10px var(--brand-soft);
+}
+.practice-shell[data-custom-accent="true"] .ic-value.status-ok {
+  color: var(--brand) !important;
+}
+
+/* 壳的底色来自 --bg-deep-space，深色下还有一层 ::before 暗角；自定义背景要两处一起换，
+   否则深色主题会被暗角压成近黑色，看起来像「没生效」。 */
+.practice-shell[data-custom-bg="true"] {
+  --bg-deep-space: var(--practice-bg-color);
+  background-color: var(--practice-bg-color) !important;
+  background-image: none !important;
+}
+.practice-shell[data-custom-bg="true"]::before {
+  background: none !important;
+}
+/* 页面字体颜色：中文题目、输入框、顶栏课程名（答案文字另有「答案文字颜色」）。 */
+.practice-shell[data-custom-text="true"] :is(.learning-chinese, .chinese-prompt, .word-input, .header-course-info) {
+  color: var(--practice-text-color) !important;
+}
+/* 答题输入颜色：用户在输入框里打出的字。放在页面字体颜色之后，二者都设时以它为准。 */
+.practice-shell.practice-shell[data-custom-answer="true"] .word-input {
+  color: var(--practice-answer-color) !important;
+  caret-color: var(--practice-answer-color);
+}
+
+/* 「显示答案」与复习页答案：字号 = 输入字号联动值 × 答案字号倍率。
+   答案区里各元素的字号都写成 calc(… * var(--dictation-review-font-scale))，
+   这里在答案容器上重定义该变量即可整体缩放；变量不能自引用，所以基准值另存在 --review-base-scale。 */
+.practice-shell :is(.answer-reveal-panel, .learning-container .annotated-sentence, .learning-container .sentence-plain) {
+  --dictation-review-font-scale: calc(var(--review-base-scale, 1) * var(--answer-reveal-scale, 1));
+}
+/* 只在用户选了答案颜色时覆盖；未选时保持各主题原有配色。 */
+.practice-shell.practice-shell[data-answer-color="true"] :is(#sentenceHint, .learning-container) :is(.sentence-plain, .answer-text-plain, .word-text) {
+  color: var(--answer-reveal-color) !important;
+}
+
+/* 语法词性：字号 × 词性字号倍率；配色方案与亮度只调浓淡，不改色相（绿幕安全）。 */
+.practice-shell.practice-shell .word-pos-label {
+  font-size: calc(0.66rem * var(--dictation-review-font-scale, 1) * var(--syntax-font-scale, 1));
+}
+.practice-shell.practice-shell .answer-reveal-panel .word-pos-label {
+  font-size: calc(0.66rem * var(--dictation-review-font-scale, 1) * 0.9 * var(--syntax-font-scale, 1));
+}
+.practice-shell .annotated-sentence :is(.word-chip, .word-pos-label) {
+  filter: brightness(var(--syntax-brightness, 1)) saturate(var(--syntax-saturate, 1));
+}
+/* 学习模式「隐藏答案」：未输入字符的模糊半径由设置决定（默认 9px 与改造前一致）。 */
+/* 双写 .practice-shell 提高优先级：fingering-practice.css 里同选择器写死了 9px，
+   不依赖两份样式表的引入顺序。 */
+.practice-shell.practice-shell .fg-line.is-answer-hidden .fg-char-future {
+  filter: blur(var(--answer-blur, 9px));
+}
+
+/* 录音声纹样式（口语练习 / 回顾页口语条），开关挂在 <html data-record-viz> 上。 */
+html[data-record-viz="wave"] :is(.vis-bar, .isp-vis-bar, .speaking-bar) {
+  border-radius: 999px !important;
+  opacity: 0.85;
+  transition: height 0.14s ease-out !important;
+}
+html[data-record-viz="dots"] :is(.vis-bar, .isp-vis-bar, .speaking-bar) {
+  position: relative;
+  overflow: visible !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+html[data-record-viz="dots"] :is(.vis-bar, .isp-vis-bar, .speaking-bar)::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--brand, #38bdf8);
+  transform: translate(-50%, -50%);
+}

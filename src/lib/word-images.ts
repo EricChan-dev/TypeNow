@@ -282,19 +282,24 @@ export function lemmaCandidates(key: string): string[] {
  * 返回 null 时**不要渲染占位块** —— 空占位比没有图更难看（这条是 WordDetailCard
  * 早先删掉 16:9 灰块时定下的，见该文件头注释）。
  */
-export function getWordImage(word: string | null | undefined): string | null {
+/**
+ * 解析某个词最终命中的词图键名（直接命中 → 同指别名 → 词形还原）；都未命中返回 null。
+ */
+export function resolveWordImageKey(word: string | null | undefined): string | null {
   const key = String(word ?? "").trim().toLowerCase()
   if (!key) return null
-  const direct = WORD_IMAGES[key]?.url
-  if (direct) return direct
-  // 借图先于词形回退：`supermarket` 应该拿到 shop，而不是被 `-er` 规则切出别的东西。
+  if (WORD_IMAGES[key]) return key
   const alias = WORD_IMAGE_ALIASES[key]
-  if (alias && WORD_IMAGES[alias]) return WORD_IMAGES[alias].url
+  if (alias && WORD_IMAGES[alias]) return alias
   for (const candidate of lemmaCandidates(key)) {
-    const url = WORD_IMAGES[candidate]?.url
-    if (url) return url
+    if (WORD_IMAGES[candidate]) return candidate
   }
   return null
+}
+
+export function getWordImage(word: string | null | undefined): string | null {
+  const resolved = resolveWordImageKey(word)
+  return resolved ? WORD_IMAGES[resolved].url : null
 }
 
 /**

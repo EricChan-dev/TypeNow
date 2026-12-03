@@ -212,4 +212,33 @@ describe("resolvePracticeImage：整句阶段词图口径可放宽（热度课�
     })
     expect(got?.kind).toBe("sentence")
   })
+
+  it("any 口径下支持词形还原与同指别名（hoped→hope、classmate→student）", () => {
+    const hoped = resolvePracticeImage(
+      "He hoped so.",
+      null,
+      empty,
+      [
+        { english: "He", pos: "代词" },
+        { english: "hoped", pos: "动词" },
+        { english: "so", pos: "副词" },
+      ],
+      { ...withWords, wordFallbackPos: "any" },
+    )
+    expect(hoped).toEqual({ url: getWordImage("hope"), kind: "word" })
+
+    const classmate = resolvePracticeImage(
+      "She is my classmate.",
+      null,
+      empty,
+      [
+        { english: "She", pos: "代词" },
+        { english: "is", pos: "动词" },
+        { english: "my", pos: "限定词" },
+        { english: "classmate", pos: "名词" },
+      ],
+      { ...withWords, wordFallbackPos: "any" },
+    )
+    expect(classmate).toEqual({ url: getWordImage("student"), kind: "word" })
+  })
 })

@@ -22,6 +22,8 @@
  * 这样 SSR 与 vitest(node 环境) 里 import 它是安全的。
  */
 
+export type ParticleShape = "oval" | "ribbon" | "star" | "ring"
+
 export interface ConfettiOptions {
   /** 粒子数，默认 50 */
   particleCount?: number
@@ -41,6 +43,8 @@ export interface ConfettiOptions {
   colors?: string[]
   /** 整体尺寸缩放。默认 1 */
   scalar?: number
+  /** 粒子几何形态，默认 oval */
+  shape?: ParticleShape
 }
 
 interface Particle {
@@ -52,6 +56,7 @@ interface Particle {
   drift: number
   color: string
   scalar: number
+  shape: ParticleShape
   wobble: number
   wobbleSpeed: number
   tilt: number
@@ -132,13 +137,14 @@ function chromaSafeActive(): boolean {
 
 /** 与 canvas-confetti 的 decay 默认值一致 */
 const DECAY = 0.9
-/** canvas-confetti 默认 zIndex 是 100，这里保持一致 */
-const Z_INDEX = 100
+/** 高于设置弹窗（.psx-overlay 10001），使面板内点击特效样式时能直接看到实时预览 */
+const Z_INDEX = 10020
 
 let canvas: HTMLCanvasElement | null = null
 let ctx: CanvasRenderingContext2D | null = null
 let rafId = 0
 let particles: Particle[] = []
+let burstTimers: Array<ReturnType<typeof setTimeout>> = []
 let layerDpr = 1
 
 function syncSize(): void {
@@ -182,16 +188,46 @@ function ensureLayer(): CanvasRenderingContext2D | null {
 function drawParticle(p: Particle, opacity: number): void {
   if (!ctx) return
   const size = 7 * p.scalar
-  // 纸片翻飞：横向按 wobble 正弦缩放，看起来像一张张纸在转。
+  // 纸片翻飞 / 星芒闪烁：按 wobble 正弦动态缩放
   const squish = 0.35 + 0.65 * (Math.sin(p.wobble) * 0.5 + 0.5)
   ctx.save()
   ctx.translate(p.x, p.y)
   ctx.rotate(p.tilt)
   ctx.globalAlpha = opacity
-  ctx.fillStyle = p.color
-  ctx.beginPath()
-  ctx.ellipse(0, 0, size * squish, size * 0.55, 0, 0, Math.PI * 2)
-  ctx.fill()
+
+  if (p.shape === "ribbon") {
+    ctx.fillStyle = p.color
+    const w = size * 2.2 * squish
+    const h = size * 0.42
+    ctx.fillRect(-w / 2, -h / 2, w, h)
+  } else if (p.shape === "star") {
+    ctx.fillStyle = p.color
+    const outer = size * (0.9 + 0.45 * squish)
+    const inner = outer * 0.32
+    ctx.beginPath()
+    for (let i = 0; i < 8; i++) {
+      const r = i % 2 === 0 ? outer : inner
+      const a = (i * Math.PI) / 4
+      const sx = Math.cos(a) * r
+      const sy = Math.sin(a) * r
+      if (i === 0) ctx.moveTo(sx, sy)
+      else ctx.lineTo(sx, sy)
+    }
+    ctx.closePath()
+    ctx.fill()
+  } else if (p.shape === "ring") {
+    ctx.strokeStyle = p.color
+    ctx.lineWidth = Math.max(1.6, size * 0.26)
+    ctx.beginPath()
+    ctx.arc(0, 0, size * (0.75 + 0.5 * squish), 0, Math.PI * 2)
+    ctx.stroke()
+  } else {
+    ctx.fillStyle = p.color
+    ctx.beginPath()
+    ctx.ellipse(0, 0, size * squish, size * 0.55, 0, 0, Math.PI * 2)
+    ctx.fill()
+  }
+
   ctx.restore()
 }
 
@@ -224,6 +260,11 @@ function frame(): void {
   rafId = requestAnimationFrame(frame)
 }
 
+function clearBurstTimers(): void {
+  for (const id of burstTimers) clearTimeout(id)
+  burstTimers = []
+}
+
 function teardown(): void {
   if (rafId) {
     cancelAnimationFrame(rafId)
@@ -253,6 +294,7 @@ export function confetti(opts: ConfettiOptions = {}): void {
     origin = {},
     colors = chromaSafeActive() ? CHROMA_SAFE_COLORS : DEFAULT_COLORS,
     scalar = 1,
+    shape = "oval",
   } = opts
 
   const originX = (origin.x ?? 0.5) * window.innerWidth
@@ -270,6 +312,7 @@ export function confetti(opts: ConfettiOptions = {}): void {
       drift: (Math.random() - 0.5) * 0.4,
       color: colors[Math.floor(Math.random() * colors.length)] ?? DEFAULT_COLORS[0],
       scalar,
+      shape,
       wobble: Math.random() * 10,
       wobbleSpeed: Math.min(0.11, Math.random() * 0.1 + 0.05),
       tilt: (Math.random() * (0.75 - 0.25) + 0.25) * Math.PI,
@@ -283,12 +326,83 @@ export function confetti(opts: ConfettiOptions = {}): void {
 }
 
 /**
- * 答对单句的中心爆破。
- *
- * `{ particleCount: 50, spread: 80, origin: { y: 0.55 }, gravity: 3.5, startVelocity: 60, ticks: 50 }`
- * （无 colors 参数，即用默认调色板。）
+ * 答对单句的庆祝特效（4 种形态在轨迹、落点与粒子造型上均有明显区分）：
+ *   · classic：中心喷泉圆彩片（默认）
+ *   · burst  ：高空三连发 360° 放射礼花长彩带
+ *   · party  ：屏幕左右两侧斜向对射礼炮彩带
+ *   · sparkle：无重力悬浮十字星芒 + 扩散光环
  */
-export function fireSuccessBurst(): void {
+export type SuccessBurstStyle = "classic" | "burst" | "party" | "sparkle"
+
+export function fireSuccessBurst(style: SuccessBurstStyle = "classic"): void {
+  if (typeof window === "undefined") return
+  clearBurstTimers()
+
+  if (style === "burst") {
+    const common: ConfettiOptions = {
+      spread: 360,
+      gravity: 0.85,
+      startVelocity: 32,
+      ticks: 72,
+      scalar: 1.15,
+      shape: "ribbon",
+    }
+    confetti({ ...common, particleCount: 38, origin: { x: 0.5, y: 0.34 } })
+    burstTimers.push(
+      setTimeout(() => {
+        confetti({ ...common, particleCount: 32, origin: { x: 0.28, y: 0.42 } })
+      }, 140),
+      setTimeout(() => {
+        confetti({ ...common, particleCount: 32, origin: { x: 0.72, y: 0.4 } })
+      }, 280),
+    )
+    return
+  }
+
+  if (style === "party") {
+    const cannon: ConfettiOptions = {
+      particleCount: 42,
+      spread: 48,
+      gravity: 2.1,
+      startVelocity: 72,
+      ticks: 78,
+      scalar: 1.2,
+      shape: "ribbon",
+    }
+    confetti({ ...cannon, angle: 58, origin: { x: 0.03, y: 0.76 } })
+    confetti({ ...cannon, angle: 122, origin: { x: 0.97, y: 0.76 } })
+    return
+  }
+
+  if (style === "sparkle") {
+    const colors = chromaSafeActive()
+      ? ["#fde047", "#facc15", "#ffffff", "#60a5fa", "#f472b6"]
+      : ["#fde047", "#facc15", "#ffffff", "#38bdf8", "#c084fc"]
+    confetti({
+      particleCount: 42,
+      spread: 360,
+      origin: { x: 0.5, y: 0.46 },
+      gravity: 0.25,
+      startVelocity: 26,
+      ticks: 72,
+      scalar: 1.35,
+      shape: "star",
+      colors,
+    })
+    confetti({
+      particleCount: 14,
+      spread: 360,
+      origin: { x: 0.5, y: 0.46 },
+      gravity: 0.18,
+      startVelocity: 20,
+      ticks: 64,
+      scalar: 1.25,
+      shape: "ring",
+      colors,
+    })
+    return
+  }
+
   confetti({
     particleCount: 50,
     spread: 80,
@@ -345,5 +459,6 @@ export function startCompletionFireworks(durationMs = 6000): () => void {
 
 /** 立刻清空所有粒子并拆掉画布。组件卸载时用。 */
 export function resetConfetti(): void {
+  clearBurstTimers()
   teardown()
 }

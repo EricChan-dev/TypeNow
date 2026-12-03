@@ -34,7 +34,7 @@
  * 猜错比不配图更糟。
  */
 import { dictationTokens } from "./dictation-tokens"
-import { getWordImage, hasWordImage } from "./word-images"
+import { getWordImage, hasWordImage, resolveWordImageKey } from "./word-images"
 import { buildPosIndex, type PosTaggedWord, type WordPosCategory } from "./word-pos"
 
 /**
@@ -113,6 +113,8 @@ export interface FragmentImagePickOptions {
    * `years` 属于「两岁」这个量，画 `years`（一堆年份）同样是错图。
    */
   nounOrder?: "rightmost" | "leftmost"
+  /** 是否在精确/复数未命中时启用 `resolveWordImageKey`（同指别名 + 词形还原）。默认 false。 */
+  allowLemmaFallback?: boolean
 }
 
 /**
@@ -149,6 +151,7 @@ export function fragmentImagePick(
     // 只要纯字母（可带连字符）：数字、符号、中英混排一律跳过。
     if (!/^[a-z][a-z-]*$/.test(token)) continue
     if (SKIP.has(token)) continue
+    let matched = false
     for (const candidate of variants(token)) {
       // 用 hasWordImage（精确命中）而不是 getWordImage（带回退）：回退在挑词阶段
       // 会把 `apples` 也判成「有图」，于是返回 `apples` 而不是清单里的原形 `apple`。
@@ -156,7 +159,14 @@ export function fragmentImagePick(
         // 词性按**原词**查（`years` 在 words 里就是 years），回退成原形后再查
         // 只会查不到。
         picks.push({ word: candidate, pos: posIndex?.get(token) ?? null, via: "fallback" })
+        matched = true
         break
+      }
+    }
+    if (!matched && options.allowLemmaFallback) {
+      const resolved = resolveWordImageKey(token)
+      if (resolved) {
+        picks.push({ word: resolved, pos: posIndex?.get(token) ?? null, via: "fallback" })
       }
     }
   }

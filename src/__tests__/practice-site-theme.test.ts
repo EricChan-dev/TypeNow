@@ -18,7 +18,7 @@ const stripComments = (src: string) =>
 const prefs = read("src/lib/practice-prefs.ts")
 const practice = read("src/components/home/learn/DictationPractice.tsx")
 
-describe("练习页主题：自己的偏好，默认暗黑", () => {
+describe("练习页主题：自己的偏好，默认浅色", () => {
   it("只有深/浅两种", () => {
     expect(prefs).toMatch(/export type ThemeStyle = "dark" \| "light"/)
     const labels = prefs.slice(prefs.indexOf("THEME_STYLE_LABELS"))
@@ -26,16 +26,16 @@ describe("练习页主题：自己的偏好，默认暗黑", () => {
     expect(labels).toMatch(/light: "浅色模式"/)
   })
 
-  it("读写 practice_theme，缺省回落到 dark", () => {
+  it("读写 practice_theme，缺省回落到 light", () => {
     expect(prefs).toContain('PRACTICE_THEME_KEY = "practice_theme"')
-    expect(prefs).toMatch(/=== "light" \? "light" : "dark"/)
+    expect(prefs).toMatch(/=== "dark" \? "dark" : "light"/)
     expect(stripComments(prefs)).not.toContain("loadSiteTheme")
     expect(stripComments(prefs)).not.toContain("saveSiteTheme")
   })
 
-  it("不再订阅站点主题，首帧固定暗色", () => {
+  it("不再订阅站点主题，首帧固定浅色", () => {
     expect(practice).not.toContain("subscribeSiteTheme")
-    expect(practice).toContain('useState<ThemeStyle>("dark")')
+    expect(practice).toContain('useState<ThemeStyle>("light")')
     expect(practice).toMatch(/data-theme=\{themeStyle === "light" \? "light" : undefined\}/)
   })
 })
@@ -106,11 +106,11 @@ describe("练习页与站点主题互不相关", () => {
     expect(practice).not.toContain("initialTheme")
   })
 
-  it("站点默认浅色、练习页默认暗黑，各管各的 key", () => {
+  it("站点与练习页均默认浅色，各管各的 key", () => {
     const site = read("src/lib/site-theme.ts")
     expect(site).toMatch(/SITE_THEME_DEFAULT: SiteTheme = "light"/)
     expect(site).toContain("SITE_THEME_KEY = \"site_theme\"")
     expect(prefs).toContain('PRACTICE_THEME_KEY = "practice_theme"')
-    expect(prefs).toMatch(/=== "light" \? "light" : "dark"/)
+    expect(prefs).toMatch(/=== "dark" \? "dark" : "light"/)
   })
 })

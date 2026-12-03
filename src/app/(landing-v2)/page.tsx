@@ -7,10 +7,19 @@ import { ScrollToSection } from "@/components/layout/ScrollToSection"
 import { ContactLink } from "@/components/auth/ContactLink"
 import { InviteWelcomeModal } from "@/components/landing-v2/InviteWelcomeModal"
 import { AppWindow } from "@/components/landing-v2/AppWindow"
-import { BRAND, brandLockupWithEn } from "@/lib/brand"
+import { SaveToDesktopNavButton } from "@/components/home/InstallAppBanner"
+import {
+  LandingFeaturesBoard,
+  type LandingPracticeCardItem,
+} from "@/components/landing-v2/LandingFeaturesBoard"
+import {
+  HeroAudiencePills,
+  PopularCoursesShowcase,
+} from "@/components/landing-v2/PopularCoursesShowcase"
+import { getLandingPopularCourses } from "@/lib/landing-popular-courses"
+import { BRAND } from "@/lib/brand"
 import { COURSE_CATEGORIES } from "@/types/course"
 import { FREE_PRACTICE_MINUTES_PER_DAY } from "@/lib/free-time"
-import { PRACTICE_MODE_LABELS, type PracticeMode } from "@/lib/practice-mode"
 import { VIDEO_MODE_LABELS, type VideoPracticeMode } from "@/lib/video-practice-mode"
 import { SITE_URL, faqJsonLd, type FaqItem } from "@/lib/seo"
 import { ICP_BEIAN } from "@/lib/site"
@@ -65,33 +74,6 @@ import { ICP_BEIAN } from "@/lib/site"
  *
  * ⚠️ 换图时同步改 `height`：Next/Image 要按真实比例占位，否则加载前后会跳版。
  */
-const SHOTS = [
-  {
-    src: "/landing/shots/learning.webp",
-    short: "学习模式",
-    alt: "学习模式截图：一句话按谓语、宾语补足语、宾语分色标注，每个词带音标、词性与中文释义",
-    height: 779,
-  },
-  {
-    src: "/landing/shots/puzzle.webp",
-    short: "拼图模式",
-    alt: "拼图模式截图：中文题干与配图在上，下方是打乱顺序的 let's / open / the / window 词块",
-    height: 695,
-  },
-  {
-    src: "/landing/shots/fingering.webp",
-    short: "指法键盘",
-    alt: "指法练习截图：英文句子下方是虚拟键盘与双手指法提示，正在输入 it's morning",
-    height: 727,
-  },
-  {
-    src: "/landing/shots/video.webp",
-    short: "视频跟练",
-    alt: "视频跟练截图：小猪佩奇画面下方浮着逐词答案条（Sorry George it's only mud）与中文翻译",
-    height: 695,
-  },
-] as const
-
 export const metadata: Metadata = {
   title: BRAND.tabTitle,
   description: `${BRAND.nameZh}把中译英练成肌肉记忆：听写、拼图、逐句精讲、口语跟读四种练法，700+ 门课程与视频跟练，配 48 个音标、查词与错题复习。每天免费练 ${FREE_PRACTICE_MINUTES_PER_DAY} 分钟，打开浏览器即练。`,
@@ -206,35 +188,34 @@ const COURSE_SNAPSHOT = {
  * 顺序：拼图 → 学习 → 听写 → 口语。产品里的 `MODE_TAGS` 把听写标成「新手推荐」，
  * 但落地页的第一块要负责"让人看懂这是在学句子"，所以先摆「理语序」和「精讲」。
  */
-const PRACTICE_CARDS: {
-  mode: PracticeMode
-  pill: string
-  pillStyle: { background: string; color: string }
-  desc: string
-}[] = [
+const PRACTICE_CARDS: readonly LandingPracticeCardItem[] = [
+  {
+    mode: "dictation",
+    showcaseId: "dictation",
+    pill: "新手推荐 · 全键盘听写",
+    pillStyle: { background: "#dbeafe", color: "#1d4ed8" },
+    desc: "听原声发音或看中文提示，按词格把整句英文敲出来 —— 手耳脑协同，拼写与语感一次记牢。",
+  },
   {
     mode: "puzzle",
+    showcaseId: "puzzle",
     pill: "理语序 · 像搭积木",
     pillStyle: { background: "#fef3c7", color: "#b45309" },
-    desc: "把打乱的词块点成正确语序 —— 先看见句子的骨架，再谈语法规则。",
+    desc: "把打乱的词块点成正确语序 —— 暂时拼不出长词也不怕，先看见句子的主谓宾骨架。",
   },
   {
     mode: "learning",
-    pill: "精讲 · 词汇与语法",
-    pillStyle: { background: "#ede9fe", color: "#6244e0" },
-    desc: "逐句拆开词汇、音标与句子结构，看懂了再动手写。长难句卡住时走这条。",
-  },
-  {
-    mode: "dictation",
-    pill: "磨耳朵 · 全键盘听写",
-    pillStyle: { background: "#e0f2fe", color: "#0369a1" },
-    desc: "只放声音、不给英文，听完把整句敲出来 —— 这是「听懂」和「听见」的差距。",
+    showcaseId: "fingering",
+    pill: "精讲与跟打 · 语法指法兼顾",
+    pillStyle: { background: "#ede9fe", color: "#5b21b6" },
+    desc: "逐句拆开词汇、音标与句子成分，配合屏幕磨砂键盘键位高亮引导，边学英语边练盲打。",
   },
   {
     mode: "speaking",
-    pill: "开口 · 实时纠错",
+    showcaseId: "speaking",
+    pill: "开口读 · 逐词评分纠错",
     pillStyle: { background: "#d1fae5", color: "#047857" },
-    desc: "跟读整句，AI 从发音与语调上给反馈：哪里读错、哪个音没到位。",
+    desc: "大胆开口跟读整句，实时给出流利度与逐词发音评分，读不准的词当场标出重练。",
   },
 ]
 
@@ -354,7 +335,9 @@ const SITE_JSON_LD = JSON.stringify({
  */
 const FAQ_JSON_LD = JSON.stringify(faqJsonLd(FAQ))
 
-export default function LandingV2Page() {
+export default async function LandingV2Page() {
+  const popularCourses = await getLandingPopularCourses()
+
   return (
     <>
       {/* 站点级结构化数据（WebSite + Organization，口径见上方 SITE_JSON_LD 注释） */}
@@ -365,30 +348,23 @@ export default function LandingV2Page() {
       {/* ── 顶栏 ─────────────────────────────────────────────────── */}
       <header className="nav">
         <div className="wrap nav-in">
-          <Link href="/" className="logo" aria-label={`${BRAND.nameZh} ${BRAND.nameEn} 首页`}>
+          <Link href="/" className="logo" aria-label={`${BRAND.nameZh} 首页`}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/brand/icon.png" alt="" aria-hidden />
-            {/*
-              中英双品牌（2026-11-23，用户要求）：中文是主标识，英文名以副行出现。
-              英文单独一行而不是「喵学未来 · TypeNow」一行，是因为字标字号 25px 时
-              一行拼到 190px 宽，会把右侧导航挤到换行；副行还能顺便承载
-              typenow.cn 这个域名记忆点。
-            */}
             <span className="name">
               <span className="name-zh">{BRAND.nameZh}</span>
-              <span className="name-en">{BRAND.nameEn}</span>
             </span>
           </Link>
           <nav className="nav-links" aria-label="页面导航">
-            <a href="#app">产品界面</a>
-            <a href="#features">练法</a>
+            <a href="#app">试敲一句</a>
+            <a href="#features">练法展台</a>
+            <a href="#courses">热门课程</a>
             <a href="#video">视频跟练</a>
-            <a href="#courses">课程库</a>
-            <a href="#tools">工具箱</a>
+            <a href="#tools">配套工具</a>
             <a href="#faq">常见问题</a>
           </nav>
           <div className="nav-act">
-            {/* 登录入口也按登录态分流：已登录 → /home，未登录 → /login（AuthLink 默认值）。 */}
+            <SaveToDesktopNavButton className="btn btn-sm lv2-desktop-btn" />
             <AuthLink className="link-quiet" cta="landing_nav_login">登录</AuthLink>
             <AuthLink className="btn btn-dark btn-sm" cta="landing_nav_cta">免费开始</AuthLink>
           </div>
@@ -396,12 +372,12 @@ export default function LandingV2Page() {
       </header>
 
       <main>
-        {/* ── 首屏：左文案 + 右界面 ─────────────────────────────── */}
+        {/* ── 首屏：左文案 + 右听写试敲互动界面 ───────────────────── */}
         <section className="hero" id="app">
           <div className="wrap">
             <div className="hero-grid">
               <div>
-                <span className="eyebrow">无需下载安装 · 打开浏览器即练</span>
+                <span className="eyebrow">🐾 小咪伴学 · 看中文、敲英文、开口读</span>
                 <h1 className="h1">
                   {HERO_LINE_1}
                   {HERO_LINE_2 ? "，" : ""}
@@ -409,9 +385,12 @@ export default function LandingV2Page() {
                   <span className="accent">{HERO_LINE_2}</span>
                 </h1>
                 <p className="lede">
-                  看一句中文，把它写成英文。听写、拼图、逐句精讲、开口跟读四种练法，配上 700+ 门课程与视频跟练
-                  —— 从看懂，到写得出。
+                  告别哑巴英语与死记硬背——听原声、敲词格、拼语序、开口读，把每一句地道英语练成手指与嘴巴的肌肉记忆。
                 </p>
+
+                {/* 三类清晰人群快捷入口：点击直达下方对应人群热门课表 */}
+                <HeroAudiencePills />
+
                 <div className="hero-act">
                   <AuthLink className="btn btn-dark btn-lg" cta="landing_hero_cta">免费开始学习 →</AuthLink>
                   <a className="btn btn-lg" href="#features">
@@ -423,10 +402,10 @@ export default function LandingV2Page() {
                     <i>✓</i>每天免费练 {FREE_PRACTICE_MINUTES_PER_DAY} 分钟，全站课程完整可用
                   </span>
                   <span className="tick">
-                    <i>✓</i>零基础音标到考研，一套课程库全接住
+                    <i>✓</i>中小学同步 · 零基础口语动画 · 中高考四六级考研全覆盖
                   </span>
                   <span className="tick">
-                    <i>✓</i>电脑敲句子，手机平板看课、跟读、复习
+                    <i>✓</i>电脑练打字听写，手机平板随时看课、跟读与复习
                   </span>
                 </div>
               </div>
@@ -447,56 +426,18 @@ export default function LandingV2Page() {
           </div>
         </section>
 
-        {/* ── 四种练法 ───────────────────────────────────────────── */}
+        {/* ── 四种练法 + 动态展板 ─────────────────────────────────── */}
         <section className="sec" id="features">
           <div className="wrap">
             <div className="sec-head">
-              <span className="eyebrow">四种练法</span>
-              <h2 className="h2">一句话，四个方向练透</h2>
+              <span className="eyebrow">核心练法 · 实时动态展台</span>
+              <h2 className="h2">一句话，多种练法反复打磨</h2>
               <p className="lede">
-                同一句中文，可以只靠耳朵写下来、可以动手拼语序、可以逐词看清结构、也可以开口读出来。
-                四种练法的进度各自独立，随时切。
+                同一句英语，可以听音敲整句、可以点词块理顺语序、可以跟着高亮键帽练盲打，也可以开口测发音。点选任意卡片即可预览动态演示。
               </p>
             </div>
 
-            <div className="features">
-              {PRACTICE_CARDS.map((m) => (
-                <article key={m.mode} className="mode-card is-text">
-                  <div className="txt">
-                    <span className="pill" style={m.pillStyle}>
-                      {m.pill}
-                    </span>
-                    <h3 className="h3">{PRACTICE_MODE_LABELS[m.mode]}</h3>
-                    <p>{m.desc}</p>
-                  </div>
-                </article>
-              ))}
-            </div>
-
-            {/*
-              真实截图条（2026-11 整合）：原来单独占一整段（#shots），标题、
-              lede、四张大图带说明 —— 和上面的四练法讲的是同一件事，页面因此
-              又长又重复。现在缩成一行缩略图，说明文字一律删掉（要解释的上面
-              已经解释了）；2026-11 用户又要求去掉「真界面 · 没有加滤镜」那行
-              小字，所以这里**只剩图和四个模式名**，不再有引导语。
-            */}
-            <div className="shot-strip">
-              <div className="shot-strip-row">
-                {SHOTS.map((s) => (
-                  <figure key={s.src}>
-                    <Image
-                      src={s.src}
-                      alt={s.alt}
-                      width={1200}
-                      height={s.height}
-                      sizes="(max-width: 760px) 44vw, 270px"
-                      loading="lazy"
-                    />
-                    <figcaption>{s.short}</figcaption>
-                  </figure>
-                ))}
-              </div>
-            </div>
+            <LandingFeaturesBoard cards={PRACTICE_CARDS} />
           </div>
         </section>
 
@@ -541,13 +482,15 @@ export default function LandingV2Page() {
         <section className="sec" id="courses" style={{ paddingTop: 0 }}>
           <div className="wrap">
             <div className="sec-head">
-              <span className="eyebrow">课程库</span>
+              <span className="eyebrow">热门课程 · 按目标选课</span>
               <h2 className="h2">6 大类 46 个方向，一套课程库全接住</h2>
               <p className="lede">
-                从分级阅读到中小学同步，从中高考、四六级到考研雅思，再到日常口语与商务职场 ——
-                按你的学段和目标直接开练，不用再另外找教材。
+                不管你是跟课本同步巩固的学生、想练开口说的零基础学习者，还是备战中高考与四六级考研，登录即可直达对应课表。
               </p>
             </div>
+
+            {/* 三类受众真实热门课封面展示（点击即跳转登录） */}
+            <PopularCoursesShowcase coursesByTrack={popularCourses} />
 
             {/* 规模：全部是生产库实测值，口径见文件顶部的 COURSE_SNAPSHOT */}
             <div className="course-stats">
@@ -721,21 +664,31 @@ export default function LandingV2Page() {
           </div>
         </section>
 
-        {/* ── 结尾 CTA ───────────────────────────────────────────── */}
+        {/* ── 结尾 CTA（小咪伴学收尾） ──────────────────────────── */}
         <section className="sec" style={{ paddingTop: 0 }}>
           <div className="wrap">
             <div className="end">
               <div>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src="/brand/icon.png"
-                  alt=""
-                  aria-hidden
-                  style={{ height: 44, marginBottom: 14 }}
-                />
+                <div className="lv2-end-mimi-row">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src="/brand/icon.png"
+                    alt=""
+                    aria-hidden
+                    style={{ height: 44 }}
+                  />
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src="/mimi/mimi-awake-static.png"
+                    alt=""
+                    aria-hidden
+                    className="lv2-end-mimi"
+                  />
+                  <span className="lv2-end-bubble">小咪在这里等你一起闯关喵～ 🐾</span>
+                </div>
                 <h2 className="h2">准备好开始你的英语游戏了吗？</h2>
                 <p className="lede" style={{ marginTop: 12 }}>
-                  从一句「我昨天把钥匙落在办公室了」开始。四种练法随你切换，练错的句子明天会自己回来找你。
+                  从一句简单的日常英语开始。听写、拼图、精讲、跟读随你切换，练错的句子明天会自己回来找你。
                 </p>
                 <div className="end-tags">
                   <span className="eyebrow">✓ 每天免费练 {FREE_PRACTICE_MINUTES_PER_DAY} 分钟，全站课程完整可用</span>
@@ -758,7 +711,6 @@ export default function LandingV2Page() {
               <img src="/brand/icon.png" alt="" aria-hidden />
               <span className="name">
                 <span className="name-zh">{BRAND.nameZh}</span>
-                <span className="name-en">{BRAND.nameEn}</span>
               </span>
             </span>
             <span>{BRAND.tagline}</span>
@@ -784,7 +736,7 @@ export default function LandingV2Page() {
               )}
             </nav>
           </div>
-          <p className="copyright">© 2026 {brandLockupWithEn()}. 保留所有权利.</p>
+          <p className="copyright">© 2026 {BRAND.nameZh}. 保留所有权利.</p>
         </div>
       </footer>
 

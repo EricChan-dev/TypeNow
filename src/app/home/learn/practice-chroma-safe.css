@@ -3,7 +3,7 @@
    直播绿幕模式：把练习界面的绿/青色换成琥珀/蓝，避免 OBS 等绿幕抠像把
    文字、输入槽、进度条当成背景抠掉。配图（img/video/canvas）保留原色。
 
-   生成源：practice.css、practice-ui-tuning.css、practice-active-slot.css、practice-settings-panel.css、mode-switcher.css、practice-loading.css、fingering-practice.css、practice-keyboard.css、practice-faq.css、exit-practice-modal.css、practice-fonts.css
+   生成源：practice.css、practice-ui-tuning.css、practice-active-slot.css、practice-settings-panel.css、mode-switcher.css、practice-loading.css、fingering-practice.css、practice-keyboard.css、practice-faq.css、exit-practice-modal.css、practice-fonts.css、practice-soft-theme.css
 */
 
 html.chroma-safe .practice-shell {
@@ -446,7 +446,7 @@ html.chroma-safe .practice-shell .dock-btn.btn-main:hover {
   transform: none;
 }
 
-html.chroma-safe .practice-shell:not([data-theme="light"]) .answer-reveal-panel {
+html.chroma-safe .practice-shell .answer-reveal-panel {
   position: fixed;
   top: 50px !important;
   left: 50%;
@@ -540,7 +540,7 @@ html.chroma-safe .practice-shell .celebration-button.primary-btn:hover {
   transform: translateY(-2px);
 }
 
-html.chroma-safe .practice-shell:not([data-theme="light"]) .answer-reveal-panel {
+html.chroma-safe .practice-shell .answer-reveal-panel {
   position: fixed;
   top: 50px !important;
   left: 50% !important;
@@ -1143,6 +1143,21 @@ html.chroma-safe .practice-shell .full-sentence-image {
   border-radius: 16px;
   background: linear-gradient(135deg, rgba(102, 126, 234, 0.2), rgba(118, 75, 162, 0.2));
   box-shadow: 0 5px 20px rgba(0, 0, 0, 0.28), 0 0 14px rgba(0, 110, 255, 0.05);
+}
+
+html.chroma-safe .practice-shell .course-image-off {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: min(420px, 72vw);
+  margin: 0 0 14px;
+  padding: 12px 16px;
+  border: 1px dashed rgba(0, 110, 255, 0.14);
+  border-radius: 16px;
+  background: rgba(102, 126, 234, 0.08);
+  color: rgba(255, 255, 255, 0.45);
+  font-size: 13px;
+  text-align: center;
 }
 
 html.chroma-safe .practice-shell .fragment-word-image {
@@ -2107,6 +2122,18 @@ html.chroma-safe .practice-shell[data-theme="light"] .speaking-word.correct .wor
   color: #964e05 !important;
 }
 
+html.chroma-safe[data-record-viz="dots"] :is(.vis-bar, .isp-vis-bar, .speaking-bar)::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--brand, #388bf8);
+  transform: translate(-50%, -50%);
+}
+
 html.chroma-safe .practice-shell .word-input.typing {
   border-color: #4a5568;
   background: rgba(0, 110, 255, 0.08);
@@ -2352,57 +2379,150 @@ html.chroma-safe .pl-loading-bar > i {
   animation: pl-loading-flow 2.2s linear infinite;
 }
 
-html.chroma-safe .pk-root[data-skin="zones"] .pk-key[data-finger="li"] {
-  --pk-key-bg: #c47c34;
-  --pk-key-fg: #fff;
+html.chroma-safe .pk-root[data-skin="forest-wood"] {
+  --pk-img-left: -9.6px;
+  --pk-img-top: -9.8px;
+  --pk-img-width: 796.4px;
+  --pk-img-height: 293.9px;
+  --pk-img-pad-top: 12px;
+  --pk-img-pad-bottom: 12px;
+  --pk-key-radius: 9px;
+  --pk-active-bg: rgba(128, 74, 21, 0.3);
+  --pk-active-fg: transparent;
+  --pk-active-border: 2.5px solid #804a15;
+  --pk-active-shadow: 0 0 0 2px rgba(253, 246, 240, 0.92),
+    0 0 18px rgba(163, 92, 22, 0.72),
+    inset 0 0 10px rgba(252, 236, 220, 0.45);
+  --pk-active-animation: pk-img-pulse 0.32s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  --pk-hand-fill: #623a12;
+  --pk-hand-fill-opacity: 0.18;
+  --pk-hand-stroke: #533414;
+  --pk-hand-detail: #7c460f;
+  --pk-hand-accent: #804a15;
+  --pk-hand-opacity: 0.75;
 }
 
-html.chroma-safe .pk-root[data-skin="zones"] .pk-key[data-finger="ri"] {
-  --pk-key-bg: #2b7de8;
-  --pk-key-fg: #fff;
-}
-
-html.chroma-safe .pk-root[data-skin="keymap"] {
-  --pk-kb-bg: linear-gradient(180deg, #ece0d3, #e0d0bf);
-  --pk-kb-border: 1px solid rgba(255, 255, 255, 0.85);
-  --pk-kb-radius: 16px;
-  --pk-kb-shadow: 0 22px 40px -26px rgba(90, 64, 38, 0.5),
-    inset 0 2px 0 rgba(255, 255, 255, 0.9);
-  --pk-key-radius: 7px;
-  --pk-key-bg: #f4efea;
-  --pk-key-fg: #6b7f79;
-  --pk-key-border: 1px solid rgba(255, 255, 255, 0.7);
-  --pk-key-shadow: 0 1px 0 rgba(160, 140, 120, 0.28);
-  --pk-active-bg: #544435;
-  --pk-active-fg: #fff;
-  --pk-active-border: 1px solid #544435;
-  --pk-active-shadow: 0 4px 12px -4px rgba(84, 68, 53, 0.75);
-  --pk-error-bg: #e0455a;
-  --pk-error-fg: #fff;
-  --pk-error-border: 1px solid #c62d42;
-  --pk-error-shadow: 0 3px 10px -4px rgba(224, 69, 90, 0.7);
-  --pk-hand-fill: #756656;
-  --pk-hand-fill-opacity: 0.2;
-  --pk-hand-stroke: #9a8b7d;
-  --pk-hand-detail: #aca093;
-  --pk-hand-accent: #544435;
+html.chroma-safe .pk-root[data-skin="cyber-mech"] {
+  --pk-img-left: -9.6px;
+  --pk-img-top: -14.7px;
+  --pk-img-width: 796.4px;
+  --pk-img-height: 305.2px;
+  --pk-img-pad-top: 16px;
+  --pk-img-pad-bottom: 16px;
+  --pk-img-shadow: 0 20px 38px rgba(0, 0, 0, 0.6);
+  --pk-key-radius: 9px;
+  --pk-active-bg: rgba(34, 122, 238, 0.28);
+  --pk-active-fg: transparent;
+  --pk-active-border: 2.5px solid #227aee;
+  --pk-active-shadow: 0 0 0 1.5px rgba(165, 203, 252, 0.9),
+    0 0 20px rgba(34, 122, 238, 0.85),
+    inset 0 0 12px rgba(34, 122, 238, 0.4);
+  --pk-active-animation: pk-img-pulse 0.32s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  --pk-hand-fill: #94a3b8;
+  --pk-hand-fill-opacity: 0.22;
+  --pk-hand-stroke: #cbd5e1;
+  --pk-hand-detail: #e2e8f0;
+  --pk-hand-accent: #227aee;
   --pk-hand-opacity: 0.8;
 }
 
-html.chroma-safe .pk-root[data-skin="keymap"] .pk-key[data-finger="li"] {
-  --pk-key-bg: #e8cbae;
+html.chroma-safe .practice-shell {
+  --bg-deep-space: #111625;
+  --brand: #3b82f6;
+  --brand-soft: rgba(59, 130, 246, 0.16);
+  --brand-border: rgba(59, 130, 246, 0.38);
+  --neon-cyan: #60a5fa;
+  --neon-purple: #818cf8;
+  --neon-green: #d38434;
+  --neon-red: #f87171;
+  --neon-yellow: #fbbf24;
+  --score-excellent: #d38434;
+  --score-good: #60a5fa;
+  --score-fair: #fbbf24;
+  --score-poor: #f87171;
+  --glass-panel: rgba(24, 30, 48, 0.76);
+  --glass-border: rgba(255, 255, 255, 0.09);
+  --fg-accent: var(--brand, #3b82f6);
+  --fg-accent-ink: #93c5fd;
+  --font-body: "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --font-header: var(--font-body);
+  --font-tech: var(--font-body);
+  --font-chinese: "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  background-color: var(--bg-deep-space);
+  background-image: none;
+  color: #e6ebf5;
 }
 
-html.chroma-safe .pk-root[data-skin="keymap"] .pk-key[data-finger="ri"] {
-  --pk-key-bg: #dcc2a9;
+html.chroma-safe .practice-shell[data-theme="light"] {
+  --bg-deep-space: #f8fafc;
+  --brand: #2563eb;
+  --brand-soft: rgba(37, 99, 235, 0.10);
+  --brand-border: rgba(37, 99, 235, 0.28);
+  --neon-cyan: #2563eb;
+  --neon-purple: #4f46e5;
+  --neon-green: #a35c16;
+  --neon-red: #dc2626;
+  --neon-yellow: #d97706;
+  --score-excellent: #a35c16;
+  --score-good: #2563eb;
+  --score-fair: #d97706;
+  --score-poor: #dc2626;
+  --glass-panel: rgba(255, 255, 255, 0.88);
+  --glass-border: rgba(15, 23, 42, 0.08);
+  --fg-accent: var(--brand, #2563eb);
+  --fg-accent-ink: var(--brand, #2563eb);
+  background-color: var(--bg-deep-space);
+  background-image: none;
+  color: #1e293b;
 }
 
-html.chroma-safe .pk-root[data-skin="keymap-cream"] .pk-key[data-finger="li"] {
-  --pk-key-bg: #e6caae;
+html.chroma-safe .practice-shell .word-input.correct,
+html.chroma-safe .practice-shell .word-input.correct:focus,
+html.chroma-safe .practice-shell .word-input.correct.typing,
+html.chroma-safe .practice-shell .word-input-wrapper:has(.correct) .word-input {
+  background: rgba(211, 132, 52, 0.1);
+  border-color: rgba(211, 132, 52, 0.55);
+  color: #e7ab6e;
+  box-shadow: none;
 }
 
-html.chroma-safe .pk-root[data-skin="keymap-cream"] .pk-key[data-finger="ri"] {
-  --pk-key-bg: #e3d1bf;
+html.chroma-safe .practice-shell[data-theme="light"] .word-input.correct,
+html.chroma-safe .practice-shell[data-theme="light"] .word-input.correct:focus,
+html.chroma-safe .practice-shell[data-theme="light"] .word-input.correct.typing,
+html.chroma-safe .practice-shell[data-theme="light"] .word-input-wrapper:has(.correct) .word-input {
+  background: rgba(163, 92, 22, 0.07);
+  border-color: rgba(163, 92, 22, 0.45);
+  color: #804a15;
+  box-shadow: none;
+}
+
+html.chroma-safe .practice-shell .input-style-underline .word-input.correct,
+html.chroma-safe .practice-shell .input-style-underline .word-input.correct:focus,
+html.chroma-safe .practice-shell .input-style-underline .word-input.correct.typing {
+  border: none !important;
+  border-bottom: 2.5px solid #d38434 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: #e7ab6e !important;
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .input-style-underline .word-input.correct,
+html.chroma-safe .practice-shell[data-theme="light"] .input-style-underline .word-input.correct:focus,
+html.chroma-safe .practice-shell[data-theme="light"] .input-style-underline .word-input.correct.typing {
+  border-bottom-color: #a35c16 !important;
+  color: #804a15 !important;
+}
+
+html.chroma-safe .sdd-badge {
+  flex: 0 0 auto;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #d38434;
+}
+
+html.chroma-safe .practice-shell[data-theme="light"] .sdd-badge {
+  color: #a35c16;
 }
 
 

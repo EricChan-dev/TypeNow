@@ -41,6 +41,9 @@ export type QuestionSoundId = "next" | "ding"
 export type PracticeInputMode = "auto" | "soft" | "hardware"
 export type ListeningChapterEndId = "stop" | "loop" | "next"
 export type AccentColorId = "default" | "ocean" | "emerald" | "violet" | "amber"
+export type ConfettiStyleId = "classic" | "burst" | "party" | "sparkle"
+export type VisualizerStyleId = "bars" | "wave" | "dots"
+export type SyntaxColorSchemeId = "vivid" | "soft" | "mono"
 
 /** 视频跟练的画面位置：沉浸居中 / 画面在左 / 画面在右（练习区占另一侧）。 */
 export type VideoLayoutId = "center" | "left" | "right"
@@ -111,6 +114,32 @@ export interface PracticeSettings {
   showAfterSpeaking: boolean
   /** 页面配色方案。 */
   accentColor: AccentColorId
+  /** 语法词性字号倍率（1 = 默认）。 */
+  syntaxFontScale: number
+  /** 语法词性色彩亮度（1 = 默认）。 */
+  syntaxBrightness: number
+  /** 语法词性配色方案：鲜艳 / 柔和 / 单色（只调饱和度，不改色相，绿幕安全）。 */
+  syntaxColorScheme: SyntaxColorSchemeId
+  /** 学习模式隐藏答案时的模糊程度（px）。 */
+  answerBlur: number
+  /** 「显示答案」浮层与复习页答案的字号倍率（1 = 跟随输入字号，不额外缩放）。 */
+  answerRevealScale: number
+  /** 「显示答案」浮层与复习页答案的文字颜色（空串 = 跟随主题）。 */
+  answerRevealColor: string
+  /** 答题正确特效类型。 */
+  confettiStyle: ConfettiStyleId
+  /** 课程完成特效开关。 */
+  completionConfetti: boolean
+  /** 自定义答题高亮颜色（空串表示默认主题色）。 */
+  customAnswerColor: string
+  /** 自定义练习页字体颜色（空串表示默认主题色）。 */
+  customTextColor: string
+  /** 自定义练习页背景颜色（空串表示默认主题色）。 */
+  customBgColor: string
+  /** 录音时声纹样式。 */
+  recordVisualizerStyle: VisualizerStyleId
+  /** 朗读时声纹样式。 */
+  speakVisualizerStyle: VisualizerStyleId
 
   /* ── 视频跟练（2026-11 用户要求，设置面板与句子页统一） ────────────────
    *
@@ -243,12 +272,42 @@ export const LISTENING_CHAPTER_END_OPTIONS: Array<ChoiceOption<ListeningChapterE
 ]
 
 export const ACCENT_COLOR_OPTIONS: Array<ChoiceOption<AccentColorId> & { swatch: string }> = [
-  { id: "default", label: "默认珊瑚", swatch: "#ff6b6b" },
+  { id: "default", label: "默认品牌蓝", swatch: "#2563eb" },
   { id: "ocean", label: "海湾蓝", swatch: "#0ea5e9" },
   { id: "emerald", label: "松石绿", swatch: "#10b981" },
   { id: "violet", label: "星云紫", swatch: "#8b5cf6" },
   { id: "amber", label: "琥珀橙", swatch: "#f59e0b" },
 ]
+
+export const CONFETTI_STYLE_OPTIONS: Array<ChoiceOption<ConfettiStyleId> & { icon: string }> = [
+  { id: "classic", label: "经典彩带", icon: "🎊" },
+  { id: "burst", label: "礼花连放", icon: "🎆" },
+  { id: "party", label: "双侧礼炮", icon: "🎉" },
+  { id: "sparkle", label: "星光闪烁", icon: "✨" },
+]
+
+export const VISUALIZER_STYLE_OPTIONS: Array<ChoiceOption<VisualizerStyleId>> = [
+  { id: "bars", label: "默认竖条" },
+  { id: "wave", label: "柔和波浪" },
+  { id: "dots", label: "律动圆点" },
+]
+
+export const SYNTAX_COLOR_SCHEME_OPTIONS: Array<ChoiceOption<SyntaxColorSchemeId> & { saturate: number }> = [
+  { id: "vivid", label: "鲜艳彩色", saturate: 1 },
+  { id: "soft", label: "柔和淡彩", saturate: 0.5 },
+  { id: "mono", label: "单色素雅", saturate: 0 },
+]
+
+export const CUSTOM_COLOR_PRESETS = [
+  "",
+  "#ef4444",
+  "#f59e0b",
+  "#10b981",
+  "#0ea5e9",
+  "#8b5cf6",
+  "#f8fafc",
+  "#0f172a",
+] as const
 
 /* ── 视频跟练选项 ────────────────────────────────────────────────────────── */
 
@@ -290,6 +349,11 @@ export function videoAutoRevealLabel(times: number): string {
 export const FONT_SIZE_RANGE = { min: 1.5, max: 5, step: 0.5, fallback: 3 }
 export const CHINESE_FONT_SIZE_RANGE = { min: 1.25, max: 4, step: 0.25, fallback: 2 }
 export const COURSE_IMAGE_SCALE_RANGE = { min: 50, max: 150, step: 5, fallback: 100 }
+export const SYNTAX_FONT_SIZE_RANGE = { min: 0.75, max: 1.5, step: 0.05, fallback: 1 }
+export const SYNTAX_BRIGHTNESS_RANGE = { min: 0.6, max: 1.4, step: 0.1, fallback: 1 }
+/** 学习模式「隐藏答案」时未输入字符的模糊半径（px）；9 = 改造前的固定值。 */
+export const ANSWER_BLUR_RANGE = { min: 3, max: 15, step: 1, fallback: 9 }
+export const ANSWER_REVEAL_SCALE_RANGE = { min: 0.8, max: 1.6, step: 0.1, fallback: 1 }
 
 /** `courseImageScale` 的「自适应」哨兵值 —— 等于它就显示「自适应」而不是百分比。 */
 export const COURSE_IMAGE_SCALE_AUTO = 100
@@ -350,6 +414,19 @@ export const DEFAULT_PRACTICE_SETTINGS: PracticeSettings = {
   recordingEnhance: true,
   showAfterSpeaking: true,
   accentColor: "default",
+  syntaxFontScale: 1,
+  syntaxBrightness: 1,
+  syntaxColorScheme: "vivid",
+  answerBlur: 9,
+  answerRevealScale: 1,
+  answerRevealColor: "",
+  confettiStyle: "classic",
+  completionConfetti: true,
+  customAnswerColor: "",
+  customTextColor: "",
+  customBgColor: "",
+  recordVisualizerStyle: "bars",
+  speakVisualizerStyle: "bars",
   // 视频跟练：默认值 = 2026-11 改造前的实际行为
   videoPauseAfter: 0,
   videoAfterCorrect: 1,
@@ -415,6 +492,7 @@ const BOOLEAN_KEYS = [
   "speakingEndSoundEnabled",
   "recordingEnhance",
   "showAfterSpeaking",
+  "completionConfetti",
   "videoIgnoreCase",
   "videoApostropheOptional",
   "videoIgnorePunctuation",
@@ -493,6 +571,10 @@ export function normalizePracticeSettings(raw: unknown): PracticeSettings {
   out.questionSoundId = pickOne(input.questionSoundId, QUESTION_SOUND_OPTIONS, base.questionSoundId)
   out.listeningChapterEnd = pickOne(input.listeningChapterEnd, LISTENING_CHAPTER_END_OPTIONS, base.listeningChapterEnd)
   out.accentColor = pickOne(input.accentColor, ACCENT_COLOR_OPTIONS, base.accentColor)
+  out.confettiStyle = pickOne(input.confettiStyle, CONFETTI_STYLE_OPTIONS, base.confettiStyle)
+  out.recordVisualizerStyle = pickOne(input.recordVisualizerStyle, VISUALIZER_STYLE_OPTIONS, base.recordVisualizerStyle)
+  out.speakVisualizerStyle = pickOne(input.speakVisualizerStyle, VISUALIZER_STYLE_OPTIONS, base.speakVisualizerStyle)
+  out.syntaxColorScheme = pickOne(input.syntaxColorScheme, SYNTAX_COLOR_SCHEME_OPTIONS, base.syntaxColorScheme)
   out.practiceInputMode = pickOne(
     input.practiceInputMode,
     [
@@ -516,6 +598,15 @@ export function normalizePracticeSettings(raw: unknown): PracticeSettings {
   out.fontSize = snap(input.fontSize, FONT_SIZE_RANGE)
   out.chineseFontSize = snap(input.chineseFontSize, CHINESE_FONT_SIZE_RANGE)
   out.courseImageScale = snap(input.courseImageScale, COURSE_IMAGE_SCALE_RANGE)
+  out.syntaxFontScale = snap(input.syntaxFontScale, SYNTAX_FONT_SIZE_RANGE)
+  out.syntaxBrightness = snap(input.syntaxBrightness, SYNTAX_BRIGHTNESS_RANGE)
+  out.answerBlur = snap(input.answerBlur, ANSWER_BLUR_RANGE)
+  out.answerRevealScale = snap(input.answerRevealScale, ANSWER_REVEAL_SCALE_RANGE)
+  const hexRe = /^#[0-9a-fA-F]{6}$/
+  out.answerRevealColor = typeof input.answerRevealColor === "string" && hexRe.test(input.answerRevealColor) ? input.answerRevealColor : ""
+  out.customAnswerColor = typeof input.customAnswerColor === "string" && hexRe.test(input.customAnswerColor) ? input.customAnswerColor : ""
+  out.customTextColor = typeof input.customTextColor === "string" && hexRe.test(input.customTextColor) ? input.customTextColor : ""
+  out.customBgColor = typeof input.customBgColor === "string" && hexRe.test(input.customBgColor) ? input.customBgColor : ""
   out.toolbarDensity = input.toolbarDensity === "compact" ? "compact" : base.toolbarDensity
   out.autoRevealAfter = pickNumber(input.autoRevealAfter, VIDEO_AUTO_REVEAL_OPTIONS, base.autoRevealAfter)
 
@@ -664,6 +755,13 @@ export function practiceStyleVars(settings: PracticeSettings): Record<string, st
    */
   const vars: Record<string, string> = {
     "--practice-prompt-size": `${Math.round(settings.chineseFontSize * 0.8 * 100) / 100}rem`,
+    "--syntax-font-scale": String(settings.syntaxFontScale),
+    "--syntax-brightness": String(settings.syntaxBrightness),
+    "--syntax-saturate": String(
+      SYNTAX_COLOR_SCHEME_OPTIONS.find((o) => o.id === settings.syntaxColorScheme)?.saturate ?? 1,
+    ),
+    "--answer-blur": `${settings.answerBlur}px`,
+    "--answer-reveal-scale": String(settings.answerRevealScale),
   }
   if (settings.accentColor !== "default") {
     const accent = ACCENT_COLOR_OPTIONS.find((o) => o.id === settings.accentColor)
@@ -673,5 +771,56 @@ export function practiceStyleVars(settings: PracticeSettings): Record<string, st
       vars["--brand-border"] = `color-mix(in srgb, ${accent.swatch} 42%, transparent)`
     }
   }
+  if (settings.customAnswerColor) vars["--practice-answer-color"] = settings.customAnswerColor
+  if (settings.customTextColor) vars["--practice-text-color"] = settings.customTextColor
+  if (settings.customBgColor) vars["--practice-bg-color"] = settings.customBgColor
+  if (settings.answerRevealColor) vars["--answer-reveal-color"] = settings.answerRevealColor
   return vars
+}
+
+/* ── 颜色对比度（自定义颜色的可读性提示） ─────────────────────────────── */
+
+function relativeLuminance(hex: string): number {
+  const n = Number.parseInt(hex.slice(1), 16)
+  const channel = (v: number) => {
+    const c = v / 255
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+  }
+  return 0.2126 * channel((n >> 16) & 255) + 0.7152 * channel((n >> 8) & 255) + 0.0722 * channel(n & 255)
+}
+
+/** WCAG 对比度（1–21）。非法色值返回 21，视为「无需提示」。 */
+export function contrastRatio(a: string, b: string): number {
+  const re = /^#[0-9a-fA-F]{6}$/
+  if (!re.test(a) || !re.test(b)) return 21
+  const la = relativeLuminance(a)
+  const lb = relativeLuminance(b)
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05)
+}
+
+/** 未自定义时各主题下的页面底色 / 字色近似值，用于和自定义颜色比对。 */
+export const THEME_BASE_COLORS = {
+  dark: { bg: "#0f172a", text: "#e2e8f0" },
+  light: { bg: "#f1f5f9", text: "#1e293b" },
+} as const
+
+/**
+ * 自定义颜色的可读性问题（中文提示，空数组 = 没问题）。
+ * 阈值 3：低于它时大号文字也难以辨认（WCAG 大字号 AA 线）。
+ */
+export function customColorWarnings(settings: PracticeSettings, theme: "dark" | "light"): string[] {
+  const base = THEME_BASE_COLORS[theme]
+  const bg = settings.customBgColor || base.bg
+  const text = settings.customTextColor || base.text
+  const out: string[] = []
+  if ((settings.customBgColor || settings.customTextColor) && contrastRatio(bg, text) < 3) {
+    out.push("字体颜色和背景颜色太接近，练习时会看不清字。")
+  }
+  if (settings.customAnswerColor && contrastRatio(bg, settings.customAnswerColor) < 3) {
+    out.push("答题输入颜色和背景颜色太接近，打的字会看不清。")
+  }
+  if (settings.answerRevealColor && contrastRatio(theme === "dark" ? "#111827" : "#ffffff", settings.answerRevealColor) < 3) {
+    out.push("答案文字颜色和答案浮层底色太接近，显示答案时会看不清。")
+  }
+  return out
 }
