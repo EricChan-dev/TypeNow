@@ -72,9 +72,11 @@ export function AnnotatedSentence({ sentence }: { sentence: Sentence | null }) {
             >
               <span className="word-unit" style={seg.word.styleVars as React.CSSProperties}>
                 <span className="word-annotation">
-                  <div className="word-chip">
-                    <div className="word-translation">{seg.word.chinese}</div>
-                  </div>
+                  {seg.word.chinese ? (
+                    <div className="word-chip">
+                      <div className="word-translation">{seg.word.chinese}</div>
+                    </div>
+                  ) : null}
                 </span>
                 {seg.word.phonetic ? (
                   <div className="word-phonetic">{seg.word.phonetic}</div>

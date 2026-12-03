@@ -82,9 +82,9 @@ export function VocabFilterBar({
 
   return (
     <div className="maxWidth">
-      <div className="flex flex-col gap-2 py-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="mr-1 text-[13px] font-semibold text-slate-400">年级</span>
+      <div className="flex flex-col gap-2 py-2.5">
+        <div className="flex flex-wrap items-center gap-2 max-md:flex-nowrap max-md:overflow-x-auto max-md:scrollbar-none max-md:pb-1">
+          <span className="mr-1 shrink-0 text-[13px] font-semibold text-slate-400">年级</span>
           <button type="button" className={chip(!grade)} onClick={() => onGradeChange(null)}>
             全部
           </button>
@@ -104,8 +104,8 @@ export function VocabFilterBar({
           })}
         </div>
         {versions.length > 0 && (
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="mr-1 text-[13px] font-semibold text-slate-400">教材</span>
+          <div className="flex flex-wrap items-center gap-2 max-md:flex-nowrap max-md:overflow-x-auto max-md:scrollbar-none max-md:pb-1">
+            <span className="mr-1 shrink-0 text-[13px] font-semibold text-slate-400">教材</span>
             <button type="button" className={chip(!version)} onClick={() => onVersionChange(null)}>
               全部
             </button>

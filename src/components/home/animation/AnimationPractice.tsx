@@ -753,7 +753,9 @@ export function AnimationPractice({
       return
     }
 
-    if (phase !== "playing") return
+    // 只要视频在播放（哪怕移动端系统控件绕过 startPlayback 恢复播放），都必须严格在段尾停住，
+    // 防止视频一路往下播而句子停在原地不同步。
+    if (phase !== "playing" && video.paused) return
 
     if (ms >= current.endMs) {
       // 复读：这一句还没播够遍数就回到段首重来。句乐部的「每句 2/3 遍」
@@ -776,6 +778,16 @@ export function AnimationPractice({
   const startPlayback = useCallback(() => {
     const video = videoRef.current
     if (!video) return
+    // 非观看模式下，如果视频当前时间落在当前句范围之外（例如刚载入时的 1s 封面帧，
+    // 或已经越过本句段尾），开播前自动对齐到本句 startMs，避免画面和句子错位。
+    if (!isWatch && current && current.startMs != null && current.endMs != null) {
+      const nowMs = video.currentTime * 1000
+      if (nowMs < current.startMs - 120 || nowMs >= current.endMs - 80) {
+        video.currentTime = current.startMs / 1000
+        setPositionMs(current.startMs)
+        playCountRef.current = 0
+      }
+    }
     void video.play().catch(() => {
       // 浏览器可能因为「没有用户手势」拒绝自动播放（尤其是恢复页面进度时）。
       // 这不是错误，退化成「等用户按播放」即可，不要弹提示。
@@ -784,7 +796,7 @@ export function AnimationPractice({
     })
     setPlaying(true)
     setPhase("playing")
-  }, [])
+  }, [isWatch, current])
 
   const seekToSentence = useCallback(
     (nextIndex: number, autoplay = true) => {
@@ -943,6 +955,35 @@ export function AnimationPractice({
     mq.addEventListener("change", apply)
     return () => mq.removeEventListener("change", apply)
   }, [videoSettings.followSystemTheme])
+
+  /**
+   * 移动端防下拉刷新 + 底色同步：
+   *   1. 视频跟练页是全屏沉浸壳（fixed inset-0），若不锁 html/body 的
+   *      overscroll-behavior-y，手机下滑稍一到顶就会触发浏览器下拉刷新。
+   *   2. 把 html/body 底色同步到当前练习主题，避免深色模式下底部安全区或
+   *      回弹时露出白边。
+   */
+  useEffect(() => {
+    const html = document.documentElement
+    const body = document.body
+    const prevHtmlOverscroll = html.style.overscrollBehaviorY
+    const prevBodyOverscroll = body.style.overscrollBehaviorY
+    const prevHtmlBg = html.style.backgroundColor
+    const prevBodyBg = body.style.backgroundColor
+    const bg = themeStyle === "dark" ? "#0b0d12" : "#f4f7fb"
+
+    html.style.overscrollBehaviorY = "none"
+    body.style.overscrollBehaviorY = "none"
+    html.style.backgroundColor = bg
+    body.style.backgroundColor = bg
+
+    return () => {
+      html.style.overscrollBehaviorY = prevHtmlOverscroll
+      body.style.overscrollBehaviorY = prevBodyOverscroll
+      html.style.backgroundColor = prevHtmlBg
+      body.style.backgroundColor = prevBodyBg
+    }
+  }, [themeStyle])
 
   /**
    * 浮层菜单（变速 / 复读 / 字幕 / 更多）：点面板外的任何地方就收起。
@@ -1354,6 +1395,15 @@ export function AnimationPractice({
 
   const handleSlotKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLInputElement>, at: number) => {
+      // 安卓英文联想键盘打字时（带下划线），直接按回车键也必须立刻落定并提交，
+      // 不要吞掉 Enter 强迫用户先点候选词。
+      if (e.key === "Enter" || e.keyCode === 13) {
+        if (compositionStateRef.current.isComposing) {
+          e.preventDefault()
+          commitAndSubmit()
+          return
+        }
+      }
       if (compositionStateRef.current.isComposing) return
       if (e.key === " " || e.key === "Enter") {
         e.preventDefault()
@@ -1662,7 +1712,19 @@ export function AnimationPractice({
     写在 render 会让首帧在深/浅之间抖动（hydration mismatch）。
   */
   useEffect(() => {
-    setThemeStyle(loadThemeStyle())
+    let initialTheme = loadThemeStyle()
+    try {
+      // 用户从未单独设过 practice_theme 时，继承全站深浅主题，避免深色首页进视频页突然变白
+      if (
+        window.localStorage.getItem("practice_theme") === null &&
+        document.documentElement.dataset.siteTheme === "dark"
+      ) {
+        initialTheme = "dark"
+      }
+    } catch {
+      /* 隐私模式忽略 */
+    }
+    setThemeStyle(initialTheme)
     const stored = getPracticeSettingsSnapshot()
     let next = stored
     if (!stored.videoPrefsMigrated) {
@@ -1819,7 +1881,7 @@ export function AnimationPractice({
             <AnnotatedSentence sentence={annotatedSentence} />
           </div>
         )}
-        <div className="anim-band-foot">
+        <div className={"anim-band-foot" + (mode === "c2e" && revealed ? " is-c2e-revealed" : "")}>
           <span className="anim-band-zh">{subs.zh ? current.chinese : ""}</span>
           {/* 「再听一遍」用文字而不是喇叭图标（2026-11 用户指定）：播放控制
               里已经有一个 🔊, 同一个动作出现两个图标，哪个是「重听」全靠猜。 */}
@@ -2116,6 +2178,9 @@ export function AnimationPractice({
                 poster={lesson.posterUrl ?? undefined}
                 preload="metadata"
                 playsInline
+                disablePictureInPicture
+                disableRemotePlayback
+                controlsList="nodownload noplaybackrate"
                 /*
                   微信 / QQ 的 X5 内核默认把 <video> 抢去原生全屏播放：全屏层是
                   系统级合成层，压在所有 DOM 之上，于是「设置」面板一打开就被
@@ -2168,7 +2233,22 @@ export function AnimationPractice({
                   setPhase("finished")
                 }}
                 onPause={() => setPlaying(false)}
-                onPlay={() => setPlaying(true)}
+                onPlay={() => {
+                  setPlaying(true)
+                  if (!isWatch) {
+                    setPhase("playing")
+                    // 若由系统播放器/手势在句尾之外恢复播放，自动同步到对应句，避免画句错位
+                    const el = videoRef.current
+                    if (el && current?.endMs != null && el.currentTime * 1000 >= current.endMs + 250) {
+                      const synced = sentenceIndexAt(el.currentTime * 1000, sentences)
+                      if (synced >= 0 && synced !== index) {
+                        playCountRef.current = 0
+                        setIndex(synced)
+                        setRevealed(false)
+                      }
+                    }
+                  }
+                }}
               />
 
               {/*
@@ -2255,54 +2335,56 @@ export function AnimationPractice({
                   <span className={`anim-drill-result is-${result.tone}`}>{result.text}</span>
                 )}
                 <span className="anim-drill-spacer" />
-                {typingMode ? (
-                  /* 句乐部中译英/听写的 dock 右侧固定这三个键。听写画面上没有原文，
-                     「播放声音」就是唯一的线索来源，所以不能藏进快捷键。 */
-                  <>
-                    <button
-                      type="button"
-                      className="anim-cbtn anim-cbtn-text anim-cbtn-primary"
-                      onPointerDown={(e) => e.preventDefault()}
-                      onClick={commitAndSubmit}
-                      title="确认提交（Enter）"
-                    >
-                      ✓ 确认
-                    </button>
-                    <button
-                      className="anim-cbtn anim-cbtn-text"
-                      onClick={toggleReveal}
-                      aria-pressed={revealed}
-                      title={revealed ? "收起答案，接着自己敲（↑）" : "显示答案（↑）"}
-                    >
-                      {revealed ? "隐藏答案" : "显示答案"}
-                    </button>
-                    <button
-                      className="anim-cbtn anim-cbtn-text"
-                      onClick={replaySentence}
-                      title={`从本句开头重播（${replayShortcutText}）`}
-                    >
-                      再听一遍
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <button
-                      className="anim-cbtn anim-cbtn-text"
-                      onClick={replaySentence}
-                      title={`从本句开头重播（${replayShortcutText}）`}
-                    >
-                      再听一遍
-                    </button>
-                    <button
-                      className="anim-cbtn anim-cbtn-text"
-                      onClick={() => seekToSentence(Math.min(sentences.length - 1, index + 1))}
-                      disabled={index >= sentences.length - 1}
-                      title="下一句（→）"
-                    >
-                      下一句 →
-                    </button>
-                  </>
-                )}
+                <div className="anim-drill-actions">
+                  {typingMode ? (
+                    /* 句乐部中译英/听写的 dock 右侧固定这三个键。听写画面上没有原文，
+                       「播放声音」就是唯一的线索来源，所以不能藏进快捷键。 */
+                    <>
+                      <button
+                        type="button"
+                        className="anim-cbtn anim-cbtn-text anim-cbtn-primary"
+                        onPointerDown={(e) => e.preventDefault()}
+                        onClick={commitAndSubmit}
+                        title="确认提交（Enter）"
+                      >
+                        ✓ 确认
+                      </button>
+                      <button
+                        className="anim-cbtn anim-cbtn-text"
+                        onClick={toggleReveal}
+                        aria-pressed={revealed}
+                        title={revealed ? "收起答案，接着自己敲（↑）" : "显示答案（↑）"}
+                      >
+                        {revealed ? "隐藏答案" : "显示答案"}
+                      </button>
+                      <button
+                        className="anim-cbtn anim-cbtn-text"
+                        onClick={replaySentence}
+                        title={`从本句开头重播（${replayShortcutText}）`}
+                      >
+                        再听一遍
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        className="anim-cbtn anim-cbtn-text"
+                        onClick={replaySentence}
+                        title={`从本句开头重播（${replayShortcutText}）`}
+                      >
+                        再听一遍
+                      </button>
+                      <button
+                        className="anim-cbtn anim-cbtn-text"
+                        onClick={() => seekToSentence(Math.min(sentences.length - 1, index + 1))}
+                        disabled={index >= sentences.length - 1}
+                        title="下一句（→）"
+                      >
+                        下一句 →
+                      </button>
+                    </>
+                  )}
+                </div>
               </div>
 
               {typingMode ? (
@@ -2314,6 +2396,11 @@ export function AnimationPractice({
                       className="anim-start-btn"
                       onClick={() => {
                         setStarted(true)
+                        playCountRef.current = 0
+                        if (videoRef.current && current?.startMs != null) {
+                          videoRef.current.currentTime = current.startMs / 1000
+                          setPositionMs(current.startMs)
+                        }
                         startPlayback()
                       }}
                     >
@@ -2389,7 +2476,7 @@ export function AnimationPractice({
                               spellCheck={false}
                               lang="en"
                               inputMode={videoSettings.tabletHandwritingEnabled ? "text" : "email"}
-                              enterKeyHint="done"
+                              enterKeyHint="send"
                               aria-label={`第 ${i + 1} 个词`}
                               onChange={(e) => handleSlotChange(i, e.target.value)}
                               onCompositionStart={() => {
@@ -2504,6 +2591,64 @@ export function AnimationPractice({
             }}
             onClick={(e) => e.stopPropagation()}
           >
+            {/* 移动端专属拇指热区操作栏（≤767px 显示，桌面端隐藏）：
+                把原练习卡顶部的「再听一遍 / 显示答案 / ✓ 确认」下沉到底部，
+                单手即可点到，且软键盘弹起时随控制卡一起贴合键盘上方。 */}
+            {!isWatch && (!typingMode || started) ? (
+              <div className="anim-mobile-actions">
+                {typingMode ? (
+                  <>
+                    <button
+                      type="button"
+                      className="anim-cbtn anim-cbtn-text anim-mobile-act-btn"
+                      onPointerDown={(e) => e.preventDefault()}
+                      onClick={replaySentence}
+                    >
+                      再听一遍
+                    </button>
+                    <button
+                      type="button"
+                      className={
+                        "anim-cbtn anim-cbtn-text anim-mobile-act-btn" +
+                        (revealed ? " is-active" : "")
+                      }
+                      aria-pressed={revealed}
+                      onPointerDown={(e) => e.preventDefault()}
+                      onClick={toggleReveal}
+                    >
+                      {revealed ? "隐藏答案" : "显示答案"}
+                    </button>
+                    <button
+                      type="button"
+                      className="anim-cbtn anim-cbtn-text anim-cbtn-primary anim-mobile-act-btn anim-mobile-act-submit"
+                      onPointerDown={(e) => e.preventDefault()}
+                      onClick={commitAndSubmit}
+                    >
+                      ✓ 确认
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      className="anim-cbtn anim-cbtn-text anim-mobile-act-btn"
+                      onClick={replaySentence}
+                    >
+                      再听一遍
+                    </button>
+                    <button
+                      type="button"
+                      className="anim-cbtn anim-cbtn-text anim-cbtn-primary anim-mobile-act-btn anim-mobile-act-submit"
+                      onClick={() => seekToSentence(Math.min(sentences.length - 1, index + 1))}
+                      disabled={index >= sentences.length - 1}
+                    >
+                      下一句 →
+                    </button>
+                  </>
+                )}
+              </div>
+            ) : null}
+
             <div className="anim-progress-row">
               <div
                 className="anim-track"
@@ -2630,7 +2775,7 @@ export function AnimationPractice({
                 {typingMode && started && controlsKbDock.docked ? (
                   <button
                     type="button"
-                    className="anim-cbtn anim-cbtn-text anim-cbtn-primary"
+                    className="anim-cbtn anim-cbtn-text anim-cbtn-primary anim-kb-submit-fallback"
                     onPointerDown={(e) => e.preventDefault()}
                     onClick={commitAndSubmit}
                     title="确认提交（Enter）"

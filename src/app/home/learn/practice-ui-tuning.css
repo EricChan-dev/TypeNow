@@ -670,14 +670,17 @@
     }
 }
 
-/* 手机端软键盘弹起时，将底栏贴合固定在键盘正上方，并收起上方频谱留白 */
+/* 手机端软键盘弹起时，将底栏锚定在 visualViewport 底边（translateY(-100%)），
+   兼容 resizes-content 与 resizes-visual 以及 .practice-shell 的 zoom: 0.92 */
 .practice-shell .cyber-footer.kb-docked {
-    position: fixed;
-    left: 0;
-    right: 0;
-    z-index: 120;
-    padding-top: 4px;
-    padding-bottom: 6px;
+    position: fixed !important;
+    left: 0 !important;
+    right: 0 !important;
+    bottom: auto !important;
+    transform: translateY(-100%);
+    z-index: 320 !important;
+    padding-top: 4px !important;
+    padding-bottom: 6px !important;
 }
 
 .practice-shell .cyber-footer.kb-docked .audio-visualizer {

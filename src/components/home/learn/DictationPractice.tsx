@@ -1018,37 +1018,50 @@ export function DictationPractice({
    *   - Android resizes-content：`bottom === 0`，`position: fixed; bottom: 0` 同样紧贴键盘上沿。
    * 键盘收起且失焦后自动还原回普通流。
    */
-  const [footerKbDock, setFooterKbDock] = useState<{ docked: boolean; bottom: number }>({
+  const [footerKbDock, setFooterKbDock] = useState<{ docked: boolean; top: number }>({
     docked: false,
-    bottom: 0,
+    top: 0,
   })
   useEffect(() => {
     const isPracticeInput = (el: Element | null) =>
       el instanceof HTMLInputElement &&
       (el.classList.contains("word-input") || el.classList.contains("fg-mobile-input"))
 
+    let t1: number | null = null
+    let t2: number | null = null
+
     const measure = () => {
       const touch = window.matchMedia("(pointer: coarse)").matches
       if (!touch) {
-        setFooterKbDock((prev) => (prev.docked ? { docked: false, bottom: 0 } : prev))
+        setFooterKbDock((prev) => (prev.docked ? { docked: false, top: 0 } : prev))
         return
       }
       const vv = window.visualViewport
       const vvBottom = vv ? vv.offsetTop + vv.height : window.innerHeight
-      const bottom = Math.max(0, Math.round(window.innerHeight - vvBottom))
-      const kbOpen = bottom >= 80
+      const rawBottom = Math.max(0, Math.round(window.innerHeight - vvBottom))
+      const kbOpen = rawBottom >= 80
       const inputFocused = isPracticeInput(document.activeElement)
       const docked = (kbOpen || inputFocused) && status !== "complete"
-      const nextBottom = docked ? bottom : 0
+      // 抵消 mobile-density.css 挂在 .practice-shell 上的 zoom: 0.92，
+      // 直接锚定到 visualViewport 底边（transform: translateY(-100%)），
+      // 无论浏览器是 resizes-content 还是 resizes-visual，底栏都稳稳贴在键盘正上方。
+      const shellEl = shellRef.current
+      const rawZoom = shellEl ? Number.parseFloat(window.getComputedStyle(shellEl).zoom || "1") : 1
+      const shellZoom = Number.isFinite(rawZoom) && rawZoom > 0.2 ? rawZoom : 1
+      const nextTop = docked ? Math.round(vvBottom / shellZoom) : 0
       setFooterKbDock((prev) =>
-        prev.docked === docked && Math.abs(prev.bottom - nextBottom) <= 2
+        prev.docked === docked && Math.abs(prev.top - nextTop) <= 2
           ? prev
-          : { docked, bottom: nextBottom },
+          : { docked, top: nextTop },
       )
     }
 
     const onFocusChange = () => {
       window.requestAnimationFrame(measure)
+      if (t1 != null) window.clearTimeout(t1)
+      if (t2 != null) window.clearTimeout(t2)
+      t1 = window.setTimeout(measure, 140)
+      t2 = window.setTimeout(measure, 360)
     }
 
     const raf = window.requestAnimationFrame(measure)
@@ -1061,6 +1074,8 @@ export function DictationPractice({
     document.addEventListener("focusout", onFocusChange)
     return () => {
       window.cancelAnimationFrame(raf)
+      if (t1 != null) window.clearTimeout(t1)
+      if (t2 != null) window.clearTimeout(t2)
       vv?.removeEventListener("resize", measure)
       vv?.removeEventListener("scroll", measure)
       window.removeEventListener("resize", measure)
@@ -1785,10 +1800,11 @@ export function DictationPractice({
     const configuredHardwareInput = practiceInputModeRef.current === "hardware"
     const suppressTouchFocus = (suppressSystemKeyboardRef.current || externalKeyboardEnglishOnlyRef.current) && !tabletHandwritingEnabledRef.current && coarsePointerAtMount && !hardwareKeyboardRef.current
     const allowTouchFocus =
-      appleTouch &&
-      !configuredSoftInput &&
       !suppressTouchFocus &&
-      (configuredHardwareInput || currentIndex === 0 || enteredNextLesson)
+      (status === "input" ||
+        (appleTouch &&
+          !configuredSoftInput &&
+          (configuredHardwareInput || currentIndex === 0 || enteredNextLesson)))
     const autoFocusByDevice = shouldAutoFocusPracticeInput({
       touchPrimary: coarsePointerAtMount,
       hardwareKeyboard: hardwareKeyboardRef.current || configuredHardwareInput,
@@ -3144,6 +3160,24 @@ export function DictationPractice({
         return
       }
       if (pausedRef.current) return
+      // 安卓英文联想键盘打字时（词下带细白线），imeComposingRef / isComposing 仍为 true；
+      // 用户此时直接按回车/发送键想判题，不能吞掉 Enter 逼用户先点候选词！
+      // 直接落定当前输入框实时值并提交判题。
+      if (e.key === "Enter" || e.keyCode === 13) {
+        if (coarsePointerRef.current || (!e.nativeEvent.isComposing && !imeComposingRef.current)) {
+          e.preventDefault()
+          imeComposingRef.current = false
+          compositionStateRef.current = finishPracticeComposition(compositionStateRef.current)
+          const live = el.value.replace(/\s+/g, "")
+          if (live !== slotsRef.current[index]?.value) {
+            el.value = live
+            slotsRef.current[index] = { ...slotsRef.current[index], value: live }
+            setSlotValue(index, live)
+          }
+          void checkAnswerRef.current?.()
+          return
+        }
+      }
       // 输入法组词中：这些 keydown 是拼音字母（n/i/h…），不是答案。
       // 放行给输入法，别 preventDefault、也别写进槽位。
       if (imeComposingRef.current || e.nativeEvent.isComposing || e.key === "Process" || e.keyCode === 229) return
@@ -3372,6 +3406,26 @@ export function DictationPractice({
   // ── 判题 ───────────────────────────────────────────────────────────────────
   const checkAnswer = useCallback(async () => {
     if (submittingRef.current) return
+    // 安卓英文联想键盘未点候选词直接点「✓ 确认」时，DOM 里的最新值可能还在组词态未同步到 React state，
+    // 判题前统一把所有可见输入框的实时值落定到 slotsRef。
+    imeComposingRef.current = false
+    compositionStateRef.current = finishPracticeComposition(compositionStateRef.current)
+    let syncedFromDom = false
+    const nextSlots = slotsRef.current.map((s, i) => {
+      if (s.readonly) return s
+      const inputEl = inputsRef.current[i]
+      if (!inputEl) return s
+      const live = inputEl.value.replace(/\s+/g, "")
+      if (live !== s.value) {
+        syncedFromDom = true
+        return { ...s, value: live }
+      }
+      return s
+    })
+    if (syncedFromDom) {
+      slotsRef.current = nextSlots
+      setSlots(nextSlots)
+    }
     const list = slotsRef.current
     /*
       空槽位守卫（2026-11）。
@@ -6032,7 +6086,7 @@ export function DictationPractice({
                             data-1p-ignore="true"
                             data-bwignore="true"
                             lang="en"
-                            enterKeyHint="done"
+                            enterKeyHint="send"
                             /*
                               平板手写：放开成 "text"，让系统手写/输入法自己上屏；
                               外接键盘英文-only：用 "none" 压掉软键盘（这是「只用
@@ -6172,7 +6226,7 @@ export function DictationPractice({
                         data-1p-ignore="true"
                         data-bwignore="true"
                         lang="en"
-                        enterKeyHint="done"
+                        enterKeyHint="send"
                         /**
  * 这里写的是 `inputmode="latin"`（HTML 规范里的合法值，
                          * 让移动端弹拉丁键盘而不是本地语言键盘）。React 的
@@ -6303,7 +6357,7 @@ export function DictationPractice({
         {status !== "complete" && (
           <footer
             className={`cyber-footer${footerKbDock.docked ? " kb-docked" : ""}`}
-            style={footerKbDock.docked ? { bottom: footerKbDock.bottom } : undefined}
+            style={footerKbDock.docked ? { top: footerKbDock.top } : undefined}
           >
             <div className="footer-stack">
               {/*

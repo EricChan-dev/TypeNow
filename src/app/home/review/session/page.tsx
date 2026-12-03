@@ -31,6 +31,8 @@ import "../../learn/practice-ui-tuning.css"
 import "../../learn/practice-faq.css"
 import "../../learn/practice-loading.css"
 import "../../learn/exit-practice-modal.css"
+import "../../learn/practice-soft-theme.css"
+import "../../learn/practice-chroma-safe.css"
 
 interface ReviewSessionSearchParams {
   courseId?: string | string[]

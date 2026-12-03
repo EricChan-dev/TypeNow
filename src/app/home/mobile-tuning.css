@@ -255,6 +255,40 @@
     max-width: 20px;
     max-height: 20px;
   }
+
+  /* ── 我的课程 / 课程广场 / 单词课：提示与排序条单行紧凑排布，避免空旷大卡片 ── */
+  .home-ref-shell .store-market-page .modern-tip-card {
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    flex-wrap: nowrap !important;
+    gap: 8px !important;
+    padding: 8px 12px !important;
+    margin-bottom: 10px !important;
+    min-height: 0 !important;
+    border-radius: 12px !important;
+  }
+
+  .home-ref-shell .store-market-page .modern-tip-card .tip-left {
+    font-size: 13px !important;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .home-ref-shell .store-market-page .modern-tip-card .tip-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  .home-ref-shell .store-market-page .modern-tip-card .kefu-btn {
+    padding: 6px 12px !important;
+    font-size: 12.5px !important;
+    height: auto !important;
+  }
 }
 
 /* ── 超窄屏（≤400）：再收一档 ───────────────────────────────────────────── */

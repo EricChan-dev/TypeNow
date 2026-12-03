@@ -1961,6 +1961,18 @@ html[data-site-theme="dark"] .course-detail .detailname .course-actions .anim-ac
   margin-top: auto;
 }
 
+/* 练习区桌面操作按钮组与移动端专属底栏 */
+.practice-shell .anim-drill-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: nowrap;
+}
+
+.practice-shell .anim-mobile-actions {
+  display: none;
+}
+
 /* 主提交按钮统一品牌蓝高亮 */
 .practice-shell .anim-cbtn-primary {
   background: var(--anim-accent) !important;
@@ -2007,18 +2019,43 @@ html[data-site-theme="dark"] .course-detail .detailname .course-actions .anim-ac
   }
 }
 
-/* ── 手机端（≤767px）：紧凑视频画幅 + 精简控制条 + 软键盘贴合底栏 ──────── */
+/* ── 手机端（≤767px）：防下拉刷新 + 顺畅滚动 + 拇指底栏 + 紧凑字号与单行底控 ── */
 @media (max-width: 767px) {
+  .practice-shell.anim-shell {
+    /* 用 inset: 0 + height: auto 铺满真实视口（兼容外层 zoom，不露出底部导航栏） */
+    inset: 0;
+    height: auto;
+    overscroll-behavior: none;
+  }
+
   .practice-shell.anim-shell .anim-body {
-    padding: 6px 8px 8px;
-    gap: 6px;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-y;
+    padding: 6px 10px max(10px, env(safe-area-inset-bottom));
+    gap: 8px;
+  }
+
+  .practice-shell.anim-shell .anim-main {
+    flex: 1 0 auto;
+    min-height: 100%;
+    gap: 8px;
   }
 
   .practice-shell.anim-shell .anim-material {
-    --anim-video-max-h: 30vh;
-    max-height: 30vh;
+    --anim-video-max-h: 28vh;
+    max-height: 28vh;
     max-width: 100%;
     border-radius: 10px;
+  }
+
+  /* 取消练习卡上下大片留白：紧贴视频下方，多余空间让给底部或滚动 */
+  .practice-shell .anim-main:not(.is-split-left):not(.is-split-right) > .anim-drill {
+    flex: 0 0 auto;
+    justify-content: flex-start;
   }
 
   .practice-shell .anim-drill {
@@ -2027,19 +2064,159 @@ html[data-site-theme="dark"] .course-detail .detailname .course-actions .anim-ac
   }
 
   .practice-shell .anim-drill-head {
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     gap: 6px;
+    margin-bottom: 6px;
   }
 
+  /* 手机端隐藏练习卡顶部的重复计数与桌面操作键（已下沉到底部拇指操作栏） */
+  .practice-shell .anim-drill-index,
+  .practice-shell .anim-drill-actions {
+    display: none !important;
+  }
+
+  /* 移动端专属字号与输入框尺寸（避免 2.4rem/38px 巨字撑爆屏幕） */
+  .practice-shell.anim-shell .anim-drill-prompt {
+    font-size: 17px !important;
+    line-height: 1.45;
+    margin: 4px 0 8px !important;
+  }
+
+  .practice-shell.anim-shell .anim-drill-slots {
+    gap: 8px 10px !important;
+    padding: 4px 0 6px !important;
+  }
+
+  .practice-shell.anim-shell .word-input {
+    font-size: 18px !important;
+    line-height: 1.3 !important;
+    height: 36px !important;
+    min-height: 36px !important;
+    padding: 4px 6px !important;
+    max-width: 100% !important;
+  }
+
+  .practice-shell.anim-shell .anim-drill-hint {
+    font-size: 12px;
+    margin-top: 4px;
+  }
+
+  .practice-shell.anim-shell .anim-start-btn {
+    padding: 12px 18px;
+    font-size: 15px;
+  }
+
+  /* 答案展开带紧凑化 + 去掉重复的「再听一遍」与中译英重复中文 */
+  .practice-shell.anim-shell .anim-band {
+    padding: 8px 10px 10px !important;
+    border-radius: 12px;
+    overflow: visible;
+  }
+
+  .practice-shell.anim-shell .anim-band .sentence-line {
+    gap: 8px 10px !important;
+    /* 顶部留出词义胶囊（.word-translation 绝对定位在词块上方）的空间，防止被裁切 */
+    padding-top: 26px !important;
+    margin-bottom: 0 !important;
+  }
+
+  .practice-shell.anim-shell .anim-band .word-text {
+    font-size: 17px !important;
+  }
+
+  .practice-shell.anim-shell .anim-band .word-phonetic {
+    font-size: 11px !important;
+  }
+
+  .practice-shell.anim-shell .anim-band .word-translation {
+    font-size: 11px !important;
+    padding: 1px 6px !important;
+  }
+
+  .practice-shell.anim-shell .anim-band .word-pos-label {
+    font-size: 10px !important;
+  }
+
+  .practice-shell.anim-shell .anim-band-replay,
+  .practice-shell.anim-shell .anim-band-foot.is-c2e-revealed {
+    display: none !important;
+  }
+
+  .practice-shell.anim-shell .anim-band-foot {
+    padding-top: 6px;
+    margin-top: 6px;
+    justify-content: center;
+  }
+
+  .practice-shell.anim-shell .anim-band-zh {
+    font-size: 13px;
+    text-align: center;
+  }
+
+  /* 移动端底部拇指操作栏（再听一遍 / 显示答案 / ✓ 确认） */
+  .practice-shell .anim-mobile-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 8px 6px;
+    border-bottom: 1px solid var(--anim-border);
+  }
+
+  .practice-shell .anim-mobile-act-btn {
+    flex: 1 1 0;
+    height: 38px !important;
+    justify-content: center;
+    border-radius: 10px !important;
+    font-size: 13px !important;
+    font-weight: 600;
+    background: var(--anim-chip);
+    border: 1px solid var(--anim-border);
+    color: var(--anim-text);
+    white-space: nowrap;
+  }
+
+  .practice-shell .anim-mobile-act-btn.is-active {
+    border-color: var(--anim-accent);
+    color: var(--anim-accent);
+  }
+
+  .practice-shell .anim-mobile-act-submit {
+    flex: 1.25 1 0;
+  }
+
+  .practice-shell .anim-kb-submit-fallback {
+    display: none !important;
+  }
+
+  /* 精简单行底部控制条：去掉重复计数、学习时长/连击、桌面快捷提示与省略号 */
   .practice-shell .anim-volwrap,
   .practice-shell .anim-hints,
-  .practice-shell .anim-time {
+  .practice-shell .anim-time,
+  .practice-shell .anim-stat,
+  .practice-shell .anim-counter,
+  .practice-shell .anim-more-btn,
+  .practice-shell .anim-ctrl-right .anim-sep {
     display: none !important;
   }
 
   .practice-shell .anim-ctrl-row {
+    flex-wrap: nowrap !important;
+    justify-content: space-between;
     gap: 4px;
     padding: 4px 6px 6px;
+  }
+
+  .practice-shell .anim-ctrl-left,
+  .practice-shell .anim-ctrl-right {
+    gap: 4px;
+    flex-wrap: nowrap;
+  }
+
+  .practice-shell .anim-ctrl-row .anim-cbtn {
+    height: 34px;
+    min-width: 34px;
+    padding: 0 7px;
+    font-size: 13px;
   }
 
   .practice-shell .anim-cbtn-primary {

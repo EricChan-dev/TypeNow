@@ -340,12 +340,13 @@
   box-shadow: none;
 }
 
-/* 横线样式词格：始终保持干净的下划线，不再在答对时突变成发光方框 */
+/* 横线样式词格：始终保持干净的下划线，不再在答对时突变成发光方框；
+   深色模式下提高下划线对比度，避免手机 OLED 屏上几乎看不见输入位 */
 .practice-shell .input-style-underline .word-input,
 .practice-shell .input-style-underline .preview-input {
   background: transparent !important;
   border: none !important;
-  border-bottom: 2.5px solid rgba(255, 255, 255, 0.20) !important;
+  border-bottom: 2.5px solid rgba(255, 255, 255, 0.38) !important;
   border-radius: 0 !important;
   box-shadow: none !important;
 }
@@ -748,6 +749,13 @@ html.chroma-safe .practice-shell[data-theme="light"] .answer-reveal-panel {
   max-width: min(860px, 92vw);
   margin: 4px auto 14px !important;
   z-index: 20 !important;
+}
+
+@media (max-width: 767px) {
+  /* 手机端没有物理键盘，隐藏答案区底部的「↑ 或 ESC 收起」桌面快捷提示 */
+  .practice-shell .answer-reveal-panel .footer-hint {
+    display: none !important;
+  }
 }
 
 .practice-shell .answer-reveal-panel.answer-reveal-inline:not(.show) {

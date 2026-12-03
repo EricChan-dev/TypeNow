@@ -68,7 +68,9 @@ function greetingText(): string {
  * 共 8 项（我的课程/课程广场/教材同步/视频跟练/单词课/趣学音标/错题本/单词本），
  * 与设计稿一致，也不再多维护一份入口清单。
  */
-const MOBILE_ENTRIES = [...NAV_GROUPS[1], ...NAV_GROUPS[3]].filter((i) => !i.membersOnly)
+const MOBILE_ENTRIES = [...NAV_GROUPS[1], ...NAV_GROUPS[3]]
+  .filter((i) => !i.membersOnly && i.key !== "/home/wordbook")
+  .slice(0, 8)
 
 export function HomeClientA() {
   // 顶部切换栏已移除，activeTab 恒为 "today"：档案面板保留挂载但暂时没有入口。
@@ -430,7 +432,9 @@ export function HomeClientA() {
             </div>
             <div className="ha-topbar-actions">
               <ContactEntry />
-              <InstallAppEntry onInstall={() => setInstallOpen(true)} />
+              <span className="lg:hidden">
+                <InstallAppEntry onInstall={() => setInstallOpen(true)} />
+              </span>
               <button
                 type="button"
                 className="ha-ico-btn ha-ico-btn--invite"

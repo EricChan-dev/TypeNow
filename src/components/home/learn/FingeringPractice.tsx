@@ -445,7 +445,7 @@ export function FingeringPractice({
           type="email"
           inputMode="email"
           lang="en"
-          enterKeyHint="done"
+          enterKeyHint="send"
           autoComplete="off"
           autoCorrect="off"
           autoCapitalize="off"

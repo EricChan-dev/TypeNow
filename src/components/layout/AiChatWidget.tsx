@@ -140,7 +140,6 @@ const MIMI_MOBILE_ROUTE_PREFIXES = [
   "/home/courses",
   "/home/textbook",
   "/home/learn",
-  "/home/review",
 ] as const
 
 function isMimiMobileRoute(pathname: string | null): boolean {
@@ -508,7 +507,7 @@ export function AiChatWidget() {
             }
           }}
           style={mimiPos ? { left: mimiPos.left, top: mimiPos.top, right: "auto", bottom: "auto", touchAction: "none" } : { touchAction: "none" }}
-          className={`mimi-launcher fixed bottom-8 right-0 z-40 flex flex-col items-end gap-2${
+          className={`mimi-launcher group fixed bottom-8 right-0 z-40 flex flex-col items-end gap-2${
             // 手机端 home 外框有底部 5-tab 栏（≤768px，z-40 同层），
             // 悬浮猫不抬起来会压在 tab 上。非 home 路由（落地页/登录页）
             // 没有 tab 栏，维持贴底。
@@ -520,11 +519,10 @@ export function AiChatWidget() {
         >
           {showToast && (
             <div
-              className="pointer-events-none absolute bottom-full right-0 mb-2 rounded-2xl px-4 py-2.5 shadow-lg max-[768px]:hidden"
+              className="pointer-events-none absolute bottom-full right-0 mb-2 rounded-2xl px-4 py-2.5 shadow-lg opacity-0 transition-opacity duration-200 group-hover:opacity-100 max-[768px]:hidden"
               style={{
                 background: "var(--foreground)",
                 color: "var(--background)",
-                animation: "toast-float 2.5s ease-in-out infinite",
               }}
             >
               <p className="text-sm whitespace-nowrap">有问题就找AI小咪吧</p>

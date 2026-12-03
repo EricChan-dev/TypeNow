@@ -50,7 +50,14 @@ export async function GET() {
       // "__none__" 是「没有年级」的桶（非教材同步词表、或标题没写年级）。
       // 用常量而不是空串：空串当 Map 键时容易和 `version ?? ""` 混起来。
       const gradeKey = parseVocabGrade(row.title) ?? VOCAB_GRADE_NONE
-      const versionKey = row.version ?? VOCAB_VERSION_NONE
+      // 未登记的版本 key 统一归并到 OTHER_VERSION，避免筛选栏出现十几个重复的「其他版本」胶囊
+      const rawVersion = row.version ?? VOCAB_VERSION_NONE
+      const versionKey =
+        rawVersion !== VOCAB_VERSION_NONE &&
+        rawVersion !== OTHER_VERSION &&
+        versionLabel(rawVersion) === OTHER_VERSION_LABEL
+          ? OTHER_VERSION
+          : rawVersion
 
       gradeTotals.set(gradeKey, (gradeTotals.get(gradeKey) ?? 0) + 1)
       versionTotals.set(versionKey, (versionTotals.get(versionKey) ?? 0) + 1)
