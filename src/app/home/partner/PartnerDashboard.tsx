@@ -2,9 +2,10 @@
 
 import { useState, useEffect, useRef, useCallback, Suspense } from "react"
 import { useRouter } from "next/navigation"
+import Link from "next/link"
 import { toast } from "sonner"
 import QRCode from "qrcode"
-import { ChevronRight, ArrowLeft, AlertTriangle } from "lucide-react"
+import { ChevronRight, ArrowLeft, AlertTriangle, Radio } from "lucide-react"
 import { PaymentSuccessReceipt } from "@/components/payment/PaymentReceipt"
 import { PartnerAnalyticsEntry } from "@/components/home/partner-analytics/PartnerAnalyticsEntry"
 import { BRAND } from "@/lib/brand"
@@ -405,7 +406,16 @@ export default function PartnerDashboard({
             The best investment you can make is in yourself.
           </p>
           <p className="partner-dashboard-subtitle">查看推广数据与佣金，管理你的邀请。</p>
-          <div className="mt-4"><PartnerAnalyticsEntry /></div>
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
+            <PartnerAnalyticsEntry />
+            <Link
+              href="/home/partner/livebot"
+              className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-brand/30 bg-brand/10 px-4 py-2 text-sm font-medium text-brand hover:bg-brand/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+            >
+              <Radio aria-hidden="true" className="h-4 w-4" />
+              抖音直播助播
+            </Link>
+          </div>
         </header>
 
         {/* 待确认收款横幅。提现表单与提现记录已迁到独立页
