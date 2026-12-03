@@ -107,11 +107,12 @@ describe("佣金比例（2026-11-19 用户决策）", () => {
     expect(commissionPercent(COMMISSION_RATE.subscription.renewal)).toBe("50%")
   })
 
-  it("合伙人版：普通 50%、高级 60%", () => {
-    expect(COMMISSION_RATE.partner).toEqual({ first: 0.5, renewal: 0.5 })
+  it("合伙人版：普通 60%（高级兼容档 60%），战略 80%", () => {
+    expect(COMMISSION_RATE.partner).toEqual({ first: 0.6, renewal: 0.6 })
     expect(SENIOR_PARTNER_COMMISSION_RATE).toEqual({ first: 0.6, renewal: 0.6 })
-    expect(partnerPlanPercent("standard")).toBe("50%")
+    expect(partnerPlanPercent("standard")).toBe("60%")
     expect(partnerPlanPercent("senior")).toBe("60%")
+    expect(partnerPlanPercent("strategic")).toBe("80%")
   })
 
   it("展示口径兼容「百分数落库」的历史行（生产库确有 rate=50.00 的行）", () => {
@@ -131,9 +132,10 @@ describe("佣金比例（2026-11-19 用户决策）", () => {
     // 等级对会员卡无效：两种等级的会员卡比例完全一致
     expect(commissionRateFor("subscription", true, "senior")).toBe(0.6)
     expect(commissionRateFor("subscription", false, "senior")).toBe(0.5)
-    // 等级只抬「合伙人版」这一档
-    expect(commissionRateFor("partner", true, "standard")).toBe(0.5)
+    // 等级只抬「合伙人版」这一档（普通 60% / 资深 70% / 战略 80%）
+    expect(commissionRateFor("partner", true, "standard")).toBe(0.6)
     expect(commissionRateFor("partner", true, "senior")).toBe(0.6)
+    expect(commissionRateFor("partner", true, "strategic")).toBe(0.8)
   })
 
   it("改比例只影响新成交：账本按成交时刻的 rate 落库", () => {

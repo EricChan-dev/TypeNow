@@ -56,7 +56,7 @@ const standardText = partnerPlan
 
 /** Hero 三枚胶囊（hero-badge 行）。只写我们真实有的东西。 */
 const heroBadges = [
-  { icon: BadgePercent, text: `会员卡首单 ${FIRST_PCT} 分佣` },
+  { icon: BadgePercent, text: `首单 / 合伙人版 ${PARTNER_PCT} 分佣` },
   { icon: Link2, text: "专属链接 · 二维码 · 海报" },
   { icon: Rocket, text: "0服务费 · 全站学习权益" },
 ]

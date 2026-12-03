@@ -165,15 +165,16 @@ export const WITHDRAW_MIN_FEN = Math.max(MIN_WITHDRAW_FEN, WITHDRAW_CHANNEL_MIN_
 /**
  * 佣金比例（按**被推荐人购买的产品**分档）。
  *
- * 2026-11-19 调整（用户决策，当前口径）：
+ * 2026-12-04 调整（用户决策，当前口径）：
  *   · 会员卡（月度/季度/年度订阅，PlanKey: monthly|quarterly|yearly）
  *       —— 首单 60%、续签 50%；
  *   · 合伙人版（终身买断，PlanKey: partner，无续签）
- *       —— 普通 50%，高级 60%，战略 80%（first/renewal 同值：
+ *       —— 普通 60%（高级兼容档同为 60%），资深 70%，战略 80%（first/renewal 同值：
  *          终身买断不存在真正的「续费」）。
  *
  * 历史：2026-10 曾把会员卡调成首单 60% / 续签 40%；2026-11-12 降回 50% / 30%；
- * 2026-11-19 又提到 60% / 50%（首单回到 60%，续签从 30% 提到 50%）。
+ * 2026-11-19 提到 60% / 50%；2026-12-04 将普通合伙人版基准从 50% 上调至 60%，
+ * 同时将当时存量合伙人全部提级为战略合伙人（80%）。
  * 调比例只影响**新成交**的订单，已入账的佣金不动（账本按成交时的比例落 rate 列）。
  *
  * 档位看订单上的 plan（见 commissionTierOf）；合伙人版比例还取决于推广员等级。
@@ -186,8 +187,8 @@ export const WITHDRAW_MIN_FEN = Math.max(MIN_WITHDRAW_FEN, WITHDRAW_CHANNEL_MIN_
 export const COMMISSION_RATE = {
   /** 会员卡（月/季/年订阅）：首单 60%、续签 50% */
   subscription: { first: 0.6, renewal: 0.5 },
-  /** 合伙人版（终身买断、无续签）：固定 50% —— 普通合伙人的基准 */
-  partner: { first: 0.5, renewal: 0.5 },
+  /** 合伙人版（终身买断、无续签）：固定 60% —— 普通合伙人的基准 */
+  partner: { first: 0.6, renewal: 0.6 },
 } as const
 
 export type CommissionTier = keyof typeof COMMISSION_RATE
@@ -236,7 +237,7 @@ export function commissionTierOf(plan: string): CommissionTier {
  * 一笔订单的佣金比例。
  *
  * @param partnerTier 推广员的等级；缺省按 standard（存量数据与所有旧调用点）。
- *   等级只影响合伙人版：战略 80%、资深 70%、高级 60%、普通 50%；会员卡一致。
+ *   等级只影响合伙人版：战略 80%、资深 70%、普通/高级兼容档 60%；会员卡一致。
  */
 export function commissionRateFor(
   plan: string,

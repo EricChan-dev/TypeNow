@@ -271,7 +271,7 @@ async function triggerCommission(
     }
   }
 
-  // 佣金比例按**成交产品**分档：会员卡首单 60% / 续签 50%，合伙人版普通 50% / 高级 60% / 战略 80%
+  // 佣金比例按**成交产品**分档：会员卡首单 60% / 续签 50%，合伙人版普通 60% / 资深 70% / 战略 80%
   // （数值唯一来源 lib/partner-rules；推广中心的展示也取同一处，见 partner-rules 头注释）。
   const rate = commissionRateFor(plan, isFirst, partner.partnerTier)
   const commissionAmount = Math.floor(orderAmount * rate)

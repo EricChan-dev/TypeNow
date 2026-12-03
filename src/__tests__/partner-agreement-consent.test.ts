@@ -13,6 +13,8 @@ describe("版本化协议同意", () => {
     expect(PARTNER_AGREEMENT_HTML).toContain("最低提现金额")
     expect(PARTNER_AGREEMENT_HTML).not.toContain("不设最低提现门槛")
     expect(PARTNER_AGREEMENT_HTML).toContain("第六条")
+    expect(PARTNER_AGREEMENT_HTML).toContain(`协议版本：${PARTNER_AGREEMENT_VERSION}`)
+    expect(PARTNER_AGREEMENT_HTML).toContain("合伙人版</strong>（终身买断、无续签）：佣金固定为订单实付金额的 <strong>60%</strong>")
   })
   it("没有登录不得签约", async () => {
     mocks.session.mockResolvedValue(null)

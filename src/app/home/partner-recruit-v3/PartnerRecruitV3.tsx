@@ -52,8 +52,8 @@ const WITHDRAW_MIN = formatYuan(WITHDRAW_MIN_FEN)
 /**
  * 回本算术：全部从 lib/pricing 与 lib/partner-rules 推出来，一个数都不手写。
  *
- * 合伙人版实收 ¥699，每卖出一单合伙人版按 50% 计佣 = ¥349.50，
- * 两单正好 ¥699.00 —— 覆盖开通成本。这里只做除法，不做任何收益承诺：
+ * 合伙人版实收 ¥699，每卖出一单合伙人版按 60% 计佣 = ¥419.40，
+ * 两单合计 ¥838.80 —— 即可覆盖开通成本。这里只做除法，不做任何收益承诺：
  * 页面上的措辞是「两单即回本」，指的是抵消开通成本，不是赚多少。
  */
 const PARTNER_COMMISSION_EACH_FEN = Math.round(
@@ -393,22 +393,22 @@ export function PartnerRecruitV3({
               </em>
             </li>
             <li>
-              <b>{SUBSCRIPTION_FIRST_RATE}</b>
-              <span>会员卡首单佣金</span>
+              <b>{PARTNER_RATE}</b>
+              <span>首单 / 合伙人版佣金</span>
             </li>
           </ul>
 
           {/*
             回本提示（用户 2026-11：找一个地方加一个「2 单即回本」的明显提示）。
-            数字是除出来的，不是写出来的：¥699 ÷ 每单 ¥349.50 = 2 单，见文件头
-            PAYBACK_ORDERS 的推导。措辞只做除法 —— 「抵消开通成本」，
+            数字是除出来的，不是写出来的：ceil(¥699 ÷ 每单 ¥419.40) = 2 单，见文件头
+            PAYBACK_ORDERS 的推导。措辞只做除法 —— 「覆盖开通成本」，
             不写收益、不写回本周期、不写「轻松回本」。
           */}
           <p className="prv3-payback">
             <b>{PAYBACK_ORDERS} 单即回本</b>
             <span>
               合伙人版每单佣金 {PARTNER_COMMISSION_EACH}，
-              {PAYBACK_ORDERS} 单合计 {PAYBACK_TOTAL}，正好抵消开通成本
+              {PAYBACK_ORDERS} 单合计 {PAYBACK_TOTAL}，即可覆盖开通成本
             </span>
           </p>
 
@@ -736,7 +736,7 @@ export function PartnerRecruitV3({
           <p className="prv3-end__payback">
             <b>{PAYBACK_ORDERS} 单即回本</b>
             <span>
-              每单佣金 {PARTNER_COMMISSION_EACH}，{PAYBACK_ORDERS} 单正好抵消 {PARTNER_PRICE} 的开通成本
+              每单佣金 {PARTNER_COMMISSION_EACH}，{PAYBACK_ORDERS} 单即可覆盖 {PARTNER_PRICE} 的开通成本
             </span>
           </p>
 

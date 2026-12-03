@@ -701,8 +701,8 @@ export function PartnerApprovalSection() {
           <Radio value="senior">
             <b>{PARTNER_TIER_LABELS.senior}</b>
             <div style={{ fontSize: 12, color: "#8c8c8c" }}>
-              会员卡与普通一致（{SUB_FIRST_PCT} / {SUB_RENEWAL_PCT}）；合伙人版提高到{" "}
-              {partnerPlanPercent("senior")}。仅后台可见，用户端不展示。
+              会员卡与普通一致（{SUB_FIRST_PCT} / {SUB_RENEWAL_PCT}）；合伙人版{" "}
+              {partnerPlanPercent("senior")}（历史兼容档，与普通一致）。仅后台可见，用户端不展示。
             </div>
           </Radio>
           <Radio value="expert">

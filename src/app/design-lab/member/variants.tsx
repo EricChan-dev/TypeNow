@@ -86,8 +86,8 @@ const COMPARISON: Array<{ f: string; free: string; pro: string; partner: string;
   { f: "学习统计", free: "深度统计", pro: "深度统计", partner: "深度统计" },
   { f: "会员有效期", free: "—", pro: "按月", partner: "永久终身" },
   { f: "专属邀请链接 / 二维码 / 海报", free: "—", pro: "—", partner: "尊享" },
-  { f: "首次付款佣金", free: "—", pro: "—", partner: "畅学版 60% · 合伙人版 50%", hot: true },
-  { f: "续费佣金", free: "—", pro: "—", partner: "畅学版 40%（合伙人版无续签）", hot: true },
+  { f: "首次付款佣金", free: "—", pro: "—", partner: "会员卡 60% · 合伙人版 60%", hot: true },
+  { f: "续费佣金", free: "—", pro: "—", partner: "会员卡 50%（合伙人版无续签）", hot: true },
   { f: "收益提现", free: "—", pro: "—", partner: "全额提现至微信零钱" },
 ]
 

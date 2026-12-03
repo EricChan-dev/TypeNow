@@ -93,8 +93,8 @@ export default async function WithdrawGuidePage() {
    */
   const hasAlipay = loadChannelConfig().payoutAlipayEnabled
   const hasWechat = loadChannelConfig().payoutWechatEnabled
-  // 合伙人版这一档的佣金：普通 50%、高级 60%。这里只显示数字，
-  // 不出现「高级合伙人」字样 —— 等级对用户不可见。
+  // 合伙人版这一档的佣金：普通 60%、资深 70%、战略 80%。这里只显示数字，
+  // 不出现等级头衔字样 —— 等级对用户不可见。
   const partnerPct = partnerPlanPercent(partnerTier)
 
   /** 流程的七步。文案只陈述代码里真实存在的环节（见 api/partner/withdraw）。 */

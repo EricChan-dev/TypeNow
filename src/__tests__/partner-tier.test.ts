@@ -11,22 +11,22 @@ import {
 /**
  * 合伙人等级（普通 / 高级 / 资深 / 战略）对分佣的影响。
  *
- * 当前口径（合伙人版终身买断，只看这一档产品）：
- *   · 普通 50%、高级 60%、**资深 70%**、战略 80%；
+ * 当前口径（2026-12-04 调整，合伙人版终身买断，只看这一档产品）：
+ *   · 普通 60%（高级历史兼容档同为 60%）、资深 70%、战略 80%；
  *   · 会员卡与普通合伙人一致：**首单 60% / 续签 50%**。
  *
  * 这组断言的用途不是"证明代码这么写"，而是锁住**边界**：
  * 以后有人想让等级影响会员卡比例，必须在这里显式改测试并说明原因。
  */
 describe("合伙人等级与分佣比例", () => {
-  it("普通合伙人维持原比例（合伙人版 50%）", () => {
+  it("普通合伙人合伙人版基准比例为 60%（首单与续签同值）", () => {
     expect(commissionRateFor("partner", true)).toBe(COMMISSION_RATE.partner.first)
-    expect(commissionRateFor("partner", true, "standard")).toBe(0.5)
+    expect(commissionRateFor("partner", true, "standard")).toBe(0.6)
     // 合伙人版是终身买断：first / renewal 同值
-    expect(commissionRateFor("partner", false, "standard")).toBe(0.5)
+    expect(commissionRateFor("partner", false, "standard")).toBe(0.6)
   })
 
-  it("高级合伙人只提高合伙人版：60%（首单与续签同值）", () => {
+  it("高级合伙人历史兼容档保持 60%（首单与续签同值）", () => {
     expect(commissionRateFor("partner", true, "senior")).toBe(SENIOR_PARTNER_COMMISSION_RATE.first)
     expect(commissionRateFor("partner", false, "senior")).toBe(0.6)
   })
@@ -65,12 +65,12 @@ describe("合伙人等级与分佣比例", () => {
     }
   })
 
-  it("不传等级时按普通处理（存量调用点不受影响）", () => {
-    expect(commissionRateFor("partner", true, undefined)).toBe(0.5)
+  it("不传等级时按普通处理（默认 60%）", () => {
+    expect(commissionRateFor("partner", true, undefined)).toBe(0.6)
   })
 
   it("后台展示文案与比例同源", () => {
-    expect(partnerPlanPercent("standard")).toBe("50%")
+    expect(partnerPlanPercent("standard")).toBe("60%")
     expect(partnerPlanPercent("senior")).toBe("60%")
     expect(partnerPlanPercent("expert")).toBe("70%")
     expect(partnerPlanPercent("strategic")).toBe("80%")

@@ -17,7 +17,7 @@ import { useMemo, useState } from "react"
 
 const BALANCE_FEN = 28370
 const TOTAL_FEN = 63320
-const WITHDRAWN_FEN = 34950
+const WITHDRAWN_FEN = 41940
 const MIN_FEN = 1000
 const MAX_FEN = 500000
 
