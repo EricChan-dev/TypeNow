@@ -6,6 +6,7 @@ import {
   EXTENSION_DOWNLOAD_PATH,
   EXT_SOURCE,
   WEB_SOURCE,
+  acquireScreenWakeLock,
   loadLivebotPrefs,
   loadRadarHistory,
   postToExtension,
@@ -279,5 +280,57 @@ describe("bridge-protocol", () => {
       data: { source: EXT_SOURCE, type: "ROOM_STATUS", payload: { roomTabOpen: false } },
     })
     expect(onPongOrStatus).toHaveBeenCalledTimes(1)
+  })
+
+  it("acquireScreenWakeLock 在平板/备用机支持 WakeLock 时申请屏幕常亮、切回前台重绑并在释放时清理", async () => {
+    const releaseFirst = vi.fn(async () => {})
+    const releaseSecond = vi.fn(async () => {})
+    let callCount = 0
+    let releaseHandler = null as (() => void) | null
+
+    const mockNav = {
+      wakeLock: {
+        request: vi.fn(async () => {
+          callCount += 1
+          return {
+            release: callCount === 1 ? releaseFirst : releaseSecond,
+            addEventListener: (_type: string, fn: () => void) => {
+              releaseHandler = fn
+            },
+          }
+        }),
+      },
+    }
+
+    let visibilityListener = null as (() => void) | null
+    const mockDoc = {
+      visibilityState: "visible" as DocumentVisibilityState,
+      addEventListener: vi.fn((_type: string, fn: () => void) => {
+        visibilityListener = fn
+      }),
+      removeEventListener: vi.fn(),
+    }
+
+    const flushMicrotasks = () => new Promise((resolve) => setTimeout(resolve, 0))
+    const states: boolean[] = []
+    const cleanup = acquireScreenWakeLock((active) => states.push(active), mockNav, mockDoc)
+
+    await flushMicrotasks()
+    expect(mockNav.wakeLock.request).toHaveBeenCalledWith("screen")
+    expect(states).toEqual([true])
+
+    // 模拟锁屏/切后台释放后重新切回前台自动重申常亮
+    releaseHandler?.()
+    expect(states).toEqual([true, false])
+
+    visibilityListener?.()
+    await flushMicrotasks()
+    expect(mockNav.wakeLock.request).toHaveBeenCalledTimes(2)
+    expect(states).toEqual([true, false, true])
+
+    cleanup()
+    await flushMicrotasks()
+    expect(releaseSecond).toHaveBeenCalledTimes(1)
+    expect(mockDoc.removeEventListener).toHaveBeenCalledTimes(1)
   })
 })

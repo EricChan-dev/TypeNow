@@ -189,3 +189,80 @@ export function subscribeExtensionMessages(cb: BridgeCallbacks): () => void {
   window.addEventListener("message", handler)
   return () => window.removeEventListener("message", handler)
 }
+
+export interface WakeLockSentinelLike {
+  release: () => Promise<void>
+  addEventListener?: (type: string, listener: () => void) => void
+}
+
+export interface WakeLockNavigatorLike {
+  wakeLock?: {
+    request: (type: "screen") => Promise<WakeLockSentinelLike>
+  }
+}
+
+export interface WakeLockDocumentLike {
+  visibilityState: DocumentVisibilityState
+  addEventListener: (type: string, listener: () => void) => void
+  removeEventListener: (type: string, listener: () => void) => void
+}
+
+/**
+ * 为平板/备用手机/笔记本申请屏幕常亮锁（Wake Lock API），切回可见态自动续期，不支持时静默降级。
+ */
+export function acquireScreenWakeLock(
+  onStatusChange?: (active: boolean) => void,
+  nav: WakeLockNavigatorLike | undefined = typeof navigator !== "undefined"
+    ? (navigator as unknown as WakeLockNavigatorLike)
+    : undefined,
+  doc: WakeLockDocumentLike | undefined = typeof document !== "undefined" ? document : undefined,
+): () => void {
+  if (!nav?.wakeLock || typeof nav.wakeLock.request !== "function" || !doc) {
+    return () => {}
+  }
+
+  let disposed = false
+  let currentSentinel: WakeLockSentinelLike | null = null
+
+  const requestLock = async () => {
+    if (disposed || currentSentinel || doc.visibilityState !== "visible" || !nav.wakeLock) return
+    try {
+      const sentinel = await nav.wakeLock.request("screen")
+      if (disposed) {
+        await sentinel.release().catch(() => {})
+        return
+      }
+      currentSentinel = sentinel
+      onStatusChange?.(true)
+      sentinel.addEventListener?.("release", () => {
+        if (currentSentinel === sentinel) {
+          currentSentinel = null
+          if (!disposed) onStatusChange?.(false)
+        }
+      })
+    } catch {
+      // 低电量模式或系统策略拒绝时静默降级
+      if (!disposed) onStatusChange?.(false)
+    }
+  }
+
+  const handleVisibilityChange = () => {
+    if (!disposed && doc.visibilityState === "visible" && !currentSentinel) {
+      void requestLock()
+    }
+  }
+
+  void requestLock()
+  doc.addEventListener("visibilitychange", handleVisibilityChange)
+
+  return () => {
+    disposed = true
+    doc.removeEventListener("visibilitychange", handleVisibilityChange)
+    const active = currentSentinel
+    currentSentinel = null
+    if (active) {
+      void active.release().catch(() => {})
+    }
+    onStatusChange?.(false)
+  }
+}

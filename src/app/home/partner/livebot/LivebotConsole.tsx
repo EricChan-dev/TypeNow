@@ -34,6 +34,7 @@ import {
 } from "@/lib/livebot/lead-radar"
 import {
   EXTENSION_DOWNLOAD_PATH,
+  acquireScreenWakeLock,
   loadLivebotPrefs,
   loadRadarHistory,
   postToExtension,
@@ -85,6 +86,7 @@ export function LivebotConsole() {
   const [welcomeOverride, setWelcomeOverride] = useState<boolean | undefined>(undefined)
   const [blacklistText, setBlacklistText] = useState("")
   const [running, setRunning] = useState(false)
+  const [wakeLockActive, setWakeLockActive] = useState(false)
   const [manualText, setManualText] = useState("")
   const [showInstallGuide, setShowInstallGuide] = useState(false)
   const [feeds, setFeeds] = useState<FeedItem[]>([])
@@ -220,7 +222,8 @@ export function LivebotConsole() {
     const off = subscribeExtensionMessages({
       onPongOrStatus: (st) => {
         if (st.ok === false && st.error === "invalid-room-id") {
-          toast.error("请输入正确的抖音直播间数字房间号或 live.douyin.com 链接")
+          setRunning(false)
+          toast.error("请输入正确的抖音直播间数字房间号、分享口令或 live.douyin.com 链接")
           return
         }
         setBridge((prev) => ({
@@ -307,6 +310,14 @@ export function LivebotConsole() {
       window.clearInterval(pingTimer)
     }
   }, [appendRecentContext, dispatchSendToDouyin, pushFeed, requestAiFallback])
+
+  // 助播运行且直播间打开期间自动申请屏幕常亮锁（尤其保护安卓平板/备用手机不自动息屏）
+  useEffect(() => {
+    if (!running || !bridge.roomTabOpen) {
+      return
+    }
+    return acquireScreenWakeLock(setWakeLockActive)
+  }, [running, bridge.roomTabOpen])
 
   // 冷场定时暖场轮播器
   useEffect(() => {
@@ -456,10 +467,10 @@ export function LivebotConsole() {
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
               <h2 className="text-base font-bold text-slate-900">
-                第一步：安装 50KB「喵学社助播连接器」（仅首次需装一次）
+                第一步：安装 10KB「喵学社助播连接器」（仅首次装一次 · 支持电脑与安卓平板/备用机）
               </h2>
               <p className="mt-1 text-sm text-slate-600">
-                连接器让助播在您自家电脑浏览器安全运行，保护抖音账号权重、绝不共用机房 IP。
+                连接器让助播在您自家电脑或闲置安卓平板/备用手机上安全运行，保护抖音账号权重、绝不共用机房 IP。
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2.5">
@@ -477,23 +488,54 @@ export function LivebotConsole() {
                 onClick={() => setShowInstallGuide((v) => !v)}
                 className="rounded-xl border border-amber-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-amber-50"
               >
-                查看 3 步安装说明
+                查看电脑 / 安卓平板安装说明
               </button>
             </div>
           </div>
           {showInstallGuide && (
-            <ol className="mt-4 list-decimal space-y-1.5 rounded-xl bg-white p-4 pl-8 text-sm text-slate-700">
-              <li>下载上方压缩包并双击解压出文件夹；</li>
-              <li>
-                在浏览器地址栏输入{" "}
-                <code className="rounded bg-slate-100 px-1.5 py-0.5">edge://extensions</code>（或{" "}
-                <code className="rounded bg-slate-100 px-1.5 py-0.5">chrome://extensions</code>
-                ），打开右上角<strong>「开发人员模式」</strong>；
-              </li>
-              <li>
-                点击<strong>「加载解压缩的扩展」</strong>选中刚解压的文件夹，本页面会自动变绿就绪！
-              </li>
-            </ol>
+            <div className="mt-4 space-y-2.5">
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                <div className="rounded-xl bg-white p-4 text-sm text-slate-700">
+                  <div className="mb-2 font-semibold text-slate-900">
+                    💻 电脑 / Windows 平板（Edge / Chrome）
+                  </div>
+                  <ol className="list-decimal space-y-1.5 pl-5 text-xs leading-relaxed">
+                    <li>下载上方压缩包并双击解压出文件夹；</li>
+                    <li>
+                      地址栏输入{" "}
+                      <code className="rounded bg-slate-100 px-1.5 py-0.5">edge://extensions</code>
+                      （或{" "}
+                      <code className="rounded bg-slate-100 px-1.5 py-0.5">chrome://extensions</code>
+                      ），开启右上角<strong>「开发人员模式」</strong>；
+                    </li>
+                    <li>
+                      点击<strong>「加载解压缩的扩展」</strong>选中解压后的文件夹，本页自动变绿就绪！
+                    </li>
+                  </ol>
+                </div>
+
+                <div className="rounded-xl bg-white p-4 text-sm text-slate-700">
+                  <div className="mb-2 font-semibold text-slate-900">
+                    📱 安卓平板 / 备用安卓手机（狐猴浏览器 / Kiwi）
+                  </div>
+                  <ol className="list-decimal space-y-1.5 pl-5 text-xs leading-relaxed">
+                    <li>
+                      应用商店安装<strong>「狐猴浏览器」</strong>（Lemur），打开扩展管理并开启
+                      <strong>「开发者模式」</strong>；
+                    </li>
+                    <li>
+                      <strong>无需解压</strong>，直接点击<strong>「加载 .zip」</strong>选中刚下载的安装包（插件已自动开启电脑版抖音直播间，免手动切桌面版）；
+                    </li>
+                    <li>
+                      开播期间请开启<strong>系统分屏</strong>让抖音直播间与本助播台上下/左右同屏显示，避免后台标签被省电冻结。
+                    </li>
+                  </ol>
+                </div>
+              </div>
+              <p className="rounded-xl bg-amber-100/70 px-3.5 py-2 text-xs text-amber-900">
+                ⚠️ <strong>防限流红线：</strong>切勿在「正在开播的主手机」上同机双开挂助播！请务必用旁边的电脑、安卓平板或闲置旧安卓手机连家里 WiFi 运行（苹果 iPad/iPhone 受系统限制暂不支持导入此插件）。
+              </p>
+            </div>
           )}
         </div>
       ) : (
@@ -503,8 +545,8 @@ export function LivebotConsole() {
               type="text"
               value={roomInput}
               onChange={(e) => setRoomInput(e.target.value)}
-              placeholder="填一次你的抖音直播间链接（如 live.douyin.com/8848...）或数字房间号"
-              className="min-w-[260px] flex-1 rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 focus:border-orange-500 focus:outline-none"
+              placeholder="填一次抖音直播间链接、分享口令或数字房间号（如 live.douyin.com/8848...）"
+              className="min-w-[240px] flex-1 rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 focus:border-orange-500 focus:outline-none"
             />
             {!running ? (
               <button
@@ -555,9 +597,10 @@ export function LivebotConsole() {
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-emerald-50/80 px-3.5 py-2 text-xs text-emerald-800">
               <span>
                 🟢 助播运行中（房间：{bridge.streamerName || bridge.roomId || roomInput.trim()}）
+                {wakeLockActive && running && bridge.roomTabOpen ? " · 🔆 已开启防息屏常亮" : ""}
               </span>
               <span className="text-emerald-700/80">
-                直播期间请勿关闭或最小化整个浏览器窗口
+                电脑请勿最小化窗口；平板/备用机请保持分屏同屏显示
               </span>
             </div>
           )}
