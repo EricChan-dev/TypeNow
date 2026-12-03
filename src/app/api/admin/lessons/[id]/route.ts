@@ -19,31 +19,64 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
 }
 
 export async function PUT(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  const auth = await requireAdmin()
-  if (auth instanceof NextResponse) return auth
-  if (!db) return NextResponse.json({ error: "DB not configured" }, { status: 500 })
+  try {
+    const auth = await requireAdmin()
+    if (auth instanceof NextResponse) return auth
+    if (!db) return NextResponse.json({ error: "DB not configured" }, { status: 500 })
 
-  const { id } = await params
-  const body = await request.json()
-  const { courseId, title, summary, sortOrder } = body
+    const { id } = await params
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    let body: any
+    try {
+      body = await request.json()
+    } catch {
+      return NextResponse.json({ error: "请求格式错误" }, { status: 400 })
+    }
 
-  // 先读现状，用于算出"这次改了哪几个字段"；同时挡住不存在的 id
-  // （否则会写出一条"更新了某课时"的假审计）
-  const [before] = await db.select().from(lessons).where(eq(lessons.id, id)).limit(1)
-  if (!before) return NextResponse.json({ error: "Not found" }, { status: 404 })
+    const [before] = await db.select().from(lessons).where(eq(lessons.id, id)).limit(1)
+    if (!before) return NextResponse.json({ error: "Not found" }, { status: 404 })
 
-  await db.update(lessons).set({ courseId, title, summary, sortOrder }).where(eq(lessons.id, id))
-  const [row] = await db.select().from(lessons).where(eq(lessons.id, id)).limit(1)
+    const updates: Record<string, unknown> = {}
+    if (body.courseId !== undefined) {
+      const cid = String(body.courseId ?? "").trim()
+      if (!cid) return NextResponse.json({ error: "所属课程不能为空" }, { status: 400 })
+      updates.courseId = cid
+    }
+    if (body.title !== undefined) {
+      const trimmed = String(body.title ?? "").trim()
+      if (!trimmed) return NextResponse.json({ error: "课时名称不能为空" }, { status: 400 })
+      updates.title = trimmed
+    }
+    if (body.titleZh !== undefined) {
+      updates.titleZh = typeof body.titleZh === "string" ? body.titleZh.trim() || null : null
+    }
+    if (body.summary !== undefined) {
+      updates.summary = body.summary ?? null
+    }
+    if (body.sortOrder !== undefined) {
+      updates.sortOrder = Number.isFinite(Number(body.sortOrder)) ? Number(body.sortOrder) : 0
+    }
 
-  await logAdminAction(auth, {
-    action: "update",
-    targetType: "lesson",
-    targetId: id,
-    targetLabel: row?.title ?? before.title,
-    detail: diffAuditFields(before, row, ["courseId", "title", "summary", "sortOrder"]),
-  }, request)
+    if (Object.keys(updates).length === 0) {
+      return NextResponse.json({ error: "没有可更新的字段" }, { status: 400 })
+    }
 
-  return NextResponse.json({ data: row })
+    await db.update(lessons).set(updates).where(eq(lessons.id, id))
+    const [row] = await db.select().from(lessons).where(eq(lessons.id, id)).limit(1)
+
+    await logAdminAction(auth, {
+      action: "update",
+      targetType: "lesson",
+      targetId: id,
+      targetLabel: row?.title ?? before.title,
+      detail: diffAuditFields(before, row, ["courseId", "title", "titleZh", "summary", "sortOrder"]),
+    }, request)
+
+    return NextResponse.json({ data: row })
+  } catch (e) {
+    console.error("[admin/lessons/[id] PUT]", e)
+    return NextResponse.json({ error: "更新课时失败" }, { status: 500 })
+  }
 }
 
 /** 软删除课时并级联标记它的句子，见 lib/soft-delete。恢复走 PATCH。 */

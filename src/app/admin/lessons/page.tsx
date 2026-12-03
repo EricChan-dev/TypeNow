@@ -1,27 +1,40 @@
 "use client"
 
 import { useCallback, useEffect, useRef, useState } from "react"
+import Link from "next/link"
 import { List, CreateButton, useTable, EditButton } from "@refinedev/antd"
-import { Input, Select, Space, Spin, Table, Tag } from "antd"
+import { Button, Input, Select, Space, Spin, Table, Tag } from "antd"
+import { UnorderedListOutlined } from "@ant-design/icons"
 import DeleteRestoreButton from "@/components/admin/DeleteRestoreButton"
 import DeletedViewToggle from "@/components/admin/DeletedViewToggle"
 import { withFilter } from "@/lib/admin-drilldown"
+import { useAdminMobile } from "@/lib/hooks/useAdminMobile"
 
 interface CourseOption {
   id: string
   title: string | null
 }
 
-/**
- * 课时列表。
- *
- * 课时有 16,891 条，此前只有"按标题/简介模糊搜索"一条路，而且「课程ID」列
- * 显示的是原始 UUID —— 想找某一课下的课时，只能先知道课程的 UUID 再肉眼比对。
- * 接口本来支持 `courseId`，只是前端从来没发过。
- *
- * 现在补上"按课程筛"：课程 775 条，用可搜索下拉（服务端搜索，见 /api/admin/courses?q=）。
- */
+interface LessonRow {
+  id: string
+  courseId: string
+  courseTitle?: string | null
+  title: string
+  summary?: string | null
+  sortOrder: number
+  deletedAt?: string | null
+}
+
+function buildCourseHref(courseId: string): string {
+  return `/admin/courses/${courseId}`
+}
+
+function buildWorkbenchHref(courseId: string, lessonId: string): string {
+  return `/admin/courses/${courseId}/lessons/${lessonId}`
+}
+
 export default function LessonsList() {
+  const isMobile = useAdminMobile()
   const { tableProps, tableQuery, filters, setFilters } = useTable({
     pagination: { pageSize: 50 },
     syncWithLocation: true,
@@ -34,30 +47,32 @@ export default function LessonsList() {
 
   const [options, setOptions] = useState<CourseOption[]>([])
   const [searching, setSearching] = useState(false)
-  // 防抖 + 竞态保护：快速输入时只认最后一次请求
   const seq = useRef(0)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    // 预载最近 200 门课程，点开下拉即有候选，输入关键词则触发服务端搜索
+    fetch("/api/admin/courses?pageSize=200")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json: { data?: CourseOption[] } | null) => {
+        if (json?.data) setOptions(json.data)
+      })
+      .catch(() => {})
+
+    return () => {
       if (timer.current) clearTimeout(timer.current)
-    },
-    [],
-  )
+    }
+  }, [])
 
   const searchCourses = useCallback((keyword: string) => {
     if (timer.current) clearTimeout(timer.current)
-    if (!keyword.trim()) {
-      setOptions([])
-      return
-    }
     timer.current = setTimeout(async () => {
       const mine = ++seq.current
       setSearching(true)
       try {
-        const res = await fetch(
-          `/api/admin/courses?q=${encodeURIComponent(keyword.trim())}&pageSize=20`,
-        )
+        const qs = new URLSearchParams({ pageSize: "200" })
+        if (keyword.trim()) qs.set("q", keyword.trim())
+        const res = await fetch(`/api/admin/courses?${qs.toString()}`)
         if (!res.ok) throw new Error(`HTTP ${res.status}`)
         const json = (await res.json()) as { data: CourseOption[] }
         if (mine !== seq.current) return
@@ -70,8 +85,6 @@ export default function LessonsList() {
     }, 300)
   }, [])
 
-  // 直接带 courseId 打开时（从课程详情跳过来）下拉没有候选，补一次标题，
-  // 否则 antd 会把原始 UUID 当标签显示出来
   useEffect(() => {
     if (!courseId || options.some((o) => o.id === courseId)) return
     let cancelled = false
@@ -83,13 +96,10 @@ export default function LessonsList() {
           setOptions((prev) => (prev.some((o) => o.id === course.id) ? prev : [course, ...prev]))
         }
       })
-      .catch(() => {
-        /* 拿不到标题就退回显示 id，不影响列表 */
-      })
+      .catch(() => {})
     return () => {
       cancelled = true
     }
-    // options 刻意不进依赖：只在"当前课程的标题还不知道"时补一次
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [courseId])
 
@@ -103,11 +113,14 @@ export default function LessonsList() {
           style={{ width: 320 }}
           placeholder="按课程筛选（输入课程标题）"
           value={courseId || undefined}
-          filterOption={false}
+          filterOption={(input, option) =>
+            String(option?.label ?? "")
+              .toLowerCase()
+              .includes(input.toLowerCase())
+          }
           onSearch={searchCourses}
           notFoundContent={searching ? <Spin size="small" /> : null}
           onChange={(v) =>
-            // 只替换 courseId，保留删除视图等其他条件
             setFilters(withFilter(filters as never, "courseId", v ?? ""), "replace")
           }
           options={options.map((o) => ({ value: o.id, label: o.title || "(无标题)" }))}
@@ -117,20 +130,17 @@ export default function LessonsList() {
           placeholder="搜索课时名称 / 简介"
           style={{ width: 300 }}
           onSearch={(value) =>
-            // 只替换 q，保留课程筛选与删除视图
             setFilters(withFilter(filters as never, "q", value.trim()), "replace")
           }
         />
       </Space>
 
-      <Table {...tableProps} rowKey="id"
-        scroll={{ x: "max-content" }}
-      >
+      <Table {...tableProps} rowKey="id" scroll={{ x: "max-content" }}>
         <Table.Column
           dataIndex="title"
           title="课时名称"
           ellipsis
-          render={(v: string, r: { deletedAt?: string | null }) =>
+          render={(v: string, r: LessonRow) =>
             r.deletedAt ? (
               <Space size={6}>
                 <Tag color="red">已删除</Tag>
@@ -146,18 +156,29 @@ export default function LessonsList() {
           title="所属课程"
           width={220}
           ellipsis
-          // 接口已 LEFT JOIN 出 courseTitle；拿不到时退回显示 UUID，
-          // 但那种情况本身就该被看见（说明课程的 join 断了）
-          render={(v: string | null, r: { courseId: string }) => v || r.courseId}
+          render={(v: string | null, r: LessonRow) =>
+            r.courseId ? (
+              <Link href={buildCourseHref(r.courseId)}>{v || r.courseId}</Link>
+            ) : (
+              v || "-"
+            )
+          }
         />
         <Table.Column dataIndex="sortOrder" title="排序" width={80} />
         <Table.Column dataIndex="summary" title="简介" ellipsis />
         <Table.Column
           title="操作"
-          width={160}
-          fixed="right"
-          render={(_, record: { id: string; deletedAt?: string | null }) => (
+          width={230}
+          fixed={isMobile ? undefined : "right"}
+          render={(_, record: LessonRow) => (
             <Space>
+              {record.courseId && (
+                <Link href={buildWorkbenchHref(record.courseId, record.id)}>
+                  <Button size="small" icon={<UnorderedListOutlined />}>
+                    句子工作台
+                  </Button>
+                </Link>
+              )}
               <EditButton recordItemId={record.id} hideText size="small" />
               <DeleteRestoreButton
                 basePath="/api/admin/lessons"

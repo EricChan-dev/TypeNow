@@ -43,6 +43,9 @@ const MAX_USER_AGENT = 255
 const SENSITIVE_KEY_PATTERN =
   /(token|secret|password|passwd|pwd|openid|unionid|credential|authorization|api[_-]?key|app[_-]?key|signature|private[_-]?key)/i
 
+/** LLM 用量统计字段名含 token 字样但属纯数值指标，免于凭据脱敏误杀 */
+const SAFE_METRIC_KEY_PATTERN = /^(prompt|completion|total|cache[_-]?hit|cached)[_-]?tokens?$/i
+
 /** 深度上限：detail 是人工构造的，但一个失控的嵌套对象会让整行日志无法阅读 */
 const MAX_DEPTH = 4
 /** 单个字符串值的上限（JSON 里不会截断查询，只影响可读性，给宽松些） */
@@ -101,7 +104,7 @@ export function sanitizeAuditDetail(value: unknown, depth = 0): unknown {
 
   const out: Record<string, unknown> = {}
   for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-    if (SENSITIVE_KEY_PATTERN.test(k)) continue
+    if (!SAFE_METRIC_KEY_PATTERN.test(k) && SENSITIVE_KEY_PATTERN.test(k)) continue
     out[k] = sanitizeAuditDetail(v, depth + 1)
   }
   return out

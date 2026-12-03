@@ -1,32 +1,51 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import { List, CreateButton, useTable } from "@refinedev/antd"
 import {
-  Table, Space, Switch, Button, message, Avatar, Tag,
-  Modal, Form, Input, Select, Row, Col, Image,
-  Upload, App,
+  Table,
+  Space,
+  Switch,
+  Button,
+  Avatar,
+  Tag,
+  Modal,
+  Form,
+  Input,
+  Select,
+  Row,
+  Col,
+  Image,
+  Upload,
+  App,
 } from "antd"
 import { EyeOutlined, EditOutlined, PictureOutlined, InboxOutlined } from "@ant-design/icons"
 import { COURSE_CATEGORIES } from "@/types/course"
+import { VERSION_OPTIONS, EDITION_KEYS, editionLabel } from "@/lib/textbook-taxonomy"
 import type { UploadFile } from "antd"
 import DeleteRestoreButton from "@/components/admin/DeleteRestoreButton"
 import DeletedViewToggle from "@/components/admin/DeletedViewToggle"
+import { withFilter } from "@/lib/admin-drilldown"
+import { useAdminMobile } from "@/lib/hooks/useAdminMobile"
 
 const { Dragger } = Upload
 
-// camelCase keys from Drizzle
 interface CourseRow {
   id: string
   title: string
   description: string | null
   coverUrl: string | null
+  source: "official" | "user"
   sourceName: string
+  contentType?: "text" | "video"
   categoryKey: string | null
   subCategoryKey: string | null
+  textbookVersion: string | null
+  editionTag: string | null
   isPublished: number
   learnerCount: number
+  lessonCount?: number
   /** 软删除时间；非空表示在回收站里 */
   deletedAt: string | null
 }
@@ -47,11 +66,27 @@ function getCategoryLabel(key: string | null) {
 export default function CoursesList() {
   const router = useRouter()
   const { message: msg } = App.useApp()
-  // q 走 refine 的 filters 通道，服务端在 /api/admin/courses 里按标题/简介/来源检索
+  const isMobile = useAdminMobile()
+
   const { tableProps, tableQuery, filters, setFilters } = useTable({
     pagination: { pageSize: 20 },
     syncWithLocation: true,
   })
+
+  const filterValue = (field: string) => {
+    const hit = (filters ?? []).find((f) => "field" in f && String(f.field) === field)
+    return hit && "value" in hit && hit.value != null ? String(hit.value) : ""
+  }
+
+  const currentQ = useMemo(() => filterValue("q"), [filters])
+  const currentCategory = useMemo(() => filterValue("categoryKey"), [filters])
+  const currentPublished = useMemo(() => filterValue("isPublished"), [filters])
+  const currentSource = useMemo(() => filterValue("source"), [filters])
+
+  const [searchInput, setSearchInput] = useState(currentQ)
+  useEffect(() => {
+    setSearchInput(currentQ)
+  }, [currentQ])
 
   const [editModal, setEditModal] = useState<{ open: boolean; course?: CourseRow }>({ open: false })
   const [editForm] = Form.useForm()
@@ -83,15 +118,21 @@ export default function CoursesList() {
     editForm.setFieldsValue({
       title: course.title,
       description: course.description,
-      source_name: course.sourceName,
-      category_key: course.categoryKey,
-      sub_category_key: course.subCategoryKey,
+      sourceName: course.sourceName,
+      categoryKey: course.categoryKey ?? undefined,
+      subCategoryKey: course.subCategoryKey ?? undefined,
+      textbookVersion: course.textbookVersion ?? undefined,
+      editionTag: course.editionTag ?? undefined,
+      contentType: course.contentType ?? "text",
     })
     setEditModal({ open: true, course })
   }
 
   async function handleImageUpload(file: File) {
-    if (file.size > 1 * 1024 * 1024) { msg.error("图片不能超过 1MB"); return false }
+    if (file.size > 1 * 1024 * 1024) {
+      msg.error("图片不能超过 1MB")
+      return false
+    }
     setUploading(true)
     try {
       const fd = new FormData()
@@ -99,9 +140,8 @@ export default function CoursesList() {
       const res = await fetch("/api/admin/upload/image", { method: "POST", body: fd })
       const json = await res.json()
       if (!res.ok) throw new Error(json.error)
-      // 2026-10 起接口返回 { url }（内容寻址文件路径），不再是 base64 dataURL。
       setCoverDataUrl(json.url)
-      editForm.setFieldValue("cover_url", json.url)
+      editForm.setFieldValue("coverUrl", json.url)
     } catch (err) {
       msg.error(err instanceof Error ? err.message : "上传失败")
     } finally {
@@ -121,9 +161,12 @@ export default function CoursesList() {
           title: values.title,
           description: values.description || null,
           coverUrl: coverDataUrl ?? editModal.course.coverUrl ?? null,
-          categoryKey: values.category_key || null,
-          subCategoryKey: values.sub_category_key || null,
-          sourceName: values.source_name || "官方",
+          categoryKey: values.categoryKey || null,
+          subCategoryKey: values.subCategoryKey || null,
+          textbookVersion: values.textbookVersion || null,
+          editionTag: values.editionTag || null,
+          contentType: values.contentType || "text",
+          sourceName: values.sourceName || "官方",
         }),
       })
       if (!res.ok) throw new Error("保存失败")
@@ -141,12 +184,50 @@ export default function CoursesList() {
     <List headerButtons={<CreateButton>新增课程</CreateButton>}>
       <div style={{ marginBottom: 16, display: "flex", gap: 12, flexWrap: "wrap" }}>
         <DeletedViewToggle filters={filters as never} setFilters={setFilters as never} />
+        <Select
+          allowClear
+          placeholder="主分类"
+          style={{ width: 140 }}
+          value={currentCategory || undefined}
+          onChange={(v) =>
+            setFilters(withFilter(filters as never, "categoryKey", v ?? ""), "replace")
+          }
+          options={mainCategories.map((c) => ({ label: c.label, value: c.key }))}
+        />
+        <Select
+          allowClear
+          placeholder="发布状态"
+          style={{ width: 130 }}
+          value={currentPublished || undefined}
+          onChange={(v) =>
+            setFilters(withFilter(filters as never, "isPublished", v ?? ""), "replace")
+          }
+          options={[
+            { label: "已启用", value: "1" },
+            { label: "未启用", value: "0" },
+          ]}
+        />
+        <Select
+          allowClear
+          placeholder="课程来源"
+          style={{ width: 130 }}
+          value={currentSource || undefined}
+          onChange={(v) =>
+            setFilters(withFilter(filters as never, "source", v ?? ""), "replace")
+          }
+          options={[
+            { label: "官方", value: "official" },
+            { label: "用户投稿", value: "user" },
+          ]}
+        />
         <Input.Search
           allowClear
           placeholder="搜索课程标题 / 简介 / 来源"
-          style={{ width: 320 }}
+          style={{ width: 280 }}
+          value={searchInput}
+          onChange={(e) => setSearchInput(e.target.value)}
           onSearch={(value) =>
-            setFilters([{ field: "q", operator: "eq", value }], "replace")
+            setFilters(withFilter(filters as never, "q", value.trim()), "replace")
           }
         />
       </div>
@@ -166,9 +247,24 @@ export default function CoursesList() {
           width={64}
           render={(url: string | null) =>
             url ? (
-              <img src={url} alt="封面" style={{ width: 48, height: 27, objectFit: "cover", borderRadius: 3, display: "block" }} />
+              <img
+                src={url}
+                alt="封面"
+                style={{
+                  width: 48,
+                  height: 27,
+                  objectFit: "cover",
+                  borderRadius: 3,
+                  display: "block",
+                }}
+              />
             ) : (
-              <Avatar shape="square" size={48} icon={<PictureOutlined />} style={{ background: "#6366f1" }} />
+              <Avatar
+                shape="square"
+                size={48}
+                icon={<PictureOutlined />}
+                style={{ background: "#6366f1" }}
+              />
             )
           }
         />
@@ -187,16 +283,23 @@ export default function CoursesList() {
             )
           }
         />
-        <Table.Column dataIndex="sourceName" title="来源" width={80} />
+        <Table.Column dataIndex="sourceName" title="来源" width={90} />
         <Table.Column
           dataIndex="categoryKey"
           title="分类"
           width={120}
           render={(v: string | null, record: CourseRow) =>
-            record.subCategoryKey
-              ? getCategoryLabel(record.subCategoryKey)
-              : getCategoryLabel(v)
+            record.subCategoryKey ? getCategoryLabel(record.subCategoryKey) : getCategoryLabel(v)
           }
+        />
+        <Table.Column
+          dataIndex="lessonCount"
+          title="课时数"
+          width={90}
+          render={(v: number | undefined) => {
+            const count = Number(v ?? 0)
+            return count === 0 ? <Tag color="warning">0 课时</Tag> : `${count} 节`
+          }}
         />
         <Table.Column
           dataIndex="isPublished"
@@ -212,15 +315,11 @@ export default function CoursesList() {
             </span>
           )}
         />
-        <Table.Column
-          dataIndex="learnerCount"
-          title="学习人数"
-          width={90}
-        />
+        <Table.Column dataIndex="learnerCount" title="学习人数" width={90} />
         <Table.Column
           title="操作"
-          width={160}
-          fixed="right"
+          width={180}
+          fixed={isMobile ? undefined : "right"}
           render={(_: unknown, record: CourseRow) => (
             <Space onClick={(e) => e.stopPropagation()}>
               <Button
@@ -230,14 +329,9 @@ export default function CoursesList() {
               >
                 详情
               </Button>
-              <Button
-                size="small"
-                icon={<EditOutlined />}
-                onClick={() => openEditModal(record)}
-              >
+              <Button size="small" icon={<EditOutlined />} onClick={() => openEditModal(record)}>
                 编辑
               </Button>
-              {/* 删除改为软删除：先展示影响面（这门课连带多少课时/句子），可恢复 */}
               <DeleteRestoreButton
                 basePath="/api/admin/courses"
                 id={record.id}
@@ -250,17 +344,25 @@ export default function CoursesList() {
         />
       </Table>
 
-      {/* 编辑课程 Modal（与详情页共用同一套表单逻辑） */}
       <Modal
         title="编辑课程信息"
         open={editModal.open}
         onCancel={() => setEditModal({ open: false })}
         footer={null}
-        width={600}
+        width={640}
         destroyOnHidden
       >
-        <Form form={editForm} layout="vertical" onFinish={handleEditSave} style={{ marginTop: 16 }}>
-          <Form.Item name="title" label="课程标题" rules={[{ required: true, message: "请输入课程标题" }]}>
+        <Form
+          form={editForm}
+          layout="vertical"
+          onFinish={handleEditSave}
+          style={{ marginTop: 16 }}
+        >
+          <Form.Item
+            name="title"
+            label="课程标题"
+            rules={[{ required: true, message: "请输入课程标题" }]}
+          >
             <Input />
           </Form.Item>
           <Form.Item name="description" label="课程简介">
@@ -276,7 +378,9 @@ export default function CoursesList() {
                   showUploadList={false}
                   disabled={uploading}
                 >
-                  <p className="ant-upload-drag-icon"><InboxOutlined /></p>
+                  <p className="ant-upload-drag-icon">
+                    <InboxOutlined />
+                  </p>
                   <p className="ant-upload-text">点击或拖拽上传新封面</p>
                 </Dragger>
               </Col>
@@ -295,21 +399,21 @@ export default function CoursesList() {
             </Row>
           </Form.Item>
           <Row gutter={16}>
-            <Col span={12}>
-              <Form.Item name="category_key" label="主分类">
+            <Col xs={24} sm={12}>
+              <Form.Item name="categoryKey" label="主分类">
                 <Select
                   allowClear
                   placeholder="选择主分类"
                   options={mainCategories.map((c) => ({ label: c.label, value: c.key }))}
                   onChange={(v) => {
                     setCategoryKey(v ?? null)
-                    editForm.setFieldValue("sub_category_key", undefined)
+                    editForm.setFieldValue("subCategoryKey", undefined)
                   }}
                 />
               </Form.Item>
             </Col>
-            <Col span={12}>
-              <Form.Item name="sub_category_key" label="子分类">
+            <Col xs={24} sm={12}>
+              <Form.Item name="subCategoryKey" label="子分类">
                 <Select
                   allowClear
                   placeholder="选择子分类"
@@ -319,13 +423,47 @@ export default function CoursesList() {
               </Form.Item>
             </Col>
           </Row>
-          <Form.Item name="source_name" label="来源名称">
+          <Row gutter={16}>
+            <Col xs={24} sm={8}>
+              <Form.Item name="contentType" label="课型">
+                <Select
+                  options={[
+                    { label: "文本句子课", value: "text" },
+                    { label: "视频跟练课", value: "video" },
+                  ]}
+                />
+              </Form.Item>
+            </Col>
+            <Col xs={24} sm={8}>
+              <Form.Item name="textbookVersion" label="教材版本">
+                <Select
+                  allowClear
+                  showSearch
+                  optionFilterProp="label"
+                  placeholder="可选"
+                  options={VERSION_OPTIONS.map((v) => ({ label: v.label, value: v.key }))}
+                />
+              </Form.Item>
+            </Col>
+            <Col xs={24} sm={8}>
+              <Form.Item name="editionTag" label="年份标签">
+                <Select
+                  allowClear
+                  placeholder="可选"
+                  options={EDITION_KEYS.map((k) => ({ label: editionLabel(k), value: k }))}
+                />
+              </Form.Item>
+            </Col>
+          </Row>
+          <Form.Item name="sourceName" label="来源名称">
             <Input placeholder="官方" />
           </Form.Item>
           <Form.Item style={{ marginBottom: 0, textAlign: "right" }}>
             <Space>
               <Button onClick={() => setEditModal({ open: false })}>取消</Button>
-              <Button type="primary" htmlType="submit" loading={saving}>保存</Button>
+              <Button type="primary" htmlType="submit" loading={saving}>
+                保存
+              </Button>
             </Space>
           </Form.Item>
         </Form>

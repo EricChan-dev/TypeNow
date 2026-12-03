@@ -19,7 +19,7 @@ export function UserLearningOverview({ userId }: { userId: string }) {
   return <Card title="学习概况" style={{ marginBottom: 16 }} extra={<Select aria-label="选择年份" value={year} onChange={setYear} options={Array.from({length: currentYear - 1999}, (_, i) => ({value:currentYear-i,label:`${currentYear-i} 年`}))} />}>
     {loading ? <Spin /> : error ? <Alert type="error" showIcon message="学习概况加载失败" description={error} /> : data && <>
       {data.stats === null && <Alert type="error" showIcon message="累计练习统计加载失败" />}
-      <Descriptions size="small" column={4}>
+      <Descriptions size="small" column={{ xs: 1, sm: 2, lg: 4 }}>
         <Descriptions.Item label="学习天数">{data.stats?.learningDays ?? '—'}</Descriptions.Item>
         <Descriptions.Item label="学习课程数">{data.courseCount ?? '加载失败'}</Descriptions.Item>
         <Descriptions.Item label="练习次数">{data.stats?.practiceCount ?? '—'}</Descriptions.Item>
@@ -33,7 +33,7 @@ export function UserLearningOverview({ userId }: { userId: string }) {
         {days.map((day, index) => day === null ? <div key={`pad-${index}`} aria-hidden="true" /> : <div key={day.date} title={`${day.date}：${day.count} 次练习`} aria-label={`${day.date}：${day.count} 次练习`} style={{borderRadius:2, background: day.count === 0 ? '#ebedf0' : day.count <= 10 ? '#9be9a8' : day.count <= 50 ? '#40c463' : '#216e39'}} />)}
       </div>}
       <Typography.Title level={5}>学习课程</Typography.Title>
-      {data.courses === null ? <Alert type="error" showIcon message="学习课程加载失败" /> : <Table<Course> size="small" rowKey={row => row.id ?? 'unattributed'} dataSource={data.courses} pagination={{pageSize: 10}} locale={{emptyText:'暂无练习记录'}} columns={[
+      {data.courses === null ? <Alert type="error" showIcon message="学习课程加载失败" /> : <Table<Course> size="small" scroll={{ x: "max-content" }} rowKey={row => row.id ?? 'unattributed'} dataSource={data.courses} pagination={{pageSize: 10}} locale={{emptyText:'暂无练习记录'}} columns={[
         {title:'课程', render: (_, row) => row.id ? <Link href={`/admin/courses/${row.id}`}>{row.title}{row.deletedAt ? '（已删除）' : ''}</Link> : '无法归因的课程'},
         {title:'练习次数',dataIndex:'count'}, {title:'最近练习',dataIndex:'lastPracticedAt',render:formatAdminTime},
       ]} />}

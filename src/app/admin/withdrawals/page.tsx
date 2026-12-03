@@ -1,31 +1,34 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
+import Link from "next/link"
 import { List, useTable } from "@refinedev/antd"
 import { useInvalidate, useUpdate } from "@refinedev/core"
-import { Alert, Button, Input, Modal, Radio, Select, Space, Table, Tag, Tooltip, Typography, message } from "antd"
+import {
+  Alert,
+  Button,
+  Descriptions,
+  Input,
+  Modal,
+  Radio,
+  Select,
+  Space,
+  Table,
+  Tag,
+  Tooltip,
+  Typography,
+  message,
+} from "antd"
 import { formatAdminTime } from "@/lib/admin-time"
 import { useAdminMobile } from "@/lib/hooks/useAdminMobile"
 import type { WithdrawBatchState } from "@/lib/withdraw-safety"
 import { diagnoseWithdrawFailure, transferStateLabel } from "@/lib/withdraw-diagnostics"
 import { PROVIDER_META, PROVIDER_PROVIDERS, providerLabel, providerColor } from "@/lib/payout-channel"
 
-/**
- * 提现流水（只读 + 人工核对标记）。
- *
- * 场景：`processing` 表示"转账请求发出去了、结果未知"，必须有人去对应渠道后台
- * 查这笔批次到底有没有到账。以前这张表在后台没有任何入口，只能登库看。
- *
- * 两条产品约束（与 src/app/api/admin/withdrawals 的注释一一对应）：
- *   1. 列表只读：状态不能在这里改，只能标记"核对过了"；
- *   2. 待处理优先排序，并且顶部直接给出"还有几笔待核对"。
- */
-
 interface WithdrawalRow {
   id: string
   partnerId: string
   amount: number
-  /** 出款渠道：存量单多为 wechat，2026-11 起新单固定 alipay */
   payoutProvider: "wechat" | "alipay"
   status: "pending" | "processing" | "completed" | "failed"
   failReason: string | null
@@ -39,10 +42,6 @@ interface WithdrawalRow {
   partnerPhone: string | null
   needsReview: boolean
   batchState: WithdrawBatchState
-  /**
-   * 拆单后的每一笔（历史单笔提现为空数组）。
-   * 运营核对失败笔时，需要的是**子单号**——父单号在渠道后台查不到。
-   */
   transfers?: WithdrawalTransferRow[]
 }
 
@@ -80,7 +79,6 @@ interface ProviderBucket {
   fen: number
 }
 
-/** 分渠道累计快照（接口的 byProvider，键为 wechat / alipay） */
 interface ProviderSummary {
   total: ProviderBucket
   completed: ProviderBucket
@@ -96,9 +94,10 @@ interface Summary {
   totalAmount: number
   awaitingConfirm: number
   uncertain: number
-  /** 分渠道统计。可能缺键（旧接口/未知渠道），渲染处按缺省 0 处理 */
   byProvider?: Record<string, ProviderSummary>
 }
+
+type DecisionAction = "approve" | "reject" | "mark_paid"
 
 export default function WithdrawalsList() {
   const isMobile = useAdminMobile()
@@ -106,21 +105,28 @@ export default function WithdrawalsList() {
     pagination: { pageSize: 20 },
     syncWithLocation: true,
   })
-  /**
-   * 待核对汇总。
-   *
-   * 为什么单独取一次：refine 的 `getList` 只透传 `{ data, total }`，接口里算好的
-   * `summary` 会被丢掉。而"还有几笔转账结果未知"恰恰是管理员最该第一眼看到的 ——
-   * 只给一张可筛选的表格，等于要求他每次自己设筛选条件去数。
-   */
   const [summary, setSummary] = useState<Summary | null>(null)
+  const [qDraft, setQDraft] = useState<string | null>(null)
+  const [rowBusyId, setRowBusyId] = useState<string | null>(null)
+
+  const fetchSummary = useCallback(async () => {
+    try {
+      const r = await fetch("/api/admin/withdrawals?pageSize=1")
+      if (!r.ok) return
+      const j = await r.json()
+      if (j?.summary) {
+        setSummary({ ...(j.summary as Summary), byProvider: j.byProvider })
+      }
+    } catch {
+      // 忽略网络抖动，保留旧汇总
+    }
+  }, [])
+
   useEffect(() => {
     let alive = true
     fetch("/api/admin/withdrawals?pageSize=1")
       .then((r) => (r.ok ? r.json() : null))
       .then((j) => {
-        // byProvider 是 summary 的**兄弟**字段（不在 summary 里面），
-        // 这里合并成一份给渲染用 —— 只存 j.summary 会让分渠道卡片永远不出现。
         if (alive && j?.summary) setSummary({ ...(j.summary as Summary), byProvider: j.byProvider })
       })
       .catch(() => null)
@@ -128,16 +134,9 @@ export default function WithdrawalsList() {
       alive = false
     }
   }, [])
+
   const { mutateAsync: updateRow } = useUpdate()
   const [messageApi, contextHolder] = message.useMessage()
-  /**
-   * 批量审核/出款。
-   *
-   * 为什么是前端循环而不是新开一个批量接口：每一笔的放行都必须走**同一条**审核链路
-   * （批次指针检查 → 通道检查 → 幂等 out_biz_no → 失败回滚），单独写一个 bulk 接口
-   * 必然把其中某一步复制一遍，早晚和单笔行为分叉。这里并发 3 个依次发，既复用全部
-   * 保护，又不会把网关打满。
-   */
   const [selectedIds, setSelectedIds] = useState<string[]>([])
   const [batchBusy, setBatchBusy] = useState(false)
 
@@ -146,19 +145,44 @@ export default function WithdrawalsList() {
     return hit && "value" in hit && hit.value != null ? String(hit.value) : ""
   }
 
-  const applyFilter = (field: string, value: string) => {
-    const next = (filters ?? []).filter((f) => !("field" in f && f.field === field))
-    if (value) next.push({ field, operator: "eq", value } as never)
+  const filterQ = readFilter("q")
+  const searchValue = qDraft ?? filterQ
+
+  /**
+   * 一次性合并写入多个筛选条件，避免连续两次 `applyFilter` 时后一次读到同一轮旧闭包里的
+   * `filters` 而把前一个条件覆盖掉（此前点「只看待核对」只会留下 `handled=0`、丢掉 `status=processing`）。
+   */
+  const applyFilters = (updates: Record<string, string>) => {
+    const keys = new Set(Object.keys(updates))
+    const next = (filters ?? []).filter((f) => !("field" in f && keys.has(String(f.field))))
+    for (const [field, value] of Object.entries(updates)) {
+      if (value) next.push({ field, operator: "eq", value } as never)
+    }
     setFilters(next, "replace")
+  }
+
+  const applyFilter = (field: string, value: string) => {
+    applyFilters({ [field]: value })
   }
 
   const invalidate = useInvalidate()
 
-  // 资金处置（批次 B）：processing 单子的人工收口入口
+  // 资金处置（processing 单子的人工收口入口）
   const [disposeRow, setDisposeRow] = useState<WithdrawalRow | null>(null)
   const [disposeAction, setDisposeAction] = useState<"confirm_paid" | "confirm_unpaid">("confirm_paid")
   const [disposeNote, setDisposeNote] = useState("")
   const [disposing, setDisposing] = useState(false)
+
+  // pending 单审核弹窗（替代原生 window.prompt）
+  const [decisionTarget, setDecisionTarget] = useState<{
+    row: WithdrawalRow
+    action: DecisionAction
+  } | null>(null)
+  const [decisionNote, setDecisionNote] = useState("")
+
+  // 人工核对标记弹窗（替代原生 window.prompt）
+  const [markTarget, setMarkTarget] = useState<WithdrawalRow | null>(null)
+  const [markNote, setMarkNote] = useState("")
 
   const openDispose = (row: WithdrawalRow, action: "confirm_paid" | "confirm_unpaid") => {
     setDisposeRow(row)
@@ -168,7 +192,6 @@ export default function WithdrawalsList() {
 
   const submitDispose = async () => {
     if (!disposeRow) return
-    // 前端必填拦截（后端 canDispose 422 是第二重）
     if (disposeAction === "confirm_unpaid" && !disposeNote.trim()) {
       messageApi.warning("请填写未打款的处理依据（必填）")
       return
@@ -185,9 +208,14 @@ export default function WithdrawalsList() {
         messageApi.error(d.error || "处置失败，请刷新后重试")
         return
       }
-      messageApi.success(disposeAction === "confirm_paid" ? "已确认到账，单子已更新为已到账" : "已确认未打款，佣金已退回可提现")
+      messageApi.success(
+        disposeAction === "confirm_paid"
+          ? "已确认到账，单子已更新为已到账"
+          : "已确认未打款，佣金已退回可提现",
+      )
       setDisposeRow(null)
       invalidate({ resource: "withdrawals", invalidates: ["list"] })
+      void fetchSummary()
     } catch (e) {
       messageApi.error(e instanceof Error ? e.message : "处置失败，请刷新后重试")
     } finally {
@@ -196,6 +224,7 @@ export default function WithdrawalsList() {
   }
 
   const mark = async (row: WithdrawalRow, handled: boolean, note?: string) => {
+    setRowBusyId(row.id)
     try {
       await updateRow({
         resource: "withdrawals",
@@ -203,34 +232,39 @@ export default function WithdrawalsList() {
         values: { handled, note: note ?? "" },
       })
       messageApi.success(handled ? "已标记为人工核对完成" : "已撤销核对标记")
+      if (handled) {
+        setMarkTarget(null)
+        setMarkNote("")
+      }
+      void fetchSummary()
     } catch (e) {
       messageApi.error(e instanceof Error ? e.message : "操作失败")
+    } finally {
+      setRowBusyId(null)
     }
   }
 
-  /**
-   * pending 单的审核（2026-11 起额度内自动审核，这里的多是需要人工放行的单）。
-   *
-   *   approve    → 通过并当场发起转账（PAYOUT_MODE=wechat）；review 模式等运营手动打款
-   *   mark_paid  → 已经手动转账给对方，直接结单（备注会作为审计依据）
-   *   reject     → 驳回，佣金按 claimed_commission_ids 精确回滚
-   */
-  const decide = async (row: WithdrawalRow, action: "approve" | "reject" | "mark_paid") => {
-    const defaultNote = action === "mark_paid" ? "已手动打款" : action === "reject" ? "" : "审核通过"
-    const note = window.prompt(
-      action === "reject" ? "驳回原因（会展示给推广员，必填）" : "备注（会记录在单据里）",
-      defaultNote,
-    )
-    if (note === null) return
-    if (action === "reject" && !note.trim()) {
-      messageApi.warning("驳回必须填写原因")
+  const openDecisionModal = (row: WithdrawalRow, action: DecisionAction) => {
+    const defaultNote =
+      action === "mark_paid" ? "已手动打款" : action === "reject" ? "" : "审核通过"
+    setDecisionTarget({ row, action })
+    setDecisionNote(defaultNote)
+  }
+
+  const submitDecision = async () => {
+    if (!decisionTarget) return
+    const { row, action } = decisionTarget
+    const trimmed = decisionNote.trim()
+    if ((action === "reject" || action === "mark_paid") && !trimmed) {
+      messageApi.warning(action === "reject" ? "驳回必须填写原因" : "标记已打款必须填写打款凭证或说明")
       return
     }
+    setRowBusyId(row.id)
     try {
       const res = await fetch(`/api/admin/withdrawals/${row.id}/decision`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action, note }),
+        body: JSON.stringify({ action, note: trimmed }),
       })
       const d = (await res.json().catch(() => ({}))) as {
         error?: string
@@ -240,25 +274,27 @@ export default function WithdrawalsList() {
         messageApi.error(d.error || "操作失败，请刷新后重试")
         return
       }
-      // 审核通过现在会在服务端**当场发起转账**，通道按单据自己绑定的账户走
-      // （支付宝单笔转账 / 微信商家转账），所以成功提示必须按**实际通道与实际结果**说，
-      // 不能一律「等待出款」，更不能写死「微信」——2026-11 切到支付宝后，
-      // 后台还一直提示「微信转账已到账」，运营以为点错了。
       if (action === "approve") {
         const result = d.payout?.result
         const provider = d.payout?.provider === "alipay" ? "alipay" : "wechat"
         const label = provider === "alipay" ? "支付宝转账" : "微信转账"
         if (result === "paid") messageApi.success(`审核通过，${label}已到账`)
-        else if (result === "partial") messageApi.warning("审核通过，但有子单失败：已部分到账，差额需人工核对")
+        else if (result === "partial")
+          messageApi.warning("审核通过，但有子单失败：已部分到账，差额需人工核对")
         else if (result === "awaiting")
           messageApi.success(
             provider === "alipay"
               ? "审核通过，支付宝转账已发起，通常几秒到账"
               : "审核通过，已发起转账，等待对方在微信中确认收款",
           )
-        else if (result === "failed") messageApi.error("审核通过但转账失败，金额已退回可提现，详见单据")
-        else if (result === "uncertain") messageApi.warning("审核通过，转账结果待确认，单据已置为处理中，等查单收口")
-        else if (result === "no_openid") messageApi.warning("审核通过，但该用户没有微信 openid，无法自动转账，请线下打款后点「标记已打款」")
+        else if (result === "failed")
+          messageApi.error("审核通过但转账失败，金额已退回可提现，详见单据")
+        else if (result === "uncertain")
+          messageApi.warning("审核通过，转账结果待确认，单据已置为处理中，等查单收口")
+        else if (result === "no_openid")
+          messageApi.warning(
+            "审核通过，但该用户没有微信 openid，无法自动转账，请线下打款后点「标记已打款」",
+          )
         else if (result === "scheduled")
           messageApi.success(
             "已通过审核。当前是 T+1 结算模式：本单已进入批次队列，次日 :07 批次执行转账后才到账；要「审核通过立刻到账」，需在服务端设 PAYOUT_SETTLEMENT_MODE=instant",
@@ -267,25 +303,31 @@ export default function WithdrawalsList() {
       } else {
         messageApi.success(action === "mark_paid" ? "已标记为已打款" : "已驳回，佣金已退回")
       }
+      setDecisionTarget(null)
+      setDecisionNote("")
       invalidate({ resource: "withdrawals", invalidates: ["list"] })
+      void fetchSummary()
     } catch (e) {
       messageApi.error(e instanceof Error ? e.message : "操作失败")
+    } finally {
+      setRowBusyId(null)
     }
   }
 
-  const rows = ((tableProps.dataSource ?? []) as unknown as WithdrawalRow[])
+  const rows = (tableProps.dataSource ?? []) as unknown as WithdrawalRow[]
   const selectedRows = rows.filter((r) => selectedIds.includes(r.id))
   const selectedPending = selectedRows.filter((r) => r.status === "pending")
   const selectedTotalFen = selectedPending.reduce((sum, r) => sum + r.amount, 0)
+  const selectedProviders = new Set(selectedPending.map((r) => r.payoutProvider))
+  const batchChannelName =
+    selectedProviders.has("wechat") && selectedProviders.has("alipay")
+      ? "微信商家转账 / 支付宝转账"
+      : selectedProviders.has("wechat")
+        ? "微信商家转账"
+        : "支付宝转账"
 
   const [batchOpen, setBatchOpen] = useState(false)
 
-  /**
-   * 批量出款。
-   *
-   * 用受控 Modal 而不是静态 `Modal.confirm`：静态方法脱离 antd 的 ConfigProvider，
-   * 主题、暗色、国际化全都拿不到，确认框会长成另一套样子；而且它没法渲染 loading。
-   */
   const runBatchApprove = async () => {
     const ids = selectedPending.map((r) => r.id)
     if (!ids.length) return
@@ -293,8 +335,6 @@ export default function WithdrawalsList() {
     const tally = { paid: 0, awaiting: 0, failed: 0, other: 0 }
     const errors: string[] = []
     const queue = [...ids]
-    // 并发 3：复用单笔审核的全部保护（批次指针、通道、幂等单号、失败回滚），
-    // 又不至于把网关打满。
     const worker = async () => {
       for (;;) {
         const id = queue.shift()
@@ -333,6 +373,7 @@ export default function WithdrawalsList() {
     setBatchOpen(false)
     setSelectedIds([])
     invalidate({ resource: "withdrawals", invalidates: ["list"] })
+    void fetchSummary()
     const head = `批量出款完成：成功 ${tally.paid + tally.awaiting} 笔`
     const detail =
       (tally.awaiting ? `（其中 ${tally.awaiting} 笔等对方确认收款）` : "") +
@@ -393,18 +434,26 @@ export default function WithdrawalsList() {
               ]}
             />
             <Input.Search
-              placeholder="批次号 / 手机号"
+              placeholder="批次号 / 手机号 / 姓名 / 单号"
               allowClear
-              style={{ width: 200 }}
-              onSearch={(v) => applyFilter("q", v.trim())}
+              style={{ width: 240 }}
+              value={searchValue}
+              onChange={(e) => {
+                const val = e.target.value
+                setQDraft(val)
+                if (val === "") {
+                  setQDraft(null)
+                  applyFilter("q", "")
+                }
+              }}
+              onSearch={(v) => {
+                setQDraft(null)
+                applyFilter("q", v.trim())
+              }}
             />
           </Space>
         )}
       >
-        {/* 分渠道汇总：微信与支付宝是两套出款后台、两套余额，
-            混在一个总数里看不出「哪个渠道还压着钱」。数据是全局快照，
-            不随上面的筛选变化（与「还有几笔待核对」同一语义）。
-            缺 byProvider 时整块不渲染，而不是显示一排 0 假装统计过。 */}
         {summary?.byProvider ? (
           <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 12 }}>
             {PROVIDER_PROVIDERS.map((p) => {
@@ -429,7 +478,9 @@ export default function WithdrawalsList() {
                     </Tag>
                     <span style={{ fontSize: 12, color: "rgba(0,0,0,0.45)" }}>累计</span>
                     <b>{b.total.count}</b>
-                    <span style={{ fontSize: 12, color: "rgba(0,0,0,0.65)" }}>笔 · {yuan(b.total.fen)}</span>
+                    <span style={{ fontSize: 12, color: "rgba(0,0,0,0.65)" }}>
+                      笔 · {yuan(b.total.fen)}
+                    </span>
                   </Space>
                   <div style={{ fontSize: 12, lineHeight: 1.8 }}>
                     <div>
@@ -466,8 +517,7 @@ export default function WithdrawalsList() {
                   type="link"
                   size="small"
                   onClick={() => {
-                    applyFilter("status", "processing")
-                    applyFilter("handled", "0")
+                    applyFilters({ status: "processing", handled: "0" })
                   }}
                 >
                   只看待核对
@@ -477,8 +527,6 @@ export default function WithdrawalsList() {
           />
         ) : null}
 
-        {/* 约定（见 src/__tests__/admin-table-scroll.test.ts）：列多必须能横向滚动，
-            否则表头折行、按钮被裁 */}
         {selectedPending.length > 0 ? (
           <Alert
             type="info"
@@ -496,12 +544,13 @@ export default function WithdrawalsList() {
                   清空选择
                 </Button>
                 <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                  审核通过即发起支付宝转账，请先确认账户余额充足
+                  审核通过即按单据所属渠道发起{batchChannelName}，请先确认对应账户余额充足
                 </Typography.Text>
               </Space>
             }
           />
         ) : null}
+
         <Table
           {...tableProps}
           rowKey="id"
@@ -510,8 +559,6 @@ export default function WithdrawalsList() {
           rowSelection={{
             selectedRowKeys: selectedIds,
             onChange: (keys) => setSelectedIds(keys as string[]),
-            // 只有「待发起」能批量出款：其余状态点批量按钮要么被接口 409 拒绝，
-            // 要么语义不成立（已到账的不能再"出款"）。
             getCheckboxProps: (record) => ({
               disabled: (record as unknown as WithdrawalRow).status !== "pending",
             }),
@@ -521,7 +568,9 @@ export default function WithdrawalsList() {
             title="用户"
             render={(_, row: WithdrawalRow) => (
               <Space direction="vertical" size={0}>
-                <span>{row.partnerName ?? "—"}</span>
+                <Link href={`/admin/users/${row.partnerId}`} style={{ color: "#4F46E5" }}>
+                  {row.partnerName || "（无名）"}
+                </Link>
                 <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                   {row.partnerPhone ?? "—"}
                 </Typography.Text>
@@ -531,8 +580,6 @@ export default function WithdrawalsList() {
           <Table.Column
             title="渠道"
             dataIndex="payoutProvider"
-            // 微信和支付宝是两套出款后台（微信商家转账 / 支付宝转账）。
-            // 没有这一列时，运营看到「待核对」根本不知道该登哪个后台查单。
             render={(v: string | null) => (
               <Tag color={providerColor(v)}>{providerLabel(v)}</Tag>
             )}
@@ -546,9 +593,6 @@ export default function WithdrawalsList() {
             title="状态"
             dataIndex="status"
             render={(_, row: WithdrawalRow) => {
-              // 子状态只影响展示：awaiting_confirm 是「微信已受理、大概率到账」，
-              // 与 uncertain「结果未知、需登商户平台查单」的管理动作不同，得区分开；
-              // 其余（含 uncertain）一律落回 STATUS_META 原渲染，不复制第二份金标。
               if (row.status === "processing" && row.batchState === "awaiting_confirm") {
                 return (
                   <Tooltip title="渠道已受理该批次，等待打款结果；结果以对应渠道后台（微信商家转账 / 支付宝转账）查单为准。">
@@ -556,10 +600,6 @@ export default function WithdrawalsList() {
                   </Tooltip>
                 )
               }
-              // pending + failReason：上一轮出款被渠道明确拒绝（4xx，未创建账单、
-              // 用户端仍显示「审核中」）。这是平台侧问题（运营账户余额 / IP 白名单），
-              // 修复后重新点「通过审核」即按原商户单号重试，不会重复出款；
-              // 或等 payout-batch 定时任务自动重试（每小时 :07 扫 pending + 已审核）。
               if (row.status === "pending" && row.failReason) {
                 return (
                   <Tooltip
@@ -583,12 +623,25 @@ export default function WithdrawalsList() {
           />
           <Table.Column
             title="批次号 / 渠道流水"
-            render={(_, row: WithdrawalRow) => (
-              <Typography.Text copyable style={{ fontSize: 12 }}>
-                {row.partnerTradeNo ?? "—"}
-                {row.wxTransferId ? ` / ${row.wxTransferId}` : ""}
-              </Typography.Text>
-            )}
+            render={(_, row: WithdrawalRow) => {
+              if (!row.partnerTradeNo && !row.wxTransferId) {
+                return <Typography.Text type="secondary">—</Typography.Text>
+              }
+              return (
+                <Space direction="vertical" size={2}>
+                  {row.partnerTradeNo ? (
+                    <Typography.Text copyable={{ text: row.partnerTradeNo }} style={{ fontSize: 12 }}>
+                      单号：{row.partnerTradeNo}
+                    </Typography.Text>
+                  ) : null}
+                  {row.wxTransferId ? (
+                    <Typography.Text copyable={{ text: row.wxTransferId }} style={{ fontSize: 12 }}>
+                      流水：{row.wxTransferId}
+                    </Typography.Text>
+                  ) : null}
+                </Space>
+              )
+            }}
           />
           <Table.Column
             title="分笔（子单）"
@@ -602,7 +655,6 @@ export default function WithdrawalsList() {
                 )
               }
               const failed = list.filter((t) => t.state === "FAIL" || t.state === "CANCELLED")
-              // 一笔提现最多 10 笔，全铺开会把行高撑爆；超过 4 笔折叠，失败笔永远优先展示
               const shown = [
                 ...failed,
                 ...list.filter((t) => !failed.includes(t)),
@@ -643,12 +695,6 @@ export default function WithdrawalsList() {
             title="失败原因 / 该做什么"
             dataIndex="failReason"
             render={(v: string | null, row: WithdrawalRow) => {
-              /*
-               * 这一列存在的唯一意义是告诉运营「现在该去干什么」。
-               * 所以先给一句中文归因，再给一句具体动作，原始报文塞进 tooltip
-               * （要复制给微信客服时还在）。认不出来时如实说"未归类"，
-               * 不编一个像模像样的错原因 —— 那比空白更危险。
-               */
               const diag = diagnoseWithdrawFailure(v)
               if (!diag) {
                 return (
@@ -712,65 +758,91 @@ export default function WithdrawalsList() {
           />
           <Table.Column
             title="操作"
-            // 移动端不固定：280px 的固定列在 390px 屏上会盖住用户/渠道/金额，
-            // 而这一页第一眼要看的恰恰是「谁、哪个渠道、多少钱」。
             fixed={isMobile ? undefined : "right"}
             width={280}
-            render={(_, row: WithdrawalRow) => (
-              <Space>
-                {row.status === "pending" && (
-                  <>
-                    {/* 已经签过字的单子不再显示「通过审核」——它会让人以为点了没生效，
-                        而且点了也只会把 handled_at 再刷一次。真要重试出款是「发起出款」。 */}
-                    {row.handledAt ? (
-                      <Button size="small" type="primary" onClick={() => decide(row, "approve")}>
-                        发起出款
+            render={(_, row: WithdrawalRow) => {
+              const rowBusy = rowBusyId === row.id
+              return (
+                <Space>
+                  {row.status === "pending" && (
+                    <>
+                      {row.handledAt ? (
+                        <Button
+                          size="small"
+                          type="primary"
+                          loading={rowBusy}
+                          disabled={rowBusy}
+                          onClick={() => openDecisionModal(row, "approve")}
+                        >
+                          发起出款
+                        </Button>
+                      ) : (
+                        <Button
+                          size="small"
+                          type="primary"
+                          loading={rowBusy}
+                          disabled={rowBusy}
+                          onClick={() => openDecisionModal(row, "approve")}
+                        >
+                          通过审核
+                        </Button>
+                      )}
+                      <Button
+                        size="small"
+                        loading={rowBusy}
+                        disabled={rowBusy}
+                        onClick={() => openDecisionModal(row, "mark_paid")}
+                      >
+                        标记已打款
+                      </Button>
+                      <Button
+                        size="small"
+                        danger
+                        loading={rowBusy}
+                        disabled={rowBusy}
+                        onClick={() => openDecisionModal(row, "reject")}
+                      >
+                        驳回
+                      </Button>
+                    </>
+                  )}
+                  {row.status === "processing" && (
+                    <>
+                      <Button size="small" type="primary" onClick={() => openDispose(row, "confirm_paid")}>
+                        确认到账
+                      </Button>
+                      <Button size="small" danger onClick={() => openDispose(row, "confirm_unpaid")}>
+                        确认未打款
+                      </Button>
+                    </>
+                  )}
+                  {row.status !== "pending" &&
+                    (row.handledAt ? (
+                      <Button
+                        size="small"
+                        loading={rowBusy}
+                        disabled={rowBusy}
+                        onClick={() => void mark(row, false)}
+                      >
+                        撤销标记
                       </Button>
                     ) : (
-                      <Button size="small" type="primary" onClick={() => decide(row, "approve")}>
-                        通过审核
+                      <Button
+                        size="small"
+                        type="primary"
+                        loading={rowBusy}
+                        disabled={rowBusy}
+                        onClick={() => {
+                          setMarkTarget(row)
+                          setMarkNote(row.status === "processing" ? "已到账" : "未打款")
+                        }}
+                      >
+                        标记已核对
                       </Button>
-                    )}
-                    <Button size="small" onClick={() => decide(row, "mark_paid")}>
-                      标记已打款
-                    </Button>
-                    <Button size="small" danger onClick={() => decide(row, "reject")}>
-                      驳回
-                    </Button>
-                  </>
-                )}
-                {row.status === "processing" && (
-                  <>
-                    <Button size="small" type="primary" onClick={() => openDispose(row, "confirm_paid")}>
-                      确认到账
-                    </Button>
-                    <Button size="small" danger onClick={() => openDispose(row, "confirm_unpaid")}>
-                      确认未打款
-                    </Button>
-                  </>
-                )}
-                {row.status !== "pending" && (row.handledAt ? (
-                  <Button size="small" onClick={() => mark(row, false)}>
-                    撤销标记
-                  </Button>
-                ) : (
-                  <Button
-                    size="small"
-                    type="primary"
-                    onClick={() => {
-                      const note = window.prompt(
-                        "核对结论（会记在备注里，方便日后对账；可留空）",
-                        row.status === "processing" ? "已到账" : "未打款",
-                      )
-                      if (note === null) return
-                      void mark(row, true, note)
-                    }}
-                  >
-                    标记已核对
-                  </Button>
-                ))}
-              </Space>
-            )}
+                    ))}
+                </Space>
+              )
+            }}
           />
         </Table>
 
@@ -786,11 +858,24 @@ export default function WithdrawalsList() {
         >
           <div style={{ lineHeight: 1.9 }}>
             <div>
-              审核通过后<b>立刻</b>发起支付宝转账并扣账户余额。请先确认
-              <Typography.Link href="https://b.alipay.com" target="_blank" rel="noreferrer">
-                B.alipay.com → 资金管理 → 资产总览
-              </Typography.Link>
-              的可用余额 ≥ <b>{yuan(selectedTotalFen)}</b>。
+              审核通过后将按每笔单据绑定的渠道<b>立刻</b>发起<b>{batchChannelName}</b>并扣减对应商户余额。
+              请先确认对应出款后台的可用余额 ≥ <b>{yuan(selectedTotalFen)}</b>：
+              {selectedProviders.has("alipay") ? (
+                <div>
+                  · 支付宝：
+                  <Typography.Link href="https://b.alipay.com" target="_blank" rel="noreferrer">
+                    b.alipay.com → 资金管理 → 资产总览
+                  </Typography.Link>
+                </div>
+              ) : null}
+              {selectedProviders.has("wechat") ? (
+                <div>
+                  · 微信支付：
+                  <Typography.Link href="https://pay.weixin.qq.com" target="_blank" rel="noreferrer">
+                    pay.weixin.qq.com → 交易中心 → 商家转账
+                  </Typography.Link>
+                </div>
+              ) : null}
             </div>
             <div style={{ marginTop: 8, color: "#8c8c8c", fontSize: 12 }}>
               余额不足时不会乱发：那一笔会留在「待发起」并写明失败原因，充值后重发即可。
@@ -799,6 +884,143 @@ export default function WithdrawalsList() {
           </div>
         </Modal>
       </List>
+
+      {/* 待发起单审核弹窗 */}
+      <Modal
+        open={decisionTarget !== null}
+        title={
+          !decisionTarget
+            ? ""
+            : decisionTarget.action === "approve"
+              ? "通过提现审核并发起出款"
+              : decisionTarget.action === "mark_paid"
+                ? "标记线下已手动打款"
+                : "驳回提现申请"
+        }
+        okText={
+          decisionTarget?.action === "reject"
+            ? "确认驳回"
+            : decisionTarget?.action === "mark_paid"
+              ? "确认已打款"
+              : "确认通过"
+        }
+        cancelText="取消"
+        okButtonProps={decisionTarget?.action === "reject" ? { danger: true } : undefined}
+        confirmLoading={Boolean(decisionTarget && rowBusyId === decisionTarget.row.id)}
+        onOk={() => void submitDecision()}
+        onCancel={() => {
+          if (!rowBusyId) {
+            setDecisionTarget(null)
+            setDecisionNote("")
+          }
+        }}
+        destroyOnHidden
+      >
+        {decisionTarget && (
+          <Space direction="vertical" size={12} style={{ width: "100%" }}>
+            <Descriptions column={1} size="small" bordered>
+              <Descriptions.Item label="提现伙伴">
+                {decisionTarget.row.partnerName || decisionTarget.row.partnerId}{" "}
+                {decisionTarget.row.partnerPhone ?? ""}
+              </Descriptions.Item>
+              <Descriptions.Item label="提现金额">
+                <b>{yuan(decisionTarget.row.amount)}</b>
+              </Descriptions.Item>
+              <Descriptions.Item label="出款渠道">
+                <Tag color={providerColor(decisionTarget.row.payoutProvider)}>
+                  {providerLabel(decisionTarget.row.payoutProvider)}
+                </Tag>
+              </Descriptions.Item>
+            </Descriptions>
+            {decisionTarget.action === "reject" ? (
+              <Alert
+                type="warning"
+                showIcon
+                message="驳回后占用的推广佣金将立即退回可提现余额，并通知推广员。"
+              />
+            ) : decisionTarget.action === "mark_paid" ? (
+              <Alert
+                type="info"
+                showIcon
+                message="仅用于管理员已通过线下转账完成打款的场景，提交后单据直接结为「已到账」。"
+              />
+            ) : null}
+            <div>
+              <Typography.Text style={{ fontSize: 13 }}>
+                {decisionTarget.action === "reject"
+                  ? "驳回原因（必填，将展示给推广员）"
+                  : decisionTarget.action === "mark_paid"
+                    ? "打款说明 / 转账流水号（必填，记入审计）"
+                    : "审核备注（可选，记入单据）"}
+              </Typography.Text>
+              <Input.TextArea
+                rows={3}
+                maxLength={255}
+                showCount
+                style={{ marginTop: 6 }}
+                value={decisionNote}
+                onChange={(e) => setDecisionNote(e.target.value)}
+                placeholder={
+                  decisionTarget.action === "reject"
+                    ? "例如：收款账户实名信息与本人不一致，请重新核对绑定后再申请"
+                    : decisionTarget.action === "mark_paid"
+                      ? "例如：已通过企业支付宝手动转账，流水号 202611..."
+                      : "审核通过"
+                }
+              />
+            </div>
+          </Space>
+        )}
+      </Modal>
+
+      {/* 标记已人工核对弹窗 */}
+      <Modal
+        open={markTarget !== null}
+        title="标记人工核对完成"
+        okText="保存标记"
+        cancelText="取消"
+        confirmLoading={Boolean(markTarget && rowBusyId === markTarget.id)}
+        onOk={() => {
+          if (markTarget) void mark(markTarget, true, markNote)
+        }}
+        onCancel={() => {
+          if (!rowBusyId) {
+            setMarkTarget(null)
+            setMarkNote("")
+          }
+        }}
+        destroyOnHidden
+      >
+        {markTarget && (
+          <Space direction="vertical" size={12} style={{ width: "100%" }}>
+            <Descriptions column={1} size="small" bordered>
+              <Descriptions.Item label="提现伙伴">
+                {markTarget.partnerName || markTarget.partnerId} {markTarget.partnerPhone ?? ""}
+              </Descriptions.Item>
+              <Descriptions.Item label="金额与渠道">
+                <b>{yuan(markTarget.amount)}</b>{" "}
+                <Tag color={providerColor(markTarget.payoutProvider)} style={{ marginLeft: 6 }}>
+                  {providerLabel(markTarget.payoutProvider)}
+                </Tag>
+              </Descriptions.Item>
+            </Descriptions>
+            <Alert
+              type="info"
+              showIcon
+              message="核对标记仅记录核查留痕，不改变资金状态；若需确认到账或回滚佣金请使用「确认到账 / 确认未打款」。"
+            />
+            <Input.TextArea
+              rows={3}
+              maxLength={255}
+              showCount
+              value={markNote}
+              onChange={(e) => setMarkNote(e.target.value)}
+              placeholder="核对结论（会记在备注里，方便日后对账；可留空）"
+            />
+          </Space>
+        )}
+      </Modal>
+
       <Modal
         title="提现资金处置"
         open={disposeRow !== null}
@@ -816,7 +1038,8 @@ export default function WithdrawalsList() {
           <Space direction="vertical" style={{ width: "100%" }} size="middle">
             <div>
               <div>
-                渠道：<Tag color={providerColor(disposeRow.payoutProvider)}>
+                渠道：
+                <Tag color={providerColor(disposeRow.payoutProvider)}>
                   {providerLabel(disposeRow.payoutProvider)}
                 </Tag>
                 {PROVIDER_META[disposeRow.payoutProvider]?.accountLabel

@@ -1,11 +1,21 @@
 "use client"
 
-import { useParams, useRouter } from "next/navigation"
+import { Suspense } from "react"
+import { useParams, useRouter, useSearchParams } from "next/navigation"
 import Link from "next/link"
 import {
-  Alert, Button, Card, Descriptions, Space, Spin, Table, Tag, Typography,
+  Alert,
+  Button,
+  Card,
+  Descriptions,
+  Space,
+  Spin,
+  Table,
+  Tag,
+  Typography,
+  message,
 } from "antd"
-import { ArrowLeftOutlined } from "@ant-design/icons"
+import { ArrowLeftOutlined, CopyOutlined } from "@ant-design/icons"
 import { EVENT_META, eventLabel } from "@/lib/analytics-events"
 import { eventsUrl } from "@/lib/admin-links"
 import { useAdminFetch } from "@/lib/admin-fetch"
@@ -49,22 +59,35 @@ function fmtTime(v: string | null | undefined): string {
   return formatAdminTime(v)
 }
 
+export default function EventDetailPage() {
+  return (
+    <Suspense
+      fallback={
+        <div style={{ display: "flex", justifyContent: "center", padding: 80 }}>
+          <Spin />
+        </div>
+      }
+    >
+      <EventDetailContent />
+    </Suspense>
+  )
+}
+
 /**
  * 埋点详情。
  *
- * 单看一条 `click` 是没有信息量的 —— 排查「用户为什么没付费」时真正需要的是
- * 它前后发生了什么：先看了定价页、点了购买、然后什么都没有。所以这一页的
- * 主体不是那条记录本身，而是**围绕它的上下文时间线**（同一用户前后各 15 条，
- * 匿名时优先按 visitor 归并 —— 一年不变，能看到跨访问的完整轨迹；
- * 没有 visitor 才退化成同一 session，那条线在第二次访问处会断开）。
- *
- * 当前记录混在时间线里高亮，而不是单独摆在上面：只有放进序列里才能看出
- * 「这一步之前/之后」的关系。
+ * 主体是围绕该记录的上下文时间线（同一用户/访客前后各 15 条）。
  */
-export default function EventDetailPage() {
+function EventDetailContent() {
   const params = useParams<{ id: string }>()
   const id = params?.id
   const router = useRouter()
+  const searchParams = useSearchParams()
+  const [messageApi, contextHolder] = message.useMessage()
+
+  const rawBack = searchParams.get("back")
+  const safeBackUrl =
+    rawBack && rawBack.startsWith("/admin/events") ? rawBack : null
 
   const { data, loading, error } = useAdminFetch<{ data: Detail }>(
     id ? `/api/admin/events/${id}` : null,
@@ -84,7 +107,7 @@ export default function EventDetailPage() {
       <div>
         <Title level={3}>埋点详情</Title>
         <Alert type="error" showIcon message="加载失败" description={error ?? "记录不存在"} />
-        <Link href="/admin/events" style={{ display: "inline-block", marginTop: 16 }}>
+        <Link href={safeBackUrl ?? "/admin/events"} style={{ display: "inline-block", marginTop: 16 }}>
           <Button icon={<ArrowLeftOutlined />}>回到埋点分析</Button>
         </Link>
       </div>
@@ -92,6 +115,23 @@ export default function EventDetailPage() {
   }
 
   const meta = EVENT_META[detail.eventType as keyof typeof EVENT_META]
+  const fallbackEventsHref = eventsUrl({
+    userId: detail.userId ?? undefined,
+    event: detail.eventType,
+  })
+  const returnHref = safeBackUrl ?? fallbackEventsHref
+
+  const hasProps = Boolean(detail.properties && Object.keys(detail.properties).length > 0)
+  const propsJson = hasProps ? JSON.stringify(detail.properties, null, 2) : ""
+
+  const copyProps = async () => {
+    try {
+      await navigator.clipboard.writeText(propsJson)
+      messageApi.success("已复制属性 JSON")
+    } catch {
+      messageApi.error("复制失败，请手动选中复制")
+    }
+  }
 
   // 时间线 = 上下文 + 当前记录，按 id 数值排序（bigint 转字符串后字典序是错的）
   const timeline: ContextRow[] = [
@@ -107,18 +147,27 @@ export default function EventDetailPage() {
     },
   ].sort((a, b) => Number(a.id) - Number(b.id))
 
+  const contextItemHref = (targetId: string) =>
+    safeBackUrl
+      ? `/admin/events/${targetId}?back=${encodeURIComponent(safeBackUrl)}`
+      : `/admin/events/${targetId}`
+
   const columns = [
     {
       title: "时间",
       dataIndex: "createdAt",
       width: 170,
       render: (v: string, row: ContextRow) =>
-        row.isCurrent ? <Text strong>{fmtTime(v)}</Text> : <Link href={`/admin/events/${row.id}`}>{fmtTime(v)}</Link>,
+        row.isCurrent ? (
+          <Text strong>{fmtTime(v)}</Text>
+        ) : (
+          <Link href={contextItemHref(row.id)}>{fmtTime(v)}</Link>
+        ),
     },
     {
       title: "事件",
       dataIndex: "eventType",
-      width: 140,
+      width: 150,
       render: (v: string, row: ContextRow) => (
         <Tag color={row.isCurrent ? "gold" : v in EVENT_META ? "blue" : "default"}>
           {eventLabel(v)}
@@ -129,16 +178,20 @@ export default function EventDetailPage() {
     {
       title: "页面",
       dataIndex: "pageUrl",
+      width: 220,
       ellipsis: true,
       render: (v: string | null) => v ?? <Text type="secondary">—</Text>,
     },
     {
       title: "属性",
       dataIndex: "properties",
+      width: 280,
       ellipsis: true,
       render: (v: Record<string, unknown> | null) =>
         v && Object.keys(v).length > 0 ? (
-          <Text code style={{ fontSize: 12 }}>{JSON.stringify(v)}</Text>
+          <Text code style={{ fontSize: 12 }}>
+            {JSON.stringify(v)}
+          </Text>
         ) : (
           <Text type="secondary">—</Text>
         ),
@@ -147,15 +200,27 @@ export default function EventDetailPage() {
 
   return (
     <div>
-      <Space style={{ marginBottom: 12 }}>
-        <Link href={eventsUrl({ userId: detail.userId ?? undefined, event: detail.eventType })}>
-          <Button icon={<ArrowLeftOutlined />} size="small">回到埋点分析</Button>
+      {contextHolder}
+      <Space wrap style={{ marginBottom: 12 }}>
+        <Link href={returnHref}>
+          <Button icon={<ArrowLeftOutlined />} size="small">
+            回到埋点分析
+          </Button>
         </Link>
+        {safeBackUrl ? (
+          <Link href={fallbackEventsHref}>
+            <Button size="small" type="link">
+              按该事件/用户筛选
+            </Button>
+          </Link>
+        ) : null}
       </Space>
 
       <Title level={3} style={{ marginTop: 0 }}>
         {eventLabel(detail.eventType)}{" "}
-        <Text code style={{ fontSize: 14, fontWeight: 400 }}>{detail.eventType}</Text>
+        <Text code style={{ fontSize: 14, fontWeight: 400 }}>
+          {detail.eventType}
+        </Text>
       </Title>
 
       <Card size="small">
@@ -170,7 +235,9 @@ export default function EventDetailPage() {
               label: "用户",
               children: detail.user ? (
                 <Space size={6}>
-                  <Link href={`/admin/users/${detail.user.id}`}>{detail.user.name || "(未命名)"}</Link>
+                  <Link href={`/admin/users/${detail.user.id}`}>
+                    {detail.user.name || "(未命名)"}
+                  </Link>
                   {detail.user.phone ? <Text type="secondary">{detail.user.phone}</Text> : null}
                   {detail.user.isPro ? <Tag color="gold">会员</Tag> : null}
                 </Space>
@@ -182,7 +249,9 @@ export default function EventDetailPage() {
               key: "page",
               label: "页面",
               children: detail.pageUrl ? (
-                <a onClick={() => router.push(eventsUrl({ pageUrl: detail.pageUrl }))}>{detail.pageUrl}</a>
+                <a onClick={() => router.push(eventsUrl({ pageUrl: detail.pageUrl }))}>
+                  {detail.pageUrl}
+                </a>
               ) : (
                 "—"
               ),
@@ -191,10 +260,10 @@ export default function EventDetailPage() {
               key: "visitor",
               label: "访客",
               children: detail.visitorId ? (
-                // 一年期的匿名访客身份：跨标签页、跨访问都不变（见 lib/visitor.ts）。
-                // 点它可以筛出这个访客的全部轨迹 —— 包括注册前那几条匿名记录
                 <a onClick={() => router.push(eventsUrl({ q: detail.visitorId ?? undefined }))}>
-                  <Text code style={{ fontSize: 12 }}>{detail.visitorId}</Text>
+                  <Text code style={{ fontSize: 12 }}>
+                    {detail.visitorId}
+                  </Text>
                 </a>
               ) : (
                 <Text type="secondary">未记录（2026-09-28 前的存量数据没有此字段）</Text>
@@ -204,7 +273,9 @@ export default function EventDetailPage() {
               key: "session",
               label: "会话",
               children: detail.sessionId ? (
-                <Text code style={{ fontSize: 12 }}>{detail.sessionId}</Text>
+                <Text code style={{ fontSize: 12 }}>
+                  {detail.sessionId}
+                </Text>
               ) : (
                 "—"
               ),
@@ -241,8 +312,15 @@ export default function EventDetailPage() {
         size="small"
         title="properties"
         style={{ marginTop: 16 }}
+        extra={
+          hasProps ? (
+            <Button size="small" icon={<CopyOutlined />} onClick={copyProps}>
+              复制属性 JSON
+            </Button>
+          ) : null
+        }
       >
-        {detail.properties && Object.keys(detail.properties).length > 0 ? (
+        {hasProps ? (
           <pre
             style={{
               margin: 0,
@@ -253,7 +331,7 @@ export default function EventDetailPage() {
               overflowX: "auto",
             }}
           >
-            {JSON.stringify(detail.properties, null, 2)}
+            {propsJson}
           </pre>
         ) : (
           <Text type="secondary">这条记录没有属性</Text>
@@ -264,7 +342,9 @@ export default function EventDetailPage() {
         size="small"
         title={
           detail.contextScope === "user"
-            ? "该用户的行为上下文（前后各 15 条）"
+            ? detail.visitorId
+              ? "该用户的行为上下文（含注册前同访客轨迹，前后各 15 条）"
+              : "该用户的行为上下文（前后各 15 条）"
             : detail.contextScope === "visitor"
               ? "该访客的行为上下文（前后各 15 条，跨访问）"
               : "该会话的行为上下文（前后各 15 条）"
@@ -272,14 +352,20 @@ export default function EventDetailPage() {
         style={{ marginTop: 16 }}
         extra={
           detail.contextScope === "none" ? (
-            <Text type="secondary" style={{ fontSize: 12 }}>无用户 / 访客 / 会话信息，无法回溯上下文</Text>
+            <Text type="secondary" style={{ fontSize: 12 }}>
+              无用户 / 访客 / 会话信息，无法回溯上下文
+            </Text>
           ) : detail.contextScope === "session" ? (
-            <Text type="secondary" style={{ fontSize: 12 }}>这条记录没有访客身份，只能按会话回溯（跨访问会断开）</Text>
+            <Text type="secondary" style={{ fontSize: 12 }}>
+              这条记录没有访客身份，只能按会话回溯（跨访问会断开）
+            </Text>
           ) : null
         }
       >
         {detail.contextScope === "none" ? (
-          <Text type="secondary">这条记录既没有 user_id 也没有 visitor_id / session_id，只能看它自身。</Text>
+          <Text type="secondary">
+            这条记录既没有 user_id 也没有 visitor_id / session_id，只能看它自身。
+          </Text>
         ) : (
           <Table
             columns={columns}

@@ -1,8 +1,8 @@
 "use client"
 
-import { useState } from "react"
-import { useRouter } from "next/navigation"
-import { Card, Typography, message } from "antd"
+import { Suspense, useState } from "react"
+import { useRouter, useSearchParams } from "next/navigation"
+import { App, Card, Spin, Typography } from "antd"
 import { ArrowLeftOutlined } from "@ant-design/icons"
 import Link from "next/link"
 import {
@@ -12,8 +12,16 @@ import {
 
 const { Title } = Typography
 
-export default function KnowledgeLessonNewPage() {
+function resolveSafeReturnTo(raw: string | null): string {
+  if (raw && raw.startsWith("/admin/knowledge")) return raw
+  return "/admin/knowledge"
+}
+
+function KnowledgeLessonNewContent() {
+  const { message } = App.useApp()
   const router = useRouter()
+  const searchParams = useSearchParams()
+  const backHref = resolveSafeReturnTo(searchParams.get("returnTo"))
   const [submitting, setSubmitting] = useState(false)
 
   async function handleSubmit(values: KnowledgeLessonFormValues) {
@@ -33,7 +41,7 @@ export default function KnowledgeLessonNewPage() {
         return
       }
       message.success("已创建")
-      router.push("/admin/knowledge")
+      router.push(backHref)
     } catch {
       message.error("创建失败")
     } finally {
@@ -44,7 +52,7 @@ export default function KnowledgeLessonNewPage() {
   return (
     <div>
       <div style={{ marginBottom: 16 }}>
-        <Link href="/admin/knowledge" style={{ fontSize: 13 }}>
+        <Link href={backHref} style={{ fontSize: 13 }}>
           <ArrowLeftOutlined /> 返回知识库列表
         </Link>
       </div>
@@ -56,9 +64,23 @@ export default function KnowledgeLessonNewPage() {
           submitting={submitting}
           submitLabel="创建"
           onSubmit={handleSubmit}
-          onCancel={() => router.push("/admin/knowledge")}
+          onCancel={() => router.push(backHref)}
         />
       </Card>
     </div>
+  )
+}
+
+export default function KnowledgeLessonNewPage() {
+  return (
+    <Suspense
+      fallback={
+        <div style={{ display: "grid", placeItems: "center", padding: 64 }}>
+          <Spin />
+        </div>
+      }
+    >
+      <KnowledgeLessonNewContent />
+    </Suspense>
   )
 }

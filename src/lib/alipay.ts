@@ -417,6 +417,36 @@ export async function queryAlipayTrade(outTradeNo: string): Promise<ApiResponse>
   return callAlipayApi("alipay.trade.query", { out_trade_no: outTradeNo })
 }
 
+/**
+ * 发起支付宝交易退款（原路退回买家付款账户）。
+ *
+ * 传 `out_request_no` 保证幂等：同一笔订单重试复用同一个 `outRefundNo`，
+ * 支付宝对相同 `out_request_no` 只退一次并返回原交易结果。
+ */
+export async function createAlipayRefund(params: {
+  outTradeNo: string
+  outRefundNo: string
+  refundFen: number
+  reason?: string
+}): Promise<{ refundId: string; status: "SUCCESS" | "PROCESSING" }> {
+  if (!Number.isInteger(params.refundFen) || params.refundFen <= 0) {
+    throw new Error(`退款金额非法: ${params.refundFen}`)
+  }
+  const res = await callAlipayApi("alipay.trade.refund", {
+    out_trade_no: params.outTradeNo,
+    out_request_no: params.outRefundNo,
+    refund_amount: fenToYuan(params.refundFen),
+    refund_reason: params.reason || "管理员核实后退款",
+  })
+  if (res.code === "10000") {
+    const node = readResponseNode(res.raw, "alipay_trade_refund_response")
+    const refundId = typeof node.trade_no === "string" && node.trade_no ? node.trade_no : params.outRefundNo
+    return { refundId, status: "SUCCESS" }
+  }
+  const detail = [res.subCode, res.subMsg || res.msg].filter(Boolean).join(" ")
+  throw new Error(`支付宝网关拒绝退款 [${res.code}]${detail ? `：${detail}` : ""}`)
+}
+
 export interface RoyaltyReceiver {
   /** 支付宝登录号（手机号/邮箱）或 userId；本项目统一用登录号。 */
   account: string

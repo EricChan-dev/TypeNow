@@ -3,19 +3,19 @@
 /**
  * 后台「知识库文章」列表。
  *
- * 这一页的存在理由：知识库内容由脚本批量生成草稿，**草稿必须有人审过才能
- * 发布**。没有这个列表，运营只能连数据库改 status，等于放弃审核这一环。
- *
- * 默认落在「草稿」档：待办就是那些还没发布的，进来先看见要做的事。
+ * 筛选条件（channel, status, q, page, pageSize）同步到 URL 查询参数，
+ * 使得进入编辑页保存/返回或刷新页面后不会丢失当前筛选条件与页码。
  */
-import { useMemo, useState } from "react"
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
-import { App, Button, Card, Input, Select, Space, Table, Tag, Typography } from "antd"
+import { usePathname, useRouter, useSearchParams } from "next/navigation"
+import { App, Button, Card, Input, Select, Space, Spin, Table, Tag, Typography } from "antd"
 import type { ColumnsType } from "antd/es/table"
 import { PlusOutlined, ReloadOutlined } from "@ant-design/icons"
 import { useAdminFetch } from "@/lib/admin-fetch"
 import { DB_CHANNELS } from "@/lib/knowledge-channels"
 import { formatAdminTime } from "@/lib/admin-time"
+import { useAdminMobile } from "@/lib/hooks/useAdminMobile"
 
 const { Title, Text } = Typography
 
@@ -40,19 +40,81 @@ interface ListBody {
 }
 
 const CHANNEL_LABEL: Record<string, string> = Object.fromEntries(
-  DB_CHANNELS.map((c) => [c.key, c.name])
+  DB_CHANNELS.map((c) => [c.key, c.name]),
 )
 
-export default function KnowledgeAdminPage() {
+function buildEditHref(id: string, returnTo: string): string {
+  return "/admin/knowledge/" + id + "?returnTo=" + encodeURIComponent(returnTo)
+}
+
+function buildNewHref(returnTo: string): string {
+  return "/admin/knowledge/new?returnTo=" + encodeURIComponent(returnTo)
+}
+
+function KnowledgeAdminContent() {
   const { message, modal } = App.useApp()
+  const isMobile = useAdminMobile()
+  const router = useRouter()
+  const pathname = usePathname()
+  const searchParams = useSearchParams()
 
-  const [channel, setChannel] = useState<string>("")
-  const [status, setStatus] = useState<string>("draft")
-  const [q, setQ] = useState("")
-  const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(20)
+  const channel = searchParams.get("channel") ?? ""
+  // URL 未指定 status 时默认看草稿；选「全部状态」时 URL 记为 all，接口传空串
+  const rawStatus = searchParams.get("status")
+  const status = rawStatus === null ? "draft" : rawStatus === "all" ? "" : rawStatus
+  const q = searchParams.get("q") ?? ""
+  const page = Math.max(1, Number(searchParams.get("page") ?? "1") || 1)
+  const pageSize = Math.max(1, Number(searchParams.get("pageSize") ?? "20") || 20)
 
-  const query = useMemo(() => {
+  const [searchInput, setSearchInput] = useState(q)
+  useEffect(() => {
+    setSearchInput(q)
+  }, [q])
+
+  const updateUrlParams = useCallback(
+    (patch: {
+      channel?: string
+      status?: string
+      q?: string
+      page?: number
+      pageSize?: number
+    }) => {
+      const next = new URLSearchParams(searchParams.toString())
+
+      if (patch.channel !== undefined) {
+        if (patch.channel) next.set("channel", patch.channel)
+        else next.delete("channel")
+      }
+      if (patch.status !== undefined) {
+        if (patch.status === "draft") next.delete("status")
+        else if (patch.status === "") next.set("status", "all")
+        else next.set("status", patch.status)
+      }
+      if (patch.q !== undefined) {
+        if (patch.q.trim()) next.set("q", patch.q.trim())
+        else next.delete("q")
+      }
+      if (patch.page !== undefined) {
+        if (patch.page > 1) next.set("page", String(patch.page))
+        else next.delete("page")
+      }
+      if (patch.pageSize !== undefined) {
+        if (patch.pageSize !== 20) next.set("pageSize", String(patch.pageSize))
+        else next.delete("pageSize")
+      }
+
+      const qs = next.toString()
+      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false })
+    },
+    [pathname, router, searchParams],
+  )
+
+  const currentReturnTo = useMemo(() => {
+    const qs = searchParams.toString()
+    return qs ? `${pathname}?${qs}` : pathname
+  }, [pathname, searchParams])
+
+  const apiQuery = useMemo(() => {
     const p = new URLSearchParams()
     if (channel) p.set("channel", channel)
     if (status) p.set("status", status)
@@ -62,7 +124,9 @@ export default function KnowledgeAdminPage() {
     return p.toString()
   }, [channel, status, q, page, pageSize])
 
-  const { data, loading, error, refetch } = useAdminFetch<ListBody>(`/api/admin/knowledge?${query}`)
+  const { data, loading, error, refetch } = useAdminFetch<ListBody>(
+    `/api/admin/knowledge?${apiQuery}`,
+  )
 
   async function remove(row: Row) {
     modal.confirm({
@@ -89,7 +153,7 @@ export default function KnowledgeAdminPage() {
     const res = await fetch(`/api/admin/knowledge/${row.id}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      // PUT 是全量覆盖：必须把现有正文原样回传，否则会被清空
+      // 不传 editSource: "form"，服务端保留原有的 AI 模型来源
       body: JSON.stringify({
         channelKey: row.channelKey,
         slug: row.slug,
@@ -127,7 +191,7 @@ export default function KnowledgeAdminPage() {
       dataIndex: "title",
       render: (title: string, row) => (
         <div style={{ minWidth: 0 }}>
-          <Link href={`/admin/knowledge/${row.id}`} style={{ fontWeight: 500 }}>
+          <Link href={buildEditHref(row.id, currentReturnTo)} style={{ fontWeight: 500 }}>
             {title}
           </Link>
           <div style={{ fontSize: 12, color: "#94a3b8" }}>
@@ -149,7 +213,11 @@ export default function KnowledgeAdminPage() {
       dataIndex: "model",
       width: 110,
       render: (v: string | null) =>
-        v === "human" ? <Text type="secondary">人工</Text> : <Text type="secondary">{v ?? "-"}</Text>,
+        v === "human" ? (
+          <Text type="secondary">人工</Text>
+        ) : (
+          <Text type="secondary">{v ?? "-"}</Text>
+        ),
     },
     { title: "分钟", dataIndex: "minutes", width: 70 },
     { title: "排序", dataIndex: "sortOrder", width: 70 },
@@ -161,14 +229,12 @@ export default function KnowledgeAdminPage() {
     },
     {
       title: "操作",
-      // 列多时要横向滚动，操作列不固定住就会滑出视野（后台表格统一约定，
-      // 见 src/__tests__/admin-table-scroll.test.ts）
-      fixed: "right" as const,
+      fixed: isMobile ? undefined : ("right" as const),
       key: "actions",
       width: 200,
       render: (_: unknown, row) => (
         <Space size={4}>
-          <Link href={`/admin/knowledge/${row.id}`}>
+          <Link href={buildEditHref(row.id, currentReturnTo)}>
             <Button size="small" type="link">
               编辑
             </Button>
@@ -186,7 +252,16 @@ export default function KnowledgeAdminPage() {
 
   return (
     <div>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          marginBottom: 16,
+          flexWrap: "wrap",
+          gap: 8,
+        }}
+      >
         <div>
           <Title level={4} style={{ margin: 0 }}>
             知识库文章
@@ -195,7 +270,7 @@ export default function KnowledgeAdminPage() {
             脚本生成的草稿在这里审核，改成已发布才会出现在 /home/knowledge
           </Text>
         </div>
-        <Link href="/admin/knowledge/new">
+        <Link href={buildNewHref(currentReturnTo)}>
           <Button type="primary" icon={<PlusOutlined />}>
             新建文章
           </Button>
@@ -209,19 +284,13 @@ export default function KnowledgeAdminPage() {
             placeholder="全部频道"
             style={{ width: 160 }}
             value={channel || undefined}
-            onChange={(v) => {
-              setChannel(v ?? "")
-              setPage(1)
-            }}
+            onChange={(v) => updateUrlParams({ channel: v ?? "", page: 1 })}
             options={DB_CHANNELS.map((c) => ({ label: c.name, value: c.key }))}
           />
           <Select
             style={{ width: 140 }}
             value={status}
-            onChange={(v) => {
-              setStatus(v)
-              setPage(1)
-            }}
+            onChange={(v) => updateUrlParams({ status: v, page: 1 })}
             options={[
               { label: "草稿", value: "draft" },
               { label: "已发布", value: "published" },
@@ -232,10 +301,9 @@ export default function KnowledgeAdminPage() {
             allowClear
             placeholder="搜标题或 slug"
             style={{ width: 240 }}
-            onSearch={(v) => {
-              setQ(v)
-              setPage(1)
-            }}
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            onSearch={(v) => updateUrlParams({ q: v, page: 1 })}
           />
           <Button icon={<ReloadOutlined />} onClick={refetch}>
             刷新
@@ -261,13 +329,24 @@ export default function KnowledgeAdminPage() {
           total: data?.total ?? 0,
           showSizeChanger: true,
           showTotal: (t) => `共 ${t} 篇`,
-          onChange: (p, s) => {
-            setPage(p)
-            setPageSize(s)
-          },
+          onChange: (p, s) => updateUrlParams({ page: p, pageSize: s }),
         }}
         scroll={{ x: "max-content" }}
       />
     </div>
+  )
+}
+
+export default function KnowledgeAdminPage() {
+  return (
+    <Suspense
+      fallback={
+        <div style={{ padding: 64, textAlign: "center" }}>
+          <Spin />
+        </div>
+      }
+    >
+      <KnowledgeAdminContent />
+    </Suspense>
   )
 }

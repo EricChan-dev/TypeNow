@@ -4,7 +4,7 @@ import { analyticsEvents, users } from "@/lib/db/schema"
 import { requireAdmin } from "@/lib/admin-auth"
 import { activeProSql } from "@/lib/subscription"
 import { maskPhone } from "@/lib/mask"
-import { and, asc, desc, eq, gt, lt, sql } from "drizzle-orm"
+import { and, asc, desc, eq, gt, lt, or, sql } from "drizzle-orm"
 
 /**
  * 单条埋点详情（后台「埋点详情」页）。
@@ -60,19 +60,28 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
 
   if (!row) return NextResponse.json({ error: "Not found" }, { status: 404 })
 
-  // 上下文归属：用户 → 访客（visitor）→ 会话（session），逐级退化
-  const scope = row.userId
-    ? eq(analyticsEvents.userId, row.userId)
-    : row.visitorId
-      ? eq(analyticsEvents.visitorId, row.visitorId)
-      : row.sessionId
-        ? eq(analyticsEvents.sessionId, row.sessionId)
-        : null
+  // 上下文归属：同时有 userId 和 visitorId 时用 OR 串联注册前后的完整行为轨迹；
+  // 否则按 用户 → 访客（visitor）→ 会话（session）逐级退化
+  const cleanVisitorId = row.visitorId?.trim() || null
+  const cleanSessionId = row.sessionId?.trim() || null
+  const scope =
+    row.userId && cleanVisitorId
+      ? or(
+          eq(analyticsEvents.userId, row.userId),
+          eq(analyticsEvents.visitorId, cleanVisitorId),
+        )
+      : row.userId
+        ? eq(analyticsEvents.userId, row.userId)
+        : cleanVisitorId
+          ? eq(analyticsEvents.visitorId, cleanVisitorId)
+          : cleanSessionId
+            ? eq(analyticsEvents.sessionId, cleanSessionId)
+            : null
   const contextScope: "user" | "visitor" | "session" | "none" = row.userId
     ? "user"
-    : row.visitorId
+    : cleanVisitorId
       ? "visitor"
-      : row.sessionId
+      : cleanSessionId
         ? "session"
         : "none"
 

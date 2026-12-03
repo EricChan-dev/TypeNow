@@ -16,8 +16,16 @@ interface FilterLike {
   value?: unknown
 }
 
-/** 从 filters 里读回当前的时间选择；缺参数或非法值回落到默认窗口。 */
-export function readRangeSelection(filters: unknown): RangeSelection {
+/**
+ * 从 filters 里读回当前的时间选择；缺参数或非法值回落到 fallback（默认 DEFAULT_RANGE）。
+ *
+ * 列表页（如用户/练习/订单/订阅）在 URL 无 range 时后端查的是全量历史，
+ * 调用方应传 `readRangeSelection(filters, "all")` 让分段器如实停在「不限」。
+ */
+export function readRangeSelection(
+  filters: unknown,
+  fallback: StatsRange = DEFAULT_RANGE,
+): RangeSelection {
   const list = Array.isArray(filters) ? (filters as FilterLike[]) : []
   const raw = (field: string): unknown =>
     list.find((f) => f && typeof f === "object" && String(f.field) === field)?.value
@@ -25,7 +33,7 @@ export function readRangeSelection(filters: unknown): RangeSelection {
   const rangeRaw = raw("range")
   const range: StatsRange = (RANGE_VALUES as readonly string[]).includes(String(rangeRaw))
     ? (rangeRaw as StatsRange)
-    : DEFAULT_RANGE
+    : fallback
 
   const asDate = (v: unknown): string | null => {
     if (v === null || v === undefined || v === "") return null

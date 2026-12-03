@@ -21,6 +21,14 @@ export const AUDIT_ACTIONS = [
   "upload",
   "import",
   "handle",
+  "approve",
+  "reject",
+  "takedown",
+  "refund",
+  "dispose",
+  "finance_export",
+  "finance_settlement",
+  "reply",
   // 查看完整手机号。这不是"改"而是"读"，但读到的是个人信息，
   // 事后要能回答"谁在什么时候看了谁的电话"，所以也进审计
   "reveal",
@@ -35,21 +43,39 @@ export const AUDIT_TARGET_TYPES = [
   "sentence",
   "material",
   "feedback",
+  "studio_project",
+  "knowledge_lesson",
+  "media_link",
+  "partner_application",
+  "partner_tier",
+  "withdrawal",
+  "subscription",
+  "support_message",
+  "finance",
+  "settlements",
 ] as const
 export type AuditTargetType = (typeof AUDIT_TARGET_TYPES)[number]
 
 const ACTION_LABELS: Record<string, string> = {
   create: "新建",
   update: "编辑",
-  delete: "移入回收站",
+  delete: "删除/回收站",
   restore: "从回收站恢复",
   reorder: "重排顺序",
   split: "AI 拆分",
   analyze: "AI 解析",
-  upload: "上传教材",
+  upload: "上传文件",
   import: "批量导入",
-  handle: "处理反馈",
-  reveal: "查看手机号",
+  handle: "人工处理",
+  approve: "审核通过",
+  reject: "审核驳回",
+  takedown: "下架课程",
+  refund: "发起退款",
+  dispose: "资金处置",
+  finance_export: "财务导出",
+  finance_settlement: "保存结算档案",
+  reply: "客服回复",
+  reveal: "查看敏感信息",
 }
 
 const TARGET_LABELS: Record<string, string> = {
@@ -59,6 +85,16 @@ const TARGET_LABELS: Record<string, string> = {
   sentence: "句子",
   material: "教材",
   feedback: "反馈",
+  studio_project: "投稿课程",
+  knowledge_lesson: "知识库文章",
+  media_link: "外链素材",
+  partner_application: "推广资格申请",
+  partner_tier: "合伙人等级",
+  withdrawal: "提现申请",
+  subscription: "会员订阅",
+  support_message: "客服会话",
+  finance: "财务报表",
+  settlements: "佣金结算档案",
 }
 
 /**

@@ -1,10 +1,15 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import Link from "next/link"
 import { List, CreateButton, useTable, EditButton } from "@refinedev/antd"
-import { Alert, Input, Select, Space, Spin, Table, Tag, Typography } from "antd"
+import { Alert, Button, Input, Select, Space, Spin, Table, Tag, Typography } from "antd"
+import { UnorderedListOutlined } from "@ant-design/icons"
 import DeleteRestoreButton from "@/components/admin/DeleteRestoreButton"
+import DeletedViewToggle from "@/components/admin/DeletedViewToggle"
 import { formatAdminTime } from "@/lib/admin-time"
+import { withFilter } from "@/lib/admin-drilldown"
+import { useAdminMobile } from "@/lib/hooks/useAdminMobile"
 
 const { Text } = Typography
 
@@ -14,35 +19,36 @@ interface LessonOption {
   courseId: string | null
 }
 
-/**
- * 句子管理列表。
- *
- * 这一页原本是"全局按 sort_order 排序的 46 万行表"——排序语义是错的
- * （sort_order 是课内顺序，全局排会把 16,891 个课时的第 1 句混在一起），
- * 而且没有可用索引，每次首屏都要全表 filesort（实测 0.9s，冷缓存 5.3s）。
- *
- * 现在两条路各有分工：
- *   - **选了课时** → 该课时的句子按课内顺序列出来（平均 27 行，毫秒级），
- *     搜索在这个课时内做精确子串匹配，并额外显示课内序号列。
- *   - **没选课时** → 显示"最近添加的句子"（唯一在全局意义上有效的顺序），
- *     搜索走**全文索引**做全库模糊匹配（见 db/migrations/00031）。
- *
- * 全库搜索此前是被**拒绝**的（接口 400）：`chinese LIKE '%词%'` 要扫 46 万行 /
- * 2.9GB，2026-09-29 生产实测 5.67~12.41 秒。加了 FULLTEXT ngram 索引之后才开放。
- * 它有两个硬限制（分词长度=2），所以搜索框下方的提示与空结果文案都由
- * lib/sentence-search.ts 生成 —— 与接口共用同一个纯函数，不重复一份规则。
- *
- * 为什么是「可搜索的课时下拉」而不是课程 → 课时两级联动：课程 775 个、
- * 课时 16,891 个，两级都要服务端搜索才可用；而按课时标题搜索一次就能定位，
- * 少一层点击。下拉的候选走 /api/admin/lessons?q=，接口本来就支持。
- */
+interface SentenceRow {
+  id: string
+  chinese: string
+  english: string
+  difficulty: number
+  category: string | null
+  sortOrder: number
+  createdAt: string
+  deletedAt?: string | null
+  lessonId?: string | null
+  lessonTitle?: string | null
+  courseId?: string | null
+  courseTitle?: string | null
+}
+
+function getCourseDetailHref(courseId: string): string {
+  return "/admin/courses/" + courseId
+}
+
+function getWorkbenchHref(courseId: string, lessonId: string): string {
+  return "/admin/courses/" + courseId + "/lessons/" + lessonId
+}
+
 export default function SentencesList() {
+  const isMobile = useAdminMobile()
   const { tableProps, tableQuery, filters, setFilters } = useTable({
     pagination: { pageSize: 20 },
     syncWithLocation: true,
   })
 
-  // 当前课时来自 refine 的 filters（URL 里带着它，刷新/分享都还在）
   const lessonId = useMemo(() => {
     const f = (filters ?? []).find((x) => "field" in x && String(x.field) === "lessonId")
     return f && "value" in f ? String(f.value ?? "") : ""
@@ -53,22 +59,23 @@ export default function SentencesList() {
     return f && "value" in f ? String(f.value ?? "") : ""
   }, [filters])
 
+  const [searchInput, setSearchInput] = useState(searchTerm)
+  useEffect(() => {
+    setSearchInput(searchTerm)
+  }, [searchTerm])
+
   const [options, setOptions] = useState<LessonOption[]>([])
   const [searching, setSearching] = useState(false)
-  // 防抖 + 竞态保护：快速输入时只认最后一次请求的结果
   const seq = useRef(0)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  // 卸载时清掉待触发的防抖，避免在已卸载组件上 setState
-  useEffect(() => () => {
-    if (timer.current) clearTimeout(timer.current)
-  }, [])
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current)
+    },
+    [],
+  )
 
-  /**
-   * 直接带着 lessonId 打开这一页时（从课程→课时页跳过来、或分享链接），
-   * 下拉的候选列表是空的，antd 会把原始 UUID 当标签显示出来 —— 那等于没告诉
-   * 使用者现在看的是哪一课。所以这里按 id 补一次标题。
-   */
   useEffect(() => {
     if (!lessonId) return
     let cancelled = false
@@ -82,14 +89,10 @@ export default function SentencesList() {
           setOptions((prev) => (prev.some((o) => o.id === lesson.id) ? prev : [lesson, ...prev]))
         }
       })
-      .catch(() => {
-        /* 拿不到标题就退回显示 id，不影响列表本身能用 */
-      })
+      .catch(() => {})
     return () => {
       cancelled = true
     }
-    // options 刻意不进依赖：这里只在"当前课时的标题还不知道"时补一次，
-    // 跟着 options 变化会变成每次搜索都重复请求
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lessonId])
 
@@ -108,7 +111,7 @@ export default function SentencesList() {
         )
         if (!res.ok) throw new Error(`HTTP ${res.status}`)
         const json = (await res.json()) as { data: LessonOption[] }
-        if (mine !== seq.current) return // 已有更新的请求，丢弃这次结果
+        if (mine !== seq.current) return
         setOptions(json.data ?? [])
       } catch {
         if (mine === seq.current) setOptions([])
@@ -118,27 +121,22 @@ export default function SentencesList() {
     }, 300)
   }, [])
 
-  /** 只替换一个筛选条件，保留其他 —— 搜索时不能把课时范围丢掉。 */
   const setOne = (field: string, value: string) => {
-    const rest = (filters ?? []).filter(
-      (x) => !("field" in x) || String(x.field) !== field,
-    )
-    setFilters(value ? [...rest, { field, operator: "eq", value }] : rest, "replace")
+    setFilters(withFilter(filters as never, field, value), "replace")
   }
 
-  // 接口以 400 拒绝"无课时范围的全库搜索"；手工拼 URL 能触发，把原因显示出来
   const error = tableQuery?.error as { message?: string } | null | undefined
 
   return (
     <List headerButtons={<CreateButton>新增句子</CreateButton>}>
       <Space style={{ marginBottom: 16 }} wrap>
+        <DeletedViewToggle filters={filters as never} setFilters={setFilters as never} />
         <Select
           showSearch
           allowClear
-          style={{ width: 380 }}
+          style={{ width: 340 }}
           placeholder="输入课时标题，先选课时"
           value={lessonId || undefined}
-          // 服务端搜索：16,891 个课时不可能一次性塞进下拉
           filterOption={false}
           onSearch={searchLessons}
           notFoundContent={searching ? <Spin size="small" /> : null}
@@ -147,9 +145,11 @@ export default function SentencesList() {
         />
         <Input.Search
           allowClear
-          // 带课时 → 精确子串（走索引，2.7 毫秒）；不带课时 → 全库全文索引。
-          defaultValue={searchTerm}
-          placeholder={lessonId ? "在本课时内搜索中文或英文" : "全库搜索（中文 ≥2 字 / 英文 ≥3 字母）"}
+          value={searchInput}
+          onChange={(e) => setSearchInput(e.target.value)}
+          placeholder={
+            lessonId ? "在当前课时内搜索中英文" : "全库搜索中文（至少 2 个汉字）"
+          }
           style={{ width: 320 }}
           onSearch={(value) => setOne("q", value.trim())}
         />
@@ -170,26 +170,16 @@ export default function SentencesList() {
           style={{ marginBottom: 16 }}
           type="info"
           showIcon
-          message={
-            searchTerm
-              ? "全库搜索结果（不限课时）"
-              : "当前显示「最近添加的句子」"
-          }
+          message={searchTerm ? "全库搜索结果（不限课时）" : "当前显示「最近添加的句子」"}
           description={
             <Space direction="vertical" size={2}>
               <Text>
-                句子的 <Text code>sort_order</Text> 是课内顺序，不是全局序号，
-                所以全局按它排序没有意义（会把每一课的第 1 句混在一起）。
-                <Text strong>按课内顺序浏览请先在上方选择课时。</Text>
+                句子的 <Text code>sort_order</Text> 是课内顺序，不是全局序号。
+                <Text strong>按课内顺序浏览或搜索英文句子，请先在上方选择课时。</Text>
               </Text>
               <Text>
-                不选课时可以搜索<Text strong>纯中文</Text>关键词（走全文索引{" "}
-                <Text code>ft_sentences_search</Text>，中文至少 2 个字）。
-              </Text>
-              <Text type="secondary">
-                英文、以及中英混合的关键词请先选课时再搜：实测全文索引对英文
-                既会多匹配也会少匹配，返回不可靠的结果比拒绝更糟；
-                课时内用的是精确匹配，中英文都准确。
+                不选课时仅可搜索<Text strong>纯中文</Text>关键词（走全文索引{" "}
+                <Text code>ft_sentences_search</Text>，中文至少 2 个汉字）。
               </Text>
             </Space>
           }
@@ -199,8 +189,6 @@ export default function SentencesList() {
       <Table
         {...tableProps}
         rowKey="id"
-        // 列多时不再挤压：x 取 max-content 让每列按内容所需宽度展开，
-        // 超宽由表格自己横向滚动（配合下方操作列的 fixed="right"）。
         scroll={{ x: "max-content" }}
         locale={{
           emptyText: lessonId
@@ -220,7 +208,47 @@ export default function SentencesList() {
             render={(v: string) => formatAdminTime(v)}
           />
         )}
-        <Table.Column dataIndex="chinese" title="中文" ellipsis />
+        {!lessonId && (
+          <Table.Column
+            title="所属课程 / 课时"
+            width={220}
+            ellipsis
+            render={(_, r: SentenceRow) => {
+              if (!r.lessonId) return <Text type="secondary">公共句池</Text>
+              return (
+                <Space direction="vertical" size={0} style={{ maxWidth: 200 }}>
+                  {r.courseId ? (
+                    <Link href={getCourseDetailHref(r.courseId)} style={{ fontSize: 12 }}>
+                      {r.courseTitle || "查看课程"}
+                    </Link>
+                  ) : (
+                    <Text type="secondary" style={{ fontSize: 12 }}>
+                      {r.courseTitle || "-"}
+                    </Text>
+                  )}
+                  <Text type="secondary" ellipsis style={{ fontSize: 12 }}>
+                    {r.lessonTitle || r.lessonId}
+                  </Text>
+                </Space>
+              )
+            }}
+          />
+        )}
+        <Table.Column
+          dataIndex="chinese"
+          title="中文"
+          ellipsis
+          render={(v: string, r: SentenceRow) =>
+            r.deletedAt ? (
+              <Space size={6}>
+                <Tag color="red">已删除</Tag>
+                <span style={{ textDecoration: "line-through", opacity: 0.6 }}>{v}</span>
+              </Space>
+            ) : (
+              v
+            )
+          }
+        />
         <Table.Column dataIndex="english" title="英文" ellipsis />
         <Table.Column
           dataIndex="difficulty"
@@ -235,11 +263,17 @@ export default function SentencesList() {
         <Table.Column dataIndex="category" title="分类" width={100} />
         <Table.Column
           title="操作"
-          width={120}
-          // 横向滚动时操作列固定在右侧，始终点得到
-          fixed="right"
-          render={(_, record: { id: string; deletedAt?: string | null }) => (
+          width={210}
+          fixed={isMobile ? undefined : "right"}
+          render={(_, record: SentenceRow) => (
             <Space>
+              {record.courseId && record.lessonId && (
+                <Link href={getWorkbenchHref(record.courseId, record.lessonId)}>
+                  <Button size="small" icon={<UnorderedListOutlined />}>
+                    去工作台
+                  </Button>
+                </Link>
+              )}
               <EditButton recordItemId={record.id} hideText size="small" />
               <DeleteRestoreButton
                 basePath="/api/admin/sentences"

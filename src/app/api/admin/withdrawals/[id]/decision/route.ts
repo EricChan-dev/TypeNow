@@ -3,6 +3,7 @@ import { and, eq, inArray, isNull } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { partnerCommissions, partnerDebts, withdrawalRequests } from "@/lib/db/schema"
 import { requireAdmin } from "@/lib/admin-auth"
+import { logAdminAction } from "@/lib/admin-audit"
 import { affectedRows } from "@/lib/db/affected-rows"
 import { pushNotice } from "@/lib/notices"
 import { fmtFen } from "@/lib/partner-rules"
@@ -160,6 +161,22 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     }).catch((e) => console.error("[Admin/Withdrawals] 驳回通知失败:", e))
     await notifyWithdrawFailed(row.partnerId, row.amount, row.outBillNo ?? row.id)
 
+    await logAdminAction(
+      auth,
+      {
+        action: "reject",
+        targetType: "withdrawal",
+        targetId: id,
+        detail: {
+          decision: "reject",
+          amountFen: row.amount,
+          payoutProvider: row.payoutProvider,
+          note,
+        },
+      },
+      request,
+    )
+
     return NextResponse.json({ ok: true, action, status: "failed" })
   }
 
@@ -189,11 +206,30 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     return NextResponse.json({ error: "操作失败，请稍后重试" }, { status: 500 })
   }
 
+  const auditApprove = (extra: Record<string, unknown>) =>
+    logAdminAction(
+      auth,
+      {
+        action: "approve",
+        targetType: "withdrawal",
+        targetId: id,
+        detail: {
+          decision: action,
+          amountFen: row.amount,
+          payoutProvider: row.payoutProvider,
+          note: note || null,
+          ...extra,
+        },
+      },
+      request,
+    )
+
   // T+1 模式下审核只记录审核结论，实际出款由批次任务在次日按渠道执行。
   // 即时模式才允许审核通过后直接发起微信转账。
   const channelConfig = loadChannelConfig()
   const settlementMode = channelConfig.payoutSettlementMode
   if (settlementMode === "t_plus_1" && action === "approve") {
+    await auditApprove({ result: "scheduled", reason: "t_plus_1_batch" })
     return NextResponse.json({ ok: true, action, payout: { result: "scheduled", reason: "t_plus_1_batch" } })
   }
 
@@ -224,10 +260,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       .where(eq(withdrawalRequests.id, id))
       .limit(1)
     if (!full) {
+      await auditApprove({ result: "uncertain", error: "row_missing" })
       return NextResponse.json({ ok: true, action, payout: { result: "uncertain", error: "row_missing" } })
     }
 
     if (full.payoutBatchId) {
+      await auditApprove({ result: "scheduled", reason: "already_batched" })
       return NextResponse.json({ ok: true, action, payout: { result: "scheduled", reason: "already_batched" } })
     }
 
@@ -236,11 +274,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     // **绝不静默换通道** —— 用户绑的是支付宝账号，给他打微信零钱没有意义。
     const provider = full.payoutProvider === "alipay" ? "alipay" : "wechat"
     if (!payoutModeAllows(provider)) {
+      await auditApprove({ result: "manual", reason: "review_mode", provider })
       return NextResponse.json({ ok: true, action, payout: { result: "manual", reason: "review_mode", provider } })
     }
     const channelEnabled =
       provider === "wechat" ? channelConfig.payoutWechatEnabled : channelConfig.payoutAlipayEnabled
     if (!channelEnabled) {
+      await auditApprove({ result: "manual", reason: `${provider}_payout_disabled`, provider })
       return NextResponse.json({
         ok: true,
         action,
@@ -248,6 +288,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       })
     }
     if (!payoutChannelReady(provider)) {
+      await auditApprove({ result: "manual", reason: `${provider}_not_configured`, provider })
       return NextResponse.json({
         ok: true,
         action,
@@ -256,6 +297,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     }
 
     const outcome = await executePendingWithdrawal({ ...full, payoutProvider: provider })
+    await auditApprove({ result: outcome.result, provider })
     // 把实际走的通道带回前端：后台的成功提示要说「支付宝到账」还是「微信转账」，
     // 取决于这一单绑的是哪个账户，写死任何一个都会在切换通道后说错话。
     return NextResponse.json({ ok: true, action, payout: { ...outcome, provider } })
@@ -278,6 +320,21 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       row.amount,
       row.outBillNo ?? row.id,
       row.payoutProvider === "alipay" ? "alipay" : "wechat",
+    )
+    await logAdminAction(
+      auth,
+      {
+        action: "handle",
+        targetType: "withdrawal",
+        targetId: id,
+        detail: {
+          decision: "mark_paid",
+          amountFen: row.amount,
+          payoutProvider: row.payoutProvider,
+          note,
+        },
+      },
+      request,
     )
   }
 

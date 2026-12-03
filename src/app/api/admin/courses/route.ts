@@ -6,8 +6,13 @@ import { deletedCondition, deletedScope } from "@/lib/soft-delete-view"
 import { courses } from "@/lib/db/schema"
 import { requireAdmin } from "@/lib/admin-auth"
 import { logAdminAction } from "@/lib/admin-audit"
-import { parsePagination } from "@/lib/pagination"
-import { desc, eq, or, like, sql, type SQL, and } from "drizzle-orm"
+import { MAX_PAGE, toPositiveInt } from "@/lib/pagination"
+import { invalidateCachedCount, STATS_KEYS } from "@/lib/stats-cache"
+import { desc, eq, or, like, sql, getTableColumns, type SQL, and } from "drizzle-orm"
+
+function escapeLike(value: string): string {
+  return value.replace(/[\\%_]/g, (m) => `\\${m}`)
+}
 
 export async function GET(request: Request) {
   const auth = await requireAdmin()
@@ -15,22 +20,58 @@ export async function GET(request: Request) {
   if (!db) return NextResponse.json({ error: "DB not configured" }, { status: 500 })
 
   const { searchParams } = new URL(request.url)
-  const { pageSize, offset } = parsePagination(searchParams)
-  const q = (searchParams.get("q") ?? "").trim().slice(0, 64)
+  const page = toPositiveInt(
+    searchParams.get("current") ?? searchParams.get("page"),
+    1,
+    MAX_PAGE,
+  )
+  // 支持课时/教材选择下拉请求 pageSize=200
+  const pageSize = toPositiveInt(
+    searchParams.get("pageSize") ?? searchParams.get("size"),
+    20,
+    200,
+  )
+  const offset = (page - 1) * pageSize
 
-  // 删除视图：默认只看未删除的（normal），deleted=1 只看回收站，deleted=all 全部。
-  // 恢复入口就在"已删除"视图里，所以必须能查得到它们。
+  const q = (searchParams.get("q") ?? searchParams.get("search") ?? "").trim().slice(0, 64)
+  const categoryKey = (searchParams.get("categoryKey") ?? "").trim()
+  const isPublishedParam = (searchParams.get("isPublished") ?? "").trim()
+  const sourceParam = (searchParams.get("source") ?? "").trim()
+
+  // 删除视图：默认只看未删除的（normal），deleted=only 只看回收站，deleted=all 全部。
   const deletedView = deletedScope(searchParams.get("deleted"))
   const conds: SQL[] = [deletedCondition(deletedView, aliveCourse, deletedCourse)]
+
   if (q) {
-    const matched = or(like(courses.title, `%${q}%`), like(courses.sourceName, `%${q}%`))
+    const escaped = escapeLike(q)
+    const matched = or(
+      like(courses.title, `%${escaped}%`),
+      like(courses.description, `%${escaped}%`),
+      like(courses.sourceName, `%${escaped}%`),
+    )
     if (matched) conds.push(matched)
   }
+
+  if (categoryKey && categoryKey !== "all") {
+    conds.push(eq(courses.categoryKey, categoryKey))
+  }
+
+  if (isPublishedParam === "0" || isPublishedParam === "1") {
+    conds.push(eq(courses.isPublished, Number(isPublishedParam)))
+  }
+
+  if (sourceParam === "official" || sourceParam === "user") {
+    conds.push(eq(courses.source, sourceParam))
+  }
+
   const where: SQL | undefined = and(...conds)
 
   const [rows, [{ total }]] = await Promise.all([
     db
-      .select()
+      .select({
+        ...getTableColumns(courses),
+        lessonCount: sql<number>`(SELECT COUNT(*) FROM lessons WHERE lessons.course_id = ${courses.id} AND lessons.deleted_at IS NULL)`,
+      })
       .from(courses)
       .where(where)
       .orderBy(desc(courses.createdAt))
@@ -39,7 +80,12 @@ export async function GET(request: Request) {
     db.select({ total: sql<number>`count(*)` }).from(courses).where(where),
   ])
 
-  return NextResponse.json({ data: rows, total })
+  const normalizedRows = rows.map((r) => ({
+    ...r,
+    lessonCount: Number(r.lessonCount ?? 0),
+  }))
+
+  return NextResponse.json({ data: normalizedRows, total: Number(total ?? 0) })
 }
 
 export async function POST(request: Request) {
@@ -50,18 +96,66 @@ export async function POST(request: Request) {
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     let body: any
-    try { body = await request.json() } catch { return NextResponse.json({ error: "请求格式错误" }, { status: 400 }) }
-    const { title, description, coverUrl, source, sourceName, sourceAvatar, categoryKey, subCategoryKey, isPublished } = body
+    try {
+      body = await request.json()
+    } catch {
+      return NextResponse.json({ error: "请求格式错误" }, { status: 400 })
+    }
+
+    const title = typeof body.title === "string" ? body.title.trim() : ""
+    if (!title) {
+      return NextResponse.json({ error: "课程标题不能为空" }, { status: 400 })
+    }
+
+    const description = body.description ?? null
+    const coverUrl = body.coverUrl ?? null
+    const source: "official" | "user" = body.source === "user" ? "user" : "official"
+    const sourceName = (typeof body.sourceName === "string" && body.sourceName.trim()) || "官方"
+    const sourceAvatar = body.sourceAvatar ?? null
+    const categoryKey = body.categoryKey || null
+    const subCategoryKey = body.subCategoryKey || null
+    const textbookVersion = body.textbookVersion || null
+    const editionTag = body.editionTag || null
+    const contentType: "text" | "video" = body.contentType === "video" ? "video" : "text"
+    const isPublished = body.isPublished == null ? 0 : Number(Boolean(body.isPublished))
+
     const id = randomUUID()
-    await db.insert(courses).values({ id, title, description, coverUrl, source, sourceName, sourceAvatar, categoryKey, subCategoryKey, isPublished, createdBy: auth.userId })
+    await db.insert(courses).values({
+      id,
+      title,
+      description,
+      coverUrl,
+      source,
+      sourceName,
+      sourceAvatar,
+      categoryKey,
+      subCategoryKey,
+      textbookVersion,
+      editionTag,
+      contentType,
+      isPublished,
+      createdBy: auth.userId,
+    })
+
+    await invalidateCachedCount(STATS_KEYS.totalCourses)
+
     const [row] = await db.select().from(courses).where(eq(courses.id, id)).limit(1)
-    // 审计写在业务成功之后：被守卫拒绝或写失败的请求不该留痕（见 lib/admin-audit 文件头）
     await logAdminAction(auth, {
       action: "create",
       targetType: "course",
       targetId: id,
       targetLabel: title,
-      detail: { title, source, sourceName, categoryKey, subCategoryKey, isPublished },
+      detail: {
+        title,
+        source,
+        sourceName,
+        categoryKey,
+        subCategoryKey,
+        textbookVersion,
+        editionTag,
+        contentType,
+        isPublished,
+      },
     }, request)
     return NextResponse.json({ data: row }, { status: 201 })
   } catch (e) {

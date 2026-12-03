@@ -1,11 +1,12 @@
 "use client"
 
-import { Card, Col, Row, Table, Tag, Typography } from "antd"
+import { Alert, Button, Card, Col, Row, Space, Table, Tag, Typography } from "antd"
 import {
   UserOutlined,
   DollarOutlined,
   CrownOutlined,
   FileTextOutlined,
+  ReloadOutlined,
   ThunderboltOutlined,
 } from "@ant-design/icons"
 import Link from "next/link"
@@ -13,13 +14,21 @@ import { useState } from "react"
 import EChart from "@/components/admin/EChart"
 import MetricCard from "@/components/admin/MetricCard"
 import { multiLineOption } from "@/lib/admin-chart-options"
-import { eventsUrl, listUrl } from "@/lib/admin-links"
+import { eventsUrl, listUrl, type EventsQuery, type ListFilter } from "@/lib/admin-links"
 import { useAdminFetch } from "@/lib/admin-fetch"
 import { DASHBOARD_DEFAULT_RANGE, rangeQueryString, type StatsRange } from "@/lib/admin-range"
 import { AdminRangePicker } from "@/components/admin/AdminRangePicker"
 import { formatAdminTime } from "@/lib/admin-time"
+import { memberTierLabel } from "@/lib/pricing"
 
 const { Title, Text } = Typography
+
+interface DashboardTodos {
+  pendingPartnerApps: number
+  unhandledWithdrawals: number
+  pendingStudio: number
+  openFeedbacks: number
+}
 
 interface DashboardData {
   range: StatsRange
@@ -29,16 +38,14 @@ interface DashboardData {
     activeUsers: number
     practiceRecords: number
     events: number
-    /** 独立访客（含未登录的人，见 lib/visitor.ts）。与 newUsers 并排看就是注册转化率 */
     visitors: number
-    /** 未登录事件占比（0~1）；没有事件时为 null，界面显示「—」 */
     anonymousRate: number | null
     paidOrders: number
     revenueFen: number
     trialClaims: number
   }
-  /** 待处理反馈（待办，不随时间范围变化） */
   pendingFeedback: number
+  todos?: DashboardTodos
   totals: {
     users: number
     activeSubscriptions: number
@@ -62,38 +69,96 @@ interface OrderRow {
   createdAt: string
 }
 
+const PLAN_LABELS: Record<string, string> = {
+  monthly: "月度会员",
+  quarterly: "季度会员",
+  yearly: "年度会员",
+  partner: "合伙人版",
+}
+
+const ORDER_STATUS_META: Record<string, { label: string; color: string }> = {
+  paid: { label: "已支付", color: "green" },
+  pending: { label: "待支付", color: "orange" },
+  cancelled: { label: "已取消", color: "red" },
+  expired: { label: "已过期", color: "default" },
+}
+
+function formatPlanLabel(plan: string): string {
+  return PLAN_LABELS[plan] ?? memberTierLabel(plan)
+}
+
 export default function AdminDashboard() {
-  // 仪表盘默认「今天」（与其余后台页面的近一周口径分开，见 lib/admin-range）
   const [range, setRange] = useState<StatsRange>(DASHBOARD_DEFAULT_RANGE)
-  // 自定义区间的两端（只有 range=custom 时才有值）
   const [rangeFrom, setRangeFrom] = useState<string | null>(null)
   const [rangeTo, setRangeTo] = useState<string | null>(null)
 
-  // 两个接口各自独立取数：任何一个挂掉都不影响另一半渲染。
-  // 早前是 Promise.all 一起 await，一个 404 会让整页指标全空。
-  const { data, loading } = useAdminFetch<DashboardData>(
+  const { data, loading, error, refetch } = useAdminFetch<DashboardData>(
     `/api/admin/dashboard?${rangeQueryString({ range, from: rangeFrom, to: rangeTo })}`,
   )
-  const { data: orderData } = useAdminFetch<{ data: OrderRow[] }>(
-    "/api/admin/payment-orders?pageSize=10",
-  )
-  const orders = orderData?.data ?? []
+  const {
+    data: orderData,
+    loading: ordersLoading,
+    refetch: refetchOrders,
+  } = useAdminFetch<{ data: OrderRow[] }>("/api/admin/payment-orders?pageSize=10")
 
+  const orders = orderData?.data ?? []
   const a = data?.activity
   const t = data?.totals
+  const todos = data?.todos
+
+  const handleRefresh = () => {
+    refetch()
+    refetchOrders()
+  }
+
+  // 自定义区间必须同时携带 from / to，否则目标列表缺参回退到近一周，条数与卡片对不上
+  const withRangeFilters = (extra: ListFilter[] = []): ListFilter[] =>
+    range === "custom"
+      ? [
+          { field: "range", value: range },
+          { field: "from", value: rangeFrom },
+          { field: "to", value: rangeTo },
+          ...extra,
+        ]
+      : [{ field: "range", value: range }, ...extra]
+
+  const withRangeEvents = (extra: Omit<EventsQuery, "range" | "from" | "to"> = {}): string =>
+    eventsUrl(
+      range === "custom"
+        ? { range, from: rangeFrom, to: rangeTo, ...extra }
+        : { range, ...extra },
+    )
+
+  const hasTodos =
+    !!todos &&
+    (todos.pendingPartnerApps > 0 ||
+      todos.unhandledWithdrawals > 0 ||
+      todos.pendingStudio > 0 ||
+      todos.openFeedbacks > 0)
+
+  const metricVal = (val: number | undefined): number | string => {
+    if (val !== undefined) return val
+    return error ? "—" : 0
+  }
 
   const orderColumns = [
     {
       title: "用户",
       key: "user",
       render: (_: unknown, r: OrderRow) => (
-        <Link href={`/admin/users/${r.userId}`} style={{ color: "#1677ff" }}>
+        <Link href={`/admin/users/${r.userId}`} style={{ color: "#4F46E5" }}>
           {r.userName || "（无名）"}
           {r.userPhone ? ` · ${r.userPhone.slice(0, 3)}****${r.userPhone.slice(-4)}` : ""}
         </Link>
       ),
     },
-    { title: "方案", dataIndex: "plan", key: "plan", width: 90 },
+    {
+      title: "方案",
+      dataIndex: "plan",
+      key: "plan",
+      width: 110,
+      render: (p: string) => formatPlanLabel(p),
+    },
     {
       title: "金额",
       dataIndex: "amount",
@@ -106,18 +171,24 @@ export default function AdminDashboard() {
       dataIndex: "status",
       key: "status",
       width: 90,
-      render: (s: string) => (
-        <Tag color={s === "paid" ? "green" : s === "pending" ? "orange" : "default"}>
-          {s === "paid" ? "已支付" : s === "pending" ? "待支付" : s}
-        </Tag>
-      ),
+      render: (s: string) => {
+        const meta = ORDER_STATUS_META[s]
+        return <Tag color={meta?.color ?? "default"}>{meta?.label ?? s}</Tag>
+      },
     },
     {
       title: "支付时间",
       dataIndex: "paidAt",
       key: "paidAt",
-      width: 170,
-      render: (d: string | null) => (d ? formatAdminTime(d) : "—"),
+      width: 230,
+      render: (d: string | null, r: OrderRow) =>
+        d ? (
+          formatAdminTime(d)
+        ) : r.createdAt ? (
+          <Text type="secondary">{formatAdminTime(r.createdAt)}（下单时间）</Text>
+        ) : (
+          "—"
+        ),
     },
   ]
 
@@ -125,121 +196,159 @@ export default function AdminDashboard() {
     <div>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 12 }}>
         <Title level={3} style={{ margin: 0 }}>管理仪表盘</Title>
-        <AdminRangePicker
-          value={{ range, from: rangeFrom, to: rangeTo }}
-          onChange={(next) => {
-            setRange(next.range)
-            setRangeFrom(next.from)
-            setRangeTo(next.to)
-          }}
-        />
+        <Space wrap>
+          <AdminRangePicker
+            value={{ range, from: rangeFrom, to: rangeTo }}
+            onChange={(next) => {
+              setRange(next.range)
+              setRangeFrom(next.from)
+              setRangeTo(next.to)
+            }}
+          />
+          <Button icon={<ReloadOutlined />} loading={loading || ordersLoading} onClick={handleRefresh}>
+            刷新
+          </Button>
+        </Space>
       </div>
 
-      {/* ── 行为指标：随上方时间范围变化，且**每一个都**能点进明细 ──
-          链接一律带上当前 range：不带的话落点是全量列表，条数比卡片上的数字多，
-          看起来就像仪表盘算错了。 */}
+      {error ? (
+        <Alert
+          style={{ marginTop: 16 }}
+          type="error"
+          showIcon
+          message="仪表盘数据加载失败"
+          description={error}
+          action={
+            <Button size="small" onClick={handleRefresh}>
+              重试
+            </Button>
+          }
+        />
+      ) : null}
+
+      {hasTodos && todos ? (
+        <Alert
+          style={{ marginTop: 16 }}
+          type="warning"
+          showIcon
+          message="高优待办巡检提醒"
+          description={
+            <Space wrap size={[8, 8]} style={{ marginTop: 4 }}>
+              {todos.pendingPartnerApps > 0 ? (
+                <Link href="/admin/subscriptions">
+                  <Tag color="purple" style={{ cursor: "pointer", marginInlineEnd: 0 }}>
+                    推广审批待处理：{todos.pendingPartnerApps} 项 →
+                  </Tag>
+                </Link>
+              ) : null}
+              {todos.unhandledWithdrawals > 0 ? (
+                <Link href={listUrl("/admin/withdrawals", [{ field: "handled", value: "0" }])}>
+                  <Tag color="volcano" style={{ cursor: "pointer", marginInlineEnd: 0 }}>
+                    提现待核对/处理：{todos.unhandledWithdrawals} 笔 →
+                  </Tag>
+                </Link>
+              ) : null}
+              {todos.pendingStudio > 0 ? (
+                <Link href="/admin/studio">
+                  <Tag color="gold" style={{ cursor: "pointer", marginInlineEnd: 0 }}>
+                    课程审核待处理：{todos.pendingStudio} 门 →
+                  </Tag>
+                </Link>
+              ) : null}
+              {todos.openFeedbacks > 0 ? (
+                <Link href="/admin/feedback">
+                  <Tag color="orange" style={{ cursor: "pointer", marginInlineEnd: 0 }}>
+                    用户反馈待跟进：{todos.openFeedbacks} 条 →
+                  </Tag>
+                </Link>
+              ) : null}
+            </Space>
+          }
+        />
+      ) : null}
+
       <Text type="secondary" style={{ display: "block", margin: "16px 0 8px" }}>
         <ThunderboltOutlined /> 行为指标 · {data?.rangeLabel ?? "—"} · 点卡片看构成这些数的记录
       </Text>
       <Row gutter={[16, 16]}>
         <Col xs={12} lg={6}>
-          {/* 放在「新增用户」前面：访客 → 注册 是漏斗顺序，
-              两个数并排就自然读出注册转化率（此前仪表盘只有事件总数，看不出人数） */}
           <MetricCard
             title="独立访客"
-            value={a?.visitors ?? 0}
+            value={metricVal(a?.visitors)}
             loading={loading}
-            href={eventsUrl({ range, identity: "anonymous" })}
+            href={withRangeEvents({ identity: "anonymous" })}
             drillHint="仅看未登录的原始记录"
           />
         </Col>
         <Col xs={12} lg={6}>
           <MetricCard
             title="新增用户"
-            value={a?.newUsers ?? 0}
+            value={metricVal(a?.newUsers)}
             prefix={<UserOutlined />}
             loading={loading}
-            href={listUrl("/admin/users", [{ field: "range", value: range }])}
+            href={listUrl("/admin/users", withRangeFilters())}
             drillHint="这段时间注册的用户"
           />
         </Col>
         <Col xs={12} lg={6}>
           <MetricCard
             title="活跃用户（有练习）"
-            value={a?.activeUsers ?? 0}
+            value={metricVal(a?.activeUsers)}
             loading={loading}
-            href={listUrl("/admin/users", [
-              { field: "range", value: range },
-              { field: "active", value: 1 },
-            ])}
+            href={listUrl("/admin/users", withRangeFilters([{ field: "active", value: 1 }]))}
             drillHint="这段时间练过的用户"
           />
         </Col>
         <Col xs={12} lg={6}>
           <MetricCard
             title="练习句数"
-            value={a?.practiceRecords ?? 0}
+            value={metricVal(a?.practiceRecords)}
             loading={loading}
-            href={listUrl("/admin/practice", [{ field: "range", value: range }])}
+            href={listUrl("/admin/practice", withRangeFilters())}
             drillHint="逐条练习记录"
           />
         </Col>
         <Col xs={12} lg={6}>
           <MetricCard
             title="埋点事件"
-            value={a?.events ?? 0}
+            value={metricVal(a?.events)}
             loading={loading}
-            href={eventsUrl({ range })}
+            href={withRangeEvents()}
             drillHint="埋点分析"
           />
         </Col>
         <Col xs={12} lg={6}>
           <MetricCard
             title="付费订单"
-            value={a?.paidOrders ?? 0}
+            value={metricVal(a?.paidOrders)}
             prefix={<DollarOutlined />}
             loading={loading}
-            // status=paid：指标只统计已支付订单，不带状态条数会对不上
-            href={listUrl("/admin/payments", [
-              { field: "range", value: range },
-              { field: "status", value: "paid" },
-            ])}
+            href={listUrl("/admin/payments", withRangeFilters([{ field: "status", value: "paid" }]))}
             drillHint="已支付订单"
           />
         </Col>
         <Col xs={12} lg={6}>
           <MetricCard
             title="收入"
-            value={((a?.revenueFen ?? 0) / 100).toFixed(2)}
-            prefix="¥"
+            value={a ? (a.revenueFen / 100).toFixed(2) : error ? "—" : "0.00"}
+            prefix={a || !error ? "¥" : undefined}
             valueStyle={{ color: "#22C55E" }}
             loading={loading}
-            href={listUrl("/admin/payments", [
-              { field: "range", value: range },
-              { field: "status", value: "paid" },
-            ])}
+            href={listUrl("/admin/payments", withRangeFilters([{ field: "status", value: "paid" }]))}
             drillHint="已支付订单"
           />
         </Col>
         <Col xs={12} lg={6}>
           <MetricCard
             title="领取体验会员"
-            value={a?.trialClaims ?? 0}
+            value={metricVal(a?.trialClaims)}
             loading={loading}
-            // 领取记录就是 users.trial_claimed_at（没有独立表，见 00012 迁移），
-            // 所以落点是"这段时间领过的用户"而不是某张事件表
-            href={listUrl("/admin/users", [
-              { field: "range", value: range },
-              { field: "trial", value: 1 },
-            ])}
+            href={listUrl("/admin/users", withRangeFilters([{ field: "trial", value: 1 }]))}
             drillHint="这段时间领取的用户"
           />
         </Col>
       </Row>
 
-      {/* 未登录占比单独写一行文字而不是再加一张卡片：
-          它的作用是解释「独立访客 vs 新增用户」的差值，不是又一个独立的 KPI。
-          这个数很高说明流量多数没转化到账号 —— 是获客问题，不是产品功能问题。 */}
       <Text type="secondary" style={{ display: "block", marginTop: 8, fontSize: 12 }}>
         {a?.anonymousRate === null || a?.anonymousRate === undefined
           ? "未登录事件占比：—（这段时间没有埋点事件）"
@@ -249,12 +358,11 @@ export default function AdminDashboard() {
         大致就是来了但没注册的规模。
       </Text>
 
-      {/* 行为趋势：卡片回答"多少"，这张图回答"什么时候、在涨还是在跌" */}
       <Card
         size="small"
         title={`行为趋势（${data?.rangeLabel ?? "—"}）`}
         style={{ marginTop: 16 }}
-        extra={<Link href={eventsUrl({ range })}>埋点分析 →</Link>}
+        extra={<Link href={withRangeEvents()} style={{ color: "#4F46E5" }}>埋点分析 →</Link>}
       >
         <EChart
           option={multiLineOption(
@@ -273,7 +381,6 @@ export default function AdminDashboard() {
         />
       </Card>
 
-      {/* ── 内容总量：不随时间筛选，但每一项都要能点到它自己的列表 ── */}
       <Text type="secondary" style={{ display: "block", margin: "24px 0 8px" }}>
         <FileTextOutlined /> 内容与存量 · 全部（不受上方时间范围影响）
       </Text>
@@ -281,7 +388,7 @@ export default function AdminDashboard() {
         <Col xs={12} lg={6}>
           <MetricCard
             title="用户总数"
-            value={t?.users ?? 0}
+            value={metricVal(t?.users)}
             loading={loading}
             href="/admin/users"
             drillHint="全部用户"
@@ -290,11 +397,10 @@ export default function AdminDashboard() {
         <Col xs={12} lg={6}>
           <MetricCard
             title="活跃订阅"
-            value={t?.activeSubscriptions ?? 0}
+            value={metricVal(t?.activeSubscriptions)}
             prefix={<CrownOutlined />}
             valueStyle={{ color: "#6366F1" }}
             loading={loading}
-            // 与接口同口径（status=active），否则列表条数和这个数对不上
             href={listUrl("/admin/subscriptions", [{ field: "status", value: "active" }])}
             drillHint="生效中的订阅"
           />
@@ -319,7 +425,6 @@ export default function AdminDashboard() {
         </Col>
         <Col xs={12} lg={6}>
           <MetricCard
-            // 标注更新频率：这个数是每日刷新的，不是实时数，别让看的人以为刚导入就变了
             title="句子库（每日更新）"
             value={t?.sentences ?? "—"}
             loading={loading}
@@ -330,24 +435,27 @@ export default function AdminDashboard() {
         <Col xs={12} lg={6}>
           <MetricCard
             title="待处理反馈"
-            // 没有待办时不着重标记；有待办时用橙色，扫一眼就知道要去做事
-            value={data?.pendingFeedback ?? 0}
+            value={metricVal(data?.pendingFeedback)}
             valueStyle={
               (data?.pendingFeedback ?? 0) > 0 ? { color: "#FA8C16" } : undefined
             }
             loading={loading}
-            // 与反馈页「未结束」同口径（待处理 + 处理中）
             href="/admin/feedback"
             drillHint="去处理"
           />
         </Col>
       </Row>
 
-      <Card title="最近支付" style={{ marginTop: 24 }}>
+      <Card
+        title="最近支付"
+        style={{ marginTop: 24 }}
+        extra={<Link href="/admin/payments" style={{ color: "#4F46E5" }}>查看全部 →</Link>}
+      >
         <Table
           columns={orderColumns}
           dataSource={orders}
           rowKey="id"
+          loading={ordersLoading}
           pagination={false}
           size="small"
           locale={{ emptyText: "暂无订单" }}

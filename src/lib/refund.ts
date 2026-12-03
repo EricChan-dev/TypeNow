@@ -8,6 +8,7 @@ import {
   users,
 } from "@/lib/db/schema"
 import { and, desc, eq, inArray } from "drizzle-orm"
+import { createAlipayRefund } from "@/lib/alipay"
 import { createRefund } from "@/lib/wechat-pay"
 import { pushNotice } from "@/lib/notices"
 import { randomUUID } from "crypto"
@@ -180,8 +181,9 @@ export async function finalizeRefund(input: FinalizeInput): Promise<void> {
 
 export interface RefundRequestResult {
   ok: boolean
-  /** 微信侧的状态：SUCCESS = 已到账；PROCESSING = 已受理，等回调 */
+  /** 网关侧的状态：SUCCESS = 已到账；PROCESSING = 已受理，等回调 */
   status?: "success" | "processing"
+  provider?: "wechat" | "alipay"
   error?: string
 }
 
@@ -204,6 +206,7 @@ export async function requestFullRefund(params: {
       userId: paymentOrders.userId,
       outTradeNo: paymentOrders.outTradeNo,
       amount: paymentOrders.amount,
+      provider: paymentOrders.provider,
       status: paymentOrders.status,
     })
     .from(paymentOrders)
@@ -268,16 +271,25 @@ export async function requestFullRefund(params: {
     })
   }
   const rowId = retryRefundId ?? refundId
+  const isAlipay = (order.provider ?? "").startsWith("alipay")
+  const providerKey: "wechat" | "alipay" = isAlipay ? "alipay" : "wechat"
 
   try {
-    const res = await createRefund({
-      outTradeNo: order.outTradeNo,
-      outRefundNo,
-      totalFen: order.amount,
-      refundFen: order.amount,
-      reason,
-      notifyUrl: process.env.WECHAT_PAY_NOTIFY_URL || undefined,
-    })
+    const res = isAlipay
+      ? await createAlipayRefund({
+          outTradeNo: order.outTradeNo,
+          outRefundNo,
+          refundFen: order.amount,
+          reason,
+        })
+      : await createRefund({
+          outTradeNo: order.outTradeNo,
+          outRefundNo,
+          totalFen: order.amount,
+          refundFen: order.amount,
+          reason,
+          notifyUrl: process.env.WECHAT_PAY_NOTIFY_URL || undefined,
+        })
 
     const success = res.status.toUpperCase() === "SUCCESS"
     await database
@@ -297,15 +309,16 @@ export async function requestFullRefund(params: {
       await finalizeRefund({ orderId: order.id, userId: order.userId, outTradeNo: order.outTradeNo })
     }
 
-    return { ok: true, status: success ? "success" : "processing" }
+    return { ok: true, status: success ? "success" : "processing", provider: providerKey }
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
-    console.error("[refund] 微信退款请求失败:", order.outTradeNo, message)
+    const channelLabel = isAlipay ? "支付宝" : "微信"
+    console.error(`[refund] ${channelLabel}退款请求失败:`, order.outTradeNo, message)
     await database
       .update(paymentRefunds)
       .set({ status: "failed", error: message.slice(0, 500) })
       .where(eq(paymentRefunds.id, rowId))
     // 失败时订单仍是 paid、订阅仍是 active —— 什么都没动，符合预期
-    return { ok: false, error: `微信退款失败：${message.slice(0, 200)}` }
+    return { ok: false, provider: providerKey, error: `${channelLabel}退款失败：${message.slice(0, 200)}` }
   }
 }

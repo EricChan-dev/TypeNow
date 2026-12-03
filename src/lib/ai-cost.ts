@@ -19,6 +19,17 @@ export const FEATURE_LABELS: Record<string, string> = {
   "lesson-insight": "课节 AI 洞察",
   "lesson-words-fill": "课节词汇/短语懒生成",
   "lesson-structure-fill": "课节句子语法解析懒生成",
+  studio_parse: "投稿课程文档解析",
+  studio_repair: "投稿课程 AI 修复",
+  "ai-talk-turn": "AI 口语对练（单轮）",
+  "ai-talk-summary": "AI 口语对练总结",
+  "structure-translations": "句子结构双语解析",
+  "word-details": "词汇详情 AI 生成",
+  wechat_kf: "微信客服 AI 自动回复",
+  admin_material_analyze: "教材导入 AI 拆句（后台）",
+  admin_course_generate: "AI 一键建课（后台）",
+  admin_sentence_split: "句子意群拆分（后台）",
+  admin_extract_sentences: "文本批量抽句（后台）",
 }
 
 export function featureLabel(key: string): string {

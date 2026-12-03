@@ -102,7 +102,12 @@ export async function proxy(request: NextRequest) {
 
   // CSRF defense-in-depth: check Origin/Referer on critical mutation endpoints.
   // Skip server-to-server endpoints (WeChat callbacks, payment notify).
-  const CRITICAL_MUTATIONS = ["/api/payment/", "/api/partner/withdraw", "/api/subscription/cancel"]
+  const CRITICAL_MUTATIONS = [
+    "/api/payment/",
+    "/api/partner/withdraw",
+    "/api/subscription/cancel",
+    "/api/admin/",
+  ]
   const isCriticalMutation = CRITICAL_MUTATIONS.some((p) => pathname.startsWith(p))
   if (isCriticalMutation && !["GET", "HEAD"].includes(request.method)) {
     if (!isWechatCallback(pathname)) {
@@ -181,7 +186,7 @@ export async function proxy(request: NextRequest) {
     // 用户得自己再点一次后台。
     if (!sessionUser) {
       const loginUrl = new URL("/login", request.url)
-      loginUrl.searchParams.set("redirect", pathname)
+      loginUrl.searchParams.set("redirect", pathname + request.nextUrl.search)
       return NextResponse.redirect(loginUrl)
     }
     // 已登录但不是管理员：留在 /admin/login 并说明原因，而不是静默丢回首页

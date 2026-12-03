@@ -1,4 +1,4 @@
-import type { DataProvider } from "@refinedev/core"
+import type { DataProvider, HttpError } from "@refinedev/core"
 
 const API_BASE = "/api/admin"
 
@@ -11,9 +11,25 @@ async function request<T>(url: string, options?: RequestInit): Promise<T> {
     ...options,
     headers: { "Content-Type": "application/json", ...(options?.headers ?? {}) },
   })
-  const json = await res.json()
-  if (!res.ok) throw new Error(json?.error ?? "Request failed")
-  return json
+  const text = await res.text()
+  let json: Record<string, unknown> | null = null
+  if (text) {
+    try {
+      json = JSON.parse(text) as Record<string, unknown>
+    } catch {
+      json = null
+    }
+  }
+  if (!res.ok) {
+    const msg =
+      (typeof json?.error === "string" && json.error) ||
+      (typeof json?.message === "string" && json.message) ||
+      (text.trim() && !text.trim().startsWith("<") ? text.trim().slice(0, 200) : null) ||
+      `请求失败 (HTTP ${res.status})`
+    const err: Error & HttpError = Object.assign(new Error(msg), { statusCode: res.status })
+    throw err
+  }
+  return (json ?? {}) as T
 }
 
 export const dataProvider: DataProvider = {
@@ -54,9 +70,13 @@ export const dataProvider: DataProvider = {
     return { data: json.data as never }
   },
 
-  update: async ({ resource, id, variables }) => {
+  update: async ({ resource, id, variables, meta }) => {
+    const method =
+      typeof (meta as { method?: unknown } | undefined)?.method === "string"
+        ? String((meta as { method: string }).method)
+        : "PUT"
     const json = await request<{ data: unknown }>(resourceUrl(resource, id), {
-      method: "PUT",
+      method,
       body: JSON.stringify(variables),
     })
     return { data: json.data as never }

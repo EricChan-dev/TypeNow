@@ -151,6 +151,7 @@ export async function GET(request: Request) {
       .then((r) => Number(r[0]?.n ?? 0)),
 
     // 收入/订单/订阅是**全站**口径，不按 cohort：用于回答"这段时间赚了多少"
+    // 自定义区间的上界 to 必须同步生效，否则历史区间的收入会一直算到今天
     db
       .select({
         n: sql<number>`COUNT(*)`,
@@ -158,9 +159,11 @@ export async function GET(request: Request) {
       })
       .from(paymentOrders)
       .where(
-        from
-          ? sql`${paymentOrders.status} = 'paid' AND ${paymentOrders.paidAt} >= ${from}`
-          : eq(paymentOrders.status, "paid"),
+        and(
+          eq(paymentOrders.status, "paid"),
+          from ? gte(paymentOrders.paidAt, from) : undefined,
+          to ? lte(paymentOrders.paidAt, to) : undefined,
+        ),
       )
       .then((r) => ({ n: Number(r[0]?.n ?? 0), fen: Number(r[0]?.fen ?? 0) })),
 
@@ -221,9 +224,11 @@ export async function GET(request: Request) {
       })
       .from(visitorAgg)
       .where(
-        from
-          ? sql`${visitorAgg.vk} IS NOT NULL AND ${visitorAgg.firstAt} >= ${from}`
-          : sql`${visitorAgg.vk} IS NOT NULL`,
+        and(
+          sql`${visitorAgg.vk} IS NOT NULL`,
+          from ? sql`${visitorAgg.firstAt} >= ${from}` : undefined,
+          to ? sql`${visitorAgg.firstAt} <= ${to}` : undefined,
+        ),
       )
       .then((r) => ({ visitors: Number(r[0]?.visitors ?? 0), converted: Number(r[0]?.converted ?? 0) })),
   ])

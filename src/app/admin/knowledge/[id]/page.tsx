@@ -1,8 +1,8 @@
 "use client"
 
-import { useEffect, useState } from "react"
-import { useRouter, useParams } from "next/navigation"
-import { Card, Typography, Spin, Alert, message } from "antd"
+import { Suspense, useEffect, useState } from "react"
+import { useRouter, useParams, useSearchParams } from "next/navigation"
+import { App, Card, Typography, Spin, Alert } from "antd"
 import { ArrowLeftOutlined } from "@ant-design/icons"
 import Link from "next/link"
 import {
@@ -27,16 +27,23 @@ interface Row {
   content: unknown
 }
 
-export default function KnowledgeLessonEditPage() {
+function resolveSafeReturnTo(raw: string | null): string {
+  if (raw && raw.startsWith("/admin/knowledge")) return raw
+  return "/admin/knowledge"
+}
+
+function KnowledgeLessonEditContent() {
+  const { message } = App.useApp()
   const router = useRouter()
   const params = useParams<{ id: string }>()
+  const searchParams = useSearchParams()
+  const backHref = resolveSafeReturnTo(searchParams.get("returnTo"))
+
   const id = params?.id
   const [row, setRow] = useState<Row | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
 
-  // 这页不走 refine 的 useForm：正文是 JSON 文本，需要先 parse 再交给表单，
-  // useForm 的 dataProvider 直接把对象塞进 valuePropName 会变成 [object Object]
   useEffect(() => {
     if (!id) return
     let cancelled = false
@@ -64,7 +71,11 @@ export default function KnowledgeLessonEditPage() {
       const res = await fetch(`/api/admin/knowledge/${id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...values, content: JSON.parse(values.content) }),
+        body: JSON.stringify({
+          ...values,
+          editSource: "form",
+          content: JSON.parse(values.content),
+        }),
       })
       const json = await res.json().catch(() => ({}))
       if (!res.ok) {
@@ -72,7 +83,7 @@ export default function KnowledgeLessonEditPage() {
         return
       }
       message.success("已保存")
-      router.push("/admin/knowledge")
+      router.push(backHref)
     } catch {
       message.error("保存失败")
     } finally {
@@ -84,7 +95,7 @@ export default function KnowledgeLessonEditPage() {
     return (
       <div>
         <Alert type="error" showIcon message={loadError} style={{ marginBottom: 16 }} />
-        <Link href="/admin/knowledge">
+        <Link href={backHref}>
           <ArrowLeftOutlined /> 返回知识库列表
         </Link>
       </div>
@@ -114,16 +125,16 @@ export default function KnowledgeLessonEditPage() {
   return (
     <div>
       <div style={{ marginBottom: 16 }}>
-        <Link href="/admin/knowledge" style={{ fontSize: 13 }}>
+        <Link href={backHref} style={{ fontSize: 13 }}>
           <ArrowLeftOutlined /> 返回知识库列表
         </Link>
       </div>
-      <div style={{ display: "flex", alignItems: "baseline", gap: 10 }}>
+      <div style={{ display: "flex", alignItems: "baseline", gap: 10, flexWrap: "wrap" }}>
         <Title level={4} style={{ marginTop: 0 }}>
           编辑文章
         </Title>
         <Text type="secondary" style={{ fontSize: 12 }}>
-          {row.model === "human" ? "人工维护" : `来源：${row.model ?? "-"}`} · 上次保存后 model 会记为 human
+          {row.model === "human" ? "人工维护" : `来源：${row.model ?? "-"}`} · 表单保存后 model 会记为 human
         </Text>
       </div>
       <Card>
@@ -132,9 +143,23 @@ export default function KnowledgeLessonEditPage() {
           submitting={submitting}
           submitLabel="保存"
           onSubmit={handleSubmit}
-          onCancel={() => router.push("/admin/knowledge")}
+          onCancel={() => router.push(backHref)}
         />
       </Card>
     </div>
+  )
+}
+
+export default function KnowledgeLessonEditPage() {
+  return (
+    <Suspense
+      fallback={
+        <div style={{ display: "grid", placeItems: "center", padding: 64 }}>
+          <Spin />
+        </div>
+      }
+    >
+      <KnowledgeLessonEditContent />
+    </Suspense>
   )
 }

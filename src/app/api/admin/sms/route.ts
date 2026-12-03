@@ -10,13 +10,9 @@ import { and, desc, eq, gte, lt } from "drizzle-orm"
 /**
  * 后台「短信回执」查询。
  *
- * 为什么需要它：2026-10-27 有个微信新用户在 /bind-phone 八分钟发了 4 条验证码、
- * 一条都没收到，接口全部 200。要回答「到底卡在哪一环」，唯一可信的证据是阿里云的
- * 投递回执 —— 而当时后台没有任何入口，只能临时写脚本登上服务器去查。
- *
  * 三种查询入口（都用同一个接口，靠参数区分）：
  *   · recent=1      —— 最近的发送记录（号码脱敏），用来发现「谁发了但没到」；
- *   · id=<记录id>   —— 从列表里点某一条，服务端用它反查完整号码再问阿里云，
+ *   · id=<记录id>   —— 从列表里点某一条，服务端用它反查完整号码与发送日期再问阿里云，
  *                      完整号码不出后端（脱敏口径见 lib/mask）；
  *   · phone=&date=  —— 用户报障时直接按号码 + 日期查（运维最常用的那条路）。
  *
@@ -42,7 +38,9 @@ export async function GET(request: Request) {
   const recent = searchParams.get("recent") === "1"
   const id = (searchParams.get("id") ?? "").trim().slice(0, 36)
   const phoneParam = (searchParams.get("phone") ?? "").trim()
-  const date = (searchParams.get("date") ?? "").trim() || todayShanghai()
+  const rawDate = (searchParams.get("date") ?? "").trim()
+  const autoDate = searchParams.get("autoDate") === "1"
+  let date = rawDate || todayShanghai()
 
   // ── 模式 1：最近发送记录 ────────────────────────────────────────────────
   if (recent) {
@@ -72,11 +70,18 @@ export async function GET(request: Request) {
   let phone = phoneParam
   if (!phone && id) {
     const [row] = await database
-      .select({ phone: verificationCodes.phone })
+      .select({
+        phone: verificationCodes.phone,
+        createdAt: verificationCodes.createdAt,
+      })
       .from(verificationCodes)
       .where(eq(verificationCodes.id, id))
       .limit(1)
     phone = row?.phone ?? ""
+    // 跨日点「查回执」防假阴性：未显式指定其它日期或传了 autoDate=1 时，对齐记录自身的上海日期
+    if (row?.createdAt && (!rawDate || autoDate)) {
+      date = todayShanghai(row.createdAt)
+    }
   }
   if (!/^1[3-9]\d{9}$/.test(phone)) {
     return NextResponse.json({ error: "请输入有效的 11 位手机号" }, { status: 400 })
@@ -101,8 +106,8 @@ export async function GET(request: Request) {
       and(
         eq(verificationCodes.phone, phone),
         gte(verificationCodes.createdAt, range.start),
-        lt(verificationCodes.createdAt, range.end)
-      )
+        lt(verificationCodes.createdAt, range.end),
+      ),
     )
     .orderBy(desc(verificationCodes.createdAt))
     .limit(50)
@@ -115,12 +120,21 @@ export async function GET(request: Request) {
     createdAt: r.createdAt.toISOString(),
   }))
 
-  // 阿里云回执（证明「到没到」的那一侧）
+  // 阿里云回执（证明「到没到」的那一侧），返回前必须对每条回执的 phoneNum 做脱敏防泄露
   let delivery: SmsDeliveryQueryResult
   if (!getSmsCredentials()) {
     delivery = { ok: false, error: "短信服务未配置（ALIYUN_SMS_ACCESS_KEY_* / ALIYUN_ACCESS_KEY_*）" }
   } else {
     delivery = await querySendDetails(phone, date)
+    if (delivery.ok) {
+      delivery = {
+        ...delivery,
+        items: delivery.items.map((item) => ({
+          ...item,
+          phoneNum: maskPhone(item.phoneNum) ?? "",
+        })),
+      }
+    }
   }
 
   return NextResponse.json({

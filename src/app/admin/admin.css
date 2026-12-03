@@ -1,44 +1,241 @@
 /**
- * 后台（refine + antd）的移动端适配样式。
+ * 后台管理系统全局样式与响应式体系（Refine + Ant Design v5）。
  *
- * 为什么单独一个文件、而不是把样式散进各页的 inline style：
- * 后台有 36 个页面、绝大多数是 `List` + `Form` + `Table` 的同一套骨架，
- * 逐页改一遍既改不完也守不住。能在这里用一条规则解决的问题就别写进页面。
- *
- * 只做三件事，且都有明确理由：
- *   1. 移动端顶栏（替代 refine 那个压住内容的浮动汉堡）；
- *   2. 收掉 antd 在窄屏上过于慷慨的内边距（Card 24 → 16，与页面 padding 12 对齐）；
- *   3. Modal 在窄屏上贴边 —— antd 默认 `max-width: calc(100vw - 32px)`，
- *      但内容区（双列表单）在 390px 下还是挤，统一让表单竖排。
+ * 设计目标：
+ *   1. 全端统一的现代感顶栏（面包屑 + ⌘K 快速跳转 + 主站入口 + 管理员身份 + 退出）；
+ *   2. 柔和浅灰画布（#F8FAFC）+ 纯白精致卡片 + 等宽数字对齐（tabular-nums）；
+ *   3. 统一收敛移动端适配（窄屏内边距、防横向撑破、Descriptions 标签保护）。
  */
 
-/* ── 移动端顶栏 ─────────────────────────────────────────────────────────── */
+.admin-root {
+  min-height: 100vh;
+  background: #f8fafc;
+  color: #0f172a;
+}
 
-.admin-mobile-bar {
-  /* 桌面端不渲染：refine 的 Sider 已经表达了导航，多一条顶栏只是浪费 56px */
+/* ── 侧边栏与品牌头 ──────────────────────────────────────────────────────── */
+
+.admin-root .ant-layout-sider {
+  border-right: 1px solid #eef0f5 !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.02);
+}
+
+.admin-sider-logo-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 700;
+  flex-shrink: 0;
+  box-shadow: 0 2px 6px rgba(99, 102, 241, 0.28);
+}
+
+/* ── 全局响应式顶栏 ──────────────────────────────────────────────────────── */
+
+.admin-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 900;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 54px;
+  padding: 0 20px;
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid #eef0f5;
+}
+
+.admin-topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.admin-topbar-breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.admin-topbar-group {
+  font-size: 13px;
+  color: #64748b;
+  font-weight: 500;
+}
+
+.admin-topbar-sep {
+  font-size: 12px;
+  color: #cbd5e1;
+}
+
+.admin-topbar-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: #0f172a;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.admin-cmdk-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 10px 0 12px;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  color: #64748b;
+  font-size: 13px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.admin-cmdk-trigger:hover {
+  border-color: #6366f1;
+  color: #4f46e5;
+  background: #eef2ff;
+}
+
+.admin-cmdk-kbd {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid #cbd5e1;
+  background: #fff;
+  color: #475569;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.admin-topbar-identity {
+  padding: 2px 8px 2px 4px;
+  border-radius: 999px;
+  background: #f8fafc;
+  border: 1px solid #eef0f5;
+}
+
+.admin-topbar-username {
+  font-size: 13px;
+  font-weight: 500;
+  color: #334155;
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 移动端汉堡按钮：桌面端隐藏，窄屏显示 */
+.admin-mobile-bar-menu {
   display: none;
 }
 
+.admin-only-xs {
+  display: none;
+}
+
+/* ── 藏掉 refine 自带的浮动汉堡 ────────────────────────────────────────── */
+.admin-root .ant-layout > .ant-btn[style*="position: fixed"] {
+  display: none !important;
+}
+
+/* ── 卡片、统计数字与表格视觉打磨 ────────────────────────────────────────── */
+
+.admin-root .ant-card {
+  border-color: #eef0f5;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+}
+
+.admin-metric-card {
+  height: 100%;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+}
+
+.admin-metric-card-clickable:hover {
+  border-color: #c7d2fe !important;
+  box-shadow: 0 6px 16px rgba(99, 102, 241, 0.08) !important;
+  transform: translateY(-1px);
+}
+
+.admin-root .ant-statistic-title {
+  color: #64748b;
+  font-size: 13px;
+  margin-bottom: 4px;
+}
+
+.admin-root .ant-statistic-content {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.admin-root .ant-table-cell {
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-root .ant-table-thead > tr > th {
+  font-weight: 600;
+  font-size: 13px;
+}
+
+/* 原生日期输入框统一高度与焦点态 */
+.admin-date-input {
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid #d9d9d9;
+  background: #fff;
+  color: #0f172a;
+  font-size: 13px;
+  line-height: 30px;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.admin-date-input:hover {
+  border-color: #818cf8;
+}
+
+.admin-date-input:focus {
+  border-color: #6366f1;
+  box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.15);
+}
+
+/* ── 响应式断点（< 992px 平板与手机） ────────────────────────────────────── */
+
 @media (max-width: 991px) {
-  .admin-mobile-bar {
-    position: sticky;
-    top: 0;
-    z-index: 900;
-    display: flex;
-    align-items: center;
-    gap: 8px;
+  .admin-topbar {
     height: 52px;
-    padding: 0 8px 0 4px;
-    background: #fff;
-    border-bottom: 1px solid #f0f0f0;
+    padding: 0 10px 0 6px;
   }
 
   .admin-mobile-bar-menu {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 40px;
-    height: 40px;
+    width: 38px;
+    height: 38px;
     padding: 0;
     border: 0;
     border-radius: 8px;
@@ -46,53 +243,33 @@
     color: #6366f1;
     font-size: 18px;
     cursor: pointer;
+    flex-shrink: 0;
   }
 
   .admin-mobile-bar-menu:active {
-    background: #f0f0ff;
+    background: #eef2ff;
   }
 
-  .admin-mobile-bar-title {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: 15px;
-    font-weight: 600;
-    color: rgba(0, 0, 0, 0.88);
+  .admin-topbar-group,
+  .admin-topbar-sep,
+  .admin-cmdk-text,
+  .admin-cmdk-kbd,
+  .admin-hide-xs {
+    display: none !important;
   }
 
-  .admin-mobile-bar-brand {
-    flex: none;
-    font-size: 12px;
-    color: rgba(0, 0, 0, 0.35);
+  .admin-only-xs {
+    display: inline;
   }
-}
 
-/*
- * ── 藏掉 refine 自带的浮动汉堡 ──────────────────────────────────────────────
- *
- * `ThemedSider` 在 isMobile 时额外渲染一个裸 `<Button style={{position:"fixed",top:64,zIndex:999}}>`，
- * 它没有专属 class，DOM 上是外层 `.ant-layout` 的直接子节点。用内联样式里的
- * `position: fixed` 把它认出来 —— 这是唯一稳定的特征（class 全是 antd 的通用名）。
- *
- * 不藏掉它的话，它和一个 52px 顶栏会同时出现在左上角，而且它仍然会压住内容。
- * 顶栏自己的汉堡按钮在 `.admin-mobile-bar` 内部、没有内联 fixed 样式，不会误伤。
- */
-.admin-root .ant-layout > .ant-btn[style*="position: fixed"] {
-  display: none !important;
-}
+  .admin-cmdk-trigger {
+    padding: 0 9px;
+  }
 
-/* ── 窄屏内边距与表单 ────────────────────────────────────────────────────── */
-
-@media (max-width: 991px) {
-  /* Card 默认 padding 24，配 12 的页面 padding 会让内容只剩 ~330px 可用 */
   .admin-root .ant-card-body {
     padding: 16px;
   }
 
-  /* 列表页头部的「共 N 条」+ 操作按钮：窄屏允许换行，不许挤成竖排 */
   .admin-root .ant-page-header-heading {
     flex-wrap: wrap;
     row-gap: 8px;
@@ -102,15 +279,19 @@
     margin-bottom: 16px;
   }
 
-  /*
-   * Descriptions 的 label 不许被内容挤成一列竖排。
-   *
-   * `bordered` 的表格是 `table-layout: auto`：同一行里只要有一个很长的说明文案，
-   * 浏览器就会把 label 列压到 **min-content** —— 而中文的 min-content 就是 1 个字，
-   * 于是「注册时间」变成 4 行、「会员状态」竖成一条（用户详情页实测 14px 宽）。
-   * label 本来就短，nowrap 让它的 min-content 变成完整文字宽度，挤不下去。
-   * 只在小屏生效：宽屏有足够空间，强行 nowrap 反而会让超长 label 撑破布局。
-   */
+  /* 防止筛选条内写死 320px/380px 的 Select/Search 在 375px 手机上溢出容器 */
+  .admin-root .ant-select,
+  .admin-root .ant-input-search,
+  .admin-root .ant-input-group-wrapper {
+    max-width: calc(100vw - 48px);
+  }
+
+  /* 收掉部分旧页面根 div 硬编码的 padding: 24px 双重内边距 */
+  .admin-root .ant-layout-content > div[style*="padding: 24px"] {
+    padding: 4px !important;
+  }
+
+  /* Descriptions label 禁止在窄屏被长文本压成 1 字竖排 */
   .admin-root .ant-descriptions-item-label {
     white-space: nowrap;
   }

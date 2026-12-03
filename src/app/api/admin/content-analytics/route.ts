@@ -34,12 +34,13 @@ export async function GET(request: Request) {
       ])
       return NextResponse.json({from,to,daily:daily.data?.map(r=>({...r,people:Number(r.people)})) ?? null,lessons:lessonRows.data?.map(r=>({...r,people:Number(r.people),count:Number(r.count)})) ?? null})
     }
+    const courseIdExpr = sql<string>`json_unquote(json_extract(${analyticsEvents.properties}, '$.courseId'))`
     const [rows, opens] = await Promise.all([
       optionalAnalytics(base()),
-      optionalAnalytics(db.select({ id:sql<string>`json_unquote(json_extract(${analyticsEvents.properties}, '$.courseId'))`, people:sql<number>`count(distinct coalesce(concat('v:', ${analyticsEvents.visitorId}), concat('u:', ${analyticsEvents.userId}), concat('s:', ${analyticsEvents.sessionId})))` }).from(analyticsEvents).where(and(eq(analyticsEvents.eventType, 'course_open'), gte(analyticsEvents.createdAt,start), lt(analyticsEvents.createdAt,end), internalScopeWhere('hide'))).groupBy(sql`json_unquote(json_extract(${analyticsEvents.properties}, '$.courseId'))`)),
+      optionalAnalytics(db.select({ id: courseIdExpr, title: courses.title, people: sql<number>`count(distinct coalesce(concat('v:', ${analyticsEvents.visitorId}), concat('u:', ${analyticsEvents.userId}), concat('s:', ${analyticsEvents.sessionId})))` }).from(analyticsEvents).leftJoin(courses, eq(courses.id, courseIdExpr)).where(and(eq(analyticsEvents.eventType, 'course_open'), gte(analyticsEvents.createdAt,start), lt(analyticsEvents.createdAt,end), internalScopeWhere('hide'))).groupBy(courseIdExpr, courses.title)),
     ])
     const openMap = new Map((opens.data ?? []).map(row => [row.id, Number(row.people)]))
-    return NextResponse.json({from,to,practiceError:rows.error,openError:opens.error,opens:opens.data?.filter(row => row.id && row.id !== 'null').map(row => ({id:row.id,people:Number(row.people)})).sort((a,b)=>b.people-a.people) ?? null,rows:rows.data?.map(r => ({...r,people:Number(r.people),count:Number(r.count),openPeople:r.id && !opens.error ? (openMap.get(r.id) ?? 0) : null})) ?? null})
+    return NextResponse.json({from,to,practiceError:rows.error,openError:opens.error,opens:opens.data?.filter(row => row.id && row.id !== 'null').map(row => (row.title !== undefined ? {id:row.id,title:row.title,people:Number(row.people)} : {id:row.id,people:Number(row.people)})).sort((a,b)=>b.people-a.people) ?? null,rows:rows.data?.map(r => ({...r,people:Number(r.people),count:Number(r.count),openPeople:r.id && !opens.error ? (openMap.get(r.id) ?? 0) : null})) ?? null})
   }
   if (section === 'module') {
     // Keep SQL classification aligned with normalizePageModule for query/hash URLs.

@@ -1,25 +1,53 @@
 "use client"
 
-import { useEffect, useState, useCallback, useRef } from "react"
+import { useEffect, useState, useCallback, useRef, useMemo } from "react"
 import { useParams, useRouter } from "next/navigation"
 import {
-  Row, Col, Card, Typography, Button, Input, Space, Popconfirm,
-  App, Spin, Drawer, Tag, Divider, Empty, Modal, Tabs, Upload,
+  Row,
+  Col,
+  Card,
+  Typography,
+  Button,
+  Input,
+  Space,
+  Popconfirm,
+  App,
+  Spin,
+  Drawer,
+  Tag,
+  Divider,
+  Empty,
+  Modal,
+  Tabs,
+  Upload,
 } from "antd"
 import type { UploadFile } from "antd"
-import { InboxOutlined } from "@ant-design/icons"
 import {
-  ArrowLeftOutlined, PlusOutlined, DeleteOutlined, SaveOutlined,
-  ScissorOutlined, BulbOutlined, HolderOutlined,
+  InboxOutlined,
+  ArrowLeftOutlined,
+  PlusOutlined,
+  DeleteOutlined,
+  SaveOutlined,
+  ScissorOutlined,
+  BulbOutlined,
+  HolderOutlined,
 } from "@ant-design/icons"
 import {
-  DndContext, closestCenter, PointerSensor, useSensor, useSensors,
+  DndContext,
+  closestCenter,
+  PointerSensor,
+  useSensor,
+  useSensors,
   type DragEndEvent,
 } from "@dnd-kit/core"
 import {
-  SortableContext, verticalListSortingStrategy, useSortable, arrayMove,
+  SortableContext,
+  verticalListSortingStrategy,
+  useSortable,
+  arrayMove,
 } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
+import { useAdminMobile } from "@/lib/hooks/useAdminMobile"
 
 const { Title, Text } = Typography
 
@@ -42,19 +70,6 @@ const SENTENCE_PAGE_SIZE = 100
 /** 兜底：最多取 40 页（4000 句）。线上最大的一课 960 句，正常远到不了。 */
 const MAX_SENTENCE_PAGES = 40
 
-/**
- * 取回一个课时的**全部**句子。
- *
- * 为什么必须分页拉全，而不能写 `pageSize=200` 了事：
- * 服务端的 MAX_PAGE_SIZE 是 100（防止一次拉全表），所以 `pageSize=200` 会被
- * **静默钳成 100**。而这一页的拖拽排序会把当前列表整体提交给
- * /lessons/:id/sentences/reorder，那个接口按数组下标赋 sortOrder ——
- * 半份列表提交上去会给 100 句写 0..99、其余保留 1..960，序号大面积重复，
- * 课时顺序就乱了。线上有 753 个课时超过 100 句（136,092 句，占全表 29%）。
- *
- * realTotal 用于判断是否拉全：少于它说明触到了页数兜底，调用方需要显式告警，
- * 而不是让人对着不完整的列表继续拖拽。
- */
 async function fetchAllSentences(
   lessonId: string,
 ): Promise<{ rows: Sentence[]; total: number }> {
@@ -74,13 +89,20 @@ async function fetchAllSentences(
     if (page.length === 0 || rows.length >= total) break
   }
 
-  // 服务端已按课内顺序返回，这里再排一次是为了防御接口行为变化
   rows.sort((a, b) => a.sortOrder - b.sortOrder)
   return { rows, total: Number.isFinite(total) ? total : rows.length }
 }
 
-function SortableItem({ id, children }: { id: string; children: (props: { dragHandle: React.ReactNode }) => React.ReactNode }) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id })
+function SortableItem({
+  id,
+  children,
+}: {
+  id: string
+  children: (props: { dragHandle: React.ReactNode }) => React.ReactNode
+}) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id,
+  })
   const style = {
     transform: CSS.Transform.toString(transform),
     transition,
@@ -90,7 +112,11 @@ function SortableItem({ id, children }: { id: string; children: (props: { dragHa
     <div ref={setNodeRef} style={style}>
       {children({
         dragHandle: (
-          <span {...attributes} {...listeners} style={{ cursor: "grab", color: "#999", padding: "0 8px" }}>
+          <span
+            {...attributes}
+            {...listeners}
+            style={{ cursor: "grab", color: "#999", padding: "0 8px" }}
+          >
             <HolderOutlined />
           </span>
         ),
@@ -100,12 +126,12 @@ function SortableItem({ id, children }: { id: string; children: (props: { dragHa
 }
 
 export default function LessonDetailPage() {
-  const { message } = App.useApp()
+  const { message, modal } = App.useApp()
+  const isMobile = useAdminMobile()
   const { id: courseId, lessonId } = useParams<{ id: string; lessonId: string }>()
   const router = useRouter()
+
   const [sentences, setSentences] = useState<Sentence[]>([])
-  // 句子没拉全时禁用拖拽排序：reorder 接口按数组下标赋 sortOrder，
-  // 半份列表提交上去会把课时顺序写乱（服务端也会拒绝，这里是第一道防线）
   const [reorderDisabled, setReorderDisabled] = useState(false)
   const [lessonTitle, setLessonTitle] = useState("")
   const [loading, setLoading] = useState(true)
@@ -113,22 +139,50 @@ export default function LessonDetailPage() {
   const [editEnglish, setEditEnglish] = useState("")
   const [editChinese, setEditChinese] = useState("")
   const [chunks, setChunks] = useState<Chunk[]>([])
+  const [savingBasic, setSavingBasic] = useState(false)
   const [savingChunks, setSavingChunks] = useState(false)
   const [splitting, setSplitting] = useState(false)
   const [analyzing, setAnalyzing] = useState(false)
   const [analysisDrawer, setAnalysisDrawer] = useState(false)
   const [analysisData, setAnalysisData] = useState<Record<string, string> | null>(null)
   const [addModalOpen, setAddModalOpen] = useState(false)
-  const [addRows, setAddRows] = useState<{ english: string; chinese: string }[]>([{ english: "", chinese: "" }])
+  const [addRows, setAddRows] = useState<{ english: string; chinese: string }[]>([
+    { english: "", chinese: "" },
+  ])
   const [addingRows, setAddingRows] = useState(false)
   const [aiModalOpen, setAiModalOpen] = useState(false)
   const [aiTab, setAiTab] = useState<"text" | "file">("text")
   const [aiText, setAiText] = useState("")
   const [aiFile, setAiFile] = useState<UploadFile | null>(null)
   const [aiGenerating, setAiGenerating] = useState(false)
-  const reorderTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  const selected = sentences.find((s) => s.id === selectedId) ?? null
+  const reorderTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const selectedIdRef = useRef<string | null>(null)
+  selectedIdRef.current = selectedId
+
+  useEffect(
+    () => () => {
+      if (reorderTimer.current) clearTimeout(reorderTimer.current)
+    },
+    [],
+  )
+
+  const selected = useMemo(
+    () => sentences.find((s) => s.id === selectedId) ?? null,
+    [sentences, selectedId],
+  )
+
+  const isBasicDirty = useMemo(() => {
+    if (!selected) return false
+    return editEnglish !== selected.english || editChinese !== selected.chinese
+  }, [selected, editEnglish, editChinese])
+
+  const isChunksDirty = useMemo(() => {
+    if (!selected) return false
+    return JSON.stringify(chunks) !== JSON.stringify(selected.chunks ?? [])
+  }, [selected, chunks])
+
+  const isDirty = isBasicDirty || isChunksDirty
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }))
 
@@ -142,8 +196,6 @@ export default function LessonDetailPage() {
       const lessonJson = await lessonRes.json()
       setLessonTitle(lessonJson.data?.title ?? "")
       setSentences(sentencesResult.rows)
-      // 拉全了才允许拖拽排序：半份列表提交上去会把课时顺序写乱
-      // （服务端 reorder 也会拒绝不完整的列表，这里是第一道防线）
       const incomplete = sentencesResult.rows.length < sentencesResult.total
       setReorderDisabled(incomplete)
       if (incomplete) {
@@ -157,45 +209,96 @@ export default function LessonDetailPage() {
     } finally {
       setLoading(false)
     }
-  }, [lessonId])
+  }, [lessonId, message])
 
-  useEffect(() => { loadLesson() }, [loadLesson])
+  useEffect(() => {
+    void loadLesson()
+  }, [loadLesson])
 
-  function selectSentence(s: Sentence) {
+  function applySelectSentence(s: Sentence) {
+    selectedIdRef.current = s.id
     setSelectedId(s.id)
     setEditEnglish(s.english)
     setEditChinese(s.chinese)
     setChunks(s.chunks ?? [])
   }
 
+  function selectSentence(s: Sentence) {
+    if (s.id === selectedId) return
+    if (isDirty) {
+      modal.confirm({
+        title: "有未保存的修改",
+        content: "当前句子的文本或断句已修改但尚未保存，切换后这些修改将丢失，确定切换吗？",
+        okText: "放弃修改并切换",
+        okButtonProps: { danger: true },
+        cancelText: "留在当前句",
+        onOk: () => applySelectSentence(s),
+      })
+      return
+    }
+    applySelectSentence(s)
+  }
+
+  function handleBackToCourse() {
+    if (isDirty) {
+      modal.confirm({
+        title: "有未保存的修改",
+        content: "当前句子有尚未保存的更改，确定放弃修改并返回课程详情吗？",
+        okText: "放弃修改并返回",
+        okButtonProps: { danger: true },
+        cancelText: "取消",
+        onOk: () => router.push(`/admin/courses/${courseId}`),
+      })
+      return
+    }
+    router.push(`/admin/courses/${courseId}`)
+  }
+
   async function saveBasicInfo() {
     if (!selectedId) return
+    const targetId = selectedId
+    setSavingBasic(true)
     try {
-      await fetch(`/api/admin/sentences/${selectedId}`, {
+      const res = await fetch(`/api/admin/sentences/${targetId}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ english: editEnglish, chinese: editChinese }),
       })
-      setSentences((prev) => prev.map((s) => s.id === selectedId ? { ...s, english: editEnglish, chinese: editChinese } : s))
+      const json = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        throw new Error(json?.error ?? "保存失败")
+      }
+      setSentences((prev) =>
+        prev.map((s) =>
+          s.id === targetId ? { ...s, english: editEnglish, chinese: editChinese } : s,
+        ),
+      )
       message.success("已保存")
-    } catch {
-      message.error("保存失败")
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : "保存失败")
+    } finally {
+      setSavingBasic(false)
     }
   }
 
   async function saveChunks() {
     if (!selectedId) return
+    const targetId = selectedId
     setSavingChunks(true)
     try {
-      await fetch(`/api/admin/sentences/${selectedId}`, {
+      const res = await fetch(`/api/admin/sentences/${targetId}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ chunks }),
       })
-      setSentences((prev) => prev.map((s) => s.id === selectedId ? { ...s, chunks } : s))
+      const json = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        throw new Error(json?.error ?? "保存断句失败")
+      }
+      setSentences((prev) => prev.map((s) => (s.id === targetId ? { ...s, chunks } : s)))
       message.success("断句已保存")
-    } catch {
-      message.error("保存失败")
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : "保存断句失败")
     } finally {
       setSavingChunks(false)
     }
@@ -203,18 +306,38 @@ export default function LessonDetailPage() {
 
   async function handleSplit() {
     if (!selectedId) return
+    const targetId = selectedId
+    const nextEnglish = editEnglish
+    const nextChinese = editChinese
     setSplitting(true)
     try {
-      // save latest english first
-      await fetch(`/api/admin/sentences/${selectedId}`, {
+      const saveRes = await fetch(`/api/admin/sentences/${targetId}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ english: editEnglish, chinese: editChinese }),
+        body: JSON.stringify({ english: nextEnglish, chinese: nextChinese }),
       })
-      const res = await fetch(`/api/admin/sentences/${selectedId}/split`, { method: "POST" })
-      const json = await res.json()
-      if (!res.ok) throw new Error(json.error)
-      setChunks(json.data.chunks)
+      const saveJson = await saveRes.json().catch(() => ({}))
+      if (!saveRes.ok) {
+        throw new Error(saveJson?.error ?? "保存句子内容失败")
+      }
+
+      const res = await fetch(`/api/admin/sentences/${targetId}/split`, { method: "POST" })
+      const json = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(json?.error ?? "AI 拆分失败")
+
+      const newChunks = (json.data?.chunks ?? []) as Chunk[]
+      // 同步写回 sentences 数组，防止切到别的句子再切回来时丢失刚生成的 AI 拆分结果
+      setSentences((prev) =>
+        prev.map((s) =>
+          s.id === targetId
+            ? { ...s, english: nextEnglish, chinese: nextChinese, chunks: newChunks }
+            : s,
+        ),
+      )
+      // 仅当用户当前仍停留在该句时更新右侧编辑器状态，避免异步覆盖已切换的新句
+      if (selectedIdRef.current === targetId) {
+        setChunks(newChunks)
+      }
       message.success("AI 拆分完成")
     } catch (err) {
       message.error(err instanceof Error ? err.message : "AI 拆分失败")
@@ -246,12 +369,18 @@ export default function LessonDetailPage() {
     try {
       let res: Response
       if (aiTab === "file") {
-        if (!aiFile?.originFileObj) return message.error("请先选择文件")
+        if (!aiFile?.originFileObj) {
+          message.error("请先选择文件")
+          return
+        }
         const form = new FormData()
         form.append("file", aiFile.originFileObj)
         res = await fetch("/api/admin/ai/extract-sentences", { method: "POST", body: form })
       } else {
-        if (!aiText.trim()) return message.error("请输入文本内容")
+        if (!aiText.trim()) {
+          message.error("请输入文本内容")
+          return
+        }
         res = await fetch("/api/admin/ai/extract-sentences", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -261,7 +390,10 @@ export default function LessonDetailPage() {
       const json = await res.json()
       if (!res.ok) throw new Error(json.error)
       const newRows: { english: string; chinese: string }[] = json.sentences ?? []
-      if (newRows.length === 0) return message.warning("未提取到有效句子")
+      if (newRows.length === 0) {
+        message.warning("未提取到有效句子")
+        return
+      }
       setAddRows((prev) => {
         const existing = prev.filter((r) => r.english.trim())
         return [...existing, ...newRows]
@@ -284,10 +416,14 @@ export default function LessonDetailPage() {
 
   async function batchAddSentences() {
     const valid = addRows.filter((r) => r.english.trim())
-    if (valid.length === 0) return message.error("请至少输入一条英文句子")
+    if (valid.length === 0) {
+      message.error("请至少输入一条英文句子")
+      return
+    }
     setAddingRows(true)
+    // 取当前最大 sortOrder + 1，避免删除中间句子后 sentences.length 与既有 sortOrder 碰撞
+    const baseSortOrder = Math.max(-1, ...sentences.map((s) => s.sortOrder ?? 0)) + 1
     try {
-      // Step 1: 创建所有句子
       const results: Sentence[] = []
       for (let i = 0; i < valid.length; i++) {
         const res = await fetch("/api/admin/sentences", {
@@ -297,7 +433,7 @@ export default function LessonDetailPage() {
             lessonId,
             english: valid[i].english.trim(),
             chinese: valid[i].chinese.trim(),
-            sortOrder: sentences.length + i,
+            sortOrder: baseSortOrder + i,
           }),
         })
         const json = await res.json()
@@ -306,30 +442,50 @@ export default function LessonDetailPage() {
       }
       setSentences((prev) => [...prev, ...results])
       setAddModalOpen(false)
-      if (results.length > 0) selectSentence(results[results.length - 1])
+      if (results.length > 0) applySelectSentence(results[results.length - 1])
 
-      // Step 2: 并行 AI 拆分所有句子
       message.loading({ content: `正在 AI 拆分 ${results.length} 条句子…`, key: "batch-split" })
       const splitResults = await Promise.allSettled(
-        results.map((s) =>
-          fetch(`/api/admin/sentences/${s.id}/split`, { method: "POST" })
-            .then((r) => r.json())
-            .then((j) => ({ id: s.id, chunks: (j.data?.chunks ?? null) as Chunk[] | null }))
-        )
+        results.map(async (s) => {
+          const r = await fetch(`/api/admin/sentences/${s.id}/split`, { method: "POST" })
+          if (!r.ok) throw new Error("split failed")
+          const j = await r.json()
+          return { id: s.id, chunks: (j.data?.chunks ?? null) as Chunk[] | null }
+        }),
       )
-      // 更新本地句子列表中的 chunks
+
+      const splitMap = new Map<string, Chunk[]>()
+      for (const sr of splitResults) {
+        if (sr.status === "fulfilled" && sr.value.chunks) {
+          splitMap.set(sr.value.id, sr.value.chunks)
+        }
+      }
+
       setSentences((prev) =>
         prev.map((s) => {
-          const hit = splitResults.find((r) => r.status === "fulfilled" && r.value.id === s.id)
-          return hit?.status === "fulfilled" && hit.value.chunks ? { ...s, chunks: hit.value.chunks } : s
-        })
+          const c = splitMap.get(s.id)
+          return c ? { ...s, chunks: c } : s
+        }),
       )
-      // 如果最后一条句子仍被选中，同步更新右侧 chunk 编辑器
-      const lastSplit = splitResults[splitResults.length - 1]
-      if (lastSplit?.status === "fulfilled" && lastSplit.value.chunks) {
-        setChunks(lastSplit.value.chunks)
+
+      // 用 selectedIdRef 检查用户此刻选中的句子是否属于刚刚完成拆分的目标句，防止异步竞态覆盖
+      const activeSelectedId = selectedIdRef.current
+      if (activeSelectedId && splitMap.has(activeSelectedId)) {
+        setChunks(splitMap.get(activeSelectedId)!)
       }
-      message.success({ content: `已添加 ${results.length} 条句子并完成 AI 拆分`, key: "batch-split" })
+
+      const failCount = results.length - splitMap.size
+      if (failCount > 0) {
+        message.warning({
+          content: `已添加 ${results.length} 条句子，其中 ${failCount} 条 AI 拆分失败可手动重试`,
+          key: "batch-split",
+        })
+      } else {
+        message.success({
+          content: `已添加 ${results.length} 条句子并完成 AI 拆分`,
+          key: "batch-split",
+        })
+      }
     } catch (err) {
       message.error(err instanceof Error ? err.message : "添加失败")
     } finally {
@@ -338,30 +494,57 @@ export default function LessonDetailPage() {
   }
 
   async function deleteSentence(sid: string) {
-    await fetch(`/api/admin/sentences/${sid}`, { method: "DELETE" })
-    setSentences((prev) => prev.filter((s) => s.id !== sid))
-    if (selectedId === sid) { setSelectedId(null); setChunks([]) }
-    message.success("已删除")
+    try {
+      const res = await fetch(`/api/admin/sentences/${sid}`, { method: "DELETE" })
+      const json = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        throw new Error(json?.error ?? "删除失败")
+      }
+      setSentences((prev) => prev.filter((s) => s.id !== sid))
+      if (selectedId === sid) {
+        selectedIdRef.current = null
+        setSelectedId(null)
+        setEditEnglish("")
+        setEditChinese("")
+        setChunks([])
+      }
+      message.success("已移入回收站")
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : "删除失败")
+    }
   }
 
   function handleDragEnd(event: DragEndEvent) {
     const { active, over } = event
     if (!over || active.id === over.id) return
-    setSentences((prev) => {
-      const oldIndex = prev.findIndex((s) => s.id === active.id)
-      const newIndex = prev.findIndex((s) => s.id === over.id)
-      const next = arrayMove(prev, oldIndex, newIndex)
-      // debounced persist
-      if (reorderTimer.current) clearTimeout(reorderTimer.current)
-      reorderTimer.current = setTimeout(async () => {
-        await fetch(`/api/admin/lessons/${lessonId}/sentences/reorder`, {
+
+    const oldIndex = sentences.findIndex((s) => s.id === active.id)
+    const newIndex = sentences.findIndex((s) => s.id === over.id)
+    if (oldIndex < 0 || newIndex < 0) return
+
+    const next = arrayMove(sentences, oldIndex, newIndex).map((s, idx) => ({
+      ...s,
+      sortOrder: idx,
+    }))
+    setSentences(next)
+
+    if (reorderTimer.current) clearTimeout(reorderTimer.current)
+    reorderTimer.current = setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/admin/lessons/${lessonId}/sentences/reorder`, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ orderedIds: next.map((s) => s.id) }),
         })
-      }, 800)
-      return next
-    })
+        const json = await res.json().catch(() => ({}))
+        if (!res.ok) {
+          throw new Error(json?.error ?? "保存排序失败")
+        }
+      } catch (err) {
+        message.error(err instanceof Error ? err.message : "保存排序失败，正在重新同步顺序")
+        void loadLesson()
+      }
+    }, 800)
   }
 
   function handleChunkDragEnd(event: DragEndEvent) {
@@ -375,72 +558,142 @@ export default function LessonDetailPage() {
   }
 
   function updateChunk(order: number, field: "text" | "chinese", value: string) {
-    setChunks((prev) => prev.map((c) => c.order === order ? { ...c, [field]: value } : c))
+    setChunks((prev) => prev.map((c) => (c.order === order ? { ...c, [field]: value } : c)))
   }
 
   function deleteChunk(order: number) {
-    setChunks((prev) => prev.filter((c) => c.order !== order).map((c, i) => ({ ...c, order: i + 1 })))
+    setChunks((prev) =>
+      prev.filter((c) => c.order !== order).map((c, i) => ({ ...c, order: i + 1 })),
+    )
   }
 
   function addChunk() {
     setChunks((prev) => [...prev, { order: prev.length + 1, text: "", chinese: "" }])
   }
 
-  if (loading) return <div style={{ textAlign: "center", padding: 80 }}><Spin size="large" /></div>
+  if (loading) {
+    return (
+      <div style={{ textAlign: "center", padding: 80 }}>
+        <Spin size="large" />
+      </div>
+    )
+  }
 
   return (
-    <div style={{ padding: 24 }}>
-      <Space style={{ marginBottom: 16 }}>
-        <Button icon={<ArrowLeftOutlined />} type="link" onClick={() => router.push(`/admin/courses/${courseId}`)} style={{ paddingLeft: 0 }}>
+    <div style={{ padding: isMobile ? 12 : 24 }}>
+      <Space style={{ marginBottom: 16 }} wrap>
+        <Button
+          icon={<ArrowLeftOutlined />}
+          type="link"
+          onClick={handleBackToCourse}
+          style={{ paddingLeft: 0 }}
+        >
           返回课程详情
         </Button>
         <Text type="secondary">/ {lessonTitle}</Text>
+        {isDirty && <Tag color="warning">当前句子有未保存的修改</Tag>}
       </Space>
 
-      <Row gutter={16} style={{ height: "calc(100vh - 140px)" }}>
+      <Row
+        gutter={[16, 16]}
+        style={isMobile ? undefined : { height: "calc(100vh - 140px)" }}
+      >
         {/* 左侧：句子列表 */}
-        <Col xs={24} lg={10} style={{ height: "100%", display: "flex", flexDirection: "column" }}>
+        <Col
+          xs={24}
+          lg={10}
+          style={
+            isMobile
+              ? undefined
+              : { height: "100%", display: "flex", flexDirection: "column" }
+          }
+        >
           <Card
             title={`句子列表（${sentences.length} 条）`}
             extra={
-              <Button type="primary" size="small" icon={<PlusOutlined />} onClick={openAddModal}>
+              <Button
+                type="primary"
+                size="small"
+                icon={<PlusOutlined />}
+                onClick={openAddModal}
+              >
                 添加句子
               </Button>
             }
-            style={{ flex: 1, overflow: "hidden", display: "flex", flexDirection: "column" }}
-            styles={{ body: { flex: 1, overflow: "auto", padding: "8px 0" } }}
+            style={
+              isMobile
+                ? undefined
+                : { flex: 1, overflow: "hidden", display: "flex", flexDirection: "column" }
+            }
+            styles={{
+              body: isMobile
+                ? { maxHeight: "48vh", overflowY: "auto", padding: "8px 0" }
+                : { flex: 1, overflow: "auto", padding: "8px 0" },
+            }}
           >
             {sentences.length === 0 ? (
               <Empty description="暂无句子，点击右上角添加" image={Empty.PRESENTED_IMAGE_SIMPLE} />
             ) : (
               <DndContext
-                // 空 sensors = 禁用拖拽（列表不完整时不允许改顺序）
                 sensors={reorderDisabled ? [] : sensors}
                 collisionDetection={closestCenter}
                 onDragEnd={handleDragEnd}
               >
-                <SortableContext items={sentences.map((s) => s.id)} strategy={verticalListSortingStrategy}>
+                <SortableContext
+                  items={sentences.map((s) => s.id)}
+                  strategy={verticalListSortingStrategy}
+                >
                   {sentences.map((s) => (
                     <SortableItem key={s.id} id={s.id}>
                       {({ dragHandle }) => (
                         <div
                           onClick={() => selectSentence(s)}
                           style={{
-                            display: "flex", alignItems: "center", padding: "8px 12px", cursor: "pointer",
-                            background: selectedId === s.id ? "rgba(99, 102, 241, 0.15)" : "transparent",
-                            borderLeft: selectedId === s.id ? "3px solid #6366f1" : "3px solid transparent",
+                            display: "flex",
+                            alignItems: "center",
+                            padding: "8px 12px",
+                            cursor: "pointer",
+                            background:
+                              selectedId === s.id ? "rgba(99, 102, 241, 0.15)" : "transparent",
+                            borderLeft:
+                              selectedId === s.id
+                                ? "3px solid #6366f1"
+                                : "3px solid transparent",
                           }}
                         >
                           {dragHandle}
                           <div style={{ flex: 1, minWidth: 0 }}>
-                            <Text ellipsis style={{ display: "block", fontSize: 13 }}>{s.english || <Text type="secondary">（空句子）</Text>}</Text>
-                            <Text type="secondary" ellipsis style={{ display: "block", fontSize: 12 }}>{s.chinese}</Text>
+                            <Text ellipsis style={{ display: "block", fontSize: 13 }}>
+                              {s.english || <Text type="secondary">（空句子）</Text>}
+                            </Text>
+                            <Text
+                              type="secondary"
+                              ellipsis
+                              style={{ display: "block", fontSize: 12 }}
+                            >
+                              {s.chinese}
+                            </Text>
                           </div>
                           {s.chunks && s.chunks.length > 0 && (
-                            <Tag color="blue" style={{ marginLeft: 4, fontSize: 10 }}>{s.chunks.length}段</Tag>
+                            <Tag color="blue" style={{ marginLeft: 4, fontSize: 10 }}>
+                              {s.chunks.length}段
+                            </Tag>
                           )}
-                          <Popconfirm title="删除此句子？" onConfirm={(e) => { e?.stopPropagation(); deleteSentence(s.id) }} onCancel={(e) => e?.stopPropagation()}>
-                            <Button size="small" type="text" danger icon={<DeleteOutlined />} onClick={(e) => e.stopPropagation()} />
+                          <Popconfirm
+                            title="将此句子移入回收站？"
+                            onConfirm={(e) => {
+                              e?.stopPropagation()
+                              void deleteSentence(s.id)
+                            }}
+                            onCancel={(e) => e?.stopPropagation()}
+                          >
+                            <Button
+                              size="small"
+                              type="text"
+                              danger
+                              icon={<DeleteOutlined />}
+                              onClick={(e) => e.stopPropagation()}
+                            />
                           </Popconfirm>
                         </div>
                       )}
@@ -453,22 +706,45 @@ export default function LessonDetailPage() {
         </Col>
 
         {/* 右侧：编辑面板 */}
-        <Col xs={24} lg={14} style={{ height: "100%", display: "flex", flexDirection: "column" }}>
+        <Col
+          xs={24}
+          lg={14}
+          style={
+            isMobile
+              ? undefined
+              : { height: "100%", display: "flex", flexDirection: "column" }
+          }
+        >
           {!selected ? (
-            <Card style={{ flex: 1 }}>
+            <Card style={isMobile ? undefined : { flex: 1 }}>
               <Empty description="请在左侧选择一个句子" />
             </Card>
           ) : (
             <Card
-              style={{ flex: 1, overflow: "hidden", display: "flex", flexDirection: "column" }}
-              styles={{ body: { flex: 1, overflow: "auto" } }}
+              style={
+                isMobile
+                  ? undefined
+                  : { flex: 1, overflow: "hidden", display: "flex", flexDirection: "column" }
+              }
+              styles={{ body: isMobile ? undefined : { flex: 1, overflow: "auto" } }}
               title={<Text strong>编辑句子</Text>}
               extra={
-                <Space>
-                  <Button icon={<BulbOutlined />} loading={analyzing} onClick={() => handleAnalyze()} size="small">
+                <Space wrap>
+                  <Button
+                    icon={<BulbOutlined />}
+                    loading={analyzing}
+                    onClick={() => handleAnalyze()}
+                    size="small"
+                  >
                     句子分析
                   </Button>
-                  <Button icon={<ScissorOutlined />} loading={splitting} onClick={handleSplit} size="small" type="primary">
+                  <Button
+                    icon={<ScissorOutlined />}
+                    loading={splitting}
+                    onClick={handleSplit}
+                    size="small"
+                    type="primary"
+                  >
                     AI 拆分
                   </Button>
                 </Space>
@@ -476,7 +752,9 @@ export default function LessonDetailPage() {
             >
               <Space direction="vertical" style={{ width: "100%" }} size="middle">
                 <div>
-                  <Text strong style={{ fontSize: 12 }}>英文句子</Text>
+                  <Text strong style={{ fontSize: 12 }}>
+                    英文句子
+                  </Text>
                   <Input.TextArea
                     rows={2}
                     value={editEnglish}
@@ -485,32 +763,67 @@ export default function LessonDetailPage() {
                   />
                 </div>
                 <div>
-                  <Text strong style={{ fontSize: 12 }}>中文翻译</Text>
+                  <Text strong style={{ fontSize: 12 }}>
+                    中文翻译
+                  </Text>
                   <Input
                     value={editChinese}
                     onChange={(e) => setEditChinese(e.target.value)}
                     style={{ marginTop: 4 }}
                   />
                 </div>
-                <Button icon={<SaveOutlined />} onClick={saveBasicInfo} size="small">
-                  保存句子内容
-                </Button>
+                <Space>
+                  <Button
+                    type={isBasicDirty ? "primary" : "default"}
+                    icon={<SaveOutlined />}
+                    onClick={saveBasicInfo}
+                    loading={savingBasic}
+                    size="small"
+                  >
+                    保存句子内容
+                  </Button>
+                  {isBasicDirty && (
+                    <Text type="warning" style={{ fontSize: 12 }}>
+                      内容已修改，请记得保存
+                    </Text>
+                  )}
+                </Space>
 
                 <Divider style={{ margin: "4px 0" }}>
-                  <Text type="secondary" style={{ fontSize: 12 }}>断句列表（可拖拽排序）</Text>
+                  <Text type="secondary" style={{ fontSize: 12 }}>
+                    断句列表（可拖拽排序）
+                  </Text>
                 </Divider>
 
                 {chunks.length === 0 ? (
-                  <Text type="secondary" style={{ fontSize: 12 }}>暂无断句，点击「AI 拆分」自动生成，或手动添加</Text>
+                  <Text type="secondary" style={{ fontSize: 12 }}>
+                    暂无断句，点击「AI 拆分」自动生成，或手动添加
+                  </Text>
                 ) : (
-                  <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleChunkDragEnd}>
-                    <SortableContext items={chunks.map((c) => String(c.order))} strategy={verticalListSortingStrategy}>
+                  <DndContext
+                    sensors={sensors}
+                    collisionDetection={closestCenter}
+                    onDragEnd={handleChunkDragEnd}
+                  >
+                    <SortableContext
+                      items={chunks.map((c) => String(c.order))}
+                      strategy={verticalListSortingStrategy}
+                    >
                       {chunks.map((chunk) => (
                         <SortableItem key={String(chunk.order)} id={String(chunk.order)}>
                           {({ dragHandle }) => (
-                            <div style={{ display: "flex", gap: 8, alignItems: "flex-start", marginBottom: 8 }}>
+                            <div
+                              style={{
+                                display: "flex",
+                                gap: 8,
+                                alignItems: "flex-start",
+                                marginBottom: 8,
+                              }}
+                            >
                               {dragHandle}
-                              <Tag style={{ minWidth: 24, textAlign: "center", flexShrink: 0 }}>{chunk.order}</Tag>
+                              <Tag style={{ minWidth: 24, textAlign: "center", flexShrink: 0 }}>
+                                {chunk.order}
+                              </Tag>
                               <div style={{ flex: 1, minWidth: 0 }}>
                                 <Input
                                   size="small"
@@ -522,11 +835,19 @@ export default function LessonDetailPage() {
                                 <Input
                                   size="small"
                                   value={chunk.chinese}
-                                  onChange={(e) => updateChunk(chunk.order, "chinese", e.target.value)}
+                                  onChange={(e) =>
+                                    updateChunk(chunk.order, "chinese", e.target.value)
+                                  }
                                   placeholder="短语中文"
                                 />
                               </div>
-                              <Button size="small" type="text" danger icon={<DeleteOutlined />} onClick={() => deleteChunk(chunk.order)} />
+                              <Button
+                                size="small"
+                                type="text"
+                                danger
+                                icon={<DeleteOutlined />}
+                                onClick={() => deleteChunk(chunk.order)}
+                              />
                             </div>
                           )}
                         </SortableItem>
@@ -535,11 +856,24 @@ export default function LessonDetailPage() {
                   </DndContext>
                 )}
 
-                <Space>
-                  <Button size="small" icon={<PlusOutlined />} onClick={addChunk}>添加短句</Button>
-                  <Button size="small" type="primary" icon={<SaveOutlined />} onClick={saveChunks} loading={savingChunks}>
+                <Space wrap>
+                  <Button size="small" icon={<PlusOutlined />} onClick={addChunk}>
+                    添加短句
+                  </Button>
+                  <Button
+                    size="small"
+                    type="primary"
+                    icon={<SaveOutlined />}
+                    onClick={saveChunks}
+                    loading={savingChunks}
+                  >
                     保存断句
                   </Button>
+                  {isChunksDirty && (
+                    <Text type="warning" style={{ fontSize: 12 }}>
+                      断句有未保存的改动
+                    </Text>
+                  )}
                 </Space>
               </Space>
             </Card>
@@ -554,22 +888,57 @@ export default function LessonDetailPage() {
         onCancel={() => setAddModalOpen(false)}
         onOk={batchAddSentences}
         okText={`添加 ${addRows.filter((r) => r.english.trim()).length} 条`}
-        okButtonProps={{ loading: addingRows, disabled: addRows.filter((r) => r.english.trim()).length === 0 }}
+        okButtonProps={{
+          loading: addingRows,
+          disabled: addRows.filter((r) => r.english.trim()).length === 0,
+        }}
         width={700}
         destroyOnHidden
       >
-        {/* 表头 */}
-        <div style={{ display: "flex", gap: 8, padding: "0 0 6px", borderBottom: "1px solid var(--ant-color-border)", marginBottom: 8 }}>
-          <div style={{ width: 28, flexShrink: 0, fontSize: 12, color: "var(--ant-color-text-secondary)", textAlign: "center" }}>#</div>
-          <div style={{ flex: 2, fontSize: 12, color: "var(--ant-color-text-secondary)" }}>英文句子 *</div>
-          <div style={{ flex: 1, fontSize: 12, color: "var(--ant-color-text-secondary)" }}>中文翻译（可选）</div>
+        <div
+          style={{
+            display: "flex",
+            gap: 8,
+            padding: "0 0 6px",
+            borderBottom: "1px solid var(--ant-color-border)",
+            marginBottom: 8,
+          }}
+        >
+          <div
+            style={{
+              width: 28,
+              flexShrink: 0,
+              fontSize: 12,
+              color: "var(--ant-color-text-secondary)",
+              textAlign: "center",
+            }}
+          >
+            #
+          </div>
+          <div style={{ flex: 2, fontSize: 12, color: "var(--ant-color-text-secondary)" }}>
+            英文句子 *
+          </div>
+          <div style={{ flex: 1, fontSize: 12, color: "var(--ant-color-text-secondary)" }}>
+            中文翻译（可选）
+          </div>
           <div style={{ width: 32, flexShrink: 0 }} />
         </div>
-        {/* 行列表 */}
         <div style={{ maxHeight: 400, overflowY: "auto" }}>
           {addRows.map((row, idx) => (
-            <div key={idx} style={{ display: "flex", gap: 8, marginBottom: 8, alignItems: "flex-start" }}>
-              <div style={{ width: 28, flexShrink: 0, paddingTop: 6, fontSize: 12, color: "var(--ant-color-text-secondary)", textAlign: "center" }}>
+            <div
+              key={idx}
+              style={{ display: "flex", gap: 8, marginBottom: 8, alignItems: "flex-start" }}
+            >
+              <div
+                style={{
+                  width: 28,
+                  flexShrink: 0,
+                  paddingTop: 6,
+                  fontSize: 12,
+                  color: "var(--ant-color-text-secondary)",
+                  textAlign: "center",
+                }}
+              >
                 {idx + 1}
               </div>
               <Input.TextArea
@@ -577,13 +946,21 @@ export default function LessonDetailPage() {
                 rows={2}
                 placeholder="请输入英文句子"
                 value={row.english}
-                onChange={(e) => setAddRows((prev) => prev.map((r, i) => i === idx ? { ...r, english: e.target.value } : r))}
+                onChange={(e) =>
+                  setAddRows((prev) =>
+                    prev.map((r, i) => (i === idx ? { ...r, english: e.target.value } : r)),
+                  )
+                }
               />
               <Input
                 style={{ flex: 1, marginTop: 2 }}
                 placeholder="中文翻译"
                 value={row.chinese}
-                onChange={(e) => setAddRows((prev) => prev.map((r, i) => i === idx ? { ...r, chinese: e.target.value } : r))}
+                onChange={(e) =>
+                  setAddRows((prev) =>
+                    prev.map((r, i) => (i === idx ? { ...r, chinese: e.target.value } : r)),
+                  )
+                }
               />
               <Button
                 size="small"
@@ -606,7 +983,10 @@ export default function LessonDetailPage() {
           </Button>
           <Button
             type="dashed"
-            onClick={() => { setAiTab("text"); setAiModalOpen(true) }}
+            onClick={() => {
+              setAiTab("text")
+              setAiModalOpen(true)
+            }}
           >
             一键 AI 生成
           </Button>
@@ -617,7 +997,10 @@ export default function LessonDetailPage() {
       <Modal
         title="AI 智能生成句子"
         open={aiModalOpen}
-        onCancel={() => { setAiModalOpen(false); setAiFile(null) }}
+        onCancel={() => {
+          setAiModalOpen(false)
+          setAiFile(null)
+        }}
         footer={null}
         width={600}
         destroyOnHidden
@@ -691,10 +1074,14 @@ export default function LessonDetailPage() {
 
       {/* 句子成分分析 Drawer */}
       <Drawer
-        title={`句子分析：${selected?.english ?? ""}`}
+        title={
+          <Text ellipsis style={{ display: "block", maxWidth: "calc(100vw - 180px)" }}>
+            句子分析：{selected?.english ?? ""}
+          </Text>
+        }
         open={analysisDrawer}
         onClose={() => setAnalysisDrawer(false)}
-        width={520}
+        width="min(520px, 100vw)"
         extra={
           <Button size="small" loading={analyzing} onClick={() => handleAnalyze(true)}>
             重新生成
@@ -713,7 +1100,9 @@ export default function LessonDetailPage() {
               ["相关例句", "relatedExamples"],
             ].map(([label, key]) => (
               <div key={key}>
-                <Title level={5} style={{ marginBottom: 4 }}>{label}</Title>
+                <Title level={5} style={{ marginBottom: 4 }}>
+                  {label}
+                </Title>
                 <Text style={{ whiteSpace: "pre-wrap", fontSize: 13 }}>{analysisData[key]}</Text>
               </div>
             ))}

@@ -50,6 +50,15 @@ export function useAdminFetch<T>(url: string | null): AdminFetchResult<T> {
     fetch(url)
       .then(async (r) => {
         if (!r.ok) {
+          if (
+            r.status === 401 &&
+            typeof window !== "undefined" &&
+            window.location.pathname !== "/admin/login"
+          ) {
+            const target = encodeURIComponent(window.location.pathname + window.location.search)
+            window.location.replace(`/admin/login?redirect=${target}`)
+            throw new Error("登录状态已失效，正在跳转登录页…")
+          }
           // 接口的失败信息（比如 Events 接口的 400 Invalid id）比 HTTP 状态码有用
           const body = await r.json().catch(() => ({}))
           throw new Error(body.error ?? `HTTP ${r.status}`)

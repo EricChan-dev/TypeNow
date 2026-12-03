@@ -29,7 +29,6 @@ export async function GET(request: Request) {
       sourceName: incubatorProjects.sourceName,
       reviewNote: incubatorProjects.reviewNote,
       courseId: incubatorProjects.courseId,
-      // 版权声明与下架痕迹：审核员要能一眼看到作者认的什么账（设计稿 §9）
       rightsBasis: incubatorProjects.rightsBasis,
       takenDownAt: incubatorProjects.takenDownAt,
       takedownReason: incubatorProjects.takedownReason,
@@ -44,10 +43,12 @@ export async function GET(request: Request) {
     .leftJoin(users, eq(users.id, incubatorProjects.ownerId))
 
   const rows = status
-    ? await base.where(eq(incubatorProjects.status, status as "review")).limit(200)
+    ? await base
+        .where(eq(incubatorProjects.status, status as "review"))
+        .orderBy(desc(incubatorProjects.createdAt))
+        .limit(200)
     : await base.orderBy(desc(incubatorProjects.createdAt)).limit(200)
 
-  // 待审核的排在前面（SQL 里做会更漂亮，但这里最多 200 行，排序放内存足够且更好读）
   rows.sort((a, b) => {
     const rank = (s: string) => (s === "review" ? 0 : s === "draft" ? 2 : 1)
     if (rank(a.status) !== rank(b.status)) return rank(a.status) - rank(b.status)

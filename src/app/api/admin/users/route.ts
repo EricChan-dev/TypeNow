@@ -112,10 +112,13 @@ export async function GET(request: Request) {
 
   if (active) {
     // 「这个时间范围内练过」= 练习记录的时间落在窗口内，而不是用户的注册时间
+    const activeWindow: SQL[] = []
+    if (from) activeWindow.push(gte(practiceRecords.createdAt, from))
+    if (to) activeWindow.push(lte(practiceRecords.createdAt, to))
     const practiced = database
       .select({ userId: practiceRecords.userId })
       .from(practiceRecords)
-      .where(from ? gte(practiceRecords.createdAt, from) : undefined)
+      .where(activeWindow.length > 0 ? and(...activeWindow) : undefined)
     conditions.push(inArray(users.id, practiced))
   }
 
@@ -160,6 +163,7 @@ export async function GET(request: Request) {
     createdAt: sql`${users.createdAt}`,
     name: sql`${users.name}`,
     phone: sql`${users.phone}`,
+    phoneMasked: sql`${users.phone}`,
     level: sql`${users.level}`,
     coins: sql`${users.coins}`,
     diamonds: sql`${users.diamonds}`,

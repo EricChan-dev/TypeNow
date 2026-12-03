@@ -3,16 +3,8 @@ import { and, desc, eq } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { wecomKfMessages } from "@/lib/db/schema"
 import { requireAdmin } from "@/lib/admin-auth"
+import { logAdminAction } from "@/lib/admin-audit"
 import { getWecomKfConfig, recordOutgoing, sendKfText } from "@/lib/wecom-kf"
-
-/**
- * 单个会话的消息列表与人工回复。
- *
- * 发送与落库是两步（先调企业微信、成功后才写库）：失败时不写库，
- * 后台就不会出现"看起来发出去了、用户其实没收到"的假记录。
- * 反过来如果发成功但落库失败，用户收到了、后台看不见 —— 这一侧可接受：
- * 重发一次用户最多看到两条一样的，比丢掉回复强。
- */
 
 const MAX_CONTENT = 2000
 
@@ -35,7 +27,6 @@ export async function GET(request: Request) {
   const limitParam = Number(new URL(request.url).searchParams.get("limit") ?? "60")
   const limit = Number.isFinite(limitParam) ? Math.min(Math.max(limitParam, 1), 200) : 60
 
-  // 取最近 N 条再反序，这样长会话打开时看到的是最新一屏，而不是半年前的
   const rows = await db
     .select()
     .from(wecomKfMessages)
@@ -88,12 +79,12 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: `回复内容超过 ${MAX_CONTENT} 字` }, { status: 400 })
   }
 
-  // msgid 由我们生成，带上管理员 id + 时间戳，避免企业微信侧去重把两次不同回复合并
   const msgid = `agent-${auth.userId.slice(0, 8)}-${Date.now()}`
   try {
     const res = await sendKfText({ openKfid, externalUserid, content, msgid })
+    const finalMsgid = res.msgid || msgid
     await recordOutgoing({
-      msgid: res.msgid || msgid,
+      msgid: finalMsgid,
       openKfid,
       externalUserid,
       sender: "agent",
@@ -101,7 +92,24 @@ export async function POST(request: Request) {
       content,
       operatorId: auth.userId,
     })
-    return NextResponse.json({ ok: true, msgid: res.msgid || msgid })
+
+    await logAdminAction(
+      auth,
+      {
+        action: "reply",
+        targetType: "support_message",
+        targetId: externalUserid,
+        targetLabel: `${openKfid}:${externalUserid}`,
+        detail: {
+          openKfid,
+          msgid: finalMsgid,
+          contentPreview: content.slice(0, 120),
+        },
+      },
+      request,
+    )
+
+    return NextResponse.json({ ok: true, msgid: finalMsgid })
   } catch (err) {
     console.error("[admin/support] 人工回复发送失败", err)
     return NextResponse.json(

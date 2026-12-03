@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import { requireAdmin } from "@/lib/admin-auth"
+import { logAdminAction } from "@/lib/admin-audit"
 import { checkAdminAiQuota, quotaExceededBody } from "@/lib/admin-ai-quota"
 import { llmCall } from "@/lib/llm"
 import { extractTextFromFile } from "@/lib/file-parser"
@@ -29,7 +30,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     return NextResponse.json(quotaExceededBody(quota), { status: 429 })
   }
 
-  await params // ensure params resolved (unused but required pattern)
+  const { id } = await params
 
   let text: string
   let lessonCount = "auto"
@@ -66,6 +67,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       systemPrompt: buildPrompt(lessonCount, sentencesPerLesson),
       userMessage: text,
       temperature: 0.4,
+      feature: "admin_course_generate",
+      userId: auth.userId,
     })
 
     const match = raw.match(/\{[\s\S]*\}/)
@@ -76,6 +79,22 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     if (!Array.isArray(result.lessons) || result.lessons.length === 0) {
       throw new Error("AI 未生成任何章节")
     }
+
+    const totalGeneratedSentences = result.lessons.reduce(
+      (sum, l) => sum + (Array.isArray(l.sentences) ? l.sentences.length : 0),
+      0,
+    )
+
+    await logAdminAction(auth, {
+      action: "analyze",
+      targetType: "course",
+      targetId: id,
+      detail: {
+        charCount: text.length,
+        lessonCount: result.lessons.length,
+        sentenceCount: totalGeneratedSentences,
+      },
+    }, req)
 
     return NextResponse.json(result)
   } catch (e) {

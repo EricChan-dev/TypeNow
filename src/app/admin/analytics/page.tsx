@@ -2,14 +2,32 @@
 
 import { useState } from "react"
 import Link from "next/link"
-import { Alert, Card, Col, Row, Space, Spin, Table, Tag, Typography } from "antd"
-import { LineChartOutlined } from "@ant-design/icons"
+import {
+  Alert,
+  Button,
+  Card,
+  Col,
+  Row,
+  Select,
+  Space,
+  Spin,
+  Table,
+  Tag,
+  Tooltip,
+  Typography,
+} from "antd"
+import { LineChartOutlined, ReloadOutlined } from "@ant-design/icons"
 import EChart from "@/components/admin/EChart"
 import MetricCard from "@/components/admin/MetricCard"
 import { funnelRateOption } from "@/lib/admin-chart-options"
 import { DEFAULT_RANGE, rangeQueryString, type StatsRange } from "@/lib/admin-range"
+import {
+  INTERNAL_SCOPES,
+  INTERNAL_SCOPE_LABELS,
+  type InternalScope,
+} from "@/lib/analytics-internal-scope"
 import { AdminRangePicker } from "@/components/admin/AdminRangePicker"
-import { eventsUrl, listUrl } from "@/lib/admin-links"
+import { eventsUrl, listUrl, type ListFilter } from "@/lib/admin-links"
 import { useAdminFetch } from "@/lib/admin-fetch"
 
 const { Title, Text } = Typography
@@ -51,7 +69,6 @@ interface FunnelData {
   }
 }
 
-/** 按来源拆解的一行。分母统一是这一行的注册数 —— 见下方口径说明。 */
 interface BreakdownRow {
   key: string
   label: string
@@ -66,13 +83,6 @@ interface Breakdown {
   bySignupChannel: BreakdownRow[]
   byReferral: BreakdownRow[]
   byUtmSource: BreakdownRow[]
-  /**
-   * 分渠道注册数之和与同期群总数的一致性。
-   *
-   * 不一致就说明两处口径漂移了（例如某一处改了时间过滤而另一处没改）。
-   * 这种情况**必须显式暴露**：报表里"分渠道加起来不等于总数"会让人先怀疑
-   * 数据错了，而不是怀疑口径不同，然后整页数字都不敢用。
-   */
   consistency: { registeredSum: number; cohortSize: number; consistent: boolean }
 }
 
@@ -81,49 +91,63 @@ function pct(v: number | null): string {
   return `${(v * 100).toFixed(1)}%`
 }
 
+interface DrillContext {
+  range: StatsRange
+  from: string | null
+  to: string | null
+  internal: InternalScope
+}
+
+function buildRangeListFilters(ctx: DrillContext): ListFilter[] {
+  if (ctx.range === "custom") {
+    return [
+      { field: "range", value: ctx.range },
+      { field: "from", value: ctx.from },
+      { field: "to", value: ctx.to },
+    ]
+  }
+  return [{ field: "range", value: ctx.range }]
+}
+
 /**
- * 每个漏斗步骤点进去看什么。
- *
- * 「可查指标背后的埋点详情」在这里落地：**埋点口径的步骤**直接钻到
- * /admin/events 的原始记录（并且带着当前时间范围，否则点过去看到的是全量，
- * 和报表上的数字对不上，会让人以为埋点丢了）；**数据库口径的步骤**没有
- * 对应的埋点可查，就送到权威列表页（用户 / 支付订单）。
- *
- * 不给出链接的步骤一律显示成纯文本，而不是"点了没反应"的假链接 ——
- * 假链接比没有链接更消耗信任。
+ * 每个漏斗步骤点进去看什么。自定义日期与内部流量口径一律随钻取链接透传。
  */
-function stepHref(step: FunnelStep, range: StatsRange): string | null {
+function stepHref(step: FunnelStep, ctx: DrillContext): string | null {
+  const customFrom = ctx.range === "custom" ? ctx.from : null
+  const customTo = ctx.range === "custom" ? ctx.to : null
+  const rangeFilters = buildRangeListFilters(ctx)
+
   switch (step.key) {
-    // 访客步骤没有对应的单一事件可筛，落点是"仅匿名"的原始记录 ——
-    // 也就是「来了但没注册」那批人，正是这一步要看的东西
     case "visited":
-      return eventsUrl({ range, identity: "anonymous" })
+      return eventsUrl({
+        range: ctx.range,
+        from: customFrom,
+        to: customTo,
+        identity: "anonymous",
+        internal: ctx.internal,
+      })
     case "course_open":
     case "lesson_start":
     case "trial_claimed":
     case "pricing_view":
-      return eventsUrl({ event: step.key, range })
+      return eventsUrl({
+        event: step.key,
+        range: ctx.range,
+        from: customFrom,
+        to: customTo,
+        internal: ctx.internal,
+      })
     case "registered":
-      // 同期群口径的第一步是"这段时间注册的人"，落点必须同样按注册时间筛
-      return listUrl("/admin/users", [{ field: "range", value: range }])
+      return listUrl("/admin/users", rangeFilters)
     case "practiced":
-      return listUrl("/admin/practice", [{ field: "range", value: range }])
+      return listUrl("/admin/practice", rangeFilters)
     case "paid":
-      return listUrl("/admin/payments", [
-        { field: "range", value: range },
-        { field: "status", value: "paid" },
-      ])
+      return listUrl("/admin/payments", [...rangeFilters, { field: "status", value: "paid" }])
     default:
       return null
   }
 }
 
-/**
- * 步骤来源标签。三种来源的失败模式完全不同，颜色必须能一眼区分：
- *   数据库（绿）—— 权威，不依赖客户端上报
- *   埋点（蓝）  —— 某个具体事件的次数/人数
- *   推导（青）  —— 由埋点算出来的量（目前只有访客数），不对应任何单个事件
- */
 const SOURCE_TAG: Record<FunnelStep["source"], { color: string; label: string }> = {
   db: { color: "green", label: "数据库" },
   events: { color: "blue", label: "埋点" },
@@ -136,55 +160,55 @@ const SOURCE_BAR: Record<FunnelStep["source"], string> = {
   traffic: "linear-gradient(90deg,#13c2c2,#87e8de)",
 }
 
-/**
- * 「看明细」的文案。
- *
- * 「访问站点」必须换一个说法：它的数字是**全部**独立访客（含后来注册的人），
- * 而落点只能给未登录的原始记录 —— 没有"按访客去重"的列表页，这是数据层的
- * 事实，不是实现偷懒。文案里写清是子集，比让人点进去发现数字对不上、
- * 然后怀疑埋点丢了要好得多。
- */
 function stepLinkLabel(step: FunnelStep): string {
   return step.key === "visited" ? "看未登录访客 →" : "看明细 →"
 }
 
-/**
- * 首启漏斗报表。
- *
- * 口径是**混合**的，界面上用标签明确标出每一步的数从哪来（见 SOURCE_TAG）：
- *   数据库（绿）—— 注册 / 练完至少一句 / 付费。权威，不依赖客户端上报。
- *   埋点（蓝）  —— 打开课程 / 进入练习 / 领取体验 / 看过定价。
- *   独立访客（青）—— 第一步「访问站点」，按 visitor 去重，含未注册的人。
- * 标出来是为了让人不会拿「埋点少报」去误判成「用户没做」。
- *
- * 第一步与其余各步**分母不同**（全站流量 vs 同期群），所以 cohortNote 与
- * 页面文案都要写清楚，否则「访客 100 → 注册 3」会被当成可以跟
- * 「注册 3 → 付费 0」连起来读的一段。
- *
- * 这一页只回答「首启漏斗转化如何」。事件分布、趋势、页面排行、原始记录
- * 全部在【埋点分析】页 —— 同一份数据在两个页面各画一遍，迟早会改出不一致。
- */
 export default function AnalyticsPage() {
   const [range, setRange] = useState<StatsRange>(DEFAULT_RANGE)
   const [rangeFrom, setRangeFrom] = useState<string | null>(null)
   const [rangeTo, setRangeTo] = useState<string | null>(null)
+  const [internal, setInternal] = useState<InternalScope>("hide")
 
-  const { data, loading, error } = useAdminFetch<FunnelData>(
-    `/api/admin/analytics/funnel?${rangeQueryString({ range, from: rangeFrom, to: rangeTo })}`,
+  const qs = rangeQueryString({ range, from: rangeFrom, to: rangeTo })
+  const apiUrl = `/api/admin/analytics/funnel?${qs}${internal !== "hide" ? `&internal=${internal}` : ""}`
+  const { data, loading, error, refetch } = useAdminFetch<FunnelData>(apiUrl)
+
+  // 保留上次成功拉取的数据，切换范围/口径或刷新时平滑过渡，不整页闪白
+  const [cachedData, setCachedData] = useState<FunnelData | null>(null)
+  if (data && data !== cachedData) {
+    setCachedData(data)
+  }
+  const viewData = data ?? cachedData
+
+  const toolbar = (
+    <Space wrap>
+      <AdminRangePicker
+        value={{ range, from: rangeFrom, to: rangeTo }}
+        onChange={(next) => {
+          setRange(next.range)
+          setRangeFrom(next.from)
+          setRangeTo(next.to)
+        }}
+      />
+      <Tooltip title="admin 账号与 dev 渠道测试号算内部流量；默认排除">
+        <Select
+          style={{ width: 136 }}
+          value={internal}
+          onChange={(v) => setInternal(v)}
+          options={INTERNAL_SCOPES.map((s) => ({
+            label: INTERNAL_SCOPE_LABELS[s],
+            value: s,
+          }))}
+        />
+      </Tooltip>
+      <Button icon={<ReloadOutlined />} onClick={refetch} loading={loading}>
+        刷新
+      </Button>
+    </Space>
   )
 
-  const rangeSegmented = (
-    <AdminRangePicker
-      value={{ range, from: rangeFrom, to: rangeTo }}
-      onChange={(next) => {
-        setRange(next.range)
-        setRangeFrom(next.from)
-        setRangeTo(next.to)
-      }}
-    />
-  )
-
-  if (loading) {
+  if (!viewData && loading) {
     return (
       <div style={{ display: "flex", justifyContent: "center", padding: 80 }}>
         <Spin />
@@ -192,120 +216,152 @@ export default function AnalyticsPage() {
     )
   }
 
-  if (error || !data) {
+  if (!viewData) {
     return (
       <div>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 12 }}>
-          <Title level={3} style={{ margin: 0 }}>数据分析</Title>
-          {rangeSegmented}
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            flexWrap: "wrap",
+            gap: 12,
+          }}
+        >
+          <Title level={3} style={{ margin: 0 }}>
+            数据分析
+          </Title>
+          {toolbar}
         </div>
-        <Alert style={{ marginTop: 16 }} type="error" showIcon message="加载失败" description={error ?? "无数据"} />
+        <Alert
+          style={{ marginTop: 16 }}
+          type="error"
+          showIcon
+          message="加载失败"
+          description={error ?? "无数据"}
+        />
       </div>
     )
   }
 
-  const top = data.funnel[0]?.value ?? 0
+  const drillCtx: DrillContext = {
+    range,
+    from: rangeFrom,
+    to: rangeTo,
+    internal,
+  }
+  const customFrom = range === "custom" ? rangeFrom : null
+  const customTo = range === "custom" ? rangeTo : null
+  const rangeFilters = buildRangeListFilters(drillCtx)
+
+  const top = viewData.funnel[0]?.value ?? 0
   const maxValue = Math.max(top, 1)
-  // 漏斗全为 0 时不要画一张空图 —— 新站点这才是常态，直接说明比空图好
-  const funnelEmpty = data.funnel.every((s) => s.value === 0)
+  const funnelEmpty = !loading && viewData.funnel.every((s) => s.value === 0)
 
   return (
     <div>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 12 }}>
-        <Title level={3} style={{ margin: 0 }}>数据分析</Title>
-        {rangeSegmented}
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          flexWrap: "wrap",
+          gap: 12,
+        }}
+      >
+        <Title level={3} style={{ margin: 0 }}>
+          数据分析
+        </Title>
+        {toolbar}
       </div>
       <Text type="secondary" style={{ display: "block", marginTop: 4 }}>
         首启漏斗 · 访问站点 → 注册 → 打开课程 → 进入练习 → 练完一句 → 领取体验 → 看定价 → 付费
       </Text>
 
-      {/* 获客：流量 → 注册。
-          这一段存在的唯一理由是回答「来了多少人、注册了多少」——
-          同期群口径的第一行就是"注册"，天然答不了这个问题（没注册的人在
-          cohort 之外），此前的后台因此完全没有获客顶端。 */}
-      <Card title={`获客（流量 → 注册 · ${data.rangeLabel}）`} style={{ marginTop: 20 }}>
+      {error ? (
+        <Alert style={{ marginTop: 16 }} type="error" showIcon message="加载失败" description={error} />
+      ) : null}
+
+      {/* 获客：流量 → 注册 */}
+      <Card
+        title={`获客（流量 → 注册 · ${viewData.rangeLabel}）`}
+        style={{ marginTop: 20, opacity: loading ? 0.75 : 1, transition: "opacity 0.2s" }}
+      >
         <Row gutter={[16, 16]}>
           <Col xs={12} md={8}>
             <MetricCard
               title="独立访客"
-              value={data.acquisition.visitors}
-              href={eventsUrl({ range, identity: "anonymous" })}
+              value={viewData.acquisition.visitors}
+              href={eventsUrl({
+                range,
+                from: customFrom,
+                to: customTo,
+                identity: "anonymous",
+                internal,
+              })}
               drillHint="仅看未登录的原始记录"
             />
           </Col>
           <Col xs={12} md={8}>
-            <MetricCard
-              title="其中已归属账号"
-              value={data.acquisition.converted}
-            />
+            <MetricCard title="其中已归属账号" value={viewData.acquisition.converted} />
           </Col>
           <Col xs={12} md={8}>
-            <MetricCard
-              title="注册转化率"
-              value={pct(data.acquisition.conversionRate)}
-            />
+            <MetricCard title="注册转化率" value={pct(viewData.acquisition.conversionRate)} />
           </Col>
         </Row>
 
-        {data.acquisition.visitorShortfall ? (
+        {viewData.acquisition.visitorShortfall ? (
           <Alert
             style={{ marginTop: 12 }}
             type="warning"
             showIcon
             message="访客数不完整，转化率暂不计算"
-            description={data.acquisition.note}
+            description={viewData.acquisition.note}
           />
         ) : (
           <Text type="secondary" style={{ display: "block", marginTop: 12, fontSize: 12 }}>
             「其中已归属账号」= 这批访客里后来注册/登录过的人；注册转化率 = 已归属账号 ÷ 独立访客。
-            {" "}{data.acquisition.note}
+            {" "}{viewData.acquisition.note}
           </Text>
         )}
       </Card>
 
-      {/* 关键指标：全部走数据库权威口径，且每一项都能点进构成它的记录。
-          这是「指标 → 埋点详情」闭环在漏斗页的一半 —— 另一半是下面每一步的「看明细」。 */}
-      <Row gutter={[16, 16]} style={{ marginTop: 20 }}>
+      {/* 关键指标 */}
+      <Row
+        gutter={[16, 16]}
+        style={{ marginTop: 20, opacity: loading ? 0.75 : 1, transition: "opacity 0.2s" }}
+      >
         <Col xs={12} md={6}>
           <MetricCard
-            title={`注册用户（${data.rangeLabel}）`}
-            value={data.domain.registered}
-            href={listUrl("/admin/users", [{ field: "range", value: range }])}
+            title={`注册用户（${viewData.rangeLabel}）`}
+            value={viewData.domain.registered}
+            href={listUrl("/admin/users", rangeFilters)}
             drillHint="这段时间注册的用户"
           />
         </Col>
         <Col xs={12} md={6}>
           <MetricCard
             title="练过至少一句"
-            value={data.domain.practicedUsers}
-            href={listUrl("/admin/users", [
-              { field: "range", value: range },
-              { field: "active", value: 1 },
-            ])}
+            value={viewData.domain.practicedUsers}
+            href={listUrl("/admin/users", [...rangeFilters, { field: "active", value: 1 }])}
             drillHint="这段时间练过的用户"
           />
         </Col>
         <Col xs={12} md={6}>
           <MetricCard
             title="付费用户"
-            value={data.domain.paidUsers}
-            href={listUrl("/admin/payments", [
-              { field: "range", value: range },
-              { field: "status", value: "paid" },
-            ])}
+            value={viewData.domain.paidUsers}
+            href={listUrl("/admin/payments", [...rangeFilters, { field: "status", value: "paid" }])}
             drillHint="已支付订单"
           />
         </Col>
         <Col xs={12} md={6}>
           <MetricCard
             title="累计收入"
-            value={(data.domain.revenueFen / 100).toFixed(2)}
+            value={(viewData.domain.revenueFen / 100).toFixed(2)}
             prefix="¥"
             valueStyle={{ color: "#22C55E" }}
-            href={listUrl("/admin/payments", [
-              { field: "range", value: range },
-              { field: "status", value: "paid" },
-            ])}
+            href={listUrl("/admin/payments", [...rangeFilters, { field: "status", value: "paid" }])}
             drillHint="已支付订单"
           />
         </Col>
@@ -317,25 +373,32 @@ export default function AnalyticsPage() {
       </Text>
 
       {/* 漏斗 */}
-      <Card title={`首启漏斗（${data.rangeLabel}）`} style={{ marginTop: 20 }}>
+      <Card title={`首启漏斗（${viewData.rangeLabel}）`} style={{ marginTop: 20 }}>
         <EChart
           option={funnelRateOption(
-            data.funnel.map((s) => ({ label: s.label, value: s.value, stepRate: s.stepRate })),
+            viewData.funnel.map((s) => ({ label: s.label, value: s.value, stepRate: s.stepRate })),
           )}
-          height={Math.max(220, data.funnel.length * 40)}
+          height={Math.max(220, viewData.funnel.length * 40)}
+          loading={loading}
           empty={funnelEmpty}
           emptyText="该时间范围内没有任何漏斗数据"
         />
 
         <div style={{ marginTop: 16 }}>
-          {data.funnel.map((step) => {
-            // 访客数被按注册数取下界时，条宽不能超过 100%，否则会撑破容器；
-            // 数字本身仍然照实显示（差异要显式暴露，而不是靠裁掉来隐藏）
+          {viewData.funnel.map((step) => {
             const width = Math.min(100, Math.round((step.value / maxValue) * 100))
-            const href = stepHref(step, range)
+            const href = stepHref(step, drillCtx)
             return (
               <div key={step.key} style={{ marginBottom: 14 }}>
-                <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginBottom: 4, flexWrap: "wrap" }}>
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "baseline",
+                    gap: 8,
+                    marginBottom: 4,
+                    flexWrap: "wrap",
+                  }}
+                >
                   <span style={{ fontWeight: 600, minWidth: 110 }}>{step.label}</span>
                   <Tag color={SOURCE_TAG[step.source].color} style={{ marginRight: 0 }}>
                     {SOURCE_TAG[step.source].label}
@@ -370,7 +433,7 @@ export default function AnalyticsPage() {
           type="warning"
           showIcon
           message="口径说明（两段分母不同）"
-          description={data.cohortNote}
+          description={viewData.cohortNote}
         />
 
         <Alert
@@ -391,33 +454,29 @@ export default function AnalyticsPage() {
         />
       </Card>
 
-      {/* 按来源拆解 —— 推广期"哪条渠道值得继续投"的答案在这里。
-          上面的漏斗只有一个总数，回答"整体转化如何"；这一段才回答"该投哪里"。 */}
-      <Card title={`按来源拆解（${data.rangeLabel}）`} style={{ marginTop: 20 }}>
+      {/* 按来源拆解 */}
+      <Card title={`按来源拆解（${viewData.rangeLabel}）`} style={{ marginTop: 20 }}>
         <Text type="secondary" style={{ fontSize: 12 }}>
-          三个维度用的是同一个同期群（都是「{data.rangeLabel}注册的 {data.cohortSize} 人」），
-          所以每一张表里的注册数之和都应当等于 {data.cohortSize}。
+          三个维度用的是同一个同期群（都是「{viewData.rangeLabel}注册的 {viewData.cohortSize} 人」），
+          所以每一张表里的注册数之和都应当等于 {viewData.cohortSize}。
           「练过率」「付费率」的分母都是本行的注册数，可以横向比。
         </Text>
 
-        {!data.breakdown.consistency.consistent ? (
+        {!viewData.breakdown.consistency.consistent ? (
           <Alert
             style={{ marginTop: 12 }}
             type="warning"
             showIcon
             message="分渠道注册数之和与同期群总数不一致，这一页的数字先不要用"
             description={
-              `分渠道相加得到 ${data.breakdown.consistency.registeredSum} 人，` +
-              `而同期群总数是 ${data.breakdown.consistency.cohortSize} 人。` +
+              `分渠道相加得到 ${viewData.breakdown.consistency.registeredSum} 人，` +
+              `而同期群总数是 ${viewData.breakdown.consistency.cohortSize} 人。` +
               `这说明两处的时间范围过滤口径漂移了（见 funnel 路由的注释），` +
               `需要先修代码再看数。`
             }
           />
         ) : null}
 
-        {/* 注册渠道 ≠ 用户从哪个平台看到你。
-            前者是"从哪个入口建的号"（公众号扫码 / 手机号 / 开放平台），
-            后者要看 UTM 来源。不写清楚一定会被误读成"微信带来的人"。 */}
         <Alert
           style={{ marginTop: 12 }}
           type="info"
@@ -433,9 +492,21 @@ export default function AnalyticsPage() {
           }
         />
 
-        <BreakdownTable title="按注册渠道" rows={data.breakdown.bySignupChannel} />
-        <BreakdownTable title="按推荐关系（推广 vs 自然）" rows={data.breakdown.byReferral} />
-        <BreakdownTable title="按 UTM 来源" rows={data.breakdown.byUtmSource} />
+        <BreakdownTable
+          title="按注册渠道"
+          rows={viewData.breakdown.bySignupChannel}
+          loading={loading}
+        />
+        <BreakdownTable
+          title="按推荐关系（推广 vs 自然）"
+          rows={viewData.breakdown.byReferral}
+          loading={loading}
+        />
+        <BreakdownTable
+          title="按 UTM 来源"
+          rows={viewData.breakdown.byUtmSource}
+          loading={loading}
+        />
 
         <Text type="secondary" style={{ display: "block", marginTop: 12, fontSize: 12 }}>
           「付费」与上方漏斗同口径：该渠道注册的人里，有多少人有过<b>已支付</b>订单。
@@ -448,7 +519,17 @@ export default function AnalyticsPage() {
           <LineChartOutlined />
           <Text>
             事件分布、趋势、页面排行、24 小时分布与原始记录都在{" "}
-            <Link href={eventsUrl({ range })}>埋点分析</Link> 页，可按事件 / 身份 / 页面 / 关键词筛。
+            <Link
+              href={eventsUrl({
+                range,
+                from: customFrom,
+                to: customTo,
+                internal,
+              })}
+            >
+              埋点分析
+            </Link>{" "}
+            页，可按事件 / 身份 / 页面 / 关键词筛。
           </Text>
         </Space>
       </Card>
@@ -456,18 +537,15 @@ export default function AnalyticsPage() {
   )
 }
 
-/**
- * 按来源拆解表。
- *
- * 存在的理由：上面那个漏斗只有一个总数，回答"整体转化如何"；
- * 而推广期要回答的是**"哪条渠道值得继续投"**。没有这个拆解，
- * "沉淀推广经验"就只是一句感觉，交不出数字。
- *
- * 分母统一是本行的注册数，所以「练过率」「付费率」两列可以直接横向比。
- * 不提供"占全部注册的比例"——那会诱导人把不同渠道的行当成互斥的一份总量，
- * 而它们本来就是互斥的（看 key 那一列）。
- */
-function BreakdownTable({ title, rows }: { title: string; rows: BreakdownRow[] }) {
+function BreakdownTable({
+  title,
+  rows,
+  loading,
+}: {
+  title: string
+  rows: BreakdownRow[]
+  loading: boolean
+}) {
   const columns = [
     { title: "来源", dataIndex: "label", key: "label" },
     {
@@ -512,6 +590,7 @@ function BreakdownTable({ title, rows }: { title: string; rows: BreakdownRow[] }
         scroll={{ x: "max-content" }}
         style={{ marginTop: 8 }}
         rowKey="key"
+        loading={loading}
         columns={columns}
         dataSource={rows}
         pagination={false}
