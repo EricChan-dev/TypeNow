@@ -33,6 +33,7 @@ import { GlobalSettingsModal } from "@/components/home/GlobalSettingsModal"
 import { PaymentSuccessReceipt } from "@/components/payment/PaymentReceipt"
 import { FeedbackModal } from "@/components/home/FeedbackModal"
 import { AddToDesktopModal } from "@/components/home/AddToDesktopModal"
+import { HomeLoadingCat } from "@/components/home/HomeLoadingCat"
 import { InstallAppEntry } from "@/components/home/InstallAppBanner"
 import { MembershipInfoModal } from "@/components/home/MembershipInfoModal"
 import { UserMenu } from "@/components/home/UserMenu"
@@ -258,14 +259,7 @@ export function HomeClientA() {
   }, [checkedIn, checkingIn, todaySentences, checkInGoal, router])
 
   if (loading) {
-    return (
-      <div className="flex items-center justify-center h-full">
-        <div className="flex flex-col items-center gap-3">
-          <Loader2 className="h-6 w-6 animate-spin" style={{ color: "var(--cr-accent)" }} />
-          <p className="text-sm" style={{ color: "var(--cr-ink-2)" }}>加载中…</p>
-        </div>
-      </div>
-    )
+    return <HomeLoadingCat />
   }
 
   const totalDurationHours = stats?.totalDurationHours ?? 0

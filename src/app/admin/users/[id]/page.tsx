@@ -1,30 +1,58 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import {
   Alert,
   App,
+  Avatar,
+  Badge,
   Button,
   Card,
+  Col,
   Descriptions,
+  Empty,
   Input,
   InputNumber,
   Modal,
+  Pagination,
   Popconfirm,
+  Popover,
+  Row,
+  Segmented,
   Select,
   Space,
   Spin,
+  Statistic,
   Table,
   Tag,
+  Timeline,
+  Tooltip,
   Typography,
 } from "antd"
 import { useParams } from "next/navigation"
 import Link from "next/link"
-import { eventLabel } from "@/lib/analytics-events"
+import {
+  EVENT_CATEGORIES,
+  EVENT_CATEGORY_LABELS,
+  eventLabel,
+  type EventCategory,
+} from "@/lib/analytics-events"
 import { describeSignupSource } from "@/lib/signup-source"
 import { useAdminFetch } from "@/lib/admin-fetch"
 import { listUrl } from "@/lib/admin-links"
 import { formatAdminTime } from "@/lib/admin-time"
+import {
+  EVENT_CATEGORY_COLORS,
+  buildUserJourney,
+  formatDurationMs,
+  formatEventPage,
+  formatEventProperties,
+  formatRelativeTime,
+  getEventCategory,
+  getEventCategoryLabel,
+  getEventDescription,
+  getUserStageBadge,
+} from "@/lib/admin-event-format"
 import { UserLearningOverview } from "@/components/admin/UserLearningOverview"
 import { CopyPhoneButton } from "@/components/admin/CopyPhoneButton"
 
@@ -49,15 +77,32 @@ interface EventRow {
   createdAt: string
 }
 
+interface EventsResponse {
+  data: EventRow[]
+  total: number
+  eventCounts?: Record<string, number>
+  categoryCounts?: Record<EventCategory, number>
+}
+
 const EVENT_COLORS: Record<string, string> = {
   login_success: "green",
+  register_success: "green",
   course_open: "blue",
   lesson_start: "blue",
+  lesson_exit: "cyan",
   practice_complete: "purple",
   trial_claimed: "gold",
   paywall_shown: "orange",
   click_subscribe: "orange",
   subscribe_pay_success: "green",
+}
+
+const TIMELINE_DOT_COLORS: Record<EventCategory | "other", string> = {
+  traffic: "#0891b2",
+  account: "#2563eb",
+  learning: "#7c3aed",
+  payment: "#d97706",
+  other: "#64748b",
 }
 
 function addDaysFromNowOrExpiry(currentExpires: unknown, days: number): string {
@@ -71,11 +116,19 @@ function addDaysFromNowOrExpiry(currentExpires: unknown, days: number): string {
   return formatAdminTime(next)
 }
 
+function formatGapBetween(newerIso: string, olderIso: string): string | null {
+  const diff = new Date(newerIso).getTime() - new Date(olderIso).getTime()
+  if (!Number.isFinite(diff) || diff < 30 * 60 * 1000) return null
+  return formatDurationMs(diff)
+}
+
 export default function UserShow() {
   const { message, modal } = App.useApp()
   const params = useParams()
   const id = params?.id as string
   const [eventFilter, setEventFilter] = useState<string>("")
+  const [categoryFilter, setCategoryFilter] = useState<EventCategory | "">("")
+  const [eventViewMode, setEventViewMode] = useState<"table" | "timeline">("table")
   const [eventPage, setEventPage] = useState(1)
   const [eventPageSize, setEventPageSize] = useState(30)
   const [partnerBusy, setPartnerBusy] = useState(false)
@@ -97,23 +150,39 @@ export default function UserShow() {
     refetch: refetchUser,
   } = useAdminFetch<{ data: Record<string, unknown> | null }>(id ? `/api/admin/users/${id}` : null)
 
-  const { data: eventData, refetch: refetchEvents } = useAdminFetch<{
-    data: EventRow[]
-    total: number
-  }>(
-    id
-      ? `/api/admin/users/${id}/events?page=${eventPage}&pageSize=${eventPageSize}${
-          eventFilter ? `&event=${encodeURIComponent(eventFilter)}` : ""
-        }`
-      : null,
-  )
+  const eventsUrl = id
+    ? `/api/admin/users/${id}/events?page=${eventPage}&pageSize=${eventPageSize}${
+        eventFilter
+          ? `&event=${encodeURIComponent(eventFilter)}`
+          : categoryFilter
+            ? `&category=${encodeURIComponent(categoryFilter)}`
+            : ""
+      }`
+    : null
+
+  const {
+    data: eventData,
+    loading: eventsLoading,
+    refetch: refetchEvents,
+  } = useAdminFetch<EventsResponse>(eventsUrl)
 
   const record = userData?.data ?? null
   const stats = (record?.stats ?? null) as UserStats | null
   const events = eventData?.data ?? []
   const eventsTotal = eventData?.total ?? 0
+  const eventCounts = useMemo(() => eventData?.eventCounts ?? {}, [eventData?.eventCounts])
+  const categoryCounts = eventData?.categoryCounts
   const serverNote = (record?.adminNote as string | null) ?? ""
   const noteValue = noteEdit ?? serverNote
+
+  const topEventTypes = useMemo(
+    () =>
+      Object.entries(eventCounts)
+        .filter(([, count]) => count > 0)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 10),
+    [eventCounts],
+  )
 
   const refetchAllRef = useRef<() => void>(() => {})
   useEffect(() => {
@@ -269,49 +338,142 @@ export default function UserShow() {
   if (!record) return <Title level={4}>用户不存在</Title>
 
   const userIdStr = String(record.id)
+  const displayName = (record.name as string) || "（未命名）"
+  const stage = getUserStageBadge({
+    paidOrderCount: stats?.paidOrderCount ?? 0,
+    isPro: Boolean(record.isPro),
+    practiceCount: stats?.practiceCount ?? 0,
+    eventCount: stats?.eventCount ?? 0,
+  })
+  const journey = buildUserJourney({
+    createdAt: record.createdAt as string | null,
+    practiceCount: stats?.practiceCount ?? 0,
+    paidOrderCount: stats?.paidOrderCount ?? 0,
+    revenueFen: stats?.revenueFen ?? 0,
+    trialClaimedAt: record.trialClaimedAt as string | null,
+    eventCounts,
+  })
+  const totalAllEvents = stats?.eventCount ?? eventsTotal
 
   const eventColumns = [
     {
       title: "事件",
       dataIndex: "eventType",
       key: "eventType",
-      width: 190,
-      render: (t: string) => (
-        <Space size={4}>
-          <Tag color={EVENT_COLORS[t] ?? "default"}>{eventLabel(t)}</Tag>
-          {eventFilter === t ? null : (
-            <a
-              style={{ fontSize: 12 }}
-              title={`只看「${eventLabel(t)}」`}
-              onClick={() => {
-                setEventFilter(t)
-                setEventPage(1)
-              }}
-            >
-              只看
-            </a>
-          )}
-        </Space>
-      ),
+      width: 225,
+      render: (t: string) => {
+        const cat = getEventCategory(t)
+        const desc = getEventDescription(t)
+        return (
+          <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+            <Space size={4} wrap>
+              <Tooltip title={desc ?? t}>
+                <Tag color={EVENT_COLORS[t] ?? EVENT_CATEGORY_COLORS[cat]} style={{ marginInlineEnd: 0 }}>
+                  {eventLabel(t)}
+                </Tag>
+              </Tooltip>
+              {eventFilter === t ? null : (
+                <a
+                  style={{ fontSize: 12 }}
+                  title={`只看「${eventLabel(t)}」`}
+                  onClick={() => {
+                    setCategoryFilter("")
+                    setEventFilter(t)
+                    setEventPage(1)
+                  }}
+                >
+                  只看
+                </a>
+              )}
+            </Space>
+            <Text type="secondary" style={{ fontSize: 11 }}>
+              {getEventCategoryLabel(t)} · <span style={{ fontFamily: "monospace" }}>{t}</span>
+            </Text>
+          </div>
+        )
+      },
     },
     {
       title: "页面",
       dataIndex: "pageUrl",
       key: "pageUrl",
-      width: 240,
-      ellipsis: true,
-      render: (u: string | null) => u || "—",
+      width: 210,
+      render: (u: string | null) => {
+        const pg = formatEventPage(u)
+        return (
+          <Tooltip title={pg.raw ?? "无页面 URL"}>
+            <div style={{ display: "flex", flexDirection: "column", gap: 1 }}>
+              <Text style={{ fontSize: 13, fontWeight: 500 }}>{pg.label}</Text>
+              {pg.path ? (
+                <Text
+                  type="secondary"
+                  style={{
+                    fontSize: 11,
+                    fontFamily: "monospace",
+                    maxWidth: 185,
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  {pg.path}
+                </Text>
+              ) : null}
+            </div>
+          </Tooltip>
+        )
+      },
     },
     {
       title: "属性",
       dataIndex: "properties",
       key: "properties",
-      width: 420,
-      ellipsis: true,
-      render: (p: Record<string, unknown> | null) => {
-        if (!p || Object.keys(p).length === 0) return <Text type="secondary">—</Text>
-        const s = JSON.stringify(p)
-        return <Text code style={{ fontSize: 12 }}>{s.length > 90 ? s.slice(0, 90) + "…" : s}</Text>
+      width: 390,
+      render: (p: Record<string, unknown> | null, row: EventRow) => {
+        if (!p || Object.keys(p).length === 0) return <Text type="secondary">无附加属性</Text>
+        const formatted = formatEventProperties(row.eventType, p)
+        return (
+          <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+              <Text style={{ fontSize: 12.5 }}>{formatted.summary}</Text>
+              <Popover
+                trigger="click"
+                title={`原始属性 · ${eventLabel(row.eventType)}`}
+                content={
+                  <pre
+                    style={{
+                      margin: 0,
+                      maxWidth: 420,
+                      maxHeight: 280,
+                      overflow: "auto",
+                      fontSize: 12,
+                      background: "#f8fafc",
+                      padding: 10,
+                      borderRadius: 6,
+                    }}
+                  >
+                    {JSON.stringify(p, null, 2)}
+                  </pre>
+                }
+              >
+                <a style={{ fontSize: 11.5, flexShrink: 0 }}>JSON</a>
+              </Popover>
+            </div>
+            {formatted.tags.length > 0 ? (
+              <Space size={[4, 4]} wrap>
+                {formatted.tags.map((tag, idx) => (
+                  <Tag
+                    key={`${row.id}-tag-${idx}`}
+                    color={tag.color}
+                    style={{ marginInlineEnd: 0, fontSize: 11, lineHeight: "18px" }}
+                  >
+                    {tag.label}
+                  </Tag>
+                ))}
+              </Space>
+            ) : null}
+          </div>
+        )
       },
     },
     {
@@ -320,19 +482,37 @@ export default function UserShow() {
       key: "createdAt",
       width: 170,
       fixed: "right" as const,
-      render: (d: string) => (d ? formatAdminTime(d) : "—"),
+      render: (d: string) =>
+        d ? (
+          <div style={{ display: "flex", flexDirection: "column", gap: 1 }}>
+            <span style={{ fontSize: 12.5 }}>{formatAdminTime(d)}</span>
+            <Text type="secondary" style={{ fontSize: 11.5 }}>
+              {formatRelativeTime(d)}
+            </Text>
+          </div>
+        ) : (
+          "—"
+        ),
     },
   ]
 
+  const hasActiveFilter = Boolean(eventFilter || categoryFilter)
+
   return (
     <div>
+      {/* ── 顶部面包屑快捷操作栏 ─────────────────────────────────────────────── */}
       <Space
         wrap
-        style={{ width: "100%", justifyContent: "space-between", marginBottom: 16 }}
+        style={{ width: "100%", justifyContent: "space-between", marginBottom: 14 }}
       >
-        <Title level={4} style={{ margin: 0 }}>
-          用户详情
-        </Title>
+        <Space size={10} align="center">
+          <Link href="/admin/users">
+            <Button size="small">← 返回列表</Button>
+          </Link>
+          <Title level={4} style={{ margin: 0 }}>
+            用户详情
+          </Title>
+        </Space>
         <Space wrap size={8}>
           <Link href={listUrl("/admin/practice", [{ field: "userId", value: userIdStr }])}>
             <Button size="small">查看练习记录</Button>
@@ -349,164 +529,543 @@ export default function UserShow() {
         </Space>
       </Space>
 
-      {/* 关键指标 */}
-      <Card size="small" style={{ marginBottom: 16 }}>
-        <Text type="secondary">行为概览</Text>
-        <Descriptions
-          column={{ xs: 1, sm: 2, lg: 4 }}
-          size="small"
-          style={{ marginTop: 8 }}
+      {/* ── 顶部用户档案 Hero 卡（身份、权限动作、备注一屏收拢） ──────────────── */}
+      <Card style={{ marginBottom: 16 }}>
+        <div
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            justifyContent: "space-between",
+            alignItems: "flex-start",
+            gap: 16,
+          }}
         >
-          <Descriptions.Item label="练习句数">{stats?.practiceCount ?? 0}</Descriptions.Item>
-          <Descriptions.Item label="埋点记录">{stats?.eventCount ?? 0}</Descriptions.Item>
-          <Descriptions.Item label="已付订单">{stats?.paidOrderCount ?? 0}</Descriptions.Item>
-          <Descriptions.Item label="累计支付">
-            ¥{((stats?.revenueFen ?? 0) / 100).toFixed(2)}
-          </Descriptions.Item>
-          <Descriptions.Item label="有效订阅">{stats?.activeSubscriptions ?? 0}</Descriptions.Item>
-          <Descriptions.Item label="首次埋点">
-            {stats?.firstEventAt ? formatAdminTime(stats.firstEventAt) : "从未上报"}
-          </Descriptions.Item>
-          <Descriptions.Item label="最后埋点">
-            {stats?.lastEventAt ? formatAdminTime(stats.lastEventAt) : "从未上报"}
-          </Descriptions.Item>
-          <Descriptions.Item label="关联订单">
-            <Link href={listUrl("/admin/payments", [{ field: "userId", value: userIdStr }])}>
-              按用户 ID 查订单
-            </Link>
-          </Descriptions.Item>
-        </Descriptions>
+          <div style={{ display: "flex", alignItems: "flex-start", gap: 14, minWidth: 0, flex: 1 }}>
+            <Avatar
+              size={52}
+              style={{
+                background: "linear-gradient(135deg, #6366f1 0%, #4f46e5 100%)",
+                fontSize: 20,
+                fontWeight: 700,
+                flexShrink: 0,
+              }}
+            >
+              {displayName.slice(0, 1).toUpperCase()}
+            </Avatar>
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <Space wrap size={6} align="center">
+                <Title level={4} style={{ margin: 0 }}>
+                  {displayName}
+                </Title>
+                <Tooltip title={stage.hint}>
+                  <Tag color={stage.color}>{stage.label}</Tag>
+                </Tooltip>
+                {record.isPro ? (
+                  <Tag color="blue">
+                    PRO（至 {record.proExpires ? formatAdminTime(record.proExpires).slice(0, 10) : "永久"}）
+                  </Tag>
+                ) : record.isProFlagged ? (
+                  <Tag color="default">已过期（标记未回收）</Tag>
+                ) : (
+                  <Tag>免费用户</Tag>
+                )}
+                {record.isPartner ? <Tag color="gold">合伙人</Tag> : null}
+                {record.role === "admin" ? <Tag color="purple">管理员</Tag> : null}
+                {record.wechatOpenid ? <Tag color="green">已绑微信</Tag> : null}
+              </Space>
+
+              <Space
+                wrap
+                size={[16, 4]}
+                style={{ marginTop: 6, fontSize: 12.5, color: "#475569" }}
+              >
+                <span>
+                  手机：
+                  {record.phoneMasked ? (
+                    <Space size={0}>
+                      <span style={{ fontFamily: "monospace", color: "#0f172a" }}>
+                        {record.phoneMasked as string}
+                      </span>
+                      <CopyPhoneButton userId={id} />
+                    </Space>
+                  ) : (
+                    "未绑定"
+                  )}
+                </span>
+                <span>
+                  注册：{record.createdAt ? formatAdminTime(record.createdAt as string) : "—"}
+                  {record.createdAt ? `（${formatRelativeTime(record.createdAt as string)}）` : ""}
+                </span>
+                <span>
+                  来源：{describeSignupSource(record.signupChannel as string, record.signupSource)}
+                </span>
+              </Space>
+            </div>
+          </div>
+
+          <Space wrap size={8}>
+            <Button type="primary" size="small" onClick={openPermModal}>
+              会员与权限管理
+            </Button>
+            <Popconfirm
+              title={record.isPartner ? "确认取消该用户的推广资格？" : "确认免费开通该用户的推广资格？"}
+              description={
+                record.isPartner
+                  ? "取消后该用户后续邀请不再产生新佣金。"
+                  : "开通后将自动补齐唯一邀请码并记录生效时间。"
+              }
+              okText="确认"
+              cancelText="取消"
+              onConfirm={() => void togglePartner(userIdStr, !record.isPartner)}
+            >
+              <Button size="small" loading={partnerBusy}>
+                {record.isPartner ? "取消推广资格" : "免费开通推广资格"}
+              </Button>
+            </Popconfirm>
+          </Space>
+        </div>
+
+        {/* 内联内部备注区 */}
+        <div
+          style={{
+            marginTop: 14,
+            paddingTop: 12,
+            borderTop: "1px dashed #e2e8f0",
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
+            <Text strong style={{ fontSize: 12.5 }}>
+              内部备注
+            </Text>
+            <Text type="secondary" style={{ fontSize: 11.5 }}>
+              仅后台可见，用户端不展示
+            </Text>
+          </div>
+          <Input.TextArea
+            value={noteValue}
+            onChange={(e) => setNoteEdit(e.target.value)}
+            placeholder="记录跟进情况、渠道来源或特殊需求，例如：2026-12-01 小红书咨询后转化，到期前回访"
+            autoSize={{ minRows: 1, maxRows: 4 }}
+            maxLength={500}
+            showCount
+            disabled={noteBusy}
+          />
+          {noteEdit !== null ? (
+            <Space style={{ marginTop: 8 }} wrap>
+              <Button
+                type="primary"
+                size="small"
+                loading={noteBusy}
+                disabled={noteEdit.trim() === serverNote}
+                onClick={() => void saveNote()}
+              >
+                保存备注
+              </Button>
+              <Button size="small" disabled={noteBusy} onClick={() => setNoteEdit(null)}>
+                取消
+              </Button>
+              {noteEdit.trim() !== serverNote ? (
+                <Text type="warning" style={{ fontSize: 12 }}>
+                  有未保存的修改
+                </Text>
+              ) : null}
+            </Space>
+          ) : null}
+        </div>
       </Card>
 
-      {/* 内部备注 */}
+      {/* ── 行为与价值核心 KPI 卡片条 ─────────────────────────────────────────── */}
+      <Row gutter={[12, 12]} style={{ marginBottom: 16 }}>
+        <Col xs={12} sm={8} lg={4}>
+          <Card size="small" className="admin-metric-card">
+            <Statistic title="练习句数" value={stats?.practiceCount ?? 0} suffix="句" />
+          </Card>
+        </Col>
+        <Col xs={12} sm={8} lg={4}>
+          <Card size="small" className="admin-metric-card">
+            <Statistic title="埋点轨迹" value={stats?.eventCount ?? 0} suffix="条" />
+          </Card>
+        </Col>
+        <Col xs={12} sm={8} lg={4}>
+          <Card size="small" className="admin-metric-card">
+            <Statistic
+              title="累计支付"
+              value={((stats?.revenueFen ?? 0) / 100).toFixed(2)}
+              prefix="¥"
+              valueStyle={{ color: (stats?.revenueFen ?? 0) > 0 ? "#059669" : undefined }}
+            />
+            <Text type="secondary" style={{ fontSize: 11.5 }}>
+              已付 {stats?.paidOrderCount ?? 0} 单 · 有效订阅 {stats?.activeSubscriptions ?? 0}
+            </Text>
+          </Card>
+        </Col>
+        <Col xs={12} sm={8} lg={4}>
+          <Card size="small" className="admin-metric-card">
+            <Statistic title="等级与资产" value={`Lv.${(record.level as number) || 1}`} />
+            <Text type="secondary" style={{ fontSize: 11.5 }}>
+              💎 {(record.diamonds as number) || 0} · 🪙 {(record.coins as number) || 0}
+            </Text>
+          </Card>
+        </Col>
+        <Col xs={12} sm={8} lg={4}>
+          <Card size="small" className="admin-metric-card">
+            <Text type="secondary" style={{ fontSize: 12 }}>首次埋点</Text>
+            <div style={{ fontWeight: 600, fontSize: 14, marginTop: 4 }}>
+              {stats?.firstEventAt ? formatRelativeTime(stats.firstEventAt) : "从未上报"}
+            </div>
+            <Text type="secondary" style={{ fontSize: 11.5 }}>
+              {stats?.firstEventAt ? formatAdminTime(stats.firstEventAt) : "—"}
+            </Text>
+          </Card>
+        </Col>
+        <Col xs={12} sm={8} lg={4}>
+          <Card size="small" className="admin-metric-card">
+            <Text type="secondary" style={{ fontSize: 12 }}>最后埋点</Text>
+            <div style={{ fontWeight: 600, fontSize: 14, marginTop: 4 }}>
+              {stats?.lastEventAt ? formatRelativeTime(stats.lastEventAt) : "从未上报"}
+            </div>
+            <Text type="secondary" style={{ fontSize: 11.5 }}>
+              {stats?.lastEventAt ? formatAdminTime(stats.lastEventAt) : "—"}
+            </Text>
+          </Card>
+        </Col>
+      </Row>
+
+      {/* ── 单用户转化漏斗（一眼看清走到哪一步） ──────────────────────────────── */}
       <Card
         size="small"
-        title="内部备注"
+        title="用户行为旅程（转化漏斗）"
         style={{ marginBottom: 16 }}
         extra={
           <Text type="secondary" style={{ fontSize: 12 }}>
-            仅后台可见，用户端不展示
+            结合数据库权威记录与全量埋点计算
           </Text>
         }
       >
-        <Input.TextArea
-          value={noteValue}
-          onChange={(e) => setNoteEdit(e.target.value)}
-          placeholder="例如：2026-11-20 小红书渠道谈下来的，反馈过视频加载慢；到期前回访一次"
-          autoSize={{ minRows: 2, maxRows: 6 }}
-          maxLength={500}
-          showCount
-          disabled={noteBusy}
-        />
-        <Space style={{ marginTop: 8 }} wrap>
-          <Button
-            type="primary"
-            size="small"
-            loading={noteBusy}
-            disabled={noteEdit === null || noteEdit.trim() === serverNote}
-            onClick={() => void saveNote()}
-          >
-            保存备注
-          </Button>
-          {noteEdit !== null ? (
-            <Button size="small" disabled={noteBusy} onClick={() => setNoteEdit(null)}>
-              取消
-            </Button>
-          ) : null}
-          {noteEdit !== null && noteEdit.trim() !== serverNote ? (
-            <Text type="warning" style={{ fontSize: 12 }}>
-              有未保存的修改
-            </Text>
-          ) : null}
-        </Space>
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(auto-fit, minmax(145px, 1fr))",
+            gap: 10,
+          }}
+        >
+          {journey.map((step, idx) => (
+            <div
+              key={step.key}
+              style={{
+                padding: "10px 12px",
+                borderRadius: 10,
+                border: `1px solid ${step.done ? "#bbf7d0" : "#e2e8f0"}`,
+                background: step.done ? "#f0fdf4" : "#f8fafc",
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 4 }}>
+                <Text style={{ fontSize: 11.5, color: step.done ? "#15803d" : "#94a3b8", fontWeight: 600 }}>
+                  STEP {idx + 1}
+                </Text>
+                <Badge status={step.done ? "success" : "default"} />
+              </div>
+              <div style={{ fontWeight: 600, fontSize: 13.5, color: step.done ? "#0f172a" : "#64748b" }}>
+                {step.title}
+              </div>
+              <div style={{ fontSize: 12, color: step.done ? "#166534" : "#94a3b8", marginTop: 2 }}>
+                {step.detail}
+              </div>
+            </div>
+          ))}
+        </div>
       </Card>
 
-      {/* 会员与权限管理 */}
+      {/* ── 核心埋点分析区（分类分布 + 高频事件快筛 + 明细表/时间轴双视图） ────── */}
       <Card
-        size="small"
-        title="会员与权限管理"
+        id="user-events"
         style={{ marginBottom: 16 }}
+        title={
+          <Space size={8} wrap>
+            <span>埋点行为分析</span>
+            <Text type="secondary" style={{ fontSize: 12, fontWeight: 400 }}>
+              共 {eventFilter ? eventsTotal : (eventsTotal || stats?.eventCount || 0)} 条
+              {eventFilter
+                ? ` · 仅「${eventLabel(eventFilter)}」`
+                : categoryFilter
+                  ? ` · 仅「${EVENT_CATEGORY_LABELS[categoryFilter]}」类`
+                  : ""}
+            </Text>
+          </Space>
+        }
         extra={
-          <Button type="primary" size="small" onClick={openPermModal}>
-            调整会员 / 等级 / 角色
-          </Button>
+          <Space size={10} wrap>
+            <Segmented
+              size="small"
+              value={eventViewMode}
+              onChange={(v) => setEventViewMode(v as "table" | "timeline")}
+              options={[
+                { label: "明细表", value: "table" },
+                { label: "时间轴", value: "timeline" },
+              ]}
+            />
+            {hasActiveFilter ? (
+              <a
+                onClick={() => {
+                  setEventFilter("")
+                  setCategoryFilter("")
+                  setEventPage(1)
+                }}
+              >
+                清除筛选
+              </a>
+            ) : null}
+            <a onClick={refetchEvents}>刷新</a>
+          </Space>
         }
       >
-        <Space wrap size={16}>
-          <span>
-            当前会员：
-            {record.isPro ? (
-              <Tag color="blue" style={{ marginLeft: 6 }}>
-                PRO（至 {record.proExpires ? formatAdminTime(record.proExpires) : "永久"}）
-              </Tag>
-            ) : record.isProFlagged ? (
-              <Tag color="default" style={{ marginLeft: 6 }}>
-                已过期（标记未回收）
-              </Tag>
-            ) : (
-              <Tag style={{ marginLeft: 6 }}>免费用户</Tag>
-            )}
-          </span>
-          <span>
-            等级：<b>Lv.{(record.level as number) || 1}</b>
-          </span>
-          <span>
-            系统角色：
-            {record.role === "admin" ? (
-              <Tag color="purple" style={{ marginLeft: 6 }}>
-                管理员
-              </Tag>
-            ) : (
-              <Tag style={{ marginLeft: 6 }}>普通用户</Tag>
-            )}
-          </span>
-        </Space>
+        {/* 分类筛选条 + 高频事件快筛 */}
+        <div
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            gap: 10,
+            marginBottom: 14,
+            padding: "10px 12px",
+            borderRadius: 10,
+            background: "#f8fafc",
+            border: "1px solid #eef0f5",
+          }}
+        >
+          <Space wrap size={6} align="center">
+            <Text type="secondary" style={{ fontSize: 12 }}>
+              事件分类：
+            </Text>
+            <Button
+              size="small"
+              type={!categoryFilter && !eventFilter ? "primary" : "default"}
+              onClick={() => {
+                setCategoryFilter("")
+                setEventFilter("")
+                setEventPage(1)
+              }}
+            >
+              全部 ({totalAllEvents})
+            </Button>
+            {EVENT_CATEGORIES.map((cat) => (
+              <Button
+                key={cat}
+                size="small"
+                type={categoryFilter === cat && !eventFilter ? "primary" : "default"}
+                onClick={() => {
+                  setEventFilter("")
+                  setCategoryFilter(categoryFilter === cat ? "" : cat)
+                  setEventPage(1)
+                }}
+              >
+                {EVENT_CATEGORY_LABELS[cat]} ({categoryCounts?.[cat] ?? 0})
+              </Button>
+            ))}
+          </Space>
+
+          {topEventTypes.length > 0 ? (
+            <Space wrap size={[6, 6]} align="center">
+              <Text type="secondary" style={{ fontSize: 12 }}>
+                高频行为：
+              </Text>
+              {topEventTypes.map(([evType, cnt]) => {
+                const selected = eventFilter === evType
+                return (
+                  <Tooltip key={evType} title={getEventDescription(evType) ?? evType}>
+                    <Tag
+                      color={selected ? "blue" : EVENT_CATEGORY_COLORS[getEventCategory(evType)]}
+                      style={{
+                        cursor: "pointer",
+                        marginInlineEnd: 0,
+                        fontWeight: selected ? 700 : 500,
+                        outline: selected ? "1.5px solid #2563eb" : undefined,
+                      }}
+                      onClick={() => {
+                        setCategoryFilter("")
+                        setEventFilter(selected ? "" : evType)
+                        setEventPage(1)
+                      }}
+                    >
+                      {eventLabel(evType)} ×{cnt}
+                    </Tag>
+                  </Tooltip>
+                )
+              })}
+            </Space>
+          ) : null}
+        </div>
+
+        {/* 清晰明细表（默认视图；时间轴模式时隐藏但保留 DOM 结构简洁） */}
+        <div style={{ display: eventViewMode === "table" ? "block" : "none" }}>
+          <Table
+            columns={eventColumns}
+            dataSource={events}
+            loading={eventsLoading}
+            rowKey="id"
+            size="small"
+            pagination={{
+              current: eventPage,
+              pageSize: eventPageSize,
+              total: eventsTotal,
+              showSizeChanger: true,
+              pageSizeOptions: [20, 30, 50, 100],
+              onChange: (p: number, ps: number) => {
+                setEventPage(ps !== eventPageSize ? 1 : p)
+                setEventPageSize(ps)
+              },
+            }}
+            locale={{ emptyText: hasActiveFilter ? "当前筛选条件下没有埋点记录" : "该用户还没有埋点记录" }}
+            scroll={{ x: "max-content" }}
+          />
+        </div>
+
+        {/* 行为时间轴视图（按会话间隔直观串起操作路径） */}
+        {eventViewMode === "timeline" ? (
+          eventsLoading ? (
+            <div style={{ textAlign: "center", padding: 32 }}>
+              <Spin />
+            </div>
+          ) : events.length === 0 ? (
+            <Empty
+              image={Empty.PRESENTED_IMAGE_SIMPLE}
+              description={hasActiveFilter ? "当前筛选条件下没有埋点记录" : "该用户还没有埋点记录"}
+            />
+          ) : (
+            <>
+              <Timeline
+                items={events.map((row, idx) => {
+                  const cat = getEventCategory(row.eventType)
+                  const pg = formatEventPage(row.pageUrl)
+                  const formatted = formatEventProperties(row.eventType, row.properties)
+                  const nextOlder = events[idx + 1]
+                  const gap = nextOlder ? formatGapBetween(row.createdAt, nextOlder.createdAt) : null
+                  return {
+                    key: row.id,
+                    color: TIMELINE_DOT_COLORS[cat],
+                    children: (
+                      <div style={{ paddingBottom: 4 }}>
+                        <div
+                          style={{
+                            display: "flex",
+                            flexWrap: "wrap",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            gap: 8,
+                          }}
+                        >
+                          <Space size={6} wrap>
+                            <Tag
+                              color={EVENT_COLORS[row.eventType] ?? EVENT_CATEGORY_COLORS[cat]}
+                              style={{ marginInlineEnd: 0 }}
+                            >
+                              {eventLabel(row.eventType)}
+                            </Tag>
+                            <Text strong style={{ fontSize: 13 }}>
+                              {pg.label}
+                            </Text>
+                            {pg.path ? (
+                              <Text type="secondary" style={{ fontSize: 11.5, fontFamily: "monospace" }}>
+                                {pg.path}
+                              </Text>
+                            ) : null}
+                          </Space>
+                          <Text type="secondary" style={{ fontSize: 12 }}>
+                            {formatAdminTime(row.createdAt)} · {formatRelativeTime(row.createdAt)}
+                          </Text>
+                        </div>
+                        <div style={{ marginTop: 4, display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
+                          <Text style={{ fontSize: 12.5, color: "#334155" }}>{formatted.summary}</Text>
+                          {formatted.tags.map((tag, tidx) => (
+                            <Tag
+                              key={`${row.id}-tl-${tidx}`}
+                              color={tag.color}
+                              style={{ marginInlineEnd: 0, fontSize: 11 }}
+                            >
+                              {tag.label}
+                            </Tag>
+                          ))}
+                          {row.properties && Object.keys(row.properties).length > 0 ? (
+                            <Popover
+                              trigger="click"
+                              title={`原始属性 · ${eventLabel(row.eventType)}`}
+                              content={
+                                <pre
+                                  style={{
+                                    margin: 0,
+                                    maxWidth: 420,
+                                    maxHeight: 280,
+                                    overflow: "auto",
+                                    fontSize: 12,
+                                    background: "#f8fafc",
+                                    padding: 10,
+                                    borderRadius: 6,
+                                  }}
+                                >
+                                  {JSON.stringify(row.properties, null, 2)}
+                                </pre>
+                              }
+                            >
+                              <a style={{ fontSize: 11.5 }}>查看 JSON</a>
+                            </Popover>
+                          ) : null}
+                        </div>
+                        {gap ? (
+                          <div
+                            style={{
+                              marginTop: 10,
+                              fontSize: 11.5,
+                              color: "#94a3b8",
+                              borderTop: "1px dashed #e2e8f0",
+                              paddingTop: 6,
+                            }}
+                          >
+                            ↑ 与前一条记录间隔 {gap}
+                          </div>
+                        ) : null}
+                      </div>
+                    ),
+                  }
+                })}
+              />
+              <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 12 }}>
+                <Pagination
+                  size="small"
+                  current={eventPage}
+                  pageSize={eventPageSize}
+                  total={eventsTotal}
+                  showSizeChanger
+                  pageSizeOptions={[20, 30, 50, 100]}
+                  onChange={(p, ps) => {
+                    setEventPage(ps !== eventPageSize ? 1 : p)
+                    setEventPageSize(ps)
+                  }}
+                />
+              </div>
+            </>
+          )
+        ) : null}
       </Card>
 
+      {/* ── 学习概况（热力图 + 学习课程） ─────────────────────────────────────── */}
       <UserLearningOverview userId={id} />
 
-      {/* 基础资料 */}
-      <Card style={{ marginBottom: 16 }}>
-        <Descriptions bordered column={{ xs: 1, sm: 2 }}>
-          <Descriptions.Item label="推广资格" span={2}>
-            <Space wrap>
-              {record.isPartner ? <Tag color="gold">合伙人</Tag> : <Tag>非合伙人</Tag>}
-              <Popconfirm
-                title={record.isPartner ? "确认取消该用户的推广资格？" : "确认免费开通该用户的推广资格？"}
-                description={
-                  record.isPartner
-                    ? "取消后该用户后续邀请不再产生新佣金。"
-                    : "开通后将自动补齐唯一邀请码并记录生效时间。"
-                }
-                okText="确认"
-                cancelText="取消"
-                onConfirm={() => void togglePartner(userIdStr, !record.isPartner)}
-              >
-                <Button size="small" loading={partnerBusy}>
-                  {record.isPartner ? "取消推广资格" : "免费开通推广资格"}
-                </Button>
-              </Popconfirm>
-              <Text type="secondary" style={{ fontSize: 12 }}>
-                免费通道申请可在「订阅管理 → 推广资格申请」统一审批
-              </Text>
-            </Space>
+      {/* ── 基础资料与归因详情（去重后聚焦裂变关系与来源明细） ────────────────── */}
+      <Card size="small" title="账号档案与归因明细" style={{ marginBottom: 16 }}>
+        <Descriptions bordered size="small" column={{ xs: 1, sm: 2 }}>
+          <Descriptions.Item label="用户 ID">
+            <Text copyable style={{ fontFamily: "monospace", fontSize: 12 }}>
+              {userIdStr}
+            </Text>
           </Descriptions.Item>
-          <Descriptions.Item label="昵称">{(record.name as string) || "-"}</Descriptions.Item>
-          <Descriptions.Item label="手机">
-            {record.phoneMasked ? (
-              <Space size={0}>
-                <span style={{ fontFamily: "monospace" }}>{record.phoneMasked as string}</span>
-                <CopyPhoneButton userId={id} />
-              </Space>
+          <Descriptions.Item label="邀请码">
+            {record.inviteCode ? (
+              <Text copyable style={{ fontFamily: "monospace" }}>
+                {record.inviteCode as string}
+              </Text>
             ) : (
-              "（未绑定）"
+              "—"
             )}
           </Descriptions.Item>
-          <Descriptions.Item label="等级">{(record.level as number) || 1}</Descriptions.Item>
-          <Descriptions.Item label="总分">{(record.totalScore as number) || 0}</Descriptions.Item>
-          <Descriptions.Item label="钻石">{(record.diamonds as number) || 0}</Descriptions.Item>
-          <Descriptions.Item label="金币">{(record.coins as number) || 0}</Descriptions.Item>
-          <Descriptions.Item label="邀请码">{(record.inviteCode as string) || "-"}</Descriptions.Item>
           <Descriptions.Item label="上级（邀请人）">
             {(() => {
               const up = record.upline as
@@ -525,7 +1084,7 @@ export default function UserShow() {
             })()}
           </Descriptions.Item>
           <Descriptions.Item label="归属绑定时间">
-            {record.referredAt ? formatAdminTime(record.referredAt as string) : "-"}
+            {record.referredAt ? formatAdminTime(record.referredAt as string) : "—"}
           </Descriptions.Item>
           <Descriptions.Item label="直属下级">
             {(() => {
@@ -533,35 +1092,18 @@ export default function UserShow() {
               return n ? <Text strong>{n} 人</Text> : <Text type="secondary">0 人</Text>
             })()}
           </Descriptions.Item>
-          <Descriptions.Item label="会员状态">
-            {record.isPro ? (
-              <Tag color="blue">PRO</Tag>
-            ) : record.isProFlagged ? (
-              <Tag color="default">已过期（标记未回收）</Tag>
-            ) : (
-              <Tag>免费用户</Tag>
-            )}
-          </Descriptions.Item>
+          <Descriptions.Item label="总分">{(record.totalScore as number) || 0}</Descriptions.Item>
           <Descriptions.Item label="会员到期">
-            {record.proExpires ? formatAdminTime(record.proExpires) : "-"}
+            {record.proExpires ? formatAdminTime(record.proExpires as string) : "—"}
           </Descriptions.Item>
           <Descriptions.Item label="体验会员领取">
-            {record.trialClaimedAt ? formatAdminTime(record.trialClaimedAt) : "未领取"}
+            {record.trialClaimedAt ? formatAdminTime(record.trialClaimedAt as string) : "未领取"}
           </Descriptions.Item>
-          <Descriptions.Item label="微信绑定">
-            {record.wechatOpenid ? <Tag color="green">已绑定</Tag> : <Tag>未绑定</Tag>}
-          </Descriptions.Item>
-          <Descriptions.Item label="角色">
-            {record.role === "admin" ? <Tag color="purple">管理员</Tag> : <Tag>用户</Tag>}
-          </Descriptions.Item>
-          <Descriptions.Item label="注册时间">
-            {record.createdAt ? formatAdminTime(record.createdAt) : "-"}
-          </Descriptions.Item>
-          <Descriptions.Item label="注册来源" span={2}>
+          <Descriptions.Item label="注册来源归因" span={2}>
             <Space direction="vertical" size={2} style={{ width: "100%" }}>
               <span>{describeSignupSource(record.signupChannel as string, record.signupSource)}</span>
               {record.signupSource ? (
-                <Text type="secondary" style={{ fontSize: 12 }}>
+                <Text type="secondary" style={{ fontSize: 12, fontFamily: "monospace" }}>
                   {JSON.stringify(record.signupSource)}
                 </Text>
               ) : (
@@ -572,54 +1114,6 @@ export default function UserShow() {
             </Space>
           </Descriptions.Item>
         </Descriptions>
-      </Card>
-
-      {/* 埋点时间线 */}
-      <Card
-        title={
-          <Space size={8}>
-            <span>埋点记录</span>
-            <Text type="secondary" style={{ fontSize: 12, fontWeight: 400 }}>
-              共 {eventFilter ? eventsTotal : (eventsTotal || stats?.eventCount || 0)} 条
-              {eventFilter ? ` · 仅「${eventLabel(eventFilter)}」` : ""}
-            </Text>
-          </Space>
-        }
-        extra={
-          <Space size={12}>
-            {eventFilter ? (
-              <a
-                onClick={() => {
-                  setEventFilter("")
-                  setEventPage(1)
-                }}
-              >
-                清除筛选
-              </a>
-            ) : null}
-            <a onClick={refetchEvents}>刷新</a>
-          </Space>
-        }
-      >
-        <Table
-          columns={eventColumns}
-          dataSource={events}
-          rowKey="id"
-          size="small"
-          pagination={{
-            current: eventPage,
-            pageSize: eventPageSize,
-            total: eventsTotal,
-            showSizeChanger: true,
-            pageSizeOptions: [20, 30, 50, 100],
-            onChange: (p: number, ps: number) => {
-              setEventPage(ps !== eventPageSize ? 1 : p)
-              setEventPageSize(ps)
-            },
-          }}
-          locale={{ emptyText: eventFilter ? "该事件没有记录" : "该用户还没有埋点记录" }}
-          scroll={{ x: "max-content" }}
-        />
       </Card>
 
       <Modal

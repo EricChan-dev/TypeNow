@@ -11,6 +11,7 @@ import {
   mergeShortcuts,
   resetShortcuts,
   saveShortcuts,
+  shortcutDisplay,
   shortcutKbdParts,
   validateCombo,
   type ShortcutId,
@@ -96,6 +97,40 @@ describe("practice-shortcuts", () => {
     const sc = mergeShortcuts(null)
     expect(matchShortcut(keyEvent("m", { ctrl: true }), "markMastered", sc)).toBe(true)
     expect(matchShortcut(keyEvent("m", { meta: true }), "markMastered", sc)).toBe(false)
+  })
+
+  it("收藏句子与全部默认 Ctrl+字母快捷键在 Mac 上也不使用 Command", () => {
+    vi.stubGlobal("navigator", { platform: "MacIntel", userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X)" })
+    const sc = mergeShortcuts(null)
+    const ctrlLetterIds: Array<[ShortcutId, string]> = [
+      ["play", "a"],
+      ["slow", "b"],
+      ["wordSpeak", "k"],
+      ["markMastered", "m"],
+      ["markWord", "q"],
+      ["favorite", "u"],
+    ]
+    for (const [id, key] of ctrlLetterIds) {
+      expect(matchShortcut(keyEvent(key, { ctrl: true }), id, sc)).toBe(true)
+      expect(matchShortcut(keyEvent(key, { meta: true }), id, sc)).toBe(false)
+      expect(shortcutDisplay(id, sc)).toBe(`Ctrl+${key.toUpperCase()}`)
+      expect(shortcutKbdParts(id, sc)).toEqual(["Ctrl", key.toUpperCase()])
+    }
+  })
+
+  it("用户自定义录制 Command 组合时单独保存与匹配", () => {
+    vi.stubGlobal("navigator", { platform: "MacIntel", userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X)" })
+    const combo = extractComboFromEvent(keyEvent("o", { meta: true }))
+    expect(combo).toEqual({ key: "o", ctrl: false, meta: true, shift: false, alt: false })
+    const base = mergeShortcuts(null)
+    expect(validateCombo("play", combo!, base)).toBeNull()
+    const custom = { ...base, play: { ...base.play, ...combo! } }
+    expect(isDefaultShortcuts(custom)).toBe(false)
+    expect(matchShortcut(keyEvent("o", { meta: true }), "play", custom)).toBe(true)
+    expect(matchShortcut(keyEvent("o", { ctrl: true }), "play", custom)).toBe(false)
+    expect(shortcutDisplay("play", custom)).toBe("⌘+O")
+    saveShortcuts(custom)
+    expect(loadShortcuts().play).toMatchObject({ key: "o", ctrl: false, meta: true })
   })
 
   it("matchShortcut 对方向键用 e.key 原名比较", () => {

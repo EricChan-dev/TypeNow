@@ -68,6 +68,9 @@ export async function GET(request: Request) {
   const active = searchParams.get("active") === "1"
   const trial = searchParams.get("trial") === "1"
   const proOnly = searchParams.get("pro") === "1"
+  const paidOnly = searchParams.get("paid") === "1"
+  const hasNoteOnly = searchParams.get("hasNote") === "1"
+  const summaryOnly = searchParams.get("summaryOnly") === "1"
   // 更多筛选：渠道 / 合伙人 / 角色。都是"有值时精确匹配"，空值表示不加条件。
   const channel = (searchParams.get("channel") ?? "").trim().slice(0, 30)
   const partnerOnly = searchParams.get("partner") === "1"
@@ -93,6 +96,14 @@ export async function GET(request: Request) {
   if (role === "admin" || role === "user") conditions.push(eq(users.role, role))
   if (withRank) conditions.push(isNotNull(users.referredBy))
   if (withoutRank) conditions.push(sql`${users.referredBy} IS NULL`)
+  if (hasNoteOnly) conditions.push(isNotNull(users.adminNote))
+  if (paidOnly) {
+    const paidUsers = database
+      .select({ userId: paymentOrders.userId })
+      .from(paymentOrders)
+      .where(eq(paymentOrders.status, "paid"))
+    conditions.push(inArray(users.id, paidUsers))
+  }
 
   // 只有"没有行为标志"时，range 才作用在注册时间上（对应「新增用户」）
   if (from && !active && !trial) conditions.push(gte(users.createdAt, from))
@@ -124,6 +135,44 @@ export async function GET(request: Request) {
 
   const where: SQL | undefined = conditions.length > 0 ? and(...conditions) : undefined
 
+  if (summaryOnly) {
+    const withWhere = (extra: SQL) => (where ? and(where, extra) : extra)
+    const paidUsersSub = database
+      .select({ userId: paymentOrders.userId })
+      .from(paymentOrders)
+      .where(eq(paymentOrders.status, "paid"))
+    const practicedUsersSub = database
+      .select({ userId: practiceRecords.userId })
+      .from(practiceRecords)
+
+    const [
+      [{ total }],
+      [{ proCount }],
+      [{ partnerCount }],
+      [{ notedCount }],
+      [{ paidUserCount }],
+      [{ practicedUserCount }],
+    ] = await Promise.all([
+      database.select({ total: sql<number>`count(*)` }).from(users).where(where),
+      database.select({ proCount: sql<number>`count(*)` }).from(users).where(withWhere(activeProSql())),
+      database.select({ partnerCount: sql<number>`count(*)` }).from(users).where(withWhere(eq(users.isPartner, 1))),
+      database.select({ notedCount: sql<number>`count(*)` }).from(users).where(withWhere(isNotNull(users.adminNote))),
+      database.select({ paidUserCount: sql<number>`count(*)` }).from(users).where(withWhere(inArray(users.id, paidUsersSub))),
+      database.select({ practicedUserCount: sql<number>`count(*)` }).from(users).where(withWhere(inArray(users.id, practicedUsersSub))),
+    ])
+
+    return NextResponse.json({
+      summary: {
+        total: Number(total) || 0,
+        proCount: Number(proCount) || 0,
+        partnerCount: Number(partnerCount) || 0,
+        notedCount: Number(notedCount) || 0,
+        paidUserCount: Number(paidUserCount) || 0,
+        practicedUserCount: Number(practicedUserCount) || 0,
+      },
+    })
+  }
+
   /**
    * 服务端排序。
    *
@@ -145,12 +194,20 @@ export async function GET(request: Request) {
   // 所以 SQL 别名各取一个：practice_count / paid_count，
   // 在 TS 侧仍然叫 n，`${practiceAgg.n}` 就会渲染成不重名的列。
   const practiceAgg = database
-    .select({ userId: practiceRecords.userId, n: sql<number>`count(*)`.as("practice_count") })
+    .select({
+      userId: practiceRecords.userId,
+      n: sql<number>`count(*)`.as("practice_count"),
+      lastPracticedAt: sql<string | null>`max(${practiceRecords.createdAt})`.as("last_practiced_at"),
+    })
     .from(practiceRecords)
     .groupBy(practiceRecords.userId)
     .as("practice_agg")
   const paidAgg = database
-    .select({ userId: paymentOrders.userId, n: sql<number>`count(*)`.as("paid_count") })
+    .select({
+      userId: paymentOrders.userId,
+      n: sql<number>`count(*)`.as("paid_count"),
+      revenueFen: sql<number>`coalesce(sum(${paymentOrders.amount}), 0)`.as("paid_revenue_fen"),
+    })
     .from(paymentOrders)
     .where(eq(paymentOrders.status, "paid"))
     .groupBy(paymentOrders.userId)
@@ -158,6 +215,7 @@ export async function GET(request: Request) {
 
   const practiceCountSql = sql<number>`coalesce(${practiceAgg.n}, 0)`
   const paidCountSql = sql<number>`coalesce(${paidAgg.n}, 0)`
+  const revenueFenSql = sql<number>`coalesce(${paidAgg.revenueFen}, 0)`
 
   const SORT_COLUMNS: Record<string, SQL | ReturnType<typeof sql>> = {
     createdAt: sql`${users.createdAt}`,
@@ -171,6 +229,7 @@ export async function GET(request: Request) {
     trialClaimedAt: sql`${users.trialClaimedAt}`,
     practiceCount: practiceCountSql,
     paidOrderCount: paidCountSql,
+    revenueFen: revenueFenSql,
   }
   const sortField = (searchParams.get("sort") ?? "createdAt").trim()
   const sortExpr = SORT_COLUMNS[sortField] ?? sql`${users.createdAt}`
@@ -203,7 +262,9 @@ export async function GET(request: Request) {
         isProFlagged: users.isPro,
         createdAt: users.createdAt,
         practiceCount: practiceCountSql,
+        lastPracticedAt: practiceAgg.lastPracticedAt,
         paidOrderCount: paidCountSql,
+        revenueFen: revenueFenSql,
       })
       .from(users)
       .leftJoin(practiceAgg, eq(practiceAgg.userId, users.id))
@@ -219,44 +280,51 @@ export async function GET(request: Request) {
 
   const ids = pageUsers.map((u) => u.id)
 
-  const toMap = (rows: Array<{ userId: string; n: number }>) =>
-    new Map(rows.map((r) => [r.userId, Number(r.n)]))
-
-  let eventMap = new Map<string, number>()
+  const eventMap = new Map<string, { count: number; lastEventAt: string | null }>()
 
   if (ids.length > 0) {
     const eventRows = await database
-      .select({ userId: analyticsEvents.userId, n: sql<number>`COUNT(*)` })
+      .select({
+        userId: analyticsEvents.userId,
+        n: sql<number>`COUNT(*)`,
+        lastEventAt: sql<string | null>`MAX(${analyticsEvents.createdAt})`,
+      })
       .from(analyticsEvents)
       .where(inArray(analyticsEvents.userId, ids))
       .groupBy(analyticsEvents.userId)
     // analytics_events.user_id 可空（匿名事件），这里只统计到人
-    eventMap = toMap(
-      (eventRows as Array<{ userId: string | null; n: number }>).filter(
-        (r): r is { userId: string; n: number } => r.userId != null,
-      ),
-    )
+    for (const r of eventRows as Array<{ userId: string | null; n: number; lastEventAt: string | null }>) {
+      if (r.userId != null) {
+        eventMap.set(r.userId, { count: Number(r.n) || 0, lastEventAt: r.lastEventAt ?? null })
+      }
+    }
   }
 
   return NextResponse.json({
-    data: pageUsers.map((u) => ({
-      ...u,
-      // 手机号只下发脱敏值，原值不出接口（搜索仍然按库里的原值 LIKE）
-      phone: undefined,
-      phoneMasked: maskPhone(u.phone),
-      // isPro 一律返回**此刻是否真的还是会员**：直接回标记会让过期的体验会员
-      // 在列表里显示成 PRO（线上 18 行就是这样）
-      isPro: isProActive(u),
-      isProFlagged: u.isProFlagged === 1,
-      hasWechat: u.wechatOpenid != null,
-      // 不把 openid 原文发给前端
-      wechatOpenid: undefined,
-      // 原始 JSON 之外再给一个算好的摘要，前端直接渲染，不必重复实现优先级规则
-      signupLabel: describeSignupSource(u.signupChannel, u.signupSource),
-      practiceCount: Number(u.practiceCount) || 0,
-      eventCount: eventMap.get(u.id) ?? 0,
-      paidOrderCount: Number(u.paidOrderCount) || 0,
-    })),
+    data: pageUsers.map((u) => {
+      const ev = eventMap.get(u.id)
+      return {
+        ...u,
+        // 手机号只下发脱敏值，原值不出接口（搜索仍然按库里的原值 LIKE）
+        phone: undefined,
+        phoneMasked: maskPhone(u.phone),
+        // isPro 一律返回**此刻是否真的还是会员**：直接回标记会让过期的体验会员
+        // 在列表里显示成 PRO（线上 18 行就是这样）
+        isPro: isProActive(u),
+        isProFlagged: u.isProFlagged === 1,
+        hasWechat: u.wechatOpenid != null,
+        // 不把 openid 原文发给前端
+        wechatOpenid: undefined,
+        // 原始 JSON 之外再给一个算好的摘要，前端直接渲染，不必重复实现优先级规则
+        signupLabel: describeSignupSource(u.signupChannel, u.signupSource),
+        practiceCount: Number(u.practiceCount) || 0,
+        lastPracticedAt: u.lastPracticedAt ?? null,
+        eventCount: ev?.count ?? 0,
+        lastEventAt: ev?.lastEventAt ?? null,
+        paidOrderCount: Number(u.paidOrderCount) || 0,
+        revenueFen: Number(u.revenueFen) || 0,
+      }
+    }),
     total: Number(total),
     appliedSort: { field: sortField in SORT_COLUMNS ? sortField : "createdAt", order: sortAsc ? "asc" : "desc" },
     // 回显生效的口径：界面的提示条据此说明"这批数字是怎么筛出来的"，

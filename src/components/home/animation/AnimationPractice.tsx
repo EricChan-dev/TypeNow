@@ -51,7 +51,6 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import { sentenceIndexAt } from "@/lib/sentence-timeline"
-import { useModifierKeyLabel } from "@/lib/use-platform"
 import { PracticeFaqButton } from "@/components/home/learn/PracticeFaq"
 import PracticeSettingsPanel from "@/components/home/learn/PracticeSettingsPanel"
 import { PracticeHeaderButton } from "@/components/home/learn/PracticeHeaderButton"
@@ -185,18 +184,15 @@ type ShortcutMap = Record<ShortcutId, ShortcutBinding>
 /**
  * 视频页设置面板「快捷键」tab 的只读行（与 videoKeys 同一套，去掉纯说明项）。
  *
- * 主修饰键由调用方传入，不在模块顶层算 —— 顶层会在服务端渲染时按 `navigator`
- * 缺失落到 Ctrl，Mac 用户水合后看到 ⌘ 跳一下，还会和首帧文本对不上。
- *
- * 「上一句 / 下一句」两行读 `shortcuts`（用户可改，与句子练习页同一份
- * `localStorage.practice_shortcuts`）—— 提示必须和实际匹配用同一个值，
- * 否则会出现「提示写着 ⌘+←、按了没反应」。
+ * 「再听一遍 / 上一句 / 下一句」读 `shortcuts`（用户可改，与句子练习页同一份
+ * `localStorage.practice_shortcuts`，默认 Ctrl+A / Shift+← / Shift+→）—— 提示必须
+ * 和实际匹配用同一个值，否则会出现「提示写着 Ctrl+A、按了没反应」。
  */
-function videoShortcutRows(mod: string, shortcuts: ShortcutMap) {
+function videoShortcutRows(shortcuts: ShortcutMap) {
   return [
     { id: "submit", label: "提交整句", parts: ["Enter"] },
     { id: "reveal", label: "显示 / 收起答案", parts: ["↑"] },
-    { id: "replay", label: "再听一遍", parts: [mod, "P"] },
+    { id: "replay", label: "再听一遍", parts: shortcutKbdParts("play", shortcuts) },
     { id: "space", label: "播放 / 暂停", parts: ["Space"] },
     { id: "prev", label: "上一句", parts: shortcutKbdParts("prevSent", shortcuts) },
     { id: "next", label: "下一句", parts: shortcutKbdParts("nextSent", shortcuts) },
@@ -206,12 +202,12 @@ function videoShortcutRows(mod: string, shortcuts: ShortcutMap) {
 }
 
 /** 快捷键说明（顶栏 ⌨ 弹出来的那一屏）。 */
-function videoKeys(mod: string, shortcuts: ShortcutMap): Array<[string, string]> {
+function videoKeys(shortcuts: ShortcutMap): Array<[string, string]> {
   return [
     ["空格", "播放 / 暂停"],
     ["Enter", "提交"],
     ["↑", "显示 / 隐藏答案"],
-    [`${mod}P`, "再听一遍"],
+    [shortcutDisplay("play", shortcuts), "再听一遍"],
     [shortcutDisplay("prevSent", shortcuts), "上一句"],
     [shortcutDisplay("nextSent", shortcuts), "下一句"],
     ["R", "重播本句"],
@@ -347,23 +343,20 @@ export function AnimationPractice({
    */
   const [settingsOpen, setSettingsOpen] = useState(false)
 
-  /** 平台主修饰键（⌘ / Ctrl）。水合前按 Ctrl 渲染，之后切到真实平台，避免文本不一致。 */
-  const mod = useModifierKeyLabel()
-
   /**
-   * 上一句 / 下一句的键位与句子练习页共用一份配置（`localStorage.practice_shortcuts`）。
+   * 再听一遍 / 上一句 / 下一句的键位与句子练习页共用一份配置（`localStorage.practice_shortcuts`）。
    *
-   * 为什么不在这个文件里写死 ⌘+←/→：两张练习页的「上一句 / 下一句」必须是同一个
-   * 键，否则上下文一换手指就得重新学；而句子练习页里的键是用户可改的，
-   * 只对默认值就又会分裂。先按默认渲染、挂载后再读存储，避免服务端渲染差异。
+   * 两张练习页的默认快捷键统一使用物理 Ctrl（默认 Ctrl+A / Shift+← / Shift+→），
+   * 用户在设置里自定义后两边同步生效。先按默认渲染、挂载后再读存储，避免服务端渲染差异。
    */
   const [shortcuts, setShortcuts] = useState<ShortcutMap>(DEFAULT_SHORTCUTS)
   useEffect(() => {
     setShortcuts(loadShortcuts())
   }, [])
 
-  const shortcutKeys = useMemo(() => videoKeys(mod, shortcuts), [mod, shortcuts])
-  const shortcutRows = useMemo(() => videoShortcutRows(mod, shortcuts), [mod, shortcuts])
+  const replayShortcutText = useMemo(() => shortcutDisplay("play", shortcuts), [shortcuts])
+  const shortcutKeys = useMemo(() => videoKeys(shortcuts), [shortcuts])
+  const shortcutRows = useMemo(() => videoShortcutRows(shortcuts), [shortcuts])
 
   /**
    * 是否检测到实体键盘。
@@ -679,7 +672,13 @@ export function AnimationPractice({
     // 光标落到第一个需要输入的词上
     const firstTypeable = tokens.findIndex((t) => t.typeable)
     setCursor(firstTypeable === -1 ? 0 : firstTypeable)
-    slotRefs.current = []
+    /*
+      这里**不能**清空 `slotRefs`：ref 回调在 commit 阶段就执行完了，本 effect
+      排在下面的聚焦 effect 之前，清空等于把刚挂上的输入框引用扔掉，聚焦 effect
+      随后只能拿到空数组。中译英换句后往往再走一次 playing→typing，第二次聚焦
+      时 refs 已被后续渲染补回来；听写停在 typing 时没有第二次机会，就表现为
+      「进入下一题不聚焦」。旧槽位由 ref 回调在卸载时 delete 自己清掉。
+    */
   }, [index, current, tokens])
 
   // ─── 焦点：进入 typing 或换句时，落到第一个还没敲对的词 ──────────────────
@@ -1178,18 +1177,12 @@ export function AnimationPractice({
       const target = e.target as HTMLElement | null
       const inInput = target?.tagName === "INPUT" || target?.tagName === "TEXTAREA"
 
-      // ⌘P = 再听一遍。放在 inInput 判断**之前**：它是浏览器级快捷键（默认打印），
-      // 用户在词格里敲字时按也应该重听，而不是什么都不发生。
-      if ((e.metaKey || e.ctrlKey) && (e.key === "p" || e.key === "P")) {
+      // 再听一遍：与句子练习页 `play` 同一份绑定（默认 Ctrl+A，全平台统一物理 Ctrl，
+      // Mac 上不再抢占 Command+A 全选）。放在 inInput 判断**之前**：用户在词格里
+      // 敲字时按也应该重听，而不是什么都不发生。
+      if (matchShortcut(e, "play", shortcuts)) {
         e.preventDefault()
-        // 记下当前焦点：⌘P 是浏览器级快捷键，Chrome 处理时会先把焦点挪到 body，
-        // 而「再听一遍」不该打断正在敲的那个词 —— 稍后把焦点还回去。
-        const active = document.activeElement as HTMLElement | null
         replaySentence()
-        if (active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA")) {
-          // 60ms：Chrome 处理 ⌘P 的默认动作是异步的，下一帧还焦点会被它再冲掉一次。
-          window.setTimeout(() => active.focus(), 60)
-        }
         return
       }
 
@@ -1221,7 +1214,7 @@ export function AnimationPractice({
 
       /*
         三个 dock 键的快捷键（2026-11 用户要求）：Enter 提交 / ↑ 显示答案 /
-        ⌘P 再听一遍 —— 与句子练习页 dock 上那组提示同口径。
+        Ctrl+A（可自定义）再听一遍 —— 与句子练习页 dock 上那组提示同口径。
 
         注意「输入框里」的 Enter / ↑ 不归这里管：本函数开头就把 INPUT 上的事件
         放走了，词格里的回车是「提交这一格」，↑ 是「看答案」，语义不同。
@@ -1834,7 +1827,7 @@ export function AnimationPractice({
             type="button"
             className="anim-cbtn anim-cbtn-text anim-band-replay"
             onClick={replaySentence}
-            title={`从本句开头重播（${mod}P）`}
+            title={`从本句开头重播（${replayShortcutText}）`}
           >
             再听一遍
           </button>
@@ -2286,7 +2279,7 @@ export function AnimationPractice({
                     <button
                       className="anim-cbtn anim-cbtn-text"
                       onClick={replaySentence}
-                      title={`从本句开头重播（${mod}P）`}
+                      title={`从本句开头重播（${replayShortcutText}）`}
                     >
                       再听一遍
                     </button>
@@ -2296,7 +2289,7 @@ export function AnimationPractice({
                     <button
                       className="anim-cbtn anim-cbtn-text"
                       onClick={replaySentence}
-                      title={`从本句开头重播（${mod}P）`}
+                      title={`从本句开头重播（${replayShortcutText}）`}
                     >
                       再听一遍
                     </button>
@@ -2374,7 +2367,8 @@ export function AnimationPractice({
                             ) : null}
                             <input
                               ref={(el) => {
-                                slotRefs.current[i] = el
+                                if (el) slotRefs.current[i] = el
+                                else delete slotRefs.current[i]
                               }}
                               className={
                                 "word-input" +
@@ -2627,7 +2621,7 @@ export function AnimationPractice({
                   <span className="anim-hint-label">提交</span>
                   <kbd className="anim-kbd">↑</kbd>
                   <span className="anim-hint-label">显示答案</span>
-                  <kbd className="anim-kbd">{mod}P</kbd>
+                  <kbd className="anim-kbd">{replayShortcutText}</kbd>
                   <span className="anim-hint-label">再听一遍</span>
                 </div>
               )}

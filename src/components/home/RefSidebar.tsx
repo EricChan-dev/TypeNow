@@ -6,7 +6,7 @@ import Image from "next/image"
 import { usePathname, useRouter } from "next/navigation"
 // 导航项的图标现在都在 nav-groups.ts 里，这个文件只保留自己用到的几个
 import {
-  Crown, Settings, LogOut, MessageSquarePlus,
+  Crown, Settings, LogOut, MessageSquarePlus, MonitorDown,
   PanelLeftClose, PanelLeft, Menu,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
@@ -16,6 +16,8 @@ import { BRAND } from "@/lib/brand"
 import type { MemberTier } from "@/lib/pricing"
 import { TierBadge, TierAvatarCrown, tierBadgeInfo } from "@/components/home/TierBadge"
 import { signOutAction } from "@/app/actions/auth"
+import { AddToDesktopModal } from "@/components/home/AddToDesktopModal"
+import { SidebarSaveToDesktopButton } from "@/components/home/InstallAppBanner"
 import { FeedbackModal } from "@/components/home/FeedbackModal"
 import { CoinRulesModal } from "@/components/home/CoinRulesModal"
 import { MembershipInfoModal } from "@/components/home/MembershipInfoModal"
@@ -48,6 +50,7 @@ export function RefSidebar({
   const [feedbackOpen, setFeedbackOpen] = useState(false)
   const [coinRulesOpen, setCoinRulesOpen] = useState(false)
   const [memberInfoOpen, setMemberInfoOpen] = useState(false)
+  const [installOpen, setInstallOpen] = useState(false)
   const [avatarFailed, setAvatarFailed] = useState(false)
 
   const userboxRef = useRef<HTMLDivElement>(null)
@@ -198,6 +201,9 @@ export function RefSidebar({
         </div>
       )}
 
+      {/* PC 侧边栏常驻「保存桌面」入口，确保在任意 /home/* 子页都一键可见 */}
+      <SidebarSaveToDesktopButton collapsed={collapsed} />
+
       {/* 主题切换 —— 放在账号区**上方**（用户要求）。
           不套 `serverUser &&`：主题是浏览器偏好，未登录的游客态也该能切。
           折叠态由 CSS 收成只剩开关本体（.is-collapsed .ref-theme-switch-text）。 */}
@@ -289,6 +295,13 @@ export function RefSidebar({
                 </button>
                 <button
                   type="button"
+                  onClick={() => { setUserboxOpen(false); setInstallOpen(true) }}
+                >
+                  <MonitorDown className="ref-userbox-icon" />
+                  <span className="ref-userbox-label">保存到桌面</span>
+                </button>
+                <button
+                  type="button"
                   onClick={() => { setUserboxOpen(false); setFeedbackOpen(true) }}
                 >
                   <MessageSquarePlus className="ref-userbox-icon" />
@@ -305,6 +318,7 @@ export function RefSidebar({
       )}
       </aside>
 
+      <AddToDesktopModal open={installOpen} onClose={() => setInstallOpen(false)} />
       <CoinRulesModal open={coinRulesOpen} onClose={() => setCoinRulesOpen(false)} />
       <FeedbackModal open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
       <MembershipInfoModal open={memberInfoOpen} onClose={() => setMemberInfoOpen(false)} />

@@ -108,3 +108,60 @@ html[data-site-theme="dark"] .home-ref-shell .ref-theme-switch-btn[data-on="true
     transition: none;
   }
 }
+
+/* ── PC 侧边栏「保存桌面」常驻按钮 ─────────────────────────────────────── */
+.home-ref-shell .ref-desktop-btn {
+  flex: 0 0 auto;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 6px 10px;
+  margin-top: 8px;
+  border-radius: 9px;
+  border: 1px solid #dbeafe;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.home-ref-shell .ref-desktop-btn:hover {
+  background: #dbeafe;
+  border-color: #93c5fd;
+}
+
+.home-ref-shell .ref-desktop-btn-icon {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+
+.home-ref-shell .ref-desktop-btn-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.home-ref-shell .ref-sidebar.is-collapsed .ref-desktop-btn {
+  padding: 6px 0;
+}
+
+.home-ref-shell .ref-sidebar.is-collapsed .ref-desktop-btn-label {
+  display: none;
+}
+
+html[data-site-theme="dark"] .home-ref-shell .ref-desktop-btn {
+  border-color: rgba(96, 165, 250, 0.35);
+  background: rgba(59, 130, 246, 0.14);
+  color: #93c5fd;
+}
+
+html[data-site-theme="dark"] .home-ref-shell .ref-desktop-btn:hover {
+  background: rgba(59, 130, 246, 0.24);
+  border-color: rgba(147, 197, 253, 0.55);
+}

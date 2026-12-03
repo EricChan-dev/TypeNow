@@ -3,8 +3,6 @@
 import { useEffect, useState } from "react"
 import { createPortal } from "react-dom"
 
-import { useModifierKeyLabel } from "@/lib/use-platform"
-
 /**
  * 练习页「常见问题」弹窗（2026-11 用户要求：页面上加一个问号，列出常见问题）。
  *
@@ -33,7 +31,7 @@ interface FaqGroup {
   items: FaqItem[]
 }
 
-function faqGroups(mod: string): readonly FaqGroup[] {
+function faqGroups(): readonly FaqGroup[] {
   return [
     {
       title: "输入与键盘",
@@ -102,7 +100,7 @@ function faqGroups(mod: string): readonly FaqGroup[] {
         },
         {
           q: "视频课顶栏的「⌨」去哪了",
-          a: `触屏设备默认隐藏 —— 那里列的是物理键盘快捷键。给平板/手机接上实体键盘后，按一下 Command / Ctrl（很多 PC 键盘的 Win 键等同其一），它就会自动出现。快捷键：空格 播放 / 暂停、Enter 提交、↑ 显示答案、${mod}P 再听一遍、←/→ 上/下一句。`,
+          a: "触屏设备默认隐藏 —— 那里列的是物理键盘快捷键。给平板/手机接上实体键盘后，按一下 Command / Ctrl（很多 PC 键盘的 Win 键等同其一），它就会自动出现。快捷键：空格 播放 / 暂停、Enter 提交、↑ 显示答案、Ctrl+A 再听一遍、Shift+←/→ 上/下一句。",
         },
       ],
     },
@@ -124,9 +122,7 @@ function faqGroups(mod: string): readonly FaqGroup[] {
 
 export function PracticeFaqButton({ className }: { className?: string }) {
   const [open, setOpen] = useState(false)
-  /** 主修饰键按平台显示：Mac/iPad 是 ⌘，其余是 Ctrl。 */
-  const mod = useModifierKeyLabel()
-  const groups = faqGroups(mod)
+  const groups = faqGroups()
 
   // Esc 关闭 + 打开期间锁滚动（与退出弹窗同一套口径）
   useEffect(() => {

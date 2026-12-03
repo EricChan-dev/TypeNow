@@ -4378,14 +4378,17 @@ export function DictationPractice({
       setRecordingWarning(null)
     }
 
-    const commit = (combo: { key: string; ctrl: boolean; shift: boolean; alt: boolean }) => {
+    const commit = (combo: { key: string; ctrl: boolean; meta?: boolean; shift: boolean; alt: boolean }) => {
       const rejection = validateCombo(actionId, combo, shortcuts)
       if (rejection) {
         setRecordingWarning(rejection.inline)
         toast.warning(rejection.message, { duration: 3500 })
         return
       }
-      const next = { ...shortcuts, [actionId]: { ...shortcuts[actionId], ...combo } }
+      const updated = combo.meta
+        ? { label: shortcuts[actionId].label, key: combo.key, ctrl: combo.ctrl, meta: true, shift: combo.shift, alt: combo.alt }
+        : { label: shortcuts[actionId].label, key: combo.key, ctrl: combo.ctrl, shift: combo.shift, alt: combo.alt }
+      const next = { ...shortcuts, [actionId]: updated }
       setShortcuts(next)
       saveShortcuts(next)
       stopRecording()
@@ -4408,7 +4411,8 @@ export function DictationPractice({
       }
       commit({
         key: e.key.length === 1 ? e.key.toLowerCase() : e.key,
-        ctrl: e.ctrlKey || e.metaKey,
+        ctrl: e.ctrlKey,
+        ...(e.metaKey ? { meta: true } : {}),
         shift: e.shiftKey,
         alt: e.altKey,
       })

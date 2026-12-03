@@ -1718,6 +1718,34 @@ html[data-site-theme="dark"] .course-detail .detailname .course-actions .anim-ac
   border-top-color: rgba(255, 255, 255, 0.16);
 }
 
+/*
+  浅色主题：答案浮层也必须是浅色底。
+  浮层的深色渐变和白色投影是给深色口径写的；浅色主题下词文本被
+  `practice.css` 的浅色覆盖压成 #1e293b，继续用深底就成了「黑底黑字」。
+  这里把渐变、投影、分隔线一起换成浅色口径，文字继续沿用 practice.css
+  的浅色值，整页明暗才统一。
+*/
+.practice-shell[data-theme="light"] .anim-band.is-overlay {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.94) 0%,
+    rgba(255, 255, 255, 0.98) 18%,
+    rgba(255, 255, 255, 0.99) 100%
+  );
+}
+
+.practice-shell[data-theme="light"] .anim-band.is-overlay .word-text,
+.practice-shell[data-theme="light"] .anim-band.is-overlay .word-phonetic,
+.practice-shell[data-theme="light"] .anim-band.is-overlay .word-pos-label,
+.practice-shell[data-theme="light"] .anim-band.is-overlay .word-translation,
+.practice-shell[data-theme="light"] .anim-band.is-overlay .anim-band-zh {
+  text-shadow: none;
+}
+
+.practice-shell[data-theme="light"] .anim-band.is-overlay .anim-band-foot {
+  border-top-color: rgba(15, 23, 42, 0.1);
+}
+
 /* ─── 口语模式的评分弹层（`feedbackMode="modal"`）──────────────────────────
  *
  * 视频课的练习区很矮，评分卡原地展开会把句子和频谱挤成一团（用户 2026-11）。

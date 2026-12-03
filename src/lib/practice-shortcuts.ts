@@ -14,7 +14,7 @@
  */
 
 // 平台判定统一走 platform.ts，避免出现「两处各判一次 Mac」的分裂。
-import { altKeyLabel, modifierKeyLabel, prefersMetaKey } from "@/lib/platform"
+import { altKeyLabel, prefersMetaKey } from "@/lib/platform"
 
 const SHORTCUT_STORAGE_KEY = "practice_shortcuts"
 
@@ -33,6 +33,8 @@ export type ShortcutId =
 export interface ShortcutBinding {
   key: string
   ctrl: boolean
+  /** 仅当用户在自定义快捷键里显式录制 Command / Win 时为 true；默认快捷键统一用物理 Ctrl。 */
+  meta?: boolean
   shift: boolean
   alt: boolean
   label: string
@@ -122,9 +124,11 @@ function isLegacyDefaultBinding(
   id: ShortcutId,
   key: string,
   ctrl: boolean,
+  meta: boolean,
   shift: boolean,
   alt: boolean,
 ): boolean {
+  if (meta) return false
   const legacy = LEGACY_DEFAULT_SHORTCUTS[id]
   if (!legacy) return false
   return legacy.some(
@@ -146,12 +150,15 @@ export function mergeShortcuts(saved: unknown): Record<ShortcutId, ShortcutBindi
     // 有值、有 key、且不是禁用键才采纳；否则整项回退默认
     if (got && typeof got.key === "string" && got.key && !isForbiddenKey(got.key)) {
       // 缺省 ctrl 按 true 补，与旧版写入口径一致（旧版只写 key/ctrl/shift/alt）
-      const ctrl = got.ctrl !== undefined ? got.ctrl : true
-      const shift = got.shift || false
-      const alt = got.alt || false
+      const ctrl = got.ctrl !== undefined ? Boolean(got.ctrl) : true
+      const meta = Boolean(got.meta)
+      const shift = Boolean(got.shift)
+      const alt = Boolean(got.alt)
       // 存的就是当年的默认 → 当成没改过，跟着新默认走（见 LEGACY_DEFAULT_SHORTCUTS）
-      if (!isLegacyDefaultBinding(id, got.key, ctrl, shift, alt)) {
-        result[id] = { ...def, key: got.key, ctrl, shift, alt }
+      if (!isLegacyDefaultBinding(id, got.key, ctrl, meta, shift, alt)) {
+        result[id] = meta
+          ? { ...def, key: got.key, ctrl, meta: true, shift, alt }
+          : { ...def, key: got.key, ctrl, shift, alt }
         continue
       }
     }
@@ -171,15 +178,20 @@ export function loadShortcuts(): Record<ShortcutId, ShortcutBinding> {
 }
 
 /**
- * 写回 `localStorage`。只存 key/ctrl/shift/alt 四个字段，
+ * 写回 `localStorage`。只存按键与修饰键字段，
  * **不存 label** ——
  * label 是展示文案，存进去会让改文案变成一次数据迁移。
  */
 export function saveShortcuts(shortcuts: Record<ShortcutId, ShortcutBinding>): void {
-  const toSave: Record<string, { key: string; ctrl: boolean; shift: boolean; alt: boolean }> = {}
+  const toSave: Record<
+    string,
+    { key: string; ctrl: boolean; meta?: boolean; shift: boolean; alt: boolean }
+  > = {}
   for (const id of Object.keys(shortcuts) as ShortcutId[]) {
     const sc = shortcuts[id]
-    toSave[id] = { key: sc.key, ctrl: sc.ctrl, shift: sc.shift, alt: sc.alt }
+    toSave[id] = sc.meta
+      ? { key: sc.key, ctrl: sc.ctrl, meta: true, shift: sc.shift, alt: sc.alt }
+      : { key: sc.key, ctrl: sc.ctrl, shift: sc.shift, alt: sc.alt }
   }
   try {
     window.localStorage.setItem(SHORTCUT_STORAGE_KEY, JSON.stringify(toSave))
@@ -202,7 +214,13 @@ export function isDefaultShortcuts(shortcuts: Record<ShortcutId, ShortcutBinding
   for (const id of Object.keys(DEFAULT_SHORTCUTS) as ShortcutId[]) {
     const sc = shortcuts[id]
     const def = DEFAULT_SHORTCUTS[id]
-    if (sc.key !== def.key || sc.ctrl !== def.ctrl || sc.shift !== def.shift || sc.alt !== def.alt) {
+    if (
+      sc.key !== def.key ||
+      sc.ctrl !== def.ctrl ||
+      Boolean(sc.meta) !== Boolean(def.meta) ||
+      sc.shift !== def.shift ||
+      sc.alt !== def.alt
+    ) {
       return false
     }
   }
@@ -212,8 +230,9 @@ export function isDefaultShortcuts(shortcuts: Record<ShortcutId, ShortcutBinding
 /**
  * 键盘事件是否命中某个动作。
  *
- * 要点：修饰键要求**完全一致** —— 绑了 ctrl 的项，没按 ctrl 不算；
- * 没绑 ctrl 的项，按了 ctrl 也不算。shift/alt 同理。主键比较大小写不敏感。
+ * 要点：修饰键要求**完全一致** —— 绑了 ctrl 的项，必须按物理 Ctrl（Mac 上也不再
+ * 自动映射为 Command，避免抢占系统键；用户若在自定义快捷键里显式录制 Command，
+ * 则由 `meta` 字段单独匹配）。shift/alt 同理。主键比较大小写不敏感。
  */
 export function matchShortcut(
   e: KeyboardEvent,
@@ -222,16 +241,14 @@ export function matchShortcut(
 ): boolean {
   const sc = shortcuts[actionId]
   if (!sc) return false
-  const ctrlMatch = sc.ctrl ? (usesPhysicalControl(sc) ? e.ctrlKey && !e.metaKey : e.ctrlKey || e.metaKey) : !e.ctrlKey && !e.metaKey
+  const wantCtrl = Boolean(sc.ctrl)
+  const wantMeta = Boolean(sc.meta)
+  const ctrlMatch = wantCtrl ? e.ctrlKey : !e.ctrlKey
+  const metaMatch = wantMeta ? e.metaKey : !e.metaKey
   const shiftMatch = sc.shift ? e.shiftKey : !e.shiftKey
   const altMatch = sc.alt ? e.altKey : !e.altKey
   const keyMatch = e.key.toLowerCase() === sc.key.toLowerCase() || e.key === sc.key
-  return ctrlMatch && shiftMatch && altMatch && keyMatch
-}
-
-// 全选与最小化等系统键留给 macOS；旧版自定义组合仍接受用户原来使用的 Command。
-function usesPhysicalControl(sc: ShortcutBinding): boolean {
-  return sc.ctrl && !sc.alt && !sc.shift && ["a", "m", "q"].includes(sc.key.toLowerCase())
+  return ctrlMatch && metaMatch && shiftMatch && altMatch && keyMatch
 }
 
 /** 主键的友好显示名。 */
@@ -250,7 +267,7 @@ function keyDisplayName(key: string): string {
   return names[key] || key.toUpperCase()
 }
 
-/** 快捷键的纯文本展示，如 `⌘+P` / `Ctrl+Shift+A`。 */
+/** 快捷键的纯文本展示，如 `Ctrl+A` / `Ctrl+Shift+A`。 */
 export function shortcutDisplay(
   actionId: ShortcutId,
   shortcuts: Record<ShortcutId, ShortcutBinding>,
@@ -258,7 +275,8 @@ export function shortcutDisplay(
   const sc = shortcuts[actionId]
   if (!sc) return ""
   const parts: string[] = []
-  if (sc.ctrl) parts.push(usesPhysicalControl(sc) ? "Ctrl" : modifierKeyLabel())
+  if (sc.ctrl) parts.push("Ctrl")
+  if (sc.meta) parts.push(prefersMetaKey() ? "⌘" : "Win")
   if (sc.shift) parts.push("Shift")
   if (sc.alt) parts.push(prefersMetaKey() ? "⌥" : "Alt")
   parts.push(keyDisplayName(sc.key))
@@ -273,7 +291,8 @@ export function shortcutKbdParts(
   const sc = shortcuts[actionId]
   if (!sc) return []
   const parts: string[] = []
-  if (sc.ctrl) parts.push(usesPhysicalControl(sc) ? "Ctrl" : modifierKeyLabel())
+  if (sc.ctrl) parts.push("Ctrl")
+  if (sc.meta) parts.push(prefersMetaKey() ? "⌘" : "Win")
   if (sc.shift) parts.push("Shift")
   if (sc.alt) parts.push(prefersMetaKey() ? "⌥" : "Alt")
   parts.push(keyDisplayName(sc.key))
@@ -284,13 +303,15 @@ export function shortcutKbdParts(
 export function isBrowserReserved(combo: {
   key: string
   ctrl: boolean
+  meta?: boolean
   shift: boolean
   alt: boolean
 }): boolean {
+  const hasPrimaryMod = Boolean(combo.ctrl || combo.meta)
   return BROWSER_RESERVED_KEYS.some(
     (r) =>
       r.key.toLowerCase() === combo.key.toLowerCase() &&
-      r.ctrl === combo.ctrl &&
+      r.ctrl === hasPrimaryMod &&
       !combo.shift &&
       !combo.alt,
   )
@@ -299,7 +320,7 @@ export function isBrowserReserved(combo: {
 /** 与其它动作是否冲突，返回冲突项的 label。 */
 export function findShortcutConflict(
   actionId: ShortcutId,
-  combo: { key: string; ctrl: boolean; shift: boolean; alt: boolean },
+  combo: { key: string; ctrl: boolean; meta?: boolean; shift: boolean; alt: boolean },
   shortcuts: Record<ShortcutId, ShortcutBinding>,
 ): string | null {
   for (const id of Object.keys(shortcuts) as ShortcutId[]) {
@@ -308,6 +329,7 @@ export function findShortcutConflict(
     if (
       sc.key.toLowerCase() === combo.key.toLowerCase() &&
       sc.ctrl === combo.ctrl &&
+      Boolean(sc.meta) === Boolean(combo.meta) &&
       sc.shift === combo.shift &&
       sc.alt === combo.alt
     ) {
@@ -320,14 +342,16 @@ export function findShortcutConflict(
 /** 从键盘事件提取组合。纯修饰键返回 null（由调用方在 keyup 上另判）。 */
 export function extractComboFromEvent(
   e: KeyboardEvent,
-): { key: string; ctrl: boolean; shift: boolean; alt: boolean } | null {
+): { key: string; ctrl: boolean; meta?: boolean; shift: boolean; alt: boolean } | null {
   if (["Control", "Meta", "Shift", "Alt"].includes(e.key)) return null
-  return {
+  const combo: { key: string; ctrl: boolean; meta?: boolean; shift: boolean; alt: boolean } = {
     key: e.key.length === 1 ? e.key.toLowerCase() : e.key,
-    ctrl: e.ctrlKey || e.metaKey,
+    ctrl: e.ctrlKey,
     shift: e.shiftKey,
     alt: e.altKey,
   }
+  if (e.metaKey) combo.meta = true
+  return combo
 }
 
 /**
@@ -353,7 +377,7 @@ const SAFE_SINGLE_KEYS = [
 
 export function validateCombo(
   actionId: ShortcutId,
-  combo: { key: string; ctrl: boolean; shift: boolean; alt: boolean },
+  combo: { key: string; ctrl: boolean; meta?: boolean; shift: boolean; alt: boolean },
   shortcuts: Record<ShortcutId, ShortcutBinding>,
 ): ComboRejection | null {
 
@@ -365,12 +389,12 @@ export function validateCombo(
     }
   }
 
-  // 单字符键且没有 Ctrl/Alt → 会跟打字冲突
-  if (!combo.ctrl && !combo.alt && combo.key.length === 1 && !SAFE_SINGLE_KEYS.includes(combo.key)) {
+  // 单字符键且没有 Ctrl/Meta/Alt → 会跟打字冲突
+  if (!combo.ctrl && !combo.meta && !combo.alt && combo.key.length === 1 && !SAFE_SINGLE_KEYS.includes(combo.key)) {
     return {
       reason: "single-char",
-      message: `单字符键会影响打字，请搭配 ${modifierKeyLabel()} / ${altKeyLabel()} 使用，或使用功能键/修饰键`,
-      inline: `⚠ 请搭配 ${modifierKeyLabel()} / ${altKeyLabel()} 按键…`,
+      message: `单字符键会影响打字，请搭配 Ctrl / ${altKeyLabel()} 使用，或使用功能键/修饰键`,
+      inline: `⚠ 请搭配 Ctrl / ${altKeyLabel()} 按键…`,
     }
   }
 
