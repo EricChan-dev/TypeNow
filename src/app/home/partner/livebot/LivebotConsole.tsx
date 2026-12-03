@@ -245,8 +245,8 @@ export function LivebotConsole() {
 
         for (const ev of events) {
           const isEcho =
-            ev.type === "chat" && (engineRef.current?.isSelfEcho(ev.text, ev.ts) ?? false)
-          const isBlacklisted = blacklistUsersRef.current.includes(ev.user)
+            ev.type === "chat" && (engineRef.current?.isSelfEcho(ev.text) ?? false)
+          const isBlacklisted = blacklistUsersRef.current.includes(String(ev.user ?? "").trim())
 
           if (ev.type === "self" || isEcho) {
             // 助播号自回显不重复刷入左侧实时流
@@ -260,7 +260,7 @@ export function LivebotConsole() {
           }
 
           ingestEventToRadar(nextRadar, ev, {
-            isSelfEcho: (t, ts) => engineRef.current?.isSelfEcho(t, ts) ?? false,
+            isSelfEcho: (t) => engineRef.current?.isSelfEcho(t) ?? false,
             ignoreUsers: blacklistUsersRef.current,
           })
 
@@ -341,7 +341,7 @@ export function LivebotConsole() {
   }
 
   const handleManualSend = () => {
-    if (!manualText.trim() || !engineRef.current) return
+    if (!bridge.roomTabOpen || !manualText.trim() || !engineRef.current) return
     const decision = engineRef.current.finalizeReply(manualText.trim(), "manual")
     if (decision.action === "blocked") {
       toast.error(`包含违规风险词「${decision.hitWord ?? ""}」，安全盾已自动拦截`)
@@ -391,6 +391,7 @@ export function LivebotConsole() {
   }, [activeRadar, historySessions, viewingSessionId])
 
   const handleCopyLeadDm = async (lead: ViewerLead) => {
+    const targetSessionId = displayedRadar.id
     const dm = buildIcebreakerDm(lead)
     try {
       await navigator.clipboard.writeText(dm)
@@ -400,19 +401,32 @@ export function LivebotConsole() {
     }
     toast.success(`已复制给「${lead.user}」的破冰私信`)
 
-    const targetSession = displayedRadar
-    const updated: RadarSession = {
-      ...targetSession,
-      viewers: {
-        ...targetSession.viewers,
-        [lead.user]: { ...lead, followedUp: true },
-      },
-    }
-    if (targetSession.id === radarRef.current.id) {
+    if (targetSessionId === radarRef.current.id) {
+      const current = radarRef.current
+      const latestLead = current.viewers[lead.user] ?? lead
+      const updated: RadarSession = {
+        ...current,
+        viewers: {
+          ...current.viewers,
+          [lead.user]: { ...latestLead, followedUp: true },
+        },
+      }
       radarRef.current = updated
       setActiveRadar(updated)
+      setHistorySessions(saveRadarSessionToHistory(updated))
+    } else {
+      const latestTarget =
+        loadRadarHistory().find((s) => s.id === targetSessionId) ?? displayedRadar
+      const latestLead = latestTarget.viewers[lead.user] ?? lead
+      const updated: RadarSession = {
+        ...latestTarget,
+        viewers: {
+          ...latestTarget.viewers,
+          [lead.user]: { ...latestLead, followedUp: true },
+        },
+      }
+      setHistorySessions(saveRadarSessionToHistory(updated))
     }
-    setHistorySessions(saveRadarSessionToHistory(updated))
   }
 
   const handleCopySummary = async () => {
@@ -650,7 +664,7 @@ export function LivebotConsole() {
                 value={manualText}
                 onChange={(e) => setManualText(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter") handleManualSend()
+                  if (e.key === "Enter" && !e.nativeEvent.isComposing) handleManualSend()
                 }}
                 placeholder="手动用助播号插一句话（自动过违禁词安全盾）..."
                 className="min-w-[200px] flex-1 rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900 focus:border-orange-500 focus:outline-none"
