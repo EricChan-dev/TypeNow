@@ -59,47 +59,64 @@ describe("practice-shortcuts", () => {
 
  it("默认表里 play/answer/favorite 的默认键位", () => {
  // 这是产品的初始手感，改这里等于改用户默认手感。
-    expect(DEFAULT_SHORTCUTS.play).toMatchObject({ key: "p", ctrl: true, shift: false, alt: false })
+    expect(DEFAULT_SHORTCUTS.play).toMatchObject({ key: "a", ctrl: true, shift: false, alt: false })
     // 2026-11：改单键 ↑（原 ⌘+A 与浏览器全选同键），无任何修饰键
     expect(DEFAULT_SHORTCUTS.answer).toMatchObject({ key: "ArrowUp", ctrl: false, shift: false, alt: false })
     expect(DEFAULT_SHORTCUTS.favorite).toMatchObject({ key: "u", ctrl: true, shift: false, alt: false })
-    expect(DEFAULT_SHORTCUTS.prevSent).toMatchObject({ key: "ArrowLeft", ctrl: true })
-    expect(DEFAULT_SHORTCUTS.nextSent).toMatchObject({ key: "ArrowRight", ctrl: true })
+    expect(DEFAULT_SHORTCUTS.prevSent).toMatchObject({ key: "ArrowLeft", shift: true, ctrl: false })
+    expect(DEFAULT_SHORTCUTS.nextSent).toMatchObject({ key: "ArrowRight", shift: true, ctrl: false })
   })
 
-  it("弹窗只渲染 5 项，slow 与 wordSpeak 被隐藏", () => {
+  it("弹窗渲染生词与掌握等 7 项，slow 与 wordSpeak 被隐藏", () => {
  // 这两个明确跳过，不进弹窗
-    expect(VISIBLE_SHORTCUT_IDS).toHaveLength(5)
+    expect(VISIBLE_SHORTCUT_IDS).toHaveLength(7)
     expect(VISIBLE_SHORTCUT_IDS).not.toContain("slow")
     expect(VISIBLE_SHORTCUT_IDS).not.toContain("wordSpeak")
   })
 
   it("matchShortcut 要求修饰键完全一致", () => {
     const sc = mergeShortcuts(null)
-    // 绑了 ctrl：按 ctrl 或 meta 都算
-    expect(matchShortcut(keyEvent("p", { ctrl: true }), "play", sc)).toBe(true)
-    expect(matchShortcut(keyEvent("p", { meta: true }), "play", sc)).toBe(true)
+    // 朗读使用物理 Ctrl，不拦截 Mac 全选
+    expect(matchShortcut(keyEvent("a", { ctrl: true }), "play", sc)).toBe(true)
+    expect(matchShortcut(keyEvent("a", { meta: true }), "play", sc)).toBe(false)
     // 没按修饰键 → 不算
-    expect(matchShortcut(keyEvent("p"), "play", sc)).toBe(false)
+    expect(matchShortcut(keyEvent("a"), "play", sc)).toBe(false)
     // 多按了 shift/alt → 不算（否则 ⌘+Shift+P 会误触发）
-    expect(matchShortcut(keyEvent("p", { ctrl: true, shift: true }), "play", sc)).toBe(false)
-    expect(matchShortcut(keyEvent("p", { ctrl: true, alt: true }), "play", sc)).toBe(false)
+    expect(matchShortcut(keyEvent("a", { ctrl: true, shift: true }), "play", sc)).toBe(false)
+    expect(matchShortcut(keyEvent("a", { ctrl: true, alt: true }), "play", sc)).toBe(false)
+  })
+
+  it("标记生词使用 Ctrl+Q，不接管 Command+Q", () => {
+    const sc = mergeShortcuts(null)
+    expect(matchShortcut(keyEvent("q", { ctrl: true }), "markWord", sc)).toBe(true)
+    expect(matchShortcut(keyEvent("q", { meta: true }), "markWord", sc)).toBe(false)
+  })
+
+  it("标记掌握使用 Ctrl+M，不接管 Command+M", () => {
+    const sc = mergeShortcuts(null)
+    expect(matchShortcut(keyEvent("m", { ctrl: true }), "markMastered", sc)).toBe(true)
+    expect(matchShortcut(keyEvent("m", { meta: true }), "markMastered", sc)).toBe(false)
   })
 
   it("matchShortcut 对方向键用 e.key 原名比较", () => {
     const sc = mergeShortcuts(null)
-    expect(matchShortcut(keyEvent("ArrowLeft", { ctrl: true }), "prevSent", sc)).toBe(true)
-    expect(matchShortcut(keyEvent("ArrowRight", { ctrl: true }), "nextSent", sc)).toBe(true)
+    expect(matchShortcut(keyEvent("ArrowLeft", { shift: true }), "prevSent", sc)).toBe(true)
+    expect(matchShortcut(keyEvent("ArrowRight", { shift: true }), "nextSent", sc)).toBe(true)
     // 左键不该命中「下一句」
-    expect(matchShortcut(keyEvent("ArrowLeft", { ctrl: true }), "nextSent", sc)).toBe(false)
+    expect(matchShortcut(keyEvent("ArrowLeft", { shift: true }), "nextSent", sc)).toBe(false)
+  })
+
+  it("旧朗读键跟随新版，自定义朗读键保留", () => {
+    expect(mergeShortcuts({ play: { key: "p", ctrl: true } }).play.key).toBe("a")
+    expect(mergeShortcuts({ play: { key: "i", ctrl: true } }).play.key).toBe("i")
   })
 
   it("mergeShortcuts 丢弃 Enter/空格，回退到默认", () => {
  // Enter/空格属于 FORBIDDEN_KEYS
     const merged = mergeShortcuts({ play: { key: "Enter", ctrl: true } })
-    expect(merged.play.key).toBe("p")
+    expect(merged.play.key).toBe("a")
     const merged2 = mergeShortcuts({ play: { key: " ", ctrl: true } })
-    expect(merged2.play.key).toBe("p")
+    expect(merged2.play.key).toBe("a")
   })
 
   it("mergeShortcuts 保留合法自定义值，并用默认补齐缺项", () => {
@@ -107,11 +124,11 @@ describe("practice-shortcuts", () => {
     expect(merged.answer.key).toBe("b")
     expect(merged.answer.shift).toBe(true)
     // 没写的项仍是默认
-    expect(merged.play.key).toBe("p")
+    expect(merged.play.key).toBe("a")
   })
 
   it("mergeShortcuts 对损坏输入不抛异常，全部回默认", () => {
-    expect(mergeShortcuts("not an object").play.key).toBe("p")
+    expect(mergeShortcuts("not an object").play.key).toBe("a")
     expect(mergeShortcuts(null).answer.key).toBe("ArrowUp")
   })
 
@@ -221,7 +238,7 @@ describe("practice-shortcuts", () => {
     const sc = mergeShortcuts(null)
     const parts = shortcutKbdParts("play", sc)
  // 最后一段是主键，前面是修饰键 —— 顺序与 getShortcutKbd 渲染一致
-    expect(parts[parts.length - 1]).toBe("P")
+    expect(parts[parts.length - 1]).toBe("A")
     expect(parts.length).toBeGreaterThanOrEqual(2)
     // 单一事实源：把 Shift 打开后必须多出一段
     const withShift = { ...sc, play: { ...sc.play, shift: true } }

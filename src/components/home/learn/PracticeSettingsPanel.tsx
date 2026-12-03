@@ -21,12 +21,14 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 
 import {
+  ACCENT_COLOR_OPTIONS,
   CHINESE_FONT_SIZE_RANGE,
   ERROR_SOUND_OPTIONS,
   FONT_OPTIONS,
   FONT_SIZE_RANGE,
   INPUT_STYLE_OPTIONS,
   KEYBOARD_SOUND_OPTIONS,
+  LISTENING_CHAPTER_END_OPTIONS,
   QUESTION_SOUND_OPTIONS,
   SPEECH_RATES,
   SUCCESS_SOUND_OPTIONS,
@@ -56,7 +58,7 @@ import {
   unlockAudio,
 } from "@/lib/practice-sound"
 
-type TabId = "appearance" | "audio" | "practice" | "shortcut" | "playback" | "answer" | "video"
+type TabId = "voice" | "listening" | "appearance" | "audio" | "practice" | "shortcut" | "playback" | "answer" | "video"
 
 interface TabDef {
   id: TabId
@@ -98,10 +100,12 @@ const THEME_SWATCHES: Record<ThemeStyle, string> = {
 
 /** tab 定义。icon / 标题 / 副标题 / 区块标题逐字抄自原站。 */
 const TABS: TabDef[] = [
-  { id: "appearance", icon: "◐", title: "外观", subtitle: "字体与主题", heading: "外观", desc: "调整练习界面的阅读体验。" },
-  { id: "audio", icon: "◖", title: "音频", subtitle: "声音与音量", heading: "音频", desc: "" },
-  { id: "practice", icon: "◇", title: "练习", subtitle: "答题反馈", heading: "练习", desc: "控制答题反馈和课程练习方式。" },
-  { id: "shortcut", icon: "⌨", title: "快捷键", subtitle: "快速操作", heading: "快捷键", desc: "按自己的节奏控制练习。" },
+  { id: "voice", icon: "◖", title: "发音", subtitle: "音色与语速", heading: "发音", desc: "" },
+  { id: "audio", icon: "♫", title: "音效", subtitle: "声音反馈", heading: "音效", desc: "" },
+  { id: "practice", icon: "◇", title: "答题", subtitle: "输入与纠错", heading: "答题", desc: "" },
+  { id: "listening", icon: "▷", title: "听力", subtitle: "朗读与重复", heading: "听力", desc: "" },
+  { id: "appearance", icon: "◐", title: "个性化", subtitle: "字体与主题", heading: "个性化", desc: "" },
+  { id: "shortcut", icon: "⌨", title: "快捷键", subtitle: "按键操作", heading: "快捷键", desc: "" },
 ]
 
 /**
@@ -164,6 +168,13 @@ export interface PracticeSettingsPanelProps {
    * 列表：`youdao:<name>`、`browser:`（系统默认）、`browser:<name>`。
    * 传空数组时这一卡不渲染。
    */
+  sentenceAudio?: {
+    count: number; setCount: (count: number) => void
+    volume: number; setVolume: (volume: number) => void
+    reviewCount: number; setReviewCount: (count: number) => void
+    preview: () => void
+    prefillNames: boolean; toggleNames: () => void
+  }
   voiceValue?: string
   voiceOptions?: Array<{ id: string; label: string }>
   onVoiceChange?: (id: string) => void
@@ -330,6 +341,7 @@ export default function PracticeSettingsPanel({
   onEditShortcuts,
   onResetShortcuts,
   showSegmentPractice = true,
+  sentenceAudio,
   voiceValue,
   voiceOptions,
   onVoiceChange,
@@ -340,7 +352,7 @@ export default function PracticeSettingsPanel({
   const tabs = surface === "video" ? VIDEO_TABS : TABS
   /** 键名文案：Mac 说 Control / Option / Command，其它平台说 Ctrl / Alt / Win。 */
   const isMac = useIsMacPlatform()
-  const firstTab: TabId = surface === "video" ? "playback" : "appearance"
+  const firstTab: TabId = surface === "video" ? "playback" : "voice"
   const [tab, setTab] = useState<TabId>(firstTab)
   const modalRef = useRef<HTMLDivElement | null>(null)
   const dark = themeStyle === "dark"
@@ -402,9 +414,8 @@ export default function PracticeSettingsPanel({
         aria-label="练习设置"
       >
         <div className="psx-header">
-          <p className="psx-kicker">PRACTICE CONTROL / 01</p>
           <h2 className="psx-title">练习设置</h2>
-          <p className="psx-subtitle">为下一轮练习校准你的工作台</p>
+          <p className="psx-subtitle">调整后立即生效</p>
           <button type="button" className="psx-close" onClick={onClose} aria-label="关闭">
             ×
           </button>
@@ -431,7 +442,7 @@ export default function PracticeSettingsPanel({
             ))}
           </nav>
 
-          <div className="psx-content">
+          <div key={tab} className="psx-content">
             <div className="psx-section-heading">
               <h3>{activeTab.heading}</h3>
               {activeTab.desc ? <p>{activeTab.desc}</p> : null}
@@ -453,6 +464,39 @@ export default function PracticeSettingsPanel({
                       />
                     )}
                   />
+                </SettingCard>
+
+                <SettingCard
+                  label="页面配色"
+                  value={ACCENT_COLOR_OPTIONS.find((o) => o.id === settings.accentColor)?.label ?? "默认珊瑚"}
+                >
+                  <ChoiceGroup
+                    options={ACCENT_COLOR_OPTIONS.map((o) => ({ id: o.id, label: o.label }))}
+                    value={settings.accentColor}
+                    columns={3}
+                    onSelect={(id) => onChange({ accentColor: id })}
+                    renderPrefix={(id) => (
+                      <span
+                        className="psx-theme-swatch"
+                        aria-hidden="true"
+                        style={{
+                          ["--swatch" as string]:
+                            ACCENT_COLOR_OPTIONS.find((o) => o.id === id)?.swatch ?? "#ff6b6b",
+                        }}
+                      />
+                    )}
+                  />
+                  {settings.accentColor !== "default" ? (
+                    <div style={{ marginTop: "0.55rem", display: "flex", justifyContent: "flex-end" }}>
+                      <button
+                        type="button"
+                        className="psx-ghost-btn"
+                        onClick={() => onChange({ accentColor: "default" })}
+                      >
+                        恢复默认配色
+                      </button>
+                    </div>
+                  ) : null}
                 </SettingCard>
 
                 {skinOptions && skinOptions.length > 0 ? (
@@ -595,17 +639,11 @@ export default function PracticeSettingsPanel({
                   </div>
                 </div>
 
-                <SettingCard label="显示中文">
-                  <SwitchRow
-                    label="显示中文提示"
-                    on={settings.showChinese}
-                    onToggle={() => onShowChineseChange?.(!settings.showChinese)}
-                  />
-                </SettingCard>
+
               </>
             ) : null}
 
-            {tab === "audio" ? (
+            {tab === "voice" ? (
               <>
                 <SettingCard
                   label="发音偏好"
@@ -635,6 +673,55 @@ export default function PracticeSettingsPanel({
                   />
                 </SettingCard>
 
+                {sentenceAudio && <SettingCard label="发音人音量">
+                  <VolumeRow label="朗读" value={sentenceAudio.volume} onChange={sentenceAudio.setVolume} onPreview={sentenceAudio.preview} />
+                </SettingCard>}
+
+                <SettingCard label="口语评测" note="录音增强仅优化麦克风采集，不改变评分标准。">
+                  <div className="psx-switch-stack">
+                    <SwitchRow
+                      label="评测后自动播放原音"
+                      on={settings.speakingAutoPlay}
+                      onToggle={() => onChange({ speakingAutoPlay: !settings.speakingAutoPlay })}
+                    />
+                    <SwitchRow
+                      label="录音增强（降噪与自动增益）"
+                      on={settings.recordingEnhance}
+                      onToggle={() => onChange({ recordingEnhance: !settings.recordingEnhance })}
+                    />
+                  </div>
+                </SettingCard>
+              </>
+            ) : null}
+
+            {tab === "listening" && sentenceAudio && <>
+              <SettingCard label="切题后自动朗读" note="手动档不自动出声，仍可随时点击朗读。">
+                <ChoiceGroup value={String(sentenceAudio.count)} columns={4} options={[0, 1, 2, 3, 4, 5].map(n => ({ id: String(n), label: n ? `${n} 次` : "手动" }))} onSelect={id => sentenceAudio.setCount(Number(id))} />
+              </SettingCard>
+              <SettingCard label="答题正确后朗读">
+                <ChoiceGroup value={String(sentenceAudio.reviewCount)} columns={4} options={[0, 1, 2, 3].map(n => ({ id: String(n), label: n ? `${n} 次` : "关闭" }))} onSelect={id => sentenceAudio.setReviewCount(Number(id))} />
+              </SettingCard>
+              <SettingCard label="一句读完后" note="仅切换题目，不会将听过的句子记为答对。">
+                <SwitchRow
+                  label="自动切到下一题"
+                  on={settings.listeningAutoNext}
+                  onToggle={() => onChange({ listeningAutoNext: !settings.listeningAutoNext })}
+                />
+              </SettingCard>
+              <SettingCard
+                label="一章读完后"
+                value={LISTENING_CHAPTER_END_OPTIONS.find((o) => o.id === settings.listeningChapterEnd)?.label}
+              >
+                <ChoiceGroup
+                  value={settings.listeningChapterEnd}
+                  columns={3}
+                  options={LISTENING_CHAPTER_END_OPTIONS}
+                  onSelect={(id) => onChange({ listeningChapterEnd: id })}
+                />
+              </SettingCard>
+            </>}
+            {tab === "audio" ? (
+              <>
                 <SettingCard label="键盘音效" value={KEYBOARD_SOUND_OPTIONS.find((o) => o.id === settings.keyboardSoundId)?.label}>
                   <div className="psx-switch-row" style={{ marginBottom: "0.55rem" }}>
                     <span>打字时播放</span>
@@ -749,12 +836,19 @@ export default function PracticeSettingsPanel({
                   />
                 </SettingCard>
 
-                <SettingCard label="录音提示音" value={`${Math.round(settings.recordStartSoundVolume * 100)}%`}>
-                  <SwitchRow
-                    label="开始录音时播放提示音"
-                    on={settings.recordStartSoundEnabled}
-                    onToggle={() => onChange({ recordStartSoundEnabled: !settings.recordStartSoundEnabled })}
-                  />
+                <SettingCard label="录音与评测提示音" value={`${Math.round(settings.recordStartSoundVolume * 100)}%`}>
+                  <div className="psx-switch-stack" style={{ marginBottom: "0.55rem" }}>
+                    <SwitchRow
+                      label="开始录音时播放提示音"
+                      on={settings.recordStartSoundEnabled}
+                      onToggle={() => onChange({ recordStartSoundEnabled: !settings.recordStartSoundEnabled })}
+                    />
+                    <SwitchRow
+                      label="口语评测结束播放提示音"
+                      on={settings.speakingEndSoundEnabled}
+                      onToggle={() => onChange({ speakingEndSoundEnabled: !settings.speakingEndSoundEnabled })}
+                    />
+                  </div>
                   <VolumeRow
                     label="录音提示音"
                     value={settings.recordStartSoundVolume}
@@ -771,6 +865,16 @@ export default function PracticeSettingsPanel({
 
             {tab === "practice" ? (
               <>
+                <SettingCard label="显示中文">
+                  <SwitchRow
+                    label="显示中文提示"
+                    on={settings.showChinese}
+                    onToggle={() => onShowChineseChange?.(!settings.showChinese)}
+                  />
+                </SettingCard>
+                {sentenceAudio && <SettingCard label="标点与人名" note="更改后当前句会重新开始。">
+                  <SwitchRow label="忽略人名（预填）" on={sentenceAudio.prefillNames} onToggle={sentenceAudio.toggleNames} />
+                </SettingCard>}
                 <SettingCard
                   label="纠错方式"
                   value={settings.instantWordCheck ? "逐词即时纠错" : "整句提交后纠错"}
@@ -799,6 +903,7 @@ export default function PracticeSettingsPanel({
                     <SwitchRow label="下一句预览" on={settings.nextPreview} onToggle={() => onChange({ nextPreview: !settings.nextPreview })} />
                     <SwitchRow label="答对烟花" on={settings.confetti} onToggle={() => onChange({ confetti: !settings.confetti })} />
                     <SwitchRow label="声音频谱" on={settings.audioVisualizer} onToggle={() => onChange({ audioVisualizer: !settings.audioVisualizer })} />
+                    <SwitchRow label="答后口语评测" on={settings.showAfterSpeaking} onToggle={() => onChange({ showAfterSpeaking: !settings.showAfterSpeaking })} />
                   </div>
                 </SettingCard>
                 <SettingCard
@@ -855,7 +960,7 @@ export default function PracticeSettingsPanel({
 
                 <SettingCard label="沉浸模式">
                   <SwitchRow
-                    label="开启沉浸模式（隐藏顶部横栏、标题、退出、计时、进度条与反馈）"
+                    label="精简导航，保留朗读、答案和切题按钮"
                     on={settings.immersiveMode}
                     onToggle={() => onChange({ immersiveMode: !settings.immersiveMode })}
                   />

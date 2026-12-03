@@ -39,6 +39,8 @@ export type SuccessSoundId = "bingo" | "classic"
 export type ErrorSoundId = "ripple" | "soft"
 export type QuestionSoundId = "next" | "ding"
 export type PracticeInputMode = "auto" | "soft" | "hardware"
+export type ListeningChapterEndId = "stop" | "loop" | "next"
+export type AccentColorId = "default" | "ocean" | "emerald" | "violet" | "amber"
 
 /** 视频跟练的画面位置：沉浸居中 / 画面在左 / 画面在右（练习区占另一侧）。 */
 export type VideoLayoutId = "center" | "left" | "right"
@@ -95,6 +97,20 @@ export interface PracticeSettings {
   correctDisplayMode: CorrectDisplayModeId
   compactLayout: CompactLayoutId
   greenScreenSafe: boolean
+  /** 听力：一句读完自动切到下一题（仅切题，不记为答对）。 */
+  listeningAutoNext: boolean
+  /** 听力：一章读完后的行为（结束朗读 / 循环本章 / 进入下一章）。 */
+  listeningChapterEnd: ListeningChapterEndId
+  /** 口语评测结束后自动播放原音。 */
+  speakingAutoPlay: boolean
+  /** 口语评测结束提示音。 */
+  speakingEndSoundEnabled: boolean
+  /** 录音增强（开启麦克风自动增益与降噪，与评分输入分离）。 */
+  recordingEnhance: boolean
+  /** 答题后回顾屏展示口语评测入口。 */
+  showAfterSpeaking: boolean
+  /** 页面配色方案。 */
+  accentColor: AccentColorId
 
   /* ── 视频跟练（2026-11 用户要求，设置面板与句子页统一） ────────────────
    *
@@ -220,6 +236,20 @@ export const QUESTION_SOUND_OPTIONS: Array<ChoiceOption<QuestionSoundId>> = [
   { id: "ding", label: "叮铃" },
 ]
 
+export const LISTENING_CHAPTER_END_OPTIONS: Array<ChoiceOption<ListeningChapterEndId>> = [
+  { id: "stop", label: "结束朗读" },
+  { id: "loop", label: "循环本章" },
+  { id: "next", label: "进入下一章" },
+]
+
+export const ACCENT_COLOR_OPTIONS: Array<ChoiceOption<AccentColorId> & { swatch: string }> = [
+  { id: "default", label: "默认珊瑚", swatch: "#ff6b6b" },
+  { id: "ocean", label: "海湾蓝", swatch: "#0ea5e9" },
+  { id: "emerald", label: "松石绿", swatch: "#10b981" },
+  { id: "violet", label: "星云紫", swatch: "#8b5cf6" },
+  { id: "amber", label: "琥珀橙", swatch: "#f59e0b" },
+]
+
 /* ── 视频跟练选项 ────────────────────────────────────────────────────────── */
 
 export const VIDEO_LAYOUT_OPTIONS: Array<ChoiceOption<VideoLayoutId>> = [
@@ -236,7 +266,7 @@ export const VIDEO_PAUSE_AFTER_OPTIONS = [0, 0.5, 1, 2] as const
 /** 答对停留（秒）。0 = 手动，需要用户自己翻下一句。 */
 export const VIDEO_AFTER_CORRECT_OPTIONS = [0.5, 1, 2] as const
 /** 自动显示答案：0 = 从不，其余为连错次数阈值。 */
-export const VIDEO_AUTO_REVEAL_OPTIONS = [0, 1, 2, 3, 5] as const
+export const VIDEO_AUTO_REVEAL_OPTIONS = [0, 1, 2, 3, 4, 5] as const
 export const VIDEO_SHARE_OPTIONS = [25, 35, 45, 55] as const
 
 export function videoLayoutLabel(id: VideoLayoutId): string {
@@ -313,6 +343,13 @@ export const DEFAULT_PRACTICE_SETTINGS: PracticeSettings = {
   correctDisplayMode: "concise",
   compactLayout: "auto",
   greenScreenSafe: false,
+  listeningAutoNext: false,
+  listeningChapterEnd: "stop",
+  speakingAutoPlay: true,
+  speakingEndSoundEnabled: true,
+  recordingEnhance: true,
+  showAfterSpeaking: true,
+  accentColor: "default",
   // 视频跟练：默认值 = 2026-11 改造前的实际行为
   videoPauseAfter: 0,
   videoAfterCorrect: 1,
@@ -373,6 +410,11 @@ const BOOLEAN_KEYS = [
   "confetti",
   "audioVisualizer",
   "greenScreenSafe",
+  "listeningAutoNext",
+  "speakingAutoPlay",
+  "speakingEndSoundEnabled",
+  "recordingEnhance",
+  "showAfterSpeaking",
   "videoIgnoreCase",
   "videoApostropheOptional",
   "videoIgnorePunctuation",
@@ -449,6 +491,8 @@ export function normalizePracticeSettings(raw: unknown): PracticeSettings {
   out.successSoundId = pickOne(input.successSoundId, SUCCESS_SOUND_OPTIONS, base.successSoundId)
   out.errorSoundId = pickOne(input.errorSoundId, ERROR_SOUND_OPTIONS, base.errorSoundId)
   out.questionSoundId = pickOne(input.questionSoundId, QUESTION_SOUND_OPTIONS, base.questionSoundId)
+  out.listeningChapterEnd = pickOne(input.listeningChapterEnd, LISTENING_CHAPTER_END_OPTIONS, base.listeningChapterEnd)
+  out.accentColor = pickOne(input.accentColor, ACCENT_COLOR_OPTIONS, base.accentColor)
   out.practiceInputMode = pickOne(
     input.practiceInputMode,
     [
@@ -612,13 +656,22 @@ export function inputStyleLabel(inputStyle: InputStyleId): string {
 /** 练习页壳元素上要挂的 CSS 变量 —— 字号/字族/中文题字号都由它下发。 */
 export function practiceStyleVars(settings: PracticeSettings): Record<string, string> {
   /**
-   * 只下发「中文题目字号」。
+   * 只下发「中文题目字号」与自定义主题强调色。
    *
    * 英文字号与字体族不走这里：它们由 `personalization`（个性化）统一写到壳上，
    * 两处都写会互相覆盖。中文题目在那套机制里没有对应变量，才单独开一个。
    * 倍数 0.8 是换算：原站默认 2 对应本页既有的 1.6rem，保持默认外观不变。
    */
-  return {
+  const vars: Record<string, string> = {
     "--practice-prompt-size": `${Math.round(settings.chineseFontSize * 0.8 * 100) / 100}rem`,
   }
+  if (settings.accentColor !== "default") {
+    const accent = ACCENT_COLOR_OPTIONS.find((o) => o.id === settings.accentColor)
+    if (accent) {
+      vars["--brand"] = accent.swatch
+      vars["--brand-soft"] = `color-mix(in srgb, ${accent.swatch} 16%, transparent)`
+      vars["--brand-border"] = `color-mix(in srgb, ${accent.swatch} 42%, transparent)`
+    }
+  }
+  return vars
 }

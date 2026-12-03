@@ -1077,6 +1077,7 @@ export function DictationPractice({
   const interfaceRef = useRef<HTMLDivElement | null>(null)
   /** `.cyber-main`（内容滚动容器）——换句时要把滚动位置归零，见下方 effect。 */
   const mainRef = useRef<HTMLElement | null>(null)
+  const lastPracticeSlotRef = useRef(0)
   const inputsRef = useRef<Array<HTMLInputElement | null>>([])
   const slotsRef = useRef<SlotInput[]>([])
   /**
@@ -1227,6 +1228,10 @@ export function DictationPractice({
   const speakTextRef = useRef("")
   /** 自动朗读的去抖定时器：快速切段/切句时只保留最后一次。 */
   const autoPlayTimerRef = useRef<number | null>(null)
+  const listeningEpochRef = useRef(0)
+  const listeningAutoNextRef = useRef(false)
+  const listeningChapterEndRef = useRef<"stop" | "loop" | "next">("stop")
+  const nextLessonRef = useRef<{ id: string; title?: string } | null>(null)
   /** 付费墙是否打开。全局快捷键监听器绑在空依赖 effect 上，只能经 ref 读。 */
   const paywallRef = useRef(false)
   /**
@@ -1288,6 +1293,9 @@ export function DictationPractice({
    externalKeyboardEnglishOnlyRef.current = practiceSettings.externalKeyboardEnglishOnly
   successPlayRef.current = successPlayCount
   loopCountRef.current = loopCount
+  listeningAutoNextRef.current = practiceSettings.listeningAutoNext
+  listeningChapterEndRef.current = practiceSettings.listeningChapterEnd
+  nextLessonRef.current = nextLesson
   confettiRef.current = confetti
   showChineseRef.current = showChinese
   timerRef.current = timer
@@ -1791,13 +1799,13 @@ export function DictationPractice({
     if (
       !allowTouchFocus &&
       !configuredSoftInput &&
+      !configuredHardwareInput &&
       (suppressTouchFocus || !autoFocusByDevice)
     ) {
       return
     }
     focusedKeyRef.current = key
-    const active = document.activeElement
-    const alreadyHere = active instanceof HTMLInputElement && active.classList.contains("word-input")
+    const alreadyHere = document.activeElement === el
     if (alreadyHere) return
     // preventScroll（2026-11，用户明确要求）：聚焦/软键盘弹出**不许**带着页面滚，
     // 被键盘挡住是明示可接受的 —— 旧版这里聚焦后先「拉回顶部再往下滚露出输入格」，
@@ -2941,10 +2949,40 @@ export function DictationPractice({
       去抖之后，只有停下来的那一段才真正发请求。
     */
     if (autoPlayTimerRef.current !== null) window.clearTimeout(autoPlayTimerRef.current)
+    const myListeningEpoch = ++listeningEpochRef.current
     if (text) {
       autoPlayTimerRef.current = window.setTimeout(() => {
         autoPlayTimerRef.current = null
-        void globalSpeak(text, { count: loopCountRef.current })
+        void (async () => {
+          const played = await globalSpeak(text, { count: loopCountRef.current })
+          if (!played || !listeningAutoNextRef.current || myListeningEpoch !== listeningEpochRef.current) return
+          await waitForSpeechEnd()
+          if (
+            myListeningEpoch !== listeningEpochRef.current ||
+            !listeningAutoNextRef.current ||
+            statusRef.current !== "input" ||
+            pausedRef.current ||
+            freeTimeRef.current?.exhausted
+          ) {
+            return
+          }
+          const idx = currentIndexRef.current
+          if (idx < sentencesRef.current.length - 1) {
+            // 听力自动切题只切换句子，不把听过记成答对/完成。
+            setCurrentIndex(idx + 1)
+            setStatus("input")
+            sfxQuestion()
+            return
+          }
+          const endAction = listeningChapterEndRef.current
+          if (endAction === "loop") {
+            setCurrentIndex(0)
+            setStatus("input")
+            sfxQuestion()
+          } else if (endAction === "next" && nextLessonRef.current) {
+            window.location.href = `/home/learn/${courseId}?lesson=${nextLessonRef.current.id}&mode=${mode}`
+          }
+        })()
       }, 220)
     }
     /*
@@ -3091,6 +3129,8 @@ export function DictationPractice({
       const list = slotsRef.current
       const slot = list[index]
       if (!slot) return
+      // 修饰方向键留给上层切题或系统选区，不要先在旧句跳格。
+      if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && (e.shiftKey || e.ctrlKey || e.metaKey || e.altKey)) return
       if (slot.readonly) {
         /*
           焦点落在只读槽（人名/数字这类预设词）上时，**不能什么都不做**。
@@ -3573,7 +3613,7 @@ export function DictationPractice({
     const text = sentence?.english
     if (!text) return
     const epoch = ++reviewEpochRef.current
-    const times = Math.max(1, successPlayRef.current)
+    const times = Math.max(0, successPlayRef.current)
     for (let i = 0; i < times; i++) {
       if (epoch !== reviewEpochRef.current) return
       if (i > 0) await new Promise((r) => window.setTimeout(r, 1000))
@@ -3646,6 +3686,7 @@ export function DictationPractice({
       return
     }
     reviewEpochRef.current += 1
+    listeningEpochRef.current += 1
     stopSpeaking()
     setCurrentIndex(idx + 1)
     setStatus("input")
@@ -3657,6 +3698,7 @@ export function DictationPractice({
     const idx = currentIndexRef.current
     if (idx <= 0) return
     reviewEpochRef.current += 1
+    listeningEpochRef.current += 1
     stopSpeaking()
     setCurrentIndex(idx - 1)
     setStatus("input")
@@ -4182,7 +4224,10 @@ export function DictationPractice({
       // 重绑「答案」，却同时把答案提示切了一次。录制 effect 用的是捕获阶段
  // 监听 + stopPropagation，本监听挂在冒泡阶段，理论上
       // 已经收不到；这里再挡一道，避免哪天监听阶段被改动时静默串味。
-      if (recordingId !== null) return
+      if (recordingId !== null || practicePanelOpen || shortcutModalOpen || exitOpen || feedbackOpen || settingsOpen || personalizationOpen) return
+      if (e.defaultPrevented || e.isComposing || e.keyCode === 229) return
+      const target = e.target instanceof HTMLElement ? e.target : null
+      if (target?.closest('[role="dialog"],textarea,select,[contenteditable="true"],input:not(.word-input)')) return
 
       // 听写/拼图的复习屏：裸 Enter 推进下一句。答对后输入屏已卸载，输入格的
       // Enter 提交处理器不在了，而「下一句预览」上明确画着 ↵、底栏下一句按钮
@@ -4201,6 +4246,12 @@ export function DictationPractice({
         return
       }
 
+      if (mode === "learning" && statusRef.current === "input" && !pausedRef.current && e.key === " " && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
+        if (target?.closest("button,a,input,select,textarea,[contenteditable=true]")) return
+        e.preventDefault()
+        if (!e.repeat) setLearningAnswerHidden(value => !value)
+        return
+      }
       if (matchShortcut(e, "answer", shortcuts)) {
         e.preventDefault()
         // 学习与指法模式下是 no-op：学习模式整句摊开着，指法模式的输入
@@ -4216,6 +4267,43 @@ export function DictationPractice({
         // 文本走 speakTextRef（拆句重组 = 当前片段，整句 = 整句），
         // 与自动播放同一口径；此前这里写死整句，拆句时念的是长句。
         if (speakTextRef.current) void globalSpeak(speakTextRef.current, { count: manualPlayCount() })
+        return
+      }
+      if (matchShortcut(e, "markMastered", shortcuts)) {
+        if (!(target instanceof HTMLInputElement) || !target.matches(".word-input:not([readonly])") || statusRef.current !== "input") return
+        const slot = slotsRef.current[inputsRef.current.indexOf(target)]
+        if (!slot?.expected || slot.readonly) return
+        e.preventDefault()
+        if (!e.repeat) {
+          const word = slot.expected
+          const normalized = word.trim().toLowerCase()
+          void fetch(`/api/wordbook?word=${encodeURIComponent(normalized)}`, { method: "DELETE" })
+            .then(res => {
+              if (!res.ok) throw new Error()
+              try {
+                const raw = window.localStorage.getItem("tn_mastered_words")
+                const list = raw ? (JSON.parse(raw) as string[]) : []
+                if (Array.isArray(list) && !list.includes(normalized)) {
+                  window.localStorage.setItem("tn_mastered_words", JSON.stringify([...list, normalized]))
+                }
+              } catch { /* ignore storage errors */ }
+              toast.success(`已标记掌握：${word}`)
+            })
+            .catch(() => toast.error("未能标记掌握，请重试"))
+        }
+        return
+      }
+      if (matchShortcut(e, "markWord", shortcuts)) {
+        if (!(target instanceof HTMLInputElement) || !target.matches(".word-input:not([readonly])") || statusRef.current !== "input") return
+        const slot = slotsRef.current[inputsRef.current.indexOf(target)]
+        if (!slot?.expected || slot.readonly) return
+        e.preventDefault()
+        if (!e.repeat) {
+          const word = slot.expected
+          void fetch("/api/wordbook", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ word, sourceSentenceId: sentenceId }) })
+            .then(res => { if (!res.ok) throw new Error(); toast.success(`已加入生词本：${word}`) })
+            .catch(() => toast.error("未能加入生词本，请重试"))
+        }
         return
       }
       if (matchShortcut(e, "favorite", shortcuts)) {
@@ -4237,7 +4325,7 @@ export function DictationPractice({
     }
     document.addEventListener("keydown", onKey)
     return () => document.removeEventListener("keydown", onKey)
-  }, [advance, goNext, goPrev, toggleFavorite, shortcuts, recordingId, mode])
+  }, [advance, goNext, goPrev, toggleFavorite, shortcuts, recordingId, mode, practicePanelOpen, shortcutModalOpen, exitOpen, feedbackOpen, settingsOpen, personalizationOpen, sentenceId])
 
   /**
    * 快捷键弹窗里的「录制新按键」。
@@ -5546,6 +5634,7 @@ export function DictationPractice({
               total={displayTotal}
               showNextPreview={nextPreview}
               autoNext={autoNext}
+              showAfterSpeaking={practiceSettings.showAfterSpeaking}
               freeTime={freeTime}
               trialAvailable={trialAvailable}
               onClaimTrial={claimTrial}
@@ -5702,7 +5791,7 @@ export function DictationPractice({
                   words={sentence?.words}
                   showPhonetics={slotPhonetics}
                   hideAnswer={learningAnswerHidden}
-                  paused={paused}
+                  paused={paused || practicePanelOpen || shortcutModalOpen || exitOpen || feedbackOpen || paywallOpen || settingsOpen || personalizationOpen}
                   showKeyboard={fingeringEnabled}
                   onResult={handleFingeringResult}
                 />
@@ -5805,14 +5894,14 @@ export function DictationPractice({
                               写 "none"，那会让触屏设备**彻底无法调出键盘**，
                               表现就是「网站打不进字」。
                             */
-                            inputMode={practiceSettings.tabletHandwritingEnabled ? "text" : practiceSettings.externalKeyboardEnglishOnly ? "none" : "text"}
+                            inputMode={practiceSettings.tabletHandwritingEnabled ? "text" : practiceSettings.externalKeyboardEnglishOnly || practiceSettings.suppressSystemKeyboard || practiceSettings.practiceInputMode === "hardware" ? "none" : "text"}
                             readOnly={slot.readonly}
                             value={slot.value}
                             style={{ width: `${slotWidths[i] ?? baseWidths[i] ?? 80}px` }}
                             onChange={(e) => handleInput(i, e)}
                             onKeyDown={(e) => handleKeyDown(i, e)}
                             onFocus={(e) => {
-                              setFocusedSlot(i)
+                              setFocusedSlot(i); lastPracticeSlotRef.current = i
                               const w = dynamicInputWidth(
                                 e.currentTarget.value,
                                 baseWidths[i] ?? 80,
@@ -5953,7 +6042,7 @@ export function DictationPractice({
                               写 "none"，那会让触屏设备**彻底无法调出键盘**，
                               表现就是「网站打不进字」。
                             */
-                            inputMode={practiceSettings.tabletHandwritingEnabled ? "text" : practiceSettings.externalKeyboardEnglishOnly ? "none" : "text"}
+                            inputMode={practiceSettings.tabletHandwritingEnabled ? "text" : practiceSettings.externalKeyboardEnglishOnly || practiceSettings.suppressSystemKeyboard || practiceSettings.practiceInputMode === "hardware" ? "none" : "text"}
                         readOnly={slot.readonly}
                         value={slot.value}
                         style={{ width: `${slotWidths[i] ?? baseWidths[i] ?? 100}px` }}
@@ -5961,7 +6050,7 @@ export function DictationPractice({
                         onKeyDown={(e) => handleKeyDown(i, e)}
                         onFocus={(e) => {
  // focus 时打 `typing`
-                          setFocusedSlot(i)
+                          setFocusedSlot(i); lastPracticeSlotRef.current = i
                           // 聚焦时按当前值重算一次宽度（个性化变更后可能不准了）
                           const w = dynamicInputWidth(
                             e.currentTarget.value,
@@ -6182,7 +6271,7 @@ export function DictationPractice({
                   }}
                 >
                   <span className="dock-ico"><IconSpeaker /></span>
-                  <span className="dock-label">播放</span>
+                  <span className="dock-label">朗读</span>
                   <span className="dock-kbd">{playShortcutKbd}</span>
                 </button>
 
@@ -6241,6 +6330,7 @@ export function DictationPractice({
                     <span className="dock-label">
                       {learningAnswerHidden ? "显示答案" : "隐藏答案"}
                     </span>
+                    <span className="dock-kbd">空格</span>
                   </button>
                 )}
 
@@ -6597,7 +6687,15 @@ export function DictationPractice({
         onChange={updatePracticeSettings}
         themeStyle={themeStyle}
         onThemeStyleChange={changeThemeStyle}
-        onClose={() => setPracticePanelOpen(false)}
+        onClose={() => {
+          setPracticePanelOpen(false)
+          if (status !== "input" || mode !== "dictation" || paused) return
+          const index = lastPracticeSlotRef.current
+          const input = inputsRef.current[index]
+          if (shouldAutoFocusPracticeInput({ touchPrimary: window.matchMedia("(pointer: coarse)").matches, hardwareKeyboard: hardwareKeyboardRef.current || practiceInputModeRef.current === "hardware" }) || practiceInputModeRef.current === "soft") {
+            focusPracticeInput(input && !input.readOnly ? input : inputsRef.current.find(node => node && !node.readOnly))
+          }
+        }}
         onShowChineseChange={(next) => updatePracticeSettings({ showChinese: next })}
         sentenceImageScale={sentenceImageScale}
         sentenceImageScaleOptions={(Object.keys(SENTENCE_IMAGE_SCALE_LABELS) as SentenceImageScaleKey[]).map((k) => ({
@@ -6608,6 +6706,13 @@ export function DictationPractice({
           const key = id as SentenceImageScaleKey
           setSentenceImageScale(key)
           saveSentenceImageScale(key)
+        }}
+        sentenceAudio={{
+          count: loopCount, setCount: cycleLoopTo,
+          volume: ttsSettings.volume, setVolume: volume => updateTtsSettings({ volume }),
+          reviewCount: successPlayCount, setReviewCount: count => { setSuccessPlayCount(count); saveSuccessPlayCount(count) },
+          preview: () => { if (speakTextRef.current) void globalSpeak(speakTextRef.current, { count: 1 }) },
+          prefillNames: slotHint, toggleNames: toggleSlotHint,
         }}
         voiceValue={voiceChoice.value}
         voiceOptions={voiceChoice.options}
@@ -7094,7 +7199,7 @@ function IconClose() {
  *      这里用 `showNextPreview` 表达，学习模式传 `false`。
  */
 function ReviewScreen({
-  sentence, nextSentence, currentIndex, total, showNextPreview, autoNext, freeTime, trialAvailable, onClaimTrial,
+  sentence, nextSentence, currentIndex, total, showNextPreview, autoNext, showAfterSpeaking = true, freeTime, trialAvailable, onClaimTrial,
   structurePreferred, onToggleLearningStructure, onNext,
   variant = "review",
 }: {
@@ -7118,6 +7223,7 @@ function ReviewScreen({
  /** 设置里的「自动下一句」。开着时不渲染内联口语评估条：门槛是
    *  `!autoNextEnabled`，自动跳转下没有回顾停留时间。 */
   autoNext: boolean
+  showAfterSpeaking?: boolean
   /** 非会员的免费时长状态（会员为 null，底栏时长行不渲染）。 */
   freeTime: FreeTimeInfo | null
   trialAvailable: boolean
@@ -7344,7 +7450,7 @@ function ReviewScreen({
         （`handleSpeakingAdvance` 只在 `input` / `complete` 之间切），
         所以不必再判一次 mode。
       */}
-      {!autoNext && sentence && (
+      {!autoNext && showAfterSpeaking && sentence && (
         <InlineSpeakingBar text={sentence.english} sentenceId={sentence.id} />
       )}
 

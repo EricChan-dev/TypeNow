@@ -26,6 +26,8 @@ export type ShortcutId =
   | "wordSpeak"
   | "prevSent"
   | "nextSent"
+  | "markMastered"
+  | "markWord"
   | "favorite"
 
 export interface ShortcutBinding {
@@ -45,12 +47,14 @@ export interface ShortcutBinding {
  * 也不带任何修饰键。
  */
 export const DEFAULT_SHORTCUTS: Record<ShortcutId, ShortcutBinding> = {
-  play: { key: "p", ctrl: true, shift: false, alt: false, label: "播放语音" },
-  slow: { key: "m", ctrl: true, shift: false, alt: false, label: "慢声发音" },
+  play: { key: "a", ctrl: true, shift: false, alt: false, label: "朗读" },
+  slow: { key: "b", ctrl: true, shift: false, alt: false, label: "慢声发音" },
   answer: { key: "ArrowUp", ctrl: false, shift: false, alt: false, label: "显示答案" },
   wordSpeak: { key: "k", ctrl: true, shift: false, alt: false, label: "焦点词发音" },
-  prevSent: { key: "ArrowLeft", ctrl: true, shift: false, alt: false, label: "上一句" },
-  nextSent: { key: "ArrowRight", ctrl: true, shift: false, alt: false, label: "下一句" },
+  prevSent: { key: "ArrowLeft", ctrl: false, shift: true, alt: false, label: "上一句" },
+  nextSent: { key: "ArrowRight", ctrl: false, shift: true, alt: false, label: "下一句" },
+  markMastered: { key: "m", ctrl: true, shift: false, alt: false, label: "标记掌握" },
+  markWord: { key: "q", ctrl: true, shift: false, alt: false, label: "标记生词" },
   favorite: { key: "u", ctrl: true, shift: false, alt: false, label: "收藏句子" },
 }
 
@@ -108,6 +112,9 @@ function isForbiddenKey(k: unknown): boolean {
  * 真改过的（例如改成 ⌘+B）照旧保留 —— 用户的定制永远优先。
  */
 const LEGACY_DEFAULT_SHORTCUTS: Partial<Record<ShortcutId, readonly ShortcutBinding[]>> = {
+  play: [{ ...DEFAULT_SHORTCUTS.play, key: "p" }],
+  prevSent: [{ ...DEFAULT_SHORTCUTS.prevSent, ctrl: true, shift: false }],
+  nextSent: [{ ...DEFAULT_SHORTCUTS.nextSent, ctrl: true, shift: false }],
   answer: [{ key: "a", ctrl: true, shift: false, alt: false, label: "显示答案" }],
 }
 
@@ -137,7 +144,7 @@ export function mergeShortcuts(saved: unknown): Record<ShortcutId, ShortcutBindi
     const def = DEFAULT_SHORTCUTS[id]
     const got = parsed?.[id]
     // 有值、有 key、且不是禁用键才采纳；否则整项回退默认
-    if (got && got.key && !isForbiddenKey(got.key)) {
+    if (got && typeof got.key === "string" && got.key && !isForbiddenKey(got.key)) {
       // 缺省 ctrl 按 true 补，与旧版写入口径一致（旧版只写 key/ctrl/shift/alt）
       const ctrl = got.ctrl !== undefined ? got.ctrl : true
       const shift = got.shift || false
@@ -215,11 +222,16 @@ export function matchShortcut(
 ): boolean {
   const sc = shortcuts[actionId]
   if (!sc) return false
-  const ctrlMatch = sc.ctrl ? e.ctrlKey || e.metaKey : !e.ctrlKey && !e.metaKey
+  const ctrlMatch = sc.ctrl ? (usesPhysicalControl(sc) ? e.ctrlKey && !e.metaKey : e.ctrlKey || e.metaKey) : !e.ctrlKey && !e.metaKey
   const shiftMatch = sc.shift ? e.shiftKey : !e.shiftKey
   const altMatch = sc.alt ? e.altKey : !e.altKey
   const keyMatch = e.key.toLowerCase() === sc.key.toLowerCase() || e.key === sc.key
   return ctrlMatch && shiftMatch && altMatch && keyMatch
+}
+
+// 全选与最小化等系统键留给 macOS；旧版自定义组合仍接受用户原来使用的 Command。
+function usesPhysicalControl(sc: ShortcutBinding): boolean {
+  return sc.ctrl && !sc.alt && !sc.shift && ["a", "m", "q"].includes(sc.key.toLowerCase())
 }
 
 /** 主键的友好显示名。 */
@@ -246,7 +258,7 @@ export function shortcutDisplay(
   const sc = shortcuts[actionId]
   if (!sc) return ""
   const parts: string[] = []
-  if (sc.ctrl) parts.push(modifierKeyLabel())
+  if (sc.ctrl) parts.push(usesPhysicalControl(sc) ? "Ctrl" : modifierKeyLabel())
   if (sc.shift) parts.push("Shift")
   if (sc.alt) parts.push(prefersMetaKey() ? "⌥" : "Alt")
   parts.push(keyDisplayName(sc.key))
@@ -261,7 +273,7 @@ export function shortcutKbdParts(
   const sc = shortcuts[actionId]
   if (!sc) return []
   const parts: string[] = []
-  if (sc.ctrl) parts.push(modifierKeyLabel())
+  if (sc.ctrl) parts.push(usesPhysicalControl(sc) ? "Ctrl" : modifierKeyLabel())
   if (sc.shift) parts.push("Shift")
   if (sc.alt) parts.push(prefersMetaKey() ? "⌥" : "Alt")
   parts.push(keyDisplayName(sc.key))

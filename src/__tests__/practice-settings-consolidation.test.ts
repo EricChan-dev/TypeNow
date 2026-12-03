@@ -105,6 +105,11 @@ describe("统一练习设置模型", () => {
 })
 
 describe("练习设置面板统一入口", () => {
+  it("普通设置按参考练习页顺序展示，视频独有分类不混入", () => {
+    const source = read("src/components/home/learn/PracticeSettingsPanel.tsx").split("const TABS: TabDef[] = [")[1].split("]\n")[0]
+    expect([...source.matchAll(/\btitle: "([^"]+)"/g)].map(m => m[1])).toEqual(["发音", "音效", "答题", "听力", "个性化", "快捷键"])
+  })
+
   it("面板渲染八项设置且不再提供更多设置入口", () => {
     const code = stripComments(read("src/components/home/learn/PracticeSettingsPanel.tsx"))
     for (const label of ["显示音标", "输入框音标", "显示中文", "显示练习配图", "下一句预览", "答对烟花", "声音频谱", "底部工具栏样式", "答对后自动进入下一题", "自动显示答案", "平板输入", "不主动弹出系统虚拟键盘", "平板手写输入", "外接键盘英文输入", "系统输入法执行手写", "只抑制主动弹出软键盘", "阻止最终中文输入"]) {

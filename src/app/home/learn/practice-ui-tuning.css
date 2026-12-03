@@ -4194,3 +4194,12 @@
 .practice-shell .full-sentence-image {
     margin-top: 0;
 }
+
+/* 答案复用复习屏的词卡；浅色底上的无注音文本和辅助提示也需要独立对比度。 */
+.practice-shell[data-theme="light"] #sentenceHint :is(.sentence-plain, .answer-text-plain, .word-text) { color: #1e293b; }
+.practice-shell[data-theme="light"] #sentenceHint :is(.footer-hint, .word-phonetic, .word-translation) { color: #475569; }
+
+/* 沉浸隐藏次要信息，不隐藏常用动作。尤其触屏不能依赖键盘或悬停。 */
+.practice-shell.immersive-mode footer.cyber-footer { display: flex !important; }
+.practice-shell.immersive-mode :is(#audioVisualizer, #favoriteBtn, .dock-divider) { display: none !important; }
+.practice-shell .control-dock button:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }

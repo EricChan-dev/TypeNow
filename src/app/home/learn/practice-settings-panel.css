@@ -764,3 +764,12 @@
 .practice-shell .learning-chinese {
   font-size: calc(var(--practice-prompt-size, 1.6rem) * var(--dictation-review-font-scale, 1));
 }
+
+/* 分类始终可达，只让内容区纵向滚动，窄屏标签单独横向滑动。 */
+.psx-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); min-height: 0; }
+.psx-tabs { flex-flow: row nowrap; overflow: auto hidden; border: 0; border-bottom: 1px solid var(--psx-border); padding: .5rem .75rem; }
+.psx-tab { flex: 1 0 auto; width: auto; justify-content: center; min-height: 44px; }
+.psx-tab-text small, .psx-tab-icon { display: none; }
+.psx-modal { --psx-accent: var(--brand); --psx-accent-soft: var(--brand-soft); --psx-accent-border: var(--brand-border); }
+.psx-modal :is(button,input):focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .psx-modal *, .psx-overlay { transition-duration: 0s !important; animation-duration: 0s !important; } }

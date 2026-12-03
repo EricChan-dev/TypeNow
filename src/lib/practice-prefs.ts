@@ -105,7 +105,7 @@ export function loadSuccessPlayCount(): number {
     const raw = window.localStorage.getItem(SUCCESS_PLAY_KEY)
     const n = Number.parseInt(raw ?? "", 10)
     // 越界是**重置为 1**，不是夹到边界（写 9 会回到 1 而不是 3）。
-    if (!Number.isFinite(n) || n < 1 || n > MAX_SUCCESS_PLAY) return DEFAULT_SUCCESS_PLAY
+    if (!Number.isFinite(n) || n < 0 || n > MAX_SUCCESS_PLAY) return DEFAULT_SUCCESS_PLAY
     return n
   } catch {
     return DEFAULT_SUCCESS_PLAY

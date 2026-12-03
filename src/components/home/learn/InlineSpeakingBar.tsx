@@ -278,8 +278,14 @@ export function InlineSpeakingBar({
 
     let stream: MediaStream
     try {
+      const enhance = getPracticeSettingsSnapshot().recordingEnhance
       stream = await navigator.mediaDevices.getUserMedia({
-        audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
+        audio: {
+          channelCount: 1,
+          echoCancellation: enhance,
+          noiseSuppression: enhance,
+          autoGainControl: enhance,
+        },
       })
     } catch (err) {
       // 需要 await：要读一次站点权限状态才能判断到底是"站点被拒"还是
@@ -381,11 +387,14 @@ export function InlineSpeakingBar({
         // 口语评估也是一次"完成"：听觉反馈与答对整句保持一致 —— 同样的琶音，
         // 然后自动把原音放一遍，方便直接对比自己读的和标准音。
         // 评分高低都放（音效本身受设置里的总开关控制，见 getCtx 的 isSfxEnabled）。
-        playChime()
-        replayTimerRef.current = setTimeout(() => {
-          replayTimerRef.current = null
-          void globalSpeak(text, { count: 1 })
-        }, 380)
+        const st = getPracticeSettingsSnapshot()
+        if (st.speakingEndSoundEnabled) playChime()
+        if (st.speakingAutoPlay) {
+          replayTimerRef.current = setTimeout(() => {
+            replayTimerRef.current = null
+            void globalSpeak(text, { count: 1 })
+          }, 380)
+        }
         if (data.score >= 80) toast.success(`发音评分 ${data.score} 分`, { duration: 2000 })
       } catch (err) {
         console.error(`${TAG} 评测失败:`, err)

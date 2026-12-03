@@ -56,8 +56,8 @@ describe("练习页 · 进入页面自动聚焦", () => {
     expect(SRC).toContain("focusedKeyRef.current = key")
   })
 
-  it("已经在本页输入框里时不重复 focus（用户点到第 3 格就不该被拽回第 1 格）", () => {
+  it("换句必须确认当前焦点正是新句目标格，不能把旧句末格算作已就位", () => {
     expect(SRC).toContain("alreadyHere")
-    expect(SRC).toContain('classList.contains("word-input")')
+    expect(SRC.includes("const alreadyHere = document.activeElement === el")).toBe(true)
   })
 })

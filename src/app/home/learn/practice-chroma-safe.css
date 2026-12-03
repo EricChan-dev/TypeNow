@@ -446,7 +446,7 @@ html.chroma-safe .practice-shell .dock-btn.btn-main:hover {
   transform: none;
 }
 
-html.chroma-safe .practice-shell .answer-reveal-panel {
+html.chroma-safe .practice-shell:not([data-theme="light"]) .answer-reveal-panel {
   position: fixed;
   top: 50px !important;
   left: 50%;
@@ -540,7 +540,7 @@ html.chroma-safe .practice-shell .celebration-button.primary-btn:hover {
   transform: translateY(-2px);
 }
 
-html.chroma-safe .practice-shell .answer-reveal-panel {
+html.chroma-safe .practice-shell:not([data-theme="light"]) .answer-reveal-panel {
   position: fixed;
   top: 50px !important;
   left: 50% !important;

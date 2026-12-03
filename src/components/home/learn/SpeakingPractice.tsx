@@ -42,6 +42,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
 import { UpgradeCta } from "@/components/home/UpgradeCta"
 import { PracticeImage } from "@/components/home/learn/PracticeImage"
+import { getPracticeSettingsSnapshot } from "@/lib/practice-settings"
 import type { ResolvedPracticeImage } from "@/lib/practice-image"
 import { globalSpeak, stopSpeaking } from "@/lib/hooks/useTTSSettings"
 import { buildWordPhoneticMap, phoneticForToken } from "@/lib/slot-phonetics"
@@ -383,8 +384,14 @@ export function SpeakingPractice({
 
     let stream: MediaStream
     try {
+      const enhance = getPracticeSettingsSnapshot().recordingEnhance
       stream = await navigator.mediaDevices.getUserMedia({
-        audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
+        audio: {
+          channelCount: 1,
+          echoCancellation: enhance,
+          noiseSuppression: enhance,
+          autoGainControl: enhance,
+        },
       })
     } catch (err) {
       // 需要 await：要读一次站点权限状态才能判断到底是「站点被拒」
