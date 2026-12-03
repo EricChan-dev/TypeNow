@@ -81,6 +81,7 @@ export default function DeleteRestoreButton({
   }
 
   async function confirmDelete() {
+    if (busy) return
     if (!hasChildren) {
       modal.confirm({
         title: "移入回收站？",
@@ -93,7 +94,9 @@ export default function DeleteRestoreButton({
       return
     }
 
+    setBusy(true)
     const impact = await fetchImpact()
+    setBusy(false)
     const detail = impact
       ? `将同时移入回收站：${impact.lessons} 个课时、${impact.sentences} 条句子。`
       : "影响面统计暂时取不到，但删除会连带它的全部下级内容。"

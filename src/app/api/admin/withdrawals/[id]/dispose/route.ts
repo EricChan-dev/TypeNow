@@ -3,6 +3,7 @@ import { and, eq, inArray, sql } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { partnerCommissions, partnerDebts, withdrawalRequests } from "@/lib/db/schema"
 import { requireAdmin } from "@/lib/admin-auth"
+import { logAdminAction } from "@/lib/admin-audit"
 import { affectedRows } from "@/lib/db/affected-rows"
 import { pushNotice } from "@/lib/notices"
 import { notifyWithdrawFailed } from "@/lib/oa-notify"
@@ -153,7 +154,19 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
   // ── 事务已提交，发通知（失败只记日志，不影响处置结果）──────────────────
   const [full] = await database
-    .select()
+    .select({
+      id: withdrawalRequests.id,
+      partnerId: withdrawalRequests.partnerId,
+      amount: withdrawalRequests.amount,
+      payoutProvider: withdrawalRequests.payoutProvider,
+      outBillNo: withdrawalRequests.outBillNo,
+      status: withdrawalRequests.status,
+      failReason: withdrawalRequests.failReason,
+      completedAt: withdrawalRequests.completedAt,
+      handledAt: withdrawalRequests.handledAt,
+      handledNote: withdrawalRequests.handledNote,
+      handledBy: withdrawalRequests.handledBy,
+    })
     .from(withdrawalRequests)
     .where(eq(withdrawalRequests.id, id))
     .limit(1)
@@ -201,7 +214,39 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     await notifyWithdrawFailed(row.partnerId, row.amount, full?.outBillNo ?? row.id)
   }
 
-  return NextResponse.json({ data: full })
+  await logAdminAction(
+    auth,
+    {
+      action: "dispose",
+      targetType: "withdrawal",
+      targetId: id,
+      detail: {
+        disposeAction: action,
+        amountFen: row.amount,
+        payoutProvider: full?.payoutProvider ?? null,
+        status: full?.status ?? null,
+        note: note || null,
+      },
+    },
+    request,
+  )
+
+  return NextResponse.json({
+    data: full
+      ? {
+          id: full.id,
+          partnerId: full.partnerId,
+          amount: full.amount,
+          payoutProvider: full.payoutProvider,
+          status: full.status,
+          failReason: full.failReason,
+          completedAt: full.completedAt,
+          handledAt: full.handledAt,
+          handledNote: full.handledNote,
+          handledBy: full.handledBy,
+        }
+      : null,
+  })
 }
 
 /** 并发处置冲突：事务内抛出 → 外层统一转 409。 */

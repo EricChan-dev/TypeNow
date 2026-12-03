@@ -74,7 +74,13 @@ export async function POST(request: Request) {
   }
   if (!db) return NextResponse.json({ error: "DB not configured" }, { status: 500 })
 
-  const { importId } = await request.json()
+  let body: { importId?: string }
+  try {
+    body = await request.json()
+  } catch {
+    return NextResponse.json({ error: "请求体格式错误" }, { status: 400 })
+  }
+  const { importId } = body
   if (!importId) return NextResponse.json({ error: "importId required" }, { status: 400 })
 
   const [record] = await db.select().from(materialImports).where(eq(materialImports.id, importId)).limit(1)
@@ -111,6 +117,8 @@ export async function POST(request: Request) {
         systemPrompt: SYSTEM_PROMPT,
         userMessage: chunk,
         temperature: 0.3,
+        feature: "admin_material_analyze",
+        userId: auth.userId,
       })
       const parsed = extractJsonArray(raw)
       allSentences.push(...parsed)
@@ -136,6 +144,8 @@ export async function POST(request: Request) {
         status: "done",
       },
     }, request)
+
+    return NextResponse.json({ data: allSentences })
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Unknown error"
     await db

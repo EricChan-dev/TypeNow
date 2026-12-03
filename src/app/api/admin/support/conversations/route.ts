@@ -1,19 +1,7 @@
 import { NextResponse } from "next/server"
 import { sql } from "drizzle-orm"
-import { db } from "@/lib/db"
+import { db, fromDbDateTime } from "@/lib/db"
 import { requireAdmin } from "@/lib/admin-auth"
-
-/**
- * 后台「客服工作台」会话列表。
- *
- * 一个会话 = (open_kfid, external_userid)。微信客服不提供会话 id，
- * 客服账号 + 外部联系人才是唯一标识；同一个人从不同客服账号进来是两条会话，
- * 这在企业微信那边也是分开算的，后台保持一致即可。
- *
- * 「未读」的定义：最后一条**客服侧**消息（人工回复或自动应答）之后，
- * 用户又发了几条。自动应答也算客服侧 —— 自动回了「会员多少钱」之后用户
- * 再问一句，那确实是新的待处理消息，运营需要看到。
- */
 
 interface ConversationRow {
   openKfid: string
@@ -25,6 +13,25 @@ interface ConversationRow {
   total: number | string
   userTotal: number | string
   unread: number | string
+}
+
+/**
+ * 将 `db.execute` 原生 SQL 返回的时间还原为标准 ISO 字符串，避免不带时区的墙上时间串
+ * 在不同服务器 TZ 下直接 `new Date(str).toISOString()` 产生 ±8 小时偏移。
+ */
+function serializeDbTime(value: Date | string | null | undefined): string | null {
+  if (!value) return null
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? null : value.toISOString()
+  }
+  const s = String(value).trim()
+  if (!s) return null
+  if (/[zZ]|[+-]\d{2}:?\d{2}$/.test(s)) {
+    const parsed = new Date(s)
+    return Number.isNaN(parsed.getTime()) ? s : parsed.toISOString()
+  }
+  const parsed = fromDbDateTime(s)
+  return Number.isNaN(parsed.getTime()) ? s : parsed.toISOString()
 }
 
 export async function GET() {
@@ -64,6 +71,7 @@ export async function GET() {
          ORDER BY l.created_at DESC, l.id DESC LIMIT 1
       ) AS lastMsgType
     FROM wecom_kf_messages m
+    WHERE m.external_userid IS NOT NULL AND TRIM(m.external_userid) <> ''
     GROUP BY m.open_kfid, m.external_userid
     ORDER BY lastAt DESC
     LIMIT 200
@@ -72,7 +80,7 @@ export async function GET() {
   const data = rows.map((r) => ({
     openKfid: r.openKfid,
     externalUserid: r.externalUserid,
-    lastAt: r.lastAt ? new Date(r.lastAt).toISOString() : null,
+    lastAt: serializeDbTime(r.lastAt),
     lastContent: r.lastContent ?? "",
     lastSender: r.lastSender ?? "user",
     lastMsgType: r.lastMsgType ?? "text",

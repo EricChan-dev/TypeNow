@@ -1,14 +1,14 @@
 "use client"
 
-import { useState } from "react"
-import { Alert, Card, Col, Row, Space, Spin, Table, Tag, Typography } from "antd"
-import { DollarOutlined, WalletOutlined } from "@ant-design/icons"
+import { useRef, useState } from "react"
+import { Alert, Button, Card, Col, Row, Space, Spin, Table, Tag, Typography } from "antd"
+import { CrownOutlined, DollarOutlined, ReloadOutlined, WalletOutlined } from "@ant-design/icons"
 import EChart from "@/components/admin/EChart"
 import MetricCard from "@/components/admin/MetricCard"
 import { financeDailyOption } from "@/lib/admin-chart-options"
 import { AdminRangePicker } from "@/components/admin/AdminRangePicker"
 import { DEFAULT_RANGE, rangeQueryString, type StatsRange } from "@/lib/admin-range"
-import { listUrl } from "@/lib/admin-links"
+import { listUrl, type ListFilter } from "@/lib/admin-links"
 import { useAdminFetch } from "@/lib/admin-fetch"
 import {
   formatFenAmount,
@@ -26,72 +26,123 @@ const { Title, Text } = Typography
  * 三组数字，语义完全不同，界面上必须分开摆（否则会被加在一起看）：
  *   ① **收入漏斗**（随 range）：总收入 → 减退款 → 净收入 → 减佣金 → 平台收入；
  *   ② **资金往来**（混合）：提现申请/完成（随 range）+ 待处理/欠款（此刻存量）；
- *   ③ **订阅**（混合）：新开（随 range）+ 生效中（此刻存量）。
- *
- * 存量组刻意不跟时间筛选联动，并在标题上写明「全部」—— 把"此刻还欠着的钱"
- * 时间过滤成"这段时间欠的"是这类看板最常见的误读。
- *
- * 数字口径全部来自 lib/finance.ts（有单测），页面不做任何公式推导。
+ *   ③ **订阅与佣金转化**（混合）：新开（随 range）+ 生效中/累计出款/未处置（此刻存量）。
  */
 export default function FinancePage() {
   const [range, setRange] = useState<StatsRange>(DEFAULT_RANGE)
   const [rangeFrom, setRangeFrom] = useState<string | null>(null)
   const [rangeTo, setRangeTo] = useState<string | null>(null)
 
-  const { data, loading, error } = useAdminFetch<FinanceResponse>(
+  const {
+    data: fetchedData,
+    loading,
+    error,
+    refetch,
+  } = useAdminFetch<FinanceResponse>(
     `/api/admin/finance?${rangeQueryString({ range, from: rangeFrom, to: rangeTo })}`,
   )
 
-  const rangeSegmented = (
-    <AdminRangePicker
-      value={{ range, from: rangeFrom, to: rangeTo }}
-      onChange={(next) => {
-        setRange(next.range)
-        setRangeFrom(next.from)
-        setRangeTo(next.to)
-      }}
-    />
+  // 保留最近一次有效数据：切换时间范围时依靠 MetricCard 与 EChart 的 loading 平滑过渡，
+  // 避免整页卸载重挂载导致滚动条跳顶与闪烁。
+  const lastDataRef = useRef<FinanceResponse | undefined>(undefined)
+  if (fetchedData) {
+    lastDataRef.current = fetchedData
+  }
+  const data = fetchedData ?? lastDataRef.current
+
+  const headerControls = (
+    <Space wrap>
+      <AdminRangePicker
+        value={{ range, from: rangeFrom, to: rangeTo }}
+        onChange={(next) => {
+          setRange(next.range)
+          setRangeFrom(next.from)
+          setRangeTo(next.to)
+        }}
+      />
+      <Button icon={<ReloadOutlined />} loading={loading} onClick={refetch}>
+        刷新
+      </Button>
+    </Space>
   )
 
-  if (loading) {
-    return (
-      <div style={{ display: "flex", justifyContent: "center", padding: 80 }}>
-        <Spin />
-      </div>
-    )
-  }
-
-  if (error || !data) {
+  if (!data && loading) {
     return (
       <div>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 12 }}>
           <Title level={3} style={{ margin: 0 }}>经营看板</Title>
-          {rangeSegmented}
+          {headerControls}
         </div>
-        <Alert style={{ marginTop: 16 }} type="error" showIcon message="加载失败" description={error ?? "无数据"} />
+        <div style={{ display: "flex", justifyContent: "center", padding: 80 }}>
+          <Spin size="large" />
+        </div>
+      </div>
+    )
+  }
+
+  if (!data) {
+    return (
+      <div>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 12 }}>
+          <Title level={3} style={{ margin: 0 }}>经营看板</Title>
+          {headerControls}
+        </div>
+        <Alert
+          style={{ marginTop: 16 }}
+          type="error"
+          showIcon
+          message="加载失败"
+          description={error ?? "无数据"}
+          action={
+            <Button size="small" onClick={refetch}>
+              重试
+            </Button>
+          }
+        />
       </div>
     )
   }
 
   const { income, commission, platform, withdrawals, redeems, subscriptions, balances } = data
   const rangeLabel = data.rangeLabel
-  const noDaily = data.daily.length === 0
+  const noDaily = !loading && data.daily.length === 0
 
-  // 收入漏斗的钻取：已支付订单与已退款订单（finalizeRefund 会把订单置为 cancelled）
-  const paidDrill = listUrl("/admin/payments", [
-    { field: "range", value: range },
-    { field: "status", value: "paid" },
-  ])
+  const withRangeFilters = (extra: ListFilter[] = []): ListFilter[] =>
+    range === "custom"
+      ? [
+          { field: "range", value: range },
+          { field: "from", value: rangeFrom },
+          { field: "to", value: rangeTo },
+          ...extra,
+        ]
+      : [{ field: "range", value: range }, ...extra]
+
+  const paidDrill = listUrl("/admin/payments", withRangeFilters([{ field: "status", value: "paid" }]))
 
   return (
     <div>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 12 }}>
         <Title level={3} style={{ margin: 0 }}>经营看板</Title>
-        {rangeSegmented}
+        {headerControls}
       </div>
       <Text type="secondary" style={{ display: "block", marginTop: 4 }}>
         {rangeLabel} · 收入按到账时间归属，退款按退款时间归属，佣金按计提时间归属
       </Text>
+
+      {error ? (
+        <Alert
+          style={{ marginTop: 16 }}
+          type="error"
+          showIcon
+          message="刷新失败，当前展示上次已加载数据"
+          description={error}
+          action={
+            <Button size="small" onClick={refetch}>
+              重试
+            </Button>
+          }
+        />
+      ) : null}
 
       {/* ── ① 收入漏斗 ── */}
       <Text type="secondary" style={{ display: "block", margin: "20px 0 8px" }}>
@@ -115,10 +166,7 @@ export default function FinancePage() {
             prefix="¥"
             valueStyle={{ color: "#EF4444" }}
             loading={loading}
-            href={listUrl("/admin/payments", [
-              { field: "range", value: range },
-              { field: "status", value: "cancelled" },
-            ])}
+            href={listUrl("/admin/payments", withRangeFilters([{ field: "status", value: "cancelled" }]))}
             drillHint="退款后订单置为已取消"
           />
         </Col>
@@ -188,7 +236,7 @@ export default function FinancePage() {
             prefix="¥"
             valueStyle={{ color: "#22C55E" }}
             loading={loading}
-            href="/admin/withdrawals"
+            href={listUrl("/admin/withdrawals", [{ field: "status", value: "completed" }])}
             drillHint={`${withdrawals.completedCount} 笔 · 按完成时间`}
           />
         </Col>
@@ -199,7 +247,10 @@ export default function FinancePage() {
             prefix="¥"
             valueStyle={{ color: withdrawals.pendingCount > 0 ? "#F59E0B" : undefined }}
             loading={loading}
-            href="/admin/withdrawals"
+            href={listUrl("/admin/withdrawals", [
+              { field: "status", value: "processing" },
+              { field: "handled", value: "0" },
+            ])}
             drillHint={`${withdrawals.pendingCount} 笔待处理/处理中`}
           />
         </Col>
@@ -234,13 +285,16 @@ export default function FinancePage() {
       </Row>
 
       {/* ── ③ 订阅 + 兑换 ── */}
-      <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
+      <Text type="secondary" style={{ display: "block", margin: "24px 0 8px" }}>
+        <CrownOutlined /> 佣金负债与会员转化（当前存量） · 新开订阅与兑换随范围变化
+      </Text>
+      <Row gutter={[16, 16]}>
         <Col xs={12} lg={8} xl={4}>
           <MetricCard
             title={`新开订阅 · ${rangeLabel}`}
             value={subscriptions.newCount}
             loading={loading}
-            href={listUrl("/admin/subscriptions", [{ field: "range", value: range }])}
+            href={listUrl("/admin/subscriptions", withRangeFilters())}
             drillHint="按创建时间"
           />
         </Col>
@@ -275,8 +329,12 @@ export default function FinancePage() {
           <MetricCard
             title="失败未处置（存量）"
             value={withdrawals.failedUnhandledCount}
+            valueStyle={{ color: withdrawals.failedUnhandledCount > 0 ? "#EF4444" : undefined }}
             loading={loading}
-            href="/admin/withdrawals"
+            href={listUrl("/admin/withdrawals", [
+              { field: "status", value: "failed" },
+              { field: "handled", value: "0" },
+            ])}
             drillHint={withdrawals.failedUnhandledCount > 0 ? "需人工核对资金" : "无"}
           />
         </Col>
@@ -290,7 +348,6 @@ export default function FinancePage() {
         </Col>
       </Row>
 
-      {/* 趋势：四条曲线并排，直接看出"收入涨但平台收入没涨"是不是佣金/退款吃掉的 */}
       <Card size="small" title={`每日收支趋势（${rangeLabel}）`} style={{ marginTop: 24 }}>
         <EChart
           option={financeDailyOption((data.daily ?? []) as FinanceDayPoint[])}
@@ -310,9 +367,6 @@ export default function FinancePage() {
         </Col>
       </Row>
 
-      {/* ── 分渠道：收款的微信/支付宝、出款的微信/支付宝 ──
-          两个渠道是两套商户号、两套对账文件、两套转账后台。合成一个总额时
-          「微信收了多少、支付宝收了多少」要靠手工拆账单，这就是这两张表存在的理由。 */}
       <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
         <Col xs={24} xl={12}>
           <ProviderTable
@@ -354,12 +408,6 @@ export default function FinancePage() {
   )
 }
 
-/**
- * 分渠道表：微信 / 支付宝恒定两行（0 也占行），与「合计」永远对得上。
- *
- * `showCompleted` 给提现用：提现有两个时点口径（申请 / 完成），
- * 两个都列出来才能回答「支付宝申请了 5 笔、实际出去 3 笔」这种问题。
- */
 function ProviderTable({
   title,
   rows,
@@ -431,7 +479,6 @@ function ProviderTable({
         dataSource={rows}
         pagination={false}
         locale={{ emptyText: emptyText ?? "暂无数据" }}
-        // 两行都是 0 时 antd 的 summary 只会重复一遍空行，反而是噪声
         summary={
           noRows
             ? undefined
@@ -469,7 +516,6 @@ function ProviderTable({
   )
 }
 
-/** 档位表：四个档位恒定出现（0 也占行），方便一眼看出某档位这期没开单。 */
 function PlanTable({
   title,
   rows,
@@ -537,7 +583,6 @@ function PlanTable({
   )
 }
 
-/** 佣金账本按状态拆解。clawed_back 单列灰色，避免被当成"已花的钱"。 */
 function CommissionTable({ rows, accruedFen }: { rows: FinanceStatusBucket[]; accruedFen: number }) {
   const columns = [
     {

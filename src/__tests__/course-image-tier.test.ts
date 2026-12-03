@@ -16,4 +16,11 @@ describe("courseImageTier：按 learner_count 分档", () => {
     expect(courseImageTier(undefined)).toBe("cold")
     expect(courseImageTier(Number.NaN)).toBe("cold")
   })
+
+  it("句乐部来源课程（sourceName === '教材库'）即使刚上线人数未满 100 也直接归 hot", () => {
+    expect(courseImageTier(0, { sourceName: "教材库" })).toBe("hot")
+    expect(courseImageTier(46, { sourceName: "教材库" })).toBe("hot")
+    expect(courseImageTier(0, { sourceName: "官方" })).toBe("cold")
+    expect(courseImageTier(0, {})).toBe("cold")
+  })
 })

@@ -44,6 +44,15 @@ export const FEEDBACK_SOURCE_LABELS: Record<FeedbackSource, string> = {
 }
 
 /**
+ * 后台列表/筛选使用的来源词表：包含系统内部复用的 `partner-apply`（推广资格申请），
+ * 但不放进面向用户端反馈提交接口的白名单 `FEEDBACK_SOURCES` 里。
+ */
+export const ADMIN_FEEDBACK_SOURCE_LABELS: Record<string, string> = {
+  ...FEEDBACK_SOURCE_LABELS,
+  "partner-apply": "推广资格申请",
+}
+
+/**
  * 由当前路由推断来源。
  *
  * 前端只上报一个字符串，服务端仍用白名单校验 —— 它决定的是列表里显示

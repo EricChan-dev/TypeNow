@@ -4,6 +4,7 @@ import { aiChatLogs, users } from "@/lib/db/schema"
 import { requireAdmin } from "@/lib/admin-auth"
 import { parsePagination } from "@/lib/pagination"
 import { parseRangeQuery, resolveRange } from "@/lib/admin-range"
+import { escapeLike } from "@/lib/admin-event-filter"
 import { maskPhone } from "@/lib/mask"
 import { and, desc, eq, gte, like, lte, or, sql, type SQL } from "drizzle-orm"
 
@@ -51,12 +52,14 @@ export async function GET(request: Request) {
   if (from) conds.push(gte(aiChatLogs.createdAt, from))
   if (to) conds.push(lte(aiChatLogs.createdAt, to))
   if (q) {
-    // 关键词同时匹配"谁问的"和"问了什么"：查投诉时两种入口都需要
-    // （知道是谁、但记不清原话；或记得一句话、不知道是谁）
+    // 关键词同时匹配"谁问的"、"问了什么"、"AI 答了什么"与"失败原因"，并对通配符转义
+    const needle = `%${escapeLike(q)}%`
     const matched = or(
-      like(users.name, `%${q}%`),
-      like(users.phone, `%${q}%`),
-      like(aiChatLogs.question, `%${q}%`),
+      like(users.name, needle),
+      like(users.phone, needle),
+      like(aiChatLogs.question, needle),
+      like(aiChatLogs.answer, needle),
+      like(aiChatLogs.errorMessage, needle),
     )
     if (matched) conds.push(matched)
   }

@@ -22,7 +22,11 @@ import { createPortal } from "react-dom"
 
 import {
   ACCENT_COLOR_OPTIONS,
+  ANSWER_BLUR_RANGE,
+  ANSWER_REVEAL_SCALE_RANGE,
   CHINESE_FONT_SIZE_RANGE,
+  CONFETTI_STYLE_OPTIONS,
+  CUSTOM_COLOR_PRESETS,
   ERROR_SOUND_OPTIONS,
   FONT_OPTIONS,
   FONT_SIZE_RANGE,
@@ -32,6 +36,9 @@ import {
   QUESTION_SOUND_OPTIONS,
   SPEECH_RATES,
   SUCCESS_SOUND_OPTIONS,
+  SYNTAX_BRIGHTNESS_RANGE,
+  SYNTAX_COLOR_SCHEME_OPTIONS,
+  SYNTAX_FONT_SIZE_RANGE,
   VIDEO_AFTER_CORRECT_OPTIONS,
   VIDEO_AUTO_REVEAL_OPTIONS,
   VIDEO_LAYOUT_OPTIONS,
@@ -39,6 +46,8 @@ import {
   VIDEO_REPEATS,
   VIDEO_SHARE_OPTIONS,
   VIDEO_SPEEDS,
+  VISUALIZER_STYLE_OPTIONS,
+  customColorWarnings,
   fontOption,
   videoAfterCorrectLabel,
   videoAutoRevealLabel,
@@ -48,6 +57,7 @@ import {
   type VideoLayoutId,
 } from "@/lib/practice-settings"
 import { type ThemeStyle } from "@/lib/practice-prefs"
+import { fireSuccessBurst } from "@/lib/confetti"
 import { useIsMacPlatform } from "@/lib/use-platform"
 import {
   playErrorSound,
@@ -98,13 +108,13 @@ const THEME_SWATCHES: Record<ThemeStyle, string> = {
   dark: "linear-gradient(160deg, #0f1419, #0a0d12)",
 }
 
-/** tab 定义。icon / 标题 / 副标题 / 区块标题逐字抄自原站。 */
+/** tab 定义。个性化置顶，方便用户一打开面板就调整主题、键盘与字体。 */
 const TABS: TabDef[] = [
+  { id: "appearance", icon: "◐", title: "个性化", subtitle: "主题与布局", heading: "个性化", desc: "" },
   { id: "voice", icon: "◖", title: "发音", subtitle: "音色与语速", heading: "发音", desc: "" },
   { id: "audio", icon: "♫", title: "音效", subtitle: "声音反馈", heading: "音效", desc: "" },
-  { id: "practice", icon: "◇", title: "答题", subtitle: "输入与纠错", heading: "答题", desc: "" },
+  { id: "practice", icon: "◇", title: "答题", subtitle: "输入与反馈", heading: "答题", desc: "" },
   { id: "listening", icon: "▷", title: "听力", subtitle: "朗读与重复", heading: "听力", desc: "" },
-  { id: "appearance", icon: "◐", title: "个性化", subtitle: "字体与主题", heading: "个性化", desc: "" },
   { id: "shortcut", icon: "⌨", title: "快捷键", subtitle: "按键操作", heading: "快捷键", desc: "" },
 ]
 
@@ -185,7 +195,7 @@ export interface PracticeSettingsPanelProps {
    * 不传就不渲染这一卡。
    */
   skin?: string
-  skinOptions?: ReadonlyArray<{ id: string; label: string; hint?: string }>
+  skinOptions?: ReadonlyArray<{ id: string; label: string; hint?: string; image?: string }>
   onSkinChange?: (id: string) => void
 }
 
@@ -310,6 +320,90 @@ function Slider({
   )
 }
 
+/* ── 分组布局（个性化页） ────────────────────────────────────────────────────
+ * 一组相关设置 = 一张卡：标题 + 一句说明 + 吸顶的实时预览 + 若干字段。
+ * 预览吸顶（sticky）：组内设置项较多时，往下滚着调也能一直看到效果。 */
+
+function Group({
+  title,
+  desc,
+  preview,
+  children,
+}: {
+  title: string
+  desc?: string
+  preview?: React.ReactNode
+  children: React.ReactNode
+}) {
+  return (
+    <section className="psx-group">
+      <header className="psx-group-head">
+        <h4>{title}</h4>
+        {desc ? <p>{desc}</p> : null}
+      </header>
+      {preview ? (
+        <div className="psx-group-preview" aria-label={`${title}预览`}>
+          <span className="psx-group-preview-tag">实时预览</span>
+          {preview}
+        </div>
+      ) : null}
+      <div className="psx-group-body">{children}</div>
+    </section>
+  )
+}
+
+function Field({
+  label,
+  value,
+  hint,
+  inline,
+  children,
+}: {
+  label: string
+  value?: React.ReactNode
+  hint?: React.ReactNode
+  inline?: boolean
+  children: React.ReactNode
+}) {
+  return (
+    <div className={`psx-field${inline ? " psx-field--inline" : ""}`}>
+      <div className="psx-field-head">
+        <span>{label}</span>
+        {value ? <b>{value}</b> : null}
+      </div>
+      <div className="psx-field-control">{children}</div>
+      {hint ? <p className="psx-field-hint">{hint}</p> : null}
+    </div>
+  )
+}
+
+/** 颜色一行：预设色点 + 自由取色。空串 = 跟随主题。 */
+function ColorPicker({ label, value, onPick }: { label: string; value: string; onPick: (hex: string) => void }) {
+  return (
+    <div className="psx-color-swatches">
+      {CUSTOM_COLOR_PRESETS.map((hex) => (
+        <button
+          key={hex || "default"}
+          type="button"
+          className={`psx-color-dot${!hex ? " psx-color-dot--default" : ""}${value === hex ? " psx-color-dot--active" : ""}`}
+          style={hex ? ({ "--dot": hex } as React.CSSProperties) : undefined}
+          title={hex || "跟随主题"}
+          aria-label={`${label}：${hex || "跟随主题"}`}
+          aria-pressed={value === hex}
+          onClick={() => onPick(hex)}
+        />
+      ))}
+      <input
+        type="color"
+        className="psx-color-picker"
+        value={value || "#38bdf8"}
+        aria-label={`自定义${label}`}
+        onChange={(e) => onPick(e.target.value)}
+      />
+    </div>
+  )
+}
+
 function VolumeRow({ value, onChange, onPreview, label }: { value: number; onChange: (v: number) => void; onPreview: () => void; label: string }) {
   return (
     <div className="psx-audio-volume">
@@ -352,7 +446,7 @@ export default function PracticeSettingsPanel({
   const tabs = surface === "video" ? VIDEO_TABS : TABS
   /** 键名文案：Mac 说 Control / Option / Command，其它平台说 Ctrl / Alt / Win。 */
   const isMac = useIsMacPlatform()
-  const firstTab: TabId = surface === "video" ? "playback" : "voice"
+  const firstTab: TabId = surface === "video" ? "playback" : "appearance"
   const [tab, setTab] = useState<TabId>(firstTab)
   const modalRef = useRef<HTMLDivElement | null>(null)
   const dark = themeStyle === "dark"
@@ -450,196 +544,394 @@ export default function PracticeSettingsPanel({
 
             {tab === "appearance" ? (
               <>
-                <SettingCard label="显示风格" value={themeStyle === "dark" ? "深色模式" : "浅色模式"}>
-                  <ChoiceGroup
-                    options={THEME_STYLE_CHOICES}
-                    value={themeStyle}
-                    columns={2}
-                    onSelect={onThemeStyleChange}
-                    renderPrefix={(id) => (
-                      <span
-                        className="psx-theme-swatch"
-                        aria-hidden="true"
-                        style={{ ["--swatch" as string]: THEME_SWATCHES[id] }}
-                      />
-                    )}
-                  />
-                </SettingCard>
-
-                <SettingCard
-                  label="页面配色"
-                  value={ACCENT_COLOR_OPTIONS.find((o) => o.id === settings.accentColor)?.label ?? "默认珊瑚"}
+                {/* ① 主题与配色 */}
+                <Group
+                  title="主题与配色"
+                  desc="练习页明暗模式、品牌强调色与自定义颜色。"
+                  preview={
+                    <div
+                      className="psx-page-preview"
+                      style={{
+                        background: settings.customBgColor || (dark ? "#0f172a" : "#ffffff"),
+                        color: settings.customTextColor || (dark ? "#e2e8f0" : "#1e293b"),
+                      }}
+                    >
+                      <div className="psx-page-preview-bar">
+                        <i
+                          style={{
+                            width: "62%",
+                            background:
+                              ACCENT_COLOR_OPTIONS.find((o) => o.id === settings.accentColor)?.swatch ??
+                              "#2563eb",
+                          }}
+                        />
+                      </div>
+                      <div className="psx-page-preview-top">
+                        <span>日常口语 · 第 1 课</span>
+                        <span style={{ opacity: 0.68 }}>3 / 12</span>
+                      </div>
+                      <div className="psx-page-preview-center">
+                        <span className="psx-page-preview-zh">你好，世界！</span>
+                        <span
+                          className="psx-page-preview-word"
+                          style={{ color: settings.customAnswerColor || settings.customTextColor || undefined }}
+                        >
+                          Hello, world!
+                        </span>
+                      </div>
+                      <div className="psx-page-preview-foot">
+                        <span>音频 · 词典 · 收藏</span>
+                        <span
+                          className="psx-page-preview-main"
+                          style={{
+                            background:
+                              ACCENT_COLOR_OPTIONS.find((o) => o.id === settings.accentColor)?.swatch ??
+                              "#2563eb",
+                          }}
+                        >
+                          下一题 →
+                        </span>
+                      </div>
+                    </div>
+                  }
                 >
-                  <ChoiceGroup
-                    options={ACCENT_COLOR_OPTIONS.map((o) => ({ id: o.id, label: o.label }))}
-                    value={settings.accentColor}
-                    columns={3}
-                    onSelect={(id) => onChange({ accentColor: id })}
-                    renderPrefix={(id) => (
-                      <span
-                        className="psx-theme-swatch"
-                        aria-hidden="true"
-                        style={{
-                          ["--swatch" as string]:
-                            ACCENT_COLOR_OPTIONS.find((o) => o.id === id)?.swatch ?? "#ff6b6b",
-                        }}
+                  <div className="psx-field-grid">
+                    <Field label="显示风格">
+                      <ChoiceGroup
+                        options={THEME_STYLE_CHOICES}
+                        value={themeStyle}
+                        columns={2}
+                        onSelect={onThemeStyleChange}
+                        renderPrefix={(id) => (
+                          <span
+                            className="psx-theme-swatch"
+                            aria-hidden="true"
+                            style={{ ["--swatch" as string]: THEME_SWATCHES[id] }}
+                          />
+                        )}
                       />
-                    )}
-                  />
-                  {settings.accentColor !== "default" ? (
-                    <div style={{ marginTop: "0.55rem", display: "flex", justifyContent: "flex-end" }}>
+                    </Field>
+                    <Field label="直播绿幕模式" hint="OBS 抠绿幕时将绿/青替换为蓝/橙。">
+                      <SwitchRow
+                        label="开启绿幕安全配色"
+                        on={settings.greenScreenSafe}
+                        onToggle={() => onChange({ greenScreenSafe: !settings.greenScreenSafe })}
+                      />
+                    </Field>
+                  </div>
+                  <Field label="主题色" value={ACCENT_COLOR_OPTIONS.find((o) => o.id === settings.accentColor)?.label}>
+                    <ChoiceGroup
+                      options={ACCENT_COLOR_OPTIONS.map((o) => ({ id: o.id, label: o.label }))}
+                      value={settings.accentColor}
+                      columns={5}
+                      onSelect={(id) => onChange({ accentColor: id })}
+                      renderPrefix={(id) => (
+                        <span
+                          className="psx-theme-swatch"
+                          aria-hidden="true"
+                          style={{ ["--swatch" as string]: ACCENT_COLOR_OPTIONS.find((o) => o.id === id)?.swatch ?? "#2563eb" }}
+                        />
+                      )}
+                    />
+                  </Field>
+                  <Field label="答题输入颜色" value={settings.customAnswerColor ? undefined : "跟随主题"} inline>
+                    <ColorPicker label="答题输入颜色" value={settings.customAnswerColor} onPick={(hex) => onChange({ customAnswerColor: hex })} />
+                  </Field>
+                  <Field label="页面字体颜色" value={settings.customTextColor ? undefined : "跟随主题"} inline>
+                    <ColorPicker label="页面字体颜色" value={settings.customTextColor} onPick={(hex) => onChange({ customTextColor: hex })} />
+                  </Field>
+                  <Field label="页面背景颜色" value={settings.customBgColor ? undefined : "跟随主题"} inline>
+                    <ColorPicker label="页面背景颜色" value={settings.customBgColor} onPick={(hex) => onChange({ customBgColor: hex })} />
+                  </Field>
+                  {customColorWarnings(settings, dark ? "dark" : "light").map((msg) => (
+                    <p key={msg} className="psx-card-note psx-card-warning" role="alert">
+                      ⚠️ {msg}
+                    </p>
+                  ))}
+                  {settings.greenScreenSafe ? (
+                    <p className="psx-card-note psx-card-warning">已开启直播绿幕模式：请避免选择绿色 / 青色，否则直播抠像时会被抠成透明。</p>
+                  ) : null}
+                  {settings.accentColor !== "default" || settings.customAnswerColor || settings.customTextColor || settings.customBgColor || settings.answerRevealColor ? (
+                    <div className="psx-group-actions">
                       <button
                         type="button"
                         className="psx-ghost-btn"
-                        onClick={() => onChange({ accentColor: "default" })}
+                        onClick={() =>
+                          onChange({
+                            accentColor: "default",
+                            customAnswerColor: "",
+                            customTextColor: "",
+                            customBgColor: "",
+                            answerRevealColor: "",
+                          })
+                        }
                       >
                         恢复默认配色
                       </button>
                     </div>
                   ) : null}
-                </SettingCard>
+                </Group>
 
-                {skinOptions && skinOptions.length > 0 ? (
-                  <SettingCard
-                    label="键盘风格"
-                    value={skinOptions.find((o) => o.id === skin)?.label ?? "默认"}
-                  >
-                    <div className="psx-choices psx-choices--3">
-                      {skinOptions.map((opt) => (
+                {/* ② 界面布局 */}
+                <Group title="界面布局" desc="键盘外观、课程配图与底部工具栏密度。">
+                  {skinOptions && skinOptions.length > 0 ? (
+                    <Field
+                      label="键盘风格"
+                      value={skinOptions.find((o) => o.id === skin)?.label ?? "默认"}
+                      hint="打开「键盘指法」时展示所选键盘外观。"
+                    >
+                      <div className="psx-choices psx-choices--4 psx-kbd-grid">
+                        {skinOptions.map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            className={`psx-choice psx-kbd-choice${skin === opt.id ? " psx-choice--active" : ""}`}
+                            title={opt.hint}
+                            onClick={() => onSkinChange?.(opt.id)}
+                            aria-pressed={skin === opt.id}
+                            data-skin={opt.id}
+                          >
+                            {opt.image ? (
+                              <span className="psx-kbd-thumb psx-kbd-thumb--img" data-skin={opt.id} aria-hidden="true">
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img className="psx-kbd-thumb-img" src={opt.image} alt="" loading="lazy" />
+                              </span>
+                            ) : (
+                              <span className="psx-kbd-thumb" data-skin={opt.id} aria-hidden="true">
+                                <i /><i /><i /><i /><i /><i /><i /><i />
+                              </span>
+                            )}
+                            <span className="psx-kbd-label">{opt.label}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </Field>
+                  ) : null}
+                  <div className="psx-field-grid">
+                    <Field label="课程图片" value={settings.showCourseImage ? sentenceImageScaleOptions?.find((o) => o.id === sentenceImageScale)?.label : "已隐藏"}>
+                      <SwitchRow
+                        label="显示练习配图"
+                        on={settings.showCourseImage}
+                        onToggle={() => onChange({ showCourseImage: !settings.showCourseImage })}
+                      />
+                      {settings.showCourseImage && sentenceImageScaleOptions?.length ? (
+                        <div className="psx-choices psx-choices--4" style={{ marginTop: "0.35rem" }}>
+                          {sentenceImageScaleOptions.map((o) => (
+                            <button
+                              key={o.id}
+                              type="button"
+                              className={`psx-choice${o.id === sentenceImageScale ? " psx-choice--active" : ""}`}
+                              onClick={() => onSentenceImageScaleChange?.(o.id)}
+                            >
+                              {o.label}
+                            </button>
+                          ))}
+                        </div>
+                      ) : null}
+                    </Field>
+                    <Field label="底部工具栏样式" value={settings.toolbarDensity === "compact" ? "紧凑" : "常规"}>
+                      <ChoiceGroup
+                        options={[{ id: "normal" as const, label: "常规" }, { id: "compact" as const, label: "紧凑" }]}
+                        value={settings.toolbarDensity}
+                        columns={2}
+                        onSelect={(id) => onChange({ toolbarDensity: id })}
+                      />
+                    </Field>
+                  </div>
+                </Group>
+
+                {/* ③ 答题文字：字体 / 输入框样式 / 英文字号 / 中文题目字号 */}
+                <Group
+                  title="答题文字"
+                  desc="中文题目与英文输入词格的字体、样式和字号。"
+                  preview={
+                    <div className="psx-pv-question">
+                      <div
+                        className="psx-pv-zh"
+                        style={{
+                          fontSize: `${Math.max(0.95, settings.chineseFontSize * 0.68)}rem`,
+                          color: settings.customTextColor || undefined,
+                        }}
+                      >
+                        你好吗？
+                      </div>
+                      <div className="psx-pv-slots">
+                        {["How", "are", "yo"].map((w, i) => (
+                          <span
+                            key={w}
+                            className={`psx-pv-slot psx-pv-slot--${settings.inputStyle}${i === 2 ? " psx-pv-slot--active" : ""}`}
+                            style={{
+                              fontFamily: font.family,
+                              fontWeight: font.weight,
+                              fontSize: `${Math.max(1.05, settings.fontSize * 0.56)}rem`,
+                              color: settings.customAnswerColor || settings.customTextColor || undefined,
+                            }}
+                          >
+                            {w}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  }
+                >
+                  <Field label="字体" value={font.label}>
+                    <div className="psx-choices psx-choices--font">
+                      {FONT_OPTIONS.map((opt) => (
                         <button
                           key={opt.id}
                           type="button"
-                          className={`psx-choice${skin === opt.id ? " psx-choice--active" : ""}`}
-                          title={opt.hint}
-                          onClick={() => onSkinChange?.(opt.id)}
-                          aria-pressed={skin === opt.id}
-                          data-skin={opt.id}
+                          className={`psx-choice${settings.fontFamily === opt.id ? " psx-choice--active" : ""}`}
+                          style={{ fontFamily: opt.family, fontWeight: opt.weight }}
+                          onClick={() => onChange({ fontFamily: opt.id })}
+                          aria-pressed={settings.fontFamily === opt.id}
                         >
+                          <span className="psx-font-sample" aria-hidden="true" style={{ fontFamily: opt.family, fontWeight: opt.weight }}>
+                            {opt.sample}
+                          </span>
                           {opt.label}
                         </button>
                       ))}
                     </div>
-                  </SettingCard>
-                ) : null}
-
-                <SettingCard label="输入框字体" value={font.label}>
-                  <div className="psx-choices psx-choices--font">
-                    {FONT_OPTIONS.map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        className={`psx-choice${settings.fontFamily === opt.id ? " psx-choice--active" : ""}`}
-                        style={{ fontFamily: opt.family, fontWeight: opt.weight }}
-                        onClick={() => onChange({ fontFamily: opt.id })}
-                        aria-pressed={settings.fontFamily === opt.id}
-                      >
-                        <span className="psx-font-sample" aria-hidden="true" style={{ fontFamily: opt.family, fontWeight: opt.weight }}>
-                          {opt.sample}
-                        </span>
-                        {opt.label}
-                      </button>
-                    ))}
+                  </Field>
+                  <Field label="输入框样式" value={settings.inputStyle === "underline" ? "横线" : "方框"} inline>
+                    <ChoiceGroup
+                      options={INPUT_STYLE_OPTIONS}
+                      value={settings.inputStyle}
+                      columns={2}
+                      onSelect={(id) => onChange({ inputStyle: id })}
+                    />
+                  </Field>
+                  <div className="psx-field-grid">
+                    <Field label="英文字号" value={`${Math.round((settings.fontSize / 3) * 100)}%`}>
+                      <Slider
+                        min={FONT_SIZE_RANGE.min}
+                        max={FONT_SIZE_RANGE.max}
+                        step={FONT_SIZE_RANGE.step}
+                        value={settings.fontSize}
+                        onChange={(v) => onChange({ fontSize: v })}
+                        ariaLabel="英文字号"
+                      />
+                    </Field>
+                    <Field label="中文题目字号" value={`${Math.round((settings.chineseFontSize / 2) * 100)}%`}>
+                      <Slider
+                        min={CHINESE_FONT_SIZE_RANGE.min}
+                        max={CHINESE_FONT_SIZE_RANGE.max}
+                        step={CHINESE_FONT_SIZE_RANGE.step}
+                        value={settings.chineseFontSize}
+                        onChange={(v) => onChange({ chineseFontSize: v })}
+                        ariaLabel="中文题目字号"
+                      />
+                    </Field>
                   </div>
-                </SettingCard>
+                </Group>
 
-                <SettingCard label="输入样式" value={settings.inputStyle === "underline" ? "横线" : "方框"}>
-                  <ChoiceGroup
-                    options={INPUT_STYLE_OPTIONS}
-                    value={settings.inputStyle}
-                    columns={2}
-                    onSelect={(id) => onChange({ inputStyle: id })}
-                  />
-                </SettingCard>
-
-                <SettingCard label="字号大小" value={`${settings.fontSize.toFixed(1)}rem`}>
-                  <Slider
-                    min={FONT_SIZE_RANGE.min}
-                    max={FONT_SIZE_RANGE.max}
-                    step={FONT_SIZE_RANGE.step}
-                    value={settings.fontSize}
-                    onChange={(v) => onChange({ fontSize: v })}
-                    ariaLabel="字号大小"
-                  />
-                  <div className="psx-range-labels">
-                    <span>小</span>
-                    <span>大</span>
-                  </div>
-                </SettingCard>
-
-                <SettingCard label="中文题目字号" value={`${settings.chineseFontSize.toFixed(2)}rem`}>
-                  <Slider
-                    min={CHINESE_FONT_SIZE_RANGE.min}
-                    max={CHINESE_FONT_SIZE_RANGE.max}
-                    step={CHINESE_FONT_SIZE_RANGE.step}
-                    value={settings.chineseFontSize}
-                    onChange={(v) => onChange({ chineseFontSize: v })}
-                    ariaLabel="中文题目字号"
-                  />
-                  <div className="psx-range-labels">
-                    <span>小</span>
-                    <span>大</span>
-                  </div>
-                </SettingCard>
-
-                <SettingCard label="课程图片" value={sentenceImageScaleOptions?.find((o) => o.id === sentenceImageScale)?.label}>
-                  <SwitchRow
-                    label="显示练习配图"
-                    on={settings.showCourseImage}
-                    onToggle={() => onChange({ showCourseImage: !settings.showCourseImage })}
-                  />
-                  {sentenceImageScaleOptions?.length ? (
-                    <div className="psx-choices psx-choices--4">
-                      {sentenceImageScaleOptions.map((o) => (
-                        <button
-                          key={o.id}
-                          type="button"
-                          className={`psx-choice${o.id === sentenceImageScale ? " psx-choice--active" : ""}`}
-                          onClick={() => onSentenceImageScaleChange?.(o.id)}
-                        >
-                          {o.label}
-                        </button>
-                      ))}
+                {/* ④ 显示答案与语法 */}
+                <Group
+                  title="显示答案与语法"
+                  desc="查看答案展开层、复习页及上方语法词性标签。"
+                  preview={
+                    <div className={`psx-pv-answer${dark ? " is-dark" : ""}`}>
+                      <div className="psx-pv-answer-words">
+                        {[
+                          { w: "How", pos: "副词", c: "#8b5cf6" },
+                          { w: "are", pos: "动词", c: "#f97316" },
+                          { w: "you?", pos: "代词", c: "#0284c7" },
+                        ].map((t) => (
+                          <span key={t.w} className="psx-pv-answer-token">
+                            <span
+                              className="psx-pv-pos"
+                              style={{
+                                background: t.c,
+                                fontSize: `${0.78 * settings.syntaxFontScale}rem`,
+                                filter: `brightness(${settings.syntaxBrightness}) saturate(${SYNTAX_COLOR_SCHEME_OPTIONS.find((o) => o.id === settings.syntaxColorScheme)?.saturate ?? 1})`,
+                              }}
+                            >
+                              {t.pos}
+                            </span>
+                            <span
+                              className="psx-pv-answer-word"
+                              style={{
+                                fontSize: `${1.42 * settings.answerRevealScale}rem`,
+                                color: settings.answerRevealColor || undefined,
+                              }}
+                            >
+                              {t.w}
+                            </span>
+                          </span>
+                        ))}
+                      </div>
+                      <div className="psx-pv-answer-hidden">
+                        <span>隐藏答案模糊：</span>
+                        <b style={{ filter: `blur(${settings.answerBlur * 0.55}px)` }}>Fine, thank you.</b>
+                      </div>
                     </div>
-                  ) : null}
-                </SettingCard>
-
-                <SettingCard label="底部工具栏样式" value={settings.toolbarDensity === "compact" ? "紧凑" : "常规"}>
-                  <ChoiceGroup
-                    options={[{ id: "normal" as const, label: "常规" }, { id: "compact" as const, label: "紧凑" }]}
-                    value={settings.toolbarDensity}
-                    columns={2}
-                    onSelect={(id) => onChange({ toolbarDensity: id })}
-                  />
-                </SettingCard>
-
-                <SettingCard
-                  label="直播绿幕模式"
-                  note="把界面的绿 / 青色换成蓝 / 橙：直播软件按绿色抠像时，文字、输入槽和进度条不会被当成背景一起抠掉。课程配图保留原色。"
+                  }
                 >
-                  <SwitchRow
-                    label="开启绿幕安全配色"
-                    on={settings.greenScreenSafe}
-                    onToggle={() => onChange({ greenScreenSafe: !settings.greenScreenSafe })}
-                  />
-                </SettingCard>
-
-                <div className="psx-preview">
-                  <div className="psx-preview-meta">
-                    {font.label} · {settings.fontSize.toFixed(1)}rem
+                  <div className="psx-field-grid">
+                    <Field label="答案字号" value={`${Math.round(settings.answerRevealScale * 100)}%`}>
+                      <Slider
+                        min={ANSWER_REVEAL_SCALE_RANGE.min}
+                        max={ANSWER_REVEAL_SCALE_RANGE.max}
+                        step={ANSWER_REVEAL_SCALE_RANGE.step}
+                        value={settings.answerRevealScale}
+                        onChange={(v) => onChange({ answerRevealScale: v })}
+                        ariaLabel="答案字号"
+                      />
+                    </Field>
+                    <Field label="语法词性字号" value={`${Math.round(settings.syntaxFontScale * 100)}%`}>
+                      <Slider
+                        min={SYNTAX_FONT_SIZE_RANGE.min}
+                        max={SYNTAX_FONT_SIZE_RANGE.max}
+                        step={SYNTAX_FONT_SIZE_RANGE.step}
+                        value={settings.syntaxFontScale}
+                        onChange={(v) => onChange({ syntaxFontScale: v })}
+                        ariaLabel="语法词性字号"
+                      />
+                    </Field>
                   </div>
-                  <div
-                    className="psx-preview-text"
-                    style={{
-                      ["--psx-preview-family" as string]: font.family,
-                      ["--psx-preview-size" as string]: `${settings.fontSize}rem`,
-                      ["--psx-preview-weight" as string]: String(font.weight),
-                    }}
-                  >
-                    Hello, world
+                  <div className="psx-field-grid">
+                    <Field label="语法词性颜色">
+                      <ChoiceGroup
+                        options={SYNTAX_COLOR_SCHEME_OPTIONS.map((o) => ({ id: o.id, label: o.label }))}
+                        value={settings.syntaxColorScheme}
+                        columns={3}
+                        onSelect={(id) => onChange({ syntaxColorScheme: id })}
+                      />
+                    </Field>
+                    <Field label="答案文字颜色" value={settings.answerRevealColor ? undefined : "跟随主题"}>
+                      <ColorPicker
+                        label="答案文字颜色"
+                        value={settings.answerRevealColor}
+                        onPick={(hex) => onChange({ answerRevealColor: hex })}
+                      />
+                    </Field>
                   </div>
-                </div>
-
-
+                  <div className="psx-field-grid">
+                    <Field label="语法词性色彩亮度" value={`${Math.round(settings.syntaxBrightness * 100)}%`}>
+                      <Slider
+                        min={SYNTAX_BRIGHTNESS_RANGE.min}
+                        max={SYNTAX_BRIGHTNESS_RANGE.max}
+                        step={SYNTAX_BRIGHTNESS_RANGE.step}
+                        value={settings.syntaxBrightness}
+                        onChange={(v) => onChange({ syntaxBrightness: v })}
+                        ariaLabel="语法词性色彩亮度"
+                      />
+                    </Field>
+                    <Field
+                      label="隐藏答案模糊程度"
+                      value={settings.answerBlur <= 5 ? "轻微" : settings.answerBlur <= 10 ? "适中" : "很模糊"}
+                    >
+                      <Slider
+                        min={ANSWER_BLUR_RANGE.min}
+                        max={ANSWER_BLUR_RANGE.max}
+                        step={ANSWER_BLUR_RANGE.step}
+                        value={settings.answerBlur}
+                        onChange={(v) => onChange({ answerBlur: v })}
+                        ariaLabel="隐藏答案模糊程度"
+                      />
+                    </Field>
+                  </div>
+                </Group>
               </>
             ) : null}
 
@@ -701,7 +993,7 @@ export default function PracticeSettingsPanel({
               <SettingCard label="答题正确后朗读">
                 <ChoiceGroup value={String(sentenceAudio.reviewCount)} columns={4} options={[0, 1, 2, 3].map(n => ({ id: String(n), label: n ? `${n} 次` : "关闭" }))} onSelect={id => sentenceAudio.setReviewCount(Number(id))} />
               </SettingCard>
-              <SettingCard label="一句读完后" note="仅切换题目，不会将听过的句子记为答对。">
+              <SettingCard label="一句读完后" note="仅在「学习模式」生效（听写、拼图需要作答，不会自动跳题）；只切换题目，不会把听过的句子记为答对。">
                 <SwitchRow
                   label="自动切到下一题"
                   on={settings.listeningAutoNext}
@@ -901,9 +1193,8 @@ export default function PracticeSettingsPanel({
                     <SwitchRow label="显示音标" on={settings.showPhonetics} onToggle={() => onChange({ showPhonetics: !settings.showPhonetics })} />
                     <SwitchRow label="输入框音标" on={settings.slotPhonetics} onToggle={() => onChange({ slotPhonetics: !settings.slotPhonetics })} />
                     <SwitchRow label="下一句预览" on={settings.nextPreview} onToggle={() => onChange({ nextPreview: !settings.nextPreview })} />
-                    <SwitchRow label="答对烟花" on={settings.confetti} onToggle={() => onChange({ confetti: !settings.confetti })} />
-                    <SwitchRow label="声音频谱" on={settings.audioVisualizer} onToggle={() => onChange({ audioVisualizer: !settings.audioVisualizer })} />
-                    <SwitchRow label="答后口语评测" on={settings.showAfterSpeaking} onToggle={() => onChange({ showAfterSpeaking: !settings.showAfterSpeaking })} />
+                    <SwitchRow label="声音频谱（朗读时的声波动画）" on={settings.audioVisualizer} onToggle={() => onChange({ audioVisualizer: !settings.audioVisualizer })} />
+                    <SwitchRow label="答对后显示「跟读评分」入口" on={settings.showAfterSpeaking} onToggle={() => onChange({ showAfterSpeaking: !settings.showAfterSpeaking })} />
                   </div>
                 </SettingCard>
                 <SettingCard
@@ -918,7 +1209,7 @@ export default function PracticeSettingsPanel({
                      onSelect={(id) => onChange({ autoRevealAfter: Number(id) })}
                    />
                  </SettingCard>
-                 <SettingCard label="平板输入">
+                 <SettingCard label="平板输入" note="用 iPad / 平板练习时选择：连了蓝牙键盘选「外接键盘」，只用屏幕打字选「屏幕键盘」，不确定就选「自动」。">
                    <ChoiceGroup
                      options={[{ id: "auto", label: "自动" }, { id: "soft", label: "屏幕键盘" }, { id: "hardware", label: "外接键盘" }]}
                      value={settings.practiceInputMode}
@@ -930,14 +1221,14 @@ export default function PracticeSettingsPanel({
                      on={settings.suppressSystemKeyboard}
                      onToggle={() => onChange({ suppressSystemKeyboard: !settings.suppressSystemKeyboard })}
                    />
-                   <p className="psx-card-note">外接键盘模式下优先保持焦点；浏览器仍可能响应用户主动点击输入框。</p>
+                   <p className="psx-card-note">连着蓝牙键盘时建议打开：屏幕上就不会再弹出键盘挡住题目。手指点输入框时系统仍可能弹出。</p>
                  </SettingCard>
                  <SettingCard label="平板与外接键盘">
                     <div className="psx-switch-stack">
                       <SwitchRow label="平板手写输入" on={settings.tabletHandwritingEnabled} onToggle={() => onChange({ tabletHandwritingEnabled: !settings.tabletHandwritingEnabled })} />
-                      <p className="psx-card-note">系统输入法执行手写；TypeNow 不绘制笔画。</p>
+                      <p className="psx-card-note">想用手指或笔在屏幕上写字母时打开（由系统输入法执行手写，需先在平板设置里开启手写键盘）。</p>
                       <SwitchRow label="外接键盘英文输入" on={settings.externalKeyboardEnglishOnly} onToggle={() => onChange({ externalKeyboardEnglishOnly: !settings.externalKeyboardEnglishOnly })} />
-                      <p className="psx-card-note">英文模式不能切换系统输入法，只抑制主动弹出软键盘，并阻止最终中文输入。</p>
+                      <p className="psx-card-note">防止蓝牙键盘误打出中文：只抑制主动弹出软键盘，并阻止最终中文输入。若仍出现拼音，请在键盘上切到英文。</p>
                     </div>
                   </SettingCard>
                   <SettingCard label="听写辅助">
@@ -965,6 +1256,68 @@ export default function PracticeSettingsPanel({
                     onToggle={() => onChange({ immersiveMode: !settings.immersiveMode })}
                   />
                 </SettingCard>
+
+                <Group title="答题反馈与声纹" desc="答对单句、完成整课时的庆祝动画（点击样式可立即预览），以及朗读 / 录音时的声纹样式。">
+                  <Field label="答对特效" hint="点击下方样式可立即预览效果；设备较卡时可关闭。">
+                    <SwitchRow
+                      label="答对烟花（单句答对特效）"
+                      on={settings.confetti}
+                      onToggle={() => onChange({ confetti: !settings.confetti })}
+                    />
+                    {settings.confetti ? (
+                      <div style={{ marginTop: "0.4rem" }}>
+                        <ChoiceGroup
+                          options={CONFETTI_STYLE_OPTIONS.map((o) => ({ id: o.id, label: `${o.icon} ${o.label}` }))}
+                          value={settings.confettiStyle}
+                          columns={4}
+                          onSelect={(id) => {
+                            onChange({ confettiStyle: id })
+                            fireSuccessBurst(id)
+                          }}
+                        />
+                      </div>
+                    ) : null}
+                  </Field>
+                  <Field label="课程完成特效">
+                    <SwitchRow
+                      label="练完整课时放烟花"
+                      on={settings.completionConfetti}
+                      onToggle={() => onChange({ completionConfetti: !settings.completionConfetti })}
+                    />
+                  </Field>
+                  <div className="psx-field-grid">
+                    <Field
+                      label="朗读声纹"
+                      value={
+                        <span className="psx-wave-preview" data-style={settings.speakVisualizerStyle} aria-hidden="true">
+                          <i style={{ height: 10 }} /><i style={{ height: 22 }} /><i style={{ height: 15 }} /><i style={{ height: 24 }} /><i style={{ height: 12 }} /><i style={{ height: 19 }} />
+                        </span>
+                      }
+                    >
+                      <ChoiceGroup
+                        options={VISUALIZER_STYLE_OPTIONS}
+                        value={settings.speakVisualizerStyle}
+                        columns={3}
+                        onSelect={(id) => onChange({ speakVisualizerStyle: id })}
+                      />
+                    </Field>
+                    <Field
+                      label="录音声纹"
+                      value={
+                        <span className="psx-wave-preview" data-style={settings.recordVisualizerStyle} aria-hidden="true">
+                          <i style={{ height: 10 }} /><i style={{ height: 22 }} /><i style={{ height: 15 }} /><i style={{ height: 24 }} /><i style={{ height: 12 }} /><i style={{ height: 19 }} />
+                        </span>
+                      }
+                    >
+                      <ChoiceGroup
+                        options={VISUALIZER_STYLE_OPTIONS}
+                        value={settings.recordVisualizerStyle}
+                        columns={3}
+                        onSelect={(id) => onChange({ recordVisualizerStyle: id })}
+                      />
+                    </Field>
+                  </div>
+                </Group>
               </>
             ) : null}
 

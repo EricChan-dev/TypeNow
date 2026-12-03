@@ -2,7 +2,7 @@ import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
 import { analyticsEvents, paymentOrders, practiceRecords, subscriptions, users } from "@/lib/db/schema"
 import { requireAdmin } from "@/lib/admin-auth"
-import { activeSubscriptionSql, isProActive } from "@/lib/subscription"
+import { activeSubscriptionSql, generateUniqueInviteCode, isProActive } from "@/lib/subscription"
 import { describeAuditActor, diffAuditFields, logAdminAction } from "@/lib/admin-audit"
 import { and, eq, sql } from "drizzle-orm"
 
@@ -297,6 +297,8 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       proExpires: users.proExpires,
       isPro: users.isPro,
       isPartner: users.isPartner,
+      partnerAgreedAt: users.partnerAgreedAt,
+      inviteCode: users.inviteCode,
       level: users.level,
       // 备注也取出来：审计要能写出"备注从什么改成了什么"，
       // 否则后台改备注在日志里完全无痕（而备注里可能写着"欠款/投诉"这类敏感约定）
@@ -347,6 +349,11 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     )
   }
 
+  const generatedInviteCode =
+    normalizedIsPartner === 1 && !existing.inviteCode
+      ? await generateUniqueInviteCode()
+      : undefined
+
   await database
     .update(users)
     .set({
@@ -357,8 +364,13 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       ...(normalizedIsPartner !== undefined
         ? {
             isPartner: normalizedIsPartner,
-            // 置 1 视为「此刻确认加入」，置 0 不清历史同意时间（同意过就是同意过）。
-            ...(normalizedIsPartner === 1 ? { partnerAgreedAt: new Date() } : {}),
+            // 置 1 时若尚无同意时间则补当前时间，已有则不覆盖；若缺邀请码自动补生成。
+            ...(normalizedIsPartner === 1
+              ? {
+                  partnerAgreedAt: existing.partnerAgreedAt ?? new Date(),
+                  ...(generatedInviteCode ? { inviteCode: generatedInviteCode } : {}),
+                }
+              : {}),
           }
         : {}),
       ...(normalizedAdminNote !== undefined ? { adminNote: normalizedAdminNote } : {}),
@@ -376,7 +388,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     targetType: "user",
     targetId: id,
     targetLabel: describeAuditActor(row, id),
-    detail: diffAuditFields(existing, row, ["role", "isPro", "level", "proExpires", "isPartner", "adminNote"]),
+    detail: diffAuditFields(existing, row, ["role", "isPro", "level", "proExpires", "isPartner", "inviteCode", "adminNote"]),
   }, request)
   // Exclude sensitive fields
   const {

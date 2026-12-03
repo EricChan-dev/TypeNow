@@ -68,8 +68,11 @@ export async function GET(request: Request) {
         and (wt.out_bill_no like ${likeQ} or wt.wx_transfer_id like ${likeQ})
     )`
     const cond = or(
+      like(withdrawalRequests.id, likeQ),
+      like(withdrawalRequests.outBillNo, likeQ),
       like(withdrawalRequests.partnerTradeNo, likeQ),
       like(withdrawalRequests.wxTransferId, likeQ),
+      like(users.name, likeQ),
       like(users.phone, likeQ),
       childMatch,
     )

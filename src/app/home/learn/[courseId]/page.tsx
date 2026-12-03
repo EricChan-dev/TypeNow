@@ -34,6 +34,8 @@ import "../practice-faq.css"
 import "../practice-loading.css"
 // 练习页「退出」弹窗（两个练习页共用，手写族）
 import "../exit-practice-modal.css"
+// 练习页柔和学习风主题层（替换赛博朋克底板、荧光色、科幻字体与发光边框）
+import "../practice-soft-theme.css"
 // 直播绿幕模式（`html.chroma-safe` 下）的配色覆盖层：绿/青 → 琥珀/蓝。
 // 生成物，见 scripts/gen-chroma-safe-css.py；必须排在所有练习页样式之后，
 // 否则同特异性的原色规则会反压回来。

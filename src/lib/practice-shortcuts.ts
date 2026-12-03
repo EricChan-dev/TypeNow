@@ -53,7 +53,7 @@ export const DEFAULT_SHORTCUTS: Record<ShortcutId, ShortcutBinding> = {
   wordSpeak: { key: "k", ctrl: true, shift: false, alt: false, label: "焦点词发音" },
   prevSent: { key: "ArrowLeft", ctrl: false, shift: true, alt: false, label: "上一句" },
   nextSent: { key: "ArrowRight", ctrl: false, shift: true, alt: false, label: "下一句" },
-  markMastered: { key: "m", ctrl: true, shift: false, alt: false, label: "标记掌握" },
+  markMastered: { key: "m", ctrl: true, shift: false, alt: false, label: "标记掌握（移出生词本）" },
   markWord: { key: "q", ctrl: true, shift: false, alt: false, label: "标记生词" },
   favorite: { key: "u", ctrl: true, shift: false, alt: false, label: "收藏句子" },
 }

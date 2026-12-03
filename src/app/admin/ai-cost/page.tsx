@@ -1,7 +1,8 @@
 "use client"
 
 import { useState } from "react"
-import { Alert, Card, Col, Row, Spin, Table, Tag, Typography } from "antd"
+import { Alert, Button, Card, Col, Row, Space, Spin, Table, Tag, Typography } from "antd"
+import { ReloadOutlined } from "@ant-design/icons"
 import EChart from "@/components/admin/EChart"
 import MetricCard from "@/components/admin/MetricCard"
 import { aiCostDailyOption, aiCostFeatureOption } from "@/lib/admin-chart-options"
@@ -37,22 +38,34 @@ export default function AiCostPage() {
   const [rangeFrom, setRangeFrom] = useState<string | null>(null)
   const [rangeTo, setRangeTo] = useState<string | null>(null)
 
-  const { data, loading, error } = useAdminFetch<AiCostResponse>(
+  const { data, loading, error, refetch } = useAdminFetch<AiCostResponse>(
     `/api/admin/ai-cost?${rangeQueryString({ range, from: rangeFrom, to: rangeTo })}`,
   )
 
-  const rangeSegmented = (
-    <AdminRangePicker
-      value={{ range, from: rangeFrom, to: rangeTo }}
-      onChange={(next) => {
-        setRange(next.range)
-        setRangeFrom(next.from)
-        setRangeTo(next.to)
-      }}
-    />
+  // 保留上一次成功返回的数据，切换时间范围或刷新时不整页卸载闪白
+  const [cachedData, setCachedData] = useState<AiCostResponse | null>(null)
+  if (data && data !== cachedData) {
+    setCachedData(data)
+  }
+  const viewData = data ?? cachedData
+
+  const toolbar = (
+    <Space wrap>
+      <AdminRangePicker
+        value={{ range, from: rangeFrom, to: rangeTo }}
+        onChange={(next) => {
+          setRange(next.range)
+          setRangeFrom(next.from)
+          setRangeTo(next.to)
+        }}
+      />
+      <Button icon={<ReloadOutlined />} onClick={refetch} loading={loading}>
+        刷新
+      </Button>
+    </Space>
   )
 
-  if (loading) {
+  if (!viewData && loading) {
     return (
       <div style={{ display: "flex", justifyContent: "center", padding: 80 }}>
         <Spin />
@@ -60,32 +73,36 @@ export default function AiCostPage() {
     )
   }
 
-  if (error || !data) {
+  if (!viewData) {
     return (
       <div>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 12 }}>
           <Title level={3} style={{ margin: 0 }}>AI 成本看板</Title>
-          {rangeSegmented}
+          {toolbar}
         </div>
         <Alert style={{ marginTop: 16 }} type="error" showIcon message="加载失败" description={error ?? "无数据"} />
       </div>
     )
   }
 
-  const t = data.totals
-  const noData = t.calls === 0
-  const featureEmpty = data.byFeature.length === 0
-  const dailyEmpty = data.byDay.length === 0
+  const t = viewData.totals
+  const noData = !loading && t.calls === 0
+  const featureEmpty = !loading && viewData.byFeature.length === 0
+  const dailyEmpty = !loading && viewData.byDay.length === 0
 
   return (
     <div>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 12 }}>
         <Title level={3} style={{ margin: 0 }}>AI 成本看板</Title>
-        {rangeSegmented}
+        {toolbar}
       </div>
       <Text type="secondary" style={{ display: "block", marginTop: 4 }}>
         哪个功能调用 AI 最多 · 按 DeepSeek 高峰价估算（空闲时段约为其一半，实际账单更低）
       </Text>
+
+      {error ? (
+        <Alert style={{ marginTop: 16 }} type="error" showIcon message="加载失败" description={error} />
+      ) : null}
 
       {noData ? (
         <Alert
@@ -99,7 +116,7 @@ export default function AiCostPage() {
 
       {/* 总量指标。失败率单独给：LLM 网关抖动/超时最先在这里显形，
           混在总量里就只剩"调用数变多但成功没变多"这种难读的信号。 */}
-      <Row gutter={[16, 16]} style={{ marginTop: 20 }}>
+      <Row gutter={[16, 16]} style={{ marginTop: 20, opacity: loading ? 0.72 : 1, transition: "opacity 0.2s" }}>
         <Col xs={12} md={8} xl={4}>
           <MetricCard title="总调用" value={t.calls.toLocaleString()} />
         </Col>
@@ -127,34 +144,38 @@ export default function AiCostPage() {
       </Row>
 
       {/* 按功能：看板的核心问题「哪个功能调用 AI 最多」在这里回答。
-          上面的总量只有分母，没有分子 —— 不拆到功能就只是"花了点钱"的感觉。 */}
-      <Card title={`按功能拆解（${data.byFeature.length} 个功能 · 按 tokens 降序）`} style={{ marginTop: 20 }}>
-        <EChart
-          option={aiCostFeatureOption(
-            data.byFeature.map((r) => ({
-              feature: r.feature,
-              label: featureLabel(r.feature),
-              promptTokens: r.promptTokens,
-              completionTokens: r.completionTokens,
-            })),
-          )}
-          height={Math.max(220, data.byFeature.length * 44)}
-          empty={featureEmpty}
-          emptyText="该时间范围内没有任何 AI 调用"
-        />
+          外包滚动容器限制最大高度，避免功能项增多后页面被无限拉长。 */}
+      <Card title={`按功能拆解（${viewData.byFeature.length} 个功能 · 按 tokens 降序）`} style={{ marginTop: 20 }}>
+        <div style={{ maxHeight: 460, overflowY: "auto" }}>
+          <EChart
+            option={aiCostFeatureOption(
+              viewData.byFeature.map((r) => ({
+                feature: r.feature,
+                label: featureLabel(r.feature),
+                promptTokens: r.promptTokens,
+                completionTokens: r.completionTokens,
+              })),
+            )}
+            height={Math.max(220, viewData.byFeature.length * 40)}
+            loading={loading}
+            empty={featureEmpty}
+            emptyText="该时间范围内没有任何 AI 调用"
+          />
+        </div>
       </Card>
 
       <Card title="每日 token 消耗" style={{ marginTop: 20 }}>
         <EChart
-          option={aiCostDailyOption(data.byDay)}
+          option={aiCostDailyOption(viewData.byDay)}
           height={280}
+          loading={loading}
           empty={dailyEmpty}
           emptyText="该时间范围内没有任何 AI 调用"
         />
       </Card>
 
-      <FeatureTable rows={data.byFeature} />
-      <ModelTable rows={data.byModel} />
+      <FeatureTable rows={viewData.byFeature} loading={loading} />
+      <ModelTable rows={viewData.byModel} loading={loading} />
 
       <Alert
         style={{ marginTop: 20 }}
@@ -175,16 +196,36 @@ export default function AiCostPage() {
 }
 
 /** 按功能明细表。默认按 token 总量降序（API 已排），列头可点重新排序。 */
-function FeatureTable({ rows }: { rows: AiCostByFeature[] }) {
-  const numSorter = (key: "calls" | "errors" | "promptTokens" | "completionTokens" | "costYuan") => (
-    a: AiCostByFeature,
-    b: AiCostByFeature,
-  ) => a[key] - b[key]
+function FeatureTable({ rows, loading }: { rows: AiCostByFeature[]; loading: boolean }) {
+  const numSorter = (
+    key: "calls" | "errors" | "promptTokens" | "completionTokens" | "cacheHitTokens" | "costYuan",
+  ) => (a: AiCostByFeature, b: AiCostByFeature) => a[key] - b[key]
 
   const columns = [
-    { title: "功能", dataIndex: "feature", key: "feature", render: (v: string) => featureLabel(v) },
-    { title: "调用次数", dataIndex: "calls", key: "calls", align: "right" as const, sorter: numSorter("calls") },
-    { title: "失败", dataIndex: "errors", key: "errors", align: "right" as const, sorter: numSorter("errors") },
+    {
+      title: "功能",
+      dataIndex: "feature",
+      key: "feature",
+      sorter: (a: AiCostByFeature, b: AiCostByFeature) =>
+        featureLabel(a.feature).localeCompare(featureLabel(b.feature), "zh-CN"),
+      render: (v: string) => featureLabel(v),
+    },
+    {
+      title: "调用次数",
+      dataIndex: "calls",
+      key: "calls",
+      align: "right" as const,
+      sorter: numSorter("calls"),
+      render: (v: number) => v.toLocaleString(),
+    },
+    {
+      title: "失败",
+      dataIndex: "errors",
+      key: "errors",
+      align: "right" as const,
+      sorter: numSorter("errors"),
+      render: (v: number) => v.toLocaleString(),
+    },
     {
       title: "输入 tokens",
       dataIndex: "promptTokens",
@@ -206,6 +247,7 @@ function FeatureTable({ rows }: { rows: AiCostByFeature[] }) {
       dataIndex: "cacheHitTokens",
       key: "cacheHitTokens",
       align: "right" as const,
+      sorter: numSorter("cacheHitTokens"),
       render: (v: number) => v.toLocaleString(),
     },
     {
@@ -221,6 +263,8 @@ function FeatureTable({ rows }: { rows: AiCostByFeature[] }) {
       dataIndex: "avgLatencyMs",
       key: "avgLatencyMs",
       align: "right" as const,
+      sorter: (a: AiCostByFeature, b: AiCostByFeature) =>
+        (a.avgLatencyMs ?? -1) - (b.avgLatencyMs ?? -1),
       render: (v: number | null) => (v === null ? "—" : `${v.toLocaleString()} ms`),
     },
   ]
@@ -231,6 +275,7 @@ function FeatureTable({ rows }: { rows: AiCostByFeature[] }) {
         size="small"
         scroll={{ x: "max-content" }}
         rowKey="feature"
+        loading={loading}
         columns={columns}
         dataSource={rows}
         pagination={false}
@@ -241,15 +286,33 @@ function FeatureTable({ rows }: { rows: AiCostByFeature[] }) {
 }
 
 /** 按模型明细表。自定义路由模型标「未计价」，不冒充有成本数字。 */
-function ModelTable({ rows }: { rows: AiCostByModel[] }) {
+function ModelTable({ rows, loading }: { rows: AiCostByModel[]; loading: boolean }) {
+  const numSorter = (key: "calls" | "promptTokens" | "completionTokens" | "costYuan") => (
+    a: AiCostByModel,
+    b: AiCostByModel,
+  ) => a[key] - b[key]
+
   const columns = [
-    { title: "模型", dataIndex: "model", key: "model" },
-    { title: "调用次数", dataIndex: "calls", key: "calls", align: "right" as const, render: (v: number) => v.toLocaleString() },
+    {
+      title: "模型",
+      dataIndex: "model",
+      key: "model",
+      sorter: (a: AiCostByModel, b: AiCostByModel) => a.model.localeCompare(b.model),
+    },
+    {
+      title: "调用次数",
+      dataIndex: "calls",
+      key: "calls",
+      align: "right" as const,
+      sorter: numSorter("calls"),
+      render: (v: number) => v.toLocaleString(),
+    },
     {
       title: "输入 tokens",
       dataIndex: "promptTokens",
       key: "promptTokens",
       align: "right" as const,
+      sorter: numSorter("promptTokens"),
       render: (v: number) => v.toLocaleString(),
     },
     {
@@ -257,6 +320,7 @@ function ModelTable({ rows }: { rows: AiCostByModel[] }) {
       dataIndex: "completionTokens",
       key: "completionTokens",
       align: "right" as const,
+      sorter: numSorter("completionTokens"),
       render: (v: number) => v.toLocaleString(),
     },
     {
@@ -264,6 +328,7 @@ function ModelTable({ rows }: { rows: AiCostByModel[] }) {
       dataIndex: "costYuan",
       key: "costYuan",
       align: "right" as const,
+      sorter: numSorter("costYuan"),
       render: (v: number) => `¥${yuan(v)}`,
     },
     {
@@ -271,6 +336,7 @@ function ModelTable({ rows }: { rows: AiCostByModel[] }) {
       dataIndex: "priced",
       key: "priced",
       align: "right" as const,
+      sorter: (a: AiCostByModel, b: AiCostByModel) => Number(a.priced) - Number(b.priced),
       render: (priced: boolean) =>
         priced ? <Tag color="green">已计价</Tag> : <Tag color="orange">未计价（自定义路由）</Tag>,
     },
@@ -282,6 +348,7 @@ function ModelTable({ rows }: { rows: AiCostByModel[] }) {
         size="small"
         scroll={{ x: "max-content" }}
         rowKey="model"
+        loading={loading}
         columns={columns}
         dataSource={rows}
         pagination={false}

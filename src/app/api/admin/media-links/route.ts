@@ -19,6 +19,10 @@ import { logAdminAction } from "@/lib/admin-audit"
 import { parsePagination } from "@/lib/pagination"
 import { isMediaKind, validateMediaLinkInput } from "@/lib/media-links"
 
+function escapeLike(value: string): string {
+  return value.replace(/[\\%_]/g, (m) => `\\${m}`)
+}
+
 export async function GET(request: Request) {
   const auth = await requireAdmin()
   if (auth instanceof NextResponse) return auth
@@ -32,7 +36,8 @@ export async function GET(request: Request) {
   const conds: SQL[] = [isNull(mediaLinks.deletedAt)]
   if (isMediaKind(kind)) conds.push(eq(mediaLinks.kind, kind))
   if (q) {
-    const matched = or(like(mediaLinks.title, `%${q}%`), like(mediaLinks.url, `%${q}%`))
+    const escaped = escapeLike(q)
+    const matched = or(like(mediaLinks.title, `%${escaped}%`), like(mediaLinks.url, `%${escaped}%`))
     if (matched) conds.push(matched)
   }
   const where = and(...conds)
@@ -48,7 +53,7 @@ export async function GET(request: Request) {
     db.select({ total: sql<number>`count(*)` }).from(mediaLinks).where(where),
   ])
 
-  return NextResponse.json({ data: rows, total })
+  return NextResponse.json({ data: rows, total: Number(total ?? 0) })
 }
 
 export async function POST(request: Request) {

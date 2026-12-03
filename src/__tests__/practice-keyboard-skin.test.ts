@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { describe, it, expect } from "vitest"
 import {
@@ -9,6 +9,8 @@ import {
   normalizePkbSkin,
   pkbSkinMeta,
 } from "@/lib/practice-keyboard-skin"
+import { PKB_ROWS } from "@/lib/practice-keyboard"
+import { PKB_IMAGE_LAYOUTS } from "@/lib/practice-keyboard-image-layout"
 
 /**
  * 键盘皮肤偏好。
@@ -23,19 +25,16 @@ import {
  *      是一块裸键盘。
  */
 describe("键盘皮肤默认值", () => {
-  it("默认是 zones（分区·海军蓝）", () => {
-    expect(DEFAULT_PKB_SKIN).toBe("zones")
+  it("默认是 classic（默认经典）", () => {
+    expect(DEFAULT_PKB_SKIN).toBe("classic")
   })
 
-  it("默认皮肤在清单里，且浅色可读的几套仍然可选", () => {
-    // 海军蓝是 `tone: "dark"` 的键帽配色：练习页本身默认暗色主题，深色键盘
-    // 与页面同调。这条断言不再要求默认必须 `auto/light` —— 2026-11-19 用户
-    // 明确要海军蓝当默认，但不喜欢深色的用户仍能一键换到跟随主题的磨砂玻璃，
-    // 所以这里锁的是「选择余地还在」，不是「默认必须浅」。
+  it("默认皮肤在清单里，且浅色与深色皮肤均可选", () => {
     const meta = pkbSkinMeta(DEFAULT_PKB_SKIN)
     expect(meta).toBeTruthy()
-    expect(meta?.label).toBe("分区·海军蓝")
+    expect(meta?.label).toBe("默认经典")
     expect(PKB_SKIN_LIST.some((s) => s.tone === "auto")).toBe(true)
+    expect(PKB_SKIN_LIST.some((s) => s.tone === "dark")).toBe(true)
     expect(PKB_SKIN_LIST.some((s) => s.tone === "light")).toBe(true)
   })
 
@@ -43,31 +42,45 @@ describe("键盘皮肤默认值", () => {
     expect(PKB_SKIN_LIST[0].id).toBe(DEFAULT_PKB_SKIN)
   })
 
-  it("用户挑出来的馒头与糖果都在清单里", () => {
-    expect(PKB_SKIN_LIST.some((s) => s.id === "mantou")).toBe(true)
-    expect(PKB_SKIN_LIST.some((s) => s.id === "candy")).toBe(true)
-  })
-
-  it("两批被下掉的皮肤都不再出现在清单里", () => {
-    // 第一批：原键盘 + 首轮实验
-    for (const retired of ["classic", "neon", "keycap", "paper", "line"]) {
+  it("已下架的旧 CSS 皮肤不再出现在清单里", () => {
+    for (const retired of ["frost", "neon", "keycap", "paper", "line"]) {
       expect(PKB_SKIN_LIST.some((s) => s.id === (retired as string))).toBe(false)
     }
-    // 第二批：2026-11 第二轮实验里没被留下的那几套
     for (const retired of ["rainbow", "jelly", "holo", "macaron", "sakura"]) {
       expect(PKB_SKIN_LIST.some((s) => s.id === (retired as string))).toBe(false)
     }
+    for (const retired of ["zones", "keymap", "keymap-cream", "mantou", "candy"]) {
+      expect(PKB_SKIN_LIST.some((s) => s.id === (retired as string))).toBe(false)
+    }
   })
 
-  it("清单顺序固定（默认在最前，其后是磨砂、键膜、造型款）", () => {
+  it("清单顺序固定（默认 classic 在最前，其后是 7 款图片皮肤）", () => {
     expect(PKB_SKIN_LIST.map((s) => s.id)).toEqual([
-      "zones",
-      "frost",
-      "keymap",
-      "keymap-cream",
-      "mantou",
-      "candy",
+      "classic",
+      "candy-ribbon",
+      "cloud-rainbow",
+      "honey-bear",
+      "cute-cat",
+      "sakura-jelly",
+      "forest-wood",
+      "cyber-mech",
     ])
+  })
+
+  it("声明了 image 的图片皮肤在 public 目录下均有对应静态文件", () => {
+    const publicDir = fileURLToPath(new URL("../../public", import.meta.url))
+    const imageSkins = PKB_SKIN_LIST.filter((s) => Boolean(s.image))
+    expect(imageSkins).toHaveLength(7)
+    for (const skin of imageSkins) {
+      const filePath = `${publicDir}${skin.image}`
+      expect(existsSync(filePath), `缺少键盘皮肤图片: ${filePath}`).toBe(true)
+      const layout = PKB_IMAGE_LAYOUTS[skin.id]
+      expect(layout, `缺少图片键盘键位校准表: ${skin.id}`).toBeDefined()
+      expect(layout).toHaveLength(PKB_ROWS.length)
+      for (let r = 0; r < PKB_ROWS.length; r++) {
+        expect(layout[r].keys).toHaveLength(PKB_ROWS[r].length)
+      }
+    }
   })
 
   it("每套在册皮肤都有对应的 CSS SKIN 段", () => {
@@ -121,21 +134,21 @@ describe("normalizePkbSkin", () => {
     }
     // 三轮下架的 id 都在迁移表里，漏一个就是一块裸键盘
     for (const retired of [
-      "classic", "neon", "keycap", "paper", "line",
+      "frost", "neon", "keycap", "paper", "line",
       "rainbow", "jelly", "holo", "macaron", "sakura",
-      "zones-soft", "zones-glow", "keymap-night",
+      "zones", "zones-soft", "zones-glow", "keymap-night",
     ]) {
       expect(RETIRED_PKB_SKINS[retired]).toBe(DEFAULT_PKB_SKIN)
     }
   })
 
-  it("第四轮下架（2026-12-01 比稿落选）：mecha 迁移到默认值 zones", () => {
-    expect(normalizePkbSkin("mecha")).toBe("zones")
+  it("第四轮下架（2026-12-01 比稿落选）：mecha 迁移到默认值 classic", () => {
+    expect(normalizePkbSkin("mecha")).toBe("classic")
     expect(isPkbSkin("mecha")).toBe(false)
   })
 
-  it("第四轮下架（2026-12-01 比稿落选）：cream 迁移到默认值 zones", () => {
-    expect(normalizePkbSkin("cream")).toBe("zones")
+  it("第四轮下架（2026-12-01 比稿落选）：cream 迁移到默认值 classic", () => {
+    expect(normalizePkbSkin("cream")).toBe("classic")
     expect(isPkbSkin("cream")).toBe(false)
   })
 
@@ -147,7 +160,7 @@ describe("normalizePkbSkin", () => {
   })
 
   it("isPkbSkin 与 normalize 口径一致", () => {
-    expect(isPkbSkin("mantou")).toBe(true)
+    expect(isPkbSkin("candy-ribbon")).toBe(true)
     expect(isPkbSkin("nope")).toBe(false)
     expect(isPkbSkin(null)).toBe(false)
     expect(isPkbSkin(42)).toBe(false)
@@ -156,7 +169,7 @@ describe("normalizePkbSkin", () => {
 
 describe("pkbSkinMeta", () => {
   it("能取到对应元信息", () => {
-    expect(pkbSkinMeta("mantou").label).toBe("馒头键盘")
-    expect(pkbSkinMeta("frost").id).toBe("frost")
+    expect(pkbSkinMeta("candy-ribbon").label).toBe("糖果蝴蝶结")
+    expect(pkbSkinMeta("cyber-mech").id).toBe("cyber-mech")
   })
 })

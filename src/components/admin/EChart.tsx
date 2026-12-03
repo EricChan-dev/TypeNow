@@ -92,7 +92,7 @@ export default function EChart({
 
   useEffect(() => {
     const chart = chartRef.current
-    if (!chart) return
+    if (!chart || empty) return
     if (loading) {
       chart.showLoading("default", {
         text: "加载中",
@@ -103,7 +103,7 @@ export default function EChart({
     } else {
       chart.hideLoading()
     }
-  }, [loading])
+  }, [loading, empty])
 
   if (empty) {
     return (

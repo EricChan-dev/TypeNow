@@ -520,7 +520,22 @@ export function HomeClientA() {
               </div>
             </div>
 
-            {/* ── 每日任务（与今日训练同排）── */}
+            {/* ── 八宫格高频入口（仅手机显示，紧贴「继续今日训练」主卡正下方；PC 端 display:none 不占栅格位）── */}
+            <div className="ha-entries-wrap anim-card">
+              <div className="ha-entries">
+                {MOBILE_ENTRIES.map((item) => {
+                  const Icon = item.icon
+                  return (
+                    <Link key={item.key} href={item.key} className="ha-entry">
+                      <span className="ha-entry-ico"><Icon /></span>
+                      <span className="ha-entry-label">{item.label}</span>
+                    </Link>
+                  )
+                })}
+              </div>
+            </div>
+
+            {/* ── 每日任务（PC 与今日训练同排，手机排在高频入口下方）── */}
             <div className="ha-card anim-card ha-tasks-card">
               <div className="ha-title">
                 <h2>● 每日任务</h2>
@@ -565,21 +580,6 @@ export function HomeClientA() {
                   <StarterCard />
                 </div>
               )}
-
-              {/* ── 八宫格入口（仅手机 —— PC 有侧边栏，不重复）── */}
-              <div className="ha-entries-wrap anim-card">
-                <div className="ha-entries">
-                  {MOBILE_ENTRIES.map((item) => {
-                    const Icon = item.icon
-                    return (
-                      <Link key={item.key} href={item.key} className="ha-entry">
-                        <span className="ha-entry-ico"><Icon /></span>
-                        <span className="ha-entry-label">{item.label}</span>
-                      </Link>
-                    )
-                  })}
-                </div>
-              </div>
 
               {/* ── 学习数据四格 + 千小时进度 ── */}
               <div className="ha-card anim-card ha-card-stats">

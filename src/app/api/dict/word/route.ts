@@ -159,6 +159,8 @@ async function generateAiChinese(
   word: string,
   defs: { pos: string; meaning: string }[],
 ): Promise<string[]> {
+  // 本地 ECDICT 已有权威中文释义时，前端优先直接渲染 ecdict.zh，无需再阻塞 1.5~4.5s 调大模型
+  if ((lookupEcdict(word)?.zh.length ?? 0) > 0) return []
   if (!llmConfigured()) return []
   const refs = defs
     .slice(0, 4)
@@ -330,8 +332,8 @@ async function fetchFreeDictionary(word: string) {
   try {
     const res = await fetch(url, {
       headers: { Accept: "application/json" },
-      // 上游挂了/被墙时不能让用户对着转圈干等：8s 封顶，超时按 lookup_failed 走
-      signal: AbortSignal.timeout(8000),
+      // 上游挂了/被墙时不能让用户对着转圈干等：3s 封顶，超时后优先由本地 ECDICT 兜底返回
+      signal: AbortSignal.timeout(3000),
       next: { revalidate: 0 },
     })
     if (!res.ok) return { ok: false as const, status: res.status }
@@ -488,17 +490,15 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "invalid_word" }, { status: 400 })
   }
 
-  const [cached] = await db
-    .select()
-    .from(wordDictionaryCache)
-    .where(eq(wordDictionaryCache.word, word))
-    .limit(1)
-
-  const [inBook] = await db
-    .select({ id: wordbookItems.id })
-    .from(wordbookItems)
-    .where(and(eq(wordbookItems.userId, session.userId), eq(wordbookItems.word, word)))
-    .limit(1)
+  const [[cached], [inBook], preloadedDetails] = await Promise.all([
+    db.select().from(wordDictionaryCache).where(eq(wordDictionaryCache.word, word)).limit(1),
+    db
+      .select({ id: wordbookItems.id })
+      .from(wordbookItems)
+      .where(and(eq(wordbookItems.userId, session.userId), eq(wordbookItems.word, word)))
+      .limit(1),
+    readWordDetailsCache(word),
+  ])
 
   /**
    * 命中缓存：**有 `raw` 就按 raw 重新解析**。
@@ -557,7 +557,7 @@ export async function GET(request: NextRequest) {
         .catch(() => {})
     }
 
-    return NextResponse.json(attachEcdict(word, await attachWordDetails(word, {
+    const payload = {
       word,
       ...merged,
       aiTranslations,
@@ -565,7 +565,13 @@ export async function GET(request: NextRequest) {
       imageUrl: getWordImage(word),
       inWordbook: !!inBook,
       cached: true,
-    }, { generate: wantDetails })))
+    }
+    const withDetails = preloadedDetails
+      ? { ...payload, details: preloadedDetails.details }
+      : wantDetails
+        ? await attachWordDetails(word, payload, { generate: true })
+        : { ...payload, details: null }
+    return NextResponse.json(attachEcdict(word, withDetails))
   }
 
   /**
@@ -596,6 +602,30 @@ export async function GET(request: NextRequest) {
 
   const result = await fetchFreeDictionary(word)
   if (!result.ok) {
+    // 上游超时或未收录，但本地 ECDICT 命中时，立即返回本地词典 + 词图，不让用户吃报错
+    const localEc = lookupEcdict(word)
+    if (localEc) {
+      return NextResponse.json(
+        attachEcdict(word, {
+          word,
+          phonetic: localEc.phonetic,
+          phoneticUk: null,
+          translations: [],
+          pos: [],
+          synonyms: [],
+          antonyms: [],
+          forms: [],
+          variants: [],
+          examples: [],
+          sourceUrl: null,
+          aiTranslations: [],
+          imageUrl: getWordImage(word),
+          inWordbook: !!inBook,
+          cached: false,
+          details: preloadedDetails?.details ?? null,
+        }),
+      )
+    }
     if (result.status === 404) {
       return NextResponse.json({ error: "not_found", word, inWordbook: !!inBook }, { status: 404 })
     }

@@ -16,10 +16,16 @@ export interface EventsQuery {
   category?: string | null
   /** 时间范围。 */
   range?: StatsRange | null
+  /** 自定义区间起点（YYYY-MM-DD）。 */
+  from?: string | null
+  /** 自定义区间终点（YYYY-MM-DD）。 */
+  to?: string | null
   /** 指定用户。 */
   userId?: string | null
   /** 身份维度。 */
   identity?: "all" | "anonymous" | "registered" | null
+  /** 内部账号过滤口径。 */
+  internal?: "hide" | "all" | "only" | null
   /** 页面路径。 */
   pageUrl?: string | null
   /** 关键词。 */
@@ -36,8 +42,9 @@ export function eventsUrl(query: EventsQuery = {}): string {
   const params = new URLSearchParams()
   for (const [key, value] of Object.entries(query)) {
     if (value === null || value === undefined || value === "") continue
-    // identity=all 是默认值，写不写等价，省掉让链接短一点
+    // identity=all 与 internal=hide 是默认值，写不写等价，省掉让链接短一点
     if (key === "identity" && value === "all") continue
+    if (key === "internal" && value === "hide") continue
     params.set(key, String(value))
   }
   const qs = params.toString()

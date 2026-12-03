@@ -2,32 +2,26 @@
 
 /**
  * 后台「课程审核管理」—— 孵化间（会员投稿课）的审核队列。
- *
- * 为什么这里能通过/驳回、而修改内容必须回到用户端：审核员看到的就是用户提交的
- * 内容，改一个字都会让"审核通过的内容"和"用户提交的内容"不一致。要改就驳回，
- * 让作者改完再提交 —— 这条规则也写在接口里（草稿只能由 owner 改）。
- *
- * 通过 = 立刻落库上架（course + lesson + sentences），驳回 = 只改状态并留言。
- * 队列默认把「待审核」排在最前：审核员打开就想知道有没有新东西。
  */
 
 import { useCallback, useState } from "react"
+import Link from "next/link"
 import { useAdminMobile } from "@/lib/hooks/useAdminMobile"
 import {
   Alert,
+  App,
   Button,
   Card,
   Descriptions,
   Drawer,
   Input,
+  Modal,
   Space,
   Spin,
   Table,
   Tag,
   Tooltip,
   Typography,
-  message,
-  Modal,
 } from "antd"
 import { useAdminFetch } from "@/lib/admin-fetch"
 import { formatAdminTime } from "@/lib/admin-time"
@@ -45,6 +39,7 @@ interface StudioRow {
   takedownReason: string | null
   reviewNote: string | null
   courseId: string | null
+  publishedCourseId?: string | null
   llmCalls: number
   cacheHit: number
   createdAt: string
@@ -59,28 +54,15 @@ const STATUS_META: Record<StudioRow["status"], { label: string; color: string }>
   approved: { label: "已上架", color: "green" },
   rejected: { label: "已驳回", color: "red" },
   failed: { label: "解析失败", color: "red" },
-  // 下架：保留项目行与当时的审核痕迹，只把课程撤下来（设计稿 §9.3）
   archived: { label: "已下架", color: "default" },
 }
 
-/**
- * 版权依据的展示文案。
- *
- * 与用户端表单共用同一份口径 —— 后台这里直接从 lib 引，不另抄一遍中文：
- * 一旦两处叫法不同，审核员就无法判断「作者勾的那个选项」到底对应哪一条。
- */
 const RIGHTS_TEXT: Record<NonNullable<StudioRow["rightsBasis"]>, string> = {
   self: "自制素材",
   licensed: "已获授权",
   "public-domain": "公版 / 教材原文",
 }
 
-/**
- * 详情接口的返回形状（`GET /api/admin/studio/[id]`）。
- *
- * `lessons` 与 `checks` 都由服务端用**与审核落库同一份规则**算出：
- * 审核员在抽屉里看到的课时数、质量结论，就是点「通过」之后真正会上架的东西。
- */
 interface StudioDetail {
   project: {
     id: string
@@ -91,6 +73,7 @@ interface StudioDetail {
     rightsBasis: StudioRow["rightsBasis"]
     reviewNote: string | null
     courseId: string | null
+    publishedCourseId?: string | null
     coverUrl: string | null
     takenDownAt: string | null
     takedownReason: string | null
@@ -106,45 +89,60 @@ interface StudioDetail {
   sentences: { index: number; english: string; chinese: string; wordCount: number; flags: string[] }[]
 }
 
+function getCourseHref(courseId: string): string {
+  return "/admin/courses/" + courseId
+}
+
+function canApproveStatus(status: string): boolean {
+  return status === "review" || status === "pending_review" || status === "rejected"
+}
+
+function canRejectStatus(status: string): boolean {
+  return status === "review" || status === "pending_review"
+}
+
 export default function AdminStudioPage() {
-  // 移动端不固定操作列：220px 的固定列在 390px 屏上会盖住 70% 的可视宽度，
-  // 把「课程」列压成一条（实测只剩 291px 里的几十像素可见）。
-  // 桌面端仍固定 —— 横向滚动时按钮不会滑出视野。
+  const { message } = App.useApp()
   const isMobile = useAdminMobile()
   const [filter, setFilter] = useState<string>("review")
   const url = filter ? `/api/admin/studio?status=${filter}` : "/api/admin/studio"
   const { data, loading, refetch } = useAdminFetch<{ projects: StudioRow[] }>(url)
   const [acting, setActing] = useState<string | null>(null)
   const [rejecting, setRejecting] = useState<StudioRow | null>(null)
-  /** 下架弹窗的目标行（与驳回分开：两个动作的文案、按钮颜色、后果都不同） */
   const [takedownRow, setTakedownRow] = useState<StudioRow | null>(null)
   const [note, setNote] = useState("")
-  /** 详情抽屉：`detailId` 非空即打开；内容按需拉取，不跟着列表预加载 */
   const [detailId, setDetailId] = useState<string | null>(null)
   const [detail, setDetail] = useState<StudioDetail | null>(null)
   const [detailLoading, setDetailLoading] = useState(false)
 
-  const openDetail = useCallback(async (row: StudioRow) => {
-    setDetailId(row.id)
-    setDetail(null)
-    setDetailLoading(true)
-    try {
-      const res = await fetch(`/api/admin/studio/${row.id}`)
-      const body = (await res.json()) as StudioDetail & { error?: string }
-      if (!res.ok) {
-        message.error(body.error ?? "加载失败")
-        return
+  const openDetail = useCallback(
+    async (projectId: string) => {
+      setDetailId(projectId)
+      setDetail(null)
+      setDetailLoading(true)
+      try {
+        const res = await fetch(`/api/admin/studio/${projectId}`)
+        const body = (await res.json()) as StudioDetail & { error?: string }
+        if (!res.ok) {
+          message.error(body.error ?? "加载失败")
+          return
+        }
+        setDetail(body)
+      } catch {
+        message.error("网络异常，请重试")
+      } finally {
+        setDetailLoading(false)
       }
-      setDetail(body)
-    } catch {
-      message.error("网络异常，请重试")
-    } finally {
-      setDetailLoading(false)
-    }
-  }, [])
+    },
+    [message],
+  )
 
   const review = useCallback(
-    async (row: StudioRow, action: "approve" | "reject" | "takedown", reason = "") => {
+    async (
+      row: { id: string; title: string },
+      action: "approve" | "reject" | "takedown",
+      reason = "",
+    ) => {
       setActing(row.id)
       try {
         const res = await fetch(`/api/admin/studio/${row.id}/review`, {
@@ -161,19 +159,23 @@ export default function AdminStudioPage() {
           action === "approve" ? "已通过并上架" : action === "reject" ? "已驳回" : "已下架",
         )
         setRejecting(null)
+        setTakedownRow(null)
         setNote("")
         refetch()
+        if (detailId === row.id) {
+          void openDetail(row.id)
+        }
       } finally {
         setActing(null)
       }
     },
-    [refetch],
+    [refetch, message, detailId, openDetail],
   )
 
   const rows = data?.projects ?? []
 
   return (
-    <div style={{ padding: 24 }}>
+    <div style={{ padding: isMobile ? 12 : 24 }}>
       <Space direction="vertical" size={16} style={{ width: "100%" }}>
         <div>
           <Title level={4} style={{ marginBottom: 4 }}>
@@ -253,8 +255,6 @@ export default function AdminStudioPage() {
                       {RIGHTS_TEXT[v]}
                     </Tag>
                   ) : (
-                    // 老数据（00066 之前建的项目）没有这一列，如实显示「未声明」，
-                    // 不要拿默认值糊过去 —— 那会让审核员误以为作者声明过。
                     <Text type="warning" style={{ fontSize: 12 }}>
                       未声明
                     </Text>
@@ -265,7 +265,9 @@ export default function AdminStudioPage() {
                 dataIndex: "status",
                 width: 110,
                 render: (v: StudioRow["status"]) => (
-                  <Tag color={STATUS_META[v].color}>{STATUS_META[v].label}</Tag>
+                  <Tag color={STATUS_META[v]?.color ?? "default"}>
+                    {STATUS_META[v]?.label ?? v}
+                  </Tag>
                 ),
               },
               {
@@ -282,60 +284,60 @@ export default function AdminStudioPage() {
               },
               {
                 title: "操作",
-                width: 220,
-                // 后台表格约定：操作列固定在右侧，横向滚动时按钮不会滑出视野；
-                // 移动端除外（见组件顶部的 isMobile 注释）
+                width: 240,
                 fixed: isMobile ? undefined : "right",
-                render: (_v, row) => (
-                  <Space>
-                    {/* 看内容永远排第一：审核是"先看再判"，不能只给个通过按钮 */}
-                    <Button size="small" onClick={() => void openDetail(row)}>
-                      查看
-                    </Button>
-                    {row.status !== "approved" && (
-                      <Button
-                        type="primary"
-                        size="small"
-                        loading={acting === row.id}
-                        onClick={() => void review(row, "approve")}
-                      >
-                        通过并上架
+                render: (_v, row) => {
+                  const targetCourseId = row.publishedCourseId ?? row.courseId
+                  return (
+                    <Space wrap>
+                      <Button size="small" onClick={() => void openDetail(row.id)}>
+                        查看
                       </Button>
-                    )}
-                    {row.status !== "rejected" && row.status !== "approved" && (
-                      <Button
-                        danger
-                        size="small"
-                        onClick={() => {
-                          setRejecting(row)
-                          setNote("")
-                        }}
-                      >
-                        驳回
-                      </Button>
-                    )}
-                    {row.status === "approved" && row.courseId && (
-                      <Button
-                        danger
-                        size="small"
-                        loading={acting === row.id}
-                        onClick={() => {
-                          setTakedownRow(row)
-                          setNote("")
-                        }}
-                      >
-                        下架
-                      </Button>
-                    )}
-                    {row.courseId && (
-                      <Tooltip title="已上架的课程 id">
-                        <Text type="secondary" style={{ fontSize: 12 }}>
-                          {row.courseId.slice(0, 8)}
-                        </Text>
-                      </Tooltip>
-                    )}
-                  </Space>
-                ),
+                      {canApproveStatus(row.status) && (
+                        <Button
+                          type="primary"
+                          size="small"
+                          loading={acting === row.id}
+                          onClick={() => void review(row, "approve")}
+                        >
+                          通过并上架
+                        </Button>
+                      )}
+                      {canRejectStatus(row.status) && (
+                        <Button
+                          danger
+                          size="small"
+                          onClick={() => {
+                            setRejecting(row)
+                            setNote("")
+                          }}
+                        >
+                          驳回
+                        </Button>
+                      )}
+                      {row.status === "approved" && targetCourseId && (
+                        <Button
+                          danger
+                          size="small"
+                          loading={acting === row.id}
+                          onClick={() => {
+                            setTakedownRow(row)
+                            setNote("")
+                          }}
+                        >
+                          下架
+                        </Button>
+                      )}
+                      {targetCourseId && (
+                        <Tooltip title="点击查看已上架课程详情">
+                          <Link href={getCourseHref(targetCourseId)} style={{ fontSize: 12 }}>
+                            课程 #{targetCourseId.slice(0, 8)}
+                          </Link>
+                        </Tooltip>
+                      )}
+                    </Space>
+                  )
+                },
               },
             ]}
           />
@@ -352,7 +354,7 @@ export default function AdminStudioPage() {
       >
         <Space direction="vertical" size={8} style={{ width: "100%" }}>
           <Text type="secondary" style={{ fontSize: 12 }}>
-            课程会立刻从课程库撤下（软删，可恢复）；项目与审核记录保留，状态转为「已下架」。
+            课程及其全部课时与句子会立刻从课程库撤下（级联软删，可在课程回收站整批恢复）；项目与审核记录保留，状态转为「已下架」。
           </Text>
           <Input.TextArea
             value={note}
@@ -379,19 +381,82 @@ export default function AdminStudioPage() {
         />
       </Modal>
 
-      {/*
-        详情抽屉：审核是「先看再判」，所以把审核员真正需要的三块放在一起 ——
-        质量关卡、上架后会切成几个课时、逐句中英对照（带问题标记）。
-        全部只读：改内容必须回作者那边改，理由见文件头。
-      */}
       <Drawer
         open={detailId !== null}
         onClose={() => {
           setDetailId(null)
           setDetail(null)
         }}
-        width={780}
+        width={isMobile ? "100%" : 780}
         title={detail ? `课程详情 · ${detail.project.title}` : "课程详情"}
+        footer={
+          detail ? (
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+              <div>
+                {(detail.project.publishedCourseId ?? detail.project.courseId) && (
+                  <Link
+                    href={getCourseHref(
+                      (detail.project.publishedCourseId ?? detail.project.courseId)!,
+                    )}
+                  >
+                    跳转至课程管理详情
+                  </Link>
+                )}
+              </div>
+              <Space>
+                <Button
+                  onClick={() => {
+                    setDetailId(null)
+                    setDetail(null)
+                  }}
+                >
+                  关闭
+                </Button>
+                {canRejectStatus(detail.project.status) && (
+                  <Button
+                    danger
+                    onClick={() => {
+                      setRejecting({
+                        ...(detail.project as unknown as StudioRow),
+                      })
+                      setNote("")
+                    }}
+                  >
+                    驳回
+                  </Button>
+                )}
+                {canApproveStatus(detail.project.status) && (
+                  <Button
+                    type="primary"
+                    loading={acting === detail.project.id}
+                    onClick={() =>
+                      void review(
+                        { id: detail.project.id, title: detail.project.title },
+                        "approve",
+                      )
+                    }
+                  >
+                    通过并上架
+                  </Button>
+                )}
+                {detail.project.status === "approved" && detail.project.courseId && (
+                  <Button
+                    danger
+                    loading={acting === detail.project.id}
+                    onClick={() => {
+                      setTakedownRow({
+                        ...(detail.project as unknown as StudioRow),
+                      })
+                      setNote("")
+                    }}
+                  >
+                    下架
+                  </Button>
+                )}
+              </Space>
+            </div>
+          ) : null
+        }
       >
         {detailLoading || !detail ? (
           <div style={{ padding: 48, textAlign: "center" }}>
@@ -399,10 +464,16 @@ export default function AdminStudioPage() {
           </div>
         ) : (
           <Space direction="vertical" size={16} style={{ width: "100%" }}>
-            <div style={{ display: "flex", gap: 16, alignItems: "flex-start" }}>
-              <div style={{ flex: "0 0 200px" }}>
+            <div
+              style={{
+                display: "flex",
+                flexDirection: isMobile ? "column" : "row",
+                gap: 16,
+                alignItems: "flex-start",
+              }}
+            >
+              <div style={{ flex: isMobile ? "none" : "0 0 200px", width: isMobile ? "100%" : 200 }}>
                 {detail.project.coverUrl ? (
-                  // 封面是站内静态文件，后台不走 next/image 的优化与布局计算
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
                     src={detail.project.coverUrl}
@@ -416,7 +487,6 @@ export default function AdminStudioPage() {
                     }}
                   />
                 ) : (
-                  // 没传封面时如实写「默认封面」：上架后首页会退回渐变色卡，不会凭空多一张图
                   <div
                     style={{
                       width: "100%",
@@ -436,14 +506,14 @@ export default function AdminStudioPage() {
               <Descriptions
                 column={1}
                 size="small"
-                style={{ flex: 1, minWidth: 0 }}
+                style={{ flex: 1, minWidth: 0, width: "100%" }}
                 items={[
                   {
                     key: "status",
                     label: "状态",
                     children: (
-                      <Tag color={STATUS_META[detail.project.status].color}>
-                        {STATUS_META[detail.project.status].label}
+                      <Tag color={STATUS_META[detail.project.status]?.color ?? "default"}>
+                        {STATUS_META[detail.project.status]?.label ?? detail.project.status}
                       </Tag>
                     ),
                   },
@@ -498,7 +568,10 @@ export default function AdminStudioPage() {
             <Card size="small" title="质量关卡（与作者提交时的判定一致）">
               <Space direction="vertical" size={4} style={{ width: "100%" }}>
                 {detail.checks.map((c) => (
-                  <div key={c.id} style={{ display: "flex", gap: 8, alignItems: "baseline" }}>
+                  <div
+                    key={c.id}
+                    style={{ display: "flex", gap: 8, alignItems: "baseline", flexWrap: "wrap" }}
+                  >
                     <Tag
                       color={c.ok ? "green" : "red"}
                       style={{ minWidth: 52, textAlign: "center", marginInlineEnd: 0 }}
@@ -550,7 +623,9 @@ export default function AdminStudioPage() {
                     key={s.index}
                     style={{
                       display: "grid",
-                      gridTemplateColumns: "40px minmax(0,1fr) minmax(0,1fr)",
+                      gridTemplateColumns: isMobile
+                        ? "32px minmax(0,1fr)"
+                        : "40px minmax(0,1fr) minmax(0,1fr)",
                       gap: 12,
                       padding: "8px 0",
                       borderBottom: "1px solid #f5f5f5",
@@ -559,6 +634,11 @@ export default function AdminStudioPage() {
                     <Text type="secondary">{s.index + 1}</Text>
                     <div style={{ minWidth: 0 }}>
                       <div style={{ wordBreak: "break-word" }}>{s.english}</div>
+                      {isMobile && (
+                        <div style={{ color: "#666", wordBreak: "break-word", marginTop: 4 }}>
+                          {s.chinese}
+                        </div>
+                      )}
                       {s.flags.length > 0 && (
                         <Space size={4} wrap style={{ marginTop: 4 }}>
                           {s.flags.map((f) => (
@@ -569,7 +649,9 @@ export default function AdminStudioPage() {
                         </Space>
                       )}
                     </div>
-                    <div style={{ color: "#666", wordBreak: "break-word" }}>{s.chinese}</div>
+                    {!isMobile && (
+                      <div style={{ color: "#666", wordBreak: "break-word" }}>{s.chinese}</div>
+                    )}
                   </div>
                 ))}
               </div>

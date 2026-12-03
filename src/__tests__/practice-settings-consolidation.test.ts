@@ -107,7 +107,7 @@ describe("统一练习设置模型", () => {
 describe("练习设置面板统一入口", () => {
   it("普通设置按参考练习页顺序展示，视频独有分类不混入", () => {
     const source = read("src/components/home/learn/PracticeSettingsPanel.tsx").split("const TABS: TabDef[] = [")[1].split("]\n")[0]
-    expect([...source.matchAll(/\btitle: "([^"]+)"/g)].map(m => m[1])).toEqual(["发音", "音效", "答题", "听力", "个性化", "快捷键"])
+    expect([...source.matchAll(/\btitle: "([^"]+)"/g)].map(m => m[1])).toEqual(["个性化", "发音", "音效", "答题", "听力", "快捷键"])
   })
 
   it("面板渲染八项设置且不再提供更多设置入口", () => {

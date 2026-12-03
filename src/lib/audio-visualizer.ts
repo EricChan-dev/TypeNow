@@ -196,6 +196,12 @@ function ensureCanvasContext(): CanvasRenderingContext2D | null {
   return ctx2d
 }
 
+let visualizerStyle: "bars" | "wave" | "dots" = "bars"
+
+export function setVisualizerStyle(style: "bars" | "wave" | "dots"): void {
+  visualizerStyle = style
+}
+
 function paint() {
   const context = ensureCanvasContext()
   if (!context || !canvas) return
@@ -210,14 +216,40 @@ function paint() {
 
   const barWidth = (CANVAS_W - (BAR_COUNT - 1) * BAR_GAP) / BAR_COUNT
   context.clearRect(0, 0, CANVAS_W, CANVAS_H)
-  context.globalAlpha = 0.6
+  context.globalAlpha = 0.65
   context.fillStyle = BAR_COLOR
+  context.strokeStyle = BAR_COLOR
+
+  if (visualizerStyle === "wave") {
+    context.lineWidth = 2
+    context.beginPath()
+    for (let i = 0; i < BAR_COUNT; i++) {
+      const dataIndex = Math.floor((i * (bufferLength / 2.5)) / BAR_COUNT)
+      const value = freqData[dataIndex]
+      const amp = (value / 255) * CANVAS_H * 0.42
+      const x = i * (barWidth + BAR_GAP) + barWidth / 2
+      const y = CANVAS_H / 2 + (i % 2 === 0 ? -amp : amp)
+      if (i === 0) context.moveTo(x, y)
+      else context.lineTo(x, y)
+    }
+    context.stroke()
+    return
+  }
+
   context.beginPath()
   for (let i = 0; i < BAR_COUNT; i++) {
     const dataIndex = Math.floor((i * (bufferLength / 2.5)) / BAR_COUNT)
     const value = freqData[dataIndex]
     const barHeight = (value / 255) * CANVAS_H * 0.6
     const x = i * (barWidth + BAR_GAP)
+    if (visualizerStyle === "dots") {
+      const r = Math.max(2, Math.min(barWidth * 0.8, 2 + (value / 255) * 4))
+      const y = CANVAS_H / 2 - (value / 255) * (CANVAS_H * 0.25)
+      const cx = x + barWidth / 2
+      context.moveTo(cx + r, y)
+      context.arc(cx, y, r, 0, Math.PI * 2)
+      continue
+    }
  // y 用未夹紧的 barHeight 算，但绘制高度夹到至少 4px。
     const y = (CANVAS_H - barHeight) / 2
     const h = Math.max(barHeight, 4)

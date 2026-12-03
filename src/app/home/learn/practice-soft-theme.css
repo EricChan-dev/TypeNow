@@ -1,0 +1,1544 @@
+/* ─────────────────────────────────────────────────────────────────────────
+   练习页柔和学习风主题层（practice-soft-theme.css）
+   ─────────────────────────────────────────────────────────────────────────
+   目标：彻底退去旧模板的「赛博朋克 HUD / 霓虹荧光 / 纯黑暗角 / 科幻字体」，
+   改为柔和耐看的学习工具风格（对齐哇学社的分层炭灰底、蓝紫和谐色系、系统阅读
+   字体与毛玻璃浮层），并与设置面板、答案层、各练习模式共用同一套视觉变量。
+
+   约束：
+   1. 不手改生成物 practice.css；本文件排在 practice-ui-tuning.css 之后、
+      practice-chroma-safe.css 之前，并纳入 gen-chroma-safe-css.py 扫描。
+   2. 默认仍为深色模式（#111625 柔和深靛灰），浅色为干净纸面灰白（#f5f7fb）。
+   3. 保留用户在设置面板自定义的主题色与三项页面颜色优先级。
+   ───────────────────────────────────────────────────────────────────────── */
+
+/* ── 1. 核心色板与全局字体变量（告别纯黑与荧光霓虹、告别科幻字体） ────────── */
+
+.practice-shell {
+  --bg-deep-space: #111625;
+  --brand: #3b82f6;
+  --brand-soft: rgba(59, 130, 246, 0.16);
+  --brand-border: rgba(59, 130, 246, 0.38);
+
+  /* 将原本刺眼的荧光青/绿/红/紫收敛为柔和耐看的品牌蓝与语义色 */
+  --neon-cyan: #60a5fa;
+  --neon-purple: #818cf8;
+  --neon-green: #34d399;
+  --neon-red: #f87171;
+  --neon-yellow: #fbbf24;
+
+  --score-excellent: #34d399;
+  --score-good: #60a5fa;
+  --score-fair: #fbbf24;
+  --score-poor: #f87171;
+
+  --glass-panel: rgba(24, 30, 48, 0.76);
+  --glass-border: rgba(255, 255, 255, 0.09);
+
+  --fg-accent: var(--brand, #3b82f6);
+  --fg-accent-ink: #93c5fd;
+
+  /* 全面替换为阅读友好的现代无衬线字体，替代 Orbitron / Rajdhani */
+  --font-body: "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --font-header: var(--font-body);
+  --font-tech: var(--font-body);
+  --font-chinese: "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+
+  background-color: var(--bg-deep-space);
+  background-image: none;
+  color: #e6ebf5;
+}
+
+/* 去掉全屏顶部的径向光晕与顶栏底边模糊渐隐带，保持页面底色干净一致 */
+.practice-shell::before,
+.practice-shell[data-theme="light"]::before {
+  background: none !important;
+}
+
+/* 顶栏遮罩：不再向下拉出 24px 半透明渐变带，避免与题目区产生模糊渐变条 */
+.practice-shell .cyber-header::before {
+  bottom: 0 !important;
+  background: var(--bg-deep-space) !important;
+}
+.practice-shell.immersive-mode .cyber-header::before {
+  display: none !important;
+}
+
+/* 沉浸模式：将进度条收窄并贴紧视口最顶部 */
+.practice-shell.immersive-mode .header-progress {
+  position: fixed !important;
+  top: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  width: 100% !important;
+  max-width: none !important;
+  height: 3px !important;
+  margin: 0 !important;
+  border-radius: 0 !important;
+  z-index: 260 !important;
+}
+.practice-shell.immersive-mode .header-progress-fill {
+  border-radius: 0 !important;
+}
+
+/* 浅色模式（默认）：对齐全站浅色主题与品牌蓝 #2563eb */
+.practice-shell[data-theme="light"] {
+  --bg-deep-space: #f8fafc;
+  --brand: #2563eb;
+  --brand-soft: rgba(37, 99, 235, 0.10);
+  --brand-border: rgba(37, 99, 235, 0.28);
+
+  --neon-cyan: #2563eb;
+  --neon-purple: #4f46e5;
+  --neon-green: #16a34a;
+  --neon-red: #dc2626;
+  --neon-yellow: #d97706;
+
+  --score-excellent: #16a34a;
+  --score-good: #2563eb;
+  --score-fair: #d97706;
+  --score-poor: #dc2626;
+
+  --glass-panel: rgba(255, 255, 255, 0.88);
+  --glass-border: rgba(15, 23, 42, 0.08);
+
+  --fg-accent: var(--brand, #2563eb);
+  --fg-accent-ink: var(--brand, #2563eb);
+
+  background-color: var(--bg-deep-space);
+  background-image: none;
+  color: #1e293b;
+}
+
+/* ── 2. 数字与标题排版（去掉硬编码科幻字体与文字发光） ────────────────────── */
+
+.practice-shell :is(
+  .timer-display,
+  .progress-counter,
+  .header-meta,
+  .stat-number,
+  .celebration-title,
+  .custom-modal-title,
+  .sfc-score,
+  .speaking-timer,
+  .inline-speaking-timer,
+  .dock-kbd,
+  .answer-panel-footer
+) {
+  font-family: var(--font-body) !important;
+  font-variant-numeric: tabular-nums;
+  text-shadow: none !important;
+}
+
+/* ── 3. 顶栏、进度条与下拉菜单 ────────────────────────────────────────────── */
+
+.practice-shell .header-course-info .course-name {
+  color: #94a3b8;
+  font-weight: 500;
+}
+
+.practice-shell[data-theme="light"] .header-course-info .course-name {
+  color: #64748b;
+}
+
+.practice-shell .header-course-info .course-sep {
+  color: rgba(148, 163, 184, 0.45);
+}
+
+/* 课节标题：去掉刺眼的青绿渐变字，改为清晰沉稳的高对比纯色 */
+.practice-shell .header-course-info .unit-name {
+  background: none !important;
+  -webkit-background-clip: border-box !important;
+  background-clip: border-box !important;
+  -webkit-text-fill-color: currentColor !important;
+  color: #f1f5f9;
+  font-weight: 650;
+  text-shadow: none !important;
+}
+
+.practice-shell[data-theme="light"] .header-course-info .unit-name {
+  color: #0f172a;
+}
+
+/* 进度条：柔和蓝紫渐变（参考哇学社 #91A8FF → #8B5FFF），无刺眼外发光 */
+.practice-shell .header-progress {
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: none !important;
+}
+
+.practice-shell[data-theme="light"] .header-progress {
+  background: rgba(15, 23, 42, 0.07);
+}
+
+.practice-shell .header-progress-fill {
+  border-radius: 999px;
+  background: linear-gradient(90deg, #60a5fa 0%, #2563eb 100%);
+  box-shadow: none !important;
+}
+
+.practice-shell[data-theme="light"] .header-progress-fill {
+  background: linear-gradient(90deg, #3b82f6 0%, #2563eb 100%);
+}
+
+/* 顶栏按钮与模式切换触发器：轻透圆角胶囊，去霓虹描边 */
+.practice-shell :is(.header-btn, .mode-dropdown-trigger),
+.mode-switcher-scope .mode-dropdown-trigger {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 10px;
+  color: #dbe4f3;
+  box-shadow: none !important;
+  text-shadow: none !important;
+}
+
+.practice-shell :is(.header-btn, .mode-dropdown-trigger):hover,
+.mode-switcher-scope .mode-dropdown-trigger:hover {
+  background: rgba(255, 255, 255, 0.11);
+  border-color: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+}
+
+.practice-shell[data-theme="light"] :is(.header-btn, .mode-dropdown-trigger),
+.mode-switcher-scope[data-theme="light"] .mode-dropdown-trigger {
+  background: rgba(15, 23, 42, 0.045);
+  border-color: rgba(15, 23, 42, 0.08);
+  color: #334155;
+}
+
+.practice-shell[data-theme="light"] :is(.header-btn, .mode-dropdown-trigger):hover,
+.mode-switcher-scope[data-theme="light"] .mode-dropdown-trigger:hover {
+  background: rgba(15, 23, 42, 0.08);
+  border-color: rgba(15, 23, 42, 0.14);
+  color: #0f172a;
+}
+
+/* 下拉菜单：柔和毛玻璃浮层 */
+.practice-shell :is(.settings-dropdown-panel, .mode-dropdown-menu),
+.mode-switcher-scope .mode-dropdown-menu {
+  background: rgba(24, 30, 48, 0.88) !important;
+  backdrop-filter: blur(24px) saturate(1.25) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(1.25) !important;
+  border: 1px solid rgba(255, 255, 255, 0.10) !important;
+  border-radius: 16px !important;
+  box-shadow:
+    0 20px 48px rgba(0, 0, 0, 0.36),
+    0 1px 0 rgba(255, 255, 255, 0.07) inset !important;
+}
+
+.practice-shell[data-theme="light"] :is(.settings-dropdown-panel, .mode-dropdown-menu),
+.mode-switcher-scope[data-theme="light"] .mode-dropdown-menu {
+  background: rgba(255, 255, 255, 0.94) !important;
+  border-color: rgba(15, 23, 42, 0.09) !important;
+  box-shadow:
+    0 18px 42px rgba(15, 23, 42, 0.10),
+    0 1px 0 rgba(255, 255, 255, 0.9) inset !important;
+}
+
+.practice-shell .mode-dropdown-item.active,
+.mode-switcher-scope .mode-dropdown-item.active {
+  background: var(--brand-soft) !important;
+  color: #9bb4ff !important;
+  border-color: var(--brand-border) !important;
+}
+
+.practice-shell[data-theme="light"] .mode-dropdown-item.active,
+.mode-switcher-scope[data-theme="light"] .mode-dropdown-item.active {
+  background: rgba(37, 99, 235, 0.10) !important;
+  color: #2563eb !important;
+}
+
+/* ── 4. 答题区：中文题目与词格（彻底去掉四角机甲准星与内部黑影） ──────────── */
+
+.practice-shell .word-input-wrapper::before,
+.practice-shell .word-input-wrapper::after,
+.practice-shell .preview-input-wrapper::before,
+.practice-shell .preview-input-wrapper::after {
+  display: none !important;
+}
+
+.practice-shell :is(.chinese-prompt, .learning-chinese) {
+  color: #e6ebf5;
+  font-weight: 500;
+  text-shadow: none !important;
+}
+
+.practice-shell[data-theme="light"] :is(.chinese-prompt, .learning-chinese) {
+  color: #1e293b;
+}
+
+/* 方框样式词格 */
+.practice-shell .word-input,
+.practice-shell .preview-input {
+  background: rgba(255, 255, 255, 0.045);
+  border: 1.5px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  color: #f1f5f9;
+  box-shadow: none;
+  text-shadow: none;
+}
+
+.practice-shell[data-theme="light"] .word-input,
+.practice-shell[data-theme="light"] .preview-input {
+  background: #ffffff;
+  border-color: rgba(15, 23, 42, 0.13);
+  color: #0f172a;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.03);
+}
+
+.practice-shell .word-input:focus,
+.practice-shell .word-input.typing {
+  background: rgba(79, 110, 247, 0.09);
+  border-color: var(--brand, #6c8cff);
+  box-shadow: 0 0 0 3px var(--brand-soft, rgba(79, 110, 247, 0.16));
+}
+
+.practice-shell[data-theme="light"] .word-input:focus,
+.practice-shell[data-theme="light"] .word-input.typing {
+  background: #ffffff;
+  border-color: var(--brand, #4162ff);
+  box-shadow: 0 0 0 3px var(--brand-soft, rgba(65, 98, 255, 0.13));
+}
+
+/* 方框答对 / 答错：柔和绿与珊瑚红，去掉刺眼霓虹光晕 */
+.practice-shell .word-input.correct,
+.practice-shell .word-input.correct:focus,
+.practice-shell .word-input.correct.typing,
+.practice-shell .word-input-wrapper:has(.correct) .word-input {
+  background: rgba(52, 211, 153, 0.10);
+  border-color: rgba(52, 211, 153, 0.55);
+  color: #6ee7b7;
+  box-shadow: none;
+}
+
+.practice-shell[data-theme="light"] .word-input.correct,
+.practice-shell[data-theme="light"] .word-input.correct:focus,
+.practice-shell[data-theme="light"] .word-input.correct.typing,
+.practice-shell[data-theme="light"] .word-input-wrapper:has(.correct) .word-input {
+  background: rgba(22, 163, 74, 0.07);
+  border-color: rgba(22, 163, 74, 0.45);
+  color: #15803d;
+  box-shadow: none;
+}
+
+.practice-shell .word-input.incorrect,
+.practice-shell .word-input.incorrect:focus,
+.practice-shell .word-input.incorrect.typing {
+  background: rgba(248, 113, 113, 0.11);
+  border-color: rgba(248, 113, 113, 0.58);
+  color: #fca5a5;
+  box-shadow: none;
+}
+
+.practice-shell[data-theme="light"] .word-input.incorrect,
+.practice-shell[data-theme="light"] .word-input.incorrect:focus,
+.practice-shell[data-theme="light"] .word-input.incorrect.typing {
+  background: rgba(220, 38, 38, 0.06);
+  border-color: rgba(220, 38, 38, 0.45);
+  color: #dc2626;
+  box-shadow: none;
+}
+
+/* 横线样式词格：始终保持干净的下划线，不再在答对时突变成发光方框 */
+.practice-shell .input-style-underline .word-input,
+.practice-shell .input-style-underline .preview-input {
+  background: transparent !important;
+  border: none !important;
+  border-bottom: 2.5px solid rgba(255, 255, 255, 0.20) !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+
+.practice-shell[data-theme="light"] .input-style-underline .word-input,
+.practice-shell[data-theme="light"] .input-style-underline .preview-input {
+  border-bottom-color: rgba(15, 23, 42, 0.20) !important;
+}
+
+.practice-shell .input-style-underline .word-input:focus,
+.practice-shell .input-style-underline .word-input.typing {
+  border-bottom-color: var(--brand, #7c9bff) !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.practice-shell .input-style-underline .word-input.correct,
+.practice-shell .input-style-underline .word-input.correct:focus,
+.practice-shell .input-style-underline .word-input.correct.typing {
+  border: none !important;
+  border-bottom: 2.5px solid #34d399 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: #6ee7b7 !important;
+}
+
+.practice-shell[data-theme="light"] .input-style-underline .word-input.correct,
+.practice-shell[data-theme="light"] .input-style-underline .word-input.correct:focus,
+.practice-shell[data-theme="light"] .input-style-underline .word-input.correct.typing {
+  border-bottom-color: #16a34a !important;
+  color: #15803d !important;
+}
+
+.practice-shell .input-style-underline .word-input.incorrect,
+.practice-shell .input-style-underline .word-input.incorrect:focus,
+.practice-shell .input-style-underline .word-input.incorrect.typing {
+  border: none !important;
+  border-bottom: 2.5px solid #f87171 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: #fca5a5 !important;
+}
+
+.practice-shell[data-theme="light"] .input-style-underline .word-input.incorrect,
+.practice-shell[data-theme="light"] .input-style-underline .word-input.incorrect:focus,
+.practice-shell[data-theme="light"] .input-style-underline .word-input.incorrect.typing {
+  border-bottom-color: #dc2626 !important;
+  color: #dc2626 !important;
+}
+
+/* ── 5. 底部工具栏按钮（对齐哇学社轻透按键质感，悬停泛蓝紫微光） ─────────── */
+
+.practice-shell .dock-btn,
+.practice-shell .dock-btn.btn-main,
+.practice-shell #nextBtn:has(.dock-label) {
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.065);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: #e2e8f4;
+  box-shadow: none;
+}
+
+.practice-shell .dock-btn:hover:not(:disabled),
+.practice-shell .dock-btn.btn-main:hover:not(:disabled),
+.practice-shell #nextBtn:has(.dock-label):hover:not(:disabled) {
+  background: linear-gradient(135deg, rgba(124, 155, 255, 0.18), rgba(108, 99, 255, 0.22));
+  border-color: rgba(124, 155, 255, 0.34);
+  color: #ffffff;
+}
+
+.practice-shell[data-theme="light"] .dock-btn,
+.practice-shell[data-theme="light"] .dock-btn.btn-main,
+.practice-shell[data-theme="light"] #nextBtn:has(.dock-label) {
+  background: rgba(15, 23, 42, 0.05);
+  border-color: rgba(15, 23, 42, 0.08);
+  color: #334155;
+}
+
+.practice-shell[data-theme="light"] .dock-btn:hover:not(:disabled),
+.practice-shell[data-theme="light"] .dock-btn.btn-main:hover:not(:disabled),
+.practice-shell[data-theme="light"] #nextBtn:has(.dock-label):hover:not(:disabled) {
+  background: linear-gradient(135deg, rgba(65, 98, 255, 0.10), rgba(96, 75, 255, 0.13));
+  border-color: rgba(65, 98, 255, 0.28);
+  color: #1e293b;
+}
+
+/* ── 6. 答案浮层、复习屏与下一句预览（毛玻璃质感） ────────────────────────── */
+
+.practice-shell .answer-reveal-panel {
+  background: rgba(24, 30, 48, 0.84) !important;
+  backdrop-filter: blur(28px) saturate(1.25) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(1.25) !important;
+  border: 1px solid rgba(255, 255, 255, 0.11) !important;
+  border-radius: 20px !important;
+  color: #f1f5f9 !important;
+  box-shadow:
+    0 20px 50px -10px rgba(0, 0, 0, 0.42),
+    0 1px 0 rgba(255, 255, 255, 0.08) inset !important;
+}
+
+.practice-shell[data-theme="light"] .answer-reveal-panel,
+html.chroma-safe .practice-shell[data-theme="light"] .answer-reveal-panel {
+  background: rgba(255, 255, 255, 0.92) !important;
+  backdrop-filter: blur(28px) saturate(1.25) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(1.25) !important;
+  border: 1px solid rgba(15, 23, 42, 0.09) !important;
+  color: #1e293b !important;
+  box-shadow:
+    0 18px 44px -8px rgba(15, 23, 42, 0.12),
+    0 1px 0 rgba(255, 255, 255, 0.9) inset !important;
+}
+
+.practice-shell .answer-panel-footer {
+  color: #93abff;
+  border-top-color: rgba(255, 255, 255, 0.08);
+}
+
+.practice-shell[data-theme="light"] .answer-panel-footer {
+  color: #4162ff;
+  border-top-color: rgba(15, 23, 42, 0.08);
+}
+
+.practice-shell .footer-action:hover {
+  text-shadow: none !important;
+}
+
+.practice-shell :is(.next-sentence-preview, .inline-speaking-bar) {
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 14px;
+  box-shadow: none;
+}
+
+.practice-shell[data-theme="light"] :is(.next-sentence-preview, .inline-speaking-bar) {
+  background: #ffffff;
+  border-color: rgba(15, 23, 42, 0.08);
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.03);
+}
+
+/* ── 7. 拼图、口语、指法、完成页与通用确认弹窗 ────────────────────────────── */
+
+.practice-shell .puzzle-answer-wrapper {
+  background: rgba(255, 255, 255, 0.035);
+  border: 1.5px dashed rgba(255, 255, 255, 0.13);
+  border-radius: 16px;
+  box-shadow: none;
+}
+
+.practice-shell[data-theme="light"] .puzzle-answer-wrapper {
+  background: rgba(255, 255, 255, 0.8);
+  border-color: rgba(15, 23, 42, 0.14);
+}
+
+.practice-shell :is(.puzzle-word-btn, .puzzle-answer-word) {
+  border-radius: 10px;
+  box-shadow: none;
+  text-shadow: none;
+}
+
+/* 指法模式打错字符使用柔和珊瑚红，不再用刺眼荧光红 #ff0055 */
+.practice-shell .fg-char-wrong {
+  color: #f87171 !important;
+}
+
+.practice-shell[data-theme="light"] .fg-char-wrong {
+  color: #dc2626 !important;
+}
+
+/* 完成庆祝页与确认弹窗 */
+.practice-shell .celebration-container,
+.practice-shell .custom-modal,
+.mode-switcher-scope .custom-modal {
+  background: rgba(24, 30, 48, 0.86);
+  backdrop-filter: blur(24px) saturate(1.2);
+  -webkit-backdrop-filter: blur(24px) saturate(1.2);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.38);
+}
+
+.practice-shell[data-theme="light"] .celebration-container,
+.practice-shell[data-theme="light"] .custom-modal,
+.mode-switcher-scope[data-theme="light"] .custom-modal {
+  background: rgba(255, 255, 255, 0.95);
+  border-color: rgba(15, 23, 42, 0.09);
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.10);
+}
+
+.practice-shell .celebration-stat-item {
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: none;
+}
+
+.practice-shell[data-theme="light"] .celebration-stat-item {
+  background: #f8fafc;
+  border-color: rgba(15, 23, 42, 0.07);
+}
+
+.practice-shell :is(.celebration-button.next-lesson-btn, .celebration-button.primary-btn, .custom-modal-button-confirm),
+.mode-switcher-scope .custom-modal-button-confirm {
+  background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%) !important;
+  border-color: transparent !important;
+  color: #ffffff !important;
+  box-shadow: 0 8px 20px rgba(37, 99, 235, 0.26) !important;
+  text-shadow: none !important;
+}
+
+/* ── 8. 设置面板与练习页共用同一套色板与毛玻璃质感 ────────────────────────── */
+
+.psx-modal {
+  --psx-fg: #1e293b;
+  --psx-bg: #f6f8fc;
+  --psx-surface: #ffffff;
+  --psx-border: rgba(15, 23, 42, 0.09);
+  --psx-accent: var(--brand, #2563eb);
+  --psx-accent-soft: var(--brand-soft, rgba(37, 99, 235, 0.10));
+  --psx-accent-border: var(--brand-border, rgba(37, 99, 235, 0.28));
+  --psx-muted: #64748b;
+  --psx-card-bg: rgba(255, 255, 255, 0.85);
+  --psx-card-border: rgba(15, 23, 42, 0.07);
+  --psx-choice-bg: #eef2f8;
+  --psx-choice-fg: #334155;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+}
+
+.psx-modal--dark {
+  --psx-fg: #e6ebf5;
+  --psx-bg: #141a2b;
+  --psx-surface: #1b2236;
+  --psx-border: rgba(255, 255, 255, 0.09);
+  --psx-accent: var(--brand, #6c8cff);
+  --psx-accent-soft: var(--brand-soft, rgba(108, 140, 255, 0.16));
+  --psx-accent-border: var(--brand-border, rgba(108, 140, 255, 0.36));
+  --psx-muted: #94a3b8;
+  --psx-card-bg: rgba(27, 34, 54, 0.72);
+  --psx-card-border: rgba(255, 255, 255, 0.08);
+  --psx-choice-bg: rgba(255, 255, 255, 0.06);
+  --psx-choice-fg: #cbd5e1;
+}
+
+.psx-choice--active {
+  color: var(--psx-accent) !important;
+  background: var(--psx-accent-soft) !important;
+  border-color: var(--psx-accent-border) !important;
+}
+
+.psx-toggle[data-on="true"] {
+  background: var(--psx-accent) !important;
+}
+
+/* ── 9. 用户自定义主题色与三项页面颜色始终最高优先级 ──────────────────────── */
+
+.practice-shell[data-custom-accent="true"] .dock-btn.btn-main {
+  background: var(--brand) !important;
+  border-color: var(--brand) !important;
+  color: #ffffff !important;
+}
+
+.practice-shell[data-custom-accent="true"] :is(.progress-segment.active, .header-progress-fill) {
+  background: var(--brand) !important;
+}
+
+.practice-shell[data-custom-accent="true"] :is(.word-input:focus, .word-input.typing, .input-style-underline .word-input:focus, .input-style-underline .word-input.typing) {
+  border-color: var(--brand) !important;
+}
+
+.practice-shell[data-custom-bg="true"] {
+  --bg-deep-space: var(--practice-bg-color);
+  background-color: var(--practice-bg-color) !important;
+  background-image: none !important;
+}
+
+.practice-shell[data-custom-bg="true"]::before {
+  background: none !important;
+}
+
+.practice-shell[data-custom-text="true"] :is(.learning-chinese, .chinese-prompt, .word-input, .header-course-info, .header-course-info .unit-name, .header-course-info .course-name) {
+  color: var(--practice-text-color) !important;
+}
+
+.practice-shell.practice-shell[data-custom-answer="true"] .word-input {
+  color: var(--practice-answer-color) !important;
+  caret-color: var(--practice-answer-color);
+}
+
+.practice-shell.practice-shell[data-answer-color="true"] :is(#sentenceHint, .learning-container) :is(.sentence-plain, .answer-text-plain, .word-text) {
+  color: var(--answer-reveal-color) !important;
+}
+
+/* ── 10. 顶栏两行主次标题 & 「更多」收纳菜单 ──────────────────────────────── */
+
+.practice-shell .header-course-info {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  min-width: 0;
+}
+
+.practice-shell .header-course-info .course-sep {
+  display: none !important;
+}
+
+.practice-shell .header-title-main {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.practice-shell .header-title-count {
+  flex: 0 0 auto;
+  font-size: 0.82rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--neon-cyan, #7c9bff);
+}
+
+.practice-shell[data-theme="light"] .header-title-count {
+  color: var(--brand, #4162ff);
+}
+
+.practice-shell .header-course-info .course-name {
+  font-size: 0.73rem;
+  line-height: 1.25;
+  opacity: 0.78;
+}
+
+.practice-shell .header-more-wrapper {
+  position: relative;
+  display: inline-flex;
+}
+
+.practice-shell .header-more-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 420;
+  display: none;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 168px;
+  padding: 6px;
+  background: rgba(24, 30, 48, 0.92);
+  backdrop-filter: blur(24px) saturate(1.25);
+  -webkit-backdrop-filter: blur(24px) saturate(1.25);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  border-radius: 14px;
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.38);
+}
+
+.practice-shell[data-theme="light"] .header-more-menu {
+  background: rgba(255, 255, 255, 0.96);
+  border-color: rgba(15, 23, 42, 0.09);
+  box-shadow: 0 16px 38px rgba(15, 23, 42, 0.12);
+}
+
+.practice-shell .header-more-menu.show {
+  display: flex;
+}
+
+.practice-shell .header-more-menu .header-icon-btn {
+  width: 100%;
+  justify-content: flex-start !important;
+  padding: 8px 11px !important;
+  height: auto !important;
+  min-height: 36px;
+  border: none !important;
+  border-radius: 9px !important;
+  background: transparent !important;
+  font-size: 0.82rem !important;
+}
+
+.practice-shell .header-more-menu .header-icon-btn .header-btn-label {
+  display: inline !important;
+}
+
+.practice-shell .header-more-menu .header-icon-btn:hover {
+  background: rgba(255, 255, 255, 0.08) !important;
+}
+
+.practice-shell[data-theme="light"] .header-more-menu .header-icon-btn:hover {
+  background: rgba(15, 23, 42, 0.06) !important;
+}
+
+/* ── 11. 答案原位柔和展开（位于题目/配图下方、输入格正上方，不遮挡内容） ──── */
+
+.practice-shell .answer-reveal-panel.answer-reveal-inline {
+  position: relative !important;
+  top: auto !important;
+  left: auto !important;
+  right: auto !important;
+  bottom: auto !important;
+  transform: none !important;
+  width: fit-content;
+  min-width: min(300px, 88vw);
+  max-width: min(860px, 92vw);
+  margin: 4px auto 14px !important;
+  z-index: 20 !important;
+}
+
+.practice-shell .answer-reveal-panel.answer-reveal-inline:not(.show) {
+  display: none !important;
+}
+
+.practice-shell .answer-reveal-panel.answer-reveal-inline.show {
+  display: block !important;
+  opacity: 1 !important;
+  pointer-events: auto !important;
+  animation: psx-inline-reveal 0.18s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+@keyframes psx-inline-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ── 12. 底栏两端导航对称动线 & 词格下方桌面轻提示 ────────────────────────── */
+
+@media (min-width: 641px) {
+  .practice-shell .control-dock #prevBtn {
+    margin-right: 14px;
+  }
+  .practice-shell .control-dock #nextBtn {
+    margin-left: 14px;
+  }
+}
+
+.practice-shell:not([data-custom-accent="true"]) .control-dock #ttsBtn {
+  background: var(--brand-soft, rgba(79, 110, 247, 0.16));
+  border-color: var(--brand-border, rgba(79, 110, 247, 0.36));
+  color: #eef2ff;
+}
+
+.practice-shell[data-theme="light"]:not([data-custom-accent="true"]) .control-dock #ttsBtn {
+  background: rgba(37, 99, 235, 0.10);
+  border-color: rgba(37, 99, 235, 0.28);
+  color: #2563eb;
+}
+
+/* ── 13. 笔记本矮屏自适应（配图 + 词格 + 屏幕键盘同开时一屏放下） ──────────── */
+
+@media (max-height: 820px) and (min-width: 721px) {
+  .practice-shell:has(.fg-keyboard-area, .pk-root) .cyber-main {
+    padding-top: 94px;
+    gap: 8px;
+  }
+  .practice-shell:has(.fg-keyboard-area, .pk-root) .mission-prompt-wrapper {
+    margin-bottom: 4px;
+  }
+  .practice-shell:has(.fg-keyboard-area, .pk-root) .full-sentence-image {
+    max-height: min(160px, 20vh) !important;
+    margin-bottom: 6px !important;
+  }
+  .practice-shell:has(.fg-keyboard-area, .pk-root) .full-sentence-image img {
+    max-height: min(160px, 20vh) !important;
+  }
+}
+
+/* ── 13b. 顶栏快捷开关与移动端窄屏紧凑适配 ────────────────────────────────── */
+
+.practice-shell .header-fingering-switch[data-on="true"] .header-fingering-switch-track,
+.practice-shell[data-theme="light"] .header-fingering-switch[data-on="true"] .header-fingering-switch-track {
+  background: var(--brand, #2563eb) !important;
+}
+
+.practice-shell .header-fingering-switch[data-on="true"],
+.practice-shell[data-theme="light"] .header-fingering-switch[data-on="true"] {
+  color: var(--brand, #2563eb) !important;
+}
+
+@media (max-width: 640px) {
+  .practice-shell .header-free-note .free-note-tail {
+    display: none;
+  }
+
+  .practice-shell .header-meta {
+    flex-wrap: wrap;
+    row-gap: 4px;
+    column-gap: 8px;
+  }
+
+  .practice-shell .header-meta-right {
+    column-gap: 8px;
+    row-gap: 4px;
+  }
+
+  .practice-shell .header-fingering-switch {
+    font-size: 0.68rem;
+    gap: 4px;
+  }
+
+  .practice-shell .header-fingering-switch-track {
+    width: 26px;
+    height: 14px;
+  }
+
+  .practice-shell .header-fingering-switch-thumb {
+    width: 10px;
+    height: 10px;
+  }
+
+  .practice-shell .header-fingering-switch[data-on="true"] .header-fingering-switch-thumb {
+    transform: translateX(12px);
+  }
+
+  /* 手机端顶栏三层（含开关换行）留足顶部呼吸，避免压到中文题目 */
+  .practice-shell .cyber-main {
+    padding-top: 118px;
+  }
+
+  /* 手机端收紧课程配图高度，软键盘弹出时仍能一屏看清题目与词格 */
+  .practice-shell .full-sentence-image,
+  .practice-shell .full-sentence-image img {
+    max-height: min(148px, 22dvh) !important;
+  }
+}
+
+/* ── 14. 本课句表抽屉（SentenceDirectoryDrawer） ──────────────────────────── */
+
+.sdd-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 3200;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.sdd-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(6, 10, 20, 0.52);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.sdd-drawer {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  width: min(420px, 92vw);
+  height: 100%;
+  background: rgba(20, 26, 43, 0.95);
+  backdrop-filter: blur(28px) saturate(1.2);
+  -webkit-backdrop-filter: blur(28px) saturate(1.2);
+  border-left: 1px solid rgba(255, 255, 255, 0.09);
+  color: #e6ebf5;
+  box-shadow: -20px 0 50px rgba(0, 0, 0, 0.38);
+  animation: sdd-slide-in 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.practice-shell[data-theme="light"] .sdd-drawer {
+  background: rgba(255, 255, 255, 0.97);
+  border-left-color: rgba(15, 23, 42, 0.09);
+  color: #1e293b;
+  box-shadow: -16px 0 42px rgba(15, 23, 42, 0.12);
+}
+
+@keyframes sdd-slide-in {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+.sdd-head {
+  flex: 0 0 auto;
+  padding: 18px 18px 14px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+.sdd-head-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.sdd-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.sdd-sub {
+  margin: 4px 0 0;
+  font-size: 0.76rem;
+  color: #94a3b8;
+}
+
+.practice-shell[data-theme="light"] .sdd-sub {
+  color: #64748b;
+}
+
+.sdd-close {
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: #94a3b8;
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.sdd-close:hover {
+  background: rgba(148, 163, 184, 0.14);
+  color: inherit;
+}
+
+.sdd-toolbar {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.sdd-search {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 34px;
+  padding: 0 11px;
+  border-radius: 9px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: rgba(255, 255, 255, 0.05);
+  color: inherit;
+  font-size: 0.82rem;
+  outline: none;
+}
+
+.practice-shell[data-theme="light"] .sdd-search {
+  background: #f8fafc;
+  border-color: rgba(15, 23, 42, 0.12);
+}
+
+.sdd-search:focus {
+  border-color: var(--brand, #4f6ef7);
+}
+
+.sdd-reset-btn {
+  flex: 0 0 auto;
+  height: 34px;
+  padding: 0 11px;
+  border-radius: 9px;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  background: transparent;
+  color: #94a3b8;
+  font-size: 0.76rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.sdd-reset-btn:hover {
+  border-color: rgba(248, 113, 113, 0.5);
+  color: #f87171;
+}
+
+.sdd-reset-btn.is-confirm {
+  background: rgba(239, 68, 68, 0.16);
+  border-color: rgba(239, 68, 68, 0.6);
+  color: #f87171;
+  font-weight: 650;
+}
+
+.practice-shell[data-theme="light"] .sdd-reset-btn.is-confirm {
+  color: #dc2626;
+}
+
+.sdd-list {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 10px 12px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sdd-empty {
+  padding: 40px 16px;
+  text-align: center;
+  font-size: 0.85rem;
+  color: #94a3b8;
+}
+
+.sdd-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  background: rgba(255, 255, 255, 0.03);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.practice-shell[data-theme="light"] .sdd-item {
+  background: #f8fafc;
+}
+
+.sdd-item:hover {
+  background: rgba(255, 255, 255, 0.07);
+  border-color: rgba(255, 255, 255, 0.10);
+}
+
+.practice-shell[data-theme="light"] .sdd-item:hover {
+  background: #eef2f8;
+  border-color: rgba(15, 23, 42, 0.08);
+}
+
+.sdd-item.is-current {
+  background: var(--brand-soft, rgba(79, 110, 247, 0.15));
+  border-color: var(--brand-border, rgba(79, 110, 247, 0.40));
+}
+
+.sdd-idx {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: #94a3b8;
+}
+
+.sdd-item.is-current .sdd-idx {
+  color: var(--neon-cyan, #7c9bff);
+}
+
+.practice-shell[data-theme="light"] .sdd-item.is-current .sdd-idx {
+  color: var(--brand, #4162ff);
+}
+
+.sdd-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.sdd-en {
+  font-size: 0.88rem;
+  font-weight: 600;
+  line-height: 1.35;
+  word-break: break-word;
+}
+
+.sdd-zh {
+  font-size: 0.76rem;
+  line-height: 1.35;
+  color: #94a3b8;
+}
+
+.practice-shell[data-theme="light"] .sdd-zh {
+  color: #64748b;
+}
+
+.sdd-badge {
+  flex: 0 0 auto;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #34d399;
+}
+
+.practice-shell[data-theme="light"] .sdd-badge {
+  color: #16a34a;
+}
+
+.sdd-item.is-current .sdd-badge {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--brand, #2563eb);
+  color: #ffffff;
+}
+
+/* ── 15. 单词小卡片（WordDetailCard）与详情弹窗（柔和学习卡片风） ─────────── */
+
+.practice-shell .clickable-word {
+  border-radius: 5px;
+  transition: color 0.14s ease, background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.practice-shell .clickable-word:hover {
+  color: var(--brand, #3b82f6);
+  border-bottom-color: var(--brand, #3b82f6);
+  text-shadow: none !important;
+}
+
+/* 悬浮小卡主体：告别荧光绿描边与慢过渡，采用轻快圆润的现代词典卡 */
+.practice-shell .word-detail-card {
+  width: min(344px, calc(100vw - 20px));
+  background: rgba(24, 31, 50, 0.96);
+  backdrop-filter: blur(24px) saturate(1.25);
+  -webkit-backdrop-filter: blur(24px) saturate(1.25);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  border-radius: 20px;
+  box-shadow:
+    0 22px 48px -12px rgba(2, 8, 23, 0.56),
+    0 1px 0 rgba(255, 255, 255, 0.08) inset;
+  transform: translateY(8px) scale(0.97);
+  transition:
+    opacity 0.15s cubic-bezier(0.2, 0.9, 0.3, 1),
+    transform 0.15s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+.practice-shell .word-detail-card.show {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+.practice-shell[data-theme="light"] .word-detail-card {
+  background: rgba(255, 255, 255, 0.98);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  box-shadow:
+    0 20px 46px -12px rgba(15, 23, 42, 0.16),
+    0 4px 14px rgba(15, 23, 42, 0.05);
+}
+
+/* 顶部词图：内嵌画框式圆角，比贴边满铺更精致 */
+.practice-shell .word-card-image {
+  width: calc(100% - 16px);
+  margin: 8px 8px 0;
+  border-radius: 13px;
+  aspect-ratio: 16 / 9;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  overflow: hidden;
+}
+
+.practice-shell[data-theme="light"] .word-card-image {
+  background: #f1f5f9;
+  border-color: rgba(15, 23, 42, 0.06);
+}
+
+.practice-shell .word-card-info {
+  padding: 13px 15px 14px;
+}
+
+.practice-shell .word-card-header {
+  align-items: center;
+  margin-bottom: 10px;
+  gap: 10px;
+}
+
+.practice-shell .word-card-title-group {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+}
+
+.practice-shell .word-card-word {
+  font-family: var(--font-body) !important;
+  font-size: 1.5rem;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  color: #f8fafc;
+}
+
+.practice-shell[data-theme="light"] .word-card-word {
+  color: #0f172a;
+}
+
+.practice-shell .word-card-phonetic {
+  font-size: 0.92rem;
+  font-style: normal;
+  color: #94a3b8;
+}
+
+.practice-shell[data-theme="light"] .word-card-phonetic {
+  color: #64748b;
+}
+
+/* 圆形发音按钮：统一使用品牌蓝轻底胶囊圆钮 */
+.practice-shell .word-card-play-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 1px solid var(--brand-border, rgba(59, 130, 246, 0.34));
+  background: var(--brand-soft, rgba(59, 130, 246, 0.14));
+  color: #60a5fa;
+  box-shadow: none;
+}
+
+.practice-shell .word-card-play-btn:hover {
+  background: var(--brand, #3b82f6);
+  border-color: var(--brand, #3b82f6);
+  color: #ffffff;
+  transform: scale(1.05);
+  box-shadow: 0 6px 14px rgba(37, 99, 235, 0.28);
+}
+
+.practice-shell[data-theme="light"] .word-card-play-btn {
+  border-color: rgba(37, 99, 235, 0.22);
+  background: #eff6ff;
+  color: #2563eb;
+}
+
+.practice-shell[data-theme="light"] .word-card-play-btn:hover {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #ffffff;
+  box-shadow: 0 6px 14px rgba(37, 99, 235, 0.24);
+}
+
+/* 本句释义 / 词典补充 / 词形变位：统一左小胶囊 + 右侧对齐排版 */
+.practice-shell .word-card-translation {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  font-size: 0.96rem;
+  font-weight: 600;
+  line-height: 1.48;
+  color: #f1f5f9;
+  margin-bottom: 6px;
+}
+
+.practice-shell[data-theme="light"] .word-card-translation {
+  color: #1e293b;
+}
+
+.practice-shell .word-card-pos {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  margin-right: 0;
+  border-radius: 6px;
+  font-size: 0.72rem;
+  font-weight: 650;
+  line-height: 1.45;
+  background: var(--brand-soft, rgba(59, 130, 246, 0.16));
+  color: #93c5fd;
+}
+
+.practice-shell[data-theme="light"] .word-card-pos {
+  background: #eff6ff;
+  color: #2563eb;
+}
+
+.practice-shell .word-card-extra-gloss,
+.practice-shell .word-card-forms {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin-top: 7px;
+  font-size: 0.85rem;
+  line-height: 1.48;
+  color: #cbd5e1;
+}
+
+.practice-shell[data-theme="light"] .word-card-extra-gloss,
+.practice-shell[data-theme="light"] .word-card-forms {
+  color: #475569;
+}
+
+.practice-shell .word-card-extra-gloss .word-card-pos,
+.practice-shell .word-card-forms .word-card-pos {
+  margin-top: 1px;
+  background: rgba(148, 163, 184, 0.14);
+  color: #94a3b8;
+}
+
+.practice-shell[data-theme="light"] .word-card-extra-gloss .word-card-pos,
+.practice-shell[data-theme="light"] .word-card-forms .word-card-pos {
+  background: #f1f5f9;
+  color: #64748b;
+}
+
+.practice-shell .word-card-gloss-list {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.practice-shell .word-card-chip-list {
+  margin-left: 0;
+  gap: 5px;
+}
+
+.practice-shell .word-card-chip {
+  padding: 1px 8px;
+  border-radius: 7px;
+  font-size: 0.78rem;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  color: #e2e8f0;
+}
+
+.practice-shell[data-theme="light"] .word-card-chip {
+  background: #f8fafc;
+  border-color: rgba(15, 23, 42, 0.07);
+  color: #334155;
+}
+
+.practice-shell .word-card-badges {
+  margin-top: 9px;
+  gap: 5px;
+}
+
+.practice-shell .word-card-badge.is-exam,
+.practice-shell .word-modal-badge.is-exam {
+  background: rgba(59, 130, 246, 0.16);
+  color: #93c5fd;
+}
+
+.practice-shell[data-theme="light"] .word-card-badge.is-exam,
+.practice-shell[data-theme="light"] .word-modal-badge.is-exam {
+  background: #eff6ff;
+  color: #2563eb;
+}
+
+.practice-shell .word-card-enriching {
+  margin-top: 7px;
+  font-size: 0.74rem;
+  color: #94a3b8;
+}
+
+/* 底部操作按钮：圆润等高双胶囊 */
+.practice-shell .word-card-actions {
+  margin-top: 11px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(148, 163, 184, 0.14);
+  gap: 8px;
+}
+
+.practice-shell .word-card-favorite-btn,
+.practice-shell .word-card-more-btn {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 9px;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.practice-shell .word-card-more-btn {
+  background: var(--brand-soft, rgba(59, 130, 246, 0.15));
+  border-color: var(--brand-border, rgba(59, 130, 246, 0.3));
+  color: #93c5fd;
+}
+
+.practice-shell .word-card-more-btn:hover {
+  background: var(--brand, #3b82f6);
+  border-color: var(--brand, #3b82f6);
+  color: #ffffff;
+  box-shadow: none;
+}
+
+.practice-shell[data-theme="light"] .word-card-more-btn {
+  background: #eff6ff;
+  border-color: rgba(37, 99, 235, 0.2);
+  color: #2563eb;
+}
+
+.practice-shell[data-theme="light"] .word-card-more-btn:hover {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #ffffff;
+  box-shadow: none;
+}
+
+/* 「更多」完整词典弹窗 */
+.practice-shell .word-detail-modal-overlay {
+  background: rgba(8, 15, 29, 0.56);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  transition: opacity 0.18s ease, visibility 0.18s ease;
+}
+
+.practice-shell[data-theme="light"] .word-detail-modal-overlay {
+  background: rgba(15, 23, 42, 0.38);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.practice-shell .word-detail-modal {
+  width: min(660px, calc(100vw - 24px));
+  max-height: min(84dvh, 760px);
+  background: #161e31;
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  border-radius: 24px;
+  box-shadow: 0 28px 64px -12px rgba(2, 8, 23, 0.65);
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.practice-shell[data-theme="light"] .word-detail-modal {
+  background: #ffffff;
+  border-color: rgba(15, 23, 42, 0.08);
+  box-shadow: 0 24px 60px -12px rgba(15, 23, 42, 0.18);
+}
+
+.practice-shell .word-modal-header {
+  padding: 22px 24px 18px;
+  gap: 18px;
+  background: linear-gradient(180deg, rgba(59, 130, 246, 0.06), transparent);
+  border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+.practice-shell[data-theme="light"] .word-modal-header {
+  background: linear-gradient(180deg, #f8fafc, #ffffff);
+  border-bottom-color: #eef2f7;
+}
+
+.practice-shell .word-modal-image {
+  width: 176px;
+  margin-right: 0;
+  border-radius: 12px;
+  border: 1px solid rgba(148, 163, 184, 0.16);
+}
+
+.practice-shell .word-modal-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-right: 36px;
+  margin-bottom: 6px;
+}
+
+.practice-shell .word-modal-title-row .word-card-play-btn {
+  margin-left: 0;
+  width: 34px;
+  height: 34px;
+}
+
+.practice-shell .word-modal-word {
+  font-family: var(--font-body) !important;
+  font-size: 1.85rem;
+  font-weight: 750;
+  letter-spacing: -0.025em;
+  margin-bottom: 0;
+  color: #f8fafc;
+}
+
+.practice-shell[data-theme="light"] .word-modal-word {
+  color: #0f172a;
+}
+
+.practice-shell .word-modal-section-title {
+  color: #60a5fa;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+.practice-shell[data-theme="light"] .word-modal-section-title {
+  color: #2563eb;
+  border-bottom-color: #eef2f7;
+}
+
+.practice-shell .word-modal-sentence {
+  border-left: 2.5px solid var(--brand, #3b82f6);
+}
+
+.practice-shell .word-modal-phrase {
+  border-radius: 8px;
+  background: rgba(59, 130, 246, 0.12);
+  color: #dbeafe;
+}
+
+.practice-shell[data-theme="light"] .word-modal-phrase {
+  background: #eff6ff;
+  color: #1e40af;
+}
+
+@media (max-width: 640px) {
+  .practice-shell .word-modal-header {
+    flex-direction: column;
+    padding: 18px 16px 14px;
+    gap: 12px;
+  }
+
+  .practice-shell .word-modal-image {
+    width: 100%;
+    max-width: 240px;
+  }
+
+  .practice-shell .word-modal-body {
+    padding: 16px;
+  }
+}

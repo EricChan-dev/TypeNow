@@ -336,7 +336,7 @@ export function AnimationPractice({
    * 值挂在下面那层 `.practice-shell` 的 `data-theme` 上（与文本课同构），
    * 所以 `practice.css` 里所有 `[data-theme="light"]` 覆盖都能直接用。
    */
-  const [themeStyle, setThemeStyle] = useState<ThemeStyle>("dark")
+  const [themeStyle, setThemeStyle] = useState<ThemeStyle>("light")
   /** 「退出」弹窗：四选一（首页 / 课程详情 / 上一课 / 下一课），见 ExitPracticeModal */
   const [exitOpen, setExitOpen] = useState(false)
   /** 意见反馈弹窗（2026-11 与句子页统一后从顶栏进入）。 */
@@ -629,12 +629,16 @@ export function AnimationPractice({
     async function load() {
       setLoading(true)
       setLoadError(null)
+      const minLoadingWait = new Promise<void>((resolve) => {
+        window.setTimeout(resolve, 2000)
+      })
       try {
         // 顺序必须**按时间轴**，不能走练习页那套「课时内混排」：
         // 混排是给文本课防「背下一句」用的，视频课拿混排会直接播错句子。
         const [sentRes, lessonRes] = await Promise.all([
           fetch(`/api/courses/sentences?lessonId=${encodeURIComponent(lessonId)}&order=sequence`),
           fetch(`/api/courses/${encodeURIComponent(courseId)}/lessons`),
+          minLoadingWait,
         ])
         const sentJson = await sentRes.json()
         if (!sentRes.ok) {
@@ -2369,7 +2373,7 @@ export function AnimationPractice({
                               autoCorrect="off"
                               spellCheck={false}
                               lang="en"
-                               inputMode={videoSettings.tabletHandwritingEnabled ? "text" : ("latin" as "text")}
+                              inputMode={videoSettings.tabletHandwritingEnabled ? "text" : "email"}
                               enterKeyHint="done"
                               aria-label={`第 ${i + 1} 个词`}
                               onChange={(e) => handleSlotChange(i, e.target.value)}

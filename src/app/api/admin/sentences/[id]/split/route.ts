@@ -59,7 +59,6 @@ function extractJsonArray(raw: string): string {
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireAdmin()
   if (auth instanceof NextResponse) return auth
-  // AI 调用会计费且这些接口没有其它成本闸门，先检查按账号的配额（见 lib/admin-ai-quota）
   const quota = checkAdminAiQuota("sentence-split", auth.userId)
   if (!quota.allowed) {
     return NextResponse.json(quotaExceededBody(quota), { status: 429 })
@@ -67,30 +66,46 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (!db) return NextResponse.json({ error: "DB not configured" }, { status: 500 })
 
   const { id } = await params
-  const [sentence] = await db.select().from(sentences).where(and(eq(sentences.id, id), aliveSentence)).limit(1)
+  const [sentence] = await db
+    .select()
+    .from(sentences)
+    .where(and(eq(sentences.id, id), aliveSentence))
+    .limit(1)
   if (!sentence) return NextResponse.json({ error: "Not found" }, { status: 404 })
 
-  const wordCount = (sentence.english ?? "").trim().split(/\s+/).length
+  const wordCount = (sentence.english ?? "").trim().split(/\s+/).filter(Boolean).length
 
-  const raw = await llmCall({
-    systemPrompt: buildSplitPrompt(wordCount),
-    userMessage: `句子：${sentence.english}\n中文：${sentence.chinese}`,
-    temperature: 0.3,
-  })
+  try {
+    const raw = await llmCall({
+      systemPrompt: buildSplitPrompt(wordCount),
+      userMessage: `句子：${sentence.english}\n中文：${sentence.chinese}`,
+      temperature: 0.3,
+      feature: "admin_sentence_split",
+      userId: auth.userId,
+    })
 
-  const chunks = JSON.parse(extractJsonArray(raw)) as Array<{ order: number; text: string; chinese: string }>
+    const parsed = JSON.parse(extractJsonArray(raw))
+    if (!Array.isArray(parsed)) {
+      throw new Error("AI 返回的断句结果不是数组")
+    }
+    const chunks = parsed as Array<{ order: number; text: string; chinese: string }>
 
-  await db.update(sentences).set({ chunks }).where(eq(sentences.id, id))
+    await db.update(sentences).set({ chunks }).where(eq(sentences.id, id))
 
-  // AI 调用是**花钱**的动作，这次改动让"谁在什么时候对哪句话跑了拆分、花了多少配额"
-  // 第一次变得可查 —— 之前只能看到 chunks 被换掉了，不知道是谁换的。
-  await logAdminAction(auth, {
-    action: "split",
-    targetType: "sentence",
-    targetId: id,
-    targetLabel: sentenceAuditLabel(sentence.chinese),
-    detail: { chunkCount: Array.isArray(chunks) ? chunks.length : null },
-  }, request)
+    await logAdminAction(auth, {
+      action: "split",
+      targetType: "sentence",
+      targetId: id,
+      targetLabel: sentenceAuditLabel(sentence.chinese),
+      detail: { chunkCount: chunks.length },
+    }, request)
 
-  return NextResponse.json({ data: { chunks } })
+    return NextResponse.json({ data: { chunks } })
+  } catch (e) {
+    console.error("[admin/sentences/[id]/split POST]", e)
+    return NextResponse.json(
+      { error: "AI 拆分失败，请稍后重试" },
+      { status: 500 },
+    )
+  }
 }

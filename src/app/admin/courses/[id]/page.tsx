@@ -3,18 +3,41 @@
 import { useEffect, useState, useCallback } from "react"
 import { useParams, useRouter } from "next/navigation"
 import {
-  Row, Col, Card, Typography, Button, Tag, Table, Modal, Form,
-  Input, Space, Popconfirm, message, Spin, Tooltip, Image,
-  Select, Collapse, Progress,
+  App,
+  Row,
+  Col,
+  Card,
+  Typography,
+  Button,
+  Tag,
+  Table,
+  Modal,
+  Form,
+  Input,
+  InputNumber,
+  Space,
+  Spin,
+  Image,
+  Select,
+  Collapse,
+  Progress,
+  Upload,
 } from "antd"
 import {
-  ArrowLeftOutlined, PlusOutlined, EditOutlined, DeleteOutlined,
-  ThunderboltOutlined, UnorderedListOutlined, MinusCircleOutlined,
+  ArrowLeftOutlined,
+  PlusOutlined,
+  EditOutlined,
+  DeleteOutlined,
+  ThunderboltOutlined,
+  UnorderedListOutlined,
+  MinusCircleOutlined,
+  InboxOutlined,
 } from "@ant-design/icons"
 import { COURSE_CATEGORIES } from "@/types/course"
-import { InboxOutlined } from "@ant-design/icons"
-import { Upload } from "antd"
+import { VERSION_OPTIONS, EDITION_KEYS, editionLabel, versionLabel } from "@/lib/textbook-taxonomy"
 import type { UploadFile } from "antd"
+import DeleteRestoreButton from "@/components/admin/DeleteRestoreButton"
+import { useAdminMobile } from "@/lib/hooks/useAdminMobile"
 
 const { Title, Text, Paragraph } = Typography
 const { Dragger } = Upload
@@ -23,6 +46,7 @@ interface Lesson {
   id: string
   courseId: string
   title: string
+  titleZh: string | null
   summary: string | null
   sortOrder: number
   createdAt: string
@@ -41,6 +65,9 @@ interface CourseDetail {
   coverUrl: string | null
   categoryKey: string | null
   subCategoryKey: string | null
+  textbookVersion: string | null
+  editionTag: string | null
+  contentType?: "text" | "video"
   sourceName: string
   isPublished: number
   learnerCount: number
@@ -59,9 +86,24 @@ function getCategoryLabel(key: string | null) {
   return key
 }
 
+/** 从进度描述中用正则提取当前章节序号（1-based），避免 "11/12".includes("1/") 的子串碰撞回跳 */
+function computeCreatePercent(progressText: string, totalLessons: number): number {
+  if (totalLessons <= 0) return 0
+  const m = progressText.match(/(\d+)\s*\/\s*(\d+)/)
+  if (!m) return 0
+  const current = Number(m[1])
+  if (!Number.isFinite(current) || current < 1) return 0
+  // AI 拆分阶段算半步，使进度条更平滑
+  const halfStep = progressText.includes("拆分") ? 0.5 : 0
+  return Math.min(99, Math.round(((current - 1 + halfStep) / totalLessons) * 100))
+}
+
 export default function CourseDetailPage() {
   const { id } = useParams<{ id: string }>()
   const router = useRouter()
+  const { message } = App.useApp()
+  const isMobile = useAdminMobile()
+
   const [course, setCourse] = useState<CourseDetail | null>(null)
   const [loading, setLoading] = useState(true)
   const [lessonModal, setLessonModal] = useState<{ open: boolean; lesson?: Lesson }>({ open: false })
@@ -88,7 +130,7 @@ export default function CourseDetailPage() {
   const mainCategories = COURSE_CATEGORIES.filter((c) => c.key !== "all")
   const subCategories = mainCategories.find((c) => c.key === categoryKey)?.subCategories ?? []
 
-  const loadCourse = useCallback(async () => {
+  const fetchCourse = useCallback(async () => {
     setLoading(true)
     try {
       const res = await fetch(`/api/admin/courses/${id}`)
@@ -100,12 +142,17 @@ export default function CourseDetailPage() {
     } finally {
       setLoading(false)
     }
-  }, [id])
+  }, [id, message])
 
-  useEffect(() => { loadCourse() }, [loadCourse])
+  useEffect(() => {
+    void fetchCourse()
+  }, [fetchCourse])
 
   async function handleImageUpload(file: File) {
-    if (file.size > 1 * 1024 * 1024) { message.error("图片不能超过 1MB"); return false }
+    if (file.size > 1 * 1024 * 1024) {
+      message.error("图片不能超过 1MB")
+      return false
+    }
     setUploading(true)
     try {
       const fd = new FormData()
@@ -113,9 +160,8 @@ export default function CourseDetailPage() {
       const res = await fetch("/api/admin/upload/image", { method: "POST", body: fd })
       const json = await res.json()
       if (!res.ok) throw new Error(json.error)
-      // 2026-10 起接口返回 { url }（内容寻址文件路径），不再是 base64 dataURL。
       setCoverDataUrl(json.url)
-      editForm.setFieldValue("cover_url", json.url)
+      editForm.setFieldValue("coverUrl", json.url)
     } catch (err) {
       message.error(err instanceof Error ? err.message : "上传失败")
     } finally {
@@ -131,9 +177,12 @@ export default function CourseDetailPage() {
     editForm.setFieldsValue({
       title: course.title,
       description: course.description,
-      source_name: course.sourceName,
-      category_key: course.categoryKey,
-      sub_category_key: course.subCategoryKey,
+      sourceName: course.sourceName,
+      categoryKey: course.categoryKey ?? undefined,
+      subCategoryKey: course.subCategoryKey ?? undefined,
+      textbookVersion: course.textbookVersion ?? undefined,
+      editionTag: course.editionTag ?? undefined,
+      contentType: course.contentType ?? "text",
     })
     setEditModal(true)
   }
@@ -147,21 +196,19 @@ export default function CourseDetailPage() {
         body: JSON.stringify({
           title: values.title,
           description: values.description || null,
-          // 修复（2026-10，随封面接口改造一并）：这里原来发的是 snake_case
-          // （cover_url/category_key/…），而 PUT /api/admin/courses/[id] 解构的
-          // 是 camelCase —— 结果这个弹窗除了标题和简介，其它字段（含封面）
-          // 从来就没保存成功过。列表页的编辑弹窗（admin/courses/page.tsx）
-          // 一直是对的，这边对齐它。
           coverUrl: coverDataUrl ?? course?.coverUrl ?? null,
-          categoryKey: values.category_key || null,
-          subCategoryKey: values.sub_category_key || null,
-          sourceName: values.source_name || "官方",
+          categoryKey: values.categoryKey || null,
+          subCategoryKey: values.subCategoryKey || null,
+          textbookVersion: values.textbookVersion || null,
+          editionTag: values.editionTag || null,
+          contentType: values.contentType || "text",
+          sourceName: values.sourceName || "官方",
         }),
       })
       if (!res.ok) throw new Error("保存失败")
       message.success("保存成功")
       setEditModal(false)
-      loadCourse()
+      void fetchCourse()
     } catch (err) {
       message.error(err instanceof Error ? err.message : "保存失败")
     } finally {
@@ -169,15 +216,33 @@ export default function CourseDetailPage() {
     }
   }
 
-  async function handleLessonSave(values: { title: string; summary?: string }) {
+  async function handleLessonSave(values: {
+    title: string
+    titleZh?: string
+    summary?: string
+    sortOrder?: number
+  }) {
     setSaving(true)
     try {
       const isEdit = !!lessonModal.lesson
       const url = isEdit ? `/api/admin/lessons/${lessonModal.lesson!.id}` : "/api/admin/lessons"
       const method = isEdit ? "PUT" : "POST"
+      const fallbackSort =
+        Math.max(-1, ...(course?.lessons.map((l) => l.sortOrder ?? 0) ?? [])) + 1
       const body = isEdit
-        ? { title: values.title, summary: values.summary || null }
-        : { courseId: id, title: values.title, summary: values.summary || null, sortOrder: (course?.lessons.length ?? 0) }
+        ? {
+            title: values.title,
+            titleZh: values.titleZh?.trim() || null,
+            summary: values.summary || null,
+            sortOrder: values.sortOrder ?? lessonModal.lesson!.sortOrder,
+          }
+        : {
+            courseId: id,
+            title: values.title,
+            titleZh: values.titleZh?.trim() || null,
+            summary: values.summary || null,
+            sortOrder: values.sortOrder ?? fallbackSort,
+          }
       const res = await fetch(url, {
         method,
         headers: { "Content-Type": "application/json" },
@@ -187,22 +252,11 @@ export default function CourseDetailPage() {
       message.success(isEdit ? "章节已更新" : "章节已创建")
       setLessonModal({ open: false })
       lessonForm.resetFields()
-      loadCourse()
+      void fetchCourse()
     } catch (err) {
       message.error(err instanceof Error ? err.message : "保存失败")
     } finally {
       setSaving(false)
-    }
-  }
-
-  async function deleteLesson(lessonId: string) {
-    try {
-      const res = await fetch(`/api/admin/lessons/${lessonId}`, { method: "DELETE" })
-      if (!res.ok) throw new Error("删除失败")
-      message.success("章节已删除")
-      loadCourse()
-    } catch {
-      message.error("删除失败")
     }
   }
 
@@ -211,18 +265,28 @@ export default function CourseDetailPage() {
     try {
       let res: Response
       if (aiTab === "file") {
-        if (!aiFile?.originFileObj) return message.error("请先选择文件")
+        if (!aiFile?.originFileObj) {
+          message.error("请先选择文件")
+          return
+        }
         const form = new FormData()
         form.append("file", aiFile.originFileObj)
         form.append("lessonCount", aiLessonCount)
         form.append("sentencesPerLesson", aiSentencesPerLesson)
         res = await fetch(`/api/admin/courses/${id}/ai-generate`, { method: "POST", body: form })
       } else {
-        if (!aiText.trim()) return message.error("请输入文本内容")
+        if (!aiText.trim()) {
+          message.error("请输入文本内容")
+          return
+        }
         res = await fetch(`/api/admin/courses/${id}/ai-generate`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text: aiText, lessonCount: aiLessonCount, sentencesPerLesson: aiSentencesPerLesson }),
+          body: JSON.stringify({
+            text: aiText,
+            lessonCount: aiLessonCount,
+            sentencesPerLesson: aiSentencesPerLesson,
+          }),
         })
       }
       const json = await res.json()
@@ -239,7 +303,10 @@ export default function CourseDetailPage() {
 
   async function handleConfirmCreate() {
     setCreating(true)
-    const baseOrder = course?.lessons.length ?? 0
+    const baseOrder =
+      Math.max(-1, ...(course?.lessons.map((l) => l.sortOrder ?? 0) ?? [])) + 1
+    let createdCount = 0
+    let failedCount = 0
     try {
       for (let i = 0; i < previewLessons.length; i++) {
         const pl = previewLessons[i]
@@ -247,37 +314,63 @@ export default function CourseDetailPage() {
         const lessonRes = await fetch("/api/admin/lessons", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ courseId: id, title: pl.title, summary: pl.summary || null, sortOrder: baseOrder + i }),
+          body: JSON.stringify({
+            courseId: id,
+            title: pl.title,
+            summary: pl.summary || null,
+            sortOrder: baseOrder + i,
+          }),
         })
         const lessonJson = await lessonRes.json()
         if (!lessonRes.ok) throw new Error(lessonJson.error)
         const newLessonId: string = lessonJson.data.id
 
-        // 顺序创建句子，收集 ID
         const sentenceIds: string[] = []
         for (let j = 0; j < pl.sentences.length; j++) {
           const s = pl.sentences[j]
-          const sRes = await fetch("/api/admin/sentences", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ lessonId: newLessonId, english: s.english, chinese: s.chinese, sortOrder: j }),
-          })
-          const sJson = await sRes.json()
-          if (sRes.ok) sentenceIds.push(sJson.data.id)
+          if (!s.english.trim()) continue
+          try {
+            const sRes = await fetch("/api/admin/sentences", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                lessonId: newLessonId,
+                english: s.english.trim(),
+                chinese: s.chinese.trim(),
+                sortOrder: j,
+              }),
+            })
+            const sJson = await sRes.json().catch(() => ({}))
+            if (sRes.ok && sJson?.data?.id) {
+              sentenceIds.push(sJson.data.id)
+              createdCount++
+            } else {
+              failedCount++
+            }
+          } catch {
+            failedCount++
+          }
         }
 
-        // 并行 AI 拆分本章节所有句子
         setCreateProgress(`第 ${i + 1}/${previewLessons.length} 章节 - AI 拆分中…`)
         await Promise.allSettled(
-          sentenceIds.map((sid) => fetch(`/api/admin/sentences/${sid}/split`, { method: "POST" }))
+          sentenceIds.map((sid) => fetch(`/api/admin/sentences/${sid}/split`, { method: "POST" })),
         )
       }
-      const totalSentences = previewLessons.reduce((sum, l) => sum + l.sentences.length, 0)
-      message.success(`已创建 ${previewLessons.length} 个章节，${totalSentences} 条句子，并完成 AI 拆分`)
+
+      if (failedCount > 0) {
+        message.warning(
+          `已创建 ${previewLessons.length} 个章节，成功保存 ${createdCount} 条句子，有 ${failedCount} 条句子创建失败`,
+        )
+      } else {
+        message.success(
+          `已创建 ${previewLessons.length} 个章节、${createdCount} 条句子，并完成 AI 拆分`,
+        )
+      }
       setPreviewOpen(false)
       setAiText("")
       setAiFile(null)
-      loadCourse()
+      void fetchCourse()
     } catch (err) {
       message.error(err instanceof Error ? err.message : "创建失败")
     } finally {
@@ -288,61 +381,161 @@ export default function CourseDetailPage() {
 
   const lessonColumns = [
     { dataIndex: "sortOrder", title: "序号", width: 60, render: (v: number) => v + 1 },
-    { dataIndex: "title", title: "标题", ellipsis: true },
-    { dataIndex: "summary", title: "简介", ellipsis: true, render: (v: string | null) => v ?? "-" },
+    {
+      dataIndex: "title",
+      title: "标题",
+      ellipsis: true,
+      render: (v: string, r: Lesson) =>
+        r.titleZh ? (
+          <span>
+            {v}{" "}
+            <Text type="secondary" style={{ fontSize: 12 }}>
+              （{r.titleZh}）
+            </Text>
+          </span>
+        ) : (
+          v
+        ),
+    },
+    {
+      dataIndex: "summary",
+      title: "简介",
+      ellipsis: true,
+      render: (v: string | null) => v ?? "-",
+    },
     {
       title: "操作",
-      fixed: "right" as const,
-      width: 160,
+      fixed: isMobile ? undefined : ("right" as const),
+      width: 210,
       render: (_: unknown, record: Lesson) => (
         <Space onClick={(e) => e.stopPropagation()}>
-          <Button size="small" icon={<UnorderedListOutlined />}
-            onClick={() => router.push(`/admin/courses/${id}/lessons/${record.id}`)}>
-            详情
+          <Button
+            size="small"
+            icon={<UnorderedListOutlined />}
+            onClick={() => router.push(`/admin/courses/${id}/lessons/${record.id}`)}
+          >
+            句子工作台
           </Button>
-          <Button size="small" icon={<EditOutlined />}
-            onClick={() => { lessonForm.setFieldsValue({ title: record.title, summary: record.summary }); setLessonModal({ open: true, lesson: record }) }}>
+          <Button
+            size="small"
+            icon={<EditOutlined />}
+            onClick={() => {
+              lessonForm.setFieldsValue({
+                title: record.title,
+                titleZh: record.titleZh ?? "",
+                summary: record.summary ?? "",
+                sortOrder: record.sortOrder,
+              })
+              setLessonModal({ open: true, lesson: record })
+            }}
+          >
             编辑
           </Button>
-          <Popconfirm title="确定删除此章节？" onConfirm={() => deleteLesson(record.id)}>
-            <Button size="small" danger icon={<DeleteOutlined />} />
-          </Popconfirm>
+          <DeleteRestoreButton
+            basePath="/api/admin/lessons"
+            id={record.id}
+            isDeleted={false}
+            hasChildren
+            onDone={fetchCourse}
+          />
         </Space>
       ),
     },
   ]
 
-  if (loading) return <div style={{ textAlign: "center", padding: 80 }}><Spin size="large" /></div>
+  if (loading) {
+    return (
+      <div style={{ textAlign: "center", padding: 80 }}>
+        <Spin size="large" />
+      </div>
+    )
+  }
   if (!course) return <div style={{ padding: 24 }}>课程不存在</div>
 
   return (
     <div style={{ padding: 24 }}>
-      <Button icon={<ArrowLeftOutlined />} type="link" onClick={() => router.push("/admin/courses")} style={{ paddingLeft: 0, marginBottom: 16 }}>
+      <Button
+        icon={<ArrowLeftOutlined />}
+        type="link"
+        onClick={() => router.push("/admin/courses")}
+        style={{ paddingLeft: 0, marginBottom: 16 }}
+      >
         返回课程列表
       </Button>
 
-      <Row gutter={24}>
-        {/* 左侧：基本信息 */}
+      <Row gutter={[24, 24]}>
         <Col xs={24} lg={8}>
           <Card
             title="课程信息"
-            extra={<Button size="small" icon={<EditOutlined />} onClick={openEditModal}>编辑</Button>}
+            extra={
+              <Button size="small" icon={<EditOutlined />} onClick={openEditModal}>
+                编辑
+              </Button>
+            }
           >
             {course.coverUrl ? (
-              <Image src={course.coverUrl} style={{ width: "100%", aspectRatio: "16/9", objectFit: "cover", borderRadius: 4, marginBottom: 16 }} preview={false} alt="封面" />
+              <Image
+                src={course.coverUrl}
+                style={{
+                  width: "100%",
+                  aspectRatio: "16/9",
+                  objectFit: "cover",
+                  borderRadius: 4,
+                  marginBottom: 16,
+                }}
+                preview={false}
+                alt="封面"
+              />
             ) : (
-              <div style={{ width: "100%", aspectRatio: "16/9", background: "linear-gradient(135deg,#6366f1,#a855f7)", borderRadius: 4, marginBottom: 16, display: "flex", alignItems: "center", justifyContent: "center" }}>
+              <div
+                style={{
+                  width: "100%",
+                  aspectRatio: "16/9",
+                  background: "linear-gradient(135deg,#6366f1,#a855f7)",
+                  borderRadius: 4,
+                  marginBottom: 16,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
                 <Text style={{ color: "#fff", fontSize: 14 }}>暂无封面</Text>
               </div>
             )}
-            <Title level={4} style={{ marginTop: 0 }}>{course.title}</Title>
-            {course.description && <Paragraph type="secondary" style={{ fontSize: 13 }}>{course.description}</Paragraph>}
+            <Title level={4} style={{ marginTop: 0 }}>
+              {course.title}
+            </Title>
+            {course.description && (
+              <Paragraph type="secondary" style={{ fontSize: 13 }}>
+                {course.description}
+              </Paragraph>
+            )}
             <Space direction="vertical" size={4} style={{ width: "100%" }}>
               <Text type="secondary" style={{ fontSize: 12 }}>
-                分类：{getCategoryLabel(course.subCategoryKey) !== "-" ? getCategoryLabel(course.subCategoryKey) : getCategoryLabel(course.categoryKey)}
+                分类：
+                {getCategoryLabel(course.subCategoryKey) !== "-"
+                  ? `${getCategoryLabel(course.categoryKey)} / ${getCategoryLabel(course.subCategoryKey)}`
+                  : getCategoryLabel(course.categoryKey)}
               </Text>
-              <Text type="secondary" style={{ fontSize: 12 }}>来源：{course.sourceName}</Text>
-              <Text type="secondary" style={{ fontSize: 12 }}>学习人数：{course.learnerCount}</Text>
+              {course.textbookVersion && (
+                <Text type="secondary" style={{ fontSize: 12 }}>
+                  教材版本：{versionLabel(course.textbookVersion)}
+                </Text>
+              )}
+              {course.editionTag && (
+                <Text type="secondary" style={{ fontSize: 12 }}>
+                  年份标签：{editionLabel(course.editionTag)}
+                </Text>
+              )}
+              <Text type="secondary" style={{ fontSize: 12 }}>
+                课型：{course.contentType === "video" ? "视频课" : "文本课"}
+              </Text>
+              <Text type="secondary" style={{ fontSize: 12 }}>
+                来源：{course.sourceName}
+              </Text>
+              <Text type="secondary" style={{ fontSize: 12 }}>
+                学习人数：{course.learnerCount}
+              </Text>
               <Tag color={course.isPublished ? "green" : "default"} style={{ marginTop: 8 }}>
                 {course.isPublished ? "已启用" : "未启用"}
               </Tag>
@@ -350,16 +543,32 @@ export default function CourseDetailPage() {
           </Card>
         </Col>
 
-        {/* 右侧：章节列表 */}
         <Col xs={24} lg={16}>
           <Card
             title={`章节列表（共 ${course.lessons.length} 节）`}
             extra={
-              <Space>
-                <Button icon={<ThunderboltOutlined />} onClick={() => { setAiTab("text"); setAiInputOpen(true) }}>
+              <Space wrap>
+                <Button
+                  icon={<ThunderboltOutlined />}
+                  onClick={() => {
+                    setAiTab("text")
+                    setAiInputOpen(true)
+                  }}
+                >
                   一键生成
                 </Button>
-                <Button type="primary" icon={<PlusOutlined />} onClick={() => { lessonForm.resetFields(); setLessonModal({ open: true }) }}>
+                <Button
+                  type="primary"
+                  icon={<PlusOutlined />}
+                  onClick={() => {
+                    lessonForm.resetFields()
+                    lessonForm.setFieldsValue({
+                      sortOrder:
+                        Math.max(-1, ...course.lessons.map((l) => l.sortOrder ?? 0)) + 1,
+                    })
+                    setLessonModal({ open: true })
+                  }}
+                >
                   新增章节
                 </Button>
               </Space>
@@ -382,9 +591,25 @@ export default function CourseDetailPage() {
       </Row>
 
       {/* 编辑基本信息 Modal */}
-      <Modal title="编辑课程信息" open={editModal} onCancel={() => setEditModal(false)} footer={null} width={600}>
-        <Form form={editForm} layout="vertical" onFinish={handleEditSave} style={{ marginTop: 16 }}>
-          <Form.Item name="title" label="课程标题" rules={[{ required: true }]}>
+      <Modal
+        title="编辑课程信息"
+        open={editModal}
+        onCancel={() => setEditModal(false)}
+        footer={null}
+        width={640}
+        destroyOnHidden
+      >
+        <Form
+          form={editForm}
+          layout="vertical"
+          onFinish={handleEditSave}
+          style={{ marginTop: 16 }}
+        >
+          <Form.Item
+            name="title"
+            label="课程标题"
+            rules={[{ required: true, message: "请输入课程标题" }]}
+          >
             <Input />
           </Form.Item>
           <Form.Item name="description" label="课程简介">
@@ -393,52 +618,99 @@ export default function CourseDetailPage() {
           <Form.Item label="封面图片（最大 1MB）">
             <Row gutter={12}>
               <Col flex="auto">
-                <Dragger accept="image/*" beforeUpload={handleImageUpload} fileList={[] as UploadFile[]} showUploadList={false} disabled={uploading}>
-                  <p className="ant-upload-drag-icon"><InboxOutlined /></p>
+                <Dragger
+                  accept="image/*"
+                  beforeUpload={handleImageUpload}
+                  fileList={[] as UploadFile[]}
+                  showUploadList={false}
+                  disabled={uploading}
+                >
+                  <p className="ant-upload-drag-icon">
+                    <InboxOutlined />
+                  </p>
                   <p className="ant-upload-text">点击或拖拽上传</p>
                 </Dragger>
               </Col>
               {(coverDataUrl || course.coverUrl) && (
                 <Col>
-                  <Image src={coverDataUrl ?? course.coverUrl ?? ""} width={120} height={67} style={{ objectFit: "cover", borderRadius: 4 }} preview={false} alt="预览" />
+                  <Image
+                    src={coverDataUrl ?? course.coverUrl ?? ""}
+                    width={120}
+                    height={67}
+                    style={{ objectFit: "cover", borderRadius: 4 }}
+                    preview={false}
+                    alt="预览"
+                  />
                 </Col>
               )}
             </Row>
           </Form.Item>
           <Row gutter={16}>
-            <Col span={12}>
-              <Form.Item name="category_key" label="主分类">
-                <Input.Search readOnly style={{ display: "none" }} />
-                <select
-                  style={{ width: "100%", padding: "4px 8px", border: "1px solid #d9d9d9", borderRadius: 6, background: "transparent", color: "inherit" }}
-                  value={categoryKey ?? ""}
-                  onChange={(e) => { setCategoryKey(e.target.value || null); editForm.setFieldValue("category_key", e.target.value || null); editForm.setFieldValue("sub_category_key", null) }}
-                >
-                  <option value="">不限</option>
-                  {mainCategories.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
-                </select>
+            <Col xs={24} sm={12}>
+              <Form.Item name="categoryKey" label="主分类">
+                <Select
+                  allowClear
+                  placeholder="选择主分类"
+                  options={mainCategories.map((c) => ({ label: c.label, value: c.key }))}
+                  onChange={(v) => {
+                    setCategoryKey(v ?? null)
+                    editForm.setFieldValue("subCategoryKey", undefined)
+                  }}
+                />
               </Form.Item>
             </Col>
-            <Col span={12}>
-              <Form.Item name="sub_category_key" label="子分类">
-                <select
-                  style={{ width: "100%", padding: "4px 8px", border: "1px solid #d9d9d9", borderRadius: 6, background: "transparent", color: "inherit" }}
-                  disabled={!categoryKey}
-                  defaultValue=""
-                >
-                  <option value="">不限</option>
-                  {subCategories.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
-                </select>
+            <Col xs={24} sm={12}>
+              <Form.Item name="subCategoryKey" label="子分类">
+                <Select
+                  allowClear
+                  placeholder="选择子分类"
+                  disabled={!categoryKey || subCategories.length === 0}
+                  options={subCategories.map((c) => ({ label: c.label, value: c.key }))}
+                />
               </Form.Item>
             </Col>
           </Row>
-          <Form.Item name="source_name" label="来源名称">
+          <Row gutter={16}>
+            <Col xs={24} sm={8}>
+              <Form.Item name="contentType" label="课型">
+                <Select
+                  options={[
+                    { label: "文本句子课", value: "text" },
+                    { label: "视频跟练课", value: "video" },
+                  ]}
+                />
+              </Form.Item>
+            </Col>
+            <Col xs={24} sm={8}>
+              <Form.Item name="textbookVersion" label="教材版本">
+                <Select
+                  allowClear
+                  showSearch
+                  optionFilterProp="label"
+                  placeholder="可选"
+                  options={VERSION_OPTIONS.map((v) => ({ label: v.label, value: v.key }))}
+                />
+              </Form.Item>
+            </Col>
+            <Col xs={24} sm={8}>
+              <Form.Item name="editionTag" label="年份标签">
+                <Select
+                  allowClear
+                  placeholder="可选"
+                  options={EDITION_KEYS.map((k) => ({ label: editionLabel(k), value: k }))}
+                />
+              </Form.Item>
+            </Col>
+          </Row>
+          <Form.Item name="sourceName" label="来源名称">
             <Input />
           </Form.Item>
           <Form.Item style={{ marginBottom: 0, textAlign: "right" }}>
             <Space>
               <Button onClick={() => setEditModal(false)}>取消</Button>
-              <Button type="primary" htmlType="submit" loading={saving}>保存</Button>
+              <Button type="primary" htmlType="submit" loading={saving}>
+                保存
+              </Button>
             </Space>
           </Form.Item>
         </Form>
@@ -450,18 +722,36 @@ export default function CourseDetailPage() {
         open={lessonModal.open}
         onCancel={() => setLessonModal({ open: false })}
         footer={null}
+        destroyOnHidden
       >
-        <Form form={lessonForm} layout="vertical" onFinish={handleLessonSave} style={{ marginTop: 16 }}>
-          <Form.Item name="title" label="章节标题" rules={[{ required: true, message: "请输入章节标题" }]}>
+        <Form
+          form={lessonForm}
+          layout="vertical"
+          onFinish={handleLessonSave}
+          style={{ marginTop: 16 }}
+        >
+          <Form.Item
+            name="title"
+            label="章节标题"
+            rules={[{ required: true, message: "请输入章节标题" }]}
+          >
             <Input />
+          </Form.Item>
+          <Form.Item name="titleZh" label="中文标题（可选，视频课剧集译名等）">
+            <Input placeholder="留空则不显示副标题" />
           </Form.Item>
           <Form.Item name="summary" label="章节简介">
             <Input.TextArea rows={2} />
           </Form.Item>
+          <Form.Item name="sortOrder" label="排序序号（从 0 开始，越小越靠前）">
+            <InputNumber min={0} style={{ width: 160 }} />
+          </Form.Item>
           <Form.Item style={{ marginBottom: 0, textAlign: "right" }}>
             <Space>
               <Button onClick={() => setLessonModal({ open: false })}>取消</Button>
-              <Button type="primary" htmlType="submit" loading={saving}>保存</Button>
+              <Button type="primary" htmlType="submit" loading={saving}>
+                保存
+              </Button>
             </Space>
           </Form.Item>
         </Form>
@@ -471,17 +761,23 @@ export default function CourseDetailPage() {
       <Modal
         title="AI 一键生成课程内容"
         open={aiInputOpen}
-        onCancel={() => { setAiInputOpen(false); setAiFile(null) }}
+        onCancel={() => {
+          setAiInputOpen(false)
+          setAiFile(null)
+        }}
         footer={null}
         width={620}
         destroyOnHidden
       >
-        {/* 参数行 */}
         <Row gutter={16} style={{ marginBottom: 16, marginTop: 8 }}>
           <Col span={12}>
             <Space>
               <Text style={{ fontSize: 13, whiteSpace: "nowrap" }}>章节数量</Text>
-              <Select value={aiLessonCount} onChange={setAiLessonCount} style={{ width: 100 }} size="small"
+              <Select
+                value={aiLessonCount}
+                onChange={setAiLessonCount}
+                style={{ width: 100 }}
+                size="small"
                 options={[
                   { value: "auto", label: "自动" },
                   { value: "3", label: "3 章" },
@@ -495,7 +791,11 @@ export default function CourseDetailPage() {
           <Col span={12}>
             <Space>
               <Text style={{ fontSize: 13, whiteSpace: "nowrap" }}>每章句数</Text>
-              <Select value={aiSentencesPerLesson} onChange={setAiSentencesPerLesson} style={{ width: 100 }} size="small"
+              <Select
+                value={aiSentencesPerLesson}
+                onChange={setAiSentencesPerLesson}
+                style={{ width: 100 }}
+                size="small"
                 options={[
                   { value: "auto", label: "自动" },
                   { value: "5", label: "5 句" },
@@ -508,15 +808,26 @@ export default function CourseDetailPage() {
           </Col>
         </Row>
 
-        {/* 两个 Tab */}
-        <div style={{ borderBottom: "1px solid var(--ant-color-border)", marginBottom: 16, display: "flex", gap: 0 }}>
+        <div
+          style={{
+            borderBottom: "1px solid var(--ant-color-border)",
+            marginBottom: 16,
+            display: "flex",
+            gap: 0,
+          }}
+        >
           {(["text", "file"] as const).map((key) => (
             <button
               key={key}
+              type="button"
               onClick={() => setAiTab(key)}
               style={{
-                padding: "8px 16px", border: "none", background: "none", cursor: "pointer",
-                fontSize: 14, fontWeight: aiTab === key ? 600 : 400,
+                padding: "8px 16px",
+                border: "none",
+                background: "none",
+                cursor: "pointer",
+                fontSize: 14,
+                fontWeight: aiTab === key ? 600 : 400,
                 color: aiTab === key ? "#6366f1" : "inherit",
                 borderBottom: aiTab === key ? "2px solid #6366f1" : "2px solid transparent",
               }}
@@ -537,7 +848,13 @@ export default function CourseDetailPage() {
               onChange={(e) => setAiText(e.target.value)}
               style={{ resize: "none" }}
             />
-            <Button type="primary" block loading={aiGenerating} disabled={!aiText.trim()} onClick={handleAiGenerate}>
+            <Button
+              type="primary"
+              block
+              loading={aiGenerating}
+              disabled={!aiText.trim()}
+              onClick={handleAiGenerate}
+            >
               开始生成
             </Button>
           </Space>
@@ -555,9 +872,17 @@ export default function CourseDetailPage() {
                 <InboxOutlined style={{ fontSize: 40, color: "#6366f1" }} />
               </p>
               <p style={{ fontSize: 14, marginTop: 8 }}>点击或拖拽文件到此处</p>
-              <p style={{ fontSize: 12, color: "#999", marginTop: 4 }}>支持 PDF、Word（.docx/.doc）、TXT</p>
+              <p style={{ fontSize: 12, color: "#999", marginTop: 4 }}>
+                支持 PDF、Word（.docx/.doc）、TXT
+              </p>
             </Upload.Dragger>
-            <Button type="primary" block loading={aiGenerating} disabled={!aiFile} onClick={handleAiGenerate}>
+            <Button
+              type="primary"
+              block
+              loading={aiGenerating}
+              disabled={!aiFile}
+              onClick={handleAiGenerate}
+            >
               开始生成
             </Button>
           </Space>
@@ -573,22 +898,30 @@ export default function CourseDetailPage() {
         destroyOnHidden
         footer={
           <Space>
-            <Button onClick={() => setPreviewOpen(false)} disabled={creating}>取消</Button>
+            <Button onClick={() => setPreviewOpen(false)} disabled={creating}>
+              取消
+            </Button>
             <Button
               type="primary"
               loading={creating}
               disabled={previewLessons.length === 0}
               onClick={handleConfirmCreate}
             >
-              确认创建 {previewLessons.length} 章节 / {previewLessons.reduce((n, l) => n + l.sentences.length, 0)} 句子
+              确认创建 {previewLessons.length} 章节 /{" "}
+              {previewLessons.reduce((n, l) => n + l.sentences.length, 0)} 句子
             </Button>
           </Space>
         }
       >
         {creating && (
           <div style={{ marginBottom: 16 }}>
-            <Progress percent={Math.round((previewLessons.indexOf(previewLessons.find((_, i) => createProgress.includes(`${i + 1}/`)) ?? previewLessons[0]) / previewLessons.length) * 100)} status="active" />
-            <Text type="secondary" style={{ fontSize: 12 }}>{createProgress}</Text>
+            <Progress
+              percent={computeCreatePercent(createProgress, previewLessons.length)}
+              status="active"
+            />
+            <Text type="secondary" style={{ fontSize: 12 }}>
+              {createProgress}
+            </Text>
           </div>
         )}
         <div style={{ maxHeight: "60vh", overflowY: "auto", paddingRight: 4 }}>
@@ -601,14 +934,22 @@ export default function CourseDetailPage() {
                   <Input
                     size="small"
                     value={lesson.title}
-                    onChange={(e) => setPreviewLessons((prev) => prev.map((l, i) => i === li ? { ...l, title: e.target.value } : l))}
+                    onChange={(e) =>
+                      setPreviewLessons((prev) =>
+                        prev.map((l, i) => (i === li ? { ...l, title: e.target.value } : l)),
+                      )
+                    }
                     style={{ width: 220, fontWeight: 600 }}
                     placeholder="章节标题"
                   />
                   <Input
                     size="small"
                     value={lesson.summary}
-                    onChange={(e) => setPreviewLessons((prev) => prev.map((l, i) => i === li ? { ...l, summary: e.target.value } : l))}
+                    onChange={(e) =>
+                      setPreviewLessons((prev) =>
+                        prev.map((l, i) => (i === li ? { ...l, summary: e.target.value } : l)),
+                      )
+                    }
                     style={{ flex: 1, minWidth: 160 }}
                     placeholder="章节简介"
                   />
@@ -620,37 +961,92 @@ export default function CourseDetailPage() {
                   type="text"
                   danger
                   icon={<DeleteOutlined />}
-                  onClick={(e) => { e.stopPropagation(); setPreviewLessons((prev) => prev.filter((_, i) => i !== li)) }}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    setPreviewLessons((prev) => prev.filter((_, i) => i !== li))
+                  }}
                 />
               ),
               children: (
                 <div>
-                  {/* 表头 */}
-                  <div style={{ display: "flex", gap: 8, padding: "0 0 6px", borderBottom: "1px solid var(--ant-color-border)", marginBottom: 6 }}>
-                    <div style={{ flex: 2, fontSize: 12, color: "var(--ant-color-text-secondary)" }}>英文句子</div>
-                    <div style={{ flex: 1, fontSize: 12, color: "var(--ant-color-text-secondary)" }}>中文翻译</div>
+                  <div
+                    style={{
+                      display: "flex",
+                      gap: 8,
+                      padding: "0 0 6px",
+                      borderBottom: "1px solid var(--ant-color-border)",
+                      marginBottom: 6,
+                    }}
+                  >
+                    <div
+                      style={{ flex: 2, fontSize: 12, color: "var(--ant-color-text-secondary)" }}
+                    >
+                      英文句子
+                    </div>
+                    <div
+                      style={{ flex: 1, fontSize: 12, color: "var(--ant-color-text-secondary)" }}
+                    >
+                      中文翻译
+                    </div>
                     <div style={{ width: 32 }} />
                   </div>
                   {lesson.sentences.map((s, si) => (
-                    <div key={si} style={{ display: "flex", gap: 8, marginBottom: 6, alignItems: "center" }}>
+                    <div
+                      key={si}
+                      style={{ display: "flex", gap: 8, marginBottom: 6, alignItems: "center" }}
+                    >
                       <Input
                         size="small"
                         style={{ flex: 2 }}
                         value={s.english}
-                        onChange={(e) => setPreviewLessons((prev) => prev.map((l, i) => i === li ? { ...l, sentences: l.sentences.map((ss, j) => j === si ? { ...ss, english: e.target.value } : ss) } : l))}
+                        onChange={(e) =>
+                          setPreviewLessons((prev) =>
+                            prev.map((l, i) =>
+                              i === li
+                                ? {
+                                    ...l,
+                                    sentences: l.sentences.map((ss, j) =>
+                                      j === si ? { ...ss, english: e.target.value } : ss,
+                                    ),
+                                  }
+                                : l,
+                            ),
+                          )
+                        }
                       />
                       <Input
                         size="small"
                         style={{ flex: 1 }}
                         value={s.chinese}
-                        onChange={(e) => setPreviewLessons((prev) => prev.map((l, i) => i === li ? { ...l, sentences: l.sentences.map((ss, j) => j === si ? { ...ss, chinese: e.target.value } : ss) } : l))}
+                        onChange={(e) =>
+                          setPreviewLessons((prev) =>
+                            prev.map((l, i) =>
+                              i === li
+                                ? {
+                                    ...l,
+                                    sentences: l.sentences.map((ss, j) =>
+                                      j === si ? { ...ss, chinese: e.target.value } : ss,
+                                    ),
+                                  }
+                                : l,
+                            ),
+                          )
+                        }
                       />
                       <Button
                         size="small"
                         type="text"
                         danger
                         icon={<MinusCircleOutlined />}
-                        onClick={() => setPreviewLessons((prev) => prev.map((l, i) => i === li ? { ...l, sentences: l.sentences.filter((_, j) => j !== si) } : l))}
+                        onClick={() =>
+                          setPreviewLessons((prev) =>
+                            prev.map((l, i) =>
+                              i === li
+                                ? { ...l, sentences: l.sentences.filter((_, j) => j !== si) }
+                                : l,
+                            ),
+                          )
+                        }
                       />
                     </div>
                   ))}
@@ -659,7 +1055,15 @@ export default function CourseDetailPage() {
                     type="dashed"
                     icon={<PlusOutlined />}
                     style={{ marginTop: 4 }}
-                    onClick={() => setPreviewLessons((prev) => prev.map((l, i) => i === li ? { ...l, sentences: [...l.sentences, { english: "", chinese: "" }] } : l))}
+                    onClick={() =>
+                      setPreviewLessons((prev) =>
+                        prev.map((l, i) =>
+                          i === li
+                            ? { ...l, sentences: [...l.sentences, { english: "", chinese: "" }] }
+                            : l,
+                        ),
+                      )
+                    }
                   >
                     添加句子
                   </Button>

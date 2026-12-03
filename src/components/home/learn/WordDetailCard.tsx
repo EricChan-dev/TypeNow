@@ -38,7 +38,6 @@
  */
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
-import Image from "next/image"
 import { createPortal } from "react-dom"
 import { toast } from "sonner"
 import { ChevronRight, FileText, Layers, Link2, ListTree, Quote, Repeat2, SearchX, Sparkles, Star, Volume2 } from "lucide-react"
@@ -47,6 +46,7 @@ import { distinctPosTexts, groupSensesByPos, mergeChineseGlosses, wrapPhonetic, 
 import { WordDetailsSections } from "@/components/home/word-details/WordDetailsSections"
 import type { WordDetails } from "@/lib/word-details"
 import { PhoneticSymbols } from "@/components/home/phonetics/PhoneticSymbols"
+import { getWordImage } from "@/lib/word-images"
 import { track } from "@/lib/analytics"
 
 interface DictForm {
@@ -112,6 +112,81 @@ export interface ContextWord {
   english: string
   chinese?: string | null
   definition?: string | null
+  phonetic?: string | { uk?: string; us?: string } | null
+  pos?: string | null
+}
+
+/** 会话级查词内存缓存与并发去重池：预取过或点开过的词再次点击 0ms 秒开。 */
+const WORD_CACHE_MAX = 240
+const wordResultCache = new Map<string, DictResult>()
+const inflightWordFetches = new Map<string, Promise<DictResult | null>>()
+const preloadedImages = new Set<string>()
+
+function putWordCache(key: string, val: DictResult): void {
+  if (wordResultCache.has(key)) wordResultCache.delete(key)
+  wordResultCache.set(key, val)
+  if (wordResultCache.size > WORD_CACHE_MAX) {
+    const oldest = wordResultCache.keys().next().value
+    if (oldest) wordResultCache.delete(oldest)
+  }
+}
+
+function preloadWordImage(word: string): string | null {
+  const url = getWordImage(word)
+  if (url && typeof window !== "undefined" && !preloadedImages.has(url)) {
+    preloadedImages.add(url)
+    const img = new window.Image()
+    img.decoding = "async"
+    img.src = url
+  }
+  return url
+}
+
+function loadWordFromApi(w: string): Promise<DictResult | null> {
+  const key = w.trim().toLowerCase()
+  if (!key) return Promise.resolve(null)
+  const hit = wordResultCache.get(key)
+  if (hit) return Promise.resolve(hit)
+  const pending = inflightWordFetches.get(key)
+  if (pending) return pending
+
+  preloadWordImage(key)
+  const req = fetch(`/api/dict/word?word=${encodeURIComponent(key)}`)
+    .then(async (res) => {
+      const j = (await res.json().catch(() => ({}))) as DictResult & { error?: string; inWordbook?: boolean }
+      if (!res.ok) {
+        return { word: key, inWordbook: !!j.inWordbook, imageUrl: getWordImage(key) } as DictResult
+      }
+      putWordCache(key, j)
+      return j
+    })
+    .catch(() => null)
+    .finally(() => {
+      inflightWordFetches.delete(key)
+    })
+  inflightWordFetches.set(key, req)
+  return req
+}
+
+function extractContextPhonetic(
+  words: ContextWord[] | null | undefined,
+  surfaces: string[],
+): { us: string | null; uk: string | null } {
+  if (!Array.isArray(words)) return { us: null, uk: null }
+  for (const s of surfaces) {
+    const k = normWord(s ?? "")
+    if (!k) continue
+    const hit = words.find((w) => normWord(w.english ?? "") === k)
+    if (!hit || !hit.phonetic) continue
+    if (typeof hit.phonetic === "string") {
+      return { us: hit.phonetic.trim() || null, uk: null }
+    }
+    return {
+      us: hit.phonetic.us?.trim() || null,
+      uk: hit.phonetic.uk?.trim() || null,
+    }
+  }
+  return { us: null, uk: null }
 }
 
 /** 归一化：撇号/引号统一、去首尾标点、小写。 */
@@ -267,6 +342,8 @@ export function WordDetailCard({
     data: DictResult | null
     /** 本句中的中文（有的词词典里没中文，但句子里有） */
     contextZh: { zh: string; word: string } | null
+    /** 是否仍在后台拉取完整词典补充信息（变位 / 考纲 / 更多释义） */
+    enriching?: boolean
   } | null>(null)
   const [shown, setShown] = useState(false)
   const [anchor, setAnchor] = useState<AnchorRect | null>(null)
@@ -307,37 +384,63 @@ export function WordDetailCard({
    */
   const fetchWord = useCallback(async (w: string) => {
     const seq = ++fetchingRef.current
-    try {
-      const res = await fetch(`/api/dict/word?word=${encodeURIComponent(w)}`)
-      const j = (await res.json().catch(() => ({}))) as DictResult & { error?: string; inWordbook?: boolean }
-      if (fetchingRef.current !== seq) return
-      // 用函数式更新保留点词时算好的 `contextZh`（那是同步算的，不能被覆盖成 null）
-      if (!res.ok) {
- // 没查到词也渲染「未找到该单词」的兜底分支，
-        // 而不是留空 —— 空卡片看起来像坏了。
-        setCard((c) => (c ? { ...c, data: { word: w, inWordbook: !!j.inWordbook } } : c))
-        return
-      }
-      setCard((c) => (c ? { ...c, data: j } : c))
-      // 埋点：词卡真正拿到数据时上报。hasImage / hasZh 是「词图」「词典中文」
-      // 两个数据项的实际触达率 —— 补词图、补词典缓存都要先看这两个比例。
-      track("word_card_opened", {
-        hasImage: !!(j as { imageUrl?: string }).imageUrl,
-        hasZh: Array.isArray((j as { translations?: unknown[] }).translations)
-          && ((j as { translations: unknown[] }).translations.length > 0),
-      })
-    } catch {
-      if (fetchingRef.current !== seq) return
-      setCard((c) => (c ? { ...c, data: { word: w } } : c))
+    const j = await loadWordFromApi(w)
+    if (fetchingRef.current !== seq) return
+    if (!j) {
+      setCard((c) => (c ? { ...c, enriching: false, data: c.data ?? { word: w, imageUrl: getWordImage(w) } } : c))
+      return
     }
+    setCard((c) => (c ? { ...c, data: j, enriching: false } : c))
+    track("word_card_opened", {
+      hasImage: !!j.imageUrl,
+      hasZh:
+        (Array.isArray(j.translations) && j.translations.length > 0) ||
+        (Array.isArray(j.ecdict?.zh) && j.ecdict.zh.length > 0),
+    })
   }, [])
 
   /**
- * 打开卡片。换词时先收起旧卡片再重建，**每次都重放展开动画**
- * （先无 `.show`，`requestAnimationFrame` 后才加）。
-   *
- * 双 `requestAnimationFrame`：React 提交后首帧样式才能被浏览器算进
- * transition 起点，所以多等一帧。否则第二次点同一个词会「直接出现、没有淡入」。
+   * 句子切换后的空闲预热：用户在输入本句的几秒内，后台提前把本句实词的 CDN 词图
+   * 与词典数据拉进缓存 —— 答完进入复习屏点词时直接 0ms 命中缓存，无需转圈等待。
+   */
+  useEffect(() => {
+    if (!Array.isArray(words) || words.length === 0) return
+    const candidates = Array.from(
+      new Set(
+        words
+          .map((item) => item.english.replace(/[^a-zA-Z' -]/g, "").trim().toLowerCase())
+          .filter((w) => w.length >= 2 && /^[a-z][a-z'\- ]*$/i.test(w)),
+      ),
+    ).slice(0, 10)
+    if (candidates.length === 0) return
+
+    let cancelled = false
+    const timer = window.setTimeout(() => {
+      if (cancelled) return
+      // 1) 所有词图立刻走浏览器静态预加载（CDN WebP 30~50KB，零接口开销）
+      for (const w of candidates) preloadWordImage(w)
+      // 2) 未进内存缓存的前 8 个词按最大 2 路并发静默预取词典
+      const queue = candidates.filter((w) => !wordResultCache.has(w)).slice(0, 8)
+      const worker = async () => {
+        while (!cancelled && queue.length > 0) {
+          const next = queue.shift()
+          if (!next) break
+          await loadWordFromApi(next)
+        }
+      }
+      void worker()
+      void worker()
+    }, 320)
+
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
+  }, [words])
+
+  /**
+   * 打开卡片：优先使用预热缓存；即使尚未预热完，只要本句自带中文/音标或静态词图命中，
+   * 也立即第 0 帧渲染出完整词头 + 配图 + 本句释义，后台无感补齐变位与考纲。
    */
   const openCard = useCallback(
     (w: string, el: Element) => {
@@ -345,41 +448,68 @@ export function WordDetailCard({
       const r = el.getBoundingClientRect()
       setHost(document.querySelector<HTMLElement>(".practice-shell"))
       setAnchor({ top: r.top, left: r.left, right: r.right, bottom: r.bottom, width: r.width, height: r.height })
-      // 先取本句中文（同步、免费），再去请求词典（异步、可能没有中文）
-      const contextZh = findContextZh(words, [el.textContent ?? "", w])
-      setCard({ word: w, data: null, contextZh })
+      const surface = el.textContent ?? ""
+      const contextZh = findContextZh(words, [surface, w])
+      const cached = wordResultCache.get(w) ?? null
+      const imageUrl = preloadWordImage(w)
+      const ctxPhonetic = extractContextPhonetic(words, [surface, w])
+      const optimistic: DictResult | null =
+        cached ??
+        (contextZh || imageUrl || ctxPhonetic.us || ctxPhonetic.uk
+          ? {
+              word: w,
+              phonetic: ctxPhonetic.us,
+              phoneticUk: ctxPhonetic.uk,
+              translations: contextZh ? [contextZh.zh] : [],
+              imageUrl,
+            }
+          : null)
+
+      setCard({ word: w, data: optimistic, contextZh, enriching: !cached })
       setShown(false)
       setModalOpen(false)
- // 先按估算值摆一次，避免首帧闪现在 (0,0)
       setPos({ top: Math.max(CARD_MARGIN, r.bottom + ANCHOR_GAP), left: CARD_MARGIN })
-      requestAnimationFrame(() => requestAnimationFrame(() => setShown(true)))
-      void fetchWord(w)
+      requestAnimationFrame(() => setShown(true))
+      if (!cached) {
+        void fetchWord(w)
+      } else {
+        track("word_card_opened", {
+          hasImage: !!cached.imageUrl,
+          hasZh:
+            (Array.isArray(cached.translations) && cached.translations.length > 0) ||
+            (Array.isArray(cached.ecdict?.zh) && cached.ecdict.zh.length > 0),
+        })
+      }
     },
     [fetchWord, words],
   )
 
- /** 关闭：只摘 `.show`，元素不销毁。 */
+  /** 关闭：只摘 `.show`，短过渡结束后卸载。 */
   const closeCard = useCallback(() => {
     setShown(false)
     if (closeTimerRef.current) clearTimeout(closeTimerRef.current)
-    // 300ms = CSS transition 时长（`.word-detail-card` 的 `opacity .3s`），
-    // 等淡出跑完再卸载，否则会「啪」地消失。
     closeTimerRef.current = setTimeout(() => {
       setCard(null)
       setAnchor(null)
-    }, 300)
+    }, 180)
   }, [])
 
   const closeModal = useCallback(() => setModalOpen(false), [])
 
   /**
-   * 全局 click：命中 `.clickable-word` 就开卡；点卡片/弹窗内部忽略；
- * 点别处关卡片。
-   *
-   * 空依赖：这个监听在挂载期只需装一次，且它只用稳定的 setter，
-   * 不需要读任何会变的 state（关闭动作对已关闭状态是幂等的）。
+   * 全局悬停/按下预热 + 点击开卡：鼠标移入或手指按下 `.clickable-word` 时抢跑 100~200ms 预加载。
    */
   useEffect(() => {
+    const prewarmFromTarget = (target: EventTarget | null) => {
+      const t = target as HTMLElement | null
+      const wordEl = t?.closest?.(".clickable-word") as HTMLElement | null
+      if (!wordEl) return
+      const raw = wordEl.dataset.word || wordEl.textContent?.trim() || ""
+      const clean = raw.replace(/[^a-zA-Z' -]/g, "").trim().toLowerCase()
+      if (clean) void loadWordFromApi(clean)
+    }
+    const onPointerOver = (e: PointerEvent) => prewarmFromTarget(e.target)
+    const onPointerDown = (e: PointerEvent) => prewarmFromTarget(e.target)
     const onClick = (e: MouseEvent) => {
       const t = e.target as HTMLElement | null
       if (!t) return
@@ -389,13 +519,17 @@ export function WordDetailCard({
         if (w) openCard(w.replace(/[^a-zA-Z' -]/g, "").trim().toLowerCase(), wordEl)
         return
       }
-      // 看答案浮层/复习屏里的结构视图关闭按钮等，点在卡片外但属于
- // 「本页别的交互」时也走这一支 —— 点到卡片外就关卡片。
       if (t.closest(".word-detail-card") || t.closest(".word-detail-modal")) return
       closeCard()
     }
+    document.addEventListener("pointerover", onPointerOver, { passive: true })
+    document.addEventListener("pointerdown", onPointerDown, { passive: true })
     document.addEventListener("click", onClick)
-    return () => document.removeEventListener("click", onClick)
+    return () => {
+      document.removeEventListener("pointerover", onPointerOver)
+      document.removeEventListener("pointerdown", onPointerDown)
+      document.removeEventListener("click", onClick)
+    }
   }, [openCard, closeCard])
 
   /**
@@ -478,7 +612,10 @@ export function WordDetailCard({
     try {
       const res = await fetch(`/api/dict/word?word=${encodeURIComponent(w)}&details=1`)
       const j = (await res.json().catch(() => ({}))) as DictResult
-      if (j.details) setModalData((prev) => (prev ? { ...prev, details: j.details } : prev))
+      if (j.details) {
+        putWordCache(w.trim().toLowerCase(), j)
+        setModalData((prev) => (prev ? { ...prev, details: j.details } : prev))
+      }
       else toast.error("生成失败，稍后再试")
     } catch {
       toast.error("生成失败，稍后再试")
@@ -494,7 +631,9 @@ export function WordDetailCard({
       if (data.inWordbook) {
         const res = await fetch(`/api/wordbook?word=${encodeURIComponent(data.word)}`, { method: "DELETE" })
         if (!res.ok) throw new Error("delete failed")
-        setCard((c) => (c ? { ...c, data: { ...c.data!, inWordbook: false } } : c))
+        const nextData = { ...data, inWordbook: false }
+        putWordCache(data.word.trim().toLowerCase(), nextData)
+        setCard((c) => (c ? { ...c, data: nextData } : c))
         toast.success("已移出单词本", { duration: 2000 })
       } else {
         const res = await fetch("/api/wordbook", {
@@ -503,7 +642,9 @@ export function WordDetailCard({
           body: JSON.stringify({ word: data.word, sourceSentenceId: sentenceId }),
         })
         if (!res.ok) throw new Error("add failed")
-        setCard((c) => (c ? { ...c, data: { ...c.data!, inWordbook: true } } : c))
+        const nextData = { ...data, inWordbook: true }
+        putWordCache(data.word.trim().toLowerCase(), nextData)
+        setCard((c) => (c ? { ...c, data: nextData } : c))
         toast.success(`已收藏单词: ${data.word}`, { duration: 2000 })
       }
     } catch {
@@ -595,7 +736,9 @@ export function WordDetailCard({
     !!(
       data.word &&
       (!!card?.contextZh ||
+        !!data.imageUrl ||
         translations.length > 0 ||
+        (data.ecdict?.zh?.length ?? 0) > 0 ||
         (data.aiTranslations?.length ?? 0) > 0 ||
         (data.pos?.length ?? 0) > 0)
     )
@@ -646,7 +789,9 @@ export function WordDetailCard({
               */}
               {data.imageUrl ? (
                 <div className="word-card-image">
-                  <Image src={data.imageUrl} alt={data.word} width={960} height={540} sizes="320px" />
+                  {/* 直连 CDN WebP 命中空闲预加载缓存，避免 /_next/image 二次代理缩放带来的出图延迟 */}
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={data.imageUrl} alt={data.word} decoding="async" />
                 </div>
               ) : null}
               <div className="word-card-info">
@@ -655,11 +800,7 @@ export function WordDetailCard({
                     <span className="word-card-word">{data.word}</span>
                     <span className="word-card-phonetic">
                       {(() => {
- // 音标优先取美式，缺失时回落到英式。
-                        // 本仓没有口音偏好项，固定取这套默认。
                         const p = wrapPhonetic(data.phonetic || data.phoneticUk, "slash")
-                        // 2026-11：单词卡只保留「音标拆解展示 + 整词朗读」。
-                        // 逐个音素点读和「拼读」都撤掉，避免把看词场景变成音标课。
                         return p ? (
                           <PhoneticSymbols
                             text={p}
@@ -671,16 +812,15 @@ export function WordDetailCard({
                       })()}
                     </span>
                   </div>
-                  {(data.phonetic || data.phoneticUk) && (
-                    <button
-                      type="button"
-                      className="word-card-play-btn"
-                      title="播放发音"
-                      onClick={() => speak(data.word)}
-                    >
-                      <Volume2 size={18} />
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    className="word-card-play-btn"
+                    title="播放发音"
+                    aria-label={`播放 ${data.word} 发音`}
+                    onClick={() => speak(data.word)}
+                  >
+                    <Volume2 size={17} />
+                  </button>
                 </div>
                 <div className="word-card-translation">
                   {/*
@@ -751,6 +891,11 @@ export function WordDetailCard({
                     ) : null}
                   </div>
                 )}
+                {card.enriching ? (
+                  <div className="word-card-enriching" aria-live="polite">
+                    正在补充词典释义…
+                  </div>
+                ) : null}
                 <div className="word-card-actions">
                   <button
                     type="button"
@@ -806,16 +951,24 @@ export function WordDetailCard({
               */}
               {modalData.imageUrl ? (
                 <div className="word-modal-image">
-                  {/* 尺寸由 .word-modal-image 的 16:9 容器决定，这里只提供宽高比 */}
-                  <Image src={modalData.imageUrl} alt={modalData.word} width={960} height={540} sizes="200px" />
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={modalData.imageUrl} alt={modalData.word} decoding="async" />
                 </div>
               ) : null}
               <div className="word-modal-info">
-                <div className="word-modal-word">{modalData.word}</div>
+                <div className="word-modal-title-row">
+                  <div className="word-modal-word">{modalData.word}</div>
+                  <button
+                    type="button"
+                    className="word-card-play-btn"
+                    title="播放发音"
+                    aria-label={`播放 ${modalData.word} 发音`}
+                    onClick={() => speak(modalData.word)}
+                  >
+                    <Volume2 size={17} />
+                  </button>
+                </div>
                 <div className="word-modal-phonetic">
-                  {/* 美式在前；英式与美式不同才另起一个。
-                      2026-11：详情弹窗也只做音标拆解展示（带音素名），
-                      不再逐音点读；整词发音仍走右上角喇叭。 */}
                   {modalData.phonetic ? (
                     <span className="inline-flex items-start gap-1">
                       🇺🇸 <PhoneticSymbols text={wrapPhonetic(modalData.phonetic, "slash")} size="sm" accent="us" showLabels readOnly />
@@ -828,33 +981,32 @@ export function WordDetailCard({
                   ) : null}
                 </div>
                 <div className="word-modal-translations">
-                  {/* 中文释义。上游把「词性」与「中文释义」拆成两个平行列表、没有 1:1 配对，
-                      所以按下标 zip，缺位回落到第一个词性标签。
-                      上游一条中文都没有时（the / I / needs 这类常用词很常见），
-                      用 LLM 生成并缓存的那份兜底 —— 否则这里只剩英文释义。 */}
-                  {modalTranslations.length > 0
-                    ? modalTranslations.map((t, i) => (
-                        <div className="word-modal-trans-item" key={i}>
-                          {modalPosLabels[i] ?? modalPosLabels[0] ? (
-                            // practice.css 是生成物、不手改，而 `.pos` 在深色主题下
-                            // 没有间距规则 —— 不加这两个内联值，「名词」会和释义黏成
-                            // 「名词工作」
-                            <span
-                              className="pos"
-                              style={{ marginRight: 6, fontWeight: 600, opacity: 0.85 }}
-                            >
-                              {modalPosLabels[i] ?? modalPosLabels[0]}
-                            </span>
-                          ) : null}
+                  {(modalData.ecdict?.zh?.length ?? 0) > 0
+                    ? modalData.ecdict!.zh.map((t, i) => (
+                        <div className="word-modal-trans-item" key={`ec${i}`}>
                           {t}
                         </div>
                       ))
-                    : modalAiZh.map((t, i) => (
-                        <div className="word-modal-trans-item" key={`ai${i}`}>
-                          {t}
-                        </div>
-                      ))}
-                  {modalTranslations.length === 0 && modalAiZh.length > 0 ? (
+                    : modalTranslations.length > 0
+                      ? modalTranslations.map((t, i) => (
+                          <div className="word-modal-trans-item" key={i}>
+                            {modalPosLabels[i] ?? modalPosLabels[0] ? (
+                              <span
+                                className="pos"
+                                style={{ marginRight: 6, fontWeight: 600, opacity: 0.85 }}
+                              >
+                                {modalPosLabels[i] ?? modalPosLabels[0]}
+                              </span>
+                            ) : null}
+                            {t}
+                          </div>
+                        ))
+                      : modalAiZh.map((t, i) => (
+                          <div className="word-modal-trans-item" key={`ai${i}`}>
+                            {t}
+                          </div>
+                        ))}
+                  {(modalData.ecdict?.zh?.length ?? 0) === 0 && modalTranslations.length === 0 && modalAiZh.length > 0 ? (
                     <div style={{ fontSize: 11, opacity: 0.45, marginTop: 2 }}>
                       词典源无该词中文，此处为 AI 生成的补充释义
                     </div>

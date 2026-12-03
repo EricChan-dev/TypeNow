@@ -1,8 +1,10 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useState, type ReactNode } from "react"
+import Link from "next/link"
 import {
   Alert,
+  App,
   Badge,
   Button,
   Card,
@@ -31,24 +33,6 @@ import {
 const SUB_FIRST_PCT = commissionPercent(COMMISSION_RATE.subscription.first)
 const SUB_RENEWAL_PCT = commissionPercent(COMMISSION_RATE.subscription.renewal)
 
-
-/**
- * 订阅管理页顶部的两块推广相关区域。
- *
- * 为什么放在订阅管理而不是新开一个菜单：用户的原话是「免费申请推广资格应该
- * 显示在订阅管理里，然后有一个审批按钮」。推广资格与付费订阅本来就是同一个
- * 运营动作的两面（有人免费开、有人买 699 开），放一起看不会漏。
- *
- * 数据源：
- *   · 待审批 = `user_feedback` 里 source='partner-apply' 且未处理的记录
- *     （申请没有单独建表，理由见 api/partner/apply 文件头）；
- *   · 合伙人 = `users.is_partner = 1`，带累计佣金，用于判断值不值得升高级。
- *
- * 两条**产品口径**写在这里，改动前先读：
- *   1. 高级合伙人只在后台出现，用户端不展示（推广中心、协议、素材都只有普通比例）；
- *   2. 升级不重算历史佣金，只影响之后的订单。
- */
-
 interface ApplicationRow {
   id: string
   userId: string
@@ -71,18 +55,167 @@ interface PartnerRow {
   commissionFen: number
 }
 
-/** 把申请正文里的附件 URL 变成可点链接；其余按纯文本渲染（保留换行）。 */
-function renderContent(content: string) {
-  const parts = content.split(/(https?:\/\/\S+)/g)
-  return parts.map((part, i) =>
-    /^https?:\/\//.test(part) ? (
-      <a key={i} href={part} target="_blank" rel="noreferrer">
-        {part.length > 64 ? `${part.slice(0, 64)}…` : part}
-      </a>
-    ) : (
-      <span key={i}>{part}</span>
-    ),
+interface PartnersResponse {
+  data: PartnerRow[]
+  total: number
+  seniorCount: number
+  expertCount: number
+  strategicCount: number
+}
+
+function PartnerIdentityReview({ identityRef }: { identityRef: string }) {
+  const { message: appMessage, modal } = App.useApp()
+  const [deleted, setDeleted] = useState(false)
+  const endpoint = `/api/admin/partner-apply-identity/${identityRef}`
+
+  return (
+    <Space wrap style={{ margin: "4px 0" }}>
+      <Button
+        size="small"
+        disabled={deleted}
+        onClick={async () => {
+          try {
+            const res = await fetch(endpoint, { cache: "no-store" })
+            const data = (await res.json().catch(() => ({}))) as {
+              error?: string
+              realName?: string
+              idNumber?: string
+              expiresAt?: string
+            }
+            if (!res.ok) {
+              appMessage.error(data.error || "无权查看或资料已过期")
+              return
+            }
+            modal.info({
+              title: "仅用于申请审核，请勿复制传播",
+              content: (
+                <div>
+                  <p>姓名：{data.realName}</p>
+                  <p>身份证：{data.idNumber}</p>
+                  <p>到期时间：{data.expiresAt}</p>
+                </div>
+              ),
+            })
+          } catch {
+            appMessage.error("读取失败，请检查网络后重试")
+          }
+        }}
+      >
+        查看身份资料（授权审核员）
+      </Button>
+      <Button
+        size="small"
+        danger
+        disabled={deleted}
+        onClick={() =>
+          modal.confirm({
+            title: "永久删除身份资料？",
+            content: "删除后不能恢复。审核完毕或收到用户删除请求时请及时删除。",
+            okButtonProps: { danger: true },
+            onOk: async () => {
+              const res = await fetch(endpoint, { method: "DELETE" })
+              if (!res.ok) {
+                appMessage.error("删除失败或无权限")
+                throw new Error("identity_delete_failed")
+              }
+              setDeleted(true)
+              appMessage.success("身份资料已删除")
+            },
+          })
+        }
+      >
+        {deleted ? "已删除" : "删除身份资料"}
+      </Button>
+    </Space>
   )
+}
+
+/**
+ * 渲染申请正文：
+ * 1. 识别 `身份资料：<uuid>` 行，接入实名信息查看与审后删除组件；
+ * 2. 识别站内私有图片路径 `/api/admin/partner-apply-file/[a-zA-Z0-9._-]+`，渲染可点击缩略图 + 新窗口查看原图；
+ * 3. 识别外链 `https?://`，自动剥离末尾紧跟的中文标点或右括号，避免点出 404。
+ */
+function renderInlineTokens(text: string): ReactNode[] {
+  const tokenRe = /(\/api\/admin\/partner-apply-file\/[a-zA-Z0-9._-]+|https?:\/\/[^\s<>"'`]+)/g
+  const nodes: ReactNode[] = []
+  let lastIndex = 0
+  let match: RegExpExecArray | null
+
+  while ((match = tokenRe.exec(text)) !== null) {
+    if (match.index > lastIndex) {
+      nodes.push(<span key={`t-${lastIndex}`}>{text.slice(lastIndex, match.index)}</span>)
+    }
+    const raw = match[0]
+    if (raw.startsWith("/api/admin/partner-apply-file/")) {
+      nodes.push(
+        <span key={`f-${match.index}`} style={{ display: "inline-block", verticalAlign: "top", margin: "4px 8px 4px 0" }}>
+          <a href={raw} target="_blank" rel="noreferrer noopener" title="点击在新窗口打开原图">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={raw}
+              alt="推广申请附件"
+              style={{
+                maxWidth: 160,
+                maxHeight: 120,
+                objectFit: "cover",
+                borderRadius: 6,
+                border: "1px solid #d9d9d9",
+                display: "block",
+                marginBottom: 4,
+              }}
+            />
+          </a>
+          <a href={raw} target="_blank" rel="noreferrer noopener" style={{ fontSize: 12 }}>
+            新窗口查看原图 ↗
+          </a>
+        </span>,
+      )
+    } else {
+      const trailingMatch = /[，。！？；：、）》】」』),.;!?]+$/.exec(raw)
+      const cleanUrl = trailingMatch ? raw.slice(0, -trailingMatch[0].length) : raw
+      const trailing = trailingMatch ? trailingMatch[0] : ""
+      nodes.push(
+        <span key={`u-${match.index}`}>
+          <a href={cleanUrl} target="_blank" rel="noreferrer noopener">
+            {cleanUrl.length > 64 ? `${cleanUrl.slice(0, 64)}…` : cleanUrl}
+          </a>
+          {trailing}
+        </span>,
+      )
+    }
+    lastIndex = tokenRe.lastIndex
+  }
+
+  if (lastIndex < text.length) {
+    nodes.push(<span key={`t-end-${lastIndex}`}>{text.slice(lastIndex)}</span>)
+  }
+  return nodes
+}
+
+export function renderContent(content: string) {
+  const lines = content.split("\n")
+  return lines.map((line, idx) => {
+    const prefix = idx > 0 ? "\n" : ""
+    const identityMatch =
+      /^身份资料：([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(
+        line.trim(),
+      )
+    if (identityMatch) {
+      return (
+        <span key={idx}>
+          {prefix}
+          <PartnerIdentityReview identityRef={identityMatch[1]} />
+        </span>
+      )
+    }
+    return (
+      <span key={idx}>
+        {prefix}
+        {renderInlineTokens(line)}
+      </span>
+    )
+  })
 }
 
 async function fetchApplications(): Promise<ApplicationRow[]> {
@@ -95,20 +228,24 @@ async function fetchApplications(): Promise<ApplicationRow[]> {
 async function fetchPartners(
   q: string,
   tier: PartnerTier | "all",
-): Promise<{ data: PartnerRow[]; seniorCount: number }> {
+  page: number,
+  pageSize: number,
+): Promise<PartnersResponse> {
   const params = new URLSearchParams()
   if (q) params.set("q", q)
   if (tier !== "all") params.set("tier", tier)
-  const query = params.toString()
-  const url = query ? `/api/admin/partners?${query}` : "/api/admin/partners"
-  const res = await fetch(url, { cache: "no-store" })
-  const json = (await res.json()) as {
-    data?: PartnerRow[]
-    seniorCount?: number
-    error?: string
-  }
+  params.set("current", String(page))
+  params.set("pageSize", String(pageSize))
+  const res = await fetch(`/api/admin/partners?${params.toString()}`, { cache: "no-store" })
+  const json = (await res.json()) as Partial<PartnersResponse> & { error?: string }
   if (!res.ok) throw new Error(json.error ?? "加载合伙人失败")
-  return { data: json.data ?? [], seniorCount: json.seniorCount ?? 0 }
+  return {
+    data: json.data ?? [],
+    total: json.total ?? 0,
+    seniorCount: json.seniorCount ?? 0,
+    expertCount: json.expertCount ?? 0,
+    strategicCount: json.strategicCount ?? 0,
+  }
 }
 
 export function PartnerApprovalSection() {
@@ -125,10 +262,15 @@ export function PartnerApprovalSection() {
   const [submitting, setSubmitting] = useState(false)
 
   const [partners, setPartners] = useState<PartnerRow[]>([])
+  const [partnersTotal, setPartnersTotal] = useState(0)
   const [seniorCount, setSeniorCount] = useState(0)
+  const [expertCount, setExpertCount] = useState(0)
+  const [strategicCount, setStrategicCount] = useState(0)
   const [partnersLoading, setPartnersLoading] = useState(true)
   const [query, setQuery] = useState("")
   const [tierFilter, setTierFilter] = useState<PartnerTier | "all">("all")
+  const [partnerPage, setPartnerPage] = useState(1)
+  const [partnerPageSize, setPartnerPageSize] = useState(10)
   const [tierTarget, setTierTarget] = useState<{ row: PartnerRow; next: PartnerTier } | null>(null)
 
   const reloadApplications = useCallback(async () => {
@@ -143,26 +285,29 @@ export function PartnerApprovalSection() {
   }, [messageApi])
 
   const reloadPartners = useCallback(
-    async (q: string, selectedTier: PartnerTier | "all" = tierFilter) => {
+    async (
+      q: string,
+      selectedTier: PartnerTier | "all" = tierFilter,
+      page: number = partnerPage,
+      pageSize: number = partnerPageSize,
+    ) => {
       setPartnersLoading(true)
       try {
-        const { data, seniorCount: seniors } = await fetchPartners(q, selectedTier)
-        setPartners(data)
-        setSeniorCount(seniors)
+        const res = await fetchPartners(q, selectedTier, page, pageSize)
+        setPartners(res.data)
+        setPartnersTotal(res.total)
+        setSeniorCount(res.seniorCount)
+        setExpertCount(res.expertCount)
+        setStrategicCount(res.strategicCount)
       } catch (e) {
         messageApi.error(e instanceof Error ? e.message : "加载合伙人失败")
       } finally {
         setPartnersLoading(false)
       }
     },
-    [messageApi, tierFilter],
+    [messageApi, tierFilter, partnerPage, partnerPageSize],
   )
 
-  /**
-   * 首次加载不从 reload* 里走：那两个函数一进来就 setLoading(true)，
-   * 在 effect 里同步 setState 会被 react-hooks/set-state-in-effect 拦下
-   * （也确实会多一次渲染）。这里直接 await，再一次性落状态。
-   */
   useEffect(() => {
     let alive = true
     void fetchApplications()
@@ -176,11 +321,14 @@ export function PartnerApprovalSection() {
         setAppsLoading(false)
         messageApi.error(e instanceof Error ? e.message : "加载申请失败")
       })
-    void fetchPartners("", "all")
-      .then(({ data, seniorCount: seniors }) => {
+    void fetchPartners("", "all", 1, 10)
+      .then((res) => {
         if (!alive) return
-        setPartners(data)
-        setSeniorCount(seniors)
+        setPartners(res.data)
+        setPartnersTotal(res.total)
+        setSeniorCount(res.seniorCount)
+        setExpertCount(res.expertCount)
+        setStrategicCount(res.strategicCount)
         setPartnersLoading(false)
       })
       .catch((e: unknown) => {
@@ -254,7 +402,7 @@ export function PartnerApprovalSection() {
         size="small"
         style={{ marginBottom: 16 }}
         title={
-          <Space>
+          <Space wrap>
             <span>推广资格申请</span>
             <Badge
               count={applications.length}
@@ -284,7 +432,9 @@ export function PartnerApprovalSection() {
               width: 220,
               render: (_, r) => (
                 <Space direction="vertical" size={0}>
-                  <a href={`/admin/users/${r.userId}`}>{r.name || "（无名）"}</a>
+                  <Link href={`/admin/users/${r.userId}`} style={{ color: "#4F46E5" }}>
+                    {r.name || "（无名）"}
+                  </Link>
                   <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                     {r.phone ?? ""}
                   </Typography.Text>
@@ -316,6 +466,7 @@ export function PartnerApprovalSection() {
             {
               title: "操作",
               key: "action",
+              fixed: "right",
               width: 180,
               render: (_, r) => (
                 <Space>
@@ -343,13 +494,15 @@ export function PartnerApprovalSection() {
         size="small"
         style={{ marginBottom: 16 }}
         title={
-          <Space>
+          <Space wrap size={6}>
             <span>合伙人</span>
-            <Tag color="blue">高级 {seniorCount} 人</Tag>
+            <Tag color="gold">高级 {seniorCount} 人</Tag>
+            <Tag color="cyan">资深 {expertCount} 人</Tag>
+            <Tag color="purple">战略 {strategicCount} 人</Tag>
           </Space>
         }
         extra={
-          <Space>
+          <Space wrap>
             <Select
               value={tierFilter}
               style={{ width: 150 }}
@@ -363,7 +516,8 @@ export function PartnerApprovalSection() {
               onChange={(value) => {
                 const next = value as PartnerTier | "all"
                 setTierFilter(next)
-                void reloadPartners(query, next)
+                setPartnerPage(1)
+                void reloadPartners(query, next, 1, partnerPageSize)
               }}
             />
             <Input.Search
@@ -373,7 +527,8 @@ export function PartnerApprovalSection() {
               onSearch={(v) => {
                 const next = v.trim()
                 setQuery(next)
-                void reloadPartners(next, tierFilter)
+                setPartnerPage(1)
+                void reloadPartners(next, tierFilter, 1, partnerPageSize)
               }}
             />
           </Space>
@@ -385,7 +540,21 @@ export function PartnerApprovalSection() {
           rowKey="id"
           loading={partnersLoading}
           dataSource={partners}
-          pagination={{ pageSize: 10, hideOnSinglePage: true }}
+          pagination={{
+            current: partnerPage,
+            pageSize: partnerPageSize,
+            total: partnersTotal,
+            showSizeChanger: true,
+            pageSizeOptions: [10, 20, 50],
+            hideOnSinglePage: partnerPage === 1 && partnersTotal <= partnerPageSize,
+            showTotal: (t) => `共 ${t} 位合伙人`,
+            onChange: (nextPage, nextSize) => {
+              const p = nextSize !== partnerPageSize ? 1 : nextPage
+              setPartnerPage(p)
+              setPartnerPageSize(nextSize)
+              void reloadPartners(query, tierFilter, p, nextSize)
+            },
+          }}
           columns={[
             {
               title: "合伙人",
@@ -393,7 +562,9 @@ export function PartnerApprovalSection() {
               width: 220,
               render: (_, r) => (
                 <Space direction="vertical" size={0}>
-                  <a href={`/admin/users/${r.id}`}>{r.name || "（无名）"}</a>
+                  <Link href={`/admin/users/${r.id}`} style={{ color: "#4F46E5" }}>
+                    {r.name || "（无名）"}
+                  </Link>
                   <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                     {r.phone ?? ""}
                   </Typography.Text>
@@ -405,7 +576,19 @@ export function PartnerApprovalSection() {
               dataIndex: "tierLabel",
               width: 130,
               render: (v: string, r) => (
-                <Tag color={r.partnerTier === "strategic" ? "purple" : r.partnerTier === "expert" ? "cyan" : r.partnerTier === "senior" ? "gold" : "default"}>{v}</Tag>
+                <Tag
+                  color={
+                    r.partnerTier === "strategic"
+                      ? "purple"
+                      : r.partnerTier === "expert"
+                        ? "cyan"
+                        : r.partnerTier === "senior"
+                          ? "gold"
+                          : "default"
+                  }
+                >
+                  {v}
+                </Tag>
               ),
             },
             {
@@ -428,41 +611,47 @@ export function PartnerApprovalSection() {
             {
               title: "操作",
               key: "action",
+              fixed: "right",
               width: 150,
               render: (_, r) => (
                 <Select
-                size="small"
-                value={r.partnerTier}
-                style={{ width: 140 }}
-                options={[
-                  { value: "standard", label: PARTNER_TIER_LABELS.standard },
-                  { value: "senior", label: PARTNER_TIER_LABELS.senior },
-                  { value: "expert", label: PARTNER_TIER_LABELS.expert },
-                  { value: "strategic", label: PARTNER_TIER_LABELS.strategic },
-                ]}
-                onChange={(value) => {
-                  const next = value as PartnerTier
-                  if (next !== r.partnerTier) setTierTarget({ row: r, next })
-                }}
-              />
+                  size="small"
+                  value={r.partnerTier}
+                  style={{ width: 140 }}
+                  options={[
+                    { value: "standard", label: PARTNER_TIER_LABELS.standard },
+                    { value: "senior", label: PARTNER_TIER_LABELS.senior },
+                    { value: "expert", label: PARTNER_TIER_LABELS.expert },
+                    { value: "strategic", label: PARTNER_TIER_LABELS.strategic },
+                  ]}
+                  onChange={(value) => {
+                    const next = value as PartnerTier
+                    if (next !== r.partnerTier) setTierTarget({ row: r, next })
+                  }}
+                />
               ),
             },
           ]}
         />
       </Card>
 
-      {/* 申请详情：附件是私有的，点链接走 admin 鉴权路由打开 */}
       <Modal
         open={detail !== null}
         title="推广资格申请材料"
         footer={null}
         width={680}
         onCancel={() => setDetail(null)}
+        destroyOnHidden
       >
         {detail && (
           <Descriptions column={1} size="small" style={{ marginBottom: 12 }}>
             <Descriptions.Item label="申请人">
-              {detail.name || "（无名）"} {detail.phone ?? ""}
+              <Space size={6}>
+                <Link href={`/admin/users/${detail.userId}`} style={{ color: "#4F46E5" }}>
+                  {detail.name || "（无名）"}
+                </Link>
+                <span>{detail.phone ?? ""}</span>
+              </Space>
             </Descriptions.Item>
             <Descriptions.Item label="提交时间">{formatAdminTime(detail.createdAt)}</Descriptions.Item>
           </Descriptions>
@@ -483,8 +672,6 @@ export function PartnerApprovalSection() {
         </div>
       </Modal>
 
-      {/* 审批通过：选等级。文案必须写清「高级只影响合伙人版」，
-          否则运营会以为升高级连会员卡的比例也变了（会员卡两档对所有等级统一） */}
       <Modal
         open={approveTarget !== null}
         title={`审批通过 · ${approveTarget?.name || approveTarget?.phone || ""}`}
@@ -561,7 +748,6 @@ export function PartnerApprovalSection() {
         />
       </Modal>
 
-      {/* 等级变更确认：用户要求升级前必须弹确认 */}
       <Modal
         open={tierTarget !== null}
         title={

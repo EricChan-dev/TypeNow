@@ -1,33 +1,12 @@
 "use client"
 
-/**
- * 后台「操作审计」页面。
- *
- * 这个页面回答的是**后台从上线起就答不了的那类问题**：谁给谁开的会员、
- * 谁删了那门课、谁把某人提成了管理员。业务表只留最终状态，改动过程一律查不到。
- *
- * 几个刻意的设计：
- *
- * 1. **只读，且没有任何"清理日志"入口**。能在界面上删掉的审计日志不算审计 ——
- *    清理只能由 DBA 在库上做（且应当是归档）。
- *
- * 2. **默认落在「近一周」**。审计日志只增不减，默认"不限"会让第一次打开的人
- *    面对一张很长的表；而有明确怀疑对象时，用搜索比翻页快。
- *
- * 3. **变化用 `字段: 旧 → 新` 直接摊在行里**，不藏在弹窗后面。
- *    审计页最高频的动作就是"扫一眼看看谁动了什么"，多一次点击就少看十条。
- *
- * 4. detail 里的 JSON 是**服务端脱敏后**才落库的（见 lib/admin-audit.ts），
- *    这里只负责渲染 —— 页面不再做第二遍脱敏，否则会给人"页面能看到的库里有"
- *    的错觉。
- */
-
 import { useMemo, useState } from "react"
 import Link from "next/link"
 import { Alert, Card, Descriptions, Empty, Input, Select, Space, Table, Tag, Tooltip, Typography } from "antd"
 import { useAdminFetch } from "@/lib/admin-fetch"
 import { type StatsRange } from "@/lib/admin-range"
 import { AdminRangePicker } from "@/components/admin/AdminRangePicker"
+import { listUrl } from "@/lib/admin-links"
 import {
   AUDIT_ACTION_OPTIONS,
   AUDIT_TARGET_OPTIONS,
@@ -55,6 +34,14 @@ interface Row {
 interface ListBody {
   data: Row[]
   total: number
+  applied?: {
+    action: string | null
+    targetType: string | null
+    adminId: string | null
+    q: string
+    range: string | null
+    rangeLabel: string | null
+  }
   actors: Array<{ id: string; label: string }>
 }
 
@@ -62,24 +49,28 @@ function fmtTime(v: string | null): string {
   return formatAdminTime(v)
 }
 
-/** 目标对象的详情页链接：能跳的尽量跳，跳不了就只显示文本 */
+/** 目标对象的详情页/处置页链接：能跳的尽量跳，跳不了就只显示文本 */
 const TARGET_HREF: Record<string, (id: string) => string> = {
   user: (id) => `/admin/users/${id}`,
   course: (id) => `/admin/courses/${id}/edit`,
   lesson: (id) => `/admin/lessons/${id}/edit`,
   sentence: (id) => `/admin/sentences/${id}/edit`,
+  studio_project: () => "/admin/studio",
+  knowledge_lesson: (id) => `/admin/knowledge/${id}`,
+  media_link: () => "/admin/media",
+  feedback: () => "/admin/feedback",
+  withdrawal: (id) => listUrl("/admin/withdrawals", [{ field: "q", value: id }]),
+  subscription: () => "/admin/subscriptions",
 }
 
-/**
- * 把 detail 渲染成一组「字段: 旧 → 新」。
- *
- * 三种形态都要能读：
- *   - `{ from, to }`  —— diffAuditFields 产出的变更（编辑类动作）
- *   - 标量 / 数组     —— 新建、上传、导入时的字段快照
- *   - 其它对象        —— 原样 JSON（例如 delete 的 impact 影响面）
- */
 function renderDetailValue(key: string, value: unknown) {
-  if (value && typeof value === "object" && !Array.isArray(value) && "from" in (value as object) && "to" in (value as object)) {
+  if (
+    value &&
+    typeof value === "object" &&
+    !Array.isArray(value) &&
+    "from" in (value as object) &&
+    "to" in (value as object)
+  ) {
     const v = value as { from: unknown; to: unknown }
     return (
       <Space size={4} key={key}>
@@ -116,7 +107,6 @@ export default function AuditLogsPage() {
   const [targetType, setTargetType] = useState<string>("")
   const [adminId, setAdminId] = useState<string>("")
   const [range, setRange] = useState<StatsRange>("week")
-  // 自定义区间两端（只有 range=custom 时有值）
   const [rangeFrom, setRangeFrom] = useState<string | null>(null)
   const [rangeTo, setRangeTo] = useState<string | null>(null)
   const [q, setQ] = useState("")
@@ -129,16 +119,21 @@ export default function AuditLogsPage() {
     if (targetType) p.set("targetType", targetType)
     if (adminId) p.set("adminId", adminId)
     if (range !== "all") p.set("range", range)
+    if (range === "custom") {
+      if (rangeFrom) p.set("from", rangeFrom)
+      if (rangeTo) p.set("to", rangeTo)
+    }
     if (q.trim()) p.set("q", q.trim())
     p.set("current", String(page))
     p.set("pageSize", String(pageSize))
     return p.toString()
-  }, [action, targetType, adminId, range, q, page, pageSize])
+  }, [page, pageSize, action, targetType, adminId, range, rangeFrom, rangeTo, q])
 
   const { data, loading, error } = useAdminFetch<ListBody>(`/api/admin/audit-logs?${query}`)
 
   const rows = data?.data ?? []
   const actors = data?.actors ?? []
+  const appliedRangeLabel = data?.applied?.rangeLabel ?? (range === "all" ? "不限" : "加载中…")
 
   const columns = [
     {
@@ -173,12 +168,14 @@ export default function AuditLogsPage() {
     {
       title: "对象",
       dataIndex: "targetLabel",
-      width: 260,
+      width: 240,
       render: (v: string | null, r: Row) => {
         const build = r.targetId ? TARGET_HREF[r.targetType] : undefined
         const text = v ?? (r.targetId ? r.targetId.slice(0, 8) : "—")
         return build && r.targetId ? (
-          <Link href={build(r.targetId)}>{text}</Link>
+          <Link href={build(r.targetId)} style={{ color: "#4F46E5" }}>
+            {text}
+          </Link>
         ) : (
           <Text>{text}</Text>
         )
@@ -187,13 +184,12 @@ export default function AuditLogsPage() {
     {
       title: "变更内容",
       dataIndex: "detail",
+      width: 320,
       render: (v: Record<string, unknown> | null) => {
         if (!v || Object.keys(v).length === 0) return <Text type="secondary">—</Text>
         return (
           <Space direction="vertical" size={0}>
             {Object.entries(v)
-              // undefined 的字段是调用方按条件塞进来的（例如只有改了状态才记 status），
-              // 渲染成 "—" 反而像"改成了空"，直接不显示
               .filter(([, val]) => val !== undefined && val !== null)
               .map(([key, val]) => renderDetailValue(key, val))}
           </Space>
@@ -204,8 +200,8 @@ export default function AuditLogsPage() {
       title: "来源 IP",
       dataIndex: "ip",
       width: 130,
-      render: (v: string | null) => (
-        <Tooltip title={undefined}>
+      render: (v: string | null, r: Row) => (
+        <Tooltip title={r.userAgent || "无 User-Agent 记录"}>
           <Text type="secondary" style={{ fontSize: 12 }}>
             {v ?? "—"}
           </Text>
@@ -222,7 +218,7 @@ export default function AuditLogsPage() {
             操作审计
           </Title>
           <Text type="secondary">
-            后台的写操作留痕：谁、什么时候、对哪个对象、把什么改成了什么
+            当前范围：{appliedRangeLabel} · 后台写操作留痕（谁、何时、对哪个对象、把什么改成了什么）
           </Text>
         </div>
         <Space wrap>
@@ -257,8 +253,6 @@ export default function AuditLogsPage() {
               setAdminId((v as string) ?? "")
               setPage(1)
             }}
-            // 选项来自日志里**实际出现过**的操作人，而不是 users 表里现在的管理员：
-            // 已经卸任的管理员，他做过的事仍然要能查到
             options={actors.map((a) => ({ label: a.label, value: a.id }))}
           />
           <AdminRangePicker
@@ -272,8 +266,8 @@ export default function AuditLogsPage() {
           />
           <Input.Search
             allowClear
-            placeholder="搜操作人 / 对象名称"
-            style={{ width: 220 }}
+            placeholder="搜操作人 / 对象 / ID / IP"
+            style={{ width: 230 }}
             onSearch={(v) => {
               setQ(v)
               setPage(1)
@@ -284,7 +278,7 @@ export default function AuditLogsPage() {
 
       <Card size="small" style={{ marginTop: 16 }}>
         <Text type="secondary" style={{ fontSize: 12 }}>
-          日志只增不减，页面不提供删除入口。变更内容里的敏感字段（token / 密码 / openid 等）
+          生效时间窗：{appliedRangeLabel} · 日志只增不减，页面不提供删除入口。变更内容里的敏感字段（token / 密码 / openid 等）
           在写入时就已被服务端丢弃，库里不存在这些值。
         </Text>
       </Card>
@@ -301,7 +295,6 @@ export default function AuditLogsPage() {
         size="small"
         loading={loading}
         expandable={{
-          // 完整 detail 放进展开行：列表里只摊开一屏放得下的部分
           expandedRowRender: (r: Row) => (
             <Descriptions size="small" column={1} bordered>
               <Descriptions.Item label="日志 ID">{r.id}</Descriptions.Item>
@@ -317,11 +310,7 @@ export default function AuditLogsPage() {
           ),
         }}
         locale={{
-          emptyText: (
-            <Empty
-              description="这段时间没有后台写操作记录（或都被筛掉了）"
-            />
-          ),
+          emptyText: <Empty description="这段时间没有后台写操作记录（或都被筛掉了）" />,
         }}
         pagination={{
           current: page,

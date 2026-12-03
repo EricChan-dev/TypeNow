@@ -11,6 +11,7 @@ import {
 } from "@/lib/db/schema"
 import { requireAdmin } from "@/lib/admin-auth"
 import { logAdminAction } from "@/lib/admin-audit"
+import { softDeleteCourse } from "@/lib/soft-delete"
 import { invalidateCachedCount, STATS_KEYS } from "@/lib/stats-cache"
 import {
   defaultLessonDrafts,
@@ -20,29 +21,18 @@ import {
 } from "@/lib/studio-lessons"
 
 /**
- * 后台审核：通过 / 驳回。
- *
- * 通过时**在这里**把草稿落成正式内容（course → lesson → sentences），
- * 这是草稿进入正式表的唯一入口 —— 草稿阶段主表里一行都不该有它，
- * 所以驳回只需要改状态，什么都不用回滚。
- *
- * 三门课一句话：课程按 `source='user'` 落库（课程卡上会显示作者），
- * `is_published` 由审核结果决定（通过=1、驳回=0），课时 1 个、句子顺序即草稿顺序。
+ * 后台审核：通过 / 驳回 / 下架。
  */
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
 
 interface ReviewBody {
-  /**
-   * `approve` 通过并上架 / `reject` 驳回 / `takedown` 下架已上架的课。
-   *
-   * 下架是 2026-11 补的（设计稿 §9.3「下架通道」）：投稿课一旦上线就进了课程库，
-   * 事后发现版权问题必须能一键撤下，而不是去改数据库。下架**不删项目行**，
-   * 只把课程下架 + 项目转 `archived`，留审计痕迹。
-   */
   action?: "approve" | "reject" | "takedown"
   note?: string
 }
+
+/** 仅允许待审核（review / pending_review）或已驳回（rejected）状态通过上架 */
+const APPROVABLE_STATUSES = new Set<string>(["review", "pending_review", "rejected"])
 
 export async function POST(request: Request, ctx: { params: Promise<{ id: string }> }) {
   const auth = await requireAdmin()
@@ -69,19 +59,11 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
   if (project.status === "approved" && action !== "takedown") {
     return NextResponse.json({ error: "该项目已通过审核" }, { status: 409 })
   }
-  const draft = (project.sentencesJson ?? []) as StudioSentenceDraft[]
-  if (action === "approve" && draft.length === 0) {
-    return NextResponse.json({ error: "草稿里没有句子，不能通过" }, { status: 422 })
-  }
 
   /*
     ── 下架：把已上架的课撤下来 ────────────────────────────────────────────
-    两道前提：项目必须已通过审核、且确实记着 courseId（没有它就没有课可下架）。
-
-    动作与 doc §9.3 一致：课程 `is_published=0` + `deleted_at` 软删。
-    两个都要：只置 0 会被后台「课程管理」的发布开关一键重新上架；
-    只软删则视频/首页若漏判 deleted_at 还会露出来。项目侧保留整行，
-    记下谁、什么时候、为什么下架。
+    先走 softDeleteCourse 级联软删课程、课时、句子并写入 deletedBatch（支持从课程回收站恢复），
+    同时将课程 isPublished 置 0，确保课程不会在恢复或漏判时自动重新对外公开。
   */
   if (action === "takedown") {
     if (project.status !== "approved" || !project.courseId) {
@@ -89,10 +71,24 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
     }
     const reason = note || "版权或内容问题，经复核下架"
 
-    await db
-      .update(courses)
-      .set({ isPublished: 0, deletedAt: new Date() })
-      .where(eq(courses.id, project.courseId))
+    const impact = await softDeleteCourse(project.courseId)
+    if (impact) {
+      await db
+        .update(courses)
+        .set({ isPublished: 0 })
+        .where(eq(courses.id, project.courseId))
+    } else {
+      // 课程此前已在回收站时，兜底保证 isPublished=0 与 deletedAt 非空，并失效三项统计缓存
+      await db
+        .update(courses)
+        .set({ isPublished: 0, deletedAt: new Date() })
+        .where(eq(courses.id, project.courseId))
+      await Promise.all([
+        invalidateCachedCount(STATS_KEYS.totalCourses),
+        invalidateCachedCount(STATS_KEYS.totalLessons),
+        invalidateCachedCount(STATS_KEYS.totalSentences),
+      ])
+    }
 
     await db
       .update(incubatorProjects)
@@ -104,26 +100,30 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
       })
       .where(eq(incubatorProjects.id, id))
 
-    /*
-      课程数、句子数的缓存都要失效。
-      下架是软删（`deleted_at`），而仪表盘计数是 `is_published=1 AND deleted_at IS NULL`
-      的口径 —— 不失效就会在 TTL 内继续显示一门已经撤下的课。
-    */
-    await invalidateCachedCount(STATS_KEYS.totalCourses)
-    await invalidateCachedCount(STATS_KEYS.totalSentences)
-
     await logAdminAction(auth, {
       action: "takedown",
       targetType: "studio_project",
       targetId: id,
       targetLabel: project.title,
-      detail: { courseId: project.courseId, reason, rightsBasis: project.rightsBasis },
+      detail: {
+        courseId: project.courseId,
+        reason,
+        rightsBasis: project.rightsBasis,
+        impact,
+      },
     }, request)
 
-    return NextResponse.json({ ok: true, status: "archived" })
+    return NextResponse.json({ ok: true, status: "archived", impact })
   }
 
   if (action === "reject") {
+    if (project.status !== "review" && (project.status as string) !== "pending_review") {
+      return NextResponse.json(
+        { error: "只有待审核状态的项目可以驳回" },
+        { status: 409 },
+      )
+    }
+
     await db
       .update(incubatorProjects)
       .set({
@@ -144,41 +144,26 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
     return NextResponse.json({ ok: true, status: "rejected" })
   }
 
-  // ── 通过：草稿落成正式内容 ──────────────────────────────────────────
-  const courseId = randomUUID()
+  // ── 通过：状态机守卫 + 事务原子落库 ───────────────────────────────────────
+  if (!APPROVABLE_STATUSES.has(project.status)) {
+    return NextResponse.json(
+      { error: "只有待审核或已驳回的项目可以通过上架，未提交的草稿或已下架/失败项目不可上架" },
+      { status: 409 },
+    )
+  }
 
-  /**
-   * 课时分组（2026-11）。
-   *
-   * 老项目没有 `lessons_json`（这次改动之前建的），这时按产品默认的
-   * 「每 20 句一课时」切，而不是像以前那样把整门课塞进 1 个课时 ——
-   * 默认切法就是用户在需求里指定的口径（`STUDIO_DEFAULT_LESSON_SIZE`）。
-   */
+  const draft = (project.sentencesJson ?? []) as StudioSentenceDraft[]
+  if (draft.length === 0) {
+    return NextResponse.json({ error: "草稿里没有句子，不能通过" }, { status: 422 })
+  }
+
+  const courseId = randomUUID()
   const lessonDrafts =
     project.lessonsJson && project.lessonsJson.length > 0
       ? normalizeLessonDrafts(project.lessonsJson, draft.length)
       : defaultLessonDrafts(draft.length)
   const ranges = lessonRanges(lessonDrafts, draft.length)
 
-  await db.insert(courses).values({
-    id: courseId,
-    title: project.title,
-    description: project.sourceName
-      ? `用户投稿课程（素材：${project.sourceName}）`
-      : "用户投稿课程",
-    // 没传封面就保持 NULL：首页课卡由 resolveCourseCover 退回渐变色卡（即"默认封面"），
-    // 不需要在这里生成一张占位图
-    coverUrl: project.coverUrl ?? null,
-    source: "user",
-    sourceName: "会员投稿",
-    contentType: "text",
-    categoryKey: "practical",
-    subCategoryKey: "user_studio",
-    isPublished: 1,
-    createdBy: project.ownerId,
-  })
-
-  // 一个课时一行；sortOrder 即课时顺序。标题为空时 normalize 已补「第 N 课时」
   const lessonRows = ranges.map((r) => ({
     id: randomUUID(),
     courseId,
@@ -186,10 +171,8 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
     titleZh: null,
     sortOrder: r.index,
   }))
-  await db.insert(lessons).values(lessonRows)
 
-  const rows = draft.map((s, i) => {
-    // 句子跟着自己所在的课时走；`sortOrder` 在**课时内**从 0 重新数
+  const sentenceRows = draft.map((s, i) => {
     const range = ranges[lessonIndexOf(ranges, i)]
     return {
       id: randomUUID(),
@@ -202,28 +185,62 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
       words: s.words ?? [],
     }
   })
-  await db.insert(sentences).values(rows)
 
-  await db
-    .update(incubatorProjects)
-    .set({
-      status: "approved",
-      reviewNote: note || null,
-      reviewerId: auth.userId,
-      reviewedAt: new Date(),
-      courseId,
+  await db.transaction(async (tx) => {
+    await tx.insert(courses).values({
+      id: courseId,
+      title: project.title,
+      description: project.sourceName
+        ? `用户投稿课程（素材：${project.sourceName}）`
+        : "用户投稿课程",
+      coverUrl: project.coverUrl ?? null,
+      source: "user",
+      sourceName: "会员投稿",
+      contentType: "text",
+      categoryKey: "practical",
+      subCategoryKey: "user_studio",
+      isPublished: 1,
+      createdBy: project.ownerId,
     })
-    .where(eq(incubatorProjects.id, id))
 
-  // 新句子会改变总数：立刻失效缓存，否则仪表盘要等 TTL 才更新
-  await invalidateCachedCount(STATS_KEYS.totalSentences)
+    if (lessonRows.length > 0) {
+      await tx.insert(lessons).values(lessonRows)
+    }
+
+    if (sentenceRows.length > 0) {
+      await tx.insert(sentences).values(sentenceRows)
+    }
+
+    await tx
+      .update(incubatorProjects)
+      .set({
+        status: "approved",
+        reviewNote: note || null,
+        reviewerId: auth.userId,
+        reviewedAt: new Date(),
+        courseId,
+      })
+      .where(eq(incubatorProjects.id, id))
+  })
+
+  // 新建课程、课时、句子后同时失效三项内容统计缓存
+  await Promise.all([
+    invalidateCachedCount(STATS_KEYS.totalCourses),
+    invalidateCachedCount(STATS_KEYS.totalLessons),
+    invalidateCachedCount(STATS_KEYS.totalSentences),
+  ])
 
   await logAdminAction(auth, {
     action: "approve",
     targetType: "studio_project",
     targetId: id,
     targetLabel: project.title,
-    detail: { courseId, lessonCount: lessonRows.length, sentenceCount: rows.length, note },
+    detail: {
+      courseId,
+      lessonCount: lessonRows.length,
+      sentenceCount: sentenceRows.length,
+      note,
+    },
   }, request)
 
   return NextResponse.json({

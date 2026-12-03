@@ -4,7 +4,11 @@
 cd /Users/opay-20260168/Documents/trae_projects/TypeNow
 export PIXEL_BASE="https://agent3.shyfai.cn"
 export PIXEL_KEY=$(grep -o 'sk-[a-f0-9]*' keys/pic_api.txt | head -1)
-export PIXEL_CONC="${PIXEL_CONC:-96}"
+export PIXEL_CONC="${PIXEL_CONC:-300}"
+export PIXEL_NET_CONC="${PIXEL_NET_CONC:-64}"
+export PIXEL_POLL_MS="${PIXEL_POLL_MS:-9000}"
+export PIXEL_SIZE="${PIXEL_SIZE:-1248x702}"
+export PIXEL_CALLBACK="${PIXEL_CALLBACK:-https://typenow.cn/img-hook/ack}"
 export PIXEL_MODEL="${PIXEL_MODEL:-gpt-image-2.6}"
 # cdn_key 交付（七牛）：有 keys/cdn_key.txt 就带上，平台生成完直接传我们的七牛，下载走国内 CDN
 export PIXEL_CDN_KEY="${PIXEL_CDN_KEY:-$(cat keys/cdn_key.txt 2>/dev/null)}"

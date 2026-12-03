@@ -80,6 +80,7 @@ export function resolvePracticeImage(
   // 整句阶段用整句挑（主语是第一个名词，见 lib/fragment-image 的 nounOrder）。
   const pick = fragmentImagePick(fragmentText || sentenceEnglish, words, {
     nounOrder: fragmentText ? "rightmost" : "leftmost",
+    allowLemmaFallback: options.wordFallbackPos === "any",
   })
   if (!pick) return null
 

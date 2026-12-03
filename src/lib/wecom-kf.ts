@@ -152,6 +152,7 @@ export interface WecomKfIncomingMessage {
   msgid: string
   open_kfid?: string
   external_userid?: string
+  servicer_userid?: string
   send_time?: number
   origin?: number
   msgtype?: string
@@ -209,6 +210,65 @@ export interface PullResult {
   hasMore: boolean
 }
 
+export interface NormalizedKfMessageRow {
+  msgid: string
+  openKfid: string
+  externalUserid: string
+  sender: "user" | "auto_reply" | "agent"
+  msgtype: string
+  content: string
+  operatorId: string | null
+  payload: Record<string, unknown>
+  sendTime: Date | null
+}
+
+/** 纯系统会话事件：无实际对话文本，落库会制造无意义的未读与空会话 */
+const IGNORED_KF_EVENT_TYPES = new Set([
+  "enter_session",
+  "session_status_change",
+  "servicer_status_change",
+])
+
+/**
+ * 归一化单条 `sync_msg` 消息：
+ * 1. 当 `msgtype === "event"` 时从 `m.event?.external_userid` 兜底取外部客户 ID；
+ *    若仍无有效客户 ID，或属于纯进入会话等无文本系统事件，返回 `null` 跳过落库，防止产生 `externalUserid = ""` 幽灵会话；
+ * 2. 按企微 `origin` 区分发送方：`origin === 5`（接待人员在企业微信客户端发送）记为客服侧 `sender: "agent"`
+ *    （与 `wecom_kf_messages.sender` 表枚举对齐，并用 `wecom:<servicer_userid>` 标注来源），
+ *    `origin === 3`（微信客户发送）记为 `sender: "user"`。
+ */
+export function normalizeIncomingKfMessage(
+  m: WecomKfIncomingMessage,
+  defaultOpenKfid: string,
+): NormalizedKfMessageRow | null {
+  const externalUserid = (m.external_userid || m.event?.external_userid || "").trim()
+  if (!externalUserid) return null
+
+  if (m.msgtype === "event") {
+    const evtType = (m.event?.event_type ?? "").trim()
+    if (!evtType || IGNORED_KF_EVENT_TYPES.has(evtType)) {
+      return null
+    }
+  }
+
+  const isStaffFromWecom = m.origin === 5
+  const sender: "user" | "agent" = isStaffFromWecom ? "agent" : "user"
+  const operatorId =
+    isStaffFromWecom && m.servicer_userid ? `wecom:${m.servicer_userid}` : null
+
+  return {
+    msgid: m.msgid,
+    openKfid: m.open_kfid || m.event?.open_kfid || defaultOpenKfid,
+    externalUserid,
+    sender,
+    msgtype: m.msgtype ?? "unknown",
+    content: extractMessageText(m),
+    operatorId,
+    payload: m as unknown as Record<string, unknown>,
+    sendTime: m.send_time ? new Date(m.send_time * 1000) : null,
+  }
+}
+
 /**
  * 拉取某客服账号的新消息并落库。
  *
@@ -239,26 +299,32 @@ export async function pullKfMessages(openKfid: string, limit = 1000): Promise<Pu
         .where(inArray(wecomKfMessages.msgid, msgids))
     : []
   const existingSet = new Set(existing.map((r) => r.msgid))
-  const fresh = messages.filter((m) => m.msgid && !existingSet.has(m.msgid))
+  const unseen = messages.filter((m) => m.msgid && !existingSet.has(m.msgid))
 
-  if (fresh.length > 0) {
-    await dbi().insert(wecomKfMessages).values(
-      fresh.map((m) => ({
-        msgid: m.msgid,
-        openKfid: m.open_kfid || openKfid,
-        externalUserid: m.external_userid ?? "",
-        sender: "user" as const,
-        msgtype: m.msgtype ?? "unknown",
-        content: extractMessageText(m),
-        payload: m as unknown as Record<string, unknown>,
-        sendTime: m.send_time ? new Date(m.send_time * 1000) : null,
-      })),
-    )
+  const rowsToInsert: NormalizedKfMessageRow[] = []
+  const freshCustomerMessages: WecomKfIncomingMessage[] = []
+  for (const m of unseen) {
+    const normalized = normalizeIncomingKfMessage(m, openKfid)
+    if (!normalized) continue
+    rowsToInsert.push(normalized)
+    if (normalized.sender === "user") {
+      freshCustomerMessages.push(m)
+    }
+  }
+
+  if (rowsToInsert.length > 0) {
+    await dbi().insert(wecomKfMessages).values(rowsToInsert)
   }
 
   await saveCursor(openKfid, data.next_cursor)
-  return { fresh, saved: fresh.length, hasMore: data.has_more === 1 }
+  return {
+    fresh: freshCustomerMessages,
+    saved: rowsToInsert.length,
+    hasMore: data.has_more === 1,
+  }
 }
+
+export const pullAndStoreKfMessages = pullKfMessages
 
 async function saveCursor(openKfid: string, cursor: string | undefined): Promise<void> {
   if (!cursor) return

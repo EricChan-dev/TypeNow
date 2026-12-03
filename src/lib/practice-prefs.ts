@@ -238,6 +238,8 @@ export function applyPersonalization(el: HTMLElement, s: DictationInputSettings)
   el.style.setProperty("--dictation-input-font-size", `${s.size / 10}rem`)
  // 答案回顾屏的字号跟随输入字号一起缩放，除数为默认字号 24
   el.style.setProperty("--dictation-review-font-scale", String(s.size / 24))
+  // 同一值的副本：答案浮层要在它之上再乘「答案字号」，CSS 变量不能自引用，只能另存一份。
+  el.style.setProperty("--review-base-scale", String(s.size / 24))
   // 注意：类名要落在**壳内部的容器**上（调用方传 cyber-interface），
   // 因为抽取后的选择器是 `.practice-shell .input-style-underline …`
   el.classList.toggle("input-style-underline", s.inputStyle === "underline")
@@ -546,20 +548,18 @@ export const THEME_STYLE_LABELS: Record<ThemeStyle, string> = {
 }
 
 /**
- * 练习页自己的明暗偏好。键名 `practice_theme`，默认 **dark**。
+ * 练习页自己的明暗偏好。键名 `practice_theme`，默认 **light**（对齐全站浅色默认）。
  *
- * 2026-10-23 用户决定：练习页默认暗黑，且不再跟站点主题联动 —— 站点浅色时
- * 进练习页也应该是深色（打字练习的暗底更专注），想用浅色的人用进度条右下角
- * 的开关单独切。这里刻意不再读写 `site_theme`：否则侧边栏一切浅色，练习页
- * 就跟着变白，「默认暗黑」就名存实亡。
+ * 与站点主题 `site_theme` 仍保持独立存储，互不覆盖；需要深色的用户可在练习页设置
+ * 里单独切换为深色模式。
  */
 export const PRACTICE_THEME_KEY = "practice_theme"
 
 export function loadThemeStyle(): ThemeStyle {
   try {
-    return window.localStorage.getItem(PRACTICE_THEME_KEY) === "light" ? "light" : "dark"
+    return window.localStorage.getItem(PRACTICE_THEME_KEY) === "dark" ? "dark" : "light"
   } catch {
-    return "dark"
+    return "light"
   }
 }
 

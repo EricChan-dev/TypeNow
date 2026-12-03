@@ -1,0 +1,687 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   五大练习模式 · 实时微缩动态展台（PracticeModeShowcase）
+   ───────────────────────────────────────────────────────────────────────────
+   供登录页（左栏舞台 + 手机端顶舞台）与落地页（#features 动态展板）共用。
+   显式锁定 border-box，防止被 login.css 的 `.login-ref * { box-sizing: content-box }` 覆盖。
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.pms-root,
+.pms-root *,
+.pms-root *::before,
+.pms-root *::after,
+.login-ref .pms-root,
+.login-ref .pms-root *,
+.login-ref .pms-root *::before,
+.login-ref .pms-root *::after {
+  box-sizing: border-box;
+}
+
+.pms-root {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  font-family: var(--font-inter), "PingFang SC", -apple-system, BlinkMacSystemFont,
+    "Microsoft YaHei", sans-serif;
+  user-select: none;
+}
+
+/* ── 模式切换胶囊条 ─────────────────────────────────────────────────────── */
+.pms-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+}
+
+.pms-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.pms-tab {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.1);
+  color: rgba(255, 255, 255, 0.84);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease,
+    transform 0.15s ease;
+}
+
+.pms-tab:hover {
+  background: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+}
+
+.pms-tab.is-active {
+  background: #ffffff;
+  border-color: #ffffff;
+  color: #1d4ed8;
+  box-shadow: 0 6px 18px -6px rgba(15, 23, 42, 0.32);
+}
+
+/* 落地页浅色容器下的胶囊配色 */
+.pms-root--landing .pms-tab {
+  height: 36px;
+  padding: 0 15px;
+  font-size: 13px;
+  border-color: #e2e8f0;
+  background: #ffffff;
+  color: #475569;
+}
+
+.pms-root--landing .pms-tab:hover {
+  border-color: #cbd5e1;
+  color: #0f172a;
+}
+
+.pms-root--landing .pms-tab.is-active {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #ffffff;
+  box-shadow: 0 10px 22px -10px rgba(37, 99, 235, 0.55);
+}
+
+/* ── 主演示窗口（复刻新浅色柔和练习页质感） ─────────────────────────────── */
+.pms-window {
+  position: relative;
+  border-radius: 20px;
+  background: #f8fafc;
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  box-shadow:
+    0 26px 56px -22px rgba(15, 23, 42, 0.42),
+    0 4px 14px -4px rgba(15, 23, 42, 0.12);
+  color: #0f172a;
+  overflow: hidden;
+}
+
+.pms-root--landing .pms-window {
+  border-color: #e2e8f0;
+  box-shadow:
+    0 24px 52px -26px rgba(15, 23, 42, 0.16),
+    0 2px 8px rgba(15, 23, 42, 0.04);
+}
+
+/* 窗口顶栏 + 自动轮播进度细条 */
+.pms-winbar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 36px;
+  padding: 0 14px;
+  background: #ffffff;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.pms-winbar-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.pms-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+}
+
+.pms-dot--r { background: #fb7185; }
+.pms-dot--y { background: #fbbf24; }
+.pms-dot--g { background: #34d399; }
+
+.pms-lesson-tag {
+  margin-left: 6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #eff6ff;
+  color: #2563eb;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.pms-mimi-tip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #fff7ed;
+  border: 1px solid #fed7aa;
+  color: #c2410c;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pms-progress-line {
+  position: absolute;
+  left: 0;
+  bottom: -1px;
+  height: 2px;
+  background: linear-gradient(90deg, #3b82f6 0%, #6366f1 100%);
+  transition: width 0.35s linear;
+}
+
+/* ── 舞台内容区 ─────────────────────────────────────────────────────────── */
+.pms-stage {
+  position: relative;
+  min-height: 218px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 12px;
+  background:
+    radial-gradient(circle at 92% 10%, rgba(59, 130, 246, 0.08), transparent 42%),
+    radial-gradient(circle at 8% 92%, rgba(251, 146, 60, 0.08), transparent 40%),
+    #f8fafc;
+}
+
+.pms-root--landing .pms-stage {
+  min-height: 248px;
+  padding: 22px 26px;
+}
+
+.pms-cn {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 800;
+  color: #0f172a;
+  text-align: center;
+  letter-spacing: -0.01em;
+}
+
+.pms-sub {
+  margin: -6px 0 0;
+  font-size: 12px;
+  color: #64748b;
+  text-align: center;
+}
+
+/* ── 1. 键盘听写动画 ────────────────────────────────────────────────────── */
+.pms-audio-pill {
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1d4ed8;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.pms-wave {
+  display: inline-flex;
+  align-items: center;
+  gap: 2.5px;
+  height: 14px;
+}
+
+.pms-wave i {
+  display: block;
+  width: 2.5px;
+  border-radius: 2px;
+  background: #3b82f6;
+  transition: height 0.2s ease;
+}
+
+.pms-slots {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.pms-slot {
+  min-width: 64px;
+  height: 40px;
+  padding: 0 13px;
+  border-radius: 11px;
+  background: #ffffff;
+  border: 2px solid #cbd5e1;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 15px;
+  font-weight: 700;
+  color: #0f172a;
+  transition: border-color 0.16s, background 0.16s, color 0.16s, transform 0.16s;
+}
+
+.pms-slot.is-focus {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+}
+
+.pms-slot.is-done {
+  border-color: #10b981;
+  background: #ecfdf5;
+  color: #047857;
+  transform: translateY(-1px);
+}
+
+.pms-caret {
+  display: inline-block;
+  width: 2px;
+  height: 16px;
+  margin-left: 1px;
+  background: #2563eb;
+  animation: pmsCaretBlink 0.9s steps(1) infinite;
+}
+
+@keyframes pmsCaretBlink {
+  50% { opacity: 0; }
+}
+
+/* ── 2. 词块拼图动画 ────────────────────────────────────────────────────── */
+.pms-puzzle-slots,
+.pms-puzzle-pool {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 7px;
+}
+
+.pms-pchip {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 5px 11px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 700;
+  transition: all 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pms-pchip--empty {
+  min-width: 72px;
+  border: 1.5px dashed #cbd5e1;
+  background: rgba(255, 255, 255, 0.6);
+  color: transparent;
+}
+
+.pms-pchip--filled {
+  background: #2563eb;
+  border: 1.5px solid #2563eb;
+  color: #ffffff;
+  box-shadow: 0 6px 14px -6px rgba(37, 99, 235, 0.45);
+}
+
+.pms-pchip--filled.is-complete {
+  background: #059669;
+  border-color: #059669;
+}
+
+.pms-pchip-role {
+  font-size: 9.5px;
+  font-weight: 600;
+  opacity: 0.86;
+  margin-top: 1px;
+}
+
+.pms-pchip--bank {
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  color: #334155;
+  box-shadow: 0 2px 0 #cbd5e1;
+}
+
+.pms-pchip--used {
+  opacity: 0.25;
+  transform: scale(0.94);
+}
+
+/* ── 3. 跟打指法 + 迷你磨砂键盘 ─────────────────────────────────────────── */
+.pms-type-track {
+  align-self: center;
+  padding: 8px 16px;
+  border-radius: 12px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.pms-type-done { color: #059669; }
+.pms-type-cur {
+  color: #2563eb;
+  background: #dbeafe;
+  border-radius: 4px;
+  padding: 0 2px;
+}
+.pms-type-rest { color: #94a3b8; }
+
+.pms-kb {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 10px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid #dbeafe;
+  box-shadow: inset 0 1px 0 #ffffff, 0 6px 16px -10px rgba(37, 99, 235, 0.22);
+}
+
+.pms-kb-row {
+  display: flex;
+  gap: 4px;
+}
+
+.pms-key {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  box-shadow: 0 2px 0 #cbd5e1;
+  display: grid;
+  place-items: center;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+  font-weight: 700;
+  color: #475569;
+  transition: transform 0.1s ease, background 0.1s ease, color 0.1s ease, box-shadow 0.1s ease;
+}
+
+.pms-key--space {
+  width: 118px;
+  font-family: inherit;
+  font-size: 10px;
+  color: #64748b;
+}
+
+.pms-key.is-hit {
+  background: #2563eb;
+  border-color: #1d4ed8;
+  color: #ffffff;
+  transform: translateY(2px);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.22);
+}
+
+/* ── 4. 口语跟读动画 ────────────────────────────────────────────────────── */
+.pms-speak-words {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.pms-sword {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 7px 12px;
+  border-radius: 11px;
+  background: #ffffff;
+  border: 1.5px solid #e2e8f0;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: #334155;
+  transition: all 0.2s ease;
+}
+
+.pms-sword.is-scored {
+  border-color: #10b981;
+  background: #ecfdf5;
+  color: #065f46;
+}
+
+.pms-sword small {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #059669;
+}
+
+.pms-mic-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+.pms-mic-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #2563eb, #4f46e5);
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  font-size: 15px;
+  box-shadow: 0 0 0 5px rgba(37, 99, 235, 0.16);
+}
+
+.pms-score-pill {
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #059669, #10b981);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 800;
+  box-shadow: 0 6px 14px -6px rgba(5, 150, 105, 0.55);
+}
+
+/* ── 5. 视频跟练动画 ────────────────────────────────────────────────────── */
+.pms-video-box {
+  position: relative;
+  border-radius: 13px;
+  overflow: hidden;
+  background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+  border: 1px solid #334155;
+  padding: 12px 14px;
+  color: #ffffff;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pms-video-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pms-vsteps {
+  display: flex;
+  gap: 5px;
+}
+
+.pms-vstep {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.1);
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.pms-vstep.is-on {
+  background: #3b82f6;
+  color: #ffffff;
+}
+
+.pms-video-scene {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.pms-video-thumb {
+  flex: 0 0 auto;
+  width: 68px;
+  height: 44px;
+  border-radius: 8px;
+  object-fit: cover;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+.pms-video-lines {
+  min-width: 0;
+  flex: 1;
+}
+
+.pms-video-en {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.pms-video-mask {
+  display: inline-block;
+  padding: 0 6px;
+  margin: 0 2px;
+  border-radius: 5px;
+  background: rgba(59, 130, 246, 0.28);
+  color: transparent;
+  filter: blur(3px);
+  transition: all 0.25s ease;
+}
+
+.pms-video-mask.is-open {
+  background: rgba(16, 185, 129, 0.26);
+  color: #6ee7b7;
+  filter: none;
+}
+
+.pms-video-cn {
+  margin: 3px 0 0;
+  font-size: 11.5px;
+  color: #94a3b8;
+}
+
+/* ── 底部状态条 & 小咪点赞 ──────────────────────────────────────────────── */
+.pms-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 14px;
+  background: #ffffff;
+  border-top: 1px solid #e2e8f0;
+  font-size: 12px;
+  color: #475569;
+}
+
+.pms-foot-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 700;
+  color: #059669;
+}
+
+.pms-foot-hint {
+  font-size: 11.5px;
+  color: #64748b;
+}
+
+/* ── 移动端紧凑模式（登录页顶部 200px 舞台） ────────────────────────────── */
+.pms-root--compact {
+  gap: 8px;
+}
+
+.pms-root--compact .pms-tab {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 11.5px;
+}
+
+.pms-root--compact .pms-winbar {
+  height: 30px;
+  padding: 0 10px;
+}
+
+.pms-root--compact .pms-stage {
+  min-height: 126px;
+  padding: 10px 12px;
+  gap: 8px;
+}
+
+.pms-root--compact .pms-cn {
+  font-size: 14px;
+}
+
+.pms-root--compact .pms-slot {
+  height: 32px;
+  min-width: 52px;
+  padding: 0 9px;
+  font-size: 13px;
+}
+
+.pms-root--compact .pms-pchip {
+  min-height: 28px;
+  padding: 3px 8px;
+  font-size: 11.5px;
+}
+
+.pms-root--compact .pms-kb {
+  padding: 5px 6px;
+  gap: 3px;
+}
+
+.pms-root--compact .pms-key {
+  width: 20px;
+  height: 20px;
+  font-size: 9px;
+}
+
+.pms-root--compact .pms-key--space {
+  width: 92px;
+}
+
+.pms-root--compact .pms-foot {
+  display: none;
+}
+
+@media (max-width: 480px) {
+  .pms-mimi-tip {
+    max-width: 165px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pms-caret {
+    animation: none;
+  }
+  .pms-progress-line,
+  .pms-slot,
+  .pms-pchip,
+  .pms-key {
+    transition: none;
+  }
+}

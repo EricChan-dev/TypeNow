@@ -11,10 +11,18 @@ export async function GET(request: Request) {
   if (auth instanceof NextResponse) return auth
   if (!db) return NextResponse.json({ error: "DB not configured" }, { status: 500 })
   const period = new URL(request.url).searchParams.get("period")
-  if (!period || !/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) return NextResponse.json({ error: "请指定 YYYY-MM 期间" }, { status: 400 })
-  const rows = await db.select().from(financeSettlementRecords).where(eq(financeSettlementRecords.period, period)).orderBy(desc(financeSettlementRecords.updatedAt)).limit(501)
-  if (rows.length > 500) return NextResponse.json({ error: "本月超过500条，请联系财务分批查询，不返回截断报表" }, { status: 422 })
-  await db.insert(adminAuditLogs).values({ action: "finance_read", targetType: "settlements", adminId: auth.userId === "dev-admin" ? null : auth.userId, detail: { period, count: rows.length } })
+  if (!period || !/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) {
+    return NextResponse.json({ error: "请指定 YYYY-MM 期间" }, { status: 400 })
+  }
+  const rows = await db
+    .select()
+    .from(financeSettlementRecords)
+    .where(eq(financeSettlementRecords.period, period))
+    .orderBy(desc(financeSettlementRecords.updatedAt))
+    .limit(501)
+  if (rows.length > 500) {
+    return NextResponse.json({ error: "本月超过500条，请联系财务分批查询，不返回截断报表" }, { status: 422 })
+  }
   return NextResponse.json({ data: rows }, { headers: { "Cache-Control": "no-store" } })
 }
 

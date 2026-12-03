@@ -30,12 +30,14 @@
 
 /** 可选的键盘风格。全部有对应 CSS（`app/home/learn/practice-keyboard.css`）。 */
 export type PracticeKeyboardSkin =
-  | "frost"
-  | "zones"
-  | "keymap"
-  | "keymap-cream"
-  | "mantou"
-  | "candy"
+  | "classic"
+  | "candy-ribbon"
+  | "cloud-rainbow"
+  | "honey-bear"
+  | "cute-cat"
+  | "sakura-jelly"
+  | "forest-wood"
+  | "cyber-mech"
 
 export interface PracticeKeyboardSkinMeta {
   id: PracticeKeyboardSkin
@@ -45,6 +47,8 @@ export interface PracticeKeyboardSkinMeta {
   hint: string
   /** 这套皮肤的明暗倾向：`auto` 跟着练习页主题走，其余是固定色调。 */
   tone: "auto" | "dark" | "light"
+  /** 图片皮肤的透明底 WebP 路径（位于 `public/keyboards/`）；纯 CSS 皮肤不填。 */
+  image?: string
 }
 
 /**
@@ -74,40 +78,59 @@ export interface PracticeKeyboardSkinMeta {
  */
 export const PKB_SKIN_LIST: readonly PracticeKeyboardSkinMeta[] = [
   {
-    id: "zones",
-    label: "分区·海军蓝",
-    hint: "按手指覆盖区上色：同一根手指管的键一个颜色，功能键统一浅灰；最接近指法示意图",
-    tone: "dark",
-  },
-  {
-    id: "frost",
-    label: "磨砂玻璃",
-    hint: "半透明毛玻璃底 + 内高光键帽，高亮键带品牌蓝光晕；跟随深/浅主题",
+    id: "classic",
+    label: "默认经典",
+    hint: "原版极简纯平半透键帽，轻巧清爽不抢视线；跟随深/浅主题",
     tone: "auto",
   },
   {
-    id: "keymap",
-    label: "键膜·薄荷",
-    hint: "分区色 + 键帽上印「小指 / 无名 / 中指 / 食指」，照着字母下面的小字就能找到手",
+    id: "candy-ribbon",
+    label: "糖果蝴蝶结",
+    hint: "奶油黄外框 + 粉白斜纹边 + 立体蝴蝶结与丰富可爱贴贴，马卡龙糖果键帽",
     tone: "light",
+    image: "/keyboards/candy-ribbon.webp",
   },
   {
-    id: "keymap-cream",
-    label: "键膜·奶油",
-    hint: "同一套分区铭文换成暖米色，像贴了一层实体键盘膜",
+    id: "cloud-rainbow",
+    label: "云朵彩虹",
+    hint: "天空蓝云朵波浪外框 + 顶部小彩虹，蓝白紫柔和软萌键帽与云朵贴贴",
     tone: "light",
+    image: "/keyboards/cloud-rainbow.webp",
   },
   {
-    id: "mantou",
-    label: "馒头键盘",
-    hint: "圆滚滚的米白馒头键帽，软阴影压出「捏一下会凹」的手感",
+    id: "honey-bear",
+    label: "小熊蜂蜜",
+    hint: "焦糖吐司小熊耳底座 + 金色滴落蜂蜜，奶白蜂蜜黄软萌键帽与小蜜蜂贴贴",
     tone: "light",
+    image: "/keyboards/honey-bear.webp",
   },
   {
-    id: "candy",
-    label: "糖果",
-    hint: "大圆角 + 粉紫渐变底座，高亮键弹一下；喵学未来的软萌那一档",
+    id: "cute-cat",
+    label: "奶油萌猫",
+    hint: "暖奶茶色小猫耳圆润底座 + 奶油蜜桃布丁键帽，空格与功能键印有猫爪小猫",
+    tone: "light",
+    image: "/keyboards/cute-cat.webp",
+  },
+  {
+    id: "sakura-jelly",
+    label: "樱花果冻",
+    hint: "半透明樱花粉水晶亚克力边框 + 水润粉白果冻键帽与精致樱花瓣点缀",
+    tone: "light",
+    image: "/keyboards/sakura-jelly.webp",
+  },
+  {
+    id: "forest-wood",
+    label: "森系原木",
+    hint: "胡桃木 CNC 实木边框 + 燕麦白抹茶绿 PBT 机械键帽，温润护眼",
+    tone: "light",
+    image: "/keyboards/forest-wood.webp",
+  },
+  {
+    id: "cyber-mech",
+    label: "赛博机械",
+    hint: "深空黑机甲金属外壳 + 哑光炭黑机械键帽与青紫渐变 RGB 轴体背光",
     tone: "dark",
+    image: "/keyboards/cyber-mech.webp",
   },
 ]
 
@@ -124,7 +147,7 @@ const SKIN_IDS: ReadonlySet<string> = new Set(PKB_SKIN_LIST.map((s) => s.id))
  * 更贴指法示意图的观感。想换浅色的用户在设置里挑「键膜·薄荷」「键膜·奶油」
  * 或「馒头键盘」即可。
  */
-export const DEFAULT_PKB_SKIN: PracticeKeyboardSkin = "zones"
+export const DEFAULT_PKB_SKIN: PracticeKeyboardSkin = "classic"
 
 /** localStorage 键名。与站内其它练习偏好同一命名风格（`typenow.practice.*`）。 */
 export const PKB_SKIN_STORAGE_KEY = "typenow.practice.keyboardSkin"
@@ -132,16 +155,12 @@ export const PKB_SKIN_STORAGE_KEY = "typenow.practice.keyboardSkin"
 /**
  * 已下架的皮肤 id → 迁移目标。
  *
- * 四轮下架，全部落到默认皮肤（现在是 `zones`；跟着 `DEFAULT_PKB_SKIN` 走，
- * 换默认值时这里不会漏）：
- *   · 第一轮：`classic`（原键盘哨兵）、`neon / keycap / paper / line`；
- *   · 第二轮：`rainbow / jelly / holo / macaron / sakura`；
- *   · 第三轮（2026-11-23）：`zones-soft / zones-glow / keymap-night`；
- *   · 第四轮（2026-12-01）：`mecha / cream`（比稿落选）。
+ * 历史下架皮肤全部落到默认皮肤（现在是 `classic`；跟着 `DEFAULT_PKB_SKIN` 走，
+ * 换默认值时这里不会漏）。
  * 用户只是丢掉一个审美偏好，不会丢掉键盘 —— 这比"字面尊重旧值"重要。
  */
 export const RETIRED_PKB_SKINS: Readonly<Record<string, PracticeKeyboardSkin>> = {
-  classic: DEFAULT_PKB_SKIN,
+  frost: DEFAULT_PKB_SKIN,
   neon: DEFAULT_PKB_SKIN,
   keycap: DEFAULT_PKB_SKIN,
   paper: DEFAULT_PKB_SKIN,
@@ -151,11 +170,16 @@ export const RETIRED_PKB_SKINS: Readonly<Record<string, PracticeKeyboardSkin>> =
   holo: DEFAULT_PKB_SKIN,
   macaron: DEFAULT_PKB_SKIN,
   sakura: DEFAULT_PKB_SKIN,
+  zones: DEFAULT_PKB_SKIN,
   "zones-soft": DEFAULT_PKB_SKIN,
   "zones-glow": DEFAULT_PKB_SKIN,
   "keymap-night": DEFAULT_PKB_SKIN,
   mecha: DEFAULT_PKB_SKIN,
   cream: DEFAULT_PKB_SKIN,
+  keymap: DEFAULT_PKB_SKIN,
+  "keymap-cream": DEFAULT_PKB_SKIN,
+  mantou: DEFAULT_PKB_SKIN,
+  candy: DEFAULT_PKB_SKIN,
 }
 
 /** 是否是一个当前可用的风格 id。 */

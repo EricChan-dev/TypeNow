@@ -22,6 +22,15 @@ export const COURSE_IMAGE_HOT_MIN_LEARNERS = 100
 
 export type CourseImageTier = "hot" | "cold"
 
-export function courseImageTier(learnerCount: number | null | undefined): CourseImageTier {
+export interface CourseImageTierMeta {
+  /** 课程来源名（`courses.source_name`）；句乐部导入的 2026 同步课统一为 `"教材库"`。 */
+  sourceName?: string | null
+}
+
+export function courseImageTier(
+  learnerCount: number | null | undefined,
+  meta?: CourseImageTierMeta,
+): CourseImageTier {
+  if (meta?.sourceName === "教材库") return "hot"
   return (learnerCount ?? 0) >= COURSE_IMAGE_HOT_MIN_LEARNERS ? "hot" : "cold"
 }

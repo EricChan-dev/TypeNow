@@ -175,10 +175,22 @@ describe("登录页紫舞台视觉系统契约（用户 m01333 三条）", () =>
     expect(mascots).toContain("removeEventListener")
   })
 
-  it("移动端只显示右侧表单列", () => {
+  it("左栏升级为五大练习模式实时动态展台，且支持小咪伴学引导", () => {
+    const showcase = stripComments(read("src/components/common/PracticeModeShowcase.tsx"))
+    for (const mode of ["dictation", "puzzle", "fingering", "speaking", "video"]) {
+      expect(showcase).toContain(`id: "${mode}"`)
+    }
+    expect(banner).toContain("<PracticeModeShowcase")
+    expect(banner).toContain("login-mimi-companion")
+  })
+
+  it("移动端不展示演示舞台，仅保留品牌 Logo 与登录表单且顶部不裁切", () => {
     const mobile = css.slice(css.indexOf("@media (max-width: 767px)"))
     expect(mobile).toContain(".login-ref__stage")
     expect(mobile).toMatch(/\.login-ref__stage \{\s*display: none;/)
+    expect(mobile).toMatch(/\.login-ref__panel \{[\s\S]{0,80}align-items: flex-start;/)
+    expect(mobile).toContain(".login-ref__mobile-logo")
+    expect(page).toContain('className="login-ref__mobile-logo"')
   })
 
   it("减弱动效：身体、眼珠、嘴全部静止回正", () => {
@@ -208,7 +220,8 @@ describe("登录页紫舞台视觉系统契约（用户 m01333 三条）", () =>
   it("标记新的视觉分区，同时没动登录契约", () => {
     expect(page).toContain('className="login-ref__stage"')
     expect(page).toContain('className="login-ref__panel"')
-    expect(page).toContain("<LoginMascots />")
+    expect(page).toContain('src="/brand/icon.png"')
+    expect(page).toContain("<LoginBanner />")
     expect(page).toMatch(/className="main_box login-ref__form-card"/)
     expect(banner).toMatch(/className="loginBanner login-ref__banner"/)
     expect(form).toContain('className="login-ref__tabs logintab"')

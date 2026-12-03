@@ -41,6 +41,7 @@ SOURCES = [
     "practice-faq.css",
     "exit-practice-modal.css",
     "practice-fonts.css",
+    "practice-soft-theme.css",
 ]
 SKIP_SELECTOR = re.compile(r"\b(img|video|canvas|picture)\b", re.I)
 

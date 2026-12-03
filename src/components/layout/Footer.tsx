@@ -1,7 +1,7 @@
 import Link from "next/link"
 import Image from "next/image"
 import { ContactLink } from "@/components/auth/ContactLink"
-import { BRAND, brandLockupWithEn } from "@/lib/brand"
+import { BRAND } from "@/lib/brand"
 import { ICP_BEIAN, SITE_HOST } from "@/lib/site"
 
 // 页脚「产品」列指向独立内容页。
@@ -95,7 +95,7 @@ export function Footer() {
         {/* 第二行：版权 + 备案 */}
         <div className="flex flex-col gap-1 border-t border-border/60 pt-4 text-[11.5px] text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
           <span>
-            &copy; 2026 <span className="font-brand">{brandLockupWithEn()}</span> &middot;{" "}
+            &copy; 2026 <span className="font-brand">{BRAND.lockup}</span> &middot;{" "}
             {SITE_HOST}
             {ICP_BEIAN && (
               <>

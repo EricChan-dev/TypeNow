@@ -44,11 +44,11 @@ export function PracticeLoading({ tip }: { tip?: string }) {
   const [progress, setProgress] = useState(6)
   const [quote, setQuote] = useState<string | null>(null)
 
-  // 渐近曲线：每 220ms 往 92% 逼近 6%，永远到不了终点，但一直有动静。
+  // 渐近曲线：在最短 2 秒加载期内平滑推进到 ~80% 再渐缓逼近 94%。
   useEffect(() => {
     const timer = setInterval(() => {
-      setProgress((p) => (p >= 92 ? p : p + Math.max(0.6, (92 - p) * 0.06)))
-    }, 220)
+      setProgress((p) => (p >= 94 ? p : p + Math.max(0.8, (94 - p) * 0.14)))
+    }, 160)
     return () => clearInterval(timer)
   }, [])
 

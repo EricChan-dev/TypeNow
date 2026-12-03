@@ -11,16 +11,14 @@ import { normalizeSlug, parseKnowledgeTags } from "@/lib/knowledge-admin"
 /**
  * 后台「知识库文章」单条读写。
  *
- * PUT 是全量覆盖（表单一次性提交所有字段），不接受局部 patch：
- * content 是 JSON 结构，局部合并只会制造出"改了一半"的畸形正文。
- * 任一次人工保存都把 model 覆盖成 "human" —— 内容一旦被人改过，
- * 再标成 AI 生成的就是错的（成本报表会跟着失真）。
+ * - 当表单显式提交 `editSource: "form"`（人工打开编辑表单保存正文/属性）时，把 model 记为 "human"；
+ * - 当未传 `editSource: "form"`（如列表页一键发布/下架仅切换 status）时，保留库内原有的 `existing.model`，
+ *   不再把 AI 生成文章的模型来源误覆盖成 "human"。
  */
 
 const STATUSES = ["draft", "published"] as const
 
 type Params = { params: Promise<{ id: string }> }
-
 
 export async function GET(_request: Request, { params }: Params) {
   const auth = await requireAdmin()
@@ -43,6 +41,7 @@ interface PutBody {
   sortOrder?: unknown
   status?: unknown
   content?: unknown
+  editSource?: unknown
 }
 
 export async function PUT(request: Request, { params }: Params) {
@@ -51,7 +50,11 @@ export async function PUT(request: Request, { params }: Params) {
   if (!db) return NextResponse.json({ error: "DB not configured" }, { status: 500 })
 
   const { id } = await params
-  const [existing] = await db.select().from(knowledgeLessons).where(eq(knowledgeLessons.id, id)).limit(1)
+  const [existing] = await db
+    .select()
+    .from(knowledgeLessons)
+    .where(eq(knowledgeLessons.id, id))
+    .limit(1)
   if (!existing) return NextResponse.json({ error: "not_found" }, { status: 404 })
 
   let body: PutBody
@@ -65,7 +68,7 @@ export async function PUT(request: Request, { params }: Params) {
   if (!isDbChannel(channelKey)) {
     return NextResponse.json(
       { error: `频道只能是 ${DB_CHANNEL_KEYS.join(" / ")}（音标与时态沿用既有页面）` },
-      { status: 400 }
+      { status: 400 },
     )
   }
 
@@ -74,10 +77,7 @@ export async function PUT(request: Request, { params }: Params) {
 
   const slug = normalizeSlug(String(body.slug ?? "")) || existing.slug
 
-  // content 省略或为 null 时沿用库里的正文。
-  // 这样「列表里一键发布」只改状态，不必把整篇正文搬来搬去，也不会因为
-  // 漏传 content 就把正文清空；但沿用前仍要重新校验 —— 历史脏数据不能靠
-  // "不去改它"绕过门禁混进 published。
+  // content 省略或为 null 时沿用库里的正文
   const parsed = validateKnowledgeContent(body.content ?? existing.content)
   if (!parsed.ok) {
     return NextResponse.json({ error: "invalid_content", message: parsed.error }, { status: 422 })
@@ -96,7 +96,6 @@ export async function PUT(request: Request, { params }: Params) {
   const summary = String(body.summary ?? "").trim().slice(0, 500) || null
   const tags = parseKnowledgeTags(body.tags)
 
-  // 换频道/改 slug 都可能撞同频道的另一篇
   const [dupe] = await db
     .select({ id: knowledgeLessons.id })
     .from(knowledgeLessons)
@@ -104,13 +103,18 @@ export async function PUT(request: Request, { params }: Params) {
       and(
         eq(knowledgeLessons.channelKey, channelKey),
         eq(knowledgeLessons.slug, slug),
-        ne(knowledgeLessons.id, id)
-      )
+        ne(knowledgeLessons.id, id),
+      ),
     )
     .limit(1)
   if (dupe) {
-    return NextResponse.json({ error: "同一频道内 slug 已存在，换一个或先编辑那篇" }, { status: 409 })
+    return NextResponse.json(
+      { error: "同一频道内 slug 已存在，换一个或先编辑那篇" },
+      { status: 409 },
+    )
   }
+
+  const isFormEdit = body.editSource === "form"
 
   try {
     await db
@@ -125,7 +129,7 @@ export async function PUT(request: Request, { params }: Params) {
         content: parsed.sections,
         sortOrder,
         status,
-        model: "human",
+        ...(isFormEdit ? { model: "human" } : { model: existing.model }),
       })
       .where(eq(knowledgeLessons.id, id))
   } catch (err) {
@@ -149,10 +153,11 @@ export async function PUT(request: Request, { params }: Params) {
       detail: {
         status: { from: existing.status, to: status },
         slug: { from: existing.slug, to: slug },
+        editSource: isFormEdit ? "form" : "quick_action",
         sections: parsed.sections.length,
       },
     },
-    request
+    request,
   )
 
   return NextResponse.json({ data: row })
@@ -164,7 +169,11 @@ export async function DELETE(request: Request, { params }: Params) {
   if (!db) return NextResponse.json({ error: "DB not configured" }, { status: 500 })
 
   const { id } = await params
-  const [existing] = await db.select().from(knowledgeLessons).where(eq(knowledgeLessons.id, id)).limit(1)
+  const [existing] = await db
+    .select()
+    .from(knowledgeLessons)
+    .where(eq(knowledgeLessons.id, id))
+    .limit(1)
   if (!existing) return NextResponse.json({ error: "not_found" }, { status: 404 })
 
   await db.delete(knowledgeLessons).where(eq(knowledgeLessons.id, id))
@@ -178,7 +187,7 @@ export async function DELETE(request: Request, { params }: Params) {
       targetLabel: `${existing.channelKey}/${existing.slug} ${existing.title}`,
       detail: { channelKey: existing.channelKey, slug: existing.slug, status: existing.status },
     },
-    request
+    request,
   )
 
   return NextResponse.json({ ok: true })

@@ -2,17 +2,7 @@ import { NextResponse } from "next/server"
 import { requireAdmin } from "@/lib/admin-auth"
 import { getWecomKfConfig, listKfAccounts, pullKfMessages } from "@/lib/wecom-kf"
 
-/**
- * 手动拉取一次新消息。
- *
- * 正常情况下消息由回调触发拉取（/api/wecom/kf/callback 的 after() 钩子），
- * 这个接口是给三种场景兜底的：
- *   1. 回调还没配好、想先验证 open_kfid 与 token 是否可用；
- *   2. 回调偶发丢失（企业微信重试耗尽）；
- *   3. 运营在后台按「刷新」，不想等下一次用户发消息。
- *
- * 拉取本身幂等（msgid 去重 + cursor），多点几次不会产生重复消息。
- */
+const MAX_PULL_PAGES = 5
 
 export async function POST(request: Request) {
   const auth = await requireAdmin()
@@ -31,7 +21,6 @@ export async function POST(request: Request) {
   } else if (cfg.openKfid) {
     kfids = [cfg.openKfid]
   } else {
-    // 没配默认客服账号时，现问企业微信要全部账号，逐个拉
     try {
       kfids = (await listKfAccounts()).map((a) => a.open_kfid)
     } catch (err) {
@@ -46,11 +35,20 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "没有可用的客服账号（open_kfid）" }, { status: 400 })
   }
 
-  const results: Array<{ openKfid: string; saved?: number; hasMore?: boolean; error?: string }> = []
+  const results: Array<{ openKfid: string; saved?: number; hasMore?: boolean; pages?: number; error?: string }> = []
   for (const openKfid of kfids) {
     try {
-      const r = await pullKfMessages(openKfid)
-      results.push({ openKfid, saved: r.saved, hasMore: r.hasMore })
+      let saved = 0
+      let hasMore = false
+      let pages = 0
+      for (let page = 0; page < MAX_PULL_PAGES; page += 1) {
+        const r = await pullKfMessages(openKfid)
+        saved += r.saved
+        hasMore = r.hasMore
+        pages += 1
+        if (!r.hasMore) break
+      }
+      results.push({ openKfid, saved, hasMore, pages })
     } catch (err) {
       console.error("[admin/support] 手动拉取失败", openKfid, err)
       results.push({ openKfid, error: err instanceof Error ? err.message : "拉取失败" })
