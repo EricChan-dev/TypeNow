@@ -20,7 +20,8 @@
  *
  * 2026-12-02（用户：课程加载页也用全站的奔跑猫动图，替换现在的 logo）：
  *   · 徽标区的 icon-180 白底板与旋转渐变光环整体退役，换成 common/RunningCatLoader
- *     的奔跑猫 SVG（动画与 prefers-reduced-motion 由它自己的 css 管）；
+ *     的奔跑猫 SVG（动画与 prefers-reduced-motion 由它自己的 css 管；该组件
+ *     2026-12-03 已删，现由 common/LoadingCatLogo 接管）；
  *   · 徽标位保留一圈圆形柔光呼吸（.pl-loading-badge::after）给猫垫氛围。
  *
  * 同日晚些再改（用户选定 muse 批次 B 抠背景的透明 webp 版）：

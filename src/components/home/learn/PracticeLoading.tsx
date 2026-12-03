@@ -31,7 +31,8 @@ import { LoadingCatLogo } from "@/components/common/LoadingCatLogo"
  *      水合不一致（首屏文案闪一下还会报警告）。
  *
  * 2026-12-02 用户决策：徽标区换成全站统一的**奔跑猫加载动图**（common/
- * RunningCatLoader，纯 SVG + CSS 关键帧），icon-180 logo 与旋转光环退役，
+ * RunningCatLoader，纯 SVG + CSS 关键帧；该组件后被 LoadingCatLogo 取代，
+ * 2026-12-03 已删除），icon-180 logo 与旋转光环退役，
  * 徽标位的柔光呼吸垫底保留。
  *
  * 同日晚些再改（用户：选 muse 批次 B 的视频，抠背景做成透明 webp 当加载 logo）：
