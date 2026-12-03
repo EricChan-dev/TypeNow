@@ -1,8 +1,6 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import Link from "next/link"
-import { ArrowLeft } from "lucide-react"
 import {
   PracticeModeShowcase,
   SHOWCASE_MODES,
@@ -55,7 +53,7 @@ export function LoginBanner() {
         />
       </div>
 
-      {/* 底部小咪伴学信任条 + 返回首页 */}
+      {/* 底部小咪伴学信任条 */}
       <div className="login-stage-foot">
         <div className="login-mimi-companion">
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -68,16 +66,13 @@ export function LoginBanner() {
           <div className="login-mimi-tags">
             <span>🐾 700+ 门课本与口语课</span>
             <span>·</span>
+            <span>5 大练习模式</span>
+            <span>·</span>
             <span>错题自动复习</span>
             <span>·</span>
-            <span>双端进度同步</span>
+            <span>双端同步</span>
           </div>
         </div>
-
-        <Link href="/" className="login-back-home">
-          <ArrowLeft className="h-3.5 w-3.5" aria-hidden />
-          <span>返回首页</span>
-        </Link>
       </div>
     </div>
   )

@@ -52,7 +52,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import { sentenceIndexAt } from "@/lib/sentence-timeline"
 import { useModifierKeyLabel } from "@/lib/use-platform"
-import { shouldShowSoftKbConfirm, softKbConfirmTop } from "@/lib/practice-soft-keyboard"
 import { PracticeFaqButton } from "@/components/home/learn/PracticeFaq"
 import PracticeSettingsPanel from "@/components/home/learn/PracticeSettingsPanel"
 import { PracticeHeaderButton } from "@/components/home/learn/PracticeHeaderButton"
@@ -403,7 +402,10 @@ export function AnimationPractice({
    */
   const [slotFocus, setSlotFocus] = useState<number | null>(null)
   const focusedSlotElRef = useRef<HTMLInputElement | null>(null)
-  const [softKb, setSoftKb] = useState<{ touch: boolean; top: number }>({ touch: false, top: 0 })
+  const [controlsKbDock, setControlsKbDock] = useState<{ docked: boolean; bottom: number }>({
+    docked: false,
+    bottom: 0,
+  })
 
   /** 打开中的下拉菜单：'speed' | 'repeat' | 'subs' | 'keys' | null（设置走面板） */
   const [menu, setMenu] = useState<null | "speed" | "repeat" | "subs" | "keys">(null)
@@ -1514,39 +1516,51 @@ export function AnimationPractice({
     [commitWord, focusNextEditable, submitAnswer],
   )
 
-  // 软键盘「确认」的位置：跟着聚焦格与 visualViewport 走（与句子练习页同一套算法）
+  // 手机端软键盘弹起时，将底栏控制条贴合在键盘正上方（与句子练习页同一套 visualViewport 算法）
   useEffect(() => {
-    if (!typingMode) return
+    if (!typingMode) {
+      setControlsKbDock((prev) => (prev.docked ? { docked: false, bottom: 0 } : prev))
+      return
+    }
     const measure = () => {
-      const el = focusedSlotElRef.current
-      const vv = window.visualViewport
-      const viewportTop = vv ? Math.max(0, vv.offsetTop) : 0
-      const viewportBottom = Math.min(
-        vv ? vv.offsetTop + vv.height : window.innerHeight,
-        window.innerHeight,
-      )
-      const rect = el?.getBoundingClientRect()
       const touch = window.matchMedia("(pointer: coarse)").matches
-      const top = softKbConfirmTop({
-        anchorTop: rect?.top ?? viewportBottom,
-        anchorBottom: rect?.bottom ?? viewportBottom,
-        viewportTop,
-        viewportBottom,
-      })
-      setSoftKb((prev) =>
-        prev.touch === touch && Math.abs(prev.top - top) <= 2 ? prev : { touch, top },
+      if (!touch) {
+        setControlsKbDock((prev) => (prev.docked ? { docked: false, bottom: 0 } : prev))
+        return
+      }
+      const vv = window.visualViewport
+      const vvBottom = vv ? vv.offsetTop + vv.height : window.innerHeight
+      const bottom = Math.max(0, Math.round(window.innerHeight - vvBottom))
+      const kbOpen = bottom >= 80
+      const inputFocused =
+        slotFocus !== null ||
+        (document.activeElement instanceof HTMLInputElement &&
+          document.activeElement.classList.contains("word-input"))
+      const docked = (kbOpen || inputFocused) && phase !== "finished"
+      const nextBottom = docked ? bottom + 6 : 0
+      setControlsKbDock((prev) =>
+        prev.docked === docked && Math.abs(prev.bottom - nextBottom) <= 2
+          ? prev
+          : { docked, bottom: nextBottom },
       )
     }
+    const onFocusChange = () => window.requestAnimationFrame(measure)
     const raf = window.requestAnimationFrame(measure)
     const vv = window.visualViewport
     vv?.addEventListener("resize", measure)
     vv?.addEventListener("scroll", measure)
     window.addEventListener("resize", measure)
+    window.addEventListener("orientationchange", measure)
+    document.addEventListener("focusin", onFocusChange)
+    document.addEventListener("focusout", onFocusChange)
     return () => {
       window.cancelAnimationFrame(raf)
       vv?.removeEventListener("resize", measure)
       vv?.removeEventListener("scroll", measure)
       window.removeEventListener("resize", measure)
+      window.removeEventListener("orientationchange", measure)
+      document.removeEventListener("focusin", onFocusChange)
+      document.removeEventListener("focusout", onFocusChange)
     }
   }, [slotFocus, typingMode, phase, index])
 
@@ -2252,8 +2266,14 @@ export function AnimationPractice({
                   /* 句乐部中译英/听写的 dock 右侧固定这三个键。听写画面上没有原文，
                      「播放声音」就是唯一的线索来源，所以不能藏进快捷键。 */
                   <>
-                    <button className="anim-cbtn anim-cbtn-text" onClick={commitAndSubmit} title="提交（Enter）">
-                      提交
+                    <button
+                      type="button"
+                      className="anim-cbtn anim-cbtn-text anim-cbtn-primary"
+                      onPointerDown={(e) => e.preventDefault()}
+                      onClick={commitAndSubmit}
+                      title="确认提交（Enter）"
+                    >
+                      ✓ 确认
                     </button>
                     <button
                       className="anim-cbtn anim-cbtn-text"
@@ -2368,6 +2388,7 @@ export function AnimationPractice({
                                 width: `${slotWidths[i] ?? 100}px`,
                               }}
                               value={drafts[i] ?? ""}
+                              type={videoSettings.tabletHandwritingEnabled ? "text" : "email"}
                               autoComplete="off"
                               autoCapitalize="off"
                               autoCorrect="off"
@@ -2480,9 +2501,15 @@ export function AnimationPractice({
           */}
           {!(typingMode && revealed && !answerInFlow) ? renderBand(false) : null}
 
-          {/* 控制卡：视频下方独立一张卡（不是浮在画面上 —— 全屏时它是靠
-              静止淡出隐藏的，浮在画面上的话淡出后就没法调进度了） */}
-          <div className="anim-controls" onClick={(e) => e.stopPropagation()}>
+          {/* 控制卡：视频下方独立一张卡；手机端软键盘弹起时自动贴合在键盘正上方 */}
+          <div
+            className={`anim-controls${controlsKbDock.docked ? " kb-docked" : ""}`}
+            style={controlsKbDock.docked ? { bottom: controlsKbDock.bottom } : undefined}
+            onPointerDown={(e) => {
+              if (controlsKbDock.docked) e.preventDefault()
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="anim-progress-row">
               <div
                 className="anim-track"
@@ -2606,6 +2633,17 @@ export function AnimationPractice({
               )}
 
               <div className="anim-ctrl-right">
+                {typingMode && started && controlsKbDock.docked ? (
+                  <button
+                    type="button"
+                    className="anim-cbtn anim-cbtn-text anim-cbtn-primary"
+                    onPointerDown={(e) => e.preventDefault()}
+                    onClick={commitAndSubmit}
+                    title="确认提交（Enter）"
+                  >
+                    ✓ 确认
+                  </button>
+                ) : null}
                 {videoSettings.videoHudCounter ? (
                   <span className="anim-counter" title="当前句 / 总句数">
                     {index + 1} / {sentences.length}
@@ -2803,31 +2841,6 @@ export function AnimationPractice({
       {/* 点画面字幕 / 完成态带里的任意单词，弹的就是练习页那张词卡：
           它自己挂在 .practice-shell 上、自己监听 .clickable-word 的点击，这里只把它渲染出来。 */}
       <WordDetailCard sentenceId={current?.id} words={contextWords} />
-
-      {/*
-        软键盘上的「✓ 确认」：与句子练习页的 `.soft-kb-confirm` 同款。
-        只在「触屏 + 有聚焦格 + 正在敲门」时出现，点它等价于按 Enter / 点「提交」。
-        `onPointerDown` 里 preventDefault 是为了不抢走输入框焦点 —— 否则键盘先收起、
-        按钮跟着移位，点空。
-      */}
-      {shouldShowSoftKbConfirm({
-        touchPrimary: softKb.touch,
-        hasFocusedSlot: slotFocus !== null,
-        // 不限于「已停下的 typing 阶段」：播放中输入格也还在（可以边听边敲），
-        // 这时同样需要一颗提交按钮 —— 键盘盖住练习区的时候，顶部那排点得到才怪。
-        acceptingInput: typingMode && phase !== "idle",
-      }) ? (
-        <button
-          type="button"
-          className="anim-soft-confirm"
-          aria-label="提交"
-          style={{ top: softKb.top }}
-          onPointerDown={(e) => e.preventDefault()}
-          onClick={commitAndSubmit}
-        >
-          ✓ 提交
-        </button>
-      ) : null}
 
       {/* 退出确认弹窗：与句子练习页同一个组件、同一套去处 */}
       <ExitPracticeModal

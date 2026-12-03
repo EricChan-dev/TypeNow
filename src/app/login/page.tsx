@@ -75,8 +75,8 @@ export default async function LoginPage({
               </span>
               <span className="font-brand">{BRAND.lockup}</span>
             </Link>
-            <Link href="/" className="login-ref__mobile-back">
-              返回首页 →
+            <Link href="/" className="login-ref__stage-back">
+              ← 返回首页
             </Link>
           </div>
 

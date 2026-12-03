@@ -55,43 +55,25 @@ export function PracticeImage({
       className={`${slot}${status === "ok" ? " has-image" : " is-loading"}`}
       data-image-kind={image.kind}
     >
-      {compact ? (
-        /* `.fragment-word-image` 不是 position:relative，不能用 fill，
-           交给 CSS 的 100%×100% + overflow:hidden 兜住圆角 */
-        <Image
-          key={image.url}
-          src={image.url}
-          alt=""
-          width={960}
-          height={540}
-          sizes="300px"
-          /*
-            **必须 unoptimized**：整课预取（`lib/practice-image-prefetch`）拿的是
-            CDN 上的原始地址；如果这里还走 `/_next/image?url=…&w=…` 改写，浏览器
-            缓存键就不是同一个 URL —— 预取全白干，练到那句照样要等一次服务端往返。
-            图本身已经是 960×540 的 webp（词图 20~40KB、句图 ~100KB），
-            OSS 上传时就带了 immutable，直连比过一遍优化器更快。
-          */
-          unoptimized
-          draggable={false}
-          onLoad={() => setStatus("ok")}
-          onError={() => setStatus("error")}
-        />
-      ) : (
-        /* fill 需要定位父级：.full-sentence-image 自带 position: relative */
-        <Image
-          key={image.url}
-          src={image.url}
-          alt=""
-          fill
-          sizes="(max-width: 560px) 88vw, 480px"
-          /* 同 compact 分支：不预取就白费，见上面的说明。 */
-          unoptimized
-          draggable={false}
-          onLoad={() => setStatus("ok")}
-          onError={() => setStatus("error")}
-        />
-      )}
+      <Image
+        key={image.url}
+        src={image.url}
+        alt=""
+        width={960}
+        height={540}
+        sizes={compact ? "300px" : "(max-width: 560px) 88vw, 480px"}
+        /*
+          **必须 unoptimized**：整课预取（`lib/practice-image-prefetch`）拿的是
+          CDN 上的原始地址；如果这里还走 `/_next/image?url=…&w=…` 改写，浏览器
+          缓存键就不是同一个 URL —— 预取全白干，练到那句照样要等一次服务端往返。
+          图本身已经是优化过的 webp，直连比过一遍优化器更快；同时按自然宽高比渲染，
+          彻底避免 1:1 / 4:3 图塞进 16:9 盒子时露出多余外框。
+        */
+        unoptimized
+        draggable={false}
+        onLoad={() => setStatus("ok")}
+        onError={() => setStatus("error")}
+      />
     </div>
   )
 }

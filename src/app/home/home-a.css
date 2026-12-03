@@ -775,23 +775,25 @@
   }
 
   .ha-col-main,
-  .ha-col-side {
+  .ha-col-side,
+  .ha-today-row {
     display: contents;
   }
 
   .ha-card-starter { order: 0; }
-  .ha-today-row { order: 1; }
+  .ha-hero { order: 1; }
   .ha-entries-wrap { order: 2; }
-  .ha-side-recent { order: 3; }
-  .ha-card-stats { order: 4; }
-  .ha-card-cal { order: 5; }
-  .ha-row73 { order: 6; }
+  .ha-tasks-card { order: 3; }
+  .ha-side-recent { order: 4; }
+  .ha-card-stats { order: 5; }
+  .ha-card-cal { order: 6; }
+  .ha-row73 { order: 7; }
 }
 
 /* 手机竖屏（<560）：高频入口已紧贴在 Hero 正下方，把低频的趋势折线图与月历放到下半屏末尾 */
 @container hac (max-width: 559px) {
-  .ha-row73 { order: 5; }
-  .ha-card-cal { order: 6; }
+  .ha-row73 { order: 6; }
+  .ha-card-cal { order: 7; }
 }
 
 /* 平板（560–880）把「学习数据 + 学习日历」并成一行。
@@ -810,7 +812,8 @@
   }
 
   .ha-card-starter,
-  .ha-today-row,
+  .ha-hero,
+  .ha-tasks-card,
   .ha-entries-wrap,
   .ha-side-recent,
   .ha-row73 {

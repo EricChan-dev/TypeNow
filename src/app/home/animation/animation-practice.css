@@ -182,17 +182,22 @@
   max-width: calc(var(--anim-video-max-h) * var(--anim-video-ratio));
   max-height: var(--anim-video-max-h);
   aspect-ratio: var(--anim-video-ratio);
-  margin: auto;
+  /* 改为水平居中、不再 margin: auto 纵向撑开，彻底消除视频上下大片空白 */
+  margin: 0 auto;
   overflow: hidden;
-  border-radius: 8px;
-  /* 与页面同色：万一某一帧比例对不上，留边也是「背景」，不是黑框 */
-  background: var(--anim-bg);
+  border-radius: 14px;
+  background: var(--anim-card);
+  box-shadow: 0 10px 28px -14px rgba(15, 23, 42, 0.28);
 }
 
-/* 打字阶段：练习区要占一块地方，画面按比例让出来。
-   不让的话 `1000px` 高的视口里输入框会被挤到屏幕外。 */
+.practice-shell[data-theme="light"] .anim-material {
+  background: #e2e8f0;
+  box-shadow: 0 12px 30px -18px rgba(15, 23, 42, 0.22);
+}
+
+/* 打字阶段：视频适度让位，下方练习卡自然填满剩余空间，不留死空白。 */
 .practice-shell .anim-main.is-typing {
-  --anim-video-max-h: 44vh;
+  --anim-video-max-h: 46vh;
 }
 
 /* 模糊动态背景：句乐部用 canvas 抓当前帧，我们只有封面图（视频课目前 379 集
@@ -1860,21 +1865,15 @@ html[data-site-theme="dark"] .course-detail .detailname .course-actions .anim-ac
 .practice-shell .anim-main.is-split-left,
 .practice-shell .anim-main.is-split-right {
   display: grid;
-  /* 第三行吃掉剩余高度，控制条贴底 —— 和居中布局的观感一致；
-     中间空出来的就是页面底色，不要让控制条被行高撑到半空。 */
-  grid-template-rows: auto auto 1fr;
-  column-gap: 16px;
-  align-items: start;
+  /* 第一行吃满主高度，让画面与练习区居中对齐、底栏紧贴底部，消除中间大片空白 */
+  grid-template-rows: minmax(0, 1fr) auto auto;
+  column-gap: 18px;
+  row-gap: 10px;
+  align-items: stretch;
 }
 
 .practice-shell .anim-main.is-split-left {
-  grid-template-columns: var(--anim-video-share, 35%) minmax(0, 1fr);
-  /* 控制条横跨整行：塞进画面那一列会被挤成两行（实测 1280 下「不复读」竖排） */
-  /*
-    练习卡只占第一行，和画面对齐到同一条底边。
-    之前让 drill 跨 video+band 两行：band 没有内容时那一行仍然是空的，
-    drill 被拉到 615px，画面只有 323px，右边下方空出一大截。
-  */
+  grid-template-columns: var(--anim-video-share, 40%) minmax(0, 1fr);
   grid-template-areas:
     "video drill"
     "band band"
@@ -1882,7 +1881,7 @@ html[data-site-theme="dark"] .course-detail .detailname .course-actions .anim-ac
 }
 
 .practice-shell .anim-main.is-split-right {
-  grid-template-columns: minmax(0, 1fr) var(--anim-video-share, 35%);
+  grid-template-columns: minmax(0, 1fr) var(--anim-video-share, 40%);
   grid-template-areas:
     "drill video"
     "band band"
@@ -1892,25 +1891,22 @@ html[data-site-theme="dark"] .course-detail .detailname .course-actions .anim-ac
 .practice-shell .anim-main.is-split-left .anim-material,
 .practice-shell .anim-main.is-split-right .anim-material {
   grid-area: video;
-  /*
-    分栏里让画面卡填满整行高度，和右侧练习卡底边齐平。
-    高度跟着练习卡走，宽度仍是列宽 —— 画面本身用 object-fit: contain
-    居中，多出来的上下留白是 `.anim-material` 的主题底色（不是黑边）。
-    只追求「底边对齐」，不要让 aspect-ratio 把卡片顶回 16:9 的矮盒子。
-  */
+  align-self: center;
   width: 100%;
   max-width: 100%;
-  height: 100%;
-  max-height: none;
-  aspect-ratio: auto;
+  height: auto;
+  max-height: 100%;
+  aspect-ratio: var(--anim-video-ratio);
   margin: 0;
 }
 
 .practice-shell .anim-main.is-split-left .anim-drill,
 .practice-shell .anim-main.is-split-right .anim-drill {
   grid-area: drill;
-  /* 左/右分栏时练习卡填满整列高度，避免卡片下面露出一大块空白 */
   align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
 }
 
 .practice-shell .anim-main.is-split-left .anim-band,
@@ -1922,15 +1918,120 @@ html[data-site-theme="dark"] .course-detail .detailname .course-actions .anim-ac
 .practice-shell .anim-main.is-split-right .anim-controls {
   grid-area: controls;
   align-self: end;
+  margin-top: 0;
 }
 
-/* 窄屏没有横向空间分栏：布局设置仍保留，但退回上下堆叠（与居中一致）。 */
+/* 居中模式下：练习区弹性承接剩余空间并居中排版，控制条稳稳贴底 */
+.practice-shell .anim-main:not(.is-split-left):not(.is-split-right) > .anim-drill {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.practice-shell .anim-main:not(.is-split-left):not(.is-split-right) > .anim-controls {
+  margin-top: auto;
+}
+
+/* 主提交按钮统一品牌蓝高亮 */
+.practice-shell .anim-cbtn-primary {
+  background: var(--anim-accent) !important;
+  border-color: var(--anim-accent) !important;
+  color: #ffffff !important;
+  font-weight: 700;
+  padding: 0 14px !important;
+}
+
+.practice-shell .anim-cbtn-primary:hover {
+  opacity: 0.92;
+}
+
+/* ── iPad / 平板竖屏适配（768px ~ 1023px）──────────────────────────────── */
+@media (min-width: 768px) and (max-width: 1023px) {
+  .practice-shell.anim-shell .anim-body {
+    padding: 10px 16px 12px;
+  }
+
+  .practice-shell.anim-shell .anim-material {
+    --anim-video-max-h: 36vh;
+    max-height: 36vh;
+    border-radius: 12px;
+  }
+
+  .practice-shell .anim-ctrl-row .anim-cbtn {
+    height: 38px;
+    min-width: 38px;
+  }
+}
+
+/* 窄屏（≤900px）：强制退回上下紧凑堆叠，避免分栏过窄挤压输入格 */
 @media (max-width: 900px) {
   .practice-shell .anim-main.is-split-left,
   .practice-shell .anim-main.is-split-right {
     display: flex;
     flex-direction: column;
   }
+
+  .practice-shell .anim-main.is-split-left .anim-material,
+  .practice-shell .anim-main.is-split-right .anim-material {
+    align-self: center;
+    max-width: calc(var(--anim-video-max-h) * var(--anim-video-ratio));
+  }
+}
+
+/* ── 手机端（≤767px）：紧凑视频画幅 + 精简控制条 + 软键盘贴合底栏 ──────── */
+@media (max-width: 767px) {
+  .practice-shell.anim-shell .anim-body {
+    padding: 6px 8px 8px;
+    gap: 6px;
+  }
+
+  .practice-shell.anim-shell .anim-material {
+    --anim-video-max-h: 30vh;
+    max-height: 30vh;
+    max-width: 100%;
+    border-radius: 10px;
+  }
+
+  .practice-shell .anim-drill {
+    padding: 10px 12px !important;
+    border-radius: 12px;
+  }
+
+  .practice-shell .anim-drill-head {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .practice-shell .anim-volwrap,
+  .practice-shell .anim-hints,
+  .practice-shell .anim-time {
+    display: none !important;
+  }
+
+  .practice-shell .anim-ctrl-row {
+    gap: 4px;
+    padding: 4px 6px 6px;
+  }
+
+  .practice-shell .anim-cbtn-primary {
+    padding: 0 12px !important;
+    font-size: 13px !important;
+  }
+}
+
+/* 手机端软键盘弹起时，将视频控制栏紧贴键盘正上方 */
+.practice-shell .anim-controls.kb-docked {
+  position: fixed;
+  left: 8px;
+  right: 8px;
+  z-index: 220;
+  margin-top: 0 !important;
+  box-shadow: 0 -6px 24px rgba(15, 23, 42, 0.24);
+}
+
+.practice-shell:has(.anim-controls.kb-docked) .anim-main {
+  padding-bottom: 78px;
 }
 
 /* ─── 遮挡原片硬字幕 ──────────────────────────────────────────────────────

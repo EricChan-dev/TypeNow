@@ -1080,3 +1080,78 @@
   .psx-color-row { flex-direction: column; align-items: flex-start; }
 }
 @media (prefers-reduced-motion: reduce) { .psx-modal *, .psx-overlay { transition-duration: 0s !important; animation-duration: 0s !important; } }
+
+/* ── 视频布局可视化小预览卡片（沉浸居中 / 画面在左 / 画面在右） ────────────── */
+.psx-video-layout-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.psx-video-layout-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 10px;
+  border: 1.5px solid var(--psx-border);
+  background: var(--psx-surface);
+  color: var(--psx-muted);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.psx-video-layout-card:hover {
+  border-color: var(--psx-accent, #2563eb);
+  color: var(--psx-fg);
+}
+
+.psx-video-layout-card.is-active {
+  border-color: var(--psx-accent, #2563eb);
+  background: color-mix(in srgb, var(--psx-accent, #2563eb) 10%, var(--psx-surface));
+  color: var(--psx-fg);
+}
+
+.psx-vl-preview {
+  display: flex;
+  gap: 4px;
+  width: 100%;
+  height: 48px;
+  padding: 5px;
+  border-radius: 7px;
+  background: var(--psx-bg);
+  border: 1px solid var(--psx-border);
+  box-sizing: border-box;
+}
+
+.psx-vl-preview.is-center {
+  flex-direction: column;
+}
+
+.psx-vl-preview.is-left {
+  flex-direction: row;
+}
+
+.psx-vl-preview.is-right {
+  flex-direction: row-reverse;
+}
+
+.psx-vl-video {
+  flex: 1.15;
+  border-radius: 4px;
+  background: linear-gradient(135deg, #2563eb, #60a5fa);
+  opacity: 0.88;
+}
+
+.psx-vl-drill {
+  flex: 1;
+  border-radius: 4px;
+  background: var(--psx-border);
+}
+
+.psx-vl-name {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+}

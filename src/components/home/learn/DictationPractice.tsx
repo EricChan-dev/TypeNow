@@ -3065,7 +3065,9 @@ export function DictationPractice({
       const el = inputsRef.current[i]
       if (!el) return false
       el.focus({ preventScroll: true })
-      el.setSelectionRange(el.value.length, el.value.length)
+      try {
+        el.setSelectionRange(el.value.length, el.value.length)
+      } catch {}
       return true
     }
     if (dir === -1) return false
@@ -3074,7 +3076,9 @@ export function DictationPractice({
       const el = inputsRef.current[i]
       if (!el) return false
       el.focus({ preventScroll: true })
-      el.setSelectionRange(el.value.length, el.value.length)
+      try {
+        el.setSelectionRange(el.value.length, el.value.length)
+      } catch {}
       return true
     }
     return false
@@ -6009,7 +6013,7 @@ export function DictationPractice({
                             ref={(el) => { inputsRef.current[i] = el }}
                             id={`fragment-word-${i}`}
                             className={`word-input${slot.readonly ? " correct proper-name" : ""}${slot.wasIncorrect ? " incorrect" : ""}${focusedSlot === i ? " typing" : ""}`}
-                            type="text"
+                            type={practiceSettings.tabletHandwritingEnabled ? "text" : "email"}
                             data-index={i}
                             data-was-incorrect={slot.wasIncorrect ? "true" : undefined}
                             autoComplete="off"
@@ -6142,7 +6146,7 @@ export function DictationPractice({
                             ref={(el) => { inputsRef.current[i] = el }}
                             id={`word-${i}`}
                             className={`word-input${slot.readonly ? " correct proper-name" : ""}${slot.wasIncorrect ? " incorrect" : ""}${focusedSlot === i ? " typing" : ""}`}
-                            type="text"
+                            type={practiceSettings.tabletHandwritingEnabled ? "text" : "email"}
                             data-index={i}
                         /**
  * `input.dataset.wasIncorrect ='true'`（，

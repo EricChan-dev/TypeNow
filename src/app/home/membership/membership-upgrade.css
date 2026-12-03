@@ -458,14 +458,28 @@
 }
 
 .free-lifetime-badge {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-radius: 10px;
   background: #eef6ff;
   color: #1d4ed8;
+  font-weight: 600;
 }
 
 .partner-lifetime-badge {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-radius: 10px;
   background: #fff7e6;
   border: 1px solid var(--mu-gold-line);
   color: var(--mu-gold);
+  font-weight: 600;
 }
 
 .free-lifetime-badge svg,

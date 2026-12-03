@@ -4334,3 +4334,62 @@ html[data-record-viz="dots"] :is(.vis-bar, .isp-vis-bar, .speaking-bar)::after {
   background: var(--brand, #38bdf8);
   transform: translate(-50%, -50%);
 }
+
+/* ── 练习页配图：去掉多余外框与渐变底，直接给图片本体加圆角 ───────────────── */
+.practice-shell .full-sentence-image,
+.practice-shell[data-theme="light"] .full-sentence-image,
+.practice-shell .fragment-word-image,
+.practice-shell[data-theme="light"] .fragment-word-image {
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  aspect-ratio: auto !important;
+  width: auto !important;
+  height: auto !important;
+  max-width: min(calc(500px * var(--sentence-image-scale, 1)), 86vw);
+  overflow: visible !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.practice-shell .full-sentence-image.has-image,
+.practice-shell[data-theme="light"] .full-sentence-image.has-image {
+  animation: none !important;
+}
+
+.practice-shell .full-sentence-image img,
+.practice-shell .fragment-word-image img {
+  display: block;
+  width: auto !important;
+  height: auto !important;
+  max-width: min(calc(500px * var(--sentence-image-scale, 1)), 86vw);
+  max-height: calc(32vh * var(--sentence-image-scale, 1));
+  object-fit: contain;
+  border-radius: 16px;
+}
+
+.practice-shell .fragment-word-image img {
+  max-width: min(300px, 80vw);
+  max-height: 170px;
+  border-radius: 14px;
+}
+
+@media (hover: none) and (pointer: coarse) and (orientation: portrait) {
+  .practice-shell .full-sentence-image,
+  .practice-shell[data-theme="light"] .full-sentence-image {
+    max-width: min(100%, calc(420px * var(--sentence-image-scale, 1)));
+    max-height: 30vh;
+  }
+
+  .practice-shell .full-sentence-image img {
+    max-width: 100%;
+    max-height: 30vh;
+    border-radius: 14px;
+  }
+
+  .practice-shell:has(.input-slots-container.slots-many) .full-sentence-image,
+  .practice-shell:has(.input-slots-container.slots-many) .full-sentence-image img {
+    max-height: 20vh;
+  }
+}

@@ -698,6 +698,11 @@
 }
 
 .landing-v2 .hero-mode-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  flex-shrink: 0;
   height: 28px;
   padding: 0 12px;
   border-radius: 999px;
@@ -707,6 +712,8 @@
   font-family: inherit;
   font-size: 12px;
   font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
   cursor: pointer;
   transition: background 0.15s ease, color 0.15s ease;
 }
@@ -1171,23 +1178,57 @@
 
 @media (max-width: 600px) {
   .landing-v2 .lv2-pop-grid {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
   }
 
   .landing-v2 .lv2-pop-tabs {
-    border-radius: 16px;
+    border-radius: 12px;
     width: 100%;
+    padding: 4px;
+    gap: 4px;
   }
 
   .landing-v2 .lv2-pop-tab {
     flex: 1 1 auto;
     justify-content: center;
+    height: 32px;
+    font-size: 11.5px;
+    padding: 0 8px;
+    white-space: nowrap;
+  }
+
+  .landing-v2 .lv2-pop-card {
+    border-radius: 12px;
+  }
+
+  .landing-v2 .lv2-pop-meta {
+    padding: 8px 10px 10px;
+  }
+
+  .landing-v2 .lv2-pop-title {
     font-size: 12.5px;
-    padding: 0 10px;
+    line-height: 1.35;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .landing-v2 .lv2-pop-sub {
+    font-size: 11px;
+    margin-top: 4px;
+  }
+
+  .landing-v2 .lv2-pop-badge {
+    font-size: 10px;
+    padding: 2px 6px;
+    top: 6px;
+    left: 6px;
   }
 
   .landing-v2 .lv2-showcase-wrap {
-    padding: 12px;
+    padding: 10px;
   }
 }
 
@@ -1198,6 +1239,7 @@
   border-color: #dbeafe;
   background: #eff6ff;
   color: #1d4ed8;
+  white-space: nowrap;
 }
 
 .landing-v2 .lv2-desktop-btn:hover {
@@ -1205,9 +1247,251 @@
   border-color: #93c5fd;
 }
 
-@media (max-width: 520px) {
+/* ── 移动端（≤640px）全面紧凑化与内容精简（桌面端零影响） ─────────────────── */
+@media (max-width: 640px) {
+  .landing-v2 .wrap {
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+
+  /* 1. 顶栏单行防换行 */
+  .landing-v2 .nav-in {
+    height: 56px;
+    gap: 8px;
+  }
+
+  .landing-v2 .logo {
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .landing-v2 .logo img {
+    height: 28px;
+  }
+
+  .landing-v2 .logo .name-zh {
+    font-size: 18px;
+    white-space: nowrap;
+  }
+
+  .landing-v2 .nav-act {
+    gap: 10px;
+    flex-shrink: 0;
+  }
+
+  .landing-v2 .nav-act .link-quiet {
+    font-size: 13px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .landing-v2 .nav-act .btn-sm,
   .landing-v2 .lv2-desktop-btn {
+    height: 32px;
     padding: 0 10px;
-    font-size: 12.5px;
+    font-size: 12px;
+    border-radius: 8px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  /* 2. 首屏收紧 + 试敲窗防溢出 + 隐藏冗余指标卡与注解 */
+  .landing-v2 .hero {
+    padding: 22px 0 24px;
+  }
+
+  .landing-v2 .hero-grid {
+    gap: 20px;
+  }
+
+  .landing-v2 .h1 {
+    font-size: 28px;
+    line-height: 1.18;
+  }
+
+  .landing-v2 .h2 {
+    font-size: 22px;
+    line-height: 1.25;
+  }
+
+  .landing-v2 .lede {
+    font-size: 13.5px;
+    line-height: 1.6;
+  }
+
+  .landing-v2 .lv2-audience-pills {
+    gap: 6px;
+    margin: 12px 0 4px;
+  }
+
+  .landing-v2 .lv2-audience-pill {
+    height: 30px;
+    padding: 0 10px;
+    font-size: 11.5px;
+  }
+
+  .landing-v2 .hero-cta {
+    margin-top: 14px;
+    gap: 8px;
+  }
+
+  .landing-v2 .btn-lg {
+    height: 44px;
+    padding: 0 18px;
+    font-size: 14px;
+  }
+
+  .landing-v2 .hero-proof {
+    margin-top: 12px;
+    gap: 5px;
+    font-size: 12px;
+  }
+
+  .landing-v2 .hero-proof li:nth-child(n + 2) {
+    display: none;
+  }
+
+  .landing-v2 .main-top {
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+
+  .landing-v2 .hero-mode-tab {
+    height: 28px;
+    padding: 0 10px;
+    font-size: 11.5px;
+  }
+
+  .landing-v2 .bottom-row,
+  .landing-v2 .annot {
+    display: none;
+  }
+
+  /* 3. 全站段落紧凑化 + 精简重复长区块，手机端 4~5 屏即可滑到底 */
+  .landing-v2 .sec {
+    padding: 28px 0;
+  }
+
+  .landing-v2 .sec-head {
+    margin-bottom: 18px;
+  }
+
+  .landing-v2 .sec-head .h2 {
+    margin: 10px 0 8px;
+  }
+
+  /* 手机端精简重复长段（视频跟练/配套工具/适合人群已在首屏与动态展板涵盖） */
+  .landing-v2 #video,
+  .landing-v2 #tools,
+  .landing-v2 #who {
+    display: none;
+  }
+
+  /* 4. 核心练法 4 张卡改为 2×2 紧凑网格 */
+  .landing-v2 .features {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .landing-v2 .mode-card.is-text {
+    padding: 12px;
+    border-radius: 12px;
+  }
+
+  .landing-v2 .mode-card.is-text h3.h3 {
+    font-size: 14px;
+    margin: 6px 0 4px;
+  }
+
+  .landing-v2 .mode-card.is-text p {
+    font-size: 11.5px;
+    line-height: 1.45;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .landing-v2 .lv2-preview-tag {
+    display: none;
+  }
+
+  /* 5. 课程库统计条与 6 大类卡片压缩为 2 列紧凑卡片 */
+  .landing-v2 .course-stats {
+    margin-top: 16px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .landing-v2 .course-stats > div {
+    padding: 12px 14px;
+  }
+
+  .landing-v2 .course-stats b {
+    font-size: 20px;
+  }
+
+  .landing-v2 .course-stats span {
+    font-size: 11.5px;
+  }
+
+  .landing-v2 .stat-note {
+    display: none;
+  }
+
+  .landing-v2 .courses {
+    margin-top: 12px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .landing-v2 .course-card {
+    padding: 12px;
+    border-radius: 12px;
+  }
+
+  .landing-v2 .course-card .h3 {
+    font-size: 14px;
+  }
+
+  .landing-v2 .course-card .cnt {
+    font-size: 11px;
+  }
+
+  .landing-v2 .course-tags {
+    gap: 4px;
+    margin-top: 8px;
+  }
+
+  .landing-v2 .course-tags span {
+    font-size: 10.5px;
+    padding: 2px 6px;
+  }
+
+  .landing-v2 .course-tags span:nth-child(n + 3):not(.more) {
+    display: none;
+  }
+
+  .landing-v2 .course-card .note {
+    display: none;
+  }
+
+  /* 6. FAQ 与底部 CTA 紧凑化 */
+  .landing-v2 #faq .faq-list,
+  .landing-v2 #faq .faqs {
+    gap: 8px;
+  }
+
+  .landing-v2 #faq details:nth-child(n + 4) {
+    display: none;
+  }
+
+  .landing-v2 .cta-box {
+    padding: 24px 16px;
+    border-radius: 16px;
+  }
+
+  .landing-v2 .foot {
+    padding: 24px 0;
   }
 }

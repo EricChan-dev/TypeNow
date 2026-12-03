@@ -7,7 +7,6 @@ import { ScrollToSection } from "@/components/layout/ScrollToSection"
 import { ContactLink } from "@/components/auth/ContactLink"
 import { InviteWelcomeModal } from "@/components/landing-v2/InviteWelcomeModal"
 import { AppWindow } from "@/components/landing-v2/AppWindow"
-import { SaveToDesktopNavButton } from "@/components/home/InstallAppBanner"
 import {
   LandingFeaturesBoard,
   type LandingPracticeCardItem,
@@ -364,7 +363,6 @@ export default async function LandingV2Page() {
             <a href="#faq">常见问题</a>
           </nav>
           <div className="nav-act">
-            <SaveToDesktopNavButton className="btn btn-sm lv2-desktop-btn" />
             <AuthLink className="link-quiet" cta="landing_nav_login">登录</AuthLink>
             <AuthLink className="btn btn-dark btn-sm" cta="landing_nav_cta">免费开始</AuthLink>
           </div>

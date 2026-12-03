@@ -171,6 +171,50 @@
   text-overflow: ellipsis;
 }
 
+@media (max-width: 640px) {
+  .pms-winbar {
+    height: auto;
+    min-height: 36px;
+    padding: 8px 10px;
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+
+  .pms-winbar-left {
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+
+  .pms-lesson-tag {
+    margin-left: 2px;
+    font-size: 10.5px;
+  }
+
+  .pms-mimi-tip {
+    max-width: 100%;
+    white-space: normal;
+    line-height: 1.35;
+    border-radius: 10px;
+    font-size: 10.5px;
+  }
+
+  .pms-root--landing .pms-stage {
+    min-height: 184px;
+    padding: 14px 12px;
+    gap: 10px;
+  }
+
+  .pms-root--landing .pms-tab {
+    height: 32px;
+    padding: 0 11px;
+    font-size: 12px;
+  }
+
+  .pms-foot > span:last-child {
+    display: none;
+  }
+}
+
 .pms-progress-line {
   position: absolute;
   left: 0;

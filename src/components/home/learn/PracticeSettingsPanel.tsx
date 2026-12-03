@@ -1460,13 +1460,32 @@ export default function PracticeSettingsPanel({
 
             {tab === "video" ? (
               <>
-                <SettingCard label="视频布局" value={videoLayoutLabel(settings.videoLayout)}>
-                  <ChoiceGroup
-                    options={VIDEO_LAYOUT_OPTIONS}
-                    value={settings.videoLayout}
-                    columns={3}
-                    onSelect={(id) => onChange({ videoLayout: id as VideoLayoutId })}
-                  />
+                <SettingCard
+                  label="视频布局"
+                  value={videoLayoutLabel(settings.videoLayout)}
+                  note="左右分栏在电脑宽屏与 iPad 横屏生效；手机竖屏自动切换为上下紧凑布局，避免画面过小。"
+                >
+                  <div className="psx-video-layout-grid" role="radiogroup" aria-label="视频布局">
+                    {VIDEO_LAYOUT_OPTIONS.map((opt) => {
+                      const active = settings.videoLayout === opt.id
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          className={`psx-video-layout-card${active ? " is-active" : ""}`}
+                          onClick={() => onChange({ videoLayout: opt.id as VideoLayoutId })}
+                        >
+                          <span className={`psx-vl-preview is-${opt.id}`} aria-hidden="true">
+                            <span className="psx-vl-video" />
+                            <span className="psx-vl-drill" />
+                          </span>
+                          <span className="psx-vl-name">{opt.label}</span>
+                        </button>
+                      )
+                    })}
+                  </div>
                 </SettingCard>
 
                 {settings.videoLayout !== "center" ? (

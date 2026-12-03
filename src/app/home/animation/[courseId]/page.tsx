@@ -24,6 +24,8 @@ import "../../learn/practice-fonts.css"
 // 的「44px 单行岛」，三层挤成一行、标题被压扁（2026-11 实测）。
 // 它必须排在 practice.css 之后、animation-practice.css 之前。
 import "../../learn/practice-ui-tuning.css"
+// 与句子练习页共用柔和浅色主题与自定义强调色变量，避免视频页浅色模式割裂
+import "../../learn/practice-soft-theme.css"
 // 与句子练习页共用同一个「常见问题」弹窗样式
 import "../../learn/practice-faq.css"
 // 视频跟练的设置面板就是句子练习页那个组件（`surface="video"`），

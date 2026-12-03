@@ -442,7 +442,7 @@ export function FingeringPractice({
         <input
           ref={mobileInputRef}
           className="fg-mobile-input"
-          type="text"
+          type="email"
           inputMode="email"
           lang="en"
           enterKeyHint="done"
