@@ -227,4 +227,81 @@ describe("LivebotEngine 双阶段策略与安全阀", () => {
     const blocked = engine.finalizeReply("这套方法全国第一学完必过", "ai", "ai_chat")
     expect(blocked).toEqual({ action: "blocked", reason: "banned_word", hitWord: "全国第一" })
   })
+
+  it("异步 AI 飞行期间若插队触发本地秒回，finalizeReply 二次校验门禁拦截连发刷屏，手动发送与空值 patch 不受影响", () => {
+    let now = 0
+    const engine = new LivebotEngine({
+      stage: "traffic_convert",
+      persona: "mom",
+      previewOnly: false,
+      blacklistUsers: ["初始黑名单"],
+      now: () => now,
+      rng: () => 0,
+    })
+
+    // updateOptions 传入 undefined 字段不应抹掉已有默认数组
+    engine.updateOptions({ blacklistUsers: undefined, welcomeOverride: true })
+    expect(
+      engine.decide({ type: "chat", user: "初始黑名单", text: "什么软件", ts: now }),
+    ).toEqual({ action: "skip", reason: "blacklist" })
+
+    // t0 = 0：普通提问进入 delegate_ai 异步飞行
+    const d1 = engine.decide({ type: "chat", user: "学友甲", text: "孩子背课文总是走神咋办", ts: now })
+    expect(d1.action).toBe("delegate_ai")
+
+    // t0 + 500ms：另一位观众问精准关键词，本地立即秒回并刷新 lastGlobalAt = 500
+    now = 500
+    const kw = engine.decide({ type: "chat", user: "学友乙", text: "请问这是什么软件", ts: now })
+    expect(kw.action).toBe("send")
+
+    // t0 + 1000ms：飞行中的 AI 请求返回，finalizeReply 二次检查发现距上一条不足 10s，返回 global_interval 拒绝连发
+    now = 1000
+    const aiLate = engine.finalizeReply("@学友甲 可以试试遮住英文敲句子集中注意力～", "ai", "ai_chat")
+    expect(aiLate).toEqual({ action: "skip", reason: "global_interval" })
+
+    // 主播手动插话不传 keyForGate，不受自动限流门禁阻塞
+    const manual = engine.finalizeReply("刚进来的家人可以先听一下当前这句拆解～", "manual")
+    expect(manual.action).toBe("send")
+  })
+
+  it("分钟级上限（minute_cap）：cold_start 60s 内发满 4 条后第 5 条触发 minute_cap，满 60s 窗口重置后恢复", () => {
+    let now = 0
+    const engine = new LivebotEngine({
+      stage: "cold_start",
+      persona: "teacher",
+      previewOnly: false,
+      now: () => now,
+      rng: () => 0,
+    })
+
+    expect(engine.decide({ type: "chat", user: "u1", text: "什么软件", ts: now }).action).toBe("send")
+
+    // t = 0 发送后，t = 5000 应正确被 lastGlobalAt (0 !== null) 的 global_interval 拦截
+    now = 5_000
+    expect(engine.decide({ type: "chat", user: "u1b", text: "初二能练吗", ts: now })).toEqual({
+      action: "skip",
+      reason: "global_interval",
+    })
+
+    now = 15_000
+    expect(engine.decide({ type: "chat", user: "u2", text: "初二能练吗", ts: now }).action).toBe("send")
+
+    now = 30_000
+    expect(engine.decide({ type: "chat", user: "u3", text: "单词记不住", ts: now }).action).toBe("send")
+
+    now = 45_000
+    expect(engine.decide({ type: "chat", user: "u4", text: "多少钱", ts: now }).action).toBe("send")
+
+    // 第 59s（仍在首个 60s 窗口内）：第 5 条被 minute_cap 拦截
+    now = 59_000
+    expect(
+      engine.decide({ type: "gift", user: "u5", gift: { name: "棒棒糖", count: 1 }, ts: now }),
+    ).toEqual({ action: "skip", reason: "minute_cap" })
+
+    // 满 60s 进入下一分钟窗口且距 45s 已满 15s 全局间隔：恢复正常发送
+    now = 60_000
+    expect(
+      engine.decide({ type: "gift", user: "u6", gift: { name: "棒棒糖", count: 1 }, ts: now }).action,
+    ).toBe("send")
+  })
 })

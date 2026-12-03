@@ -40,9 +40,9 @@ export class LivebotEngine {
   private opts: Required<Omit<EngineOptions, "welcomeOverride">> & { welcomeOverride?: boolean }
   private seenFingerprints = new Map<string, number>()
   private recentSentTexts = new Map<string, number>()
-  private lastGlobalAt = 0
+  private lastGlobalAt: number | null = null
   private lastAiDelegatedAt: number | null = null
-  private minuteWindowStart = 0
+  private minuteWindowStart: number | null = null
   private minuteCount = 0
   private lastByKey = new Map<string, number>()
   private carouselCursor = 0
@@ -61,7 +61,14 @@ export class LivebotEngine {
   }
 
   updateOptions(patch: Partial<EngineOptions>): void {
-    Object.assign(this.opts, patch)
+    if (patch.stage !== undefined) this.opts.stage = patch.stage
+    if (patch.persona !== undefined) this.opts.persona = patch.persona
+    if (patch.previewOnly !== undefined) this.opts.previewOnly = patch.previewOnly
+    if (patch.blacklistUsers !== undefined) this.opts.blacklistUsers = patch.blacklistUsers
+    if (patch.extraBannedWords !== undefined) this.opts.extraBannedWords = patch.extraBannedWords
+    if ("welcomeOverride" in patch) this.opts.welcomeOverride = patch.welcomeOverride
+    if (patch.now !== undefined) this.opts.now = patch.now
+    if (patch.rng !== undefined) this.opts.rng = patch.rng
   }
 
   recordSentText(text: string, ts = this.opts.now()): void {
@@ -95,12 +102,12 @@ export class LivebotEngine {
 
   private canPassRateGate(key: string, cooldownMs: number, now: number): { ok: boolean; reason?: string } {
     const cfg = STAGE_CONFIGS[this.opts.stage]
-    if (now - this.minuteWindowStart >= 60_000) {
+    if (this.minuteWindowStart === null || now - this.minuteWindowStart >= 60_000) {
       this.minuteWindowStart = now
       this.minuteCount = 0
     }
     if (this.minuteCount >= cfg.maxPerMinute) return { ok: false, reason: "minute_cap" }
-    if (this.lastGlobalAt > 0 && now - this.lastGlobalAt < cfg.globalMinIntervalMs) {
+    if (this.lastGlobalAt !== null && now - this.lastGlobalAt < cfg.globalMinIntervalMs) {
       return { ok: false, reason: "global_interval" }
     }
     const prev = this.lastByKey.get(key)
@@ -118,13 +125,26 @@ export class LivebotEngine {
     return arr[Math.floor(this.opts.rng() * arr.length) % arr.length]!
   }
 
-  finalizeReply(rawText: string, source: string, keyForGate?: string): DecisionResult {
+  finalizeReply(rawText: string, source: string, keyForGate?: string, cooldownMs?: number): DecisionResult {
+    if (keyForGate === "ai_chat") {
+      this.lastAiDelegatedAt = null
+    }
     const checked = sanitizeLiveReply(rawText, this.opts.extraBannedWords)
     if (checked.blocked) {
       return { action: "blocked", reason: "banned_word", hitWord: checked.hitWord }
     }
     const now = this.opts.now()
-    if (keyForGate) this.commitRateGate(keyForGate, now)
+    if (keyForGate) {
+      const gate = this.canPassRateGate(
+        keyForGate,
+        cooldownMs ?? (keyForGate === "ai_chat" ? 15_000 : 0),
+        now,
+      )
+      if (!gate.ok) {
+        return { action: "skip", reason: gate.reason ?? "cooldown" }
+      }
+      this.commitRateGate(keyForGate, now)
+    }
     if (this.opts.previewOnly) {
       return { action: "preview", text: checked.text, source, rewritten: checked.rewritten }
     }
@@ -135,7 +155,7 @@ export class LivebotEngine {
   nextCarouselDecision(): DecisionResult {
     const now = this.opts.now()
     const cfg = STAGE_CONFIGS[this.opts.stage]
-    if (this.lastGlobalAt > 0 && now - this.lastGlobalAt < 45_000) {
+    if (this.lastGlobalAt !== null && now - this.lastGlobalAt < 45_000) {
       return { action: "skip", reason: "room_active" }
     }
     const gate = this.canPassRateGate("carousel", cfg.carouselIntervalMs, now)
@@ -143,7 +163,7 @@ export class LivebotEngine {
     const pool = CAROUSEL_POOLS[this.opts.stage]
     const line = pool[this.carouselCursor % pool.length]!
     this.carouselCursor += 1
-    return this.finalizeReply(line, "carousel", "carousel")
+    return this.finalizeReply(line, "carousel", "carousel", cfg.carouselIntervalMs)
   }
 
   decide(ev: IncomingLiveEvent): DecisionResult {
@@ -166,7 +186,7 @@ export class LivebotEngine {
           const gate = this.canPassRateGate(`kw:${group.id}`, 12_000, now)
           if (!gate.ok) return { action: "skip", reason: gate.reason ?? "cooldown" }
           const pool = this.opts.stage === "cold_start" ? group.coldStartReplies : group.convertReplies
-          return this.finalizeReply(`@${name} ${this.pick(pool)}`, `keyword:${group.id}`, `kw:${group.id}`)
+          return this.finalizeReply(`@${name} ${this.pick(pool)}`, `keyword:${group.id}`, `kw:${group.id}`, 12_000)
         }
       }
 
@@ -184,7 +204,12 @@ export class LivebotEngine {
       const gate = this.canPassRateGate("gift", cfg.giftCooldownMs, now)
       if (!gate.ok) return { action: "skip", reason: gate.reason ?? "cooldown" }
       const giftName = ev.gift?.name || "小礼物"
-      return this.finalizeReply(`感谢 ${name} 送出的${giftName}${this.pick(GIFT_EMOJIS)}`, "gift", "gift")
+      return this.finalizeReply(
+        `感谢 ${name} 送出的${giftName}${this.pick(GIFT_EMOJIS)}`,
+        "gift",
+        "gift",
+        cfg.giftCooldownMs,
+      )
     }
 
     if (ev.type === "enter") {
@@ -196,6 +221,7 @@ export class LivebotEngine {
         `欢迎 ${name}～一起用连词成句轻松练英语${this.pick(WELCOME_EMOJIS)}`,
         "welcome",
         "welcome",
+        cfg.welcomeCooldownMs,
       )
     }
 
@@ -203,7 +229,7 @@ export class LivebotEngine {
       if (!cfg.likeEnabled) return { action: "skip", reason: "like_disabled" }
       const gate = this.canPassRateGate("like", cfg.likeCooldownMs, now)
       if (!gate.ok) return { action: "skip", reason: gate.reason ?? "cooldown" }
-      return this.finalizeReply(`谢谢 ${name} 点赞支持❤️`, "like", "like")
+      return this.finalizeReply(`谢谢 ${name} 点赞支持❤️`, "like", "like", cfg.likeCooldownMs)
     }
 
     return { action: "skip", reason: "unhandled" }
