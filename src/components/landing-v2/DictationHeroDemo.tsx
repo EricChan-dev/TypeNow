@@ -233,7 +233,7 @@ export function DictationHeroDemo({ puzzleSlot }: { puzzleSlot: ReactNode }) {
                     inputRefs.current[wIdx] = el
                   }}
                   type="text"
-                  inputMode="text"
+                  inputMode="email"
                   autoCapitalize="off"
                   autoCorrect="off"
                   spellCheck={false}

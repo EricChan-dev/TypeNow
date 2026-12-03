@@ -162,8 +162,6 @@ import {
   isSoftKeyboardOpen,
   revealScrollDelta,
   shouldAutoFocusPracticeInput,
-  shouldShowSoftKbConfirm,
-  softKbConfirmTop,
 } from "@/lib/practice-soft-keyboard"
 import {
   focusPracticeInput,
@@ -1011,60 +1009,66 @@ export function DictationPractice({
   const [focusedSlot, setFocusedSlot] = useState<number | null>(null)
 
   /**
-   * === 软键盘上的「确认」按钮（2026-10-29 用户要求）===
+   * === 手机端软键盘弹起时，将底部快捷键栏贴合在键盘正上方 ===
    *
-   * pad/手机用软键盘时没有回车可按，打完最后一个词提交不了（底部工具栏被键盘
-   * 盖住）。触屏上聚焦格子时，在输入行下方右侧浮一个「确认」，等价于按 Enter。
-   *
-   * **位置锚定输入行，不用键盘高度**：第一版用 `innerHeight - visualViewport.height`
-   * 算键盘高度，安卓上两种 interactive-widget 模式下这个值可能为 0，
-   * 结果按钮根本不出现（用户实测）。浏览器本来就会把输入行滚进可视区域，
-   * 所以贴着输入行放，键盘怎么开都看得见。
+   * 触屏设备在听写或学习模式聚焦输入框时，普通流底栏（.cyber-footer）会被系统软键盘盖住。
+   * 监听 visualViewport + focusin/focusout：
+   *   - iOS Safari / 微信 & Android resizes-visual：`window.innerHeight - (vv.offsetTop + vv.height)`
+   *     精确等于键盘顶部到布局视口底边的距离，`position: fixed; bottom: <bottom>px` 紧贴键盘上沿；
+   *   - Android resizes-content：`bottom === 0`，`position: fixed; bottom: 0` 同样紧贴键盘上沿。
+   * 键盘收起且失焦后自动还原回普通流。
    */
-  const [softKbUi, setSoftKbUi] = useState<{ touch: boolean; top: number }>({
-    touch: false,
-    top: 0,
+  const [footerKbDock, setFooterKbDock] = useState<{ docked: boolean; bottom: number }>({
+    docked: false,
+    bottom: 0,
   })
   useEffect(() => {
-    /**
-     * 量一次位置：锚点 = 当前格的底边；可视区底边优先用 visualViewport
-     * （键盘弹出时它才是"真正能看到的那块"），拿不到就退回 innerHeight。
-     */
+    const isPracticeInput = (el: Element | null) =>
+      el instanceof HTMLInputElement &&
+      (el.classList.contains("word-input") || el.classList.contains("fg-mobile-input"))
+
     const measure = () => {
-      const active = focusedSlot !== null ? inputsRef.current[focusedSlot] : null
-      const rect = (active ?? mainRef.current)?.getBoundingClientRect()
-      if (!rect) return
-      const vv = window.visualViewport
-      // 可视区上下边：键盘弹起时 visualViewport 才是"真正能看到的那块"；
-      // 它可能被顶起（offsetTop>0），也可能压根没缩（某些安卓 WebView），
-      // 所以再和 innerHeight 取交集，保证夹取范围永远落在屏幕内。
-      const viewportTop = vv ? Math.max(0, vv.offsetTop) : 0
-      const viewportBottom = Math.min(vv ? vv.offsetTop + vv.height : window.innerHeight, window.innerHeight)
-      const top = softKbConfirmTop({
-        anchorTop: rect.top,
-        anchorBottom: rect.bottom,
-        viewportTop,
-        viewportBottom,
-      })
       const touch = window.matchMedia("(pointer: coarse)").matches
-      setSoftKbUi((prev) => (prev.touch === touch && Math.abs(prev.top - top) <= 2 ? prev : { touch, top }))
+      if (!touch) {
+        setFooterKbDock((prev) => (prev.docked ? { docked: false, bottom: 0 } : prev))
+        return
+      }
+      const vv = window.visualViewport
+      const vvBottom = vv ? vv.offsetTop + vv.height : window.innerHeight
+      const bottom = Math.max(0, Math.round(window.innerHeight - vvBottom))
+      const kbOpen = bottom >= 80
+      const inputFocused = isPracticeInput(document.activeElement)
+      const docked = (kbOpen || inputFocused) && status !== "complete"
+      const nextBottom = docked ? bottom : 0
+      setFooterKbDock((prev) =>
+        prev.docked === docked && Math.abs(prev.bottom - nextBottom) <= 2
+          ? prev
+          : { docked, bottom: nextBottom },
+      )
     }
+
+    const onFocusChange = () => {
+      window.requestAnimationFrame(measure)
+    }
+
     const raf = window.requestAnimationFrame(measure)
     const vv = window.visualViewport
     vv?.addEventListener("resize", measure)
     vv?.addEventListener("scroll", measure)
     window.addEventListener("resize", measure)
     window.addEventListener("orientationchange", measure)
+    document.addEventListener("focusin", onFocusChange)
+    document.addEventListener("focusout", onFocusChange)
     return () => {
       window.cancelAnimationFrame(raf)
       vv?.removeEventListener("resize", measure)
       vv?.removeEventListener("scroll", measure)
       window.removeEventListener("resize", measure)
       window.removeEventListener("orientationchange", measure)
+      document.removeEventListener("focusin", onFocusChange)
+      document.removeEventListener("focusout", onFocusChange)
     }
-    // focusedSlot 变化（点格子/跳格/换句）要重新量，否则按钮停在上一个位置；
-    // 宽度变化会让输入行高度/位置微调，也带上
-  }, [focusedSlot, slotWidths, status])
+  }, [focusedSlot, status])
 
   /**
    * 是否正在用输入法组词（拼音还没上屏）。
@@ -6032,7 +6036,7 @@ export function DictationPractice({
                               写 "none"，那会让触屏设备**彻底无法调出键盘**，
                               表现就是「网站打不进字」。
                             */
-                            inputMode={practiceSettings.tabletHandwritingEnabled ? "text" : practiceSettings.externalKeyboardEnglishOnly || practiceSettings.suppressSystemKeyboard || practiceSettings.practiceInputMode === "hardware" ? "none" : "text"}
+                            inputMode={practiceSettings.tabletHandwritingEnabled ? "text" : practiceSettings.externalKeyboardEnglishOnly || practiceSettings.practiceInputMode === "hardware" ? "none" : "email"}
                             readOnly={slot.readonly}
                             value={slot.value}
                             style={{ width: `${slotWidths[i] ?? baseWidths[i] ?? 80}px` }}
@@ -6182,7 +6186,7 @@ export function DictationPractice({
                               写 "none"，那会让触屏设备**彻底无法调出键盘**，
                               表现就是「网站打不进字」。
                             */
-                            inputMode={practiceSettings.tabletHandwritingEnabled ? "text" : practiceSettings.externalKeyboardEnglishOnly || practiceSettings.suppressSystemKeyboard || practiceSettings.practiceInputMode === "hardware" ? "none" : "text"}
+                            inputMode={practiceSettings.tabletHandwritingEnabled ? "text" : practiceSettings.externalKeyboardEnglishOnly || practiceSettings.practiceInputMode === "hardware" ? "none" : "email"}
                         readOnly={slot.readonly}
                         value={slot.value}
                         style={{ width: `${slotWidths[i] ?? baseWidths[i] ?? 100}px` }}
@@ -6273,58 +6277,6 @@ export function DictationPractice({
             />
           )}
 
-          {/*
-            === 软键盘上的「确认」（只在触屏 + 软键盘弹起时）===
-
-            pad/手机的软键盘没有"回车提交"这个习惯：用户打完最后一个词，屏幕上
-            只有系统键盘，按不到 Enter。这里在键盘**正上方右侧**浮一个「确认」，
-            点它等价于按 Enter（走同一个 checkAnswerRef）。
-
-            · `onPointerDown` 里 preventDefault：不让按钮抢走输入框焦点，
-              否则键盘会先收起来、按钮跟着移位，点空；
-            · 位置由 `visualViewport` 算出的键盘高度决定（`softKbConfirmBottom`），
-              键盘一收起 inset 归 0，按钮自动消失，不需要额外开关；
-            · 桌面（细指针）永远不渲染 —— 桌面有回车键，多一个按钮反而挡视线。
-          */}
-          {shouldShowSoftKbConfirm({
-            touchPrimary: softKbUi.touch,
-            hasFocusedSlot: focusedSlot !== null,
-            acceptingInput: status === "input",
-          }) ? (
-            <button
-              type="button"
-              className="soft-kb-confirm"
-              aria-label="确认提交"
-              onPointerDown={(e) => e.preventDefault()}
-              onClick={() => {
-                void checkAnswerRef.current?.()
-              }}
-              style={{
-                position: "fixed",
-                right: 16,
-                top: softKbUi.top,
-                zIndex: 60,
-                height: 44,
-                minWidth: 116,
-                padding: "0 20px",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: 8,
-                borderRadius: 999,
-                border: "1px solid rgba(0, 240, 255, 0.45)",
-                background: "rgba(0, 240, 255, 0.92)",
-                color: "#04161b",
-                fontSize: 15,
-                fontWeight: 700,
-                letterSpacing: "0.04em",
-                boxShadow: "0 8px 24px rgba(0, 240, 255, 0.32)",
-                cursor: "pointer",
-              }}
-            >
-              ✓ 确认
-            </button>
-          ) : null}
         </main>
 
         {/*
@@ -6341,7 +6293,10 @@ export function DictationPractice({
         />
 
         {status !== "complete" && (
-          <footer className="cyber-footer">
+          <footer
+            className={`cyber-footer${footerKbDock.docked ? " kb-docked" : ""}`}
+            style={footerKbDock.docked ? { bottom: footerKbDock.bottom } : undefined}
+          >
             <div className="footer-stack">
               {/*
  声音频谱条：footer > .footer-stack 的**第一个子节点**。
@@ -6372,7 +6327,13 @@ export function DictationPractice({
                 它们在视觉与布局上都不可见 —— 渲染它们既不影响像素，又让
  DOM 结构与设计保持一致（否则任何按结构做的对比都会误报）。
               */}
-              <div className="control-dock" id="bottomToolbar">
+              <div
+                className="control-dock"
+                id="bottomToolbar"
+                onPointerDown={(e) => {
+                  if (footerKbDock.docked) e.preventDefault()
+                }}
+              >
                 <button
                   type="button"
                   id="prevBtn"

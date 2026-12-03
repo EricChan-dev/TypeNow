@@ -2373,7 +2373,7 @@ export function AnimationPractice({
                               autoCorrect="off"
                               spellCheck={false}
                               lang="en"
-                               inputMode={videoSettings.tabletHandwritingEnabled ? "text" : ("latin" as "text")}
+                              inputMode={videoSettings.tabletHandwritingEnabled ? "text" : "email"}
                               enterKeyHint="done"
                               aria-label={`第 ${i + 1} 个词`}
                               onChange={(e) => handleSlotChange(i, e.target.value)}

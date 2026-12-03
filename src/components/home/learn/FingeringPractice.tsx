@@ -41,6 +41,8 @@ const sfxError = () => { const f = playError; if (typeof f === "function") f() }
 const ERROR_FLASH_MS = 400
 /** 打完整句的定格时长（ms），之后才回调 onResult。 */
 const DONE_HOLD_MS = 600
+/** 移动端隐藏输入框的哨兵值：靠它捕获 Android 软键盘 Backspace（空框不触发 onChange）。 */
+const MOBILE_INPUT_SENTINEL = " "
 
 /** hand.svg 静态资源路径（public/fingering/hand.svg）。 */
 const HAND_SVG_URL = "/fingering/hand.svg"
@@ -196,7 +198,10 @@ export function FingeringPractice({
   const flashIdRef = useRef(0)
   const handsRef = useRef<HTMLDivElement>(null)
   const kbRef = useRef<HTMLDivElement>(null)
+  const mobileInputRef = useRef<HTMLInputElement>(null)
   const resizeRafRef = useRef(0)
+  const [mobileFocused, setMobileFocused] = useState(false)
+  const [mobileInputValue, setMobileInputValue] = useState(MOBILE_INPUT_SENTINEL)
 
   pausedRef.current = paused
   textRef.current = text
@@ -227,6 +232,11 @@ export function FingeringPractice({
   /** 当前光标落在哪个字符上（-1 = 打完了）。 */
   const cursorCharIndex = done || cursor >= letterIdxs.length ? -1 : letterIdxs[cursor]
 
+  // 暂停或弹窗打开时主动失焦，避免手机软键盘遮挡弹窗。
+  useEffect(() => {
+    if (paused) mobileInputRef.current?.blur()
+  }, [paused])
+
   // 卸载时清掉所有在途定时器：组件是按句重挂的（外壳用 key 换句），
   // 不清的话 600ms 后的 onResult 会打到已经卸载的句子上下文上。
   useEffect(() => {
@@ -237,73 +247,88 @@ export function FingeringPractice({
     }
   }, [])
 
+  /** 处理一次退格：清当前 + 上一格状态，游标回退一格。 */
+  const processBackspace = () => {
+    if (doneRef.current || pausedRef.current) return
+    if (cursorRef.current > 0) {
+      // 参考实现语义：清当前 + 上一格状态，游标回退一格。
+      // cursor 必须在 updater 外捕获：updater 由 React 在重渲染时才执行，
+      // 那时 cursorRef 已被下面 -1，读到的会是回退后的值（删错两格的元凶）。
+      const cur = cursorRef.current
+      const idxs = letterIdxsRef.current
+      setStatuses((prev) => {
+        const m = new Map(prev)
+        m.delete(idxs[cur])
+        m.delete(idxs[cur - 1])
+        return m
+      })
+      cursorRef.current -= 1
+      setCursor(cursorRef.current)
+    }
+  }
+
+  /** 处理单个英文字母输入（桌面 keydown 与移动端软键盘 onChange 共用）。 */
+  const processLetter = (letter: string) => {
+    if (doneRef.current || pausedRef.current) return
+    if (!/^[a-zA-Z]$/.test(letter)) return
+    const idx = letterIdxsRef.current[cursorRef.current]
+    if (idx === undefined) return
+    const expected = textRef.current[idx]
+    // 参考实现语义：大小写不敏感比对（双方 toUpperCase 后比较），
+    // Caps Lock 开着 / Shift 没松都不会误报。
+    if (letter.toLowerCase() === expected.toLowerCase()) {
+      // 对：原地转青，游标前进。
+      setStatuses((prev) => {
+        const m = new Map(prev)
+        m.set(idx, 1)
+        return m
+      })
+      cursorRef.current += 1
+      setCursor(cursorRef.current)
+      sfxTyping()
+      if (cursorRef.current >= letterIdxsRef.current.length) {
+        doneRef.current = true
+        setDone(true)
+        doneTimerRef.current = window.setTimeout(
+          () => onResultRef.current(true, mistakesRef.current),
+          DONE_HOLD_MS,
+        )
+      }
+      return
+    }
+    // 错：字符原地标红（游标不动，打对才前进），打错的那个键帽红闪 400ms。
+    mistakesRef.current += 1
+    setMistakes(mistakesRef.current)
+    setStatuses((prev) => {
+      const m = new Map(prev)
+      m.set(idx, 2)
+      return m
+    })
+    sfxError()
+    setErrorFlash({ key: letter.toLowerCase(), id: ++flashIdRef.current })
+    if (errorTimerRef.current !== null) window.clearTimeout(errorTimerRef.current)
+    errorTimerRef.current = window.setTimeout(() => setErrorFlash(null), ERROR_FLASH_MS)
+  }
+
   // 全局键监听：只挂一次（refs 兜住变化的状态）。
+  // 焦点落在移动端辅助输入框时，字母/退格由输入框自身事件处理，避免桌面端点击句子后双触发。
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (doneRef.current || pausedRef.current) return
       // ⌘/Ctrl/Alt 组合放行 —— 它们属于外壳的全局快捷键。
       if (e.ctrlKey || e.metaKey || e.altKey) return
+      if (e.target === mobileInputRef.current) return
       if (e.isComposing) return
       if (e.key === "Backspace") {
         e.preventDefault()
-        if (cursorRef.current > 0) {
-          // 参考实现语义：清当前 + 上一格状态，游标回退一格。
-          // cursor 必须在 updater 外捕获：updater 由 React 在重渲染时才执行，
-          // 那时 cursorRef 已被下面 -1，读到的会是回退后的值（删错两格的元凶）。
-          const cur = cursorRef.current
-          const idxs = letterIdxsRef.current
-          setStatuses((prev) => {
-            const m = new Map(prev)
-            m.delete(idxs[cur])
-            m.delete(idxs[cur - 1])
-            return m
-          })
-          cursorRef.current -= 1
-          setCursor(cursorRef.current)
-        }
+        processBackspace()
         return
       }
       if (e.repeat) return
       // 参考实现语义：只收字母键 —— 空格/标点/其它键一律忽略
       //（空格自动跳过，不需要也不允许敲）。
       if (!/^[a-zA-Z]$/.test(e.key)) return
-      const idx = letterIdxsRef.current[cursorRef.current]
-      if (idx === undefined) return
-      const expected = textRef.current[idx]
-      // 参考实现语义：大小写不敏感比对（双方 toUpperCase 后比较），
-      // Caps Lock 开着 / Shift 没松都不会误报。
-      if (e.key.toLowerCase() === expected.toLowerCase()) {
-        // 对：原地转青，游标前进。
-        setStatuses((prev) => {
-          const m = new Map(prev)
-          m.set(idx, 1)
-          return m
-        })
-        cursorRef.current += 1
-        setCursor(cursorRef.current)
-        sfxTyping()
-        if (cursorRef.current >= letterIdxsRef.current.length) {
-          doneRef.current = true
-          setDone(true)
-          doneTimerRef.current = window.setTimeout(
-            () => onResultRef.current(true, mistakesRef.current),
-            DONE_HOLD_MS,
-          )
-        }
-        return
-      }
-      // 错：字符原地标红（游标不动，打对才前进），打错的那个键帽红闪 400ms。
-      mistakesRef.current += 1
-      setMistakes(mistakesRef.current)
-      setStatuses((prev) => {
-        const m = new Map(prev)
-        m.set(idx, 2)
-        return m
-      })
-      sfxError()
-      setErrorFlash({ key: e.key.toLowerCase(), id: ++flashIdRef.current })
-      if (errorTimerRef.current !== null) window.clearTimeout(errorTimerRef.current)
-      errorTimerRef.current = window.setTimeout(() => setErrorFlash(null), ERROR_FLASH_MS)
+      processLetter(e.key)
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
@@ -408,6 +433,68 @@ export function FingeringPractice({
     >
       {/* 目标句区：参考实现 .flex1 容器 + .line 打字行 */}
       <div className="fg-type-area">
+        {/*
+          移动端原生输入框覆盖在打字区上：
+          - 手机/平板点击句子任意位置都会同步聚焦并唤起系统键盘（iOS 要求由用户手势同步触发）；
+          - type="text" + inputMode="email" + lang="en" 让 iOS / Android 默认弹起英文 QWERTY 键盘且保留空格键；
+          - 用单空格哨兵捕获 Android 软键盘退格与逐字母输入。
+        */}
+        <input
+          ref={mobileInputRef}
+          className="fg-mobile-input"
+          type="text"
+          inputMode="email"
+          lang="en"
+          enterKeyHint="done"
+          autoComplete="off"
+          autoCorrect="off"
+          autoCapitalize="off"
+          spellCheck={false}
+          data-form-type="other"
+          data-lpignore="true"
+          data-1p-ignore="true"
+          data-bwignore="true"
+          aria-label="学习模式英文打字输入"
+          value={mobileInputValue}
+          onFocus={(e) => {
+            setMobileFocused(true)
+            const len = e.currentTarget.value.length
+            try {
+              e.currentTarget.setSelectionRange(len, len)
+            } catch {}
+          }}
+          onBlur={() => setMobileFocused(false)}
+          onKeyDown={(e) => {
+            if (e.ctrlKey || e.metaKey || e.altKey) return
+            if (e.key === "Backspace") {
+              e.preventDefault()
+              e.stopPropagation()
+              processBackspace()
+              return
+            }
+            if (/^[a-zA-Z]$/.test(e.key)) {
+              e.stopPropagation()
+            }
+          }}
+          onChange={(e) => {
+            const raw = e.currentTarget.value
+            setMobileInputValue(MOBILE_INPUT_SENTINEL)
+            if (doneRef.current || pausedRef.current) return
+            if (raw.length === 0) {
+              processBackspace()
+              return
+            }
+            const added = raw.startsWith(MOBILE_INPUT_SENTINEL)
+              ? raw.slice(MOBILE_INPUT_SENTINEL.length)
+              : raw.replaceAll(MOBILE_INPUT_SENTINEL, "")
+            for (const ch of added) {
+              if (/^[a-zA-Z]$/.test(ch)) {
+                processLetter(ch)
+                if (doneRef.current) break
+              }
+            }
+          }}
+        />
         <div
           className={`fg-line${showPhonetics ? " has-word-phonetics" : ""}${hideAnswer ? " is-answer-hidden" : ""}`}
           aria-label={hideAnswer ? "英文答案已隐藏" : `要打字的英文句子：${text}`}
@@ -432,6 +519,11 @@ export function FingeringPractice({
             ),
           )}
         </div>
+        {!mobileFocused && !done ? (
+          <div className="fg-tap-hint" aria-hidden="true">
+            轻点上方句子唤起英文键盘输入
+          </div>
+        ) : null}
       </div>
 
       {showKeyboard && (

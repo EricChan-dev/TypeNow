@@ -647,6 +647,45 @@
         height: 21px;
         stroke-width: 2.4;
     }
+
+    /* 手机端底部确认按钮必须保留「确认」文字文案，避免只剩一个对号不显眼 */
+    .practice-shell .dock-btn.submit-dock-btn,
+    .practice-shell .dock-btn.btn-main.submit-dock-btn {
+        min-width: 0;
+        padding: 0 14px;
+        gap: 5px;
+    }
+
+    .practice-shell .dock-btn.submit-dock-btn .dock-label {
+        display: inline;
+        font-size: 0.85rem;
+        font-weight: 700;
+        color: inherit;
+    }
+
+    .practice-shell .dock-btn.submit-dock-btn:not(:disabled) {
+        background: #2563eb;
+        border-color: #2563eb;
+        color: #ffffff;
+    }
+}
+
+/* 手机端软键盘弹起时，将底栏贴合固定在键盘正上方，并收起上方频谱留白 */
+.practice-shell .cyber-footer.kb-docked {
+    position: fixed;
+    left: 0;
+    right: 0;
+    z-index: 120;
+    padding-top: 4px;
+    padding-bottom: 6px;
+}
+
+.practice-shell .cyber-footer.kb-docked .audio-visualizer {
+    display: none;
+}
+
+.practice-shell:has(.cyber-footer.kb-docked) .cyber-main {
+    padding-bottom: 76px;
 }
 
 /* 平板（触屏 + 宽屏）：收紧纵向节奏，把高度让给句子与输入槽 */
