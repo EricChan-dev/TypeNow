@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest"
+import { LivebotEngine } from "@/lib/livebot/engine"
 import {
   createRadarSession,
   ingestEventToRadar,
@@ -278,5 +279,133 @@ describe("lead-radar 高意向潜客雷达", () => {
     expect(session.viewers["核心潜客A"]).toBeDefined()
     expect(session.viewers["核心潜客B"]).toBeDefined()
     expect(getRankedLeads(session).map((l) => l.user)).toEqual(["核心潜客A", "核心潜客B"])
+  })
+
+  it("全员均为 A/B 类潜客且超过 200 人时，兜底优先淘汰已跟进/低分/最早活跃条目，严格守住 200 上限", () => {
+    const session = createRadarSession("8848", 1_700_000_000_000)
+    const t0 = 1_700_000_000_000
+
+    ingestEventToRadar(session, {
+      type: "chat",
+      user: "已跟进潜客",
+      text: "多少钱",
+      ts: t0 + 9999,
+    })
+    session.viewers = {
+      ...session.viewers,
+      已跟进潜客: { ...session.viewers["已跟进潜客"], followedUp: true },
+    }
+
+    for (let i = 1; i <= 200; i++) {
+      ingestEventToRadar(session, {
+        type: "gift",
+        user: `未跟进送礼_${i}`,
+        gift: { name: "小心心", count: 0 },
+        ts: t0 + i,
+      })
+    }
+
+    expect(Object.keys(session.viewers)).toHaveLength(200)
+    expect(session.viewers["已跟进潜客"]).toBeUndefined()
+    expect(session.viewers["未跟进送礼_1"].giftCount).toBe(1)
+
+    // 再新增 1 名未跟进高分 A 类潜客，应淘汰未跟进中分数最低且最早的 未跟进送礼_1
+    ingestEventToRadar(session, {
+      type: "chat",
+      user: "新增高分A类",
+      text: "iPad能用人教版四级吗",
+      ts: t0 + 50_000,
+    })
+
+    expect(Object.keys(session.viewers)).toHaveLength(200)
+    expect(session.viewers["未跟进送礼_1"]).toBeUndefined()
+    expect(session.viewers["新增高分A类"].tags).toContain("问入口")
+    expect(session.viewers["新增高分A类"].tags).toContain("问学段:人教版")
+  })
+
+  it("助播老号自回显与忽略名单过滤：LivebotEngine.isSelfEcho 公开可查，命中自回显后移出榜单并忽略后续事件", () => {
+    let now = 1_700_000_000_000
+    const engine = new LivebotEngine({
+      stage: "traffic_convert",
+      persona: "mom",
+      previewOnly: false,
+      now: () => now,
+    })
+
+    const replyText = "@王姐 点开左上角主播头像进粉丝群看学习资料啦😊"
+    engine.recordSentText(replyText, now)
+    expect(engine.isSelfEcho(replyText)).toBe(true)
+    expect(engine.isSelfEcho("完全无关的观众发言")).toBe(false)
+
+    const session = createRadarSession("8848", now)
+    const prevViewersRef = session.viewers
+
+    // 助播老号先进场（此时尚未知晓其为助播号）
+    ingestEventToRadar(session, { type: "enter", user: "助播小号", ts: now })
+    expect(session.viewers).not.toBe(prevViewersRef)
+    expect(session.viewers["助播小号"]).toBeDefined()
+    expect(session.totalEvents).toBe(1)
+
+    // 助播老号发出自动回复，回显被 DOM 抓回（含教材/费用关键词也不应入榜，且必须清理已有记录）
+    now += 1000
+    const echoText = "小学到高中同步教材都有，会员怎么买看粉丝群资料"
+    engine.recordSentText(echoText, now)
+    ingestEventToRadar(
+      session,
+      { type: "chat", user: "助播小号", text: echoText, ts: now },
+      {
+        isSelfEcho: (text, ts) => engine.isSelfEcho(text, ts),
+        ignoreUsers: ["黑名单水军"],
+      },
+    )
+
+    expect(session.viewers["助播小号"]).toBeUndefined()
+    expect(session.selfUsers).toContain("助播小号")
+    expect(session.totalEvents).toBe(1)
+
+    // 后续助播老号再次发弹幕或点赞，直接被 selfUsers 拦截
+    now += 200_000
+    ingestEventToRadar(session, {
+      type: "chat",
+      user: "助播小号",
+      text: "初二多少钱什么软件",
+      ts: now,
+    })
+    expect(session.viewers["助播小号"]).toBeUndefined()
+    expect(getRankedLeads(session)).toHaveLength(0)
+
+    // ignoreUsers 名单同样直接拦截
+    ingestEventToRadar(
+      session,
+      { type: "chat", user: "黑名单水军", text: "多少钱什么软件", ts: now },
+      { ignoreUsers: ["黑名单水军"] },
+    )
+    expect(session.viewers["黑名单水军"]).toBeUndefined()
+  })
+
+  it("空白弹幕不累加 chatCount，超长多行语录折叠空白并按 70 码点单行截断", () => {
+    const session = createRadarSession("8848", 1_700_000_000_000)
+    const t0 = 1_700_000_000_000
+
+    ingestEventToRadar(session, { type: "chat", user: "空白用户", text: "   \n\t  ", ts: t0 })
+    ingestEventToRadar(session, { type: "chat", user: "空白用户", text: "\n  ", ts: t0 + 1000 })
+
+    expect(session.viewers["空白用户"].chatCount).toBe(0)
+    expect(session.viewers["空白用户"].tags).not.toContain("多次互动")
+    expect(session.viewers["空白用户"].sampleQuotes).toEqual([])
+
+    const longMultiline = `苹果能用外研版六级吗？\n\t${"孩子记单词特别慢想同步练句子".repeat(6)}`
+    ingestEventToRadar(session, {
+      type: "chat",
+      user: "长文家长",
+      text: longMultiline,
+      ts: t0 + 2000,
+    })
+
+    const quote = session.viewers["长文家长"].sampleQuotes[0]
+    expect(quote).not.toContain("\n")
+    expect(quote).not.toContain("\t")
+    expect(quote.endsWith("…")).toBe(true)
+    expect(Array.from(quote)).toHaveLength(71) // 70 个字符 + 末尾省略号 `…`
   })
 })

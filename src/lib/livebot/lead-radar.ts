@@ -20,12 +20,19 @@ export interface RadarSession {
   startedAt: number
   totalEvents: number
   viewers: Record<string, ViewerLead>
+  selfUsers?: string[]
 }
 
-const ENTRY_RE = /什么软件|哪款软件|啥软件|叫什么|怎么练|在哪练|在哪学|在哪用|怎么进|入口|平板|电脑|手机能用/i
+export interface RadarIngestOptions {
+  isSelfEcho?: (text: string | undefined, ts: number) => boolean
+  ignoreUsers?: readonly string[]
+}
+
+const ENTRY_RE =
+  /什么软件|哪款软件|啥软件|叫什么|怎么练|在哪练|在哪学|在哪用|怎么进|入口|平板|\bipad|电脑|手机能用|苹果能用/i
 const PRICE_RE = /多少钱|收费|免费|怎么买|会员|价格|贵不贵|开通/
 const GRADE_EXTRACT_RE =
-  /(小学|初中|高中|三年级|四年级|五年级|六年级|初一|初二|初三|高一|高二|高三|中考|高考|新概念|自然拼读|音标|零基础|\bKET\b|\bPET\b)/i
+  /(小学|初中|高中|三年级|四年级|五年级|六年级|初一|初二|初三|高一|高二|高三|中考|高考|新概念|人教版|外研版|自然拼读|音标|零基础|\bKET\b|\bPET\b|四级|六级)/i
 const PAIN_QUESTION_RE = /记不住|背了就忘|语法|造句|哑巴英语|[?？]|吗|怎么|如何/
 
 export function createRadarSession(roomId: string, now = Date.now()): RadarSession {
@@ -35,6 +42,7 @@ export function createRadarSession(roomId: string, now = Date.now()): RadarSessi
     startedAt: now,
     totalEvents: 0,
     viewers: {},
+    selfUsers: [],
   }
 }
 
@@ -57,12 +65,30 @@ function recomputeScore(v: ViewerLead): void {
   v.tier = score >= 40 ? "A" : score >= 20 ? "B" : "none"
 }
 
-export function ingestEventToRadar(session: RadarSession, ev: IncomingLiveEvent): void {
-  if (ev.type === "self" || ev.type === "fatal" || !ev.user || !ev.user.trim()) return
-  session.totalEvents += 1
-  const ts = ev.ts || Date.now()
+export function ingestEventToRadar(
+  session: RadarSession,
+  ev: IncomingLiveEvent,
+  opts?: RadarIngestOptions,
+): void {
+  if (ev.type === "self" || ev.type === "fatal") return
+  const user = String(ev.user ?? "").trim().slice(0, 40)
+  if (!user) return
+  if (opts?.ignoreUsers?.includes(user) || session.selfUsers?.includes(user)) return
 
-  const existing = session.viewers[ev.user]
+  const ts = ev.ts || Date.now()
+  if (ev.type === "chat" && opts?.isSelfEcho?.(ev.text, ts)) {
+    session.selfUsers = [...(session.selfUsers ?? []), user]
+    if (user in session.viewers) {
+      const cleaned = { ...session.viewers }
+      delete cleaned[user]
+      session.viewers = cleaned
+    }
+    return
+  }
+
+  session.totalEvents += 1
+  const viewers = { ...session.viewers }
+  const existing = viewers[user]
   const viewer: ViewerLead = existing
     ? {
         ...existing,
@@ -72,7 +98,7 @@ export function ingestEventToRadar(session: RadarSession, ev: IncomingLiveEvent)
         sampleQuotes: [...existing.sampleQuotes],
       }
     : {
-        user: ev.user,
+        user,
         firstSeenAt: ts,
         lastSeenAt: ts,
         chatCount: 0,
@@ -83,47 +109,65 @@ export function ingestEventToRadar(session: RadarSession, ev: IncomingLiveEvent)
         tier: "none",
         followedUp: false,
       }
-  session.viewers[ev.user] = viewer
+  viewers[user] = viewer
 
   if (ev.type === "gift") {
-    viewer.giftCount += ev.gift?.count ?? 1
+    const rawCount = Number(ev.gift?.count)
+    viewer.giftCount += Number.isFinite(rawCount) ? Math.max(1, rawCount || 1) : 1
     if (!viewer.tags.includes("送礼支持")) viewer.tags.push("送礼支持")
   }
 
-  if (ev.type === "chat" && ev.text) {
-    const text = ev.text.trim()
-    viewer.chatCount += 1
-    if (text && viewer.sampleQuotes.length < 3 && !viewer.sampleQuotes.includes(text)) {
-      viewer.sampleQuotes.push(text)
-    }
-    if (ENTRY_RE.test(text) && !viewer.tags.includes("问入口")) viewer.tags.push("问入口")
-    if (PRICE_RE.test(text) && !viewer.tags.includes("问费用")) viewer.tags.push("问费用")
-    const gradeMatch = text.match(GRADE_EXTRACT_RE)
-    if (gradeMatch) {
-      const grade = /^(ket|pet)$/i.test(gradeMatch[1]) ? gradeMatch[1].toUpperCase() : gradeMatch[1]
-      viewer.matchedGrade = grade
-      const gradeTag = `问学段:${grade}`
-      if (!viewer.tags.includes(gradeTag)) viewer.tags.push(gradeTag)
-    }
-    if (PAIN_QUESTION_RE.test(text) && !viewer.tags.includes("痛点提问")) {
-      viewer.tags.push("痛点提问")
+  if (ev.type === "chat" && ev.text != null) {
+    const text = String(ev.text).replace(/\s+/g, " ").trim()
+    if (text) {
+      viewer.chatCount += 1
+      const chars = Array.from(text)
+      const quote = chars.length > 70 ? `${chars.slice(0, 70).join("")}…` : text
+      if (viewer.sampleQuotes.length < 3 && !viewer.sampleQuotes.includes(quote)) {
+        viewer.sampleQuotes.push(quote)
+      }
+      if (ENTRY_RE.test(text) && !viewer.tags.includes("问入口")) viewer.tags.push("问入口")
+      if (PRICE_RE.test(text) && !viewer.tags.includes("问费用")) viewer.tags.push("问费用")
+      const gradeMatch = text.match(GRADE_EXTRACT_RE)
+      if (gradeMatch) {
+        const grade = /^(ket|pet)$/i.test(gradeMatch[1]) ? gradeMatch[1].toUpperCase() : gradeMatch[1]
+        viewer.matchedGrade = grade
+        const gradeTag = `问学段:${grade}`
+        if (!viewer.tags.includes(gradeTag)) viewer.tags.push(gradeTag)
+      }
+      if (PAIN_QUESTION_RE.test(text) && !viewer.tags.includes("痛点提问")) {
+        viewer.tags.push("痛点提问")
+      }
     }
   }
 
   recomputeScore(viewer)
 
-  // 单场人数超过 200 时清理无意向路人，保证 localStorage 轻量且不误删 A/B 类潜客
-  const keys = Object.keys(session.viewers)
-  if (keys.length > 200) {
-    const candidates = keys
-      .map((k) => session.viewers[k])
+  // 单场人数超过 200 时先清理无意向路人；全为 A/B 潜客时淘汰已跟进/最低分/最早活跃条目，严格守住 200 上限
+  const allViewers = Object.values(viewers)
+  if (allViewers.length > 200) {
+    let excess = allViewers.length - 200
+    const noneCandidates = allViewers
       .filter((v) => v.tier === "none")
       .sort((a, b) => a.score - b.score || a.lastSeenAt - b.lastSeenAt)
-    const excess = keys.length - 200
-    for (let i = 0; i < Math.min(excess, candidates.length); i++) {
-      delete session.viewers[candidates[i].user]
+    for (const c of noneCandidates) {
+      if (excess <= 0) break
+      delete viewers[c.user]
+      excess -= 1
+    }
+    if (excess > 0) {
+      const abCandidates = Object.values(viewers).sort((a, b) => {
+        if (a.followedUp !== b.followedUp) return a.followedUp ? -1 : 1
+        if (a.score !== b.score) return a.score - b.score
+        return a.lastSeenAt - b.lastSeenAt
+      })
+      for (let i = 0; i < Math.min(excess, abCandidates.length); i++) {
+        delete viewers[abCandidates[i].user]
+      }
     }
   }
+
+  session.viewers = viewers
 }
 
 export function getRankedLeads(session: RadarSession): ViewerLead[] {

@@ -80,7 +80,7 @@ export class LivebotEngine {
     }
   }
 
-  private isSelfEcho(text: string | undefined, now: number): boolean {
+  public isSelfEcho(text: string | undefined, now = this.opts.now()): boolean {
     const clean = String(text ?? "").trim()
     if (!clean) return false
     const sentAt = this.recentSentTexts.get(clean)
