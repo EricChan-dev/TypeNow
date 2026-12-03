@@ -38,7 +38,7 @@
  * 中央大按钮、声波可视化、VAD 自动停止、评测结果卡片。
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import { toast } from "sonner"
 import { UpgradeCta } from "@/components/home/UpgradeCta"
 import { PracticeImage } from "@/components/home/learn/PracticeImage"
@@ -75,6 +75,19 @@ import {
 import { playTick } from "@/lib/sfx"
 
 const TAG = "[SpeakingPractice]"
+
+const TOUCH_MEDIA_QUERY = "(hover: none), (pointer: coarse)"
+const subscribeTouchMedia = (onChange: () => void) => {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return () => {}
+  const mq = window.matchMedia(TOUCH_MEDIA_QUERY)
+  mq.addEventListener?.("change", onChange)
+  return () => mq.removeEventListener?.("change", onChange)
+}
+const getTouchSnapshot = () =>
+  typeof window !== "undefined" &&
+  typeof window.matchMedia === "function" &&
+  window.matchMedia(TOUCH_MEDIA_QUERY).matches
+const getTouchServerSnapshot = () => false
 
 /** 开录/停录按钮的物理去抖，单位毫秒（防连点双开）。 */
 const TOGGLE_DEBOUNCE_MS = 250
@@ -216,6 +229,11 @@ export function SpeakingPractice({
 }) {
   /** 逐词音标查表（按归一化词形；标点/大小写不影响）。 */
   const wordPhonetics = useMemo(() => buildWordPhoneticMap(sentenceWords), [sentenceWords])
+  const isTouch = useSyncExternalStore(
+    subscribeTouchMedia,
+    getTouchSnapshot,
+    getTouchServerSnapshot,
+  )
   const [status, setStatus] = useState<Status>("idle")
   const [elapsed, setElapsed] = useState(0)
   const [result, setResult] = useState<EvaluateResult | null>(null)
@@ -702,7 +720,9 @@ export function SpeakingPractice({
             ? `今日次数已用完，继续将消耗 ${limit.diamondCost} 颗钻石/次`
             : result
               ? "点击重新录音"
-              : "点击或按空格键开始"
+              : isTouch
+                ? "点击开始朗读"
+                : "点击或按空格键开始"
  // 提示行类名：常态是 `speaking-hint <status>`，
   // 额度耗尽时改写为 `speaking-hint limit-exhausted`。
   const hintClass = showFullLimit ? "speaking-hint limit-exhausted" : `speaking-hint ${status}`

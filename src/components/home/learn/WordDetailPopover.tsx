@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import Image from "next/image"
 import { globalSpeak } from "@/lib/hooks/useTTSSettings"
-import { Volume2, BookmarkPlus, BookmarkCheck, ChevronDown, ChevronUp, Loader2 } from "lucide-react"
+import { Volume2, BookmarkPlus, BookmarkCheck, ChevronDown, ChevronUp, Loader2, X } from "lucide-react"
 import { toast } from "sonner"
 import { groupSensesByPos, mergeChineseGlosses, wrapPhonetic, type DictSense } from "@/lib/dict-display"
 import { PhoneticSymbols } from "@/components/home/phonetics/PhoneticSymbols"
@@ -201,7 +201,13 @@ export function WordDetailPopover({ word, sentenceId, contextZh, children }: Pro
     }
   }, [normalized])
 
+  const isTouchLike = () =>
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(hover: none), (pointer: coarse)").matches
+
   const handleEnter = () => {
+    if (isTouchLike()) return
     clearTimers()
     enterTimer.current = setTimeout(() => {
       setPlaced(false)
@@ -212,8 +218,22 @@ export function WordDetailPopover({ word, sentenceId, contextZh, children }: Pro
   }
 
   const handleLeave = () => {
+    if (isTouchLike()) return
     clearTimers()
     leaveTimer.current = setTimeout(() => setOpen(false), LEAVE_DELAY)
+  }
+
+  const handleTriggerClick = (e: React.MouseEvent) => {
+    e.stopPropagation()
+    clearTimers()
+    setOpen((prev) => {
+      const next = !prev
+      if (next) {
+        setPlaced(false)
+        if (!data) void fetchWord()
+      }
+      return next
+    })
   }
 
   const handlePopoverEnter = () => {
@@ -237,13 +257,35 @@ export function WordDetailPopover({ word, sentenceId, contextZh, children }: Pro
   useEffect(() => {
     if (!open) return
     const onScroll = () => computePosition()
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as Node | null
+      if (
+        popoverRef.current?.contains(target) ||
+        triggerRef.current?.contains(target)
+      ) {
+        return
+      }
+      clearTimers()
+      setOpen(false)
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      clearTimers()
+      setOpen(false)
+    }
     window.addEventListener("scroll", onScroll, true)
     window.addEventListener("resize", onScroll)
+    document.addEventListener("pointerdown", onPointerDown)
+    document.addEventListener("keydown", onKeyDown)
     return () => {
       window.removeEventListener("scroll", onScroll, true)
       window.removeEventListener("resize", onScroll)
+      document.removeEventListener("pointerdown", onPointerDown)
+      document.removeEventListener("keydown", onKeyDown)
     }
-  }, [open, computePosition])
+  }, [open, computePosition, clearTimers])
 
   useEffect(() => () => clearTimers(), [clearTimers])
 
@@ -298,6 +340,7 @@ export function WordDetailPopover({ word, sentenceId, contextZh, children }: Pro
         ref={triggerRef}
         onMouseEnter={handleEnter}
         onMouseLeave={handleLeave}
+        onClick={handleTriggerClick}
         className="inline-block"
       >
         {children}
@@ -324,7 +367,7 @@ export function WordDetailPopover({ word, sentenceId, contextZh, children }: Pro
             left: pos.left,
             width: POPOVER_WIDTH,
             maxWidth: `calc(100vw - ${VIEWPORT_MARGIN * 2}px)`,
-            maxHeight: `calc(100vh - ${VIEWPORT_MARGIN * 2}px)`,
+            maxHeight: `calc(100dvh - ${VIEWPORT_MARGIN * 2}px)`,
             visibility: placed ? "visible" : "hidden",
           }}
         >
@@ -373,14 +416,30 @@ export function WordDetailPopover({ word, sentenceId, contextZh, children }: Pro
                   </div>
                 )}
               </div>
-              <button
-                onClick={speak}
-                disabled={busySpeak}
-                title="朗读"
-                className="shrink-0 w-9 h-9 rounded-full bg-foreground/10 hover:bg-foreground/20 flex items-center justify-center transition-colors disabled:opacity-50"
-              >
-                {busySpeak ? <Loader2 className="h-4 w-4 animate-spin" /> : <Volume2 className="h-4 w-4" />}
-              </button>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={speak}
+                  disabled={busySpeak}
+                  title="朗读"
+                  aria-label="朗读"
+                  className="shrink-0 w-9 h-9 rounded-full bg-foreground/10 hover:bg-foreground/20 flex items-center justify-center transition-colors disabled:opacity-50"
+                >
+                  {busySpeak ? <Loader2 className="h-4 w-4 animate-spin" /> : <Volume2 className="h-4 w-4" />}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    clearTimers()
+                    setOpen(false)
+                  }}
+                  title="关闭"
+                  aria-label="关闭"
+                  className="shrink-0 w-9 h-9 rounded-full bg-foreground/8 hover:bg-foreground/18 text-muted-foreground hover:text-foreground flex items-center justify-center transition-colors"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
             </div>
 
             {loading && (

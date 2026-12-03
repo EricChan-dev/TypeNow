@@ -1,4 +1,4 @@
-/* 移动端整体密度（≤767px）
+/* 移动端整体密度（≤768px）
  *
  * 2026-12 用户要求：「移动端首页、会员页等等所有页面，字号和整体模块排版布局都要小一些」。
  *
@@ -16,7 +16,7 @@
  * 该文件必须在 src/app/home/layout.tsx 中最后 import。
  */
 
-@media (max-width: 767px) {
+@media (max-width: 768px) {
   .home-ref-shell .ref-mainbox,
   .practice-shell {
     zoom: 0.92;

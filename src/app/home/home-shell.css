@@ -585,7 +585,7 @@
     这里显式钉死横向：不产生横向滚动条、也不能被拖动。 */
   overflow-y: auto;
   overflow-x: hidden;
-  /* 触屏上只允许纵向手势，横向拖拽/橡皮筋回弹都不参与滚动。 */
+  /* 锁死主区横向手势防平板左右晃动；内部真正需要横滑的标签/筛选条各自显式声明 touch-action: pan-x pan-y。 */
   touch-action: pan-y;
   overscroll-behavior-x: none;
   padding-right: 10px;
@@ -612,13 +612,13 @@
 .home-ref-shell.is-immersive {
   padding-left: 0;
   /* 练习页自己铺满 100dvh，但 iPad 键盘收起后的那一帧 dvh 可能还没更新，
-     底下会露出 home 的 #fff 底。这里垫同色，避免页面底部出现白条。 */
-  background: #020204;
+     底下会露出 home 的 #fff 底。这里垫与 practice-soft-theme.css 一致的深色，避免底部色差条。 */
+  background: #111625;
 }
 
-/* 练习页浅色主题的底色（practice.css 的 --bg-deep-space: #e2e8f0）。 */
+/* 练习页浅色主题的底色（与 practice-soft-theme.css 的 #f8fafc 一致）。 */
 .home-ref-shell.is-immersive:has(.practice-shell[data-theme="light"]) {
-  background: #e2e8f0;
+  background: #f8fafc;
 }
 
 .home-ref-shell.is-immersive .ref-mainbox {
@@ -853,9 +853,9 @@
   }
 
   /* 底部 tab 栏是 fixed 的：给内容留出纵向余量，
-     最后一屏的卡片不再压在 tab 栏下面（含 iPhone 底部安全区）。 */
+     最后一屏的卡片不再压在 tab 栏下面（含 iPhone 底部安全区与 iOS 浮动工具条差值）。 */
   .home-ref-shell .ref-mainbox {
-    padding: 10px 10px calc(74px + env(safe-area-inset-bottom));
+    padding: 10px 10px calc(74px + env(safe-area-inset-bottom) + var(--app-bottom-gap, 0px));
     border-radius: 0;
     min-height: 100%;
   }

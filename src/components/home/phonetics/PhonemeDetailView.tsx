@@ -21,7 +21,8 @@
  *   所以这里改成诚实的两个真实动作：先播这个音的单独录音，再播它在词里的读法
  *   —— 效果等价（听出「音」和「词」的关系），且素材是真的（48 条 m4a + TTS）。
  */
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
+import { createPortal } from "react-dom"
 import Image from "next/image"
 import { ArrowLeft, Maximize2, Play, TriangleAlert, Volume2 } from "lucide-react"
 import { MANNER_LABELS, PLACE_LABELS, VOWEL_POS_LABELS } from "@/lib/phonetics-view"
@@ -60,6 +61,24 @@ export function PhonemeDetailView({
   const showVideo = Boolean(video) && !videoBroken
   // 口型截图放大：讲义的图里字很小，靠放大才读得清「请记住」那一栏
   const [zoom, setZoom] = useState(false)
+  const [mounted, setMounted] = useState(false)
+  const seqTimersRef = useRef<number[]>([])
+
+  useEffect(() => {
+    setMounted(true)
+  }, [])
+
+  const clearSeqTimers = useCallback(() => {
+    for (const id of seqTimersRef.current) {
+      window.clearTimeout(id)
+    }
+    seqTimersRef.current = []
+  }, [])
+
+  // 切换音标或卸载时清理连播定时器，避免切走后继续出声
+  useEffect(() => {
+    return () => clearSeqTimers()
+  }, [phoneme.ipa, clearSeqTimers])
 
   useEffect(() => {
     if (!zoom) return
@@ -67,14 +86,21 @@ export function PhonemeDetailView({
       if (e.key === "Escape") setZoom(false)
     }
     window.addEventListener("keydown", onKey)
-    return () => window.removeEventListener("keydown", onKey)
+    const prevOverflow = document.body.style.overflow
+    document.body.style.overflow = "hidden"
+    return () => {
+      window.removeEventListener("keydown", onKey)
+      document.body.style.overflow = prevOverflow
+    }
   }, [zoom])
 
   /** 拼一拼：先放这个音的单独录音，再放它在词里的读法。 */
   const drill = (word: string) => {
+    clearSeqTimers()
     if (audioUrl) {
       playPhonemeAudio(audioUrl, () => onSpeak(word))
-      window.setTimeout(() => onSpeak(word), 700)
+      const t = window.setTimeout(() => onSpeak(word), 700)
+      seqTimersRef.current.push(t)
     } else {
       onSpeak(word)
     }
@@ -130,8 +156,14 @@ export function PhonemeDetailView({
               type="button"
               className="ph-act is-ghost"
               onClick={() => {
+                clearSeqTimers()
                 for (const [i, { word }] of phoneme.examples.entries()) {
-                  window.setTimeout(() => onSpeak(word), i * 900)
+                  if (i === 0) {
+                    onSpeak(word)
+                  } else {
+                    const t = window.setTimeout(() => onSpeak(word), i * 900)
+                    seqTimersRef.current.push(t)
+                  }
                 }
               }}
             >
@@ -218,6 +250,11 @@ export function PhonemeDetailView({
                   playsInline
                   preload="none"
                   onError={() => setVideoBroken(true)}
+                  {...({
+                    "webkit-playsinline": "true",
+                    "x5-playsinline": "true",
+                    "x5-video-player-type": "h5-page",
+                  } as Record<string, string>)}
                 />
                 <p className="ph-block-note">先看嘴型再开口。跟读用下面的例词，一个词听三遍比自己念十遍有用。</p>
               </div>
@@ -341,33 +378,41 @@ export function PhonemeDetailView({
         </section>
       )}
 
-      {/* 口型截图放大层：点背景或 Esc 关闭 */}
-      {zoom && mouthSrc && (
-        <div
-          className="ph-zoom"
-          role="dialog"
-          aria-modal="true"
-          aria-label="口型图放大"
-          onClick={() => setZoom(false)}
-        >
-          <Image
-            src={mouthSrc}
-            alt={`${phoneme.ipa} 的口腔剖面与发音要领`}
-            width={1962}
-            height={814}
-            unoptimized
-            className="ph-zoom-img"
-          />
-          <button
-            type="button"
-            className="ph-zoom-close"
-            onClick={() => setZoom(false)}
-            aria-label="关闭"
-          >
-            ×
-          </button>
-        </div>
-      )}
+      {/* 口型截图放大层：Portal 到 body 脱离 zoom: 0.92，点背景或 Esc 关闭 */}
+      {mounted && zoom && mouthSrc
+        ? createPortal(
+            <div
+              className="ph-zoom"
+              role="dialog"
+              aria-modal="true"
+              aria-label="口型图放大"
+              onClick={() => setZoom(false)}
+            >
+              <div className="ph-zoom-stage" onClick={(e) => e.stopPropagation()}>
+                <Image
+                  src={mouthSrc}
+                  alt={`${phoneme.ipa} 的口腔剖面与发音要领`}
+                  width={1962}
+                  height={814}
+                  unoptimized
+                  className="ph-zoom-img"
+                />
+              </div>
+              <button
+                type="button"
+                className="ph-zoom-close"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  setZoom(false)
+                }}
+                aria-label="关闭"
+              >
+                ×
+              </button>
+            </div>,
+            document.body,
+          )
+        : null}
     </div>
   )
 }

@@ -42,13 +42,14 @@ export function WordbookClient() {
 
   const load = useCallback(async () => {
     setLoading(true)
+    setError(null)
     try {
       const res = await fetch("/api/wordbook?page=1&size=100")
-      if (!res.ok) { setError("加载失败"); return }
+      if (!res.ok) { setError("加载失败，请稍后重试"); return }
       const j = await res.json()
       setItems(j.items ?? [])
       setTotal(Number(j.total ?? 0))
-    } catch { setError("加载失败") } finally {
+    } catch { setError("网络异常，加载失败") } finally {
       setLoading(false)
     }
   }, [])
@@ -173,6 +174,17 @@ export function WordbookClient() {
           <div className="flex items-center justify-center py-20 text-foreground/40 gap-2">
             <Loader2 className="h-4 w-4 animate-spin" /> 加载中…
           </div>
+        ) : error ? (
+          <div className="rounded-2xl border border-border bg-card/60 px-6 py-16 text-center space-y-3">
+            <div className="text-base font-semibold text-foreground/80">{error}</div>
+            <button
+              type="button"
+              onClick={() => void load()}
+              className="inline-flex items-center justify-center rounded-xl bg-accent px-4 py-2 text-sm font-semibold text-white hover:bg-accent/90 transition-colors"
+            >
+              重新加载
+            </button>
+          </div>
         ) : items.length === 0 ? (
           <div className="rounded-2xl border border-border bg-card/60 px-6 py-16 text-center space-y-2">
             <div className="text-base font-semibold text-foreground/80">单词本是空的</div>
@@ -186,17 +198,18 @@ export function WordbookClient() {
               const open = expanded.has(row.id)
               const firstTrans = row.translations?.[0] ?? ""
               return (
-                <div key={row.id} className="px-4 py-3">
-                  <div className="flex items-center gap-3 flex-wrap">
+                <div key={row.id} className="px-3 sm:px-4 py-3">
+                  <div className="flex items-center gap-2 sm:gap-3 flex-wrap sm:flex-nowrap">
                     <button
+                      type="button"
                       onClick={() => toggleExpand(row.id)}
-                      className="shrink-0 w-6 h-6 rounded hover:bg-foreground/5 flex items-center justify-center text-foreground/50"
-                      aria-label="展开"
+                      className="shrink-0 min-h-9 min-w-9 rounded-lg hover:bg-foreground/5 flex items-center justify-center text-foreground/50"
+                      aria-label={open ? "收起" : "展开"}
                     >
                       {open ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
                     </button>
 
-                    <span className="text-lg font-bold text-foreground/90 min-w-[6rem]">
+                    <span className="text-base sm:text-lg font-bold text-foreground/90 sm:min-w-[6rem]">
                       {row.word}
                     </span>
 
@@ -217,33 +230,38 @@ export function WordbookClient() {
                     )}
 
                     <button
+                      type="button"
                       onClick={() => speak(row.word)}
                       disabled={speaking === row.word}
-                      className="w-7 h-7 rounded-full bg-foreground/5 hover:bg-white/10 flex items-center justify-center disabled:opacity-50"
+                      className="shrink-0 min-h-9 min-w-9 rounded-full bg-foreground/5 hover:bg-foreground/10 flex items-center justify-center disabled:opacity-50"
                       title="朗读"
+                      aria-label="朗读"
                     >
                       {speaking === row.word
-                        ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        : <Volume2 className="h-3.5 w-3.5 text-foreground/60" />}
+                        ? <Loader2 className="h-4 w-4 animate-spin" />
+                        : <Volume2 className="h-4 w-4 text-foreground/60" />}
                     </button>
 
-                    <span className="text-sm text-foreground/65 flex-1 min-w-0 truncate">
+                    {/* 移动端释义独立成行占满宽度，防止被挤成 0 宽塌缩；桌面端与主行并排 */}
+                    <span className="order-last sm:order-none basis-full sm:basis-auto pl-11 sm:pl-0 text-sm text-foreground/65 sm:flex-1 sm:min-w-0 line-clamp-2 sm:line-clamp-none sm:truncate">
                       {firstTrans || "（暂无中文释义）"}
                     </span>
 
-                    <span className="text-[11px] text-foreground/40 shrink-0">
+                    <span className="ml-auto sm:ml-0 text-[11px] text-foreground/40 shrink-0">
                       {fmt(row.addedAt)}
                     </span>
 
                     <button
+                      type="button"
                       onClick={() => removeWord(row.word)}
                       disabled={busy === row.word}
-                      className="shrink-0 w-7 h-7 rounded-full hover:bg-red-500/15 text-foreground/40 hover:text-red-400 flex items-center justify-center disabled:opacity-50"
+                      className="shrink-0 min-h-9 min-w-9 rounded-full hover:bg-red-500/15 text-foreground/40 hover:text-red-400 flex items-center justify-center disabled:opacity-50"
                       title="移除"
+                      aria-label="移除"
                     >
                       {busy === row.word
-                        ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        : <Trash2 className="h-3.5 w-3.5" />}
+                        ? <Loader2 className="h-4 w-4 animate-spin" />
+                        : <Trash2 className="h-4 w-4" />}
                     </button>
                   </div>
 

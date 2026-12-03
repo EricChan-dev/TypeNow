@@ -256,14 +256,15 @@
     max-height: 20px;
   }
 
-  /* ── 我的课程 / 课程广场 / 单词课：提示与排序条单行紧凑排布，避免空旷大卡片 ── */
+  /* ── 我的课程 / 课程广场 / 单词课：提示与排序条紧凑排布，窄屏允许自然换行防左侧标题截断 ── */
   .home-ref-shell .store-market-page .modern-tip-card {
     display: flex !important;
     flex-direction: row !important;
     align-items: center !important;
     justify-content: space-between !important;
-    flex-wrap: nowrap !important;
-    gap: 8px !important;
+    flex-wrap: wrap !important;
+    row-gap: 6px !important;
+    column-gap: 8px !important;
     padding: 8px 12px !important;
     margin-bottom: 10px !important;
     min-height: 0 !important;
@@ -272,16 +273,18 @@
 
   .home-ref-shell .store-market-page .modern-tip-card .tip-left {
     font-size: 13px !important;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    flex: 1 1 auto;
+    min-width: 0;
+    white-space: normal;
+    overflow: visible;
   }
 
   .home-ref-shell .store-market-page .modern-tip-card .tip-right {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
     flex-shrink: 0;
+    margin-left: auto;
   }
 
   .home-ref-shell .store-market-page .modern-tip-card .kefu-btn {

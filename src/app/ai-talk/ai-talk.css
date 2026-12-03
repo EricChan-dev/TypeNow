@@ -8,7 +8,8 @@
    · 动效最多 220ms、只动 transform/opacity，低端机掉帧时也不会卡输入框。
    ═══════════════════════════════════════════════════════════════════════ */
 
-.at-root {
+.at-root,
+.at-sheet-mask {
   --at-bg: #f4f6fb;
   --at-bg-soft: #eef1f8;
   --at-card: #ffffff;
@@ -16,6 +17,8 @@
   --at-ink: #131a2e;
   --at-ink-2: #4d5673;
   --at-ink-3: #8a93ab;
+  --at-ink-soft: #4d5673;
+  --at-muted: #8a93ab;
   --at-primary: #4f6bff;
   --at-primary-soft: #e8ecff;
   --at-primary-ink: #ffffff;
@@ -33,7 +36,9 @@
   --at-radius: 20px;
   --at-radius-sm: 14px;
   --at-radius-lg: 28px;
+}
 
+.at-root {
   min-height: 100dvh;
   background: var(--at-bg);
   color: var(--at-ink);
@@ -541,6 +546,16 @@
   line-height: 1.4;
 }
 
+@media (max-width: 768px) {
+  .at-composer textarea {
+    font-size: 16px;
+  }
+
+  .home-ref-shell .at-composer textarea {
+    font-size: 17.5px;
+  }
+}
+
 .at-composer textarea::placeholder {
   color: var(--at-ink-3);
 }
@@ -643,12 +658,15 @@
 .at-sheet-mask {
   position: fixed;
   inset: 0;
-  z-index: 60;
+  z-index: 1000;
   display: flex;
   align-items: flex-end;
   justify-content: center;
   background: rgba(15, 20, 36, 0.45);
   backdrop-filter: blur(3px);
+  color: var(--at-ink);
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei",
+    "Segoe UI", Roboto, sans-serif;
   animation: at-fade 0.16s ease both;
 }
 

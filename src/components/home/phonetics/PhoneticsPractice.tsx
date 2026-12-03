@@ -185,8 +185,8 @@ export function PhoneticsPractice({
     const first = q[0]
     if (first?.speakWord) {
       lastSpoken.current = first.speakWord
-      // 等一帧，确保题目已经渲染出来再放音
-      window.setTimeout(() => void speak(first.speakWord!), 260)
+      // 在用户点击手势内同步触发发音，防止 iOS Safari 拦截自动播放
+      void speak(first.speakWord)
     }
   }, [scope, speak])
 
@@ -218,7 +218,8 @@ export function PhoneticsPractice({
     const q = queue[nextIdx]
     if (q?.speakWord) {
       lastSpoken.current = q.speakWord
-      window.setTimeout(() => void speak(q.speakWord!), 200)
+      // 在用户点击手势内同步触发发音，防止 iOS Safari 拦截自动播放
+      void speak(q.speakWord)
     }
   }, [idx, queue, speak])
 

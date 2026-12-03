@@ -46,6 +46,7 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
     setAutoSpeak,
     speak,
     stopSpeak,
+    unlockAudio,
     start,
     send,
     retry,
@@ -96,6 +97,43 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
   const typedIdsRef = useRef<Set<string>>(new Set())
   const listRef = useRef<HTMLDivElement>(null)
   const taRef = useRef<HTMLTextAreaElement>(null)
+  const stageRef = useRef<HTMLDivElement>(null)
+  const [dockKbOffset, setDockKbOffset] = useState(0)
+
+  // 打字模式下监听 visualViewport 偏移：移动端软键盘弹起时抬起底部输入区，避免被键盘遮挡
+  useEffect(() => {
+    if (typeof window === "undefined") return
+    const measure = () => {
+      if (inputMode !== "text") {
+        setDockKbOffset(0)
+        return
+      }
+      const vv = window.visualViewport
+      if (!vv) {
+        setDockKbOffset(0)
+        return
+      }
+      const raw = Math.max(0, Math.round(window.innerHeight - (vv.offsetTop + vv.height)))
+      if (raw < 80) {
+        setDockKbOffset(0)
+        return
+      }
+      const shellEl = stageRef.current?.closest(".home-ref-shell") as HTMLElement | null
+      const rawZoom = shellEl ? Number.parseFloat(window.getComputedStyle(shellEl).zoom || "1") : 1
+      const zoom = Number.isFinite(rawZoom) && rawZoom > 0.2 ? rawZoom : 1
+      setDockKbOffset(Math.round(raw / zoom))
+    }
+    const vv = window.visualViewport
+    vv?.addEventListener("resize", measure)
+    vv?.addEventListener("scroll", measure)
+    window.addEventListener("resize", measure)
+    measure()
+    return () => {
+      vv?.removeEventListener("resize", measure)
+      vv?.removeEventListener("scroll", measure)
+      window.removeEventListener("resize", measure)
+    }
+  }, [inputMode])
 
   // 新消息进来时滚到底（用 rAF 等布局完成，否则最后一条会差半行）
   useEffect(() => {
@@ -305,6 +343,7 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
     interimRef.current = ""
     setVoiceErr("")
     setInterim("")
+    unlockAudio()
     stopSpeakRef.current()
     speechRef.current?.start()
     setListening(true)
@@ -425,6 +464,7 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
     const text = draft.trim()
     if (!text || status === "thinking" || quotaExhausted) return
     setDraft("")
+    unlockAudio()
     stopSpeak()
     void send(text)
   }
@@ -441,7 +481,7 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
   return (
     // is-live：已经开口说话。手机端据此把字幕压成顶部一条，把剩余高度全给记录
     // （见 chat.css「对话进行中」那段），否则大半个屏幕被头像和工具条占着。
-    <div className={cn("at-stage chat-stage", messages.length > 0 && "is-live")}>
+    <div ref={stageRef} className={cn("at-stage chat-stage", messages.length > 0 && "is-live")}>
       {/* ── 顶栏 ── */}
       <header className="at-topbar">
         <Link href="/home/ai-talk" className="at-back" aria-label="返回口语对练">
@@ -566,7 +606,10 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
               <button
                 className="at-btn at-btn-primary at-btn-block"
                 style={{ marginTop: 14 }}
-                onClick={() => void start()}
+                onClick={() => {
+                  unlockAudio()
+                  void start()
+                }}
                 disabled={status === "thinking"}
               >
                 {status === "thinking" ? "正在进入场景…" : "跟助教打个招呼"}
@@ -600,7 +643,7 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
             <div className="chat-history-empty">
               <div className="chat-history-empty-icon">💬</div>
               <b>对话记录会出现在这里</b>
-              <span>先听小美说，再点击说话或打字回复</span>
+              <span>先听{persona.name}说，再点击说话或打字回复</span>
             </div>
           )}
 
@@ -725,7 +768,14 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
       </div>
 
       {/* ── 底部输入 ── */}
-      <div className="at-dock">
+      <div
+        className="at-dock"
+        style={
+          dockKbOffset > 0
+            ? { transform: `translateY(-${dockKbOffset}px)`, position: "relative", zIndex: 30 }
+            : undefined
+        }
+      >
         {suggestions.length > 0 && messages.length > 0 && (
           <div className="at-suggest-row">
             {suggestions.map((s) => (
@@ -736,6 +786,7 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
                   // 直接发出去：提示句就是「我接下来想说的话」，
                   // 再填进输入框让用户按一次回车纯属多余一步
                   if (status === "thinking" || quotaExhausted) return
+                  unlockAudio()
                   stopSpeak()
                   void send(s)
                 }}

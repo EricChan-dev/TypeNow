@@ -344,7 +344,7 @@ export function VideoCatalog({ courses, categories }: VideoCatalogProps) {
           onChange={(e) => setQuery(e.target.value)}
           placeholder="搜索片名、剧集或简介..."
           aria-label="搜索视频课程"
-          className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-11 pr-10 text-sm text-slate-700 outline-none transition-colors placeholder:text-slate-400 focus:border-blue-300"
+          className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-11 pr-10 text-[17px] md:text-sm text-slate-700 outline-none transition-colors placeholder:text-slate-400 focus:border-blue-300"
         />
         {query ? (
           <button

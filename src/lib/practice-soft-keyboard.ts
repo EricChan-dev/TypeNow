@@ -119,11 +119,38 @@ export function isAppleTouchDevice(input: {
 export function isSoftKeyboardOpen(input: {
   innerHeight: number
   visualViewportHeight: number
+  /** Android `resizes-content` 场景下的基准布局视口高度（键盘未弹起时的 innerHeight） */
+  baselineInnerHeight?: number
+  /** 当前视口宽度与基准宽度，用于排除横竖屏切换导致的高度变化 */
+  innerWidth?: number
+  baselineInnerWidth?: number
 }): boolean {
-  const { innerHeight, visualViewportHeight } = input
+  const {
+    innerHeight,
+    visualViewportHeight,
+    baselineInnerHeight,
+    innerWidth,
+    baselineInnerWidth,
+  } = input
   if (!Number.isFinite(innerHeight) || !Number.isFinite(visualViewportHeight)) return false
   if (innerHeight <= 0 || visualViewportHeight <= 0) return false
-  return visualViewportHeight < innerHeight - 120
+  if (visualViewportHeight < innerHeight - 120) return true
+  if (
+    typeof baselineInnerHeight === "number" &&
+    Number.isFinite(baselineInnerHeight) &&
+    baselineInnerHeight > 0
+  ) {
+    const orientationChanged =
+      typeof innerWidth === "number" &&
+      typeof baselineInnerWidth === "number" &&
+      Number.isFinite(innerWidth) &&
+      Number.isFinite(baselineInnerWidth) &&
+      Math.abs(innerWidth - baselineInnerWidth) > 50
+    if (!orientationChanged && baselineInnerHeight - innerHeight >= 120) {
+      return true
+    }
+  }
+  return false
 }
 
 /**

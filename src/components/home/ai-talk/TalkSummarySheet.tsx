@@ -8,6 +8,8 @@
  * 复制五份必然漂移，尤其是离线兜底的提示文案。
  */
 
+import { useEffect, useState } from "react"
+import { createPortal } from "react-dom"
 import type { TalkSummary } from "@/lib/ai-talk/types"
 
 export interface TalkSummarySheetProps {
@@ -29,11 +31,17 @@ export function TalkSummarySheet({
   onRestart,
   onNewScene,
 }: TalkSummarySheetProps) {
-  if (!open) return null
+  const [mounted, setMounted] = useState(false)
+
+  useEffect(() => {
+    setMounted(true)
+  }, [])
+
+  if (!mounted || !open) return null
 
   const score = summary?.score ?? 0
 
-  return (
+  return createPortal(
     <div className="at-sheet-mask" role="dialog" aria-modal="true" aria-label="本次结算" onClick={onClose}>
       <div className="at-sheet" onClick={(e) => e.stopPropagation()}>
         <div className="at-sheet-title">本次练习结算</div>
@@ -120,6 +128,7 @@ export function TalkSummarySheet({
           先看看对话
         </button>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

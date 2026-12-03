@@ -1597,6 +1597,8 @@ export function DictationPractice({
     const shell = mainRef.current?.closest<HTMLElement>(".practice-shell")
     if (!shell) return
     let stable = window.innerHeight
+    let lastWidth = window.innerWidth
+    let orientationRaf = 0
     /*
       双指缩放（pinch）：视觉视口 `scale > 1.01` 时，整页布局跟着视觉视口走，
       横线和输入框会错位，手指一拖整页乱晃。typlingo 的做法就是缩放期间锁滚动，
@@ -1613,8 +1615,25 @@ export function DictationPractice({
     }
     vv.addEventListener("resize", syncPinch)
     vv.addEventListener("scroll", syncPinch)
+    const recalibrateAfterOrientation = () => {
+      shell.style.height = ""
+      shell.style.minHeight = ""
+      lastWidth = window.innerWidth
+      if (orientationRaf) window.cancelAnimationFrame(orientationRaf)
+      orientationRaf = window.requestAnimationFrame(() => {
+        orientationRaf = 0
+        stable = window.innerHeight
+        lastWidth = window.innerWidth
+      })
+    }
     const onVVResize = () => {
       syncPinch()
+      // 横竖屏切换或窗口宽度显著变化时，先解除高度锁定并在下一帧重算基准高度，
+      // 避免竖屏转横屏被误判为软键盘弹出而锁死成竖屏高度。
+      if (Math.abs(window.innerWidth - lastWidth) > 20) {
+        recalibrateAfterOrientation()
+        return
+      }
       if (vv.height < stable - 120 && window.innerHeight < stable - 120) {
         /*
           2026-11（第二轮）：外壳现在是「height: 100dvh + overflow: auto」的
@@ -1633,11 +1652,14 @@ export function DictationPractice({
       }
     }
     vv.addEventListener("resize", onVVResize)
+    window.addEventListener("orientationchange", recalibrateAfterOrientation)
     return () => {
       vv.removeEventListener("resize", onVVResize)
       vv.removeEventListener("resize", syncPinch)
       vv.removeEventListener("scroll", syncPinch)
+      window.removeEventListener("orientationchange", recalibrateAfterOrientation)
       window.removeEventListener("touchmove", onTouchMove)
+      if (orientationRaf) window.cancelAnimationFrame(orientationRaf)
       shell.classList.remove("is-pinched")
       shell.style.height = ""
       shell.style.minHeight = ""
@@ -2806,6 +2828,10 @@ export function DictationPractice({
       }, 420)
     }
 
+    const isPracticeFocusInput = (target: EventTarget | null): target is HTMLInputElement =>
+      target instanceof HTMLInputElement &&
+      (target.classList.contains("word-input") || target.classList.contains("fg-mobile-input"))
+
     /** 把当前聚焦的输入框滚进可视区；没聚焦 / 已完整可见时什么也不做。 */
     const revealFocusedInput = () => {
       // 不能在 effect 挂载时缓存 shell：首帧是 loading 屏，真正的外壳要等数据
@@ -2814,7 +2840,7 @@ export function DictationPractice({
       if (!shell) return
       syncKeyboardScrollSpace(shell)
       const el = document.activeElement
-      if (!(el instanceof HTMLInputElement) || !el.classList.contains("word-input")) return
+      if (!isPracticeFocusInput(el)) return
       const rect = el.getBoundingClientRect()
       const viewportTop = Math.max(0, vv.offsetTop)
       const viewportBottom = Math.min(vv.offsetTop + vv.height, window.innerHeight)
@@ -2842,8 +2868,7 @@ export function DictationPractice({
     }
     // focus 先于键盘弹出：先量一次，等键盘动画开始后再由 resize 接手。
     const onFocusIn = (e: FocusEvent) => {
-      if (!(e.target instanceof HTMLInputElement)) return
-      if (!e.target.classList.contains("word-input")) return
+      if (!isPracticeFocusInput(e.target)) return
       // 换格子/重新聚焦时取消上一轮的收起检查，避免把刚补的空白删掉。
       if (keyboardHideTimer !== null) {
         window.clearTimeout(keyboardHideTimer)
@@ -2855,8 +2880,7 @@ export function DictationPractice({
       window.setTimeout(revealFocusedInput, 620)
     }
     const onFocusOut = (e: FocusEvent) => {
-      if (!(e.target instanceof HTMLInputElement)) return
-      if (!e.target.classList.contains("word-input")) return
+      if (!isPracticeFocusInput(e.target)) return
       scheduleKeyboardHideCheck()
     }
 
@@ -3361,6 +3385,9 @@ export function DictationPractice({
       if (composing) {
         sfxTyping()
         setSlotValue(index, composing)
+      } else if (raw === "") {
+        // 组词期间把当前词删空时也要同步受控状态，避免计时器重渲染把最后一个字母弹回
+        setSlotValue(index, "")
       }
       /*
         「出现了空白」= 这个词已经上屏，不再等 compositionend（部分安卓输入法
@@ -4957,6 +4984,14 @@ export function DictationPractice({
    * `preventDefault` 是必须的：不拦的话浏览器会把这次点击当成「取消焦点」，
    * 我们随后在 pointerup 里再聚焦，键盘就会闪一下又收回去。
    */
+  const gestureFocusCancelRef = useRef<(() => void) | null>(null)
+  useEffect(() => {
+    return () => {
+      gestureFocusCancelRef.current?.()
+      gestureFocusCancelRef.current = null
+    }
+  }, [sentenceId])
+
   const handleShellPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (status !== "input" || !coarsePointerRef.current) return
     if (isInteractiveTarget(e.target)) return
@@ -4968,7 +5003,8 @@ export function DictationPractice({
     const el = inputsRef.current[idx]
     if (!el || el.readOnly) return
     e.preventDefault()
-    focusPracticeInputOnGesture(el)
+    gestureFocusCancelRef.current?.()
+    gestureFocusCancelRef.current = focusPracticeInputOnGesture(el)
   }
 
   const answerRevealPanel = (
@@ -6098,7 +6134,7 @@ export function DictationPractice({
                               写 "none"，那会让触屏设备**彻底无法调出键盘**，
                               表现就是「网站打不进字」。
                             */
-                            inputMode={practiceSettings.tabletHandwritingEnabled ? "text" : practiceSettings.externalKeyboardEnglishOnly || practiceSettings.practiceInputMode === "hardware" ? "none" : "email"}
+                            inputMode={practiceSettings.tabletHandwritingEnabled ? "text" : practiceSettings.externalKeyboardEnglishOnly || practiceSettings.practiceInputMode === "hardware" ? "none" : "text"}
                             readOnly={slot.readonly}
                             value={slot.value}
                             style={{ width: `${slotWidths[i] ?? baseWidths[i] ?? 80}px` }}
@@ -6248,7 +6284,7 @@ export function DictationPractice({
                               写 "none"，那会让触屏设备**彻底无法调出键盘**，
                               表现就是「网站打不进字」。
                             */
-                            inputMode={practiceSettings.tabletHandwritingEnabled ? "text" : practiceSettings.externalKeyboardEnglishOnly || practiceSettings.practiceInputMode === "hardware" ? "none" : "email"}
+                            inputMode={practiceSettings.tabletHandwritingEnabled ? "text" : practiceSettings.externalKeyboardEnglishOnly || practiceSettings.practiceInputMode === "hardware" ? "none" : "text"}
                         readOnly={slot.readonly}
                         value={slot.value}
                         style={{ width: `${slotWidths[i] ?? baseWidths[i] ?? 100}px` }}

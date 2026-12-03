@@ -102,6 +102,10 @@ export function LetterPuzzlePractice({
 
   /** 抖动结束的定时器，卸载时清掉，避免在已卸载组件上 setState。 */
   const shakeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const onResultRef = useRef(onResult)
+  useEffect(() => {
+    onResultRef.current = onResult
+  }, [onResult])
 
   const usedIds = useMemo(() => {
     const set = new Set<number>()
@@ -189,27 +193,24 @@ export function LetterPuzzlePractice({
    */
   const revealNext = useCallback(() => {
     if (shaking) return
-    let changed = false
+    const target = slots.indexOf(null)
+    if (target < 0) return
+    const wanted = canonical[target]
+    const used = new Set(slots.filter((id): id is number => id !== null))
+    const candidate = tiles.find((t) => t.letter === wanted && !used.has(t.id))
+    if (!candidate) return
     setSlots((prev) => {
+      if (prev[target] !== null) return prev
       const next = [...prev]
-      const target = next.indexOf(null)
-      if (target < 0) return prev
-      const wanted = canonical[target]
-      const used = new Set(next.filter((id): id is number => id !== null))
-      const candidate = tiles.find((t) => t.letter === wanted && !used.has(t.id))
-      if (!candidate) return prev
       next[target] = candidate.id
-      changed = true
       return next
     })
-    if (changed) {
-      setHinted((h) => {
-        const copy = new Set(h)
-        copy.add(filledCount)
-        return copy
-      })
-    }
-  }, [canonical, filledCount, shaking, tiles])
+    setHinted((h) => {
+      const copy = new Set(h)
+      copy.add(target)
+      return copy
+    })
+  }, [canonical, shaking, slots, tiles])
 
   /**
    * 填满自动判题。
@@ -224,6 +225,7 @@ export function LetterPuzzlePractice({
       .join("")
 
     const timer = setTimeout(() => {
+      const onResult = onResultRef.current
       if (attempt === canonical.join("")) {
         onResult(true, attempt)
         return
@@ -238,7 +240,7 @@ export function LetterPuzzlePractice({
     }, CHECK_DELAY_MS)
 
     return () => clearTimeout(timer)
-  }, [canonical, isComplete, letterById, onResult, shaking, slots])
+  }, [canonical, isComplete, letterById, shaking, slots])
 
   // 卸载时清掉抖动定时器：答错后立刻换题（父组件换 key）会让它悬空。
   useEffect(

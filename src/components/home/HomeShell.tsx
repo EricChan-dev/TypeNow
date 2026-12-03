@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect } from "react"
-import { usePathname } from "next/navigation"
+import { usePathname, useSearchParams } from "next/navigation"
 import { PanelLeftClose, PanelLeft } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { isImmersivePracticeRoute } from "@/lib/immersive-route"
@@ -35,10 +35,11 @@ export function HomeShell({
   const [collapsed, setCollapsed] = useState(false)
   const [drawerOpen, setDrawerOpen] = useState(false)
   const pathname = usePathname()
+  const searchParams = useSearchParams()
 
-  // 沉浸式练习页（/home/learn/*、/home/review/session）：外框整体让位。
-  // 这些页面是 fixed inset-0 的全屏界面，留着侧边栏会盖在题目上。
-  const isImmersive = isImmersivePracticeRoute(pathname)
+  // 沉浸式练习页（/home/learn/*、/home/review/session、/home/animation/[id]?lesson=...）：外框整体让位。
+  // 这些页面是 fixed inset-0 的全屏界面，留着侧边栏/底栏与外层 zoom 会遮挡题目。
+  const isImmersive = isImmersivePracticeRoute(pathname, searchParams)
 
   // 站内主题：只有 /home 子树才带 `data-site-theme`。
   //

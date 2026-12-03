@@ -10,6 +10,7 @@ import {
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { NAV_GROUPS } from "@/components/home/nav-groups"
+import { canUseStudio } from "@/lib/studio-tier"
 import type { MemberTier } from "@/lib/pricing"
 import { TierBadge, TierAvatarCrown, tierBadgeInfo } from "@/components/home/TierBadge"
 import { signOutAction } from "@/app/actions/auth"
@@ -18,6 +19,7 @@ import { useViewportBottomGap } from "@/lib/use-viewport-bottom-gap"
 import { FeedbackModal } from "@/components/home/FeedbackModal"
 import { MembershipInfoModal } from "@/components/home/MembershipInfoModal"
 import { NoticeBell } from "@/components/home/NoticeBell"
+import { ThemeSwitch } from "@/components/home/ThemeSwitch"
 import type { ServerUser } from "@/components/layout/UserActions"
 
 /**
@@ -251,10 +253,10 @@ export function MobileTabBar({ serverUser }: { serverUser: ServerUser | null }) 
               </button>
             </div>
 
-            {/* 其余导航：NAV_GROUPS 里没进 tab 的全部条目（入口一个不少） */}
+            {/* 其余导航：NAV_GROUPS 里没进 tab 的全部条目（与桌面侧栏一致的会员权限过滤） */}
             <ul className="mobile-sheet-list">
               {NAV_GROUPS.flat()
-                .filter((item) => !SHEET_EXCLUDED.has(item.key))
+                .filter((item) => !SHEET_EXCLUDED.has(item.key) && (!item.membersOnly || canUseStudio(tier)))
                 .map((item) => (
                   <li key={item.key}>
                     <button
@@ -268,6 +270,8 @@ export function MobileTabBar({ serverUser }: { serverUser: ServerUser | null }) 
                   </li>
                 ))}
             </ul>
+
+            <ThemeSwitch collapsed={false} className="mt-2" />
 
             <button type="button" className="mobile-sheet-logout" onClick={handleLogout}>
               <LogOut aria-hidden />

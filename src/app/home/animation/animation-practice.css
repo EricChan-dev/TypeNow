@@ -168,9 +168,9 @@
     盒子居中（`margin: auto`），剩余空间交还给页面主题底色。
 */
 .practice-shell .anim-main {
-  /* 画幅高度上限：默认 58vh；打字阶段要给输入区让位，降到 44vh。
+  /* 画幅高度上限：默认 58dvh；打字阶段要给输入区让位，降到 46dvh。
      比例由组件在 loadedmetadata 时覆盖（见 AnimationPractice）。 */
-  --anim-video-max-h: 58vh;
+  --anim-video-max-h: 58dvh;
   --anim-video-ratio: 1.7778;
 }
 
@@ -197,7 +197,7 @@
 
 /* 打字阶段：视频适度让位，下方练习卡自然填满剩余空间，不留死空白。 */
 .practice-shell .anim-main.is-typing {
-  --anim-video-max-h: 46vh;
+  --anim-video-max-h: 46dvh;
 }
 
 /* 模糊动态背景：句乐部用 canvas 抓当前帧，我们只有封面图（视频课目前 379 集
@@ -827,7 +827,7 @@
   z-index: 9999;
   padding: 0;
   gap: 0;
-  --anim-video-max-h: 100vh;
+  --anim-video-max-h: 100dvh;
   background: var(--anim-bg);
 }
 
@@ -875,7 +875,7 @@
   .practice-shell .anim-panel {
     width: auto;
     max-width: none;
-    max-height: 42vh;
+    max-height: 42dvh;
   }
 
   .practice-shell .anim-material {
@@ -957,7 +957,7 @@
   }
 
   .practice-shell.anim-shell .anim-material {
-    max-height: 46vh;
+    max-height: 46dvh;
   }
 }
 
@@ -1059,7 +1059,7 @@
   flex: none;
   flex-direction: column;
   gap: 2px;
-  max-height: 36vh;
+  max-height: 36dvh;
   overflow-y: auto;
   margin-top: 6px;
   padding: 2px 14px 6px;
@@ -1333,7 +1333,8 @@
 /* ─── 手机：句子列表收成抽屉 ──────────────────────────────────────────────
    1023px 以下原来是把列表整块堆在练习区下面（占 42vh），画幅和练习区被压得
    很矮。句乐部移动端是点按钮才拉出来的抽屉。 */
-.practice-shell .anim-panel-toggle {
+.practice-shell .anim-panel-toggle,
+.practice-shell .anim-panel-close {
   display: none;
 }
 
@@ -1345,7 +1346,7 @@
   .practice-shell .anim-panel {
     display: none;
     position: fixed;
-    inset: 56px 0 0 0;
+    inset: calc(56px + env(safe-area-inset-top)) 0 0 0;
     z-index: 205;
     width: auto;
     max-width: none;
@@ -1356,7 +1357,28 @@
   }
 
   .practice-shell .anim-panel.is-open {
-    display: block;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .practice-shell .anim-panel-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    margin: -8px -10px -8px 0;
+    border: none;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--anim-text);
+    font-size: 18px;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  .practice-shell .anim-panel-close:hover {
+    background: var(--anim-chip);
   }
 }
 
@@ -1771,7 +1793,7 @@ html[data-site-theme="dark"] .course-detail .detailname .course-actions .anim-ac
   left: 50%;
   z-index: 121;
   width: min(420px, calc(100vw - 40px));
-  max-height: min(86vh, 640px);
+  max-height: min(86dvh, 640px);
   overflow-y: auto;
   transform: translate(-50%, -50%);
   margin: 0;
@@ -1993,8 +2015,8 @@ html[data-site-theme="dark"] .course-detail .detailname .course-actions .anim-ac
   }
 
   .practice-shell.anim-shell .anim-material {
-    --anim-video-max-h: 36vh;
-    max-height: 36vh;
+    --anim-video-max-h: 36dvh;
+    max-height: 36dvh;
     border-radius: 12px;
   }
 
@@ -2046,8 +2068,8 @@ html[data-site-theme="dark"] .course-detail .detailname .course-actions .anim-ac
   }
 
   .practice-shell.anim-shell .anim-material {
-    --anim-video-max-h: 28vh;
-    max-height: 28vh;
+    --anim-video-max-h: 28dvh;
+    max-height: 28dvh;
     max-width: 100%;
     border-radius: 10px;
   }
@@ -2159,7 +2181,7 @@ html[data-site-theme="dark"] .course-detail .detailname .course-actions .anim-ac
     align-items: center;
     gap: 8px;
     padding: 8px 8px 6px;
-    border-bottom: 1px solid var(--anim-border);
+    border-bottom: 1px solid var(--anim-line);
   }
 
   .practice-shell .anim-mobile-act-btn {
@@ -2170,7 +2192,7 @@ html[data-site-theme="dark"] .course-detail .detailname .course-actions .anim-ac
     font-size: 13px !important;
     font-weight: 600;
     background: var(--anim-chip);
-    border: 1px solid var(--anim-border);
+    border: 1px solid var(--anim-line);
     color: var(--anim-text);
     white-space: nowrap;
   }
@@ -2236,7 +2258,20 @@ html[data-site-theme="dark"] .course-detail .detailname .course-actions .anim-ac
 }
 
 .practice-shell:has(.anim-controls.kb-docked) .anim-main {
-  padding-bottom: 78px;
+  padding-bottom: 132px;
+}
+
+/* 手机横屏（视口极矮）：收紧视频高度与练习区留白，避免挤压输入与控制条 */
+@media (max-height: 460px) and (orientation: landscape) {
+  .practice-shell.anim-shell .anim-material {
+    --anim-video-max-h: 34dvh;
+    max-height: 34dvh;
+  }
+
+  .practice-shell .anim-drill {
+    min-height: 0 !important;
+    padding: 8px 12px !important;
+  }
 }
 
 /* ─── 遮挡原片硬字幕 ──────────────────────────────────────────────────────

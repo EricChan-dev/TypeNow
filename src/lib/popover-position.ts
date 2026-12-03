@@ -31,14 +31,25 @@ export function panelPosition(
   viewport: Viewport,
   {
     width,
+    maxHeight,
     placement = "up",
     gap = 8,
     pad = 8,
-  }: { width: number; placement?: "up" | "down"; gap?: number; pad?: number },
+  }: { width: number; maxHeight?: number; placement?: "up" | "down"; gap?: number; pad?: number },
 ): PanelPosition {
   const maxLeft = viewport.width - width - pad
   const left = Math.max(pad, Math.min(anchor.left, maxLeft))
-  // up：面板底边在锚点上方 gap 处（用 bottom 计，锚点滚动时不会跳动）
-  if (placement === "up") return { left, bottom: viewport.height - anchor.top + gap }
-  return { left, top: anchor.bottom + gap }
+  const verticalMax =
+    typeof maxHeight === "number" && Number.isFinite(maxHeight) && maxHeight > 0
+      ? Math.max(pad, viewport.height - pad - maxHeight)
+      : Math.max(pad, viewport.height - pad)
+  // up：面板底边在锚点上方 gap 处（用 bottom 计，锚点滚动时不会跳动），同时做纵向越界夹取
+  if (placement === "up") {
+    const rawBottom = viewport.height - anchor.top + gap
+    const bottom = Math.max(pad, Math.min(rawBottom, verticalMax))
+    return { left, bottom }
+  }
+  const rawTop = anchor.bottom + gap
+  const top = Math.max(pad, Math.min(rawTop, verticalMax))
+  return { left, top }
 }

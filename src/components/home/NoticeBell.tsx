@@ -45,7 +45,13 @@ const VIEWPORT_PAD = 8
 /** 面板宽度：侧栏只有 200px，所以它一定是「溢出」到内容区上的，必须 portal */
 const PANEL_WIDTH = 300
 
-type PanelPosition = { left: number; top?: number; bottom?: number }
+type PanelPosition = {
+  left: number
+  top?: number
+  bottom?: number
+  width: number
+  maxHeight: number
+}
 
 export function NoticeBell({ placement = "up" }: { placement?: "up" | "down" }) {
   const [open, setOpen] = useState(false)
@@ -60,13 +66,25 @@ export function NoticeBell({ placement = "up" }: { placement?: "up" | "down" }) 
   const place = useCallback(() => {
     const anchor = rootRef.current
     if (!anchor || typeof window === "undefined") return
-    setPos(
-      panelPosition(
-        anchor.getBoundingClientRect(),
-        { width: window.innerWidth, height: window.innerHeight },
-        { width: PANEL_WIDTH, placement, gap: PANEL_GAP, pad: VIEWPORT_PAD },
-      ),
+    const vv = window.visualViewport
+    const viewportWidth = vv?.width ?? window.innerWidth
+    const viewportHeight = vv?.height ?? window.innerHeight
+    const width = Math.max(200, Math.min(PANEL_WIDTH, viewportWidth - VIEWPORT_PAD * 2))
+    const anchorRect = anchor.getBoundingClientRect()
+    const availableSpace =
+      placement === "up"
+        ? anchorRect.top - PANEL_GAP - VIEWPORT_PAD
+        : viewportHeight - anchorRect.bottom - PANEL_GAP - VIEWPORT_PAD
+    const maxHeight = Math.min(
+      420,
+      Math.max(160, Math.min(viewportHeight - VIEWPORT_PAD * 2, availableSpace > 160 ? availableSpace : viewportHeight - VIEWPORT_PAD * 2)),
     )
+    const computed = panelPosition(
+      anchorRect,
+      { width: viewportWidth, height: viewportHeight },
+      { width, maxHeight, placement, gap: PANEL_GAP, pad: VIEWPORT_PAD },
+    )
+    setPos({ ...computed, width, maxHeight })
   }, [placement])
 
   /**
@@ -122,11 +140,18 @@ export function NoticeBell({ placement = "up" }: { placement?: "up" | "down" }) 
   useEffect(() => {
     if (!open) return
     const onMove = () => place()
+    const vv = window.visualViewport
     window.addEventListener("resize", onMove)
     window.addEventListener("scroll", onMove, true)
+    window.addEventListener("orientationchange", onMove)
+    vv?.addEventListener("resize", onMove)
+    vv?.addEventListener("scroll", onMove)
     return () => {
       window.removeEventListener("resize", onMove)
       window.removeEventListener("scroll", onMove, true)
+      window.removeEventListener("orientationchange", onMove)
+      vv?.removeEventListener("resize", onMove)
+      vv?.removeEventListener("scroll", onMove)
     }
   }, [open, place])
 
@@ -180,9 +205,10 @@ export function NoticeBell({ placement = "up" }: { placement?: "up" | "down" }) 
               left: pos.left,
               top: pos.top,
               bottom: pos.bottom,
-              width: PANEL_WIDTH,
+              width: pos.width,
+              maxHeight: pos.maxHeight,
             }}
-            className="z-50 max-h-[420px] overflow-y-auto rounded-2xl border border-border bg-card p-2 shadow-2xl"
+            className="z-50 overflow-y-auto rounded-2xl border border-border bg-card p-2 shadow-2xl"
           >
           <div className="px-2 py-1.5 text-[11px] uppercase tracking-wider text-muted-foreground/70 font-semibold">
             通知

@@ -132,7 +132,7 @@ export function CourseTabs({
               横向滚动的容器属性由生成的 @media (max-width: 900px) 提供，
               这里不放 Tailwind 工具类 —— 桌面上不该有滚动容器，而
               `overflow-x: auto` 会把 overflow-y 也算成 auto，凭空造出裁剪上下文。 */}
-          <p ref={mainTabsRef}>
+          <p ref={mainTabsRef} style={{ touchAction: "pan-x pan-y" }}>
             {mainTabs.map((tab) => (
               <label
                 key={tab.key}
@@ -147,7 +147,7 @@ export function CourseTabs({
 
  {/* 子标签：<span> 里一排小胶囊 <em> */}
           {showSubTabs && (
-            <span ref={subTabsRef}>
+            <span ref={subTabsRef} style={{ touchAction: "pan-x pan-y" }}>
               <em
                 {...tapHandlers(() => onSubTabChange(null))}
                 className={activeSubTab === null ? "on" : undefined}

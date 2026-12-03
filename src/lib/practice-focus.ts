@@ -88,12 +88,13 @@ export function focusPracticeInputOnGesture(el: HTMLElement | null | undefined):
   if (active instanceof HTMLElement && active !== el) active.blur()
 
   let done = false
+  let cancelFocus: (() => void) | null = null
   const onUp = () => {
     if (done) return
     done = true
     window.removeEventListener("pointerup", onUp, true)
     window.removeEventListener("touchend", onUp, true)
-    focusPracticeInput(el, { retries: 8 })
+    cancelFocus = focusPracticeInput(el, { retries: 8 })
   }
 
   window.addEventListener("pointerup", onUp, true)
@@ -103,6 +104,8 @@ export function focusPracticeInputOnGesture(el: HTMLElement | null | undefined):
     done = true
     window.removeEventListener("pointerup", onUp, true)
     window.removeEventListener("touchend", onUp, true)
+    cancelFocus?.()
+    cancelFocus = null
   }
 }
 

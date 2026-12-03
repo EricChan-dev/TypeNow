@@ -38,7 +38,7 @@
  *    `position: fixed` 仍以视口为 containing block，`overflow: hidden` 不裁剪它。
  */
 
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { createPortal } from "react-dom"
 import { toast } from "sonner"
 import { globalSpeak, stopSpeaking } from "@/lib/hooks/useTTSSettings"
@@ -82,9 +82,6 @@ const TAG = "[InlineSpeaking]"
  */
 const TOGGLE_DEBOUNCE_MS = 250
 
-/** 弹窗打开后自动开录的延迟 300ms。 */
-const AUTO_START_DELAY_MS = 300
-
 /** 频谱条数量。**是 12 还是 16 取决于组件**：入口条 12、弹窗 16，
  *  别把两处写成同一个常量。 */
 const BAR_VISUALIZER_BARS = 12
@@ -104,6 +101,19 @@ const VIS_BAR_MAX_HEIGHT = 40
 const VAD_VOICE_THRESHOLD = 15
 const VAD_MIN_RECORD_MS = 1000
 const VAD_SILENCE_MS = 1500
+
+const TOUCH_MEDIA_QUERY = "(hover: none), (pointer: coarse)"
+const subscribeTouchMedia = (onChange: () => void) => {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return () => {}
+  const mq = window.matchMedia(TOUCH_MEDIA_QUERY)
+  mq.addEventListener?.("change", onChange)
+  return () => mq.removeEventListener?.("change", onChange)
+}
+const getTouchSnapshot = () =>
+  typeof window !== "undefined" &&
+  typeof window.matchMedia === "function" &&
+  window.matchMedia(TOUCH_MEDIA_QUERY).matches
+const getTouchServerSnapshot = () => false
 
 function formatClock(seconds: number): string {
   const m = Math.floor(seconds / 60)
@@ -154,6 +164,11 @@ export function InlineSpeakingBar({
    */
   sentenceId: string
 }) {
+  const isTouch = useSyncExternalStore(
+    subscribeTouchMedia,
+    getTouchSnapshot,
+    getTouchServerSnapshot,
+  )
   const [open, setOpen] = useState(false)
   const [phase, setPhase] = useState<"idle" | "connecting" | "recording" | "processing">("idle")
   const [elapsed, setElapsed] = useState(0)
@@ -428,6 +443,7 @@ export function InlineSpeakingBar({
     if (AudioCtor) {
       try {
         const ctx = new AudioCtor()
+        if (ctx.state === "suspended") void ctx.resume().catch(() => {})
         const source = ctx.createMediaStreamSource(stream)
         const analyser = ctx.createAnalyser()
         analyser.fftSize = 256
@@ -524,14 +540,9 @@ export function InlineSpeakingBar({
     // `react-hooks/set-state-in-effect` 会拦，且首帧本就没必要渲染弹窗。
     // `.practice-shell` 是静态外壳，不会中途换人，查一次就够。
     setPortalHost(document.querySelector<HTMLElement>(".practice-shell"))
- // 打开弹窗后自动开录，但按了空格就取消
-    autoStartPendingRef.current = true
-    autoStartRef.current = setTimeout(() => {
-      if (autoStartPendingRef.current) {
-        autoStartPendingRef.current = false
-        void startRecording()
-      }
-    }, AUTO_START_DELAY_MS)
+    // 直接在同步用户手势栈内触发 startRecording，避免经过 setTimeout 脱离手势栈导致 iOS/Safari 阻断麦克风或音频上下文
+    autoStartPendingRef.current = false
+    void startRecording()
   }, [startRecording])
 
   /**
@@ -669,7 +680,7 @@ export function InlineSpeakingBar({
         onClick={openModal}
         role="button"
         tabIndex={0}
-        title="口语评估 · 点击或按空格键"
+        title={isTouch ? "口语评估 · 点击开始" : "口语评估 · 点击或按空格键"}
         onKeyDown={(e) => {
           if (e.key === "Enter" || e.code === "Space") {
             e.preventDefault()
@@ -685,7 +696,7 @@ export function InlineSpeakingBar({
           </svg>
         </div>
         <span className="inline-speaking-text" id="inlineSpeakingText">
-          口语评估 · 点击或按空格键
+          {isTouch ? "口语评估 · 点击开始" : "口语评估 · 点击或按空格键"}
         </span>
         <div className="inline-visualizer" id="inlineVisualizer" style={{ display: "none" }}>
           {Array.from({ length: BAR_VISUALIZER_BARS }, (_, i) => (
@@ -759,12 +770,14 @@ export function InlineSpeakingBar({
             <button
               type="button"
               className="isp-retry-btn"
-              style={{ flex: "none" }}
+              disabled={phase === "recording"}
+              style={{ flex: "none", opacity: phase === "recording" ? 0.45 : 1 }}
               onClick={() => {
+                if (phase === "recording") return
                 void globalSpeak(text, { count: 1 })
               }}
               aria-label="听原音"
-              title="听原音"
+              title={phase === "recording" ? "录音中暂不可播放原音" : "听原音"}
             >
               <svg
                 width="14"
@@ -818,12 +831,16 @@ export function InlineSpeakingBar({
               ) : phase === "recording" ? (
                 <>
                   正在聆听…
-                  <span style={{ display: "inline-flex", alignItems: "center", gap: 4, marginLeft: 8 }}>
-                    按 <Kbd>Space</Kbd> 或 <Kbd>Enter</Kbd> 停止
-                  </span>
+                  {!isTouch && (
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 4, marginLeft: 8 }}>
+                      按 <Kbd>Space</Kbd> 或 <Kbd>Enter</Kbd> 停止
+                    </span>
+                  )}
                 </>
               ) : phase === "processing" ? (
                 "评测中..."
+              ) : isTouch ? (
+                "点击开始跟读"
               ) : (
                 "点击或按空格键开始跟读"
               )}
@@ -929,14 +946,16 @@ export function InlineSpeakingBar({
                     </svg>
                     再试一次
                   </button>
-                  <div className="isp-shortcuts-hint">
-                    <span>
-                      <kbd>Space</kbd> 重试
-                    </span>
-                    <span>
-                      <kbd>Q</kbd> 退出
-                    </span>
-                  </div>
+                  {!isTouch && (
+                    <div className="isp-shortcuts-hint">
+                      <span>
+                        <kbd>Space</kbd> 重试
+                      </span>
+                      <span>
+                        <kbd>Q</kbd> 退出
+                      </span>
+                    </div>
+                  )}
                 </div>
               </>
             ) : null}

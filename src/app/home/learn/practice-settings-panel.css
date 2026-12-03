@@ -126,8 +126,8 @@
   right: 1.2rem;
   display: grid;
   place-items: center;
-  width: 34px;
-  height: 34px;
+  width: 40px;
+  height: 40px;
   padding: 0;
   font-size: 25px;
   line-height: 1;
@@ -408,6 +408,13 @@
   border-radius: 99px;
   cursor: pointer;
   transition: background 0.18s;
+}
+
+/* 扩大透明可点击热区至 >=44px，不破坏视觉胶囊尺寸与行排版 */
+.psx-toggle::before {
+  position: absolute;
+  inset: -12px -6px;
+  content: "";
 }
 
 .psx-toggle[data-on="true"] {
@@ -768,11 +775,21 @@
   font-size: calc(var(--practice-prompt-size, 1.6rem) * var(--dictation-review-font-scale, 1));
 }
 
-/* 分类始终可达，只让内容区纵向滚动，窄屏标签单独横向滑动。 */
+/* 分类始终可达，只让内容区纵向滚动，窄屏标签允许换行展示避免隐式裁切。 */
 .psx-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); min-height: 0; }
 .psx-tabs { flex-flow: row nowrap; gap: 0.35rem; overflow: auto hidden; border: 0; border-bottom: 1px solid var(--psx-border); padding: 0.55rem 0.9rem; scrollbar-width: none; }
 .psx-tabs::-webkit-scrollbar { display: none; }
 .psx-tab { flex: 0 0 auto; width: auto; justify-content: center; min-height: 40px; padding: 0.45rem 0.9rem; }
+@media (max-width: 768px) {
+  .psx-tabs {
+    flex-flow: row wrap;
+    overflow: visible;
+  }
+  .psx-close {
+    width: 44px;
+    height: 44px;
+  }
+}
 .psx-tab-text small, .psx-tab-icon { display: none; }
 .psx-modal { --psx-accent: var(--brand); --psx-accent-soft: var(--brand-soft); --psx-accent-border: var(--brand-border); }
 .psx-modal :is(button,input):focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }

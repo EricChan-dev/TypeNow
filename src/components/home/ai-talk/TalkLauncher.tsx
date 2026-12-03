@@ -11,6 +11,7 @@
  */
 
 import Link from "next/link"
+import { useRouter } from "next/navigation"
 import { useEffect, useSyncExternalStore, useState } from "react"
 import { createPortal } from "react-dom"
 import {
@@ -80,6 +81,7 @@ const OUTCOMES = [
 ] as const
 
 export function TalkLauncher() {
+  const router = useRouter()
   // 服务端快照固定成默认值，客户端用真实偏好：首帧不 mismatch，也不用在 effect 里补一次
   const prefs = useSyncExternalStore(subscribePrefs, getPrefs, getServerPrefs)
   const update = updatePrefs
@@ -107,12 +109,12 @@ export function TalkLauncher() {
   function startCustomScene() {
     const name = customScene.trim()
     if (!name) return
-    window.location.href = `/home/ai-talk/chat?${prefsToQuery(prefs, undefined)}&ctn=${encodeURIComponent(name)}`
+    router.push(`/home/ai-talk/chat?${prefsToQuery(prefs, undefined)}&ctn=${encodeURIComponent(name)}`)
   }
 
   function startRandomScene() {
     const t = TOPICS[Math.floor(Math.random() * TOPICS.length)]
-    window.location.href = `/home/ai-talk/chat?${prefsToQuery(prefs, t.id)}`
+    router.push(`/home/ai-talk/chat?${prefsToQuery(prefs, t.id)}`)
   }
 
   const persona = PERSONAS.find((p) => p.id === prefs.personaId) ?? PERSONAS[0]
@@ -480,7 +482,7 @@ export function TalkLauncher() {
                       ]}
                     />
                   </Row>
-                  <Row label="怎么回答" hint="语音输入需要 Chrome / Edge">
+                  <Row label="怎么回答" hint="支持 Chrome / Edge / Safari 麦克风录音">
                     <Seg
                       value={prefs.inputMode}
                       onChange={(v) => update({ inputMode: v as TalkPrefs["inputMode"] })}

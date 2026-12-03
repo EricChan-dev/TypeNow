@@ -1035,6 +1035,33 @@ html.chroma-safe .practice-shell[data-theme="light"] .answer-reveal-panel {
   color: #dc2626;
 }
 
+@media (hover: none), (pointer: coarse) {
+  .sdd-close {
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+    min-height: 40px;
+  }
+
+  .sdd-search {
+    font-size: 18px;
+    min-height: 44px;
+    height: 44px;
+  }
+
+  .sdd-reset-btn {
+    min-height: 44px;
+    height: 44px;
+    padding: 0 14px;
+  }
+}
+
+@media (max-width: 768px) {
+  .sdd-search {
+    font-size: 18px;
+  }
+}
+
 .sdd-list {
   flex: 1 1 auto;
   overflow-y: auto;

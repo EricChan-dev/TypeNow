@@ -17,11 +17,28 @@ const IMMERSIVE_PREFIXES: string[] = [
   "/home/learn/",
 ]
 
-export function isImmersivePracticeRoute(pathname?: string | null): boolean {
+export function isImmersivePracticeRoute(
+  pathname?: string | null,
+  search?: string | URLSearchParams | null,
+): boolean {
   if (!pathname) return false
   // 去掉结尾斜杠再比，/home/learn/abc/ 与 /home/learn/abc 是同一个页面
   const normalized = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname
   if (!normalized) return false
   if (IMMERSIVE_EXACT.has(normalized)) return true
-  return IMMERSIVE_PREFIXES.some((prefix) => normalized.startsWith(prefix))
+  if (IMMERSIVE_PREFIXES.some((prefix) => normalized.startsWith(prefix))) return true
+
+  // 视频跟练页：/home/animation/[courseId]?lesson=... 是全屏沉浸练习页，
+  // 不带 lesson 则是课程详情页（仍需保留侧栏/底栏）。
+  if (
+    normalized.startsWith("/home/animation/") &&
+    normalized.length > "/home/animation/".length &&
+    search
+  ) {
+    const params = typeof search === "string" ? new URLSearchParams(search) : search
+    const lesson = params.get("lesson")
+    if (lesson && lesson.trim().length > 0) return true
+  }
+
+  return false
 }

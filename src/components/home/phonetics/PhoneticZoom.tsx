@@ -65,7 +65,7 @@ export function PhoneticZoom({ word, phoneticUs, phoneticUk, className = "", lab
       aria-modal="true"
       aria-label={`${word} 的音标`}
     >
-      <div className="w-full sm:max-w-lg rounded-t-2xl sm:rounded-2xl bg-background border border-foreground/10 shadow-2xl">
+      <div className="w-full sm:max-w-lg max-h-[85dvh] overflow-y-auto rounded-t-2xl sm:rounded-2xl bg-background border border-foreground/10 shadow-2xl">
         <div className="flex items-center justify-between px-5 pt-4">
           <div className="text-xs text-foreground/45">音标放大 · 音素拆解与名称</div>
           <button
@@ -78,7 +78,7 @@ export function PhoneticZoom({ word, phoneticUs, phoneticUk, className = "", lab
           </button>
         </div>
 
-        <div className="px-5 pb-6 pt-2 space-y-5">
+        <div className="px-5 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-2 space-y-5">
           <div className="text-2xl font-bold break-words">{word}</div>
 
           {us ? (

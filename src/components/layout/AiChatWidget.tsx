@@ -101,9 +101,14 @@ interface MimiDrag {
 
 function clampMimiPos(left: number, top: number, width: number, height: number): MimiPos {
   const margin = 8
+  // 移动端底部有 5-tab 导航栏（≤768px），预留 76px 安全高度避免拖动后压住底栏
+  const bottomReserve = window.innerWidth <= 768 ? 76 : 0
   return {
     left: Math.min(Math.max(margin, left), Math.max(margin, window.innerWidth - width - margin)),
-    top: Math.min(Math.max(margin, top), Math.max(margin, window.innerHeight - height - margin)),
+    top: Math.min(
+      Math.max(margin, top),
+      Math.max(margin, window.innerHeight - height - margin - bottomReserve),
+    ),
   }
 }
 
@@ -140,6 +145,7 @@ const MIMI_MOBILE_ROUTE_PREFIXES = [
   "/home/courses",
   "/home/textbook",
   "/home/learn",
+  "/home/review",
 ] as const
 
 function isMimiMobileRoute(pathname: string | null): boolean {
@@ -167,6 +173,8 @@ export function AiChatWidget() {
   /** null 表示还没拖过，继续用原来的 bottom/right 布局（含手机端避让 tab）。 */
   const [mimiPos, setMimiPos] = useState<MimiPos | null>(null)
   const [mimiVisible, setMimiVisible] = useState(true)
+  /** 移动端打开面板时随 visualViewport 动态适配高度与底边距，防止软键盘或横屏裁切 */
+  const [panelViewportStyle, setPanelViewportStyle] = useState<React.CSSProperties | undefined>(undefined)
   const router = useRouter()
 
   const bottomRef = useRef<HTMLDivElement>(null)
@@ -307,6 +315,41 @@ export function AiChatWidget() {
   useEffect(() => {
     setOpen(false)
   }, [pathname])
+
+  // 移动端打开面板时监听 visualViewport：软键盘弹起或横屏时缩小面板并上移，
+  // 保证顶部关闭按钮 X 与底部输入框/发送按钮始终在可视区内。
+  useEffect(() => {
+    if (!open || typeof window === "undefined") {
+      setPanelViewportStyle(undefined)
+      return
+    }
+    const update = () => {
+      const vv = window.visualViewport
+      if (!vv || window.innerWidth > 768) {
+        setPanelViewportStyle(undefined)
+        return
+      }
+      const pad = 12
+      const keyboardOffset = Math.max(0, window.innerHeight - (vv.offsetTop + vv.height))
+      const availableHeight = Math.max(220, Math.floor(vv.height - pad * 2))
+      setPanelViewportStyle({
+        maxHeight: `${availableHeight}px`,
+        bottom: `${Math.round(pad + keyboardOffset)}px`,
+      })
+    }
+    update()
+    const vv = window.visualViewport
+    vv?.addEventListener("resize", update)
+    vv?.addEventListener("scroll", update)
+    window.addEventListener("resize", update)
+    window.addEventListener("orientationchange", update)
+    return () => {
+      vv?.removeEventListener("resize", update)
+      vv?.removeEventListener("scroll", update)
+      window.removeEventListener("resize", update)
+      window.removeEventListener("orientationchange", update)
+    }
+  }, [open])
 
   useEffect(() => subscribeOpenAiChat(() => {
     if (mimiVisible) setOpen(true)
@@ -554,7 +597,9 @@ export function AiChatWidget() {
 
       {/* Chat panel */}
       {open && (
-        <div className={`fixed bottom-6 right-6 z-50 w-80 sm:w-[360px] h-[520px] bg-card border border-border rounded-2xl shadow-2xl flex flex-col overflow-hidden${
+        <div
+          style={panelViewportStyle}
+          className={`fixed bottom-3 right-3 sm:bottom-6 sm:right-6 z-[60] w-[calc(100vw-24px)] max-w-[calc(100vw-24px)] sm:w-[360px] h-[min(520px,calc(100dvh-24px))] max-h-[calc(100dvh-24px)] bg-card border border-border rounded-2xl shadow-2xl flex flex-col overflow-hidden${
           // 与悬浮按钮同一口径：手机端只在「首页 / 课程相关」页出现。
           // 面板单独也要挂一遍 —— 它是独立 fixed 根节点，不继承按钮那层的隐藏。
           mobileHidesMimi ? " max-[768px]:hidden" : ""

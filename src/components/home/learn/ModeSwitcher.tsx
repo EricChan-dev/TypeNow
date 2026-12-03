@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import {
   PRACTICE_MODE_LABELS,
@@ -54,6 +54,7 @@ export function ModeSwitcher({
 }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [pendingMode, setPendingMode] = useState<PracticeMode | null>(null)
+  const wrapperRef = useRef<HTMLDivElement>(null)
   /**
    * 确认弹窗的挂载点。
    *
@@ -86,6 +87,28 @@ export function ModeSwitcher({
   const goto = (m: PracticeMode) => {
     window.location.href = `/home/learn/${courseId}?lesson=${lessonId}&mode=${m}`
   }
+
+  // 下拉菜单展开时支持点击外部与 ESC 关闭
+  useEffect(() => {
+    if (!menuOpen) return
+    const onPointerDown = (e: PointerEvent) => {
+      if (wrapperRef.current && !wrapperRef.current.contains(e.target as Node)) {
+        setMenuOpen(false)
+      }
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      setMenuOpen(false)
+    }
+    document.addEventListener("pointerdown", onPointerDown)
+    document.addEventListener("keydown", onKey)
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown)
+      document.removeEventListener("keydown", onKey)
+    }
+  }, [menuOpen])
 
   /**
    * ESC 关确认弹窗。
@@ -154,7 +177,7 @@ export function ModeSwitcher({
         继承下来，`.mode-switcher-scope .mode-dropdown-*` 依然命中。
       */}
       <div className="mode-switcher-scope" style={{ display: "contents" }}>
-        <div className={`mode-dropdown-wrapper${menuOpen ? " open" : ""}`}>
+        <div ref={wrapperRef} className={`mode-dropdown-wrapper${menuOpen ? " open" : ""}`}>
           <button
             type="button"
             className="mode-dropdown-trigger"

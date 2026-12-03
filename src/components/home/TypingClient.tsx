@@ -43,6 +43,7 @@ export function TypingClient() {
   if (active) {
     return (
       <DrillView
+        key={active.drill.id}
         lesson={active.lesson}
         drill={active.drill}
         best={bests[active.drill.id]}
@@ -139,6 +140,7 @@ function DrillView({ lesson, drill, best, onBest, onExit, onNext }: DrillViewPro
   /** 完成时刻的定格成绩：不依赖 250ms 节拍的 now（会少算零头），并锁定「是否新纪录」 */
   const [finalStats, setFinalStats] = useState<{ wpm: number; accuracy: number; seconds: number; isRecord: boolean } | null>(null)
   const missTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const mobileInputRef = useRef<HTMLInputElement | null>(null)
 
   const target = drill.text[cursor] ?? ""
   const targetFinger: FingerId | null = fingerOfKey(target.toLowerCase())
@@ -157,25 +159,13 @@ function DrillView({ lesson, drill, best, onBest, onExit, onNext }: DrillViewPro
     [best, onBest],
   )
 
-  // 计时节拍：只在练习进行中走表
-  useEffect(() => {
-    if (!startedAt || done) return
-    const t = setInterval(() => setNow(Date.now()), 250)
-    return () => clearInterval(t)
-  }, [startedAt, done])
-
-  // 录入判定：错键不前进，靠「必须敲对」建立正确键位记忆
-  useEffect(() => {
-    if (done) return
-    const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey) return
-      // 修饰键与功能键（key 长度>1）不算击键；空格是唯一要接的多余长度键
-      if (e.key.length > 1 && e.key !== " ") return
-      e.preventDefault()
+  const handleChar = useCallback(
+    (ch: string) => {
+      if (done || !ch) return
       const start = startedAt ?? Date.now()
       if (!startedAt) setStartedAt(start)
       const ms = Math.max(Date.now() - start, 1)
-      if (e.key.toLowerCase() === target.toLowerCase()) {
+      if (ch.toLowerCase() === target.toLowerCase()) {
         const nextCorrect = correct + 1
         setCorrect(nextCorrect)
         if (cursor + 1 >= drill.text.length) {
@@ -190,10 +180,31 @@ function DrillView({ lesson, drill, best, onBest, onExit, onNext }: DrillViewPro
         if (missTimer.current) clearTimeout(missTimer.current)
         missTimer.current = setTimeout(() => setMissFlash(false), 180)
       }
+    },
+    [cursor, correct, wrong, startedAt, done, target, drill.text.length, finish],
+  )
+
+  // 计时节拍：只在练习进行中走表
+  useEffect(() => {
+    if (!startedAt || done) return
+    const t = setInterval(() => setNow(Date.now()), 250)
+    return () => clearInterval(t)
+  }, [startedAt, done])
+
+  // 录入判定：错键不前进，靠「必须敲对」建立正确键位记忆
+  useEffect(() => {
+    if (done) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return
+      if (e.target === mobileInputRef.current) return
+      // 修饰键与功能键（key 长度>1）不算击键；空格是唯一要接的多余长度键
+      if (e.key.length > 1 && e.key !== " ") return
+      e.preventDefault()
+      handleChar(e.key)
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
-  }, [cursor, correct, wrong, startedAt, done, target, drill.text.length, finish])
+  }, [done, handleChar])
 
   useEffect(() => () => {
     if (missTimer.current) clearTimeout(missTimer.current)
@@ -263,8 +274,31 @@ function DrillView({ lesson, drill, best, onBest, onExit, onNext }: DrillViewPro
           />
         ) : (
           <>
+            {/* 移动端隐藏输入代理：字号 16px 防 iOS 缩放，点击打字区或「唤起键盘」按钮同步聚焦 */}
+            <input
+              ref={mobileInputRef}
+              type="text"
+              inputMode="text"
+              lang="en"
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="off"
+              spellCheck={false}
+              aria-label="指法跟打输入"
+              value=""
+              onChange={(e) => {
+                const val = e.currentTarget.value
+                for (const ch of val) handleChar(ch)
+              }}
+              className="sr-only text-[16px]"
+              style={{ fontSize: "16px" }}
+            />
+
             {/* 目标文本：逐字上色，敲对变暗、当前字高亮、未到字浅 */}
-            <div className="rounded-xl border border-border bg-card px-4 py-4">
+            <div
+              onClick={() => mobileInputRef.current?.focus()}
+              className="cursor-text rounded-xl border border-border bg-card px-4 py-4"
+            >
               <p className="whitespace-pre-wrap break-words font-mono text-lg leading-relaxed tracking-wide">
                 {drill.text.split("").map((ch, i) => (
                   <span
@@ -281,8 +315,8 @@ function DrillView({ lesson, drill, best, onBest, onExit, onNext }: DrillViewPro
               </p>
             </div>
 
-            {/* 手指提示：下一个键 + 该用哪根手指 */}
-            <div className="flex items-center justify-center gap-2.5">
+            {/* 手指提示：下一个键 + 该用哪根手指 + 移动端唤起键盘按钮 */}
+            <div className="flex flex-wrap items-center justify-center gap-2.5">
               <span className="text-sm text-muted-foreground">下一个键</span>
               <kbd className="min-w-9 rounded-lg border-2 px-2.5 py-1 text-center font-mono text-base font-bold text-foreground"
                 style={{ borderColor: targetFinger ? FINGER_COLORS[targetFinger] : undefined }}
@@ -299,9 +333,17 @@ function DrillView({ lesson, drill, best, onBest, onExit, onNext }: DrillViewPro
                 />
                 {targetFinger ? FINGER_LABELS[targetFinger] : "—"}
               </span>
+              <button
+                type="button"
+                onClick={() => mobileInputRef.current?.focus()}
+                className="inline-flex items-center gap-1 rounded-lg border border-border bg-muted/60 px-2.5 py-1 text-xs text-foreground/80 transition-colors hover:bg-muted sm:hidden"
+              >
+                <Keyboard className="h-3.5 w-3.5" />
+                唤起键盘
+              </button>
             </div>
 
-            <KeyboardView target={target.toLowerCase()} miss={missFlash} />
+            <KeyboardView target={target.toLowerCase()} miss={missFlash} onKeyPress={handleChar} />
           </>
         )}
       </div>
@@ -371,44 +413,60 @@ function ResultCard({
   )
 }
 
-/** 键盘可视化：每键底部标手指色，当前目标键高亮，敲错时红闪 */
-function KeyboardView({ target, miss }: { target: string; miss: boolean }) {
+/** 键盘可视化：每键底部标手指色，当前目标键高亮，敲错时红闪；支持点击键帽直接输入 */
+function KeyboardView({
+  target,
+  miss,
+  onKeyPress,
+}: {
+  target: string
+  miss: boolean
+  onKeyPress?: (key: string) => void
+}) {
   return (
-    <div className="rounded-xl border border-border bg-card p-3 sm:p-4">
-      <div className="space-y-1.5">
-        {KEYBOARD_ROWS.map((row, ri) => (
-          <div key={ri} className="flex justify-center gap-1.5">
-            {row.map((k) => {
-              const finger = fingerOfKey(k)
-              const isTarget = k === target
-              return (
-                <kbd
-                  key={k}
-                  className={cn(
-                    "relative flex h-9 min-w-9 items-end justify-center rounded-md border border-border pb-1 font-mono text-xs text-foreground/70 transition-colors sm:h-10 sm:min-w-10",
-                    isTarget && !miss && "border-transparent bg-sky-400/20 text-foreground",
-                    isTarget && miss && "border-transparent bg-red-400/40 text-foreground",
-                  )}
-                  style={finger ? { borderBottom: `3px solid ${FINGER_COLORS[finger]}` } : undefined}
-                >
-                  {k}
-                </kbd>
-              )
-            })}
+    <div className="rounded-xl border border-border bg-card p-2.5 sm:p-4">
+      <div className="max-w-full overflow-x-auto pb-1">
+        <div className="space-y-1.5">
+          {KEYBOARD_ROWS.map((row, ri) => (
+            <div key={ri} className="flex justify-center gap-1 sm:gap-1.5">
+              {row.map((k) => {
+                const finger = fingerOfKey(k)
+                const isTarget = k === target
+                return (
+                  <kbd
+                    key={k}
+                    role="button"
+                    tabIndex={-1}
+                    onClick={() => onKeyPress?.(k)}
+                    className={cn(
+                      "relative flex h-9 min-w-7 cursor-pointer select-none items-end justify-center rounded-md border border-border pb-1 font-mono text-xs text-foreground/70 transition-colors active:scale-95 sm:h-10 sm:min-w-9 sm:text-sm",
+                      isTarget && !miss && "border-transparent bg-sky-400/20 text-foreground",
+                      isTarget && miss && "border-transparent bg-red-400/40 text-foreground",
+                    )}
+                    style={finger ? { borderBottom: `3px solid ${FINGER_COLORS[finger]}` } : undefined}
+                  >
+                    {k}
+                  </kbd>
+                )
+              })}
+            </div>
+          ))}
+          <div className="flex justify-center gap-1 sm:gap-1.5">
+            <kbd
+              role="button"
+              tabIndex={-1}
+              onClick={() => onKeyPress?.(" ")}
+              className={cn(
+                "flex h-9 cursor-pointer select-none items-end justify-center rounded-md border border-border pb-1 font-mono text-[11px] text-foreground/70 transition-colors active:scale-95 sm:h-10 sm:text-xs",
+                "w-44 sm:w-64",
+                target === " " && !miss && "border-transparent bg-sky-400/20 text-foreground",
+                target === " " && miss && "border-transparent bg-red-400/40 text-foreground",
+              )}
+              style={{ borderBottom: `3px solid ${FINGER_COLORS.th}` }}
+            >
+              空格
+            </kbd>
           </div>
-        ))}
-        <div className="flex justify-center gap-1.5">
-          <kbd
-            className={cn(
-              "flex h-9 items-end justify-center rounded-md border border-border pb-1 font-mono text-[11px] text-foreground/70 transition-colors sm:h-10",
-              "w-48 sm:w-64",
-              target === " " && !miss && "border-transparent bg-sky-400/20 text-foreground",
-              target === " " && miss && "border-transparent bg-red-400/40 text-foreground",
-            )}
-            style={{ borderBottom: `3px solid ${FINGER_COLORS.th}` }}
-          >
-            空格
-          </kbd>
         </div>
       </div>
       {/* 手指颜色图例：8 指 + 拇指 */}

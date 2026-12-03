@@ -24,6 +24,11 @@ export function useViewportBottomGap() {
     let raf = 0
     const apply = () => {
       raf = 0
+      // 双指缩放时 visualViewport.height 会变小，此时不应顶起底部固定栏
+      if (Number.isFinite(vv.scale) && vv.scale > 1.01) {
+        document.documentElement.style.setProperty("--app-bottom-gap", "0px")
+        return
+      }
       const gap = window.innerHeight - (vv.offsetTop + vv.height)
       const px = gap > 0 && gap <= KEYBOARD_GAP ? Math.round(gap) : 0
       document.documentElement.style.setProperty("--app-bottom-gap", `${px}px`)
@@ -37,11 +42,13 @@ export function useViewportBottomGap() {
     vv.addEventListener("resize", schedule)
     vv.addEventListener("scroll", schedule)
     window.addEventListener("resize", schedule)
+    window.addEventListener("orientationchange", schedule)
     return () => {
       if (raf) window.cancelAnimationFrame(raf)
       vv.removeEventListener("resize", schedule)
       vv.removeEventListener("scroll", schedule)
       window.removeEventListener("resize", schedule)
+      window.removeEventListener("orientationchange", schedule)
       document.documentElement.style.removeProperty("--app-bottom-gap")
     }
   }, [])

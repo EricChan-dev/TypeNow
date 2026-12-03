@@ -88,7 +88,7 @@
     background: transparent;
     color: transparent;
     caret-color: transparent;
-    font-size: 16px;
+    font-size: 18px;
     cursor: text;
     z-index: 2;
 }
@@ -215,6 +215,8 @@
 /* ── 键盘区：双手姿势覆盖层 + DOM 键盘 ───────────────────────────────────── */
 .practice-shell .fg-kb-outer {
     width: 100%;
+    max-width: 100%;
+    overflow-x: clip;
     display: flex;
     justify-content: center;
     margin-bottom: 17.142857px; /* .gap30（1.07143rem） */
@@ -354,7 +356,7 @@
 }
 @media (max-width: 460px) {
     .practice-shell .fg-keyboard-area {
-        transform: scale(0.5);
-        margin-bottom: -137px;
+        transform: scale(0.44);
+        margin-bottom: -153px;
     }
 }

@@ -73,18 +73,21 @@ export function VocabFilterBar({
       "inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-3 py-1 text-[13px] transition-colors",
       active
         ? "border-[var(--accent,#2563eb)] bg-[var(--accent,#2563eb)] font-semibold text-white"
-        : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900",
+        : "border-border bg-card text-muted-foreground hover:border-foreground/30 hover:text-foreground",
     )
 
   const count = (n: number, active: boolean) => (
-    <b className={cn("text-[11px] font-medium", active ? "text-white/75" : "text-slate-400")}>{n}</b>
+    <b className={cn("text-[11px] font-medium", active ? "text-white/75" : "text-muted-foreground/70")}>{n}</b>
   )
 
   return (
     <div className="maxWidth">
       <div className="flex flex-col gap-2 py-2.5">
-        <div className="flex flex-wrap items-center gap-2 max-md:flex-nowrap max-md:overflow-x-auto max-md:scrollbar-none max-md:pb-1">
-          <span className="mr-1 shrink-0 text-[13px] font-semibold text-slate-400">年级</span>
+        <div
+          className="flex flex-wrap items-center gap-2 max-md:flex-nowrap max-md:overflow-x-auto max-md:scrollbar-none max-md:pb-1 touch-pan-x"
+          style={{ touchAction: "pan-x pan-y" }}
+        >
+          <span className="mr-1 shrink-0 text-[13px] font-semibold text-muted-foreground">年级</span>
           <button type="button" className={chip(!grade)} onClick={() => onGradeChange(null)}>
             全部
           </button>
@@ -104,8 +107,11 @@ export function VocabFilterBar({
           })}
         </div>
         {versions.length > 0 && (
-          <div className="flex flex-wrap items-center gap-2 max-md:flex-nowrap max-md:overflow-x-auto max-md:scrollbar-none max-md:pb-1">
-            <span className="mr-1 shrink-0 text-[13px] font-semibold text-slate-400">教材</span>
+          <div
+            className="flex flex-wrap items-center gap-2 max-md:flex-nowrap max-md:overflow-x-auto max-md:scrollbar-none max-md:pb-1 touch-pan-x"
+            style={{ touchAction: "pan-x pan-y" }}
+          >
+            <span className="mr-1 shrink-0 text-[13px] font-semibold text-muted-foreground">教材</span>
             <button type="button" className={chip(!version)} onClick={() => onVersionChange(null)}>
               全部
             </button>

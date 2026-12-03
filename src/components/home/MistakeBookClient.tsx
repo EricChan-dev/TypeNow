@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
+import { toast } from "sonner"
 import {
   BookMarked,
   BookOpen,
@@ -285,7 +286,7 @@ export function MistakeBookClient() {
     const params = new URLSearchParams({ kind: it.kind, key: it.key })
     const res = await fetch(`/api/user/mistake-book/items?${params.toString()}`, { method: "DELETE" })
     if (!res.ok) {
-      alert("操作失败,请稍后重试")
+      toast.error("操作失败，请稍后重试")
       return
     }
     reloadAll()
@@ -293,7 +294,7 @@ export function MistakeBookClient() {
 
   const batchDeleteSelected = async () => {
     if (selected.size === 0) {
-      alert("请先选择要删除的记录")
+      toast.info("请先选择要删除的记录")
       return
     }
     const ok = await showConfirmModal(
@@ -310,7 +311,7 @@ export function MistakeBookClient() {
       body: JSON.stringify({ items: payload }),
     })
     if (!res.ok) {
-      alert("操作失败,请稍后重试")
+      toast.error("操作失败，请稍后重试")
       return
     }
     reloadAll()
@@ -333,7 +334,7 @@ export function MistakeBookClient() {
       ),
     )
     if (ids.length === 0) {
-      alert("选中的记录里没有可以复习的句子")
+      toast.info("选中的记录里没有可以复习的句子")
       return
     }
     router.push(`/home/review/session?ids=${encodeURIComponent(ids.join(","))}`)
@@ -359,7 +360,7 @@ export function MistakeBookClient() {
     if (lessonId) params.set("lessonId", lessonId)
     const res = await fetch(`/api/user/mistake-book?${params.toString()}`, { method: "DELETE" })
     if (!res.ok) {
-      alert("操作失败,请稍后重试")
+      toast.error("操作失败，请稍后重试")
       return
     }
     reloadAll()
@@ -373,7 +374,7 @@ export function MistakeBookClient() {
       const qs = params.toString()
       router.push(qs ? `/home/review/session?${qs}` : "/home/review/session")
     } else {
-      alert("暂无待复习项目，继续学习新内容吧！")
+      toast.info("暂无待复习项目，继续学习新内容吧！")
     }
   }
 

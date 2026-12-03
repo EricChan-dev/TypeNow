@@ -432,7 +432,7 @@ export function HomeClientA() {
             </div>
             <div className="ha-topbar-actions">
               <ContactEntry />
-              <span className="lg:hidden">
+              <span className="md:hidden">
                 <InstallAppEntry onInstall={() => setInstallOpen(true)} />
               </span>
               <button

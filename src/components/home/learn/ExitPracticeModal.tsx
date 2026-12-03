@@ -54,6 +54,7 @@ export function ExitPracticeModal({
   const [failed, setFailed] = useState(false)
   /** 拉过一次就不再拉：用户可能在一次练习里开关好几次弹窗。 */
   const fetchedRef = useRef(false)
+  const [retryToken, setRetryToken] = useState(0)
 
   // 课时列表（上一课 / 下一课要用）
   useEffect(() => {
@@ -64,15 +65,25 @@ export function ExitPracticeModal({
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
       .then((json: { data?: LessonRow[] }) => {
         if (!alive) return
+        setFailed(false)
         setLessons((json.data ?? []).map((l) => ({ id: l.id, title: l.title })))
       })
       .catch(() => {
+        // 拉取失败重置标记，允许下次打开或点击重试
+        fetchedRef.current = false
         if (alive) setFailed(true)
       })
     return () => {
       alive = false
     }
-  }, [open, courseId])
+  }, [open, courseId, retryToken])
+
+  const retryFetchLessons = useCallback(() => {
+    fetchedRef.current = false
+    setFailed(false)
+    setLessons(null)
+    setRetryToken((n) => n + 1)
+  }, [])
 
   // Esc 关闭 + 打开期间锁背景滚动
   useEffect(() => {
@@ -174,8 +185,14 @@ export function ExitPracticeModal({
           <button
             type="button"
             className="xpm-item"
-            disabled={!prev}
-            onClick={() => prev && go(practiceHref(prev.id))}
+            disabled={!prev && !failed}
+            onClick={() => {
+              if (failed) {
+                retryFetchLessons()
+                return
+              }
+              if (prev) go(practiceHref(prev.id))
+            }}
           >
             <span className="xpm-ico" aria-hidden>
               <ChevronLeft size={17} strokeWidth={1.9} />
@@ -183,7 +200,7 @@ export function ExitPracticeModal({
             <span className="xpm-main">
               <b>上一课</b>
               <span className="xpm-sub">
-                {navLoading ? "正在读取课时…" : (prev?.title ?? "已经是第一课")}
+                {navLoading ? "正在读取课时…" : failed ? "加载失败，点击重试" : (prev?.title ?? "已经是第一课")}
               </span>
             </span>
           </button>
@@ -191,8 +208,14 @@ export function ExitPracticeModal({
           <button
             type="button"
             className="xpm-item"
-            disabled={!next}
-            onClick={() => next && go(practiceHref(next.id))}
+            disabled={!next && !failed}
+            onClick={() => {
+              if (failed) {
+                retryFetchLessons()
+                return
+              }
+              if (next) go(practiceHref(next.id))
+            }}
           >
             <span className="xpm-ico" aria-hidden>
               <ChevronRight size={17} strokeWidth={1.9} />
@@ -200,7 +223,7 @@ export function ExitPracticeModal({
             <span className="xpm-main">
               <b>下一课</b>
               <span className="xpm-sub">
-                {navLoading ? "正在读取课时…" : (next?.title ?? "已经是最后一课")}
+                {navLoading ? "正在读取课时…" : failed ? "加载失败，点击重试" : (next?.title ?? "已经是最后一课")}
               </span>
             </span>
           </button>

@@ -118,7 +118,7 @@ export function FingeringGuide({
   const nextCharRef = useRef<string | null>(nextChar ?? null)
   nextCharRef.current = nextChar ?? null
 
-  /** 哇学社手部定位公式（g() 反编译）：宽/left/top/scaleX 全部运行时算。 */
+  /** 哇学社手部定位公式（g() 反编译）：宽/left/top/scaleX 全部运行时算（带缩放归一，修复小屏错位）。 */
   const positionHands = (svgArg?: SVGElement) => {
     const overlay = handsRef.current
     const svg = svgArg ?? overlay?.querySelector("svg")
@@ -129,14 +129,17 @@ export function FingeringGuide({
     const kbRect = kb.getBoundingClientRect()
     const ovRect = overlay.getBoundingClientRect()
     const aRect = a.getBoundingClientRect()
+    const kbWidth = kb.offsetWidth
+    if (!kbWidth) return
+    const scale = kbRect.width / kbWidth || 1
     svg.setAttribute("preserveAspectRatio", "xMidYMin meet")
-    const x = kbRect.width / HAND_DESIGN_W
-    const w = kbRect.width * HAND_SCALE_BASE
+    const x = kbWidth / HAND_DESIGN_W
+    const w = kbWidth * HAND_SCALE_BASE
     const st = (svg as SVGGraphicsElement).style
     st.position = "absolute"
     st.width = `${w}px`
-    st.left = `${kbRect.left - ovRect.left + HAND_LEFT_NUDGE - (w - kbRect.width) / 2}px`
-    st.top = `${aRect.top + aRect.height / 2 - ovRect.top - HAND_TOP_ANCHOR * x}px`
+    st.left = `${(kbRect.left - ovRect.left) / scale + HAND_LEFT_NUDGE - (w - kbWidth) / 2}px`
+    st.top = `${(aRect.top + aRect.height / 2 - ovRect.top) / scale - HAND_TOP_ANCHOR * x}px`
     st.transformOrigin = "center top"
     st.transformBox = "fill-box"
     st.transform = `scaleX(${HAND_EXTRA_SCALE_X})`

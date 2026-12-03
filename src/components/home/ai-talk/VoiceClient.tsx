@@ -47,6 +47,7 @@ export function VoiceClient({ initialConfig }: { initialConfig: Partial<TalkConf
     setAutoSpeak,
     speak,
     stopSpeak,
+    unlockAudio,
     start,
     send,
     retry,
@@ -70,6 +71,37 @@ export function VoiceClient({ initialConfig }: { initialConfig: Partial<TalkConf
   /** 已处理过的最后一条 AI 消息 id：用来判断「这条是不是刚说完、该轮到我」 */
   const handledRef = useRef<string | null>(null)
   const taRef = useRef<HTMLTextAreaElement>(null)
+  /** 共享 AudioContext：在开始录音/静音监测前主动 resume，避免 iOS Safari 挂起 */
+  const audioCtxRef = useRef<AudioContext | null>(null)
+  /** 标记当前这次开录是否由「助教说完自动接话」触发，以便在 iOS 无手势拦截时优雅降级 */
+  const autoListenAttemptRef = useRef(false)
+
+  const resumeAudioContext = useCallback(() => {
+    if (typeof window === "undefined") return
+    try {
+      const Ctx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+      if (!Ctx) return
+      if (!audioCtxRef.current || audioCtxRef.current.state === "closed") {
+        audioCtxRef.current = new Ctx()
+      }
+      if (audioCtxRef.current.state === "suspended") {
+        void audioCtxRef.current.resume().catch(() => {})
+      }
+    } catch {
+      // 忽略不支持 AudioContext 的环境
+    }
+  }, [])
+
+  useEffect(() => {
+    return () => {
+      if (audioCtxRef.current && audioCtxRef.current.state !== "closed") {
+        void audioCtxRef.current.close().catch(() => {})
+      }
+      audioCtxRef.current = null
+    }
+  }, [])
 
   const lastAi = [...messages].reverse().find((m) => m.role === "assistant")
   const lastUser = [...messages].reverse().find((m) => m.role === "user")
@@ -124,7 +156,19 @@ export function VoiceClient({ initialConfig }: { initialConfig: Partial<TalkConf
         setMicPhase((p) => (p === "hearing" || p === "listening" || p === "recognizing" ? "idle" : p))
       },
       onError: (code) => {
-        setVoiceError(code === "no-speech" ? "没听到你说话，点一下话筒再来一次" : speechErrorText(code))
+        const wasAuto = autoListenAttemptRef.current
+        autoListenAttemptRef.current = false
+        if (
+          wasAuto &&
+          (code === "not-allowed" || code === "service-not-allowed" || code === "audio-capture")
+        ) {
+          // iOS Safari 等环境在无用户手势的异步回调里不允许自动开启麦克风：优雅降级，提示点击说话
+          setVoiceError("请轻点话筒开始说话")
+        } else {
+          setVoiceError(
+            code === "no-speech" ? "没听到你说话，点一下话筒再来一次" : speechErrorText(code),
+          )
+        }
         setMicPhase("idle")
         setInterim("")
       },
@@ -132,14 +176,26 @@ export function VoiceClient({ initialConfig }: { initialConfig: Partial<TalkConf
     return () => micRef.current?.abort?.()
   }, [submitVoice])
 
-  const beginListening = useCallback(() => {
-    if (!micRef.current) return
-    setVoiceError(null)
-    setMicPhase("listening")
-    micRef.current.start()
-  }, [])
+  const beginListening = useCallback(
+    (isAuto = false) => {
+      if (!micRef.current) return
+      autoListenAttemptRef.current = isAuto
+      resumeAudioContext()
+      setVoiceError(null)
+      setMicPhase("listening")
+      try {
+        micRef.current.start()
+      } catch {
+        autoListenAttemptRef.current = false
+        setMicPhase("idle")
+        setVoiceError(isAuto ? "请轻点话筒开始说话" : "麦克风启动失败，请再点一次话筒")
+      }
+    },
+    [resumeAudioContext],
+  )
 
   const stopListening = useCallback(() => {
+    autoListenAttemptRef.current = false
     micRef.current?.stop()
     setMicPhase("idle")
   }, [])
@@ -154,7 +210,7 @@ export function VoiceClient({ initialConfig }: { initialConfig: Partial<TalkConf
     if (handledRef.current === lastAi.id) return
     handledRef.current = lastAi.id
     // 给一点余量，让 TTS 的尾音过去，否则麦克风会把自己的播放收进去
-    const t = setTimeout(() => beginListening(), 420)
+    const t = setTimeout(() => beginListening(true), 420)
     return () => clearTimeout(t)
   }, [autoListen, supported, status, speaking, lastAi, beginListening])
 
@@ -242,6 +298,8 @@ export function VoiceClient({ initialConfig }: { initialConfig: Partial<TalkConf
             className="voice-ring"
             aria-label={ringLabel}
             onClick={() => {
+              unlockAudio()
+              resumeAudioContext()
               if (!started) {
                 void start()
                 return
@@ -254,7 +312,7 @@ export function VoiceClient({ initialConfig }: { initialConfig: Partial<TalkConf
                 stopSpeak()
                 return
               }
-              if (phase === "empty" || phase === "ready") beginListening()
+              if (phase === "empty" || phase === "ready") beginListening(false)
             }}
           >
             <span className="voice-ring-wave" aria-hidden />

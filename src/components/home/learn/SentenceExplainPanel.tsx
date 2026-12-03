@@ -126,6 +126,14 @@ export function SentenceExplainPanel({ english }: { english: string }) {
           小咪的入口 —— 既然去掉了，练习页就不再有对话入口；全站其它页面照旧。
         */}
       </div>
+      {quotaGone && !open && (
+        <p
+          className="explain-quota-note"
+          style={{ fontSize: "0.75rem", opacity: 0.72, textAlign: "center", marginTop: 6, lineHeight: 1.4 }}
+        >
+          {QUOTA_TOOLTIP}
+        </p>
+      )}
       {open && (
         <div className="explain-body">
           {/* practice.css 由脚本生成、不能手改，新增元素用内联样式（InlineSpeakingBar 的 Kbd 先例） */}

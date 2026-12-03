@@ -7,6 +7,8 @@
  */
 
 .chat-stage {
+  --at-muted: var(--at-ink-3, #8a93ab);
+  --at-ink-soft: var(--at-ink-2, #4d5673);
   background:
     radial-gradient(120% 55% at 50% 0%, #eef4ff 0%, transparent 62%),
     var(--at-bg);
@@ -297,13 +299,20 @@
  */
 .home-ref-shell .chat-stage {
   height: calc(100dvh - 104px);
-  min-height: 560px;
+  min-height: 0;
 }
 
 @media (max-width: 768px) {
   .home-ref-shell .chat-stage {
-    height: calc(100dvh - 132px);
-    min-height: 520px;
+    height: calc(100dvh - 132px - env(safe-area-inset-bottom));
+    min-height: 0;
+  }
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .home-ref-shell .chat-stage {
+    height: calc(100dvh - 64px);
+    min-height: 0;
   }
 }
 

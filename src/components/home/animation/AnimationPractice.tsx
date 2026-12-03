@@ -88,6 +88,7 @@ import {
   modeUsesTyping,
   type VideoPracticeMode,
 } from "@/lib/video-practice-mode"
+import { recordLessonProgress } from "@/lib/video-progress"
 import {
   getPracticeSettingsServerSnapshot,
   getPracticeSettingsSnapshot,
@@ -395,9 +396,14 @@ export function AnimationPractice({
    */
   const [slotFocus, setSlotFocus] = useState<number | null>(null)
   const focusedSlotElRef = useRef<HTMLInputElement | null>(null)
-  const [controlsKbDock, setControlsKbDock] = useState<{ docked: boolean; bottom: number }>({
+  const [controlsKbDock, setControlsKbDock] = useState<{
+    docked: boolean
+    bottom: number
+    kbOpen: boolean
+  }>({
     docked: false,
     bottom: 0,
+    kbOpen: false,
   })
 
   /** 打开中的下拉菜单：'speed' | 'repeat' | 'subs' | 'keys' | null（设置走面板） */
@@ -625,7 +631,7 @@ export function AnimationPractice({
       setLoading(true)
       setLoadError(null)
       const minLoadingWait = new Promise<void>((resolve) => {
-        window.setTimeout(resolve, 2000)
+        window.setTimeout(resolve, 300)
       })
       try {
         // 顺序必须**按时间轴**，不能走练习页那套「课时内混排」：
@@ -814,6 +820,10 @@ export function AnimationPractice({
       if (advanceTimerRef.current != null) {
         window.clearTimeout(advanceTimerRef.current)
         advanceTimerRef.current = null
+      }
+      // 窄屏下点选句子后自动收起抽屉，避免列表遮挡画面
+      if (typeof window !== "undefined" && window.innerWidth <= 1023) {
+        setPanelOpen(false)
       }
       if (autoplay) {
         startPlayback()
@@ -1075,6 +1085,12 @@ export function AnimationPractice({
       setCombo((c) => (mistakeCount === 0 ? c + 1 : 0))
       setPhase("typing")
       setDone((prev) => new Set(prev).add(index))
+      recordLessonProgress({
+        courseId,
+        lessonId,
+        index,
+        sentenceId: sentences[index]?.id,
+      })
 
       /*
         翻句节奏由设置决定（2026-11 用户要求把节奏做成可调）：
@@ -1105,7 +1121,7 @@ export function AnimationPractice({
         }
       }, timing.videoAfterCorrect * 1000)
     },
-    [index, sentences.length, seekToSentence],
+    [courseId, lessonId, index, sentences, seekToSentence],
   )
 
   /* 句乐部 dock 里那三个键：提交 / 显示答案 / 播放声音。
@@ -1562,29 +1578,39 @@ export function AnimationPractice({
   // 手机端软键盘弹起时，将底栏控制条贴合在键盘正上方（与句子练习页同一套 visualViewport 算法）
   useEffect(() => {
     if (!typingMode) {
-      setControlsKbDock((prev) => (prev.docked ? { docked: false, bottom: 0 } : prev))
+      setControlsKbDock((prev) =>
+        prev.docked ? { docked: false, bottom: 0, kbOpen: false } : prev,
+      )
       return
     }
     const measure = () => {
       const touch = window.matchMedia("(pointer: coarse)").matches
       if (!touch) {
-        setControlsKbDock((prev) => (prev.docked ? { docked: false, bottom: 0 } : prev))
+        setControlsKbDock((prev) =>
+          prev.docked ? { docked: false, bottom: 0, kbOpen: false } : prev,
+        )
         return
       }
       const vv = window.visualViewport
       const vvBottom = vv ? vv.offsetTop + vv.height : window.innerHeight
-      const bottom = Math.max(0, Math.round(window.innerHeight - vvBottom))
-      const kbOpen = bottom >= 80
+      const rawBottom = Math.max(0, Math.round(window.innerHeight - vvBottom))
+      const kbOpen = rawBottom >= 80
       const inputFocused =
         slotFocus !== null ||
         (document.activeElement instanceof HTMLInputElement &&
           document.activeElement.classList.contains("word-input"))
       const docked = (kbOpen || inputFocused) && phase !== "finished"
-      const nextBottom = docked ? bottom + 6 : 0
+      // 抵消 mobile-density.css 挂在 .practice-shell 上的 zoom: 0.92
+      const shellEl = appRef.current?.closest(".practice-shell") as HTMLElement | null
+      const rawZoom = shellEl ? Number.parseFloat(window.getComputedStyle(shellEl).zoom || "1") : 1
+      const shellZoom = Number.isFinite(rawZoom) && rawZoom > 0.2 ? rawZoom : 1
+      const nextBottom = docked && kbOpen ? Math.round(rawBottom / shellZoom) + 6 : 0
       setControlsKbDock((prev) =>
-        prev.docked === docked && Math.abs(prev.bottom - nextBottom) <= 2
+        prev.docked === docked &&
+        prev.kbOpen === kbOpen &&
+        Math.abs(prev.bottom - nextBottom) <= 2
           ? prev
-          : { docked, bottom: nextBottom },
+          : { docked, bottom: nextBottom, kbOpen },
       )
     }
     const onFocusChange = () => window.requestAnimationFrame(measure)
@@ -1669,7 +1695,8 @@ export function AnimationPractice({
   useEffect(() => {
     if (sentences.length === 0) return
     window.localStorage.setItem(STORAGE_KEY, String(index))
-  }, [index, sentences.length, STORAGE_KEY])
+    recordLessonProgress({ courseId, lessonId, index })
+  }, [index, sentences.length, STORAGE_KEY, courseId, lessonId])
 
   // 输入框个性化：字体 / 字号 / 样式（下划线 or 方框）与句子练习页共用同一份偏好。
   //
@@ -2585,7 +2612,15 @@ export function AnimationPractice({
           {/* 控制卡：视频下方独立一张卡；手机端软键盘弹起时自动贴合在键盘正上方 */}
           <div
             className={`anim-controls${controlsKbDock.docked ? " kb-docked" : ""}`}
-            style={controlsKbDock.docked ? { bottom: controlsKbDock.bottom } : undefined}
+            style={
+              controlsKbDock.docked
+                ? {
+                    bottom: controlsKbDock.kbOpen
+                      ? controlsKbDock.bottom
+                      : "calc(6px + env(safe-area-inset-bottom))",
+                  }
+                : undefined
+            }
             onPointerDown={(e) => {
               if (controlsKbDock.docked) e.preventDefault()
             }}
@@ -2926,6 +2961,14 @@ export function AnimationPractice({
               「一个动作两个入口」。）
             */}
             <span className="anim-panel-title">句子列表</span>
+            <button
+              type="button"
+              className="anim-panel-close"
+              onClick={() => setPanelOpen(false)}
+              aria-label="关闭句子列表"
+            >
+              ✕
+            </button>
           </div>
           <div className="anim-panel-list">
             {sentences.map((s, i) => {

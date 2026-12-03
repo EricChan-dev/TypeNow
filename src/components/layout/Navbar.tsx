@@ -67,16 +67,16 @@ export function Navbar() {
 
   return (
     <header className="w-full border-b border-border bg-background">
-      <div className="flex h-[72px] items-center justify-between px-5 xl:px-20">
+      <div className="flex h-[64px] sm:h-[72px] items-center justify-between gap-2 px-3 sm:px-5 xl:px-20">
         {/* Logo */}
-        <Link href="/" className="flex items-center gap-2 shrink-0">
+        <Link href="/" className="flex items-center gap-1.5 sm:gap-2 shrink-0 min-w-0">
           {/* 图标：AI 生成的彩色徽标（猫 + 书）去水印抠图版 public/brand/icon.png
               （源图 512×343 紧裁版，显示 44px 高时 DPR 余量充足）。生成与核验过程见
               brand/web-logo/README.md。深色主题已移除，不再需要深色变体。
               尺寸：高 44px（m00630 档），宽 66 = 44×1.494 跟随源图宽高比
               （m00858 紧裁后为横版图，属性比与实际一致防拉伸）。 */}
-          <Image src="/brand/icon.png" alt={BRAND.nameZh} width={66} height={44} />
-          <span className="font-brand text-[28px] text-accent">{BRAND.lockup}</span>
+          <Image src="/brand/icon.png" alt={BRAND.nameZh} width={66} height={44} className="h-8 w-auto sm:h-11 shrink-0" />
+          <span className="font-brand text-[20px] sm:text-[28px] text-accent whitespace-nowrap">{BRAND.lockup}</span>
         </Link>
 
         {/* Desktop nav */}
@@ -102,10 +102,10 @@ export function Navbar() {
         </nav>
 
         {/* Right actions */}
-        <div className="flex items-center gap-3">
-          <SaveToDesktopNavButton className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-muted transition-colors" />
+        <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
+          <SaveToDesktopNavButton className="inline-flex items-center gap-1 sm:gap-1.5 rounded-lg border border-border bg-background px-2 py-1 sm:px-3 sm:py-1.5 text-xs font-semibold text-foreground hover:bg-muted transition-colors whitespace-nowrap" />
           <UserActions variant="public" />
-          <button onClick={() => setMobileMenuOpen(!mobileMenuOpen)} className="lg:hidden p-1.5 text-muted-foreground hover:text-foreground" aria-label="菜单">
+          <button onClick={() => setMobileMenuOpen(!mobileMenuOpen)} className="lg:hidden p-1.5 text-muted-foreground hover:text-foreground shrink-0" aria-label="菜单">
             {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </button>
         </div>

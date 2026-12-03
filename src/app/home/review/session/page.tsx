@@ -1,7 +1,6 @@
 import { redirect } from "next/navigation"
 import { getCurrentUser } from "@/lib/auth/user"
 import { DictationPractice } from "@/components/home/learn/DictationPractice"
-import { OrientationHint } from "@/components/home/learn/OrientationHint"
 
 /*
   复习作答页（错题本 / 收藏的句子）。
@@ -54,19 +53,15 @@ export default async function ReviewSessionPage({
   if (!user) redirect("/login")
   const params = await searchParams
 
-  // 复习作答页同为 fixed inset-0 沉浸页：手机/pad 竖屏同样提示转横屏。
   return (
-    <>
-      <DictationPractice
-        // 复习队列可按课程/课节收窄，两个参数都可选（不传 = 全库待复习）。
-        // prop 类型要求 string，用空串表达「不限定」—— 组件只在非空时才把它
-        // 拼进 query（见取句 effect 的 review 分支）。
-        courseId={firstParam(params.courseId) ?? ""}
-        lessonId={firstParam(params.lessonId) ?? ""}
-        reviewSentenceIds={firstParam(params.ids) ?? ""}
-        reviewMode
-      />
-      <OrientationHint />
-    </>
+    <DictationPractice
+      // 复习队列可按课程/课节收窄，两个参数都可选（不传 = 全库待复习）。
+      // prop 类型要求 string，用空串表达「不限定」—— 组件只在非空时才把它
+      // 拼进 query（见取句 effect 的 review 分支）。
+      courseId={firstParam(params.courseId) ?? ""}
+      lessonId={firstParam(params.lessonId) ?? ""}
+      reviewSentenceIds={firstParam(params.ids) ?? ""}
+      reviewMode
+    />
   )
 }

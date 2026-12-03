@@ -7,7 +7,8 @@
  * 面板里只做「选」，不负责提交——选完点「应用」才写回会话，避免边选边重建对话。
  */
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
+import { createPortal } from "react-dom"
 import { LEVELS, PERSONAS, PURPOSES, TOPICS, isRecommended } from "@/lib/ai-talk/catalog"
 import { PersonaAvatar } from "@/components/home/ai-talk/PersonaAvatar"
 import type { TalkConfig } from "@/lib/ai-talk/types"
@@ -24,6 +25,11 @@ export interface TalkSetupSheetProps {
 export function TalkSetupSheet({ open, config, onClose, onApply, inProgress }: TalkSetupSheetProps) {
   const [draft, setDraft] = useState<TalkConfig>(config)
   const [openedFor, setOpenedFor] = useState(false)
+  const [mounted, setMounted] = useState(false)
+
+  useEffect(() => {
+    setMounted(true)
+  }, [])
 
   // 每次打开时把 draft 对齐到当前配置（用户上次点了取消不该留下草稿）
   if (open && !openedFor) {
@@ -32,9 +38,9 @@ export function TalkSetupSheet({ open, config, onClose, onApply, inProgress }: T
   }
   if (!open && openedFor) setOpenedFor(false)
 
-  if (!open) return null
+  if (!mounted || !open) return null
 
-  return (
+  return createPortal(
     <div className="at-sheet-mask" role="dialog" aria-modal="true" aria-label="对话设置" onClick={onClose}>
       <div className="at-sheet" onClick={(e) => e.stopPropagation()}>
         <div className="at-sheet-title">换一套组合</div>
@@ -137,6 +143,7 @@ export function TalkSetupSheet({ open, config, onClose, onApply, inProgress }: T
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

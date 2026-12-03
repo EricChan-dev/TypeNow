@@ -110,7 +110,7 @@ export function useAiTalk({ variant, initialConfig }: UseAiTalkOptions) {
   const [status, setStatus] = useState<TalkStatus>("idle")
   const [error, setError] = useState<string | null>(null)
   const [quotaExhausted, setQuotaExhausted] = useState(false)
-  const [conversationId, setConversationId] = useState<string>(() => crypto.randomUUID())
+  const [conversationId, setConversationId] = useState<string>(() => newId())
   const [summary, setSummary] = useState<TalkSummary | null>(null)
   const [summaryStatus, setSummaryStatus] = useState<SummaryStatus>("idle")
   const [speaking, setSpeaking] = useState(false)
@@ -122,6 +122,8 @@ export function useAiTalk({ variant, initialConfig }: UseAiTalkOptions) {
 
   const seqRef = useRef(0)
   const audioRef = useRef<HTMLAudioElement | null>(null)
+  const audioUnlockedRef = useRef(false)
+  const playTokenRef = useRef(0)
   const mountedRef = useRef(true)
 
   const persona = useMemo(() => getPersona(config.personaId), [config.personaId])
@@ -165,11 +167,52 @@ export function useAiTalk({ variant, initialConfig }: UseAiTalkOptions) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [messages, hydrated, variant])
 
+  const ensureAudio = useCallback(() => {
+    if (typeof window === "undefined") return null
+    if (!audioRef.current) {
+      const a = new Audio()
+      a.preload = "auto"
+      audioRef.current = a
+    }
+    return audioRef.current
+  }, [])
+
+  /**
+   * 同步预解锁单一 Audio 实例：iOS Safari / 微信禁止在 fetch 回调里首次播放音频，
+   * 必须在用户点击「开始 / 发送 / 说话」的同步手势里先解锁该实例，后续复用它才能出声。
+   */
+  const unlockAudio = useCallback(() => {
+    if (audioUnlockedRef.current) return
+    const audio = ensureAudio()
+    if (!audio) return
+    // 1 帧极短静音 WAV（44 字节）
+    const silentWav = "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA"
+    const prevSrc = audio.src
+    if (!prevSrc) {
+      audio.src = silentWav
+    }
+    audio.muted = true
+    const p = audio.play()
+    if (p && typeof p.then === "function") {
+      p.then(() => {
+        audio.pause()
+        audio.muted = false
+        if (audio.src === silentWav) audio.removeAttribute("src")
+        audioUnlockedRef.current = true
+      }).catch(() => {
+        audio.muted = false
+      })
+    } else {
+      audio.muted = false
+      audioUnlockedRef.current = true
+    }
+  }, [ensureAudio])
+
   const stopSpeak = useCallback(() => {
+    playTokenRef.current++
     if (audioRef.current) {
       audioRef.current.pause()
-      audioRef.current.src = ""
-      audioRef.current = null
+      audioRef.current.currentTime = 0
     }
     setSpeaking(false)
   }, [])
@@ -177,48 +220,56 @@ export function useAiTalk({ variant, initialConfig }: UseAiTalkOptions) {
   const speak = useCallback(
     (text: string, opts?: { slow?: boolean }) => {
       if (typeof window === "undefined" || !text.trim()) return
-      stopSpeak()
+      const audio = ensureAudio()
+      if (!audio) return
+      const token = ++playTokenRef.current
+      audio.pause()
       // 有道 GET 的文本上限是 512 字符，超出会被服务端拒；这里截断而不是整段丢弃
       const clipped = text.slice(0, 500)
       // 助教人设决定基础语速；设置面板的倍率再乘上去，0.5–3 兜底
       const speed = Math.min(3, Math.max(0.5, config.speed ?? 1))
       const spd = opts?.slow ? 0.62 : Math.min(3, Math.max(0.5, persona.rate * speed))
       const url = `/api/youdao/tts?text=${encodeURIComponent(clipped)}&voice=${persona.voice}&spd=${spd}&vol=1`
-      const audio = new Audio(url)
-      audioRef.current = audio
+      audio.muted = false
+      audio.src = url
+      audio.load()
       setSpeaking(true)
       audio.onended = () => {
-        if (audioRef.current === audio) {
-          audioRef.current = null
+        if (playTokenRef.current === token) {
           setSpeaking(false)
         }
       }
       audio.onerror = () => {
-        if (audioRef.current === audio) {
-          audioRef.current = null
+        if (playTokenRef.current === token) {
           setSpeaking(false)
         }
       }
       void audio.play().catch(() => {
         // 浏览器自动播放策略会拦「无用户手势」的播放：静默降级，不弹错
-        if (audioRef.current === audio) {
-          audioRef.current = null
+        if (playTokenRef.current === token) {
           setSpeaking(false)
         }
       })
     },
-    [config.speed, persona.rate, persona.voice, stopSpeak],
+    [config.speed, ensureAudio, persona.rate, persona.voice],
   )
 
-  useEffect(() => stopSpeak, [stopSpeak])
+  useEffect(() => {
+    return () => {
+      if (audioRef.current) {
+        audioRef.current.pause()
+        audioRef.current.removeAttribute("src")
+      }
+    }
+  }, [])
 
   const setAutoSpeak = useCallback((next: boolean) => {
     setAutoSpeakState(next)
     writeJson(AUTO_SPEAK_KEY, next)
     if (!next) {
+      playTokenRef.current++
       if (audioRef.current) {
         audioRef.current.pause()
-        audioRef.current = null
       }
       setSpeaking(false)
     }
@@ -305,7 +356,7 @@ export function useAiTalk({ variant, initialConfig }: UseAiTalkOptions) {
       setSummary(null)
       setSummaryStatus("idle")
       if (opts?.fresh) {
-        setConversationId(crypto.randomUUID())
+        setConversationId(newId())
         setMessages([])
         setGoals(topic.goals.map((label, i) => ({ id: `g${i + 1}`, label, done: false })))
         setRounds(0)
@@ -360,7 +411,7 @@ export function useAiTalk({ variant, initialConfig }: UseAiTalkOptions) {
   }, [config, messages, goals])
 
   const reset = useCallback(() => {
-    setConversationId(crypto.randomUUID())
+    setConversationId(newId())
     setQuotaExhausted(false)
     seqRef.current++
     stopSpeak()
@@ -428,6 +479,7 @@ export function useAiTalk({ variant, initialConfig }: UseAiTalkOptions) {
     setAutoSpeak,
     speak,
     stopSpeak,
+    unlockAudio,
     // 动作
     start,
     send,

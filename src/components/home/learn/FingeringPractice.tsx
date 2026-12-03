@@ -199,6 +199,7 @@ export function FingeringPractice({
   const handsRef = useRef<HTMLDivElement>(null)
   const kbRef = useRef<HTMLDivElement>(null)
   const mobileInputRef = useRef<HTMLInputElement>(null)
+  const imeComposingRef = useRef(false)
   const resizeRafRef = useRef(0)
   const [mobileFocused, setMobileFocused] = useState(false)
   const [mobileInputValue, setMobileInputValue] = useState(MOBILE_INPUT_SENTINEL)
@@ -335,7 +336,7 @@ export function FingeringPractice({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  /** 参考实现手部定位公式：宽/left/top/scaleX 全部运行时算。 */
+  /** 参考实现手部定位公式：宽/left/top/scaleX 全部运行时算（带缩放归一，修复小屏错位）。 */
   const positionHands = (svgArg?: SVGElement) => {
     const overlay = handsRef.current
     const svg = svgArg ?? overlay?.querySelector("svg")
@@ -346,14 +347,17 @@ export function FingeringPractice({
     const kbRect = kb.getBoundingClientRect()
     const ovRect = overlay.getBoundingClientRect()
     const aRect = a.getBoundingClientRect()
+    const kbWidth = kb.offsetWidth
+    if (!kbWidth) return
+    const scale = kbRect.width / kbWidth || 1
     svg.setAttribute("preserveAspectRatio", "xMidYMin meet")
-    const x = kbRect.width / HAND_DESIGN_W
-    const w = kbRect.width * HAND_SCALE_BASE
+    const x = kbWidth / HAND_DESIGN_W
+    const w = kbWidth * HAND_SCALE_BASE
     const st = (svg as SVGGraphicsElement).style
     st.position = "absolute"
     st.width = `${w}px`
-    st.left = `${kbRect.left - ovRect.left + HAND_LEFT_NUDGE - (w - kbRect.width) / 2}px`
-    st.top = `${aRect.top + aRect.height / 2 - ovRect.top - HAND_TOP_ANCHOR * x}px`
+    st.left = `${(kbRect.left - ovRect.left) / scale + HAND_LEFT_NUDGE - (w - kbWidth) / 2}px`
+    st.top = `${(aRect.top + aRect.height / 2 - ovRect.top) / scale - HAND_TOP_ANCHOR * x}px`
     st.transformOrigin = "center top"
     st.transformBox = "fill-box"
     st.transform = `scaleX(${HAND_EXTRA_SCALE_X})`
@@ -442,7 +446,7 @@ export function FingeringPractice({
         <input
           ref={mobileInputRef}
           className="fg-mobile-input"
-          type="email"
+          type="text"
           inputMode="email"
           lang="en"
           enterKeyHint="send"
@@ -463,9 +467,32 @@ export function FingeringPractice({
               e.currentTarget.setSelectionRange(len, len)
             } catch {}
           }}
-          onBlur={() => setMobileFocused(false)}
+          onBlur={() => {
+            imeComposingRef.current = false
+            setMobileFocused(false)
+            setMobileInputValue(MOBILE_INPUT_SENTINEL)
+          }}
+          onCompositionStart={() => {
+            imeComposingRef.current = true
+          }}
+          onCompositionEnd={(e) => {
+            imeComposingRef.current = false
+            const raw = e.currentTarget.value
+            setMobileInputValue(MOBILE_INPUT_SENTINEL)
+            if (doneRef.current || pausedRef.current) return
+            const added = raw.startsWith(MOBILE_INPUT_SENTINEL)
+              ? raw.slice(MOBILE_INPUT_SENTINEL.length)
+              : raw.replaceAll(MOBILE_INPUT_SENTINEL, "")
+            // 仅当上屏内容为纯 ASCII 英文字母时才逐字录入，忽略中文候选词防报错音
+            if (!/^[a-zA-Z]+$/.test(added)) return
+            for (const ch of added) {
+              processLetter(ch)
+              if (doneRef.current) break
+            }
+          }}
           onKeyDown={(e) => {
             if (e.ctrlKey || e.metaKey || e.altKey) return
+            if (e.nativeEvent.isComposing || imeComposingRef.current) return
             if (e.key === "Backspace") {
               e.preventDefault()
               e.stopPropagation()
@@ -478,6 +505,10 @@ export function FingeringPractice({
           }}
           onChange={(e) => {
             const raw = e.currentTarget.value
+            if (imeComposingRef.current) {
+              setMobileInputValue(raw)
+              return
+            }
             setMobileInputValue(MOBILE_INPUT_SENTINEL)
             if (doneRef.current || pausedRef.current) return
             if (raw.length === 0) {

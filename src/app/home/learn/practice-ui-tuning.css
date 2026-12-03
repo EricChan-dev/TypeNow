@@ -626,7 +626,8 @@
     .practice-shell .dock-btn.btn-main,
     .practice-shell .dock-btn#favoriteBtn.favorited {
         min-width: 46px;
-        height: 38px;
+        min-height: 44px;
+        height: 44px;
         padding: 0 11px;
         gap: 0;
     }
@@ -731,6 +732,16 @@
 
     .practice-shell .answer-reveal-panel {
         top: 96px !important;
+    }
+}
+
+/* 超窄屏触屏端保底：保持 44px 最小触控热区，不被 <=400px 规则压回 34px */
+@media (hover: none) and (pointer: coarse) and (max-width: 400px) {
+    .practice-shell .dock-btn,
+    .practice-shell .dock-btn.btn-main,
+    .practice-shell .dock-btn#favoriteBtn.favorited {
+        min-height: 44px;
+        height: 44px;
     }
 }
 
@@ -1087,7 +1098,7 @@
 
 /* 内容变多后，窄屏/横屏矮窗口里卡片可能超出视口：给它一个上限并允许内部滚动 */
 .practice-shell .word-detail-card {
-    max-height: calc(100vh - 24px);
+    max-height: calc(100dvh - 24px);
     overflow-y: auto;
 }
 
@@ -2179,7 +2190,7 @@
        是 fixed、底缘在 101px —— 压到 0 时提示会钻到顶栏底下 11px（量的 focus
        态是 -11px，截图里「防御」的顶部被切掉）。24px 是给「顶栏高度随标题
        换行/安全区变化」留的余量。 */
-    .practice-shell:has(.word-input:focus) .cyber-main::before {
+    .practice-shell:has(.word-input:focus, .fg-mobile-input:focus) .cyber-main::before {
         flex: 0 0 24px;
     }
 
@@ -2886,7 +2897,7 @@
 .practice-shell .settings-dropdown-panel {
     width: 468px;
     /* 14 张卡 + 3 个分区标题能顶到 640px 高，1366×768 的笔记本会被截掉下半截 */
-    max-height: min(78vh, 700px);
+    max-height: min(78dvh, 700px);
     overflow-y: auto;
     overscroll-behavior: contain;
     padding: 0 12px 12px;
@@ -3037,7 +3048,7 @@
 .practice-shell .personalization-modal-content,
 .practice-shell .shortcut-modal-content {
     width: min(500px, 92vw);
-    max-height: 86vh;
+    max-height: 86dvh;
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -3567,7 +3578,7 @@
     /* 小屏（SE 667px）上二级弹窗会超出视口，给内容区滚动 */
     .practice-shell .personalization-modal-content,
     .practice-shell .shortcut-modal-content {
-        max-height: 88vh;
+        max-height: 88dvh;
         overflow-y: auto;
     }
 }
@@ -4394,5 +4405,38 @@ html[data-record-viz="dots"] :is(.vis-bar, .isp-vis-bar, .speaking-bar)::after {
   .practice-shell:has(.input-slots-container.slots-many) .full-sentence-image,
   .practice-shell:has(.input-slots-container.slots-many) .full-sentence-image img {
     max-height: 20vh;
+  }
+}
+
+/* ── 拼句模式移动端防横向爆屏 + 触屏操作按钮常显 ─────────────────────────────── */
+@media (max-width: 768px) {
+  .practice-shell .puzzle-answer-area {
+    min-width: 0;
+    width: 100%;
+    max-width: 100%;
+    padding: 20px 14px;
+    box-sizing: border-box;
+  }
+
+  .practice-shell .puzzle-placeholder {
+    white-space: normal;
+    font-size: 1.05rem;
+    text-align: center;
+  }
+
+  .practice-shell .puzzle-answer-word {
+    font-size: 1.25rem;
+    padding: 5px 10px;
+  }
+}
+
+@media (hover: none), (pointer: coarse) {
+  .practice-shell .puzzle-answer-area:not(:has(.puzzle-placeholder)) .puzzle-inline-actions {
+    opacity: 1;
+  }
+
+  .practice-shell .puzzle-inline-btn {
+    min-width: 44px;
+    min-height: 44px;
   }
 }

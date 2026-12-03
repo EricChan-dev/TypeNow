@@ -1561,7 +1561,7 @@ html[data-site-theme="dark"] .ph-opt.is-ok { background: rgba(16, 185, 129, 0.12
   .ph-head { gap: 10px; }
   .ph-title { font-size: 19px; }
   .ph-actions .ph-btn { height: 32px; padding: 0 10px; font-size: 12px; }
-  .ph-hero { padding: 14px; gap: 12px; }
+  .ph-hero { flex-direction: column; align-items: flex-start; padding: 14px; gap: 10px; }
   .ph-hero-ipa { font-size: 34px; }
   .ph-block { padding: 14px; }
   .ph-quiz { padding: 16px; }
@@ -1804,45 +1804,69 @@ html[data-site-theme="dark"] .ph-opt.is-ok { background: rgba(16, 185, 129, 0.12
 .ph-zoom {
   position: fixed;
   inset: 0;
-  z-index: 90;
+  z-index: 200;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 24px;
-  background: rgba(8, 10, 16, 0.82);
+  padding: calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));
+  background: rgba(8, 10, 16, 0.86);
   cursor: zoom-out;
 }
 
+.ph-zoom-stage {
+  max-width: min(1400px, 96vw);
+  max-height: 86dvh;
+  overflow: auto;
+  -webkit-overflow-scrolling: touch;
+  border-radius: 8px;
+  cursor: default;
+}
+
 .ph-zoom-img {
+  display: block;
   width: auto;
   height: auto;
   max-width: min(1400px, 96vw);
-  max-height: 88vh;
+  max-height: 86dvh;
   border-radius: 8px;
   background: #fff;
 }
 
+@media (max-width: 768px) {
+  .ph-zoom-stage {
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .ph-zoom-img {
+    width: max(680px, 100%);
+    max-width: none;
+    max-height: none;
+    height: auto;
+  }
+}
+
 .ph-zoom-close {
-  position: absolute;
-  top: 18px;
-  right: 22px;
-  width: 40px;
-  height: 40px;
+  position: fixed;
+  top: calc(14px + env(safe-area-inset-top));
+  right: calc(16px + env(safe-area-inset-right));
+  z-index: 201;
+  width: 44px;
+  height: 44px;
   border: 0;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.2);
   color: #fff;
   font-size: 24px;
   line-height: 1;
   cursor: pointer;
 }
 
-/* ── 整体放大两号（列表页 + 详情页）─────────────────────────────────────
-   只覆盖字号与少量内距，配色和结构不动。数值按「大两号」取：
-   12 → 14、13 → 15、15 → 18、22 → 28、52 → 62，量与卡片一起涨。
-   放在文件末尾是为了压过前面的原始定义；新写的组件样式在它上面，
-   所以这里不带 .ph-ov-* / .ph-cls-*，避免把刚定的新件又盖回去。
+/* ── 整体放大两号（桌面端，≥821px）─────────────────────────────────────
+   包在 @media (min-width: 821px) 内，确保上方的 @media (max-width: 820px) /
+   @media (max-width: 520px) 窄屏收紧规则不被覆盖。
    ──────────────────────────────────────────────────────────────────── */
+@media (min-width: 821px) {
 .ph-page { font-size: 15px; }
 
 .ph-title { font-size: 28px; }
@@ -1919,6 +1943,7 @@ html[data-site-theme="dark"] .ph-opt.is-ok { background: rgba(16, 185, 129, 0.12
 .ph-chain span { font-size: 13.5px; }
 .ph-myth p { font-size: 14.5px; }
 .ph-cta { font-size: 16px; }
+}
 
 /* 窄屏：速览两列、分类一列、媒体行改成一行一个 */
 @media (max-width: 1100px) {
