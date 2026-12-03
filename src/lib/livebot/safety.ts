@@ -38,6 +38,21 @@ export const HARD_BANNED_WORDS = [
 ] as const
 
 /**
+ * 新号起号期（第 1–7 天）额外硬拦截词：
+ * 起号期严禁任何导流、提软件或转化动作；即便第一层 REWRITE_RULES 将「网站/微信」
+ * 柔化成了「粉丝群飞书资料」，在起号期也必须由第二层立即阻断，防止新号被打营销标签。
+ */
+export const COLD_START_EXTRA_BANNED = [
+  "粉丝群",
+  "进群",
+  "飞书",
+  "资料",
+  "软件",
+  "购买",
+  "下单",
+] as const
+
+/**
  * 需结合上下文边界判定的诱导互动词：
  * 英语直播常讲「拼错单词扣1分」「折扣10」，纯子串匹配「扣1」会误杀正常教学讲解。
  */
@@ -63,7 +78,7 @@ export function cleanViewerName(raw: string): string {
     .join("")
 }
 
-export function sanitizeLiveReply(raw: string, extraBanned: string[] = []): SanitizeResult {
+export function sanitizeLiveReply(raw: string, extraBanned: readonly string[] = []): SanitizeResult {
   let text = String(raw ?? "").trim()
   if (!text) return { blocked: true, rewritten: false, hitWord: "empty", text: "" }
 

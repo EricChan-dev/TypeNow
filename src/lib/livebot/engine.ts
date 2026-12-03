@@ -1,4 +1,4 @@
-import { cleanViewerName, sanitizeLiveReply } from "./safety"
+import { COLD_START_EXTRA_BANNED, cleanViewerName, sanitizeLiveReply } from "./safety"
 import {
   CAROUSEL_POOLS,
   KEYWORD_GROUPS,
@@ -129,7 +129,11 @@ export class LivebotEngine {
     if (keyForGate === "ai_chat") {
       this.lastAiDelegatedAt = null
     }
-    const checked = sanitizeLiveReply(rawText, this.opts.extraBannedWords)
+    const extraBanned =
+      this.opts.stage === "cold_start" && source === "ai"
+        ? [...COLD_START_EXTRA_BANNED, ...this.opts.extraBannedWords]
+        : this.opts.extraBannedWords
+    const checked = sanitizeLiveReply(rawText, extraBanned)
     if (checked.blocked) {
       return { action: "blocked", reason: "banned_word", hitWord: checked.hitWord }
     }

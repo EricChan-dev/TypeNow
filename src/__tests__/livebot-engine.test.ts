@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest"
 import { LivebotEngine } from "@/lib/livebot/engine"
 import { CAROUSEL_POOLS, KEYWORD_GROUPS } from "@/lib/livebot/presets"
-import { sanitizeLiveReply } from "@/lib/livebot/safety"
+import { COLD_START_EXTRA_BANNED, sanitizeLiveReply } from "@/lib/livebot/safety"
 
 describe("LivebotEngine 双阶段策略与安全阀", () => {
   it("新号起号期（cold_start）：默认不刷进场欢迎，问软件也只答方法并引导点关注、绝不提粉丝群", () => {
@@ -157,9 +157,17 @@ describe("LivebotEngine 双阶段策略与安全阀", () => {
 
   it("预设话术自检：KEYWORD_GROUPS 与 CAROUSEL_POOLS 中每一条预设均零违禁、零改写干净通过 sanitizeLiveReply", () => {
     for (const group of KEYWORD_GROUPS) {
-      for (const reply of [...group.coldStartReplies, ...group.convertReplies]) {
+      for (const reply of group.coldStartReplies) {
+        const res = sanitizeLiveReply(reply, COLD_START_EXTRA_BANNED)
+        expect(res, `KEYWORD_GROUPS[${group.id}].coldStartReplies 未干净通过: ${reply}`).toEqual({
+          blocked: false,
+          rewritten: false,
+          text: reply.trim(),
+        })
+      }
+      for (const reply of group.convertReplies) {
         const res = sanitizeLiveReply(reply)
-        expect(res, `KEYWORD_GROUPS[${group.id}] 未干净通过: ${reply}`).toEqual({
+        expect(res, `KEYWORD_GROUPS[${group.id}].convertReplies 未干净通过: ${reply}`).toEqual({
           blocked: false,
           rewritten: false,
           text: reply.trim(),
@@ -169,8 +177,9 @@ describe("LivebotEngine 双阶段策略与安全阀", () => {
 
     for (const [stage, pool] of Object.entries(CAROUSEL_POOLS)) {
       expect(pool.length).toBeGreaterThan(0)
+      const extra = stage === "cold_start" ? COLD_START_EXTRA_BANNED : []
       for (const line of pool) {
-        const res = sanitizeLiveReply(line)
+        const res = sanitizeLiveReply(line, extra)
         expect(res, `CAROUSEL_POOLS[${stage}] 未干净通过: ${line}`).toEqual({
           blocked: false,
           rewritten: false,
@@ -178,6 +187,18 @@ describe("LivebotEngine 双阶段策略与安全阀", () => {
         })
       }
     }
+
+    // 起号期 AI 输出若带引流词或柔化后落入粉丝群，finalizeReply(source="ai") 同样拦截
+    const coldEngine = new LivebotEngine({
+      stage: "cold_start",
+      persona: "mom",
+      previewOnly: false,
+      now: () => 1_000_000,
+    })
+    expect(coldEngine.finalizeReply("@小美 去网站看看吧", "ai", "ai_chat")).toMatchObject({
+      action: "blocked",
+      reason: "banned_word",
+    })
   })
 
   it("冷场轮播、指纹去重、黑名单与硬违禁阻断保护协同生效", () => {
