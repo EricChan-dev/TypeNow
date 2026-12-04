@@ -128,6 +128,24 @@ describe("人名默认填好（线上 PROPN 漏判修复）", () => {
     expect(nameSlots("Tom is my friend.", [])).toEqual(["tom"])
     // 句首的普通形容词不能被当成人名
     expect(nameSlots("Colorful flowers smell sweet.", [])).toEqual([])
+    // 无词性数据时，句中大写的节日/地名/星期/语言/称呼不能误判为人名
+    expect(nameSlots("Merry Christmas!", [])).toEqual([])
+    expect(nameSlots("I live in China and speak English on Monday.", [])).toEqual([])
+  })
+
+  it("同句大写人名（Zheng He / Sun Wukong）不能污染小写普通词（he / sun）", () => {
+    const words = [
+      word("Sun", "PROPN_PERSON"),
+      word("Wukong", "PROPN_PERSON"),
+      word("stood", "VERB"),
+      word("under", "ADP"),
+      word("the", "DET"),
+      word("sun", "NOUN"),
+    ]
+    const hints = buildSlotHints("Sun Wukong stood under the sun.", words)
+    expect(hints[0].isName).toBe(true)
+    expect(hints[1].isName).toBe(true)
+    expect(hints[5].isName).toBe(false)
   })
 })
 
@@ -138,10 +156,11 @@ describe("跨句人名表", () => {
     }
   })
 
-  it("挡得住地名/语言/星期/月份与普通词", () => {
+  it("挡得住地名/语言/星期/月份/大学机构与普通词", () => {
     for (const n of [
       "china", "english", "beijing", "london", "shanghai", "sunday", "monday",
       "august", "christmas", "may", "will", "mark", "bill", "rose", "day", "sun", "us",
+      "boston", "rome", "suzhou", "harvard", "nasa", "big",
     ]) {
       expect(isKnownPersonName(n), n).toBe(false)
     }

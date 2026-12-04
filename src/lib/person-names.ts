@@ -80,9 +80,24 @@ const RAW = `
   zhuge zhurong zilu ziqi zoe
 `
 
+/**
+ * 明确不属于人名的地名/城市/州/大学/机构及拆词误入词（如 `big ben` 拆出的 `big`）。
+ * 历史库中这些词曾被误标为 `PROPN_PERSON` / `人名` 而混入 RAW，这里统一剔除。
+ */
+const EXCLUDED_NON_PERSON_SURFACES = new Set<string>([
+  "ababa", "addis", "aires", "alberta", "angeles", "batumi", "big", "boston", "bts",
+  "buenos", "calais", "carolina", "columbia", "costa", "denver", "dover", "everest",
+  "florence", "florida", "francisco", "fuzhou", "georgia", "grenoble", "harvard",
+  "las", "los", "maryland", "michigan", "milan", "moldova", "nasa", "olympus",
+  "princeton", "rome", "san", "stanford", "suzhou", "thermopylae", "titanic",
+  "vegas", "virginia", "wenchuan", "xian", "ya'an", "zhaoyang",
+])
+
 /** 小写、去标点后的人名集合（查询前请用 cleanWordForNameLookup 清洗）。 */
 export const PERSON_NAME_SURFACES: ReadonlySet<string> = new Set(
-  RAW.split("\n").flatMap((line) => line.trim().split(/\s+/)).filter(Boolean),
+  RAW.split("\n")
+    .flatMap((line) => line.trim().split(/\s+/))
+    .filter((w) => w.length > 0 && !EXCLUDED_NON_PERSON_SURFACES.has(w)),
 )
 
 /** 该词形是否是「有跨句人名证据」的词。 */

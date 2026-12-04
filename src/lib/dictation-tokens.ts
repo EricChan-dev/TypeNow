@@ -65,7 +65,7 @@ export function normalizeQuotes(text: string): string {
 export function dictationTokens(sentence: string): string[] {
   return normalizeQuotes(sentence)
     .toLowerCase()
-    .replace(/[.,!?;:"()—–]/g, " ")
+    .replace(/[.,!?;:"()—–，。？！；：（）【】]/g, " ")
     .split(/\s+/)
     .filter((word) => word.length > 0)
 }
@@ -95,7 +95,9 @@ export function isDictationMatch(userValue: string, expected: string): boolean {
  * 让「什么时候读得到数据」变成隐式条件。
  */
 export function isAutoFilledToken(token: string): boolean {
-  return /\d/.test(token)
+  // 含数字（日期、价格、数量）或不含任何英文字母的纯符号槽位（如 OCR 残留 | / ____ / & / + / = / ~）：
+  // 键盘无法输入或无法通过听写得出，自动预填只读避免卡死。
+  return /\d/.test(token) || !/[a-z]/i.test(token)
 }
 
 /**
@@ -237,7 +239,7 @@ export function splitPracticeWords(sentence: string): PracticeWordToken[] {
   // 标点集必须与 dictationTokens 那份**逐字一致**（含 en dash）。
   // 两份写歪过一次：dictationTokens 抹了 en dash，这里没抹，于是
   // `well–known` 在槽位里是一整个词、在判题时是两个词，测试「同源」当场失败。
-  const runs = /([.,!?;:"()—–]+)|([^.,!?;:"()—–]+)/g
+  const runs = /([.,!?;:"()—–，。？！；：（）【】]+)|([^.,!?;:"()—–，。？！；：（）【】]+)/g
   const nonSpace = /\S+/g
   const out: PracticeWordToken[] = []
   /** 还没归属的句首标点。 */
@@ -327,6 +329,31 @@ function nameAndPosFromWords(words?: Word[] | null): {
  * 三条排除：句首词（大写是句首规定动作，不是人名）、`I`/`I'm`（人称代词，
  * 该练）、不含字母的词（数字已经由 `isAutoFilledToken` 处理）。
  */
+/**
+ * 常见「首字母大写但不是人名」的专有名词与称呼（国家/城市/大洲/语言/星期/月份/节日/标题）。
+ * 用于无 `words` 标注句子的 `looksLikeMidSentenceName` 兜底排除，避免 `Merry Christmas!`、
+ * `in China`、`on Monday`、`speak English` 等被误当人名预填。
+ */
+const NON_PERSON_PROPER_NOUNS = new Set<string>([
+  // 国家/地区/大洲/常见城市
+  "china", "chinese", "america", "american", "usa", "uk", "britain", "british", "england", "english",
+  "france", "french", "germany", "german", "japan", "japanese", "korea", "korean", "russia", "russian",
+  "canada", "canadian", "australia", "australian", "india", "indian", "italy", "italian", "spain", "spanish",
+  "brazil", "mexico", "egypt", "africa", "african", "asia", "asian", "europe", "european",
+  "beijing", "shanghai", "guangzhou", "shenzhen", "hangzhou", "suzhou", "nanjing", "chengdu", "wuhan", "xian", "hong", "kong", "taiwan", "tibet",
+  "london", "paris", "tokyo", "seoul", "rome", "milan", "berlin", "moscow", "sydney", "toronto", "boston", "chicago", "seattle", "new", "york",
+  // 星期与月份
+  "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday",
+  "january", "february", "march", "april", "june", "july", "august", "september", "october", "november", "december",
+  // 节日与季节/天文
+  "christmas", "easter", "halloween", "thanksgiving", "valentine", "spring", "summer", "autumn", "winter",
+  "earth", "mars", "moon", "sun", "god", "internet",
+  // 称呼与常见通用大纲词
+  "mr", "mrs", "ms", "miss", "dr", "prof", "sir", "madam", "mom", "mum", "dad", "mother", "father",
+  "unit", "lesson", "part", "page", "section", "chapter", "grade", "class",
+  "park", "school", "street", "road", "river", "lake", "mountain", "museum", "library", "hospital", "zoo", "hotel", "bank", "university", "college",
+])
+
 function looksLikeMidSentenceName(
   word: string,
   surface: string,
@@ -343,6 +370,7 @@ function looksLikeMidSentenceName(
   // 引号/冒号后面的词是「新的一句话」的开头：`… said: "It's good to share"`
   if (/["“”'‘’:]/.test(prefix)) return false
   if (!/[a-z]/.test(word)) return false
+  if (NON_PERSON_PROPER_NOUNS.has(word)) return false
   return /^[A-Z]/.test(surface)
 }
 
@@ -374,11 +402,14 @@ export function buildSlotHints(text: string, words?: Word[] | null): PracticeSlo
   return tokens.map((token, index) => {
     const key = cleanWordForNameLookup(token.word)
     const pos = posByWord.get(key) ?? ""
+    // 英文人名必以大写字母开头：拦截同句大写姓氏（如 Zheng He / Sun Wukong）污染小写普通词（he / sun）
+    const isCapitalized = /^[A-Z]/.test(token.surface)
     const isName =
-      names.has(key) ||
-      // 词性明确是普通词（形容词/动词/副词…）时，人名表一票否决 —— 见 NON_NAME_POS
-      (!NON_NAME_POS.has(pos) && isKnownPersonName(key)) ||
-      (!isKnownPos(pos) && looksLikeMidSentenceName(token.word, token.surface, index, token.prefix))
+      isCapitalized &&
+      (names.has(key) ||
+        // 词性明确是普通词（形容词/动词/副词…）时，人名表一票否决 —— 见 NON_NAME_POS
+        (!NON_NAME_POS.has(pos) && isKnownPersonName(key)) ||
+        (!isKnownPos(pos) && looksLikeMidSentenceName(token.word, token.surface, index, token.prefix)))
     return { prefix: token.prefix, suffix: token.suffix, isName }
   })
 }
