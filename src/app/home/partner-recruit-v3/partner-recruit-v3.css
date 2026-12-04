@@ -172,6 +172,15 @@
   line-height: 1.8;
 }
 
+/* 桌面端辅助包裹层透明，保持原有单轴几何；移动端再具象化为卡片/横排 */
+.prv3-offer { display: contents; }
+.prv3-free-inline { display: inline; }
+.prv3-company__meta {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+}
+
 /* 首屏数字条：三个数字各说一件事，替代原来挤在一起的小字 */
 .prv3-stats {
   display: grid;
@@ -464,6 +473,7 @@
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 1px;
+  width: 100%;
   max-width: var(--track);
   margin: 44px auto 0;
   padding: 0;
@@ -868,6 +878,11 @@
   font-size: 14.5px;
   line-height: 1.6;
 }
+.prv3-sec--rules .prv3-price b { color: #ffffff; }
+.prv3-sec--rules .prv3-price del {
+  color: rgba(255, 255, 255, 0.76);
+  text-decoration-color: rgba(255, 255, 255, 0.58);
+}
 /* 用 `.prv3 p.xxx`（两个类 + 元素）压过 `.prv3 p`，避免上 !important ——
  * 深色底上的说明文字必须比正文更淡，但这条不该污染整份样式表的优先级。 */
 .prv3 p.prv3-rules__foot {
@@ -913,6 +928,7 @@
   max-width: 46ch;
   margin-left: auto;
   margin-right: auto;
+  text-wrap: balance;
 }
 .prv3 .prv3-company {
   display: grid;
@@ -1221,6 +1237,9 @@ html[data-site-theme="dark"] .prv3-tag {
   color: #93c5fd;
 }
 html[data-site-theme="dark"] .prv3-hero h1 em { color: #60a5fa; }
+html[data-site-theme="dark"] .prv3-price b { color: #93c5fd; }
+html[data-site-theme="dark"] .prv3-sec--rules .prv3-price b { color: #ffffff; }
+html[data-site-theme="dark"] .prv3-end__note .prv3-price b { color: rgba(255, 255, 255, 0.92); }
 html[data-site-theme="dark"] .prv3-stats li { border-left-color: rgba(147, 197, 253, 0.2); }
 html[data-site-theme="dark"] .prv3-stats b { color: #93c5fd; }
 html[data-site-theme="dark"] .prv3-stats span { color: #b6c4d8; }
@@ -1324,26 +1343,27 @@ html[data-site-theme="dark"] .prv3-back__link:hover { color: #60a5fa; }
 
 @media (max-width: 900px) {
   .prv3 { --gutter: 20px; --section-gap: 40px; }
-  /* 窄屏 hero 之上只剩 ~48px（顶栏 + 返回链接，768 实测 48 / 390 实测 45，
-   * 取 48：390 的内容本来就超过一屏，不受 min-height 影响） */
-  .prv3-hero { padding: 40px var(--gutter) 0; min-height: calc(100svh - 48px); }
-  .prv3-hero h1 { font-size: 33px; }
+  .prv3-hero { padding: 24px var(--gutter) 28px; min-height: 0; }
+  .prv3-hero h1 { font-size: 34px; }
   .prv3-hero__lead { font-size: 15px; }
-  .prv3-stats { max-width: 560px; margin-top: 24px; }
-  .prv3-stats b { font-size: 27px; }
-  .prv3-stats li { padding: 2px 12px; }
-  .prv3-shots { grid-template-columns: 1fr; gap: 12px; margin-top: 28px; }
-  .prv3-shots li { aspect-ratio: 16 / 9; }
+  .prv3-stats { max-width: 620px; margin-top: 24px; }
+  .prv3-stats b { font-size: 28px; }
+  .prv3-stats li { padding: 4px 12px; }
+  .prv3-shots { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 26px; }
   .prv3-points {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    margin-top: 32px;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    margin-top: 28px;
+    border-bottom: 1px solid var(--brand-border);
+    border-radius: var(--radius);
   }
-  .prv3-points li:last-child { grid-column: span 2; }
+  .prv3-points li:nth-child(1),
+  .prv3-points li:nth-child(2) { grid-column: span 3; }
+  .prv3-points li:nth-child(n + 3) { grid-column: span 2; }
   .prv3-sec { padding: var(--section-gap) var(--gutter) 0; }
   .prv3-sec--tint,
   .prv3-sec--rules { padding: var(--section-gap) var(--gutter); margin-top: var(--section-gap); }
   .prv3-sec__head h2,
-  .prv3-end h2 { font-size: 23px; }
+  .prv3-end h2 { font-size: 24px; }
   .prv3-pains,
   .prv3-steps,
   .prv3-check,
@@ -1351,184 +1371,388 @@ html[data-site-theme="dark"] .prv3-back__link:hover { color: #60a5fa; }
   .prv3-people__tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .prv3-people__panel { grid-template-columns: 1fr; }
   .prv3-people__img { order: -1; }
-  .prv3-rules > div { grid-template-columns: 80px 1fr; }
-  /* 公司资质：三列在 900 以下会把 18 位信用代码挤成两三行，直接收成一列 */
-  .prv3 .prv3-company { grid-template-columns: 1fr; max-width: 560px; }
-  /* 末屏：竖轴不变，事实贴片从 3 列收成 2 列 */
+  .prv3-rules > div { grid-template-columns: 84px 1fr; }
+  .prv3 .prv3-company { grid-template-columns: 1fr; max-width: 620px; }
   .prv3-end {
     margin-top: 40px;
     padding: 52px var(--gutter) calc(56px + 88px + env(safe-area-inset-bottom));
   }
   .prv3-end__facts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-  .prv3-end h2 { font-size: 23px; }
+  .prv3-end h2 { font-size: 24px; }
   .prv3-end__price b { font-size: 34px; }
-  .prv3-back { max-width: none; padding: 12px var(--gutter) 0; }
+  .prv3-back { max-width: none; margin-bottom: 14px; padding: 0; }
 }
 
-@media (max-width: 560px) {
-  .prv3 { --gutter: 16px; --section-gap: 32px; }
-  .prv3-pains article,
-  .prv3-benefits article,
-  .prv3-steps li,
-  .prv3-people__panel { padding: 16px; }
-  .prv3-pains,
-  .prv3-benefits,
-  .prv3-steps { gap: 12px; }
-  .prv3-sec__head { margin-bottom: 20px; }
-  .prv3-hero h1 { font-size: 27px; }
-  /* 英文行在 27px 标题下跟着缩一档：320 宽下 15px 会折成两行，13px 正好一句一行 */
-  .prv3-hero__en { margin-top: 8px; font-size: 13px; }
-  .prv3-stats { grid-template-columns: 1fr; gap: 12px; max-width: 320px; }
-  .prv3-stats li {
-    flex-direction: row;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 10px 0;
-    border-left: 0;
-    border-top: 1px solid color-mix(in oklab, var(--brand) 14%, transparent);
+/* ── 移动端原生通栏设计（≤768px，接管 .ref-mainbox 外壳与吸底条）──────────── */
+@media (max-width: 768px) {
+  /* 取消外层 .ref-mainbox 的 10px 灰蓝框边与 0.92 缩放：
+   * 1. 让首屏渐变、皇家蓝规则屏与深藏青末屏真正满幅通栏，不留四面白边和底部双倍空洞；
+   * 2. 避免 zoom: 0.92 把字号压碎，同时恢复 position: fixed 吸底条与协议弹窗的真实视口坐标。 */
+  .home-ref-shell .ref-main .ref-mainbox:has(.prv3) {
+    zoom: 1;
+    padding: 0;
+    background: transparent;
   }
-  .prv3-stats li:first-child { border-top: 0; }
-  /* 席位格有三行（数字 / 标签 / 进度）：横排会把进度挤到数字右边变成一长条，
-   * 所以它单独回到竖排，进度行贴左。 */
-  .prv3-stats__seats {
-    display: grid;
-    grid-template-columns: auto 1fr;
-    align-items: baseline;
-    column-gap: 12px;
-    row-gap: 4px;
+
+  .prv3-hero {
+    padding: 14px var(--gutter) 8px;
+    min-height: 0;
   }
-  .prv3-stats__seats b { grid-row: 1; }
-  .prv3-stats__seats span { grid-row: 1; text-align: right; }
-  .prv3-stats__seats em { grid-column: 1 / -1; text-align: left; }
-  .prv3-stats b { font-size: 24px; }
-  .prv3-stats span { text-align: right; }
-  .prv3-facts li { font-size: 13px; padding: 5px 11px; }
-  .prv3-btn { width: 100%; justify-content: center; }
-  .prv3-cta { flex-direction: column; }
-  .prv3-people__tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .prv3-people__tabs button { padding: 10px 11px; gap: 7px; font-size: 13px; }
-  .prv3-people__mono { flex: 0 0 24px; width: 24px; height: 24px; border-radius: 7px; font-size: 12px; }
-  /* 窄屏回本胶囊换行：一长串在 320 宽里会被压成两行小字 */
-  .prv3 p.prv3-payback {
+
+  /* 左上角轻胶囊返回钮 */
+  .prv3-back {
+    margin: 0 0 12px;
+  }
+  .prv3-back__link {
+    padding: 6px 12px;
+    border-radius: 999px;
+    border: 1px solid rgba(148, 163, 184, 0.3);
+    background: rgba(255, 255, 255, 0.78);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+    color: var(--ink);
+    font-size: 12.5px;
+    font-weight: 600;
+  }
+  html[data-site-theme="dark"] .prv3-back__link {
+    background: rgba(15, 23, 42, 0.78);
+    border-color: rgba(148, 163, 184, 0.22);
+    color: #e2e8f0;
+  }
+
+  /* 首屏核心权益主卡：收束 1+2 数据格、回本横幅、主按钮与三零保障 */
+  .prv3-offer {
+    display: flex;
     flex-direction: column;
+    gap: 12px;
+    margin-top: 20px;
+    padding: 15px;
+    border-radius: 20px;
+    border: 1px solid var(--brand-border);
+    background: rgba(255, 255, 255, 0.92);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+    box-shadow: 0 18px 38px -22px rgba(29, 78, 216, 0.28);
+    text-align: left;
+  }
+  html[data-site-theme="dark"] .prv3-offer {
+    background: rgba(15, 23, 42, 0.9);
+    border-color: #1e3a8a;
+    box-shadow: 0 18px 38px -22px rgba(0, 0, 0, 0.65);
+  }
+
+  /* 1+2 Bento 核心指标网格：价格独占顶行镇场，席位与比例左右对称一行不断词 */
+  .prv3-stats {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    max-width: none;
+    margin: 0;
+  }
+  .prv3-stats li {
+    border: 1px solid rgba(37, 99, 235, 0.12);
+    border-radius: 14px;
+    padding: 12px 12px;
+    background: #f8faff;
+    gap: 4px;
     align-items: flex-start;
     text-align: left;
+  }
+  html[data-site-theme="dark"] .prv3-stats li {
+    background: #132038;
+    border-color: rgba(59, 130, 246, 0.22);
+  }
+  .prv3-stats li.prv3-stats__price {
+    grid-column: 1 / -1;
+    order: -1;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 4px 10px;
+    padding: 13px 14px;
+    background: linear-gradient(135deg, #eff6ff 0%, #f8fbff 100%);
+    border-color: var(--brand-border);
+  }
+  html[data-site-theme="dark"] .prv3-stats li.prv3-stats__price {
+    background: linear-gradient(135deg, #162a4d 0%, #111d35 100%);
+    border-color: #2563eb;
+  }
+  .prv3-stats__price b {
+    font-size: 30px;
+    line-height: 1;
+  }
+  .prv3-stats__price em {
+    order: 1;
+    margin-right: auto;
+  }
+  .prv3-stats__price em del {
+    margin-left: 0;
+    font-size: 14px;
+  }
+  .prv3-stats__price span {
+    order: 2;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: rgba(37, 99, 235, 0.1);
+    color: var(--brand-strong);
+    font-size: 12px;
+    font-weight: 700;
+  }
+  html[data-site-theme="dark"] .prv3-stats__price span {
+    background: rgba(96, 165, 250, 0.16);
+    color: #93c5fd;
+  }
+  .prv3-stats__seats b,
+  .prv3-stats__rate b {
+    font-size: 23px;
+    line-height: 1.1;
+  }
+  .prv3-stats__seats span,
+  .prv3-stats__rate span {
+    font-size: 12.5px;
+    line-height: 1.35;
+  }
+  .prv3-stats__seats em {
+    margin-top: 2px;
+    font-size: 11.5px;
+    line-height: 1.35;
+  }
+  .prv3-stats__seats em strong {
+    font-size: 12.5px;
+  }
+
+  /* 2 单即回本内嵌横幅 */
+  .prv3 p.prv3-payback {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 3px;
+    width: 100%;
+    margin: 0;
+    padding: 11px 13px;
+    border-radius: 13px;
+    border: 1px solid rgba(37, 99, 235, 0.2);
+    background: linear-gradient(90deg, rgba(37, 99, 235, 0.08) 0%, rgba(37, 99, 235, 0.02) 100%);
+    box-shadow: none;
+    text-align: left;
+  }
+  html[data-site-theme="dark"] .prv3 p.prv3-payback {
+    background: linear-gradient(90deg, rgba(37, 99, 235, 0.22) 0%, rgba(30, 58, 138, 0.12) 100%);
+    border-color: rgba(96, 165, 250, 0.28);
+  }
+  .prv3-payback b { font-size: 14.5px; }
+  .prv3-payback span { font-size: 12.5px; line-height: 1.5; }
+
+  /* 主按钮在卡片内居中满宽，三零费用保障贴底托底 */
+  .prv3-offer .prv3-cta {
+    order: 3;
+    margin-top: 2px;
+  }
+  .prv3-offer .prv3-btn {
+    width: 100%;
+    min-height: 48px;
+    justify-content: center;
+    border-radius: 14px;
+    font-size: 15.5px;
+  }
+  .prv3 .prv3-fees {
+    order: 4;
+    margin: 0 auto;
+    padding-top: 2px;
+  }
+
+  /* 真人实拍改为原生横向磁吸画廊，省去 3 张竖排大图的冗长刷屏 */
+  .prv3-shots {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 82%;
+    grid-template-columns: none;
+    gap: 12px;
+    margin: 22px calc(-1 * var(--gutter)) 0;
+    padding: 0 var(--gutter) 4px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    touch-action: pan-x pan-y;
+    scrollbar-width: none;
+  }
+  .prv3-shots::-webkit-scrollbar { display: none; }
+  .prv3-shots li {
+    scroll-snap-align: start;
+    aspect-ratio: 16 / 10;
     border-radius: 16px;
-    padding: 12px 16px;
   }
-  .prv3-end__facts { grid-template-columns: 1fr; }
-  .prv3-end__payback { flex-direction: column; align-items: center; }
-}
 
-/* ── 手机端再加一档紧凑（2026-11 用户：布局要再紧凑些，字体小点，总体紧凑些）──
- * 390×844 实测整页 8577px ≈ 10 屏，读完要滑十次；广告页的密度应该更高。
- * 这里只压「留白与字号」，不动结构：轨道、栅格断点、卡片层级全部保留，
- * 所以 900/1100 两档桌面布局完全不受影响。
- * 目标是把每屏的字数密度提上来，而不是靠删内容变短。 */
-@media (max-width: 560px) {
-  .prv3 {
-    --gutter: 13px;
-    --section-gap: 24px;
-    --radius: 14px;
+  /* 痛点改为左编号徽标 + 右正文的紧凑杂志卡片 */
+  .prv3-pains article {
+    display: grid;
+    grid-template-columns: 38px 1fr;
+    gap: 13px;
+    align-items: start;
+    padding: 16px;
   }
-  /* 正文行高从 1.75 收到 1.62：中文 1.75 是长文阅读的舒适值，
-   * 但这里是短句海报页，行距过大会把段落之间顶得很散。 */
-  .prv3 p { line-height: 1.62; }
+  .prv3-pains__n {
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    margin-bottom: 0;
+    border-radius: 11px;
+    background: var(--brand-soft);
+    border: 1px solid var(--brand-border);
+    color: var(--brand-strong);
+    font-size: 14px;
+  }
+  html[data-site-theme="dark"] .prv3-pains__n {
+    background: #16243f;
+    border-color: #1e3a8a;
+    color: #93c5fd;
+  }
 
-  /* 首屏不再强制占满一屏：手机上一屏只放得下标题 + 三行说明，
-   * 底部留 170px 空白反而像没加载完。让内容自己决定高度。 */
-  .prv3-hero { min-height: 0; padding: 14px var(--gutter) 0; }
-  .prv3-hero h1 { font-size: 23px; line-height: 1.28; }
-  .prv3-hero__en { margin-top: 6px; font-size: 11.5px; }
-  .prv3-hero__lead { margin-top: 8px; font-size: 13px; }
+  /* 适合人群改为无缝上图下文一体卡 */
+  .prv3-people__panel {
+    gap: 0;
+    padding: 0;
+    overflow: hidden;
+  }
+  .prv3-people__img {
+    aspect-ratio: 16 / 9;
+    border-radius: 0;
+  }
+  .prv3-people__copy {
+    padding: 18px 16px;
+  }
+  .prv3-people__pill {
+    margin-top: 12px;
+  }
 
-  .prv3-stats { margin-top: 14px; gap: 0; }
-  .prv3-stats li { padding: 7px 0; }
-  .prv3-stats b { font-size: 20px; }
-  .prv3-stats span { font-size: 12.5px; }
-  .prv3-stats__seats { row-gap: 2px; }
+  /* 三步流程改为左序号 + 右说明紧凑动线卡 */
+  .prv3-steps li {
+    display: grid;
+    grid-template-columns: 36px 1fr;
+    gap: 13px;
+    align-items: start;
+    padding: 16px;
+  }
+  .prv3-steps__n {
+    width: 36px;
+    height: 36px;
+    margin-bottom: 0;
+    border-radius: 10px;
+  }
 
-  .prv3-facts { margin-top: 12px; gap: 6px; }
-  .prv3-facts li { font-size: 11.5px; padding: 4px 9px; }
+  /* 门槛自检合为一张清爽清单面板 */
+  .prv3-check {
+    gap: 0;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: #ffffff;
+    overflow: hidden;
+  }
+  html[data-site-theme="dark"] .prv3-check {
+    background: #0f172a;
+    border-color: #1e293b;
+  }
+  .prv3-check li {
+    grid-template-columns: 30px 1fr;
+    gap: 12px;
+    padding: 14px 16px;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    border-radius: 0;
+    background: transparent;
+  }
+  html[data-site-theme="dark"] .prv3-check li {
+    background: transparent;
+    border-bottom-color: #1e293b;
+  }
+  .prv3-check li:last-child { border-bottom: 0; }
+  .prv3-check li > span {
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 999px;
+    background: var(--brand-soft);
+    color: var(--brand-strong);
+    font-size: 11.5px;
+  }
+  html[data-site-theme="dark"] .prv3-check li > span {
+    background: #16243f;
+    color: #93c5fd;
+  }
 
-  .prv3 p.prv3-payback { padding: 9px 12px; font-size: 12.5px; line-height: 1.55; }
+  /* 公司资质改为左图标 + 右工商信息的紧凑背书条 */
+  .prv3-company article {
+    grid-template-columns: 42px 1fr;
+    justify-items: start;
+    align-items: center;
+    gap: 13px;
+    padding: 14px 16px;
+    text-align: left;
+  }
+  .prv3-company__icon {
+    width: 42px;
+    height: 42px;
+    margin-bottom: 0;
+    border-radius: 12px;
+  }
+  .prv3-company__meta {
+    justify-items: start;
+    gap: 2px;
+  }
 
-  .prv3-cta { margin-top: 12px; gap: 8px; }
-  .prv3-btn { padding: 11px 16px; font-size: 13.5px; }
+  /* 末屏精确衔接底部 5-tab 导航栏，不再留双倍空白 */
+  .prv3-end {
+    --tabbar-safe: max(0px, env(safe-area-inset-bottom) - var(--app-bottom-gap, 0px));
+    margin-top: 36px;
+    padding: 42px var(--gutter) calc(36px + 56px + var(--tabbar-safe) + var(--app-bottom-gap, 0px));
+  }
 
-  .prv3-shots { margin-top: 14px; gap: 9px; }
-
-  .prv3-sec__head { margin-bottom: 12px; }
-  .prv3-sec__head h2 { font-size: 18.5px; line-height: 1.3; }
-  .prv3-sec__head p { margin-top: 6px; font-size: 13px; }
-
-  .prv3-pains article,
-  .prv3-benefits article,
-  .prv3-steps li,
-  .prv3-people__panel { padding: 12px; }
-  .prv3-pains,
-  .prv3-benefits,
-  .prv3-steps { gap: 9px; }
-  .prv3-pains h3,
-  .prv3-benefits h3,
-  .prv3-steps h3 { font-size: 15.5px; }
-  .prv3-pains p,
-  .prv3-benefits p,
-  .prv3-steps p,
-  .prv3-people__copy p { margin-top: 5px; font-size: 13px; }
-
-  .prv3-people__copy h3 { font-size: 18px; }
-  .prv3-people__tabs { gap: 8px; }
-  /* 佣金表是全页最费屏的一块：七行各 15px 上下内边距 + 14px 列间距，
-   * 390 宽下每行本来就折两行，七行吃掉将近一屏半。 */
-  .prv3-rules > div { grid-template-columns: 56px 1fr; gap: 8px; padding: 10px 12px; }
-  .prv3-rules dt { font-size: 12px; }
-  .prv3-rules dd { font-size: 12.5px; line-height: 1.55; }
-  .prv3-rules__foot { margin-top: 10px; font-size: 11.5px; }
-  .prv3 .prv3-company__label,
-  .prv3-company__value { font-size: 12.5px; }
-
-  /* 末屏：深蓝收口保留，只收紧上半部的空白与标题；底部为 tab 栏 + 吸底条让位 */
-  .prv3-end { margin-top: 22px; padding: 32px var(--gutter) calc(96px + 88px + env(safe-area-inset-bottom)); }
-  .prv3-end h2 { font-size: 19px; }
-  .prv3-end__price b { font-size: 28px; }
-  .prv3-end__lead { margin-top: 8px; font-size: 13px; }
-  .prv3-end__facts { gap: 8px; }
-  .prv3-end__note,
-  .prv3-end__free { font-size: 12px; }
-  .prv3-faq button { padding: 13px 14px; font-size: 14px; }
-}
-
-@media (max-width: 768px) {
+  /* 智能滚动感知吸底转化条：首尾屏自动隐藏，中途丝滑浮现，避让 iOS 浮动工具栏 */
   .prv3-sticky-bar {
+    --tabbar-safe: max(0px, env(safe-area-inset-bottom) - var(--app-bottom-gap, 0px));
     position: fixed;
     left: 12px;
     right: 12px;
-    bottom: calc(66px + env(safe-area-inset-bottom));
+    bottom: calc(66px + var(--tabbar-safe) + var(--app-bottom-gap, 0px));
     z-index: 35;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
-    padding: 9px 12px 9px 14px;
+    gap: 12px;
+    padding: 10px 12px 10px 16px;
     border: 1px solid var(--brand-border);
-    border-radius: 14px;
-    background: rgba(255, 255, 255, 0.94);
-    -webkit-backdrop-filter: blur(12px);
-    backdrop-filter: blur(12px);
-    box-shadow: 0 10px 28px -12px rgba(15, 23, 42, 0.28);
+    border-radius: 16px;
+    background: rgba(255, 255, 255, 0.95);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+    box-shadow: 0 12px 32px -10px rgba(15, 23, 42, 0.32);
+    opacity: 0;
+    transform: translateY(14px);
+    pointer-events: none;
+    transition: opacity 0.22s ease, transform 0.22s ease;
+  }
+  .prv3-sticky-bar.is-visible {
+    opacity: 1;
+    transform: translateY(0);
+    pointer-events: auto;
   }
   .prv3-sticky-bar__meta {
     display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 4px 6px;
+    flex-direction: column;
+    gap: 2px;
     min-width: 0;
+  }
+  .prv3-sticky-bar__price {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
   }
   .prv3-sticky-bar__meta strong {
     color: var(--brand-strong);
-    font-size: 18px;
+    font-size: 20px;
     font-weight: 800;
     line-height: 1;
     font-variant-numeric: tabular-nums;
@@ -1536,34 +1760,151 @@ html[data-site-theme="dark"] .prv3-back__link:hover { color: #60a5fa; }
   .prv3-sticky-bar__meta del {
     margin-left: 0;
     color: var(--strike);
-    font-size: 12px;
+    font-size: 12.5px;
     font-weight: 600;
   }
   .prv3-sticky-bar__meta span {
-    flex-basis: 100%;
     color: var(--muted);
-    font-size: 11px;
+    font-size: 11.5px;
+    font-weight: 500;
     line-height: 1.3;
   }
   .prv3-sticky-bar__btn {
     flex: 0 0 auto;
-    height: 38px;
-    padding: 0 18px;
+    height: 40px;
+    padding: 0 20px;
     border: 0;
     border-radius: 999px;
     background: var(--brand);
     color: #ffffff;
-    font-size: 13.5px;
+    font-size: 14px;
     font-weight: 700;
     white-space: nowrap;
     cursor: pointer;
+    box-shadow: 0 8px 18px -8px color-mix(in oklab, var(--brand) 75%, transparent);
   }
   html[data-site-theme="dark"] .prv3-sticky-bar {
-    background: rgba(15, 23, 42, 0.94);
+    background: rgba(15, 23, 42, 0.95);
     border-color: #1e3a8a;
-    box-shadow: 0 10px 28px -10px rgba(0, 0, 0, 0.6);
+    box-shadow: 0 12px 32px -8px rgba(0, 0, 0, 0.65);
   }
   html[data-site-theme="dark"] .prv3-sticky-bar__meta strong {
     color: #93c5fd;
   }
+}
+
+/* ── 手机端精细字号与间距节奏（≤560px，zoom 已恢复 1:1 物理清晰度）────────── */
+@media (max-width: 560px) {
+  .prv3 { --gutter: 16px; --section-gap: 32px; }
+  .prv3 p { line-height: 1.66; }
+
+  .prv3-tag { padding: 5px 12px; font-size: 12.5px; }
+  .prv3-hero h1 { margin-top: 14px; font-size: 30px; line-height: 1.22; }
+  .prv3-hero__en { margin-top: 8px; font-size: 13px; line-height: 1.5; }
+  .prv3-hero__lead { margin-top: 10px; font-size: 14px; line-height: 1.66; text-wrap: pretty; }
+
+  /* 上 2 下 3 对称卖点 Bento 格 */
+  .prv3-points {
+    margin-top: 14px;
+    border-radius: 16px;
+  }
+  .prv3-points li {
+    padding: 12px 8px;
+    gap: 3px;
+  }
+  .prv3-points b { font-size: 14px; }
+  .prv3-points span { font-size: 12px; }
+  .prv3-points del { font-size: 11px; margin-left: 3px; }
+
+  /* 区块标题与卡片统一精致比例 */
+  .prv3-sec__head { margin-bottom: 16px; }
+  .prv3-sec__head h2 { font-size: 21px; line-height: 1.32; }
+  .prv3-sec__head p { margin-top: 6px; font-size: 13.5px; }
+
+  .prv3-pains,
+  .prv3-benefits,
+  .prv3-steps,
+  .prv3-support { gap: 10px; }
+  .prv3-benefits article,
+  .prv3-support article {
+    grid-template-columns: 44px 1fr;
+    gap: 13px;
+    padding: 16px;
+  }
+  .prv3-benefits__icon,
+  .prv3-support__icon {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    font-size: 17px;
+  }
+  .prv3-pains h3,
+  .prv3-benefits h3,
+  .prv3-steps h3,
+  .prv3-support h3 { font-size: 16px; line-height: 1.42; }
+  .prv3-pains p,
+  .prv3-benefits p,
+  .prv3-steps p,
+  .prv3-support p,
+  .prv3-people__copy p { margin-top: 5px; font-size: 13.5px; }
+
+  .prv3-common { padding: 18px 16px; }
+  .prv3-common > p { font-size: 14px; line-height: 1.72; }
+  .prv3-common li { font-size: 13px; }
+
+  .prv3-people__tabs { gap: 8px; margin-bottom: 12px; }
+  .prv3-people__tabs button { padding: 10px 12px; gap: 8px; font-size: 13.5px; border-radius: 12px; }
+  .prv3-people__mono { flex: 0 0 26px; width: 26px; height: 26px; border-radius: 8px; font-size: 12.5px; }
+  .prv3-people__copy h3 { font-size: 18px; line-height: 1.38; }
+
+  .prv3-check p { font-size: 14px; line-height: 1.55; }
+
+  /* 规则表左列保持 78px，让「会员卡首单 / 会员卡续费」5 字标签一行对齐不折行 */
+  .prv3-rules > div { grid-template-columns: 78px 1fr; gap: 12px; padding: 12px 14px; }
+  .prv3-rules dt { font-size: 13px; }
+  .prv3-rules dd { font-size: 13.5px; line-height: 1.58; }
+  .prv3 p.prv3-rules__foot { margin-top: 14px; font-size: 12px; }
+  .prv3-rules__cta .prv3-btn { width: 100%; justify-content: center; border-radius: 14px; min-height: 48px; }
+
+  .prv3-faq { gap: 8px; }
+  .prv3-faq button { padding: 15px 16px; font-size: 14.5px; }
+  .prv3-faq p { padding: 0 16px 15px; font-size: 13.5px; }
+
+  .prv3-company__label { font-size: 12px; }
+  .prv3-company__value { font-size: 14px; }
+
+  /* 末屏收束：保留 2×3 事实贴片双列网格，告别单列 6 大框冗长滚屏 */
+  .prv3-end h2 { margin-top: 14px; font-size: 22px; }
+  .prv3 p.prv3-end__lead { margin-top: 10px; font-size: 13.5px; line-height: 1.7; }
+  .prv3 p.prv3-end__price { margin-top: 20px; }
+  .prv3-end__price b { font-size: 34px; }
+  .prv3-end__price del { font-size: 15px; }
+  .prv3 p.prv3-end__payback {
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    width: 100%;
+    padding: 12px 14px;
+    border-radius: 14px;
+  }
+  .prv3-end__payback b { font-size: 15px; }
+  .prv3-end__payback span { font-size: 12.5px; }
+  .prv3-end .prv3-cta { margin-top: 18px; }
+  .prv3-end .prv3-btn { width: 100%; min-height: 48px; justify-content: center; border-radius: 14px; }
+  .prv3 p.prv3-end__note,
+  .prv3 p.prv3-end__support,
+  .prv3 .prv3-end__free { font-size: 12.5px; line-height: 1.68; }
+  .prv3-end__facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 24px;
+  }
+  .prv3-end__facts > div { padding: 12px; border-radius: 12px; }
+  .prv3-end__facts dt { font-size: 12px; }
+  .prv3-end__facts dd { margin-top: 4px; font-size: 13px; line-height: 1.5; }
+}
+
+@media (max-width: 360px) {
+  .prv3-hero h1 { font-size: 26px; }
+  .prv3-end__facts { grid-template-columns: 1fr; }
 }

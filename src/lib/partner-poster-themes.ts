@@ -112,10 +112,10 @@ export interface PartnerPackHighlight {
 
 export const PARTNER_PACK_INFO = {
   version: "2026-12",
-  sizeHint: "约 8 MB · ZIP 压缩包（含 37 份图文与竖屏视频，手机/电脑解压即用）",
+  sizeHint: "约 11 MB · ZIP 压缩包（全套 JPG / MP4 / PDF，手机电脑直接打开）",
   downloadUrl:
     process.env.NEXT_PUBLIC_PARTNER_PACK_URL ||
-    "https://cdn.typenow.cn/partner-pack/miaoxue-partner-pack-2026-12-2dc31b62.zip",
+    "https://cdn.typenow.cn/partner-pack/miaoxue-partner-pack-2026-12-3d617371.zip",
   highlights: [
     {
       tag: "00 必读 SOP",

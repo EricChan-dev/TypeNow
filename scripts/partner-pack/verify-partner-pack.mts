@@ -10,7 +10,7 @@ const ZIP_PATH = path.join(PACK_ROOT, "miaoxue-partner-pack-2026-12.zip")
 
 const EXPECTED_FILES = [
   "00-新手必读-7天启动与防封号SOP/00-合伙人7天快速启动与防封号一图懂.jpg",
-  "00-新手必读-7天启动与防封号SOP/合伙人实操SOP与常见客户答疑QA.md",
+  "00-新手必读-7天启动与防封号SOP/合伙人实操SOP与常见客户答疑QA.pdf",
   "01-微信私域配图-实机实拍（配个人链接发圈发群）/01-2026新课标同步课本实拍.jpg",
   "01-微信私域配图-实机实拍（配个人链接发圈发群）/02-3D场景句图听写闯关.jpg",
   "01-微信私域配图-实机实拍（配个人链接发圈发群）/03-词块拼图进阶训练.jpg",
@@ -19,13 +19,13 @@ const EXPECTED_FILES = [
   "01-微信私域配图-实机实拍（配个人链接发圈发群）/06-48国际音标零基础跟学.jpg",
   "01-微信私域配图-实机实拍（配个人链接发圈发群）/07-1100门全年龄段课程矩阵.jpg",
   "01-微信私域配图-实机实拍（配个人链接发圈发群）/08-高颜值糖果键盘闯关体验.jpg",
-  "02-小红书种草套图-3比4无码无水印/小红书5套爆款标题与正文改写模板.md",
+  "02-小红书种草套图-3比4无码无水印/小红书5套爆款标题与正文改写模板.pdf",
   "02-小红书种草套图-3比4无码无水印/组1-K12家长-新课标同步不费妈/01-封面.jpg",
   "02-小红书种草套图-3比4无码无水印/组1-K12家长-新课标同步不费妈/04-免费体验总结.jpg",
   "02-小红书种草套图-3比4无码无水印/组2-考级考研-治好英语看得懂写不出/01-封面.jpg",
   "02-小红书种草套图-3比4无码无水印/组3-成人口语-48音标与整句输出/01-封面.jpg",
   "02-小红书种草套图-3比4无码无水印/组4-通用方法-每天免费30分钟打字闯关/01-封面.jpg",
-  "03-短视频竖屏无码切片-9比16抖音视频号/短视频30秒口播逐字稿4套.md",
+  "03-短视频竖屏无码切片-9比16抖音视频号/短视频30秒口播逐字稿4套.pdf",
   "03-短视频竖屏无码切片-9比16抖音视频号/01-3D句图沉浸敲句连击闯关-竖屏无码.mp4",
   "03-短视频竖屏无码切片-9比16抖音视频号/02-糖果键盘打字解压实录-竖屏无码.mp4",
   "03-短视频竖屏无码切片-9比16抖音视频号/03-2026课本同步与千门课程速览-竖屏无码.mp4",
@@ -61,7 +61,19 @@ function main() {
   }
 
   const allFiles = walkFiles(BUNDLE_DIR)
-  console.log(`✓ 目录文件总数核验通过: 共 ${allFiles.length} 个文件`)
+  const leftoverMds = allFiles.filter((f) => f.endsWith(".md"))
+  if (leftoverMds.length > 0) {
+    throw new Error(`素材包内仍残留普通用户不便打开的 .md 文件: ${leftoverMds.join(", ")}`)
+  }
+  const pdfFiles = allFiles.filter((f) => f.endsWith(".pdf"))
+  if (pdfFiles.length !== 3) {
+    throw new Error(`预期包含 3 份 PDF 文档，实际找到 ${pdfFiles.length} 份`)
+  }
+  for (const pdf of pdfFiles) {
+    const head = fs.readFileSync(pdf).subarray(0, 5).toString("ascii")
+    if (head !== "%PDF-") throw new Error(`非法 PDF 文件头: ${pdf}`)
+  }
+  console.log(`✓ 目录文件总数核验通过: 共 ${allFiles.length} 个文件（含 3 份标准 PDF，0 份 .md 残留）`)
 
   // 2. 扫描离线包全部 Markdown、构建脚本及 promo-pack README，零禁用词且零 349.5 旧口径
   const textTargets = [
@@ -92,8 +104,8 @@ function main() {
   const zipList = execFileSync("python3", ["-m", "zipfile", "-l", ZIP_PATH], {
     encoding: "utf8",
   })
-  if (!zipList.includes("00-新手必读") || zipList.includes(".DS_Store")) {
-    throw new Error("ZIP 内中文目录名编码异常或混入 .DS_Store")
+  if (!zipList.includes("00-新手必读") || zipList.includes(".DS_Store") || zipList.includes(".md")) {
+    throw new Error("ZIP 内中文目录名编码异常、混入 .DS_Store 或仍含 .md 文件")
   }
   console.log(`✓ ZIP 压缩包核验通过: ${(zipBytes / 1024 / 1024).toFixed(2)} MB，UTF-8 中文路径正常`)
   console.log("\n✅ 离线素材包完整性与合规审计全部通过")

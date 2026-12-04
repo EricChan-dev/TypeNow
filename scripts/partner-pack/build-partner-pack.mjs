@@ -110,215 +110,333 @@ async function renderHtmlToImage(browser, { html, width, height, autoHeight = fa
 }
 
 // ============================================================================
-// 1. 生成 Markdown 实操手册、小红书模板与短视频口播稿
+// 1. 渲染 3 份可复制文字的高清排版 PDF 文档（替代普通用户打不开的 .md 文件）
 // ============================================================================
-function writeMarkdownDocs() {
-  fs.writeFileSync(
-    path.join(DIRS.d00, "合伙人实操SOP与常见客户答疑QA.md"),
-    `# 喵学未来 · 合伙人 7 天快速启动 SOP 与客户常见答疑手册
+async function renderHtmlToPdf(browser, { badge, title, subtitle, bodyHtml, outPath }) {
+  const html = `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"/><style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    @page { size: A4; margin: 13mm 13mm 15mm 13mm; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+      color: #0F172A; font-size: 13.5px; line-height: 1.68;
+      -webkit-print-color-adjust: exact; print-color-adjust: exact;
+    }
+    .doc-hero {
+      background: linear-gradient(135deg, #0F172A 0%, #1E3A8A 100%);
+      color: #FFFFFF; border-radius: 16px; padding: 24px 28px; margin-bottom: 18px;
+    }
+    .doc-brand { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+    .doc-brand-left { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 15px; color: #93C5FD; }
+    .doc-brand-left img { width: 28px; height: 28px; border-radius: 7px; background: #fff; }
+    .doc-badge {
+      background: rgba(56,189,248,0.2); border: 1px solid rgba(125,211,252,0.45);
+      color: #BAE6FD; padding: 3px 11px; border-radius: 999px; font-size: 11.5px; font-weight: 700;
+    }
+    .doc-hero h1 { font-size: 23px; font-weight: 800; line-height: 1.28; color: #FFFFFF; }
+    .doc-hero p { font-size: 13px; color: #CBD5E1; margin-top: 6px; line-height: 1.55; }
+    .tip-box {
+      background: #EFF6FF; border-left: 4px solid #2563EB; border-radius: 10px;
+      padding: 12px 16px; margin-bottom: 16px; font-size: 13px; color: #1E3A8A;
+      break-inside: avoid; page-break-inside: avoid;
+    }
+    .warn-box {
+      background: #FFFBEB; border-left: 4px solid #D97706; border-radius: 10px;
+      padding: 12px 16px; margin-bottom: 16px; font-size: 13px; color: #92400E;
+      break-inside: avoid; page-break-inside: avoid;
+    }
+    h2 {
+      font-size: 17px; font-weight: 800; color: #0F172A;
+      margin: 20px 0 10px; padding-bottom: 6px; border-bottom: 2px solid #E2E8F0;
+      break-after: avoid; page-break-after: avoid;
+    }
+    .card {
+      background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 12px;
+      padding: 14px 18px; margin-bottom: 12px;
+      break-inside: avoid; page-break-inside: avoid;
+    }
+    .card-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px;
+    }
+    .card-title { font-size: 15px; font-weight: 800; color: #0F172A; }
+    .pill {
+      display: inline-block; background: #DBEAFE; color: #1D4ED8;
+      padding: 2px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 700;
+    }
+    .copy-block {
+      background: #FFFFFF; border: 1px dashed #94A3B8; border-radius: 10px;
+      padding: 12px 14px; margin-top: 8px; font-size: 13.5px; color: #1E293B; line-height: 1.72;
+    }
+    .copy-label { font-size: 11.5px; font-weight: 700; color: #2563EB; margin-bottom: 4px; display: block; }
+    ul, ol { padding-left: 20px; margin-top: 6px; }
+    li { margin-bottom: 4px; }
+    table {
+      width: 100%; border-collapse: collapse; margin: 10px 0 14px; font-size: 12.5px;
+      break-inside: avoid; page-break-inside: avoid;
+    }
+    th { background: #0F172A; color: #FFFFFF; padding: 9px 12px; text-align: left; font-weight: 700; }
+    td { padding: 9px 12px; border: 1px solid #CBD5E1; vertical-align: top; line-height: 1.55; }
+    .ok { color: #059669; font-weight: 800; }
+    .no { color: #DC2626; font-weight: 800; }
+    .foot {
+      margin-top: 18px; padding-top: 10px; border-top: 1px solid #E2E8F0;
+      font-size: 11.5px; color: #64748B; text-align: center;
+    }
+  </style></head><body>
+    <div class="doc-hero">
+      <div class="doc-brand">
+        <div class="doc-brand-left">
+          <img src="${ICON_URL}" alt="" />
+          <span>喵学未来 · 合伙人官方推广手册</span>
+        </div>
+        <span class="doc-badge">${badge}</span>
+      </div>
+      <h1>${title}</h1>
+      <p>${subtitle}</p>
+    </div>
+    ${bodyHtml}
+    <div class="foot">喵学未来 · 北京喵学科技有限公司（统一社会信用代码 91110114MAKRU1LX8N · 京ICP备2026079515号）· 本文档支持手机/电脑直接选中复制文字</div>
+  </body></html>`
 
-> 欢迎加入喵学未来合伙人体系！本素材包按**「先让人免费体验上瘾，再自然成交转化」**的高转化逻辑整理。
-> 记住核心优势：**好友通过你的专属邀请链接或专属二维码注册即长期绑定**，后续无论何时首购或续费，佣金都自动归属你名下。
+  const context = await browser.newContext()
+  const page = await context.newPage()
+  const tmpHtml = path.join(TMP_DIR, `pdf-${Date.now()}-${Math.random().toString(36).slice(2, 7)}.html`)
+  fs.writeFileSync(tmpHtml, html, "utf8")
+  await page.goto(pathToFileURL(tmpHtml).href, { waitUntil: "load" })
+  await page.pdf({
+    path: outPath,
+    format: "A4",
+    printBackground: true,
+  })
+  await context.close()
+  const kb = (fs.statSync(outPath).size / 1024).toFixed(1)
+  console.log(`  [PDF] ${path.relative(BUNDLE_DIR, outPath)} (${kb} KB)`)
+}
 
----
+async function buildPdfDocs(browser) {
+  // PDF 1: 00-SOP 与客户答疑手册
+  await renderHtmlToPdf(browser, {
+    badge: "00 新手必读 · 手机电脑直开",
+    title: "合伙人 7 天快速启动 SOP 与客户常见答疑手册",
+    subtitle: "先用「每天免费 30 分钟」低阻力锁客 · 好友注册即长期绑定 · 会员首单 60% / 续费 50% / 合伙人版 60%",
+    outPath: path.join(DIRS.d00, "合伙人实操SOP与常见客户答疑QA.pdf"),
+    bodyHtml: `
+      <div class="tip-box">
+        <strong>核心转化逻辑：</strong>好友通过你的<strong>专属邀请链接</strong>或<strong>专属二维码海报</strong>注册即长期绑定关系，后续无论何时首购或续费，佣金都自动归属你名下。先邀请对方免费体验 30 分钟，成交阻力最小！
+      </div>
 
-## 一、7 天快速启动清单（新手照做即可）
+      <h2>一、7 天快速启动清单（新手照做即可）</h2>
+      <div class="card">
+        <div class="card-head"><span class="card-title">第 1 天：备好自己的专属归因入口 + 亲身体验 10 分钟</span><span class="pill">准备动作</span></div>
+        <ol>
+          <li>登录网站进入<strong>「推广中心 → 分享工具」</strong>：复制保存你的专属邀请链接，并在「分享海报」子栏把 <strong>4 款人群主题海报</strong>（通用闯关 / K12 课本同步 / 考级考研 / 成人口语）各存一张到手机相册（已自动嵌入你的专属二维码）。</li>
+          <li>亲自选一门课练 5~10 句，顺手截 1~2 张你自己的真实闯关连击或语法拆解图——<strong>熟人最信你亲自在用的真实截图</strong>。</li>
+        </ol>
+      </div>
 
-### 第 1 天：备好自己的专属归因入口 + 亲身体验 10 分钟
-1. 登录网站进入**「推广中心 → 分享工具」**：
-   - 复制保存你的**专属邀请链接**（如 \`https://.../ref/你的邀请码\`）；
-   - 在「专属海报」子栏，把 **4 款人群主题海报**（通用闯关 / K12 课本同步 / 考级考研 / 成人口语）各保存一张到手机相册（已自动印上你的专属二维码）。
-2. 亲自选一门课练 5~10 句，顺手截 1~2 张你自己的真实闯关连击或语法拆解图——**熟人最信你亲自在用的真实截图**。
+      <div class="card">
+        <div class="card-head"><span class="card-title">第 2~3 天：微信私域破冰（唯一可自由放链接与二维码的高转化阵地）</span><span class="pill">优先出单</span></div>
+        <ol>
+          <li><strong>朋友圈防折叠发法</strong>：正文写 2~3 句真实练习感受 + 配 <code>01-微信私域配图</code> 里的无码实拍图；<strong>把你的专属邀请链接放在「首条评论区」</strong>，避免正文贴网址被微信折叠。</li>
+          <li><strong>1v1 私聊分享</strong>：挑身边有小初高孩子的宝妈、考四六级/考研的同学或想练口语的朋友，重点讲清「每天免费练 30 分钟，新用户注册再送完整体验会员，不用先花钱」。</li>
+        </ol>
+      </div>
 
-### 第 2~3 天：微信私域破冰（转化率最高，唯一可放链接与二维码）
-1. **朋友圈发法（防折叠关键技巧）**：
-   - 正文只写 2~3 句真实体验 + 配 1~2 张 \`01-微信私域配图\` 里的无码实拍图（或你自己的练习截图）；
-   - **把你的专属邀请链接放在「首条评论区」**，不要直接塞进朋友圈正文（避免被微信折叠成一行）。
-2. **1v1 私聊推荐**：
-   - 挑身边有小初高孩子的宝妈、正在考四六级/考研的同学或想练口语的朋友；
-   - 按推广中心「推广话术」里的三步骨架用自己的语气发过去，重点强调**「每天免费练 30 分钟，注册还送完整体验会员，不用先花钱」**。
+      <div class="card">
+        <div class="card-head"><span class="card-title">第 4~6 天：小红书 / 抖音 / 视频号公域种草（严守无码红线）</span><span class="pill">公域扩流</span></div>
+        <ol>
+          <li><strong>小红书图文</strong>：直接选用 <code>02-小红书种草套图</code>（4 组 3:4 套图，零二维码零网址），套用同目录 PDF 里的 5 套标题与正文骨架，引导读者自行搜索<strong>「喵学未来」</strong>。</li>
+          <li><strong>抖音 / 视频号短视频</strong>：选用 <code>03-短视频竖屏无码切片</code> 里的 9:16 竖屏录屏，照着 30 秒口播稿配音发布。</li>
+        </ol>
+      </div>
 
-### 第 4~6 天：小红书 / 抖音 / 视频号公域种草（严守无码红线）
-1. **小红书图文**：直接选用 \`02-小红书种草套图\`（已做好 4 组 3:4 套图，严格零二维码、零网址），套用同目录的 5 套标题与正文骨架，引导读者自行搜索**「喵学未来」**。
-2. **抖音 / 视频号短视频**：直接选用 \`03-短视频竖屏无码切片\` 里的 9:16 竖屏高清录屏，照着 30 秒口播稿配音或加字幕发布。
+      <div class="card">
+        <div class="card-head"><span class="card-title">第 7 天及日常：跟进后台「已注册未付费好友」（最容易出单的一步！）</span><span class="pill">临门一脚</span></div>
+        <p>打开「推广中心 → 邀请明细」，查看显示<strong>「已开始练习 · 未付费」</strong>的好友。私聊关心一句使用感受，遇到想解锁不限时长或高频 AI 口语的用户，发送 <code>04-私聊追单与合规背书图</code> 里的价格对比图或企业资质卡，顺水推舟促成年度会员（¥199）或合伙人版（¥699）成交。</p>
+      </div>
 
-### 第 7 天及日常：跟进后台「已注册未付费好友」（最容易出单的一步！）
-1. 打开「推广中心 → 邀请明细」，查看哪些好友显示**「已开始练习 · 未付费」**。
-2. 已经开始练习说明对方认可产品！私聊问一句体验感受，遇到想解锁不限时长或全天 AI 口语的意向用户，从 \`04-私聊追单与合规背书图\` 里挑价格对比图或企业资质卡发给对方，顺水推舟促成年卡（¥199）或终身合伙人版（¥699）成交。
+      <h2>二、三大平台防封号红线速查（必看！）</h2>
+      <table>
+        <thead>
+          <tr><th style="width:22%;">发布渠道</th><th style="width:15%;">放邀请链接</th><th style="width:17%;">带二维码海报</th><th>安全做法与对应文件夹</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>微信（私聊/朋友圈/自建群）</strong></td>
+            <td class="ok">允许</td>
+            <td class="ok">允许</td>
+            <td>朋友圈正文配 <code>01</code> 目录实拍图，<strong>首条评论放个人邀请链接</strong>；私聊直接发链接 + 站内专属码海报 + <code>04</code> 目录背书图</td>
+          </tr>
+          <tr>
+            <td><strong>小红书图文 / 视频</strong></td>
+            <td class="no">严禁</td>
+            <td class="no">严禁</td>
+            <td>严禁任何网址、二维码、水印及私信导流微信号（最高永久封号）。只发 <code>02</code> 目录无码套图，引导搜索「喵学未来」</td>
+          </tr>
+          <tr>
+            <td><strong>抖音 / 视频号</strong></td>
+            <td class="no">不放站外链</td>
+            <td>短视频不贴码</td>
+            <td>用 <code>03</code> 目录 9:16 竖屏无码切片配口播，引导搜索「喵学未来」；直播可使用站内「抖音直播助播」</td>
+          </tr>
+        </tbody>
+      </table>
 
----
+      <div class="warn-box">
+        <strong>合规经营底线：</strong>严禁做任何形式的保本承诺、固定回报承诺或夸大收入宣传；严格遵守<strong>仅单级直推</strong>规则（会员首单 60% / 续费 50% / 合伙人版 60% 即单笔 ¥419.40，0 手续费 0 服务费，当日结算），绝不发展上下级团队或按人数计酬。
+      </div>
 
-## 二、三大平台防封号红线速查（必看！）
+      <h2>三、客户高频答疑 QA（私聊追单可直接选中复制）</h2>
+      <div class="card">
+        <div class="card-title">Q1：手机和平板能练吗？还是一定要用电脑？</div>
+        <div class="copy-block">手机、平板、电脑浏览器点开链接就能直接练，进度实时云端同步！在电脑或外接键盘上敲击手感最爽，手机和平板上也专门适配了触屏词块拼图、听写和 AI 口语跟读，通勤或睡前都能刷。</div>
+      </div>
+      <div class="card">
+        <div class="card-title">Q2：真的是免费的吗？免费版能用多久？</div>
+        <div class="copy-block">每天都有 30 分钟免费练习时长，长期开放！而且新手机号首次注册还会自动获赠完整体验会员，全站 1,100+ 门课程都可以直接试，完全可以先练顺手了再决定要不要开会员。</div>
+      </div>
+      <div class="card">
+        <div class="card-title">Q3：我家孩子上小学/初中/高中，和学校课本同步吗？</div>
+        <div class="copy-block">同步！专门整理了 2026 新课标小初高主流教材版本（人教、外研、北师大、译林、沪教等）的单元同步课程，每句话还配了 3D 场景图、逐词音标、词块拼图和口语打分，孩子自己就能过关默写。</div>
+      </div>
+      <div class="card">
+        <div class="card-title">Q4：背单词软件那么多，喵学未来有什么不一样？</div>
+        <div class="copy-block">传统软件是「看英文选中文」，所以阅读能看懂，一到写作文、做翻译或开口说就卡壳。喵学未来反过来，让你「看中文、亲手把英文整句敲出来」，一句话支持听写、拼图、语法拆解、AI 口语跟读 4 种练法，真正把输入变成输出。</div>
+      </div>
+      <div class="card">
+        <div class="card-title">Q5：会员怎么收费？会自动扣费吗？平台正规吗？</div>
+        <div class="copy-block">没有任何自动续费扣款套路，到期即止！月度会员 ¥29、季度会员 ¥79、年度会员 ¥199（平均每天约 5 毛钱），还有 ¥699 一次买断终身有效的合伙人版。平台由北京喵学科技有限公司直营研发（统一社会信用代码 91110114MAKRU1LX8N，京ICP备2026079515号），正规备案可查。</div>
+      </div>
+    `,
+  })
 
-| 平台 | 能否放邀请链接 | 能否放带二维码海报 | 安全做法 |
-| :--- | :---: | :---: | :--- |
-| **微信（私聊/朋友圈/自建群）** | **可以** | **可以** | 朋友圈正文放实拍图，**首条评论放个人邀请链接**；私聊直接发链接或站内生成的专属二维码海报 |
-| **小红书** | **严禁** | **严禁** | 严禁图片带二维码/网址、严禁评论或私信导流微信号（最高永久封号）。只发 \`02\` 目录无码套图，引导搜「喵学未来」 |
-| **抖音 / 视频号** | **不放站外链** | 短视频画面慎放 | 用 \`03\` 目录 9:16 竖屏无码切片配口播，引导搜「喵学未来」；或使用站内「抖音直播助播」合规伴学 |
+  // PDF 2: 02-小红书 5 套爆款标题与正文改写模板
+  await renderHtmlToPdf(browser, {
+    badge: "02 小红书专用 · 长按文字即可复制",
+    title: "小红书 5 套高收藏种草笔记模板（配本目录 3:4 无码套图）",
+    subtitle: "严格零二维码 · 零站外网址 · 方法论干货切入 · 自然引导搜索「喵学未来」",
+    outPath: path.join(DIRS.d02, "小红书5套爆款标题与正文改写模板.pdf"),
+    bodyHtml: `
+      <div class="warn-box">
+        <strong>发布前必检红线：</strong>小红书严禁站外网址、二维码、邀请码及评论/私信导流微信号。请搭配本目录下的 <strong>3:4 无码无水印套图</strong>发布，复制下方正文后用自己的话微调约 20%，效果更佳且不重样！
+      </div>
 
-### 合规底线（保护平台与你自己的账号）
-- 严禁做任何形式的保本承诺、固定回报承诺或夸大收入宣传；
-- 严格遵守**仅单级直推**规则（按好友真实付费金额分成：会员首单 60% / 续费 50% / 合伙人版 60% 即每单 ¥419.40，0 手续费 0 服务费，当日结算），绝不发展多级团队或按人数计酬。
+      <div class="card">
+        <div class="card-head"><span class="card-title">模板 1：K12 家长不费妈伴学</span><span class="pill">配：组1-K12家长-新课标同步不费妈</span></div>
+        <p><strong>备选标题：</strong>① 终于不用每晚扯着嗓子给娃报英语听写了！ ② 换了个「先拼图再敲句」的方法，娃背同步课文快多了 ③ 新课标英语光背单词表真不够，试试整句闯关法</p>
+        <div class="copy-block">
+          <span class="copy-label">长按或框选下方正文复制微调：</span>
+          以前每天晚上陪娃默写英语课文都要血压飙升，背完单词还是连不成句子。<br/>
+          后来换了个四步闯关法，省心太多了：<br/>
+          1. 直接选学校正在上的 2026 新课标对应年级单元<br/>
+          2. 先看卡通 3D 场景图做「词块拼图」，把句子语序理顺<br/>
+          3. 再切到听写模式把整句敲出来，拼错的词当场看音标拆解<br/>
+          4. 最后跟读一遍测一下 AI 口语得分<br/>
+          每天免费练 20 多分钟就够日常巩固了，孩子看着连击音效自己就刷完一节（平时用的是喵学未来，网页搜名字就有）。<br/>
+          #小学英语 #初中英语 #新课标英语 #不费妈学英语 #英语课文背诵
+        </div>
+      </div>
 
----
+      <div class="card">
+        <div class="card-head"><span class="card-title">模板 2：四六级 / 考研翻译写作破局</span><span class="pill">配：组2-考级考研-治好英语看得懂写不出</span></div>
+        <p><strong>备选标题：</strong>① 背完几千个单词还是写不出句子？换个笨办法！ ② 专治英语「看得懂、写不出」，亲测敲整句太管用了 ③ 备考四六级翻译：别光拿眼睛看范文，上手敲一遍！</p>
+        <div class="copy-block">
+          <span class="copy-label">长按或框选下方正文复制微调：</span>
+          以前做阅读感觉都认识，一到翻译和写作文脑子里就只剩简单词，语法还老出错。<br/>
+          后来停掉了机械刷单词卡，改成每天花 20 分钟「看中文、敲英文整句」：<br/>
+          卡壳的词立刻点开看词性和句法主干拆解，敲错的句子第二天自动进间隔复习队列反复出现，直到肌肉记住为止。坚持了三周，现在下笔写长句顺畅太多了！<br/>
+          （工具用的喵学未来，直接搜名字就能在线练，每天有 30 分钟免费额度）<br/>
+          #四六级备考 #考研英语 #英语翻译练习 #英语写作 #自学英语
+        </div>
+      </div>
 
-## 三、客户高频答疑 QA（私聊追单直接参考）
+      <div class="card">
+        <div class="card-head"><span class="card-title">模板 3：成人零基础音标与口语重启</span><span class="pill">配：组3-成人口语-48音标与整句输出</span></div>
+        <p><strong>备选标题：</strong>① 下班每天敲 15 分钟英语句子，比刷短视频还解压 ② 工作后想把英语捡起来，建议从「音标+敲整句」开始 ③ 社恐练口语神器：先敲句子再跟读，不怕开口尴尬</p>
+        <div class="copy-block">
+          <span class="copy-label">长按或框选下方正文复制微调：</span>
+          工作以后想重新学英语，试过好多背单词软件都没坚持下来。<br/>
+          最近养成了一个超解压的下班习惯：戴上耳机在电脑前敲英语句子！先把 48 个国际音标挨个跟学校准发音，再去练日常高频口语课。看着中文敲英文，清脆的键盘音效特别有闯关感，敲完一句还能直接开口跟读看 AI 发音打分，自己在房间练完全不社恐。<br/>
+          每天免费半小时刚刚好（叫喵学未来，搜名字就能找到）。<br/>
+          #成人学英语 #英语口语练习 #音标学习 #下班后提升自己 #哑巴英语
+        </div>
+      </div>
 
-**Q1：手机和平板能练吗？还是一定要用电脑？**
-> 答：手机、平板、电脑浏览器点开链接就能直接练，进度实时云端同步！在电脑或外接键盘上敲击手感最爽，手机和平板上也专门适配了触屏词块拼图、听写和 AI 口语跟读，通勤或睡前都能刷。
+      <div class="card">
+        <div class="card-head"><span class="card-title">模板 4：学习方法反差干货</span><span class="pill">配：组4-通用方法-每天免费30分钟打字闯关</span></div>
+        <p><strong>备选标题：</strong>① 为什么你背了那么久英语还是不会用？因为少了「输出」这一步 ② 把学英语变成打字闯关游戏，治好了我的拖延症</p>
+        <div class="copy-block">
+          <span class="copy-label">长按或框选下方正文复制微调：</span>
+          学英语最大的误区就是「只输入、不输出」——眼睛看十遍，不如亲手拼写造句一遍。<br/>
+          最近迷上这种游戏化的中译英打字练习：给一句中文 + 一张 3D 情景图，亲手敲出地道英文；一句话有听写、词块拼图、逐词语法精讲、AI 口语评分 4 种练法；小初高课本、四六级考研、日常职场一共 1100 多门课。<br/>
+          每天免费练 30 分钟，不知不觉就能连闯好几关（工具是喵学未来，搜名字就有）。<br/>
+          #英语学习方法 #中译英练习 #游戏化学英语 #英语打卡
+        </div>
+      </div>
 
-**Q2：真的是免费的吗？免费版能用多久？**
-> 答：每天都有 **30 分钟免费练习时长**，长期开放！而且新手机号首次注册还会自动获赠完整体验会员，全站课程都可以直接试，完全可以先用顺手了再决定要不要开会员。
+      <div class="card">
+        <div class="card-head"><span class="card-title">模板 5：高颜值书桌沉浸打卡风</span><span class="pill">配：任意实拍内页 + 书桌照片</span></div>
+        <p><strong>备选标题：</strong>① 今日份英语打卡｜清脆糖果键盘敲句子太治愈了 ② 每天免费 30 分钟的快乐英语角落</p>
+        <div class="copy-block">
+          <span class="copy-label">长按或框选下方正文复制微调：</span>
+          发现把键盘皮肤调成糖果色，每天敲英语句子的动力直接翻倍！今天刷完了日常口语第 3 单元，学到一句地道表达「Let me sleep on it（让我考虑一晚）」。不用死记硬背，边听发音边把整句敲出来，错词自动收进复习本。想一起打卡的搜喵学未来就可以啦～<br/>
+          #书桌日常 #沉浸式学习 #英语每日一句 #自律打卡
+        </div>
+      </div>
+    `,
+  })
 
-**Q3：我家孩子上小学/初中/高中，和学校课本同步吗？**
-> 答：同步！专门整理了 **2026 新课标小初高主流教材版本**（人教、外研、北师大、译林、沪教等）的单元同步课程，每句话还配了 3D 场景图、逐词音标、词块拼图和口语打分，孩子自己就能过关默写。
+  // PDF 3: 03-短视频 30 秒口播逐字稿 4 套
+  await renderHtmlToPdf(browser, {
+    badge: "03 短视频专用 · 剪映配音直接读",
+    title: "抖音 / 视频号 / 小红书视频 · 30 秒高完播口播逐字稿",
+    subtitle: "导入本目录 9:16 竖屏无码切片 + 照读下方逐字稿（或剪映智能配音），3 分钟成片发布",
+    outPath: path.join(DIRS.d03, "短视频30秒口播逐字稿4套.pdf"),
+    bodyHtml: `
+      <div class="tip-box">
+        <strong>3 分钟成片流程：</strong>打开剪映 → 导入本目录下的 <code>9:16 竖屏无码切片</code>（可复制两段拼接至 24 秒） → 照着下方逐字稿真人录音（或复制文字使用剪映「文本朗读」） → 自动识别字幕即可发布！注意画面与简介不贴站外网址，引导观众搜索<strong>「喵学未来」</strong>。
+      </div>
 
-**Q4：背单词软件那么多，喵学未来有什么不一样？**
-> 答：传统软件是「看英文选中文」，所以阅读能看懂，一到写作文、做翻译或开口说就卡壳。喵学未来反过来，让你**「看中文、亲手把英文整句敲出来」**，一句话支持听写、拼图、语法拆解、AI 口语跟读 4 种练法，真正把输入变成输出。
+      <div class="card">
+        <div class="card-head"><span class="card-title">脚本 1：地道表达反差钩子</span><span class="pill">配：01-3D句图沉浸敲句连击闯关-竖屏无码.mp4</span></div>
+        <div class="copy-block">
+          <span class="copy-label">全段逐字稿（可直接复制进剪映文本朗读）：</span>
+          <strong>【0~3秒 黄金钩子】</strong>为什么你背了几千个单词，让你说一句「我再考虑一晚」，脑子里还是只会蹦出 I think think？<br/>
+          <strong>【4~18秒 画面展示】</strong>其实老外地道说法是 Let me sleep on it！想治好哑巴英语，别再孤立背单词表了，试试这种「看中文、亲手敲英文整句」的闯关练法。每句话都有 3D 场景图、逐词音标和语法主干拆解，敲错的词自动进复习本。<br/>
+          <strong>【19~28秒 行动引导】</strong>每天免费练 30 分钟，像玩闯关游戏一样根本停不下来。想试试的直接搜「喵学未来」就能开练！
+        </div>
+      </div>
 
-**Q5：会员怎么收费？会自动扣费吗？**
-> 答：没有任何自动续费扣款套路，到期即止！月度会员 ¥29、季度会员 ¥79、年度会员 ¥199（平均每天约 5 毛钱），还有 ¥699 一次买断终身有效的合伙人版。
+      <div class="card">
+        <div class="card-head"><span class="card-title">脚本 2：打字解压沉浸流</span><span class="pill">配：02-糖果键盘打字解压实录-竖屏无码.mp4</span></div>
+        <div class="copy-block">
+          <span class="copy-label">全段逐字稿（可直接复制进剪映文本朗读）：</span>
+          <strong>【0~3秒 黄金钩子】</strong>听这个清脆的敲击声！原来把学英语变成打字闯关，真的会上瘾！<br/>
+          <strong>【4~18秒 画面展示】</strong>看着中文提示和 3D 情景插画，亲手把英文句子一个个词敲出来，连击得分特别解压。不会的句子可以先用「词块拼图」降低难度，敲完还能直接开口跟读看 AI 发音打分。<br/>
+          <strong>【19~28秒 行动引导】</strong>从零基础 48 音标到日常口语、四六级全都有，每天免费练 30 分钟，搜「喵学未来」一起打卡！
+        </div>
+      </div>
 
-**Q6：平台正规吗？**
-> 答：由**北京喵学科技有限公司**直营研发（统一社会信用代码 \`91110114MAKRU1LX8N\`，工信部备案 \`京ICP备2026079515号\`），证照备案全部公开可查。
-`,
-    "utf8",
-  )
+      <div class="card">
+        <div class="card-head"><span class="card-title">脚本 3：家长省心同步课本</span><span class="pill">配：03-2026课本同步与千门课程速览-竖屏无码.mp4</span></div>
+        <div class="copy-block">
+          <span class="copy-label">全段逐字稿（可直接复制进剪映文本朗读）：</span>
+          <strong>【0~3秒 黄金钩子】</strong>家里有小初高孩子的家长一定要看！晚上再也不用扯着嗓子给孩子报英语听写了！<br/>
+          <strong>【4~18秒 画面展示】</strong>这里把 2026 新课标主流英语教材单元全都做好了同步闯关，共 1100 多门课。孩子自己先看 3D 图拼词块，再做整句默写和 AI 口语跟读，拼错的单词当场看音标解析，大人省心、孩子也爱练。<br/>
+          <strong>【19~28秒 行动引导】</strong>手机、平板、电脑都能用，每天免费练 30 分钟，去搜「喵学未来」给孩子试试吧！
+        </div>
+      </div>
 
-  fs.writeFileSync(
-    path.join(DIRS.d02, "小红书5套爆款标题与正文改写模板.md"),
-    `# 小红书 5 套高收藏种草笔记模板（配本目录 3:4 无码套图）
-
-> ⚠️ **发布前必检**：小红书明令禁止站外网址、二维码、邀请码及私信导流微信号。请直接选用本目录下的 **3:4 无码无水印套图**，正文用自己的话微调 20% 以上，结尾仅自然提一句工具名让读者自行搜索。
-
----
-
-## 模板 1：K12 家长不费妈伴学（配 \`组1-K12家长-新课标同步不费妈\`）
-
-**备选标题：**
-- 终于不用每晚扯着嗓子给娃报英语听写了！
-- 换了个「先拼图再敲句」的方法，娃背同步课文快多了
-- 新课标英语光背单词表真不够，试试整句闯关法
-
-**正文骨架示例：**
-以前每天晚上陪娃默写英语课文都要血压飙升，背完单词还是连不成句子。
-后来换了个四步闯关法，省心太多了：
-1️⃣ 直接选学校正在上的 2026 新课标对应年级单元
-2️⃣ 先看卡通 3D 场景图做「词块拼图」，把句子语序理顺
-3️⃣ 再切到听写模式把整句敲出来，拼错的词当场看音标拆解
-4️⃣ 最后跟读一遍测一下 AI 口语得分
-每天免费练 20 多分钟就够日常巩固了，孩子看着连击音效自己就刷完一节（平时用的是喵学未来，网页搜名字就有）。
-#小学英语 #初中英语 #新课标英语 #不费妈学英语 #英语课文背诵
-
----
-
-## 模板 2：四六级 / 考研翻译写作破局（配 \`组2-考级考研-治好英语看得懂写不出\`）
-
-**备选标题：**
-- 背完几千个单词还是写不出句子？换个笨办法！
-- 专治英语「看得懂、写不出」，亲测敲整句太管用了
-- 备考四六级翻译：别光拿眼睛看范文，上手敲一遍！
-
-**正文骨架示例：**
-以前做阅读感觉都认识，一到翻译和写作文脑子里就只剩简单词，语法还老出错。
-后来停掉了机械刷单词卡，改成每天花 20 分钟「看中文、敲英文整句」：
-卡壳的词立刻点开看词性和句法主干拆解，敲错的句子第二天自动进间隔复习队列反复出现，直到肌肉记住为止。
-坚持了三周，现在下笔写长句顺畅太多了！
-（工具用的喵学未来，直接搜名字就能在线练，每天有 30 分钟免费额度）
-#四六级备考 #考研英语 #英语翻译练习 #英语写作 #自学英语
-
----
-
-## 模板 3：成人零基础音标与口语重启（配 \`组3-成人口语-48音标与整句输出\`）
-
-**备选标题：**
-- 下班每天敲 15 分钟英语句子，比刷短视频还解压
-- 工作后想把英语捡起来，建议从「音标+敲整句」开始
-- 社恐练口语神器：先敲句子再跟读，不怕开口尴尬
-
-**正文骨架示例：**
-工作以后想重新学英语，试过好多背单词软件都没坚持下来。
-最近养成了一个超解压的下班习惯：戴上耳机在电脑前敲英语句子！
-先把 48 个国际音标挨个跟学校准发音，再去练日常高频口语课。看着中文敲英文，清脆的键盘音效特别有闯关感，敲完一句还能直接开口跟读看 AI 发音打分，自己在房间练完全不社恐。
-每天免费半小时刚刚好（叫喵学未来，搜名字就能找到）。
-#成人学英语 #英语口语练习 #音标学习 #下班后提升自己 #哑巴英语
-
----
-
-## 模板 4：学习方法反差干货（配 \`组4-通用方法-每天免费30分钟打字闯关\`）
-
-**备选标题：**
-- 为什么你背了那么久英语还是不会用？因为少了「输出」这一步
-- 把学英语变成打字闯关游戏，治好了我的拖延症
-
-**正文骨架示例：**
-学英语最大的误区就是「只输入、不输出」——眼睛看十遍，不如亲手拼写造句一遍。
-最近迷上这种游戏化的中译英打字练习：
-✅ 给一句中文 + 一张 3D 情景图，亲手敲出地道英文
-✅ 一句话有听写、词块拼图、逐词语法精讲、AI 口语评分 4 种练法
-✅ 小初高课本、四六级考研、日常职场一共 1100 多门课
-每天免费练 30 分钟，不知不觉就能连闯好几关（工具是喵学未来，搜名字就有）。
-#英语学习方法 #中译英练习 #游戏化学英语 #英语打卡
-
----
-
-## 模板 5：高颜值书桌沉浸打卡风（配任意实拍内页 + 书桌实拍）
-
-**备选标题：**
-- 今日份英语打卡｜清脆糖果键盘敲句子太治愈了
-- 每天免费 30 分钟的快乐英语角落
-
-**正文骨架示例：**
-发现把键盘皮肤调成糖果色，每天敲英语句子的动力直接翻倍！
-今天刷完了日常口语第 3 单元，学到一句地道表达「Let me sleep on it（让我考虑一晚）」。
-不用死记硬背，边听发音边把整句敲出来，错词自动收进复习本。想一起打卡的搜喵学未来就可以啦～
-#书桌日常 #沉浸式学习 #英语每日一句 #自律打卡
-`,
-    "utf8",
-  )
-
-  fs.writeFileSync(
-    path.join(DIRS.d03, "短视频30秒口播逐字稿4套.md"),
-    `# 抖音 / 视频号 / 小红书视频 · 30 秒高完播口播逐字稿（配本目录 9:16 竖屏切片）
-
-> 使用方法：打开剪映，导入本目录下的 **9:16 竖屏无码切片**，用自己的声音按下面任意一套稿子配音（或用剪映智能配音 + 自动识别字幕），3 分钟即可成片发布！
-> ⚠️ 注意：视频画面、字幕和简介里不要贴网址或二维码，引导观众搜索**「喵学未来」**即可。
-
----
-
-## 脚本 1：地道表达反差钩子（配 \`01-3D句图沉浸敲句连击闯关-竖屏无码.mp4\`）
-
-- **【0~3秒 黄金钩子】** 为什么你背了几千个单词，让你说一句「我再考虑一晚」，脑子里还是只会蹦出 I think think？
-- **【4~18秒 画面展示】** 其实老外地道说法是 *Let me sleep on it*！想治好哑巴英语，别再孤立背单词表了，试试这种「看中文、亲手敲英文整句」的闯关练法。每句话都有 3D 场景图、逐词音标和语法主干拆解，敲错的词自动进复习本。
-- **【19~28秒 行动引导】** 每天免费练 30 分钟，像玩闯关游戏一样根本停不下来。想试试的直接搜「喵学未来」就能开练！
-
----
-
-## 脚本 2：打字解压沉浸流（配 \`02-糖果键盘打字解压实录-竖屏无码.mp4\`）
-
-- **【0~3秒 黄金钩子】** 听这个清脆的敲击声！原来把学英语变成打字闯关，真的会上瘾！
-- **【4~18秒 画面展示】** 看着中文提示和 3D 情景插画，亲手把英文句子一个个词敲出来，连击得分特别解压。不会的句子可以先用「词块拼图」降低难度，敲完还能直接开口跟读看 AI 发音打分。
-- **【19~28秒 行动引导】** 从零基础 48 音标到日常口语、四六级全都有，每天免费练 30 分钟，搜「喵学未来」一起打卡！
-
----
-
-## 脚本 3：家长省心同步课本（配 \`03-2026课本同步与千门课程速览-竖屏无码.mp4\`）
-
-- **【0~3秒 黄金钩子】** 家里有小初高孩子的家长一定要看！晚上再也不用扯着嗓子给孩子报英语听写了！
-- **【4~18秒 画面展示】** 这里把 2026 新课标主流英语教材单元全都做好了同步闯关，共 1100 多门课。孩子自己先看 3D 图拼词块，再做整句默写和 AI 口语跟读，拼错的单词当场看音标解析，大人省心、孩子也爱练。
-- **【19~28秒 行动引导】** 手机、平板、电脑都能用，每天免费练 30 分钟，去搜「喵学未来」给孩子试试吧！
-
----
-
-## 脚本 4：一句话四种练法硬核拆解（配 \`04-全站核心功能与四种练法速览-竖屏无码.mp4\`）
-
-- **【0~3秒 黄金钩子】** 英语阅读看得懂，一写作文和开口就卡壳？教你用「一句话四种练法」彻底打通输出！
-- **【4~18秒 画面展示】** 同一个句子：基础弱先玩「词块拼图」理清语序，再切「看图听写」盲敲整句，卡住的地方点开「学习模式」看语法结构精讲，最后用「AI 口语」跟读纠音。吃透十句顶得上死背一百个孤立单词！
-- **【19~28秒 行动引导】** 每天免费 30 分钟零门槛体验，直接搜「喵学未来」，今天就开始你的第一关！
-`,
-    "utf8",
-  )
-  console.log("  [MD] 3 份实操 SOP、小红书模板与短视频口播文档已生成")
+      <div class="card">
+        <div class="card-head"><span class="card-title">脚本 4：一句话四种练法硬核拆解</span><span class="pill">配：04-全站核心功能与四种练法速览-竖屏无码.mp4</span></div>
+        <div class="copy-block">
+          <span class="copy-label">全段逐字稿（可直接复制进剪映文本朗读）：</span>
+          <strong>【0~3秒 黄金钩子】</strong>英语阅读看得懂，一写作文和开口就卡壳？教你用「一句话四种练法」彻底打通输出！<br/>
+          <strong>【4~18秒 画面展示】</strong>同一个句子：基础弱先玩「词块拼图」理清语序，再切「看图听写」盲敲整句，卡住的地方点开「学习模式」看语法结构精讲，最后用「AI 口语」跟读纠音。吃透十句顶得上死背一百个孤立单词！<br/>
+          <strong>【19~28秒 行动引导】</strong>每天免费 30 分钟零门槛体验，直接搜「喵学未来」，今天就开始你的第一关！
+        </div>
+      </div>
+    `,
+  })
 }
 
 // ============================================================================
@@ -636,8 +754,8 @@ async function buildDir03VerticalClips(browser) {
     {
       file: "01-3D句图沉浸敲句连击闯关-竖屏无码.mp4",
       src: path.join(ROOT, "promo-pack-2026-12/assets/recordings/rec-02-practice-typing.mp4"),
-      ss: "2",
-      dur: "12",
+      ss: "0.3",
+      dur: "13.5",
       tag: "治好英语「看得懂写不出」",
       title1: "看中文 · 敲英文整句",
       title2: "3D 场景闯关根本停不下来",
@@ -730,9 +848,9 @@ async function buildDir03VerticalClips(browser) {
     const filterComplex = [
       "[1:v]fps=30,crop=1440:1080:240:0,scale=984:738:flags=lanczos[vid]",
       "[0:v][vid]overlay=48:618:shortest=1[vout]",
-      "[2:a]aloop=loop=-1:size=22050,atrim=0:12,volume=0.32[clicks]",
-      "[3:a]adelay=5500|5500,volume=0.45[ding1]",
-      "[3:a]adelay=10500|10500,volume=0.45[ding2]",
+      `[2:a]aloop=loop=-1:size=22050,atrim=0:${c.dur},volume=0.32[clicks]`,
+      "[3:a]adelay=5200|5200,volume=0.45[ding1]",
+      "[3:a]adelay=11200|11200,volume=0.45[ding2]",
       "[clicks][ding1][ding2]amix=inputs=3:duration=first:dropout_transition=0[aout]",
     ].join(";")
 
@@ -1077,9 +1195,9 @@ print("ZIP_CREATED", os.path.getsize(zip_path))
 
 async function main() {
   console.log("=== 开始构建喵学未来 2026-12 合伙人全渠道宣传素材包 ===")
-  writeMarkdownDocs()
   const browser = await chromium.launch({ executablePath: CHROME_PATH, headless: true })
   try {
+    await buildPdfDocs(browser)
     await buildDir00SopImage(browser)
     await buildDir01WechatCards(browser)
     await buildDir02XiaohongshuSets(browser)

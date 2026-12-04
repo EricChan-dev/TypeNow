@@ -1,4 +1,4 @@
-# 阿里云资源与连接信息汇总（TypeNow / 码上英语 / 喵学社）
+# 阿里云资源与连接信息汇总（喵学未来 / TypeNow）
 
 > 整理时间：2026-12-03。来源是代码（`src/`、`scripts/`）、`.env.local` 的变量名，以及 [ops-miaoxueshe.md](ops-miaoxueshe.md)、[deployment.md](deployment.md)、[configuration.md](configuration.md)。
 > **本文不写任何密钥明文**。AK 只写前缀，用来区分是哪一把。

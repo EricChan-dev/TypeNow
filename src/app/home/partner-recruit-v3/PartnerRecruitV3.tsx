@@ -2,7 +2,7 @@
 
 import Image from "next/image"
 import Link from "next/link"
-import { useState, type ReactNode } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import { ArrowLeft, Building2, Landmark, ShieldCheck } from "lucide-react"
 import { COMPANY } from "@/lib/company"
 import { findPlan, formatYuan, PARTNER_SEATS, partnerSeatsRemaining } from "@/lib/pricing"
@@ -331,6 +331,30 @@ export function PartnerRecruitV3({
 }) {
   const [faq, setFaq] = useState<number | null>(0)
   const [person, setPerson] = useState(0)
+  const heroCtaRef = useRef<HTMLDivElement>(null)
+  const endCtaRef = useRef<HTMLDivElement>(null)
+  const [stickyVisible, setStickyVisible] = useState(false)
+
+  useEffect(() => {
+    if (alreadyPartner || typeof IntersectionObserver === "undefined") return
+    let heroVisible = true
+    let endVisible = false
+    const sync = () => setStickyVisible(!heroVisible && !endVisible)
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.target === heroCtaRef.current) heroVisible = entry.isIntersecting
+          if (entry.target === endCtaRef.current) endVisible = entry.isIntersecting
+        }
+        sync()
+      },
+      { threshold: 0.1 }
+    )
+    if (heroCtaRef.current) observer.observe(heroCtaRef.current)
+    if (endCtaRef.current) observer.observe(endCtaRef.current)
+    return () => observer.disconnect()
+  }, [alreadyPartner])
 
   /** 售罄后不再显示「还剩 N 席」——宁可少一个卖点，也不做假稀缺。 */
   const remaining = partnerSeatsRemaining(seatsSold - PARTNER_SEATS.base)
@@ -382,77 +406,67 @@ export function PartnerRecruitV3({
             之前「500 推广期席位」在数字条、「已开通 388 · 剩余 112」另起一行
             在下面，读的人得自己把两处拼起来 —— 本来就是同一件事。
           */}
-          <ul className="prv3-stats">
-            <li className="prv3-stats__seats">
-              <b>{PARTNER_SEATS.total}</b>
-              <span>推广期席位</span>
-              {/* 售罄后整行消失，不写「剩余 0 席」——宁可少一个卖点，也不做假稀缺。 */}
-              {showSeats ? (
+          {/* 移动端收束为一张高质感核心权益主卡，桌面端 display:contents 保持原有铺陈 */}
+          <div className="prv3-offer">
+            <ul className="prv3-stats">
+              <li className="prv3-stats__seats">
+                <b>{PARTNER_SEATS.total}</b>
+                <span>推广期席位</span>
+                {/* 售罄后整行消失，不写「剩余 0 席」——宁可少一个卖点，也不做假稀缺。 */}
+                {showSeats ? (
+                  <em>
+                    已开通 {seatsSold} · 剩余 <strong>{remaining}</strong>
+                  </em>
+                ) : null}
+              </li>
+              <li className="prv3-stats__price">
+                <b>{PARTNER_PRICE}</b>
+                <span>一次买断 · 终身有效</span>
+                {/* 划线价和现价同格：用户在哪儿看到 ¥699，就在哪儿看到 ¥1999。
+                    只放被划掉的数字，不写「原价」两个字。 */}
                 <em>
-                  已开通 {seatsSold} · 剩余 <strong>{remaining}</strong>
+                  <del>{PARTNER_LIST_PRICE}</del>
                 </em>
-              ) : null}
-            </li>
-            <li className="prv3-stats__price">
-              <b>{PARTNER_PRICE}</b>
-              <span>一次买断 · 终身有效</span>
-              {/* 划线价和现价同格：用户在哪儿看到 ¥699，就在哪儿看到 ¥1999。
-                  只放被划掉的数字，不写「原价」两个字。 */}
-              <em>
-                <del>{PARTNER_LIST_PRICE}</del>
-              </em>
-            </li>
-            <li>
-              <b>{PARTNER_RATE}</b>
-              <span>首单 / 合伙人版佣金</span>
-            </li>
-          </ul>
+              </li>
+              <li className="prv3-stats__rate">
+                <b>{PARTNER_RATE}</b>
+                <span>首单 / 合伙人版佣金</span>
+              </li>
+            </ul>
 
-          {/*
-            回本提示（用户 2026-11：找一个地方加一个「2 单即回本」的明显提示）。
-            数字是除出来的，不是写出来的：ceil(¥699 ÷ 每单 ¥419.40) = 2 单，见文件头
-            PAYBACK_ORDERS 的推导。措辞只做除法 —— 「覆盖开通成本」，
-            不写收益、不写回本周期、不写「轻松回本」。
-          */}
-          <p className="prv3-payback">
-            <b>{PAYBACK_ORDERS} 单即回本</b>
-            <span>
-              合伙人版每单佣金 {PARTNER_COMMISSION_EACH}，
-              {PAYBACK_ORDERS} 单合计 {PAYBACK_TOTAL}，即可覆盖开通成本
-            </span>
-          </p>
+            <p className="prv3-payback">
+              <b>{PAYBACK_ORDERS} 单即回本</b>
+              <span>
+                合伙人版每单佣金 {PARTNER_COMMISSION_EACH}，
+                {PAYBACK_ORDERS} 单合计 {PAYBACK_TOTAL}，即可覆盖开通成本
+              </span>
+            </p>
 
-          {/*
-            三个"零"都是可查的事实，不是营销话术：
-              · 平台不收提现手续费（提现页顶部那颗「0 手续费」胶囊同一口径）；
-              · 不收服务费/管理费，佣金按实际成交金额 × 比例算，不从里面扣任何比例；
-              · 提现到账金额 = 申请的佣金金额（满额到账），失败退回后余额不变。
-            所以这里只并列三件事，不写"永久免费""终身免手续"这类无法兑现的绝对词。
-          */}
-          <ul className="prv3-fees" aria-label="费用与到账">
-            <li>
-              <b>0</b> 手续费
-            </li>
-            <li>
-              <b>0</b> 服务费
-            </li>
-            <li>
-              <b>全额</b> 到账
-            </li>
-          </ul>
+            <ul className="prv3-fees" aria-label="费用与到账">
+              <li>
+                <b>0</b> 手续费
+              </li>
+              <li>
+                <b>0</b> 服务费
+              </li>
+              <li>
+                <b>全额</b> 到账
+              </li>
+            </ul>
 
-          <div className="prv3-cta">
-            {alreadyPartner ? (
-              <Link className="prv3-btn prv3-btn--primary" href="/home/partner">
-                进入推广中心
-                <span>已开通</span>
-              </Link>
-            ) : (
-              <PartnerCheckoutButton className="prv3-btn prv3-btn--primary">
-                开通合伙人版
-                <span>{PARTNER_PRICE} <s>{PARTNER_LIST_PRICE}</s></span>
-              </PartnerCheckoutButton>
-            )}
+            <div className="prv3-cta" ref={heroCtaRef}>
+              {alreadyPartner ? (
+                <Link className="prv3-btn prv3-btn--primary" href="/home/partner">
+                  进入推广中心
+                  <span>已开通</span>
+                </Link>
+              ) : (
+                <PartnerCheckoutButton className="prv3-btn prv3-btn--primary">
+                  开通合伙人版
+                  <span>{PARTNER_PRICE} <s>{PARTNER_LIST_PRICE}</s></span>
+                </PartnerCheckoutButton>
+              )}
+            </div>
           </div>
 
           {/* 免费申请通道只放页尾（见末屏 .prv3-end__free）。
@@ -481,8 +495,10 @@ export function PartnerRecruitV3({
           {PAINS.map((p) => (
             <article key={p.n}>
               <span className="prv3-pains__n">{p.n}</span>
-              <h3>{p.title}</h3>
-              <p>{p.body}</p>
+              <div className="prv3-pains__body">
+                <h3>{p.title}</h3>
+                <p>{p.body}</p>
+              </div>
             </article>
           ))}
         </div>
@@ -590,8 +606,10 @@ export function PartnerRecruitV3({
           {STEPS.map((s) => (
             <li key={s.n}>
               <span className="prv3-steps__n">{s.n}</span>
-              <h3>{s.title}</h3>
-              <p>{s.body}</p>
+              <div className="prv3-steps__body">
+                <h3>{s.title}</h3>
+                <p>{s.body}</p>
+              </div>
             </li>
           ))}
         </ol>
@@ -709,8 +727,10 @@ export function PartnerRecruitV3({
               <span className="prv3-company__icon" aria-hidden>
                 {fact.icon}
               </span>
-              <span className="prv3-company__label">{fact.label}</span>
-              <strong className="prv3-company__value">{fact.value}</strong>
+              <div className="prv3-company__meta">
+                <span className="prv3-company__label">{fact.label}</span>
+                <strong className="prv3-company__value">{fact.value}</strong>
+              </div>
             </article>
           ))}
         </div>
@@ -749,7 +769,7 @@ export function PartnerRecruitV3({
             </span>
           </p>
 
-          <div className="prv3-cta">
+          <div className="prv3-cta" ref={endCtaRef}>
             {alreadyPartner ? (
               <Link className="prv3-btn prv3-btn--primary" href="/home/partner">
                 进入推广中心
@@ -777,7 +797,7 @@ export function PartnerRecruitV3({
                导致 SSR 与客户端树不一致（线上 client_error_reports 记到的
                React #418 就是这个）。 */
             <div className="prv3-end__free">
-              <FreePartnerApply triggerClassName="prv3-quiet-link" triggerLabel="申请免费推广权益" />
+              <FreePartnerApply triggerClassName="prv3-quiet-link" triggerLabel="申请免费推广权益" wrapClassName="prv3-free-inline" />
               <span>（需提交材料人工审核，约 1–3 个工作日；付费开通立即生效）</span>
             </div>
           )}
@@ -843,12 +863,18 @@ export function PartnerRecruitV3({
         </div>
       </section>
 
-      {/* 移动端吸底转化条：长页中途动心时随时可点，避让底部 5-tab 导航栏 */}
+      {/* 移动端吸底转化条：仅在首屏主按钮与末屏主按钮均离开视口时浮现，首尾屏自动避让 */}
       {!alreadyPartner ? (
-        <div className="prv3-sticky-bar" aria-label="快捷开通">
+        <div
+          className={`prv3-sticky-bar${stickyVisible ? " is-visible" : ""}`}
+          aria-label="快捷开通"
+          aria-hidden={!stickyVisible}
+        >
           <div className="prv3-sticky-bar__meta">
-            <strong>{PARTNER_PRICE}</strong>
-            <del>{PARTNER_LIST_PRICE}</del>
+            <div className="prv3-sticky-bar__price">
+              <strong>{PARTNER_PRICE}</strong>
+              <del>{PARTNER_LIST_PRICE}</del>
+            </div>
             <span>终身买断 · {PAYBACK_ORDERS}单回本</span>
           </div>
           <PartnerCheckoutButton className="prv3-sticky-bar__btn">

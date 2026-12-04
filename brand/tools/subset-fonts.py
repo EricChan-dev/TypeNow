@@ -65,7 +65,7 @@ def download(urls, tag):
     paths = []
     for i, u in enumerate(urls):
         # 缓存键必须包含 URL 本身：只按序号命名时，改了字符集（比如改名后
-        # 「码上英语」→「句学社」）会命中上一轮的切片，然后报「缺少字形」，
+        # 品牌更名换字后）会命中上一轮的切片，然后报「缺少字形」，
         # 让人误以为字体没覆盖那个字。至少用 URL 的哈希区分。
         digest = hashlib.sha1(u.encode()).hexdigest()[:10]
         p = os.path.join(CACHE, f"{tag}-{i}-{digest}.woff2")

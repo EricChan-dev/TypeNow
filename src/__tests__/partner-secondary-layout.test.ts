@@ -39,6 +39,17 @@ describe("partner secondary layouts", () => {
     expect(declarations(css, ".prv3-sec").padding).toBe("var(--section-gap) var(--gutter) 0")
     expect(declarations(css, ".prv3", "(max-width: 560px)")).toMatchObject({ "--gutter": "16px", "--section-gap": "32px" })
     expect(declarations(css, ".prv3 :is(a, button, input, select, textarea):focus-visible").outline).toBe("2px solid var(--brand)")
+    expect(declarations(css, ".prv3-offer").display).toBe("contents")
+    expect(declarations(css, ".home-ref-shell .ref-main .ref-mainbox:has(.prv3)", "(max-width: 768px)")).toMatchObject({
+      zoom: "1",
+      padding: "0",
+      background: "transparent",
+    })
+    expect(declarations(css, ".prv3-shots", "(max-width: 768px)")["scroll-snap-type"]).toBe("x mandatory")
+    expect(declarations(css, ".prv3-sticky-bar.is-visible", "(max-width: 768px)")).toMatchObject({
+      opacity: "1",
+      "pointer-events": "auto",
+    })
   })
 
   it("renders three semantic account status rows without inventing readiness", () => {

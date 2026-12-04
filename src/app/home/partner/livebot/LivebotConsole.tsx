@@ -592,7 +592,7 @@ export function LivebotConsole() {
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
               <h2 className="text-base font-bold text-slate-900">
-                第一步：安装 10KB「喵学社助播连接器」（仅首次装一次 · 支持电脑与安卓平板/备用机）
+                第一步：安装 10KB「喵学未来助播连接器」（仅首次装一次 · 支持电脑与安卓平板/备用机）
               </h2>
               <p className="mt-1 text-sm text-slate-600">
                 连接器让助播在您自家电脑或闲置安卓平板/备用手机上安全运行，保护抖音账号权重、绝不共用机房 IP。

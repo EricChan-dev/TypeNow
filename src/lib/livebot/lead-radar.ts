@@ -195,7 +195,7 @@ export function buildSessionSummaryText(session: RadarSession, now = Date.now())
   const mins = Math.max(1, Math.round((now - session.startedAt) / 60_000))
   const leads = getRankedLeads(session)
   const lines = [
-    `【喵学社直播复盘与潜客跟进单】`,
+    `【喵学未来直播复盘与潜客跟进单】`,
     `房间号：${session.roomId || "未填"} · 时长：约 ${mins} 分钟 · 累计互动事件：${session.totalEvents}`,
     `筛选出高意向/长停留潜客：${leads.length} 人`,
     `--------------------------------`,

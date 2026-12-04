@@ -1,4 +1,4 @@
-# AI 模型与服务总览（TypeNow / 码上英语）
+# AI 模型与服务总览（喵学未来 / TypeNow）
 
 > 整理时间：2026-12-03。从代码里扫出来的（`src/`、`scripts/`、`video-gen/`、`brand/`、`docs/waxueshe-compare/`）。
 > 这里**不写任何密钥明文**，只写环境变量名和 Key 文件位置。密钥统一放在 `.env.local` 和 `keys/`（两者都不进 git）。
