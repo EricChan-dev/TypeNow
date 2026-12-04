@@ -5,12 +5,18 @@ import { useRouter } from "next/navigation"
 import Link from "next/link"
 import { toast } from "sonner"
 import QRCode from "qrcode"
-import { ChevronRight, ArrowLeft, AlertTriangle, Radio } from "lucide-react"
+import { ChevronRight, ArrowLeft, AlertTriangle, Radio, Download, Copy } from "lucide-react"
 import { PaymentSuccessReceipt } from "@/components/payment/PaymentReceipt"
 import { PartnerAnalyticsEntry } from "@/components/home/partner-analytics/PartnerAnalyticsEntry"
 import { BRAND } from "@/lib/brand"
+import { INVITE_REGISTER_DAYS } from "@/lib/invite-rules"
 import { cn } from "@/lib/utils"
-import { pickInvitePosterBackground } from "@/lib/invite-poster"
+import {
+  PARTNER_PACK_INFO,
+  PARTNER_POSTER_THEMES,
+  getPartnerPosterTheme,
+  type PartnerPosterThemeId,
+} from "@/lib/partner-poster-themes"
 import {
   ATTRIBUTION_LABEL,
   COMMISSION_RATE,
@@ -128,7 +134,8 @@ export default function PartnerDashboard({
   const [commissions, setCommissions] = useState<Commission[]>([])
   const [invites, setInvites] = useState<Invite[]>([])
   const [inviteSummary, setInviteSummary] = useState<InviteSummary | null>(null)
-  const [tab, setTab] = useState<"link" | "poster" | "scripts">("link")
+  const [tab, setTab] = useState<"link" | "poster" | "scripts" | "pack">("link")
+  const [posterThemeId, setPosterThemeId] = useState<PartnerPosterThemeId>("general")
   // 主区 Tab：明细表是页面的主体，素材是其中一格而不是页脚的一块
   const [mainTab, setMainTab] = useState<"invites" | "commissions" | "materials">("invites")
   const [materialPlatform, setMaterialPlatform] = useState<PromotionPlatform>("微信")
@@ -172,6 +179,12 @@ export default function PartnerDashboard({
     navigator.clipboard.writeText(inviteLink).then(() => toast.success("邀请链接已复制"))
   }
 
+  function copyPackUrl() {
+    navigator.clipboard.writeText(PARTNER_PACK_INFO.downloadUrl).then(() => {
+      toast.success("素材包下载链接已复制，可在手机浏览器或电脑端打开下载")
+    })
+  }
+
   /**
    * 复制素材。
    *
@@ -193,8 +206,10 @@ export default function PartnerDashboard({
     })
   }
 
-  const generatePoster = useCallback(async () => {
+  const generatePoster = useCallback(async (overrideThemeId?: PartnerPosterThemeId | unknown) => {
     if (!data?.inviteCode || !canvasRef.current) return
+    const explicitTheme = typeof overrideThemeId === "string" ? (overrideThemeId as PartnerPosterThemeId) : undefined
+    const theme = getPartnerPosterTheme(explicitTheme ?? posterThemeId)
     setGeneratingPoster(true)
     try {
       const canvas = canvasRef.current
@@ -202,93 +217,123 @@ export default function PartnerDashboard({
       canvas.width = 750
       canvas.height = 1334
 
-      // 背景：5 张高清风景随机一张（cover 裁切），失败回落纯渐变。
-      // 先铺渐变打底，图片加载失败时海报仍然可用。
+      // 先铺主题专属渐变打底，弱网下底图加载失败时海报依然完整可用
       const grad = ctx.createLinearGradient(0, 0, 0, 1334)
-      grad.addColorStop(0, "#0a0a0a")
-      grad.addColorStop(1, "#1a0a00")
+      grad.addColorStop(0, theme.fallbackStops[0])
+      grad.addColorStop(1, theme.fallbackStops[1])
       ctx.fillStyle = grad
       ctx.fillRect(0, 0, 750, 1334)
 
+      let bgLoaded = false
       try {
-        const bgSrc = pickInvitePosterBackground()
         const bg = new Image()
         await new Promise<void>((resolve, reject) => {
           bg.onload = () => resolve()
-          bg.onerror = () => reject(new Error(`poster background failed: ${bgSrc}`))
-          bg.src = bgSrc
+          bg.onerror = () => reject(new Error(`poster theme failed: ${theme.bgSrc}`))
+          bg.src = theme.bgSrc
         })
-        const scale = Math.max(750 / bg.naturalWidth, 1334 / bg.naturalHeight)
-        const drawW = bg.naturalWidth * scale
-        const drawH = bg.naturalHeight * scale
-        ctx.drawImage(bg, (750 - drawW) / 2, (1334 - drawH) / 2, drawW, drawH)
-
-        // 暗色蒙版：上方稍深保住品牌名，底部更深托住二维码与功能列表。
-        const overlay = ctx.createLinearGradient(0, 0, 0, 1334)
-        overlay.addColorStop(0, "rgba(0,0,0,0.55)")
-        overlay.addColorStop(0.45, "rgba(0,0,0,0.32)")
-        overlay.addColorStop(1, "rgba(0,0,0,0.75)")
-        ctx.fillStyle = overlay
-        ctx.fillRect(0, 0, 750, 1334)
+        ctx.drawImage(bg, 0, 0, 750, 1334)
+        bgLoaded = true
       } catch (e) {
-        // 图片缺失/加载失败不是致命错误：留渐变底继续画完海报
-        console.warn("[Poster] 背景图加载失败，使用渐变:", e)
+        console.warn("[Poster] 主题底图加载失败，回退渐变绘制:", e)
       }
 
-      // Brand name。
-      //
-      // canvas 不会等网页字体加载完 —— 不等的话，首次点「生成海报」时字体还没
-      // 就绪，ctx.font 会静默落回系统字体（系统里并没有装站酷快乐体，所以是
-      // 彻底的降级，而且不报任何错）。这里显式等一下；字体已在字体栈里，
-      // 通常前面几个页面已经加载过，这一行几乎不耗时。
-      await document.fonts.load("64px 'TypeNow Brand'", BRAND.lockup)
+      if (!bgLoaded) {
+        await document.fonts.load("60px 'TypeNow Brand'", BRAND.lockup)
+        ctx.fillStyle = "#ffffff"
+        ctx.textAlign = "left"
+        ctx.font = "56px 'TypeNow Brand', system-ui"
+        ctx.fillText(BRAND.lockup, 56, 130)
+
+        ctx.font = "bold 46px system-ui"
+        ctx.fillText(theme.headline, 56, 236)
+
+        ctx.fillStyle = "rgba(255,255,255,0.82)"
+        ctx.font = "24px system-ui"
+        ctx.fillText(theme.subheadline, 56, 294)
+
+        theme.features.forEach((f, i) => {
+          ctx.fillStyle = "rgba(255,255,255,0.14)"
+          ctx.beginPath()
+          ctx.roundRect(56, 360 + i * 92, 638, 72, 16)
+          ctx.fill()
+          ctx.fillStyle = "#ffffff"
+          ctx.font = "bold 26px system-ui"
+          ctx.fillText(`✓  ${f}`, 84, 405 + i * 92)
+        })
+      }
+
+      // 下半区纯白圆角专属邀请名片卡（x=48, y=818, w=654, h=438）
+      ctx.save()
+      ctx.shadowColor = "rgba(15, 23, 42, 0.30)"
+      ctx.shadowBlur = 32
+      ctx.shadowOffsetY = 12
       ctx.fillStyle = "#ffffff"
-      ctx.font = "64px 'TypeNow Brand', system-ui"
-      ctx.textAlign = "center"
-      ctx.fillText(BRAND.lockup, 375, 200)
+      ctx.beginPath()
+      ctx.roundRect(48, 818, 654, 438, 28)
+      ctx.fill()
+      ctx.restore()
 
-      ctx.fillStyle = "rgba(255,255,255,0.5)"
-      ctx.font = "32px system-ui"
-      ctx.fillText("AI 全程陪练，打字练就地道英语", 375, 260)
+      // 左侧高纠错二维码框
+      ctx.fillStyle = "#f8fafc"
+      ctx.strokeStyle = "#e2e8f0"
+      ctx.lineWidth = 1.5
+      ctx.beginPath()
+      ctx.roundRect(76, 856, 308, 308, 18)
+      ctx.fill()
+      ctx.stroke()
 
-      // Divider
-      ctx.fillStyle = "rgba(255,255,255,0.1)"
-      ctx.fillRect(60, 310, 630, 1)
-
-      // Invite text
-      ctx.fillStyle = "rgba(255,255,255,0.7)"
-      ctx.font = "36px system-ui"
-      ctx.fillText("我的朋友邀请你加入", 375, 400)
-
-      // QR Code
       const qrDataUrl = await QRCode.toDataURL(inviteLink, {
-        width: 300,
-        margin: 2,
-        color: { dark: "#000000", light: "#ffffff" },
+        errorCorrectionLevel: "H",
+        width: 280,
+        margin: 1,
+        color: { dark: "#0f172a", light: "#ffffff" },
       })
       const qrImg = new Image()
       await new Promise<void>((res) => { qrImg.onload = () => res(); qrImg.src = qrDataUrl })
-      ctx.fillStyle = "#ffffff"
-      ctx.roundRect(375 - 170, 440, 340, 340, 16)
+      ctx.drawImage(qrImg, 90, 870, 280, 280)
+
+      ctx.fillStyle = "#475569"
+      ctx.font = "600 20px system-ui"
+      ctx.textAlign = "center"
+      ctx.fillText("微信长按识别或扫码", 230, 1204)
+
+      // 右侧专属邀请说明与邀请码
+      ctx.textAlign = "left"
+      ctx.fillStyle = theme.badgeColor
+      ctx.font = "bold 20px system-ui"
+      ctx.fillText(`● ${theme.tabLabel}`, 412, 886)
+
+      ctx.fillStyle = "#0f172a"
+      ctx.font = "bold 30px system-ui"
+      ctx.fillText("好友专属学习邀请", 412, 938)
+
+      ctx.fillStyle = "#475569"
+      ctx.font = "21px system-ui"
+      ctx.fillText("每天免费练 30 分钟", 412, 984)
+      ctx.fillText(`注册送 ${INVITE_REGISTER_DAYS} 天完整体验会员`, 412, 1018)
+
+      ctx.fillStyle = "#e2e8f0"
+      ctx.fillRect(412, 1046, 258, 1.5)
+
+      ctx.fillStyle = "#64748b"
+      ctx.font = "19px system-ui"
+      ctx.fillText("专属邀请码", 412, 1084)
+
+      ctx.fillStyle = "#0f172a"
+      ctx.beginPath()
+      ctx.roundRect(412, 1102, 258, 60, 14)
       ctx.fill()
-      ctx.drawImage(qrImg, 375 - 150, 460, 300, 300)
 
-      // Invite code
-      ctx.fillStyle = "rgba(245,158,11,0.9)"
-      ctx.font = "bold 40px monospace"
-      ctx.fillText(data.inviteCode, 375, 860)
+      ctx.fillStyle = "#ffffff"
+      ctx.font = "bold 28px monospace"
+      ctx.textAlign = "center"
+      ctx.fillText(data.inviteCode, 541, 1142)
 
-      ctx.fillStyle = "rgba(255,255,255,0.4)"
-      ctx.font = "28px system-ui"
-      ctx.fillText("扫码注册 · 免费体验", 375, 920)
-
-      // Features
-      const features = ["AI 智能拆句练习", "音标 + 词性即时反馈", "科学间隔复习"]
-      features.forEach((f, i) => {
-        ctx.fillStyle = "rgba(255,255,255,0.5)"
-        ctx.font = "26px system-ui"
-        ctx.fillText(`✓  ${f}`, 375, 1020 + i * 60)
-      })
+      ctx.fillStyle = "#64748b"
+      ctx.font = "19px system-ui"
+      ctx.textAlign = "left"
+      ctx.fillText("扫码注册自动绑定关系", 412, 1204)
 
       setPosterUrl(canvas.toDataURL("image/png"))
     } catch (e) {
@@ -297,7 +342,14 @@ export default function PartnerDashboard({
     } finally {
       setGeneratingPoster(false)
     }
-  }, [data?.inviteCode, inviteLink])
+  }, [data?.inviteCode, inviteLink, posterThemeId])
+
+  // 首次切到「专属海报」子栏时自动生成当前主题海报，免去多点一次按钮
+  useEffect(() => {
+    if (mainTab === "materials" && tab === "poster" && !posterUrl && !generatingPoster && data?.inviteCode) {
+      void generatePoster(posterThemeId)
+    }
+  }, [mainTab, tab, posterUrl, generatingPoster, data?.inviteCode, posterThemeId, generatePoster])
 
   const [confirming, setConfirming] = useState(false)
 
@@ -395,22 +447,17 @@ export default function PartnerDashboard({
       <canvas ref={canvasRef} className="hidden" />
 
       <div className="partner-dashboard-track partner-dashboard__layout">
-        <header>
-          <p className="partner-dashboard-eyebrow">推广中心 · 合伙人工作台</p>
-          {/* 首屏主文案改成「最好的投资是投资自己」+ 巴菲特原句英文。
-              中文取他 2019 年 Andy Serwer 专访的原意（最好的投资就是投资自己），
-              英文用同一句的通行说法，不另译，避免中英对不上。
-              「推广中心」留在 eyebrow 里：导航高亮和页面身份都还认得出这是哪一页。 */}
-          <h1 className="partner-dashboard-title">最好的投资是投资自己</h1>
-          <p className="partner-dashboard-en" lang="en">
-            The best investment you can make is in yourself.
-          </p>
-          <p className="partner-dashboard-subtitle">查看推广数据与佣金，管理你的邀请。</p>
-          <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
+        <header className="pd-header">
+          <div className="pd-header__info">
+            <p className="partner-dashboard-eyebrow">合伙人工作台 · 邀请码 {data.inviteCode}</p>
+            <h1 className="partner-dashboard-title">推广中心</h1>
+            <p className="partner-dashboard-subtitle">查看推广数据与佣金明细，管理你的邀请与提现。</p>
+          </div>
+          <div className="pd-header__tools">
             <PartnerAnalyticsEntry />
             <Link
               href="/home/partner/livebot"
-              className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-brand/30 bg-brand/10 px-4 py-2 text-sm font-medium text-brand hover:bg-brand/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+              className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-brand/30 bg-brand/10 px-3.5 py-2 text-sm font-medium text-brand hover:bg-brand/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
             >
               <Radio aria-hidden="true" className="h-4 w-4" />
               抖音直播助播
@@ -424,7 +471,7 @@ export default function PartnerDashboard({
             /home/partner?confirm=1 时会自动拉起确认页（见上方 auto-confirm）。 */}
         {data.pendingConfirm && (
           <div className="partner-dashboard__focus">
-            <div className="bg-amber-500/10 border border-amber-500/20 rounded-xl p-3 text-xs text-amber-300 leading-relaxed">
+            <div className="bg-amber-500/10 border border-amber-500/25 rounded-xl p-3 text-xs text-amber-800 dark:text-amber-300 leading-relaxed">
               <div className="flex items-center justify-between gap-3">
                 <span>有一笔 {fmt(data.pendingConfirm.amount)} 提现待确认收款。</span>
                 <button
@@ -436,7 +483,7 @@ export default function PartnerDashboard({
                   {confirming ? "查询中…" : "确认收款"}
                 </button>
               </div>
-              <p className="mt-1 text-amber-200/70">请在微信内打开本页完成确认；微信回调/查单确认后才会显示已到账。</p>
+              <p className="mt-1 text-amber-700/80 dark:text-amber-200/70">请在微信内打开本页完成确认；微信回调/查单确认后才会显示已到账。</p>
             </div>
           </div>
         )}
@@ -456,7 +503,7 @@ export default function PartnerDashboard({
               {data.debt > 0
                 ? `另有 ${fmt(data.debt)} 退款回扣待抵扣`
                 : data.available > 0
-                  ? "可以提现，提现记录在提现页"
+                  ? "可随时全额提现 · 0 手续费"
                   : "暂无待提现佣金"}
             </span>
           </div>
@@ -528,9 +575,14 @@ export default function PartnerDashboard({
                 <InviteLinkStrip
                   link={inviteLink}
                   onCopy={copyLink}
-                  note="发给好友或群里，点开注册就归到你名下 —— 链接哪里都能发，不用先做海报。"
+                  note="发给好友或群里，点开注册即归属你名下，永久有效。"
                   className="mb-3"
                 />
+                {inviteSummary && inviteSummary.pendingCount > 0 && (
+                  <p className="mb-3 rounded-lg bg-muted/50 px-3 py-2 text-xs text-muted-foreground md:hidden">
+                    还有 <strong className="text-foreground">{inviteSummary.pendingCount}</strong> 位已注册好友暂未付费，分享真实练习体验可随时跟进。
+                  </p>
+                )}
                 {invites.length === 0 ? (
                   <p className="pd-empty">还没有邀请记录 —— 复制链接发给第一个好友，注册后自动归到你名下。</p>
                 ) : (
@@ -574,26 +626,50 @@ export default function PartnerDashboard({
                 {commissions.length === 0 ? (
                   <p className="pd-empty">从第一笔佣金开始记录 —— 好友付费后，这里会出现每一笔的金额与状态。</p>
                 ) : (
-                  <div className="pd-table-wrap">
-                    <table className="pd-table pd-table--comm">
-                      <thead>
-                        <tr><th>时间</th><th>来源</th><th>订单</th><th>金额</th><th>状态</th></tr>
-                      </thead>
-                      <tbody>
-                        {commissions.map((c) => (
-                          <tr key={c.id}>
-                            <td className="pd-table__muted" title={new Date(c.createdAt).toLocaleDateString()}>
-                              {new Date(c.createdAt).toLocaleDateString('zh-CN', { month: '2-digit', day: '2-digit' })}
-                            </td>
-                            <td>{c.referredUserPhone ?? "用户"} · {COMMISSION_TYPE_LABELS[c.commissionType]}</td>
-                            <td className="pd-table__muted">{fmt(c.grossAmount)} × {commissionPercent(Number(c.rate))}</td>
-                            <td><strong>{fmt(c.commissionAmount)}</strong></td>
-                            <td><StatusBadge status={c.status} /></td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                  <>
+                    {/* 手机端用紧凑卡片替代 5 列横向滚动表格 */}
+                    <div className="flex flex-col gap-2 md:hidden">
+                      {commissions.map((c) => (
+                        <div key={c.id} className="rounded-xl border border-border bg-muted/30 p-3">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-sm font-medium text-foreground">
+                              {c.referredUserPhone ?? "用户"} · {COMMISSION_TYPE_LABELS[c.commissionType]}
+                            </span>
+                            <strong className="text-sm font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
+                              {fmt(c.commissionAmount)}
+                            </strong>
+                          </div>
+                          <div className="mt-1 flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                            <span>
+                              {new Date(c.createdAt).toLocaleDateString('zh-CN', { month: '2-digit', day: '2-digit' })} · 订单 {fmt(c.grossAmount)} × {commissionPercent(Number(c.rate))}
+                            </span>
+                            <StatusBadge status={c.status} />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="pd-table-wrap hidden md:block">
+                      <table className="pd-table pd-table--comm">
+                        <thead>
+                          <tr><th>时间</th><th>来源</th><th>订单</th><th>金额</th><th>状态</th></tr>
+                        </thead>
+                        <tbody>
+                          {commissions.map((c) => (
+                            <tr key={c.id}>
+                              <td className="pd-table__muted" title={new Date(c.createdAt).toLocaleDateString()}>
+                                {new Date(c.createdAt).toLocaleDateString('zh-CN', { month: '2-digit', day: '2-digit' })}
+                              </td>
+                              <td>{c.referredUserPhone ?? "用户"} · {COMMISSION_TYPE_LABELS[c.commissionType]}</td>
+                              <td className="pd-table__muted">{fmt(c.grossAmount)} × {commissionPercent(Number(c.rate))}</td>
+                              <td><strong>{fmt(c.commissionAmount)}</strong></td>
+                              <td><StatusBadge status={c.status} /></td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </>
                 )}
                 {commissions.length > 0 && (
                   <div className="pd-panel__foot">
@@ -607,12 +683,12 @@ export default function PartnerDashboard({
             {mainTab === "materials" && (
               <div className="pd-panel pd-panel--materials" id="partner-material-tools">
                 <div className="bg-muted/40 border border-border rounded-2xl overflow-hidden">
-                  <div className="flex border-b border-border">
-                    {([["link", "邀请链接"], ["poster", "分享海报"], ...(PROMOTION_MATERIALS_VISIBLE ? [["scripts", "推广素材"] as const] : [])] as const).map(([key, label]) => (
+                  <div className="flex border-b border-border overflow-x-auto">
+                    {([["link", "邀请链接"], ["poster", "分享海报"], ...(PROMOTION_MATERIALS_VISIBLE ? [["scripts", "推广话术"] as const] : []), ["pack", "高清素材包"]] as const).map(([key, label]) => (
                       <button
                         key={key}
                         onClick={() => setTab(key)}
-                        className={`flex-1 py-2.5 text-[13px] font-medium transition-colors sm:py-3 sm:text-sm ${tab === key ? "text-foreground border-b-2 border-foreground" : "text-muted-foreground"}`}
+                        className={`flex-1 py-2.5 text-[13px] whitespace-nowrap px-2 font-medium transition-colors sm:py-3 sm:text-sm ${tab === key ? "text-foreground border-b-2 border-foreground" : "text-muted-foreground"}`}
                       >
                         {label}
                       </button>
@@ -639,12 +715,52 @@ export default function PartnerDashboard({
                           onCopy={copyLink}
                           note="优先发链接：微信、短信、私信都能直接点开。海报带二维码，只适合朋友圈 / 私聊。"
                         />
+
+                        <div className="flex flex-col gap-2">
+                          <span className="text-xs font-medium text-muted-foreground">选择推广人群主题（自动嵌入你的专属二维码）：</span>
+                          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                            {PARTNER_POSTER_THEMES.map((t) => {
+                              const active = posterThemeId === t.id
+                              return (
+                                <button
+                                  key={t.id}
+                                  type="button"
+                                  disabled={generatingPoster}
+                                  onClick={() => {
+                                    setPosterThemeId(t.id)
+                                    void generatePoster(t.id)
+                                  }}
+                                  className={cn(
+                                    "rounded-xl border px-3 py-2 text-center text-xs font-medium transition-colors disabled:opacity-50",
+                                    active
+                                      ? "border-brand bg-brand/10 text-brand"
+                                      : "border-border bg-background/60 text-muted-foreground hover:text-foreground",
+                                  )}
+                                >
+                                  {t.tabLabel}
+                                </button>
+                              )
+                            })}
+                          </div>
+                          <p className="text-[11px] text-muted-foreground/80">
+                            {getPartnerPosterTheme(posterThemeId).audienceHint}
+                          </p>
+                        </div>
+
                         {posterUrl ? (
-                          <>
-                            <img src={posterUrl} alt="分享海报" className="partner-dashboard__poster rounded-xl" />
-                            <p className="text-xs text-muted-foreground text-center">长按图片保存到相册</p>
-                            <button onClick={() => setPosterUrl(null)} className="text-xs text-muted-foreground/70 text-center">重新生成</button>
-                          </>
+                          <div className="flex flex-col items-center gap-2">
+                            <img src={posterUrl} alt="分享海报" className="partner-dashboard__poster max-w-[320px] w-full rounded-xl shadow-md" />
+                            <div className="flex items-center justify-center gap-4 text-xs">
+                              <span className="text-muted-foreground">手机长按或电脑右键保存图片</span>
+                              <a
+                                href={posterUrl}
+                                download={`miaoxue-invite-${posterThemeId}-${data.inviteCode}.png`}
+                                className="font-medium text-brand hover:underline"
+                              >
+                                下载原图
+                              </a>
+                            </div>
+                          </div>
                         ) : (
                           <button
                             onClick={generatePoster}
@@ -656,10 +772,10 @@ export default function PartnerDashboard({
                         )}
                         {/* 海报里带二维码，而小红书明令禁止二维码/水印 —— 必须在这里说清楚，
                             否则等于平台在教推广员踩线（处罚可到永久封禁账号）。 */}
-                        <div className="bg-amber-500/10 border border-amber-500/20 rounded-xl p-3 text-xs text-amber-400 leading-relaxed">
+                        <div className="bg-amber-500/10 border border-amber-500/25 rounded-xl p-3 text-xs text-amber-800 dark:text-amber-300 leading-relaxed">
                           这张海报<b>带二维码</b>，只能用在<b>微信朋友圈 / 私聊</b>。
                           小红书明令禁止二维码、水印与站外链接，发在那里会被限流甚至封号 ——
-                          小红书请只分享真实学习内容，不放二维码、水印或站外链接。
+                          小红书请切到右侧「高清素材包」下载无码无水印套图。
                         </div>
                       </div>
                     )}
@@ -689,8 +805,8 @@ export default function PartnerDashboard({
                           <div
                             className={`rounded-xl p-3 text-xs leading-relaxed border ${
                               platformRule.linkAllowed
-                                ? "bg-emerald-500/10 border-emerald-500/20 text-emerald-400"
-                                : "bg-amber-500/10 border-amber-500/20 text-amber-400"
+                                ? "bg-emerald-500/10 border-emerald-500/25 text-emerald-700 dark:text-emerald-400"
+                                : "bg-amber-500/10 border-amber-500/25 text-amber-800 dark:text-amber-300"
                             }`}
                           >
                             <div className="flex items-center gap-1.5 font-medium">
@@ -708,7 +824,7 @@ export default function PartnerDashboard({
                               <span className="text-xs text-muted-foreground font-medium">{m.scene}</span>
                               <button
                                 onClick={() => copyMaterial(m, "example")}
-                                className="text-xs text-sky-400 hover:text-sky-300"
+                                className="inline-flex min-h-9 items-center rounded-lg px-2.5 text-xs font-medium text-sky-600 hover:bg-sky-500/10 dark:text-sky-400"
                               >
                                 复制示例
                               </button>
@@ -735,9 +851,9 @@ export default function PartnerDashboard({
                               <p className="text-foreground/60 leading-relaxed mt-2">{m.why}</p>
                             </details>
 
-                            <div className="bg-red-500/5 border border-red-500/15 rounded-lg p-2.5 flex flex-col gap-1">
+                            <div className="bg-red-500/5 border border-red-500/20 rounded-lg p-2.5 flex flex-col gap-1">
                               {m.avoid.map((a, i) => (
-                                <div key={i} className="flex gap-1.5 text-[11px] text-red-400/80 leading-relaxed">
+                                <div key={i} className="flex gap-1.5 text-[11px] text-red-600 dark:text-red-400/90 leading-relaxed">
                                   <span className="shrink-0">·</span>
                                   <span>{a}</span>
                                 </div>
@@ -748,6 +864,64 @@ export default function PartnerDashboard({
 
                         <div className="text-[11px] text-muted-foreground/50 text-center">
                           素材库版本 {PROMOTION_MATERIALS_VERSION} · 不要承诺收益或收入，只需如实描述你自己的使用体验
+                        </div>
+                      </div>
+                    )}
+
+                    {tab === "pack" && (
+                      <div className="flex flex-col gap-3">
+                        <div className="rounded-xl border border-brand/25 bg-brand/5 p-3.5">
+                          <div>
+                            <h3 className="text-sm font-semibold text-foreground">
+                              合伙人全渠道高清推广素材包（{PARTNER_PACK_INFO.version}）
+                            </h3>
+                            <p className="mt-0.5 text-xs text-muted-foreground">
+                              {PARTNER_PACK_INFO.sizeHint}
+                            </p>
+                          </div>
+                          <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+                            <a
+                              href={PARTNER_PACK_INFO.downloadUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex min-h-10 flex-1 items-center justify-center gap-2 rounded-xl bg-brand px-4 py-2.5 text-xs font-semibold text-white transition-opacity hover:opacity-90 sm:text-sm"
+                            >
+                              <Download className="h-4 w-4" aria-hidden="true" />
+                              下载完整素材包 (ZIP)
+                            </a>
+                            <button
+                              type="button"
+                              onClick={copyPackUrl}
+                              className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-border bg-background px-3.5 py-2.5 text-xs font-medium text-foreground transition-colors hover:bg-muted/60 sm:text-sm"
+                            >
+                              <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                              复制下载链接
+                            </button>
+                          </div>
+                          <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
+                            提示：若在微信内置浏览器点下载无反应（微信常拦截压缩包），请点「复制下载链接」粘贴到手机系统浏览器或电脑端打开。
+                          </p>
+                        </div>
+
+                        <div className="grid grid-cols-1 gap-2">
+                          {PARTNER_PACK_INFO.highlights.map((item) => (
+                            <div
+                              key={item.tag}
+                              className="rounded-xl border border-border bg-background/60 p-3"
+                            >
+                              <div className="flex items-center gap-2">
+                                <span className="shrink-0 whitespace-nowrap rounded-md bg-brand/10 px-2 py-0.5 text-[11px] font-semibold text-brand">
+                                  {item.tag}
+                                </span>
+                                <span className="text-xs font-semibold text-foreground sm:text-[13px]">
+                                  {item.title}
+                                </span>
+                              </div>
+                              <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                                {item.desc}
+                              </p>
+                            </div>
+                          ))}
                         </div>
                       </div>
                     )}
@@ -769,19 +943,27 @@ export default function PartnerDashboard({
                 <span><strong>查看提现进度</strong><small>{progress.canWithdraw ? "已有可提现佣金，前往查看" : data.debt > 0 ? "退款回扣抵扣情况可在提现页查看" : "继续积累佣金，查看提现条件"}</small></span>
                 <ChevronRight aria-hidden="true" className="h-4 w-4 shrink-0" />
               </button>
+              <button
+                type="button"
+                className="partner-dashboard__task"
+                onClick={() => { setMainTab("materials"); setTab("pack") }}
+              >
+                <span><strong>领取高清推广素材包</strong><small>含小红书无码套图、抖音竖屏切片与防封号话术</small></span>
+                <ChevronRight aria-hidden="true" className="h-4 w-4 shrink-0" />
+              </button>
             </section>
 
             <section className="partner-dashboard-card pd-rule" aria-labelledby="partner-rule-title">
               <h2 id="partner-rule-title">邀请与佣金规则</h2>
               {/* 手机上这段规则占掉小半屏，压成一行比例就够用了；完整表述留给宽屏。 */}
               <p className="pd-rule__brief">
-                会员卡首单 {commissionPercent(COMMISSION_RATE.subscription.first)}、续签{" "}
+                会员卡首单 {commissionPercent(COMMISSION_RATE.subscription.first)}、续费{" "}
                 {commissionPercent(COMMISSION_RATE.subscription.renewal)}，合伙人版 {partnerPct}
               </p>
               <p className="pd-rule__full">
                 邀请关系{ATTRIBUTION_LABEL}：好友注册（或补绑）即绑定，续费继续算你的业绩 ——
                 推荐会员卡，首单拿订单实付金额的 {commissionPercent(COMMISSION_RATE.subscription.first)}、
-                续签拿 {commissionPercent(COMMISSION_RATE.subscription.renewal)}；推荐合伙人版，固定拿 {partnerPct}。
+                续费拿 {commissionPercent(COMMISSION_RATE.subscription.renewal)}；推荐合伙人版，固定拿 {partnerPct}。
               </p>
               <p className="pd-rule__meta">邀请码 {data.inviteCode}</p>
             </section>
@@ -819,7 +1001,7 @@ export default function PartnerDashboard({
               <div className="w-12" />
             </div>
 
-            <div className="p-4">
+            <div className="p-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
               {detailPanel === "commissions" && (
                 commissions.length === 0 ? (
                   <p className="text-sm text-muted-foreground text-center py-12">暂无佣金记录</p>
@@ -831,7 +1013,7 @@ export default function PartnerDashboard({
                           <span className="text-sm text-foreground/80">
                             {c.referredUserPhone ?? "用户"} · {COMMISSION_TYPE_LABELS[c.commissionType]}
                           </span>
-                          <span className="text-sm font-medium text-emerald-400">{fmt(c.commissionAmount)}</span>
+                          <span className="text-sm font-medium text-emerald-600 dark:text-emerald-400">{fmt(c.commissionAmount)}</span>
                         </div>
                         {/* 计算方式透明：让推广员一眼看到「这钱是怎么算出来的」，
                             比只给一个结果更能建立信任（订单实付 × 比例）。 */}
@@ -880,9 +1062,9 @@ export default function PartnerDashboard({
                               {v.phone ?? v.name ?? "好友"}
                             </span>
                             {v.paid ? (
-                              <span className="text-[11px] text-emerald-400">已付费</span>
+                              <span className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">已付费</span>
                             ) : (
-                              <span className="text-[11px] text-amber-400">未付费</span>
+                              <span className="text-[11px] font-medium text-amber-600 dark:text-amber-400">未付费</span>
                             )}
                           </div>
                           <div className="flex items-center gap-2 text-[11px] text-muted-foreground/60">
@@ -932,9 +1114,9 @@ function StatCard({ label, value, sub, accent, onClick, clickable }: { label: st
 function MiniStat({ label, value, accent, hint }: { label: string; value: number; accent?: boolean; hint?: string }) {
   return (
     <div className="bg-muted/40 border border-border rounded-xl p-2.5 text-center sm:p-3">
-      <div className={`text-lg font-bold sm:text-xl ${accent ? "text-emerald-400" : "text-foreground"}`}>{value}</div>
+      <div className={`text-lg font-bold sm:text-xl ${accent ? "text-emerald-600 dark:text-emerald-400" : "text-foreground"}`}>{value}</div>
       <div className="text-[11px] text-muted-foreground mt-0.5">{label}</div>
-      {hint && <div className="text-[10px] text-muted-foreground/50">{hint}</div>}
+      {hint && <div className="text-[10px] text-muted-foreground/70">{hint}</div>}
     </div>
   )
 }
@@ -967,7 +1149,7 @@ function InviteLinkStrip({
           type="button"
           onClick={onCopy}
           disabled={!link}
-          className="shrink-0 rounded-lg bg-foreground px-2.5 py-1 text-[11.5px] font-medium text-background transition-colors hover:bg-foreground/90 disabled:opacity-40"
+          className="inline-flex min-h-9 shrink-0 items-center rounded-lg bg-foreground px-3 py-1.5 text-xs font-medium text-background transition-colors hover:bg-foreground/90 disabled:opacity-40"
         >
           复制链接
         </button>
@@ -984,12 +1166,12 @@ function StatusBadge({ status }: { status: string }) {
   // 2026-11 取消冷静期后 cooling 只剩历史行；不再显示「还剩 N 天」，
   // 否则用户会以为平台仍在冻结。
   const map: Record<string, { label: string; color: string }> = {
-    cooling: { label: "待生效（历史）", color: "text-amber-400" },
-    available: { label: "可提现", color: "text-emerald-400" },
-    withdrawn: { label: "已提现", color: "text-white/30" },
-    clawed_back: { label: "已回扣", color: "text-red-400" },
-    redeemed: { label: "已兑换会员", color: "text-white/30" },
+    cooling: { label: "待生效（历史）", color: "text-amber-600 dark:text-amber-400" },
+    available: { label: "可提现", color: "text-emerald-600 dark:text-emerald-400" },
+    withdrawn: { label: "已提现", color: "text-muted-foreground" },
+    clawed_back: { label: "已回扣", color: "text-red-600 dark:text-red-400" },
+    redeemed: { label: "已兑换会员", color: "text-muted-foreground" },
   }
-  const s = map[status] ?? { label: status, color: "text-muted-foreground/70" }
-  return <span className={`text-[11px] ${s.color}`}>{s.label}</span>
+  const s = map[status] ?? { label: status, color: "text-muted-foreground" }
+  return <span className={`text-[11px] font-medium ${s.color}`}>{s.label}</span>
 }

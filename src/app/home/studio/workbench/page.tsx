@@ -27,25 +27,21 @@ export default async function StudioPage() {
 
   if (!canUseStudio(tier)) {
     return (
-      <div className="mx-auto w-full max-w-3xl px-4 py-14">
-        <h1 className="text-xl font-bold text-slate-900">课程孵化间</h1>
-        <p className="mt-3 text-sm leading-7 text-slate-600">
-          把一段课文、一份单词表变成能练的课：AI 拆句、翻译、标音标词性，你审一遍，
-          我们上架。这个功能面向<strong>会员</strong>开放（不含免费与体验会员）。
-        </p>
-        <div className="mt-6 flex gap-3">
-          <Link
-            href="/home/membership"
-            className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white"
-          >
-            看看会员权益
-          </Link>
-          <Link
-            href="/home"
-            className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700"
-          >
-            回首页
-          </Link>
+      <div className="studio">
+        <div className="studio-card" style={{ maxWidth: 680, margin: "28px auto", padding: "28px 24px" }}>
+          <h1 className="studio-h1">课程孵化间</h1>
+          <p className="studio-lede" style={{ marginTop: 10 }}>
+            把一段课文、一份单词表变成能练的课：AI 拆句、翻译、标音标词性，你审一遍，
+            我们上架。这个功能面向<strong>会员</strong>开放（不含免费与体验会员）。
+          </p>
+          <div className="studio-row" style={{ marginTop: 20 }}>
+            <Link href="/home/membership" className="studio-btn is-primary" style={{ textDecoration: "none" }}>
+              查看会员权益
+            </Link>
+            <Link href="/home/studio" className="studio-btn" style={{ textDecoration: "none" }}>
+              了解课程孵化间
+            </Link>
+          </div>
         </div>
       </div>
     )

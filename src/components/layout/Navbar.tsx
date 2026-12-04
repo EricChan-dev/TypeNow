@@ -9,7 +9,6 @@ import { signOutAction } from "@/app/actions/auth"
 import { cn } from "@/lib/utils"
 import { BRAND } from "@/lib/brand"
 import { UserActions } from "@/components/layout/UserActions"
-import { SaveToDesktopNavButton } from "@/components/home/InstallAppBanner"
 
 // 锚点对齐新版落地页的三个区块：玩法 / 演示 / 特色。
 // section 值必须与 page.tsx 里的 section id 一致，否则 scrollIntoView 会静默失败。
@@ -103,7 +102,6 @@ export function Navbar() {
 
         {/* Right actions */}
         <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
-          <SaveToDesktopNavButton className="inline-flex items-center gap-1 sm:gap-1.5 rounded-lg border border-border bg-background px-2 py-1 sm:px-3 sm:py-1.5 text-xs font-semibold text-foreground hover:bg-muted transition-colors whitespace-nowrap" />
           <UserActions variant="public" />
           <button onClick={() => setMobileMenuOpen(!mobileMenuOpen)} className="lg:hidden p-1.5 text-muted-foreground hover:text-foreground shrink-0" aria-label="菜单">
             {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}

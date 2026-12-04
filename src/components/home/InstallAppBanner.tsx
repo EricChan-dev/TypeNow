@@ -4,6 +4,7 @@ import { useEffect, useState } from "react"
 import { createPortal } from "react-dom"
 import { Download } from "lucide-react"
 import { AddToDesktopModal } from "@/components/home/AddToDesktopModal"
+import { tryAutoDesktopInstall } from "@/components/layout/PwaInstallBridge"
 
 /**
  * 顶栏与侧栏的「保存桌面」文字按钮入口（支持登录后 /home 与未登录官网顶栏共用）。
@@ -78,12 +79,17 @@ export function SidebarSaveToDesktopButton({ collapsed }: { collapsed?: boolean 
 
   if (shouldHide) return null
 
+  async function handleClick() {
+    const outcome = await tryAutoDesktopInstall()
+    if (outcome === "unsupported") setOpen(true)
+  }
+
   return (
     <>
       <button
         type="button"
         className="ref-desktop-btn"
-        onClick={() => setOpen(true)}
+        onClick={() => void handleClick()}
         aria-label="保存桌面"
         title={collapsed ? "保存到桌面" : "保存到电脑桌面或手机主屏幕，下次一点直达"}
       >
@@ -107,12 +113,17 @@ export function SaveToDesktopNavButton({ className }: { className?: string }) {
 
   if (shouldHide) return null
 
+  async function handleClick() {
+    const outcome = await tryAutoDesktopInstall()
+    if (outcome === "unsupported") setOpen(true)
+  }
+
   return (
     <>
       <button
         type="button"
         className={className}
-        onClick={() => setOpen(true)}
+        onClick={() => void handleClick()}
         aria-label="保存桌面"
         title="保存到电脑桌面或手机主屏幕，下次一点直达"
       >

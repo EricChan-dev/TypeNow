@@ -87,6 +87,7 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
   const autoStarted = useRef(false)
   const [setupOpen, setSetupOpen] = useState(false)
   const [summaryOpen, setSummaryOpen] = useState(false)
+  const [goalsOpen, setGoalsOpen] = useState(false)
   const [showTrans, setShowTrans] = useState(true)
   const [talkQuota, setTalkQuota] = useState<{ used: number; limit: number } | null>(null)
   // 英文默认直接显示（「提示」默认打开）：先让你看懂这句在说什么，再决定要不要练听力。
@@ -499,16 +500,15 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
           ⚙
         </button>
         <button
-          className="at-back"
+          className="chat-finish-btn"
           onClick={() => {
-            setSummaryOpen(false)
+            setSummaryOpen(true)
             void finish()
           }}
           aria-label="结束并看结算"
-          disabled={rounds === 0}
-          style={{ opacity: rounds === 0 ? 0.4 : 1 }}
+          disabled={rounds === 0 || summaryStatus === "loading"}
         >
-          ✓
+          {summaryStatus === "loading" ? "结算中…" : "✓ 结算"}
         </button>
       </header>
 
@@ -619,23 +619,41 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
               </div>
             </div>
           ) : (
-            <div className="chat-status">
-              <span className="at-chip">
-                {rounds} 轮 · 目标 {doneCount}/{goals.length}
-              </span>
-              <button
-                className="at-chip at-chip-primary"
-                onClick={() => setAutoSpeak(!autoSpeak)}
-                aria-pressed={autoSpeak}
-              >
-                {autoSpeak ? "🔊 自动朗读" : "🔇 点句朗读"}
-              </button>
-              {speaking && (
-                <button className="at-chip" onClick={stopSpeak}>
-                  停止
+            <>
+              <div className="chat-status">
+                <button
+                  type="button"
+                  className="at-chip"
+                  onClick={() => setGoalsOpen((v) => !v)}
+                  aria-expanded={goalsOpen}
+                  title="查看本局对话目标"
+                >
+                  {rounds} 轮 · 目标 {doneCount}/{goals.length} {goalsOpen ? "▴" : "▾"}
                 </button>
+                <button
+                  className="at-chip at-chip-primary"
+                  onClick={() => setAutoSpeak(!autoSpeak)}
+                  aria-pressed={autoSpeak}
+                >
+                  {autoSpeak ? "🔊 自动朗读" : "🔇 点句朗读"}
+                </button>
+                {speaking && (
+                  <button className="at-chip" onClick={stopSpeak}>
+                    停止
+                  </button>
+                )}
+              </div>
+              {goalsOpen && goals.length > 0 && (
+                <ul className="chat-goals-card" aria-label="本局目标">
+                  {goals.map((g) => (
+                    <li key={g.id} className={g.done ? "is-done" : undefined}>
+                      <span aria-hidden>{g.done ? "✓" : "○"}</span>
+                      <span>{g.label}</span>
+                    </li>
+                  ))}
+                </ul>
               )}
-            </div>
+            </>
           )}
 
           {/* 只有开场白时右栏还是空的：给一个轻提示，别让一半屏幕空着 */}
@@ -754,10 +772,43 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
             </div>
           )}
 
+          {/* 目标全部达成或 AI 判定自然收尾时，主动弹出结算引导，实现每局闭环 */}
+          {rounds > 0 &&
+            status === "idle" &&
+            !summaryOpen &&
+            ((goals.length > 0 && doneCount === goals.length) || last?.phase === "end") && (
+              <div className="at-card at-card-pad chat-wrapup-card">
+                <div>
+                  <b>本局目标已达成</b>
+                  <p className="at-muted at-tiny" style={{ margin: "2px 0 0" }}>
+                    你已经聊了 {rounds} 轮，可以查看评分报告并收藏本局好表达，也可以继续聊。
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="at-btn at-btn-sm at-btn-primary"
+                  onClick={() => {
+                    setSummaryOpen(true)
+                    void finish()
+                  }}
+                >
+                  查看结算报告
+                </button>
+              </div>
+            )}
+
           {status === "error" && error && (
             <div className="at-card at-card-pad chat-error">
               <div style={{ fontSize: 13.5 }}>{error}</div>
-              {!quotaExhausted && (
+              {quotaExhausted ? (
+                <Link
+                  href="/home/membership"
+                  className="at-btn at-btn-sm at-btn-primary"
+                  style={{ marginTop: 8, display: "inline-flex", textDecoration: "none" }}
+                >
+                  升级会员，每天最多 30–50 局 →
+                </Link>
+              ) : (
                 <button className="at-btn at-btn-sm at-btn-primary" style={{ marginTop: 8 }} onClick={() => void retry()}>
                   重试
                 </button>
@@ -779,20 +830,34 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
         {suggestions.length > 0 && messages.length > 0 && (
           <div className="at-suggest-row">
             {suggestions.map((s) => (
-              <button
-                key={s}
-                className="at-suggest"
-                onClick={() => {
-                  // 直接发出去：提示句就是「我接下来想说的话」，
-                  // 再填进输入框让用户按一次回车纯属多余一步
-                  if (status === "thinking" || quotaExhausted) return
-                  unlockAudio()
-                  stopSpeak()
-                  void send(s)
-                }}
-              >
-                {s}
-              </button>
+              <div key={s} className="chat-suggest-item">
+                <button
+                  type="button"
+                  className="at-suggest"
+                  onClick={() => {
+                    // 直接发出去：提示句就是「我接下来想说的话」，
+                    // 再填进输入框让用户按一次回车纯属多余一步
+                    if (status === "thinking" || quotaExhausted) return
+                    unlockAudio()
+                    stopSpeak()
+                    void send(s)
+                  }}
+                >
+                  {s}
+                </button>
+                <button
+                  type="button"
+                  className="chat-suggest-play"
+                  onClick={() => {
+                    unlockAudio()
+                    speak(s)
+                  }}
+                  aria-label={`先听示范：${s}`}
+                  title="先听一遍示范，再自己开口说"
+                >
+                  🔊
+                </button>
+              </div>
             ))}
           </div>
         )}
@@ -890,6 +955,7 @@ export function ChatClient({ initialConfig }: { initialConfig: Partial<TalkConfi
         summary={summary}
         offline={summaryStatus === "offline"}
         rounds={rounds}
+        onSpeak={speak}
         onClose={() => setSummaryOpen(false)}
         onRestart={restart}
         onNewScene={() => {

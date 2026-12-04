@@ -1,6 +1,7 @@
 import { PuzzleDemo } from "@/components/landing-v2/PuzzleDemo"
 import { DictationHeroDemo } from "@/components/landing-v2/DictationHeroDemo"
 import { SITE_HOST } from "@/lib/site"
+import { CatHeadIcon } from "@/components/common/CatBrandMarks"
 
 /**
  * 首屏右侧「免登录即刻试敲一句」App 互动窗口。
@@ -18,7 +19,10 @@ export function AppWindow() {
         <i className="y" />
         <i className="g" />
         <span className="url">{SITE_HOST}/home/learn</span>
-        <span className="win-mimi-pill">🐱 小咪伴学 · 直接在下方试敲一句</span>
+        <span className="win-mimi-pill inline-flex items-center gap-1">
+          <CatHeadIcon size={13} className="shrink-0" />
+          小咪伴学 · 直接在下方试敲一句
+        </span>
       </div>
 
       <div className="win-body">

@@ -94,7 +94,7 @@ export const WORD_IMAGE_DENY = new Set<string>([
   "hair", "breast", "underwear", "swimsuit", "bank",
   "door", "eh", "forget", "hallway", "hawaii", "limit", "locker", "newspaper", "ocean", "profitable",
   "slim", "somebody", "speechless", "stream", "textbook", "wins",
-  "smoke", "cigarette", "drunk", "gun", "bomb", "ghost", "skull", "evil", "murderer",
+  "smoke", "smoking", "cigarette", "cigar", "drunk", "gun", "bomb", "ghost", "skull", "evil", "murderer", "vulgar",
 ])
 
 export const WORD_IMAGES: Record<string, WordImageRef> = Object.fromEntries(

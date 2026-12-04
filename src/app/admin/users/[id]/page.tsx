@@ -68,6 +68,12 @@ interface UserStats {
   lastEventAt: string | null
 }
 
+interface ResolvedEventEntities {
+  course?: { id: string; title: string }
+  lesson?: { id: string; courseId: string; title: string; sortOrder: number }
+  sentence?: { id: string; lessonId: string; sortOrder: number; english: string; chinese: string }
+}
+
 interface EventRow {
   id: number
   eventType: string
@@ -75,6 +81,67 @@ interface EventRow {
   sessionId: string | null
   properties: Record<string, unknown> | null
   createdAt: string
+  resolved?: ResolvedEventEntities
+}
+
+function truncateText(s: string, max = 32): string {
+  const clean = s.trim()
+  return clean.length > max ? `${clean.slice(0, max)}…` : clean
+}
+
+/** 渲染埋点关联的课程 / 课时 / 句子可点击跳转胶囊（明细表与时间轴共用）。 */
+function EventEntityLinks({ resolved }: { resolved?: ResolvedEventEntities }) {
+  if (!resolved || (!resolved.course && !resolved.lesson && !resolved.sentence)) return null
+  return (
+    <Space size={[4, 4]} wrap>
+      {resolved.course ? (
+        <Tooltip title={`点击进入课程详情：${resolved.course.title}`}>
+          <Link href={`/admin/courses/${resolved.course.id}`} style={{ textDecoration: "none" }}>
+            <Tag
+              color="blue"
+              style={{ marginInlineEnd: 0, fontSize: 11.5, lineHeight: "18px", cursor: "pointer" }}
+            >
+              课程：{truncateText(resolved.course.title, 22)} ↗
+            </Tag>
+          </Link>
+        </Tooltip>
+      ) : null}
+      {resolved.lesson ? (
+        <Tooltip title={`点击编辑课时：第 ${resolved.lesson.sortOrder + 1} 课 · ${resolved.lesson.title}`}>
+          <Link href={`/admin/lessons/${resolved.lesson.id}/edit`} style={{ textDecoration: "none" }}>
+            <Tag
+              color="purple"
+              style={{ marginInlineEnd: 0, fontSize: 11.5, lineHeight: "18px", cursor: "pointer" }}
+            >
+              课时：第{resolved.lesson.sortOrder + 1}课 {truncateText(resolved.lesson.title, 18)} ↗
+            </Tag>
+          </Link>
+        </Tooltip>
+      ) : null}
+      {resolved.sentence ? (
+        <Tooltip
+          title={
+            <div style={{ maxWidth: 320 }}>
+              <div style={{ fontWeight: 600 }}>点击编辑第 {resolved.sentence.sortOrder + 1} 句</div>
+              <div style={{ marginTop: 4 }}>{resolved.sentence.english}</div>
+              {resolved.sentence.chinese ? (
+                <div style={{ marginTop: 2, opacity: 0.85 }}>{resolved.sentence.chinese}</div>
+              ) : null}
+            </div>
+          }
+        >
+          <Link href={`/admin/sentences/${resolved.sentence.id}/edit`} style={{ textDecoration: "none" }}>
+            <Tag
+              color="cyan"
+              style={{ marginInlineEnd: 0, fontSize: 11.5, lineHeight: "18px", cursor: "pointer" }}
+            >
+              句子：#{resolved.sentence.sortOrder + 1} {truncateText(resolved.sentence.english, 26)} ↗
+            </Tag>
+          </Link>
+        </Tooltip>
+      ) : null}
+    </Space>
+  )
 }
 
 interface EventsResponse {
@@ -425,41 +492,48 @@ export default function UserShow() {
       },
     },
     {
-      title: "属性",
+      title: "属性 / 关联内容",
       dataIndex: "properties",
       key: "properties",
-      width: 390,
+      width: 420,
       render: (p: Record<string, unknown> | null, row: EventRow) => {
-        if (!p || Object.keys(p).length === 0) return <Text type="secondary">无附加属性</Text>
-        const formatted = formatEventProperties(row.eventType, p)
+        const hasProps = Boolean(p && Object.keys(p).length > 0)
+        const hasEntities = Boolean(
+          row.resolved?.course || row.resolved?.lesson || row.resolved?.sentence,
+        )
+        if (!hasProps && !hasEntities) return <Text type="secondary">无附加属性</Text>
+        const formatted = hasProps ? formatEventProperties(row.eventType, p) : null
         return (
-          <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-              <Text style={{ fontSize: 12.5 }}>{formatted.summary}</Text>
-              <Popover
-                trigger="click"
-                title={`原始属性 · ${eventLabel(row.eventType)}`}
-                content={
-                  <pre
-                    style={{
-                      margin: 0,
-                      maxWidth: 420,
-                      maxHeight: 280,
-                      overflow: "auto",
-                      fontSize: 12,
-                      background: "#f8fafc",
-                      padding: 10,
-                      borderRadius: 6,
-                    }}
-                  >
-                    {JSON.stringify(p, null, 2)}
-                  </pre>
-                }
-              >
-                <a style={{ fontSize: 11.5, flexShrink: 0 }}>JSON</a>
-              </Popover>
-            </div>
-            {formatted.tags.length > 0 ? (
+          <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+            <EventEntityLinks resolved={row.resolved} />
+            {formatted ? (
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                <Text style={{ fontSize: 12.5 }}>{formatted.summary}</Text>
+                <Popover
+                  trigger="click"
+                  title={`原始属性 · ${eventLabel(row.eventType)}`}
+                  content={
+                    <pre
+                      style={{
+                        margin: 0,
+                        maxWidth: 420,
+                        maxHeight: 280,
+                        overflow: "auto",
+                        fontSize: 12,
+                        background: "#f8fafc",
+                        padding: 10,
+                        borderRadius: 6,
+                      }}
+                    >
+                      {JSON.stringify(p, null, 2)}
+                    </pre>
+                  }
+                >
+                  <a style={{ fontSize: 11.5, flexShrink: 0 }}>JSON</a>
+                </Popover>
+              </div>
+            ) : null}
+            {formatted && formatted.tags.length > 0 ? (
               <Space size={[4, 4]} wrap>
                 {formatted.tags.map((tag, idx) => (
                   <Tag
@@ -973,41 +1047,44 @@ export default function UserShow() {
                             {formatAdminTime(row.createdAt)} · {formatRelativeTime(row.createdAt)}
                           </Text>
                         </div>
-                        <div style={{ marginTop: 4, display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
-                          <Text style={{ fontSize: 12.5, color: "#334155" }}>{formatted.summary}</Text>
-                          {formatted.tags.map((tag, tidx) => (
-                            <Tag
-                              key={`${row.id}-tl-${tidx}`}
-                              color={tag.color}
-                              style={{ marginInlineEnd: 0, fontSize: 11 }}
-                            >
-                              {tag.label}
-                            </Tag>
-                          ))}
-                          {row.properties && Object.keys(row.properties).length > 0 ? (
-                            <Popover
-                              trigger="click"
-                              title={`原始属性 · ${eventLabel(row.eventType)}`}
-                              content={
-                                <pre
-                                  style={{
-                                    margin: 0,
-                                    maxWidth: 420,
-                                    maxHeight: 280,
-                                    overflow: "auto",
-                                    fontSize: 12,
-                                    background: "#f8fafc",
-                                    padding: 10,
-                                    borderRadius: 6,
-                                  }}
-                                >
-                                  {JSON.stringify(row.properties, null, 2)}
-                                </pre>
-                              }
-                            >
-                              <a style={{ fontSize: 11.5 }}>查看 JSON</a>
-                            </Popover>
-                          ) : null}
+                        <div style={{ marginTop: 6, display: "flex", flexDirection: "column", gap: 5 }}>
+                          <EventEntityLinks resolved={row.resolved} />
+                          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
+                            <Text style={{ fontSize: 12.5, color: "#334155" }}>{formatted.summary}</Text>
+                            {formatted.tags.map((tag, tidx) => (
+                              <Tag
+                                key={`${row.id}-tl-${tidx}`}
+                                color={tag.color}
+                                style={{ marginInlineEnd: 0, fontSize: 11 }}
+                              >
+                                {tag.label}
+                              </Tag>
+                            ))}
+                            {row.properties && Object.keys(row.properties).length > 0 ? (
+                              <Popover
+                                trigger="click"
+                                title={`原始属性 · ${eventLabel(row.eventType)}`}
+                                content={
+                                  <pre
+                                    style={{
+                                      margin: 0,
+                                      maxWidth: 420,
+                                      maxHeight: 280,
+                                      overflow: "auto",
+                                      fontSize: 12,
+                                      background: "#f8fafc",
+                                      padding: 10,
+                                      borderRadius: 6,
+                                    }}
+                                  >
+                                    {JSON.stringify(row.properties, null, 2)}
+                                  </pre>
+                                }
+                              >
+                                <a style={{ fontSize: 11.5 }}>查看 JSON</a>
+                              </Popover>
+                            ) : null}
+                          </div>
                         </div>
                         {gap ? (
                           <div

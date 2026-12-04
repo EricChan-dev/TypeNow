@@ -308,6 +308,7 @@ export function MembershipPlans({
                 onClick={() => setTierKey(plan.key)}
               >
                 {(planPeriodSuffix(plan.key) || "").replace("/", "")}卡
+                {plan.key === "yearly" && <em className="plan-tab-tag">省最多</em>}
               </button>
             ))}
           </div>
@@ -374,77 +375,16 @@ export function MembershipPlans({
               // 划线价取 listAmount（¥1999）。standardAmount 现在是「真实收费价」，
               // 与 firstAmount 同值 —— 拿它当划线价会渲染成「原价 ￥699、现价 ￥699」。
               const standard = yuanParts(partner.listAmount ?? partner.standardAmount)
-              /*
-                `partnerSeatsSold` 这个 prop 传进来的是**已售总数**
-                （page.tsx 里 getPartnerSeatsSold() 的返回值，基线 378 已含），
-                不是「上线后新增」人数。套 partnerSeatsRemaining() 会把基线
-                再加一遍，剩余直接算成 0、显示「已售 500 席 · 剩余 0 席」。
-              */
-              const seatsSold = Math.min(
-                PARTNER_SEATS.total,
-                Math.max(0, Math.floor(partnerSeatsSold) || 0),
-              )
-              const seatsRemaining = partnerSeatsRemainingFromSold(seatsSold)
               return (
                 <>
                   <div className="pro-price-savings">
-                    <del className="original-price">原价 ￥{standard.value}</del>
+                    <del className="original-price">￥{standard.value}</del>
                   </div>
                   <div className="pro-price-wrapper">
                     <span className="pro-price-currency">￥</span>
                     <span className="pro-price-value">{first.value}</span>
                     <span className="pro-duration-label">/终身</span>
                   </div>
-                  {/*
-                    推广期 + 限量席位（2026-11-07 取代「前 50 名 ¥499」）。
-                    数字随真实新增合伙人增长，满 500 后只隐藏「还剩」，
-                    价格不变（涨价方案待定，见 lib/pricing 的 PARTNER_SEATS）。
-
-                    2026-11 改版：用户要求把稀缺感做足 —— 火苗 + 夸张字号 + 只剩几席。
-                    视觉重心压在「仅剩 N 席」那一行，上面一行只负责说明这是什么。
-                    `data-urgency` 交给 CSS 分档（≤50 加呼吸描边），不在 JS 里写样式。
-                  */}
-                  {/*
-                    已开通合伙人的用户也要看得到席位进度（2026-11 实测：他自己打开
-                    会员中心找不到「共多少席、还剩多少」，因为整块被 !isPartner 挡掉了）。
-                    但对他不能再喊「仅剩 N 席」—— 那是催他下单的话术，他已经在里面了。
-                    所以已开通只给一行事实，未开通才给带火苗的紧迫块。
-                    注意：两边数字是同一份真实值（页面统一 getPartnerSeatsSold()），
-                    「不紧迫」只体现在样式上 —— 2026-11-30 修掉旧版给合伙人看冻结
-                    基线 378 的写法，那次的结果是「剩余 122」永远不动。
-                  */}
-                  {isPartner ? (
-                    <p className="partner-seats-line">
-                      推广期限量 {PARTNER_SEATS.total} 席 · 已售 {seatsSold} 席 · 剩余{" "}
-                      {seatsRemaining} 席
-                    </p>
-                  ) : seatsRemaining > 0 ? (
-                      <div
-                        className="partner-seats-banner"
-                        data-urgency={
-                          seatsRemaining <= 50 ? "high" : seatsRemaining <= 120 ? "mid" : "low"
-                        }
-                      >
-                        <div className="partner-seats-banner__top">
-                          <Flame className="partner-seats-banner__flame" aria-hidden />
-                          <span>推广期限量 {PARTNER_SEATS.total} 席</span>
-                        </div>
-                        <div className="partner-seats-banner__left">
-                          仅剩 <b>{seatsRemaining}</b> 席
-                        </div>
-                        <p className="partner-seats-banner__note">
-                          {PARTNER_SEATS.total} 席售完即止，不再追加名额
-                        </p>
-                      </div>
-                    ) : (
-                      <div className="partner-seats-banner" data-urgency="soldout">
-                        <div className="partner-seats-banner__top">
-                          <Flame className="partner-seats-banner__flame" aria-hidden />
-                          <span>推广期 {PARTNER_SEATS.total} 席已满</span>
-                        </div>
-                        <div className="partner-seats-banner__left">不再追加名额</div>
-                      </div>
-                    )}
                   <div className="partner-lifetime-badge">
                     <Gem />
                     一次付费，终身有效
@@ -473,6 +413,53 @@ export function MembershipPlans({
                 : "立即开通合伙人版"}
             </PartnerCheckoutButton>
           )}
+
+          {/* 席位提示放到 CTA 下方，保证三张卡的主按钮严格落在同一水平线上 */}
+          {(() => {
+            const seatsSold = Math.min(
+              PARTNER_SEATS.total,
+              Math.max(0, Math.floor(partnerSeatsSold) || 0),
+            )
+            const seatsRemaining = partnerSeatsRemainingFromSold(seatsSold)
+            if (isPartner) {
+              return (
+                <p className="partner-seats-line">
+                  推广期限量 {PARTNER_SEATS.total} 席 · 已售 {seatsSold} 席 · 剩余{" "}
+                  {seatsRemaining} 席
+                </p>
+              )
+            }
+            if (seatsRemaining > 0) {
+              return (
+                <div
+                  className="partner-seats-banner"
+                  data-urgency={
+                    seatsRemaining <= 50 ? "high" : seatsRemaining <= 120 ? "mid" : "low"
+                  }
+                >
+                  <div className="partner-seats-banner__top">
+                    <Flame className="partner-seats-banner__flame" aria-hidden />
+                    <span>推广期限量 {PARTNER_SEATS.total} 席</span>
+                  </div>
+                  <div className="partner-seats-banner__left">
+                    仅剩 <b>{seatsRemaining}</b> 席
+                  </div>
+                  <p className="partner-seats-banner__note">
+                    {PARTNER_SEATS.total} 席售完即止，不再追加名额
+                  </p>
+                </div>
+              )
+            }
+            return (
+              <div className="partner-seats-banner" data-urgency="soldout">
+                <div className="partner-seats-banner__top">
+                  <Flame className="partner-seats-banner__flame" aria-hidden />
+                  <span>推广期 {PARTNER_SEATS.total} 席已满</span>
+                </div>
+                <div className="partner-seats-banner__left">不再追加名额</div>
+              </div>
+            )
+          })()}
 
           <FeatureList features={PARTNER_FEATURES} />
 

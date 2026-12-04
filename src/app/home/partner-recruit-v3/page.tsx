@@ -1,6 +1,4 @@
 import type { Metadata } from "next"
-import Link from "next/link"
-import { ArrowLeft } from "lucide-react"
 import { eq } from "drizzle-orm"
 import { getSession } from "@/lib/auth/session"
 import { db } from "@/lib/db"
@@ -44,15 +42,5 @@ export default async function PartnerRecruitV3Page() {
   // 渲染话术，不影响数字本身。
   const seatsSold = await getPartnerSeatsSold()
 
-  return (
-    <>
-      <div className="prv3-back">
-        <Link href="/home" className="prv3-back__link">
-          <ArrowLeft aria-hidden="true" />
-          返回首页
-        </Link>
-      </div>
-      <PartnerRecruitV3 alreadyPartner={isPartner} seatsSold={seatsSold} />
-    </>
-  )
+  return <PartnerRecruitV3 alreadyPartner={isPartner} seatsSold={seatsSold} backHref="/home" />
 }

@@ -7,6 +7,7 @@ import { ClientErrorReporter } from "@/components/layout/ClientErrorReporter"
 import { PageViewTracker } from "@/components/analytics/PageViewTracker"
 import { BRAND } from "@/lib/brand"
 import { SiteThemeBootScript } from "@/components/layout/SiteThemeBootScript"
+import { PwaInstallBridge } from "@/components/layout/PwaInstallBridge"
 import "./globals.css"
 
 const inter = Inter({
@@ -77,6 +78,7 @@ export default function RootLayout({
           挡住了以后有人挪回 /home 的念头（那层是客户端建的，会重新触发警告）。
         */}
         <SiteThemeBootScript />
+        <PwaInstallBridge />
         {/* 品牌字体预热。
          *
          * 品牌名出现在每个页面的顶栏，属首屏关键路径，但字体是在解析到 globals.css

@@ -3,7 +3,7 @@
 import Image from "next/image"
 import Link from "next/link"
 import { useState, type ReactNode } from "react"
-import { Building2, Landmark, ShieldCheck } from "lucide-react"
+import { ArrowLeft, Building2, Landmark, ShieldCheck } from "lucide-react"
 import { COMPANY } from "@/lib/company"
 import { findPlan, formatYuan, PARTNER_SEATS, partnerSeatsRemaining } from "@/lib/pricing"
 import {
@@ -127,7 +127,7 @@ const BENEFITS = [
   {
     icon: "学",
     title: "先是个能一直用的账号",
-    body: "含畅学版全部学习权益：全站课程、跟读评分、AI 私教助手与句子讲解额度，一次买断后长期有效。",
+    body: "含会员卡全部学习权益：全站课程、跟读评分、AI 私教助手与句子讲解额度，一次买断后长期有效。",
   },
   {
     icon: "推",
@@ -323,9 +323,11 @@ const COMPANY_FACTS = [
 export function PartnerRecruitV3({
   alreadyPartner = false,
   seatsSold = 0,
+  backHref,
 }: {
   alreadyPartner?: boolean
   seatsSold?: number
+  backHref?: string
 }) {
   const [faq, setFaq] = useState<number | null>(0)
   const [person, setPerson] = useState(0)
@@ -346,6 +348,14 @@ export function PartnerRecruitV3({
           <Image src="/partner/study-laptop.jpg" alt="" fill priority unoptimized sizes="100vw" />
         </div>
         <div className="prv3-hero__glow" aria-hidden />
+        {backHref ? (
+          <div className="prv3-back">
+            <Link href={backHref} className="prv3-back__link">
+              <ArrowLeft aria-hidden="true" />
+              返回首页
+            </Link>
+          </div>
+        ) : null}
         <div className="prv3-hero__inner">
           <span className="prv3-tag">喵学未来 · 合伙人版</span>
           <h1>
@@ -444,15 +454,6 @@ export function PartnerRecruitV3({
               </PartnerCheckoutButton>
             )}
           </div>
-
-          {/* 原来这里是一行 12px 灰字把所有事实挤在一起（归属、层级、结算、
-              提现），扫描成本很高。改成四枚标签：同一份事实，但可以逐条读。 */}
-          <ul className="prv3-facts">
-            <li>{ATTRIBUTION_LABEL}</li>
-            <li>仅单级推广</li>
-            <li>{COMMISSION_SETTLEMENT_LABEL}</li>
-            <li>满 {WITHDRAW_MIN} 可提现</li>
-          </ul>
 
           {/* 免费申请通道只放页尾（见末屏 .prv3-end__free）。
               合规要求它始终在 DOM 里、可点、不被埋 —— 但首屏是「付费开通」的
@@ -663,6 +664,14 @@ export function PartnerRecruitV3({
         <p className="prv3-rules__foot">
           本页展示的价格、比例与席位以当前真实配置为准；如与协议条款冲突，以协议为准。
         </p>
+        {!alreadyPartner ? (
+          <div className="prv3-rules__cta">
+            <PartnerCheckoutButton className="prv3-btn prv3-btn--inverse">
+              看清规则，立即开通
+              <span>{PARTNER_PRICE} <s>{PARTNER_LIST_PRICE}</s></span>
+            </PartnerCheckoutButton>
+          </div>
+        ) : null}
       </section>
 
       {/* ── FAQ ──────────────────────────────────────────────────────────── */}
@@ -833,6 +842,20 @@ export function PartnerRecruitV3({
           </dl>
         </div>
       </section>
+
+      {/* 移动端吸底转化条：长页中途动心时随时可点，避让底部 5-tab 导航栏 */}
+      {!alreadyPartner ? (
+        <div className="prv3-sticky-bar" aria-label="快捷开通">
+          <div className="prv3-sticky-bar__meta">
+            <strong>{PARTNER_PRICE}</strong>
+            <del>{PARTNER_LIST_PRICE}</del>
+            <span>终身买断 · {PAYBACK_ORDERS}单回本</span>
+          </div>
+          <PartnerCheckoutButton className="prv3-sticky-bar__btn">
+            立即开通
+          </PartnerCheckoutButton>
+        </div>
+      ) : null}
     </div>
   )
 }

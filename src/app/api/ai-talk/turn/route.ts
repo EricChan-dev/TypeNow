@@ -27,7 +27,7 @@ import {
   recordAiTalkConversation,
 } from "@/lib/ai-talk/quota"
 import { llmCall } from "@/lib/llm"
-import { normalizeConfig, getTopic } from "@/lib/ai-talk/catalog"
+import { normalizeConfig, getTopic, synthesizeTopic } from "@/lib/ai-talk/catalog"
 import {
   MAX_USER_CHARS,
   buildOpeningUserPrompt,
@@ -90,7 +90,7 @@ export async function POST(request: Request) {
   }
 
   const config = normalizeConfig(body.config)
-  const topic = getTopic(config.topicId)
+  const topic = config.customTopic ? synthesizeTopic(config.customTopic) : getTopic(config.topicId)
   const history = sanitizeMessages(body.messages)
 
   // 目标以客户端为准；客户端没传就用主题自带的三个（保证进度条永远有内容）
@@ -156,7 +156,7 @@ export async function POST(request: Request) {
       // 0.85：口语陪练要有点随机性，同一句话每次回应都一样会很假
       temperature: 0.85,
       feature: "ai-talk-turn",
-      userId: null,
+      userId,
     })
 
     const result = parseTurnResult(raw, goals)

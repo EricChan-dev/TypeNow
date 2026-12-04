@@ -76,7 +76,7 @@ const OUTCOMES = [
   {
     icon: Compass,
     title: "卡住也能接",
-    text: "点「看中文」，小猫会给你一句能照着说的。",
+    text: "不知道怎么回时，点底部建议句先听示范再开口说。",
   },
 ] as const
 
@@ -126,6 +126,25 @@ export function TalkLauncher() {
     limit: number
     remaining: number
   } | null>(null)
+  const [recentTopicId, setRecentTopicId] = useState<string>("cafe")
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem("typenow:ai-talk:last-topic")
+      if (saved && TOPICS.some((t) => t.id === saved)) setRecentTopicId(saved)
+    } catch {
+      // 忽略
+    }
+  }, [])
+
+  function rememberTopic(topicId: string) {
+    setRecentTopicId(topicId)
+    try {
+      window.localStorage.setItem("typenow:ai-talk:last-topic", topicId)
+    } catch {
+      // 忽略
+    }
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -162,17 +181,24 @@ export function TalkLauncher() {
           </div>
         </div>
         <div className="talk-top-right">
-          {talkQuota && (
-            <span
-              className={cn(
-                "talk-quota",
-                talkQuota.remaining === 0 && "is-empty",
-              )}
-              title="每局按第一条发言计数，0 点重置"
-            >
-              今日 AI 口语 {talkQuota.used}/{talkQuota.limit}
-            </span>
-          )}
+          {talkQuota &&
+            (talkQuota.remaining === 0 ? (
+              <Link
+                href="/home/membership"
+                className="talk-quota is-empty"
+                style={{ textDecoration: "none" }}
+                title="升级会员解锁每日 30–50 局 AI 口语对话"
+              >
+                今日 {talkQuota.used}/{talkQuota.limit} · 升级会员 →
+              </Link>
+            ) : (
+              <span
+                className="talk-quota"
+                title="每局按第一条发言计数，0 点重置"
+              >
+                今日 AI 口语 {talkQuota.used}/{talkQuota.limit}
+              </span>
+            ))}
           <button type="button" className="talk-random" onClick={startRandomScene}>
             <Shuffle size={15} />
             随机话题
@@ -206,7 +232,7 @@ export function TalkLauncher() {
 
               <Link
                 className="talk-cta talk-cta-inline"
-                href={`/home/ai-talk/chat?${prefsToQuery(prefs, "cafe")}`}
+                href={`/home/ai-talk/chat?${prefsToQuery(prefs, recentTopicId)}`}
               >
                 <Mic size={18} />
                 开始对话
@@ -219,6 +245,7 @@ export function TalkLauncher() {
                     key={t.id}
                     className="talk-topic"
                     href={`/home/ai-talk/chat?${prefsToQuery(prefs, t.id)}`}
+                    onClick={() => rememberTopic(t.id)}
                   >
                     <span className="talk-topic-icon" aria-hidden>
                       {t.icon}
@@ -291,12 +318,12 @@ export function TalkLauncher() {
           </div>
 
           <div className="talk-action">
-            <Link className="talk-cta" href={`/home/ai-talk/chat?${prefsToQuery(prefs, "cafe")}`}>
+            <Link className="talk-cta" href={`/home/ai-talk/chat?${prefsToQuery(prefs, recentTopicId)}`}>
               <Mic size={18} />
               开启对话
               <ArrowRight size={17} />
             </Link>
-            <p>说完会自动收尾，不用点「结束」。语音识别结果只用来生成回复，不保存录音。</p>
+            <p>目标达成后可查看评分报告并一键收藏好表达。语音识别结果只用来生成回复，不保存录音。</p>
           </div>
 
         </section>

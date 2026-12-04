@@ -8,44 +8,31 @@ import {
   Copy,
   Download,
   ArrowUpRight,
+  ArrowDown,
   ChevronDown,
+  Info,
+  FileDown,
 } from "lucide-react"
+import { toast } from "sonner"
 import {
   detectDesktopInstallEnv,
   getDesktopInstallGuide,
   type DesktopInstallEnv,
 } from "@/lib/add-to-desktop"
+import {
+  getDeferredInstallPrompt,
+  isRunningStandalone,
+  tryAutoDesktopInstall,
+} from "@/components/layout/PwaInstallBridge"
 
 /**
- * 「保存到桌面」全端精准引导弹窗：
- *   - 自动识别微信内（iOS / Android / PC 微信）、iPhone Safari、iPad Safari、
- *     iOS 第三方浏览器、Android 手机/平板、Mac Safari、PC Chrome/Edge；
- *   - PC Chrome/Edge 与 Android Chrome 拿到 beforeinstallprompt 时，直接主推
- *     「一键添加到桌面」按钮，手动步骤默认折叠，最大程度降低用户心智负担；
- *   - 微信内打开时，顶部给出醒目的「右上角 ⋯ 去浏览器打开」引导条 + 一键复制网址。
+ * 「保存到桌面」精细降级引导弹窗：
+ *
+ * 正常流程下，入口按钮会先调 `tryAutoDesktopInstall()` 直接触发系统原生安装；
+ * 只有当浏览器不支持自动安装（如 iOS Safari、微信内置、Mac Safari、Firefox）
+ * 或用户拒绝/未就绪时，才弹出本引导窗，给出按设备定制的详细图文步骤、位置指向、
+ * 常见卡点提醒以及电脑端快捷方式文件下载兜底。
  */
-
-type InstallPromptEvent = Event & {
-  prompt: () => Promise<void>
-  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>
-}
-
-// beforeinstallprompt 在页面加载早期就可能触发，必须在模块级接住。
-let deferredPrompt: InstallPromptEvent | null = null
-if (typeof window !== "undefined") {
-  window.addEventListener("beforeinstallprompt", (e) => {
-    e.preventDefault()
-    deferredPrompt = e as InstallPromptEvent
-  })
-}
-
-function isStandalone(): boolean {
-  if (typeof window === "undefined") return false
-  return (
-    window.matchMedia?.("(display-mode: standalone)").matches ||
-    (navigator as { standalone?: boolean }).standalone === true
-  )
-}
 
 function detectCurrentEnv(): DesktopInstallEnv {
   if (typeof navigator === "undefined") return "pc-chromium"
@@ -58,6 +45,26 @@ function detectCurrentEnv(): DesktopInstallEnv {
     navigator.maxTouchPoints || 0,
     minSide,
   )
+}
+
+/** 生成电脑端桌面快捷方式（Windows .url / macOS .webloc）并触发下载 */
+function downloadDesktopShortcut() {
+  const url = `${window.location.origin}/home`
+  const isMac = /Macintosh|Mac OS X/i.test(navigator.userAgent)
+  const content = isMac
+    ? `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict><key>URL</key><string>${url}</string></dict></plist>\n`
+    : `[InternetShortcut]\r\nURL=${url}\r\n`
+  const filename = isMac ? "喵学未来.webloc" : "喵学未来.url"
+  const blob = new Blob([content], { type: "application/octet-stream" })
+  const href = URL.createObjectURL(blob)
+  const a = document.createElement("a")
+  a.href = href
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  document.body.removeChild(a)
+  window.setTimeout(() => URL.revokeObjectURL(href), 1000)
+  toast.success(`已下载「${filename}」，拖到桌面双击即可打开`)
 }
 
 export function AddToDesktopModal({
@@ -78,8 +85,8 @@ export function AddToDesktopModal({
   if (open !== prevOpen) {
     setPrevOpen(open)
     setEnv(detectCurrentEnv())
-    setInstalled(isStandalone())
-    setHasNativePrompt(deferredPrompt !== null)
+    setInstalled(isRunningStandalone())
+    setHasNativePrompt(getDeferredInstallPrompt() !== null)
     setCopied(false)
     setShowManualSteps(false)
   }
@@ -87,7 +94,7 @@ export function AddToDesktopModal({
   useEffect(() => {
     if (!open) return
     const timer = window.setInterval(
-      () => setHasNativePrompt(deferredPrompt !== null),
+      () => setHasNativePrompt(getDeferredInstallPrompt() !== null),
       500,
     )
     return () => window.clearInterval(timer)
@@ -107,21 +114,16 @@ export function AddToDesktopModal({
   }, [open, onClose])
 
   async function nativeInstall() {
-    if (!deferredPrompt || installing) return
+    if (installing) return
     setInstalling(true)
-    try {
-      await deferredPrompt.prompt()
-      const choice = await deferredPrompt.userChoice
-      if (choice.outcome === "accepted") {
-        deferredPrompt = null
-        setHasNativePrompt(false)
-        onClose()
-      }
-    } catch {
-      // 用户取消或浏览器拒绝 prompt 时展开手动指引兜底
+    const outcome = await tryAutoDesktopInstall()
+    setInstalling(false)
+    if (outcome === "installed" || outcome === "already") {
+      setHasNativePrompt(false)
+      onClose()
+    } else {
       setShowManualSteps(true)
     }
-    setInstalling(false)
   }
 
   async function copyCurrentUrl() {
@@ -130,7 +132,6 @@ export function AddToDesktopModal({
       setCopied(true)
       window.setTimeout(() => setCopied(false), 2000)
     } catch {
-      // 某些 WebView 禁用 clipboard API 时回退 execCommand
       try {
         const ta = document.createElement("textarea")
         ta.value = window.location.href
@@ -157,7 +158,7 @@ export function AddToDesktopModal({
       onClick={onClose}
     >
       <div
-        className="relative max-w-sm w-full rounded-2xl bg-card border border-border p-5 shadow-2xl"
+        className="relative max-w-md w-full max-h-[88dvh] overflow-y-auto rounded-2xl bg-card border border-border p-5 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <button
@@ -169,9 +170,9 @@ export function AddToDesktopModal({
           <X className="h-4 w-4" />
         </button>
 
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-3.5">
           {/* 头部 */}
-          <div className="flex items-center gap-3 pr-6">
+          <div className="flex items-center gap-3 pr-7">
             <div
               className="flex items-center justify-center w-11 h-11 rounded-xl shrink-0"
               style={{ background: "linear-gradient(135deg, #2563eb, #4f46e5)" }}
@@ -182,28 +183,32 @@ export function AddToDesktopModal({
               <h2 className="text-base font-bold text-foreground leading-tight">
                 保存到桌面
               </h2>
-              <p className="text-xs text-muted-foreground mt-0.5">
+              <p className="text-xs text-muted-foreground mt-0.5 leading-snug">
                 {guide.headline}
               </p>
             </div>
           </div>
 
           {installed ? (
-            <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+            <div className="flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-700 dark:text-emerald-300">
               <Check className="h-4 w-4 shrink-0" />
               已经保存过了，你现在正是从桌面图标打开的。
             </div>
           ) : (
             <>
-              {/* 微信内置浏览器醒目提示条 */}
-              {guide.inWeChat && (
-                <div className="flex items-center justify-between gap-2 rounded-xl border border-amber-300/60 bg-amber-50/90 dark:bg-amber-950/35 px-3.5 py-2.5 text-xs font-medium text-amber-900 dark:text-amber-200">
-                  <span>请先点击右上角「⋯」在浏览器中打开</span>
-                  <ArrowUpRight className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-300" />
+              {/* 方向/位置可视化提示条 */}
+              {guide.positionCue && !canOneClick && (
+                <div className="flex items-center justify-between gap-2.5 rounded-xl border border-blue-500/30 bg-blue-500/10 px-3.5 py-2.5 text-xs font-semibold text-blue-800 dark:text-blue-200">
+                  <span className="leading-relaxed">{guide.positionCue.text}</span>
+                  {guide.positionCue.direction === "bottom" ? (
+                    <ArrowDown className="h-4 w-4 shrink-0 animate-bounce text-blue-600 dark:text-blue-300" />
+                  ) : (
+                    <ArrowUpRight className="h-4 w-4 shrink-0 text-blue-600 dark:text-blue-300" />
+                  )}
                 </div>
               )}
 
-              {/* 支持原生安装（PC Chrome/Edge、Android Chrome）：一键直达主按钮 */}
+              {/* 支持原生安装：一键直达主按钮 */}
               {canOneClick && (
                 <div className="flex flex-col gap-2">
                   <button
@@ -232,52 +237,79 @@ export function AddToDesktopModal({
                 </div>
               )}
 
-              {/* 分端精准步骤列表（一键安装就绪时默认折叠，减少心智负担） */}
+              {/* 分端精细步骤列表 */}
               {(!canOneClick || showManualSteps) && (
-                <ol className="flex flex-col gap-2.5 m-0 pl-0 list-none">
-                  {guide.steps.map((step, i) => (
-                    <li
-                      key={i}
-                      className="flex items-start gap-2.5 rounded-xl border border-border/70 bg-muted/35 px-3 py-2.5"
-                    >
-                      <span
-                        className="flex items-center justify-center w-5 h-5 rounded-full text-[11px] font-bold shrink-0 mt-0.5 text-white"
-                        style={{ background: "var(--brand, #2563eb)" }}
+                <>
+                  <p className="text-[11.5px] text-muted-foreground leading-relaxed m-0">
+                    {guide.whyManual}
+                  </p>
+                  <ol className="flex flex-col gap-2.5 m-0 pl-0 list-none">
+                    {guide.steps.map((step, i) => (
+                      <li
+                        key={i}
+                        className="flex items-start gap-2.5 rounded-xl border border-border/80 bg-muted/40 px-3 py-2.5"
                       >
-                        {i + 1}
-                      </span>
-                      <div className="min-w-0">
-                        <div className="text-[13px] font-semibold text-foreground leading-snug">
-                          {step.title}
+                        <span
+                          className="flex items-center justify-center w-5 h-5 rounded-full text-[11px] font-bold shrink-0 mt-0.5 text-white"
+                          style={{ background: "var(--brand, #2563eb)" }}
+                        >
+                          {i + 1}
+                        </span>
+                        <div className="min-w-0">
+                          <div className="text-[13px] font-semibold text-foreground leading-snug">
+                            {step.title}
+                          </div>
+                          <div className="text-[11.5px] text-muted-foreground mt-0.5 leading-relaxed">
+                            {step.detail}
+                          </div>
                         </div>
-                        <div className="text-[11.5px] text-muted-foreground mt-0.5 leading-relaxed">
-                          {step.detail}
-                        </div>
-                      </div>
-                    </li>
-                  ))}
-                </ol>
+                      </li>
+                    ))}
+                  </ol>
+                </>
               )}
 
-              {/* 微信 / iOS 非 Safari / 其他浏览器：一键复制网址 */}
-              {guide.showCopyUrl && (
-                <button
-                  type="button"
-                  onClick={copyCurrentUrl}
-                  className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl border border-border bg-muted/50 hover:bg-muted text-xs font-semibold text-foreground transition-colors"
-                >
-                  {copied ? (
-                    <>
-                      <Check className="h-3.5 w-3.5 text-emerald-500" />
-                      已复制当前网址，去浏览器粘贴打开即可
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="h-3.5 w-3.5" />
-                      一键复制当前网址
-                    </>
+              {/* 常见问题/避坑贴士 */}
+              {guide.caution && (!canOneClick || showManualSteps) && (
+                <div className="flex items-start gap-2 rounded-xl border border-amber-500/25 bg-amber-500/10 px-3 py-2.5 text-[11.5px] leading-relaxed text-amber-900 dark:text-amber-200">
+                  <Info className="h-3.5 w-3.5 shrink-0 mt-0.5 text-amber-600 dark:text-amber-300" />
+                  <span>{guide.caution}</span>
+                </div>
+              )}
+
+              {/* 辅助兜底按钮：复制网址 / 电脑端下载桌面快捷方式 */}
+              {(guide.showCopyUrl || guide.allowShortcutDownload) && (
+                <div className="flex flex-col gap-2">
+                  {guide.allowShortcutDownload && !canOneClick && (
+                    <button
+                      type="button"
+                      onClick={downloadDesktopShortcut}
+                      className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl border border-brand/30 bg-brand/10 hover:bg-brand/15 text-xs font-semibold text-brand transition-colors"
+                    >
+                      <FileDown className="h-3.5 w-3.5" />
+                      下载电脑桌面快捷方式（拖到桌面双击即开）
+                    </button>
                   )}
-                </button>
+                  {guide.showCopyUrl && (
+                    <button
+                      type="button"
+                      onClick={copyCurrentUrl}
+                      className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl border border-border bg-muted/50 hover:bg-muted text-xs font-semibold text-foreground transition-colors"
+                    >
+                      {copied ? (
+                        <>
+                          <Check className="h-3.5 w-3.5 text-emerald-500" />
+                          已复制当前网址，去浏览器粘贴打开即可
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-3.5 w-3.5" />
+                          一键复制当前网址
+                        </>
+                      )}
+                    </button>
+                  )}
+                </div>
               )}
 
               <div className="flex items-center justify-between text-[11px] text-muted-foreground pt-1 border-t border-border/60">

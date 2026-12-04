@@ -5,6 +5,7 @@ import { createPortal } from "react-dom"
 import Link from "next/link"
 import { Bell } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { MimiEmptyState } from "@/components/common/CatBrandMarks"
 import { panelPosition } from "@/lib/popover-position"
 
 /**
@@ -214,7 +215,12 @@ export function NoticeBell({ placement = "up" }: { placement?: "up" | "down" }) 
             通知
           </div>
           {data.length === 0 ? (
-            <p className="px-2 py-6 text-center text-xs text-muted-foreground/60">暂无通知</p>
+            <MimiEmptyState
+              mood="sleep"
+              compact
+              title="风平浪静，小咪帮你盯着呢"
+              description="暂无新通知"
+            />
           ) : (
             <div className="flex flex-col">
               {data.map((n) => {

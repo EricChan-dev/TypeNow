@@ -1,33 +1,7 @@
 /**
  * 练习页过渡页（加载中）—— 文本课与视频课共用。
- *
- * 为什么单独一份 CSS 而不是塞进 practice.css：那份是脚本抽取的生成物，禁止手改。
- * 也不放进 animation-practice.css：文本课不引那份文件。
- *
- * 2026-11 用户反馈「太小气，要大一些、效果强一些」，这一版重写：
- *   · logo 132px + 一圈 3px 的**旋转渐变光环**（conic-gradient + mask 挖空），
- *     光环是唯一「一直在动」的强视觉信号，比呼吸缩放更容易被看见；
- *   · 标题 18px/700、提示句 13px，两层信息（原来只有一行小字）；
- *   · 进度条 340×6、流动渐变 + 外发光，宽度按 0.24s 缓动追。
- *
- * 2026-11-07（用户：条往下放、更宽更高，并随机给一句中文提示）：
- *   · 顺序改为 徽标 → 标题 → 提示句 → 进度条，条落到最下方；
- *   · 条 560×12（窄屏 82vw×10），原来是 340×6，在大屏上细得像分割线；
- *   · 原来轮播的「正在铺开台词…」换成随机学习技巧，见 lib/practice-loading-quotes。
- *
- * 颜色不写死主题相关的值：两页的底色可能是深是浅，进度条用品牌色
- * （蓝 → 紫 → 青），在黑白底上都立得住。
- *
- * 2026-12-02（用户：课程加载页也用全站的奔跑猫动图，替换现在的 logo）：
- *   · 徽标区的 icon-180 白底板与旋转渐变光环整体退役，换成 common/RunningCatLoader
- *     的奔跑猫 SVG（动画与 prefers-reduced-motion 由它自己的 css 管；该组件
- *     2026-12-03 已删，现由 common/LoadingCatLogo 接管）；
- *   · 徽标位保留一圈圆形柔光呼吸（.pl-loading-badge::after）给猫垫氛围。
- *
- * 同日晚些再改（用户选定 muse 批次 B 抠背景的透明 webp 版）：
- *   · 猫图换成 16:9 宽幅动画 webp（common/LoadingCatLogo），徽标位从 188px
- *     正方形圆盘改为随猫图自适应，柔光改成椭圆径向渐变垫在猫身后，呼吸保留；
- *   · reduced-motion 的静帧兜底由 LoadingCatLogo 自己的 css 管。
+ * 视觉顺序：奔跑猫动图 → 中英双语励志短语 → 品牌蓝渐变进度条（带猫爪指示器）→ 轻灰状态字。
+ * 不写死深浅底色，在深色/浅色练习壳下都能自然融合。
  */
 
 .pl-loading {
@@ -35,18 +9,17 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 24px;
-  /* 两页都是整屏空白的场景：给足高度，让这组东西落在视觉中心 */
-  min-height: 72vh;
-  padding: 48px 24px;
+  gap: 22px;
+  min-height: 74dvh;
+  padding: 40px 24px;
   color: inherit;
-  animation: pl-loading-in 0.35s ease both;
+  animation: pl-loading-in 0.32s ease both;
 }
 
 @keyframes pl-loading-in {
   from {
     opacity: 0;
-    transform: translateY(10px);
+    transform: translateY(8px);
   }
   to {
     opacity: 1;
@@ -56,20 +29,18 @@
 
 /* ─── 徽标位（奔跑猫动图）+ 柔光 ────────────────────────────────────────── */
 
-/* 徽标位：随宽幅猫图自适应（正方形圆盘已随 SVG 版退役），柔光椭圆垫底 */
 .pl-loading-badge {
   position: relative;
   display: grid;
   place-items: center;
 }
 
-/* 徽标位的柔光：跟着心跳一样呼吸，给奔跑猫垫一圈氛围 */
 .pl-loading-badge::after {
   content: "";
   position: absolute;
   inset: -8px -14px;
   border-radius: 50%;
-  background: radial-gradient(ellipse, rgba(96, 165, 250, 0.22), transparent 68%);
+  background: radial-gradient(ellipse, rgba(37, 99, 235, 0.2), transparent 68%);
   animation: pl-loading-glow 2.4s ease-in-out infinite;
   pointer-events: none;
 }
@@ -86,57 +57,95 @@
   }
 }
 
-/* ─── 文案 ─────────────────────────────────────────────────────────────── */
+/* ─── 中英双语励志短语 ──────────────────────────────────────────────────── */
 
-.pl-loading-title {
-  font-size: 18px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-}
-
-.pl-loading-quote {
-  /* 句子是这一屏的「读物」，给到 15px / 1.75；最宽 30em，两行内必收 */
-  max-width: 30em;
-  margin: 0;
-  font-size: 15px;
-  line-height: 1.75;
-  letter-spacing: 0.2px;
-  text-align: center;
-  text-wrap: balance;
-  opacity: 0.72;
-  /* 抽句前后都占两行高度，进度条不会因为文案长短上下跳 */
-  min-height: 3.5em;
+.pl-loading-quote-card {
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 8px;
+  max-width: min(560px, 90vw);
+  /* 抽句前后保持固定最小高度，避免进度条上下跳动 */
+  min-height: 74px;
+  padding: 4px 12px;
+  text-align: center;
 }
 
-/* ─── 进度条 ───────────────────────────────────────────────────────────── */
+.pl-loading-quote-en {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.45;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+  opacity: 0.94;
+}
+
+.pl-loading-quote-zh {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.6;
+  letter-spacing: 0.02em;
+  text-wrap: balance;
+  opacity: 0.65;
+}
+
+/* ─── 进度条 + 底部轻状态字 ─────────────────────────────────────────────── */
+
+.pl-loading-progress-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  width: min(460px, 84vw);
+  margin-top: 2px;
+}
 
 .pl-loading-bar {
   position: relative;
-  width: min(560px, 88vw);
-  height: 12px;
+  width: 100%;
+  height: 8px;
   border-radius: 999px;
-  background: rgba(148, 163, 184, 0.26);
-  overflow: hidden;
-  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.18);
+  background: rgba(148, 163, 184, 0.24);
+  /* 留出 visible 让末端迷你猫爪完整显示 */
+  overflow: visible;
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.14);
 }
 
-/* 走 `i` 而不是 div：与站内图标容器的写法一致，且这一层没有其它 i 规则竞争 */
 .pl-loading-bar > i {
+  position: relative;
   display: block;
   height: 100%;
   border-radius: 999px;
-  background: linear-gradient(90deg, #60a5fa, #a855f7 55%, #22d3ee);
+  background: linear-gradient(90deg, #2563eb, #3b82f6 52%, #38bdf8);
   background-size: 180% 100%;
   box-shadow:
-    0 0 18px rgba(96, 165, 250, 0.45),
+    0 0 14px rgba(37, 99, 235, 0.38),
     inset 0 0 0 1px rgba(255, 255, 255, 0.18);
-  transition: width 0.24s ease-out;
-  /* 条变粗后原来的 14px 光晕会糊成一片，改成更贴边的辉光 */
-  background-clip: padding-box;
-  animation: pl-loading-flow 2.2s linear infinite;
+  transition: width 0.22s ease-out;
+  animation: pl-loading-flow 2s linear infinite;
+}
+
+.pl-loading-paw {
+  position: absolute;
+  right: -7px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #3b82f6;
+  filter: drop-shadow(0 1px 3px rgba(37, 99, 235, 0.45));
+  pointer-events: none;
+}
+
+.pl-loading-status {
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  opacity: 0.5;
 }
 
 @keyframes pl-loading-flow {
@@ -145,7 +154,6 @@
   }
 }
 
-/* 尊重「减少动态效果」：只留静态柔光与填充，别闪别流动（猫的动画由它自己的 css 管） */
 @media (prefers-reduced-motion: reduce) {
   .pl-loading,
   .pl-loading-badge::after,
@@ -154,26 +162,35 @@
   }
 }
 
-/* 窄屏：整体缩一档，徽标随猫图自适应不需再定尺寸 */
+/* 窄屏适配 */
 @media (max-width: 480px) {
   .pl-loading {
     gap: 18px;
-    min-height: 66vh;
+    min-height: 66dvh;
     padding: 32px 18px;
   }
 
-  .pl-loading-title {
-    font-size: 16px;
+  .pl-loading-quote-card {
+    min-height: 68px;
+    gap: 6px;
   }
 
-  .pl-loading-quote {
-    font-size: 13.5px;
-    line-height: 1.7;
-    max-width: 22em;
+  .pl-loading-quote-en {
+    font-size: 16px;
+    line-height: 1.45;
+  }
+
+  .pl-loading-quote-zh {
+    font-size: 13px;
+    line-height: 1.55;
+  }
+
+  .pl-loading-progress-wrap {
+    width: 82vw;
+    gap: 10px;
   }
 
   .pl-loading-bar {
-    width: 82vw;
-    height: 10px;
+    height: 7px;
   }
 }

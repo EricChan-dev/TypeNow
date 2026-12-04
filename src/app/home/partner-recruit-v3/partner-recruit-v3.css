@@ -52,9 +52,12 @@
 /* ── 返回链接 ─────────────────────────────────────────────────────────────── */
 /* max-width = --track + 两侧 --gutter：链接左缘正好落在内容轨道左缘上 */
 .prv3-back {
+  position: relative;
+  z-index: 1;
+  width: 100%;
   max-width: calc(var(--track) + 2 * var(--gutter));
-  margin: 0 auto;
-  padding: 16px var(--gutter) 0;
+  margin: 0 auto 12px;
+  padding: 0;
 }
 .prv3-back__link {
   display: inline-flex;
@@ -78,7 +81,7 @@
   display: flex;
   flex-direction: column;
   min-height: calc(100svh - 68px);
-  padding: 56px var(--gutter) 0;
+  padding: 20px var(--gutter) 0;
   background: linear-gradient(168deg, #e8f0ff 0%, #eef4ff 34%, #f8fbff 68%, #ffffff 100%);
 }
 /* 毛玻璃背景：真实照片 → 模糊 → 纱罩。
@@ -587,10 +590,11 @@
   border-radius: var(--radius);
   background: #ffffff;
 }
-.prv3-common > p { font-size: 15px; line-height: 1.85; }
+.prv3-common > p { max-width: 68ch; font-size: 15px; line-height: 1.85; }
 .prv3-common ul { margin: 14px 0 0; padding: 0; list-style: none; display: grid; gap: 8px; }
 .prv3-common li {
   position: relative;
+  max-width: 68ch;
   padding-left: 16px;
   font-size: 13.5px;
   color: var(--muted);
@@ -804,6 +808,7 @@
 /* ── 门槛自检 ─────────────────────────────────────────────────────────────── */
 .prv3-check {
   display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
   margin: 0;
   padding: 0;
@@ -870,6 +875,32 @@
   color: rgba(255, 255, 255, 0.66);
   font-size: 13px;
   text-align: center;
+}
+.prv3-rules__cta {
+  display: flex;
+  justify-content: center;
+  margin-top: 22px;
+}
+.prv3-btn--inverse {
+  background: #ffffff;
+  color: var(--brand-strong);
+  box-shadow: 0 12px 26px -14px rgba(2, 6, 23, 0.55);
+}
+.prv3-btn--inverse:hover {
+  background: #eef4ff;
+  transform: translateY(-1px);
+}
+.prv3-btn--inverse span {
+  background: color-mix(in oklab, var(--brand-strong) 10%, transparent);
+}
+.prv3-btn--inverse span s {
+  color: color-mix(in oklab, var(--brand-strong) 88%, transparent);
+  text-decoration-color: color-mix(in oklab, var(--brand-strong) 58%, transparent);
+}
+
+/* 移动端吸底转化条（桌面端不显示） */
+.prv3-sticky-bar {
+  display: none;
 }
 
 /* ── 公司资质（2026-11）────────────────────────────────────────────────────── */
@@ -1204,6 +1235,10 @@ html[data-site-theme="dark"] .prv3 p.prv3-payback {
 }
 html[data-site-theme="dark"] .prv3-payback b { color: #93c5fd; }
 html[data-site-theme="dark"] .prv3-payback span { color: #a9b6cb; }
+html[data-site-theme="dark"] .prv3 .prv3-fees li { color: #b6c4d8; }
+html[data-site-theme="dark"] .prv3 .prv3-fees li + li { border-left-color: rgba(148, 163, 184, 0.25); }
+html[data-site-theme="dark"] .prv3 .prv3-fees b { color: #4ade80; }
+html[data-site-theme="dark"] .prv3-back__link { color: #94a3b8; }
 html[data-site-theme="dark"] .prv3-stats__seats em { color: #8fa0b8; }
 html[data-site-theme="dark"] .prv3-stats__seats em strong { color: #7dd3fc; }
 html[data-site-theme="dark"] .prv3-facts li {
@@ -1311,6 +1346,7 @@ html[data-site-theme="dark"] .prv3-back__link:hover { color: #60a5fa; }
   .prv3-end h2 { font-size: 23px; }
   .prv3-pains,
   .prv3-steps,
+  .prv3-check,
   .prv3-rules { grid-template-columns: 1fr; }
   .prv3-people__tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .prv3-people__panel { grid-template-columns: 1fr; }
@@ -1370,7 +1406,9 @@ html[data-site-theme="dark"] .prv3-back__link:hover { color: #60a5fa; }
   .prv3-facts li { font-size: 13px; padding: 5px 11px; }
   .prv3-btn { width: 100%; justify-content: center; }
   .prv3-cta { flex-direction: column; }
-  .prv3-people__tabs { grid-template-columns: 1fr; }
+  .prv3-people__tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .prv3-people__tabs button { padding: 10px 11px; gap: 7px; font-size: 13px; }
+  .prv3-people__mono { flex: 0 0 24px; width: 24px; height: 24px; border-radius: 7px; font-size: 12px; }
   /* 窄屏回本胶囊换行：一长串在 320 宽里会被压成两行小字 */
   .prv3 p.prv3-payback {
     flex-direction: column;
@@ -1400,7 +1438,7 @@ html[data-site-theme="dark"] .prv3-back__link:hover { color: #60a5fa; }
 
   /* 首屏不再强制占满一屏：手机上一屏只放得下标题 + 三行说明，
    * 底部留 170px 空白反而像没加载完。让内容自己决定高度。 */
-  .prv3-hero { min-height: 0; padding: 24px var(--gutter) 0; }
+  .prv3-hero { min-height: 0; padding: 14px var(--gutter) 0; }
   .prv3-hero h1 { font-size: 23px; line-height: 1.28; }
   .prv3-hero__en { margin-top: 6px; font-size: 11.5px; }
   .prv3-hero__lead { margin-top: 8px; font-size: 13px; }
@@ -1451,8 +1489,8 @@ html[data-site-theme="dark"] .prv3-back__link:hover { color: #60a5fa; }
   .prv3 .prv3-company__label,
   .prv3-company__value { font-size: 12.5px; }
 
-  /* 末屏：深蓝收口保留，只收紧上半部的空白与标题；底部 88px 要让位给 tab 栏 */
-  .prv3-end { margin-top: 22px; padding: 32px var(--gutter) calc(36px + 88px + env(safe-area-inset-bottom)); }
+  /* 末屏：深蓝收口保留，只收紧上半部的空白与标题；底部为 tab 栏 + 吸底条让位 */
+  .prv3-end { margin-top: 22px; padding: 32px var(--gutter) calc(96px + 88px + env(safe-area-inset-bottom)); }
   .prv3-end h2 { font-size: 19px; }
   .prv3-end__price b { font-size: 28px; }
   .prv3-end__lead { margin-top: 8px; font-size: 13px; }
@@ -1460,4 +1498,72 @@ html[data-site-theme="dark"] .prv3-back__link:hover { color: #60a5fa; }
   .prv3-end__note,
   .prv3-end__free { font-size: 12px; }
   .prv3-faq button { padding: 13px 14px; font-size: 14px; }
+}
+
+@media (max-width: 768px) {
+  .prv3-sticky-bar {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: calc(66px + env(safe-area-inset-bottom));
+    z-index: 35;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 9px 12px 9px 14px;
+    border: 1px solid var(--brand-border);
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.94);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+    box-shadow: 0 10px 28px -12px rgba(15, 23, 42, 0.28);
+  }
+  .prv3-sticky-bar__meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 6px;
+    min-width: 0;
+  }
+  .prv3-sticky-bar__meta strong {
+    color: var(--brand-strong);
+    font-size: 18px;
+    font-weight: 800;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+  .prv3-sticky-bar__meta del {
+    margin-left: 0;
+    color: var(--strike);
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .prv3-sticky-bar__meta span {
+    flex-basis: 100%;
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 1.3;
+  }
+  .prv3-sticky-bar__btn {
+    flex: 0 0 auto;
+    height: 38px;
+    padding: 0 18px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--brand);
+    color: #ffffff;
+    font-size: 13.5px;
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  html[data-site-theme="dark"] .prv3-sticky-bar {
+    background: rgba(15, 23, 42, 0.94);
+    border-color: #1e3a8a;
+    box-shadow: 0 10px 28px -10px rgba(0, 0, 0, 0.6);
+  }
+  html[data-site-theme="dark"] .prv3-sticky-bar__meta strong {
+    color: #93c5fd;
+  }
 }

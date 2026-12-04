@@ -33,6 +33,7 @@ import { GlobalSettingsModal } from "@/components/home/GlobalSettingsModal"
 import { PaymentSuccessReceipt } from "@/components/payment/PaymentReceipt"
 import { FeedbackModal } from "@/components/home/FeedbackModal"
 import { AddToDesktopModal } from "@/components/home/AddToDesktopModal"
+import { tryAutoDesktopInstall } from "@/components/layout/PwaInstallBridge"
 import { HomeLoadingCat } from "@/components/home/HomeLoadingCat"
 import { InstallAppEntry } from "@/components/home/InstallAppBanner"
 import { MembershipInfoModal } from "@/components/home/MembershipInfoModal"
@@ -51,6 +52,8 @@ import {
   MistakeStatsA, StudyCalendarA, WeChatLoginBannerA,
 } from "@/components/home/HomeClientAParts1"
 import { RecentStudyA } from "@/components/home/HomeClientAParts2"
+import { CatPawIcon } from "@/components/common/CatBrandMarks"
+import { MIMI_ASSET_V } from "@/components/layout/MimiCat"
 import { THOUSAND_HOURS, fixed, type MeData, type StatsData } from "@/components/home/home-a-utils"
 
 // 时段问候（纯展示）。
@@ -433,7 +436,13 @@ export function HomeClientA() {
             <div className="ha-topbar-actions">
               <ContactEntry />
               <span className="md:hidden">
-                <InstallAppEntry onInstall={() => setInstallOpen(true)} />
+                <InstallAppEntry
+                  onInstall={() => {
+                    void tryAutoDesktopInstall().then((outcome) => {
+                      if (outcome === "unsupported") setInstallOpen(true)
+                    })
+                  }}
+                />
               </span>
               <button
                 type="button"
@@ -477,6 +486,17 @@ export function HomeClientA() {
 
               <div className="ha-hero-checkin">
                 <div className="ha-hero-streak">
+                  <img
+                    src={
+                      todaySentences > 0 || checkedIn
+                        ? `/mimi/mimi-awake-static.png${MIMI_ASSET_V}`
+                        : `/mimi/mimi-sleep-static.png${MIMI_ASSET_V}`
+                    }
+                    alt=""
+                    aria-hidden="true"
+                    title={todaySentences > 0 || checkedIn ? "今日已叫醒小咪" : "练一句就能叫醒小咪"}
+                    className="h-6 w-auto shrink-0 select-none"
+                  />
                   <span className="ha-hero-flame"><Flame className="h-4 w-4" /></span>
                   <span className="ha-hero-streak-txt">
                     连续 <b ref={streakRef}>{streak}</b> 天
@@ -505,12 +525,12 @@ export function HomeClientA() {
                   {checkingIn ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
                   ) : checkedIn ? (
-                    <Check className="h-4 w-4" />
+                    <CatPawIcon size={15} />
                   ) : (
                     <CalendarDays className="h-4 w-4" />
                   )}
                   {checkedIn
-                    ? "已签到"
+                    ? "已打卡"
                     : remainSentences > 0
                       ? `还差 ${remainSentences} 句可签到`
                       : "签到 +1"}
@@ -619,7 +639,24 @@ export function HomeClientA() {
                   </div>
                   <div className="ha-hours-right">
                     <div className="ha-hours-num">{fixed(hoursPercent)}<em>%</em></div>
-                    <div className="ha-hours-bar"><i style={{ width: `${fixed(hoursPercent)}%` }} /></div>
+                    <div className="ha-hours-bar" style={{ overflow: "visible" }}>
+                      <i style={{ width: `${fixed(hoursPercent)}%`, position: "relative" }}>
+                        <span
+                          aria-hidden="true"
+                          style={{
+                            position: "absolute",
+                            right: -6,
+                            top: "50%",
+                            transform: "translateY(-50%)",
+                            display: "inline-flex",
+                            color: "var(--brand, #2563eb)",
+                            pointerEvents: "none",
+                          }}
+                        >
+                          <CatPawIcon size={12} />
+                        </span>
+                      </i>
+                    </div>
                     <div className="ha-hours-label">
                       <span className="ha-hours-cur">{fixed(totalDurationHours, 1)}H</span>
                       <span className="ha-hours-total">/{THOUSAND_HOURS}H COMPLETED</span>

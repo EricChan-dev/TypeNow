@@ -1,7 +1,6 @@
 "use client"
 
 import { useState, useEffect } from "react"
-import { Loader2 } from "lucide-react"
 import { memberTierLabel } from "@/lib/pricing"
 
 interface SubRecord {
@@ -40,33 +39,27 @@ export function MembershipHistory() {
       .finally(() => setLoading(false))
   }, [])
 
-  if (loading) {
-    return (
-      <div className="mh-loading">
-        <Loader2 className="h-4 w-4 animate-spin" />
-        <span>加载中…</span>
-      </div>
-    )
-  }
-
-  if (rows.length === 0) {
-    return <p className="mh-empty">暂无订阅记录</p>
+  if (loading || rows.length === 0) {
+    return null
   }
 
   return (
-    <div className="mh-list">
-      {rows.map((row) => {
-        const status = STATUS_LABELS[row.status] ?? { label: row.status, className: "is-expired" }
-        return (
-          <div key={row.id} className="mh-row">
-            <span className="mh-plan">{memberTierLabel(row.plan)}</span>
-            <span className="mh-range">
-              {formatDate(row.startsAt)} → {row.expiresAt ? formatDate(row.expiresAt) : "永久"}
-            </span>
-            <span className={`mh-status ${status.className}`}>{status.label}</span>
-          </div>
-        )
-      })}
+    <div className="membership-history-card">
+      <h3>订阅记录</h3>
+      <div className="mh-list">
+        {rows.map((row) => {
+          const status = STATUS_LABELS[row.status] ?? { label: row.status, className: "is-expired" }
+          return (
+            <div key={row.id} className="mh-row">
+              <span className="mh-plan">{memberTierLabel(row.plan)}</span>
+              <span className="mh-range">
+                {formatDate(row.startsAt)} → {row.expiresAt ? formatDate(row.expiresAt) : "永久"}
+              </span>
+              <span className={`mh-status ${status.className}`}>{status.label}</span>
+            </div>
+          )
+        })}
+      </div>
     </div>
   )
 }

@@ -6,6 +6,7 @@ import { toast } from "sonner"
 import { fetchTtsAudio } from "@/lib/tts-client"
 import { mergeChineseGlosses } from "@/lib/dict-display"
 import { PhoneticSymbols } from "@/components/home/phonetics/PhoneticSymbols"
+import { MimiEmptyState } from "@/components/common/CatBrandMarks"
 
 interface WordbookRow {
   id: string
@@ -186,11 +187,12 @@ export function WordbookClient() {
             </button>
           </div>
         ) : items.length === 0 ? (
-          <div className="rounded-2xl border border-border bg-card/60 px-6 py-16 text-center space-y-2">
-            <div className="text-base font-semibold text-foreground/80">单词本是空的</div>
-            <div className="text-sm text-foreground/50">
-              在已完成句子上悬浮单词，点击「加入单词本」即可收藏
-            </div>
+          <div className="rounded-2xl border border-border bg-card/60">
+            <MimiEmptyState
+              mood="sleep"
+              title="还没有收藏生词，小咪先打个盹"
+              description="在已完成句子上点击或悬浮单词，选择「加入单词本」即可收藏"
+            />
           </div>
         ) : (
           <div className="rounded-2xl border border-border bg-card/60 divide-y divide-border/60 overflow-hidden">

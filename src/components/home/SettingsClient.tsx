@@ -6,16 +6,19 @@ import Link from "next/link"
 import { useSearchParams, useRouter } from "next/navigation"
 import { animate, stagger } from "animejs"
 import {
-  Camera, Check, Loader2, Phone, Crown,
+  BookOpen, Camera, Check, Loader2, LogOut, Phone, Crown,
   ChevronRight, Smartphone, MessageCircle,
   ShieldCheck, ReceiptText, Sparkles, X, Plus, Wallet, LockKeyhole,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
+import { signOutAction } from "@/app/actions/auth"
+import { hasUnreadRelease, LATEST_RELEASE_DATE, markReleaseRead } from "@/lib/releases"
 import { BindWeChatQRCode } from "@/components/auth/BindWeChatQRCode"
 import SmsSlider from "@/components/auth/SmsSlider"
 import { DELETION_CONFIRM_PHRASE, isConfirmPhraseValid } from "@/lib/account-deletion"
 import { DEFAULT_AVATARS } from "@/lib/avatars"
+import { CatHeadIcon } from "@/components/common/CatBrandMarks"
 import { ReferralBindCard } from "@/components/home/ReferralBindCard"
 import { AlipayBindForm } from "@/app/home/partner/alipay/AlipayBindForm"
 import { readAiChatVisible, writeAiChatVisible } from "@/lib/ai-chat-preferences"
@@ -55,18 +58,18 @@ const TIER_LABEL: Record<MemberTier, string> = {
 }
 
 const TIER_STYLE: Record<MemberTier, React.CSSProperties> = {
-  trial:   { background: "rgba(251,191,36,0.12)", borderColor: "rgba(251,191,36,0.3)", color: "#fbbf24" },
-  monthly: { background: "rgba(96,165,250,0.12)", borderColor: "rgba(96,165,250,0.3)", color: "#60a5fa" },
-  quarterly: { background: "rgba(34,211,238,0.12)", borderColor: "rgba(34,211,238,0.3)", color: "#22d3ee" },
-  yearly:  { background: "rgba(167,139,250,0.12)", borderColor: "rgba(167,139,250,0.3)", color: "#a78bfa" },
-  partner: { background: "linear-gradient(135deg,rgba(251,191,36,0.2),rgba(234,179,8,0.1))", borderColor: "rgba(251,191,36,0.45)", color: "#fde047", boxShadow: "0 0 8px rgba(251,191,36,0.2)" },
+  trial:   { background: "rgba(245,158,11,0.12)", borderColor: "rgba(245,158,11,0.35)", color: "#b45309" },
+  monthly: { background: "rgba(37,99,235,0.12)", borderColor: "rgba(37,99,235,0.3)", color: "#2563eb" },
+  quarterly: { background: "rgba(8,145,178,0.12)", borderColor: "rgba(8,145,178,0.3)", color: "#0e7490" },
+  yearly:  { background: "rgba(124,58,237,0.12)", borderColor: "rgba(124,58,237,0.3)", color: "#7c3aed" },
+  partner: { background: "linear-gradient(135deg,rgba(245,158,11,0.18),rgba(234,179,8,0.1))", borderColor: "rgba(217,119,6,0.45)", color: "#b45309" },
   free:    { background: "var(--surface)", borderColor: "var(--border)", color: "var(--muted-foreground)" },
 }
 
 const STATUS_CONFIG: Record<string, { label: string; className: string }> = {
-  active:    { label: "生效中",   className: "text-emerald-400 bg-emerald-400/10 border-emerald-400/20" },
-  expired:   { label: "已到期",   className: "text-muted-foreground/60 bg-muted/50 border-border" },
-  cancelled: { label: "已取消",   className: "text-red-400/70 bg-red-400/10 border-red-400/20" },
+  active:    { label: "生效中",   className: "text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 border-emerald-500/25" },
+  expired:   { label: "已到期",   className: "text-muted-foreground bg-muted/50 border-border" },
+  cancelled: { label: "已取消",   className: "text-red-600 dark:text-red-400 bg-red-500/10 border-red-500/25" },
 }
 
 // ─── Utility ──────────────────────────────────────────────────────────────────
@@ -141,8 +144,8 @@ function InfoRow({
           className={cn(
             "text-[10px] font-semibold px-2 py-0.5 rounded-full border",
             badgeOk
-              ? "bg-emerald-500/10 border-emerald-500/20 text-emerald-400"
-              : "bg-amber-500/10 border-amber-500/20 text-amber-400"
+              ? "bg-emerald-500/10 border-emerald-500/25 text-emerald-700 dark:text-emerald-400"
+              : "bg-amber-500/10 border-amber-500/25 text-amber-700 dark:text-amber-400"
           )}
         >
           {badge}
@@ -184,8 +187,10 @@ export function SettingsClient({ initialUser }: { initialUser: InitialUser }) {
   const [notifyOptedOut, setNotifyOptedOut] = useState(initialUser.notifyOptedOut)
   const [notifySaving, setNotifySaving] = useState(false)
   const [mimiVisible, setMimiVisible] = useState(true)
+  const [unreadRelease, setUnreadRelease] = useState(false)
   useEffect(() => {
     setMimiVisible(readAiChatVisible())
+    setUnreadRelease(hasUnreadRelease())
   }, [])
   const router = useRouter()
   const [name, setName] = useState(initialUser.name ?? "")
@@ -549,7 +554,23 @@ export function SettingsClient({ initialUser }: { initialUser: InitialUser }) {
                   点选只是写入 avatarPreview（待保存态），仍走下方同一条保存流程；
                   高亮以 currentAvatar 为准 —— 未改动时高亮当前已保存的头像。 */}
               <div className="w-full mt-1">
-                <p className="text-[11px] text-muted-foreground/70 text-center">或选择默认头像</p>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="inline-flex items-center gap-1 text-[11px] text-muted-foreground/80">
+                    <CatHeadIcon size={13} className="text-brand" />
+                    挑选一只喵头像
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const pool = DEFAULT_AVATARS.filter((a) => a.src !== currentAvatar)
+                      const pick = pool[Math.floor(Math.random() * pool.length)] ?? DEFAULT_AVATARS[0]
+                      if (pick) setAvatarPreview(pick.src)
+                    }}
+                    className="text-[11px] font-medium text-brand hover:underline"
+                  >
+                    随机换只喵
+                  </button>
+                </div>
                 <div className="grid grid-cols-5 gap-2 mt-2">
                   {DEFAULT_AVATARS.map((a) => {
                     const active = currentAvatar === a.src
@@ -748,7 +769,7 @@ export function SettingsClient({ initialUser }: { initialUser: InitialUser }) {
                   密码已设置，可以使用手机号密码登录。
                 </div>
               ) : passwordState === "already-set" ? (
-                <div className="rounded-xl border border-amber-500/25 bg-amber-500/[0.07] px-3.5 py-3 text-[12px] text-amber-400" role="status">
+                <div className="rounded-xl border border-amber-500/25 bg-amber-500/[0.07] px-3.5 py-3 text-[12px] text-amber-700 dark:text-amber-400" role="status">
                   该账号已经设置过密码。如需修改，请先使用忘记密码流程重置。
                 </div>
               ) : (
@@ -813,13 +834,13 @@ export function SettingsClient({ initialUser }: { initialUser: InitialUser }) {
                 </div>
               </div>
               {initialUser.hasWechat ? (
-                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full border bg-emerald-500/10 border-emerald-500/20 text-emerald-400">
+                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full border bg-emerald-500/10 border-emerald-500/25 text-emerald-700 dark:text-emerald-400">
                   已绑定
                 </span>
               ) : (
                 <button
                   onClick={() => setShowWechatBind(true)}
-                  className="flex items-center gap-1 text-[11px] font-medium text-green-400 hover:text-green-300 transition-colors"
+                  className="flex items-center gap-1 text-[11px] font-medium text-emerald-600 hover:text-emerald-500 dark:text-green-400 dark:hover:text-green-300 transition-colors"
                 >
                   <Plus className="h-3 w-3" />
                   绑定微信
@@ -1018,8 +1039,96 @@ export function SettingsClient({ initialUser }: { initialUser: InitialUser }) {
             )}
           </SectionCard>
 
+          {/* 帮助与文档：操作手册 + 更新日志（移动端与桌面端统一收纳） */}
+          <SectionCard title="帮助与文档">
+            <Link
+              href="/help"
+              className="flex items-center justify-between gap-3 rounded-xl border border-border bg-background/60 px-3.5 py-2.5 transition-colors hover:border-brand/40"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-8 h-8 rounded-xl bg-brand/10 text-brand flex items-center justify-center shrink-0">
+                  <BookOpen className="h-4 w-4" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-foreground">操作手册</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    选课练习、快捷键、AI 口语与孵化间使用指南
+                  </p>
+                </div>
+              </div>
+              <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+            </Link>
+
+            <Link
+              href="/releases"
+              onClick={() => {
+                markReleaseRead()
+                setUnreadRelease(false)
+              }}
+              className="flex items-center justify-between gap-3 rounded-xl border border-border bg-background/60 px-3.5 py-2.5 transition-colors hover:border-brand/40"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-8 h-8 rounded-xl bg-brand/10 text-brand flex items-center justify-center shrink-0">
+                  <Sparkles className="h-4 w-4" />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <p className="text-sm font-medium text-foreground">更新日志</p>
+                    {unreadRelease && (
+                      <span className="inline-flex items-center rounded-full bg-brand px-1.5 py-0.5 text-[10px] font-semibold text-white leading-none">
+                        新
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    最近更新：{LATEST_RELEASE_DATE || "查看版本变化"}
+                  </p>
+                </div>
+              </div>
+              <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+            </Link>
+
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-1 text-xs text-muted-foreground">
+              <Link href="/terms" className="hover:text-foreground transition-colors">
+                用户协议
+              </Link>
+              <Link href="/privacy" className="hover:text-foreground transition-colors">
+                隐私政策
+              </Link>
+              <Link href="/features" className="hover:text-foreground transition-colors">
+                功能介绍
+              </Link>
+            </div>
+          </SectionCard>
+
           {/* 退出与注销（原第二张卡也叫「账号安全」，与上面的卡重名，2026-11-24 改名） */}
           <SectionCard title="退出与注销">
+            <div className="flex items-center justify-between gap-4">
+              <div className="flex flex-col gap-0.5">
+                <p className="text-sm font-medium text-foreground">退出登录</p>
+                <p className="text-[11px] text-muted-foreground leading-relaxed">
+                  退出当前设备的登录状态，学习数据与会员权益会安全保留。
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await signOutAction()
+                  } catch {
+                    /* 忽略：无论成败都跳走 */
+                  }
+                  window.location.href = "/"
+                }}
+                className="inline-flex shrink-0 items-center gap-1.5 px-3 py-1.5 rounded-lg text-[12px] font-medium border border-border text-foreground/80 hover:bg-muted transition-colors"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                退出
+              </button>
+            </div>
+
+            <div className="h-px bg-border" />
+
             <div className="flex items-center justify-between gap-4">
               <div className="flex flex-col gap-0.5">
                 <p className="text-sm font-medium text-foreground/70">注销账号</p>
@@ -1033,7 +1142,7 @@ export function SettingsClient({ initialUser }: { initialUser: InitialUser }) {
                   setDeleteConfirmText("")
                   setShowDeleteModal(true)
                 }}
-                className="shrink-0 px-3 py-1.5 rounded-lg text-[12px] font-medium border border-red-500/40 text-red-400 hover:bg-red-500/10 transition-colors"
+                className="shrink-0 px-3 py-1.5 rounded-lg text-[12px] font-medium border border-red-500/40 text-red-600 dark:text-red-400 hover:bg-red-500/10 transition-colors"
               >
                 注销
               </button>

@@ -129,3 +129,26 @@ export const RELEASES: readonly ReleaseEntry[] = [
     ],
   },
 ]
+
+export const LATEST_RELEASE_DATE = RELEASES[0]?.date ?? ""
+const RELEASE_SEEN_KEY = "typenow:release-seen-date"
+
+/** 客户端检查是否有尚未查看过的最新更新日志。 */
+export function hasUnreadRelease(): boolean {
+  if (typeof window === "undefined" || !LATEST_RELEASE_DATE) return false
+  try {
+    return window.localStorage.getItem(RELEASE_SEEN_KEY) !== LATEST_RELEASE_DATE
+  } catch {
+    return false
+  }
+}
+
+/** 标记当前最新更新日志为已读（点开更新日志链接时调用）。 */
+export function markReleaseRead(): void {
+  if (typeof window === "undefined" || !LATEST_RELEASE_DATE) return
+  try {
+    window.localStorage.setItem(RELEASE_SEEN_KEY, LATEST_RELEASE_DATE)
+  } catch {
+    // 隐私模式静默忽略
+  }
+}

@@ -22,9 +22,18 @@ export const metadata: Metadata = {
 export default function NotFound() {
   return (
     <div className="flex min-h-[70vh] flex-col items-center justify-center gap-5 px-6 text-center">
-      <p className="text-6xl font-black tracking-tight text-foreground/15">404</p>
+      <div className="relative flex flex-col items-center">
+        <p className="text-6xl font-black tracking-tight text-foreground/12 select-none">404</p>
+        {/* 品牌小咪背影插画（服务端渲染零 JS 开销） */}
+        <img
+          src="/mimi/mimi-awake-back.webp"
+          alt=""
+          aria-hidden="true"
+          className="-mt-4 h-24 w-auto select-none drop-shadow-sm"
+        />
+      </div>
       <div className="flex flex-col gap-2">
-        <h1 className="text-lg font-bold text-foreground">这个页面不存在</h1>
+        <h1 className="text-lg font-bold text-foreground">这页被小咪藏起来了</h1>
         <p className="max-w-sm text-sm leading-relaxed text-muted-foreground">
           链接可能已经失效，或者地址输错了。回到首页接着练就行，你的进度不会丢。
         </p>
@@ -32,7 +41,7 @@ export default function NotFound() {
       <div className="mt-2 flex flex-wrap items-center justify-center gap-3">
         <Link
           href="/home"
-          className="rounded-xl bg-accent px-6 py-2.5 text-sm font-semibold text-foreground transition-colors hover:bg-accent/90"
+          className="rounded-xl bg-brand px-6 py-2.5 text-sm font-semibold text-white transition-opacity hover:opacity-90"
         >
           回到我的课程
         </Link>

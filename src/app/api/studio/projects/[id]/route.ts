@@ -5,7 +5,7 @@ import { incubatorProjects } from "@/lib/db/schema"
 import { hasStudioAccess } from "@/lib/studio-auth"
 import { projectBudget } from "@/lib/studio-jobs"
 import type { StudioSentenceDraft } from "@/lib/db/schema"
-import { dedupeSentences, isStudioDraftReady, type StudioSentence } from "@/lib/studio"
+import { checkStudioDraft, dedupeSentences, isStudioDraftReady, type StudioSentence } from "@/lib/studio"
 import {
   defaultLessonDrafts,
   normalizeLessonDrafts,
@@ -58,6 +58,7 @@ export async function GET(_request: Request, ctx: { params: Promise<{ id: string
       ? normalizeLessonDrafts(row.lessonsJson, sentenceList.length)
       : defaultLessonDrafts(sentenceList.length)
 
+  const typedSentences = sentenceList as StudioSentence[]
   return NextResponse.json({
     usage,
     budget,
@@ -69,7 +70,7 @@ export async function GET(_request: Request, ctx: { params: Promise<{ id: string
       sourceType: row.sourceType,
       sourceName: row.sourceName,
       sentenceCount: row.sentenceCount,
-      sentences: row.sentencesJson ?? [],
+      sentences: sentenceList,
       coverUrl: row.coverUrl,
       lessons,
       reviewNote: row.reviewNote,
@@ -79,7 +80,8 @@ export async function GET(_request: Request, ctx: { params: Promise<{ id: string
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
     },
-    ready: isStudioDraftReady((row.sentencesJson ?? []) as StudioSentence[]),
+    ready: isStudioDraftReady(typedSentences),
+    checks: checkStudioDraft(typedSentences),
   })
 }
 
@@ -170,6 +172,46 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
   if (row.status === "rejected") patch.status = "draft"
 
   await db.update(incubatorProjects).set(patch).where(eq(incubatorProjects.id, id))
+
+  const finalSentences = (
+    (patch.sentencesJson as StudioSentenceDraft[] | undefined) ??
+    (row.sentencesJson ?? [])
+  ) as StudioSentence[]
+  const finalLessons =
+    (patch.lessonsJson as StudioLessonDraft[] | undefined) ??
+    (row.lessonsJson && row.lessonsJson.length > 0
+      ? normalizeLessonDrafts(row.lessonsJson, finalSentences.length)
+      : defaultLessonDrafts(finalSentences.length))
+
+  return NextResponse.json({
+    ok: true,
+    sentences: finalSentences,
+    lessons: finalLessons,
+    status: (patch.status as string | undefined) ?? row.status,
+    ready: isStudioDraftReady(finalSentences),
+    checks: checkStudioDraft(finalSentences),
+  })
+}
+
+/**
+ * 删除草稿/驳回/解析失败的项目。
+ * 审核中（review）与已上架（approved）禁止删除，避免破坏审核流程或已发布的课程归属。
+ */
+export async function DELETE(_request: Request, ctx: { params: Promise<{ id: string }> }) {
+  const access = await hasStudioAccess()
+  if (!access) return NextResponse.json({ error: "无权限" }, { status: 403 })
+  if (!db) return NextResponse.json({ error: "DB not configured" }, { status: 500 })
+
+  const { id } = await ctx.params
+  const row = await loadOwned(id, access.userId)
+  if (!row) return NextResponse.json({ error: "项目不存在" }, { status: 404 })
+  if (row.status === "review" || row.status === "approved") {
+    return NextResponse.json({ error: "审核中或已上架的项目不可删除" }, { status: 409 })
+  }
+
+  await db
+    .delete(incubatorProjects)
+    .where(and(eq(incubatorProjects.id, id), eq(incubatorProjects.ownerId, access.userId)))
 
   return NextResponse.json({ ok: true })
 }

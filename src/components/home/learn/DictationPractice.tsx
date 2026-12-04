@@ -170,6 +170,8 @@ import {
   isPinched,
 } from "@/lib/practice-focus"
 import { InlineSpeakingBar } from "@/components/home/learn/InlineSpeakingBar"
+import { CatPawIcon } from "@/components/common/CatBrandMarks"
+import { MIMI_ASSET_V } from "@/components/layout/MimiCat"
 import { SpeakingPractice } from "@/components/home/learn/SpeakingPractice"
 import { PuzzlePractice } from "@/components/home/learn/PuzzlePractice"
 import { SentenceDirectoryDrawer } from "@/components/home/learn/SentenceDirectoryDrawer"
@@ -5595,8 +5597,27 @@ export function DictationPractice({
                 width: `${displayTotal > 0 ? Math.min(100, (completedCount / displayTotal) * 100) : 0}%`,
                 // 完成 1 句时 0.2% 宽会看不见，给个最小可见宽度
                 minWidth: completedCount > 0 ? 6 : 0,
+                position: "relative",
               }}
-            />
+            >
+              {completedCount > 0 && (
+                <span
+                  aria-hidden="true"
+                  style={{
+                    position: "absolute",
+                    right: -6,
+                    top: "50%",
+                    transform: "translateY(-50%)",
+                    display: "inline-flex",
+                    color: "var(--brand, #2563eb)",
+                    filter: "drop-shadow(0 1px 2px rgba(0,0,0,0.18))",
+                    pointerEvents: "none",
+                  }}
+                >
+                  <CatPawIcon size={12} />
+                </span>
+              )}
+            </div>
           </div>
 
           {/*
@@ -7623,14 +7644,28 @@ function CompletionScreen({
     }
   }, [completionConfetti])
 
+  const mimiLine =
+    accuracy >= 95
+      ? "满分手感，小咪佩服！"
+      : accuracy >= 80
+        ? "稳扎稳打，小咪为你点赞！"
+        : "又攻克一课，离千小时更近一步！"
+
   return (
     <div className="celebration-container">
-      <div className="celebration-icon">🎉</div>
+      <div className="celebration-icon" style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6 }}>
+        <img
+          src={`/mimi/mimi-awake.webp${MIMI_ASSET_V}`}
+          alt=""
+          aria-hidden="true"
+          style={{ height: 76, width: "auto", userSelect: "none" }}
+        />
+      </div>
       <div className="celebration-title">恭喜完成！</div>
       <div className="celebration-message">
-        太棒了！你已经完成该课节的所有练习！
+        {mimiLine}
         <br />
-        继续保持这样的学习热情！
+        你已经完成该课节的所有练习，继续保持这份节奏！
       </div>
       {/*
         「已练 N 次」的完成页回声：次数在课程详情页也显示，但用户最想知道

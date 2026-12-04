@@ -17,6 +17,7 @@ export interface TalkSummarySheetProps {
   summary: TalkSummary | null
   offline: boolean
   rounds: number
+  onSpeak?: (text: string) => void
   onClose: () => void
   onRestart: () => void
   onNewScene: () => void
@@ -27,15 +28,51 @@ export function TalkSummarySheet({
   summary,
   offline,
   rounds,
+  onSpeak,
   onClose,
   onRestart,
   onNewScene,
 }: TalkSummarySheetProps) {
   const [mounted, setMounted] = useState(false)
+  const [savedPhrases, setSavedPhrases] = useState<ReadonlySet<string>>(() => new Set())
+  const [savingPhrase, setSavingPhrase] = useState<string | null>(null)
 
   useEffect(() => {
     setMounted(true)
   }, [])
+
+  useEffect(() => {
+    if (!open) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose()
+    }
+    document.addEventListener("keydown", onKeyDown)
+    return () => document.removeEventListener("keydown", onKeyDown)
+  }, [open, onClose])
+
+  async function saveToWordbook(en: string) {
+    const key = en.trim().slice(0, 64)
+    if (!key || savedPhrases.has(key) || savingPhrase === key) return
+    setSavingPhrase(key)
+    try {
+      const res = await fetch("/api/wordbook", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ word: key }),
+      })
+      if (res.ok) {
+        setSavedPhrases((prev) => {
+          const next = new Set(prev)
+          next.add(key)
+          return next
+        })
+      }
+    } catch {
+      // 网络失败静默恢复，允许再次点击
+    } finally {
+      setSavingPhrase(null)
+    }
+  }
 
   if (!mounted || !open) return null
 
@@ -104,12 +141,37 @@ export function TalkSummarySheet({
               <>
                 <div className="at-section-title">值得记住的表达</div>
                 <div className="at-option-grid">
-                  {summary.phrases.map((p, i) => (
-                    <div key={i} className="at-card at-card-pad" style={{ padding: "10px 12px" }}>
-                      <div style={{ fontSize: 14, fontWeight: 600 }}>{p.en}</div>
-                      <div className="at-muted at-tiny">{p.zh}</div>
-                    </div>
-                  ))}
+                  {summary.phrases.map((p, i) => {
+                    const key = p.en.trim().slice(0, 64)
+                    const isSaved = savedPhrases.has(key)
+                    const isSaving = savingPhrase === key
+                    return (
+                      <div key={i} className="at-card at-card-pad" style={{ padding: "10px 12px" }}>
+                        <div style={{ fontSize: 14, fontWeight: 600 }}>{p.en}</div>
+                        <div className="at-muted at-tiny" style={{ marginTop: 2 }}>{p.zh}</div>
+                        <div className="at-row" style={{ gap: 6, marginTop: 8 }}>
+                          {onSpeak && (
+                            <button
+                              type="button"
+                              className="at-chip"
+                              onClick={() => onSpeak(p.en)}
+                              aria-label={`朗读 ${p.en}`}
+                            >
+                              🔊 听读
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            className={isSaved ? "at-chip" : "at-chip at-chip-primary"}
+                            disabled={isSaved || isSaving}
+                            onClick={() => void saveToWordbook(p.en)}
+                          >
+                            {isSaved ? "✓ 已加生词本" : isSaving ? "收藏中…" : "+ 生词本"}
+                          </button>
+                        </div>
+                      </div>
+                    )
+                  })}
                 </div>
               </>
             )}

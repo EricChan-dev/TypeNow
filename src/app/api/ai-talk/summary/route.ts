@@ -9,6 +9,8 @@
  */
 
 import { NextResponse } from "next/server"
+import { getSession } from "@/lib/auth/session"
+import { checkRateLimit, getClientIP } from "@/lib/rate-limit"
 import { llmCall } from "@/lib/llm"
 import { normalizeConfig } from "@/lib/ai-talk/catalog"
 import {
@@ -22,6 +24,18 @@ import type { TalkMessage } from "@/lib/ai-talk/types"
 const MAX_HISTORY = 40
 
 export async function POST(request: Request) {
+  const session = await getSession()
+  const userId = session?.userId ?? null
+  const rate = userId
+    ? checkRateLimit("ai-talk-summary-user", userId, 20, 3600_000)
+    : checkRateLimit("ai-talk-summary-ip", getClientIP(request), 6, 3600_000)
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { ok: false, error: "rate_limited", message: "生成报告过于频繁，请稍后再试" },
+      { status: 429 },
+    )
+  }
+
   let body: { config?: unknown; messages?: unknown }
   try {
     body = (await request.json()) as { config?: unknown; messages?: unknown }
@@ -49,7 +63,7 @@ export async function POST(request: Request) {
       // 评分要稳定：同一段对话两次评分不该差 20 分
       temperature: 0.3,
       feature: "ai-talk-summary",
-      userId: null,
+      userId,
     })
     const summary = parseSummary(raw)
     if (!summary) {

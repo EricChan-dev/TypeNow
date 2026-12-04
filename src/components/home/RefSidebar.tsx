@@ -6,17 +6,17 @@ import Image from "next/image"
 import { usePathname, useRouter } from "next/navigation"
 // 导航项的图标现在都在 nav-groups.ts 里，这个文件只保留自己用到的几个
 import {
-  Crown, Settings, LogOut, MessageSquarePlus, MonitorDown,
-  PanelLeftClose, PanelLeft, Menu,
+  Crown, Settings, LogOut, MessageSquarePlus,
+  PanelLeftClose, PanelLeft, Menu, BookOpen, Sparkles,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { NAV_GROUPS } from "@/components/home/nav-groups"
 import { canUseStudio } from "@/lib/studio-tier"
 import { BRAND } from "@/lib/brand"
+import { hasUnreadRelease, markReleaseRead } from "@/lib/releases"
 import type { MemberTier } from "@/lib/pricing"
 import { TierBadge, TierAvatarCrown, tierBadgeInfo } from "@/components/home/TierBadge"
 import { signOutAction } from "@/app/actions/auth"
-import { AddToDesktopModal } from "@/components/home/AddToDesktopModal"
 import { SidebarSaveToDesktopButton } from "@/components/home/InstallAppBanner"
 import { FeedbackModal } from "@/components/home/FeedbackModal"
 import { CoinRulesModal } from "@/components/home/CoinRulesModal"
@@ -50,10 +50,14 @@ export function RefSidebar({
   const [feedbackOpen, setFeedbackOpen] = useState(false)
   const [coinRulesOpen, setCoinRulesOpen] = useState(false)
   const [memberInfoOpen, setMemberInfoOpen] = useState(false)
-  const [installOpen, setInstallOpen] = useState(false)
   const [avatarFailed, setAvatarFailed] = useState(false)
+  const [unreadRelease, setUnreadRelease] = useState(false)
 
   const userboxRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    setUnreadRelease(hasUnreadRelease())
+  }, [])
 
   useEffect(() => {
     fetch("/api/review/list?status=due&pageSize=1")
@@ -62,7 +66,7 @@ export function RefSidebar({
       .catch(() => {})
   }, [])
 
- // 弹出面板由点击开合（不是 hover），点外部收起
+  // 弹出面板由点击开合（不是 hover），点外部或按 Esc 收起
   useEffect(() => {
     if (!userboxOpen) return
     function handleClickOutside(e: MouseEvent) {
@@ -70,8 +74,15 @@ export function RefSidebar({
         setUserboxOpen(false)
       }
     }
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") setUserboxOpen(false)
+    }
     document.addEventListener("mousedown", handleClickOutside)
-    return () => document.removeEventListener("mousedown", handleClickOutside)
+    document.addEventListener("keydown", handleKeyDown)
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside)
+      document.removeEventListener("keydown", handleKeyDown)
+    }
   }, [userboxOpen])
 
   async function handleLogout() {
@@ -264,50 +275,80 @@ export function RefSidebar({
           </button>
 
           {userboxOpen && (
-            <div className="ref-userbox">
+            <div className="ref-userbox" role="menu" aria-label="账号菜单">
+              {/* 顶部摘要：昵称 + 等级 + 金币/钻石 */}
+              <div className="ref-userbox-head">
+                <div className="ref-userbox-head-row">
+                  <b className="ref-userbox-head-name">{displayName}</b>
+                  <TierBadge tier={tier} />
+                </div>
+                {coinParts.length > 0 && (
+                  <p className="ref-userbox-head-sub">{coinParts.join(" · ")}</p>
+                )}
+              </div>
+
               <div className="ref-userbox-actions">
-                {/* 个人设置跳独立设置页，不再开弹窗（与顶栏 UserActions 同口径） */}
-                <Link href="/home/settings" onClick={() => setUserboxOpen(false)}>
+                {/* 账户与权益 */}
+                <Link href="/home/settings" role="menuitem" onClick={() => setUserboxOpen(false)}>
                   <Settings className="ref-userbox-icon" />
-                  <span className="ref-userbox-label">个人设置</span>
+                  <span className="ref-userbox-label">个人中心</span>
                 </Link>
-                {/* ⑥ 会员→就地弹窗（到期时间/开通记录/升级入口）；非会员→照旧跳会员页 */}
                 {tier !== "free" ? (
                   <button
                     type="button"
+                    role="menuitem"
                     onClick={() => { setUserboxOpen(false); setMemberInfoOpen(true) }}
                   >
                     <Crown className="ref-userbox-icon" />
-                    <span className="ref-userbox-label">VIP会员权益</span>
+                    <span className="ref-userbox-label">VIP 会员权益</span>
                   </button>
                 ) : (
-                  <Link href="/home/membership" onClick={() => setUserboxOpen(false)}>
+                  <Link href="/home/membership" role="menuitem" onClick={() => setUserboxOpen(false)}>
                     <Crown className="ref-userbox-icon" />
-                    <span className="ref-userbox-label">VIP会员权益</span>
+                    <span className="ref-userbox-label">VIP 会员权益</span>
                   </Link>
                 )}
                 <button
                   type="button"
+                  role="menuitem"
                   onClick={() => { setUserboxOpen(false); setCoinRulesOpen(true) }}
                 >
                   <span className="ref-userbox-icon" style={{ textAlign: "center", lineHeight: "16px" }}>🪙</span>
                   <span className="ref-userbox-label">金币与钻石</span>
                 </button>
-                <button
-                  type="button"
-                  onClick={() => { setUserboxOpen(false); setInstallOpen(true) }}
+
+                <div className="ref-userbox-sep" />
+
+                {/* 文档与帮助 */}
+                <Link href="/help" role="menuitem" onClick={() => setUserboxOpen(false)}>
+                  <BookOpen className="ref-userbox-icon" />
+                  <span className="ref-userbox-label">操作手册</span>
+                </Link>
+                <Link
+                  href="/releases"
+                  role="menuitem"
+                  onClick={() => {
+                    markReleaseRead()
+                    setUnreadRelease(false)
+                    setUserboxOpen(false)
+                  }}
                 >
-                  <MonitorDown className="ref-userbox-icon" />
-                  <span className="ref-userbox-label">保存到桌面</span>
-                </button>
+                  <Sparkles className="ref-userbox-icon" />
+                  <span className="ref-userbox-label">更新日志</span>
+                  {unreadRelease && <span className="ref-userbox-dot" aria-label="有新版本" />}
+                </Link>
                 <button
                   type="button"
+                  role="menuitem"
                   onClick={() => { setUserboxOpen(false); setFeedbackOpen(true) }}
                 >
                   <MessageSquarePlus className="ref-userbox-icon" />
                   <span className="ref-userbox-label">问题反馈</span>
                 </button>
-                <button type="button" className="is-danger" onClick={handleLogout}>
+
+                <div className="ref-userbox-sep" />
+
+                <button type="button" role="menuitem" className="is-danger" onClick={handleLogout}>
                   <LogOut className="ref-userbox-icon" />
                   <span className="ref-userbox-label">退出登录</span>
                 </button>
@@ -318,7 +359,6 @@ export function RefSidebar({
       )}
       </aside>
 
-      <AddToDesktopModal open={installOpen} onClose={() => setInstallOpen(false)} />
       <CoinRulesModal open={coinRulesOpen} onClose={() => setCoinRulesOpen(false)} />
       <FeedbackModal open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
       <MembershipInfoModal open={memberInfoOpen} onClose={() => setMemberInfoOpen(false)} />

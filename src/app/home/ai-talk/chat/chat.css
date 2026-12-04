@@ -81,6 +81,97 @@
   transform: scale(0.97);
 }
 
+.chat-finish-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--at-primary) 28%, transparent);
+  background: var(--at-primary-soft);
+  color: var(--at-primary);
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.chat-finish-btn:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+
+.chat-goals-card {
+  margin: 0;
+  padding: 10px 12px;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border: 1px solid var(--at-line);
+  border-radius: 12px;
+  background: var(--at-card);
+  font-size: 12.5px;
+  color: var(--at-ink-soft);
+}
+
+.chat-goals-card li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.chat-goals-card li.is-done {
+  color: var(--at-good);
+  font-weight: 600;
+}
+
+.chat-wrapup-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  border: 1px solid color-mix(in srgb, var(--at-good) 35%, transparent);
+  background: color-mix(in srgb, var(--at-good-soft) 55%, var(--at-card));
+}
+
+.chat-wrapup-card b {
+  font-size: 13.5px;
+  color: var(--at-good);
+}
+
+.chat-suggest-item {
+  display: inline-flex;
+  align-items: stretch;
+  flex-shrink: 0;
+  border-radius: 999px;
+  border: 1px solid var(--at-line);
+  background: var(--at-card-2);
+  overflow: hidden;
+}
+
+.chat-suggest-item .at-suggest {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.chat-suggest-play {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 9px 0 6px;
+  border-left: 1px solid var(--at-line);
+  font-size: 12px;
+  color: var(--at-ink-soft);
+}
+
+.chat-suggest-play:hover {
+  background: var(--at-primary-soft);
+  color: var(--at-primary);
+}
+
 /* ── 记录 ───────────────────────────────────────────────────────────── */
 
 .chat-body {

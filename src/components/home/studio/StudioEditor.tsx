@@ -2,7 +2,9 @@
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import type { PointerEvent as ReactPointerEvent } from "react"
+import Link from "next/link"
 import { useRouter } from "next/navigation"
+import { ArrowLeft, ChevronDown, ChevronRight, ExternalLink, Plus, Trash2 } from "lucide-react"
 import { track } from "@/lib/analytics"
 import { useModifierKeyLabel } from "@/lib/use-platform"
 import { nextIssueIndex, reviewMark, reviewProgress } from "@/lib/studio-review"
@@ -117,6 +119,10 @@ export function StudioEditor({ id }: { id: string }) {
   const [ready, setReady] = useState(false)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  const [dirty, setDirty] = useState(false)
+  const [lessonsOpen, setLessonsOpen] = useState(false)
+  const [onlyIssues, setOnlyIssues] = useState(false)
+  const [expandedWords, setExpandedWords] = useState<ReadonlySet<number>>(new Set())
   const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   /**
@@ -179,6 +185,7 @@ export function StudioEditor({ id }: { id: string }) {
         return (await res.json()) as {
           project: ProjectDetail
           ready: boolean
+          checks?: CheckItem[]
           usage?: StudioUsage
           budget?: number
         }
@@ -186,8 +193,10 @@ export function StudioEditor({ id }: { id: string }) {
       .then((data) => {
         setProject(data.project)
         setReady(data.ready)
+        if (data.checks) setChecks(data.checks)
         if (data.usage) setUsage(data.usage)
         if (data.budget) setTokenBudget(data.budget)
+        setDirty(false)
         setLoading(false)
       })
       .catch(() => {
@@ -229,6 +238,17 @@ export function StudioEditor({ id }: { id: string }) {
     }
   }, [])
 
+  /** 有未保存修改时拦截浏览器刷新/关闭，避免审校心血丢失。 */
+  useEffect(() => {
+    if (!dirty) return
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault()
+      e.returnValue = ""
+    }
+    window.addEventListener("beforeunload", onBeforeUnload)
+    return () => window.removeEventListener("beforeunload", onBeforeUnload)
+  }, [dirty])
+
   const locked = project?.status === "review" || project?.status === "approved"
 
   const editable = useMemo(
@@ -252,11 +272,62 @@ export function StudioEditor({ id }: { id: string }) {
 
   function patchSentence(index: number, patch: Partial<StudioSentence>) {
     editsRef.current += 1
+    setDirty(true)
     setProject((prev) => {
       if (!prev) return prev
       const next = [...prev.sentences]
       next[index] = { ...next[index], ...patch }
       return { ...prev, sentences: next }
+    })
+  }
+
+  function deleteSentence(index: number) {
+    if (locked) return
+    editsRef.current += 1
+    setDirty(true)
+    setProject((prev) => {
+      if (!prev) return prev
+      const next = prev.sentences.filter((_, i) => i !== index)
+      return {
+        ...prev,
+        sentences: next,
+        lessons: syncLessonDrafts(prev.lessons, prev.sentences.length, next.length),
+      }
+    })
+    setConfirmed(new Set())
+    setExpandedWords(new Set())
+  }
+
+  function addSentence() {
+    if (locked || !project) return
+    const nextIndex = project.sentences.length
+    editsRef.current += 1
+    setDirty(true)
+    setOnlyIssues(false)
+    setProject((prev) => {
+      if (!prev) return prev
+      const next: StudioSentence[] = [
+        ...prev.sentences,
+        { english: "", chinese: "", difficulty: 1, words: [] },
+      ]
+      return {
+        ...prev,
+        sentences: next,
+        lessons: syncLessonDrafts(prev.lessons, prev.sentences.length, next.length),
+      }
+    })
+    requestAnimationFrame(() => {
+      enRefs.current[nextIndex]?.focus()
+      enRefs.current[nextIndex]?.scrollIntoView({ block: "center", behavior: "smooth" })
+    })
+  }
+
+  function toggleWords(index: number) {
+    setExpandedWords((prev) => {
+      const next = new Set(prev)
+      if (next.has(index)) next.delete(index)
+      else next.add(index)
+      return next
     })
   }
 
@@ -346,11 +417,13 @@ export function StudioEditor({ id }: { id: string }) {
 
   /** 改课时分组：唯一写入口，保证写回去的永远是合法分组。 */
   const applyLessons = useCallback((next: StudioLessonDraft[]) => {
+    setDirty(true)
     setProject((prev) => (prev ? { ...prev, lessons: next } : prev))
   }, [])
 
   /** 课时改名（空标题允许停留，保存/审核时服务端补默认名）。 */
   const setLessonTitle = useCallback((index: number, title: string) => {
+    setDirty(true)
     setProject((prev) =>
       prev
         ? {
@@ -380,6 +453,7 @@ export function StudioEditor({ id }: { id: string }) {
         return
       }
       setProject((prev) => (prev ? { ...prev, coverUrl: data.url! } : prev))
+      setDirty(true)
       setMessage("封面已上传，记得保存")
     } catch {
       setError("网络异常，封面未上传")
@@ -447,11 +521,32 @@ export function StudioEditor({ id }: { id: string }) {
           lessons: project.lessons,
         }),
       })
-      const data = (await res.json()) as { error?: string }
+      const data = (await res.json()) as {
+        error?: string
+        sentences?: StudioSentence[]
+        lessons?: StudioLessonDraft[]
+        status?: ProjectDetail["status"]
+        ready?: boolean
+        checks?: CheckItem[]
+      }
       if (!res.ok) {
         setError(data.error ?? "保存失败")
         return false
       }
+      setProject((prev) =>
+        prev
+          ? {
+              ...prev,
+              sentences: data.sentences ?? prev.sentences,
+              sentenceCount: data.sentences ? data.sentences.length : prev.sentenceCount,
+              lessons: data.lessons ?? prev.lessons,
+              status: data.status ?? prev.status,
+            }
+          : prev,
+      )
+      if (typeof data.ready === "boolean") setReady(data.ready)
+      if (data.checks) setChecks(data.checks)
+      setDirty(false)
       setMessage("已保存")
       return true
     } catch {
@@ -553,6 +648,14 @@ export function StudioEditor({ id }: { id: string }) {
 
   return (
     <div className="studio">
+      <div className="studio-back-bar">
+        <Link href="/home/studio/workbench" className="studio-back-link">
+          <ArrowLeft size={15} aria-hidden="true" />
+          返回工作台
+        </Link>
+        {dirty && !locked && <span className="studio-dirty-pill">有未保存修改</span>}
+      </div>
+
       {/*
         课程头：封面 + 课程标题。
         封面和标题一样只是草稿字段，随 `save()` 一起落库。没传就保持 NULL ——
@@ -594,7 +697,10 @@ export function StudioEditor({ id }: { id: string }) {
                 type="button"
                 className="studio-btn is-small"
                 disabled={uploadingCover}
-                onClick={() => setProject({ ...project, coverUrl: null })}
+                onClick={() => {
+                  setDirty(true)
+                  setProject({ ...project, coverUrl: null })
+                }}
               >
                 移除
               </button>
@@ -610,12 +716,15 @@ export function StudioEditor({ id }: { id: string }) {
             id="studio-course-title"
             value={project.title}
             disabled={locked}
-            onChange={(e) => setProject({ ...project, title: e.target.value })}
+            onChange={(e) => {
+              setDirty(true)
+              setProject({ ...project, title: e.target.value })
+            }}
             className="studio-input studio-title-input"
             placeholder="课程标题（上架后学员看到的就是它）"
           />
           <div className="studio-row" style={{ gap: 8 }}>
-            <span className="studio-badge">{STATUS_LABEL[project.status]}</span>
+            <span className={`studio-badge is-${project.status}`}>{STATUS_LABEL[project.status]}</span>
             <span className="studio-hint" style={{ marginLeft: 0 }}>
               {project.sentences.length} 句 · {ranges.length} 个课时
               {project.cacheHit ? " · 命中素材缓存" : project.llmCalls ? ` · AI 调用 ${project.llmCalls} 次` : ""}
@@ -634,59 +743,79 @@ export function StudioEditor({ id }: { id: string }) {
       </div>
 
       {/*
-        课时分组（2026-11 用户需求）。
-        只有"边界"可编辑：改标题、拖分界条、并入下一课。默认每 20 句一节，
-        这里不重复写默认值 —— 服务端 GET 时已经按 20 句下发过一次。
+        课时分组（默认折叠，避免多课时把首屏句子列表挤出视野）。
       */}
       <div className="studio-card studio-lessons">
-        <div className="studio-row" style={{ justifyContent: "space-between" }}>
-          <span className="studio-lessons-title">课时分组 · 共 {ranges.length} 个课时</span>
+        <button
+          type="button"
+          className="studio-lessons-toggle"
+          aria-expanded={lessonsOpen}
+          onClick={() => setLessonsOpen((v) => !v)}
+        >
+          <span className="studio-lessons-title">
+            {lessonsOpen ? <ChevronDown size={15} aria-hidden="true" /> : <ChevronRight size={15} aria-hidden="true" />}
+            课时分组 · 共 {ranges.length} 个课时
+          </span>
           <span className="studio-hint" style={{ marginLeft: 0 }}>
             {dragging
               ? `松手落到第 ${dragging.target + 1} 句前`
-              : "拖动句子列表里的分界条，可调整每个课时的起止"}
+              : lessonsOpen
+                ? "拖动句子列表里的分界条可调整起止"
+                : "点击展开修改课时名或合并"}
           </span>
-        </div>
-        <div className="studio-lesson-list">
-          {ranges.map((range) => (
-            <div className="studio-lesson-item" key={range.start}>
-              <span className="studio-lesson-index">{range.index + 1}</span>
-              <input
-                value={project.lessons[range.index]?.title ?? range.title}
-                disabled={locked}
-                onChange={(e) => setLessonTitle(range.index, e.target.value)}
-                className="studio-input studio-lesson-title"
-                placeholder={range.title}
-                aria-label={`第 ${range.index + 1} 课时标题`}
-              />
-              <span className="studio-lesson-range">
-                第 {range.start + 1}–{range.end + 1} 句 · {range.count} 句
-              </span>
-              <button
-                type="button"
-                className="studio-btn is-small"
-                disabled={locked || range.index + 1 >= ranges.length}
-                onClick={() => applyLessons(mergeLessonWithNext(project.lessons, range.index, totalSentences))}
-                title="把这个课时并进下一个课时"
-              >
-                并入下一课
-              </button>
-            </div>
-          ))}
-        </div>
+        </button>
+        {lessonsOpen && (
+          <div className="studio-lesson-list">
+            {ranges.map((range) => (
+              <div className="studio-lesson-item" key={range.start}>
+                <span className="studio-lesson-index">{range.index + 1}</span>
+                <input
+                  value={project.lessons[range.index]?.title ?? range.title}
+                  disabled={locked}
+                  onChange={(e) => setLessonTitle(range.index, e.target.value)}
+                  className="studio-input studio-lesson-title"
+                  placeholder={range.title}
+                  aria-label={`第 ${range.index + 1} 课时标题`}
+                />
+                <span className="studio-lesson-range">
+                  第 {range.start + 1}–{range.end + 1} 句 · {range.count} 句
+                </span>
+                <button
+                  type="button"
+                  className="studio-btn is-small"
+                  disabled={locked || range.index + 1 >= ranges.length}
+                  onClick={() => applyLessons(mergeLessonWithNext(project.lessons, range.index, totalSentences))}
+                  title="把这个课时并进下一个课时"
+                >
+                  并入下一课
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {/*
-        进度与快捷键提示。放在质量关卡**上面**：审校时眼睛盯的是句子列表，
-        这两块是"抬头一眼"的信息，不该占列表空间。
+        进度、筛选与快捷键提示。
       */}
       <div className="studio-card studio-review-bar">
-        <span className="studio-review-progress">
-          已确认 <b>{progress.confirmed}</b> / {progress.total} 句
+        <div className="studio-row" style={{ gap: 8 }}>
+          <span className="studio-review-progress">
+            已确认 <b>{progress.confirmed}</b> / {progress.total} 句
+            {progress.issues > 0 && (
+              <span className="studio-review-badge">{progress.issues} 句待修</span>
+            )}
+          </span>
           {progress.issues > 0 && (
-            <span className="studio-review-badge">{progress.issues} 句待修</span>
+            <button
+              type="button"
+              className={`studio-btn is-small${onlyIssues ? " is-primary" : ""}`}
+              onClick={() => setOnlyIssues((v) => !v)}
+            >
+              {onlyIssues ? "显示全部句子" : `只看待修（${progress.issues}）`}
+            </button>
           )}
-        </span>
+        </div>
         <span className="studio-keys">
           <kbd>Enter</kbd> 确认并下一句
           <kbd>⇧Enter</kbd> 上一句
@@ -810,8 +939,21 @@ export function StudioEditor({ id }: { id: string }) {
       )}
 
       {project.status === "approved" && (
-        <div className="studio-card" style={{ borderColor: "#10b981", padding: "10px 12px" }}>
-          已上架，可在课程库里看到。要改内容请新建一个项目。
+        <div
+          className="studio-card studio-row"
+          style={{ borderColor: "#10b981", padding: "12px 14px", justifyContent: "space-between" }}
+        >
+          <span>已上架，可在课程广场中练习。如需调整内容请新建一个项目。</span>
+          {project.courseId && (
+            <Link
+              href={`/home/courses/${project.courseId}`}
+              className="studio-btn is-primary is-small"
+              style={{ display: "inline-flex", alignItems: "center", gap: 5, textDecoration: "none" }}
+            >
+              去练习课程
+              <ExternalLink size={13} aria-hidden="true" />
+            </Link>
+          )}
         </div>
       )}
 
@@ -841,11 +983,14 @@ export function StudioEditor({ id }: { id: string }) {
           <span>#</span>
           <span>英文（原文）</span>
           <span>中文</span>
+          <span aria-hidden="true" />
         </div>
         <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
           {editable.map((s, i) => {
             const mark = reviewMark(s, confirmed.has(i))
-            const lessonIndex = lessonStartAt.get(i)
+            if (onlyIssues && mark !== "warn" && mark !== "bad") return null
+            const lessonIndex = onlyIssues ? undefined : lessonStartAt.get(i)
+            const wordsOpen = expandedWords.has(i)
             return (
               <Fragment key={i}>
                 {/*
@@ -889,40 +1034,88 @@ export function StudioEditor({ id }: { id: string }) {
                   </li>
                 )}
                 <li className="studio-list-row" data-mark={mark} data-sentence-index={i}>
-                <span className="idx">
-                  <i className="studio-mark" data-mark={mark} aria-hidden="true" />
-                  {i + 1}
-                </span>
-                <textarea
-                  ref={(el) => {
-                    enRefs.current[i] = el
-                  }}
-                  value={s.english}
-                  disabled={locked}
-                  onChange={(e) => patchSentence(i, { english: e.target.value })}
-                  onKeyDown={(e) => onSentenceKeyDown(e, i)}
-                  onFocus={() => setActiveRow(i)}
-                  rows={2}
-                  className="studio-textarea"
-                  style={{ minHeight: 52 }}
-                  aria-label={`第 ${i + 1} 句英文`}
-                />
-                <textarea
-                  value={s.chinese}
-                  disabled={locked}
-                  onChange={(e) => patchSentence(i, { chinese: e.target.value })}
-                  onKeyDown={(e) => onSentenceKeyDown(e, i)}
-                  onFocus={() => setActiveRow(i)}
-                  rows={2}
-                  className="studio-textarea"
-                  style={{ minHeight: 52 }}
-                  aria-label={`第 ${i + 1} 句中文`}
-                />
+                  <span className="idx">
+                    <i className="studio-mark" data-mark={mark} aria-hidden="true" />
+                    {i + 1}
+                  </span>
+                  <textarea
+                    ref={(el) => {
+                      enRefs.current[i] = el
+                    }}
+                    value={s.english}
+                    disabled={locked}
+                    onChange={(e) => patchSentence(i, { english: e.target.value })}
+                    onKeyDown={(e) => onSentenceKeyDown(e, i)}
+                    onFocus={() => setActiveRow(i)}
+                    rows={2}
+                    className="studio-textarea"
+                    style={{ minHeight: 52 }}
+                    aria-label={`第 ${i + 1} 句英文`}
+                  />
+                  <textarea
+                    value={s.chinese}
+                    disabled={locked}
+                    onChange={(e) => patchSentence(i, { chinese: e.target.value })}
+                    onKeyDown={(e) => onSentenceKeyDown(e, i)}
+                    onFocus={() => setActiveRow(i)}
+                    rows={2}
+                    className="studio-textarea"
+                    style={{ minHeight: 52 }}
+                    aria-label={`第 ${i + 1} 句中文`}
+                  />
+                  <div className="studio-row-ops">
+                    <button
+                      type="button"
+                      className="studio-icon-btn"
+                      onClick={() => toggleWords(i)}
+                      aria-expanded={wordsOpen}
+                      title={`查看本句词表（${s.words.length} 词）`}
+                    >
+                      {s.words.length}词
+                    </button>
+                    {!locked && (
+                      <button
+                        type="button"
+                        className="studio-icon-btn is-del"
+                        onClick={() => deleteSentence(i)}
+                        aria-label={`删除第 ${i + 1} 句`}
+                        title="删除本句"
+                      >
+                        <Trash2 size={14} aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
+                  {wordsOpen && (
+                    <div className="studio-words-drawer">
+                      {s.words.length === 0 ? (
+                        <span className="studio-hint" style={{ marginLeft: 0 }}>
+                          暂无逐词词表，可点击上方「AI 补齐词表」生成
+                        </span>
+                      ) : (
+                        s.words.map((w, wi) => (
+                          <span key={wi} className="studio-word-chip">
+                            <b>{w.english}</b>
+                            {w.phonetic && <em>{w.phonetic}</em>}
+                            {w.pos && <i>{w.pos}</i>}
+                            {w.chinese && <span>{w.chinese}</span>}
+                          </span>
+                        ))
+                      )}
+                    </div>
+                  )}
                 </li>
               </Fragment>
             )
           })}
         </ul>
+        {!locked && (
+          <div className="studio-list-add">
+            <button type="button" className="studio-btn is-small" onClick={addSentence}>
+              <Plus size={14} aria-hidden="true" style={{ display: "inline", verticalAlign: "-2px", marginRight: 4 }} />
+              新增一句
+            </button>
+          </div>
+        )}
       </div>
 
       {error && <p className="studio-error">{error}</p>}
@@ -936,7 +1129,7 @@ export function StudioEditor({ id }: { id: string }) {
             onClick={() => void save()}
             className="studio-btn"
           >
-            保存
+            {saving ? "保存中…" : dirty ? "保存（未保存）" : "保存"}
           </button>
           <button
             type="button"

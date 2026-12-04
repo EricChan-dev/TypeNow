@@ -36,6 +36,7 @@ const KEYBOARD_SOURCES: Record<KeyboardSoundId, string> = {
 const SUCCESS_SOURCES: Record<SuccessSoundId, string | null> = {
   bingo: "/sounds/bingo.wav",
   classic: null, // 纯合成
+  meow: null, // 纯合成轻柔喵声彩蛋
 }
 
 const QUESTION_SOURCES: Record<QuestionSoundId, string> = {
@@ -259,6 +260,47 @@ export function playSuccessSound(soundId: SuccessSoundId, volume: number, enable
   if (!opts.preview && (!enabled || volume <= 0)) return
   const c = getAudioContext()
   if (!c) return
+  if (soundId === "meow") {
+    // 轻柔「喵~」彩蛋：柔和正弦主音 + 轻泛音，先微扬再柔滑收尾（不刺耳、0.28s）
+    const now = c.currentTime
+    const peak = 0.14 * Math.max(volume, 0.0001)
+    const osc = c.createOscillator()
+    const harmonic = c.createOscillator()
+    const filter = c.createBiquadFilter()
+    const gain = c.createGain()
+
+    osc.type = "triangle"
+    harmonic.type = "sine"
+    filter.type = "bandpass"
+    filter.Q.setValueAtTime(2.2, now)
+    filter.frequency.setValueAtTime(920, now)
+    filter.frequency.exponentialRampToValueAtTime(1450, now + 0.09)
+    filter.frequency.exponentialRampToValueAtTime(780, now + 0.28)
+
+    osc.frequency.setValueAtTime(640, now)
+    osc.frequency.exponentialRampToValueAtTime(960, now + 0.085)
+    osc.frequency.exponentialRampToValueAtTime(590, now + 0.28)
+
+    harmonic.frequency.setValueAtTime(1280, now)
+    harmonic.frequency.exponentialRampToValueAtTime(1920, now + 0.085)
+    harmonic.frequency.exponentialRampToValueAtTime(1180, now + 0.28)
+
+    gain.gain.setValueAtTime(0.0001, now)
+    gain.gain.linearRampToValueAtTime(peak, now + 0.035)
+    gain.gain.exponentialRampToValueAtTime(peak * 0.72, now + 0.14)
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.29)
+
+    osc.connect(filter)
+    harmonic.connect(filter)
+    filter.connect(gain)
+    gain.connect(c.destination)
+
+    osc.start(now)
+    harmonic.start(now)
+    osc.stop(now + 0.3)
+    harmonic.stop(now + 0.3)
+    return
+  }
   const src = SUCCESS_SOURCES[soundId]
   if (src) {
     const cached = buffers.get(src)

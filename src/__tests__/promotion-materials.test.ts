@@ -21,6 +21,7 @@ import {
   PROMOTION_MATERIALS,
   PROMOTION_MATERIALS_PUBLISHED_AT,
   PROMOTION_MATERIALS_VERSION,
+  PROMOTION_MATERIALS_VISIBLE,
   buildCopyText,
   canAttachLink,
   findBannedWords,
@@ -62,6 +63,16 @@ describe("素材库的留档形态", () => {
       expect(rule!.note.length).toBeGreaterThan(0)
       expect(materialsForPlatform(p).length).toBeGreaterThan(0)
     }
+  })
+
+  it("2026-12-04 起分平台合规骨架话术正式对外展示，且覆盖至少 8 个细分场景", () => {
+    expect(PROMOTION_MATERIALS_VISIBLE).toBe(true)
+    expect(PROMOTION_MATERIALS_VERSION).toBe("2026-12-04")
+    expect(PROMOTION_MATERIALS_PUBLISHED_AT).toBe("2026-12-04")
+    expect(PROMOTION_MATERIALS.length).toBeGreaterThanOrEqual(8)
+    expect(materialsForPlatform("微信").length).toBeGreaterThanOrEqual(4)
+    expect(materialsForPlatform("小红书").length).toBeGreaterThanOrEqual(3)
+    expect(materialsForPlatform("抖音").length).toBeGreaterThanOrEqual(1)
   })
 })
 

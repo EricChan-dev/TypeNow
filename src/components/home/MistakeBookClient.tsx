@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
+import { MimiEmptyState } from "@/components/common/CatBrandMarks"
 import {
   BookMarked,
   BookOpen,
@@ -776,9 +777,19 @@ export function MistakeBookClient() {
 
           {totalCount === 0 && (
             <div className="mb-empty">
-              <BookOpen aria-hidden="true" />
-              <p>{emptyText || "暂无记录"}</p>
-              <span>做完练习后，答错的句子会自动收进这里</span>
+              <MimiEmptyState
+                mood={sourceType === "mistake" ? "sit" : "sleep"}
+                title={
+                  sourceType === "mistake"
+                    ? "错题全消灭啦，小咪为你鼓掌"
+                    : emptyText || "暂无记录，小咪先打个盹"
+                }
+                description={
+                  sourceType === "mistake"
+                    ? "做完练习后，答错的句子会自动收进这里方便复习"
+                    : "练习时收藏的句子或单词都会汇总在这里"
+                }
+              />
             </div>
           )}
         </div>

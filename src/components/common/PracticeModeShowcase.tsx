@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import { CatHeadIcon } from "@/components/common/CatBrandMarks"
 import "./practice-mode-showcase.css"
 
 export type ShowcaseModeId = "dictation" | "puzzle" | "fingering" | "speaking" | "video"
@@ -203,7 +204,10 @@ export function PracticeModeShowcase({
             <span className="pms-dot pms-dot--g" />
             <span className="pms-lesson-tag">{currentMode.lessonTag}</span>
           </div>
-          <span className="pms-mimi-tip">🐱 {currentMode.mimiTip}</span>
+          <span className="pms-mimi-tip inline-flex items-center gap-1">
+            <CatHeadIcon size={14} className="shrink-0" />
+            {currentMode.mimiTip}
+          </span>
           <div className="pms-progress-line" style={{ width: `${progressPct}%` }} />
         </div>
 

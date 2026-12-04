@@ -35,7 +35,7 @@ export type InputStyleId = "underline" | "box"
 export type CompactLayoutId = "auto" | "compact" | "wide"
 export type CorrectDisplayModeId = "concise" | "rich"
 export type KeyboardSoundId = "sound1" | "sound2" | "sound3" | "sound4"
-export type SuccessSoundId = "bingo" | "classic"
+export type SuccessSoundId = "bingo" | "classic" | "meow"
 export type ErrorSoundId = "ripple" | "soft"
 export type QuestionSoundId = "next" | "ding"
 export type PracticeInputMode = "auto" | "soft" | "hardware"
@@ -257,6 +257,7 @@ export const KEYBOARD_SOUND_OPTIONS: Array<ChoiceOption<KeyboardSoundId>> = [
 export const SUCCESS_SOUND_OPTIONS: Array<ChoiceOption<SuccessSoundId>> = [
   { id: "bingo", label: "Bingo" },
   { id: "classic", label: "经典" },
+  { id: "meow", label: "喵~ 彩蛋" },
 ]
 
 export const ERROR_SOUND_OPTIONS: Array<ChoiceOption<ErrorSoundId>> = [

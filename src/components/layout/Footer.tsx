@@ -12,6 +12,7 @@ import { ICP_BEIAN, SITE_HOST } from "@/lib/site"
 // 已下线，308 重定向到这里），而不是保留两个空锚点。
 const productLinks = [
   { href: "/features", label: "功能介绍" },
+  { href: "/help", label: "操作手册" },
   { href: "/home/membership", label: "会员方案" },
   { href: "/releases", label: "版本更新" },
 ]

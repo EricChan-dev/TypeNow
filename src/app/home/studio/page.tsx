@@ -14,6 +14,9 @@ import {
   Wand2,
 } from "lucide-react"
 import { BRAND } from "@/lib/brand"
+import { getUser } from "@/app/actions/auth"
+import { resolveMemberTier } from "@/lib/studio-auth"
+import { canUseStudio } from "@/lib/studio"
 import "./studio-intro.css"
 
 /**
@@ -42,7 +45,7 @@ const STEPS = [
     n: "02",
     icon: Wand2,
     title: "AI 拆句",
-    desc: "自动挑出适合练的句子，逐句给中文翻译、音标、词性和语法点。",
+    desc: "自动挑出适合练的句子，逐句生成中文翻译、逐词音标与词性。",
   },
   {
     n: "03",
@@ -87,7 +90,11 @@ const REASONS = [
   "上架后进入课程广场，其他用户也能练；投稿内容不进搜索引擎，版权仍归你。",
 ]
 
-export default function StudioIntroPage() {
+export default async function StudioIntroPage() {
+  const user = await getUser()
+  const tier = user ? await resolveMemberTier(user.id) : "free"
+  const isMember = canUseStudio(tier)
+
   return (
     <div className="si-page">
       {/* ── Hero ── */}
@@ -100,13 +107,13 @@ export default function StudioIntroPage() {
           把自己的<span className="si-mark">课文</span>，变成能练的课
         </h1>
         <p className="si-lead">
-          粘一段课文、一份单词表或一套真题进来，AI 逐句拆开：翻译、音标、词性、语法点一次给全。
-          你逐句审一遍，通过后上架到课程广场 —— 以后缺什么课，自己造。
+          粘一段课文、一份单词表或一套真题进来，AI 逐句拆开：中文翻译、逐词音标与词性一次给全（练习时还支持 AI 语法讲解）。
+          你逐句审校后提交上架到课程广场 —— 以后缺什么课，自己造。
         </p>
 
         <div className="si-cta-row">
           <Link href="/home/studio/workbench" className="si-btn si-btn--primary">
-            开始孵化
+            {isMember ? "进入孵化工作台" : "开始孵化"}
             <ArrowRight size={16} aria-hidden="true" />
           </Link>
           <Link href="/home/store" className="si-btn si-btn--ghost">
@@ -183,23 +190,25 @@ export default function StudioIntroPage() {
         </ul>
       </section>
 
-      {/* ── 权限 ── */}
-      <section className="si-gate">
-        <div>
-          <b>课程孵化间面向会员开放</b>
-          <p>免费会员与体验会员可以先逛课程广场；开通会员后即可上传素材、建课与审校。</p>
-        </div>
-        <Link href="/home/membership" className="si-btn si-btn--ghost">
-          查看会员权益
-        </Link>
-      </section>
+      {/* ── 权限（已开通会员不再重复劝购） ── */}
+      {!isMember && (
+        <section className="si-gate">
+          <div>
+            <b>课程孵化间面向会员开放</b>
+            <p>免费会员与体验会员可以先逛课程广场；开通会员后即可上传素材、建课与审校。</p>
+          </div>
+          <Link href="/home/membership" className="si-btn si-btn--ghost">
+            查看会员权益
+          </Link>
+        </section>
+      )}
 
       {/* ── 底部 CTA ── */}
       <section className="si-foot">
         <h2 className="si-h2">准备好了就把第一份素材放进来</h2>
-        <p className="si-sub">十分钟能审完一课，上架后你随时可以回来改。</p>
+        <p className="si-sub">十分钟能审完一课，上架前可随时保存修改，审核通过即进入课程广场。</p>
         <Link href="/home/studio/workbench" className="si-btn si-btn--primary">
-          开始孵化
+          {isMember ? "进入孵化工作台" : "开始孵化"}
           <ArrowRight size={16} aria-hidden="true" />
         </Link>
       </section>

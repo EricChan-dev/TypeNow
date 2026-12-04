@@ -2,7 +2,7 @@ import { redirect } from "next/navigation"
 import { BookOpen, Gem, ShieldCheck, Zap } from "lucide-react"
 import { getUser } from "@/app/actions/auth"
 import { getActiveSubscription, getUpgradeBasis } from "@/lib/subscription"
-import { findPlan, memberTierLabel, type MemberTier } from "@/lib/pricing"
+import { findPlan, formatYuan, memberTierLabel, type MemberTier } from "@/lib/pricing"
 import { getPartnerSeatsSold } from "@/lib/partner-seats"
 import { UPGRADE_CREDIT_ENABLED, quotePurchase } from "@/lib/membership-upgrade"
 import { COMPARISON_NOTE, COMPARISON_ROWS, NOT_APPLICABLE } from "@/lib/membership-benefits"
@@ -117,6 +117,16 @@ export default async function MembershipPage() {
     ? [priceRow, ...COMPARISON_ROWS.filter((row) => row !== priceRow)]
     : COMPARISON_ROWS
 
+  const monthlyPlan = findPlan("monthly")
+  const quarterlyPlan = findPlan("quarterly")
+  const yearlyPlan = findPlan("yearly")
+  const proPriceSummary =
+    monthlyPlan && yearlyPlan
+      ? `${formatYuan(monthlyPlan.firstAmount)}/月 · ${quarterlyPlan ? `${formatYuan(quarterlyPlan.firstAmount)}/季 · ` : ""}${formatYuan(yearlyPlan.firstAmount)}/年`
+      : undefined
+  const partnerPlan = findPlan("partner")
+  const partnerPriceSummary = partnerPlan ? `${formatYuan(partnerPlan.firstAmount)} 终身买断` : undefined
+
   return (
     <div className="mainBox membership-upgrade-page">
       <div className="maxWidth">
@@ -128,15 +138,8 @@ export default async function MembershipPage() {
             </h2>
           </div>
           <p className="upgrade-lead">
-            中译英打字练习。免费版每天 30 分钟，够你把一段话练完；需要更长时间与更多额度时再升级
-            —— 三档会员卡的学习权益完全一致，只差时长与价格；合伙人版额外享有更高的 AI 口语额度。
+            免费版每天可练 30 分钟；升级会员解锁不限时长与更高 AI 额度，三档会员卡学习权益完全一致。
           </p>
- {/* 我们没有时长限制，三枚胶囊改为三条真实的差异点（内容门禁 / 额度 / 终身）。 */}
-          <div className="hero-highlights">
-            <span>免费版每天可练 30 分钟</span>
-            <span>会员卡不限时长</span>
-            <span>合伙人版终身有效</span>
-          </div>
           <p className="hero-status">{statusLine(memberTier, user.proExpires ?? null)}</p>
           {/* 会员中心是「想付费的人」最集中的一页：把免费体验的入口放在这里，
               让还没下定决心的人先零成本试 3 天，而不是只能直接买。 */}
@@ -177,7 +180,12 @@ export default async function MembershipPage() {
 
           {/* ── 详细权益对比 ────────────────────────────────────────────────── */}
           <div className="function compact-comparison">
-            <h3>详细权益对比</h3>
+            <div className="comparison-heading-row">
+              <h3>详细权益对比</h3>
+              <span className="comparison-scroll-hint" aria-hidden="true">
+                ← 左右滑动查看 →
+              </span>
+            </div>
             <div
               className="upgrade-comparison-scroll"
               tabIndex={0}
@@ -209,8 +217,16 @@ export default async function MembershipPage() {
                       {(
                         [
                           ["col-free", row.free],
-                          ["col-pro", row.quarterly],
-                          ["col-partner", row.lifetime],
+                          [
+                            "col-pro",
+                            row.feature === "价格" && proPriceSummary ? proPriceSummary : row.quarterly,
+                          ],
+                          [
+                            "col-partner",
+                            row.feature === "价格" && partnerPriceSummary
+                              ? partnerPriceSummary
+                              : row.lifetime,
+                          ],
                         ] as const
                       ).map(([cls, value]) => (
                         <span key={cls} className={cls}>
@@ -262,11 +278,8 @@ export default async function MembershipPage() {
               别顺手把入口补回来：付费页上的任何「不交钱也能拿到」都是卖点，
               而这正是「变相交纳费用取得发展他人加入资格」的构成材料。 */}
 
-          {/* ── 订阅记录 ────────────────────────────────────────────────────── */}
-          <div className="membership-history-card">
-            <h3>订阅记录</h3>
-            <MembershipHistory />
-          </div>
+          {/* ── 订阅记录（无记录时组件自行折叠，避免未付费用户看到空白框）──── */}
+          <MembershipHistory />
         </div>
       </div>
     </div>

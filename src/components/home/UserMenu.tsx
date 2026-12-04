@@ -18,15 +18,17 @@
 import { useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import {
+  BookOpen,
   ChevronDown,
   Crown,
   Headset,
   LogOut,
-  MonitorDown,
   Settings,
+  Sparkles,
 } from "lucide-react"
 import { signOutAction } from "@/app/actions/auth"
 import { memberTierLabel } from "@/lib/pricing"
+import { hasUnreadRelease, markReleaseRead } from "@/lib/releases"
 import type { MeData } from "@/components/home/home-a-utils"
 
 export function UserMenu({
@@ -35,7 +37,6 @@ export function UserMenu({
   onOpenMemberInfo,
   onOpenSettings,
   onOpenFeedback,
-  onOpenInstall,
 }: {
   me: MeData | null
   /** 「早上好」这类不带名字的问候语，名字由本组件拼 */
@@ -43,10 +44,16 @@ export function UserMenu({
   onOpenMemberInfo: () => void
   onOpenSettings: () => void
   onOpenFeedback: () => void
-  onOpenInstall: () => void
+  /** @deprecated 保存桌面入口已收敛，保留可选签名兼容旧调用 */
+  onOpenInstall?: () => void
 }) {
   const [open, setOpen] = useState(false)
+  const [unreadRelease, setUnreadRelease] = useState(false)
   const wrapRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    setUnreadRelease(hasUnreadRelease())
+  }, [])
 
   // 点外面 / Esc 关闭。菜单只在 open 时挂监听，避免常年挂两个 document 事件。
   useEffect(() => {
@@ -145,8 +152,39 @@ export function UserMenu({
             }}
           >
             <Settings />
-            设置
+            个人中心
           </button>
+
+          <Link role="menuitem" href="/help" className="ha-menu-item" onClick={close}>
+            <BookOpen />
+            操作手册
+          </Link>
+
+          <Link
+            role="menuitem"
+            href="/releases"
+            className="ha-menu-item"
+            onClick={() => {
+              markReleaseRead()
+              setUnreadRelease(false)
+              close()
+            }}
+          >
+            <Sparkles />
+            <span>更新日志</span>
+            {unreadRelease && (
+              <span
+                style={{
+                  marginLeft: "auto",
+                  width: 7,
+                  height: 7,
+                  borderRadius: 999,
+                  background: "#2563eb",
+                }}
+                aria-label="有新版本"
+              />
+            )}
+          </Link>
 
           <button
             type="button"
@@ -159,19 +197,6 @@ export function UserMenu({
           >
             <Headset />
             联系客服
-          </button>
-
-          <button
-            type="button"
-            role="menuitem"
-            className="ha-menu-item"
-            onClick={() => {
-              close()
-              onOpenInstall()
-            }}
-          >
-            <MonitorDown />
-            安装到桌面
           </button>
 
           <div className="ha-menu-sep" />

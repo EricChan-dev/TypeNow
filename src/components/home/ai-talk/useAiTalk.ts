@@ -54,6 +54,7 @@ export interface SavedSnapshot {
   messages: TalkMessage[]
   goals: TalkGoalState[]
   rounds: number
+  conversationId?: string
   updatedAt: number
 }
 
@@ -162,7 +163,7 @@ export function useAiTalk({ variant, initialConfig }: UseAiTalkOptions) {
   /* ── 对话变化即持久化（每个方案一份） ── */
   useEffect(() => {
     if (!hydrated || messages.length === 0) return
-    writeJson(SESSION_KEY(variant), { config, messages, goals, rounds, updatedAt: Date.now() })
+    writeJson(SESSION_KEY(variant), { config, messages, goals, rounds, conversationId, updatedAt: Date.now() })
     // goals/rounds 与 messages 同步更新，三个都写进依赖会重复写三次
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [messages, hydrated, variant])
@@ -432,6 +433,7 @@ export function useAiTalk({ variant, initialConfig }: UseAiTalkOptions) {
 
   const resumeSaved = useCallback(() => {
     if (!saved) return
+    if (saved.conversationId) setConversationId(saved.conversationId)
     setConfig(normalizeConfig(saved.config))
     setMessages(saved.messages)
     setGoals(saved.goals)
