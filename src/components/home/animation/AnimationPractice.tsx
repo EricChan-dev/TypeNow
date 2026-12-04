@@ -2496,13 +2496,13 @@ export function AnimationPractice({
                                 width: `${slotWidths[i] ?? 100}px`,
                               }}
                               value={drafts[i] ?? ""}
-                              type={videoSettings.tabletHandwritingEnabled ? "text" : "email"}
+                              type="text"
                               autoComplete="off"
                               autoCapitalize="off"
                               autoCorrect="off"
                               spellCheck={false}
                               lang="en"
-                              inputMode={videoSettings.tabletHandwritingEnabled ? "text" : "email"}
+                              inputMode="text"
                               enterKeyHint="send"
                               aria-label={`第 ${i + 1} 个词`}
                               onChange={(e) => handleSlotChange(i, e.target.value)}

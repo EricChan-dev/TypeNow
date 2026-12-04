@@ -3516,8 +3516,12 @@ export function DictationPractice({
               state: currentIndexRef.current >= sentencesRef.current.length - 1 ? "completed" : "active",
           })
         }
-        setStatus("review")
-        await playReviewAudio()
+        if (autoNextRef.current) {
+          advanceAfterAutoNext(currentIndexRef.current)
+        } else {
+          setStatus("review")
+          await playReviewAudio()
+        }
       } else {
         sfxError()
         // 答错时把「本该按的键」亮红：不是报错 UI，是教学提示 —— 用户看见
@@ -3676,6 +3680,26 @@ export function DictationPractice({
       return
     }
     setStatus("complete")
+  }, [])
+
+  /**
+   * 开了「自动下一句」时（对齐哇学社）：答对后不展示完成态（review 屏），
+   * 短暂定格成功音效与反馈（220ms）后直接切入下一句输入态。
+   */
+  const advanceAfterAutoNext = useCallback((completedIdx: number) => {
+    const epoch = ++reviewEpochRef.current
+    const allDone =
+      new Set([...completedRef.current, completedIdx]).size >= sentencesRef.current.length
+    window.setTimeout(() => {
+      if (epoch !== reviewEpochRef.current) return
+      if (allDone) {
+        finishOrPaywall()
+        return
+      }
+      advance()
+    }, 220)
+    // advance / finishOrPaywall 定义在下方
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   /** 答对后进回顾屏：朗读原音 N 次，之后视「自动下一句」决定是否推进。 */
@@ -4037,8 +4061,12 @@ export function DictationPractice({
  // 与听写同路径：立即进复习屏（即 
         // `if (practiceMode === 'dictation' || practiceMode === 'puzzle')
         //  { hideSentenceHint(); await showAnswerReview() }`）。
-        setStatus("review")
-        void playReviewAudio()
+        if (autoNextRef.current) {
+          advanceAfterAutoNext(idx)
+        } else {
+          setStatus("review")
+          void playReviewAudio()
+        }
       } else {
         sfxError()
         sentenceMistakesRef.current += 1
@@ -4135,10 +4163,14 @@ export function DictationPractice({
         态」）。学习模式原本的顾虑是「逐句弹复习页打断连续击键的节奏」，但用户
         要的恰恰是这句的完成态，节奏让位于可读的结果。
       */
+      if (autoNextRef.current) {
+        advanceAfterAutoNext(idx)
+        return
+      }
       setStatus("review")
       void playReviewAudio()
     },
-    [courseId, lessonId, mode, playReviewAudio, postPracticeSession, sentence?.id, triggerSuccessEffects],
+    [advanceAfterAutoNext, courseId, lessonId, mode, playReviewAudio, postPracticeSession, sentence?.id, triggerSuccessEffects],
   )
 
   // ── 收藏当前句（底栏星标，⌘/Ctrl+U） ────────────────────────────────────────
@@ -4342,7 +4374,7 @@ export function DictationPractice({
       // 与这里的推进都跑就会一次跳两句。
       if (
         statusRef.current === "review" &&
-        e.key === "Enter" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey
+        (e.key === "Enter" || e.key === " ") && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey
       ) {
         if (e.repeat) return
         const target = e.target as HTMLElement | null
@@ -5462,7 +5494,7 @@ export function DictationPractice({
                       />
                       <InfoCard
                         id="autoNextCard"
-                        title="开启后，回答正确会自动进入下一句；关闭后需手动点击进入"
+                        title="开启后，答对跳过完成态直接进入下一句输入；关闭后停留在完成态，需手动进入下一句"
                         label="自动下一句"
                         value={autoNext ? "ON" : "OFF"}
                         valueId="autoNextDisplay"
@@ -6108,7 +6140,7 @@ export function DictationPractice({
                             ref={(el) => { inputsRef.current[i] = el }}
                             id={`fragment-word-${i}`}
                             className={`word-input${slot.readonly ? " correct proper-name" : ""}${slot.wasIncorrect ? " incorrect" : ""}${focusedSlot === i ? " typing" : ""}`}
-                            type={practiceSettings.tabletHandwritingEnabled ? "text" : "email"}
+                            type="text"
                             data-index={i}
                             data-was-incorrect={slot.wasIncorrect ? "true" : undefined}
                             autoComplete="off"
@@ -6241,7 +6273,7 @@ export function DictationPractice({
                             ref={(el) => { inputsRef.current[i] = el }}
                             id={`word-${i}`}
                             className={`word-input${slot.readonly ? " correct proper-name" : ""}${slot.wasIncorrect ? " incorrect" : ""}${focusedSlot === i ? " typing" : ""}`}
-                            type={practiceSettings.tabletHandwritingEnabled ? "text" : "email"}
+                            type="text"
                             data-index={i}
                         /**
  * `input.dataset.wasIncorrect ='true'`（，
