@@ -1,6 +1,12 @@
 import { describe, it, expect } from "vitest"
 import { LivebotEngine } from "@/lib/livebot/engine"
-import { CAROUSEL_POOLS, KEYWORD_GROUPS } from "@/lib/livebot/presets"
+import {
+  CAROUSEL_POOLS,
+  KEYWORD_GROUPS,
+  WARMUP_PRESETS,
+  WELCOME_PRESETS,
+  parseCustomKeywordRules,
+} from "@/lib/livebot/presets"
 import { COLD_START_EXTRA_BANNED, sanitizeLiveReply } from "@/lib/livebot/safety"
 
 describe("LivebotEngine 双阶段策略与安全阀", () => {
@@ -324,5 +330,71 @@ describe("LivebotEngine 双阶段策略与安全阀", () => {
     expect(
       engine.decide({ type: "gift", user: "u6", gift: { name: "棒棒糖", count: 1 }, ts: now }).action,
     ).toBe("send")
+  })
+
+  it("全面场控配置：AI开关、自定义关键词、自定义短欢迎语、定时暖场开关与公屏活跃暂停", () => {
+    let now = 100_000
+    const customRules = parseCustomKeywordRules(
+      "键盘|哪买 => 键盘在橱窗哦✨\n赚米|合伙人 => 点左上角头像进粉丝群",
+    )
+    const engine = new LivebotEngine({
+      stage: "traffic_convert",
+      persona: "mom",
+      previewOnly: false,
+      aiEnabled: false,
+      keywordEnabled: true,
+      customKeywordRules: customRules,
+      welcomeOverride: true,
+      welcomeTemplates: ["欢迎{昵称}👋"],
+      carouselEnabled: true,
+      carouselIntervalSec: 45,
+      carouselLines: ["键盘好好看", "怎么玩呢"],
+      carouselMode: "sequential",
+      pauseCarouselWhenActive: true,
+      now: () => now,
+      rng: () => 0,
+    })
+
+    // 1. 自定义短欢迎语替换 {昵称}
+    const w = engine.decide({ type: "enter", user: "小美", text: "来了", ts: now })
+    expect(w).toMatchObject({ action: "send", text: "欢迎小美👋" })
+
+    // 2. 自定义关键词优先命中
+    now += 15_000
+    const ck = engine.decide({ type: "chat", user: "老王", text: "这个键盘哪买的呀", ts: now })
+    expect(ck).toMatchObject({ action: "send", text: "@老王 键盘在橱窗哦✨" })
+
+    // 3. 公屏 30s 内刚有观众聊天，定时暖场自动暂停不硬插话
+    now += 15_000
+    expect(engine.nextCarouselDecision()).toEqual({ action: "skip", reason: "room_active" })
+
+    // 4. 超过 45s 无新发言与互动，定时暖场正常按自定义话术发出
+    now += 35_000
+    expect(engine.nextCarouselDecision()).toMatchObject({ action: "send", text: "键盘好好看" })
+
+    // 5. AI 关闭时普通聊天不触发 delegate_ai
+    now += 15_000
+    expect(engine.decide({ type: "chat", user: "路人甲", text: "今天天气不错", ts: now })).toEqual({
+      action: "skip",
+      reason: "ai_disabled",
+    })
+
+    // 6. 关闭定时暖场后 nextCarouselDecision 跳过，但手动 force 仍可发
+    engine.updateOptions({ carouselEnabled: false })
+    now += 60_000
+    expect(engine.nextCarouselDecision()).toEqual({ action: "skip", reason: "carousel_disabled" })
+    expect(engine.nextCarouselDecision({ force: true })).toMatchObject({
+      action: "send",
+      text: "怎么玩呢",
+    })
+
+    // 7. 所有默认真人短句与极简欢迎语均简短且通过安全盾
+    for (const line of WARMUP_PRESETS.real_short.lines) {
+      expect(Array.from(line).length).toBeLessThanOrEqual(12)
+      expect(sanitizeLiveReply(line).blocked).toBe(false)
+    }
+    for (const line of WELCOME_PRESETS.minimal.lines) {
+      expect(Array.from(line).length).toBeLessThanOrEqual(12)
+    }
   })
 })

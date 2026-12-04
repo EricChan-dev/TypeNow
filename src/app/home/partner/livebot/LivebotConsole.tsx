@@ -12,14 +12,14 @@ import {
   ShieldCheck,
   Send,
   MessageSquarePlus,
-  Settings2,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { LivebotEngine, type IncomingLiveEvent } from "@/lib/livebot/engine"
 import {
-  CAROUSEL_POOLS,
   PERSONAS,
   STAGE_CONFIGS,
+  parseCustomKeywordRules,
+  splitTemplateLines,
   type LivePersona,
   type LiveStage,
 } from "@/lib/livebot/presets"
@@ -33,6 +33,7 @@ import {
   type ViewerLead,
 } from "@/lib/livebot/lead-radar"
 import {
+  DEFAULT_CONTROL_SETTINGS,
   EXTENSION_DOWNLOAD_PATH,
   LATEST_BRIDGE_VERSION,
   acquireScreenWakeLock,
@@ -42,8 +43,11 @@ import {
   saveLivebotPrefs,
   saveRadarSessionToHistory,
   subscribeExtensionMessages,
+  type LivebotControlSettings,
   type RoomBridgeStatus,
 } from "@/lib/livebot/bridge-protocol"
+import { LivebotSettingsPanel } from "./LivebotSettingsPanel"
+import { LivebotManualCard } from "./LivebotManualCard"
 
 interface FeedItem {
   id: string
@@ -85,6 +89,7 @@ export function LivebotConsole() {
   const [persona, setPersona] = useState<LivePersona>("mom")
   const [previewOnly, setPreviewOnly] = useState(true)
   const [welcomeOverride, setWelcomeOverride] = useState<boolean | undefined>(undefined)
+  const [controlSettings, setControlSettings] = useState<LivebotControlSettings>(DEFAULT_CONTROL_SETTINGS)
   const [blacklistText, setBlacklistText] = useState("")
   const [running, setRunning] = useState(false)
   const [wakeLockActive, setWakeLockActive] = useState(false)
@@ -102,11 +107,30 @@ export function LivebotConsole() {
   const radarRef = useRef<RadarSession>(activeRadar)
   const blacklistUsersRef = useRef<string[]>([])
   const recentContextRef = useRef<RecentTurn[]>([])
-  const warmupCursorRef = useRef(0)
   const roomInputRef = useRef("")
   const bridgeVersionRef = useRef<string | undefined>(undefined)
 
   const blacklistUsers = useMemo(() => parseBlacklistText(blacklistText), [blacklistText])
+  const parsedCustomKeywords = useMemo(
+    () => parseCustomKeywordRules(controlSettings.customKeywordsText),
+    [controlSettings.customKeywordsText],
+  )
+  const welcomeTemplates = useMemo(
+    () => splitTemplateLines(controlSettings.welcomeCustomText),
+    [controlSettings.welcomeCustomText],
+  )
+  const warmupLines = useMemo(
+    () => splitTemplateLines(controlSettings.warmupCustomText),
+    [controlSettings.warmupCustomText],
+  )
+  const giftTemplates = useMemo(
+    () => splitTemplateLines(controlSettings.giftCustomText),
+    [controlSettings.giftCustomText],
+  )
+  const likeTemplates = useMemo(
+    () => splitTemplateLines(controlSettings.likeCustomText),
+    [controlSettings.likeCustomText],
+  )
 
   const pushFeed = useCallback((kind: FeedItem["kind"], text: string) => {
     setFeeds((prev) => [
@@ -125,6 +149,7 @@ export function LivebotConsole() {
   useEffect(() => {
     const prefs = loadLivebotPrefs()
     const initialBlacklist = prefs.blacklistUsers ?? []
+    const initialSettings = prefs.settings ?? DEFAULT_CONTROL_SETTINGS
     blacklistUsersRef.current = initialBlacklist
     engineRef.current = new LivebotEngine({
       stage: prefs.stage,
@@ -132,6 +157,22 @@ export function LivebotConsole() {
       previewOnly: !prefs.hasConfirmedFormalSend,
       blacklistUsers: initialBlacklist,
       welcomeOverride: prefs.welcomeOverride,
+      welcomeCooldownSec: initialSettings.welcomeCooldownSec,
+      welcomeTemplates: splitTemplateLines(initialSettings.welcomeCustomText),
+      giftOverride: initialSettings.giftEnabled,
+      giftTemplates: splitTemplateLines(initialSettings.giftCustomText),
+      likeOverride: initialSettings.likeEnabled,
+      likeTemplates: splitTemplateLines(initialSettings.likeCustomText),
+      keywordEnabled: initialSettings.keywordEnabled,
+      customKeywordRules: parseCustomKeywordRules(initialSettings.customKeywordsText),
+      aiEnabled: initialSettings.aiEnabled,
+      carouselEnabled: initialSettings.warmupEnabled,
+      carouselIntervalSec: initialSettings.warmupIntervalSec,
+      carouselLines: splitTemplateLines(initialSettings.warmupCustomText),
+      carouselMode: initialSettings.warmupMode,
+      pauseCarouselWhenActive: initialSettings.pauseWarmupWhenActive,
+      maxPerMinute: initialSettings.maxPerMinute,
+      globalMinIntervalSec: initialSettings.globalMinIntervalSec,
     })
     const initialHistory = loadRadarHistory()
     queueMicrotask(() => {
@@ -141,6 +182,7 @@ export function LivebotConsole() {
       setPersona(prefs.persona)
       setPreviewOnly(!prefs.hasConfirmedFormalSend)
       setWelcomeOverride(prefs.welcomeOverride)
+      setControlSettings(initialSettings)
       setBlacklistText(initialBlacklist.join("，"))
       setHistorySessions(initialHistory)
     })
@@ -155,6 +197,22 @@ export function LivebotConsole() {
       previewOnly,
       blacklistUsers,
       welcomeOverride,
+      welcomeCooldownSec: controlSettings.welcomeCooldownSec,
+      welcomeTemplates,
+      giftOverride: controlSettings.giftEnabled,
+      giftTemplates,
+      likeOverride: controlSettings.likeEnabled,
+      likeTemplates,
+      keywordEnabled: controlSettings.keywordEnabled,
+      customKeywordRules: parsedCustomKeywords,
+      aiEnabled: controlSettings.aiEnabled,
+      carouselEnabled: controlSettings.warmupEnabled,
+      carouselIntervalSec: controlSettings.warmupIntervalSec,
+      carouselLines: warmupLines,
+      carouselMode: controlSettings.warmupMode,
+      pauseCarouselWhenActive: controlSettings.pauseWarmupWhenActive,
+      maxPerMinute: controlSettings.maxPerMinute,
+      globalMinIntervalSec: controlSettings.globalMinIntervalSec,
     })
     if (!hydratedRef.current) return
     saveLivebotPrefs({
@@ -164,8 +222,22 @@ export function LivebotConsole() {
       hasConfirmedFormalSend: !previewOnly,
       blacklistUsers,
       welcomeOverride,
+      settings: controlSettings,
     })
-  }, [roomInput, stage, persona, previewOnly, blacklistUsers, welcomeOverride])
+  }, [
+    roomInput,
+    stage,
+    persona,
+    previewOnly,
+    blacklistUsers,
+    welcomeOverride,
+    controlSettings,
+    welcomeTemplates,
+    warmupLines,
+    giftTemplates,
+    likeTemplates,
+    parsedCustomKeywords,
+  ])
 
   useEffect(() => {
     runningRef.current = running
@@ -343,21 +415,44 @@ export function LivebotConsole() {
     return acquireScreenWakeLock(setWakeLockActive)
   }, [running, bridge.roomTabOpen])
 
-  // 冷场定时暖场轮播器
+  // 定时暖场轮播器（叠加 ±20% 随机抖动，防固定机械节拍）
   useEffect(() => {
-    if (!running) return
-    const timer = window.setInterval(() => {
-      if (!engineRef.current) return
-      const decision = engineRef.current.nextCarouselDecision()
-      if (decision.action === "send") {
-        appendRecentContext("assistant", decision.text)
-        dispatchSendToDouyin(decision.text)
-      } else if (decision.action === "preview") {
-        pushFeed("preview", `👀 [预演轮播] ${decision.text}`)
-      }
-    }, 20_000)
-    return () => window.clearInterval(timer)
-  }, [running, appendRecentContext, dispatchSendToDouyin, pushFeed])
+    if (!running || !controlSettings.warmupEnabled) return
+    let disposed = false
+    let timerId: number | null = null
+
+    const scheduleNext = () => {
+      if (disposed) return
+      const baseMs = Math.max(15, controlSettings.warmupIntervalSec) * 1000
+      const jitterMs = Math.round(baseMs * (0.8 + Math.random() * 0.4))
+      timerId = window.setTimeout(() => {
+        if (disposed) return
+        if (engineRef.current) {
+          const decision = engineRef.current.nextCarouselDecision()
+          if (decision.action === "send") {
+            appendRecentContext("assistant", decision.text)
+            dispatchSendToDouyin(decision.text)
+          } else if (decision.action === "preview") {
+            pushFeed("preview", `👀 [预演·定时暖场] ${decision.text}`)
+          }
+        }
+        scheduleNext()
+      }, jitterMs)
+    }
+
+    scheduleNext()
+    return () => {
+      disposed = true
+      if (timerId !== null) window.clearTimeout(timerId)
+    }
+  }, [
+    running,
+    controlSettings.warmupEnabled,
+    controlSettings.warmupIntervalSec,
+    appendRecentContext,
+    dispatchSendToDouyin,
+    pushFeed,
+  ])
 
   const handleStartClick = () => {
     if (!roomInput.trim()) {
@@ -393,17 +488,13 @@ export function LivebotConsole() {
 
   const handleWarmupSend = () => {
     if (!engineRef.current) return
-    const pool = CAROUSEL_POOLS[stage]
-    if (!pool.length) return
-    const line = pool[warmupCursorRef.current % pool.length]!
-    warmupCursorRef.current += 1
-    const decision = engineRef.current.finalizeReply(line, "manual")
+    const decision = engineRef.current.nextCarouselDecision({ force: true })
     if (decision.action === "blocked") {
       toast.error(`包含违规风险词「${decision.hitWord ?? ""}」，安全盾已自动拦截`)
       return
     }
     if (decision.action === "preview") {
-      pushFeed("preview", `👀 [预演·暖场提问] ${decision.text}`)
+      pushFeed("preview", `👀 [预演·暖场短句] ${decision.text}`)
       return
     }
     if (decision.action === "send") {
@@ -414,9 +505,19 @@ export function LivebotConsole() {
       engineRef.current.recordSentText(decision.text)
       appendRecentContext("assistant", decision.text)
       postToExtension("SEND_CHAT", { text: decision.text })
-      pushFeed("sent", `🔥 已发暖场提问：${decision.text}`)
+      pushFeed("sent", `🔥 已发暖场短句：${decision.text}`)
     }
   }
+
+  const handlePatchSettings = useCallback((patch: Partial<LivebotControlSettings>) => {
+    setControlSettings((prev) => ({ ...prev, ...patch }))
+  }, [])
+
+  const handleResetSettings = useCallback(() => {
+    setControlSettings(DEFAULT_CONTROL_SETTINGS)
+    setWelcomeOverride(undefined)
+    toast.success("已恢复默认场控设置与精简短句话术")
+  }, [])
 
   const displayedRadar = useMemo(() => {
     if (viewingSessionId && viewingSessionId !== activeRadar.id) {
@@ -698,6 +799,18 @@ export function LivebotConsole() {
         </div>
       </div>
 
+      {/* 2.5 专业场控快捷开关与可展开设置面板 */}
+      <LivebotSettingsPanel
+        stage={stage}
+        welcomeEnabled={effectiveWelcomeEnabled}
+        settings={controlSettings}
+        blacklistText={blacklistText}
+        onToggleWelcome={(enabled) => setWelcomeOverride(enabled)}
+        onChangeSettings={handlePatchSettings}
+        onChangeBlacklist={setBlacklistText}
+        onResetDefaults={handleResetSettings}
+      />
+
       {/* 3. 左右双栏工作台 */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         {/* 左栏（7/12）：实时直播间动态与插话 */}
@@ -767,64 +880,9 @@ export function LivebotConsole() {
                 className="inline-flex items-center gap-1.5 rounded-xl border border-orange-200 bg-orange-50 px-3.5 py-2 text-xs font-semibold text-orange-700 hover:bg-orange-100 disabled:opacity-40"
               >
                 <MessageSquarePlus className="h-3.5 w-3.5" aria-hidden="true" />
-                立即发一条暖场提问
+                立即发一条暖场短句
               </button>
             </div>
-
-            {/* 折叠隐藏的高级微调 */}
-            <details className="group rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-2 text-xs text-slate-600">
-              <summary className="flex cursor-pointer list-none items-center justify-between font-medium text-slate-600 select-none hover:text-slate-900">
-                <span className="inline-flex items-center gap-1.5">
-                  <Settings2 className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
-                  ⚙️ 高级微调（折叠隐藏）
-                </span>
-                <span className="text-[11px] text-slate-400 group-open:hidden">展开</span>
-                <span className="hidden text-[11px] text-slate-400 group-open:inline">收起</span>
-              </summary>
-
-              <div className="mt-3 space-y-3 border-t border-slate-200/70 pt-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <label className="inline-flex cursor-pointer items-center gap-2 font-medium text-slate-700">
-                    <input
-                      type="checkbox"
-                      checked={effectiveWelcomeEnabled}
-                      onChange={(e) => setWelcomeOverride(e.target.checked)}
-                      className="h-4 w-4 rounded border-slate-300 text-orange-600 focus:ring-orange-500"
-                    />
-                    进场欢迎语
-                    <span className="font-normal text-slate-400">
-                      （当前阶段默认：{STAGE_CONFIGS[stage].welcomeEnabled ? "开启" : "关闭"}）
-                    </span>
-                  </label>
-                  {welcomeOverride !== undefined && (
-                    <button
-                      type="button"
-                      onClick={() => setWelcomeOverride(undefined)}
-                      className="text-[11px] font-medium text-orange-600 hover:underline"
-                    >
-                      恢复跟随阶段默认
-                    </button>
-                  )}
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="livebot-blacklist"
-                    className="block font-medium text-slate-700"
-                  >
-                    黑名单昵称（自动忽略主号/同行发言，不回复也不计入潜客雷达）
-                  </label>
-                  <textarea
-                    id="livebot-blacklist"
-                    rows={2}
-                    value={blacklistText}
-                    onChange={(e) => setBlacklistText(e.target.value)}
-                    placeholder="填写需要忽略的抖音昵称，多个昵称用逗号或换行分隔"
-                    className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 focus:border-orange-500 focus:outline-none"
-                  />
-                </div>
-              </div>
-            </details>
           </div>
         </section>
 
@@ -929,6 +987,9 @@ export function LivebotConsole() {
           </div>
         </section>
       </div>
+
+      {/* 4. 助播使用手册与防封红线 */}
+      <LivebotManualCard />
     </div>
   )
 }

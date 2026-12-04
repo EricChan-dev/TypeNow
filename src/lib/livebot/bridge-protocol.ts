@@ -1,5 +1,15 @@
 import type { IncomingLiveEvent } from "./engine"
-import type { LivePersona, LiveStage } from "./presets"
+import {
+  DEFAULT_GIFT_TEMPLATES,
+  DEFAULT_LIKE_TEMPLATES,
+  WARMUP_PRESETS,
+  WELCOME_PRESETS,
+  type CarouselOrderMode,
+  type LivePersona,
+  type LiveStage,
+  type WarmupPresetId,
+  type WelcomePresetId,
+} from "./presets"
 import type { RadarSession } from "./lead-radar"
 
 export const WEB_SOURCE = "MIAOXUESHE_LIVEBOT_WEB" as const
@@ -18,6 +28,48 @@ export interface RoomBridgeStatus {
   chatListFound: boolean
 }
 
+export interface LivebotControlSettings {
+  welcomePreset: WelcomePresetId
+  welcomeCustomText: string
+  welcomeCooldownSec: number
+  warmupEnabled: boolean
+  warmupIntervalSec: number
+  warmupPreset: WarmupPresetId
+  warmupCustomText: string
+  warmupMode: CarouselOrderMode
+  pauseWarmupWhenActive: boolean
+  aiEnabled: boolean
+  keywordEnabled: boolean
+  customKeywordsText: string
+  giftEnabled: boolean
+  giftCustomText: string
+  likeEnabled: boolean
+  likeCustomText: string
+  maxPerMinute: number
+  globalMinIntervalSec: number
+}
+
+export const DEFAULT_CONTROL_SETTINGS: LivebotControlSettings = {
+  welcomePreset: "minimal",
+  welcomeCustomText: WELCOME_PRESETS.minimal.lines.join("\n"),
+  welcomeCooldownSec: 60,
+  warmupEnabled: true,
+  warmupIntervalSec: 90,
+  warmupPreset: "real_short",
+  warmupCustomText: WARMUP_PRESETS.real_short.lines.join("\n"),
+  warmupMode: "random",
+  pauseWarmupWhenActive: true,
+  aiEnabled: true,
+  keywordEnabled: true,
+  customKeywordsText: "",
+  giftEnabled: true,
+  giftCustomText: DEFAULT_GIFT_TEMPLATES.join("\n"),
+  likeEnabled: false,
+  likeCustomText: DEFAULT_LIKE_TEMPLATES.join("\n"),
+  maxPerMinute: 4,
+  globalMinIntervalSec: 10,
+}
+
 export interface StoredLivebotPrefs {
   lastRoomInput: string
   stage: LiveStage
@@ -25,11 +77,56 @@ export interface StoredLivebotPrefs {
   hasConfirmedFormalSend: boolean
   blacklistUsers?: string[]
   welcomeOverride?: boolean
+  settings?: LivebotControlSettings
 }
 
 const PREFS_KEY = "typenow_livebot_prefs_v1"
 const SESSIONS_KEY = "typenow_livebot_sessions_v1"
 const VALID_PERSONAS = new Set<LivePersona>(["mom", "teacher", "buddy", "story", "leader"])
+const VALID_WELCOME_PRESETS = new Set<WelcomePresetId>(["minimal", "friendly", "curious", "custom"])
+const VALID_WARMUP_PRESETS = new Set<WarmupPresetId>(["real_short", "cold_question", "convert_guide", "custom"])
+
+function clampInt(raw: unknown, fallback: number, min: number, max: number): number {
+  const n = typeof raw === "number" ? raw : Number(raw)
+  if (!Number.isFinite(n)) return fallback
+  return Math.min(max, Math.max(min, Math.round(n)))
+}
+
+function sanitizeControlSettings(raw: unknown): LivebotControlSettings | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined
+  const o = raw as Record<string, unknown>
+  const d = DEFAULT_CONTROL_SETTINGS
+  return {
+    welcomePreset: VALID_WELCOME_PRESETS.has(o.welcomePreset as WelcomePresetId)
+      ? (o.welcomePreset as WelcomePresetId)
+      : d.welcomePreset,
+    welcomeCustomText:
+      typeof o.welcomeCustomText === "string" ? o.welcomeCustomText.slice(0, 1200) : d.welcomeCustomText,
+    welcomeCooldownSec: clampInt(o.welcomeCooldownSec, d.welcomeCooldownSec, 10, 300),
+    warmupEnabled: typeof o.warmupEnabled === "boolean" ? o.warmupEnabled : d.warmupEnabled,
+    warmupIntervalSec: clampInt(o.warmupIntervalSec, d.warmupIntervalSec, 15, 600),
+    warmupPreset: VALID_WARMUP_PRESETS.has(o.warmupPreset as WarmupPresetId)
+      ? (o.warmupPreset as WarmupPresetId)
+      : d.warmupPreset,
+    warmupCustomText:
+      typeof o.warmupCustomText === "string" ? o.warmupCustomText.slice(0, 2000) : d.warmupCustomText,
+    warmupMode: o.warmupMode === "sequential" ? "sequential" : "random",
+    pauseWarmupWhenActive:
+      typeof o.pauseWarmupWhenActive === "boolean" ? o.pauseWarmupWhenActive : d.pauseWarmupWhenActive,
+    aiEnabled: typeof o.aiEnabled === "boolean" ? o.aiEnabled : d.aiEnabled,
+    keywordEnabled: typeof o.keywordEnabled === "boolean" ? o.keywordEnabled : d.keywordEnabled,
+    customKeywordsText:
+      typeof o.customKeywordsText === "string" ? o.customKeywordsText.slice(0, 2000) : d.customKeywordsText,
+    giftEnabled: typeof o.giftEnabled === "boolean" ? o.giftEnabled : d.giftEnabled,
+    giftCustomText:
+      typeof o.giftCustomText === "string" ? o.giftCustomText.slice(0, 800) : d.giftCustomText,
+    likeEnabled: typeof o.likeEnabled === "boolean" ? o.likeEnabled : d.likeEnabled,
+    likeCustomText:
+      typeof o.likeCustomText === "string" ? o.likeCustomText.slice(0, 800) : d.likeCustomText,
+    maxPerMinute: clampInt(o.maxPerMinute, d.maxPerMinute, 1, 12),
+    globalMinIntervalSec: clampInt(o.globalMinIntervalSec, d.globalMinIntervalSec, 4, 60),
+  }
+}
 
 function defaultPrefs(): StoredLivebotPrefs {
   return {
@@ -98,6 +195,10 @@ export function loadLivebotPrefs(): StoredLivebotPrefs {
     }
     if (typeof obj.welcomeOverride === "boolean") {
       prefs.welcomeOverride = obj.welcomeOverride
+    }
+    const settings = sanitizeControlSettings(obj.settings)
+    if (settings !== undefined) {
+      prefs.settings = settings
     }
     return prefs
   } catch {

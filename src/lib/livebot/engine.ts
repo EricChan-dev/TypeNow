@@ -1,8 +1,13 @@
 import { COLD_START_EXTRA_BANNED, cleanViewerName, sanitizeLiveReply } from "./safety"
 import {
   CAROUSEL_POOLS,
+  DEFAULT_GIFT_TEMPLATES,
+  DEFAULT_LIKE_TEMPLATES,
   KEYWORD_GROUPS,
   STAGE_CONFIGS,
+  WELCOME_PRESETS,
+  type CarouselOrderMode,
+  type CustomKeywordRule,
   type LivePersona,
   type LiveStage,
 } from "./presets"
@@ -29,19 +34,65 @@ export interface EngineOptions {
   blacklistUsers?: string[]
   extraBannedWords?: string[]
   welcomeOverride?: boolean
+  welcomeCooldownSec?: number
+  welcomeTemplates?: string[]
+  giftOverride?: boolean
+  giftTemplates?: string[]
+  likeOverride?: boolean
+  likeTemplates?: string[]
+  keywordEnabled?: boolean
+  customKeywordRules?: CustomKeywordRule[]
+  aiEnabled?: boolean
+  carouselEnabled?: boolean
+  carouselIntervalSec?: number
+  carouselLines?: string[]
+  carouselMode?: CarouselOrderMode
+  pauseCarouselWhenActive?: boolean
+  maxPerMinute?: number
+  globalMinIntervalSec?: number
   now?: () => number
   rng?: () => number
 }
 
-const WELCOME_EMOJIS = ["👋", "😊", "🌟", "✨"]
-const GIFT_EMOJIS = ["🎁", "💖", "🎉", "🌸"]
+function renderTemplate(template: string, vars: { name?: string; gift?: string }): string {
+  return template
+    .replace(/\{昵称\}|\{name\}/gi, vars.name ?? "家人")
+    .replace(/\{礼物\}|\{gift\}/gi, vars.gift ?? "小礼物")
+    .trim()
+}
 
 export class LivebotEngine {
-  private opts: Required<Omit<EngineOptions, "welcomeOverride">> & { welcomeOverride?: boolean }
+  private opts: {
+    stage: LiveStage
+    persona: LivePersona
+    previewOnly: boolean
+    blacklistUsers: string[]
+    extraBannedWords: string[]
+    welcomeOverride?: boolean
+    welcomeCooldownSec?: number
+    welcomeTemplates?: string[]
+    giftOverride?: boolean
+    giftTemplates?: string[]
+    likeOverride?: boolean
+    likeTemplates?: string[]
+    keywordEnabled: boolean
+    customKeywordRules: CustomKeywordRule[]
+    aiEnabled: boolean
+    carouselEnabled: boolean
+    carouselIntervalSec?: number
+    carouselLines?: string[]
+    carouselMode: CarouselOrderMode
+    pauseCarouselWhenActive: boolean
+    maxPerMinute?: number
+    globalMinIntervalSec?: number
+    now: () => number
+    rng: () => number
+  }
   private seenFingerprints = new Map<string, number>()
   private recentSentTexts = new Map<string, number>()
   private lastGlobalAt: number | null = null
   private lastAiDelegatedAt: number | null = null
+  private lastViewerChatAt: number | null = null
   private minuteWindowStart: number | null = null
   private minuteCount = 0
   private lastByKey = new Map<string, number>()
@@ -55,6 +106,22 @@ export class LivebotEngine {
       blacklistUsers: options.blacklistUsers ?? [],
       extraBannedWords: options.extraBannedWords ?? [],
       welcomeOverride: options.welcomeOverride,
+      welcomeCooldownSec: options.welcomeCooldownSec,
+      welcomeTemplates: options.welcomeTemplates,
+      giftOverride: options.giftOverride,
+      giftTemplates: options.giftTemplates,
+      likeOverride: options.likeOverride,
+      likeTemplates: options.likeTemplates,
+      keywordEnabled: options.keywordEnabled ?? true,
+      customKeywordRules: options.customKeywordRules ?? [],
+      aiEnabled: options.aiEnabled ?? true,
+      carouselEnabled: options.carouselEnabled ?? true,
+      carouselIntervalSec: options.carouselIntervalSec,
+      carouselLines: options.carouselLines,
+      carouselMode: options.carouselMode ?? "sequential",
+      pauseCarouselWhenActive: options.pauseCarouselWhenActive ?? true,
+      maxPerMinute: options.maxPerMinute,
+      globalMinIntervalSec: options.globalMinIntervalSec,
       now: options.now ?? Date.now,
       rng: options.rng ?? Math.random,
     }
@@ -67,6 +134,24 @@ export class LivebotEngine {
     if (patch.blacklistUsers !== undefined) this.opts.blacklistUsers = patch.blacklistUsers
     if (patch.extraBannedWords !== undefined) this.opts.extraBannedWords = patch.extraBannedWords
     if ("welcomeOverride" in patch) this.opts.welcomeOverride = patch.welcomeOverride
+    if ("welcomeCooldownSec" in patch) this.opts.welcomeCooldownSec = patch.welcomeCooldownSec
+    if ("welcomeTemplates" in patch) this.opts.welcomeTemplates = patch.welcomeTemplates
+    if ("giftOverride" in patch) this.opts.giftOverride = patch.giftOverride
+    if ("giftTemplates" in patch) this.opts.giftTemplates = patch.giftTemplates
+    if ("likeOverride" in patch) this.opts.likeOverride = patch.likeOverride
+    if ("likeTemplates" in patch) this.opts.likeTemplates = patch.likeTemplates
+    if (patch.keywordEnabled !== undefined) this.opts.keywordEnabled = patch.keywordEnabled
+    if (patch.customKeywordRules !== undefined) this.opts.customKeywordRules = patch.customKeywordRules
+    if (patch.aiEnabled !== undefined) this.opts.aiEnabled = patch.aiEnabled
+    if (patch.carouselEnabled !== undefined) this.opts.carouselEnabled = patch.carouselEnabled
+    if ("carouselIntervalSec" in patch) this.opts.carouselIntervalSec = patch.carouselIntervalSec
+    if ("carouselLines" in patch) this.opts.carouselLines = patch.carouselLines
+    if (patch.carouselMode !== undefined) this.opts.carouselMode = patch.carouselMode
+    if (patch.pauseCarouselWhenActive !== undefined) {
+      this.opts.pauseCarouselWhenActive = patch.pauseCarouselWhenActive
+    }
+    if ("maxPerMinute" in patch) this.opts.maxPerMinute = patch.maxPerMinute
+    if ("globalMinIntervalSec" in patch) this.opts.globalMinIntervalSec = patch.globalMinIntervalSec
     if (patch.now !== undefined) this.opts.now = patch.now
     if (patch.rng !== undefined) this.opts.rng = patch.rng
   }
@@ -100,14 +185,43 @@ export class LivebotEngine {
     return true
   }
 
-  private canPassRateGate(key: string, cooldownMs: number, now: number): { ok: boolean; reason?: string } {
+  private effectiveMaxPerMinute(): number {
     const cfg = STAGE_CONFIGS[this.opts.stage]
+    if (typeof this.opts.maxPerMinute === "number" && Number.isFinite(this.opts.maxPerMinute)) {
+      return Math.min(12, Math.max(1, Math.round(this.opts.maxPerMinute)))
+    }
+    return cfg.maxPerMinute
+  }
+
+  private effectiveGlobalMinIntervalMs(): number {
+    const cfg = STAGE_CONFIGS[this.opts.stage]
+    if (
+      typeof this.opts.globalMinIntervalSec === "number" &&
+      Number.isFinite(this.opts.globalMinIntervalSec)
+    ) {
+      return Math.min(60, Math.max(4, Math.round(this.opts.globalMinIntervalSec))) * 1000
+    }
+    return cfg.globalMinIntervalMs
+  }
+
+  private effectiveCarouselIntervalMs(): number {
+    const cfg = STAGE_CONFIGS[this.opts.stage]
+    if (
+      typeof this.opts.carouselIntervalSec === "number" &&
+      Number.isFinite(this.opts.carouselIntervalSec)
+    ) {
+      return Math.min(600, Math.max(15, Math.round(this.opts.carouselIntervalSec))) * 1000
+    }
+    return cfg.carouselIntervalMs
+  }
+
+  private canPassRateGate(key: string, cooldownMs: number, now: number): { ok: boolean; reason?: string } {
     if (this.minuteWindowStart === null || now - this.minuteWindowStart >= 60_000) {
       this.minuteWindowStart = now
       this.minuteCount = 0
     }
-    if (this.minuteCount >= cfg.maxPerMinute) return { ok: false, reason: "minute_cap" }
-    if (this.lastGlobalAt !== null && now - this.lastGlobalAt < cfg.globalMinIntervalMs) {
+    if (this.minuteCount >= this.effectiveMaxPerMinute()) return { ok: false, reason: "minute_cap" }
+    if (this.lastGlobalAt !== null && now - this.lastGlobalAt < this.effectiveGlobalMinIntervalMs()) {
       return { ok: false, reason: "global_interval" }
     }
     const prev = this.lastByKey.get(key)
@@ -156,18 +270,38 @@ export class LivebotEngine {
     return { action: "send", text: checked.text, source, rewritten: checked.rewritten }
   }
 
-  nextCarouselDecision(): DecisionResult {
+  nextCarouselDecision(opts?: { force?: boolean }): DecisionResult {
     const now = this.opts.now()
-    const cfg = STAGE_CONFIGS[this.opts.stage]
-    if (this.lastGlobalAt !== null && now - this.lastGlobalAt < 45_000) {
+    if (!opts?.force && !this.opts.carouselEnabled) {
+      return { action: "skip", reason: "carousel_disabled" }
+    }
+    if (
+      !opts?.force &&
+      this.opts.pauseCarouselWhenActive &&
+      ((this.lastGlobalAt !== null && now - this.lastGlobalAt < 45_000) ||
+        (this.lastViewerChatAt !== null && now - this.lastViewerChatAt < 30_000))
+    ) {
       return { action: "skip", reason: "room_active" }
     }
-    const gate = this.canPassRateGate("carousel", cfg.carouselIntervalMs, now)
-    if (!gate.ok) return { action: "skip", reason: gate.reason ?? "cooldown" }
-    const pool = CAROUSEL_POOLS[this.opts.stage]
-    const line = pool[this.carouselCursor % pool.length]!
+    const intervalMs = this.effectiveCarouselIntervalMs()
+    if (!opts?.force) {
+      const gate = this.canPassRateGate("carousel", intervalMs, now)
+      if (!gate.ok) return { action: "skip", reason: gate.reason ?? "cooldown" }
+    }
+    const customPool = (this.opts.carouselLines ?? []).filter((s) => s.trim().length > 0)
+    const pool = customPool.length > 0 ? customPool : CAROUSEL_POOLS[this.opts.stage]
+    if (!pool.length) return { action: "skip", reason: "empty_carousel" }
+    const line =
+      this.opts.carouselMode === "random"
+        ? this.pick(pool)
+        : pool[this.carouselCursor % pool.length]!
     this.carouselCursor += 1
-    return this.finalizeReply(line, "carousel", "carousel", cfg.carouselIntervalMs)
+    return this.finalizeReply(
+      line,
+      opts?.force ? "manual" : "carousel",
+      opts?.force ? undefined : "carousel",
+      intervalMs,
+    )
   }
 
   decide(ev: IncomingLiveEvent): DecisionResult {
@@ -184,14 +318,33 @@ export class LivebotEngine {
     if (ev.type === "chat") {
       const content = String(ev.text ?? "").trim()
       if (!content) return { action: "skip", reason: "empty_chat" }
+      this.lastViewerChatAt = now
 
-      for (const group of KEYWORD_GROUPS) {
-        if (group.pattern.test(content)) {
-          const gate = this.canPassRateGate(`kw:${group.id}`, 12_000, now)
-          if (!gate.ok) return { action: "skip", reason: gate.reason ?? "cooldown" }
-          const pool = this.opts.stage === "cold_start" ? group.coldStartReplies : group.convertReplies
-          return this.finalizeReply(`@${name} ${this.pick(pool)}`, `keyword:${group.id}`, `kw:${group.id}`, 12_000)
+      if (this.opts.keywordEnabled) {
+        const lowerContent = content.toLowerCase()
+        for (let i = 0; i < this.opts.customKeywordRules.length; i++) {
+          const rule = this.opts.customKeywordRules[i]!
+          if (rule.keywords.some((kw) => lowerContent.includes(kw.toLowerCase()))) {
+            const key = `custom_kw:${i}`
+            const gate = this.canPassRateGate(key, 12_000, now)
+            if (!gate.ok) return { action: "skip", reason: gate.reason ?? "cooldown" }
+            const rendered = renderTemplate(rule.reply, { name })
+            return this.finalizeReply(`@${name} ${rendered}`, key, key, 12_000)
+          }
         }
+
+        for (const group of KEYWORD_GROUPS) {
+          if (group.pattern.test(content)) {
+            const gate = this.canPassRateGate(`kw:${group.id}`, 12_000, now)
+            if (!gate.ok) return { action: "skip", reason: gate.reason ?? "cooldown" }
+            const pool = this.opts.stage === "cold_start" ? group.coldStartReplies : group.convertReplies
+            return this.finalizeReply(`@${name} ${this.pick(pool)}`, `keyword:${group.id}`, `kw:${group.id}`, 12_000)
+          }
+        }
+      }
+
+      if (!this.opts.aiEnabled) {
+        return { action: "skip", reason: "ai_disabled" }
       }
 
       const aiGate = this.canPassRateGate("ai_chat", 15_000, now)
@@ -204,12 +357,17 @@ export class LivebotEngine {
     }
 
     if (ev.type === "gift") {
-      if (!cfg.giftEnabled) return { action: "skip", reason: "gift_disabled" }
+      const enabled = this.opts.giftOverride ?? cfg.giftEnabled
+      if (!enabled) return { action: "skip", reason: "gift_disabled" }
       const gate = this.canPassRateGate("gift", cfg.giftCooldownMs, now)
       if (!gate.ok) return { action: "skip", reason: gate.reason ?? "cooldown" }
       const giftName = ev.gift?.name || "小礼物"
+      const pool =
+        this.opts.giftTemplates && this.opts.giftTemplates.length > 0
+          ? this.opts.giftTemplates
+          : DEFAULT_GIFT_TEMPLATES
       return this.finalizeReply(
-        `感谢 ${name} 送出的${giftName}${this.pick(GIFT_EMOJIS)}`,
+        renderTemplate(this.pick(pool), { name, gift: giftName }),
         "gift",
         "gift",
         cfg.giftCooldownMs,
@@ -219,21 +377,39 @@ export class LivebotEngine {
     if (ev.type === "enter") {
       const enabled = this.opts.welcomeOverride ?? cfg.welcomeEnabled
       if (!enabled) return { action: "skip", reason: "welcome_disabled" }
-      const gate = this.canPassRateGate("welcome", cfg.welcomeCooldownMs, now)
+      const cooldownMs =
+        typeof this.opts.welcomeCooldownSec === "number" && Number.isFinite(this.opts.welcomeCooldownSec)
+          ? Math.min(300, Math.max(10, Math.round(this.opts.welcomeCooldownSec))) * 1000
+          : cfg.welcomeCooldownMs
+      const gate = this.canPassRateGate("welcome", cooldownMs, now)
       if (!gate.ok) return { action: "skip", reason: gate.reason ?? "cooldown" }
+      const pool =
+        this.opts.welcomeTemplates && this.opts.welcomeTemplates.length > 0
+          ? this.opts.welcomeTemplates
+          : WELCOME_PRESETS.minimal.lines
       return this.finalizeReply(
-        `欢迎 ${name}～一起用连词成句轻松练英语${this.pick(WELCOME_EMOJIS)}`,
+        renderTemplate(this.pick(pool), { name }),
         "welcome",
         "welcome",
-        cfg.welcomeCooldownMs,
+        cooldownMs,
       )
     }
 
     if (ev.type === "like") {
-      if (!cfg.likeEnabled) return { action: "skip", reason: "like_disabled" }
+      const enabled = this.opts.likeOverride ?? cfg.likeEnabled
+      if (!enabled) return { action: "skip", reason: "like_disabled" }
       const gate = this.canPassRateGate("like", cfg.likeCooldownMs, now)
       if (!gate.ok) return { action: "skip", reason: gate.reason ?? "cooldown" }
-      return this.finalizeReply(`谢谢 ${name} 点赞支持❤️`, "like", "like", cfg.likeCooldownMs)
+      const pool =
+        this.opts.likeTemplates && this.opts.likeTemplates.length > 0
+          ? this.opts.likeTemplates
+          : DEFAULT_LIKE_TEMPLATES
+      return this.finalizeReply(
+        renderTemplate(this.pick(pool), { name }),
+        "like",
+        "like",
+        cfg.likeCooldownMs,
+      )
     }
 
     return { action: "skip", reason: "unhandled" }
