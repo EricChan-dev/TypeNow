@@ -8,6 +8,7 @@ import { activateSubscription } from "@/lib/subscription"
 import { activatePaidOrderSafely, awardInvitePurchaseSafely } from "@/lib/payment-activation"
 import { settleAlipayCommission } from "@/lib/partner-settle"
 import { notifyPaymentSuccess } from "@/lib/oa-notify"
+import { trustedRequestOrigin } from "@/lib/request-origin"
 import { findPlan } from "@/lib/pricing"
 
 /**
@@ -130,13 +131,17 @@ export async function POST(request: Request) {
 
     await awardInvitePurchaseSafely(existing.userId, existing.plan, "AlipayNotify")
 
-    await notifyPaymentSuccess(existing.userId, {
-      orderNo: existing.outTradeNo,
-      product: findPlan(existing.plan)?.label ?? existing.plan,
-      amountFen: existing.amount,
-      paidAt: new Date(),
-      method: "alipay",
-    })
+    await notifyPaymentSuccess(
+      existing.userId,
+      {
+        orderNo: existing.outTradeNo,
+        product: findPlan(existing.plan)?.label ?? existing.plan,
+        amountFen: existing.amount,
+        paidAt: new Date(),
+        method: "alipay",
+      },
+      trustedRequestOrigin(request),
+    )
 
     return OK
   } catch (err) {

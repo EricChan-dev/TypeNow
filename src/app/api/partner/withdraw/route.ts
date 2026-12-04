@@ -8,6 +8,8 @@ import { WITHDRAW_MIN_FEN, fmtFen, withdrawProgress } from "@/lib/partner-rules"
 import { withdrawLimits, withdrawHeadroom, payoutMode, payoutModeAllows } from "@/lib/payout/config"
 import { checkRateLimit } from "@/lib/rate-limit"
 import { pushNotice } from "@/lib/notices"
+import { notifyWithdrawSubmitted } from "@/lib/oa-notify"
+import { trustedRequestOrigin } from "@/lib/request-origin"
 import {
   activeTransferAuthorization,
   executePendingWithdrawal,
@@ -596,6 +598,13 @@ export async function POST(request: Request) {
       }`,
       link: "/home/partner",
     }).catch((e) => console.error("[Withdraw] 通知发送失败（不影响提现）:", e))
+    await notifyWithdrawSubmitted(
+      session.userId,
+      payableFen,
+      payoutProvider === "alipay" ? "alipay" : "wechat",
+      new Date(),
+      trustedRequestOrigin(request),
+    )
   }
 
   // 抵扣了退款回扣时单独说一声：用户看到的「可提现」比「到账」多，

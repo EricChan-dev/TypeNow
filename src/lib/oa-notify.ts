@@ -14,8 +14,8 @@ import { eq } from "drizzle-orm"
 import { siteUrl } from "@/lib/site"
 import { db } from "@/lib/db"
 import { users } from "@/lib/db/schema"
-import { sendOATemplateMessage } from "@/lib/wechat"
-import { NEW_OA_TEMPLATE_IDS, resolveOASubject } from "@/lib/oa-template-subject"
+import { sendOACustomerMessage, sendOATemplateMessage } from "@/lib/wechat"
+import { NEW_OA_TEMPLATE_IDS, resolveOASubjectForOrigin } from "@/lib/oa-template-subject"
 
 const OA_TEMPLATE = {
   /** 提现审核通知（单号 / 提现金额）—— 转账进入 WAIT_USER_CONFIRM 时用 */
@@ -111,16 +111,21 @@ interface OAPayload {
 async function send(
   userId: string,
   tag: string,
-  url: string,
-  legacy: OAPayload,
+  pathOrUrl: string,
+  legacy: OAPayload | null,
   next: OAPayload | null,
+  origin?: string | null,
 ): Promise<void> {
-  const subject = resolveOASubject(process.env.WECHAT_OA_SUBJECT)
+  const subject = resolveOASubjectForOrigin(origin)
   const payload = subject === "legacy" ? legacy : subject === "new" ? next : null
   if (!payload) {
     console.warn(`[oa-notify] ${tag} ${subject} not_configured`)
     return
   }
+  const baseUrl = (origin?.trim() || siteUrl()).replace(/\/+$/, "")
+  const url = pathOrUrl.startsWith("http://") || pathOrUrl.startsWith("https://")
+    ? pathOrUrl
+    : `${baseUrl}${pathOrUrl.startsWith("/") ? pathOrUrl : `/${pathOrUrl}`}`
   try {
     const openid = await getOAOpenid(userId)
     if (!openid) return
@@ -143,11 +148,12 @@ export async function notifyWithdrawPaid(
   billNo: string,
   at: Date = new Date(),
   provider: "wechat" | "alipay" = "wechat",
+  origin?: string | null,
 ): Promise<void> {
   await send(
     userId,
     "提现成功通知",
-    `${siteUrl()}/home/partner`,
+    "/home/partner",
     {
       templateId: OA_TEMPLATE.withdrawPaid,
       data: {
@@ -165,6 +171,7 @@ export async function notifyWithdrawPaid(
         time3: templateTime(at),
       },
     },
+    origin,
   )
 }
 
@@ -174,11 +181,12 @@ export async function notifyWithdrawFailed(
   amountFen: number,
   billNo: string,
   at: Date = new Date(),
+  origin?: string | null,
 ): Promise<void> {
   await send(
     userId,
     "提现失败提醒",
-    `${siteUrl()}/home/partner`,
+    "/home/partner",
     {
       templateId: OA_TEMPLATE.withdrawFailed,
       data: {
@@ -196,6 +204,56 @@ export async function notifyWithdrawFailed(
         character_string5: cs(billNo || "—"),
       },
     },
+    origin,
+  )
+}
+
+/** 提现申请提交成功（新主体专用模板；旧主体无对应模板，静默跳过）。 */
+export async function notifyWithdrawSubmitted(
+  userId: string,
+  amountFen: number,
+  accountLabel: string,
+  at: Date = new Date(),
+  origin?: string | null,
+): Promise<void> {
+  await send(
+    userId,
+    "提现申请提交成功",
+    "/home/partner",
+    null,
+    {
+      templateId: NEW_OA_TEMPLATE_IDS.withdrawSubmitted,
+      data: {
+        amount1: templateAmount(amountFen),
+        time2: templateTime(at),
+        character_string3: cs(accountLabel || "wechat"),
+      },
+    },
+    origin,
+  )
+}
+
+/** 订单退款完成（新主体专用模板；旧主体无对应模板，静默跳过）。 */
+export async function notifyRefundCompleted(
+  userId: string,
+  input: { reason: string; amountFen: number; orderNo: string; at?: Date },
+  origin?: string | null,
+): Promise<void> {
+  await send(
+    userId,
+    "退款通知",
+    "/home/membership",
+    null,
+    {
+      templateId: NEW_OA_TEMPLATE_IDS.refund,
+      data: {
+        thing2: thing(input.reason || "订单退款"),
+        time4: templateTime(input.at ?? new Date()),
+        amount7: templateAmount(input.amountFen),
+        character_string8: cs(input.orderNo || "—"),
+      },
+    },
+    origin,
   )
 }
 
@@ -213,8 +271,9 @@ export async function notifyPaymentSuccess(
      */
     method?: "wechat" | "alipay"
   },
+  origin?: string | null,
 ): Promise<void> {
-  const subject = resolveOASubject(process.env.WECHAT_OA_SUBJECT)
+  const subject = resolveOASubjectForOrigin(origin)
   // 旧模板有「付款人」一格、新模板没有 —— 新主体下别为了一格没人用的字段查库。
   let payer = "微信用户"
   if (subject === "legacy") {
@@ -233,7 +292,7 @@ export async function notifyPaymentSuccess(
   await send(
     userId,
     "支付成功通知",
-    `${siteUrl()}/home/membership`,
+    "/home/membership",
     {
       templateId: OA_TEMPLATE.paymentSuccess,
       data: {
@@ -254,6 +313,7 @@ export async function notifyPaymentSuccess(
         time6: templateTime(paidAt),
       },
     },
+    origin,
   )
 }
 
@@ -266,11 +326,12 @@ export async function notifyPaymentSuccess(
 export async function notifyCommissionSettled(
   userId: string,
   input: { amountFen: number; typeLabel: string; product: string; at?: Date },
+  origin?: string | null,
 ): Promise<void> {
   await send(
     userId,
     "结算成功通知",
-    `${siteUrl()}/home/partner`,
+    "/home/partner",
     {
       templateId: OA_TEMPLATE.settlementSuccess,
       data: {
@@ -281,6 +342,7 @@ export async function notifyCommissionSettled(
       },
     },
     null,
+    origin,
   )
 }
 
@@ -334,12 +396,55 @@ export async function notifyFeedbackResolved(
   userId: string,
   product: string,
   at: Date = new Date(),
+  origin?: string | null,
 ): Promise<void> {
   await send(
     userId,
     "反馈处理结果",
-    `${siteUrl()}/home`,
+    "/home",
     { templateId: OA_TEMPLATE.feedbackResolved, data: buildFeedbackResolvedData(product, at) },
     null,
+    origin,
   )
+}
+
+/**
+ * 管理员新反馈提醒：优先走公众号模板消息（不受 48h 客服互动窗口限制），
+ * 若当前主体未配置管理员模板或发送失败，则降级走客服消息兜底。
+ */
+export async function notifyAdminFeedback(
+  adminOpenid: string,
+  input: { categoryLabel: string; userName: string; content: string; at?: Date },
+  origin?: string | null,
+): Promise<void> {
+  const baseUrl = (origin?.trim() || siteUrl()).replace(/\/+$/, "")
+  const adminUrl = `${baseUrl}/admin/feedback`
+  const subject = resolveOASubjectForOrigin(origin)
+  const at = input.at ?? new Date()
+  const customTemplateId = process.env.WECHAT_OA_TEMPLATE_ADMIN_FEEDBACK?.trim()
+  const templateId =
+    customTemplateId || (subject === "legacy" ? OA_TEMPLATE.feedbackAccepted : "")
+
+  if (templateId) {
+    try {
+      const summary = `${input.userName}:${input.content}`.replace(/\s+/g, " ")
+      const r = await sendOATemplateMessage(
+        adminOpenid,
+        templateId,
+        buildFeedbackAcceptedData(summary, at),
+        adminUrl,
+      )
+      if (r.ok) return
+      console.warn("[oa-notify] 管理员反馈模板发送失败，尝试降级客服消息:", r.error)
+    } catch {
+      console.warn("[oa-notify] 管理员反馈模板异常，尝试降级客服消息")
+    }
+  }
+
+  try {
+    const msgContent = `${input.categoryLabel}\n用户: ${input.userName}\n\n${input.content}`
+    await sendOACustomerMessage(adminOpenid, msgContent)
+  } catch (e) {
+    console.error("[oa-notify] 管理员反馈客服降级失败:", e)
+  }
 }

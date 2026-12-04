@@ -8,6 +8,7 @@ import { paymentOrders, paymentRefunds } from "@/lib/db/schema"
 import { eq, and } from "drizzle-orm"
 import { affectedRows } from "@/lib/db/affected-rows"
 import { notifyPaymentSuccess } from "@/lib/oa-notify"
+import { trustedRequestOrigin } from "@/lib/request-origin"
 import { findPlan } from "@/lib/pricing"
 
 /**
@@ -193,7 +194,7 @@ export async function POST(request: Request) {
       amountFen: existing.amount,
       paidAt: new Date(),
       method: "wechat",
-    })
+    }, trustedRequestOrigin(request))
 
     return NextResponse.json({ code: "SUCCESS", message: "OK" })
   } catch (err) {

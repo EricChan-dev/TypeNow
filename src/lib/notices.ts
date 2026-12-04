@@ -36,6 +36,7 @@ export type NoticeKind =
   | "debt_created"
   | "debt_offset"
   | "refund_completed"
+  | "feedback_resolved"
 
 export interface PushNoticeInput {
   userId: string

@@ -108,10 +108,8 @@ export const LIFECYCLE_SCENARIOS: readonly LifecycleScenario[] = [
     label: "体验会员即将到期（48h）",
     priority: "P0",
     tiers: ["trial"],
-    // 2026-10-24 用户要求：到期前 48h 就提醒（原窗口只有 24h）。
-    // 模板消息没有到期类可用模板，客服消息又只在 48h 会话窗口内能发，
-    // 所以再加短信兜底 —— 短信模板正文带已练习句数，0 句的用户会被跳过。
-    channels: ["template", "customer_service", "sms"],
+    // 体验会员到期只走公众号模板/客服消息 + 站内横幅，不降级短信（控成本并减少低客单打扰）。
+    channels: ["template", "customer_service"],
     expiryKind: true,
     window: { from: -48, to: 0 },
     templateIdEnv: "WECHAT_TEMPLATE_TRIAL_EXPIRING",
@@ -137,9 +135,8 @@ export const LIFECYCLE_SCENARIOS: readonly LifecycleScenario[] = [
     label: "月卡即将到期（前 3 天）",
     priority: "P0",
     tiers: ["monthly", "quarterly"],
-    // 月/季卡也要短信：它们占续费收入的大头，到期前 3 天/1 天各一条；
-    // 模板消息未配置时短信就是唯一能真正送达的渠道。
-    channels: ["template", "sms"],
+    // 月/季卡前 3 天仅走公众号模板（免费），前 1 天（monthly_expiring_1d）再启用短信兜底。
+    channels: ["template"],
     expiryKind: true,
     window: { from: -72, to: -24 },
     templateIdEnv: "WECHAT_TEMPLATE_MONTHLY_EXPIRING",

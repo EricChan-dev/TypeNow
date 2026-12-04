@@ -4,6 +4,8 @@ import { userFeedback } from "@/lib/db/schema"
 import { requireAdmin } from "@/lib/admin-auth"
 import { logAdminAction } from "@/lib/admin-audit"
 import { notifyFeedbackResolved } from "@/lib/oa-notify"
+import { pushNotice } from "@/lib/notices"
+import { trustedRequestOrigin } from "@/lib/request-origin"
 import { isFeedbackStatus } from "@/lib/feedback"
 import { eq } from "drizzle-orm"
 
@@ -96,7 +98,17 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   )
 
   if (row && nextStatus === "resolved" && existing.status !== "resolved") {
-    await notifyFeedbackResolved(row.userId, "问题反馈", row.handledAt ?? new Date())
+    const handledAt = row.handledAt ?? new Date()
+    await notifyFeedbackResolved(row.userId, "问题反馈", handledAt, trustedRequestOrigin(request))
+    await pushNotice({
+      userId: row.userId,
+      kind: "feedback_resolved",
+      title: "你的问题反馈已处理",
+      body: row.adminNote?.trim()
+        ? `处理说明：${row.adminNote.trim()}`
+        : "感谢你的反馈，我们已完成处理。",
+      link: "/home",
+    })
   }
 
   return NextResponse.json({ data: row })

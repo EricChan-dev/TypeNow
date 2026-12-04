@@ -6,6 +6,34 @@ export function resolveOASubject(value: string | undefined): "legacy" | "new" | 
 }
 
 /**
+ * 按用户实际访问的域名/origin 自动判定公众号主体：
+ *   - `miaoxueshe.cn` / `www.miaoxueshe.cn` → `"new"`（新主体·妙学社）
+ *   - `typenow.cn` / `www.typenow.cn`       → `"legacy"`（旧主体·TypeNow）
+ *   - 缺失 / localhost / 其他                → 回落环境变量 `WECHAT_OA_SUBJECT`
+ */
+export function resolveOASubjectForOrigin(
+  originOrHost?: string | null,
+  envFallback: string | undefined = process.env.WECHAT_OA_SUBJECT,
+): "legacy" | "new" | "invalid" {
+  const raw = originOrHost?.trim().toLowerCase()
+  if (raw) {
+    let host = raw
+    try {
+      if (raw.startsWith("http://") || raw.startsWith("https://")) {
+        host = new URL(raw).hostname.toLowerCase()
+      } else {
+        host = raw.split("/")[0]?.split(":")[0] ?? raw
+      }
+    } catch {
+      host = raw.split(":")[0] ?? raw
+    }
+    if (host === "miaoxueshe.cn" || host === "www.miaoxueshe.cn") return "new"
+    if (host === "typenow.cn" || host === "www.typenow.cn") return "legacy"
+  }
+  return resolveOASubject(envFallback)
+}
+
+/**
  * 新主体（妙学社）公众号模板 ID。
  *
  * 2026-11-17 在新主体公众号上直接跑过
@@ -38,4 +66,6 @@ export const NEW_OA_TEMPLATE_FIELDS = {
   paymentSuccess: ["character_string2", "thing3", "amount4", "phrase5", "time6"],
   withdrawPaid: ["amount1", "thing2", "time3"],
   withdrawFailed: ["time2", "amount4", "character_string5"],
+  withdrawSubmitted: ["amount1", "time2", "character_string3"],
+  refund: ["thing2", "time4", "amount7", "character_string8"],
 } as const satisfies Partial<Record<keyof typeof NEW_OA_TEMPLATE_IDS, readonly string[]>>

@@ -7,6 +7,7 @@ import { logAdminAction } from "@/lib/admin-audit"
 import { affectedRows } from "@/lib/db/affected-rows"
 import { pushNotice } from "@/lib/notices"
 import { notifyWithdrawFailed } from "@/lib/oa-notify"
+import { trustedRequestOrigin } from "@/lib/request-origin"
 import { notifyPaid } from "@/lib/payout/execute"
 import { fmtFen } from "@/lib/partner-rules"
 import {
@@ -211,7 +212,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       body: `${fmtFen(row.amount)} 未打款，可提现余额已退回，可稍后重新申请。`,
       link: "/home/partner",
     })
-    await notifyWithdrawFailed(row.partnerId, row.amount, full?.outBillNo ?? row.id)
+    await notifyWithdrawFailed(row.partnerId, row.amount, full?.outBillNo ?? row.id, new Date(), trustedRequestOrigin(request))
   }
 
   await logAdminAction(

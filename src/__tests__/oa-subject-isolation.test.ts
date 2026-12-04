@@ -119,8 +119,17 @@ describe("OA subject isolation", () => {
     expect(mocks.send).toHaveBeenCalledWith("synthetic", "YZ0KYLLZFIUU1AEGGZNw3cO5go-4qJjKuFbtRoADeZw", { character_string2: "bill", amount6: "1.23元" }, expect.stringContaining("/home/partner?confirm=1"))
     await expect(notifyAwaitingConfirm("u", 123, "bill")).resolves.toBeUndefined()
   })
+  it("resolves OA subject by user domain origin (miaoxueshe -> new, typenow -> legacy)", async () => {
+    const { resolveOASubjectForOrigin } = await import("@/lib/oa-template-subject")
+    expect(resolveOASubjectForOrigin("https://miaoxueshe.cn", "legacy")).toBe("new")
+    expect(resolveOASubjectForOrigin("https://www.miaoxueshe.cn", "legacy")).toBe("new")
+    expect(resolveOASubjectForOrigin("https://typenow.cn", "new")).toBe("legacy")
+    expect(resolveOASubjectForOrigin("https://www.typenow.cn", "new")).toBe("legacy")
+    expect(resolveOASubjectForOrigin("http://localhost:3000", "new")).toBe("new")
+    expect(resolveOASubjectForOrigin(null, "legacy")).toBe("legacy")
+  })
   it.each([null, "other", ""])("rejects mismatched or missing OA identity %s but keeps SMS", (openidAppId) => {
-    const scenario = findScenario("trial_expiring_24h")!
+    const scenario = findScenario("monthly_expiring_1d")!
     vi.stubEnv("WECHAT_OA_SUBJECT", "legacy")
     vi.stubEnv("WECHAT_OA_APP_ID", "app")
     vi.stubEnv(scenario.templateIdEnv!, "legacy-template")
@@ -128,7 +137,7 @@ describe("OA subject isolation", () => {
     expect(usableChannels(scenario, { ...target, openidAppId })).toEqual(["sms"])
   })
   it("rejects OA channels when configured appid is missing", () => {
-    const scenario = findScenario("trial_expiring_24h")!
+    const scenario = findScenario("monthly_expiring_1d")!
     vi.stubEnv("WECHAT_OA_APP_ID", "")
     vi.stubEnv(scenario.templateIdEnv!, "legacy-template")
     vi.stubEnv("ALIYUN_SMS_NOTIFY_TEMPLATE_CODE", "sms")
@@ -140,8 +149,8 @@ describe("OA subject isolation", () => {
     vi.stubEnv("ALIYUN_SMS_NOTIFY_TEMPLATE_CODE", "sms")
     vi.stubEnv("WECHAT_OA_APP_ID", "app")
     vi.stubEnv("WECHAT_OA_SUBJECT", subject)
-    expect(usableChannels(scenario, target)).toEqual(["customer_service", "sms"])
+    expect(usableChannels(scenario, target)).toEqual(["customer_service"])
     vi.stubEnv("WECHAT_OA_SUBJECT", "legacy")
-    expect(usableChannels(scenario, target)).toEqual(["template", "customer_service", "sms"])
+    expect(usableChannels(scenario, target)).toEqual(["template", "customer_service"])
   })
 })

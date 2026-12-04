@@ -3,10 +3,10 @@ import { getSession } from "@/lib/auth/session"
 import { db } from "@/lib/db"
 import { userFeedback, users } from "@/lib/db/schema"
 import { eq } from "drizzle-orm"
-import { getOAGlobalAccessToken } from "@/lib/wechat"
 import { checkRateLimit } from "@/lib/rate-limit"
 import { isFeedbackCategory, isFeedbackSource } from "@/lib/feedback"
-import { notifyFeedbackAccepted } from "@/lib/oa-notify"
+import { notifyAdminFeedback } from "@/lib/oa-notify"
+import { trustedRequestOrigin } from "@/lib/request-origin"
 
 const CATEGORY_LABELS: Record<string, string> = {
   bug: "🐛 Bug 反馈",
@@ -57,9 +57,6 @@ export async function POST(request: Request) {
     source: validSource,
   })
 
-  // 公众号模板：已受理（service notification，不是营销）。失败只记日志。
-  await notifyFeedbackAccepted(session.userId, "问题反馈")
-
   const adminOpenid = process.env.WECHAT_FEEDBACK_ADMIN_OPENID
   if (adminOpenid) {
     try {
@@ -69,26 +66,16 @@ export async function POST(request: Request) {
         .where(eq(users.id, session.userId))
         .limit(1)
 
-      const token = await getOAGlobalAccessToken()
       const label = CATEGORY_LABELS[validCategory] ?? validCategory
-      const msgContent = `${label}\n用户: ${userRow?.name ?? "未知"}\n\n${content.trim()}`
-
-      const wxRes = await fetch(
-        `https://api.weixin.qq.com/cgi-bin/message/custom/send?access_token=${token}`,
+      await notifyAdminFeedback(
+        adminOpenid,
         {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            touser: adminOpenid,
-            msgtype: "text",
-            text: { content: msgContent },
-          }),
-        }
+          categoryLabel: label,
+          userName: userRow?.name ?? "未知",
+          content: content.trim(),
+        },
+        trustedRequestOrigin(request),
       )
-      const wxData = await wxRes.json()
-      if (wxData.errcode !== 0) {
-        console.error("[feedback] WeChat push errcode:", wxData.errcode, wxData.errmsg)
-      }
     } catch (e) {
       console.error("[feedback] WeChat push failed:", e)
     }

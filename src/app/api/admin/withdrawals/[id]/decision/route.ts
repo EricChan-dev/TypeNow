@@ -11,6 +11,7 @@ import { payoutModeAllows } from "@/lib/payout/config"
 import { executePendingWithdrawal, payoutChannelReady } from "@/lib/payout/execute"
 import { parseClaimedCommissionIds } from "@/lib/withdraw-safety"
 import { notifyWithdrawFailed } from "@/lib/oa-notify"
+import { trustedRequestOrigin } from "@/lib/request-origin"
 import { notifyPaid } from "@/lib/payout/execute"
 import { loadChannelConfig } from "@/lib/channel-config"
 
@@ -159,7 +160,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       body: `${fmtFen(row.amount)} 的提现申请未通过审核，金额已退回可提现余额。原因：${note}`,
       link: "/home/partner",
     }).catch((e) => console.error("[Admin/Withdrawals] 驳回通知失败:", e))
-    await notifyWithdrawFailed(row.partnerId, row.amount, row.outBillNo ?? row.id)
+    await notifyWithdrawFailed(row.partnerId, row.amount, row.outBillNo ?? row.id, new Date(), trustedRequestOrigin(request))
 
     await logAdminAction(
       auth,

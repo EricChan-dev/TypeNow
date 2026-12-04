@@ -11,6 +11,7 @@ import { and, desc, eq, inArray } from "drizzle-orm"
 import { createAlipayRefund } from "@/lib/alipay"
 import { createRefund } from "@/lib/wechat-pay"
 import { pushNotice } from "@/lib/notices"
+import { notifyRefundCompleted } from "@/lib/oa-notify"
 import { randomUUID } from "crypto"
 
 /**
@@ -175,6 +176,20 @@ export async function finalizeRefund(input: FinalizeInput): Promise<void> {
     body: `订单 ${outTradeNo} 已全额退款，对应的会员权益已取消。如有剩余有效订单，会员会按剩余时长保留。`,
     link: "/home/membership",
   })
+
+  // 新主体（妙学社）同步推送退款通知模板消息（旧主体无此模板，自动跳过）
+  const [orderRow] = await database
+    .select({ amount: paymentOrders.amount })
+    .from(paymentOrders)
+    .where(eq(paymentOrders.id, orderId))
+    .limit(1)
+  if (orderRow) {
+    await notifyRefundCompleted(userId, {
+      reason: "订单全额退款",
+      amountFen: orderRow.amount,
+      orderNo: outTradeNo,
+    })
+  }
 
   console.log(`[refund] 退款处置完成: order=${outTradeNo} subscription=${sub?.id ?? "-"}`)
 }

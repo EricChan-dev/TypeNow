@@ -64,23 +64,24 @@ describe("事件接线", () => {
     expect(dispose).toContain("notifyPaid(")
   })
 
-  it("反馈提交发受理、管理员 resolved 发处理结果", () => {
-    expect(feedback).toContain("notifyFeedbackAccepted(session.userId")
+  it("反馈提交不发受理模板，仅管理员 resolved 时发处理结果", () => {
+    expect(feedback).not.toContain("notifyFeedbackAccepted(")
     expect(feedbackAdmin).toContain("notifyFeedbackResolved(row.userId")
     expect(feedbackAdmin).toContain('nextStatus === "resolved"')
   })
 })
 
 describe("到期触达渠道", () => {
-  it("月/季卡到期前走短信兜底；体验会员到期后 48h 内可发客服消息", async () => {
+  it("月/季卡仅到期前 1 天走短信兜底，前 3 天与体验会员不发短信；体验到期后 48h 内可发客服消息", async () => {
     const { findScenario } = await import("@/lib/lifecycle-scenarios")
-    expect(findScenario("monthly_expiring_3d")?.channels).toContain("sms")
+    expect(findScenario("trial_expiring_24h")?.channels).not.toContain("sms")
+    expect(findScenario("monthly_expiring_3d")?.channels).not.toContain("sms")
     expect(findScenario("monthly_expiring_1d")?.channels).toContain("sms")
     const trial = findScenario("trial_expired_1d")
     expect(trial?.channels).toContain("customer_service")
     expect(trial?.window).toEqual({ from: 0, to: 48 })
     const upcoming = findScenario("trial_expiring_24h")
-    expect(upcoming?.channels).toEqual(["template", "customer_service", "sms"])
+    expect(upcoming?.channels).toEqual(["template", "customer_service"])
     expect(upcoming?.window).toEqual({ from: -48, to: 0 })
     expect(findScenario("registered_no_trial")?.channels).toContain("customer_service")
   })
