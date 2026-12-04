@@ -30,6 +30,7 @@ export const FEATURE_LABELS: Record<string, string> = {
   admin_course_generate: "AI 一键建课（后台）",
   admin_sentence_split: "句子意群拆分（后台）",
   admin_extract_sentences: "文本批量抽句（后台）",
+  partner_livebot: "合伙人抖音直播助播",
 }
 
 export function featureLabel(key: string): string {

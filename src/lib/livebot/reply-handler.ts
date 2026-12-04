@@ -5,6 +5,7 @@ import { db } from "@/lib/db"
 import { users } from "@/lib/db/schema"
 import { checkRateLimit } from "@/lib/rate-limit"
 import { llmCall } from "@/lib/llm"
+import { checkLivebotDailyCostCap } from "@/lib/livebot/cost-cap"
 import { PERSONAS, type LivePersona, type LiveStage } from "@/lib/livebot/presets"
 import { COLD_START_EXTRA_BANNED, cleanViewerName, sanitizeLiveReply } from "@/lib/livebot/safety"
 
@@ -24,6 +25,7 @@ export type PartnerAccessStatus = "partner" | "non_partner" | "db_unavailable"
 export interface ReplyDeps {
   getUserId: () => Promise<string | null>
   checkPartnerAccess: (userId: string) => Promise<PartnerAccessStatus>
+  checkCostCap?: (userId: string) => Promise<{ allowed: boolean; reason?: string }>
   callLlm: (args: { systemPrompt: string; userMessage: string; userId: string }) => Promise<string>
 }
 
@@ -228,6 +230,22 @@ export async function handleLivebotReply(
     }
   }
 
+  // 持久层 AI 成本与次数硬熔断（按 ai_usage_log 核算，Admin 端 /admin/ai-cost 可见，前端不展示费用）
+  if (deps.checkCostCap) {
+    try {
+      const cap = await deps.checkCostCap(userId)
+      if (!cap.allowed) {
+        return {
+          status: 429,
+          body: { code: cap.reason ?? "ai_cost_cap_reached", retryAfter: 3600 },
+          headers: { "Retry-After": "3600" },
+        }
+      }
+    } catch {
+      // 统计查询瞬时抖动时不阻断正常直播，仍受上方内存 8/min 与 300/day 限流保护
+    }
+  }
+
   let rawReply: string
   try {
     rawReply = await deps.callLlm({
@@ -289,6 +307,7 @@ const defaultDeps: ReplyDeps = {
       return "db_unavailable"
     }
   },
+  checkCostCap: (userId) => checkLivebotDailyCostCap(userId),
   callLlm: ({ systemPrompt, userMessage, userId }) =>
     withTimeout(
       llmCall({

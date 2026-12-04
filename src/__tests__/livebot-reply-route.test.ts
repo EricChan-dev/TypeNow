@@ -1,5 +1,7 @@
 import { describe, it, expect, vi } from "vitest"
 import { POST } from "@/app/api/partner/livebot/reply/route"
+import { FEATURE_LABELS, featureLabel } from "@/lib/ai-cost"
+import { evaluateLivebotCostCap } from "@/lib/livebot/cost-cap"
 import {
   LLM_TIMEOUT_MS,
   MAX_REPLY_BODY_BYTES,
@@ -343,5 +345,64 @@ describe("POST /api/partner/livebot/reply", () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it("Admin 端 AI 成本看板注册 partner_livebot 标签，且单人/全站当日 AI 费用达到上限时服务端硬熔断返回 429（不调大模型）", async () => {
+    // 1) Admin 成本看板标签注册
+    expect(FEATURE_LABELS.partner_livebot).toBe("合伙人抖音直播助播")
+    expect(featureLabel("partner_livebot")).toBe("合伙人抖音直播助播")
+
+    // 2) 纯成本核算与双层上限判定（单人默认 ¥0.50/天，全站默认 ¥10.00/天）
+    // deepseek-flash 高峰价：input miss 2 元/百万，output 8 元/百万
+    // 200,000 miss prompt (= ¥0.40) + 20,000 completion (= ¥0.16) = ¥0.56 > ¥0.50 单人上限
+    const overUserCap = evaluateLivebotCostCap(
+      [
+        {
+          userId: "p1",
+          model: "deepseek-flash",
+          calls: 40,
+          promptTokens: 200_000,
+          completionTokens: 20_000,
+          cacheHitTokens: 0,
+        },
+      ],
+      "p1",
+    )
+    expect(overUserCap.allowed).toBe(false)
+    expect(overUserCap.reason).toBe("user_cost_cap")
+    expect(overUserCap.userCostYuan).toBeCloseTo(0.56, 4)
+
+    // 其他合伙人 p2 本人花费 0，但全站当日总成本已超 ¥10.00 时触发全站硬熔断
+    const overGlobalCap = evaluateLivebotCostCap(
+      [
+        {
+          userId: "other_partner",
+          model: "deepseek-flash",
+          calls: 500,
+          promptTokens: 4_500_000, // ¥9.00
+          completionTokens: 200_000, // ¥1.60 -> 合计 ¥10.60 > ¥10.00
+          cacheHitTokens: 0,
+        },
+      ],
+      "p2",
+    )
+    expect(overGlobalCap.allowed).toBe(false)
+    expect(overGlobalCap.reason).toBe("global_cost_cap")
+
+    // 3) handleLivebotReply 命中费用上限时直接返回 429，绝不调用上游 LLM
+    let llmCalled = false
+    const cappedRes = await handleLivebotReply(
+      { stage: "traffic_convert", persona: "mom", viewerName: "小美", viewerMessage: "自然拼读怎么练" },
+      makeDeps({
+        checkCostCap: async () => ({ allowed: false, reason: "user_cost_cap" }),
+        callLlm: async () => {
+          llmCalled = true
+          return "不应触发"
+        },
+      }),
+    )
+    expect(cappedRes.status).toBe(429)
+    expect(cappedRes.body.code).toBe("user_cost_cap")
+    expect(llmCalled).toBe(false)
   })
 })

@@ -34,6 +34,7 @@ import {
 } from "@/lib/livebot/lead-radar"
 import {
   EXTENSION_DOWNLOAD_PATH,
+  LATEST_BRIDGE_VERSION,
   acquireScreenWakeLock,
   loadLivebotPrefs,
   loadRadarHistory,
@@ -102,6 +103,8 @@ export function LivebotConsole() {
   const blacklistUsersRef = useRef<string[]>([])
   const recentContextRef = useRef<RecentTurn[]>([])
   const warmupCursorRef = useRef(0)
+  const roomInputRef = useRef("")
+  const bridgeVersionRef = useRef<string | undefined>(undefined)
 
   const blacklistUsers = useMemo(() => parseBlacklistText(blacklistText), [blacklistText])
 
@@ -168,6 +171,14 @@ export function LivebotConsole() {
     runningRef.current = running
   }, [running])
 
+  useEffect(() => {
+    roomInputRef.current = roomInput
+  }, [roomInput])
+
+  useEffect(() => {
+    bridgeVersionRef.current = bridge.version
+  }, [bridge.version])
+
   const dispatchSendToDouyin = useCallback(
     (text: string) => {
       postToExtension("SEND_CHAT", { text })
@@ -194,8 +205,14 @@ export function LivebotConsole() {
           }),
         })
         if (!res.ok) {
-          // 503/429 静默进入 60s 冷却，不刷错误打扰主播
-          aiCooldownUntilRef.current = Date.now() + 60_000
+          // 503/429 静默降级至本地题库模式，不向前端用户暴露任何费用或报错信息
+          const errBody = (await res.json().catch(() => ({}))) as { code?: string }
+          const hitDailyCap =
+            errBody.code === "user_cost_cap" ||
+            errBody.code === "global_cost_cap" ||
+            errBody.code === "user_call_cap" ||
+            errBody.code === "daily_quota_exceeded"
+          aiCooldownUntilRef.current = Date.now() + (hitDailyCap ? 30 * 60_000 : 60_000)
           return
         }
         const data = (await res.json()) as { reply?: string; skipped?: boolean }
@@ -223,7 +240,14 @@ export function LivebotConsole() {
       onPongOrStatus: (st) => {
         if (st.ok === false && st.error === "invalid-room-id") {
           setRunning(false)
-          toast.error("请输入正确的抖音直播间数字房间号、分享口令或 live.douyin.com 链接")
+          const isShortShare = /v\.douyin\.com|webcast\.amemv\.com/i.test(roomInputRef.current)
+          if (isShortShare && bridgeVersionRef.current !== LATEST_BRIDGE_VERSION) {
+            toast.error(
+              "您当前安装的是旧版连接器，请点击上方黄条下载最新 v1.2 连接器覆盖并在扩展页点一下刷新，即可直接粘贴抖音手机端分享口令！",
+            )
+          } else {
+            toast.error("请输入正确的抖音直播间链接、手机端分享口令或房间号")
+          }
           return
         }
         setBridge((prev) => ({
@@ -540,12 +564,28 @@ export function LivebotConsole() {
         </div>
       ) : (
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+          {bridge.version && bridge.version !== LATEST_BRIDGE_VERSION && (
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
+              <span>
+                🔄 <strong>连接器已有新版（v{LATEST_BRIDGE_VERSION}）</strong>：已支持直接粘贴抖音手机端{" "}
+                <code>v.douyin.com</code> 分享口令，下载解压覆盖原文件夹后在扩展管理页点一下「刷新」即可生效。
+              </span>
+              <a
+                href={EXTENSION_DOWNLOAD_PATH}
+                download
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-amber-600 px-3 py-1.5 font-semibold text-white hover:bg-amber-700"
+              >
+                <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                下载 v{LATEST_BRIDGE_VERSION} 升级包
+              </a>
+            </div>
+          )}
           <div className="flex flex-wrap items-center gap-3">
             <input
               type="text"
               value={roomInput}
               onChange={(e) => setRoomInput(e.target.value)}
-              placeholder="填一次抖音直播间链接、分享口令或数字房间号（如 live.douyin.com/8848...）"
+              placeholder="直接粘贴抖音手机端分享口令（v.douyin.com/...）、电脑直播链接或房间号"
               className="min-w-[240px] flex-1 rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 focus:border-orange-500 focus:outline-none"
             />
             {!running ? (
