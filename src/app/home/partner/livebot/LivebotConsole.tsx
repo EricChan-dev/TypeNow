@@ -567,7 +567,7 @@ export function LivebotConsole() {
           {bridge.version && bridge.version !== LATEST_BRIDGE_VERSION && (
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
               <span>
-                🔄 <strong>连接器已有新版（v{LATEST_BRIDGE_VERSION}）</strong>：已修复抖音手机分享短链提示「去直播伴侣查看」问题，自动直达网页直播间！下载解压覆盖原文件夹后在扩展管理页点一下「刷新」即可生效。
+                🔄 <strong>连接器已有新版（v{LATEST_BRIDGE_VERSION}）</strong>：已修复抖音输入框写入后点击发送按钮不触发问题与短链直达！下载覆盖原扩展后点一下「刷新」即可生效。
               </span>
               <a
                 href={EXTENSION_DOWNLOAD_PATH}
