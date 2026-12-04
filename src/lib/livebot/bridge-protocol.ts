@@ -4,7 +4,7 @@ import type { RadarSession } from "./lead-radar"
 
 export const WEB_SOURCE = "MIAOXUESHE_LIVEBOT_WEB" as const
 export const EXT_SOURCE = "MIAOXUESHE_LIVEBOT_EXT" as const
-export const LATEST_BRIDGE_VERSION = "1.2.0"
+export const LATEST_BRIDGE_VERSION = "1.3.0"
 export const EXTENSION_DOWNLOAD_PATH = "/downloads/miaoxueshe-livebot-bridge.zip"
 
 export interface RoomBridgeStatus {

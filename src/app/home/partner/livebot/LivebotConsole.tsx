@@ -243,7 +243,7 @@ export function LivebotConsole() {
           const isShortShare = /v\.douyin\.com|webcast\.amemv\.com/i.test(roomInputRef.current)
           if (isShortShare && bridgeVersionRef.current !== LATEST_BRIDGE_VERSION) {
             toast.error(
-              "您当前安装的是旧版连接器，请点击上方黄条下载最新 v1.2 连接器覆盖并在扩展页点一下刷新，即可直接粘贴抖音手机端分享口令！",
+              `您当前安装的是旧版连接器，请点击上方黄条下载最新 v${LATEST_BRIDGE_VERSION} 连接器覆盖并在扩展页点一下刷新，即可直接粘贴抖音手机端分享口令！`,
             )
           } else {
             toast.error("请输入正确的抖音直播间链接、手机端分享口令或房间号")
@@ -567,8 +567,7 @@ export function LivebotConsole() {
           {bridge.version && bridge.version !== LATEST_BRIDGE_VERSION && (
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
               <span>
-                🔄 <strong>连接器已有新版（v{LATEST_BRIDGE_VERSION}）</strong>：已支持直接粘贴抖音手机端{" "}
-                <code>v.douyin.com</code> 分享口令，下载解压覆盖原文件夹后在扩展管理页点一下「刷新」即可生效。
+                🔄 <strong>连接器已有新版（v{LATEST_BRIDGE_VERSION}）</strong>：已修复抖音手机分享短链提示「去直播伴侣查看」问题，自动直达网页直播间！下载解压覆盖原文件夹后在扩展管理页点一下「刷新」即可生效。
               </span>
               <a
                 href={EXTENSION_DOWNLOAD_PATH}
