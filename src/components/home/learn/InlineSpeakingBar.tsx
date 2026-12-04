@@ -154,6 +154,7 @@ function Kbd({ children }: { children: React.ReactNode }) {
 export function InlineSpeakingBar({
   text,
   sentenceId,
+  triggerKey = "enter",
 }: {
  /** 要朗读的句子。 */
   text: string
@@ -163,6 +164,8 @@ export function InlineSpeakingBar({
    * 覆盖先录的（同一约定见 `VoicePanel.tsx` 与 evaluate 路由的 `isPracticeItemId`）。
    */
   sentenceId: string
+  /** 答案回顾页触发口语评估的快捷键（enter / space，默认 enter）。 */
+  triggerKey?: "enter" | "space"
 }) {
   const isTouch = useSyncExternalStore(
     subscribeTouchMedia,
@@ -578,8 +581,9 @@ export function InlineSpeakingBar({
     const INTERACTIVE = "button, a, [role='button'], [tabindex], input, select, textarea, summary"
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.code !== "Space" || e.repeat) return
-      if (e.ctrlKey || e.metaKey || e.altKey) return
+      const isTrigger = triggerKey === "space" ? e.code === "Space" : e.key === "Enter"
+      if (!isTrigger || e.repeat) return
+      if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return
 
       const el = document.activeElement as HTMLElement | null
       const tag = el?.tagName
@@ -590,23 +594,24 @@ export function InlineSpeakingBar({
       if (target?.closest?.("#inlineSpeakingBar")) return
       if (document.querySelector(OVERLAYS)) return
 
-      // 阻止页面滚动（空格的默认行为）
+      // 阻止页面滚动（空格）或表单提交（Enter）
       e.preventDefault()
       openModal()
     }
     document.addEventListener("keydown", onKeyDown)
     return () => document.removeEventListener("keydown", onKeyDown)
-  }, [open, openModal])
+  }, [open, openModal, triggerKey])
 
-  // 弹窗打开时的键盘：Space 开关录音、录音中 Enter 也能停、Q 退出
+  // 弹窗打开时的键盘：触发键（Enter 或 Space）开关录音、录音中 Space/Enter 都能停、Esc/Q 退出
   //
-  // 监听挂在**捕获阶段**，而不是冒泡：父层（复习屏）有一条「裸 Enter 推进下一句」
-  // 的 document 冒泡监听。同一个节点上的两个监听无法互相 stop，
-  // 只有捕获阶段先跑并 stopPropagation，才能把「录音中按 Enter 停止」和
-  // 「停止后又顺手跳了下一句」这两件事分开。不消费的键（比如结果屏上的 Enter）
+  // 监听挂在**捕获阶段**，而不是冒泡：父层（复习屏）有一条「下一句」的 document 冒泡监听。
+  // 只有捕获阶段先跑并 stopPropagation，才能把「录音中按 Enter/Space 停止」和
+  // 「停止后又顺手跳了下一句」这两件事分开。不消费的键（比如结果屏上按下一句对应的键）
   // 仍然照常冒泡，父层的推进逻辑不受影响。
   useEffect(() => {
     if (!open) return
+    const isTriggerKey = (e: KeyboardEvent) =>
+      triggerKey === "space" ? e.code === "Space" : e.key === "Enter"
     const onKeyDown = (e: KeyboardEvent) => {
       const el = document.activeElement as HTMLElement | null
       const tag = el?.tagName
@@ -627,7 +632,7 @@ export function InlineSpeakingBar({
       }
 
       // 录音中：Space 与 Enter 都是「停止」（弹窗里的提示也这么写）
-      if (phase === "recording" && e.key === "Enter") {
+      if (phase === "recording" && (e.key === "Enter" || e.code === "Space")) {
         if (e.repeat) return
         e.preventDefault()
         e.stopPropagation()
@@ -635,16 +640,17 @@ export function InlineSpeakingBar({
         return
       }
 
-      if (e.code !== "Space") return
+      if (!isTriggerKey(e)) return
       e.preventDefault()
+      e.stopPropagation()
       if (e.repeat || spaceDownRef.current) return
       spaceDownRef.current = true
-      // 按了空格就别再自动开录了 —— 否则松开后 setTimeout 还会再开一次
+      // 按了触发键就别再自动开录了 —— 否则松开后还会再开一次
       autoStartPendingRef.current = false
       toggle()
     }
     const onKeyUp = (e: KeyboardEvent) => {
-      if (e.code === "Space") spaceDownRef.current = false
+      if (e.code === "Space" || e.key === "Enter") spaceDownRef.current = false
     }
     document.addEventListener("keydown", onKeyDown, true)
     document.addEventListener("keyup", onKeyUp)
@@ -652,7 +658,7 @@ export function InlineSpeakingBar({
       document.removeEventListener("keydown", onKeyDown, true)
       document.removeEventListener("keyup", onKeyUp)
     }
-  }, [open, close, toggle, phase])
+  }, [open, close, toggle, phase, triggerKey])
 
   // 卸载即释放麦克风。少了这段，录着音按 Enter 进下一句，麦克风会一直被占用。
   useEffect(() => {
@@ -680,7 +686,7 @@ export function InlineSpeakingBar({
         onClick={openModal}
         role="button"
         tabIndex={0}
-        title={isTouch ? "口语评估 · 点击开始" : "口语评估 · 点击或按空格键"}
+        title={isTouch ? "口语评估 · 点击开始" : triggerKey === "space" ? "口语评估 · 点击或按空格键" : "口语评估 · 点击或按 Enter 键"}
         onKeyDown={(e) => {
           if (e.key === "Enter" || e.code === "Space") {
             e.preventDefault()
@@ -696,7 +702,7 @@ export function InlineSpeakingBar({
           </svg>
         </div>
         <span className="inline-speaking-text" id="inlineSpeakingText">
-          {isTouch ? "口语评估 · 点击开始" : "口语评估 · 点击或按空格键"}
+          {isTouch ? "口语评估 · 点击开始" : triggerKey === "space" ? "口语评估 · 点击或按空格键" : "口语评估 · 点击或按 Enter 键"}
         </span>
         <div className="inline-visualizer" id="inlineVisualizer" style={{ display: "none" }}>
           {Array.from({ length: BAR_VISUALIZER_BARS }, (_, i) => (
@@ -841,8 +847,10 @@ export function InlineSpeakingBar({
                 "评测中..."
               ) : isTouch ? (
                 "点击开始跟读"
-              ) : (
+              ) : triggerKey === "space" ? (
                 "点击或按空格键开始跟读"
+              ) : (
+                "点击或按 Enter 键开始跟读"
               )}
             </div>
             <div

@@ -34,6 +34,7 @@ import {
   KEYBOARD_SOUND_OPTIONS,
   LISTENING_CHAPTER_END_OPTIONS,
   QUESTION_SOUND_OPTIONS,
+  REVIEW_SPEAKING_KEY_OPTIONS,
   SPEECH_RATES,
   SUCCESS_SOUND_OPTIONS,
   SYNTAX_BRIGHTNESS_RANGE,
@@ -1607,6 +1608,21 @@ export default function PracticeSettingsPanel({
 
             {tab === "shortcut" ? (
               <>
+                {surface !== "video" ? (
+                  <SettingCard
+                    label="答案页口语评估与下一句"
+                    value={settings.reviewSpeakingKey === "space" ? "空格评估 / Enter 下一句" : "Enter 评估 / 空格下一句"}
+                    note="答对后在答案回顾页生效：口语评估与下一句使用 Enter / 空格互换（默认 Enter 口语评估、空格下一句）。"
+                  >
+                    <ChoiceGroup
+                      options={REVIEW_SPEAKING_KEY_OPTIONS}
+                      value={settings.reviewSpeakingKey}
+                      columns={2}
+                      onSelect={(id) => onChange({ reviewSpeakingKey: id })}
+                    />
+                  </SettingCard>
+                ) : null}
+
                 <SettingCard label="当前快捷键">
                   <div className="psx-shortcuts">
                     {(shortcutRows ?? []).map((row) => (

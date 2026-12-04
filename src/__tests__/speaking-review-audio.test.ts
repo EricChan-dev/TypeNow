@@ -82,49 +82,43 @@ describe("录音中可以用 Space 或 Enter 停止", () => {
     expect(code).toContain('document.removeEventListener("keydown", onKeyDown, true)')
   })
 
-  it("录音中按 Enter 停止并阻断冒泡（否则停下来顺手跳了下一句）", () => {
+  it("录音中按 Enter / Space 停止并阻断冒泡（否则停下来顺手跳了下一句）", () => {
     const enterBranch = code.slice(
-      code.indexOf('if (phase === "recording" && e.key === "Enter")'),
-      code.indexOf('if (phase === "recording" && e.key === "Enter")') + 240,
+      code.indexOf('if (phase === "recording" && (e.key === "Enter" || e.code === "Space"))'),
+      code.indexOf('if (phase === "recording" && (e.key === "Enter" || e.code === "Space"))') + 260,
     )
     expect(enterBranch).toContain("preventDefault()")
     expect(enterBranch).toContain("stopPropagation()")
     expect(enterBranch).toContain("toggle()")
   })
 
-  it("只在录音态拦 Enter —— 结果屏的 Enter 仍要能推进下一句", () => {
+  it("录音态拦 Enter/Space，非录音态只拦当前触发键（下一句对应的键放行冒泡）", () => {
     // 只看 document 那条 keydown（触发器自己是 div 上的 onKeyDown，另一回事）
     const handler = code.slice(code.indexOf("const onKeyDown = (e: KeyboardEvent)"), code.indexOf("const onKeyUp ="))
-    // 消费 Enter 的地方必须带 phase 判断，不能裸拦 —— 否则结果屏的
-    // 「按 Enter 下一句」会被弹窗吞掉
-    expect(handler).toContain('phase === "recording" && e.key === "Enter"')
-    expect(handler).not.toMatch(/^\s*if \(e\.key === "Enter"\)/m)
-    expect(handler).not.toMatch(/^\s*if \(e\.key === "Enter" \|\|/m)
+    expect(handler).toContain('phase === "recording" && (e.key === "Enter" || e.code === "Space")')
+    expect(handler).toContain("if (!isTriggerKey(e)) return")
   })
 
   it("effect 依赖含 phase（漏了就会闭包住旧的 idle，录音中按 Enter 没反应）", () => {
-    expect(code).toMatch(/document\.removeEventListener\("keyup", onKeyUp\)[\s\S]{0,120}\}, \[open, close, toggle, phase\]\)/)
+    expect(code).toMatch(/document\.removeEventListener\("keyup", onKeyUp\)[\s\S]{0,120}\}, \[open, close, toggle, phase, triggerKey\]\)/)
   })
 })
 
-describe("复习屏：按空格开始跟读（整页范围）", () => {
+describe("复习屏：按触发键（Enter / 空格可配置）开始跟读（整页范围）", () => {
   const code = stripComments(read())
 
-  it("除了弹窗内那条，还有一条 document 级 Space 监听 —— bar 没焦点时也能开", () => {
-    // 用户报的 bug：「提示点击或按空格键，但按空格键并没有开始口语评估」。
-    // 原因是空格原来只挂在那条 div[role=button][tabIndex=0] 自己的 onKeyDown 上，
-    // 练完一句后焦点在 body 上，没人接这个键。
+  it("除了弹窗内那条，还有一条 document 级触发键监听 —— bar 没焦点时也能开", () => {
     const adds = code.match(/document\.addEventListener\("keydown", onKeyDown/g) ?? []
     expect(adds.length).toBeGreaterThanOrEqual(2)
-    expect(code).toMatch(/if \(e\.code !== "Space" \|\| e\.repeat\) return[\s\S]{0,1500}openModal\(\)/)
+    expect(code).toMatch(/const isTrigger = triggerKey === "space" \? e\.code === "Space" : e\.key === "Enter"[\s\S]{0,1500}openModal\(\)/)
   })
 
-  it("弹窗已开时不挂这条全局监听（否则和弹窗自己的空格开关打架）", () => {
+  it("弹窗已开时不挂这条全局监听（否则和弹窗自己的快捷键开关打架）", () => {
     // 两条 effect 的守卫正好相反：弹窗内那条 `if (!open) return`，
-    // 整页那条 `if (open) return`。两者同时生效就会出现「一次空格开一次关」。
+    // 整页那条 `if (open) return`。两者同时生效就会出现「一次按键开一次关」。
     expect(code).toContain("if (!open) return")
     expect(code).toContain("if (open) return")
-    expect(code).toContain("}, [open, openModal])")
+    expect(code).toContain("}, [open, openModal, triggerKey])")
   })
 
   it("不抢别人的键：输入框、可交互元素、那条 bar 自己、任何浮层都放行", () => {

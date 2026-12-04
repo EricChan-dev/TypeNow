@@ -1982,12 +1982,12 @@ export function DictationPractice({
             availableSentenceImages,
             {
               startIndex: currentIndex,
-              // 与页面渲染同源：热度课放宽到全部实词，见 lib/course-image-tier。
+              allowWordImages: isWordCourse,
               wordFallbackPos: courseImageTierState === "hot" ? "any" : "noun-only",
             },
           )
         : [],
-    [effectiveSentenceImage, sentences, availableSentenceImages, currentIndex, courseImageTierState],
+    [effectiveSentenceImage, sentences, availableSentenceImages, currentIndex, isWordCourse, courseImageTierState],
   )
 
   useEffect(() => {
@@ -2520,13 +2520,15 @@ export function DictationPractice({
     return () => { alive = false }
   }, [courseId, lessonId, mode, reviewMode, reviewSentenceIds])
 
- // 课程 / 课节标题（头部会显示「课程名 > 课节名」）
+  // 课程 / 课节标题（头部会显示「课程名 > 课节名」）
   useEffect(() => {
+    setIsWordCourse(false)
     fetch(`/api/courses/${courseId}`)
       .then((r) => (r.ok ? r.json() : null))
       .then((j) => {
         if (!j?.data) return
         if (j.data.title) setCourseTitle(j.data.title)
+        setIsWordCourse(j.data.categoryKey === "vocabulary")
         // 课程热度档：learner_count 直接来自课程行，句乐部（source_name="教材库"）常驻 hot（见 lib/course-image-tier）。
         setCourseImageTierState(courseImageTier(j.data.learnerCount, { sourceName: j.data.sourceName }))
       })
@@ -4371,14 +4373,16 @@ export function DictationPractice({
       const target = e.target instanceof HTMLElement ? e.target : null
       if (target?.closest('[role="dialog"],textarea,select,[contenteditable="true"],input:not(.word-input)')) return
 
-      // 听写/拼图的复习屏：裸 Enter 推进下一句。答对后输入屏已卸载，输入格的
-      // Enter 提交处理器不在了，而「下一句预览」上明确画着 ↵、底栏下一句按钮
-      // 干的也是同一件事 —— 此前裸 Enter 没人接，是个死键。焦点在按钮等可交互
-      // 元素上时必须让位原生激活：点过「下一句」后焦点会留在按钮上，原生 click
-      // 与这里的推进都跑就会一次跳两句。
+      // 听写/拼图的复习屏：口语评估与下一句使用 Enter / 空格互换。
+      // 默认 reviewSpeakingKey === "enter"（Enter 口语评估、空格下一句）；
+      // 切为 "space" 时则是空格口语评估、Enter 下一句。
+      const reviewNextMatches =
+        practiceSettings.reviewSpeakingKey === "space"
+          ? e.key === "Enter"
+          : e.key === " " || e.code === "Space"
       if (
         statusRef.current === "review" &&
-        (e.key === "Enter" || e.key === " ") && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey
+        reviewNextMatches && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey
       ) {
         if (e.repeat) return
         const target = e.target as HTMLElement | null
@@ -4471,7 +4475,7 @@ export function DictationPractice({
     }
     document.addEventListener("keydown", onKey)
     return () => document.removeEventListener("keydown", onKey)
-  }, [advance, goNext, goPrev, toggleFavorite, shortcuts, recordingId, mode, practicePanelOpen, shortcutModalOpen, exitOpen, feedbackOpen, settingsOpen, personalizationOpen, directoryOpen, sentenceId])
+  }, [advance, goNext, goPrev, toggleFavorite, shortcuts, practiceSettings.reviewSpeakingKey, recordingId, mode, practicePanelOpen, shortcutModalOpen, exitOpen, feedbackOpen, settingsOpen, personalizationOpen, directoryOpen, sentenceId])
 
   /**
    * 快捷键弹窗里的「录制新按键」。
@@ -5908,6 +5912,7 @@ export function DictationPractice({
               showNextPreview={nextPreview}
               autoNext={autoNext}
               showAfterSpeaking={practiceSettings.showAfterSpeaking}
+              reviewSpeakingKey={practiceSettings.reviewSpeakingKey}
               freeTime={freeTime}
               trialAvailable={trialAvailable}
               onClaimTrial={claimTrial}
@@ -6935,6 +6940,7 @@ export function DictationPractice({
         }}
         onResetShortcuts={() => {
           setShortcuts(resetShortcuts())
+          updatePracticeSettings({ reviewSpeakingKey: "enter" })
           setRecordingId(null)
           setRecordingWarning(null)
           toast.info("快捷键已恢复默认")
@@ -7398,7 +7404,7 @@ function IconClose() {
  *      这里用 `showNextPreview` 表达，学习模式传 `false`。
  */
 function ReviewScreen({
-  sentence, nextSentence, currentIndex, total, showNextPreview, autoNext, showAfterSpeaking = true, freeTime, trialAvailable, onClaimTrial,
+  sentence, nextSentence, currentIndex, total, showNextPreview, autoNext, showAfterSpeaking = true, reviewSpeakingKey = "enter", freeTime, trialAvailable, onClaimTrial,
   structurePreferred, onToggleLearningStructure, onNext,
   variant = "review",
 }: {
@@ -7423,6 +7429,7 @@ function ReviewScreen({
    *  `!autoNextEnabled`，自动跳转下没有回顾停留时间。 */
   autoNext: boolean
   showAfterSpeaking?: boolean
+  reviewSpeakingKey?: "enter" | "space"
   /** 非会员的免费时长状态（会员为 null，底栏时长行不渲染）。 */
   freeTime: FreeTimeInfo | null
   trialAvailable: boolean
@@ -7650,7 +7657,11 @@ function ReviewScreen({
         所以不必再判一次 mode。
       */}
       {!autoNext && showAfterSpeaking && sentence && (
-        <InlineSpeakingBar text={sentence.english} sentenceId={sentence.id} />
+        <InlineSpeakingBar
+          text={sentence.english}
+          sentenceId={sentence.id}
+          triggerKey={reviewSpeakingKey}
+        />
       )}
 
       {/*
@@ -7749,21 +7760,10 @@ function ReviewScreen({
               className="nsp-enter-hint"
               onClick={onNext}
               disabled={!nextSentence || !onNext}
-              title={
-                nextSentence
-                  ? "按 Enter 进入下一句（已准备就绪）"
-                  : "下一句数据准备中，暂不可跳转"
-              }
-              aria-label={
-                nextSentence
-                  ? "按 Enter 进入下一句"
-                  : "下一句数据准备中"
-              }
+              title={nextSentence ? (reviewSpeakingKey === "space" ? "按 Enter 进入下一句（已准备就绪）" : "按空格进入下一句（已准备就绪）") : "下一句数据准备中，暂不可跳转"}
+              aria-label={nextSentence ? (reviewSpeakingKey === "space" ? "按 Enter 进入下一句" : "按空格进入下一句") : "下一句数据准备中"}
             >
-              {/* 用户反馈：「下一句只显示 enter 标识，要显示【Enter+Enter 标识】」——
-                  光一个 ↵ 认不出是哪个键，补上键名。`.nsp-enter-hint` 本身就是
-                  一枚小徽标（border + padding），键名直接放进它里面。 */}
-              Enter <span aria-hidden="true">↵</span>
+              {reviewSpeakingKey === "space" ? <>Enter <span aria-hidden="true">↵</span></> : <>空格 <span aria-hidden="true">␣</span></>}
             </button>
           </div>
         </div>

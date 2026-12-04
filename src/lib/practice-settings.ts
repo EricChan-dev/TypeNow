@@ -47,6 +47,8 @@ export type SyntaxColorSchemeId = "vivid" | "soft" | "mono"
 
 /** 视频跟练的画面位置：沉浸居中 / 画面在左 / 画面在右（练习区占另一侧）。 */
 export type VideoLayoutId = "center" | "left" | "right"
+/** 答案回顾页的口语评估快捷键：enter = Enter 评估 / 空格下一句；space = 空格评估 / Enter 下一句。 */
+export type ReviewSpeakingKeyId = "enter" | "space"
 
 export interface PracticeSettings {
   voiceType: VoiceTypeId
@@ -112,6 +114,8 @@ export interface PracticeSettings {
   recordingEnhance: boolean
   /** 答题后回顾屏展示口语评测入口。 */
   showAfterSpeaking: boolean
+  /** 答案回顾屏口语评估快捷键（enter = Enter 评估 / 空格下一句；space = 空格评估 / Enter 下一句）。 */
+  reviewSpeakingKey: ReviewSpeakingKeyId
   /** 页面配色方案。 */
   accentColor: AccentColorId
   /** 语法词性字号倍率（1 = 默认）。 */
@@ -271,6 +275,11 @@ export const LISTENING_CHAPTER_END_OPTIONS: Array<ChoiceOption<ListeningChapterE
   { id: "next", label: "进入下一章" },
 ]
 
+export const REVIEW_SPEAKING_KEY_OPTIONS: Array<ChoiceOption<ReviewSpeakingKeyId>> = [
+  { id: "enter", label: "Enter 评估 · 空格下一句" },
+  { id: "space", label: "空格评估 · Enter 下一句" },
+]
+
 export const ACCENT_COLOR_OPTIONS: Array<ChoiceOption<AccentColorId> & { swatch: string }> = [
   { id: "default", label: "默认品牌蓝", swatch: "#2563eb" },
   { id: "ocean", label: "海湾蓝", swatch: "#0ea5e9" },
@@ -413,6 +422,7 @@ export const DEFAULT_PRACTICE_SETTINGS: PracticeSettings = {
   speakingEndSoundEnabled: true,
   recordingEnhance: true,
   showAfterSpeaking: true,
+  reviewSpeakingKey: "enter",
   accentColor: "default",
   syntaxFontScale: 1,
   syntaxBrightness: 1,
@@ -570,6 +580,7 @@ export function normalizePracticeSettings(raw: unknown): PracticeSettings {
   out.errorSoundId = pickOne(input.errorSoundId, ERROR_SOUND_OPTIONS, base.errorSoundId)
   out.questionSoundId = pickOne(input.questionSoundId, QUESTION_SOUND_OPTIONS, base.questionSoundId)
   out.listeningChapterEnd = pickOne(input.listeningChapterEnd, LISTENING_CHAPTER_END_OPTIONS, base.listeningChapterEnd)
+  out.reviewSpeakingKey = pickOne(input.reviewSpeakingKey, REVIEW_SPEAKING_KEY_OPTIONS, base.reviewSpeakingKey)
   out.accentColor = pickOne(input.accentColor, ACCENT_COLOR_OPTIONS, base.accentColor)
   out.confettiStyle = pickOne(input.confettiStyle, CONFETTI_STYLE_OPTIONS, base.confettiStyle)
   out.recordVisualizerStyle = pickOne(input.recordVisualizerStyle, VISUALIZER_STYLE_OPTIONS, base.recordVisualizerStyle)
