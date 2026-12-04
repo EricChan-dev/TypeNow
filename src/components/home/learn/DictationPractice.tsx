@@ -4915,6 +4915,15 @@ export function DictationPractice({
     }
   }, [])
 
+  // 点空白回焦的手势取消句柄：必须在任何提前 return 之前声明，避免触发 React #310 Hooks 顺序错误。
+  const gestureFocusCancelRef = useRef<(() => void) | null>(null)
+  useEffect(() => {
+    return () => {
+      gestureFocusCancelRef.current?.()
+      gestureFocusCancelRef.current = null
+    }
+  }, [sentenceId])
+
   // ── 渲染 ────────────────────────────────────────────────────────────────────
   if (loadState === "loading") {
     return (
@@ -4984,14 +4993,6 @@ export function DictationPractice({
    * `preventDefault` 是必须的：不拦的话浏览器会把这次点击当成「取消焦点」，
    * 我们随后在 pointerup 里再聚焦，键盘就会闪一下又收回去。
    */
-  const gestureFocusCancelRef = useRef<(() => void) | null>(null)
-  useEffect(() => {
-    return () => {
-      gestureFocusCancelRef.current?.()
-      gestureFocusCancelRef.current = null
-    }
-  }, [sentenceId])
-
   const handleShellPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (status !== "input" || !coarsePointerRef.current) return
     if (isInteractiveTarget(e.target)) return
