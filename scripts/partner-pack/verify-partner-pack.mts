@@ -25,11 +25,17 @@ const EXPECTED_FILES = [
   "02-小红书种草套图-3比4无码无水印/组2-考级考研-治好英语看得懂写不出/01-封面.jpg",
   "02-小红书种草套图-3比4无码无水印/组3-成人口语-48音标与整句输出/01-封面.jpg",
   "02-小红书种草套图-3比4无码无水印/组4-通用方法-每天免费30分钟打字闯关/01-封面.jpg",
+  "03-短视频竖屏无码切片-9比16抖音视频号/00-【成品直发】第一人称自用种草抖音竖屏成片-配音字幕版.mp4",
+  "03-短视频竖屏无码切片-9比16抖音视频号/00-【成品封面】抖音竖屏封面图.jpg",
   "03-短视频竖屏无码切片-9比16抖音视频号/短视频30秒口播逐字稿4套.pdf",
+  "03-短视频竖屏无码切片-9比16抖音视频号/AI实景15秒直发素材-无Logo无品牌名/01-母女伴学-云朵彩虹键盘-15s.mp4",
+  "03-短视频竖屏无码切片-9比16抖音视频号/AI实景15秒直发素材-无Logo无品牌名/02-父子闯关PK-奶油萌猫键盘-15s.mp4",
+  "03-短视频竖屏无码切片-9比16抖音视频号/AI实景15秒直发素材-无Logo无品牌名/03-考研党自习室-赛博机械键盘-15s.mp4",
+  "03-短视频竖屏无码切片-9比16抖音视频号/AI实景15秒直发素材-无Logo无品牌名/04-女大学生宿舍-糖果蝴蝶结键盘-15s.mp4",
+  "03-短视频竖屏无码切片-9比16抖音视频号/AI实景15秒直发素材-无Logo无品牌名/05-社恐口语自救-AI外教实时对话-15s.mp4",
   "03-短视频竖屏无码切片-9比16抖音视频号/01-3D句图沉浸敲句连击闯关-竖屏无码.mp4",
   "03-短视频竖屏无码切片-9比16抖音视频号/02-糖果键盘打字解压实录-竖屏无码.mp4",
   "03-短视频竖屏无码切片-9比16抖音视频号/03-2026课本同步与千门课程速览-竖屏无码.mp4",
-  "03-短视频竖屏无码切片-9比16抖音视频号/04-全站核心功能与四种练法速览-竖屏无码.mp4",
   "04-私聊追单与合规背书图（60%最新口径）/01-会员价格与免费体验一图懂.jpg",
   "04-私聊追单与合规背书图（60%最新口径）/02-全站科学学习闭环长图.jpg",
   "04-私聊追单与合规背书图（60%最新口径）/03-合伙人权益与60%分佣说明图.jpg",
@@ -79,6 +85,9 @@ function main() {
   const textTargets = [
     ...allFiles.filter((f) => f.endsWith(".md")),
     path.join(ROOT, "scripts/partner-pack/build-partner-pack.mjs"),
+    path.join(ROOT, "scripts/partner-pack/build-douyin-ready-video.py"),
+    path.join(ROOT, "scripts/partner-pack/gen-muse-ugc-5clips.py"),
+    path.join(ROOT, "scripts/partner-pack/record-clean-clip01.mjs"),
     path.join(ROOT, "scripts/partner-pack/render-theme-bases.mjs"),
     path.join(ROOT, "promo-pack-2026-12/README.md"),
   ]
@@ -93,7 +102,17 @@ function main() {
       throw new Error(`发现旧版 50% (¥349.5) 过期分佣口径于文件: ${path.relative(ROOT, file)}`)
     }
   }
-  console.log("✓ 合规禁用词与 60% 最新分佣口径扫描通过（0 违规词、0 过期口径）")
+
+  // 额外核验：抖音第一人称视频脚本画面与字幕严禁加载品牌 Logo 或出现品牌名
+  const dyPy = fs.readFileSync(path.join(ROOT, "scripts/partner-pack/build-douyin-ready-video.py"), "utf8")
+  if (dyPy.includes("brand/icon.png")) {
+    throw new Error("抖音第一人称视频脚本仍引用了网站品牌 Logo (brand/icon.png)")
+  }
+  const dyRenderPart = dyPy.slice(dyPy.indexOf("ACTS_SPEC ="), dyPy.indexOf("old_shortcut ="))
+  if (dyRenderPart.includes("喵学未来") || dyRenderPart.includes("TypeNow")) {
+    throw new Error("抖音第一人称视频画面或字幕中仍残留品牌名（会导致硬广限流与合伙人飞单）")
+  }
+  console.log("✓ 合规禁用词、60% 最新分佣口径、抖音零品牌名防飞单审计全部通过")
 
   // 3. 核验 ZIP 文件体积与 UTF-8 条目列表
   if (!fs.existsSync(ZIP_PATH)) throw new Error(`未找到打包 ZIP: ${ZIP_PATH}`)

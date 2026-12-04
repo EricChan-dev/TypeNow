@@ -21,7 +21,7 @@ import { COURSE_CATEGORIES } from "@/types/course"
 import { FREE_PRACTICE_MINUTES_PER_DAY } from "@/lib/free-time"
 import { VIDEO_MODE_LABELS, type VideoPracticeMode } from "@/lib/video-practice-mode"
 import { SITE_URL, faqJsonLd, type FaqItem } from "@/lib/seo"
-import { ICP_BEIAN } from "@/lib/site"
+import { CORPORATE_PORTAL_URL, ICP_BEIAN } from "@/lib/site"
 
 /**
  * 落地页 v2 —— 方案 08「应用即首页」。
@@ -361,6 +361,7 @@ export default async function LandingV2Page() {
             <a href="#video">视频跟练</a>
             <a href="#tools">配套工具</a>
             <a href="#faq">常见问题</a>
+            <a href={CORPORATE_PORTAL_URL} target="_blank" rel="noopener noreferrer">企业官网</a>
           </nav>
           <div className="nav-act">
             <AuthLink className="link-quiet" cta="landing_nav_login">登录</AuthLink>
@@ -721,6 +722,7 @@ export default async function LandingV2Page() {
             {/* 客服入口放页脚而不是悬浮球：落地页首屏要干净（LCP），悬浮球会压住
                 报价与 CTA；而真正想找人问的访客本来就会扫到页脚。 */}
             <nav className="foot-links" aria-label="联系我们">
+              <a href={CORPORATE_PORTAL_URL} target="_blank" rel="noopener noreferrer">企业官网</a>
               <ContactLink>联系客服</ContactLink>
             </nav>
             <nav className="foot-links" aria-label="协议与备案">

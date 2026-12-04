@@ -112,10 +112,10 @@ export interface PartnerPackHighlight {
 
 export const PARTNER_PACK_INFO = {
   version: "2026-12",
-  sizeHint: "约 11 MB · ZIP 压缩包（全套 JPG / MP4 / PDF，手机电脑直接打开）",
+  sizeHint: "约 52 MB · ZIP 压缩包（含 5 条 AI 实景视频 + 第一人称直发片 + 全套图文 PDF）",
   downloadUrl:
     process.env.NEXT_PUBLIC_PARTNER_PACK_URL ||
-    "https://cdn.typenow.cn/partner-pack/miaoxue-partner-pack-2026-12-3d617371.zip",
+    "https://cdn.typenow.cn/partner-pack/miaoxue-partner-pack-2026-12-a11ace3b.zip",
   highlights: [
     {
       tag: "00 必读 SOP",
@@ -133,9 +133,9 @@ export const PARTNER_PACK_INFO = {
       desc: "覆盖 K12 伴学、考级考研、成人口语、日常闯关 4 大切口，严格零二维码零外链，安全不限流。",
     },
     {
-      tag: "03 短视频二创",
-      title: "4 段 9:16 竖屏高清敲句录屏切片 + 30 秒口播稿",
-      desc: "1080×1920 竖屏构图配清脆打字音效、无硬广尾帧，抖音/视频号/小红书可直接配音发布。",
+      tag: "03 抖音第一人称种草",
+      title: "5 条 15 秒真人实景 AI 素材（母女/父子/考研/女大/AI口语）+ 1 条第一人称配音成片 + 3 段无标切片",
+      desc: "全程零网站 Logo、零品牌名、真实使用者视角分享（防硬广限流、防观众自搜飞单），引导进你的粉丝群领专属入口。",
     },
     {
       tag: "04 追单背书",

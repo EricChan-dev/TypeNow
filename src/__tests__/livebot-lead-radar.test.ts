@@ -95,6 +95,28 @@ describe("lead-radar 高意向潜客雷达", () => {
     expect(summary).toContain("房间号：8848 · 时长：约 30 分钟")
     expect(summary).toContain("王妈妈")
     expect(summary).toContain("新概念一能练吗")
+
+    // 问变现/合作与问设备连接同样入榜并生成针对性抖音粉丝群引导私信
+    ingestEventToRadar(session, {
+      type: "chat",
+      user: "副业宝妈",
+      text: "主播怎么变现的呀？想跟着播同款",
+      ts: t0 + 3000,
+    })
+    ingestEventToRadar(session, {
+      type: "chat",
+      user: "数码学友",
+      text: "怎么连接在一起的？蓝牙键盘和手机",
+      ts: t0 + 4000,
+    })
+    const monetizeLead = session.viewers["副业宝妈"]!
+    expect(monetizeLead.tags).toContain("问变现/合作")
+    expect(monetizeLead.tier).toBe("A")
+    expect(buildIcebreakerDm(monetizeLead)).toContain("抖音粉丝群")
+
+    const deviceLead = session.viewers["数码学友"]!
+    expect(deviceLead.tags).toContain("问设备连接")
+    expect(buildIcebreakerDm(deviceLead)).toContain("蓝牙")
   })
 
   it("英文缩写词边界保护：market/carpet 不误触 KET/PET，真实 KET/PET 正常识别", () => {

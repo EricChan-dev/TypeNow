@@ -48,6 +48,7 @@ import { hasHomeReviewFacts, homeReviewTaskView } from "@/lib/home-review-task"
 import { CHECK_IN_GOAL_DEFAULT, COINS_PER_MEMBER_DAY, MAX_MEMBER_DAYS_PER_MONTH } from "@/lib/coins"
 import { AI_OVERAGE_DIAMOND_COST, MEMBER_DAILY_DIAMONDS } from "@/lib/membership-benefits"
 import { BRAND } from "@/lib/brand"
+import { CORPORATE_PORTAL_URL } from "@/lib/site"
 import {
   MistakeStatsA, StudyCalendarA, WeChatLoginBannerA,
 } from "@/components/home/HomeClientAParts1"
@@ -721,6 +722,7 @@ export function HomeClientA() {
               © {new Date().getFullYear()} {BRAND.nameZh}. All Rights Reserved.
             </span>
             <div className="ha-footer-links">
+              <a href={CORPORATE_PORTAL_URL} target="_blank" rel="noopener noreferrer">企业官网</a>
               <Link href="/terms">用户协议</Link>
               <Link href="/privacy">隐私政策</Link>
               <Link href="/children-privacy">儿童隐私保护</Link>

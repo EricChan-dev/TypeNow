@@ -242,10 +242,20 @@ async function buildPdfDocs(browser) {
       </div>
 
       <div class="card">
-        <div class="card-head"><span class="card-title">第 4~6 天：小红书 / 抖音 / 视频号公域种草（严守无码红线）</span><span class="pill">公域扩流</span></div>
+        <div class="card-head"><span class="card-title">第 4~6 天：小红书 / 抖音 / 视频号公域种草（严守防封与防飞单红线）</span><span class="pill">公域扩流</span></div>
         <ol>
-          <li><strong>小红书图文</strong>：直接选用 <code>02-小红书种草套图</code>（4 组 3:4 套图，零二维码零网址），套用同目录 PDF 里的 5 套标题与正文骨架，引导读者自行搜索<strong>「喵学未来」</strong>。</li>
-          <li><strong>抖音 / 视频号短视频</strong>：选用 <code>03-短视频竖屏无码切片</code> 里的 9:16 竖屏录屏，照着 30 秒口播稿配音发布。</li>
+          <li><strong>小红书图文</strong>：直接选用 <code>02-小红书种草套图</code>（4 组 3:4 套图，零二维码零网址），套用同目录 PDF 里的 5 套标题与正文骨架。</li>
+          <li><strong>抖音 / 视频号短视频（核心铁律：不露品牌名 + 第一人称使用者视角！）</strong>：直接选用 <code>03</code> 目录下的 <strong>5 条 15 秒真人实景 AI 素材</strong>（母女云朵键盘 / 父子萌猫键盘 / 考研自习室 / 女大宿舍糖果键盘 / 社恐 AI 口语）或 <strong>00 号第一人称种草成片</strong>。视频与标题<strong>绝不出现网站名字和 Logo</strong>（既防硬广限流，又防观众直接去搜导致你丢单），统一引导进你的<strong>抖音粉丝群</strong>领专属入口！</li>
+        </ol>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="card-title">抖音「不露品牌名 + 粉丝群公告」零飞单锁客法（强烈推荐）</span><span class="pill">公域锁客闭环</span></div>
+        <ol>
+          <li>在抖音创作者中心开通<strong>粉丝群</strong>，进群门槛设为「关注即可进群 · 免审核秒进」，主页开启展示群入口。</li>
+          <li>视频一律从<strong>真实使用者第一人称角度</strong>发（“给闺女找的云朵键盘敲句子网站” / “考研每天盲敲20分钟”），保留悬念激发观众在评论区追问<em>「求问这是什么网站？」</em>（互动越高，抖音推流越猛！）。</li>
+          <li>发完视频立刻自己发第一条评论并<strong>置顶</strong>：<em>「问同款网站的朋友，点我左上角头像进【粉丝群】，看置顶群公告直接自取入口和体验伴学码，不用等回复～」</em>。</li>
+          <li>在<strong>粉丝群公告</strong>放好你的<strong>专属邀请链接</strong>与<strong>专属伴学码（邀请码）</strong>，群友点开注册即永久锁定在你名下！</li>
         </ol>
       </div>
 
@@ -254,7 +264,7 @@ async function buildPdfDocs(browser) {
         <p>打开「推广中心 → 邀请明细」，查看显示<strong>「已开始练习 · 未付费」</strong>的好友。私聊关心一句使用感受，遇到想解锁不限时长或高频 AI 口语的用户，发送 <code>04-私聊追单与合规背书图</code> 里的价格对比图或企业资质卡，顺水推舟促成年度会员（¥199）或合伙人版（¥699）成交。</p>
       </div>
 
-      <h2>二、三大平台防封号红线速查（必看！）</h2>
+      <h2>二、三大平台防封号与防飞单红线速查（必看！）</h2>
       <table>
         <thead>
           <tr><th style="width:22%;">发布渠道</th><th style="width:15%;">放邀请链接</th><th style="width:17%;">带二维码海报</th><th>安全做法与对应文件夹</th></tr>
@@ -270,13 +280,13 @@ async function buildPdfDocs(browser) {
             <td><strong>小红书图文 / 视频</strong></td>
             <td class="no">严禁</td>
             <td class="no">严禁</td>
-            <td>严禁任何网址、二维码、水印及私信导流微信号（最高永久封号）。只发 <code>02</code> 目录无码套图，引导搜索「喵学未来」</td>
+            <td>严禁任何网址、二维码、水印及私信导流微信号（最高永久封号）。只发 <code>02</code> 目录无码套图做干货种草</td>
           </tr>
           <tr>
             <td><strong>抖音 / 视频号</strong></td>
-            <td class="no">不放站外链</td>
-            <td>短视频不贴码</td>
-            <td>用 <code>03</code> 目录 9:16 竖屏无码切片配口播，引导搜索「喵学未来」；直播可使用站内「抖音直播助播」</td>
+            <td class="no">视频不放外链</td>
+            <td class="no">不露Logo品牌名</td>
+            <td>用 <code>03</code> 目录<strong>第一人称成片或 5 条 15 秒实景 AI 视频</strong>，不提网站名字激发追问，置顶评论指路<strong>粉丝群公告</strong>拿你的专属链接</td>
           </tr>
         </tbody>
       </table>
@@ -385,54 +395,91 @@ async function buildPdfDocs(browser) {
     `,
   })
 
-  // PDF 3: 03-短视频 30 秒口播逐字稿 4 套
+  // PDF 3: 03-第一人称无品牌名抖音直发文案 + AI实景素材配文 + 30秒口播逐字稿
   await renderHtmlToPdf(browser, {
-    badge: "03 短视频专用 · 剪映配音直接读",
-    title: "抖音 / 视频号 / 小红书视频 · 30 秒高完播口播逐字稿",
-    subtitle: "导入本目录 9:16 竖屏无码切片 + 照读下方逐字稿（或剪映智能配音），3 分钟成片发布",
+    badge: "03 抖音/视频号专用 · 零品牌名 · 第一人称视角",
+    title: "抖音【第一人称种草直发指南】与 AI 实景视频配文库",
+    subtitle: "严守抖音铁律：不露网站名字、不发官方硬广！一律从真实使用者视角引发评论区追问，引导进【粉丝群】锁客",
     outPath: path.join(DIRS.d03, "短视频30秒口播逐字稿4套.pdf"),
     bodyHtml: `
-      <div class="tip-box">
-        <strong>3 分钟成片流程：</strong>打开剪映 → 导入本目录下的 <code>9:16 竖屏无码切片</code>（可复制两段拼接至 24 秒） → 照着下方逐字稿真人录音（或复制文字使用剪映「文本朗读」） → 自动识别字幕即可发布！注意画面与简介不贴站外网址，引导观众搜索<strong>「喵学未来」</strong>。
+      <div class="warn-box">
+        <strong>为什么抖音视频千万不能出现网站名字和 Logo？</strong><br/>
+        ① 一旦带品牌名或像官方宣传片，极易被抖音判定为商业硬广限流；② 观众看到名字直接自己去网页搜了，<strong>根本不会走你的邀请链接（白忙活飞单）</strong>！<br/>
+        <strong>正确做法：</strong>全程用「我给娃找的… / 我最近挖到的…」第一人称分享，<strong>只展示可爱的云朵/糖果/小猫键盘和 AI 口语功能，不报名字</strong>，把所有好奇的观众引进你的<strong>抖音粉丝群</strong>领专属链接！
       </div>
 
+      <h2>一、【15 秒 AI 真人实景素材】5 条一对一直发标题文案（直接复制）</h2>
       <div class="card">
-        <div class="card-head"><span class="card-title">脚本 1：地道表达反差钩子</span><span class="pill">配：01-3D句图沉浸敲句连击闯关-竖屏无码.mp4</span></div>
+        <div class="card-head"><span class="card-title">实景 01：母女温馨伴学 · 云朵彩虹键盘</span><span class="pill">配：01-母女伴学-云朵彩虹键盘-15s.mp4</span></div>
         <div class="copy-block">
-          <span class="copy-label">全段逐字稿（可直接复制进剪映文本朗读）：</span>
-          <strong>【0~3秒 黄金钩子】</strong>为什么你背了几千个单词，让你说一句「我再考虑一晚」，脑子里还是只会蹦出 I think think？<br/>
-          <strong>【4~18秒 画面展示】</strong>其实老外地道说法是 Let me sleep on it！想治好哑巴英语，别再孤立背单词表了，试试这种「看中文、亲手敲英文整句」的闯关练法。每句话都有 3D 场景图、逐词音标和语法主干拆解，敲错的词自动进复习本。<br/>
-          <strong>【19~28秒 行动引导】</strong>每天免费练 30 分钟，像玩闯关游戏一样根本停不下来。想试试的直接搜「喵学未来」就能开练！
+          自从给闺女换了这个带云朵彩虹键盘的敲句子网站，每晚再也不用扯着嗓子给她报英语听写了！看着 3D 插画边听边把整句敲出来，每天免费练半小时自己刷得超起劲～ #不费妈学英语 #小学英语 #亲子伴学 #英语背诵方法
         </div>
       </div>
 
       <div class="card">
-        <div class="card-head"><span class="card-title">脚本 2：打字解压沉浸流</span><span class="pill">配：02-糖果键盘打字解压实录-竖屏无码.mp4</span></div>
+        <div class="card-head"><span class="card-title">实景 02：父子打字闯关 PK · 奶油萌猫键盘</span><span class="pill">配：02-父子闯关PK-奶油萌猫键盘-15s.mp4</span></div>
         <div class="copy-block">
-          <span class="copy-label">全段逐字稿（可直接复制进剪映文本朗读）：</span>
-          <strong>【0~3秒 黄金钩子】</strong>听这个清脆的敲击声！原来把学英语变成打字闯关，真的会上瘾！<br/>
-          <strong>【4~18秒 画面展示】</strong>看着中文提示和 3D 情景插画，亲手把英文句子一个个词敲出来，连击得分特别解压。不会的句子可以先用「词块拼图」降低难度，敲完还能直接开口跟读看 AI 发音打分。<br/>
-          <strong>【19~28秒 行动引导】</strong>从零基础 48 音标到日常口语、四六级全都有，每天免费练 30 分钟，搜「喵学未来」一起打卡！
+          治好坐不住男娃的办法找到了！把背英语课文变成父子打字闯关 PK，小家伙盯着屏幕上的猫耳朵键盘一路连击，不知不觉把一单元句子全默写完了！ #带娃日常 #奶爸带娃 #英语单词默写 #游戏化学英语
         </div>
       </div>
 
       <div class="card">
-        <div class="card-head"><span class="card-title">脚本 3：家长省心同步课本</span><span class="pill">配：03-2026课本同步与千门课程速览-竖屏无码.mp4</span></div>
+        <div class="card-head"><span class="card-title">实景 03：考研党深夜自习室 · 赛博机械键盘</span><span class="pill">配：03-考研党自习室-赛博机械键盘-15s.mp4</span></div>
         <div class="copy-block">
-          <span class="copy-label">全段逐字稿（可直接复制进剪映文本朗读）：</span>
-          <strong>【0~3秒 黄金钩子】</strong>家里有小初高孩子的家长一定要看！晚上再也不用扯着嗓子给孩子报英语听写了！<br/>
-          <strong>【4~18秒 画面展示】</strong>这里把 2026 新课标主流英语教材单元全都做好了同步闯关，共 1100 多门课。孩子自己先看 3D 图拼词块，再做整句默写和 AI 口语跟读，拼错的单词当场看音标解析，大人省心、孩子也爱练。<br/>
-          <strong>【19~28秒 行动引导】</strong>手机、平板、电脑都能用，每天免费练 30 分钟，去搜「喵学未来」给孩子试试吧！
+          英语阅读都能看懂，一到写作文和翻译就大脑空白？最近停掉了死背单词书，每天在自习室花 20 分钟看中文盲敲长难句，卡壳当场看语法色块拆解，手感太上头了！ #考研英语 #四六级备考 #沉浸式学习 #自习室日常
         </div>
       </div>
 
       <div class="card">
-        <div class="card-head"><span class="card-title">脚本 4：一句话四种练法硬核拆解</span><span class="pill">配：04-全站核心功能与四种练法速览-竖屏无码.mp4</span></div>
+        <div class="card-head"><span class="card-title">实景 04：女大学生宿舍打卡 · 糖果蝴蝶结键盘</span><span class="pill">配：04-女大学生宿舍-糖果蝴蝶结键盘-15s.mp4</span></div>
         <div class="copy-block">
-          <span class="copy-label">全段逐字稿（可直接复制进剪映文本朗读）：</span>
-          <strong>【0~3秒 黄金钩子】</strong>英语阅读看得懂，一写作文和开口就卡壳？教你用「一句话四种练法」彻底打通输出！<br/>
-          <strong>【4~18秒 画面展示】</strong>同一个句子：基础弱先玩「词块拼图」理清语序，再切「看图听写」盲敲整句，卡住的地方点开「学习模式」看语法结构精讲，最后用「AI 口语」跟读纠音。吃透十句顶得上死背一百个孤立单词！<br/>
-          <strong>【19~28秒 行动引导】</strong>每天免费 30 分钟零门槛体验，直接搜「喵学未来」，今天就开始你的第一关！
+          在宿舍敲英语句子被室友追着问链接！这个粉白蝴蝶结糖果键盘敲起来声音巨清脆解压，每天免费刷半小时地道口语句，比刷短视频治愈多了～ #大学生日常 #宿舍好物 #自学英语 #书桌打卡
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="card-title">实景 05：社恐居家练口语 · AI 外教实时对话</span><span class="pill">配：05-社恐口语自救-AI外教实时对话-15s.mp4</span></div>
+        <div class="copy-block">
+          社恐想练英语口语又不敢找真人外教？我现在每晚窝在房间戴上耳机跟这个 AI 语音搭子练点咖啡、聊日常，说错了它会温柔示范地道说法，一点都不尴尬！ #英语口语练习 #告别哑巴英语 #下班后提升自己 #口语对练
+        </div>
+      </div>
+
+      <h2>二、【00 号配音字幕成品片】+ 通用锁客「置顶神评 & 粉丝群公告」</h2>
+      <div class="card">
+        <div class="card-head"><span class="card-title">① 00 号第一人称成品片直发标题</span><span class="pill">配：00-【成品直发】第一人称自用种草抖音竖屏成片</span></div>
+        <div class="copy-block">
+          背了几千个单词还是写不出整句？分享我自用巨上头的「看中文敲英文」闯关法，软萌键盘打字 + AI 口语陪练，每天免费练 30 分钟真的太香了！ #英语学习方法 #哑巴英语 #自学英语 #提升自己
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="card-title">② 所有视频必配：第 1 秒「作者置顶神评」（引导进群不违规）</span><span class="pill">发完立刻自评置顶</span></div>
+        <div class="copy-block">
+          评论区问同款练习网站的朋友太多啦～不用等我挨个回，直接点我左上角头像进【粉丝群】，看置顶群公告直接自取同款入口和额外体验【伴学码】，每天都能免费练 30 分钟！
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="card-title">③ 抖音【粉丝群置顶群公告】锁客模板（把括号换成你自己的）</span><span class="pill">100% 归因锁客</span></div>
+        <div class="copy-block">
+          欢迎进群一起打卡练地道英语！（建议收藏本链接到浏览器书签）<br/>
+          ① 手机 / 平板 / 电脑直接点群主专属通道开练：[粘贴你的专属邀请链接]<br/>
+          ② 首次注册或开通会员时确认绑定群主专属伴学码：【[填写你的邀请码]】，自动获赠完整体验会员，每天还有 30 分钟免费畅练额度！选课问题随时在群里 @群主～
+        </div>
+      </div>
+
+      <h2>三、【进阶二创】第一人称 30 秒口播逐字稿（配本目录无 Logo 录屏切片）</h2>
+      <div class="card">
+        <div class="card-head"><span class="card-title">脚本 1：地道表达自用反差钩子</span><span class="pill">第一人称 · 零品牌名</span></div>
+        <div class="copy-block">
+          说真的，以前背了几千个单词，真让我说一句「我再考虑一晚」，脑子里还是只会蹦出 I think think！直到最近迷上这个看中文、亲手敲英文整句的宝藏网站，才知道地道说法是 Let me sleep on it！每句话都有 3D 情景图和语法拆解，每天免费练 30 分钟巨上头。想求同款入口的朋友，点我左上角头像进粉丝群，群公告直接自取！
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="card-title">脚本 2：宝妈解放双手陪读日记</span><span class="pill">第一人称 · 零品牌名</span></div>
+        <div class="copy-block">
+          家里有小初高娃的姐妹听我一句劝，晚上真不用扯着嗓子给娃报英语听写了！我现在每天让娃在这个网站选好学校同步的新课标单元，自己看着卡通 3D 图先玩词块拼图，再用可爱的云朵和小猫键盘把整句默写出来，最后测一下 AI 口语得分。每天免费半小时，省妈又高效！想要同款入口的姐妹点左上角头像进我粉丝群，群公告自取～
         </div>
       </div>
     `,
@@ -494,8 +541,8 @@ async function buildDir00SopImage(browser) {
         </div>
         <div class="step">
           <span class="step-num">第 4-6 天 · 公域种草</span>
-          <h3 class="heavy">无码套图与竖屏切片</h3>
-          <p>小红书发 02 目录 3:4 无码套图，抖音/视频号发 03 目录 9:16 竖屏切片配口播，引导观众搜索「喵学未来」。</p>
+          <h3 class="heavy">第一人称无品牌名种草</h3>
+          <p>小红书发 02 目录无码套图；抖音发 03 目录<strong>第一人称 AI 实景视频（不提网站名防飞单）</strong>，置顶评论指路进你的粉丝群。</p>
         </div>
         <div class="step">
           <span class="step-num">第 7 天+ · 精准追单</span>
@@ -506,7 +553,7 @@ async function buildDir00SopImage(browser) {
     </div>
 
     <div class="card">
-      <span class="sec-tag" style="background:#FEF3C7;color:#B45309;">STEP 02 · 各平台导流红线表（严防限流封号）</span>
+      <span class="sec-tag" style="background:#FEF3C7;color:#B45309;">STEP 02 · 各平台导流红线表（严防限流封号与飞单）</span>
       <h2 class="heavy" style="font-size:32px;">公私域素材物理隔离：在什么平台，就用对应编号文件夹的素材</h2>
       <table>
         <thead>
@@ -523,13 +570,13 @@ async function buildDir00SopImage(browser) {
             <td><strong>小红书图文 / 视频笔记</strong></td>
             <td class="no">✕ 严禁（会封号）</td>
             <td class="no">✕ 严禁（会封号）</td>
-            <td>严禁任何网址、二维码、水印及私信导流微信！只发 <code>02-小红书3比4无码套图</code>，正文自然提一句搜「喵学未来」</td>
+            <td>严禁任何网址、二维码、水印及私信导流微信！只发 <code>02-小红书3比4无码套图</code>，分享真实英语学习方法</td>
           </tr>
           <tr>
             <td><strong>抖音 / 视频号短视频</strong></td>
-            <td class="no">✕ 不放站外网址</td>
-            <td style="color:#D97706;font-weight:800;">△ 短视频不贴码</td>
-            <td>直接用 <code>03-短视频9比16竖屏无码切片</code> 配 30 秒口播稿，结尾引导搜索「喵学未来」；直播间可用站内「抖音直播助播」</td>
+            <td class="no">✕ 视频不放外链</td>
+            <td class="no">✕ 不露Logo与品牌名</td>
+            <td>用 <code>03</code> 目录<strong>第一人称种草成片或 5 条 15 秒 AI 实景视频</strong>（不提品牌名激发评论追问），置顶评论引导进<strong>粉丝群公告</strong>拿你的专属链接</td>
           </tr>
         </tbody>
       </table>
@@ -750,16 +797,48 @@ async function buildDir02XiaohongshuSets(browser) {
 // 5. 生成 03-短视频竖屏无码切片 4 段 (1080×1920 @ 30fps, H.264 + 清脆打字音效)
 // ============================================================================
 async function buildDir03VerticalClips(browser) {
+  // 1) 先把 5 条 15s muse-video 真人实景无标视频同步收录进 03 目录子文件夹（对超大码率片段做无损视觉瘦身便于手机秒下）
+  const aiSubDir = path.join(DIRS.d03, "AI实景15秒直发素材-无Logo无品牌名")
+  fs.mkdirSync(aiSubDir, { recursive: true })
+  const museSrcDir = path.join(PACK_ROOT, "ai-ugc-15s")
+  const museFiles = [
+    "01-母女伴学-云朵彩虹键盘-15s.mp4",
+    "02-父子闯关PK-奶油萌猫键盘-15s.mp4",
+    "03-考研党自习室-赛博机械键盘-15s.mp4",
+    "04-女大学生宿舍-糖果蝴蝶结键盘-15s.mp4",
+    "05-社恐口语自救-AI外教实时对话-15s.mp4",
+  ]
+  for (const mf of museFiles) {
+    const srcMp4 = path.join(museSrcDir, mf)
+    const dstMp4 = path.join(aiSubDir, mf)
+    if (!fs.existsSync(srcMp4)) {
+      throw new Error(`缺失 15s AI 实景素材: ${srcMp4}`)
+    }
+    const szMb = fs.statSync(srcMp4).size / (1024 * 1024)
+    if (szMb > 8) {
+      execFileSync(
+        "ffmpeg",
+        ["-y", "-v", "error", "-i", srcMp4, "-c:v", "libx264", "-preset", "fast", "-crf", "23", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", dstMp4],
+        { stdio: "pipe" },
+      )
+    } else {
+      fs.copyFileSync(srcMp4, dstMp4)
+    }
+    console.log(`  [AI-15s] ${path.relative(BUNDLE_DIR, dstMp4)} (${(fs.statSync(dstMp4).size / (1024 * 1024)).toFixed(2)} MB)`)
+  }
+
+  // 2) 渲染 3 段 100% 零网站 Logo、零品牌名、真实使用者第一人称口吻的实机二创切片
   const clips = [
     {
       file: "01-3D句图沉浸敲句连击闯关-竖屏无码.mp4",
       src: path.join(ROOT, "promo-pack-2026-12/assets/recordings/rec-02-practice-typing.mp4"),
       ss: "0.3",
       dur: "13.5",
-      tag: "治好英语「看得懂写不出」",
-      title1: "看中文 · 敲英文整句",
-      title2: "3D 场景闯关根本停不下来",
-      foot: "一句话 4 种练法 · 每天免费练 30 分钟",
+      crop: "crop=1440:980:240:80",
+      tag: "最近挖到的英语自用笨办法",
+      title1: "看中文 · 亲手敲英文",
+      title2: "奶油萌猫键盘越敲越上瘾",
+      foot: "点左上角头像进【粉丝群】看群公告拿同款入口",
       bg: "linear-gradient(180deg, #090F20 0%, #172554 50%, #0F172A 100%)",
       accent: "#38BDF8",
     },
@@ -768,10 +847,11 @@ async function buildDir03VerticalClips(browser) {
       src: path.join(ROOT, "promo-pack-2026-12/assets/recordings/rec-02-candy-ribbon.mp4"),
       ss: "0.5",
       dur: "12",
-      tag: "沉浸式解压学英语",
-      title1: "高颜值糖果机械键盘",
+      crop: "crop=1440:980:240:80",
+      tag: "每天下班敲 20 分钟太解压了",
+      title1: "粉白蝴蝶结糖果键盘",
       title2: "清脆连击把地道句敲进肌肉",
-      foot: "逐词实时纠错 + 音标词性即时拆解",
+      foot: "不用下载每天免费练半小时 · 粉丝群自取入口",
       bg: "linear-gradient(180deg, #1E1B4B 0%, #1E3A8A 50%, #0F172A 100%)",
       accent: "#FDE047",
     },
@@ -780,24 +860,13 @@ async function buildDir03VerticalClips(browser) {
       src: path.join(ROOT, "promo-pack-2026-12/assets/recordings/rec-03-courses-textbook.mp4"),
       ss: "1",
       dur: "12",
-      tag: "2026 新课标小初高同步",
-      title1: "1,100+ 门课程全矩阵",
-      title2: "同步教材 · 四六级 · 日常口语",
-      foot: "拼图 + 听写 + 口语打分 · 伴学省心不费妈",
+      crop: "crop=1400:960:280:90",
+      tag: "终于不用每晚扯嗓子报听写了",
+      title1: "同步学校新课标单元",
+      title2: "娃自己拼词块 + 敲整句闯关",
+      foot: "求同款陪读网站的姐妹 · 进我粉丝群看群公告",
       bg: "linear-gradient(180deg, #042F2E 0%, #0F766E 50%, #0F172A 100%)",
       accent: "#6EE7B7",
-    },
-    {
-      file: "04-全站核心功能与四种练法速览-竖屏无码.mp4",
-      src: path.join(ROOT, "promo-pack-2026-12/assets/recordings/rec-01-landing-tour.mp4"),
-      ss: "1",
-      dur: "12",
-      tag: "从零基础音标到流利整句",
-      title1: "听写 · 拼图 · 精讲 · 跟读",
-      title2: "打造完整英语输出闭环",
-      foot: "手机 / 平板 / 电脑同步 · 每天免费练 30 分钟",
-      bg: "linear-gradient(180deg, #082F49 0%, #0369A1 50%, #0F172A 100%)",
-      accent: "#7DD3FC",
     },
   ]
 
@@ -805,7 +874,6 @@ async function buildDir03VerticalClips(browser) {
   const successMp3 = path.join(ROOT, "public/sfx/sentence-success.mp3")
 
   for (const c of clips) {
-    // 先用 Playwright 渲染 1080×1920 高质感竖屏背景背板（无二维码、无网址）
     const bgPng = path.join(TMP_DIR, `vbg-${c.file}.png`)
     const html = `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"/><style>
       ${COMMON_FONTS_CSS}
@@ -822,7 +890,6 @@ async function buildDir03VerticalClips(browser) {
       }
       h1 { font-family: 'MiSansHeavy', sans-serif; font-size: 62px; line-height: 1.22; }
       h1 span { display: block; color: ${c.accent}; margin-top: 8px; }
-      /* 中间预留 984×738 视频视窗托盘 */
       .slot {
         width: 992px; height: 744px; border-radius: 28px;
         background: #0B1120; border: 3px solid rgba(255,255,255,0.26);
@@ -843,10 +910,9 @@ async function buildDir03VerticalClips(browser) {
 
     await renderHtmlToImage(browser, { html, width: 1080, height: 1920, outPath: bgPng })
 
-    // 用 FFmpeg 将实操录屏精裁聚焦至中心核心区 (1440×1080 -> 984×738) 嵌入竖屏视窗，并混入清脆按键与过关音效
     const outMp4 = path.join(DIRS.d03, c.file)
     const filterComplex = [
-      "[1:v]fps=30,crop=1440:1080:240:0,scale=984:738:flags=lanczos[vid]",
+      `[1:v]fps=30,${c.crop},scale=984:738:flags=lanczos[vid]`,
       "[0:v][vid]overlay=48:618:shortest=1[vout]",
       `[2:a]aloop=loop=-1:size=22050,atrim=0:${c.dur},volume=0.32[clicks]`,
       "[3:a]adelay=5200|5200,volume=0.45[ding1]",
@@ -1193,6 +1259,14 @@ print("ZIP_CREATED", os.path.getsize(zip_path))
   console.log(`\n=== 打包完成: ${zipPath} (${mb} MB) ===`)
 }
 
+function buildDouyinReadyVideo() {
+  console.log("\n=== 合成 03-【成品直发】抖音竖屏配音字幕宣传片与封面 ===")
+  execFileSync("python3", [path.join(ROOT, "scripts/partner-pack/build-douyin-ready-video.py")], {
+    stdio: "inherit",
+    env: { ...process.env, PYTHONPATH: path.join(ROOT, "promo-remotion/.pylib") },
+  })
+}
+
 async function main() {
   console.log("=== 开始构建喵学未来 2026-12 合伙人全渠道宣传素材包 ===")
   const browser = await chromium.launch({ executablePath: CHROME_PATH, headless: true })
@@ -1206,6 +1280,7 @@ async function main() {
   } finally {
     await browser.close()
   }
+  buildDouyinReadyVideo()
   buildUtf8Zip()
 }
 

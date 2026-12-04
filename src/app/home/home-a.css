@@ -1381,7 +1381,8 @@
 
 .ha-footer-links {
   display: flex;
-  gap: 14px;
+  flex-wrap: wrap;
+  gap: 8px 14px;
 }
 
 .ha-footer-links a {

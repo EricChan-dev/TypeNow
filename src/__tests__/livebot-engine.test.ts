@@ -3,6 +3,7 @@ import { LivebotEngine } from "@/lib/livebot/engine"
 import {
   CAROUSEL_POOLS,
   KEYWORD_GROUPS,
+  QUICK_MANUAL_CHIPS,
   WARMUP_PRESETS,
   WELCOME_PRESETS,
   parseCustomKeywordRules,
@@ -153,11 +154,12 @@ describe("LivebotEngine 双阶段策略与安全阀", () => {
       persona: "mom",
       previewOnly: true,
       now: () => 1_000_000,
+      rng: () => 0,
     })
     const r = engine.decide({ type: "chat", user: "小丽", text: "多少钱一年", ts: 1_000_000 })
     expect(r.action).toBe("preview")
     if (r.action === "preview") {
-      expect(r.text).toContain("粉丝群")
+      expect(r.text).toMatch(/粉丝群|抖音群/)
     }
   })
 
@@ -388,13 +390,91 @@ describe("LivebotEngine 双阶段策略与安全阀", () => {
       text: "怎么玩呢",
     })
 
-    // 7. 所有默认真人短句与极简欢迎语均简短且通过安全盾
-    for (const line of WARMUP_PRESETS.real_short.lines) {
-      expect(Array.from(line).length).toBeLessThanOrEqual(12)
-      expect(sanitizeLiveReply(line).blocked).toBe(false)
+    // 7. 所有默认暖场预设、快捷胶囊与极简欢迎语均简短自然且零违禁通过安全盾
+    for (const preset of Object.values(WARMUP_PRESETS)) {
+      const extra = preset.id === "cold_question" ? COLD_START_EXTRA_BANNED : []
+      for (const line of preset.lines) {
+        expect(Array.from(line).length).toBeLessThanOrEqual(18)
+        expect(sanitizeLiveReply(line, extra)).toEqual({
+          blocked: false,
+          rewritten: false,
+          text: line.trim(),
+        })
+      }
+    }
+    for (const [stageKey, chips] of Object.entries(QUICK_MANUAL_CHIPS)) {
+      const extra = stageKey === "cold_start" ? COLD_START_EXTRA_BANNED : []
+      for (const chip of chips) {
+        expect(sanitizeLiveReply(chip, extra)).toEqual({
+          blocked: false,
+          rewritten: false,
+          text: chip.trim(),
+        })
+      }
     }
     for (const line of WELCOME_PRESETS.minimal.lines) {
-      expect(Array.from(line).length).toBeLessThanOrEqual(12)
+      expect(Array.from(line).length).toBeLessThanOrEqual(14)
+    }
+  })
+
+  it("覆盖键盘连平板、播多久、怎么变现、啥软件全场景问答，引导去抖音群且连续同话题自动防连重轮换", () => {
+    const joinedWarmup = WARMUP_PRESETS.real_short.lines.join("\n")
+    expect(joinedWarmup).toContain("怎么连接在一起的？键盘和平板")
+    expect(joinedWarmup).toContain("主播播多久")
+    expect(joinedWarmup).toContain("怎么变现")
+    expect(joinedWarmup).toContain("啥软件")
+    expect(joinedWarmup).toContain("抖音群")
+
+    let now = 200_000
+    const engine = new LivebotEngine({
+      stage: "traffic_convert",
+      persona: "mom",
+      previewOnly: false,
+      now: () => now,
+      rng: () => 0,
+    })
+
+    // 1. 问键盘和平板怎么连接 -> 命中 device_connect，且第二次同组提问自动换另一句回复
+    const c1 = engine.decide({ type: "chat", user: "小陈", text: "怎么连接在一起的？键盘和平板", ts: now })
+    expect(c1.action).toBe("send")
+    if (c1.action === "send") {
+      expect(c1.source).toBe("keyword:device_connect")
+      expect(c1.text).toMatch(/抖音.*群/)
+    }
+
+    now += 15_000
+    const c2 = engine.decide({ type: "chat", user: "小林", text: "平板和蓝牙键盘怎么连的呀", ts: now })
+    expect(c2.action).toBe("send")
+    if (c1.action === "send" && c2.action === "send") {
+      expect(c2.source).toBe("keyword:device_connect")
+      expect(c2.text.replace(/^@\S+\s+/, "")).not.toBe(c1.text.replace(/^@\S+\s+/, ""))
+    }
+
+    // 2. 问主播播多久了 -> 命中 streamer_tenure 并引导抖音群
+    now += 15_000
+    const t1 = engine.decide({ type: "chat", user: "阿梅", text: "主播播多久了呀", ts: now })
+    expect(t1.action).toBe("send")
+    if (t1.action === "send") {
+      expect(t1.source).toBe("keyword:streamer_tenure")
+      expect(t1.text).toMatch(/抖音.*群/)
+    }
+
+    // 3. 问主播怎么变现的 -> 命中 monetize_coop 并合规引导进抖音群
+    now += 15_000
+    const m1 = engine.decide({ type: "chat", user: "宝妈琪琪", text: "主播怎么变现的呀？普通人能跟着做同款吗", ts: now })
+    expect(m1.action).toBe("send")
+    if (m1.action === "send") {
+      expect(m1.source).toBe("keyword:monetize_coop")
+      expect(m1.text).toMatch(/抖音.*群/)
+    }
+
+    // 4. 问啥软件 -> 命中 tool_entry 并多样化引导进抖音群
+    now += 15_000
+    const s1 = engine.decide({ type: "chat", user: "老周", text: "主播这是啥软件", ts: now })
+    expect(s1.action).toBe("send")
+    if (s1.action === "send") {
+      expect(s1.source).toBe("keyword:tool_entry")
+      expect(s1.text).toMatch(/抖音.*群/)
     }
   })
 })

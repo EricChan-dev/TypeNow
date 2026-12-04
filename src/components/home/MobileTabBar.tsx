@@ -6,11 +6,12 @@ import Image from "next/image"
 import { usePathname, useRouter } from "next/navigation"
 import {
   Home, BookOpen, BookMarked, BookText, CircleUserRound,
-  Settings, Crown, LogOut, MessageSquarePlus, X,
+  Settings, Crown, LogOut, MessageSquarePlus, X, Building2, ExternalLink,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { NAV_GROUPS } from "@/components/home/nav-groups"
 import { canUseStudio } from "@/lib/studio-tier"
+import { CORPORATE_PORTAL_URL } from "@/lib/site"
 import type { MemberTier } from "@/lib/pricing"
 import { TierBadge, TierAvatarCrown, tierBadgeInfo } from "@/components/home/TierBadge"
 import { signOutAction } from "@/app/actions/auth"
@@ -269,6 +270,19 @@ export function MobileTabBar({ serverUser }: { serverUser: ServerUser | null }) 
                     </button>
                   </li>
                 ))}
+              <li>
+                <a
+                  href={CORPORATE_PORTAL_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mobile-sheet-row no-underline"
+                  onClick={() => setSheetOpen(false)}
+                >
+                  <Building2 aria-hidden />
+                  <span>企业官网</span>
+                  <ExternalLink className="ml-auto !h-3.5 !w-3.5 opacity-45" aria-hidden />
+                </a>
+              </li>
             </ul>
 
             <ThemeSwitch collapsed={false} className="mt-2" />

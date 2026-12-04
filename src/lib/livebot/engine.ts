@@ -96,6 +96,7 @@ export class LivebotEngine {
   private minuteWindowStart: number | null = null
   private minuteCount = 0
   private lastByKey = new Map<string, number>()
+  private lastPickedByBucket = new Map<string, string>()
   private carouselCursor = 0
 
   constructor(options: EngineOptions) {
@@ -239,6 +240,23 @@ export class LivebotEngine {
     return arr[Math.floor(this.opts.rng() * arr.length) % arr.length]!
   }
 
+  /**
+   * 防连重多样化抽样：同一分类候选池多于 1 条时，自动避开上一次刚抽中的句子，杜绝复读机感。
+   */
+  private pickDistinct(bucket: string, arr: string[]): string {
+    if (arr.length <= 1) {
+      const single = arr[0] ?? ""
+      if (single) this.lastPickedByBucket.set(bucket, single)
+      return single
+    }
+    const last = this.lastPickedByBucket.get(bucket)
+    const filtered = last !== undefined ? arr.filter((item) => item !== last) : arr
+    const candidates = filtered.length > 0 ? filtered : arr
+    const chosen = this.pick(candidates)
+    this.lastPickedByBucket.set(bucket, chosen)
+    return chosen
+  }
+
   finalizeReply(rawText: string, source: string, keyForGate?: string, cooldownMs?: number): DecisionResult {
     if (keyForGate === "ai_chat") {
       this.lastAiDelegatedAt = null
@@ -293,7 +311,7 @@ export class LivebotEngine {
     if (!pool.length) return { action: "skip", reason: "empty_carousel" }
     const line =
       this.opts.carouselMode === "random"
-        ? this.pick(pool)
+        ? this.pickDistinct("carousel", pool)
         : pool[this.carouselCursor % pool.length]!
     this.carouselCursor += 1
     return this.finalizeReply(
@@ -338,7 +356,8 @@ export class LivebotEngine {
             const gate = this.canPassRateGate(`kw:${group.id}`, 12_000, now)
             if (!gate.ok) return { action: "skip", reason: gate.reason ?? "cooldown" }
             const pool = this.opts.stage === "cold_start" ? group.coldStartReplies : group.convertReplies
-            return this.finalizeReply(`@${name} ${this.pick(pool)}`, `keyword:${group.id}`, `kw:${group.id}`, 12_000)
+            const picked = this.pickDistinct(`kw:${this.opts.stage}:${group.id}`, pool)
+            return this.finalizeReply(`@${name} ${picked}`, `keyword:${group.id}`, `kw:${group.id}`, 12_000)
           }
         }
       }
@@ -367,7 +386,7 @@ export class LivebotEngine {
           ? this.opts.giftTemplates
           : DEFAULT_GIFT_TEMPLATES
       return this.finalizeReply(
-        renderTemplate(this.pick(pool), { name, gift: giftName }),
+        renderTemplate(this.pickDistinct("gift", pool), { name, gift: giftName }),
         "gift",
         "gift",
         cfg.giftCooldownMs,
@@ -388,7 +407,7 @@ export class LivebotEngine {
           ? this.opts.welcomeTemplates
           : WELCOME_PRESETS.minimal.lines
       return this.finalizeReply(
-        renderTemplate(this.pick(pool), { name }),
+        renderTemplate(this.pickDistinct("welcome", pool), { name }),
         "welcome",
         "welcome",
         cooldownMs,
@@ -405,7 +424,7 @@ export class LivebotEngine {
           ? this.opts.likeTemplates
           : DEFAULT_LIKE_TEMPLATES
       return this.finalizeReply(
-        renderTemplate(this.pick(pool), { name }),
+        renderTemplate(this.pickDistinct("like", pool), { name }),
         "like",
         "like",
         cfg.likeCooldownMs,

@@ -96,20 +96,36 @@ function sanitizeControlSettings(raw: unknown): LivebotControlSettings | undefin
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined
   const o = raw as Record<string, unknown>
   const d = DEFAULT_CONTROL_SETTINGS
+  const welcomePreset: WelcomePresetId = VALID_WELCOME_PRESETS.has(o.welcomePreset as WelcomePresetId)
+    ? (o.welcomePreset as WelcomePresetId)
+    : d.welcomePreset
+  const warmupPreset: WarmupPresetId = VALID_WARMUP_PRESETS.has(o.warmupPreset as WarmupPresetId)
+    ? (o.warmupPreset as WarmupPresetId)
+    : d.warmupPreset
+
+  // 非 custom 预设始终同步代码库最新预设列表，确保老用户刷新后自动获得最新多样化默认话术
+  const welcomeCustomText =
+    welcomePreset === "custom"
+      ? typeof o.welcomeCustomText === "string"
+        ? o.welcomeCustomText.slice(0, 1200)
+        : d.welcomeCustomText
+      : WELCOME_PRESETS[welcomePreset].lines.join("\n")
+
+  const warmupCustomText =
+    warmupPreset === "custom"
+      ? typeof o.warmupCustomText === "string"
+        ? o.warmupCustomText.slice(0, 2000)
+        : d.warmupCustomText
+      : WARMUP_PRESETS[warmupPreset].lines.join("\n")
+
   return {
-    welcomePreset: VALID_WELCOME_PRESETS.has(o.welcomePreset as WelcomePresetId)
-      ? (o.welcomePreset as WelcomePresetId)
-      : d.welcomePreset,
-    welcomeCustomText:
-      typeof o.welcomeCustomText === "string" ? o.welcomeCustomText.slice(0, 1200) : d.welcomeCustomText,
+    welcomePreset,
+    welcomeCustomText,
     welcomeCooldownSec: clampInt(o.welcomeCooldownSec, d.welcomeCooldownSec, 10, 300),
     warmupEnabled: typeof o.warmupEnabled === "boolean" ? o.warmupEnabled : d.warmupEnabled,
     warmupIntervalSec: clampInt(o.warmupIntervalSec, d.warmupIntervalSec, 15, 600),
-    warmupPreset: VALID_WARMUP_PRESETS.has(o.warmupPreset as WarmupPresetId)
-      ? (o.warmupPreset as WarmupPresetId)
-      : d.warmupPreset,
-    warmupCustomText:
-      typeof o.warmupCustomText === "string" ? o.warmupCustomText.slice(0, 2000) : d.warmupCustomText,
+    warmupPreset,
+    warmupCustomText,
     warmupMode: o.warmupMode === "sequential" ? "sequential" : "random",
     pauseWarmupWhenActive:
       typeof o.pauseWarmupWhenActive === "boolean" ? o.pauseWarmupWhenActive : d.pauseWarmupWhenActive,

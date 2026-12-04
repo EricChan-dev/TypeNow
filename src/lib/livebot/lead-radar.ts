@@ -29,7 +29,11 @@ export interface RadarIngestOptions {
 }
 
 const ENTRY_RE =
-  /什么软件|哪款软件|啥软件|叫什么|怎么练|在哪练|在哪学|在哪用|怎么进|入口|平板|\bipad|电脑|手机能用|苹果能用/i
+  /什么软件|哪款软件|啥软件|什么工具|啥工具|叫什么|怎么练|在哪练|在哪学|在哪用|怎么进|怎么领|入口|平板|\bipad|电脑|手机能用|苹果能用/i
+const DEVICE_RE =
+  /怎么连|连接|连在?一起|蓝牙键盘|有线键盘|转换头|转接头|拓展坞|\botg\b|什么键盘|啥键盘|键盘哪[里儿]?买|同款键盘/i
+const MONETIZE_RE =
+  /变现|赚米|挣米|赚钱|挣钱|搞钱|有收益|什么收益|怎么赚|靠什么赚|副业|做同款|播同款|同款直播|怎么带货|能跟着做|跟着播|宝妈能做|普通人能做|怎么合作|合伙人|代理|加盟|授权/
 const PRICE_RE = /多少钱|收费|免费|怎么买|会员|价格|贵不贵|开通/
 const GRADE_EXTRACT_RE =
   /(小学|初中|高中|三年级|四年级|五年级|六年级|初一|初二|初三|高一|高二|高三|中考|高考|新概念|人教版|外研版|自然拼读|音标|零基础|\bKET\b|\bPET\b|四级|六级)/i
@@ -48,9 +52,11 @@ export function createRadarSession(roomId: string, now = Date.now()): RadarSessi
 
 function recomputeScore(v: ViewerLead): void {
   let score = 0
+  if (v.tags.includes("问变现/合作")) score += 60
   if (v.tags.includes("问入口")) score += 50
   if (v.tags.includes("问费用")) score += 50
   if (v.matchedGrade) score += 40
+  if (v.tags.includes("问设备连接")) score += 35
   if (v.tags.includes("痛点提问")) score += 25
   if (v.giftCount > 0) score += 30
   if (v.lastSeenAt - v.firstSeenAt >= 180_000) {
@@ -126,6 +132,8 @@ export function ingestEventToRadar(
       if (viewer.sampleQuotes.length < 3 && !viewer.sampleQuotes.includes(quote)) {
         viewer.sampleQuotes.push(quote)
       }
+      if (MONETIZE_RE.test(text) && !viewer.tags.includes("问变现/合作")) viewer.tags.push("问变现/合作")
+      if (DEVICE_RE.test(text) && !viewer.tags.includes("问设备连接")) viewer.tags.push("问设备连接")
       if (ENTRY_RE.test(text) && !viewer.tags.includes("问入口")) viewer.tags.push("问入口")
       if (PRICE_RE.test(text) && !viewer.tags.includes("问费用")) viewer.tags.push("问费用")
       const gradeMatch = text.match(GRADE_EXTRACT_RE)
@@ -182,8 +190,14 @@ export function getRankedLeads(session: RadarSession): ViewerLead[] {
 
 // 对齐运营手册第 08 节二次转化破冰话术
 export function buildIcebreakerDm(lead: ViewerLead): string {
+  if (lead.tags.includes("问变现/合作")) {
+    return `亲，你好～刚在直播间看到你有问咱们不露脸敲英语直播怎么变现/做同款的事，公屏有些细节不方便展开讲～咱们平时就是平板连蓝牙键盘边练英语边分享同款工具，普通人和宝妈在家都能起步。你这边是想了解自己开播做同款，还是先体验下练习工具呀？进咱们抖音粉丝群也可以直接看完整说明哦！`
+  }
   if (lead.matchedGrade) {
     return `亲，你好～刚在直播间看到你有问【${lead.matchedGrade}】英语同步练习的事，直播时消息滚得快怕没给你讲透～目前主要是记单词吃力，还是连词写句子容易卡壳呀？另外想顺便问下，你这边是想纯学习提升，还是想边学英语边做点分享呢？`
+  }
+  if (lead.tags.includes("问设备连接")) {
+    return `亲，你好～刚在直播间看到你有问平板和键盘怎么连接打字的事！其实平板或手机开蓝牙直接配对（或者插个几块钱的小转接头）就能连上跟着敲句子啦，同款设备清单和练习入口我都放在咱们抖音粉丝群公告里了～你是准备给自己练，还是给家里孩子配一套呀？`
   }
   if (lead.tags.includes("问入口") || lead.tags.includes("问费用")) {
     return `亲，你好～刚在直播间看到你有关注咱们连词成句练英语的方法！想了解下你是自己充电提升、带家里孩子同步练课本，还是也想了解一边学英语一边做点分享呀？`

@@ -19,8 +19,10 @@ import { useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import {
   BookOpen,
+  Building2,
   ChevronDown,
   Crown,
+  ExternalLink,
   Headset,
   LogOut,
   Settings,
@@ -29,6 +31,7 @@ import {
 import { signOutAction } from "@/app/actions/auth"
 import { memberTierLabel } from "@/lib/pricing"
 import { hasUnreadRelease, markReleaseRead } from "@/lib/releases"
+import { CORPORATE_PORTAL_URL } from "@/lib/site"
 import type { MeData } from "@/components/home/home-a-utils"
 
 export function UserMenu({
@@ -185,6 +188,19 @@ export function UserMenu({
               />
             )}
           </Link>
+
+          <a
+            role="menuitem"
+            href={CORPORATE_PORTAL_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="ha-menu-item"
+            onClick={close}
+          >
+            <Building2 />
+            <span>企业官网</span>
+            <ExternalLink style={{ marginLeft: "auto", width: 13, height: 13, opacity: 0.45 }} aria-hidden />
+          </a>
 
           <button
             type="button"

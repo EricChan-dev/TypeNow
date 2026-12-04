@@ -2,7 +2,7 @@ import Link from "next/link"
 import Image from "next/image"
 import { ContactLink } from "@/components/auth/ContactLink"
 import { BRAND } from "@/lib/brand"
-import { ICP_BEIAN, SITE_HOST } from "@/lib/site"
+import { CORPORATE_PORTAL_URL, ICP_BEIAN, SITE_HOST } from "@/lib/site"
 
 // 页脚「产品」列指向独立内容页。
 //
@@ -78,6 +78,14 @@ export function Footer() {
           </nav>
 
           <nav aria-label="联系我们" className="flex flex-wrap items-center gap-x-5 gap-y-2">
+            <a
+              href={CORPORATE_PORTAL_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[12.5px] text-muted-foreground transition-colors hover:text-foreground"
+            >
+              企业官网
+            </a>
             {companyLinks.map((link) => (
               <Link
                 key={link.label}

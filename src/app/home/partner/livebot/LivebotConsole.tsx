@@ -17,6 +17,7 @@ import { cn } from "@/lib/utils"
 import { LivebotEngine, type IncomingLiveEvent } from "@/lib/livebot/engine"
 import {
   PERSONAS,
+  QUICK_MANUAL_CHIPS,
   STAGE_CONFIGS,
   parseCustomKeywordRules,
   splitTemplateLines,
@@ -486,6 +487,29 @@ export function LivebotConsole() {
     setManualText("")
   }
 
+  const handleQuickChipSend = (chipText: string) => {
+    if (!engineRef.current) return
+    const decision = engineRef.current.finalizeReply(chipText.trim(), "manual")
+    if (decision.action === "blocked") {
+      toast.error(`包含违规风险词「${decision.hitWord ?? ""}」，安全盾已自动拦截`)
+      return
+    }
+    if (previewOnly && !bridge.roomTabOpen) {
+      pushFeed("preview", `👀 [预演·快捷弹幕] ${decision.action === "preview" ? decision.text : chipText}`)
+      return
+    }
+    if (!bridge.roomTabOpen) {
+      setManualText(chipText)
+      toast.info("已填入输入框，打开直播间后点击发送即可发出")
+      return
+    }
+    if (decision.action !== "send" && decision.action !== "preview") return
+    engineRef.current.recordSentText(decision.text)
+    appendRecentContext("assistant", decision.text)
+    postToExtension("SEND_CHAT", { text: decision.text })
+    pushFeed("sent", `⚡ 快捷发送：${decision.text}`)
+  }
+
   const handleWarmupSend = () => {
     if (!engineRef.current) return
     const decision = engineRef.current.nextCarouselDecision({ force: true })
@@ -883,6 +907,19 @@ export function LivebotConsole() {
                 立即发一条暖场短句
               </button>
             </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] font-medium text-slate-400">快捷抛梗/引群：</span>
+              {QUICK_MANUAL_CHIPS[stage].map((chip) => (
+                <button
+                  key={chip}
+                  type="button"
+                  onClick={() => handleQuickChipSend(chip)}
+                  className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-700 transition-colors hover:border-orange-300 hover:bg-orange-50 hover:text-orange-800"
+                >
+                  {chip}
+                </button>
+              ))}
+            </div>
           </div>
         </section>
 
@@ -919,7 +956,7 @@ export function LivebotConsole() {
           <div className="max-h-[410px] flex-1 space-y-2.5 overflow-y-auto p-3.5">
             {rankedLeads.length === 0 ? (
               <div className="py-16 text-center text-sm text-slate-400">
-                系统正在自动捕捉问过<strong>「软件/年级/费用」</strong>或
+                系统正在自动捕捉问过<strong>「软件/键盘连接/变现合作/年级/费用」</strong>或
                 <strong>停留超 3 分钟</strong>的观众，下播后直接点复制私信去跟进成交！
               </div>
             ) : (

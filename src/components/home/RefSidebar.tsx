@@ -8,11 +8,13 @@ import { usePathname, useRouter } from "next/navigation"
 import {
   Crown, Settings, LogOut, MessageSquarePlus,
   PanelLeftClose, PanelLeft, Menu, BookOpen, Sparkles,
+  Building2, ExternalLink,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { NAV_GROUPS } from "@/components/home/nav-groups"
 import { canUseStudio } from "@/lib/studio-tier"
 import { BRAND } from "@/lib/brand"
+import { CORPORATE_PORTAL_URL } from "@/lib/site"
 import { hasUnreadRelease, markReleaseRead } from "@/lib/releases"
 import type { MemberTier } from "@/lib/pricing"
 import { TierBadge, TierAvatarCrown, tierBadgeInfo } from "@/components/home/TierBadge"
@@ -337,6 +339,21 @@ export function RefSidebar({
                   <span className="ref-userbox-label">更新日志</span>
                   {unreadRelease && <span className="ref-userbox-dot" aria-label="有新版本" />}
                 </Link>
+                <a
+                  href={CORPORATE_PORTAL_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  role="menuitem"
+                  onClick={() => setUserboxOpen(false)}
+                >
+                  <Building2 className="ref-userbox-icon" />
+                  <span className="ref-userbox-label">企业官网</span>
+                  <ExternalLink
+                    className="ref-userbox-icon"
+                    style={{ marginLeft: "auto", width: 12, height: 12, opacity: 0.45 }}
+                    aria-hidden
+                  />
+                </a>
                 <button
                   type="button"
                   role="menuitem"

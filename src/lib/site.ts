@@ -40,6 +40,9 @@ export const SITE_HOST = SITE_URL.replace(/^https?:\/\//, "")
  */
 export const ICP_BEIAN = process.env.NEXT_PUBLIC_ICP_BEIAN ?? "京ICP备2026079515号"
 
+/** 企业官方网站外链（北京喵学科技企业门户）。 */
+export const CORPORATE_PORTAL_URL = "https://portal.typenow.cn"
+
 /** 拼站内绝对地址（path 带不带前导斜杠都行）。 */
 export function siteUrl(path = ""): string {
   const clean = path.replace(/^\/+/, "")

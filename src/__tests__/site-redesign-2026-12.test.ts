@@ -5,6 +5,7 @@ import {
   detectDesktopInstallEnv,
   getDesktopInstallGuide,
 } from "@/lib/add-to-desktop"
+import { CORPORATE_PORTAL_URL } from "@/lib/site"
 
 const ROOT = process.cwd()
 const read = (p: string) => fs.readFileSync(path.join(ROOT, p), "utf8")
@@ -89,5 +90,21 @@ describe("2026-12 全站改造回归契约", () => {
     expect(heroIdx).toBeGreaterThan(-1)
     expect(entriesIdx).toBeGreaterThan(heroIdx)
     expect(entriesIdx).toBeLessThan(tasksIdx)
+  })
+
+  it("落地页、公开页脚与 Home 页全端统一提供企业官网外链 https://portal.typenow.cn", () => {
+    expect(CORPORATE_PORTAL_URL).toBe("https://portal.typenow.cn")
+    for (const file of [
+      "src/app/(landing-v2)/page.tsx",
+      "src/components/layout/Footer.tsx",
+      "src/components/home/HomeClientA.tsx",
+      "src/components/home/UserMenu.tsx",
+      "src/components/home/RefSidebar.tsx",
+      "src/components/home/MobileTabBar.tsx",
+    ]) {
+      const content = read(file)
+      expect(content, file).toContain("CORPORATE_PORTAL_URL")
+      expect(content, file).toContain("企业官网")
+    }
   })
 })

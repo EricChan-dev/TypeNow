@@ -8,6 +8,7 @@ import {
   type LivebotControlSettings,
 } from "@/lib/livebot/bridge-protocol"
 import {
+  KEYWORD_GROUPS,
   STAGE_CONFIGS,
   WARMUP_PRESETS,
   WELCOME_PRESETS,
@@ -309,7 +310,7 @@ export function LivebotSettingsPanel({
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-semibold text-slate-800">
-                    暖场短句预设（每行一条，当前 {warmupCount} 条 · 建议 3–10 字像真人弹幕）
+                    暖场短句预设（每行一条，当前 {warmupCount} 条 · 已涵盖键盘连平板/啥软件/播多久/变现/进抖音群）
                   </span>
                   <div className="flex flex-wrap gap-1.5">
                     {(Object.values(WARMUP_PRESETS) as Array<(typeof WARMUP_PRESETS)[keyof typeof WARMUP_PRESETS]>).map(
@@ -482,10 +483,20 @@ export function LivebotSettingsPanel({
 
                 <label className="flex cursor-pointer items-start justify-between gap-3 rounded-xl border border-slate-100 bg-slate-50/70 p-3.5">
                   <div>
-                    <div className="font-semibold text-slate-900">🔑 关键词毫秒级秒回</div>
+                    <div className="font-semibold text-slate-900">🔑 关键词毫秒级秒回（自动防连重轮换）</div>
                     <p className="mt-1 text-[11px] text-slate-500">
-                      内置软件入口、年级教材、背单词痛点、费用咨询 4 组高频短句回复，并优先匹配下方自定义规则。
+                      内置 {KEYWORD_GROUPS.length} 组高频问答库（60+ 条多样化话术，自动指路抖音粉丝群），并优先匹配下方自定义规则：
                     </p>
+                    <div className="mt-2 flex flex-wrap gap-1">
+                      {KEYWORD_GROUPS.map((g) => (
+                        <span
+                          key={g.id}
+                          className="rounded-md bg-white px-2 py-0.5 text-[11px] font-medium text-sky-800 ring-1 ring-sky-200/80"
+                        >
+                          {g.label}（{stage === "cold_start" ? g.coldStartReplies.length : g.convertReplies.length}条）
+                        </span>
+                      ))}
+                    </div>
                   </div>
                   <input
                     type="checkbox"
