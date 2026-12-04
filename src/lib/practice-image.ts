@@ -26,15 +26,13 @@ import type { PosTaggedWord } from "@/lib/word-pos"
 export type PracticeImageKind = "sentence" | "word"
 
 /**
- * 练习页是否允许用「词图」兜底（2026-11-30：**保留**）。
+ * 练习页是否默认允许用「词图」兜底（2026-12-04：**关闭**）。
  *
- * 曾经短暂全关过（P0 止血），用户否决：词图兜底要继续用，池子里的坏图靠
- * **人工逐词审核**清掉，不能因为池子脏就把整层摘掉。
- *
- * 这里继续留着开关是为了将来能按词灰度（审核过的白名单、未审核的黑名单），
- * 以及给单测显式指定行为；平时不要动它。
+ * 用户明确决议：去掉词图兜底，句图和词图不混用，除非是单词课（由调用方
+ * 显式传 `allowWordImages: true`）。默认关闭后，句子课有句图就显示句图，
+ * 没有句图就不显示，避免拿单个词的图硬凑导致语义/性别错位。
  */
-export const PRACTICE_WORD_IMAGE_FALLBACK_ENABLED = true
+export const PRACTICE_WORD_IMAGE_FALLBACK_ENABLED = false
 
 export interface ResolvedPracticeImage {
   url: string

@@ -84,10 +84,25 @@ export const WORD_IMAGE_3D: readonly string[] = wordImageManifest.names.map((n) 
 const W3D = 1248
 const H3D = 702
 
-export const WORD_IMAGES: Record<string, WordImageRef> = Object.fromEntries([
-  ...REMOTE.map((word) => [word, { url: `${REMOTE_BASE}/${word}.webp`, width: W, height: H }] as const),
-  ...WORD_IMAGE_3D.map((word) => [word, { url: `${REMOTE_BASE}/${word}.webp`, width: W3D, height: H3D }] as const),
+/**
+ * 2026-12-04 内容安全黑名单（中小学教育合规）：
+ * 以下词图因存在暴露/内衣/抽烟/酗酒/武器/恐怖等问题已从 OSS 隔离下线，
+ * 无论是否在 CDN_WORD_KEYS 或 word-image-manifest.json 中均禁止展示，
+ * 直到经过人工审核的健康版本重新上线后再移出。
+ */
+export const WORD_IMAGE_DENY = new Set<string>([
+  "hair", "breast", "underwear", "swimsuit", "bank",
+  "door", "eh", "forget", "hallway", "hawaii", "limit", "locker", "newspaper", "ocean", "profitable",
+  "slim", "somebody", "speechless", "stream", "textbook", "wins",
+  "smoke", "cigarette", "drunk", "gun", "bomb", "ghost", "skull", "evil", "murderer",
 ])
+
+export const WORD_IMAGES: Record<string, WordImageRef> = Object.fromEntries(
+  [
+    ...REMOTE.map((word) => [word, { url: `${REMOTE_BASE}/${word}.webp`, width: W, height: H }] as const),
+    ...WORD_IMAGE_3D.map((word) => [word, { url: `${REMOTE_BASE}/${word}.webp`, width: W3D, height: H3D }] as const),
+  ].filter(([word]) => !WORD_IMAGE_DENY.has(word)),
+)
 
 /**
  * 词形回退时**禁止**套用的词：规则会把它们切成另一个真词，图就完全错了。
@@ -163,7 +178,6 @@ export const WORD_IMAGE_ALIASES: Record<string, string> = {
   fifth: "five",
   seventh: "seven",
   // 形容词/动词
-  thin: "slim",
   pretty: "beautiful",
   rainy: "rain",
   snowy: "snow",

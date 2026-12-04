@@ -578,6 +578,8 @@ export function DictationPractice({
     维持旧行为）—— 用派生值代替 effect 里的同步 setState，避免级联渲染。
   */
   const [courseImageTierState, setCourseImageTierState] = useState<CourseImageTier | null>(null)
+  /** 是否为单词课（`courses.category_key === "vocabulary"`）。只有单词课才允许使用词图；句子课只用句图、绝不混用词图兜底（2026-12-04 用户定）。 */
+  const [isWordCourse, setIsWordCourse] = useState(false)
   const [imagePref, setImagePref] = useState<boolean | null>(null)
   /** 「显示配图」的生效开关：用户显式拨过 > 课程热度档默认（hot 开 / cold 关）。
    *  两者都没落定时维持 `sentenceImage`（初始 false = 旧行为的「先不显示」，
@@ -1913,21 +1915,21 @@ export function DictationPractice({
   const availableSentenceImages = useSentenceImageIndex()
 
   /**
-   * 整句阶段：句图优先；没有句图时按课程热度档退词图 —— 热度课放宽到全部
-   * 实词（`wordFallbackPos: "any"`），冷门课 noun-only（开关与档位见
-   * lib/course-image-tier，2026-12-02 用户定）。都没有就**不渲染**。
+   * 整句阶段：句子课只用句图（无句图则不渲染，绝不用词图兜底）；
+   * 仅单词课（`isWordCourse`）允许使用词图（2026-12-04 用户定）。
    */
   const sentenceStageImage = useMemo(
     () =>
       effectiveSentenceImage
         ? resolvePracticeImage(sentence?.english, null, availableSentenceImages, sentence?.words, {
+            allowWordImages: isWordCourse,
             wordFallbackPos: courseImageTierState === "hot" ? "any" : "noun-only",
           })
         : null,
-    [effectiveSentenceImage, sentence?.english, sentence?.words, availableSentenceImages, courseImageTierState],
+    [effectiveSentenceImage, sentence?.english, sentence?.words, availableSentenceImages, isWordCourse, courseImageTierState],
   )
 
-  /** 拆句重组阶段：同样句图优先、按热度档退词图，见上面那条。 */
+  /** 拆句重组阶段：同上，句图与词图不混用，仅单词课允许词图。 */
   const fragmentStageImage = useMemo(
     () =>
       effectiveSentenceImage
@@ -1937,6 +1939,7 @@ export function DictationPractice({
             availableSentenceImages,
             sentence?.words,
             {
+              allowWordImages: isWordCourse,
               wordFallbackPos: courseImageTierState === "hot" ? "any" : "noun-only",
             },
           )
@@ -1947,6 +1950,7 @@ export function DictationPractice({
       sentence?.words,
       currentFragment?.text,
       availableSentenceImages,
+      isWordCourse,
       courseImageTierState,
     ],
   )

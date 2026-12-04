@@ -17,6 +17,7 @@ import {
   wordImageCount,
   WORD_IMAGE_ALIASES,
   WORD_IMAGE_3D,
+  WORD_IMAGE_DENY,
   WORD_IMAGES,
 } from "@/lib/word-images"
 import { CDN_WORD_KEYS } from "@/lib/word-image-keys"
@@ -47,18 +48,17 @@ describe("getWordImage", () => {
     expect(getWordImage("   ")).toBeNull()
   })
 
-  it("清单里的每个词都能查到，且数量与清单一致", () => {
-    // 2026-12-01 起 = typlingo 池 ∪ 自产 3D 词图（manifest 同键覆盖 typlingo 旧图，
-    // 映射按后者覆盖前者，去重后总数 = 两池并集大小）。
-    const typlingo = new Set(CDN_WORD_KEYS)
-    const union = new Set([...CDN_WORD_KEYS, ...WORD_IMAGE_3D])
+  it("清单里的每个词都能查到（黑名单除外），且数量与清单一致", () => {
+    // 2026-12-01 起 = (typlingo 池 ∪ 自产 3D 词图) \ WORD_IMAGE_DENY
+    const union = new Set(
+      [...CDN_WORD_KEYS, ...WORD_IMAGE_3D].filter((w) => !WORD_IMAGE_DENY.has(w)),
+    )
     expect(wordImageCount()).toBe(union.size)
-    expect(wordImageCount()).toBe(CDN_WORD_KEYS.length + WORD_IMAGE_3D.filter((w) => !typlingo.has(w)).length)
-    for (const word of CDN_WORD_KEYS) {
+    for (const word of union) {
       expect(getWordImage(word)).toBe(`${CDN}/${word}.webp`)
     }
-    for (const word of WORD_IMAGE_3D) {
-      expect(getWordImage(word)).toBe(`${CDN}/${word}.webp`)
+    for (const denied of WORD_IMAGE_DENY) {
+      expect(hasWordImage(denied)).toBe(false)
     }
   })
 

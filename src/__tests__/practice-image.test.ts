@@ -61,37 +61,33 @@ describe("resolvePracticeImage：先句图，后词图，最后不显示", () =>
 })
 
 /**
- * 词图兜底开关（2026-11-30）。
- *
- * 曾经为了止血把兜底全关过，用户否决：兜底要留着，坏图靠人工逐词审核清理。
- * 所以默认必须是**开**的；关只作为按词灰度的能力存在（`allowWordImages: false`）。
+ * 词图兜底开关（2026-12-04 用户定）：
+ * 去掉词图兜底，句图和词图不混用；仅单词课显式传 `allowWordImages: true` 才启用词图。
  */
-describe("resolvePracticeImage：词图兜底默认开启", () => {
-  it("常量默认是开的 —— 别再悄悄关掉整层", () => {
-    expect(PRACTICE_WORD_IMAGE_FALLBACK_ENABLED).toBe(true)
+describe("resolvePracticeImage：默认关闭词图兜底（句图与词图不混用）", () => {
+  it("常量默认是关的", () => {
+    expect(PRACTICE_WORD_IMAGE_FALLBACK_ENABLED).toBe(false)
   })
 
-  it("缺句图时整句阶段照旧退到词图", () => {
-    expect(resolvePracticeImage("Let\u2019s buy some milk.", null, empty)?.kind).toBe("word")
-    expect(resolvePracticeImage("The bear is fat.", null, empty)?.kind).toBe("word")
+  it("缺句图时整句阶段默认返回 null，不再退到词图", () => {
+    expect(resolvePracticeImage("Let\u2019s buy some milk.", null, empty)).toBeNull()
+    expect(resolvePracticeImage("The bear is fat.", null, empty)).toBeNull()
   })
 
-  it("拆句重组阶段同样退到词图（按当前短语挑）", () => {
-    expect(resolvePracticeImage("Let\u2019s buy some milk.", "buy some milk", empty)?.kind).toBe("word")
+  it("缺句图时拆句重组阶段默认也返回 null", () => {
+    expect(resolvePracticeImage("Let\u2019s buy some milk.", "buy some milk", empty)).toBeNull()
   })
 
-  it("显式 allowWordImages: false 才屏蔽词图（按词灰度的落点）", () => {
+  it("仅显式 allowWordImages: true（单词课）才允许使用词图", () => {
     expect(
-      resolvePracticeImage("a red apple", null, empty, undefined, { allowWordImages: false }),
-    ).toBeNull()
+      resolvePracticeImage("a red apple", null, empty, undefined, { allowWordImages: true })?.kind,
+    ).toBe("word")
   })
 
-  it("屏蔽词图不影响句图", () => {
+  it("关闭词图兜底不影响句图", () => {
     const sentence = "I like apples very much."
     expect(
-      resolvePracticeImage(sentence, null, withSentenceImage(sentence), undefined, {
-        allowWordImages: false,
-      })?.kind,
+      resolvePracticeImage(sentence, null, withSentenceImage(sentence))?.kind,
     ).toBe("sentence")
   })
 })
