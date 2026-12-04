@@ -49,18 +49,30 @@
  * 都没有原生对应物，所以整条控制栏自绘。
  */
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
+import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
+import { toast } from "sonner"
 import { sentenceIndexAt } from "@/lib/sentence-timeline"
 import { PracticeFaqButton } from "@/components/home/learn/PracticeFaq"
 import PracticeSettingsPanel from "@/components/home/learn/PracticeSettingsPanel"
 import { PracticeHeaderButton } from "@/components/home/learn/PracticeHeaderButton"
+import { PracticeShortcutModal } from "@/components/home/learn/PracticeShortcutModal"
+import { PracticeConfirmModal } from "@/components/home/learn/PracticeConfirmModal"
 import { FeedbackModal } from "@/components/home/FeedbackModal"
 import { buildPracticeFeedbackSuffix } from "@/components/home/learn/practice-feedback-context"
-import { playError, playSentenceComplete } from "@/lib/sfx"
+import {
+  playErrorSound,
+  playKeyboardSound,
+  playLessonCompleteSound,
+  playQuestionSound,
+  playSuccessSound,
+  preloadPracticeSounds,
+} from "@/lib/practice-sound"
+import { fireSuccessBurst, startCompletionFireworks } from "@/lib/confetti"
 import {
   DEFAULT_SHORTCUTS,
   loadShortcuts,
   matchShortcut,
+  resetShortcuts,
   shortcutDisplay,
   shortcutKbdParts,
   type ShortcutBinding,
@@ -78,20 +90,25 @@ import {
 import {
   applyPersonalization,
   loadDictationInputSettings,
+  loadImmersive,
   loadThemeStyle,
+  saveImmersive,
   saveThemeStyle,
   type DictationInputSettings,
   type ThemeStyle,
 } from "@/lib/practice-prefs"
 import {
   VIDEO_MODE_LABELS,
+  VIDEO_PRACTICE_MODES,
   modeUsesTyping,
+  videoPracticeHref,
   type VideoPracticeMode,
 } from "@/lib/video-practice-mode"
 import { recordLessonProgress } from "@/lib/video-progress"
 import {
   getPracticeSettingsServerSnapshot,
   getPracticeSettingsSnapshot,
+  practiceStyleVars,
   subscribePracticeSettings,
   writePracticeSettings,
   type PracticeSettings,
@@ -180,41 +197,68 @@ const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2] as const
 /** 三档复读：1 = 不复读，2 = 每句两遍，3 = 每句三遍。 */
 const REPEATS = [1, 2, 3] as const
 
+const KEY_SOUND_MIN_GAP_MS = 40
+let lastVideoKeySoundAt = -Infinity
+
+const sfxVideoTyping = () => {
+  if (typeof playKeyboardSound !== "function") return
+  const now = typeof performance !== "undefined" ? performance.now() : Date.now()
+  if (now - lastVideoKeySoundAt < KEY_SOUND_MIN_GAP_MS) return
+  lastVideoKeySoundAt = now
+  const s = getPracticeSettingsSnapshot()
+  playKeyboardSound(s.keyboardSoundId, s.keyboardSoundVolume, s.keyboardSoundEnabled)
+}
+
+const sfxVideoSuccess = () => {
+  if (typeof playSuccessSound !== "function") return
+  const s = getPracticeSettingsSnapshot()
+  playSuccessSound(s.successSoundId, s.successSoundVolume, s.successSoundEnabled)
+}
+
+const sfxVideoError = () => {
+  if (typeof playErrorSound !== "function") return
+  const s = getPracticeSettingsSnapshot()
+  playErrorSound(s.errorSoundId, s.errorSoundVolume, s.errorSoundEnabled)
+}
+
+const sfxVideoLessonComplete = () => {
+  if (typeof playLessonCompleteSound !== "function") return
+  const s = getPracticeSettingsSnapshot()
+  playLessonCompleteSound(s.successSoundVolume, s.successSoundEnabled)
+}
+
+const sfxVideoQuestion = () => {
+  if (typeof playQuestionSound !== "function") return
+  const s = getPracticeSettingsSnapshot()
+  playQuestionSound(s.questionSoundId, s.questionSoundVolume, s.questionSoundEnabled)
+}
+
+/** 视频跟练页可自定义的快捷键列表（与句子页共用 localStorage.practice_shortcuts）。 */
+const VIDEO_EDITABLE_SHORTCUT_IDS: readonly ShortcutId[] = [
+  "play",
+  "answer",
+  "prevSent",
+  "nextSent",
+]
+
 type ShortcutMap = Record<ShortcutId, ShortcutBinding>
 
 /**
- * 视频页设置面板「快捷键」tab 的只读行（与 videoKeys 同一套，去掉纯说明项）。
+ * 视频页设置面板「快捷键」tab 的展示行。
  *
- * 「再听一遍 / 上一句 / 下一句」读 `shortcuts`（用户可改，与句子练习页同一份
- * `localStorage.practice_shortcuts`，默认 Ctrl+A / Shift+← / Shift+→）—— 提示必须
- * 和实际匹配用同一个值，否则会出现「提示写着 Ctrl+A、按了没反应」。
+ * 「显示答案 / 再听一遍 / 上一句 / 下一句」均读 `shortcuts`（用户可改，与句子练习页
+ * 同一份 `localStorage.practice_shortcuts`），确保提示与实际按键永远同步。
  */
 function videoShortcutRows(shortcuts: ShortcutMap) {
   return [
     { id: "submit", label: "提交整句", parts: ["Enter"] },
-    { id: "reveal", label: "显示 / 收起答案", parts: ["↑"] },
+    { id: "reveal", label: "显示 / 收起答案", parts: shortcutKbdParts("answer", shortcuts) },
     { id: "replay", label: "再听一遍", parts: shortcutKbdParts("play", shortcuts) },
     { id: "space", label: "播放 / 暂停", parts: ["Space"] },
     { id: "prev", label: "上一句", parts: shortcutKbdParts("prevSent", shortcuts) },
     { id: "next", label: "下一句", parts: shortcutKbdParts("nextSent", shortcuts) },
     { id: "fullscreen", label: "全屏", parts: ["F"] },
     { id: "mute", label: "静音", parts: ["M"] },
-  ]
-}
-
-/** 快捷键说明（顶栏 ⌨ 弹出来的那一屏）。 */
-function videoKeys(shortcuts: ShortcutMap): Array<[string, string]> {
-  return [
-    ["空格", "播放 / 暂停"],
-    ["Enter", "提交"],
-    ["↑", "显示 / 隐藏答案"],
-    [shortcutDisplay("play", shortcuts), "再听一遍"],
-    [shortcutDisplay("prevSent", shortcuts), "上一句"],
-    [shortcutDisplay("nextSent", shortcuts), "下一句"],
-    ["R", "重播本句"],
-    ["F", "全屏"],
-    ["M", "静音"],
-    ["Esc", "关掉浮层"],
   ]
 }
 
@@ -343,11 +387,30 @@ export function AnimationPractice({
    * 2026-11 用户要求：两页右上角的「设置」都开同一个面板，不再各画一套。
    */
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [shortcutModalOpen, setShortcutModalOpen] = useState(false)
+  const [headerMoreOpen, setHeaderMoreOpen] = useState(false)
+  const [modeMenuOpen, setModeMenuOpen] = useState(false)
+  const [immersive, setImmersive] = useState(false)
+  const [completionModalOpen, setCompletionModalOpen] = useState(false)
+  const [resetConfirmOpen, setResetConfirmOpen] = useState(false)
+
+  useEffect(() => {
+    setImmersive(loadImmersive())
+    preloadPracticeSounds()
+  }, [])
+
+  const toggleImmersive = useCallback(() => {
+    setImmersive((prev) => {
+      const next = !prev
+      saveImmersive(next)
+      return next
+    })
+  }, [])
 
   /**
-   * 再听一遍 / 上一句 / 下一句的键位与句子练习页共用一份配置（`localStorage.practice_shortcuts`）。
+   * 再听一遍 / 显示答案 / 上一句 / 下一句的键位与句子练习页共用一份配置（`localStorage.practice_shortcuts`）。
    *
-   * 两张练习页的默认快捷键统一使用物理 Ctrl（默认 Ctrl+A / Shift+← / Shift+→），
+   * 两张练习页的默认快捷键统一使用物理 Ctrl（默认 Ctrl+A / ↑ / Shift+← / Shift+→），
    * 用户在设置里自定义后两边同步生效。先按默认渲染、挂载后再读存储，避免服务端渲染差异。
    */
   const [shortcuts, setShortcuts] = useState<ShortcutMap>(DEFAULT_SHORTCUTS)
@@ -356,7 +419,9 @@ export function AnimationPractice({
   }, [])
 
   const replayShortcutText = useMemo(() => shortcutDisplay("play", shortcuts), [shortcuts])
-  const shortcutKeys = useMemo(() => videoKeys(shortcuts), [shortcuts])
+  const answerShortcutText = useMemo(() => shortcutDisplay("answer", shortcuts), [shortcuts])
+  const prevShortcutText = useMemo(() => shortcutDisplay("prevSent", shortcuts), [shortcuts])
+  const nextShortcutText = useMemo(() => shortcutDisplay("nextSent", shortcuts), [shortcuts])
   const shortcutRows = useMemo(() => videoShortcutRows(shortcuts), [shortcuts])
 
   /**
@@ -937,13 +1002,12 @@ export function AnimationPractice({
     }
   }, [])
 
-  const toggleTheme = useCallback(() => {
-    changeThemeStyle(themeStyle === "dark" ? "light" : "dark")
-  }, [themeStyle, changeThemeStyle])
-
   /** 设置面板的统一写入口：面板只抛 patch，落盘与订阅通知都在 store 里。 */
   const applySettings = useCallback((patch: Partial<PracticeSettings>) => {
     writePracticeSettings({ ...getPracticeSettingsSnapshot(), ...patch })
+    if (patch.inputStyle !== undefined) {
+      setInputStyle(patch.inputStyle)
+    }
   }, [])
 
   /**
@@ -1005,15 +1069,22 @@ export function AnimationPractice({
    * 会被本函数关掉、又被 onClick 打开，看着像没反应。
    */
   useEffect(() => {
-    if (!menu) return
+    if (!menu && !headerMoreOpen && !modeMenuOpen) return
     const onDown = (e: PointerEvent) => {
       const el = e.target as HTMLElement | null
-      if (el?.closest(".anim-menu") || el?.closest("[data-menu-trigger]")) return
-      setMenu(null)
+      if (menu && !el?.closest(".anim-menu") && !el?.closest("[data-menu-trigger]")) {
+        setMenu(null)
+      }
+      if (headerMoreOpen && !el?.closest(".header-more-wrapper")) {
+        setHeaderMoreOpen(false)
+      }
+      if (modeMenuOpen && !el?.closest(".mode-dropdown-wrapper")) {
+        setModeMenuOpen(false)
+      }
     }
     document.addEventListener("pointerdown", onDown, true)
     return () => document.removeEventListener("pointerdown", onDown, true)
-  }, [menu])
+  }, [menu, headerMoreOpen, modeMenuOpen])
 
   // 全屏下鼠标静止 2.5 秒就把控制条收起来 —— 否则悬在画面上挡字幕。
   //
@@ -1074,13 +1145,29 @@ export function AnimationPractice({
     return () => window.clearInterval(timer)
   }, [started])
 
+  const completeLesson = useCallback(() => {
+    setPhase("finished")
+    setCompletionModalOpen(true)
+    sfxVideoLessonComplete()
+    const currentSettings = getPracticeSettingsSnapshot()
+    if (currentSettings.completionConfetti) {
+      startCompletionFireworks()
+    }
+  }, [])
+
   const finishSentence = useCallback(
     (mistakeCount: number) => {
       const tone = mistakeCount === 0 ? "perfect" : mistakeCount <= 2 ? "good" : "keep"
       const text = mistakeCount === 0 ? "Perfect" : mistakeCount <= 2 ? "Good" : "Keep trying"
       setResult({ text, tone })
-      // 全对才响庆祝音（与句子练习页的 `sfxChime` 同一个文件/入口）
-      if (mistakeCount === 0) playSentenceComplete()
+      // 全对才响庆祝音 + 礼花（与句子练习页同一套音效与礼花配置）
+      const timing = getPracticeSettingsSnapshot()
+      if (mistakeCount === 0) {
+        sfxVideoSuccess()
+        if (timing.confetti) {
+          fireSuccessBurst(timing.confettiStyle)
+        }
+      }
       // 连击积分：零失误才累加，敲错就清零（和句乐部那句「连击积分」一致）。
       setCombo((c) => (mistakeCount === 0 ? c + 1 : 0))
       setPhase("typing")
@@ -1099,7 +1186,6 @@ export function AnimationPractice({
           · 句间停顿 `videoPauseAfter` 秒：句前的空白，和「答对停留」是两件事。
         定时器存在 ref 上：连按提交/连续两句不能叠出两个 setTimeout，否则会连翻。
       */
-      const timing = getPracticeSettingsSnapshot()
       if (advanceTimerRef.current != null) {
         window.clearTimeout(advanceTimerRef.current)
         advanceTimerRef.current = null
@@ -1109,9 +1195,10 @@ export function AnimationPractice({
         advanceTimerRef.current = null
         const advance = () => {
           if (index < sentences.length - 1) {
+            sfxVideoQuestion()
             seekToSentence(index + 1, true)
           } else {
-            setPhase("finished")
+            completeLesson()
           }
         }
         if (timing.videoPauseAfter > 0) {
@@ -1121,7 +1208,7 @@ export function AnimationPractice({
         }
       }, timing.videoAfterCorrect * 1000)
     },
-    [courseId, lessonId, index, sentences, seekToSentence],
+    [courseId, lessonId, index, sentences, seekToSentence, completeLesson],
   )
 
   /* 句乐部 dock 里那三个键：提交 / 显示答案 / 播放声音。
@@ -1146,7 +1233,7 @@ export function AnimationPractice({
         2026-11 用户报的「整句提交后纠错，纠错后直接进下一句」就是这条路径。
         与句子练习页同一口径：答错留在本句、聚焦第一个错词，改完再提交。
       */
-      playError()
+      sfxVideoError()
       setResult({ text: "再试一次", tone: "keep" })
       // 连错计数：到达设置阈值就自动展开答案（0 = 从不）。
       attemptsRef.current += 1
@@ -1213,9 +1300,31 @@ export function AnimationPractice({
     else revealAnswer()
   }, [revealed, revealAnswer, backToInput])
 
-  // ─── 键盘：空格播放/暂停、左右切句、F 全屏 ──────────────────────────────
+  const resetLessonProgress = useCallback(() => {
+    setDone(new Set())
+    setCombo(0)
+    setMistakes(0)
+    setElapsedMs(0)
+    setRevealed(false)
+    setResult(null)
+    setCompletionModalOpen(false)
+    seekToSentence(0, !isWatch)
+    toast.info("本课进度已重置回第 1 句", { duration: 2000 })
+  }, [seekToSentence, isWatch])
+
+  // ─── 键盘：空格播放/暂停、左右切句、显示答案、F 全屏 ─────────────────────
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
+      if (
+        shortcutModalOpen ||
+        settingsOpen ||
+        exitOpen ||
+        feedbackOpen ||
+        completionModalOpen ||
+        resetConfirmOpen
+      ) {
+        return
+      }
       // 软键盘不会发 Meta / Control / Alt，也不会带 metaKey/ctrlKey/altKey ——
       // 这几种事件只可能来自实体键盘，用来把触屏设备上藏掉的 ⌨ 入口放出来。
       if (
@@ -1234,6 +1343,22 @@ export function AnimationPractice({
       const target = e.target as HTMLElement | null
       const inInput = target?.tagName === "INPUT" || target?.tagName === "TEXTAREA"
 
+      // Esc 优先收起菜单，其次收起已展开的答案（与句子练习页一致）
+      if (e.key === "Escape") {
+        if (menu || headerMoreOpen || modeMenuOpen) {
+          e.preventDefault()
+          setMenu(null)
+          setHeaderMoreOpen(false)
+          setModeMenuOpen(false)
+          return
+        }
+        if (revealed) {
+          e.preventDefault()
+          backToInput()
+          return
+        }
+      }
+
       // 再听一遍：与句子练习页 `play` 同一份绑定（默认 Ctrl+A，全平台统一物理 Ctrl，
       // Mac 上不再抢占 Command+A 全选）。放在 inInput 判断**之前**：用户在词格里
       // 敲字时按也应该重听，而不是什么都不发生。
@@ -1243,9 +1368,17 @@ export function AnimationPractice({
         return
       }
 
+      // 显示/收起答案：与句子练习页 `answer` 同一份绑定（默认 ↑，可自定义），
+      // 放在 inInput 判断之前，输入框聚焦时与失焦时行为完全一致。
+      if (typingMode && matchShortcut(e, "answer", shortcuts)) {
+        e.preventDefault()
+        toggleReveal()
+        return
+      }
+
       /*
         上一句 / 下一句：键位与句子练习页同一份绑定（`practice-shortcuts.ts` 的
-        `prevSent` / `nextSent`，默认 ⌘/Ctrl + ← / →）。
+        `prevSent` / `nextSent`，默认 Shift + ← / →）。
 
         为什么必须放在 `inInput` 放行**之前**：切句是页面级的动作，跟「这一格
         里敲什么」无关。原先放在后面，词格一聚焦这两下就被整段 return 吞掉，
@@ -1270,22 +1403,13 @@ export function AnimationPractice({
       if (inInput) return
 
       /*
-        三个 dock 键的快捷键（2026-11 用户要求）：Enter 提交 / ↑ 显示答案 /
-        Ctrl+A（可自定义）再听一遍 —— 与句子练习页 dock 上那组提示同口径。
-
-        注意「输入框里」的 Enter / ↑ 不归这里管：本函数开头就把 INPUT 上的事件
-        放走了，词格里的回车是「提交这一格」，↑ 是「看答案」，语义不同。
+        三个 dock 键的快捷键（2026-11 用户要求）：Enter 提交 / answer 显示答案 /
+        play 再听一遍 —— 与句子练习页 dock 上那组提示同口径。
       */
       if (e.key === "Enter") {
         if (!typingMode) return
         e.preventDefault()
         submitAnswer()
-        return
-      }
-      if (e.key === "ArrowUp") {
-        if (!typingMode) return
-        e.preventDefault()
-        toggleReveal()
         return
       }
       if (e.key === " ") {
@@ -1305,8 +1429,6 @@ export function AnimationPractice({
       } else if (e.key === "m" || e.key === "M") {
         e.preventDefault()
         setMuted((v) => !v)
-      } else if (e.key === "Escape") {
-        setMenu(null)
       }
     }
     window.addEventListener("keydown", onKeyDown)
@@ -1322,7 +1444,18 @@ export function AnimationPractice({
     typingMode,
     submitAnswer,
     toggleReveal,
+    backToInput,
     shortcuts,
+    shortcutModalOpen,
+    settingsOpen,
+    exitOpen,
+    feedbackOpen,
+    completionModalOpen,
+    resetConfirmOpen,
+    menu,
+    headerMoreOpen,
+    modeMenuOpen,
+    revealed,
   ])
 
   const commitWord = useCallback(
@@ -1343,7 +1476,7 @@ export function AnimationPractice({
           next[at] = true
           return next
         })
-        playError()
+        sfxVideoError()
         // 逐词模式也会累计连错：用户可能一直改不对同一个词，答案提示该出现。
         if (judge.videoAutoRevealAfter > 0 && attemptsRef.current >= judge.videoAutoRevealAfter) {
           setRevealed(true)
@@ -1449,13 +1582,6 @@ export function AnimationPractice({
         focusNextEditable(at)
         return
       }
-      if (e.key === "ArrowUp") {
-        // 「按向上展示答案」。↑ 在答题时没人用，又不带修饰键，正好给它
-        //（上一句/下一句是带修饰键的 ⌘/Ctrl+←/→，见全局 keydown）。
-        e.preventDefault()
-        toggleReveal()
-        return
-      }
       if (e.key === "Tab") {
         // Tab / Shift+Tab = 在词格之间自由切换（哪怕上一个词是错的也能走）。
         // 句子练习页用裸 ←/→ 换格，视频课这里**故意不跟**：词格里的裸 ←/→
@@ -1559,6 +1685,7 @@ export function AnimationPractice({
         return
       }
 
+      if (value.length > 0) sfxVideoTyping()
       setDrafts((prev) => {
         const next = [...prev]
         next[at] = value
@@ -1801,8 +1928,14 @@ export function AnimationPractice({
 
   const shell = (children: React.ReactNode) => (
     <div
-      className="practice-shell anim-shell"
+      className={"practice-shell anim-shell" + (immersive ? " immersive-mode" : "")}
       data-theme={themeStyle === "light" ? "light" : undefined}
+      data-custom-accent={videoSettings.accentColor !== "default" ? "true" : undefined}
+      data-custom-bg={videoSettings.customBgColor ? "true" : undefined}
+      data-custom-text={videoSettings.customTextColor ? "true" : undefined}
+      data-custom-answer={videoSettings.customAnswerColor ? "true" : undefined}
+      data-answer-color={videoSettings.answerRevealColor ? "true" : undefined}
+      style={practiceStyleVars(videoSettings) as CSSProperties}
     >
       {/*
         `exit-modal-open`：退出弹窗打开时把视频藏起来（见 animation-practice.css）。
@@ -1817,10 +1950,26 @@ export function AnimationPractice({
           // 只有「横线」需要加类，`.word-input` 的基础样式本来就是方框。
           (inputStyle === "underline" ? " input-style-underline" : "") +
           (exitOpen ? " exit-modal-open" : "") +
-          (settingsOpen ? " settings-panel-open" : "")
+          (settingsOpen || shortcutModalOpen || completionModalOpen ? " settings-panel-open" : "")
         }
         ref={appRef}
         data-hw-keyboard={hasHardwareKb ? "true" : undefined}
+        onPointerDown={(e) => {
+          if (!typingMode || !revealed) return
+          const t = e.target as HTMLElement | null
+          if (
+            t?.closest(".anim-band") ||
+            t?.closest(".anim-drill-actions") ||
+            t?.closest(".anim-mobile-actions") ||
+            t?.closest(".cyber-header") ||
+            t?.closest(".word-detail-card") ||
+            t?.closest("button") ||
+            t?.closest("input")
+          ) {
+            return
+          }
+          backToInput()
+        }}
       >
         {children}
       </div>
@@ -1965,19 +2114,64 @@ export function AnimationPractice({
               <span className="btn-abort-text">退出</span>
             </button>
             <div className="header-course-info">
-              <span className="course-name">{courseTitle || "视频跟练"}</span>
+              <div className="header-title-main">
+                <span className="unit-name">{lesson.title}</span>
+                {sentences.length > 0 ? (
+                  <span className="header-title-count">
+                    ({index + 1}/{sentences.length})
+                  </span>
+                ) : null}
+              </div>
               <span className="course-sep">&gt;</span>
-              <span className="unit-name">{lesson.title}</span>
+              <span className="course-name">{courseTitle || "视频跟练"}</span>
             </div>
           </div>
 
           <div className="header-right">
-            <span className="anim-header-mode">{VIDEO_MODE_LABELS[mode]}</span>
+            <div className="mode-switcher-scope" style={{ display: "contents" }}>
+              <div className={`mode-dropdown-wrapper${modeMenuOpen ? " open" : ""}`}>
+                <button
+                  type="button"
+                  className="mode-dropdown-trigger"
+                  onClick={() => setModeMenuOpen((v) => !v)}
+                  title="切换视频跟练模式"
+                >
+                  <span className="mdt-text">{VIDEO_MODE_LABELS[mode]}</span>
+                  <svg
+                    className="mdt-arrow"
+                    width="10"
+                    height="10"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                  >
+                    <polyline points="6 9 12 15 18 9" />
+                  </svg>
+                </button>
+                <div className="mode-dropdown-menu">
+                  {VIDEO_PRACTICE_MODES.map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      className={`mode-dropdown-item${m === mode ? " active" : ""}`}
+                      onClick={() => {
+                        setModeMenuOpen(false)
+                        if (m === mode) return
+                        window.location.href = videoPracticeHref(courseId, lessonId, m)
+                      }}
+                    >
+                      <span>{VIDEO_MODE_LABELS[m]}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
             <div className="header-divider" />
             <div className="header-controls">
               <PracticeHeaderButton
-                label="句子"
-                title="句子列表"
+                label="句表"
+                title="查看本课全部句子并快速跳转"
                 pressed={panelOpen}
                 className="anim-panel-toggle"
                 onClick={() => setPanelOpen((v) => !v)}
@@ -1993,43 +2187,121 @@ export function AnimationPractice({
                 }
               />
               <PracticeHeaderButton
-                label="快捷键"
-                title="快捷键"
-                className="anim-header-keys"
-                onClick={() => setMenu((m) => (m === "keys" ? null : "keys"))}
+                label="沉浸"
+                pressed={immersive}
+                title={immersive ? "退出沉浸模式" : "开启极简沉浸模式"}
+                onClick={toggleImmersive}
                 icon={
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-                    <rect x="2" y="6" width="20" height="12" rx="2" />
-                    <line x1="6" y1="10" x2="6.01" y2="10" />
-                    <line x1="10" y1="10" x2="10.01" y2="10" />
-                    <line x1="14" y1="10" x2="14.01" y2="10" />
-                    <line x1="18" y1="10" x2="18.01" y2="10" />
-                    <line x1="8" y1="14" x2="16" y2="14" />
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M4 9V6a2 2 0 0 1 2-2h3" />
+                    <path d="M20 9V6a2 2 0 0 0-2-2h-3" />
+                    <path d="M4 15v3a2 2 0 0 0 2 2h3" />
+                    <path d="M20 15v3a2 2 0 0 1-2 2h-3" />
+                    <circle cx="12" cy="12" r="2" />
                   </svg>
                 }
               />
-              {/* 常见问题：与句子练习页同一个组件、同一份文案（设备侧问题自解释） */}
-              <PracticeFaqButton />
-              {/* 反馈 / 设置：句子页右上角已有，视频页此前缺（2026-11 用户要求两页统一）。
-                  反馈上下文在点开那一刻固化，弹窗开着时换句也不会漂。 */}
-              <PracticeHeaderButton
-                label="反馈"
-                title="意见反馈"
-                onClick={() => {
-                  setFeedbackSuffix(
-                    buildPracticeFeedbackSuffix({
-                      course: courseTitle,
-                      lesson: lesson.title,
-                      mode: VIDEO_MODE_LABELS[mode],
-                      sentence: current?.english,
-                    }),
-                  )
-                  setFeedbackOpen(true)
-                }}
-                icon={
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /><line x1="12" y1="7" x2="12" y2="13" /><line x1="9" y1="10" x2="15" y2="10" /></svg>
-                }
-              />
+              <div className={`header-more-wrapper${headerMoreOpen ? " open" : ""}`}>
+                <PracticeHeaderButton
+                  label="更多"
+                  pressed={headerMoreOpen}
+                  title="更多操作（全屏 / 快捷键 / 常见问题 / 反馈 / 重置进度）"
+                  onClick={() => setHeaderMoreOpen((v) => !v)}
+                  icon={
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <circle cx="12" cy="12" r="1.5" />
+                      <circle cx="19" cy="12" r="1.5" />
+                      <circle cx="5" cy="12" r="1.5" />
+                    </svg>
+                  }
+                />
+                <div className={`header-more-menu${headerMoreOpen ? " show" : ""}`}>
+                  <PracticeHeaderButton
+                    label={fullscreen ? "退出全屏" : "全屏"}
+                    pressed={fullscreen}
+                    ariaLabel={fullscreen ? "退出全屏" : "进入全屏"}
+                    title={fullscreen ? "退出全屏（F）" : "进入全屏（F）"}
+                    onClick={() => {
+                      setHeaderMoreOpen(false)
+                      toggleFullscreen()
+                    }}
+                    icon={
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        {fullscreen ? (
+                          <>
+                            <path d="M8 3v3a2 2 0 0 1-2 2H3" />
+                            <path d="M21 8h-3a2 2 0 0 1-2-2V3" />
+                            <path d="M3 16h3a2 2 0 0 1 2 2v3" />
+                            <path d="M16 21v-3a2 2 0 0 1 2-2h3" />
+                          </>
+                        ) : (
+                          <>
+                            <path d="M3 8V5a2 2 0 0 1 2-2h3" />
+                            <path d="M16 3h3a2 2 0 0 1 2 2v3" />
+                            <path d="M21 16v3a2 2 0 0 1-2 2h-3" />
+                            <path d="M8 21H5a2 2 0 0 1-2-2v-3" />
+                          </>
+                        )}
+                      </svg>
+                    }
+                  />
+                  <PracticeHeaderButton
+                    label="快捷键"
+                    title="查看与自定义快捷键"
+                    onClick={() => {
+                      setHeaderMoreOpen(false)
+                      videoRef.current?.pause()
+                      setShortcutModalOpen(true)
+                    }}
+                    icon={
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                        <rect x="2" y="6" width="20" height="12" rx="2" />
+                        <line x1="6" y1="10" x2="6.01" y2="10" />
+                        <line x1="10" y1="10" x2="10.01" y2="10" />
+                        <line x1="14" y1="10" x2="14.01" y2="10" />
+                        <line x1="18" y1="10" x2="18.01" y2="10" />
+                        <line x1="8" y1="14" x2="16" y2="14" />
+                      </svg>
+                    }
+                  />
+                  <div onClick={() => setHeaderMoreOpen(false)}>
+                    <PracticeFaqButton />
+                  </div>
+                  <PracticeHeaderButton
+                    label="意见反馈"
+                    title="意见反馈"
+                    onClick={() => {
+                      setHeaderMoreOpen(false)
+                      setFeedbackSuffix(
+                        buildPracticeFeedbackSuffix({
+                          course: courseTitle,
+                          lesson: lesson.title,
+                          mode: VIDEO_MODE_LABELS[mode],
+                          sentence: current?.english,
+                        }),
+                      )
+                      setFeedbackOpen(true)
+                    }}
+                    icon={
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /><line x1="12" y1="7" x2="12" y2="13" /><line x1="9" y1="10" x2="15" y2="10" /></svg>
+                    }
+                  />
+                  <PracticeHeaderButton
+                    label="重置本课进度"
+                    title="从第 1 句重新开始本课"
+                    onClick={() => {
+                      setHeaderMoreOpen(false)
+                      setResetConfirmOpen(true)
+                    }}
+                    icon={
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <polyline points="1 4 1 10 7 10" />
+                        <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" />
+                      </svg>
+                    }
+                  />
+                </div>
+              </div>
               <PracticeHeaderButton
                 label="设置"
                 title="练习设置"
@@ -2045,62 +2317,7 @@ export function AnimationPractice({
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" /></svg>
                 }
               />
-              {/*
-                全屏 / 主题（2026-11 用户要求统一）：原先都是 role="switch" 滑块，
-                和句子页的文字按钮不是一类。改成 icon + 文字 + aria-pressed，
-                按下态由 .header-icon-btn[aria-pressed="true"] 统一样式。
-              */}
-              <PracticeHeaderButton
-                label={fullscreen ? "退出全屏" : "全屏"}
-                pressed={fullscreen}
-                ariaLabel={fullscreen ? "退出全屏" : "进入全屏"}
-                title={fullscreen ? "退出全屏（F）" : "进入全屏（F）"}
-                onClick={toggleFullscreen}
-                icon={
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    {fullscreen ? (
-                      <>
-                        <path d="M8 3v3a2 2 0 0 1-2 2H3" />
-                        <path d="M21 8h-3a2 2 0 0 1-2-2V3" />
-                        <path d="M3 16h3a2 2 0 0 1 2 2v3" />
-                        <path d="M16 21v-3a2 2 0 0 1 2-2h3" />
-                      </>
-                    ) : (
-                      <>
-                        <path d="M3 8V5a2 2 0 0 1 2-2h3" />
-                        <path d="M16 3h3a2 2 0 0 1 2 2v3" />
-                        <path d="M21 16v3a2 2 0 0 1-2 2h-3" />
-                        <path d="M8 21H5a2 2 0 0 1-2-2v-3" />
-                      </>
-                    )}
-                  </svg>
-                }
-              />
-              <PracticeHeaderButton
-                label={themeStyle === "dark" ? "深色" : "浅色"}
-                pressed={themeStyle === "dark"}
-                title={themeStyle === "dark" ? "切换到浅色" : "切换到深色（默认）"}
-                onClick={toggleTheme}
-                icon={
-                  themeStyle === "dark" ? (
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" /></svg>
-                  ) : (
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></svg>
-                  )
-                }
-              />
             </div>
-            {menu === "keys" && (
-              <div className="anim-menu is-header" onClick={(e) => e.stopPropagation()}>
-                <div className="anim-menu-title">快捷键</div>
-                {shortcutKeys.map(([key, label]) => (
-                  <div className="anim-menu-item" key={key}>
-                    <span className="anim-kbd">{key}</span>
-                    {label}
-                  </div>
-                ))}
-              </div>
-            )}
           </div>
         </div>
 
@@ -2374,22 +2591,29 @@ export function AnimationPractice({
                         onClick={commitAndSubmit}
                         title="确认提交（Enter）"
                       >
-                        ✓ 确认
+                        <span>✓ 确认</span>
+                        <kbd className="anim-btn-kbd">Enter</kbd>
                       </button>
                       <button
                         className="anim-cbtn anim-cbtn-text"
                         onClick={toggleReveal}
                         aria-pressed={revealed}
-                        title={revealed ? "收起答案，接着自己敲（↑）" : "显示答案（↑）"}
+                        title={
+                          revealed
+                            ? `收起答案，接着自己敲（${answerShortcutText}）`
+                            : `显示答案（${answerShortcutText}）`
+                        }
                       >
-                        {revealed ? "隐藏答案" : "显示答案"}
+                        <span>{revealed ? "隐藏答案" : "显示答案"}</span>
+                        <kbd className="anim-btn-kbd">{answerShortcutText}</kbd>
                       </button>
                       <button
                         className="anim-cbtn anim-cbtn-text"
                         onClick={replaySentence}
                         title={`从本句开头重播（${replayShortcutText}）`}
                       >
-                        再听一遍
+                        <span>再听一遍</span>
+                        <kbd className="anim-btn-kbd">{replayShortcutText}</kbd>
                       </button>
                     </>
                   ) : (
@@ -2399,15 +2623,17 @@ export function AnimationPractice({
                         onClick={replaySentence}
                         title={`从本句开头重播（${replayShortcutText}）`}
                       >
-                        再听一遍
+                        <span>再听一遍</span>
+                        <kbd className="anim-btn-kbd">{replayShortcutText}</kbd>
                       </button>
                       <button
                         className="anim-cbtn anim-cbtn-text"
                         onClick={() => seekToSentence(Math.min(sentences.length - 1, index + 1))}
                         disabled={index >= sentences.length - 1}
-                        title="下一句（→）"
+                        title={`下一句（${nextShortcutText}）`}
                       >
-                        下一句 →
+                        <span>下一句</span>
+                        <kbd className="anim-btn-kbd">{nextShortcutText}</kbd>
                       </button>
                     </>
                   )}
@@ -2585,8 +2811,12 @@ export function AnimationPractice({
                       if (score >= 70) setDone((prev) => new Set(prev).add(index))
                     }}
                     onAdvance={() => {
-                      if (index < sentences.length - 1) seekToSentence(index + 1, true)
-                      else setPhase("finished")
+                      if (index < sentences.length - 1) {
+                        sfxVideoQuestion()
+                        seekToSentence(index + 1, true)
+                      } else {
+                        completeLesson()
+                      }
                     }}
                   />
                   <div className="anim-drill-hint">
@@ -2731,18 +2961,22 @@ export function AnimationPractice({
                 <button
                   className="anim-cbtn"
                   onClick={() => seekToSentence(Math.max(0, index - 1))}
-                  title="上一句（←）"
+                  title={`上一句（${prevShortcutText}）`}
                 >
                   ⏮
                 </button>
                 <button
                   className="anim-cbtn"
                   onClick={() => seekToSentence(Math.min(sentences.length - 1, index + 1))}
-                  title="下一句（→）"
+                  title={`下一句（${nextShortcutText}）`}
                 >
                   ⏭
                 </button>
-                <button className="anim-cbtn" onClick={replaySentence} title="重播本句（R）">
+                <button
+                  className="anim-cbtn"
+                  onClick={replaySentence}
+                  title={`重播本句（${replayShortcutText} / R）`}
+                >
                   ↻
                 </button>
 
@@ -2799,7 +3033,7 @@ export function AnimationPractice({
                 <div className="anim-hints">
                   <kbd className="anim-kbd">Enter</kbd>
                   <span className="anim-hint-label">提交</span>
-                  <kbd className="anim-kbd">↑</kbd>
+                  <kbd className="anim-kbd">{answerShortcutText}</kbd>
                   <span className="anim-hint-label">显示答案</span>
                   <kbd className="anim-kbd">{replayShortcutText}</kbd>
                   <span className="anim-hint-label">再听一遍</span>
@@ -2850,19 +3084,6 @@ export function AnimationPractice({
                   title="字幕"
                 >
                   字
-                </button>
-                <button
-                  className="anim-cbtn anim-more-btn"
-                  data-menu-trigger
-                  onClick={() => setMenu((m) => (m === "keys" ? null : "keys"))}
-                  title="更多"
-                >
-                  ⋯
-                </button>
-                {/* 纠错方式的 ⚙ 已搬到顶栏「设置」（2026-11 两页右上角统一），
-                    控制条不再重复同一入口。 */}
-                <button className="anim-cbtn" onClick={toggleFullscreen} title="全屏（F）">
-                  {fullscreen ? "⤡" : "⛶"}
                 </button>
               </div>
             </div>
@@ -3048,13 +3269,96 @@ export function AnimationPractice({
         onThemeStyleChange={changeThemeStyle}
         onClose={() => setSettingsOpen(false)}
         shortcutRows={shortcutRows}
+        onEditShortcuts={() => {
+          setSettingsOpen(false)
+          setShortcutModalOpen(true)
+        }}
+        onResetShortcuts={() => {
+          setShortcuts(resetShortcuts())
+          toast.info("快捷键已恢复默认")
+        }}
       />
+
+      {/* 快捷键录制弹窗：与句子练习页共用同一套存储与校验 */}
+      <PracticeShortcutModal
+        open={shortcutModalOpen}
+        shortcuts={shortcuts}
+        onShortcutsChange={setShortcuts}
+        onClose={() => setShortcutModalOpen(false)}
+        actionIds={VIDEO_EDITABLE_SHORTCUT_IDS}
+      />
+
+      {/* 全课完成庆祝弹窗（与句子练习页 `.celebration-container` 同源风格） */}
+      {completionModalOpen ? (
+        <div
+          className="anim-celebration-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label="本课练习完成"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setCompletionModalOpen(false)
+          }}
+        >
+          <div className="celebration-container">
+            <div className="celebration-icon">🎉</div>
+            <div className="celebration-title">恭喜完成！</div>
+            <div className="celebration-message">
+              已完成《{lesson.title}》全部 {sentences.length} 句视频跟练
+            </div>
+            <div className="celebration-stats">
+              <div className="celebration-stat-item">
+                <div className="celebration-stat-value">{done.size || sentences.length}</div>
+                <div className="celebration-stat-label">完成句数</div>
+              </div>
+              <div className="celebration-stat-item">
+                <div className="celebration-stat-value">{fmtTime(elapsedMs)}</div>
+                <div className="celebration-stat-label">练习用时</div>
+              </div>
+              <div className="celebration-stat-item">
+                <div className="celebration-stat-value">{combo}</div>
+                <div className="celebration-stat-label">当前连击</div>
+              </div>
+            </div>
+            <div className="celebration-buttons">
+              <button
+                type="button"
+                className="celebration-button next-lesson-btn"
+                onClick={resetLessonProgress}
+              >
+                再练一遍
+              </button>
+              <button
+                type="button"
+                className="celebration-button secondary-btn"
+                onClick={() => {
+                  window.location.href = `/home/animation/${courseId}`
+                }}
+              >
+                返回课程详情
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {/* 意见反馈：与句子页共用弹窗；上下文在点开那一刻已固化进 feedbackSuffix */}
       <FeedbackModal
         open={feedbackOpen}
         onClose={() => setFeedbackOpen(false)}
         context={feedbackSuffix}
+      />
+
+      {/* 重置本课进度确认弹窗（替代会打断全屏的原生 window.confirm） */}
+      <PracticeConfirmModal
+        open={resetConfirmOpen}
+        title="重置本课进度"
+        message="确定要将本课进度重置回第 1 句吗？当前连击与已完成标记将被清空。"
+        confirmLabel="确认重置"
+        onConfirm={() => {
+          setResetConfirmOpen(false)
+          resetLessonProgress()
+        }}
+        onCancel={() => setResetConfirmOpen(false)}
       />
     </>,
   )

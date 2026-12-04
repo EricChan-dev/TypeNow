@@ -103,7 +103,7 @@
   left: auto;
   right: auto;
   flex: none;
-  z-index: 20;
+  z-index: 260;
 }
 
 .practice-shell .anim-app > .cyber-header::before {
@@ -1228,9 +1228,9 @@
   flex: 0 0 auto;
 }
 
-/* 1024 以下（小平板 / 横屏手机）顶栏留给课程名与模式胶囊：文字按钮退成图标。
-   句子页的 640 断点在这里太晚，视频页入口多，提前收。 */
-@media (max-width: 1023px) {
+/* 767 以下（手机窄屏）顶栏按钮文字退成纯图标，把宽度留给课节名与模式切换；
+   下拉菜单 .header-more-menu 内的文字与内距由 practice-soft-theme.css 单独保持。 */
+@media (max-width: 767px) {
   .practice-shell .anim-app > .cyber-header .header-icon-btn-label {
     display: none;
   }
@@ -1240,15 +1240,9 @@
   }
 }
 
-/* ─── 手机窄屏（≤767px）─────────────────────────────────────────────────
-   桌面那一行控制条是「按钮 + 学习时长 + 连击 + 音量 + kbd 提示 + 计数器 +
-   倍速 + 字幕 + ⋯ + 全屏」，390px 宽根本放不下：上一版在手机上 kbd 提示会
-   直接压在「学习时长」上面（截图 /tmp/mob-c2e.png）。手机上也没有 ⌃; 这种键，
-   kbd 提示纯占地方；dock 头部的「提交 / 显示答案 / 播放声音」被挤成竖排
-   （「提 交」），也得一起修。 */
+/* ─── 手机窄屏（≤767px）───────────────────────────────────────────────── */
 @media (max-width: 767px) {
-  /* 手机上顶栏放不下「课程名 > 课节名」两段：课程名整段隐掉（用户是从这门课
-     点进来的，不需要再被提醒一次），把宽度全留给课节名，否则会截成「Mud…」。 */
+  /* 手机上顶栏放不下「课程名 > 课节名」两段：课程名整段隐掉，把宽度全留给课节名。 */
   .practice-shell .anim-app > .cyber-header .header-course-info .course-name,
   .practice-shell .anim-app > .cyber-header .header-course-info .course-sep {
     display: none;
@@ -1258,13 +1252,10 @@
     max-width: none;
   }
 
-  /* 手机上顶栏横向只有 390px：先让出「这一次怎么练」的信息，再让装饰。
-     · 快捷键按钮：手机没有 ⌨，这个入口纯占位；
-     · 模式胶囊：同一屏的句子列表和控制条已经能看出在哪个模式，
-       而且切模式要回详情页，它不是本页的操作。 */
-  .practice-shell .anim-app > .cyber-header .anim-header-keys,
-  .practice-shell .anim-app > .cyber-header .anim-header-mode {
-    display: none;
+  .practice-shell .anim-app > .cyber-header .mode-dropdown-trigger {
+    padding: 0 8px;
+    font-size: 0.75rem;
+    height: 28px;
   }
 
   .practice-shell .anim-hints {
@@ -2291,4 +2282,84 @@ html[data-site-theme="dark"] .course-detail .detailname .course-actions .anim-ac
 
 .practice-shell .anim-subtitle-mask:hover {
   box-shadow: inset 0 0 0 1px rgba(0, 240, 255, 0.45);
+}
+
+/* ─── 与句子练习页对齐：动作键快捷键角标 / 完课庆祝弹窗 / 沉浸模式 / 自定义强调色 ─── */
+
+.practice-shell.anim-shell .anim-drill-actions .anim-cbtn-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.practice-shell.anim-shell .anim-btn-kbd {
+  display: inline-flex;
+  align-items: center;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.68rem;
+  font-weight: 600;
+  line-height: 1;
+  padding: 2px 5px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(226, 232, 240, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.practice-shell.anim-shell[data-theme="light"] .anim-btn-kbd {
+  background: rgba(15, 23, 42, 0.06);
+  color: #475569;
+  border-color: rgba(15, 23, 42, 0.1);
+}
+
+.practice-shell.anim-shell .anim-cbtn-primary .anim-btn-kbd,
+.practice-shell.anim-shell[data-theme="light"] .anim-cbtn-primary .anim-btn-kbd {
+  background: rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.28);
+}
+
+@media (max-width: 767px), (hover: none) and (pointer: coarse) {
+  .practice-shell.anim-shell .anim-btn-kbd {
+    display: none;
+  }
+}
+
+/* 全课完成庆祝弹窗遮罩 */
+.practice-shell.anim-shell .anim-celebration-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 950;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(6, 10, 20, 0.68);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.practice-shell.anim-shell[data-theme="light"] .anim-celebration-overlay {
+  background: rgba(15, 23, 42, 0.42);
+}
+
+/* 视频页沉浸模式：隐藏第三层统计条与冗余留白，扩大视频与输入视野 */
+.practice-shell.anim-shell.immersive-mode .cyber-header .header-meta {
+  display: none !important;
+}
+
+.practice-shell.anim-shell.immersive-mode .anim-drill-head .anim-drill-mode {
+  display: none;
+}
+
+/* 自定义主题强调色同步应用到视频页主按钮与进度条 */
+.practice-shell.anim-shell[data-custom-accent="true"] .anim-cbtn-primary,
+.practice-shell.anim-shell[data-custom-accent="true"] .anim-start-btn {
+  background: var(--brand) !important;
+  border-color: var(--brand) !important;
+  color: #ffffff !important;
+}
+
+.practice-shell.anim-shell[data-custom-accent="true"] .anim-track-fill {
+  background: var(--brand) !important;
 }

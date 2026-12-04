@@ -40,6 +40,8 @@ import "../../learn/practice-loading.css"
 import "../animation-practice.css"
 // 练习页「退出」弹窗（两个练习页共用，手写族）
 import "../../learn/exit-practice-modal.css"
+// 顶栏模式切换下拉与句子练习页同源
+import "../../learn/mode-switcher.css"
 
 export const dynamic = "force-dynamic"
 

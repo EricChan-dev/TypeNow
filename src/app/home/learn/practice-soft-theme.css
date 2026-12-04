@@ -714,6 +714,7 @@ html.chroma-safe .practice-shell[data-theme="light"] .answer-reveal-panel {
 .practice-shell .header-more-menu .header-icon-btn {
   width: 100%;
   justify-content: flex-start !important;
+  gap: 8px;
   padding: 8px 11px !important;
   height: auto !important;
   min-height: 36px;
@@ -723,8 +724,26 @@ html.chroma-safe .practice-shell[data-theme="light"] .answer-reveal-panel {
   font-size: 0.82rem !important;
 }
 
-.practice-shell .header-more-menu .header-icon-btn .header-btn-label {
+.practice-shell .header-more-menu .header-icon-btn:not([aria-pressed="true"]) {
+  color: #dbe4f3;
+}
+
+.practice-shell[data-theme="light"] .header-more-menu .header-icon-btn:not([aria-pressed="true"]):not(:hover) {
+  color: #334155 !important;
+}
+
+.practice-shell .header-more-menu .header-icon-btn .header-icon-btn-label {
   display: inline !important;
+  font-size: inherit;
+  line-height: 1.2;
+}
+
+.practice-shell .header-more-menu .pfaq-q-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  flex: 0 0 16px;
 }
 
 .practice-shell .header-more-menu .header-icon-btn:hover {

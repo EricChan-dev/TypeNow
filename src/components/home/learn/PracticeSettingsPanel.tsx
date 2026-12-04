@@ -127,10 +127,12 @@ const TABS: TabDef[] = [
  * 只按 `surface` 换 tab 与内容，避免又长出一套视频专用皮肤。
  */
 const VIDEO_TABS: TabDef[] = [
+  { id: "appearance", icon: "◐", title: "个性化", subtitle: "主题与字体", heading: "个性化", desc: "调整明暗主题、主题强调色、字体字号与输入框样式。" },
   { id: "playback", icon: "▶", title: "播放", subtitle: "速度与节奏", heading: "播放", desc: "控制视频速度、重复遍数和翻句节奏。" },
-  { id: "answer", icon: "◇", title: "答题", subtitle: "判分与提示", heading: "答题", desc: "控制提交方式、判分口径和答错后的提示。" },
+  { id: "audio", icon: "♫", title: "音效", subtitle: "声音反馈", heading: "音效", desc: "配置打字键盘音、答对与答错提示音。" },
+  { id: "answer", icon: "◇", title: "答题", subtitle: "判分与特效", heading: "答题", desc: "控制提交方式、判分口径、提示与答对礼花。" },
   { id: "video", icon: "▣", title: "视频", subtitle: "布局与画面", heading: "视频", desc: "调整画面位置、字幕遮罩与界面显示。" },
-  { id: "shortcut", icon: "⌨", title: "快捷键", subtitle: "快速操作", heading: "快捷键", desc: "按自己的节奏控制练习。" },
+  { id: "shortcut", icon: "⌨", title: "快捷键", subtitle: "快速操作", heading: "快捷键", desc: "查看、自定义和重置快捷键。" },
 ]
 
 export interface ShortcutRowView {
@@ -673,7 +675,8 @@ export default function PracticeSettingsPanel({
                   ) : null}
                 </Group>
 
-                {/* ② 界面布局 */}
+                {/* ② 界面布局（仅句子练习页生效） */}
+                {surface !== "video" ? (
                 <Group title="界面布局" desc="键盘外观、课程配图与底部工具栏密度。">
                   {skinOptions && skinOptions.length > 0 ? (
                     <Field
@@ -740,6 +743,7 @@ export default function PracticeSettingsPanel({
                     </Field>
                   </div>
                 </Group>
+                ) : null}
 
                 {/* ③ 答题文字：字体 / 输入框样式 / 英文字号 / 中文题目字号 */}
                 <Group
@@ -826,7 +830,8 @@ export default function PracticeSettingsPanel({
                   </div>
                 </Group>
 
-                {/* ④ 显示答案与语法 */}
+                {/* ④ 显示答案与语法（仅句子练习页生效） */}
+                {surface !== "video" ? (
                 <Group
                   title="显示答案与语法"
                   desc="查看答案展开层、复习页及上方语法词性标签。"
@@ -933,6 +938,7 @@ export default function PracticeSettingsPanel({
                     </Field>
                   </div>
                 </Group>
+                ) : null}
               </>
             ) : null}
 
@@ -1456,6 +1462,34 @@ export default function PracticeSettingsPanel({
                     />
                   </div>
                 </SettingCard>
+
+                <SettingCard label="答对与完课特效" note="点击下方样式可立即预览礼花效果；设备较卡时可关闭。">
+                  <div className="psx-switch-stack">
+                    <SwitchRow
+                      label="答对烟花（单句答对特效）"
+                      on={settings.confetti}
+                      onToggle={() => onChange({ confetti: !settings.confetti })}
+                    />
+                    {settings.confetti ? (
+                      <div style={{ marginTop: "0.35rem" }}>
+                        <ChoiceGroup
+                          options={CONFETTI_STYLE_OPTIONS.map((o) => ({ id: o.id, label: `${o.icon} ${o.label}` }))}
+                          value={settings.confettiStyle}
+                          columns={4}
+                          onSelect={(id) => {
+                            onChange({ confettiStyle: id })
+                            fireSuccessBurst(id)
+                          }}
+                        />
+                      </div>
+                    ) : null}
+                    <SwitchRow
+                      label="练完整课时放烟花"
+                      on={settings.completionConfetti}
+                      onToggle={() => onChange({ completionConfetti: !settings.completionConfetti })}
+                    />
+                  </div>
+                </SettingCard>
               </>
             ) : null}
 
@@ -1573,35 +1607,6 @@ export default function PracticeSettingsPanel({
                       onToggle={() => onChange({ videoHudCounter: !settings.videoHudCounter })}
                     />
                   </div>
-                </SettingCard>
-
-                <SettingCard
-                  label="主题"
-                  value={
-                    settings.followSystemTheme
-                      ? "跟随系统"
-                      : themeStyle === "dark"
-                        ? "深色模式"
-                        : "浅色模式"
-                  }
-                >
-                  <ChoiceGroup
-                    options={[
-                      { id: "light", label: "浅色" },
-                      { id: "dark", label: "深色" },
-                      { id: "system", label: "跟随系统" },
-                    ]}
-                    value={settings.followSystemTheme ? "system" : themeStyle}
-                    columns={3}
-                    onSelect={(id) => {
-                      if (id === "system") {
-                        onChange({ followSystemTheme: true })
-                        return
-                      }
-                      onChange({ followSystemTheme: false })
-                      onThemeStyleChange(id as ThemeStyle)
-                    }}
-                  />
                 </SettingCard>
               </>
             ) : null}

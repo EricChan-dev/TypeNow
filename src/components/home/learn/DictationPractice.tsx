@@ -124,12 +124,12 @@ import {
   loadShortcuts,
   matchShortcut,
   resetShortcuts,
-  saveShortcuts,
   shortcutKbdParts,
-  validateCombo,
   type ShortcutBinding,
   type ShortcutId,
 } from "@/lib/practice-shortcuts"
+import { PracticeShortcutModal } from "@/components/home/learn/PracticeShortcutModal"
+import { PracticeConfirmModal } from "@/components/home/learn/PracticeConfirmModal"
 import { useIsMacPlatform } from "@/lib/use-platform"
 import { normalizeSentences, isExpandedIndexSpace, mapExpandedIndexToRawIndex } from "@/lib/sentence-expand"
 import { decideResume } from "@/lib/practice-session"
@@ -926,18 +926,7 @@ export function DictationPractice({
   const [shortcutModalOpen, setShortcutModalOpen] = useState(false)
   const [directoryOpen, setDirectoryOpen] = useState(false)
   const [headerMoreOpen, setHeaderMoreOpen] = useState(false)
-  /**
-   * 正在录制按键的动作 id。用 state 驱动（要重渲染出录制态那一行），
-   * 同时镜像到 ref 给全局 keydown 处理器读 —— 它挂在 effect 闭包里，
-   * 拿不到最新的 state。
-   */
-  const [recordingId, setRecordingId] = useState<ShortcutId | null>(null)
-  /** 录制态的行内警示文案（例如「⚠ 与「播放语音」冲突，请按其他键…」）。 */
-  const [recordingWarning, setRecordingWarning] = useState<string | null>(null)
-  /**
-   * 录制时累积按下的纯修饰键个数，用来区分「单按 Control」和「Control 作为组合键的前缀」。
-   */
-  const modifiersPressedRef = useRef(0)
+  const [resetConfirmOpen, setResetConfirmOpen] = useState(false)
 
   /**
    * 本课「练完了几轮」（服务端 completed_rounds）—— 完成页显示「第 N 次完成」。
@@ -4368,7 +4357,7 @@ export function DictationPractice({
       // 重绑「答案」，却同时把答案提示切了一次。录制 effect 用的是捕获阶段
  // 监听 + stopPropagation，本监听挂在冒泡阶段，理论上
       // 已经收不到；这里再挡一道，避免哪天监听阶段被改动时静默串味。
-      if (recordingId !== null || practicePanelOpen || shortcutModalOpen || exitOpen || feedbackOpen || settingsOpen || personalizationOpen || directoryOpen) return
+      if (resetConfirmOpen || practicePanelOpen || shortcutModalOpen || exitOpen || feedbackOpen || settingsOpen || personalizationOpen || directoryOpen) return
       if (e.defaultPrevented || e.isComposing || e.keyCode === 229) return
       const target = e.target instanceof HTMLElement ? e.target : null
       if (target?.closest('[role="dialog"],textarea,select,[contenteditable="true"],input:not(.word-input)')) return
@@ -4475,112 +4464,20 @@ export function DictationPractice({
     }
     document.addEventListener("keydown", onKey)
     return () => document.removeEventListener("keydown", onKey)
-  }, [advance, goNext, goPrev, toggleFavorite, shortcuts, practiceSettings.reviewSpeakingKey, recordingId, mode, practicePanelOpen, shortcutModalOpen, exitOpen, feedbackOpen, settingsOpen, personalizationOpen, directoryOpen, sentenceId])
+  }, [advance, goNext, goPrev, toggleFavorite, shortcuts, practiceSettings.reviewSpeakingKey, resetConfirmOpen, mode, practicePanelOpen, shortcutModalOpen, exitOpen, feedbackOpen, settingsOpen, personalizationOpen, directoryOpen, sentenceId])
 
-  /**
-   * 快捷键弹窗里的「录制新按键」。
-   *
- * 另一种做法是把捕获处理器挂在 `document` 的**捕获阶段**并
-   * `stopImmediatePropagation`，
-   * 让这一下击键既不改键也被全局快捷键吞掉。这里用 `recordingId` 驱动 +
-   * 全局 effect 里提前 return 达到同样效果，但仍然用 capture:true ——
-   * 否则输入框的 keydown 会先处理掉。
-   *
-   * 特殊处理「只按修饰键就松手」：keydown 时不认，等 keyup 且期间没有别的
- * 键按下，才把那个修饰键本身当成主键。
-   */
-  useEffect(() => {
-    if (recordingId === null) return
-    const actionId = recordingId
-
-    const stopRecording = () => {
-      setRecordingId(null)
-      modifiersPressedRef.current = 0
-      setRecordingWarning(null)
-    }
-
-    const commit = (combo: { key: string; ctrl: boolean; meta?: boolean; shift: boolean; alt: boolean }) => {
-      const rejection = validateCombo(actionId, combo, shortcuts)
-      if (rejection) {
-        setRecordingWarning(rejection.inline)
-        toast.warning(rejection.message, { duration: 3500 })
-        return
-      }
-      const updated = combo.meta
-        ? { label: shortcuts[actionId].label, key: combo.key, ctrl: combo.ctrl, meta: true, shift: combo.shift, alt: combo.alt }
-        : { label: shortcuts[actionId].label, key: combo.key, ctrl: combo.ctrl, shift: combo.shift, alt: combo.alt }
-      const next = { ...shortcuts, [actionId]: updated }
-      setShortcuts(next)
-      saveShortcuts(next)
-      stopRecording()
-      toast.info("快捷键已更新", { duration: 2000 })
-    }
-
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        // ESC 取消录制（行内恢复成原样，弹窗不关）
-        e.preventDefault()
-        e.stopPropagation()
-        stopRecording()
-        return
-      }
-      e.preventDefault()
-      e.stopPropagation()
-      if (["Control", "Meta", "Shift", "Alt"].includes(e.key)) {
-        modifiersPressedRef.current += 1
-        return
-      }
-      commit({
-        key: e.key.length === 1 ? e.key.toLowerCase() : e.key,
-        ctrl: e.ctrlKey,
-        ...(e.metaKey ? { meta: true } : {}),
-        shift: e.shiftKey,
-        alt: e.altKey,
-      })
-    }
-
-    const onKeyUp = (e: KeyboardEvent) => {
-      if (!["Control", "Meta", "Shift", "Alt"].includes(e.key)) return
-      // 有多个修饰键同时按下时，松开第一个不算「单按修饰键」
-      if (modifiersPressedRef.current === 1) {
-        commit({ key: e.key, ctrl: false, shift: false, alt: false })
-      }
-      modifiersPressedRef.current = 0
-    }
-
-    document.addEventListener("keydown", onKeyDown, true)
-    document.addEventListener("keyup", onKeyUp, true)
-    return () => {
-      document.removeEventListener("keydown", onKeyDown, true)
-      document.removeEventListener("keyup", onKeyUp, true)
-    }
-  }, [shortcuts, recordingId])
-
- // ESC：优先关闭已打开的模态框（两个
-  // 模态框各绑了一个 Escape 监听），其次关闭答案提示浮层
- // （仅在浮层已显示时拦截）。
-  //
-  // 用 state 值而不是 setState 的 updater 来判断「有没有东西要关」：updater
-  // 里的副作用在 React 里不保证同步执行，拿它设标志位再决定 preventDefault 会失效。
+  // ESC：优先关闭已打开的浮层/菜单，其次关闭答案提示浮层（仅在浮层已显示时拦截）。
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return
-      // 模式切换确认弹窗的 ESC 由 `ModeSwitcher` 自己收口（它会
-      // stopImmediatePropagation 掉，所以到不了这里）；这里只管本页的浮层。
-      // 关模态框时同时把草稿恢复成已保存值 —— 等价于 closePersonalization，
-      // 就地写开是为了让这个 effect 不必依赖后面才声明的 useCallback。
       if (personalizationOpen) {
         setPersonalizationDraft(loadDictationInputSettings())
         setPersonalizationOpen(false)
         e.preventDefault()
         return
       }
- // 快捷键弹窗最后关（它是最上层的浮层）。关闭时还要
-      // 顺手 cancelShortcutRecording，所以这里一并清掉录制态。
-      if (shortcutModalOpen) {
-        setShortcutModalOpen(false)
-        setRecordingId(null)
-        setRecordingWarning(null)
+      if (headerMoreOpen) {
+        setHeaderMoreOpen(false)
         e.preventDefault()
         return
       }
@@ -4588,7 +4485,7 @@ export function DictationPractice({
     }
     document.addEventListener("keydown", onKey)
     return () => document.removeEventListener("keydown", onKey)
-  }, [personalizationOpen, showHint, shortcutModalOpen])
+  }, [personalizationOpen, headerMoreOpen, showHint])
 
   /**
  * 点击面板外收起卡片下拉（全局 click 收口）：
@@ -4656,13 +4553,13 @@ export function DictationPractice({
    */
   useEffect(() => {
     if (!headerMoreOpen) return
-    const onClick = (e: MouseEvent) => {
+    const onPointerDown = (e: PointerEvent) => {
       const t = e.target as HTMLElement | null
       if (t?.closest(".header-more-wrapper")) return
       setHeaderMoreOpen(false)
     }
-    document.addEventListener("click", onClick)
-    return () => document.removeEventListener("click", onClick)
+    document.addEventListener("pointerdown", onPointerDown, true)
+    return () => document.removeEventListener("pointerdown", onPointerDown, true)
   }, [headerMoreOpen])
 
   useEffect(() => {
@@ -5310,9 +5207,7 @@ export function DictationPractice({
                     title="从第 1 句重新开始本课"
                     onClick={() => {
                       setHeaderMoreOpen(false)
-                      if (window.confirm("确定要将本课进度重置回第 1 句吗？")) {
-                        resetLessonProgress()
-                      }
+                      setResetConfirmOpen(true)
                     }}
                     icon={
                       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -6775,106 +6670,26 @@ export function DictationPractice({
         mode={mode}
       />
 
-      {/*
- 快捷键设置弹窗。
-        结构是 `.shortcut-modal > .shortcut-modal-content > header/body/hint/footer`；
-        body 里的行由 `VISIBLE_SHORTCUT_IDS.map()` 动态生成。
+      {/* 快捷键录制弹窗：与视频跟练页共用同一组件与存储 */}
+      <PracticeShortcutModal
+        open={shortcutModalOpen}
+        shortcuts={shortcuts}
+        onShortcutsChange={setShortcuts}
+        onClose={() => setShortcutModalOpen(false)}
+      />
 
-        同样**不能**条件渲染：`.shortcut-modal` 基类是 `display:none`，
-        靠 `.show` 切成 `flex`。
-
- 点遮罩即关：判 `e.target === e.currentTarget`，点到弹窗内容不会误关。
-      */}
-      <div
-        className={`shortcut-modal${shortcutModalOpen ? " show" : ""}`}
-        id="shortcutModal"
-        onClick={(e) => { if (e.target === e.currentTarget) setShortcutModalOpen(false) }}
-      >
-        <div className="shortcut-modal-content">
-          <div className="shortcut-modal-header">
-            <div className="isp-head-l">
-              <span className="isp-eyebrow">Shortcuts</span>
-              <h3>快捷键设置</h3>
-            </div>
-            <button type="button" className="shortcut-close-btn" id="shortcutCloseBtn"
-              aria-label="关闭" onClick={() => setShortcutModalOpen(false)}>✕</button>
-          </div>
-          <div className="shortcut-modal-body" id="shortcutList">
-            {VISIBLE_SHORTCUT_IDS.map((id) => {
-              const isRecording = recordingId === id
-              return (
-                <div
-                  key={id}
-                  className={`shortcut-row${isRecording ? " recording" : ""}`}
-                  data-action-id={id}
-                >
-                  <span className="shortcut-label">{shortcuts[id].label}</span>
-                  <div className="shortcut-key-display">
-                    {isRecording ? (
-                      <span className="shortcut-recording-text">
-                        {recordingWarning ?? "⏺ 请按下新快捷键..."}
-                      </span>
-                    ) : (
- // 每一段都包一层 <kbd>，段间用 + 连。
-                      shortcutKbdParts(id, shortcuts).map((p, i) => (
-                        <span key={i}>
-                          {i > 0 && "+"}
-                          <kbd>{p}</kbd>
-                        </span>
-                      ))
-                    )}
-                  </div>
-                  <button
-                    type="button"
-                    className="shortcut-edit-btn"
-                    data-action={id}
-                    title={isRecording ? "取消" : "修改"}
-                    onClick={() => {
-                      if (isRecording) {
-                        setRecordingId(null)
-                        setRecordingWarning(null)
-                        modifiersPressedRef.current = 0
-                      } else {
-                        setRecordingWarning(null)
-                        modifiersPressedRef.current = 0
-                        setRecordingId(id)
-                      }
-                    }}
-                  >
-                    {isRecording ? "✕" : "✏️"}
-                  </button>
-                </div>
-              )
-            })}
-          </div>
-          <div className="shortcut-modal-hint">
-            💡 支持修饰键（{isMac ? "Option / Control / Command / Shift" : "Alt / Ctrl / Win / Shift"}）或功能键单按。⚠️ 字母键需搭配修饰键以防打字冲突。
-          </div>
-          <div className="shortcut-modal-footer">
-            <button
-              type="button"
-              className="shortcut-reset-btn"
-              id="shortcutResetBtn"
-              onClick={() => {
-                setShortcuts(resetShortcuts())
-                setRecordingId(null)
-                setRecordingWarning(null)
-                toast.info("快捷键已恢复默认")
-              }}
-            >
-              恢复默认
-            </button>
-            <button
-              type="button"
-              className="shortcut-close-action-btn"
-              id="shortcutCloseActionBtn"
-              onClick={() => setShortcutModalOpen(false)}
-            >
-              关闭
-            </button>
-          </div>
-        </div>
-      </div>
+      {/* 重置本课进度确认弹窗（替代会打断全屏的原生 window.confirm） */}
+      <PracticeConfirmModal
+        open={resetConfirmOpen}
+        title="重置本课进度"
+        message="确定要将本课进度重置回第 1 句吗？"
+        confirmLabel="确认重置"
+        onConfirm={() => {
+          setResetConfirmOpen(false)
+          resetLessonProgress()
+        }}
+        onCancel={() => setResetConfirmOpen(false)}
+      />
 
       {/*
          练习设置面板（一比一复刻 typlingo 的四 tab 面板）。
@@ -6941,8 +6756,6 @@ export function DictationPractice({
         onResetShortcuts={() => {
           setShortcuts(resetShortcuts())
           updatePracticeSettings({ reviewSpeakingKey: "enter" })
-          setRecordingId(null)
-          setRecordingWarning(null)
           toast.info("快捷键已恢复默认")
         }}
       />
